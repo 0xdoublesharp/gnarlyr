@@ -6,7 +6,7 @@ Download Gnarlyr firmware and Gnarlyr Companion from [GitHub Releases](https://g
 
 ### 1.0.x Stable (Snowsky ECHO)
 
-**1.0.x Stable** is the verified release line for the full-size Snowsky ECHO.
+**1.0.x Stable** is the stable release line for the full-size Snowsky ECHO.
 
 - **First install from stock:** Download `ECHOECHO.img` and `SHA256SUMS` from the [latest stable release](https://github.com/0xdoublesharp/gnarlyr/releases/latest), then follow [first install](../firmware/docs/device-install.md#first-install-copy-one-file). If the stock installer flashes **Updating** and returns to FiiO, see [first-install troubleshooting](../firmware/docs/device-install.md#briefly-shows-updating-then-returns-to-fiio).
 - **Updating Gnarlyr:** Copy `GNARLYR.IMG` (byte-identical to `ECHOECHO.img`) or update through Gnarlyr Companion.
@@ -29,12 +29,12 @@ For a pinned release or pre-release, replace `latest/download` with `download/<t
 
 Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all three displays offline. The tour uses screenshots from that firmware build.
 
-| Player | Update image | First-install status |
+| Player | Update image | First install |
 |---|---|---|
-| **Snowsky ECHO** | `GNARLYR.IMG` | Verified via `ECHOECHO.img`. |
-| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | Verified physical file-copy install/update (`MINIV898.IMG` / `GNRM512.IMG`); see [echo-mini-512.md](../firmware/docs/echo-mini-512.md). |
+| **Snowsky ECHO** | `GNARLYR.IMG` | Uses `ECHOECHO.img`. |
+| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | 1.1 alpha first install from FiiO firmware uses `MINIV898.IMG` ([echo-mini-512.md](../firmware/docs/echo-mini-512.md)). |
 | **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | 1.1 alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
-| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | 1.1 alpha first install from Fosi firmware uses `DP3_V898.IMG`; physical flashing and boot await hardware verification ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
+| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | 1.1 alpha first install from Fosi firmware uses `DP3_V898.IMG`; experimental ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
 
 ## Desktop
 

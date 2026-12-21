@@ -37,7 +37,7 @@ On 2026-12-04 a microphone at one earcup compared the owner's player under both 
 
 The [stock hardware notes](../../docs/stock-hardware-notes.md#audio-path) record Low `0x10` and High `0x31`. Stock Low selects reserved OUT_FS code `01`. At 6.1 dB below High's 2 Vrms it is about 1.0 Vrms, below Gnarlyr's Low.
 
-Stock's volume code applies no extra cut on 4.4 mm from level 6 of 120 up. Gnarlyr's 5 dB cut has been removed, so both jacks use one volume curve. No player has run a build with this change yet, so the 4.4 mm level and the loudness across gain changes still need a check.
+Stock's volume code applies no extra cut on 4.4 mm from level 6 of 120 up. Gnarlyr's 5 dB cut has been removed, so both jacks use one volume curve. Check the 4.4 mm level and the loudness across gain changes on a player when this code changes.
 
 ## Transition checks and diagnostics
 

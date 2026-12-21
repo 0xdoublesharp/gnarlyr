@@ -56,7 +56,7 @@ Gain offsets follow the CS43131 datasheet (DS1155F2 §7.5.1; unmeasured on physi
 - **First install from stock:** Build `echo_mini_stock_image` to emit `MINIV898.IMG` (byte-identical to `GNRM512.IMG`; always verify by SHA-256). FiiO's stock module 8 (`0x0307c484`) checks `RKnanoFW` and the repeated header, copying `(fw size + 0x104000)` rounded down to a MiB (5 MiB for Gnarlyr).
 - **Updates:** On a running 512 MB Gnarlyr build, the updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order (`update_names.c`), validating header, model, slot-fit, and CRC before flashing (invalid files are deleted).
 - **File-copy stock rollback:** Verify the [stock image checksum](device-recovery.md#snowsky-echo-mini-512-mb), copy only the selected `MINIV` file to the root of internal storage and eject both drives. Both versions carry the `MINIV100IMG` marker. The 8 GB image has the same length but carries `HIFIEC00IMG` and is rejected.
-- **Low-level recovery:** A [community 512 MB Windows recovery package](https://github.com/sanskaryadav8/ECHO-Mini-512MB-Unbrick-Tool/tree/e9e9857a999eeb1e685a8c24a88a9f088cf376d9) wraps an `RKFW` image (SHA-256 `71acaa37b2d917c37bfc196fc8be6d6ac477a86d95ecbe308f71ea059f57fae4`) whose embedded 32 MiB body reproduces `MINIV400.IMG` and whose boot block matches the [FiiO support mirror](https://github.com/BlackVllad/ECHO-Firmware-Tool). Contents are verified offline; Gnarlyr has not yet verified this recovery tool on hardware.
+- **Low-level recovery:** A [community 512 MB Windows recovery package](https://github.com/sanskaryadav8/ECHO-Mini-512MB-Unbrick-Tool/tree/e9e9857a999eeb1e685a8c24a88a9f088cf376d9) wraps an `RKFW` image (SHA-256 `71acaa37b2d917c37bfc196fc8be6d6ac477a86d95ecbe308f71ea059f57fae4`) whose embedded 32 MiB body reproduces `MINIV400.IMG` and whose boot block matches the [FiiO support mirror](https://github.com/BlackVllad/ECHO-Firmware-Tool).
 
 See [device-install.md](device-install.md#snowsky-echo-mini-512-mb) for step-by-step install and update instructions, and [device-recovery.md](device-recovery.md#snowsky-echo-mini-512-mb) for recovery details.
 
@@ -73,7 +73,7 @@ python3 tools/firmware.py sizes --preset mini-512-release
 ```
 
 - **Image identity:** Brand `GNRM512`, volume label `GNR MINI512` (renaming stock `ECHO MINI`), USB product `Gnarlyr Echo Mini`, update filename `GNRM512.IMG`, stock-facing alias `MINIV898.IMG`.
-- **Verification:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](../tests/emulator/test_mini_boot.py) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Physical hardware checks confirm file-copy install and update (`GNRM512.IMG`), RTC, and USB reconnect. Edge-to-edge `170 × 170` Cover (Full) and the landscape charge screen fix (`#180`) await a check on the player ([known-issues.md](known-issues.md#installing)).
+- **Test coverage:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](../tests/emulator/test_mini_boot.py) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Player checks are in the [hardware playbooks](../../docs/hardware-playbooks.md#checks-by-area).
 
 ## Hardware map & variations
 

@@ -7,9 +7,9 @@ Back up internal storage if the drive still mounts, confirm your exact player mo
 | Player | Recovery route |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | If Gnarlyr starts and mounts USB, [restore FiiO firmware by file copy](device-install.md#going-back-to-fiios-firmware). Otherwise use the [verified ECHO MaskROM procedure below](#snowsky-echo). |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level community Windows recovery has been verified offline only. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level recovery uses a community Windows package. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage). Gnarlyr has no stock file-copy rollback for 8 GB. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. Physical MaskROM entry, inspection, and full read-back are verified with `rkdeveloptool-echo` (slots at sectors `0` and `26624`); MaskROM write/restore awaits physical verification. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. The MaskROM steps below back up both slots but don’t write firmware. |
 
 <a id="snowsky-echo-full-size-only"></a>
 
@@ -27,7 +27,7 @@ Internal storage may be wiped; copy off anything you want to keep if USB still m
 - **`MASKROM.REQ` file:** Write `MASKROM REQ` into `MASKROM.REQ` at the root of internal storage (`echo "MASKROM REQ" > MASKROM.REQ`), eject, and restart. Gnarlyr zeros the file (one-shot) and reboots into the boot ROM USB loader.
 - **Power + Vol+ hold:** Plug USB directly into the computer (player on, on a message, or on the charge screen) and hold **Power + Vol+** together for 3 seconds. Gnarlyr turns the backlight off and reboots into MaskROM (`2207:262d`); proceed to step 3. While cable power is present and both keys are held, Power's 2-second shutoff and the Power+Vol+ track skip are suppressed.
 
-Both software escape hatches are verified in the emulator; the hardware paperclip method in step 2 is the proven fallback on physical units. If `Power + Vol+` boots back into Gnarlyr on a `device` build, check `start.last_step=loader` in `/.gnarlyr/debug/report0.txt` or verify Vol+ reads `70–183` under **Settings → About → Keys**, and use step 2 instead.
+If the software escape hatches don’t work, use the paperclip method in step 2. If `Power + Vol+` boots back into Gnarlyr on a `device` build, check `start.last_step=loader` in `/.gnarlyr/debug/report0.txt` or verify Vol+ reads `70–183` under **Settings → About → Keys**, and use step 2 instead.
 
 #### 1. Build the patched `rkdeveloptool` (once)
 
@@ -198,7 +198,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 ### Notes
 
 - FiiO's 5.0.0 archive also contains `HIFIEC50.IMG` for the 8 GB model. Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
-- Low-level recovery package contents are verified offline only; Gnarlyr has not yet verified the community Windows tool on physical hardware.
+- The community Windows package is a third-party tool. Use it only when file-copy rollback isn’t possible.
 - Do **not** run full-size ECHO `rkdeveloptool-echo` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
 
 ## Snowsky ECHO MINI (8 GB)
@@ -214,7 +214,7 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
 
 ### Notes
 
-- Physical recovery on 8 GB units has not been verified by Gnarlyr.
+- The 8 GB recovery steps come from EchoPod, a third-party project. Back up internal storage first.
 - ECHO MINI (8 GB) units exist in both 68 MiB and 60 MiB firmware-area layouts with half-area Slot 2 placement; never apply full-size ECHO sector offsets (`81920`). See [echo-mini-8gb.md](echo-mini-8gb.md).
 
 ## Fosi Audio DAP Neo
@@ -235,16 +235,12 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
      rkdeveloptool-echo rl 0 53248 neo-backup-b.bin
      cmp neo-backup-a.bin neo-backup-b.bin
      ```
-- **Verification status:**
-  - **Verified on physical hardware:** MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), `rkdeveloptool-echo` `ld` / `rci` / `rid` / `rfi`, full 240 MB readable-range read-back, exact slot and partition offsets, and bit-for-bit identical 26 MiB double-read of both factory stock slots.
-  - **Seen on physical hardware:** after entering MaskROM with **Power + Vol+** and writing both slots, `rd` printed `Reset Device OK.` but the player came back as `2207:262d`. Unplugging USB and pressing **RST** ended it, and **Power** then started the new build.
-  - **Awaiting physical verification:** MaskROM write/restore (`wl` / `rd`), Gnarlyr physical boot, and hardware audio, wheel/button control, and Bluetooth checks.
 
-### Verified flash layout
+### Flash layout
 
-Verified on a physical Fosi Audio DAP Neo via `rkdeveloptool-echo rfi` / `rid` and full flash read-back:
+Read the layout with `rkdeveloptool-echo rfi` / `rid`:
 
-- **Internal storage:** `Flash Size: 240 MB` (`491,520` sectors; Block Size 512 KB, Page Size 8 KB). The chip is probably SD-NAND, awaiting confirmation on the player. The tool also prints `Flash ID: EMMC` and `Manufacturer: SAMSUNG`; neither identifies the chip. `SAMSUNG` is only its label for maker ID `00`.
+- **Internal storage:** `Flash Size: 240 MB` (`491,520` sectors; Block Size 512 KB, Page Size 8 KB; probably SD-NAND). The tool also prints `Flash ID: EMMC` and `Manufacturer: SAMSUNG`; neither identifies the chip. `SAMSUNG` is only its label for maker ID `00`.
 - **Readable MaskROM LBA range:** `0 .. 483,327` (`0x0 .. 0x76000`, `247,463,936` bytes — `491,520` sectors minus the `0x2000` / `8,192`-sector IDB offset).
 
 | Region | MaskROM LBA | Size | Notes |
@@ -267,4 +263,4 @@ Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.co
 
 - **Slot 2 sits at MaskROM LBA `26624` (`0x6800`), not `30720` (`0x7800`):** Earlier third-party documentation ([NeoDial](https://github.com/BasilSkyWalk/NeoDial/blob/main/docs/going-back-to-stock.md)) reported `30720`, which is all zeros on physical hardware. On factory stock, Slot 1 (`0`) and Slot 2 (`26624`) sit back-to-back as identical `26,624`-sector (13 MiB) copies.
 - Never write full-size ECHO sector offsets (`81920`) onto a DAP Neo. See [fosi-dap-neo.md](fosi-dap-neo.md#install-updates--rollback).
-- MaskROM write/restore (`wl` / `rd`), Gnarlyr physical boot, and hardware audio/controls/Bluetooth checks have not yet been verified on a physical DAP Neo.
+- These steps only read and back up the player. This guide has no manual write steps for the DAP Neo; never run the full-size ECHO `wl` commands on it.

@@ -1,6 +1,6 @@
 # Real-hardware validation playbooks
 
-Automated macOS validation playbooks for the full-size Snowsky ECHO (4 GB) over USB storage and USB Audio 2.0 ([tools/echo_hw_check.py](../tools/echo_hw_check.py)). For ECHO MINI and Fosi Audio DAP Neo verification status, see [known-issues.md](../firmware/docs/known-issues.md#installing). Follow [AGENTS.md](../AGENTS.md) before running any playbook on the owner's unit.
+Automated macOS validation playbooks for the full-size Snowsky ECHO (4 GB) over USB storage and USB Audio 2.0 ([tools/echo_hw_check.py](../tools/echo_hw_check.py)). For support levels by player, see [known-issues.md](../firmware/docs/known-issues.md#installing). Follow [AGENTS.md](../AGENTS.md) before running any playbook on the owner's unit.
 
 Playbooks use temporary files on internal storage without modifying microSD music. Pass `--save` to save JSON reports under `/Volumes/Scratch/SnowskyEcho/reports/hw-playbooks/`, `--build <sha7>` to pin the installed commit, or `--json` for machine-readable output.
 
@@ -52,9 +52,9 @@ Measure cold boot from completely powered off with USB unplugged on an installed
 3. Connect USB afterward and fetch `python3 tools/echo_debug.py report` (save on Scratch) to inspect the eight `boot.*_us` markers (`boot.clock_us` through `boot.audio_us`).
 4. Repeat at least 5 cold boots with the indexed library and 5 with no library (keeping first-use scans separate) and report median and range. Separately verify **Settings → Power & battery → Power on** (`Hold` vs. `Press`) from the charge screen.
 
-## Verified hardware baselines
+## USB speed reference
 
-Recorded on physical units over direct USB connections (100% SHA-256 verified, 0 speed fallbacks):
+Compare new measurements with these, taken over direct USB connections with SHA-256 checks and no speed fallbacks:
 
 | Player & build | Storage medium | Large write | Small write (360 files) | Large read | Small read |
 |---|---|---|---|---|---|
@@ -63,9 +63,22 @@ Recorded on physical units over direct USB connections (100% SHA-256 verified, 0
 | **Fosi Audio DAP Neo** (stock, 3 runs) | 256 GB `GnarlySD` | 8.95 MB/s | 8.22 MB/s | 12.11 MB/s | 12.00 MB/s |
 | **Fosi Audio DAP Neo** (stock) | Supplied 64 GB card | 8.51 MB/s | 4.98 MB/s | 9.19 MB/s | 9.40 MB/s |
 
-- **Snowsky ECHO MINI (512 MB):** Verified physical file-copy install/update (`GNRM512.IMG`). Still check edge-to-edge `170 × 170` Cover (Full) in both orientations and the landscape charge screen (`#180`) on the player.
-- **Fosi Audio DAP Neo:** Verified physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), 240 MB internal storage geometry (`491,520` sectors; Slot 1 at `0`, Slot 2 at `26,624` / `0x6800`, `DAP Sys` MBR at `196,608`, FAT32 at `196,672`), and bit-for-bit identical 26 MiB double read-back. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth still await hardware verification.
-
 ## Physical release checks
 
 Run `python3 tools/echo_hw_check.py checklist` for the manual release checklist: listen on both headphone outputs, verify cold power cycles, saved state across restarts, charging, and routine USB transfers ([AGENTS.md](../AGENTS.md)).
+
+### Checks by area
+
+Emulators can’t judge analog sound, radio behavior, battery life or real USB timing. Check these on the player when a change touches them (battery methods: [battery-measurements.md](../firmware/docs/battery-measurements.md)):
+
+| Area | Check on the player |
+|---|---|
+| **Recovery & trial safety nets** | **Power + Vol+** 3 s MaskROM escape hatch, `MASKROM.REQ`, automatic rollback of an unhealthy trial build, host-write trial confirmation, 10 s forced Power restart, and FiiO stock return via the updater. |
+| **Power, battery & USB charging** | Full discharge runtime, adaptive **Battery time left**, PLL lock time waking from 24 MHz standby, 96 MHz screen-off playback margin, **Run from USB power** / **Battery care (80%)** voltage hysteresis across chargers, USB plug-in / paused-charging percentage drop guard, low-battery wall-charger `power` event log (check `VBUS` bit 0 / `GPIO2.3` bit 1), and true cold power-cycle resume. |
+| **USB storage & DAC** | Live USB screen rates/free space, player-initiated **Hold Back** disconnect across macOS/Windows/Linux, non-macOS host compatibility, and [USB DAC host acceptance](../firmware/docs/known-issues.md#usb-dac-host-acceptance) (UAC2/UAC1 rates, DoP64, hardware EQ, HID keys, and clock accuracy). |
+| **Audio output & DSP** | Inline PCM rate switches, CS43198 gain/filter changes by ear (checking both chips and both jacks, plus +5 dB 4.4 mm level parity), headphone profiles, crossfeed, ReplayGain, shuffle fades, playback speed (0.5×–3×), Skip silence / Speech boost, A–B repeat, pause standby power-down order, and Sleep timer fade/cutoff. |
+| **Codecs & accelerators** | Ogg Vorbis (including 192 kHz), Opus, APE, WMA Standard, AIFF, DSD (DoP64 and broader PCM listening), ALAC HIFIACC DMA self-test, 32 kHz clock/resampling transitions, AAC edit-list trim, MP3 gapless after seek, CUE gapless by ear, and `.m4b` chapters from Libation/Audible. |
+| **Library, storage & UI** | Combined card + internal storage flows, physical **Format card** on real microSD cards, incremental `tagcache.bin` scan timing, Smart Lists timing on large libraries, **Recap → Clear history**, export and Highlights, `.gtheme` v2 Cassette labels & custom stages, timed `.lrc` lyrics, 12/24-hour clock & RTC persistence, both portrait directions, translated layout fit across text sizes, and inline 3.5 mm **Headset Vol hold** repeat. |
+| **Bluetooth** | Reconnect-on-Play after 30 s power-save, 10 s reconnect timeout, forgotten-device `CT00` rejection, 256-byte UART ring under scan bursts, pause-echo guard, and broader headphones/speakers/car stereos beyond Soundcore P40i. |
+| **ECHO MINI screens** | Edge-to-edge `170 × 170` Cover (Full) in both orientations, and the landscape charge screen. |
+| **Fosi Audio DAP Neo** | First install and boot, MaskROM write and restore, wired audio, wheel controls, charging limits, and Bluetooth. |

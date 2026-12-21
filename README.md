@@ -29,7 +29,7 @@ Flip through album covers, reorder Up Next, build Mixtapes, and tune your headph
 - Customize text size, button hints, screen orientation, button layout, language (including RTL Arabic and Hebrew in 1.1 alpha), Now Playing styles (Cover, Cover Full, Cassette, VU, Spectrum, Audio Scope), and themes from [Theme Studio](https://gnarlyr.com/studio.html).
 - Pair Bluetooth headphones, copy music over USB, or run your player as a USB DAC.
 
-Read the [player guide](firmware/docs/user-guide.md) for daily use and [known issues](firmware/docs/known-issues.md) for device verification and current limits.
+Read the [player guide](firmware/docs/user-guide.md) for daily use and [known issues](firmware/docs/known-issues.md) for support levels and current limits.
 
 ## Get Gnarlyr
 

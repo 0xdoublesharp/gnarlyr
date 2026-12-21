@@ -2,7 +2,7 @@
   "id": "d05dac35-c55e-5971-b15c-59236ec7a8a6",
   "name": "Poly Drift",
   "author": "Doublesharp",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
