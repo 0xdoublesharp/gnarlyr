@@ -183,13 +183,13 @@ static void draw_battery(const ChargeArt *art)
     Color lit = color_between(colors->accent, colors->text, art->glow, GLOW_STEPS);
     for (int index = 0; index < METER_STEPS; index++) {
         int x = index * step;
-        Rect bar = {meter.x + x, meter.y, step - 2, 6};
+        Rect bar = {meter.x + x, meter.y, step - 2, 4};
         canvas_fill_rect(art->canvas, bar, rest);
         if (x < edge) {
             bar.width = smaller(bar.width, edge - x);
             canvas_fill_rect(art->canvas, bar, lit);
         }
-        canvas_fill_rect(art->canvas, (Rect){bar.x, meter.y + 9, 1, index % 5 == 0 ? 5 : 2},
+        canvas_fill_rect(art->canvas, (Rect){bar.x, meter.y + 7, 1, index % 5 == 0 ? 4 : 2},
                          colors->text_tertiary);
     }
 }
@@ -236,7 +236,7 @@ static void draw_percent(const ChargeArt *art)
 static Color state_color(const ChargeArt *art)
 {
     const ThemeColors *colors = &art->theme->colors;
-    if (flowing(art->battery) || (art->battery.usb_power && full(art->battery))) {
+    if (art->battery.usb_power && full(art->battery)) {
         return tint(colors->success, colors->text);
     }
     return colors->text_secondary;

@@ -456,7 +456,7 @@ static void the_fill_edge_matches_the_percentage_at_every_pulse_phase(void)
                     for (int x = 0; x < battery.width; x++) {
                         for (int y = battery.y; y < battery.y + battery.height; y++) {
                             int index = y * theme.metrics.screen_width + battery.x + x;
-                            bool lit = x < edge && x % step < step - 2 && y < battery.y + 6;
+                            bool lit = x < edge && x % step < step - 2 && y < battery.y + 4;
                             edge_matches &= lit == (pixels[index] != still[index]);
                         }
                     }

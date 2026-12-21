@@ -66,9 +66,10 @@ void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config
     message_draw(canvas, theme, area, config->message);
 }
 
-static int balanced_width(const Font *font, const char *text, int width)
+static int balanced_width(const Font *font, const char *text, int width, int *lines_out)
 {
     int lines = label_wrap_count(font, text, width);
+    *lines_out = lines;
     int narrow = width / 2;
     while (narrow < width) {
         int middle = (narrow + width) / 2;
@@ -81,19 +82,6 @@ static int balanced_width(const Font *font, const char *text, int width)
     return width;
 }
 
-#if BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL
-static void draw_rules(Canvas *canvas, const Theme *theme, Rect box, Rect words, const char *text)
-{
-    const Font *font = theme->fonts.body;
-    int pad = theme->metrics.padding;
-    int high = label_wrap_count(font, text, words.width - 2 * pad) * font_line_height(font);
-    Rect rule = {words.x + pad, box.y + (box.height - high) / 2 - pad, words.width - 2 * pad, 1};
-    canvas_fill_rect(canvas, rule, theme->colors.text_tertiary);
-    rule.y += high + 2 * pad;
-    canvas_fill_rect(canvas, rule, theme->colors.text_tertiary);
-}
-#endif
-
 void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
     static const FooterHint close = {FOOTER_KEY_BACK, STR_HINT_CLOSE};
@@ -103,15 +91,17 @@ void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const cha
     Rect box = {area.x + pad, area.y + pad, area.width - 2 * pad,
                 area.height - footer.height - 2 * pad};
     canvas_fill_rect(canvas, area, theme->colors.background);
-#if !BOARD_COMPACT_DISPLAY || BOARD_INPUT_HAS_WHEEL
-    canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
-#endif
-    int width = balanced_width(theme->fonts.body, text, box.width - 2 * pad) + 2 * pad;
+    int lines;
+    int inner = balanced_width(theme->fonts.body, text, box.width - 2 * pad, &lines);
+    int width = inner + 2 * pad;
     Rect words = {box.x + (box.width - width) / 2, box.y, width, box.height};
     message_draw(canvas, theme, words, text);
-#if BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL
-    draw_rules(canvas, theme, box, words, text);
-#endif
+    int high = lines * font_line_height(theme->fonts.body);
+    Rect rule = {words.x + pad, box.y + (box.height - high) / 2 - pad, inner, 1};
+    for (int side = 0; side < 2; side++) {
+        canvas_fill_rect(canvas, rule, theme->colors.divider);
+        rule.y += high + 2 * pad;
+    }
     footer_hints_draw(canvas, theme, footer, hints);
 }
 
