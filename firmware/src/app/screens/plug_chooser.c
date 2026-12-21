@@ -3,7 +3,6 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
-#include "hal/display.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -88,7 +87,7 @@ const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
 
 static bool countdown_titled(const PlugChooser *chooser)
 {
-    return BOARD_COMPACT_DISPLAY && HAL_DISPLAY_SHORT_SIDE < 200 && chooser->screen.status_in_body;
+    return BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body;
 }
 
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
