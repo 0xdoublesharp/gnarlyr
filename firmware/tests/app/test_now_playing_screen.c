@@ -1300,6 +1300,30 @@ static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
     CHECK(drew_text("3.5 mm"));
 }
 
+static void scrolling_two_line_titles_keep_consecutive_words(void)
+{
+    static const char FULL[] =
+        "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen";
+    start_passive_view();
+    strcpy(playback_view.title, FULL);
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    playback_view.text_changed_ms = 1000;
+    text_spy_reset();
+    draw_passive_view(6000, 6000);
+    const char *lines[2] = {NULL, NULL};
+    int count = 0;
+    for (int i = 0; i < text_spy_count() && count < 2; i++) {
+        const char *shown = text_spy_entry(i)->shown;
+        if (strlen(shown) >= 4 && strstr(FULL, shown) != NULL) {
+            lines[count++] = shown;
+        }
+    }
+    const char *first = count == 2 ? strstr(FULL, lines[0]) : NULL;
+    CHECK(first != NULL && first > FULL && first[strlen(lines[0])] == ' ');
+    CHECK(strncmp(first + strlen(lines[0]) + 1, lines[1], strlen(lines[1])) == 0);
+}
+
 static void signal_path_follows_the_active_bluetooth_route(void)
 {
     static Player player;
@@ -1667,6 +1691,7 @@ int main(void)
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
         TEST_CASE(cover_keeps_the_second_title_line_above_the_artist_and_album),
+        TEST_CASE(scrolling_two_line_titles_keep_consecutive_words),
         TEST_CASE(signal_path_follows_the_active_bluetooth_route),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),

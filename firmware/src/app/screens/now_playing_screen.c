@@ -666,15 +666,21 @@ typedef struct ColumnFlow {
     Rect area;
 } ColumnFlow;
 
-static const char *word_at(const Font *font, const char *text, int offset)
+static const char *word_at(const Font *font, const char *text, int offset, int stop_width)
 {
     const char *start = NULL;
     for (const char *cursor = text; *cursor != '\0'; cursor++) {
-        if (*cursor == ' ' && start == NULL) {
+        if (*cursor != ' ') {
+            continue;
+        }
+        if (start == NULL) {
             start = text;
         }
-        if (*cursor == ' ' && text_width_until(font, text, cursor + 1) <= offset) {
+        if (text_width_until(font, text, cursor + 1) <= offset) {
             start = cursor + 1;
+            if (stop_width > 0 && label_wrap_count(font, start, stop_width) <= 2) {
+                break;
+            }
         }
     }
     return start;
@@ -686,15 +692,21 @@ static void draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, 
     const Theme *theme = now_playing->config.theme;
     uint32_t elapsed = now_playing->now_ms - now_playing->text_changed_ms;
     int width = text_width(style.font, label.text);
+    bool multi = label.area.height >= 2 * font_line_height(style.font);
     if (width <= label.area.width || text_bidi_is_rtl(label.text, SIZE_MAX, false) ||
-        word_at(style.font, label.text, 0) == NULL) {
+        word_at(style.font, label.text, 0, 0) == NULL) {
+        label.area.height = multi ? font_line_height(style.font) : label.area.height;
         label_draw_marquee(canvas, style, label, &theme->marquee, elapsed, theme->colors.background,
                            MARQUEE_DRAW_FADES);
         return;
     }
     int offset = marquee_offset_in(theme->marquee, width, label.area, elapsed);
-    label.text = word_at(style.font, label.text, offset);
-    label_draw(canvas, style, label);
+    label.text = word_at(style.font, label.text, offset, multi ? label.area.width : 0);
+    if (multi) {
+        label_draw_paragraph(canvas, style, label);
+    } else {
+        label_draw(canvas, style, label);
+    }
 }
 
 static void flow_skip(ColumnFlow *flow, int height)
@@ -714,17 +726,13 @@ static void flow_skip(ColumnFlow *flow, int height)
 static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int lines)
 {
     int line = font_line_height(style.font);
-    if (text[0] == '\0') {
+    if (text[0] == '\0' || line > flow->area.height) {
         return;
     }
     int count = lines > 1 ? label_wrap_count(style.font, text, flow->area.width) : 1;
-    bool wrap = count > 1 && count <= lines && line * count <= flow->area.height;
-    if (line > flow->area.height) {
-        return;
-    }
-    Label label = {{flow->area.x, flow->area.y, flow->area.width, wrap ? line * count : line},
-                   text};
-    if (wrap) {
+    int used = count > 1 && lines > 1 && 2 * line <= flow->area.height ? 2 : 1;
+    Label label = {{flow->area.x, flow->area.y, flow->area.width, used * line}, text};
+    if (used > 1 && (count <= used || previewing(flow->screen))) {
         label_draw_paragraph(flow->canvas, style, label);
     } else if (previewing(flow->screen)) {
         label_draw(flow->canvas, style, label);
@@ -812,48 +820,49 @@ static int signal_compose(char *buffer, const char *first, const char *second, T
     return text_style_width(style, buffer);
 }
 
+static bool draw_split_signal(ColumnFlow *flow, TextStyle style, Rect row, const SignalText *parts)
+{
+    if (HAL_DISPLAY_SHORT_SIDE != 170 || parts->source[0] == '\0' || parts->route[0] == '\0' ||
+        i18n_is_rtl()) {
+        return false;
+    }
+    char tail[SIGNAL_CAPACITY];
+    StringBuilder builder = string_builder_make(tail, sizeof tail);
+    string_builder_append(&builder, SEPARATOR);
+    string_builder_append(&builder, parts->route);
+    int head = text_style_width(style, parts->source);
+    if (head + text_style_width(style, tail) > row.width) {
+        return false;
+    }
+    label_draw(flow->canvas, style, (Label){{row.x, row.y, head, row.height}, parts->source});
+    style.color = flow->screen->config.theme->colors.text_secondary;
+    label_draw(flow->canvas, style,
+               (Label){{row.x + head, row.y, row.width - head, row.height}, tail});
+    return true;
+}
+
 static void draw_signal(ColumnFlow *flow, Rect area)
 {
     const Theme *theme = flow->screen->config.theme;
     TextStyle style = {theme->fonts.small, theme->colors.accent, true};
-    int line = font_line_height(style.font);
+    Rect row = {area.x, area.y, area.width, font_line_height(style.font)};
     SignalText parts;
-    char text[SIGNAL_CAPACITY];
-    char rated[SIGNAL_CAPACITY];
+    char text[SIGNAL_CAPACITY], rated[SIGNAL_CAPACITY];
     signal_parts(flow->screen, &parts);
     bool fits = signal_compose(rated, parts.source, parts.rate, style) <= area.width;
     bool whole = fits && signal_compose(text, rated, parts.route, style) <= area.width;
-    if (!whole && area.height >= 2 * line) {
-        signal_line(flow, style,
-                    (Label){{area.x, area.y, area.width, line}, fits ? rated : parts.source});
+    if (!whole && area.height >= 2 * row.height) {
+        signal_line(flow, style, (Label){row, fits ? rated : parts.source});
         bool rest = !fits && signal_compose(text, parts.rate, parts.route, style) <= area.width;
         signal_compose(text, rest ? parts.rate : "", parts.route, style);
-        area.y += line;
+        style.color = theme->colors.text_secondary;
+        row.y += row.height;
+    } else if (!whole && draw_split_signal(flow, style, row, &parts)) {
+        return;
     } else if (!whole) {
         signal_compose(text, parts.source, parts.route, style);
     }
-    signal_line(flow, style, (Label){{area.x, area.y, area.width, line}, text});
-}
-
-static const char *first_title_line(ColumnFlow *flow, TextStyle style, const char *title)
-{
-    Rect line = flow->area;
-    line.height = font_line_height(style.font);
-    size_t split = label_wrap_line(style.font, title, line.width);
-    if (split == 0 || title[split] == '\0' ||
-        text_width_until(style.font, title, title + split) > line.width) {
-        return title;
-    }
-    Canvas clipped = canvas_clipped(flow->canvas, line);
-    Point pen = {line.x, label_baseline(style.font, line)};
-    text_draw_span(&clipped, style, pen, (TextSpan){title, split});
-    flow->area.y += line.height;
-    flow->area.height -= line.height;
-    title += split;
-    while (*title == ' ' || *title == '\n') {
-        title++;
-    }
-    return title;
+    signal_line(flow, style, (Label){row, text});
 }
 
 static bool signal_wraps(ColumnFlow *flow, const Font *heading, const char *title, int names)
@@ -918,13 +927,10 @@ static void draw_cover_column(ColumnFlow *flow)
     TextStyle heading = {cover_heading(theme), theme->colors.text, false};
     const Font *artist = cover_artist(theme);
     const Font *small = theme->fonts.small;
-    const char *title = screen->title;
     int names = font_line_height(artist) + font_line_height(small);
-    Rect signal = signal_area(flow, signal_wraps(flow, heading.font, title, names));
-    if (flow->area.height >= 2 * font_line_height(heading.font) + names) {
-        title = first_title_line(flow, heading, title);
-    }
-    flow_text(flow, heading, title, 1);
+    Rect signal = signal_area(flow, signal_wraps(flow, heading.font, screen->title, names));
+    int title_lines = flow->area.height >= 2 * font_line_height(heading.font) + names ? 2 : 1;
+    flow_text(flow, heading, screen->title, title_lines);
     flow_text(flow, (TextStyle){artist, theme->colors.text, false}, screen->artist, 1);
     if (!text_same(screen->title, screen->album)) {
         flow_text(flow, (TextStyle){small, theme->colors.text_secondary, false}, screen->album, 1);
