@@ -388,6 +388,24 @@ class FindingThePlayer(VolumeCase):
     def test_a_wrong_volume_name_is_refused(self):
         self.assert_refused(self.host(medium("Internal storage", "UNTITLED", self.root)), "wrong_volume_name")
 
+    def test_the_neo_is_found_by_its_own_drive_and_takes_only_its_own_image(self):
+        neo = echo_debug.IDENTITY["fosi_neo"]
+        drive = player([medium("Internal storage", neo["volume_label"], self.root, 140 << 20)], neo["usb_name"])
+        tool = echo_debug.Tool(FakeHost(usb_tree(drive)))
+        self.assertEqual(tool.status()["volume"], str(self.root))
+        image = Path(self.directory.name) / "image"
+        for brand, accepted in ((echo_debug.IDENTITY["id"], False), (neo["id"], True)):
+            data = bytearray(0x2000)
+            data[echo_debug.IMAGE_BRAND] = brand.encode().ljust(8, b"\0")
+            image.write_bytes(data)
+            if accepted:
+                self.assertEqual(Path(tool.install(image)["update_file"]).name, neo["update_file"])
+            else:
+                with self.assertRaises(echo_debug.DebugError) as raised:
+                    tool.install(image)
+                self.assertEqual(raised.exception.code, "not_an_image")
+        self.assertEqual([path.name for path in self.root.glob("*.IMG")], [neo["update_file"]])
+
     def test_a_volume_of_the_wrong_size_is_refused(self):
         self.assert_refused(self.host(medium("Internal storage", "ECHO", self.root, 64 * GIB)),
                             "wrong_volume_size")
