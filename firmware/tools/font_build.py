@@ -254,10 +254,9 @@ def packed_boot_source(prefix, glyphs, bitmap):
             f"static const uint16_t {prefix}_OTHERS[] = {{",
             "    " + ", ".join(str(codepoint) for codepoint in others) + ",", "};",
             "#ifdef ECHO_DEBUG_LOOP",
-            '#define BOOT_FONT_RAM __attribute__((section(".glyph_ram"), aligned(4)))',
-            "#else", "#define BOOT_FONT_RAM", "#endif",
-            f"static uint8_t {prefix}_BITMAP[{len(bitmap)}] BOOT_FONT_RAM;",
-            f"static Glyph {prefix}_GLYPHS[{len(glyphs)}] BOOT_FONT_RAM;",
+            f"static uint8_t {prefix}_BITMAP[{len(bitmap)}] GLYPH_RAM;",
+            "#else", f"static uint8_t {prefix}_BITMAP[{len(bitmap)}];", "#endif",
+            f"static Glyph {prefix}_GLYPHS[{len(glyphs)}] GLYPH_RAM;",
             "void fonts_prepare(void)", "{",
             f"    boot_bitmap_decode({prefix}_BITMAP, sizeof {prefix}_BITMAP, {prefix}_PACKED);",
             f"    boot_glyphs_decode({prefix}_GLYPHS, {len(glyphs)}, {prefix}_METRICS,",
@@ -303,10 +302,10 @@ def font_source(font):
             font_definition(font, font.glyphs) + "#endif\n\n")
 
 
-def header_source(names, resident=0):
+def header_source(names, resident=0, table=0):
     declarations = [f"extern const Font {constant_name(name)};" for name in names]
     if resident:
-        declarations += ["", f"enum {{ FONT_BOOT_BYTES = {resident} }};",
+        declarations += ["", f"enum {{ FONT_BOOT_TABLE_BYTES = {table}, FONT_BOOT_BYTES = {resident} }};",
                          "void fonts_prepare(void);"]
     return "\n".join(["#pragma once", "", '#include "gfx/font.h"', "", *declarations, ""])
 
@@ -330,10 +329,11 @@ def generated_outputs(config_path, style_file):
     config = json.loads(config_path.read_text())
     fonts = [build_font(spec, config["character_ranges"], config_path.parent)
              for spec in config["fonts"]]
-    size = next((boot_font_bytes(font.glyphs) for font in fonts
-                 if font.name == "inter_regular_16"), 0)
+    size, table = next(((boot_font_bytes(font.glyphs), len(font.glyphs) * GLYPH_BYTES)
+                        for font in fonts if font.name == "inter_regular_16"), (0, 0))
     outputs = {
-        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts], size), style_file),
+        "include/fonts/fonts.h": formatted(header_source([font.name for font in fonts], size, table),
+                                             style_file),
         "fonts.c": formatted(fonts_source(fonts), style_file),
     }
     return fonts, outputs

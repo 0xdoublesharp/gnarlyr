@@ -437,6 +437,13 @@ static void the_debug_glyph_arena_keeps_a_whole_screen_warm(void)
     CHECK_EQUAL(reads, pack.reads);
 }
 
+static void the_release_glyph_arena_keeps_room_beside_the_built_in_table(void)
+{
+    static uint32_t board_memory[(0x6800 - 1080 - 512 - FONT_PACK_IMAGE_FACES * 8) / 4];
+    build_pack();
+    CHECK_EQUAL(62, font_pack_attach(READER, board_memory, sizeof board_memory));
+}
+
 static void the_compact_glyph_arena_keeps_the_same_slot_count(void)
 {
     static uint32_t board_memory[(0x9000 - 1024) / 4];
@@ -1114,6 +1121,7 @@ int main(void)
         TEST_CASE(a_face_that_is_never_readable_stops_being_read),
         TEST_CASE(too_little_memory_keeps_packs_off),
         TEST_CASE(the_debug_glyph_arena_keeps_a_whole_screen_warm),
+        TEST_CASE(the_release_glyph_arena_keeps_room_beside_the_built_in_table),
         TEST_CASE(the_compact_glyph_arena_keeps_the_same_slot_count),
         TEST_CASE(a_font_falls_back_to_its_pack),
         TEST_CASE(a_character_in_neither_falls_back_to_the_question_mark),

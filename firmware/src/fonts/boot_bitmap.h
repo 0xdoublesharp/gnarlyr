@@ -4,6 +4,12 @@
 
 #include "gfx/font.h"
 
+#ifdef __ELF__
+#define GLYPH_RAM __attribute__((section(".glyph_ram"), aligned(4)))
+#else
+#define GLYPH_RAM
+#endif
+
 enum {
     BOOT_FIRST_CODEPOINT = 32,
     BOOT_METRICS_PER_GLYPH = 5

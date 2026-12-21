@@ -221,12 +221,11 @@ static const uint16_t INTER_REGULAR_16_OTHERS[] = {
     8211, 8212, 8216, 8217, 8220, 8221, 8226, 8230, 8250, 8364, 8482, 9733, 10003,
 };
 #ifdef ECHO_DEBUG_LOOP
-#define BOOT_FONT_RAM __attribute__((section(".glyph_ram"), aligned(4)))
+static uint8_t INTER_REGULAR_16_BITMAP[4481] GLYPH_RAM;
 #else
-#define BOOT_FONT_RAM
+static uint8_t INTER_REGULAR_16_BITMAP[4481];
 #endif
-static uint8_t INTER_REGULAR_16_BITMAP[4481] BOOT_FONT_RAM;
-static Glyph INTER_REGULAR_16_GLYPHS[108] BOOT_FONT_RAM;
+static Glyph INTER_REGULAR_16_GLYPHS[108] GLYPH_RAM;
 void fonts_prepare(void)
 {
     boot_bitmap_decode(INTER_REGULAR_16_BITMAP, sizeof INTER_REGULAR_16_BITMAP,

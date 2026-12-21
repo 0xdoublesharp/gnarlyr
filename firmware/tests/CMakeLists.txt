@@ -139,6 +139,7 @@ set(ECHO_DEBUG_ONLY_APP_SOURCES
     screens/key_test_screen.c
 )
 set(ECHO_FONT_BOOT_BYTES 5564)
+set(ECHO_FONT_BOOT_TABLE_BYTES 1080)
 
 function(echo_add_target_audit name release)
     set(ECHO_RELEASE ${release})
@@ -180,7 +181,10 @@ if(ARM_GCC)
     foreach(source IN LISTS ECHO_DEBUG_ONLY_APP_SOURCES)
         list(APPEND target_audit_release_options --absent-source app/${source})
     endforeach()
-    echo_add_target_audit(target_audit_release ON ${target_audit_release_options})
+    echo_add_target_audit(target_audit_release ON
+        --region .glyph_ram=${ECHO_FONT_BOOT_TABLE_BYTES}
+        ${target_audit_release_options}
+    )
     set(image_preset device)
     if(NOT ECHO_BOARD STREQUAL "echo")
         set(image_preset ${ECHO_BOARD}-device)
