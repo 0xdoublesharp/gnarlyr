@@ -122,7 +122,8 @@ Power off differs from stock on the Neo. At power off, stock Neo firmware (`0x30
 |---|---|---|
 | ECHO DACs | Two CS43198 at `0x60` and `0x66` | **Measured**: both chips' calibration was read back, see [hardware.md](hardware.md#audio--power) |
 | MINI DACs | Two chips, same addresses | **Assumed**: CS43131 from product pages and EchoPod |
-| Neo DAC | One chip at `0x66` | **Stock** |
+| Neo DAC | One CS43198 at `0x66` | **Measured**: identity bytes read back on a player |
+| Neo DAC supply | GPIO2.2 high. Without it the chip loses its registers and answers nothing | **Measured** on a player |
 | DAC crystal | Not modelled. The firmware assumes 22.5792 MHz | ECHO **Measured**. Neo and MINI **Assumed** |
 | DAC output | Register writes and samples are recorded | No analog output, noise, gain or pop is modelled |
 | 4.4 mm jack | GPIO2.8, high when plugged on ECHO and low on MINI. None on Neo | ECHO **Stock**. MINI **Assumed** from EchoPod. On the Neo this pin is the DAC mute (**Stock**) |

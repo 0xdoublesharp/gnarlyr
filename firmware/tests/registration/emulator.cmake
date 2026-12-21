@@ -182,6 +182,16 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_a_bitmap_read_error_at_speed_is_retried_at_the_crystal
         test_an_unknown_filesystem_keeps_the_fast_card_clock
     )
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_10_playback.py"
+        fosi_neo_playback 300 900
+        test_a_long_pause_rests_in_standby_and_play_resumes_at_the_same_sample_with_a_fade
+        test_ape_player_runs_both_arm_cores_and_resumes_at_the_saved_sample
+        test_opus_player_seeks_on_the_core1_opus_program_and_pauses_without_restarting
+        test_ogg_player_switches_between_the_vorbis_and_opus_programs
+        test_vorbis_player_runs_both_arm_cores_and_switches_audio_modules
+        test_wma_player_runs_both_arm_cores_and_seeks_with_asf_pre_roll
+        test_converted_stereo_matches_the_filter_and_leaves_core_0_mostly_idle
+    )
 elseif(ECHO_BOARD STREQUAL "echo")
     player_emulator_timeout(echo_scenario_timeout 900)
     file(GLOB echo_image_scenarios CONFIGURE_DEPENDS

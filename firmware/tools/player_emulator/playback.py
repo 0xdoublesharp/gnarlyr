@@ -1,9 +1,10 @@
 from .audio import AudioPath
-from .profiles import ECHO
+from .profiles import board_of_image
 from .real_volume import real_volume
 from .snapshot import capture_rig_snapshot, restore_rig_snapshot
 
 KEYS = {"play": 250, "menu": 350, "back": 500, "previous": 35, "next": 100}
+NEO_VOLUME_KEYS = {"next": 25, "previous": 150}
 CHORD_STEP_MS = 150
 QUIET_MS = 300
 SETTLE_LIMIT_MS = 4000
@@ -13,10 +14,12 @@ ALBUM_COUNT = 2
 
 class Rig:
     def __init__(self, session_module, image, elf, usb_overlay_elf=None, volume=None,
-                 module_elfs=(), prepare=None, *, board=ECHO, boot=True, real_dac=True, real_dmac=True):
+                 module_elfs=(), prepare=None, *, board=None, boot=True, real_dac=True,
+                 real_dmac=True):
         volume = volume or real_volume(playable=True, album_count=ALBUM_COUNT)
         self.session = session_module.Session(image, elf, usb_overlay_elf=usb_overlay_elf,
-                                              volume=volume, module_elfs=module_elfs, board=board)
+                                              volume=volume, module_elfs=module_elfs,
+                                              board=board or board_of_image(image))
         self.machine = self.session.machine
         if self.machine.board.has_balanced:
             self.machine.balanced_plugged = True
@@ -95,6 +98,13 @@ class Rig:
 
     def skip(self, name):
         start = self.machine.milliseconds()
+        if self.machine.board.has_wheel:
+            self.machine.press_neo_select(delay_ms=20, hold_ms=3 * CHORD_STEP_MS)
+            self.machine.press_key(NEO_VOLUME_KEYS[name], delay_ms=20 + CHORD_STEP_MS,
+                                   hold_ms=CHORD_STEP_MS)
+            self.machine.run(until_ms=start + 120 + 3 * CHORD_STEP_MS)
+            self.settle()
+            return start + 20
         steps = [(KEYS["play"], CHORD_STEP_MS), (KEYS[name], CHORD_STEP_MS),
                  (KEYS["play"], CHORD_STEP_MS)]
         released = self.machine.press_ladder(steps)

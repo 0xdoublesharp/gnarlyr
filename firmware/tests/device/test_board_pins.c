@@ -8,7 +8,7 @@
 enum {
     EXPECTED_MUTE_PIN = 8,
     EXPECTED_HAS_RESET = 0,
-    EXPECTED_HAS_ENABLES = 0,
+    EXPECTED_HAS_ENABLE_A = 0,
     EXPECTED_POWER_PAIR = 2,
     EXPECTED_HAS_BALANCED = 0,
     EXPECTED_BALANCED_ACTIVE_LOW = 0
@@ -18,7 +18,7 @@ enum {
 enum {
     EXPECTED_MUTE_PIN = 0,
     EXPECTED_HAS_RESET = 1,
-    EXPECTED_HAS_ENABLES = 1,
+    EXPECTED_HAS_ENABLE_A = 1,
     EXPECTED_POWER_PAIR = 0,
     EXPECTED_HAS_BALANCED = 1,
     EXPECTED_BALANCED_ACTIVE_LOW = 1
@@ -27,7 +27,7 @@ enum {
 enum {
     EXPECTED_MUTE_PIN = 1,
     EXPECTED_HAS_RESET = 0,
-    EXPECTED_HAS_ENABLES = 1,
+    EXPECTED_HAS_ENABLE_A = 1,
     EXPECTED_POWER_PAIR = 2,
     EXPECTED_HAS_BALANCED = 1,
     EXPECTED_BALANCED_ACTIVE_LOW = 0
@@ -52,12 +52,13 @@ static void the_enable_and_amp_pins_sit_on_their_gpios(void)
 {
     PinRef enable_a = board_dac_pin(DAC_PIN_ENABLE_A);
     PinRef enable_b = board_dac_pin(DAC_PIN_ENABLE_B);
-    CHECK_EQUAL((bool)EXPECTED_HAS_ENABLES, enable_a.present);
-    CHECK_EQUAL((bool)EXPECTED_HAS_ENABLES, enable_b.present);
+    CHECK_EQUAL((bool)EXPECTED_HAS_ENABLE_A, enable_a.present);
     if (enable_a.present) {
         CHECK_EQUAL(14, enable_a.pin);
-        CHECK_EQUAL(2, enable_b.pin);
     }
+    CHECK(enable_b.present);
+    CHECK_EQUAL(2, enable_b.port);
+    CHECK_EQUAL(2, enable_b.pin);
     CHECK(board_dac_pin(DAC_PIN_AMP).present);
     CHECK_EQUAL(1, board_dac_pin(DAC_PIN_AMP).port);
     CHECK_EQUAL(4, board_dac_pin(DAC_PIN_AMP).pin);

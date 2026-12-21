@@ -1,6 +1,6 @@
 import struct
 
-from .devices import RegisterFile
+from .devices import GPIO_DATA, GPIO_DIRECTION, RegisterFile
 
 DAC_LEFT_ADDRESS = 0x60
 DAC_RIGHT_ADDRESS = 0x66
@@ -90,7 +90,8 @@ class RealCs43198Bus(RegisterFile):
         self.latency_us = latency_us
         addresses = (DAC_RIGHT_ADDRESS,) if machine.board.dac_chips == 1 else (
             DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS)
-        self.chips = {addr: {0x020000: 0xF6, 0x0F0000: 0x00} for addr in addresses}
+        self.chips = {}
+        self.power_up(addresses)
         self.pointer = {addr: 0 for addr in addresses}
         self.pending_bits = 0
         self.ready_us = 0
@@ -99,6 +100,21 @@ class RealCs43198Bus(RegisterFile):
         self.writes = []
         self.fail_register = None
         self.fail_all = False
+
+    def power_up(self, addresses):
+        for address in addresses:
+            self.chips[address] = {0x020000: 0xF6, 0x0F0000: 0x00}
+
+    def supplied(self):
+        """Whether the chips have power. Without it they lose their registers and answer nothing."""
+        if self.machine.board.dac_supply_pin is None:
+            return True
+        port, pin = self.machine.board.dac_supply_pin
+        regs = self.machine.gpio[port].regs
+        on = bool(regs.get(GPIO_DATA, 0) & regs.get(GPIO_DIRECTION, 0) & 1 << pin)
+        if not on:
+            self.power_up(tuple(self.chips))
+        return on
 
     def schedule(self, bits, delay_us):
         self.pending_bits |= bits
@@ -121,7 +137,7 @@ class RealCs43198Bus(RegisterFile):
         frame = self.sent_bytes(count)
         self.transactions += 1
         address = frame[0] if frame else 0
-        if self.fail_all or address not in self.chips or count < 5:
+        if self.fail_all or not self.supplied() or address not in self.chips or count < 5:
             self.schedule(self.NAK, self.latency_us)
             return
         reg_map = frame[1] << 16 | frame[2] << 8 | frame[3]
@@ -141,7 +157,7 @@ class RealCs43198Bus(RegisterFile):
     def receive(self, count):
         address = (self.regs.get(self.MRXADDR, 0) & 0xFF) - 1
         self.transactions += 1
-        if self.fail_all or address not in self.chips:
+        if self.fail_all or not self.supplied() or address not in self.chips:
             self.schedule(self.NAK, self.latency_us)
             return
         reg_map = self.pointer[address]

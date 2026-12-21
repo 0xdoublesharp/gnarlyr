@@ -1,5 +1,8 @@
 from dataclasses import dataclass
 
+import make_image
+from identity import IDENTITY
+
 SECTORS_PER_MIB = 0x800
 FIRMWARE_START = 0x2000
 STORAGE_EMMC = "emmc"
@@ -25,6 +28,7 @@ class BoardProfile:
     has_balanced: bool = True
     balanced_active_low: bool = False
     dac_chips: int = 2
+    dac_supply_pin: tuple[int, int] | None = None
     has_wheel: bool = False
     has_power_pair: bool = False
     capacity_mib: int | None = None
@@ -93,6 +97,7 @@ FOSI_NEO = BoardProfile(
     slot_2_sectors=26624,
     has_balanced=False,
     dac_chips=1,
+    dac_supply_pin=(2, 2),
     has_wheel=True,
     has_power_pair=True,
     capacity_mib=240,
@@ -101,3 +106,12 @@ FOSI_NEO = BoardProfile(
     fat_sectors=2208,
 )
 BOARDS = {board.name: board for board in (ECHO, MINI_512, MINI_8GB, FOSI_NEO)}
+IMAGE_BOARDS = {IDENTITY.id: ECHO, IDENTITY.mini["id"]: MINI_512, IDENTITY.mini_8gb["id"]: MINI_8GB,
+                IDENTITY.fosi_neo["id"]: FOSI_NEO}
+
+
+def board_of_image(image):
+    """The player an update image is built for, from the brand in its header."""
+    begin = make_image.BRAND_OFFSET
+    brand = bytes(image[begin:begin + make_image.TEXT_FIELD_SIZE]).rstrip(b"\0")
+    return IMAGE_BOARDS[brand.decode("ascii")]

@@ -4,10 +4,9 @@
 
 static const PinRef BOARD_DAC_PINS[] = {
     [DAC_PIN_MUTE] = {2, BOARD_DAC_MUTE_PIN, true},
-    [DAC_PIN_ENABLE_A] = {BOARD_DAC_HAS_ENABLE_PINS ? 2 : 0, BOARD_DAC_HAS_ENABLE_PINS ? 14 : 0,
-                          (bool)BOARD_DAC_HAS_ENABLE_PINS},
-    [DAC_PIN_ENABLE_B] = {BOARD_DAC_HAS_ENABLE_PINS ? 2 : 0, BOARD_DAC_HAS_ENABLE_PINS ? 2 : 0,
-                          (bool)BOARD_DAC_HAS_ENABLE_PINS},
+    [DAC_PIN_ENABLE_A] = {BOARD_DAC_HAS_ENABLE_A ? 2 : 0, BOARD_DAC_HAS_ENABLE_A ? 14 : 0,
+                          (bool)BOARD_DAC_HAS_ENABLE_A},
+    [DAC_PIN_ENABLE_B] = {2, 2, true},
     [DAC_PIN_RESET] = {BOARD_DAC_HAS_RESET_PIN ? 2 : 0, BOARD_DAC_HAS_RESET_PIN ? 1 : 0,
                        (bool)BOARD_DAC_HAS_RESET_PIN},
     [DAC_PIN_AMP] = {1, 4, true},
