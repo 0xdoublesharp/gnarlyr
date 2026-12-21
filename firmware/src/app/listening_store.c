@@ -175,8 +175,10 @@ static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
 
 static bool lossless(HalAudioCodec codec)
 {
-    return codec == HAL_AUDIO_CODEC_FLAC || codec == HAL_AUDIO_CODEC_WAV ||
-           codec == HAL_AUDIO_CODEC_ALAC;
+    const uint32_t kinds = 1u << HAL_AUDIO_CODEC_FLAC | 1u << HAL_AUDIO_CODEC_WAV |
+                           1u << HAL_AUDIO_CODEC_ALAC | 1u << HAL_AUDIO_CODEC_AIFF |
+                           1u << HAL_AUDIO_CODEC_APE | 1u << HAL_AUDIO_CODEC_DSD;
+    return (kinds >> codec & 1u) != 0;
 }
 
 static void begin(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
