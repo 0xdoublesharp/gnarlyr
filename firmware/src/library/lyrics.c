@@ -188,11 +188,11 @@ static void apply_offset(LyricsParse *parse)
 {
     for (uint16_t index = 0; index < parse->index->count; index++) {
         uint32_t *time = &parse->index->lines[index].time_ms;
-        if (parse->offset_ms < 0) {
-            uint32_t offset = (uint32_t)-parse->offset_ms;
+        if (parse->offset_ms > 0) {
+            uint32_t offset = (uint32_t)parse->offset_ms;
             *time = *time > offset ? *time - offset : 0;
         } else {
-            uint32_t offset = (uint32_t)parse->offset_ms;
+            uint32_t offset = (uint32_t)-parse->offset_ms;
             *time = UINT32_MAX - *time < offset ? UINT32_MAX : *time + offset;
         }
     }
