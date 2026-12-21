@@ -106,6 +106,9 @@ bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck 
     for (int at = 0; at < 16; at++) {
         runtime->pack.id[at] = pack->id[at];
     }
+    for (int at = 0; at < THEME_PACK_NAME_BYTES; at++) {
+        runtime->name[at] = pack->name[at];
+    }
     for (unsigned at = 0; at < pack->asset_count; at++) {
         runtime->pack.assets[at] = pack->assets[at];
     }
