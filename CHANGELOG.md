@@ -5,8 +5,14 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 ## [1.1.0-alpha] - Unreleased
 
 - Added the Audio Scope Now Playing style: an oscilloscope screen that draws your music as glowing loops that swell with the beat and fade behind the beam. Choose it in **Settings → Display & text → Now Playing style** or **Quick Settings**. It only animates while the screen is on.
-- Added Arabic and Hebrew right-to-left (RTL) language packs, BiDi text layout, and mirrored navigation chrome.
-- Improved USB charging during startup, brief power interruptions, and the transition from computer detection to wall charging.
+- Added Arabic and Hebrew right-to-left (RTL) language packs, BiDi text layout, and mirrored navigation chrome, plus pinned on-demand `extra.font` support for Georgian, Armenian, Ethiopic, Lao, Devanagari, Bengali, Tamil, Khmer, Myanmar, and Tibetan (`#120`).
+- Added embedded synced lyrics playback from metadata tags when no `.lrc` sidecar is present (or untimed), supporting ID3v2 `SYLT` (ms) and `USLT` (LRC), FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics` (`#154`).
+- Added **+ Parametric** directly in Equalizer lists, linked onboard EQ slots for saved headphone profiles, and **Battery care (80%)** as an additional quick toggle under **Settings → Power & battery** synced with **Settings → Connections → When plugged in** (`#160`).
+- Added procedural `⏻` (`U+23FB`) power and `🔈` (`U+1F508`) speaker glyphs to all 7 built-in font packs so language packs can use compact button icons (`#139`).
+- Added Monkey's Audio `.ape` support in `.cue` sheets and skipped stacked ID3v2 and leading APEv2 headers during `.ape` playback and indexing.
+- Improved missing-font scanning so libraries with missing characters only in `.lrc` lyrics trigger the on-device font notice and raised `missing.txt` capacity from 16 KiB to 48 KiB (`#148`).
+- Improved USB charging during startup, brief power interruptions, and the transition from computer detection to wall charging; prevented 3-point percentage drops during paused USB charging and guarded brief post-plug-in voltage sags (`#159`).
+- Fixed ECHO MINI landscape charge screen layout overlaps, battery sizing, and truncated Portuguese/English measuring text at Large text size (`#180`), and fixed missing USB DAC menu detail glyphs in non-Latin languages (`#108`).
 - On the ECHO MINI, the start-up backdrop and the Home cover panel fade smoothly instead of showing wide colour bands.
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
