@@ -81,6 +81,7 @@ void app_start_fade(Fade *fade, const FadeTiming *timings, bool wire)
     }
     app.wire_fade = entry != NULL;
     app.wire_magic = entry != NULL ? entry->magic : 0;
+    app.now_ms = hal_clock_milliseconds();
     fade_start(fade, app.now_ms, timings[app.wire_fade]);
 }
 

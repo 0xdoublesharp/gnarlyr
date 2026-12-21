@@ -7549,6 +7549,25 @@ static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
     CHECK(!fake_hal_power_off_empty());
 }
 
+static void a_slow_save_does_not_skip_the_goodbye(void)
+{
+    start_app_with_library();
+    tap(KEY_VOLUME_UP);
+    fake_hal_slow_writes(WIRE_BOOT_CLOSE_MS);
+    fake_hal_queue_transition(KEY_POWER, true, now_ms);
+    uint32_t held_ms = 0;
+    while (hal_clock_milliseconds() - now_ms < WIRE_BOOT_CLOSE_MS && held_ms < 4000) {
+        held_ms += 10;
+        wait_ms(10);
+    }
+    CHECK(held_ms < 4000);
+    now_ms = hal_clock_milliseconds();
+    step();
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(WIRE_BOOT_CLOSE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+}
+
 static void a_power_press_in_settings_keeps_the_plain_goodbye(void)
 {
     start_app_with_library();
@@ -12200,6 +12219,7 @@ int main(void)
         TEST_CASE(a_start_after_a_notice_keeps_the_plain_splash),
         TEST_CASE(a_start_with_the_animation_off_keeps_the_plain_splash),
         TEST_CASE(a_long_power_press_folds_the_wireframe_in_half_a_second),
+        TEST_CASE(a_slow_save_does_not_skip_the_goodbye),
         TEST_CASE(a_power_press_in_settings_keeps_the_plain_goodbye),
         TEST_CASE(an_empty_battery_keeps_the_plain_goodbye),
         TEST_CASE(leaving_the_charge_screen_keeps_the_plain_splash),

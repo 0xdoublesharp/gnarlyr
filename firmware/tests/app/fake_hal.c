@@ -232,6 +232,7 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
+    uint32_t write_ms;
     bool coasting;
     bool drew_coasting;
     int test_tone_count;
@@ -375,6 +376,11 @@ void fake_hal_set_version(const char *version)
 const char *hal_system_version(void)
 {
     return fake.version != NULL ? fake.version : "test";
+}
+
+void fake_hal_slow_writes(uint32_t milliseconds)
+{
+    fake.write_ms = milliseconds;
 }
 
 void fake_hal_refuse_clock_switch(void)
@@ -1532,6 +1538,7 @@ static void register_written(const char *path, uint32_t length)
 
 bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     WrittenFile *slot = written_slot(path);
     if (fake.fail_music_writes ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0) ||
@@ -2418,6 +2425,7 @@ bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
 
 bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     InternalFile *file = internal_slot(path);
     if (file == NULL || length > WRITTEN_CAPACITY ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0) ||
@@ -2454,6 +2462,7 @@ static HalReserveResult reserve_screenshot(const char *path, uint32_t size)
 bool hal_internal_file_write_at(const char *path, uint32_t offset, const void *bytes,
                                 uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     InternalFile *file = internal_file(path);
     if (internal_write_fails(path)) {
         return false;
