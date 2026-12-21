@@ -24,7 +24,7 @@ typedef enum RowKind {
 } RowKind;
 
 enum {
-    FOCUS_BAR = 3,
+    FOCUS_BAR = 2,
     TRACK_GAP = 2,
     TRACK_LIFT = 3,
     EMPTY_COLUMN = 124,

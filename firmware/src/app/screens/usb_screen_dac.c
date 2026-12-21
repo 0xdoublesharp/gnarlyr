@@ -355,7 +355,7 @@ static void draw_rows(const UsbPainter *painter, Rect lines)
 }
 
 enum {
-    MENU_FOCUS_BAR = 3
+    MENU_FOCUS_BAR = 2
 };
 
 static int smaller_of(int first, int second)

@@ -15,7 +15,7 @@ enum {
     ICON_BOX = LIST_VIEW_ICON_BOX,
     ICON_MIN_GAP = LIST_VIEW_ICON_MIN_GAP,
     DETAIL_LINE_GAP = LIST_VIEW_DETAIL_LINE_GAP,
-    FOCUS_BAR = 3,
+    FOCUS_BAR = 2,
     CHEVRON_WIDTH = 8,
     CHEVRON_LARGE_WIDTH = 10,
     LARGE_TEXT = 2
@@ -347,80 +347,78 @@ int list_view_chevron_width(const Theme *theme)
     return theme->metrics.text_size == LARGE_TEXT ? CHEVRON_LARGE_WIDTH : CHEVRON_WIDTH;
 }
 
-static Row draw_icon(const ListView *view, Canvas *canvas, Row row)
+static void draw_icon(const ListView *view, Canvas *canvas, Row *row)
 {
     const ListModel *model = view->model;
     if (model->icon == NULL) {
-        return row;
+        return;
     }
     bool rtl = i18n_is_rtl();
-    int size = min_of(ICON_BOX, min_of(row.text.width, row.text.height));
+    int size = min_of(ICON_BOX, min_of(row->text.width, row->text.height));
     int gap = icon_gap(row_padding(view));
-    Rect box = {rtl ? row.text.x + row.text.width - size : row.text.x,
-                row.text.y + (row.text.height - size) / 2, size, size};
+    Rect box = {rtl ? row->text.x + row->text.width - size : row->text.x,
+                row->text.y + (row->text.height - size) / 2, size, size};
     Color main =
-        row.selected ? view->theme->colors.selection_text : view->theme->colors.text_secondary;
+        row->selected ? view->theme->colors.selection_text : view->theme->colors.text_secondary;
     Color accent =
-        row.selected && view->theme->draw_art != NULL ? main : view->theme->colors.accent;
-    if (row_danger(row.role)) {
+        row->selected && view->theme->draw_art != NULL ? main : view->theme->colors.accent;
+    if (row_danger(row->role)) {
         main = view->theme->colors.danger;
         accent = main;
     }
-    Canvas clipped = canvas_clipped(canvas, row.area);
-    IconId icon = model->icon(model->context, row.index);
+    Canvas clipped = canvas_clipped(canvas, row->area);
+    IconId icon = model->icon(model->context, row->index);
     if (view->background != THEME_ART_HOME ||
         !theme_art_draw(view->theme, &clipped, THEME_ART_ICON + (int)icon, box)) {
         icon_draw(&clipped, icon, box, (IconInk){main, accent});
     }
-    int taken = min_of(max_of(0, row.text.width), max_of(0, size + gap));
+    int taken = min_of(max_of(0, row->text.width), max_of(0, size + gap));
     if (!rtl) {
-        row.text.x += taken;
+        row->text.x += taken;
     }
-    row.text.width -= taken;
-    return row;
+    row->text.width -= taken;
 }
 
-static Row draw_chevron(const ListView *view, Canvas *canvas, Row row)
+__attribute__((noinline)) static void draw_chevron(const ListView *view, Canvas *canvas, Row *row)
 {
     const ListModel *model = view->model;
     if ((BOARD_OPEN_REEL && view->background == THEME_ART_HOME) || model->opens == NULL ||
-        !model->opens(model->context, row.index)) {
-        return row;
+        !model->opens(model->context, row->index)) {
+        return;
     }
     bool rtl = i18n_is_rtl();
     int width = list_view_chevron_width(view->theme);
-    Rect box = {rtl ? row.text.x : row.text.x + row.text.width - width, row.text.y, width,
-                row.text.height};
-    Color color = row.selected && view->theme->draw_art == NULL ? view->theme->colors.accent
-                                                                : view->theme->colors.chevron;
+    Rect box = {rtl ? row->text.x : row->text.x + row->text.width - width, row->text.y, width,
+                row->text.height};
+    Color color = row->selected && view->theme->draw_art == NULL ? view->theme->colors.accent
+                                                                 : view->theme->colors.chevron;
     icon_draw(canvas, ICON_CHEVRON, box, (IconInk){color, color});
     int taken = width + view->theme->metrics.detail_gap;
     if (rtl) {
-        row.text.x += taken;
+        row->text.x += taken;
     }
-    row.text.width -= taken;
+    row->text.width -= taken;
     if (model->icon != NULL) {
-        row.text.width = max_of(0, row.text.width);
+        row->text.width = max_of(0, row->text.width);
     }
-    return row;
 }
 
-static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
+static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
 {
     const ListModel *model = view->model;
-    const char *detail = model->detail != NULL ? model->detail(model->context, row.index) : NULL;
+    const char *detail = model->detail != NULL ? model->detail(model->context, row->index) : NULL;
     if (detail == NULL) {
-        return row;
+        return;
     }
     bool rtl = i18n_is_rtl();
     TextStyle style = {.font = view->theme->fonts.body,
-                       .color = row.selected && view->theme->draw_art != NULL
+                       .color = row->selected && view->theme->draw_art != NULL
                                     ? view->theme->colors.selection_text
                                     : view->theme->colors.text_secondary};
-    if (row.role == LIST_ROW_NEEDS) {
+    if (row->role == LIST_ROW_NEEDS) {
         style =
             (TextStyle){.font = view->theme->fonts.small, .color = view->theme->colors.accent_alt};
-    } else if (row.role == LIST_ROW_ACTIVE) {
+    } else if (row->role == LIST_ROW_ACTIVE) {
         style.color = view->theme->colors.accent;
     }
     bool narrow = theme_is_portrait(view->theme);
@@ -434,23 +432,22 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     }
     if (narrow) {
         int label_width =
-            text_width(view->theme->fonts.title, model->label(model->context, row.index));
-        int room = row.text.width - label_width - view->theme->metrics.detail_gap;
-        int smallest = row.text.width * NARROW_DETAIL_SHARE / PERCENT;
+            text_width(view->theme->fonts.title, model->label(model->context, row->index));
+        int room = row->text.width - label_width - view->theme->metrics.detail_gap;
+        int smallest = row->text.width * NARROW_DETAIL_SHARE / PERCENT;
         width = min_of(width, max_of(room, smallest));
     }
     if (model->icon != NULL) {
-        width = min_of(width, max_of(0, row.text.width - view->theme->metrics.detail_gap));
+        width = min_of(width, max_of(0, row->text.width - view->theme->metrics.detail_gap));
     }
-    Rect area = {rtl ? row.text.x : row.text.x + row.text.width - width, row.text.y, width,
-                 row.text.height};
+    Rect area = {rtl ? row->text.x : row->text.x + row->text.width - width, row->text.y, width,
+                 row->text.height};
     label_draw(canvas, style, (Label){.area = area, .text = detail});
     int taken = width + view->theme->metrics.detail_gap;
     if (rtl) {
-        row.text.x += taken;
+        row->text.x += taken;
     }
-    row.text.width -= taken;
-    return row;
+    row->text.width -= taken;
 }
 
 static void draw_row_text(const ListView *view, Canvas *canvas, TextStyle style, Rect area,
@@ -466,104 +463,109 @@ static void draw_row_text(const ListView *view, Canvas *canvas, TextStyle style,
                        MARQUEE_DRAW_FADES);
 }
 
-static void draw_detail_below(const ListView *view, Canvas *canvas, Row row, uint32_t now_ms)
+static void draw_detail_below(const ListView *view, Canvas *canvas, const Row *base,
+                              uint32_t now_ms)
 {
     const ListModel *model = view->model;
     const Theme *theme = view->theme;
+    Row row = *base;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     if (row.role == LIST_ROW_ACTIVE) {
         style.color = theme->colors.accent;
     }
     row.text.y = row.area.y + theme->metrics.row_height + DETAIL_LINE_GAP;
     row.text.height = font_line_height(style.font);
-    row = draw_chevron(view, canvas, row);
+    draw_chevron(view, canvas, &row);
     const char *detail = model->detail != NULL ? model->detail(model->context, row.index) : NULL;
     if (detail != NULL) {
         draw_row_text(view, canvas, style, row.text, detail, row.selected, now_ms);
     }
 }
 
-static TextStyle label_style(const ListView *view, Row row)
+static TextStyle label_style(const ListView *view, const Row *row)
 {
     const ThemeColors *colors = &view->theme->colors;
-    TextStyle style = row_style(view, row.selected, colors->text);
-    if (row.role == LIST_ROW_NEEDS) {
-        style.color = row.selected ? colors->text_secondary : colors->text_tertiary;
+    TextStyle style = row_style(view, row->selected, colors->text);
+    if (row->role == LIST_ROW_NEEDS) {
+        style.color = row->selected ? colors->text_secondary : colors->text_tertiary;
     }
-    if (row_danger(row.role)) {
+    if (row_danger(row->role)) {
         style.color = colors->danger;
     }
     return style;
 }
 
-static void draw_wrapped_label(const ListView *view, Canvas *canvas, Row row)
+static void draw_wrapped_label(const ListView *view, Canvas *canvas, const Row *row)
 {
     TextStyle style = label_style(view, row);
     int line = font_line_height(style.font);
-    const char *text = view->model->label(view->model->context, row.index);
-    int lines = min_of(row.area.height / line, label_wrap_count(style.font, text, row.text.width));
+    const char *text = view->model->label(view->model->context, row->index);
+    int lines =
+        min_of(row->area.height / line, label_wrap_count(style.font, text, row->text.width));
     lines = max_of(2, lines);
-    Rect area = {row.text.x, row.area.y + (row.area.height - lines * line) / 2, row.text.width,
+    Rect area = {row->text.x, row->area.y + (row->area.height - lines * line) / 2, row->text.width,
                  lines * line};
     label_draw_paragraph(canvas, style, (Label){area, text});
 }
 
-static void draw_label(const ListView *view, Canvas *canvas, Row row, uint32_t now_ms)
+static void draw_label(const ListView *view, Canvas *canvas, const Row *row, uint32_t now_ms)
 {
-    if (row.text.width <= 0) {
+    if (row->text.width <= 0) {
         return;
     }
-    const char *text = view->model->label(view->model->context, row.index);
-    draw_row_text(view, canvas, label_style(view, row), row.text, text, row.selected, now_ms);
+    const char *text = view->model->label(view->model->context, row->index);
+    draw_row_text(view, canvas, label_style(view, row), row->text, text, row->selected, now_ms);
 }
 
-static void draw_section_label(const ListView *view, Canvas *canvas, Row row)
+static void draw_section_label(const ListView *view, Canvas *canvas, const Row *row)
 {
     const Theme *theme = view->theme;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.accent};
     int height = font_line_height(style.font);
-    Rect area = {row.text.x, row.area.y + row.area.height - height - DETAIL_LINE_GAP,
-                 row.text.width, height};
-    label_draw(canvas, style, (Label){area, view->model->label(view->model->context, row.index)});
+    Rect area = {row->text.x, row->area.y + row->area.height - height - DETAIL_LINE_GAP,
+                 row->text.width, height};
+    label_draw(canvas, style, (Label){area, view->model->label(view->model->context, row->index)});
 }
 
-static void draw_row(const ListView *view, Canvas *canvas, Row row, uint32_t now_ms)
+static void draw_row(const ListView *view, Canvas *canvas, Row *row, uint32_t now_ms)
 {
-    if (row.role == LIST_ROW_SECTION) {
+    if (row->role == LIST_ROW_SECTION) {
         draw_section_label(view, canvas, row);
         return;
     }
     const ThemeColors *colors = &view->theme->colors;
-    if (row.selected) {
-        canvas_fill_rect(canvas, row.area, theme_selection_fill(view->theme));
-        int bar_x = i18n_is_rtl() ? row.area.x + row.area.width - FOCUS_BAR : row.area.x;
-        canvas_fill_rect(canvas, (Rect){bar_x, row.area.y, FOCUS_BAR, row.area.height},
-                         row_danger(row.role) ? colors->danger : colors->accent);
+    if (row->selected) {
+        canvas_fill_rect(canvas, row->area, theme_selection_fill(view->theme));
+        int bar_x = i18n_is_rtl() ? row->area.x + row->area.width - FOCUS_BAR : row->area.x;
+        canvas_fill_rect(canvas, (Rect){bar_x, row->area.y, FOCUS_BAR, row->area.height},
+                         row_danger(row->role) ? colors->danger : colors->accent);
     }
-    if (row.role == LIST_ROW_DANGER_DIVIDED) {
-        canvas_fill_rect(canvas, (Rect){row.area.x, row.area.y, row.area.width, 1},
+    if (row->role == LIST_ROW_DANGER_DIVIDED) {
+        canvas_fill_rect(canvas, (Rect){row->area.x, row->area.y, row->area.width, 1},
                          colors->divider);
     }
     int lines =
         view->lines == LIST_LINES_ONE
             ? LIST_LINES_ONE
-            : lines_needed(view, row.index, row.text.width - icon_room(view, row_padding(view)));
+            : lines_needed(view, row->index, row->text.width - icon_room(view, row_padding(view)));
     if (lines == LIST_LINES_WRAPPED && view->lines != LIST_LINES_WRAPPED) {
         lines = LIST_LINES_ONE;
     }
     if (view->lines != LIST_LINES_ONE && lines == LIST_LINES_ONE) {
-        row.text.y = row.area.y + (row.area.height - row.text.height) / 2;
+        row->text.y = row->area.y + (row->area.height - row->text.height) / 2;
     }
-    row = draw_icon(view, canvas, row);
+    draw_icon(view, canvas, row);
     if (lines == LIST_LINES_WRAPPED) {
-        draw_wrapped_label(view, canvas, draw_chevron(view, canvas, row));
+        draw_chevron(view, canvas, row);
+        draw_wrapped_label(view, canvas, row);
     } else if (lines == LIST_LINES_VALUE_UNDER || details_below(view) ||
-               row.area.height > list_view_row_height(view)) {
+               row->area.height > list_view_row_height(view)) {
         draw_detail_below(view, canvas, row, now_ms);
         draw_label(view, canvas, row, now_ms);
     } else {
-        draw_label(view, canvas, draw_detail(view, canvas, draw_chevron(view, canvas, row)),
-                   now_ms);
+        draw_chevron(view, canvas, row);
+        draw_detail(view, canvas, row);
+        draw_label(view, canvas, row, now_ms);
     }
 }
 
@@ -602,7 +604,8 @@ static Row row_at(const ListView *view, int index, Rect area)
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area, uint32_t now_ms)
 {
-    draw_row(view, canvas, row_at(view, index, area), now_ms);
+    Row row = row_at(view, index, area);
+    draw_row(view, canvas, &row, now_ms);
 }
 
 static void draw_section(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms)

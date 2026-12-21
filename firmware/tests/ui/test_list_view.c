@@ -213,7 +213,7 @@ static void the_selected_row_is_highlighted(void)
     CHECK(ui_test_area_has_only(&canvas, row_rect(2), TEST_THEME.colors.background));
 }
 
-static void the_focus_is_a_lifted_fill_with_a_three_pixel_accent_bar(void)
+static void the_focus_is_a_lifted_fill_with_a_two_pixel_accent_bar(void)
 {
     Theme theme = TEST_THEME;
     theme.colors.selection_top = 0xFFFF;
@@ -225,9 +225,10 @@ static void the_focus_is_a_lifted_fill_with_a_three_pixel_accent_bar(void)
     Canvas canvas = ui_test_canvas();
     list_view_draw(&view, &canvas, theme_content_area(&theme), 100);
     Rect row = row_rect(1);
-    CHECK(ui_test_area_has_only(&canvas, (Rect){0, row.y, 3, row.height}, theme.colors.accent));
+    CHECK(ui_test_area_has_only(&canvas, (Rect){0, row.y, 2, row.height}, theme.colors.accent));
     Color lifted = color_between(theme.colors.selection_background, 0xFFFF, 1, 10);
     CHECK_EQUAL(lifted, theme_selection_fill(&theme));
+    CHECK(ui_test_area_has_only(&canvas, (Rect){2, row.y, 1, row.height}, lifted));
     Rect flat = {TEST_SCREEN_WIDTH / 2, row.y, 1, row.height};
     CHECK(ui_test_area_has_only(&canvas, flat, lifted));
 }
@@ -784,8 +785,8 @@ static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(vo
     CHECK(!ui_test_area_has_color(&canvas, right_bar, theme.colors.scrollbar_thumb));
 
     Rect row1 = row_rect(1);
-    Rect right_focus = {TEST_SCREEN_WIDTH - 3, row1.y, 3, row1.height};
-    Rect left_edge_of_row1 = {gutter, row1.y, 3, row1.height};
+    Rect right_focus = {TEST_SCREEN_WIDTH - 2, row1.y, 2, row1.height};
+    Rect left_edge_of_row1 = {gutter, row1.y, 2, row1.height};
     CHECK(ui_test_area_has_only(&canvas, right_focus, theme.colors.accent));
     CHECK(!ui_test_area_has_color(&canvas, left_edge_of_row1, theme.colors.accent));
 
@@ -872,7 +873,7 @@ int main(void)
         TEST_CASE(selecting_past_the_end_picks_the_last_item),
         TEST_CASE(the_selected_row_is_highlighted),
         TEST_CASE(the_scrollbar_appears_only_when_items_overflow),
-        TEST_CASE(the_focus_is_a_lifted_fill_with_a_three_pixel_accent_bar),
+        TEST_CASE(the_focus_is_a_lifted_fill_with_a_two_pixel_accent_bar),
         TEST_CASE(the_test_bar_geometry_follows_the_theme_metrics),
         TEST_CASE(the_scrollbar_track_and_thumb_sit_inside_the_inset),
         TEST_CASE(the_scrollbar_track_runs_the_height_of_the_list_behind_the_thumb),

@@ -3160,7 +3160,7 @@ static void scrolling_themes_previews_each_palette_without_saving(void)
     }
     check_theme_header(APPEARANCE_GRAPHITE);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_CLASSIC);
+    check_theme_header(APPEARANCE_INSTRUMENT);
 }
 
 static void back_from_a_theme_preview_restores_the_saved_palette(void)
@@ -3223,7 +3223,7 @@ static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
     wait_ms(SPLASH_MS);
     open_setting(SETTINGS_THEME_INDEX);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_CLASSIC);
+    check_theme_header(APPEARANCE_INSTRUMENT);
     app_stop();
     restart_app();
     wait_ms(SPLASH_MS);
@@ -11750,7 +11750,9 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     area.x = area.x + area.width - 100;
     area.width = 100;
     area.height -= 1;
-    CHECK(area_has_color(area, expected_theme()->colors.header_text));
+    Color hint = color_blend(expected_theme()->colors.header_background,
+                             expected_theme()->colors.header_text, THEME_HEADER_SECONDARY_ALPHA);
+    CHECK(area_has_color(area, hint));
     SettingsStore saved;
     settings_store_load(&saved);
     saved.settings.hide_back_hint = true;
@@ -11761,7 +11763,7 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Music"));
-    CHECK(!area_has_color(area, expected_theme()->colors.header_text));
+    CHECK(!area_has_color(area, hint));
 }
 
 static void side_cw_opens_view_options_while_a_song_plays(void)

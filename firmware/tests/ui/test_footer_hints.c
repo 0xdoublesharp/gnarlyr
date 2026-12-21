@@ -11,8 +11,8 @@ enum {
     WIDE = 480,
     TALL = 222,
     PADDING = 12,
-    LINE = 24,
-    STACK = 48
+    LINE = 22,
+    STACK = 44
 };
 
 static Color pixels[WIDE * WIDE];
@@ -116,7 +116,7 @@ static void a_footer_without_hints_takes_no_room(void)
     CHECK_EQUAL(0, footer_hints_height(&theme, hints_of(NULL, 0, FOOTER_ALIGN_END)));
 }
 
-static void hints_that_fit_take_one_24_pixel_line(void)
+static void hints_that_fit_take_one_22_pixel_line(void)
 {
     Theme theme = footer_theme(false);
     CHECK_EQUAL(LINE, footer_hints_height(&theme, hints_of(FOUR, 3, FOOTER_ALIGN_START)));
@@ -143,7 +143,9 @@ static void a_hint_wider_than_the_line_keeps_a_line_of_its_own(void)
     Rect area = {0, TALL - 4 * LINE, 40, 4 * LINE};
     footer_hints_draw(&canvas, &theme, area, hints_of(FOUR, 4, FOOTER_ALIGN_START));
     Rect beyond = {40, 0, WIDE - 40, TALL};
-    CHECK(!ui_test_area_has_color(&canvas, beyond, theme.colors.header_text));
+    Color verb =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
+    CHECK(!ui_test_area_has_color(&canvas, beyond, verb));
 }
 
 static void portrait_stacks_each_key_over_its_verb(void)
@@ -154,12 +156,19 @@ static void portrait_stacks_each_key_over_its_verb(void)
     Canvas canvas = blank(&theme);
     Rect area = {0, WIDE - STACK, TALL, STACK};
     footer_hints_draw(&canvas, &theme, area, hints);
+    Color border =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_BORDER_ALPHA);
+    Color verb =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
     Rect top = {0, area.y + 2, TALL, 20};
-    Rect bottom = {0, area.y + 24, TALL, 20};
-    CHECK(ui_test_area_has_color(&canvas, top, theme.colors.header_text));
-    CHECK(!ui_test_area_has_color(&canvas, bottom, theme.colors.header_text));
-    int left = first_column_with(&canvas, top, theme.colors.header_text);
-    int right = last_column_with(&canvas, top, theme.colors.header_text);
+    Rect bottom = {0, area.y + 22, TALL, 20};
+    CHECK(ui_test_area_has_color(&canvas, top, border));
+    CHECK(ui_test_area_has_color(&canvas, top, verb));
+    CHECK(ui_test_area_has_color(&canvas, bottom, verb));
+    int left = first_column_with(&canvas, top, border);
+    int right = last_column_with(&canvas, top, border);
+    CHECK(ui_test_area_has_only(&canvas, (Rect){left, area.y + 4, 1, 17}, border));
+    CHECK(!ui_test_area_has_color(&canvas, (Rect){left, bottom.y, 1, bottom.height}, border));
     CHECK(left > PADDING + 40);
     CHECK((left + right) / 2 >= TALL / 2 - 4 && (left + right) / 2 <= TALL / 2 + 4);
 }
@@ -186,11 +195,10 @@ static void start_aligned_hints_begin_at_the_padding(void)
     Canvas canvas = blank(&theme);
     Rect area = {0, TALL - LINE, WIDE, LINE};
     footer_hints_draw(&canvas, &theme, area, hints_of(FOUR, 2, FOOTER_ALIGN_START));
-    Color verb =
-        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
-    int first = first_column_with(&canvas, (Rect){0, area.y + 1, WIDE, LINE - 1}, verb);
-    CHECK(first >= PADDING &&
-          first <= PADDING + (BOARD_INPUT_HAS_WHEEL ? FOOTER_CHIP_PADDING + 2 : 0));
+    Color border =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_BORDER_ALPHA);
+    int first = first_column_with(&canvas, (Rect){0, area.y + 1, WIDE, LINE - 1}, border);
+    CHECK_EQUAL(PADDING, first);
 }
 
 static void the_band_sits_on_the_header_colour_under_a_divider(void)
@@ -217,12 +225,9 @@ static void hints_follow_their_given_order(void)
     Rect after_first = {PADDING + first + gap, area.y + 1, 1, LINE - 1};
     Color verb =
         color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
-    if (BOARD_INPUT_HAS_WHEEL) {
-        after_first.width += FOOTER_CHIP_PADDING + 3;
-        CHECK(ui_test_area_has_color(&canvas, after_first, theme.colors.header_text));
-    } else {
-        CHECK(ui_test_area_has_color(&canvas, after_first, verb));
-    }
+    Color border =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_BORDER_ALPHA);
+    CHECK(ui_test_area_has_color(&canvas, after_first, border));
     Point separator = {PADDING + first + gap / 2, area.y + LINE / 2};
     CHECK_EQUAL(verb, canvas_pixel_at(&canvas, separator.x, separator.y));
 }
@@ -234,13 +239,12 @@ static void an_inline_cue_draws_on_the_screen_without_a_band(void)
     Rect area = {20, 100, 200, 20};
     footer_hints_draw_inline(&canvas, &theme, area, hints_of(BACK_CANCEL, 1, FOOTER_ALIGN_START));
     CHECK(!ui_test_area_has_color(&canvas, area, theme.colors.header_background));
-    CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text));
-    int start = first_column_with(&canvas, area, theme.colors.text_secondary);
+    CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text_secondary));
+    int start = first_column_with(&canvas, area, theme.colors.divider);
     CHECK_EQUAL(area.x, start);
-    CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
-    int inset = BOARD_INPUT_HAS_WHEEL ? 2 : 0;
-    Rect edge = {area.x, area.y + inset, 1, area.height - (BOARD_INPUT_HAS_WHEEL ? 3 : 0)};
-    CHECK(ui_test_area_has_only(&canvas, edge, theme.colors.text_secondary));
+    CHECK(first_column_with(&canvas, area, theme.colors.text_secondary) < area.x + 8);
+    Rect edge = {area.x, area.y + 2, 1, area.height - 3};
+    CHECK(ui_test_area_has_only(&canvas, edge, theme.colors.divider));
 }
 
 static void wheel_shortcuts_show_opposite_turns(void)
@@ -300,7 +304,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(each_key_chip_is_named_by_its_own_string),
         TEST_CASE(a_footer_without_hints_takes_no_room),
-        TEST_CASE(hints_that_fit_take_one_24_pixel_line),
+        TEST_CASE(hints_that_fit_take_one_22_pixel_line),
         TEST_CASE(hints_wrap_between_whole_hints),
         TEST_CASE(a_hint_wider_than_the_line_keeps_a_line_of_its_own),
         TEST_CASE(portrait_stacks_each_key_over_its_verb),
