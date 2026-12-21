@@ -65,7 +65,7 @@ STR_ALL_SONGS = كل الأغاني
 STR_PLAYLISTS = قوائم التشغيل
 STR_FAVORITES = المفضلة
 STR_NO_LIBRARY = لا توجد مكتبة
-STR_NO_LIBRARY_HINT = انسخ الموسيقى عبر USB
+STR_NO_LIBRARY_HINT = انسخ الموسيقى عبر USB\nالرئيسية < وضع USB
 STR_HOME = الرئيسية
 STR_HOME_ROWS_PLACE = {0} من {1}
 

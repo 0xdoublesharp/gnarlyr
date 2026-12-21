@@ -97,6 +97,7 @@ static void each_key_chip_is_named_by_its_own_string(void)
     CHECK(strcmp("Vol- + Left", footer_hints_key_name(FOOTER_KEY_BACK)) == 0);
     CHECK(strcmp("Hold Center", footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)) == 0);
     CHECK(strcmp("", footer_hints_key_name(FOOTER_KEY_HOLD_MENU)) == 0);
+    CHECK(strcmp("Hold Vol-", footer_hints_key_name(FOOTER_KEY_HOLD_VOL_DOWN)) == 0);
     CHECK(strcmp("Power+Wheel", footer_hints_key_name(FOOTER_KEY_HOLD_BACK)) == 0);
 #else
     CHECK(strcmp("Vol", footer_hints_key_name(FOOTER_KEY_VOL)) == 0);
@@ -235,13 +236,10 @@ static void an_inline_cue_draws_on_the_screen_without_a_band(void)
     CHECK(!ui_test_area_has_color(&canvas, area, theme.colors.header_background));
     CHECK(ui_test_area_has_color(&canvas, area, theme.colors.text));
     int start = first_column_with(&canvas, area, theme.colors.text_secondary);
-    if (BOARD_INPUT_HAS_WHEEL) {
-        CHECK(start >=
-              area.x + text_width(theme.fonts.small, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH);
-        CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
-    } else {
-        CHECK_EQUAL(20, start);
-    }
+    CHECK_EQUAL(area.x, start);
+    CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
+    CHECK(ui_test_area_has_only(&canvas, (Rect){area.x, area.y, 1, area.height},
+                                theme.colors.text_secondary));
 }
 
 static void wheel_shortcuts_show_opposite_turns(void)

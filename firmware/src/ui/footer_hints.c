@@ -90,10 +90,16 @@ static void draw_turn(Canvas *canvas, Rect box, FooterKey key, Color ink)
 {
     int x = box.x + box.width - 13;
     int y = box.y + (box.height - 13) / 2;
-    canvas_fill_rect(canvas, (Rect){x - 11, y + 6, 7, 1}, ink);
-    canvas_fill_rect(canvas, (Rect){x - 8, y + 3, 1, 7}, ink);
-    IconId icon = key == FOOTER_KEY_MENU ? ICON_TURN_CW : ICON_TURN_CCW;
-    icon_draw(canvas, icon, (Rect){x, y, 13, 13}, (IconInk){ink, ink});
+    canvas_fill_rect(canvas, (Rect){x - 27, y + 6, 7, 1}, ink);
+    canvas_fill_rect(canvas, (Rect){x - 24, y + 3, 1, 7}, ink);
+    icon_draw(canvas, ICON_HUB, (Rect){x - 16, y, 13, 13}, (IconInk){ink, ink});
+    canvas_fill_rect(canvas, (Rect){x - 11, y + 5, 3, 3}, ink);
+    canvas_fill_rect(canvas, (Rect){x, y + 5, 13, 3}, ink);
+    for (int step = 0; step < 6; step++) {
+        int dx = key == FOOTER_KEY_MENU ? 5 + step : 5 - step;
+        canvas_fill_rect(canvas, (Rect){x + dx, y + 1 + step, 3, 1}, ink);
+        canvas_fill_rect(canvas, (Rect){x + dx, y + 11 - step, 3, 1}, ink);
+    }
 }
 #endif
 
@@ -183,9 +189,7 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
         words = (Rect){cell.x + max_of(0, (cell.width - size.verb) / 2), cell.y + high, cell.width,
                        high};
     }
-    if (!BOARD_INPUT_HAS_WHEEL || draw->hints.align == FOOTER_ALIGN_CENTER) {
-        canvas_outline_rect(draw->canvas, box, run->ink.verb);
-    }
+    canvas_outline_rect(draw->canvas, box, run->ink.verb);
     label_draw_serviced(draw->canvas, style, (Label){words, i18n_text((StringId)hint->verb)},
                         draw->hints.service);
     if (draw->hints.service != NULL) {
@@ -309,7 +313,7 @@ void footer_hints_draw_back(Canvas *canvas, const Theme *theme, Rect room)
     Rect cell = {room.x + room.width - width, room.y + (room.height - height) / 2, width, height};
     const ThemeColors *colors = &theme->colors;
     Color muted = color_blend(colors->header_background, colors->header_text, FOOTER_VERB_ALPHA);
-    FooterRun run = {.font = font, .ink = {muted, colors->header_text}};
+    FooterRun run = {.font = font, .ink = {colors->header_text, muted}};
     FooterDraw draw = {canvas, &run, &plan, {.items = &hint, .count = 1}};
     draw_cell(&draw, cell, 0);
 }

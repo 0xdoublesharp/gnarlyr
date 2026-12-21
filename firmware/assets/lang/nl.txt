@@ -58,7 +58,7 @@ STR_ALL_SONGS = Alle nummers
 STR_PLAYLISTS = Afspeellijsten
 STR_FAVORITES = Favorieten
 STR_NO_LIBRARY = Geen bibliotheek
-STR_NO_LIBRARY_HINT = Kopieer muziek via USB
+STR_NO_LIBRARY_HINT = Kopieer muziek via USB\nStart > USB-modus
 STR_HOME = Start
 STR_HOME_ROWS_PLACE = {0} van {1}
 

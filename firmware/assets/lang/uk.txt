@@ -58,7 +58,7 @@ STR_ALL_SONGS = Усі пісні
 STR_PLAYLISTS = Плейлисти
 STR_FAVORITES = Обране
 STR_NO_LIBRARY = Немає медіатеки
-STR_NO_LIBRARY_HINT = Додайте музику через USB
+STR_NO_LIBRARY_HINT = Додайте музику через USB\nГоловна > Режим USB
 STR_HOME = Головна
 STR_HOME_ROWS_PLACE = {0} із {1}
 

@@ -59,7 +59,7 @@ STR_ALL_SONGS = Tous les titres
 STR_PLAYLISTS = Listes de lecture
 STR_FAVORITES = Favoris
 STR_NO_LIBRARY = Sans bibliothèque
-STR_NO_LIBRARY_HINT = Copiez la musique par USB
+STR_NO_LIBRARY_HINT = Copiez la musique par USB\nAccueil > Mode USB
 STR_HOME = Accueil
 STR_HOME_ROWS_PLACE = {0} sur {1}
 

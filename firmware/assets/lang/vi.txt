@@ -58,7 +58,7 @@ STR_ALL_SONGS = Tất cả bài hát
 STR_PLAYLISTS = Danh sách phát
 STR_FAVORITES = Yêu thích
 STR_NO_LIBRARY = Chưa có thư viện
-STR_NO_LIBRARY_HINT = Chép nhạc qua USB
+STR_NO_LIBRARY_HINT = Chép nhạc qua USB\nMàn hình chính > Chế độ USB
 STR_HOME = Màn hình chính
 STR_HOME_ROWS_PLACE = {0} / {1}
 
@@ -106,7 +106,7 @@ STR_SKIPPED_TO_START = Về đầu bài
 STR_SKIPPED_NOTHING = Không còn bài tiếp
 STR_JUMPED_FORWARD = +{0} s
 STR_JUMPED_BACK = -{0} s
-STR_SCRUB_PREVIEW = Tua thử
+STR_SCRUB_PREVIEW = Xem trước
 STR_SCRUB_LENGTH_UNKNOWN = Không rõ thời lượng
 STR_SCRUB_AB_REPEAT_ON = Đang bật lặp A-B
 STR_RATE_UNSUPPORTED = Không hỗ trợ {0}

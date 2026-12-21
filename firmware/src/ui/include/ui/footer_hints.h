@@ -28,7 +28,7 @@ typedef enum FooterAlign {
 enum {
     FOOTER_CHIP_PADDING = 4,
     FOOTER_CHIP_GAP = 6,
-    FOOTER_TURN_WIDTH = 27,
+    FOOTER_TURN_WIDTH = 46,
     FOOTER_HINT_GAP = 4,
     FOOTER_LINE_SPACE = 4,
     FOOTER_VERB_ALPHA = THEME_HEADER_SECONDARY_ALPHA
@@ -54,5 +54,20 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
 
 #if BOARD_INPUT_HAS_WHEEL
+static inline Rect footer_hints_back_list(Canvas *canvas, const Theme *theme, Rect area)
+{
+    static const FooterHint back = {FOOTER_KEY_BACK, STR_CHIP_BACK};
+    FooterHints hints = {.items = &back, .count = 1, .align = FOOTER_ALIGN_CENTER};
+    if (theme->show_back_hint) {
+        int height = footer_hints_height(theme, hints);
+        area.height -= height;
+        if (canvas != NULL) {
+            Rect band = {area.x, area.y + area.height, area.width, height};
+            footer_hints_draw(canvas, theme, band, hints);
+        }
+    }
+    return area;
+}
+
 void footer_hints_draw_back(Canvas *canvas, const Theme *theme, Rect room);
 #endif

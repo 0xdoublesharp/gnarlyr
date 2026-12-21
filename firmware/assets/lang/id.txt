@@ -58,7 +58,7 @@ STR_ALL_SONGS = Semua lagu
 STR_PLAYLISTS = Daftar putar
 STR_FAVORITES = Favorit
 STR_NO_LIBRARY = Belum ada pustaka
-STR_NO_LIBRARY_HINT = Salin musik lewat USB
+STR_NO_LIBRARY_HINT = Salin musik lewat USB\nBeranda > Mode USB
 STR_HOME = Beranda
 STR_HOME_ROWS_PLACE = {0} dari {1}
 

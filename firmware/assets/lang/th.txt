@@ -58,7 +58,7 @@ STR_ALL_SONGS = ทุกเพลง
 STR_PLAYLISTS = เพลย์ลิสต์
 STR_FAVORITES = เพลงโปรด
 STR_NO_LIBRARY = ไม่มีคลัง
-STR_NO_LIBRARY_HINT = เพิ่มทาง USB
+STR_NO_LIBRARY_HINT = เพิ่มทาง USB\nหน้าหลัก > โหมด USB
 STR_HOME = หน้าหลัก
 STR_HOME_ROWS_PLACE = {0}/{1}
 

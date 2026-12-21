@@ -59,7 +59,7 @@ STR_ALL_SONGS = すべての曲
 STR_PLAYLISTS = プレイリスト
 STR_FAVORITES = お気に入り
 STR_NO_LIBRARY = ライブラリなし
-STR_NO_LIBRARY_HINT = USBで音楽をコピー
+STR_NO_LIBRARY_HINT = USBで音楽をコピー\nホーム > USBモード
 STR_HOME = ホーム
 STR_HOME_ROWS_PLACE = {0}/{1}
 

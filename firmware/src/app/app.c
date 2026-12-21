@@ -409,6 +409,9 @@ static void follow_appearance(void)
     notice_theme.header_rule = app.theme.header_rule;
     default_theme_set_text_size(&app.theme, shown->text_size);
     default_theme_set_status_bar(&app.theme, shown->status_bar_compact);
+#if BOARD_INPUT_HAS_WHEEL
+    app.theme.show_back_hint = !shown->hide_back_hint;
+#endif
     app.theme.marquee.once = !shown->everscroll;
     notice_theme.marquee.once = !shown->everscroll;
 }

@@ -65,7 +65,7 @@ STR_ALL_SONGS = כל השירים
 STR_PLAYLISTS = רשימות השמעה
 STR_FAVORITES = מועדפים
 STR_NO_LIBRARY = אין ספרייה
-STR_NO_LIBRARY_HINT = העתק מוזיקה דרך USB
+STR_NO_LIBRARY_HINT = העתק מוזיקה דרך USB\nבית < מצב USB
 STR_HOME = בית
 STR_HOME_ROWS_PLACE = {0} מתוך {1}
 

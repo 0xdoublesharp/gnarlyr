@@ -270,7 +270,7 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
         bar.playback = STATUS_PLAYBACK_NONE;
     }
     bar.hides_charging = screen->hides_charging;
-    if (screen->header_status != NULL) {
+    if (screen->header_status != NULL && !(BOARD_COMPACT_DISPLAY && screen->status_in_body)) {
         bar.position = screen->header_status;
     }
 #if BOARD_INPUT_HAS_WHEEL
@@ -382,14 +382,15 @@ void app_draw_frame(void *context, Canvas *canvas)
         StatusBarState bar = shown_status_bar(state, screen);
         status_bar_draw(canvas, app_board_theme(), bar);
 #if BOARD_INPUT_HAS_WHEEL
-        if (screen->draw == menu_screen_draw && screen != &state->screens.home.screen &&
-            !state->settings.settings.hide_back_hint && !bar.locked && !app_slide_running() &&
-            bar.title_width > 0 && !screen->untitled_header && !hal_system_restart_pending()) {
+        if (screen->draw == menu_screen_draw && !screen->back_footer &&
+            screen != &state->screens.home.screen && !state->settings.settings.hide_back_hint &&
+            !bar.locked && !app_slide_running() && bar.title_width > 0 &&
+            !screen->untitled_header && !hal_system_restart_pending()) {
             const Theme *theme = app_board_theme();
             Rect logo;
             Rect room = free_header_room(theme, &bar, &logo);
             int occupied = bar.title_width + theme->metrics.padding;
-            room.x += occupied;
+            room.x += i18n_is_rtl() ? 0 : occupied;
             room.width -= occupied;
             footer_hints_draw_back(canvas, theme, room);
         }

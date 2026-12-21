@@ -58,7 +58,7 @@ STR_ALL_SONGS = Tüm şarkılar
 STR_PLAYLISTS = Çalma listeleri
 STR_FAVORITES = Favoriler
 STR_NO_LIBRARY = Kitaplık yok
-STR_NO_LIBRARY_HINT = USB ile müzik kopyalayın
+STR_NO_LIBRARY_HINT = USB ile müzik kopyalayın\nAna ekran > USB modu
 STR_HOME = Ana ekran
 STR_HOME_ROWS_PLACE = {0} / {1}
 

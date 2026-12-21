@@ -58,7 +58,7 @@ STR_ALL_SONGS = 모든 곡
 STR_PLAYLISTS = 재생목록
 STR_FAVORITES = 즐겨찾기
 STR_NO_LIBRARY = 라이브러리 없음
-STR_NO_LIBRARY_HINT = USB로 음악 복사
+STR_NO_LIBRARY_HINT = USB로 음악 복사\n홈 > USB 모드
 STR_HOME = 홈
 STR_HOME_ROWS_PLACE = {0} / {1}
 

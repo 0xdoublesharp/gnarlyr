@@ -58,7 +58,7 @@ STR_ALL_SONGS = Nyimbo zote
 STR_PLAYLISTS = Orodha za nyimbo
 STR_FAVORITES = Vipendwa
 STR_NO_LIBRARY = Hakuna maktaba
-STR_NO_LIBRARY_HINT = Nakili muziki kupitia USB
+STR_NO_LIBRARY_HINT = Nakili muziki kupitia USB\nNyumbani > Hali ya USB
 STR_HOME = Nyumbani
 STR_HOME_ROWS_PLACE = {0} kati ya {1}
 

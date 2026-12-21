@@ -6,6 +6,7 @@
 #include "core/string_builder.h"
 #include "hal/clock.h"
 #include "settings/settings.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/message_screen.h"
 
@@ -154,7 +155,11 @@ static void enter_rows(BrowseScreen *browse)
         browse->count = browse_count(browse->pool->config.library, browse->query);
     }
     const Theme *theme = browse->pool->config.theme;
-    int rows = theme_content_area(theme).height / list_view_row_height(&browse->list);
+    Rect content = theme_content_area(theme);
+#if BOARD_INPUT_HAS_WHEEL
+    content = footer_hints_back_list(NULL, theme, content);
+#endif
+    int rows = content.height / list_view_row_height(&browse->list);
     int capacity = theme->metrics.text_size == TEXT_SIZE_SMALL ? BROWSE_ROWS : THEME_MAX_ROWS;
     list_view_fit_rows(&browse->list, min_of(rows, capacity));
     browse->screen.fast_list = browse->count > (uint32_t)browse->list.visible_rows;
@@ -192,6 +197,9 @@ void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas)
         message_draw_panel(canvas, theme, content, empty_message(browse));
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    content = footer_hints_back_list(canvas, theme, content);
+#endif
     list_view_draw(&browse->list, canvas, content, browse->now_ms);
 }
 

@@ -59,7 +59,7 @@ STR_ALL_SONGS = Todas as faixas
 STR_PLAYLISTS = Listas
 STR_FAVORITES = Favoritos
 STR_NO_LIBRARY = Sem biblioteca
-STR_NO_LIBRARY_HINT = Copie música por USB
+STR_NO_LIBRARY_HINT = Copie música por USB\nInício > Modo USB
 STR_HOME = Início
 STR_HOME_ROWS_PLACE = {0} de {1}
 

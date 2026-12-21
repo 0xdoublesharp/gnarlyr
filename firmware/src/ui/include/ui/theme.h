@@ -29,7 +29,7 @@ enum {
     THEME_POWER_WIDTH = 160,
     THEME_POWER_HEIGHT = 96,
     THEME_ART_ICON = 256,
-    THEME_HEADER_SECONDARY_ALPHA = 10
+    THEME_HEADER_SECONDARY_ALPHA = 13
 };
 
 typedef struct ThemeArtRequest {
@@ -123,6 +123,9 @@ typedef struct Theme {
     bool (*draw_art)(const struct Theme *theme, Canvas *canvas, int slot, Rect area);
     HeaderRoom header_room;
     bool compact_lists;
+#if BOARD_INPUT_HAS_WHEEL
+    bool show_back_hint;
+#endif
     const ThemeVisualStyle *visual_style;
 } Theme;
 
