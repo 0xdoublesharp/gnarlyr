@@ -5276,6 +5276,12 @@ static void in_portrait_the_volume_keys_keep_their_labels_with_the_screen_off(vo
     CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
 
+static Color thumb_ink(void)
+{
+    return color_between(expected_theme()->colors.scrollbar_thumb, expected_theme()->colors.text, 1,
+                         3);
+}
+
 static uint16_t scrollbar_probe(void)
 {
     return fake_hal_pixel(HAL_DISPLAY_WIDTH - expected_theme()->metrics.scrollbar_inset - 1, 40);
@@ -5287,11 +5293,11 @@ static void a_new_screen_slides_in_from_the_right(void)
     step();
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
     wait_ms(SLIDE_DURATION_MS / 2);
-    CHECK_EQUAL(expected_theme()->colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
 }
 
 static void going_back_slides_the_screen_out_to_the_right(void)
@@ -5302,9 +5308,9 @@ static void going_back_slides_the_screen_out_to_the_right(void)
     wait_ms(SLIDE_DURATION_MS);
     tap(KEY_BACK);
     CHECK(title_is("Home"));
-    CHECK_EQUAL(expected_theme()->colors.scrollbar_thumb, scrollbar_probe());
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
     wait_ms(SLIDE_DURATION_MS);
-    CHECK(scrollbar_probe() != expected_theme()->colors.scrollbar_thumb);
+    CHECK(scrollbar_probe() != thumb_ink());
 }
 
 static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(void)

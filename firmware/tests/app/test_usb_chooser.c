@@ -1314,7 +1314,8 @@ static void rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows(void)
         for (int y = area.y + inset; y < area.y + chooser->heights[chooser->list.top]; y++) {
             for (int x = area.x + inset; x < area.x + inset + bar_w; x++) {
                 Color c = canvas_pixel_at(&canvas, x, y);
-                thumb_on_left |= c == theme.colors.scrollbar_thumb;
+                thumb_on_left |=
+                    c == color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3);
                 focus_in_bar |= c == theme.colors.accent;
             }
         }

@@ -2476,7 +2476,9 @@ static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
     usb_screen_draw(&menu_canvas, &menu_theme, (HalBattery){.known = true, .percent = 64}, status);
     Rect left_bar = {menu_theme.metrics.scrollbar_inset, row0.y, menu_theme.metrics.scrollbar_width,
                      row0.height};
-    CHECK(area_has_color(&menu_canvas, left_bar, menu_theme.colors.scrollbar_thumb));
+    CHECK(area_has_color(
+        &menu_canvas, left_bar,
+        color_between(menu_theme.colors.scrollbar_thumb, menu_theme.colors.text, 1, 3)));
     CHECK(!area_has_color(&menu_canvas, left_bar, menu_theme.colors.accent));
 
     i18n_detach();

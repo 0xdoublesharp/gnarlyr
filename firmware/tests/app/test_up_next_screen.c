@@ -577,7 +577,8 @@ static void rtl_up_next_scrollbar_stays_clear_of_rows(void)
     for (int y = content.y + inset; y < content.y + theme.metrics.row_height; y++) {
         for (int x = inset; x < inset + bar_w; x++) {
             Color c = canvas_pixel_at(&canvas, x, y);
-            thumb_on_left |= c == theme.colors.scrollbar_thumb;
+            thumb_on_left |=
+                c == color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3);
             focus_in_bar |= c == theme.colors.accent;
         }
     }

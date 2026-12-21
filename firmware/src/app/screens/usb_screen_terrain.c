@@ -66,7 +66,7 @@ static void draw_graph_header(const UsbPainter *painter, Rect area, uint32_t top
     int line = font_line_height(font);
     char limit[USB_SCREEN_NUMBER_CAPACITY];
     usb_screen_rate_text(limit, top);
-    TextStyle scale = {font, colors->text_tertiary, true};
+    TextStyle scale = {font, colors->text_secondary, true};
     int limit_w = text_style_width(scale, limit);
     Rect right = {area.x + area.width - pad - limit_w, area.y + TRACE_HEADER_TOP, limit_w, line};
     Rect left = {area.x + pad, right.y, right.x - (area.x + pad) - pad, line};
@@ -90,14 +90,14 @@ static Rect graph_plot(const Theme *theme, Rect area)
 
 static void draw_graph_scale(Canvas *canvas, const ThemeColors *colors, Rect plot)
 {
-    Color mid = color_between(colors->background, colors->divider, 1, 2);
-    canvas_fill_rect(canvas, (Rect){plot.x, plot.y + plot.height / 2, plot.width, 1}, mid);
+    canvas_fill_rect(canvas, (Rect){plot.x, plot.y + plot.height / 2, plot.width, 1},
+                     colors->divider);
     int base = plot.y + plot.height - 1;
-    canvas_fill_rect(canvas, (Rect){plot.x, base, plot.width, 1}, colors->text_tertiary);
+    canvas_fill_rect(canvas, (Rect){plot.x, base, plot.width, 1}, colors->text_secondary);
     for (int tick = 0; tick <= TRACE_TICKS; tick++) {
         int x = plot.x + tick * (plot.width - 1) / TRACE_TICKS;
         canvas_fill_rect(canvas, (Rect){x, base - TRACE_TICK_HEIGHT, 1, TRACE_TICK_HEIGHT},
-                         colors->divider);
+                         colors->text_secondary);
     }
 }
 
