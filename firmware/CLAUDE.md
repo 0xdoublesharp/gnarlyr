@@ -15,6 +15,7 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 ## Commands
 - `python3 tools/firmware.py setup`
 - `python3 tools/firmware.py build --preset <dev|mini-512-dev|fosi-neo-dev|device|release|...>`
+- `python3 tools/firmware.py test --quick [FILE...|BASE|RANGE]` (closest covering tests in about a minute while editing; never a merge gate; a new `"full": true` rule in `tests/impact.json` needs a `"quick"` list)
 - `python3 tools/firmware.py test --changed [BASE]` (default gate for daily work and feature merges; uses `tests/impact.json` and auto-escalates to `--full` on core boot/overlay/linker/harness changes)
 - `python3 tools/firmware.py test --fast` (host and static checks only; skips ARM image build and emulator scenarios)
 - `python3 tools/firmware.py test --regex '<pattern>'` (single test or focused subset while editing)

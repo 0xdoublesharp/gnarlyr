@@ -9,6 +9,7 @@ python3 tools/firmware.py setup
 ```
 
 ## Daily Loop
+- While editing: `python3 tools/firmware.py test --quick` (about a minute on a warm build and an idle machine). It takes your uncommitted changes, or the last commit when there are none; name files, a base or a range such as `HEAD~3..HEAD` to choose others. It builds what it needs, checks formatting, then runs the closest covering tests from `firmware/tests/impact.json` within `--seconds` (default 30) of test time. Shared code runs on the ECHO; a change under `firmware/boards/` runs on that player. It prints the covering tests it left out. It is not a merge gate.
 - Daily work & feature merges: `python3 tools/firmware.py test --changed` (optional explicit `[BASE]` or `$ECHO_TEST_BASE`; maps changed paths through `firmware/tests/impact.json`, checks formatting on changed C/H files, runs `target_audit*` and `sizes` when relevant, and auto-escalates to `--full` on boot/overlay/linker/harness changes)
 - Quick host-only verification (skips ARM build & emulator): `python3 tools/firmware.py test --fast --jobs 6`
 - Single test or focused subset while editing: `python3 tools/firmware.py test --regex '<pattern>'`
