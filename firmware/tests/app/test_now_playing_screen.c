@@ -1192,7 +1192,7 @@ static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
             Color interior = COLOR_RGB(0, 0, 255);
             if (BOARD_COMPACT_DISPLAY) {
                 CHECK(art.width <= COVER_FULL_SIZE);
-            } else if (orientation == ORIENTATION_PORTRAIT) {
+            } else if (orientation_is_portrait((Orientation)orientation)) {
                 CHECK(art.width > COVER_FULL_SIZE);
                 interior = size == TEXT_SIZE_LARGE ? COLOR_RGB(56, 56, 80) : COLOR_RGB(48, 56, 32);
             } else {
@@ -1493,15 +1493,16 @@ static void full_cover_keeps_square_art_and_the_accent_seam(void)
             playback_view.screen.draw(&playback_view, &canvas);
             int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-            if (orientation == ORIENTATION_LANDSCAPE && HAL_DISPLAY_SHORT_SIDE == 240) {
+            if (!orientation_is_portrait((Orientation)orientation) &&
+                HAL_DISPLAY_SHORT_SIDE == 240) {
                 side = 160;
             }
 #endif
-            Rect art = orientation == ORIENTATION_LANDSCAPE
+            Rect art = !orientation_is_portrait((Orientation)orientation)
                            ? (Rect){0, (HAL_DISPLAY_SHORT_SIDE - side) / 2, side, side}
                            : (Rect){(HAL_DISPLAY_SHORT_SIDE - side) / 2, 0, side, side};
             check_artwork_corners(&canvas, art);
-            if (orientation == ORIENTATION_LANDSCAPE) {
+            if (!orientation_is_portrait((Orientation)orientation)) {
                 CHECK_EQUAL(playback_theme.colors.accent, canvas_pixel_at(&canvas, side, 10));
                 CHECK_EQUAL(playback_theme.colors.accent_alt,
                             canvas_pixel_at(&canvas, side + 1, 10));
@@ -1655,8 +1656,10 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
     artwork_cache.full_album = 0;
     artwork_cache.full_record = record_at;
     artwork_cache.full_state = COVER_LOADED;
-    for (int orientation = BOARD_OPEN_REEL ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE;
-         orientation < ORIENTATION_COUNT; orientation++) {
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        if (BOARD_OPEN_REEL && !orientation_is_portrait((Orientation)orientation)) {
+            continue;
+        }
         start_passive_view();
         default_theme_set_orientation(&playback_theme, (Orientation)orientation);
         settings_set_now_playing_style(&playback_settings, NOW_PLAYING_EDGE_TO_EDGE);

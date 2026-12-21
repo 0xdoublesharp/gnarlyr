@@ -78,6 +78,21 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_turned_before_the_first_portrait_frame(
             session, lambda upright: upright ^ MADCTL_MIRROR_COLUMNS)
 
+    def test_a_saved_flipped_landscape_turns_before_anything_is_lit(self):
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(3), directory=IDENTITY.data_directory)
+        session = self.session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        panel = session.panel
+        landscape = dict(panel.init_commands())[0x36][0]
+        turned = max(index for index, (command, _) in enumerate(panel.groups) if command == 0x36)
+        self.assertEqual(panel.groups[turned][1], [landscape ^ MADCTL_MIRROR_ROWS ^ MADCTL_MIRROR_COLUMNS])
+        drawn = sum(command == 0x2C for command, _ in panel.groups[:turned])
+        self.assertEqual(sum(window.nonzero for window in panel.windows[:drawn]), 0)
+        self.assertEqual(panel.out_of_range, 0)
+        self.assert_healthy(session)
+
     def test_normal_boot_reaches_the_home_screen_using_only_the_user_volume(self):
         session = self.session()
         self.assertEqual(session.run_to_home_screen(), "condition met")

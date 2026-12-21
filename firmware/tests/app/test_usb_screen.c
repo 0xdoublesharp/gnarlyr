@@ -2491,7 +2491,7 @@ static void a_fresh_storage_session_shows_where_to_copy_music_fonts(void)
     char hint[USB_SCREEN_TEXT_CAPACITY];
     usb_screen_format_one(hint, STR_USB_MUSIC_FONT, MUSIC_FONT_URL);
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
-        if (USB_SCREEN_FOCUS && orientation == ORIENTATION_LANDSCAPE) {
+        if (USB_SCREEN_FOCUS && !orientation_is_portrait((Orientation)orientation)) {
             continue;
         }
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
