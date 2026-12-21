@@ -32,9 +32,9 @@ Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all thr
 | Player | Update image | First-install status |
 |---|---|---|
 | **Snowsky ECHO** | `GNARLYR.IMG` | Verified via `ECHOECHO.img`. |
-| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | Source build offers `MINIV898.IMG` alias; see [echo-mini-512.md](../firmware/docs/echo-mini-512.md). |
-| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | Alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
-| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | Alpha first install from Fosi firmware uses `DP3_V898.IMG` ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
+| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | Verified physical file-copy install/update (`MINIV898.IMG` / `GNRM512.IMG`); see [echo-mini-512.md](../firmware/docs/echo-mini-512.md). |
+| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | 1.1 alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
+| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | 1.1 alpha first install from Fosi firmware uses `DP3_V898.IMG`; physical flashing and boot await hardware verification ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
 
 ## Desktop
 

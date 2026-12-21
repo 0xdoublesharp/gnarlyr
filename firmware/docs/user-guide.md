@@ -39,9 +39,9 @@ Settings is organized into nine groups:
 
 1. **Sound:** output, gain, equalizers, headphone profiles, crossfeed, ReplayGain, and DAC filter.
 2. **Playback:** shuffle, repeat, speed, transitions, rewind on resume, skip silence, speech boost, safe start volume, and sleep timer.
-3. **Display & text:** text size, orientation, theme, accent color, brightness, screen timeout, status bar, Now Playing style, Home screen, start screen, and clock.
+3. **Display & text:** text size, orientation, theme, accent color, brightness, screen timeout, status bar, button hints, Now Playing style, Home screen, start screen, and clock.
 4. **Language:** always fourth with a globe icon, so you can always find it in an unfamiliar language.
-5. **Power & battery:** auto off, battery time, standby, and power-on behavior.
+5. **Power & battery:** auto off, battery time, Battery care (80%), standby, and power-on behavior.
 6. **Connections:** when plugged in, Battery care (80%), USB mode, and Bluetooth.
 7. **Buttons:** custom tap, hold, chord, and headset remote actions.
 8. **Library:** rescan, build album covers, hidden tracks, card management, backups, and genre view.
@@ -119,7 +119,7 @@ Use **Music → Search** to find songs by metadata or path, and combine sorting,
 
 ## CUE sheets
 
-Place a single-file `.cue` sheet beside a matching FLAC, WAV, or MP3 album image to split it into individual gapless tracks:
+Place a single-file `.cue` sheet beside a matching FLAC, WAV, MP3, or APE album image to split it into individual gapless tracks:
 
 ```text
 Depeche Mode/Violator/
@@ -127,7 +127,7 @@ Depeche Mode/Violator/
   Violator.cue            track list
 ```
 
-- Matches the `FILE` entry (case-insensitive) or falls back to a FLAC, WAV, or MP3 sharing the sheet's basename. Multi-file CUE sheets are ignored.
+- Matches the `FILE` entry (case-insensitive) or falls back to a FLAC, WAV, MP3, or APE file sharing the sheet's basename. Multi-file CUE sheets are ignored.
 - Reads `TITLE`, `PERFORMER`, `REM GENRE`, and `REM DATE` (UTF-8 or Windows-1252), falling back to audio tags and folder names.
 - Splits at `INDEX 01` (pregap `INDEX 00` stays with the preceding track). Progress, seeking, resume, Up Next, shuffle, favorites, and bookmarks operate per CUE track.
 - **Music → Folders** shows both the `.cue` (opens individual tracks) and the raw audio file (plays from track 1). Rescan or rerun `echo-sync` after adding or editing a sheet.
@@ -236,7 +236,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
 | **Hold Side Vol−** | Request safe eject in USB storage mode |
 
-Press the physical **Vol−** side button and turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back hint, wheel indicator and acceleration on or off separately. Hold **Center + Power** for one second to lock or unlock.
+Press the physical **Vol−** side button and turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back hint, wheel indicator and acceleration on or off separately (turning **Settings → Display & text → Button hints** off also hides the header Back hint). Hold **Center + Power** for one second to lock or unlock.
 
 Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 
@@ -258,7 +258,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 Pick a style in **Settings → Display & text → Now Playing style** or **Quick Settings → Now Playing**:
 
-- **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled full frame in Cover Full) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome.
+- **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome.
 - **Cassette:** Neon wireframe tape shell with spinning reels that track song progress.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
@@ -324,7 +324,7 @@ Store up to four profiles in **Settings → Sound → Headphones** (**Active pro
 - **Volume ceiling:** `0–60` (`0` mutes).
 - **Crossfeed:** `Off`, `Low`, `Medium`, or `High`.
 
-Profiles apply to wired music and USB DAC output (each keeps its own volume). Switching to a louder profile automatically lowers volume first to prevent sudden spikes.
+Profiles apply to wired music and USB DAC output (each keeps its own volume), and saved headphone profiles can pair with onboard EQ slots. Switching to a louder profile automatically lowers volume first to prevent sudden spikes.
 
 ## Crossfeed
 
@@ -340,28 +340,31 @@ Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default,
 
 ## Languages
 
-Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), with 12 additional downloadable packs in 1.0.x and 14 in Gnarlyr 1.1 including Arabic and Hebrew (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
+Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), with 12 additional downloadable packs in 1.0.x and 14 in Gnarlyr 1.1 alpha including Arabic and Hebrew (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
 
 - Install packs by copying `<code>.pack` into `.gnarlyr/lang/` on internal storage and ejecting. Match packs to your installed firmware version.
 - For pack downloads, the browser builder, font coverage, and USB language tools, see [language-packs.md](../../docs/language-packs.md).
 
 ### Music fonts
 
-Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 and start the player before adding fonts.
+Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 alpha and start the player before adding fonts.
 
 1. Download [`GNARLYR.FNT`](https://gnarlyr.com/fonts.html) on your computer. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
 2. Connect the player by USB and choose **Connect to computer**. Copy `GNARLYR.FNT` directly to the top level of internal storage or the microSD card, alongside your folders. You don’t need to open or create a hidden folder. Internal storage takes priority. If you use the card as a fallback, leave it inserted.
 3. Safely eject all drives and unplug. The font applies immediately to existing titles and to songs you add later. No font rebuild is needed.
 
-Core covers common Simplified and Traditional Chinese, Japanese, Korean, and other scripts. Pick **SC**, **TC**, **JP**, or **KR** for the character shapes you prefer. For uncommon names, try **Complete** (about 46,000 characters). Install one pack at a time using the filename `GNARLYR.FNT`. A scan records missing characters from library names and matching `.lrc` lyrics in `.gnarlyr/fonts/missing.txt`.
+Core covers common Simplified and Traditional Chinese, Japanese, Korean, and other scripts; on-demand `extra.font` recipes also cover Georgian, Armenian, Ethiopic, Lao, Devanagari, Bengali, Tamil, Khmer, Myanmar, Tibetan, Arabic, and Hebrew. Pick **SC**, **TC**, **JP**, or **KR** for the character shapes you prefer. For uncommon names, try **Complete** (about 46,000 characters). Install one pack at a time using the filename `GNARLYR.FNT`. A scan records missing characters from library names and matching `.lrc` lyrics in `.gnarlyr/fonts/missing.txt` (up to 48 KiB), and triggers the on-device missing-font notice even when missing characters appear only in lyrics.
 
 ### Chinese tags and Pinyin sorting
 
 If older songs show garbled text, or you want Chinese names sorted by Pinyin, download [`cjk.tbl`](https://gnarlyr.com/fonts.html#chinese-tags) separately. Show hidden files and put the table in `/.gnarlyr/fonts/` on internal storage or the microSD card. Create the folder if needed. Then [build the library on a computer](#build-the-library-on-a-computer): Gnarlyr Companion and echo-sync read the table to decode legacy GBK and Big5 tags and sort Chinese names by pronunciation. **Settings → Library → Rescan library** on the player doesn’t read `cjk.tbl` yet, so build the library on the computer again after a rescan on the player.
 
-## Text size
+<a id="text-size"></a>
 
-**Settings → Display & text → Text size** chooses **Small** (8 rows landscape / 14 portrait), **Medium** (default; 6 / 13 rows), or **Large** (5 / 11 rows) immediately without restarting. Accent color (for Graphite), Brightness, Text size, Orientation, Output, ReplayGain, Prevent clipping, and Status bar layout all preview live as you scroll; press **▶** to save or **Back** to cancel.
+## Text size and button hints
+
+- **Text size (`Settings → Display & text → Text size`):** Chooses **Small** (8 rows landscape / 14 portrait), **Medium** (default; 6 / 13 rows), or **Large** (5 / 11 rows) immediately without restarting. Accent color (for Graphite), Brightness, Text size, Orientation, Output, ReplayGain, Prevent clipping, and Status bar layout all preview live as you scroll; press **▶** to save or **Back** to cancel.
+- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Equalizer and Parametric EQ browse views show `[Vol] Choose · [Play] Adjust` on full-width screens.
 
 ## Equalizer
 
@@ -481,7 +484,7 @@ On ECHO and DAP Neo, tap 3.5 mm inline **Vol+ / Vol−** for single volume steps
 
 ## Waiting
 
-During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cassette** while saving (Mixtapes, exports, tags), a **disc** while scanning or indexing music, and a **solid** while loading tags. Progress fills the reels, rim, or edges and stops immediately when done or when the screen sleeps.
+During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cassette** while saving (Mixtapes, exports, tags), a **disc** while scanning or indexing music, a **solid** while loading tags, and a rotating 3D **icosahedron** on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens. Progress fills the reels, rim, or edges and stops immediately when done or when the screen sleeps.
 
 ## Customizing Home
 
@@ -536,7 +539,7 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
 - **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
-- **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song. Open via **Quick Settings → Lyrics** or hold **Menu** on Now Playing; scroll lines with **Vol±**.
+- **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics** or hold **Menu** on Now Playing; scroll lines with **Vol±**.
 
 ## Sleep timer
 
@@ -559,4 +562,4 @@ Select **Run from USB power** when plugging in, in **USB mode**, or in **Setting
 
 Available on **Snowsky ECHO** and **Fosi Audio DAP Neo** (thresholds below describe ECHO).
 
-Set **Settings → Connections → When plugged in → Battery care (80%)** to charge normally up to `4.05 V` (~80%), then hold between `3.95 V` and `4.02 V` (~74–80%), falling back to full charging only under heavy load below `3.85 V`. To top up to 100% for one session without changing the setting, pick **Charge to 100% this time** in **USB mode** while plugged in.
+Set **Settings → Power & battery → Battery care (80%)** or **Settings → Connections → When plugged in → Battery care (80%)** (both stay in sync) to charge normally up to `4.05 V` (~80%), then hold between `3.95 V` and `4.02 V` (~74–80%), falling back to full charging only under heavy load below `3.85 V`. To top up to 100% for one session without changing the setting, pick **Charge to 100% this time** in **USB mode** while plugged in.

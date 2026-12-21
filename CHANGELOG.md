@@ -4,6 +4,9 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 
 ## [1.1.0-alpha] - Unreleased
 
+- Added **Button hints** (`On`/`Off`, default `On`) under **Settings → Display & text** (`DSST` byte 61 bit 6) to hide footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint and reclaim that bottom space; expanded Now Playing (`[Menu] Quick Settings · [Hold Menu] Lyrics`) and EQ browse hints when On.
+- Added a rotating 3D wireframe icosahedron animation on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens.
+- Fixed ECHO MINI **Cover (Full)** to fill the full `170 × 170` cover edge-to-edge in both landscape and portrait.
 - Added the Audio Scope Now Playing style: an oscilloscope screen that draws your music as glowing loops that swell with the beat and fade behind the beam. Choose it in **Settings → Display & text → Now Playing style** or **Quick Settings**. It only animates while the screen is on.
 - Added Arabic and Hebrew right-to-left (RTL) language packs, BiDi text layout, and mirrored navigation chrome, plus pinned on-demand `extra.font` support for Georgian, Armenian, Ethiopic, Lao, Devanagari, Bengali, Tamil, Khmer, Myanmar, and Tibetan (`#120`).
 - Added embedded synced lyrics playback from metadata tags when no `.lrc` sidecar is present (or untimed), supporting ID3v2 `SYLT` (ms) and `USLT` (LRC), FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics` (`#154`).
@@ -14,6 +17,8 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Improved USB charging during startup, brief power interruptions, and the transition from computer detection to wall charging; prevented 3-point percentage drops during paused USB charging and guarded brief post-plug-in voltage sags (`#159`).
 - Fixed ECHO MINI landscape charge screen layout overlaps, battery sizing, and truncated Portuguese/English measuring text at Large text size (`#180`), and fixed missing USB DAC menu detail glyphs in non-Latin languages (`#108`).
 - On the ECHO MINI, the start-up backdrop and the Home cover panel fade smoothly instead of showing wide colour bands.
+- Verified 1.1 alpha Snowsky ECHO USB storage speeds on 256 GB `GnarlySD` (3 runs, 100% SHA-256 verified, 0 fallbacks): `12.71 MB/s` large write, `10.30 MB/s` small write (360 files), `15.35 MB/s` large read, and `15.11 MB/s` small read (up from ~8.7 MB/s write / ~9.8 MB/s read in 1.0 stable).
+- Verified Fosi Audio DAP Neo physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), Samsung 240 MB eMMC layout (Slot 1 at LBA `0`, Slot 2 at LBA `26,624` / `0x6800`, `DAP Sys` MBR at `196,608` / FAT32 at `196,672`), 26 MiB double read-back, and stock USB storage baseline (`8.95 MB/s` large write, `12.11 MB/s` large read on `GnarlySD`). Physical MaskROM write/restore, Gnarlyr boot, audio, controls, and Bluetooth on Neo still await hardware verification.
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
 - After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.

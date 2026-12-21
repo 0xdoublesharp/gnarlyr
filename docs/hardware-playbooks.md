@@ -52,6 +52,20 @@ Measure cold boot from completely powered off with USB unplugged on an installed
 3. Connect USB afterward and fetch `python3 tools/echo_debug.py report` (save on Scratch) to inspect the eight `boot.*_us` markers (`boot.clock_us` through `boot.audio_us`).
 4. Repeat at least 5 cold boots with the indexed library and 5 with no library (keeping first-use scans separate) and report median and range. Separately verify **Settings → Power & battery → Power on** (`Hold` vs. `Press`) from the charge screen.
 
+## Verified hardware baselines
+
+Recorded on physical units over direct USB connections (100% SHA-256 verified, 0 speed fallbacks):
+
+| Player & build | Storage medium | Large write | Small write (360 files) | Large read | Small read |
+|---|---|---|---|---|---|
+| **Snowsky ECHO** (Gnarlyr 1.0 stable) | microSD | ~8.7 MB/s | — | ~9.8 MB/s | — |
+| **Snowsky ECHO** (Gnarlyr 1.1 alpha, 3 runs) | 256 GB `GnarlySD` | **12.71 MB/s** | **10.30 MB/s** | **15.35 MB/s** | **15.11 MB/s** |
+| **Fosi Audio DAP Neo** (stock, 3 runs) | 256 GB `GnarlySD` | 8.95 MB/s | 8.22 MB/s | 12.11 MB/s | 12.00 MB/s |
+| **Fosi Audio DAP Neo** (stock) | Supplied 64 GB card | 8.51 MB/s | 4.98 MB/s | 9.19 MB/s | 9.40 MB/s |
+
+- **Snowsky ECHO MINI (512 MB):** Verified physical file-copy install/update (`GNRM512.IMG`), edge-to-edge `170 × 170` Cover (Full) in landscape and portrait, and fixed landscape charge screen layout (`#180`).
+- **Fosi Audio DAP Neo:** Verified physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), Samsung 240 MB eMMC geometry (`491,520` sectors; Slot 1 at `0`, Slot 2 at `26,624` / `0x6800`, `DAP Sys` MBR at `196,608`, FAT32 at `196,672`), and bit-for-bit identical 26 MiB double read-back. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth still await hardware verification.
+
 ## Physical release checks
 
 Run `python3 tools/echo_hw_check.py checklist` for the manual release checklist: listen on both headphone outputs, verify cold power cycles, saved state across restarts, charging, and routine USB transfers ([AGENTS.md](../AGENTS.md)).

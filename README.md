@@ -22,11 +22,11 @@ Flip through album covers, reorder Up Next, build Mixtapes, and tune your headph
 
 ## What you can do
 
-- Browse by Cover Flow, artist, album artist, genre, folder, playlist, or favorite, and play individual CUE tracks.
+- Browse by Cover Flow, artist, album artist, genre, folder, playlist, or favorite, play individual CUE tracks (FLAC, WAV, MP3, and APE), and read `.lrc` or embedded synced lyrics.
 - Reorder Up Next, save Mixtapes, shuffle by song or album, and resume right where you left off.
 - Keep your place in podcasts and audiobooks with chapter jumps and spoken-word speed controls.
 - Shape the sound with graphic or parametric EQ, ReplayGain, clipping prevention, crossfeed, and headphone profiles.
-- Customize text size, screen orientation, button layout, language, and themes from [Theme Studio](https://gnarlyr.com/studio.html).
+- Customize text size, button hints, screen orientation, button layout, language (including RTL Arabic and Hebrew in 1.1 alpha), Now Playing styles (Cover, Cover Full, Cassette, VU, Spectrum, Audio Scope), and themes from [Theme Studio](https://gnarlyr.com/studio.html).
 - Pair Bluetooth headphones, copy music over USB, or run your player as a USB DAC.
 
 Read the [player guide](firmware/docs/user-guide.md) for daily use and [known issues](firmware/docs/known-issues.md) for device verification and current limits.

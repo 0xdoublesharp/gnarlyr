@@ -3,7 +3,7 @@
 The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, codecs, and file formats) on the **Fosi Audio DAP Neo**. Board-specific rotary-wheel, single-DAC, and 320 × 240 display support live behind `firmware/boards/fosi-neo/board.cmake` and `hal/board_caps.h`. For the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
 
 > [!NOTE]
-> Pinouts, display init, DAC sequences, controls, and image layout were verified from static analysis of Fosi Audio's stock `DP3_V162.IMG` and executed in Unicorn (`fosi_neo_unicorn_boot`). **Physical flashing, electrical/acoustic checks, wheel controls, Bluetooth routing, and Gnarlyr low-level MaskROM recovery all await hardware verification.**
+> Pinouts, display init, DAC sequences, controls, and image layout were verified from static analysis of Fosi Audio's stock `DP3_V162.IMG` and executed in Unicorn (`fosi_neo_unicorn_boot`). Physical stock USB storage throughput (`GnarlySD` 256 GB and supplied 64 GB card), MaskROM entry (`2207:262d`), `rkdeveloptool-echo` inspection (`ld` / `rci` / `rid` / `rfi`), full 240 MB flash read-back, and exact slot/partition offsets (Slot 1 at `0`, Slot 2 at `26,624`) are verified on physical hardware. **MaskROM write/restore, Gnarlyr physical boot, electrical/acoustic audio checks, wheel/button controls, and Bluetooth routing still await hardware verification.**
 
 ## At a glance
 
@@ -13,7 +13,7 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 | **Display** | 320 × 240 ST7789V RGB565 via VOP (25 kHz PWM backlight) |
 | **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit (experimental) |
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
-| **Internal storage** | Internal system eMMC + microSD (FAT16 / FAT32 / exFAT) |
+| **Internal storage** | 240 MB Samsung eMMC (`491,520` sectors; 146.8 MB FAT32 `DAP Sys`) + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR NEO` (stock `DAP Sys`) |
 | **First-install image** | `DP3_V898.IMG` (alpha release package) |
 | **Update image** | `GNRNEO.IMG` (brand `GNRNEO`) |
@@ -38,7 +38,7 @@ The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side V
 | **Center / Power + Side Vol±** | — | Skip tracks (works screen-off & locked) | `Power + Side Vol+` triggers loader escape |
 | **Power** | Tap: sleep/wake; 2 s hold: power off; Hold `Power + Center` for 1 s to lock or unlock | Same | Same |
 
-- Press the physical **Vol−** button and turn one click. Release it for another shortcut. A normal tap acts on release, and a hold without turning keeps the configured action. **Settings → Buttons** has separate switches for Back hints, the wheel indicator and acceleration.
+- Press the physical **Vol−** button and turn one click. Release it for another shortcut. A normal tap acts on release, and a hold without turning keeps the configured action. **Settings → Buttons** has separate switches for Back hints, the wheel indicator, and acceleration; setting **Settings → Display & text → Button hints** to `Off` also hides the header Back hint.
 - **Wheel debounce & modifier ordering:** Quadrature sampling runs at 1 kHz screen-on and 200 Hz screen-off. Wheel events are ignored when the display is off or locked (except waking the dark charge screen), and screen transitions drain pending detents. Each detent records its modifier state (`Vol−` or `Power`) in strict event order so releasing a modifier right after a wheel chord never fires a stray tap, detents across separate holds never merge, and holding both `Center` and `Power` ignores detents.
 - **Hardware wiring:** Wheel A `GPIO2.12`, Wheel B `GPIO2.13` (4 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC channel 1 Side Vol+ (`< 50`) and Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC channel 2 3.5 mm headset remote.
 
@@ -62,7 +62,7 @@ The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side V
 | 1.3.7 | `DP3_V137.IMG` | `fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef` | — | — |
 
   The updater accepts `13,631,492`-byte `Rockchip` / `RKnano SDK 1.0` images that pass header, repeated-header, and CRC checks for stock rollback.
-- **Low-level recovery:** [NeoDial reports](https://github.com/BasilSkyWalk/NeoDial/blob/main/docs/going-back-to-stock.md) Rockusb entry via **Vol+ + Vol− + OK** with 13 MiB (`26,624`-sector) slots at sectors `0` and `30720`. Gnarlyr low-level MaskROM recovery awaits physical verification.
+- **Low-level recovery (MaskROM):** Verified on physical hardware: power off, hold **Vol+ + Vol− + Center (OK)** while plugging in a direct USB data cable → enumerates as `2207:262d` (`Maskrom`, RKnanoD `Chip Info: C262`) with screen off, detected directly by `rkdeveloptool-echo ld`. Verified flash geometry (`rfi` / `rid`): Samsung 240 MB eMMC (`491,520` sectors; 512 KB block, 8 KB page; readable MaskROM LBA range `0 .. 483,327` / `0x0 .. 0x76000` = `247,463,936` bytes after the `0x2000` / `8,192`-sector IDB offset). Factory 13 MiB (`26,624`-sector) slots sit back-to-back at MaskROM LBAs **`0`** (`0x0`, repeated header at `0xc94000`) and **`26624`** (`0x6800` / `0xd00000`, repeated header at `0x1994000`, identical to Slot 1 on stock) — **not** `30720` (`0x7800`), which reads all zeros on physical hardware. User data (`DAP Sys`) MBR sits at MaskROM LBA `196,608` (`0x30000`, 96 MiB) with FAT32 starting at `196,672` (`286,656` sectors = 146.8 MB). Double-read of 26 MiB (`0x0 .. 0xd000`, `53,248` sectors) verified bit-for-bit identical; MaskROM write/restore, Gnarlyr physical boot, and audio/controls/Bluetooth still await physical verification.
 
 See [device-install.md](device-install.md#fosi-audio-dap-neo) and [device-recovery.md](device-recovery.md#fosi-audio-dap-neo) for install and recovery status.
 
@@ -94,6 +94,7 @@ Verified from static analysis of stock `DP3_V162.IMG`:
 | **DAC** | Single CS43198 on I2C0 `0x66`, 22.5792 MHz crystal; stereo ASP (`0x05000A = 0x07`, `0x05000B = 0x0F`, no dual-mono writes) | `BOARD_DAC_CHIPS = 1`; gain Low `0x10` (−6 dB), Medium `0x20` (−3 dB), High `0x31` (0 dB); Bluetooth ceiling fixed at −6 dB |
 | **Analog & outputs** | Single-ended 3.5 mm only (`GPIO0.13` jack detect HIGH); amp enable `GPIO1.4` HIGH, DAC mute `GPIO2.8` HIGH = muted | `BOARD_AUDIO_HAS_BALANCED = 0`, `BOARD_DAC_HAS_ENABLE_PINS = 0`; Sound/DAC menus offer `Auto` and `3.5 mm` only |
 | **Controls** | Quadrature rotary wheel (`GPIO2.12` A, `GPIO2.13` B, 4 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC ch 1 Side Vol+ (`< 50`) & Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC ch 2 headset remote | No physical Menu or Back keys; `BOARD_INPUT_HAS_WHEEL = 1` samples quadrature at 1 kHz screen-on / 200 Hz screen-off; wheel pins reuse ECHO's `GPIO2.12`/`2.13` RTC lines and `GPIO2.14` DAC/BT line |
-| **Power & storage** | Power hold `GPIO0.14` + `GPIO2.0` HIGH; internal eMMC `0x60030000` (`CMD1`) + microSD `0x60020000` (`GPIO0.11` detect) | `BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 0`; stock slots are 13 MiB at sectors `0` and `30720` |
+| **Power & storage** | Power hold `GPIO0.14` + `GPIO2.0` HIGH; 240 MB Samsung internal eMMC `0x60030000` (`CMD1`, `491,520` sectors) + microSD `0x60020000` (`GPIO0.11` detect) | `BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 0`; verified MaskROM slots are 13 MiB (`26,624` sectors) at LBAs `0` and `26624` (`0x6800`, not `30720`); `DAP Sys` MBR at `196,608` (FAT32 at `196,672`) |
 
+- **Stock USB storage baseline (verified on physical hardware):** Measured across 3 runs on 256 GB `GnarlySD` (100% SHA-256 verified): `8.95 MB/s` large write, `8.22 MB/s` small write, `12.11 MB/s` large read, `12.00 MB/s` small read. On the supplied 64 GB microSD card: `8.51 MB/s` large write, `4.98 MB/s` small write, `9.19 MB/s` large read, `9.40 MB/s` small read.
 - **Display initialization:** Stock module 4 (`0x0307cdf4`–`0x0307d7a8`) drives `GPIO0.12` (RD) HIGH, resets the ST7789V via `GPIO2.15`, and sends `0x11` (120 ms), `0x36 (0x60)`, `0x3A (0x05)`, `0x21`, `0xB2 (05 05 00 33 33)`, `0xB7 (64)`, `0xBB (2A)`, `0xC0 (2C)`, `0xC2 (01)`, `0xC3 (13)`, `0xC4 (20)`, `0xC6 (11)`, `0xD0 (A4 A1)`, `0xD6 (A1)`, `0xE0`/`0xE1` gamma tables, `0x2A (0..319)`, `0x2B (0..239)`, `0x29`, `0x2C`.

@@ -6,7 +6,7 @@ Code, CMake (`cmake/screen_modules.cmake`, `platform/device/CMakeLists.txt`), an
 The LCD panel holds its own GRAM; Cortex-M3 SRAM cannot spare a 480x222x2 (213 KiB) framebuffer. Rendering draws 23-row horizontal strips through a shared strip buffer and diffs rows before DMA/SPI transfer.
 
 ## Why Dual Firmware Slots & Slot-2-First Trial Updates
-- The RKnanoD boot ROM boots slot 1 (`sector 0`) and falls back to slot 2 (`sector 81920` on ECHO; board-specific on MINI/Neo) if slot 1's header is invalid.
+- The RKnanoD boot ROM boots slot 1 (`sector 0`) and falls back to slot 2 (`sector 81920` on ECHO; half-area on ECHO MINI; MaskROM LBA `26,624` / `0x6800` on Fosi Audio DAP Neo) if slot 1's header is invalid.
 - Trial updates write Gnarlyr to slot 1 only while slot 2 keeps the last proven image, rolling back automatically on failed boot or 10 s warm restart (preserving `/.gnarlyr/trial_diag.bin`).
 - Foreign or stock installs (`UPDATE_STOCK`, `UPDATE_OTHER`) must write **both slots** (slot 2 first, read-back verified, then slot 1) because the target firmware does not understand Gnarlyr's trial rollback.
 

@@ -57,7 +57,7 @@ Second block (`F0–F15`):
 | `F0` | bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 5 hold Back opens start screen, bit 6 Now Playing style bit 2 (with `E13` bit 5 and `E14` bit 7: `0` Cover, `1` Cassette, `2` VU, `3` Spectrum, `4` Cover (Full), `5` Audio Scope), bit 7 reserved (`0`) |
 | `F1` | bits 0–2 long-press action, bits 3–7 reserved (`0`) |
 | `F2` | Bluetooth volume (`0–60`) |
-| `F3` | bits 0–2 screen transition (`0–4`), bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bit 5 Everscroll off (`0` On, `1` Off), bits 6–7 reserved (`0`) |
+| `F3` | bits 0–2 screen transition (`0–4`), bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bit 5 Everscroll off (`0` On, `1` Off; `NO_EVERSCROLL_BIT = 0x20`), bit 6 hide button hints (`0` On, `1` Off; `HIDE_HINTS_BIT = 0x40`), bit 7 reserved (`0`) |
 | `F4` | Options: bit 0 slow wheel, bit 1 manual scan, bit 2 fine volume, bits 3–4 stereo width (`0–3`), bit 5 hide wheel feedback, bit 6 hide Back hint, bit 7 reverse stereo |
 | `F5–F11` | Music menu order, one nibble per item (low nibble first; permutation of `0..13` when `F12–F13` bit 15 is set) |
 | `F12–F13` | Music menu hidden mask (`u16`): bits 0–13 hidden items (at least one core item `0..11` stays visible), bit 14 zero, bit 15 custom Music menu active |
@@ -181,7 +181,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `time.bin` | `DSTM`, 1 | Saved clock sync |
 | `trial.bin` | `DSUT`, 1 | Trial update state |
 | Glyph faces / `extra.font` | `EGLF` / `EGXF`, 1 | `firmware/tools/glyph_pack.py`; `extra.font` lives in internal `/.gnarlyr/fonts/` |
-| `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, zero-padded to 16 KiB), and `u32` affected-name count |
+| `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, zero-padded to 48 KiB; `MISSING_FONTS_FILE_BYTES = 49,152`), and `u32` affected-name count; libraries with missing code points only in lyrics still trigger the on-device font notice |
 | `scan.bin` | `DSS2` | 52-byte card/internal fingerprints, firmware tag, and generation |
 | `tagcache.bin` | `DST`, 1 | Disposable 8 MiB two-bank tag cache for incremental rescans |
 

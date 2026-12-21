@@ -2,7 +2,7 @@
 
 Open **Settings → Language** to choose English, German, Spanish, French, Japanese, Portuguese, or Simplified Chinese. These seven languages ship inside the firmware and work at every text size.
 
-The [download page](https://gnarlyr.com/languages.html#official-packs) provides 12 additional packs for 1.0.x (19 languages total) and adds Arabic and Hebrew right-to-left packs in Gnarlyr 1.1 (14 additional packs, 21 languages total). Because the picker holds 16 entries, up to nine downloaded packs appear alongside the seven built-in languages. Always use packs built for your installed firmware release.
+The [download page](https://gnarlyr.com/languages.html#official-packs) provides 12 additional packs for 1.0.x (19 languages total) and adds Arabic and Hebrew right-to-left packs in Gnarlyr 1.1 alpha (14 additional packs, 21 languages total). Because the picker holds 16 entries, up to nine downloaded packs appear alongside the seven built-in languages. Always use packs built for your installed firmware release.
 
 ## Install a language pack
 
@@ -51,7 +51,7 @@ Firmware accepts version 1 packs ([formats.md](formats.md#language-packs-gnarlyr
 - **Memory & file size:** Resident text plus one screen group must fit within 18,432 bytes (English uses ~8.5 KB). Total file size must not exceed 65,535 bytes. Damaged files are hidden from **Settings → Language**.
 - **Identifiers:** Language codes allow up to 5 ASCII letters, digits, or hyphens; native names must fit in 27 UTF-8 bytes.
 - **Catalogue integrity:** Packs must keep the exact ordered string catalogue and every numbered placeholder.
-- **Glyph coverage:** Built-in fonts cover Western European Latin, Russian and Ukrainian Cyrillic, and the official Japanese and Simplified Chinese subsets at all three text sizes. Characters covered by the `extra.font` recipe — including Polish, Turkish, Vietnamese, Korean, Traditional Chinese, Thai, Lao, Georgian, Armenian, Ethiopic, Arabic/Persian/Urdu (with contextual shaping), and Hebrew — are accepted and flag the pack as needing `extra.font`; until `extra.font` covers them, **Settings → Language** marks the language as needing fonts. Right-to-left languages (such as Arabic and Hebrew) automatically set the RTL pack flag for right-to-left BiDi layout and mirrored navigation chrome in Gnarlyr 1.1. Indic script shaping is not yet supported.
+- **Glyph coverage:** Built-in fonts cover Western European Latin, Russian and Ukrainian Cyrillic, the official Japanese and Simplified Chinese subsets, and procedural power (`⏻`, `U+23FB`) and speaker (`🔈`, `U+1F508`) icons at all three text sizes across all 7 built-in packs. Characters covered by the `extra.font` recipe — including Polish, Turkish, Vietnamese, Korean, Traditional Chinese, Thai, Lao, Georgian, Armenian, Ethiopic, Arabic/Persian/Urdu (with contextual shaping), Hebrew, Devanagari, Bengali, Tamil, Khmer, Myanmar, and Tibetan — are accepted and flag the pack as needing `extra.font`; until `extra.font` covers them, **Settings → Language** marks the language as needing fonts. Right-to-left languages (such as Arabic and Hebrew) automatically set the RTL pack flag for right-to-left BiDi layout and mirrored navigation chrome in Gnarlyr 1.1 alpha. Complex Indic/Southeast Asian ligature shaping is not yet supported.
 
 To regenerate and verify the deterministic browser catalogue after editing strings or font coverage:
 

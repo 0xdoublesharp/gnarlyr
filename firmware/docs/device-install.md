@@ -5,9 +5,9 @@ Back up internal storage, charge the battery, and confirm the [recovery route fo
 | Player | Status & install summary |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | **1.0.x Stable.** Verified file-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1.0-alpha Preview.** Builds `MINIV898.IMG` (`echo_mini_stock_image`) for stock install, `GNRM512.IMG` for updates, and accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
-| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1.0-alpha Preview.** Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1.0-alpha Preview.** Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | **1.1 alpha Preview.** Verified physical file-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
+| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | **1.1 alpha Preview.** Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | **1.1 alpha Preview.** Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates (physical flashing and boot await verification). |
 
 ## Snowsky ECHO
 
@@ -65,9 +65,9 @@ Run from the checkout with the stock ECHO in USB storage mode and no other pendi
    rm -f /Volumes/<internal drive>/._GNARLYR.IMG
    shasum -a 256 firmware/build/release/GNARLYR.IMG /Volumes/<internal drive>/GNARLYR.IMG
    ```
-2. Eject both drives. Gnarlyr shows `Checking GNARLYR.IMG`, `Installing update`, and `Update installed`.
+2. Eject both drives. Gnarlyr shows `Checking GNARLYR.IMG`, `Installing update`, and `Update installed` (with a rotating 3D wireframe icosahedron in 1.1 alpha).
 3. Unplug USB, hold **Power** for 2 seconds to shut down, then hold **Power** again to boot the new build.
-4. Connect USB once more, write any small file to internal storage, and eject both drives. Gnarlyr shows `Saving this version as the backup` and promotes the build into Slot 2 (with `tools/echo_debug.py install --restart`, a follow-up `set-time` or `run` command satisfies this step).
+4. Connect USB once more, write any small file to internal storage, and eject both drives. Gnarlyr shows `Saving this version as the backup` (also animated with the wireframe icosahedron in 1.1 alpha) and promotes the build into Slot 2 (with `tools/echo_debug.py install --restart`, a follow-up `set-time` or `run` command satisfies this step).
 
 Updater behavior:
 
@@ -157,7 +157,7 @@ Gnarlyr does not include file-copy stock rollback for ECHO MINI (8 GB). See [dev
 ### Before you start
 
 > [!WARNING]
-> **Fosi Audio DAP Neo physical flashing and MaskROM recovery await hardware verification.** Back up internal storage (`DAP Sys`) and review [fosi-dap-neo.md](fosi-dap-neo.md) and [DAP Neo recovery](device-recovery.md#fosi-audio-dap-neo) before attempting any hardware install. Do **not** run full-size ECHO MaskROM commands on a DAP Neo.
+> **Fosi Audio DAP Neo physical flashing, Gnarlyr physical boot, and MaskROM write/restore await hardware verification** (MaskROM entry, inspection, and full read-back are verified). Back up internal storage (`DAP Sys`) and review [fosi-dap-neo.md](fosi-dap-neo.md) and [DAP Neo recovery](device-recovery.md#fosi-audio-dap-neo) before attempting any hardware install. Do **not** run full-size ECHO MaskROM commands on a DAP Neo.
 
 ### First install
 
