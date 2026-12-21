@@ -15,7 +15,6 @@
 #include "hal/display.h"
 #include "hal/power.h"
 #include "playback/spoken.h"
-#include "ui/record_art.h"
 #include "settings/settings.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
@@ -23,6 +22,7 @@
 #include "ui/label.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
+#include "ui/record_art.h"
 
 enum {
     ART_FRAME = 3,
