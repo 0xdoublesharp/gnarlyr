@@ -191,6 +191,17 @@ def tag_pictures(tags):
 
 def embedded_pictures(path):
     from mutagen import File, MutagenError
+    path = Path(path)
+    if path.suffix.lower() == ".ape":
+        try:
+            with path.open("rb") as handle:
+                _, tag_sets = library_index.ape_tag_objects(handle, include_v1=False)
+        except (MutagenError, OSError, ValueError):
+            return []
+        pictures = []
+        for tags in tag_sets:
+            pictures += tag_pictures(tags)
+        return pictures
     try:
         audio = File(path)
     except (MutagenError, OSError):

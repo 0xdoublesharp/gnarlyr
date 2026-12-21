@@ -2459,9 +2459,152 @@ static void ogg_and_opus_durations_subtract_starting_granule_origin(void)
     free(vorbis.bytes);
 }
 
+static uint32_t build_id3_text_tag(uint8_t *out, const char *frame_id, const char *text,
+                                   bool with_footer)
+{
+    uint32_t value_len = (uint32_t)strlen(text);
+    uint32_t frame_body = 1 + value_len;
+    uint32_t body_len = 10 + frame_body;
+    memcpy(out, "ID3\x04\x00", 5);
+    out[5] = with_footer ? 0x10 : 0;
+    put_synchsafe(out + 6, body_len);
+    memcpy(out + 10, frame_id, 4);
+    put_synchsafe(out + 14, frame_body);
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 3;
+    memcpy(out + 21, text, value_len);
+    uint32_t total = 10 + body_len;
+    if (with_footer) {
+        memcpy(out + total, "3DI\x04\x00\x10", 6);
+        put_synchsafe(out + total + 6, body_len);
+        total += 10;
+    }
+    return total;
+}
+
+static uint32_t build_minimal_ape(uint8_t *out, uint32_t descriptor_bytes, uint32_t frames,
+                                  uint32_t blocks_per_frame, uint32_t final_blocks, uint32_t rate)
+{
+    memset(out, 0, descriptor_bytes + 24);
+    memcpy(out, "MAC ", 4);
+    asf_put_le(out + 4, 3990, 2);
+    asf_put_le(out + 8, descriptor_bytes, 4);
+    asf_put_le(out + 12, 24, 4);
+    uint8_t *info = out + descriptor_bytes;
+    asf_put_le(info, 2000, 2);
+    asf_put_le(info + 4, blocks_per_frame, 4);
+    asf_put_le(info + 8, final_blocks, 4);
+    asf_put_le(info + 12, frames, 4);
+    asf_put_le(info + 16, 16, 2);
+    asf_put_le(info + 18, 2, 2);
+    asf_put_le(info + 20, rate, 4);
+    return descriptor_bytes + 24;
+}
+
+static uint32_t build_leading_apev2(uint8_t *out, const char *key, const char *value,
+                                    bool with_footer)
+{
+    uint32_t key_len = (uint32_t)strlen(key);
+    uint32_t val_len = (uint32_t)strlen(value);
+    uint32_t item_len = 8 + key_len + 1 + val_len;
+    uint32_t tag_size = item_len + (with_footer ? 32u : 0u);
+    uint32_t head_flags = 0xA0000000u | (with_footer ? 0u : 0x40000000u);
+    memset(out, 0, 32 + tag_size);
+    memcpy(out, "APETAGEX", 8);
+    asf_put_le(out + 8, 2000, 4);
+    asf_put_le(out + 12, tag_size, 4);
+    asf_put_le(out + 16, 1, 4);
+    asf_put_le(out + 20, head_flags, 4);
+    asf_put_le(out + 32, val_len, 4);
+    asf_put_le(out + 36, 0, 4);
+    memcpy(out + 40, key, key_len + 1);
+    memcpy(out + 40 + key_len + 1, value, val_len);
+    if (with_footer) {
+        uint8_t *foot = out + 32 + item_len;
+        memcpy(foot, "APETAGEX", 8);
+        asf_put_le(foot + 8, 2000, 4);
+        asf_put_le(foot + 12, tag_size, 4);
+        asf_put_le(foot + 16, 1, 4);
+        asf_put_le(foot + 20, 0x80000000u, 4);
+    }
+    return 32 + tag_size;
+}
+
+static void ape_extended_descriptor_computes_exact_duration(void)
+{
+    uint8_t bytes[128];
+    uint32_t size = build_minimal_ape(bytes, 64, 3, 73728, 30000, 44100);
+    MemorySource memory = {.bytes = bytes, .size = size};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(4024u, tags.duration_ms);
+}
+
+static void ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback(void)
+{
+    Fixture ape;
+    CHECK(load(&ape, "tagged.ape"));
+    uint8_t prefix[128];
+    uint32_t id3_len = build_id3_text_tag(prefix, "TIT2", "From ID3", false);
+    uint8_t *joined = malloc(id3_len + ape.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, id3_len);
+    memcpy(joined + id3_len, ape.bytes, ape.size);
+    MemorySource memory = {.bytes = joined, .size = id3_len + ape.size};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
+    CHECK_EQUAL(3442u, tags.duration_ms);
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    free(joined);
+    free(ape.bytes);
+
+    uint8_t id3_only[256];
+    uint32_t first = build_id3_text_tag(id3_only, "TIT2", "Footer Title", true);
+    uint32_t second = build_id3_text_tag(id3_only + first, "TPE1", "Stacked Artist", false);
+    uint32_t mac = build_minimal_ape(id3_only + first + second, 52, 2, 44100, 44100, 44100);
+    MemorySource stacked = {.bytes = id3_only, .size = first + second + mac};
+    CHECK(track_tags_read(memory_source(&stacked), stacked.size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK_EQUAL(0, strcmp("Footer Title", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(0, strcmp("Stacked Artist", tags.text[TAG_ARTIST]));
+}
+
+static void ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration(void)
+{
+    for (uint32_t with_footer = 0; with_footer < 2; with_footer++) {
+        uint8_t bytes[512];
+        uint32_t head = build_leading_apev2(bytes, "Title", "Leading Title", with_footer != 0);
+        uint32_t mac = build_minimal_ape(bytes + head, 52, 1, 44100, 44100, 44100);
+        uint8_t *v1 = bytes + head + mac;
+        memset(v1, 0, 128);
+        memcpy(v1, "TAG", 3);
+        memcpy(v1 + 3, "V1 Title", 8);
+        memcpy(v1 + 33, "V1 Artist", 9);
+        memcpy(v1 + 63, "V1 Album", 8);
+        memcpy(v1 + 93, "1995", 4);
+        v1[126] = 5;
+        v1[127] = 17;
+        MemorySource memory = {.bytes = bytes, .size = head + mac + 128};
+        TrackTags tags;
+        CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_APE, &tags));
+        CHECK_EQUAL(1000u, tags.duration_ms);
+        CHECK_EQUAL(0, strcmp("Leading Title", tags.text[TAG_TITLE]));
+        CHECK_EQUAL(0, strcmp("V1 Artist", tags.text[TAG_ARTIST]));
+        CHECK_EQUAL(0, strcmp("V1 Album", tags.text[TAG_ALBUM]));
+        CHECK_EQUAL(0, strcmp("1995", tags.text[TAG_DATE]));
+        CHECK_EQUAL(0, strcmp("5", tags.text[TAG_TRACK]));
+        CHECK_EQUAL(0, strcmp("Rock", tags.text[TAG_GENRE]));
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(ape_extended_descriptor_computes_exact_duration),
+        TEST_CASE(ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback),
+        TEST_CASE(ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration),
         TEST_CASE(fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations),
         TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_duration),
         TEST_CASE(oversized_wav_data_chunks_clamp_duration_to_file_size),

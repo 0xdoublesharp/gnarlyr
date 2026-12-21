@@ -17,6 +17,7 @@ enum {
 
 typedef struct ApeTrack {
     uint32_t seek_offset;
+    uint32_t seek_base;
     uint32_t audio_start;
     uint32_t audio_end;
     uint32_t frames;

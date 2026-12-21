@@ -1,4 +1,5 @@
 import argparse
+import io
 import posixpath
 import re
 import stat
@@ -38,7 +39,7 @@ UNKNOWN_GENRE = "Unknown Genre"
 AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 CUE_SUFFIX = ".cue"
-CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3"}
+CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3", ".ape"}
 PATH_SEPARATOR = re.compile(r"[\\/]")
 URL_MARKER = "://"
 SPOKEN_FOLDERS = {b"audiobooks", b"audiobook", b"podcasts", b"podcast"}
@@ -390,12 +391,163 @@ def qoa_duration(path):
         return total / rate
 
 
+def read_handle_at(handle, offset, length):
+    handle.seek(offset)
+    return handle.read(length)
+
+
+def id3v2_prefix_spans(handle, size):
+    spans = []
+    offset = 0
+    empty = 0
+    while offset + 10 <= size:
+        header = read_handle_at(handle, offset, 10)
+        if len(header) != 10 or header[:3] != b"ID3":
+            break
+        footer = 10 if header[3] == 4 and (header[5] & 0x10) else 0
+        body = ((header[6] & 0x7F) << 21 | (header[7] & 0x7F) << 14 |
+                (header[8] & 0x7F) << 7 | (header[9] & 0x7F))
+        empty = empty + 1 if body == 0 else 0
+        if empty > 8 or body > size - offset - 10 or footer > size - offset - 10 - body:
+            break
+        end = offset + 10 + body + footer
+        spans.append((offset, end))
+        offset = end
+    return spans, offset
+
+
+def leading_ape_span(handle, offset, size):
+    if offset + 32 > size:
+        return None
+    header = read_handle_at(handle, offset, 32)
+    if len(header) != 32 or header[:8] != b"APETAGEX":
+        return None
+    version, tag_size, _, flags = struct.unpack_from("<IIII", header, 8)
+    if version != 2000 or not (flags & 0x20000000) or tag_size > size - offset - 32:
+        return None
+    return offset, offset + 32 + tag_size
+
+
+def trailing_ape_blob(handle, size):
+    end = size
+    footer = read_handle_at(handle, end - 32, 32) if end >= 32 else b""
+    if len(footer) != 32 or footer[:8] != b"APETAGEX":
+        if end < 160:
+            return None
+        end -= 128
+        footer = read_handle_at(handle, end - 32, 32)
+        if len(footer) != 32 or footer[:8] != b"APETAGEX":
+            return None
+    tag_size, _, flags = struct.unpack_from("<III", footer, 12)
+    if tag_size < 32 or tag_size > end:
+        return None
+    start = end - tag_size
+    if flags & 0x80000000:
+        if start >= 32:
+            return read_handle_at(handle, start - 32, tag_size + 32)
+        return bytes(32) + read_handle_at(handle, start, tag_size)
+    return read_handle_at(handle, start, tag_size)
+
+
+def ape_duration_at(handle, mac_offset, size):
+    if mac_offset + 32 > size:
+        return None
+    header = read_handle_at(handle, mac_offset, 32)
+    if len(header) != 32 or header[:4] != b"MAC ":
+        return None
+    version = struct.unpack_from("<H", header, 4)[0]
+    if version >= 3980:
+        descriptor = struct.unpack_from("<I", header, 8)[0]
+        if descriptor < 52 or descriptor > size - mac_offset or mac_offset + descriptor + 24 > size:
+            return None
+        info = read_handle_at(handle, mac_offset + descriptor, 24)
+        if len(info) != 24:
+            return None
+        blocks_per_frame, final_frame_blocks, total_frames, _, _, rate = struct.unpack_from("<IIIHHI", info, 4)
+    else:
+        compression = struct.unpack_from("<H", header, 6)[0]
+        rate = struct.unpack_from("<I", header, 12)[0]
+        total_frames, final_frame_blocks = struct.unpack_from("<II", header, 24)
+        blocks_per_frame = (73728 * 4 if version >= 3950
+                            else 73728 if version >= 3900 or (version >= 3800 and compression == 4)
+                            else 9216)
+    if rate > 0 and total_frames > 0:
+        return ((total_frames - 1) * blocks_per_frame + final_frame_blocks) / rate
+    return 0.0
+
+
+def parse_apev2_blob(blob):
+    from mutagen.apev2 import APEv2, error
+    if not blob:
+        return None
+    try:
+        return APEv2(io.BytesIO(blob))
+    except (error, OSError, ValueError):
+        return None
+
+
+def parse_id3_blob(blob, *, load_v1=False):
+    from mutagen.id3 import ID3, ID3NoHeaderError, error
+    if not blob:
+        return None
+    try:
+        return ID3(io.BytesIO(blob), load_v1=load_v1)
+    except (ID3NoHeaderError, error, OSError, ValueError):
+        return None
+
+
+def ape_tag_objects(handle, *, include_v1=True):
+    size = handle.seek(0, 2)
+    id3_spans, id3_end = id3v2_prefix_spans(handle, size)
+    leading_ape = leading_ape_span(handle, id3_end, size)
+    mac_offset = leading_ape[1] if leading_ape is not None else id3_end
+    duration = ape_duration_at(handle, mac_offset, size)
+    if duration is None:
+        raise ValueError("not a Monkey's Audio file")
+    tag_sets = []
+    trailing = parse_apev2_blob(trailing_ape_blob(handle, size))
+    if trailing is not None:
+        tag_sets.append(trailing)
+    if leading_ape is not None:
+        leading = parse_apev2_blob(read_handle_at(handle, leading_ape[0], leading_ape[1] - leading_ape[0]))
+        if leading is not None:
+            tag_sets.append(leading)
+    for start, end in id3_spans:
+        id3 = parse_id3_blob(read_handle_at(handle, start, end - start))
+        if id3 is not None:
+            tag_sets.append(id3)
+    if include_v1 and size >= 128:
+        tail = read_handle_at(handle, size - 128, 128)
+        prefix = read_handle_at(handle, size - 131, 3) if size >= 131 else b""
+        if len(tail) == 128 and tail[:3] == b"TAG" and prefix != b"APE":
+            id3v1 = parse_id3_blob(tail, load_v1=True)
+            if id3v1 is not None:
+                tag_sets.append(id3v1)
+    return duration, tag_sets
+
+
+def merge_tag_objects(tag_sets, table=None):
+    merged = {}
+    for tag_obj in tag_sets:
+        values = raw_tag_values(tag_obj, table)
+        values.update(replay_gain_tag_values(tag_obj))
+        for key, data in values.items():
+            cleaned = [nfc(value) for value in data if str(value).strip()]
+            if cleaned and key not in merged:
+                merged[key] = cleaned
+    return merged
+
+
 def read_track(root, path, table=None):
     relative_path = nfc(path.relative_to(root).as_posix())
     if path.suffix.lower() == ".qoa":
         return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
+    if path.suffix.lower() == ".ape":
+        with open_skimming(path) as handle:
+            duration, tag_sets = ape_tag_objects(handle)
+        return track_from_tags(relative_path, merge_tag_objects(tag_sets, table), duration)
     with open_skimming(path) as handle:
         audio = mp4_metadata(handle) if path.suffix.lower() == ".m4b" else File(handle)
         tags = normalized_tags(audio, table)

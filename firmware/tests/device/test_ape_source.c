@@ -255,9 +255,54 @@ static void large_trailing_skip_past_one_ring_reaches_eof_without_stalling(void)
     m4a_file_free(&base);
 }
 
+static void shift_seeks(uint8_t *ape, uint32_t delta)
+{
+    uint32_t descriptor = bytes_le32(ape + 8);
+    uint32_t header = bytes_le32(ape + 12);
+    uint32_t frames = bytes_le32(ape + descriptor + 12);
+    uint32_t seek_at = descriptor + header;
+    for (uint32_t index = 0; index < frames; index++) {
+        uint32_t entry = bytes_le32(ape + seek_at + index * 4);
+        bytes_put_le32(ape + seek_at + index * 4, entry + delta);
+    }
+}
+
+static void check_prefixed_seek16(const uint8_t *prefix, uint32_t prefix_len, bool absolute_seeks)
+{
+    M4aFile base = m4a_file_load("ape/seek16.ape");
+    CHECK(base.size > 76);
+    uint8_t *joined = malloc(prefix_len + base.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, prefix_len);
+    memcpy(joined + prefix_len, base.bytes, base.size);
+    if (absolute_seeks) {
+        shift_seeks(joined + prefix_len, prefix_len);
+    }
+    file = (M4aFile){.bytes = joined, .size = prefix_len + base.size};
+    setup();
+    decode_at(0);
+    decode_at(36900);
+    decode_at(123);
+    free(joined);
+    file = (M4aFile){0};
+    m4a_file_free(&base);
+}
+
+static void prefixed_ape_files_decode_and_seek_sample_accurately(void)
+{
+    uint8_t id3_stacked[39] = {'I', 'D', '3', 4, 0, 0x10, 0, 0, 0, 5, [15] = '3', 'D', 'I', 4,
+                               0, 0x10, 0, 0, 0, 5, [25] = 'I', 'D', '3', 3, 0, 0, 0, 0, 0, 4};
+    check_prefixed_seek16(id3_stacked, sizeof id3_stacked, false);
+    check_prefixed_seek16(id3_stacked, sizeof id3_stacked, true);
+    uint8_t ape_head[48] = {'A', 'P', 'E', 'T', 'A', 'G', 'E', 'X', 0xD0, 0x07, 0, 0,
+                            16,  0,   0,   0,   0,   0,   0,   0,   0,    0,    0, 0x20};
+    check_prefixed_seek16(ape_head, sizeof ape_head, false);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(prefixed_ape_files_decode_and_seek_sample_accurately),
         TEST_CASE(large_trailing_skip_past_one_ring_reaches_eof_without_stalling),
         TEST_CASE(trailing_slack_at_frame_end_never_releases_past_written),
         TEST_CASE(opener_admission_changes_with_the_reported_core_clock),

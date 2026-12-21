@@ -92,8 +92,7 @@ CORE_COLD static void close_preopened(void)
 
 static bool same_bytes(const uint8_t *first, const uint8_t *second)
 {
-    return first[0] == second[0] && first[1] == second[1] && first[2] == second[2] &&
-           first[3] == second[3];
+    return bytes_le32(first) == bytes_le32(second);
 }
 
 static bool tag_is(const uint8_t *bytes, const char *tag)
@@ -101,21 +100,56 @@ static bool tag_is(const uint8_t *bytes, const char *tag)
     return same_bytes(bytes, (const uint8_t *)tag);
 }
 
-CORE_COLD static bool id3_flac(FlacInput input, const uint8_t *magic)
+CORE_COLD static uint32_t prefix_advance(const uint8_t *cur, uint32_t left, uint8_t *steps)
 {
-    if (magic[0] != 'I' || magic[1] != 'D' || magic[2] != '3') {
-        return false;
+    uint32_t head = bytes_le32(cur);
+    if (*steps < 8 && left >= 10u && (head & 0xFFFFFFu) == 0x334449u) {
+        uint8_t version = (uint8_t)(head >> 24);
+        bool footer = (cur[5] & 0x10u) != 0;
+        if (version < 2 || version > 4 || cur[4] == 0xFF || (footer && version != 4) ||
+            ((cur[6] | cur[7] | cur[8] | cur[9]) & 0x80u) != 0) {
+            return 0;
+        }
+        uint32_t size =
+            (uint32_t)cur[6] << 21 | (uint32_t)cur[7] << 14 | (uint32_t)cur[8] << 7 | cur[9];
+        return 10u + size + (footer ? 10u : 0u);
     }
-    uint8_t version = magic[3];
-    bool footer = (magic[5] & 0x10u) != 0;
-    if (version < 2 || version > 4 || magic[4] == 0xFF || (footer && version != 4) ||
-        ((magic[6] | magic[7] | magic[8] | magic[9]) & 0x80u) != 0) {
-        return false;
+    if (left >= 32u && head == 0x54455041u && bytes_le32(cur + 4) == 0x58454741u &&
+        bytes_le32(cur + 8) == 2000u && (bytes_le32(cur + 20) & 0x20000000u) != 0) {
+        uint32_t size = bytes_le32(cur + 12);
+        *steps = 8;
+        return size <= left - 32u ? 32u + size : 0;
     }
-    uint32_t offset = 10u + bytes_synchsafe(magic + 6) + (footer ? 10u : 0u);
-    uint8_t tag[4];
-    return offset <= input.size - sizeof tag &&
-           input.read(input.context, offset, tag, sizeof tag) && tag_is(tag, "fLaC");
+    return 0;
+}
+
+CORE_COLD static SourceKind prefixed_kind(const uint8_t *magic)
+{
+    uint32_t offset = 0;
+    uint8_t head[SNIFF_BYTES];
+    const uint8_t *cur = magic;
+    uint8_t steps = 0;
+    while (steps < 9) {
+        uint32_t left = source.file.size - offset;
+        uint32_t advance = prefix_advance(cur, left, &steps);
+        if (advance == 0 || advance > left) {
+            break;
+        }
+        offset += advance;
+        steps++;
+        left = source.file.size - offset;
+        uint32_t want = left < sizeof head ? left : (uint32_t)sizeof head;
+        if (want < 4u || !read_file(&source.file, offset, head, want)) {
+            return SOURCE_UNKNOWN;
+        }
+        cur = head;
+    }
+    if (offset == 0) {
+        return SOURCE_UNKNOWN;
+    }
+    return steps <= 8 && tag_is(cur, "fLaC") ? SOURCE_FLAC
+         : bytes_le32(cur) == 0x2043414Du    ? SOURCE_APE
+                                             : SOURCE_UNKNOWN;
 }
 
 CORE_COLD static SourceKind kind_of(const char *path)
@@ -134,11 +168,11 @@ CORE_COLD static SourceKind kind_of(const char *path)
         return SOURCE_FLAC;
     }
     uint8_t magic[SNIFF_BYTES];
-    bool read = input.size >= SNIFF_BYTES && input.read(input.context, 0, magic, sizeof magic);
-    bool flac = !read || id3_flac(input, magic);
+    bool read = input.size >= SNIFF_BYTES && read_file(&source.file, 0, magic, sizeof magic);
+    SourceKind prefixed = !read ? SOURCE_FLAC : prefixed_kind(magic);
     source.preopened = true;
-    if (flac) {
-        return SOURCE_FLAC;
+    if (prefixed != SOURCE_UNKNOWN) {
+        return prefixed;
     }
     for (uint32_t index = 0; index < sizeof DIRECT / sizeof DIRECT[0]; index++) {
         if (same_bytes(magic, DIRECT[index].tag)) {

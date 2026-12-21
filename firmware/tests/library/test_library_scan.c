@@ -423,6 +423,7 @@ typedef struct Tree {
     uint32_t edit_stamp;
     const uint8_t *tagged_media;
     uint32_t tagged_size;
+    const char *cue_text;
     uint8_t blob[FRAMES * FRAME_BYTES];
 } Tree;
 
@@ -517,7 +518,8 @@ static bool tree_next_entry(void *context, ScanEntry *entry)
     entry->directory = next->directory;
     entry->modified =
         1 + (tree.edited != NULL && strcmp(next->name, tree.edited) == 0 ? tree.edit_stamp : 0);
-    bool tagged = strstr(next->name, ".opus") != NULL || strstr(next->name, ".m4b") != NULL;
+    bool tagged = strstr(next->name, ".opus") != NULL || strstr(next->name, ".m4b") != NULL ||
+                  strstr(next->name, ".ape") != NULL;
     entry->size = tagged ? tree.tagged_size : sizeof tree.blob;
     entry->cluster = 2;
     snprintf(entry->name, sizeof entry->name, "%s", next->name);
@@ -578,10 +580,12 @@ static const char TREE_CUE[] = "FILE \"Z.mp3\" MP3\r\n"
 static bool tree_read_cue(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     (void)context;
-    if (offset > sizeof TREE_CUE - 1 || length > sizeof TREE_CUE - 1 - offset) {
+    const char *text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
+    uint32_t total = (uint32_t)strlen(text);
+    if (offset > total || length > total - offset) {
         return false;
     }
-    memcpy(buffer, TREE_CUE + offset, length);
+    memcpy(buffer, text + offset, length);
     return true;
 }
 
@@ -611,13 +615,15 @@ static bool tree_open_file(void *context, const char *path, ByteSource *source, 
     snprintf(tree.file_name, sizeof tree.file_name, "%s", strrchr(path, '/') + 1);
     size_t length = strlen(path);
     bool cue = length > 4 && strcmp(path + length - 4, ".cue") == 0;
-    if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL) {
+    if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL ||
+        strstr(tree.file_name, ".ape") != NULL) {
         *source = (ByteSource){tree_read_tagged, NULL};
         *size = tree.tagged_size;
         return true;
     }
+    const char *cue_text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
     *source = (ByteSource){.read = cue ? tree_read_cue : tree_read, .context = NULL};
-    *size = cue ? (uint32_t)(sizeof TREE_CUE - 1) : (uint32_t)sizeof tree.blob;
+    *size = cue ? (uint32_t)strlen(cue_text) : (uint32_t)sizeof tree.blob;
     return true;
 }
 
@@ -645,6 +651,7 @@ static void start_tree(void)
     tree.edit_stamp = 0;
     tree.tagged_media = NULL;
     tree.tagged_size = 0;
+    tree.cue_text = NULL;
     memset(tree.blob, 0, sizeof tree.blob);
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
         uint8_t *header = tree.blob + frame * FRAME_BYTES;
@@ -1527,6 +1534,57 @@ static void indexing_m4b_chapters_matches_the_device_scanner(void)
     }
 }
 
+static void an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback(void)
+{
+    static const char EXPLICIT_CUE[] =
+        "TITLE \"Ape Record\"\r\nFILE \"album.ape\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Part A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Part B\"\r\n    INDEX 01 00:01:00\r\n";
+    static const char FALLBACK_CUE[] =
+        "TITLE \"Fallback Record\"\r\nFILE \"album.wav\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Side A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Side B\"\r\n    INDEX 01 00:02:00\r\n";
+    uint32_t ape_size = 0;
+    uint8_t *ape = read_fixture("tags/tagged.ape", &ape_size);
+    static Output output;
+    ScanStats stats;
+    CueCheck check;
+
+    start_tree();
+    tree.tagged_media = ape;
+    tree.tagged_size = ape_size;
+    tree.cue_text = EXPLICIT_CUE;
+    tree_add("/Music/album.ape");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.ape", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(0u, check.starts[0]);
+    CHECK_EQUAL(1000u, check.ends[0]);
+    CHECK_EQUAL(1000u, check.starts[1]);
+    CHECK_EQUAL(0u, check.ends[1]);
+    CHECK_EQUAL(2442u, check.durations[1]);
+    CHECK(strcmp(check.titles[0], "Part A") == 0);
+    CHECK(strcmp(check.titles[1], "Part B") == 0);
+
+    start_tree();
+    tree.tagged_media = ape;
+    tree.tagged_size = ape_size;
+    tree.cue_text = FALLBACK_CUE;
+    tree_add("/Music/album.ape");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.ape", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(2000u, check.starts[1]);
+    CHECK_EQUAL(1442u, check.durations[1]);
+    CHECK(strcmp(check.titles[0], "Side A") == 0);
+    CHECK(strcmp(check.titles[1], "Side B") == 0);
+    free(ape);
+}
+
 static void a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio(void)
 {
     static Output output;
@@ -1755,6 +1813,7 @@ int main(int argc, char **argv)
         TEST_CASE(scanning_cue_sheets_matches_the_pc_indexer),
         TEST_CASE(scanning_m4a_files_matches_the_pc_indexer),
         TEST_CASE(indexing_m4b_chapters_matches_the_device_scanner),
+        TEST_CASE(an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback),
         TEST_CASE(a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio),
         TEST_CASE(a_favorites_file_in_the_music_root_resolves_each_cue_part),
         TEST_CASE(a_padded_favorites_file_without_directives_resolves_to_the_last_part),

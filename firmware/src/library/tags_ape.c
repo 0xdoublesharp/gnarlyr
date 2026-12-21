@@ -3,7 +3,9 @@
 #include "tags_internal.h"
 
 enum {
-    HEADER_SIZE = 76,
+    LEGACY_HEADER_SIZE = 32,
+    DESCRIPTOR_MIN = 52,
+    APE_HEADER_SIZE = 24,
     FOOTER_SIZE = 32,
     ID3V1_SIZE = 128,
     VALUE_CAPACITY = 1024,
@@ -11,7 +13,9 @@ enum {
     TYPE_MASK = 0x6,
     TYPE_TEXT = 0x0,
     TYPE_BINARY = 0x2,
-    NEW_HEADER_VERSION = 3980
+    NEW_HEADER_VERSION = 3980,
+    APEV2_VERSION = 2000,
+    HEADER_FLAG = 0x20000000
 };
 
 typedef struct ApeKey {
@@ -36,28 +40,30 @@ static uint32_t old_blocks_per_frame(uint32_t version, uint32_t compression)
     return 9216;
 }
 
-static void read_length(TagReader *reader, const uint8_t *header)
+static bool read_length(TagReader *reader, uint32_t offset, const uint8_t *header)
 {
     uint32_t version = tag_le16(header + 4);
-    uint32_t blocks_per_frame = 0;
-    uint32_t final_frame_blocks = 0;
-    uint32_t total_frames = 0;
-    uint32_t rate = 0;
+    uint32_t blocks_per_frame = old_blocks_per_frame(version, tag_le16(header + 6));
+    uint32_t final_frame_blocks = tag_le32(header + 28);
+    uint32_t total_frames = tag_le32(header + 24);
+    uint32_t rate = tag_le32(header + 12);
     if (version >= NEW_HEADER_VERSION) {
-        blocks_per_frame = tag_le32(header + 56);
-        final_frame_blocks = tag_le32(header + 60);
-        total_frames = tag_le32(header + 64);
-        rate = tag_le32(header + 72);
-    } else {
-        rate = tag_le32(header + 12);
-        total_frames = tag_le32(header + 24);
-        final_frame_blocks = tag_le32(header + 28);
-        blocks_per_frame = old_blocks_per_frame(version, tag_le16(header + 6));
+        uint32_t descriptor = tag_le32(header + 8);
+        uint8_t info[APE_HEADER_SIZE];
+        if (descriptor < DESCRIPTOR_MIN || descriptor > reader->size - offset ||
+            !tag_read(reader, offset + descriptor, info, sizeof info)) {
+            return false;
+        }
+        blocks_per_frame = tag_le32(info + 4);
+        final_frame_blocks = tag_le32(info + 8);
+        total_frames = tag_le32(info + 12);
+        rate = tag_le32(info + 20);
     }
     if (rate > 0 && total_frames > 0) {
         uint64_t blocks = (uint64_t)(total_frames - 1) * blocks_per_frame + final_frame_blocks;
         tag_set_duration(reader, blocks, rate);
     }
+    return true;
 }
 
 static int field_for(const char *key, uint32_t length)
@@ -157,6 +163,13 @@ static bool footer_at(const TagReader *reader, uint32_t offset, uint8_t *footer)
            tag_same_text((const char *)footer, 8, "APETAGEX");
 }
 
+static void read_items(TagReader *reader, uint32_t cursor, uint32_t items_end, uint32_t count)
+{
+    for (uint32_t item = 0; item < count && cursor < items_end; item++) {
+        cursor = read_item(reader, cursor, items_end);
+    }
+}
+
 void tags_read_apev2(TagReader *reader)
 {
     uint8_t footer[FOOTER_SIZE];
@@ -172,21 +185,57 @@ void tags_read_apev2(TagReader *reader)
     if (tag_size < FOOTER_SIZE || tag_size > end) {
         return;
     }
-    uint32_t cursor = end - tag_size;
-    uint32_t items_end = end - FOOTER_SIZE;
-    for (uint32_t item = 0; item < count && cursor < items_end; item++) {
-        cursor = read_item(reader, cursor, items_end);
+    read_items(reader, end - tag_size, end - FOOTER_SIZE, count);
+}
+
+static uint32_t leading_ape_end(const TagReader *reader, uint32_t offset, uint32_t *items_end,
+                                uint32_t *count)
+{
+    uint8_t head[FOOTER_SIZE];
+    if (!tag_read(reader, offset, head, sizeof head) ||
+        !tag_same_text((const char *)head, 8, "APETAGEX") ||
+        tag_le32(head + 8) != APEV2_VERSION || (tag_le32(head + 20) & (uint32_t)HEADER_FLAG) == 0) {
+        return offset;
+    }
+    uint32_t tag_size = tag_le32(head + 12);
+    if (tag_size > reader->size - offset - FOOTER_SIZE) {
+        return offset;
+    }
+    uint32_t end = offset + FOOTER_SIZE + tag_size;
+    uint8_t tail[FOOTER_SIZE];
+    *items_end = tag_size >= FOOTER_SIZE && footer_at(reader, end, tail) ? end - FOOTER_SIZE : end;
+    *count = tag_le32(head + 16);
+    return end;
+}
+
+static void read_id3_prefix(TagReader *reader, uint32_t id3_end)
+{
+    uint32_t tag_size = 0;
+    for (uint32_t at = 0; at < id3_end && tags_read_id3v2(reader, at, &tag_size) && tag_size > 0 &&
+                          tag_size <= id3_end - at;
+         at += tag_size) {
     }
 }
 
 bool tags_read_ape(TagReader *reader)
 {
-    uint8_t header[HEADER_SIZE];
-    if (!tag_read(reader, 0, header, sizeof header) ||
-        !tag_same_text((const char *)header, 4, "MAC ")) {
+    uint32_t id3_end = tags_skip_id3v2(reader, false);
+    uint32_t ape_items_end = 0;
+    uint32_t ape_count = 0;
+    uint32_t mac_offset = leading_ape_end(reader, id3_end, &ape_items_end, &ape_count);
+    uint8_t header[LEGACY_HEADER_SIZE];
+    if (!tag_read(reader, mac_offset, header, sizeof header) ||
+        !tag_same_text((const char *)header, 4, "MAC ") ||
+        !read_length(reader, mac_offset, header)) {
         return false;
     }
-    read_length(reader, header);
     tags_read_apev2(reader);
+    if (mac_offset > id3_end) {
+        read_items(reader, id3_end + FOOTER_SIZE, ape_items_end, ape_count);
+    }
+    if (id3_end > 0) {
+        read_id3_prefix(reader, id3_end);
+    }
+    tags_read_id3v1(reader);
     return true;
 }

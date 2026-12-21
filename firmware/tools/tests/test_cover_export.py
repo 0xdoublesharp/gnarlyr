@@ -252,6 +252,40 @@ class FormatPictureTest(unittest.TestCase):
                          cover_export.ape_picture("Cover Art (Back)", b"back.jpg\x00jpeg"))
         self.assertIsNone(cover_export.ape_picture("Cover Art (Front)", b"no terminator"))
 
+    def test_prefixed_and_extended_ape_files_keep_apev2_then_id3v2_cover_precedence(self):
+        from mutagen.id3 import ID3, APIC
+        from tag_fixture import cover_jpeg
+        from test_track_tags import minimal_ape
+        tagged = (self.TAGS / "tagged.ape").read_bytes()
+        id3_art = image_bytes((10, 20, 30))
+        lead_art = image_bytes((40, 50, 60))
+        id3_buf = io.BytesIO()
+        id3 = ID3()
+        id3.add(APIC(encoding=3, mime="image/png", type=3, data=id3_art))
+        id3.save(id3_buf)
+        id3_bytes = id3_buf.getvalue()
+        item_val = b"cover.png\x00" + lead_art
+        item = struct.pack("<II", len(item_val), 2) + b"Cover Art (Front)\x00" + item_val
+        lead_ape = (b"APETAGEX" + struct.pack("<IIII", 2000, len(item), 1, 0xE0000000)
+                    + bytes(8) + item)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            both = root / "both.ape"
+            both.write_bytes(id3_bytes + tagged)
+            self.assertEqual(cover_jpeg(),
+                             cover_export.chosen_picture(cover_export.embedded_pictures(both)))
+
+            id3_only = root / "id3_only.ape"
+            id3_only.write_bytes(id3_bytes + minimal_ape(64, 1, 44100, 44100, 44100))
+            self.assertEqual([(cover_export.FRONT_COVER, id3_art)],
+                             cover_export.embedded_pictures(id3_only))
+
+            leading = root / "leading.ape"
+            leading.write_bytes(lead_ape + minimal_ape(64, 1, 44100, 44100, 44100))
+            self.assertEqual([(cover_export.FRONT_COVER, lead_art)],
+                             cover_export.embedded_pictures(leading))
+
     def test_a_wma_picture_skips_its_mime_type_and_description(self):
         mime = "image/png".encode("utf-16-le") + b"\x00\x00"
         description = "x".encode("utf-16-le") + b"\x00\x00"

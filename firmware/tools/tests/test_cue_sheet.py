@@ -108,8 +108,9 @@ class CueAudioTest(unittest.TestCase):
     def test_the_same_named_audio_file_is_the_fallback(self):
         self.assertEqual("album.flac", self.audio("Album.wav", "Album.cue", ["other.mp3", "album.flac"]))
 
-    def test_formats_other_than_flac_wav_and_mp3_are_not_candidates(self):
-        self.assertEqual("album.wav", self.audio("album.ape", "album.cue", ["album.wav"]))
+    def test_formats_other_than_flac_wav_mp3_and_ape_are_not_candidates(self):
+        self.assertEqual("album.wav", self.audio("album.ogg", "album.cue", ["album.wav"]))
+        self.assertEqual("album.ape", self.audio("album.ape", "album.cue", ["album.ape"]))
 
     def test_nothing_matching_gives_no_audio(self):
         self.assertIsNone(self.audio("gone.flac", "x.cue", ["a.flac"]))
@@ -140,6 +141,8 @@ class ScanCueTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 if isinstance(content, int):
                     write_silent_flac(path, content)
+                elif isinstance(content, bytes):
+                    path.write_bytes(content)
                 else:
                     path.write_bytes(content.encode("utf-8"))
             tracks, _, failures = library_index.scan(root)
@@ -179,6 +182,25 @@ class ScanCueTest(unittest.TestCase):
         split = FILE_HEADER + two_tracks() + 'FILE "b.flac" WAVE\n' + two_tracks()
         tracks, _ = self.scan({"a.flac": 5, "split.cue": split, "gone.cue": 'FILE "x.flac" WAVE\n' + two_tracks()})
         self.assertEqual([("a.flac", 0, 0)], [(Path(t.path).name, t.start_ms, t.end_ms) for t in tracks])
+
+    def test_an_ape_cue_sheet_splits_explicit_and_stem_fallback_targets(self):
+        ape_bytes = (TOOLS_DIRECTORY.parent / "tests" / "fixtures" / "tags" / "tagged.ape").read_bytes()
+        explicit = ('TITLE "Ape Record"\nFILE "album.ape" WAVE\n'
+                    '  TRACK 01 AUDIO\n    TITLE "Part A"\n    INDEX 01 00:00:00\n'
+                    '  TRACK 02 AUDIO\n    TITLE "Part B"\n    INDEX 01 00:01:00\n')
+        tracks, failures = self.scan({"album.ape": ape_bytes, "album.cue": explicit})
+        self.assertEqual([], failures)
+        self.assertEqual([("album.ape", "Part A", 0, 1000, 1000),
+                          ("album.ape", "Part B", 1000, 0, 2442)],
+                         [(t.path, t.title, t.start_ms, t.end_ms, t.duration_ms) for t in tracks])
+        fallback = ('TITLE "Fallback"\nFILE "album.wav" WAVE\n'
+                    '  TRACK 01 AUDIO\n    TITLE "Side A"\n    INDEX 01 00:00:00\n'
+                    '  TRACK 02 AUDIO\n    TITLE "Side B"\n    INDEX 01 00:02:00\n')
+        tracks, failures = self.scan({"album.ape": ape_bytes, "album.cue": fallback})
+        self.assertEqual([], failures)
+        self.assertEqual([("album.ape", "Side A", 0, 2000, 2000),
+                          ("album.ape", "Side B", 2000, 0, 1442)],
+                         [(t.path, t.title, t.start_ms, t.end_ms, t.duration_ms) for t in tracks])
 
     def test_the_database_records_start_and_end(self):
         tracks, _ = self.scan({"a.flac": 90, "a.cue": FILE_HEADER + two_tracks("00:00:00", "00:30:00")})
