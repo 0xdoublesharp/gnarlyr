@@ -1,6 +1,7 @@
 import struct
 
 import make_image
+from unicorn.arm_const import UC_ARM_REG_SP
 
 from .emmc import make_storage_card, synthetic_storage
 from .fat_reader import FatReader
@@ -16,6 +17,8 @@ BRAND_OFFSET = 0x10
 BRAND_SIZE = 8
 STOCK_SIZE = 0x2000004
 FRAME_LIMIT_MS = 20000
+LABEL_CALLS = ("label_draw", "label_draw_marquee", "label_draw_wrapped", "label_draw_paragraph")
+LABEL_TEXT_OFFSET = 12
 SLOT_BYTES = make_image.fw_end(make_image.FW_SIZE)
 
 
@@ -85,8 +88,7 @@ class Session:
             self.layout = reuse.layout
         else:
             if volume is None:
-                volume_mib = self.board.volume_mib(system_mib)
-                volume = Fat32Volume() if volume_mib is None else Fat32Volume(megabytes=volume_mib)
+                volume = Fat32Volume.for_board(self.board, system_mib)
                 for name, data, size in files:
                     volume.add_file(name, data, size)
             card, self.layout = synthetic_storage(Clock(), self.image, volume, self.board,
@@ -208,6 +210,22 @@ class Session:
     @property
     def panel(self):
         return self.machine.panel
+
+    def collect_labels(self):
+        """The text of every label the firmware draws from now on, in order. Lit frames alone do
+        not show that text loaded: without its language pack the player draws each word as a
+        question mark."""
+        labels = []
+
+        def drawn():
+            text = struct.unpack("<I", self.machine.read_memory(
+                self.machine.reg(UC_ARM_REG_SP) + LABEL_TEXT_OFFSET, 4))[0]
+            if text:
+                labels.append(self.machine.read_cstring(text).decode("utf-8", "replace"))
+
+        for name in LABEL_CALLS:
+            self.machine.hook_symbol(name, drawn)
+        return labels
 
     def run_to_first_frame(self):
         machine = self.machine

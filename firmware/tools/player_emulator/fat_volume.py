@@ -15,6 +15,10 @@ FIXED_DATE = (2024 - 1980) << 9 | 6 << 5 | 15
 FIXED_TIME = 12 << 11
 FSINFO_SECTOR = 1
 BACKUP_BOOT_SECTOR = 6
+DEFAULT_MEGABYTES = 300
+SECTORS_PER_MIB = 2048
+LARGEST_DEFAULT_CLUSTER = 8
+FEWEST_DEFAULT_CLUSTERS = 68000
 
 
 def short_name(name):
@@ -72,22 +76,52 @@ class Node:
         self.aliases = set()
 
 
+def default_cluster(sector_count):
+    size = LARGEST_DEFAULT_CLUSTER
+    while size > 1 and sector_count // size < FEWEST_DEFAULT_CLUSTERS:
+        size //= 2
+    return size
+
+
 class Fat32Volume:
-    def __init__(self, megabytes=300, sectors_per_cluster=8, fsinfo=False, next_free=None,
-                 label=None):
+    """A FAT32 file system built from Python objects. `sectors` gives an exact size. A volume
+    given no size at all is 300 MiB, and shrinks to fit a player with less room."""
+
+    def __init__(self, megabytes=None, sectors_per_cluster=None, fsinfo=False, next_free=None,
+                 label=None, sectors=None, boot_label=None, fat_sectors=None):
         self.next_free = next_free
         self.label = label
-        self.sectors_per_cluster = sectors_per_cluster
-        self.cluster_bytes = sectors_per_cluster * SECTOR
+        self.boot_label = boot_label
         self.fsinfo = fsinfo
-        self.sector_count = megabytes * 2048
-        clusters = (self.sector_count - RESERVED_SECTORS) // sectors_per_cluster
-        self.fat_sectors = (clusters + 2 + 127) // 128
-        self.data_start = RESERVED_SECTORS + FAT_COUNT * self.fat_sectors
-        self.cluster_count = (self.sector_count - self.data_start) // sectors_per_cluster
+        self.sized = megabytes is not None or sectors is not None
+        self.chosen_cluster = sectors_per_cluster
+        self.chosen_fat = fat_sectors
+        self.resize((megabytes or DEFAULT_MEGABYTES) * SECTORS_PER_MIB if sectors is None else sectors)
         self.root = Node("", True)
         self.laid_out = False
         self.used_clusters = 0
+
+    def resize(self, sector_count):
+        sectors_per_cluster = self.chosen_cluster or default_cluster(sector_count)
+        self.sector_count = sector_count
+        self.sectors_per_cluster = sectors_per_cluster
+        self.cluster_bytes = sectors_per_cluster * SECTOR
+        clusters = (self.sector_count - RESERVED_SECTORS) // sectors_per_cluster
+        self.fat_sectors = self.chosen_fat or (clusters + 2 + 127) // 128
+        self.data_start = RESERVED_SECTORS + FAT_COUNT * self.fat_sectors
+        self.cluster_count = (self.sector_count - self.data_start) // sectors_per_cluster
+
+    @classmethod
+    def for_board(cls, board, system_mib=None, **options):
+        """The volume that fills a player's user area, with the player's own FAT geometry."""
+        sectors = board.volume_sectors(system_mib or board.system_mib)
+        options.setdefault("sectors_per_cluster", board.cluster_sectors)
+        options.setdefault("fat_sectors", board.fat_sectors)
+        return cls(sectors=sectors, **options)
+
+    def fit(self, limit):
+        if not self.sized and not self.laid_out and self.sector_count > limit:
+            self.resize(limit)
 
     def directory(self, path):
         node = self.root
@@ -155,7 +189,8 @@ class Fat32Volume:
         boot[64] = 0x80
         boot[66] = 0x29
         struct.pack_into("<I", boot, 67, 0x12345678)
-        boot[71:82] = (self.label or "EMULATOR").encode("ascii").ljust(11)
+        label = (self.label or "EMULATOR") if self.boot_label is None else self.boot_label
+        boot[71:82] = label.encode("ascii").ljust(11) if label else bytes(11)
         boot[82:90] = b"FAT32   "
         struct.pack_into("<H", boot, 510, 0xAA55)
         return bytes(boot)

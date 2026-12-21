@@ -4,6 +4,7 @@ import struct
 import sys
 import unittest
 import wave
+from dataclasses import replace
 from io import BytesIO
 from pathlib import Path
 
@@ -20,6 +21,16 @@ SKIP_EXIT_CODE = 77
 BOOT_SETTLE_MS = 1500
 BUTTON_MS = 150
 MENU_DRAW_LIMIT_MS = 1000
+FIRST_HOME_LIMIT_MS = 20000
+DEAD_STORAGE_FRAME_LIMIT_MS = 60000
+STORAGE_START_LIMIT = 18
+HOME_LABELS = ["Home", "Music"]
+MISSING_TEXT = "?"
+CMD_IDLE = 0
+CMD_EMMC_CONDITIONS = 1
+CMD_SELECT = 7
+CMD_READ = (17, 18)
+ACMD_SD_CONDITIONS = 41
 SETTLE_MS = 500
 TOAST_SETTLE_MS = 2000
 NEO_WIDTH = 320
@@ -36,6 +47,75 @@ def fnv32(data):
 
 
 class NeoBoot(unittest.TestCase):
+    def boot_session(self, storage, volume=None):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.session import Session
+
+        return Session(self.image, self.build / "platform/device/echo_device.elf",
+                       module_elfs=module_elfs(self.build), volume=volume or Fat32Volume(),
+                       board=replace(self.board, storage=storage))
+
+    def run_to_home_menu(self, session, labels):
+        machine = session.machine
+        self.assertEqual(machine.run(until=lambda: labels[-2:] == HOME_LABELS,
+                                     until_ms=FIRST_HOME_LIMIT_MS), "condition met", labels[-8:])
+        self.assertNotIn(MISSING_TEXT, labels)
+        self.assertTrue(session.language_pack_reads("slot_1"))
+        self.assertEqual(session.card.rejected, [])
+
+    def test_every_kind_of_internal_storage_boots_to_home_with_text(self):
+        from player_emulator.profiles import STORAGE_EMMC, STORAGE_EMMC_BYTES, STORAGE_SD_NAND
+
+        for storage, unit in ((STORAGE_SD_NAND, 512), (STORAGE_EMMC_BYTES, 512), (STORAGE_EMMC, 1)):
+            with self.subTest(storage=storage):
+                session = self.boot_session(storage)
+                labels = session.collect_labels()
+                self.run_to_home_menu(session, labels)
+                commands = [(index, argument) for _, index, argument in session.card.commands]
+                sent = [index for index, _ in commands]
+                on_sd = storage == STORAGE_SD_NAND
+                self.assertEqual(sent.count(CMD_IDLE), 1 if on_sd else 2)
+                self.assertEqual(CMD_EMMC_CONDITIONS in sent, not on_sd)
+                self.assertEqual(ACMD_SD_CONDITIONS in sent, on_sd)
+                table = session.layout["user_area"] * unit
+                self.assertTrue({(index, table) for index in CMD_READ} & set(commands))
+                self.assertFalse(session.machine.faults)
+                self.assertFalse(session.machine.panics)
+                self.assertFalse(session.machine.emmc_controller.overspeed)
+
+    def test_dead_storage_gets_few_start_attempts_and_the_controls_stay_quick(self):
+        from player_emulator.profiles import STORAGE_SILENT
+
+        session = self.boot_session(STORAGE_SILENT)
+        machine = session.machine
+        labels = session.collect_labels()
+
+        def starts():
+            return [index for _, index, _ in session.card.commands].count(CMD_IDLE)
+
+        self.assertEqual(machine.run(until=lambda: session.panel.lit_sweeps(),
+                                     until_ms=DEAD_STORAGE_FRAME_LIMIT_MS), "condition met")
+        self.assertGreater(starts(), 0)
+        for name, act in (("dismiss", machine.press_neo_select), ("wheel", machine.rotate_wheel),
+                          ("center", machine.press_neo_select), ("wheel", machine.rotate_wheel),
+                          ("center", machine.press_neo_select)):
+            with self.subTest(control=name):
+                frame = session.panel.frame.copy()
+                start = machine.milliseconds()
+                if act == machine.rotate_wheel:
+                    act(1, delay_ms=20, step_ms=5)
+                else:
+                    act(delay_ms=20, hold_ms=BUTTON_MS)
+                self.assertEqual(machine.run(until=lambda: session.panel.frame != frame,
+                                             until_ms=start + MENU_DRAW_LIMIT_MS), "condition met")
+                machine.run(until_ms=start + MENU_DRAW_LIMIT_MS)
+        self.assertLessEqual(starts(), STORAGE_START_LIMIT)
+        self.assertNotIn(CMD_SELECT, [index for _, index, _ in session.card.commands])
+        self.assertIn(MISSING_TEXT, labels)
+        self.assertNotIn("Music", labels)
+        self.assertFalse(machine.faults)
+        self.assertFalse(machine.panics)
+
     def test_cold_boot_wheel_navigation_and_player_caps(self):
         from player_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
         from player_emulator.session import Session, repack
@@ -48,12 +128,14 @@ class NeoBoot(unittest.TestCase):
 
         identity = IDENTITY.fosi_neo
         elf = self.build / "platform/device/echo_device.elf"
-        volume = Fat32Volume(megabytes=300, label=identity["stock_volume_label"])
+        volume = Fat32Volume.for_board(self.board, label=identity["stock_volume_label"],
+                                       boot_label="", fsinfo=True)
         image = repack(self.image, set_tag)
         session = Session(image, elf, module_elfs=module_elfs(self.build),
-                          volume=volume, board=self.board, system_mib=self.board.system_mib)
+                          volume=volume, board=self.board)
         machine = session.machine
         panel = session.panel
+        labels = session.collect_labels()
         machine.note("app_start")
         machine.note("app_start_slide")
         self.assertEqual(session.run_to_home_screen(), "condition met")
@@ -66,12 +148,13 @@ class NeoBoot(unittest.TestCase):
         self.assertEqual(panel.out_of_range, 0)
         self.assertGreater(panel.colors(), 8)
         self.assertTrue(machine.watchdog_running)
+        self.run_to_home_menu(session, labels)
         start = session.layout["volume_start"]
         root = start + volume.cluster_lba(volume.root.first)
         label = identity["volume_label"].encode("ascii").ljust(11)
         self.assertEqual(session.disk.read_sector(root)[:11], label)
         for boot in (start, start + BACKUP_BOOT_SECTOR):
-            self.assertEqual(session.disk.read_sector(boot)[71:82], label)
+            self.assertEqual(session.disk.read_sector(boot)[71:82], bytes(11))
 
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + BOOT_SETTLE_MS), "time limit")
         caps_path = f"/{IDENTITY.data_directory}/player_caps.bin"
@@ -161,7 +244,7 @@ class NeoBoot(unittest.TestCase):
             output.setsampwidth(2)
             output.setframerate(rate)
             output.writeframes(tone * (rate * 12 // 48))
-        volume = Fat32Volume(megabytes=205, sectors_per_cluster=4)
+        volume = Fat32Volume()
         volume.add_file("Tone.wav", payload.getvalue())
         if bluetooth:
             volume.add_directory(IDENTITY.data_directory)
@@ -313,11 +396,12 @@ class NeoBoot(unittest.TestCase):
 def parse_args(argv):
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", type=Path, required=True)
-    return parser.parse_known_args(argv)
+    parser.add_argument("cases", nargs="*", help="test names to run instead of all of them")
+    return parser.parse_args(argv)
 
 
 def main(argv=None):
-    args, remainder = parse_args(argv)
+    args = parse_args(argv)
     if importlib.util.find_spec("unicorn") is None:
         print("unicorn is not installed", file=sys.stderr)
         return SKIP_EXIT_CODE
@@ -326,7 +410,9 @@ def main(argv=None):
     NeoBoot.board = FOSI_NEO
     NeoBoot.build = args.build.resolve()
     NeoBoot.image = (NeoBoot.build / IDENTITY.fosi_neo["update_file"]).read_bytes()
-    suite = unittest.defaultTestLoader.loadTestsFromTestCase(NeoBoot)
+    loader = unittest.defaultTestLoader
+    suite = (loader.loadTestsFromNames(args.cases, NeoBoot) if args.cases
+             else loader.loadTestsFromTestCase(NeoBoot))
     return 0 if unittest.TextTestRunner(verbosity=2).run(suite).wasSuccessful() else 1
 
 
