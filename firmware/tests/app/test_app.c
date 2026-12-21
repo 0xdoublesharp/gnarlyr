@@ -3531,7 +3531,7 @@ static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
     CHECK(title_is("Now Playing style"));
 }
 
-static void home_puts_the_album_art_under_the_menu_in_portrait(void)
+static void home_puts_the_album_art_above_the_menu_in_portrait(void)
 {
     start_app_with_library();
     choose_orientation(ORIENTATION_PORTRAIT);
@@ -3539,10 +3539,10 @@ static void home_puts_the_album_art_under_the_menu_in_portrait(void)
     settle();
     Theme theme = *expected_theme();
     default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
-    int list_bottom = theme.metrics.header_height + 6 * theme.metrics.row_height;
-    int cover_middle = list_bottom + 8 + COVER_FULL_SIZE / 2;
+    int list_top = theme.metrics.screen_height - 6 * theme.metrics.row_height;
+    int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
-    CHECK(fake_hal_pixel(2, list_bottom) == theme.colors.divider);
+    CHECK(fake_hal_pixel(2, list_top - 1) == theme.colors.divider);
 }
 
 static void now_playing_centres_the_cover_under_the_status_row_in_portrait(void)
@@ -12256,7 +12256,7 @@ int main(void)
         TEST_CASE(in_portrait_the_volume_down_key_moves_down_the_list),
         TEST_CASE(in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction),
         TEST_CASE(a_key_held_across_the_turn_keeps_the_direction_it_started_with),
-        TEST_CASE(home_puts_the_album_art_under_the_menu_in_portrait),
+        TEST_CASE(home_puts_the_album_art_above_the_menu_in_portrait),
         TEST_CASE(now_playing_centres_the_cover_under_the_status_row_in_portrait),
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(a_new_screen_slides_in_from_the_right),

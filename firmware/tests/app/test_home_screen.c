@@ -207,7 +207,7 @@ static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
     CHECK(artwork_is_still);
 }
 
-static void portrait_home_cover_stays_below_the_menu(void)
+static void portrait_home_cover_stays_above_the_menu(void)
 {
     static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
     Color cover_color = COLOR_RGB(240, 32, 128);
@@ -232,13 +232,13 @@ static void portrait_home_cover_stays_below_the_menu(void)
         default_theme_set_text_size(&styled, (TextSize)size);
         home->screen.enter(home, START_MS);
         home->screen.draw(home, &canvas);
-        int panel_start = styled.metrics.header_height +
-                          home->list.visible_rows * list_view_row_height(&home->list);
+        int menu_start = styled.metrics.screen_height -
+                         home->list.visible_rows * list_view_row_height(&home->list);
         int cover_pixels = 0;
         int x = canvas.bounds.width / 2;
         for (int y = 0; y < canvas.bounds.height; y++) {
             if (canvas_pixel_at(&canvas, x, y) == cover_color) {
-                CHECK(y >= panel_start);
+                CHECK(y >= styled.metrics.header_height && y < menu_start);
                 cover_pixels++;
             }
         }
@@ -1157,7 +1157,7 @@ int main(void)
         TEST_CASE(shuffle_all_songs_services_playback_and_toasts_when_playback_fails),
         TEST_CASE(the_default_home_shows_playback_destinations_only_with_a_track),
         TEST_CASE(selected_now_playing_stays_readable_in_large_portrait),
-        TEST_CASE(portrait_home_cover_stays_below_the_menu),
+        TEST_CASE(portrait_home_cover_stays_above_the_menu),
         TEST_CASE(scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still),
         TEST_CASE(long_home_art_caption_scrolls_when_needed),
         TEST_CASE(now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen),

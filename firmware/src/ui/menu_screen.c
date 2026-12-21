@@ -78,7 +78,7 @@ static ScreenAction select_item(void *context, int index)
     return item->select != NULL ? item->select(item->context) : screen_action_none();
 }
 
-static bool panel_below(const MenuScreen *menu)
+static bool panel_above(const MenuScreen *menu)
 {
     const MenuPanel *panel = &menu->config.panel;
     return panel->width > 0 && panel->draw != NULL && theme_is_portrait(menu->config.theme);
@@ -88,7 +88,7 @@ static void measure_list(MenuScreen *menu)
 {
     const MenuPanel *panel = &menu->config.panel;
     int width = theme_content_area(menu->config.theme).width;
-    bool beside = panel->width > 0 && panel->draw != NULL && !panel_below(menu);
+    bool beside = panel->width > 0 && panel->draw != NULL && !panel_above(menu);
     list_view_measure(&menu->list, beside ? width - panel->width : width);
 }
 
@@ -103,7 +103,7 @@ static void fit_list(MenuScreen *menu)
 {
     const Theme *theme = menu->config.theme;
     int rows = list_view_rows_in(&menu->list, theme_content_area(theme).height);
-    if (panel_below(menu)) {
+    if (panel_above(menu)) {
         int room = list_view_rows_in(&menu->list, theme_content_area(theme).height -
                                                       menu->config.panel.min_height);
         int count = item_count(menu);
@@ -152,10 +152,10 @@ void menu_screen_draw(void *context, Canvas *canvas)
     }
     Rect list = {content.x, content.y, content.width - panel->width, content.height};
     Rect side = {list.x + list.width, content.y, panel->width, content.height};
-    if (panel_below(menu)) {
-        list = (Rect){content.x, content.y, content.width,
-                      menu->list.visible_rows * list_view_row_height(&menu->list)};
-        side = (Rect){content.x, list.y + list.height, content.width, content.height - list.height};
+    if (panel_above(menu)) {
+        int rows = menu->list.visible_rows * list_view_row_height(&menu->list);
+        side = (Rect){content.x, content.y, content.width, content.height - rows};
+        list = (Rect){content.x, side.y + side.height, content.width, rows};
     }
     list_view_draw(&menu->list, canvas, list, menu->now_ms);
     panel->draw(panel->context, canvas, side);

@@ -153,32 +153,32 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     const Theme *theme = art->theme;
     Canvas clipped = canvas_clipped(canvas, area);
     canvas = &clipped;
-    bool below = theme_is_portrait(theme);
-    Rect divider =
-        below ? (Rect){area.x, area.y, area.width, 1} : (Rect){area.x, area.y, 1, area.height};
+    bool above = theme_is_portrait(theme);
+    Rect divider = above ? (Rect){area.x, area.y + area.height - 1, area.width, 1}
+                         : (Rect){area.x, area.y, 1, area.height};
     int caption_room = CAPTION_ROOM;
     if (BOARD_DISPLAY_HEIGHT == 170 &&
         area.height >= SMALLEST_COVER + CAPTION_ROOM + COVER_MARGIN_TOP + CAPTION_GAP &&
         label_wrap_count(theme->fonts.small, art->title, area.width - 2 * CAPTION_MARGIN) > 1) {
         caption_room += COVER_MARGIN_TOP + CAPTION_GAP;
     }
-    if (BOARD_OPEN_REEL && !below) {
+    if (BOARD_OPEN_REEL && !above) {
         caption_room = COVER_MARGIN_TOP + CAPTION_GAP + 3 * font_line_height(theme->fonts.small) +
                        CAPTION_LINE_GAP;
     }
     int size = area.height - caption_room;
     bool captions = size >= SMALLEST_COVER;
     if (!captions) {
-        size = area.height - (below ? 2 : 1) * COVER_MARGIN_TOP;
+        size = area.height - (above ? 2 : 1) * COVER_MARGIN_TOP;
     }
-    int limit = BOARD_OPEN_REEL && !below ? area.width - 12 : COVER_FULL_SIZE;
+    int limit = BOARD_OPEN_REEL && !above ? area.width - 12 : COVER_FULL_SIZE;
     size = size < limit ? size : limit;
     size = size < area.width ? size : area.width;
     int left = area.x + (area.width - size) / 2;
-    int top = area.y + (below && !captions ? (area.height - size) / 2 : COVER_MARGIN_TOP);
+    int top = area.y + (above && !captions ? (area.height - size) / 2 : COVER_MARGIN_TOP);
     Rect sky = area;
     int floor = 2 * (top + size + caption_room - COVER_MARGIN_TOP - area.y);
-    if (below && captions && floor > sky.height) {
+    if (above && captions && floor > sky.height) {
         sky.height = floor;
     }
     home_art_draw_backdrop(canvas, sky, theme);
