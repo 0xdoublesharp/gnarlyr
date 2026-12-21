@@ -78,6 +78,7 @@ typedef struct SessionClock {
     uint64_t busy_us;
     uint64_t card_seen_us;
     uint32_t ui_us;
+    uint32_t ui_max_us;
     uint32_t back_pressed_ms;
     uint32_t nudged_ms;
     uint32_t space_written[USB_SCENE_DRIVES];
@@ -780,7 +781,6 @@ static bool follow_card(void)
 
 static void watch_session(SessionWatch *watch, uint32_t now)
 {
-    watch->followed = now;
     bool card = follow_card();
     watch->state = follow_leave(now);
     if (card && host_silent()) {
@@ -797,6 +797,18 @@ static void watch_session(SessionWatch *watch, uint32_t now)
     follow_lights(now);
     sample_traffic(now);
     step_motion(now);
+}
+
+static void timed_watch(SessionWatch *watch, uint32_t now)
+{
+    uint32_t from_us = hal_clock_microseconds();
+    watch_session(watch, now);
+    uint32_t spent_us = hal_clock_microseconds() - from_us;
+    session_clock.ui_us += spent_us;
+    if (spent_us > session_clock.ui_max_us) {
+        session_clock.ui_max_us = spent_us;
+    }
+    watch->followed = hal_clock_milliseconds();
 }
 
 static void apply_preview(void)
@@ -836,9 +848,7 @@ static UsbSessionEnd serve(void)
                                                        : FOLLOW_MS;
         port->yield_when_idle = since >= FOLLOW_BUSY_MS;
         if (since >= wait) {
-            uint32_t from_us = hal_clock_microseconds();
-            watch_session(&watch, now);
-            session_clock.ui_us += hal_clock_microseconds() - from_us;
+            timed_watch(&watch, now);
         }
         usb_poll(port);
         board_display_service();
@@ -883,6 +893,7 @@ static HalUsbWrites write_split(const MscStats *stats)
         .fallbacks = speed->fallbacks,
         .fifo_words = {speed->fifo_words[INTERNAL_LUN], speed->fifo_words[CARD_LUN]},
         .ui_ms = session_clock.ui_us / US_PER_MS,
+        .ui_max_us = session_clock.ui_max_us,
         .failures = stats->failed_commands,
         .resets = port->resets,
         .sense_key = stats->last_sense_key,
@@ -890,7 +901,7 @@ static HalUsbWrites write_split(const MscStats *stats)
         .hcon = {speed->hcon[INTERNAL_LUN], speed->hcon[CARD_LUN]}};
 }
 
-__attribute__((optimize("Os"))) static void remember_session(UsbSessionEnd end)
+static void remember_session(UsbSessionEnd end)
 {
     msc_reset(&msc);
     const MscStats *stats = &msc.stats;

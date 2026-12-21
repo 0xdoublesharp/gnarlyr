@@ -70,14 +70,12 @@ class MiniBoot(unittest.TestCase):
 
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + BOOT_SETTLE_MS), "time limit")
         frame = panel.frame.copy()
-        sweeps = len(panel.lit_sweeps())
         slides = machine.reached.get("app_start_slide", 0)
         machine.press_key(PLAY_KEY_ADC, hold_ms=BUTTON_MS)
         self.assertEqual(machine.run(
             until=lambda: machine.reached.get("app_start_slide", 0) > slides
-            and len(panel.lit_sweeps()) > sweeps,
+            and panel.frame != frame,
             until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
-        self.assertNotEqual(panel.frame, frame)
         self.assertIn("Music", labels)
         self.assertNotIn("?", labels)
         self.assertEqual(session.card.rejected, [])

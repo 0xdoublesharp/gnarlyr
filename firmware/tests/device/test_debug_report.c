@@ -1057,6 +1057,7 @@ static void the_last_usb_session_splits_its_write_time(void)
                                         .fifo_words = {256, 128},
                                         .hcon = {0x04C42C80, 0},
                                         .ui_ms = 1200,
+                                        .ui_max_us = 64000,
                                         .failures = 5,
                                         .resets = 2,
                                         .sense_key = 3,
@@ -1064,7 +1065,8 @@ static void the_last_usb_session_splits_its_write_time(void)
     format(&input, DEBUG_REPORT_BYTES);
     CHECK(has_line("usb.timing: writes=812 receive_ms=9400 card_ms=2100 idle_ms=350 fast=3 "
                    "fallbacks=1 fifo_internal=256 fifo_card=128 ui_ms=1200 "
-                   "failures=5 resets=2 sense=3 code=12 hcon_internal=0x04c42c80 "
+                   "ui_max_us=64000 failures=5 resets=2 sense=3 code=12 "
+                   "hcon_internal=0x04c42c80 "
                    "hcon_card=0x00000000"));
 }
 

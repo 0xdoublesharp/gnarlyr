@@ -656,15 +656,15 @@ static void put_writes(Writer *writer, const HalUsbWrites *writes)
 {
     static const char FIELDS_KEYS[] = "writes=\0 receive_ms=\0 card_ms=\0 idle_ms=\0 fast=\0 "
                                       "fallbacks=\0 fifo_internal=\0 fifo_card=\0 ui_ms=\0 "
-                                      "failures=\0 resets=\0 sense=\0 code=";
+                                      "ui_max_us=\0 failures=\0 resets=\0 sense=\0 code=";
     static const uint8_t FIELDS[] = {
         REPORT_NUMBER(HalUsbWrites, commands),      REPORT_NUMBER(HalUsbWrites, receive_ms),
         REPORT_NUMBER(HalUsbWrites, card_ms),       REPORT_NUMBER(HalUsbWrites, idle_ms),
         REPORT_NUMBER(HalUsbWrites, fast_cards),    REPORT_NUMBER(HalUsbWrites, fallbacks),
         REPORT_NUMBER(HalUsbWrites, fifo_words[0]), REPORT_NUMBER(HalUsbWrites, fifo_words[1]),
-        REPORT_NUMBER(HalUsbWrites, ui_ms),         REPORT_NUMBER(HalUsbWrites, failures),
-        REPORT_NUMBER(HalUsbWrites, resets),        REPORT_NUMBER(HalUsbWrites, sense_key),
-        REPORT_NUMBER(HalUsbWrites, sense_code),
+        REPORT_NUMBER(HalUsbWrites, ui_ms),         REPORT_NUMBER(HalUsbWrites, ui_max_us),
+        REPORT_NUMBER(HalUsbWrites, failures),      REPORT_NUMBER(HalUsbWrites, resets),
+        REPORT_NUMBER(HalUsbWrites, sense_key),     REPORT_NUMBER(HalUsbWrites, sense_code),
     };
     begin(writer, "usb.timing");
     const char *key = FIELDS_KEYS;
