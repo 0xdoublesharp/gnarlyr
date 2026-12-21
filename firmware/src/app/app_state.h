@@ -242,7 +242,6 @@ void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t n
 void app_draw_frame(void *context, Canvas *canvas);
 void app_animate_notice(void);
 void app_show_working_notice(StringId title, const char *message, WireShape shape);
-void app_show_storage_notice(const char *message, uint32_t done, uint32_t total);
 void app_render_when_due(uint32_t now_ms, uint32_t started_us);
 void app_frame_debug_screenshot(DebugScreenshot *shot);
 void app_start_goodbye_fade(bool wire);

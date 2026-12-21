@@ -44,7 +44,7 @@ static void show_percent(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
-    app_show_notice(i18n_text(install_title), text);
+    app_show_progress(i18n_text(install_title), text);
     board_display_service();
 }
 
@@ -141,12 +141,12 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
     }
     debug_restart_after_install(volume, shared);
     const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
-    app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG));
+    app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG));
     do {
         board_wait_for_power_hold(RESTART_HOLD_MS);
-        app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
+        app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
     } while (hal_power_battery().usb_power);
-    app_show_notice(title, i18n_text(STR_UPDATE_TURNING_OFF));
+    app_show_progress(title, i18n_text(STR_UPDATE_TURNING_OFF));
     board_display_service();
     hal_power_off(false);
 }
@@ -175,7 +175,7 @@ void update_after_usb(UsbShared *state)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
-    app_show_notice(i18n_text(STR_UPDATE), text);
+    app_show_progress(i18n_text(STR_UPDATE), text);
     bool both = both_slots_requested();
     UpdateCheck check = updater_check(&update, &storage, both);
     if (check == UPDATE_VALID || check == UPDATE_STOCK || podium_switch(check)) {

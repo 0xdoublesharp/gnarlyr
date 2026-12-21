@@ -311,6 +311,11 @@ void app_show_notice(const char *title, const char *message)
     (void)message;
 }
 
+void app_show_progress(const char *title, const char *message)
+{
+    app_show_notice(title, message);
+}
+
 void board_display_service(void)
 {
 }

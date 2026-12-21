@@ -3,9 +3,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "hal/clock.h"
-#include "ui/header.h"
-#include "ui/icons.h"
-#include "ui/label.h"
+#include "ui/message_screen.h"
 
 enum {
     FULL_PERCENT = 100
@@ -64,22 +62,11 @@ const char *charge_screen_usb_title(AppUsbView view)
 CORE_SEAM void usb_screen_draw_fallback(Canvas *canvas, const Theme *theme, HalBattery battery,
                                         AppUsbStatus status)
 {
-    Rect screen = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
-    canvas_fill_rect(canvas, screen, theme->colors.background);
-    header_draw(canvas, theme, charge_screen_usb_title(status.view));
-    int pad = theme->metrics.padding;
-    int icon = theme->metrics.status_icon_size;
-    icon_draw(canvas, ICON_LOGO, (Rect){pad, (theme->metrics.header_height - icon) / 2, icon, icon},
-              (IconInk){0, 0});
-    int line = font_line_height(theme->fonts.body);
-    Rect area = {pad, theme->metrics.header_height + pad, screen.width - 2 * pad, line};
-    const char *text = charge_screen_text(battery);
-    TextStyle style = {theme->fonts.body, theme->colors.text, false};
-    label_draw(canvas, style, (Label){area, text});
-    area.y += line + pad;
-    area.height = screen.height - area.y - pad;
-    label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-                       (Label){area, status.detail});
+    Rect area = message_draw_header(canvas, theme, charge_screen_usb_title(status.view));
+    area.height /= 2;
+    message_draw(canvas, theme, area, charge_screen_text(battery));
+    area.y += area.height;
+    message_draw(canvas, theme, area, status.detail);
 }
 
 void charge_screen_draw_at(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms)

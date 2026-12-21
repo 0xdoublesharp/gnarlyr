@@ -2,7 +2,9 @@
 
 #include <stddef.h>
 
+#include "ui/footer_hints.h"
 #include "ui/header.h"
+#include "ui/icons.h"
 #include "ui/label.h"
 #include "ui/navigation.h"
 
@@ -27,33 +29,73 @@ void message_draw(Canvas *canvas, const Theme *theme, Rect area, const char *tex
     label_draw_wrapped(canvas, style, (Label){.area = inner, .text = text});
 }
 
+static void draw_progress(Canvas *canvas, const Theme *theme, const WireMotion *motion)
+{
+    Rect bar = motion->area;
+    bar.y += bar.height - 4;
+    bar.height = 4;
+    canvas_fill_rect(canvas, bar, theme->colors.divider);
+    bar.width = bar.width * motion->percent / 100;
+    canvas_fill_rect(canvas, bar, theme->colors.accent);
+}
+
 void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config)
 {
     const Theme *theme = config->theme;
-    const Font *font = theme->fonts.body;
-    int padding = theme->metrics.padding;
-    Rect inner = {area.x + padding, area.y + padding, area.width - 2 * padding,
-                  area.height - 2 * padding};
-    int text = label_wrap_count(font, config->message, inner.width) * font_line_height(font);
-    Rect space = {inner.x, inner.y, inner.width, inner.height - text - padding};
-    int side = config->motion != NULL ? wire_motion_fit(space).width : 0;
-    int lead = side > 0 ? side + padding : 0;
-    int top = inner.y + (inner.height - lead - text) / 2;
-    if (side > 0) {
-        wire_motion_draw(config->motion, canvas, theme, (Rect){inner.x, top, inner.width, side});
+    WireMotion *motion = config->motion;
+    if (motion != NULL) {
+        int pad = theme->metrics.padding;
+        int width = area.width - 2 * pad;
+        const Font *font = theme->fonts.body;
+        int text = label_wrap_count(font, config->message, width) * font_line_height(font);
+        Rect space = {area.x + pad, area.y + pad, width, area.height - 3 * pad - text};
+        wire_motion_draw(motion, canvas, theme, space);
+        if (motion->area.width > 0) {
+            area.y += motion->area.width + pad;
+            area.height -= motion->area.width + pad;
+            if (motion->shape == WIRE_SHAPE_CASSETTE && motion->percent <= 100) {
+                draw_progress(canvas, theme, motion);
+            }
+        }
     }
-    TextStyle style = {.font = font, .color = theme->colors.text_secondary};
-    Rect below = {inner.x, top + lead, inner.width, text};
-    label_draw_wrapped(canvas, style, (Label){.area = below, .text = config->message});
+    message_draw(canvas, theme, area, config->message);
+}
+
+void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
+{
+    static const FooterHint close = {FOOTER_KEY_BACK, STR_HINT_CLOSE};
+    static const FooterHints hints = {.items = &close, .count = 1, .align = FOOTER_ALIGN_CENTER};
+    int pad = theme->metrics.padding;
+    Rect footer = footer_hints_area(theme, area, hints);
+    Rect box = {area.x + pad, area.y + pad, area.width - 2 * pad,
+                area.height - footer.height - 2 * pad};
+    canvas_fill_rect(canvas, area, theme->colors.background);
+    canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
+    message_draw(canvas, theme, box, text);
+    footer_hints_draw(canvas, theme, footer, hints);
+}
+
+Rect message_draw_header(Canvas *canvas, const Theme *theme, const char *title)
+{
+    Rect content = theme_content_area(theme);
+    canvas_fill_rect(canvas, content, theme->colors.background);
+    header_draw(canvas, theme, title);
+    int size = theme->metrics.status_icon_size;
+    Rect mark = {theme->metrics.padding, (content.y - size) / 2, size, size};
+    icon_draw(canvas, ICON_LOGO, mark, (IconInk){0, 0});
+    return content;
 }
 
 static void draw(void *context, Canvas *canvas)
 {
     const MessageScreen *message = context;
     const Theme *theme = message->config.theme;
-    Rect content = theme_content_area(theme);
-    canvas_fill_rect(canvas, content, theme->colors.background);
-    header_draw(canvas, theme, message->config.title);
+    Rect content = message_draw_header(canvas, theme, message->config.title);
+    WireMotion *motion = message->config.motion;
+    if (motion == NULL && message->screen.handle_key != NULL) {
+        message_draw_panel(canvas, theme, content, message->config.message);
+        return;
+    }
     message_draw_working(canvas, content, &message->config);
 }
 

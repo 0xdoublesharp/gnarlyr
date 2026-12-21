@@ -663,13 +663,6 @@ void app_show_working_notice(StringId title, const char *message, WireShape shap
     app_show_notice(i18n_text(title), message);
 }
 
-void app_show_storage_notice(const char *message, uint32_t done, uint32_t total)
-{
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_CASSETTE, hal_clock_milliseconds());
-    wire_motion_progress(&app.motion, done, total);
-    app_show_notice(i18n_text(STR_PREPARING_STORAGE), message);
-}
-
 void app_frame_debug_screenshot(DebugScreenshot *shot)
 {
     app_top_owned(app.now_ms);
@@ -852,7 +845,7 @@ CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
     app.usb_renderer = renderer;
 }
 
-CORE_SEAM void app_show_notice(const char *title, const char *message)
+static void show_message(const char *title, const char *message, bool transient)
 {
     bool working = app.motion.running && app.motion.owner == &app.notice;
     if (working) {
@@ -865,11 +858,24 @@ CORE_SEAM void app_show_notice(const char *title, const char *message)
                             .theme = &notice_theme,
                             .motion = working ? &app.motion : NULL};
     Screen *screen = message_screen_init(&app.notice, config);
+    if (transient) {
+        screen->handle_key = NULL;
+    }
     if (!app.display_on) {
         app_set_display(true);
     }
     app_render((FrameDrawer){.draw = draw_notice, .context = screen}, false);
     app_light_after_first_frame();
+}
+
+CORE_SEAM void app_show_notice(const char *title, const char *message)
+{
+    show_message(title, message, false);
+}
+
+CORE_SEAM void app_show_progress(const char *title, const char *message)
+{
+    show_message(title, message, true);
 }
 
 CORE_SEAM void app_show_splash(void)

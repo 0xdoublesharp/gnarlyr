@@ -284,6 +284,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_system_extension_code
     USB_AUDIO_RATES
     app_show_notice
+    app_show_progress
     app
     app_capture_settings
     app_board_theme

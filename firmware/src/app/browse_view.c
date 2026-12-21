@@ -170,12 +170,6 @@ void browse_update_rows(BrowseScreen *browse, bool entering)
     refresh_rows(browse);
 }
 
-static void draw_empty(Canvas *canvas, const Theme *theme, Rect content, const char *message)
-{
-    canvas_fill_rect(canvas, content, theme->colors.background);
-    message_draw(canvas, theme, content, message);
-}
-
 static const char *empty_message(const BrowseScreen *browse)
 {
     if (browse->favorites_only) {
@@ -184,7 +178,9 @@ static const char *empty_message(const BrowseScreen *browse)
     if (browse->shelf_root) {
         return i18n_text(browse->shelf == SPOKEN_PODCAST ? STR_NO_SHOWS_HINT : STR_NO_BOOKS_HINT);
     }
-    return i18n_text(STR_NOTHING_HERE);
+    return i18n_text(browse->pool->config.library->sections[LIBRARY_TRACKS].count == 0
+                         ? STR_NO_LIBRARY_HINT
+                         : STR_NOTHING_HERE);
 }
 
 void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas)
@@ -193,7 +189,7 @@ void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas)
     Rect content = theme_content_area(theme);
     header_draw(canvas, theme, browse->title);
     if (browse->count == 0) {
-        draw_empty(canvas, theme, content, empty_message(browse));
+        message_draw_panel(canvas, theme, content, empty_message(browse));
         return;
     }
     list_view_draw(&browse->list, canvas, content, browse->now_ms);
