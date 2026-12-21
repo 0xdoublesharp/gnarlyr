@@ -54,7 +54,8 @@ PLAYER_SCENARIOS = {
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")
 # Every shipped ARM image: ECHO, ECHO MINI 512 MB and 8 GB, and DAP Neo, release and device where one exists.
-SIZE_PRESETS = ("release", "device", "mini-512-release", "mini-8gb-device", "fosi-neo-release", "fosi-neo-device")
+SIZE_PRESETS = ("release", "device", "mini-512-release", "mini-512-device", "mini-8gb-device",
+                "fosi-neo-release", "fosi-neo-device")
 FUZZ_DICTIONARIES = SOURCE / "tests/fuzz/dictionaries"
 IMPACT_FILE = SOURCE / "tests/impact.json"
 FAST_EXCLUDE_LABEL = "^(player_image|device_image|core1)$"

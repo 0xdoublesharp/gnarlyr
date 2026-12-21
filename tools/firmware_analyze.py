@@ -168,16 +168,6 @@ def compare(findings, baseline, tool=None):
     return new, stale
 
 
-def baseline_lines(findings, reasons):
-    lines = ["fingerprint\ttool\tcheck\tpath\treason"]
-    for finding in sorted(findings, key=lambda item: (item["path"], item["check"], item["fingerprint"])):
-        reason = reasons.get(finding["fingerprint"])
-        if reason:
-            lines.append("\t".join((finding["fingerprint"], finding["tool"], finding["check"], finding["path"],
-                                    reason)))
-    return lines
-
-
 def run_units(units, worker, jobs):
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         return list(pool.map(worker, units))

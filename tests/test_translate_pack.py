@@ -1,6 +1,11 @@
+import contextlib
 import importlib.util
+import io
+import json
 import pathlib
+import tempfile
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location('translate_pack', pathlib.Path(__file__).parents[1] / 'tools/translate_pack.py')
 m = importlib.util.module_from_spec(spec)
@@ -46,3 +51,40 @@ class TranslationTests(unittest.TestCase):
         prompt = m.make_prompt('Slot 1', 'Portuguese', 'STR_EQ_SLOT_1', 'Equalizer. {0} is a slot number')
         self.assertNotIn('{0}', prompt)
         self.assertIn('Equalizer', prompt)
+
+    def test_resume_rejects_empty_checkpoint_file_cleanly(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / 'en.txt'
+            output = root / 'es.txt'
+            source.write_text('STR_PLAY = Play\n', encoding='utf-8')
+            output.write_text('', encoding='utf-8')
+            stderr = io.StringIO()
+            with contextlib.redirect_stderr(stderr):
+                code = m.main(['--input', str(source), '--output', str(output), '--resume'])
+            self.assertEqual(code, 1)
+            self.assertIn('checkpoint does not match', stderr.getvalue())
+
+    def test_resume_continues_from_header_only_checkpoint_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = pathlib.Path(directory)
+            source = root / 'en.txt'
+            output = root / 'es.txt'
+            source.write_text('STR_PLAY = Play\n', encoding='utf-8')
+            token = m.checkpoint_token([('STR_PLAY', 'Play')], 'Spanish', 'translategemma:27b')
+            output.write_text(f'# checkpoint: {token}\n# Machine translated; review all entries before release.\n',
+                              encoding='utf-8')
+
+            class FakeResponse:
+                def __enter__(self):
+                    return io.BytesIO(json.dumps({'response': 'Reproducir'}).encode('utf-8'))
+
+                def __exit__(self, *args):
+                    return False
+
+            stdout = io.StringIO()
+            with mock.patch.object(m.urllib.request, 'urlopen', return_value=FakeResponse()), \
+                 contextlib.redirect_stdout(stdout):
+                code = m.main(['--input', str(source), '--output', str(output), '--resume'])
+            self.assertEqual(code, 0)
+            self.assertIn('STR_PLAY = Reproducir\n', output.read_text(encoding='utf-8'))

@@ -578,6 +578,25 @@ class FontPackageTests(PackageCase):
         self.assertEqual(0, status)
         self.assertEqual(release.font_assets(self.fonts), package_release.call_args.kwargs["fonts"])
 
+    def test_corrupt_gzip_and_zstd_font_streams_raise_value_error(self):
+        valid_gz = gzip.compress(b"hello world" * 100)
+        corrupt_deflate_gz = valid_gz[:12] + bytes([b ^ 0xFF for b in valid_gz[12:24]]) + valid_gz[24:]
+        cases = [("cjk.tbl.gz", "gzip", corrupt_deflate_gz), ("cjk.tbl.gz", "gzip", b"not gzip")]
+        try:
+            from compression import zstd
+        except ImportError:
+            zstd = None
+        if zstd is not None:
+            cases.append(("cjk.tbl.zst", "zstd", b"not zstd"))
+            valid_zst = zstd.compress(b"hello world" * 100)
+            cases.append(("cjk.tbl.zst", "zstd", valid_zst[:8] + bytes([b ^ 0xFF for b in valid_zst[8:]])))
+        for name, compression, payload in cases:
+            with self.subTest(name=name, compression=compression, size=len(payload)):
+                path = self.base / name
+                path.write_bytes(payload)
+                with self.assertRaisesRegex(ValueError, re.escape(name)):
+                    release.decompressed(path, compression)
+
 class NotesTests(unittest.TestCase):
     def notes(self, text, tag):
         with tempfile.TemporaryDirectory(dir=firmware.SCRATCH / "tmp") as directory:

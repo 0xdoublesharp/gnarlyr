@@ -8,6 +8,7 @@ import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from art_codec import rgb565
 import library_index
 from fnv import FNV_PRIME, fnv1a
 
@@ -91,10 +92,6 @@ def artwork_sources(sources):
             yield AlbumSource(track_key(path), posixpath.basename(path), source.artist, [path], True)
 
 
-def rgb565(red, green, blue):
-    return ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
-
-
 def square_crop(image):
     width, height = image.size
     side = min(width, height)
@@ -161,12 +158,13 @@ def asf_pictures(tags):
 
 
 def ogg_pictures(tags):
+    from mutagen import MutagenError
     from mutagen.flac import Picture
     pictures = []
     for text in tags.get(OGG_PICTURE_KEY, []):
         try:
             picture = Picture(base64.b64decode(text, validate=True))
-        except Exception:
+        except (MutagenError, OSError, EOFError, ValueError, TypeError, struct.error):
             continue
         pictures.append((picture.type, picture.data))
     return pictures
@@ -273,9 +271,11 @@ def player_decodable(data):
 def usable(art):
     if art is None or not player_decodable(art.data):
         return None
+    from PIL import Image
     try:
         image = load_image(art.data)
-    except Exception:
+    except (Image.DecompressionBombError, OSError, EOFError, ValueError,
+            TypeError, KeyError, IndexError, SyntaxError, struct.error, zlib.error):
         return None
     return Art(art.data, art.file, art.relative, art.picture_length, image)
 
@@ -443,9 +443,11 @@ def unchanged(image):
 
 
 def converted(art, convert):
+    if art is None:
+        return None
     try:
-        return None if art is None else convert(art.image)
-    except Exception:
+        return convert(art.image)
+    except (OSError, ValueError, TypeError, MemoryError, struct.error, zlib.error):
         return None
 
 

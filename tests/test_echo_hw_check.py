@@ -43,6 +43,26 @@ def run_cli(*arguments, host=None):
     return status, output.getvalue()
 
 
+def sealed_settings(*, style=0, gain=0, equalizer=0, dac_filter=0, crossfeed=0,
+                    replay_gain=0, prevent_clipping=True, skip_silence=False,
+                    speech_boost=False, speed_offset=0, orientation=0, text_size=1):
+    data = bytearray(78)
+    data[:4] = b"DSST"
+    data[4] = 1
+    data[5] = (replay_gain & 3) | (4 if prevent_clipping else 0)
+    data[8] = gain
+    data[18] = equalizer
+    data[24] = text_size
+    data[26] = orientation
+    data[38 + 3] = speed_offset & 0xFF
+    data[38 + 13] = ((style & 1) << 5) | (0x40 if skip_silence else 0) | (0x80 if speech_boost else 0)
+    data[38 + 14] = (dac_filter & 7) | ((crossfeed & 3) << 5) | ((style & 2) << 6)
+    data[58] = (style & 4) << 4
+    data[54:58] = echo_debug.fnv1a(data[:54]).to_bytes(4, "little")
+    data[74:78] = echo_debug.fnv1a(data[58:74]).to_bytes(4, "little")
+    return bytes(data)
+
+
 class ReportChecks(unittest.TestCase):
     def setUp(self):
         self.directory = fixtures.temporary_directory()
@@ -511,11 +531,133 @@ class ReportChecks(unittest.TestCase):
             self.assertLessEqual(ops, 48, f"{batch['name']} ops={ops}")
             self.assertLessEqual(measures, 4, f"{batch['name']} measures={measures}")
 
+        (self.volume / echo_debug.DATA_DIRECTORY / "settings.bin").write_bytes(sealed_settings())
         owner = echo_hw_check.decode_owner_settings(self.volume)
         restore = echo_hw_check.build_settings_restore_script(owner)
         restore_bytes = echo_debug.prepare_script(restore, BUILD)
         self.assertLessEqual(len(restore_bytes), echo_debug.SCRIPT_BYTES)
         self.assertEqual(echo_hw_check.parse_bits_list("16,24,32"), [16, 24, 32])
+
+    def test_decode_owner_settings_validates_record_and_decodes_all_now_playing_styles(self):
+        settings_path = self.volume / echo_debug.DATA_DIRECTORY / "settings.bin"
+        with self.assertRaisesRegex(ValueError, "cannot read owner settings"):
+            echo_hw_check.decode_owner_settings(self.volume)
+
+        valid = sealed_settings(style=4, gain=2, orientation=1, text_size=0)
+        settings_path.write_bytes(valid[:58])
+        with self.assertRaisesRegex(ValueError, "78 bytes"):
+            echo_hw_check.decode_owner_settings(self.volume)
+
+        bad_magic = bytearray(valid)
+        bad_magic[:4] = b"NOPE"
+        settings_path.write_bytes(bytes(bad_magic))
+        with self.assertRaisesRegex(ValueError, "magic or version"):
+            echo_hw_check.decode_owner_settings(self.volume)
+
+        for offset in (8, 54, 58, 74):
+            with self.subTest(corrupt_offset=offset):
+                corrupt = bytearray(valid)
+                corrupt[offset] ^= 0x01
+                settings_path.write_bytes(bytes(corrupt))
+                with self.assertRaisesRegex(ValueError, "checksum"):
+                    echo_hw_check.decode_owner_settings(self.volume)
+
+        expected_styles = (
+            (0, "Cover"),
+            (1, "Cassette"),
+            (2, "VU meters"),
+            (3, "Spectrum"),
+            (4, "Cover (Full)"),
+            (5, "Audio Scope"),
+        )
+        for style_id, label in expected_styles:
+            with self.subTest(style=label):
+                settings_path.write_bytes(sealed_settings(style=style_id, gain=2))
+                decoded = echo_hw_check.decode_owner_settings(self.volume)
+                self.assertEqual(decoded["now_playing_style"], label)
+                self.assertEqual(decoded["gain"], "Medium")
+                restore = echo_hw_check.build_settings_restore_script(decoded)
+                self.assertIn(f"set Now Playing style={label}", restore)
+
+    def test_settings_playbook_refuses_destructive_sweeps_when_owner_settings_invalid(self):
+        settings_path = self.volume / echo_debug.DATA_DIRECTORY / "settings.bin"
+        corrupt = bytearray(sealed_settings(style=5))
+        corrupt[74] ^= 0xFF
+        settings_path.write_bytes(bytes(corrupt))
+        medium = fixtures.medium("Internal storage", "ECHO", self.volume)
+        host = fixtures.FakeHost(fixtures.usb_tree(fixtures.player([medium])))
+        tool = echo_debug.Tool(host=host)
+
+        result = echo_hw_check.run_settings_playbook(tool, BUILD, 0, 10)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "invalid_owner_settings")
+        self.assertFalse(result["restored"])
+        self.assertEqual(host.ejected, [])
+        self.assertFalse((self.debug / echo_debug.RUN_FILE).exists())
+
+    def test_module_aware_elf_lookup_covers_all_device_regions(self):
+        with fixtures.temporary_directory() as elf_root:
+            elf_dir = Path(elf_root)
+            names = (
+                "echo_device.elf",
+                "echo_usb_overlay.elf",
+                "echo_rescan_overlay.elf",
+                "echo_module_playing.elf",
+                "echo_module_process.elf",
+                "echo_module_effects.elf",
+                "echo_module_dsp.elf",
+                "echo_module_ogg.elf",
+                "echo_module_extension.elf",
+                "echo_module_bluetooth.elf",
+            )
+            for name in names:
+                (elf_dir / name).write_bytes(b"ELF")
+
+            cases = (
+                (0x03050100, None, "echo_device.elf"),
+                (0x0307A100, None, "echo_usb_overlay.elf"),
+                (0x0307A100, "rescan", "echo_rescan_overlay.elf"),
+                (0x03084500, "playing", "echo_module_playing.elf"),
+                (0x0308F100, "process", "echo_module_process.elf"),
+                (0x03092100, None, "echo_module_effects.elf"),
+                (0x03048100, "dsp", "echo_module_dsp.elf"),
+                (0x03048100, "ogg", "echo_module_ogg.elf"),
+                (0x03048100, None, None),
+                (0x0304A100, None, "echo_module_extension.elf"),
+                (0x03046900, None, "echo_module_bluetooth.elf"),
+                (0x02000000, None, None),
+            )
+            for address, module, expected in cases:
+                with self.subTest(address=hex(address), module=module):
+                    found = echo_hw_check.find_elf_for_address(address, elf_dir=elf_dir, module=module)
+                    self.assertEqual(found.name if found else None, expected)
+
+    def test_symbolize_pc_and_stream_to_dac_enforce_timeouts_and_board_dac_names(self):
+        expected_names = (
+            echo_debug.IDENTITY["usb_dac_name"],
+            echo_debug.IDENTITY["mini"]["usb_dac_name"],
+            echo_debug.IDENTITY["mini_8gb"]["usb_dac_name"],
+            echo_debug.IDENTITY["fosi_neo"]["usb_dac_name"],
+            echo_debug.IDENTITY["name"],
+        )
+        self.assertEqual(echo_hw_check.dac_device_names(), expected_names)
+
+        with patch.object(echo_hw_check.subprocess, "run",
+                          side_effect=subprocess.TimeoutExpired(["swift"], 55)) as run:
+            result = echo_hw_check.stream_to_dac(96000, 0.0, 10, 15, bits=24)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "timeout")
+        self.assertEqual(run.call_args.kwargs["timeout"], 55)
+        self.assertEqual(run.call_args.args[0][2], "|".join(expected_names))
+
+        with fixtures.temporary_directory() as elf_root:
+            elf_dir = Path(elf_root)
+            (elf_dir / "echo_device.elf").write_bytes(b"ELF")
+            with patch.object(echo_hw_check.shutil, "which", return_value="/usr/bin/arm-none-eabi-addr2line"), \
+                 patch.object(echo_hw_check.subprocess, "run",
+                              side_effect=subprocess.TimeoutExpired(["addr2line"], 10)) as run:
+                self.assertIsNone(echo_hw_check.symbolize_pc(0x03050101, elf_dir=elf_dir))
+            self.assertEqual(run.call_args.kwargs["timeout"], echo_hw_check.ADDR2LINE_TIMEOUT)
 
 
 class ScriptAndChecklist(unittest.TestCase):

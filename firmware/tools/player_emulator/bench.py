@@ -476,7 +476,7 @@ def milliseconds(later, earlier):
     return None if later is None or earlier is None else round((later - earlier) / 1000, 1)
 
 
-def load_summary(watch, loads):
+def load_summary(loads):
     read = [load for load in loads if load["attempted"]]
     return {"loads": len(loads), "read_loads": len(read),
             "found": sum(1 for load in read if load["found"]),
@@ -500,7 +500,7 @@ def keyed(watch, key, hold_ms=KEY_HOLD_MS, settle_ms=KEY_SETTLE_MS, wanted=None,
     return {"key": key, "to_first_frame_ms": milliseconds(first, pressed),
             "to_last_cover_drawn_ms": milliseconds(last_drawn, pressed),
             "last_load_to_drawn_ms": milliseconds(last_drawn, found[-1]["start_us"]) if found else None,
-            "summary": load_summary(watch, loads), "loads": loads}
+            "summary": load_summary(loads), "loads": loads}
 
 
 def home_art(session, watch):
@@ -562,7 +562,7 @@ def tap_burst(watch, key):
     latencies = [milliseconds(watch.first_frame_after(moment), moment) for moment in presses]
     return {"taps": TAP_COUNT, "gap_ms": TAP_GAP_MS, "key_to_frame_ms": latencies,
             "worst_key_to_frame_ms": max(value for value in latencies if value is not None) if any(latencies) else None,
-            "summary": load_summary(watch, watch.loads(start)), "frames": frame_stats(watch, start)}
+            "summary": load_summary(watch.loads(start)), "frames": frame_stats(watch, start)}
 
 
 def held(watch, key):
@@ -574,7 +574,7 @@ def held(watch, key):
     run_for(machine, 2000)
     loads = watch.loads(start)
     after = [load for load in loads if load["start_us"] >= released and load["found"]]
-    return {"hold_ms": HOLD_MS, "during": load_summary(watch, watch.loads(start, released)),
+    return {"hold_ms": HOLD_MS, "during": load_summary(watch.loads(start, released)),
             "frames": frame_stats(watch, start, released),
             "positions_moved": len({load["position"] for load in loads if load["kind"] == "half"}),
             "release_to_last_cover_drawn_ms": milliseconds(watch.drawn_us(after[-1]), released) if after else None}
@@ -620,7 +620,7 @@ def strip_loads(result):
     return result
 
 
-def display(previous, artifacts, log, covers=True):
+def display(previous, log, covers=True):
     session = previous.reboot()
     if not covers:
         disable_covers(session)

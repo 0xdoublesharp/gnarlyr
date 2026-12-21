@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import zlib
 
 from echo_debug import IDENTITY
 from echo_language import pack_tools
@@ -224,18 +225,20 @@ def font_name(name):
 
 
 def decompressed(path, compression):
+    errors = (OSError, EOFError, lzma.LZMAError, zlib.error)
     if compression == "zstd":
         try:
             from compression import zstd
         except ImportError as error:
             raise ValueError(f"{path.name}: zstd needs Python 3.14 or later") from error
         opener = zstd.open
+        errors = (*errors, zstd.ZstdError)
     else:
         opener = {"none": open, "xz": lzma.open, "gzip": gzip.open}[compression]
     try:
         with opener(path, "rb") as stream:
             data = stream.read(FONT_LIMIT + 1)
-    except (OSError, EOFError, lzma.LZMAError) as error:
+    except errors as error:
         raise ValueError(f"{path.name}: {error}") from error
     if len(data) > FONT_LIMIT:
         raise ValueError(f"{path.name}: larger than {FONT_LIMIT:,} bytes")

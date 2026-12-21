@@ -74,8 +74,7 @@ LABEL_SIZE = (160, 48)
 def rgb565(value):
     if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         raise ValueError("palette colours must be #RRGGBB")
-    red, green, blue = bytes.fromhex(value[1:])
-    return ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
+    return art_codec.rgb565(*bytes.fromhex(value[1:]))
 
 
 def padded(value, size, required=True, url=False):

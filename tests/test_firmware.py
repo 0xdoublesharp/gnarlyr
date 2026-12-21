@@ -96,6 +96,7 @@ class SelectionTests(unittest.TestCase):
                   if preset["name"] in {"device", "release"} or preset["name"].endswith(("-device", "-release"))}
         self.assertEqual(set(BOARDS), boards)
         self.assertEqual(set(images), set(firmware.DEVICE_PRESETS))
+        self.assertEqual(set(firmware.SIZE_PRESETS), set(firmware.DEVICE_PRESETS))
         self.assertEqual({images[preset] for preset in firmware.SIZE_PRESETS}, boards)
         self.assertEqual({board for name, board in images.items() if name.endswith("device")}, boards)
 

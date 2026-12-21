@@ -1,4 +1,4 @@
-import importlib.util
+import importlib
 import json
 import math
 import os
@@ -38,19 +38,21 @@ DIRECTORY_LIMIT = 256
 ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
+def _firmware_tools(root):
+    tools = str(Path(root) / "firmware/tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+
+
 @lru_cache(maxsize=1)
 def pack_tools(root):
-    spec = importlib.util.spec_from_file_location("echo_language_format", root / "firmware/tools/lang_pack.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    _firmware_tools(root)
+    return importlib.import_module("lang_pack")
 
 
 @lru_cache(maxsize=1)
 def recipe_tools(root):
-    tools = str(root / "firmware/tools")
-    if tools not in sys.path:
-        sys.path.append(tools)
+    _firmware_tools(root)
     return importlib.import_module("font_recipe")
 
 

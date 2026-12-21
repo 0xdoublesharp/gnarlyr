@@ -2,7 +2,6 @@ import struct
 from collections import Counter
 
 from unicorn import UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn.arm_const import UC_ARM_REG_PC
 
 from . import direct
 from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, Core1

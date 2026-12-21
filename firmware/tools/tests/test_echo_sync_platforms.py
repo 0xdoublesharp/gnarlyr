@@ -253,6 +253,71 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
             (player / "product").write_text("Another USB device")
             self.assertIsNone(echo_sync.linux_player_lun("/dev/sda", block))
 
+    def test_macos_and_linux_detect_all_board_usb_names_and_reject_other_devices(self):
+        expected = {
+            echo_sync.IDENTITY.name,
+            echo_sync.IDENTITY.usb_name,
+            *(profile["usb_name"] for profile in echo_sync.IDENTITY.board_profiles()),
+        }
+        self.assertEqual(expected, set(mac_usb.player_usb_names()))
+        self.assertTrue({
+            "Gnarlyr",
+            "Gnarlyr Echo",
+            "Gnarlyr Echo Mini",
+            "Gnarlyr Echo Mini 8 GB",
+            "Gnarlyr DAP Neo",
+        } <= expected)
+
+        for name in sorted(expected):
+            with self.subTest(platform="darwin", name=name):
+                entry = {
+                    "_name": name,
+                    "vendor_id": "0x1209 (pid.codes)",
+                    "product_id": "0x0001",
+                    "Media": [
+                        {"_name": "Internal Storage", "Logical Unit": 0,
+                         "volumes": [{"mount_point": str(self.internal)}]},
+                        {"_name": "SD card", "Logical Unit": 1,
+                         "volumes": [{"mount_point": str(self.card)}]},
+                    ],
+                }
+                self.assertTrue(mac_usb.is_player(entry))
+                self.assertEqual([entry], list(echo_sync.mac_usb_devices({"SPUSBDataType": [entry]})))
+                with mock.patch.object(echo_sync, "command_json", return_value={"SPUSBDataType": [entry]}):
+                    self.assertEqual([(str(self.card), str(self.internal))],
+                                     list(echo_sync.matching_pairs(echo_sync.mac_player_mounts())))
+
+        for bad in (
+            {"_name": "Other Player", "vendor_id": "0x1209", "product_id": "0x0001"},
+            {"_name": "Gnarlyr Echo Mini", "vendor_id": "0x1209", "product_id": "0x0002"},
+            {"_name": "Gnarlyr DAP Neo", "vendor_id": "0x071b", "product_id": "0x0001"},
+        ):
+            with self.subTest(platform="darwin-reject", bad=bad):
+                self.assertFalse(mac_usb.is_player(bad))
+                self.assertEqual([], list(echo_sync.mac_usb_devices({"SPUSBDataType": [bad]})))
+
+        device = self.root / "usb-board"
+        device.mkdir()
+        (device / "idVendor").write_text("1209")
+        (device / "idProduct").write_text("0001")
+        for name in sorted(expected):
+            with self.subTest(platform="linux", name=name):
+                (device / "product").write_text(name)
+                self.assertTrue(echo_sync.linux_is_player(device))
+        for vendor, product, name in (
+            ("1209", "0001", "Another USB device"),
+            ("1209", "0002", "Gnarlyr Echo Mini"),
+            ("071b", "3203", "Gnarlyr DAP Neo"),
+        ):
+            with self.subTest(platform="linux-reject", vendor=vendor, product=product, name=name):
+                (device / "idVendor").write_text(vendor)
+                (device / "idProduct").write_text(product)
+                (device / "product").write_text(name)
+                self.assertFalse(echo_sync.linux_is_player(device))
+
+    def test_linux_mount_rows_pair_mounted_drives(self):
+        player = self.root / "usb1" / "1-8"
+        player.mkdir(parents=True)
         rows = [("/dev/sda", str(self.internal), "vfat", ""),
                 ("/dev/sdb1", str(self.card), "exfat", ""),
                 ("/dev/missing", str(self.root / "missing"), "vfat", ""),

@@ -373,7 +373,7 @@ def ffmpeg_jobs(directory, tone_rate=8000):
                          *codec, "-c:v", "copy", "-disposition:v", "attached_pic",
                          directory / f"{name}-art-{cover.split('.')[0]}{suffix}"])
     chapters = directory / "chapters.ffmeta"
-    jobs.append(["-f", "lavfi", "-i", TONE.format(rate=8000, seconds=1), "-i", chapters, "-map_metadata", "1",
+    jobs.append(["-f", "lavfi", "-i", TONE.format(rate=tone_rate, seconds=1), "-i", chapters, "-map_metadata", "1",
                  "-map_chapters", "1", "-c:a", "aac", "-b:a", "16k", directory / "chapters.m4b"])
     return jobs
 
