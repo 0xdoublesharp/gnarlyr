@@ -133,7 +133,7 @@ static void a_scan_records_each_undrawable_character_once_in_code_point_order(vo
                                         "\xED\x95\x9C\xEA\xB5\xAD", "Abba"};
     start();
     add_library_with_path(names, 3, "Music/\xEA\xB0\x80/\xEA\xB0\x81.flac", "\xEA\xB0\x80");
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     uint32_t size = 0;
     const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
     CHECK(text != NULL);
@@ -198,7 +198,7 @@ static void lyric_characters_follow_name_characters_without_counting_as_names(vo
     start();
     add_library(names, 2);
     fake_hal_add_file(LYRIC_PATH, (const uint8_t *)text, sizeof text - 1);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     const uint8_t *recorded = recorded_text();
     static const char expected[] = "\xED\x95\x9C\0\xEA\xB0\x80";
     CHECK(recorded != NULL && memcmp(expected, recorded, sizeof expected) == 0);
@@ -215,7 +215,7 @@ static void lyrics_are_read_to_the_end_across_reads_and_past_a_nul(void)
     lyric[size++] = 0;
     size += encode_three(lyric + size, 0xAC00);
     fake_hal_add_file(LYRIC_PATH, lyric, size);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     uint32_t length = 1;
     for (uint32_t index = 0; index < 1200; index++) {
         length += encode_three(expected + length, 0x4E00 + index);
@@ -233,7 +233,7 @@ static void name_characters_keep_their_place_when_lyrics_fill_the_report(void)
     start();
     add_library(names, 1);
     add_hanzi_lyrics(17000);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     const uint8_t *recorded = recorded_text();
     CHECK(recorded != NULL && memcmp("\xED\x95\x9C", recorded, 3) == 0);
     uint32_t room = (MISSING_FONTS_FILE_BYTES - 4) / 3;
@@ -249,7 +249,7 @@ static void the_notice_stays_while_lyric_characters_are_still_missing(void)
     start();
     add_library(names, 1);
     add_hanzi_lyrics(4);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
     attach_hangul();
     CHECK(font_pack_extra_attached());
@@ -264,7 +264,7 @@ static void lyrics_only_missing_characters_trigger_notice_and_clear_when_drawn(v
     start();
     add_library(names, 1);
     fake_hal_add_file(LYRIC_PATH, (const uint8_t *)text, sizeof text - 1);
-    CHECK_EQUAL(1, missing_fonts_record(work, sizeof work, theme.fonts.body));
+    CHECK_EQUAL(1, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
     CHECK_EQUAL(1, recorded_names());
     CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
     attach_hangul();
@@ -299,7 +299,7 @@ static void multiple_lyric_files_with_missing_characters_each_count(void)
     fake_hal_add_file(LIBRARY_STORE_PATH, library, at);
     fake_hal_add_file("/Music/Abba/01.lrc", (const uint8_t *)text, sizeof text - 1);
     fake_hal_add_file("/Music/Abba/02.lrc", (const uint8_t *)text, sizeof text - 1);
-    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body));
+    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
     CHECK_EQUAL(2, missing_fonts_names(theme.fonts.body));
 }
 
@@ -310,7 +310,7 @@ static void an_unreadable_lyric_file_still_records_the_names(void)
     add_library(names, 1);
     add_hanzi_lyrics(4);
     fake_hal_fail_file_reads(LYRIC_PATH);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     const uint8_t *recorded = recorded_text();
     CHECK(recorded != NULL && memcmp("\xED\x95\x9C\0", recorded, 4) == 0);
     CHECK_EQUAL(1, recorded_names());
@@ -324,15 +324,94 @@ static void tracks_sharing_one_file_read_its_lyrics_once(void)
     add_library(one, 1);
     add_hanzi_lyrics(4);
     int opens = fake_hal_file_open_count();
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     int single = fake_hal_file_open_count() - opens;
     start();
     add_library(three, 3);
     add_hanzi_lyrics(4);
     opens = fake_hal_file_open_count();
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     CHECK_EQUAL(single, fake_hal_file_open_count() - opens);
     CHECK(single >= 2);
+}
+
+typedef struct Listing {
+    const char *const *names;
+    int count;
+    int next;
+    int opened;
+    bool fails;
+} Listing;
+
+static bool open_listing(void *context, const char *path, const ScanPlace *place)
+{
+    (void)place;
+    Listing *listing = context;
+    CHECK(strcmp("/Music/Abba", path) == 0);
+    listing->next = 0;
+    listing->opened++;
+    return true;
+}
+
+static bool next_listed(void *context, ScanEntry *entry)
+{
+    Listing *listing = context;
+    if (listing->next == listing->count) {
+        return false;
+    }
+    *entry = (ScanEntry){.directory = false};
+    strcpy(entry->name, listing->names[listing->next++]);
+    return true;
+}
+
+static void close_listing(void *context)
+{
+    (void)context;
+}
+
+static bool listing_failed(void *context)
+{
+    const Listing *listing = context;
+    return listing->fails;
+}
+
+static int lookups_for(Listing *listing)
+{
+    static const char *const titles[] = {"One", "Two", "Three", "Four", "Five", "Six"};
+    static const char *const paths[] = {"Music/Abba/01.flac", "Music/Abba/02.flac",
+                                        "Music/Abba/03.flac", "Music/Abba/04.flac",
+                                        "Music/Abba/05.flac", "Music/Abba/06.flac"};
+    uint32_t at = STRINGS_AT + 1;
+    start();
+    add_library(titles, 6);
+    for (uint32_t index = 0; index < 6; index++) {
+        add_track(&at, index, titles[index], paths[index]);
+    }
+    bytes_put_le32(library + FOLDERS_AT, add_text(&at, "Abba"));
+    section(LIBRARY_STRINGS, STRINGS_AT, at - STRINGS_AT, 1);
+    fake_hal_add_file(LIBRARY_STORE_PATH, library, at);
+    const ScanFileSystem files = {.open_dir = open_listing,
+                                  .next_entry = next_listed,
+                                  .close_dir = close_listing,
+                                  .context = listing,
+                                  .dir_failed = listing_failed};
+    int before = fake_hal_file_lookup_count();
+    missing_fonts_record(work, sizeof work, theme.fonts.body, &files);
+    return fake_hal_file_lookup_count() - before;
+}
+
+static void a_folder_without_lyrics_is_searched_once_for_all_its_songs(void)
+{
+    static const char *const without[] = {"01.flac", "02.flac", "cover.jpg"};
+    static const char *const with[] = {"01.flac", "01.LRC", "02.flac"};
+    Listing bare = {.names = without, .count = 3};
+    Listing sung = {.names = with, .count = 3};
+    Listing unreadable = {.names = without, .count = 3, .fails = true};
+    int lookups = lookups_for(&bare);
+    CHECK_EQUAL(1, bare.opened);
+    CHECK_EQUAL(lookups + 6, lookups_for(&sung));
+    CHECK_EQUAL(1, sung.opened);
+    CHECK_EQUAL(lookups + 6, lookups_for(&unreadable));
 }
 
 static void folder_and_playlist_names_count_but_file_paths_do_not(void)
@@ -342,7 +421,7 @@ static void folder_and_playlist_names_count_but_file_paths_do_not(void)
     add_library_with_path(titles, 2, "Music/\xEA\xB0\x80/\xEA\xB0\x81.flac", "\xEA\xB0\x80");
     section(LIBRARY_PLAYLISTS, FOLDERS_AT + 16, 1, 12);
     bytes_put_le32(library + FOLDERS_AT + 16, bytes_le32(library + FOLDERS_AT));
-    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body));
+    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
     uint32_t size = 0;
     const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
     CHECK(text != NULL && strcmp((const char *)text, "가") == 0);
@@ -354,7 +433,7 @@ static void the_notice_goes_away_once_extra_fonts_draw_the_characters(void)
     static const char *const names[] = {"\xEA\xB0\x80\xEA\xB0\x81"};
     start();
     add_library(names, 1);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
     attach_hangul();
     CHECK(font_pack_extra_attached());
@@ -367,11 +446,11 @@ static void too_little_memory_or_a_damaged_library_records_nothing(void)
     static const char *const names[] = {"\xEA\xB0\x80"};
     start();
     add_library(names, 1);
-    missing_fonts_record(work, 1024, theme.fonts.body);
+    missing_fonts_record(work, 1024, theme.fonts.body, NULL);
     uint32_t size = 0;
     CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
     library[0] = 'X';
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
 }
 
@@ -389,7 +468,7 @@ static void choosing_about_in_settings_counts_the_names_for_its_notice(void)
     static Screen about;
     start();
     add_library(names, 3);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     store.settings = settings_defaults();
     player_init(&player, &songs);
     bluetooth_screen_init(&bluetooth, &link, &theme);
@@ -559,7 +638,7 @@ static void invisible_joiners_and_variation_selectors_are_ignored(void)
     static const char *const names[] = {"Track \xE2\x80\x8D\xEF\xB8\x8F\xEF\xBB\xBF"};
     start();
     add_library(names, 1);
-    missing_fonts_record(work, sizeof work, theme.fonts.body);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
     uint32_t size = 0;
     CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
     CHECK(fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size) == NULL);
@@ -578,6 +657,7 @@ int main(void)
         TEST_CASE(lyrics_only_missing_characters_trigger_notice_and_clear_when_drawn),
         TEST_CASE(multiple_lyric_files_with_missing_characters_each_count),
         TEST_CASE(tracks_sharing_one_file_read_its_lyrics_once),
+        TEST_CASE(a_folder_without_lyrics_is_searched_once_for_all_its_songs),
         TEST_CASE(folder_and_playlist_names_count_but_file_paths_do_not),
         TEST_CASE(the_notice_goes_away_once_extra_fonts_draw_the_characters),
         TEST_CASE(too_little_memory_or_a_damaged_library_records_nothing),
