@@ -332,22 +332,25 @@ static void a_title_in_the_portrait_body_lowers_and_shrinks_the_art(void)
     check_frame(&theme, lifted, false);
 }
 
-static void the_portrait_cover_stack_stays_on_screen_above_the_text(void)
+static void the_portrait_hero_cover_fills_the_width_above_the_text(void)
 {
-    const CoverStackLayout *stack = &BOARD_COVER_LAYOUT.cover_stack;
-    CHECK_EQUAL(HAL_DISPLAY_SHORT_SIDE / 2, stack->center_x);
-    CHECK(stack->center_x + stack->side_width / 2 <= HAL_DISPLAY_SHORT_SIDE);
-    int reach = stack->side_offset + stack->side_spacing * 3 / 2 + stack->side_height / 2;
-    int middle = stack->center_top + stack->center_size / 2;
-    CHECK(middle - reach >= 0);
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero;
+    CHECK_EQUAL(HAL_DISPLAY_SHORT_SIDE / 2, hero->still);
+    CHECK(hero->size * 100 >= HAL_DISPLAY_SHORT_SIDE * 85);
+    CHECK(hero->size * 100 <= HAL_DISPLAY_SHORT_SIDE * 91);
+    CHECK(hero->size <= COVER_LARGE_SIZE);
+    int bottom = hero->middle + hero->size / 2;
+    CHECK(hero->middle - hero->size / 2 >= 22);
+    CHECK(hero->clear >= bottom);
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = portrait_theme_of_size(size);
         const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
-        CHECK(middle + reach <= text->title_top);
+        CHECK(bottom <= text->title_top);
+        CHECK(hero->dark <= text->artist_top + text->line_height / 2);
         CHECK(line_height(theme.fonts.title) <= text->line_height);
         CHECK(line_height(theme.fonts.body) <= text->line_height);
         CHECK(text->title_top + text->line_height <= text->artist_top);
-        CHECK(text->artist_top + text->line_height <= HAL_DISPLAY_LONG_SIDE);
+        CHECK(text->artist_top + text->line_height <= HAL_DISPLAY_LONG_SIDE - 22);
     }
 }
 
@@ -472,7 +475,7 @@ int main(void)
         TEST_CASE(both_portraits_share_one_theme),
         TEST_CASE(a_portrait_list_shows_thirteen_rows_at_most),
         TEST_CASE(the_portrait_title_fits_its_row_at_every_size),
-        TEST_CASE(the_portrait_cover_stack_stays_on_screen_above_the_text),
+        TEST_CASE(the_portrait_hero_cover_fills_the_width_above_the_text),
         TEST_CASE(the_portrait_home_art_holds_a_cover_under_a_short_list),
         TEST_CASE(a_portrait_strip_buffer_holds_whole_rows),
         TEST_CASE(the_list_shows_at_least_six_rows),

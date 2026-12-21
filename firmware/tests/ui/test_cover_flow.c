@@ -21,14 +21,17 @@ static const CoverFlowLayout LAYOUT = {
     .fade_end = 2 * ONE + ONE / 2,
 };
 
-static const CoverStackLayout STACK = {
-    .center_x = 100,
-    .center_top = 10,
-    .center_size = 100,
-    .side_offset = 80,
-    .side_spacing = 30,
-    .side_width = 60,
-    .side_height = 30,
+static const CoverHeroLayout HERO = {
+    .still = 100,
+    .middle = 120,
+    .size = 160,
+    .side_size = 100,
+    .before = 50,
+    .after = 70,
+    .spacing = 20,
+    .side_light = 160,
+    .clear = 200,
+    .dark = 240,
 };
 
 static int abs_of(int value)
@@ -162,59 +165,69 @@ static void only_existing_albums_are_drawn(void)
     CHECK_EQUAL(0, cover_flow_draw_order(0, 0, order));
 }
 
-static void the_stacked_centre_cover_is_flat_and_full_size(void)
+static void the_hero_is_the_largest_and_brightest_cover(void)
 {
-    Quad quad = cover_flow_stacked_quad(&STACK, 0);
-    CHECK_EQUAL(50, quad.left);
-    CHECK_EQUAL(100, quad.width);
-    CHECK_EQUAL(10, quad.left_top);
-    CHECK_EQUAL(10, quad.right_top);
-    CHECK_EQUAL(100, quad.left_height);
-    CHECK_EQUAL(100, quad.right_height);
+    CoverHeroPose hero = cover_flow_hero_pose(&HERO, 0);
+    CHECK_EQUAL(40, hero.first);
+    CHECK_EQUAL(160, hero.size);
+    CHECK_EQUAL(COLOR_LIGHT_FULL, hero.light);
 }
 
-static void a_stacked_cover_below_the_centre_is_a_flat_strip(void)
+static void the_covers_beside_the_hero_are_smaller_and_reach_past_it(void)
 {
-    Quad quad = cover_flow_stacked_quad(&STACK, ONE);
-    CHECK_EQUAL(70, quad.left);
-    CHECK_EQUAL(60, quad.width);
-    CHECK_EQUAL(125, quad.left_top);
-    CHECK_EQUAL(125, quad.right_top);
-    CHECK_EQUAL(30, quad.left_height);
-    CHECK_EQUAL(30, quad.right_height);
+    CoverHeroPose hero = cover_flow_hero_pose(&HERO, 0);
+    CoverHeroPose before = cover_flow_hero_pose(&HERO, -ONE);
+    CoverHeroPose after = cover_flow_hero_pose(&HERO, ONE);
+    CHECK_EQUAL(100, before.size);
+    CHECK_EQUAL(100, after.size);
+    CHECK_EQUAL(160, before.light);
+    CHECK_EQUAL(120 - 50 - 50, before.first);
+    CHECK(before.first < hero.first);
+    CHECK(after.first + after.size > hero.first + hero.size);
 }
 
-static void a_stacked_cover_above_the_centre_mirrors_the_one_below(void)
+static void a_cover_grows_and_brightens_on_its_way_to_the_centre(void)
 {
-    Quad below = cover_flow_stacked_quad(&STACK, ONE);
-    Quad above = cover_flow_stacked_quad(&STACK, -ONE);
-    CHECK_EQUAL(below.width, above.width);
-    CHECK_EQUAL(below.left_height, above.left_height);
-    CHECK_EQUAL(2 * (10 + 50) - below.left_top - below.left_height, above.left_top);
+    CoverHeroPose last = cover_flow_hero_pose(&HERO, 5 * ONE / 2);
+    CHECK_EQUAL(160, cover_flow_hero_pose(&HERO, 0).length);
+    CHECK_EQUAL(0, last.light);
+    for (int32_t relative = 5 * ONE / 2; relative >= 0; relative--) {
+        CoverHeroPose pose = cover_flow_hero_pose(&HERO, relative);
+        CHECK(pose.size >= last.size && pose.size - last.size <= 2);
+        CHECK(abs_of(pose.length - pose.size) <= 2);
+        CHECK(pose.first + pose.length <= last.first + last.length);
+        CHECK(pose.light >= last.light && pose.light - last.light <= 1);
+        CHECK(pose.first <= last.first && last.first - pose.first <= 1);
+        last = pose;
+    }
+    CHECK_EQUAL(COLOR_LIGHT_FULL, last.light);
 }
 
-static void further_stacked_covers_are_spaced_evenly(void)
+static int32_t position_after(uint32_t milliseconds, uint32_t frame_ms)
 {
-    CHECK_EQUAL(155, cover_flow_stacked_quad(&STACK, 2 * ONE).left_top);
-    CHECK_EQUAL(185, cover_flow_stacked_quad(&STACK, 3 * ONE).left_top);
-    CHECK_EQUAL(-65, cover_flow_stacked_quad(&STACK, -2 * ONE).left_top);
+    int32_t position = 0;
+    for (uint32_t at = 0; at < milliseconds; at += frame_ms) {
+        position = cover_flow_approach(position, 4 * ONE, frame_ms);
+    }
+    return position;
 }
 
-static void a_stacked_cover_on_its_way_shrinks_smoothly(void)
+static void the_speed_does_not_depend_on_the_frame_rate(void)
 {
-    Quad half = cover_flow_stacked_quad(&STACK, ONE / 2);
-    CHECK(half.width < 100 && half.width > 60);
-    CHECK(half.left_height < 100 && half.left_height > 30);
+    for (uint32_t milliseconds = 40; milliseconds <= 200; milliseconds += 40) {
+        int32_t quick = position_after(milliseconds, 10);
+        int32_t slow = position_after(milliseconds, 40);
+        CHECK(abs_of(quick - slow) <= ONE / 10);
+    }
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(the_stacked_centre_cover_is_flat_and_full_size),
-        TEST_CASE(a_stacked_cover_below_the_centre_is_a_flat_strip),
-        TEST_CASE(a_stacked_cover_above_the_centre_mirrors_the_one_below),
-        TEST_CASE(further_stacked_covers_are_spaced_evenly),
-        TEST_CASE(a_stacked_cover_on_its_way_shrinks_smoothly),
+        TEST_CASE(the_hero_is_the_largest_and_brightest_cover),
+        TEST_CASE(the_covers_beside_the_hero_are_smaller_and_reach_past_it),
+        TEST_CASE(a_cover_grows_and_brightens_on_its_way_to_the_centre),
+        TEST_CASE(the_speed_does_not_depend_on_the_frame_rate),
         TEST_CASE(the_centre_cover_is_fully_lit),
         TEST_CASE(side_covers_darken_away_from_the_centre),
         TEST_CASE(light_fades_smoothly_as_a_cover_leaves_the_centre),

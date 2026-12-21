@@ -161,6 +161,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/ui/cover_flow.c
     src/ui/placeholder_art.c
     src/gfx/image_quad.c
+    src/gfx/image_tile.c
     src/library/sort_initial.c
     src/library/sort_key.c
     src/library/sort_fold_table.c

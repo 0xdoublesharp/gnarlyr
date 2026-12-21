@@ -1,5 +1,7 @@
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <string.h>
 
 #include "check.h"
 #include "gfx/canvas.h"
@@ -435,11 +437,100 @@ static void bicubic_cover_preserves_solids_corners_and_matches_clipped_strips(vo
     }
 }
 
+static const TileLight FULL_LIGHT = {.level = COLOR_LIGHT_FULL,
+                                     .clear = 1000,
+                                     .dark = 1001,
+                                     .hidden_first = 1000,
+                                     .hidden_last = -1000};
+
+static ImageTile tile_of(const Image *image, Rect area, const TileLight *light)
+{
+    return (ImageTile){.rows = image_tile_rows,
+                       .context = (void *)(uintptr_t)image,
+                       .source = image->width,
+                       .area = area,
+                       .light = light};
+}
+
+static void a_tile_at_its_own_size_is_copied(void)
+{
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){1, 1, 2, 2}, &FULL_LIGHT);
+    CHECK(image_draw_tile(&canvas, &tile, tile.area));
+    for (int y = 0; y < 2; y++) {
+        for (int x = 0; x < 2; x++) {
+            CHECK_EQUAL(CHECKER[y * 2 + x], canvas_pixel_at(&canvas, 1 + x, 1 + y));
+        }
+    }
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 0, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 3, 3));
+}
+
+static void a_tile_drawn_in_strips_matches_the_whole(void)
+{
+    static Color whole[WIDTH * HEIGHT];
+    TileLight light = {
+        .level = 200, .clear = 2, .dark = HEIGHT, .hidden_first = 1000, .hidden_last = -1000};
+    for (int across = 0; across < 2; across++) {
+        light.across = across != 0;
+        ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){0, 0, HEIGHT, HEIGHT}, &light);
+        Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+        CHECK(image_draw_tile(&canvas, &tile, tile.area));
+        memcpy(whole, pixels, sizeof whole);
+        canvas_clear(&canvas, BACKGROUND);
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x += 3) {
+                CHECK(image_draw_tile(&canvas, &tile, (Rect){x, y, 3, 1}));
+            }
+        }
+        CHECK(memcmp(whole, pixels, sizeof whole) == 0);
+    }
+}
+
+static void a_tile_fades_to_nothing_along_its_axis(void)
+{
+    static const Color DOT_PIXEL[] = {0xFFFF};
+    static const Image DOT = {.pixels = DOT_PIXEL, .width = 1, .height = 1};
+    TileLight light = {.level = COLOR_LIGHT_FULL,
+                       .clear = 0,
+                       .dark = HEIGHT - 1,
+                       .hidden_first = 1000,
+                       .hidden_last = -1000};
+    ImageTile tile = tile_of(&DOT, (Rect){0, 0, HEIGHT, HEIGHT}, &light);
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    CHECK(image_draw_tile(&canvas, &tile, tile.area));
+    CHECK_EQUAL(0xFFFF, canvas_pixel_at(&canvas, 0, 0));
+    CHECK_EQUAL(0, canvas_pixel_at(&canvas, 0, HEIGHT - 1));
+    for (int y = 1; y < HEIGHT; y++) {
+        CHECK(canvas_pixel_at(&canvas, 0, y) <= canvas_pixel_at(&canvas, 0, y - 1));
+    }
+}
+
+static const Color *no_rows(void *context, int row)
+{
+    (void)context;
+    (void)row;
+    return NULL;
+}
+
+static void a_tile_whose_rows_cannot_be_read_says_so(void)
+{
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){0, 0, 4, 4}, &FULL_LIGHT);
+    tile.rows = no_rows;
+    CHECK(!image_draw_tile(&canvas, &tile, tile.area));
+    CHECK(image_draw_tile(&canvas, &tile, (Rect){WIDTH, 0, 4, 4}));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(images_with_an_empty_dimension_draw_nothing),
         TEST_CASE(an_image_at_its_own_size_is_copied),
+        TEST_CASE(a_tile_at_its_own_size_is_copied),
+        TEST_CASE(a_tile_drawn_in_strips_matches_the_whole),
+        TEST_CASE(a_tile_fades_to_nothing_along_its_axis),
+        TEST_CASE(a_tile_whose_rows_cannot_be_read_says_so),
         TEST_CASE(a_larger_quad_scales_the_image_up),
         TEST_CASE(a_slanted_quad_shrinks_toward_its_far_edge),
         TEST_CASE(smooth_scaling_blends_edges_and_preserves_solid_areas),

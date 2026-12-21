@@ -17,6 +17,7 @@
 #include "playing_work.h"
 #include "ui/cover_flow.h"
 #include "ui/footer_hints.h"
+#include "ui/icons.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
@@ -26,13 +27,14 @@ enum {
     NO_POSITION = -1,
     REFLECTION_LIGHT = 80,
     FLOOR_LEVEL = 16,
-    FLOOR_GAP = 6,
     DETAIL_ALPHA = 10,
     TEXT_MIN_LUMA_DELTA = 128,
     RANDOM_POSITION = 0,
     RANDOM_SLOTS = 1,
     SHUFFLE_SIZE = PLAYING_SHUFFLE_SIZE,
-    SHUFFLE_STROKE = 3
+    SHUFFLE_STROKE = 3,
+    STORED_ROWS = 4,
+    FAR = 4096
 };
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
@@ -537,15 +539,10 @@ static bool cover_image(const CoverFlowScreen *flow, int position, Image *image)
 static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position)
 {
     int32_t relative = (int32_t)position * COVER_FLOW_ONE - flow->position;
-    bool stacked = theme_is_portrait(flow->config.theme);
-    Quad quad = stacked ? cover_flow_stacked_quad(&BOARD_COVER_LAYOUT.cover_stack, relative)
-                        : cover_flow_quad(&BOARD_COVER_LAYOUT.cover_flow, relative);
+    Quad quad = cover_flow_quad(&BOARD_COVER_LAYOUT.cover_flow, relative);
     QuadLight light = cover_flow_light(&BOARD_COVER_LAYOUT.cover_flow, relative);
     if (light.left == 0 && light.right == 0) {
         return;
-    }
-    if (stacked) {
-        light.left = light.right = (uint16_t)max_of(light.left, light.right);
     }
     Image image;
     if (cover_image(flow, position, &image)) {
@@ -557,9 +554,6 @@ static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position
         }
         uint32_t reflection_us = hal_clock_microseconds();
         draw_profile_add(DRAW_PART_COVERS, reflection_us - started_us);
-        if (stacked) {
-            return;
-        }
         QuadLight reflected = {(uint16_t)(light.left * REFLECTION_LIGHT / COLOR_LIGHT_FULL),
                                (uint16_t)(light.right * REFLECTION_LIGHT / COLOR_LIGHT_FULL)};
         image_draw_reflection(canvas, image, quad, reflected,
@@ -567,6 +561,113 @@ static void draw_cover(const CoverFlowScreen *flow, Canvas *canvas, int position
         draw_profile_add(DRAW_PART_REFLECTIONS, hal_clock_microseconds() - reflection_us);
     } else {
         image_fill_quad(canvas, quad, flow->config.theme->colors.divider);
+    }
+}
+
+typedef struct StoredRows {
+    const CoverCache *cache;
+    int first;
+    Color pixels[STORED_ROWS * COVER_LARGE_SIZE];
+} StoredRows;
+
+typedef struct HeroPart {
+    int position;
+    int first;
+    int last;
+} HeroPart;
+
+static const Color *stored_rows(void *context, int row)
+{
+    StoredRows *stored = context;
+    if (row < stored->first || min_of(row + 2, COVER_LARGE_SIZE) > stored->first + STORED_ROWS) {
+        int count = min_of(STORED_ROWS, COVER_LARGE_SIZE - row);
+        if (!covers_read_rows(&stored->cache->covers, stored->cache->full_record, (uint32_t)row,
+                              (uint32_t)count, stored->pixels)) {
+            return NULL;
+        }
+        stored->first = row;
+    }
+    return stored->pixels + (row - stored->first) * COVER_LARGE_SIZE;
+}
+
+static bool is_sharp(const CoverFlowScreen *flow, int position)
+{
+    const CoverCache *cache = flow->config.covers;
+    return flow->position == (int32_t)position * COVER_FLOW_ONE &&
+           cache->full_state == COVER_LOADED && cache->covers.full_size == COVER_LARGE_SIZE &&
+           cache->full_album == album_of(flow, position);
+}
+
+static void draw_shuffle_tile(Canvas *canvas, const ImageTile *tile, Rect part)
+{
+    Canvas clipped = canvas_clipped(canvas, part);
+    Rect area = tile->area;
+    int inset = area.width / 4;
+    Rect mark = {area.x + inset, area.y + inset, area.width - 2 * inset, area.height - 2 * inset};
+    Color ink = color_scale(SHUFFLE_MARK, (unsigned)tile->light->level);
+    canvas_fill_rect(&clipped, area, color_scale(SHUFFLE_BACKGROUND, (unsigned)tile->light->level));
+    icon_draw(&clipped, ICON_SHUFFLE, mark, (IconInk){ink, ink});
+}
+
+static bool draw_stored(const CoverFlowScreen *flow, Canvas *canvas, ImageTile tile, Rect part)
+{
+    StoredRows stored = {.cache = flow->config.covers, .first = COVER_LARGE_SIZE};
+    tile.rows = stored_rows;
+    tile.context = &stored;
+    tile.source = COVER_LARGE_SIZE;
+    return image_draw_tile(canvas, &tile, part);
+}
+
+static void draw_part(const CoverFlowScreen *flow, Canvas *canvas, ImageTile tile, HeroPart part)
+{
+    Rect area = tile.light->across ? (Rect){part.first, 0, part.last - part.first, FAR}
+                                   : (Rect){0, part.first, FAR, part.last - part.first};
+    area = rect_intersection(canvas->clip, rect_intersection(tile.area, area));
+    if (rect_is_empty(area)) {
+        return;
+    }
+    Image image;
+    if (is_random(flow, part.position)) {
+        draw_shuffle_tile(canvas, &tile, area);
+    } else if (!(is_sharp(flow, part.position) && draw_stored(flow, canvas, tile, area)) &&
+               cover_image(flow, part.position, &image)) {
+        tile.rows = image_tile_rows;
+        tile.context = &image;
+        tile.source = image.width;
+        image_draw_tile(canvas, &tile, area);
+    }
+}
+
+static void draw_hero(const CoverFlowScreen *flow, Canvas *canvas, int position, TileLight *light)
+{
+    const CoverHeroLayout *layout = &BOARD_COVER_LAYOUT.cover_hero;
+    CoverHeroPose pose = cover_flow_hero_pose(layout, position * COVER_FLOW_ONE - flow->position);
+    if (pose.light == 0) {
+        return;
+    }
+    int side = layout->still - pose.size / 2;
+    ImageTile tile = {.area = {side, pose.first, pose.size, pose.length}, .light = light};
+    if (light->across) {
+        tile.area = (Rect){pose.first, side, pose.length, pose.size};
+    }
+    light->level = pose.light;
+    draw_part(flow, canvas, tile, (HeroPart){position, -FAR, light->hidden_first});
+    draw_part(flow, canvas, tile,
+              (HeroPart){position, max_of(light->hidden_first, light->hidden_last), FAR});
+    light->hidden_first = min_of(light->hidden_first, pose.first);
+    light->hidden_last = max_of(light->hidden_last, pose.first + pose.length);
+}
+
+static void draw_heroes(const CoverFlowScreen *flow, Canvas *canvas, const int *order, int visible)
+{
+    const CoverHeroLayout *layout = &BOARD_COVER_LAYOUT.cover_hero;
+    TileLight light = {.clear = layout->clear,
+                       .dark = layout->dark,
+                       .hidden_first = FAR,
+                       .hidden_last = -FAR,
+                       .across = layout->across};
+    for (int index = visible - 1; index >= 0; index--) {
+        draw_hero(flow, canvas, order[index], &light);
     }
 }
 
@@ -663,11 +764,10 @@ static void draw_empty(const Theme *theme, Canvas *canvas)
 
 static void draw_backdrop(const Theme *theme, Canvas *canvas)
 {
-    int floor =
-        theme_is_portrait(theme)
-            ? board_cover_flow_text_layout(theme)->title_top - FLOOR_GAP
-            : BOARD_COVER_LAYOUT.cover_flow.center_top + BOARD_COVER_LAYOUT.cover_flow.center_size;
     int height = theme->metrics.screen_height;
+    int floor = theme_is_portrait(theme) ? height
+                                         : BOARD_COVER_LAYOUT.cover_flow.center_top +
+                                               BOARD_COVER_LAYOUT.cover_flow.center_size;
     canvas_fill_rect(canvas, (Rect){0, 0, theme->metrics.screen_width, floor}, BACKDROP);
     for (int y = floor; y < height; y++) {
         uint8_t level = (uint8_t)(FLOOR_LEVEL * (height - y) / (height - floor));
@@ -688,8 +788,12 @@ static void draw(void *context, Canvas *canvas)
     }
     int order[COVER_FLOW_MAX_VISIBLE];
     int visible = cover_flow_draw_order(flow->position, flow->count, order);
-    for (int index = 0; index < visible; index++) {
-        draw_cover(flow, canvas, order[index]);
+    if (theme_is_portrait(flow->config.theme)) {
+        draw_heroes(flow, canvas, order, visible);
+    } else {
+        for (int index = 0; index < visible; index++) {
+            draw_cover(flow, canvas, order[index]);
+        }
     }
     uint32_t text_started_us = hal_clock_microseconds();
     draw_text(flow, canvas);

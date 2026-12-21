@@ -474,10 +474,9 @@ static void the_strip_draws_its_covers_and_text_in_every_screen_layout(void)
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             screen->draw(screen->context, &canvas);
             const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-            const CoverStackLayout *stack = &BOARD_COVER_LAYOUT.cover_stack;
-            int x = orientation == 0 ? layout->center_x : stack->center_x;
-            int y = orientation == 0 ? layout->center_top + layout->center_size / 2
-                                     : stack->center_top + stack->center_size / 2;
+            const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero;
+            int x = orientation == 0 ? layout->center_x : hero->still;
+            int y = orientation == 0 ? layout->center_top + layout->center_size / 2 : hero->middle;
             CHECK(canvas_pixel_at(&canvas, x, y) != canvas_pixel_at(&canvas, 0, 0));
             const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
             int room = theme.metrics.screen_width - 2 * theme.metrics.padding;
