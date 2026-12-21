@@ -61,6 +61,21 @@ void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config
     message_draw(canvas, theme, area, config->message);
 }
 
+static int balanced_width(const Font *font, const char *text, int width)
+{
+    int lines = label_wrap_count(font, text, width);
+    int narrow = width / 2;
+    while (narrow < width) {
+        int middle = (narrow + width) / 2;
+        if (label_wrap_count(font, text, middle) > lines) {
+            narrow = middle + 1;
+        } else {
+            width = middle;
+        }
+    }
+    return width;
+}
+
 void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
     static const FooterHint close = {FOOTER_KEY_BACK, STR_HINT_CLOSE};
@@ -71,7 +86,9 @@ void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const cha
                 area.height - footer.height - 2 * pad};
     canvas_fill_rect(canvas, area, theme->colors.background);
     canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
-    message_draw(canvas, theme, box, text);
+    int width = balanced_width(theme->fonts.body, text, box.width - 2 * pad) + 2 * pad;
+    message_draw(canvas, theme, (Rect){box.x + (box.width - width) / 2, box.y, width, box.height},
+                 text);
     footer_hints_draw(canvas, theme, footer, hints);
 }
 

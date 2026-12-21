@@ -206,9 +206,6 @@ bool usb_screen_focus(AppUsbStatus status)
 
 int usb_screen_hint_page(const UsbScene *scene)
 {
-    if (scene->written_kib == 0 && scene->link.seconds < USB_SCREEN_HINT_SECONDS) {
-        return 1;
-    }
     return (int)(scene->link.seconds / USB_SCREEN_HINT_SECONDS % 3 / 2);
 }
 
