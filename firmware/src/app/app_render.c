@@ -294,6 +294,7 @@ static void fit_back(const AppState *state, const Screen *screen, StatusBarState
     if (!back_shown(state, screen, bar)) {
         return;
     }
+    bar->logo = bar->logo && theme_is_portrait(theme);
     int need = footer_hints_back_width(theme);
     if (free_header_room(theme, bar, &logo).width >= need) {
         return;
