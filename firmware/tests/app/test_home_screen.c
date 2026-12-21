@@ -864,6 +864,62 @@ static void missing_cover_storage_does_not_walk_every_album(void)
     CHECK(fixture.memory.reads - before <= 8);
 }
 
+typedef struct BlankSource {
+    uint32_t reads;
+} BlankSource;
+
+static bool read_blank(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    BlankSource *source = context;
+    (void)offset;
+    source->reads++;
+    memset(buffer, 0, length);
+    return true;
+}
+
+static void home_looks_for_covers_in_small_steps_in_a_large_library(void)
+{
+    enum {
+        ALBUMS = 2000,
+        STEP_READS = 128
+    };
+    static CoverCache cache;
+    BlankSource music = {0};
+    BlankSource pictures = {0};
+    LibraryStore library_store = {.library = {.source = {read_blank, &music}}, .available = true};
+    LibrarySectionInfo *sections = library_store.library.sections;
+    sections[LIBRARY_ALBUMS] =
+        (LibrarySectionInfo){.count = ALBUMS, .music = ALBUMS, .record_size = 16};
+    sections[LIBRARY_ALBUM_ARTISTS] =
+        (LibrarySectionInfo){.count = 1, .music = 1, .record_size = 12};
+    sections[LIBRARY_STRINGS] = (LibrarySectionInfo){.count = 16, .music = 16, .record_size = 1};
+    cache = (CoverCache){.library = &library_store.library, .available = true};
+    cache.covers = (Covers){.source = {read_blank, &pictures}, .count = 1, .size = 1 << 20};
+    HomeArt art;
+    Player idle = {0};
+    home_art_init(&art, &cache, &library_store, &idle, &BOARD_THEME);
+    for (uint32_t pass = 0; pass < ALBUMS; pass++) {
+        uint32_t before = music.reads + pictures.reads;
+        home_art_update(&art, 1000 + pass);
+        CHECK(music.reads + pictures.reads - before <= STEP_READS);
+    }
+}
+
+static void home_rests_when_no_album_has_a_cover(void)
+{
+    static FixtureLibrary fixture;
+    LibraryStore library_store = {.library = *fixture_library_open(&fixture), .available = true};
+    CoverCache cache = {.library = &library_store.library, .available = true};
+    HomeArt art;
+    Player idle = {0};
+    home_art_init(&art, &cache, &library_store, &idle, &BOARD_THEME);
+    home_art_update(&art, 1000);
+    int reads = fixture.memory.reads;
+    home_art_update(&art, 1000 + HOME_ART_CYCLE_MS);
+    CHECK_EQUAL(reads, fixture.memory.reads);
+    CHECK(!art.cycling);
+}
+
 static void home_reuses_the_current_song_art_without_repeated_library_reads(void)
 {
     static FixtureLibrary fixture;
@@ -1106,6 +1162,8 @@ int main(void)
         TEST_CASE(the_editor_omits_now_playing_and_marks_the_default_hidden_items),
         TEST_CASE(home_lists_the_saved_order_without_the_hidden_items),
         TEST_CASE(missing_cover_storage_does_not_walk_every_album),
+        TEST_CASE(home_looks_for_covers_in_small_steps_in_a_large_library),
+        TEST_CASE(home_rests_when_no_album_has_a_cover),
         TEST_CASE(home_reuses_the_current_song_art_without_repeated_library_reads),
         TEST_CASE(long_home_art_title_wraps_to_two_lines_above_artist),
         TEST_CASE(now_playing_and_up_next_still_appear_only_with_a_track),

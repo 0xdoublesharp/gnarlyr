@@ -32,6 +32,7 @@ typedef struct HomeArt {
     char artist[96];
     uint8_t module;
     bool unavailable;
+    uint16_t tried;
 } HomeArt;
 
 void home_art_init(HomeArt *art, CoverCache *covers, const LibraryStore *store, Player *player,
