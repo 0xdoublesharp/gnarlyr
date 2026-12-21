@@ -1685,17 +1685,29 @@ static void the_horizon_stays_inside_its_panel(void)
         pixels[index] = 0xFFFF;
     }
     Theme theme = BOARD_THEME;
+    for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
+        default_theme_set_appearance(&theme, (AppearanceTheme)appearance);
+        CHECK(!theme.horizon);
+    }
     theme.horizon = true;
-    Rect panel = {300, 30, 180, 192};
+    Rect panel = {HAL_DISPLAY_WIDTH / 2, 30, HAL_DISPLAY_WIDTH - HAL_DISPLAY_WIDTH / 2,
+                  HAL_DISPLAY_HEIGHT - 30};
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
     home_art_draw_backdrop(&canvas, panel, &theme);
+    Color ink = color_between(theme.colors.divider, theme.colors.accent, 1, 3);
+    int horizon_pixels = 0;
     bool outside_unchanged = true;
     for (int y = 0; y < HAL_DISPLAY_HEIGHT; y++) {
         for (int x = 0; x < panel.x; x++) {
             outside_unchanged &= pixels[y * HAL_DISPLAY_WIDTH + x] == 0xFFFF;
         }
+        for (int x = panel.x;
+             x < panel.x + panel.width && y >= panel.y && y < panel.y + panel.height; x++) {
+            horizon_pixels += pixels[y * HAL_DISPLAY_WIDTH + x] == ink ? 1 : 0;
+        }
     }
     CHECK(outside_unchanged);
+    CHECK(horizon_pixels > 0);
 }
 
 static uint16_t home_art_probe(void)

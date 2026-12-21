@@ -426,6 +426,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_audio_set_output
     hal_audio_stats
     hal_system_request_usb_mode
+    record_art_draw
     label_draw_paragraph
     list_view_draw
     list_view_fit_rows

@@ -286,7 +286,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/music_check_change.c
     src/ui/confirm_screen.c
 )
-set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c src/app/record_art.c
+set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c
     src/app/language_module.c src/app/battery_follow.c src/core/battery_estimate.c)
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
