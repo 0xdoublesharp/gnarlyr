@@ -112,6 +112,15 @@ class TargetAuditBuildContractTest(unittest.TestCase):
         self.assertRegex(glyphs, r"#ifdef ECHO_DEBUG_LOOP\s+FONT_RESIDENT = FONT_BOOT_BYTES,")
         self.assertIn("GLYPH_WINDOW_BYTES - FONT_RESIDENT", glyphs)
 
+    def test_every_player_keeps_the_boot_font_packed_in_resident_code(self):
+        header = (FIRMWARE / "src/fonts/include/fonts/fonts.h").read_text()
+        self.assertNotIn("#if", header)
+        fonts = (FIRMWARE / "src/fonts/fonts.c").read_text()
+        packed = fonts.index("INTER_REGULAR_16_PACKED[]")
+        self.assertEqual("#ifdef ECHO_FONTS_PACKED", fonts[:packed].split("#include")[-2].splitlines()[-1])
+        startup = (FIRMWARE / "platform/device/board/main.c").read_text()
+        self.assertLess(startup.index("fonts_prepare();"), startup.index("board_display_start();"))
+
     def test_only_the_debug_audit_has_a_separate_glyph_region(self):
         debug = re.search(r"echo_add_target_audit\(target_audit OFF(.*?)\n    \)", self.tests, re.S)
         self.assertIn("--define ECHO_DEBUG_LOOP", debug[1])
