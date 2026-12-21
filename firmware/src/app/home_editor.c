@@ -263,7 +263,7 @@ static FooterHints editor_hints(const HomeEditor *editor, FooterHint *hints)
     int count = 0;
     if (editor->moving) {
         hints[count++] = (FooterHint){FOOTER_KEY_PLAY, (uint16_t)place_label()};
-        hints[count++] = (FooterHint){FOOTER_KEY_BACK, STR_CANCEL};
+        hints[count++] = (FooterHint){FOOTER_KEY_CANCEL, STR_CANCEL};
     } else if (is_item_row(editor, editor->list.selected)) {
         int item = editor->order[editor->list.selected];
         if (!required_item(editor, item)) {
@@ -287,6 +287,9 @@ static void update(void *context, uint32_t now_ms)
 {
     HomeEditor *editor = context;
     editor->now_ms = now_ms;
+#if BOARD_INPUT_HAS_WHEEL
+    editor->screen.hold_back = editor->moving;
+#endif
     const Theme *theme = editor->config.theme;
     FooterHint hints[2];
     Rect footer = editor_footer(editor, editor_hints(editor, hints));

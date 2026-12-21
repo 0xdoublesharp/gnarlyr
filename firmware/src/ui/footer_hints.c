@@ -147,15 +147,6 @@ __attribute__((noinline)) static int line_end(const FooterPlan *plan, int first,
     return end;
 }
 
-#if BOARD_INPUT_HAS_WHEEL
-int footer_hints_back_width(const Theme *theme)
-{
-    const Font *font = theme->fonts.small;
-    return text_width(font, i18n_text(STR_SIDE_KEY)) + text_width(font, i18n_text(STR_CHIP_BACK)) +
-           2 * FOOTER_CHIP_PADDING + FOOTER_TURN_WIDTH + FOOTER_CHIP_GAP;
-}
-#endif
-
 static int count_lines(const FooterPlan *plan, int width)
 {
     int lines = 0;
@@ -289,12 +280,6 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
     int width = run->area.width - 2 * run->inset;
     draw.grid = FOOTER_GRID && !plan.stacked && hints.align == FOOTER_ALIGN_START &&
                 count_lines(&plan, width) > 1;
-#if BOARD_INPUT_HAS_WHEEL
-    if (hints.align == FOOTER_ALIGN_HEADER &&
-        (plan.cells[0].width > width || run->line < font_height)) {
-        return;
-    }
-#endif
     int high = (plan.stacked ? 2 : 1) * font_height;
     int left = run->area.x + run->inset;
     for (int first = 0, y = run->area.y; first < plan.count; y += run->line) {
@@ -317,16 +302,13 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
         return;
     }
     const ThemeColors *colors = &theme->colors;
-    bool header = BOARD_INPUT_HAS_WHEEL && hints.align == FOOTER_ALIGN_HEADER;
-    if (!header) {
-        canvas_fill_rect(canvas, area, colors->header_background);
-        canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, 1}, colors->divider);
-    }
+    canvas_fill_rect(canvas, area, colors->header_background);
+    canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, 1}, colors->divider);
     Color text = color_blend(colors->header_background, colors->header_text, FOOTER_VERB_ALPHA);
     Color border = color_blend(colors->header_background, colors->header_text, FOOTER_BORDER_ALPHA);
     FooterInk ink = {text, border};
-    FooterRun run = {theme->fonts.small, area, header ? 0 : theme->metrics.padding,
-                     header ? area.height : line_height(theme, theme_is_portrait(theme)), ink};
+    FooterRun run = {theme->fonts.small, area, theme->metrics.padding,
+                     line_height(theme, theme_is_portrait(theme)), ink};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }
 

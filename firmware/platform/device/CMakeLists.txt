@@ -822,6 +822,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
             standby_frame=extension_standby_frame
+            wheel_control_after=extension_wheel_control_after
+            wheel_control_before=extension_wheel_control_before
+            wheel_control_event=extension_wheel_control_event
+            wheel_control_header=extension_wheel_control_header
+            wheel_header_draw=extension_wheel_header_draw
             wire_motion_draw=extension_wire_motion_draw
             wire_motion_due=extension_wire_motion_due
             wire_motion_end=extension_wire_motion_end

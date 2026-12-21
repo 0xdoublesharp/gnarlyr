@@ -293,7 +293,7 @@ FooterHints parametric_screen_hints(bool adjusting)
 {
     static const FooterHint EDIT_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                             {FOOTER_KEY_PLAY, STR_HINT_KEEP},
-                                            {FOOTER_KEY_BACK, STR_CANCEL}};
+                                            {FOOTER_KEY_CANCEL, STR_CANCEL}};
     static const FooterHint BROWSE_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                               {FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
     const FooterHint *browse = BOARD_COMPACT_DISPLAY ? BROWSE_HINTS + 1 : BROWSE_HINTS;
@@ -456,6 +456,9 @@ static void update(void *context, uint32_t now_ms)
 {
     ParametricScreen *editor = context;
     editor->now_ms = now_ms;
+#if BOARD_INPUT_HAS_WHEEL
+    editor->screen.hold_back = editor->adjusting;
+#endif
     if (!equalizer_plot_current(editor) || editor->response == NULL) {
         response(editor);
     }

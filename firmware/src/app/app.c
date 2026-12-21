@@ -169,6 +169,9 @@ void app_save_session(void)
 
 void app_screen_changed(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    app.back_side = 0;
+#endif
     app_use_screen_key_behaviors();
     debug_loop_screen(app_top_screen()->title, screen_stack_depth(&app.stack));
 }
@@ -410,9 +413,6 @@ static void follow_appearance(void)
     default_theme_set_text_size(&app.theme, shown->text_size);
     default_theme_set_status_bar(&app.theme, shown->status_bar_compact);
     app.theme.hide_hints = !shown->button_hints;
-#if BOARD_INPUT_HAS_WHEEL
-    app.theme.show_back_hint = !shown->hide_back_hint;
-#endif
     app.theme.marquee.once = !shown->everscroll;
     notice_theme.marquee.once = !shown->everscroll;
 }

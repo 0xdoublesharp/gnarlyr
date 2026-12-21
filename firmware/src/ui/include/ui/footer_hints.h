@@ -16,14 +16,14 @@ typedef enum FooterKey {
     FOOTER_KEY_HOLD_BACK,
     FOOTER_KEY_VOL_DOWN,
     FOOTER_KEY_HOLD_VOL_DOWN,
-    FOOTER_KEY_HOLD_POWER
+    FOOTER_KEY_HOLD_POWER,
+    FOOTER_KEY_CANCEL = BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_HOLD_PLAY : FOOTER_KEY_BACK
 } FooterKey;
 
 typedef enum FooterAlign {
     FOOTER_ALIGN_START,
     FOOTER_ALIGN_END,
-    FOOTER_ALIGN_CENTER,
-    FOOTER_ALIGN_HEADER
+    FOOTER_ALIGN_CENTER
 } FooterAlign;
 
 enum {
@@ -54,9 +54,3 @@ int footer_hints_height(const Theme *theme, FooterHints hints);
 Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints);
 void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
-
-#if BOARD_INPUT_HAS_WHEEL
-static const FooterHint FOOTER_BACK = {FOOTER_KEY_BACK, STR_CHIP_BACK};
-
-int footer_hints_back_width(const Theme *theme);
-#endif

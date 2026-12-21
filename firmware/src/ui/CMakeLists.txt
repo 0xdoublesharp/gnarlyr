@@ -22,6 +22,7 @@ add_library(echo_ui STATIC
     status_bar.c
     theme.c
     toast.c
+    wheel_header.c
     wire_figure.c
     wire_motion.c
 )

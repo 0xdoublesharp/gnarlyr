@@ -5,6 +5,7 @@
 #include "hal/system.h"
 #include "screen_modules.h"
 #include "theme_runtime.h"
+#include "wheel_control.h"
 
 #ifdef ECHO_DEVICE_MODULE
 #include "board.h"
@@ -33,6 +34,13 @@ const ExtensionModuleEntry EXTENSION_MODULE_ENTRY = {
 #ifdef ECHO_DEVICE_MODULE
     .forget_time_file = board_wall_time_delete_file,
     .rtc_set = hal_system_rtc_set,
+#endif
+#if BOARD_INPUT_HAS_WHEEL
+    .wheel_header_draw = wheel_header_draw,
+    .wheel_event = wheel_control_event,
+    .wheel_before = wheel_control_before,
+    .wheel_after = wheel_control_after,
+    .wheel_header = wheel_control_header,
 #endif
 #ifdef ECHO_DEBUG_LOOP
     .rtc_read = hal_system_rtc_read,

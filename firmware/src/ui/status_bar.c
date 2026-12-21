@@ -6,6 +6,7 @@
 #include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
+#include "ui/wheel_header.h"
 
 enum {
     COMPACT_BATTERY_TEXT_WIDTH = 47,
@@ -232,6 +233,11 @@ static int slot_width(const Theme *theme, const StatusBarState *state, int slot)
                    : icon +
                          (state->repeat == 1 ? BADGE_GAP + icon_width(ICON_SONG_SMALL, icon) : 0);
     case LOGO_SLOT:
+#if BOARD_INPUT_HAS_WHEEL
+        if (state->back != NULL) {
+            return state->back_width;
+        }
+#endif
         return state->logo ? icon : 0;
     case PLAYBACK_SLOT:
         return state->playback == STATUS_PLAYBACK_PLAYING ? icon : 0;
@@ -291,6 +297,7 @@ typedef struct StatusFit {
     int start;
     int end;
     int remaining;
+    bool level;
 } StatusFit;
 
 typedef struct TitleRoom {
@@ -310,8 +317,16 @@ static TitleRoom title_room(const Theme *theme, const StatusBarState *state)
     int pad = theme->metrics.padding;
     int icon = theme->metrics.status_icon_size;
     int narrow = narrow_icon_width(icon);
+#if BOARD_INPUT_HAS_WHEEL
+    int left = pad + (state->logo ? slot_width(theme, state, LOGO_SLOT) + pad : 0);
+    int right = right_end(theme, state) - pad;
+    if (state->level > 0) {
+        right -= slot_width(theme, state, VOLUME_SLOT) + pad;
+    }
+#else
     int left = pad + (state->logo ? icon + pad : 0);
     int right = right_end(theme, state) - pad;
+#endif
     if (state->locked) {
         right -= narrow + pad;
     }
@@ -363,7 +378,7 @@ static void place(const StatusFit *fit, StatusBarLayout *layout)
             continue;
         }
         Rect *area = &layout->areas[slot];
-        if (index >= 5) {
+        if (index >= 5 || (BOARD_INPUT_HAS_WHEEL && fit->level && slot == VOLUME_SLOT)) {
             right -= gap + area->width;
             area->x = right;
             gap = slot < LOGO_SLOT ? pad : pad >> 1;
@@ -388,6 +403,9 @@ CORE_SEAM void status_bar_layout(const Theme *theme, const StatusBarState *state
 {
     StatusFit fit = {
         .theme = theme, .start = cluster_start(theme, state), .end = right_end(theme, state)};
+#if BOARD_INPUT_HAS_WHEEL
+    fit.level = state->level > 0;
+#endif
     layout->items = state->logo ? STATUS_BAR_LOGO : 0;
     for (int slot = 0; slot < STATUS_BAR_SLOTS; slot++) {
         int height =
@@ -437,34 +455,12 @@ static void draw_shuffle(Canvas *canvas, const Theme *theme, StatusShuffle shuff
                            color});
 }
 
-#if BOARD_INPUT_HAS_WHEEL
-static void draw_dial(Canvas *canvas, const Theme *theme, const StatusBarState *state, Rect area)
-{
-    static const int8_t axis[] = {0, 3, 5, 6, 7, 6, 5, 3, 0, -3, -5, -6, -7, -6, -5, -3};
-    int radius = area.width / 2 - 2;
-    int x = area.x + area.width / 2;
-    int y = area.y + area.height / 2;
-    const ThemeColors *ink = &theme->colors;
-    for (int i = 0; i < 16; i++) {
-        int tick = (state->dial_tick - state->dial_direction * i) & 15;
-        int dx = axis[tick] * radius / 7;
-        int dy = axis[(tick + 12) & 15] * radius / 7;
-        int size = i == 0 ? 3 : (i < 5 || (tick & 3) == 0) ? 2 : 1;
-        Color color = i == 0 ? ink->header_text : i < 5 ? ink->accent : ink->text_tertiary;
-        canvas_fill_rect(canvas, (Rect){x + dx - (size == 3), y + dy - (size == 3), size, size},
-                         color);
-    }
-    canvas_fill_rect(canvas, (Rect){x - 1, y - 1, 3, 3}, ink->accent_alt);
-}
-#endif
-
 static void draw_status_icon(Canvas *canvas, const Theme *theme, const StatusBarState *state,
                              int slot, Rect area)
 {
     Color color = theme->colors.header_text;
 #if BOARD_INPUT_HAS_WHEEL
-    if (slot == LOGO_SLOT && state->dial_direction != 0) {
-        draw_dial(canvas, theme, state, area);
+    if (slot == LOGO_SLOT && (state->back != NULL || state->dial_direction != 0)) {
         return;
     }
 #endif
@@ -539,6 +535,9 @@ CORE_SEAM void status_bar_draw(Canvas *canvas, const Theme *theme, StatusBarStat
             draw_text_slot(canvas, theme, &state, slot, layout.areas[slot]);
         }
     }
+#if BOARD_INPUT_HAS_WHEEL
+    wheel_header_draw(canvas, theme, &state, layout.areas[LOGO_SLOT]);
+#endif
 }
 
 void status_bar_position_text(StringBuilder *builder, StatusQueuePosition position)

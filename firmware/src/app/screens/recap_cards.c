@@ -582,7 +582,8 @@ static void draw_title_card(ListeningScreen *screen, Pane pane)
     draw_figure(screen, pane, figure);
     draw_title_words(screen, pane, words);
     const FooterHint hints[] = {{FOOTER_KEY_VOL, STR_HINT_NEXT}, {FOOTER_KEY_BACK, STR_DONE}};
-    FooterHints footer = {.items = hints, .count = 2, .align = FOOTER_ALIGN_START};
+    FooterHints footer = {
+        .items = hints, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
     footer_hints_draw(pane.canvas, theme, footer_hints_area(theme, pane.area, footer), footer);
 }
 

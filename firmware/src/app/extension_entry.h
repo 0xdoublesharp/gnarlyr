@@ -5,14 +5,17 @@
 
 #include "app/extension.h"
 #include "hal/clock.h"
+#include "hal/input.h"
 #include "hal/system.h"
 #include "playback/listening_log.h"
 #include "standby.h"
 #include "ui/screen.h"
+#include "ui/wheel_header.h"
 #include "ui/wire_figure.h"
 #include "ui/wire_motion.h"
 
 struct AppScreens;
+struct AppState;
 
 typedef struct ExtensionModuleEntry {
     ExtensionModuleHead head;
@@ -36,6 +39,14 @@ typedef struct ExtensionModuleEntry {
     StoreResult (*listening_log_append)(ListeningLog *log, const ListeningPlay *play);
     StoreResult (*listening_log_note)(ListeningLog *log, ListeningEvent event);
     HalRtcRead (*rtc_set)(uint32_t utc_s);
+#if BOARD_INPUT_HAS_WHEEL
+    void (*wheel_header_draw)(Canvas *canvas, const Theme *theme, const StatusBarState *state,
+                              Rect logo);
+    bool (*wheel_event)(struct AppState *state, HalWheelEvent wheel, KeyEvent *event);
+    bool (*wheel_before)(struct AppState *state, KeyEvent *event, uint32_t now_ms);
+    bool (*wheel_after)(struct AppState *state, KeyEvent event);
+    void (*wheel_header)(struct AppState *state, StatusBarState *bar);
+#endif
 #ifdef ECHO_DEBUG_LOOP
     HalRtcRead (*rtc_read)(void);
 #endif

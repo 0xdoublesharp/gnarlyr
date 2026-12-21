@@ -91,6 +91,7 @@ static ScreenAction save(SetClockScreen *editor, uint32_t now_ms)
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     SetClockScreen *editor = context;
+#if !BOARD_INPUT_HAS_WHEEL
     if (event.key == KEY_MENU) {
         if (event.gesture == KEY_GESTURE_PRESS || event.gesture == KEY_GESTURE_LONG_PRESS) {
             editor->field =
@@ -99,7 +100,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         }
         return screen_action_none();
     }
+#endif
     NavigationIntent intent = navigation_from_key(event).intent;
+    if (BOARD_INPUT_HAS_WHEEL && intent == NAVIGATION_SELECT &&
+        editor->field < SET_CLOCK_FIELDS - 1) {
+        editor->field++;
+        return screen_action_none();
+    }
     if (intent == NAVIGATION_SELECT) {
         return save(editor, now_ms);
     }
@@ -171,12 +178,24 @@ static void centered(Canvas *canvas, const Theme *theme, Rect row, const char *t
     label_draw(canvas, style, (Label){label_centered_area(style.font, row, text), text});
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint SET_CLOCK_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_SAVE},
+                                             {FOOTER_KEY_VOL, STR_HINT_CHANGE},
+                                             {FOOTER_KEY_PLAY, STR_HINT_NEXT}};
+#else
 static const FooterHint SET_CLOCK_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                              {FOOTER_KEY_PLAY, STR_HINT_SAVE},
                                              {FOOTER_KEY_MENU, STR_HINT_NEXT},
                                              {FOOTER_KEY_BACK, STR_CANCEL}};
-static const FooterHints SET_CLOCK_FOOTER = {
-    .items = SET_CLOCK_HINTS, .count = 4, .align = FOOTER_ALIGN_END};
+#endif
+
+static FooterHints footer_of(const SetClockScreen *editor)
+{
+    bool more = BOARD_INPUT_HAS_WHEEL && editor->field < SET_CLOCK_FIELDS - 1;
+    return (FooterHints){.items = SET_CLOCK_HINTS + more,
+                         .count = BOARD_INPUT_HAS_WHEEL ? 2 : 4,
+                         .align = FOOTER_ALIGN_END};
+}
 
 static void draw(void *context, Canvas *canvas)
 {
@@ -184,7 +203,8 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = editor->config.theme;
     Rect area = theme_content_area(theme);
     int pad = theme->metrics.padding;
-    Rect hint = footer_hints_area(theme, area, SET_CLOCK_FOOTER);
+    FooterHints footer = footer_of(editor);
+    Rect hint = footer_hints_area(theme, area, footer);
     int row_height = (hint.y - pad - area.y) / 3;
     Rect row = {pad, area.y, area.width - 2 * pad, row_height};
     header_draw(canvas, theme, editor->screen.title);
@@ -196,7 +216,7 @@ static void draw(void *context, Canvas *canvas)
     value_text(editor);
     canvas_fill_rect(canvas, row, theme_selection_fill(theme));
     centered(canvas, theme, row, editor->text);
-    footer_hints_draw(canvas, theme, hint, SET_CLOCK_FOOTER);
+    footer_hints_draw(canvas, theme, hint, footer);
 }
 
 Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
@@ -205,6 +225,9 @@ Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
     editor->screen = (Screen){.title = i18n_text(STR_SET_CLOCK),
                               .context = editor,
                               .hold_volume_keys = true,
+#if BOARD_INPUT_HAS_WHEEL
+                              .hold_back = true,
+#endif
                               .keys = SCREEN_KEYS_ALL,
                               .enter = enter,
                               .handle_key = handle_key,

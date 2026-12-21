@@ -180,13 +180,27 @@ static const char *wheel_value(const void *context)
     return i18n_text(buttons->config.settings->slow_wheel ? STR_OFF : STR_ON);
 }
 
-static ScreenAction toggle_wheel(void *context)
+typedef enum ButtonSwitch {
+    SWITCH_ACCELERATION,
+    SWITCH_FEEDBACK,
+    SWITCH_BACK_HINT,
+    SWITCH_HEADSET_HOLD
+} ButtonSwitch;
+
+static ScreenAction flip(ButtonSettings *buttons, ButtonSwitch which)
 {
-    ButtonSettings *buttons = context;
     Settings next = *buttons->config.settings;
-    next.slow_wheel = !next.slow_wheel;
+    next.slow_wheel ^= which == SWITCH_ACCELERATION;
+    next.hide_wheel_feedback ^= which == SWITCH_FEEDBACK;
+    next.hide_back_hint ^= which == SWITCH_BACK_HINT;
+    next.headset_hold_volume ^= which == SWITCH_HEADSET_HOLD;
     publish(buttons, &next, false);
     return screen_action_none();
+}
+
+static ScreenAction toggle_wheel(void *context)
+{
+    return flip(context, SWITCH_ACCELERATION);
 }
 
 #if BOARD_INPUT_HAS_WHEEL
@@ -198,11 +212,7 @@ static const char *back_hint_value(const void *context)
 
 static ScreenAction toggle_back_hint(void *context)
 {
-    ButtonSettings *buttons = context;
-    Settings next = *buttons->config.settings;
-    next.hide_back_hint = !next.hide_back_hint;
-    publish(buttons, &next, false);
-    return screen_action_none();
+    return flip(context, SWITCH_BACK_HINT);
 }
 
 static const char *feedback_value(const void *context)
@@ -213,11 +223,7 @@ static const char *feedback_value(const void *context)
 
 static ScreenAction toggle_feedback(void *context)
 {
-    ButtonSettings *buttons = context;
-    Settings next = *buttons->config.settings;
-    next.hide_wheel_feedback = !next.hide_wheel_feedback;
-    publish(buttons, &next, false);
-    return screen_action_none();
+    return flip(context, SWITCH_FEEDBACK);
 }
 #endif
 
@@ -230,11 +236,7 @@ static const char *headset_hold_value(const void *context)
 
 static ScreenAction toggle_headset_hold(void *context)
 {
-    ButtonSettings *buttons = context;
-    Settings next = *buttons->config.settings;
-    next.headset_hold_volume = !next.headset_hold_volume;
-    publish(buttons, &next, false);
-    return screen_action_none();
+    return flip(context, SWITCH_HEADSET_HOLD);
 }
 
 static ScreenAction reset(void *context)

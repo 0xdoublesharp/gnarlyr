@@ -112,6 +112,7 @@ add_library(echo_app STATIC
     library_store_open.c
     modules/extension_module.c
     menu_hold.c
+    wheel_control.c
     modules/library_module.c
     modules/settings_module.c
     modules/equalizer_module.c

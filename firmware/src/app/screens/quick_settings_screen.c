@@ -394,11 +394,11 @@ static ScreenAction select_row(void *context, int index)
 static const FooterHint PANEL_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
                                          {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
 static const FooterHints PANEL_FOOTER = {
-    .items = PANEL_HINTS, .count = 2, .align = FOOTER_ALIGN_START};
+    .items = PANEL_HINTS, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
 static const FooterHint OPEN_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_OPEN},
                                         {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
 static const FooterHints OPEN_FOOTER = {
-    .items = OPEN_HINTS, .count = 2, .align = FOOTER_ALIGN_START};
+    .items = OPEN_HINTS, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
 
 static Rect rows_area(const Theme *theme)
 {

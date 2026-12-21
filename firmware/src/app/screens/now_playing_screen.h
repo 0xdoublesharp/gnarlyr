@@ -120,6 +120,9 @@ typedef struct NowPlayingScreen {
     uint32_t disc_hud;
     NowPlayingFeedback feedback;
     uint32_t feedback_started_ms;
+#if BOARD_INPUT_HAS_WHEEL
+    Screen *below;
+#endif
     NowPlayingScrub scrub;
     char title[NOW_PLAYING_TITLE_CAPACITY];
     char artist[NOW_PLAYING_TEXT_CAPACITY];

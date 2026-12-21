@@ -12,6 +12,7 @@
 #include "hal/power.h"
 #include "hal/system.h"
 #include "settings/rocker.h"
+#include "wheel_control.h"
 
 enum {
     LOADER_KEYS = 1u << KEY_POWER | 1u << KEY_VOLUME_UP
@@ -64,7 +65,7 @@ void app_init_key_tracker(void)
 
 void app_update_key_repeat_timing(void)
 {
-    bool fast_list = app.display_on && app_top_screen()->fast_list;
+    bool fast_list = !BOARD_INPUT_HAS_WHEEL && app.display_on && app_top_screen()->fast_list;
     app.keys.config.timing.repeat_delay_ms =
         fast_list ? LIST_REPEAT_DELAY_MS : KEY_CONFIG.timing.repeat_delay_ms;
     app.keys.config.timing.repeat_interval_ms =
@@ -77,7 +78,8 @@ static Key oriented_key(HalKeyTransition transition)
     if (transition.pressed) {
         const Screen *screen = app_top_screen();
         Orientation orientation = app.settings.settings.orientation;
-        bool changes_volume = (bool)(!app.display_on | screen->hold_volume_keys);
+        bool changes_volume =
+            BOARD_INPUT_HAS_WHEEL || (bool)(!app.display_on | screen->hold_volume_keys);
         *swapped = screen->keys != SCREEN_KEYS_TEST &&
                    (changes_volume ? rocker_volume_swapped_in(orientation)
                                    : rocker_swapped_in(orientation));
@@ -318,12 +320,6 @@ static void take_transition(HalKeyTransition transition, bool scripted)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-enum {
-    WHEEL_FAST_MS = 55,
-    WHEEL_BRISK_MS = 95,
-    WHEEL_MAX_STEPS = 16
-};
-
 typedef struct WheelInput {
     KeyEvent pending;
     uint8_t remaining;
@@ -416,8 +412,7 @@ void app_use_screen_key_behaviors(void)
 #if BOARD_INPUT_HAS_WHEEL
         if (app.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
             key == rocker_key(KEY_VOLUME_DOWN,
-                              playback ? rocker_volume_swapped_in(app.settings.settings.orientation)
-                                       : rocker_swapped_in(app.settings.settings.orientation))) {
+                              rocker_volume_swapped_in(app.settings.settings.orientation))) {
             behavior = KEY_BEHAVIOR_TAP_HOLD_REPEAT;
         }
 #endif
@@ -458,6 +453,11 @@ static void dispatch_to_screen(KeyEvent event, uint32_t now_ms)
     }
     Screen *screen = app_top_screen();
     int depth_before = screen_stack_depth(&app.stack);
+#if BOARD_INPUT_HAS_WHEEL
+    if (screen == &app.screens.now_playing.screen) {
+        app.screens.now_playing.below = screen_stack_below_top(&app.stack);
+    }
+#endif
     ScreenAction action = opens_now_playing(screen, event)
                               ? now_playing_action()
                               : screen->handle_key(screen->context, event, now_ms);
@@ -547,58 +547,17 @@ static bool from_wheel(void)
 CORE_COLD static void drain_wheel(void)
 {
     wheel_input.remaining = 0;
+    app.wheel_turn = (WheelTurn){0};
     key_tracker_drop_wheel(&app.keys);
     hal_input_drop_wheel();
 }
 
-CORE_COLD __attribute__((noinline)) static void take_wheel(HalWheelEvent wheel)
+CORE_COLD static void take_wheel(HalWheelEvent wheel)
 {
-    if (!(app.display_on || app.charging) || app.lock.locked || app.lock.combo || app.loader_keys ||
-        wheel.detents == 0 || (wheel.held & (1u << KEY_PLAY)) != 0 ||
-        (wheel.held & (wheel.held - 1u)) != 0) {
-        return;
+    KeyEvent event;
+    if (wheel_control_event(&app, wheel, &event)) {
+        key_tracker_push_wheel(&app.keys, event);
     }
-    Screen *top = app_top_screen();
-    bool testing = top->keys == SCREEN_KEYS_TEST;
-    if (!testing && wheel.held == HAL_WHEEL_NAV) {
-        Key key = rocker_key(KEY_VOLUME_DOWN, app.rocker_swapped[KEY_VOLUME_DOWN]);
-        const KeyState *side = &app.keys.states[key];
-        if (!side->held || side->long_press_sent || side->chord != KEY_CHORD_NONE) {
-            return;
-        }
-        key_tracker_cancel(&app.keys, key);
-    }
-    if (!testing && !app.settings.settings.hide_wheel_feedback) {
-        app.dial_ms = wheel.time_ms;
-        app.dial_tick = (uint8_t)((app.dial_tick + wheel.detents) & 15);
-        app.dial_direction = wheel.detents > 0 ? 1 : -1;
-    }
-    uint8_t held = testing ? 0u : wheel.held;
-    bool forward = wheel.detents > 0;
-    bool accel = !testing && top->fast_list && !app.settings.settings.slow_wheel;
-    int steps = forward ? wheel.detents : -wheel.detents;
-    KeyEvent event = {.key = forward ? KEY_VOLUME_UP : KEY_VOLUME_DOWN,
-                      .gesture = KEY_GESTURE_PRESS};
-    if (held == HAL_WHEEL_NAV) {
-        event.key = forward ? KEY_MENU : KEY_BACK;
-        steps = 1;
-        accel = false;
-    } else if ((held & (1u << KEY_POWER)) != 0 && !app.charging) {
-        key_tracker_cancel(&app.keys, KEY_POWER);
-        accel = top == &app.screens.now_playing.screen;
-        if (accel) {
-            event.chord = KEY_CHORD_BACKGROUND_SEEK;
-        } else {
-            event.key = KEY_BACK;
-            event.gesture = KEY_GESTURE_LONG_PRESS;
-            steps = 1;
-        }
-    }
-    if (accel && wheel.dt_ms > 0 && wheel.dt_ms < WHEEL_BRISK_MS) {
-        steps <<= wheel.dt_ms < WHEEL_FAST_MS ? 2 : 1;
-    }
-    event.repeats = (uint8_t)(steps > WHEEL_MAX_STEPS ? WHEEL_MAX_STEPS : steps);
-    key_tracker_push_wheel(&app.keys, event);
 }
 #endif
 
@@ -630,7 +589,33 @@ bool app_next_input_event(KeyEvent *event)
 #endif
 }
 
-#if !BOARD_INPUT_HAS_WHEEL
+#if BOARD_INPUT_HAS_WHEEL
+static bool side_volume(KeyEvent event, uint32_t now_ms)
+{
+    if (from_wheel() || event.key > KEY_VOLUME_DOWN || event.chord != KEY_CHORD_NONE ||
+        app_top_screen() == &app.screens.now_playing.screen) {
+        return false;
+    }
+    if (!app.usb_chooser_charging) {
+        NowPlayingScreen *playing = &app.screens.now_playing;
+        now_playing_player_command(playing, now_playing_command_for(event), now_ms);
+        playing->feedback = NOW_PLAYING_FEEDBACK_VOLUME;
+        playing->feedback_started_ms = now_ms;
+    }
+    return true;
+}
+
+static void dispatch_with_back(KeyEvent event, uint32_t now_ms)
+{
+    if (!wheel_control_before(&app, &event, now_ms)) {
+        return;
+    }
+    dispatch_to_screen(event, now_ms);
+    if (wheel_control_after(&app, event)) {
+        wheel_input.remaining = 0;
+    }
+}
+#else
 static bool from_wheel(void)
 {
     return false;
@@ -674,8 +659,13 @@ void app_dispatch_key_events(uint32_t now_ms)
             continue;
         } else if (outcome.background) {
             run_player_command(now_playing_command_for(event));
+#if BOARD_INPUT_HAS_WHEEL
+        } else if (!outcome.consumed && !side_volume(event, now_ms)) {
+            dispatch_with_back(event, now_ms);
+#else
         } else if (!outcome.consumed) {
             dispatch_to_screen(event, now_ms);
+#endif
         }
     }
 }

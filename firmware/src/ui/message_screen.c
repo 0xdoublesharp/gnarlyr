@@ -84,7 +84,8 @@ static int balanced_width(const Font *font, const char *text, int width, int *li
 
 void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
-    static const FooterHint close = {FOOTER_KEY_BACK, STR_HINT_CLOSE};
+    static const FooterHint close = {BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_PLAY : FOOTER_KEY_BACK,
+                                     STR_HINT_CLOSE};
     static const FooterHints hints = {.items = &close, .count = 1, .align = FOOTER_ALIGN_CENTER};
     int pad = theme->metrics.padding;
     Rect footer = footer_hints_area(theme, area, hints);
@@ -110,6 +111,9 @@ Rect message_draw_header(Canvas *canvas, const Theme *theme, const char *title)
     Rect content = theme_content_area(theme);
     canvas_fill_rect(canvas, content, theme->colors.background);
     header_draw(canvas, theme, title);
+    if (BOARD_INPUT_HAS_WHEEL) {
+        return content;
+    }
     int size = theme->metrics.status_icon_size;
     Rect mark = {theme->metrics.padding, (content.y - size) / 2, size, size};
     icon_draw(canvas, ICON_LOGO, mark,
@@ -140,6 +144,10 @@ Screen *message_screen_init(MessageScreen *message, MessageConfig config)
         .handle_key = handle_key,
         .update = update,
         .draw = draw,
+#if BOARD_INPUT_HAS_WHEEL
+        .wheel_back = true,
+        .center_back = config.motion == NULL,
+#endif
     };
     return &message->screen;
 }

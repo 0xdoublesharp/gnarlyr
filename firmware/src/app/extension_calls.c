@@ -6,6 +6,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "theme_runtime.h"
+#include "wheel_control.h"
 
 static const ExtensionModuleEntry *extension(void)
 {
@@ -121,3 +122,43 @@ StoreResult listening_log_note(ListeningLog *log, ListeningEvent event)
     const ExtensionModuleEntry *code = extension();
     return code != NULL ? code->listening_log_note(log, event) : STORE_IDLE;
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+void wheel_header_draw(Canvas *canvas, const Theme *theme, const StatusBarState *state, Rect logo)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->wheel_header_draw(canvas, theme, state, logo);
+    }
+}
+
+bool wheel_control_event(AppState *state, HalWheelEvent wheel, KeyEvent *event)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        return code->wheel_event(state, wheel, event);
+    }
+    *event = (KeyEvent){.key = wheel.detents > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, .repeats = 1};
+    return true;
+}
+
+bool wheel_control_before(AppState *state, KeyEvent *event, uint32_t now_ms)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code == NULL || code->wheel_before(state, event, now_ms);
+}
+
+bool wheel_control_after(AppState *state, KeyEvent event)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code != NULL && code->wheel_after(state, event);
+}
+
+void wheel_control_header(AppState *state, StatusBarState *bar)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->wheel_header(state, bar);
+    }
+}
+#endif

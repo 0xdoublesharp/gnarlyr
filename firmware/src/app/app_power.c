@@ -391,7 +391,9 @@ static void follow_charge_keys(uint32_t now_ms)
                                        ((app.settings.settings.power_on_flags & 0x10u) != 0 &&
                                         event.gesture == KEY_GESTURE_PRESS))) {
             app_stop_charging(now_ms);
-        } else if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS) {
+        } else if ((event.key == KEY_MENU ||
+                    (BOARD_INPUT_HAS_WHEEL && event.key == KEY_PLAY && app.display_on)) &&
+                   event.gesture == KEY_GESTURE_PRESS) {
             app_open_usb_modes();
         } else {
             app_light_charge_screen();

@@ -196,9 +196,16 @@ void list_view_init(ListView *view, const ListModel *model, const Theme *theme, 
     view->selected = focusable(view, 0, 1, false);
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+bool list_view_at_edge;
+#endif
+
 void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
 {
     int count = item_count(view);
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = true;
+#endif
     if (count == 0) {
         return;
     }
@@ -207,6 +214,9 @@ void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
     if (target == view->selected) {
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = false;
+#endif
     view->selected = target;
     view->selection_changed_ms = now_ms;
     view->section_shown_until_ms = 0;
@@ -600,7 +610,11 @@ static Row row_at(const ListView *view, int index, Rect area)
     return (Row){.index = index,
                  .area = area,
                  .text = text,
+#if BOARD_INPUT_HAS_WHEEL
+                 .selected = index == view->selected && !view->theme->back_selected,
+#else
                  .selected = index == view->selected,
+#endif
                  .role = role};
 }
 
