@@ -13,6 +13,8 @@ enum {
     ENDPOINT_STATUS = 0x82,
     ENDPOINT_FEATURE = 0x02,
     GET_STATUS = 0,
+    GET_DESCRIPTOR = 6,
+    DEVICE_DESCRIPTOR = 1,
     SET_FEATURE = 3
 };
 
@@ -240,6 +242,7 @@ static void handle_reset(UsbPort *port)
     }
     usb_flush_fifos();
     port->configured = false;
+    port->described = false;
     port->device.configuration = 0;
     if (port->resets < UINT8_MAX) {
         port->resets++;
@@ -417,6 +420,10 @@ static void trace_setup(UsbPort *port, UsbSetup setup, UsbReplyKind kind)
     port->setups.setups[port->setups.seen % HAL_USB_SETUP_TRACE] = (HalUsbSetup){
         setup.request_type, setup.request, (uint8_t)outcome, setup.value, setup.length};
     port->setups.seen++;
+    bool addressed = (read_register(DCFG) & DCFG_ADDRESS_MASK) != 0;
+    if (addressed && setup.request == GET_DESCRIPTOR && setup.value >> 8 != DEVICE_DESCRIPTOR) {
+        port->described = true;
+    }
 }
 
 static bool valid_control_target(const UsbPort *port, UsbSetup setup)

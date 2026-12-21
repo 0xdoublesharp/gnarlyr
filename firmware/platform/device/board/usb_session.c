@@ -241,15 +241,20 @@ static UsbErrors current_errors(void)
 
 static HalUsbSetupTrace fallback_setups;
 
-static void fall_back_to_full_speed(void)
+static void change_speed(bool high)
 {
-    fallback_setups = port->setups;
-    shared->high_speed_failed = true;
-    port->link.high_speed_allowed = false;
+    if (!high) {
+        fallback_setups = port->setups;
+    }
+    shared->high_speed_failed = !high;
+    port->link.high_speed_allowed = high;
     port->configured = false;
+    port->described = false;
+    port->enumerated = false;
+    port->resets = 0;
     port->in_busy = false;
     port->in_left = 0;
-    usb_device_allow_high_speed(&port->device, false);
+    usb_device_allow_high_speed(&port->device, high);
     msc_reset(&msc);
     usb_port_connect(port);
 }
@@ -259,10 +264,12 @@ static void watch_speed(uint32_t now)
     if (port->enumerated) {
         usb_fallback_enumerated(&fallback, now);
     }
-    UsbFallbackSigns signs = {
-        .configured = port->configured, .resets = port->resets, .commands = msc.stats.commands};
+    UsbFallbackSigns signs = {.configured = port->configured,
+                              .described = port->described,
+                              .resets = port->resets,
+                              .commands = msc.stats.commands};
     if (usb_fallback_due(&fallback, signs, now)) {
-        fall_back_to_full_speed();
+        change_speed(!fallback.fell_back);
     }
 }
 

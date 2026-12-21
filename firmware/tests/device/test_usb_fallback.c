@@ -111,6 +111,53 @@ static void resets_never_override_a_working_or_full_speed_session(void)
     CHECK(!usb_fallback_due(&fallback, signs, USB_FALLBACK_MS));
 }
 
+static const UsbFallbackSigns ASKING = {.described = true, .resets = 2};
+
+static void a_host_that_waits_for_its_user_keeps_high_speed(void)
+{
+    UsbFallback fallback = enumerated_at(0);
+    for (uint32_t now_ms = 0; now_ms <= 30 * USB_FALLBACK_MS; now_ms += 500) {
+        CHECK(!usb_fallback_due(&fallback, ASKING, now_ms));
+    }
+    UsbFallbackSigns allowed = CONFIGURED_ONLY;
+    CHECK(!usb_fallback_due(&fallback, allowed, 31 * USB_FALLBACK_MS - 1));
+    CHECK(usb_fallback_due(&fallback, allowed, 31 * USB_FALLBACK_MS));
+    CHECK_EQUAL(USB_FALLBACK_FEW_COMMANDS, fallback.cause);
+}
+
+static void a_host_that_keeps_resetting_after_reading_the_descriptors_falls_back(void)
+{
+    UsbFallback fallback = enumerated_at(0);
+    UsbFallbackSigns signs = ASKING;
+    signs.resets = USB_FALLBACK_RESETS;
+    CHECK(!usb_fallback_due(&fallback, signs, USB_FALLBACK_MS - 1));
+    CHECK(usb_fallback_due(&fallback, signs, USB_FALLBACK_MS));
+}
+
+static void high_speed_returns_once_when_full_speed_gets_no_answer_either(void)
+{
+    UsbFallback fallback = enumerated_at(0);
+    CHECK(usb_fallback_due(&fallback, SILENT, USB_FALLBACK_MS));
+    CHECK(fallback.fell_back);
+    usb_fallback_enumerated(&fallback, 2 * USB_FALLBACK_MS);
+    CHECK(!usb_fallback_due(&fallback, SILENT, 3 * USB_FALLBACK_MS - 1));
+    CHECK(usb_fallback_due(&fallback, SILENT, 3 * USB_FALLBACK_MS));
+    CHECK(!fallback.fell_back);
+    usb_fallback_enumerated(&fallback, 4 * USB_FALLBACK_MS);
+    CHECK(!usb_fallback_due(&fallback, SILENT, 9 * USB_FALLBACK_MS));
+}
+
+static void full_speed_stays_when_the_host_answers_there(void)
+{
+    UsbFallback fallback = enumerated_at(0);
+    CHECK(usb_fallback_due(&fallback, SILENT, USB_FALLBACK_MS));
+    usb_fallback_enumerated(&fallback, USB_FALLBACK_MS);
+    CHECK(!usb_fallback_due(&fallback, ASKING, 5 * USB_FALLBACK_MS));
+    CHECK(!usb_fallback_due(&fallback, CONFIGURED_ONLY, 7 * USB_FALLBACK_MS));
+    CHECK(!usb_fallback_due(&fallback, SILENT, 9 * USB_FALLBACK_MS));
+    CHECK(fallback.fell_back);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -125,6 +172,10 @@ int main(void)
         TEST_CASE(a_host_that_only_resets_falls_back_once_at_the_sixth_reset),
         TEST_CASE(resets_after_enumeration_keep_the_ten_second_timeout),
         TEST_CASE(resets_never_override_a_working_or_full_speed_session),
+        TEST_CASE(a_host_that_waits_for_its_user_keeps_high_speed),
+        TEST_CASE(a_host_that_keeps_resetting_after_reading_the_descriptors_falls_back),
+        TEST_CASE(high_speed_returns_once_when_full_speed_gets_no_answer_either),
+        TEST_CASE(full_speed_stays_when_the_host_answers_there),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
