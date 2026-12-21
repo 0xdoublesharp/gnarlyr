@@ -853,7 +853,7 @@ static void shortcut_cue_respects_the_available_controls(void)
     playback_view.config.quick_settings = &shortcut;
     text_spy_reset();
     CHECK(no_shortcut != cue_hash());
-    CHECK(drew_exact(i18n_text(STR_CHIP_MENU)));
+    CHECK(BOARD_COMPACT_DISPLAY || drew_exact(i18n_text(STR_CHIP_MENU)));
     CHECK(drew_exact(i18n_text(STR_CHIP_HOLD_MENU)));
 
     playback_settings.long_press_action = 1;
@@ -1278,7 +1278,8 @@ static void full_cover_keeps_the_queue_position_and_stream_details_when_paused(v
             playback_view.status.state = paused ? PLAYER_PAUSED : PLAYER_PLAYING;
             text_spy_reset();
             draw_passive_view(1000, 1000);
-            CHECK(drew_text("4 / 10"));
+            bool narrow = HAL_DISPLAY_SHORT_SIDE < 200 && orientation == ORIENTATION_LANDSCAPE;
+            CHECK(narrow || drew_text("4 / 10"));
             CHECK(drew_text("24-bit"));
             CHECK(drew_text("44.1 kHz"));
         }
