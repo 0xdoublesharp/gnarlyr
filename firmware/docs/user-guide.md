@@ -229,14 +229,19 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Control | Action |
 |---|---|
-| **Rotate wheel** | Scroll lists, adjust volume on Now Playing / USB DAC, navigate the open DAC menu, or cycle USB storage stats |
+| **Rotate wheel** | Scroll lists, adjust volume on Now Playing / USB DAC, navigate the open DAC menu, or change the USB storage page (two clicks) |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions or to toggle the USB DAC menu |
+| **Side Vol+ / Vol−** | Volume everywhere, including menus; hold to repeat |
+| **Back in the header** | Turn up one click from the first row, then press Center |
+| **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row |
 | **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, USB chooser on charge screen, or DAC menu) |
-| **Hold Vol− + CCW** | **Back** (or close DAC menu / cycle DAC detail pages) |
+| **Hold Vol− + CCW** | **Back** shortcut (or close DAC menu / cycle DAC detail pages) |
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
 | **Hold Side Vol−** | Request safe eject in USB storage mode |
 
-Press the physical **Vol−** side button and turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back hint, wheel indicator and acceleration on or off separately (turning **Settings → Display & text → Button hints** off also hides the header Back hint). Hold **Center + Power** for one second to lock or unlock.
+The DAP Neo starts in portrait with the wheel below the screen. Change it in **Settings → Display & text → Orientation**.
+
+One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
 
 Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 
