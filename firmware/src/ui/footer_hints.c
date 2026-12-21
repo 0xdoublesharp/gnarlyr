@@ -96,11 +96,12 @@ static void draw_turn(Canvas *canvas, Rect box, FooterKey key, Color ink)
         {0x1f0, 0x7fc, 0xe0e, 0xc06, 0x1803, 0x18e3, 0x18e3, 0x18e3, 0x1803, 0xc06, 0xe0e, 0x7fc,
          0x1f0},
         {0, 0xe0, 0x1c0, 0x380, 0x700, 0xfff, 0x1fff, 0xfff, 0x700, 0x380, 0x1c0, 0xe0, 0}};
-    int x = box.x + box.width - 43;
-    int y = box.y + (box.height - 13) / 2;
+    static const int8_t offsets[] = {0, 12, FOOTER_TURN_WIDTH - 13};
+    int x = box.x + box.width - FOOTER_TURN_WIDTH;
+    int y = box.y + (box.height - 12) / 2;
     for (int index = 0; index < 3; index++) {
-        icon_draw_mask(canvas, (IconMask){x + 15 * index, y, key == FOOTER_KEY_BACK}, glyphs[index],
-                       ink);
+        icon_draw_mask(canvas, (IconMask){x + offsets[index], y, key == FOOTER_KEY_BACK},
+                       glyphs[index], ink);
     }
 }
 #endif
@@ -145,6 +146,15 @@ __attribute__((noinline)) static int line_end(const FooterPlan *plan, int first,
     return end;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+int footer_hints_cell_width(const Theme *theme, FooterHint hint)
+{
+    FooterPlan plan = {.count = 1};
+    measure(theme->fonts.small, &hint, theme->metrics.padding, &plan);
+    return plan.cells[0].width;
+}
+#endif
+
 static int count_lines(const FooterPlan *plan, int width)
 {
     int lines = 0;
@@ -181,6 +191,17 @@ Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints)
     return (Rect){content.x, content.y + content.height - height, content.width, height};
 }
 
+static void draw_chip(const FooterDraw *draw, Rect box)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    if (draw->hints.align == FOOTER_ALIGN_HEADER) {
+        box.y += 2;
+        box.height -= 3;
+    }
+#endif
+    canvas_outline_rect(draw->canvas, box, draw->run->ink.verb);
+}
+
 __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cell, int index)
 {
     const FooterRun *run = draw->run;
@@ -197,7 +218,7 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
         words = (Rect){cell.x + max_of(0, (cell.width - size.verb) / 2), cell.y + high, cell.width,
                        high};
     }
-    canvas_outline_rect(draw->canvas, box, run->ink.verb);
+    draw_chip(draw, box);
     label_draw_serviced(draw->canvas, style, (Label){words, i18n_text((StringId)hint->verb)},
                         draw->hints.service);
     if (draw->hints.service != NULL) {

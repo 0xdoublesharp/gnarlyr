@@ -10613,9 +10613,21 @@ static void menu_moves_between_date_and_time_fields_with_a_track_loaded(void)
     CHECK_EQUAL(1767229260u, fake_hal_rtc_written());
 }
 
-static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
+static void start_app_without_back_hint(void)
 {
     start_app_with_library();
+    SettingsStore saved;
+    settings_store_load(&saved);
+    saved.settings.hide_back_hint = true;
+    CHECK(settings_store_save(&saved));
+    app_reset_for_test();
+    restart_app();
+    wait_ms(800);
+}
+
+static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
+{
+    start_app_without_back_hint();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY, .millivolts = 4000});
     fake_hal_set_rtc_answer((HalRtcRead){.status = HAL_RTC_OK});
     open_setting(SETTINGS_DATE_TIME_INDEX);
@@ -10633,7 +10645,7 @@ static void saving_date_and_time_refreshes_the_status_bar_without_restarting(voi
 
 static void the_clock_format_choice_is_saved_and_about_stays_last(void)
 {
-    start_app_with_library();
+    start_app_without_back_hint();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY});
     fake_hal_set_wall(1794390060u, 0);
     open_setting(SETTINGS_CLOCK_FORMAT_INDEX);

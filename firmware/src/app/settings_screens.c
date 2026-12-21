@@ -1491,9 +1491,6 @@ static ScreenAction open_group(void *context)
                          .theme = screens->theme,
                          .detail_below = true};
     Screen *menu = menu_screen_init(&screens->group_menu, config);
-#if BOARD_INPUT_HAS_WHEEL
-    menu->back_footer = true;
-#endif
     menu->rests = true;
     return screen_action_push(menu);
 }

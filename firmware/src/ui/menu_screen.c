@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/list_navigation.h"
 
@@ -100,26 +99,13 @@ static ScreenAction select_and_measure(void *context, int index)
     return action;
 }
 
-static Rect list_content(const MenuScreen *menu, Canvas *canvas)
-{
-    const Theme *theme = menu->config.theme;
-    Rect content = theme_content_area(theme);
-#if BOARD_INPUT_HAS_WHEEL
-    if (menu->screen.back_footer) {
-        footer_hints_back_list(canvas, theme, &content);
-    }
-#else
-    (void)canvas;
-#endif
-    return content;
-}
-
 static void fit_list(MenuScreen *menu)
 {
-    int available = list_content(menu, NULL).height;
-    int rows = list_view_rows_in(&menu->list, available);
+    const Theme *theme = menu->config.theme;
+    int rows = list_view_rows_in(&menu->list, theme_content_area(theme).height);
     if (panel_below(menu)) {
-        int room = list_view_rows_in(&menu->list, available - menu->config.panel.min_height);
+        int room = list_view_rows_in(&menu->list, theme_content_area(theme).height -
+                                                      menu->config.panel.min_height);
         int count = item_count(menu);
         rows = count < room ? count : room;
     }
@@ -158,7 +144,7 @@ void menu_screen_draw(void *context, Canvas *canvas)
     const MenuScreen *menu = context;
     const Theme *theme = menu->config.theme;
     const MenuPanel *panel = &menu->config.panel;
-    Rect content = list_content(menu, canvas);
+    Rect content = theme_content_area(theme);
     header_draw(canvas, theme, menu->screen.untitled_header ? NULL : menu->config.title);
     if (panel->width <= 0 || panel->draw == NULL) {
         list_view_draw(&menu->list, canvas, content, menu->now_ms);
