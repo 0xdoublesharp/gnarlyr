@@ -3,6 +3,7 @@ add_library(echo_library STATIC
     block_cache.c
     covers.c
     lyrics.c
+    lyrics_embed.c
     favorites.c
     favorites_decode.c
     library.c

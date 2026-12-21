@@ -341,6 +341,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
     src/app/screens/lyrics_screen.c
     src/library/lyrics.c
+    src/library/lyrics_embed.c
     src/app/screens/card_format_screen.c
     platform/device/board/card_format.c
     platform/device/board/card_info.c

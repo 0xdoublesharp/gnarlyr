@@ -8,6 +8,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "library/lyrics.h"
+#include "library/lyrics_embed.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
@@ -32,31 +33,50 @@ static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t le
     return read;
 }
 
-static bool sidecar_path(LyricsScreen *screen, uint16_t track)
+static bool read_track_path(LyricsScreen *screen, uint16_t track)
 {
     LibraryTrack record;
-    screen->path[0] = '/';
+    work->track_path[0] = '/';
     if (!library_read_track(screen->config.library, track, &record) ||
-        !library_read_string(screen->config.library, record.path, screen->path + 1,
-                             sizeof screen->path - 1)) {
+        !library_read_string(screen->config.library, record.path, work->track_path + 1,
+                             sizeof work->track_path - 1)) {
         return false;
     }
+    screen->cue_start_ms = record.start_ms;
+    return true;
+}
+
+static bool build_sidecar_path(char *path, size_t capacity, const char *track)
+{
     size_t end = 0;
     size_t dot = 0;
-    while (screen->path[end] != '\0') {
-        dot = screen->path[end] == '/' ? 0 : screen->path[end] == '.' ? end : dot;
+    while (track[end] != '\0') {
+        if (end + 1 >= capacity) {
+            return false;
+        }
+        path[end] = track[end];
+        dot = track[end] == '/' ? 0 : track[end] == '.' ? end : dot;
         end++;
     }
     end = dot != 0 ? dot : end;
-    if (end + 5 > sizeof screen->path) {
+    if (end + 5 > capacity) {
         return false;
     }
     static const char EXTENSION[] = ".lrc";
     for (size_t index = 0; index < sizeof EXTENSION; index++) {
-        screen->path[end + index] = EXTENSION[index];
+        path[end + index] = EXTENSION[index];
     }
-    screen->cue_start_ms = record.start_ms;
     return true;
+}
+
+static void copy_path(char *dst, const char *src, size_t capacity)
+{
+    size_t index = 0;
+    while (index + 1 < capacity && src[index] != '\0') {
+        dst[index] = src[index];
+        index++;
+    }
+    dst[index] = '\0';
 }
 
 static bool open_sidecar(LyricsScreen *screen, HalFile *file)
@@ -81,6 +101,40 @@ static bool open_sidecar(LyricsScreen *screen, HalFile *file)
 #endif
 }
 
+static bool try_sidecar(LyricsScreen *screen)
+{
+    HalFile file;
+    if (!build_sidecar_path(screen->path, sizeof screen->path, work->track_path) ||
+        !open_sidecar(screen, &file)) {
+        return false;
+    }
+    bool parsed = lyrics_parse(&work->index, (ByteSource){read_lyrics, &file}, file.size);
+    hal_file_close(&file);
+    if (!parsed || work->index.count == 0) {
+        work->index = (LyricsIndex){0};
+        return false;
+    }
+    work->embed = (LyricsEmbedSource){.kind = LYRICS_SOURCE_SIDECAR};
+    return true;
+}
+
+static bool try_embedded(LyricsScreen *screen)
+{
+    HalFile file;
+    copy_path(screen->path, work->track_path, sizeof screen->path);
+    if (!hal_file_open(&file, screen->path)) {
+        return false;
+    }
+    bool parsed =
+        lyrics_embed_parse(&work->index, &work->embed, (ByteSource){read_lyrics, &file}, file.size);
+    hal_file_close(&file);
+    if (!parsed || work->index.count == 0) {
+        work->index = (LyricsIndex){0};
+        return false;
+    }
+    return true;
+}
+
 static void load(LyricsScreen *screen, PlayerStatus status)
 {
     *work = (LyricsWork){.center = -2};
@@ -90,12 +144,24 @@ static void load(LyricsScreen *screen, PlayerStatus status)
     screen->token = screen->config.player->current_token;
     screen->scroll = 0;
     screen->screen.redraw = true;
-    HalFile file;
-    if (!status.has_track || !sidecar_path(screen, status.track) || !open_sidecar(screen, &file)) {
+    if (!status.has_track || !read_track_path(screen, status.track)) {
         return;
     }
-    work->ready = lyrics_parse(&work->index, (ByteSource){read_lyrics, &file}, file.size);
-    hal_file_close(&file);
+    work->ready = try_sidecar(screen) || try_embedded(screen);
+}
+
+static void fill_visible_lines(ByteSource source, int center)
+{
+    for (int index = 0; index < LYRICS_VISIBLE_LINES; index++) {
+        int line = center + index - 1;
+        if (line >= 0 && line < work->index.count) {
+            if (!lyrics_text(source, &work->index.lines[line], work->lines[index],
+                             LYRICS_LINE_BYTES)) {
+                work->ready = false;
+                break;
+            }
+        }
+    }
 }
 
 static void cache_lines(LyricsScreen *screen, int center, bool timed)
@@ -107,20 +173,14 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
     work->timed = timed;
     screen->screen.redraw = true;
     HalFile file;
-    if (!open_sidecar(screen, &file)) {
+    if (!hal_file_open(&file, screen->path)) {
         work->ready = false;
         return;
     }
-    for (int index = 0; index < LYRICS_VISIBLE_LINES; index++) {
-        int line = center + index - 1;
-        if (line >= 0 && line < work->index.count) {
-            if (!lyrics_text((ByteSource){read_lyrics, &file}, &work->index.lines[line],
-                             work->lines[index], LYRICS_LINE_BYTES)) {
-                work->ready = false;
-                break;
-            }
-        }
-    }
+    LyricsEmbedReader reader;
+    ByteSource source =
+        lyrics_embed_open(&reader, &work->embed, (ByteSource){read_lyrics, &file}, file.size);
+    fill_visible_lines(source, center);
     hal_file_close(&file);
 }
 

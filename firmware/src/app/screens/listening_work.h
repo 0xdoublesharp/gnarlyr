@@ -6,11 +6,13 @@
 #include "core/i18n.h"
 #include "hal/storage.h"
 #include "library/lyrics.h"
+#include "library/lyrics_embed.h"
 #include "listening_search.h"
 #include "playback/listening_export.h"
 #include "playback/listening_recap.h"
 #include "playback/listening_stats.h"
 #include "playback/moments.h"
+#include "player.h"
 #include "screens/smart_list_work.h"
 #include "theme_picker.h"
 #include "ui/wire_motion.h"
@@ -66,6 +68,8 @@ typedef struct RecapWork {
 
 typedef struct LyricsWork {
     LyricsIndex index;
+    LyricsEmbedSource embed;
+    char track_path[PLAYER_PATH_CAPACITY];
     char lines[LYRICS_VISIBLE_LINES][LYRICS_LINE_BYTES];
     int center;
     bool timed;
