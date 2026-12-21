@@ -12,7 +12,8 @@
 
 enum {
     GLYPHS = 100,
-    FIRST_CODEPOINT = 0x4E00,
+    FIRST_CODEPOINT = 0x1200,
+    HAN_CODEPOINT = 0x4E00,
     LARGE_GLYPHS = FONT_PACK_DIRECTORY_ENTRIES * FONT_PACK_ENTRIES_PER_SECTOR + 200,
     PACK_CAPACITY = 200000,
     MEMORY_BYTES = 16384
@@ -511,6 +512,28 @@ static void a_missing_glyph_is_read_from_the_cjk_fallback_face(void)
     PACKED_FONT.pack_face = 1;
     const Glyph *glyph = font_find_glyph(&PACKED_FONT, codepoint_of(2));
     CHECK(glyph != NULL && glyph->codepoint == codepoint_of(2));
+}
+
+static uint32_t text_face_reads;
+
+static bool read_wide_text_face(void *context, uint32_t face, uint32_t offset, void *buffer,
+                                uint32_t length)
+{
+    text_face_reads += face == 0;
+    return (face == 0 || face == 7) && read_pack(context, 0, offset, buffer, length);
+}
+
+static void a_fallback_only_character_never_searches_the_text_face(void)
+{
+    build_face((TestGlyphFace){GLYPHS, HAN_CODEPOINT, 2, 0, 0});
+    font_pack_detach_extra();
+    font_pack_attach((FontPackReader){read_wide_text_face, NULL}, memory, sizeof memory);
+    PACKED_FONT = TINY_FONT;
+    PACKED_FONT.pack_face = 1;
+    text_face_reads = 0;
+    const Glyph *glyph = font_find_glyph(&PACKED_FONT, HAN_CODEPOINT + 4);
+    CHECK(glyph != NULL && glyph == font_pack_find(7, HAN_CODEPOINT + 4));
+    CHECK_EQUAL(0, text_face_reads);
 }
 
 static uint32_t first_fallback_face;
@@ -1129,6 +1152,7 @@ int main(void)
         TEST_CASE(a_font_reads_the_face_it_names),
         TEST_CASE(a_font_without_a_pack_face_ignores_packs),
         TEST_CASE(a_missing_glyph_is_read_from_the_cjk_fallback_face),
+        TEST_CASE(a_fallback_only_character_never_searches_the_text_face),
         TEST_CASE(japanese_language_codes_try_the_japanese_face_before_chinese),
         TEST_CASE(a_cjk_marquee_keeps_glyphs_and_failed_face_lookups_warm),
         TEST_CASE(extra_faces_come_from_the_container),

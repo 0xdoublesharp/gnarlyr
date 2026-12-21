@@ -13,7 +13,8 @@ enum {
     BASE_FACES = 7,
     CHINESE_FACES = 7,
     JAPANESE_FACES = 14,
-    EXTRA_FACES = FONT_PACK_IMAGE_FACES
+    EXTRA_FACES = FONT_PACK_IMAGE_FACES,
+    CJK_FIRST = 0x2E80
 };
 
 static const Glyph *search(const Font *font, uint32_t codepoint)
@@ -48,9 +49,15 @@ static const Glyph *language_face_glyph(uint32_t face, uint32_t codepoint)
     return glyph;
 }
 
+static bool only_in_fallback_faces(uint32_t face, uint32_t codepoint)
+{
+    return face < BASE_FACES && codepoint >= CJK_FIRST && codepoint < FONT_SPEAKER_ALIAS;
+}
+
 static const Glyph *pack_glyph(uint32_t face, uint32_t codepoint)
 {
-    const Glyph *glyph = font_pack_find(face, codepoint);
+    const Glyph *glyph =
+        only_in_fallback_faces(face, codepoint) ? NULL : font_pack_find(face, codepoint);
     if (glyph == NULL && face < BASE_FACES) {
         glyph = font_pack_find(face + EXTRA_FACES, codepoint);
         if (glyph == NULL) {
