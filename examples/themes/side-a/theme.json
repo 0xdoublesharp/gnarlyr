@@ -2,7 +2,7 @@
   "id": "b78f54dc-b8dd-43d6-9d2d-e71ec9d47121",
   "name": "Side A",
   "author": "Doublesharp",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
