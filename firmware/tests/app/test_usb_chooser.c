@@ -1452,9 +1452,54 @@ static void compact_choosers_draw_no_hint_band(void)
     }
 }
 
+static const MenuItem *power_battery_care_row(void)
+{
+    MenuItem *group = &screens.groups[SETTINGS_GROUP_POWER];
+    (void)group->select(group->context);
+    for (int index = 0; index < screens.group_menu.config.item_count; index++) {
+        const MenuItem *item = &screens.group_menu.config.items[index];
+        if (item->label == i18n_text(STR_PLUG_CARE_80)) {
+            return item;
+        }
+    }
+    return NULL;
+}
+
+static void power_menu_links_battery_care_and_syncs_with_when_plugged_in(void)
+{
+    start(ON_A_CABLE);
+    const MenuItem *row = power_battery_care_row();
+    if (!BOARD_POWER_HAS_USB_SUPPLY_CONTROL) {
+        CHECK(row == NULL);
+        return;
+    }
+    CHECK(row != NULL && !row->opens);
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK_EQUAL(PLUG_CARE_80, store.settings.battery_care);
+    CHECK_EQUAL(PLUG_CARE_80, fake_hal_battery_care_mode());
+    CHECK_EQUAL(PLUG_MODE_CHARGE_80, plug_mode_saved(&store.settings));
+    CHECK_EQUAL(PLUG_MODE_CHARGE_80, saved_after_a_restart());
+    CHECK(strcmp(i18n_text(STR_ON), row->value(row->context)) == 0);
+    Screen *plugged = when_plugged_in();
+    CHECK_EQUAL(PLUG_MODE_CHARGE_80, plug_chooser_mode(&screens.plug, screens.plug.choices.marked));
+    press(plugged, KEY_VOLUME_UP, 10);
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(plugged, KEY_PLAY, 20).type);
+    CHECK_EQUAL(PLUG_MODE_ASK, plug_mode_saved(&store.settings));
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+    save_battery_care();
+    CHECK(strcmp(i18n_text(STR_ON), row->value(row->context)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, row->select(row->context).type);
+    CHECK_EQUAL(PLUG_CARE_FULL, store.settings.battery_care);
+    CHECK_EQUAL(PLUG_CARE_FULL, fake_hal_battery_care_mode());
+    CHECK_EQUAL(PLUG_MODE_CHARGE, plug_mode_saved(&store.settings));
+    CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(power_menu_links_battery_care_and_syncs_with_when_plugged_in),
         TEST_CASE(compact_choosers_show_more_whole_rows_at_every_size),
         TEST_CASE(compact_choosers_draw_no_hint_band),
         TEST_CASE(a_one_line_explanation_scrolls_to_show_the_rest),

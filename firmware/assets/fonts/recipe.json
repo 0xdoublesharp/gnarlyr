@@ -272,6 +272,166 @@
         "size": 260244,
         "font_number": 0
       }
+    },
+    {
+      "name": "devanagari",
+      "release": "NotoSansDevanagari-v2.004",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          2304,
+          2431
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansDevanagari-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-Regular.ttf",
+        "sha256": "dc0eb899c5852c819bfb30482e6f2ee1e44a4c8cd28f6622a2d4561bf1e3e444",
+        "size": 234540,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansDevanagari-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansDevanagari/hinted/ttf/NotoSansDevanagari-SemiBold.ttf",
+        "sha256": "4a25f64488a9696e25d3c2fdb1809fc9d9bf47d4787b2540221f2808f8354d66",
+        "size": 239084,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "bengali",
+      "release": "NotoSansBengali-v2.003",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "ranges": [
+        [
+          2432,
+          2559
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansBengali-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansBengali/hinted/ttf/NotoSansBengali-Regular.ttf",
+        "sha256": "9f8b4dd091f19b111d24ea18daae81bea8684cc67de17ea1acd797e144bf20ba",
+        "size": 203696,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansBengali-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansBengali/hinted/ttf/NotoSansBengali-SemiBold.ttf",
+        "sha256": "09233fef319c2e3d066444fe7d437d76fd8188027e835bb8995934fb66471acf",
+        "size": 209608,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "tamil",
+      "release": "NotoSansTamil-v2.004",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "max_size": 18,
+      "ranges": [
+        [
+          2944,
+          3071
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansTamil-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansTamil/hinted/ttf/NotoSansTamil-Regular.ttf",
+        "sha256": "3c0a186feb3c63c7f6d63e1511dcdc144e745ae09b98e217c83f3e317974f6f9",
+        "size": 73992,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansTamil-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansTamil/hinted/ttf/NotoSansTamil-SemiBold.ttf",
+        "sha256": "1a56ae4581b0d98c553f8fdf84e94c5a93ca51fb20fde31967cd91e62057ff5f",
+        "size": 78788,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "khmer",
+      "release": "NotoSansKhmer-v2.003",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "max_size": 22,
+      "ranges": [
+        [
+          6016,
+          6143
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansKhmer-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansKhmer/hinted/ttf/NotoSansKhmer-Regular.ttf",
+        "sha256": "fd551f36b803c4a30f748e2131f451c8e18fa101c3dcaa8f12585b99974b0b6b",
+        "size": 114556,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansKhmer-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansKhmer/hinted/ttf/NotoSansKhmer-SemiBold.ttf",
+        "sha256": "10cf6820c8ba2f21e6d864382e67299f3ffb21430d35f56e5a2cbb77fb44a183",
+        "size": 112728,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "myanmar",
+      "release": "NotoSansMyanmar-v2.107",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "max_size": 22,
+      "ranges": [
+        [
+          4096,
+          4255
+        ]
+      ],
+      "regular": {
+        "file": "NotoSansMyanmar-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansMyanmar/hinted/ttf/NotoSansMyanmar-Regular.ttf",
+        "sha256": "fafce4db400bc0b214907ccdbfb0ad2f18a57bfefd08c8a571830b84088cf2fc",
+        "size": 195088,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSansMyanmar-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSansMyanmar/hinted/ttf/NotoSansMyanmar-SemiBold.ttf",
+        "sha256": "295f7853785f969547869202f634d8935cd857ad4c55f427a4ac3abda0adce87",
+        "size": 200188,
+        "font_number": 0
+      }
+    },
+    {
+      "name": "tibetan",
+      "release": "NotoSerifTibetan-v2.103",
+      "commit": "6da9d59fd18f429cb8dbfa87e87669204f77ddab",
+      "license": "OFL-1.1",
+      "max_size": 22,
+      "ranges": [
+        [
+          3840,
+          4095
+        ]
+      ],
+      "regular": {
+        "file": "NotoSerifTibetan-Regular.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSerifTibetan/hinted/ttf/NotoSerifTibetan-Regular.ttf",
+        "sha256": "ee97bf3dc56e813651db734c9f35f8f1d41e7e31acf5f7d893e64ad22b292446",
+        "size": 609688,
+        "font_number": 0
+      },
+      "bold": {
+        "file": "NotoSerifTibetan-SemiBold.ttf",
+        "url": "https://raw.githubusercontent.com/notofonts/notofonts.github.io/6da9d59fd18f429cb8dbfa87e87669204f77ddab/fonts/NotoSerifTibetan/hinted/ttf/NotoSerifTibetan-SemiBold.ttf",
+        "sha256": "4a3b38d0435b6611ad7ed4b60e417eb8f73d19e23440046279a1af3df15d4845",
+        "size": 605976,
+        "font_number": 0
+      }
     }
   ],
   "styles": {
@@ -371,6 +531,39 @@
     [1536, 1539],
     [1541, 1564],
     [1566, 1791],
+    [2304, 2435],
+    [2437, 2444],
+    [2447, 2448],
+    [2451, 2472],
+    [2474, 2480],
+    [2482, 2482],
+    [2486, 2489],
+    [2492, 2500],
+    [2503, 2504],
+    [2507, 2510],
+    [2519, 2519],
+    [2524, 2525],
+    [2527, 2531],
+    [2534, 2558],
+    [2946, 2947],
+    [2949, 2954],
+    [2958, 2960],
+    [2962, 2965],
+    [2969, 2970],
+    [2972, 2972],
+    [2974, 2975],
+    [2979, 2980],
+    [2984, 2986],
+    [2990, 3001],
+    [3006, 3010],
+    [3014, 3016],
+    [3018, 3019],
+    [3021, 3021],
+    [3024, 3024],
+    [3031, 3031],
+    [3046, 3060],
+    [3062, 3063],
+    [3065, 3066],
     [3585, 3642],
     [3647, 3675],
     [3713, 3714],
@@ -384,7 +577,17 @@
     [3784, 3790],
     [3792, 3801],
     [3804, 3807],
-    [4256, 4293],
+    [3840, 3841],
+    [3844, 3857],
+    [3859, 3911],
+    [3913, 3948],
+    [3953, 3991],
+    [3993, 4028],
+    [4030, 4044],
+    [4046, 4058],
+    [4096, 4131],
+    [4133, 4136],
+    [4139, 4293],
     [4295, 4295],
     [4301, 4301],
     [4304, 4680],
@@ -404,6 +607,9 @@
     [4882, 4885],
     [4888, 4954],
     [4957, 4988],
+    [6016, 6109],
+    [6112, 6121],
+    [6128, 6137],
     [7312, 7354],
     [7357, 7359],
     [7424, 7424],

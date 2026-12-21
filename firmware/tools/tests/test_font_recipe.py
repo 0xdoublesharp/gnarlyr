@@ -231,6 +231,13 @@ class RecipeFileTest(unittest.TestCase):
         self.assertLessEqual(set(range(0x05D0, 0x05EB)), coverage)
         self.assertLessEqual(set(range(0x0621, 0x063B)) | set(range(0x0640, 0x064B)), coverage)
         self.assertLessEqual(set(range(0xFEF5, 0xFEFD)) | {0x200C, 0x200D}, coverage)
+        self.assertLessEqual(set(range(0x0905, 0x093A)) | set(range(0x093E, 0x094E)), coverage)
+        self.assertLessEqual(set(range(0x0985, 0x098D)) | set(range(0x0995, 0x09A9)), coverage)
+        self.assertLessEqual(set(range(0x0B85, 0x0B8B)) | set(range(0x0B99, 0x0B9B)) | {0x0BCA, 0x0BCB},
+                             coverage)
+        self.assertLessEqual(set(range(0x1780, 0x17B4)) | set(range(0x17B6, 0x17CE)), coverage)
+        self.assertLessEqual(set(range(0x1000, 0x1022)) | {0x103C}, coverage)
+        self.assertLessEqual(set(range(0x0F40, 0x0F48)) | set(range(0x0F71, 0x0F85)), coverage)
         shaped = set().union(*font_recipe.ARABIC_SHAPED_FORMS.values())
         self.assertLessEqual(shaped | set(font_recipe.ARABIC_SHAPED_FORMS), coverage)
         for name in ("sc-characters.txt", "jp-characters.txt"):
@@ -239,7 +246,8 @@ class RecipeFileTest(unittest.TestCase):
 
     def test_extra_script_sources_pin_distinct_regular_and_bold_fonts(self):
         extras = self.recipe.get("extras", [])
-        self.assertEqual({"thai", "georgian", "armenian", "ethiopic", "lao", "hebrew", "arabic"},
+        self.assertEqual({"thai", "georgian", "armenian", "ethiopic", "lao", "hebrew", "arabic",
+                          "devanagari", "bengali", "tamil", "khmer", "myanmar", "tibetan"},
                          {entry["name"] for entry in extras})
         for entry in extras:
             regular, bold = (entry[weight] for weight in font_recipe.WEIGHTS)
@@ -856,7 +864,7 @@ class PresetTest(unittest.TestCase):
         return found
 
     def test_core_holds_the_common_legacy_charsets_and_every_non_bulk_script(self):
-        self.assertTrue(19_200 <= len(self.core) <= 20_500, len(self.core))
+        self.assertTrue(20_000 <= len(self.core) <= 21_500, len(self.core))
         hanzi = self.charset("gb2312", range(0xB0, 0xF8), range(0xA1, 0xFF))
         self.assertEqual(6763, len(hanzi))
         self.assertLessEqual(hanzi, self.core)
@@ -872,7 +880,8 @@ class PresetTest(unittest.TestCase):
         coverage = font_recipe.range_set(self.setup.recipe["coverage"])
         outside = {codepoint for codepoint in coverage if not font_recipe.in_bulk(codepoint)}
         self.assertLessEqual(outside - self.setup.drawable, self.core)
-        self.assertLessEqual({0x0E01, 0x05D0, 0x10D0, 0x0531, 0x1200, 0x0E81, 0xFEF5, 0x1EA0}, self.core)
+        self.assertLessEqual({0x0E01, 0x05D0, 0x10D0, 0x0531, 0x1200, 0x0E81, 0xFEF5, 0x1EA0,
+                              0x0905, 0x0985, 0x0B85, 0x1780, 0x1000, 0x0F40}, self.core)
 
     def test_complete_is_the_whole_coverage_and_core_is_within_it(self):
         coverage = font_recipe.range_set(self.setup.recipe["coverage"])

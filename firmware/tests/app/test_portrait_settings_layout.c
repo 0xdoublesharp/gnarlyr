@@ -837,6 +837,9 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_TRANSITION_LENGTH,
                                     STR_USB_ANSWER,
                                     STR_POWER_ON,
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+                                    STR_PLUG_CARE_80,
+#endif
                                     STR_SKIP_SILENCE,
                                     STR_SPEECH_BOOST,
                                     STR_CROSSFEED,

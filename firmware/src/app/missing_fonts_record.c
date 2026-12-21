@@ -46,6 +46,7 @@ typedef struct MissingScan {
     uint32_t cached_start;
     uint32_t cached_size;
     uint32_t names;
+    uint32_t lyric_files;
     bool found;
 } MissingScan;
 
@@ -180,18 +181,22 @@ static bool scan_library(MissingScan *scan)
     return true;
 }
 
-static void check_lyric(MissingScan *scan, uint32_t codepoint)
+static bool check_lyric(MissingScan *scan, uint32_t codepoint)
 {
-    if (codepoint <= 0xFFFF && !bit_of(scan->checked, codepoint)) {
+    if (codepoint > 0xFFFF) {
+        return false;
+    }
+    if (!bit_of(scan->checked, codepoint)) {
         set_bit(scan->checked, codepoint);
         if (missing_fonts_undrawable(scan->font, codepoint)) {
             set_bit(scan->lyric, codepoint);
             scan->found = true;
         }
     }
+    return bit_of(scan->missing, codepoint) || bit_of(scan->lyric, codepoint);
 }
 
-static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length)
+static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affected)
 {
     uint32_t whole = (uint32_t)utf8_complete_length(scan->lyrics, length);
     whole = length - whole > UTF8_CARRY ? length : whole;
@@ -199,7 +204,7 @@ static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length)
     while (cursor < scan->lyrics + whole) {
         uint32_t codepoint = utf8_next(&cursor);
         cursor += codepoint == 0;
-        check_lyric(scan, codepoint);
+        *affected |= check_lyric(scan, codepoint);
     }
     uint32_t carry = length - whole;
     for (uint32_t index = 0; index < carry; index++) {
@@ -217,16 +222,17 @@ static void check_lyric_file(MissingScan *scan)
     }
     uint32_t size = file.size < LYRICS_FILE_BYTES ? file.size : LYRICS_FILE_BYTES;
     uint32_t carry = 0;
+    bool affected = false;
     for (uint32_t offset = 0; offset < size;) {
         hal_system_keep_alive();
-        uint32_t room = LYRIC_BYTES - carry;
-        uint32_t take = size - offset < room ? size - offset : room;
+        uint32_t take = size - offset < LYRIC_BYTES - carry ? size - offset : LYRIC_BYTES - carry;
         if (!hal_file_read(file, offset, scan->lyrics + carry, take)) {
             break;
         }
         offset += take;
-        carry = check_lyric_chunk(scan, carry + take);
+        carry = check_lyric_chunk(scan, carry + take, &affected);
     }
+    scan->lyric_files += affected;
     hal_file_close(&file);
 }
 
@@ -372,9 +378,10 @@ uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font)
         return 0;
     }
     write_text(&scan);
+    uint32_t reported = scan.names != 0 ? scan.names : scan.lyric_files;
     uint8_t count[MISSING_FONTS_COUNT_BYTES];
-    bytes_put_le32(count, scan.names);
+    bytes_put_le32(count, reported);
     store(MISSING_FONTS_PATH, scan.text, MISSING_FONTS_FILE_BYTES, scan.found);
     store(MISSING_FONTS_COUNT_PATH, count, sizeof count, scan.found);
-    return scan.names;
+    return reported;
 }

@@ -625,6 +625,21 @@ static void choose_usb_answer(void *context, int index)
     choose_saved_plug_mode(context, (PlugMode)index, false);
 }
 
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+static int current_battery_care(const void *context)
+{
+    return settings_of(context)->battery_care == PLUG_CARE_80;
+}
+
+static void choose_battery_care(void *context, int index)
+{
+    if (index == 0 && settings_of(context)->battery_care != PLUG_CARE_80) {
+        return;
+    }
+    choose_saved_plug_mode(context, index != 0 ? PLUG_MODE_CHARGE_80 : PLUG_MODE_CHARGE, false);
+}
+#endif
+
 static void choose_prevent_clipping(void *context, int index)
 {
     Settings next;
@@ -1050,6 +1065,13 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                         .options = OFF_ON_OPTIONS,
                                         .current = current_reverse_stereo,
                                         .choose = choose_reverse_stereo},
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+    [SETTINGS_BATTERY_CARE_CHOICE] = {.title = STR_PLUG_CARE_80,
+                                      .option_count = 2,
+                                      .options = OFF_ON_OPTIONS,
+                                      .current = current_battery_care,
+                                      .choose = choose_battery_care},
+#endif
     [CHOICE_STATUS_VOLUME] = {.title = STR_STATUS_VOLUME,
                               .field = SETTING_BIT(status_items, SETTINGS_STATUS_VOLUME),
                               .option_count = 2,
@@ -1434,6 +1456,9 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_STANDBY_TIMEOUT_ITEM] = CHOICE_STANDBY_TIMEOUT,
     CHOICE_POWER_ON,
     [SETTINGS_BATTERY_TIME_ITEM] = ROW_SPECIAL,
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+    [SETTINGS_BATTERY_CARE_ITEM] = SETTINGS_BATTERY_CARE_CHOICE,
+#endif
     [SETTINGS_BLUETOOTH_ITEM] = ROW_SPECIAL,
     SETTINGS_USB_MODE_CHOICE,
     CHOICE_USB_ANSWER,

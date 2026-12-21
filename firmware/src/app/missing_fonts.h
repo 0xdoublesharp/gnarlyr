@@ -6,7 +6,7 @@
 #include "gfx/font.h"
 
 enum {
-    MISSING_FONTS_FILE_BYTES = 16384,
+    MISSING_FONTS_FILE_BYTES = 49152,
     MISSING_FONTS_COUNT_BYTES = 4
 };
 
