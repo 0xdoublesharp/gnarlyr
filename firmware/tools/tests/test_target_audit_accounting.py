@@ -108,15 +108,29 @@ class TargetAuditBuildContractTest(unittest.TestCase):
         reserved = re.search(r"set\(ECHO_FONT_BOOT_BYTES (\d+)\)", self.tests)[1]
         header = (FIRMWARE / "src/fonts/include/fonts/fonts.h").read_text()
         self.assertIn(f"FONT_BOOT_BYTES = {reserved}\n", header)
+        table = re.search(r"set\(ECHO_FONT_BOOT_TABLE_BYTES (\d+)\)", self.tests)[1]
+        self.assertIn(f"FONT_BOOT_TABLE_BYTES = {table},", header)
         glyphs = (FIRMWARE / "platform/device/board/glyphs.c").read_text()
-        self.assertRegex(glyphs, r"#ifdef ECHO_DEBUG_LOOP\s+FONT_RESIDENT = FONT_BOOT_BYTES,")
+        self.assertRegex(glyphs, r"#ifdef ECHO_DEBUG_LOOP\s+FONT_RESIDENT = FONT_BOOT_BYTES,\s+"
+                                 r"#else\s+FONT_RESIDENT = FONT_BOOT_TABLE_BYTES,")
         self.assertIn("GLYPH_WINDOW_BYTES - FONT_RESIDENT", glyphs)
 
-    def test_only_the_debug_audit_has_a_separate_glyph_region(self):
+    def test_every_player_keeps_the_boot_font_packed_in_resident_code(self):
+        header = (FIRMWARE / "src/fonts/include/fonts/fonts.h").read_text()
+        self.assertNotIn("#if", header)
+        fonts = (FIRMWARE / "src/fonts/fonts.c").read_text()
+        packed = fonts.index("INTER_REGULAR_16_PACKED[]")
+        self.assertEqual("#ifdef ECHO_FONTS_PACKED", fonts[:packed].split("#include")[-2].splitlines()[-1])
+        startup = (FIRMWARE / "platform/device/board/main.c").read_text()
+        self.assertLess(startup.index("fonts_prepare();"), startup.index("board_display_start();"))
+
+    def test_each_audit_separates_the_glyph_memory_its_build_reserves(self):
         debug = re.search(r"echo_add_target_audit\(target_audit OFF(.*?)\n    \)", self.tests, re.S)
         self.assertIn("--define ECHO_DEBUG_LOOP", debug[1])
-        self.assertEqual(self.tests.count("--region"), debug[1].count("--region"))
-        self.assertIn("echo_add_target_audit(target_audit_release ON", self.tests)
+        self.assertIn("--region .glyph_ram=${ECHO_FONT_BOOT_BYTES}", debug[1])
+        release = re.search(r"echo_add_target_audit\(target_audit_release ON(.*?)\n    \)", self.tests, re.S)
+        self.assertIn("--region .glyph_ram=${ECHO_FONT_BOOT_TABLE_BYTES}", release[1])
+        self.assertEqual(2, self.tests.count("--region"))
 
 
 if __name__ == "__main__":

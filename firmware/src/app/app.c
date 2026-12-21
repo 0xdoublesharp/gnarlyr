@@ -1083,7 +1083,7 @@ CORE_SEAM void app_step(void)
                    hal_clock_milliseconds());
         return;
     }
-    if (app.saying_goodbye && fade_finished(&app.goodbye, now_ms)) {
+    if (app.saying_goodbye && fade_finished(&app.goodbye, app.now_ms)) {
         app_finish_shut_down();
     }
     if (!app.powered_off) {

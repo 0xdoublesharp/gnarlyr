@@ -179,6 +179,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 | `td` hangs or times out | Unplug, press **RST**, retry; on Linux disable USB autosuspend |
 | Read-back mismatch | Rewrite that slot and re-verify; never run `rd` until both slots match |
 | Won't start after `rd` | Unplug, press **RST**, wait 10 seconds, then press **Power** |
+| `rd` returns to MaskROM after a software escape | The loader flag the escape sets can outlast the reset, and Gnarlyr only clears it once it starts. Unplug, press **RST**, then press **Power** |
 
 ## Snowsky ECHO MINI (512 MB)
 
@@ -236,6 +237,7 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
      ```
 - **Verification status:**
   - **Verified on physical hardware:** MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), `rkdeveloptool-echo` `ld` / `rci` / `rid` / `rfi`, full 240 MB readable-range read-back, exact slot and partition offsets, and bit-for-bit identical 26 MiB double-read of both factory stock slots.
+  - **Seen on physical hardware:** after entering MaskROM with **Power + Vol+** and writing both slots, `rd` printed `Reset Device OK.` but the player came back as `2207:262d`. Unplugging USB and pressing **RST** ended it, and **Power** then started the new build.
   - **Awaiting physical verification:** MaskROM write/restore (`wl` / `rd`), Gnarlyr physical boot, and hardware audio, wheel/button control, and Bluetooth checks.
 
 ### Verified flash layout

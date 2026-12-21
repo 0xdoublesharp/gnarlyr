@@ -1353,6 +1353,6 @@ class LanguagePackTest(unittest.TestCase):
                       (board / "overlay.h").read_text())
         glyph_source = " ".join((board / "glyphs.c").read_text().split())
         self.assertIn("#ifdef ECHO_DEBUG_LOOP FONT_RESIDENT = FONT_BOOT_BYTES, "
-                      "#else FONT_RESIDENT = 0, #endif", glyph_source)
+                      "#else FONT_RESIDENT = FONT_BOOT_TABLE_BYTES, #endif", glyph_source)
         self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES - "
                       "FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) / 4", glyph_source)

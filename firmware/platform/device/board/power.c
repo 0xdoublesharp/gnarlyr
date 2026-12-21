@@ -3,6 +3,7 @@
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "debug_probe.h"
+#include "device/restart_press.h"
 #include "gpio.h"
 #include "hal/clock.h"
 #include "registers.h"
@@ -246,6 +247,16 @@ CORE_COLD BoardChargePin board_power_charge_pin(void)
                             .high = charge_status_ready && gpio_read(CHARGE_STATUS)};
 }
 
+CORE_COLD static void wait_for_restart_press(void)
+{
+    RestartPress press = {0};
+    while (!restart_press_update(&press, board_power_key_down())) {
+        board_watchdog_kick();
+        board_panic_delay_ms(RESTART_PRESS_POLL_MS);
+    }
+    board_restart();
+}
+
 CORE_SEAM CORE_COLD void board_power_cut(void)
 {
     board_backlight_off();
@@ -264,9 +275,7 @@ CORE_SEAM CORE_COLD void board_power_cut(void)
     board_start_record_power_off();
     usb_supply_pins_set(false);
     gpio_configure(POWER_HOLD, 0);
-    for (;;) {
-        board_watchdog_kick();
-    }
+    wait_for_restart_press();
 }
 
 __attribute__((noinline)) bool board_power_key_down(void)
