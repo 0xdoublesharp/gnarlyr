@@ -13,6 +13,7 @@
 #include "equalizer_presets.h"
 #include "favorite_playlist.h"
 #include "favorites_store.h"
+#include "hal/clock.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "library_rescan.h"
@@ -138,11 +139,9 @@ static void show_prepare_progress(size_t index)
     StringBuilder builder = string_builder_make(text, sizeof text);
     uint32_t total = (uint32_t)card_files_count();
     i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1, total);
-    if (BOARD_COMPACT_DISPLAY) {
-        app_show_storage_notice(text, (uint32_t)index, total);
-    } else {
-        app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
-    }
+    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_RECORD, hal_clock_milliseconds());
+    wire_motion_progress(&app.motion, (uint32_t)index + 1, total);
+    app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
 }
 
 bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, bool charging,

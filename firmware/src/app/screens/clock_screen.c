@@ -46,7 +46,8 @@ void clock_screen_date_text(uint32_t local_s, char *text, int capacity)
 
 static int digits_width(const Theme *theme, const char *digits, const char *meridiem, int scale)
 {
-    int width = text_width(theme->fonts.title, digits) * scale;
+    int width =
+        text_style_width((TextStyle){.font = theme->fonts.title, .tabular = true}, digits) * scale;
     return meridiem != NULL
                ? width + theme->metrics.padding / 2 + text_width(theme->fonts.small, meridiem)
                : width;
@@ -106,7 +107,7 @@ static int draw_scaled(Canvas *canvas, TextStyle style, Point pen, ClockLayout l
     for (uint32_t codepoint = utf8_next(&cursor); codepoint != 0; codepoint = utf8_next(&cursor)) {
         const Glyph *glyph = font_find_glyph(style.font, codepoint);
         if (glyph != NULL) {
-            int advance = glyph->advance * layout.scale;
+            int advance = text_cell_width(style, codepoint, glyph->advance) * layout.scale;
             text_draw_glyph_scaled(canvas, style, (Rect){pen.x, pen.y, advance, layout.time.height},
                                    codepoint, layout.scale);
             pen.x += advance;
@@ -124,7 +125,7 @@ static void draw_time(Canvas *canvas, const Theme *theme, ClockLayout layout, Cl
         face.meridiem != CLOCK_TWENTY_FOUR_HOUR ? i18n_text(clock_face_meridiem(face)) : NULL;
     int width = digits_width(theme, digits, mark, layout.scale);
     Point pen = {layout.time.x + (layout.time.width - width) / 2, layout.time.y};
-    int end = draw_scaled(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false}, pen,
+    int end = draw_scaled(canvas, (TextStyle){theme->fonts.title, theme->colors.text, true}, pen,
                           layout, digits);
     if (mark != NULL) {
         int small = font_line_height(theme->fonts.small);

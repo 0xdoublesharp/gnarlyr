@@ -43,7 +43,7 @@ static void the_message_is_drawn_below_the_header(void)
     Canvas canvas = ui_test_canvas();
     screen->draw(screen->context, &canvas);
     Rect content = theme_content_area(&TEST_THEME);
-    CHECK(ui_test_area_has_color(&canvas, content, TEST_THEME.colors.text_secondary));
+    CHECK(ui_test_area_has_color(&canvas, content, TEST_THEME.colors.text));
     CHECK(ui_test_area_has_color(&canvas, theme_header_area(&TEST_THEME),
                                  TEST_THEME.colors.header_background));
 }
@@ -53,7 +53,7 @@ static int inked_rows(const Canvas *canvas, Rect area)
     int rows = 0;
     for (int y = area.y; y < area.y + area.height; y++) {
         Rect row = {area.x, y, area.width, 1};
-        rows += ui_test_area_has_color(canvas, row, TEST_THEME.colors.text_secondary) ? 1 : 0;
+        rows += ui_test_area_has_color(canvas, row, TEST_THEME.colors.text) ? 1 : 0;
     }
     return rows;
 }
@@ -79,9 +79,9 @@ static void a_message_keeps_the_theme_padding_at_both_sides(void)
     message_draw(&canvas, &TEST_THEME, content, "AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB");
     Rect left = {content.x, content.y, padding, content.height};
     Rect right = {content.x + content.width - padding, content.y, padding, content.height};
-    CHECK(!ui_test_area_has_color(&canvas, left, TEST_THEME.colors.text_secondary));
-    CHECK(!ui_test_area_has_color(&canvas, right, TEST_THEME.colors.text_secondary));
-    CHECK(ui_test_area_has_color(&canvas, content, TEST_THEME.colors.text_secondary));
+    CHECK(!ui_test_area_has_color(&canvas, left, TEST_THEME.colors.text));
+    CHECK(!ui_test_area_has_color(&canvas, right, TEST_THEME.colors.text));
+    CHECK(ui_test_area_has_color(&canvas, content, TEST_THEME.colors.text));
 }
 
 int main(void)

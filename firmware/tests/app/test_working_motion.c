@@ -174,12 +174,30 @@ static void a_working_sequence_moves_on_every_tick(void)
     }
 }
 
+static void storage_progress_fills_the_track_below_the_cassette(void)
+{
+    WorkingCase storage = {
+        "storage", STR_PREPARING_STORAGE, STR_PREPARING_STORAGE, WIRE_SHAPE_CASSETTE, 1, 2};
+    use_theme(0, APPEARANCE_GRAPHITE);
+    start(&storage);
+    wire_motion_tick(&motion, START_MS + WIRE_MOTION_DELAY_MS);
+    Canvas canvas = draw(&storage);
+    int y = motion.area.y + motion.area.height - 2;
+    int middle = motion.area.x + motion.area.width / 2;
+    CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle - 1, y));
+    CHECK_EQUAL(theme.colors.divider, canvas_pixel_at(&canvas, middle, y));
+    wire_motion_progress(&motion, 2, 2);
+    draw(&storage);
+    CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle, y));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_working_message_keeps_its_text_whole_and_draws_only_inside_its_square),
         TEST_CASE(working_messages_render_at_every_size_orientation_and_theme),
         TEST_CASE(a_working_sequence_moves_on_every_tick),
+        TEST_CASE(storage_progress_fills_the_track_below_the_cassette),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

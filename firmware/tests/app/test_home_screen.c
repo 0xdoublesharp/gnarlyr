@@ -183,8 +183,8 @@ static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
     int bar_x = art_left - inset - 1;
     int bar_top = list.y + inset;
     int bar_bottom = list.y + list.height - inset - 1;
-    Color thumb = theme->colors.scrollbar_thumb;
-    Color track = color_between(theme->colors.background, thumb, 1, 2);
+    Color thumb = color_between(theme->colors.scrollbar_thumb, theme->colors.text, 1, 3);
+    Color track = color_between(theme->colors.background, theme->colors.scrollbar_thumb, 1, 3);
 
     Canvas top = canvas_make(top_pixels, display);
     home->screen.draw(home, &top);

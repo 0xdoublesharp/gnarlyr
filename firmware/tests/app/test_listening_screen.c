@@ -337,6 +337,19 @@ static void names_from_a_slow_card_never_hold_up_an_update(void)
     CHECK(longest < 30);
 }
 
+static void empty_recap_explains_how_to_start_before_offering_clear(void)
+{
+    start(false);
+    draw();
+    CHECK(saw_whole(i18n_text(STR_LISTENING_EMPTY)));
+    CHECK(saw_whole(i18n_text(STR_LISTENING_HINT)));
+    CHECK(!saw(i18n_text(STR_CLEAR_HISTORY)));
+    add_play(0, true);
+    draw();
+    CHECK(saw(i18n_text(STR_LISTENING_PLAYS)));
+    CHECK(saw(i18n_text(STR_CLEAR_HISTORY)));
+}
+
 static void empty_history_and_unknown_track_identities_are_distinct(void)
 {
     start(false);
@@ -956,6 +969,7 @@ int main(void)
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
         TEST_CASE(every_top_group_resolves_names_without_starting_playback),
         TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
+        TEST_CASE(empty_recap_explains_how_to_start_before_offering_clear),
         TEST_CASE(empty_history_and_unknown_track_identities_are_distinct),
         TEST_CASE(a_history_read_error_is_visible_and_a_fresh_job_can_recover),
         TEST_CASE(an_empty_history_says_there_is_nothing_to_export_and_writes_no_file),

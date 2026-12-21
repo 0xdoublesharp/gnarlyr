@@ -102,11 +102,17 @@ NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, in
     int width = wide - 2 * padding;
 #if BOARD_COMPACT_DISPLAY
     bool portrait = theme_is_portrait(theme);
-    int top = theme->metrics.header_height + padding + lift;
-    int cue_height = no_cue ? 0 : !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
-    Rect progress = {padding, high - cue_height - (portrait ? 30 : 29), width, 3};
+    bool short_screen = !portrait && !TALL_COMPACT_COVER;
+    int top = theme->metrics.header_height + (short_screen ? 6 : padding) + lift;
+    int cue_height = no_cue && !short_screen ? 0 : !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
+    Rect progress = {padding,
+                     high - cue_height -
+                         (portrait       ? 30
+                          : short_screen ? 11
+                                         : 29),
+                     width, 3};
     Rect times = {padding, progress.y + 8, width, 20};
-    Rect cue = {padding, high - cue_height, width, cue_height};
+    Rect cue = short_screen ? times : (Rect){padding, high - cue_height, width, cue_height};
     if (portrait) {
         static const int sizes[TEXT_SIZE_COUNT] = {102, 96, 82};
         int size = sizes[board_text_size(theme)] - lift + (TALL_COMPACT_COVER && !stage ? 10 : 0);
@@ -116,40 +122,43 @@ NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, in
         return (NowPlayingFrame){
             art, {padding, column, width, progress.y - padding - column}, progress, times, cue};
     }
-    int avail = progress.y - top - padding;
-    int limit = TALL_COMPACT_COVER && !stage ? 150 : COVER_FULL_SIZE;
+    int avail = progress.y - top - (short_screen ? 6 : padding);
+    int limit = stage ? (short_screen ? 84 : COVER_FULL_SIZE) : TALL_COMPACT_COVER ? 104 : 80;
     int size = avail > limit ? limit : avail;
-    int art_top = top + (avail - size) / 2;
-    Rect art = {padding + (stage ? 0 : 4), art_top, stage ? 116 : size, size};
+    Rect art = {padding + (stage ? 0 : 3), top, stage ? 116 : size, size};
     int column = art.x + art.width + padding;
-    return (NowPlayingFrame){
-        art,
-        {column, art_top, wide - padding - column, progress.y - padding - art_top},
-        progress,
-        times,
-        cue};
+    int col_top = top - 3;
+    int col_bottom = progress.y - 4;
+    return (NowPlayingFrame){art,
+                             {column, col_top, wide - padding - column, col_bottom - col_top},
+                             progress,
+                             times,
+                             cue};
 #else
-    bool portrait = theme_is_portrait(theme);
-    int cue_height = no_cue ? 0 : portrait ? 44 : 24;
-    int progress_y = high - cue_height - (portrait ? 34 : 30);
-    Rect progress = {padding, progress_y, width, 3};
-    Rect times = {padding, progress_y + (portrait ? 8 : 6), width, 20};
-    Rect cue = {padding, high - cue_height, width, cue_height};
-    if (portrait) {
+    if (theme_is_portrait(theme)) {
+        int cue_height = no_cue ? 0 : 44;
+        int progress_y = high - cue_height - 34;
         bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !stage;
         int size = (large ? NOW_PLAYING_PORTRAIT_LARGE_ART : NOW_PLAYING_PORTRAIT_ART) - lift;
         int top = theme->metrics.header_height + padding + lift;
         Rect art =
             stage ? (Rect){padding, top, width, size} : (Rect){(wide - size) / 2, top, size, size};
         int column = top + size + NOW_PLAYING_COLUMN_GAP;
-        return (NowPlayingFrame){
-            art, {padding, column, width, progress_y - 14 - column}, progress, times, cue};
+        return (NowPlayingFrame){art,
+                                 {padding, column, width, progress_y - 14 - column},
+                                 {padding, progress_y, width, 3},
+                                 {padding, progress_y + 8, width, 20},
+                                 {padding, high - cue_height, width, cue_height}};
     }
     int column = padding + (stage ? NOW_PLAYING_STAGE_WIDTH : NOW_PLAYING_ART_COLUMN) + padding;
-    Rect art = stage ? (Rect){padding, 38, NOW_PLAYING_STAGE_WIDTH, progress_y - 44}
+    Rect art = stage ? (Rect){padding, 38, NOW_PLAYING_STAGE_WIDTH, 124}
                      : (Rect){padding + 4, 42, COVER_FULL_SIZE, COVER_FULL_SIZE};
-    return (NowPlayingFrame){
-        art, {column, 38, wide - padding - column, progress_y - 42}, progress, times, cue};
+    Rect times = {padding, high - 25, width, 20};
+    return (NowPlayingFrame){art,
+                             {column, 33, wide - padding - column, high - 70},
+                             {padding, high - 33, width, 3},
+                             times,
+                             times};
 #endif
 }
 

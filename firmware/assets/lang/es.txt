@@ -19,7 +19,7 @@ STR_HINT_CHANGE = Cambiar
 STR_HINT_CLOSE = Cerrar
 STR_HINT_OPEN = Abrir
 STR_HINT_ALWAYS = Hacer siempre
-STR_HINT_SHOW_LYRICS = Ver letra
+STR_HINT_SHOW_LYRICS = Letra
 STR_HINT_CHOOSE = Elegir
 STR_HINT_ADD = Añadir
 STR_HINT_ERASE = Borrar
@@ -59,7 +59,7 @@ STR_ALL_SONGS = Todas las canciones
 STR_PLAYLISTS = Listas
 STR_FAVORITES = Favoritos
 STR_NO_LIBRARY = Sin biblioteca
-STR_NO_LIBRARY_HINT = Copia música por USB
+STR_NO_LIBRARY_HINT = Copia música por USB\nInicio > Modo USB
 STR_HOME = Inicio
 STR_HOME_ROWS_PLACE = {0} de {1}
 
@@ -313,8 +313,9 @@ STR_CHARGED = Carga completa
 STR_CHARGING = Cargando
 STR_CHARGING_SLOWLY = Carga lenta
 STR_CHARGE_MODE_HINT = Menú: modo USB\nMantén Encendido: iniciar
-STR_CHARGE_MENU_HINT = Menú: modo USB
-STR_CHARGE_POWER_HINT = Mantén Encendido: iniciar
+STR_CHARGE_WHEEL_HINT = Vol- + Der.: modo USB\nMantén Encendido: iniciar
+STR_CHIP_HOLD_POWER = Mantén Encendido
+STR_HINT_TURN_ON = iniciar
 STR_BUTTONS_LOCKED = Botones bloqueados
 STR_BUTTONS_UNLOCKED = Botones desbloqueados
 STR_LOCKED_HINT = Mantén Play + Encendido
@@ -457,6 +458,7 @@ STR_THEME_NEON_NOIR = Neón oscuro
 STR_THEME_SUNSET = Atardecer
 STR_THEME_SEA_GLASS = Vidrio marino
 STR_THEME_CLASSIC = Clásico
+STR_THEME_INSTRUMENT = Instrumento
 STR_CONTROLS = Controles
 STR_SETTINGS_SOUND = Sonido
 STR_SETTINGS_PLAYBACK = Reproducción
@@ -649,7 +651,7 @@ STR_POWER_INTERNAL_UNAVAILABLE = Sin memoria interna
 
 STR_EQ_PREAMP = Previo {0} dB
 
-STR_EQ_REFERENCE = Respuesta a 44,1 kHz
+STR_EQ_REFERENCE = Curva a 44,1 kHz
 
 STR_EQ_GAIN = {0} dB
 
@@ -1140,3 +1142,4 @@ STR_REVERSE_STEREO = Invertir estéreo
 STR_SHUFFLE_ALL_SONGS = Canciones al azar
 STR_NOW_PLAYING_SCOPE = Osciloscopio
 STR_BUTTON_HINTS = Pistas de botones
+STR_EQ_SHORT = EQ

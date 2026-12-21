@@ -54,6 +54,7 @@ int app_screen_depth(void);
 uint16_t app_status_items(void);
 Rect app_status_item_area(uint16_t item);
 Rect app_header_title_area(void);
+void app_show_progress(const char *title, const char *message);
 void app_show_notice(const char *title, const char *message);
 void app_show_usb_status(AppUsbStatus status);
 void app_show_usb_area(AppUsbStatus status, Rect area);

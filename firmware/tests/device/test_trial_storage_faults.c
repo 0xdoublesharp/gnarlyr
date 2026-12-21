@@ -333,6 +333,11 @@ void app_animate_notice(void)
     card.animations++;
 }
 
+void app_show_progress(const char *title, const char *message)
+{
+    app_show_notice(title, message);
+}
+
 void board_display_service(void)
 {
 }

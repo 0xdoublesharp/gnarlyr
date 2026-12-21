@@ -359,7 +359,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, buttons, sizeof buttons));
     settings_store_load(&settings);
     CHECK_EQUAL(31, settings.settings.volume);
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, settings.settings.appearance);
+    CHECK_EQUAL(APPEARANCE_INSTRUMENT, settings.settings.appearance);
     settings.settings.brightness = BRIGHT;
     settings.settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));

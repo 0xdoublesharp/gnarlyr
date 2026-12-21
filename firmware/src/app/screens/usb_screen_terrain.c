@@ -1,142 +1,119 @@
+#include "core/i18n.h"
 #include "gfx/wireframe.h"
 #include "usb_screen_parts.h"
 
 enum {
-    TERRAIN_COLUMNS = 9,
-    TERRAIN_MIDDLE = TERRAIN_COLUMNS / 2,
-    TERRAIN_NEAR = 24,
-    TERRAIN_ONE = 256,
-    TERRAIN_HORIZON_SHARE = 5,
-    TERRAIN_PEAK_SHARE = 4,
-    TERRAIN_FLOOR = 1000,
-    TERRAIN_HEADROOM_SHARE = 5,
-    TERRAIN_FADE_STEP = 2,
-    TERRAIN_FLOOR_ALPHA = 96,
-    TERRAIN_DIM_STEPS = 5,
-    TERRAIN_ROW_DEPTH = 2
+    TRACE_FLOOR = 1000,
+    TRACE_HEADROOM_SHARE = 5,
+    TRACE_DIM_STEPS = 5,
+    TRACE_TICKS = 4,
+    TRACE_TICK_HEIGHT = 3,
+    TRACE_HEADER_TOP = 3,
+    TRACE_HEADER_GAP = 2,
+    TRACE_BOTTOM_PAD = 5
 };
 
-static const uint8_t HUMP[TERRAIN_COLUMNS] = {0, 3, 4, 3, 0, 3, 4, 3, 0};
-
-typedef struct Terrain {
-    const UsbPainter *painter;
-    Rect area;
-    int horizon;
-    int peak;
-    uint32_t top;
-    bool lively;
-} Terrain;
-
-static int depth_scale(int depth)
+static uint32_t trace_top(const UsbMeter *meter)
 {
-    return TERRAIN_NEAR * TERRAIN_ONE / (TERRAIN_NEAR + depth);
-}
-
-static uint32_t terrain_top(const UsbMeter *meter)
-{
-    uint32_t top = TERRAIN_FLOOR;
+    uint32_t top = TRACE_FLOOR;
     for (int age = 0; age < meter->count; age++) {
         uint32_t total = usb_meter_rate(meter, USB_METER_READ, age);
         uint32_t written = usb_meter_rate(meter, USB_METER_WRITE, age);
         top = total > top ? total : top;
         top = written > top ? written : top;
     }
-    return top + top / TERRAIN_HEADROOM_SHARE;
+    return top + top / TRACE_HEADROOM_SHARE;
 }
 
-static int column_height(const Terrain *terrain, int age, int column)
+static WirePoint trace_point(Rect area, uint32_t rate, uint32_t top, int age)
 {
-    UsbMeterDirection direction = column < TERRAIN_MIDDLE ? USB_METER_READ : USB_METER_WRITE;
-    uint32_t rate = usb_meter_rate(&terrain->painter->scene->meter, direction, age);
-    uint64_t height = (uint64_t)rate * (uint32_t)terrain->peak * HUMP[column];
-    return (int)(height / (terrain->top * HUMP[TERRAIN_MIDDLE / 2]));
+    int x = (area.x + area.width - 1) * WIREFRAME_SUBPIXEL -
+            age * (area.width - 1) * WIREFRAME_SUBPIXEL / (USB_METER_SAMPLES - 1);
+    uint64_t rise = (uint64_t)rate * (uint32_t)(area.height - 1) * WIREFRAME_SUBPIXEL / top;
+    return (WirePoint){x, (area.y + area.height - 1) * WIREFRAME_SUBPIXEL - (int)rise, 0};
 }
 
-static WirePoint project(const Terrain *terrain, int column, int depth, int height)
+static void draw_trace(const UsbPainter *painter, Rect area, UsbMeterDirection direction,
+                       Color color)
 {
-    Rect area = terrain->area;
-    int scale = depth_scale(depth);
-    int floor = area.y + area.height - 1;
-    int half = area.width / 2 - 1;
-    int world = (column - TERRAIN_MIDDLE) * half / TERRAIN_MIDDLE;
-    int x = (area.x + half) * WIREFRAME_SUBPIXEL + world * scale * WIREFRAME_SUBPIXEL / TERRAIN_ONE;
-    int ground = (floor - terrain->horizon) * scale;
-    int y = terrain->horizon * WIREFRAME_SUBPIXEL +
-            (ground - height * scale) * WIREFRAME_SUBPIXEL / TERRAIN_ONE;
-    return (WirePoint){x, y, depth};
-}
-
-static Color terrain_color(const Terrain *terrain, int column)
-{
-    const ThemeColors *colors = &terrain->painter->theme->colors;
-    Color lit = column < TERRAIN_MIDDLE ? colors->accent : colors->success;
-    return terrain->lively ? lit
-                           : color_between(colors->backdrop_bottom, lit, 2, TERRAIN_DIM_STEPS);
-}
-
-static void draw_floor(const Terrain *terrain, int far)
-{
-    Canvas *canvas = terrain->painter->canvas;
-    Color rule = terrain->painter->theme->colors.text_tertiary;
-    for (int column = 0; column < TERRAIN_COLUMNS; column++) {
-        wireframe_line(canvas, project(terrain, column, 0, 0), project(terrain, column, far, 0),
-                       (WireStroke){rule, TERRAIN_FLOOR_ALPHA});
-    }
-}
-
-typedef struct TerrainPoint {
-    WirePoint at;
-    int height;
-} TerrainPoint;
-
-static TerrainPoint terrain_point(const Terrain *terrain, int column, int age)
-{
-    int height = column_height(terrain, age, column);
-    return (TerrainPoint){project(terrain, column, age * TERRAIN_ROW_DEPTH, height), height};
-}
-
-static void draw_segment(const Terrain *terrain, TerrainPoint from, TerrainPoint to,
-                         WireStroke stroke)
-{
-    if (from.height == 0 && to.height == 0) {
-        stroke = (WireStroke){terrain->painter->theme->colors.text_tertiary, TERRAIN_FLOOR_ALPHA};
-    }
-    wireframe_line(terrain->painter->canvas, from.at, to.at, stroke);
-}
-
-static void draw_row(const Terrain *terrain, int age)
-{
-    uint8_t alpha = (uint8_t)(UINT8_MAX - age * TERRAIN_ROW_DEPTH * TERRAIN_FADE_STEP);
-    TerrainPoint left = terrain_point(terrain, 0, age);
-    for (int column = 1; column < TERRAIN_COLUMNS; column++) {
-        TerrainPoint right = terrain_point(terrain, column, age);
-        WireStroke stroke = {terrain_color(terrain, column - (column > TERRAIN_MIDDLE ? 0 : 1)),
-                             alpha};
-        draw_segment(terrain, left, right, stroke);
-        if (age + 1 < USB_METER_SAMPLES) {
-            draw_segment(terrain, right, terrain_point(terrain, column, age + 1), stroke);
+    const UsbMeter *meter = &painter->scene->meter;
+    uint32_t top = trace_top(meter);
+    uint32_t was = usb_meter_rate(meter, direction, 0);
+    WirePoint before = trace_point(area, was, top, 0);
+    for (int age = 1; age < USB_METER_SAMPLES; age++) {
+        uint32_t rate = usb_meter_rate(meter, direction, age);
+        WirePoint point = trace_point(area, rate, top, age);
+        if ((was | rate) != 0) {
+            wireframe_line(painter->canvas, before, point, (WireStroke){color, UINT8_MAX});
         }
-        left = right;
+        before = point;
+        was = rate;
+    }
+}
+
+static Color trace_color(const UsbPainter *painter, Color lit)
+{
+    Color quiet = color_between(painter->theme->colors.backdrop_bottom, lit, 2, TRACE_DIM_STEPS);
+    return painter->scene->busy ? lit : quiet;
+}
+
+static void draw_graph_header(const UsbPainter *painter, Rect area, uint32_t top)
+{
+    const Theme *theme = painter->theme;
+    const ThemeColors *colors = &theme->colors;
+    const Font *font = theme->fonts.small;
+    int pad = theme->metrics.padding / 2;
+    int line = font_line_height(font);
+    char limit[USB_SCREEN_NUMBER_CAPACITY];
+    usb_screen_rate_text(limit, top);
+    TextStyle scale = {font, colors->text_secondary, true};
+    int limit_w = text_style_width(scale, limit);
+    Rect right = {area.x + area.width - pad - limit_w, area.y + TRACE_HEADER_TOP, limit_w, line};
+    Rect left = {area.x + pad, right.y, right.x - (area.x + pad) - pad, line};
+    usb_screen_text(painter, left, (TextStyle){font, colors->text_secondary, false},
+                    i18n_text(STR_USB_RATE_UNIT));
+    usb_screen_text(painter, right, scale, limit);
+    Color rule = color_between(colors->background, colors->divider, 1, 2);
+    canvas_fill_rect(painter->canvas,
+                     (Rect){area.x + 1, right.y + line + TRACE_HEADER_GAP, area.width - 2, 1},
+                     rule);
+}
+
+static Rect graph_plot(const Theme *theme, Rect area)
+{
+    int pad = theme->metrics.padding / 2;
+    int top =
+        area.y + TRACE_HEADER_TOP + font_line_height(theme->fonts.small) + 2 * TRACE_HEADER_GAP + 1;
+    int height = area.y + area.height - TRACE_BOTTOM_PAD - top;
+    return (Rect){area.x + pad, top, area.width - 2 * pad, height > 2 ? height : 2};
+}
+
+static void draw_graph_scale(Canvas *canvas, const ThemeColors *colors, Rect plot)
+{
+    canvas_fill_rect(canvas, (Rect){plot.x, plot.y + plot.height / 2, plot.width, 1},
+                     colors->divider);
+    int base = plot.y + plot.height - 1;
+    canvas_fill_rect(canvas, (Rect){plot.x, base, plot.width, 1}, colors->text_secondary);
+    for (int tick = 0; tick <= TRACE_TICKS; tick++) {
+        int x = plot.x + tick * (plot.width - 1) / TRACE_TICKS;
+        canvas_fill_rect(canvas, (Rect){x, base - TRACE_TICK_HEIGHT, 1, TRACE_TICK_HEIGHT},
+                         colors->text_secondary);
     }
 }
 
 void usb_screen_draw_graph(const UsbPainter *painter)
 {
     Rect area = usb_screen_graph(painter->theme, &painter->layout);
-    const UsbScene *scene = painter->scene;
-    Terrain terrain = {.painter = painter,
-                       .area = area,
-                       .horizon = area.y + area.height / TERRAIN_HORIZON_SHARE,
-                       .top = terrain_top(&scene->meter),
-                       .lively = scene->busy};
-    terrain.peak =
-        (area.y + area.height - terrain.horizon) * (TERRAIN_PEAK_SHARE - 1) / TERRAIN_PEAK_SHARE;
+    const ThemeColors *colors = &painter->theme->colors;
+    canvas_fill_rect(painter->canvas, area, colors->background);
+    canvas_outline_rect(painter->canvas, area, colors->divider);
+    draw_graph_header(painter, area, trace_top(&painter->scene->meter));
+    Rect plot = graph_plot(painter->theme, area);
+    draw_graph_scale(painter->canvas, colors, plot);
     Rect clip = painter->canvas->clip;
-    painter->canvas->clip = rect_intersection(clip, area);
-    draw_floor(&terrain, (USB_METER_SAMPLES - 1) * TERRAIN_ROW_DEPTH);
-    for (int age = USB_METER_SAMPLES - 1; age >= 0; age--) {
-        draw_row(&terrain, age);
-        usb_screen_service(scene);
-    }
+    painter->canvas->clip = rect_intersection(clip, plot);
+    draw_trace(painter, plot, USB_METER_WRITE, trace_color(painter, colors->success));
+    draw_trace(painter, plot, USB_METER_READ, trace_color(painter, colors->accent));
     painter->canvas->clip = clip;
+    usb_screen_service(painter->scene);
 }

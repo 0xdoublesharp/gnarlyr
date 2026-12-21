@@ -85,9 +85,6 @@ typedef struct SessionClock {
     bool late_card;
     bool resume_sd;
     bool moving;
-#if USB_SCREEN_FOCUS
-    int hint_page;
-#endif
 } SessionClock;
 
 static const char CAPTURE_STORAGE[] = "storage";
@@ -674,13 +671,6 @@ static void show_sample(bool changed, bool ticked)
         app_show_usb_area(status, layout.art);
         app_show_usb_area(status, usb_screen_column(&layout));
     }
-#if USB_SCREEN_FOCUS
-    int page = usb_screen_hint_page(scene);
-    if (page != session_clock.hint_page) {
-        session_clock.hint_page = page;
-        app_show_usb_area(status, layout.detail);
-    }
-#endif
 }
 
 static bool host_silent(void)

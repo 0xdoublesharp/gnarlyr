@@ -203,8 +203,11 @@ static void draw_part(WirePainter *painter, const WirePart *part)
 
 void wire_figure_draw(Canvas *canvas, const Theme *theme, Rect area, WireFigureFrame frame)
 {
+    if (frame.shape >= WIRE_FIGURE_COUNT) {
+        return;
+    }
     WirePainter painter = {canvas_clipped(canvas, area), theme, frame, view_of(frame, area)};
-    if (rect_is_empty(painter.canvas.clip) || frame.shape >= WIRE_FIGURE_COUNT) {
+    if (rect_is_empty(painter.canvas.clip)) {
         return;
     }
     const WireFigure *figure = &FIGURES[frame.shape];

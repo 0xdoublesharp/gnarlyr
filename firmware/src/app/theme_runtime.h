@@ -42,6 +42,7 @@ typedef struct ThemeRuntime {
     bool blocked;
     bool previewing;
     bool active;
+    char name[THEME_PACK_NAME_BYTES];
 } ThemeRuntime;
 
 void theme_runtime_apply(ThemeRuntime *runtime, Theme *theme);

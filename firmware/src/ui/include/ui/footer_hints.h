@@ -15,21 +15,25 @@ typedef enum FooterKey {
     FOOTER_KEY_HOLD_MENU,
     FOOTER_KEY_HOLD_BACK,
     FOOTER_KEY_VOL_DOWN,
-    FOOTER_KEY_HOLD_VOL_DOWN
+    FOOTER_KEY_HOLD_VOL_DOWN,
+    FOOTER_KEY_HOLD_POWER
 } FooterKey;
 
 typedef enum FooterAlign {
     FOOTER_ALIGN_START,
-    FOOTER_ALIGN_END
+    FOOTER_ALIGN_END,
+    FOOTER_ALIGN_CENTER,
+    FOOTER_ALIGN_HEADER
 } FooterAlign;
 
 enum {
     FOOTER_CHIP_PADDING = 4,
-    FOOTER_CHIP_GAP = 6,
-    FOOTER_TURN_WIDTH = 27,
-    FOOTER_HINT_GAP = 4,
-    FOOTER_LINE_SPACE = 4,
-    FOOTER_VERB_ALPHA = THEME_HEADER_SECONDARY_ALPHA
+    FOOTER_CHIP_GAP = 4,
+    FOOTER_TURN_WIDTH = 28,
+    FOOTER_HINT_GAP = BOARD_COMPACT_DISPLAY ? 7 : 3,
+    FOOTER_LINE_SPACE = 2,
+    FOOTER_VERB_ALPHA = THEME_HEADER_SECONDARY_ALPHA,
+    FOOTER_BORDER_ALPHA = 10
 };
 
 typedef struct FooterHint {
@@ -52,5 +56,7 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
 
 #if BOARD_INPUT_HAS_WHEEL
-void footer_hints_draw_back(Canvas *canvas, const Theme *theme, Rect room);
+static const FooterHint FOOTER_BACK = {FOOTER_KEY_BACK, STR_CHIP_BACK};
+
+int footer_hints_back_width(const Theme *theme);
 #endif

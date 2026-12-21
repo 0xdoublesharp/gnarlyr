@@ -157,10 +157,11 @@ static void check_preamp_beside_hints(EqualizerPlotLayout layout, const Theme *t
 
 static void check_captions(EqualizerPlotLayout layout, const Theme *theme, FooterHints hints)
 {
+    TextStyle figures = {theme->fonts.small, theme->colors.text, true};
     check_area(layout.preamp, theme);
     CHECK(apart(layout.plot, layout.preamp));
     CHECK(apart(layout.plot, layout.hint));
-    CHECK(text_width(theme->fonts.small, "Preamp -12.0 dB") <= layout.preamp.width);
+    CHECK(text_style_width(figures, "Preamp -12.0 dB") <= layout.preamp.width);
     check_preamp_beside_hints(layout, theme, hints);
     if (layout.reference.width == 0) {
         CHECK_EQUAL(layout.reference.y, layout.preamp.y);
@@ -170,7 +171,7 @@ static void check_captions(EqualizerPlotLayout layout, const Theme *theme, Foote
     CHECK(apart(layout.plot, layout.reference));
     CHECK(apart(layout.preamp, layout.reference));
     CHECK(apart(layout.reference, layout.hint));
-    CHECK(text_width(theme->fonts.small, i18n_text(STR_EQ_REFERENCE)) <= layout.reference.width);
+    CHECK(text_style_width(figures, i18n_text(STR_EQ_REFERENCE)) <= layout.reference.width);
 }
 
 static void curves_controls_and_hints_fit_all_six_native_layouts(void)
@@ -230,30 +231,29 @@ static void a_narrow_preamp_box_falls_back_to_the_gain_without_truncating(void)
     static Color actual_pixels[240 * 32];
     static Color expected_pixels[240 * 32];
     Theme theme = BOARD_THEME;
+    TextStyle figures = {theme.fonts.small, theme.colors.text, true};
     int height = font_line_height(theme.fonts.small);
     EqualizerResponse response = {.preamp_tenth_db = -120};
-    Rect narrow = {0, 0, text_width(theme.fonts.small, "Preamp -12.0 dB") - 4, height};
-    CHECK(narrow.width >= text_width(theme.fonts.small, "-12.0 dB"));
+    Rect narrow = {0, 0, text_style_width(figures, "Preamp -12.0 dB") - 4, height};
+    CHECK(narrow.width >= text_style_width(figures, "-12.0 dB"));
     Canvas actual = canvas_make(actual_pixels, narrow);
     Canvas expected = canvas_make(expected_pixels, narrow);
     canvas_clear(&actual, theme.colors.background);
     canvas_clear(&expected, theme.colors.background);
     equalizer_plot_caption(&actual, &theme, narrow, &response);
-    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
-               (Label){narrow, "-12.0 dB"});
+    label_draw(&expected, figures, (Label){narrow, "-12.0 dB"});
     for (int y = 0; y < narrow.height; y++) {
         for (int x = 0; x < narrow.width; x++) {
             CHECK_EQUAL(canvas_pixel_at(&expected, x, y), canvas_pixel_at(&actual, x, y));
         }
     }
-    Rect wide = {0, 0, text_width(theme.fonts.small, "Preamp -12.0 dB") + 8, height};
+    Rect wide = {0, 0, text_style_width(figures, "Preamp -12.0 dB") + 8, height};
     actual = canvas_make(actual_pixels, wide);
     expected = canvas_make(expected_pixels, wide);
     canvas_clear(&actual, theme.colors.background);
     canvas_clear(&expected, theme.colors.background);
     equalizer_plot_caption(&actual, &theme, wide, &response);
-    label_draw(&expected, (TextStyle){theme.fonts.small, theme.colors.text_secondary, false},
-               (Label){wide, "Preamp -12.0 dB"});
+    label_draw(&expected, figures, (Label){wide, "Preamp -12.0 dB"});
     for (int y = 0; y < wide.height; y++) {
         for (int x = 0; x < wide.width; x++) {
             CHECK_EQUAL(canvas_pixel_at(&expected, x, y), canvas_pixel_at(&actual, x, y));
