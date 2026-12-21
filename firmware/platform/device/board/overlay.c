@@ -12,8 +12,10 @@
 #include "device/audio_effects_module.h"
 #include "device/audio_process.h"
 #include "device/image_crc.h"
+#include "device/module_retry.h"
 #include "emmc.h"
 #include "hal/audio.h"
+#include "hal/clock.h"
 #include "hal/system.h"
 
 #define CODE_BASE 0x03050000u
@@ -242,7 +244,14 @@ CORE_SEAM const void *hal_system_load_module(uint32_t module)
         return NULL;
     }
     if (module != loaded_module) {
-        if (!load_module(module, base)) {
+        static ModuleRetry retry;
+        uint32_t now_ms = hal_clock_milliseconds();
+        if (module_retry_waits(&retry, module, now_ms)) {
+            return NULL;
+        }
+        bool loaded = load_module(module, base);
+        module_retry_note(&retry, module, loaded, now_ms);
+        if (!loaded) {
             return NULL;
         }
         loaded_module = (uint8_t)module;
