@@ -16,6 +16,7 @@ add_library(echo_ui STATIC
     message_screen.c
     navigation.c
     placeholder_art.c
+    record_art.c
     screen.c
     screen_stack.c
     status_bar.c

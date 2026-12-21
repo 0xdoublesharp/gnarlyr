@@ -7,6 +7,7 @@
 #include "ui/icons.h"
 #include "ui/label.h"
 #include "ui/navigation.h"
+#include "ui/record_art.h"
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
@@ -32,6 +33,9 @@ void message_draw(Canvas *canvas, const Theme *theme, Rect area, const char *tex
 static void draw_progress(Canvas *canvas, const Theme *theme, const WireMotion *motion)
 {
     Rect bar = motion->area;
+    if (motion->shape == WIRE_SHAPE_RECORD) {
+        record_art_draw(canvas, (Rect){bar.x, bar.y, bar.width, bar.height - 12}, &theme->colors);
+    }
     bar.y += bar.height - 4;
     bar.height = 4;
     canvas_fill_rect(canvas, bar, theme->colors.divider);
@@ -53,7 +57,8 @@ void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config
         if (motion->area.width > 0) {
             area.y += motion->area.width + pad;
             area.height -= motion->area.width + pad;
-            if (motion->shape == WIRE_SHAPE_CASSETTE && motion->percent <= 100) {
+            if ((motion->shape == WIRE_SHAPE_CASSETTE || motion->shape == WIRE_SHAPE_RECORD) &&
+                motion->percent <= 100) {
                 draw_progress(canvas, theme, motion);
             }
         }

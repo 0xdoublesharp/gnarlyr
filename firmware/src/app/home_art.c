@@ -4,7 +4,7 @@
 
 #include "core/deadline.h"
 #include "gfx/image.h"
-#include "record_art.h"
+#include "ui/record_art.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 

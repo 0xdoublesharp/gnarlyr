@@ -1,4 +1,4 @@
-#include "record_art.h"
+#include "ui/record_art.h"
 
 #include <stddef.h>
 #include <stdint.h>

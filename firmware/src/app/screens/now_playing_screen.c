@@ -15,7 +15,7 @@
 #include "hal/display.h"
 #include "hal/power.h"
 #include "playback/spoken.h"
-#include "record_art.h"
+#include "ui/record_art.h"
 #include "settings/settings.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"

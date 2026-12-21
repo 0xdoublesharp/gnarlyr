@@ -92,7 +92,6 @@ add_library(echo_app STATIC
     home_art.c
     home_art_init.c
     home_art_backdrop.c
-    record_art.c
     language.c
     language_attach.c
     language_list.c
