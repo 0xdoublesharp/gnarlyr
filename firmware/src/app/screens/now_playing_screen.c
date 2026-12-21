@@ -1167,7 +1167,9 @@ static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
     }
     int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-    side = portrait ? 152 : (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150);
+    if (!portrait && HAL_DISPLAY_SHORT_SIDE == 240) {
+        side = 160;
+    }
 #endif
     Rect art = portrait ? (Rect){(wide - side) / 2, 0, side, side}
                         : (Rect){0, (high - side) / 2, side, side};

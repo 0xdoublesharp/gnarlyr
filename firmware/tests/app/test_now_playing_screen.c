@@ -972,7 +972,9 @@ static Color seam_ink(int offset)
 {
     int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-    side = HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150;
+    if (HAL_DISPLAY_SHORT_SIDE == 240) {
+        side = 160;
+    }
 #endif
     return playback_pixels[10 * playback_theme.metrics.screen_width + side + offset];
 }
@@ -1354,9 +1356,9 @@ static void full_cover_keeps_square_art_and_the_accent_seam(void)
             playback_view.screen.draw(&playback_view, &canvas);
             int side = HAL_DISPLAY_SHORT_SIDE;
 #if BOARD_COMPACT_DISPLAY
-            side = orientation == ORIENTATION_LANDSCAPE
-                       ? (HAL_DISPLAY_SHORT_SIDE == 240 ? 160 : 150)
-                       : (HAL_DISPLAY_SHORT_SIDE == 240 ? 240 : 152);
+            if (orientation == ORIENTATION_LANDSCAPE && HAL_DISPLAY_SHORT_SIDE == 240) {
+                side = 160;
+            }
 #endif
             Rect art = orientation == ORIENTATION_LANDSCAPE
                            ? (Rect){0, (HAL_DISPLAY_SHORT_SIDE - side) / 2, side, side}
@@ -1442,8 +1444,8 @@ static void compact_landscape_large_text_wraps_the_title_in_full_cover(void)
     playback_view.status.format = HI_RES_FLAC;
     playback_view.status.format.sample_rate = 44100;
     playback_view.status.place = (PlayQueuePlace){.number = 3, .total = 10};
-    strcpy(playback_view.title, "Bass Coast Sunrise 2024");
-    strcpy(playback_view.album, "Bass Coast Sunrise 2024");
+    strcpy(playback_view.title, "Bass Coast Sunrise");
+    strcpy(playback_view.album, "Bass Coast Sunrise");
     strcpy(playback_view.artist, "Alex Moon");
     text_spy_reset();
     draw_passive_view(1000, 1000);
