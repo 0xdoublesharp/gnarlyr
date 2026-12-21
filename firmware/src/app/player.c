@@ -529,9 +529,14 @@ void player_seek(Player *player, uint32_t position_ms)
     }
 }
 
+static bool bluetooth_connected(void)
+{
+    return hal_bluetooth_status()->state == HAL_BLUETOOTH_CONNECTED;
+}
+
 PlayerOutput player_output(const Player *player)
 {
-    bool bluetooth = hal_bluetooth_status()->state == HAL_BLUETOOTH_CONNECTED &&
+    bool bluetooth = bluetooth_connected() &&
                      (player->prefer_bluetooth || hal_audio_jack() == HAL_AUDIO_JACK_NONE);
     return bluetooth ? PLAYER_OUTPUT_BLUETOOTH : PLAYER_OUTPUT_WIRED;
 }
@@ -813,7 +818,8 @@ static void follow_jack(Player *player)
     HalAudioJack jack = hal_audio_jack();
     bool unplugged = player->jack != HAL_AUDIO_JACK_NONE && jack == HAL_AUDIO_JACK_NONE;
     player->jack = jack;
-    if (unplugged && player->state == PLAYER_PLAYING) {
+    if (unplugged && player->state == PLAYER_PLAYING &&
+        !(player->prefer_bluetooth && bluetooth_connected())) {
         player_toggle_pause(player);
     }
 }
