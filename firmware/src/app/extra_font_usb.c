@@ -7,6 +7,7 @@
 #include "screens/usb_scene.h"
 
 static const char USB_FIGURES[] = "0123456789.,:%/+-()\xC2\xB1\xC2\xB7\xE2\x80\x93\xE2\x80\xA6";
+static const char DAC_MENU_FIGURES[] = "0123456789/\xE2\x80\xA6";
 
 static const uint16_t USB_STATE_TEXT[] = {
     STR_POWER_CONNECTING,
@@ -116,6 +117,14 @@ void extra_font_hold_for_usb(const Theme *theme)
     font_pack_hold(FONT_PACK_HOLD_FREEZE);
 }
 
+static void hold_dac_details(const Font *detail, const HeadphoneProfiles *profiles)
+{
+    for (uint32_t index = 0; index < profiles->count; index++) {
+        (void)text_width(detail, profiles->slots[index].name);
+    }
+    (void)text_width(detail, DAC_MENU_FIGURES);
+}
+
 void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profiles,
                              const FooterHint *hints, uint32_t hint_count)
 {
@@ -124,9 +133,7 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
     const Font *body = theme->fonts.body;
     const Font *detail = theme_is_portrait(theme) ? small : body;
     font_pack_hold(FONT_PACK_HOLD_PIN);
-    for (uint32_t index = 0; index < profiles->count; index++) {
-        (void)text_width(detail, profiles->slots[index].name);
-    }
+    hold_dac_details(detail, profiles);
     StringId first = BOARD_COMPACT_DISPLAY ? STR_USB_DAC_IDLE : STR_USB_DAC_RATE;
     hold_range(small, first, STR_USB_DAC_DATA);
     hold_text(small, DAC_SMALL_TEXT, sizeof DAC_SMALL_TEXT / sizeof DAC_SMALL_TEXT[0]);

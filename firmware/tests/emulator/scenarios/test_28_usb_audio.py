@@ -44,6 +44,8 @@ DAC_TIMEOUT_BIT = 1 << 3
 FEEDBACK_ENDPOINT_CONTROL = 0x920
 FEEDBACK_ENDPOINT_FIFO = 0x2000
 ENDPOINT_ENABLED = 1 << 31
+DAC_VOLUME_MAX = 60
+FONT_PACK_FACE_OFFSET = 14
 
 
 def dac_fields(data, rate):
@@ -465,6 +467,31 @@ class PlayerImageTest(PlayerImageHarness):
         rows_drawn(KEY_PLAY, *(KEY_VOLUME_DOWN,) * (DAC_MENU_VOLUME_ROW - DAC_MENU_GAIN_ROW))
         self.assertTrue(volume_row)
         self.assertLessEqual(volume_row, rows_drawn(KEY_PLAY))
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def menu_detail_face(self, machine, theme):
+        fonts = {address for name, address in machine.symbols.items() if name.startswith("FONT_")}
+        words = struct.unpack("<64I", machine.read_memory(theme, 256))
+        start = next(index for index in range(len(words) - 3)
+                     if all(word in fonts for word in words[index:index + 4]))
+        body = words[start + 1]
+        return machine.read_memory(body + FONT_PACK_FACE_OFFSET, 1)[0] - 1
+
+    def test_usb_audio_menu_detail_column_holds_every_volume_figure_while_streaming(self):
+        from unicorn.arm_const import UC_ARM_REG_R1
+
+        session, audio, host = self.dac_session(48000)
+        machine = session.machine
+        themes = []
+        machine.hook_symbol("usb_dac_menu_open", lambda: themes.append(machine.reg(UC_ARM_REG_R1)))
+        self.press(machine, KEY_MENU)
+        self.assertTrue(themes)
+        face = self.menu_detail_face(machine, themes[-1])
+        held = {code for held_face, code in self.held_glyphs(machine) if held_face == face}
+        for volume in range(DAC_VOLUME_MAX + 1):
+            text = f"{volume}/{DAC_VOLUME_MAX}"
+            self.assertLessEqual(set(map(ord, text)), held, text)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
