@@ -119,7 +119,7 @@ static void draw_fade(Canvas *canvas, const Fade *fade, const char *text, bool a
         SplashStack stack = board_splash_stack(theme, screen);
         brand_mark_draw(canvas, (BrandMark){stack.mark, background,
                                             (uint8_t)(alpha * UINT8_MAX / FADE_OPAQUE),
-                                            brand_mark_needs_tile(background)});
+                                            theme->colors.text_secondary});
         area = stack.label;
     }
     label_draw(canvas, style,
@@ -256,6 +256,68 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
     }
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
+{
+    StatusBarLayout layout;
+    status_bar_layout(theme, bar, &layout);
+    Rect room = status_bar_title_area(theme, bar);
+    room.height -= 1;
+    int right = room.x + room.width;
+    for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
+        if ((layout.items & (1u << i)) == 0) {
+            continue;
+        }
+        if ((1u << i) == STATUS_BAR_LOGO) {
+            *logo = layout.areas[i];
+        } else if (layout.areas[i].x - theme->metrics.padding < right) {
+            right = layout.areas[i].x - theme->metrics.padding;
+        }
+    }
+    int occupied = bar->title_width + theme->metrics.padding;
+    room.width = right - room.x - occupied;
+    room.x += i18n_is_rtl() ? 0 : occupied;
+    return room;
+}
+
+static bool back_shown(const AppState *state, const Screen *screen, const StatusBarState *bar)
+{
+    return (screen->draw == menu_screen_draw || screen->back_header) &&
+           screen != &state->screens.home.screen && !state->settings.settings.hide_back_hint &&
+           state->settings.settings.button_hints && !bar->locked && bar->title_width > 0 &&
+           !screen->untitled_header && !hal_system_restart_pending();
+}
+
+static bool back_fits(const Theme *theme, const StatusBarState *bar, int need)
+{
+    Rect logo;
+    return free_header_room(theme, bar, &logo).width >= need;
+}
+
+static void fit_back(const AppState *state, const Screen *screen, StatusBarState *bar)
+{
+    const Theme *theme = app_board_theme();
+    if (!back_shown(state, screen, bar)) {
+        return;
+    }
+    int need = footer_hints_back_width(theme);
+    if (back_fits(theme, bar, need)) {
+        return;
+    }
+    bool had_logo = bar->logo;
+    bar->logo = bar->logo && theme_is_portrait(theme);
+    if (back_fits(theme, bar, need)) {
+        return;
+    }
+    const char *clock = bar->clock;
+    bar->clock = NULL;
+    if (!back_fits(theme, bar, need)) {
+        bar->clock = clock;
+        bar->logo = had_logo;
+    }
+}
+#endif
+
 static StatusBarState shown_status_bar(const AppState *state, const Screen *screen)
 {
     StatusBarState bar = state->status_bar;
@@ -270,39 +332,17 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
         bar.playback = STATUS_PLAYBACK_NONE;
     }
     bar.hides_charging = screen->hides_charging;
-    if (screen->header_status != NULL) {
+    if (screen->header_status != NULL && !(BOARD_COMPACT_DISPLAY && screen->status_in_body)) {
         bar.position = screen->header_status;
     }
+    bar.logo = !screen->brand_header;
 #if BOARD_INPUT_HAS_WHEEL
     bar.dial_direction = state->dial_direction;
     bar.dial_tick = state->dial_tick;
+    fit_back(state, screen, &bar);
 #endif
-    bar.logo = !screen->brand_header;
     return bar;
 }
-
-#if BOARD_INPUT_HAS_WHEEL
-static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
-{
-    StatusBarLayout layout;
-    status_bar_layout(theme, bar, &layout);
-    Rect room = header_title_bounds(theme);
-    int right = room.x + room.width;
-    for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
-        if ((layout.items & (1u << i)) == 0) {
-            continue;
-        }
-        if ((1u << i) == STATUS_BAR_LOGO) {
-            *logo = layout.areas[i];
-        } else if (layout.areas[i].x - theme->metrics.padding < right) {
-            right = layout.areas[i].x - theme->metrics.padding;
-        }
-    }
-    room.width = right - room.x;
-    return room;
-}
-
-#endif
 
 #if BOARD_OPEN_REEL
 static bool quick_track(const AppState *state, const Screen *screen)
@@ -327,10 +367,7 @@ static void quick_header(Canvas *canvas, const AppState *state, const StatusBarS
         int x = logo.x + (logo.width - size) / 2;
         image_draw_quad(canvas, cover, (Quad){x, size, 1, size, 1, size});
     }
-    int gap = theme->metrics.padding + bar->title_width;
-    if (room.width - gap >= 64 && theme->header_room.shift == 0) {
-        room.x += gap;
-        room.width -= gap;
+    if (room.width >= 64 && theme->header_room.shift == 0) {
         TextStyle style = {
             theme->fonts.small,
             color_blend(theme->colors.header_background, theme->colors.header_text, 12), false};
@@ -382,17 +419,12 @@ void app_draw_frame(void *context, Canvas *canvas)
         StatusBarState bar = shown_status_bar(state, screen);
         status_bar_draw(canvas, app_board_theme(), bar);
 #if BOARD_INPUT_HAS_WHEEL
-        if (screen->draw == menu_screen_draw && screen != &state->screens.home.screen &&
-            !state->settings.settings.hide_back_hint && state->settings.settings.button_hints &&
-            !bar.locked && !app_slide_running() && bar.title_width > 0 &&
-            !screen->untitled_header && !hal_system_restart_pending()) {
-            const Theme *theme = app_board_theme();
+        if (!app_slide_running() && back_shown(state, screen, &bar)) {
             Rect logo;
-            Rect room = free_header_room(theme, &bar, &logo);
-            int occupied = bar.title_width + theme->metrics.padding;
-            room.x += occupied;
-            room.width -= occupied;
-            footer_hints_draw_back(canvas, theme, room);
+            static const FooterHints back = {
+                .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_HEADER};
+            footer_hints_draw(canvas, app_board_theme(),
+                              free_header_room(app_board_theme(), &bar, &logo), back);
         }
 #endif
 #if BOARD_OPEN_REEL
@@ -460,16 +492,19 @@ static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 
 static const char *battery_text(HalBattery battery)
 {
-    if (battery.charge_disabled || !app.settings.settings.battery_percent) {
+    bool critical = battery.known && !battery.usb_power &&
+                    battery.percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
+    if (battery.charge_disabled || (!critical && !app.settings.settings.battery_percent)) {
         return NULL;
     }
     const BatteryEstimate *estimate = &app.settings.battery;
-    status_bar_battery_text(app_board_theme(), app.battery_text,
-                            (StatusBatteryText){.percent = battery.percent,
-                                                .minutes = estimate->show_time && !battery.usb_power
-                                                               ? estimate->shown_minutes
-                                                               : 0,
-                                                .hours = estimate->shown_hours});
+    status_bar_battery_text(
+        app_board_theme(), app.battery_text,
+        (StatusBatteryText){.percent = battery.percent,
+                            .minutes = !critical && estimate->show_time && !battery.usb_power
+                                           ? estimate->shown_minutes
+                                           : 0,
+                            .hours = estimate->shown_hours});
     return app.battery_text;
 }
 
@@ -669,13 +704,6 @@ void app_show_working_notice(StringId title, const char *message, WireShape shap
     app_show_notice(i18n_text(title), message);
 }
 
-void app_show_storage_notice(const char *message, uint32_t done, uint32_t total)
-{
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_CASSETTE, hal_clock_milliseconds());
-    wire_motion_progress(&app.motion, done, total);
-    app_show_notice(i18n_text(STR_PREPARING_STORAGE), message);
-}
-
 void app_frame_debug_screenshot(DebugScreenshot *shot)
 {
     app_top_owned(app.now_ms);
@@ -858,7 +886,7 @@ CORE_SEAM void app_set_usb_renderer(AppUsbRenderer renderer)
     app.usb_renderer = renderer;
 }
 
-CORE_SEAM void app_show_notice(const char *title, const char *message)
+static void show_message(const char *title, const char *message, bool transient)
 {
     bool working = app.motion.running && app.motion.owner == &app.notice;
     if (working) {
@@ -871,11 +899,24 @@ CORE_SEAM void app_show_notice(const char *title, const char *message)
                             .theme = &notice_theme,
                             .motion = working ? &app.motion : NULL};
     Screen *screen = message_screen_init(&app.notice, config);
+    if (transient) {
+        screen->handle_key = NULL;
+    }
     if (!app.display_on) {
         app_set_display(true);
     }
     app_render((FrameDrawer){.draw = draw_notice, .context = screen}, false);
     app_light_after_first_frame();
+}
+
+CORE_SEAM void app_show_notice(const char *title, const char *message)
+{
+    show_message(title, message, false);
+}
+
+CORE_SEAM void app_show_progress(const char *title, const char *message)
+{
+    show_message(title, message, true);
 }
 
 CORE_SEAM void app_show_splash(void)

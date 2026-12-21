@@ -9,7 +9,8 @@
 typedef enum WireShape {
     WIRE_SHAPE_CASSETTE,
     WIRE_SHAPE_ICOSAHEDRON,
-    WIRE_SHAPE_DISC
+    WIRE_SHAPE_DISC,
+    WIRE_SHAPE_RECORD
 } WireShape;
 
 enum {

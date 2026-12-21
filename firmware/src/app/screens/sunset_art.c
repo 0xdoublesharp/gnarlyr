@@ -57,7 +57,7 @@ static void sky(const SunsetArt *art, Canvas *canvas)
     canvas_fill_gradient(canvas, upper, colors->backdrop_top, colors->backdrop_bottom);
     canvas_fill_gradient(canvas, lower, colors->backdrop_bottom, glow_color(colors));
     if (touches(canvas, upper) && !builtin(art, APPEARANCE_CLASSIC) &&
-        !builtin(art, APPEARANCE_GRAPHITE)) {
+        !builtin(art, APPEARANCE_GRAPHITE) && !builtin(art, APPEARANCE_INSTRUMENT)) {
         stars(art, canvas);
     }
 }
@@ -187,7 +187,7 @@ static void concentric(const SunsetArt *art, Canvas *canvas, bool record)
 
 static void sun(const SunsetArt *art, Canvas *canvas)
 {
-    if (builtin(art, APPEARANCE_GRAPHITE)) {
+    if (builtin(art, APPEARANCE_GRAPHITE) || builtin(art, APPEARANCE_INSTRUMENT)) {
         receiver(art, canvas);
     } else if (builtin(art, APPEARANCE_CLASSIC) || builtin(art, APPEARANCE_SEA_GLASS)) {
         concentric(art, canvas, builtin(art, APPEARANCE_CLASSIC));

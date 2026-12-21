@@ -106,6 +106,9 @@ bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck 
     for (int at = 0; at < 16; at++) {
         runtime->pack.id[at] = pack->id[at];
     }
+    for (int at = 0; at < THEME_PACK_NAME_BYTES; at++) {
+        runtime->name[at] = pack->name[at];
+    }
     for (unsigned at = 0; at < pack->asset_count; at++) {
         runtime->pack.assets[at] = pack->assets[at];
     }
@@ -125,8 +128,8 @@ void theme_runtime_restore(ThemeRuntime *runtime)
     theme_runtime_close(runtime);
     runtime->previewing = false;
     static const uint8_t none[16] = {0};
-    runtime->shown_base =
-        theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base : APPEARANCE_NEON_NOIR;
+    runtime->shown_base = theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base
+                                                                         : APPEARANCE_INSTRUMENT;
     ThemeCatalog *catalog = theme_picker_catalog();
     for (int attempt = 0; attempt < THEME_DAMAGED_REMEMBERED; attempt++) {
         theme_catalog_scan(catalog);
@@ -145,7 +148,7 @@ void theme_runtime_restore(ThemeRuntime *runtime)
 void theme_runtime_boot(ThemeRuntime *runtime)
 {
     theme_runtime_close(runtime);
-    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_NEON_NOIR};
+    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_INSTRUMENT};
     theme_catalog_forget_damaged();
     load_selection(runtime);
     theme_runtime_restore(runtime);

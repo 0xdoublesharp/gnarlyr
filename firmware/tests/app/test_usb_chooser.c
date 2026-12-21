@@ -826,6 +826,26 @@ static bool drawn_in_the_body(const char *text)
     return strstr(shown, wanted) != NULL;
 }
 
+static void compact_landscape_shows_the_auto_charge_destination_under_the_figure(void)
+{
+    if (!BOARD_COMPACT_DISPLAY) {
+        return;
+    }
+    start(ON_A_CABLE);
+    use_theme(0, ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    Screen *screen = open_at(PLUG_PLACE_PROMPT);
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    screen->update(screen->context, 1000);
+    text_spy_reset();
+    screen->draw(screen->context, &canvas);
+    CHECK(drawn_in_the_body("Charging in 14 s"));
+    press(screen, KEY_VOLUME_UP, 1200);
+    text_spy_reset();
+    screen->draw(screen->context, &canvas);
+    CHECK(!drawn_in_the_body("Charging in 14 s"));
+}
+
 static int paused_prompt_shows_it(int orientation, int size)
 {
     use_theme(0, orientation, size);
@@ -1294,7 +1314,8 @@ static void rtl_scrolled_chooser_keeps_scrollbar_on_left_clear_of_rows(void)
         for (int y = area.y + inset; y < area.y + chooser->heights[chooser->list.top]; y++) {
             for (int x = area.x + inset; x < area.x + inset + bar_w; x++) {
                 Color c = canvas_pixel_at(&canvas, x, y);
-                thumb_on_left |= c == theme.colors.scrollbar_thumb;
+                thumb_on_left |=
+                    c == color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3);
                 focus_in_bar |= c == theme.colors.accent;
             }
         }
@@ -1538,6 +1559,7 @@ int main(void)
         TEST_CASE(the_portrait_prompt_says_paused_in_the_body),
         TEST_CASE(the_paused_prompt_says_so_in_every_language_and_layout),
         TEST_CASE(the_prompt_counts_down_to_charging),
+        TEST_CASE(compact_landscape_shows_the_auto_charge_destination_under_the_figure),
         TEST_CASE(the_prompt_lapses_after_fifteen_quiet_seconds),
         TEST_CASE(the_countdown_shows_in_the_header_without_the_charging_bolt),
         TEST_CASE(the_first_volume_press_pauses_auto_charge),

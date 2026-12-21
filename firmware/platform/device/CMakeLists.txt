@@ -185,6 +185,7 @@ set(ECHO_OVERLAY_IMPORTS
     USB_AUDIO_RATES
     app_animate_notice
     app_show_notice
+    app_show_progress
     app
     app_capture_settings
     app_board_theme
@@ -202,6 +203,7 @@ set(ECHO_OVERLAY_IMPORTS
     charge_screen_text
     charge_screen_usb_title
     brand_mark_draw
+    brand_mark_disc
     canvas_fill_rect
     canvas_outline_rect
     canvas_fill_gradient
@@ -326,6 +328,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_audio_set_output
     hal_audio_stats
     hal_system_request_usb_mode
+    record_art_draw
     label_draw_paragraph
     list_view_draw
     list_view_fit_rows
@@ -562,7 +565,6 @@ add_executable(echo_usb_overlay
     ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
-    ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
@@ -636,7 +638,6 @@ if(NOT ECHO_RELEASE)
         board/debug_script_file.c
         PROPERTIES COMPILE_OPTIONS "-Oz;-flto;-ffat-lto-objects")
     set_source_files_properties(
-        ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
         board/usb_figure.c
         PROPERTIES COMPILE_OPTIONS -Os)

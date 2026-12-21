@@ -1201,6 +1201,7 @@ class Machine:
             notices.append((title, message))
 
         self.hook_symbol("app_show_notice", shown)
+        self.hook_symbol("app_show_progress", shown, optional=True)
         return notices
 
     def symbol_at(self, address):

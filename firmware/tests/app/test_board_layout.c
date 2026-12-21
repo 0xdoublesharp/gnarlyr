@@ -242,7 +242,9 @@ static void check_frame(const Theme *theme, NowPlayingFrame frame, bool stage)
     CHECK(frame.art.y + frame.art.height + frame_width <= frame.progress.y - 3);
     CHECK(frame.column.y + frame.column.height <= frame.progress.y - 3);
     CHECK(frame.progress.y + frame.progress.height + 2 <= frame.times.y);
-    CHECK(frame.times.y + line_height(theme->fonts.small) <= frame.cue.y);
+    CHECK(frame.cue.y == frame.times.y ||
+          frame.times.y + line_height(theme->fonts.small) <= frame.cue.y);
+    CHECK(frame.times.y + frame.times.height <= height);
     CHECK(frame.cue.y + frame.cue.height <= height);
     CHECK(frame.column.x + frame.column.width <=
           theme->metrics.screen_width - theme->metrics.padding);
@@ -273,6 +275,10 @@ static void hiding_hints_collapses_the_now_playing_cue_and_expands_the_layout(vo
                 NowPlayingFrame with_hints = board_now_playing_frame(&shown, stage, 0);
                 NowPlayingFrame no_hints = board_now_playing_frame(&hidden, stage, 0);
                 CHECK(with_hints.cue.height > 0);
+                if (with_hints.cue.y == with_hints.times.y) {
+                    CHECK_EQUAL(0, memcmp(&with_hints, &no_hints, sizeof with_hints));
+                    continue;
+                }
                 CHECK_EQUAL(0, no_hints.cue.height);
                 CHECK(no_hints.progress.y > with_hints.progress.y);
                 CHECK(no_hints.times.y > with_hints.times.y);

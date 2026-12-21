@@ -2,7 +2,6 @@
 
 #include "core/i18n.h"
 #include "core/seam.h"
-#include "home_art.h"
 #include "ui/brand_mark.h"
 #include "ui/footer_hints.h"
 #include "ui/icons.h"
@@ -13,13 +12,11 @@ enum {
     FULL_PERCENT = 100,
     TINT_STEPS = 3,
     LAMP_DIVISOR = 3,
-    ART_COLUMN_FIFTHS = 2,
-    FIFTHS = 5,
+    ART_COLUMN_SHARE = 3,
     STATE_LINES = 2,
     METER_BAR_LINES = 2,
     ART_TALL_PARTS = 5,
     ART_WIDE_PARTS = 8,
-    FLOOR_QUARTERS = 3,
     SPAN_QUARTERS = 5,
     FIGURE_WIDE_TENTHS = 12,
     FIGURE_TALL_TENTHS = 8,
@@ -204,49 +201,21 @@ bool usb_screen_focus(AppUsbStatus status)
            usb_screen_shows_traffic(scene) && scene->page == USB_SCENE_OVERVIEW;
 }
 
-int usb_screen_hint_page(const UsbScene *scene)
-{
-    return (int)(scene->link.seconds / USB_SCREEN_HINT_SECONDS % 3 / 2);
-}
-
-static FooterHints hint_page(const UsbScene *scene, int page)
+static FooterHints shown_hints(const UsbScene *scene)
 {
     FooterHints hints = footer_of(scene);
-    int last = hints.count - 1;
-    hints.items += page == 0 ? last : 0;
-    hints.count = (uint8_t)(page == 0 ? 1 : last);
-    return hints;
-}
-
-static bool hints_turn(const Theme *theme, FooterHints hints)
-{
-    int width = theme->metrics.screen_width - 2 * theme->metrics.padding;
-    return hints.count > 1 && footer_hints_lines(theme, hints, width) > 1;
-}
-
-static int focus_band(const Theme *theme, const UsbScene *scene)
-{
-    FooterHints hints = footer_of(scene);
-    if (!hints_turn(theme, hints)) {
-        return footer_hints_height(theme, hints);
-    }
-    return larger(footer_hints_height(theme, hint_page(scene, 0)),
-                  footer_hints_height(theme, hint_page(scene, 1)));
-}
-
-static FooterHints shown_hints(const Theme *theme, const UsbScene *scene)
-{
-    FooterHints hints = footer_of(scene);
-    if (!hints_turn(theme, hints)) {
+    if (!scene->nudge || hints.count <= 1) {
         return hints;
     }
-    return hint_page(scene, scene->nudge ? 0 : usb_screen_hint_page(scene));
+    hints.items += hints.count - 1;
+    hints.count = 1;
+    return hints;
 }
 
 static void lay_out_focus(const Theme *theme, const UsbScene *scene, UsbScreenLayout *layout)
 {
     int pad = theme->metrics.padding;
-    int band = focus_band(theme, scene);
+    int band = measure_footer(theme, footer_of(scene));
     int bottom = theme->metrics.screen_height - band;
     layout->detail = (Rect){0, bottom, theme->metrics.screen_width, band};
     int top = layout->header.height + pad / 2;
@@ -335,7 +304,7 @@ static void position_content(const Theme *theme, UsbScreenLayout *layout, bool c
         layout->art = (Rect){header.x, top, header.width, height};
         layout->state = (Rect){header.x, top + height + pad, header.width, state};
     } else {
-        int width = header.width * ART_COLUMN_FIFTHS / FIFTHS;
+        int width = header.width / ART_COLUMN_SHARE;
         layout->art = (Rect){header.x, top, width, bottom - top};
         layout->state = (Rect){header.x + width + pad, top, header.width - width - pad, state};
     }
@@ -547,7 +516,8 @@ static void draw_name(const UsbPainter *painter, Rect area, const char *title)
     Rect mark = brand_mark_lead_area(area, style.font);
     int step = brand_mark_lead_step(mark);
     if (area.width - step >= text_width(style.font, title)) {
-        brand_mark_draw(painter->canvas, (BrandMark){mark, 0, UINT8_MAX, false});
+        brand_mark_draw(painter->canvas,
+                        (BrandMark){mark, 0, UINT8_MAX, painter->theme->colors.header_text});
         area.x += step;
         area.width -= step;
     }
@@ -607,11 +577,6 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     draw_tag(painter, status, tag_x, tag);
     usb_screen_service(painter->scene);
     bool connected = linked(painter) && painter->status.view == APP_USB_STORAGE;
-#if USB_SCREEN_FOCUS
-    connected = connected && !(usb_screen_focus(painter->status) &&
-                               usb_screen_activity(theme, painter->status).height >=
-                                   font_line_height(theme->fonts.title));
-#endif
     const char *state = connected ? i18n_text(STR_USB_STATE_CONNECTED) : "";
     Rect words = {status.x, status.y, tag_x - status.x, status.height};
     if (!theme_is_portrait(theme)) {
@@ -627,37 +592,21 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     }
 }
 
-static void draw_floor(const UsbPainter *painter, int rule)
-{
-    const Theme *theme = painter->theme;
-    Rect art = painter->layout.art;
-    int horizon = art.y + art.height * FLOOR_QUARTERS / QUARTERS;
-    int left = theme_is_portrait(theme) ? 0 : art.x;
-    int width = theme_is_portrait(theme) ? theme->metrics.screen_width : art.width;
-    int floor = theme_is_portrait(theme) ? art.y + art.height : rule;
-    if (floor - horizon < 2) {
-        return;
-    }
-    Canvas clipped = canvas_clipped(painter->canvas, (Rect){left, horizon, width, floor - horizon});
-    home_art_draw_backdrop(&clipped,
-                           (Rect){left, 2 * horizon - floor, width, 2 * (floor - horizon)}, theme);
-}
-
 static void draw_stage(const UsbPainter *painter)
 {
     const Theme *theme = painter->theme;
     const ThemeColors *colors = &theme->colors;
     int top = painter->layout.header.height;
     int rule = painter->layout.detail.y - theme->metrics.padding;
+#if USB_SCREEN_FOCUS
+    if (usb_screen_focus(painter->status)) {
+        rule = painter->layout.detail.y;
+    }
+#endif
     int width = theme->metrics.screen_width;
     if (painter->scene->menu == NULL) {
         canvas_fill_gradient(painter->canvas, (Rect){0, top, width, rule - top},
                              colors->backdrop_top, colors->backdrop_bottom);
-        bool terrain = painter->status.view == APP_USB_STORAGE && painter->status.scene != NULL &&
-                       usb_screen_shows_traffic(painter->scene);
-        if (painter->status.view != APP_USB_DAC && !painter->details && !terrain) {
-            draw_floor(painter, rule);
-        }
     }
     Rect bottom = {0, rule, width, theme->metrics.screen_height - rule};
     if (usb_screen_touches(painter, bottom)) {
@@ -1018,10 +967,9 @@ static const char *detail_text(const UsbPainter *painter)
 }
 
 #if BOARD_COMPACT_DISPLAY
-static void draw_inline_hints(const UsbPainter *painter, Rect band)
+static void draw_inline_hints(const UsbPainter *painter, Rect band, FooterHints hints)
 {
     const Theme *theme = painter->theme;
-    FooterHints hints = footer_of(painter->scene);
     canvas_fill_rect(painter->canvas, band, theme->colors.background);
     canvas_fill_rect(painter->canvas, (Rect){band.x, band.y, band.width, 1}, theme->colors.divider);
     int pad = theme->metrics.padding;
@@ -1038,6 +986,18 @@ static void draw_inline_hints(const UsbPainter *painter, Rect band)
 }
 #endif
 
+static void draw_footer_band(const UsbPainter *painter, Rect band, FooterHints hints)
+{
+    const Theme *theme = painter->theme;
+#if BOARD_COMPACT_DISPLAY
+    if (inline_band(theme, footer_of(painter->scene)) > 0) {
+        draw_inline_hints(painter, band, hints);
+        return;
+    }
+#endif
+    footer_hints_draw(painter->canvas, theme, band, hints);
+}
+
 void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
 {
     draw_stage(painter);
@@ -1049,8 +1009,7 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
 #if USB_SCREEN_FOCUS
     if (usb_screen_focus(painter->status)) {
         if (usb_screen_touches(painter, painter->layout.detail)) {
-            footer_hints_draw(painter->canvas, theme, painter->layout.detail,
-                              shown_hints(theme, painter->scene));
+            draw_footer_band(painter, painter->layout.detail, shown_hints(painter->scene));
         }
         return;
     }
@@ -1064,13 +1023,7 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
     int top = detail.y + detail.height + theme->metrics.padding / 2;
     Rect band = {0, top, theme->metrics.screen_width, theme->metrics.screen_height - top};
     if (!theme->hide_hints && painter->scene->hint_count > 0 && usb_screen_touches(painter, band)) {
-#if BOARD_COMPACT_DISPLAY
-        if (inline_band(theme, footer_of(painter->scene)) > 0) {
-            draw_inline_hints(painter, band);
-            return;
-        }
-#endif
-        footer_hints_draw(painter->canvas, theme, band, footer_of(painter->scene));
+        draw_footer_band(painter, band, footer_of(painter->scene));
     }
 }
 

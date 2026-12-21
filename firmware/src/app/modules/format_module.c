@@ -9,7 +9,7 @@ static void bind(AppScreens *screens)
                                             context->theme, &context->covers->dark});
     CardFormatConfig config = {.player = screens->context.player,
                                .theme = screens->context.theme,
-                               .notice = app_show_notice,
+                               .notice = app_show_progress,
                                .prepare = app_release_audio,
                                .finished = app_reload};
     card_format_screen_bind(&screens->modules.format.card, config);

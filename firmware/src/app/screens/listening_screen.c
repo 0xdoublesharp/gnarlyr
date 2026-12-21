@@ -547,7 +547,7 @@ static void update(void *context, uint32_t now_ms)
     hal_audio_service();
 }
 
-static void read_totals(const ListeningStore *store, ListeningTotalCard *cards)
+static bool read_totals(const ListeningStore *store, ListeningTotalCard *cards)
 {
     ListeningTotals totals = listening_store_totals(store);
     cards[0].label = i18n_text(STR_TOTAL_LISTENING);
@@ -558,6 +558,7 @@ static void read_totals(const ListeningStore *store, ListeningTotalCard *cards)
     StringBuilder skips = string_builder_make(cards[2].value, sizeof cards[2].value);
     string_builder_append_unsigned(&plays, totals.plays);
     string_builder_append_unsigned(&skips, totals.skips);
+    return totals.listened_ms || totals.plays || totals.skips;
 }
 
 static int totals_width(const Theme *theme, const ListeningTotalCard *cards, int width)
@@ -619,15 +620,27 @@ static const FooterHint OPTIONS_HINTS[] = {{FOOTER_KEY_HOLD_PLAY, STR_CLEAR_HIST
 static const FooterHints OPTIONS_FOOTER = {
     .items = OPTIONS_HINTS, .count = 1, .align = FOOTER_ALIGN_START};
 
-static void draw_menu(ListeningScreen *screen, Canvas *canvas, Rect content)
+static void draw_empty_history(Canvas *canvas, const Theme *theme, Rect panel)
+{
+    int pad = theme->metrics.padding;
+    panel.x += pad;
+    panel.width -= 2 * pad;
+    panel.y += pad;
+    panel.height -= 2 * pad;
+    canvas_fill_rect(canvas, panel, theme->colors.header_background);
+    panel.height /= 2;
+    TextStyle style = {theme->fonts.small, theme->colors.accent, false};
+    label_draw_wrapped(canvas, style, (Label){panel, i18n_text(STR_LISTENING_EMPTY)});
+    panel.y += panel.height;
+    style.color = theme->colors.text_secondary;
+    label_draw_wrapped(canvas, style, (Label){panel, i18n_text(STR_LISTENING_HINT)});
+}
+
+static Rect draw_menu_rows(ListeningScreen *screen, Canvas *canvas, Rect content,
+                           const ListeningTotalCard *cards)
 {
     const Theme *theme = screen->theme;
     bool portrait = theme_is_portrait(theme);
-    Rect footer = footer_hints_area(theme, content, OPTIONS_FOOTER);
-    footer_hints_draw(canvas, theme, footer, OPTIONS_FOOTER);
-    content.height -= footer.height;
-    ListeningTotalCard cards[TOTAL_CARDS];
-    read_totals(screen->store, cards);
     Rect rows = content;
     int row_height = theme->metrics.row_height;
     if (portrait) {
@@ -644,7 +657,25 @@ static void draw_menu(ListeningScreen *screen, Canvas *canvas, Rect content)
             : (Rect){rows.x + rows.width, content.y, content.width - rows.width, content.height};
     list_view_fit_rows(&screen->list, rows.height / row_height);
     list_view_draw(&screen->list, canvas, rows, screen->now_ms);
-    draw_totals(canvas, theme, panel, cards);
+    return panel;
+}
+
+static void draw_menu(ListeningScreen *screen, Canvas *canvas, Rect content)
+{
+    const Theme *theme = screen->theme;
+    ListeningTotalCard cards[TOTAL_CARDS];
+    bool history = read_totals(screen->store, cards);
+    if (history) {
+        Rect footer = footer_hints_area(theme, content, OPTIONS_FOOTER);
+        footer_hints_draw(canvas, theme, footer, OPTIONS_FOOTER);
+        content.height -= footer.height;
+    }
+    Rect panel = draw_menu_rows(screen, canvas, content, cards);
+    if (history) {
+        draw_totals(canvas, theme, panel, cards);
+    } else {
+        draw_empty_history(canvas, theme, panel);
+    }
 }
 
 static void write_saved(StringBuilder *builder)
@@ -682,14 +713,15 @@ static int wrapped_height(const Font *font, const char *text, int width)
 
 static int draw_motion_above(Canvas *canvas, const Theme *theme, Rect column, WireMotion *motion)
 {
-    Rect space = {column.x, column.y, column.width, column.height - STAT_GAP};
-    int side = motion != NULL ? wire_motion_fit(space).width : 0;
-    int top = column.y + (column.height - (side > 0 ? side + STAT_GAP : 0)) / 2;
-    if (side > 0) {
-        wire_motion_draw(motion, canvas, theme, (Rect){column.x, top, column.width, side});
-        top += side + STAT_GAP;
+    if (motion != NULL) {
+        Rect space = column;
+        space.height -= STAT_GAP;
+        wire_motion_draw(motion, canvas, theme, space);
+        if (motion->area.height > 0) {
+            return motion->area.y + motion->area.height + STAT_GAP;
+        }
     }
-    return top;
+    return column.y + column.height / 2;
 }
 
 void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,

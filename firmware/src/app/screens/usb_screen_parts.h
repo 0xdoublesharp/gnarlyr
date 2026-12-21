@@ -42,7 +42,6 @@ void usb_screen_time_text(char *text, uint32_t seconds);
 bool usb_screen_shows_traffic(const UsbScene *scene);
 #if USB_SCREEN_FOCUS
 bool usb_screen_focus(AppUsbStatus status);
-int usb_screen_hint_page(const UsbScene *scene);
 #endif
 void usb_screen_draw_traffic(const UsbPainter *painter);
 void usb_screen_draw_graph(const UsbPainter *painter);
