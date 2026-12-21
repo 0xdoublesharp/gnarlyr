@@ -1142,17 +1142,20 @@ static void an_unknown_internal_half_asks_for_one_music_check_at_start(void)
 
 static void an_outdated_folder_order_asks_for_a_music_check_at_start(void)
 {
-    fake_hal_reset();
-    add_player_files();
-    CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
-    fake_hal_set_empty_card(true);
-    music_record_write(
-        &(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET), .folder_order = 0});
-    CHECK(!music_check_firmware_is_new());
-    CHECK(music_check_generation_moved());
-    now_ms = START_MS;
-    fake_hal_set_milliseconds(now_ms);
-    CHECK(walks_after_restart() > 0);
+    static const uint32_t OLDER[] = {0, 1};
+    for (size_t index = 0; index < sizeof OLDER / sizeof OLDER[0]; index++) {
+        fake_hal_reset();
+        add_player_files();
+        CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
+        fake_hal_set_empty_card(true);
+        music_record_write(&(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET),
+                                          .folder_order = OLDER[index]});
+        CHECK(!music_check_firmware_is_new());
+        CHECK(music_check_generation_moved());
+        now_ms = START_MS;
+        fake_hal_set_milliseconds(now_ms);
+        CHECK(walks_after_restart() > 0);
+    }
 }
 
 static void a_moved_internal_music_generation_asks_for_a_music_check_at_start(void)
