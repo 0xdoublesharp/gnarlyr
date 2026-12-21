@@ -110,7 +110,9 @@ static void highlighting_a_preset_auditions_without_committing_and_back_restores
     open_browser();
     CHECK_EQUAL(0, previews);
     CHECK(!browser.previewing);
+    CHECK(browser.choice.screen.header_status == NULL);
     highlight(EQUALIZER_BASS);
+    CHECK(strcmp(browser.choice.screen.header_status, "Preview · Bass") == 0);
     CHECK(browser.valid);
     CHECK(browser.previewing);
     CHECK(audition.preview);

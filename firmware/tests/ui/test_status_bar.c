@@ -478,6 +478,18 @@ static void a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power(v
     CHECK(!ui_test_area_has_color(&powered, text, tinted(&theme, theme.colors.danger)));
 }
 
+static void a_critical_percentage_uses_a_stronger_warning_tint(void)
+{
+    Theme theme = panel_theme();
+    StatusBarState state = battery_at(3, false);
+    state.percent = "3%";
+    Canvas canvas = draw_panel(&theme, state);
+    Rect text = column_of(percent_area(&theme, state.percent));
+    Color warning = color_between(theme.colors.danger, theme.colors.header_text, 2, 3);
+    CHECK(ui_test_area_has_color(&canvas, text, warning));
+    CHECK(!ui_test_area_has_color(&canvas, text, secondary(&theme)));
+}
+
 static void the_clock_is_hidden_unless_the_app_passes_it(void)
 {
     Theme theme = panel_theme();
@@ -671,6 +683,7 @@ int main(void)
         TEST_CASE(the_percentage_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_percentage_sits_left_of_the_battery_level_with_its_body),
         TEST_CASE(a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power),
+        TEST_CASE(a_critical_percentage_uses_a_stronger_warning_tint),
         TEST_CASE(the_clock_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_clock_sits_left_of_the_battery_in_the_secondary_tone),
         TEST_CASE(a_shown_percentage_pushes_the_clock_a_full_padding_further_left),

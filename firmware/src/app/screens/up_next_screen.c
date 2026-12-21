@@ -463,6 +463,7 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
     int padding = theme->metrics.padding;
     int line = font_line_height(small.font);
     if (index == up_next->list.selected) {
+        small.color = theme->colors.selection_text;
         canvas_fill_rect(canvas, row, theme_selection_fill(theme));
         canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
     }

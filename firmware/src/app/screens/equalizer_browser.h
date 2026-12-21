@@ -18,6 +18,7 @@ typedef struct EqualizerBrowser {
     SettingsEqualizerCurve committed;
     ScreenAction (*choose_key)(void *context, KeyEvent event, uint32_t now_ms);
     void (*choice_enter)(void *context, uint32_t now_ms);
+    char preview_label[2 * EQUALIZER_PRESET_NAME_CAPACITY];
     int preview_index;
     bool valid;
     bool previewing;

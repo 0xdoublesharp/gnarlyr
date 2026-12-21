@@ -513,7 +513,9 @@ static void draw_text_slot(Canvas *canvas, const Theme *theme, const StatusBarSt
                        false};
     if (slot == PERCENT_SLOT && !state->usb_power &&
         state->battery_percent <= STATUS_BAR_LOW_BATTERY_PERCENT) {
-        style.color = tint(theme, theme->colors.danger);
+        bool critical = state->battery_percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
+        style.color = color_between(theme->colors.danger, theme->colors.header_text,
+                                    critical ? 2 : 1, TINT_STEPS);
     }
     const char *text = slot == VOLUME_SLOT     ? state->volume
                        : slot == POSITION_SLOT ? state->position

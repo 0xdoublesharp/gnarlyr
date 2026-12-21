@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/string_builder.h"
 #include "equalizer_plot.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -40,17 +41,36 @@ void equalizer_browser_refit(EqualizerBrowser *browser)
     browser->valid = selected_curve(browser, choice->list.selected, &curve);
 }
 
+static const char *preview_label(EqualizerBrowser *browser, int option)
+{
+    const ChoiceScreen *choice = &browser->choice;
+    const char *preview = i18n_text(STR_SCRUB_PREVIEW);
+    StringBuilder label =
+        string_builder_make(browser->preview_label, sizeof browser->preview_label);
+    string_builder_append(&label, preview);
+    string_builder_append(&label, " \xC2\xB7 ");
+    string_builder_append(&label, choice->model.label(choice->model.context, option));
+    const Theme *theme = choice->config.theme;
+    if (label.overflowed ||
+        text_width(theme->fonts.small, label.buffer) > theme->metrics.screen_width / 2) {
+        return preview;
+    }
+    return label.buffer;
+}
+
 static void preview(EqualizerBrowser *browser, int option)
 {
     if (browser->preview_index == option) {
         return;
     }
-    bool initial = browser->preview_index < 0 && !browser->previewing &&
-                   browser->choice.config.current != NULL &&
-                   option == browser->choice.config.current(browser->choice.config.context);
+    const ChoiceConfig *choice = &browser->choice.config;
+    bool active = choice->current != NULL && option == choice->current(choice->context);
+    bool initial = browser->preview_index < 0 && !browser->previewing && active;
     browser->preview_index = option;
     SettingsEqualizerCurve curve;
     browser->valid = selected_curve(browser, option, &curve);
+    browser->choice.screen.header_status =
+        browser->valid && !active ? preview_label(browser, option) : NULL;
     if (initial || browser->config.preview == NULL) {
         return;
     }
@@ -141,7 +161,7 @@ static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, Equalizer
             canvas, theme, layout.plot,
             (EqualizerPlotView){.response = browser->response, .selected_band = -1});
         equalizer_plot_caption(canvas, theme, layout.preamp, browser->response);
-        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
+        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     }
 }

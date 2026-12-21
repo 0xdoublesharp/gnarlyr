@@ -414,7 +414,9 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
     }
     bool rtl = i18n_is_rtl();
     TextStyle style = {.font = view->theme->fonts.body,
-                       .color = view->theme->colors.text_secondary};
+                       .color = row.selected && view->theme->draw_art != NULL
+                                    ? view->theme->colors.selection_text
+                                    : view->theme->colors.text_secondary};
     if (row.role == LIST_ROW_NEEDS) {
         style =
             (TextStyle){.font = view->theme->fonts.small, .color = view->theme->colors.accent_alt};
@@ -422,7 +424,8 @@ static Row draw_detail(const ListView *view, Canvas *canvas, Row row)
         style.color = view->theme->colors.accent;
     }
     bool narrow = theme_is_portrait(view->theme);
-    if (narrow) {
+    if (narrow || (BOARD_COMPACT_DISPLAY && model->detail_below &&
+                   view->theme->metrics.text_size == LARGE_TEXT)) {
         style.font = view->theme->fonts.small;
     }
     int width = text_width(style.font, detail);
