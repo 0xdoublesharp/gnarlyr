@@ -12,6 +12,7 @@
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "settings_store.h"
+#include "ui/theme.h"
 
 enum {
     MUSIC_ALBUMS_INDEX = 0,
@@ -38,6 +39,19 @@ static void tap(Key key)
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
+}
+
+static void move(int direction)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    fake_hal_queue_wheel((int8_t)direction, 150, now_ms);
+    wait_ms(150);
+    if (app_theme()->back_selected) {
+        move(direction);
+    }
+#else
+    tap(direction > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN);
+#endif
 }
 
 static void hold(Key key, uint32_t duration)
@@ -86,7 +100,7 @@ static void start_with(Settings chosen)
     wait_ms(1200);
     tap(KEY_PLAY);
     for (int row = 0; row < MUSIC_ALBUMS_INDEX; row++) {
-        tap(KEY_VOLUME_UP);
+        move(1);
     }
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Albums") == 0);
@@ -230,15 +244,15 @@ static void reset_buttons_restores_the_live_controls_and_saved_defaults(void)
     settings.volume_chords[1] = BUTTON_CHORD_OFF;
     start_with(settings);
     hold(KEY_BACK, 1000);
-    tap(KEY_VOLUME_DOWN);
+    move(-1);
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Settings") == 0);
     for (int group = 0; group < SETTINGS_GROUP_BUTTONS; group++) {
-        tap(KEY_VOLUME_UP);
+        move(1);
     }
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Buttons") == 0);
-    tap(KEY_VOLUME_DOWN);
+    move(-1);
     tap(KEY_PLAY);
     SettingsStore restored;
     settings_store_load(&restored);

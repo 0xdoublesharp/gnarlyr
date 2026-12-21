@@ -299,6 +299,71 @@ static void ordering_survives_the_sequence_wrapping(void)
     CHECK_EQUAL(14u, event.time_ms);
 }
 
+static void half_a_click_and_back_emits_nothing_from_any_starting_point(void)
+{
+    static const bool pins[4][2] = {{false, true}, {true, true}, {true, false}, {false, false}};
+    for (int first = 0; first < 4; first++) {
+        WheelEncoder encoder;
+        wheel_encoder_init(&encoder);
+        wheel_encoder_sample(&encoder, pins[first][0], pins[first][1], 10);
+        for (uint32_t now_ms = 1000; now_ms < 5000; now_ms += 1000) {
+            for (int step = 0; step < 3; step++) {
+                const bool *pin = pins[(first + (step & 1)) & 3];
+                wheel_encoder_sample(&encoder, pin[0], pin[1], now_ms + (uint32_t)step * 20);
+            }
+        }
+        CHECK(!wheel_encoder_pending(&encoder));
+    }
+}
+
+static void a_wheel_first_read_between_clicks_soon_finds_where_it_rests(void)
+{
+    static const bool wrong[][2] = {{true, true}, {true, false}, {false, false}};
+    for (int start = 0; start < 3; start++) {
+        WheelEncoder encoder;
+        wheel_encoder_init(&encoder);
+        wheel_encoder_sample(&encoder, wrong[start][0], wrong[start][1], 10);
+        wheel_encoder_sample(&encoder, false, true, 12);
+        step_cw(&encoder, 1000);
+        CHECK(wheel_encoder_next(&encoder, NULL, NULL));
+        wheel_encoder_sample(&encoder, true, true, 2000);
+        wheel_encoder_sample(&encoder, false, true, 2020);
+        CHECK(!wheel_encoder_pending(&encoder));
+        step_ccw(&encoder, 3000);
+        HalWheelEvent event = {0};
+        CHECK(wheel_encoder_next(&encoder, &event, NULL));
+        CHECK_EQUAL(-1, event.detents);
+        CHECK(!wheel_encoder_pending(&encoder));
+    }
+}
+
+static void two_quarter_steps_after_a_missed_edge_are_not_a_click(void)
+{
+    WheelEncoder encoder;
+    wheel_encoder_init(&encoder);
+    wheel_encoder_sample(&encoder, false, true, 10);
+    wheel_encoder_sample(&encoder, true, false, 11);
+    wheel_encoder_sample(&encoder, false, false, 12);
+    wheel_encoder_sample(&encoder, false, true, 13);
+    CHECK(!wheel_encoder_pending(&encoder));
+    CHECK_EQUAL(0, encoder.quarter_steps);
+}
+
+static void clicks_read_late_keep_the_times_they_were_sampled_at(void)
+{
+    WheelEncoder encoder;
+    wheel_encoder_init(&encoder);
+    step_cw(&encoder, 1000);
+    step_cw(&encoder, 1400);
+    step_cw(&encoder, 1800);
+    HalWheelEvent event = {0};
+    CHECK(wheel_encoder_next(&encoder, &event, NULL));
+    CHECK_EQUAL(3, event.detents);
+    CHECK_EQUAL(400u, event.dt_ms);
+    CHECK_EQUAL(1804u, event.time_ms);
+    CHECK(!wheel_encoder_pending(&encoder));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -317,6 +382,10 @@ int main(void)
         TEST_CASE(changes_in_speed_keep_detent_acceleration_separate),
         TEST_CASE(a_detent_waits_behind_an_earlier_key_transition),
         TEST_CASE(ordering_survives_the_sequence_wrapping),
+        TEST_CASE(half_a_click_and_back_emits_nothing_from_any_starting_point),
+        TEST_CASE(a_wheel_first_read_between_clicks_soon_finds_where_it_rests),
+        TEST_CASE(two_quarter_steps_after_a_missed_edge_are_not_a_click),
+        TEST_CASE(clicks_read_late_keep_the_times_they_were_sampled_at),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -24,7 +24,9 @@
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/wheel_header.h"
 #include "wall_time.h"
+#include "wheel_control.h"
 
 static const FadeTiming SPLASH_TIMINGS[] = {{.fade_ms = 300, .hold_ms = 200, .rising = true},
                                             {.fade_ms = WIRE_BOOT_OPEN_MS, .rising = true}};
@@ -258,7 +260,7 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
+static Rect free_header_room(const Theme *theme, const StatusBarState *bar)
 {
     StatusBarLayout layout;
     status_bar_layout(theme, bar, &layout);
@@ -266,12 +268,8 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect
     room.height -= 1;
     int right = room.x + room.width;
     for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
-        if ((layout.items & (1u << i)) == 0) {
-            continue;
-        }
-        if ((1u << i) == STATUS_BAR_LOGO) {
-            *logo = layout.areas[i];
-        } else if (layout.areas[i].x - theme->metrics.padding < right) {
+        if ((layout.items & ~(unsigned)STATUS_BAR_LOGO & (1u << i)) != 0 &&
+            layout.areas[i].x - theme->metrics.padding < right) {
             right = layout.areas[i].x - theme->metrics.padding;
         }
     }
@@ -281,41 +279,11 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect
     return room;
 }
 
-static bool back_shown(const AppState *state, const Screen *screen, const StatusBarState *bar)
+static bool header_over_screen(const Screen *screen, uint32_t now_ms)
 {
-    return (screen->draw == menu_screen_draw || screen->back_header) &&
-           screen != &state->screens.home.screen && !state->settings.settings.hide_back_hint &&
-           state->settings.settings.button_hints && !bar->locked && bar->title_width > 0 &&
-           !screen->untitled_header && !hal_system_restart_pending();
-}
-
-static bool back_fits(const Theme *theme, const StatusBarState *bar, int need)
-{
-    Rect logo;
-    return free_header_room(theme, bar, &logo).width >= need;
-}
-
-static void fit_back(const AppState *state, const Screen *screen, StatusBarState *bar)
-{
-    const Theme *theme = app_board_theme();
-    if (!back_shown(state, screen, bar)) {
-        return;
-    }
-    int need = footer_hints_back_width(theme);
-    if (back_fits(theme, bar, need)) {
-        return;
-    }
-    bool had_logo = bar->logo;
-    bar->logo = bar->logo && theme_is_portrait(theme);
-    if (back_fits(theme, bar, need)) {
-        return;
-    }
-    const char *clock = bar->clock;
-    bar->clock = NULL;
-    if (!back_fits(theme, bar, need)) {
-        bar->clock = clock;
-        bar->logo = had_logo;
-    }
+    return screen->full_screen && screen_stack_depth(&app.stack) > 1 &&
+           (screen->fast_list ||
+            !deadline_elapsed(now_ms, app.power.last_activity_ms, APP_FULL_HEADER_MS));
 }
 #endif
 
@@ -338,9 +306,9 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
     }
     bar.logo = !screen->brand_header;
 #if BOARD_INPUT_HAS_WHEEL
+    bar.logo |= bar.back != NULL;
     bar.dial_direction = state->dial_direction;
     bar.dial_tick = state->dial_tick;
-    fit_back(state, screen, &bar);
 #endif
     return bar;
 }
@@ -358,16 +326,7 @@ static void quick_header(Canvas *canvas, const AppState *state, const StatusBarS
 {
     const Theme *theme = app_board_theme();
     const NowPlayingScreen *playing = &state->screens.now_playing;
-    Rect logo = {0};
-    Rect room = free_header_room(theme, bar, &logo);
-    Image cover;
-    if (bar->dial_direction == 0 && logo.width > 0 &&
-        (playing->album_index != LIBRARY_NONE || state->covers.full_track == playing->text_track) &&
-        cover_cache_full(&state->covers, playing->album_index, &cover) == COVER_LOADED) {
-        int size = theme->metrics.header_height - 3;
-        int x = logo.x + (logo.width - size) / 2;
-        image_draw_quad(canvas, cover, (Quad){x, size, 1, size, 1, size});
-    }
+    Rect room = free_header_room(theme, bar);
     if (room.width >= 64 && theme->header_room.shift == 0) {
         TextStyle style = {
             theme->fonts.small,
@@ -382,16 +341,6 @@ static void publish_header_room(uint32_t now_ms)
 {
     Screen *screen = app_top_screen();
     Theme *theme = hal_system_restart_pending() ? &notice_theme : &app.theme;
-#if BOARD_OPEN_REEL
-    if (quick_track(&app, screen) && app.covers.available) {
-        const NowPlayingScreen *playing = &app.screens.now_playing;
-        if (playing->album_index == LIBRARY_NONE) {
-            cover_cache_load_track(&app.covers, playing->text_track);
-        } else {
-            cover_cache_load_full(&app.covers, playing->album_index);
-        }
-    }
-#endif
     StatusBarState bar = shown_status_bar(&app, screen);
     Rect area = status_bar_title_area(theme, &bar);
     area.height -= 1;
@@ -416,18 +365,17 @@ void app_draw_frame(void *context, Canvas *canvas)
     } else {
         screen->draw(screen->context, canvas);
     }
-    if (!screen->full_screen && canvas->clip.y < app_board_theme()->metrics.header_height) {
+#if BOARD_INPUT_HAS_WHEEL
+    bool header = !screen->full_screen || app.header_over;
+    if (screen->full_screen && header) {
+        header_draw(canvas, app_board_theme(), NULL);
+    }
+#else
+    bool header = !screen->full_screen;
+#endif
+    if (header && canvas->clip.y < app_board_theme()->metrics.header_height) {
         StatusBarState bar = shown_status_bar(state, screen);
         status_bar_draw(canvas, app_board_theme(), bar);
-#if BOARD_INPUT_HAS_WHEEL
-        if (!app_slide_running() && back_shown(state, screen, &bar)) {
-            Rect logo;
-            static const FooterHints back = {
-                .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_HEADER};
-            footer_hints_draw(canvas, app_board_theme(),
-                              free_header_room(app_board_theme(), &bar, &logo), back);
-        }
-#endif
 #if BOARD_OPEN_REEL
         if (!app_slide_running() && quick_track(state, screen)) {
             quick_header(canvas, state, &bar);
@@ -520,13 +468,27 @@ static const char *clock_text(void)
     return app.clock_text;
 }
 
+static bool volume_shown(void)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    const NowPlayingScreen *playing = &app.screens.now_playing;
+    return app_top_screen() != &playing->screen &&
+           playing->feedback == NOW_PLAYING_FEEDBACK_VOLUME &&
+           !deadline_elapsed(app.now_ms, playing->feedback_started_ms,
+                             NOW_PLAYING_VOLUME_FEEDBACK_MS);
+#else
+    return false;
+#endif
+}
+
 static StatusBarState current_status_bar(void)
 {
     HalBattery battery = hal_power_battery();
     PlayerStatus status = player_status(&app.player);
     uint8_t items = app.settings.settings.status_items;
     const char *volume = NULL;
-    if ((items & SETTINGS_STATUS_VOLUME) != 0) {
+    bool level = volume_shown();
+    if ((items & SETTINGS_STATUS_VOLUME) != 0 || level) {
         StringBuilder text = string_builder_make(app.volume_text, sizeof app.volume_text);
         player_append_volume(&text, status.volume_steps);
         volume = app.volume_text;
@@ -538,7 +500,7 @@ static StatusBarState current_status_bar(void)
             &text, (StatusQueuePosition){status.place.number, status.place.total, NULL});
         position = app.position_text;
     }
-    return (StatusBarState){
+    StatusBarState bar = {
         .playback = (uint8_t)playback_of(status.state),
         .bluetooth = (uint8_t)bluetooth_of(&app.bluetooth),
         .battery_known = battery.known || battery.charge_disabled,
@@ -550,12 +512,17 @@ static StatusBarState current_status_bar(void)
         .locked = app.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
-        .clock = clock_text(),
+        .clock = level ? NULL : clock_text(),
         .volume = volume,
         .position = position,
         .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,
         .segmented = (items & SETTINGS_STATUS_SEGMENTED) != 0,
     };
+#if BOARD_INPUT_HAS_WHEEL
+    bar.level = level ? (uint8_t)(status.volume_steps + 1) : 0;
+    wheel_control_header(&app, &bar);
+#endif
+    return bar;
 }
 
 static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
@@ -684,6 +651,9 @@ static void render_frame(void)
     uint32_t started_us = hal_clock_microseconds();
     app.send_us = 0;
     app.status_bar = current_status_bar();
+#if BOARD_INPUT_HAS_WHEEL
+    app.header_over = !app_slide_running() && header_over_screen(app_top_screen(), app.now_ms);
+#endif
     publish_header_room(app.now_ms);
     bool screen_paints =
         app_top_screen()->paints_every_pixel && !app_fade_running() && !app_slide_running();
@@ -748,6 +718,9 @@ static uint32_t view_stamp(uint32_t *position)
             (uint32_t)(since < NOW_PLAYING_VOLUME_FEEDBACK_MS) << 1 |
             (!deadline_elapsed(app.now_ms, now_playing->repeat_feedback_ms, NOW_PLAYING_BADGE_MS)),
         wall.known ? wall.local_s / APP_VIEW_STAMP_MINUTE_S : 0,
+#if BOARD_INPUT_HAS_WHEEL
+        header_over_screen(app_top_screen(), app.now_ms),
+#endif
     };
     *position = status.position_ms / APP_VIEW_STAMP_POSITION_MS;
     return hash_update(HASH_START, values, sizeof values);

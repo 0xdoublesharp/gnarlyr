@@ -125,9 +125,11 @@ static void the_footer_band_closes_the_screen(void)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, WIDE, TALL});
     canvas_clear(&canvas, 0x0821);
     screen->draw(screen->context, &canvas);
-    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - 24, WIDE, 1}, theme.colors.divider));
-    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - 23, WIDE / 2, 22},
-                                 theme.colors.header_text));
+    bool footer = !BOARD_INPUT_HAS_WHEEL;
+    CHECK_EQUAL(footer, ui_test_area_has_only(&canvas, (Rect){0, TALL - 24, WIDE, 1},
+                                              theme.colors.divider));
+    CHECK_EQUAL(footer, ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - 23, WIDE / 2, 22},
+                                               theme.colors.header_text));
 }
 
 static void choices_sit_above_the_footer_under_the_consequences(void)

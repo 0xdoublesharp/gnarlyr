@@ -2,7 +2,8 @@
 
 bool rocker_swapped_in(Orientation orientation)
 {
-    return orientation == ORIENTATION_PORTRAIT;
+    return orientation ==
+           (BOARD_INPUT_HAS_WHEEL ? ORIENTATION_PORTRAIT_FLIPPED : ORIENTATION_PORTRAIT);
 }
 
 bool rocker_volume_swapped_in(Orientation orientation)

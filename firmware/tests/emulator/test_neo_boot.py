@@ -33,6 +33,7 @@ CMD_READ = (17, 18)
 ACMD_SD_CONDITIONS = 41
 SETTLE_MS = 500
 TOAST_SETTLE_MS = 2000
+VOLUME_FEEDBACK_MS = 3000
 NEO_WIDTH = 320
 NEO_HEIGHT = 240
 FNV_OFFSET = 2166136261
@@ -141,7 +142,7 @@ class NeoBoot(unittest.TestCase):
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertEqual(machine.reached.get("app_start"), 1)
         commands = panel.init_commands()
-        self.assertIn((0x36, (0x60,)), commands)
+        self.assertEqual([params for command, params in panel.groups if command == 0x36][-1], [0x00])
         self.assertIn((0xB2, (0x05, 0x05, 0x00, 0x33, 0x33)), commands)
         self.assertIn((0xD0, (0xA4, 0xA1)), commands)
         self.assertEqual(panel.painted_pixels(), NEO_WIDTH * NEO_HEIGHT)
@@ -222,13 +223,13 @@ class NeoBoot(unittest.TestCase):
         self.assertEqual(machine.run(
             until=lambda: panel.frame != frame_vol_up and machine.milliseconds() >= end + 50,
             until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
-        self.assertEqual(machine.run(until_ms=machine.milliseconds() + SETTLE_MS), "time limit")
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + VOLUME_FEEDBACK_MS), "time limit")
         self.assertEqual(panel.frame, frame_home_again)
         self.assertFalse(machine.faults)
         self.assertFalse(machine.panics)
         self.assertFalse(machine.emmc_controller.overspeed)
         runner = "native" if machine._native is not None else "Python"
-        print(f"{self.board.name} ({runner}): 320x240 Home, wheel navigation, player_caps.bin OK; "
+        print(f"{self.board.name} ({runner}): 240x320 Home, wheel navigation, player_caps.bin OK; "
               f"{len(panel.lit_sweeps())} lit sweeps", flush=True)
 
     def playback_rig(self, *, bluetooth=False, prepare=None, damaged=()):

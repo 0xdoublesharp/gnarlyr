@@ -10,6 +10,7 @@
 #include "hal/system.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/list_view.h"
 #include "ui/navigation.h"
 
 enum {
@@ -121,6 +122,12 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     }
     if (screen->phase == PHASE_CONFIRM &&
         (intent == NAVIGATION_PREVIOUS || intent == NAVIGATION_NEXT)) {
+#if BOARD_INPUT_HAS_WHEEL
+        if (event.wheel && screen->erase == (intent == NAVIGATION_NEXT)) {
+            return screen_action_none();
+        }
+        list_view_at_edge = false;
+#endif
         screen->erase = !screen->erase;
     }
     if (intent != NAVIGATION_SELECT) {
@@ -191,7 +198,10 @@ static void draw(void *context, Canvas *canvas)
         bottom.x += theme->metrics.padding;
         bottom.width -= 2 * theme->metrics.padding;
         bottom.height = 2 * row;
-        label_draw_wrapped(canvas, style, (Label){bottom, i18n_text(STR_CARD_FORMAT_NEXT)});
+        label_draw_wrapped(
+            canvas, style,
+            (Label){bottom, i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CARD_FORMAT_NEXT_CENTER
+                                                            : STR_CARD_FORMAT_NEXT)});
     }
 }
 
@@ -228,6 +238,9 @@ void card_format_screen_bind(CardFormatScreen *screen, CardFormatConfig config)
                  .context = screen,
                  .keys = SCREEN_KEYS_ALL,
                  .stays_on_wake = true,
+#if BOARD_INPUT_HAS_WHEEL
+                 .wheel_back = true,
+#endif
                  .untitled_header = theme_is_portrait(config.theme),
                  .enter = start,
                  .handle_key = key,

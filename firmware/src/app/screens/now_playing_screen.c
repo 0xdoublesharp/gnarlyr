@@ -221,6 +221,9 @@ static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
     now_playing->now_ms = now_ms;
     PlayQueuePlace previous = now_playing->status.place;
     now_playing->status = player_status(now_playing->config.player);
+#if BOARD_INPUT_HAS_WHEEL
+    now_playing->screen.center_back = !now_playing->status.has_track;
+#endif
     if (BOARD_OPEN_REEL && (previous.number != now_playing->status.place.number ||
                             previous.total != now_playing->status.place.total)) {
         now_playing->reels_masked = false;
@@ -284,6 +287,9 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
     Screen *actions = browse_pool_song_actions(&screens->browse, now_playing->status.track,
                                                now_playing->title, now_ms);
     browse_offer_favorite_removal(&screens->browse);
+#if BOARD_INPUT_HAS_WHEEL
+    browse_offer_leaving(&screens->browse, now_playing->below);
+#endif
     return screen_action_push(actions);
 }
 
@@ -1612,7 +1618,8 @@ static void draw(void *context, Canvas *canvas)
     }
     int lift = full ? 0 : now_playing_title_lift(theme);
     if (!full) {
-        header_draw(canvas, theme, lift > 0 ? NULL : i18n_text(STR_NOW_PLAYING));
+        header_draw(canvas, theme,
+                    BOARD_INPUT_HAS_WHEEL || lift > 0 ? NULL : i18n_text(STR_NOW_PLAYING));
     }
     if (!now_playing->status.has_track) {
         message_draw(canvas, theme,
@@ -1684,7 +1691,7 @@ void now_playing_screen_bind(NowPlayingScreen *now_playing)
     now_playing->screen.handle_key = handle_key;
     now_playing->screen.update = update;
     now_playing->screen.draw = draw;
-    now_playing->screen.untitled_header = false;
+    now_playing->screen.untitled_header = BOARD_INPUT_HAS_WHEEL;
     now_playing->screen.full_screen =
         !now_playing->config.disc_view &&
         (edge_to_edge(now_playing) || (!BOARD_OPEN_REEL && styled(now_playing) &&

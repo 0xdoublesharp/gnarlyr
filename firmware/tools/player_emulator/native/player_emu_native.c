@@ -101,6 +101,8 @@
 #define EMU_MMC_DATA_BUSY (1u << 10)
 #define EMU_MMC_COUNT_SHIFT 17u
 
+#define EMU_MADCTL 0x36u
+#define EMU_MADCTL_LANDSCAPE 0x20u
 #define EMU_PANEL_WIDTH 480
 #define EMU_PANEL_HEIGHT 222
 #define EMU_PANEL_MAX_PIXELS (480 * 320)
@@ -709,6 +711,20 @@ void emu_panel_command(EmuPanel *p, uint8_t value)
     }
 }
 
+void emu_panel_configure(EmuPanel *p, int32_t width, int32_t height, int32_t visible_col,
+                         int32_t visible_row);
+
+static void panel_turn(EmuPanel *p, uint8_t access)
+{
+    int landscape = (access & EMU_MADCTL_LANDSCAPE) != 0u;
+    if (p->visible_col != 0 || p->visible_row != 0 || landscape == (p->width > p->height)) {
+        return;
+    }
+    memset(p->frame, 0, sizeof p->frame);
+    memset(p->painted, 0, sizeof p->painted);
+    emu_panel_configure(p, p->height, p->width, 0, 0);
+}
+
 void emu_panel_parameter(EmuPanel *p, uint8_t value)
 {
     if (p->group_count == 0u) {
@@ -728,6 +744,9 @@ void emu_panel_parameter(EmuPanel *p, uint8_t value)
     p->params[p->param_len++] = value;
     EmuGroup *g = &p->groups[p->group_count - 1u];
     g->param_count++;
+    if (g->cmd == EMU_MADCTL && g->param_count == 1u) {
+        panel_turn(p, value);
+    }
     if ((g->cmd == EMU_CASET || g->cmd == EMU_RASET) && g->param_count == 4u) {
         const uint8_t *pr = p->params + g->param_offset;
         int32_t a = ((int32_t)pr[0] << 8) | (int32_t)pr[1];
@@ -2115,6 +2134,11 @@ void emu_panel_configure(EmuPanel *p, int32_t width, int32_t height, int32_t vis
     p->sweep_windows = 0;
     p->sweep_nonzero = 0;
     p->sweep_next_row = visible_row;
+}
+
+int32_t emu_panel_width(const EmuPanel *p)
+{
+    return p->width;
 }
 
 uint16_t *emu_panel_frame_ptr(EmuPanel *p)

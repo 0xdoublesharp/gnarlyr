@@ -16,6 +16,7 @@
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/list_view.h"
 #include "ui/message_screen.h"
 #include "ui/navigation.h"
 
@@ -164,6 +165,9 @@ static void show_mode(ListeningScreen *screen, uint8_t mode)
         screen->clearing_export = false;
     }
     screen->screen.title = i18n_text(title_id(screen));
+#if BOARD_INPUT_HAS_WHEEL
+    screen->screen.wheel_pages = mode == MODE_RECAP;
+#endif
     begin_job(screen);
     list_view_init(&screen->list, &screen->model, screen->theme, screen->now_ms);
     if (mode == MODE_CONFIRM) {
@@ -178,6 +182,9 @@ static void show_card(ListeningScreen *screen, int step)
 {
     if (recap_cards_turn(screen, step)) {
         screen->screen.title = i18n_text(title_id(screen));
+#if BOARD_INPUT_HAS_WHEEL
+        list_view_at_edge = false;
+#endif
     }
 }
 
@@ -272,12 +279,12 @@ static void open_period(ListeningScreen *screen)
     show_mode(screen, MODE_RECAP);
 }
 
-static void move(ListeningScreen *screen, int step, uint32_t now_ms)
+static void move(ListeningScreen *screen, int step, bool wrap, uint32_t now_ms)
 {
     if (screen->mode == MODE_RECAP) {
         show_card(screen, step);
     } else {
-        list_view_move(&screen->list, step, true, now_ms);
+        list_view_move(&screen->list, step, wrap, now_ms);
     }
 }
 
@@ -319,7 +326,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
             show_mode(screen, MODE_CONFIRM);
         }
     } else if (navigation.intent == NAVIGATION_NEXT || navigation.intent == NAVIGATION_PREVIOUS) {
-        move(screen, navigation.intent == NAVIGATION_NEXT ? 1 : -1, now_ms);
+        move(screen, navigation.intent == NAVIGATION_NEXT ? 1 : -1, !event.wheel, now_ms);
     } else if (navigation.intent == NAVIGATION_SELECT) {
         return select_row(screen);
     }
@@ -823,6 +830,9 @@ Screen *listening_screen_init(ListeningScreen *screen, ListeningScreenConfig con
     screen->screen = (Screen){.title = i18n_text(STR_LISTENING),
                               .context = screen,
                               .enter = enter,
+#if BOARD_INPUT_HAS_WHEEL
+                              .wheel_back = true,
+#endif
                               .handle_key = handle_key,
                               .update = update,
                               .draw = draw};

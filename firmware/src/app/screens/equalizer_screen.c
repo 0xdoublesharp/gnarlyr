@@ -197,6 +197,9 @@ static void update(void *context, uint32_t now_ms)
 {
     EqualizerScreen *equalizer = context;
     equalizer->now_ms = now_ms;
+#if BOARD_INPUT_HAS_WHEEL
+    equalizer->screen.hold_back = equalizer->adjusting;
+#endif
     if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
         refit(equalizer);
     }
@@ -211,7 +214,7 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = equalizer->config.theme;
     static const FooterHint SLOT_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                             {FOOTER_KEY_PLAY, STR_HINT_SAVE},
-                                            {FOOTER_KEY_BACK, STR_CANCEL}};
+                                            {FOOTER_KEY_CANCEL, STR_CANCEL}};
     FooterHints hints =
         equalizer->adjusting && equalizer->list.selected == SAVE_ROW
             ? (FooterHints){.items = SLOT_HINTS, .count = 3, .align = FOOTER_ALIGN_END}

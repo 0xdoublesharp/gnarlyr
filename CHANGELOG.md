@@ -5,6 +5,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 ## [1.1.0-alpha] - Unreleased
 
 - Added **Button hints** (`On`/`Off`, default `On`) under **Settings → Display & text** (`DSST` byte 61 bit 6) to hide footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint and reclaim that bottom space; expanded Now Playing (`[Menu] Quick Settings · [Hold Menu] Lyrics`) and EQ browse hints when On.
+- The DAP Neo starts in portrait with the wheel below the screen. The side volume keys change the volume in menus too, every screen below Home has a **Back** you can reach with the wheel and Center, and the wheel is calmer: one click moves one row, and long lists speed up only while you keep spinning.
 - Added a rotating 3D wireframe icosahedron animation on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens.
 - Fixed ECHO MINI **Cover (Full)** to fill the full `170 × 170` cover edge-to-edge in both landscape and portrait.
 - Added the Audio Scope Now Playing style: an oscilloscope screen that draws your music as glowing loops that swell with the beat and fade behind the beam. Choose it in **Settings → Display & text → Now Playing style** or **Quick Settings**. It only animates while the screen is on.

@@ -18,6 +18,7 @@ enum {
     FOCUS_BAR = 2,
     CHEVRON_WIDTH = 8,
     CHEVRON_LARGE_WIDTH = 10,
+    WIDE_PORTRAIT = 240,
     LARGE_TEXT = 2
 };
 static const char SECTION_LABELS[][2] = {"#", "A", "B", "C", "D", "E", "F", "G", "H", "I",
@@ -59,7 +60,8 @@ static int row_padding(const ListView *view)
 
 static bool details_below(const ListView *view)
 {
-    return view->model->detail_below && theme_is_portrait(view->theme);
+    return (BOARD_DISPLAY_HEIGHT < WIDE_PORTRAIT || !view->model->wraps) &&
+           view->model->detail_below && theme_is_portrait(view->theme);
 }
 
 static ListRowRole role_of(const ListView *view, int index)
@@ -108,7 +110,9 @@ static int lines_needed(const ListView *view, int index, int room)
     }
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
-        width += theme->metrics.detail_gap + text_width(theme->fonts.body, detail);
+        bool small = BOARD_DISPLAY_HEIGHT >= WIDE_PORTRAIT && theme_is_portrait(theme);
+        width += theme->metrics.detail_gap +
+                 text_width(small ? theme->fonts.small : theme->fonts.body, detail);
     }
     if (width <= room) {
         return LIST_LINES_ONE;
@@ -192,9 +196,16 @@ void list_view_init(ListView *view, const ListModel *model, const Theme *theme, 
     view->selected = focusable(view, 0, 1, false);
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+bool list_view_at_edge;
+#endif
+
 void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
 {
     int count = item_count(view);
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = true;
+#endif
     if (count == 0) {
         return;
     }
@@ -203,6 +214,9 @@ void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms)
     if (target == view->selected) {
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = false;
+#endif
     view->selected = target;
     view->selection_changed_ms = now_ms;
     view->section_shown_until_ms = 0;
@@ -596,7 +610,11 @@ static Row row_at(const ListView *view, int index, Rect area)
     return (Row){.index = index,
                  .area = area,
                  .text = text,
+#if BOARD_INPUT_HAS_WHEEL
+                 .selected = index == view->selected && !view->theme->back_selected,
+#else
                  .selected = index == view->selected,
+#endif
                  .role = role};
 }
 

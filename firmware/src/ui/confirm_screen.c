@@ -10,12 +10,16 @@
 #include "ui/list_navigation.h"
 #include "ui/navigation.h"
 
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint BACK_CANCELS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHOOSE}};
+#else
 static const FooterHint BACK_CANCELS[] = {{FOOTER_KEY_BACK, STR_CANCEL}};
+#endif
 static const FooterHints FOOTER = {.items = BACK_CANCELS, .count = 1, .align = FOOTER_ALIGN_END};
 static const FooterHint SCROLL_CHOICES[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                             {FOOTER_KEY_BACK, STR_CANCEL}};
 static const FooterHints SCROLL_FOOTER = {
-    .items = SCROLL_CHOICES, .count = 2, .align = FOOTER_ALIGN_END};
+    .items = SCROLL_CHOICES, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_END};
 
 typedef struct ConfirmLayout {
     Rect notes;

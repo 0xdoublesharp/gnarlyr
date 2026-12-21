@@ -474,6 +474,12 @@ static void edit_name(MixtapeUi *ui, KeyEvent event)
     if (event.key == KEY_VOLUME_UP || event.key == KEY_VOLUME_DOWN) {
         int direction = event.key == KEY_VOLUME_UP ? 1 : -1;
         int count = (int)sizeof CHARACTERS - 1;
+#if BOARD_INPUT_HAS_WHEEL
+        list_view_at_edge = event.wheel && ui->character == 0 && direction < 0;
+        if (list_view_at_edge) {
+            return;
+        }
+#endif
         ui->character = (uint8_t)((ui->character + direction + count) % count);
     } else if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_LONG_PRESS) {
         start_save(ui);
@@ -683,6 +689,9 @@ Screen *mixtape_ui_init(MixtapeUi *ui, MixtapeUiConfig config)
                           .keys = SCREEN_KEYS_ALL,
                           .stays_on_wake = true,
                           .enter = enter,
+#if BOARD_INPUT_HAS_WHEEL
+                          .wheel_back = true,
+#endif
                           .handle_key = handle_key,
                           .update = update,
                           .draw = draw};

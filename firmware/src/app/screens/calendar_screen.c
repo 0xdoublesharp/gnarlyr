@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "gfx/text.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/navigation.h"
@@ -136,8 +137,17 @@ static void draw_month(Canvas *canvas, const CalendarScreen *calendar)
         Rect cell = calendar_screen_cell(&layout, grid.first_column + day - 1);
         draw_day(canvas, theme, cell, &layout, day, day == today);
     }
+#if BOARD_INPUT_HAS_WHEEL
+    static const FooterHint HINTS[] = {{FOOTER_KEY_VOL, STR_SET_CLOCK_MONTH},
+                                       {FOOTER_KEY_PLAY, STR_RECAP_THIS_MONTH}};
+    footer_hints_draw_inline(canvas, theme, layout.hint,
+                             (FooterHints){.items = HINTS + !calendar->screen.center_back,
+                                           .count = 1,
+                                           .align = FOOTER_ALIGN_CENTER});
+#else
     draw_centered(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                   layout.hint, i18n_text(STR_CALENDAR_HINT));
+#endif
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -165,11 +175,19 @@ static CalendarMonth this_month(void)
     return (CalendarMonth){today.year, today.month};
 }
 
+static void show(CalendarScreen *calendar, CalendarMonth month)
+{
+    calendar->shown = month;
+#if BOARD_INPUT_HAS_WHEEL
+    CalendarMonth now = this_month();
+    calendar->screen.center_back = month.year == now.year && month.month == now.month;
+#endif
+}
+
 static void enter(void *context, uint32_t now_ms)
 {
-    CalendarScreen *calendar = context;
     (void)now_ms;
-    calendar->shown = this_month();
+    show(context, this_month());
 }
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
@@ -178,13 +196,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     (void)now_ms;
     switch (navigation_from_key(event).intent) {
     case NAVIGATION_PREVIOUS:
-        calendar->shown = calendar_step(calendar->shown, -1);
+        show(calendar, calendar_step(calendar->shown, -1));
         return screen_action_none();
     case NAVIGATION_NEXT:
-        calendar->shown = calendar_step(calendar->shown, 1);
+        show(calendar, calendar_step(calendar->shown, 1));
         return screen_action_none();
     case NAVIGATION_SELECT:
-        calendar->shown = this_month();
+        show(calendar, this_month());
         return screen_action_none();
     default:
         return navigation_exit_action(event);
@@ -196,6 +214,9 @@ Screen *calendar_screen_init(CalendarScreen *calendar, CalendarScreenConfig conf
     *calendar = (CalendarScreen){.config = config, .shown = this_month()};
     calendar->screen = (Screen){.title = i18n_text(STR_CALENDAR),
                                 .context = calendar,
+#if BOARD_INPUT_HAS_WHEEL
+                                .wheel_pages = true,
+#endif
                                 .enter = enter,
                                 .handle_key = handle_key,
                                 .draw = draw};

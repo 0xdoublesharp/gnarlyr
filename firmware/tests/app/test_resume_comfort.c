@@ -15,6 +15,7 @@
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "ui/toast.h"
+#include "wheel_tap.h"
 
 enum {
     MUSIC_ALBUMS_INDEX = 0,
@@ -45,6 +46,9 @@ static void wait_ms(uint32_t duration)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
@@ -283,6 +287,7 @@ static void a_half_step_survives_charging_and_a_reload(void)
     CHECK(fake_hal_volume_half());
 }
 
+#if !BOARD_INPUT_HAS_WHEEL
 static void a_letter_shown_while_jumping_leaves_a_resting_list(void)
 {
     boot_with(with_volume(QUIET), false);
@@ -303,6 +308,7 @@ static void a_letter_shown_while_jumping_leaves_a_resting_list(void)
     }
     CHECK((int32_t)(app.pacer.last_ms - until_ms) >= 0);
 }
+#endif
 
 static int library_reads;
 static ByteSource counted_source;
@@ -658,7 +664,9 @@ int main(void)
         TEST_CASE(plugging_in_headphones_keeps_a_half_step_below_the_safe_level),
         TEST_CASE(plugging_in_headphones_drops_a_half_step_above_the_safe_level),
         TEST_CASE(a_half_step_survives_charging_and_a_reload),
+#if !BOARD_INPUT_HAS_WHEEL
         TEST_CASE(a_letter_shown_while_jumping_leaves_a_resting_list),
+#endif
         TEST_CASE(playing_in_the_dark_leaves_the_library_alone_between_tracks),
         TEST_CASE(a_dark_screen_takes_a_new_accent_when_it_wakes),
         TEST_CASE(the_volume_toast_follows_the_bluetooth_toast),

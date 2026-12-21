@@ -3,13 +3,16 @@
 #include <stddef.h>
 
 #include "core/seam.h"
+#include "core/wheel_turn.h"
 
 enum {
     MAX_DT_MS = 0xFFFFu,
     MAX_COALESCED_DETENTS = 16,
-    FAST_MS = 55,
-    BRISK_MS = 95
+    CYCLE = 4
 };
+
+_Static_assert(WHEEL_ENCODER_QUARTER_STEPS == 2 || WHEEL_ENCODER_QUARTER_STEPS % CYCLE == 0,
+               "a click is half a cycle or whole cycles");
 
 static const int8_t TRANSITION[16] = {
     0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0,
@@ -17,7 +20,7 @@ static const int8_t TRANSITION[16] = {
 
 static int acceleration_band(uint16_t dt)
 {
-    return dt == 0 || dt >= BRISK_MS ? 0 : dt < FAST_MS ? 2 : 1;
+    return dt == 0 || dt >= WHEEL_BRISK_MS ? 0 : dt < WHEEL_FAST_MS ? 2 : 1;
 }
 
 CORE_COLD __attribute__((noinline)) static void push_detent(WheelEncoder *encoder, int8_t direction,
@@ -62,6 +65,23 @@ CORE_COLD void wheel_encoder_clear_queue(WheelEncoder *encoder)
     encoder->count = 0;
 }
 
+static int whole_cycles(int quarter_steps)
+{
+    int size = quarter_steps < 0 ? -quarter_steps : quarter_steps;
+    size = (size + 1) / CYCLE * CYCLE;
+    return quarter_steps < 0 ? -size : size;
+}
+
+static void settle(WheelEncoder *encoder, uint32_t now_ms)
+{
+    bool halfway = encoder->quarter_steps == CYCLE / 2 || encoder->quarter_steps == -CYCLE / 2;
+    if (now_ms - encoder->moved_ms >= WHEEL_ENCODER_SETTLE_MS && !halfway) {
+        encoder->rest = encoder->state;
+        encoder->quarter_steps = (int8_t)(encoder->quarter_steps / CYCLE * CYCLE);
+    }
+    encoder->moved_ms = now_ms;
+}
+
 void wheel_encoder_sample(WheelEncoder *encoder, bool pin_a, bool pin_b, uint32_t now_ms)
 {
     uint8_t next = (uint8_t)((pin_a ? 2u : 0u) | (pin_b ? 1u : 0u));
@@ -71,19 +91,20 @@ void wheel_encoder_sample(WheelEncoder *encoder, bool pin_a, bool pin_b, uint32_
     if (!encoder->started) {
         encoder->state = next;
         encoder->rest = next;
+        encoder->moved_ms = now_ms;
         encoder->started = true;
         return;
     }
+    settle(encoder, now_ms);
     int8_t step = TRANSITION[(encoder->state << 2) | next];
     int quarter_steps = step == 0 ? 0 : encoder->quarter_steps + step;
     encoder->state = next;
-    bool resting = next == encoder->rest;
+    if (next == encoder->rest) {
+        quarter_steps = whole_cycles(quarter_steps);
+    }
     if (quarter_steps >= WHEEL_ENCODER_QUARTER_STEPS ||
-        quarter_steps <= -WHEEL_ENCODER_QUARTER_STEPS ||
-        (resting && (quarter_steps >= 2 || quarter_steps <= -2))) {
+        quarter_steps <= -WHEEL_ENCODER_QUARTER_STEPS) {
         push_detent(encoder, quarter_steps > 0 ? 1 : -1, now_ms);
-        quarter_steps = 0;
-    } else if (resting) {
         quarter_steps = 0;
     }
     encoder->quarter_steps = (int8_t)quarter_steps;

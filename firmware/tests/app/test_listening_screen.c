@@ -880,7 +880,7 @@ static void all_clear_actions_are_visible_at_the_default_size(void)
     CHECK(saw(i18n_text(STR_CANCEL)));
     CHECK(saw(i18n_text(STR_EXPORT_AND_CLEAR)));
     CHECK(saw(i18n_text(STR_CLEAR_NOW)));
-    CHECK(!saw(i18n_text(STR_HINT_CHOOSE)));
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL, saw(i18n_text(STR_HINT_CHOOSE)));
 }
 
 static void a_scrolling_clear_dialog_shows_how_to_reach_its_actions(void)

@@ -14,6 +14,7 @@
 #include "settings_store.h"
 #include "test_pack.h"
 #include "text_spy.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
@@ -146,7 +147,7 @@ static void start(TextSize size, Orientation orientation, bool with_library)
         bluetooth_store_save(&(BluetoothSaved){.enabled = true});
     }
     now_ms = START_MS;
-    portrait = orientation != ORIENTATION_LANDSCAPE;
+    portrait = !BOARD_DISPLAY_PORTRAIT && orientation != ORIENTATION_LANDSCAPE;
     fake_hal_set_milliseconds(now_ms);
     app_start();
     text_spy_reset();
@@ -163,6 +164,9 @@ static void frames(int count)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
@@ -515,7 +519,8 @@ static void walk_artist_albums(void)
     tap(KEY_PLAY);
     down(BJORK_ROW);
     tap(KEY_PLAY);
-    show_toast("an artist's albums", STR_ARTIST_ALBUMS_HINT);
+    show_toast("an artist's albums",
+               BOARD_INPUT_HAS_WHEEL ? STR_ARTIST_ALBUMS_CENTER_HINT : STR_ARTIST_ALBUMS_HINT);
     down(1);
     show("an artist's second album");
 }
@@ -566,7 +571,7 @@ static void walk_now_playing(void)
     frames(20);
     hold(KEY_PLAY, 700);
     CHECK(show("Now Playing while seeking") > 0);
-    tap(KEY_PLAY);
+    tap(BOARD_INPUT_HAS_WHEEL ? KEY_BACK : KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
     int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;

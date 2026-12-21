@@ -35,7 +35,8 @@ enum {
     STATUS_BAR_BLUETOOTH = 128,
     STATUS_BAR_LOCK = 256,
     STATUS_BAR_SHUFFLE = 512,
-    STATUS_BAR_SLOTS = 10
+    STATUS_BAR_SLOTS = 10,
+    STATUS_BAR_LEVEL_MAX = 120
 };
 
 typedef enum StatusShuffle {
@@ -65,6 +66,9 @@ typedef struct StatusBarState {
 #if BOARD_INPUT_HAS_WHEEL
     uint8_t dial_tick;
     int8_t dial_direction;
+    uint8_t level;
+    int16_t back_width;
+    const char *back;
 #endif
     bool logo;
     bool hides_charging;

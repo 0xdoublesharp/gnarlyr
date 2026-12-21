@@ -1,10 +1,10 @@
 #include "check.h"
 #include "settings/rocker.h"
 
-static void only_the_first_portrait_swaps_the_rocker(void)
+static void lists_turn_the_rocker_with_the_player(void)
 {
-    CHECK(rocker_swapped_in(ORIENTATION_PORTRAIT));
-    CHECK(!rocker_swapped_in(ORIENTATION_PORTRAIT_FLIPPED));
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, rocker_swapped_in(ORIENTATION_PORTRAIT));
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL, rocker_swapped_in(ORIENTATION_PORTRAIT_FLIPPED));
     CHECK(!rocker_swapped_in(ORIENTATION_LANDSCAPE));
 }
 
@@ -39,7 +39,7 @@ static void the_other_keys_are_never_swapped(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(only_the_first_portrait_swaps_the_rocker),
+        TEST_CASE(lists_turn_the_rocker_with_the_player),
         TEST_CASE(only_the_flipped_portrait_swaps_the_volume),
         TEST_CASE(a_swapped_rocker_exchanges_the_volume_keys),
         TEST_CASE(an_unswapped_rocker_keeps_the_volume_keys),

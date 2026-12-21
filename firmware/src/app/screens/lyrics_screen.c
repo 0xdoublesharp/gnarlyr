@@ -11,6 +11,7 @@
 #include "library/lyrics_embed.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/list_view.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
 #include "ui/navigation.h"
@@ -216,6 +217,9 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     LyricsScreen *screen = context;
     Navigation navigation = navigation_from_key(event);
+#if BOARD_INPUT_HAS_WHEEL
+    int before = screen->scroll;
+#endif
     if (navigation.intent == NAVIGATION_HOME) {
         return screen_action_pop_to_root();
     }
@@ -235,6 +239,9 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         player_toggle_pause(screen->config.player);
     }
     update(screen, now_ms);
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = screen->scroll == before;
+#endif
     return screen_action_none();
 }
 

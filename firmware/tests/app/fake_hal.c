@@ -675,6 +675,9 @@ bool hal_input_next_transition(HalKeyTransition *transition)
 #if BOARD_INPUT_HAS_WHEEL
 void fake_hal_queue_wheel(int8_t detents, uint16_t dt_ms, uint32_t time_ms)
 {
+    if (fake.next_wheel == fake.wheel_count) {
+        hal_input_drop_wheel();
+    }
     if (fake.wheel_count == TRANSITION_CAPACITY) {
         return;
     }

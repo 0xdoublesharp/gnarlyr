@@ -41,7 +41,10 @@ struct Screen {
     bool brand_header : 1;
     bool status_in_body : 1;
 #if BOARD_INPUT_HAS_WHEEL
-    bool back_header : 1;
+    bool wheel_back : 1;
+    bool center_back : 1;
+    bool hold_back : 1;
+    bool wheel_pages : 1;
 #endif
     const char *header_status;
     uint16_t header_title_width;

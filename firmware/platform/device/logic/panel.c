@@ -29,6 +29,7 @@ static const uint8_t MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {
     PORTRAIT_BASE ^ PANEL_MADCTL_MIRROR_X};
 
 static const uint8_t MINI_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0xC0, 0x00};
+static const uint8_t NEO_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0x00, 0xC0};
 
 static const uint8_t NEO_ST7789V_STEPS[] = {
     0x11, 0,    0x36, 1,    0x60, 0x3A, 1,    0x05, 0x21, 0,        0xB2, 5,    0x05, 0x05,
@@ -171,7 +172,8 @@ CORE_COLD void panel_mini_set_rotation(const PanelBus *bus, PanelRotation rotati
 
 CORE_COLD void panel_neo_set_rotation(const PanelBus *bus, PanelRotation rotation)
 {
-    panel_mini_set_rotation(bus, rotation);
+    bus->command(bus->context, COMMAND_MEMORY_ACCESS);
+    bus->data(bus->context, NEO_MEMORY_ACCESS_FOR[rotation < PANEL_ROTATION_COUNT ? rotation : 0]);
 }
 
 static void use_command_set(const PanelBus *bus, uint8_t first, uint8_t second)

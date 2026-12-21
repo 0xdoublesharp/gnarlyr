@@ -1435,6 +1435,9 @@ Screen *discovery_screen_init(DiscoveryScreen *screen, DiscoveryScreenConfig con
                               .keys = SCREEN_KEYS_ALL,
                               .stays_on_wake = true,
                               .enter = enter,
+#if BOARD_INPUT_HAS_WHEEL
+                              .wheel_back = true,
+#endif
                               .handle_key = handle_key,
                               .update = update,
                               .draw = draw};

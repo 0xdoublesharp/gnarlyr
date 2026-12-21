@@ -18,6 +18,7 @@
 #include "core/key_tracker.h"
 #include "core/low_battery.h"
 #include "core/power_policy.h"
+#include "core/wheel_turn.h"
 #include "cover_cache.h"
 #include "debug_screenshot.h"
 #include "favorites_store.h"
@@ -58,6 +59,7 @@ enum {
     APP_TOAST_TEXT_CAPACITY = 64,
     APP_BATTERY_CHECK_MS = 250,
     APP_CHARGE_LIT_MS = 5000,
+    APP_FULL_HEADER_MS = 4000,
     APP_WORK_CLOCK_MHZ = 200,
     APP_SCREEN_ON_CLOCK_MHZ = 96,
     APP_IDLE_CLOCK_MHZ = 24
@@ -133,6 +135,11 @@ typedef struct AppState {
     uint32_t dial_ms;
     uint8_t dial_tick;
     int8_t dial_direction;
+    int8_t back_side;
+    bool header_over;
+    bool wheel_quick;
+    WheelTurn wheel_turn;
+    uint32_t turned_ms;
 #endif
     bool render_urgent;
     bool render_wanted;

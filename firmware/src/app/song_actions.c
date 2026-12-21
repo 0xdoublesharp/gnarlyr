@@ -73,6 +73,25 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
     return screen;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static ScreenAction leave_now_playing(void *context)
+{
+    return screen_action_push(context);
+}
+
+void browse_offer_leaving(BrowsePool *pool, Screen *below)
+{
+    SongActions *actions = &pool->song_actions;
+    for (int row = actions->menu.config.item_count++; row > 0; row--) {
+        actions->items[row] = actions->items[row - 1];
+    }
+    actions->items[0] = (MenuItem){.label = i18n_text(STR_LEAVE_NOW_PLAYING),
+                                   .select = leave_now_playing,
+                                   .context = below,
+                                   .icon = ICON_TURN_CCW};
+}
+#endif
+
 static bool editable_favorites(const Library *library, uint16_t track)
 {
     LibraryTrack record;

@@ -158,9 +158,6 @@ static void enter_rows(BrowseScreen *browse)
     int capacity = theme->metrics.text_size == TEXT_SIZE_SMALL ? BROWSE_ROWS : THEME_MAX_ROWS;
     list_view_fit_rows(&browse->list, min_of(rows, capacity));
     browse->screen.fast_list = browse->count > (uint32_t)browse->list.visible_rows;
-#if BOARD_INPUT_HAS_WHEEL
-    browse->screen.back_header = browse->count != 0;
-#endif
     list_view_select(&browse->list, browse->list.selected, browse->now_ms);
 }
 
@@ -176,7 +173,8 @@ void browse_update_rows(BrowseScreen *browse, bool entering)
 static const char *empty_message(const BrowseScreen *browse)
 {
     if (browse->favorites_only) {
-        return i18n_text(STR_NO_FAVORITES_HINT);
+        return i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_NO_FAVORITES_CENTER_HINT
+                                               : STR_NO_FAVORITES_HINT);
     }
     if (browse->shelf_root) {
         return i18n_text(browse->shelf == SPOKEN_PODCAST ? STR_NO_SHOWS_HINT : STR_NO_BOOKS_HINT);

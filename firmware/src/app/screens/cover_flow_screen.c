@@ -470,7 +470,14 @@ static void show_hint(CoverFlowScreen *flow, uint32_t now_ms)
     if (flow->hinted || flow->count == 0 || flow->config.toast == NULL) {
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (!is_artist(flow)) {
+        return;
+    }
+    StringId hint = STR_ARTIST_ALBUMS_CENTER_HINT;
+#else
     StringId hint = is_artist(flow) ? STR_ARTIST_ALBUMS_HINT : STR_COVER_FLOW_HINT;
+#endif
     toast_show(flow->config.toast, i18n_text(hint), now_ms);
     flow->hinted = true;
 }

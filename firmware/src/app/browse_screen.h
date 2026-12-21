@@ -24,7 +24,7 @@ enum {
     BROWSE_DETAIL_CAPACITY = 32,
     BROWSE_TITLE_CAPACITY = 96,
     SONG_ACTION_FAVORITE = 2,
-    SONG_ACTION_COUNT = 8
+    SONG_ACTION_COUNT = 8 + BOARD_INPUT_HAS_WHEEL
 };
 
 typedef enum SongManage {
@@ -128,6 +128,7 @@ Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);
 Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);
 void browse_offer_favorite_removal(BrowsePool *pool);
+void browse_offer_leaving(BrowsePool *pool, Screen *below);
 Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *name);
 Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *name,
                                  uint32_t now_ms);

@@ -26,19 +26,27 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 
 The DAP Neo has four physical buttons (**Front Center**, **Side Vol+**, **Side Vol−**, **Power**), a front quadrature rotary wheel, and a 3.5 mm inline headset remote (`BOARD_INPUT_HAS_WHEEL = 1`, `BOARD_INPUT_HAS_HEADSET_REMOTE = 1`). There are no physical Menu or Back keys.
 
+The player starts in **portrait** (240 × 320) with the wheel below the screen. **Settings → Display & text → Orientation** changes the direction, and a saved choice always wins.
+
 | Input | Lists & menus | Now Playing | Charge screen / USB |
 |---|---|---|---|
-| **Rotate wheel (CW / CCW)** | Scroll (1:1 slow, 2× brisk, 4× fast on `fast_list`) | Volume (overrides side-button remaps) | Wakes dark charge screen; adjusts DAC volume / menu; cycles USB storage stats |
-| **Center tap** | Select | Play / Pause (works screen-off) | Select |
-| **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home) | Context actions | Toggle USB DAC settings menu |
+| **Rotate wheel (CW / CCW)** | One click moves one row. Keep spinning and long lists ramp up to 2× (brisk) or 4× (fast) | Volume (overrides side-button remaps) | Wakes dark charge screen; adjusts DAC volume / menu; two clicks change the USB storage page |
+| **Center tap** | Select, or go back when **Back** is highlighted | Play / Pause (works screen-off) | Charge screen: USB chooser; DAC: select |
+| **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home). Cancels while a value is being edited | Song actions, with **Leave Now Playing** first | Toggle USB DAC settings menu |
+| **Side Vol+ / −** | Volume. Holding repeats, and the header shows the level for a moment | Volume (works screen-off) | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
 | **Vol− + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser; DAC: toggle menu |
-| **Vol− + Wheel CCW** | **Back** (or jump to Now Playing from Home while playing) | Leave Now Playing | DAC: close menu or cycle Overview / Details |
+| **Vol− + Wheel CCW** | **Back** shortcut (or jump to Now Playing from Home while playing) | Leave Now Playing | DAC: close menu or cycle Overview / Details |
 | **Power + Wheel CW / CCW** | Jump straight to **Home** (ignores Hold Back setting) | Velocity scrub (10 s / 20 s / 40 s) without sleeping | Charge screen: wake only; DAC (≥ 2 detents): return to USB mode chooser |
-| **Side Vol+ / −** | Tactile up / down fallback | Volume (works screen-off) | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
 | **Center / Power + Side Vol±** | — | Skip tracks (works screen-off & locked) | `Power + Side Vol+` triggers loader escape |
 | **Power** | Tap: sleep/wake; 2 s hold: power off; Hold `Power + Center` for 1 s to lock or unlock | Same | Same |
 
-- Press the physical **Vol−** button and turn one click. Release it for another shortcut. A normal tap acts on release, and a hold without turning keeps the configured action. **Settings → Buttons** has separate switches for Back hints, the wheel indicator, and acceleration; setting **Settings → Display & text → Button hints** to `Off` also hides the header Back hint.
+- **Going back:** Every screen below Home shows **‹ Back** at the left of the header. In a list, turn up one click from the first row to highlight it, then press Center. One more click wraps to the last row, and turning down from the last row reaches Back too. Lists always open on their normal row, and a fast spin stops on Back instead of running past it.
+- **Screens that are not lists:** The header names the control that leaves. **‹ Hold Center** appears on Now Playing and while you edit a value. Notices and the calendar's current month highlight Back from the start, so Center leaves at once. Full-screen Now Playing styles show the header for 4 seconds after any key or turn. The button test shows every other key, so a tap of **Power** leaves it.
+- **Settings → Buttons** has separate switches for the Back label, the wheel indicator, and acceleration. Turning the label off, or setting **Settings → Display & text → Button hints** to `Off`, leaves the arrow and the Back item working.
+- **If you remap Hold Center:** Now Playing then shows only the arrow. Use **Vol− + Wheel CCW** to leave.
+- **Shortcuts:** Press the physical **Vol−** button and turn one click. Release it for another shortcut. A normal tap acts on release, and a hold without turning repeats.
+- **Wheel feel:** `core/wheel_turn.h` holds the numbers. Speed comes from when each detent was sampled. A pause, a slow click, or a change of direction drops back to one row at once, and acceleration needs four quick detents in a row. Turns that waited more than 300 ms count as one row. Changing a whole page (USB storage, Recap cards, calendar months) needs two clicks the same way within 600 ms.
+- **Quarter steps:** `WHEEL_ENCODER_QUARTER_STEPS` is 4, and a detent needs at least 3 of the 4 before it counts, so a nudge does nothing. One physical click has not been measured on a player yet. If one click moves two rows, set it to 8. If it takes two clicks to move one row, set it to 2.
 - **Wheel debounce & modifier ordering:** Quadrature sampling runs at 1 kHz screen-on and 200 Hz screen-off. Wheel events are ignored when the display is off or locked (except waking the dark charge screen), and screen transitions drain pending detents. Each detent records its modifier state (`Vol−` or `Power`) in strict event order so releasing a modifier right after a wheel chord never fires a stray tap, detents across separate holds never merge, and holding both `Center` and `Power` ignores detents.
 - **Hardware wiring:** Wheel A `GPIO2.12`, Wheel B `GPIO2.13` (4 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC channel 1 Side Vol+ (`< 50`) and Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC channel 2 3.5 mm headset remote.
 
@@ -72,7 +80,7 @@ From the repository root with Scratch mounted, use the [player presets](../READM
 
 ```sh
 python3 tools/firmware.py build --preset fosi-neo-device
-python3 tools/firmware.py test --preset fosi-neo-dev --regex '^(test_(backlight|board_pins|button_caps|dac_sequence|panel|update_names|updater_profiles|plug_modes|wheel_encoder|board_layout|now_playing_screen|usb_screen|cassette_now_playing|parametric_screen)|device_image_passes_the_updater_check)$'
+python3 tools/firmware.py test --preset fosi-neo-dev --regex '^(test_(backlight|board_pins|wheel_controls|wheel_turn|button_caps|dac_sequence|panel|update_names|updater_profiles|plug_modes|wheel_encoder|board_layout|now_playing_screen|usb_screen|cassette_now_playing|parametric_screen)|device_image_passes_the_updater_check)$'
 python3 tools/firmware.py test --preset fosi-neo-dev --group emulator
 python3 tools/firmware.py sizes --preset fosi-neo-device
 python3 tools/firmware.py sizes --preset fosi-neo-release
@@ -90,7 +98,7 @@ Verified from static analysis of stock `DP3_V162.IMG`:
 | Subsystem | Fosi Audio DAP Neo | Notes / comparison vs. Snowsky ECHO |
 |---|---|---|
 | **SoC & memory** | Rockchip RKnanoD (`load_base = 0x03050000`, `main_initial_sp = 0x03004000`) | Shares Core 0 / High RAM / Core 1 memory ceilings with ECHO (`hardware.md`) |
-| **Display** | 320 × 240 ST7789V via VOP (`0x60070000`, `GPIO0.15`–`25` func 1), physical landscape (`MADCTL = 0x60`, zero offset) | `BOARD_DISPLAY_LAYOUT = 3`, `BOARD_COMPACT_DISPLAY = 1`; reset `GPIO2.15`, RD `GPIO0.12` driven HIGH (`BOARD_PANEL_HAS_RD_PIN = 1`), 25 kHz PWM0 backlight on `GPIO2.4` |
+| **Display** | 320 × 240 ST7789V via VOP (`0x60070000`, `GPIO0.15`–`25` func 1), zero offset; `MADCTL` is `0x60` in landscape, `0x00` in portrait (wheel below the screen, the default) and `0xC0` in flipped portrait | `BOARD_DISPLAY_LAYOUT = 3`, `BOARD_COMPACT_DISPLAY = 1`; reset `GPIO2.15`, RD `GPIO0.12` driven HIGH (`BOARD_PANEL_HAS_RD_PIN = 1`), 25 kHz PWM0 backlight on `GPIO2.4` |
 | **DAC** | Single CS43198 on I2C0 `0x66`, 22.5792 MHz crystal; stereo ASP (`0x05000A = 0x07`, `0x05000B = 0x0F`, no dual-mono writes) | `BOARD_DAC_CHIPS = 1`; gain Low `0x10` (−6 dB), Medium `0x20` (−3 dB), High `0x31` (0 dB); Bluetooth ceiling fixed at −6 dB |
 | **Analog & outputs** | Single-ended 3.5 mm only (`GPIO0.13` jack detect HIGH); amp enable `GPIO1.4` HIGH, DAC mute `GPIO2.8` HIGH = muted | `BOARD_AUDIO_HAS_BALANCED = 0`, `BOARD_DAC_HAS_ENABLE_PINS = 0`; Sound/DAC menus offer `Auto` and `3.5 mm` only |
 | **Controls** | Quadrature rotary wheel (`GPIO2.12` A, `GPIO2.13` B, 4 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC ch 1 Side Vol+ (`< 50`) & Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC ch 2 headset remote | No physical Menu or Back keys; `BOARD_INPUT_HAS_WHEEL = 1` samples quadrature at 1 kHz screen-on / 200 Hz screen-off; wheel pins reuse ECHO's `GPIO2.12`/`2.13` RTC lines and `GPIO2.14` DAC/BT line |

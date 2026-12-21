@@ -649,7 +649,7 @@ static void a_pack_closed_while_bands_draw_repaints_the_whole_screen_at_once(voi
     widest_after_close = 0;
     usb_screen_show_in_bands(status, (Rect){0, 0, 20, 100});
     CHECK(!app_theme_pack_active());
-    CHECK_EQUAL(HAL_DISPLAY_WIDTH, widest_after_close);
+    CHECK_EQUAL(app_theme()->metrics.screen_width, widest_after_close);
     registered_draws = 0;
     widest_after_close = 0;
     usb_screen_show_in_bands(status, (Rect){0, 0, 20, 100});

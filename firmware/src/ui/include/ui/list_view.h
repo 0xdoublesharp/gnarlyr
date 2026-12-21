@@ -78,6 +78,9 @@ typedef struct ListView {
 
 void list_view_init(ListView *view, const ListModel *model, const Theme *theme, uint32_t now_ms);
 void list_view_move(ListView *view, int delta, bool wrap, uint32_t now_ms);
+#if BOARD_INPUT_HAS_WHEEL
+extern bool list_view_at_edge;
+#endif
 static inline bool list_view_section_ended(ListView *view, uint32_t now_ms)
 {
     if (view->section_shown_until_ms == 0 ||

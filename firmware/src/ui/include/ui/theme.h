@@ -125,7 +125,7 @@ typedef struct Theme {
     bool compact_lists;
     bool hide_hints;
 #if BOARD_INPUT_HAS_WHEEL
-    bool show_back_hint;
+    bool back_selected;
 #endif
     const ThemeVisualStyle *visual_style;
 } Theme;

@@ -130,6 +130,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/gfx/wireframe.c
     src/ui/wire_figure.c
     src/ui/wire_motion.c
+    src/ui/wheel_header.c
+    src/app/wheel_control.c
+    src/core/wheel_turn.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/library/library_browse_text.c

@@ -25,6 +25,7 @@ MINI_DC = 1 << 25
 MINI_PANEL_PINS = MINI_DATA | MINI_RD | MINI_CS | MINI_WR | MINI_DC
 READ_ID = 0x04
 MADCTL = 0x36
+LANDSCAPE_BIT = 0x20
 
 
 class Window:
@@ -169,12 +170,23 @@ class Panel:
             self._sweeps.append(Sweep(buf.cycles, buf.windows, buf.nonzero, buf.groups))
         return self._sweeps
 
+    def _turn(self, width):
+        if width == self.width:
+            return
+        self.width, self.height = self.height, self.width
+        self._frame = [0] * (self.width * self.height)
+        self._painted = bytearray(self.width * self.height)
+        self.sweep_windows = 0
+        self.sweep_nonzero = 0
+        self.sweep_next_row = self.visible_row
+
     @property
     def frame(self):
         if self._native_ptr is None:
             return self._frame
         lib, ptr = self._native_lib, self._native_ptr
         total = lib.emu_panel_pixel_total(ptr)
+        self._turn(lib.emu_panel_width(ptr))
         if total != self._frame_synced_total:
             raw = ctypes.string_at(lib.emu_panel_frame_ptr(ptr), self.width * self.height * 2)
             values = array.array("H")
@@ -189,6 +201,7 @@ class Panel:
             return self._painted
         lib, ptr = self._native_lib, self._native_ptr
         total = lib.emu_panel_pixel_total(ptr)
+        self._turn(lib.emu_panel_width(ptr))
         if total != self._painted_synced_total:
             raw = ctypes.string_at(lib.emu_panel_painted_ptr(ptr), self.width * self.height)
             self._painted = bytearray(raw)
@@ -245,6 +258,9 @@ class Panel:
             return
         self.current[1].append(value)
         command, params = self.current
+        if command == MADCTL and len(params) == 1 and not (self.visible_column or self.visible_row):
+            pick = max if value & LANDSCAPE_BIT else min
+            self._turn(pick(self.width, self.height))
         if command in (CASET, RASET) and len(params) == 4:
             span = ((params[0] << 8) | params[1], (params[2] << 8) | params[3])
             if command == CASET:
@@ -423,6 +439,6 @@ class MiniPanel(Panel):
         elif self._current and self._current[0] != RAMWR:
             self.parameter(byte)
             if self._current[0] == MADCTL:
-                portrait = not bool(byte & 0x20)
+                portrait = not byte & LANDSCAPE_BIT
                 if portrait != (self.width == MINI_HEIGHT):
                     self._set_geometry(portrait)

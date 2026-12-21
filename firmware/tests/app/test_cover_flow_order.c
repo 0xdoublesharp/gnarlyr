@@ -219,8 +219,8 @@ static void fallback_order_jumps_by_album_title_instead_of_unsorted_artists(void
 static void a_new_cover_flow_explains_holding_volume_once(void)
 {
     start_flow(fixture_library_open(&fixture));
-    CHECK(toast.visible);
-    CHECK(strcmp(toast.text, "Hold volume: A-Z") == 0);
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, toast.visible);
+    CHECK(BOARD_INPUT_HAS_WHEEL || strcmp(toast.text, "Hold volume: A-Z") == 0);
     toast.visible = false;
     screen->enter(screen->context, 2000);
     CHECK(!toast.visible);
@@ -371,7 +371,8 @@ static void an_artist_strip_explains_holding_play_once(void)
 {
     start_strip(STRIP_BJORK);
     CHECK(toast.visible);
-    CHECK(strcmp(toast.text, "Hold Play: play all") == 0);
+    CHECK(strcmp(toast.text, i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_ARTIST_ALBUMS_CENTER_HINT
+                                                             : STR_ARTIST_ALBUMS_HINT)) == 0);
     toast.visible = false;
     open_artist(&fixture.library, STRIP_ACDC, 2000);
     CHECK(!toast.visible);

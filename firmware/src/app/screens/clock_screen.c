@@ -206,5 +206,8 @@ Screen *clock_screen_init(ClockScreen *clock, ClockScreenConfig config)
     *clock = (ClockScreen){.config = config};
     clock->screen = (Screen){
         .title = i18n_text(STR_CLOCK), .context = clock, .handle_key = handle_key, .draw = draw};
+#if BOARD_INPUT_HAS_WHEEL
+    clock->screen.wheel_back = true;
+#endif
     return &clock->screen;
 }
