@@ -11,6 +11,7 @@
 #include "library_store.h"
 #include "settings/settings.h"
 #include "settings_store.h"
+#include "wheel_tap.h"
 
 enum {
     MUSIC_ALBUMS_INDEX = 0,
@@ -39,6 +40,9 @@ static void wait_ms(uint32_t duration)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);

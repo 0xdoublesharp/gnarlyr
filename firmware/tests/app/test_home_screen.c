@@ -19,6 +19,7 @@
 #include "settings_store.h"
 #include "spoken_library.h"
 #include "ui/slide.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
@@ -511,6 +512,9 @@ static void press(Key key, uint32_t duration_ms)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     press(key, KEY_HOLD_MS);
 }
 

@@ -36,6 +36,12 @@ echo_add_unit_test(NAME test_configured_controls
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_wheel_controls
+    SOURCES app/test_wheel_controls.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+
 echo_add_unit_test(NAME test_resume_comfort
     SOURCES app/test_resume_comfort.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -58,9 +64,9 @@ target_compile_definitions(test_usb_chooser PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_
 add_dependencies(test_usb_chooser echo_test_official_packs)
 
 echo_add_unit_test(NAME test_portrait_settings_layout
-    SOURCES app/test_portrait_settings_layout.c app/fake_hal.c
+    SOURCES app/test_portrait_settings_layout.c app/fake_hal.c support/text_spy.c
     LIBRARIES echo_app echo_library_fixtures
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 
 if(UNIX AND NOT APPLE)

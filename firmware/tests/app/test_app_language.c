@@ -12,6 +12,7 @@
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "test_pack.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
@@ -83,6 +84,9 @@ static void step(void)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
