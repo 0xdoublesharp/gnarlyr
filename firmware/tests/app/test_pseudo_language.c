@@ -1044,9 +1044,9 @@ static void walk_listening(void)
     static const StringId TOP_LISTS[] = {STR_TOP_ARTISTS, STR_TOP_ALBUMS, STR_TOP_SONGS};
     open_home_row(HOME_LISTENING_ROW);
     frames(SETTLE_FRAMES);
-    CHECK(drew_text(STR_LISTENING_PLAYS));
-    CHECK(drew_text(STR_LISTENING_SKIPS));
-    show_titled("Listening with totals", STR_LISTENING);
+    CHECK(drew_text(STR_LISTENING_EMPTY));
+    CHECK(!drew_text(STR_CLEAR_HISTORY));
+    show_titled("Listening without history", STR_LISTENING);
     walk_recap();
     for (size_t row = 0; row < sizeof TOP_LISTS / sizeof TOP_LISTS[0]; row++) {
         down(1);
