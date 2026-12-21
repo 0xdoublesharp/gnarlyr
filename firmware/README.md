@@ -26,6 +26,7 @@ Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, which forks [EchoP
 | [`docs/device-install.md`](docs/device-install.md) | First install, updates, and install status by model |
 | [`docs/device-recovery.md`](docs/device-recovery.md) | Model-specific rollback and ECHO MaskROM recovery |
 | [`docs/hardware.md`](docs/hardware.md) | Canonical board matrix, presets, display, DAC, and clocks |
+| [`docs/emulator-accuracy.md`](docs/emulator-accuracy.md) | What the player emulator assumes about each player, and the evidence |
 | [`docs/known-issues.md`](docs/known-issues.md) | Safety rules, hardware verification checklist, and limits |
 | [`docs/release-notes.md`](docs/release-notes.md) | Per-release notes used by the release packager |
 | [`docs/architecture.md`](docs/architecture.md) | Layers, HAL boundaries, device platform, and tests |

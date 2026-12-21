@@ -71,6 +71,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(scsi.until_ready(CARD_LUN))
         return session, machine, card, disk, host, scsi
 
+    def internal_clock(self, machine):
+        return EMMC_CRYSTAL if self.board.sd_nand else PLL_DIVIDERS[machine.pll_hz()] << 8
+
     def pattern(self, index):
         data = bytearray((index * 7 + offset * 13) & 0xFF for offset in range(COMMAND_SECTORS * SECTOR))
         for offset in range(0, len(data), FULL_SPEED_PACKET):
@@ -159,12 +162,14 @@ class PlayerImageTest(PlayerImageHarness):
         session, machine, card = self.measure(fast=True)
         self.assertEqual(machine.core_hz, 200000000)
         divider = PLL_DIVIDERS[machine.pll_hz()]
-        self.assertEqual(self.clock_fields(machine), (divider, divider << 8))
+        self.assertEqual(self.clock_fields(machine), (divider, self.internal_clock(machine)))
         self.assertEqual(machine.sd_controller.card_hz(), machine.pll_hz() // (divider + 1))
-        self.assertEqual(machine.emmc_controller.card_hz(), machine.sd_controller.card_hz())
+        self.assertEqual(machine.emmc_controller.card_hz(),
+                         24000000 if self.board.sd_nand else machine.sd_controller.card_hz())
         self.assertEqual(card.switches, [0x00FFFFF1, 0x80FFFFF1])
-        self.assertEqual(1, sum(index == 6 and argument == SWITCH_HIGH_SPEED_TIMING
-                                for _, index, argument in session.card.commands))
+        self.assertEqual(not self.board.sd_nand,
+                         sum(index == 6 and argument == SWITCH_HIGH_SPEED_TIMING
+                             for _, index, argument in session.card.commands))
         machine.note("usb_session_stop_listening")
         machine.host_stays = False
         machine.vbus = False
@@ -292,7 +297,7 @@ class PlayerImageTest(PlayerImageHarness):
         sense, status = scsi.request_sense(CARD_LUN)
         self.assertEqual(status, (0, 0))
         self.assertEqual((sense[2], sense[12]), (0x03, 0x0C))
-        self.assertEqual(self.clock_fields(machine), (SD_CRYSTAL, PLL_DIVIDERS[machine.pll_hz()] << 8))
+        self.assertEqual(self.clock_fields(machine), (SD_CRYSTAL, self.internal_clock(machine)))
         self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(1)), (0, 0))
         self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), self.pattern(1))
         self.leave_storage(machine, scsi)

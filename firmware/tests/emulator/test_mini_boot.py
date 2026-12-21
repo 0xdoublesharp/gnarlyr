@@ -47,6 +47,7 @@ class MiniBoot(unittest.TestCase):
         machine = session.machine
         panel = session.panel
         notices = machine.collect_notices()
+        labels = session.collect_labels()
         machine.note("app_start")
         machine.note("app_start_slide")
         self.assertEqual(session.run_to_home_screen(), "condition met")
@@ -77,6 +78,9 @@ class MiniBoot(unittest.TestCase):
             and len(panel.lit_sweeps()) > sweeps,
             until_ms=machine.milliseconds() + MENU_DRAW_LIMIT_MS), "condition met")
         self.assertNotEqual(panel.frame, frame)
+        self.assertIn("Music", labels)
+        self.assertNotIn("?", labels)
+        self.assertEqual(session.card.rejected, [])
         self.assertFalse(machine.faults)
         self.assertFalse(machine.panics)
         self.assertFalse(machine.emmc_controller.overspeed)

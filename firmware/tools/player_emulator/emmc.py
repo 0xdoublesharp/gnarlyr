@@ -6,6 +6,9 @@ from .devices import (
     INT_DATA_OVER, INT_RESPONSE_TIMEOUT, MMC_BYTCNT, MMC_CMD, MMC_CMDARG, MMC_CTRL,
     MMC_FIFO, MMC_FIFOTH, MMC_RESP0, MMC_RINTSTS, MMC_STATUS, STATUS_FIFO_COUNT_SHIFT,
     STATUS_FIFO_EMPTY, RegisterFile)
+from .profiles import (
+    ECHO, FIRMWARE_START, SECTORS_PER_MIB, STORAGE_EMMC, STORAGE_EMMC_BYTES, STORAGE_SD_NAND,
+    STORAGE_SILENT)
 
 SECTOR = 512
 IDB_MAGIC = 0xFCDC8C3B
@@ -14,13 +17,21 @@ IDB_STRIDE = 0x400
 IDB_COPIES = 5
 IDB_SYSTEM_MIB = 0x202
 IDB_TAG = 0x20A
-FIRMWARE_START = 0x2000
-SECTORS_PER_MIB = 0x800
-SLOT_2_OFFSET = 0x2800
-SLOT_2_AT_HALF_MIB = 2 * SLOT_2_OFFSET // SECTORS_PER_MIB
+SLOT_2_AT_HALF_MIB = ECHO.system_mib
+MBR_CODE = bytes.fromhex("33c08ed0bc007cfb5007501ffcbe1b7c")
+MBR_ENTRY = 446
+MBR_FAT32 = 0x0B
+MBR_FIRST_CHS = bytes((1, 1, 0))
+MBR_LAST_CHS = bytes((0xFE, 0xFF, 0xFF))
 EXT_CSD_SECTOR_COUNT = 212
 READY_TRANSFER_STATUS = 0x900
+STANDBY_STATUS = 0x700
+STATUS_OUT_OF_RANGE = 1 << 31
+STATUS_ADDRESS_ERROR = 1 << 30
 OCR_READY_SECTOR_MODE = 0xC0FF8080
+OCR_READY_BYTE_MODE = 0x80FF8080
+OCR_POWERING_UP = 0x00FF8080
+OCR_BUSY_POLLS = 1
 OCR_BUSY = 0x00FF8000
 HIGH_CAPACITY_REQUEST = 0x40000000
 
@@ -55,6 +66,10 @@ HCON_VALUE = 0x04E534C1
 EXT_CSD_CARD_TYPE = 196
 EXT_CSD_HS_TIMING = 185
 EMMC_SWITCH_HIGH_SPEED = 0x03B90100
+EMMC_SWITCH_BUS_WIDTHS = (0x03B70000, 0x03B70100, 0x03B70200)
+EMMC_CSD_SECTOR_MODE = 3 << 126 | 4 << 122 | 0x32 << 96 | 9 << 80 | 0xFFF << 62 | 7 << 47 | 9 << 22
+DATA_COMMANDS = (17, 18, 24, 25)
+SD_NAND_COMMANDS = (0, 2, 3, 6, 7, 8, 9, 12, 13, 16, *DATA_COMMANDS, 23, 41, 42, 55)
 STATUS_SWITCH_ERROR = 1 << 7
 SWITCH_STATUS_BYTES = 64
 SWITCH_SUPPORT_BYTE = 13
@@ -107,7 +122,23 @@ class SparseDisk:
         return dict(self.sectors)
 
 
+def response_words(value):
+    return tuple((value >> (32 * word)) & 0xFFFFFFFF for word in range(4))
+
+
+def byte_mode_csd(sector_count):
+    multiplier = 6
+    units = sector_count // (1 << (multiplier + 2))
+    return (9 << 80) | ((units - 1) << 62) | (multiplier << 47) | (9 << 22)
+
+
 class EmmcCard:
+    """An eMMC that answers only what the standard lets it answer: commands out of order and SD
+    commands time out, the first CMD1 after a reset finds it still powering up, and transfers
+    outside the card fail and land in `rejected`."""
+
+    byte_addressed = False
+
     def __init__(self, disk, machine):
         self.disk = disk
         self.machine = machine
@@ -124,10 +155,15 @@ class EmmcCard:
         self.reject_high_speed = False
         self.reject_timing_status = False
         self.check_timing = False
+        self.state = "idle"
+        self.rca = 1
+        self.ready_polls = 0
+        self.rejected = []
 
     def ext_csd(self):
         data = bytearray(SECTOR)
-        struct.pack_into("<I", data, EXT_CSD_SECTOR_COUNT, self.disk.sector_count)
+        if not self.byte_addressed:
+            struct.pack_into("<I", data, EXT_CSD_SECTOR_COUNT, self.disk.sector_count)
         data[EXT_CSD_CARD_TYPE] = self.card_type
         data[EXT_CSD_HS_TIMING] = int(self.high_speed_timing)
         return bytes(data)
@@ -135,23 +171,87 @@ class EmmcCard:
     def cid(self):
         return (0x11223344, 0x5566A1B2, 0x778899AA, 0xBBCCDDEE)
 
+    def csd(self):
+        if self.byte_addressed:
+            return response_words(3 << 126 | 4 << 122 | 0x32 << 96 | byte_mode_csd(self.disk.sector_count))
+        return response_words(EMMC_CSD_SECTOR_MODE)
+
     def command(self, index, argument):
         self.commands.append((self.machine.cycles(), index, argument))
         if index == 0:
             self.starts += 1
+            self.state = "idle"
+            self.rca = 1
+            self.ready_polls = 0
             self.high_speed_timing = False
             self.check_timing = False
             return ()
-        if index == 1:
-            return (0, 0, 0, 0) if self.starts <= self.failed_starts else (OCR_READY_SECTOR_MODE, 0, 0, 0)
-        if index == 2 or index == 9:
+        if self.state in ("standby", "transfer"):
+            return self.addressed_command(index, argument)
+        if self.state == "idle" and index == 1:
+            return self.operating_conditions(argument)
+        if self.state == "ready" and index == 2:
+            self.state = "identified"
             return self.cid()
-        if index == 6 and argument == EMMC_SWITCH_HIGH_SPEED:
+        if self.state == "identified" and index == 3:
+            self.state = "standby"
+            self.rca = argument >> 16
+            return (STANDBY_STATUS, 0, 0, 0)
+        return None
+
+    def operating_conditions(self, argument):
+        if self.starts <= self.failed_starts:
+            return (0, 0, 0, 0)
+        self.ready_polls += 1
+        if self.ready_polls <= OCR_BUSY_POLLS:
+            return (OCR_POWERING_UP, 0, 0, 0)
+        if self.byte_addressed:
+            self.state = "ready"
+            return (OCR_READY_BYTE_MODE, 0, 0, 0)
+        if not argument & HIGH_CAPACITY_REQUEST:
+            self.state = "inactive"
+            return None
+        self.state = "ready"
+        return (OCR_READY_SECTOR_MODE, 0, 0, 0)
+
+    def addressed_command(self, index, argument):
+        addressed = argument >> 16 == self.rca
+        if index == 7:
+            status = STANDBY_STATUS if self.state == "standby" else READY_TRANSFER_STATUS
+            self.state = "transfer" if addressed else "standby"
+            return (status, 0, 0, 0) if addressed else None
+        if index == 13:
+            return self.send_status() if addressed else None
+        if self.state == "standby":
+            if not addressed or index not in (9, 10):
+                return None
+            return self.csd() if index == 9 else self.cid()
+        if index == 6:
+            return self.switch(argument)
+        if index in DATA_COMMANDS:
+            return (READY_TRANSFER_STATUS | self.address_status(argument), 0, 0, 0)
+        return (READY_TRANSFER_STATUS, 0, 0, 0) if index in (8, 12, 16, 23) else None
+
+    def address_status(self, argument):
+        if self.byte_addressed and argument % SECTOR:
+            return STATUS_ADDRESS_ERROR
+        first = argument // SECTOR if self.byte_addressed else argument
+        return 0 if first < self.disk.sector_count else STATUS_OUT_OF_RANGE
+
+    def switch(self, argument):
+        if argument == EMMC_SWITCH_HIGH_SPEED:
             if not self.card_type & 3 or self.reject_high_speed:
                 return (READY_TRANSFER_STATUS | STATUS_SWITCH_ERROR, 0, 0, 0)
             self.high_speed_timing = True
             self.check_timing = True
-        if index == 13 and self.check_timing:
+        elif argument not in EMMC_SWITCH_BUS_WIDTHS:
+            return (READY_TRANSFER_STATUS | STATUS_SWITCH_ERROR, 0, 0, 0)
+        return (READY_TRANSFER_STATUS, 0, 0, 0)
+
+    def send_status(self):
+        if self.state == "standby":
+            return (STANDBY_STATUS, 0, 0, 0)
+        if self.check_timing:
             self.check_timing = False
             if self.reject_timing_status:
                 return (READY_TRANSFER_STATUS | STATUS_SWITCH_ERROR, 0, 0, 0)
@@ -162,19 +262,49 @@ class EmmcCard:
             return 52000000
         return 26000000
 
+    def lba(self, address, count):
+        """The first sector of a transfer, or None, noted in `rejected`, when the card has no
+        such sectors."""
+        first, remainder = divmod(address, SECTOR) if self.byte_addressed else (address, 0)
+        if remainder or first + count > self.disk.sector_count:
+            self.rejected.append((address, count))
+            return None
+        return first
+
     def read_blocks(self, index, argument, count):
         if index == 8:
             return self.ext_csd()
-        self.reads.append((self.machine.cycles(), argument, count))
-        self.read_log.append((self.machine.milliseconds(), argument, count))
-        self.accesses.append(("R", argument, count))
-        return self.disk.read(argument, count)
+        first = self.lba(argument, count)
+        if first is None:
+            return None
+        self.reads.append((self.machine.cycles(), first, count))
+        self.read_log.append((self.machine.milliseconds(), first, count))
+        self.accesses.append(("R", first, count))
+        return self.disk.read(first, count)
 
     def write_blocks(self, argument, data):
         count = len(data) // SECTOR
-        self.writes.append((self.machine.stamp(), argument, count))
-        self.accesses.append(("W", argument, count, struct.unpack_from("<I", data)[0]))
-        self.disk.write(argument, data)
+        first = self.lba(argument, count)
+        if first is None:
+            return False
+        self.writes.append((self.machine.stamp(), first, count))
+        self.accesses.append(("W", first, count, struct.unpack_from("<I", data)[0]))
+        self.disk.write(first, data)
+        return True
+
+
+class ByteEmmcCard(EmmcCard):
+    """An eMMC of 2 GB or less: byte addresses, and its size only in the CSD."""
+
+    byte_addressed = True
+
+
+class SilentCard(EmmcCard):
+    """Internal storage that never answers, as when the firmware speaks the wrong protocol."""
+
+    def command(self, index, argument):
+        self.commands.append((self.machine.cycles(), index, argument))
+        return () if index == 0 else None
 
 
 def block_wire_clocks(bits):
@@ -415,6 +545,9 @@ class DwMmc(RegisterFile):
             self.write_words = []
             return
         data = self.card.read_blocks(index, argument, count)
+        if data is None:
+            self.raise_status(INT_DATA_TIMEOUT)
+            return
         self.read_queue = deque(struct.unpack("<%dI" % (len(data) // 4), data))
         if self.transfer is None:
             self.raise_status(INT_DATA_OVER)
@@ -443,7 +576,9 @@ class DwMmc(RegisterFile):
         data = struct.pack("<%dI" % len(self.write_words), *self.write_words)
         self.write_target = None
         self.write_words = []
-        card.write_blocks(address, data)
+        if card.write_blocks(address, data) is False:
+            self.raise_status(INT_DATA_TIMEOUT)
+            return
         self.hold_busy(self.program_busy_us)
         self.raise_status(INT_DATA_OVER)
 
@@ -460,15 +595,32 @@ def build_idb(system_mib):
     return bytes(block)
 
 
+def build_mbr(first, count):
+    """The master boot record of a stock DAP Neo: one FAT32 partition, not marked active."""
+    block = bytearray(SECTOR)
+    block[:len(MBR_CODE)] = MBR_CODE
+    struct.pack_into("<B3sB3sII", block, MBR_ENTRY, 0, MBR_FIRST_CHS, MBR_FAT32, MBR_LAST_CHS,
+                     first, count)
+    struct.pack_into("<H", block, 510, 0xAA55)
+    return bytes(block)
+
+
 def synthetic_storage(machine, image, volume, board, system_mib):
+    """A card laid out like the board's flash, with `image` in both slots, and its layout.
+    `user_area` is where the firmware's drive starts: the partition table on a board that has one,
+    otherwise the file system at `volume_start`."""
     firmware_end = FIRMWARE_START + system_mib * SECTORS_PER_MIB
-    slot_2_offset = system_mib * SECTORS_PER_MIB // 2 if board.slot_2_half_area else SLOT_2_OFFSET
+    slot_2_offset = board.slot_2_offset(system_mib)
     slot_2 = FIRMWARE_START + slot_2_offset
-    volume_start = firmware_end + board.user_gap_mib * SECTORS_PER_MIB
+    user_area = board.user_area_start(system_mib)
+    volume_start = user_area + board.partition_sectors
+    available = board.volume_sectors(system_mib)
+    if available is not None:
+        volume.fit(available)
     capacity = (board.capacity_mib * SECTORS_PER_MIB if board.capacity_mib is not None
                 else volume_start + volume.sector_count)
     image_sectors = (len(image) + SECTOR - 1) // SECTOR
-    if board.slot_2_half_area and (image_sectors > slot_2_offset or image_sectors > firmware_end - slot_2):
+    if (image_sectors > slot_2_offset or image_sectors > firmware_end - slot_2):
         raise ValueError("the image does not fit both emulated firmware slots")
     if volume_start + volume.sector_count > capacity:
         raise ValueError("the user volume does not fit the emulated storage profile")
@@ -477,10 +629,13 @@ def synthetic_storage(machine, image, volume, board, system_mib):
         disk.write(IDB_FIRST + copy * IDB_STRIDE, build_idb(system_mib))
     disk.write(FIRMWARE_START, image)
     disk.write(slot_2, image)
+    if board.partition_sectors:
+        disk.write(user_area, build_mbr(board.partition_sectors, volume.sector_count))
     volume.write_to(disk, volume_start)
     layout = {
         "slot_1": FIRMWARE_START,
         "slot_2": slot_2,
+        "user_area": user_area,
         "volume_start": volume_start,
         "volume_sectors": volume.sector_count,
     }
@@ -521,7 +676,7 @@ class SdCard(EmmcCard):
             csd = (1 << 126) | ((self.disk.sector_count // 1024 - 1) << 48) | (9 << 22)
             if self.high_speed:
                 csd |= 1 << 94
-            return tuple((csd >> (32 * word)) & 0xFFFFFFFF for word in range(4))
+            return response_words(csd)
         return (READY_TRANSFER_STATUS, 0, 0, 0)
 
     def clock_limit_hz(self):
@@ -551,40 +706,32 @@ class SdCard(EmmcCard):
 
 
 class SdNandCard(SdCard):
+    """A soldered SD card under 1 GiB: byte addresses, silent on CMD1 and on anything SD lacks."""
+
     high_speed = True
+    byte_addressed = True
+    app_command = False
 
     def command(self, index, argument):
-        if self.stuck or index not in (1, 2, 9, 41):
+        after_app, self.app_command = self.app_command, index == 55
+        unknown = index not in SD_NAND_COMMANDS or index in (41, 42) and not after_app
+        if not self.stuck and not unknown and index not in (2, 9, 41, *DATA_COMMANDS):
             return super().command(index, argument)
         self.commands.append((self.machine.cycles(), index, argument))
-        if index == 1:
+        if self.stuck or unknown:
             return None
         if index == 2:
             return self.cid()
         if index == 41:
             return (OCR_READY_SECTOR_MODE & ~HIGH_CAPACITY_REQUEST, 0, 0, 0)
-        count = self.disk.sector_count
-        multiplier = 6
-        units = count // (1 << (multiplier + 2))
-        csd = ((int(self.high_speed) << 94) | (9 << 80) | ((units - 1) << 62) |
-               (multiplier << 47) | (9 << 22))
-        return tuple((csd >> (32 * word)) & 0xFFFFFFFF for word in range(4))
+        if index == 9:
+            return response_words(int(self.high_speed) << 94 | byte_mode_csd(self.disk.sector_count))
+        return (READY_TRANSFER_STATUS | self.address_status(argument), 0, 0, 0)
 
-    def lba(self, address, count):
-        first, remainder = divmod(address, SECTOR)
-        if remainder or first + count > self.disk.sector_count:
-            raise ValueError(f"invalid SD NAND data address {address:#x} for {count} sectors")
-        return first
 
-    def read_blocks(self, index, argument, count):
-        if index in (17, 18):
-            argument = self.lba(argument, count)
-        return super().read_blocks(index, argument, count)
-
-    def write_blocks(self, argument, data):
-        return super().write_blocks(self.lba(argument, len(data) // SECTOR), data)
+STORAGE_CARDS = {STORAGE_EMMC: EmmcCard, STORAGE_EMMC_BYTES: ByteEmmcCard,
+                 STORAGE_SD_NAND: SdNandCard, STORAGE_SILENT: SilentCard}
 
 
 def make_storage_card(board, disk, machine):
-    kind = SdNandCard if board.sd_nand else EmmcCard
-    return kind(disk, machine)
+    return STORAGE_CARDS[board.storage](disk, machine)

@@ -1,8 +1,18 @@
 from dataclasses import dataclass
 
+SECTORS_PER_MIB = 0x800
+FIRMWARE_START = 0x2000
+STORAGE_EMMC = "emmc"
+STORAGE_EMMC_BYTES = "emmc-bytes"
+STORAGE_SD_NAND = "sd-nand"
+STORAGE_SILENT = "silent"
+
 
 @dataclass(frozen=True)
 class BoardProfile:
+    """What the emulator assumes about one player. `docs/emulator-accuracy.md` gives the source of
+    every value."""
+
     name: str
     system_mib: int
     display_width: int = 480
@@ -10,8 +20,8 @@ class BoardProfile:
     visible_column: int = 0
     visible_row: int = 49
     panel_bus: str = "vop"
-    slot_2_half_area: bool = False
-    sd_nand: bool = False
+    storage: str = STORAGE_EMMC
+    slot_2_sectors: int | None = None
     has_balanced: bool = True
     balanced_active_low: bool = False
     dac_chips: int = 2
@@ -19,14 +29,37 @@ class BoardProfile:
     has_power_pair: bool = False
     capacity_mib: int | None = None
     user_gap_mib: int = 0
+    partition_sectors: int = 0
+    cluster_sectors: int | None = None
+    fat_sectors: int | None = None
 
-    def volume_mib(self, system_mib):
+    @property
+    def sd_nand(self):
+        return self.storage == STORAGE_SD_NAND
+
+    def slot_2_offset(self, system_mib):
+        """Sectors from slot 1 to slot 2: half of the system area unless the board has a fixed
+        place for it."""
+        if self.slot_2_sectors is not None:
+            return self.slot_2_sectors
+        return system_mib * SECTORS_PER_MIB // 2
+
+    def user_area_start(self, system_mib):
+        return FIRMWARE_START + (system_mib + self.user_gap_mib) * SECTORS_PER_MIB
+
+    def volume_sectors(self, system_mib):
+        """Sectors the user's file system can take, or None on a board without a fixed capacity."""
         if self.capacity_mib is None:
             return None
-        return self.capacity_mib - 4 - system_mib - self.user_gap_mib
+        return (self.capacity_mib * SECTORS_PER_MIB - self.user_area_start(system_mib) -
+                self.partition_sectors)
+
+    def volume_mib(self, system_mib):
+        sectors = self.volume_sectors(system_mib)
+        return None if sectors is None else sectors // SECTORS_PER_MIB
 
 
-ECHO = BoardProfile("echo", 96, has_power_pair=True)
+ECHO = BoardProfile("echo", 80, has_power_pair=True)
 MINI_512 = BoardProfile(
     "mini-512",
     68,
@@ -34,8 +67,7 @@ MINI_512 = BoardProfile(
     display_height=170,
     visible_row=35,
     panel_bus="gpio8",
-    slot_2_half_area=True,
-    sd_nand=True,
+    storage=STORAGE_SD_NAND,
     balanced_active_low=True,
     capacity_mib=512,
 )
@@ -46,21 +78,26 @@ MINI_8GB = BoardProfile(
     display_height=170,
     visible_row=35,
     panel_bus="gpio8",
-    slot_2_half_area=True,
     balanced_active_low=True,
     capacity_mib=8192,
     user_gap_mib=1,
 )
 FOSI_NEO = BoardProfile(
     "fosi-neo",
-    68,
+    96,
     display_width=320,
     display_height=240,
     visible_row=0,
     panel_bus="vop",
+    storage=STORAGE_SD_NAND,
+    slot_2_sectors=26624,
     has_balanced=False,
     dac_chips=1,
     has_wheel=True,
     has_power_pair=True,
+    capacity_mib=240,
+    partition_sectors=64,
+    cluster_sectors=1,
+    fat_sectors=2208,
 )
 BOARDS = {board.name: board for board in (ECHO, MINI_512, MINI_8GB, FOSI_NEO)}
