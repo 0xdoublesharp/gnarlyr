@@ -46,7 +46,10 @@ static uint16_t key_adc;
 
 uint16_t hal_input_key_adc(void)
 {
-    return key_adc;
+    uint32_t primask = irq_save();
+    uint16_t reading = key_adc;
+    irq_restore(primask);
+    return reading;
 }
 
 bool hal_input_decode_key(uint16_t reading, Key *key)
@@ -117,7 +120,10 @@ uint16_t board_battery_boot_reading(void)
 
 uint8_t board_input_held(void)
 {
-    return scanner.stable;
+    uint32_t primask = irq_save();
+    uint8_t held = scanner.stable;
+    irq_restore(primask);
+    return held;
 }
 
 CORE_COLD void board_input_start(void)

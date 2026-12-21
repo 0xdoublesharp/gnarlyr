@@ -116,7 +116,9 @@ __attribute__((used)) void board_systick_handler(const uint32_t *frame)
 
 void board_stall_beat(void)
 {
-    stall_watch_beat(&stall_watch, hal_clock_milliseconds());
+    uint32_t primask = irq_save();
+    stall_watch_beat(&stall_watch, tick_clock_milliseconds(&clock, read_counter()));
+    irq_restore(primask);
 }
 
 void hal_system_keep_alive(void)

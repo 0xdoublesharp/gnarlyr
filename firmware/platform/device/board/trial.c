@@ -25,6 +25,7 @@
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "irq.h"
 #include "language_source.h"
 #include "library_rescan.h"
 #include "library_store.h"
@@ -452,8 +453,11 @@ bool board_trial_session_ended(void)
 static bool escape_held(void)
 {
     bool power = board_power_key_down();
+    uint32_t primask = irq_save();
     power_released |= !power;
-    return power && (power_released || !board_start_after_loader()) && usb_vbus_present() &&
+    bool released = power_released;
+    irq_restore(primask);
+    return power && (released || !board_start_after_loader()) && usb_vbus_present() &&
            (board_input_held() & ~(1u << KEY_POWER)) == ESCAPE_LADDER_KEY;
 }
 
