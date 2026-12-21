@@ -302,6 +302,7 @@ set(ECHO_OVERLAY_IMPORTS
     charge_screen_text
     charge_screen_usb_title
     brand_mark_draw
+    brand_mark_disc
     canvas_fill_rect
     canvas_outline_rect
     canvas_fill_gradient

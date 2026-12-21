@@ -99,7 +99,8 @@ Rect message_draw_header(Canvas *canvas, const Theme *theme, const char *title)
     header_draw(canvas, theme, title);
     int size = theme->metrics.status_icon_size;
     Rect mark = {theme->metrics.padding, (content.y - size) / 2, size, size};
-    icon_draw(canvas, ICON_LOGO, mark, (IconInk){0, 0});
+    icon_draw(canvas, ICON_LOGO, mark,
+              (IconInk){theme->colors.header_text, theme->colors.header_text});
     return content;
 }
 

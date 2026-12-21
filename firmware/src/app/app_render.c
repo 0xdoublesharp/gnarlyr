@@ -119,7 +119,7 @@ static void draw_fade(Canvas *canvas, const Fade *fade, const char *text, bool a
         SplashStack stack = board_splash_stack(theme, screen);
         brand_mark_draw(canvas, (BrandMark){stack.mark, background,
                                             (uint8_t)(alpha * UINT8_MAX / FADE_OPAQUE),
-                                            brand_mark_needs_tile(background)});
+                                            theme->colors.text_secondary});
         area = stack.label;
     }
     label_draw(canvas, style,

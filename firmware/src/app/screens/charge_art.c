@@ -151,7 +151,7 @@ static void draw_header(const ChargeArt *art)
     Rect mark = brand_mark_lead_area(name, theme->fonts.header);
     int step = brand_mark_lead_step(mark);
     if (name.width - step >= text_width(theme->fonts.header, FIRMWARE_SHORT_NAME)) {
-        brand_mark_draw(art->canvas, (BrandMark){mark, 0, UINT8_MAX, false});
+        brand_mark_draw(art->canvas, (BrandMark){mark, 0, UINT8_MAX, ink});
         name.x += step;
         name.width -= step;
     }

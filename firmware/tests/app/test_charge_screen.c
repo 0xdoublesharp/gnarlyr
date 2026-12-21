@@ -196,12 +196,12 @@ static void graphical_charge_layout_fits_all_six_variants_without_text_overlap(v
     }
 }
 
-static bool shows_mark(const Canvas *canvas, Rect row, const Font *font)
+static bool shows_mark(const Canvas *canvas, Rect row, const Theme *theme)
 {
-    Rect mark = brand_mark_lead_area(row, font);
+    Color ink = theme->colors.header_text;
+    Rect mark = brand_mark_lead_area(row, theme->fonts.header);
     int middle = mark.width / 2;
-    return canvas_pixel_at(canvas, mark.x + middle, mark.y + middle) ==
-           brand_mark_sun_row(middle, mark.width);
+    return canvas_pixel_at(canvas, mark.x + middle, mark.y + middle) == ink;
 }
 
 static void the_charge_header_leads_the_whole_name_with_the_mark_in_all_six_variants(void)
@@ -217,7 +217,7 @@ static void the_charge_header_leads_the_whole_name_with_the_mark_in_all_six_vari
             int pad = theme.metrics.padding;
             bool portrait = theme_is_portrait(&theme);
             Rect row = {pad, 0, theme.metrics.screen_width - 2 * pad, portrait ? line : line + 1};
-            CHECK(shows_mark(&canvas, row, theme.fonts.header));
+            CHECK(shows_mark(&canvas, row, &theme));
             CHECK(saw(FIRMWARE_SHORT_NAME));
         }
     }

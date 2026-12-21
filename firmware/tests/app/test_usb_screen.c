@@ -416,7 +416,7 @@ static void the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts(void
                 theme_is_portrait(&theme) ? font_line_height(theme.fonts.header) : row.height - 1;
             Rect mark = brand_mark_lead_area(row, theme.fonts.header);
             int middle = mark.width / 2;
-            CHECK_EQUAL(brand_mark_sun_row(middle, mark.width),
+            CHECK_EQUAL(theme.colors.header_text,
                         canvas_pixel_at(&canvas, mark.x + middle, mark.y + middle));
             CHECK(saw(i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)));
         }

@@ -4,7 +4,7 @@
 
 #include "core/deadline.h"
 #include "gfx/image.h"
-#include "ui/icons.h"
+#include "record_art.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 
@@ -14,7 +14,8 @@ enum {
     SMALLEST_COVER = 64,
     CAPTION_MARGIN = 6,
     CAPTION_GAP = 6,
-    CAPTION_LINE_GAP = 2
+    CAPTION_LINE_GAP = 2,
+    RECORD_INSET_PARTS = 12
 };
 
 static void update_metadata(HomeArt *art, const PlayerStatus *status)
@@ -194,9 +195,10 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
         if (art->has_album && cover_cache_full(art->covers, art->album, &cover) == COVER_LOADED) {
             image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size});
         } else {
-            icon_draw(canvas, BOARD_OPEN_REEL ? ICON_ALBUM : ICON_MIXTAPE,
-                      (Rect){left + size / 7, top + size / 7, size * 5 / 7, size * 5 / 7},
-                      (IconInk){theme->colors.text_secondary, theme->colors.accent});
+            int inset = size / RECORD_INSET_PARTS;
+            record_art_draw(canvas,
+                            (Rect){left + inset, top + inset, size - 2 * inset, size - 2 * inset},
+                            &theme->colors);
         }
     }
     if (BOARD_OPEN_REEL) {

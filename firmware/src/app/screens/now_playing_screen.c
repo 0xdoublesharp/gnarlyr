@@ -4,7 +4,6 @@
 
 #include "app_screens.h"
 #include "board_layout.h"
-#include "cassette_art.h"
 #include "cassette_now_playing.h"
 #include "core/deadline.h"
 #include "core/format.h"
@@ -15,8 +14,8 @@
 #include "hal/board_caps.h"
 #include "hal/display.h"
 #include "hal/power.h"
-#include "neon_art.h"
 #include "playback/spoken.h"
+#include "record_art.h"
 #include "settings/settings.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
@@ -26,8 +25,9 @@
 #include "ui/message_screen.h"
 
 enum {
-    ART_SPINE = 3,
+    ART_FRAME = 3,
     ART_SHADOW = 5,
+    ART_INSET_PARTS = 10,
     LINE_GAP = 3,
     TRANSPORT_ICON = 12,
     TRANSPORT_GAP = 6,
@@ -535,12 +535,13 @@ static bool touches(const Canvas *canvas, Rect area)
     return !rect_is_empty(rect_intersection(canvas->clip, area));
 }
 
-static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
+static void draw_frame(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
 {
-    const Theme *theme = now_playing->config.theme;
-    Rect frame = {art.x - 4, art.y - 4, art.width + 8, art.height + 8};
-    canvas_fill_rect(canvas, frame, theme->colors.backdrop_bottom);
-    neon_art_frame(canvas, frame, neon_art_ink(theme, cover_accent(now_playing, false)));
+    const ThemeColors *colors = &now_playing->config.theme->colors;
+    Rect frame = {art.x - ART_FRAME, art.y - ART_FRAME, art.width + 2 * ART_FRAME,
+                  art.height + 2 * ART_FRAME};
+    canvas_outline_rect(canvas, frame,
+                        color_between(colors->divider, cover_accent(now_playing, false), 1, 3));
 }
 
 enum {
@@ -611,14 +612,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
     const Theme *theme = now_playing->config.theme;
     bool bleed = edge_to_edge(now_playing);
     if (!bleed) {
-        if (theme->horizon || now_playing->has_accent_cover) {
-            draw_stage(now_playing, canvas, art);
-        }
-        canvas_fill_rect(canvas,
-                         (Rect){art.x + ART_SHADOW, art.y + ART_SHADOW, art.width, art.height},
-                         theme->colors.backdrop_bottom);
-        canvas_fill_rect(canvas, (Rect){art.x - ART_SPINE, art.y, ART_SPINE, art.height},
-                         cover_accent(now_playing, true));
+        draw_frame(now_playing, canvas, art);
     }
     if (current_cover(now_playing, &cover)) {
         if (bleed && (BOARD_OPEN_REEL || (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE)) {
@@ -638,23 +632,11 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
         image_draw_quad(canvas, cover, square);
         return;
     }
-    if (BOARD_OPEN_REEL) {
-        int inset = art.width / 4;
-        Rect record = {art.x + inset, art.y + inset, art.width - 2 * inset, art.height - 2 * inset};
-        canvas_fill_rect(canvas, art, theme->colors.header_background);
-        icon_draw(canvas, ICON_ALBUM, record,
-                  (IconInk){theme->colors.header_text, theme->colors.accent});
-        return;
-    }
-    canvas_fill_rect(canvas, art, theme->colors.backdrop_top);
-    int width = art.width < CASSETTE_WIDTH ? art.width : CASSETTE_WIDTH;
-    int height = CASSETTE_HEIGHT * width / CASSETTE_WIDTH;
-    Rect tape = {art.x + (art.width - width) / 2, art.y + (art.height - height) / 2, width, height};
-    watch_position(now_playing, MARQUEE_BAND_TAPE, tape);
-    const char *label = width == CASSETTE_WIDTH ? FIRMWARE_SHORT_NAME : "";
-    cassette_art_draw(
-        canvas, tape, theme,
-        (CassetteTape){shown_position(now_playing), now_playing->status.duration_ms, label});
+    canvas_fill_rect(canvas, art, theme->colors.backdrop_bottom);
+    int inset = art.width / ART_INSET_PARTS;
+    record_art_draw(
+        canvas, (Rect){art.x + inset, art.y + inset, art.width - 2 * inset, art.height - 2 * inset},
+        &theme->colors);
 }
 
 typedef struct ColumnFlow {

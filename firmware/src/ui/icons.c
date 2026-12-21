@@ -542,7 +542,7 @@ void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink)
         return;
     }
     if (icon == ICON_LOGO) {
-        brand_mark_draw(&clipped, (BrandMark){.area = area, .alpha = UINT8_MAX});
+        brand_mark_draw(&clipped, (BrandMark){.area = area, .alpha = UINT8_MAX, .ink = ink.accent});
         return;
     }
 #if BOARD_INPUT_HAS_WHEEL

@@ -208,7 +208,7 @@ static void draw_header(Canvas *canvas, const Theme *theme)
     Rect mark = brand_mark_lead_area(name, font);
     int step = header_step(theme);
     Color behind = theme->colors.header_background;
-    brand_mark_draw(canvas, (BrandMark){mark, behind, UINT8_MAX, brand_mark_needs_tile(behind)});
+    brand_mark_draw(canvas, (BrandMark){mark, behind, UINT8_MAX, theme->colors.header_text});
     name.x += step;
     name.width -= step;
     label_draw(canvas, (TextStyle){font, theme->colors.header_text, false},

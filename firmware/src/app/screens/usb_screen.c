@@ -2,7 +2,6 @@
 
 #include "core/i18n.h"
 #include "core/seam.h"
-#include "home_art.h"
 #include "ui/brand_mark.h"
 #include "ui/footer_hints.h"
 #include "ui/icons.h"
@@ -19,7 +18,6 @@ enum {
     METER_BAR_LINES = 2,
     ART_TALL_PARTS = 5,
     ART_WIDE_PARTS = 8,
-    FLOOR_QUARTERS = 3,
     SPAN_QUARTERS = 5,
     FIGURE_WIDE_TENTHS = 12,
     FIGURE_TALL_TENTHS = 8,
@@ -547,7 +545,8 @@ static void draw_name(const UsbPainter *painter, Rect area, const char *title)
     Rect mark = brand_mark_lead_area(area, style.font);
     int step = brand_mark_lead_step(mark);
     if (area.width - step >= text_width(style.font, title)) {
-        brand_mark_draw(painter->canvas, (BrandMark){mark, 0, UINT8_MAX, false});
+        brand_mark_draw(painter->canvas,
+                        (BrandMark){mark, 0, UINT8_MAX, painter->theme->colors.header_text});
         area.x += step;
         area.width -= step;
     }
@@ -622,22 +621,6 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     }
 }
 
-static void draw_floor(const UsbPainter *painter, int rule)
-{
-    const Theme *theme = painter->theme;
-    Rect art = painter->layout.art;
-    int horizon = art.y + art.height * FLOOR_QUARTERS / QUARTERS;
-    int left = theme_is_portrait(theme) ? 0 : art.x;
-    int width = theme_is_portrait(theme) ? theme->metrics.screen_width : art.width;
-    int floor = theme_is_portrait(theme) ? art.y + art.height : rule;
-    if (floor - horizon < 2) {
-        return;
-    }
-    Canvas clipped = canvas_clipped(painter->canvas, (Rect){left, horizon, width, floor - horizon});
-    home_art_draw_backdrop(&clipped,
-                           (Rect){left, 2 * horizon - floor, width, 2 * (floor - horizon)}, theme);
-}
-
 static void draw_stage(const UsbPainter *painter)
 {
     const Theme *theme = painter->theme;
@@ -648,11 +631,6 @@ static void draw_stage(const UsbPainter *painter)
     if (painter->scene->menu == NULL) {
         canvas_fill_gradient(painter->canvas, (Rect){0, top, width, rule - top},
                              colors->backdrop_top, colors->backdrop_bottom);
-        bool terrain = painter->status.view == APP_USB_STORAGE && painter->status.scene != NULL &&
-                       usb_screen_shows_traffic(painter->scene);
-        if (painter->status.view != APP_USB_DAC && !painter->details && !terrain) {
-            draw_floor(painter, rule);
-        }
     }
     Rect bottom = {0, rule, width, theme->metrics.screen_height - rule};
     if (usb_screen_touches(painter, bottom)) {

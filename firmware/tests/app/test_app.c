@@ -5912,8 +5912,11 @@ static void the_splash_draws_over_the_home_screen(void)
 static bool wire_horizon_shown(void)
 {
     const Theme *theme = expected_theme();
-    int horizon = theme->metrics.screen_height * 9 / 16;
-    return fake_hal_pixel(theme->metrics.screen_width / 2, horizon) == theme->colors.accent;
+    Rect screen = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
+    SplashStack stack = board_splash_stack(theme, screen);
+    int horizon = stack.label.y + stack.label.height + theme->metrics.padding;
+    Color rule = color_between(theme->colors.backdrop_bottom, theme->colors.accent, 1, 2);
+    return fake_hal_pixel(theme->metrics.screen_width / 2, horizon) == rule;
 }
 
 static void the_plain_splash_runs_its_own_length(void)
@@ -8621,12 +8624,11 @@ static void every_portrait_screen_has_one_header_line_led_by_the_logo(void)
     CHECK(title_is("Home"));
     const Theme *theme = expected_theme();
     Rect logo = app_status_item_area(STATUS_BAR_LOGO);
-    Color ink = brand_mark_sun_row(0, logo.height);
+    Color ink = theme->colors.header_text;
     int middle = theme->metrics.screen_width / 2;
     CHECK_EQUAL(theme->metrics.padding, logo.x);
     CHECK(logo.y + logo.height <= theme->metrics.header_height);
     CHECK(area_has_color(logo, ink));
-    CHECK(!area_has_color(logo, theme->colors.header_text));
     CHECK_EQUAL(header_rule_of(theme), fake_hal_pixel(middle, theme->metrics.header_height - 1));
     for (int step_index = 0; step_index < 2; step_index++) {
         tap(step_index == 0 ? KEY_PLAY : KEY_BACK);
