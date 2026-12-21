@@ -6,6 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import PlayerImageHarness, SETTINGS_DISPLAY_GROUP, english, main
 
+SCREEN_OPEN_LIMIT_MS = 1000
+
 
 class PlayerImageTest(PlayerImageHarness):
     def screen_prefix(self, machine):
@@ -18,7 +20,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.fail("no screen transition recorded")
 
     def assert_screen(self, rig, string_id):
-        self.assertEqual(self.screen_prefix(rig.machine), english(string_id)[:7])
+        machine, expected = rig.machine, english(string_id)[:7]
+        machine.run(until=lambda: self.screen_prefix(machine) == expected,
+                    until_ms=machine.milliseconds() + SCREEN_OPEN_LIMIT_MS)
+        self.assertEqual(self.screen_prefix(machine), expected)
 
     def test_home_defaults_automatic_now_playing_and_hidden_editor_items(self):
         rig = self.playback_rig()
