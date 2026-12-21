@@ -22,7 +22,8 @@ typedef enum FooterKey {
 typedef enum FooterAlign {
     FOOTER_ALIGN_START,
     FOOTER_ALIGN_END,
-    FOOTER_ALIGN_CENTER
+    FOOTER_ALIGN_CENTER,
+    FOOTER_ALIGN_HEADER
 } FooterAlign;
 
 enum {
@@ -54,20 +55,19 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
 
 #if BOARD_INPUT_HAS_WHEEL
-static inline Rect footer_hints_back_list(Canvas *canvas, const Theme *theme, Rect area)
+static const FooterHint FOOTER_BACK = {FOOTER_KEY_BACK, STR_CHIP_BACK};
+
+static inline void footer_hints_back_list(Canvas *canvas, const Theme *theme, Rect *area)
 {
-    static const FooterHint back = {FOOTER_KEY_BACK, STR_CHIP_BACK};
-    FooterHints hints = {.items = &back, .count = 1, .align = FOOTER_ALIGN_CENTER};
+    static const FooterHints hints = {
+        .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_CENTER};
     if (theme->show_back_hint) {
         int height = footer_hints_height(theme, hints);
-        area.height -= height;
+        area->height -= height;
         if (canvas != NULL) {
-            Rect band = {area.x, area.y + area.height, area.width, height};
+            Rect band = {area->x, area->y + area->height, area->width, height};
             footer_hints_draw(canvas, theme, band, hints);
         }
     }
-    return area;
 }
-
-void footer_hints_draw_back(Canvas *canvas, const Theme *theme, Rect room);
 #endif

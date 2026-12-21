@@ -298,7 +298,9 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect
             right = layout.areas[i].x - theme->metrics.padding;
         }
     }
-    room.width = right - room.x;
+    int occupied = bar->title_width + theme->metrics.padding;
+    room.width = right - room.x - occupied;
+    room.x += i18n_is_rtl() ? 0 : occupied;
     return room;
 }
 
@@ -327,10 +329,7 @@ static void quick_header(Canvas *canvas, const AppState *state, const StatusBarS
         int x = logo.x + (logo.width - size) / 2;
         image_draw_quad(canvas, cover, (Quad){x, size, 1, size, 1, size});
     }
-    int gap = theme->metrics.padding + bar->title_width;
-    if (room.width - gap >= 64 && theme->header_room.shift == 0) {
-        room.x += gap;
-        room.width -= gap;
+    if (room.width >= 64 && theme->header_room.shift == 0) {
         TextStyle style = {
             theme->fonts.small,
             color_blend(theme->colors.header_background, theme->colors.header_text, 12), false};
@@ -389,10 +388,9 @@ void app_draw_frame(void *context, Canvas *canvas)
             const Theme *theme = app_board_theme();
             Rect logo;
             Rect room = free_header_room(theme, &bar, &logo);
-            int occupied = bar.title_width + theme->metrics.padding;
-            room.x += i18n_is_rtl() ? 0 : occupied;
-            room.width -= occupied;
-            footer_hints_draw_back(canvas, theme, room);
+            static const FooterHints back = {
+                .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_HEADER};
+            footer_hints_draw(canvas, theme, room, back);
         }
 #endif
 #if BOARD_OPEN_REEL

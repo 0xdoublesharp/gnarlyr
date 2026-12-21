@@ -106,7 +106,7 @@ static Rect list_content(const MenuScreen *menu, Canvas *canvas)
     Rect content = theme_content_area(theme);
 #if BOARD_INPUT_HAS_WHEEL
     if (menu->screen.back_footer) {
-        return footer_hints_back_list(canvas, theme, content);
+        footer_hints_back_list(canvas, theme, &content);
     }
 #else
     (void)canvas;
@@ -116,11 +116,10 @@ static Rect list_content(const MenuScreen *menu, Canvas *canvas)
 
 static void fit_list(MenuScreen *menu)
 {
-    const Theme *theme = menu->config.theme;
-    int rows = list_view_rows_in(&menu->list, list_content(menu, NULL).height);
+    int available = list_content(menu, NULL).height;
+    int rows = list_view_rows_in(&menu->list, available);
     if (panel_below(menu)) {
-        int room = list_view_rows_in(&menu->list, theme_content_area(theme).height -
-                                                      menu->config.panel.min_height);
+        int room = list_view_rows_in(&menu->list, available - menu->config.panel.min_height);
         int count = item_count(menu);
         rows = count < room ? count : room;
     }

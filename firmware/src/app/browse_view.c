@@ -157,7 +157,7 @@ static void enter_rows(BrowseScreen *browse)
     const Theme *theme = browse->pool->config.theme;
     Rect content = theme_content_area(theme);
 #if BOARD_INPUT_HAS_WHEEL
-    content = footer_hints_back_list(NULL, theme, content);
+    footer_hints_back_list(NULL, theme, &content);
 #endif
     int rows = content.height / list_view_row_height(&browse->list);
     int capacity = theme->metrics.text_size == TEXT_SIZE_SMALL ? BROWSE_ROWS : THEME_MAX_ROWS;
@@ -198,7 +198,7 @@ void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas)
         return;
     }
 #if BOARD_INPUT_HAS_WHEEL
-    content = footer_hints_back_list(canvas, theme, content);
+    footer_hints_back_list(canvas, theme, &content);
 #endif
     list_view_draw(&browse->list, canvas, content, browse->now_ms);
 }
