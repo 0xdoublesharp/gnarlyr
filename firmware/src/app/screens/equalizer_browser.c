@@ -161,7 +161,7 @@ static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, Equalizer
             canvas, theme, layout.plot,
             (EqualizerPlotView){.response = browser->response, .selected_band = -1});
         equalizer_plot_caption(canvas, theme, layout.preamp, browser->response);
-        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     }
 }

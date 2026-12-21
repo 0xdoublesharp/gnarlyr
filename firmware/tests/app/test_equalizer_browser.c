@@ -427,7 +427,7 @@ static void check_browser_plot_drawn(bool expected)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
     ui.browser.choice.screen.draw(&ui.browser, &canvas);
     CHECK_EQUAL(expected, area_has_color(&canvas, layout.plot, theme.colors.accent));
-    CHECK_EQUAL(expected, area_has_color(&canvas, layout.preamp, theme.colors.text_secondary));
+    CHECK_EQUAL(expected, area_has_color(&canvas, layout.preamp, theme.colors.text));
 }
 
 static void check_screen_plot(Screen *screen, Rect plot, bool expected)

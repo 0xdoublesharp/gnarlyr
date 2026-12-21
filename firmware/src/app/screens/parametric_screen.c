@@ -443,7 +443,7 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
         equalizer_plot_draw(canvas, theme, layout.plot, view);
     }
     if (owned) {
-        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
+        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
         equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
     }

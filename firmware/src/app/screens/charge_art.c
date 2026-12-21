@@ -202,7 +202,8 @@ static IconId sign_of(HalBattery battery)
 static void draw_scaled(const ChargeArt *art, Rect area, const char *text)
 {
     const Font *font = art->theme->fonts.title;
-    int width = text_width(font, text);
+    TextStyle style = {font, art->theme->colors.text, true};
+    int width = text_style_width(style, text);
     bool fits = width * READOUT_SCALE <= area.width &&
                 font_line_height(font) * READOUT_SCALE <= area.height;
     int scale = fits ? READOUT_SCALE : 1;
@@ -212,9 +213,9 @@ static void draw_scaled(const ChargeArt *art, Rect area, const char *text)
     for (uint32_t codepoint = utf8_next(&cursor); codepoint != 0; codepoint = utf8_next(&cursor)) {
         const Glyph *glyph = font_find_glyph(font, codepoint);
         if (glyph != NULL) {
-            int advance = glyph->advance * scale;
-            text_draw_glyph_scaled(&clipped, (TextStyle){font, art->theme->colors.text, false},
-                                   (Rect){x, area.y, advance, area.height}, codepoint, scale);
+            int advance = text_cell_width(style, codepoint, glyph->advance) * scale;
+            text_draw_glyph_scaled(&clipped, style, (Rect){x, area.y, advance, area.height},
+                                   codepoint, scale);
             x += advance;
         }
     }
@@ -239,7 +240,7 @@ static Color state_color(const ChargeArt *art)
     if (art->battery.usb_power && full(art->battery)) {
         return tint(colors->success, colors->text);
     }
-    return colors->text_secondary;
+    return colors->text;
 }
 
 static const char *state_text(HalBattery battery)

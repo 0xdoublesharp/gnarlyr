@@ -174,7 +174,8 @@ static void check_clock_layout(const char *digits, const char *meridiem)
     CHECK(layout.time.y + layout.time.height <= layout.date.y);
     CHECK(layout.date.y + layout.date.height <= layout.hint.y);
     int width =
-        text_width(theme.fonts.title, digits) * layout.scale +
+        text_style_width((TextStyle){.font = theme.fonts.title, .tabular = true}, digits) *
+            layout.scale +
         (meridiem != NULL ? theme.metrics.padding / 2 + text_width(theme.fonts.small, meridiem)
                           : 0);
     CHECK(width <= layout.time.width);

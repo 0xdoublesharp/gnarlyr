@@ -56,12 +56,17 @@ void equalizer_plot_gain(char *text, size_t capacity, int tenth_db)
     i18n_format_text(&builder, STR_EQ_GAIN, number);
 }
 
+static int figure_width(const Font *font, const char *text)
+{
+    return text_style_width((TextStyle){.font = font, .tabular = true}, text);
+}
+
 static int preamp_width(const Font *font)
 {
     char caption[CAPTION_CAPACITY];
     StringBuilder builder = string_builder_make(caption, sizeof caption);
     i18n_format_text(&builder, STR_EQ_PREAMP, "-60.0");
-    return text_width(font, caption);
+    return figure_width(font, caption);
 }
 
 static void place_preamp(const Theme *theme, FooterHints hints, EqualizerPlotLayout *layout)
@@ -141,15 +146,15 @@ EqualizerPlotLayout equalizer_plot_layout(const Theme *theme, FooterHints hints,
 
 static int logarithm(uint16_t hz)
 {
-    uint64_t value = (uint64_t)hz << LOG_NORMAL_BITS;
+    uint32_t value = (uint32_t)hz << LOG_NORMAL_BITS;
     int result = 0;
-    while (value >= (UINT64_C(2) << LOG_NORMAL_BITS)) {
+    while (value >= (UINT32_C(2) << LOG_NORMAL_BITS)) {
         value >>= 1;
         result += LOG_UNIT;
     }
     for (int bit = LOG_UNIT / 2; bit > 0; bit >>= 1) {
-        value = value * value >> LOG_NORMAL_BITS;
-        if (value >= (UINT64_C(2) << LOG_NORMAL_BITS)) {
+        value = (uint32_t)((uint64_t)value * value >> LOG_NORMAL_BITS);
+        if (value >= (UINT32_C(2) << LOG_NORMAL_BITS)) {
             value >>= 1;
             result += bit;
         }
@@ -199,11 +204,11 @@ static void segment(Canvas *canvas, Point from, Point to, Color color)
 static void frequency_label(Canvas *canvas, const Theme *theme, Rect area, int band)
 {
     const char *text = BAND_LABELS[band];
-    int width = text_width(theme->fonts.small, text);
+    int width = figure_width(theme->fonts.small, text);
     int x = frequency_x(area, SETTINGS_EQUALIZER_BAND_HZ[band]) - width / 2;
     x = x < area.x ? area.x : x;
     x = x + width > area.x + area.width ? area.x + area.width - width : x;
-    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, true},
                (Label){{x, area.y, width, area.height}, text});
 }
 
@@ -220,8 +225,8 @@ static Rect frequency_row(const Theme *theme, Rect area, Rect chart)
     if (!BOARD_COMPACT_DISPLAY || chart.height < 2 * small) {
         return row;
     }
-    int ends = text_width(theme->fonts.small, BAND_LABELS[0]) + theme->metrics.padding / 2 +
-               text_width(theme->fonts.small, BAND_LABELS[SETTINGS_EQUALIZER_BANDS - 1]);
+    int ends = figure_width(theme->fonts.small, BAND_LABELS[0]) + theme->metrics.padding / 2 +
+               figure_width(theme->fonts.small, BAND_LABELS[SETTINGS_EQUALIZER_BANDS - 1]);
     int grow = ends - row.width;
     grow = grow < 0 ? 0 : grow > row.x - area.x ? row.x - area.x : grow;
     row.x -= grow;
@@ -249,8 +254,8 @@ static void selected_band(Canvas *canvas, const Theme *theme, Rect area, Equaliz
 
 static int axis_width(const Theme *theme, const char *high, const char *low)
 {
-    int top = text_width(theme->fonts.small, high);
-    int bottom = text_width(theme->fonts.small, low);
+    int top = figure_width(theme->fonts.small, high);
+    int bottom = figure_width(theme->fonts.small, low);
     return (top > bottom ? top : bottom) + theme->metrics.padding / 2;
 }
 
@@ -263,7 +268,7 @@ void equalizer_plot_draw(Canvas *canvas, const Theme *theme, Rect area, Equalize
     equalizer_plot_gain(low, sizeof low, -view.response->range_tenth_db);
     int axis = axis_width(theme, high, low);
     Rect chart = {area.x + axis, area.y, area.width - axis, area.height - small};
-    TextStyle scale = {theme->fonts.small, theme->colors.text_secondary, false};
+    TextStyle scale = {theme->fonts.small, theme->colors.text_secondary, true};
     label_draw(canvas, scale, (Label){{area.x, chart.y, axis, small}, high});
     label_draw(canvas, scale, (Label){{area.x, low_label_y(chart, small), axis, small}, low});
     if (chart.height >= 3 * small) {
@@ -304,10 +309,10 @@ void equalizer_plot_caption(Canvas *canvas, const Theme *theme, Rect area,
         string_builder_append(&builder, i18n_text(STR_PEQ_MUTED));
     } else {
         i18n_format_text(&builder, STR_EQ_PREAMP, number);
-        if (text_width(theme->fonts.small, caption) > area.width) {
+        if (figure_width(theme->fonts.small, caption) > area.width) {
             equalizer_plot_gain(caption, sizeof caption, response->preamp_tenth_db);
         }
     }
-    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text, true},
                (Label){area, caption});
 }
