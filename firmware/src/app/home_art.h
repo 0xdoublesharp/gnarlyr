@@ -24,15 +24,14 @@ typedef struct HomeArt {
     uint32_t next_change_ms;
     uint32_t now_ms;
     uint32_t text_changed_ms;
-    uint16_t shown_track;
-    uint16_t shown_album;
+    uint16_t shown;
+    uint16_t tried;
     bool metadata_known;
     bool metadata_track;
     char title[96];
     char artist[96];
     uint8_t module;
     bool unavailable;
-    uint16_t tried;
 } HomeArt;
 
 void home_art_init(HomeArt *art, CoverCache *covers, const LibraryStore *store, Player *player,

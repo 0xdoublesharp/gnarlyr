@@ -20,14 +20,13 @@ enum {
 
 static void update_metadata(HomeArt *art, const PlayerStatus *status)
 {
-    if (art->metadata_known && art->metadata_track == status->has_track &&
-        (status->has_track ? art->shown_track == status->track : art->shown_album == art->album)) {
+    uint16_t shown = status->has_track ? status->track : art->album;
+    if (art->metadata_known && art->metadata_track == status->has_track && art->shown == shown) {
         return;
     }
     art->metadata_known = true;
     art->metadata_track = status->has_track;
-    art->shown_track = status->track;
-    art->shown_album = art->album;
+    art->shown = shown;
     art->text_changed_ms = art->now_ms;
     art->title[0] = '\0';
     art->artist[0] = '\0';

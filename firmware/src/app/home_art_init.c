@@ -16,7 +16,7 @@ CORE_SEAM void home_art_draw_progress(const HomeArt *art, Canvas *canvas, Rect b
     if (art->metadata_track && art->player != NULL &&
         !rect_is_empty(rect_intersection(canvas->clip, bar))) {
         PlayerStatus status = player_status(art->player);
-        if (status.has_track && status.duration_ms > 0 && status.track == art->shown_track) {
+        if (status.has_track && status.duration_ms > 0 && status.track == art->shown) {
             int length =
                 now_playing_progress_width(status.position_ms, status.duration_ms, bar.width);
             marquee_watch_area(MARQUEE_BAND_TIME, bar);
