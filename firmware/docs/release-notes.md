@@ -4,9 +4,9 @@
 
 ## 1.1.0-alpha
 
-The player checks for USB power again during startup and returns to the charging screen if power comes back during shutdown.
+Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
 
-Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO MINI or DAP Neo. The interface adapts to each screen, with wheel navigation on the Neo. This preview also improves browsing large folders, restores artwork after background cover builds, recovers unresponsive microSD cards at 24 MHz without stalling playback, and adds Polish menu translations.
+This preview adds the **Audio Scope** Now Playing style, Arabic and Hebrew right-to-left (RTL) language packs with BiDi layout and mirrored chrome, smoother ECHO MINI backdrop gradients, faster large-folder browsing, Cover Flow artwork refresh after background scans, charging checks through startup and shutdown, and full Polish menu translations.
 
 **Settings → About** now names the player the firmware is built for, such as ECHO MINI 8 GB, so you can check you have the right build before updating or asking for help.
 
@@ -14,7 +14,7 @@ Browse your albums, build a queue and play a mixtape on the full-size ECHO, ECHO
 
 ## 1.0.2
 
-This update for the full-size SNOWSKY ECHO improves USB charging, fixes a stereo playback issue, and lets you remove songs from Favorite Tracks.
+This update for the full-size Snowsky ECHO improves USB charging, fixes a stereo playback issue, and lets you remove songs from Favorite Tracks.
 
 - **Favorite Tracks.** Hold Play on a song in Favorite Tracks or Now Playing and choose **Remove from favorites**. Playback continues and the audio file stays on the player. For older or imported lists, edit the playlist on your computer and rescan the library.
 - **USB charging.** The ECHO checks for power again during startup and keeps charging through brief interruptions. If power returns during shutdown, the player restarts on the charging screen. After the fast stage ends at about 4.12 V, the ECHO keeps filling the battery slowly. The screen now says **Charging slowly** with the bolt, and the percentage keeps rising instead of freezing or jumping to 100%. Full waits until the battery is nearly full. The percentage no longer jumps when you plug in or unplug. With Battery care (80%), plugging in no longer charges at full speed for a few seconds. When charging resumes, the gauge clears Full and corrects the percentage gradually near the top of the charge.

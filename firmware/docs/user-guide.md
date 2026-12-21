@@ -340,7 +340,7 @@ Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default,
 
 ## Languages
 
-Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), and 12 additional packs are downloadable (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
+Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), with 12 additional downloadable packs in 1.0.x and 14 in Gnarlyr 1.1 including Arabic and Hebrew (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
 
 - Install packs by copying `<code>.pack` into `.gnarlyr/lang/` on internal storage and ejecting. Match packs to your installed firmware version.
 - For pack downloads, the browser builder, font coverage, and USB language tools, see [language-packs.md](../../docs/language-packs.md).

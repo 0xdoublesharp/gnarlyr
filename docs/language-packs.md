@@ -46,7 +46,7 @@ After a firmware catalogue update, `language-list` flags outdated packs as `inco
 
 ## Font and format limits
 
-Firmware accepts version 1 packs ([formats.md](formats.md#language-packs-gnarlyrlangcodepack-and-the-image)). For binary layout and embedded languages, see [Languages in architecture.md](../firmware/docs/architecture.md#languages).
+Firmware accepts version 1 packs ([formats.md](formats.md#language-packs-gnarlyrlangcodepack-and-the-image)). For binary layout and embedded languages, see [Generated Code & Language Pack Pipeline](../firmware/docs/architecture.md#generated-code--language-pack-pipeline).
 
 - **Memory & file size:** Resident text plus one screen group must fit within 18,432 bytes (English uses ~8.5 KB). Total file size must not exceed 65,535 bytes. Damaged files are hidden from **Settings → Language**.
 - **Identifiers:** Language codes allow up to 5 ASCII letters, digits, or hyphens; native names must fit in 27 UTF-8 bytes.

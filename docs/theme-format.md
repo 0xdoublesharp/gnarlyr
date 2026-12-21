@@ -165,6 +165,8 @@ Packs keep their palette and compatible tiles, icons, and cassette labels across
 
 Gnarlyr 1.1 accepts all 16 power frames together or none. With startup animation enabled, the player centers the frames and uses the normal startup and shutdown timings. For a 1.0 classic edition, omit the frames and include only one panel per tuple.
 
+Source folders that ship both a 1.0 classic pack and a 1.1 multi-display animated pack (such as [`examples/themes/gnaramp`](../examples/themes/gnaramp)) keep the classic ECHO manifest in `theme.json` and place the optional 1.1 additions—native ECHO MINI (`320×170`) and DAP Neo (`320×240`) backgrounds plus the 16 `power_on_*`/`power_off_*` frames—in a sibling `motion.json`. Running `firmware/tools/theme_pack.py` on the folder builds the classic pack from `theme.json`, while the gallery pack builder in [`gnarlyr-website`](https://github.com/0xdoublesharp/gnarlyr-website) merges `motion.json` to emit the 1.1 edition alongside it.
+
 Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icons.h`](../firmware/src/ui/include/ui/icons.h), beginning with Music at 1. Existing IDs must never be reordered or reused. Large icons run Music through Computer, then Info through Delete after the logo. Small icons run Play through Shuffle Small. Bolt, Bluetooth Small, Lock, Song Small and Plug are narrow. Shuffle, Display, Theme, Power, Sleep, Controls, Start, Rescan, Bluetooth, Key Plus, Key Minus, Key Play, Key Menu and Seek keep their IDs and boxes but have no built-in drawing, because no screen shows them; a pack may still carry art for them. `NONE` and `COUNT` are not assets. The builder accepts the corresponding lowercase names, such as `icon_music`, `icon_now_playing`, `icon_play` and `icon_bluetooth_small`.
 
 Home item icons and status icons use these replacements when their destination box fits the native image. A larger box places the image at its top left; a smaller box retains the vector icon. A transparent icon is drawn over what is already there. Other screen icons keep their built-in drawing. Status battery outline/fill and the bolt's charging halo remain palette-driven.
@@ -173,7 +175,7 @@ Landscape Cassette fills the screen above the playback controls. The label appea
 
 ### Experimental full-screen cassette artwork
 
-The trial firmware supports a landscape-only cassette shell and two interchangeable reel sequences.
+Gnarlyr supports a landscape-only cassette shell and two interchangeable reel sequences.
 A source manifest opts in with the style entry
 `{"kind":"now_playing","target":"fullscreen_cassette","value":1}`.
 Supply these opaque indexed assets with the landscape orientation and any text size.
@@ -188,7 +190,7 @@ Include all 25 assets and keep the complete pack within 2 MiB. Leave the top 28 
 track caption and the area below both reels for playback controls. The left reel advances every
 160 ms of playback and the right every 240 ms. Portrait and displays with other panel dimensions
 use the built-in cassette renderer with the active theme palette.
-Build this experimental pack with the Python theme builder in the trial branch.
+Build this pack with `firmware/tools/theme_pack.py`.
 
 
 Background coordinates are screen coordinates, including during clipped redraws and slides. Home paints the list portion with its Home background; the cover-art side panel retains its cover, caption and base drawing. Now Playing paints its content behind album art, labels and progress. Lists paint their content behind selection and text. The title/status band keeps its solid palette background. Splash art appears beneath the normal splash text. Keep imagery under text quiet: the tool warns about palette contrast, but does not assess arbitrary artwork.
@@ -224,7 +226,7 @@ The style table follows the directory. Each 4-byte entry is `u8 kind, u8 target,
 | --- | --- | --- |
 | 1 | `scene` | 0 `horizon` 40–75% of stage height from the top, 1 `sun_radius` 15–35% of stage width, 2 `slats` 0–8, 3 `floor_lines` 3–10, 4 `rays` 0–16, 5 `pulse` 0 off or 1 on |
 | 3 | `wait_frame_ms` | 0 `time` 40–500 ms between visualizer updates |
-| 4 | `now_playing` | Reserved. 0 `align` 0 left or 1 centre, 1 `progress_height` 4, 6 or 8 pixels |
+| 4 | `now_playing` | 0 `align` (reserved; 0 left or 1 centre), 1 `progress_height` (reserved; 4, 6 or 8 pixels), 2 `fullscreen_cassette` (1 to enable full-screen cassette artwork) |
 
 The VU meters and Spectrum apply each scene setting independently. The sun radius is capped to fit above the horizon. Omitted settings use the built-in geometry and 100 ms update cadence. A `slats` value of zero gives a solid sun, and `rays` set to zero removes the perspective rays. Setting `pulse` to zero keeps the floor lines at a steady brightness while the meters continue to move.
 
@@ -289,17 +291,4 @@ Links carry colors and styling. Artwork, icons and metadata such as author and l
 
 ## Studio browser tests
 
-With the Companion development dependencies available in an adjacent checkout,
-install Chromium with `pnpm exec playwright install chromium` from that
-checkout. Run the browser suite from this repository with:
-
-```sh
-THEME_STUDIO_PYTHON=/path/to/python node tools/test_studio_e2e.mjs
-```
-
-Use Python with Pillow installed. Set `STUDIO_COMPANION_DIR` if Companion is
-checked out elsewhere. The suite serves the site and the firmware bitmap
-fonts over loopback, runs Chromium headlessly, and removes its disposable
-downloads when it exits. On macOS it uses `/Volumes/Scratch/SnowskyEcho/tmp`.
-It checks the live canvas and audio controls, share links, all three export
-formats, and the draft Gallery issue without contacting GitHub.
+Theme Studio, its gallery catalog, and its browser end-to-end test suite live in the separate [`gnarlyr-website`](https://github.com/0xdoublesharp/gnarlyr-website) repository. Run and maintain Studio codec and browser checks from that checkout.
