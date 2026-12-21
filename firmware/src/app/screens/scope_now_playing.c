@@ -161,7 +161,11 @@ static void rules(Canvas *canvas, Rect area, int count, Color ink)
 static void graticule(const ScopeArt *art, Canvas *canvas)
 {
     Rect face = art->face;
-    canvas_fill_rect(canvas, face, art->surround);
+    canvas_fill_rect(canvas, (Rect){face.x, face.y, face.width, SCOPE_GLASS_ROUND}, art->surround);
+    canvas_fill_rect(
+        canvas,
+        (Rect){face.x, face.y + face.height - SCOPE_GLASS_ROUND, face.width, SCOPE_GLASS_ROUND},
+        art->surround);
     neon_art_round(canvas, face, SCOPE_GLASS_ROUND, (NeonFill){art->glass, art->glass});
     Color grid = color_blend(art->glass, COLOR_RGB(150, 220, 220), SCOPE_GRID_LIGHT);
     rules(canvas, face, SCOPE_COLUMNS, grid);
