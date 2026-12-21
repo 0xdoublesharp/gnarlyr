@@ -648,16 +648,18 @@ typedef struct ColumnFlow {
 static void draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, Label label,
                            TextStyle style)
 {
-    label_draw_marquee(canvas, style, label, &now_playing->config.theme->marquee,
-                       now_playing->now_ms - now_playing->text_changed_ms, 0, 0);
+    const Theme *theme = now_playing->config.theme;
+    label_draw_marquee(canvas, style, label, &theme->marquee,
+                       now_playing->now_ms - now_playing->text_changed_ms, theme->colors.background,
+                       MARQUEE_DRAW_FADES);
 }
 
 static void flow_skip(ColumnFlow *flow, int height)
 {
     const Theme *theme = flow->screen->config.theme;
-    int gap = BOARD_COMPACT_DISPLAY && edge_to_edge(flow->screen) ? 0
-              : BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1
-                                                                  : LINE_GAP;
+    bool tight =
+        BOARD_COMPACT_DISPLAY && (theme_is_portrait(theme) || HAL_DISPLAY_SHORT_SIDE < 240);
+    int gap = BOARD_COMPACT_DISPLAY && edge_to_edge(flow->screen) ? 0 : tight ? 1 : LINE_GAP;
     flow->area.y += height + gap;
     flow->area.height -= height + gap;
 }

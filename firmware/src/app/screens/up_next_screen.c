@@ -407,12 +407,14 @@ static Rect rows_area(const Theme *theme)
 
 static int track_height(const Theme *theme)
 {
-    return theme->metrics.row_height + font_line_height(theme->fonts.small) + TRACK_GAP;
+    int pad = BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme) ? -TRACK_LIFT : TRACK_GAP;
+    return theme->metrics.row_height + font_line_height(theme->fonts.small) + pad;
 }
 
 static bool compact_tracks(const Theme *theme)
 {
-    return BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme);
+    return BOARD_COMPACT_DISPLAY && !theme_is_portrait(theme) &&
+           rows_area(theme).height < 3 * track_height(theme);
 }
 
 static void fit_rows(UpNextScreen *up_next)

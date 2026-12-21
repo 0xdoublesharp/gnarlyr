@@ -102,10 +102,16 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
     int width = wide - 2 * padding;
 #if BOARD_COMPACT_DISPLAY
     bool portrait = theme_is_portrait(theme);
-    int top = theme->metrics.header_height + padding + lift;
+    bool short_screen = !portrait && !TALL_COMPACT_COVER;
+    int top = theme->metrics.header_height + (short_screen ? 6 : padding) + lift;
     int cue_height = !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
-    Rect progress = {padding, high - cue_height - (portrait ? 30 : 29), width, 3};
-    Rect times = {padding, progress.y + 8, width, 20};
+    Rect progress = {padding,
+                     high - cue_height -
+                         (portrait       ? 30
+                          : short_screen ? 27
+                                         : 29),
+                     width, 3};
+    Rect times = {padding, progress.y + (short_screen ? 7 : 8), width, 20};
     Rect cue = {padding, high - cue_height, width, cue_height};
     if (portrait) {
         static const int sizes[TEXT_SIZE_COUNT] = {102, 96, 82};
@@ -116,18 +122,19 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
         return (NowPlayingFrame){
             art, {padding, column, width, progress.y - padding - column}, progress, times, cue};
     }
-    int avail = progress.y - top - padding;
-    int limit = TALL_COMPACT_COVER && !stage ? 150 : COVER_FULL_SIZE;
+    int avail = progress.y - top - (short_screen ? 6 : padding);
+    int limit = TALL_COMPACT_COVER && !stage ? 104 : COVER_FULL_SIZE;
     int size = avail > limit ? limit : avail;
     int art_top = top + (avail - size) / 2;
     Rect art = {padding + (stage ? 0 : 4), art_top, stage ? 116 : size, size};
     int column = art.x + art.width + padding;
-    return (NowPlayingFrame){
-        art,
-        {column, art_top, wide - padding - column, progress.y - padding - art_top},
-        progress,
-        times,
-        cue};
+    int col_top = short_screen ? art_top - 2 : art_top;
+    int col_bottom = progress.y - (short_screen ? 4 : padding);
+    return (NowPlayingFrame){art,
+                             {column, col_top, wide - padding - column, col_bottom - col_top},
+                             progress,
+                             times,
+                             cue};
 #else
     if (theme_is_portrait(theme)) {
         bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !stage;

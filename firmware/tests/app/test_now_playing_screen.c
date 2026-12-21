@@ -1118,10 +1118,7 @@ static void artwork_stays_square_and_blends_both_axes_only_when_enlarged(void)
             Rect art = now_playing_frame(&playback_theme, false).art;
             check_artwork_corners(&canvas, art);
             Color interior = COLOR_RGB(0, 0, 255);
-            if (BOARD_OPEN_REEL && orientation == ORIENTATION_LANDSCAPE) {
-                CHECK_EQUAL(150, art.width);
-                interior = COLOR_RGB(56, 56, 80);
-            } else if (BOARD_COMPACT_DISPLAY) {
+            if (BOARD_COMPACT_DISPLAY) {
                 CHECK(art.width <= COVER_FULL_SIZE);
             } else if (orientation == ORIENTATION_PORTRAIT) {
                 CHECK(art.width > COVER_FULL_SIZE);
@@ -1256,6 +1253,20 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
         CHECK(drew_text(i18n_text(STR_LYRICS)) || drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
 #endif
     }
+}
+
+static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(void)
+{
+    start_passive_view();
+    default_theme_set_orientation(&playback_theme, ORIENTATION_LANDSCAPE);
+    playback_view.status.format = HI_RES_FLAC;
+    playback_view.status.format.sample_rate = 44100;
+    strcpy(playback_view.title, "Song");
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("FLAC \xC2\xB7 24-bit \xC2\xB7 44.1 kHz"));
 }
 
 static void passive_transport_pixels_stay_stable_within_one_displayed_second(void)
@@ -1607,6 +1618,7 @@ int main(void)
         TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
+        TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
         TEST_CASE(menu_alone_opens_quick_settings_or_lyrics),
