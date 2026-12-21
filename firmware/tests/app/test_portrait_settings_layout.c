@@ -9,6 +9,7 @@
 #include "hal/display.h"
 #include "settings_choose.h"
 #include "settings_screens.h"
+#include "text_spy.h"
 #include "ui/label.h"
 
 enum {
@@ -80,6 +81,19 @@ static void value_rows_get_a_separate_line_in_large_portrait(void)
     CHECK(buttons.menu.list.visible_rows < theme_visible_rows(&theme));
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static bool shown_whole(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        if (strcmp(entry->shown, text) == 0 && strcmp(entry->rest, text) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
 static void compare_text(const Canvas *actual, Rect area, TextStyle style, const char *text)
 {
     const Font *font = style.font;
@@ -107,7 +121,13 @@ static void every_control_label_and_value_is_shown_whole_in_portrait(void)
             menu->screen.update(menu, 0);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+            text_spy_reset();
             menu->screen.draw(menu, &canvas);
+#if BOARD_INPUT_HAS_WHEEL
+            CHECK(shown_whole(menu->model.label(menu, index)));
+            CHECK(shown_whole(menu->model.detail(menu, index)));
+            continue;
+#endif
             int y = theme.metrics.header_height + (index - menu->list.top) * row_height;
             int icon = ROW_ICON_BOX + (theme.metrics.padding - ROW_ICON_GAP > ROW_ICON_GAP
                                            ? theme.metrics.padding - ROW_ICON_GAP
@@ -175,7 +195,13 @@ static void settings_values_use_the_same_whole_label_layout_in_large_portrait(vo
     screen->update(screen->context, 0);
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    text_spy_reset();
     screen->draw(screen->context, &canvas);
+#if BOARD_INPUT_HAS_WHEEL
+    CHECK(shown_whole(i18n_text(STR_SCREEN_TIMEOUT)));
+    CHECK(shown_whole(menu->model.detail(menu, index)));
+    return;
+#endif
     int height = expected_row_height();
     int y = theme.metrics.header_height + (index - menu->list.top) * height;
     int inset = theme.metrics.padding;

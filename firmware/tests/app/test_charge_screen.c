@@ -755,7 +755,7 @@ static const StateCase STATES[] = {
 
 static void each_hint_line_was_drawn_whole(const Theme *theme, const uint8_t *pack)
 {
-    static const StringId hints[] = {BOARD_INPUT_HAS_WHEEL ? STR_SIDE_KEY : STR_CHIP_MENU,
+    static const StringId hints[] = {BOARD_INPUT_HAS_WHEEL ? STR_CHIP_CENTER : STR_CHIP_MENU,
                                      BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_MODE,
                                      STR_CHIP_HOLD_POWER, STR_HINT_TURN_ON};
     Rect area = charge_screen_art_layout(theme).hint;

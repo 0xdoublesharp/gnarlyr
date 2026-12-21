@@ -809,7 +809,8 @@ static void all_rows_fit_every_theme_orientation_and_text_size(void)
                 CHECK(panel.list.visible_rows > 0);
                 FooterHints footer = {
                     .items = QUICK_SETTINGS_HINTS, .count = 2, .align = FOOTER_ALIGN_END};
-                CHECK_EQUAL(theme_is_portrait(&theme) ? 48 : 24,
+                int line = font_line_height(theme.fonts.small) + FOOTER_LINE_SPACE;
+                CHECK_EQUAL(theme_is_portrait(&theme) ? 2 * line : line,
                             footer_hints_height(&theme, footer));
                 for (int row = 0; row < panel.model.count(&panel); row++) {
                     list_view_select(&panel.list, row, 100);

@@ -20,7 +20,8 @@ enum {
     GLOW_STEPS = CHARGE_SCREEN_PHASES
 };
 
-static const FooterHint KEYS[] = {{FOOTER_KEY_MENU, BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_MODE},
+static const FooterHint KEYS[] = {{BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_PLAY : FOOTER_KEY_MENU,
+                                   BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_MODE},
                                   {FOOTER_KEY_HOLD_POWER, STR_HINT_TURN_ON}};
 static const FooterHints HINTS = {.items = KEYS, .count = 2, .align = FOOTER_ALIGN_CENTER};
 static ChargeRate charging_rate;
@@ -81,6 +82,11 @@ static Theme charging_theme(const Theme *theme)
     return charging;
 }
 
+static bool stacks_trend(const Theme *theme)
+{
+    return BOARD_INPUT_HAS_WHEEL && theme_is_portrait(theme) && charging_rate.minutes != 0;
+}
+
 static ChargeScreenLayout layout_of(const Theme *theme)
 {
     int pad = theme->metrics.padding;
@@ -91,6 +97,7 @@ static ChargeScreenLayout layout_of(const Theme *theme)
     int bottom = theme->metrics.screen_height - footer;
     int room = bottom - header;
     int trend = charging_rate.rate != 0 ? font_line_height(theme->fonts.small) : 0;
+    trend <<= stacks_trend(theme);
     int meter = pad + 16;
     int hero = room - meter - trend >= 3 * line ? 2 * line : line;
     int top = header + (room - hero - line - meter - trend) / 2;
@@ -305,6 +312,13 @@ static void draw_estimate(const ChargeArt *art, Rect area, TextStyle style, cons
     uint32_t minutes = charging_rate.minutes;
     StringId pattern = minutes >= 60 ? STR_CHARGE_FULL_IN : STR_CHARGE_FULL_MINUTES;
     i18n_format_counts(&text, pattern, minutes >= 60 ? minutes / 60 : minutes, minutes % 60);
+    if (stacks_trend(art->theme)) {
+        area.height /= 2;
+        draw_label(art, area, style, summary);
+        area.y += area.height;
+        draw_label(art, area, style, eta);
+        return;
+    }
     if (minutes == 0 || text_width(style.font, summary) + text_width(style.font, eta) +
                                 3 * art->theme->metrics.padding >
                             area.width) {
