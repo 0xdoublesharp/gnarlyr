@@ -2,6 +2,7 @@
 
 #include "app/app.h"
 #include "app/debug_loop.h"
+#include "app_state.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
@@ -13,6 +14,7 @@
 #include "device/slot_copy.h"
 #include "favorite_playlist.h"
 #include "favorites_store.h"
+#include "hal/clock.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
@@ -172,6 +174,7 @@ static void show_backup(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
+    wire_motion_progress(&app.motion, percent, PERCENT);
     app_show_notice(i18n_text(STR_UPDATE_BACKUP), text);
     board_display_service();
 }
@@ -183,7 +186,10 @@ static void report_backup(void *context, uint32_t done, uint32_t total)
     if (percent >= *shown + PERCENT_STEP) {
         *shown = percent;
         show_backup(percent);
+        return;
     }
+    wire_motion_progress(&app.motion, percent, PERCENT);
+    app_animate_notice();
 }
 
 static UpdateTrialPromotion promotion(const TrialDisk *disk, const UsbShared *shared,
@@ -221,14 +227,18 @@ static bool end_trial(FatVolume *volume, UsbShared *shared)
 static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
 {
     uint32_t shown = 0;
+    board_extension_start();
+    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
     show_backup(shown);
-    if (!record_write(disk->volume, (UpdateTrial){UPDATE_TRIAL_PROMOTING, 0})) {
-        return false;
+    bool promoted = record_write(disk->volume, (UpdateTrial){UPDATE_TRIAL_PROMOTING, 0});
+    if (promoted) {
+        shared->trial.promoting = true;
+        promoted = trial_record_copy(disk, disk->storage.slot_1, disk->storage.slot_2, buffer,
+                                     (UpdateProgress){report_backup, &shown}) &&
+                   end_trial(disk->volume, shared);
     }
-    shared->trial.promoting = true;
-    return trial_record_copy(disk, disk->storage.slot_1, disk->storage.slot_2, buffer,
-                             (UpdateProgress){report_backup, &shown}) &&
-           end_trial(disk->volume, shared);
+    wire_motion_end(&app.motion, &app.notice);
+    return promoted;
 }
 
 CORE_SEAM bool trial_boot_module_unpowered(void)

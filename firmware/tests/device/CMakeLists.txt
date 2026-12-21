@@ -29,6 +29,11 @@ echo_add_unit_test(NAME test_trial_module
     LIBRARIES echo_device_logic echo_settings echo_ui echo_playback
     PRIVATE_INCLUDES ${BOARD} ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include
 )
+echo_add_unit_test(NAME test_update_motion
+    SOURCES test_update_motion.c ${BOARD}/update.c
+    LIBRARIES echo_device_logic echo_settings echo_ui echo_playback
+    PRIVATE_INCLUDES ${BOARD} ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include
+)
 echo_add_unit_test(NAME test_clock_no_rtc
     SOURCES test_clock_no_rtc.c ${BOARD}/debug_rtc.c
     LIBRARIES echo_device_logic echo_gfx

@@ -1125,10 +1125,8 @@ CORE_SEAM void app_step(void)
     app_compose_toast();
     app_render_when_due(now_ms, started_us);
     wire_motion_end(&app.motion, &app.notice);
-    FrameDrawer drawer = {.draw = app_draw_frame, .context = &app};
     app_top_owned(now_ms);
-    app_animate(drawer, app_top_screen(),
-                app.display_on && !app_fade_running() && !app_slide_running(), now_ms);
+    app_animate(app.display_on && !app_fade_running() && !app_slide_running());
 }
 
 void app_resume_after_usb(void)

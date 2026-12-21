@@ -238,7 +238,7 @@ void app_start_fade(Fade *fade, const FadeTiming *timings, bool wire);
 void app_capture_settings(void);
 void app_render(FrameDrawer drawer, bool drawer_paints_everything);
 void app_compose_toast(void);
-void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t now_ms);
+void app_animate(bool visible);
 void app_draw_frame(void *context, Canvas *canvas);
 void app_animate_notice(void);
 void app_show_working_notice(StringId title, const char *message, WireShape shape);

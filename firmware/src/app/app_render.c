@@ -602,8 +602,35 @@ void app_compose_toast(void)
     }
 }
 
-void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t now_ms)
+static void draw_notice(void *context, Canvas *canvas)
 {
+    Screen *screen = context;
+    screen->draw(screen->context, canvas);
+}
+
+__attribute__((noinline)) static void animate_wire(const void *owner, bool visible, uint32_t now_ms)
+{
+    bool notice = owner == &app.notice;
+    bool due = visible && app.motion.owner == owner && wire_motion_due(&app.motion, now_ms);
+    if (due) {
+        wire_motion_tick(&app.motion, now_ms);
+    }
+    if (!notice) {
+        mask_motion(visible ? owner : NULL);
+    }
+    if (due && rect_is_empty(app.motion.area)) {
+        app.render_wanted = true;
+    } else if (due) {
+        FrameDrawer drawer = notice
+                                 ? (FrameDrawer){.draw = draw_notice, .context = &app.notice.screen}
+                                 : (FrameDrawer){.draw = app_draw_frame, .context = &app};
+        app_render_area(app.motion.area, drawer);
+    }
+}
+
+void app_animate(bool visible)
+{
+    Screen *owner = app_top_screen();
     NowPlayingScreen *playing = &app.screens.now_playing;
     if (owner == &playing->screen &&
         (playing->config.disc_view ||
@@ -612,19 +639,7 @@ void app_animate(FrameDrawer drawer, const void *owner, bool visible, uint32_t n
         app.render_wanted |= playing->config.cassette_animate(playing, &app.frame_diff, visible);
         return;
     }
-    bool due = visible && app.motion.owner == owner && wire_motion_due(&app.motion, now_ms);
-    if (due) {
-        wire_motion_tick(&app.motion, now_ms);
-    }
-    mask_motion(visible ? owner : NULL);
-    if (!due) {
-        return;
-    }
-    if (rect_is_empty(app.motion.area)) {
-        app.render_wanted = true;
-    } else {
-        app_render_area(app.motion.area, drawer);
-    }
+    animate_wire(owner, visible, app.now_ms);
 }
 
 static void render_frame(void)
@@ -642,16 +657,9 @@ static void render_frame(void)
     draw_profile_finish_frame();
 }
 
-static void draw_notice(void *context, Canvas *canvas)
-{
-    Screen *screen = context;
-    screen->draw(screen->context, canvas);
-}
-
 void app_animate_notice(void)
 {
-    FrameDrawer drawer = {.draw = draw_notice, .context = &app.notice.screen};
-    app_animate(drawer, &app.notice, app.display_on, hal_clock_milliseconds());
+    animate_wire(&app.notice, app.display_on, hal_clock_milliseconds());
 }
 
 void app_show_working_notice(StringId title, const char *message, WireShape shape)

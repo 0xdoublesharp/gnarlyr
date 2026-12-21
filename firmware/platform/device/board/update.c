@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "app_state.h"
 #include "board.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -13,6 +14,7 @@
 #include "device/updater.h"
 #include "emmc.h"
 #include "hal/board_caps.h"
+#include "hal/clock.h"
 #include "hal/power.h"
 #include "internal_volume.h"
 #include "trial_module.h"
@@ -44,6 +46,7 @@ static void show_percent(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
+    wire_motion_progress(&app.motion, percent, PERCENT);
     app_show_notice(i18n_text(install_title), text);
     board_display_service();
 }
@@ -55,7 +58,10 @@ static void report(void *context, uint32_t done, uint32_t total)
     if (percent >= last_percent + PERCENT_STEP) {
         last_percent = percent;
         show_percent(percent);
+        return;
     }
+    wire_motion_progress(&app.motion, percent, PERCENT);
+    app_animate_notice();
 }
 
 static void remove_update_file(void)
@@ -119,6 +125,30 @@ static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, 
     return installed;
 }
 
+static void wait_for_restart(bool stock)
+{
+    const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
+    wire_motion_progress(&app.motion, PERCENT, PERCENT);
+    app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG));
+    do {
+        board_wait_for_power_hold(RESTART_HOLD_MS);
+        app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
+    } while (hal_power_battery().usb_power);
+    app_show_notice(title, i18n_text(STR_UPDATE_TURNING_OFF));
+    board_display_service();
+    hal_power_off(false);
+}
+
+static void finish_failed(UpdateCheck check)
+{
+    wire_motion_end(&app.motion, &app.notice);
+    app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
+    board_wait_for_key();
+    if (podium_switch(check)) {
+        board_restart_clean();
+    }
+}
+
 static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check,
                     bool both)
 {
@@ -132,23 +162,11 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
         remove_update_file();
     }
     if (!installed) {
-        app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
-        board_wait_for_key();
-        if (podium_switch(check)) {
-            board_restart_clean();
-        }
+        finish_failed(check);
         return;
     }
     debug_restart_after_install(volume, shared);
-    const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
-    app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG));
-    do {
-        board_wait_for_power_hold(RESTART_HOLD_MS);
-        app_show_notice(title, i18n_text(STR_UPDATE_UNPLUG_FIRST));
-    } while (hal_power_battery().usb_power);
-    app_show_notice(title, i18n_text(STR_UPDATE_TURNING_OFF));
-    board_display_service();
-    hal_power_off(false);
+    wait_for_restart(stock);
 }
 
 static void show_refused(const char *name)
@@ -158,6 +176,30 @@ static void show_refused(const char *name)
     i18n_format_text(&builder, STR_UPDATE_REFUSED, name);
     app_show_notice(i18n_text(STR_UPDATE_NOT_INSTALLED), text);
     board_wait_for_key();
+}
+
+static void show_checking(const char *name)
+{
+    char text[MESSAGE_CAPACITY];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
+    board_extension_start();
+    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
+    app_show_notice(i18n_text(STR_UPDATE), text);
+}
+
+static void finish_skipped(UpdateCheck check, bool both, const char *name)
+{
+    wire_motion_end(&app.motion, &app.notice);
+    if (both && check == UPDATE_ALREADY_INSTALLED) {
+        fat_delete(volume, UPDATE_BOTH_SLOTS_PATH);
+    }
+    if (updater_should_remove_file(check, false)) {
+        remove_update_file();
+    }
+    if (check == UPDATE_INVALID) {
+        show_refused(name);
+    }
 }
 
 void update_after_usb(UsbShared *state)
@@ -172,23 +214,12 @@ void update_after_usb(UsbShared *state)
     updater_use_scratch(usb_session_buffer());
     UpdateFile update = {read_update, file.size, NULL};
     const char *name = update_path + 1;
-    char text[MESSAGE_CAPACITY];
-    StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
-    app_show_notice(i18n_text(STR_UPDATE), text);
+    show_checking(name);
     bool both = both_slots_requested();
     UpdateCheck check = updater_check(&update, &storage, both);
     if (check == UPDATE_VALID || check == UPDATE_STOCK || podium_switch(check)) {
         install(&update, &storage, check, both);
-        return;
-    }
-    if (both && check == UPDATE_ALREADY_INSTALLED) {
-        fat_delete(volume, UPDATE_BOTH_SLOTS_PATH);
-    }
-    if (updater_should_remove_file(check, false)) {
-        remove_update_file();
-    }
-    if (check == UPDATE_INVALID) {
-        show_refused(name);
+    } else {
+        finish_skipped(check, both, name);
     }
 }

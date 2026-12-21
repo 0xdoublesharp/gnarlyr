@@ -6,6 +6,7 @@
 #include "app/extension.h"
 #include "app_internal.h"
 #include "app_screens.h"
+#include "app_state.h"
 #include "battery_model.h"
 #include "board_layout.h"
 #include "card_files.h"
@@ -8704,6 +8705,33 @@ static void a_notice_turns_the_display_on(void)
     CHECK(fake_hal_display_on());
 }
 
+static void animating_a_working_notice_updates_its_figure_and_clears_when_ended(void)
+{
+    start_app();
+    step();
+    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, now_ms);
+    wire_motion_progress(&app.motion, 0, 100);
+    app_show_notice(i18n_text(STR_UPDATE_INSTALLING), "0%");
+    CHECK(wire_motion_shown(&app.motion, &app.notice));
+    CHECK(!rect_is_empty(app.motion.area));
+    CHECK(rect_is_empty(app.frame_diff.masked));
+    int presents = fake_hal_present_count();
+    now_ms += WIRE_MOTION_DELAY_MS + WIRE_MOTION_FRAME_MS;
+    fake_hal_set_milliseconds(now_ms);
+    wire_motion_progress(&app.motion, 50, 100);
+    app_animate_notice();
+    CHECK_EQUAL(presents + 1, fake_hal_present_count());
+    CHECK(rect_is_empty(app.frame_diff.masked));
+    wire_motion_progress(&app.motion, 100, 100);
+    app_show_notice(i18n_text(STR_UPDATE_INSTALLED), i18n_text(STR_UPDATE_UNPLUG));
+    CHECK_EQUAL(100, app.motion.percent);
+    wire_motion_end(&app.motion, &app.notice);
+    int before_clear = fake_hal_present_count();
+    app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
+    CHECK_EQUAL(before_clear + 1, fake_hal_present_count());
+    CHECK(!wire_motion_shown(&app.motion, &app.notice));
+}
+
 static void waking_keeps_the_screen_on_for_a_full_timeout(void)
 {
     start_app();
@@ -11788,6 +11816,7 @@ int main(void)
         TEST_CASE(unplugging_ends_a_one_time_play_on_usb_power),
         TEST_CASE(a_notice_is_drawn_at_once_over_the_current_screen),
         TEST_CASE(a_notice_turns_the_display_on),
+        TEST_CASE(animating_a_working_notice_updates_its_figure_and_clears_when_ended),
         TEST_CASE(waking_keeps_the_screen_on_for_a_full_timeout),
         TEST_CASE(a_step_writes_one_full_frame_and_presents_it),
         TEST_CASE(quick_settings_choices_and_equalizers_rest_without_redrawing),

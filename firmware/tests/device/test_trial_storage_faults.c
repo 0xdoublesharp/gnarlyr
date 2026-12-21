@@ -63,6 +63,13 @@ static struct {
     uint32_t copies;
     uint32_t restarts;
     uint32_t settles;
+    uint32_t extension_starts;
+    uint32_t animations;
+    uint32_t notices;
+    bool motion_on_last_notice;
+    uint8_t seen_percents[8];
+    uint32_t seen_percent_count;
+    bool report_progress;
     bool settled_change;
     bool unplugged;
     bool read_through;
@@ -166,8 +173,16 @@ bool trial_record_copy(const TrialDisk *disk, uint32_t from, uint32_t to, uint32
 {
     (void)disk;
     (void)words;
-    (void)progress;
     CHECK(from != to);
+    if (card.report_progress && progress.report != NULL) {
+        static const uint32_t STEPS[] = {0, 2, 5, 50, 100};
+        for (size_t index = 0; index < TEST_CASE_COUNT(STEPS); index++) {
+            progress.report(progress.context, STEPS[index], 100);
+            if (card.seen_percent_count < TEST_CASE_COUNT(card.seen_percents)) {
+                card.seen_percents[card.seen_percent_count++] = app.motion.percent;
+            }
+        }
+    }
     if (fails(COPY_SLOT)) {
         card.valid[to == SLOT_2] = false;
         return false;
@@ -309,6 +324,13 @@ void app_show_notice(const char *title, const char *message)
 {
     (void)title;
     (void)message;
+    card.notices++;
+    card.motion_on_last_notice = app.motion.running && app.motion.owner == &app.notice;
+}
+
+void app_animate_notice(void)
+{
+    card.animations++;
 }
 
 void board_display_service(void)
@@ -325,6 +347,7 @@ void app_render_area(Rect area, FrameDrawer drawer)
 
 void board_extension_start(void)
 {
+    card.extension_starts++;
 }
 
 uint32_t hal_clock_milliseconds(void)
@@ -588,6 +611,36 @@ static void promotion_can_resume_after_its_final_record_write_fails(void)
     expect_record(UPDATE_TRIAL_NONE, 0);
 }
 
+static void promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, NO_FAULT);
+    app.motion = (WireMotion){0};
+    card.report_progress = true;
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK_EQUAL(1, card.extension_starts);
+    CHECK_EQUAL(WIRE_SHAPE_ICOSAHEDRON, app.motion.shape);
+    CHECK_EQUAL(5, card.seen_percent_count);
+    CHECK_EQUAL(0, card.seen_percents[0]);
+    CHECK_EQUAL(2, card.seen_percents[1]);
+    CHECK_EQUAL(5, card.seen_percents[2]);
+    CHECK_EQUAL(50, card.seen_percents[3]);
+    CHECK_EQUAL(100, card.seen_percents[4]);
+    CHECK_EQUAL(2, card.animations);
+    CHECK(!app.motion.running);
+
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, COPY_SLOT);
+    app.motion = (WireMotion){0};
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(!app.motion.running);
+    CHECK(!card.motion_on_last_notice);
+}
+
 static void failed_cleanup_keeps_a_terminal_record(void)
 {
     start((UpdateTrial){UPDATE_TRIAL_ROLLED_BACK, 0}, DELETE_RECORD);
@@ -738,6 +791,7 @@ int main(void)
         TEST_CASE(promotion_retries_a_transient_storage_failure),
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
         TEST_CASE(promotion_waits_for_a_cable),
+        TEST_CASE(promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure),
         TEST_CASE(failed_settle_keeps_work_pending),
         TEST_CASE(settling_watches_the_volume_and_puts_it_back),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),

@@ -183,6 +183,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_clock_wall
     hal_system_extension_code
     USB_AUDIO_RATES
+    app_animate_notice
     app_show_notice
     app
     app_capture_settings
@@ -238,6 +239,7 @@ set(ECHO_OVERLAY_IMPORTS
     board_audio_stream_play
     board_audio_stream_ring
     board_display_service
+    board_extension_start
     board_wait_for_key
     board_wait_for_power_hold
     board_wall_time_set
@@ -337,6 +339,9 @@ set(ECHO_OVERLAY_IMPORTS
     string_builder_append_char
     string_builder_append_unsigned
     string_builder_make
+    wire_motion_end
+    wire_motion_progress
+    wire_motion_run
 )
 if(BOARD_OPEN_REEL)
     list(APPEND ECHO_OVERLAY_IMPORTS home_art_draw_progress)

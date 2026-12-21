@@ -1,4 +1,5 @@
 #include "hal/input.h"
+#include "app_state.h"
 #include "board.h"
 #include "core/deadline.h"
 #include "core/seam.h"
@@ -309,16 +310,13 @@ void hal_input_set_headset_hold_volume(bool repeat_volume)
 CORE_SEAM CORE_COLD void board_wait_for_power_hold(uint32_t hold_ms)
 {
     uint32_t pressed_at_ms = hal_clock_milliseconds();
-    bool held = false;
     for (;;) {
         board_display_service();
+        app_animate_notice();
         uint32_t now_ms = hal_clock_milliseconds();
-        bool down = board_power_key_down();
-        if (down && !held) {
+        if (!board_power_key_down()) {
             pressed_at_ms = now_ms;
-        }
-        held = down;
-        if (held && deadline_elapsed(now_ms, pressed_at_ms, hold_ms)) {
+        } else if (deadline_elapsed(now_ms, pressed_at_ms, hold_ms)) {
             return;
         }
     }
