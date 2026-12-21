@@ -4,7 +4,9 @@
 enum {
     TRACE_FLOOR = 1000,
     TRACE_HEADROOM_SHARE = 5,
-    TRACE_DIM_STEPS = 5
+    TRACE_DIM_STEPS = 5,
+    TRACE_TICKS = 4,
+    TRACE_TICK_HEIGHT = 3
 };
 
 static uint32_t trace_top(const UsbMeter *meter)
@@ -55,9 +57,13 @@ void usb_screen_draw_graph(const UsbPainter *painter)
 {
     Rect area = usb_screen_graph(painter->theme, &painter->layout);
     const ThemeColors *colors = &painter->theme->colors;
-    canvas_outline_rect(painter->canvas, area, colors->divider);
-    canvas_fill_rect(painter->canvas, (Rect){area.x, area.y + area.height / 2, area.width, 1},
-                     colors->divider);
+    int base = area.y + area.height - 1;
+    canvas_fill_rect(painter->canvas, (Rect){area.x, base, area.width, 1}, colors->text_tertiary);
+    for (int tick = 0; tick <= TRACE_TICKS; tick++) {
+        int x = area.x + tick * (area.width - 1) / TRACE_TICKS;
+        canvas_fill_rect(painter->canvas, (Rect){x, base - TRACE_TICK_HEIGHT, 1, TRACE_TICK_HEIGHT},
+                         colors->divider);
+    }
     Rect clip = painter->canvas->clip;
     painter->canvas->clip = rect_intersection(clip, area);
     draw_trace(painter, area, USB_METER_WRITE, trace_color(painter, colors->success));

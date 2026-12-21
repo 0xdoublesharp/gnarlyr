@@ -281,7 +281,7 @@ Enable **Settings → Power & battery → Standby when switched off** (off by de
 
 ## Start and stop animation
 
-Startup animates a wireframe horizon and rising Sunset Disc (~0.8 s); power-off folds the horizon away (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Display & text → Start and stop animation**.
+Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); power-off draws the rule back in and fades to black (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Display & text → Start and stop animation**.
 
 ## Button lock
 

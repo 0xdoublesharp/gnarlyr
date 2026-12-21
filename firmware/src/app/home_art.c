@@ -117,11 +117,6 @@ static void draw_caption(const HomeArt *art, Canvas *canvas, Rect area)
     bool two_line = label_wrap_count(font, art->title, area.width) > 1 &&
                     area.height >= 3 * line + CAPTION_LINE_GAP;
     int title_height = two_line ? 2 * line : line;
-    if (theme->horizon) {
-        Rect scrim = {area.x - CAPTION_MARGIN + 1, area.y - 2, area.width + 2 * CAPTION_MARGIN - 2,
-                      title_height + line + CAPTION_LINE_GAP + 4};
-        canvas_fill_rect(canvas, scrim, theme->colors.backdrop_bottom);
-    }
     const char *bottom_title = art->title;
     int bottom_top = area.y;
     if (two_line) {
