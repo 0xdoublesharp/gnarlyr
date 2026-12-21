@@ -121,6 +121,8 @@ add_test(NAME no_identity_literals
         ${PROJECT_SOURCE_DIR}
 )
 
+set(ECHO_CHECK_JOBS 3)
+
 find_program(CLANG_FORMAT clang-format)
 if(CLANG_FORMAT)
     file(GLOB_RECURSE FORMATTED_SOURCES CONFIGURE_DEPENDS
@@ -128,7 +130,11 @@ if(CLANG_FORMAT)
         ${PROJECT_SOURCE_DIR}/platform/*.c ${PROJECT_SOURCE_DIR}/platform/*.h
         ${PROJECT_SOURCE_DIR}/tests/*.c ${PROJECT_SOURCE_DIR}/tests/*.h
     )
-    add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${FORMATTED_SOURCES})
+    add_test(NAME format
+        COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_format.py
+            --clang-format ${CLANG_FORMAT} --jobs ${ECHO_CHECK_JOBS} ${FORMATTED_SOURCES}
+    )
+    set_tests_properties(format PROPERTIES PROCESSORS ${ECHO_CHECK_JOBS})
 else()
     message(STATUS "clang-format not found: the format test is skipped")
 endif()
@@ -166,8 +172,10 @@ function(echo_add_target_audit name release)
         COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/target_audit.py
             --source-root ${PROJECT_SOURCE_DIR}/src
             --budget-bytes ${ECHO_APP_RAM_BUDGET_BYTES}
+            --jobs ${ECHO_CHECK_JOBS} --launcher=${CMAKE_C_COMPILER_LAUNCHER}
             ${target_audit_definitions}
     )
+    set_tests_properties(${name} PROPERTIES PROCESSORS ${ECHO_CHECK_JOBS})
 endfunction()
 
 find_program(ARM_GCC arm-none-eabi-gcc)
