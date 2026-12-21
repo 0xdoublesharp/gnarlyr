@@ -63,8 +63,8 @@ Recorded on physical units over direct USB connections (100% SHA-256 verified, 0
 | **Fosi Audio DAP Neo** (stock, 3 runs) | 256 GB `GnarlySD` | 8.95 MB/s | 8.22 MB/s | 12.11 MB/s | 12.00 MB/s |
 | **Fosi Audio DAP Neo** (stock) | Supplied 64 GB card | 8.51 MB/s | 4.98 MB/s | 9.19 MB/s | 9.40 MB/s |
 
-- **Snowsky ECHO MINI (512 MB):** Verified physical file-copy install/update (`GNRM512.IMG`), edge-to-edge `170 × 170` Cover (Full) in landscape and portrait, and fixed landscape charge screen layout (`#180`).
-- **Fosi Audio DAP Neo:** Verified physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), Samsung 240 MB eMMC geometry (`491,520` sectors; Slot 1 at `0`, Slot 2 at `26,624` / `0x6800`, `DAP Sys` MBR at `196,608`, FAT32 at `196,672`), and bit-for-bit identical 26 MiB double read-back. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth still await hardware verification.
+- **Snowsky ECHO MINI (512 MB):** Verified physical file-copy install/update (`GNRM512.IMG`). Still check edge-to-edge `170 × 170` Cover (Full) in both orientations and the landscape charge screen (`#180`) on the player.
+- **Fosi Audio DAP Neo:** Verified physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), 240 MB internal storage geometry (`491,520` sectors; Slot 1 at `0`, Slot 2 at `26,624` / `0x6800`, `DAP Sys` MBR at `196,608`, FAT32 at `196,672`), and bit-for-bit identical 26 MiB double read-back. Physical MaskROM write/restore, Gnarlyr physical boot, audio, wheel controls, and Bluetooth still await hardware verification.
 
 ## Physical release checks
 

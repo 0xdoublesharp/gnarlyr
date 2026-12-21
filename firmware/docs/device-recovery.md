@@ -242,7 +242,7 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
 
 Verified on a physical Fosi Audio DAP Neo via `rkdeveloptool-echo rfi` / `rid` and full flash read-back:
 
-- **eMMC flash:** `Flash ID: EMMC`, `Manufacturer: SAMSUNG`, `Flash Size: 240 MB` (`491,520` sectors; Block Size 512 KB, Page Size 8 KB).
+- **Internal storage:** `Flash Size: 240 MB` (`491,520` sectors; Block Size 512 KB, Page Size 8 KB). The chip is probably SD-NAND, awaiting confirmation on the player. The tool also prints `Flash ID: EMMC` and `Manufacturer: SAMSUNG`; neither identifies the chip. `SAMSUNG` is only its label for maker ID `00`.
 - **Readable MaskROM LBA range:** `0 .. 483,327` (`0x0 .. 0x76000`, `247,463,936` bytes — `491,520` sectors minus the `0x2000` / `8,192`-sector IDB offset).
 
 | Region | MaskROM LBA | Size | Notes |

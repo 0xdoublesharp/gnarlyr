@@ -73,7 +73,7 @@ python3 tools/firmware.py sizes --preset mini-512-release
 ```
 
 - **Image identity:** Brand `GNRM512`, volume label `GNR MINI512` (renaming stock `ECHO MINI`), USB product `Gnarlyr Echo Mini`, update filename `GNRM512.IMG`, stock-facing alias `MINIV898.IMG`.
-- **Verification:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](../tests/emulator/test_mini_boot.py) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Physical hardware checks confirm file-copy install and update (`GNRM512.IMG`), edge-to-edge `170 × 170` Cover (Full) in landscape and portrait, fixed landscape charge screen layout (`#180`), RTC, and USB reconnect ([known-issues.md](known-issues.md#installing)).
+- **Verification:** Host tests, SDL simulator (320 × 170), and [Unicorn boot checks](../tests/emulator/test_mini_boot.py) cover startup, dual panel IDs, SD NAND layout, and modeled audio streaming. Physical hardware checks confirm file-copy install and update (`GNRM512.IMG`), RTC, and USB reconnect. Edge-to-edge `170 × 170` Cover (Full) and the landscape charge screen fix (`#180`) await a check on the player ([known-issues.md](known-issues.md#installing)).
 
 ## Hardware map & variations
 

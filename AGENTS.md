@@ -16,6 +16,7 @@ Thin instruction router. Mechanically enforced rules live in `tests/test_repo_po
 
 ## Website, Copy & Releases
 - [Brand voice](docs/brand-voice.md) and [release checks](docs/downloads.md). Website source, player specs, browser language catalog and publishing live in [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website). Follow its [deployment guide](https://github.com/0xdoublesharp/gnarlyr-website/blob/main/docs/deployment.md) after public firmware or Companion releases.
+- Release scope lives in the [firmware milestones](https://github.com/0xdoublesharp/gnarlyr/milestones), with one checklist issue per version. When a change affects scope, blockers or validation, update its issue, milestone and checklist before handoff. Close them only once the release and its website updates are live and verified.
 - Developer workflow & fuzz/formal commands: [docs/development.md](docs/development.md).
 - Language pack fixes: local Ollama `translategemma:27b` may draft revisions (keep drafts on Scratch; verify placeholders and display fit).
 - Keep ephemeral plans/handoffs in Git-ignored `notes/`; never commit living plan files or per-PR feature narratives to docs.
