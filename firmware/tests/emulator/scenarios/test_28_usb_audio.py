@@ -29,7 +29,7 @@ KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 KEY_BACK = 500
-OVERVIEW_COLUMN_X = 192
+OVERVIEW_COLUMN_X = 170
 OVERVIEW_ROWS_MIN_Y = 65
 MAX_OVERVIEW_ROW_BANDS = 240
 MAX_METER_BAND_WIDTH = 120
@@ -98,10 +98,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
                          "condition met")
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
+        self.choose_dac(machine)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 3000), "condition met")
         self.assertEqual(machine.run(until=lambda: self.serviced and self.serviced[-1] >= audio.started_us / 1000,

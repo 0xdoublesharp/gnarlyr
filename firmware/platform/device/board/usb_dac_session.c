@@ -7,6 +7,7 @@
 #include "core/deadline.h"
 #include "core/headphone_audio.h"
 #include "core/i18n.h"
+#include "core/wheel_turn.h"
 #include "debug_probe.h"
 #include "device/dac_eq.h"
 #include "device/dac_sequence.h"
@@ -91,9 +92,7 @@ typedef struct DacInput {
 #if BOARD_INPUT_HAS_WHEEL
     uint32_t play_pressed_ms;
     bool play_held;
-    uint32_t side_pressed_ms;
-    bool side_pending;
-    bool side_used;
+    WheelTurn page_turn;
 #endif
 } DacInput;
 
@@ -300,6 +299,21 @@ static void follow_info(uint32_t now_ms)
     dac->seconds = (now_ms - session.connected_ms) / MS_PER_SECOND;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint DAC_HINTS[] = {
+    {FOOTER_KEY_VOL, STR_SETTINGS},        {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE},
+    {FOOTER_KEY_VOL, STR_HINT_VIEW_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE},
+    {FOOTER_KEY_VOL, STR_HINT_MORE_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE},
+    {FOOTER_KEY_PLAY, STR_HINT_CHANGE},    {FOOTER_KEY_VOL, STR_HINT_CHOOSE},
+    {FOOTER_KEY_VOL, STR_HINT_CHANGE},     {FOOTER_KEY_PLAY, STR_DONE}};
+static const uint8_t DAC_FIRST[] = {0, 2, 4, 0};
+
+enum {
+    DAC_PAGE_HINTS = 2,
+    DAC_MENU_HINTS = 6,
+    DAC_ADJUST_HINTS = 8
+};
+#else
 static const FooterHint DAC_HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
                                        {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE},
                                        {FOOTER_KEY_MENU, STR_SETTINGS},
@@ -318,15 +332,18 @@ static const FooterHint DAC_HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
 static const uint8_t DAC_FIRST[] = {0, 2, 5, 8};
 
 enum {
+    DAC_PAGE_HINTS = 3,
     DAC_MENU_HINTS = 11,
     DAC_ADJUST_HINTS = 13
 };
+#endif
 
 static void dac_hints(int pages)
 {
     int kind = usb_screen_page_kind(scene, pages);
     scene->hints = DAC_HINTS + DAC_FIRST[kind];
-    scene->hint_count = kind == USB_PAGE_ONLY ? 2 : 3;
+    scene->hint_count =
+        (uint8_t)(kind == USB_PAGE_ONLY && !BOARD_INPUT_HAS_WHEEL ? 2 : DAC_PAGE_HINTS);
 }
 
 static void paged_hints(void)
@@ -757,6 +774,22 @@ static void follow_menu(Key key, uint32_t time_ms)
     }
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void change_volume(uint8_t level)
+{
+    if (level == shared->dac_volume) {
+        return;
+    }
+    set_volume(level);
+    if (session.menu_open && display.on) {
+        show_menu_update(USB_DAC_ACTION_GAIN, menu.view.selected, menu.view.top, menu.adjusting,
+                         gain_refused);
+    } else {
+        show_info();
+    }
+}
+#endif
+
 static void step_volume(int step, uint32_t now_ms)
 {
     if (step == 0) {
@@ -765,12 +798,19 @@ static void step_volume(int step, uint32_t now_ms)
     int level = shared->dac_volume + step;
     if ((unsigned)level > HAL_AUDIO_VOLUME_MAX) {
         port->hid.volume_step = 0;
+#if BOARD_INPUT_HAS_WHEEL
+    } else {
+        (void)now_ms;
+        change_volume((uint8_t)level);
+    }
+#else
     } else if (display.on && session.menu_open) {
         follow_menu(step > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, now_ms);
     } else {
         set_volume((uint8_t)level);
         show_info();
     }
+#endif
 }
 
 static __attribute__((noinline)) void load_menu(uint32_t now_ms)
@@ -792,6 +832,22 @@ static void open_menu(uint32_t now_ms)
     port->hid.volume_step = 0;
     show_screen(true);
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+static void show_page(int page)
+{
+    scene->page = (uint8_t)page;
+    shared->usb_page = scene->page;
+    show_screen(true);
+}
+
+static int page_count(void)
+{
+    dac_status();
+    serve_audio_usb();
+    return session.hint_pages > 0 ? session.hint_pages : 1;
+}
+#endif
 
 static void next_page(void)
 {
@@ -835,13 +891,53 @@ static void follow_power(HalKeyTransition key)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-static void follow_key(HalKeyTransition key);
+static void focus_back(bool focused)
+{
+    scene->back_focused = focused;
+    AppUsbStatus status = prepare_status();
+    const Theme *theme = app_theme();
+    usb_screen_show_in_bands(
+        status, (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
+    if (session.menu_open) {
+        UsbScreenLayout layout = usb_screen_layout(theme, status);
+        show_menu_row(&status, theme, &layout, menu.view.selected);
+    }
+}
 
-static void tap_key(Key key, uint32_t time_ms)
+static void close_menu(uint32_t time_ms)
 {
     menu.adjusting = false;
-    follow_key((HalKeyTransition){.key = key, .pressed = true, .time_ms = time_ms});
-    follow_key((HalKeyTransition){.key = key, .pressed = false, .time_ms = time_ms});
+    scene->back_focused = false;
+    follow_menu(KEY_BACK, time_ms);
+    focus_back(false);
+}
+
+static void hold_play(uint32_t time_ms)
+{
+    if (!display.on) {
+        return;
+    }
+    if (session.menu_open) {
+        close_menu(time_ms);
+    } else {
+        open_menu(time_ms);
+    }
+}
+
+static void tap_play(uint32_t time_ms)
+{
+    if (display.on && scene->back_focused) {
+        if (session.menu_open) {
+            close_menu(time_ms);
+        } else {
+            session.next = DAC_NEXT_MODES;
+        }
+    } else if (display.on && session.menu_open) {
+        follow_menu(KEY_PLAY, time_ms);
+    } else {
+        usb_audio_hid_key(&port->hid, KEY_PLAY, true, time_ms);
+        usb_audio_hid_key(&port->hid, KEY_PLAY, false, time_ms);
+    }
 }
 
 static void follow_play(HalKeyTransition key)
@@ -852,72 +948,91 @@ static void follow_play(HalKeyTransition key)
     } else if (keys.play_held) {
         keys.play_held = false;
         if (deadline_elapsed(key.time_ms, keys.play_pressed_ms, KEY_HOLD_MS)) {
-            if (display.on) {
-                tap_key(session.menu_open ? KEY_BACK : KEY_MENU, key.time_ms);
-            }
-        } else if (display.on && session.menu_open) {
-            follow_menu(KEY_PLAY, key.time_ms);
+            hold_play(key.time_ms);
         } else {
-            usb_audio_hid_key(&port->hid, KEY_PLAY, true, key.time_ms);
-            usb_audio_hid_key(&port->hid, KEY_PLAY, false, key.time_ms);
+            tap_play(key.time_ms);
         }
     }
 }
 
-static void apply_wheel_volume(uint8_t volume)
+static void turn_menu(int direction, uint32_t time_ms)
 {
-    if (volume == shared->dac_volume) {
+    int last = menu.model.count(&menu) - 1;
+    bool edge = menu.view.selected == (direction > 0 ? last : 0);
+    if (!scene->back_focused && edge) {
+        focus_back(true);
         return;
     }
-    set_volume(volume);
-    if (session.menu_open) {
-        show_menu_update(USB_DAC_ACTION_VOLUME, menu.view.selected, menu.view.top, true,
-                         gain_refused);
+    if (scene->back_focused) {
+        focus_back(false);
+        if (!edge) {
+            return;
+        }
+    }
+    follow_menu(direction > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, time_ms);
+}
+
+static void turn_pages(HalWheelEvent wheel)
+{
+    bool page = wheel_turn_page(&keys.page_turn, wheel.detents, wheel.dt_ms);
+    if (scene->back_focused) {
+        if (wheel.detents > 0) {
+            focus_back(false);
+        }
+        return;
+    }
+    if (wheel.detents < 0 && scene->page == USB_SCENE_OVERVIEW) {
+        focus_back(true);
+        return;
+    }
+    if (!page) {
+        return;
+    }
+    if (wheel.detents < 0) {
+        show_page(scene->page - 1);
+    } else if (scene->page + 1 < page_count()) {
+        show_page(scene->page + 1);
     } else {
-        show_info();
+        open_menu(wheel.time_ms);
     }
 }
 
-static void follow_wheel(HalWheelEvent wheel, uint8_t *volume)
+static void turn_power(int count)
+{
+    display.power_turns = (uint8_t)(display.power_turns + count);
+    if (display.power_turns >= POWER_SPIN_DETENTS) {
+        display.power_held = false;
+        session.next = DAC_NEXT_MODES;
+    }
+}
+
+static void adjust_volume(int detents)
+{
+    int level = shared->dac_volume + detents;
+    int ceiling = sink.headphones.ceiling;
+    change_volume((uint8_t)(level < 0 ? 0 : level > ceiling ? ceiling : level));
+}
+
+static void follow_wheel(HalWheelEvent wheel)
 {
     if (!display.on || wheel.detents == 0) {
         return;
     }
     display.last_key_ms = wheel.time_ms;
-    int dir = wheel.detents > 0 ? 1 : -1;
-    int count = wheel.detents * dir;
-    if ((wheel.held & (1u << KEY_PLAY)) != 0 || (wheel.held & (wheel.held - 1u)) != 0) {
+    int direction = wheel.detents > 0 ? 1 : -1;
+    int count = wheel.detents * direction;
+    if (wheel.held == (1u << KEY_POWER) && display.power_held) {
+        turn_power(count);
+    } else if (wheel.held != 0) {
         return;
-    }
-    if (wheel.held == HAL_WHEEL_NAV) {
-        if (!keys.side_pending) {
-            return;
+    } else if (!session.menu_open) {
+        turn_pages(wheel);
+    } else if (menu.adjusting) {
+        adjust_volume(wheel.detents);
+    } else {
+        for (int step = 0; step < count && (step == 0 || !scene->back_focused); step++) {
+            turn_menu(direction, wheel.time_ms);
         }
-        keys.side_pending = false;
-        keys.side_used = true;
-        apply_wheel_volume(*volume);
-        tap_key(dir > 0 ? KEY_MENU : KEY_BACK, wheel.time_ms);
-        return;
-    }
-    if (display.power_held && (wheel.held & (1u << KEY_POWER)) != 0) {
-        display.power_turns = (uint8_t)(display.power_turns + count);
-        if (display.power_turns >= POWER_SPIN_DETENTS) {
-            display.power_held = false;
-            session.next = DAC_NEXT_MODES;
-        }
-        return;
-    }
-    if (!session.menu_open || menu.adjusting) {
-        int level = *volume + wheel.detents;
-        if ((unsigned)level > HAL_AUDIO_VOLUME_MAX) {
-            port->hid.volume_step = 0;
-        }
-        int ceiling = sink.headphones.ceiling;
-        *volume = (uint8_t)(level < 0 ? 0 : level > ceiling ? ceiling : level);
-        return;
-    }
-    for (int step = 0; step < count && session.next == DAC_NEXT_STAY; step++) {
-        follow_menu(dir > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, wheel.time_ms);
     }
 }
 #endif
@@ -935,7 +1050,8 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
     } else if (key.key == KEY_PLAY) {
         follow_play(key);
 #endif
-    } else if (display.on && session.menu_open && (!menu.adjusting || key.key > KEY_VOLUME_DOWN)) {
+    } else if (display.on && session.menu_open &&
+               (key.key > KEY_VOLUME_DOWN || (!menu.adjusting && !BOARD_INPUT_HAS_WHEEL))) {
         if (key.pressed) {
             follow_menu((Key)key.key, key.time_ms);
         }
@@ -946,62 +1062,18 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
     }
 }
 
-#if BOARD_INPUT_HAS_WHEEL
-static void side_press(void)
-{
-    keys.side_pending = false;
-    follow_key((HalKeyTransition){
-        .key = KEY_VOLUME_DOWN, .pressed = true, .time_ms = keys.side_pressed_ms});
-}
-
-static bool side_key(HalKeyTransition key)
-{
-    if (key.key != KEY_VOLUME_DOWN) {
-        return false;
-    }
-    if (key.pressed) {
-        keys.side_used = false;
-        keys.side_pending = display.on;
-        keys.side_pressed_ms = key.time_ms;
-        return keys.side_pending;
-    }
-    if (keys.side_pending) {
-        side_press();
-    }
-    return keys.side_used;
-}
-#endif
-
 static void follow_keys(void)
 {
     HalInputEvent input;
-#if BOARD_INPUT_HAS_WHEEL
-    uint8_t volume = shared->dac_volume;
-#endif
     while (session.next == DAC_NEXT_STAY && hal_input_next_event(&input) != HAL_INPUT_NONE) {
 #if BOARD_INPUT_HAS_WHEEL
         if (input.kind == HAL_INPUT_WHEEL) {
-            follow_wheel(input.wheel, &volume);
-            continue;
-        }
-        apply_wheel_volume(volume);
-        if (side_key(input.key)) {
+            follow_wheel(input.wheel);
             continue;
         }
 #endif
         follow_key(input.key);
-#if BOARD_INPUT_HAS_WHEEL
-        volume = shared->dac_volume;
-#endif
     }
-#if BOARD_INPUT_HAS_WHEEL
-    apply_wheel_volume(volume);
-    if (keys.side_pending &&
-        deadline_elapsed(hal_clock_milliseconds(), keys.side_pressed_ms, HAL_WHEEL_HOLD_MS)) {
-        keys.side_pressed_ms += HAL_WHEEL_HOLD_MS;
-        side_press();
-    }
-#endif
 }
 
 static void show_battery(AppUsbStatus status)

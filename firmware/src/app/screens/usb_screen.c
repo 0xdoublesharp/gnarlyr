@@ -122,11 +122,6 @@ static int hint_cell_width(const Theme *theme, FooterHint hint)
 {
     const Font *font = theme->fonts.small;
     int chip = text_width(font, footer_hints_key_name((FooterKey)hint.key));
-#if BOARD_INPUT_HAS_WHEEL
-    if (hint.key == FOOTER_KEY_BACK || hint.key == FOOTER_KEY_MENU) {
-        chip = text_width(font, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH;
-    }
-#endif
     return chip + 2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP +
            text_width(font, i18n_text((StringId)hint.verb));
 }
@@ -251,9 +246,14 @@ static int stats_bottom(const Theme *theme, AppUsbStatus status, const UsbScene 
 {
     static const FooterHint STORAGE[] = {{USB_STORAGE_STATS_KEY, STR_HINT_MORE_STATS},
                                          {USB_STORAGE_BACK_KEY, STR_HINT_RETURN}};
+#if BOARD_INPUT_HAS_WHEEL
+    static const FooterHint DAC[] = {{FOOTER_KEY_VOL, STR_HINT_MORE_STATS},
+                                     {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE}};
+#else
     static const FooterHint DAC[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
                                      {FOOTER_KEY_BACK, STR_HINT_MORE_STATS},
                                      {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}};
+#endif
     const FooterHints hints =
         status.view == APP_USB_DAC
             ? (FooterHints){DAC, sizeof DAC / sizeof DAC[0], 0, scene->service}
@@ -509,10 +509,51 @@ static const char *header_title(const UsbPainter *painter, const char *title)
                                  : title;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+enum {
+    BACK_ARROW = 5,
+    BACK_TEXT_X = 18,
+    BACK_BAR = 2
+};
+
+static int draw_back(const UsbPainter *painter, Rect area)
+{
+    const Theme *theme = painter->theme;
+    const char *text = i18n_text(STR_CHIP_BACK);
+    Rect item = {0, area.y, BACK_TEXT_X + text_width(theme->fonts.small, text) + BACK_ARROW,
+                 area.height};
+    Color ink = theme->colors.header_text;
+    if (painter->scene->back_focused) {
+        ink = theme->colors.selection_text;
+        canvas_fill_rect(painter->canvas, item, theme_selection_fill(theme));
+        canvas_fill_rect(painter->canvas, (Rect){0, item.y, BACK_BAR, item.height},
+                         theme->colors.accent);
+    }
+    int middle = item.y + item.height / 2;
+    for (int step = 0; step <= BACK_ARROW; step++) {
+        int x = 1 + BACK_ARROW + (i18n_is_rtl() ? BACK_ARROW - step : step);
+        canvas_fill_rect(painter->canvas, (Rect){x, middle - step, 2, 1}, ink);
+        canvas_fill_rect(painter->canvas, (Rect){x, middle + step, 2, 1}, ink);
+    }
+    usb_screen_text(painter, (Rect){BACK_TEXT_X, item.y, item.width, item.height},
+                    (TextStyle){theme->fonts.small, ink, false}, text);
+    return item.width + BACK_ARROW - area.x;
+}
+#endif
+
 static void draw_name(const UsbPainter *painter, Rect area, const char *title)
 {
     TextStyle style = {painter->theme->fonts.header, painter->theme->colors.header_text, false};
     usb_screen_service(painter->scene);
+#if BOARD_INPUT_HAS_WHEEL
+    if (painter->status.view == APP_USB_DAC) {
+        int step = draw_back(painter, area);
+        area.x += step;
+        area.width -= step;
+        usb_screen_text(painter, area, style, title);
+        return;
+    }
+#endif
     Rect mark = brand_mark_lead_area(area, style.font);
     int step = brand_mark_lead_step(mark);
     if (area.width - step >= text_width(style.font, title)) {

@@ -190,6 +190,14 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_a_bitmap_read_error_at_speed_is_retried_at_the_crystal
         test_an_unknown_filesystem_keeps_the_fast_card_clock
     )
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py"
+        fosi_neo_usb_dac 100 900
+        test_the_side_keys_change_the_volume_at_once_and_the_wheel_never_does
+        test_center_plays_or_pauses_the_computer_from_every_page
+        test_the_wheel_walks_the_pages_into_settings_and_back_closes_them
+        test_holding_center_opens_and_closes_settings
+        test_back_leaves_the_dac_for_the_usb_choices
+    )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_10_playback.py"
         fosi_neo_playback 300 900
         test_a_long_pause_rests_in_standby_and_play_resumes_at_the_same_sample_with_a_fade

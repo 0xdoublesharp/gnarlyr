@@ -23,6 +23,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Verified Fosi Audio DAP Neo physical MaskROM entry (`Vol+ + Vol− + Center (OK)` → `2207:262d`), 240 MB internal storage layout (Slot 1 at LBA `0`, Slot 2 at LBA `26,624` / `0x6800`, `DAP Sys` MBR at `196,608` / FAT32 at `196,672`), 26 MiB double read-back, and stock USB storage baseline (`8.95 MB/s` large write, `12.11 MB/s` large read on `GnarlySD`). Physical MaskROM write/restore, Gnarlyr boot, audio, controls, and Bluetooth on Neo still await hardware verification.
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
+- On the DAP Neo's USB DAC screen the side keys change the volume and the wheel moves between the levels, stats and settings. **‹ Back** sits at the top left, and Center plays or pauses the computer.
 - After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 

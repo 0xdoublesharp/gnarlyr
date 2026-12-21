@@ -123,6 +123,9 @@ typedef struct UsbScene {
     uint32_t rate;
     const FooterHint *hints;
     uint8_t hint_count;
+#if BOARD_INPUT_HAS_WHEEL
+    bool back_focused;
+#endif
 } UsbScene;
 
 enum {

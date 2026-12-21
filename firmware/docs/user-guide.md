@@ -167,7 +167,7 @@ Open **USB mode** from **Home → USB mode**, **Settings → Connections → USB
 
 - A selection lasts until you unplug; hold **▶** to make it the default. When a default is saved, **Ask every time** appears at the bottom to clear it.
 - With **Battery care (80%)** active on a cable, **Charge to 100% this time** appears for a one-off full charge.
-- To exit USB storage, eject both drives or hold **Back** (or **Side Vol−** on DAP Neo). To exit USB DAC, hold **Back** for 1 second (on DAP Neo, hold **Power** and turn two wheel detents) or use the DAC menu.
+- To exit USB storage, eject both drives or hold **Back** (or **Side Vol−** on DAP Neo). To exit USB DAC, hold **Back** for 1 second (on DAP Neo, turn up to **‹ Back** and press Center) or use the DAC menu.
 
 ## Using the player as a USB DAC
 
@@ -229,13 +229,13 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Control | Action |
 |---|---|
-| **Rotate wheel** | Scroll lists, adjust volume on Now Playing / USB DAC, navigate the open DAC menu, or change the USB storage page (two clicks) |
-| **Tap / hold Center** | Tap to select or play/pause; hold for context actions or to toggle the USB DAC menu |
+| **Rotate wheel** | Scroll lists, adjust volume on Now Playing, or change the page in USB storage and USB DAC (two clicks) |
+| **Tap / hold Center** | Tap to select or play/pause; hold for context actions or USB DAC settings |
 | **Side Vol+ / Vol−** | Volume everywhere, including menus; hold to repeat |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row |
-| **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, USB chooser on charge screen, or DAC menu) |
-| **Hold Vol− + CCW** | **Back** shortcut (or close DAC menu / cycle DAC detail pages) |
+| **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, or USB chooser on charge screen) |
+| **Hold Vol− + CCW** | **Back** shortcut |
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
 | **Hold Side Vol−** | Request safe eject in USB storage mode |
 

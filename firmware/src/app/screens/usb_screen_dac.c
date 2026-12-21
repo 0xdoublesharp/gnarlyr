@@ -400,6 +400,9 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     const ThemeColors *colors = &theme->colors;
     const ListModel *model = view->model;
     bool selected = index == view->selected;
+#if BOARD_INPUT_HAS_WHEEL
+    selected = selected && !painter->scene->back_focused;
+#endif
     if (selected) {
         canvas_fill_rect(painter->canvas, row, theme_selection_fill(theme));
         canvas_fill_rect(painter->canvas, (Rect){row.x, row.y, MENU_FOCUS_BAR, row.height},

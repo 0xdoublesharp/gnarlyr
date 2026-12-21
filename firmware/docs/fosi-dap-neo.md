@@ -30,17 +30,18 @@ The player starts in **portrait** (240 × 320) with the wheel below the screen. 
 
 | Input | Lists & menus | Now Playing | Charge screen / USB |
 |---|---|---|---|
-| **Rotate wheel (CW / CCW)** | One click moves one row. Keep spinning and long lists ramp up to 2× (brisk) or 4× (fast) | Volume (overrides side-button remaps) | Wakes dark charge screen; adjusts DAC volume / menu; two clicks change the USB storage page |
-| **Center tap** | Select, or go back when **Back** is highlighted | Play / Pause (works screen-off) | Charge screen: USB chooser; DAC: select |
-| **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home). Cancels while a value is being edited | Song actions, with **Leave Now Playing** first | Toggle USB DAC settings menu |
+| **Rotate wheel (CW / CCW)** | One click moves one row. Keep spinning and long lists ramp up to 2× (brisk) or 4× (fast) | Volume (overrides side-button remaps) | Wakes dark charge screen; two clicks change the USB storage or DAC page; moves through DAC settings |
+| **Center tap** | Select, or go back when **Back** is highlighted | Play / Pause (works screen-off) | Charge screen: USB chooser; DAC: play or pause the computer, or select |
+| **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home). Cancels while a value is being edited | Song actions, with **Leave Now Playing** first | Open or close DAC settings |
 | **Side Vol+ / −** | Volume. Holding repeats, and the header shows the level for a moment | Volume (works screen-off) | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
-| **Vol− + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser; DAC: toggle menu |
-| **Vol− + Wheel CCW** | **Back** shortcut (or jump to Now Playing from Home while playing) | Leave Now Playing | DAC: close menu or cycle Overview / Details |
+| **Vol− + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser |
+| **Vol− + Wheel CCW** | **Back** shortcut (or jump to Now Playing from Home while playing) | Leave Now Playing | — |
 | **Power + Wheel CW / CCW** | Jump straight to **Home** (ignores Hold Back setting) | Velocity scrub (10 s / 20 s / 40 s) without sleeping | Charge screen: wake only; DAC (≥ 2 detents): return to USB mode chooser |
 | **Center / Power + Side Vol±** | — | Skip tracks (works screen-off & locked) | `Power + Side Vol+` triggers loader escape |
 | **Power** | Tap: sleep/wake; 2 s hold: power off; Hold `Power + Center` for 1 s to lock or unlock | Same | Same |
 
 - **Going back:** Every screen below Home shows **‹ Back** at the left of the header. In a list, turn up one click from the first row to highlight it, then press Center. One more click wraps to the last row, and turning down from the last row reaches Back too. Lists always open on their normal row, and a fast spin stops on Back instead of running past it.
+- **USB DAC:** The wheel moves between the levels, the stats, and **Settings**, two clicks at a time. The side keys always change the volume. **‹ Back** sits at the left of the header: turn up one click from the levels, or from the first row in **Settings**, then press Center.
 - **Screens that are not lists:** The header names the control that leaves. **‹ Hold Center** appears on Now Playing and while you edit a value. Notices and the calendar's current month highlight Back from the start, so Center leaves at once. Full-screen Now Playing styles show the header for 4 seconds after any key or turn. The button test shows every other key, so a tap of **Power** leaves it.
 - **Settings → Buttons** has separate switches for the Back label, the wheel indicator, and acceleration. Turning the label off, or setting **Settings → Display & text → Button hints** to `Off`, leaves the arrow and the Back item working.
 - **If you remap Hold Center:** Now Playing then shows only the arrow. Use **Vol− + Wheel CCW** to leave.

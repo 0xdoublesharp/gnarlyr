@@ -797,6 +797,26 @@ class PlayerImageHarness(unittest.TestCase):
         if self.board.has_power_pair:
             self.assertEqual(self.usb_supply_pins(machine), (1, 1))
 
+    def choose_dac(self, machine):
+        if not self.board.has_wheel:
+            for key in DAC_PROMPT_KEYS:
+                self.press(machine, key)
+            return
+        machine.run(until_ms=machine.milliseconds() + KEY_SETTLE_MS)
+        for _ in DAC_PROMPT_KEYS[:-1]:
+            self.turn(machine, 1)
+        self.press_center(machine)
+
+    def turn(self, machine, detents):
+        start = machine.milliseconds()
+        machine.rotate_wheel(detents, delay_ms=20)
+        machine.run(until_ms=start + 20 + KEY_SETTLE_MS)
+
+    def press_center(self, machine, hold_ms=KEY_HOLD_MS):
+        start = machine.milliseconds()
+        machine.press_neo_select(delay_ms=20, hold_ms=hold_ms)
+        machine.run(until_ms=start + 20 + hold_ms + KEY_SETTLE_MS)
+
     def choose_connect(self, machine):
         if self.board.has_wheel:
             start = machine.milliseconds()
