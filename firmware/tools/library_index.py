@@ -717,7 +717,9 @@ def album_key(track):
 
 
 def track_order_key(track):
-    return track.disc, track.number, sort_key(track.title)
+    tie = (path_sort_key(PurePosixPath(track.path).name) if track.number == MAX_U8
+           else sort_key(track.title))
+    return track.disc, track.number, tie
 
 
 def build_albums(tracks, album_artists, genres):

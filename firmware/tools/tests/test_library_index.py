@@ -180,6 +180,16 @@ def numbered_track(path, number):
                                    number=number, duration_ms=1000)
 
 
+class CappedTrackNumberTest(unittest.TestCase):
+    def test_tracks_past_the_highest_number_follow_their_file_names(self):
+        tracks = [replace(numbered_track(f"Bible/{name}.mp3", number), title=name[4:].strip())
+                  for name, number in (("254 Ruth", 254), ("255 Judges", 255),
+                                       ("256 Joshua", 255), ("1000 Exodus", 255))]
+        library = library_index.build_library(list(reversed(tracks)))
+        self.assertEqual([track.path for track in tracks],
+                         [track.path for track in library.tracks])
+
+
 class FolderFileOrderTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

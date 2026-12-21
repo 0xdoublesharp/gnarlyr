@@ -102,6 +102,7 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
     Column genre;
     Column genre_key;
     Column title;
+    Column file;
     uint8_t *row_buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *tail_buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint32_t count = state->track_count;
@@ -112,6 +113,7 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
         !open_column(state, &genre, prepared->genre_spelling, count) ||
         !open_column(state, &genre_key, prepared->columns[BUILDER_GENRE], count) ||
         !open_column(state, &title, prepared->album_titles, count) ||
+        !open_column(state, &file, prepared->columns[BUILDER_FILE], count) ||
         !tail_open(state, &tail, tail_buffer)) {
         return false;
     }
@@ -121,10 +123,11 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
     for (uint32_t track = 0; track < count; track++) {
         uint8_t bytes[BUILDER_ROW_SIZE];
         TrackRow row;
-        uint16_t values[5];
+        uint16_t values[6];
         if (!in_get(&rows, bytes, sizeof bytes) || !next_value(&album_artist, &values[0]) ||
             !next_value(&album, &values[1]) || !next_value(&genre, &values[2]) ||
-            !next_value(&title, &values[3]) || !next_value(&genre_key, &values[4])) {
+            !next_value(&title, &values[3]) || !next_value(&genre_key, &values[4]) ||
+            !next_value(&file, &values[5])) {
             return false;
         }
         builder_row_decode(bytes, &row);
@@ -135,7 +138,7 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
         builder_put16(tuple + 6, track);
         builder_put16(tuple + 8, values[2]);
         builder_put16(tuple + 10, row.year);
-        builder_put16(tuple + 12, values[3]);
+        builder_put16(tuple + 12, row.number == UINT8_MAX ? values[5] : values[3]);
         tuple[14] = row.disc;
         tuple[15] = row.number;
         builder_put16(tuple + 16, values[4]);
