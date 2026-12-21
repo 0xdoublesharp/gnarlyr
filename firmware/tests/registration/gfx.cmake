@@ -18,6 +18,8 @@ echo_add_unit_test(NAME test_font_pack
     LIBRARIES echo_gfx
 )
 echo_add_unit_test(NAME test_fonts SOURCES fonts/test_fonts.c LIBRARIES echo_fonts)
+echo_add_unit_test(NAME test_packed_fonts
+    SOURCES fonts/test_packed_fonts.c fonts/packed_fonts.c LIBRARIES echo_fonts)
 add_executable(art_codec_tool gfx/art_codec_tool.c)
 target_link_libraries(art_codec_tool PRIVATE echo_gfx echo_options)
 add_test(NAME art_codec_parity

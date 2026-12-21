@@ -11,6 +11,6 @@ extern const Font FONT_INTER_REGULAR_26;
 extern const Font FONT_INTER_SEMIBOLD_26;
 
 enum {
-    FONT_BOOT_BYTES = 4481
+    FONT_BOOT_BYTES = 5564
 };
 void fonts_prepare(void);

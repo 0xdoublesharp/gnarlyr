@@ -420,11 +420,11 @@ static void the_debug_glyph_arena_keeps_a_whole_screen_warm(void)
 {
     enum {
         SCREEN_GLYPHS = 45,
-        DEBUG_ARENA_BYTES = 0x6800 - 4481 - 512 - FONT_PACK_IMAGE_FACES * 8
+        DEBUG_ARENA_BYTES = 0x6800 - 5564 - 512 - FONT_PACK_IMAGE_FACES * 8
     };
     static uint32_t board_memory[DEBUG_ARENA_BYTES / 4];
     build_pack();
-    CHECK_EQUAL(53, font_pack_attach(READER, board_memory, sizeof board_memory));
+    CHECK_EQUAL(50, font_pack_attach(READER, board_memory, sizeof board_memory));
     for (uint32_t index = 0; index < SCREEN_GLYPHS; index++) {
         CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
     }

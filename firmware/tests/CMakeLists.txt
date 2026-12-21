@@ -138,7 +138,7 @@ set(ECHO_DEBUG_ONLY_APP_SOURCES
     debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
     screens/key_test_screen.c
 )
-set(ECHO_FONT_BOOT_BYTES 4481)
+set(ECHO_FONT_BOOT_BYTES 5564)
 
 function(echo_add_target_audit name release)
     set(ECHO_RELEASE ${release})
