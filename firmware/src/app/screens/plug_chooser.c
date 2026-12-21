@@ -85,14 +85,9 @@ const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
     return line->text;
 }
 
-static bool countdown_titled(const PlugChooser *chooser)
-{
-    return BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body;
-}
-
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
 {
-    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body && !countdown_titled(chooser)) {
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
         return chooser->countdown;
     }
     if (chooser->paused && chooser->screen.header_status == NULL) {
@@ -857,7 +852,7 @@ static Rect draw_note_below(const PlugChooser *chooser, Canvas *canvas, Rect art
     int taken = words.height + pad / 2;
     words.y = art.y + art.height - words.height;
     art.height = taken < art.height ? art.height - taken : 0;
-    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body && !countdown_titled(chooser)) {
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
         label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
                            (Label){words, note});
     } else {
@@ -918,8 +913,7 @@ static void draw(void *context, Canvas *canvas)
     canvas_fill_rect(canvas,
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
                      theme->colors.background);
-    const char *title = countdown_titled(chooser) ? chooser->countdown : chooser->config.title;
-    header_draw(canvas, theme, chooser->screen.untitled_header ? NULL : title);
+    header_draw(canvas, theme, chooser->screen.untitled_header ? NULL : chooser->config.title);
     draw_drain(chooser, canvas);
     draw_body(chooser, canvas);
     draw_rows(chooser, canvas);
