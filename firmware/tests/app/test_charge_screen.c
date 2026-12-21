@@ -174,30 +174,34 @@ static void the_hint_sits_inside_the_detail_band(ChargeScreenLayout layout, cons
     CHECK(layout.hint.y + layout.hint.height <= layout.detail.y + layout.detail.height);
 }
 
+static void layout_fits_without_overlap(const Theme *theme, int orientation)
+{
+    ChargeScreenLayout layout = charge_screen_art_layout(theme);
+    rect_fits(layout.header, theme);
+    rect_fits(layout.battery, theme);
+    rect_fits(layout.percent, theme);
+    rect_fits(layout.status, theme);
+    rect_fits(layout.detail, theme);
+    the_hint_sits_inside_the_detail_band(layout, theme);
+    CHECK(layout.battery.height >= 2 * font_line_height(theme->fonts.small));
+    CHECK(layout.header.y + layout.header.height <= layout.battery.y);
+    CHECK(layout.header.y + layout.header.height <= layout.percent.y);
+    CHECK(layout.percent.y + layout.percent.height <= layout.status.y);
+    CHECK(layout.status.y + layout.status.height <= layout.detail.y - theme->metrics.padding);
+    CHECK(layout.battery.y + layout.battery.height <= layout.detail.y - theme->metrics.padding);
+    if (orientation == ORIENTATION_LANDSCAPE) {
+        CHECK(layout.battery.x + layout.battery.width <= layout.percent.x);
+    } else {
+        CHECK(layout.battery.y + layout.battery.height <= layout.percent.y);
+    }
+}
+
 static void graphical_charge_layout_fits_all_six_variants_without_text_overlap(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = charge_theme(size, orientation);
-            ChargeScreenLayout layout = charge_screen_art_layout(&theme);
-            rect_fits(layout.header, &theme);
-            rect_fits(layout.battery, &theme);
-            rect_fits(layout.percent, &theme);
-            rect_fits(layout.status, &theme);
-            rect_fits(layout.detail, &theme);
-            the_hint_sits_inside_the_detail_band(layout, &theme);
-            CHECK(layout.battery.height >= 2 * font_line_height(theme.fonts.small));
-            CHECK(layout.header.y + layout.header.height <= layout.battery.y);
-            CHECK(layout.percent.y + layout.percent.height <= layout.status.y);
-            CHECK(layout.status.y + layout.status.height <=
-                  layout.detail.y - theme.metrics.padding);
-            CHECK(layout.battery.y + layout.battery.height <=
-                  layout.detail.y - theme.metrics.padding);
-            if (orientation == ORIENTATION_LANDSCAPE) {
-                CHECK(layout.battery.x + layout.battery.width <= layout.percent.x);
-            } else {
-                CHECK(layout.battery.y + layout.battery.height <= layout.percent.y);
-            }
+            layout_fits_without_overlap(&theme, orientation);
         }
     }
 }
@@ -867,6 +871,93 @@ static void no_state_label_is_cut_and_each_hint_line_wraps_balanced_in_every_bui
     i18n_detach();
 }
 
+static void measuring_trend_shows_whole_in_landscape(Theme *theme, bool computer)
+{
+    fake_hal_set_charging_host(computer);
+    charge_art_observe((HalBattery){.known = true, .usb_power = false}, 0);
+    HalBattery battery = {.known = true, .usb_power = true, .charging = true, .percent = 50};
+    Canvas canvas = charge_canvas(theme);
+    text_spy_reset();
+    charge_screen_draw_at(&canvas, theme, battery, 0);
+    char summary[TEST_PACK_TEXT_CAPACITY];
+    StringBuilder text = string_builder_make(summary, sizeof summary);
+    const char *args[] = {i18n_text(computer ? STR_CHARGE_COMPUTER : STR_CHARGE_CHARGER),
+                          i18n_text(STR_CHARGE_MEASURING)};
+    i18n_format(&text, STR_CHARGE_SUMMARY, args, 2);
+    CHECK(saw(summary));
+}
+
+static void check_rate_summary_whole(void)
+{
+    char rate[32];
+    StringBuilder value = string_builder_make(rate, sizeof rate);
+    i18n_format_counts(&value, STR_CHARGE_RATE, 18, 0);
+    char summary[TEST_PACK_TEXT_CAPACITY];
+    StringBuilder text = string_builder_make(summary, sizeof summary);
+    const char *args[] = {i18n_text(STR_CHARGE_CHARGER), rate};
+    i18n_format(&text, STR_CHARGE_SUMMARY, args, 2);
+    CHECK(saw(summary));
+}
+
+static void warmed_layout_and_rate_fit_without_overlap(Theme *theme, int orientation, int shot)
+{
+    fake_hal_set_charging_host(false);
+    charge_art_observe((HalBattery){.known = true, .usb_power = false}, 0);
+    HalBattery battery = {.known = true, .usb_power = true, .charging = true, .percent = 50};
+    for (uint32_t minute = 0; minute <= 20; minute++) {
+        battery.percent = (uint8_t)(50 + minute * 3 / 10);
+        charge_art_observe(battery, minute * 60000);
+    }
+    layout_fits_without_overlap(theme, orientation);
+    ChargeScreenLayout layout = charge_screen_art_layout(theme);
+    if (layout.hint.y > layout.detail.y) {
+        CHECK(layout.hint.y >= layout.detail.y + 2 * font_line_height(theme->fonts.small));
+    }
+    Canvas canvas = charge_canvas(theme);
+    text_spy_reset();
+    charge_screen_draw_at(&canvas, theme, battery, 20 * 60000);
+    screen_snapshot_write(&canvas, "charge-rate-lang", shot);
+    if (orientation == ORIENTATION_LANDSCAPE) {
+        check_rate_summary_whole();
+    }
+}
+
+static void check_language_layouts_and_trends(int language)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = charge_theme(size, orientation);
+            charge_art_observe((HalBattery){.known = true, .usb_power = false}, 0);
+            layout_fits_without_overlap(&theme, orientation);
+            if (orientation == ORIENTATION_LANDSCAPE) {
+                measuring_trend_shows_whole_in_landscape(&theme, false);
+                measuring_trend_shows_whole_in_landscape(&theme, true);
+            }
+            int shot = language * 10 + orientation * TEXT_SIZE_COUNT + size;
+            warmed_layout_and_rate_fit_without_overlap(&theme, orientation, shot);
+        }
+    }
+}
+
+static void charge_layout_and_trend_fit_all_built_in_languages_and_variants(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    int language = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        uint32_t size = test_pack_load(strchr(entry, '=') + 1, pack, sizeof pack);
+        CHECK(size > 0);
+        i18n_detach();
+        CHECK(i18n_attach(pack, size));
+        uint32_t segment = test_pack_segment_of(STR_CHARGE_TO_FULL);
+        CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+        check_language_layouts_and_trends(language++);
+    }
+    fake_hal_set_charging_host(false);
+    charge_art_observe((HalBattery){.known = true, .usb_power = false}, 0);
+    i18n_detach();
+}
+
 int main(void)
 {
     fake_hal_reset();
@@ -886,6 +977,7 @@ int main(void)
         TEST_CASE(every_state_label_keeps_its_sign_only_where_both_fit_in_every_built_in_language),
         TEST_CASE(
             no_state_label_is_cut_and_each_hint_line_wraps_balanced_in_every_built_in_language),
+        TEST_CASE(charge_layout_and_trend_fit_all_built_in_languages_and_variants),
         TEST_CASE(an_unknown_battery_has_no_invented_percent_or_voltage),
         TEST_CASE(usb_power_does_not_mean_the_battery_is_full),
         TEST_CASE(an_unknown_battery_is_never_reported_full),
