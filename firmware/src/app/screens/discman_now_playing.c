@@ -81,12 +81,6 @@ static Rect hub_of(Rect disc)
                   HUB_SIZE, HUB_SIZE};
 }
 
-static Rect inset(Rect area, int margin)
-{
-    return (Rect){area.x + margin, area.y + margin, area.width - 2 * margin,
-                  area.height - 2 * margin};
-}
-
 static void circle(Canvas *canvas, Rect area, Color top, Color bottom)
 {
     int radius = area.width / 2;
@@ -106,8 +100,8 @@ static void rotor(Canvas *canvas, const Theme *theme, Rect area, uint32_t phase)
             canvas, center, (Point){center.x + dx, center.y + dy},
             neon_art_ink(theme, spoke == 0 ? theme->colors.accent_alt : COLOR_RGB(232, 242, 239)));
     }
-    circle(canvas, inset(area, 13), COLOR_RGB(54, 72, 78), COLOR_RGB(98, 121, 132));
-    circle(canvas, inset(area, 17), theme->colors.background, theme->colors.background);
+    circle(canvas, rect_inset(area, 13), COLOR_RGB(54, 72, 78), COLOR_RGB(98, 121, 132));
+    circle(canvas, rect_inset(area, 17), theme->colors.background, theme->colors.background);
 }
 
 static void label(Canvas *canvas, const Font *font, Color ink, Rect area, const char *text)
@@ -122,9 +116,9 @@ static void draw_disc(const NowPlayingScreen *screen, Canvas *canvas, Rect area,
     }
     const Theme *theme = screen->config.theme;
     circle(canvas, area, COLOR_RGB(74, 99, 113), COLOR_RGB(38, 55, 62));
-    circle(canvas, inset(area, 2), COLOR_RGB(232, 244, 244), COLOR_RGB(119, 158, 169));
-    circle(canvas, inset(area, 8), COLOR_RGB(202, 218, 229), COLOR_RGB(174, 216, 201));
-    circle(canvas, inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
+    circle(canvas, rect_inset(area, 2), COLOR_RGB(232, 244, 244), COLOR_RGB(119, 158, 169));
+    circle(canvas, rect_inset(area, 8), COLOR_RGB(202, 218, 229), COLOR_RGB(174, 216, 201));
+    circle(canvas, rect_inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
     int x = area.x + area.width / 5;
     int width = area.width * 3 / 5;
     int height = font_line_height(theme->fonts.small);
@@ -219,7 +213,7 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
     }
     const Theme *theme = screen->config.theme;
     canvas_fill_rect(canvas, area, theme->colors.background);
-    area = inset(area, theme->metrics.padding);
+    area = rect_inset(area, theme->metrics.padding);
     char first[3], total[3], track[32];
     two_digits(first, disc.track_number);
     two_digits(total, disc.track_count);
@@ -258,7 +252,7 @@ static void draw_motion(void *context, Canvas *canvas)
     const Theme *theme = screen->config.theme;
     Rect area = layout_of(theme).disc;
     Rect hub = hub_of(area);
-    circle(canvas, inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
+    circle(canvas, rect_inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
     rotor(canvas, theme, hub, screen->reel_frame);
 }
 

@@ -44,18 +44,13 @@ static ScopeTrails *trails(void)
     return &playing_work_styles()->neon.scope;
 }
 
-static Rect inset(Rect area, int by)
-{
-    return (Rect){area.x + by, area.y + by, area.width - 2 * by, area.height - 2 * by};
-}
-
 Rect scope_now_playing_face(const Theme *theme)
 {
     Rect stage = meter_now_playing_layout(theme).stage;
     int width = stage.width < stage.height * 2 ? stage.width : stage.height * 2;
     stage.x += (stage.width - width) / 2;
     stage.width = width;
-    return inset(stage, SCOPE_BEZEL);
+    return rect_inset(stage, SCOPE_BEZEL);
 }
 
 static ScopeArt art_of(const Theme *theme)
@@ -220,7 +215,7 @@ static void draw_face(void *context, Canvas *canvas)
     const ScopeArt *art = context;
     graticule(art, canvas);
     if (art->trails != NULL) {
-        Canvas clipped = canvas_clipped(canvas, inset(art->face, 1));
+        Canvas clipped = canvas_clipped(canvas, rect_inset(art->face, 1));
         trails_draw(art, &clipped);
     }
 }
@@ -229,7 +224,7 @@ void scope_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
 {
     const Theme *theme = screen->config.theme;
     ScopeArt art = art_of(theme);
-    Rect tube = inset(art.face, -SCOPE_BEZEL);
+    Rect tube = rect_inset(art.face, -SCOPE_BEZEL);
     neon_art_round(canvas, tube, SCOPE_ROUND, (NeonFill){art.surround, art.surround});
     draw_face(&art, canvas);
 }

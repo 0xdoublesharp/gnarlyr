@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "device/clock_governor.h"
+#include "device/clock_regs.h"
 #include "device/core1_control.h"
 #include "device/core1_pace.h"
 #include "idle.h"
@@ -12,7 +13,6 @@
 #define IDLE_LIMIT 0x80000000u
 #define SYSTICK_ENABLE_INTERRUPT_CORE_CLOCK 0x7u
 #define SYSTICK_COUNTED (1u << 16)
-#define CRU_CLOCK_SELECT 0x40180014u
 #define CORE1_DIVIDER_WRITE 0x70000000u
 #define CORE1_DIVIDER_SHIFT 12
 
@@ -206,6 +206,13 @@ static void zero_bss(void)
     for (uint32_t *word = &core1_bss_start; word < &core1_bss_end; word++) {
         *word = 0;
     }
+}
+
+int abs(int value);
+
+int abs(int value)
+{
+    return value < 0 ? -value : value;
 }
 
 void core1_reset(void)

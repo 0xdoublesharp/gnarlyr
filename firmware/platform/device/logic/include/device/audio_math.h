@@ -26,6 +26,4 @@ static inline uint32_t i2s_clock_register(uint32_t divider)
     return divider << I2S_DIVIDER_SHIFT | I2S_FRAME_BITS;
 }
 
-int64_t fixed_cosine(int64_t angle);
-int64_t fixed_sine(int64_t angle);
 void tone_fill(int16_t *samples, int count, int16_t amplitude);

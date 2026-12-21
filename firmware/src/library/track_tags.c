@@ -4,6 +4,7 @@
 
 #include "codec/qoa.h"
 #include "core/seam.h"
+#include "core/utf8.h"
 #include "library/cjk_tables.h"
 #include "tags_internal.h"
 
@@ -62,13 +63,12 @@ bool tag_read(const TagReader *reader, uint32_t offset, void *buffer, uint32_t l
 
 uint16_t tag_le16(const uint8_t *bytes)
 {
-    return (uint16_t)(bytes[0] | bytes[1] << 8);
+    return (uint16_t)bytes_le16(bytes);
 }
 
 uint32_t tag_le32(const uint8_t *bytes)
 {
-    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 |
-           (uint32_t)bytes[3] << 24;
+    return bytes_le32(bytes);
 }
 
 uint64_t tag_le64(const uint8_t *bytes)
@@ -108,15 +108,6 @@ void tag_mark_present(TagReader *reader, TagField field)
     reader->present[field] = true;
 }
 
-static bool is_space(uint32_t code_point)
-{
-    return code_point == ' ' || (code_point >= 0x09 && code_point <= 0x0D) ||
-           (code_point >= 0x1C && code_point <= 0x1F) || code_point == 0x85 || code_point == 0xA0 ||
-           code_point == 0x1680 || (code_point >= 0x2000 && code_point <= 0x200A) ||
-           code_point == 0x2028 || code_point == 0x2029 || code_point == 0x202F ||
-           code_point == 0x205F || code_point == 0x3000;
-}
-
 typedef struct TextBuilder {
     char *text;
     uint32_t length;
@@ -124,25 +115,14 @@ typedef struct TextBuilder {
     bool started;
 } TextBuilder;
 
-static uint32_t utf8_size(uint32_t code_point)
-{
-    if (code_point < 0x80) {
-        return 1;
-    }
-    if (code_point < 0x800) {
-        return 2;
-    }
-    return code_point < 0x10000 ? 3 : 4;
-}
-
 static void put_code_point(TextBuilder *builder, uint32_t code_point)
 {
     static const uint8_t LEADS[5] = {0, 0x00, 0xC0, 0xE0, 0xF0};
-    if (code_point == 0 || (!builder->started && is_space(code_point))) {
+    if (code_point == 0 || (!builder->started && utf8_is_space(code_point))) {
         return;
     }
-    bool space = is_space(code_point);
-    uint32_t size = utf8_size(code_point);
+    bool space = utf8_is_space(code_point);
+    uint32_t size = utf8_code_point_length(code_point);
     if (builder->length + size >= TRACK_TAG_TEXT_CAPACITY) {
         return;
     }

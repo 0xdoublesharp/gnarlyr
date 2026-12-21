@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "app_screens.h"
+#include "core/hash.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "gfx/font.h"
@@ -17,8 +18,7 @@
 
 enum {
     ABOUT_NOTICE_BYTES = 128,
-    ABOUT_VALUE_LINES = 3,
-    FIT_PRIME = 16777619u
+    ABOUT_VALUE_LINES = 3
 };
 
 static const uint32_t *notice_names;
@@ -43,15 +43,15 @@ static int value_room(const ListView *list, int index, int width)
 static uint32_t mix_text(uint32_t key, const char *text)
 {
     for (; *text != '\0'; text++) {
-        key = (key ^ (uint8_t)*text) * FIT_PRIME;
+        key = hash_mix_byte(key, (uint8_t)*text);
     }
-    return key * FIT_PRIME;
+    return hash_mix_byte(key, 0);
 }
 
 static uint32_t fit_key(const Theme *theme, const char *label, const char *detail, int width)
 {
     uint32_t key = (uint32_t)width ^ (uint32_t)(uintptr_t)theme->fonts.body ^
-                   (uint32_t)(uintptr_t)theme->fonts.title * FIT_PRIME;
+                   (uint32_t)(uintptr_t)theme->fonts.title * HASH_PRIME;
     key = mix_text(mix_text(key ^ (uint32_t)theme_is_portrait(theme), label), detail);
     return key | 1u;
 }

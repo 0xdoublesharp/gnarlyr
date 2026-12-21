@@ -1,5 +1,6 @@
 #include "library/playlist_reader.h"
 
+#include "core/utf8.h"
 #include "library/cjk_tables.h"
 
 enum {
@@ -159,15 +160,6 @@ static bool is_line_break(uint32_t code_point, bool utf8)
                     code_point == PARAGRAPH_SEPARATOR);
 }
 
-static bool is_space(uint32_t code_point)
-{
-    return code_point == ' ' || (code_point >= 0x09 && code_point <= 0x0D) ||
-           (code_point >= 0x1C && code_point <= 0x1F) || code_point == 0x85 || code_point == 0xA0 ||
-           code_point == 0x1680 || (code_point >= 0x2000 && code_point <= 0x200A) ||
-           code_point == 0x2028 || code_point == 0x2029 || code_point == 0x202F ||
-           code_point == 0x205F || code_point == 0x3000;
-}
-
 typedef struct Line {
     char *text;
     uint32_t capacity;
@@ -181,7 +173,7 @@ static void put(Line *line, uint32_t code_point)
         code_point = REPLACEMENT;
     }
     uint8_t bytes[4];
-    uint32_t size = code_point < 0x80 ? 1 : code_point < 0x800 ? 2 : code_point < 0x10000 ? 3 : 4;
+    uint32_t size = utf8_code_point_length(code_point);
     uint32_t value = code_point;
     for (uint32_t index = size - 1; index > 0; index--) {
         bytes[index] = (uint8_t)(0x80 | (value & 0x3F));
@@ -189,13 +181,13 @@ static void put(Line *line, uint32_t code_point)
     }
     static const uint8_t LEADS[5] = {0, 0x00, 0xC0, 0xE0, 0xF0};
     bytes[0] = (uint8_t)(LEADS[size] | value);
-    if (line->length + size >= line->capacity || (line->length == 0 && is_space(code_point))) {
+    if (line->length + size >= line->capacity || (line->length == 0 && utf8_is_space(code_point))) {
         return;
     }
     for (uint32_t index = 0; index < size; index++) {
         line->text[line->length++] = (char)bytes[index];
     }
-    if (!is_space(code_point)) {
+    if (!utf8_is_space(code_point)) {
         line->content_end = line->length;
     }
 }

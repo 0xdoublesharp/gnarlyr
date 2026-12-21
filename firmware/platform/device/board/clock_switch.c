@@ -3,6 +3,7 @@
 
 #include "board.h"
 #include "core/seam.h"
+#include "device/clock_regs.h"
 #include "device/core1_pace.h"
 #include "device/pll.h"
 #include "dmac.h"
@@ -17,9 +18,7 @@ void board_clock_lower_for_playback(void);
 #define PLL_CON1 (CRU_BASE + 0x04u)
 #define PLL_CON2 (CRU_BASE + 0x08u)
 #define CRU_MODE (CRU_BASE + 0x10u)
-#define CRU_CLOCK_SELECT (CRU_BASE + 0x14u)
 #define CRU_PCLK_SELECT (CRU_BASE + 0x18u)
-#define GRF_SPEED (GRF_BASE + 0xC4u)
 
 #define CON1_PREPARE 0x80008000u
 #define CON1_POWER_DOWN 0x40004000u
@@ -34,8 +33,6 @@ void board_clock_lower_for_playback(void);
 #define MODE_ON_PLL 0x1u
 #define SYSTEM_CLOCK_SELECT_MASK 0x0FFF0000u
 #define PCLK_UNDIVIDED 0x03000000u
-#define CORE_SPEED_SLOW 0x30400000u
-#define BUS_SPEED_SLOW 0xC0000000u
 #define CORE_DIVIDER_FIELD 0x00070000u
 
 enum {

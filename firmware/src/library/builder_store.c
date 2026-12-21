@@ -1,28 +1,26 @@
 #include <stddef.h>
 
 #include "builder_internal.h"
+#include "core/bytes.h"
 
 uint16_t builder_get16(const uint8_t *bytes)
 {
-    return (uint16_t)(bytes[0] | bytes[1] << 8);
+    return (uint16_t)bytes_le16(bytes);
 }
 
 uint32_t builder_get32(const uint8_t *bytes)
 {
-    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 |
-           (uint32_t)bytes[3] << 24;
+    return bytes_le32(bytes);
 }
 
 void builder_put16(uint8_t *bytes, uint32_t value)
 {
-    bytes[0] = (uint8_t)value;
-    bytes[1] = (uint8_t)(value >> 8);
+    bytes_put_le16(bytes, value);
 }
 
 void builder_put32(uint8_t *bytes, uint32_t value)
 {
-    builder_put16(bytes, value & 0xFFFF);
-    builder_put16(bytes + 2, value >> 16);
+    bytes_put_le32(bytes, value);
 }
 
 uint32_t builder_text_length(const char *text)
@@ -456,4 +454,50 @@ uint16_t *builder_load_column(BuilderState *state, Region column, uint32_t count
         return NULL;
     }
     return values;
+}
+
+bool tail_open(BuilderState *state, Tail *tail, uint8_t *buffer)
+{
+    Store *store = &state->store;
+    if (store->end > store->io.size) {
+        store->failed = true;
+        return false;
+    }
+    tail->start = store->end;
+    out_open(&tail->out, store, (Region){.offset = store->end, .size = store->io.size - store->end},
+             buffer, BUILDER_STREAM_BUFFER);
+    return true;
+}
+
+bool tail_close(BuilderState *state, Tail *tail, Region *written)
+{
+    if (!out_close(&tail->out)) {
+        return false;
+    }
+    *written = (Region){.offset = tail->start, .size = tail->out.written};
+    state->store.end = (tail->start + tail->out.written + 3) & ~3u;
+    return true;
+}
+
+bool stream_open(BuilderState *state, Stream *stream, Region region)
+{
+    uint8_t *buffer = arena_take(&state->arena, BUILDER_STREAM_BUFFER);
+    stream->record = arena_take(&state->arena, BUILDER_MAX_RECORD);
+    if (buffer == NULL || stream->record == NULL) {
+        return false;
+    }
+    in_open(&stream->in, &state->store, region.offset, region.offset + region.size, buffer,
+            BUILDER_STREAM_BUFFER);
+    stream->live = false;
+    return true;
+}
+
+bool stream_pull(Stream *stream)
+{
+    if (in_done(&stream->in)) {
+        stream->live = false;
+        return true;
+    }
+    stream->live = in_record(&stream->in, stream->record);
+    return stream->live;
 }

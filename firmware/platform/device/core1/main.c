@@ -1,6 +1,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "accel_bus.h"
 #include "codec/flac.h"
 #include "core1_region.h"
 #include "device/core1_control.h"
@@ -75,24 +76,10 @@ static FlacInfo shared_info(void)
     };
 }
 
-static uint32_t accel_read(void *context, uint32_t address)
-{
-    (void)context;
-    return register_read(address);
-}
-
-static void accel_write(void *context, uint32_t address, uint32_t value)
-{
-    (void)context;
-    register_write(address, value);
-}
-
-static const AccelBus ACCEL_BUS = {accel_read, accel_write, NULL};
-
 static void run_accel_test(void)
 {
     int32_t *scratch = (int32_t *)(uintptr_t)CORE1_STREAM_SAMPLES;
-    AccelTest test = flac_accel_self_test(&ACCEL_BUS, scratch, CORE1_STREAM_SAMPLES);
+    AccelTest test = flac_accel_self_test(&CORE1_ACCEL_BUS, scratch, CORE1_STREAM_SAMPLES);
     uint32_t status = (test.narrow_ok ? CORE1_ACCEL_NARROW : 0u) |
                       (test.wide_ok ? CORE1_ACCEL_WIDE : 0u) |
                       (test.timed_out ? CORE1_ACCEL_TIMED_OUT : 0u);
@@ -104,7 +91,7 @@ static void run_accel_test(void)
     }
     AccelBlock block = flac_accel_timing_block(scratch);
     uint32_t start = register_read(SYSTICK_CURRENT);
-    bool done = flac_accel_restore(&ACCEL_BUS, CORE1_STREAM_SAMPLES, block.samples,
+    bool done = flac_accel_restore(&CORE1_ACCEL_BUS, CORE1_STREAM_SAMPLES, block.samples,
                                    block.coefficients, block.order, block.shift);
     register_write(CORE1_SHARED_ACCEL_HARDWARE_TICKS, done ? ticks_since(start) : 0u);
     block = flac_accel_timing_block(scratch);
@@ -118,8 +105,8 @@ static void use_accelerator(uint32_t classes)
     if ((classes & (CORE1_ACCEL_NARROW | CORE1_ACCEL_WIDE)) == 0) {
         return;
     }
-    flac_accel_start(&ACCEL_BUS);
-    accel_hook = (AccelHook){.bus = &ACCEL_BUS,
+    flac_accel_start(&CORE1_ACCEL_BUS);
+    accel_hook = (AccelHook){.bus = &CORE1_ACCEL_BUS,
                              .narrow = (classes & CORE1_ACCEL_NARROW) != 0,
                              .wide = (classes & CORE1_ACCEL_WIDE) != 0};
     flac_set_lpc_hook(&decoder.flac, flac_accel_hook(&accel_hook));
@@ -178,10 +165,7 @@ void core1_main(void)
     if (command == CORE1_COMMAND_ACCEL) {
         run_accel_test();
     }
-    register_write(CORE1_SHARED_READY, CORE1_READY_MAGIC);
-    __asm__ volatile("dsb" ::: "memory");
-    register_write(CORE1_MAILBOX_B2A_COMMAND, CORE1_READY_COMMAND);
-    register_write(CORE1_MAILBOX_B2A_DATA, 0);
+    core1_signal_ready();
     if (command == CORE1_COMMAND_STREAM) {
         start_flac_stream();
     } else if (command == CORE1_COMMAND_QOA_STREAM) {

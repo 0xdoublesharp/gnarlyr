@@ -83,182 +83,82 @@ target_link_options(echo_core1 PRIVATE
     -T${ECHO_CORE1_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1.map
 )
-add_executable(echo_core1_mp3
-    core1/mp3_main.c
-    core1/startup.c
-    core1/no_heap.c
-    board/libc.c
+function(echo_add_core1_codec name)
+    cmake_parse_arguments(ARG "" "LINKER_SCRIPT;OUTPUT_VAR" "SOURCES;LIBRARIES;LINK_OPTIONS" ${ARGN})
+    set(target echo_core1_${name})
+    set(script ${CMAKE_CURRENT_SOURCE_DIR}/core1/${ARG_LINKER_SCRIPT})
+    set(binary ${CMAKE_CURRENT_BINARY_DIR}/core1_${name}.bin)
+    add_executable(${target}
+        ${ARG_SOURCES}
+        core1/startup.c
+        board/libc.c
+    )
+    set_target_properties(${target} PROPERTIES
+        SUFFIX .elf
+        LINK_DEPENDS ${script}
+    )
+    target_include_directories(${target} PRIVATE board)
+    target_link_libraries(${target} PRIVATE echo_device_logic ${ARG_LIBRARIES} echo_options gcc)
+    target_link_options(${target} PRIVATE
+        ${ARG_LINK_OPTIONS}
+        -T${script}
+        -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${target}.map
+    )
+    add_custom_command(
+        OUTPUT ${binary}
+        COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:${target}> core1_${name}.bin
+        DEPENDS ${target}
+        WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
+        VERBATIM
+    )
+    set(${ARG_OUTPUT_VAR} ${binary} PARENT_SCOPE)
+endfunction()
+echo_add_core1_codec(mp3
+    SOURCES core1/mp3_main.c core1/no_heap.c
+    LINKER_SCRIPT core1_mp3.ld
+    LIBRARIES echo_libmad
+    LINK_OPTIONS -fno-lto
+    OUTPUT_VAR ECHO_CORE1_MP3_BINARY
 )
-set(ECHO_CORE1_MP3_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_mp3.ld)
-set_target_properties(echo_core1_mp3 PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_MP3_LINKER_SCRIPT}
+echo_add_core1_codec(m4a
+    SOURCES core1/m4a_main.c core1/heap.c
+    LINKER_SCRIPT core1_m4a.ld
+    LIBRARIES echo_faad echo_codec
+    LINK_OPTIONS -flto -O2
+    OUTPUT_VAR ECHO_CORE1_M4A_BINARY
 )
-target_include_directories(echo_core1_mp3 PRIVATE board)
-target_link_libraries(echo_core1_mp3 PRIVATE echo_device_logic echo_libmad echo_options gcc)
-target_link_options(echo_core1_mp3 PRIVATE
-    -fno-lto
-    -T${ECHO_CORE1_MP3_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_mp3.map
+echo_add_core1_codec(vorbis
+    SOURCES core1/vorbis_main.c
+    LINKER_SCRIPT core1_vorbis.ld
+    LIBRARIES echo_tremor
+    LINK_OPTIONS -fno-lto
+    OUTPUT_VAR ECHO_CORE1_VORBIS_BINARY
 )
-set(ECHO_CORE1_MP3_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_mp3.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_MP3_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_mp3> core1_mp3.bin
-    DEPENDS echo_core1_mp3
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
+echo_add_core1_codec(opus
+    SOURCES core1/opus_main.c
+    LINKER_SCRIPT core1_opus.ld
+    LIBRARIES echo_opus
+    LINK_OPTIONS -flto -O2
+    OUTPUT_VAR ECHO_CORE1_OPUS_BINARY
 )
-add_executable(echo_core1_m4a
-    core1/m4a_main.c
-    core1/startup.c
-    core1/heap.c
-    board/libc.c
+echo_add_core1_codec(dsd
+    SOURCES core1/dsd_main.c
+    LINKER_SCRIPT core1_dsd.ld
+    LINK_OPTIONS -fno-lto
+    OUTPUT_VAR ECHO_CORE1_DSD_BINARY
 )
-set(ECHO_CORE1_M4A_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_m4a.ld)
-set_target_properties(echo_core1_m4a PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_M4A_LINKER_SCRIPT}
+echo_add_core1_codec(ape
+    SOURCES core1/ape_main.c
+    LINKER_SCRIPT core1_ape.ld
+    LINK_OPTIONS -fno-lto
+    OUTPUT_VAR ECHO_CORE1_APE_BINARY
 )
-target_include_directories(echo_core1_m4a PRIVATE board)
-target_link_libraries(echo_core1_m4a PRIVATE echo_device_logic echo_faad echo_codec echo_options gcc)
-target_link_options(echo_core1_m4a PRIVATE
-    -flto -O2
-    -T${ECHO_CORE1_M4A_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_m4a.map
-)
-set(ECHO_CORE1_M4A_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_m4a.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_M4A_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_m4a> core1_m4a.bin
-    DEPENDS echo_core1_m4a
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
-)
-add_executable(echo_core1_vorbis
-    core1/vorbis_main.c
-    core1/startup.c
-    board/libc.c
-)
-set(ECHO_CORE1_VORBIS_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_vorbis.ld)
-set_target_properties(echo_core1_vorbis PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_VORBIS_LINKER_SCRIPT}
-)
-target_include_directories(echo_core1_vorbis PRIVATE board)
-target_link_libraries(echo_core1_vorbis PRIVATE echo_device_logic echo_tremor echo_options gcc)
-target_link_options(echo_core1_vorbis PRIVATE
-    -fno-lto
-    -T${ECHO_CORE1_VORBIS_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_vorbis.map
-)
-set(ECHO_CORE1_VORBIS_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_vorbis.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_VORBIS_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_vorbis> core1_vorbis.bin
-    DEPENDS echo_core1_vorbis
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
-)
-add_executable(echo_core1_opus
-    core1/opus_main.c
-    core1/startup.c
-    board/libc.c
-)
-set(ECHO_CORE1_OPUS_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_opus.ld)
-set_target_properties(echo_core1_opus PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_OPUS_LINKER_SCRIPT}
-)
-target_include_directories(echo_core1_opus PRIVATE board)
-target_link_libraries(echo_core1_opus PRIVATE echo_device_logic echo_opus echo_options gcc)
-target_link_options(echo_core1_opus PRIVATE
-    -flto -O2
-    -T${ECHO_CORE1_OPUS_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_opus.map
-)
-set(ECHO_CORE1_OPUS_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_opus.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_OPUS_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_opus> core1_opus.bin
-    DEPENDS echo_core1_opus
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
-)
-add_executable(echo_core1_dsd
-    core1/dsd_main.c
-    core1/startup.c
-    board/libc.c
-)
-set(ECHO_CORE1_DSD_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_dsd.ld)
-set_target_properties(echo_core1_dsd PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_DSD_LINKER_SCRIPT}
-)
-target_include_directories(echo_core1_dsd PRIVATE board)
-target_link_libraries(echo_core1_dsd PRIVATE echo_device_logic echo_options gcc)
-target_link_options(echo_core1_dsd PRIVATE
-    -fno-lto
-    -T${ECHO_CORE1_DSD_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_dsd.map
-)
-set(ECHO_CORE1_DSD_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_dsd.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_DSD_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_dsd> core1_dsd.bin
-    DEPENDS echo_core1_dsd
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
-)
-add_executable(echo_core1_ape
-    core1/ape_main.c
-    core1/startup.c
-    board/libc.c
-)
-set(ECHO_CORE1_APE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_ape.ld)
-set_target_properties(echo_core1_ape PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_APE_LINKER_SCRIPT}
-)
-target_include_directories(echo_core1_ape PRIVATE board)
-target_link_libraries(echo_core1_ape PRIVATE echo_device_logic echo_options gcc)
-target_link_options(echo_core1_ape PRIVATE
-    -fno-lto
-    -T${ECHO_CORE1_APE_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_ape.map
-)
-set(ECHO_CORE1_APE_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_ape.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_APE_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_ape> core1_ape.bin
-    DEPENDS echo_core1_ape
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
-)
-add_executable(echo_core1_wma
-    core1/wma_main.c
-    core1/startup.c
-    board/libc.c
-)
-set(ECHO_CORE1_WMA_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/core1/core1_wma.ld)
-set_target_properties(echo_core1_wma PROPERTIES
-    SUFFIX .elf
-    LINK_DEPENDS ${ECHO_CORE1_WMA_LINKER_SCRIPT}
-)
-target_include_directories(echo_core1_wma PRIVATE board)
-target_link_libraries(echo_core1_wma PRIVATE echo_device_logic echo_wma echo_options gcc)
-target_link_options(echo_core1_wma PRIVATE
-    -fno-lto
-    -T${ECHO_CORE1_WMA_LINKER_SCRIPT}
-    -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1_wma.map
-)
-set(ECHO_CORE1_WMA_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1_wma.bin)
-add_custom_command(
-    OUTPUT ${ECHO_CORE1_WMA_BINARY}
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:echo_core1_wma> core1_wma.bin
-    DEPENDS echo_core1_wma
-    WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
-    VERBATIM
+echo_add_core1_codec(wma
+    SOURCES core1/wma_main.c
+    LINKER_SCRIPT core1_wma.ld
+    LIBRARIES echo_wma
+    LINK_OPTIONS -fno-lto
+    OUTPUT_VAR ECHO_CORE1_WMA_BINARY
 )
 set(ECHO_CORE1_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1.bin)
 add_custom_command(
@@ -785,7 +685,6 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
     ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_shape.c
-    ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_trig.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/equalizer_design.c
     ${PROJECT_SOURCE_DIR}/src/app/debug_requests.c
     ${PROJECT_SOURCE_DIR}/src/app/debug_steps.c

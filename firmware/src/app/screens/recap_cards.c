@@ -443,11 +443,6 @@ static int line_of(const Font *font)
     return font_line_height(font);
 }
 
-static Rect inset(Rect area, int by)
-{
-    return (Rect){area.x + by, area.y + by, area.width - 2 * by, area.height - 2 * by};
-}
-
 static void draw_aligned(Pane pane, TextStyle style, Rect area, const char *text, int align)
 {
     int width = text_width(style.font, text);
@@ -575,7 +570,7 @@ static void draw_title_card(ListeningScreen *screen, Pane pane)
 {
     const Theme *theme = pane.theme;
     int hint = line_of(theme->fonts.small);
-    Rect inner = inset(pane.area, theme->metrics.padding);
+    Rect inner = rect_inset(pane.area, theme->metrics.padding);
     inner.height -= hint;
     bool portrait = theme_is_portrait(theme);
     Rect figure = portrait ? (Rect){inner.x, inner.y, inner.width, inner.height / 2}
@@ -669,7 +664,7 @@ static void draw_cover(Pane pane, Rect area, uint8_t index)
         return;
     }
     canvas_fill_rect(pane.canvas, area, tile_color(theme));
-    icon_draw(pane.canvas, ICON_ALBUM, inset(area, area.width / 4),
+    icon_draw(pane.canvas, ICON_ALBUM, rect_inset(area, area.width / 4),
               (IconInk){theme->colors.text_secondary, theme->colors.accent});
 }
 
@@ -818,7 +813,7 @@ static void draw_sound_card(Pane pane)
                                     found->output_ms[LISTENING_OUTPUT_BALANCED],
                                 found->output_ms[LISTENING_OUTPUT_BLUETOOTH],
                                 found->output_ms[LISTENING_OUTPUT_USB_DAC]};
-    Rect area = inset(pane.area, pane.theme->metrics.padding);
+    Rect area = rect_inset(pane.area, pane.theme->metrics.padding);
     bool portrait = theme_is_portrait(pane.theme);
     Rect first = portrait ? (Rect){area.x, area.y, area.width, (area.height - GAP) / 2}
                           : (Rect){area.x, area.y, (area.width - 2 * GAP) / 2, area.height};
@@ -862,7 +857,7 @@ static void draw_card(ListeningScreen *screen, Pane pane, uint8_t card)
 {
     Rect body = card_body(pane.area);
     Pane inner = {pane.canvas, pane.theme, body};
-    Pane padded = {pane.canvas, pane.theme, inset(body, pane.theme->metrics.padding)};
+    Pane padded = {pane.canvas, pane.theme, rect_inset(body, pane.theme->metrics.padding)};
     padded.area.y -= pane.theme->metrics.padding / 2;
     padded.area.height += pane.theme->metrics.padding / 2;
     if (card == CARD_TITLE) {

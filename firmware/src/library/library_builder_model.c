@@ -3,7 +3,7 @@
 #include "builder_internal.h"
 
 enum {
-    STREAM_BUFFER = 4096,
+    STREAM_BUFFER = BUILDER_STREAM_BUFFER,
     COLUMN_BUFFER = 1024,
     ALBUM_TUPLE = 18,
     ALBUM_PRE = 16,
@@ -17,34 +17,6 @@ enum {
     KIND_CHILD = 0,
     KIND_TRACK = 1
 };
-
-typedef struct Tail {
-    Out out;
-    uint32_t start;
-} Tail;
-
-static bool open_tail(BuilderState *state, Tail *tail, uint8_t *buffer)
-{
-    Store *store = &state->store;
-    if (store->end > store->io.size) {
-        store->failed = true;
-        return false;
-    }
-    tail->start = store->end;
-    out_open(&tail->out, store, (Region){.offset = store->end, .size = store->io.size - store->end},
-             buffer, STREAM_BUFFER);
-    return true;
-}
-
-static bool close_tail(BuilderState *state, Tail *tail, Region *written)
-{
-    if (!out_close(&tail->out)) {
-        return false;
-    }
-    *written = (Region){.offset = tail->start, .size = tail->out.written};
-    state->store.end = (tail->start + tail->out.written + 3) & ~3u;
-    return true;
-}
 
 static int compare_u16(const uint8_t *left, const uint8_t *right, uint32_t offset)
 {
@@ -140,7 +112,7 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
         !open_column(state, &genre, prepared->genre_spelling, count) ||
         !open_column(state, &genre_key, prepared->columns[BUILDER_GENRE], count) ||
         !open_column(state, &title, prepared->album_titles, count) ||
-        !open_tail(state, &tail, tail_buffer)) {
+        !tail_open(state, &tail, tail_buffer)) {
         return false;
     }
     In rows;
@@ -171,38 +143,9 @@ static bool emit_album_tuples(BuilderState *state, Prepared *prepared, Region *i
             return false;
         }
     }
-    bool closed = close_tail(state, &tail, input);
+    bool closed = tail_close(state, &tail, input);
     state->arena.used = mark;
     return closed;
-}
-
-typedef struct Stream {
-    In in;
-    uint8_t *record;
-    bool live;
-} Stream;
-
-static bool open_stream(BuilderState *state, Stream *stream, Region region)
-{
-    uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
-    stream->record = arena_take(&state->arena, BUILDER_MAX_RECORD);
-    if (buffer == NULL || stream->record == NULL) {
-        return false;
-    }
-    in_open(&stream->in, &state->store, region.offset, region.offset + region.size, buffer,
-            STREAM_BUFFER);
-    stream->live = false;
-    return true;
-}
-
-static bool pull(Stream *stream)
-{
-    if (in_done(&stream->in)) {
-        stream->live = false;
-        return true;
-    }
-    stream->live = in_record(&stream->in, stream->record);
-    return stream->live;
 }
 
 static bool album_genres(BuilderState *state, Region sorted, uint16_t *genre_of_album,
@@ -211,7 +154,7 @@ static bool album_genres(BuilderState *state, Region sorted, uint16_t *genre_of_
     uint32_t mark = state->arena.used;
     Stream stream;
     uint8_t *previous = arena_take(&state->arena, ALBUM_TUPLE);
-    if (previous == NULL || !open_stream(state, &stream, sorted) || !pull(&stream)) {
+    if (previous == NULL || !stream_open(state, &stream, sorted) || !stream_pull(&stream)) {
         return false;
     }
     uint32_t album = 0;
@@ -230,7 +173,7 @@ static bool album_genres(BuilderState *state, Region sorted, uint16_t *genre_of_
             while (stream.live && by_album_key(previous, stream.record, NULL) == 0 &&
                    builder_get16(stream.record + 8) == genre) {
                 occurrences++;
-                if (!pull(&stream)) {
+                if (!stream_pull(&stream)) {
                     return false;
                 }
             }
@@ -254,8 +197,8 @@ static bool write_album_rows(BuilderState *state, Region sorted, const uint16_t 
     Stream stream;
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *previous = arena_take(&state->arena, ALBUM_TUPLE);
-    if (buffer == NULL || previous == NULL || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (buffer == NULL || previous == NULL || !stream_open(state, &stream, sorted) ||
+        !stream_pull(&stream)) {
         return false;
     }
     Out out;
@@ -274,7 +217,7 @@ static bool write_album_rows(BuilderState *state, Region sorted, const uint16_t 
                 year = candidate;
             }
             count++;
-            if (!pull(&stream)) {
+            if (!stream_pull(&stream)) {
                 return false;
             }
         }
@@ -301,13 +244,13 @@ static bool write_members(BuilderState *state, Region sorted, Region members)
     uint32_t mark = state->arena.used;
     Stream stream;
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
-    if (buffer == NULL || !open_stream(state, &stream, sorted) || !pull(&stream)) {
+    if (buffer == NULL || !stream_open(state, &stream, sorted) || !stream_pull(&stream)) {
         return false;
     }
     Out out;
     out_open(&out, &state->store, members, buffer, STREAM_BUFFER);
     while (stream.live) {
-        if (!out_put(&out, stream.record + 6, 2) || !pull(&stream)) {
+        if (!out_put(&out, stream.record + 6, 2) || !stream_pull(&stream)) {
             return false;
         }
     }
@@ -381,7 +324,7 @@ static bool order_albums(BuilderState *state, const AlbumPhase *albums, uint16_t
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *pre_buffer = arena_take(&state->arena, STREAM_BUFFER);
     Tail tail;
-    if (buffer == NULL || pre_buffer == NULL || !open_tail(state, &tail, buffer)) {
+    if (buffer == NULL || pre_buffer == NULL || !tail_open(state, &tail, buffer)) {
         return false;
     }
     In pre;
@@ -404,19 +347,19 @@ static bool order_albums(BuilderState *state, const AlbumPhase *albums, uint16_t
     }
     Region input;
     Region sorted;
-    if (!close_tail(state, &tail, &input)) {
+    if (!tail_close(state, &tail, &input)) {
         return false;
     }
     state->arena.used = arena_mark;
     Stream stream;
-    if (!sort_with(state, input, by_album_order, &sorted) || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (!sort_with(state, input, by_album_order, &sorted) || !stream_open(state, &stream, sorted) ||
+        !stream_pull(&stream)) {
         return false;
     }
     uint32_t position = 0;
     while (stream.live) {
         album_at[position++] = builder_get16(stream.record + 8);
-        if (!pull(&stream)) {
+        if (!stream_pull(&stream)) {
             return false;
         }
     }
@@ -578,7 +521,7 @@ static bool emit_group_tuples(BuilderState *state, const Shared *shared, const u
 {
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
     Tail tail;
-    if (buffer == NULL || !open_tail(state, &tail, buffer)) {
+    if (buffer == NULL || !tail_open(state, &tail, buffer)) {
         return false;
     }
     for (uint32_t position = 0; position < state->track_count; position++) {
@@ -593,7 +536,7 @@ static bool emit_group_tuples(BuilderState *state, const Shared *shared, const u
             return false;
         }
     }
-    return close_tail(state, &tail, input);
+    return tail_close(state, &tail, input);
 }
 
 static bool write_group_links(BuilderState *state, Region sorted, GroupTable *table)
@@ -601,8 +544,8 @@ static bool write_group_links(BuilderState *state, Region sorted, GroupTable *ta
     Stream stream;
     uint8_t *link_buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *group_buffer = arena_take(&state->arena, STREAM_BUFFER);
-    if (link_buffer == NULL || group_buffer == NULL || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (link_buffer == NULL || group_buffer == NULL || !stream_open(state, &stream, sorted) ||
+        !stream_pull(&stream)) {
         return false;
     }
     Out links;
@@ -624,7 +567,7 @@ static bool write_group_links(BuilderState *state, Region sorted, GroupTable *ta
                 total++;
                 last_album = album;
             }
-            if (!pull(&stream)) {
+            if (!stream_pull(&stream)) {
                 return false;
             }
         }
@@ -684,7 +627,7 @@ static bool emit_folder_paths(BuilderState *state, Prepared *prepared, const uin
 {
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
     Tail tail;
-    if (buffer == NULL || !open_tail(state, &tail, buffer)) {
+    if (buffer == NULL || !tail_open(state, &tail, buffer)) {
         return false;
     }
     for (uint32_t node = 0; node < state->folder_count; node++) {
@@ -708,7 +651,7 @@ static bool emit_folder_paths(BuilderState *state, Prepared *prepared, const uin
             return false;
         }
     }
-    return close_tail(state, &tail, input);
+    return tail_close(state, &tail, input);
 }
 
 typedef struct FolderPhase {
@@ -732,8 +675,8 @@ static bool number_folders(BuilderState *state, Prepared *prepared, FolderPhase 
     }
     state->arena.used = arena_mark;
     Stream stream;
-    if (!sort_with(state, input, by_rank_path, &sorted) || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (!sort_with(state, input, by_rank_path, &sorted) || !stream_open(state, &stream, sorted) ||
+        !stream_pull(&stream)) {
         return false;
     }
     uint32_t position = 0;
@@ -741,7 +684,7 @@ static bool number_folders(BuilderState *state, Prepared *prepared, FolderPhase 
         uint32_t node = builder_get16(stream.record + 2);
         phase->new_index[node] = (uint16_t)position;
         phase->node_at[position++] = (uint16_t)node;
-        if (!pull(&stream)) {
+        if (!stream_pull(&stream)) {
             return false;
         }
     }
@@ -831,7 +774,7 @@ static bool emit_folder_links(BuilderState *state, Prepared *prepared, const uin
     uint16_t *files =
         builder_load_column(state, prepared->columns[BUILDER_FILE], state->track_count);
     Tail tail;
-    if (buffer == NULL || files == NULL || !open_tail(state, &tail, buffer)) {
+    if (buffer == NULL || files == NULL || !tail_open(state, &tail, buffer)) {
         return false;
     }
     for (uint32_t node = 1; node < state->folder_count; node++) {
@@ -866,7 +809,7 @@ static bool emit_folder_links(BuilderState *state, Prepared *prepared, const uin
             return false;
         }
     }
-    return close_tail(state, &tail, input);
+    return tail_close(state, &tail, input);
 }
 
 static bool write_folder_rows(BuilderState *state, Prepared *prepared, const FolderPhase *phase,
@@ -875,8 +818,8 @@ static bool write_folder_rows(BuilderState *state, Prepared *prepared, const Fol
     Stream stream;
     uint8_t *link_buffer = arena_take(&state->arena, STREAM_BUFFER);
     uint8_t *row_buffer = arena_take(&state->arena, STREAM_BUFFER);
-    if (link_buffer == NULL || row_buffer == NULL || !open_stream(state, &stream, sorted) ||
-        !pull(&stream)) {
+    if (link_buffer == NULL || row_buffer == NULL || !stream_open(state, &stream, sorted) ||
+        !stream_pull(&stream)) {
         return false;
     }
     Out links;
@@ -892,7 +835,7 @@ static bool write_folder_rows(BuilderState *state, Prepared *prepared, const Fol
             builder_put16(value, builder_get16(stream.record + 10));
             tracks += stream.record[4] == KIND_TRACK;
             total++;
-            if (!out_put(&links, value, sizeof value) || !pull(&stream)) {
+            if (!out_put(&links, value, sizeof value) || !stream_pull(&stream)) {
                 return false;
             }
         }
@@ -980,7 +923,7 @@ static bool build_title_order(BuilderState *state, Prepared *prepared, const uin
     uint16_t *artists = builder_load_column(state, prepared->columns[BUILDER_ARTIST], count);
     uint8_t *buffer = arena_take(&state->arena, STREAM_BUFFER);
     Tail tail;
-    if (titles == NULL || artists == NULL || buffer == NULL || !open_tail(state, &tail, buffer)) {
+    if (titles == NULL || artists == NULL || buffer == NULL || !tail_open(state, &tail, buffer)) {
         return false;
     }
     for (uint32_t position = 0; position < count; position++) {
@@ -996,7 +939,7 @@ static bool build_title_order(BuilderState *state, Prepared *prepared, const uin
     }
     Region input;
     Region sorted;
-    if (!close_tail(state, &tail, &input)) {
+    if (!tail_close(state, &tail, &input)) {
         return false;
     }
     uint32_t sort_mark = state->arena.used;
@@ -1006,13 +949,13 @@ static bool build_title_order(BuilderState *state, Prepared *prepared, const uin
     state->arena.used = sort_mark;
     Stream stream;
     uint8_t *out_buffer = arena_take(&state->arena, STREAM_BUFFER);
-    if (out_buffer == NULL || !open_stream(state, &stream, sorted) || !pull(&stream)) {
+    if (out_buffer == NULL || !stream_open(state, &stream, sorted) || !stream_pull(&stream)) {
         return false;
     }
     Out out;
     out_open(&out, &state->store, prepared->title_order, out_buffer, STREAM_BUFFER);
     while (stream.live) {
-        if (!out_put(&out, stream.record + 6, 2) || !pull(&stream)) {
+        if (!out_put(&out, stream.record + 6, 2) || !stream_pull(&stream)) {
             return false;
         }
     }

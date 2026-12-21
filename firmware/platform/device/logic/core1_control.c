@@ -1,5 +1,6 @@
 #include "device/core1_control.h"
 #include "core/seam.h"
+#include "device/clock_regs.h"
 
 #include <stdbool.h>
 
@@ -13,8 +14,6 @@
 #define CRU_RESETS_10 0x401800C4u
 #define CRU_RESETS_20 0x401800C8u
 #define CRU_RESETS_30 0x401800CCu
-#define CRU_CLOCK_SELECT 0x40180014u
-#define GRF_SPEED 0x500100C4u
 #define MAILBOX_A2B_STATUS 0x40110004u
 #define MAILBOX_B2A_ENABLE 0x40110028u
 #define MAILBOX_B2A_STATUS 0x4011002Cu
@@ -23,8 +22,6 @@
 #define CORE1_HOLD 0x00040004u
 #define CORE1_RUN 0x00040000u
 #define CORE1_CLOCK_SELECT 0xF7000000u
-#define BUS_SPEED_SLOW 0xC0000000u
-#define BUS_SPEED_FAST 0xC000C000u
 
 enum {
     MAX_CORE1_MHZ = 100,

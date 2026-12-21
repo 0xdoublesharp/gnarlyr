@@ -2,40 +2,18 @@
 
 #include <stddef.h>
 
-#define CRU_GATES_3 0x4018008Cu
-#define HIFIACC_GATE (1u << 9)
-#define ACCEL_CONTROL (FLAC_ACCEL_BASE + 0x04u)
-#define ACCEL_STATUS (FLAC_ACCEL_BASE + 0x08u)
-#define ACCEL_JOB (FLAC_ACCEL_BASE + 0x0Cu)
+#include "hifi_accel_regs.h"
+
 #define ACCEL_LPC (FLAC_ACCEL_BASE + 0x28u)
-#define ACCEL_INPUT (FLAC_ACCEL_BASE + 0x40u)
-#define ACCEL_OUTPUT (FLAC_ACCEL_BASE + 0xA0u)
 #define ACCEL_COEFFICIENTS 0x01069000u
-#define CONTROL_RUN (1u << 15)
-#define STATUS_DONE (1u << 15)
 #define JOB_ALAC (3u << 29)
-#define JOB_START 3u
-#define DMAC_RAW_TFR (FLAC_ACCEL_DMAC + 0x2C0u)
-#define DMAC_CLEAR_TFR (FLAC_ACCEL_DMAC + 0x338u)
-#define DMAC_CLEAR_ERROR (FLAC_ACCEL_DMAC + 0x358u)
-#define DMAC_CONFIG (FLAC_ACCEL_DMAC + 0x398u)
-#define DMAC_ENABLE (FLAC_ACCEL_DMAC + 0x3A0u)
 #define DMA_LINK_ENABLE (3u << 27)
 
 enum {
-    JOB_LENGTH_SHIFT = 15,
     ORDER_SHIFT = 16,
     QUANT_SHIFT = 8,
     SAMPLE_BITS_SHIFT = 24,
-    POLL_LIMIT = 400000,
-    MAX_JOB_WORDS = 8191,
-    INPUT_CHANNEL = 1,
-    OUTPUT_CHANNEL = 0,
-    BOTH_CHANNELS = 3,
-    INPUT_ON = 0x202,
-    OUTPUT_ON = 0x101,
-    BOTH_OFF = 0x300,
-    CHANNEL_STRIDE = 0x58
+    MAX_JOB_WORDS = 8191
 };
 
 static void write(const AccelBus *bus, uint32_t address, uint32_t value)
@@ -46,13 +24,6 @@ static void write(const AccelBus *bus, uint32_t address, uint32_t value)
 static uint32_t read(const AccelBus *bus, uint32_t address)
 {
     return bus->read(bus->context, address);
-}
-
-static bool hifiacc_clock_available(const AccelBus *bus)
-{
-    write(bus, CRU_GATES_3, HIFIACC_GATE << 16);
-    write(bus, CRU_GATES_3, HIFIACC_GATE);
-    return (read(bus, CRU_GATES_3) & HIFIACC_GATE) == 0;
 }
 
 static uint32_t dma_address(const void *buffer)
@@ -67,10 +38,11 @@ static void describe_dma(AlacAccelLink *links, uint32_t address, uint32_t count,
         count -= length;
         bool more = count != 0 && index + 1 < ALAC_ACCEL_DMA_LINKS;
         links[index] = (AlacAccelLink){
-            .source = input ? address : ACCEL_OUTPUT,
-            .destination = input ? ACCEL_INPUT : address,
+            .source = input ? address : HIFI_ACCEL_OUTPUT,
+            .destination = input ? HIFI_ACCEL_INPUT : address,
             .next = more ? dma_address(&links[index + 1]) : 0,
-            .control = (input ? 0x02109125u : 0x00A09425u) | (more ? DMA_LINK_ENABLE : 0),
+            .control = (input ? HIFI_DMAC_INPUT_CTL_LOW : HIFI_DMAC_OUTPUT_CTL_LOW) |
+                       (more ? DMA_LINK_ENABLE : 0),
             .length = length,
         };
         address += length * sizeof(int32_t);
@@ -79,32 +51,34 @@ static void describe_dma(AlacAccelLink *links, uint32_t address, uint32_t count,
 
 static void program_dma(const AccelBus *bus, const AlacAccelLink *links, uint32_t channel)
 {
-    uint32_t base = FLAC_ACCEL_DMAC + channel * CHANNEL_STRIDE;
-    bool input = channel == INPUT_CHANNEL;
-    write(bus, base + 0x00u, links->source);
-    write(bus, base + 0x08u, links->destination);
-    write(bus, base + 0x10u, links->next != 0 ? dma_address(links) : 0);
-    write(bus, base + 0x18u, links->control);
-    write(bus, base + 0x1Cu, links->length);
-    write(bus, base + 0x40u, input ? 0x800u : 0x400u);
-    write(bus, base + 0x44u, input ? 0x807u : 7u);
+    uint32_t base = FLAC_ACCEL_DMAC + channel * HIFI_DMAC_CHANNEL_STRIDE;
+    bool input = channel == HIFI_DMAC_INPUT_CHANNEL;
+    write(bus, base + HIFI_DMAC_SAR, links->source);
+    write(bus, base + HIFI_DMAC_DAR, links->destination);
+    write(bus, base + HIFI_DMAC_LLP, links->next != 0 ? dma_address(links) : 0);
+    write(bus, base + HIFI_DMAC_CTL_LOW, links->control);
+    write(bus, base + HIFI_DMAC_CTL_HIGH, links->length);
+    write(bus, base + HIFI_DMAC_CFG_LOW,
+          input ? HIFI_DMAC_INPUT_CFG_LOW : HIFI_DMAC_OUTPUT_CFG_LOW);
+    write(bus, base + HIFI_DMAC_CFG_HIGH,
+          input ? HIFI_DMAC_INPUT_CFG_HIGH : HIFI_DMAC_OUTPUT_CFG_HIGH);
 }
 
 static void prepare_dma(AlacAccel *accel, const int32_t *samples, uint32_t count)
 {
     describe_dma(accel->input_dma, dma_address(samples), count, true);
     describe_dma(accel->output_dma, dma_address(accel->output.samples), count, false);
-    program_dma(accel->bus, accel->input_dma, INPUT_CHANNEL);
-    program_dma(accel->bus, accel->output_dma, OUTPUT_CHANNEL);
-    write(accel->bus, DMAC_CONFIG, 1);
+    program_dma(accel->bus, accel->input_dma, HIFI_DMAC_INPUT_CHANNEL);
+    program_dma(accel->bus, accel->output_dma, HIFI_DMAC_OUTPUT_CHANNEL);
+    write(accel->bus, HIFI_DMAC_CONFIG, 1);
     __atomic_thread_fence(__ATOMIC_RELEASE);
 }
 
 static uint32_t prepare_lpc(const AccelBus *bus, AlacLpcJob job)
 {
-    uint32_t command = JOB_ALAC | (job.count << JOB_LENGTH_SHIFT);
-    write(bus, ACCEL_JOB, command);
-    write(bus, ACCEL_CONTROL, read(bus, ACCEL_CONTROL) | CONTROL_RUN);
+    uint32_t command = JOB_ALAC | (job.count << HIFI_JOB_LENGTH_SHIFT);
+    write(bus, HIFI_ACCEL_JOB, command);
+    write(bus, HIFI_ACCEL_CONTROL, read(bus, HIFI_ACCEL_CONTROL) | HIFI_CONTROL_RUN);
     write(bus, ACCEL_LPC,
           (uint32_t)job.sample_bits << SAMPLE_BITS_SHIFT | (uint32_t)job.order << ORDER_SHIFT |
               (uint32_t)job.quant << QUANT_SHIFT);
@@ -116,8 +90,9 @@ static uint32_t prepare_lpc(const AccelBus *bus, AlacLpcJob job)
 
 static bool wait_for_output(const AccelBus *bus)
 {
-    for (uint32_t poll = 0; poll < POLL_LIMIT; poll++) {
-        if ((read(bus, DMAC_RAW_TFR) & 1u) != 0 && (read(bus, ACCEL_STATUS) & STATUS_DONE) != 0) {
+    for (uint32_t poll = 0; poll < HIFI_POLL_LIMIT; poll++) {
+        if ((read(bus, HIFI_DMAC_RAW_TFR) & 1u) != 0 &&
+            (read(bus, HIFI_ACCEL_STATUS) & HIFI_STATUS_DONE) != 0) {
             return true;
         }
     }
@@ -127,20 +102,20 @@ static bool wait_for_output(const AccelBus *bus)
 static bool run_job(AlacAccel *accel, const int32_t *samples, AlacLpcJob job)
 {
     const AccelBus *bus = accel->bus;
-    for (uint32_t reg = DMAC_CLEAR_TFR; reg <= DMAC_CLEAR_ERROR; reg += 8) {
-        write(bus, reg, BOTH_CHANNELS);
+    for (uint32_t reg = HIFI_DMAC_CLEAR_TFR; reg <= HIFI_DMAC_CLEAR_ERROR; reg += 8) {
+        write(bus, reg, HIFI_DMAC_BOTH_CHANNELS);
     }
     uint32_t command = prepare_lpc(bus, job);
     prepare_dma(accel, samples, job.count);
-    write(bus, ACCEL_JOB, command | JOB_START);
-    write(bus, DMAC_ENABLE, INPUT_ON);
-    write(bus, DMAC_ENABLE, OUTPUT_ON);
+    write(bus, HIFI_ACCEL_JOB, command | HIFI_JOB_START);
+    write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_INPUT_ON);
+    write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_OUTPUT_ON);
     bool done = wait_for_output(bus);
     if (!done) {
-        write(bus, DMAC_ENABLE, BOTH_OFF);
+        write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_BOTH_OFF);
     }
-    write(bus, ACCEL_CONTROL, read(bus, ACCEL_CONTROL) & ~CONTROL_RUN);
-    write(bus, ACCEL_JOB, 0);
+    write(bus, HIFI_ACCEL_CONTROL, read(bus, HIFI_ACCEL_CONTROL) & ~HIFI_CONTROL_RUN);
+    write(bus, HIFI_ACCEL_JOB, 0);
     if (!done) {
         flac_accel_start(bus);
     }
@@ -203,7 +178,7 @@ static bool adaptation_test(AlacAccel *accel, int32_t *input, AlacLpcJob job, in
 void alac_accel_start(AlacAccel *accel, const AccelBus *bus, int32_t *input, int32_t *output)
 {
     *accel = (AlacAccel){.bus = bus, .output = {output, ALAC_MAX_FRAME_SAMPLES}};
-    if (hifiacc_clock_available(bus)) {
+    if (hifi_accel_clock_available(bus)) {
         flac_accel_start(bus);
         AlacLpcJob narrow = {.count = 10, .order = 4, .quant = 5, .sample_bits = 16};
         AlacLpcJob wide = {
