@@ -54,7 +54,7 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
             NowPlayingFrame frame = now_playing_frame(&theme, true);
             CHECK(rect_is_empty(rect_intersection(layout.reels[0], layout.reels[1])));
             if (BOARD_COMPACT_DISPLAY) {
-                if (BOARD_OPEN_REEL || orientation != ORIENTATION_LANDSCAPE) {
+                if (BOARD_OPEN_REEL || orientation_is_portrait((Orientation)orientation)) {
                     CHECK(layout.body.y >= theme.metrics.header_height);
                     if (!BOARD_OPEN_REEL) {
                         CHECK(layout.reels[0].width >= 50);
@@ -80,7 +80,7 @@ static void labels_and_reels_fit_all_sizes_and_orientations(void)
                 continue;
             }
             CHECK(layout.body.width > 160);
-            if (orientation == ORIENTATION_LANDSCAPE) {
+            if (!orientation_is_portrait((Orientation)orientation)) {
                 Rect metadata = cassette_landscape_metadata(layout.body);
                 CHECK(rect_is_empty(rect_intersection(metadata, layout.window)));
                 CHECK(rect_is_empty(rect_intersection(metadata, layout.label)));
@@ -147,7 +147,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Canvas canvas = start_view(orientation, size);
-            CHECK_EQUAL(!BOARD_OPEN_REEL && orientation == ORIENTATION_LANDSCAPE,
+            CHECK_EQUAL(!BOARD_OPEN_REEL && !orientation_is_portrait((Orientation)orientation),
                         screen.screen.full_screen);
             canvas_clear(&canvas, theme.colors.background);
             cassette_now_playing_draw(&screen, &canvas);
@@ -159,7 +159,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
             cassette_now_playing_draw(&screen, &canvas);
             CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
             if (BOARD_OPEN_REEL ||
-                (BOARD_COMPACT_DISPLAY && orientation != ORIENTATION_LANDSCAPE)) {
+                (BOARD_COMPACT_DISPLAY && orientation_is_portrait((Orientation)orientation))) {
                 CHECK(rect_is_empty(label_art));
                 CHECK(memcmp(before, pixels, sizeof pixels) == 0);
                 continue;
@@ -171,7 +171,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
                 CHECK(inside(layout.body, label_art.x + 159, label_art.y + 47));
                 CHECK(rect_is_empty(rect_intersection(label_art, layout.window)));
             } else {
-                int expected_x = orientation == ORIENTATION_LANDSCAPE
+                int expected_x = !orientation_is_portrait((Orientation)orientation)
                                      ? layout.body.x + layout.body.width - 24 - label_art.width
                                      : layout.body.x + (layout.body.width - label_art.width) / 2;
                 CHECK_EQUAL(expected_x, label_art.x);

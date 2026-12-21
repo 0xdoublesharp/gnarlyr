@@ -199,6 +199,7 @@ STR_SIZE_SMALL = Klein
 STR_SIZE_MEDIUM = Normaal
 STR_SIZE_LARGE = Groot
 STR_LANDSCAPE = Liggend
+STR_LANDSCAPE_FLIPPED = Liggend, omgekeerd
 STR_PORTRAIT = Staand
 STR_PORTRAIT_FLIPPED = Staand, omgekeerd
 STR_GAIN_LOW = Laag

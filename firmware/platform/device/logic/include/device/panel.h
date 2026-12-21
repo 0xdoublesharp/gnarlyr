@@ -18,6 +18,7 @@ typedef enum PanelRotation {
     PANEL_LANDSCAPE,
     PANEL_PORTRAIT,
     PANEL_PORTRAIT_FLIPPED,
+    PANEL_LANDSCAPE_FLIPPED,
     PANEL_ROTATION_COUNT
 } PanelRotation;
 

@@ -25,11 +25,11 @@ enum {
 };
 
 static const uint8_t MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {
-    PANEL_ECHO_MADCTL, PORTRAIT_BASE ^ PANEL_MADCTL_MIRROR_Y,
-    PORTRAIT_BASE ^ PANEL_MADCTL_MIRROR_X};
+    PANEL_ECHO_MADCTL, PORTRAIT_BASE ^ PANEL_MADCTL_MIRROR_Y, PORTRAIT_BASE ^ PANEL_MADCTL_MIRROR_X,
+    PANEL_ECHO_MADCTL ^ (PANEL_MADCTL_MIRROR_X | PANEL_MADCTL_MIRROR_Y)};
 
-static const uint8_t MINI_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0xC0, 0x00};
-static const uint8_t NEO_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0x00, 0xC0};
+static const uint8_t MINI_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0xC0, 0x00, 0xA0};
+static const uint8_t NEO_MEMORY_ACCESS_FOR[PANEL_ROTATION_COUNT] = {0x60, 0x00, 0xC0, 0xA0};
 
 static const uint8_t NEO_ST7789V_STEPS[] = {
     0x11, 0,    0x36, 1,    0x60, 0x3A, 1,    0x05, 0x21, 0,        0xB2, 5,    0x05, 0x05,
@@ -141,9 +141,9 @@ CORE_COLD void panel_set_rotation(const PanelBus *bus, PanelRotation rotation)
 
 static void begin_write(const PanelBus *bus, PanelWindow window, int offset)
 {
-    bool landscape = window.rotation == PANEL_LANDSCAPE;
-    int column = window.x + (landscape ? 0 : offset);
-    int row = window.y + (landscape ? offset : 0);
+    bool portrait = window.rotation == PANEL_PORTRAIT || window.rotation == PANEL_PORTRAIT_FLIPPED;
+    int column = window.x + (portrait ? offset : 0);
+    int row = window.y + (portrait ? 0 : offset);
     send_range(bus, COMMAND_COLUMNS, column, column + window.width - 1);
     send_range(bus, COMMAND_ROWS, row, row + window.height - 1);
     bus->command(bus->context, COMMAND_WRITE);

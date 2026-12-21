@@ -118,7 +118,7 @@ void hal_display_write(int x, int y, int width, int height, const uint16_t *pixe
 
 void hal_display_set_rotation(HalDisplayRotation rotation)
 {
-    bool portrait = rotation != HAL_DISPLAY_LANDSCAPE;
+    bool portrait = rotation == HAL_DISPLAY_PORTRAIT || rotation == HAL_DISPLAY_PORTRAIT_FLIPPED;
     display.width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
     display.height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
     SDL_memset(display.panel, 0, sizeof display.panel);

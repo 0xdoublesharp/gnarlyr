@@ -346,7 +346,7 @@ static void compact_reclaims_space_and_keeps_the_combined_battery(void)
             default_theme_set_status_bar(&theme, true);
             CHECK(theme.metrics.header_height < height);
             CHECK(theme_visible_rows(&theme) >= rows);
-            if (orientation != ORIENTATION_LANDSCAPE && size == TEXT_SIZE_LARGE) {
+            if (orientation_is_portrait((Orientation)orientation) && size == TEXT_SIZE_LARGE) {
                 CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, theme_visible_rows(&theme) > rows);
             }
             CHECK(theme.metrics.row_height >= font_line_height(theme.fonts.body));
@@ -662,7 +662,7 @@ static void adjacent_status_texts_stand_a_full_padding_apart(void)
                 Rect position = status_bar_item_area(&theme, &state, STATUS_BAR_POSITION);
                 Rect clock = status_bar_item_area(&theme, &state, STATUS_BAR_CLOCK);
                 Rect percent = status_bar_item_area(&theme, &state, STATUS_BAR_PERCENT);
-                bool landscape = orientation == ORIENTATION_LANDSCAPE;
+                bool landscape = !orientation_is_portrait((Orientation)orientation);
                 CHECK(!landscape || (items & STATUS_BAR_POSITION) != 0);
                 CHECK(!landscape || compact != 0 || (items & STATUS_BAR_PERCENT) != 0);
                 if ((items & STATUS_BAR_POSITION) != 0 && (items & STATUS_BAR_CLOCK) != 0) {
@@ -687,7 +687,7 @@ static void the_leading_items_stand_two_paddings_from_the_title(void)
                 Rect title = status_bar_title_area(&theme, &state);
                 Rect volume = status_bar_item_area(&theme, &state, STATUS_BAR_VOLUME);
                 bool shown = (status_bar_items(&theme, &state) & STATUS_BAR_VOLUME) != 0;
-                CHECK(shown || orientation != ORIENTATION_LANDSCAPE);
+                CHECK(shown || orientation_is_portrait((Orientation)orientation));
                 CHECK(!shown ||
                       volume.x >= title.x + state.title_width + 2 * theme.metrics.padding);
             }

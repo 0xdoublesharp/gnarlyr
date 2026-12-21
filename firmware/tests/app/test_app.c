@@ -3202,6 +3202,8 @@ static void orientation_previews_and_back_restores_the_display_rotation(void)
     start_app_with_library();
     open_setting(SETTINGS_ORIENTATION_INDEX);
     tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(HAL_DISPLAY_LANDSCAPE_FLIPPED, fake_hal_display_rotation());
+    tap(KEY_VOLUME_UP);
     CHECK_EQUAL(HAL_DISPLAY_PORTRAIT, fake_hal_display_rotation());
     SettingsStore store;
     settings_store_load(&store);
@@ -3209,7 +3211,7 @@ static void orientation_previews_and_back_restores_the_display_rotation(void)
     tap(KEY_BACK);
     CHECK_EQUAL(HAL_DISPLAY_LANDSCAPE, fake_hal_display_rotation());
     tap(KEY_PLAY);
-    tap(KEY_VOLUME_UP);
+    move_down(orientation_row(ORIENTATION_PORTRAIT));
     tap(KEY_PLAY);
     settings_store_load(&store);
     CHECK_EQUAL(ORIENTATION_PORTRAIT, store.settings.orientation);
@@ -3387,7 +3389,7 @@ static void choose_orientation(Orientation orientation)
 {
     open_setting(SETTINGS_ORIENTATION_INDEX);
     CHECK(title_is("Orientation"));
-    move_down((int)orientation);
+    move_down(orientation_row(orientation));
     tap(KEY_PLAY);
     CHECK(title_is("Display & text"));
     wait_ms(SLIDE_DURATION_MS);
@@ -3442,7 +3444,12 @@ static void choosing_landscape_again_turns_the_screen_back(void)
     choose_orientation(ORIENTATION_PORTRAIT);
     tap(KEY_PLAY);
     CHECK(title_is("Orientation"));
+#if BOARD_INPUT_HAS_WHEEL
+    move_up(orientation_row(ORIENTATION_PORTRAIT));
+#else
     tap(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
+#endif
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     step();
@@ -3512,6 +3519,48 @@ static void in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction(voi
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK(title_is("Text size"));
+}
+
+static void the_flipped_landscape_turns_the_panel_and_is_saved(void)
+{
+    start_app_with_library();
+    choose_orientation(ORIENTATION_LANDSCAPE_FLIPPED);
+    CHECK_EQUAL(HAL_DISPLAY_LANDSCAPE_FLIPPED, fake_hal_display_rotation());
+    CHECK(fake_hal_pixel(HAL_DISPLAY_LONG_SIDE - 1, 2) != 0);
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK_EQUAL(ORIENTATION_LANDSCAPE_FLIPPED, settings.orientation);
+    restart_app();
+    settle();
+    CHECK_EQUAL(HAL_DISPLAY_LANDSCAPE_FLIPPED, fake_hal_display_rotation());
+}
+
+static void in_the_flipped_landscape_the_right_volume_key_still_moves_down_the_list(void)
+{
+    start_app_with_library();
+    choose_orientation(ORIENTATION_LANDSCAPE_FLIPPED);
+#if BOARD_INPUT_HAS_WHEEL
+    move_down(1);
+#else
+    tap(KEY_VOLUME_DOWN);
+#endif
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing style"));
+}
+
+static void in_the_flipped_landscape_the_right_volume_key_is_louder_on_now_playing(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS);
+    choose_orientation(ORIENTATION_LANDSCAPE_FLIPPED);
+    tap(KEY_MENU);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Now Playing"));
+    uint8_t volume = fake_hal_audio_volume();
+    tap(BOARD_INPUT_HAS_WHEEL ? KEY_VOLUME_UP : KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
 }
 
 static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
@@ -11384,7 +11433,7 @@ static Color header_capture[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
 
 static void capture_panel(const char *name, int variant)
 {
-    bool portrait = fake_hal_display_rotation() != HAL_DISPLAY_LANDSCAPE;
+    bool portrait = orientation_is_portrait((Orientation)fake_hal_display_rotation());
     int width = portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
     int height = portrait ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
     for (int y = 0; y < height; y++) {
@@ -12255,6 +12304,9 @@ int main(void)
         TEST_CASE(portrait_lists_put_their_title_on_the_one_header_line_after_the_logo),
         TEST_CASE(in_portrait_the_volume_down_key_moves_down_the_list),
         TEST_CASE(in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction),
+        TEST_CASE(the_flipped_landscape_turns_the_panel_and_is_saved),
+        TEST_CASE(in_the_flipped_landscape_the_right_volume_key_still_moves_down_the_list),
+        TEST_CASE(in_the_flipped_landscape_the_right_volume_key_is_louder_on_now_playing),
         TEST_CASE(a_key_held_across_the_turn_keeps_the_direction_it_started_with),
         TEST_CASE(home_puts_the_album_art_above_the_menu_in_portrait),
         TEST_CASE(now_playing_centres_the_cover_under_the_status_row_in_portrait),

@@ -213,6 +213,7 @@ STR_SIZE_SMALL = Mały
 STR_SIZE_MEDIUM = Średni
 STR_SIZE_LARGE = Duży
 STR_LANDSCAPE = Pozioma
+STR_LANDSCAPE_FLIPPED = Pozioma, odwrócona
 STR_PORTRAIT = Pionowa
 STR_PORTRAIT_FLIPPED = Pionowa, odwrócona
 STR_GAIN_LOW = Niskie

@@ -464,7 +464,9 @@ void fake_hal_queue_transition(Key key, bool pressed, uint32_t time_ms)
 
 static int panel_width(void)
 {
-    return fake.rotation == HAL_DISPLAY_LANDSCAPE ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
+    bool portrait =
+        fake.rotation == HAL_DISPLAY_PORTRAIT || fake.rotation == HAL_DISPLAY_PORTRAIT_FLIPPED;
+    return portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
 }
 
 uint16_t fake_hal_pixel(int x, int y)

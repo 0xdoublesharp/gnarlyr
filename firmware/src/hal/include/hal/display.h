@@ -15,7 +15,8 @@ enum {
 typedef enum HalDisplayRotation {
     HAL_DISPLAY_LANDSCAPE,
     HAL_DISPLAY_PORTRAIT,
-    HAL_DISPLAY_PORTRAIT_FLIPPED
+    HAL_DISPLAY_PORTRAIT_FLIPPED,
+    HAL_DISPLAY_LANDSCAPE_FLIPPED
 } HalDisplayRotation;
 
 void hal_display_set_rotation(HalDisplayRotation rotation);

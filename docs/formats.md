@@ -27,7 +27,7 @@ Binary layouts shared by the firmware, host tools, and Gnarlyr Companion. Every 
 | 19–23 | Language code (`[A-Za-z0-9-]`, zero-padded; all zero = image default) | |
 | 24 | Text size | `0–2` |
 | 25 | Reserved (written `0`, ignored on read) | |
-| 26 | Orientation | `0–2` |
+| 26 | Orientation | `0–3` (landscape, portrait, portrait flipped, landscape flipped) |
 | 27 | Theme | `0–4` |
 | 28–37 | Ten graphic EQ gains, half-decibels + 20 | `0–40` |
 | 38–53 | Extension block `E0–E15` (below) | |

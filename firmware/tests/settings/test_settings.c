@@ -351,6 +351,18 @@ static void the_orientation_is_saved_at_byte_twenty_six(void)
     CHECK_EQUAL(ORIENTATION_PORTRAIT, bytes[ORIENTATION_FIELD]);
 }
 
+static void saved_orientation_values_keep_their_meaning(void)
+{
+    CHECK_EQUAL(0, ORIENTATION_LANDSCAPE);
+    CHECK_EQUAL(1, ORIENTATION_PORTRAIT);
+    CHECK_EQUAL(2, ORIENTATION_PORTRAIT_FLIPPED);
+    CHECK_EQUAL(3, ORIENTATION_LANDSCAPE_FLIPPED);
+    CHECK(!orientation_is_portrait(ORIENTATION_LANDSCAPE));
+    CHECK(!orientation_is_portrait(ORIENTATION_LANDSCAPE_FLIPPED));
+    CHECK(orientation_is_portrait(ORIENTATION_PORTRAIT));
+    CHECK(orientation_is_portrait(ORIENTATION_PORTRAIT_FLIPPED));
+}
+
 static void only_a_board_with_a_front_wheel_starts_in_portrait(void)
 {
     CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE,
@@ -2044,6 +2056,7 @@ int main(void)
         TEST_CASE(the_retired_skip_byte_is_written_as_zero),
         TEST_CASE(a_saved_skip_songs_choice_still_loads_the_other_settings),
         TEST_CASE(the_orientation_is_saved_at_byte_twenty_six),
+        TEST_CASE(saved_orientation_values_keep_their_meaning),
         TEST_CASE(only_a_board_with_a_front_wheel_starts_in_portrait),
         TEST_CASE(a_saved_orientation_wins_over_the_board_default),
         TEST_CASE(an_unknown_orientation_falls_back_to_default),

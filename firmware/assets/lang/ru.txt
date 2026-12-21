@@ -199,6 +199,7 @@ STR_SIZE_SMALL = Мелкий
 STR_SIZE_MEDIUM = Средний
 STR_SIZE_LARGE = Крупный
 STR_LANDSCAPE = Альбомная
+STR_LANDSCAPE_FLIPPED = Альбомная (перевёрн.)
 STR_PORTRAIT = Книжная
 STR_PORTRAIT_FLIPPED = Книжная (перевёрн.)
 STR_GAIN_LOW = Низкое

@@ -135,12 +135,14 @@ static void mini_windows_map_into_the_visible_320_by_170_pixels(void)
 
 static void mini_rotation_uses_the_mini_memory_access_bytes(void)
 {
-    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0xC0), C(0x36), D(0)};
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0xC0),
+                                     C(0x36), D(0),    C(0x36), D(0xA0)};
     Recorder recorder;
     PanelBus bus = recording_bus(&recorder);
     panel_mini_set_rotation(&bus, PANEL_LANDSCAPE);
     panel_mini_set_rotation(&bus, PANEL_PORTRAIT);
     panel_mini_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    panel_mini_set_rotation(&bus, PANEL_LANDSCAPE_FLIPPED);
     check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
 }
 
@@ -149,31 +151,135 @@ typedef struct PanelPoint {
     int row;
 } PanelPoint;
 
-static PanelPoint neo_point(PanelRotation rotation, int x, int y)
+typedef struct Glass {
+    void (*turn)(const PanelBus *bus, PanelRotation rotation);
+    void (*begin)(const PanelBus *bus, PanelWindow window);
+    int columns;
+    int rows;
+    int short_side;
+    int handed;
+} Glass;
+
+static const Glass ECHO_GLASS = {panel_set_rotation, panel_begin_write, 320, 480, 222, -1};
+static const Glass MINI_GLASS = {panel_mini_set_rotation, panel_mini_begin_write, 240, 320, 170, 1};
+static const Glass NEO_GLASS = {panel_neo_set_rotation, panel_neo_begin_write, 240, 320, 240, 1};
+
+static int first_address(const Recorder *recorder, int at)
+{
+    return (int)(recorder->entries[at].value << 8 | recorder->entries[at + 1].value);
+}
+
+static PanelPoint glass_point(const Glass *glass, PanelRotation rotation, int x, int y)
 {
     Recorder recorder;
     PanelBus bus = recording_bus(&recorder);
-    panel_neo_set_rotation(&bus, rotation);
+    glass->turn(&bus, rotation);
     uint32_t access = recorder.entries[1].value;
+    bus = recording_bus(&recorder);
+    glass->begin(&bus, (PanelWindow){x, y, 1, 1, rotation});
+    int first = first_address(&recorder, 1);
+    int second = first_address(&recorder, 6);
     bool swap = (access & PANEL_MADCTL_SWAP) != 0;
-    PanelPoint point = {swap ? y : x, swap ? x : y};
+    PanelPoint point = {swap ? second : first, swap ? first : second};
     if ((access & PANEL_MADCTL_MIRROR_X) != 0) {
-        point.column = 239 - point.column;
+        point.column = glass->columns - 1 - point.column;
     }
     if ((access & PANEL_MADCTL_MIRROR_Y) != 0) {
-        point.row = 319 - point.row;
+        point.row = glass->rows - 1 - point.row;
     }
     return point;
 }
 
+static PanelPoint neo_point(PanelRotation rotation, int x, int y)
+{
+    return glass_point(&NEO_GLASS, rotation, x, y);
+}
+
+static bool upright(PanelRotation rotation)
+{
+    return rotation == PANEL_PORTRAIT || rotation == PANEL_PORTRAIT_FLIPPED;
+}
+
+static void check_corner(const Glass *glass, PanelRotation rotation, bool right, bool bottom)
+{
+    int width = upright(rotation) ? glass->short_side : glass->rows;
+    int height = upright(rotation) ? glass->rows : glass->short_side;
+    PanelPoint point = glass_point(glass, rotation, right ? width - 1 : 0, bottom ? height - 1 : 0);
+    int hidden = (glass->columns - glass->short_side) / 2;
+    CHECK(point.column == hidden || point.column == hidden + glass->short_side - 1);
+    CHECK(point.row == 0 || point.row == glass->rows - 1);
+}
+
+static void check_glass(const Glass *glass)
+{
+    for (int turn = 0; turn < PANEL_ROTATION_COUNT; turn++) {
+        PanelRotation rotation = (PanelRotation)turn;
+        for (int corner = 0; corner < 4; corner++) {
+            check_corner(glass, rotation, (corner & 1) != 0, (corner & 2) != 0);
+        }
+        PanelPoint origin = glass_point(glass, rotation, 0, 0);
+        PanelPoint right = glass_point(glass, rotation, 1, 0);
+        PanelPoint below = glass_point(glass, rotation, 0, 1);
+        int handed = (right.column - origin.column) * (below.row - origin.row) -
+                     (right.row - origin.row) * (below.column - origin.column);
+        CHECK_EQUAL(glass->handed, handed);
+    }
+}
+
+static void every_rotation_fills_exactly_the_visible_glass_without_mirroring(void)
+{
+    check_glass(&ECHO_GLASS);
+    check_glass(&MINI_GLASS);
+    check_glass(&NEO_GLASS);
+}
+
+static void check_half_turn(const Glass *glass, PanelRotation from, PanelRotation to)
+{
+    int width = upright(from) ? glass->short_side : glass->rows;
+    int height = upright(from) ? glass->rows : glass->short_side;
+    PanelPoint first = glass_point(glass, from, 7, 11);
+    PanelPoint second = glass_point(glass, to, width - 8, height - 12);
+    CHECK_EQUAL(first.column, second.column);
+    CHECK_EQUAL(first.row, second.row);
+}
+
+static void each_flipped_direction_is_a_half_turn_of_its_partner(void)
+{
+    static const Glass *const PANELS[] = {&ECHO_GLASS, &MINI_GLASS, &NEO_GLASS};
+    for (int index = 0; index < 3; index++) {
+        check_half_turn(PANELS[index], PANEL_LANDSCAPE, PANEL_LANDSCAPE_FLIPPED);
+        check_half_turn(PANELS[index], PANEL_PORTRAIT, PANEL_PORTRAIT_FLIPPED);
+    }
+}
+
+static void the_mini_starts_both_panel_kinds_in_plain_landscape(void)
+{
+    static const uint32_t IDS[] = {0xE80000u, 0x850000u};
+    for (int index = 0; index < 2; index++) {
+        Recorder recorder;
+        PanelBus bus = recording_bus(&recorder);
+        panel_mini_send_init(&bus, IDS[index]);
+        int turns = 0;
+        for (int at = 0; at + 1 < recorder.count; at++) {
+            if (recorder.entries[at].kind == ENTRY_COMMAND && recorder.entries[at].value == 0x36) {
+                CHECK_EQUAL(0x60, recorder.entries[at + 1].value);
+                turns++;
+            }
+        }
+        CHECK_EQUAL(1, turns);
+    }
+}
+
 static void neo_rotation_uses_the_neo_memory_access_bytes(void)
 {
-    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0), C(0x36), D(0xC0)};
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0),
+                                     C(0x36), D(0xC0), C(0x36), D(0xA0)};
     Recorder recorder;
     PanelBus bus = recording_bus(&recorder);
     panel_neo_set_rotation(&bus, PANEL_LANDSCAPE);
     panel_neo_set_rotation(&bus, PANEL_PORTRAIT);
     panel_neo_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    panel_neo_set_rotation(&bus, PANEL_LANDSCAPE_FLIPPED);
     check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
 }
 
@@ -182,18 +288,6 @@ static void neo_portrait_puts_the_landscape_right_edge_at_the_bottom(void)
     PanelPoint wheel_side = neo_point(PANEL_LANDSCAPE, 319, 0);
     CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT, 0, 319).row);
     CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT_FLIPPED, 0, 0).row);
-}
-
-static void every_neo_rotation_turns_without_mirroring(void)
-{
-    for (int rotation = 0; rotation < PANEL_ROTATION_COUNT; rotation++) {
-        PanelPoint origin = neo_point((PanelRotation)rotation, 0, 0);
-        PanelPoint right = neo_point((PanelRotation)rotation, 1, 0);
-        PanelPoint below = neo_point((PanelRotation)rotation, 0, 1);
-        int turn = (right.column - origin.column) * (below.row - origin.row) -
-                   (right.row - origin.row) * (below.column - origin.column);
-        CHECK_EQUAL(1, turn);
-    }
 }
 
 static void neo_init_and_windows_cover_320_by_240_with_zero_offset(void)
@@ -249,9 +343,10 @@ static void a_flipped_portrait_window_maps_like_a_portrait_one(void)
 
 static void each_rotation_sends_its_own_memory_access_byte(void)
 {
-    static const uint8_t upright = PANEL_ECHO_MADCTL & ~PANEL_MADCTL_SWAP;
+    static const uint8_t plain = PANEL_ECHO_MADCTL & ~PANEL_MADCTL_SWAP;
     static const uint8_t expected[PANEL_ROTATION_COUNT] = {
-        PANEL_ECHO_MADCTL, upright ^ PANEL_MADCTL_MIRROR_Y, upright ^ PANEL_MADCTL_MIRROR_X};
+        PANEL_ECHO_MADCTL, plain ^ PANEL_MADCTL_MIRROR_Y, plain ^ PANEL_MADCTL_MIRROR_X,
+        PANEL_ECHO_MADCTL ^ PANEL_MADCTL_MIRROR_X ^ PANEL_MADCTL_MIRROR_Y};
     for (int rotation = 0; rotation < PANEL_ROTATION_COUNT; rotation++) {
         Recorder recorder;
         PanelBus bus = recording_bus(&recorder);
@@ -322,7 +417,9 @@ int main(void)
         TEST_CASE(mini_rotation_uses_the_mini_memory_access_bytes),
         TEST_CASE(neo_rotation_uses_the_neo_memory_access_bytes),
         TEST_CASE(neo_portrait_puts_the_landscape_right_edge_at_the_bottom),
-        TEST_CASE(every_neo_rotation_turns_without_mirroring),
+        TEST_CASE(every_rotation_fills_exactly_the_visible_glass_without_mirroring),
+        TEST_CASE(each_flipped_direction_is_a_half_turn_of_its_partner),
+        TEST_CASE(the_mini_starts_both_panel_kinds_in_plain_landscape),
         TEST_CASE(neo_init_and_windows_cover_320_by_240_with_zero_offset),
         TEST_CASE(a_portrait_window_maps_visible_columns_from_49),
         TEST_CASE(a_flipped_portrait_window_maps_like_a_portrait_one),

@@ -552,7 +552,7 @@ static void rate_contact_sheets_cover_warmup_normal_near_full_and_full(void)
             Theme theme = charge_theme(size, orientation);
             default_theme_set_appearance(&theme, APPEARANCE_NEON_NOIR);
             Canvas canvas = charge_canvas(&theme);
-            fake_hal_set_charging_host(orientation == ORIENTATION_LANDSCAPE);
+            fake_hal_set_charging_host(!orientation_is_portrait((Orientation)orientation));
             HalBattery battery = {.known = true, .usb_power = false};
             charge_art_observe(battery, 0);
             battery =

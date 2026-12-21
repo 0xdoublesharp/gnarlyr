@@ -251,7 +251,7 @@ static void the_titles_are_never_cut_in_any_built_in_language(void)
                 attach(pack, size);
                 card_format_screen_init(&confirmation,
                                         (CardFormatConfig){.player = &player, .theme = &theme});
-                CHECK_EQUAL(orientation != ORIENTATION_LANDSCAPE,
+                CHECK_EQUAL(orientation_is_portrait((Orientation)orientation),
                             confirmation.screen.untitled_header);
                 the_title_fits_whole(STR_CARD_FORMAT);
                 press(KEY_PLAY);

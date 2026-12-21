@@ -206,6 +206,7 @@ STR_SIZE_SMALL = Klein
 STR_SIZE_MEDIUM = Mittel
 STR_SIZE_LARGE = Groß
 STR_LANDSCAPE = Querformat
+STR_LANDSCAPE_FLIPPED = Querformat gedreht
 STR_PORTRAIT = Hochformat
 STR_PORTRAIT_FLIPPED = Hochformat gedreht
 STR_GAIN_LOW = Niedrig

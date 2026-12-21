@@ -199,6 +199,7 @@ STR_SIZE_SMALL = Kecil
 STR_SIZE_MEDIUM = Sedang
 STR_SIZE_LARGE = Besar
 STR_LANDSCAPE = Lanskap
+STR_LANDSCAPE_FLIPPED = Lanskap terbalik
 STR_PORTRAIT = Potret
 STR_PORTRAIT_FLIPPED = Potret terbalik
 STR_GAIN_LOW = Rendah

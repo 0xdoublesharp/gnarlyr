@@ -151,10 +151,18 @@ if(ECHO_BOARD STREQUAL "mini-512")
         test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects
         test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
     )
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
+        mini_512_flipped_landscape 20 900
+        test_a_saved_flipped_landscape_turns_before_anything_is_lit
+    )
     player_add_image_test("${settle_figure_scenario}" mini_512_settings_figure 300 900
         ${settle_figure_cases})
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
+        fosi_neo_flipped_landscape 20 900
+        test_a_saved_flipped_landscape_turns_before_anything_is_lit
+    )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
         fosi_neo_usb_prompt 100 900
         test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session

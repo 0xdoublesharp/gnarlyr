@@ -883,8 +883,8 @@ static void the_paused_prompt_says_so_in_every_language_and_layout(void)
                 uint32_t bytes = english ? 0 : test_pack_build(pack, LANGUAGES[language]);
                 start_in(ON_A_CABLE, english ? NULL : pack, bytes);
                 int body = paused_prompt_shows_it(orientation, size);
-                CHECK(orientation == ORIENTATION_LANDSCAPE || body == 1);
-                landscape_body += orientation == ORIENTATION_LANDSCAPE ? body : 0;
+                CHECK(!orientation_is_portrait((Orientation)orientation) || body == 1);
+                landscape_body += !orientation_is_portrait((Orientation)orientation) ? body : 0;
             }
         }
     }
@@ -1382,7 +1382,8 @@ static int fewest_whole_rows(Screen *screen, const PlugChooser *chooser)
 
 static int least_rows_wanted(int count, int turn, int size)
 {
-    int wanted = turn == ORIENTATION_LANDSCAPE && size == TEXT_SIZE_MEDIUM ? count : 3;
+    int wanted =
+        !orientation_is_portrait((Orientation)turn) && size == TEXT_SIZE_MEDIUM ? count : 3;
     return wanted < count ? wanted : count;
 }
 
