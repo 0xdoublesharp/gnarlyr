@@ -182,7 +182,7 @@ Remove any `GNRNEO.IMG`, copy official Fosi Audio `DP3_V162.IMG` (`13,631,492` b
    shasum -a 256 slot.bin
    ```
    (Use `--preset device` for developer rows in **Settings → About**.)
-2. Follow [device-recovery.md](device-recovery.md#snowsky-echo) to build `rkdeveloptool-echo`, enter MaskROM, verify `ld`/`td`, verify `RKnanoFW` at sectors `0` and `81920`, back up the first 80 MiB (`163840` sectors), and write `slot.bin` with read-back verification (`10240` sectors) to **Slot 2 (`81920`)**, then **Slot 1 (`0`)**, followed by `rkdeveloptool-echo rd`.
+2. Follow [device-recovery.md](device-recovery.md#snowsky-echo) to build `rkdeveloptool-rknanod`, enter MaskROM, verify `ld`/`td`, verify `RKnanoFW` at sectors `0` and `81920`, back up the first 80 MiB (`163840` sectors), and write `slot.bin` with read-back verification (`10240` sectors) to **Slot 2 (`81920`)**, then **Slot 1 (`0`)**, followed by `rkdeveloptool-rknanod rd`.
 
 ## What to check after an install
 

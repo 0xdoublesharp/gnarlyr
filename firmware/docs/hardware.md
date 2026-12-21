@@ -83,7 +83,7 @@ The 48 kHz family divides exactly; documented 44.1/88.2 kHz MCLK is −56.69 ppm
 - **Firmware image:** `GNARLYR.IMG` is a 5 MiB `RKnanoFW` container (outer header, module table, code/data, repeated 512-byte header at `0x44C000`, and CRC-32 trailer at `0x500000`) built by `tools/make_image.py` ([architecture.md](architecture.md)).
 - **First install:** Copy `ECHOECHO.img` (byte-identical to `GNARLYR.IMG`) to the root of internal storage (`ECHO`), eject both drives, unplug, and restart. FiiO's updater checks `ECHOECHO.IMG` before `ECHOV100.IMG`–`ECHOV498.IMG`; see [device-install.md](device-install.md#why-this-name).
 - **Updates:** Copy `GNARLYR.IMG` (or `ECHOECHO.img`) to internal storage (`Gnarlyr`) and eject both drives. Gnarlyr writes Slot 1 as a trial and promotes it to Slot 2 on the next clean USB write and eject (`device-install.md`).
-- **Stock rollback & MaskROM:** Running Gnarlyr accepts unchanged official `ECHOV300.IMG` (`38,797,316` bytes) or `ECHOV200.IMG` (`39,845,892` bytes) for both-slot stock return. For unresponsive units, MaskROM (`2207:262d`) writes Slot 2 (`81920`) then Slot 1 (`0`) using patched `rkdeveloptool-echo`.
+- **Stock rollback & MaskROM:** Running Gnarlyr accepts unchanged official `ECHOV300.IMG` (`38,797,316` bytes) or `ECHOV200.IMG` (`39,845,892` bytes) for both-slot stock return. For unresponsive units, MaskROM (`2207:262d`) writes Slot 2 (`81920`) then Slot 1 (`0`) using patched `rkdeveloptool-rknanod`.
 
 Follow [device-install.md](device-install.md#snowsky-echo) for full install and update steps, and [device-recovery.md](device-recovery.md#snowsky-echo) for MaskROM recovery.
 

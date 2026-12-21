@@ -46,7 +46,7 @@ cmake --build "$recovery_build" --parallel 4
 export PATH="$recovery_build:$PATH"
 ```
 
-This produces `rkdeveloptool-echo` (v1.32) in `.local/build/recovery-tool` (also selectable in Gnarlyr Companion).
+This produces `rkdeveloptool-rknanod` (v1.32) in `.local/build/recovery-tool` (also selectable in Gnarlyr Companion).
 
 **Linux** — install Git, Python 3, autotools, and `libusb-1.0` headers (Debian/Ubuntu: `sudo apt install git python3 build-essential autoconf automake libtool pkg-config libusb-1.0-0-dev`; Fedora: `sudo dnf install git python3 gcc-c++ autoconf automake libtool pkgconf-pkg-config libusb1-devel`). From the repository root:
 
@@ -84,22 +84,22 @@ sudo udevadm control --reload-rules && sudo udevadm trigger
 Wait 2 seconds after `ld` lists the device before running `td`. Proceed **only** if `ld` reports `Maskrom` and `td` prints `Test Device OK.`
 
 ```sh
-rkdeveloptool-echo ld
-rkdeveloptool-echo td
+rkdeveloptool-rknanod ld
+rkdeveloptool-rknanod td
 ```
 
 Check both slot headers (`RKnanoFW` at offset `0x1F8` in both files; stop if missing):
 
 ```sh
-rkdeveloptool-echo rl 0 1 head1.bin
-rkdeveloptool-echo rl 81920 1 head2.bin
+rkdeveloptool-rknanod rl 0 1 head1.bin
+rkdeveloptool-rknanod rl 81920 1 head2.bin
 ```
 
 Back up both firmware slots (first 80 MiB = `163840` sectors) twice and verify identical reads before writing anything:
 
 ```sh
-rkdeveloptool-echo rl 0 163840 backup-a.bin
-rkdeveloptool-echo rl 0 163840 backup-b.bin
+rkdeveloptool-rknanod rl 0 163840 backup-a.bin
+rkdeveloptool-rknanod rl 0 163840 backup-b.bin
 cmp backup-a.bin backup-b.bin
 ```
 
@@ -112,7 +112,7 @@ Because FiiO images end with a 4-byte CRC past a 1 MiB boundary, read-back captu
 **macOS / Linux** — set variables for your verified image (`TOOL=rkdeveloptool` on Linux):
 
 ```sh
-TOOL=rkdeveloptool-echo
+TOOL=rkdeveloptool-rknanod
 
 # FiiO V3.0.0 (current):
 IMG=ECHOV300.IMG; BYTES=38797316; SECTORS=75777; EXPECT_SHA=823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0
@@ -199,7 +199,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 - FiiO's 5.0.0 archive also contains `HIFIEC50.IMG` for the 8 GB model. Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
 - The community Windows package is a third-party tool. Use it only when file-copy rollback isn’t possible.
-- Do **not** run full-size ECHO `rkdeveloptool-echo` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
+- Do **not** run full-size ECHO `rkdeveloptool-rknanod` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
 
 ## Snowsky ECHO MINI (8 GB)
 
@@ -222,23 +222,23 @@ FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. 
 ### Recovery method
 
 - **When Gnarlyr still starts and mounts USB:** Remove `GNRNEO.IMG`, copy verified official `DP3_V162.IMG` to internal storage root, and safely eject both drives ([device-install.md](device-install.md#fosi-audio-dap-neo)).
-- **When the player does not boot or mount USB (MaskROM):** Use the patched [`rkdeveloptool-echo`](#1-build-the-patched-rkdeveloptool-once) built above (direct USB data cable, no hub).
+- **When the player does not boot or mount USB (MaskROM):** Use the patched [`rkdeveloptool-rknanod`](#1-build-the-patched-rkdeveloptool-once) built above (direct USB data cable, no hub).
   1. Power off the DAP Neo completely and unplug USB.
   2. Hold **Vol+ + Vol− + Center (OK)** while plugging the USB cable directly into the computer. The screen stays black and the unit enumerates as `2207:262d` (`Maskrom`, RKnanoD `Chip Info: C262`).
   3. Confirm detection and flash geometry, then back up both 13 MiB firmware slots (`53,248` sectors = 26 MiB, covering `0x0 .. 0xd000`) twice and verify identical reads:
      ```sh
-     rkdeveloptool-echo ld
-     rkdeveloptool-echo rci
-     rkdeveloptool-echo rid
-     rkdeveloptool-echo rfi
-     rkdeveloptool-echo rl 0 53248 neo-backup-a.bin
-     rkdeveloptool-echo rl 0 53248 neo-backup-b.bin
+     rkdeveloptool-rknanod ld
+     rkdeveloptool-rknanod rci
+     rkdeveloptool-rknanod rid
+     rkdeveloptool-rknanod rfi
+     rkdeveloptool-rknanod rl 0 53248 neo-backup-a.bin
+     rkdeveloptool-rknanod rl 0 53248 neo-backup-b.bin
      cmp neo-backup-a.bin neo-backup-b.bin
      ```
 
 ### Flash layout
 
-Read the layout with `rkdeveloptool-echo rfi` / `rid`:
+Read the layout with `rkdeveloptool-rknanod rfi` / `rid`:
 
 - **Internal storage:** `Flash Size: 240 MB` (`491,520` sectors; Block Size 512 KB, Page Size 8 KB; probably SD-NAND). The tool also prints `Flash ID: EMMC` and `Manufacturer: SAMSUNG`; neither identifies the chip. `SAMSUNG` is only its label for maker ID `00`.
 - **Readable MaskROM LBA range:** `0 .. 483,327` (`0x0 .. 0x76000`, `247,463,936` bytes — `491,520` sectors minus the `0x2000` / `8,192`-sector IDB offset).
