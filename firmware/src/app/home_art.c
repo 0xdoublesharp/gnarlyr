@@ -52,19 +52,12 @@ static uint32_t album_count(const HomeArt *art)
     return art->store->available ? library_music_count(&art->store->library, LIBRARY_ALBUMS) : 0;
 }
 
-static bool has_cover(const HomeArt *art, uint16_t album)
-{
-    uint32_t record;
-    return covers_find(&art->covers->covers, library_album_key(&art->store->library, album),
-                       &record);
-}
-
 static void find_next_cover(HomeArt *art, uint32_t count, uint32_t now_ms)
 {
     for (uint32_t tries = 0; tries < COVER_TRIES; tries++) {
         art->tried++;
         uint16_t album = (uint16_t)((art->album + art->tried) % count);
-        bool found = has_cover(art, album);
+        bool found = cover_cache_record(art->covers, album) != 0;
         if (found || art->tried >= count) {
             art->album = found ? album : art->album;
             art->tried = 0;
