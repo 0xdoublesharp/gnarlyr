@@ -261,7 +261,8 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect
 {
     StatusBarLayout layout;
     status_bar_layout(theme, bar, &layout);
-    Rect room = header_title_bounds(theme);
+    Rect room = status_bar_title_area(theme, bar);
+    room.height -= 1;
     int right = room.x + room.width;
     for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
         if ((layout.items & (1u << i)) == 0) {
@@ -287,22 +288,32 @@ static bool back_shown(const AppState *state, const Screen *screen, const Status
            !hal_system_restart_pending();
 }
 
+static bool back_fits(const Theme *theme, const StatusBarState *bar, int need)
+{
+    Rect logo;
+    return free_header_room(theme, bar, &logo).width >= need;
+}
+
 static void fit_back(const AppState *state, const Screen *screen, StatusBarState *bar)
 {
     const Theme *theme = app_board_theme();
-    Rect logo;
     if (!back_shown(state, screen, bar)) {
         return;
     }
-    bar->logo = bar->logo && theme_is_portrait(theme);
     int need = footer_hints_back_width(theme);
-    if (free_header_room(theme, bar, &logo).width >= need) {
+    if (back_fits(theme, bar, need)) {
+        return;
+    }
+    bool had_logo = bar->logo;
+    bar->logo = bar->logo && theme_is_portrait(theme);
+    if (back_fits(theme, bar, need)) {
         return;
     }
     const char *clock = bar->clock;
     bar->clock = NULL;
-    if (free_header_room(theme, bar, &logo).width < need) {
+    if (!back_fits(theme, bar, need)) {
         bar->clock = clock;
+        bar->logo = had_logo;
     }
 }
 #endif
