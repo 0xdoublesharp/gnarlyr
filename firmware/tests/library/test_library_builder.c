@@ -938,6 +938,28 @@ static void folder_and_file_numbers_sort_naturally_after_track_tags(void)
     free(opened.built.output.bytes);
 }
 
+static void tracks_past_the_highest_number_follow_their_file_names(void)
+{
+    static const char *const titles[] = {"Ruth", "Judges", "Joshua", "Exodus"};
+    static const char *const paths[] = {"Bible/254 Ruth.mp3", "Bible/255 Judges.mp3",
+                                        "Bible/256 Joshua.mp3", "Bible/1000 Exodus.mp3"};
+    BuilderTrack tracks[4];
+    for (int index = 0; index < 4; index++) {
+        tracks[index] = track(paths[index], titles[index], "A", "A", "Bible", "Spoken", 0,
+                              index == 0 ? 254 : UINT8_MAX);
+    }
+    Opened opened;
+    build_tracks(tracks, 4, &opened);
+    for (uint32_t index = 0; index < 4; index++) {
+        LibraryTrack item;
+        char title[16];
+        CHECK(library_read_track(&opened.library, index, &item));
+        CHECK(library_read_string(&opened.library, item.title, title, sizeof title));
+        CHECK_EQUAL(0, strcmp(titles[index], title));
+    }
+    free(opened.built.output.bytes);
+}
+
 static void check_preparation_fault(bool read, int operation)
 {
     LibraryBuilder builder;
@@ -1293,6 +1315,7 @@ int main(void)
         TEST_CASE(tagged_album_artists_and_other_folders_keep_their_albums),
         TEST_CASE(a_folder_with_an_unnumbered_file_lists_its_files_by_name),
         TEST_CASE(folder_and_file_numbers_sort_naturally_after_track_tags),
+        TEST_CASE(tracks_past_the_highest_number_follow_their_file_names),
         TEST_CASE(failed_scratch_reads_during_preparation_never_publish_a_database),
         TEST_CASE(failed_scratch_writes_during_preparation_never_publish_a_database),
         TEST_CASE(a_scratch_read_failure_after_preparation_is_an_io_error),

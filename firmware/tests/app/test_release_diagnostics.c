@@ -33,13 +33,20 @@ static bool has_row(const MenuConfig *menu, const char *label)
 
 static void the_release_menu_keeps_only_the_safe_rows(void)
 {
-    static const char *const SAFE[] = {"Player",   "Firmware", "Battery", "Jack 3.5",
-                                       "Jack 4.4", "Music",    "Headset", "CPU clock"};
+    static const char *const SAFE[] = {"Player",   "Firmware", "Battery",
+                                       "Jack 3.5", "Music",    "CPU clock"};
     const MenuConfig *menu = built();
-    CHECK_EQUAL(8, menu->item_count);
+    CHECK_EQUAL(6 + BOARD_AUDIO_HAS_BALANCED + BOARD_INPUT_HAS_HEADSET_REMOTE, menu->item_count);
     for (size_t index = 0; index < sizeof SAFE / sizeof SAFE[0]; index++) {
         CHECK(has_row(menu, SAFE[index]));
     }
+}
+
+static void the_release_menu_lists_only_the_jacks_and_remote_the_player_has(void)
+{
+    const MenuConfig *menu = built();
+    CHECK_EQUAL((bool)BOARD_AUDIO_HAS_BALANCED, has_row(menu, "Jack 4.4"));
+    CHECK_EQUAL((bool)BOARD_INPUT_HAS_HEADSET_REMOTE, has_row(menu, "Headset"));
 }
 
 static void the_release_menu_has_no_tests_that_act_on_the_hardware(void)
@@ -82,6 +89,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(release_about_belongs_to_the_format_module),
         TEST_CASE(the_release_menu_keeps_only_the_safe_rows),
+        TEST_CASE(the_release_menu_lists_only_the_jacks_and_remote_the_player_has),
         TEST_CASE(the_release_menu_has_no_tests_that_act_on_the_hardware),
         TEST_CASE(the_release_menu_leaves_the_developer_options_off),
         TEST_CASE(every_value_row_reads_without_a_selection),

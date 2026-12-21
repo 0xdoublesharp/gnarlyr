@@ -9,6 +9,7 @@
 #include "ui/record_art.h"
 
 enum {
+    COVER_TRIES = 8,
     COVER_MARGIN_TOP = 8,
     CAPTION_ROOM = 62,
     SMALLEST_COVER = 64,
@@ -20,14 +21,13 @@ enum {
 
 static void update_metadata(HomeArt *art, const PlayerStatus *status)
 {
-    if (art->metadata_known && art->metadata_track == status->has_track &&
-        (status->has_track ? art->shown_track == status->track : art->shown_album == art->album)) {
+    uint16_t shown = status->has_track ? status->track : art->album;
+    if (art->metadata_known && art->metadata_track == status->has_track && art->shown == shown) {
         return;
     }
     art->metadata_known = true;
     art->metadata_track = status->has_track;
-    art->shown_track = status->track;
-    art->shown_album = art->album;
+    art->shown = shown;
     art->text_changed_ms = art->now_ms;
     art->title[0] = '\0';
     art->artist[0] = '\0';
@@ -52,18 +52,16 @@ static uint32_t album_count(const HomeArt *art)
     return art->store->available ? library_music_count(&art->store->library, LIBRARY_ALBUMS) : 0;
 }
 
-static bool cover_missing(const HomeArt *art, uint16_t album)
+static void find_next_cover(HomeArt *art, uint32_t count, uint32_t now_ms)
 {
-    Image ignored;
-    cover_cache_load_full(art->covers, album);
-    return cover_cache_full(art->covers, album, &ignored) != COVER_LOADED;
-}
-
-static void show_next_with_a_cover(HomeArt *art, uint32_t count)
-{
-    for (uint32_t tried = 0; tried < count; tried++) {
-        art->album = (uint16_t)((art->album + 1) % count);
-        if (!cover_missing(art, art->album)) {
+    for (uint32_t tries = 0; tries < COVER_TRIES; tries++) {
+        art->tried++;
+        uint16_t album = (uint16_t)((art->album + art->tried) % count);
+        bool found = cover_cache_record(art->covers, album) != 0;
+        if (found || art->tried >= count) {
+            art->album = found ? album : art->album;
+            art->tried = 0;
+            art->next_change_ms = now_ms + HOME_ART_CYCLE_MS;
             return;
         }
     }
@@ -71,18 +69,19 @@ static void show_next_with_a_cover(HomeArt *art, uint32_t count)
 
 static void cycle(HomeArt *art, uint32_t count, uint32_t now_ms)
 {
-    if (!art->covers->available) {
+    if (!art->covers->available || art->covers->covers.count == 0) {
+        art->cycling = false;
         art->album = 0;
         return;
     }
     if (!art->cycling) {
         art->cycling = true;
+        art->tried = 0;
         art->album = (uint16_t)(count - 1);
         art->next_change_ms = now_ms;
     }
     if (deadline_reached(now_ms, art->next_change_ms)) {
-        show_next_with_a_cover(art, count);
-        art->next_change_ms = now_ms + HOME_ART_CYCLE_MS;
+        find_next_cover(art, count, now_ms);
     }
 }
 

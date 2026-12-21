@@ -173,10 +173,13 @@ static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
     save_pending(store, now_ms);
 }
 
-static bool lossless(HalAudioCodec codec)
+static ListeningFormat format_class(const HalAudioFormat *format)
 {
-    return codec == HAL_AUDIO_CODEC_FLAC || codec == HAL_AUDIO_CODEC_WAV ||
-           codec == HAL_AUDIO_CODEC_ALAC;
+    const uint32_t kinds = 1u << HAL_AUDIO_CODEC_FLAC | 1u << HAL_AUDIO_CODEC_WAV |
+                           1u << HAL_AUDIO_CODEC_ALAC | 1u << HAL_AUDIO_CODEC_AIFF |
+                           1u << HAL_AUDIO_CODEC_APE | 1u << HAL_AUDIO_CODEC_DSD;
+    return listening_format_class((kinds >> format->codec & 1u) != 0, format->sample_rate,
+                                  format->bits_per_sample);
 }
 
 static void begin(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
@@ -197,8 +200,7 @@ static void begin(ListeningStore *store, ListeningObservation observation, uint3
         .clock_s = wall.source != HAL_WALL_UNKNOWN ? wall.utc_s : 0,
         .offset_minutes = wall.source != HAL_WALL_UNKNOWN ? wall.offset_minutes : 0,
         .output = observation.output,
-        .format = listening_format_class(lossless(status->format.codec), status->format.sample_rate,
-                                         status->format.bits_per_sample),
+        .format = format_class(&status->format),
     };
     store->following = true;
 }
@@ -288,9 +290,7 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
             store->active.length_ms = observation.status.duration_ms;
         }
         if (same && observation.status.format.codec != HAL_AUDIO_CODEC_UNKNOWN) {
-            HalAudioFormat format = observation.status.format;
-            store->active.format = listening_format_class(
-                lossless(format.codec), format.sample_rate, format.bits_per_sample);
+            store->active.format = format_class(&observation.status.format);
         }
         uint32_t elapsed = elapsed_audio(store, observation, now_ms);
         store->active.end_ms =

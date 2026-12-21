@@ -16,6 +16,7 @@ void fake_hal_reset(void);
 void fake_hal_set_version(const char *version);
 void fake_hal_add_file(const char *path, const uint8_t *bytes, uint32_t size);
 int fake_hal_open_files(void);
+int fake_hal_file_lookup_count(void);
 int fake_hal_file_open_count(void);
 int fake_hal_file_read_count(void);
 void fake_hal_replace_music_volume(void);

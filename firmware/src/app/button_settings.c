@@ -221,6 +221,7 @@ static ScreenAction toggle_feedback(void *context)
 }
 #endif
 
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
 static const char *headset_hold_value(const void *context)
 {
     const ButtonSettings *buttons = context;
@@ -236,6 +237,7 @@ static ScreenAction toggle_headset_hold(void *context)
     publish(buttons, &next, false);
     return screen_action_none();
 }
+#endif
 
 static ScreenAction reset(void *context)
 {
@@ -312,11 +314,13 @@ static void bind_rows(ButtonSettings *buttons)
                                             .value = feedback_value,
                                             .icon = ICON_CONTROLS};
 #endif
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
     items[BUTTON_ROW_HEADSET_HOLD] = (MenuItem){.label = i18n_text(STR_BUTTON_HEADSET_VOL_HOLD),
                                                 .select = toggle_headset_hold,
                                                 .context = buttons,
                                                 .value = headset_hold_value,
                                                 .icon = ICON_SPEAKER};
+#endif
     items[BUTTON_ROW_RESET] = (MenuItem){.label = i18n_text(STR_RESET_BUTTONS),
                                          .select = reset,
                                          .context = buttons,
