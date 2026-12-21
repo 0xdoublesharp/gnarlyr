@@ -15,12 +15,14 @@ typedef enum FooterKey {
     FOOTER_KEY_HOLD_MENU,
     FOOTER_KEY_HOLD_BACK,
     FOOTER_KEY_VOL_DOWN,
-    FOOTER_KEY_HOLD_VOL_DOWN
+    FOOTER_KEY_HOLD_VOL_DOWN,
+    FOOTER_KEY_HOLD_POWER
 } FooterKey;
 
 typedef enum FooterAlign {
     FOOTER_ALIGN_START,
-    FOOTER_ALIGN_END
+    FOOTER_ALIGN_END,
+    FOOTER_ALIGN_CENTER
 } FooterAlign;
 
 enum {

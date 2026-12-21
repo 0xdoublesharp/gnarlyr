@@ -60,6 +60,9 @@ static int max_of(int first, int second)
 
 const char *footer_hints_key_name(FooterKey key)
 {
+    if (key == FOOTER_KEY_HOLD_POWER) {
+        return i18n_text(STR_CHIP_HOLD_POWER);
+    }
 #if BOARD_INPUT_HAS_WHEEL
     static const uint16_t chips[] = {
         [FOOTER_KEY_VOL] = STR_CHIP_WHEEL,
@@ -180,7 +183,7 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
         words = (Rect){cell.x + max_of(0, (cell.width - size.verb) / 2), cell.y + high, cell.width,
                        high};
     }
-    if (!BOARD_INPUT_HAS_WHEEL) {
+    if (!BOARD_INPUT_HAS_WHEEL || draw->hints.align == FOOTER_ALIGN_CENTER) {
         canvas_outline_rect(draw->canvas, box, run->ink.verb);
     }
     label_draw_serviced(draw->canvas, style, (Label){words, i18n_text((StringId)hint->verb)},
@@ -257,7 +260,9 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
         int used;
         int end = line_end(&plan, first, width, &used);
         int spare = width - min_of(used, width);
-        int shift = plan.stacked ? spare / 2 : hints.align == FOOTER_ALIGN_END ? spare : 0;
+        int shift = plan.stacked || hints.align == FOOTER_ALIGN_CENTER ? spare / 2
+                    : hints.align == FOOTER_ALIGN_END                  ? spare
+                                                                       : 0;
         Rect row = {left + shift, y + (run->line - high) / 2, width - shift, high};
         draw_hint_row(&draw, row, first, end);
         first = end;

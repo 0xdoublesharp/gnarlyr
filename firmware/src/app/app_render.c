@@ -459,16 +459,19 @@ static StatusBluetooth bluetooth_of(const BluetoothLink *link)
 
 static const char *battery_text(HalBattery battery)
 {
-    if (battery.charge_disabled || !app.settings.settings.battery_percent) {
+    bool critical = battery.known && !battery.usb_power &&
+                    battery.percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
+    if (battery.charge_disabled || (!critical && !app.settings.settings.battery_percent)) {
         return NULL;
     }
     const BatteryEstimate *estimate = &app.settings.battery;
-    status_bar_battery_text(app_board_theme(), app.battery_text,
-                            (StatusBatteryText){.percent = battery.percent,
-                                                .minutes = estimate->show_time && !battery.usb_power
-                                                               ? estimate->shown_minutes
-                                                               : 0,
-                                                .hours = estimate->shown_hours});
+    status_bar_battery_text(
+        app_board_theme(), app.battery_text,
+        (StatusBatteryText){.percent = battery.percent,
+                            .minutes = !critical && estimate->show_time && !battery.usb_power
+                                           ? estimate->shown_minutes
+                                           : 0,
+                            .hours = estimate->shown_hours});
     return app.battery_text;
 }
 
