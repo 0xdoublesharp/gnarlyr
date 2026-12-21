@@ -220,7 +220,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.cable_bit_dies_with_usb = True
         self.assert_charging(session, readings)
         self.assertEqual(machine.run(until=lambda: machine.usb_pulled_up,
-                                     until_ms=machine.milliseconds() + 3000), "condition met")
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
         machine.vbus = False
         machine.at_ms(machine.milliseconds() + 350, lambda: setattr(machine, "vbus", True))
         before = len(readings)

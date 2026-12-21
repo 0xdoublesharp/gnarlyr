@@ -35,4 +35,4 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 ## Screen Craft & Porting
 - Design every screen for all 3 text sizes and both orientations (no clipping/overlap); reuse theme roles, shared spacing, and shared icons.
 - One mechanism per problem when porting from Podium/EchoPod; credit original authors in commits.
-- Player-specific hardware/recovery refs: [hardware.md](docs/hardware.md), [echo-mini-512.md](docs/echo-mini-512.md), [echo-mini-8gb.md](docs/echo-mini-8gb.md), [fosi-dap-neo.md](docs/fosi-dap-neo.md), [device-install.md](docs/device-install.md), [device-recovery.md](docs/device-recovery.md), [known-issues.md](docs/known-issues.md).
+- Player-specific hardware/recovery refs: [hardware.md](docs/hardware.md), [echo-mini-512.md](docs/echo-mini-512.md), [echo-mini-8gb.md](docs/echo-mini-8gb.md), [fosi-dap-neo.md](docs/fosi-dap-neo.md), [device-install.md](docs/device-install.md), [device-recovery.md](docs/device-recovery.md), [known-issues.md](docs/known-issues.md). Emulator evidence: [emulator-accuracy.md](docs/emulator-accuracy.md).
