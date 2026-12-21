@@ -10616,6 +10616,9 @@ static void menu_moves_between_date_and_time_fields_with_a_track_loaded(void)
 static void start_app_without_back_hint(void)
 {
     start_app_with_library();
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        return;
+    }
     SettingsStore saved;
     settings_store_load(&saved);
     saved.settings.hide_back_hint = true;
