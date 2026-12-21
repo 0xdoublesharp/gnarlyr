@@ -226,9 +226,9 @@ static void show_counters(const MscStats *stats)
     char message[COUNTER_TEXT_CAPACITY];
     StringBuilder top = string_builder_make(title, sizeof title);
     string_builder_append(&top, "USB ");
+    append_count(&top, 'E', stats->read_failures + stats->write_failures);
     append_count(&top, 'R', stats->sectors_read);
     append_count(&top, 'W', stats->sectors_written);
-    append_count(&top, 'E', stats->read_failures + stats->write_failures);
     StringBuilder line = string_builder_make(message, sizeof message);
     append_history(&line);
     app_show_notice(title, message);
@@ -883,6 +883,10 @@ static HalUsbWrites write_split(const MscStats *stats)
         .fallbacks = speed->fallbacks,
         .fifo_words = {speed->fifo_words[INTERNAL_LUN], speed->fifo_words[CARD_LUN]},
         .ui_ms = session_clock.ui_us / US_PER_MS,
+        .failures = stats->failed_commands,
+        .resets = port->resets,
+        .sense_key = stats->last_sense_key,
+        .sense_code = stats->last_sense_code,
         .hcon = {speed->hcon[INTERNAL_LUN], speed->hcon[CARD_LUN]}};
 }
 

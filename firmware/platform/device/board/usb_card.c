@@ -259,12 +259,32 @@ static bool feed_stream(void *context, uint32_t *words, uint32_t count, uint32_t
     return card_stream_feed(&card->stream, words, count, accepted);
 }
 
+static void abandon_data(const UsbCard *card)
+{
+    uint32_t bus = read_mmc(card, MMC_CTYPE);
+    uint32_t marks = read_mmc(card, MMC_FIFOTH);
+    write_mmc(card, MMC_CTRL, CTRL_RESET_ALL);
+    (void)settled(card, MMC_CTRL, CTRL_RESET_ALL, COMMAND_TIMEOUT_MS);
+    write_mmc(card, MMC_CTYPE, bus);
+    write_mmc(card, MMC_FIFOTH, marks);
+    write_mmc(card, MMC_RINTSTS, INT_ALL);
+    write_mmc(card, MMC_CMD, CMD_UPDATE_CLOCK);
+    (void)settled(card, MMC_CMD, CMD_START, COMMAND_TIMEOUT_MS);
+}
+
 static bool close_stream(void *context, bool complete)
 {
     UsbCard *card = &cards[(uintptr_t)context];
-    bool closed = card->stream.ops != NULL && card_stream_close(&card->stream, complete);
+    bool open = card->stream.ops != NULL;
+    if (open && (!complete || card->stream.failed)) {
+        abandon_data(card);
+    }
+    bool closed = open && card_stream_close(&card->stream, complete);
     if (!closed) {
         usb_card_slow_down((uint8_t)(uintptr_t)context);
+        if (open && card->sd && sd_present() && !wait_ready(card)) {
+            sd_forget();
+        }
     }
     return closed;
 }

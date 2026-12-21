@@ -156,6 +156,8 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         fosi_neo_usb_storage 300 900
         test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
         test_hot_inserting_sd_card_during_usb_storage_keeps_polling_usb
+        test_a_usb_reset_while_the_card_waits_for_data_leaves_both_drives_working
+        test_a_usb_reset_while_the_card_is_busy_leaves_both_drives_working
         test_fast_card_keeps_its_rate_for_local_io_after_usb
         test_checking_music_on_sd_after_usb
         test_card_writes_stream_one_command_each_and_read_back_intact
