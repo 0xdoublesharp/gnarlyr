@@ -274,6 +274,7 @@ typedef struct Settings {
     uint8_t volume_chords[2];
     bool dac_screen_timeout;
     bool genre_view_artists;
+    bool button_hints;
     bool everscroll : 1;
     bool slow_wheel : 1;
     bool hide_wheel_feedback : 1;

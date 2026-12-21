@@ -1496,10 +1496,29 @@ static void power_menu_links_battery_care_and_syncs_with_when_plugged_in(void)
     CHECK(strcmp(i18n_text(STR_OFF), row->value(row->context)) == 0);
 }
 
+static void hiding_hints_reclaims_the_plug_chooser_hint_space(void)
+{
+    for (int turn = 0; turn < 2; turn++) {
+        start(ON_A_CABLE);
+        use_theme(0, turn, TEXT_SIZE_MEDIUM);
+        open_at(PLUG_PLACE_PROMPT);
+        PlugChooserLayout shown = plug_chooser_layout(&screens.usb);
+        int shown_bottom = BOARD_COMPACT_DISPLAY ? shown.hint.height : shown.footer.height;
+        CHECK(shown_bottom > 0);
+        theme.hide_hints = true;
+        open_at(PLUG_PLACE_PROMPT);
+        PlugChooserLayout hidden = plug_chooser_layout(&screens.usb);
+        CHECK_EQUAL(0, hidden.footer.height);
+        CHECK_EQUAL(0, hidden.hint.height);
+        CHECK(!screens.usb.folded);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(power_menu_links_battery_care_and_syncs_with_when_plugged_in),
+        TEST_CASE(hiding_hints_reclaims_the_plug_chooser_hint_space),
         TEST_CASE(compact_choosers_show_more_whole_rows_at_every_size),
         TEST_CASE(compact_choosers_draw_no_hint_band),
         TEST_CASE(a_one_line_explanation_scrolls_to_show_the_rest),

@@ -792,6 +792,28 @@ static void volume_and_preview_temporarily_hide_the_queue_position(void)
     CHECK_EQUAL(volume, rows_drawn_at(2000, 6000).times);
 }
 
+static bool drew_text(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strstr(text_spy_entry(index)->shown, text) != NULL) {
+            return true;
+        }
+    }
+    return false;
+}
+
+#if !BOARD_INPUT_HAS_WHEEL
+static bool drew_exact(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strcmp(text_spy_entry(index)->shown, text) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif
+
 static uint32_t cue_hash(void)
 {
     draw_passive_view(2000, 1000);
@@ -818,10 +840,52 @@ static void shortcut_cue_respects_the_available_controls(void)
     CHECK(no_shortcut != rows_hash(cue.y, cue.height));
 #else
     playback_view.config.lyrics = &shortcut;
+    text_spy_reset();
     CHECK(no_shortcut != cue_hash());
+    CHECK(drew_exact(i18n_text(STR_CHIP_HOLD_MENU)));
+    CHECK(!drew_exact(i18n_text(STR_CHIP_MENU)));
+
+    playback_view.config.quick_settings = &shortcut;
+    text_spy_reset();
+    CHECK(no_shortcut != cue_hash());
+    CHECK(drew_exact(i18n_text(STR_CHIP_MENU)));
+    CHECK(drew_exact(i18n_text(STR_CHIP_HOLD_MENU)));
+
     playback_settings.long_press_action = 1;
+    text_spy_reset();
+    CHECK(no_shortcut != cue_hash());
+    CHECK(drew_exact(i18n_text(STR_CHIP_MENU)));
+    CHECK(!drew_exact(i18n_text(STR_CHIP_HOLD_MENU)));
+
+    playback_settings.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_NONE;
     CHECK_EQUAL(no_shortcut, cue_hash());
 #endif
+}
+
+static void hiding_button_hints_reclaims_cue_space_unless_playback_modes_are_active(void)
+{
+    static Screen shortcut;
+    start_passive_view();
+    playback_view.config.lyrics = &shortcut;
+    playback_view.config.quick_settings = &shortcut;
+    NowPlayingFrame with_hints = now_playing_screen_frame(&playback_view, false);
+    playback_theme.hide_hints = true;
+    CHECK(now_playing_hides_cue(&playback_view));
+    NowPlayingFrame no_hints = now_playing_screen_frame(&playback_view, false);
+    CHECK_EQUAL(0, no_hints.cue.height);
+    CHECK(no_hints.progress.y > with_hints.progress.y);
+    text_spy_reset();
+    draw_passive_view(2000, 1000);
+    CHECK(!drew_text(i18n_text(STR_QUICK_SETTINGS)));
+    CHECK(!drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
+
+    playback_view.status.repeat = REPEAT_ONE;
+    CHECK(!now_playing_hides_cue(&playback_view));
+    NowPlayingFrame with_mode = now_playing_screen_frame(&playback_view, false);
+    CHECK_EQUAL(with_hints.cue.height, with_mode.cue.height);
+    text_spy_reset();
+    draw_passive_view(2000, 1000);
+    CHECK(drew_text(i18n_text(STR_REPEAT_ONE)));
 }
 
 static void tape_and_a_b_status_keep_the_playback_modes_visible(void)
@@ -1153,16 +1217,6 @@ static void portrait_titles_that_fit_two_lines_stay_readable_without_scrolling(v
         playback_view.screen.draw(&playback_view, &canvas);
         CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) == 0);
     }
-}
-
-static bool drew_text(const char *text)
-{
-    for (int index = 0; index < text_spy_count(); index++) {
-        if (strstr(text_spy_entry(index)->shown, text) != NULL) {
-            return true;
-        }
-    }
-    return false;
 }
 
 static void fine_volume_keys_show_each_half_step(void)
@@ -1641,6 +1695,7 @@ int main(void)
         TEST_CASE(the_queue_position_keeps_a_padding_from_the_times),
         TEST_CASE(tape_and_a_b_status_keep_the_playback_modes_visible),
         TEST_CASE(shortcut_cue_respects_the_available_controls),
+        TEST_CASE(hiding_button_hints_reclaims_cue_space_unless_playback_modes_are_active),
         TEST_CASE(the_preview_is_drawn_in_every_text_size_and_orientation),
         TEST_CASE(a_tap_moves_ten_seconds),
         TEST_CASE(a_held_scrub_crosses_a_three_minute_track_in_ten_seconds_then_three),

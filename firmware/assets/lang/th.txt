@@ -1072,3 +1072,4 @@ STR_WHEEL_BACK_HINT = คำแนะนำย้อนกลับ
 STR_REVERSE_STEREO = สลับช่องสเตอริโอ
 STR_SHUFFLE_ALL_SONGS = สุ่มทุกเพลง
 STR_NOW_PLAYING_SCOPE = ออสซิลโลสโคป
+STR_BUTTON_HINTS = คำแนะนำปุ่มกด

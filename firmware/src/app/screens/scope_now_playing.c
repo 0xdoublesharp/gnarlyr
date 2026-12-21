@@ -44,24 +44,29 @@ static ScopeTrails *trails(void)
     return &playing_work_styles()->neon.scope;
 }
 
-Rect scope_now_playing_face(const Theme *theme)
+static Rect face_in(Rect stage)
 {
-    Rect stage = meter_now_playing_layout(theme).stage;
     int width = stage.width < stage.height * 2 ? stage.width : stage.height * 2;
     stage.x += (stage.width - width) / 2;
     stage.width = width;
     return rect_inset(stage, SCOPE_BEZEL);
 }
 
-static ScopeArt art_of(const Theme *theme)
+Rect scope_now_playing_face(const Theme *theme)
 {
+    return face_in(meter_now_playing_layout(theme).stage);
+}
+
+static ScopeArt art_of(const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
     bool tinted = theme->visual_style != NULL || theme->appearance == APPEARANCE_NEON_NOIR ||
                   theme->appearance == APPEARANCE_SUNSET;
     bool live = playing_work_styles()->meter.style == NOW_PLAYING_SCOPE;
     Color phosphor = tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136);
     Color teal = color_between(phosphor, COLOR_RGB(0, 120, 255), 1, 2);
     return (ScopeArt){
-        scope_now_playing_face(theme), phosphor, color_blend(0, teal, SCOPE_GLASS_LIGHT),
+        face_in(now_playing_stage_art(screen)), phosphor, color_blend(0, teal, SCOPE_GLASS_LIGHT),
         color_between(theme->colors.background, theme->colors.text, 1, 4), live ? trails() : NULL};
 }
 
@@ -222,8 +227,7 @@ static void draw_face(void *context, Canvas *canvas)
 
 void scope_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
 {
-    const Theme *theme = screen->config.theme;
-    ScopeArt art = art_of(theme);
+    ScopeArt art = art_of(screen);
     Rect tube = rect_inset(art.face, -SCOPE_BEZEL);
     neon_art_round(canvas, tube, SCOPE_ROUND, (NeonFill){art.surround, art.surround});
     draw_face(&art, canvas);
@@ -242,7 +246,7 @@ static Rect band_of(const NowPlayingScreen *screen, Rect face)
 void scope_now_playing_step(const NowPlayingScreen *screen, bool repaint)
 {
     ScopeTrails *shown = trails();
-    ScopeArt art = art_of(screen->config.theme);
+    ScopeArt art = art_of(screen);
     if (repaint) {
         *shown = (ScopeTrails){0};
     }

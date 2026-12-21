@@ -383,8 +383,9 @@ void app_draw_frame(void *context, Canvas *canvas)
         status_bar_draw(canvas, app_board_theme(), bar);
 #if BOARD_INPUT_HAS_WHEEL
         if (screen->draw == menu_screen_draw && screen != &state->screens.home.screen &&
-            !state->settings.settings.hide_back_hint && !bar.locked && !app_slide_running() &&
-            bar.title_width > 0 && !screen->untitled_header && !hal_system_restart_pending()) {
+            !state->settings.settings.hide_back_hint && state->settings.settings.button_hints &&
+            !bar.locked && !app_slide_running() && bar.title_width > 0 &&
+            !screen->untitled_header && !hal_system_restart_pending()) {
             const Theme *theme = app_board_theme();
             Rect logo;
             Rect room = free_header_room(theme, &bar, &logo);

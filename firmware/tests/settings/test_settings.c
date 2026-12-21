@@ -1468,6 +1468,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(!current.dac_screen_timeout);
     CHECK(!current.genre_view_artists);
     CHECK(current.everscroll);
+    CHECK(current.button_hints);
     CHECK(!current.hide_wheel_feedback && !current.hide_back_hint && !current.reverse_stereo);
     CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
@@ -1479,6 +1480,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         current.dac_screen_timeout = enabled != 0;
         current.genre_view_artists = enabled != 0;
         current.everscroll = enabled == 0;
+        current.button_hints = enabled == 0;
         current.manual_scan = enabled != 0;
         current.hide_wheel_feedback = enabled != 0;
         current.hide_back_hint = enabled == 0;
@@ -1492,6 +1494,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.dac_screen_timeout);
         CHECK_EQUAL(enabled, decoded.genre_view_artists);
         CHECK_EQUAL(enabled == 0, decoded.everscroll);
+        CHECK_EQUAL(enabled == 0, decoded.button_hints);
         CHECK_EQUAL(enabled, decoded.manual_scan);
         CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
         CHECK_EQUAL(enabled, decoded.fine_volume);
@@ -1500,7 +1503,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.reverse_stereo);
         CHECK_EQUAL(enabled ? 0x80 : 0, saved[SECOND_FIELD + 4] & 0x80);
         CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
-        CHECK_EQUAL(0x80, saved[SECOND_FIELD + 3] & 0xC0);
+        CHECK_EQUAL(enabled ? 0xC0 : 0x80, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
     }
 }

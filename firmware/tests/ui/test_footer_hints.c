@@ -296,6 +296,22 @@ static void drawing_services_the_visible_hints_and_separator(void)
     CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? 20 : 18, service_calls);
 }
 
+static void hiding_hints_returns_no_lines_and_draws_nothing(void)
+{
+    Theme theme = footer_theme(false);
+    theme.hide_hints = true;
+    FooterHints hints = hints_of(FOUR, 3, FOOTER_ALIGN_START);
+    CHECK_EQUAL(0, footer_hints_lines(&theme, hints, WIDE));
+    CHECK_EQUAL(0, footer_hints_height(&theme, hints));
+    Rect area = footer_hints_area(&theme, (Rect){0, 20, WIDE, TALL - 20}, hints);
+    CHECK_EQUAL(0, area.height);
+    CHECK_EQUAL(TALL, area.y);
+    Canvas canvas = blank(&theme);
+    footer_hints_draw(&canvas, &theme, (Rect){0, TALL - LINE, WIDE, LINE}, hints);
+    footer_hints_draw_inline(&canvas, &theme, (Rect){20, 100, 200, 20}, hints);
+    CHECK(ui_test_area_has_only(&canvas, canvas.bounds, 0x0821));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -312,6 +328,7 @@ int main(void)
         TEST_CASE(an_inline_cue_draws_on_the_screen_without_a_band),
         TEST_CASE(wheel_shortcuts_show_opposite_turns),
         TEST_CASE(drawing_services_the_visible_hints_and_separator),
+        TEST_CASE(hiding_hints_returns_no_lines_and_draws_nothing),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

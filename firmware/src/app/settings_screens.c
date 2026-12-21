@@ -213,16 +213,22 @@ static int choice_current(const SettingChoice *choice, const SettingsContext *co
     return read_setting_field(settings_of(context), choice->field);
 }
 
+__attribute__((noinline)) static bool publish_setting(SettingsContext *context, SettingField field,
+                                                      int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    write_setting_field(&next, field, index);
+    return settings_action_publish(context, &next);
+}
+
 static void choice_choose(const SettingChoice *choice, SettingsContext *context, int index)
 {
     if (choice->choose != NULL) {
         choice->choose(context, index);
         return;
     }
-    Settings next;
-    settings_action_candidate(context, &next);
-    write_setting_field(&next, choice->field, index);
-    settings_action_publish(context, &next);
+    publish_setting(context, choice->field, index);
 }
 
 static int entry_current(const void *context)
@@ -283,23 +289,18 @@ static void report(SettingsContext *context, AudioSettingsResult result, StringI
 
 static void choose_timeout(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.screen_timeout = (uint8_t)index;
-    if (settings_action_publish(settings, &next)) {
-        power_policy_set_timeout(settings->power, settings_screen_timeout_ms(&next));
+    if (publish_setting(settings, (SettingField)SETTING_U8(screen_timeout), index)) {
+        power_policy_set_timeout(settings->power,
+                                 settings_screen_timeout_ms(settings_of(settings)));
     }
 }
 
 static void choose_auto_off(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.auto_off = (uint8_t)index;
-    if (settings_action_publish(settings, &next)) {
-        power_policy_set_auto_off(settings->power, settings_auto_off_ms(&next),
+    if (publish_setting(settings, (SettingField)SETTING_U8(auto_off), index)) {
+        power_policy_set_auto_off(settings->power, settings_auto_off_ms(settings_of(settings)),
                                   hal_clock_milliseconds());
     }
 }
@@ -332,35 +333,27 @@ static void extend_brightness(SettingsScreens *screens, ChoiceConfig *config)
 
 static void choose_appearance(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.appearance = (AppearanceTheme)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_appearance(settings->theme, next.appearance);
-        default_theme_set_accent(settings->theme, next.accent);
+    if (publish_setting(settings, (SettingField)SETTING_ENUM(appearance), index)) {
+        const Settings *saved = settings_of(settings);
+        default_theme_set_appearance(settings->theme, saved->appearance);
+        default_theme_set_accent(settings->theme, saved->accent);
     }
 }
 
 static void choose_text_size(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.text_size = (TextSize)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_text_size(settings->theme, next.text_size);
+    if (publish_setting(settings, (SettingField)SETTING_ENUM(text_size), index)) {
+        default_theme_set_text_size(settings->theme, (TextSize)index);
     }
 }
 
 static void choose_orientation(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.orientation = (Orientation)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_orientation(settings->theme, next.orientation);
+    if (publish_setting(settings, (SettingField)SETTING_ENUM(orientation), index)) {
+        default_theme_set_orientation(settings->theme, (Orientation)index);
     }
 }
 
@@ -642,13 +635,11 @@ static void choose_battery_care(void *context, int index)
 
 static void choose_prevent_clipping(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.prevent_clipping = index != 0;
-    if (settings_action_publish(settings, &next)) {
-        player_set_replay_gain(settings->player, (ReplayGainMode)next.replay_gain_mode,
-                               next.prevent_clipping);
+    if (publish_setting(settings, (SettingField)SETTING_BOOL(prevent_clipping), index)) {
+        const Settings *saved = settings_of(settings);
+        player_set_replay_gain(settings->player, (ReplayGainMode)saved->replay_gain_mode,
+                               saved->prevent_clipping);
     }
 }
 
@@ -747,12 +738,9 @@ static ScreenAction choose_battery_time(void *context)
 
 static void choose_rewind(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.rewind_on_resume = index != 0;
-    if (settings_action_publish(settings, &next)) {
-        player_set_rewind(settings->player, next.rewind_on_resume);
+    if (publish_setting(settings, (SettingField)SETTING_BOOL(rewind_on_resume), index)) {
+        player_set_rewind(settings->player, index != 0);
     }
 }
 
@@ -936,7 +924,6 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                            .option_count = SETTINGS_BRIGHTNESS_OPTIONS,
                            .current = current_brightness,
                            .choose = choose_brightness,
-                           .describe = describe_brightness,
                            .extend = extend_brightness},
     [CHOICE_ACCENT] = {.title = STR_COLOR,
                        .field = SETTING_ENUM(accent),
@@ -955,7 +942,6 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [SETTINGS_LANGUAGE_CHOICE] = {.title = STR_LANGUAGE,
                                   .current = current_language,
                                   .choose = choose_language,
-                                  .describe = describe_language,
                                   .extend = extend_language},
     [CHOICE_GAIN] = {.title = STR_GAIN,
                      .option_count = GAIN_LEVEL_COUNT,
@@ -971,14 +957,12 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                        .field = SETTING_ENUM(output),
                        .option_count = OUTPUT_CHOICE_COUNT,
                        .options = OUTPUT_OPTIONS,
-                       .choose = choose_output,
-                       .describe = describe_output},
+                       .choose = choose_output},
     [CHOICE_EQUALIZER] = {.title = STR_EQUALIZER,
                           .field = SETTING_ENUM(equalizer),
                           .option_count = EQUALIZER_PRESET_COUNT,
                           .options = EQUALIZER_PRESET_NAMES,
-                          .choose = choose_equalizer,
-                          .describe = describe_equalizer},
+                          .choose = choose_equalizer},
     [CHOICE_REPLAY_GAIN] = {.title = STR_REPLAY_GAIN,
                             .option_count = REPLAY_GAIN_MODE_COUNT,
                             .options = REPLAY_GAIN_OPTIONS,
@@ -1022,7 +1006,6 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                   .option_count = SAFE_VOLUME_OPTION_COUNT,
                                   .current = current_safe_volume,
                                   .choose = choose_safe_volume,
-                                  .describe = describe_safe_volume,
                                   .extend = extend_safe_volume},
     [CHOICE_TRANSITIONS] = {.title = STR_TRANSITIONS,
                             .option_count = 2,
@@ -1141,6 +1124,10 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                     .options = OFF_ON_OPTIONS,
                                     .current = current_everscroll,
                                     .choose = choose_everscroll},
+    [SETTINGS_BUTTON_HINTS_CHOICE] = {.title = STR_BUTTON_HINTS,
+                                      .field = SETTING_BOOL(button_hints),
+                                      .option_count = 2,
+                                      .options = OFF_ON_OPTIONS},
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1218,6 +1205,24 @@ Screen *settings_screens_usb_modes(SettingsScreens *screens, bool prompt)
     return plug_chooser_init(&screens->usb, config);
 }
 
+static const char *describe_special(const SettingsContext *context, uint16_t title, int current)
+{
+    switch (title) {
+    case STR_BRIGHTNESS:
+        return describe_brightness(context, current);
+    case STR_LANGUAGE:
+        return describe_language(context, current);
+    case STR_OUTPUT:
+        return describe_output(context, current);
+    case STR_EQUALIZER:
+        return describe_equalizer(context, current);
+    case STR_SAFE_START_VOLUME:
+        return describe_safe_volume(context, current);
+    default:
+        return NULL;
+    }
+}
+
 static const char *choice_value(const void *context)
 {
     const SettingsEntry *entry = context;
@@ -1225,8 +1230,9 @@ static const char *choice_value(const void *context)
     if (current < 0) {
         return "";
     }
-    if (entry->choice->describe != NULL) {
-        return entry->choice->describe(&entry->owner->context, current);
+    const char *special = describe_special(&entry->owner->context, entry->choice->title, current);
+    if (special != NULL) {
+        return special;
     }
     if (current >= entry->choice->option_count) {
         return "";
@@ -1451,6 +1457,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     SETTINGS_HOLD_BACK_CHOICE,
     SETTINGS_SCREEN_TRANSITION_CHOICE,
     SETTINGS_EVERSCROLL_CHOICE,
+    SETTINGS_BUTTON_HINTS_CHOICE,
     [SETTINGS_POWER_FIRST] = CHOICE_AUTO_OFF,
     CHOICE_STANDBY_ENABLED,
     [SETTINGS_STANDBY_TIMEOUT_ITEM] = CHOICE_STANDBY_TIMEOUT,

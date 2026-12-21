@@ -284,6 +284,7 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
 
 static bool styled(const NowPlayingScreen *now_playing);
 
+#if !defined(ECHO_STAGE_MODULE)
 static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
 {
     const CoverCache *covers = now_playing->config.covers;
@@ -293,7 +294,6 @@ static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
            cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
 }
 
-#if !defined(ECHO_STAGE_MODULE)
 static int contrast_luminance(Color color)
 {
     static const uint8_t LINEAR_SRGB[] = {
@@ -482,6 +482,16 @@ static bool staged(const NowPlayingScreen *now_playing)
            (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || style == NOW_PLAYING_SCOPE);
 }
 
+static bool cassette_full_view(const NowPlayingScreen *now_playing)
+{
+#if defined(ECHO_DEVICE_MODULE) && !defined(ECHO_STAGE_MODULE)
+    (void)now_playing;
+    return false;
+#else
+    return now_playing->screen.full_screen && !edge_to_edge(now_playing);
+#endif
+}
+
 int now_playing_title_lift(const Theme *theme)
 {
     if (!theme_is_portrait(theme)) {
@@ -524,17 +534,20 @@ static uint32_t shown_position(const NowPlayingScreen *now_playing)
                : status->position_ms;
 }
 
+#if !defined(ECHO_STAGE_MODULE)
 static Rect cover_bounds(Rect art)
 {
     return (Rect){art.x - ART_SHADOW, art.y - ART_SHADOW, art.width + 2 * ART_SHADOW,
                   art.height + 2 * ART_SHADOW};
 }
+#endif
 
 static bool touches(const Canvas *canvas, Rect area)
 {
     return !rect_is_empty(rect_intersection(canvas->clip, area));
 }
 
+#if !defined(ECHO_STAGE_MODULE)
 static void draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
 {
     const Theme *theme = now_playing->config.theme;
@@ -656,6 +669,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
         canvas, tape, theme,
         (CassetteTape){shown_position(now_playing), now_playing->status.duration_ms, label});
 }
+#endif
 
 typedef struct ColumnFlow {
     const NowPlayingScreen *screen;
@@ -718,7 +732,7 @@ static void draw_names(ColumnFlow *flow)
     const Theme *theme = now_playing->config.theme;
     bool portrait = theme_is_portrait(theme);
     bool bleed = edge_to_edge(now_playing);
-    bool cassette_full = now_playing->screen.full_screen && !bleed;
+    bool cassette_full = cassette_full_view(now_playing);
     bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !portrait && !cassette_full && !bleed;
     bool cassette = (!BOARD_OPEN_REEL || portrait) && styled(now_playing) &&
                     style_of(now_playing) == NOW_PLAYING_CASSETTE;
@@ -869,10 +883,12 @@ static uint32_t whole_seconds_left(uint32_t position_ms, uint32_t duration_ms)
     return duration_s > position_s ? (duration_s - position_s) * NOW_PLAYING_MS_PER_SECOND : 0;
 }
 
-static bool draw_reel_count(Canvas *canvas, const Theme *theme, TextStyle style, const char *place)
+static bool draw_reel_count(const NowPlayingScreen *now_playing, Canvas *canvas, TextStyle style,
+                            const char *place)
 {
+    const Theme *theme = now_playing->config.theme;
     int center = text_width(style.font, place);
-    CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
+    CassetteNowPlayingLayout layout = cassette_now_playing_screen_layout(now_playing);
     int gap = layout.reels[1].x - layout.reels[0].x - layout.reels[0].width;
     if (center + 14 <= gap) {
         int height = font_line_height(style.font);
@@ -904,7 +920,7 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     i18n_format_counts(&builder, full || deck ? STR_COVER_FLOW_POSITION : STR_PLACE,
                        now_playing->status.place.number, now_playing->status.place.total);
     int center = text_width(style.font, place);
-    if (deck && draw_reel_count(canvas, theme, style, place)) {
+    if (deck && draw_reel_count(now_playing, canvas, style, place)) {
         return;
     }
     int offset = (area.width - center) / 2;
@@ -991,7 +1007,8 @@ static void tape_text(const NowPlayingScreen *now_playing, char *buffer, size_t 
     i18n_format_text(&side, tape->side == 0 ? STR_TAPE_SIDE_A : STR_TAPE_SIDE_B, entry);
 }
 
-static void status_text(const NowPlayingScreen *now_playing, char *buffer, size_t capacity)
+__attribute__((noinline)) static void status_text(const NowPlayingScreen *now_playing, char *buffer,
+                                                  size_t capacity)
 {
     StringBuilder builder = string_builder_make(buffer, capacity);
     modes_text(now_playing, &builder);
@@ -1009,51 +1026,103 @@ static void status_text(const NowPlayingScreen *now_playing, char *buffer, size_
     }
 }
 
-static bool shortcut_cued(const NowPlayingScreen *now_playing)
+bool now_playing_hides_cue(const NowPlayingScreen *now_playing)
 {
-#if BOARD_INPUT_HAS_WHEEL
-    return now_playing->config.quick_settings != NULL;
-#else
-    return now_playing->config.lyrics != NULL &&
-           (now_playing->config.settings == NULL ||
-            (now_playing->config.settings->long_press_action == 0 &&
-             settings_button_action(now_playing->config.settings, PLAYBACK_MENU_HOLD) ==
-                 BUTTON_ACTION_DEFAULT));
-#endif
-}
-
-static void draw_shortcut_cue(Canvas *canvas, const Theme *theme, Rect area)
-{
-    const Font *font = theme->fonts.small;
-#if BOARD_INPUT_HAS_WHEEL
-    FooterHint hint = {FOOTER_KEY_MENU, STR_QUICK_SETTINGS};
-    StringId compact = STR_QUICK_SETTINGS_SHORT;
-#else
-    FooterHint hint = {FOOTER_KEY_HOLD_MENU, STR_HINT_SHOW_LYRICS};
-    StringId compact = STR_LYRICS;
-#endif
-    int width = text_width(font, footer_hints_key_name((FooterKey)hint.key)) +
-                2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
-#if BOARD_INPUT_HAS_WHEEL
-    width = text_width(font, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH +
-            2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
-#endif
-    if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
-        hint.verb = (uint16_t)compact;
+    if (!now_playing->config.theme->hide_hints) {
+        return false;
     }
-    if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
-        return;
-    }
-    footer_hints_draw_inline(
-        canvas, theme, area,
-        (FooterHints){.items = &hint, .count = 1, .align = FOOTER_ALIGN_START});
-}
-
-static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect area)
-{
-    const Theme *theme = now_playing->config.theme;
     char modes[STATUS_CAPACITY];
     status_text(now_playing, modes, sizeof modes);
+    return modes[0] == '\0';
+}
+
+NowPlayingFrame now_playing_screen_frame(const NowPlayingScreen *now_playing, bool stage)
+{
+    const Theme *theme = now_playing->config.theme;
+    return board_now_playing_frame_sized(theme, stage, now_playing_title_lift(theme),
+                                         now_playing_hides_cue(now_playing));
+}
+
+Rect now_playing_stage_art(const NowPlayingScreen *now_playing)
+{
+    return now_playing_screen_frame(now_playing, true).art;
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+static unsigned shortcut_flags(const NowPlayingScreen *now_playing)
+{
+    return now_playing->config.quick_settings != NULL ? 1u : 0u;
+}
+
+static void draw_shortcut_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect area,
+                              unsigned flags)
+{
+    (void)flags;
+    const Theme *theme = now_playing->config.theme;
+    const Font *font = theme->fonts.small;
+    FooterHint hint = {FOOTER_KEY_MENU, STR_QUICK_SETTINGS};
+    int width = text_width(font, i18n_text(STR_SIDE_KEY)) + FOOTER_TURN_WIDTH +
+                2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP;
+    if (width + text_width(font, i18n_text((StringId)hint.verb)) > area.width) {
+        hint.verb = (uint16_t)STR_QUICK_SETTINGS_SHORT;
+    }
+    if (width + text_width(font, i18n_text((StringId)hint.verb)) <= area.width) {
+        footer_hints_draw_inline(
+            canvas, theme, area,
+            (FooterHints){.items = &hint, .count = 1, .align = FOOTER_ALIGN_START});
+    }
+}
+#else
+static unsigned shortcut_flags(const NowPlayingScreen *now_playing)
+{
+    const Settings *settings = now_playing->config.settings;
+    bool quick = now_playing->config.quick_settings != NULL &&
+                 (settings == NULL ||
+                  settings_button_action(settings, PLAYBACK_MENU_TAP) == BUTTON_ACTION_DEFAULT);
+    bool lyrics = now_playing->config.lyrics != NULL &&
+                  (settings == NULL ||
+                   (settings->long_press_action == 0 &&
+                    settings_button_action(settings, PLAYBACK_MENU_HOLD) == BUTTON_ACTION_DEFAULT));
+    return (unsigned)quick | ((unsigned)lyrics << 1);
+}
+
+static bool fits_cue(const Theme *theme, FooterHints hints, int width)
+{
+    if (hints.count > 1) {
+        return !theme_is_portrait(theme) && footer_hints_lines(theme, hints, width) == 1;
+    }
+    const Font *font = theme->fonts.small;
+    return text_width(font, footer_hints_key_name((FooterKey)hints.items->key)) +
+               2 * FOOTER_CHIP_PADDING + FOOTER_CHIP_GAP +
+               text_width(font, i18n_text((StringId)hints.items->verb)) <=
+           width;
+}
+
+__attribute__((noinline)) static void draw_shortcut_cue(const NowPlayingScreen *now_playing,
+                                                        Canvas *canvas, Rect area, unsigned flags)
+{
+    static const FooterHint PAIRS[2][2] = {
+        {{FOOTER_KEY_MENU, STR_QUICK_SETTINGS}, {FOOTER_KEY_HOLD_MENU, STR_HINT_SHOW_LYRICS}},
+        {{FOOTER_KEY_MENU, STR_QUICK_SETTINGS_SHORT}, {FOOTER_KEY_HOLD_MENU, STR_LYRICS}}};
+    const Theme *theme = now_playing->config.theme;
+    for (int step = flags == 3 ? 0 : 2; step < 4; step++) {
+        FooterHints hints = {.items = step < 2 ? PAIRS[step] : &PAIRS[step - 2][(flags & 2u) != 0],
+                             .count = step < 2 ? 2 : 1,
+                             .align = FOOTER_ALIGN_START};
+        if (fits_cue(theme, hints, area.width)) {
+            footer_hints_draw_inline(canvas, theme, area, hints);
+            return;
+        }
+    }
+}
+#endif
+
+static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect area, char *modes)
+{
+    if (area.height == 0) {
+        return;
+    }
+    const Theme *theme = now_playing->config.theme;
     if (edge_to_edge(now_playing) && full_portrait(theme)) {
         if (modes[0] == '\0') {
             return;
@@ -1063,15 +1132,16 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, Rect a
                        (TextStyle){theme->fonts.small, theme->colors.text, false});
         return;
     }
-    if (modes[0] == '\0' && shortcut_cued(now_playing)) {
+    unsigned flags = modes[0] == '\0' ? shortcut_flags(now_playing) : 0;
+    if (flags != 0) {
         if (!BOARD_INPUT_HAS_WHEEL || now_playing->status.state == PLAYER_PAUSED ||
             !deadline_elapsed(now_playing->now_ms, now_playing->text_changed_ms,
                               HINT_DURATION_MS)) {
-            draw_shortcut_cue(canvas, theme, area);
+            draw_shortcut_cue(now_playing, canvas, area, flags);
             return;
         }
         if (styled(now_playing) && !staged(now_playing) && !theme_is_portrait(theme)) {
-            now_playing_format_text(&now_playing->status, modes, sizeof modes,
+            now_playing_format_text(&now_playing->status, modes, STATUS_CAPACITY,
                                     NOW_PLAYING_FORMAT_ALL);
         }
     }
@@ -1114,7 +1184,7 @@ static void draw_title(const Theme *theme, Canvas *canvas, int lift)
 }
 
 static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
-                           NowPlayingFrame frame)
+                           NowPlayingFrame frame, char *modes)
 {
     const Theme *theme = now_playing->config.theme;
     if (theme_is_portrait(theme) && !(edge_to_edge(now_playing) && full_portrait(theme))) {
@@ -1125,7 +1195,7 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
     }
     draw_progress(now_playing, canvas, frame.progress);
     draw_times(now_playing, canvas, frame.times);
-    draw_cue(now_playing, canvas, frame.cue);
+    draw_cue(now_playing, canvas, frame.cue, modes);
 }
 
 static void draw_cassette_caption(const NowPlayingScreen *now_playing, Canvas *canvas)
@@ -1148,7 +1218,7 @@ static void draw_cassette_caption(const NowPlayingScreen *now_playing, Canvas *c
     }
 }
 
-static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
+static NowPlayingFrame edge_to_edge_frame(const Theme *theme, bool no_cue)
 {
     int wide = theme->metrics.screen_width;
     int high = theme->metrics.screen_height;
@@ -1179,13 +1249,14 @@ static NowPlayingFrame edge_to_edge_frame(const Theme *theme)
     if (!BOARD_COMPACT_DISPLAY && portrait) {
         top += 8;
     }
-    int progress = high - 46;
+    int cue_height = no_cue ? 0 : 20;
+    int progress = high - cue_height - 26;
     return (NowPlayingFrame){
         art,
         {x, top, width, progress - (!BOARD_COMPACT_DISPLAY && !portrait ? 2 : 4) - top},
         {x, progress, width, 4},
         {x, progress + 6, width, 20},
-        {x, high - 20, width, 20}};
+        {x, high - cue_height, width, cue_height}};
 }
 
 static void draw_full_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
@@ -1278,11 +1349,11 @@ static void draw(void *context, Canvas *canvas)
     Rect content = theme_content_area(theme);
     bool full = now_playing->screen.full_screen;
     bool bleed = !now_playing->config.disc_view && edge_to_edge(now_playing);
+    bool tape_full = cassette_full_view(now_playing);
     if (full) {
         canvas_clear(canvas, theme->colors.background);
     }
-    bool packed =
-        full && !bleed && now_playing->status.has_track && cassette_now_playing_has_art(theme);
+    bool packed = tape_full && now_playing->status.has_track && cassette_now_playing_has_art(theme);
     bool artwork =
         !packed && !bleed && theme_art_draw(theme, canvas, THEME_ART_NOW_PLAYING, content);
     if (!artwork && !full) {
@@ -1303,12 +1374,16 @@ static void draw(void *context, Canvas *canvas)
         now_playing->config.cassette_draw(now_playing, canvas);
         return;
     }
-    NowPlayingFrame frame = bleed ? edge_to_edge_frame(theme)
-                                  : board_now_playing_frame(theme, styled(now_playing), lift);
+    char modes[STATUS_CAPACITY];
+    status_text(now_playing, modes, sizeof modes);
+    bool no_cue = theme->hide_hints && modes[0] == '\0';
+    NowPlayingFrame frame =
+        bleed ? edge_to_edge_frame(theme, no_cue)
+              : board_now_playing_frame_sized(theme, styled(now_playing), lift, no_cue);
     if (BOARD_OPEN_REEL && styled(now_playing) && !staged(now_playing)) {
         frame = open_reel_frame(theme, frame);
     }
-    if (full && !bleed) {
+    if (tape_full) {
         frame.art = cassette_landscape_body(theme);
         frame.column = cassette_landscape_metadata(frame.art);
     }
@@ -1320,8 +1395,10 @@ static void draw(void *context, Canvas *canvas)
             watch_position(now_playing, MARQUEE_BAND_TIME, content);
         }
         now_playing->config.cassette_draw(now_playing, canvas);
+#if !defined(ECHO_STAGE_MODULE)
     } else if (touches(canvas, bleed ? frame.art : cover_bounds(frame.art))) {
         draw_cover(now_playing, canvas, frame.art);
+#endif
     }
     if (bleed) {
         Rect strip = {frame.column.x, frame.column.y - 22, frame.column.width, 20};
@@ -1345,7 +1422,7 @@ static void draw(void *context, Canvas *canvas)
     } else if (touches(canvas, frame.column)) {
         draw_column(now_playing, canvas, frame.column);
     }
-    draw_transport(now_playing, canvas, frame);
+    draw_transport(now_playing, canvas, frame, modes);
     draw_badge(now_playing, canvas, frame.art);
 }
 
@@ -1359,10 +1436,9 @@ void now_playing_screen_bind(NowPlayingScreen *now_playing)
     now_playing->screen.untitled_header = false;
     now_playing->screen.full_screen =
         !now_playing->config.disc_view &&
-        (edge_to_edge(now_playing) ||
-         (!BOARD_OPEN_REEL && style_of(now_playing) == NOW_PLAYING_CASSETTE &&
-          now_playing->config.cassette_draw != NULL &&
-          !theme_is_portrait(now_playing->config.theme)));
+        (edge_to_edge(now_playing) || (!BOARD_OPEN_REEL && styled(now_playing) &&
+                                       style_of(now_playing) == NOW_PLAYING_CASSETTE &&
+                                       !theme_is_portrait(now_playing->config.theme)));
 }
 
 void now_playing_screen_attach(NowPlayingScreen *now_playing)

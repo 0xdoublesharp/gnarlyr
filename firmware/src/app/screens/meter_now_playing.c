@@ -49,7 +49,7 @@ static SunsetArt art_of(const NowPlayingScreen *screen)
 {
     const Theme *theme = screen->config.theme;
     bool vu = settings_now_playing_style(screen->config.settings) == NOW_PLAYING_VU;
-    SunsetArt art = sunset_art_make(theme, meter_now_playing_layout(theme).stage, meter(), vu);
+    SunsetArt art = sunset_art_make(theme, now_playing_stage_art(screen), meter(), vu);
     const Toast *toast = screen->config.toast;
     art.now_ms = screen->now_ms;
     art.hole = toast != NULL && toast->visible ? toast_area(toast, theme) : (Rect){0};
@@ -286,10 +286,13 @@ static bool rest(MeterState *state, FrameDiff *diff)
     return frame_diff_set_mask(diff, (Rect){0});
 }
 
-static uint32_t look_of(const Theme *theme)
+static uint32_t look_of(const NowPlayingScreen *screen)
 {
+    const Theme *theme = screen->config.theme;
+    bool no_cue = now_playing_hides_cue(screen);
     uint32_t look = hash_update(HASH_START, &theme->colors, sizeof theme->colors);
     look = hash_update(look, &theme->metrics.screen_width, sizeof theme->metrics.screen_width);
+    look = hash_update(look, &no_cue, sizeof no_cue);
     if (theme->visual_style != NULL) {
         look = hash_update(look, theme->visual_style, sizeof *theme->visual_style);
     }
@@ -298,7 +301,7 @@ static uint32_t look_of(const Theme *theme)
 
 static void follow(MeterState *state, const NowPlayingScreen *screen, NowPlayingStyle style)
 {
-    uint32_t look = look_of(screen->config.theme);
+    uint32_t look = look_of(screen);
     if (state->style != style || state->track != screen->status.track ||
         state->text_changed_ms != screen->text_changed_ms || state->look != look) {
         meter_now_playing_reset();
@@ -312,7 +315,7 @@ static void follow(MeterState *state, const NowPlayingScreen *screen, NowPlaying
 
 static bool mask_stage(const NowPlayingScreen *screen, FrameDiff *diff)
 {
-    return frame_diff_set_mask(diff, meter_now_playing_layout(screen->config.theme).stage);
+    return frame_diff_set_mask(diff, now_playing_stage_art(screen));
 }
 
 static AudioVisualLevels measure(const NowPlayingScreen *screen, NowPlayingStyle style)

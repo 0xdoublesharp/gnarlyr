@@ -18,43 +18,45 @@ static const int8_t PRESET_GAINS[EQUALIZER_PRESET_COUNT][CURVE_FREQUENCIES] = {
 static const uint16_t PRESET_PRE_GAINS[EQUALIZER_PRESET_COUNT] = {
     SETTINGS_UNITY_PRE_GAIN, 21504, 14336, 20480, 20480, 14336, 14336, 12288};
 
+static const Settings DEFAULTS = {
+    .brightness = DEFAULT_BRIGHTNESS,
+    .screen_timeout = DEFAULT_TIMEOUT_OPTION,
+    .gain = GAIN_LOW,
+    .output = OUTPUT_AUTO,
+    .start_screen = START_MAIN_MENU,
+    .shuffle = SHUFFLE_OFF,
+    .repeat = REPEAT_OFF,
+    .volume = DEFAULT_VOLUME,
+    .auto_off = DEFAULT_AUTO_OFF_OPTION,
+    .usb_mode = USB_MODE_STORAGE,
+    .dac_volume = SETTINGS_DEFAULT_DAC_VOLUME,
+    .bluetooth_volume = SETTINGS_DEFAULT_BLUETOOTH_VOLUME,
+    .accent = ACCENT_BLUE,
+    .appearance = APPEARANCE_NEON_NOIR,
+    .equalizer = EQUALIZER_OFF,
+    .text_size = TEXT_SIZE_MEDIUM,
+    .orientation = ORIENTATION_LANDSCAPE,
+    .replay_gain_mode = REPLAY_GAIN_OFF,
+    .prevent_clipping = true,
+    .standby_power_off_option = 1,
+    .startup_animation = true,
+    .rewind_on_resume = true,
+    .safe_start_volume = true,
+    .clock_24h = true,
+    .track_transition = TRACK_TRANSITION_OFF,
+    .safe_start_volume_level = SETTINGS_DEFAULT_SAFE_START_VOLUME,
+    .transition_tenths = SETTINGS_DEFAULT_TRANSITION_TENTHS,
+    .playback_speed = SETTINGS_SPEED_NORMAL,
+    .home_order = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM},
+    .home_hidden = (1u << 1) | (1u << 2) | (1u << SETTINGS_HOME_SHUFFLE_ITEM),
+    .music_order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
+    .button_hints = true,
+    .everscroll = true,
+};
+
 Settings settings_defaults(void)
 {
-    Settings settings = {
-        .brightness = DEFAULT_BRIGHTNESS,
-        .screen_timeout = DEFAULT_TIMEOUT_OPTION,
-        .gain = GAIN_LOW,
-        .output = OUTPUT_AUTO,
-        .start_screen = START_MAIN_MENU,
-        .shuffle = SHUFFLE_OFF,
-        .repeat = REPEAT_OFF,
-        .volume = DEFAULT_VOLUME,
-        .auto_off = DEFAULT_AUTO_OFF_OPTION,
-        .usb_mode = USB_MODE_STORAGE,
-        .dac_volume = SETTINGS_DEFAULT_DAC_VOLUME,
-        .bluetooth_volume = SETTINGS_DEFAULT_BLUETOOTH_VOLUME,
-        .accent = ACCENT_BLUE,
-        .appearance = APPEARANCE_NEON_NOIR,
-        .equalizer = EQUALIZER_OFF,
-        .text_size = TEXT_SIZE_MEDIUM,
-        .orientation = ORIENTATION_LANDSCAPE,
-        .replay_gain_mode = REPLAY_GAIN_OFF,
-        .prevent_clipping = true,
-        .standby_power_off_option = 1,
-        .startup_animation = true,
-        .rewind_on_resume = true,
-        .safe_start_volume = true,
-        .clock_24h = true,
-        .track_transition = TRACK_TRANSITION_OFF,
-        .safe_start_volume_level = SETTINGS_DEFAULT_SAFE_START_VOLUME,
-        .transition_tenths = SETTINGS_DEFAULT_TRANSITION_TENTHS,
-        .playback_speed = SETTINGS_SPEED_NORMAL,
-        .home_order = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM},
-        .home_hidden = (1u << 1) | (1u << 2) | (1u << SETTINGS_HOME_SHUFFLE_ITEM),
-        .music_order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
-        .everscroll = true,
-    };
-    return settings;
+    return DEFAULTS;
 }
 
 uint32_t settings_timeout_option_seconds(int option)

@@ -136,7 +136,7 @@ static int hint_cell_width(const Theme *theme, FooterHint hint)
 
 static int inline_band(const Theme *theme, FooterHints hints)
 {
-    if (!theme_is_portrait(theme)) {
+    if (theme->hide_hints || !theme_is_portrait(theme)) {
         return 0;
     }
     int width = theme->metrics.screen_width - 2 * theme->metrics.padding;
@@ -165,7 +165,7 @@ static FooterHints footer_of(const UsbScene *scene)
 
 static int footer_height(const Theme *theme, FooterHints hints, FooterMemo *memo)
 {
-    if (hints.count == 0) {
+    if (theme->hide_hints || hints.count == 0) {
         return 0;
     }
     const ThemeMetrics *metrics = &theme->metrics;
@@ -1063,7 +1063,7 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
     Rect detail = painter->layout.detail;
     int top = detail.y + detail.height + theme->metrics.padding / 2;
     Rect band = {0, top, theme->metrics.screen_width, theme->metrics.screen_height - top};
-    if (painter->scene->hint_count > 0 && usb_screen_touches(painter, band)) {
+    if (!theme->hide_hints && painter->scene->hint_count > 0 && usb_screen_touches(painter, band)) {
 #if BOARD_COMPACT_DISPLAY
         if (inline_band(theme, footer_of(painter->scene)) > 0) {
             draw_inline_hints(painter, band);

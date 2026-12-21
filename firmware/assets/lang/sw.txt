@@ -1073,3 +1073,4 @@ STR_WHEEL_BACK_HINT = Kidokezo cha kurudi
 STR_REVERSE_STEREO = Geuza stereo
 STR_SHUFFLE_ALL_SONGS = Changanya nyimbo zote
 STR_NOW_PLAYING_SCOPE = Skopu ya sauti
+STR_BUTTON_HINTS = Vidokezo vya vitufe

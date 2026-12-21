@@ -123,6 +123,7 @@ typedef struct Theme {
     bool (*draw_art)(const struct Theme *theme, Canvas *canvas, int slot, Rect area);
     HeaderRoom header_room;
     bool compact_lists;
+    bool hide_hints;
     const ThemeVisualStyle *visual_style;
 } Theme;
 

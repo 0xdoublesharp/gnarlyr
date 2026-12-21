@@ -409,6 +409,7 @@ static void follow_appearance(void)
     notice_theme.header_rule = app.theme.header_rule;
     default_theme_set_text_size(&app.theme, shown->text_size);
     default_theme_set_status_bar(&app.theme, shown->status_bar_compact);
+    app.theme.hide_hints = !shown->button_hints;
     app.theme.marquee.once = !shown->everscroll;
     notice_theme.marquee.once = !shown->everscroll;
 }

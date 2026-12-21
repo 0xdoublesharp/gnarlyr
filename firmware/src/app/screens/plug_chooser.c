@@ -302,7 +302,8 @@ static Rect title_area(const PlugChooser *chooser, Rect body)
 
 static int hint_height(const PlugChooser *chooser, int width)
 {
-    if (!BOARD_COMPACT_DISPLAY || chooser->folded || !plug_chooser_has_footer(chooser)) {
+    if (!BOARD_COMPACT_DISPLAY || chooser->folded || !plug_chooser_has_footer(chooser) ||
+        chooser->config.theme->hide_hints) {
         return 0;
     }
     const Font *font = chooser->config.theme->fonts.small;
@@ -879,7 +880,7 @@ static void draw_hint(const PlugChooser *chooser, Canvas *canvas)
         }
     } else if (plug_chooser_hold_saves(chooser)) {
         footer_hints_draw(canvas, theme, footer, ALWAYS_FOOTER);
-    } else if (plug_chooser_has_footer(chooser)) {
+    } else if (plug_chooser_has_footer(chooser) && !rect_is_empty(footer)) {
         canvas_fill_rect(canvas, footer, theme->colors.header_background);
         canvas_fill_rect(canvas, (Rect){footer.x, footer.y, footer.width, 1},
                          theme->colors.divider);

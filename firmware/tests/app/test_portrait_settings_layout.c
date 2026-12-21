@@ -819,6 +819,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_CHIP_HOLD_BACK,
                                     STR_SCREEN_TRANSITION,
                                     STR_EVERSCROLL,
+                                    STR_BUTTON_HINTS,
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
                                     STR_FINE_VOLUME,

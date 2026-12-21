@@ -116,6 +116,7 @@ enum {
     SETTINGS_HOLD_BACK_INDEX = 2 * SETTINGS_GROUP_ROWS + 12,
     SETTINGS_SCREEN_TRANSITION_INDEX = SETTINGS_HOLD_BACK_INDEX + 1,
     SETTINGS_EVERSCROLL_INDEX = SETTINGS_SCREEN_TRANSITION_INDEX + 1,
+    SETTINGS_BUTTON_HINTS_INDEX = SETTINGS_EVERSCROLL_INDEX + 1,
     SETTINGS_RESCAN_INDEX = 112,
     SETTINGS_BUILD_COVERS_INDEX = 113,
     SETTINGS_USB_MODE_INDEX = 81,
@@ -8397,6 +8398,28 @@ static void toggling_everscroll_saves_and_updates_marquee_mode(void)
     CHECK(!app_theme()->marquee.once);
 }
 
+static void toggling_button_hints_saves_and_hides_hints_after_restart(void)
+{
+    start_app_with_library();
+    CHECK(!app_theme()->hide_hints);
+    Settings settings;
+    open_setting(SETTINGS_BUTTON_HINTS_INDEX);
+    CHECK(title_is("Display & text"));
+    CHECK(saved_settings(&settings));
+    CHECK(!settings.button_hints);
+    CHECK(app_theme()->hide_hints);
+
+    restart_app();
+    CHECK(saved_settings(&settings));
+    CHECK(!settings.button_hints);
+    CHECK(app_theme()->hide_hints);
+
+    open_setting(SETTINGS_BUTTON_HINTS_INDEX);
+    CHECK(saved_settings(&settings));
+    CHECK(settings.button_hints);
+    CHECK(!app_theme()->hide_hints);
+}
+
 static void settle(void)
 {
     for (int count = 0; count < SETTLE_STEPS; count++) {
@@ -11761,6 +11784,17 @@ static void the_back_hint_respects_preferences_and_does_not_hide_the_title(void)
     settle();
     CHECK(title_is("Music"));
     CHECK(!area_has_color(area, expected_theme()->colors.header_text));
+
+    saved.settings.hide_back_hint = false;
+    saved.settings.button_hints = false;
+    CHECK(settings_store_save(&saved));
+    app_reset_for_test();
+    restart_app();
+    wait_ms(800);
+    tap(KEY_PLAY);
+    settle();
+    CHECK(title_is("Music"));
+    CHECK(!area_has_color(area, expected_theme()->colors.header_text));
 }
 
 static void side_cw_opens_view_options_while_a_song_plays(void)
@@ -12262,6 +12296,7 @@ int main(void)
         TEST_CASE(hold_back_can_return_to_the_selected_start_screen),
         TEST_CASE(the_screen_transition_choice_saves_off),
         TEST_CASE(toggling_everscroll_saves_and_updates_marquee_mode),
+        TEST_CASE(toggling_button_hints_saves_and_hides_hints_after_restart),
         TEST_CASE(the_header_shows_the_play_state_and_battery),
         TEST_CASE(now_playing_leaves_the_play_state_to_its_time_row),
         TEST_CASE(every_portrait_screen_has_one_header_line_led_by_the_logo),

@@ -29,9 +29,9 @@ static const CassetteNowPlayingLayout PACKED_LAYOUT = {
     .window = {76, 28, 330, THEME_CASSETTE_REEL_SIZE},
 };
 
-static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait)
+static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait, Rect art)
 {
-    Rect body = portrait ? now_playing_frame(theme, true).art : cassette_landscape_body(theme);
+    Rect body = portrait ? art : cassette_landscape_body(theme);
     int size = portrait ? 50 : 40;
     int center = portrait ? body.x + body.width / 2 : body.x + body.width - 18 - LABEL_WIDTH / 2;
     int y = body.y + (portrait ? (body.height - size - 12) / 2 : LABEL_HEIGHT + 11);
@@ -49,9 +49,9 @@ static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait)
     return layout;
 }
 
-static CassetteNowPlayingLayout open_reel_layout(const Theme *theme)
+static CassetteNowPlayingLayout open_reel_layout(const Theme *theme, NowPlayingFrame frame)
 {
-    Rect body = open_reel_frame(theme, now_playing_frame(theme, true)).art;
+    Rect body = open_reel_frame(theme, frame).art;
     int size = body.height - 24;
     int limit = (body.width - 16) / 2;
     if (size > limit) {
@@ -67,18 +67,18 @@ static CassetteNowPlayingLayout open_reel_layout(const Theme *theme)
         .body = body, .reels = {left, right}, .window = {left.x, y, right.x + size - left.x, size}};
 }
 
-CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
+static CassetteNowPlayingLayout layout_from(const Theme *theme, NowPlayingFrame frame)
 {
     bool portrait = theme_is_portrait(theme);
     if (BOARD_OPEN_REEL) {
-        return open_reel_layout(theme);
+        return open_reel_layout(theme, frame);
     }
     if (BOARD_COMPACT_DISPLAY) {
-        return mini_layout(theme, portrait);
+        return mini_layout(theme, portrait, frame.art);
     }
     Rect body = cassette_landscape_body(theme);
     if (portrait) {
-        body = now_playing_frame(theme, true).art;
+        body = frame.art;
         body.y += (body.height - 144) / 2;
         body.height = 144;
     }
@@ -95,6 +95,16 @@ CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
         .reels = {first, second},
         .window = {first.x - 5, first.y - 2, 2 * REEL_SIZE + gap + 10, REEL_SIZE + 4},
     };
+}
+
+CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme)
+{
+    return layout_from(theme, now_playing_frame(theme, true));
+}
+
+CassetteNowPlayingLayout cassette_now_playing_screen_layout(const NowPlayingScreen *screen)
+{
+    return layout_from(screen->config.theme, now_playing_screen_frame(screen, true));
 }
 
 int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int maximum)
@@ -472,7 +482,7 @@ void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
         }
         canvas_clear(canvas, theme->colors.background);
     }
-    CassetteNowPlayingLayout layout = cassette_now_playing_layout(theme);
+    CassetteNowPlayingLayout layout = cassette_now_playing_screen_layout(screen);
     if (rect_is_empty(rect_intersection(canvas->clip, layout.body))) {
         return;
     }
@@ -508,7 +518,8 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
                                                  screen->now_ms);
     const Theme *theme = screen->config.theme;
     bool packed = cassette_now_playing_has_art(theme);
-    CassetteNowPlayingLayout layout = packed ? PACKED_LAYOUT : cassette_now_playing_layout(theme);
+    CassetteNowPlayingLayout layout =
+        packed ? PACKED_LAYOUT : cassette_now_playing_screen_layout(screen);
     Rect mask = playing ? layout.window : (Rect){0};
     bool changed = frame_diff_set_mask(diff, mask);
     if (BOARD_OPEN_REEL && playing && !changed && !screen->reels_masked) {

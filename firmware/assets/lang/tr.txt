@@ -1084,3 +1084,4 @@ STR_WHEEL_BACK_HINT = Geri ipucu
 STR_REVERSE_STEREO = Stereoyu ters çevir
 STR_SHUFFLE_ALL_SONGS = Tüm şarkıları karıştır
 STR_NOW_PLAYING_SCOPE = Osiloskop
+STR_BUTTON_HINTS = Tuş ipuçları

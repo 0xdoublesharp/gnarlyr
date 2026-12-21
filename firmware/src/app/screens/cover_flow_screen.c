@@ -610,6 +610,9 @@ static void draw_position(const CoverFlowScreen *flow, Canvas *canvas)
     canvas_fill_rect(canvas, (Rect){wide / 2 - 18, top, 36, 1}, theme->colors.accent_alt);
     Rect center = label_centered_area(style.font, area, text);
     label_draw(canvas, style, (Label){center, text});
+    if (theme->hide_hints) {
+        return;
+    }
     int padding = theme->metrics.padding;
     int left = center.x + center.width + padding;
     int width = wide - padding - left;

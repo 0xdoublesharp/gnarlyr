@@ -94,7 +94,7 @@ const CoverFlowTextLayout *board_cover_flow_text_layout(const Theme *theme)
     return &table[board_text_size(theme)];
 }
 
-NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift)
+NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, int lift, bool no_cue)
 {
     int padding = theme->metrics.padding;
     int wide = theme->metrics.screen_width;
@@ -103,7 +103,7 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
 #if BOARD_COMPACT_DISPLAY
     bool portrait = theme_is_portrait(theme);
     int top = theme->metrics.header_height + padding + lift;
-    int cue_height = !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
+    int cue_height = no_cue ? 0 : !portrait ? 22 : TALL_COMPACT_COVER ? 24 : 34;
     Rect progress = {padding, high - cue_height - (portrait ? 30 : 29), width, 3};
     Rect times = {padding, progress.y + 8, width, 20};
     Rect cue = {padding, high - cue_height, width, cue_height};
@@ -129,26 +129,31 @@ NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift
         times,
         cue};
 #else
-    if (theme_is_portrait(theme)) {
+    bool portrait = theme_is_portrait(theme);
+    int cue_height = no_cue ? 0 : portrait ? 44 : 24;
+    int progress_y = high - cue_height - (portrait ? 34 : 30);
+    Rect progress = {padding, progress_y, width, 3};
+    Rect times = {padding, progress_y + (portrait ? 8 : 6), width, 20};
+    Rect cue = {padding, high - cue_height, width, cue_height};
+    if (portrait) {
         bool large = board_text_size(theme) == TEXT_SIZE_LARGE && !stage;
         int size = (large ? NOW_PLAYING_PORTRAIT_LARGE_ART : NOW_PLAYING_PORTRAIT_ART) - lift;
         int top = theme->metrics.header_height + padding + lift;
         Rect art =
             stage ? (Rect){padding, top, width, size} : (Rect){(wide - size) / 2, top, size, size};
         int column = top + size + NOW_PLAYING_COLUMN_GAP;
-        return (NowPlayingFrame){art,
-                                 {padding, column, width, high - 92 - column},
-                                 {padding, high - 78, width, 3},
-                                 {padding, high - 70, width, 20},
-                                 {padding, high - 44, width, 44}};
+        return (NowPlayingFrame){
+            art, {padding, column, width, progress_y - 14 - column}, progress, times, cue};
     }
     int column = padding + (stage ? NOW_PLAYING_STAGE_WIDTH : NOW_PLAYING_ART_COLUMN) + padding;
-    Rect art = stage ? (Rect){padding, 38, NOW_PLAYING_STAGE_WIDTH, 124}
+    Rect art = stage ? (Rect){padding, 38, NOW_PLAYING_STAGE_WIDTH, progress_y - 44}
                      : (Rect){padding + 4, 42, COVER_FULL_SIZE, COVER_FULL_SIZE};
-    return (NowPlayingFrame){art,
-                             {column, 38, wide - padding - column, high - 96},
-                             {padding, high - 54, width, 3},
-                             {padding, high - 48, width, 20},
-                             {padding, high - 24, width, 24}};
+    return (NowPlayingFrame){
+        art, {column, 38, wide - padding - column, progress_y - 42}, progress, times, cue};
 #endif
+}
+
+NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift)
+{
+    return board_now_playing_frame_sized(theme, stage, lift, theme->hide_hints);
 }

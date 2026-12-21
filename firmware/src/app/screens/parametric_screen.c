@@ -294,9 +294,12 @@ FooterHints parametric_screen_hints(bool adjusting)
     static const FooterHint EDIT_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                             {FOOTER_KEY_PLAY, STR_HINT_KEEP},
                                             {FOOTER_KEY_BACK, STR_CANCEL}};
-    static const FooterHint BROWSE_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
-    return (FooterHints){.items = adjusting ? EDIT_HINTS : BROWSE_HINTS,
-                         .count = (uint8_t)(adjusting ? 3 : 1),
+    static const FooterHint BROWSE_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
+                                              {FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
+    const FooterHint *browse = BOARD_COMPACT_DISPLAY ? BROWSE_HINTS + 1 : BROWSE_HINTS;
+    uint8_t browse_count = BOARD_COMPACT_DISPLAY ? 1 : 2;
+    return (FooterHints){.items = adjusting ? EDIT_HINTS : browse,
+                         .count = adjusting ? 3 : browse_count,
                          .align = FOOTER_ALIGN_END};
 }
 

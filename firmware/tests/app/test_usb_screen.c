@@ -2782,6 +2782,23 @@ static void every_language_keeps_hold_back_and_the_guidance_on_the_mini_overview
 }
 #endif
 
+static void hiding_hints_reclaims_the_usb_footer_space(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, TEXT_SIZE_MEDIUM);
+        UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
+        AppUsbStatus status = with_page_hint(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
+        UsbScreenLayout shown = usb_screen_layout(&theme, status);
+        theme.hide_hints = true;
+        UsbScreenLayout hidden = usb_screen_layout(&theme, status);
+        CHECK(hidden.detail.y > shown.detail.y);
+        Canvas canvas = canvas_for(&theme);
+        text_spy_reset();
+        usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 80}, status);
+        CHECK(!saw_start(i18n_text(STR_HINT_DISCONNECT)));
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -2809,6 +2826,7 @@ int main(void)
 #endif
         TEST_CASE(the_usb_header_leads_the_title_with_the_mark_in_all_six_layouts),
         TEST_CASE(the_landscape_storage_footer_fits_all_three_hints),
+        TEST_CASE(hiding_hints_reclaims_the_usb_footer_space),
         TEST_CASE(connecting_uses_the_overlay_and_a_cleared_renderer_the_resident_fallback),
         TEST_CASE(partial_redraws_are_split_into_bounded_horizontal_bands),
         TEST_CASE(a_pack_closed_while_bands_draw_repaints_the_whole_screen_at_once),

@@ -168,3 +168,6 @@ void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge);
 void now_playing_fallback_attach(NowPlayingScreen *now_playing);
 int now_playing_title_lift(const Theme *theme);
 NowPlayingFrame now_playing_frame(const Theme *theme, bool stage);
+bool now_playing_hides_cue(const NowPlayingScreen *now_playing);
+NowPlayingFrame now_playing_screen_frame(const NowPlayingScreen *now_playing, bool stage);
+Rect now_playing_stage_art(const NowPlayingScreen *now_playing);

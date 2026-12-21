@@ -145,6 +145,9 @@ static int line_height(const Theme *theme, bool stacked)
 
 int footer_hints_lines(const Theme *theme, FooterHints hints, int width)
 {
+    if (theme->hide_hints) {
+        return 0;
+    }
     FooterPlan plan = {0};
     plan.count = min_of(hints.count, FOOTER_MEASURED);
     plan.stacked = theme_is_portrait(theme);
@@ -266,7 +269,7 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
 
 void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
 {
-    if (hints.count == 0 || rect_is_empty(area)) {
+    if (theme->hide_hints || hints.count == 0 || rect_is_empty(area)) {
         return;
     }
     const ThemeColors *colors = &theme->colors;
@@ -281,6 +284,9 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
 
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
 {
+    if (theme->hide_hints) {
+        return;
+    }
     FooterRun run = {theme->fonts.small,
                      area,
                      0,

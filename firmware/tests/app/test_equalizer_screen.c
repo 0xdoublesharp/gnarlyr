@@ -6,6 +6,7 @@
 #include "screen_snapshot.h"
 #include "screens/equalizer_plot.h"
 #include "screens/equalizer_screen.h"
+#include "screens/parametric_screen.h"
 #include "ui/footer_hints.h"
 #include "ui/label.h"
 
@@ -174,12 +175,13 @@ static void check_captions(EqualizerPlotLayout layout, const Theme *theme, Foote
 
 static void curves_controls_and_hints_fit_all_six_native_layouts(void)
 {
-    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
+    static const FooterHint BROWSE[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
+                                        {FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
     static const FooterHint GAIN[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                       {FOOTER_KEY_PLAY, STR_HINT_KEEP}};
     static const FooterHint SLOT[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                       {FOOTER_KEY_PLAY, STR_HINT_SAVE}};
-    const FooterHints hints[] = {{.items = BROWSE, .count = 1, .align = FOOTER_ALIGN_END},
+    const FooterHints hints[] = {{.items = BROWSE, .count = 2, .align = FOOTER_ALIGN_END},
                                  {.items = GAIN, .count = 2, .align = FOOTER_ALIGN_END},
                                  {.items = SLOT, .count = 2, .align = FOOTER_ALIGN_END},
                                  {.items = NULL, .count = 0, .align = FOOTER_ALIGN_END}};
@@ -275,9 +277,8 @@ static void check_landscape_list(EqualizerPlotLayout layout, const Theme *theme,
 
 static void landscape_lists_run_from_the_header_to_the_hints_beside_the_chart(void)
 {
-    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
     const FooterHints hints[] = {{.items = NULL, .count = 0, .align = FOOTER_ALIGN_END},
-                                 {.items = BROWSE, .count = 1, .align = FOOTER_ALIGN_END}};
+                                 parametric_screen_hints(false)};
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)size);
@@ -299,12 +300,8 @@ static void landscape_lists_run_from_the_header_to_the_hints_beside_the_chart(vo
 
 static void starting_an_adjustment_moves_the_landscape_chart_only_as_far_as_the_hints_grow(void)
 {
-    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
-    static const FooterHint EDIT[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
-                                      {FOOTER_KEY_PLAY, STR_HINT_KEEP},
-                                      {FOOTER_KEY_BACK, STR_CANCEL}};
-    const FooterHints browse = {.items = BROWSE, .count = 1, .align = FOOTER_ALIGN_END};
-    const FooterHints edit = {.items = EDIT, .count = 3, .align = FOOTER_ALIGN_END};
+    const FooterHints browse = parametric_screen_hints(false);
+    const FooterHints edit = parametric_screen_hints(true);
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)size);
@@ -333,10 +330,6 @@ static void check_caption_drawn(const Theme *theme, EqualizerPlotLayout layout,
 
 static FooterHints open_landscape_graphic(Theme *theme, bool adjusting)
 {
-    static const FooterHint BROWSE[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
-    static const FooterHint GAIN[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
-                                      {FOOTER_KEY_PLAY, STR_HINT_KEEP},
-                                      {FOOTER_KEY_BACK, STR_CANCEL}};
     start_with_gain(-3);
     equalizer.config.theme = theme;
     equalizer.list.theme = theme;
@@ -344,8 +337,7 @@ static FooterHints open_landscape_graphic(Theme *theme, bool adjusting)
         key(KEY_PLAY);
     }
     equalizer.screen.update(&equalizer, 0);
-    return (FooterHints){
-        .items = adjusting ? GAIN : BROWSE, .count = adjusting ? 3 : 1, .align = FOOTER_ALIGN_END};
+    return parametric_screen_hints(adjusting);
 }
 
 static void the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjusting(void)
@@ -367,6 +359,22 @@ static void the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjustin
     }
 }
 
+static void hiding_hints_reclaims_the_equalizer_footer_and_keeps_preamp_above_reference(void)
+{
+    const FooterHints hints = parametric_screen_hints(false);
+    for (int orientation = 0; orientation < 2; orientation++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_orientation(&theme, (Orientation)orientation);
+        EqualizerPlotLayout shown = equalizer_plot_layout(&theme, hints, false);
+        theme.hide_hints = true;
+        EqualizerPlotLayout hidden = equalizer_plot_layout(&theme, hints, false);
+        CHECK(shown.hint.height > 0);
+        CHECK_EQUAL(0, hidden.hint.height);
+        CHECK(hidden.plot.height > shown.plot.height);
+        CHECK(hidden.preamp.y + hidden.preamp.height <= hidden.reference.y);
+    }
+}
+
 int main(void)
 {
     i18n_detach();
@@ -380,6 +388,7 @@ int main(void)
         TEST_CASE(landscape_lists_run_from_the_header_to_the_hints_beside_the_chart),
         TEST_CASE(starting_an_adjustment_moves_the_landscape_chart_only_as_far_as_the_hints_grow),
         TEST_CASE(the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjusting),
+        TEST_CASE(hiding_hints_reclaims_the_equalizer_footer_and_keeps_preamp_above_reference),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

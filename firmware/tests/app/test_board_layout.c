@@ -261,6 +261,28 @@ static void now_playing_keeps_art_text_transport_and_cue_apart(void)
     }
 }
 
+static void hiding_hints_collapses_the_now_playing_cue_and_expands_the_layout(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme themes[] = {theme_of_size(size), portrait_theme_of_size(size)};
+        for (int index = 0; index < 2; index++) {
+            for (int stage = 0; stage < 2; stage++) {
+                Theme shown = themes[index];
+                Theme hidden = shown;
+                hidden.hide_hints = true;
+                NowPlayingFrame with_hints = board_now_playing_frame(&shown, stage, 0);
+                NowPlayingFrame no_hints = board_now_playing_frame(&hidden, stage, 0);
+                CHECK(with_hints.cue.height > 0);
+                CHECK_EQUAL(0, no_hints.cue.height);
+                CHECK(no_hints.progress.y > with_hints.progress.y);
+                CHECK(no_hints.times.y > with_hints.times.y);
+                CHECK(no_hints.column.height > with_hints.column.height);
+                check_frame(&hidden, no_hints, stage);
+            }
+        }
+    }
+}
+
 static void now_playing_leaves_a_text_column_beside_the_art(void)
 {
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
@@ -454,6 +476,7 @@ int main(void)
         TEST_CASE(list_text_fits_its_row_at_every_size),
         TEST_CASE(the_title_fits_the_header_at_every_size),
         TEST_CASE(now_playing_keeps_art_text_transport_and_cue_apart),
+        TEST_CASE(hiding_hints_collapses_the_now_playing_cue_and_expands_the_layout),
         TEST_CASE(now_playing_leaves_a_text_column_beside_the_art),
         TEST_CASE(now_playing_puts_the_text_under_the_art_in_portrait),
         TEST_CASE(a_title_in_the_portrait_body_lowers_and_shrinks_the_art),

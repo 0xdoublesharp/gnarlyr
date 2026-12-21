@@ -696,6 +696,25 @@ static void holding_play_on_saved_headphones_while_switched_off_forgets_them(voi
     CHECK(row_is(1, "Pair new device", ""));
 }
 
+static void hiding_hints_reclaims_static_footer_rows_while_keeping_live_status(void)
+{
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    rows_of_the_hint_on_screen(&theme);
+    int with_hints = bluetooth.list.visible_rows;
+    theme.hide_hints = true;
+    CHECK_EQUAL(0, rows_of_the_hint_on_screen(&theme));
+    int without_hints = bluetooth.list.visible_rows;
+    CHECK(without_hints > with_hints);
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, ""));
+    bluetooth_link_set_enabled(&link, true, START_MS + 200);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_SCANNING;
+    bluetooth.screen.update(bluetooth.screen.context, START_MS + 300);
+    tap(&bluetooth.screen, KEY_VOLUME_UP, START_MS + 350);
+    CHECK(bluetooth.list.visible_rows < without_hints);
+    CHECK(line_is(BLUETOOTH_SCREEN_HINT_LINE, "Searching… pair your headphones"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -729,6 +748,7 @@ int main(void)
         TEST_CASE(holding_play_on_saved_headphones_while_switched_off_forgets_them),
         TEST_CASE(the_hint_is_one_whole_line_in_landscape),
         TEST_CASE(in_portrait_the_hint_gets_the_lines_its_longest_text_needs),
+        TEST_CASE(hiding_hints_reclaims_static_footer_rows_while_keeping_live_status),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

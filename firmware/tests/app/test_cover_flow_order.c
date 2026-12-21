@@ -617,10 +617,41 @@ static void rtl_cover_flow_open_hint_draws_inside_the_screen_edge(void)
     i18n_detach();
 }
 
+static int chip_ink(const Canvas *canvas, const Theme *theme)
+{
+    int width = theme->metrics.screen_width;
+    int left = width * 2 / 3;
+    int top = theme->metrics.screen_height - 22;
+    int ink = 0;
+    for (int y = top; y < theme->metrics.screen_height; y++) {
+        for (int x = left; x < width; x++) {
+            ink += canvas_pixel_at(canvas, x, y) == theme->colors.header_text ? 1 : 0;
+        }
+    }
+    return ink;
+}
+
+static void hiding_hints_omits_the_cover_flow_open_chip(void)
+{
+    start_flow(fixture_library_open(&fixture));
+    settle_flow(0);
+    Theme theme = BOARD_THEME;
+    theme.colors.header_text = COLOR_RGB(255, 255, 255);
+    flow.config.theme = &theme;
+    Rect whole = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, whole);
+    screen->draw(screen->context, &canvas);
+    CHECK(chip_ink(&canvas, &theme) >= 6);
+    theme.hide_hints = true;
+    screen->draw(screen->context, &canvas);
+    CHECK_EQUAL(0, chip_ink(&canvas, &theme));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(rtl_cover_flow_open_hint_draws_inside_the_screen_edge),
+        TEST_CASE(hiding_hints_omits_the_cover_flow_open_chip),
         TEST_CASE(single_stepping_after_fast_scroll_never_clobbers_the_section_letter),
         TEST_CASE(settled_and_dark_cover_flow_updates_do_not_read_the_library),
         TEST_CASE(reopening_the_cache_refreshes_the_settled_cover_after_wake),

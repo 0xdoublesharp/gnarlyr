@@ -1145,3 +1145,4 @@ STR_WHEEL_BACK_HINT = تلميح الرجوع
 STR_REVERSE_STEREO = عكس الستيريو
 STR_SHUFFLE_ALL_SONGS = خلط كل الأغاني
 STR_NOW_PLAYING_SCOPE = مرسمة الصوت
+STR_BUTTON_HINTS = تلميحات الأزرار

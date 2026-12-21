@@ -238,14 +238,37 @@ static const char *hint_text(StringId id)
     return text;
 }
 
+static StringId visible_hint(const BluetoothScreen *bluetooth)
+{
+    StringId id = hint_id(bluetooth);
+    bool status =
+        id == STR_BT_HINT_CONNECTING || id == STR_BT_HINT_SEARCHING || id == STR_BT_HINT_DOZING;
+    return bluetooth->theme->hide_hints && !status ? STRING_COUNT : id;
+}
+
 static const char *hint(const BluetoothScreen *bluetooth)
 {
-    return hint_text(hint_id(bluetooth));
+    StringId id = visible_hint(bluetooth);
+    return id == STRING_COUNT ? "" : hint_text(id);
 }
 
 static int hint_width(const BluetoothScreen *bluetooth)
 {
     return bluetooth->theme->metrics.screen_width - 2 * bluetooth->theme->metrics.padding;
+}
+
+static int shown_hint_lines(const BluetoothScreen *bluetooth)
+{
+    if (!bluetooth->theme->hide_hints) {
+        return bluetooth->hint_lines;
+    }
+    StringId id = visible_hint(bluetooth);
+    if (id == STRING_COUNT) {
+        return 0;
+    }
+    int lines =
+        label_wrap_count(bluetooth->theme->fonts.small, hint_text(id), hint_width(bluetooth));
+    return lines < HINT_MAX_LINES ? lines : HINT_MAX_LINES;
 }
 
 static uint8_t widest_hint_lines(const BluetoothScreen *bluetooth)
@@ -346,6 +369,24 @@ static void write_events(const HalBluetoothLink *link, char *text, uint8_t first
     }
 }
 
+static int footer_lines(const BluetoothScreen *bluetooth)
+{
+    return bluetooth->details ? BLUETOOTH_SCREEN_LINE_COUNT : 1;
+}
+
+static Rect list_area(const BluetoothScreen *bluetooth)
+{
+    Rect content = theme_content_area(bluetooth->theme);
+    int line_height = font_line_height(bluetooth->theme->fonts.small);
+    int hints = shown_hint_lines(bluetooth);
+    int details = footer_lines(bluetooth) - 1;
+    if (hints > 0 || details > 0) {
+        content.height -= FOOTER_GAP + hints * line_height +
+                          (details > 0 ? (details - 1) * FOOTER_LINE_PITCH + line_height : 0);
+    }
+    return content;
+}
+
 static void refresh(BluetoothScreen *bluetooth)
 {
     const HalBluetoothStatus *status = hal_bluetooth_status();
@@ -359,26 +400,13 @@ static void refresh(BluetoothScreen *bluetooth)
         list_view_select(&bluetooth->list, selected < count ? selected : count - 1,
                          bluetooth->now_ms);
     }
+    bluetooth->list.visible_rows =
+        list_area(bluetooth).height / bluetooth->theme->metrics.row_height;
     list_view_fit_rows(&bluetooth->list, bluetooth->list.visible_rows);
     write_state(status, bluetooth->detail_lines[0]);
     write_link(&status->link, bluetooth->detail_lines[1]);
     write_events(&status->link, bluetooth->detail_lines[2], 0);
     write_events(&status->link, bluetooth->detail_lines[3], BLUETOOTH_SCREEN_EVENTS_PER_LINE);
-}
-
-static int footer_lines(const BluetoothScreen *bluetooth)
-{
-    return bluetooth->details ? BLUETOOTH_SCREEN_LINE_COUNT : 1;
-}
-
-static Rect list_area(const BluetoothScreen *bluetooth)
-{
-    Rect content = theme_content_area(bluetooth->theme);
-    int line_height = font_line_height(bluetooth->theme->fonts.small);
-    int details = footer_lines(bluetooth) - 1;
-    content.height -= FOOTER_GAP + bluetooth->hint_lines * line_height +
-                      (details > 0 ? (details - 1) * FOOTER_LINE_PITCH + line_height : 0);
-    return content;
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -387,8 +415,6 @@ static void enter(void *context, uint32_t now_ms)
     bluetooth->now_ms = now_ms;
     bluetooth->pairing = false;
     bluetooth->hint_lines = widest_hint_lines(bluetooth);
-    bluetooth->list.visible_rows =
-        list_area(bluetooth).height / bluetooth->theme->metrics.row_height;
     list_view_select(&bluetooth->list, 0, now_ms);
     hal_bluetooth_forget_found();
     bluetooth_link_browse(bluetooth->link, true, now_ms);
@@ -467,11 +493,16 @@ static Rect draw_hint(const BluetoothScreen *bluetooth, Canvas *canvas, Rect foo
     const Theme *theme = bluetooth->theme;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     int line_height = font_line_height(style.font);
+    int lines = shown_hint_lines(bluetooth);
+    if (lines == 0) {
+        return (Rect){footer.x + theme->metrics.padding, footer.y + FOOTER_GAP,
+                      hint_width(bluetooth), line_height};
+    }
     const char *text = hint(bluetooth);
     int needed = label_wrap_count(style.font, text, hint_width(bluetooth));
-    int spare = needed < bluetooth->hint_lines ? bluetooth->hint_lines - needed : 0;
+    int spare = needed < lines ? lines - needed : 0;
     Rect area = {footer.x + theme->metrics.padding, footer.y + FOOTER_GAP + spare * line_height,
-                 hint_width(bluetooth), (bluetooth->hint_lines - spare) * line_height};
+                 hint_width(bluetooth), (lines - spare) * line_height};
     label_draw_paragraph(canvas, style, (Label){.area = area, .text = text});
     return (Rect){area.x, area.y + area.height, area.width, line_height};
 }

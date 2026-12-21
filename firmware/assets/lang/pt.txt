@@ -1139,3 +1139,4 @@ STR_WHEEL_BACK_HINT = Dica de voltar
 STR_REVERSE_STEREO = Inverter estéreo
 STR_SHUFFLE_ALL_SONGS = Faixas aleatórias
 STR_NOW_PLAYING_SCOPE = Osciloscópio
+STR_BUTTON_HINTS = Dicas de botões
