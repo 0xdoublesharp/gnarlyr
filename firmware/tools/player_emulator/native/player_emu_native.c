@@ -1760,11 +1760,15 @@ static void core0_count_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
     (void)addr;
     (void)size;
     EmuCore0 *c = (EmuCore0 *)ud;
-    if (c->slice_left == 0ULL || c->h.stop_asked != 0ULL || c->refused) {
+    if (c->slice_left == 0ULL || c->h.stop_asked != 0ULL) {
         core0_refuse(uc, c);
         return;
     }
-    core0_count_one(c);
+    c->slice_left--;
+    if (c->clocked) {
+        c->h.base_cycles++;
+        c->h.slice_insns++;
+    }
 }
 
 EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_write_cb_t grf_cb)
