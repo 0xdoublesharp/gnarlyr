@@ -3,6 +3,7 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "hal/display.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -85,9 +86,14 @@ const char *plug_chooser_line(const PlugChooser *chooser, PlugLine *line)
     return line->text;
 }
 
+static bool countdown_titled(const PlugChooser *chooser)
+{
+    return BOARD_COMPACT_DISPLAY && HAL_DISPLAY_SHORT_SIDE < 200 && chooser->screen.status_in_body;
+}
+
 const char *plug_chooser_note(const PlugChooser *chooser, PlugLine *note)
 {
-    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body && !countdown_titled(chooser)) {
         return chooser->countdown;
     }
     if (chooser->paused && chooser->screen.header_status == NULL) {
@@ -852,7 +858,7 @@ static Rect draw_note_below(const PlugChooser *chooser, Canvas *canvas, Rect art
     int taken = words.height + pad / 2;
     words.y = art.y + art.height - words.height;
     art.height = taken < art.height ? art.height - taken : 0;
-    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body) {
+    if (BOARD_COMPACT_DISPLAY && chooser->screen.status_in_body && !countdown_titled(chooser)) {
         label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
                            (Label){words, note});
     } else {
@@ -913,7 +919,8 @@ static void draw(void *context, Canvas *canvas)
     canvas_fill_rect(canvas,
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
                      theme->colors.background);
-    header_draw(canvas, theme, chooser->screen.untitled_header ? NULL : chooser->config.title);
+    const char *title = countdown_titled(chooser) ? chooser->countdown : chooser->config.title;
+    header_draw(canvas, theme, chooser->screen.untitled_header ? NULL : title);
     draw_drain(chooser, canvas);
     draw_body(chooser, canvas);
     draw_rows(chooser, canvas);
