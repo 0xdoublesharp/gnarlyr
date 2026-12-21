@@ -232,6 +232,8 @@ if(EXISTS ${ECHO_TOOLS_PYTHON})
     set(echo_tool_tests_fonts)
     set(echo_tool_tests_sync)
     set(echo_tool_tests_proofs)
+    set(echo_tool_tests_packs)
+    set(echo_tool_tests_emulator)
     set(echo_tool_tests_other)
     foreach(tool_test_file IN LISTS echo_tool_test_files)
         get_filename_component(tool_test_name "${tool_test_file}" NAME_WE)
@@ -241,6 +243,10 @@ if(EXISTS ${ECHO_TOOLS_PYTHON})
             list(APPEND echo_tool_tests_fonts ${tool_test_name})
         elseif(tool_test_name MATCHES "^test_echo_sync")
             list(APPEND echo_tool_tests_sync ${tool_test_name})
+        elseif(tool_test_name MATCHES "^test_(theme_pack_tool|lang_pack|art_codec)$")
+            list(APPEND echo_tool_tests_packs ${tool_test_name})
+        elseif(tool_test_name MATCHES "^test_(emulator_|decoder_load$|fat_volume$)")
+            list(APPEND echo_tool_tests_emulator ${tool_test_name})
         else()
             list(APPEND echo_tool_tests_other ${tool_test_name})
         endif()
@@ -255,6 +261,13 @@ if(EXISTS ${ECHO_TOOLS_PYTHON})
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
     )
     set_tests_properties(tools_unit_tests_sync PROPERTIES COST 1000)
+    foreach(group IN ITEMS packs emulator)
+        add_test(NAME tools_unit_tests_${group}
+            COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_${group}}
+            WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests
+        )
+        set_tests_properties(tools_unit_tests_${group} PROPERTIES COST 1000)
+    endforeach()
     add_test(NAME tools_image_proofs
         COMMAND ${ECHO_TOOLS_PYTHON} -m unittest ${echo_tool_tests_proofs}
         WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}/tools/tests

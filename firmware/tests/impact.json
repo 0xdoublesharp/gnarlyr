@@ -720,7 +720,9 @@
       "test_equalizer_layout",
       "test_card_format_ui",
       "test_charge_screen",
-      "tools_unit_tests"
+      "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs"
     ],
     "scenarios": [
       "test_08_language"
@@ -833,7 +835,9 @@
   {
     "glob": "firmware/tools/tests/**",
     "tests": [
-      "tools_unit_tests"
+      "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs"
     ],
     "scenarios": [],
     "full": false
@@ -842,8 +846,10 @@
     "glob": "firmware/tools/player_emulator/**",
     "tests": [
       "tools_unit_tests",
-      "emulator_snapshot_parity_native",
-      "emulator_snapshot_parity_python"
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs",
+      "emulator_snapshot_parity_native_*",
+      "emulator_snapshot_parity_python_*"
     ],
     "scenarios": [
       "test_01_boot",
@@ -856,6 +862,8 @@
     "glob": "firmware/tools/**",
     "tests": [
       "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs",
       "tools_unit_tests_fonts",
       "tools_unit_tests_sync"
     ],
@@ -1463,8 +1471,8 @@
   {
     "glob": "firmware/tests/emulator/test_snapshot_parity.py",
     "tests": [
-      "emulator_snapshot_parity_native",
-      "emulator_snapshot_parity_python"
+      "emulator_snapshot_parity_native_*",
+      "emulator_snapshot_parity_python_*"
     ],
     "scenarios": [],
     "full": false

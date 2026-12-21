@@ -70,6 +70,13 @@ function(player_add_image_batches scenario)
     endforeach()
 endfunction()
 
+function(player_image_cases output scenario)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${scenario})
+    file(STRINGS ${scenario} case_lines REGEX "^    def test_")
+    list(TRANSFORM case_lines REPLACE "^    def (test_[A-Za-z0-9_]+).*" "\\1")
+    set(${output} ${case_lines} PARENT_SCOPE)
+endfunction()
+
 function(player_add_boot_test board fixture script)
     string(REPLACE "-" "_" prefix "${board}")
     set(ECHO_BOARD ${board})
@@ -78,15 +85,17 @@ function(player_add_boot_test board fixture script)
         string(JSON FIRMWARE_UPDATE_FILE GET "${FIRMWARE_IDENTITY}" mini_8gb update_file)
     endif()
     set(charger_scenario "${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_21_charger_start.py")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${charger_scenario})
-    file(STRINGS ${charger_scenario} charger_case_lines REGEX "^    def test_")
-    set(charger_cases)
-    foreach(case_line IN LISTS charger_case_lines)
-        string(REGEX REPLACE "^    def (test_[A-Za-z0-9_]+).*" "\\1" case_name "${case_line}")
-        list(APPEND charger_cases ${case_name})
+    player_image_cases(charger_cases ${charger_scenario})
+    list(LENGTH charger_cases count)
+    set(batches 4)
+    foreach(batch RANGE 1 ${batches})
+        math(EXPR offset "(${batch} - 1) * ${count} / ${batches}")
+        math(EXPR length "${batch} * ${count} / ${batches} - ${offset}")
+        list(SUBLIST charger_cases ${offset} ${length} cases)
+        set(batch_test ${prefix}_charger_start_batch_${batch})
+        player_add_image_test("${charger_scenario}" ${batch_test} 600 900 ${cases})
+        set_tests_properties(${batch_test} PROPERTIES FIXTURES_REQUIRED ${fixture})
     endforeach()
-    player_add_image_test("${charger_scenario}" ${prefix}_charger_start 600 900 ${charger_cases})
-    set_tests_properties(${prefix}_charger_start PROPERTIES FIXTURES_REQUIRED ${fixture})
 
     player_emulator_timeout(timeout 300)
     add_test(NAME ${prefix}_unicorn_boot
@@ -207,8 +216,9 @@ elseif(ECHO_BOARD STREQUAL "echo")
         endforeach()
         player_add_image_batches("${echo_image_tests}" ${batch_cases})
     endforeach()
+    set(parity_script ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_snapshot_parity.py)
+    player_image_cases(parity_cases ${parity_script})
     foreach(mode IN ITEMS native python)
-        set(test_name emulator_snapshot_parity_${mode})
         if(mode STREQUAL "native")
             set(native_enabled 1)
             set(parity_labels player_image)
@@ -216,23 +226,28 @@ elseif(ECHO_BOARD STREQUAL "echo")
             set(native_enabled 0)
             set(parity_labels "player_image;harness")
         endif()
-        add_test(NAME ${test_name}
-            COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
-                ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_snapshot_parity.py
-                --image ${PROJECT_SOURCE_DIR}/build/device/${FIRMWARE_UPDATE_FILE}
-                --elf ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_device.elf
-                --usb-overlay-elf
-                ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_usb_overlay.elf
-        )
-        set_tests_properties(${test_name} PROPERTIES
-            ENVIRONMENT "PLAYER_EMU_NATIVE=${native_enabled}"
-            FIXTURES_REQUIRED device_image
-            SKIP_RETURN_CODE 77
-            LABELS "${parity_labels}"
-            PROCESSORS 1
-            COST 100
-            TIMEOUT ${echo_scenario_timeout}
-        )
+        set(parity_batch 0)
+        foreach(case_name IN LISTS parity_cases)
+            math(EXPR parity_batch "${parity_batch} + 1")
+            set(test_name emulator_snapshot_parity_${mode}_${parity_batch})
+            add_test(NAME ${test_name}
+                COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python ${parity_script}
+                    --image ${PROJECT_SOURCE_DIR}/build/device/${FIRMWARE_UPDATE_FILE}
+                    --elf ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_device.elf
+                    --usb-overlay-elf
+                    ${PROJECT_SOURCE_DIR}/build/device/platform/device/echo_usb_overlay.elf
+                    PlayerImageTest.${case_name}
+            )
+            set_tests_properties(${test_name} PROPERTIES
+                ENVIRONMENT "PLAYER_EMU_NATIVE=${native_enabled}"
+                FIXTURES_REQUIRED device_image
+                SKIP_RETURN_CODE 77
+                LABELS "${parity_labels}"
+                PROCESSORS 1
+                COST 1000
+                TIMEOUT ${echo_scenario_timeout}
+            )
+        endforeach()
     endforeach()
     player_emulator_timeout_hundredths(echo_timeout_hundredths)
     add_test(NAME emulator_timeouts_follow_the_scale

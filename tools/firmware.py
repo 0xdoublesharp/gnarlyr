@@ -44,11 +44,18 @@ EMULATOR_BOOT_TESTS = {
     "fosi-neo-dev": ("fosi_neo_unicorn_boot",),
 }
 HOST_PRESETS = tuple(EMULATOR_BOOT_TESTS)
+CHARGER_BATCHES = 4
+
+
+def charger_batches(player):
+    return tuple(f"{player}_charger_start_batch_{batch}" for batch in range(1, CHARGER_BATCHES + 1))
+
+
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
-    "mini-512-dev": ("mini_512_charger_start", "mini_8gb_charger_start", "mini_512_usb_prompt",
+    "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"), "mini_512_usb_prompt",
                      "mini_512_settings_figure"),
-    "fosi-neo-dev": ("fosi_neo_charger_start", "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
+    "fosi-neo-dev": (*charger_batches("fosi_neo"), "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
                      "fosi_neo_usb_prompt", "fosi_neo_settings_figure"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
