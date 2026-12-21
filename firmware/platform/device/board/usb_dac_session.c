@@ -69,20 +69,16 @@ typedef struct DacDisplay {
 typedef struct DacSession {
     DacTally tally;
     UsbForced forced;
-    uint32_t open_rate;
     uint32_t last_packet_ms;
     uint32_t received_packets;
     uint32_t connected_ms;
     uint32_t meter_ms;
     uint32_t underruns_before;
     uint32_t last_poll_us;
-    uint32_t max_poll_gap_us;
-    uint32_t max_poll_gap_pc;
     int hinted_page;
     int hint_pages;
     HalBattery shown_battery;
     DacNext next;
-    bool gain_refused;
     bool menu_open;
     bool receiving;
     bool playing;
@@ -123,6 +119,10 @@ static const DacEqProgram *eq_programs;
 static DacSession session;
 static DacInput keys;
 static DacDisplay display;
+static uint32_t max_poll_gap_us;
+static uint32_t max_poll_gap_pc;
+static bool gain_refused;
+static uint32_t open_rate;
 
 static void start_output(void)
 {
@@ -144,9 +144,9 @@ static void note_poll_gap(uint32_t caller)
     uint32_t now = hal_clock_microseconds();
     if (session.last_poll_us != 0) {
         uint32_t gap = now - session.last_poll_us;
-        if (gap > session.max_poll_gap_us) {
-            session.max_poll_gap_us = gap;
-            session.max_poll_gap_pc = caller;
+        if (gap > max_poll_gap_us) {
+            max_poll_gap_us = gap;
+            max_poll_gap_pc = caller;
         }
     }
     session.last_poll_us = now;
@@ -213,7 +213,7 @@ static uint8_t stream_state(void)
     if (usb_audio_sample_bytes(&audio) == 0) {
         return USB_SCENE_DAC_CHOOSE;
     }
-    if (session.open_rate == 0 && !session.output_suspended) {
+    if (open_rate == 0 && !session.output_suspended) {
         return USB_SCENE_DAC_FAILED;
     }
     return session.playing ? USB_SCENE_DAC_PLAYING : USB_SCENE_DAC_READY;
@@ -351,7 +351,7 @@ static AppUsbStatus dac_status(void)
     if (session.menu_open) {
         scene->hints = DAC_HINTS + (menu.adjusting ? DAC_ADJUST_HINTS : DAC_MENU_HINTS);
         scene->hint_count = 2;
-        status.detail = session.gain_refused ? i18n_text(STR_GAIN_NOT_CHANGED) : NULL;
+        status.detail = gain_refused ? i18n_text(STR_GAIN_NOT_CHANGED) : NULL;
     }
     return status;
 }
@@ -541,15 +541,15 @@ static void open_output(bool dop)
         return;
     }
     if (!BOARD_AUDIO_HAS_DOP && dop) {
-        session.receiving = session.open_rate != 0;
+        session.receiving = open_rate != 0;
         return;
     }
-    if (audio.rate != session.open_rate || (BOARD_AUDIO_HAS_DOP && was_dop != dop)) {
+    if (audio.rate != open_rate || (BOARD_AUDIO_HAS_DOP && was_dop != dop)) {
         const DacEqProgram *program = dop ? NULL : pcm_equalizer();
-        session.open_rate =
+        open_rate =
             board_audio_stream_open(audio.rate, dop, serve_audio_usb, program) ? audio.rate : 0;
     }
-    session.receiving = session.open_rate != 0;
+    session.receiving = open_rate != 0;
 }
 
 static void follow_host(void)
@@ -569,7 +569,7 @@ static void follow_host(void)
 
 static void keep_stream(void)
 {
-    if (session.open_rate == 0) {
+    if (open_rate == 0) {
         if (session.receiving && !port->setup_pending) {
             open_output(false);
         }
@@ -581,7 +581,7 @@ static void keep_stream(void)
         stop_output(false);
         board_audio_stream_close();
         board_audio_stream_buffer(NULL, USB_DAC_RING_FRAMES);
-        session.open_rate = 0;
+        open_rate = 0;
         session.output_suspended = true;
         return;
     }
@@ -645,7 +645,7 @@ static void set_gain(uint8_t gain)
         settings.gain = gain;
     } else {
         menu.settings.gain = settings.gain;
-        session.gain_refused = true;
+        gain_refused = true;
         after = before;
     }
     if (after != shared->dac_volume) {
@@ -685,7 +685,7 @@ static void show_menu_update(UsbDacAction action, int old_selected, int old_top,
                              bool old_refused)
 {
     if (!session.playing || !usb_audio_asynchronous(&audio) || !session.menu_open ||
-        old_top != menu.view.top || old_refused != session.gain_refused) {
+        old_top != menu.view.top || old_refused != gain_refused) {
         show_screen(true);
         return;
     }
@@ -724,7 +724,7 @@ static void follow_menu(Key key, uint32_t time_ms)
     int old_selected = menu.view.selected;
     int old_top = menu.view.top;
     bool old_adjusting = menu.adjusting;
-    bool old_refused = session.gain_refused;
+    bool old_refused = gain_refused;
     UsbDacAction action = usb_dac_menu_key(&menu, key, time_ms);
     if (action == USB_DAC_ACTION_NONE) {
         return;
@@ -732,7 +732,7 @@ static void follow_menu(Key key, uint32_t time_ms)
     if (!menu.adjusting) {
         port->hid.volume_step = 0;
     }
-    session.gain_refused = false;
+    gain_refused = false;
     if (action == USB_DAC_ACTION_CLOSE) {
         session.menu_open = false;
     } else if (action == USB_DAC_ACTION_COMPUTER) {
@@ -788,7 +788,7 @@ static void open_menu(uint32_t now_ms)
     load_menu(now_ms);
     serve_audio_usb();
     session.menu_open = true;
-    session.gain_refused = false;
+    gain_refused = false;
     port->hid.volume_step = 0;
     show_screen(true);
 }
@@ -872,7 +872,7 @@ static void apply_wheel_volume(uint8_t volume)
     set_volume(volume);
     if (session.menu_open) {
         show_menu_update(USB_DAC_ACTION_VOLUME, menu.view.selected, menu.view.top, true,
-                         session.gain_refused);
+                         gain_refused);
     } else {
         show_info();
     }
@@ -1120,6 +1120,10 @@ static void start_session(void)
     set_sink_headphones(hal_audio_headphones());
     session = (DacSession){0};
     keys = (DacInput){0};
+    max_poll_gap_us = 0;
+    max_poll_gap_pc = 0;
+    gain_refused = false;
+    open_rate = 0;
     *scene = (UsbScene){
         .state = USB_SCENE_DAC_CHOOSE, .page = shared->usb_page, .service = serve_drawing_usb};
     display = (DacDisplay){.on = true};
@@ -1194,14 +1198,14 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     }
 #endif
     shared->last_session.dac =
-        (HalUsbDacStats){.rate = session.open_rate,
+        (HalUsbDacStats){.rate = open_rate,
                          .packets = sink.stats.packets,
                          .underruns = hal_audio_stats().output_underruns -
                                       session.underruns_before + sink.stats.underruns,
                          .overflows = sink.stats.overflows,
                          .realigned = sink.stats.realigned,
-                         .max_gap_us = session.max_poll_gap_us,
-                         .max_gap_pc = session.max_poll_gap_pc,
+                         .max_gap_us = max_poll_gap_us,
+                         .max_gap_pc = max_poll_gap_pc,
                          .bits = scene->dac.bits,
                          .high_speed = port->device.speed == USB_SPEED_HIGH,
                          .active = true};

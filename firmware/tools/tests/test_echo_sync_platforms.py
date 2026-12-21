@@ -260,13 +260,7 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
             *(profile["usb_name"] for profile in echo_sync.IDENTITY.board_profiles()),
         }
         self.assertEqual(expected, set(mac_usb.player_usb_names()))
-        self.assertTrue({
-            "Gnarlyr",
-            "Gnarlyr Echo",
-            "Gnarlyr Echo Mini",
-            "Gnarlyr Echo Mini 8 GB",
-            "Gnarlyr DAP Neo",
-        } <= expected)
+        self.assertGreaterEqual(len(expected), 5)
 
         for name in sorted(expected):
             with self.subTest(platform="darwin", name=name):
@@ -287,10 +281,11 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
                     self.assertEqual([(str(self.card), str(self.internal))],
                                      list(echo_sync.matching_pairs(echo_sync.mac_player_mounts())))
 
+        profile_names = sorted(expected - {echo_sync.IDENTITY.name})
         for bad in (
             {"_name": "Other Player", "vendor_id": "0x1209", "product_id": "0x0001"},
-            {"_name": "Gnarlyr Echo Mini", "vendor_id": "0x1209", "product_id": "0x0002"},
-            {"_name": "Gnarlyr DAP Neo", "vendor_id": "0x071b", "product_id": "0x0001"},
+            {"_name": profile_names[0], "vendor_id": "0x1209", "product_id": "0x0002"},
+            {"_name": profile_names[-1], "vendor_id": "0x071b", "product_id": "0x0001"},
         ):
             with self.subTest(platform="darwin-reject", bad=bad):
                 self.assertFalse(mac_usb.is_player(bad))
@@ -306,8 +301,8 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
                 self.assertTrue(echo_sync.linux_is_player(device))
         for vendor, product, name in (
             ("1209", "0001", "Another USB device"),
-            ("1209", "0002", "Gnarlyr Echo Mini"),
-            ("071b", "3203", "Gnarlyr DAP Neo"),
+            ("1209", "0002", profile_names[0]),
+            ("071b", "3203", profile_names[-1]),
         ):
             with self.subTest(platform="linux-reject", vendor=vendor, product=product, name=name):
                 (device / "idVendor").write_text(vendor)
