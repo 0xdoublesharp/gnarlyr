@@ -48,6 +48,7 @@ enum {
     OCR_WAIT_MS = 1000,
     OCR_RETRY_MS = 1,
     START_TRIES = 3,
+    START_ROUNDS = 3,
     STARTED_MAGIC = 0x454D4D43,
     SPENT_MASK = 0xFFFF,
     STEP_SHIFT = 16,
@@ -58,7 +59,7 @@ enum {
     MUX_SETTLE_US = 10,
     IDLE_SETTLE_US = 100,
     BLOCK_LENGTH = 512,
-    SD_NAND_MIN_SECTORS = (256 * 1024 * 1024) / BLOCK_LENGTH,
+    SD_NAND_MIN_SECTORS = (128 * 1024 * 1024) / BLOCK_LENGTH,
     SD_NAND_MAX_SECTORS = (1024 * 1024 * 1024) / BLOCK_LENGTH,
     SD_BYTE_ADDRESS_SHIFT = 9
 };
@@ -68,10 +69,11 @@ const MmcHost EMMC_HOST = {EMMC_BASE, &emmc_fifo_depth};
 static EmmcInfo emmc;
 static bool started;
 static uint32_t started_magic;
+static uint8_t start_rounds;
 
 static uint32_t card_rca(void)
 {
-#if BOARD_STORAGE_SD_NAND
+#if EMMC_MAY_BE_SD
     return emmc.rca;
 #else
     return RCA_ARGUMENT;
@@ -107,7 +109,12 @@ static bool wait_for_ocr(uint32_t words[4])
          attempt++) {
         if (command(CMD_SEND_OP_COND, OCR_ARGUMENT, SD_RESPONSE_SHORT_NO_CRC, words) &&
             (words[0] & OCR_READY) != 0) {
+#if BOARD_STORAGE_DETECT
+            emmc.address_shift = (words[0] & OCR_SECTOR_MODE) != 0 ? 0 : SD_BYTE_ADDRESS_SHIFT;
+            return true;
+#else
             return (words[0] & OCR_SECTOR_MODE) != 0;
+#endif
         }
         uint32_t retry_since = hal_clock_milliseconds();
         while (!deadline_elapsed(hal_clock_milliseconds(), retry_since, OCR_RETRY_MS)) {
@@ -138,8 +145,16 @@ static bool identify(uint32_t words[4])
         return false;
     }
     emmc.serial = cid_serial(words);
-    return command(CMD_SET_RELATIVE_ADDRESS, RCA_ARGUMENT, SD_RESPONSE_SHORT, words) &&
-           command(CMD_SEND_CSD, RCA_ARGUMENT, SD_RESPONSE_LONG, words);
+    if (!command(CMD_SET_RELATIVE_ADDRESS, RCA_ARGUMENT, SD_RESPONSE_SHORT, words) ||
+        !command(CMD_SEND_CSD, RCA_ARGUMENT, SD_RESPONSE_LONG, words)) {
+        return false;
+    }
+#if BOARD_STORAGE_DETECT
+    emmc.rca = RCA_ARGUMENT;
+    emmc.sd = false;
+    emmc.sector_count = sd_csd_sectors(words);
+#endif
+    return true;
 }
 #endif
 
@@ -164,6 +179,11 @@ static bool read_sector_count(void)
     if (!mmc_read_block(&EMMC_HOST, CMD_SEND_EXT_CSD, 0, board_scratch)) {
         return false;
     }
+#if BOARD_STORAGE_DETECT
+    if (emmc.address_shift != 0) {
+        return emmc.sector_count != 0;
+    }
+#endif
     emmc.sector_count = board_scratch[EXT_CSD_SECTOR_COUNT / 4];
     return emmc.sector_count != 0;
 }
@@ -190,7 +210,9 @@ static bool select_and_widen(uint32_t words[4], bool try_high_speed)
     return !try_high_speed || limit == 0 || !switch_card(SWITCH_HIGH_SPEED, words) ||
            mmc_clock_accept(&EMMC_HOST, limit);
 }
-#else
+#endif
+
+#if EMMC_MAY_BE_SD
 static bool nand_command(void *context, SdCommand request, uint32_t words[4])
 {
     (void)context;
@@ -246,6 +268,7 @@ static bool start_sd_nand(void)
     emmc.sector_count = card.sector_count;
     emmc.rca = sd_card_rca_argument(&card);
     emmc.address_shift = card.high_capacity ? 0 : SD_BYTE_ADDRESS_SHIFT;
+    emmc.sd = true;
     return true;
 }
 #endif
@@ -319,6 +342,17 @@ bool emmc_volume_write(void *context, uint32_t lba, uint32_t count, const void *
            emmc_write(context, emmc.layout.volume_start + lba, count, buffer);
 }
 
+#if !BOARD_STORAGE_SD_NAND
+static bool start_detected_sd(void)
+{
+#if BOARD_STORAGE_DETECT
+    return start_sd_nand();
+#else
+    return false;
+#endif
+}
+#endif
+
 static uint32_t start_once(bool try_high_speed)
 {
 #if BOARD_STORAGE_SD_NAND
@@ -327,12 +361,17 @@ static uint32_t start_once(bool try_high_speed)
         return 1;
     }
 #else
-    uint32_t words[4];
-    if (!power_controller() || !identify(words)) {
+    if (!power_controller()) {
         return 1;
     }
-    if (!select_and_widen(words, try_high_speed)) {
-        return 2;
+    uint32_t words[4];
+    if (!start_detected_sd()) {
+        if (!identify(words)) {
+            return 1;
+        }
+        if (!select_and_widen(words, try_high_speed)) {
+            return 2;
+        }
     }
 #endif
     started = true;
@@ -369,7 +408,8 @@ CORE_COLD bool emmc_start(EmmcInfo *info)
     if (!started && started_magic == STARTED_MAGIC) {
         note(DEBUG_SCAN_EMMC_FLAG_LOST, board_core1_program() << 8 | (dmac_running() ? 1u : 0u));
     }
-    if (!started) {
+    if (!started && start_rounds < START_ROUNDS) {
+        start_rounds++;
         start_with_retries();
     }
     *info = emmc;

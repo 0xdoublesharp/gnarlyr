@@ -119,7 +119,7 @@ static uint32_t csd_bits(const uint32_t csd[4], int start, int size)
     return value & ((1u << size) - 1);
 }
 
-static uint32_t csd_sectors(const uint32_t csd[4])
+uint32_t sd_csd_sectors(const uint32_t csd[4])
 {
     if (csd_bits(csd, 126, 2) == 1) {
         return (csd_bits(csd, 48, 22) + 1) * 1024u;
@@ -144,7 +144,7 @@ static bool identify(const SdHost *host, SdCard *card)
     if (csd_bits(words, 126, 2) == 1 && !card->high_capacity) {
         return false;
     }
-    card->sector_count = csd_sectors(words);
+    card->sector_count = sd_csd_sectors(words);
     card->high_speed = csd_bits(words, SWITCH_COMMAND_CLASS_BIT, 1) != 0;
     uint32_t write_shift = csd_bits(words, 22, 4);
     uint32_t erase_blocks = csd_bits(words, 46, 1) != 0 ? 1 : csd_bits(words, 39, 7) + 1;

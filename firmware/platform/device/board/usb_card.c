@@ -75,10 +75,15 @@ static bool command(const UsbCard *card, uint8_t index, uint32_t argument)
     return mmc_command(card->host, sent, response);
 }
 
+static bool app_commands(const UsbCard *card)
+{
+    return card->sd || emmc_is_sd(storage);
+}
+
 static bool pre_count(void *context, uint32_t count)
 {
     const UsbCard *card = context;
-    if ((card->sd || BOARD_STORAGE_SD_NAND) && !command(card, CMD_APP, card->rca)) {
+    if (app_commands(card) && !command(card, CMD_APP, card->rca)) {
         return false;
     }
     return command(card, CMD_SET_BLOCK_COUNT, count);
@@ -200,14 +205,18 @@ static bool wait_ready(void *context)
 
 static const CardStreamOps SD_OPS = {pre_count,           begin, feed, end, stop, wait_ready,
                                      &cards[USB_CARD_SD], false};
-static const CardStreamOps EMMC_OPS = {pre_count,
-                                       begin,
-                                       feed,
-                                       end,
-                                       stop,
-                                       wait_ready,
-                                       &cards[USB_CARD_INTERNAL],
-                                       !BOARD_STORAGE_SD_NAND};
+static const CardStreamOps EMMC_OPS = {
+    pre_count, begin, feed, end, stop, wait_ready, &cards[USB_CARD_INTERNAL], true};
+static const CardStreamOps SD_NAND_OPS = {
+    pre_count, begin, feed, end, stop, wait_ready, &cards[USB_CARD_INTERNAL], false};
+
+static const CardStreamOps *stream_ops(const UsbCard *card)
+{
+    if (card->sd) {
+        return &SD_OPS;
+    }
+    return emmc_is_sd(storage) ? &SD_NAND_OPS : &EMMC_OPS;
+}
 
 static bool locate_sd(UsbCard *card, uint32_t lba, uint32_t count, uint32_t *address)
 {
@@ -241,7 +250,7 @@ static bool open_stream(void *context, uint32_t lba, uint32_t count, bool read)
     bool found = card->sd ? locate_sd(card, lba, count, &start.address)
                           : locate_internal(card, lba, count, &start.address);
     card->stream.ops = NULL;
-    return found && card_stream_open(&card->stream, card->sd ? &SD_OPS : &EMMC_OPS, start);
+    return found && card_stream_open(&card->stream, stream_ops(card), start);
 }
 
 static bool feed_stream(void *context, uint32_t *words, uint32_t count, uint32_t *accepted)
@@ -267,7 +276,7 @@ CORE_COLD void usb_card_prepare(const EmmcInfo *internal)
     storage = internal;
     speed = (UsbCardSpeed){0};
     cards[USB_CARD_INTERNAL] = (UsbCard){.host = &EMMC_HOST, .rca = EMMC_RCA_ARGUMENT};
-#if BOARD_STORAGE_SD_NAND
+#if EMMC_MAY_BE_SD
     cards[USB_CARD_INTERNAL].rca = internal->rca;
 #endif
     cards[USB_CARD_SD] = (UsbCard){.host = &SD_MMC_HOST, .sd = true};
@@ -301,7 +310,7 @@ CORE_COLD void usb_card_speed_up(bool internal_ready)
 {
     describe(USB_CARD_INTERNAL, internal_ready);
     cards[USB_CARD_INTERNAL].fast =
-        !BOARD_STORAGE_SD_NAND && internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
+        !emmc_is_sd(storage) && internal_ready && mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
     usb_card_start_sd();
 }
 
