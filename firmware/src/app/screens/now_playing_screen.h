@@ -19,7 +19,8 @@
 
 enum {
     NOW_PLAYING_TITLE_CAPACITY = 192,
-    NOW_PLAYING_TEXT_CAPACITY = 128
+    NOW_PLAYING_TEXT_CAPACITY = 128,
+    NOW_PLAYING_PLACE_CAPACITY = 24
 };
 
 typedef enum NowPlayingCommand {
@@ -123,6 +124,9 @@ typedef struct NowPlayingScreen {
     char title[NOW_PLAYING_TITLE_CAPACITY];
     char artist[NOW_PLAYING_TEXT_CAPACITY];
     char album[NOW_PLAYING_TEXT_CAPACITY];
+#if !BOARD_INPUT_HAS_WHEEL
+    char place[NOW_PLAYING_PLACE_CAPACITY];
+#endif
     uint32_t accent_record;
     uint16_t accent_album;
     uint16_t accent_track;

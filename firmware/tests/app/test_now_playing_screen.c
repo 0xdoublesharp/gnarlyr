@@ -706,7 +706,11 @@ static void queue_position_yields_to_long_times_in_portrait(void)
     playback_view.status.place = (PlayQueuePlace){.number = 123, .total = 543};
     uint32_t landscape = rows_drawn_at(1800000000u, 1000).times;
     playback_view.status.place.total = 0;
+#if BOARD_INPUT_HAS_WHEEL
     CHECK(landscape != rows_drawn_at(1800000000u, 1000).times);
+#else
+    CHECK_EQUAL(landscape, rows_drawn_at(1800000000u, 1000).times);
+#endif
 
     default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
     uint32_t portrait = rows_drawn_at(1800000000u, 1000).times;
@@ -1269,10 +1273,10 @@ static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(vo
     strcpy(playback_view.album, "Album");
     text_spy_reset();
     draw_passive_view(1000, 1000);
-    CHECK(drew_text("FLAC 24/44.1 kHz"));
+    CHECK(drew_text("FLAC 24-bit"));
+    CHECK(drew_text("44.1 kHz"));
     CHECK(drew_text("EQ Retro"));
     CHECK(drew_text("4.4 mm"));
-    CHECK(!drew_text("kbps"));
 }
 
 static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
@@ -1471,7 +1475,7 @@ static void styled_now_playing_scrolls_long_titles_and_respects_everscroll_off(v
         CHECK(marquee_watch_wait_ms() != MARQUEE_STILL);
         CHECK(!rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)));
         memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
-        playback_view.now_ms = 3000;
+        playback_view.now_ms = 5000;
         playback_view.screen.draw(&playback_view, &canvas);
         CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) != 0);
 

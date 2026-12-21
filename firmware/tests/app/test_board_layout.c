@@ -242,7 +242,9 @@ static void check_frame(const Theme *theme, NowPlayingFrame frame, bool stage)
     CHECK(frame.art.y + frame.art.height + frame_width <= frame.progress.y - 3);
     CHECK(frame.column.y + frame.column.height <= frame.progress.y - 3);
     CHECK(frame.progress.y + frame.progress.height + 2 <= frame.times.y);
-    CHECK(frame.times.y + line_height(theme->fonts.small) <= frame.cue.y);
+    CHECK(frame.cue.y == frame.times.y ||
+          frame.times.y + line_height(theme->fonts.small) <= frame.cue.y);
+    CHECK(frame.times.y + frame.times.height <= height);
     CHECK(frame.cue.y + frame.cue.height <= height);
     CHECK(frame.column.x + frame.column.width <=
           theme->metrics.screen_width - theme->metrics.padding);
