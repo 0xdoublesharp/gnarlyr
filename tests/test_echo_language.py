@@ -691,6 +691,15 @@ class LanguageCommands(VolumeCase):
             with self.subTest(length=length):
                 self.refused(settings()[:length])
 
+    def test_pack_tools_and_recipe_tools_share_a_single_lang_pack_module(self):
+        pack_mod = echo_language.pack_tools(ROOT)
+        try:
+            recipe_mod = echo_language.recipe_tools(ROOT)
+        except ImportError:
+            self.skipTest("font_recipe dependencies unavailable")
+        self.assertIs(pack_mod, recipe_mod.lang_pack)
+        self.assertIs(pack_mod.PackError, recipe_mod.lang_pack.PackError)
+
 
 if __name__ == "__main__":
     unittest.main()

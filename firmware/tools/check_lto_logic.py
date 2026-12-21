@@ -80,7 +80,7 @@ def read_sections(data):
     return sections
 
 
-def read_symbols(data, sections):
+def read_symbols(sections):
     for section, raw in sections:
         if section.kind == SHT_SYMTAB:
             strings = sections[raw[6]][0].content
@@ -100,7 +100,7 @@ def read_elf(path):
     if data[:len(ELF_IDENT)] != ELF_IDENT or len(data) < ELF_HEADER.size:
         raise ValueError(f"{path} is not a 32-bit little-endian ELF file")
     sections = read_sections(data)
-    return Elf(tuple(section for section, _ in sections), read_symbols(data, sections))
+    return Elf(tuple(section for section, _ in sections), read_symbols(sections))
 
 
 def core1_links(member, maps):

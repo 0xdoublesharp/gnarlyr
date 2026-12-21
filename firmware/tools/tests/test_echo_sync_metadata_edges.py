@@ -1,6 +1,4 @@
-import contextlib
 import io
-import runpy
 import struct
 import sys
 import tempfile
@@ -167,7 +165,10 @@ class MetadataBoundaryTest(unittest.TestCase):
         for raw in (b"\xff\xd8\xff\xff\xff\xda\0\2", b"\xff\xd8\xff\xda\0\2", b"\xff\xd8\xff\xe0\0\0", b"\xff\xd8"):
             self.assertFalse(cover_export.jpeg_frame_supported(raw))
         self.assertIsNone(cover_export.locate_art(Path("."), []))
-        self.assertIsNone(cover_export.converted(SimpleNamespace(image=1), lambda image: 1 / 0))
+        self.assertIsNone(cover_export.converted(
+            SimpleNamespace(image=1),
+            lambda _: (_ for _ in ()).throw(ValueError("bad image")),
+        ))
         self.assertEqual(1, cover_export.unchanged(1))
         art = cover_export.Art(b"", Path("/nonexistent/art"), "cover.png")
         self.assertEqual(cover_export.UNKNOWN_STAMP, cover_export.stamp_for(art))

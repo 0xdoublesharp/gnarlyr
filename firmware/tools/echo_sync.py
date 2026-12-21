@@ -599,7 +599,7 @@ def mac_usb_devices(tree):
         for node in tree:
             yield from mac_usb_devices(node)
     elif isinstance(tree, dict):
-        if tree.get("_name") == IDENTITY.name:
+        if tree.get("_name") in mac_usb.player_usb_names():
             vendor, product = (str(tree.get(key, "")).partition(" ")[0].lower().removeprefix("0x")
                                for key in ("vendor_id", "product_id"))
             if (vendor, product) == (USB_VENDOR, USB_PRODUCT):
@@ -637,8 +637,8 @@ def mac_player_mounts():
 
 def linux_is_player(device):
     fields = ("idVendor", "idProduct", "product")
-    actual = tuple((device / field).read_text().strip() for field in fields)
-    return actual == (USB_VENDOR, USB_PRODUCT, IDENTITY.name)
+    vendor, product, name = ((device / field).read_text().strip() for field in fields)
+    return (vendor, product) == (USB_VENDOR, USB_PRODUCT) and name in mac_usb.player_usb_names()
 
 
 def linux_player_lun(source, block_class):

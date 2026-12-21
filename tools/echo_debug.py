@@ -501,7 +501,6 @@ def source_name(path):
 
 def map_objects(map_text):
     """Function address -> object, for the functions the linker map names an object for."""
-    sys.path.insert(0, str(ROOT / "firmware" / "tools"))
     import size_report
     return {piece.address & ~1: size_report.object_name(piece.origin)
             for piece in size_report.parse_map(map_text)

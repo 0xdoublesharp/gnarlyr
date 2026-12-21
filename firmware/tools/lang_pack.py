@@ -542,7 +542,7 @@ def block_texts(block, names):
     return {name: pack_text(body, offset, name) for name, offset in zip(names, offsets)}
 
 
-def pack_strings(pack, info, catalogue, segments):
+def pack_strings(pack, info, segments):
     shape = [(segment["module"], segment["count"]) for segment in info["segments"]]
     if info["catalogue_hash"] != layout_hash(segments) or shape != [
             (module, len(names)) for module, names in segments]:
@@ -563,7 +563,7 @@ def validate_pack(data, catalogue, drawable, segments=None, limit=PACK_LIMIT, co
     if info["memory"] > limit:
         raise PackError(f"the pack needs {info['memory']:,} bytes of memory; the firmware has {limit:,}")
     segments = segments if segments is not None else resident_segments(catalogue)
-    texts = pack_strings(pack, info, catalogue, segments)
+    texts = pack_strings(pack, info, segments)
     if texts.get(NAME_ID) != info["name"]:
         raise PackError("the header language name does not match its catalogue text")
     check_placeholders(info["code"], catalogue, texts)

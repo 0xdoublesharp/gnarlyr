@@ -42,11 +42,18 @@ def is_stock_player(entry):
     return entry.get("_name") == "ECHO" and usb_ids(entry) == (0x071b, 0x3203)
 
 
+def player_usb_names():
+    names = {IDENTITY.name, IDENTITY.usb_name}
+    for profile in IDENTITY.board_profiles():
+        for field in ("name", "usb_name"):
+            value = profile.get(field)
+            if value:
+                names.add(value)
+    return frozenset(names)
+
+
 def is_player(entry):
-    return usb_ids(entry) == (0x1209, 1) and entry.get("_name") in {
-        IDENTITY.name,
-        IDENTITY.usb_name,
-    }
+    return usb_ids(entry) == (0x1209, 1) and entry.get("_name") in player_usb_names()
 
 
 def profiler_players(report):

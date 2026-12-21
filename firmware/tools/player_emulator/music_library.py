@@ -14,6 +14,8 @@ import random
 import struct
 from pathlib import Path
 
+from make_test_library import syncsafe
+
 from .fat_volume import Fat32Volume
 from .flac_image import BLOCK_SAMPLES, FlacImage, SAMPLE_RATE, locate, streaminfo
 
@@ -381,10 +383,6 @@ def flac_file(album, track, generator, picture, seconds, cue=False):
     content.put(0, head)
     content.frames(len(head), size, "flac")
     return content
-
-
-def syncsafe(value):
-    return bytes([(value >> 21) & 0x7F, (value >> 14) & 0x7F, (value >> 7) & 0x7F, value & 0x7F])
 
 
 def id3_frame(frame_id, data, version):

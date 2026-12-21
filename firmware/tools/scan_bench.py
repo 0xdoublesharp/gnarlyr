@@ -227,7 +227,7 @@ def run(arguments):
         if step in steps:
             log("album art display%s" % ("" if covers else " without covers.bin"))
             moment = time.time()
-            _, result = bench.display(after_scan, artifacts, log, covers)
+            _, result = bench.display(after_scan, log, covers)
             report["display" if covers else "display_without_covers"] = result
             report["wall_seconds"][step] = round(time.time() - moment, 1)
     report["wall_seconds"]["total"] = round(time.time() - started, 1)

@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 import check_cover_decode
 import cover_export
+from make_test_library import syncsafe
 
 FULL = 222
 HALF = 56
@@ -159,10 +160,6 @@ def unsynchronised(data):
         if byte == 0xFF and (following is None or following == 0 or following >= 0xE0):
             out.append(0)
     return bytes(out)
-
-
-def syncsafe(value):
-    return bytes([(value >> 21) & 0x7F, (value >> 14) & 0x7F, (value >> 7) & 0x7F, value & 0x7F])
 
 
 def text_body(text):

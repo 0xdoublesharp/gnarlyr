@@ -7,11 +7,9 @@ from player_image_harness import (
     PlayerImageHarness,
     IDENTITY,
     fnv1a,
-    PROJECT,
     main,
     MOTION_LOAD_LIMIT_PERCENT,
     struct,
-    IDENTITY,
     SETTINGS_PATH,
     SOUND_EQUALIZER_ROW,
 )
