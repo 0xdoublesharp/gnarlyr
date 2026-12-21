@@ -17,4 +17,4 @@ To rebuild a subset with fontTools 4.59.0, use the corresponding upstream file a
 python -m fontTools.subset NotoSansCJKsc-Regular.otf --unicodes-file=sc-characters.txt --output-file=sc-Regular.otf --name-IDs='*' --notdef-glyph --notdef-outline
 ```
 
-Repeat for each locale and weight, then regenerate the glyph faces and browser catalog using the commands in `firmware/docs/architecture.md`. Adding translated characters requires updating the corresponding list and regenerating its subsets and faces.
+Repeat for each locale and weight, then regenerate the glyph faces with `python3 tools/firmware.py regen` (see [`firmware/docs/architecture.md`](../../../docs/architecture.md#generated-code--language-pack-pipeline)) and refresh the browser language catalog as described in [`docs/language-packs.md`](../../../../docs/language-packs.md). Adding translated characters requires updating the corresponding list and regenerating its subsets and faces.

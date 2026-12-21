@@ -1,6 +1,6 @@
 # Gnarlyr
 
-Thin instruction router. Mechanically enforced rules live in `tests/test_repo_policies.py`, `firmware/tools/check_*.py`, `tools/size_report.py`, and CI (`.github/workflows/ci.yml`).
+Thin instruction router. Mechanically enforced rules live in `tests/test_repo_policies.py`, `firmware/tools/check_*.py`, `firmware/tools/size_report.py`, and CI (`.github/workflows/ci.yml`).
 
 ## Firmware
 - Read [firmware/CLAUDE.md](firmware/CLAUDE.md) before editing `firmware/`.

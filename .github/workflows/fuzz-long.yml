@@ -33,6 +33,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-firmware
+        with:
+          cache-key-suffix: fuzz-long
       - name: Restore the fuzz corpus
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:

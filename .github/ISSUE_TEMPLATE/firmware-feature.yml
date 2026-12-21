@@ -1,5 +1,5 @@
 name: Firmware feature idea
-description: Suggest a change to Gnarlyr firmware on the Echo
+description: Suggest a change to Gnarlyr firmware (Snowsky ECHO, ECHO MINI, or Fosi Audio DAP Neo)
 labels: [enhancement, firmware]
 body:
   - type: textarea
@@ -11,6 +11,6 @@ body:
   - type: textarea
     id: proposal
     attributes:
-      label: How should it work on the Echo?
+      label: How should it work on the player?
     validations:
       required: true

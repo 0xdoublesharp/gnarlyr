@@ -46,11 +46,23 @@ Extension block (`E0–E15`):
 | `E4–E8` | Home order, one nibble per item (low nibble first; permutation of `0..L−1`, `L ≥ 9`, rest zero) |
 | `E9–E10` | Home hidden mask (Settings, item 3, cannot be hidden) |
 | `E11–E12` | UTC offset in minutes, signed (`−720` to `+840`) |
-| `E13` | Status bar items; bit 4 power-on behavior, bit 5 cassette style, bit 6 skip silence, bit 7 speech boost |
-| `E14` | bits 0–2 DAC filter (`0–4`), bits 3–4 battery care (`0` Full, `1` reserved, `2` Run from USB power, `3` Battery care 80%), bits 5–6 crossfeed, bit 7 Now Playing style high bit |
+| `E13` | Status bar items (`0–3`); bit 4 power-on behavior, bit 5 Now Playing style bit 0 (cassette), bit 6 skip silence, bit 7 speech boost |
+| `E14` | bits 0–2 DAC filter (`0–4`), bits 3–4 battery care (`0` Full, `1` reserved, `2` Run from USB power, `3` Battery care 80%), bits 5–6 crossfeed, bit 7 Now Playing style bit 1 |
 | `E15` | Reserved (`0`) |
 
-Second block (`F0–F15`): `F0` bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 6 Now Playing style bit 2 (`4` = Cover Full), bits 5 and 7 zero; `F1` bits 0–2 long-press action, bits 3–7 zero; `F2` Bluetooth volume (`0–60`); `F3` bits 0–2 screen transition, bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bits 5–7 and `F4–F15` reserved.
+Second block (`F0–F15`):
+
+| Byte | Field |
+|---|---|
+| `F0` | bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 5 hold Back opens start screen, bit 6 Now Playing style bit 2 (with `E13` bit 5 and `E14` bit 7: `0` Cover, `1` Cassette, `2` VU, `3` Spectrum, `4` Cover (Full), `5` Audio Scope), bit 7 reserved (`0`) |
+| `F1` | bits 0–2 long-press action, bits 3–7 reserved (`0`) |
+| `F2` | Bluetooth volume (`0–60`) |
+| `F3` | bits 0–2 screen transition (`0–4`), bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bit 5 Everscroll off (`0` On, `1` Off), bits 6–7 reserved (`0`) |
+| `F4` | Options: bit 0 slow wheel, bit 1 manual scan, bit 2 fine volume, bits 3–4 stereo width (`0–3`), bit 5 hide wheel feedback, bit 6 hide Back hint, bit 7 reverse stereo |
+| `F5–F11` | Music menu order, one nibble per item (low nibble first; permutation of `0..13` when `F12–F13` bit 15 is set) |
+| `F12–F13` | Music menu hidden mask (`u16`): bits 0–13 hidden items (at least one core item `0..11` stays visible), bit 14 zero, bit 15 custom Music menu active |
+| `F14` | Home Shuffle item (item 10): bits 0–3 position stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
+| `F15` | Reserved (`0`) |
 
 Files shorter than 78 bytes, with mismatched magic/version/checksums, or out-of-range fields are refused. Design notes: [architecture.md](../firmware/docs/architecture.md).
 
@@ -69,10 +81,10 @@ External packs live in `/.gnarlyr/lang/` on internal storage.
 | 20–27 | Language code (1–5 ASCII letters, digits, or `-`, zero-padded) |
 | 28–55 | Native name (UTF-8, ≤ 27 bytes, zero-padded) |
 | 56–57 | Segment count (must match firmware) |
-| 58–59 | Flags: bit 0 set when text requires `extra.font`; other bits zero |
+| 58–59 | Flags: bit 0 set when text requires `extra.font`, bit 1 set for right-to-left (RTL) languages; other bits zero |
 | 60… | 16-byte rows per segment: module (`u16`, `0` = resident), string count (`u16`), offset (`u32`), size (`u32`), segment FNV-1a (`u32`) |
 
-Segments follow the index in order: a `u16` offset table followed by NUL-terminated UTF-8 strings. The 4-byte-aligned resident segment plus the largest module segment must fit 18,432 bytes. All `{n}` placeholders must be preserved and every character must exist in built-in fonts or `firmware/assets/fonts/recipe.json`. Firmware images embed built-in packs behind a `DSLT` table (`u32` count, then `u32` offset and `u32` length per pack). See [language-packs.md](language-packs.md) and [architecture.md](../firmware/docs/architecture.md#languages).
+Segments follow the index in order: a `u16` offset table followed by NUL-terminated UTF-8 strings. The 4-byte-aligned resident segment plus the largest module segment must fit 18,432 bytes. All `{n}` placeholders must be preserved and every character must exist in built-in fonts or `firmware/assets/fonts/recipe.json`. Firmware images embed built-in packs behind a `DSLT` table (`u32` count, then `u32` offset and `u32` length per pack). See [language-packs.md](language-packs.md) and [architecture.md](../firmware/docs/architecture.md#generated-code--language-pack-pipeline).
 
 ## Built-in language descriptor
 
@@ -168,7 +180,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version (`2`), enabled (`3`), count (`4`, `0–6`), six 38-byte devices (`5–232`), preferred output (`233`) |
 | `time.bin` | `DSTM`, 1 | Saved clock sync |
 | `trial.bin` | `DSUT`, 1 | Trial update state |
-| Glyph faces / `extra.font` | `EGLF` / `EGXF`, 1 | `tools/glyph_pack.py`; `extra.font` lives in internal `/.gnarlyr/fonts/` |
+| Glyph faces / `extra.font` | `EGLF` / `EGXF`, 1 | `firmware/tools/glyph_pack.py`; `extra.font` lives in internal `/.gnarlyr/fonts/` |
 | `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, zero-padded to 16 KiB), and `u32` affected-name count |
 | `scan.bin` | `DSS2` | 52-byte card/internal fingerprints, firmware tag, and generation |
 | `tagcache.bin` | `DST`, 1 | Disposable 8 MiB two-bank tag cache for incremental rescans |

@@ -21,10 +21,17 @@ if [ ! -x "$arm/bin/arm-none-eabi-gcc" ]; then
   fi
   rm "$archive"
 fi
+clang_format_version="${CLANG_FORMAT_VERSION:-23.1.4}"
 if [ ! -x "$venv/bin/python" ]; then
   python3 -m venv "$venv"
 fi
-"$venv/bin/python" -m pip install --disable-pip-version-check -r firmware/tools/requirements.txt clang-format==23.1.4
+stamp_file="$venv/.gnarlyr-tools-stamp"
+req_hash=$(shasum -a 256 firmware/tools/requirements.txt | awk '{print $1}')
+expected_stamp="$("$venv/bin/python" --version 2>&1) req=$req_hash clang-format==$clang_format_version"
+if [ ! -x "$venv/bin/clang-format" ] || [ ! -f "$stamp_file" ] || [ "$(cat "$stamp_file")" != "$expected_stamp" ]; then
+  "$venv/bin/python" -m pip install --disable-pip-version-check -r firmware/tools/requirements.txt "clang-format==$clang_format_version"
+  printf '%s\n' "$expected_stamp" > "$stamp_file"
+fi
 {
   echo "ECHO_ARM_BIN=$arm/bin"
   echo "ECHO_VENV=$venv"
