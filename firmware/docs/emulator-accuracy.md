@@ -7,32 +7,40 @@ Profile values live in [`profiles.py`](../tools/player_emulator/profiles.py). Wh
 | Mark | Meaning |
 |---|---|
 | **Measured** | Read from, or seen working on, a real player |
+| **Inferred** | Worked out from a measured value, but not read directly |
 | **Stock** | Read from the disassembly of the maker's firmware. Addresses are in the named image |
-| **Assumed** | Neither. This includes values taken from other projects and from product pages |
+| **Assumed** | None of these. This includes values taken from other projects and from product pages |
 
-Stock addresses refer to `ECHOV200.IMG` for ECHO and `DP3_V162.IMG` for the DAP Neo.
+Stock addresses refer to `ECHOV200.IMG` for ECHO and `DP3_V162.IMG` for the DAP Neo. Three measurements are named by short titles below. Their raw files stay outside the repository.
+
+- **Neo dump:** a read-only MaskROM copy of a stock 1.6.2 player's flash, made on 2026-12-21, with its `rkdeveloptool` `rid` and `rfi` output.
+- **MINI 512 report:** a debug report from a player on 1.0.0, build `5ae42e8`, dated 2026-12-19.
+- **ECHO report:** a debug report from a real ECHO.
 
 ## Storage
 
 | Value | Emulated | Evidence |
 |---|---|---|
-| **ECHO** card type | eMMC, sector addresses | **Measured**: a player report logs a normal eMMC start in 33 ms on this path |
-| ECHO system area, slot 2 | 80 MiB, slot 2 at +81,920 sectors (half) | **Measured**: slot 2 written and read back at MaskROM sector 81,920 ([recovery](device-recovery.md)). The 80 MiB area follows from slot 2 sitting at half, as in `test_emmc_layout.c` |
+| **ECHO** card type | eMMC, sector addresses | **Measured**: the ECHO report logs a normal eMMC start in 33 ms on this path |
+| ECHO system area, slot 2 | 80 MiB, slot 2 at +81,920 sectors (half) | Slot 2 **Measured**: written and read back at MaskROM sector 81,920 ([recovery](device-recovery.md)). The area is **Inferred** from slot 2 sitting at half, as in `test_emmc_layout.c` |
 | ECHO capacity | As large as the test's volume | **Assumed**. Real players have 4 or 8 GB, so tests cannot cover the end of the card |
-| **MINI 512** card type | SD-NAND, byte addresses | **Measured**: a player report logs a normal start in 58 ms, and that build has no other storage path |
+| **MINI 512** card type | SD-NAND, byte addresses | **Measured**: the MINI 512 report logs a normal start in 58 ms, and that build has no other storage path |
 | MINI 512 capacity | 512 MiB | **Assumed** from the product name. The exact sector count is unknown |
 | MINI 512 system area, slot 2 | 68 MiB, slot 2 at half | **Assumed** from EchoPod |
 | **MINI 8 GB** card type | eMMC, sector addresses | **Assumed** from EchoPod 0.15.0 |
 | MINI 8 GB capacity | 8,192 MiB | **Assumed** from the product name |
 | MINI 8 GB system area, gap, slot 2 | 68 MiB (60 MiB also tested), 1 MiB gap, slot 2 at half | **Assumed** from EchoPod 0.15.0 |
 | **DAP Neo** card type | SD-NAND, byte addresses | **Strongly indicated, not settled**. A build that drove the card only as sector-addressed eMMC loaded no text on a real Neo, and the build that tries SD first (`fa2593449`) boots with full text. That build also accepts byte-addressed eMMC. A player report showing which path ran would settle it. MaskROM names the chip `EMMC`, but stock probes SD before eMMC (`0x305e892`) |
-| Neo capacity | 491,520 sectors (240 MiB) | **Measured**: `rkdeveloptool rfi` |
-| Neo slot 2 | +26,624 sectors | **Measured**: flash dump |
-| Neo partition table | Sector +196,608 with one type `0x0B` entry: start 64, 286,656 sectors, not active | **Measured**: flash dump |
-| Neo file system | FAT32 at +196,672, 512-byte clusters, two FATs of 2,208 sectors, label `DAP Sys` in the root folder only | **Measured**: flash dump |
+| Neo capacity | 491,520 sectors (240 MiB) | **Measured**: Neo dump (`rfi`) |
+| Neo slot 2 | +26,624 sectors | **Measured**: Neo dump |
+| Neo partition table | Sector +196,608 with one type `0x0B` entry: start 64, 286,656 sectors, not active | **Measured**: Neo dump |
+| Neo file system | FAT32 at +196,672, 512-byte clusters, two FATs of 2,208 sectors, label `DAP Sys` in the root folder only | **Measured**: Neo dump. Every Neo test uses this place, and tests that give no volume use this geometry. Only the cold boot test also uses the label and FSInfo sector |
 | Neo system area | 96 MiB | **Inferred** from the partition table's place. MaskROM cannot read the ID block that holds the value |
 | ID block | Magic, `NANO` tag and area size, five copies | **Stock**: Neo `0x305ea9a` to `0x305eb12`. The rest of the block is blank |
 | Card timing | 250 µs per read command, 900 µs per write, 25 and 70 µs per further block | **Assumed**, the same for every card |
+
+| Memory controllers | Two, both with configuration `0x04E534C1` and a 32-word FIFO | **Measured** on a real Neo for both. The other players use the same model |
+| microSD restart after a power cycle | A card that has been off for 5 ms starts at once | Not matched. A real Neo takes 59 ms (**Measured**), so restart times in the emulator are too short |
 
 `+n` counts from slot 1, which is MaskROM sector 0 and card sector 8,192.
 
@@ -46,6 +54,8 @@ All of this follows the eMMC and SD standards. It was not observed on the player
 - An SD-NAND is silent on CMD1, and on ACMD41 without CMD55.
 - A transfer that is misaligned or past the end fails with a data timeout and is kept in `card.rejected`.
 - `SilentCard` answers nothing. It stands for a dead card, or for one driven with the wrong protocol.
+
+The memory controller is too forgiving after an abandoned write. A USB bus reset during a card write made a real Neo stop answering, and the card stayed dead until the next USB session (**Measured**). The likely cause is a controller that ignores commands until its reset bit is written (**Inferred** from the symptom, not read from its registers). The emulated controller clears its FIFO on every CMD12 and always recovers. The `test_a_usb_reset_while_the_card_...` scenarios in `test_30_usb_throughput.py` add the stuck state themselves. Other tests do not have it.
 
 Not modelled: CMD12 outside a transfer, a bus width that differs between the card and the host, CRC errors unless a test adds them, wear, and real busy times. The microSD model still answers most unknown commands.
 
@@ -72,7 +82,7 @@ Not modelled: CMD12 outside a transfer, a bus width that differs between the car
 | Power pair, Neo | GPIO2.0 and GPIO0.14 | Pins **Stock**, both driven high at start (`0x305354c`, `0x305356a`). What each state does to charging is **Assumed** to match ECHO |
 | Power pair, MINI | None | **Assumed** from EchoPod. Shutdown drops GPIO0.14 and the DAC reset first |
 | Charge status | GPIO2.3, low while charging | ECHO and MINI 512 **Measured**. Neo **Stock** pin (`0x3064c42`), polarity **Assumed** |
-| Battery reading | ADC channel 0, 819 for 4,000 mV | ECHO **Stock** scale (5,000 mV over 1,024). MINI 512 **Measured**: a report gives 861 for 4,204 mV. Neo and MINI 8 GB **Assumed** |
+| Battery reading | ADC channel 0, 819 for 4,000 mV | ECHO **Stock** scale (5,000 mV over 1,024). MINI 512 **Measured**: its report gives 861 for 4,204 mV. Neo and MINI 8 GB **Assumed** |
 | Cable detect | GRF `0x500100E8` bit 1 | ECHO **Measured**. Neo **Stock** (`0x30535d0`), and USB wake works on a real Neo. MINI **Assumed** |
 
 ### What the power tests do not prove
@@ -90,6 +100,13 @@ The emulator has no power rails. It records pins and stops when the firmware rea
 
 One difference from stock is worth checking on a player. At power off, stock Neo firmware (`0x3061266`) releases GPIO2.6 and leaves the power pair alone. Gnarlyr drops the pair first, as stock ECHO firmware does (`0x030617f2`). Power off works on a real Neo with this order. Power off with the cable in has not been reported.
 
+## USB host
+
+| Behaviour | Emulated | Evidence |
+|---|---|---|
+| Computer that waits for its user | The Mac host in `test_31_usb_fallback.py` sets the address, reads strings 1 to 3 and the full configuration descriptor, then leaves the player unconfigured | **Measured** with the macOS "Allow accessory" question |
+| Other hosts | Configure the player at once, with an idealised transfer rate | **Assumed**. Check speed, sleep and hubs with a real computer |
+
 ## Display
 
 | Value | Emulated | Evidence |
@@ -104,7 +121,7 @@ One difference from stock is worth checking on a player. At power off, stock Neo
 
 | Value | Emulated | Evidence |
 |---|---|---|
-| ECHO DACs | Two CS43198 at `0x60` and `0x66` | **Measured** |
+| ECHO DACs | Two CS43198 at `0x60` and `0x66` | **Measured**: both chips' calibration was read back, see [hardware.md](hardware.md#audio--power) |
 | MINI DACs | Two chips, same addresses | **Assumed**: CS43131 from product pages and EchoPod |
 | Neo DAC | One chip at `0x66` | **Stock**. Sound on a real Neo has not been reported here |
 | DAC crystal | Not modelled. The firmware assumes 22.5792 MHz | ECHO **Measured**. Neo and MINI **Assumed** |

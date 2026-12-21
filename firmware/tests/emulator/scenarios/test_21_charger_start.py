@@ -50,6 +50,12 @@ class PlayerImageTest(PlayerImageHarness):
         machine.note("charge_art_draw")
         return session, readings
 
+    def quick_charger(self):
+        """A charger start whose first-boot file work is short on every board. The Neo's own
+        512-byte clusters add about three seconds to it, which these tests do not measure."""
+        from player_emulator.fat_volume import Fat32Volume
+        return self.charger(self.session(vbus_at_start=True, usb_answer=None, volume=Fat32Volume()))
+
     def assert_charging(self, session, readings):
         machine = session.machine
         self.assertEqual("condition met", machine.run(
@@ -88,7 +94,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_charger_one_active_reading_does_not_start_a_rise_to_full(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
-        session, readings = self.charger()
+        session, readings = self.quick_charger()
         machine = session.machine
         machine.adc_battery_value = 849
         machine.charge_pin_low = False
@@ -215,12 +221,12 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
 
     def test_charger_dip_during_host_detection(self):
-        session, readings = self.charger()
+        session, readings = self.quick_charger()
         machine = session.machine
         machine.cable_bit_dies_with_usb = True
         self.assert_charging(session, readings)
         self.assertEqual(machine.run(until=lambda: machine.usb_pulled_up,
-                                     until_ms=machine.milliseconds() + 6000), "condition met")
+                                     until_ms=machine.milliseconds() + 3000), "condition met")
         machine.vbus = False
         machine.at_ms(machine.milliseconds() + 350, lambda: setattr(machine, "vbus", True))
         before = len(readings)

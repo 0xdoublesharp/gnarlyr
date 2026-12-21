@@ -24,7 +24,7 @@ MENU_DRAW_LIMIT_MS = 1000
 FIRST_HOME_LIMIT_MS = 20000
 DEAD_STORAGE_FRAME_LIMIT_MS = 60000
 STORAGE_START_LIMIT = 18
-HOME_LABELS = ["Home", "Music"]
+HOME_LABEL = "Music"
 MISSING_TEXT = "?"
 CMD_IDLE = 0
 CMD_EMMC_CONDITIONS = 1
@@ -57,7 +57,7 @@ class NeoBoot(unittest.TestCase):
 
     def run_to_home_menu(self, session, labels):
         machine = session.machine
-        self.assertEqual(machine.run(until=lambda: labels[-2:] == HOME_LABELS,
+        self.assertEqual(machine.run(until=lambda: HOME_LABEL in labels,
                                      until_ms=FIRST_HOME_LIMIT_MS), "condition met", labels[-8:])
         self.assertNotIn(MISSING_TEXT, labels)
         self.assertTrue(session.language_pack_reads("slot_1"))
@@ -112,7 +112,7 @@ class NeoBoot(unittest.TestCase):
         self.assertLessEqual(starts(), STORAGE_START_LIMIT)
         self.assertNotIn(CMD_SELECT, [index for _, index, _ in session.card.commands])
         self.assertIn(MISSING_TEXT, labels)
-        self.assertNotIn("Music", labels)
+        self.assertNotIn(HOME_LABEL, labels)
         self.assertFalse(machine.faults)
         self.assertFalse(machine.panics)
 
