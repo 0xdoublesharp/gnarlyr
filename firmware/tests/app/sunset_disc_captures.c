@@ -37,8 +37,8 @@ typedef struct Layout {
     int size;
 } Layout;
 
-static const char *const THEME_NAMES[] = {"graphite", "neon-noir", "sunset", "sea-glass",
-                                          "classic"};
+static const char *const THEME_NAMES[] = {"graphite",  "neon-noir", "sunset",
+                                          "sea-glass", "classic",   "instrument"};
 static const char *const SIZE_NAMES[] = {"small", "medium", "large"};
 static const char *const ORIENTATION_NAMES[] = {"landscape", "portrait"};
 static const char *const STYLE_NAMES[] = {"cover", "cassette", "vu", "spectrum"};

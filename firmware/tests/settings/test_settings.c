@@ -656,7 +656,7 @@ static void a_theme_survives_saving_without_moving_existing_settings(void)
     bytes[27] = APPEARANCE_THEME_COUNT;
     rewrite_checksum(bytes);
     CHECK(settings_decode(bytes, sizeof bytes, &settings));
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, settings.appearance);
+    CHECK_EQUAL(APPEARANCE_INSTRUMENT, settings.appearance);
     CHECK_EQUAL(42, settings.volume);
 }
 
@@ -1595,7 +1595,7 @@ static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(
 
     Settings decoded;
     CHECK(settings_decode(base, sizeof base, &decoded));
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, decoded.appearance);
+    CHECK_EQUAL(APPEARANCE_INSTRUMENT, decoded.appearance);
     CHECK_EQUAL(ACCENT_BLUE, decoded.accent);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL, decoded.playback_speed);
     CHECK_EQUAL(DAC_FILTER_FAST_LOW_LATENCY, decoded.dac_filter);
@@ -1798,6 +1798,7 @@ static const uint8_t GOLDEN_BUTTONS[] = {
 static Settings golden_sample(void)
 {
     Settings settings = settings_defaults();
+    settings.appearance = APPEARANCE_NEON_NOIR;
     settings.bluetooth_volume = 50;
     settings.status_items = 0x0B;
     settings.power_on_flags = 0x10;

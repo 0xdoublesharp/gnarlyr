@@ -34,7 +34,7 @@ Settings settings_defaults(void)
         .dac_volume = SETTINGS_DEFAULT_DAC_VOLUME,
         .bluetooth_volume = SETTINGS_DEFAULT_BLUETOOTH_VOLUME,
         .accent = ACCENT_BLUE,
-        .appearance = APPEARANCE_NEON_NOIR,
+        .appearance = APPEARANCE_INSTRUMENT,
         .equalizer = EQUALIZER_OFF,
         .text_size = TEXT_SIZE_MEDIUM,
         .orientation = ORIENTATION_LANDSCAPE,

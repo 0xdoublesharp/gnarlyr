@@ -61,7 +61,8 @@ Rect scope_now_playing_face(const Theme *theme)
 static ScopeArt art_of(const Theme *theme)
 {
     bool tinted = theme->visual_style != NULL || theme->appearance == APPEARANCE_NEON_NOIR ||
-                  theme->appearance == APPEARANCE_SUNSET;
+                  theme->appearance == APPEARANCE_SUNSET ||
+                  theme->appearance == APPEARANCE_INSTRUMENT;
     bool live = playing_work_styles()->meter.style == NOW_PLAYING_SCOPE;
     Color phosphor = tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136);
     Color teal = color_between(phosphor, COLOR_RGB(0, 120, 255), 1, 2);

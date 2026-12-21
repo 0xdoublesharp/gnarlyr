@@ -91,7 +91,8 @@ static void bind_home_editor(AppScreens *screens)
     own->settings.items[SETTINGS_MUSIC_ITEM].context = screens;
 }
 
-_Static_assert(STR_THEME_CLASSIC - STR_THEME_GRAPHITE == APPEARANCE_CLASSIC - APPEARANCE_GRAPHITE,
+_Static_assert(STR_THEME_INSTRUMENT - STR_THEME_GRAPHITE ==
+                   APPEARANCE_INSTRUMENT - APPEARANCE_GRAPHITE,
                "theme names follow the appearance order");
 
 static const char *theme_value(const void *context)

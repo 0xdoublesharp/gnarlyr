@@ -733,7 +733,7 @@ static void walk_conditional_settings(void)
 
     open_setting(GROUP_DISPLAY, DISPLAY_THEME_ROW);
     tap(KEY_PLAY);
-    up(1);
+    down(1);
     tap(KEY_PLAY);
     down(1);
     tap(KEY_PLAY);
