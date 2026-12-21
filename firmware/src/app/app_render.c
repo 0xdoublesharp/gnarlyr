@@ -257,12 +257,11 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-static Rect header_span(const Theme *theme, const StatusBarState *bar, Rect *logo)
+static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
 {
     StatusBarLayout layout;
     status_bar_layout(theme, bar, &layout);
-    Rect room = status_bar_title_area(theme, bar);
-    room.height -= 1;
+    Rect room = header_title_bounds(theme);
     int right = room.x + room.width;
     for (int i = 0; i < STATUS_BAR_SLOTS; ++i) {
         if ((layout.items & (1u << i)) == 0) {
@@ -274,69 +273,35 @@ static Rect header_span(const Theme *theme, const StatusBarState *bar, Rect *log
             right = layout.areas[i].x - theme->metrics.padding;
         }
     }
-    room.width = right - room.x;
-    return room;
-}
-
-static Rect free_header_room(const Theme *theme, const StatusBarState *bar, Rect *logo)
-{
-    Rect room = header_span(theme, bar, logo);
     int occupied = bar->title_width + theme->metrics.padding;
-    room.width -= occupied;
+    room.width = right - room.x - occupied;
     room.x += i18n_is_rtl() ? 0 : occupied;
     return room;
 }
 
-static const FooterHints BACK_HINT = {
-    .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_HEADER};
-
-static int back_need(const Theme *theme)
+static bool back_shown(const AppState *state, const Screen *screen, const StatusBarState *bar)
 {
-    return footer_hints_cell_width(theme, FOOTER_BACK) + theme->metrics.padding;
-}
-
-static int back_title_room(const Theme *theme, const StatusBarState *bar)
-{
-    Rect logo;
-    return header_span(theme, bar, &logo).width - back_need(theme);
-}
-
-static int back_title_width(const AppState *state, const Screen *screen, const StatusBarState *bar)
-{
-    const Theme *theme = app_board_theme();
-    if (!(screen->draw == menu_screen_draw || screen->back_header) ||
-        screen == &state->screens.home.screen || state->settings.settings.hide_back_hint ||
-        bar->locked || bar->title_width == 0 || screen->untitled_header ||
-        hal_system_restart_pending()) {
-        return -1;
-    }
-    int room = back_title_room(theme, bar);
-    return room >= back_need(theme) / 2 ? room : -1;
+    return (screen->draw == menu_screen_draw || screen->back_header) &&
+           screen != &state->screens.home.screen && !state->settings.settings.hide_back_hint &&
+           !bar->locked && bar->title_width > 0 && !screen->untitled_header &&
+           !hal_system_restart_pending();
 }
 
 static void fit_back(const AppState *state, const Screen *screen, StatusBarState *bar)
 {
-    int room = back_title_width(state, screen, bar);
-    if (room < 0 || room >= bar->title_width) {
+    const Theme *theme = app_board_theme();
+    Rect logo;
+    if (!back_shown(state, screen, bar)) {
+        return;
+    }
+    int need = footer_hints_back_width(theme);
+    if (free_header_room(theme, bar, &logo).width >= need) {
         return;
     }
     const char *clock = bar->clock;
     bar->clock = NULL;
-    if (back_title_width(state, screen, bar) < 0) {
+    if (free_header_room(theme, bar, &logo).width < need) {
         bar->clock = clock;
-    }
-}
-
-static void draw_back(const AppState *state, const Screen *screen, Canvas *canvas,
-                      const StatusBarState *bar)
-{
-    int room = back_title_width(state, screen, bar);
-    if (room >= 0) {
-        Rect logo;
-        Rect area = header_span(app_board_theme(), bar, &logo);
-        area.x += i18n_is_rtl() ? 0 : room;
-        area.width -= room;
-        footer_hints_draw(canvas, app_board_theme(), area, BACK_HINT);
     }
 }
 #endif
@@ -417,13 +382,6 @@ static void publish_header_room(uint32_t now_ms)
     StatusBarState bar = shown_status_bar(&app, screen);
     Rect area = status_bar_title_area(theme, &bar);
     area.height -= 1;
-#if BOARD_INPUT_HAS_WHEEL
-    int room = back_title_width(&app, screen, &bar);
-    if (room >= 0 && room < bar.title_width && room < area.width) {
-        area.x += i18n_is_rtl() ? area.width - room : 0;
-        area.width = room;
-    }
-#endif
     int shift = 0;
     if (!app_slide_running() && !screen->full_screen && bar.title_width > area.width) {
         shift = marquee_offset_in(theme->marquee, bar.title_width, area,
@@ -449,8 +407,12 @@ void app_draw_frame(void *context, Canvas *canvas)
         StatusBarState bar = shown_status_bar(state, screen);
         status_bar_draw(canvas, app_board_theme(), bar);
 #if BOARD_INPUT_HAS_WHEEL
-        if (!app_slide_running()) {
-            draw_back(state, screen, canvas, &bar);
+        if (!app_slide_running() && back_shown(state, screen, &bar)) {
+            Rect logo;
+            static const FooterHints back = {
+                .items = &FOOTER_BACK, .count = 1, .align = FOOTER_ALIGN_HEADER};
+            footer_hints_draw(canvas, app_board_theme(),
+                              free_header_room(app_board_theme(), &bar, &logo), back);
         }
 #endif
 #if BOARD_OPEN_REEL

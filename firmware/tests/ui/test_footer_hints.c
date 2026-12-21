@@ -238,8 +238,9 @@ static void an_inline_cue_draws_on_the_screen_without_a_band(void)
     int start = first_column_with(&canvas, area, theme.colors.text_secondary);
     CHECK_EQUAL(area.x, start);
     CHECK(first_column_with(&canvas, area, theme.colors.text) < area.x + 8);
-    CHECK(ui_test_area_has_only(&canvas, (Rect){area.x, area.y, 1, area.height},
-                                theme.colors.text_secondary));
+    int inset = BOARD_INPUT_HAS_WHEEL ? 2 : 0;
+    Rect edge = {area.x, area.y + inset, 1, area.height - (BOARD_INPUT_HAS_WHEEL ? 3 : 0)};
+    CHECK(ui_test_area_has_only(&canvas, edge, theme.colors.text_secondary));
 }
 
 static void wheel_shortcuts_show_opposite_turns(void)

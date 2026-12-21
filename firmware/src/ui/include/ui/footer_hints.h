@@ -57,5 +57,5 @@ void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, Foo
 #if BOARD_INPUT_HAS_WHEEL
 static const FooterHint FOOTER_BACK = {FOOTER_KEY_BACK, STR_CHIP_BACK};
 
-int footer_hints_cell_width(const Theme *theme, FooterHint hint);
+int footer_hints_back_width(const Theme *theme);
 #endif

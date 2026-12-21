@@ -81,7 +81,7 @@ static int balanced_width(const Font *font, const char *text, int width)
     return width;
 }
 
-#if BOARD_COMPACT_DISPLAY
+#if BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL
 static void draw_rules(Canvas *canvas, const Theme *theme, Rect box, Rect words, const char *text)
 {
     const Font *font = theme->fonts.body;
@@ -103,13 +103,13 @@ void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const cha
     Rect box = {area.x + pad, area.y + pad, area.width - 2 * pad,
                 area.height - footer.height - 2 * pad};
     canvas_fill_rect(canvas, area, theme->colors.background);
-#if !BOARD_COMPACT_DISPLAY
+#if !BOARD_COMPACT_DISPLAY || BOARD_INPUT_HAS_WHEEL
     canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
 #endif
     int width = balanced_width(theme->fonts.body, text, box.width - 2 * pad) + 2 * pad;
     Rect words = {box.x + (box.width - width) / 2, box.y, width, box.height};
     message_draw(canvas, theme, words, text);
-#if BOARD_COMPACT_DISPLAY
+#if BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL
     draw_rules(canvas, theme, box, words, text);
 #endif
     footer_hints_draw(canvas, theme, footer, hints);

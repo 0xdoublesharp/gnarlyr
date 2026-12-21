@@ -147,11 +147,11 @@ __attribute__((noinline)) static int line_end(const FooterPlan *plan, int first,
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-int footer_hints_cell_width(const Theme *theme, FooterHint hint)
+int footer_hints_back_width(const Theme *theme)
 {
-    FooterPlan plan = {.count = 1};
-    measure(theme->fonts.small, &hint, theme->metrics.padding, &plan);
-    return plan.cells[0].width;
+    const Font *font = theme->fonts.small;
+    return text_width(font, i18n_text(STR_SIDE_KEY)) + text_width(font, i18n_text(STR_CHIP_BACK)) +
+           2 * FOOTER_CHIP_PADDING + FOOTER_TURN_WIDTH + FOOTER_CHIP_GAP;
 }
 #endif
 
@@ -194,10 +194,8 @@ Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints)
 static void draw_chip(const FooterDraw *draw, Rect box)
 {
 #if BOARD_INPUT_HAS_WHEEL
-    if (draw->hints.align == FOOTER_ALIGN_HEADER) {
-        box.y += 2;
-        box.height -= 3;
-    }
+    box.y += 2;
+    box.height -= 3;
 #endif
     canvas_outline_rect(draw->canvas, box, draw->run->ink.verb);
 }
