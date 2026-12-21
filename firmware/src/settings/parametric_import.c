@@ -1,5 +1,7 @@
 #include "settings/parametric_import.h"
 
+#include <stddef.h>
+
 typedef struct Tokens {
     const char *at;
     const char *word;
@@ -145,10 +147,20 @@ static bool filter_line(ParametricImport *parser, Tokens *tokens)
     return true;
 }
 
+static const char *past_byte_order_mark(const char *text)
+{
+    static const char MARK[] = "\xEF\xBB\xBF";
+    size_t at = 0;
+    while (MARK[at] != '\0' && text[at] == MARK[at]) {
+        at++;
+    }
+    return MARK[at] == '\0' ? text + at : text;
+}
+
 static void line(ParametricImport *parser)
 {
     parser->line[parser->length] = '\0';
-    Tokens tokens = {.at = parser->line};
+    Tokens tokens = {.at = past_byte_order_mark(parser->line)};
     if (next(&tokens) && is(&tokens, "PREAMP")) {
         int32_t value;
         parser->recognized = true;
