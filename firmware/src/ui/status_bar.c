@@ -57,12 +57,6 @@ static int border_of(Rect body)
     return body.height / BORDER_DIVISOR > 0 ? body.height / BORDER_DIVISOR : 1;
 }
 
-static Rect inset(Rect area, int amount)
-{
-    return (Rect){area.x + amount, area.y + amount, area.width - 2 * amount,
-                  area.height - 2 * amount};
-}
-
 Rect status_bar_battery_body(const Theme *theme)
 {
     int height = status_bar_battery_height(theme);
@@ -117,7 +111,7 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
 static void draw_outline(Canvas *canvas, Rect body, Color color)
 {
     for (int ring = 0; ring < border_of(body); ring++) {
-        canvas_outline_rect(canvas, inset(body, ring), color);
+        canvas_outline_rect(canvas, rect_inset(body, ring), color);
     }
 }
 
@@ -136,7 +130,7 @@ static void draw_icon(Canvas *canvas, const Theme *theme, StatusIcon item)
 
 static void draw_bolt(Canvas *canvas, const Theme *theme, Rect body, StatusBatteryLook look)
 {
-    Rect bolt = inset(body, border_of(body));
+    Rect bolt = rect_inset(body, border_of(body));
     Canvas inside = canvas_clipped(canvas, bolt);
     for (int dy = -HALO; look.bolt_halo && dy <= HALO; dy++) {
         for (int dx = -HALO; dx <= HALO; dx++) {
@@ -176,7 +170,7 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
         }
         return;
     }
-    Rect fill = inset(body, border_of(body) + FILL_GAP);
+    Rect fill = rect_inset(body, border_of(body) + FILL_GAP);
     if (theme->status_bar_compact) {
         fill.y = body.y + body.height - 3;
         fill.height = 2;

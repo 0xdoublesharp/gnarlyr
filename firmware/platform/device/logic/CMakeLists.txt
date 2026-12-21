@@ -88,7 +88,6 @@ add_library(echo_device_logic STATIC
     audio_shape.c
     audio_fade.c
     audio_math.c
-    audio_trig.c
     audio_resample.c
     audio_tempo.c
     audio_tempo_stage.c

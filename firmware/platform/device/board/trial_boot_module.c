@@ -277,8 +277,9 @@ static void check_debug_restart(FatVolume *volume)
         }
         text[index] = 0;
     }
-    fat_write(volume, &file, 0, text, sizeof text);
-    board_debug_note_restarted();
+    if (fat_write(volume, &file, 0, text, sizeof text)) {
+        board_debug_note_restarted();
+    }
 }
 #endif
 

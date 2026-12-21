@@ -6,6 +6,7 @@
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "device/clock_regs.h"
 #include "device/panic_text.h"
 #include "hal/display.h"
 #include "hal/system.h"
@@ -13,8 +14,6 @@
 #include "registers.h"
 #include "usb.h"
 #include "usb_report.h"
-
-#define CRU_CLOCK_SELECT (CRU_BASE + 0x14u)
 
 enum {
     SCALE = 2,

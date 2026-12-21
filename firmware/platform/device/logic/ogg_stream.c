@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/bytes.h"
+#include "ogg_internal.h"
 
 bool ogg_stream_start(OggStream *stream, FlacInput file)
 {
@@ -27,24 +28,14 @@ static bool audio_next(const OggStream *stream)
     return stream->headers == (stream->opus ? 2 : 3);
 }
 
-static bool signed_as(const uint8_t *bytes, const char *signature)
-{
-    for (uint32_t index = 0; signature[index] != '\0'; index++) {
-        if (bytes[index] != (uint8_t)signature[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static bool opus_header(OggStream *stream, const OggPacket *packet)
 {
     uint8_t prefix[8];
     OggPacket tags;
     if (packet->bytes < 19 || !packet->first || packet->last ||
-        !signed_as(stream->body, "OpusHead") ||
+        !ogg_signed_as(stream->body, "OpusHead") ||
         ogg_packets_prefix(&stream->packets, prefix, sizeof prefix, &tags) != OGG_PACKET_READY ||
-        tags.bytes < sizeof prefix || tags.first || !signed_as(prefix, "OpusTags")) {
+        tags.bytes < sizeof prefix || tags.first || !ogg_signed_as(prefix, "OpusTags")) {
         return false;
     }
     stream->headers = 2;

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "check.h"
 #include "core/drive_path.h"
@@ -220,6 +221,44 @@ static void the_extra_font_opens_from_the_simulated_internal_drive(void)
     CHECK(!font_pack_extra_attached());
 }
 
+static void a_failed_write_cleans_up_its_temporary_file(void)
+{
+    static const char TARGET_DIR[] = ECHO_TEST_OUTPUT_DIR "/blocked_write";
+    static const char CHILD[] = ECHO_TEST_OUTPUT_DIR "/blocked_write/keep";
+    static const char TEMP[] = ECHO_TEST_OUTPUT_DIR "/blocked_write.tmp";
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/blocked_write";
+    static const uint8_t BYTES[] = {1, 2, 3, 4};
+    (void)mkdir(TARGET_DIR, 0755);
+    FILE *child = fopen(CHILD, "wb");
+    CHECK(child != NULL);
+    if (child != NULL) {
+        fclose(child);
+    }
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    CHECK(!hal_file_write(PATH, BYTES, sizeof BYTES));
+    struct stat status;
+    CHECK(stat(TEMP, &status) != 0);
+    (void)remove(CHILD);
+    (void)rmdir(TARGET_DIR);
+}
+
+static void reserving_an_existing_file_preserves_its_contents(void)
+{
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/keep_reserved.bin";
+    static const uint8_t BYTES[] = {9, 8, 7, 6};
+    uint8_t seen[sizeof BYTES] = {0};
+    HalFile file;
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    CHECK(hal_file_write(PATH, BYTES, sizeof BYTES));
+    CHECK_EQUAL(HAL_RESERVE_EXISTS, hal_file_reserve(PATH, 128));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof BYTES, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof seen));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, BYTES, sizeof BYTES) == 0);
+    CHECK(hal_file_remove(PATH));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -233,6 +272,8 @@ int main(void)
         TEST_CASE(a_marked_path_opens_lists_and_enters_folders_on_internal_storage),
         TEST_CASE(without_internal_storage_a_marked_path_opens_nothing),
         TEST_CASE(the_extra_font_opens_from_the_simulated_internal_drive),
+        TEST_CASE(a_failed_write_cleans_up_its_temporary_file),
+        TEST_CASE(reserving_an_existing_file_preserves_its_contents),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

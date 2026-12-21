@@ -622,11 +622,6 @@ CORE_COLD void dac_path_set_volume(uint8_t value, uint8_t left, uint8_t right)
     apply_live_volume(value);
 }
 
-uint8_t dac_overflow_flags(void)
-{
-    return board_dac_diagnostics.overflow;
-}
-
 CORE_COLD static bool set_analog(DacAnalog next, void (*refresh_volume)(void))
 {
     bool live =

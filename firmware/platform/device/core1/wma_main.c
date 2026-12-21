@@ -15,11 +15,7 @@ static Core1Stream stream;
 
 void core1_main(void)
 {
-    register_write(CORE1_SHARED_READY, CORE1_READY_MAGIC);
-    __asm__ volatile("dsb" ::: "memory");
-    register_write(CORE1_MAILBOX_B2A_COMMAND, CORE1_READY_COMMAND);
-    register_write(CORE1_MAILBOX_B2A_DATA, 0);
-    if (register_read(CORE1_SHARED_COMMAND) != CORE1_COMMAND_STREAM) {
+    if (!core1_ready_for_stream()) {
         return;
     }
     StreamRegion region = core1_region();

@@ -273,12 +273,6 @@ static void draw_stage(const ChargeArt *art)
                      colors->divider);
 }
 
-static Rect inset(Rect area, int amount)
-{
-    return (Rect){area.x + amount, area.y + amount, area.width - 2 * amount,
-                  area.height - 2 * amount};
-}
-
 static void fill_rounded(Canvas *canvas, Rect area, int corner, Color color)
 {
     canvas_fill_rect(canvas, (Rect){area.x + corner, area.y, area.width - 2 * corner, area.height},
@@ -294,8 +288,8 @@ static BatteryShape battery_shape(const ChargeArt *art)
     int nub = larger(1, area.height / NUB_DIVISOR);
     BatteryShape shape = {.body = {area.x, area.y, area.width - nub, area.height},
                           .stroke = stroke};
-    shape.inside = inset(shape.body, stroke);
-    shape.fill = inset(shape.inside, stroke);
+    shape.inside = rect_inset(shape.body, stroke);
+    shape.fill = rect_inset(shape.inside, stroke);
     int percent = art->battery.known ? shown_percent(art->battery) : 0;
     int width = shape.fill.width * percent / FULL_PERCENT;
     shape.fill.width = percent > 0 ? larger(1, width) : 0;
@@ -329,7 +323,7 @@ static void draw_charge(const ChargeArt *art, const BatteryShape *shape)
 
 static void draw_wire_grid(const ChargeArt *art, const BatteryShape *shape)
 {
-    Canvas inside = canvas_clipped(art->canvas, inset(shape->inside, 1));
+    Canvas inside = canvas_clipped(art->canvas, rect_inset(shape->inside, 1));
     Color ink = color_between(art->theme->colors.accent_alt, art->theme->colors.text, art->glow,
                               GLOW_STEPS);
     int step = larger(6, shape->inside.height / 4);

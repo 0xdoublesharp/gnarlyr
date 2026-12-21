@@ -4,6 +4,7 @@
 #include "core/seam.h"
 #include "device/start_record.h"
 #include "hal/system.h"
+#include "irq.h"
 #include "registers.h"
 #include "trial.h"
 
@@ -47,25 +48,34 @@ void board_start_record_power_off(void)
 
 __attribute__((noinline)) void board_start_record_step(HalStartStep step)
 {
+    uint32_t primask = irq_save();
     start_record_step_begin(&record, step);
+    irq_restore(primask);
 }
 
 void board_start_record_step_done(void)
 {
+    uint32_t primask = irq_save();
     start_record_step_end(&record);
+    irq_restore(primask);
 }
 
 void board_start_record_battery(uint32_t millivolts)
 {
+    uint32_t primask = irq_save();
     start_record_battery(&record, millivolts);
+    irq_restore(primask);
 }
 
 BoardRunSnapshot board_start_record_snapshot(void)
 {
-    return (BoardRunSnapshot){.uptime_ms = record.uptime_ms,
-                              .step = record.step,
-                              .step_finished = record.step_finished != 0,
-                              .millivolts = record.millivolts};
+    uint32_t primask = irq_save();
+    BoardRunSnapshot snapshot = {.uptime_ms = record.uptime_ms,
+                                 .step = record.step,
+                                 .step_finished = record.step_finished != 0,
+                                 .millivolts = record.millivolts};
+    irq_restore(primask);
+    return snapshot;
 }
 
 static void kick_watchdog(void)

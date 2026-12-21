@@ -11,13 +11,7 @@ void core1_main(void);
 static Core1Vorbis vorbis;
 static Core1Stream stream;
 
-int abs(int value);
 long labs(long value);
-
-int abs(int value)
-{
-    return value < 0 ? -value : value;
-}
 
 long labs(long value)
 {
@@ -26,11 +20,7 @@ long labs(long value)
 
 void core1_main(void)
 {
-    register_write(CORE1_SHARED_READY, CORE1_READY_MAGIC);
-    __asm__ volatile("dsb" ::: "memory");
-    register_write(CORE1_MAILBOX_B2A_COMMAND, CORE1_READY_COMMAND);
-    register_write(CORE1_MAILBOX_B2A_DATA, 0);
-    if (register_read(CORE1_SHARED_COMMAND) != CORE1_COMMAND_STREAM) {
+    if (!core1_ready_for_stream()) {
         return;
     }
     StreamRegion region = core1_region_vorbis();

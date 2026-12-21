@@ -265,12 +265,6 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
     }
 }
 
-static Rect inset(Rect area, int pixels)
-{
-    return (Rect){area.x + pixels, area.y + pixels, area.width - pixels * 2,
-                  area.height - pixels * 2};
-}
-
 static void cut_rect(Canvas *canvas, Rect area, Color ink)
 {
     canvas_fill_rect(canvas, (Rect){area.x + 2, area.y, area.width - 4, area.height}, ink);
@@ -322,7 +316,7 @@ static void draw_tape_badge(Canvas *canvas, Rect area, const NowPlayingScreen *s
     const ThemeColors *colors = &theme->colors;
     const char *codec = now_playing_codec_name(screen->status.format.codec);
     TextStyle ink = {theme->fonts.title, colors->header_text, false};
-    Rect row = inset(area, 4);
+    Rect row = rect_inset(area, 4);
     if (text_width(ink.font, codec) < row.width - 62) {
         for (int i = 0; i < 4; i++) {
             int width = 28 - i * 5;
@@ -378,7 +372,7 @@ static void draw_window(Canvas *canvas, CassetteNowPlayingLayout layout, const T
 {
     Color well = window_ink(colors);
     cut_rect(canvas, layout.window, trim);
-    cut_rect(canvas, inset(layout.window, 1), well);
+    cut_rect(canvas, rect_inset(layout.window, 1), well);
     draw_scale(canvas, layout, colors);
     Rect left = layout.reels[0];
     int y = left.y + left.height / 2 + tape_path_offset(left);
@@ -435,11 +429,11 @@ static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout,
     Color face = theme_is_portrait(theme)
                      ? color_blend(colors->header_background, colors->header_top, 8)
                      : color_blend(colors->background, colors->header_top, 3);
-    tint_shell(canvas, inset(body, 2), face);
-    neon_art_frame(canvas, inset(body, 1), (NeonInk){edge, trim});
+    tint_shell(canvas, rect_inset(body, 2), face);
+    neon_art_frame(canvas, rect_inset(body, 1), (NeonInk){edge, trim});
     if (!rect_is_empty(layout.label)) {
         if (!BOARD_COMPACT_DISPLAY) {
-            canvas_fill_rect(canvas, inset(layout.label, -2), trim);
+            canvas_fill_rect(canvas, rect_inset(layout.label, -2), trim);
         }
         draw_decal(canvas, layout.label, screen);
     }

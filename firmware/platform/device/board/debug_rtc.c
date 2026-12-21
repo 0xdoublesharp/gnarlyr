@@ -12,22 +12,20 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/system.h"
+#include "i2c_regs.h"
 #include "registers.h"
 
 #if BOARD_HAS_RTC
-#define I2C1_BASE 0x40050000u
-#define I2C_CON (I2C1_BASE + 0x00u)
-#define I2C_CLKDIV (I2C1_BASE + 0x04u)
-#define I2C_MRXADDR (I2C1_BASE + 0x08u)
-#define I2C_MRXRADDR (I2C1_BASE + 0x0Cu)
-#define I2C_MTXCNT (I2C1_BASE + 0x10u)
-#define I2C_MRXCNT (I2C1_BASE + 0x14u)
-#define I2C_IEN (I2C1_BASE + 0x18u)
-#define I2C_IPD (I2C1_BASE + 0x1Cu)
-#define I2C_TXDATA (I2C1_BASE + 0x100u)
-#define I2C_RXDATA (I2C1_BASE + 0x200u)
-#define I2C_MRXADDR_VALID 0x01000000u
-#define GRF_PIN_GROUPS (GRF_BASE + 0xBCu)
+#define I2C_CON (I2C1_BASE + I2C_CON_OFFSET)
+#define I2C_CLKDIV (I2C1_BASE + I2C_CLKDIV_OFFSET)
+#define I2C_MRXADDR (I2C1_BASE + I2C_MRXADDR_OFFSET)
+#define I2C_MRXRADDR (I2C1_BASE + I2C_MRXRADDR_OFFSET)
+#define I2C_MTXCNT (I2C1_BASE + I2C_MTXCNT_OFFSET)
+#define I2C_MRXCNT (I2C1_BASE + I2C_MRXCNT_OFFSET)
+#define I2C_IEN (I2C1_BASE + I2C_IEN_OFFSET)
+#define I2C_IPD (I2C1_BASE + I2C_IPD_OFFSET)
+#define I2C_TXDATA (I2C1_BASE + I2C_TXDATA_OFFSET)
+#define I2C_RXDATA (I2C1_BASE + I2C_RXDATA_OFFSET)
 #define GRF_I2C1_SHIFT 2u
 #define GRF_I2C1_FIELD 3u
 #define GRF_I2C1_GROUP_C 2u
@@ -42,18 +40,6 @@ enum {
     PIN_FUNCTION_I2C1 = 3,
     RTC_ADDRESS = 0xA2,
     RTC_FIRST_REGISTER = 0x00,
-    I2C_ENABLE = 0x01,
-    I2C_MODE_RECEIVE = 0x02,
-    I2C_START = 0x08,
-    I2C_STOP = 0x10,
-    I2C_NAK_LAST = 0x20,
-    I2C_ALL_PENDING = 0x7F,
-    I2C_TX_DONE = 0x04,
-    I2C_RX_DONE = 0x08,
-    I2C_START_DONE = 0x10,
-    I2C_STOP_DONE = 0x20,
-    I2C_NAK = 0x40,
-    I2C_TIMEOUT_MS = 10,
     I2C_BUS_KHZ = 100,
     RESET_PULSE_US = 200,
     BYTES_PER_WORD = 4,

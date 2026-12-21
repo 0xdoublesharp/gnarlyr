@@ -139,19 +139,6 @@ static Screen *usb_modes(AppScreens *screens, bool prompt)
     return settings_screens_usb_modes(&screens->modules.settings.settings, prompt);
 }
 
-static uint32_t pick_below(Random *random, uint32_t bound)
-{
-    if (bound <= 1) {
-        return 0;
-    }
-    uint32_t threshold = (uint32_t)(0u - bound) % bound;
-    uint32_t value = random_next(random);
-    while (value < threshold) {
-        value = random_next(random);
-    }
-    return value % bound;
-}
-
 static bool is_music_song(const Library *library, BrowseQuery query, uint32_t position)
 {
     BrowseItem item;
@@ -179,7 +166,7 @@ static Screen *shuffle_all(AppScreens *screens)
     uint32_t seed = hal_clock_microseconds() ^ (hal_clock_milliseconds() * UINT32_C(2654435761)) ^
                     (player->token_counter * UINT32_C(2246822519));
     Random random = random_seeded(seed);
-    uint32_t start = pick_below(&random, count);
+    uint32_t start = random_below_inline(&random, count);
     uint32_t pick = count;
     for (uint32_t step = 0; step < count; step++) {
         if ((step & 15u) == 0) {

@@ -184,7 +184,11 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
     }
     bool written = fwrite(bytes, 1, length, handle) == length;
     written = fclose(handle) == 0 && written;
-    return written && replace_file(temporary, resolved);
+    if (!written || !replace_file(temporary, resolved)) {
+        (void)remove(temporary);
+        return false;
+    }
+    return true;
 }
 
 static bool write_source(FILE *file, uint32_t size, const FileSource *source)
@@ -282,13 +286,17 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
         return HAL_RESERVE_EXISTS;
     }
     make_parents(resolved);
-    FILE *handle = fopen(resolved, "wb");
+    FILE *handle = fopen(resolved, "wbx");
     if (handle == NULL) {
-        return HAL_RESERVE_FAILED;
+        return errno == EEXIST ? HAL_RESERVE_EXISTS : HAL_RESERVE_FAILED;
     }
     bool sized = ftruncate(fileno(handle), (off_t)size) == 0;
     sized = fclose(handle) == 0 && sized;
-    return sized ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+    if (!sized) {
+        (void)remove(resolved);
+        return HAL_RESERVE_FAILED;
+    }
+    return HAL_RESERVE_CREATED;
 }
 
 HalReserveResult hal_file_grow(const char *path, uint32_t size)
@@ -411,8 +419,9 @@ static bool describe(int slot, const char *name, HalDirEntry *entry)
     char full[PATH_CAPACITY];
     struct stat status;
     int written = snprintf(full, sizeof full, "%s/%s", storage.dir_paths[slot], name);
+    size_t name_length = strlen(name);
     if (written <= 0 || (size_t)written >= sizeof full || stat(full, &status) != 0 ||
-        strlen(name) >= sizeof entry->name) {
+        name_length >= sizeof entry->name || name_length >= sizeof storage.listed_names[slot]) {
         return false;
     }
     entry->directory = S_ISDIR(status.st_mode);
@@ -420,8 +429,10 @@ static bool describe(int slot, const char *name, HalDirEntry *entry)
     entry->size =
         entry->directory || (uint64_t)status.st_size > UINT32_MAX ? 0 : (uint32_t)status.st_size;
     entry->modified = (uint32_t)status.st_mtime;
-    strcpy(entry->name, name);
-    strcpy(storage.listed_names[slot], name);
+    memcpy(entry->name, name, name_length);
+    entry->name[name_length] = '\0';
+    memcpy(storage.listed_names[slot], name, name_length);
+    storage.listed_names[slot][name_length] = '\0';
     storage.listed_directories[slot] = entry->directory;
     storage.listed_slot = slot;
     return true;
