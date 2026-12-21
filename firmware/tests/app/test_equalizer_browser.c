@@ -290,7 +290,8 @@ static bool scroll_thumb_drawn(const Canvas *canvas, Rect area)
     int x =
         area.x + area.width - theme.metrics.scrollbar_inset - theme.metrics.scrollbar_width / 2 - 1;
     for (int y = area.y; y < area.y + area.height; y++) {
-        if (canvas_pixel_at(canvas, x, y) == theme.colors.scrollbar_thumb) {
+        if (canvas_pixel_at(canvas, x, y) ==
+            color_between(theme.colors.scrollbar_thumb, theme.colors.text, 1, 3)) {
             return true;
         }
     }
