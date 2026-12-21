@@ -80,7 +80,7 @@ static void defaults_are_comfortable(void)
         CHECK_EQUAL(0, settings.equalizer_gains[band]);
     }
     CHECK_EQUAL(TEXT_SIZE_MEDIUM, settings.text_size);
-    CHECK_EQUAL(ORIENTATION_LANDSCAPE, settings.orientation);
+    CHECK_EQUAL(ORIENTATION_DEFAULT, settings.orientation);
     CHECK(!settings.headset_hold_volume);
 }
 
@@ -351,6 +351,25 @@ static void the_orientation_is_saved_at_byte_twenty_six(void)
     CHECK_EQUAL(ORIENTATION_PORTRAIT, bytes[ORIENTATION_FIELD]);
 }
 
+static void only_a_board_with_a_front_wheel_starts_in_portrait(void)
+{
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE,
+                ORIENTATION_DEFAULT);
+}
+
+static void a_saved_orientation_wins_over_the_board_default(void)
+{
+    for (int saved = 0; saved < ORIENTATION_COUNT; saved++) {
+        Settings settings = custom_settings();
+        settings.orientation = (Orientation)saved;
+        uint8_t bytes[SETTINGS_FILE_SIZE];
+        settings_encode(&settings, bytes);
+        Settings decoded;
+        CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+        CHECK_EQUAL(saved, decoded.orientation);
+    }
+}
+
 static void an_unknown_orientation_falls_back_to_default(void)
 {
     Settings settings = custom_settings();
@@ -360,7 +379,7 @@ static void an_unknown_orientation_falls_back_to_default(void)
     rewrite_checksum(bytes);
     Settings decoded;
     CHECK(settings_decode(bytes, sizeof bytes, &decoded));
-    CHECK_EQUAL(ORIENTATION_LANDSCAPE, decoded.orientation);
+    CHECK_EQUAL(ORIENTATION_DEFAULT, decoded.orientation);
     CHECK_EQUAL(42, decoded.volume);
 }
 
@@ -1801,6 +1820,7 @@ static const uint8_t GOLDEN_BUTTONS[] = {
 static Settings golden_sample(void)
 {
     Settings settings = settings_defaults();
+    settings.orientation = ORIENTATION_LANDSCAPE;
     settings.appearance = APPEARANCE_NEON_NOIR;
     settings.bluetooth_volume = 50;
     settings.status_items = 0x0B;
@@ -2024,6 +2044,8 @@ int main(void)
         TEST_CASE(the_retired_skip_byte_is_written_as_zero),
         TEST_CASE(a_saved_skip_songs_choice_still_loads_the_other_settings),
         TEST_CASE(the_orientation_is_saved_at_byte_twenty_six),
+        TEST_CASE(only_a_board_with_a_front_wheel_starts_in_portrait),
+        TEST_CASE(a_saved_orientation_wins_over_the_board_default),
         TEST_CASE(an_unknown_orientation_falls_back_to_default),
         TEST_CASE(an_unknown_equalizer_preset_falls_back_to_default),
         TEST_CASE(a_custom_gain_beyond_ten_decibels_falls_back_to_zero),

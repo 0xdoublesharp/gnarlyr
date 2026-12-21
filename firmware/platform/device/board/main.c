@@ -36,6 +36,8 @@
 
 enum {
     START_CLOCK_MHZ = 96,
+    EMPTY_NOTICE_WIDTH = BOARD_DISPLAY_PORTRAIT ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_WIDTH,
+    EMPTY_NOTICE_HEIGHT = BOARD_DISPLAY_PORTRAIT ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_HEIGHT,
     EMPTY_NOTICE_MS = 2000,
     DARK_PASS_MS = 10
 };
@@ -277,9 +279,13 @@ CORE_COLD static void switch_off_when_empty(bool too_low)
     }
     Theme theme;
     default_theme_notice(&theme);
+#if BOARD_DISPLAY_PORTRAIT
+    default_theme_set_orientation(&theme, ORIENTATION_DEFAULT);
+    hal_display_set_rotation((HalDisplayRotation)ORIENTATION_DEFAULT);
+#endif
     Color strip[HAL_DISPLAY_WIDTH];
     StripRenderer renderer = {.strip_pixels = strip,
-                              .area = {0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT},
+                              .area = {0, 0, EMPTY_NOTICE_WIDTH, EMPTY_NOTICE_HEIGHT},
                               .strip_height = 1,
                               .background = theme.colors.background};
     strip_renderer_render(&renderer, (FrameDrawer){.draw = draw_empty_notice, .context = &theme},

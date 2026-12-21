@@ -630,6 +630,9 @@ CORE_SEAM void app_start(void)
 {
     app.library_rebuilt = false;
     app.font_hint_shown = false;
+#if BOARD_DISPLAY_PORTRAIT
+    app.settings.settings.orientation = ORIENTATION_DEFAULT;
+#endif
     start_app(true);
     app.listening.boot = (ListeningBoot){.pending = true};
 }

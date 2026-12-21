@@ -144,6 +144,58 @@ static void mini_rotation_uses_the_mini_memory_access_bytes(void)
     check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
 }
 
+typedef struct PanelPoint {
+    int column;
+    int row;
+} PanelPoint;
+
+static PanelPoint neo_point(PanelRotation rotation, int x, int y)
+{
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_neo_set_rotation(&bus, rotation);
+    uint32_t access = recorder.entries[1].value;
+    bool swap = (access & PANEL_MADCTL_SWAP) != 0;
+    PanelPoint point = {swap ? y : x, swap ? x : y};
+    if ((access & PANEL_MADCTL_MIRROR_X) != 0) {
+        point.column = 239 - point.column;
+    }
+    if ((access & PANEL_MADCTL_MIRROR_Y) != 0) {
+        point.row = 319 - point.row;
+    }
+    return point;
+}
+
+static void neo_rotation_uses_the_neo_memory_access_bytes(void)
+{
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0), C(0x36), D(0xC0)};
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_neo_set_rotation(&bus, PANEL_LANDSCAPE);
+    panel_neo_set_rotation(&bus, PANEL_PORTRAIT);
+    panel_neo_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
+}
+
+static void neo_portrait_puts_the_landscape_right_edge_at_the_bottom(void)
+{
+    PanelPoint wheel_side = neo_point(PANEL_LANDSCAPE, 319, 0);
+    CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT, 0, 319).row);
+    CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT_FLIPPED, 0, 0).row);
+}
+
+static void every_neo_rotation_turns_without_mirroring(void)
+{
+    for (int rotation = 0; rotation < PANEL_ROTATION_COUNT; rotation++) {
+        PanelPoint origin = neo_point((PanelRotation)rotation, 0, 0);
+        PanelPoint right = neo_point((PanelRotation)rotation, 1, 0);
+        PanelPoint below = neo_point((PanelRotation)rotation, 0, 1);
+        int turn = (right.column - origin.column) * (below.row - origin.row) -
+                   (right.row - origin.row) * (below.column - origin.column);
+        CHECK_EQUAL(1, turn);
+    }
+}
+
 static void neo_init_and_windows_cover_320_by_240_with_zero_offset(void)
 {
     static const Entry landscape[] = {
@@ -268,6 +320,9 @@ int main(void)
         TEST_CASE(a_partial_echo_window_keeps_columns_plain_and_offsets_rows),
         TEST_CASE(mini_windows_map_into_the_visible_320_by_170_pixels),
         TEST_CASE(mini_rotation_uses_the_mini_memory_access_bytes),
+        TEST_CASE(neo_rotation_uses_the_neo_memory_access_bytes),
+        TEST_CASE(neo_portrait_puts_the_landscape_right_edge_at_the_bottom),
+        TEST_CASE(every_neo_rotation_turns_without_mirroring),
         TEST_CASE(neo_init_and_windows_cover_320_by_240_with_zero_offset),
         TEST_CASE(a_portrait_window_maps_visible_columns_from_49),
         TEST_CASE(a_flipped_portrait_window_maps_like_a_portrait_one),
