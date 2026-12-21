@@ -81,6 +81,19 @@ static int balanced_width(const Font *font, const char *text, int width)
     return width;
 }
 
+#if BOARD_COMPACT_DISPLAY
+static void draw_rules(Canvas *canvas, const Theme *theme, Rect box, Rect words, const char *text)
+{
+    const Font *font = theme->fonts.body;
+    int pad = theme->metrics.padding;
+    int high = label_wrap_count(font, text, words.width - 2 * pad) * font_line_height(font);
+    Rect rule = {words.x + pad, box.y + (box.height - high) / 2 - pad, words.width - 2 * pad, 1};
+    canvas_fill_rect(canvas, rule, theme->colors.text_tertiary);
+    rule.y += high + 2 * pad;
+    canvas_fill_rect(canvas, rule, theme->colors.text_tertiary);
+}
+#endif
+
 void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
     static const FooterHint close = {FOOTER_KEY_BACK, STR_HINT_CLOSE};
@@ -90,10 +103,14 @@ void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const cha
     Rect box = {area.x + pad, area.y + pad, area.width - 2 * pad,
                 area.height - footer.height - 2 * pad};
     canvas_fill_rect(canvas, area, theme->colors.background);
-    canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
     int width = balanced_width(theme->fonts.body, text, box.width - 2 * pad) + 2 * pad;
-    message_draw(canvas, theme, (Rect){box.x + (box.width - width) / 2, box.y, width, box.height},
-                 text);
+    Rect words = {box.x + (box.width - width) / 2, box.y, width, box.height};
+#if BOARD_COMPACT_DISPLAY
+    draw_rules(canvas, theme, box, words, text);
+#else
+    canvas_outline_rect(canvas, box, theme->colors.text_tertiary);
+#endif
+    message_draw(canvas, theme, words, text);
     footer_hints_draw(canvas, theme, footer, hints);
 }
 
