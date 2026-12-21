@@ -212,6 +212,8 @@ class _State:
             self.objects.append((value, value.value))
         elif module in HELPER_MODULES or (
                 module.startswith(__package__ + ".") and module != __name__):
+            if getattr(value, "stream", None) is not None:
+                value.settle()
             self.visit(vars(value))
 
     def restore(self):

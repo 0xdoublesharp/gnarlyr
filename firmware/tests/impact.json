@@ -96,6 +96,12 @@
     "full": true
   },
   {
+    "glob": "firmware/tools/player_emulator/native_storage.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true
+  },
+  {
     "glob": "firmware/tools/player_emulator/native/**",
     "tests": [],
     "scenarios": [],

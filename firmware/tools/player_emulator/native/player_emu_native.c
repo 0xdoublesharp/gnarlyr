@@ -89,6 +89,18 @@
 #define EMU_CASET 0x2Au
 #define EMU_RASET 0x2Bu
 #define EMU_RAMWR 0x2Cu
+#define EMU_MMC_RINTSTS 0x44u
+#define EMU_MMC_STATUS 0x48u
+#define EMU_MMC_FIFO 0x200u
+#define EMU_MMC_FIFO_WORDS 32u
+#define EMU_MMC_POLL_JUMP 240u
+#define EMU_MMC_DATA_OVER (1u << 3)
+#define EMU_MMC_FIFO_ERROR (1u << 11)
+#define EMU_MMC_FIFO_EMPTY (1u << 2)
+#define EMU_MMC_CARD_BUSY (1u << 9)
+#define EMU_MMC_DATA_BUSY (1u << 10)
+#define EMU_MMC_COUNT_SHIFT 17u
+
 #define EMU_PANEL_WIDTH 480
 #define EMU_PANEL_HEIGHT 222
 #define EMU_PANEL_MAX_PIXELS (480 * 320)
@@ -1240,8 +1252,27 @@ static void generic_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, ui
     gp->regs[idx] = merge_subword(gp->regs[idx], offset, size, value);
 }
 
+typedef struct {
+    uint64_t last;
+    uint64_t busy_until;
+    uint64_t fraction[2];
+    uint64_t rate[2];
+    uint64_t period[2];
+    uint32_t rintsts;
+    uint32_t level;
+    uint32_t target_words;
+    uint8_t leased;
+    uint8_t paced;
+    uint8_t transfer;
+    uint8_t writing;
+} EmuMmcStream;
+
 struct EmuMmc {
     EmuCore0 *core0;
+    EmuMmcStream stream;
+    uint32_t *sent;
+    uint32_t sent_len;
+    uint32_t sent_cap;
     uint64_t busy_until;
     uint32_t rintsts;
     uint32_t read_error_after;
@@ -1261,6 +1292,9 @@ void emu_mmc_snapshot(EmuMmc *m, EmuSnapshotRegion visit)
     SNAP_FIELD(m, fifo_head);
     SNAP_FIELD(m, fifo_len);
     SNAP_BUFFER(m, fifo, fifo_len, fifo_cap);
+    SNAP_FIELD(m, stream);
+    SNAP_FIELD(m, sent_len);
+    SNAP_BUFFER(m, sent, sent_len, sent_cap);
 }
 
 static inline int mmc_busy(EmuMmc *m)
@@ -1274,11 +1308,181 @@ static inline int mmc_busy(EmuMmc *m)
     return m->busy_until > core0_cycles(m->core0);
 }
 
+static inline unsigned __int128 wide(const uint64_t value[2])
+{
+    return ((unsigned __int128)value[1] << 64) | value[0];
+}
+
+static inline uint32_t stream_queued(const EmuMmc *m)
+{
+    return m->fifo_len - m->fifo_head;
+}
+
+static int stream_shift_level(EmuMmc *m, unsigned __int128 words)
+{
+    EmuMmcStream *s = &m->stream;
+    uint32_t queued = stream_queued(m);
+    uint32_t limit = queued < EMU_MMC_FIFO_WORDS ? queued : EMU_MMC_FIFO_WORDS;
+    if (s->writing) {
+        s->level = words >= s->level ? 0u : s->level - (uint32_t)words;
+        return s->level == 0u;
+    }
+    s->level = s->level + words >= limit ? limit : s->level + (uint32_t)words;
+    return s->level == limit;
+}
+
+static void stream_move_words(EmuMmc *m)
+{
+    EmuMmcStream *s = &m->stream;
+    uint64_t now = core0_cycles(m->core0);
+    if (now <= s->last) {
+        return;
+    }
+    unsigned __int128 total =
+        (unsigned __int128)(now - s->last) * wide(s->rate) + wide(s->fraction);
+    unsigned __int128 words = total / wide(s->period);
+    unsigned __int128 rest = total % wide(s->period);
+    s->last = now;
+    if (stream_shift_level(m, words)) {
+        rest = 0u;
+    }
+    s->fraction[0] = (uint64_t)rest;
+    s->fraction[1] = (uint64_t)(rest >> 64);
+}
+
+static int stream_advance(EmuMmc *m)
+{
+    EmuMmcStream *s = &m->stream;
+    if (!s->transfer) {
+        return 1;
+    }
+    stream_move_words(m);
+    if (s->writing) {
+        return s->level != 0u || m->sent_len != s->target_words;
+    }
+    if (s->level == stream_queued(m)) {
+        s->rintsts |= EMU_MMC_DATA_OVER;
+        s->transfer = 0u;
+    }
+    return 1;
+}
+
+static int stream_commits(const EmuMmc *m)
+{
+    const EmuMmcStream *s = &m->stream;
+    return s->transfer && s->writing && m->sent_len == s->target_words &&
+           s->busy_until > core0_cycles(m->core0);
+}
+
+static int stream_busy(EmuMmc *m)
+{
+    uint64_t cur = core0_cycles(m->core0);
+    if (m->stream.busy_until > cur) {
+        uint64_t rem = m->stream.busy_until - cur;
+        core0_poll_jump(m->core0, rem < EMU_MMC_POLL_JUMP ? rem : EMU_MMC_POLL_JUMP);
+    }
+    return m->stream.busy_until > core0_cycles(m->core0);
+}
+
+static uint32_t stream_take_word(EmuMmc *m)
+{
+    EmuMmcStream *s = &m->stream;
+    if (stream_queued(m) == 0u || core0_cycles(m->core0) < s->busy_until ||
+        (s->transfer && s->level == 0u)) {
+        s->rintsts |= EMU_MMC_FIFO_ERROR;
+        return 0u;
+    }
+    if (s->transfer) {
+        s->level--;
+    }
+    return m->fifo[m->fifo_head++];
+}
+
+static uint32_t stream_status(const EmuMmc *m, int waiting)
+{
+    const EmuMmcStream *s = &m->stream;
+    uint32_t queued = stream_queued(m);
+    uint32_t count = queued < EMU_MMC_FIFO_WORDS ? queued : EMU_MMC_FIFO_WORDS;
+    uint32_t busy = 0u;
+    if (waiting) {
+        busy = queued ? EMU_MMC_DATA_BUSY : EMU_MMC_CARD_BUSY;
+        count = 0u;
+    }
+    if (s->transfer) {
+        busy = EMU_MMC_DATA_BUSY;
+        count = s->level;
+    }
+    return (count == 0u ? EMU_MMC_FIFO_EMPTY : 0u) | (count << EMU_MMC_COUNT_SHIFT) | busy;
+}
+
+static int stream_read_register(EmuMmc *m, uint64_t offset, unsigned size, uint64_t *value)
+{
+    uint32_t base = (uint32_t)(offset & ~3ULL);
+    if ((base != EMU_MMC_STATUS && base != EMU_MMC_RINTSTS) || stream_commits(m)) {
+        return 0;
+    }
+    int waiting = stream_busy(m);
+    if (!stream_advance(m)) {
+        return 0;
+    }
+    uint32_t word = m->stream.rintsts & ~(waiting ? EMU_MMC_DATA_OVER : 0u);
+    if (base == EMU_MMC_STATUS) {
+        word = stream_status(m, waiting);
+    }
+    *value = (word >> ((unsigned)(offset & 3u) * 8u)) & subword_mask(size);
+    return 1;
+}
+
+static int stream_read(EmuMmc *m, uint64_t offset, unsigned size, uint64_t *value)
+{
+    if (offset != EMU_MMC_FIFO) {
+        return stream_read_register(m, offset, size, value);
+    }
+    if (!stream_advance(m)) {
+        return 0;
+    }
+    *value = stream_take_word(m);
+    return 1;
+}
+
+static int stream_store(EmuMmc *m, uint32_t value)
+{
+    EmuMmcStream *s = &m->stream;
+    int full = s->transfer && (s->level >= EMU_MMC_FIFO_WORDS || m->sent_len >= s->target_words);
+    if (s->target_words == 0u || full) {
+        s->rintsts |= s->paced ? EMU_MMC_FIFO_ERROR : 0u;
+        return 1;
+    }
+    if (!s->transfer && m->sent_len + 1u >= s->target_words) {
+        return 0;
+    }
+    s->level += s->transfer;
+    m->sent[m->sent_len++] = value;
+    return 1;
+}
+
+static int stream_write(EmuMmc *m, uint64_t offset, unsigned size, uint32_t value)
+{
+    EmuMmcStream *s = &m->stream;
+    if (size != 4u) {
+        return 0;
+    }
+    if (offset == EMU_MMC_RINTSTS && s->paced) {
+        s->rintsts &= ~value;
+        return 1;
+    }
+    return offset == EMU_MMC_FIFO && stream_advance(m) && stream_store(m, value);
+}
+
 static uint64_t mmc_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, void *ud)
 {
     (void)uc;
     EmuMmc *m = (EmuMmc *)ud;
     if (m->core0->h.storage_slice) {
+        uint64_t value = 0ULL;
+        if (m->stream.leased && m->stream.paced && stream_read(m, offset, size, &value)) {
+            return value;
+        }
         return m->slow_read_cb((uint32_t)offset, (uint32_t)size);
     }
     if (offset == 0x200ULL) {
@@ -1325,6 +1529,9 @@ static void mmc_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint64
     } else if (offset == 0u && (value & 7u) == 7u) {
         m->read_error_pending = 0u;
     }
+    if (m->stream.leased && stream_write(m, offset, size, (uint32_t)value)) {
+        return;
+    }
     if (m->write_cb != NULL) {
         m->write_cb((uint32_t)offset, (uint32_t)size, value);
     }
@@ -1353,7 +1560,42 @@ void emu_mmc_destroy(EmuMmc *m)
         return;
     }
     free(m->fifo);
+    free(m->sent);
     free(m);
+}
+
+EmuMmcStream *emu_mmc_stream(EmuMmc *m)
+{
+    return &m->stream;
+}
+
+const uint32_t *emu_mmc_queue(const EmuMmc *m, uint32_t *count)
+{
+    *count = stream_queued(m);
+    return m->fifo + m->fifo_head;
+}
+
+const uint32_t *emu_mmc_sent(const EmuMmc *m, uint32_t *count)
+{
+    *count = m->sent_len;
+    return m->sent;
+}
+
+int emu_mmc_load_sent(EmuMmc *m, const uint32_t *words, uint32_t count, uint32_t capacity)
+{
+    if (capacity > m->sent_cap) {
+        uint32_t *buf = (uint32_t *)realloc(m->sent, (size_t)capacity * sizeof(uint32_t));
+        if (buf == NULL) {
+            return 0;
+        }
+        m->sent = buf;
+        m->sent_cap = capacity;
+    }
+    if (count > 0u) {
+        memcpy(m->sent, words, (size_t)count * sizeof(uint32_t));
+    }
+    m->sent_len = count;
+    return 1;
 }
 
 void emu_mmc_sync(EmuMmc *m, uint64_t busy_until, uint32_t rintsts)

@@ -589,6 +589,7 @@ class SmartTestRunnerTests(unittest.TestCase):
             "firmware/tools/player_emulator/session.py",
             "firmware/tools/player_emulator/snapshot.py",
             "firmware/tools/player_emulator/native_accel.py",
+            "firmware/tools/player_emulator/native_storage.py",
             "firmware/tools/player_emulator/native/accel.c",
             "firmware/tests/emulator/player_image_harness.py",
             "firmware/tests/registration/emulator.cmake",

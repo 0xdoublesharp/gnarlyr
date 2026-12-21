@@ -691,16 +691,6 @@ class Machine:
         except BaseException as error:
             direct.callback_failed(self.uc, error)
 
-    def _count_native_stops(self):
-        """Tell the native instruction count when Python asks Unicorn to stop."""
-        header, stop = self._native_header, self.uc.emu_stop
-
-        def emu_stop():
-            header.stop_asked = 1
-            stop()
-
-        self.uc.emu_stop = emu_stop
-
     def _mark_native_python_exit(self):
         if self._native_header is not None:
             self._native_header.python_exit = 1
@@ -724,7 +714,9 @@ class Machine:
 
         def slow_read(offset, size):
             try:
-                return controller.read(offset, size)
+                value = controller.read(offset, size)
+                controller.lend()
+                return value
             except BaseException as error:
                 direct.callback_failed(self.uc, error)
                 return 0
@@ -745,6 +737,7 @@ class Machine:
                         lib.emu_mmc_load_fifo(ptr, buf, len(words))
                     lib.emu_mmc_sync(ptr, controller.busy_until,
                                      controller.regs.get(devices.MMC_RINTSTS, 0))
+                controller.lend()
             except BaseException as error:
                 direct.callback_failed(self.uc, error)
 
@@ -755,6 +748,7 @@ class Machine:
             self.map_device(controller, base, PAGE)
             return
         mmc_ptr[0] = ptr
+        controller.attach(lib, ptr)
         self.uc._native_engine.mmcs[base] = ptr
         self.uc._native_engine.mmio.add((base, base + PAGE))
         self._native_mmcs.append((ptr, rcb, wcb))
@@ -783,9 +777,11 @@ class Machine:
         self.vop = devices.Vop(self)
         self.dmac = devices.Dmac(self)
         from .emmc import DwMmc
+        from .native_storage import LeasedDwMmc
+        controller = DwMmc if self._native_lib is None else LeasedDwMmc
         self.watchdog = devices.Watchdog(self)
-        self.emmc_controller = DwMmc(self, self.card, clock_shift=8)
-        self.sd_controller = DwMmc(self, None)
+        self.emmc_controller = controller(self, self.card, clock_shift=8)
+        self.sd_controller = controller(self, None)
         self.grf = devices.Grf(self)
         self.rtc_bus = devices.RtcBus(self)
         from .bluetooth import UART_BASE, BluetoothModule
@@ -805,7 +801,6 @@ class Machine:
                 self._native = native
                 self._native_header = self._native_lib.emu_core0_header(native).contents
                 self.uc._native_python_exit = self._mark_native_python_exit
-                self._count_native_stops()
                 ram_ptr = self._native_lib.emu_core0_ram(native)
                 core1_ptr = self._native_lib.emu_core0_core1_ram(native)
                 self._ram_addr = ram_ptr
@@ -1295,7 +1290,8 @@ class Machine:
                 if hdr.exception_depth == 0 and self.interrupt_due():
                     self.enter_systick()
                 first = False
-            if until_ms is not None and self.milliseconds() >= until_ms:
+            if (until_ms is not None and rc != native_accel.EXIT_STEP_LIMIT and
+                    self.milliseconds() >= until_ms):
                 self.stop_reason = "time limit"
                 break
             if until is not None and until():
