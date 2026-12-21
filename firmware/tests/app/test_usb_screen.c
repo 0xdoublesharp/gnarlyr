@@ -520,11 +520,7 @@ static void the_landscape_battery_level_sits_on_the_title_baseline(void)
                 }
             }
             CHECK(saw(i18n_text(STR_USB_STATE_CONNECTED)));
-#if USB_SCREEN_FOCUS
-            CHECK_EQUAL(-1, lowest);
-#else
             CHECK_EQUAL(label_baseline(theme.fonts.header, row) - 1, lowest);
-#endif
         }
     }
 }
@@ -2506,6 +2502,7 @@ static void a_fresh_storage_session_shows_where_to_copy_music_fonts(void)
             Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
             draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
             CHECK(saw_start(hint));
+            CHECK(saw(i18n_text(STR_USB_STATE_CONNECTED)));
             bool url = false;
             for (int i = 0; i < text_spy_count(); i++) {
                 url |= strstr(text_spy_entry(i)->shown, MUSIC_FONT_URL) != NULL;
@@ -2527,6 +2524,26 @@ static const HalBattery FOCUS_BATTERY = {.known = true, .percent = 64, .usb_powe
 static bool saw_hint(FooterHint hint)
 {
     return saw(footer_hints_key_name((FooterKey)hint.key)) && saw(i18n_text((StringId)hint.verb));
+}
+
+static void the_mini_opens_with_eject_and_stats(void)
+{
+    UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
+    scene.written_kib = 0;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
+            AppUsbStatus status =
+                with_page_hint(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
+            scene.link.seconds = 0;
+            draw_text_of(&theme, status, &scene);
+            CHECK(saw_hint(STORAGE_PAGES[1][0]));
+            CHECK(saw_hint(STORAGE_PAGES[1][1]));
+            scene.link.seconds = USB_SCREEN_HINT_SECONDS;
+            draw_text_of(&theme, status, &scene);
+            CHECK(saw_hint(STORAGE_PAGES[1][2]));
+        }
+    }
 }
 
 static void check_hint_turn(const Theme *theme, UsbScene scene)
@@ -2852,6 +2869,7 @@ int main(void)
         TEST_CASE(dac_timeout_toggle_fits_each_layout),
         TEST_CASE(dac_details_show_what_the_session_measured),
 #if USB_SCREEN_FOCUS
+        TEST_CASE(the_mini_opens_with_eject_and_stats),
         TEST_CASE(the_mini_hint_line_rests_on_hold_back_and_turns_through_the_others),
         TEST_CASE(mini_overview_area_redraws_match_a_full_frame),
         TEST_CASE(the_mini_hero_names_the_transfer_legibly_in_every_theme),

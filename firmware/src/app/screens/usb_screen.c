@@ -206,6 +206,9 @@ bool usb_screen_focus(AppUsbStatus status)
 
 int usb_screen_hint_page(const UsbScene *scene)
 {
+    if (scene->written_kib == 0 && scene->link.seconds < USB_SCREEN_HINT_SECONDS) {
+        return 1;
+    }
     return (int)(scene->link.seconds / USB_SCREEN_HINT_SECONDS % 3 / 2);
 }
 
@@ -607,11 +610,6 @@ static void draw_header(const UsbPainter *painter, const char *mode_title)
     draw_tag(painter, status, tag_x, tag);
     usb_screen_service(painter->scene);
     bool connected = linked(painter) && painter->status.view == APP_USB_STORAGE;
-#if USB_SCREEN_FOCUS
-    connected = connected && !(usb_screen_focus(painter->status) &&
-                               usb_screen_activity(theme, painter->status).height >=
-                                   font_line_height(theme->fonts.title));
-#endif
     const char *state = connected ? i18n_text(STR_USB_STATE_CONNECTED) : "";
     Rect words = {status.x, status.y, tag_x - status.x, status.height};
     if (!theme_is_portrait(theme)) {

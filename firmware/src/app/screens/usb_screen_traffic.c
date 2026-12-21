@@ -16,7 +16,7 @@ enum {
     ARROW_WIDTH_HALVES = 3,
     BAR_HEIGHT = 6,
     INLINE_WIDTH = 260,
-    DIM_STEPS = 5,
+    DIM_STEPS = 2,
     LED_SHARE = 2,
     ARROW_GAP = 2,
     FOCUS_BAR = 8
@@ -28,6 +28,7 @@ typedef struct TrafficLayout {
     Rect drives[USB_SCENE_DRIVES];
     int scale;
     bool inline_bars;
+    bool font_hint;
 #if USB_SCREEN_FOCUS
     int bar;
     int totals;
@@ -66,27 +67,11 @@ static int smaller(int first, int second)
 }
 #endif
 
-static int widest_digit(const Font *font)
-{
-    char digit[2] = {'0', '\0'};
-    int widest = 0;
-    for (; digit[0] <= '9'; digit[0]++) {
-        widest = larger(widest, text_width(font, digit));
-    }
-    return widest;
-}
-
 static int number_width(const Font *font)
 {
     char text[USB_SCREEN_NUMBER_CAPACITY];
     usb_screen_rate_text(text, USB_METER_RATE_LIMIT);
-    int digit = widest_digit(font);
-    int width = 0;
-    for (const char *cursor = text; *cursor != '\0'; cursor++) {
-        char one[2] = {*cursor, '\0'};
-        width += *cursor >= '0' && *cursor <= '9' ? digit : text_width(font, one);
-    }
-    return width;
+    return text_style_width((TextStyle){.font = font, .tabular = true}, text);
 }
 
 static const Font *hero_font(const Theme *theme, int scale)
@@ -183,7 +168,7 @@ static TrafficLayout focus_layout(const UsbPainter *painter, Rect column)
 }
 #endif
 
-static TrafficLayout traffic_layout(const UsbPainter *painter)
+static TrafficLayout transfer_layout(const UsbPainter *painter)
 {
 #if USB_SCREEN_FOCUS
     return focus_layout(painter, usb_screen_column(&painter->layout));
@@ -385,14 +370,11 @@ static void drive_note(char *text, DriveView view)
         usb_screen_format_one(text, STR_USB_NO_CARD, "");
     } else if (view.drive.state == USB_SCENE_DRIVE_EJECTED) {
         usb_screen_format_one(text, STR_USB_EJECTED, "");
-    } else if (view.usage.free_sectors == USB_SCENE_FREE_UNKNOWN) {
-        char size[USB_SCREEN_TEXT_CAPACITY];
-        usb_screen_size_text(size, view.drive.sectors);
-        usb_screen_format_one(text, STR_USB_TOTAL, size);
     } else {
+        bool unknown = view.usage.free_sectors == USB_SCENE_FREE_UNKNOWN;
         char size[USB_SCREEN_TEXT_CAPACITY];
-        usb_screen_size_text(size, view.usage.free_sectors);
-        usb_screen_format_one(text, STR_USB_FREE, size);
+        usb_screen_size_text(size, unknown ? view.drive.sectors : view.usage.free_sectors);
+        usb_screen_format_one(text, unknown ? STR_USB_TOTAL : STR_USB_FREE, size);
     }
 }
 
@@ -531,24 +513,61 @@ static void draw_drive(const UsbPainter *painter, const TrafficLayout *layout, i
     usb_screen_text(painter, right, figures, note);
 }
 
-static bool draw_font_hint(const UsbPainter *painter, const TrafficLayout *layout)
+static bool show_font_hint(const UsbPainter *painter)
 {
-    if (painter->scene->busy || painter->scene->written_kib || font_pack_extra_attached()) {
-        return false;
-    }
-    Rect area = layout->hero;
+    return !painter->scene->busy && !painter->scene->written_kib && !font_pack_extra_attached();
+}
+
+static TrafficLayout traffic_layout(const UsbPainter *painter)
+{
+    TrafficLayout layout = transfer_layout(painter);
+    layout.font_hint = show_font_hint(painter);
+    if (layout.font_hint) {
+        int offset = layout.drives[0].y - layout.hero.y;
+        layout.drives[0].y -= offset;
+        layout.drives[1].y -= offset;
+        layout.hero.y = layout.drives[1].y + layout.drives[1].height;
+        layout.hero.height = offset;
 #if USB_SCREEN_FOCUS
-    area.height = layout->caption.y - area.y;
-#else
-    area.height = layout->drives[0].y - area.y;
+        layout.caption.y = layout.hero.y;
+        layout.hero.y += layout.caption.height;
+        layout.hero.height -= layout.caption.height;
 #endif
+    }
+    return layout;
+}
+
+static void draw_font_hint(const UsbPainter *painter, Rect area)
+{
     const Theme *theme = painter->theme;
     char text[USB_SCREEN_TEXT_CAPACITY];
     usb_screen_format_one(text, STR_USB_MUSIC_FONT, MUSIC_FONT_URL);
     TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
     label_draw_wrapped_serviced(painter->canvas, style, (Label){area, text},
                                 painter->scene->service);
-    return true;
+}
+
+static void draw_activity(const UsbPainter *painter, const TrafficLayout *layout)
+{
+    bool hint = layout->font_hint;
+    if (hint) {
+        draw_font_hint(painter, layout->hero);
+    }
+#if USB_SCREEN_FOCUS
+    if (!hint && usb_screen_touches(painter, layout->hero)) {
+        draw_focus_hero(painter, layout);
+    }
+    if (usb_screen_touches(painter, layout->caption)) {
+        draw_guide(painter, layout->caption);
+    }
+#else
+    if (!hint && usb_screen_touches(painter, layout->hero)) {
+        draw_hero(painter, layout);
+    }
+    if (!hint && usb_screen_touches(painter, layout->caption)) {
+        draw_caption(painter, layout->caption, !layout->inline_bars);
+    }
+#endif
 }
 
 void usb_screen_draw_traffic(const UsbPainter *painter)
@@ -567,22 +586,7 @@ void usb_screen_draw_traffic(const UsbPainter *painter)
         return;
     }
     TrafficLayout layout = traffic_layout(painter);
-    bool hint = draw_font_hint(painter, &layout);
-#if USB_SCREEN_FOCUS
-    if (!hint && usb_screen_touches(painter, layout.hero)) {
-        draw_focus_hero(painter, &layout);
-    }
-    if (usb_screen_touches(painter, layout.caption)) {
-        draw_guide(painter, layout.caption);
-    }
-#else
-    if (!hint && usb_screen_touches(painter, layout.hero)) {
-        draw_hero(painter, &layout);
-    }
-    if (!hint && usb_screen_touches(painter, layout.caption)) {
-        draw_caption(painter, layout.caption, !layout.inline_bars);
-    }
-#endif
+    draw_activity(painter, &layout);
     for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         draw_drive(painter, &layout, lun);
     }
