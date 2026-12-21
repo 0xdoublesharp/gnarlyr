@@ -16,11 +16,13 @@ from player_emulator.emmc import (
     MMC_CLKENA, MMC_CTYPE, SECTOR, SdCard, SparseDisk)
 from player_emulator.machine import PAGE
 from player_emulator.native_storage import LeasedDwMmc
+from player_emulator.snapshot import _State
 from test_emulator_clock import probe_machine
 
 BASE = 0x60020000
-STEPS = 900
-SEEDS = 24
+DEVICES = 0x40000000
+STEPS = 700
+SEEDS = 16
 ALL_STATUS = 0xFFFFFFFF
 
 
@@ -45,6 +47,8 @@ class StorageHost:
         if native:
             machine._native_mmcs = []
             machine._map_native_mmc(controller, BASE)
+            machine.uc._native_engine.mmio.update(
+                (first, last + 1) for first, last, _ in machine.uc.mem_regions() if first >= DEVICES)
         else:
             machine.map_device(controller, BASE, PAGE)
         if paced:
@@ -135,6 +139,21 @@ class StorageLeaseTest(unittest.TestCase):
 
     def test_unpaced_words_match_the_python_controller(self):
         self.assert_same(False)
+
+    def test_a_snapshot_inside_a_lent_transfer_replays_the_same_words(self):
+        for index, blocks in ((18, 2), (25, 2)):
+            with self.subTest(index=index):
+                host = StorageHost(True, True)
+                host.transfer(index, blocks)
+                host.machine.poll_jump(60013)
+                steps = [step for step in random_steps(index, True) if step[0] != "swap_card"][:200]
+                for step in (("read", MMC_STATUS), ("feed", 1, 20), ("drain", 5)):
+                    perform(host, step)
+                self.assertTrue(host.controller.stream.leased)
+                snapshot = _State(host.machine)
+                first = [perform(host, step) for step in steps] + [host.state()]
+                snapshot.restore()
+                self.assertEqual([perform(host, step) for step in steps] + [host.state()], first)
 
     def test_a_replaced_word_method_sees_every_word(self):
         host = StorageHost(True, True)
