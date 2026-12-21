@@ -659,7 +659,6 @@ add_executable(echo_usb_overlay
     ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
-    ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
@@ -733,7 +732,6 @@ if(NOT ECHO_RELEASE)
         board/debug_script_file.c
         PROPERTIES COMPILE_OPTIONS "-Oz;-flto;-ffat-lto-objects")
     set_source_files_properties(
-        ${PROJECT_SOURCE_DIR}/src/app/home_art_backdrop.c
         ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
         board/usb_figure.c
         PROPERTIES COMPILE_OPTIONS -Os)
