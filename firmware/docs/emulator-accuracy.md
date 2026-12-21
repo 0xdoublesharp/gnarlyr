@@ -91,7 +91,7 @@ The emulator has no power rails. It records pins and stops when the firmware rea
 
 | Behaviour | In the emulator | So a pass does not show |
 |---|---|---|
-| **Power off** | The run ends when the firmware calls the cut. Releasing GPIO2.6 has no effect | That the player turns off, stays off, or turns off with a cable in |
+| **Power off** | The run ends when the firmware calls the cut. Releasing GPIO2.6 has no effect | That the player turns off, stays off, or turns off with a cable in. If the player stays powered after the cut, Gnarlyr waits for a new Power press and restarts; tests that stop at the cut do not reach that code |
 | **Power on** | Every start begins with the power key held from 0 to 300 ms. There is no boot ROM and no power latch | That a short press starts the player, how long to hold, or that GPIO2.6 is taken in time |
 | **Start by cable** | The test sets the cable bit before the start | That plugging in a cable starts a player that is off |
 | **USB unplug** | The cable bit changes and nothing else does. The pair, charge pin and battery reading do not follow | That the player keeps running on battery, or notices the unplug when the pair back-feeds the rail |
