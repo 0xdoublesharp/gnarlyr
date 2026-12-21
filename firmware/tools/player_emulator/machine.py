@@ -691,6 +691,16 @@ class Machine:
         except BaseException as error:
             direct.callback_failed(self.uc, error)
 
+    def _count_native_stops(self):
+        """Tell the native instruction count when Python asks Unicorn to stop."""
+        header, stop = self._native_header, self.uc.emu_stop
+
+        def emu_stop():
+            header.stop_asked = 1
+            stop()
+
+        self.uc.emu_stop = emu_stop
+
     def _mark_native_python_exit(self):
         if self._native_header is not None:
             self._native_header.python_exit = 1
@@ -795,6 +805,7 @@ class Machine:
                 self._native = native
                 self._native_header = self._native_lib.emu_core0_header(native).contents
                 self.uc._native_python_exit = self._mark_native_python_exit
+                self._count_native_stops()
                 ram_ptr = self._native_lib.emu_core0_ram(native)
                 core1_ptr = self._native_lib.emu_core0_core1_ram(native)
                 self._ram_addr = ram_ptr

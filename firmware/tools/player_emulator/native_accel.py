@@ -124,6 +124,7 @@ class EmuCore0Header(ctypes.Structure):
         ("next_sched_ms", ctypes.c_int64),
         ("pending_insns", ctypes.c_uint64),
         ("slice_insns", ctypes.c_uint64),
+        ("stop_asked", ctypes.c_uint64),
     ]
 
 

@@ -221,6 +221,7 @@ typedef struct {
     int64_t next_sched_ms;
     uint64_t pending_insns;
     uint64_t slice_insns;
+    uint64_t stop_asked;
 } EmuCore0Header;
 
 typedef struct {
@@ -235,8 +236,10 @@ struct EmuCore0 {
     uint8_t *core1_ram_buf;
     EmuPanel *panel;
     uc_hook block_hook;
-    uc_hook clock_hook;
-    int clock_hooked;
+    uc_hook count_hook;
+    int clocked;
+    int refused;
+    uint64_t slice_left;
     uint64_t budget_cycle;
     int64_t run_until_ms;
     int run_has_until_ms;
@@ -1029,6 +1032,7 @@ static void systick_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, ui
             c->h.reset_requested_flag = 1u;
             c->h.reset_cycle = core0_cycles(c);
             c->h.halting = 1u;
+            c->h.stop_asked = 1ULL;
             uc_emu_stop(uc);
         }
     } else {
@@ -1399,6 +1403,7 @@ static void core0_trampoline_cb(uc_engine *uc, uint64_t addr, uint32_t size, voi
     EmuCore0 *c = (EmuCore0 *)ud;
     c->h.pending_return = 1u;
     c->h.halting = 1u;
+    c->h.stop_asked = 1ULL;
     uc_emu_stop(uc);
 }
 
@@ -1480,6 +1485,46 @@ static void core0_finish_exception(EmuCore0 *c)
     c->h.interrupted_parked = 0u;
 }
 
+static inline void core0_count_one(EmuCore0 *c)
+{
+    if (c->slice_left != 0ULL) {
+        c->slice_left--;
+    }
+    if (c->clocked) {
+        c->h.base_cycles++;
+        c->h.slice_insns++;
+    }
+}
+
+static void core0_refuse(uc_engine *uc, EmuCore0 *c)
+{
+    if (c->refused) {
+        c->refused = 0;
+        c->h.stop_asked = 0ULL;
+        core0_count_one(c);
+    }
+    if (c->slice_left != 0ULL && c->h.stop_asked == 0ULL) {
+        core0_count_one(c);
+        return;
+    }
+    c->refused = 1;
+    if (c->slice_left == 0ULL) {
+        uc_emu_stop(uc);
+    }
+}
+
+static void core0_count_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)addr;
+    (void)size;
+    EmuCore0 *c = (EmuCore0 *)ud;
+    if (c->slice_left == 0ULL || c->h.stop_asked != 0ULL || c->refused) {
+        core0_refuse(uc, c);
+        return;
+    }
+    core0_count_one(c);
+}
+
 EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_write_cb_t grf_cb)
 {
     EmuCore0 *c = (EmuCore0 *)calloc(1, sizeof(EmuCore0));
@@ -1487,6 +1532,7 @@ EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_w
         return NULL;
     }
     c->uc = uc;
+    c->slice_left = UINT64_MAX;
     c->h.core_hz = 24000000ULL;
     c->h.pclk_hz = 24000000ULL;
     c->h.adc_key_value = 1023u;
@@ -1538,6 +1584,8 @@ EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_w
     size_t count = sizeof(regions) / sizeof(regions[0]);
     size_t mapped = map_regions(uc, regions, count);
     if (mapped != count ||
+        uc_hook_add(uc, &c->count_hook, UC_HOOK_CODE, (void *)core0_count_cb, c, (uint64_t)1,
+                    (uint64_t)0) != UC_ERR_OK ||
         uc_hook_add(uc, &c->block_hook, UC_HOOK_BLOCK, (void *)core0_trampoline_cb, c,
                     EMU_TRAMPOLINE, EMU_TRAMPOLINE) != UC_ERR_OK) {
         unmap_regions(uc, regions, mapped);
@@ -1621,35 +1669,22 @@ void emu_core0_clear_block_cache(EmuCore0 *c)
     (void)c;
 }
 
-static void core0_clock_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+static uc_err core0_run_slice(EmuCore0 *c, uint32_t start, uint64_t count)
 {
-    (void)uc;
-    (void)addr;
-    (void)size;
-    EmuCore0 *c = (EmuCore0 *)ud;
-    c->h.base_cycles++;
-    c->h.slice_insns++;
-}
-
-static uc_err core0_select_clock(EmuCore0 *c)
-{
-    int counted = c->h.storage_slice != 0u;
-    if (counted == c->clock_hooked) {
-        return UC_ERR_OK;
-    }
-    uc_err err = counted ? uc_hook_add(c->uc, &c->clock_hook, UC_HOOK_CODE, (void *)core0_clock_cb,
-                                       c, (uint64_t)1, (uint64_t)0)
-                         : uc_hook_del(c->uc, c->clock_hook);
-    if (err != UC_ERR_OK) {
-        return err;
-    }
-    c->clock_hooked = counted;
-    return uc_ctl_flush_tb(c->uc);
+    c->clocked = c->h.storage_slice != 0u;
+    c->refused = 0;
+    c->h.stop_asked = 0ULL;
+    c->slice_left = count;
+    uc_err err = uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, 0u);
+    c->refused = 0;
+    c->h.stop_asked = 0ULL;
+    c->slice_left = UINT64_MAX;
+    return err;
 }
 
 static void core0_charge_slice(EmuCore0 *c, uint64_t count)
 {
-    if (!c->clock_hooked) {
+    if (!c->clocked) {
         c->h.base_cycles += count;
         c->h.slice_insns += count;
     }
@@ -1664,10 +1699,6 @@ int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step
     c->run_max_insns = max_insns;
     c->run_start_cycles = core0_cycles(c);
     c->h.slice_insns = 0ULL;
-    c->h.last_err = (uint32_t)core0_select_clock(c);
-    if (c->h.last_err != UC_ERR_OK) {
-        return EMU_EXIT_UC_ERROR;
-    }
     c->in_run = 1;
     int exit_code = EMU_EXIT_HALTED;
     for (;;) {
@@ -1715,8 +1746,7 @@ int emu_core0_run(EmuCore0 *c, int64_t until_ms, int has_until_ms, uint64_t step
         c->h.rest_pending = 0u;
         c->h.python_exit = 0u;
         c->h.pending_insns = 0ULL;
-        uc_err err =
-            uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, (size_t)count);
+        uc_err err = core0_run_slice(c, start, count);
         if (err != UC_ERR_OK) {
             c->h.last_err = (uint32_t)err;
             exit_code = EMU_EXIT_UC_ERROR;
@@ -1753,10 +1783,6 @@ int emu_core0_step_once(EmuCore0 *c, uint64_t count)
     c->run_step_limit = count;
     c->run_max_insns = 0ULL;
     c->h.slice_insns = 0ULL;
-    c->h.last_err = (uint32_t)core0_select_clock(c);
-    if (c->h.last_err != UC_ERR_OK) {
-        return EMU_EXIT_UC_ERROR;
-    }
     c->in_run = 1;
     uint64_t pc = 0;
     uc_reg_read(c->uc, UC_ARM_REG_PC, &pc);
@@ -1769,7 +1795,7 @@ int emu_core0_step_once(EmuCore0 *c, uint64_t count)
     c->h.rest_pending = 0u;
     c->h.python_exit = 0u;
     c->h.pending_insns = 0ULL;
-    uc_err err = uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, (size_t)count);
+    uc_err err = core0_run_slice(c, start, count);
     c->in_run = 0;
     if (err != UC_ERR_OK) {
         c->h.last_err = (uint32_t)err;
