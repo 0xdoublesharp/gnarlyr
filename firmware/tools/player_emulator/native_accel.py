@@ -247,6 +247,8 @@ def _configure_signatures(lib):
 
     lib.emu_panel_configure.argtypes = [vp, i32, i32, i32, i32]
     lib.emu_panel_configure.restype = None
+    lib.emu_panel_width.argtypes = [vp]
+    lib.emu_panel_width.restype = i32
     lib.emu_panel_command.argtypes = [vp, u8]
     lib.emu_panel_command.restype = None
     lib.emu_panel_parameter.argtypes = [vp, u8]

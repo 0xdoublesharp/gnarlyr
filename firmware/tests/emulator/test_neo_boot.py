@@ -60,7 +60,7 @@ class NeoBoot(unittest.TestCase):
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertEqual(machine.reached.get("app_start"), 1)
         commands = panel.init_commands()
-        self.assertEqual([command for command in commands if command[0] == 0x36][-1], (0x36, (0x00,)))
+        self.assertEqual([params for command, params in panel.groups if command == 0x36][-1], [0x00])
         self.assertIn((0xB2, (0x05, 0x05, 0x00, 0x33, 0x33)), commands)
         self.assertIn((0xD0, (0xA4, 0xA1)), commands)
         self.assertEqual(panel.painted_pixels(), NEO_WIDTH * NEO_HEIGHT)
