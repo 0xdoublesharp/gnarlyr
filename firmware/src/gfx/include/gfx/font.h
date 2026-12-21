@@ -23,8 +23,15 @@ typedef struct Font {
 } Font;
 
 enum {
-    FONT_FALLBACK_CODEPOINT = '?'
+    FONT_FALLBACK_CODEPOINT = '?',
+    FONT_SPEAKER_CODEPOINT = 0x1F508u,
+    FONT_SPEAKER_ALIAS = 0xE001u
 };
+
+static inline uint32_t font_glyph_codepoint(uint32_t codepoint)
+{
+    return codepoint == FONT_SPEAKER_CODEPOINT ? FONT_SPEAKER_ALIAS : codepoint;
+}
 
 const Glyph *font_find_glyph(const Font *font, uint32_t codepoint);
 const uint8_t *font_glyph_bitmap(const Font *font, const Glyph *glyph);

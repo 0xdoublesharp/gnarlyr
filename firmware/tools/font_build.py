@@ -1,5 +1,6 @@
 import argparse
 import json
+import math
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,11 @@ FULL_ALPHA = 255
 BYTES_PER_LINE = 16
 MAX_BITMAP_BYTES = 0xFFFF
 PACKED_BUILT_IN = (ord(" "), ord("?"))
+POWER_CODEPOINT = 0x23FB
+SPEAKER_CODEPOINT = 0x1F508
+SPEAKER_ALIAS = 0xE001
+SYNTHETIC_CODEPOINTS = frozenset({POWER_CODEPOINT, SPEAKER_ALIAS})
+ICON_SUPERSAMPLE = 8
 
 
 @dataclass
@@ -60,7 +66,76 @@ def empty_glyph(codepoint, advance):
     return GlyphImage(codepoint, 0, 0, 0, 0, advance, [])
 
 
+def draw_power_icon(draw, size, bold, pad):
+    scale = ICON_SUPERSAMPLE
+    cx = (pad + size / 2.0) * scale
+    cy = (pad + size * 0.53) * scale
+    radius = (size * 0.39) * scale
+    width = max(1.3, size * (0.145 if bold else 0.12)) * scale
+    half = width / 2.0
+    steps = 120
+    points = [
+        (cx + radius * math.cos(math.radians(-48.0 + 276.0 * index / steps)),
+         cy + radius * math.sin(math.radians(-48.0 + 276.0 * index / steps)))
+        for index in range(steps + 1)
+    ]
+    stroke_width = max(1, round(width))
+    for index in range(steps):
+        draw.line([points[index], points[index + 1]], fill=FULL_ALPHA, width=stroke_width)
+    for px, py in (points[0], points[-1]):
+        draw.ellipse([px - half, py - half, px + half, py + half], fill=FULL_ALPHA)
+    stem_top = (pad + size * 0.05) * scale + half
+    stem_bottom = cy - half * 0.15
+    draw.rectangle([cx - half, stem_top, cx + half, stem_bottom], fill=FULL_ALPHA)
+    draw.ellipse([cx - half, stem_top - half, cx + half, stem_top + half], fill=FULL_ALPHA)
+    draw.ellipse([cx - half, stem_bottom - half, cx + half, stem_bottom + half], fill=FULL_ALPHA)
+
+
+def draw_speaker_icon(draw, size, bold, pad):
+    scale = ICON_SUPERSAMPLE
+    x0 = (pad + size * 0.06) * scale
+    x1 = (pad + size * (0.36 if bold else 0.34)) * scale
+    x2 = (pad + size * (0.86 if bold else 0.84)) * scale
+    cy = (pad + size * 0.50) * scale
+    body_h = size * (0.40 if bold else 0.36) * scale
+    cone_h = size * (0.84 if bold else 0.80) * scale
+    corner = size * 0.07 * scale
+    y_body_top, y_body_bottom = cy - body_h / 2.0, cy + body_h / 2.0
+    y_cone_top, y_cone_bottom = cy - cone_h / 2.0, cy + cone_h / 2.0
+    draw.rounded_rectangle([x0, y_body_top, x1 + corner, y_body_bottom],
+                           radius=corner, fill=FULL_ALPHA)
+    draw.polygon([(x1, y_body_top), (x2, y_cone_top), (x2, y_cone_bottom), (x1, y_body_bottom)],
+                 fill=FULL_ALPHA)
+
+
+def render_synthetic_glyph(font, codepoint):
+    _, upper, _, _ = font.getbbox("H", anchor="ls")
+    cap = -upper
+    style = font.getname()[1].lower()
+    bold = "semibold" in style or "bold" in style
+    pad = 1
+    canvas = cap + 2 * pad
+    hi = Image.new("L", (canvas * ICON_SUPERSAMPLE, canvas * ICON_SUPERSAMPLE), 0)
+    draw = ImageDraw.Draw(hi)
+    if codepoint == POWER_CODEPOINT:
+        draw_power_icon(draw, cap, bold, pad)
+    else:
+        draw_speaker_icon(draw, cap, bold, pad)
+    quantized = hi.resize((canvas, canvas), Image.Resampling.BOX).point(quantize_alpha)
+    ink = quantized.getbbox()
+    if ink is None:
+        return empty_glyph(codepoint, cap + 2)
+    cropped = quantized.crop(ink)
+    left = max(1, round(cap * 0.08))
+    advance = cropped.width + 2 * left
+    top = cap - (ink[1] - pad)
+    return GlyphImage(codepoint, cropped.width, cropped.height, left, top, advance,
+                      list(cropped.tobytes()))
+
+
 def render_glyph(font, codepoint):
+    if codepoint in SYNTHETIC_CODEPOINTS:
+        return render_synthetic_glyph(font, codepoint)
     character = chr(codepoint)
     advance = round(font.getlength(character))
     left, upper, right, lower = font.getbbox(character, anchor="ls")

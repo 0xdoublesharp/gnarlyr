@@ -82,7 +82,8 @@ def face_numbers(config):
 def covered(path, codepoints):
     cmap = TTFont(str(path), fontNumber=0)["cmap"].getBestCmap()
     return sorted(codepoint for codepoint in codepoints
-                  if codepoint in cmap and codepoint <= MAX_CODEPOINT)
+                  if (codepoint in cmap or codepoint in font_build.SYNTHETIC_CODEPOINTS)
+                  and codepoint <= MAX_CODEPOINT)
 
 
 def padded(data):

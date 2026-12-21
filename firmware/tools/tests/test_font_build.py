@@ -69,6 +69,20 @@ class RenderGlyphTest(unittest.TestCase):
         self.assertGreater(glyph.top, glyph.height)
         self.assertGreaterEqual(glyph.left, 0)
 
+    def test_synthetic_power_and_speaker_glyphs_render_with_antialiased_ink(self):
+        bold = font_build.load_font(ASSETS_DIRECTORY / "inter" / "Inter-SemiBold.ttf", 22)
+        regular = font_build.load_font(ASSETS_DIRECTORY / "inter" / "Inter-Regular.ttf", 22)
+        for codepoint in (font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS):
+            reg_glyph = font_build.render_glyph(regular, codepoint)
+            bold_glyph = font_build.render_glyph(bold, codepoint)
+            self.assertEqual(codepoint, reg_glyph.codepoint)
+            self.assertGreater(reg_glyph.width, 0)
+            self.assertGreater(reg_glyph.height, 0)
+            self.assertEqual(reg_glyph.width * reg_glyph.height, len(reg_glyph.levels))
+            self.assertEqual(15, max(reg_glyph.levels))
+            self.assertTrue(any(0 < level < 15 for level in reg_glyph.levels))
+            self.assertGreater(sum(bold_glyph.levels), sum(reg_glyph.levels))
+
 
 class CoverageTest(unittest.TestCase):
     def test_only_codepoints_in_the_font_are_kept(self):

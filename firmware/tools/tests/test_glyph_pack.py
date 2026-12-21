@@ -270,6 +270,26 @@ class BuildFaceTest(unittest.TestCase):
                           expected.advance), (width, height, left, top, advance))
         self.assertEqual(font_build.pack_nibbles(expected.levels), bitmap)
 
+    def test_synthetic_icons_pack_and_respect_max_bitmap(self):
+        spec = {"name": "latin", "file": "inter/Inter-Regular.ttf", "size": 16, "max_bitmap": 128}
+        face = glyph_pack.build_face(
+            spec, {font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, ASSETS_DIRECTORY)
+        read = glyph_pack.read_face(face.blob)
+        self.assertEqual({font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, set(read))
+        self.assertEqual([], face.dropped)
+        tight = {**spec, "max_bitmap": 16}
+        shrunk = glyph_pack.build_face(
+            tight, {ord("."), font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, ASSETS_DIRECTORY)
+        self.assertEqual([font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS], shrunk.dropped)
+
+    def test_every_committed_base_face_contains_power_and_speaker_glyphs(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        for face in config["faces"][:glyph_pack.EXTRA_FACES]:
+            path = TOOLS_DIRECTORY.parent / "src/fonts/packs" / (face["name"] + ".bin")
+            glyphs = glyph_pack.read_face(path.read_bytes())
+            self.assertIn(font_build.POWER_CODEPOINT, glyphs, face["name"])
+            self.assertIn(font_build.SPEAKER_ALIAS, glyphs, face["name"])
+
 
 if __name__ == "__main__":
     unittest.main()

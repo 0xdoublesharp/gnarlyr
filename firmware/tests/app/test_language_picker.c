@@ -271,9 +271,41 @@ static void built_in_chinese_and_japanese_explain_music_fonts_without_blocking_p
     }
 }
 
+static void translate_speaker_label(const char *original, char *text, size_t capacity)
+{
+    if (strcmp(original, i18n_text(STR_ABOUT_FRAME_TIME)) == 0) {
+        static const char label[] = "\xF0\x9F\x94\x88";
+        CHECK(capacity >= sizeof label);
+        memcpy(text, label, sizeof label);
+    } else {
+        text[0] = 'A';
+        text[1] = '\0';
+    }
+}
+
+static void a_pack_using_the_speaker_glyph_clears_when_its_alias_is_available(void)
+{
+    open_picker(false);
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    TestPackLanguage language = {"sp", "Speaker", translate_speaker_label};
+    fake_hal_add_language_file("sp.pack", pack, flagged(pack, language));
+    CHECK(language_load("en"));
+    TestExtraFont font = {0};
+    for (uint32_t face = 0; face < FONT_PACK_EXTRA_FACES; face++) {
+        font.faces[face] = (TestGlyphFace){1, FONT_SPEAKER_ALIAS, 1, 0, 0};
+    }
+    fake_hal_add_file(PATH, extra, test_extra_font_build(extra, FILE_CAPACITY, &font));
+    extra_font_open(&handle);
+    language_list_for_picker(&languages, &theme);
+    int index = language_list_find(&languages, "sp");
+    CHECK(index >= 0 && !language_list_needs_fonts(&languages, index));
+    extra_font_close(&handle);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_pack_using_the_speaker_glyph_clears_when_its_alias_is_available),
         TEST_CASE(built_in_chinese_and_japanese_explain_music_fonts_without_blocking_play),
         TEST_CASE(a_language_shows_its_own_name_and_its_name_in_the_menu_language),
         TEST_CASE(a_language_that_needs_fonts_shows_a_drawable_name_and_a_note),

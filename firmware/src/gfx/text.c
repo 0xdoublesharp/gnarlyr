@@ -279,6 +279,7 @@ __attribute__((noinline)) static void draw_codepoint(DrawCursor *draw, uint32_t 
     if (draw->service != NULL && (++draw->drawn & 1u) == 0u) {
         draw->service();
     }
+    codepoint = font_glyph_codepoint(codepoint);
     const Glyph *glyph = font_find_glyph(draw->style.font, codepoint);
     if (glyph == NULL) {
         return;

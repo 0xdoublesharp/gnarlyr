@@ -313,6 +313,13 @@ class GlyphCoverageTest(unittest.TestCase):
         self.assertTrue(set(range(0x400, 0x460)) <= drawable)
         lang_pack.check_glyphs("ru", [("STR_HELLO", "Привет")], drawable)
 
+    def test_power_and_speaker_icons_are_drawable_without_extra_fonts(self):
+        drawable = lang_pack.drawable_characters()
+        self.assertIn(0x23FB, drawable)
+        self.assertIn(0x1F508, drawable)
+        self.assertFalse(lang_pack.check_glyphs("en", [("STR_HELLO", "⏻ 🔈")], drawable))
+        self.assertFalse(lang_pack.check_glyphs("en", [("STR_HELLO", "🔈")], DRAWABLE | {0xE001}))
+
     def test_fallback_faces_contribute_only_when_available_at_every_size(self):
         fonts = {"character_ranges": [], "fonts": [
             {"pack_face": "a", "fallback_faces": ["a_cjk"]},

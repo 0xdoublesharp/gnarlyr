@@ -1003,7 +1003,7 @@ static void a_finished_charge_never_restarts_the_bolt_while_ramping_to_100(void)
     CHECK_EQUAL(CHARGE_ON_BATTERY, battery_shown_state(CHARGE_ON_BATTERY, 50, false));
 }
 
-static void charging_disabled_on_usb_steps_down_on_a_three_point_drop(void)
+static void charging_disabled_on_usb_settles_gently_instead_of_dropping_three_points(void)
 {
     ChargeView view;
     view_start(&view, 3800);
@@ -1012,6 +1012,25 @@ static void charging_disabled_on_usb_steps_down_on_a_three_point_drop(void)
     CHECK_EQUAL(
         50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
     fill_gauge(&view.gauge, 3790);
+    CHECK_EQUAL(
+        50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    fill_gauge(&view.gauge, 3785);
+    charge_at(&view.tracker, 10000, false, 3785);
+    CHECK_EQUAL(
+        50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    charge_at(&view.tracker, 10000 + CHARGE_SETTLE_STEP_MS, false, 3785);
+    CHECK_EQUAL(
+        49, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+    charge_at(&view.tracker, 10000 + 2 * CHARGE_SETTLE_STEP_MS, false, 3785);
+    CHECK_EQUAL(
+        48, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
+}
+
+static void on_battery_without_usb_steps_down_on_a_three_point_drop(void)
+{
+    ChargeView view;
+    view_start(&view, 3800);
+    CHECK(!view.tracker.usb_power);
     CHECK_EQUAL(
         50, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
     fill_gauge(&view.gauge, 3785);
@@ -1024,7 +1043,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
-        TEST_CASE(charging_disabled_on_usb_steps_down_on_a_three_point_drop),
+        TEST_CASE(charging_disabled_on_usb_settles_gently_instead_of_dropping_three_points),
+        TEST_CASE(on_battery_without_usb_steps_down_on_a_three_point_drop),
         TEST_CASE(readings_scale_to_millivolts_through_the_divider),
         TEST_CASE(the_curve_runs_from_empty_to_full),
         TEST_CASE(the_curve_is_linear_between_points),

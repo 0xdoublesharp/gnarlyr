@@ -62,6 +62,7 @@ static const Glyph *pack_glyph(uint32_t face, uint32_t codepoint)
 
 const Glyph *font_find_glyph(const Font *font, uint32_t codepoint)
 {
+    codepoint = font_glyph_codepoint(codepoint);
     if (font->glyph_count != 0) {
         uint32_t index = codepoint - font->glyphs[0].codepoint;
         if (index < font->glyph_count && font->glyphs[index].codepoint == codepoint) {

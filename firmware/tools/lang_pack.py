@@ -64,6 +64,7 @@ MODULE_ENUM = re.compile(r"\bSCREEN_MODULE_([A-Z]+)\s*(?:=\s*(\d+))?\s*(?:,|(?=\
 LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
 SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES",
                 "ECHO_SCREEN_MODULE_SOURCES_trial")
+CODEPOINT_ALIASES = {0x1F508: 0xE001}
 
 
 class PackError(Exception):
@@ -277,6 +278,10 @@ def drawable_characters(fonts_directory=FONTS):
     return drawable_from_config(fonts, packs)
 
 
+def glyph_codepoint(codepoint):
+    return CODEPOINT_ALIASES.get(codepoint, codepoint)
+
+
 def drawable_from_config(fonts, packs):
     faces = {face["name"]: range_characters(face["ranges"]) for face in packs["faces"]}
     shared = range_characters(fonts["character_ranges"])
@@ -287,7 +292,12 @@ def drawable_from_config(fonts, packs):
         for fallback in font.get("fallback_faces", []):
             own |= faces.get(fallback, set())
         drawable = own if drawable is None else drawable & own
-    return drawable if drawable is not None else set()
+    if drawable is None:
+        return set()
+    for codepoint, alias in CODEPOINT_ALIASES.items():
+        if alias in drawable:
+            drawable.add(codepoint)
+    return drawable
 
 
 def coverage_from_recipe(recipe):
@@ -307,7 +317,8 @@ def check_glyphs(code, texts, drawable, coverage=frozenset()):
     needs = False
     for name, text in texts:
         undrawn = {character for character in text
-                   if ord(character) not in drawable and character != "\n"}
+                   if ord(character) not in drawable and glyph_codepoint(ord(character)) not in drawable
+                   and character != "\n"}
         missing = sorted(character for character in undrawn if ord(character) not in coverage)
         if missing:
             shown = " ".join(f"{character} U+{ord(character):04X}" for character in missing)

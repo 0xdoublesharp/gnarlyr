@@ -451,9 +451,25 @@ static void a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_10
     CHECK_EQUAL(CHARGE_FULL, battery_shown_state(start.state, shown, false));
 }
 
+static void a_brief_sag_after_plugging_in_does_not_drop_the_shown_percent(void)
+{
+    Replay replay = {0};
+    TraceMinute battery = {.millivolts = 4060, .vbus = 0, .pin = 1};
+    TraceMinute sag = {.millivolts = 3994, .vbus = 1, .pin = 0};
+    TraceMinute recover = {.millivolts = 4095, .vbus = 1, .pin = 0};
+    TraceMinute low = {.millivolts = 3800, .vbus = 1, .pin = 0};
+    CHECK_EQUAL(86, hold_seconds(&replay, battery, 65));
+    for (uint32_t second = 0; second < BATTERY_RECENT_READINGS + 2; second++) {
+        CHECK_EQUAL(86, replay_second(&replay, &sag, sag.millivolts));
+    }
+    CHECK_EQUAL(86, hold_seconds(&replay, recover, 10));
+    CHECK(hold_seconds(&replay, low, 90) <= 50);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_brief_sag_after_plugging_in_does_not_drop_the_shown_percent),
         TEST_CASE(a_real_charge_holds_honest_level_at_the_fast_ceiling_and_transitions_to_idle),
         TEST_CASE(a_real_charge_never_jumps_more_than_a_few_points_a_minute),
         TEST_CASE(the_charge_pin_flicker_mid_charge_is_not_a_finished_charge),

@@ -126,10 +126,28 @@ static void cjk_glyphs_use_the_selected_language_face(void)
     i18n_detach();
 }
 
+static void every_base_face_has_power_and_speaker_glyphs(void)
+{
+    static const Font *const fonts[] = {
+        &FONT_INTER_REGULAR_16,  &FONT_INTER_REGULAR_18,  &FONT_INTER_SEMIBOLD_18,
+        &FONT_INTER_REGULAR_22,  &FONT_INTER_SEMIBOLD_22, &FONT_INTER_REGULAR_26,
+        &FONT_INTER_SEMIBOLD_26,
+    };
+    for (size_t index = 0; index < sizeof fonts / sizeof fonts[0]; index++) {
+        const Glyph *power = font_find_glyph(fonts[index], 0x23FB);
+        const Glyph *speaker = font_find_glyph(fonts[index], FONT_SPEAKER_CODEPOINT);
+        CHECK(power != NULL && power->codepoint == 0x23FB && power->width > 0);
+        CHECK(speaker != NULL && speaker->codepoint == FONT_SPEAKER_ALIAS && speaker->width > 0);
+        CHECK(power != NULL && font_pack_bitmap(power) != NULL);
+        CHECK(speaker != NULL && font_pack_bitmap(speaker) != NULL);
+    }
+}
+
 int main(void)
 {
     sim_glyphs_attach();
     static const TestCase cases[] = {
+        TEST_CASE(every_base_face_has_power_and_speaker_glyphs),
         TEST_CASE(the_memory_left_beside_the_language_pack_caches_64_glyphs),
         TEST_CASE(cjk_glyphs_use_the_selected_language_face),
         TEST_CASE(the_committed_accent_packs_load),
