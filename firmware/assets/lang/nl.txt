@@ -1074,3 +1074,4 @@ STR_WHEEL_BACK_HINT = Terugtip
 STR_REVERSE_STEREO = Stereo omkeren
 STR_SHUFFLE_ALL_SONGS = Alle nummers shufflen
 STR_NOW_PLAYING_SCOPE = Oscilloscoop
+STR_EQ_SHORT = EQ

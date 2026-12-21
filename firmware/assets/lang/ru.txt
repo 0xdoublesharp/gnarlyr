@@ -1078,3 +1078,4 @@ STR_WHEEL_BACK_HINT = Подсказка Назад
 STR_REVERSE_STEREO = Обратное стерео
 STR_SHUFFLE_ALL_SONGS = Перемешать все треки
 STR_NOW_PLAYING_SCOPE = Осциллограф
+STR_EQ_SHORT = EQ

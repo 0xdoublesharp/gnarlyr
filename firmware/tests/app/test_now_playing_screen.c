@@ -435,6 +435,7 @@ static void start_passive_view(void)
 {
     fake_hal_reset();
     playback_theme = BOARD_THEME;
+    playback_view = (NowPlayingScreen){0};
     playback_settings = settings_defaults();
     now_playing_screen_init(&playback_view, (NowPlayingConfig){.settings = &playback_settings,
                                                                .theme = &playback_theme});
@@ -1261,12 +1262,54 @@ static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(vo
     default_theme_set_orientation(&playback_theme, ORIENTATION_LANDSCAPE);
     playback_view.status.format = HI_RES_FLAC;
     playback_view.status.format.sample_rate = 44100;
+    playback_settings.equalizer = EQUALIZER_RETRO;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_BALANCED);
     strcpy(playback_view.title, "Song");
     strcpy(playback_view.artist, "Artist");
     strcpy(playback_view.album, "Album");
     text_spy_reset();
     draw_passive_view(1000, 1000);
-    CHECK(drew_text("FLAC \xC2\xB7 24-bit \xC2\xB7 44.1 kHz"));
+    CHECK(drew_text("FLAC 24/44.1 kHz"));
+    CHECK(drew_text("EQ Retro"));
+    CHECK(drew_text("4.4 mm"));
+    CHECK(!drew_text("kbps"));
+}
+
+static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
+{
+    start_passive_view();
+    strcpy(playback_view.title,
+           "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen");
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    playback_view.status.format = HI_RES_FLAC;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("A Very Long"));
+    if (HAL_DISPLAY_SHORT_SIDE != 170) {
+        CHECK(drew_text(BOARD_COMPACT_DISPLAY ? "Song Title" : "That Keeps"));
+    }
+    CHECK(drew_text("Artist"));
+    CHECK(drew_text("Album"));
+    CHECK(drew_text("EQ Off"));
+    CHECK(drew_text("3.5 mm"));
+}
+
+static void signal_path_follows_the_active_bluetooth_route(void)
+{
+    static Player player;
+    start_passive_view();
+    player = (Player){.prefer_bluetooth = true};
+    playback_view.config.player = &player;
+    playback_view.status.format = MP3;
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("MP3 44.1 kHz"));
+    CHECK(drew_text("Bluetooth"));
+    CHECK(!drew_text("3.5 mm"));
 }
 
 static void passive_transport_pixels_stay_stable_within_one_displayed_second(void)
@@ -1619,6 +1662,8 @@ int main(void)
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
+        TEST_CASE(cover_keeps_the_second_title_line_above_the_artist_and_album),
+        TEST_CASE(signal_path_follows_the_active_bluetooth_route),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),
         TEST_CASE(menu_alone_opens_quick_settings_or_lyrics),

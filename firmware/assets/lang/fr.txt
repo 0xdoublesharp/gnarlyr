@@ -1141,3 +1141,4 @@ STR_WHEEL_BACK_HINT = Aide au retour
 STR_REVERSE_STEREO = Inverser la stéréo
 STR_SHUFFLE_ALL_SONGS = Mélanger les titres
 STR_NOW_PLAYING_SCOPE = Oscilloscope
+STR_EQ_SHORT = EQ

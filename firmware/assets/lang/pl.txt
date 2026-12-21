@@ -1148,3 +1148,4 @@ STR_WHEEL_BACK_HINT = Podpowiedź Wstecz
 STR_REVERSE_STEREO = Odwróć stereo
 STR_SHUFFLE_ALL_SONGS = Losuj utwory
 STR_NOW_PLAYING_SCOPE = Oscyloskop
+STR_EQ_SHORT = EQ

@@ -1077,3 +1077,4 @@ STR_WHEEL_BACK_HINT = Petunjuk kembali
 STR_REVERSE_STEREO = Balik stereo
 STR_SHUFFLE_ALL_SONGS = Acak semua lagu
 STR_NOW_PLAYING_SCOPE = Osiloskop
+STR_EQ_SHORT = EQ
