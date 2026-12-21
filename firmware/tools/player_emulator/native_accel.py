@@ -43,6 +43,18 @@ class NativeEngine:
         _, close, args, kwargs = uc._Uc__finalizer.detach()
         uc._Uc__finalizer = weakref.finalize(uc, _close_engine, close, args, kwargs, self)
         uc._native_engine = self
+        if kind == "core0":
+            self.note_stops(uc)
+
+    def note_stops(self, uc):
+        """Tell the native instruction count when Python asks Unicorn to stop."""
+        header, stop = self.lib.emu_core0_header(self.pointer).contents, uc.emu_stop
+
+        def emu_stop():
+            header.stop_asked = 1
+            stop()
+
+        uc.emu_stop = emu_stop
 
     def __del__(self):
         for page in self.pages.values():
@@ -124,6 +136,24 @@ class EmuCore0Header(ctypes.Structure):
         ("next_sched_ms", ctypes.c_int64),
         ("pending_insns", ctypes.c_uint64),
         ("slice_insns", ctypes.c_uint64),
+        ("stop_asked", ctypes.c_uint64),
+    ]
+
+
+class EmuMmcStream(ctypes.Structure):
+    _fields_ = [
+        ("last", ctypes.c_uint64),
+        ("busy_until", ctypes.c_uint64),
+        ("fraction", ctypes.c_uint64 * 2),
+        ("rate", ctypes.c_uint64 * 2),
+        ("period", ctypes.c_uint64 * 2),
+        ("rintsts", ctypes.c_uint32),
+        ("level", ctypes.c_uint32),
+        ("target_words", ctypes.c_uint32),
+        ("leased", ctypes.c_uint8),
+        ("paced", ctypes.c_uint8),
+        ("transfer", ctypes.c_uint8),
+        ("writing", ctypes.c_uint8),
     ]
 
 
@@ -244,6 +274,13 @@ def _configure_signatures(lib):
     lib.emu_mmc_inject_fifo_read_error.restype = None
     lib.emu_mmc_load_fifo.argtypes = [vp, ctypes.POINTER(u32), u32]
     lib.emu_mmc_load_fifo.restype = None
+    lib.emu_mmc_stream.argtypes = [vp]
+    lib.emu_mmc_stream.restype = ctypes.POINTER(EmuMmcStream)
+    for words in (lib.emu_mmc_queue, lib.emu_mmc_sent):
+        words.argtypes = [vp, ctypes.POINTER(u32)]
+        words.restype = vp
+    lib.emu_mmc_load_sent.argtypes = [vp, ctypes.POINTER(u32), u32, u32]
+    lib.emu_mmc_load_sent.restype = ctypes.c_int
 
     lib.emu_panel_configure.argtypes = [vp, i32, i32, i32, i32]
     lib.emu_panel_configure.restype = None

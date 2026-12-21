@@ -402,11 +402,13 @@ class SmartTestRunnerTests(unittest.TestCase):
             make("test_font"),
             make("fonts_up_to_date"),
             make("tools_unit_tests"),
+            make("tools_unit_tests_emulator"),
             make("tools_unit_tests_fonts"),
+            make("tools_unit_tests_packs"),
             make("tools_unit_tests_sync"),
             make("tools_image_proofs", labels=("device_image",)),
-            make("emulator_snapshot_parity_native", labels=("player_image",)),
-            make("emulator_snapshot_parity_python", labels=("player_image", "harness")),
+            make("emulator_snapshot_parity_native_1", labels=("player_image",)),
+            make("emulator_snapshot_parity_python_1", labels=("player_image", "harness")),
             make("device_image_boot_test_20_headphones_batch_1", scenario="test_20_headphones",
                  labels=("player_image",)),
             make("device_image_boot_test_30_settings_continuity_batch_1", scenario="test_30_settings_continuity",
@@ -589,6 +591,7 @@ class SmartTestRunnerTests(unittest.TestCase):
             "firmware/tools/player_emulator/session.py",
             "firmware/tools/player_emulator/snapshot.py",
             "firmware/tools/player_emulator/native_accel.py",
+            "firmware/tools/player_emulator/native_storage.py",
             "firmware/tools/player_emulator/native/accel.c",
             "firmware/tests/emulator/player_image_harness.py",
             "firmware/tests/registration/emulator.cmake",
@@ -618,7 +621,7 @@ class SmartTestRunnerTests(unittest.TestCase):
         self.assertIsInstance(rules, list)
         self.assertTrue(rules)
         for rule in rules:
-            self.assertEqual(set(rule), {"glob", "tests", "scenarios", "full"})
+            self.assertEqual(set(rule) - {"quick"}, {"glob", "tests", "scenarios", "full"})
             self.assertIsInstance(rule["glob"], str)
             self.assertIsInstance(rule["tests"], list)
             self.assertIsInstance(rule["scenarios"], list)

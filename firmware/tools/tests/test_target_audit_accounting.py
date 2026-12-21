@@ -3,6 +3,7 @@ import io
 import re
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -67,7 +68,7 @@ class TargetAuditSectionTest(unittest.TestCase):
             (root / "fonts/fonts.c").touch()
             arguments = SimpleNamespace(source_root=root, toolchain_prefix="", define=[],
                                         module_source=list(modules), region=regions,
-                                        absent_source=list(absent))
+                                        absent_source=list(absent), launcher="", jobs=2)
             with mock.patch.object(target_audit, "run", side_effect=run), \
                     mock.patch.object(target_audit, "include_flags", return_value=[]), \
                     mock.patch.object(target_audit, "heap_symbols", return_value=set()), \
@@ -87,6 +88,33 @@ class TargetAuditSectionTest(unittest.TestCase):
         ram, cold, separate = self.audit([(".glyph_ram", 40)], modules=["views=fonts/fonts.c"])
         self.assertEqual((ram, cold, separate),
                          ({"fonts": 60}, {"views": 60}, {".glyph_ram": 40}))
+
+    def test_parallel_compiles_report_the_same_audit_in_source_order(self):
+        def compile_object(compiler, flags, source, root, output_directory, launcher):
+            time.sleep(0.02 if source.name == "a.c" else 0)
+            return source
+
+        def run(command):
+            return "text data bss dec hex filename\n10 40 60 110 6e x.o\n"
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for module in ("app", "ui"):
+                (root / module).mkdir()
+                for name in ("a.c", "b.c", "c.c"):
+                    (root / module / name).touch()
+            results = []
+            for jobs in (1, 4):
+                arguments = SimpleNamespace(source_root=root, toolchain_prefix="", define=[],
+                                            module_source=[], region=[], absent_source=[],
+                                            launcher="", jobs=jobs)
+                with mock.patch.object(target_audit, "run", side_effect=run), \
+                        mock.patch.object(target_audit, "include_flags", return_value=[]), \
+                        mock.patch.object(target_audit, "heap_symbols", return_value={"free", "malloc"}), \
+                        mock.patch.object(target_audit, "compile_object", side_effect=compile_object):
+                    results.append(target_audit.audit(arguments, root))
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0][2][:2], ["app/a.c uses free", "app/a.c uses malloc"])
 
     def test_a_source_marked_absent_must_exist(self):
         with self.assertRaisesRegex(ValueError, "app/typo.c"):

@@ -9,6 +9,7 @@ from types import CellType, FunctionType, MethodType
 from unicorn import Uc
 
 from .native_accel import SNAPSHOT_REGION_CB
+from .native_storage import LeasedDwMmc
 
 
 def _memory_regions(uc):
@@ -212,6 +213,8 @@ class _State:
             self.objects.append((value, value.value))
         elif module in HELPER_MODULES or (
                 module.startswith(__package__ + ".") and module != __name__):
+            if isinstance(value, LeasedDwMmc):
+                value.settle()
             self.visit(vars(value))
 
     def restore(self):

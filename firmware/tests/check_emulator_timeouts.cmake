@@ -89,8 +89,8 @@ elseif(MODE STREQUAL "registered")
         "device_image_boot_test_parametric_slot_matches_graphic_core_load_and_switches_without_underruns=1500"
         "device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume=900"
         "device_image_boot_test_01_boot_batch_1=batch"
-        "emulator_snapshot_parity_native=900"
-        "emulator_snapshot_parity_python=900"
+        "emulator_snapshot_parity_native_1=900"
+        "emulator_snapshot_parity_python_1=900"
         "core1_mp3_decodes_in_emulator=180"
         "core1_opus_decodes_in_emulator=600")
     execute_process(

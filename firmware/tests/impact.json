@@ -3,127 +3,665 @@
     "glob": "**/*.ld",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot",
+        "test_13_modules"
+      ]
+    }
   },
   {
     "glob": "firmware/platform/device/board/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/usb*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_04_usb",
+        "test_14_usb_prompt"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/usb_dac*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_28_usb_audio"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/usb_listen.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_29_plugged_in_modes"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/bluetooth*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_21_bluetooth"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/audio*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_10_playback",
+        "test_11_audio_output"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/dac*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_11_audio_output",
+        "test_21_gain_filter"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/core1*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_10_playback",
+        "test_19_core_load"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/clock*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_15_clock"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/wall_time.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_15_clock"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/emmc*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_09_storage_latency"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/mmc*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_30_usb_space"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/sd*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_30_usb_space"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/fifo_words*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_09_storage_latency"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/storage*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_33_combined_library"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/internal_volume*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_25_internal_drive"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/card_format.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_17_card_format"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/update*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_03_updates"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/trial*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_23_safe_update"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/power.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_06_power",
+        "test_21_charger_start"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/jack*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_20_headphones"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/headset*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_20_headphones"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/panel*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_01_boot",
+        "test_40_motion"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/display.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_01_boot",
+        "test_40_motion"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/extension.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_16_extension"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/persist_module*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_30_settings_continuity"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/panic.c",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_39_boot_panic_usb_edge"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/debug_*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_05_scripts"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/platform/device/board/user_state*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [],
+      "scenarios": [
+        "test_02_storage",
+        "test_30_settings_continuity"
+      ]
+    }
   },
   {
     "glob": "firmware/platform/device/overlay/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_07_usb_overlay",
+        "test_13_modules"
+      ]
+    }
   },
   {
     "glob": "firmware/platform/device/CMakeLists.txt",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot",
+        "test_13_modules"
+      ]
+    }
   },
   {
     "glob": "firmware/cmake/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_13_modules"
+      ]
+    }
   },
   {
     "glob": "firmware/CMakePresets.json",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/CMakeLists.txt",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/src/CMakeLists.txt",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/src/core/include/core/seam.h",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/identity.json",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/boards/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "*_unicorn_boot",
+        "*_usb_prompt",
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": []
+    }
   },
   {
     "glob": "firmware/third_party/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "core1_mp3_decodes_in_emulator",
+        "core1_vorbis_decodes_in_emulator"
+      ],
+      "scenarios": [
+        "test_10_playback"
+      ]
+    }
   },
   {
     "glob": "firmware/tools/player_emulator/machine.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator",
+        "emulator_snapshot_parity_native_3"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/tools/player_emulator/session.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator",
+        "emulator_snapshot_parity_native_3"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/tools/player_emulator/snapshot.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator",
+        "emulator_snapshot_parity_native_*"
+      ],
+      "scenarios": []
+    }
   },
   {
     "glob": "firmware/tools/player_emulator/native_accel.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator",
+        "emulator_snapshot_parity_native_3"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
+  },
+  {
+    "glob": "firmware/tools/player_emulator/native_storage.py",
+    "tests": [],
+    "scenarios": [],
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator"
+      ],
+      "scenarios": [
+        "test_30_usb_space"
+      ]
+    }
   },
   {
     "glob": "firmware/tools/player_emulator/native/**",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests_emulator",
+        "emulator_snapshot_parity_native_3"
+      ],
+      "scenarios": [
+        "test_01_boot",
+        "test_30_usb_space"
+      ]
+    }
   },
   {
     "glob": "firmware/tests/emulator/player_image_harness.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/tests/emulator/echo_image_harness.py",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "device_image_boot_test_normal_boot*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/tests/registration/emulator.cmake",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "emulator_timeout*"
+      ],
+      "scenarios": [
+        "test_01_boot"
+      ]
+    }
   },
   {
     "glob": "firmware/tests/CMakeLists.txt",
     "tests": [],
     "scenarios": [],
-    "full": true
+    "full": true,
+    "quick": {
+      "tests": [
+        "tools_unit_tests",
+        "emulator_timeout*"
+      ],
+      "scenarios": []
+    }
   },
   {
     "glob": "firmware/src/core/**",
@@ -714,7 +1252,9 @@
       "test_equalizer_layout",
       "test_card_format_ui",
       "test_charge_screen",
-      "tools_unit_tests"
+      "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs"
     ],
     "scenarios": [
       "test_08_language"
@@ -827,7 +1367,9 @@
   {
     "glob": "firmware/tools/tests/**",
     "tests": [
-      "tools_unit_tests"
+      "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs"
     ],
     "scenarios": [],
     "full": false
@@ -836,8 +1378,10 @@
     "glob": "firmware/tools/player_emulator/**",
     "tests": [
       "tools_unit_tests",
-      "emulator_snapshot_parity_native",
-      "emulator_snapshot_parity_python"
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs",
+      "emulator_snapshot_parity_native_*",
+      "emulator_snapshot_parity_python_*"
     ],
     "scenarios": [
       "test_01_boot",
@@ -850,6 +1394,8 @@
     "glob": "firmware/tools/**",
     "tests": [
       "tools_unit_tests",
+      "tools_unit_tests_emulator",
+      "tools_unit_tests_packs",
       "tools_unit_tests_fonts",
       "tools_unit_tests_sync"
     ],
@@ -1457,8 +2003,8 @@
   {
     "glob": "firmware/tests/emulator/test_snapshot_parity.py",
     "tests": [
-      "emulator_snapshot_parity_native",
-      "emulator_snapshot_parity_python"
+      "emulator_snapshot_parity_native_*",
+      "emulator_snapshot_parity_python_*"
     ],
     "scenarios": [],
     "full": false

@@ -14,6 +14,7 @@ import sys
 
 from echo_debug import IDENTITY
 import fuzz_seeds
+import quick_tests
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware"
@@ -44,11 +45,18 @@ EMULATOR_BOOT_TESTS = {
     "fosi-neo-dev": ("fosi_neo_unicorn_boot",),
 }
 HOST_PRESETS = tuple(EMULATOR_BOOT_TESTS)
+CHARGER_BATCHES = 4
+
+
+def charger_batches(player):
+    return tuple(f"{player}_charger_start_batch_{batch}" for batch in range(1, CHARGER_BATCHES + 1))
+
+
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
-    "mini-512-dev": ("mini_512_charger_start", "mini_8gb_charger_start", "mini_512_usb_prompt",
+    "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"), "mini_512_usb_prompt",
                      "mini_512_settings_figure"),
-    "fosi-neo-dev": ("fosi_neo_charger_start", "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
+    "fosi-neo-dev": (*charger_batches("fosi_neo"), "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
                      "fosi_neo_usb_prompt", "fosi_neo_settings_figure"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
@@ -61,6 +69,8 @@ IMPACT_FILE = SOURCE / "tests/impact.json"
 FAST_EXCLUDE_LABEL = "^(player_image|device_image|core1)$"
 FULL_TEST_LOCK = SCRATCH / "locks/full-test.lock"
 CHANGED_FULL_LIMIT = 40
+# Make walks every named target in turn, so a long list takes longer than the whole parallel build.
+TARGET_WALK_LIMIT = 8
 SKIPPED_CHANGED_LABELS = frozenset({"sweep", "harness", "benchmark"})
 STATIC_CHECK_TESTS = ("no_comments", "no_text_literals", "no_identity_literals", "no_unserviced_delays")
 TARGET_AUDIT_TRIGGER_GLOBS = ("firmware/src/**", "firmware/cmake/screen_modules.cmake")
@@ -141,6 +151,8 @@ def configure(preset, env, python):
 def compile_targets(preset, env, targets=None):
     if targets == []:
         return
+    if targets is not None and len(targets) > TARGET_WALK_LIMIT:
+        targets = None
     command = ["cmake", "--build", "--preset", preset]
     if targets is not None:
         command += ["--target", *targets]
@@ -416,6 +428,60 @@ def run_format_check(files, env, root=ROOT):
     subprocess.run(command, cwd=root, env=env, check=True)
 
 
+def run_recorded(command, env, preset):
+    """Run CTest and keep each test's wall time for the next --quick plan."""
+    build = SOURCE / "build" / preset
+    junit = build / "quick-tests.xml"
+    junit.unlink(missing_ok=True)
+    try:
+        run([*command, "--output-junit", junit], env)
+    finally:
+        quick_tests.record_times(build / "test-times.json", junit)
+
+
+def print_quick_plan(preset, plan, files, source):
+    print(f"Quick checks on {preset} for {len(files)} file(s) from {source}: {len(plan['test_names'])} tests",
+          flush=True)
+    if plan["unmapped"]:
+        print("No rule maps:", ", ".join(plan["unmapped"]))
+    if plan["left"]:
+        shown = ", ".join(plan["left"][:6]) + (", ..." if len(plan["left"]) > 6 else "")
+        print(f"Not run: {len(plan['left'])} more covering tests, target audit and sizes ({shown})")
+
+
+def run_quick(args, env, python):
+    """Run the closest covering tests on the players a change belongs to; never a merge gate."""
+    files, revisions, source = quick_tests.changed_set(args.quick, ROOT)
+    if not files:
+        print(f"No changed files in {source}; nothing to run.", flush=True)
+        return
+    boards = quick_tests.boards_for(files)
+    presets = sorted({quick_tests.BOARD_PRESETS[board] for board in boards})
+    if args.preset != "dev":
+        presets = [args.preset]
+        boards = {board for board, preset in quick_tests.BOARD_PRESETS.items() if preset == args.preset}
+    test_jobs = args.test_jobs or args.jobs
+    for preset in presets:
+        configure(preset, env, python)
+        tests = selected_tests(None, env, preset)
+        times = quick_tests.read_times(SOURCE / "build" / preset / "test-times.json")
+        options = {"root": ROOT, "revisions": revisions, "boards": boards, "seconds": args.seconds,
+                   "jobs": test_jobs, "boot_tests": EMULATOR_BOOT_TESTS[preset]}
+        plan = quick_tests.plan_quick(files, tests, load_impact_rules(), times, options, sys.modules[__name__])
+        print_quick_plan(preset, plan, files, source)
+        chosen = [test for test in tests if test["name"] in plan["test_names"]]
+        if args.list:
+            print("\n".join(plan["test_names"]))
+            continue
+        run_format_check(plan["format_files"], env, ROOT)
+        if chosen:
+            compile_targets(preset, env, build_targets(chosen, target_artifacts(preset)))
+            regex = "^(" + "|".join(re.escape(name) for name in plan["test_names"]) + ")$"
+            run_recorded(["ctest", "--test-dir", SOURCE / "build" / preset, "--output-on-failure", "-j",
+                          str(test_jobs), "-R", regex], env, preset)
+    print("Quick checks are not the merge gate; run test --changed before merging.", flush=True)
+
+
 def fuzz_command(binary, corpus, artifacts, runs, seed, max_length):
     return [
         binary,
@@ -628,6 +694,11 @@ def arguments():
                            help="Run the complete CTest suite (including sweep, harness and benchmark) with a Scratch lock")
     selection.add_argument("--changed", nargs="?", const="", default=None, metavar="BASE",
                            help="Run only tests impacted by changes since BASE (default: merge-base)")
+    selection.add_argument("--quick", nargs="*", metavar="FILE|BASE|RANGE",
+                           help="Run the closest covering tests in about a minute (default: uncommitted changes, "
+                                "or the last commit)")
+    parser.add_argument("--seconds", type=int, default=quick_tests.QUICK_SECONDS,
+                        help="--quick: test time to spend after the build")
     parser.add_argument("--list", action="store_true", help="List selected tests and build targets without compiling")
     parser.add_argument("--target", action="append", help="Build or fuzz one target; repeat for several targets")
     parser.add_argument("--runs", type=int, help="Fuzzer executions per target")
@@ -646,8 +717,8 @@ def arguments():
         if enabled and args.action != action:
             parser.error(f"{option} requires {action}")
     if (args.regex is not None or args.group or args.fast or args.full
-            or args.changed is not None or args.list or args.test_jobs) and args.action != "test":
-        parser.error("--regex, --group, --fast, --full, --changed, --list and --test-jobs require the test action")
+            or args.changed is not None or args.quick is not None or args.list or args.test_jobs) and args.action != "test":
+        parser.error("--regex, --group, --fast, --full, --changed, --quick, --list and --test-jobs require the test action")
     if args.target and args.action not in ("build", "fuzz"):
         parser.error("--target requires the build or fuzz action")
     if args.action == "fuzz":
@@ -717,6 +788,9 @@ def main(argv=None):
         seed = args.seed if args.seed is not None else 1
         for name in targets:
             run_fuzzer(name, runs, seed, env)
+        return
+    if args.quick is not None:
+        run_quick(args, env, python)
         return
     configure(preset, env, python)
     if args.action == "test":

@@ -3,6 +3,8 @@ import subprocess
 import sys
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
 from pathlib import Path
 
 HEAP_SYMBOLS = {"malloc", "calloc", "realloc", "free"}
@@ -37,6 +39,8 @@ def parse_arguments():
                         help="section linked outside main RAM and the bytes reserved for it there")
     parser.add_argument("--absent-source", action="append", default=[], metavar="SOURCE",
                         help="source the audited firmware configuration does not build")
+    parser.add_argument("--jobs", type=int, default=1, help="sources compiled at the same time")
+    parser.add_argument("--launcher", default="", help="compiler cache that runs the compiler")
     return parser.parse_args()
 
 
@@ -69,12 +73,13 @@ def module_directory(source, source_root):
     return source_root / source.relative_to(source_root).parts[0]
 
 
-def compile_object(compiler, flags, source, source_root, output_directory):
+def compile_object(compiler, flags, source, source_root, output_directory, launcher=""):
     name = "_".join(source.relative_to(source_root).with_suffix(".o").parts)
     output = output_directory / name
     private = ["-iquote", str(module_directory(source, source_root))]
-    subprocess.run([compiler, *TARGET_FLAGS, *flags, *private, "-c", str(source), "-o", str(output)],
-                   check=True)
+    prefix = [launcher] if launcher else []
+    subprocess.run([*prefix, compiler, *TARGET_FLAGS, *flags, *private, "-c", str(source),
+                    "-o", str(output)], check=True)
     return output
 
 
@@ -114,6 +119,15 @@ def module_of(source, source_root):
     return source.relative_to(source_root).parts[0]
 
 
+def measure_source(arguments, flags, regions, output_directory, source):
+    prefix = arguments.toolchain_prefix
+    object_file = compile_object(prefix + "gcc", flags, source, arguments.source_root,
+                                 output_directory, arguments.launcher)
+    flash, ram = section_bytes(prefix + "size", object_file)
+    used = region_bytes(prefix + "size", object_file, regions) if regions else {}
+    return flash, ram, used, sorted(heap_symbols(prefix + "nm", object_file))
+
+
 def audit(arguments, output_directory):
     compiler = arguments.toolchain_prefix + "gcc"
     flags = include_flags(compiler, arguments.source_root)
@@ -127,22 +141,21 @@ def audit(arguments, output_directory):
     for assignment in arguments.module_source:
         module, source = assignment.split("=", 1)
         owners[source] = module
-    for source in audited_sources(arguments.source_root, arguments.absent_source):
-        object_file = compile_object(compiler, flags, source, arguments.source_root,
-                                     output_directory)
-        flash, ram = section_bytes(arguments.toolchain_prefix + "size", object_file)
-        if region_ram:
-            used = region_bytes(arguments.toolchain_prefix + "size", object_file, region_ram)
-            for region, size in used.items():
-                region_ram[region] += size
-            ram -= sum(used.values())
+    sources = audited_sources(arguments.source_root, arguments.absent_source)
+    measure = partial(measure_source, arguments, flags, tuple(region_ram), output_directory)
+    with ThreadPoolExecutor(arguments.jobs) as pool:
+        measured = list(pool.map(measure, sources))
+    for source, (flash, ram, used, symbols) in zip(sources, measured, strict=True):
+        for region, size in used.items():
+            region_ram[region] += size
+        ram -= sum(used.values())
         module = module_of(source, arguments.source_root)
         flash_by_module[module] += flash
         ram_by_module[module] += ram
         owner = owners.get(source.relative_to(arguments.source_root).as_posix())
         if owner is not None:
             cold_ram[owner] += ram
-        for symbol in heap_symbols(arguments.toolchain_prefix + "nm", object_file):
+        for symbol in symbols:
             heap_users.append(f"{source.relative_to(arguments.source_root)} uses {symbol}")
     return flash_by_module, ram_by_module, heap_users, cold_ram, region_ram
 
