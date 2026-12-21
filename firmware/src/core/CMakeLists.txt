@@ -36,6 +36,7 @@ add_library(echo_core STATIC
     record.c
     string_builder.c
     utf8.c
+    wheel_turn.c
 )
 target_include_directories(echo_core PUBLIC include)
 target_link_libraries(echo_core PRIVATE echo_options echo_compact)
@@ -58,6 +59,7 @@ if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
         permutation.c
         power_policy.c
         record.c
+        wheel_turn.c
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects"
     )
     if(NOT ECHO_RELEASE)

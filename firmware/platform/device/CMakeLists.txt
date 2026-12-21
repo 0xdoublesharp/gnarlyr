@@ -648,6 +648,9 @@ endif()
 if(ECHO_BOARD STREQUAL "echo")
     target_sources(echo_usb_overlay PRIVATE logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c)
 endif()
+if(BOARD_INPUT_HAS_WHEEL)
+    target_sources(echo_usb_overlay PRIVATE ${PROJECT_SOURCE_DIR}/src/core/wheel_turn.c)
+endif()
 set_target_properties(echo_usb_overlay PROPERTIES
     SUFFIX .elf
     LINK_DEPENDS "${ECHO_USB_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:echo_device>"
