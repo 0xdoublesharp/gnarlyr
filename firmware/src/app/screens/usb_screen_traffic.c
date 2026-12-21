@@ -135,35 +135,66 @@ static int big_rate(const Theme *theme)
 
 static int focus_caption(int small, int room, int lines, int *word)
 {
-    if (lines > 0 && room - *word < small) {
+    if (word != NULL && lines > 0 && room - *word < lines * small) {
         *word = 0;
     }
-    return smaller(lines, larger(0, (room - *word) / small)) * small;
+    int used = word != NULL ? *word : 0;
+    return smaller(lines, larger(0, (room - used) / small)) * small;
+}
+
+static bool focus_fresh_landscape(const UsbPainter *painter)
+{
+    return !theme_is_portrait(painter->theme) && !painter->scene->busy &&
+           !painter->scene->written_kib;
+}
+
+static int focus_drive_room(const UsbPainter *painter, int height, int caption, int word)
+{
+    const Theme *theme = painter->theme;
+    int gap = theme->metrics.padding / 2;
+    int reserve =
+        theme_is_portrait(theme) ? big_rate(theme) + 2 * font_line_height(theme->fonts.small) : 0;
+    return height - word - caption - gap - reserve;
+}
+
+static void place_focus_hero(const UsbPainter *painter, TrafficLayout *layout, Rect column,
+                             int word)
+{
+    const Theme *theme = painter->theme;
+    int small = font_line_height(theme->fonts.small);
+    int gap = theme->metrics.padding / 2;
+    bool fresh = focus_fresh_landscape(painter);
+    int below = column.y + column.height - layout->drives[0].y;
+    int spare = column.height - word - layout->caption.height - below;
+    bool tall = !fresh && spare >= big_rate(theme) + gap && hero_fits(theme, column, HERO_SCALE);
+    layout->scale = tall ? HERO_SCALE : 1;
+    int top = layout->drives[0].y - (fresh ? gap : smaller(gap, larger(0, spare))) -
+              layout->caption.height;
+    layout->caption = (Rect){column.x, top, column.width, layout->caption.height};
+    layout->hero = (Rect){column.x, column.y, column.width, larger(0, top - column.y)};
+    int figure = painter->scene->busy && tall ? big_rate(theme) : 0;
+    layout->totals =
+        !fresh && layout->hero.height - word - figure - gap >= 2 * small ? 2 * small : 0;
 }
 
 static TrafficLayout focus_layout(const UsbPainter *painter, Rect column)
 {
     const Theme *theme = painter->theme;
-    int word = font_line_height(theme->fonts.title);
-    int gap = theme->metrics.padding / 2;
-    const char *detail = painter->status.detail;
     int small = font_line_height(theme->fonts.small);
+    int gap = theme->metrics.padding / 2;
+    bool fresh = focus_fresh_landscape(painter);
+    int word = fresh ? 0 : font_line_height(theme->fonts.title);
+    const char *detail = painter->status.detail;
     int lines = detail == NULL ? 0 : label_wrap_count(theme->fonts.small, detail, column.width);
-    int caption = lines * small;
     TrafficLayout layout = {.scale = 1};
-    int drive = focus_drive(theme, &layout, column.height - word - caption - gap);
-    int below = USB_SCENE_DRIVES * drive + gap;
-    caption = focus_caption(small, column.height - gap - below, lines, &word);
-    int spare = column.height - word - caption - gap - below;
-    bool tall = spare >= big_rate(theme) + gap && hero_fits(theme, column, HERO_SCALE);
-    layout.scale = tall ? HERO_SCALE : 1;
-    int lead = smaller(spare, small / 2);
-    place_drives(&layout, column, drive, gap);
-    int top = layout.drives[0].y - larger(gap, lead) - caption;
-    layout.caption = (Rect){column.x, top, column.width, caption};
-    layout.hero = (Rect){column.x, column.y, column.width, top - column.y};
-    int figure = tall ? big_rate(theme) : 0;
-    layout.totals = layout.hero.height - word - figure - gap >= 2 * small ? 2 * small : 0;
+    int drive =
+        focus_drive(theme, &layout, focus_drive_room(painter, column.height, lines * small, word));
+    int drive_gap = layout.inline_bars ? gap / 2 : gap;
+    int below = USB_SCENE_DRIVES * drive + drive_gap;
+    int room = column.height - (fresh ? gap : 0) - below - (painter->scene->busy ? word : 0);
+    layout.caption.height = focus_caption(small, room, lines, painter->scene->busy ? NULL : &word);
+    place_drives(&layout, column, drive, drive_gap);
+    place_focus_hero(painter, &layout, column, word);
     return layout;
 }
 #endif
@@ -515,6 +546,11 @@ static void draw_drive(const UsbPainter *painter, const TrafficLayout *layout, i
 
 static bool show_font_hint(const UsbPainter *painter)
 {
+#if USB_SCREEN_FOCUS
+    if (!theme_is_portrait(painter->theme)) {
+        return false;
+    }
+#endif
     return !painter->scene->busy && !painter->scene->written_kib && !font_pack_extra_attached();
 }
 
@@ -522,16 +558,22 @@ static TrafficLayout traffic_layout(const UsbPainter *painter)
 {
     TrafficLayout layout = transfer_layout(painter);
     layout.font_hint = show_font_hint(painter);
-    if (layout.font_hint) {
+#if USB_SCREEN_FOCUS
+    bool lift = layout.font_hint || focus_fresh_landscape(painter);
+#else
+    bool lift = layout.font_hint;
+#endif
+    if (lift) {
         int offset = layout.drives[0].y - layout.hero.y;
         layout.drives[0].y -= offset;
         layout.drives[1].y -= offset;
         layout.hero.y = layout.drives[1].y + layout.drives[1].height;
         layout.hero.height = offset;
 #if USB_SCREEN_FOCUS
-        layout.caption.y = layout.hero.y;
-        layout.hero.y += layout.caption.height;
-        layout.hero.height -= layout.caption.height;
+        int space = layout.font_hint ? 0 : painter->theme->metrics.padding;
+        layout.caption.y = layout.hero.y + space;
+        layout.hero.y = layout.caption.y + layout.caption.height;
+        layout.hero.height = layout.font_hint ? larger(0, offset - layout.caption.height) : 0;
 #endif
     }
     return layout;
@@ -554,7 +596,7 @@ static void draw_activity(const UsbPainter *painter, const TrafficLayout *layout
         draw_font_hint(painter, layout->hero);
     }
 #if USB_SCREEN_FOCUS
-    if (!hint && usb_screen_touches(painter, layout->hero)) {
+    if (!hint && layout->hero.height > 0 && usb_screen_touches(painter, layout->hero)) {
         draw_focus_hero(painter, layout);
     }
     if (usb_screen_touches(painter, layout->caption)) {

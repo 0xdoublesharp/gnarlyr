@@ -547,15 +547,6 @@ static void check_usb_variants(const Theme *theme, const Variant *list, int coun
             &canvas, theme,
             (HalBattery){.known = true, .percent = 64, .usb_power = true, .charging = true},
             status);
-#if USB_SCREEN_FOCUS
-        if (usb_screen_focus(status)) {
-            variant.scene.link.seconds += USB_SCREEN_HINT_SECONDS;
-            usb_screen_draw(
-                &canvas, theme,
-                (HalBattery){.known = true, .percent = 64, .usb_power = true, .charging = true},
-                status);
-        }
-#endif
         check_texts(&variant, status);
         screen_snapshot_write(&canvas, variant.name, shot + index);
     }
@@ -2498,6 +2489,9 @@ static void a_fresh_storage_session_shows_where_to_copy_music_fonts(void)
     char hint[USB_SCREEN_TEXT_CAPACITY];
     usb_screen_format_one(hint, STR_USB_MUSIC_FONT, MUSIC_FONT_URL);
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        if (USB_SCREEN_FOCUS && orientation == ORIENTATION_LANDSCAPE) {
+            continue;
+        }
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
             draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
@@ -2526,68 +2520,38 @@ static bool saw_hint(FooterHint hint)
     return saw(footer_hints_key_name((FooterKey)hint.key)) && saw(i18n_text((StringId)hint.verb));
 }
 
-static void the_mini_opens_on_disconnect_then_shows_eject_and_stats(void)
-{
-    UsbScene scene = storage_scene(USB_SCENE_CONNECTED);
-    scene.written_kib = 0;
-    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
-        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
-            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
-            AppUsbStatus status =
-                with_page_hint(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
-            scene.link.seconds = 0;
-            draw_text_of(&theme, status, &scene);
-            CHECK(saw_hint(STORAGE_PAGES[1][2]));
-            scene.link.seconds = 2 * USB_SCREEN_HINT_SECONDS;
-            draw_text_of(&theme, status, &scene);
-            CHECK(saw_hint(STORAGE_PAGES[1][0]));
-            CHECK(saw_hint(STORAGE_PAGES[1][1]));
-        }
-    }
-}
-
-static void check_hint_turn(const Theme *theme, UsbScene scene)
+static void check_all_hints_shown(const Theme *theme, UsbScene scene)
 {
     AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
     Canvas canvas = canvas_for(theme);
-    int last = scene.hint_count - 1;
     Rect band = usb_screen_layout(theme, status).detail;
-    bool seen[3] = {false, false, false};
-    for (uint32_t second = 0; second < 3 * USB_SCREEN_HINT_SECONDS; second++) {
-        scene.link.seconds = second;
-        text_spy_reset();
-        usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
-        if (second == 2 * USB_SCREEN_HINT_SECONDS) {
-            screen_snapshot_write(&canvas, "hint-page-1",
-                                  font_line_height(theme->fonts.title) * 1000 +
-                                      (int)theme_is_portrait(theme) * 100 + scene.state * 10 +
-                                      scene.hint_count);
-        }
-        Rect now = usb_screen_layout(theme, status).detail;
-        CHECK(now.y == band.y && now.height == band.height);
-        bool rest = second < 2 * USB_SCREEN_HINT_SECONDS;
-        CHECK_EQUAL(rest ? 0 : 1, usb_screen_hint_page(&scene));
-        CHECK(saw_hint(scene.hints[last]) == rest);
-        for (int hint = 0; hint <= last; hint++) {
-            seen[hint] = seen[hint] || saw_hint(scene.hints[hint]);
-        }
+    text_spy_reset();
+    usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
+    for (int hint = 0; hint < scene.hint_count; hint++) {
+        CHECK(saw_hint(scene.hints[hint]));
     }
-    for (int hint = 0; hint <= last; hint++) {
-        CHECK(seen[hint]);
-    }
+    scene.nudge = true;
+    Rect nudged = usb_screen_layout(theme, status).detail;
+    CHECK(nudged.y == band.y && nudged.height == band.height);
+    text_spy_reset();
+    usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
+    CHECK(saw_hint(scene.hints[scene.hint_count - 1]));
 }
 
-static void the_mini_hint_line_rests_on_hold_back_and_turns_through_the_others(void)
+static void the_mini_shows_all_storage_hints_at_once(void)
 {
+    UsbScene initial = storage_scene(USB_SCENE_CONNECTED);
+    initial.written_kib = 0;
     UsbScene no_card = storage_scene(USB_SCENE_CONNECTED);
     no_card.drives[1] = (UsbSceneDrive){.state = USB_SCENE_DRIVE_ABSENT};
     no_card.usage[1] = (UsbSceneUsage){0};
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
-            check_hint_turn(&theme, storage_scene(USB_SCENE_CONNECTED));
-            check_hint_turn(&theme, storage_scene(USB_SCENE_WRITING));
-            check_hint_turn(&theme, no_card);
+            check_all_hints_shown(&theme, initial);
+            check_all_hints_shown(&theme, storage_scene(USB_SCENE_CONNECTED));
+            check_all_hints_shown(&theme, storage_scene(USB_SCENE_WRITING));
+            check_all_hints_shown(&theme, no_card);
         }
     }
 }
@@ -2640,15 +2604,10 @@ static void check_focus_redraws(const Theme *theme)
     UsbScene glowing = resting;
     glowing.usage[0].write_glow = 255;
     check_focus_redraw(theme, resting, glowing, FOCUS_LIGHTS);
-    UsbScene turned = idle;
-    idle.link.seconds = 2 * USB_SCREEN_HINT_SECONDS - 1;
-    turned.link.seconds = 2 * USB_SCREEN_HINT_SECONDS;
-    check_focus_redraw(theme, idle, turned, FOCUS_DETAIL);
-    check_focus_redraw(theme, turned, idle, FOCUS_DETAIL);
-    UsbScene nudged = turned;
+    UsbScene nudged = idle;
     nudged.nudge = true;
-    check_focus_redraw(theme, turned, nudged, FOCUS_DETAIL);
-    check_focus_redraw(theme, nudged, turned, FOCUS_DETAIL);
+    check_focus_redraw(theme, idle, nudged, FOCUS_DETAIL);
+    check_focus_redraw(theme, nudged, idle, FOCUS_DETAIL);
 }
 
 static void mini_overview_area_redraws_match_a_full_frame(void)
@@ -2869,8 +2828,7 @@ int main(void)
         TEST_CASE(dac_timeout_toggle_fits_each_layout),
         TEST_CASE(dac_details_show_what_the_session_measured),
 #if USB_SCREEN_FOCUS
-        TEST_CASE(the_mini_opens_on_disconnect_then_shows_eject_and_stats),
-        TEST_CASE(the_mini_hint_line_rests_on_hold_back_and_turns_through_the_others),
+        TEST_CASE(the_mini_shows_all_storage_hints_at_once),
         TEST_CASE(mini_overview_area_redraws_match_a_full_frame),
         TEST_CASE(the_mini_hero_names_the_transfer_legibly_in_every_theme),
         TEST_CASE(every_language_keeps_hold_back_and_the_guidance_on_the_mini_overview),
