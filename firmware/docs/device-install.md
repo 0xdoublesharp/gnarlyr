@@ -28,7 +28,7 @@ From FiiO stock firmware (V2.0.0 or V3.0.0):
 3. Safely eject both player drives, unplug USB, and fully power off and back on with **Power**. Leave the player powered while it updates.
 4. Wait for Gnarlyr to boot, check **Settings → About**, and let the first library scan finish before reconnecting USB.
 
-After first install, you can manage music, settings, language packs, and updates through [Gnarlyr Companion](https://gnarlyr.com/companion.html) (including **Find my Echo** and verified in-app eject on macOS) or by standard USB file copy.
+After first install, you can manage music, settings, language packs, and updates through [Gnarlyr Companion](https://gnarlyr.com/companion.html) (including **Find my ECHO** and verified in-app eject on macOS) or by standard USB file copy.
 
 #### From Podium or other custom firmware
 

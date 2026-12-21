@@ -159,7 +159,7 @@ Plugging into a computer opens **Computer found** with four options:
 - **Default countdown:** **Connect to computer** is highlighted for a quick **▶** press. Ignoring the prompt counts down 15 seconds and defaults to **Charge & play**; pressing a volume button pauses the countdown.
 - **Remember choice:** Hold **▶** on any choice to save it as **Settings → Connections → When plugged in** (which also includes **Ask** and, on ECHO and DAP Neo, [**Battery care (80%)**](#battery-care-80)). Wall chargers never prompt.
 - **Charge screen & power-on:** Plugging into a computer from the charge screen shows the same prompt and returns to charging when done. **Settings → Power & battery → Power on** chooses whether leaving the charge screen requires a 2-second **Hold** (default) or a single **Press** of Power. From completely off, hold Power until the player boots.
-- **Companion brightness preview:** While connected in USB storage mode, **Your Echo → Display → Preview on Echo** in Gnarlyr Companion lets you test brightness live before saving.
+- **Companion brightness preview:** While connected in USB storage mode, **Your ECHO → Display → Preview on ECHO** in Gnarlyr Companion lets you test brightness live before saving.
 
 ## Switching USB modes
 
