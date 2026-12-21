@@ -179,7 +179,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 | `td` hangs or times out | Unplug, press **RST**, retry; on Linux disable USB autosuspend |
 | Read-back mismatch | Rewrite that slot and re-verify; never run `rd` until both slots match |
 | Won't start after `rd` | Unplug, press **RST**, wait 10 seconds, then press **Power** |
-| `rd` returns to MaskROM after a software escape | The loader flag the escape sets can outlast the reset, and Gnarlyr only clears it once it starts. Unplug, press **RST**, then press **Power** |
+| `rd` returns to MaskROM after a software escape | Cause not confirmed; the loader flag the escape sets may outlast the reset, and Gnarlyr only clears it once it starts. Unplug, press **RST**, then press **Power** |
 
 ## Snowsky ECHO MINI (512 MB)
 
