@@ -62,7 +62,7 @@ Second block (`F0–F15`):
 | `F5–F11` | Music menu order, one nibble per item (low nibble first; permutation of `0..13` when `F12–F13` bit 15 is set) |
 | `F12–F13` | Music menu hidden mask (`u16`): bits 0–13 hidden items (at least one core item `0..11` stays visible), bit 14 zero, bit 15 custom Music menu active |
 | `F14` | Home Shuffle item (item 10): bits 0–3 position stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
-| `F15` | Reserved (`0`) |
+| `F15` | USB audio choices: bits 0–2 look (`0` Levels, `1` VU, `2` Spectrum, `3` Audio Scope, `4` Quiet), bits 3–5 charging (`0` Like the player, `1` Charge fully, `2` Stop at 80%, `3` Hold this level, `4` Don't charge), bits 6–7 brightness (`0` Like the player, `1` Low, `2` Medium, `3` High). Each field out of range takes `0`. Firmware 1.0.x ignores this byte and keeps it when it saves |
 
 Volume steps use two bits: `F1` bit 3 is Large (2 levels), `F4` bit 2 is Fine (half a level), and neither is Normal (1 level). When both are set, readers use Fine, and the player writes only the Fine bit on its next save. Firmware 1.0.x ignores both bits, changes volume 1 level at a time and keeps the bits when it saves.
 

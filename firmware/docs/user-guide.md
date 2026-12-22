@@ -185,8 +185,26 @@ Run your player as a USB sound card for a computer or phone (phones require a da
 
 - **DoP64 (ECHO and DAP Neo):** High-speed UAC2 accepts stereo DoP64 in a 176.4 kHz 24- or 32-bit stream. Use direct/exclusive host output with DoP enabled and neutral headphone trim/balance; DoP64 bypasses EQ. Both ECHO MINI boards use PCM in DAC mode.
 - **Clocking & bit-exact PCM:** High-speed UAC2 uses asynchronous feedback (5 ms buffer target); full-speed UAC1 uses a 20 ms target. For bit-exact PCM, turn EQ and headphone profiles off and use direct/exclusive host output with host processing disabled.
-- **DAC details & screen:** Tap **Back** to cycle technical stats (format, buffer levels, clock ppm, underruns/overruns, gain, session time). Tap **Power** to toggle the screen without interrupting audio; buttons keep working. Enable **Use screen timeout** in the DAC menu to dim the screen automatically.
-- **DAC menu (press Menu):** Adjust **Volume**, **Gain**, **Output**, **Headphones**, and **Use screen timeout**, or switch to **Connect to computer** / **Charge & play**. Gain, Output, and Headphones share state with Settings. On ECHO and DAP Neo, compatible PCM EQ curves (up to 3 filters) run in DAC hardware up to 176.4 kHz; other curves and 192 kHz streams play unprocessed.
+- **DAC details & screen:** Tap **Back** to cycle technical stats (format, buffer levels, clock ppm, underruns/overruns, gain, session time). Tap **Power** to toggle the screen without interrupting audio; buttons keep working. Set **Screen off** to `Auto` in the DAC menu to let the player's own screen timeout turn it off.
+- **DAC menu (press Menu; hold Center on the DAP Neo):** The sound keeps playing while you change settings. **Look**, **Brightness** and **Charging** open a short list with a check mark on the value in use: press **▶** or **Center** to keep the highlighted one, or **Back** to leave it as it was. The other rows change in place. A row that shows `Auto` follows the player's own setting.
+  - **Look:** `Levels`, `VU`, `Spectrum`, `Audio Scope` or `Quiet`.
+  - **Brightness:** `Like the player`, `Low`, `Medium` or `High`, for USB audio only. The screen changes as you move. With `Like the player`, **Quiet** uses the lowest brightness.
+  - **Screen off:** `Never`, or `Auto` for the player's screen timeout.
+  - **Charging (ECHO and DAP Neo):** see below.
+  - **Gain**, **Output** and **Headphones** share state with Settings. **Volume** is a row on ECHO and ECHO MINI; on the DAP Neo the side keys change it.
+  - **Connect to computer** and **Charge & play** switch modes.
+- **Charging during USB audio (ECHO and DAP Neo):** This choice is saved, applies only while USB audio is open and never changes **Battery care**. Leaving USB audio or unplugging returns the player to its own setting.
+
+  | Choice | What it does |
+  |---|---|
+  | **Like the player** | Follows **Battery care** and **When plugged in** |
+  | **Charge fully** | Charges to 100% |
+  | **Stop at 80%** | Works like [Battery care (80%)](#battery-care-80): stops near 80% and tops up slowly when the level falls |
+  | **Hold this level** | Works like [Run from USB power](#run-from-usb-power): keeps the battery near the level it has when you choose it or start USB audio |
+  | **Don't charge** | Keeps charging off, so the player's battery runs down |
+
+  With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows **USB** in place of the battery. Both ECHO MINI boards always charge.
+- **EQ in USB audio:** On ECHO and DAP Neo, compatible PCM EQ curves (up to 3 filters) run in DAC hardware up to 176.4 kHz; other curves and 192 kHz streams play unprocessed.
 
 ## Build the library on a computer
 
