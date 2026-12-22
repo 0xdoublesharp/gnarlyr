@@ -1,5 +1,7 @@
 #include "usb_session.h"
 
+#include "usb_dac_stage.h"
+
 #include <stddef.h>
 
 #include "app/app.h"
@@ -65,6 +67,7 @@ typedef struct DacDisplay {
     uint32_t last_key_ms;
     uint32_t power_pressed_ms;
     bool on;
+    bool stale;
     bool power_held;
     uint8_t power_turns;
 } DacDisplay;
@@ -191,6 +194,11 @@ static __attribute__((noinline)) void serve_text_usb(void)
     serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), 1);
 }
 
+void audio_visual_service(void)
+{
+    serve_text_usb();
+}
+
 static __attribute__((noinline)) void serve_usb(void)
 {
     note_poll_gap((uint32_t)(uintptr_t)__builtin_return_address(0));
@@ -209,6 +217,12 @@ static void keep_stream(void);
 static __attribute__((noinline)) void serve_drawing_usb(void)
 {
     serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), POLLS_PER_SERVICE);
+    keep_stream();
+}
+
+static __attribute__((noinline)) void serve_look_usb(void)
+{
+    serve_audio_at((uint32_t)(uintptr_t)__builtin_return_address(0), 1);
     keep_stream();
 }
 
@@ -303,6 +317,7 @@ static void follow_info(uint32_t now_ms)
     dac->volume = shared->dac_volume;
     dac->host_volume = audio.volume;
     dac->host_muted = audio.muted;
+    dac->dop = sink.dop;
     dac->jack = (uint8_t)hal_audio_jack();
     dac->drift_ppm = drift_ppm();
     dac->buffer_ms = buffer_ms();
@@ -365,9 +380,12 @@ static void paged_hints(void)
         dac_hints(2);
         AppUsbStatus probe = {.view = APP_USB_DAC, .scene = scene};
         const ListView *shown_menu = scene->menu;
+        bool chrome = scene->chrome;
         scene->menu = NULL;
+        scene->chrome = true;
         session.hint_pages = usb_screen_pages(app_theme(), probe);
         scene->menu = shown_menu;
+        scene->chrome = chrome;
     }
     dac_hints(session.hint_pages);
 }
@@ -391,22 +409,16 @@ static bool showing_details(void)
            scene->page < session.hint_pages;
 }
 
-static Rect info_area(AppUsbStatus status, bool volume_changed)
+static void draw_info(const AppUsbStatus *status)
 {
+    if (!showing_details()) {
+        usb_dac_stage_show_facts(status);
+        return;
+    }
     const Theme *theme = app_theme();
-    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    UsbScreenLayout layout = usb_screen_layout(theme, *status);
     serve_audio_usb();
-    if (showing_details()) {
-        return usb_screen_content(theme, &layout);
-    }
-    Rect area = usb_screen_dac_rows_area(theme, &layout, scene);
-    if (!BOARD_COMPACT_DISPLAY && volume_changed) {
-        int volume_rows = 2 * font_line_height(theme->fonts.small);
-        if (area.height > volume_rows) {
-            area.height = volume_rows;
-        }
-    }
-    return area;
+    usb_dac_stage_show(status, usb_screen_content(theme, &layout));
 }
 
 static AppUsbStatus prepare_status(void)
@@ -422,8 +434,12 @@ static AppUsbStatus prepare_status(void)
 static __attribute__((noinline)) void show_band_from(const AppUsbStatus *status, const Theme *theme,
                                                      int top)
 {
-    usb_screen_show_in_bands(
-        *status, (Rect){0, top, theme->metrics.screen_width, theme->metrics.screen_height - top});
+    Rect area = {0, top, theme->metrics.screen_width, theme->metrics.screen_height - top};
+    if (scene->menu != NULL) {
+        usb_screen_show_in_bands(*status, area);
+    } else {
+        usb_dac_stage_show(status, area);
+    }
 }
 
 static void show_screen(bool below_header)
@@ -432,6 +448,8 @@ static void show_screen(bool below_header)
         return;
     }
     AppUsbStatus status = prepare_status();
+    below_header = below_header && !display.stale;
+    display.stale = false;
     if (session.playing && usb_audio_asynchronous(&audio)) {
         const Theme *theme = app_theme();
         int top = 0;
@@ -465,27 +483,24 @@ static void show_info(void)
     if (!display.on || session.menu_open) {
         return;
     }
-    if (!session.playing || !usb_audio_asynchronous(&audio) || scene->state != stream_state()) {
+    if (display.stale || !session.playing || !usb_audio_asynchronous(&audio) ||
+        scene->state != stream_state()) {
         show_state();
         return;
     }
     AppUsbStatus status = prepare_status();
-    usb_screen_show_in_bands(status, info_area(status, true));
+    draw_info(&status);
 }
 
-static bool follow_levels(uint32_t now_ms, uint8_t before[USB_SCENE_CHANNELS])
+static void follow_levels(uint32_t now_ms)
 {
     uint16_t peaks[USB_SCENE_CHANNELS];
     usb_audio_sink_take_peaks(&sink, peaks);
-    bool changed = false;
     for (int side = 0; side < USB_SCENE_CHANNELS; side++) {
-        before[side] = scene->dac.level[side];
         uint8_t now = session.playing ? usb_level_of(peaks[side]) : 0;
-        uint8_t level = usb_level_follow(before[side], now, now_ms - session.meter_ms);
-        changed |= level != before[side];
-        scene->dac.level[side] = level;
+        scene->dac.level[side] =
+            usb_level_follow(scene->dac.level[side], now, now_ms - session.meter_ms);
     }
-    return changed;
 }
 
 static void sample_buffer(void)
@@ -503,20 +518,49 @@ static void sample_buffer(void)
     session.tally.buffer_samples++;
 }
 
-static void draw_meters(const uint8_t before[USB_SCENE_CHANNELS])
+static bool animated(void)
 {
-    AppUsbStatus status = dac_status();
-    const Theme *theme = app_theme();
-    UsbScreenLayout layout = usb_screen_layout(theme, status);
-    serve_audio_usb();
-    for (int side = 0; side < USB_SCENE_CHANNELS; side++) {
-        UsbMeterDelta delta = {
-            .side = side, .before = before[side], .after = scene->dac.level[side]};
-        Rect area = usb_screen_meter_change(theme, &layout, delta);
-        if (area.width > 0 && area.height > 0) {
-            serve_audio_usb();
-            usb_screen_show_in_bands(status, area);
-        }
+    return display.on && !session.menu_open && scene->page == USB_SCENE_OVERVIEW;
+}
+
+static void wake_chrome(void)
+{
+    if (!scene->chrome && display.on) {
+        scene->chrome = true;
+        display.stale = true;
+    }
+}
+
+static bool chrome_rested(uint32_t now_ms)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    if (scene->back_focused) {
+        return false;
+    }
+#endif
+    return scene->chrome && deadline_elapsed(now_ms, display.last_key_ms, USB_DAC_CHROME_MS);
+}
+
+static void rest_chrome(uint32_t now_ms)
+{
+    if (!animated() || usb_dac_look_of(scene) == USB_DAC_LOOK_LEVELS) {
+        return;
+    }
+    if (chrome_rested(now_ms)) {
+        scene->chrome = false;
+        display.stale = true;
+    }
+    if (display.stale) {
+        show_state();
+    }
+}
+
+static void step_look(uint32_t now_ms)
+{
+    rest_chrome(now_ms);
+    if (animated()) {
+        AppUsbStatus status = dac_status();
+        usb_dac_stage_step(&status, now_ms);
     }
 }
 
@@ -525,12 +569,8 @@ static void step_meter(uint32_t now_ms)
     if (session.menu_open || !deadline_elapsed(now_ms, session.meter_ms, METER_FRAME_MS)) {
         return;
     }
-    uint8_t before[USB_SCENE_CHANNELS];
-    bool changed = follow_levels(now_ms, before);
+    follow_levels(now_ms);
     sample_buffer();
-    if (display.on && changed && scene->page == USB_SCENE_OVERVIEW) {
-        draw_meters(before);
-    }
     session.meter_ms = hal_clock_milliseconds();
 }
 
@@ -632,11 +672,7 @@ static void keep_output(void)
     keep_stream();
     if (display.on && scene->state != stream_state()) {
         AppUsbStatus status = prepare_status();
-        const Theme *theme = app_theme();
-        UsbScreenLayout layout = usb_screen_layout(theme, status);
-        Rect area =
-            showing_details() ? usb_screen_content(theme, &layout) : usb_screen_column(&layout);
-        usb_screen_show_in_bands(status, area);
+        draw_info(&status);
     }
 }
 
@@ -1061,6 +1097,7 @@ static void follow_wheel(HalWheelEvent wheel)
     }
     settle_tap(wheel.time_ms, 0);
     display.last_key_ms = wheel.time_ms;
+    wake_chrome();
     int direction = wheel.detents > 0 ? 1 : -1;
     int count = wheel.detents * direction;
     if (wheel.held == (1u << KEY_POWER) && display.power_held) {
@@ -1083,6 +1120,7 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
 {
     if (key.pressed) {
         display.last_key_ms = key.time_ms;
+        wake_chrome();
     }
     if (key.key == KEY_POWER) {
         follow_power(key);
@@ -1165,7 +1203,7 @@ static void refresh(uint32_t now_ms, uint32_t *refreshed)
         return;
     }
     show_battery(status);
-    usb_screen_show_in_bands(status, info_area(status, false));
+    draw_info(&status);
 }
 
 #ifdef ECHO_DEBUG_LOOP
@@ -1233,6 +1271,7 @@ static void serve(void)
             set_display(false);
         }
         step_meter(now);
+        step_look(now);
         refresh(now, &refreshed);
     }
 }
@@ -1253,6 +1292,8 @@ static void start_session(void)
     *scene = (UsbScene){
         .state = USB_SCENE_DAC_CHOOSE, .page = shared->usb_page, .service = serve_drawing_usb};
     display = (DacDisplay){.on = true};
+    scene->chrome = true;
+    usb_dac_stage_start(scene, &sink, serve_look_usb);
     settings = app_dac_settings();
 #if BOARD_INPUT_HAS_WHEEL
     scene->double_back = settings.double_back;
@@ -1346,6 +1387,7 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     board_audio_stream_close();
     eq_programs = NULL;
     session.menu_open = false;
+    scene->motion = NULL;
     usb_screen_capture(dac_status(), scene, CAPTURE_DAC, CAPTURE_DAC_SLOT);
     board_audio_set_attenuation(0);
     usb_power_down();

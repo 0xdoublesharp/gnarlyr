@@ -20,9 +20,11 @@ enum {
     USB_SCENE_LEVEL_FULL = 255,
     USB_SCREEN_BAND_HEIGHT = 20,
     USB_SCREEN_STREAM_BAND_HEIGHT = 1,
+    USB_SCREEN_BACKDROP_ROWS = 2,
     USB_SCREEN_BAND_WIDTH = 128,
     USB_SCENE_OVERVIEW = 0,
-    USB_SCREEN_HINT_SECONDS = 3
+    USB_SCREEN_HINT_SECONDS = 3,
+    USB_DAC_CHROME_MS = 4000
 };
 
 #define USB_SCENE_FREE_UNKNOWN 0xFFFFFFFFu
@@ -109,6 +111,7 @@ typedef struct UsbSceneDac {
     uint32_t overruns;
     uint32_t feedback;
     uint32_t data_rate;
+    bool dop;
 } UsbSceneDac;
 
 typedef struct UsbScene {
@@ -137,6 +140,9 @@ typedef struct UsbScene {
     bool back_focused;
     bool double_back;
 #endif
+    bool chrome;
+    const struct UsbDacMotion *motion;
+    const struct UsbScreenLayout *fixed;
 } UsbScene;
 
 enum {
@@ -152,25 +158,14 @@ typedef struct UsbScreenLayout {
     Rect figure;
     Rect state;
     Rect lines;
-    Rect meter;
     Rect detail;
     int stats_bottom;
 } UsbScreenLayout;
 
-typedef struct UsbMeterDelta {
-    int side;
-    uint8_t before;
-    uint8_t after;
-} UsbMeterDelta;
-
 UsbScreenLayout usb_screen_layout(const Theme *theme, AppUsbStatus status);
 Rect usb_screen_column(const UsbScreenLayout *layout);
 void usb_screen_show_in_bands(AppUsbStatus status, Rect area);
-Rect usb_screen_meter_bar(const Theme *theme, const UsbScreenLayout *layout, int side);
-Rect usb_screen_meter_change(const Theme *theme, const UsbScreenLayout *layout,
-                             UsbMeterDelta delta);
-Rect usb_screen_dac_rows_area(const Theme *theme, const UsbScreenLayout *layout,
-                              const UsbScene *scene);
+bool usb_screen_bare(AppUsbStatus status);
 Rect usb_screen_dac_menu_row_area(const Theme *theme, const UsbScreenLayout *layout,
                                   const ListView *view, int index);
 uint32_t usb_screen_text_sum(const char *text);

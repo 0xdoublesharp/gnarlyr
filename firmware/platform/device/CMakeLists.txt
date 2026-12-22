@@ -556,7 +556,28 @@ target_link_options(echo_rescan_overlay PRIVATE
 )
 
 set(ECHO_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
+add_library(echo_usb_looks OBJECT
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_dial.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_looks.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_motion.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_plan.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_figures.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/meter_ballistics.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/neon_art.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/scope_trace.c
+    ${PROJECT_SOURCE_DIR}/src/core/audio_visual.c
+)
+target_include_directories(echo_usb_looks PRIVATE
+    ${PROJECT_SOURCE_DIR}/src/app
+    $<TARGET_PROPERTY:echo_app,INTERFACE_INCLUDE_DIRECTORIES>
+    $<TARGET_PROPERTY:echo_settings,INTERFACE_INCLUDE_DIRECTORIES>
+)
+target_link_libraries(echo_usb_looks PRIVATE echo_options)
+target_compile_definitions(echo_usb_looks PRIVATE ECHO_VISUAL_SERVICE)
+target_compile_options(echo_usb_looks PRIVATE
+    -Os -flto -ffat-lto-objects)
 add_executable(echo_usb_overlay
+    $<TARGET_OBJECTS:echo_usb_looks>
     overlay/usb_overlay.c
     ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
@@ -579,6 +600,7 @@ add_executable(echo_usb_overlay
     logic/slot_copy.c
     logic/updater_install.c
     board/usb_dac_session.c
+    board/usb_dac_stage.c
     board/time_file_take.c
     board/usb_figure.c
     logic/fat_delete.c
@@ -589,38 +611,39 @@ add_executable(echo_usb_overlay
 )
 set_source_files_properties(board/usb_card.c board/usb_port.c
     ${PROJECT_SOURCE_DIR}/src/gfx/text_style.c PROPERTIES COMPILE_OPTIONS -Os)
+set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
+    ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
+    ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
+    ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
+    ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
+    ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
+    ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
+    board/fifo_words.c
+    board/profiler_prepare.c
+    board/time_file_take.c
+    board/trial_module.c
+    board/trial_record.c
+    board/update.c
+    board/usb_card.c
+    board/usb_dac_session.c
+    board/usb_dac_stage.c
+    board/usb_port.c
+    board/usb_session.c
+    logic/fat_delete.c
+    logic/rtc_registers.c
+    logic/slot_copy.c
+    logic/updater_install.c
+    PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
 if(NOT ECHO_RELEASE)
     target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c)
-    set_source_files_properties(
-        ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
-        ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
-        ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
-        ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
-        ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
-        ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
-        ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
-        board/fifo_words.c
-        board/profiler_prepare.c
-        board/time_file_take.c
-        board/trial_module.c
-        board/trial_record.c
-        board/update.c
-        board/usb_card.c
-        board/usb_dac_session.c
-        board/usb_port.c
-        board/usb_session.c
-        logic/fat_delete.c
-        logic/rtc_registers.c
-        logic/slot_copy.c
-        logic/updater_install.c
-        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
         ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
@@ -657,13 +680,10 @@ target_include_directories(echo_usb_overlay PRIVATE
     $<TARGET_PROPERTY:echo_settings,INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(echo_usb_overlay PRIVATE echo_device_logic echo_options gcc)
-if(NOT ECHO_RELEASE)
-    set(ECHO_USB_OVERLAY_LTO_OPTIONS -Oz -flto -flto-partition=one)
-else()
-    set(ECHO_USB_OVERLAY_LTO_OPTIONS -fno-lto)
-endif()
+set_source_files_properties(board/usb_dac_session.c PROPERTIES
+    COMPILE_DEFINITIONS ECHO_VISUAL_SERVICE)
 target_link_options(echo_usb_overlay PRIVATE
-    ${ECHO_USB_OVERLAY_LTO_OPTIONS}
+    -Oz -flto -flto-partition=one
     -T${ECHO_USB_OVERLAY_LINKER_SCRIPT}
     -Wl,--just-symbols=$<TARGET_FILE:echo_device>
     -Wl,--allow-multiple-definition
