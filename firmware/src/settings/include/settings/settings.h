@@ -307,6 +307,7 @@ typedef struct Settings {
     bool hide_back_hint : 1;
     bool manual_scan : 1;
     bool fine_volume : 1;
+    bool large_volume : 1;
     bool music_custom : 1;
     uint8_t stereo_width;
     uint8_t music_order[SETTINGS_MUSIC_ITEM_COUNT];

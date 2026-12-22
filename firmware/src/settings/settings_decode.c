@@ -258,6 +258,8 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
         read_home_shuffle(second[HOME_SHUFFLE_BYTE], settings);
     }
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
+    settings->large_volume =
+        !settings->fine_volume && (second[LONG_PRESS_BYTE] & LARGE_VOLUME_BIT) != 0;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
     settings->dac_screen_timeout = (second[SCREEN_TRANSITION_BYTE] & DAC_SCREEN_TIMEOUT_BIT) != 0;

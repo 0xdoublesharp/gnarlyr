@@ -180,6 +180,23 @@ static void side_keys_change_the_volume_in_menus_and_leave_the_list_alone(void)
     CHECK_EQUAL(0, app.status_bar.level);
 }
 
+static void side_keys_follow_the_chosen_volume_steps_in_menus(void)
+{
+    open_albums();
+    int volume = fake_hal_audio_volume();
+    app.settings.settings.large_volume = true;
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    app.settings.settings.large_volume = false;
+    app.settings.settings.fine_volume = true;
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+    CHECK(title_is("Albums"));
+}
+
 static void volume_down_acts_on_release_and_holding_repeats(void)
 {
     open_albums();
@@ -596,6 +613,7 @@ int main(void)
         TEST_CASE(a_saved_direction_wins_over_the_board_direction),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(side_keys_change_the_volume_in_menus_and_leave_the_list_alone),
+        TEST_CASE(side_keys_follow_the_chosen_volume_steps_in_menus),
         TEST_CASE(volume_down_acts_on_release_and_holding_repeats),
         TEST_CASE(volume_down_with_a_turn_still_goes_back_without_changing_the_volume),
         TEST_CASE(lists_go_from_the_first_row_to_back_to_the_last_row),

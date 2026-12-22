@@ -865,7 +865,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_COVER_FLOW_DIRECTION,
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
-                                    STR_FINE_VOLUME,
+                                    STR_VOLUME_STEPS,
                                     STR_STEREO_WIDTH,
                                     STR_REVERSE_STEREO,
                                     STR_AUTO_SCAN,

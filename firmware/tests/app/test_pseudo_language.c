@@ -646,6 +646,7 @@ static void walk_settings_choices(void)
         {GROUP_SOUND, SOUND_REPLAY_GAIN_ROW, STR_REPLAY_GAIN},
         {GROUP_SOUND, 7, STR_DAC_FILTER},
         {GROUP_SOUND, 8, STR_CROSSFEED},
+        {GROUP_SOUND, 9, STR_VOLUME_STEPS},
         {GROUP_SOUND, 10, STR_STEREO_WIDTH},
         {GROUP_PLAYBACK, 0, STR_SHUFFLE},
         {GROUP_PLAYBACK, 1, STR_REPEAT},
@@ -701,10 +702,7 @@ static Settings saved_settings(void)
 
 static void walk_inline_settings(void)
 {
-    open_setting(GROUP_SOUND, 9);
-    toggle_on_menu(STR_SETTINGS_SOUND);
-    CHECK(saved_settings().fine_volume);
-    down(2);
+    open_setting(GROUP_SOUND, 11);
     toggle_on_menu(STR_SETTINGS_SOUND);
     CHECK(saved_settings().reverse_stereo);
 

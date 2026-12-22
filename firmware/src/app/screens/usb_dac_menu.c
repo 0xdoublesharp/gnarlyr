@@ -148,13 +148,19 @@ static UsbDacAction next_profile(UsbDacMenu *menu)
     return menu->settings.headphones == current ? USB_DAC_ACTION_NONE : USB_DAC_ACTION_HEADPHONES;
 }
 
+uint8_t usb_dac_menu_level(const AppDacSettings *settings, int steps, int ceiling)
+{
+    int level = settings->volume + (settings->large_volume ? 2 * steps : steps);
+    return (uint8_t)(level < 0 ? 0 : level > ceiling ? ceiling : level);
+}
+
 static UsbDacAction step_volume(UsbDacMenu *menu, int step)
 {
-    int level = menu->settings.volume + step;
-    if (level < 0 || level > HAL_AUDIO_VOLUME_MAX) {
+    uint8_t level = usb_dac_menu_level(&menu->settings, step, HAL_AUDIO_VOLUME_MAX);
+    if (level == menu->settings.volume) {
         return USB_DAC_ACTION_NONE;
     }
-    menu->settings.volume = (uint8_t)level;
+    menu->settings.volume = level;
     write_volume(menu);
     return USB_DAC_ACTION_VOLUME;
 }

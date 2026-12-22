@@ -21,6 +21,7 @@ enum {
     EXTENSION_FIELD = 38,
     EXTENSION_CHECKSUM_FIELD = 54,
     SECOND_FIELD = 58,
+    LONG_PRESS = 3,
     SECOND_SIZE = 16,
     SECOND_CHECKSUM_FIELD = 74,
     VOLUME_FIELD = 13,
@@ -1482,7 +1483,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK_EQUAL(0xE0, saved[EXTENSION_FIELD] & 0xE0);
     CHECK_EQUAL(0xA5, saved[EXTENSION_FIELD + 15]);
     CHECK_EQUAL(0x80, saved[SECOND_FIELD] & 0xE0);
-    CHECK_EQUAL(0xF8, saved[SECOND_FIELD + 1] & 0xF8);
+    CHECK_EQUAL(0xF0, saved[SECOND_FIELD + 1] & 0xF8);
     for (int offset = 3; offset < SECOND_SIZE; offset++) {
         CHECK_EQUAL(0x30 + offset, saved[SECOND_FIELD + offset]);
     }
@@ -1502,7 +1503,8 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(current.button_hints);
     CHECK(!current.covers_across);
     CHECK(!current.hide_wheel_feedback && !current.hide_back_hint && !current.reverse_stereo);
-    CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
+    CHECK(!current.manual_scan && !current.slow_wheel);
+    CHECK(!current.fine_volume && !current.large_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
     stored[SECOND_FIELD + 4] |= 0xE0;
@@ -1539,6 +1541,51 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled ? 0xC0 : 0, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
     }
+}
+
+static void check_volume_steps(const uint8_t *bytes, bool large, bool fine)
+{
+    Settings decoded;
+    CHECK(settings_decode(bytes, SETTINGS_FILE_SIZE, &decoded));
+    CHECK_EQUAL(large, decoded.large_volume);
+    CHECK_EQUAL(fine, decoded.fine_volume);
+    CHECK_EQUAL(LONG_PRESS, decoded.long_press_action);
+}
+
+static void volume_steps_round_trip_and_replace_the_saved_choice(void)
+{
+    static const bool CHOICES[][2] = {{true, false}, {false, false}, {true, false},
+                                      {false, true}, {true, false},  {false, false}};
+    Settings current = settings_defaults();
+    current.long_press_action = LONG_PRESS;
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    CHECK_EQUAL(LONG_PRESS, stored[SECOND_FIELD + 1]);
+    check_volume_steps(stored, false, false);
+    stored[SECOND_FIELD + 1] |= 0xF0;
+    rewrite_checksum(stored);
+    for (size_t index = 0; index < sizeof CHOICES / sizeof CHOICES[0]; index++) {
+        current.large_volume = CHOICES[index][0];
+        current.fine_volume = CHOICES[index][1];
+        uint8_t next[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, next);
+        CHECK_EQUAL(0xF0 | LONG_PRESS | (CHOICES[index][0] ? 8 : 0), next[SECOND_FIELD + 1]);
+        CHECK_EQUAL(CHOICES[index][1] ? 4 : 0, next[SECOND_FIELD + 4]);
+        check_volume_steps(next, CHOICES[index][0], CHOICES[index][1]);
+        memcpy(stored, next, sizeof stored);
+    }
+}
+
+static void a_file_with_both_volume_step_bits_reads_as_fine(void)
+{
+    Settings current = settings_defaults();
+    current.long_press_action = LONG_PRESS;
+    current.fine_volume = true;
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    stored[SECOND_FIELD + 1] |= 8;
+    rewrite_checksum(stored);
+    check_volume_steps(stored, false, true);
 }
 
 static void stereo_width_round_trips_without_disturbing_other_options(void)
@@ -2016,6 +2063,8 @@ int main(void)
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
+        TEST_CASE(volume_steps_round_trip_and_replace_the_saved_choice),
+        TEST_CASE(a_file_with_both_volume_step_bits_reads_as_fine),
         TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),
         TEST_CASE(reverse_stereo_defaults_off_and_round_trips_in_bit_seven_of_options),
         TEST_CASE(home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid),

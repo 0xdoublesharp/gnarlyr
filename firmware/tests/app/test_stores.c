@@ -345,7 +345,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     bytes[38] |= 0xE0;
     bytes[53] = 0xA5;
     bytes[58] |= 0xE0;
-    bytes[59] |= 0xF8;
+    bytes[59] |= 0xF0;
     bytes[61] = 0x77;
     bytes[73] = 0x99;
     hash_store(bytes + 54, hash_update(HASH_START, bytes, 54));
@@ -377,7 +377,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     CHECK_EQUAL(0xE0, saved[38] & 0xE0);
     CHECK_EQUAL(0xA5, saved[53]);
     CHECK_EQUAL(0xE0, saved[58] & 0xE0);
-    CHECK_EQUAL(0xF8, saved[59] & 0xF8);
+    CHECK_EQUAL(0xF0, saved[59] & 0xF8);
     CHECK_EQUAL(0x77, saved[61]);
     CHECK_EQUAL(0x99, saved[73]);
     const uint8_t *saved_buttons = fake_hal_internal_file_bytes(SETTINGS_BUTTONS_PATH, &size);

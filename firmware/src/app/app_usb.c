@@ -57,6 +57,7 @@ CORE_COLD AppDacSettings app_dac_settings(void)
                             .headphones = app.headphones.profiles.current,
                             .headphones_fixed = app.headphones.file.needs_reload,
                             .use_screen_timeout = settings->dac_screen_timeout,
+                            .large_volume = settings->large_volume,
 #if BOARD_INPUT_HAS_WHEEL
                             .buttons_wake = settings->buttons_wake,
                             .double_back = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] == 0,

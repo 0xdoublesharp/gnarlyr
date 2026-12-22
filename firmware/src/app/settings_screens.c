@@ -134,6 +134,14 @@ static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
                                            STR_STANDBY_HOURS_8};
 static const StringId GENRE_VIEW_OPTIONS[] = {STR_ALBUMS, STR_ARTISTS};
 static const StringId COVER_DIRECTION_OPTIONS[] = {STR_TOP_TO_BOTTOM, STR_LEFT_TO_RIGHT};
+enum {
+    VOLUME_STEPS_LARGE,
+    VOLUME_STEPS_NORMAL,
+    VOLUME_STEPS_FINE,
+    VOLUME_STEPS_COUNT
+};
+static const StringId VOLUME_STEPS_OPTIONS[VOLUME_STEPS_COUNT] = {
+    STR_SIZE_LARGE, STR_ABOUT_TAPS_NORMAL, STR_VOLUME_FINE};
 static const StringId TRANSITION_OPTIONS[] = {STR_OFF, STR_TRANSITION_FADE};
 static const StringId TRANSITION_LENGTH_OPTIONS[] = {
     STR_SECONDS_0_5, STR_SECONDS_1, STR_SECONDS_1_5, STR_SECONDS_2,
@@ -835,18 +843,22 @@ static bool standby_timeout_shown(const void *context)
     return settings_of(context)->standby_enabled;
 }
 
-static int current_fine_volume(const void *context)
+static int current_volume_steps(const void *context)
 {
-    return settings_of(context)->fine_volume;
+    const Settings *settings = settings_of(context);
+    return settings->large_volume  ? VOLUME_STEPS_LARGE
+           : settings->fine_volume ? VOLUME_STEPS_FINE
+                                   : VOLUME_STEPS_NORMAL;
 }
 
-static void choose_fine_volume(void *context, int index)
+static void choose_volume_steps(void *context, int index)
 {
     SettingsContext *settings = context;
     Settings next;
     settings_action_candidate(settings, &next);
-    next.fine_volume = index != 0;
-    if (settings_action_publish(settings, &next) && index == 0) {
+    next.fine_volume = index == VOLUME_STEPS_FINE;
+    next.large_volume = index == VOLUME_STEPS_LARGE;
+    if (settings_action_publish(settings, &next) && !next.fine_volume) {
         player_set_volume(settings->player, PLAYER_OUTPUT_WIRED, next.volume);
     }
 }
@@ -1083,11 +1095,11 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                          .field = SETTING_BOOL(covers_across),
                                          .option_count = 2,
                                          .options = COVER_DIRECTION_OPTIONS},
-    [SETTINGS_FINE_VOLUME_CHOICE] = {.title = STR_FINE_VOLUME,
-                                     .option_count = 2,
-                                     .options = OFF_ON_OPTIONS,
-                                     .current = current_fine_volume,
-                                     .choose = choose_fine_volume},
+    [SETTINGS_VOLUME_STEPS_CHOICE] = {.title = STR_VOLUME_STEPS,
+                                      .option_count = VOLUME_STEPS_COUNT,
+                                      .options = VOLUME_STEPS_OPTIONS,
+                                      .current = current_volume_steps,
+                                      .choose = choose_volume_steps},
     [SETTINGS_AUTO_SCAN_CHOICE] = {.title = STR_AUTO_SCAN,
                                    .option_count = 2,
                                    .options = OFF_ON_OPTIONS,
@@ -1409,7 +1421,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_CLIPPING_ITEM] = CHOICE_PREVENT_CLIPPING,
     CHOICE_DAC_FILTER,
     CHOICE_CROSSFEED,
-    [SETTINGS_FINE_VOLUME_ITEM] = SETTINGS_FINE_VOLUME_CHOICE,
+    [SETTINGS_VOLUME_STEPS_ITEM] = SETTINGS_VOLUME_STEPS_CHOICE,
     [SETTINGS_STEREO_WIDTH_ITEM] = SETTINGS_STEREO_WIDTH_CHOICE,
     [SETTINGS_REVERSE_STEREO_ITEM] = SETTINGS_REVERSE_STEREO_CHOICE,
     [SETTINGS_PLAYBACK_FIRST] = CHOICE_SHUFFLE,

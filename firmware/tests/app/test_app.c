@@ -82,7 +82,7 @@ enum {
     SETTINGS_LIBRARY_GROUP = 7,
     LIBRARY_GENRE_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_GENRE_VIEW_ITEM,
     LIBRARY_SCAN_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_AUTO_SCAN_ITEM,
-    SETTINGS_FINE_VOLUME_INDEX = 9,
+    SETTINGS_VOLUME_STEPS_INDEX = 9,
     SETTINGS_SHUFFLE_INDEX = 16,
     DIAGNOSTICS_FRAME_TIME_INDEX = 0,
     DIAGNOSTICS_PLAYER_INDEX = 1,
@@ -778,6 +778,7 @@ static void an_artist_leads_to_their_albums(void)
 static void play_first_album_track(void);
 static void open_setting(int index);
 static void choose_orientation(Orientation orientation);
+static void headset(HalHeadsetCommand command);
 static void portrait_down(int times);
 static void chord_tap(Key volume);
 static bool toast_is(const char *expected);
@@ -1882,7 +1883,7 @@ static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
     tap(KEY_PLAY);
     move_up(rows_from_the_end);
     tap(KEY_PLAY);
-    if (title_is("Genre view")) {
+    if (title_is("Genre view") || title_is("Volume steps")) {
         move_down(1);
         tap(KEY_PLAY);
     }
@@ -1901,23 +1902,60 @@ static void fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now(voi
     CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_SCAN_ROWS_UP).manual_scan);
 }
 
-static void turning_fine_volume_off_rounds_to_a_whole_level(void)
+static void choose_volume_steps(int rows)
+{
+    open_setting(SETTINGS_VOLUME_STEPS_INDEX);
+    CHECK(title_is("Volume steps"));
+    if (rows < 0) {
+        move_up(-rows);
+    } else {
+        move_down(rows);
+    }
+    tap(KEY_PLAY);
+}
+
+static void leaving_fine_volume_rounds_to_a_whole_level(int rows)
 {
     start_app_with_library();
-    open_setting(SETTINGS_FINE_VOLUME_INDEX);
+    choose_volume_steps(1);
     restart_app();
     play_first_album_track();
     int volume = fake_hal_audio_volume();
     tap(KEY_VOLUME_UP);
     CHECK(fake_hal_volume_half());
     hold_back();
-    open_setting(SETTINGS_FINE_VOLUME_INDEX);
+    choose_volume_steps(rows);
     Settings saved;
     CHECK(saved_settings(&saved));
     CHECK(!saved.fine_volume);
+    CHECK_EQUAL(rows == -2, saved.large_volume);
     CHECK_EQUAL(volume, saved.volume);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     CHECK(!fake_hal_volume_half());
+}
+
+static void turning_fine_volume_off_rounds_to_a_whole_level(void)
+{
+    leaving_fine_volume_rounds_to_a_whole_level(-1);
+    leaving_fine_volume_rounds_to_a_whole_level(-2);
+}
+
+static void large_volume_steps_change_two_levels_with_the_screen_on_or_off(void)
+{
+    start_app_with_library();
+    choose_volume_steps(-1);
+    restart_app();
+    play_first_album_track();
+    int volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    headset(HAL_HEADSET_VOLUME_UP);
+    CHECK_EQUAL(volume + 4, fake_hal_audio_volume());
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    CHECK(app_dac_settings().large_volume);
 }
 
 static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
@@ -5367,8 +5405,6 @@ static void power_rocker_skips_while_locked_without_a_power_tap(void)
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     hold_play_and_power();
 }
-
-static void headset(HalHeadsetCommand command);
 
 static void check_paused_on(const char *path)
 {
@@ -12410,6 +12446,7 @@ int main(void)
         TEST_CASE(settings_choose_shuffle_and_repeat),
         TEST_CASE(fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now),
         TEST_CASE(turning_fine_volume_off_rounds_to_a_whole_level),
+        TEST_CASE(large_volume_steps_change_two_levels_with_the_screen_on_or_off),
         TEST_CASE(genre_view_artists_is_saved_and_browses_through_a_compilation),
         TEST_CASE(transitions_toggle_inline_and_show_length_only_when_enabled),
         TEST_CASE(normalization_choices_apply_and_survive_restart),

@@ -800,6 +800,11 @@ static void change_volume(uint8_t level)
         show_info();
     }
 }
+
+static void adjust_volume(int steps)
+{
+    change_volume(usb_dac_menu_level(&settings, steps, sink.headphones.ceiling));
+}
 #endif
 
 static void step_volume(int step, uint32_t now_ms)
@@ -807,19 +812,17 @@ static void step_volume(int step, uint32_t now_ms)
     if (step == 0) {
         return;
     }
-    int level = shared->dac_volume + step;
-    if ((unsigned)level > HAL_AUDIO_VOLUME_MAX) {
-        port->hid.volume_step = 0;
 #if BOARD_INPUT_HAS_WHEEL
-    } else {
-        (void)now_ms;
-        change_volume((uint8_t)level);
-    }
+    (void)now_ms;
+    adjust_volume(step);
 #else
+    uint8_t level = usb_dac_menu_level(&settings, step, HAL_AUDIO_VOLUME_MAX);
+    if (level == settings.volume) {
+        port->hid.volume_step = 0;
     } else if (display.on && session.menu_open) {
         follow_menu(step > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, now_ms);
     } else {
-        set_volume((uint8_t)level);
+        set_volume(level);
         show_info();
     }
 #endif
@@ -1051,13 +1054,6 @@ static void turn_power(int count)
     }
 }
 
-static void adjust_volume(int detents)
-{
-    int level = shared->dac_volume + detents;
-    int ceiling = sink.headphones.ceiling;
-    change_volume((uint8_t)(level < 0 ? 0 : level > ceiling ? ceiling : level));
-}
-
 static void follow_wheel(HalWheelEvent wheel)
 {
     if (!display.on || wheel.detents == 0) {
@@ -1272,6 +1268,7 @@ static void start_session(void)
         shared->dac_volume = (uint8_t)SETTINGS_DEFAULT_DAC_VOLUME;
     }
     shared->dac_volume = headphone_audio_limit(hal_audio_headphones(), shared->dac_volume);
+    settings.volume = shared->dac_volume;
     hal_audio_set_volume(shared->dac_volume);
 #ifdef ECHO_DEBUG_LOOP
     dac_test_ms = 0;
