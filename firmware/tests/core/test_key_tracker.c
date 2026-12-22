@@ -67,6 +67,21 @@ static void a_resumed_hold_gives_only_its_long_press(void)
     CHECK_EQUAL(KEY_GESTURE_PRESS, next_gesture(&tracker, KEY_POWER));
 }
 
+static void a_chorded_key_ignores_its_own_long_press_time(void)
+{
+    KeyTracker tracker = make_tracker();
+    tracker.config.long_press_ms[KEY_VOLUME_UP] = 400;
+    key_tracker_set_behavior(&tracker, KEY_VOLUME_UP, KEY_BEHAVIOR_TAP_HOLD_REPEAT);
+    key_tracker_chord_down(&tracker, KEY_VOLUME_UP, 1000, KEY_CHORD_MENU);
+    key_tracker_update(&tracker, 1599);
+    KeyEvent event;
+    while (key_tracker_next_event(&tracker, &event)) {
+        CHECK(event.gesture != KEY_GESTURE_LONG_PRESS);
+    }
+    key_tracker_update(&tracker, 1600);
+    CHECK_EQUAL(KEY_GESTURE_LONG_PRESS, next_gesture(&tracker, KEY_VOLUME_UP));
+}
+
 static void holding_past_threshold_emits_one_long_press(void)
 {
     KeyTracker tracker = make_tracker();
@@ -521,6 +536,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_key_with_its_own_long_press_time_waits_for_it),
+        TEST_CASE(a_chorded_key_ignores_its_own_long_press_time),
         TEST_CASE(a_resumed_hold_gives_only_its_long_press),
         TEST_CASE(a_release_before_its_own_long_press_time_is_a_tap),
         TEST_CASE(keys_without_their_own_time_use_the_shared_one),

@@ -18,7 +18,6 @@ enum {
     FOCUS_BAR = 2,
     CHEVRON_WIDTH = 8,
     CHEVRON_LARGE_WIDTH = 10,
-    WIDE_PORTRAIT = 240,
     LARGE_TEXT = 2
 };
 static const char SECTION_LABELS[][2] = {"#", "A", "B", "C", "D", "E", "F", "G", "H", "I",
@@ -60,14 +59,13 @@ static int row_padding(const ListView *view)
 
 static bool details_below(const ListView *view)
 {
-    return (BOARD_DISPLAY_HEIGHT < WIDE_PORTRAIT || !view->model->wraps) &&
-           view->model->detail_below && theme_is_portrait(view->theme);
+    return (!LIST_VIEW_WIDE_PORTRAIT || !view->model->wraps) && view->model->detail_below &&
+           theme_is_portrait(view->theme);
 }
 
 static bool one_line_page(const ListView *view)
 {
-    return BOARD_DISPLAY_HEIGHT >= WIDE_PORTRAIT && view->model->detail_below &&
-           theme_is_portrait(view->theme);
+    return LIST_VIEW_WIDE_PORTRAIT && view->model->detail_below && theme_is_portrait(view->theme);
 }
 
 static ListRowRole role_of(const ListView *view, int index)
@@ -116,7 +114,7 @@ static int lines_needed(const ListView *view, int index, int room)
     }
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
-        bool small = BOARD_DISPLAY_HEIGHT >= WIDE_PORTRAIT && theme_is_portrait(theme);
+        bool small = LIST_VIEW_WIDE_PORTRAIT && theme_is_portrait(theme);
         width += theme->metrics.detail_gap +
                  text_width(small ? theme->fonts.small : theme->fonts.body, detail);
     }

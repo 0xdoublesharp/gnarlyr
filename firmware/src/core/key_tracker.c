@@ -25,7 +25,9 @@ static bool repeats_after_hold(const KeyTracker *tracker, Key key)
 static uint32_t long_press_ms(const KeyTracker *tracker, Key key)
 {
     uint32_t own = tracker->config.long_press_ms[key];
-    return own != 0 ? own : tracker->config.timing.long_press_ms;
+    return own != 0 && tracker->states[key].chord == KEY_CHORD_NONE
+               ? own
+               : tracker->config.timing.long_press_ms;
 }
 
 static bool long_press_due(const KeyTracker *tracker, Key key, uint32_t now_ms)

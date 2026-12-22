@@ -171,25 +171,11 @@ static bool playback_keys(void)
     return !app.display_on || app_top_screen() == &app.screens.now_playing.screen;
 }
 
-#if BOARD_INPUT_HAS_WHEEL
-static bool hold_skips(Key key)
-{
-    return key <= KEY_VOLUME_DOWN && playback_keys() &&
-           app.settings.settings.button_actions[2 * key + 1] == BUTTON_ACTION_DEFAULT;
-}
-#endif
-
 static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
 {
     if (scrub_swallows(key, pressed, time_ms)) {
         return;
     }
-#if BOARD_INPUT_HAS_WHEEL
-    if (pressed && key <= KEY_VOLUME_DOWN) {
-        app.keys.config.long_press_ms[key] =
-            chord == KEY_CHORD_NONE && hold_skips(key) ? SIDE_HOLD_MS : 0;
-    }
-#endif
     if (!pressed) {
         key_tracker_key_up(&app.keys, key, time_ms);
     } else if (chord != KEY_CHORD_NONE) {
@@ -460,6 +446,7 @@ static bool seek_action(ButtonAction action)
 void app_use_screen_key_behaviors(void)
 {
     bool chords = chord_screen();
+    app.chord.allowed = !app.charging && chords;
     bool playback = !app.display_on || app_top_screen()->hold_volume_keys;
     const uint8_t *actions = app.settings.settings.button_actions;
     for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
@@ -472,11 +459,15 @@ void app_use_screen_key_behaviors(void)
         bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);
 #if BOARD_INPUT_HAS_WHEEL
-        repeats |= hold_skips(key);
+        bool skips =
+            rocker && app.chord.allowed && playback && actions[tap + 1] == BUTTON_ACTION_DEFAULT;
+        app.keys.config.long_press_ms[key] = skips ? SIDE_HOLD_MS : 0;
+        repeats |= skips;
         if (app.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
             key == rocker_key(KEY_VOLUME_DOWN,
                               rocker_volume_swapped_in(app.settings.settings.orientation))) {
-            behavior = KEY_BEHAVIOR_TAP_HOLD_REPEAT;
+            behavior = skips ? KEY_BEHAVIOR_HOLD_AT_RELEASE : KEY_BEHAVIOR_TAP_HOLD_REPEAT;
+            repeats &= !skips;
         }
 #endif
         key_tracker_set_behavior(&app.keys, key,
@@ -484,7 +475,6 @@ void app_use_screen_key_behaviors(void)
     }
     key_tracker_follow_behavior(&app.keys, KEY_PLAY);
     key_tracker_follow_behavior(&app.keys, KEY_MENU);
-    app.chord.allowed = !app.charging && chords;
 #if BOARD_INPUT_HAS_WHEEL
     drain_wheel();
 #endif
@@ -740,7 +730,7 @@ bool app_next_input_event(KeyEvent *event)
 static void skip_on_hold(KeyEvent *event)
 {
     if (event->gesture == KEY_GESTURE_LONG_PRESS && event->chord == KEY_CHORD_NONE &&
-        app.player.has_track && hold_skips(event->key)) {
+        app.player.has_track && app.keys.config.long_press_ms[event->key] == SIDE_HOLD_MS) {
         event->chord = KEY_CHORD_PLAY;
         key_tracker_cancel(&app.keys, event->key);
     }
@@ -862,11 +852,6 @@ void app_dispatch_key_events(uint32_t now_ms)
         } else if (!event.chord && !from_wheel() &&
                    (configured_menu_hold(event) || mapped_playback(event, now_ms))) {
             continue;
-#if BOARD_INPUT_HAS_WHEEL
-        } else if (outcome.background && event.chord == KEY_CHORD_PLAY &&
-                   app_top_screen() == &app.screens.now_playing.screen) {
-            dispatch_to_screen(event, now_ms);
-#endif
         } else if (outcome.background) {
             run_player_command(now_playing_command_for(event));
 #if BOARD_INPUT_HAS_WHEEL
