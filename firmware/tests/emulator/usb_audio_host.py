@@ -39,6 +39,7 @@ class UsbAudioHost:
         self.bus_started = False
         self.in_due = {}
         self.vary_levels = False
+        self.signal = None
         self.global_out_nak = False
         self.incomp_iso_out = False
         self.incomp_iso_in = False
@@ -214,6 +215,8 @@ class UsbAudioHost:
                 shift = (self.sequence // (self.rate // 8)) % 5
                 left >>= shift
                 right = (0x654321FE - self.sequence) >> (4 - shift)
+            if self.signal is not None:
+                left, right = self.signal(self.sequence)
             self.sequence += 1
             for word in (left, right):
                 sample = word.to_bytes(4, "little")[4 - self.width:]

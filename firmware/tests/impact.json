@@ -49,7 +49,8 @@
     "quick": {
       "tests": [],
       "scenarios": [
-        "test_28_usb_audio"
+        "test_28_usb_audio",
+        "test_47_dac_looks"
       ]
     }
   },
@@ -1078,6 +1079,60 @@
     "full": false
   },
   {
+    "glob": "firmware/src/app/screens/usb_dac*",
+    "tests": [
+      "test_usb_dac_*",
+      "test_usb_screen"
+    ],
+    "scenarios": [
+      "test_28_usb_audio",
+      "test_47_dac_looks"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/usb_figures.*",
+    "tests": [
+      "test_usb_dac_looks"
+    ],
+    "scenarios": [
+      "test_47_dac_looks"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/figure_outlines.h",
+    "tests": [
+      "test_usb_dac_looks"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/meter_ballistics.*",
+    "tests": [
+      "test_meter_now_playing",
+      "test_usb_dac_looks"
+    ],
+    "scenarios": [
+      "test_22_meter_styles",
+      "test_47_dac_looks"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/scope_trace.*",
+    "tests": [
+      "test_scope_now_playing",
+      "test_usb_dac_looks"
+    ],
+    "scenarios": [
+      "test_46_audio_scope",
+      "test_47_dac_looks"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/src/app/modules/stage_module.c",
     "tests": [
       "test_meter_now_playing",
@@ -2015,6 +2070,14 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/scenarios/test_47_dac_looks.py",
+    "tests": [],
+    "scenarios": [
+      "test_47_dac_looks"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_snapshot_parity.py",
     "tests": [
       "emulator_snapshot_parity_native_*",
@@ -2107,7 +2170,8 @@
     "glob": "firmware/tests/emulator/usb_audio_host.py",
     "tests": [],
     "scenarios": [
-      "test_28_usb_audio"
+      "test_28_usb_audio",
+      "test_47_dac_looks"
     ],
     "full": false
   },
