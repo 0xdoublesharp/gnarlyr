@@ -3,8 +3,9 @@ from pathlib import Path
 
 from identity import IDENTITY
 
-SAVE_FILES = ("settings.bin", "session.bin", "favorites.bin")
 SAVE_FILE_SIZE = 4096
+SAVE_FILES = {"settings.bin": SAVE_FILE_SIZE, "session.bin": SAVE_FILE_SIZE,
+              "favorites.bin": SAVE_FILE_SIZE, "bookmarks.bin": 2 * SAVE_FILE_SIZE}
 LIBRARY_FILE = "library.db"
 LIBRARY_FILE_SIZE = 4 * 1024 * 1024
 
@@ -17,8 +18,8 @@ def prepare_file(path, size):
 
 def prepare(folder):
     folder.mkdir(parents=True, exist_ok=True)
-    for name in SAVE_FILES:
-        prepare_file(folder / name, SAVE_FILE_SIZE)
+    for name, size in SAVE_FILES.items():
+        prepare_file(folder / name, size)
     prepare_file(folder / LIBRARY_FILE, LIBRARY_FILE_SIZE)
 
 

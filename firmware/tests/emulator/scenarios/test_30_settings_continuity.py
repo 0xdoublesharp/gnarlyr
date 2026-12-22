@@ -27,6 +27,7 @@ OLDER_BUILD = "1.0.0-aaaa1111"
 SAVED_STATE = (("listen-names.bin", 2097152), ("track_keys.bin", 1573888), ("listens.bin", 263168),
                ("order.bin", 263168), ("mixes.bin", 6144), ("session.bin", 4096),
                ("bookmarks.bin", 4096), ("mix00a.bin", 16384), ("mix01a.bin", 16384))
+GROWN = {"bookmarks.bin": 8192}
 LIBRARY_MIB = 2000
 LIBRARY_SHARE = 0.8
 TRACK_MIB = 6
@@ -104,6 +105,11 @@ class PlayerImageTest(PlayerImageHarness):
 
     def read(self, session, path):
         return session.fat().read(f"{FOLDER}/{path}")
+
+    def assert_kept(self, session, name, data):
+        found = self.read(session, name)
+        self.assertEqual(GROWN.get(name, len(data)), len(found))
+        self.assertEqual(data, found[:len(data)])
 
     def custom_settings(self, version=1):
         settings = bytearray(self.saved_settings(0, 15, 1))
@@ -207,7 +213,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
         for name, data in state:
             self.assertEqual(data, self.read(session, "backup/1/" + name))
-            self.assertEqual(data, self.read(session, name))
+            self.assert_kept(session, name, data)
         self.assert_list(session, [OLDER_BUILD, ""], 0)
         self.assertEqual(mark(build_of(self.image)), self.read(session, "continuity.bin"))
 
@@ -227,7 +233,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_figure_stopped(session, watch)
         self.assert_healthy(session)
         for name, data in state:
-            self.assertEqual(data, self.read(session, name))
+            self.assert_kept(session, name, data)
         self.assertEqual(mark(build_of(self.image)), self.read(session, "continuity.bin"))
 
     def test_the_turning_figure_adds_little_to_the_time_settings_take_to_save(self):

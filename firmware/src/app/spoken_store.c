@@ -1,7 +1,7 @@
 #include "spoken_store.h"
 
 #include "core/seam.h"
-#include "hal/storage.h"
+#include "store_copies.h"
 
 const char SPOKEN_STORE_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/bookmarks.bin";
 
@@ -20,11 +20,10 @@ CORE_COLD void spoken_store_load(SpokenStore *store, const Library *library)
     store->retry = false;
     store->last_put_ms = 0;
     store->last_save_ms = 0;
+    bookmarks_clear(&store->bookmarks);
     StoreLoad load = spoken_store_read(&store->bookmarks);
     store->unread = store_blocking(load);
-    if (load != STORE_READY) {
-        bookmarks_clear(&store->bookmarks);
-    }
+    store->first_damaged = load == STORE_CORRUPT;
 }
 
 static void save(SpokenStore *store, uint32_t now_ms)
@@ -33,7 +32,8 @@ static void save(SpokenStore *store, uint32_t now_ms)
     store->dirty = false;
     if (!store->unread) {
         uint32_t length = bookmarks_encode(&store->bookmarks, bytes);
-        store->dirty = !hal_file_write(SPOKEN_STORE_PATH, bytes, length);
+        StoreCopies copies = {SPOKEN_STORE_PATH, SPOKEN_SECOND_COPY, store->first_damaged};
+        store->dirty = !store_copies_write(copies, bytes, length);
     }
     store->retry = store->dirty;
     store->last_save_ms = now_ms;

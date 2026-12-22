@@ -1,7 +1,7 @@
 #include "favorites_store.h"
 
 #include "core/i18n.h"
-#include "hal/storage.h"
+#include "store_copies.h"
 
 const char FAVORITES_STORE_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/favorites.bin";
 
@@ -9,11 +9,10 @@ void favorites_store_load(FavoritesStore *store, const Library *library)
 {
     store->library = library;
     store->revision++;
+    favorites_clear(&store->favorites);
     StoreLoad load = favorites_store_read(&store->favorites);
     store->unread = store_blocking(load);
-    if (load != STORE_READY) {
-        favorites_clear(&store->favorites);
-    }
+    store->first_damaged = load == STORE_CORRUPT;
 }
 
 bool favorites_store_contains_album(const FavoritesStore *store, uint16_t album)
@@ -28,7 +27,8 @@ static bool save(const FavoritesStore *store)
     }
     uint8_t bytes[FAVORITES_FILE_CAPACITY];
     uint32_t length = favorites_encode(&store->favorites, bytes);
-    return hal_file_write(FAVORITES_STORE_PATH, bytes, length);
+    StoreCopies copies = {FAVORITES_STORE_PATH, FAVORITES_SECOND_COPY, store->first_damaged};
+    return store_copies_write(copies, bytes, length);
 }
 
 FavoriteResult favorites_store_toggle_album(FavoritesStore *store, uint16_t album)
