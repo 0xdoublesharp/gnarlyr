@@ -312,7 +312,14 @@ static void a_long_hold_never_shows_an_empty_cover(void)
     big_library_close(&big);
 }
 
-static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
+static void settle_flow(uint32_t now_ms)
+{
+    for (int frame = 0; frame < 60; frame++) {
+        screen->update(screen->context, now_ms + (uint32_t)frame * 16);
+    }
+}
+
+static void start_flow_on_art(void)
 {
     Library *library = fixture_library_open(&fixture);
     start_flow(library);
@@ -324,6 +331,11 @@ static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
     CHECK(cover_flow_order_find(library, flow.order, 0, &position));
     flow.target = flow.first + (int)position;
     screen->enter(screen->context, 0);
+}
+
+static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
+{
+    start_flow_on_art();
     flow.position = (flow.target + 1) * COVER_FLOW_ONE;
     Image image;
     uint32_t now = 0;
@@ -333,6 +345,24 @@ static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
         screen->update(screen->context, now);
     }
     CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+}
+
+static void a_slow_card_spreads_the_large_cover_over_updates(void)
+{
+    start_flow_on_art();
+    fake_hal_set_microseconds_per_read(12000);
+    Image image;
+    uint32_t updates = 0;
+    do {
+        updates++;
+        screen->update(screen->context, updates * 16);
+    } while (updates < 20 && cover_cache_full(&covers, 0, &image) == COVER_EMPTY);
+    CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+    CHECK(updates > 1);
+    CHECK(!flow.screen.rests);
+    fake_hal_set_microseconds_per_read(0);
+    settle_flow(200);
+    CHECK(flow.screen.rests);
 }
 
 static void a_settled_flow_asks_for_one_last_frame_and_rests(void)
@@ -447,13 +477,6 @@ static void start_strip(uint32_t artist)
     config.artist_keys = strip_keys;
     screen = cover_flow_screen_init(&flow, config);
     open_artist(library, artist, 0);
-}
-
-static void settle_flow(uint32_t now_ms)
-{
-    for (int frame = 0; frame < 60; frame++) {
-        screen->update(screen->context, now_ms + (uint32_t)frame * 16);
-    }
 }
 
 static void an_artist_strip_shows_their_albums_by_year_with_title_and_year(void)
@@ -786,6 +809,7 @@ int main(void)
         TEST_CASE(steady_scrolling_shows_every_cover_as_itself),
         TEST_CASE(a_long_hold_never_shows_an_empty_cover),
         TEST_CASE(the_chosen_cover_is_sharp_on_the_frame_the_flow_stops),
+        TEST_CASE(a_slow_card_spreads_the_large_cover_over_updates),
         TEST_CASE(a_settled_flow_asks_for_one_last_frame_and_rests),
         TEST_CASE(hold_timing_survives_the_millisecond_clock_wrapping),
         TEST_CASE(the_letter_badge_is_visible_then_expires_in_every_screen_layout),

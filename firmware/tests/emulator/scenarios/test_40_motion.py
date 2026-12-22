@@ -23,9 +23,16 @@ SLIDE_STEP_MAX_PX = 80
 FLING_MS = 2500
 COVER_FLOW_HOLD_MS = 1500
 COVER_FLOW_START_FRAMES = 3
-COVER_FLOW_STEPS = 4
-COVER_FLOW_STEP_MS = 800
+COVER_FLOW_STEPS = 12
+COVER_FLOW_STEP_MS = 80
+COVER_FLOW_FRAME_MS = 33
 COVER_FLOW_ONE = 256
+COVER_FLOW_IN_VIEW = 5 * COVER_FLOW_ONE // 2
+COVER_SLOTS = 7
+COVER_SLOT_HEADER = 8
+COVER_SLOT_BYTES = COVER_SLOT_HEADER + 56 * 56 * 2
+COVER_STATE_EMPTY = 0
+COVER_STATES_DRAWN = (1, 3)
 LIBRARY_READS = ("library_read_album", "library_read_group", "library_read_string")
 COVER_FLOW_HELD_READS = 900
 SONG_LIST_HELD_READS = 300
@@ -152,6 +159,45 @@ class MotionWatch:
     def since(self, start_ms, end_ms=None):
         return [frame for frame in self.frames if frame["start_us"] >= start_ms * 1000 and
                 (end_ms is None or frame["start_us"] <= end_ms * 1000)]
+
+
+class CoverWatch:
+    def __init__(self, machine):
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R3
+        self.machine = machine
+        self.reg = {"r0": UC_ARM_REG_R0, "r1": UC_ARM_REG_R1, "r3": UC_ARM_REG_R3}
+        self.slots = None
+        self.reads = []
+        self.frames = []
+        machine.hook_symbol("cover_cache_read", self.read)
+        machine.hook_symbol("cover_flow_draw_order", self.drawn)
+
+    def value(self, name):
+        return self.machine.reg(self.reg[name])
+
+    def read(self):
+        cache, pixels = self.value("r0"), self.value("r3")
+        self.slots = cache + (pixels - COVER_SLOT_HEADER - cache) % COVER_SLOT_BYTES
+        self.reads.append(self.machine.milliseconds())
+
+    def slot(self, position):
+        address = self.slots + position % COVER_SLOTS * COVER_SLOT_BYTES
+        return struct.unpack("<iHBB", self.machine.read_memory(address, COVER_SLOT_HEADER))
+
+    def drawn(self):
+        position, count = self.value("r0"), self.value("r1")
+        position -= (1 << 32) if position >= 1 << 31 else 0
+        if self.slots is None or (self.frames and self.frames[-1]["raw"] == position):
+            return
+        center = (position + COVER_FLOW_ONE // 2) // COVER_FLOW_ONE
+        visible = [album for album in range(max(center - 3, 1), min(center + 4, count))
+                   if abs(album * COVER_FLOW_ONE - position) < COVER_FLOW_IN_VIEW]
+        held = {album: self.slot(album) for album in visible}
+        self.frames.append({"ms": self.machine.milliseconds(), "raw": position,
+                            "position": position / COVER_FLOW_ONE,
+                            "strange": sum(slot[0] != album or slot[2] not in COVER_STATES_DRAWN
+                                           for album, slot in held.items()),
+                            "empty": sum(slot[2] == COVER_STATE_EMPTY for slot in held.values())})
 
 
 def pixels_of(frame):
@@ -285,52 +331,48 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.settle(1500)
 
-    def watch_cover_reads(self, machine):
-        reads = []
-        machine.hook_symbol("cover_cache_read", lambda: reads.append(machine.microseconds()))
-        return reads
-
-    def reads_in_motion(self, watch, reads):
-        frames = [frame for frame in watch.frames if isinstance(frame["offset"], int)]
-        moving = []
-        for stamp in reads:
-            before = [frame["offset"] for frame in frames if frame["start_us"] <= stamp][-1:]
-            after = [frame["offset"] for frame in frames if frame["start_us"] > stamp][:1]
-            if all(offset % COVER_FLOW_ONE != 0 for offset in before + after):
-                moving.append(stamp)
-        return moving
-
-    def test_cover_flow_steps_read_no_covers_until_they_settle(self):
+    def ready_cover_flow(self):
         rig, watch = self.motion_rig(covers=True)
-        machine = rig.machine
-        reads = self.watch_cover_reads(machine)
+        covers = CoverWatch(rig.machine)
         self.open_cover_flow(rig)
+        return rig, watch, covers
+
+    def shown_covers(self, covers, start):
+        shown = [frame for frame in covers.frames if frame["ms"] >= start]
+        self.assertGreater(len(shown), COVER_FLOW_STEPS)
+        return shown
+
+    def test_cover_flow_steps_show_every_cover_as_itself(self):
+        rig, watch, covers = self.ready_cover_flow()
+        machine = rig.machine
         start = machine.milliseconds()
-        for _ in range(COVER_FLOW_STEPS):
-            machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=100)
-            rig.run_for(COVER_FLOW_STEP_MS)
+        for step in range(COVER_FLOW_STEPS):
+            machine.press_key(KEY_NEXT, delay_ms=20 + step * COVER_FLOW_STEP_MS, hold_ms=45)
+        rig.run_for(COVER_FLOW_STEPS * COVER_FLOW_STEP_MS + 20)
         result = summary(watch.since(start), lambda frame: frame["offset"])
-        stepped = [stamp for stamp in reads if stamp >= start * 1000]
-        result["reads"] = stepped
+        shown = self.shown_covers(covers, start)
+        result["strange"] = [frame["strange"] for frame in shown]
         self.report("cover flow covers steps", result)
-        self.assertGreaterEqual(len(stepped), COVER_FLOW_STEPS, result)
-        self.assertEqual([], self.reads_in_motion(watch, stepped), result)
+        self.assertGreater(shown[-1]["position"] - shown[0]["position"], COVER_FLOW_STEPS - 2, result)
+        self.assertEqual(0, sum(result["strange"]), result)
+        self.assertLess(result["interval_mean_ms"], COVER_FLOW_FRAME_MS, result)
         self.assert_healthy(rig.session)
 
-    def test_cover_flow_held_with_covers_reads_no_covers_mid_motion(self):
-        rig, watch = self.motion_rig(covers=True)
+    def test_cover_flow_held_never_shows_an_empty_cover(self):
+        rig, watch, covers = self.ready_cover_flow()
         machine = rig.machine
-        reads = self.watch_cover_reads(machine)
-        self.open_cover_flow(rig)
         start = machine.milliseconds() + 20
         machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=COVER_FLOW_HOLD_MS)
         rig.run_for(COVER_FLOW_HOLD_MS + 1000)
         result = summary(watch.since(start, start + COVER_FLOW_HOLD_MS), lambda frame: frame["offset"])
         result["update_us"] = [stats[0] for stats in result["stats_us"]]
-        held = [stamp for stamp in reads if start * 1000 <= stamp <= (start + COVER_FLOW_HOLD_MS) * 1000]
-        result["reads"] = len(held)
+        shown = self.shown_covers(covers, start)
+        result["reads"] = len([stamp for stamp in covers.reads if stamp >= start])
         self.report("cover flow covers hold", result)
-        self.assertEqual([], self.reads_in_motion(watch, held), result)
+        self.assertGreater(shown[-1]["position"] - shown[0]["position"], 2 * COVER_FLOW_STEPS, result)
+        self.assertEqual(0, sum(frame["empty"] for frame in shown), result)
+        self.assertEqual(0, shown[-1]["strange"], result)
+        self.assertLessEqual(result["reads"], len(shown) + 1, result)
         self.assert_healthy(rig.session)
 
     def watch_library_reads(self, machine):

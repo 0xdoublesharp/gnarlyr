@@ -37,7 +37,8 @@ enum {
     VIEW_REACH = 2 * COVER_FLOW_ONE + COVER_FLOW_ONE / 2,
     COARSE_REACH = COVER_FLOW_ONE / 4,
     FULL_REACH = COVER_FLOW_ONE / 2,
-    QUIET_MS = 110
+    QUIET_MS = 110,
+    STILL_LOAD_US = 20000
 };
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
@@ -287,10 +288,11 @@ static bool load_target_full(CoverFlowScreen *flow)
     if (!quiet || far_from(flow, FULL_REACH) || is_random(flow, flow->target)) {
         return false;
     }
-    bool loaded = false;
-    while (cover_cache_step_full(flow->config.covers, album_of(flow, flow->target))) {
-        loaded = true;
-        if (!still) {
+    uint32_t started_us = hal_clock_microseconds();
+    bool loaded = cover_cache_step_full(flow->config.covers, album_of(flow, flow->target));
+    while (still && loaded &&
+           !deadline_elapsed(hal_clock_microseconds(), started_us, STILL_LOAD_US)) {
+        if (!cover_cache_step_full(flow->config.covers, album_of(flow, flow->target))) {
             break;
         }
     }
