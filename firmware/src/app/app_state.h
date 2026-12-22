@@ -245,6 +245,7 @@ bool app_fade_running(void);
 bool app_slide_running(void);
 void app_start_fade(Fade *fade, const FadeTiming *timings, bool wire);
 void app_capture_settings(void);
+void app_load_letters(Screen *screen);
 void app_render(FrameDrawer drawer, bool drawer_paints_everything);
 void app_compose_toast(void);
 void app_animate(bool visible);

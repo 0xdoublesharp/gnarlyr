@@ -282,12 +282,16 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_slide_at_rest_moves_at_the_full_clock_in_even_frames(self):
         rig, watch = self.motion_rig()
+        reads = []
+        rig.machine.hook_symbol("emmc_read", lambda: reads.append(rig.machine.milliseconds()))
         for key, name in (("play", "slide forward"), ("back", "slide back")):
             start = rig.press(key)
             frames = [frame for frame in watch.since(start) if isinstance(frame["offset"], int)]
             result = summary(frames, lambda frame: frame["offset"])
             self.report(name, result)
             self.assert_even_slide(result)
+            moving = range(result["now_ms"][1], result["now_ms"][-1])
+            self.assertEqual([], [stamp for stamp in reads if int(stamp) in moving], result)
         rig.settle(1000)
         self.assertEqual(SCREEN_MHZ * 1000000, rig.machine.pll_hz())
         self.assert_healthy(rig.session)

@@ -4,7 +4,8 @@
 #include <stdint.h>
 
 enum {
-    SLIDE_DURATION_MS = 240
+    SLIDE_DURATION_MS = 240,
+    SLIDE_TITLE_MS = SLIDE_DURATION_MS * 5 / 8
 };
 
 typedef enum SlideDirection {
