@@ -98,6 +98,7 @@ reconnect
 """
 
 CLOCKLESS_PLAYERS = ("DAP Neo",)
+REEL_PLAYERS = ("DAP Neo",)
 
 PLAYBOOK_PLAYBACK_SCRIPT = """\
 profile reset
@@ -849,9 +850,20 @@ def profile_top_functions(tool, build=None, elf_dir=None, top=6):
         return []
 
 
+def player_name(found):
+    return (found.get("usb") or {}).get("name") or ""
+
+
+def script_for_player(script_text, found):
+    if any(model in player_name(found) for model in REEL_PLAYERS):
+        return script_text.replace("style=Cassette\n", "style=Reel-to-reel\n")
+    return script_text
+
+
 def run_script_playbook(tool, script_text, build, max_underruns, timeout,
                         expect_card=False, elf_dir=None):
     found = wait_for_settled_luns(tool, expect_card=expect_card)
+    script_text = script_for_player(script_text, found)
     had_card = bool(found.get("usb") and found["usb"].get("card_volumes"))
     root = Path(found["volume"]) if found.get("volume") else tool.root()
     target_build = build or tool.read_report()[1]["values"].get("firmware.build") or "any"
@@ -951,7 +963,8 @@ def discover_folder_catalog(found):
     card_root = Path(card_volumes[0]["mount_point"])
     dirs = sorted(
         (p for p in card_root.iterdir()
-         if p.is_dir() and not p.name.startswith(".") and p.name != "System Volume Information"),
+         if p.is_dir() and not p.name.startswith(".") and p.name != "System Volume Information"
+         and _folder_has_audio(p)),
         key=lambda p: p.name.casefold(),
     )
     offset = 1 if internal_has_music else 0
@@ -1502,7 +1515,7 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
 
 
 def has_clock_chip(tool):
-    name = (wait_for_settled_luns(tool).get("usb") or {}).get("name") or ""
+    name = player_name(wait_for_settled_luns(tool))
     return not any(model in name for model in CLOCKLESS_PLAYERS)
 
 
