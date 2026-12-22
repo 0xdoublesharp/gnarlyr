@@ -824,6 +824,7 @@ static void stream_burst(UsbPort *port)
 
 CORE_SEAM bool usb_wait_for_host(UsbPort *port, uint32_t timeout_ms)
 {
+    usb_connect(&port->link);
     uint32_t start = hal_clock_milliseconds();
     while (!deadline_elapsed(hal_clock_milliseconds(), start, timeout_ms)) {
         if ((read_register(GINTSTS) & GINT_USB_RESET) != 0) {

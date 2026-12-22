@@ -141,6 +141,7 @@ TRAFFIC_MEASURE_MS = 2000
 STORAGE_MOTION_FRAME_MS = 400
 COLUMN_BANDS_LIMIT = 12
 DAC_PACKET_FRAMES = 48
+DAC_READY_MS = 700
 DAC_RATE = 48000
 DAC_MEASURE_MS = 2000
 USB_PROMPT_MS = 15000
@@ -719,7 +720,7 @@ class PlayerImageHarness(unittest.TestCase):
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: "usb_dac_session" in machine.reached,
                                      until_ms=machine.milliseconds() + 6000), "condition met")
-        machine.run(until_ms=machine.milliseconds() + 500)
+        machine.run(until_ms=machine.milliseconds() + DAC_READY_MS)
         return session, machine, machine.audio
 
     def overlay_address(self, machine, name):

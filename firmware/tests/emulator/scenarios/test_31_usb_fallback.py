@@ -39,6 +39,28 @@ class PlayerImageTest(PlayerImageHarness):
         machine.usb_connected = record_speed
         return session, speeds
 
+    def test_the_player_connects_again_once_the_session_can_answer(self):
+        session, _ = self.recorded_session()
+        machine = session.machine
+        machine.note("usb_wait_for_host")
+        ready = []
+        connected = machine.usb_connected
+
+        def record_readiness():
+            ready.append(machine.reached.get("usb_wait_for_host", 0))
+            connected()
+
+        machine.usb_connected = record_readiness
+        session.run_to_first_frame()
+        host = UsbAudioHost(machine)
+        machine.vbus = True
+        self.assertEqual(self.serving(machine, 1), "condition met")
+        self.assertEqual(ready, [0, 1])
+        host.setup(0x80, 6, 0x0100, length=64)
+        machine.run(until_ms=machine.milliseconds() + SETTLE_MS)
+        self.assertEqual(len(host.responses), 1)
+        self.assert_healthy(session)
+
     def test_a_host_waiting_for_its_user_to_allow_the_player_keeps_high_speed(self):
         session, speeds = self.recorded_session()
         machine = session.machine

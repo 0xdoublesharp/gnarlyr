@@ -581,7 +581,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.press(machine, KEY_PREVIOUS)
         self.press(machine, KEY_PLAY)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("charger timeout, then menu connect", machine)
