@@ -702,6 +702,7 @@ static void hold_white_covers(void)
         memset(covers.halves[slot].pixels, 0xFF, sizeof covers.halves[slot].pixels);
     }
     flow.title[0] = '\0';
+    flow.title_cut = 0;
     flow.artist[0] = '\0';
 }
 
@@ -790,6 +791,7 @@ static Rect title_drawn(const char *title, int size)
     flow.artist[0] = '\0';
     flow.text_changed_ms = flow.now_ms;
     theme.hide_hints = true;
+    screen->update(screen->context, flow.now_ms);
     screen->draw(screen->context, &canvas);
     return ink_box(&canvas, text_column(&theme));
 }

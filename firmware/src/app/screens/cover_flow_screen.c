@@ -183,7 +183,7 @@ static void load_text(CoverFlowScreen *flow, uint16_t album_index)
     }
 }
 
-static void refresh_text(CoverFlowScreen *flow, bool force)
+static void load_center_text(CoverFlowScreen *flow, bool force)
 {
     int center = center_of(flow);
     if (flow->count == 0 || (!force && center == flow->text_position)) {
@@ -199,6 +199,35 @@ static void refresh_text(CoverFlowScreen *flow, bool force)
     }
     flow->text_position = center;
     flow->text_changed_ms = flow->now_ms;
+}
+
+static const CoverHeroLayout *hero_layout(const CoverFlowScreen *flow)
+{
+    const Theme *theme = flow->config.theme;
+    int place = theme_is_portrait(theme) ? theme->covers_across : COVER_HERO_BESIDE;
+    return &BOARD_COVER_LAYOUT.cover_hero[place];
+}
+
+static uint8_t title_cut(const CoverFlowScreen *flow)
+{
+    const Theme *theme = flow->config.theme;
+    const Font *font = theme->fonts.title;
+    const char *title = flow->title;
+    int left = hero_layout(flow)->text_left;
+    int width = theme->metrics.screen_width - theme->metrics.padding - left;
+    size_t cut = label_wrap_line(font, title, width);
+    bool star_alone = title[0] == STAR_PREFIX[0] && cut < sizeof STAR_PREFIX - 1;
+    bool splits = left > 0 && title[cut] != '\0' && !star_alone &&
+                  text_width_until(font, title, title + cut) <= width;
+    return splits ? (uint8_t)cut : 0;
+}
+
+static void refresh_text(CoverFlowScreen *flow, bool force)
+{
+    load_center_text(flow, force);
+    if (flow->text_changed_ms == flow->now_ms) {
+        flow->title_cut = title_cut(flow);
+    }
 }
 
 static bool in_view(const CoverFlowScreen *flow, int position)
@@ -623,13 +652,6 @@ static void draw_part(const CoverFlowScreen *flow, Canvas *canvas, ImageTile til
     }
 }
 
-static const CoverHeroLayout *hero_layout(const CoverFlowScreen *flow)
-{
-    const Theme *theme = flow->config.theme;
-    int place = theme_is_portrait(theme) ? theme->covers_across : COVER_HERO_BESIDE;
-    return &BOARD_COVER_LAYOUT.cover_hero[place];
-}
-
 static void draw_hero(const CoverFlowScreen *flow, Canvas *canvas, int position, TileLight *light)
 {
     const CoverHeroLayout *layout = hero_layout(flow);
@@ -671,7 +693,6 @@ static void draw_heroes(const CoverFlowScreen *flow, Canvas *canvas, const int *
 typedef struct FlowText {
     Rect title;
     Rect artist;
-    size_t title_cut;
     bool beside;
 } FlowText;
 
@@ -679,15 +700,6 @@ static Color backdrop_ink(const CoverFlowScreen *flow, Color fallback)
 {
     Color ink = flow->config.theme->colors.header_text;
     return color_luma(ink) - color_luma(flow->backdrop) >= TEXT_MIN_LUMA_DELTA ? ink : fallback;
-}
-
-static size_t title_cut(const Font *font, const char *title, int width)
-{
-    size_t cut = label_wrap_line(font, title, width);
-    bool star_alone = title[0] == STAR_PREFIX[0] && cut < sizeof STAR_PREFIX - 1;
-    bool splits =
-        title[cut] != '\0' && !star_alone && text_width_until(font, title, title + cut) <= width;
-    return splits ? cut : 0;
 }
 
 static int beside_top(const CoverFlowScreen *flow, int block)
@@ -707,12 +719,11 @@ static FlowText text_place(const CoverFlowScreen *flow)
     bool beside = hero->text_left > 0;
     int left = beside ? hero->text_left : padding;
     int width = theme->metrics.screen_width - padding - left;
-    size_t cut = beside ? title_cut(theme->fonts.title, flow->title, width) : 0;
-    int height = cut > 0 ? 2 * line : line;
+    int height = beside && flow->title_cut > 0 ? 2 * line : line;
     int block = height + LINE_GAP + line;
     int top = beside ? beside_top(flow, block) : layout->title_top;
     int under = beside ? top + height + LINE_GAP : layout->artist_top;
-    return (FlowText){{left, top, width, height}, {left, under, width, line}, cut, beside};
+    return (FlowText){{left, top, width, height}, {left, under, width, line}, beside};
 }
 
 static void draw_line(const CoverFlowScreen *flow, Canvas *canvas, Label label, TextStyle style)
@@ -730,14 +741,14 @@ static const char *draw_first_row(const CoverFlowScreen *flow, Canvas *canvas, F
     Rect both = {text.title.x, label_baseline(style.font, text.title) - style.font->ascent,
                  text.title.width, 2 * line};
     label_draw_paragraph(&row, style, (Label){both, flow->title});
-    const char *rest = flow->title + text.title_cut;
+    const char *rest = flow->title + flow->title_cut;
     return rest + (*rest == ' ' ? 1 : 0);
 }
 
 static void draw_title(const CoverFlowScreen *flow, Canvas *canvas, FlowText text, TextStyle style)
 {
     const char *rest = flow->title;
-    if (text.title_cut > 0) {
+    if (text.beside && flow->title_cut > 0) {
         text.title.height /= 2;
         rest = draw_first_row(flow, canvas, text, style);
         text.title.y += text.title.height;
