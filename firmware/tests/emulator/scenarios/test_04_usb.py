@@ -470,6 +470,23 @@ class PlayerImageTest(PlayerImageHarness):
         print("\n[debug report] %d bytes of text, written in %.1f ms; %.1f ms from the session's "
               "start to serving the host" % (text_bytes, report_ms, delay_ms))
 
+    def test_a_damaged_report_module_only_costs_the_report(self):
+        for number in (22, 23):
+            with self.subTest(module=number):
+                session = self.session(vbus=True)
+                for slot in ("slot_1", "slot_2"):
+                    session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
+                machine = session.machine
+                machine.note("usb_session_storage_changed")
+                machine.answer_waits_for_key(4)
+                session.run_to_first_frame()
+                self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+                self.assertTrue(session.module_reads("slot_1", number))
+                self.assertTrue(session.module_reads("slot_2", number))
+                reports = session.fat().list("/" + IDENTITY.data_directory + "/debug")
+                self.assertEqual([], [name for name in reports if name.startswith("report")])
+                self.assert_healthy(session)
+
     def test_a_second_session_reports_the_first_and_reuses_the_report_file(self):
         session = self.session(vbus=True)
         machine = session.machine
