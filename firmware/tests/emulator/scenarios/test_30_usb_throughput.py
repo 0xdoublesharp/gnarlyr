@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, main
+from player_image_harness import PlayerImageHarness, english, main
 from player_emulator.usb_storage_host import phase_summary
 
 CARD_LUN = 1
@@ -188,6 +188,22 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertEqual(machine.run(until_ms=machine.milliseconds() + LEAVE_LIMIT_MS),
                              "reached app_start_after_storage")
 
+    def notices_on_leaving(self, machine, scsi):
+        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
+        notices = []
+        machine.hook_symbol("app_show_notice", lambda: notices.append(
+            tuple(machine.read_cstring(machine.reg(register)).decode()
+                  for register in (UC_ARM_REG_R0, UC_ARM_REG_R1))))
+        machine.stub_symbol("board_wait_for_key", lambda m: None)
+        self.leave_storage(machine, scsi)
+        return notices
+
+    def test_a_session_whose_writes_all_succeed_ends_without_a_warning(self):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(1)), (0, 0))
+        self.assertEqual(self.notices_on_leaving(machine, scsi), [])
+        self.assert_healthy(session)
+
     def clocked_calls(self, machine, card, name):
         from types import SimpleNamespace
         from player_emulator.bench import Calls
@@ -300,7 +316,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.clock_fields(machine), (SD_CRYSTAL, self.internal_clock(machine)))
         self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(1)), (0, 0))
         self.assertEqual(disk.read(FIRST_LBA, COMMAND_SECTORS), self.pattern(1))
-        self.leave_storage(machine, scsi)
+        self.assertEqual(self.notices_on_leaving(machine, scsi),
+                         [(english("STR_USB_WRITE_ERRORS"), english("STR_USB_WRITE_ERRORS_HINT"))])
         self.assertEqual(self.clock_fields(machine)[0], SD_CRYSTAL)
         self.assert_healthy(session)
 
