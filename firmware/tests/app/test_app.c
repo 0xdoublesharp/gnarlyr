@@ -4772,7 +4772,7 @@ static void both_chords_work_the_same_with_the_screen_off(void)
     uint8_t volume = fake_hal_audio_volume();
     chord_tap(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, app_toast_text() == NULL);
+    CHECK(app_toast_text() == NULL);
     fake_hal_audio_set_position(0);
     step();
     menu_chord_tap(KEY_VOLUME_UP);

@@ -63,6 +63,18 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertEqual(self.title(), "Now Playing")
         self.assertTrue(self.rig.audio.running)
 
+    def test_holding_a_side_key_skips_once_and_a_tap_does_not(self):
+        self.start()
+        skips = self.machine.trace("player_skip")
+        self.rig.press("vol_up")
+        self.assertEqual(skips, [])
+        self.rig.press("vol_up", hold=1500)
+        self.assertEqual(len(skips), 1)
+        self.rig.press("vol_down", hold=1500)
+        self.assertEqual(len(skips), 2)
+        self.assertEqual(self.title(), "Now Playing")
+        self.assertTrue(self.rig.audio.running)
+
     def test_a_button_lights_the_dark_screen_and_the_wheel_does_not(self):
         self.start()
         self.rig.run_for(SCREEN_OFF_MS)

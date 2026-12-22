@@ -613,6 +613,17 @@ static void volume_down_held_for_a_turn_never_skips(void)
     }
 }
 
+static void a_side_hold_on_the_clock_screen_never_skips(void)
+{
+    play_a_song();
+    uint16_t track = app_player_status().track;
+    CHECK(screen_stack_apply(
+        &app.stack, screen_action_push(&app.screens.modules.format.set_clock.screen), now_ms));
+    wait_ms(20);
+    hold(KEY_VOLUME_UP, 1500);
+    CHECK_EQUAL(track, app_player_status().track);
+}
+
 static void side_holds_can_keep_changing_the_volume(void)
 {
     Settings settings = settings_defaults();
@@ -795,6 +806,7 @@ int main(void)
         TEST_CASE(a_side_tap_on_now_playing_changes_the_volume_one_step),
         TEST_CASE(a_side_hold_skips_with_the_screen_off),
         TEST_CASE(volume_down_held_for_a_turn_never_skips),
+        TEST_CASE(a_side_hold_on_the_clock_screen_never_skips),
         TEST_CASE(side_holds_can_keep_changing_the_volume),
         TEST_CASE(song_actions_on_now_playing_skip_both_ways),
         TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
