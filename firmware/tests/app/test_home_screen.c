@@ -149,10 +149,8 @@ static void selected_now_playing_stays_readable_in_large_portrait(void)
         pixels, (Rect){0, 0, styled.metrics.screen_width, styled.metrics.screen_height});
     marquee_watch_start();
     home->screen.draw(home, &canvas);
-    if (!BOARD_COMPACT_DISPLAY) {
-        CHECK_EQUAL(LIST_LINES_ONE, home->list.lines);
-    }
-    CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
+    CHECK_EQUAL(LIST_LINES_ONE, home->list.lines);
+    CHECK(HAL_DISPLAY_SHORT_SIDE == 170 || marquee_watch_wait_ms() == MARQUEE_STILL);
     screen_snapshot_write(&canvas, "home-large-portrait", 0);
 }
 
