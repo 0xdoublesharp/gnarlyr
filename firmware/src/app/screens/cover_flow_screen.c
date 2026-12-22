@@ -569,20 +569,25 @@ static void show_hint(CoverFlowScreen *flow, uint32_t now_ms)
     flow->hinted = true;
 }
 
+static void choose_start(CoverFlowScreen *flow, uint32_t now_ms)
+{
+    if (is_artist(flow)) {
+        choose_albums(flow);
+    } else {
+        choose_all_albums(flow);
+    }
+    int playing = playing_position(flow);
+    flow->target = playing != NO_POSITION ? playing : min_of(flow->first, flow->count - 1);
+    flow->positioned = true;
+    flow->screen.fast_list = flow->count > 1;
+    show_hint(flow, now_ms);
+}
+
 static void enter(void *context, uint32_t now_ms)
 {
     CoverFlowScreen *flow = context;
     if (!flow->positioned) {
-        if (is_artist(flow)) {
-            choose_albums(flow);
-        } else {
-            choose_all_albums(flow);
-        }
-        int playing = playing_position(flow);
-        flow->target = playing != NO_POSITION ? playing : min_of(flow->first, flow->count - 1);
-        flow->positioned = true;
-        flow->screen.fast_list = flow->count > 1;
-        show_hint(flow, now_ms);
+        choose_start(flow, now_ms);
     }
     flow->section_shown_until_ms = 0;
     flow->screen.rests = false;
@@ -916,6 +921,11 @@ static void draw_hint(Canvas *canvas, TextStyle style, OpenHint hint, Rect room)
     label_draw(canvas, style, (Label){verb, hint.verb});
 }
 
+static Color rule_ink(const CoverFlowScreen *flow)
+{
+    return takes_color(flow) ? cover_tint.room.accent : flow->config.theme->colors.accent_alt;
+}
+
 static void draw_count(const CoverFlowScreen *flow, Canvas *canvas, Rect area, TextStyle style)
 {
     char text[24];
@@ -935,8 +945,7 @@ static void draw_count(const CoverFlowScreen *flow, Canvas *canvas, Rect area, T
         count.y -= COUNT_ROOM;
     }
     int line = beside ? area.x : area.x + (area.width - COUNT_LINE) / 2;
-    canvas_fill_rect(canvas, (Rect){line, count.y, COUNT_LINE, 1},
-                     takes_color(flow) ? cover_tint.room.accent : theme->colors.accent_alt);
+    canvas_fill_rect(canvas, (Rect){line, count.y, COUNT_LINE, 1}, rule_ink(flow));
     label_draw(canvas, style, (Label){count, text});
     draw_hint(canvas, style, hint, room);
 }
@@ -1017,7 +1026,6 @@ Screen *cover_flow_screen_init(CoverFlowScreen *flow, CoverFlowConfig config)
     flow->hinted = false;
     flow->text_position = NO_POSITION;
     flow->art_palette = 0;
-    flow->room = ROOM_SHOWN;
     flow->backdrop = BACKDROP;
     flow->scroll_started_ms = 0;
     flow->section_shown_until_ms = 0;
