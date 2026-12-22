@@ -12,6 +12,7 @@ from player_image_harness import (
 
 
 def library_volume(count, version):
+    import echo_sync
     import library_index
     from player_emulator.fat_volume import Fat32Volume
     tracks = []
@@ -23,11 +24,11 @@ def library_volume(count, version):
             album_artist=name, album=f"{letter} album {index:05d}", genre="Rock", year=2000,
             disc=1, number=1, duration_ms=60000))
     database = library_index.encode_library(library_index.build_library(tracks))
-    volume = Fat32Volume(512)
+    volume = Fat32Volume()
     volume.add_directory(IDENTITY.data_directory)
     volume.add_file("library.db", database, None, IDENTITY.data_directory)
     record = (b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20) +
-              struct.pack("<I", 1))
+              struct.pack("<I", echo_sync.FOLDER_ORDER_REVISION))
     volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
     return volume
 
