@@ -109,6 +109,14 @@ static uint16_t playback_allowed(PlaybackButton button, uint8_t action)
     return (uint16_t)((1u << BUTTON_ACTION_COUNT) - 1);
 }
 
+static uint16_t chord_allowed(uint8_t index, uint8_t action)
+{
+    if (BOARD_INPUT_HAS_WHEEL && index != 0) {
+        return (uint16_t)(1u << action);
+    }
+    return (uint16_t)((1u << BUTTON_CHORD_COUNT) - 1);
+}
+
 static void encode_controls(uint8_t *record)
 {
     Settings defaults = settings_defaults();
@@ -117,8 +125,8 @@ static void encode_controls(uint8_t *record)
         encode_row(record, index, action, playback_allowed((PlaybackButton)index, action));
     }
     for (uint8_t index = 0; index < 2; index++) {
-        encode_row(record, PLAYBACK_BUTTON_COUNT + index, defaults.volume_chords[index],
-                   (uint16_t)((1u << BUTTON_CHORD_COUNT) - 1));
+        uint8_t action = defaults.volume_chords[index];
+        encode_row(record, PLAYBACK_BUTTON_COUNT + index, action, chord_allowed(index, action));
     }
     encode_row(record, CONTROL_COUNT - 1, defaults.headset_hold_volume, 3);
 }
