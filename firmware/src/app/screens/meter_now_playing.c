@@ -1,25 +1,18 @@
 #include "meter_now_playing.h"
 
 #include "app_render.h"
-#include "core/deadline.h"
 #include "core/hash.h"
 #include "core/seam.h"
 #include "gfx/strip_renderer.h"
 #include "hal/audio.h"
 #include "hal/display.h"
+#include "meter_ballistics.h"
 #include "neon_art.h"
 #include "playing_work.h"
 #include "scope_now_playing.h"
 #include "sunset_art.h"
 #include "ui/label.h"
 #include "ui/toast.h"
-
-enum {
-    METER_PEAK_LEVEL = 30000,
-    METER_PEAK_HOLD_MS = 500,
-    METER_CAP_HOLD_MS = 400,
-    METER_LONGEST_STEP_MS = 240
-};
 
 typedef struct MeterTick {
     uint8_t shown[2];
@@ -215,45 +208,6 @@ static void render_changes(SunsetArt *art, const MeterTick *before)
     }
 }
 
-static uint8_t falling(uint8_t value, unsigned fall)
-{
-    return value > fall ? (uint8_t)(value - fall) : 0;
-}
-
-static void update_bars(MeterState *state, const AudioVisualLevels *levels, uint32_t elapsed,
-                        uint32_t now)
-{
-    for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
-        uint8_t next = levels->band[band];
-        uint8_t lower = falling(state->bars[band], elapsed / 4);
-        state->bars[band] = next > lower ? next : lower;
-        if (next >= state->caps[band] && next > 0) {
-            state->caps[band] = next;
-            state->cap_until[band] = now + METER_CAP_HOLD_MS;
-        } else if (deadline_reached(now, state->cap_until[band])) {
-            state->caps[band] = falling(state->caps[band], elapsed / 12);
-        }
-    }
-}
-
-static void update_needles(MeterState *state, const AudioVisualLevels *levels, uint32_t elapsed,
-                           uint32_t now)
-{
-    for (int channel = 0; channel < 2; channel++) {
-        audio_visual_needle(&state->needles[channel], levels->mean[channel], elapsed);
-        state->shown[channel] = audio_visual_db((uint32_t)state->needles[channel].position / 256);
-        if (levels->peak[channel] >= METER_PEAK_LEVEL) {
-            state->peak_until[channel] = now + METER_PEAK_HOLD_MS;
-        }
-        if (state->shown[channel] >= state->caps[channel]) {
-            state->caps[channel] = state->shown[channel];
-            state->cap_until[channel] = now + METER_CAP_HOLD_MS;
-        } else if (deadline_reached(now, state->cap_until[channel])) {
-            state->caps[channel] = falling(state->caps[channel], elapsed / 12);
-        }
-    }
-}
-
 static uint8_t energy_of(const AudioVisualLevels *levels, bool vu)
 {
     if (vu) {
@@ -268,9 +222,9 @@ static void update(const NowPlayingScreen *screen, const AudioVisualLevels *leve
 {
     MeterState *state = meter();
     if (art->sun_meter) {
-        update_needles(state, levels, elapsed, screen->now_ms);
+        meter_ballistics_needles(state, levels, elapsed, screen->now_ms);
     } else {
-        update_bars(state, levels, elapsed, screen->now_ms);
+        meter_ballistics_bars(state, levels, elapsed, screen->now_ms);
     }
     if (art->scene.pulse) {
         uint8_t pulse = sunset_scene_pulse(state->pulse, energy_of(levels, art->sun_meter));

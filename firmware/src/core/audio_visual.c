@@ -1,6 +1,11 @@
 #include "core/audio_visual.h"
 #include "core/seam.h"
 
+enum {
+    AUDIO_VISUAL_OFFSETS_PER_SERVICE = 8,
+    AUDIO_VISUAL_FRAMES_PER_SERVICE = 64
+};
+
 static int32_t absolute(int32_t value)
 {
     return value < 0 ? -value : value;
@@ -45,6 +50,9 @@ void audio_visual_fft(AudioVisualWork *work)
         int32_t real = 32768;
         int32_t imag = 0;
         for (int offset = 0; offset < span / 2; offset++) {
+            if (offset % AUDIO_VISUAL_OFFSETS_PER_SERVICE == 0) {
+                audio_visual_service();
+            }
             for (int first = offset; first < AUDIO_VISUAL_FFT; first += span) {
                 int second = first + span / 2;
                 int32_t re = (real * work->real[second] - imag * work->imag[second]) / 32768;
@@ -75,6 +83,9 @@ void audio_visual_needle(AudioVisualNeedle *needle, uint16_t target, uint32_t el
             needle->velocity = 0;
         }
         remaining -= (uint32_t)step;
+        if ((remaining & AUDIO_VISUAL_NEEDLE_REST) == 0) {
+            audio_visual_service();
+        }
     }
 }
 
@@ -130,6 +141,7 @@ static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
             peak = magnitude > peak ? magnitude : peak;
         }
         levels->band[band] = audio_visual_db(peak);
+        audio_visual_service();
     }
 }
 
@@ -163,6 +175,9 @@ CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVis
         work->imag[bin] = 0;
     }
     for (uint32_t frame = 0; frame < count; frame++) {
+        if (frame % AUDIO_VISUAL_FRAMES_PER_SERVICE == 0) {
+            audio_visual_service();
+        }
         for (int channel = 0; channel < 2; channel++) {
             int32_t sample = (int32_t)buffer.words[cursor * 2 + (unsigned)channel] >> 16;
             uint16_t magnitude = (uint16_t)absolute(sample);
