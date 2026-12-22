@@ -284,7 +284,6 @@ void about_layout_notice(const uint32_t *names)
 
 void about_layout_attach(MenuScreen *menu)
 {
-    menu->model.wraps = false;
     menu->screen.draw = draw;
     menu->screen.brand_header = true;
     fit_header(menu);

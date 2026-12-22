@@ -323,8 +323,7 @@ Screen *home_editor_init(HomeEditor *editor, HomeEditorConfig config)
                                 .detail = row_detail,
                                 .role = row_role,
                                 .icon = row_icon,
-                                .detail_below = true,
-                                .wraps = LIST_VIEW_WIDE_PORTRAIT};
+                                .small_detail = true};
     list_view_init(&editor->list, &editor->model, config.theme, 0);
     editor->screen = (Screen){.title = i18n_text(config.music ? STR_MUSIC : STR_HOME_SCREEN),
                               .context = editor,

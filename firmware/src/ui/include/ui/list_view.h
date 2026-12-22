@@ -28,7 +28,6 @@ typedef struct ListSections {
 
 enum {
     LIST_VIEW_DETAIL_LINE_GAP = BOARD_COMPACT_DISPLAY ? 1 : 2,
-    LIST_VIEW_WIDE_PORTRAIT = BOARD_DISPLAY_HEIGHT >= 240,
     LIST_LINES_ONE = 0,
     LIST_LINES_VALUE_UNDER = 1,
     LIST_LINES_WRAPPED = 2,
@@ -58,6 +57,7 @@ typedef struct ListModel {
     ListSections (*sections)(const void *context, int index);
     ListRowRole (*role)(const void *context, int index);
     bool detail_below;
+    bool small_detail;
     bool section_reverse;
     bool wraps;
 } ListModel;

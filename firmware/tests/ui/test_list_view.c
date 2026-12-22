@@ -756,17 +756,17 @@ static void a_list_that_does_not_wrap_never_grows_its_rows(void)
     CHECK_EQUAL(LIST_LINES_ONE, view.lines);
 }
 
-static void tall_portrait_keeps_a_long_value_beside_its_label(void)
+static void a_settings_page_keeps_a_long_value_beside_its_label(void)
 {
     Theme theme = TEST_THEME;
     theme.metrics.screen_width = TEST_SCREEN_HEIGHT / 2;
-    ListView view = wrapping_list();
+    ListView view = list_of(3);
     view.theme = &theme;
-    model.detail_below = true;
+    model.small_detail = true;
     model.label = one_long_label;
     items.detail_at_one = "ABABABABABAB";
     list_view_measure(&view, theme.metrics.screen_width);
-    CHECK_EQUAL(BOARD_DISPLAY_HEIGHT >= 240, list_view_row_height(&view) == TEST_ROW_HEIGHT);
+    CHECK_EQUAL(TEST_ROW_HEIGHT, list_view_row_height(&view));
 }
 
 static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(void)
@@ -862,7 +862,7 @@ int main(void)
         TEST_CASE(one_label_too_long_turns_every_row_into_a_two_line_row),
         TEST_CASE(a_value_that_does_not_fit_beside_its_label_drops_under_it),
         TEST_CASE(a_list_that_does_not_wrap_never_grows_its_rows),
-        TEST_CASE(tall_portrait_keeps_a_long_value_beside_its_label),
+        TEST_CASE(a_settings_page_keeps_a_long_value_beside_its_label),
         TEST_CASE(a_wrapped_row_given_three_lines_draws_its_third_line),
         TEST_CASE(a_section_label_is_never_focused),
         TEST_CASE(focusing_the_first_row_under_a_label_scrolls_the_label_into_view),

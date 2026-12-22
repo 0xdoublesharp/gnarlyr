@@ -65,7 +65,7 @@ static ScreenAction open_backups(void *context)
                          .items = screens->backup_items,
                          .item_count = count,
                          .theme = screens->theme,
-                         .detail_below = true};
+                         .small_detail = true};
     return screen_action_push(menu_screen_init(&screens->backup_menu, config));
 }
 

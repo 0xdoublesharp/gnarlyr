@@ -186,7 +186,6 @@ static void enter(void *context, uint32_t now_ms)
     for (int index = 0; index < picker->config.languages->count; index++) {
         build_label(picker, index);
     }
-    list_view_measure(&picker->list, theme_content_area(picker->config.theme).width);
     int current = language_list_find(picker->config.languages, i18n_code());
     list_view_select(&picker->list, current < 0 ? 0 : current, now_ms);
     fit(picker);
@@ -222,8 +221,7 @@ Screen *language_picker_init(LanguagePicker *picker, LanguagePickerConfig config
                                 .count = language_count,
                                 .label = language_label,
                                 .detail = language_detail,
-                                .role = language_role,
-                                .wraps = true};
+                                .role = language_role};
     list_view_init(&picker->list, &picker->model, config.theme, 0);
     picker->screen = (Screen){
         .title = i18n_text(STR_LANGUAGE),

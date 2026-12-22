@@ -33,7 +33,7 @@ typedef struct MenuConfig {
     int item_count;
     const Theme *theme;
     MenuPanel panel;
-    bool detail_below;
+    bool small_detail;
 } MenuConfig;
 
 typedef struct MenuScreen {

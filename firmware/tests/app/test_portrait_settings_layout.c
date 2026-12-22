@@ -49,12 +49,6 @@ static DebugSpan span_of(const char *text)
     return (DebugSpan){.text = text, .length = strlen(text)};
 }
 
-static int expected_row_height(void)
-{
-    return theme.metrics.row_height + font_line_height(theme.fonts.small) +
-           LIST_VIEW_DETAIL_LINE_GAP;
-}
-
 static void open_controls(TextSize size, Orientation orientation)
 {
     fake_hal_reset();
@@ -83,16 +77,9 @@ static void check_one_line_rows(const MenuScreen *menu)
 static void value_rows_follow_the_portrait_row_height(void)
 {
     open_controls(TEXT_SIZE_LARGE, ORIENTATION_PORTRAIT);
-    if (BOARD_INPUT_HAS_WHEEL) {
-        check_one_line_rows(&buttons.menu);
-        return;
-    }
-    int rows = theme_content_area(&theme).height / expected_row_height();
-    CHECK_EQUAL(rows, buttons.menu.list.visible_rows);
-    CHECK(buttons.menu.list.visible_rows < theme_visible_rows(&theme));
+    check_one_line_rows(&buttons.menu);
 }
 
-#if BOARD_INPUT_HAS_WHEEL
 static bool shown_whole(const char *text)
 {
     for (int index = 0; index < text_spy_count(); index++) {
@@ -109,64 +96,22 @@ static bool label_is_readable(const MenuScreen *menu, int index)
     return !rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)) ||
            shown_whole(menu->model.label(menu, index));
 }
-#endif
-
-static void compare_text(const Canvas *actual, Rect area, TextStyle style, const char *text)
-{
-    const Font *font = style.font;
-    int width = text_width(font, text);
-    CHECK(width <= area.width);
-    Canvas reference =
-        canvas_make(expected, (Rect){0, area.y, HAL_DISPLAY_SHORT_SIDE, area.height});
-    canvas_clear(&reference, theme.colors.selection_background);
-    label_draw(&reference, style, (Label){area, text});
-    for (int y = area.y; y < area.y + area.height; y++) {
-        for (int x = area.x; x < area.x + width; x++) {
-            CHECK_EQUAL(canvas_pixel_at(&reference, x, y), canvas_pixel_at(actual, x, y));
-        }
-    }
-}
 
 static void every_control_label_can_be_read_in_portrait(void)
 {
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         open_controls((TextSize)size, ORIENTATION_PORTRAIT);
         MenuScreen *menu = &buttons.menu;
-        int row_height = expected_row_height();
         for (int index = BUTTON_ROW_FIRST; index < BUTTON_ROW_SKIP; index++) {
             list_view_select(&menu->list, index, 0);
-            menu->screen.update(menu, BOARD_INPUT_HAS_WHEEL ? 1400 : 0);
+            menu->screen.update(menu, 1400);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             text_spy_reset();
             marquee_watch_start();
             menu->screen.draw(menu, &canvas);
-#if BOARD_INPUT_HAS_WHEEL
             check_one_line_rows(menu);
             CHECK(label_is_readable(menu, index));
-            continue;
-#endif
-            int y = theme.metrics.header_height + (index - menu->list.top) * row_height;
-            int icon = ROW_ICON_BOX + (theme.metrics.padding - ROW_ICON_GAP > ROW_ICON_GAP
-                                           ? theme.metrics.padding - ROW_ICON_GAP
-                                           : ROW_ICON_GAP);
-            int inset = theme.metrics.padding + icon;
-            int width = theme.metrics.screen_width - 2 * theme.metrics.padding - icon;
-            if (menu->model.count(menu) > menu->list.visible_rows) {
-                width -= theme.metrics.scrollbar_width + theme.metrics.scrollbar_inset;
-            }
-            const char *label = menu->model.label(menu, index);
-            const char *detail = menu->model.detail(menu, index);
-            compare_text(
-                &canvas, (Rect){inset, y, width, theme.metrics.row_height},
-                (TextStyle){.font = theme.fonts.title, .color = theme.colors.selection_text},
-                label);
-            compare_text(
-                &canvas,
-                (Rect){inset, y + theme.metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width - 24,
-                       font_line_height(theme.fonts.small)},
-                (TextStyle){.font = theme.fonts.small, .color = theme.colors.text_secondary},
-                detail);
             CHECK(index >= menu->list.top);
             CHECK(index < menu->list.top + menu->list.visible_rows);
         }
@@ -210,30 +155,15 @@ static void settings_values_use_the_same_whole_label_layout_in_large_portrait(vo
     }
     CHECK(index < menu->model.count(menu));
     list_view_select(&menu->list, index, 0);
-    screen->update(screen->context, 0);
+    screen->update(screen->context, 1400);
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     text_spy_reset();
+    marquee_watch_start();
     screen->draw(screen->context, &canvas);
-#if BOARD_INPUT_HAS_WHEEL
-    CHECK(shown_whole(i18n_text(STR_SCREEN_TIMEOUT)));
+    check_one_line_rows(menu);
+    CHECK(label_is_readable(menu, index));
     CHECK(shown_whole(menu->model.detail(menu, index)));
-    return;
-#endif
-    int height = expected_row_height();
-    int y = theme.metrics.header_height + (index - menu->list.top) * height;
-    int inset = theme.metrics.padding;
-    int width = theme.metrics.screen_width - 2 * inset - theme.metrics.scrollbar_width -
-                theme.metrics.scrollbar_inset;
-    CHECK_EQUAL(theme_content_area(&theme).height / height, menu->list.visible_rows);
-    compare_text(&canvas, (Rect){inset, y, width, theme.metrics.row_height},
-                 (TextStyle){.font = theme.fonts.title, .color = theme.colors.selection_text},
-                 i18n_text(STR_SCREEN_TIMEOUT));
-    compare_text(&canvas,
-                 (Rect){inset, y + theme.metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width - 24,
-                        font_line_height(theme.fonts.small)},
-                 (TextStyle){.font = theme.fonts.small, .color = theme.colors.text_secondary},
-                 menu->model.detail(menu, index));
 }
 
 static void status_bar_choices_fit_every_size_and_orientation_and_save_independently(void)
@@ -298,37 +228,11 @@ static void open_default_buttons(TextSize size)
     buttons.menu.screen.enter(&buttons.menu, 0);
 }
 
-static void check_values_whole_under_labels(const MenuScreen *menu)
-{
-    int padding = theme.metrics.padding;
-    int icon = ROW_ICON_BOX +
-               (padding - ROW_ICON_GAP > ROW_ICON_GAP ? padding - ROW_ICON_GAP : ROW_ICON_GAP);
-    int line = theme.metrics.screen_width - 2 * padding - icon;
-    if (menu->model.count(menu) > menu->list.visible_rows) {
-        line -= theme.metrics.scrollbar_width + theme.metrics.scrollbar_inset;
-    }
-    for (int index = 0; index < menu->model.count(menu); index++) {
-        const char *value = menu->model.detail(menu, index);
-        int chevron = menu->model.opens(menu, index)
-                          ? list_view_chevron_width(&theme) + theme.metrics.detail_gap
-                          : 0;
-        CHECK(value == NULL || text_width(theme.fonts.small, value) <= line - chevron);
-    }
-}
-
 static void default_button_values_fit_beside_their_labels_in_landscape(void)
 {
     for (int size = TEXT_SIZE_SMALL; size <= TEXT_SIZE_MEDIUM; size++) {
         open_default_buttons((TextSize)size);
-        bool stacked = BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL;
-        int lines = stacked ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
-        int rows = stacked ? theme_content_area(&theme).height / expected_row_height()
-                           : theme_visible_rows(&theme);
-        CHECK_EQUAL(lines, buttons.menu.list.lines);
-        CHECK_EQUAL(rows, buttons.menu.list.visible_rows);
-        if (stacked) {
-            check_values_whole_under_labels(&buttons.menu);
-        }
+        check_one_line_rows(&buttons.menu);
     }
 }
 

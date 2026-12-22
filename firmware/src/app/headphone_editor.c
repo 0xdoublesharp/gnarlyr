@@ -181,7 +181,7 @@ static void change_view(HeadphoneEditor *editor, uint8_t mode, int selection)
         : mode == EDIT
             ? profile_of(editor)->name
             : i18n_text(editor->field == ACTIVE ? STR_HEADPHONE_ACTIVE : FIELDS[editor->field]);
-    editor->model.detail_below = mode != VALUE;
+    editor->model.small_detail = mode != VALUE;
     list_view_init(&editor->list, &editor->model, editor->config.theme, editor->now_ms);
     list_view_select(&editor->list, selection < 0 ? 0 : selection, editor->now_ms);
 }

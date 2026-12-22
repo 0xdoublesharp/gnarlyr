@@ -340,7 +340,7 @@ Screen *button_settings_init(ButtonSettings *buttons, ButtonSettingsConfig confi
                        .items = buttons->items,
                        .item_count = BUTTON_ROW_COUNT,
                        .theme = config.theme,
-                       .detail_below = true};
+                       .small_detail = true};
     Screen *screen = menu_screen_init(&buttons->menu, menu);
     list_view_select(&buttons->menu.list, BUTTON_ROW_FIRST, 0);
     return screen;

@@ -1390,7 +1390,7 @@ static void bind_status_bar(SettingsScreens *screens)
                          .items = screens->status_items,
                          .item_count = SETTINGS_STATUS_COUNT,
                          .theme = screens->theme,
-                         .detail_below = true};
+                         .small_detail = true};
     menu_screen_init(&screens->status_menu, config);
     screens->items[SETTINGS_STATUS_BAR_ITEM] = (MenuItem){.label = i18n_text(STR_STATUS_BAR),
                                                           .select = open_status_bar,
@@ -1515,7 +1515,7 @@ static ScreenAction open_group(void *context)
                          .items = screens->items + first,
                          .item_count = GROUP_FIRST[group + 1] - first,
                          .theme = screens->theme,
-                         .detail_below = true};
+                         .small_detail = true};
     Screen *menu = menu_screen_init(&screens->group_menu, config);
     menu->rests = true;
     return screen_action_push(menu);

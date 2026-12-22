@@ -193,7 +193,6 @@ Screen *equalizer_browser_init(EqualizerBrowser *browser, EqualizerBrowserConfig
     screen->update = update;
     screen->draw = draw;
     screen->paints_every_pixel = true;
-    browser->choice.model.wraps = false;
     enter(browser, 0);
     return screen;
 }

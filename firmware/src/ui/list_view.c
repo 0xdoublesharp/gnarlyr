@@ -59,13 +59,7 @@ static int row_padding(const ListView *view)
 
 static bool details_below(const ListView *view)
 {
-    return (!LIST_VIEW_WIDE_PORTRAIT || !view->model->wraps) && view->model->detail_below &&
-           theme_is_portrait(view->theme);
-}
-
-static bool one_line_page(const ListView *view)
-{
-    return LIST_VIEW_WIDE_PORTRAIT && view->model->detail_below && theme_is_portrait(view->theme);
+    return view->model->detail_below && theme_is_portrait(view->theme);
 }
 
 static ListRowRole role_of(const ListView *view, int index)
@@ -114,9 +108,8 @@ static int lines_needed(const ListView *view, int index, int room)
     }
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
-        bool small = LIST_VIEW_WIDE_PORTRAIT && theme_is_portrait(theme);
-        width += theme->metrics.detail_gap +
-                 text_width(small ? theme->fonts.small : theme->fonts.body, detail);
+        const Font *font = theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body;
+        width += theme->metrics.detail_gap + text_width(font, detail);
     }
     if (width <= room) {
         return LIST_LINES_ONE;
@@ -130,7 +123,7 @@ static int lines_needed(const ListView *view, int index, int room)
 void list_view_measure(ListView *view, int width)
 {
     const ThemeMetrics *metrics = &view->theme->metrics;
-    int count = view->model->wraps && !one_line_page(view) ? item_count(view) : 0;
+    int count = view->model->wraps ? item_count(view) : 0;
     int padding = row_padding(view);
     int room = width - 2 * padding - icon_room(view, padding);
     if (count > view->visible_rows) {
@@ -438,7 +431,7 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
         style.color = view->theme->colors.accent;
     }
     bool narrow = theme_is_portrait(view->theme);
-    if (narrow || (BOARD_COMPACT_DISPLAY && model->detail_below &&
+    if (narrow || (BOARD_COMPACT_DISPLAY && model->small_detail &&
                    view->theme->metrics.text_size == LARGE_TEXT)) {
         style.font = view->theme->fonts.small;
     }
@@ -446,7 +439,7 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
     if (model->detail_max_width > 0 && width > model->detail_max_width) {
         width = model->detail_max_width;
     }
-    if (narrow) {
+    if (narrow || model->detail_max_width == 0) {
         int label_width =
             text_width(view->theme->fonts.title, model->label(model->context, row->index));
         int room = row->text.width - label_width - view->theme->metrics.detail_gap;
