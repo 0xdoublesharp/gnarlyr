@@ -398,7 +398,8 @@ class ReportChecks(unittest.TestCase):
         self.assertEqual(found["usb"]["card_volumes"], [{"mount_point": "/Volumes/GnarlySD"}])
 
     def test_only_players_with_a_clock_chip_read_it(self):
-        for name, expected in (("Gnarlyr DAP Neo", False), ("Gnarlyr ECHO", True), (None, True)):
+        clockless = f"{echo_debug.IDENTITY['name']} {echo_hw_check.CLOCKLESS_PLAYERS[0]}"
+        for name, expected in ((clockless, False), (echo_debug.IDENTITY["name"], True), (None, True)):
             with patch.object(echo_hw_check, "wait_for_settled_luns", return_value={"usb": {"name": name}}):
                 self.assertEqual(echo_hw_check.has_clock_chip(None), expected)
 
