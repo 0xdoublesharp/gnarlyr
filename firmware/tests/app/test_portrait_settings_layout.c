@@ -777,6 +777,19 @@ static void settings_categories_show_only_a_submenu_chevron(void)
     }
 }
 
+static void a_script_chooses_each_volume_step_by_name(void)
+{
+    open_grouped();
+    DebugSpan title = span_of("Volume steps");
+    CHECK(choose_setting(&grouped, title, span_of("Large")));
+    CHECK(store.settings.large_volume && !store.settings.fine_volume);
+    CHECK(choose_setting(&grouped, title, span_of("Fine")));
+    CHECK(!store.settings.large_volume && store.settings.fine_volume);
+    CHECK(choose_setting(&grouped, title, span_of("Normal")));
+    CHECK(!store.settings.large_volume && !store.settings.fine_volume);
+    CHECK(!choose_setting(&grouped, title, span_of("On")));
+}
+
 static void stereo_width_is_independent_of_crossfeed(void)
 {
     open_grouped();
@@ -1012,6 +1025,7 @@ int main(void)
         TEST_CASE(settings_open_on_nine_groups_with_language_fourth_and_about_last),
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
+        TEST_CASE(a_script_chooses_each_volume_step_by_name),
         TEST_CASE(stereo_width_is_independent_of_crossfeed),
         TEST_CASE(reverse_stereo_toggles_inline_and_persists_independently),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),

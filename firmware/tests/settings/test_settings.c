@@ -1576,6 +1576,20 @@ static void volume_steps_round_trip_and_replace_the_saved_choice(void)
     }
 }
 
+static void an_older_file_keeps_its_fine_volume_choice(void)
+{
+    Settings current = settings_defaults();
+    current.long_press_action = LONG_PRESS;
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    for (int fine = 0; fine <= 1; fine++) {
+        stored[SECOND_FIELD + 1] = LONG_PRESS;
+        stored[SECOND_FIELD + 4] = fine ? 4 : 0;
+        rewrite_checksum(stored);
+        check_volume_steps(stored, false, fine != 0);
+    }
+}
+
 static void a_file_with_both_volume_step_bits_reads_as_fine(void)
 {
     Settings current = settings_defaults();
@@ -2064,6 +2078,7 @@ int main(void)
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
         TEST_CASE(volume_steps_round_trip_and_replace_the_saved_choice),
+        TEST_CASE(an_older_file_keeps_its_fine_volume_choice),
         TEST_CASE(a_file_with_both_volume_step_bits_reads_as_fine),
         TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),
         TEST_CASE(reverse_stereo_defaults_off_and_round_trips_in_bit_seven_of_options),
