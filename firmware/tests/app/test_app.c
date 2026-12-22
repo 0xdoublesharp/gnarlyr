@@ -4776,7 +4776,7 @@ static void both_chords_work_the_same_with_the_screen_off(void)
     uint8_t volume = fake_hal_audio_volume();
     chord_tap(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    CHECK(app_toast_text() == NULL);
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, app_toast_text() == NULL);
     fake_hal_audio_set_position(0);
     step();
     menu_chord_tap(KEY_VOLUME_UP);
@@ -12144,14 +12144,14 @@ static void wheel_backpressure_does_not_turn_a_mapped_side_button_tap_into_a_hol
     step();
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     for (int index = 0; index < 5; index++) {
-        fake_hal_queue_wheel(1, 150, pressed_at + 500 + (uint32_t)index);
+        fake_hal_queue_wheel(1, 150, pressed_at + 300 + (uint32_t)index);
     }
-    fake_hal_queue_transition(KEY_VOLUME_UP, false, pressed_at + 599);
-    now_ms = pressed_at + 601;
+    fake_hal_queue_transition(KEY_VOLUME_UP, false, pressed_at + 399);
+    now_ms = pressed_at + 401;
     step();
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     CHECK_EQUAL(track, app_player_status().track);
-    now_ms = pressed_at + 610;
+    now_ms = pressed_at + 410;
     step();
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK_EQUAL(track, app_player_status().track);

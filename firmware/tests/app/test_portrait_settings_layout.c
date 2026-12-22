@@ -302,7 +302,7 @@ static void default_button_values_fit_beside_their_labels_in_landscape(void)
 {
     for (int size = TEXT_SIZE_SMALL; size <= TEXT_SIZE_MEDIUM; size++) {
         open_default_buttons((TextSize)size);
-        bool stacked = BOARD_COMPACT_DISPLAY && !(BOARD_INPUT_HAS_WHEEL && size == TEXT_SIZE_SMALL);
+        bool stacked = BOARD_COMPACT_DISPLAY && !BOARD_INPUT_HAS_WHEEL;
         int lines = stacked ? LIST_LINES_VALUE_UNDER : LIST_LINES_ONE;
         int rows = stacked ? theme_content_area(&theme).height / expected_row_height()
                            : theme_visible_rows(&theme);
@@ -318,9 +318,9 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
 {
     static const StringId defaults[PLAYBACK_BUTTON_COUNT] = {
         STR_BUTTON_RAISE_VOLUME,
-        STR_BUTTON_KEEP_RAISING,
+        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_NEXT : STR_BUTTON_KEEP_RAISING,
         STR_BUTTON_LOWER_VOLUME,
-        STR_BUTTON_KEEP_LOWERING,
+        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_PREVIOUS : STR_BUTTON_KEEP_LOWERING,
         STR_BUTTON_PLAY_OR_PAUSE,
         BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_TRACK_ACTIONS : STR_BUTTON_NO_ACTION,
         STR_QUICK_SETTINGS,

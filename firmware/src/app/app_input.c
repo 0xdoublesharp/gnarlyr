@@ -15,7 +15,8 @@
 #include "wheel_control.h"
 
 enum {
-    LOADER_KEYS = 1u << KEY_POWER | 1u << KEY_VOLUME_UP
+    LOADER_KEYS = 1u << KEY_POWER | 1u << KEY_VOLUME_UP,
+    SIDE_HOLD_MS = 400
 };
 
 static const KeyConfig KEY_CONFIG = {
@@ -165,11 +166,30 @@ static uint8_t playback_chord(uint8_t chord)
     return action == BUTTON_CHORD_SEEK && !app.display_on ? KEY_CHORD_BACKGROUND_SEEK : action;
 }
 
+static bool playback_keys(void)
+{
+    return !app.display_on || app_top_screen() == &app.screens.now_playing.screen;
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+static bool hold_skips(Key key)
+{
+    return key <= KEY_VOLUME_DOWN && playback_keys() &&
+           app.settings.settings.button_actions[2 * key + 1] == BUTTON_ACTION_DEFAULT;
+}
+#endif
+
 static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
 {
     if (scrub_swallows(key, pressed, time_ms)) {
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (pressed && key <= KEY_VOLUME_DOWN) {
+        app.keys.config.long_press_ms[key] =
+            chord == KEY_CHORD_NONE && hold_skips(key) ? SIDE_HOLD_MS : 0;
+    }
+#endif
     if (!pressed) {
         key_tracker_key_up(&app.keys, key, time_ms);
     } else if (chord != KEY_CHORD_NONE) {
@@ -181,8 +201,7 @@ static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
 
 static bool chord_screen(void)
 {
-    return !app.display_on || app_top_screen() == &app.screens.now_playing.screen ||
-           app_top_screen()->keys == SCREEN_KEYS_TEST;
+    return playback_keys() || app_top_screen()->keys == SCREEN_KEYS_TEST;
 }
 
 void app_follow_scrub(uint32_t now_ms)
@@ -453,6 +472,7 @@ void app_use_screen_key_behaviors(void)
         bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);
 #if BOARD_INPUT_HAS_WHEEL
+        repeats |= hold_skips(key);
         if (app.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
             key == rocker_key(KEY_VOLUME_DOWN,
                               rocker_volume_swapped_in(app.settings.settings.orientation))) {
@@ -565,8 +585,8 @@ CORE_COLD static bool run_button(ButtonAction action, KeyGesture gesture, uint32
 
 CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
 {
-    if ((app.display_on && app_top_screen() != &app.screens.now_playing.screen) ||
-        (unsigned)event.key > KEY_MENU || (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
+    if (!playback_keys() || (unsigned)event.key > KEY_MENU ||
+        (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
         return false;
     }
     PlaybackButton button = (PlaybackButton)(2 * event.key + (event.gesture != KEY_GESTURE_PRESS));
@@ -717,6 +737,15 @@ bool app_next_input_event(KeyEvent *event)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
+static void skip_on_hold(KeyEvent *event)
+{
+    if (event->gesture == KEY_GESTURE_LONG_PRESS && event->chord == KEY_CHORD_NONE &&
+        app.player.has_track && hold_skips(event->key)) {
+        event->chord = KEY_CHORD_PLAY;
+        key_tracker_cancel(&app.keys, event->key);
+    }
+}
+
 static bool side_volume(KeyEvent event, uint32_t now_ms)
 {
     if (from_wheel() || event.key > KEY_VOLUME_DOWN || event.chord != KEY_CHORD_NONE ||
@@ -813,6 +842,7 @@ void app_dispatch_key_events(uint32_t now_ms)
         if (take_tap(&event, now_ms)) {
             continue;
         }
+        skip_on_hold(&event);
 #endif
         PowerKeyOutcome outcome = power_policy_key(&app.power, event, now_ms);
         if (event.chord && !outcome.background &&
@@ -832,6 +862,11 @@ void app_dispatch_key_events(uint32_t now_ms)
         } else if (!event.chord && !from_wheel() &&
                    (configured_menu_hold(event) || mapped_playback(event, now_ms))) {
             continue;
+#if BOARD_INPUT_HAS_WHEEL
+        } else if (outcome.background && event.chord == KEY_CHORD_PLAY &&
+                   app_top_screen() == &app.screens.now_playing.screen) {
+            dispatch_to_screen(event, now_ms);
+#endif
         } else if (outcome.background) {
             run_player_command(now_playing_command_for(event));
 #if BOARD_INPUT_HAS_WHEEL

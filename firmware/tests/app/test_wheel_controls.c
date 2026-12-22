@@ -6,6 +6,7 @@
 #include "app_state.h"
 #include "card_files.h"
 #include "check.h"
+#include "core/i18n.h"
 #include "core/wheel_turn.h"
 #include "cover_cache.h"
 #include "fake_hal.h"
@@ -530,6 +531,122 @@ static void center_during_a_scrub_jumps_there_without_pausing(void)
     CHECK(title_is("Now Playing"));
 }
 
+static void a_side_hold_skips_once_on_now_playing(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    uint16_t first = app_player_status().track;
+    hold(KEY_VOLUME_UP, 380);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    hold(KEY_VOLUME_UP, 2000);
+    uint16_t second = app_player_status().track;
+    CHECK(second != first);
+    CHECK_EQUAL(2, app_player_status().place.number);
+    hold(KEY_VOLUME_DOWN, 1000);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    CHECK(title_is("Now Playing"));
+}
+
+static void a_side_hold_names_the_skip(void)
+{
+    play_a_song();
+    hold(KEY_VOLUME_UP, 500);
+    CHECK(app_toast_text() != NULL);
+    CHECK(strcmp(app_toast_text(), i18n_text(STR_BUTTON_NEXT)) == 0);
+}
+
+static void a_side_tap_on_now_playing_changes_the_volume_one_step(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    uint16_t track = app_player_status().track;
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK_EQUAL(track, app_player_status().track);
+}
+
+static void a_side_hold_skips_with_the_screen_off(void)
+{
+    play_a_song();
+    double_click();
+    CHECK(!title_is("Now Playing"));
+    int volume = fake_hal_audio_volume();
+    uint16_t first = app_player_status().track;
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    hold(KEY_VOLUME_UP, 1500);
+    CHECK(app_player_status().track != first);
+    CHECK_EQUAL(2, app_player_status().place.number);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    if (fake_hal_display_on()) {
+        tap(KEY_POWER);
+    }
+    hold(KEY_VOLUME_DOWN, 1500);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+}
+
+static void volume_down_held_for_a_turn_never_skips(void)
+{
+    for (int late = 0; late < 2; late++) {
+        play_a_song();
+        hold(KEY_VOLUME_UP, 500);
+        uint16_t second = app_player_status().track;
+        int volume = fake_hal_audio_volume();
+        fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+        for (int pass = 0; pass < (late ? 18 : 2); pass++) {
+            wait_ms(20);
+        }
+        fake_hal_queue_wheel(-1, CLICK_MS, now_ms);
+        for (int pass = 0; pass < 50; pass++) {
+            wait_ms(20);
+        }
+        fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+        settle();
+        CHECK(!title_is("Now Playing"));
+        CHECK_EQUAL(second, app_player_status().track);
+        CHECK_EQUAL(volume, fake_hal_audio_volume());
+    }
+}
+
+static void side_holds_can_keep_changing_the_volume(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_UP;
+    settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_VOLUME_DOWN;
+    start_with_buttons(&settings);
+    play_first_song();
+    int volume = fake_hal_audio_volume();
+    uint16_t track = app_player_status().track;
+    hold(KEY_VOLUME_UP, 1500);
+    CHECK(fake_hal_audio_volume() > volume + 2);
+    volume = fake_hal_audio_volume();
+    hold(KEY_VOLUME_DOWN, 1500);
+    CHECK(fake_hal_audio_volume() < volume - 2);
+    CHECK_EQUAL(track, app_player_status().track);
+}
+
+static void song_actions_on_now_playing_skip_both_ways(void)
+{
+    play_a_song();
+    uint16_t first = app_player_status().track;
+    for (int row = 1; row <= 2; row++) {
+        hold(KEY_PLAY, 900);
+        CHECK(!title_is("Now Playing"));
+        wait_ms(3000);
+        turn(row);
+        tap(KEY_PLAY);
+        CHECK(title_is("Now Playing"));
+        CHECK(app_toast_text() != NULL);
+        CHECK_EQUAL(row == 1, app_player_status().track != first);
+        settle();
+    }
+}
+
 static void lock_buttons(void)
 {
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
@@ -673,6 +790,13 @@ int main(void)
         TEST_CASE(a_turn_still_scrubs_after_a_long_rest),
         TEST_CASE(holding_center_while_turning_only_scrubs),
         TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
+        TEST_CASE(a_side_hold_skips_once_on_now_playing),
+        TEST_CASE(a_side_hold_names_the_skip),
+        TEST_CASE(a_side_tap_on_now_playing_changes_the_volume_one_step),
+        TEST_CASE(a_side_hold_skips_with_the_screen_off),
+        TEST_CASE(volume_down_held_for_a_turn_never_skips),
+        TEST_CASE(side_holds_can_keep_changing_the_volume),
+        TEST_CASE(song_actions_on_now_playing_skip_both_ways),
         TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
         TEST_CASE(leaving_now_playing_drops_a_scrub),
         TEST_CASE(wheel_and_double_click_choices_apply),
