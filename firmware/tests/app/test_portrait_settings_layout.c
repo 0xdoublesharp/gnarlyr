@@ -362,7 +362,7 @@ static void every_wheel_control_ignores_saved_menu_mappings_and_can_be_changed(v
     const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL, STR_CHIP_WHEEL,
                                STR_BUTTON_DOUBLE_CENTER};
     const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK,
-                                STR_BUTTON_SCRUB_UNLOCKED, STR_CHIP_BACK};
+                                STR_BUTTON_SCRUB, STR_CHIP_BACK};
     const WheelButton controls[] = {WHEEL_BUTTON_SIDE_RIGHT, WHEEL_BUTTON_SIDE_LEFT,
                                     WHEEL_BUTTON_POWER_TURN, WHEEL_BUTTON_TURN,
                                     WHEEL_BUTTON_DOUBLE_CENTER};

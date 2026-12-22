@@ -100,16 +100,18 @@ static void commit_turn(void)
     now_playing_scrub_commit(now_playing);
 }
 
+static bool playing_shown(void)
+{
+    return app.display_on && app_top_screen() == &app.screens.now_playing.screen;
+}
+
 static bool follow_turned_scrub(uint32_t now_ms)
 {
     NowPlayingScrub *scrub = &app.screens.now_playing.scrub;
-    bool shown = app.display_on && app_top_screen() == &app.screens.now_playing.screen;
-    app.wheel_unlocked =
-        app.wheel_unlocked && shown && !deadline_elapsed(now_ms, app.unlocked_ms, WHEEL_UNLOCK_MS);
     if (!scrub->active || !scrub->wheel) {
         return false;
     }
-    scrub->active = shown && !app.saying_goodbye;
+    scrub->active = playing_shown() && !app.saying_goodbye;
     if (scrub->active && deadline_elapsed(now_ms, scrub->release_ms, NOW_PLAYING_TURN_REST_MS)) {
         commit_turn();
     }
@@ -590,11 +592,6 @@ static bool from_wheel(void)
     return wheel_input.origin;
 }
 
-static bool playing_shown(void)
-{
-    return app.display_on && app_top_screen() == &app.screens.now_playing.screen;
-}
-
 static uint8_t wheel_button(WheelButton button)
 {
     return app.settings.settings.wheel_buttons[button];
@@ -662,26 +659,24 @@ CORE_COLD static void drain_wheel(void)
     hal_input_drop_wheel();
 }
 
-static void unlock_wheel(HalWheelEvent *wheel)
+static void prepare_turn(HalWheelEvent *wheel)
 {
     Screen *screen = &app.screens.now_playing.screen;
     uint8_t action = wheel_button(WHEEL_BUTTON_TURN);
-    if (wheel->held == 1u << KEY_PLAY && action == BUTTON_CHORD_DEFAULT && playing_shown() &&
-        !app.lock.locked && !app.lock.combo) {
+    bool scrubs = action == BUTTON_CHORD_DEFAULT || action == BUTTON_CHORD_SEEK;
+    if (scrubs && wheel->held == 1u << KEY_PLAY && playing_shown() && !app.lock.locked &&
+        !app.lock.combo) {
         key_tracker_cancel(&app.keys, KEY_PLAY);
-        app.wheel_unlocked = true;
-        app.toast.visible = false;
-        app.unlocked_ms = wheel->time_ms;
         wheel->held = 0;
     }
     screen->wheel_pages = action == BUTTON_CHORD_SKIP;
-    screen->fast_list = app.wheel_unlocked || action == BUTTON_CHORD_SEEK;
+    screen->fast_list = scrubs;
 }
 
 CORE_COLD void app_take_wheel(HalWheelEvent wheel)
 {
     KeyEvent event;
-    unlock_wheel(&wheel);
+    prepare_turn(&wheel);
     if (wheel_control_event(&app, wheel, &event)) {
         key_tracker_push_wheel(&app.keys, event);
     }
@@ -768,10 +763,7 @@ static bool turn_playing(KeyEvent *event, uint32_t now_ms)
         event->chord = KEY_CHORD_PLAY;
         return false;
     }
-    if (action == BUTTON_CHORD_DEFAULT && !app.wheel_unlocked) {
-        toast_show(&app.toast, i18n_text(STR_WHEEL_LOCKED_HINT), now_ms);
-    } else if (action != BUTTON_CHORD_OFF) {
-        app.unlocked_ms = now_ms;
+    if (action != BUTTON_CHORD_OFF) {
         now_playing_scrub_turn(&app.screens.now_playing, event->key == KEY_VOLUME_UP ? 1 : -1,
                                now_ms);
     }

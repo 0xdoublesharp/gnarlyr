@@ -54,20 +54,17 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.title(), "Home")
         self.assertTrue(self.rig.audio.running)
 
-    def test_the_locked_wheel_does_nothing_until_center_unlocks_it_to_scrub(self):
+    def test_the_wheel_scrubs_now_playing_with_or_without_center(self):
         self.start()
+        self.rig.run_for(1500)
         level = self.rig.audio.volumes[-1]
-        self.turn(3)
-        self.rig.run_for(1500)
-        self.assertEqual((self.rig.audio.volumes[-1], self.seeks), (level, []))
-        self.turn(3, held=True)
-        self.rig.run_for(1500)
-        self.assertEqual(len(self.seeks), 1)
+        for index, held in enumerate((False, True)):
+            self.turn(3, held=held)
+            self.rig.run_for(1500)
+            self.assertEqual(len(self.seeks), index + 1)
+            self.assertEqual(self.title(), "Now Playing")
+        self.assertEqual(self.rig.audio.volumes[-1], level)
         self.assertTrue(self.rig.audio.running)
-        self.rig.run_for(6000)
-        self.turn(3)
-        self.rig.run_for(1500)
-        self.assertEqual(len(self.seeks), 1)
 
     def test_a_button_lights_the_dark_screen_and_the_wheel_does_not(self):
         self.start()

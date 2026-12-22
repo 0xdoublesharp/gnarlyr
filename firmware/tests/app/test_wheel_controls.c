@@ -460,64 +460,69 @@ static void a_click_then_a_turn_keeps_their_order(void)
     CHECK(title_is("Albums"));
 }
 
-static void a_locked_wheel_only_shows_how_to_unlock_it(void)
+static NowPlayingScrub *scrub(void)
+{
+    return &app.screens.now_playing.scrub;
+}
+
+static void a_turn_on_now_playing_scrubs_at_once(void)
 {
     play_a_song();
     int volume = fake_hal_audio_volume();
     int seeks = fake_hal_audio_seek_count();
     turn(1);
-    turn(-1);
-    settle();
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
-    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
-    CHECK(app_toast_text() != NULL);
-    tap(KEY_VOLUME_UP);
-    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
-}
-
-static void unlock_wheel_with(int detents)
-{
-    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
-    wait_ms(40);
-    turn(detents);
-    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
-    wait_ms(40);
-}
-
-static void center_and_a_turn_unlock_scrubbing_until_the_wheel_rests(void)
-{
-    play_a_song();
-    int volume = fake_hal_audio_volume();
-    int seeks = fake_hal_audio_seek_count();
-    unlock_wheel_with(1);
-    CHECK(app.screens.now_playing.scrub.active);
-    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
-    uint32_t first = app.screens.now_playing.scrub.target_ms;
+    CHECK(scrub()->active);
+    CHECK(app_toast_text() == NULL);
+    uint32_t first = scrub()->target_ms;
     turn(1);
     turn(1);
-    CHECK(app.screens.now_playing.scrub.target_ms > first);
-    uint32_t target = app.screens.now_playing.scrub.target_ms;
+    uint32_t target = scrub()->target_ms;
+    CHECK(target > first);
     CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
     settle();
     CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
     CHECK_EQUAL(target, fake_hal_audio_last_seek());
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(volume, fake_hal_audio_volume());
-    turn(-1);
-    CHECK(app.screens.now_playing.scrub.active);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void a_turn_still_scrubs_after_a_long_rest(void)
+{
+    play_a_song();
+    turn(1);
     for (int pass = 0; pass < 60; pass++) {
         wait_ms(100);
     }
-    CHECK(!app.wheel_unlocked);
+    CHECK(!scrub()->active);
     turn(1);
-    CHECK(!app.screens.now_playing.scrub.active);
+    CHECK(scrub()->active);
+}
+
+static void holding_center_while_turning_only_scrubs(void)
+{
+    play_a_song();
+    int seeks = fake_hal_audio_seek_count();
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(40);
+    turn(1);
+    CHECK(scrub()->active);
+    for (int pass = 0; pass < 40; pass++) {
+        wait_ms(20);
+    }
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+    settle();
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
 }
 
 static void center_during_a_scrub_jumps_there_without_pausing(void)
 {
     play_a_song();
     int seeks = fake_hal_audio_seek_count();
-    unlock_wheel_with(1);
+    turn(1);
     click();
     CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
     settle();
@@ -525,14 +530,50 @@ static void center_during_a_scrub_jumps_there_without_pausing(void)
     CHECK(title_is("Now Playing"));
 }
 
-static void leaving_now_playing_locks_the_wheel(void)
+static void lock_buttons(void)
+{
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    fake_hal_queue_transition(KEY_POWER, true, now_ms + 5);
+    for (int pass = 0; pass < 60; pass++) {
+        wait_ms(20);
+    }
+    fake_hal_queue_transition(KEY_POWER, false, now_ms);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms + 5);
+    settle();
+}
+
+static void a_dark_or_locked_wheel_never_scrubs(void)
 {
     play_a_song();
-    unlock_wheel_with(1);
+    int seeks = fake_hal_audio_seek_count();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    turn(2);
     settle();
-    CHECK(app.wheel_unlocked);
-    double_click();
-    CHECK(!app.wheel_unlocked);
+    tap(KEY_POWER);
+    settle();
+    CHECK(fake_hal_display_on());
+    lock_buttons();
+    CHECK(app.lock.locked);
+    turn(2);
+    CHECK(!scrub()->active);
+    settle();
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+}
+
+static void leaving_now_playing_drops_a_scrub(void)
+{
+    play_a_song();
+    int seeks = fake_hal_audio_seek_count();
+    turn(1);
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+    wait_ms(40);
+    turn(-1);
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+    settle();
+    CHECK(!title_is("Now Playing"));
+    CHECK(!scrub()->active);
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
 }
 
 static void wheel_and_double_click_choices_apply(void)
@@ -628,10 +669,12 @@ int main(void)
         TEST_CASE(two_clicks_leave_now_playing_without_pausing),
         TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
         TEST_CASE(a_click_then_a_turn_keeps_their_order),
-        TEST_CASE(a_locked_wheel_only_shows_how_to_unlock_it),
-        TEST_CASE(center_and_a_turn_unlock_scrubbing_until_the_wheel_rests),
+        TEST_CASE(a_turn_on_now_playing_scrubs_at_once),
+        TEST_CASE(a_turn_still_scrubs_after_a_long_rest),
+        TEST_CASE(holding_center_while_turning_only_scrubs),
         TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
-        TEST_CASE(leaving_now_playing_locks_the_wheel),
+        TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
+        TEST_CASE(leaving_now_playing_drops_a_scrub),
         TEST_CASE(wheel_and_double_click_choices_apply),
         TEST_CASE(turning_double_click_off_makes_a_click_act_at_once),
         TEST_CASE(a_button_wakes_the_screen_and_a_turn_does_not),
