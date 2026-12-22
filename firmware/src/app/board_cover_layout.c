@@ -110,14 +110,14 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
     .cover_hero_text =
         {
 #if BOARD_COMPACT_DISPLAY
-            [TEXT_SIZE_SMALL] = {.title_top = TALL_COMPACT_COVER ? 256 : 224,
-                                 .artist_top = TALL_COMPACT_COVER ? 278 : 248,
+            [TEXT_SIZE_SMALL] = {.title_top = TALL_COMPACT_COVER ? 253 : 224,
+                                 .artist_top = TALL_COMPACT_COVER ? 274 : 248,
                                  .line_height = 20},
-            [TEXT_SIZE_MEDIUM] = {.title_top = TALL_COMPACT_COVER ? 252 : 222,
-                                  .artist_top = TALL_COMPACT_COVER ? 275 : 248,
+            [TEXT_SIZE_MEDIUM] = {.title_top = TALL_COMPACT_COVER ? 249 : 222,
+                                  .artist_top = TALL_COMPACT_COVER ? 272 : 248,
                                   .line_height = 23},
-            [TEXT_SIZE_LARGE] = {.title_top = TALL_COMPACT_COVER ? 242 : 218,
-                                 .artist_top = TALL_COMPACT_COVER ? 270 : 247,
+            [TEXT_SIZE_LARGE] = {.title_top = TALL_COMPACT_COVER ? 241 : 218,
+                                 .artist_top = TALL_COMPACT_COVER ? 269 : 247,
                                  .line_height = 28},
 #else
             [TEXT_SIZE_SMALL] = {.title_top = 342, .artist_top = 370, .line_height = 24},
