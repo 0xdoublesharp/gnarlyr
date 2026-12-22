@@ -265,7 +265,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 Pick a style in **Settings → Display & text → Now Playing style** or **Quick Settings → Now Playing**:
 
-- **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome.
+- **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
 - **Cassette:** Neon wireframe tape shell with spinning reels that track song progress.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
@@ -275,7 +275,7 @@ All styles share playback controls, progress, and seek preview. With VU meters, 
 
 ## Charging
 
-- **Charge screen:** Shows a large theme-colored battery, percentage, power source (computer or charger), and status (`Charging`, `Charging slowly`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). On ECHO, **Charging slowly** with a bolt and a percentage means the fast stage has finished and the battery is still filling, which is normal near the top of a charge or on a weak charger; the rate and time estimate clear until fast charging resumes. The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
+- **Charge screen:** Shows a large theme-colored battery (in the Sleeve theme, a sun that rises as the battery fills and is a full disc at 100%), percentage, power source (computer or charger), and status (`Charging`, `Charging slowly`, `Full`, `Running from USB`, `Charging off`, or `Reading battery`). On ECHO, **Charging slowly** with a bolt and a percentage means the fast stage has finished and the battery is still filling, which is normal near the top of a charge or on a weak charger; the rate and time estimate clear until fast charging resumes. The screen dims after 5 seconds; press any button to wake it, **Menu** for USB mode, or hold **Power** (or tap if **Power on** is **Press**) to boot.
 - **Charge rate & time to full:** After ~7 minutes of steady charging, Gnarlyr displays percent-per-hour gain and estimated time to full (derived from recent gauge readings).
 - **Battery time:** View estimates or reset learning under **Settings → Power & battery → Battery time**.
 
@@ -474,6 +474,8 @@ Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to 
 ## Themes
 
 Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **Instrument**, **Sleeve** (default), or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
+
+**Sleeve** takes its color from the record you are playing. The text area of **Cover** and **Cover (Full)**, and the record card on Home, use the album cover's own color, with text and progress colors chosen to stay readable on it. Covers that are pale, gray or very busy, and albums without a cover, keep the theme's night-ink colors, and so do the VU, Spectrum, Audio Scope, Cassette and disc styles. The color changes once, when the next album's cover appears. Other themes and theme packs don't change with the record.
 
 - **Install a pack:** Copy `.gtheme` files into `.gnarlyr/themes/` on your microSD card (or internal storage if no card is inserted) and eject. Packs can style palettes, Cassette labels, VU meters, and Spectrum stages.
 - **Safety & power:** Missing or damaged active packs fall back cleanly to the built-in default. Indexed photo backgrounds on Now Playing use slightly more battery while the screen is on.
