@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Terputus dari {0}
 STR_BT_PAUSED_BY = Dijeda oleh {0}
 STR_BT_RECONNECTING = Menghubungkan ke {0}…
 STR_BT_NOT_BACK = {0} gagal terhubung · {1}: coba lagi
+STR_BT_FORGET_UNSAVED = Gagal menyimpan: bisa muncul lagi
 STR_BT_HINT_DISCONNECT = {0}: putuskan · tahan {0}: lupakan
 STR_BT_HINT_CONNECTING = Menghubungkan… tahan {0} untuk lupakan
 STR_BT_HINT_CONNECT = {0}: hubungkan · tahan {0}: lupakan

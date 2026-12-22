@@ -279,6 +279,7 @@ STR_BT_PAUSED_BY = أوقفه {0}
 STR_BT_RECONNECTING = جار الاتصال بـ {0}…
 STR_BT_NOT_BACK = لم يتصل {0} · {1}: إعادة
 STR_BT_FORGOT = نُسي {0}
+STR_BT_FORGET_UNSAVED = تعذر الحفظ: قد يعود الجهاز
 STR_BT_UNNAMED = {0} (بلا اسم)
 STR_BT_HINT_DISCONNECT = {0} يقطع · ضغط مطول ينسى
 STR_BT_HINT_CONNECTING = جار الاتصال… ضغط مطول على {0} للنسيان

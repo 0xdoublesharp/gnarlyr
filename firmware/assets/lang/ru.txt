@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Отключено: {0}
 STR_BT_PAUSED_BY = Пауза от {0}
 STR_BT_RECONNECTING = Подключение к {0}…
 STR_BT_NOT_BACK = {0}: нет связи · {1}: повтор
+STR_BT_FORGET_UNSAVED = Не сохранено: может вернуться
 STR_BT_HINT_DISCONNECT = {0}: откл. · удерж.: забыть
 STR_BT_HINT_CONNECTING = Подкл.… удерж. {0}: забыть
 STR_BT_HINT_CONNECT = {0}: подкл. · удерж.: забыть

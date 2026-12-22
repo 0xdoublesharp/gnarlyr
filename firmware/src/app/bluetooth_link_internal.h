@@ -6,27 +6,8 @@
 
 #include "bluetooth_link.h"
 
-static inline bool bluetooth_link_same_address(const HalBluetoothDevice *first,
-                                               const HalBluetoothDevice *second)
-{
-    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
-        if (first->address[index] != second->address[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static inline int bluetooth_link_find_known(const BluetoothLink *link,
-                                            const HalBluetoothDevice *device)
-{
-    for (int index = 0; index < link->saved.count; index++) {
-        if (bluetooth_link_same_address(&link->saved.devices[index], device)) {
-            return index;
-        }
-    }
-    return -1;
-}
+bool bluetooth_link_same_address(const HalBluetoothDevice *first, const HalBluetoothDevice *second);
+int bluetooth_link_find_known(const BluetoothLink *link, const HalBluetoothDevice *device);
 
 static inline bool bluetooth_link_has_wired_fallback(const BluetoothLink *link)
 {

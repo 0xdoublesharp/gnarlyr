@@ -271,6 +271,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BT_RECONNECTING] = "Connecting to {0}…",
     [STR_BT_NOT_BACK] = "{0} didn't connect · {1}: retry",
     [STR_BT_FORGOT] = "Forgot {0}",
+    [STR_BT_FORGET_UNSAVED] = "Couldn't save: device may come back",
     [STR_BT_UNNAMED] = "{0} (unnamed)",
     [STR_BT_HINT_DISCONNECT] = "{0}: disconnect · hold to forget",
     [STR_BT_HINT_CONNECTING] = "Connecting… hold {0} to forget",

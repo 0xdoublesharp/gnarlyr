@@ -340,6 +340,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/bluetooth_link_choose.c
     src/ui/choice_screen.c
 )
+if(BOARD_INPUT_HAS_WHEEL)
+    foreach(module equalizer settings)
+        list(REMOVE_ITEM ECHO_SCREEN_MODULE_SOURCES_${module} src/app/bluetooth_link_choose.c)
+    endforeach()
+endif()
 set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
     src/app/screens/lyrics_screen.c

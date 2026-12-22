@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Від'єднано: {0}
 STR_BT_PAUSED_BY = Пауза від {0}
 STR_BT_RECONNECTING = Під'єднання до {0}…
 STR_BT_NOT_BACK = {0}: збій · {1}: повтор
+STR_BT_FORGET_UNSAVED = Не збережено: може повернутися
 STR_BT_HINT_DISCONNECT = {0}: від'єдн. · утрим.: забути
 STR_BT_HINT_CONNECTING = Під'єднання… утрим. {0}: забути
 STR_BT_HINT_CONNECT = {0}: під'єдн. · утрим.: забути

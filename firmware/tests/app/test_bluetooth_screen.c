@@ -418,6 +418,118 @@ static void forgetting_one_of_two_saved_devices_selects_the_next(void)
     CHECK_EQUAL(0, bluetooth.list.top);
 }
 
+static const HalBluetoothDevice CAR = {.address = {7, 7, 7, 7, 7, 7}, .name = "Car"};
+
+static Screen *open_with_saved(BluetoothSaved stored)
+{
+    fake_hal_reset();
+    bluetooth_store_save(&stored);
+    toast = (Toast){0};
+    bluetooth_link_start(&link, &toast, START_MS);
+    Screen *screen = bluetooth_screen_init(&bluetooth, &link, &BOARD_THEME);
+    bluetooth_screen_open(&bluetooth);
+    screen->enter(screen->context, START_MS);
+    return screen;
+}
+
+static void connect(const HalBluetoothDevice *device, uint32_t now_ms)
+{
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = *device;
+    step_link(now_ms);
+}
+
+static void a_connection_during_the_hold_never_changes_which_device_is_forgotten(void)
+{
+    for (int drawn = 0; drawn < 2; drawn++) {
+        Screen *screen =
+            open_with_saved((BluetoothSaved){.enabled = true, .count = 2, .devices = {BUDS, CAR}});
+        tap(screen, KEY_VOLUME_UP, START_MS + 100);
+        CHECK_EQUAL(2, bluetooth.list.selected);
+        connect(&CAR, START_MS + 500);
+        if (drawn != 0) {
+            screen->update(screen->context, START_MS + 500);
+            CHECK(row_is(bluetooth.list.selected, "OnePlus Buds 3", ""));
+        }
+        press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 800);
+        CHECK(toast_is("Forgot OnePlus Buds 3"));
+        CHECK_EQUAL(1, link.saved.count);
+        CHECK(row_is(2, "Car", "Connected"));
+    }
+}
+
+static void a_pairing_during_the_hold_never_forgets_a_saved_device(void)
+{
+    Screen *screen =
+        open_with_saved((BluetoothSaved){.enabled = true, .count = 1, .devices = {CAR}});
+    find_two_devices();
+    screen->update(screen->context, START_MS + 100);
+    while (!row_is(bluetooth.list.selected, "OnePlus Buds 3", "")) {
+        tap(screen, KEY_VOLUME_UP, START_MS + 200);
+    }
+    bluetooth_link_pair(&link, &fake_hal_bluetooth()->devices[1], START_MS + 300);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 400);
+    connect(&fake_hal_bluetooth()->devices[1], START_MS + 500);
+    screen->update(screen->context, START_MS + 500);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 900);
+    CHECK_EQUAL(2, link.saved.count);
+}
+
+static void a_device_dropped_from_the_list_during_the_hold_leaves_the_others_saved(void)
+{
+    BluetoothSaved stored = {.enabled = true, .count = BLUETOOTH_STORE_DEVICES};
+    for (uint8_t index = 0; index < BLUETOOTH_STORE_DEVICES; index++) {
+        stored.devices[index] = CAR;
+        stored.devices[index].address[0] = (uint8_t)(index + 1);
+    }
+    Screen *screen = open_with_saved(stored);
+    for (int moves = 0; moves < BLUETOOTH_STORE_DEVICES; moves++) {
+        tap(screen, KEY_VOLUME_UP, START_MS + 100);
+    }
+    bluetooth_link_pair(&link, &BUDS, START_MS + 300);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    step_link(START_MS + 400);
+    connect(&BUDS, START_MS + 500);
+    CHECK_EQUAL(BLUETOOTH_STORE_DEVICES, link.saved.count);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 900);
+    CHECK_EQUAL(BLUETOOTH_STORE_DEVICES, link.saved.count);
+}
+
+static void a_forgotten_device_that_could_not_be_saved_is_reported_and_saved_later(void)
+{
+    Screen *screen =
+        open_with_saved((BluetoothSaved){.enabled = true, .count = 2, .devices = {BUDS, CAR}});
+    tap(screen, KEY_VOLUME_UP, START_MS + 100);
+    fake_hal_fail_file_writes(BLUETOOTH_STORE_PATH);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 900);
+    CHECK(toast_is("Couldn't save: device may come back"));
+    step_link(START_MS + BLUETOOTH_LINK_RETRY_MS);
+    CHECK(link.unsaved);
+    fake_hal_fail_file_writes(NULL);
+    step_link(START_MS + BLUETOOTH_LINK_RETRY_MS + 100);
+    CHECK(link.unsaved);
+    step_link(START_MS + 2 * BLUETOOTH_LINK_RETRY_MS);
+    CHECK(!link.unsaved);
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK_EQUAL(1, saved.count);
+    CHECK(strcmp("Car", saved.devices[0].name) == 0);
+}
+
+static void a_pending_save_is_written_before_the_player_sleeps(void)
+{
+    Screen *screen = open_screen(true, &BUDS, false);
+    tap(screen, KEY_VOLUME_UP, START_MS + 100);
+    fake_hal_fail_file_writes(BLUETOOTH_STORE_PATH);
+    press(screen, KEY_PLAY, KEY_GESTURE_LONG_PRESS, START_MS + 900);
+    fake_hal_fail_file_writes(NULL);
+    bluetooth_link_sleep(&link);
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK_EQUAL(0, saved.count);
+}
+
 static void a_forgotten_device_that_reconnects_is_refused_until_paired_again(void)
 {
     Screen *screen = open_screen(true, &BUDS, false);
@@ -731,6 +843,11 @@ int main(void)
         TEST_CASE(holding_play_on_the_saved_device_forgets_it),
         TEST_CASE(forgetting_the_headphones_music_streams_to_pauses_it),
         TEST_CASE(forgetting_one_of_two_saved_devices_selects_the_next),
+        TEST_CASE(a_connection_during_the_hold_never_changes_which_device_is_forgotten),
+        TEST_CASE(a_pairing_during_the_hold_never_forgets_a_saved_device),
+        TEST_CASE(a_device_dropped_from_the_list_during_the_hold_leaves_the_others_saved),
+        TEST_CASE(a_forgotten_device_that_could_not_be_saved_is_reported_and_saved_later),
+        TEST_CASE(a_pending_save_is_written_before_the_player_sleeps),
         TEST_CASE(a_forgotten_device_that_reconnects_is_refused_until_paired_again),
         TEST_CASE(turning_bluetooth_off_clears_the_devices_found),
         TEST_CASE(pair_new_device_starts_from_an_empty_list),

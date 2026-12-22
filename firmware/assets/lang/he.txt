@@ -279,6 +279,7 @@ STR_BT_PAUSED_BY = הושהה ע"י {0}
 STR_BT_RECONNECTING = מתחבר אל {0}…
 STR_BT_NOT_BACK = {0} לא התחבר · {1}: נסה שוב
 STR_BT_FORGOT = {0} נשכח
+STR_BT_FORGET_UNSAVED = לא נשמר: ההתקן עלול לחזור
 STR_BT_UNNAMED = {0} (ללא שם)
 STR_BT_HINT_DISCONNECT = {0} מנתק · החזק {0} שוכח
 STR_BT_HINT_CONNECTING = מתחבר… החזק {0} לשכוח

@@ -272,6 +272,7 @@ STR_BT_PAUSED_BY = Pause durch {0}
 STR_BT_RECONNECTING = Verbindung mit {0}…
 STR_BT_NOT_BACK = {0} nicht verbunden · {1}: erneut
 STR_BT_FORGOT = {0} entfernt
+STR_BT_FORGET_UNSAVED = Nicht gespeichert: Gerät kann wiederkommen
 STR_BT_UNNAMED = {0} (unbenannt)
 STR_BT_HINT_DISCONNECT = {0}: trennen · halten: entfernen
 STR_BT_HINT_CONNECTING = Verbindet… {0} halten: entfernen

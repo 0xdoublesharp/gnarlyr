@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Verbinding verbroken: {0}
 STR_BT_PAUSED_BY = Gepauzeerd door {0}
 STR_BT_RECONNECTING = Verbinden met {0}…
 STR_BT_NOT_BACK = {0} niet verbonden · {1}: opnieuw
+STR_BT_FORGET_UNSAVED = Niet opgeslagen: kan terugkomen
 STR_BT_HINT_DISCONNECT = {0} verbreekt · {0} inhouden vergeet
 STR_BT_HINT_CONNECTING = Verbinden… houd {0} in om te vergeten
 STR_BT_HINT_CONNECT = {0} verbindt · {0} inhouden vergeet

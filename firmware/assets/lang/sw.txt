@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Imetenganishwa na {0}
 STR_BT_PAUSED_BY = Imesitishwa na {0}
 STR_BT_RECONNECTING = Inaunganisha na {0}…
 STR_BT_NOT_BACK = {0} haikuunganishwa · {1}: jaribu tena
+STR_BT_FORGET_UNSAVED = Haijahifadhiwa: inaweza kurudi
 STR_BT_HINT_DISCONNECT = {0} hutenganisha · shikilia {0} husahau
 STR_BT_HINT_CONNECTING = Inaunganisha… shikilia {0} kusahau
 STR_BT_HINT_CONNECT = {0} huunganisha · shikilia {0} husahau

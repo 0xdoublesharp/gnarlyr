@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = 已中斷 {0} 連線
 STR_BT_PAUSED_BY = {0} 已暫停播放
 STR_BT_RECONNECTING = 正在連線至 {0}…
 STR_BT_NOT_BACK = 未連線 {0} · {1}: 重試
+STR_BT_FORGET_UNSAVED = 無法儲存，裝置可能會再出現
 STR_BT_HINT_DISCONNECT = {0}: 中斷連線 · 長按: 忘記裝置
 STR_BT_HINT_CONNECTING = 連線中… 長按{0}可忘記裝置
 STR_BT_HINT_CONNECT = {0}: 連線 · 長按: 忘記裝置

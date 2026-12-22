@@ -10,6 +10,28 @@
 #include "hal/audio.h"
 #include "ui/footer_hints.h"
 
+__attribute__((noinline)) bool bluetooth_link_same_address(const HalBluetoothDevice *first,
+                                                           const HalBluetoothDevice *second)
+{
+    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
+        if (first->address[index] != second->address[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+__attribute__((noinline)) int bluetooth_link_find_known(const BluetoothLink *link,
+                                                        const HalBluetoothDevice *device)
+{
+    for (int index = 0; index < link->saved.count; index++) {
+        if (bluetooth_link_same_address(&link->saved.devices[index], device)) {
+            return index;
+        }
+    }
+    return -1;
+}
+
 static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
 {
     for (size_t index = 0; index < HAL_BLUETOOTH_NAME_CAPACITY; index++) {
@@ -80,6 +102,9 @@ void bluetooth_link_resume(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 
 __attribute__((noinline)) void bluetooth_link_sleep(BluetoothLink *link)
 {
+    if (link->unsaved) {
+        bluetooth_link_save(link);
+    }
     link->restarting = false;
     link->search_now = false;
     link->awaiting = false;
@@ -98,6 +123,12 @@ void bluetooth_link_power_off(BluetoothLink *link)
 {
     bluetooth_link_sleep(link);
     hal_bluetooth_set_power(false);
+}
+
+__attribute__((noinline)) bool bluetooth_link_save(BluetoothLink *link)
+{
+    link->unsaved = !bluetooth_store_save(&link->saved);
+    return !link->unsaved;
 }
 
 static void toggle(BluetoothLink *link, Player *player)
@@ -124,7 +155,7 @@ static void remember(BluetoothLink *link, const HalBluetoothDevice *device, int 
         link->saved.devices[index] = link->saved.devices[index - 1];
     }
     link->saved.devices[0] = *device;
-    bluetooth_store_save(&link->saved);
+    bluetooth_link_save(link);
 }
 
 static bool matches_target(const BluetoothLink *link, const HalBluetoothDevice *device)
@@ -426,7 +457,7 @@ static void note_output(BluetoothLink *link, const Player *player)
     bool wired = player->state == PLAYER_PLAYING && hal_audio_jack() != HAL_AUDIO_JACK_NONE;
     if ((link->streamed || wired) && link->saved.on_bluetooth != link->streamed) {
         link->saved.on_bluetooth = link->streamed;
-        bluetooth_store_save(&link->saved);
+        bluetooth_link_save(link);
     }
 }
 
@@ -448,6 +479,10 @@ static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 void bluetooth_link_step(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
     player->prefer_bluetooth = link->saved.prefer_bluetooth;
+    if (link->unsaved && deadline_elapsed(now_ms, link->saved_ms, BLUETOOTH_LINK_RETRY_MS)) {
+        link->saved_ms = now_ms;
+        bluetooth_link_save(link);
+    }
     if (!link->saved.enabled) {
         return;
     }

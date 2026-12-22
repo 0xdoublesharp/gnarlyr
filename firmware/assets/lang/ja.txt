@@ -272,6 +272,7 @@ STR_BT_PAUSED_BY = {0}で一時停止
 STR_BT_RECONNECTING = {0}に接続中…
 STR_BT_NOT_BACK = {0}に未接続 · {1}: 再試行
 STR_BT_FORGOT = {0} を登録解除
+STR_BT_FORGET_UNSAVED = 保存できません。登録が戻る場合があります
 STR_BT_UNNAMED = {0} (名前なし)
 STR_BT_HINT_DISCONNECT = {0}: 切断 · 長押し: 登録解除
 STR_BT_HINT_CONNECTING = 接続中… {0}長押しで登録解除

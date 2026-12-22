@@ -48,6 +48,7 @@ typedef struct BluetoothLink {
     bool fresh;
     bool restarting;
     bool awaiting;
+    bool unsaved;
     HalBluetoothDevice target;
     HalBluetoothDevice linked;
     uint32_t retried_ms;
@@ -56,6 +57,7 @@ typedef struct BluetoothLink {
     uint32_t unlinked_ms;
     uint32_t changed_ms;
     uint32_t await_ms;
+    uint32_t saved_ms;
     HalBluetoothRemote seen;
     char toast_text[BLUETOOTH_LINK_TOAST_CAPACITY];
 } BluetoothLink;
@@ -68,6 +70,7 @@ void bluetooth_link_choose(BluetoothLink *link, int index, uint32_t now_ms);
 void bluetooth_link_pair(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms);
 void bluetooth_link_search(BluetoothLink *link, uint32_t now_ms);
 void bluetooth_link_forget(BluetoothLink *link, Player *player, int index, uint32_t now_ms);
+bool bluetooth_link_save(BluetoothLink *link);
 void bluetooth_link_sleep(BluetoothLink *link);
 void bluetooth_link_wake(BluetoothLink *link, uint32_t now_ms);
 void bluetooth_link_power_off(BluetoothLink *link);

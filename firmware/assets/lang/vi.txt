@@ -263,6 +263,7 @@ STR_BT_DISCONNECTED_FROM = Đã ngắt kết nối {0}
 STR_BT_PAUSED_BY = Tạm dừng bởi {0}
 STR_BT_RECONNECTING = Đang kết nối {0}…
 STR_BT_NOT_BACK = Không kết nối được {0} · {1}: thử lại
+STR_BT_FORGET_UNSAVED = Không lưu được: có thể hiện lại
 STR_BT_HINT_DISCONNECT = {0}: ngắt · giữ {0}: quên
 STR_BT_HINT_CONNECTING = Đang kết nối… giữ {0} để quên
 STR_BT_HINT_CONNECT = {0}: kết nối · giữ {0}: quên

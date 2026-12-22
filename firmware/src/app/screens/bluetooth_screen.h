@@ -26,6 +26,9 @@ typedef struct BluetoothScreen {
     bool details;
     bool pairing;
     HalBluetoothDevice paired;
+    bool following;
+    HalBluetoothDevice followed;
+    uint32_t followed_ms;
     ListModel model;
     ListView list;
     uint32_t now_ms;

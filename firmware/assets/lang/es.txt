@@ -272,6 +272,7 @@ STR_BT_PAUSED_BY = Pausa por {0}
 STR_BT_RECONNECTING = Conectando a {0}…
 STR_BT_NOT_BACK = Sin conexión con {0} · {1}: reintentar
 STR_BT_FORGOT = {0} olvidado
+STR_BT_FORGET_UNSAVED = No se guardó: puede volver
 STR_BT_UNNAMED = {0} (sin nombre)
 STR_BT_HINT_DISCONNECT = {0}: desconectar · mantén: olvidar
 STR_BT_HINT_CONNECTING = Conectando… Mantén {0} para olvidar

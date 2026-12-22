@@ -272,6 +272,7 @@ STR_BT_PAUSED_BY = {0} 已暂停播放
 STR_BT_RECONNECTING = 正在连接 {0}…
 STR_BT_NOT_BACK = 未连接 {0} · {1}: 重试
 STR_BT_FORGOT = 已忘记 {0}
+STR_BT_FORGET_UNSAVED = 无法保存，设备可能恢复
 STR_BT_UNNAMED = {0} (未命名)
 STR_BT_HINT_DISCONNECT = {0}: 断开 · 长按: 忘记设备
 STR_BT_HINT_CONNECTING = 正在连接… 长按{0}可忘记设备
