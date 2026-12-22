@@ -96,6 +96,7 @@ bool usb_connect(UsbLink *link);
 bool usb_flush_fifos(void);
 UsbProbe usb_probe(void);
 bool usb_port_connect(UsbPort *port);
+void usb_port_revive(HalUsbStall *stall);
 bool usb_wait_for_host(UsbPort *port, uint32_t timeout_ms);
 void usb_poll(UsbPort *port);
 void usb_poll_audio(UsbPort *port);

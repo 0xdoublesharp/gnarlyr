@@ -12133,6 +12133,10 @@ static void a_detent_during_a_charging_power_hold_still_leaves_charging(void)
     CHECK(!app_charging());
 }
 
+enum {
+    SPIN_CLICKS = 3
+};
+
 typedef struct SongSpin {
     uint16_t dt_ms;
     bool slow_wheel;
@@ -12153,7 +12157,8 @@ static bool spin_plays_row(SongSpin spin)
         restart_app();
         open_music_entry(MUSIC_ALL_SONGS_INDEX);
         if (run == 0) {
-            spin_wheel(WHEEL_RAMP_DETENTS + 1, spin.dt_ms);
+            app.wheel_turn = (WheelTurn){.direction = 1, .run = WHEEL_RAMP_START};
+            spin_wheel(SPIN_CLICKS, spin.dt_ms);
         } else {
             move_down(spin.rows);
         }
@@ -12165,14 +12170,14 @@ static bool spin_plays_row(SongSpin spin)
 
 static void a_sustained_fast_spin_moves_further_than_the_same_slow_clicks(void)
 {
-    CHECK(spin_plays_row((SongSpin){150, false, WHEEL_RAMP_DETENTS + 1}));
-    CHECK(spin_plays_row((SongSpin){30, false, WHEEL_RAMP_DETENTS + 2}));
-    CHECK(!spin_plays_row((SongSpin){30, false, WHEEL_RAMP_DETENTS + 1}));
+    CHECK(spin_plays_row((SongSpin){150, false, SPIN_CLICKS}));
+    CHECK(spin_plays_row((SongSpin){30, false, 2 * SPIN_CLICKS}));
+    CHECK(!spin_plays_row((SongSpin){30, false, SPIN_CLICKS}));
 }
 
 static void disabling_wheel_acceleration_keeps_each_fast_detent_as_one_row_after_restart(void)
 {
-    CHECK(spin_plays_row((SongSpin){30, true, WHEEL_RAMP_DETENTS + 1}));
+    CHECK(spin_plays_row((SongSpin){30, true, SPIN_CLICKS}));
 }
 
 static void a_turn_while_holding_center_preserves_track_actions(void)

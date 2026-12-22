@@ -2,6 +2,7 @@
 
 #include "core/deadline.h"
 #include "core/seam.h"
+#include "cru.h"
 #include "device/usb_fifo.h"
 #include "fifo_words.h"
 #include "hal/clock.h"
@@ -916,4 +917,17 @@ bool usb_port_connect(UsbPort *port)
     usb_preview_cancel(&port->device.preview);
     usb_device_set_speed(&port->device, USB_SPEED_FULL);
     return usb_connect(&port->link);
+}
+
+CORE_SEAM void usb_port_revive(HalUsbStall *stall)
+{
+    static const uint16_t WORDS[HAL_USB_STALL_WORDS] = {DSTS, GINTSTS, DCTL, PCGCCTL};
+    stall->count++;
+    for (uint32_t index = 0; index < HAL_USB_STALL_WORDS; index++) {
+        stall->words[index] = read_register(WORDS[index]);
+    }
+    cru_reset(RESET_USB_B, true);
+    cru_reset(RESET_USB_C, true);
+    cru_reset(RESET_USB_A, true);
+    usb_power_up();
 }

@@ -369,8 +369,6 @@ if(NOT ECHO_RELEASE)
         board_dac_diagnostics
         dac_path_is_up
         board_debug_battery
-        board_debug_grf
-        board_debug_read_grf
         board_debug_interrupted_line
         board_debug_loop
         board_debug_usb_forced

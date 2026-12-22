@@ -52,7 +52,6 @@ static PowerWatch watch;
 BoardBatteryReading board_debug_battery;
 static bool usb_kept_on;
 static bool usb_supply_held_off;
-uint32_t board_debug_grf[DEBUG_REPORT_GRF_WORDS];
 static DebugBatteryTrace trace;
 
 bool board_debug_usb_kept_on(void)
@@ -67,14 +66,6 @@ HalUsbSense hal_system_usb_sense(void)
                          .powered = board_usb_core_powered(),
                          .session = board_usb_core_powered() &&
                                     (read_register(GOTGCTL) & GOTGCTL_B_SESSION_VALID) != 0};
-}
-
-void board_debug_read_grf(uint32_t *words)
-{
-    static const uint8_t OFFSETS[DEBUG_REPORT_GRF_WORDS] = {0xE8, 0x84, 0xB4, 0xB8, 0x98};
-    for (uint32_t index = 0; index < DEBUG_REPORT_GRF_WORDS; index++) {
-        words[index] = register_read(GRF_BASE + OFFSETS[index]);
-    }
 }
 
 void board_debug_battery_reading(uint16_t raw)
@@ -170,7 +161,6 @@ void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms, const B
 
 void board_debug_boot(void)
 {
-    board_debug_read_grf(board_debug_grf);
     if (script_mark.magic == SCRIPT_MARK_MAGIC) {
         reconnect.interrupted_line = script_mark.line;
     }

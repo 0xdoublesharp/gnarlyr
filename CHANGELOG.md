@@ -16,6 +16,8 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Cover Flow loads artwork while you scroll. At a steady scroll every cover shows its own picture, and a fast scroll never shows an empty square. The screen also stops redrawing once it has settled.
 - Sliding between pages is smoother. The player keeps twice as many small letters ready, so it no longer reads them from storage each time you go back and forth.
 - USB connects sooner and keeps its full speed. The player used to connect before it could answer the computer, so the first attempt always timed out after a second and sometimes left the drive at 12 Mbit/s. It now connects once it is ready.
+- USB drives come back by themselves when the link locks up. If the computer stops answering for 5 seconds in the middle of a transfer, the player restarts its USB hardware and connects again. Before, the drives disappeared from the computer while the player still showed them as connected, until you unplugged the cable.
+- Long lists on the DAP Neo move one row per click for the first 16 quick clicks, then speed up step by step while you keep spinning.
 - When an update fails to start three times, the player now returns to the older firmware and restarts by itself. Before, it could stay on the failed update until the next time it was switched on.
 - Added **Landscape, flipped** to **Settings → Display & text → Orientation**, so every player can be used in all four directions.
 - Added a rotating 3D wireframe icosahedron animation on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens.

@@ -92,6 +92,16 @@ typedef struct HalUsbDacStats {
     bool active;
 } HalUsbDacStats;
 
+enum {
+    HAL_USB_STALL_WORDS = 4
+};
+
+typedef struct HalUsbStall {
+    uint32_t count;
+    uint32_t phase;
+    uint32_t words[HAL_USB_STALL_WORDS];
+} HalUsbStall;
+
 typedef struct HalUsbLast {
     HalUsbEnd end;
     uint8_t left_mounted;
@@ -104,6 +114,7 @@ typedef struct HalUsbLast {
     uint32_t write_failures;
     HalUsbSetupTrace fallback_setups;
     HalUsbWrites writes;
+    HalUsbStall stall;
     HalUsbDacStats dac;
 } HalUsbLast;
 

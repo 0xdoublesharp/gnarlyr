@@ -12,7 +12,6 @@
 #include "hal/system.h"
 #include "sd.h"
 #include "usb.h"
-#include "usb_registers.h"
 #include "usb_session.h"
 
 enum {
@@ -88,17 +87,6 @@ static DebugReportPower power_now(HalBattery battery)
                               .history = board_debug_power_history()};
 }
 
-static DebugReportUsbWords usb_words_now(void)
-{
-    DebugReportUsbWords words = {.grf_start = board_debug_grf_start(),
-                                 .core_known = board_usb_core_powered()};
-    board_debug_read_grf(words.grf);
-    if (words.core_known) {
-        words.gotgctl = read_register(GOTGCTL);
-    }
-    return words;
-}
-
 static uint64_t wide_clock_us(uint32_t uptime_ms, uint32_t low_us)
 {
     uint64_t base = (uint64_t)uptime_ms * MICROSECONDS_PER_MILLISECOND;
@@ -136,7 +124,6 @@ static void gather(DebugReportInput *input, const UsbShared *shared, uint32_t re
     input->power = power_now(battery);
     input->start = hal_system_start_info();
     input->usb = shared->last_session;
-    input->usb_words = usb_words_now();
     input->audio = *board_debug_audio();
     input->bluetooth = &hal_bluetooth_status()->link;
     input->dac = dac_path_diagnostics();

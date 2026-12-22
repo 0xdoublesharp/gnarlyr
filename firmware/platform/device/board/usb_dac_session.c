@@ -223,12 +223,19 @@ static uint8_t stream_state(void)
     return session.playing ? USB_SCENE_DAC_PLAYING : USB_SCENE_DAC_READY;
 }
 
+static int32_t parts_per_million(int64_t part, uint64_t whole)
+{
+    uint64_t size = (uint64_t)(part < 0 ? -part : part);
+    int32_t result = (int32_t)(size * PPM / whole);
+    return part < 0 ? -result : result;
+}
+
 static int32_t drift_ppm(void)
 {
     UsbAudioSinkStats stats = sink.stats;
     if (sink.asynchronous && sink.feedback_started) {
         uint32_t nominal = (uint32_t)(((uint64_t)audio.rate << 16) / 8000);
-        return (int32_t)(((int64_t)sink.feedback_rate - nominal) * PPM / nominal);
+        return parts_per_million((int64_t)sink.feedback_rate - nominal, nominal);
     }
     uint64_t frames = sink.stats.packets * (uint64_t)audio.rate /
                       (usb_audio_asynchronous(&audio) ? 8000 : MS_PER_SECOND);
@@ -236,7 +243,7 @@ static int32_t drift_ppm(void)
         return 0;
     }
     int64_t moved = (int64_t)stats.repeated - (int64_t)stats.dropped;
-    return (int32_t)(moved * PPM / (int64_t)frames);
+    return parts_per_million(moved, frames);
 }
 
 static uint16_t buffer_ms(void)

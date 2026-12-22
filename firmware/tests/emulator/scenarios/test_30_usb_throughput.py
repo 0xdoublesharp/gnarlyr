@@ -36,6 +36,8 @@ RECONNECT_LIMIT_MS = 500
 PARTIAL_SECTORS = 40
 CARD_PAUSE_MS = 300
 CMD_UPDATE_CLOCK_ONLY = 1 << 21
+STALL_MS = 5000
+STALL_LIMIT_MS = STALL_MS + 1000
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -567,6 +569,60 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assert_healthy(session)
+
+    def reconnects_after_silence(self, send):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(0)), (0, 0))
+        connects = []
+        connected = machine.usb_connected
+
+        def record_connect():
+            connects.append(machine.milliseconds())
+            connected()
+
+        machine.usb_connected = record_connect
+        machine.run(until_ms=machine.milliseconds() + 2 * STALL_LIMIT_MS)
+        self.assertEqual(connects, [])
+        send(host, scsi)
+        silent_ms = machine.milliseconds()
+        machine.run(until=lambda: connects, until_ms=silent_ms + STALL_LIMIT_MS)
+        self.assertTrue(connects, "the player kept waiting for a silent computer")
+        self.assertGreaterEqual(connects[0] - silent_ms, STALL_MS)
+        host.silent = False
+        self.reconnect(machine, host)
+        self.assert_drives_work(disk, scsi)
+        self.assertEqual(len(connects), 1)
+        self.assert_healthy(session)
+
+    def test_a_computer_that_never_collects_a_finished_write_gets_a_new_connection(self):
+        from player_emulator.usb_storage_host import command_block, rw10
+
+        def write_without_an_answer(host, scsi):
+            scsi.tag += 1
+            data = self.pattern(1)
+            host.send(command_block(scsi.tag, len(data), False, CARD_LUN,
+                                    rw10(0x2A, FIRST_LBA, COMMAND_SECTORS)))
+            host.send(data)
+            machine = host.machine
+            machine.run(until=lambda: not host.out_queue and host.tx,
+                        until_ms=machine.milliseconds() + SETTLE_MS)
+            host.silent = True
+
+        self.reconnects_after_silence(write_without_an_answer)
+
+    def test_a_computer_that_stops_in_the_middle_of_a_write_gets_a_new_connection(self):
+        from player_emulator.usb_storage_host import command_block, rw10
+
+        def half_a_write(host, scsi):
+            scsi.tag += 1
+            host.send(command_block(scsi.tag, COMMAND_SECTORS * SECTOR, False, CARD_LUN,
+                                    rw10(0x2A, FIRST_LBA, COMMAND_SECTORS)))
+            host.send(self.pattern(1)[:PARTIAL_SECTORS * SECTOR])
+            host.machine.run(until=lambda: not host.out_queue,
+                             until_ms=host.machine.milliseconds() + SETTLE_MS)
+            host.silent = True
+
+        self.reconnects_after_silence(half_a_write)
 
 
 if __name__ == "__main__":

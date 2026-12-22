@@ -14,6 +14,7 @@
 #include "device/usb_activity.h"
 #include "device/usb_fallback.h"
 #include "device/usb_leave.h"
+#include "device/usb_stall.h"
 #include "device/volume_space.h"
 #include "emmc.h"
 #include "extra_font.h"
@@ -51,7 +52,8 @@ enum {
     FULL_PERCENT = 100,
     LIGHT_FRAME_MS = 40,
     GLOW_STEP = 32,
-    STORAGE_CLOCK_MHZ = 200
+    STORAGE_CLOCK_MHZ = 200,
+    STALL_REPLY_PENDING = 10
 };
 
 typedef bool (*TimedDrive)(void *context, uint32_t lba, uint32_t count, void *buffer);
@@ -99,6 +101,8 @@ static UsbPort *const port = &usb_session_screen.port;
 static Msc msc;
 static UsbFallback fallback;
 static UsbForced forced;
+static UsbStall stall;
+static HalUsbStall stalls;
 static uint32_t write_buffer[WRITE_BUFFER_SECTORS * MSC_SECTOR_SIZE / 4];
 UsbSessionScreen usb_session_screen;
 static SessionClock session_clock;
@@ -272,6 +276,27 @@ static void watch_speed(uint32_t now)
                               .commands = msc.stats.commands};
     if (usb_fallback_due(&fallback, signs, now)) {
         change_speed(!fallback.fell_back);
+    }
+}
+
+static bool host_owes_answer(void)
+{
+    return (port->in_busy || msc.phase != MSC_PHASE_COMMAND) &&
+           msc_write_wait(&msc, port->bulk_packet) != MSC_WAIT_CARD;
+}
+
+static void watch_link(uint32_t now)
+{
+    UsbStallSigns signs = {.owed = host_owes_answer(),
+                           .configured = port->configured,
+                           .described = port->described,
+                           .progress = msc.stats.commands + msc.transferred + msc.ring_in +
+                                       msc.ring_out + (uint32_t)msc.phase};
+    if (usb_stall_due(&stall, signs, now)) {
+        stalls.phase = (uint32_t)msc.phase + (port->in_busy ? STALL_REPLY_PENDING : 0);
+        usb_port_revive(&stalls);
+        change_speed(port->link.high_speed_allowed);
+        usb_fallback_start(&fallback, port->link.high_speed_allowed);
     }
 }
 
@@ -857,6 +882,7 @@ static UsbSessionEnd serve(void)
         usb_poll(port);
         board_display_service();
         watch_speed(now);
+        watch_link(now);
         UsbSessionEnd end = ended(watch.state);
         const UsbPreview *preview = &port->device.preview;
         if (preview->token != 0 || preview->applied != preview->baseline) {
@@ -922,6 +948,7 @@ static void remember_session(UsbSessionEnd end)
         .fallback_commands = fallback.commands < UINT8_MAX ? (uint8_t)fallback.commands : UINT8_MAX,
         .fallback_setups = fallback_setups,
         .writes = write_split(stats),
+        .stall = stalls,
         .dac = dac};
 }
 
@@ -932,6 +959,8 @@ static UsbSessionEnd run(uint32_t previous)
     fallback = (UsbFallback){.watching = false};
     fallback_setups = (HalUsbSetupTrace){0};
     forced = (UsbForced){0};
+    stall = (UsbStall){0};
+    stalls = (HalUsbStall){0};
     leave = (UsbLeave){0};
     *scene = (UsbScene){
         .state = USB_SCENE_CONNECTED, .page = shared->usb_page, .service = serve_while_drawing};

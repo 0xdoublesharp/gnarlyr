@@ -694,6 +694,21 @@ static void put_usb_dac(Writer *writer, const HalUsbDacStats *dac)
     writer->prefix = NULL;
 }
 
+static void put_usb_stall(Writer *writer, const HalUsbStall *stall)
+{
+    static const char KEYS[] = "dsts\0gintsts\0dctl\0pcgcctl";
+    begin(writer, "usb.stall");
+    string_builder_append_unsigned(&writer->text, stall->count);
+    string_builder_append(&writer->text, " phase=");
+    string_builder_append_unsigned(&writer->text, stall->phase);
+    const char *key = KEYS;
+    for (uint32_t index = 0; index < HAL_USB_STALL_WORDS; index++) {
+        append_word(&writer->text, key, stall->words[index]);
+        key = next_key(key);
+    }
+    finish(writer);
+}
+
 static void put_usb(Writer *writer, const HalUsbLast *usb, bool kept_on)
 {
     static const char FIELDS_KEYS[] =
@@ -713,6 +728,9 @@ static void put_usb(Writer *writer, const HalUsbLast *usb, bool kept_on)
     if (known) {
         put_writes(writer, &usb->writes);
     }
+    if (usb->stall.count != 0) {
+        put_usb_stall(writer, &usb->stall);
+    }
     if (usb->dac.active) {
         put_usb_dac(writer, &usb->dac);
     }
@@ -724,29 +742,6 @@ static void put_usb(Writer *writer, const HalUsbLast *usb, bool kept_on)
         put_setup_trace(&writer->text, &usb->fallback_setups);
         finish(writer);
     }
-}
-
-static void put_usb_words(Writer *writer, const DebugReportUsbWords *words)
-{
-    static const char START_KEYS[] =
-        "grf_e8_start\0grf_84_start\0grf_b4_start\0grf_b8_start\0grf_98_start";
-    static const char KEYS[] = "grf_e8\0grf_84\0grf_b4\0grf_b8\0grf_98";
-    writer->prefix = "usb.";
-    const char *key = START_KEYS;
-    for (uint32_t index = 0; index < DEBUG_REPORT_GRF_WORDS; index++) {
-        put_address(writer, key, words->grf_start != NULL,
-                    words->grf_start != NULL ? words->grf_start[index] : 0);
-        key = next_key(key);
-    }
-    key = KEYS;
-    for (uint32_t index = 0; index < DEBUG_REPORT_GRF_WORDS; index++) {
-        put_address(writer, key, true, words->grf[index]);
-        key = next_key(key);
-    }
-    put_address(writer, "gotgctl", words->core_known, words->gotgctl);
-    put_known(writer, "b_session", words->core_known,
-              (words->gotgctl & DEBUG_REPORT_B_SESSION_VALID) != 0);
-    writer->prefix = NULL;
 }
 
 static const char *boot_kind(const DebugReportInput *input)
@@ -1534,7 +1529,6 @@ uint32_t debug_report_format(const DebugReportInput *input, char *text, uint32_t
     put_start(&writer, &input->start);
     put_boot(&writer, input->boot_us);
     put_usb(&writer, &input->usb, input->power.usb_kept_on);
-    put_usb_words(&writer, &input->usb_words);
     put_loop(&writer, input);
     put_card(&writer, &input->card);
     put_audio(&writer, &input->audio);
