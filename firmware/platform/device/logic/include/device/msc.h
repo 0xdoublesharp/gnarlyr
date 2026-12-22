@@ -109,6 +109,7 @@ typedef struct Msc {
     uint8_t removed;
     uint8_t present_at_start;
     bool data_out;
+    bool cut_short;
     MscStats stats;
     uint8_t opcode;
     uint8_t history_next;
@@ -147,6 +148,8 @@ void msc_remove_media(Msc *msc);
 bool msc_finished(const Msc *msc);
 uint8_t msc_left_mounted(const Msc *msc);
 MscStats msc_stats(const Msc *msc);
+bool msc_write_open(const Msc *msc);
+bool msc_write_seen(const Msc *msc);
 bool msc_write_proven(const MscStats *stats, uint8_t lun);
 uint32_t msc_sectors_moved(const Msc *msc, bool written);
 uint32_t msc_lun_commands(const Msc *msc, uint8_t lun, bool written);

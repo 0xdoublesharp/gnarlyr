@@ -719,12 +719,17 @@ static bool send_periodic(const UsbPort *port, uint32_t endpoint, uint32_t word,
     return true;
 }
 
+uint16_t usb_port_frame(void)
+{
+    return (uint16_t)((read_register(DSTS) >> 8) & 0x3FFF);
+}
+
 static void pump_audio_in(UsbPort *port)
 {
     if (!port->configured || port->audio == NULL) {
         return;
     }
-    uint16_t tick = (uint16_t)((read_register(DSTS) >> 8) & 0x3FFF);
+    uint16_t tick = usb_port_frame();
     if (streaming(port) && usb_audio_asynchronous(port->audio) && port->feedback != NULL &&
         (read_register(in_control(1)) & EP_ENABLE) == 0) {
         uint32_t value = port->feedback(tick);
@@ -776,14 +781,28 @@ static bool storage_active(const UsbPort *port)
     return msc->streaming || msc->phase == MSC_PHASE_STATUS || port->in_left != 0;
 }
 
-static bool burst_over(const UsbPort *port, UsbBurst *burst, uint32_t turn)
+static bool stream_stuck(UsbPort *port, uint32_t now)
+{
+    const Msc *msc = port->msc;
+    uint32_t moved = msc->stats.commands + msc->transferred + msc->ring_in + msc->ring_out;
+    if (moved != port->moved) {
+        port->moved = moved;
+        port->moved_ms = now;
+    }
+    return deadline_elapsed(now, port->moved_ms, STREAM_STUCK_MS);
+}
+
+static bool burst_over(UsbPort *port, UsbBurst *burst, uint32_t turn)
 {
     bool timed = (turn & STREAM_CLOCK_TURNS) == 0;
     if (storage_active(port)) {
         burst->served = true;
         burst->listening = false;
-        return timed &&
-               deadline_elapsed(hal_clock_milliseconds(), burst->start_ms, STREAM_BURST_MS);
+        if (!timed) {
+            return false;
+        }
+        uint32_t now = hal_clock_milliseconds();
+        return stream_stuck(port, now) || deadline_elapsed(now, burst->start_ms, STREAM_BURST_MS);
     }
     if (!burst->served || port->yield_when_idle) {
         return true;

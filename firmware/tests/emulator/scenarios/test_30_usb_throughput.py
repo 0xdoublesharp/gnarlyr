@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, english, main
+from player_image_harness import LEAVE_HOLD_MS, PlayerImageHarness, english, main, string_id
 from player_emulator.usb_storage_host import phase_summary
 
 CARD_LUN = 1
@@ -38,6 +38,12 @@ CARD_PAUSE_MS = 300
 CMD_UPDATE_CLOCK_ONLY = 1 << 21
 STALL_MS = 5000
 STALL_LIMIT_MS = STALL_MS + 1000
+GONE_MS = 500
+WRITE_QUIET_MS = 3000
+LEAVE_WAIT_MS = 15000
+LEAVE_AT_ONCE_MS = 1000 + 600
+LEAVE_FORCE_MS = 3000
+WARNINGS = ("STR_USB_UNPLUGGED_HINT", "STR_USB_STOPPED_HINT")
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -623,6 +629,138 @@ class PlayerImageTest(PlayerImageHarness):
             host.silent = True
 
         self.reconnects_after_silence(half_a_write)
+
+    def watched_storage(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        self.assertTrue(scsi.until_ready(0))
+        shown = set()
+        machine.hook_symbol("i18n_text", lambda: shown.add(machine.reg(UC_ARM_REG_R0)))
+        connects = []
+        connected = machine.usb_connected
+
+        def record_connect():
+            connects.append(machine.milliseconds())
+            connected()
+
+        machine.usb_connected = record_connect
+        machine.note("usb_session_storage_changed")
+        machine.answer_waits_for_key(4)
+        return session, machine, host, scsi, shown, connects
+
+    def warnings(self, shown):
+        return [name for name in WARNINGS if string_id(name) in shown]
+
+    def leaves_by(self, machine, until_ms):
+        ended = machine.run(until=lambda: "usb_card_speed_down" in machine.reached, until_ms=until_ms)
+        self.assertEqual(ended, "condition met", "the player stayed on the USB screen")
+        self.assertEqual(self.session_ended(machine), "condition met")
+
+    def half_a_write(self, host, scsi):
+        from player_emulator.usb_storage_host import command_block, rw10
+
+        scsi.tag += 1
+        host.send(command_block(scsi.tag, COMMAND_SECTORS * SECTOR, False, CARD_LUN,
+                                rw10(0x2A, FIRST_LBA, COMMAND_SECTORS)))
+        host.send(self.pattern(1)[:PARTIAL_SECTORS * SECTOR])
+        host.machine.run(until=lambda: not host.out_queue,
+                         until_ms=host.machine.milliseconds() + SETTLE_MS)
+
+    def hold_on_a_dead_link(self, before):
+        session, machine, host, scsi, shown, connects = self.watched_storage()
+        machine.note("usb_card_speed_down")
+        before(machine, host, scsi)
+        host.silent = True
+        machine.run(until_ms=machine.milliseconds() + GONE_MS + 100)
+        shown.clear()
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        self.leaves_by(machine, pressed + LEAVE_AT_ONCE_MS)
+        self.assertNotIn(string_id("STR_USB_EJECT_FIRST"), shown)
+        self.assertEqual(connects, [])
+        self.assert_healthy(session)
+        return self.warnings(shown)
+
+    def test_a_hold_leaves_at_once_when_the_computer_is_gone(self):
+        self.assertEqual(self.hold_on_a_dead_link(lambda machine, host, scsi: None), [])
+
+    def test_a_hold_leaves_a_dead_link_without_a_warning_after_a_finished_write(self):
+        def finished_write(machine, host, scsi):
+            self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(0)), (0, 0))
+            machine.run(until_ms=machine.milliseconds() + WRITE_QUIET_MS)
+
+        self.assertEqual(self.hold_on_a_dead_link(finished_write), [])
+
+    def test_a_hold_leaves_a_dead_link_with_a_warning_after_half_a_write(self):
+        self.assertEqual(self.hold_on_a_dead_link(
+            lambda machine, host, scsi: self.half_a_write(host, scsi)), ["STR_USB_STOPPED_HINT"])
+
+    def test_a_second_hold_leaves_a_computer_that_never_ejects(self):
+        session, machine, host, scsi, shown, connects = self.watched_storage()
+        machine.note("usb_card_speed_down")
+        pressed = self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=pressed + LEAVE_HOLD_MS + LEAVE_WAIT_MS + 300)
+        self.assertIn(string_id("STR_USB_EJECT_FIRST"), shown)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertNotIn("usb_card_speed_down", machine.reached)
+        shown.clear()
+        pressed = self.hold_back(machine, LEAVE_FORCE_MS + 100)
+        machine.run(until_ms=pressed + LEAVE_FORCE_MS - 200)
+        self.assertIn(string_id("STR_USB_KEEP_HOLDING"), shown)
+        self.assertNotIn("usb_card_speed_down", machine.reached)
+        self.leaves_by(machine, pressed + LEAVE_FORCE_MS + 600)
+        self.assertEqual(self.warnings(shown), ["STR_USB_STOPPED_HINT"])
+        self.assertEqual(connects, [])
+        self.assert_healthy(session)
+
+    def leave_as_the_recovery_comes_due(self, owe):
+        session, machine, host, scsi, shown, connects = self.watched_storage()
+        machine.note("usb_card_speed_down")
+        owe(host, scsi)
+        host.stalled = True
+        stalled_ms = machine.milliseconds()
+        self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=stalled_ms + STALL_MS - 500)
+        self.assertNotIn("usb_card_speed_down", machine.reached)
+        self.leaves_by(machine, stalled_ms + STALL_LIMIT_MS)
+        self.assertEqual(connects, [])
+        self.assert_healthy(session)
+        return self.warnings(shown)
+
+    def test_a_recovery_due_while_leaving_a_read_leaves_instead_of_reconnecting(self):
+        from player_emulator.usb_storage_host import command_block, rw10
+
+        def uncollected_read(host, scsi):
+            scsi.tag += 1
+            host.send(command_block(scsi.tag, COMMAND_SECTORS * SECTOR, True, CARD_LUN,
+                                    rw10(0x28, FIRST_LBA, COMMAND_SECTORS)))
+            host.machine.run(until=lambda: host.tx,
+                             until_ms=host.machine.milliseconds() + SETTLE_MS)
+
+        self.assertEqual(self.leave_as_the_recovery_comes_due(uncollected_read), [])
+
+    def test_a_recovery_due_while_leaving_a_write_leaves_with_a_warning(self):
+        self.assertEqual(self.leave_as_the_recovery_comes_due(self.half_a_write),
+                         ["STR_USB_STOPPED_HINT"])
+
+    def test_pulling_the_cable_warns_only_when_the_computer_was_there_or_had_written(self):
+        def write(scsi):
+            self.assertEqual(scsi.write(CARD_LUN, FIRST_LBA, self.pattern(0)), (0, 0))
+
+        for name, before, silent, warnings in (
+                ("gone and unused", lambda scsi: None, True, []),
+                ("gone after a write", write, True, ["STR_USB_UNPLUGGED_HINT"]),
+                ("still there", lambda scsi: None, False, ["STR_USB_UNPLUGGED_HINT"])):
+            with self.subTest(name):
+                session, machine, host, scsi, shown, _ = self.watched_storage()
+                before(scsi)
+                host.silent = silent
+                machine.run(until_ms=machine.milliseconds() + GONE_MS + 200)
+                shown.clear()
+                machine.vbus = False
+                self.assertEqual(self.session_ended(machine), "condition met")
+                self.assertEqual(self.warnings(shown), warnings)
+                self.assert_healthy(session)
 
 
 if __name__ == "__main__":

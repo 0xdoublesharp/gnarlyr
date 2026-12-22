@@ -112,6 +112,7 @@ static void abort_stream(Msc *msc)
 void msc_reset(Msc *msc)
 {
     abort_stream(msc);
+    msc->cut_short = msc_write_open(msc);
     msc->phase = MSC_PHASE_COMMAND;
     msc->source = MSC_SOURCE_NONE;
     msc->batch_bytes = 0;
@@ -121,6 +122,18 @@ void msc_reset(Msc *msc)
 MscStats msc_stats(const Msc *msc)
 {
     return msc->stats;
+}
+
+bool msc_write_open(const Msc *msc)
+{
+    return msc->cut_short || (msc->phase != MSC_PHASE_COMMAND && msc->data_out);
+}
+
+bool msc_write_seen(const Msc *msc)
+{
+    return msc_write_open(msc) || msc->stats.sectors_written != 0 ||
+           msc->stats.failed_writes != 0 || msc_lun_commands(msc, 0, true) != 0 ||
+           msc_lun_commands(msc, 1, true) != 0;
 }
 
 CORE_SEAM bool msc_write_proven(const MscStats *stats, uint8_t lun)
@@ -867,6 +880,7 @@ static void count_command(Msc *msc)
         traffic->sectors_read += bytes / MSC_SECTOR_SIZE;
     } else if (msc->opcode == SCSI_WRITE_10) {
         traffic->writes++;
+        msc->cut_short = false;
         traffic->sectors_written += bytes / MSC_SECTOR_SIZE;
     }
 }
