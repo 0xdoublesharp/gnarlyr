@@ -520,6 +520,36 @@ static void hidden_and_early_ticks_never_sample_or_send(void)
     CHECK_EQUAL(1, fake_hal_visual_reads());
 }
 
+static void a_visual_frame_waits_while_the_audio_buffer_is_short_but_never_freezes(void)
+{
+    static const NowPlayingStyle STYLES[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
+                                             NOW_PLAYING_SCOPE};
+    AudioVisualBuffer full = {samples, 512, 480, 512, 44100};
+    AudioVisualBuffer half = {samples, 512, 480, 256, 44100};
+    AudioVisualBuffer low = {samples, 512, 480, 255, 44100};
+    FrameDiff diff = {0};
+    for (int index = 0; index < 3; index++) {
+        start(ORIENTATION_PORTRAIT, TEXT_SIZE_LARGE, APPEARANCE_NEON_NOIR, STYLES[index]);
+        fake_hal_set_visual_buffer(low);
+        screen.now_ms = 1000;
+        meter_now_playing_animate(&screen, &diff, true);
+        CHECK(playing_work_styles()->meter.active);
+        screen.now_ms = 1100;
+        meter_now_playing_animate(&screen, &diff, true);
+        CHECK_EQUAL(1000, playing_work_styles()->meter.updated_ms);
+        fake_hal_set_visual_buffer(half);
+        screen.now_ms = 1110;
+        meter_now_playing_animate(&screen, &diff, true);
+        CHECK_EQUAL(1110, playing_work_styles()->meter.updated_ms);
+        fake_hal_set_visual_buffer(low);
+        for (screen.now_ms = 1120; screen.now_ms < 1360; screen.now_ms += 10) {
+            meter_now_playing_animate(&screen, &diff, true);
+        }
+        CHECK_EQUAL(1350, playing_work_styles()->meter.updated_ms);
+        fake_hal_set_visual_buffer(full);
+    }
+}
+
 static void a_pack_can_slow_or_speed_up_the_stage_without_pulsing_the_floor(void)
 {
     for (int interval = 40; interval <= 500; interval += 460) {
@@ -601,6 +631,7 @@ int main(void)
         TEST_CASE(the_vu_floor_pulses_with_bass_but_not_with_treble),
         TEST_CASE(every_theme_draws_the_scenery_in_its_own_colours),
         TEST_CASE(hidden_and_early_ticks_never_sample_or_send),
+        TEST_CASE(a_visual_frame_waits_while_the_audio_buffer_is_short_but_never_freezes),
         TEST_CASE(a_pack_can_slow_or_speed_up_the_stage_without_pulsing_the_floor),
         TEST_CASE(a_pack_controls_the_visible_ray_count_and_floor_brightness),
     };

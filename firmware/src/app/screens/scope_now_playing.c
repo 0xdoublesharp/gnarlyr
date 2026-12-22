@@ -248,16 +248,15 @@ static Rect band_of(const NowPlayingScreen *screen, Rect face)
     return face;
 }
 
-void scope_now_playing_step(const NowPlayingScreen *screen, bool repaint)
+void scope_now_playing_step(const NowPlayingScreen *screen, const AudioVisualBuffer *buffer,
+                            bool repaint)
 {
     ScopeTrails *shown = trails();
     ScopeArt art = art_of(screen);
     if (repaint) {
         *shown = (ScopeTrails){0};
     }
-    AudioVisualBuffer buffer =
-        screen->status.state == PLAYER_PLAYING ? hal_audio_visual_buffer() : (AudioVisualBuffer){0};
-    scope_now_playing_capture(shown, art.face, buffer);
+    scope_now_playing_capture(shown, art.face, *buffer);
     art.trails = shown;
     Rect band = band_of(screen, art.face);
     if (!rect_is_empty(band)) {
