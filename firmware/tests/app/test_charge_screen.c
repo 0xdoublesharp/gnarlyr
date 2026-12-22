@@ -303,6 +303,95 @@ static void charging_motion_redraws_only_the_inside_of_the_battery(void)
     }
 }
 
+static Theme sleeve_theme(int size, int orientation)
+{
+    Theme theme = charge_theme(size, orientation);
+    default_theme_set_appearance(&theme, APPEARANCE_SLEEVE);
+    return theme;
+}
+
+static void the_sleeve_sun_and_its_words_fit_without_overlap(void)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        Theme theme = sleeve_theme(variant / 2, variant % 2);
+        ChargeScreenLayout layout = charge_screen_art_layout(&theme);
+        rect_fits(layout.battery, &theme);
+        rect_fits(layout.percent, &theme);
+        rect_fits(layout.status, &theme);
+        rect_fits(layout.detail, &theme);
+        the_hint_sits_inside_the_detail_band(layout, &theme);
+        CHECK(layout.battery.width * 4 >= theme.metrics.screen_width);
+        CHECK(rect_is_empty(rect_intersection(layout.battery, layout.percent)));
+        CHECK(layout.battery.y + layout.battery.height <= layout.status.y);
+        CHECK(layout.percent.y + layout.percent.height <= layout.status.y);
+        CHECK(layout.status.y + layout.status.height <= layout.detail.y);
+    }
+}
+
+static int sun_top(const Theme *theme, int percent)
+{
+    Canvas canvas = charge_canvas(theme);
+    HalBattery battery = {.known = true, .percent = (uint8_t)percent, .usb_power = true};
+    charge_screen_draw_at(&canvas, theme, battery, 0);
+    Rect sun = charge_screen_art_layout(theme).battery;
+    int middle = sun.x + sun.width / 2;
+    for (int y = sun.y; y < sun.y + sun.width; y++) {
+        if (canvas_pixel_at(&canvas, middle, y) != theme->colors.backdrop_top) {
+            return y - sun.y;
+        }
+    }
+    return sun.width;
+}
+
+static void the_sleeve_sun_rises_with_the_battery_level(void)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        Theme theme = sleeve_theme(variant / 2, variant % 2);
+        int size = charge_screen_art_layout(&theme).battery.width;
+        CHECK_EQUAL(size, sun_top(&theme, 0));
+        for (int percent = 10; percent <= 100; percent += 10) {
+            int gap = size - size * percent / 100 - sun_top(&theme, percent);
+            CHECK(gap >= -2 && gap <= 2);
+        }
+        CHECK(sun_top(&theme, 100) <= 1);
+        CHECK_EQUAL(sun_top(&theme, 100), sun_top(&theme, 255));
+    }
+}
+
+static void the_sleeve_sun_draws_identically_in_display_strips(void)
+{
+    HalBattery battery = {.known = true, .percent = 76, .usb_power = true, .charging = true};
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        Theme theme = sleeve_theme(variant / 2, variant % 2);
+        Canvas canvas = charge_canvas(&theme);
+        charge_screen_draw_at(&canvas, &theme, battery, CHARGE_SCREEN_FRAME_MS);
+        screen_snapshot_write(&canvas, "charging-sleeve", variant);
+        uint32_t whole = frame_hash(&theme);
+        canvas_clear(&canvas, COLOR_RGB(0, 255, 0));
+        for (int y = 0; y < theme.metrics.screen_height; y += 23) {
+            Canvas strip = canvas_clipped(&canvas, (Rect){0, y, theme.metrics.screen_width, 23});
+            charge_screen_draw_at(&strip, &theme, battery, CHARGE_SCREEN_FRAME_MS);
+        }
+        CHECK_EQUAL(whole, frame_hash(&theme));
+    }
+}
+
+static void the_sleeve_horizon_glows_only_while_charging(void)
+{
+    Theme theme = sleeve_theme(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    Canvas canvas = charge_canvas(&theme);
+    Rect sun = charge_screen_art_layout(&theme).battery;
+    HalBattery battery = {.known = true, .percent = 40, .usb_power = true, .charging = true};
+    for (int charging = 0; charging < 2; charging++) {
+        battery.charging = charging == 1;
+        charge_screen_draw_at(&canvas, &theme, battery, 0);
+        memcpy(still, pixels, sizeof still);
+        charge_screen_draw_at(&canvas, &theme, battery, CHARGE_SCREEN_FRAME_MS * 4);
+        CHECK_EQUAL(battery.charging, memcmp(still, pixels, sizeof still) != 0);
+        CHECK(changes_stay_inside(&theme, sun));
+    }
+}
+
 static void every_theme_paints_its_header_band_and_backdrop(void)
 {
     HalBattery battery = {.known = true, .percent = 64, .charging = true, .usb_power = true};
@@ -847,6 +936,10 @@ int main(void)
         TEST_CASE(charging_artwork_draws_identically_in_display_strips),
         TEST_CASE(explicit_frame_time_keeps_the_picture_independent_of_clock_reads),
         TEST_CASE(charging_motion_redraws_only_the_inside_of_the_battery),
+        TEST_CASE(the_sleeve_sun_and_its_words_fit_without_overlap),
+        TEST_CASE(the_sleeve_sun_rises_with_the_battery_level),
+        TEST_CASE(the_sleeve_sun_draws_identically_in_display_strips),
+        TEST_CASE(the_sleeve_horizon_glows_only_while_charging),
         TEST_CASE(every_theme_paints_its_header_band_and_backdrop),
         TEST_CASE(a_nearly_empty_battery_still_shows_a_sliver_of_charge),
     };

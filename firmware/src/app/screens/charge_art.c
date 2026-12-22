@@ -17,7 +17,10 @@ enum {
     TEXT_CAPACITY = 64,
     METER_STEPS = 40,
     TINT_STEPS = 3,
-    GLOW_STEPS = CHARGE_SCREEN_PHASES
+    GLOW_STEPS = CHARGE_SCREEN_PHASES,
+    SUN_STEPS = 256,
+    SUN_MIDDLE = 120,
+    HORIZON_HEIGHT = 2
 };
 
 static const FooterHint KEYS[] = {{BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_PLAY : FOOTER_KEY_MENU,
@@ -69,6 +72,11 @@ static int glow_at(HalBattery battery, uint32_t now_ms)
     return phase <= CHARGE_SCREEN_PHASES / 2 ? phase : CHARGE_SCREEN_PHASES - phase;
 }
 
+static bool shows_sun(const Theme *theme)
+{
+    return theme->appearance == APPEARANCE_SLEEVE;
+}
+
 static Theme charging_theme(const Theme *theme)
 {
     Theme charging = *theme;
@@ -78,6 +86,9 @@ static Theme charging_theme(const Theme *theme)
     charging.metrics.header_height = font_line_height(charging.fonts.header) + 2;
     if (theme_is_portrait(theme)) {
         charging.metrics.header_height += font_line_height(theme->fonts.small);
+    }
+    if (shows_sun(theme)) {
+        charging.metrics.header_height = 0;
     }
     return charging;
 }
@@ -112,10 +123,37 @@ static ChargeScreenLayout layout_of(const Theme *theme)
         .hint = hint};
 }
 
+static ChargeScreenLayout sun_layout(const Theme *theme)
+{
+    bool upright = theme_is_portrait(theme);
+    int pad = theme->metrics.padding;
+    int width = theme->metrics.screen_width;
+    int line = font_line_height(theme->fonts.title);
+    int footer = footer_hints_height(theme, HINTS);
+    int bottom = theme->metrics.screen_height - footer;
+    int trend = font_line_height(theme->fonts.small) << (BOARD_INPUT_HAS_WHEEL && upright);
+    int status = bottom - trend - line;
+    int horizon = status - HORIZON_HEIGHT - (upright ? 2 * line : 0);
+    int half = upright ? width : width / 2;
+    int size = smaller(horizon - pad, half - 2 * pad) & ~1;
+    int percent = (upright ? status : horizon) - 2 * line;
+    return (ChargeScreenLayout){
+        .percent = {pad, percent, half - 2 * pad, 2 * line},
+        .status = {pad / 2, status, width - pad, line},
+        .battery = {width - half + (half - size) / 2, horizon - size, size, size + HORIZON_HEIGHT},
+        .detail = {0, bottom - trend, width, trend + footer},
+        .hint = {0, bottom, width, footer}};
+}
+
+static ChargeScreenLayout art_layout(const Theme *theme)
+{
+    return shows_sun(theme) ? sun_layout(theme) : layout_of(theme);
+}
+
 ChargeScreenLayout charge_screen_art_layout(const Theme *theme)
 {
     Theme charging = charging_theme(theme);
-    return layout_of(&charging);
+    return art_layout(&charging);
 }
 
 static Color tint(Color color, Color toward)
@@ -177,14 +215,69 @@ static void draw_stage(const ChargeArt *art)
                          theme->colors.backdrop_bottom);
 }
 
+static int shown_level(HalBattery battery)
+{
+    return battery.known && !battery.charge_disabled ? shown_percent(battery) : 0;
+}
+
+static Color sun_color(const ThemeColors *colors, int step)
+{
+    return step < SUN_MIDDLE ? color_between(colors->accent_alt, colors->accent, step, SUN_MIDDLE)
+                             : color_between(colors->accent, COLOR_RGB(239, 85, 189),
+                                             step - SUN_MIDDLE, SUN_STEPS - SUN_MIDDLE);
+}
+
+static bool sun_gap(int step)
+{
+    return (step >= 157 && step < 172) || (step >= 205 && step < 223);
+}
+
+static int sun_half(int half, int room)
+{
+    while (half * half < room) {
+        half++;
+    }
+    while (half * half > room) {
+        half--;
+    }
+    return half;
+}
+
+static void draw_sun(const ChargeArt *art)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    Rect sun = art->layout.battery;
+    int rise = sun.width * shown_level(art->battery) / FULL_PERCENT;
+    int top = sun.y + sun.width - rise;
+    int half = 0;
+    for (int row = 0; row < rise; row++) {
+        half = sun_half(half, row * (sun.width - row));
+        int step = row * SUN_STEPS / sun.width;
+        if (!sun_gap(step)) {
+            Rect line = {sun.x + sun.width / 2 - half, top + row, half * 2, 1};
+            canvas_fill_rect(art->canvas, line, sun_color(colors, step));
+        }
+    }
+}
+
+static void draw_horizon(const ChargeArt *art)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    Rect sun = art->layout.battery;
+    Rect line = {0, sun.y + sun.width, art->theme->metrics.screen_width, HORIZON_HEIGHT};
+    canvas_fill_rect(art->canvas, line, colors->text);
+    line.x = sun.x;
+    line.width = sun.width;
+    canvas_fill_rect(art->canvas, line,
+                     color_between(colors->text, colors->accent, art->glow, GLOW_STEPS));
+}
+
 static void draw_battery(const ChargeArt *art)
 {
     const ThemeColors *colors = &art->theme->colors;
     Rect meter = art->layout.battery;
     int step = meter.width / METER_STEPS;
-    int level =
-        art->battery.known && !art->battery.charge_disabled ? shown_percent(art->battery) : 0;
-    int edge = meter.width * level / FULL_PERCENT;
+    int edge = meter.width * shown_level(art->battery) / FULL_PERCENT;
     Color rest = color_between(colors->backdrop_bottom, colors->text,
                                2 + (!art->battery.known ? art->glow : 0), 8);
     Color lit = color_between(colors->accent, colors->text, art->glow, GLOW_STEPS);
@@ -360,11 +453,16 @@ void charge_art_draw(Canvas *canvas, const Theme *theme, HalBattery battery, uin
     ChargeArt art = {.canvas = canvas,
                      .theme = theme,
                      .battery = battery,
-                     .layout = layout_of(theme),
+                     .layout = art_layout(theme),
                      .glow = glow_at(battery, now_ms)};
     draw_stage(&art);
-    draw_header(&art);
-    draw_battery(&art);
+    if (shows_sun(theme)) {
+        draw_sun(&art);
+        draw_horizon(&art);
+    } else {
+        draw_header(&art);
+        draw_battery(&art);
+    }
     draw_percent(&art);
     draw_state(&art);
     draw_trend(&art);
