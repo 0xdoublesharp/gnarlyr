@@ -310,8 +310,9 @@ static bool is_fast(const CoverFlowScreen *flow)
 static bool sharpen_covers(CoverFlowScreen *flow)
 {
     uint32_t started_us = hal_clock_microseconds();
-    uint32_t room_us = far_from(flow, 1) ? MOVING_LOAD_US : STILL_LOAD_US;
-    if (is_fast(flow) || flow->now_ms - flow->moved_ms < QUIET_MS) {
+    uint32_t since_ms = flow->now_ms - flow->moved_ms;
+    uint32_t room_us = since_ms < ROOM_REST_MS ? MOVING_LOAD_US : STILL_LOAD_US;
+    if (is_fast(flow) || since_ms < QUIET_MS) {
         return true;
     }
     bool worked = false;
