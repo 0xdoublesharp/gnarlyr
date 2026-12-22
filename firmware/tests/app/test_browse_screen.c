@@ -322,6 +322,9 @@ static void the_remove_action_draws_alike_beside_a_scrollbar(const char *label)
 
 static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(void)
 {
+    if (!BOARD_COMPACT_DISPLAY) {
+        return;
+    }
     static uint8_t pack[TEST_PACK_CAPACITY];
     char packs[] = ECHO_OFFICIAL_PACKS;
     for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {

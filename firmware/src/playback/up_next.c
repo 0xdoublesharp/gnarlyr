@@ -16,6 +16,9 @@ bool up_next_add(UpNext *up_next, uint16_t track)
 
 bool up_next_play_next(UpNext *up_next, uint16_t track)
 {
+    if (up_next->count > 0 && up_next->tracks[0] == track) {
+        return true;
+    }
     if (up_next->count == UP_NEXT_CAPACITY) {
         return false;
     }

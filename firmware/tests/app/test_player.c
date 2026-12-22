@@ -638,10 +638,13 @@ static void skipping_forward_takes_the_next_added_song(void)
 {
     Player *started = playing(0);
     player_add_to_up_next(started, HELP);
+    CHECK_EQUAL(1, player_status(started).place.number);
     player_skip(started, 1);
     CHECK(path_is(fake_hal_audio_playing_path(), HELP_PATH));
+    CHECK_EQUAL(0, player_status(started).place.total);
     player_skip(started, 1);
     CHECK(path_is(fake_hal_audio_playing_path(), SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(2, player_status(started).place.number);
 }
 
 static void skipping_back_from_an_added_song_returns_to_the_list(void)

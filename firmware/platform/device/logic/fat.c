@@ -349,10 +349,7 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
                 return false;
             }
         }
-        const uint8_t *source = fat_cached_sector(volume) + within;
-        for (uint32_t index = 0; index < chunk; index++) {
-            out[index] = source[index];
-        }
+        __builtin_memcpy(out, fat_cached_sector(volume) + within, chunk);
         out += chunk;
         offset += chunk;
         length -= chunk;

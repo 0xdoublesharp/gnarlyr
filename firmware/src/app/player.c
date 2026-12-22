@@ -928,6 +928,12 @@ bool player_save(Player *player)
     return player_store_session(player, &state);
 }
 
+static PlayQueuePlace status_place(const Player *player)
+{
+    bool queued = player->from_up_next && !player->cassette.active;
+    return player->has_track && !queued ? play_queue_place(&player->queue) : (PlayQueuePlace){0, 0};
+}
+
 static PlayerStatus status_at(const Player *player, uint32_t position_ms)
 {
     uint8_t steps = player_volume_steps(player, player_output(player));
@@ -943,7 +949,7 @@ static PlayerStatus status_at(const Player *player, uint32_t position_ms)
         .bluetooth_volume = player->bluetooth_volume,
         .shuffle = player->disc.minutes == 0 ? player->shuffle : player->queue.plan.shuffle,
         .repeat = player->repeat,
-        .place = player->has_track ? play_queue_place(&player->queue) : (PlayQueuePlace){0, 0},
+        .place = status_place(player),
         .ab_repeat = player->ab_repeat,
         .spoken = player->has_track && player->spoken,
         .speed = player->speed,
