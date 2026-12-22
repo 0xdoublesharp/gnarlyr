@@ -1,6 +1,8 @@
 #include "check.h"
 #include "device/battery_gauge.h"
 
+#define TOPS_UP_SLOWLY (BOARD_BATTERY_DONE_MV == BOARD_BATTERY_TOP_MV)
+
 static uint16_t raw_for(uint32_t millivolts)
 {
     return (uint16_t)((millivolts * 1024u + 4999u) / 5000u);
@@ -26,7 +28,7 @@ static void the_curve_is_linear_between_points(void)
 {
     CHECK_EQUAL(55, battery_percent_for(3825));
     CHECK_EQUAL(5, battery_percent_for(3515));
-    CHECK_EQUAL(95, battery_percent_for(4150));
+    CHECK_EQUAL(95, battery_percent_for((4100 + BOARD_BATTERY_TOP_MV) / 2));
 }
 
 static void a_new_gauge_knows_nothing(void)
@@ -672,6 +674,9 @@ static void a_long_charge_at_the_fast_ceiling_does_not_creep_or_declare_full(voi
 
 static void a_high_pin_without_charging_tracks_slow_rise_without_creeping(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4155);
     for (uint32_t ms = 0; ms <= 900000; ms += 1000) {
@@ -687,6 +692,9 @@ static void a_high_pin_without_charging_tracks_slow_rise_without_creeping(void)
 
 static void one_active_reading_cannot_finish_a_falling_charge(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4165);
     CHECK_EQUAL(94, shown_at(&view, 0, true));
@@ -706,6 +714,9 @@ static void one_active_reading_cannot_finish_a_falling_charge(void)
 
 static void short_charge_pulses_cannot_add_up_to_a_finished_charge(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4155);
     for (uint32_t ms = 0; ms <= 480000; ms += 250) {
@@ -716,6 +727,9 @@ static void short_charge_pulses_cannot_add_up_to_a_finished_charge(void)
 
 static void a_short_charge_that_stops_below_the_top_cannot_coast_to_full(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4165);
     CHECK_EQUAL(94, shown_at(&view, 0, true));
@@ -732,6 +746,9 @@ static void a_short_charge_that_stops_below_the_top_cannot_coast_to_full(void)
 
 static void an_idle_interval_between_short_charges_keeps_returning_to_idle(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
     for (uint32_t ms = 0; ms <= 600000; ms += 1000) {
@@ -744,6 +761,9 @@ static void an_idle_interval_between_short_charges_keeps_returning_to_idle(void)
 
 static void slow_charging_while_idle_advances_the_shown_percent_to_full(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4124);
     battery_display_update(&view.display, 88, false);
@@ -837,6 +857,9 @@ static void a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent(vo
 
 static void a_cable_change_holds_the_shown_percent_until_recent_readings_refill(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4164);
     battery_display_update(&view.display, 93, true);
@@ -852,6 +875,9 @@ static void a_cable_change_holds_the_shown_percent_until_recent_readings_refill(
 
 static void a_full_charge_rises_to_100_one_point_every_few_seconds(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4200);
     shown_at(&view, 0, false);
@@ -881,6 +907,9 @@ static void a_full_charge_seen_first_shows_its_level_at_once(void)
 
 static void idle_sag_relaxes_smoothly_and_large_drop_below_4000_mv_drops_promptly(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeView view;
     view_start(&view, 4150);
     battery_display_update(&view.display, 93, false);
@@ -910,6 +939,9 @@ static void a_short_high_pin_mid_charge_is_not_full(void)
 
 static void a_charge_below_4200_mv_is_never_full(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     ChargeTracker tracker;
     charge_tracker_init(&tracker);
     charge_at(&tracker, 0, false, 4090);
@@ -1038,9 +1070,62 @@ static void on_battery_without_usb_steps_down_on_a_three_point_drop(void)
         47, battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_ON_BATTERY));
 }
 
+static void a_finished_charger_resting_below_the_top_reads_full(void)
+{
+    if (TOPS_UP_SLOWLY) {
+        return;
+    }
+    static const uint16_t RESTS[] = {4165, 4150, 4135};
+    for (uint32_t index = 0; index < sizeof RESTS / sizeof RESTS[0]; index++) {
+        ChargeView view;
+        view_start(&view, RESTS[index]);
+        CHECK(shown_at(&view, 0, true) < BATTERY_FULL_PERCENT);
+        for (uint32_t ms = 1000; ms <= 180000; ms += 1000) {
+            shown_at(&view, ms, true);
+        }
+        CHECK(view.tracker.full);
+        CHECK_EQUAL(BATTERY_FULL_PERCENT, view.display.shown);
+    }
+}
+
+static void a_charger_that_stops_early_is_not_full(void)
+{
+    if (TOPS_UP_SLOWLY) {
+        return;
+    }
+    ChargeView view;
+    view_start(&view, 4057);
+    for (uint32_t ms = 0; ms <= 900000; ms += 1000) {
+        CHECK(shown_at(&view, ms, true) < 90);
+    }
+    CHECK(!view.tracker.full);
+}
+
+static void a_finished_charge_reads_full_without_waiting_to_settle(void)
+{
+    if (TOPS_UP_SLOWLY) {
+        return;
+    }
+    ChargeView view;
+    view_start(&view, 4179);
+    for (uint32_t ms = 0; ms <= 600000; ms += 1000) {
+        CHECK(shown_at(&view, ms, false) < BATTERY_FULL_PERCENT);
+        CHECK(!view.tracker.full);
+    }
+    view.millivolts = 4165;
+    fill_gauge(&view.gauge, view.millivolts);
+    for (uint32_t ms = 601000; ms <= 640000; ms += 1000) {
+        shown_at(&view, ms, true);
+    }
+    CHECK_EQUAL(BATTERY_FULL_PERCENT, view.display.shown);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_finished_charger_resting_below_the_top_reads_full),
+        TEST_CASE(a_charger_that_stops_early_is_not_full),
+        TEST_CASE(a_finished_charge_reads_full_without_waiting_to_settle),
         TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
         TEST_CASE(charging_disabled_on_usb_settles_gently_instead_of_dropping_three_points),

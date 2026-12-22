@@ -29,6 +29,8 @@ typedef struct TraceMinute {
     uint8_t pin;
 } TraceMinute;
 
+#define TOPS_UP_SLOWLY (BOARD_BATTERY_DONE_MV == BOARD_BATTERY_TOP_MV)
+
 static const TraceMinute TRACE[] = {
     {170, 3994, 0, 1}, {171, 3991, 0, 1}, {172, 3988, 0, 1}, {173, 3985, 0, 1}, {174, 3982, 0, 1},
     {175, 3980, 0, 1}, {176, 3978, 0, 1}, {177, 4038, 1, 0}, {178, 4075, 1, 0}, {179, 4079, 1, 1},
@@ -173,6 +175,9 @@ static void a_slow_stage_reaching_full_voltage_ends_at_100(void)
 
 static void repeated_short_reconnects_at_95_percent_do_not_creep_upward(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     Replay replay = {0};
     TraceMinute battery = {.millivolts = 4150, .vbus = 0, .pin = 1};
     TraceMinute usb = {.millivolts = 4165, .vbus = 1, .pin = 1};
@@ -185,6 +190,9 @@ static void repeated_short_reconnects_at_95_percent_do_not_creep_upward(void)
 
 static void slow_usb_drive_charge_climbs_and_survives_unplug_and_reconnection(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     Replay replay = {0};
     TraceMinute battery = {.millivolts = 4080, .vbus = 0, .pin = 1};
     TraceMinute active = {.millivolts = 4125, .vbus = 1, .pin = 0};

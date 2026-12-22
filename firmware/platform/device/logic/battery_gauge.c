@@ -9,13 +9,12 @@ enum {
     FULL_SCALE_MILLIVOLTS = 5000,
     ADC_STEPS = 1024,
     PERCENT_PER_POINT = 10,
-    CURVE_FULL_MILLIVOLTS = 4200,
     CHARGING_OFFSET_MILLIVOLTS = 50,
     SETTLE_NEAR_TOP_MILLIVOLTS = CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS
 };
 
 static const uint16_t CURVE_MILLIVOLTS[] = {
-    3450, 3580, 3660, 3710, 3750, 3800, 3850, 3920, 4000, 4100, CURVE_FULL_MILLIVOLTS};
+    3450, 3580, 3660, 3710, 3750, 3800, 3850, 3920, 4000, 4100, BOARD_BATTERY_TOP_MV};
 
 uint32_t battery_millivolts(uint16_t raw)
 {
@@ -162,9 +161,9 @@ CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReadi
 {
     uint32_t cell = tracker->cell_millivolts;
     if (tracker->active_confirmed) {
-        return cell >= CHARGE_FULL_CELL_MILLIVOLTS && reading.millivolts >= CURVE_FULL_MILLIVOLTS;
+        return cell >= CHARGE_FULL_CELL_MILLIVOLTS && reading.millivolts >= BOARD_BATTERY_DONE_MV;
     }
-    return reading.status_high && reading.millivolts >= CURVE_FULL_MILLIVOLTS &&
+    return reading.status_high && reading.millivolts >= BOARD_BATTERY_DONE_MV &&
            ((cell == 0 && !tracker->pin_low_seen) || cell >= CHARGE_FULL_CELL_MILLIVOLTS) &&
            deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
 }
