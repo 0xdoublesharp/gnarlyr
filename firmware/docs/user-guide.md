@@ -473,7 +473,7 @@ Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to 
 
 ## Themes
 
-Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **Instrument** (default), or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
+Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **Instrument**, **Sleeve** (default), or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
 
 - **Install a pack:** Copy `.gtheme` files into `.gnarlyr/themes/` on your microSD card (or internal storage if no card is inserted) and eject. Packs can style palettes, Cassette labels, VU meters, and Spectrum stages.
 - **Safety & power:** Missing or damaged active packs fall back cleanly to the built-in default. Indexed photo backgrounds on Now Playing use slightly more battery while the screen is on.

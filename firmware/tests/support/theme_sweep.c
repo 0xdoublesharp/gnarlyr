@@ -23,9 +23,9 @@ typedef struct SweepPalette {
 } SweepPalette;
 
 static const char *const BUILT_IN_NAMES[BUILT_IN_COUNT] = {
-    "graphite",        "neon-noir",     "sunset",           "sea-glass",      "classic",
-    "instrument",      "graphite-red",  "graphite-orange",  "graphite-green", "graphite-teal",
-    "graphite-purple", "graphite-pink", "graphite-graphite"};
+    "graphite",      "neon-noir",       "sunset",        "sea-glass",        "classic",
+    "instrument",    "sleeve",          "graphite-red",  "graphite-orange",  "graphite-green",
+    "graphite-teal", "graphite-purple", "graphite-pink", "graphite-graphite"};
 
 static const uint32_t EXTREMES[EXTREME_COUNT][ROLE_COUNT] = {
     {0x0b0f14, 0xf1e6cf, 0xcdb991, 0xa8987c, 0x163a56, 0x7fc4ff, 0xffb54a,
@@ -134,6 +134,7 @@ void theme_sweep_apply(Theme *theme, int index)
     theme->colors = colors_of(palette->colors);
     theme->horizon = palette->horizon;
     theme->header_rule = palette->header_rule;
+    theme->solid_selection = false;
 }
 
 static double linear(int value, int top)

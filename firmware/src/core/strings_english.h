@@ -454,6 +454,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_THEME_SEA_GLASS] = "Sea Glass",
     [STR_THEME_CLASSIC] = "Classic",
     [STR_THEME_INSTRUMENT] = "Instrument",
+    [STR_THEME_SLEEVE] = "Sleeve",
     [STR_CONTROLS] = "Controls",
     [STR_SETTINGS_SOUND] = "Sound",
     [STR_SETTINGS_PLAYBACK] = "Playback",

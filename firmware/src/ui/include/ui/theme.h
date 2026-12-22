@@ -125,6 +125,7 @@ typedef struct Theme {
     bool compact_lists;
     bool hide_hints;
     bool covers_across;
+    bool solid_selection;
 #if BOARD_INPUT_HAS_WHEEL
     bool back_selected;
 #endif
@@ -142,5 +143,11 @@ static inline bool theme_art_is_cassette_reel(int slot)
 }
 
 Color theme_selection_fill(const Theme *theme);
+
+static inline Color theme_selected_ink(const Theme *theme, bool selected, Color usual)
+{
+    return selected && theme->solid_selection ? theme->colors.selection_text : usual;
+}
+
 bool theme_art_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);
 void theme_background_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);

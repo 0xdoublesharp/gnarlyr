@@ -48,8 +48,10 @@ static void draw_back(Canvas *canvas, const Theme *theme, const StatusBarState *
     if (theme->back_selected) {
         Rect item = {0, 0, logo.x + logo.width + WHEEL_HEADER_TAIL, height};
         canvas_fill_rect(canvas, item, theme_selection_fill(theme));
-        item.width = FOCUS_BAR;
-        canvas_fill_rect(canvas, item, colors->accent);
+        if (!theme->solid_selection) {
+            item.width = FOCUS_BAR;
+            canvas_fill_rect(canvas, item, colors->accent);
+        }
         ink = colors->selection_text;
     }
     if (state->dial_direction != 0 && state->back[0] != '\0') {

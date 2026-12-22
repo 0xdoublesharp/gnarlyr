@@ -456,6 +456,13 @@ const char *up_next_screen_artist(const UpNextScreen *up_next, int index)
     return cached_text(up_next, index, true);
 }
 
+static void draw_focus_bar(const Theme *theme, Canvas *canvas, Rect row)
+{
+    if (!theme->solid_selection) {
+        canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
+    }
+}
+
 static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, Rect row)
 {
     const Theme *theme = up_next->config.theme;
@@ -465,7 +472,7 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
     if (index == up_next->list.selected) {
         small.color = theme->colors.selection_text;
         canvas_fill_rect(canvas, row, theme_selection_fill(theme));
-        canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
+        draw_focus_bar(theme, canvas, row);
     }
     const char *badge = up_next_screen_badge(up_next, index);
     int room = badge != NULL ? text_width(small.font, badge) + theme->metrics.detail_gap : 0;
@@ -570,14 +577,14 @@ static void draw_action(const UpNextScreen *up_next, Canvas *canvas, Rect row)
     int chevron = list_view_chevron_width(theme);
     if (selected) {
         canvas_fill_rect(canvas, row, theme_selection_fill(theme));
-        canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
+        draw_focus_bar(theme, canvas, row);
     }
-    Color ink = theme->colors.chevron;
+    Color ink = theme_selected_ink(theme, selected, theme->colors.chevron);
     icon_draw(canvas, ICON_CHEVRON,
               (Rect){row.x + row.width - padding - chevron, row.y, chevron, row.height},
               (IconInk){ink, ink});
-    TextStyle style = {selected ? theme->fonts.title : theme->fonts.body, theme->colors.text,
-                       false};
+    TextStyle style = {selected ? theme->fonts.title : theme->fonts.body,
+                       theme_selected_ink(theme, selected, theme->colors.text), false};
     int width = row.width - 3 * padding - chevron;
     const char *label = i18n_text(STR_ADD_TRACKS_FROM_MUSIC);
     int lines = label_wrap_count(style.font, label, width);

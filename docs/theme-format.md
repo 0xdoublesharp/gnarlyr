@@ -55,7 +55,7 @@ The complete examples are in [`../examples/themes`](../examples/themes). A JSON 
 }
 ```
 
-The palette object must supply all 20 roles below as `#RRGGBB`; `{}` above is an abbreviation. Base is `graphite`, `neon`, `sunset`, `glass` or `classic`. Name, author, version and licence are required; homepage and gallery may be empty or omitted. Licence may be an SPDX identifier/expression or a short free-text licence identifier. Include fuller licence terms with the source distribution. URLs are informational metadata, must start with `https://`, and are never opened or fetched by the player. The gallery URL is optional and grants no access control.
+The palette object must supply all 20 roles below as `#RRGGBB`; `{}` above is an abbreviation. Base is `graphite`, `neon`, `sunset`, `glass`, `classic`, `instrument` or `sleeve`. Name, author, version and licence are required; homepage and gallery may be empty or omitted. Licence may be an SPDX identifier/expression or a short free-text licence identifier. Include fuller licence terms with the source distribution. URLs are informational metadata, must start with `https://`, and are never opened or fetched by the player. The gallery URL is optional and grants no access control.
 
 PNG paths must remain inside the source folder, including after resolving symlinks. The builder and Theme Studio fit backgrounds and cassette labels to the slot's native dimensions before RGB565 encoding. Source images up to 4,096 px per side and 8 Mi pixels are accepted. Artwork is center-cropped to the target aspect ratio and filtered with Lanczos for reduction or bilinear sampling for enlargement. A source already at the target size skips resampling. Icons and repeating tiles use the source pixels at their authored size. Only icons may be transparent. Composite other images onto a solid background first. A missing orientation, size or slot uses the base drawing, without scaling another orientation's background.
 
@@ -285,7 +285,7 @@ A Studio share link uses `#p=<token>`. The Companion handoff URI uses `gnarlyr:/
 
 1. Start with `base × 4 + (horizon ? 1 : 0) + (header_rule ? 2 : 0)`.
 2. Visit the nine style targets in ascending `(kind, target)` order. Multiply the integer by one plus the number of legal values for that target. Then add zero if there is no override, or the one-based index of its value in ascending order.
-3. To decode, reverse step 2 with division and remainder. The remaining integer must be in 0–19.
+3. To decode, reverse step 2 with division and remainder. The remaining integer must be in 0–27.
 
 Links carry colors and styling. Artwork, icons and metadata such as author and licence travel with the pack. An optional `ref` URL parameter credits the creator for the current site visit.
 

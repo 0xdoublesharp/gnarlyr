@@ -33,8 +33,8 @@ static const char *const STYLES[] = {"", "", "vu", "spectrum", "", "scope"};
 static const int STYLE_ORDER[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM, NOW_PLAYING_SCOPE};
 static const char *const SIZES[] = {"small", "medium", "large"};
 static const char *const ORIENTATIONS[] = {"landscape", "portrait"};
-static const char *const THEMES[] = {"graphite",  "neon-noir", "sunset",
-                                     "sea-glass", "classic",   "instrument"};
+static const char *const THEMES[] = {"graphite", "neon-noir",  "sunset", "sea-glass",
+                                     "classic",  "instrument", "sleeve"};
 
 static Theme theme;
 static Settings settings;

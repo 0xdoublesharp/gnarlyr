@@ -3231,7 +3231,7 @@ static void scrolling_themes_previews_each_palette_without_saving(void)
     }
     check_theme_header(APPEARANCE_GRAPHITE);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_INSTRUMENT);
+    check_theme_header(APPEARANCE_SLEEVE);
 }
 
 static void back_from_a_theme_preview_restores_the_saved_palette(void)
@@ -3282,6 +3282,54 @@ static void choosing_a_preview_saves_it_and_keeps_it_after_restart(void)
     check_theme_header(APPEARANCE_SUNSET);
 }
 
+static void check_theme_after_boot(AppearanceTheme expected)
+{
+    restart_app();
+    wait_ms(SPLASH_MS);
+    CHECK_EQUAL(expected, app_theme()->appearance);
+    CHECK_EQUAL(expected == APPEARANCE_SLEEVE, app_theme()->solid_selection);
+}
+
+static void a_new_player_starts_in_sleeve_and_a_saved_theme_is_kept(void)
+{
+    start_app_with_library();
+    wait_ms(SPLASH_MS);
+    CHECK_EQUAL(APPEARANCE_SLEEVE, app_theme()->appearance);
+    for (int saved = 0; saved < APPEARANCE_THEME_COUNT; saved++) {
+        SettingsStore store;
+        settings_store_load(&store);
+        store.settings.appearance = (AppearanceTheme)saved;
+        CHECK(settings_store_save(&store));
+        check_theme_after_boot((AppearanceTheme)saved);
+    }
+}
+
+static void a_theme_chosen_in_the_picker_is_kept_over_the_settings_byte(void)
+{
+    static ThemeRuntime runtime;
+    for (int chosen = 0; chosen < APPEARANCE_THEME_COUNT; chosen++) {
+        start_app_with_library();
+        fake_hal_borrow_module(SCREEN_MODULE_VIEWS);
+        theme_runtime_boot(&runtime);
+        CHECK(theme_runtime_save(&runtime, chosen));
+        theme_runtime_close(&runtime);
+        check_theme_after_boot((AppearanceTheme)chosen);
+    }
+}
+
+static void unreadable_settings_start_in_sleeve(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.appearance = APPEARANCE_CLASSIC;
+    CHECK(settings_store_save(&store));
+    check_theme_after_boot(APPEARANCE_CLASSIC);
+    static const uint8_t damaged[SETTINGS_FILE_SIZE] = {1, 2, 3};
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, damaged, sizeof damaged));
+    check_theme_after_boot(APPEARANCE_SLEEVE);
+}
+
 static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
 {
     open_theme_with_a_saved_graphite_palette();
@@ -3294,7 +3342,7 @@ static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
     wait_ms(SPLASH_MS);
     open_setting(SETTINGS_THEME_INDEX);
     tap(KEY_VOLUME_DOWN);
-    check_theme_header(APPEARANCE_INSTRUMENT);
+    check_theme_header(APPEARANCE_SLEEVE);
     app_stop();
     restart_app();
     wait_ms(SPLASH_MS);
@@ -5109,6 +5157,7 @@ static void a_toast_over_the_meter_stage_is_sent_whole_and_cleared_whole(void)
     SettingsStore store;
     settings_store_load(&store);
     settings_set_now_playing_style(&store.settings, NOW_PLAYING_VU);
+    store.settings.appearance = APPEARANCE_INSTRUMENT;
     CHECK(settings_store_save(&store));
     restart_app();
     wait_ms(SPLASH_MS);
@@ -12250,6 +12299,9 @@ int main(void)
         TEST_CASE(scrolling_themes_previews_each_palette_without_saving),
         TEST_CASE(back_from_a_theme_preview_restores_the_saved_palette),
         TEST_CASE(choosing_a_preview_saves_it_and_keeps_it_after_restart),
+        TEST_CASE(a_new_player_starts_in_sleeve_and_a_saved_theme_is_kept),
+        TEST_CASE(a_theme_chosen_in_the_picker_is_kept_over_the_settings_byte),
+        TEST_CASE(unreadable_settings_start_in_sleeve),
         TEST_CASE(leaving_or_stopping_during_a_preview_keeps_the_saved_palette),
         TEST_CASE(large_text_resizes_the_open_list_at_once_and_is_saved),
         TEST_CASE(small_text_resizes_the_open_list_at_once),

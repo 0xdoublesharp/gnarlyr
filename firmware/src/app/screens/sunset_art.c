@@ -57,7 +57,8 @@ static void sky(const SunsetArt *art, Canvas *canvas)
     canvas_fill_gradient(canvas, upper, colors->backdrop_top, colors->backdrop_bottom);
     canvas_fill_gradient(canvas, lower, colors->backdrop_bottom, glow_color(colors));
     if (touches(canvas, upper) && !builtin(art, APPEARANCE_CLASSIC) &&
-        !builtin(art, APPEARANCE_GRAPHITE) && !builtin(art, APPEARANCE_INSTRUMENT)) {
+        !builtin(art, APPEARANCE_GRAPHITE) && !builtin(art, APPEARANCE_INSTRUMENT) &&
+        !builtin(art, APPEARANCE_SLEEVE)) {
         stars(art, canvas);
     }
 }
@@ -77,6 +78,9 @@ SunsetArt sunset_art_make(const Theme *theme, Rect stage, const MeterState *mete
     if (builtin(&art, APPEARANCE_NEON_NOIR) || builtin(&art, APPEARANCE_SUNSET)) {
         art.crown = builtin(&art, APPEARANCE_NEON_NOIR) ? COLOR_RGB(255, 211, 133) : colors->accent;
         art.base = colors->accent_alt;
+    } else if (builtin(&art, APPEARANCE_SLEEVE)) {
+        art.crown = colors->accent_alt;
+        art.base = colors->accent;
     } else {
         art.crown = color_between(colors->accent_alt, colors->text, 1, 2);
         art.base = color_between(colors->accent_alt, colors->danger, 1, 2);

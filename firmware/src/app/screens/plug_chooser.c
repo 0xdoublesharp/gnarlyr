@@ -705,12 +705,13 @@ static void draw_mark(const PlugChooser *chooser, Canvas *canvas, Rect row, int 
     if (cell.width == 0) {
         return;
     }
-    if (index == chooser->list.selected) {
+    bool selected = index == chooser->list.selected;
+    if (selected) {
         canvas_fill_rect(canvas, cell, theme_selection_fill(theme));
     }
+    Color ink = theme_selected_ink(theme, selected, theme->colors.accent);
     if (index == chooser->choices.marked) {
-        label_draw(canvas, (TextStyle){theme->fonts.body, theme->colors.accent, false},
-                   (Label){cell, CHECK_MARK});
+        label_draw(canvas, (TextStyle){theme->fonts.body, ink, false}, (Label){cell, CHECK_MARK});
     }
 }
 

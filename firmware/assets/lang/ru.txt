@@ -453,6 +453,7 @@ STR_THEME_SUNSET = Закат
 STR_THEME_SEA_GLASS = Морское стекло
 STR_THEME_CLASSIC = Классика
 STR_THEME_INSTRUMENT = Инструмент
+STR_THEME_SLEEVE = Sleeve
 STR_CONTROLS = Управление
 STR_SETTINGS_SOUND = Звук
 STR_SETTINGS_PLAYBACK = Воспроизведение

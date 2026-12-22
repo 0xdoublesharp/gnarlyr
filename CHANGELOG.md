@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 
 ## [1.1.0-alpha] - Unreleased
 
+- Added the **Sleeve** theme and made it the default: cream text on a night-ink background, one solid cream bar for the selected row, and coral and gold for progress and marks. A player that already has saved settings keeps its theme; choose **Sleeve** in **Settings → Display & text → Theme**. Firmware without Sleeve shows its own default theme until you choose another.
 - Added **Button hints** (`On`/`Off`, default `On`) under **Settings → Display & text** (`DSST` byte 61 bit 6) to hide footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint and reclaim that bottom space; expanded Now Playing (`[Menu] Quick Settings · [Hold Menu] Lyrics`) and EQ browse hints when On.
 - The DAP Neo starts in portrait with the wheel below the screen. The side volume keys change the volume in menus too, every screen below Home has a **Back** you can reach with the wheel and Center, and the wheel is calmer: one click moves one row, and long lists speed up only while you keep spinning.
 - Cover Flow in portrait has a new look: the chosen album fills most of the width, its neighbours sit smaller and dimmer behind it, and each cover grows and brightens as it reaches the centre. Albums scroll top to bottom; **Settings → Display & text → Cover Flow direction** switches to **Left to right** (`DSST` byte 61 bit 7). The setting is listed while the screen is in portrait.
