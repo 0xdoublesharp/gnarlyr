@@ -131,6 +131,10 @@ add_library(echo_device_logic STATIC
     dac_eq.c
     dac_sequence.c
     debug_report.c
+    debug_report_place.c
+    debug_report_records.c
+    debug_report_state.c
+    report_writer.c
     flac_source.c
     flac_source_open.c
     dma_loop.c
@@ -236,7 +240,6 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     core1_control.c
     dac_eq.c
     dac_sequence.c
-    debug_report.c
     dma_loop.c
     emmc_layout.c
     exfat.c
@@ -304,7 +307,6 @@ if(CMAKE_CROSSCOMPILING)
         core1_open_qoa.c
         core1_pace.c
         core1_stream.c
-        debug_report.c
         equalizer_design.c
         fat_delete.c
         flac_source.c

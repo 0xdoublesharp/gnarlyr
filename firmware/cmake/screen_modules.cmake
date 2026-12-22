@@ -19,6 +19,35 @@ set(ECHO_SCREEN_MODULE_SHARED_SOURCES
     src/codec/flac.c src/codec/flac_bits.c src/codec/qoa_header.c
     platform/device/logic/dac_eq.c
 )
+if(ECHO_BUILD_DEVICE AND NOT ECHO_RELEASE)
+    list(APPEND ECHO_SCREEN_MODULES debug_report debug_records)
+    list(APPEND ECHO_SCREEN_MODULE_SHARED_SOURCES
+        platform/device/logic/battery_gauge.c
+        platform/device/logic/power_history.c
+        src/core/debug_log.c
+    )
+    set(ECHO_SCREEN_MODULE_SOURCES_debug_report
+        platform/device/board/debug_report_module_entry.c
+        platform/device/board/debug_report_reads.c
+        platform/device/logic/battery_gauge.c
+        platform/device/logic/debug_report_place.c
+        platform/device/logic/debug_report_state.c
+        platform/device/logic/report_writer.c
+        src/app/debug_frames.c
+    )
+    set(ECHO_SCREEN_MODULE_SOURCES_debug_records
+        platform/device/board/debug_records_module_entry.c
+        platform/device/board/profiler_prepare.c
+        platform/device/logic/debug_report_records.c
+        platform/device/logic/report_writer.c
+        platform/device/logic/power_history.c
+        platform/device/logic/rtc_registers.c
+        src/core/debug_log.c
+        src/core/debug_script_parse.c
+        src/core/debug_span.c
+        src/core/key_script.c
+    )
+endif()
 set(ECHO_SCREEN_MODULE_SOURCES_process
     src/core/parametric.c
     src/core/parametric_curve.c

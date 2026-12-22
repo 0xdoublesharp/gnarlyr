@@ -25,7 +25,8 @@ MODULE_REGION = "MODULE_RAM"
 MODULE_WINDOWS = {"dsp": "DSP_RAM", "ogg": "DSP_RAM", "process": "PROCESS_RAM",
                   "extension": "EXTENSION_RAM", "source": "DSP_RAM", "effects": "EFFECTS_RAM",
                   "dsd": "DSP_RAM", "ape_wma": "DSP_RAM", "reserve": "DSP_RAM",
-                  "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM", "bluetooth": "BLUETOOTH_RAM"}
+                  "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM", "debug_report": "DSP_RAM",
+                  "debug_records": "DSP_RAM", "bluetooth": "BLUETOOTH_RAM"}
 USB_IMAGE_REGION = "USB_IMAGE"
 LANGUAGE_REGION = "LANGUAGE_RAM"
 STATE_SECTIONS = (".data", ".bss", ".noinit")
@@ -292,7 +293,8 @@ def module_problems(device_map, modules):
             problems.append(f"module {name} is not linked for the main program's module slot")
             continue
         code, zeroed = module_extent(module_map)
-        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist") and zeroed:
+        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist",
+                    "debug_report", "debug_records") and zeroed:
             problems.append("the audio module must keep all state in its caller")
         if name == "extension" and zeroed:
             problems.append("the extension module must keep all state in the main program")
@@ -368,6 +370,7 @@ BUDGET_MODULES = {"views", "settings", "library", "listening", "dsp", "ogg", "pr
                   "playing", "effects", "source", "dsd",
                   "equalizer", "ape_wma", "trial", "stage", "format", "reserve", "m4a_fragment",
                   "persist"}
+BUDGET_PRESET_MODULES = {"release": set(), "device": {"debug_report", "debug_records"}}
 BUDGET_MAPS = {"echo_usb_overlay.map", "echo_rescan_overlay.map", "echo_core1.map", "echo_core1_mp3.map",
                "echo_core1_dsd.map", "echo_core1_m4a.map", "echo_core1_vorbis.map", "echo_core1_opus.map",
                "echo_core1_ape.map", "echo_core1_wma.map"}
@@ -429,9 +432,9 @@ def core1_wma_rows(text, sections, preset):
             Budget(preset, "core1_wma code RAM", code, regions["CORE1_CODE"][1], floor)]
 
 
-def check_budget_inputs(directory, device, modules):
+def check_budget_inputs(directory, preset, device, modules):
     present = {path.name for path in directory.glob("*.map")}
-    required = BUDGET_MODULES.copy()
+    required = BUDGET_MODULES | BUDGET_PRESET_MODULES[preset]
     if memory_regions(device).get("BLUETOOTH_RAM", (0, 0))[1]:
         required.add("bluetooth")
     if {name for name, _ in modules} != required or not BUDGET_MAPS <= present:
@@ -460,7 +463,7 @@ def budget_rows(build, preset):
             rows += overlay_rows(path, text, preset)
         elif path.stem.startswith("echo_core1"):
             rows += core1_rows(path, text, preset)
-    check_budget_inputs(directory, device, modules)
+    check_budget_inputs(directory, preset, device, modules)
     packs = sorted((build / "lang").glob("*.pack"))
     if not packs:
         raise ValueError(f"Missing language packs in {build}")

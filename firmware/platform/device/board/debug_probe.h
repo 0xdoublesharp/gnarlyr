@@ -29,7 +29,6 @@ extern BatteryDisplay board_power_display;
 extern DacDiagnostics board_dac_diagnostics;
 
 PcProfile *board_profile(void);
-void board_profile_hold(bool hold);
 typedef struct BoardBatteryReading {
     bool known;
     uint16_t raw;
@@ -42,7 +41,6 @@ BoardBatteryReading board_debug_battery_raw(void);
 bool board_debug_usb_kept_on(void);
 void board_debug_keep_usb_on(bool kept_on);
 void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms, const BatteryGauge *gauge);
-const PowerHistory *board_debug_power_history(void);
 void board_debug_boot(void);
 void board_debug_note_restarted(void);
 uint32_t board_debug_interrupted_line(void);

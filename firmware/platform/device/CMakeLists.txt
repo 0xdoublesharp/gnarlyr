@@ -362,6 +362,8 @@ if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate
         app_debug_frame_sources
+        board_audio_dsp_borrow
+        board_audio_dsp_return
         draw_profile_average_us
         frame_stats_average_us
         board_battery_gauge
@@ -483,9 +485,6 @@ if(CMAKE_CROSSCOMPILING)
         ${PROJECT_SOURCE_DIR}/src/app/missing_fonts_record.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
-    set_source_files_properties(${CMAKE_CURRENT_SOURCE_DIR}/logic/debug_report.c
-        TARGET_DIRECTORY echo_device_logic
-        PROPERTIES COMPILE_OPTIONS "-Os;-fno-reorder-blocks;-flto;-ffat-lto-objects")
     set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/library/library_browse.c
         TARGET_DIRECTORY echo_library APPEND PROPERTY COMPILE_OPTIONS -Oz)
     set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/playback/play_queue.c
@@ -591,14 +590,7 @@ add_executable(echo_usb_overlay
 set_source_files_properties(board/usb_card.c board/usb_port.c
     ${PROJECT_SOURCE_DIR}/src/gfx/text_style.c PROPERTIES COMPILE_OPTIONS -Os)
 if(NOT ECHO_RELEASE)
-    target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c
-        board/profiler_prepare.c
-        board/debug_report_reads.c
-        logic/rtc_registers.c
-        ${PROJECT_SOURCE_DIR}/src/app/debug_frames.c
-        ${PROJECT_SOURCE_DIR}/src/core/key_script.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_script_parse.c
-        ${PROJECT_SOURCE_DIR}/src/core/debug_span.c)
+    target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c)
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
         ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
@@ -706,7 +698,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module MATCHES "^debug_re(port|cords)$")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -897,6 +889,14 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             fat_delete=storage_delete_run
         )
     endif()
+    if(module MATCHES "^debug_re(port|cords)$")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_include_directories(${module_target}_objects PRIVATE board ${PROJECT_SOURCE_DIR}/src/app)
+        target_compile_options(${module_target}_objects PRIVATE
+            -Os -fno-reorder-blocks -flto -ffat-lto-objects)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            battery_percent_for=report_percent_for)
+    endif()
     if(module STREQUAL "persist")
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
@@ -947,6 +947,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
+    elseif(module MATCHES "^debug_re(port|cords)$")
+        string(TOUPPER ${module} module_name)
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -Wl,--require-defined=${module_name}_MODULE_ENTRY)
     elseif(module STREQUAL "playing")
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=PLAYING_MODULE_ENTRY)

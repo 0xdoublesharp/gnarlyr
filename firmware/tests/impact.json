@@ -329,6 +329,20 @@
     }
   },
   {
+    "glob": "firmware/platform/device/board/debug_re*_module*",
+    "tests": [],
+    "scenarios": [],
+    "full": false,
+    "quick": {
+      "tests": [
+        "test_debug_report"
+      ],
+      "scenarios": [
+        "test_04_usb"
+      ]
+    }
+  },
+  {
     "glob": "firmware/platform/device/board/persist_module*",
     "tests": [],
     "scenarios": [],
