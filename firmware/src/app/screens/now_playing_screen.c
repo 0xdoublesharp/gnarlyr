@@ -1675,13 +1675,13 @@ static void draw(void *context, Canvas *canvas)
                   cover_tint_shown(now_playing->config.theme, now_playing->config.covers);
     cover_tint.header_screen = tinted ? &now_playing->screen : NULL;
     cover_tint.header = &cover_tint.colors;
-    if (!tinted) {
-        paint(context, canvas);
-        return;
+    if (tinted) {
+        cover_tint_swap(&cover_tint.colors);
     }
-    cover_tint_swap(&cover_tint.colors);
     paint(context, canvas);
-    cover_tint_swap(&cover_tint.colors);
+    if (tinted) {
+        cover_tint_swap(&cover_tint.colors);
+    }
 }
 
 void now_playing_screen_bind(NowPlayingScreen *now_playing)

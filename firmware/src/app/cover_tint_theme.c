@@ -13,3 +13,10 @@ void cover_tint_swap(ThemeColors *colors)
         *other++ = color;
     }
 }
+
+void cover_tint_swap_playing(const Theme *theme, const CoverCache *covers)
+{
+    if (cover_tint_shown(theme, covers)) {
+        cover_tint_swap(&cover_tint.colors);
+    }
+}

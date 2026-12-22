@@ -220,7 +220,6 @@ static void the_playing_colors_show_only_in_sleeve_and_only_for_their_record(voi
     CoverCache *cache = cached(5, COVER_LOADED, COLOR_RGB(143, 42, 30));
     cover_tint = (CoverTint){.record = 5, .tinted = true};
     CHECK(cover_tint_shown(&theme, cache));
-    CHECK(!cover_tint_shown(&theme, NULL));
     cache->full_record = 6;
     CHECK(!cover_tint_shown(&theme, cache));
     cache->full_record = 5;

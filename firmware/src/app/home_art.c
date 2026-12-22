@@ -182,10 +182,7 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     if (above && captions && floor > sky.height) {
         sky.height = floor;
     }
-    bool tinted = cover_tint_shown(theme, art->covers);
-    if (tinted) {
-        cover_tint_swap(&cover_tint.colors);
-    }
+    cover_tint_swap_playing(theme, art->covers);
     home_art_draw_backdrop(canvas, sky, theme);
     canvas_fill_rect(canvas, divider, theme->colors.divider);
     Image cover;
@@ -209,7 +206,5 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
                      (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
                             area.y + area.height - caption_top});
     }
-    if (tinted) {
-        cover_tint_swap(&cover_tint.colors);
-    }
+    cover_tint_swap_playing(theme, art->covers);
 }

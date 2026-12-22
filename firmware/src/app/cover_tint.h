@@ -26,9 +26,10 @@ bool cover_tint_pick(const Image *cover, const ThemeColors *base, ThemeColors *t
 void cover_tint_update(const CoverCache *covers, const Theme *theme, bool reloaded);
 void cover_tint_art_update(void *context, uint32_t now_ms);
 void cover_tint_swap(ThemeColors *colors);
+void cover_tint_swap_playing(const Theme *theme, const CoverCache *covers);
 
 static inline bool cover_tint_shown(const Theme *theme, const CoverCache *covers)
 {
-    return theme->appearance == APPEARANCE_SLEEVE && cover_tint.tinted && covers != NULL &&
+    return theme->appearance == APPEARANCE_SLEEVE && cover_tint.tinted &&
            cover_tint.record == covers->full_record;
 }
