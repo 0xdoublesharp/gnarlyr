@@ -13,9 +13,6 @@
 #include "ui/label.h"
 #include "ui/marquee.h"
 
-enum {
-};
-
 static Color pixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
 static Theme theme;
 static SettingsStore store;
