@@ -23,23 +23,3 @@ CORE_COLD FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint
 {
     return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size});
 }
-
-CORE_COLD bool fat_mount(FatVolume *volume, BlockDevice device)
-{
-    uint8_t previous;
-    const StorageReserveEntry *entry =
-        board_audio_dsp_borrow(STORAGE_RESERVE_MODULE_NUMBER, &previous);
-    bool mounted = entry != NULL && entry->mount(volume, device);
-    board_audio_dsp_return(previous);
-    return mounted;
-}
-
-CORE_COLD bool fat_mountable(BlockDevice device)
-{
-    uint8_t previous;
-    const StorageReserveEntry *entry =
-        board_audio_dsp_borrow(STORAGE_RESERVE_MODULE_NUMBER, &previous);
-    bool mountable = entry != NULL && entry->mountable(device, board_scratch);
-    board_audio_dsp_return(previous);
-    return mountable;
-}

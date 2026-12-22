@@ -498,7 +498,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_ape_wma
 )
 set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/storage_reserve_entry.c
-    platform/device/logic/fat_mount.c
     platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
     platform/device/logic/fat_clear.c
@@ -509,6 +508,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
 )
 set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/up_next_state.c
+    platform/device/logic/fat_mount.c
     platform/device/logic/fat_delete.c
     platform/device/logic/exfat_bitmap.c
     platform/device/logic/fat_info.c

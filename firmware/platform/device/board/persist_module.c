@@ -127,6 +127,24 @@ CORE_COLD StoreResult track_order_job_step(TrackOrderJob *job)
     return result;
 }
 
+CORE_COLD bool fat_mount(FatVolume *volume, BlockDevice device)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool mounted = entry != NULL && entry->mount(volume, device);
+    board_audio_dsp_return(previous);
+    return mounted;
+}
+
+CORE_COLD bool fat_mountable(BlockDevice device)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool mountable = entry != NULL && entry->mountable(device, board_scratch);
+    board_audio_dsp_return(previous);
+    return mountable;
+}
+
 CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
 {
     uint8_t previous;

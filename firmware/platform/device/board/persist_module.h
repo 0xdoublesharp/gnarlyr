@@ -23,6 +23,8 @@ typedef struct PersistModuleEntry {
     bool (*order_job_begin)(TrackOrderJob *job, TrackOrder *order, TrackOrderSource source,
                             TrackOrderEdit edit);
     StoreResult (*order_job_step)(TrackOrderJob *job);
+    bool (*mount)(FatVolume *volume, BlockDevice device);
+    bool (*mountable)(BlockDevice device, uint32_t *sector);
     bool (*file_delete)(FatVolume *volume, const char *path);
 } PersistModuleEntry;
 

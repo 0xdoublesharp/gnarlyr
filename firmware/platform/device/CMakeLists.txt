@@ -891,8 +891,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             fat_reserve=storage_reserve_empty_run
             fat_reserve_request=storage_reserve_run
-            fat_mount=storage_mount_run
-            fat_mountable_with=storage_mountable_run
             fat_delete=storage_delete_run
         )
     endif()
@@ -902,6 +900,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             settings_encode_preserving=persist_settings_encode_preserving
             fat_delete=persist_fat_delete
+            fat_mount=persist_fat_mount
+            fat_mountable_with=persist_fat_mountable_with
             session_journal_open=persist_session_journal_open
             session_journal_previous=persist_session_journal_previous
             session_journal_save=persist_session_journal_save
