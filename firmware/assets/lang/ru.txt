@@ -992,7 +992,7 @@ STR_USB_TRANSFER_STATS = Статистика передачи
 STR_STANDBY_POWER = Питание
 STR_STANDBY_ENABLED = Ожидание при выкл.
 STR_STANDBY_TIMEOUT = Выключение через
-STR_STARTUP_ANIMATION = Анимация вкл. и выкл.
+STR_STARTUP_ANIMATION = Аним. вкл./выкл.
 STR_STANDBY_HOURS_2 = 2 ч
 STR_STANDBY_HOURS_8 = 8 ч
 

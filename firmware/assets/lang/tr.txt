@@ -878,7 +878,7 @@ STR_SHAPE_BASE_INVALID = Önce kayıtlı parametrik yuva seçin.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Yuva {0}
 
-STR_NOW_PLAYING_STYLE = Şimdi Çalıyor stili
+STR_NOW_PLAYING_STYLE = Oynatıcı stili
 STR_NOW_PLAYING_COVER = Kapak
 STR_NOW_PLAYING_CASSETTE = Kaset
 STR_CASSETTE_C60 = C60
@@ -1002,7 +1002,7 @@ STR_USB_TRANSFER_STATS = Aktarım istatistikleri
 STR_STANDBY_POWER = Güç
 STR_STANDBY_ENABLED = Kapatınca bekleme modu
 STR_STANDBY_TIMEOUT = Kapanma süresi
-STR_STARTUP_ANIMATION = Açılış ve kapanış animasyonu
+STR_STARTUP_ANIMATION = Açılış animasyonu
 STR_STANDBY_HOURS_2 = 2 sa
 STR_STANDBY_HOURS_8 = 8 sa
 

@@ -988,7 +988,7 @@ STR_USB_TRANSFER_STATS = Overdrachtstats
 STR_STANDBY_POWER = Voeding
 STR_STANDBY_ENABLED = Stand-by bij uitschakelen
 STR_STANDBY_TIMEOUT = Uitschakelen na
-STR_STARTUP_ANIMATION = Start- en stopanimatie
+STR_STARTUP_ANIMATION = Aan/uit-animatie
 STR_STANDBY_HOURS_2 = 2 u
 STR_STANDBY_HOURS_8 = 8 u
 

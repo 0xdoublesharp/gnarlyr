@@ -866,7 +866,7 @@ STR_SHAPE_BASE_INVALID = Pilih slot parametrik tersimpan dulu.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Slot {0}
 
-STR_NOW_PLAYING_STYLE = Gaya Sedang Diputar
+STR_NOW_PLAYING_STYLE = Gaya pemutar
 STR_NOW_PLAYING_COVER = Sampul
 STR_NOW_PLAYING_CASSETTE = Kaset
 STR_CASSETTE_C60 = C60
@@ -990,7 +990,7 @@ STR_USB_TRANSFER_STATS = Statistik transfer
 STR_STANDBY_POWER = Daya
 STR_STANDBY_ENABLED = Siaga saat dimatikan
 STR_STANDBY_TIMEOUT = Mati total setelah
-STR_STARTUP_ANIMATION = Animasi nyala & mati
+STR_STARTUP_ANIMATION = Animasi on/off
 STR_STANDBY_HOURS_2 = 2 j
 STR_STANDBY_HOURS_8 = 8 j
 

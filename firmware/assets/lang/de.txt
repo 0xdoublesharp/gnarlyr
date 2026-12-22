@@ -156,7 +156,7 @@ STR_OUTPUT = Ausgang
 STR_EQUALIZER = Equalizer
 STR_CUSTOM_EQ = Eigener EQ
 STR_START_SCREEN = Startansicht
-STR_SCREEN_TRANSITION = Bildschirmübergang
+STR_SCREEN_TRANSITION = Übergang
 STR_SCREEN_SLIDE_HORIZONTAL = Links/rechts
 STR_SCREEN_SLIDE_VERTICAL = Hoch/runter
 STR_SCREEN_WIPE = Wischen
@@ -927,7 +927,7 @@ STR_SHAPE_BASE_INVALID = Erst ein gespeichertes PEQ-Profil wählen.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Speicherplatz {0}
 
-STR_NOW_PLAYING_STYLE = Wiedergabeansicht
+STR_NOW_PLAYING_STYLE = Player-Stil
 STR_NOW_PLAYING_COVER = Cover
 STR_NOW_PLAYING_CASSETTE = Kassette
 STR_CASSETTE_C60 = C60
@@ -1051,7 +1051,7 @@ STR_USB_TRANSFER_STATS = Transferstatistik
 STR_STANDBY_POWER = Strom
 STR_STANDBY_ENABLED = Standby beim Ausschalten
 STR_STANDBY_TIMEOUT = Ganz aus nach
-STR_STARTUP_ANIMATION = Start- und Stoppanimation
+STR_STARTUP_ANIMATION = Ein/Aus-Animation
 STR_STANDBY_HOURS_2 = 2 h
 STR_STANDBY_HOURS_8 = 8 h
 

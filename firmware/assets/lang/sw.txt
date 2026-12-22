@@ -865,7 +865,7 @@ STR_SHAPE_BASE_INVALID = Chagua nafasi ya parametric iliyohifadhiwa kwanza.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Nafasi {0}
 
-STR_NOW_PLAYING_STYLE = Mtindo wa Inacheza
+STR_NOW_PLAYING_STYLE = Mtindo wa kicheza
 STR_NOW_PLAYING_COVER = Jalada
 STR_NOW_PLAYING_CASSETTE = Kaseti
 STR_CASSETTE_C60 = C60
@@ -989,7 +989,7 @@ STR_USB_TRANSFER_STATS = Takwimu za uhamisho
 STR_STANDBY_POWER = Nishati
 STR_STANDBY_ENABLED = Hali ya kusubiri ikizimwa
 STR_STANDBY_TIMEOUT = Zima kabisa baada ya
-STR_STARTUP_ANIMATION = Uhuishaji wa kuwasha na kuzima
+STR_STARTUP_ANIMATION = Uhuishaji
 STR_STANDBY_HOURS_2 = saa 2
 STR_STANDBY_HOURS_8 = saa 8
 

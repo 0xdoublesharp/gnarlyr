@@ -11,6 +11,7 @@
 #include "settings_screens.h"
 #include "text_spy.h"
 #include "ui/label.h"
+#include "ui/marquee.h"
 
 enum {
     ROW_ICON_BOX = 20,
@@ -73,9 +74,19 @@ static void open_controls(TextSize size, Orientation orientation)
     buttons.menu.screen.enter(&buttons.menu, 0);
 }
 
-static void value_rows_get_a_separate_line_in_large_portrait(void)
+static void check_one_line_rows(const MenuScreen *menu)
+{
+    CHECK_EQUAL(LIST_LINES_ONE, menu->list.lines);
+    CHECK_EQUAL(theme_visible_rows(&theme), menu->list.visible_rows);
+}
+
+static void value_rows_follow_the_portrait_row_height(void)
 {
     open_controls(TEXT_SIZE_LARGE, ORIENTATION_PORTRAIT);
+    if (BOARD_INPUT_HAS_WHEEL) {
+        check_one_line_rows(&buttons.menu);
+        return;
+    }
     int rows = theme_content_area(&theme).height / expected_row_height();
     CHECK_EQUAL(rows, buttons.menu.list.visible_rows);
     CHECK(buttons.menu.list.visible_rows < theme_visible_rows(&theme));
@@ -91,6 +102,12 @@ static bool shown_whole(const char *text)
         }
     }
     return false;
+}
+
+static bool label_is_readable(const MenuScreen *menu, int index)
+{
+    return !rect_is_empty(marquee_watch_band(MARQUEE_BAND_TEXT)) ||
+           shown_whole(menu->model.label(menu, index));
 }
 #endif
 
@@ -110,7 +127,7 @@ static void compare_text(const Canvas *actual, Rect area, TextStyle style, const
     }
 }
 
-static void every_control_label_and_value_is_shown_whole_in_portrait(void)
+static void every_control_label_can_be_read_in_portrait(void)
 {
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         open_controls((TextSize)size, ORIENTATION_PORTRAIT);
@@ -118,14 +135,15 @@ static void every_control_label_and_value_is_shown_whole_in_portrait(void)
         int row_height = expected_row_height();
         for (int index = BUTTON_ROW_FIRST; index < BUTTON_ROW_SKIP; index++) {
             list_view_select(&menu->list, index, 0);
-            menu->screen.update(menu, 0);
+            menu->screen.update(menu, BOARD_INPUT_HAS_WHEEL ? 1400 : 0);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             text_spy_reset();
+            marquee_watch_start();
             menu->screen.draw(menu, &canvas);
 #if BOARD_INPUT_HAS_WHEEL
-            CHECK(shown_whole(menu->model.label(menu, index)));
-            CHECK(shown_whole(menu->model.detail(menu, index)));
+            check_one_line_rows(menu);
+            CHECK(label_is_readable(menu, index));
             continue;
 #endif
             int y = theme.metrics.header_height + (index - menu->list.top) * row_height;
@@ -816,6 +834,26 @@ static void reverse_stereo_toggles_inline_and_persists_independently(void)
     CHECK(!loaded.settings.reverse_stereo);
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void every_settings_group_uses_one_line_rows_in_portrait(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        open_grouped();
+        default_theme_set_text_size(&theme, (TextSize)size);
+        default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+        for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
+            const MenuItem *row = &grouped.groups[group];
+            ScreenAction opened =
+                row->select != NULL ? row->select(row->context) : screen_action_none();
+            if (opened.target != NULL && opened.target == &grouped.group_menu.screen) {
+                opened.target->enter(opened.target->context, 0);
+                check_one_line_rows(&grouped.group_menu);
+            }
+        }
+    }
+}
+#endif
+
 static int times_offered(const char *label)
 {
     int times = 0;
@@ -1029,12 +1067,15 @@ int main(void)
         TEST_CASE(the_headset_row_toggles_with_play_and_saves_each_mode),
 #endif
         TEST_CASE(status_bar_choices_fit_every_size_and_orientation_and_save_independently),
-        TEST_CASE(value_rows_get_a_separate_line_in_large_portrait),
-        TEST_CASE(every_control_label_and_value_is_shown_whole_in_portrait),
+        TEST_CASE(value_rows_follow_the_portrait_row_height),
+        TEST_CASE(every_control_label_can_be_read_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(every_wheel_control_ignores_saved_menu_mappings_and_can_be_changed),
+#endif
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(every_settings_group_uses_one_line_rows_in_portrait),
 #endif
         TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),

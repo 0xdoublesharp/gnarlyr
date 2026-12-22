@@ -866,7 +866,7 @@ STR_SHAPE_BASE_INVALID = Scegli prima uno slot parametrico salvato.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Slot {0}
 
-STR_NOW_PLAYING_STYLE = Stile In riproduzione
+STR_NOW_PLAYING_STYLE = Stile player
 STR_NOW_PLAYING_COVER = Copertina
 STR_NOW_PLAYING_CASSETTE = Cassetta
 STR_CASSETTE_C60 = C60
@@ -990,7 +990,7 @@ STR_USB_TRANSFER_STATS = Dati trasferimento
 STR_STANDBY_POWER = Alimentazione
 STR_STANDBY_ENABLED = Standby allo spegnimento
 STR_STANDBY_TIMEOUT = Spegni dopo
-STR_STARTUP_ANIMATION = Animazione avvio e spegnimento
+STR_STARTUP_ANIMATION = Animazione on/off
 STR_STANDBY_HOURS_2 = 2 h
 STR_STANDBY_HOURS_8 = 8 h
 

@@ -3558,11 +3558,7 @@ static void large_text_resizes_the_open_list_at_once_and_is_saved(void)
 {
     start_app_with_library();
     choose_text_size(TEXT_SIZE_LARGE);
-    const Theme *theme = expected_theme();
-    int value_under = BOARD_COMPACT_DISPLAY
-                          ? LIST_VIEW_DETAIL_LINE_GAP + font_line_height(theme->fonts.small)
-                          : 0;
-    CHECK_EQUAL(theme->metrics.row_height + value_under, highlighted_row_height());
+    CHECK_EQUAL(expected_theme()->metrics.row_height, highlighted_row_height());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(TEXT_SIZE_LARGE, settings.text_size);
@@ -3731,7 +3727,7 @@ static void in_portrait_the_volume_down_key_moves_down_the_list(void)
     choose_orientation(ORIENTATION_PORTRAIT);
     portrait_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction(void)
@@ -3767,7 +3763,7 @@ static void in_the_flipped_landscape_the_right_volume_key_still_moves_down_the_l
     tap(KEY_VOLUME_DOWN);
 #endif
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
 }
 
 static void in_the_flipped_landscape_the_right_volume_key_is_louder_on_now_playing(void)
@@ -3799,7 +3795,7 @@ static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
     now_ms += 10;
     step();
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void home_puts_the_album_art_above_the_menu_in_portrait(void)
@@ -3862,7 +3858,7 @@ static void portrait_cover_flow_runs_left_to_right_when_chosen(void)
     CHECK(!app_theme()->covers_across);
     portrait_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
     portrait_down(1);
     tap(KEY_PLAY);
     Settings settings;
@@ -8416,7 +8412,7 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
         switches->on_style_row = true;
     }
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(
         (style_menu_index(style) - style_menu_index(switches->shown) + NOW_PLAYING_STYLE_COUNT) %
         NOW_PLAYING_STYLE_COUNT);
@@ -8532,7 +8528,7 @@ static void leaving_the_style_list_by_menu_or_hold_back_changes_nothing(void)
     tap(KEY_MENU);
     move_up(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(2);
     tap(KEY_MENU);
     wait_ms(300);
@@ -8543,7 +8539,7 @@ static void leaving_the_style_list_by_menu_or_hold_back_changes_nothing(void)
     CHECK(!saved_settings(&settings) || settings_now_playing_style(&settings) == NOW_PLAYING_COVER);
     tap(KEY_MENU);
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(2);
     hold_back();
     CHECK_EQUAL(1, app_screen_depth());
@@ -8808,7 +8804,7 @@ static void the_screen_transition_choice_saves_off(void)
 {
     start_app_with_library();
     open_setting(SETTINGS_SCREEN_TRANSITION_INDEX);
-    CHECK(title_is("Screen transition"));
+    CHECK(title_is("Transition"));
     move_down(SCREEN_TRANSITION_OFF);
     tap(KEY_PLAY);
     Settings settings;
