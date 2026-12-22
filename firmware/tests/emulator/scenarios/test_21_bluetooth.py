@@ -325,6 +325,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(module.streaming)
         dac_bus.writes.clear()
         rig.press("play")
+        self.run_until(rig, lambda: all(registers[DAC_VOLUME_A_REGISTER] == 18
+                                        for registers in dac_bus.chips.values()), 50)
+        rig.run_for(100)
         self.assertTrue(module.streaming)
         for chip, registers in dac_bus.chips.items():
             writes = [(reg, value) for _, address, reg, value in dac_bus.writes if address == chip]
