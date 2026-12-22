@@ -670,6 +670,54 @@ static void cover_flow_draws_readable_ink_on_its_dark_backdrop(void)
     }
 }
 
+static int brightest(const Canvas *canvas, int top, int bottom)
+{
+    int most = 0;
+    for (int y = top; y < bottom; y++) {
+        for (int x = 0; x < canvas->bounds.width; x++) {
+            int luma = color_luma(canvas_pixel_at(canvas, x, y));
+            most = luma > most ? luma : most;
+        }
+    }
+    return most;
+}
+
+static void hold_white_covers(void)
+{
+    covers.full_state = COVER_EMPTY;
+    for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
+        covers.halves[slot].state = COVER_LOADED;
+        memset(covers.halves[slot].pixels, 0xFF, sizeof covers.halves[slot].pixels);
+    }
+    flow.title[0] = '\0';
+    flow.artist[0] = '\0';
+}
+
+static void white_covers_stay_dim_behind_the_title_as_they_pass(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    flow.target = BIG_ALBUMS;
+    settle_flow(0);
+    hold_white_covers();
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)size);
+        default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+        flow.config.theme = &theme;
+        const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        for (int moved = 0; moved < COVER_FLOW_ONE; moved += COVER_FLOW_ONE / 8) {
+            flow.position = BIG_ALBUMS * COVER_FLOW_ONE - moved;
+            screen->draw(screen->context, &canvas);
+            CHECK(brightest(&canvas, 0, text->title_top) > 128);
+            CHECK(brightest(&canvas, text->title_top + 6, text->artist_top) < 96);
+            CHECK_EQUAL(0, brightest(&canvas, text->artist_top, text->artist_top + 20));
+        }
+    }
+    big_library_close(&big);
+}
+
 static void single_stepping_after_fast_scroll_never_clobbers_the_section_letter(void)
 {
     start_flow(fixture_library_open(&fixture));
@@ -819,6 +867,7 @@ int main(void)
         TEST_CASE(each_strip_frame_reads_at_most_one_new_cover),
         TEST_CASE(the_strip_draws_its_covers_and_text_in_every_screen_layout),
         TEST_CASE(cover_flow_draws_readable_ink_on_its_dark_backdrop),
+        TEST_CASE(white_covers_stay_dim_behind_the_title_as_they_pass),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

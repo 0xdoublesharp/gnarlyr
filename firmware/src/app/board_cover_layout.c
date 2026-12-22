@@ -85,9 +85,6 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
                 .clear = TALL_COMPACT_COVER      ? 240
                          : BOARD_COMPACT_DISPLAY ? 196
                                                  : 300,
-                .dark = TALL_COMPACT_COVER      ? 282
-                        : BOARD_COMPACT_DISPLAY ? 252
-                                                : 378,
             },
             {
                 .still = HERO_MIDDLE,
@@ -107,7 +104,6 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
                 .spacing = 30,
                 .side_light = 150,
                 .clear = HAL_DISPLAY_LONG_SIDE,
-                .dark = HAL_DISPLAY_LONG_SIDE + 1,
                 .across = true,
             },
         },

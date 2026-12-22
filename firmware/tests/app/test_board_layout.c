@@ -348,7 +348,7 @@ static void check_hero(const CoverHeroLayout *hero, int least_percent)
         Theme theme = portrait_theme_of_size(size);
         const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
         CHECK(down + hero->size / 2 <= text->title_top);
-        CHECK(hero->across || hero->dark <= text->artist_top + text->line_height / 2);
+        CHECK(hero->across || hero->clear <= text->title_top);
         CHECK(line_height(theme.fonts.title) <= text->line_height);
         CHECK(line_height(theme.fonts.body) <= text->line_height);
         CHECK(text->title_top + text->line_height <= text->artist_top);

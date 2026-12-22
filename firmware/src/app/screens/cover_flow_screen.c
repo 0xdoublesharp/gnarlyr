@@ -38,7 +38,8 @@ enum {
     COARSE_REACH = COVER_FLOW_ONE / 4,
     FULL_REACH = COVER_FLOW_ONE / 2,
     QUIET_MS = 110,
-    STILL_LOAD_US = 20000
+    STILL_LOAD_US = 20000,
+    TITLE_FADE = 10
 };
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
@@ -728,8 +729,9 @@ static void draw_hero(const CoverFlowScreen *flow, Canvas *canvas, int position,
 static void draw_heroes(const CoverFlowScreen *flow, Canvas *canvas, const int *order, int visible)
 {
     const CoverHeroLayout *layout = hero_layout(flow);
+    int title = board_cover_flow_text_layout(flow->config.theme)->title_top;
     TileLight light = {.clear = layout->clear,
-                       .dark = layout->dark,
+                       .dark = max_of(title + TITLE_FADE, layout->clear + 1),
                        .hidden_first = FAR,
                        .hidden_last = -FAR,
                        .across = layout->across};

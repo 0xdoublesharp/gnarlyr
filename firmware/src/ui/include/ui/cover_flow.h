@@ -36,7 +36,6 @@ typedef struct CoverHeroLayout {
     int16_t spacing;
     int16_t side_light;
     int16_t clear;
-    int16_t dark;
     bool across;
 } CoverHeroLayout;
 

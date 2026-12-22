@@ -31,7 +31,6 @@ static const CoverHeroLayout HERO = {
     .spacing = 20,
     .side_light = 160,
     .clear = 200,
-    .dark = 240,
 };
 
 static int abs_of(int value)
