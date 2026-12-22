@@ -284,14 +284,15 @@ typedef struct Settings {
     bool dac_screen_timeout;
     bool genre_view_artists;
     bool button_hints;
-    bool everscroll : 1;
+    bool covers_across;
+    bool everscroll;
+    bool reverse_stereo;
     bool slow_wheel : 1;
     bool hide_wheel_feedback : 1;
     bool hide_back_hint : 1;
     bool manual_scan : 1;
     bool fine_volume : 1;
     bool music_custom : 1;
-    bool reverse_stereo : 1;
     uint8_t stereo_width;
     uint8_t music_order[SETTINGS_MUSIC_ITEM_COUNT];
     uint16_t music_hidden;

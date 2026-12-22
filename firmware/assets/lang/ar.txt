@@ -1156,3 +1156,6 @@ STR_SHUFFLE_ALL_SONGS = خلط كل الأغاني
 STR_NOW_PLAYING_SCOPE = مرسمة الصوت
 STR_BUTTON_HINTS = تلميحات الأزرار
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = اتجاه عرض الأغلفة
+STR_TOP_TO_BOTTOM = من الأعلى إلى الأسفل
+STR_LEFT_TO_RIGHT = من اليسار إلى اليمين

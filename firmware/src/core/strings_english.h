@@ -1108,4 +1108,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_NOW_PLAYING_SCOPE] = "Audio Scope",
     [STR_BUTTON_HINTS] = "Button hints",
     [STR_EQ_SHORT] = "EQ",
+    [STR_COVER_FLOW_DIRECTION] = "Cover Flow direction",
+    [STR_TOP_TO_BOTTOM] = "Top to bottom",
+    [STR_LEFT_TO_RIGHT] = "Left to right",
 };

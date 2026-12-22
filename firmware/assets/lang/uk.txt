@@ -1089,3 +1089,6 @@ STR_SHUFFLE_ALL_SONGS = Перемішати усі пісні
 STR_NOW_PLAYING_SCOPE = Осцилограф
 STR_BUTTON_HINTS = Підказки кнопок
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Напрямок Cover Flow
+STR_TOP_TO_BOTTOM = Згори вниз
+STR_LEFT_TO_RIGHT = Зліва направо

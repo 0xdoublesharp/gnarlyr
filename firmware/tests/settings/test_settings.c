@@ -1500,18 +1500,19 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
     CHECK(!current.genre_view_artists);
     CHECK(current.everscroll);
     CHECK(current.button_hints);
+    CHECK(!current.covers_across);
     CHECK(!current.hide_wheel_feedback && !current.hide_back_hint && !current.reverse_stereo);
     CHECK(!current.manual_scan && !current.slow_wheel && !current.fine_volume);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
     stored[SECOND_FIELD + 4] |= 0xE0;
-    stored[SECOND_FIELD + 3] |= 0x80;
     rewrite_checksum(stored);
     for (int enabled = 1; enabled >= 0; enabled--) {
         current.dac_screen_timeout = enabled != 0;
         current.genre_view_artists = enabled != 0;
         current.everscroll = enabled == 0;
         current.button_hints = enabled == 0;
+        current.covers_across = enabled != 0;
         current.manual_scan = enabled != 0;
         current.hide_wheel_feedback = enabled != 0;
         current.hide_back_hint = enabled == 0;
@@ -1526,6 +1527,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.genre_view_artists);
         CHECK_EQUAL(enabled == 0, decoded.everscroll);
         CHECK_EQUAL(enabled == 0, decoded.button_hints);
+        CHECK_EQUAL(enabled, decoded.covers_across);
         CHECK_EQUAL(enabled, decoded.manual_scan);
         CHECK_EQUAL(enabled == 0, decoded.slow_wheel);
         CHECK_EQUAL(enabled, decoded.fine_volume);
@@ -1534,7 +1536,7 @@ static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
         CHECK_EQUAL(enabled, decoded.reverse_stereo);
         CHECK_EQUAL(enabled ? 0x80 : 0, saved[SECOND_FIELD + 4] & 0x80);
         CHECK_EQUAL(current.screen_transition, decoded.screen_transition);
-        CHECK_EQUAL(enabled ? 0xC0 : 0x80, saved[SECOND_FIELD + 3] & 0xC0);
+        CHECK_EQUAL(enabled ? 0xC0 : 0, saved[SECOND_FIELD + 3] & 0xC0);
         memcpy(stored, saved, sizeof stored);
     }
 }
@@ -1602,8 +1604,6 @@ static void screen_transitions_round_trip_through_the_v1_settings_record(void)
     CHECK_EQUAL(SCREEN_TRANSITION_HORIZONTAL, current.screen_transition);
     uint8_t stored[SETTINGS_FILE_SIZE];
     settings_encode(&current, stored);
-    stored[SECOND_FIELD + 3] = 0x80;
-    rewrite_checksum(stored);
     for (uint8_t mode = 0; mode < SCREEN_TRANSITION_COUNT; mode++) {
         current.screen_transition = mode;
         uint8_t next[SETTINGS_FILE_SIZE];
@@ -1611,7 +1611,7 @@ static void screen_transitions_round_trip_through_the_v1_settings_record(void)
         Settings decoded;
         CHECK(settings_decode(next, sizeof next, &decoded));
         CHECK_EQUAL(mode, decoded.screen_transition);
-        CHECK_EQUAL(0x80, next[SECOND_FIELD + 3] & 0xF8);
+        CHECK_EQUAL(0, next[SECOND_FIELD + 3] & 0xF8);
     }
 }
 

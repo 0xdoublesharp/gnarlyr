@@ -848,6 +848,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_SCREEN_TRANSITION,
                                     STR_EVERSCROLL,
                                     STR_BUTTON_HINTS,
+                                    STR_COVER_FLOW_DIRECTION,
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
                                     STR_FINE_VOLUME,

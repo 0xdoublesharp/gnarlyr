@@ -43,11 +43,12 @@ enum {
     SETTINGS_AUTO_SCAN_CHOICE = SETTINGS_FINE_VOLUME_CHOICE + 1,
     SETTINGS_STEREO_WIDTH_CHOICE = SETTINGS_AUTO_SCAN_CHOICE + 1,
     SETTINGS_REVERSE_STEREO_CHOICE = SETTINGS_STEREO_WIDTH_CHOICE + 1,
+    SETTINGS_COVER_DIRECTION_CHOICE = SETTINGS_REVERSE_STEREO_CHOICE + 1,
 #if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
-    SETTINGS_BATTERY_CARE_CHOICE = SETTINGS_REVERSE_STEREO_CHOICE + 1,
+    SETTINGS_BATTERY_CARE_CHOICE = SETTINGS_COVER_DIRECTION_CHOICE + 1,
     SETTINGS_CHOICE_COUNT = SETTINGS_BATTERY_CARE_CHOICE + 1,
 #else
-    SETTINGS_CHOICE_COUNT = SETTINGS_REVERSE_STEREO_CHOICE + 1,
+    SETTINGS_CHOICE_COUNT = SETTINGS_COVER_DIRECTION_CHOICE + 1,
 #endif
     SETTINGS_LANGUAGE_CHOICE = 10,
     SETTINGS_USB_MODE_CHOICE = 18,
@@ -63,17 +64,18 @@ enum {
     SETTINGS_TRANSITION_LENGTH_ITEM = 18,
     SETTINGS_DISPLAY_FIRST = 23,
     SETTINGS_ACCENT_ITEM = 26,
-    SETTINGS_STATUS_BAR_ITEM = 30,
-    SETTINGS_HOME_ITEM = 31,
-    SETTINGS_DATE_TIME_ITEM = 34,
-    SETTINGS_POWER_FIRST = 40,
-    SETTINGS_STANDBY_TIMEOUT_ITEM = 42,
-    SETTINGS_BATTERY_TIME_ITEM = 44,
+    SETTINGS_COVER_DIRECTION_ITEM = 29,
+    SETTINGS_STATUS_BAR_ITEM = 31,
+    SETTINGS_HOME_ITEM = 32,
+    SETTINGS_DATE_TIME_ITEM = 35,
+    SETTINGS_POWER_FIRST = 41,
+    SETTINGS_STANDBY_TIMEOUT_ITEM = 43,
+    SETTINGS_BATTERY_TIME_ITEM = 45,
 #if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
-    SETTINGS_BATTERY_CARE_ITEM = 45,
-    SETTINGS_CONNECTIONS_FIRST = 46,
+    SETTINGS_BATTERY_CARE_ITEM = 46,
+    SETTINGS_CONNECTIONS_FIRST = 47,
 #else
-    SETTINGS_CONNECTIONS_FIRST = 45,
+    SETTINGS_CONNECTIONS_FIRST = 46,
 #endif
     SETTINGS_BLUETOOTH_ITEM = SETTINGS_CONNECTIONS_FIRST,
     SETTINGS_LIBRARY_FIRST = SETTINGS_CONNECTIONS_FIRST + 4,
@@ -152,20 +154,15 @@ typedef struct SettingChoice {
     const StringId *options;
     int (*current)(const void *context);
     void (*choose)(void *context, int index);
-    void (*extend)(SettingsScreens *screens, ChoiceConfig *config);
 } SettingChoice;
 
 typedef struct SettingsChooseTables {
     const SettingChoice *choices;
     const ButtonChoices *buttons;
+    void (*extend)(SettingsScreens *screens, const SettingChoice *choice, ChoiceConfig *config);
     int (*current)(const SettingChoice *choice, const SettingsContext *context);
     void (*choose)(const SettingChoice *choice, SettingsContext *context, int index);
 } SettingsChooseTables;
-
-typedef struct SettingsEntry {
-    const SettingChoice *choice;
-    SettingsScreens *owner;
-} SettingsEntry;
 
 struct SettingsScreens {
     SettingsContext context;
@@ -205,7 +202,7 @@ struct SettingsScreens {
     bool card_needs_format;
     uint32_t missing_names;
     Screen *about;
-    SettingsEntry entries[SETTINGS_CHOICE_COUNT];
+    uint8_t entries[SETTINGS_CHOICE_COUNT];
     MenuItem groups[SETTINGS_GROUP_COUNT];
     MenuItem items[SETTINGS_ITEM_COUNT];
 };

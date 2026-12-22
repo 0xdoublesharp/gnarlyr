@@ -1087,3 +1087,6 @@ STR_SHUFFLE_ALL_SONGS = Changanya nyimbo zote
 STR_NOW_PLAYING_SCOPE = Skopu ya sauti
 STR_BUTTON_HINTS = Vidokezo vya vitufe
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Mwelekeo wa majalada
+STR_TOP_TO_BOTTOM = Juu hadi chini
+STR_LEFT_TO_RIGHT = Kushoto hadi kulia

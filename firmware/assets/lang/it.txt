@@ -1088,3 +1088,6 @@ STR_SHUFFLE_ALL_SONGS = Casuale brani
 STR_NOW_PLAYING_SCOPE = Oscilloscopio
 STR_BUTTON_HINTS = Aiuto tasti
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Direzione Cover Flow
+STR_TOP_TO_BOTTOM = Dall'alto in basso
+STR_LEFT_TO_RIGHT = Da sinistra a destra

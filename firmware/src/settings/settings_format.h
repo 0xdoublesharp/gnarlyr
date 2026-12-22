@@ -73,6 +73,7 @@ enum {
     GENRE_VIEW_ARTISTS_BIT = 1 << 4,
     NO_EVERSCROLL_BIT = 1 << 5,
     HIDE_HINTS_BIT = 1 << 6,
+    COVERS_ACROSS_BIT = 1 << 7,
     OPTIONS_BYTE = 4,
     SLOW_WHEEL_BIT = 1,
     MANUAL_SCAN_BIT = 2,

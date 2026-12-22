@@ -1087,3 +1087,6 @@ STR_SHUFFLE_ALL_SONGS = Trộn tất cả bài hát
 STR_NOW_PLAYING_SCOPE = Dao động ký
 STR_BUTTON_HINTS = Gợi ý phím
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Hướng lướt bìa đĩa
+STR_TOP_TO_BOTTOM = Từ trên xuống
+STR_LEFT_TO_RIGHT = Từ trái sang phải

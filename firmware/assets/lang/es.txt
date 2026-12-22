@@ -1153,3 +1153,6 @@ STR_SHUFFLE_ALL_SONGS = Canciones al azar
 STR_NOW_PLAYING_SCOPE = Osciloscopio
 STR_BUTTON_HINTS = Pistas de botones
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Sentido de las portadas
+STR_TOP_TO_BOTTOM = De arriba abajo
+STR_LEFT_TO_RIGHT = De izquierda a derecha

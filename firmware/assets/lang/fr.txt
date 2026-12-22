@@ -1153,3 +1153,6 @@ STR_SHUFFLE_ALL_SONGS = Mélanger les titres
 STR_NOW_PLAYING_SCOPE = Oscilloscope
 STR_BUTTON_HINTS = Aide des boutons
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Sens du défilé
+STR_TOP_TO_BOTTOM = De haut en bas
+STR_LEFT_TO_RIGHT = De gauche à droite

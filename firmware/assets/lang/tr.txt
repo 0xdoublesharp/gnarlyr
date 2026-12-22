@@ -1098,3 +1098,6 @@ STR_SHUFFLE_ALL_SONGS = Tüm şarkıları karıştır
 STR_NOW_PLAYING_SCOPE = Osiloskop
 STR_BUTTON_HINTS = Tuş ipuçları
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Kapak akış yönü
+STR_TOP_TO_BOTTOM = Yukarıdan aşağıya
+STR_LEFT_TO_RIGHT = Soldan sağa

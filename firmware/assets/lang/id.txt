@@ -1089,3 +1089,6 @@ STR_SHUFFLE_ALL_SONGS = Acak semua lagu
 STR_NOW_PLAYING_SCOPE = Osiloskop
 STR_BUTTON_HINTS = Petunjuk tombol
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Arah Cover Flow
+STR_TOP_TO_BOTTOM = Atas ke bawah
+STR_LEFT_TO_RIGHT = Kiri ke kanan

@@ -1157,3 +1157,6 @@ STR_SHUFFLE_ALL_SONGS = Losuj utwory
 STR_NOW_PLAYING_SCOPE = Oscyloskop
 STR_BUTTON_HINTS = Podpowiedzi przycisków
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Kierunek okładek
+STR_TOP_TO_BOTTOM = Z góry na dół
+STR_LEFT_TO_RIGHT = Od lewej do prawej

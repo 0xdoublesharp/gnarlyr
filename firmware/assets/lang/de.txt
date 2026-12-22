@@ -1153,3 +1153,6 @@ STR_SHUFFLE_ALL_SONGS = Alle Titel mischen
 STR_NOW_PLAYING_SCOPE = Oszilloskop
 STR_BUTTON_HINTS = Tastenhinweise
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Cover-Flow-Richtung
+STR_TOP_TO_BOTTOM = Von oben nach unten
+STR_LEFT_TO_RIGHT = Von links nach rechts

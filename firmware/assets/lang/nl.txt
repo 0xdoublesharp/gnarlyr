@@ -1086,3 +1086,6 @@ STR_SHUFFLE_ALL_SONGS = Alle nummers shufflen
 STR_NOW_PLAYING_SCOPE = Oscilloscoop
 STR_BUTTON_HINTS = Knoptips
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = Richting Cover Flow
+STR_TOP_TO_BOTTOM = Van boven naar beneden
+STR_LEFT_TO_RIGHT = Van links naar rechts

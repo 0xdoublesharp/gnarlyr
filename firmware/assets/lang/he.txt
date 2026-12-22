@@ -1156,3 +1156,6 @@ STR_SHUFFLE_ALL_SONGS = ערבב כל השירים
 STR_NOW_PLAYING_SCOPE = אוסצילוסקופ
 STR_BUTTON_HINTS = רמזי כפתורים
 STR_EQ_SHORT = EQ
+STR_COVER_FLOW_DIRECTION = כיוון גלריית העטיפות
+STR_TOP_TO_BOTTOM = מלמעלה למטה
+STR_LEFT_TO_RIGHT = משמאל לימין
