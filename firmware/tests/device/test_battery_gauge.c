@@ -1,5 +1,6 @@
 #include "check.h"
 #include "device/battery_gauge.h"
+#include "hal/power.h"
 
 static uint16_t raw_for(uint32_t millivolts)
 {
@@ -919,6 +920,23 @@ static void a_charge_below_4200_mv_is_never_full(void)
     CHECK_EQUAL(CHARGE_IDLE, charge_at(&tracker, 3600000, true, 4199));
 }
 
+static void care_off_never_charges_except_to_rescue_a_low_or_unknown_battery(void)
+{
+    BatteryCareReading reading = {.usb_power = true, .mode = HAL_POWER_CARE_OFF};
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.known = true;
+    for (uint16_t millivolts = BATTERY_CARE_USB_RESCUE_MV; millivolts <= 4300; millivolts += 10) {
+        reading.millivolts = millivolts;
+        CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_OFF, reading));
+    }
+    reading.millivolts = BATTERY_CARE_USB_RESCUE_MV - 1;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_OFF, reading));
+    reading.millivolts = BATTERY_CARE_USB_RESCUE_EXIT_MV - 1;
+    CHECK_EQUAL(BATTERY_CARE_FULL, battery_care_supply(BATTERY_CARE_FULL, reading));
+    reading.millivolts = BATTERY_CARE_USB_RESCUE_EXIT_MV;
+    CHECK_EQUAL(BATTERY_CARE_OFF, battery_care_supply(BATTERY_CARE_FULL, reading));
+}
+
 static void usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis(void)
 {
     CHECK_EQUAL(BATTERY_CARE_USB_MIN_MV, battery_care_clamp_target(3500));
@@ -1042,6 +1060,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
+        TEST_CASE(care_off_never_charges_except_to_rescue_a_low_or_unknown_battery),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),
         TEST_CASE(charging_disabled_on_usb_settles_gently_instead_of_dropping_three_points),
         TEST_CASE(on_battery_without_usb_steps_down_on_a_three_point_drop),

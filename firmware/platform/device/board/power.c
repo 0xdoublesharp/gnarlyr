@@ -40,9 +40,6 @@ typedef struct PowerSupply {
 } PowerSupply;
 
 static PowerSupply supply;
-#if BOARD_POWER_HAS_DAC_CHARGE
-bool board_dac_charge_paused;
-#endif
 static volatile bool power_due;
 __attribute__((used)) HalBattery board_power_snapshot;
 
@@ -99,13 +96,6 @@ usb_supply_follow(bool cable, bool known, uint16_t recent_mv, uint32_t now_ms)
             state->care_known = true;
         }
     }
-#if BOARD_POWER_HAS_DAC_CHARGE
-    if (!cable || !known || recent_mv < BATTERY_CARE_USB_RESCUE_MV) {
-        board_dac_charge_paused = false;
-    } else if (board_dac_charge_paused) {
-        next = BATTERY_CARE_OFF;
-    }
-#endif
     uint8_t flags = (uint8_t)next;
     if (state->on == flags) {
         return false;
@@ -154,7 +144,7 @@ void hal_power_use_battery_care(uint8_t mode)
 {
     if (BOARD_POWER_HAS_USB_SUPPLY_CONTROL && mode != supply.care) {
         supply.care = mode;
-        supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_supply = mode == HAL_POWER_CARE_OFF ? BATTERY_CARE_OFF : BATTERY_CARE_FULL;
         supply.care_known = false;
         supply.care_target_mv = 0;
         power_due = true;
@@ -217,11 +207,7 @@ CORE_COLD void board_power_sample(bool vbus)
         board_battery_restart();
         battery_gauge_restart(&gauge);
     }
-    bool paused = supply.care_supply != BATTERY_CARE_FULL;
-#if BOARD_POWER_HAS_DAC_CHARGE
-    paused = paused || board_dac_charge_paused;
-#endif
-    bool disabled = usb_power && paused;
+    bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
     uint8_t percent = known ? battery_shown_percent(&board_power_display, &gauge, &supply.charge,
                                                     disabled ? CHARGE_ON_BATTERY : state)
                             : 0;

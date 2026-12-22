@@ -415,8 +415,6 @@ STR_USB_LINK_HIGH = 480 Mbit/s · {0} B
 STR_USB_LINK_FULL = 12 Mbit/s · {0} B
 
 STR_USB_DAC_IDLE = لا يوجد صوت
-STR_USB_DAC_SCREEN_TIMEOUT = استخدام مهلة الشاشة
-STR_USB_DAC_SCREEN_TIMEOUT_SHORT = الشاشة
 STR_USB_DAC_PICK = اختر {0} كمخرج
 STR_USB_DAC_RATE = {0} kHz · {1}-بت
 STR_USB_DAC_HOST = المضيف
@@ -441,6 +439,18 @@ STR_USB_DAC_ADAPTIVE = تكيفي
 STR_USB_DAC_OVERRUNS = تجاوز المخزن
 STR_USB_DAC_GAIN_VALUE = {0} · reg {1}
 STR_USB_DAC_DATA = البيانات
+STR_USB_DAC_LOOK = المظهر
+STR_USB_DAC_SCREEN_OFF = إطفاء الشاشة
+STR_USB_DAC_LIKE_PLAYER = مثل المشغل
+STR_USB_DAC_LEVELS = المستويات
+STR_USB_DAC_QUIET = هادئ
+STR_USB_DAC_CHARGE_FULL = شحن كامل
+STR_USB_DAC_CHARGE_80 = توقف عند 80%
+STR_USB_DAC_CHARGE_HOLD = ثبات المستوى
+STR_USB_DAC_CHARGE_OFF = بدون شحن
+STR_USB_DAC_LIGHT_LOW = منخفض
+STR_USB_DAC_LIGHT_MEDIUM = متوسط
+STR_USB_DAC_LIGHT_HIGH = مرتفع
 
 STR_UPDATE = التحديث
 STR_UPDATE_CHECKING = جار فحص {0}

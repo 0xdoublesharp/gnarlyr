@@ -9,6 +9,7 @@
 #include "core/i18n.h"
 #include "core/wheel_turn.h"
 #include "debug_probe.h"
+#include "device/battery_gauge.h"
 #include "device/dac_eq.h"
 #include "device/dac_sequence.h"
 #include "device/usb_audio.h"
@@ -42,6 +43,7 @@ enum {
     PPM = 1000000,
     RATE_WINDOW_MS = 500,
     STEREO = 2,
+    CARE_NOT_APPLIED = UINT8_MAX,
     CAPTURE_DAC_SLOT = 3
 };
 
@@ -88,6 +90,14 @@ typedef struct DacSession {
     bool output_suspended;
 } DacSession;
 
+#if BOARD_POWER_HAS_DAC_CHARGE
+typedef struct DacCharging {
+    uint8_t player;
+    uint8_t applied;
+    bool battery_low;
+} DacCharging;
+#endif
+
 typedef struct DacInput {
 #if BOARD_INPUT_HAS_WHEEL
     uint32_t play_pressed_ms;
@@ -123,6 +133,9 @@ static const DacEqProgram *eq_programs;
 static DacSession session;
 static DacInput keys;
 static DacDisplay display;
+#if BOARD_POWER_HAS_DAC_CHARGE
+static DacCharging charging;
+#endif
 static uint32_t max_poll_gap_us;
 static uint32_t max_poll_gap_pc;
 static bool gain_refused;
@@ -317,13 +330,13 @@ static const FooterHint DAC_HINTS[] = {
     {FOOTER_KEY_VOL, STR_HINT_VIEW_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE},
     {FOOTER_KEY_VOL, STR_HINT_MORE_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE},
     {FOOTER_KEY_PLAY, STR_HINT_CHANGE},    {FOOTER_KEY_VOL, STR_HINT_CHOOSE},
-    {FOOTER_KEY_VOL, STR_HINT_CHANGE},     {FOOTER_KEY_PLAY, STR_DONE}};
+    {FOOTER_KEY_PLAY, STR_HINT_CHOOSE},    {FOOTER_KEY_BACK, STR_HINT_GO_BACK}};
 static const uint8_t DAC_FIRST[] = {0, 2, 4, 0};
 
 enum {
     DAC_PAGE_HINTS = 2,
     DAC_MENU_HINTS = 6,
-    DAC_ADJUST_HINTS = 8
+    DAC_LIST_HINTS = 8
 };
 #else
 static const FooterHint DAC_HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
@@ -339,6 +352,8 @@ static const FooterHint DAC_HINTS[] = {{FOOTER_KEY_MENU, STR_SETTINGS},
                                        {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE},
                                        {FOOTER_KEY_PLAY, STR_HINT_CHANGE},
                                        {FOOTER_KEY_BACK, STR_HINT_CLOSE},
+                                       {FOOTER_KEY_PLAY, STR_HINT_CHOOSE},
+                                       {FOOTER_KEY_BACK, STR_HINT_GO_BACK},
                                        {FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                        {FOOTER_KEY_PLAY, STR_DONE}};
 static const uint8_t DAC_FIRST[] = {0, 2, 5, 8};
@@ -346,7 +361,8 @@ static const uint8_t DAC_FIRST[] = {0, 2, 5, 8};
 enum {
     DAC_PAGE_HINTS = 3,
     DAC_MENU_HINTS = 11,
-    DAC_ADJUST_HINTS = 13
+    DAC_LIST_HINTS = 13,
+    DAC_ADJUST_HINTS = 15
 };
 #endif
 
@@ -372,13 +388,24 @@ static void paged_hints(void)
     dac_hints(session.hint_pages);
 }
 
+static const FooterHint *menu_hints(void)
+{
+#if !BOARD_INPUT_HAS_WHEEL
+    if (menu.adjusting) {
+        return DAC_HINTS + DAC_ADJUST_HINTS;
+    }
+#endif
+    return DAC_HINTS + (menu.listing ? DAC_LIST_HINTS : DAC_MENU_HINTS);
+}
+
 static AppUsbStatus dac_status(void)
 {
     scene->menu = session.menu_open ? &menu.view : NULL;
+    scene->menu_title = session.menu_open ? usb_dac_menu_title(&menu) : NULL;
     AppUsbStatus status = {.view = APP_USB_DAC, .scene = scene};
     paged_hints();
     if (session.menu_open) {
-        scene->hints = DAC_HINTS + (menu.adjusting ? DAC_ADJUST_HINTS : DAC_MENU_HINTS);
+        scene->hints = menu_hints();
         scene->hint_count = 2;
         status.detail = gain_refused ? i18n_text(STR_GAIN_NOT_CHANGED) : NULL;
     }
@@ -687,6 +714,55 @@ _Static_assert((int)OUTPUT_AUTO == (int)HAL_AUDIO_OUTPUT_AUTO &&
                    (int)OUTPUT_BALANCED == (int)HAL_AUDIO_OUTPUT_BALANCED,
                "saved and HAL outputs match");
 
+static void use_choices(UsbAudioChoices choices)
+{
+    scene->dac.look = choices.look;
+    hal_display_set_brightness(usb_dac_menu_light(choices, app_usb_brightness()));
+    serve_audio_usb();
+}
+
+#if BOARD_POWER_HAS_DAC_CHARGE
+static void use_charging(uint8_t choice)
+{
+    uint8_t care = hal_power_battery_care();
+    if (care != charging.applied) {
+        charging.player = care;
+    }
+    charging.applied = usb_dac_menu_care(choice, charging.player);
+    if (care != charging.applied) {
+        charging.battery_low = choice == USB_AUDIO_CHARGE_HOLD;
+        hal_power_use_battery_care(charging.applied);
+    }
+    serve_audio_usb();
+}
+
+static bool battery_too_low(HalBattery battery)
+{
+    uint8_t choice = settings.usb_audio.charging;
+    if (!battery.known || choice == USB_AUDIO_CHARGE_FULL || choice == USB_AUDIO_CHARGE_80) {
+        return false;
+    }
+    bool rescuing = charging.battery_low && choice != USB_AUDIO_CHARGE_LIKE_PLAYER;
+    return battery.millivolts <
+           (rescuing ? BATTERY_CARE_USB_RESCUE_EXIT_MV : BATTERY_CARE_USB_RESCUE_MV);
+}
+
+static void follow_charging(void)
+{
+    use_charging(settings.usb_audio.charging);
+    charging.battery_low = battery_too_low(hal_power_battery());
+    serve_audio_usb();
+}
+#endif
+
+static void show_charging(void)
+{
+#if BOARD_POWER_HAS_DAC_CHARGE
+    follow_charging();
+    menu.battery_low = charging.battery_low;
+#endif
+}
+
 static void apply_choice(UsbDacAction action)
 {
     settings.output = menu.settings.output;
@@ -700,6 +776,12 @@ static void apply_choice(UsbDacAction action)
         set_gain(menu.settings.gain);
     } else if (action == USB_DAC_ACTION_OUTPUT) {
         hal_audio_set_output((HalAudioOutput)settings.output);
+    } else if (action == USB_DAC_ACTION_PREVIEW) {
+        use_choices(usb_dac_menu_shown(&menu));
+    } else if (action == USB_DAC_ACTION_LIST) {
+        settings.usb_audio = menu.settings.usb_audio;
+        use_choices(usb_dac_menu_shown(&menu));
+        show_charging();
     }
 }
 
@@ -713,6 +795,10 @@ static __attribute__((noinline)) void show_menu_row(const AppUsbStatus *status, 
 static void show_menu_update(UsbDacAction action, int old_selected, int old_top, bool old_adjusting,
                              bool old_refused)
 {
+    if (action == USB_DAC_ACTION_LIST || action == USB_DAC_ACTION_CLOSE) {
+        show_state();
+        return;
+    }
     if (!session.playing || !usb_audio_asynchronous(&audio) || !session.menu_open ||
         old_top != menu.view.top || old_refused != gain_refused) {
         show_screen(true);
@@ -728,25 +814,16 @@ static void show_menu_update(UsbDacAction action, int old_selected, int old_top,
     if (old_selected != menu.view.selected || action != USB_DAC_ACTION_REDRAW) {
         show_menu_row(&status, theme, &layout, menu.view.selected);
     }
+#if !BOARD_INPUT_HAS_WHEEL
     if (action == USB_DAC_ACTION_GAIN || action == USB_DAC_ACTION_HEADPHONES) {
         show_menu_row(&status, theme, &layout, USB_DAC_ROW_VOLUME);
     }
+#endif
     if (old_adjusting != menu.adjusting) {
         show_band_from(&status, theme,
                        layout.detail.y + layout.detail.height + theme->metrics.padding / 2);
     }
 }
-
-#if BOARD_POWER_HAS_DAC_CHARGE
-static void check_dac_charging(void)
-{
-    HalBattery battery = hal_power_battery();
-    serve_audio_usb();
-    menu.charging_off = board_dac_charge_paused;
-    menu.battery_low =
-        !menu.charging_off && battery.known && battery.millivolts < BATTERY_CARE_USB_RESCUE_MV;
-}
-#endif
 
 static void follow_menu(Key key, uint32_t time_ms)
 {
@@ -768,13 +845,6 @@ static void follow_menu(Key key, uint32_t time_ms)
         session.next = DAC_NEXT_STORAGE;
     } else if (action == USB_DAC_ACTION_CHARGE) {
         session.next = DAC_NEXT_CHARGE;
-#if BOARD_POWER_HAS_DAC_CHARGE
-    } else if (action == USB_DAC_ACTION_CHARGING) {
-        board_dac_charge_paused = menu.charging_off;
-        check_dac_charging();
-        show_state();
-        return;
-#endif
     } else {
         apply_choice(action);
     }
@@ -793,12 +863,7 @@ static void change_volume(uint8_t level)
         return;
     }
     set_volume(level);
-    if (session.menu_open && display.on) {
-        show_menu_update(USB_DAC_ACTION_GAIN, menu.view.selected, menu.view.top, menu.adjusting,
-                         gain_refused);
-    } else {
-        show_info();
-    }
+    show_info();
 }
 
 static void adjust_volume(int steps)
@@ -832,9 +897,7 @@ static __attribute__((noinline)) void load_menu(uint32_t now_ms)
 {
     usb_dac_menu_open(&menu, (UsbDacMenuConfig){app_theme(), settings, app_headphone_profiles()},
                       now_ms);
-#if BOARD_POWER_HAS_DAC_CHARGE
-    check_dac_charging();
-#endif
+    show_charging();
 }
 
 static void open_menu(uint32_t now_ms)
@@ -845,7 +908,7 @@ static void open_menu(uint32_t now_ms)
     session.menu_open = true;
     gain_refused = false;
     port->hid.volume_step = 0;
-    show_screen(true);
+    show_state();
 }
 
 #if BOARD_INPUT_HAS_WHEEL
@@ -923,7 +986,6 @@ static void focus_back(bool focused)
 
 static void close_menu(uint32_t time_ms)
 {
-    menu.adjusting = false;
     scene->back_focused = false;
     follow_menu(KEY_BACK, time_ms);
     focus_back(false);
@@ -1069,8 +1131,6 @@ static void follow_wheel(HalWheelEvent wheel)
         return;
     } else if (!session.menu_open) {
         turn_pages(wheel);
-    } else if (menu.adjusting) {
-        adjust_volume(wheel.detents);
     } else {
         for (int step = 0; step < count && (step == 0 || !scene->back_focused); step++) {
             turn_menu(direction, wheel.time_ms);
@@ -1139,23 +1199,34 @@ static void show_battery(AppUsbStatus status)
         status, (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
 }
 
+static void refresh_menu(void)
+{
+    AppUsbStatus status = prepare_status();
+    show_battery(status);
+#if BOARD_POWER_HAS_DAC_CHARGE
+    if (menu.battery_low != charging.battery_low && !menu.listing) {
+        menu.battery_low = charging.battery_low;
+        const Theme *theme = app_theme();
+        UsbScreenLayout layout = usb_screen_layout(theme, status);
+        show_menu_row(&status, theme, &layout, USB_DAC_ROW_CHARGING);
+    }
+#endif
+}
+
 static void refresh(uint32_t now_ms, uint32_t *refreshed)
 {
     if (!deadline_elapsed(now_ms, *refreshed, INFO_REFRESH_MS)) {
         return;
     }
     *refreshed = now_ms;
-    if (!display.on || session.menu_open) {
 #if BOARD_POWER_HAS_DAC_CHARGE
-        if (board_dac_charge_paused || session.menu_open) {
-            bool paused = menu.charging_off;
-            bool low = menu.battery_low;
-            check_dac_charging();
-            if (session.menu_open && (paused != menu.charging_off || low != menu.battery_low)) {
-                show_state();
-            }
-        }
+    follow_charging();
 #endif
+    if (!display.on) {
+        return;
+    }
+    if (session.menu_open) {
+        refresh_menu();
         return;
     }
     uint8_t shown = scene->state;
@@ -1283,7 +1354,8 @@ static void remember(AppDacSettings before)
     settings.volume = shared->dac_volume;
     if (settings.volume != before.volume || settings.gain != before.gain ||
         settings.output != before.output || settings.headphones != before.headphones ||
-        settings.use_screen_timeout != before.use_screen_timeout) {
+        settings.use_screen_timeout != before.use_screen_timeout ||
+        !usb_audio_same(settings.usb_audio, before.usb_audio)) {
         app_remember_dac(&settings);
     }
 }
@@ -1296,6 +1368,14 @@ static void switch_mode(void)
     } else if (session.next == DAC_NEXT_CHARGE) {
         hal_system_request_usb_mode(HAL_USB_MODE_PLAYER);
     }
+}
+
+static void restore_player(void)
+{
+    hal_display_set_brightness(app_usb_brightness());
+#if BOARD_POWER_HAS_DAC_CHARGE
+    use_charging(USB_AUDIO_CHARGE_LIKE_PLAYER);
+#endif
 }
 
 void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
@@ -1315,18 +1395,18 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
         display.last_key_ms = session.connected_ms;
         session.underruns_before = hal_audio_stats().output_underruns;
         text_set_service(serve_text_usb);
+        use_choices(settings.usb_audio);
+#if BOARD_POWER_HAS_DAC_CHARGE
+        charging = (DacCharging){.applied = CARE_NOT_APPLIED};
+        follow_charging();
+#endif
         show_state();
         serve();
+        restore_player();
         text_set_service(NULL);
     }
     session.receiving = false;
     stop_output(false);
-#if BOARD_POWER_HAS_DAC_CHARGE
-    if (board_dac_charge_paused) {
-        board_dac_charge_paused = false;
-        (void)hal_power_battery();
-    }
-#endif
     shared->last_session.dac =
         (HalUsbDacStats){.rate = open_rate,
                          .packets = sink.stats.packets,

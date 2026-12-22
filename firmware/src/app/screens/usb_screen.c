@@ -503,6 +503,9 @@ static Rect header_band(const UsbPainter *painter)
 static const char *header_title(const UsbPainter *painter, const char *title)
 {
     AppUsbView view = painter->status.view;
+    if (view == APP_USB_DAC && painter->scene->menu_title != NULL) {
+        return painter->scene->menu_title;
+    }
     return view == APP_USB_STORAGE || view == APP_USB_CONNECTING
                ? i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)
            : view == APP_USB_DAC ? i18n_text(STR_PLUG_DAC_SHORT)
@@ -560,7 +563,9 @@ static void draw_name(const UsbPainter *painter, Rect area, const char *title)
 #endif
     Rect mark = brand_mark_lead_area(area, style.font);
     int step = brand_mark_lead_step(mark);
-    if (area.width - step >= text_width(style.font, title)) {
+    int width = text_width(style.font, title);
+    usb_screen_service(painter->scene);
+    if (area.width - step >= width) {
         brand_mark_draw(painter->canvas,
                         (BrandMark){mark, 0, UINT8_MAX, painter->theme->colors.header_text});
         area.x += step;

@@ -377,14 +377,38 @@ static void check_real_rtl_dac_hold(const char *pack_path, uint32_t first, uint3
     static const StringId MENU_LABELS[] = {STR_HEADPHONES,
                                            STR_GAIN,
                                            STR_OUTPUT,
+#if !BOARD_INPUT_HAS_WHEEL
                                            STR_VOLUME,
-                                           STR_USB_DAC_SCREEN_TIMEOUT,
-                                           STR_USB_DAC_SCREEN_TIMEOUT_SHORT,
+#endif
+                                           STR_USB_DAC_SCREEN_OFF,
+                                           STR_USB_DAC_LOOK,
+                                           STR_BRIGHTNESS,
+                                           STR_USB_DAC_LEVELS,
+                                           STR_USB_DAC_QUIET,
+                                           STR_USB_DAC_LIGHT_LOW,
+                                           STR_USB_DAC_LIGHT_MEDIUM,
+                                           STR_USB_DAC_LIGHT_HIGH,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                           STR_USB_DAC_CHARGE_FULL,
+                                           STR_USB_DAC_CHARGE_80,
+                                           STR_USB_DAC_CHARGE_HOLD,
+                                           STR_USB_DAC_CHARGE_OFF,
+#endif
                                            STR_PLUG_COMPUTER,
                                            STR_PLUG_CHARGE_PLAY};
-    static const StringId MENU_VALUES[] = {STR_GAIN_LOW,    STR_GAIN_HIGH, STR_GAIN_MEDIUM,
-                                           STR_OUTPUT_AUTO, STR_JACK_35,   STR_JACK_44,
-                                           STR_ON,          STR_OFF,       STR_HEADPHONE_SLOT};
+    static const StringId MENU_VALUES[] = {STR_GAIN_LOW,
+                                           STR_GAIN_HIGH,
+                                           STR_GAIN_MEDIUM,
+                                           STR_OUTPUT_AUTO,
+                                           STR_JACK_35,
+                                           STR_JACK_44,
+                                           STR_NEVER,
+                                           STR_OFF,
+                                           STR_HEADPHONE_SLOT,
+                                           STR_USB_DAC_LIKE_PLAYER,
+                                           STR_NOW_PLAYING_VU,
+                                           STR_NOW_PLAYING_SPECTRUM,
+                                           STR_NOW_PLAYING_SCOPE};
     static const uint8_t SIZES[FONT_PACK_EXTRA_FACES][2] = {{10, 14}, {13, 17}, {13, 17}, {11, 15},
                                                             {11, 15}, {14, 18}, {14, 18}};
     uint32_t pack_size = test_pack_load(pack_path, pack, sizeof pack);

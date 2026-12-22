@@ -346,6 +346,7 @@ static bool dac_apply(UsbDacMenu *menu, AppDacSettings *settings, UsbDacAction a
 {
     settings->output = menu->settings.output;
     settings->headphones = menu->settings.headphones;
+    settings->usb_audio = menu->settings.usb_audio;
     if (action == USB_DAC_ACTION_HEADPHONES) {
         dac_switch_headphones(settings->headphones);
     } else if (action == USB_DAC_ACTION_VOLUME) {
