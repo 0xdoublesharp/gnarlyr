@@ -345,7 +345,7 @@ Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default,
 
 **Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, lists show up to 14 rows at Small text, and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off.
 
-In Portrait, Cover Flow shows one large cover with its neighbours behind it. **Settings → Display & text → Cover Flow direction** chooses **Top to bottom** (default) or **Left to right**. The row is listed while the screen is in Portrait.
+Cover Flow shows one large cover with its neighbours behind it. In Landscape the cover sits on the left, with the title, artist, and position on the right; long titles use two lines, and albums move left to right. In Portrait the text sits under the cover, and **Settings → Display & text → Cover Flow direction** chooses **Top to bottom** (default) or **Left to right**. The row is listed while the screen is in Portrait.
 
 ## Languages
 
