@@ -14,9 +14,10 @@ static void clear_slots(CoverCache *cache)
         cache->halves[slot].position = -1;
     }
     cache->flow_position = -1;
+    cache->packing_record = 0;
+    cache->full_album = LIBRARY_NONE;
     cache->full_record = 0;
     cache->full_state = COVER_EMPTY;
-    cache->full_rows = 0;
 }
 
 static bool read_serviced(void *context, uint32_t offset, void *bytes, uint32_t length)
@@ -86,7 +87,6 @@ static bool fill(CoverCache *cache, uint32_t record, uint32_t tag)
     bool found = record && covers_read(&cache->covers, record, COVER_FULL, cache->full);
     cache->full_record = found ? record : 0;
     cache->full_state = found ? COVER_LOADED : COVER_MISSING;
-    cache->full_rows = 0;
     debug_loop_event(DEBUG_EVENT_COVER, tag | DEBUG_COVER_FULL | (found ? DEBUG_COVER_FOUND : 0u));
     return true;
 }

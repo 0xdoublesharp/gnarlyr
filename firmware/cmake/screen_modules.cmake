@@ -155,6 +155,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/screens/cover_flow_screen.c
     src/app/board_cover_layout.c
     src/app/cover_cache_half.c
+    src/app/cover_sharpen.c
     src/core/random_below.c
     src/app/cover_placeholders.c
     src/app/screens/up_next_screen.c
@@ -163,6 +164,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/queue_edits.c
     src/ui/cover_flow.c
     src/ui/placeholder_art.c
+    src/gfx/image_blocks.c
     src/gfx/image_quad.c
     src/gfx/image_tile.c
     src/library/sort_initial.c

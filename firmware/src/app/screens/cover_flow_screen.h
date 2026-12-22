@@ -57,6 +57,8 @@ typedef struct CoverFlowScreen {
     uint32_t art_palette;
     uint32_t text_changed_ms;
     uint32_t scroll_started_ms;
+    uint32_t moved_ms;
+    bool fast;
     uint32_t section_shown_until_ms;
     char title[COVER_FLOW_TEXT_CAPACITY];
     char artist[COVER_FLOW_TEXT_CAPACITY];

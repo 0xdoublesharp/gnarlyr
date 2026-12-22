@@ -2,12 +2,14 @@
 
 PlayingModuleWork playing_module_work;
 
-StoredRows *playing_work_stored(const CoverCache *cache)
+StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *blocks)
 {
     StoredRows *stored = &playing_module_work.as.stored;
-    if (playing_module_work.owner != PLAYING_WORK_STORED || stored->record != cache->full_record) {
+    if (playing_module_work.owner != PLAYING_WORK_STORED || stored->blocks != blocks ||
+        stored->record != cache->full_record) {
         playing_module_work.owner = PLAYING_WORK_STORED;
         stored->cache = cache;
+        stored->blocks = blocks;
         stored->record = cache->full_record;
         stored->first = COVER_LARGE_SIZE;
     }
