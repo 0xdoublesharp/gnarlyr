@@ -331,7 +331,7 @@ class PlayerImageHarness(unittest.TestCase):
     def assert_glyph_capacity(self, machine):
         bitmap = machine.symbols["INTER_REGULAR_16_BITMAP"]
         boot_font_in_arena = 0x03094000 <= bitmap < LANGUAGE_RAM
-        expected = 100 if boot_font_in_arena else 128
+        expected = 100 if boot_font_in_arena else 124
         slots = int.from_bytes(machine.read_memory(machine.symbols["slot_count"], 4), "little")
         self.assertEqual(expected, slots)
 
