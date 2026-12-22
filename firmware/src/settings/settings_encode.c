@@ -86,6 +86,7 @@ static void encode_second(const Settings *settings, uint8_t *second, uint8_t shu
                                      (settings->everscroll ? 0 : NO_EVERSCROLL_BIT) |
                                      (settings->button_hints ? 0 : HIDE_HINTS_BIT) |
                                      (settings->covers_across ? COVERS_ACROSS_BIT : 0);
+    second[USB_AUDIO_BYTE] = settings->usb_audio;
 }
 
 static void encode_values(const Settings *settings, uint8_t *bytes)
@@ -185,7 +186,6 @@ static const uint8_t PRESERVE_MASKS[][2] = {
     {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
     {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~(LONG_PRESS_MASK | LARGE_VOLUME_BIT)},
     {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},
-    {SECOND_FIELD + SECOND_RESERVED_BYTE, 0xFF},
 };
 
 CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_t *base,
@@ -220,8 +220,7 @@ CORE_COLD void settings_encode_preserving(const Settings *settings, const uint8_
                     (uint8_t)((bytes[offset] & (uint8_t)~(mask << shift)) | (raw << shift));
             }
         }
-        _Static_assert(SECOND_RESERVED_BYTE + 1 == EXTENSION_SIZE,
-                       "one reserved byte remains in the second block");
+        _Static_assert(USB_AUDIO_BYTE + 1 == EXTENSION_SIZE, "the second block is full");
         for (unsigned index = 0; index < sizeof PRESERVE_MASKS / sizeof PRESERVE_MASKS[0];
              index++) {
             uint8_t offset = PRESERVE_MASKS[index][0];

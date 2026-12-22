@@ -3,6 +3,7 @@
 #include "check.h"
 #include "core/hash.h"
 #include "settings/settings.h"
+#include "settings/usb_audio.h"
 
 enum {
     VERSION_FIELD = 4,
@@ -1494,6 +1495,43 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     CHECK(!reloaded.hold_back_opens_start);
 }
 
+static void usb_audio_choices_fill_byte_f15_and_unknown_ones_take_their_defaults(void)
+{
+    CHECK_EQUAL(0, settings_defaults().usb_audio);
+    for (int stored = 0; stored <= UINT8_MAX; stored++) {
+        UsbAudioChoices choices = usb_audio_unpack((uint8_t)stored);
+        int look = stored & 7;
+        int charging = stored >> 3 & 7;
+        CHECK_EQUAL(look < USB_AUDIO_LOOK_COUNT ? look : 0, choices.look);
+        CHECK_EQUAL(charging < USB_AUDIO_CHARGE_COUNT ? charging : 0, choices.charging);
+        CHECK_EQUAL(stored >> 6, choices.brightness);
+        CHECK_EQUAL(stored, usb_audio_pack((uint8_t)stored, choices));
+        choices.look = (uint8_t)((choices.look + 1) % USB_AUDIO_LOOK_COUNT);
+        uint8_t changed = usb_audio_pack((uint8_t)stored, choices);
+        CHECK(usb_audio_same(choices, usb_audio_unpack(changed)));
+        CHECK_EQUAL(changed, usb_audio_pack(changed, choices));
+    }
+}
+
+static void usb_audio_choices_survive_the_settings_file(void)
+{
+    Settings original = custom_settings();
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&original, base);
+    CHECK_EQUAL(0, base[SECOND_FIELD + 15]);
+    for (int stored = 0; stored <= UINT8_MAX; stored++) {
+        original.usb_audio = (uint8_t)stored;
+        uint8_t saved[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&original, base, saved);
+        CHECK_EQUAL(stored, saved[SECOND_FIELD + 15]);
+        Settings decoded;
+        CHECK(settings_decode(saved, sizeof saved, &decoded));
+        CHECK_EQUAL(stored, decoded.usb_audio);
+        CHECK_EQUAL(original.volume, decoded.volume);
+        memcpy(base, saved, sizeof base);
+    }
+}
+
 static void dac_screen_timeout_round_trips_and_preserves_other_bits(void)
 {
     Settings current = settings_defaults();
@@ -2077,6 +2115,8 @@ int main(void)
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
+        TEST_CASE(usb_audio_choices_fill_byte_f15_and_unknown_ones_take_their_defaults),
+        TEST_CASE(usb_audio_choices_survive_the_settings_file),
         TEST_CASE(volume_steps_round_trip_and_replace_the_saved_choice),
         TEST_CASE(an_older_file_keeps_its_fine_volume_choice),
         TEST_CASE(a_file_with_both_volume_step_bits_reads_as_fine),

@@ -11354,10 +11354,15 @@ static void dac_choices_made_during_usb_are_saved_with_the_settings(void)
     dac.volume = 21;
     dac.gain = GAIN_HIGH;
     dac.output = (uint8_t)(OUTPUT_CHOICE_COUNT - 1);
+    dac.usb_audio = (UsbAudioChoices){.look = 4, .charging = 4, .brightness = 3};
     app_remember_dac(&dac);
     app_step();
     Settings saved;
     CHECK(saved_settings(&saved));
+    CHECK_EQUAL(0xE4, saved.usb_audio);
+    CHECK_EQUAL(settings_defaults().battery_care, saved.battery_care);
+    CHECK_EQUAL(settings_defaults().brightness, saved.brightness);
+    CHECK(usb_audio_same(dac.usb_audio, app_dac_settings().usb_audio));
     CHECK_EQUAL(21, saved.dac_volume);
     CHECK_EQUAL(GAIN_HIGH, saved.gain);
     CHECK_EQUAL(OUTPUT_CHOICE_COUNT - 1, saved.output);
