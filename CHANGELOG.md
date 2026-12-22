@@ -27,6 +27,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - A reset or a flat battery during a save no longer empties your favorite albums or your audiobook and podcast positions. The player keeps two copies of each list and uses the good one.
 - Holding Play to forget a Bluetooth device now always forgets the one you picked, even if another device connects while you hold. If the change can't be saved, the player says so and tries again.
 - If some files couldn't be saved while the player was connected to a computer, it now tells you when you leave USB mode so you can copy them again.
+- The Spectrum style shows wide and out-of-phase stereo. Sounds that are opposite in the left and right channels used to leave the bars dark.
 - After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
