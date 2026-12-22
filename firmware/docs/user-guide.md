@@ -186,6 +186,17 @@ Run your player as a USB sound card for a computer or phone (phones require a da
 - **DoP64 (ECHO and DAP Neo):** High-speed UAC2 accepts stereo DoP64 in a 176.4 kHz 24- or 32-bit stream. Use direct/exclusive host output with DoP enabled and neutral headphone trim/balance; DoP64 bypasses EQ. Both ECHO MINI boards use PCM in DAC mode.
 - **Clocking & bit-exact PCM:** High-speed UAC2 uses asynchronous feedback (5 ms buffer target); full-speed UAC1 uses a 20 ms target. For bit-exact PCM, turn EQ and headphone profiles off and use direct/exclusive host output with host processing disabled.
 - **DAC details & screen:** Tap **Back** to cycle technical stats (format, buffer levels, clock ppm, underruns/overruns, gain, session time). Tap **Power** to toggle the screen without interrupting audio; buttons keep working. Enable **Use screen timeout** in the DAC menu to dim the screen automatically.
+- **Looks:** The USB audio screen has five looks. They use the colors of your theme, including theme packs, and work in portrait and landscape.
+
+  | Look | What it shows |
+  |---|---|
+  | **Levels** (default) | A large sample rate, the bit depth, left and right level bars, the volume, and the headphone jack and gain |
+  | **VU** | Two needle meters that move like the VU meter in Now Playing, stacked in portrait and side by side in landscape |
+  | **Spectrum** | 16 bands from bass to treble, with a mark that holds each recent peak |
+  | **Audio Scope** | The loops of the Audio Scope style in Now Playing, drawn from the left and right channels |
+  | **Quiet** | A black screen with only the format and volume in small dim figures. Nothing moves, and the text shifts a few pixels every minute |
+
+  In **VU**, **Spectrum**, **Audio Scope** and **Quiet**, the header and key hints appear when you press a key or turn the wheel and leave after about 4 seconds. When nothing plays, the meters rest at zero and the screen says it is waiting. The meters draw up to 20 times a second, and up to 10 times a second above 96 kHz. They rest during DoP64, which carries DSD instead of PCM levels.
 - **DAC menu (press Menu):** Adjust **Volume**, **Gain**, **Output**, **Headphones**, and **Use screen timeout**, or switch to **Connect to computer** / **Charge & play**. Gain, Output, and Headphones share state with Settings. On ECHO and DAP Neo, compatible PCM EQ curves (up to 3 filters) run in DAC hardware up to 176.4 kHz; other curves and 192 kHz streams play unprocessed.
 
 ## Build the library on a computer
@@ -270,7 +281,7 @@ Pick a style in **Settings → Display & text → Player style** or **Quick Sett
 - **Cassette:** Neon wireframe tape shell with spinning reels. When you play an album in order, the tape winds from the left reel to the right over the whole album. With shuffle, playlists, folders and other queues, or when a track length is unknown, it winds over each song.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
-- **Audio Scope:** An oscilloscope screen that draws the left channel against the right channel from just under a millisecond earlier, so even mono music opens into loops. The trace fills the screen, quiet passages shrink toward the center, and slow parts of the beam glow brighter than fast ones. The last few frames fade behind it. Classic themes glow green, Neon Noir and Sunset glow in their accent, and theme packs glow in theirs. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode the player shows the USB screen instead.
+- **Audio Scope:** An oscilloscope screen that draws the left channel against the right channel from just under a millisecond earlier, so even mono music opens into loops. The trace fills the screen, quiet passages shrink toward the center, and slow parts of the beam glow brighter than fast ones. The last few frames fade behind it. Classic themes glow green, Neon Noir and Sunset glow in their accent, and theme packs glow in theirs. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode, the [**Audio Scope** look](#using-the-player-as-a-usb-dac) draws the same loops.
 
 All styles share playback controls, progress, and seek preview. With VU meters, Spectrum, or Audio Scope active, Cover Flow, artist albums, and Up Next open without a slide animation.
 
