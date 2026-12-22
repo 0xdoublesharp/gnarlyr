@@ -472,6 +472,7 @@ static void draw_tag(const UsbPainter *painter, Rect row, int after, SpeedTag ta
     Rect usb = {left, top, icon_width(ICON_USB, tag.height), tag.height};
     IconInk ink = {tag.ink, tag.ink};
     icon_draw(painter->canvas, ICON_USB, usb, ink);
+    usb_screen_service(painter->scene);
     if (tag.bolt) {
         Rect bolt = {usb.x + usb.width + painter->theme->metrics.padding / 2, top,
                      icon_width(ICON_BOLT, tag.height), tag.height};
