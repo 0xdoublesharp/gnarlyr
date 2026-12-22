@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "scenarios"))
 
 from player_image_harness import main
 from test_28_usb_audio import MAX_USB_POLL_GAP_US, PlayerImageTest as UsbAudioTest
+from test_47_dac_looks import LONGEST_POLL_GAP_US, LOOKS, look_address
 
 VOLUME_UP = 25
 VOLUME_DOWN = 150
@@ -14,8 +15,8 @@ BACK_REST_MS = 4300
 
 
 class NeoDacTest(UsbAudioTest):
-    def start(self):
-        session, audio, host = self.dac_session(48000)
+    def start(self, rate=48000):
+        session, audio, host = self.dac_session(rate)
         self.machine, self.audio, self.host = session.machine, audio, host
         self.session_under_test = session
         self.bands = self.watch_overview(self.machine)
@@ -32,8 +33,8 @@ class NeoDacTest(UsbAudioTest):
     def side(self, key):
         self.press(self.machine, key)
 
-    def finish(self):
-        self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+    def finish(self, longest_gap_us=MAX_USB_POLL_GAP_US):
+        self.assertLessEqual(self.max_poll_gap_us, longest_gap_us)
         self.assert_stream_clean(self.audio, self.host)
         self.assert_healthy(self.session_under_test)
 
@@ -124,6 +125,35 @@ class NeoDacTest(UsbAudioTest):
         self.assertTrue(self.backlight_lit(self.machine))
         self.assertEqual(len(self.levels), 1)
         self.finish()
+
+    def leave_from_a_rested_header(self, name):
+        rate = 192000
+        self.start(rate)
+        machine = self.machine
+        machine.uc.mem_write(look_address(machine, rate), bytes([LOOKS.index(name)]))
+        machine.run(until_ms=machine.milliseconds() + BACK_REST_MS)
+        self.bands.clear()
+        machine.run(until_ms=machine.milliseconds() + 300)
+        self.assertFalse([band for band in self.bands if band[1] == 0])
+        self.turn(machine, -1)
+        self.assertTrue([band for band in self.bands if band[1] == 0])
+        self.finish(LONGEST_POLL_GAP_US)
+        self.press_center(machine)
+        self.assertFalse(self.audio.running)
+        self.assertEqual(self.host.hid, [])
+        self.assert_healthy(self.session_under_test)
+
+    def test_back_leaves_the_dac_from_the_vu_look(self):
+        self.leave_from_a_rested_header("vu")
+
+    def test_back_leaves_the_dac_from_the_spectrum_look(self):
+        self.leave_from_a_rested_header("spectrum")
+
+    def test_back_leaves_the_dac_from_the_scope_look(self):
+        self.leave_from_a_rested_header("scope")
+
+    def test_back_leaves_the_dac_from_the_quiet_look(self):
+        self.leave_from_a_rested_header("quiet")
 
     def test_back_leaves_the_dac_for_the_usb_choices(self):
         self.start()

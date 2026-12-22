@@ -200,9 +200,14 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_double_clicking_center_closes_settings_then_leaves_the_dac
         test_a_highlighted_back_lets_go_after_a_rest
         test_a_side_key_lights_the_dark_screen_and_still_changes_the_volume
+        test_back_leaves_the_dac_from_the_vu_look
+        test_back_leaves_the_dac_from_the_spectrum_look
+        test_back_leaves_the_dac_from_the_scope_look
+        test_back_leaves_the_dac_from_the_quiet_look
     )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_47_dac_looks.py"
         fosi_neo_dac_looks 160 900
+        test_the_header_leaves_four_seconds_after_a_key_and_the_next_key_brings_it_back
         test_every_look_streams_48000_without_a_gap
         test_every_look_streams_96000_without_a_gap
         test_every_look_streams_192000_without_a_gap

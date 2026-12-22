@@ -20,6 +20,9 @@ SETTLE_MS = 300
 MEASURE_MS = 600
 KEYS_MS = 250
 LONGEST_POLL_GAP_US = 130
+CHROME_MS = 4000
+CHROME_SLACK_MS = 400
+HEADER_DRAWN_MS = 300
 FEWEST_FRAMES_PER_SECOND = {"levels": 5, "vu": 6, "spectrum": 6, "scope": 6}
 
 
@@ -32,6 +35,17 @@ def music(rate):
         return int(total * swell * 0x50000000) & 0xFFFFFFFF
     table = [(side(frame, 0), side(frame, 1)) for frame in range(SIGNAL_FRAMES)]
     return lambda sequence: table[sequence % SIGNAL_FRAMES]
+
+
+def look_address(machine, rate):
+    stage = machine.overlays[0].symbols["dac_stage"]
+    scene, = struct.unpack("<I", machine.read_memory(stage, 4))
+    if scene != 0:
+        data = machine.read_memory(scene, SCENE_BYTES)
+        for offset in range(LOOK_BEFORE_RATE, SCENE_SEARCH_BYTES, 4):
+            if struct.unpack_from("<I", data, offset)[0] == rate and data[offset + 20] in DAC_BITS:
+                return scene + offset - LOOK_BEFORE_RATE
+    return None
 
 
 class DacLooksTest(UsbAudioTest):
@@ -66,13 +80,7 @@ class DacLooksTest(UsbAudioTest):
         machine.hook_symbol("usb_dac_motion_step", entered)
 
     def found_look(self):
-        scene = self.word("stage")
-        if scene != 0 and self.look_address is None:
-            data = self.machine.read_memory(scene, SCENE_BYTES)
-            for offset in range(LOOK_BEFORE_RATE, SCENE_SEARCH_BYTES, 4):
-                if (struct.unpack_from("<I", data, offset)[0] == self.rate
-                        and data[offset + 20] in DAC_BITS):
-                    self.look_address = scene + offset - LOOK_BEFORE_RATE
+        self.look_address = self.look_address or look_address(self.machine, self.rate)
         return self.look_address is not None
 
     def word(self, name):
@@ -120,6 +128,30 @@ class DacLooksTest(UsbAudioTest):
                                     FEWEST_FRAMES_PER_SECOND.get(name, 0), name)
             self.press_volume()
             self.measure(name + " keys", KEYS_MS)
+        self.assert_healthy(self.session_under_test)
+
+    def test_the_header_leaves_four_seconds_after_a_key_and_the_next_key_brings_it_back(self):
+        self.start(96000)
+        machine = self.machine
+        bands = self.watch_overview(machine)
+        header = []
+        machine.hook_symbol("app_render_area", lambda: header.append(machine.milliseconds())
+                            if bands[-1][1] == 0 else None)
+        self.choose(LOOKS.index("vu"))
+        machine.run(until_ms=machine.milliseconds() + CHROME_MS + CHROME_SLACK_MS)
+        for look, name in enumerate(LOOKS[1:], 1):
+            self.choose(look)
+            pressed = machine.milliseconds()
+            header.clear()
+            self.press_volume()
+            self.assertTrue(header, name)
+            self.assertLess(header[0] - pressed, HEADER_DRAWN_MS, name)
+            shown = header[-1]
+            machine.run(until_ms=pressed + CHROME_MS + CHROME_SLACK_MS)
+            left = [time for time in header if time > shown]
+            self.assertTrue(left, name)
+            self.assertGreaterEqual(left[0] - pressed, CHROME_MS, name)
+        self.assert_stream_clean(self.audio, self.host)
         self.assert_healthy(self.session_under_test)
 
     def test_every_look_streams_48000_without_a_gap(self):
