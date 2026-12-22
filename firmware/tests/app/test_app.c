@@ -956,19 +956,19 @@ static void a_feedback_badge_that_ends_during_marquee_steps_is_cleared(void)
     for (int count = 0; count < 30; count++) {
         wait_ms(100);
     }
-    int marquee = first_written_row_after(100);
-    CHECK(marquee > expected_theme()->metrics.header_height);
+    Rect art = now_playing_frame(app_theme(), false).art;
+    int badge_x = art.x + art.width / 2 - 14;
+    int badge_y = art.y + art.height / 2 - 14;
+    Color cover = fake_hal_pixel(badge_x, badge_y);
+    CHECK(first_written_row_after(100) > expected_theme()->metrics.header_height);
     uint32_t pressed = now_ms;
     tap(KEY_PLAY);
-    while (now_ms - pressed < NOW_PLAYING_BADGE_MS) {
+    wait_ms(60);
+    CHECK(fake_hal_pixel(badge_x, badge_y) != cover);
+    while (now_ms - pressed < NOW_PLAYING_BADGE_MS + 100) {
         wait_ms(10);
     }
-    int highest = marquee;
-    while (now_ms - pressed < NOW_PLAYING_BADGE_MS + 100) {
-        int row = first_written_row_after(10);
-        highest = row >= 0 && row < highest ? row : highest;
-    }
-    CHECK(highest < marquee);
+    CHECK_EQUAL(cover, fake_hal_pixel(badge_x, badge_y));
 }
 
 static void an_artist_strip_opens_their_album_with_only_their_songs(void)
@@ -3806,7 +3806,8 @@ static void home_puts_the_album_art_above_the_menu_in_portrait(void)
     settle();
     Theme theme = *expected_theme();
     default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
-    int list_top = theme.metrics.screen_height - 6 * theme.metrics.row_height;
+    int list_top =
+        theme.metrics.screen_height - (BOARD_OPEN_REEL ? 5 : 6) * theme.metrics.row_height;
     int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
     CHECK(cover_tint_shown(app_theme(), &app.covers));

@@ -1374,28 +1374,27 @@ static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
     CHECK(drew_text("3.5 mm"));
 }
 
-static void scrolling_two_line_titles_keep_consecutive_words(void)
+static void long_titles_scroll_smoothly_without_an_ellipsis(void)
 {
-    static const char FULL[] =
-        "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen";
     start_passive_view();
-    strcpy(playback_view.title, FULL);
+    strcpy(playback_view.title,
+           "A Very Long Song Title That Keeps Going Well Past The Edge Of The Screen");
     strcpy(playback_view.artist, "Artist");
     strcpy(playback_view.album, "Album");
     playback_view.text_changed_ms = 1000;
-    text_spy_reset();
-    draw_passive_view(6000, 6000);
-    const char *lines[2] = {NULL, NULL};
-    int count = 0;
-    for (int i = 0; i < text_spy_count() && count < 2; i++) {
-        const char *shown = text_spy_entry(i)->shown;
-        if (strlen(shown) >= 4 && strstr(FULL, shown) != NULL) {
-            lines[count++] = shown;
-        }
+    for (uint32_t now_ms = 1000; now_ms <= 6000; now_ms += 2500) {
+        text_spy_reset();
+        draw_passive_view(6000, now_ms);
+        CHECK(!drew_text("\xE2\x80\xA6"));
     }
-    const char *first = count == 2 ? strstr(FULL, lines[0]) : NULL;
-    CHECK(first != NULL && first > FULL && first[strlen(lines[0])] == ' ');
-    CHECK(strncmp(first + strlen(lines[0]) + 1, lines[1], strlen(lines[1])) == 0);
+    memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+    marquee_watch_start();
+    draw_passive_view(6000, 6020);
+    CHECK(marquee_watch_wait_ms() <= 20);
+    Rect band = marquee_watch_band(MARQUEE_BAND_TEXT);
+    int row = band.y * playback_theme.metrics.screen_width;
+    size_t size = (size_t)(band.height * playback_theme.metrics.screen_width) * sizeof(Color);
+    CHECK(memcmp(previous_pixels + row, playback_pixels + row, size) != 0);
 }
 
 static void signal_path_follows_the_active_bluetooth_route(void)
@@ -1821,7 +1820,7 @@ int main(void)
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
         TEST_CASE(cover_keeps_the_second_title_line_above_the_artist_and_album),
-        TEST_CASE(scrolling_two_line_titles_keep_consecutive_words),
+        TEST_CASE(long_titles_scroll_smoothly_without_an_ellipsis),
         TEST_CASE(signal_path_follows_the_active_bluetooth_route),
         TEST_CASE(passive_transport_pixels_stay_stable_within_one_displayed_second),
         TEST_CASE(a_short_track_cannot_promote_passive_transport_to_continuous_fast_frames),

@@ -5,7 +5,7 @@ enum {
     LONG_TEXT = 200,
     VIEW = 100,
     PAUSE_MS = 1000,
-    SPEED = 30,
+    SPEED = 50,
     GAP = 20,
     SCROLL_MS = (LONG_TEXT + GAP) * 1000 / SPEED,
     CYCLE_MS = PAUSE_MS + SCROLL_MS
@@ -26,14 +26,14 @@ static void scrolling_waits_for_the_pause(void)
 
 static void scrolling_moves_at_the_configured_speed(void)
 {
-    CHECK_EQUAL(30, marquee_offset(TIMING, LONG_TEXT, VIEW, PAUSE_MS + 1000));
+    CHECK_EQUAL(SPEED, marquee_offset(TIMING, LONG_TEXT, VIEW, PAUSE_MS + 1000));
 }
 
 static void a_full_cycle_returns_to_the_start_and_pauses_again(void)
 {
     CHECK_EQUAL(0, marquee_offset(TIMING, LONG_TEXT, VIEW, CYCLE_MS));
     CHECK_EQUAL(0, marquee_offset(TIMING, LONG_TEXT, VIEW, CYCLE_MS + PAUSE_MS - 1));
-    CHECK_EQUAL(30, marquee_offset(TIMING, LONG_TEXT, VIEW, CYCLE_MS + PAUSE_MS + 1000));
+    CHECK_EQUAL(SPEED, marquee_offset(TIMING, LONG_TEXT, VIEW, CYCLE_MS + PAUSE_MS + 1000));
 }
 
 static void the_offset_stays_within_one_text_and_gap(void)
@@ -109,7 +109,7 @@ static void a_zero_speed_never_scrolls(void)
 static void very_wide_text_does_not_overflow_its_scroll_duration(void)
 {
     MarqueeTiming timing = {.pause_ms = 0, .speed_px_per_s = 1000, .gap_px = 0};
-    CHECK_EQUAL(705000, marquee_offset(timing, 5000000, 1, 705032));
+    CHECK_EQUAL(705020, marquee_offset(timing, 5000000, 1, 705032));
 }
 
 static void text_and_gap_widths_are_added_without_signed_overflow(void)
@@ -127,7 +127,7 @@ static void a_long_pause_and_short_scroll_never_make_a_zero_cycle(void)
 static void scrolling_marquees_mark_the_rows_their_next_step_redraws(void)
 {
     marquee_watch_start();
-    CHECK_EQUAL(30,
+    CHECK_EQUAL(SPEED,
                 marquee_offset_in(TIMING, LONG_TEXT, (Rect){10, 40, VIEW, 20}, PAUSE_MS + 1000));
     marquee_offset_in(TIMING, LONG_TEXT, (Rect){0, 100, VIEW, 10}, 0);
     Rect band = marquee_watch_band(MARQUEE_BAND_TEXT);
@@ -168,7 +168,7 @@ static void a_once_marquee_scrolls_once_and_stops_at_the_start(void)
     MarqueeTiming once = TIMING;
     once.once = true;
     CHECK_EQUAL(0, marquee_offset(once, LONG_TEXT, VIEW, PAUSE_MS - 1));
-    CHECK_EQUAL(30, marquee_offset(once, LONG_TEXT, VIEW, PAUSE_MS + 1000));
+    CHECK_EQUAL(SPEED, marquee_offset(once, LONG_TEXT, VIEW, PAUSE_MS + 1000));
     CHECK(marquee_offset(once, LONG_TEXT, VIEW, CYCLE_MS - 1) > 0);
     CHECK_EQUAL(1u, marquee_wait_ms(once, LONG_TEXT, VIEW, CYCLE_MS - 1));
 

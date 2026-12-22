@@ -448,7 +448,7 @@ void label_draw_marquee(Canvas *canvas, TextStyle style, Label label, const Marq
     int width = text_width(style.font, label.text);
     int offset =
         width > label.area.width ? marquee_offset_in(*timing, width, label.area, elapsed_ms) : 0;
-    if (offset == 0) {
+    if (marquee_wait_ms(*timing, width, label.area.width, elapsed_ms) == MARQUEE_STILL) {
         if (width <= label.area.width && (flags & MARQUEE_DRAW_CENTERED) != 0) {
             label.area.x += (label.area.width - width) / 2;
             label.area.width = width;

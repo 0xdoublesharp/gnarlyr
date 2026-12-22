@@ -687,47 +687,13 @@ typedef struct ColumnFlow {
     Rect area;
 } ColumnFlow;
 
-static const char *word_at(const Font *font, const char *text, int offset, int stop_width)
-{
-    const char *start = NULL;
-    for (const char *cursor = text; *cursor != '\0'; cursor++) {
-        if (*cursor != ' ') {
-            continue;
-        }
-        if (start == NULL) {
-            start = text;
-        }
-        if (text_width_until(font, text, cursor + 1) <= offset) {
-            start = cursor + 1;
-            if (stop_width > 0 && label_wrap_count(font, start, stop_width) <= 2) {
-                break;
-            }
-        }
-    }
-    return start;
-}
-
 static void draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, Label label,
                            TextStyle style)
 {
     const Theme *theme = now_playing->config.theme;
-    uint32_t elapsed = now_playing->now_ms - now_playing->text_changed_ms;
-    int width = text_width(style.font, label.text);
-    bool multi = label.area.height >= 2 * font_line_height(style.font);
-    if (width <= label.area.width || text_bidi_is_rtl(label.text, SIZE_MAX, false) ||
-        word_at(style.font, label.text, 0, 0) == NULL) {
-        label.area.height = multi ? font_line_height(style.font) : label.area.height;
-        label_draw_marquee(canvas, style, label, &theme->marquee, elapsed, theme->colors.background,
-                           MARQUEE_DRAW_FADES);
-        return;
-    }
-    int offset = marquee_offset_in(theme->marquee, width, label.area, elapsed);
-    label.text = word_at(style.font, label.text, offset, multi ? label.area.width : 0);
-    if (multi) {
-        label_draw_paragraph(canvas, style, label);
-    } else {
-        label_draw(canvas, style, label);
-    }
+    label_draw_marquee(canvas, style, label, &theme->marquee,
+                       now_playing->now_ms - now_playing->text_changed_ms, theme->colors.background,
+                       MARQUEE_DRAW_FADES);
 }
 
 static void flow_skip(ColumnFlow *flow, int height)
@@ -751,9 +717,9 @@ static void flow_text(ColumnFlow *flow, TextStyle style, const char *text, int l
         return;
     }
     int count = lines > 1 ? label_wrap_count(style.font, text, flow->area.width) : 1;
-    int used = count > 1 && lines > 1 && 2 * line <= flow->area.height ? 2 : 1;
+    int used = count == 2 && lines > 1 && 2 * line <= flow->area.height ? 2 : 1;
     Label label = {{flow->area.x, flow->area.y, flow->area.width, used * line}, text};
-    if (used > 1 && (count <= used || previewing(flow->screen))) {
+    if (used > 1) {
         label_draw_paragraph(flow->canvas, style, label);
     } else if (previewing(flow->screen)) {
         label_draw(flow->canvas, style, label);
