@@ -690,6 +690,13 @@ static size_t title_cut(const Font *font, const char *title, int width)
     return splits ? cut : 0;
 }
 
+static int beside_top(const CoverFlowScreen *flow, int block)
+{
+    int height = flow->config.theme->metrics.screen_height;
+    int lowest = height - COUNT_ROWS * COUNT_ROOM - 3 * LINE_GAP - block;
+    return min_of(hero_layout(flow)->still - block / 2, lowest);
+}
+
 static FlowText text_place(const CoverFlowScreen *flow)
 {
     const Theme *theme = flow->config.theme;
@@ -703,8 +710,7 @@ static FlowText text_place(const CoverFlowScreen *flow)
     size_t cut = beside ? title_cut(theme->fonts.title, flow->title, width) : 0;
     int height = cut > 0 ? 2 * line : line;
     int block = height + LINE_GAP + line;
-    int lowest = theme->metrics.screen_height - COUNT_ROWS * COUNT_ROOM - 3 * LINE_GAP - block;
-    int top = beside ? min_of(hero->still - block / 2, lowest) : layout->title_top;
+    int top = beside ? beside_top(flow, block) : layout->title_top;
     int under = beside ? top + height + LINE_GAP : layout->artist_top;
     return (FlowText){{left, top, width, height}, {left, under, width, line}, cut, beside};
 }
@@ -746,7 +752,8 @@ static bool shows_text(const CoverFlowScreen *flow, const Canvas *canvas)
     int line = layout->line_height;
     Rect lines = {0, layout->title_top, FAR, layout->artist_top + line - layout->title_top};
     if (hero->text_left > 0) {
-        lines = (Rect){0, hero->still - 2 * line, FAR, 4 * line};
+        int top = beside_top(flow, 3 * line + LINE_GAP);
+        lines = (Rect){0, top, FAR, hero->still + 2 * line - top};
     }
     return !rect_is_empty(rect_intersection(canvas->clip, lines));
 }

@@ -819,6 +819,31 @@ static void a_long_landscape_title_takes_a_second_line(void)
     }
 }
 
+static void landscape_text_is_whole_in_strips_of_any_height(void)
+{
+    static const int HEIGHTS[] = {1, 7, 23, 29};
+    static Color whole[BOARD_DISPLAY_WIDTH * BOARD_DISPLAY_HEIGHT];
+    static const char *const TITLES[] = {"\xC3\x85lborg",
+                                         "\xC3\x89tudes \xC3\x89tudes \xC3\x89tudes"};
+    start_flow(fixture_library_open(&fixture));
+    settle_flow(0);
+    for (int index = 0; index < TEXT_SIZE_COUNT * 2; index++) {
+        title_drawn(TITLES[index % 2], index / 2);
+        memcpy(whole, pixels, sizeof whole);
+        Theme theme;
+        Rect all = landscape_canvas(&theme, index / 2).bounds;
+        theme.hide_hints = true;
+        for (size_t step = 0; step < sizeof HEIGHTS / sizeof HEIGHTS[0]; step++) {
+            for (int y = 0; y < all.height; y += HEIGHTS[step]) {
+                Rect strip = rect_intersection(all, (Rect){0, y, all.width, HEIGHTS[step]});
+                Canvas canvas = canvas_make(pixels + y * all.width, strip);
+                screen->draw(screen->context, &canvas);
+            }
+            CHECK(memcmp(whole, pixels, sizeof whole) == 0);
+        }
+    }
+}
+
 static void covers_fade_into_the_background_the_screen_was_given(void)
 {
     start_flow(fixture_library_open(&fixture));
@@ -996,6 +1021,7 @@ int main(void)
         TEST_CASE(white_covers_stay_dim_behind_the_title_as_they_pass),
         TEST_CASE(white_covers_never_reach_the_landscape_text),
         TEST_CASE(a_long_landscape_title_takes_a_second_line),
+        TEST_CASE(landscape_text_is_whole_in_strips_of_any_height),
         TEST_CASE(covers_fade_into_the_background_the_screen_was_given),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
