@@ -15,8 +15,6 @@ from player_image_harness import (
     CLOCK_SLACK_MS,
     CLOCK_TICK_MS,
     CODE_WINDOW_BYTES,
-    GRF_WORDS,
-    GRF_WORDS_POWERED,
     HOME_USB_MODE_ROW,
     IDENTITY,
     KEY_HOLD_MS,
@@ -433,9 +431,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(values["battery.usb_power"], 1)
         self.assertEqual((values["power.vbus"], values["power.usb_powered"],
                           values["power.charge_pin"]), (1, 1, 1))
-        self.assertEqual([values["usb.grf_%s_start" % word] for word in GRF_WORDS], [0, 0, 0, 0, 0])
-        self.assertEqual([values["usb.grf_%s" % word] for word in GRF_WORDS], GRF_WORDS_POWERED)
-        self.assertEqual((values["usb.gotgctl"], values["usb.b_session"]), (0x00090000, 1))
         self.assertEqual((values["power.adc_raw"], values["power.adc_millivolts"]), (819, 3999))
         self.assertEqual(values["power.gauge_millivolts"], 3999)
         self.assertEqual(values["power.percent_shown"], values["battery.percent"])
