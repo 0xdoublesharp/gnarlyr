@@ -1,9 +1,7 @@
 #pragma once
 
-#include <string.h>
-
 #include "app/app.h"
-#include "core/i18n.h"
+#include "app_state.h"
 #include "fake_hal.h"
 #include "settings/settings.h"
 #include "settings_store.h"
@@ -69,7 +67,7 @@ static inline bool wheel_tap(Key key, uint32_t *now_ms)
         return true;
     }
     if (key > KEY_VOLUME_DOWN || !fake_hal_display_on() ||
-        strcmp(app_screen_title(), i18n_text(STR_NOW_PLAYING)) == 0) {
+        app_top_screen() == &app.screens.now_playing.screen) {
         return false;
     }
     int8_t direction = key == KEY_VOLUME_UP ? 1 : -1;
