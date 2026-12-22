@@ -97,6 +97,8 @@ open home
 reconnect
 """
 
+CLOCKLESS_PLAYERS = ("DAP Neo",)
+
 PLAYBOOK_PLAYBACK_SCRIPT = """\
 profile reset
 open nowplaying
@@ -1499,6 +1501,11 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
     }
 
 
+def has_clock_chip(tool):
+    name = (wait_for_settled_luns(tool).get("usb") or {}).get("name") or ""
+    return not any(model in name for model in CLOCKLESS_PLAYERS)
+
+
 def run_playbook(name, tool, build, rates, bits, silent, max_underruns, max_dac_gap_us, timeout,
                  streamer=stream_to_dac, elf_dir=None, bits_list=None):
     if name == "all":
@@ -1523,10 +1530,12 @@ def run_playbook(name, tool, build, rates, bits, silent, max_underruns, max_dac_
                                         expect_card=had_card, elf_dir=elf_dir)
             had_card = had_card or res["had_card"]
         elif step == "ui":
-            res = run_script_playbook(tool, PLAYBOOK_UI_SCRIPT, build, max_underruns, timeout,
+            clock = has_clock_chip(tool)
+            script = PLAYBOOK_UI_SCRIPT if clock else PLAYBOOK_UI_SCRIPT.replace("rtc read\n", "")
+            res = run_script_playbook(tool, script, build, max_underruns, timeout,
                                       expect_card=had_card, elf_dir=elf_dir)
             had_card = had_card or res["had_card"]
-            rtc_ok = all(entry.get("status") == "ok" for entry in res["rtc"]) if res["rtc"] else False
+            rtc_ok = all(entry.get("status") == "ok" for entry in res["rtc"]) if res["rtc"] else not clock
             res["rtc_ok"] = rtc_ok
             res["ok"] = res["ok"] and rtc_ok
         elif step == "playback":

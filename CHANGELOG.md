@@ -43,7 +43,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - If some files couldn't be saved while the player was connected to a computer, it now tells you when you leave USB mode so you can copy them again.
 - The Spectrum style shows wide and out-of-phase stereo. Sounds that are opposite in the left and right channels used to leave the bars dark.
 - When the music buffer runs low, for example with a slow microSD card, the VU meters, Spectrum and Audio Scope wait a moment so the music goes first.
-- After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.
+- After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings. The figure stays in one place on the update and settings screens, and the text changes below it.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
 ## [1.0.2] - 2026-12-20

@@ -191,6 +191,37 @@ static void storage_progress_fills_the_track_below_the_cassette(void)
     CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle, y));
 }
 
+static int first_baseline(void)
+{
+    int baseline = theme.metrics.screen_height;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        bool body = entry->baseline > motion.area.y;
+        baseline = body && entry->baseline < baseline ? entry->baseline : baseline;
+    }
+    return baseline;
+}
+
+static void the_figure_stays_put_when_the_update_text_changes(void)
+{
+    static const StringId TEXTS[] = {STR_UPDATE_PROGRESS,        STR_UPDATE_UNPLUG,
+                                     STR_UPDATE_UNPLUG_FIRST,    STR_UPDATE_TURNING_OFF,
+                                     STR_UPDATE_SAVING_SETTINGS, STR_RESTORING_SETTINGS};
+    for (int variant = 0; variant < VARIANTS; variant++) {
+        Rect first = {0};
+        use_theme(variant, APPEARANCE_GRAPHITE);
+        for (size_t index = 0; index < sizeof TEXTS / sizeof *TEXTS; index++) {
+            WorkingCase update = {
+                "update", STR_UPDATE_INSTALLING, TEXTS[index], WIRE_SHAPE_ICOSAHEDRON, 1, 2};
+            start(&update);
+            draw(&update);
+            first = index == 0 ? motion.area : first;
+            CHECK(memcmp(&first, &motion.area, sizeof first) == 0);
+            CHECK(first_baseline() > first.y + first.height);
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -198,6 +229,7 @@ int main(void)
         TEST_CASE(working_messages_render_at_every_size_orientation_and_theme),
         TEST_CASE(a_working_sequence_moves_on_every_tick),
         TEST_CASE(storage_progress_fills_the_track_below_the_cassette),
+        TEST_CASE(the_figure_stays_put_when_the_update_text_changes),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

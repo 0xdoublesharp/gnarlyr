@@ -369,7 +369,6 @@ typedef struct WheelInput {
 } WheelInput;
 
 static WheelInput wheel_input;
-static void take_wheel(HalWheelEvent wheel);
 static void drain_wheel(void);
 #endif
 
@@ -384,7 +383,7 @@ bool app_read_input(void)
            hal_input_next_event(&input) != HAL_INPUT_NONE) {
 #if BOARD_INPUT_HAS_WHEEL
         if (input.kind == HAL_INPUT_WHEEL) {
-            take_wheel(input.wheel);
+            app_take_wheel(input.wheel);
             continue;
         }
 #endif
@@ -679,7 +678,7 @@ static void unlock_wheel(HalWheelEvent *wheel)
     screen->fast_list = app.wheel_unlocked || action == BUTTON_CHORD_SEEK;
 }
 
-CORE_COLD static void take_wheel(HalWheelEvent wheel)
+CORE_COLD void app_take_wheel(HalWheelEvent wheel)
 {
     KeyEvent event;
     unlock_wheel(&wheel);

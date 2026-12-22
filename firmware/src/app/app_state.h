@@ -216,6 +216,9 @@ void app_read_headset(void);
 void app_follow_scrub(uint32_t now_ms);
 void app_drain_key_events(void);
 bool app_next_input_event(KeyEvent *event);
+#if BOARD_INPUT_HAS_WHEEL
+void app_take_wheel(HalWheelEvent wheel);
+#endif
 void app_dispatch_key_events(uint32_t now_ms);
 void app_use_screen_key_behaviors(void);
 void app_init_key_tracker(void);

@@ -9927,6 +9927,18 @@ static void a_script_presses_keys_as_the_buttons_would(void)
     CHECK_EQUAL(DEBUG_SCRIPT_FINISHED, run->state);
 }
 
+static void a_script_moves_through_a_menu_without_changing_the_volume(void)
+{
+    start_app();
+    int volume = fake_hal_audio_volume();
+    run_script("build any\ndown,up,play\n", 4 * SCRIPT_KEY_MS);
+    CHECK(title_is("Music"));
+    run_script("build any\nback\ndown,play\n", 5 * SCRIPT_KEY_MS);
+    CHECK(!title_is("Music"));
+    CHECK(!title_is("Home"));
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+}
+
 static void a_key_list_runs_in_order_with_long_presses(void)
 {
     start_app();
@@ -12788,6 +12800,7 @@ int main(void)
         TEST_CASE(auto_off_names_its_report),
         TEST_CASE(the_sleep_timer_names_its_report),
         TEST_CASE(a_script_presses_keys_as_the_buttons_would),
+        TEST_CASE(a_script_moves_through_a_menu_without_changing_the_volume),
         TEST_CASE(a_key_list_runs_in_order_with_long_presses),
         TEST_CASE(a_script_plays_a_track),
         TEST_CASE(a_script_without_a_build_line_is_refused_and_still_reconnects),

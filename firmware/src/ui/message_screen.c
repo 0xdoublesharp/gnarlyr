@@ -9,6 +9,12 @@
 #include "ui/navigation.h"
 #include "ui/record_art.h"
 
+enum {
+    WIDE_LINES = 2,
+    TALL_LINES = 4,
+    TALL_FITS = 5
+};
+
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     (void)context;
@@ -43,6 +49,14 @@ static void draw_progress(Canvas *canvas, const Theme *theme, const WireMotion *
     canvas_fill_rect(canvas, bar, theme->colors.accent);
 }
 
+static int steady_lines(Rect area, int lines)
+{
+    if (area.height > area.width) {
+        return lines > TALL_FITS ? lines : TALL_LINES;
+    }
+    return lines > WIDE_LINES ? lines : WIDE_LINES;
+}
+
 void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config)
 {
     const Theme *theme = config->theme;
@@ -51,12 +65,14 @@ void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config
         int pad = theme->metrics.padding;
         int width = area.width - 2 * pad;
         const Font *font = theme->fonts.body;
-        int text = label_wrap_count(font, config->message, width) * font_line_height(font);
-        Rect space = {area.x + pad, area.y + pad, width, area.height - 3 * pad - text};
+        int lines = label_wrap_count(font, config->message, width);
+        int high = font_line_height(font);
+        Rect space = {area.x + pad, area.y + pad, width,
+                      area.height - 3 * pad - steady_lines(area, lines) * high};
         wire_motion_draw(motion, canvas, theme, space);
         if (motion->area.width > 0) {
-            area.y += motion->area.width + pad;
-            area.height -= motion->area.width + pad;
+            area.y = motion->area.y + motion->area.height + pad;
+            area.height = lines * high;
             if ((motion->shape == WIRE_SHAPE_CASSETTE || motion->shape == WIRE_SHAPE_RECORD) &&
                 motion->percent <= 100) {
                 draw_progress(canvas, theme, motion);
