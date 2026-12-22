@@ -18,14 +18,20 @@ static unsigned reverse_bin(unsigned index)
 #endif
 }
 
+static void swap(int32_t *first, int32_t *second)
+{
+    int32_t value = *first;
+    *first = *second;
+    *second = value;
+}
+
 static void reverse(AudioVisualWork *work)
 {
     for (unsigned index = 1; index < AUDIO_VISUAL_FFT; index++) {
         unsigned reversed = reverse_bin(index);
         if (index < reversed) {
-            int32_t value = work->real[index];
-            work->real[index] = work->real[reversed];
-            work->real[reversed] = value;
+            swap(&work->real[index], &work->real[reversed]);
+            swap(&work->imag[index], &work->imag[reversed]);
         }
     }
 }
@@ -94,6 +100,25 @@ uint8_t audio_visual_db(uint32_t magnitude)
     return (uint8_t)(level > 255 ? 255 : level);
 }
 
+static uint32_t magnitude_of(int32_t real, int32_t imag)
+{
+    uint32_t re = (uint32_t)absolute(real);
+    uint32_t im = (uint32_t)absolute(imag);
+    return re > im ? re + im / 2 : im + re / 2;
+}
+
+static uint32_t stereo_magnitude(const AudioVisualWork *work, int bin)
+{
+    int mirror = AUDIO_VISUAL_FFT - bin;
+    int32_t left_real = work->real[bin] + work->real[mirror];
+    int32_t left_imag = work->imag[bin] - work->imag[mirror];
+    int32_t right_real = work->imag[bin] + work->imag[mirror];
+    int32_t right_imag = work->real[mirror] - work->real[bin];
+    uint32_t together = magnitude_of(left_real + right_real, left_imag + right_imag);
+    uint32_t opposite = magnitude_of(left_real - right_real, left_imag - right_imag);
+    return together > opposite ? together : opposite;
+}
+
 static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
 {
     audio_visual_fft(work);
@@ -101,13 +126,18 @@ static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
         uint32_t peak = 0;
         for (int bin = audio_visual_band_edge(band); bin < audio_visual_band_edge(band + 1);
              bin++) {
-            uint32_t re = (uint32_t)absolute(work->real[bin]);
-            uint32_t im = (uint32_t)absolute(work->imag[bin]);
-            uint32_t magnitude = re > im ? re + im / 2 : im + re / 2;
+            uint32_t magnitude = stereo_magnitude(work, bin);
             peak = magnitude > peak ? magnitude : peak;
         }
-        levels->band[band] = audio_visual_db(peak * 4);
+        levels->band[band] = audio_visual_db(peak);
     }
+}
+
+static void window_group(AudioVisualWork *work, int bin, const int32_t *group, int32_t stride)
+{
+    int32_t window = AUDIO_VISUAL_FFT / 2 - absolute(bin - AUDIO_VISUAL_FFT / 2);
+    work->real[bin] = group[0] / stride * window / (AUDIO_VISUAL_FFT / 2);
+    work->imag[bin] = group[1] / stride * window / (AUDIO_VISUAL_FFT / 2);
 }
 
 CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer buffer,
@@ -124,7 +154,7 @@ CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVis
     count = count < buffer.frames ? count : buffer.frames;
     uint32_t cursor = buffer.first % buffer.frames;
     uint32_t sum[2] = {0};
-    int32_t mono = 0;
+    int32_t group[2] = {0};
     int32_t low = 0;
     uint32_t bass = 0;
     uint32_t grouped = 0;
@@ -140,20 +170,19 @@ CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVis
             if (magnitude > levels.peak[channel]) {
                 levels.peak[channel] = magnitude;
             }
-            mono += sample;
+            group[channel] += sample;
         }
         if (++grouped == stride) {
-            int32_t group = mono / (int32_t)(stride * 2);
             if (spectrum) {
-                int bin = (int)(frame / stride);
-                int window = AUDIO_VISUAL_FFT / 2 - absolute(bin - AUDIO_VISUAL_FFT / 2);
-                work->real[bin] = group * window / (AUDIO_VISUAL_FFT / 2);
+                window_group(work, (int)(frame / stride), group, (int32_t)stride);
             } else {
-                low += (group - low) / AUDIO_VISUAL_BASS_SMOOTHING;
+                int32_t mono = (group[0] + group[1]) / (int32_t)(stride * 2);
+                low += (mono - low) / AUDIO_VISUAL_BASS_SMOOTHING;
                 bass += (uint32_t)absolute(low);
             }
             grouped = 0;
-            mono = 0;
+            group[0] = 0;
+            group[1] = 0;
         }
         if (++cursor == buffer.frames) {
             cursor = 0;

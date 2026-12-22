@@ -11,4 +11,5 @@ const PersistModuleEntry PERSIST_MODULE_ENTRY = {
     .order_read = track_order_read,
     .order_job_begin = track_order_job_begin,
     .order_job_step = track_order_job_step,
+    .file_delete = fat_delete,
 };

@@ -5,5 +5,4 @@ const StorageReserveEntry RESERVE_MODULE_ENTRY = {
     .reserve = fat_reserve_request,
     .mount = fat_mount,
     .mountable = fat_mountable_with,
-    .remove = fat_delete,
 };

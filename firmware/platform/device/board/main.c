@@ -105,6 +105,15 @@ static void store_synced_clock_offset(void)
     }
 }
 
+CORE_COLD static void warn_of_lost_writes(const HalUsbLast *last)
+{
+    bool warned = last->end == HAL_USB_END_UNPLUGGED && last->left_mounted != 0;
+    if (last->write_failures > 0 && !warned) {
+        app_show_notice(i18n_text(STR_USB_WRITE_ERRORS), i18n_text(STR_USB_WRITE_ERRORS_HINT));
+        board_wait_for_key();
+    }
+}
+
 CORE_COLD static void run_usb_session(void)
 {
     UsbShared *shared = usb_session_shared();
@@ -113,6 +122,9 @@ CORE_COLD static void run_usb_session(void)
     const UsbOverlayEntry *usb = load_usb_code();
     bool storage_changed = usb != NULL && usb->storage(shared);
     app_set_usb_renderer(NULL);
+    if (usb != NULL) {
+        warn_of_lost_writes(&shared->last_session);
+    }
     store_synced_clock_offset();
     board_trial_snapshot(1);
     if (usb != NULL && board_trial_session_ended() && !shared->ejected_by_player &&

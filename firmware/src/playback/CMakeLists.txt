@@ -31,6 +31,7 @@ add_library(echo_playback STATIC
     track_order.c
     track_transition.c
     up_next.c
+    up_next_state.c
 )
 target_include_directories(echo_playback PUBLIC include)
 target_link_libraries(echo_playback

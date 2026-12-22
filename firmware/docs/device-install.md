@@ -142,7 +142,7 @@ Choose FiiO's `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0). Check the [SHA-2
 
 ### First install
 
-Copy `HIFIEC89.IMG` as the only update image at the top level of `ECHO MINI`. Eject the drives and wait for the update to finish. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml), including a successful first boot.
+Delete any other `HIFIEC` image from the top level of `ECHO MINI` first, including a `HIFIEC90.IMG` left by another firmware. If one stays, the player may install it instead of Gnarlyr. Copy `HIFIEC89.IMG` there as the only update image. Eject the drives and wait for the update to finish. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml), including a successful first boot.
 
 ### Updates
 

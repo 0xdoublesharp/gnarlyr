@@ -164,6 +164,9 @@ void app_save_session(void)
 {
     flush_session_edits();
     player_save(&app.player);
+    if (app.bluetooth.unsaved) {
+        bluetooth_link_save(&app.bluetooth);
+    }
     app_save_settings();
 }
 

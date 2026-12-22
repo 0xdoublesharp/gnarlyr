@@ -174,7 +174,8 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `library.db` | `DSDB`, 2 | Rebuilt on rescan; [library-format.md](../firmware/docs/library-format.md) |
 | `covers.bin` | `DSCV`, 1 | Cached album art |
 | Library gain table | `DSRG`, 1 | Appended to `library.db` (`firmware/src/library/replay_gain.c`) |
-| `favorites.bin` | `DSFV`, 1 | Favorite albums |
+| `favorites.bin` | `DSFV`, 1 | Favorite albums, two copies in 4,096 bytes ([below](#favorites-and-bookmarks)) |
+| `bookmarks.bin` | `DSBK`, 1 | Audiobook and podcast positions, two copies in 8,192 bytes ([below](#favorites-and-bookmarks)) |
 | `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–12`: Seek forward, Rewind, Cycle gain). Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes on internal storage: `u16` version (`4–5`), time-left enable (`6`), `u16` habit rate (`8–9`), four `u16` class rates (`10–17`: idle, light, heavy, screen-on), four `u8` window counts (`18–21`), zero (`22–27`), FNV-1a (`28–31`) |
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version (`2`), enabled (`3`), count (`4`, `0–6`), six 38-byte devices (`5–232`), preferred output (`233`) |
@@ -184,6 +185,21 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, zero-padded to 48 KiB; `MISSING_FONTS_FILE_BYTES = 49,152`), and `u32` affected-name count; libraries with missing code points only in lyrics still trigger the on-device font notice |
 | `scan.bin` | `DSS2` | 52-byte card/internal fingerprints, firmware tag, and generation |
 | `tagcache.bin` | `DST`, 1 | Disposable 8 MiB two-bank tag cache for incremental rescans |
+
+## Favorites and bookmarks
+
+`favorites.bin` and `bookmarks.bin` hold the same list twice. Each copy is a complete version 1 record with its own FNV-1a checksum ([record layouts](../firmware/docs/library-format.md#album-keys-and-favorites)). Bytes between the end of a record and the next copy are ignored.
+
+| File | Size | First copy | Second copy | Largest record |
+|---|---|---|---|---|
+| `favorites.bin` | 4,096 | byte `0` | byte `2048` | 1,036 bytes (256 albums) |
+| `bookmarks.bin` | 8,192 | byte `0` | byte `4096` | 2,064 bytes (128 items) |
+
+- **Reading:** Use the first copy if its checksum is right, otherwise the second. The first copy is always the current one, so neither copy carries a sequence number. A program that edits the first copy can leave the second alone.
+- **Writing:** The player writes the second copy, then the first, so one of them is whole at every moment. If the first copy is damaged at start, the player rewrites it from the second. If that fails, later saves write the first copy before the second.
+- **Damage:** When both copies are damaged the list starts empty and the next change saves normally. If the card can't read the file, the player leaves it alone and doesn't save over it.
+- **Older files:** A single-copy file is read as it is. The player extends a 4,096-byte `bookmarks.bin` to 8,192 bytes at start; until the card has room, only the first copy is written. The second copy appears with the next change.
+- **Older firmware:** It reads and writes the first copy only, so it finds the current list. It can't use the second copy, so a first copy cut off by a reset reads as an empty list there.
 
 ## MixCDs
 

@@ -146,6 +146,7 @@ add_library(echo_device_logic STATIC
     fat_create.c
     fat_delete.c
     fat_extents.c
+    fat_info.c
     fat_label.c
     fat_layout.c
     fat_mount.c
@@ -237,7 +238,6 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     dma_loop.c
     emmc_layout.c
     exfat.c
-    exfat_bitmap.c
     fat.c
     fat_extents.c
     fat_layout.c

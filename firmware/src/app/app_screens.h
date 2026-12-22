@@ -92,10 +92,10 @@ typedef struct BrowseEntry {
     const LibraryStore *store;
     Screen *unavailable;
     BrowseQuery query;
-    bool favorites;
-    Screen *fixed;
     SpokenKind shelf;
-    bool present;
+    bool favorites : 1;
+    bool present : 1;
+    Screen *fixed;
 } BrowseEntry;
 
 typedef struct AppScreensContext {

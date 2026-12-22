@@ -127,6 +127,15 @@ CORE_COLD StoreResult track_order_job_step(TrackOrderJob *job)
     return result;
 }
 
+CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool removed = entry != NULL && entry->file_delete(volume, path);
+    board_audio_dsp_return(previous);
+    return removed;
+}
+
 CORE_COLD void track_order_job_abort(TrackOrderJob *job)
 {
     if (job->write.result == STORE_WORKING) {

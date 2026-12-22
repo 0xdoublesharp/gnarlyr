@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 
+#include "device/fat.h"
 #include "playback/session_journal.h"
 #include "playback/track_order.h"
 #include "settings/settings.h"
@@ -22,6 +23,7 @@ typedef struct PersistModuleEntry {
     bool (*order_job_begin)(TrackOrderJob *job, TrackOrder *order, TrackOrderSource source,
                             TrackOrderEdit edit);
     StoreResult (*order_job_step)(TrackOrderJob *job);
+    bool (*file_delete)(FatVolume *volume, const char *path);
 } PersistModuleEntry;
 
 extern const PersistModuleEntry PERSIST_MODULE_ENTRY;

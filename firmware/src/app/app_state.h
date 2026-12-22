@@ -76,10 +76,8 @@ typedef struct AppState {
     LibraryStore library;
     Player player;
     ListeningStore listening;
-    bool listening_loaded;
     SettingsStore settings;
     HeadphoneStore headphones;
-    uint8_t headphones_chosen;
     Theme theme;
     ThemeRuntime themes;
     Orientation shown_orientation;
@@ -99,6 +97,9 @@ typedef struct AppState {
         uint16_t rescan_flags;
     };
     bool usb_power;
+    bool listening_loaded;
+    bool light_after_frame;
+    uint8_t headphones_chosen;
     bool library_rebuilt;
     uint8_t rescan_stops;
     bool covers_pending;
@@ -112,7 +113,6 @@ typedef struct AppState {
     bool prepare_pending;
     size_t prepare_index;
     CardFilesReport prepare_report;
-    bool light_after_frame;
     StringId goodbye_text;
     Toast toast;
     uint32_t toast_composed;

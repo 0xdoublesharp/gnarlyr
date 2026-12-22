@@ -920,6 +920,7 @@ static void remember_session(UsbSessionEnd end)
         .internal_written = stats->lun_sectors_written[INTERNAL_LUN],
         .card_written = stats->lun_sectors_written[CARD_LUN],
         .writes_after_eject = stats->writes_after_eject,
+        .write_failures = stats->write_failures,
         .speed_fallback = (uint8_t)fallback.cause,
         .fallback_commands = fallback.commands < UINT8_MAX ? (uint8_t)fallback.commands : UINT8_MAX,
         .fallback_setups = fallback_setups,

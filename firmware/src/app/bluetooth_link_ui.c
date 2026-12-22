@@ -50,7 +50,7 @@ void bluetooth_link_set_enabled(BluetoothLink *link, bool enabled, uint32_t now_
 {
     if (link->saved.enabled != enabled) {
         link->saved.enabled = enabled;
-        bluetooth_store_save(&link->saved);
+        bluetooth_link_save(link);
     }
     if (enabled) {
         bluetooth_link_wake(link, now_ms);
@@ -121,7 +121,9 @@ void bluetooth_link_forget(BluetoothLink *link, Player *player, int index, uint3
     }
     link->saved.count--;
     link->awaiting = link->awaiting && link->saved.count > 0;
-    bluetooth_store_save(&link->saved);
+    if (!bluetooth_link_save(link) && link->toast != NULL) {
+        toast_show(link->toast, i18n_text(STR_BT_FORGET_UNSAVED), now_ms);
+    }
 }
 
 static bool connecting(const BluetoothLink *link)

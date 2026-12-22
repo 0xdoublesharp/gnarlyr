@@ -26,7 +26,10 @@
 enum {
     BRIGHT = 9,
     CHOSEN_ALBUM = 2,
-    OTHER_ALBUM = 1
+    OTHER_ALBUM = 1,
+    MADE_UP_KEY = 0x40000000,
+    FAVORITES_FILE_BYTES = 4096,
+    FAVORITES_SAVE_SECTORS = 6
 };
 
 static FixtureLibrary fixture;
@@ -537,6 +540,96 @@ static void favorites_are_loaded_again(void)
     CHECK_EQUAL(FAVORITE_REMOVED, favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).change);
     favorites_store_load(&favorites, library);
     CHECK(!favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
+}
+
+static void open_full_favorites(void)
+{
+    fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(FAVORITES_STORE_PATH, FAVORITES_FILE_BYTES));
+    favorites_store_load(&favorites, fixture_library_open(&fixture));
+    for (uint32_t index = 0; index < FAVORITES_CAPACITY - 1; index++) {
+        favorites.favorites.keys[index] = MADE_UP_KEY + index;
+    }
+    favorites.favorites.count = FAVORITES_CAPACITY - 1;
+    CHECK(favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+}
+
+static void write_first_copy(const Favorites *list)
+{
+    uint8_t bytes[FAVORITES_FILE_CAPACITY];
+    CHECK(hal_file_write_at(FAVORITES_STORE_PATH, 0, bytes, favorites_encode(list, bytes)));
+}
+
+static void damage_favorites(uint32_t offset)
+{
+    static const uint8_t DAMAGE[] = {0xFF, 0xFF, 0xFF, 0xFF};
+    CHECK(hal_file_write_at(FAVORITES_STORE_PATH, offset, DAMAGE, sizeof DAMAGE));
+}
+
+static void a_reset_at_any_sector_of_a_favorites_save_keeps_the_old_or_new_list(void)
+{
+    for (uint32_t sectors = 0; sectors <= FAVORITES_SAVE_SECTORS; sectors++) {
+        open_full_favorites();
+        fake_hal_cut_file_writes(FAVORITES_STORE_PATH, sectors);
+        bool saved = favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved;
+        CHECK_EQUAL(sectors == FAVORITES_SAVE_SECTORS, saved);
+        fake_hal_cut_file_writes(NULL, 0);
+        favorites_store_load(&favorites, favorites.library);
+        CHECK(favorites.favorites.count >= FAVORITES_CAPACITY - 1);
+        CHECK_EQUAL(MADE_UP_KEY, favorites.favorites.keys[0]);
+        CHECK(favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+    }
+}
+
+static void a_damaged_first_copy_is_put_right_from_the_second(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(!favorites.first_damaged);
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes(FAVORITES_STORE_PATH, &size);
+    Favorites first;
+    CHECK(favorites_decode(bytes, FAVORITES_FILE_CAPACITY, &first));
+    CHECK_EQUAL(FAVORITES_CAPACITY, first.count);
+}
+
+static void while_the_first_copy_stays_damaged_a_save_leaves_the_second_until_last(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    fake_hal_fail_file_write_number(FAVORITES_STORE_PATH, 1);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(favorites.first_damaged);
+    fake_hal_cut_file_writes(FAVORITES_STORE_PATH, 1);
+    CHECK(!favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+    fake_hal_cut_file_writes(NULL, 0);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(!favorites.first_damaged);
+}
+
+static void a_list_written_by_other_software_wins_over_the_older_second_copy(void)
+{
+    open_full_favorites();
+    Favorites edited = {.keys = {MADE_UP_KEY}, .count = 1};
+    write_first_copy(&edited);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(1, favorites.favorites.count);
+}
+
+static void favorites_with_both_copies_damaged_start_empty_and_save_again(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    damage_favorites(FAVORITES_SECOND_COPY + 8);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(0, favorites.favorites.count);
+    CHECK(favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK(favorites_store_contains_album(&favorites, OTHER_ALBUM));
 }
 
 static void track_path_of(const Library *library, uint16_t track, char *path)
@@ -1148,6 +1241,11 @@ int main(void)
         TEST_CASE(favorites_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(favorites_that_cannot_be_opened_stay_on_the_card),
         TEST_CASE(favorites_are_loaded_again),
+        TEST_CASE(a_reset_at_any_sector_of_a_favorites_save_keeps_the_old_or_new_list),
+        TEST_CASE(a_damaged_first_copy_is_put_right_from_the_second),
+        TEST_CASE(while_the_first_copy_stays_damaged_a_save_leaves_the_second_until_last),
+        TEST_CASE(a_list_written_by_other_software_wins_over_the_older_second_copy),
+        TEST_CASE(favorites_with_both_copies_damaged_start_empty_and_save_again),
         TEST_CASE(adding_a_song_creates_the_playlist_with_a_header),
         TEST_CASE(removing_a_cue_part_keeps_the_other_part_through_remount_and_rescan),
         TEST_CASE(removing_the_only_indexed_favorite_overrides_the_index_until_rescan),

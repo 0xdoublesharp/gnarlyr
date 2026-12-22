@@ -303,6 +303,7 @@ STR_BT_PAUSED_BY = Paused by {0}
 STR_BT_RECONNECTING = Connecting to {0}…
 STR_BT_NOT_BACK = {0} didn't connect · {1}: retry
 STR_BT_FORGOT = Forgot {0}
+STR_BT_FORGET_UNSAVED = Couldn't save: device may come back
 # {0} is the end of the address of a device that has no name, such as A4:3B.
 STR_BT_UNNAMED = {0} (unnamed)
 STR_BT_HINT_DISCONNECT = {0}: disconnect · hold to forget
@@ -410,6 +411,8 @@ STR_USB_WAITING_HINT = Tap Back to return
 STR_USB_KEEP_HOLDING = Keep holding: changes may be lost
 STR_USB_LEAVING_HINT = Keep the cable in
 STR_USB_STOPPED_HINT = Recent changes may be lost
+STR_USB_WRITE_ERRORS = Errors while saving files
+STR_USB_WRITE_ERRORS_HINT = Copy your files to the player again
 STR_USB_COPIED = Copied
 STR_USB_MB = {0} MB
 STR_USB_GB = {0} GB

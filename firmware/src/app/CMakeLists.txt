@@ -149,6 +149,7 @@ add_library(echo_app STATIC
     headphone_editor.c
     spoken_store.c
     spoken_store_view.c
+    store_copies.c
     start_stores.c
     wall_time.c
     screens/bluetooth_screen.c

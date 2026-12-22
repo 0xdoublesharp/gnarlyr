@@ -14,10 +14,8 @@ class SaveFilesTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
             save_files.prepare(folder)
-            for name in save_files.SAVE_FILES:
-                data = (folder / name).read_bytes()
-                self.assertEqual(save_files.SAVE_FILE_SIZE, len(data))
-                self.assertEqual(bytes(save_files.SAVE_FILE_SIZE), data)
+            for name, size in save_files.SAVE_FILES.items():
+                self.assertEqual(bytes(size), (folder / name).read_bytes())
 
     def test_short_files_keep_their_bytes_and_are_padded(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -28,6 +26,16 @@ class SaveFilesTest(unittest.TestCase):
             self.assertEqual(save_files.SAVE_FILE_SIZE, len(data))
             self.assertEqual(b"DSST" + bytes(range(20)), data[:24])
             self.assertEqual(bytes(save_files.SAVE_FILE_SIZE - 24), data[24:])
+
+    def test_bookmarks_saved_by_older_firmware_get_room_for_a_second_copy(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            older = b"DSBK" + bytes(range(1, 253)) * 15
+            (folder / "bookmarks.bin").write_bytes(older)
+            save_files.prepare(folder)
+            data = (folder / "bookmarks.bin").read_bytes()
+            self.assertEqual(8192, len(data))
+            self.assertEqual(older, data[:len(older)])
 
     def test_files_already_big_enough_are_left_alone(self):
         with tempfile.TemporaryDirectory() as directory:

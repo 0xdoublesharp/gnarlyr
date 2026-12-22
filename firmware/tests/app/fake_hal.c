@@ -103,6 +103,7 @@ typedef struct FakeFile {
 } FakeFile;
 
 enum {
+    CUT_SECTOR_BYTES = 512,
     STORE_SLOTS = 12,
     STORE_CAPACITY = 512 * 1024
 };
@@ -163,6 +164,8 @@ typedef struct FakeHal {
     const char *fail_file_writes;
     const char *fail_write_path;
     int fail_write_number;
+    const char *cut_path;
+    uint32_t cut_bytes;
     const char *damaged_writes;
     uint32_t damaged_offset;
     uint8_t damaged_value;
@@ -2072,12 +2075,20 @@ static uint8_t *large_store_for(FakeFile *file, LargeStore *large)
     return large->bytes;
 }
 
-static uint8_t *store_for(FakeFile *file)
+static bool in_store(const FakeFile *file)
 {
     for (int slot = 0; slot < STORE_SLOTS; slot++) {
         if (file->bytes == stores[slot]) {
-            return stores[slot];
+            return true;
         }
+    }
+    return false;
+}
+
+static uint8_t *store_for(FakeFile *file)
+{
+    if (in_store(file)) {
+        return (uint8_t *)(uintptr_t)file->bytes;
     }
     if (file->size > STORE_CAPACITY &&
         strcmp(file->path, "/" FIRMWARE_DATA_DIRECTORY "/build.tmp") == 0) {
@@ -2103,6 +2114,17 @@ static uint8_t *store_for(FakeFile *file)
     return NULL;
 }
 
+static uint32_t written_before_cut(const char *path, uint32_t length)
+{
+    if (fake.cut_path == NULL || strcmp(path, fake.cut_path) != 0) {
+        return length;
+    }
+    uint32_t written = length < fake.cut_bytes ? length : fake.cut_bytes;
+    uint32_t sectors = (written + CUT_SECTOR_BYTES - 1) / CUT_SECTOR_BYTES * CUT_SECTOR_BYTES;
+    fake.cut_bytes -= sectors < fake.cut_bytes ? sectors : fake.cut_bytes;
+    return written;
+}
+
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
     FakeFile *file = fake_file(path);
@@ -2116,8 +2138,9 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
         return false;
     }
     uint8_t *store = store_for(file);
+    uint32_t written = written_before_cut(path, length);
     if (store != NULL && offset + length <= file->stored) {
-        memcpy(store + offset, bytes, length);
+        memcpy(store + offset, bytes, written);
     }
     if (store != NULL && fake.damaged_writes != NULL && strcmp(path, fake.damaged_writes) == 0 &&
         fake.damaged_offset < file->stored) {
@@ -2125,7 +2148,7 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     }
     fake.library_writes += strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/library.db") == 0;
     fake.covers_writes += strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/covers.bin") == 0;
-    return true;
+    return written == length;
 }
 
 bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint32_t length)
@@ -2223,6 +2246,7 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
     }
     if (fake.reserve_result == HAL_RESERVE_CREATED) {
         file->size = size;
+        file->stored = in_store(file) && size <= STORE_CAPACITY ? size : file->stored;
     }
     return fake.reserve_result;
 }
@@ -2560,6 +2584,12 @@ void fake_hal_fail_file_write_number(const char *path, int number)
 void fake_hal_fail_file_writes(const char *path)
 {
     fake.fail_file_writes = path;
+}
+
+void fake_hal_cut_file_writes(const char *path, uint32_t sectors)
+{
+    fake.cut_path = path;
+    fake.cut_bytes = sectors * CUT_SECTOR_BYTES;
 }
 
 void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t value)

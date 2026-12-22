@@ -43,13 +43,3 @@ CORE_COLD bool fat_mountable(BlockDevice device)
     board_audio_dsp_return(previous);
     return mountable;
 }
-
-CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
-{
-    uint8_t previous;
-    const StorageReserveEntry *entry =
-        board_audio_dsp_borrow(STORAGE_RESERVE_MODULE_NUMBER, &previous);
-    bool removed = entry != NULL && entry->remove(volume, path);
-    board_audio_dsp_return(previous);
-    return removed;
-}

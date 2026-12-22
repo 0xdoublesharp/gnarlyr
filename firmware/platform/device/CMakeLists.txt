@@ -647,6 +647,8 @@ if(NOT ECHO_RELEASE)
 endif()
 if(ECHO_BOARD STREQUAL "echo")
     target_sources(echo_usb_overlay PRIVATE logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c)
+    set_source_files_properties(logic/fat_list.c logic/exfat_list.c logic/fat_utf8.c
+        PROPERTIES COMPILE_OPTIONS -Os)
 endif()
 if(BOARD_INPUT_HAS_WHEEL)
     target_sources(echo_usb_overlay PRIVATE ${PROJECT_SOURCE_DIR}/src/core/wheel_turn.c)
@@ -885,7 +887,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     if(module STREQUAL "reserve")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
-        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
+        target_compile_options(${module_target}_objects PRIVATE -Oz -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             fat_reserve=storage_reserve_empty_run
             fat_reserve_request=storage_reserve_run
@@ -899,6 +901,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             settings_encode_preserving=persist_settings_encode_preserving
+            fat_delete=persist_fat_delete
             session_journal_open=persist_session_journal_open
             session_journal_previous=persist_session_journal_previous
             session_journal_save=persist_session_journal_save
@@ -937,7 +940,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     )
     if(module STREQUAL "reserve")
         target_link_options(${module_target} PRIVATE
-            -Os -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)

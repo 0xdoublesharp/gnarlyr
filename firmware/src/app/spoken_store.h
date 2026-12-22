@@ -14,7 +14,9 @@ extern const char SPOKEN_STORE_PATH[];
 
 enum {
     SPOKEN_PUT_INTERVAL_MS = 5000,
-    SPOKEN_SAVE_INTERVAL_MS = 30000
+    SPOKEN_SAVE_INTERVAL_MS = 30000,
+    SPOKEN_SECOND_COPY = 4096,
+    SPOKEN_FILE_BYTES = 2 * SPOKEN_SECOND_COPY
 };
 
 typedef struct SpokenFollow {
@@ -33,9 +35,10 @@ typedef struct SpokenStore {
     PlayerState last_state;
     bool dirty;
     bool retry;
+    bool unread;
+    bool first_damaged;
     uint32_t last_put_ms;
     uint32_t last_save_ms;
-    bool unread;
 } SpokenStore;
 
 typedef struct SpokenRow {

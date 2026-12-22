@@ -101,6 +101,7 @@ typedef struct HalUsbLast {
     uint32_t internal_written;
     uint32_t card_written;
     uint32_t writes_after_eject;
+    uint32_t write_failures;
     HalUsbSetupTrace fallback_setups;
     HalUsbWrites writes;
     HalUsbDacStats dac;

@@ -318,20 +318,24 @@ static bool mask_stage(const NowPlayingScreen *screen, FrameDiff *diff)
     return frame_diff_set_mask(diff, now_playing_stage_art(screen));
 }
 
-static AudioVisualLevels measure(const NowPlayingScreen *screen, NowPlayingStyle style)
+static AudioVisualBuffer audio_of(const NowPlayingScreen *screen)
 {
-    AudioVisualLevels levels = {0};
-    if (screen->status.state == PLAYER_PLAYING) {
-        levels = audio_visual_measure(neon_art_audio_work(), hal_audio_visual_buffer(),
-                                      style == NOW_PLAYING_SPECTRUM);
-    }
-    return levels;
+    return screen->status.state == PLAYER_PLAYING ? hal_audio_visual_buffer()
+                                                  : (AudioVisualBuffer){0};
 }
 
-static void step_meter(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t elapsed,
+static bool audio_first(const MeterState *state, const NowPlayingScreen *screen,
+                        const AudioVisualBuffer *buffer)
+{
+    return state->active && buffer->count < buffer->frames / 2 &&
+           screen->now_ms - state->updated_ms < METER_LONGEST_STEP_MS;
+}
+
+static void step_meter(NowPlayingScreen *screen, const AudioVisualBuffer *buffer, uint32_t elapsed,
                        bool repaint)
 {
-    AudioVisualLevels levels = measure(screen, style);
+    bool spectrum = meter()->style == NOW_PLAYING_SPECTRUM;
+    AudioVisualLevels levels = audio_visual_measure(neon_art_audio_work(), *buffer, spectrum);
     MeterTick before = tick_of(meter());
     SunsetArt art = art_of(screen);
     update(screen, &levels, elapsed, &art);
@@ -343,7 +347,7 @@ static void step_meter(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t
     hal_display_present();
 }
 
-static void step(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t interval)
+static void step(NowPlayingScreen *screen, const AudioVisualBuffer *buffer, uint32_t interval)
 {
     MeterState *state = meter();
     uint32_t elapsed = state->active ? screen->now_ms - state->updated_ms : interval;
@@ -352,12 +356,20 @@ static void step(NowPlayingScreen *screen, NowPlayingStyle style, uint32_t inter
     state->active = true;
     state->repaint = false;
     state->frame = screen->now_ms / interval;
-    if (style == NOW_PLAYING_SCOPE) {
-        scope_now_playing_step(screen, repaint);
+    if (state->style == NOW_PLAYING_SCOPE) {
+        scope_now_playing_step(screen, buffer, repaint);
     } else {
-        step_meter(screen, style, elapsed, repaint);
+        step_meter(screen, buffer, elapsed, repaint);
     }
     state->updated_ms = screen->now_ms;
+}
+
+static void draw_when_fed(NowPlayingScreen *screen, uint32_t interval)
+{
+    AudioVisualBuffer buffer = audio_of(screen);
+    if (!audio_first(meter(), screen, &buffer)) {
+        step(screen, &buffer, interval);
+    }
 }
 
 static bool settled(const MeterState *state)
@@ -403,7 +415,7 @@ CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *di
     }
     bool changed = mask_stage(screen, diff);
     if (ready) {
-        step(screen, style, interval);
+        draw_when_fed(screen, interval);
     }
     return changed;
 }

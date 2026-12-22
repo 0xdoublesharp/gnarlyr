@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "bluetooth_link_internal.h"
+#include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "ui/footer_hints.h"
@@ -13,7 +15,8 @@
 enum {
     FOOTER_LINE_PITCH = 15,
     HINT_MAX_LINES = 3,
-    FOOTER_GAP = 4
+    FOOTER_GAP = 4,
+    HOLD_SETTLE_MS = 1000
 };
 
 typedef enum RowKind {
@@ -33,16 +36,6 @@ enum {
 static const char SEPARATOR[] = " · ";
 
 static char labels[DEVICE_LABELS][BLUETOOTH_LINK_NAME_CAPACITY];
-
-static bool same_address(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
-{
-    for (int index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
-        if (first->address[index] != second->address[index]) {
-            return false;
-        }
-    }
-    return true;
-}
 
 static bool enabled(const BluetoothScreen *bluetooth)
 {
@@ -159,7 +152,8 @@ static bool scanning(const BluetoothScreen *bluetooth)
 
 static const char *nearby_value(const BluetoothScreen *bluetooth, int index)
 {
-    if (!bluetooth->pairing || !same_address(nearby_device(bluetooth, index), &bluetooth->paired)) {
+    if (!bluetooth->pairing ||
+        !bluetooth_link_same_address(nearby_device(bluetooth, index), &bluetooth->paired)) {
         return NULL;
     }
     const BluetoothLink *link = bluetooth->link;
@@ -387,6 +381,29 @@ static Rect list_area(const BluetoothScreen *bluetooth)
     return content;
 }
 
+static void follow_row(BluetoothScreen *bluetooth, uint32_t since_ms)
+{
+    int selected = bluetooth->list.selected;
+    bluetooth->following = row_kind(bluetooth, selected) == ROW_KNOWN;
+    bluetooth->followed_ms = since_ms;
+    if (bluetooth->following) {
+        bluetooth->followed = bluetooth->link->saved.devices[known_index(bluetooth, selected)];
+    }
+}
+
+static void stay_on_device(BluetoothScreen *bluetooth)
+{
+    int known = bluetooth->following && enabled(bluetooth)
+                    ? bluetooth_link_find_known(bluetooth->link, &bluetooth->followed)
+                    : -1;
+    int row = first_known(bluetooth) + known;
+    if (known < 0) {
+        follow_row(bluetooth, bluetooth->now_ms);
+    } else if (row != bluetooth->list.selected) {
+        list_view_select(&bluetooth->list, row, bluetooth->now_ms);
+    }
+}
+
 static void refresh(BluetoothScreen *bluetooth)
 {
     const HalBluetoothStatus *status = hal_bluetooth_status();
@@ -394,6 +411,7 @@ static void refresh(BluetoothScreen *bluetooth)
         bluetooth->pairing = false;
     }
     find_nearby(bluetooth);
+    stay_on_device(bluetooth);
     int count = row_count(bluetooth);
     int selected = bluetooth->list.selected;
     if (selected >= count || row_role(bluetooth, selected) == LIST_ROW_SECTION) {
@@ -415,6 +433,7 @@ static void enter(void *context, uint32_t now_ms)
     bluetooth->now_ms = now_ms;
     bluetooth->pairing = false;
     bluetooth->hint_lines = widest_hint_lines(bluetooth);
+    bluetooth->following = false;
     list_view_select(&bluetooth->list, 0, now_ms);
     hal_bluetooth_forget_found();
     bluetooth_link_browse(bluetooth->link, true, now_ms);
@@ -457,7 +476,8 @@ static ScreenAction choose(void *context, int index)
 static ScreenAction hold(void *context, int index)
 {
     BluetoothScreen *bluetooth = context;
-    if (row_kind(bluetooth, index) == ROW_KNOWN) {
+    bool settled = deadline_elapsed(bluetooth->now_ms, bluetooth->followed_ms, HOLD_SETTLE_MS);
+    if (row_kind(bluetooth, index) == ROW_KNOWN && settled) {
         bluetooth_link_forget(bluetooth->link, bluetooth->player, known_index(bluetooth, index),
                               bluetooth->now_ms);
         int search = search_row(bluetooth);
@@ -471,11 +491,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     BluetoothScreen *bluetooth = context;
     bluetooth->now_ms = now_ms;
+    stay_on_device(bluetooth);
     ListSelection selection = {.select = choose, .hold = hold, .context = bluetooth};
     ScreenAction action = list_navigation_handle(&bluetooth->list, event, now_ms, selection);
     if (action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT) {
         bluetooth_link_browse(bluetooth->link, false, now_ms);
     } else {
+        follow_row(bluetooth, now_ms - HOLD_SETTLE_MS);
         refresh(bluetooth);
     }
     return action;

@@ -178,7 +178,7 @@ With a readable card, the player's library holds the card's music and internal s
 
 ## Album keys and favorites
 
-Favorites outlive a re-index, so they don't store album indices. An album's key is the FNV-1a hash of its album artist, a `0x1F` separator and its title (`library_album_key`). `/.gnarlyr/favorites.bin` holds the magic `DSFV`, `u16` version 1, a `u16` count, the `u32` keys and an FNV-1a checksum. At most 256 albums can be favorites. An album that leaves the library just stops showing up.
+Favorites outlive a re-index, so they don't store album indices. An album's key is the FNV-1a hash of its album artist, a `0x1F` separator and its title (`library_album_key`). `/.gnarlyr/favorites.bin` holds the magic `DSFV`, `u16` version 1, a `u16` count, the `u32` keys and an FNV-1a checksum. At most 256 albums can be favorites. An album that leaves the library just stops showing up. The file holds [two copies](../../docs/formats.md#favorites-and-bookmarks) of this record, so a reset during a save can't empty the list.
 
 ## Hidden tracks file
 
@@ -200,7 +200,7 @@ The records are what the owner hid, by identity, so they survive a rescan: the r
 
 ## Bookmarks file
 
-`/.gnarlyr/bookmarks.bin` (4 KB, reserved by the player) remembers where each audiobook and podcast episode stopped (`playback/bookmarks`). Like favorites, it is keyed by path hashes, so it outlives a re-index.
+`/.gnarlyr/bookmarks.bin` (8 KB, reserved by the player, with [two copies](../../docs/formats.md#favorites-and-bookmarks) of the record below) remembers where each audiobook and podcast episode stopped (`playback/bookmarks`). Like favorites, it is keyed by path hashes, so it outlives a re-index.
 
 | Offset | Type | Field |
 |---|---|---|
@@ -211,7 +211,7 @@ The records are what the owner hid, by identity, so they survive a rescan: the r
 | 12 | count × 16 B | bookmarks, most recent first |
 | 12 + 16 × count | `u32` | FNV-1a checksum of everything before it |
 
-Each bookmark is `u32 key`, `u32 track key`, `u32 position_ms`, `u16 chapter`, `u8 flags` (bit 0: finished), `u8 reserved`. The key is the FNV-1a hash of the book's folder path relative to the music root (`Audiobooks/The Long Road`), or of the track's own path for a single-file book, a podcast episode or a chapter of a chaptered `.m4b` (the chapters folder's key is the file's path hash); the track key hashes the track's path, with the track's `start_ms` added when it isn't 0, so every chapter of one file has its own. `chapter` is the track's place among its folder's tracks, checked against the track key before it's used. A zero-filled or damaged file reads as no bookmarks.
+Each bookmark is `u32 key`, `u32 track key`, `u32 position_ms`, `u16 chapter`, `u8 flags` (bit 0: finished), `u8 reserved`. The key is the FNV-1a hash of the book's folder path relative to the music root (`Audiobooks/The Long Road`), or of the track's own path for a single-file book, a podcast episode or a chapter of a chaptered `.m4b` (the chapters folder's key is the file's path hash); the track key hashes the track's path, with the track's `start_ms` added when it isn't 0, so every chapter of one file has its own. `chapter` is the track's place among its folder's tracks, checked against the track key before it's used. A file with no undamaged copy reads as no bookmarks.
 
 ## Covers file
 
