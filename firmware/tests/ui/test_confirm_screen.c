@@ -129,12 +129,9 @@ static void the_footer_band_closes_the_screen(void)
     int height = font_line_height(theme.fonts.small) + FOOTER_LINE_SPACE;
     Color words =
         color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
-    bool footer = !BOARD_INPUT_HAS_WHEEL;
-    CHECK_EQUAL(footer, ui_test_area_has_only(&canvas, (Rect){0, TALL - height, WIDE, 1},
-                                              theme.colors.divider));
-    CHECK_EQUAL(footer,
-                ui_test_area_has_color(
-                    &canvas, (Rect){WIDE / 2, TALL - height + 1, WIDE / 2, height - 1}, words));
+    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - height, WIDE, 1}, theme.colors.divider));
+    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - height + 1, WIDE / 2, height - 1},
+                                 words));
 }
 
 static void choices_sit_above_the_footer_under_the_consequences(void)
