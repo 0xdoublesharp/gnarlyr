@@ -39,7 +39,7 @@ Settings is organized into nine groups:
 
 1. **Sound:** output, gain, equalizers, headphone profiles, crossfeed, ReplayGain, and DAC filter.
 2. **Playback:** shuffle, repeat, speed, transitions, rewind on resume, skip silence, speech boost, safe start volume, and sleep timer.
-3. **Display & text:** text size, orientation, Cover Flow direction, theme, accent color, brightness, screen timeout, status bar, button hints, Now Playing style, Home screen, start screen, and clock.
+3. **Display & text:** text size, orientation, Cover Flow, theme, accent color, brightness, screen timeout, status bar, button hints, player style, Home screen, start screen, and clock.
 4. **Language:** always fourth with a globe icon, so you can always find it in an unfamiliar language.
 5. **Power & battery:** auto off, battery time, Battery care (80%), standby, and power-on behavior.
 6. **Connections:** when plugged in, Battery care (80%), USB mode, and Bluetooth.
@@ -215,7 +215,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | Button | In lists | On Now Playing |
 |---|---|---|
 | **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Volume; hold to repeat |
-| **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album for Favorites, folder to play recursively, or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions (unless reassigned) |
+| **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album for Favorites, folder to play recursively, or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
 | **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
@@ -230,12 +230,13 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | Control | Action |
 |---|---|
 | **Rotate wheel** | Scroll lists, or change the page in USB storage and USB DAC (two clicks) |
-| **Hold Center and turn** | Scrub through the song on Now Playing. The wheel is locked there until you do this, and locks again after 5 seconds of rest |
+| **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions or USB DAC settings |
-| **Side Vol+ / Vol−** | Volume everywhere, including menus; hold to repeat |
+| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat |
+| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
-| **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row |
+| **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row, then **Next track** and **Previous track** |
 | **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, or USB chooser on charge screen) |
 | **Hold Vol− + CCW** | **Back** shortcut |
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
@@ -253,7 +254,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 - **Toggle rows** (Shuffle, Repeat, A–B repeat, Bluetooth) act immediately on **▶**.
 - **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert.
-- **Navigation options:** Set **Settings → Display & text → Start screen** and **Hold Back → Start screen** to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Screen transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
+- **Navigation options:** Set **Settings → Display & text → Start screen** and **Hold Back → Start screen** to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
 
 ## Long lists and whole artists
 
@@ -263,7 +264,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 ## Now Playing style
 
-Pick a style in **Settings → Display & text → Now Playing style** or **Quick Settings → Now Playing**:
+Pick a style in **Settings → Display & text → Player style** or **Quick Settings → Now Playing**:
 
 - **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
 - **Cassette:** Neon wireframe tape shell with spinning reels that track song progress.
@@ -286,9 +287,9 @@ Enable **Settings → Power & battery → Standby when switched off** (off by de
 - If the screen already timed out during playback, the first tap wakes the screen and a second tap enters standby.
 - Auto off enters standby first, then powers off completely after **Power off after** (`30 min`, `2 h` default, or `8 h`). Holding **Power** for 2 seconds always powers off immediately.
 
-## Start and stop animation
+## On/off animation
 
-Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); power-off draws the rule back in and fades to black (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Display & text → Start and stop animation**.
+Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); power-off draws the rule back in and fades to black (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Display & text → On/off animation**.
 
 ## Button lock
 
@@ -355,7 +356,7 @@ Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default,
 
 **Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, lists show up to 14 rows at Small text, and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off.
 
-Cover Flow shows one large cover with its neighbours behind it. In Landscape the cover sits on the left, with the title, artist, and position on the right; long titles use two lines, and albums move left to right. In Portrait the text sits under the cover, and **Settings → Display & text → Cover Flow direction** chooses **Top to bottom** (default) or **Left to right**. The row is listed while the screen is in Portrait. In the **Sleeve** theme the background and text take the colors of the album in the centre. During a fast scroll the color stays as it was, and it changes once when you slow down. Albums with a pale, gray, very busy or missing cover, and **Random album**, have the theme's night-ink background. Other themes keep a black background.
+Cover Flow shows one large cover with its neighbours behind it. In Landscape the cover sits on the left, with the title, artist, and position on the right; long titles use two lines, and albums move left to right. In Portrait the text sits under the cover, and **Settings → Display & text → Cover Flow** chooses **Vertical** (default) or **Horizontal**. The row is listed while the screen is in Portrait. In the **Sleeve** theme the background and text take the colors of the album in the centre. During a fast scroll the color stays as it was, and it changes once when you slow down. Albums with a pale, gray, very busy or missing cover, and **Random album**, have the theme's night-ink background. Other themes keep a black background.
 
 ## Languages
 
