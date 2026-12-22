@@ -5,60 +5,8 @@
 enum {
     SMOOTH_SHIFT = 8,
     SMOOTH_ONE = 1 << SMOOTH_SHIFT,
-    SMOOTH_MASK = SMOOTH_ONE - 1,
-    LEVEL_DROP = 3
+    SMOOTH_MASK = SMOOTH_ONE - 1
 };
-
-static unsigned light_at(QuadLight light, Column column, int quad_width)
-{
-    return (unsigned)image_interpolate(light.left, light.right, column.offset, quad_width);
-}
-
-static void draw_lit_column(Canvas *canvas, Column column, const Image *image, int quad_width,
-                            unsigned light)
-{
-    Rect clip = canvas->clip;
-    int first = image_max(column.top, clip.y);
-    int last = image_min(column.top + column.height, clip.y + clip.height);
-    if (first >= last) {
-        return;
-    }
-    int stride = canvas->bounds.width;
-    int width = image->width;
-    Sampler sampler = image_sampler_at(&column, image, quad_width, first - column.top);
-    Color *target = image_pixel_address(canvas, column.x, first);
-    unsigned level = light >> LEVEL_DROP;
-    int beside = column.beside;
-    for (int count = last - first; count > 0; count--) {
-        Color color = sampler.column[(int)(sampler.position >> IMAGE_STEP_SHIFT) * width];
-        uint32_t lit = IMAGE_LIT(IMAGE_SPREAD(color), level);
-        target[0] = (Color)(lit | lit >> 16);
-        target[beside] = target[0];
-        target += stride;
-        sampler.position += sampler.step;
-    }
-}
-
-void image_draw_quad_lit(Canvas *canvas, Image image, Quad quad, QuadLight light)
-{
-    if (light.left >= COLOR_LIGHT_FULL && light.right >= COLOR_LIGHT_FULL) {
-        image_draw_quad(canvas, image, quad);
-        return;
-    }
-    int first = 0;
-    int last = 0;
-    if (image.width <= 0 || image.height <= 0 || !image_quad_visible(canvas, quad, &first, &last)) {
-        return;
-    }
-    for (int x = first; x < last; x += 1 + quad.coarse) {
-        Column column = image_column_at(quad, x);
-        column.beside = quad.coarse && x + 1 < last;
-        if (column.height > 0) {
-            draw_lit_column(canvas, column, &image, quad.width,
-                            light_at(light, column, quad.width));
-        }
-    }
-}
 
 static int smooth_coordinate(int offset, int source_size, int target_size)
 {
@@ -89,23 +37,17 @@ static Color smooth_sample(const Image *image, int x, int y)
     return smooth_mix(first, last, y & SMOOTH_MASK);
 }
 
-typedef struct SmoothColumn {
-    int source_x;
-    unsigned light;
-} SmoothColumn;
-
-static void draw_smooth_column(Canvas *canvas, Column column, const Image *image, SmoothColumn ink)
+static void draw_smooth_column(Canvas *canvas, Column column, const Image *image, int source_x)
 {
     int first = image_max(column.top, canvas->clip.y);
     int last = image_min(column.top + column.height, canvas->clip.y + canvas->clip.height);
     for (int y = first; y < last; y++) {
         int source_y = smooth_coordinate(y - column.top, image->height, column.height);
-        Color color = smooth_sample(image, ink.source_x, source_y);
-        *image_pixel_address(canvas, column.x, y) = color_scale(color, ink.light);
+        *image_pixel_address(canvas, column.x, y) = smooth_sample(image, source_x, source_y);
     }
 }
 
-void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad, QuadLight light)
+void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad)
 {
     int first = 0;
     int last = 0;
@@ -115,9 +57,8 @@ void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad, QuadLight li
     for (int x = first; x < last; x++) {
         Column column = image_column_at(quad, x);
         if (column.height > 0) {
-            SmoothColumn ink = {smooth_coordinate(column.offset, image.width, quad.width),
-                                light_at(light, column, quad.width)};
-            draw_smooth_column(canvas, column, &image, ink);
+            int source_x = smooth_coordinate(column.offset, image.width, quad.width);
+            draw_smooth_column(canvas, column, &image, source_x);
         }
     }
 }
@@ -239,7 +180,7 @@ void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area)
         return;
     }
     if (area.width == image.width && area.height == image.height) {
-        Quad native = {area.x, area.width, area.y, area.height, area.y, area.height, false};
+        Quad native = {area.x, area.width, area.y, area.height, area.y, area.height};
         image_draw_quad(canvas, image, native);
         return;
     }

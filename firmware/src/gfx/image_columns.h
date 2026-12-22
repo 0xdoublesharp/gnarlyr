@@ -9,7 +9,6 @@ typedef struct Column {
     int offset;
     int top;
     int height;
-    int beside;
 } Column;
 
 enum {

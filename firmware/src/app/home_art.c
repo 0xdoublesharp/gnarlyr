@@ -189,7 +189,7 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     Rect cover_box = {left, top, size, size};
     if (!rect_is_empty(rect_intersection(canvas->clip, cover_box))) {
         if (art->has_album && cover_cache_full(art->covers, art->album, &cover) == COVER_LOADED) {
-            image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size, false});
+            image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size});
         } else {
             int inset = size / RECORD_INSET_PARTS;
             record_art_draw(canvas,

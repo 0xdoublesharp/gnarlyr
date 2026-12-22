@@ -17,13 +17,7 @@ typedef struct Quad {
     int left_height;
     int right_top;
     int right_height;
-    bool coarse;
 } Quad;
-
-typedef struct QuadLight {
-    uint16_t left;
-    uint16_t right;
-} QuadLight;
 
 enum {
     IMAGE_TILE_SOURCE = 222
@@ -49,8 +43,7 @@ typedef struct ImageTile {
 } ImageTile;
 
 void image_draw_quad(Canvas *canvas, Image image, Quad quad);
-void image_draw_quad_lit(Canvas *canvas, Image image, Quad quad, QuadLight light);
-void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad, QuadLight light);
+void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad);
 void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area);
 bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part);
 const Color *image_tile_rows(void *context, int row);

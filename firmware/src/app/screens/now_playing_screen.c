@@ -653,7 +653,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
             now_playing->config.cover_draw(canvas, cover, art, bleed);
             return;
         }
-        Quad square = {art.x, art.width, art.y, art.height, art.y, art.height, false};
+        Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
         image_draw_quad(canvas, cover, square);
         return;
     }
