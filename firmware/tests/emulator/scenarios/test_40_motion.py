@@ -33,6 +33,7 @@ COVER_FLOW_IN_VIEW = 5 * COVER_FLOW_ONE // 2
 COVER_SLOTS = 7
 COVER_SLOT_HEADER = 8
 COVER_SLOT_BYTES = COVER_SLOT_HEADER + 56 * 56 * 2
+COVER_SIZE_HALF = 1
 COVER_STATE_EMPTY = 0
 COVER_STATES_DRAWN = (1, 3)
 LIBRARY_READS = ("library_read_album", "library_read_group", "library_read_string")
@@ -173,9 +174,11 @@ class MotionWatch:
 
 class CoverWatch:
     def __init__(self, machine):
-        from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R3
+        from unicorn.arm_const import (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2,
+                                       UC_ARM_REG_R3)
         self.machine = machine
-        self.reg = {"r0": UC_ARM_REG_R0, "r1": UC_ARM_REG_R1, "r3": UC_ARM_REG_R3}
+        self.reg = {"r0": UC_ARM_REG_R0, "r1": UC_ARM_REG_R1,
+                    "r2": UC_ARM_REG_R2, "r3": UC_ARM_REG_R3}
         self.slots = None
         self.reads = []
         self.frames = []
@@ -186,6 +189,8 @@ class CoverWatch:
         return self.machine.reg(self.reg[name])
 
     def read(self):
+        if self.value("r2") & 0xFF != COVER_SIZE_HALF:
+            return
         cache, pixels = self.value("r0"), self.value("r3")
         self.slots = cache + (pixels - COVER_SLOT_HEADER - cache) % COVER_SLOT_BYTES
         self.reads.append(self.machine.milliseconds())
@@ -403,6 +408,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.report("cover flow music", {"levels": len(levels), "least": min(levels, default=None),
                                          "rate": rig.audio.rate, "frames": len(shown)})
         self.assertGreater(len(levels), 0)
+        self.assertGreater(shown[-1]["position"] - shown[0]["position"], 3 * COVER_FLOW_STEPS)
+        self.assertGreater(len([stamp for stamp in covers.reads if stamp >= start]), COVER_FLOW_STEPS)
         self.assertEqual([], rig.audio.underruns(start))
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(0, sum(frame["empty"] for frame in shown))
