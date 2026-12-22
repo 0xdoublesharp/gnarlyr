@@ -226,7 +226,11 @@ CORE_COLD bool usb_connect(UsbLink *link)
     return true;
 }
 
-bool usb_host_reset_pending(void)
+bool usb_hang_up_on_host(void)
 {
-    return (read_register(GINTSTS) & GINT_USB_RESET) != 0;
+    if ((read_register(GINTSTS) & GINT_USB_RESET) == 0) {
+        return false;
+    }
+    set_bits(DCTL, DCTL_SOFT_DISCONNECT);
+    return true;
 }

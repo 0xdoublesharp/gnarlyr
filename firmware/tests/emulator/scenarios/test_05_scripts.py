@@ -85,13 +85,13 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertFalse(session.fat().exists(RUN_PATH))
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
-        self.assertEqual(machine.usb_connect_count, 1)
+        self.assertEqual(machine.usb_connect_count, 2)
         self.assertTrue(rig.audio.plays)
         self.assertIsNotNone(rig.first_audio_after(rig.audio.plays[0]))
         self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
-        self.assertGreaterEqual(self.log_time(machine, "pull-up on", 1)
-                                - self.log_time(machine, "soft disconnect"), RECONNECT_OFF_MS)
+        self.assertEqual(machine.usb_connect_count, 4)
+        self.assertGreaterEqual(self.log_time(machine, "pull-up on", 2)
+                                - self.log_time(machine, "soft disconnect", 2), RECONNECT_OFF_MS)
         report = self.read_report(session)
         values, ran = report["values"], report["script"]
         self.assertEqual(values["script.state"], "finished")
@@ -122,7 +122,7 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertEqual(picture.tobytes(), drawn)
             self.assertGreater(len(set(frames[0])), 16)
         machine.run(until_ms=machine.milliseconds() + QUIET_AFTER_MS)
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 4)
         self.assertEqual(machine.reached["hal_system_usb_reconnect"], 1)
         self.assertEqual(machine.reached["debug_script_take"], 2)
         self.assertEqual(rig.audio.underruns(rig.audio.plays[0]), [])
@@ -210,7 +210,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.soak_of(report)["end"], "stopped")
         machine.run(until_ms=machine.milliseconds() + QUIET_AFTER_MS)
         self.assertEqual(self.usb_supply_pins(machine), (1, 1))
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 4)
         self.assert_healthy(session)
 
     def test_switching_off_during_a_soak_leaves_the_supply_with_the_cable_for_charging(self):
@@ -226,7 +226,7 @@ class PlayerImageTest(PlayerImageHarness):
         report = self.read_report(session)
         self.assertEqual(report["values"]["report.reason"], "shutdown")
         self.assertEqual(self.soak_of(report)["end"], "key")
-        self.assertEqual(machine.usb_connect_count, 1)
+        self.assertEqual(machine.usb_connect_count, 2)
         self.assertIsNone(machine.reset_requested)
         self.assert_healthy(session)
 
@@ -308,7 +308,7 @@ class PlayerImageTest(PlayerImageHarness):
         session, machine = self.ejecting_session(self.debug_volume())
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         machine.run(until_ms=machine.milliseconds() + QUIET_AFTER_MS)
-        self.assertEqual(machine.usb_connect_count, 1)
+        self.assertEqual(machine.usb_connect_count, 2)
         self.assertNotIn("hal_system_usb_reconnect", machine.reached)
         machine.vbus = False
         machine.run(until_ms=machine.milliseconds() + 300)
@@ -407,7 +407,7 @@ class PlayerImageTest(PlayerImageHarness):
                          ("loop_restart", 1, 1, "answered", 0))
         restarted.run(until_ms=restarted.milliseconds() + 1000)
         self.assertFalse(second.fat().exists(RESTART_PATH))
-        self.assertEqual(restarted.usb_connect_count, 1)
+        self.assertEqual(restarted.usb_connect_count, 2)
         self.assertNotIn("trial_module_install", restarted.reached)
         self.assertNotIn("board_restart", restarted.reached)
         self.assertNotIn("app_ask_usb_mode", restarted.reached)
@@ -479,7 +479,7 @@ class PlayerImageTest(PlayerImageHarness):
         restarted.vbus = True
         self.assertEqual(self.run_usb_sessions(second, 2), "condition met")
         self.assertEqual(asked, [[], []])
-        self.assertEqual(restarted.usb_connect_count, 2)
+        self.assertEqual(restarted.usb_connect_count, 4)
         settings = second.fat().read("/" + IDENTITY.data_directory + "/settings.bin")
         self.assertEqual(settings[5] & 0x30, USB_CONNECT_STORAGE_FLAGS & 0x30)
         self.assert_healthy(second)
@@ -503,7 +503,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(
             until=lambda: machine.reached.get("usb_session_storage_changed", 0) >= 2,
             until_ms=machine.milliseconds() + 4000), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 4)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 
@@ -530,7 +530,7 @@ class PlayerImageTest(PlayerImageHarness):
                          ("cold", 1, 1, 0, "answered", 0))
         self.assertEqual(values["usb.last_end"], "ejected")
         machine.run(until_ms=machine.milliseconds() + QUIET_AFTER_MS)
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 4)
         self.assertEqual(machine.usb_log[-1][1], "soft disconnect")
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
@@ -544,7 +544,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         machine.vbus = False
         machine.run(until_ms=machine.milliseconds() + RECONNECT_WAIT_MS + RECONNECT_OFF_MS + 2000)
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assertEqual(machine.reached["usb_session_storage_changed"], 1)
         self.assertEqual(machine.usb_log[-1][1], "soft disconnect")
         values = self.read_report(session)["values"]
@@ -554,7 +554,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(values["script.state"], "finished")
         self.assertEqual(values["power.usb_powered"], 0)
         machine.run(until_ms=machine.milliseconds() + QUIET_AFTER_MS)
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 

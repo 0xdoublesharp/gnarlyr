@@ -91,7 +91,7 @@ bool usb_vbus_present(void);
 void usb_power_up(void);
 void usb_power_down(void);
 void usb_silence_audio(void);
-bool usb_host_reset_pending(void);
+bool usb_hang_up_on_host(void);
 bool usb_connect(UsbLink *link);
 bool usb_flush_fifos(void);
 UsbProbe usb_probe(void);

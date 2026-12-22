@@ -59,7 +59,7 @@ CORE_SEAM bool usb_session_listen(bool storage)
 
 bool usb_session_host_seen(void)
 {
-    bool seen = usb_host_reset_pending();
+    bool seen = usb_hang_up_on_host();
     charging_host |= seen;
     return seen;
 }

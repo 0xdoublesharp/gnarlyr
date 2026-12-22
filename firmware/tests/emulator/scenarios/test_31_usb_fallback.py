@@ -14,6 +14,7 @@ RESET_COUNT = 6
 RESET_GAP_MS = 100
 SERVING_LIMIT_MS = 6000
 SETTLE_MS = 1500
+HANG_UP_MS = 50
 FALLBACK_MS = 10000
 
 
@@ -51,11 +52,14 @@ class PlayerImageTest(PlayerImageHarness):
             connected()
 
         machine.usb_connected = record_readiness
-        session.run_to_first_frame()
+        session.run_to_home_screen()
         host = UsbAudioHost(machine)
         machine.vbus = True
         self.assertEqual(self.serving(machine, 1), "condition met")
         self.assertEqual(ready, [0, 1])
+        (reset_ms, seen), (hung_up_ms, hung_up) = machine.usb_log[1:3]
+        self.assertEqual((seen, hung_up), ("pull-up on, host resets the bus", "soft disconnect"))
+        self.assertLess(hung_up_ms - reset_ms, HANG_UP_MS)
         host.setup(0x80, 6, 0x0100, length=64)
         machine.run(until_ms=machine.milliseconds() + SETTLE_MS)
         self.assertEqual(len(host.responses), 1)
