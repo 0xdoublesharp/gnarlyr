@@ -43,6 +43,33 @@ CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
     frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
 }
 
+void app_draw_usb_tile(const AppUsbStatus *status, Canvas *tile)
+{
+    UsbStatusFrame frame = {.status = status, .battery = hal_power_battery()};
+    draw_usb_status(&frame, tile);
+}
+
+static void copy_tile(void *context, Canvas *canvas)
+{
+    const Canvas *tile = context;
+    Rect area = canvas->bounds;
+    Color *to = canvas->pixels;
+    for (int y = area.y; y < area.y + area.height; y++) {
+        const Color *from =
+            tile->pixels + (y - tile->bounds.y) * tile->bounds.width - tile->bounds.x;
+        for (int x = area.x; x < area.x + area.width; x++) {
+            *to++ = from[x];
+        }
+    }
+}
+
+void app_show_usb_tile(Canvas *tile, Rect area)
+{
+    app_render_area(area, (FrameDrawer){.draw = copy_tile, .context = tile});
+    frame_diff_mask(&app.frame_diff, area);
+    frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
+}
+
 uint8_t app_usb_brightness(void)
 {
     return app.settings.settings.brightness;

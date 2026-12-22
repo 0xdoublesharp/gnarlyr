@@ -6,6 +6,7 @@
 #include "core/frame_stats.h"
 #include "core/standby.h"
 #include "core/strings.h"
+#include "gfx/canvas.h"
 #include "gfx/rect.h"
 #include "hal/power.h"
 #include "settings/usb_audio.h"
@@ -65,6 +66,8 @@ void app_show_progress(const char *title, const char *message);
 void app_show_notice(const char *title, const char *message);
 void app_show_usb_status(AppUsbStatus status);
 void app_show_usb_area(AppUsbStatus status, Rect area);
+void app_draw_usb_tile(const AppUsbStatus *status, Canvas *tile);
+void app_show_usb_tile(Canvas *tile, Rect area);
 const struct Theme *app_theme(void);
 void app_set_usb_renderer(AppUsbRenderer renderer);
 bool app_usb_battery_changed(const HalBattery *before, const HalBattery *after);

@@ -13,7 +13,9 @@ enum {
     PLAYING_STORED_PIXELS = 5 * COVER_LARGE_SIZE,
     PLAYING_NEON_PIXELS = 1024,
     SCOPE_TRAILS = 3,
-    SCOPE_POINTS = 250
+    SCOPE_POINTS = 250,
+    SCOPE_GROUP = 8,
+    SCOPE_GROUPS = (SCOPE_POINTS + SCOPE_GROUP - 1) / SCOPE_GROUP
 };
 
 typedef enum PlayingWorkOwner {
@@ -51,6 +53,7 @@ typedef struct MeterState {
 
 typedef struct ScopeTrails {
     uint8_t points[SCOPE_TRAILS][SCOPE_POINTS][2];
+    uint8_t reach[SCOPE_TRAILS][SCOPE_GROUPS][2];
     uint8_t counts[SCOPE_TRAILS];
     uint8_t head;
     uint32_t level;

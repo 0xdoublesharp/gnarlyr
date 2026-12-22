@@ -31,9 +31,9 @@ KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 NEO_START_SETTLED_MS = 20000
 KEY_BACK = 500
-OVERVIEW_COLUMN_X = 170
-OVERVIEW_ROWS_MIN_Y = 65
-MAX_OVERVIEW_ROW_BANDS = 240
+OVERVIEW_COLUMN_X = 280
+OVERVIEW_ROWS_MIN_Y = 40
+MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
 HIGH_GAIN_STEPS = 3
@@ -74,16 +74,17 @@ class PlayerImageTest(PlayerImageHarness):
         host.vary_levels = True
         host.enumerate()
         self.serviced = machine.trace("usb_audio_hid_tick")
-        self.meter_draws = machine.trace("app_show_usb_area")
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R3
+        self.meter_draws = machine.trace("app_render_area")
+        from unicorn.arm_const import UC_ARM_REG_LR
         self.scene_updates = []
+        stage = machine.overlays[0].symbols["dac_stage"]
         def scene_updated():
-            pointer = machine.reg(UC_ARM_REG_R3)
-            if machine.reg(UC_ARM_REG_R0) == 2 and pointer:
+            pointer, = struct.unpack("<I", machine.read_memory(stage, 4))
+            if pointer:
                 fields = dac_fields(machine.read_memory(pointer, SCENE_BYTES), rate)
                 if fields is not None:
                     self.scene_updates.append(fields)
-        machine.hook_symbol("app_show_usb_area", scene_updated)
+        machine.hook_symbol("app_render_area", scene_updated)
         completed = set()
         self.write_complete = True
         self.sink_instructions = 0
@@ -381,7 +382,7 @@ class PlayerImageTest(PlayerImageHarness):
             machine.add_address_hook(address, drawn)
 
         machine.hook_symbol(symbol, applied)
-        machine.hook_symbol("usb_screen_show_in_bands", drawing)
+        machine.hook_symbol("usb_dac_stage_show", drawing)
         return redraw
 
     def assert_volume_redraw(self, machine, redraw):
@@ -391,7 +392,9 @@ class PlayerImageTest(PlayerImageHarness):
         return len(redraw[0])
 
     def watch_overview(self, machine):
-        from unicorn.arm_const import UC_ARM_REG_SP
+        from unicorn.arm_const import (
+            UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+        registers = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
         bands = []
         last_poll_us = None
         self.max_poll_gap_us = 0
@@ -404,29 +407,29 @@ class PlayerImageTest(PlayerImageHarness):
             last_poll_us = now
 
         def record_band():
-            stack = machine.reg(UC_ARM_REG_SP)
-            bands.append(struct.unpack("<4i", machine.read_memory(stack, 16)))
+            bands.append(tuple(struct.unpack("<i", struct.pack("<I", machine.reg(register)))[0]
+                               for register in registers))
 
         machine.hook_symbol("usb_poll", record_poll)
-        machine.hook_symbol("app_show_usb_area", record_band)
+        machine.hook_symbol("app_render_area", record_band)
         return bands
 
     def assert_overview_rows(self, bands):
         self.assertGreater(len(bands), 0)
         self.assertLessEqual(len(bands), MAX_OVERVIEW_ROW_BANDS)
-        self.assertTrue(all(x >= OVERVIEW_COLUMN_X and y >= OVERVIEW_ROWS_MIN_Y
-                            for x, y, _, _ in bands), min(bands))
+        self.assertTrue(all(band[1] >= OVERVIEW_ROWS_MIN_Y for band in bands), min(bands))
 
     def assert_overview_refresh(self, machine, bands):
-        start = machine.milliseconds()
-        self.assertEqual(machine.run(until_ms=start + 1100), "time limit")
-        meter = [band for band in bands if band[0] < OVERVIEW_COLUMN_X]
-        rows = [band for band in bands if band[0] >= OVERVIEW_COLUMN_X]
+        machine.run(until_ms=machine.milliseconds() + 100)
+        bands.clear()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
+        meter = [band for band in bands if band[0] >= OVERVIEW_COLUMN_X]
+        rows = [band for band in bands if band[0] < OVERVIEW_COLUMN_X]
         self.assertGreater(len(meter), 0)
         widest = max(band[2] for band in meter)
         self.assertLessEqual(widest, MAX_METER_BAND_WIDTH)
-        self.assert_overview_rows(rows)
-        print(f"\n[USB DAC Overview] widest meter band {widest} px, refresh {len(rows)} bands")
+        self.assertEqual(rows, [])
+        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(meter)} bands")
 
     def assert_player_volume_redraw(self, machine, bands):
         redraw = self.watch_volume_redraw(machine, "hal_audio_set_volume", bands)
@@ -444,9 +447,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_overview_refresh(machine, bands)
         self.assert_player_volume_redraw(machine, bands)
         self.assert_stream_clean(audio, host)
-        redraw = self.watch_volume_redraw(machine, "board_audio_set_attenuation", bands)
+        attenuated = machine.trace("board_audio_set_attenuation")
         host.setup(0x21, 1, 0x0200, 0x0200, 2, struct.pack("<h", -2560))
-        self.assert_volume_redraw(machine, redraw)
+        self.assertEqual(machine.run(until=lambda: bool(attenuated),
+                                     until_ms=machine.milliseconds() + 1000), "condition met")
+        self.assert_overview_refresh(machine, bands)
         self.assert_stream_clean(audio, host)
         self.assertTrue(audio.running)
         self.assertEqual(audio.started_us, started)

@@ -8,6 +8,7 @@
 #include "screens/meter_now_playing.h"
 #include "screens/playing_work.h"
 #include "screens/scope_now_playing.h"
+#include "screens/scope_trace.h"
 #include "ui/toast.h"
 
 enum {
@@ -115,7 +116,7 @@ static Color phosphor_of(void)
 static ScopeTrails captured(uint32_t first, uint32_t count, uint32_t rate)
 {
     ScopeTrails trails = {0};
-    scope_now_playing_capture(&trails, FACE, buffer_at(first, count, rate));
+    scope_trace_capture(&trails, FACE, buffer_at(first, count, rate));
     return trails;
 }
 
@@ -155,7 +156,7 @@ static void left_runs_across_and_right_runs_up(void)
 static int reach_after(ScopeTrails *trails, int32_t level)
 {
     fill_ring(level, 0);
-    scope_now_playing_capture(trails, FACE, buffer_at(0, RING_FRAMES, 44100));
+    scope_trace_capture(trails, FACE, buffer_at(0, RING_FRAMES, 44100));
     return point_of(trails, 0).x - FACE_WIDTH / 2;
 }
 
@@ -225,12 +226,12 @@ static void an_empty_tap_fades_the_trails_until_the_scope_settles(void)
     ScopeTrails *trails = &playing_work_styles()->neon.scope;
     *trails = (ScopeTrails){0};
     CHECK(scope_now_playing_settled());
-    scope_now_playing_capture(trails, FACE, buffer_at(0, RING_FRAMES, 44100));
+    scope_trace_capture(trails, FACE, buffer_at(0, RING_FRAMES, 44100));
     for (int step = 0; step < SCOPE_TRAILS - 1; step++) {
-        scope_now_playing_capture(trails, FACE, (AudioVisualBuffer){0});
+        scope_trace_capture(trails, FACE, (AudioVisualBuffer){0});
         CHECK(!scope_now_playing_settled());
     }
-    scope_now_playing_capture(trails, FACE, (AudioVisualBuffer){0});
+    scope_trace_capture(trails, FACE, (AudioVisualBuffer){0});
     CHECK(scope_now_playing_settled());
 }
 

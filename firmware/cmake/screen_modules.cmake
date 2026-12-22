@@ -218,7 +218,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/cover_tint.c
     src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
+    src/app/screens/meter_ballistics.c
     src/app/screens/scope_now_playing.c
+    src/app/screens/scope_trace.c
     src/app/screens/discman_now_playing.c
     src/app/disc_playback_view.c
     src/app/screens/sunset_scene.c

@@ -979,13 +979,12 @@ class Machine:
         if name in self.symbols:
             self.add_address_hook(self.symbols[name], callback)
             return
-        overlay = next((item for item in self.overlays if name in item.symbols), None)
-        if overlay is None:
-            if optional:
-                return
+        overlays = [item for item in self.overlays if name in item.symbols]
+        if not overlays and not optional:
             raise KeyError(f"{name} is not in the image: mark it CORE_SEAM so the emulator can reach it")
-        self.add_address_hook(overlay.symbols[name],
-                              lambda: callback() if overlay.loaded(self) else None)
+        for overlay in overlays:
+            self.add_address_hook(overlay.symbols[name],
+                                  lambda overlay=overlay: callback() if overlay.loaded(self) else None)
 
     def stub_symbol(self, name, handler):
         hdr = self._native_header

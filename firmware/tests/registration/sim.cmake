@@ -2,6 +2,8 @@ if(ECHO_BUILD_SIM)
     target_link_libraries(test_usb_screen PRIVATE player_sim_glyphs)
     target_compile_definitions(test_usb_screen PRIVATE ECHO_TEST_GLYPHS
         ECHO_GLYPH_PACK_DIRECTORY="${PROJECT_SOURCE_DIR}/src/fonts/packs")
+    target_link_libraries(test_usb_dac_looks PRIVATE player_sim_glyphs)
+    target_compile_definitions(test_usb_dac_looks PRIVATE ECHO_TEST_GLYPHS)
     target_link_libraries(test_now_playing_screen PRIVATE player_sim_glyphs)
     target_compile_definitions(test_now_playing_screen PRIVATE ECHO_TEST_GLYPHS)
     target_link_libraries(test_wire_boot PRIVATE player_sim_glyphs)
