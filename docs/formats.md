@@ -28,7 +28,7 @@ Binary layouts shared by the firmware, host tools, and Gnarlyr Companion. Every 
 | 24 | Text size | `0–2` |
 | 25 | Reserved (written `0`, ignored on read) | |
 | 26 | Orientation | `0–3` (landscape, portrait, portrait flipped, landscape flipped) |
-| 27 | Theme | `0–4` |
+| 27 | Theme | `0–6` (`0` Graphite, `1` Neon Noir, `2` Sunset, `3` Sea Glass, `4` Classic, `5` Instrument, `6` Sleeve, the default) |
 | 28–37 | Ten graphic EQ gains, half-decibels + 20 | `0–40` |
 | 38–53 | Extension block `E0–E15` (below) | |
 | 54–57 | FNV-1a of bytes `0–53` | |
@@ -64,7 +64,7 @@ Second block (`F0–F15`):
 | `F14` | Home Shuffle item (item 10): bits 0–3 position stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
 | `F15` | Reserved (`0`) |
 
-Files shorter than 78 bytes, with mismatched magic/version/checksums, or out-of-range fields are refused. Design notes: [architecture.md](../firmware/docs/architecture.md).
+Files shorter than 78 bytes or with mismatched magic/version/checksums are refused. A field that is out of range takes its default, and the other fields are kept. Design notes: [architecture.md](../firmware/docs/architecture.md).
 
 ## Language packs: `/.gnarlyr/lang/<code>.pack` and the image
 
@@ -84,7 +84,7 @@ External packs live in `/.gnarlyr/lang/` on internal storage.
 | 58–59 | Flags: bit 0 set when text requires `extra.font`, bit 1 set for right-to-left (RTL) languages; other bits zero |
 | 60… | 16-byte rows per segment: module (`u16`, `0` = resident), string count (`u16`), offset (`u32`), size (`u32`), segment FNV-1a (`u32`) |
 
-Segments follow the index in order: a `u16` offset table followed by NUL-terminated UTF-8 strings. The 4-byte-aligned resident segment plus the largest module segment must fit 18,432 bytes. All `{n}` placeholders must be preserved and every character must exist in built-in fonts or `firmware/assets/fonts/recipe.json`. Firmware images embed built-in packs behind a `DSLT` table (`u32` count, then `u32` offset and `u32` length per pack). See [language-packs.md](language-packs.md) and [architecture.md](../firmware/docs/architecture.md#generated-code--language-pack-pipeline).
+Segments follow the index in order: a `u16` offset table followed by NUL-terminated UTF-8 strings. Strings with the same text share one offset, and every offset is where a string begins. The 4-byte-aligned resident segment plus the largest module segment must fit 18,432 bytes. All `{n}` placeholders must be preserved and every character must exist in built-in fonts or `firmware/assets/fonts/recipe.json`. Firmware images embed built-in packs behind a `DSLT` table (`u32` count, then `u32` offset and `u32` length per pack). See [language-packs.md](language-packs.md) and [architecture.md](../firmware/docs/architecture.md#generated-code--language-pack-pipeline).
 
 ## Built-in language descriptor
 

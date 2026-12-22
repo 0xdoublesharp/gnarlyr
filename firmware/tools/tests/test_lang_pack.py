@@ -174,6 +174,12 @@ class PackTest(unittest.TestCase):
         self.assertEqual(["English", "Hello", "{0} of {1} songs"], strings_of(pack))
         self.assertEqual(0, pack[-1])
 
+    def test_a_text_that_repeats_is_stored_once_and_read_at_every_place(self):
+        block = lang_pack.text_block(["Off", "On", "Off", "n"])
+        self.assertEqual(struct.pack("<4H", 0, 4, 0, 7) + b"Off\0On\0n\0", block)
+        self.assertEqual({"A": "Off", "B": "On", "C": "Off", "D": "n"},
+                         lang_pack.block_texts(block, ["A", "B", "C", "D"]))
+
     def test_each_segment_is_its_own_offset_table_and_strings_after_the_index(self):
         pack = lang_pack.build_pack("en", CATALOGUE, {}, SEGMENTED)
         info = lang_pack.pack_info(pack)
@@ -524,6 +530,14 @@ class RealCatalogueTest(unittest.TestCase):
         order = lang_pack.ordered_names(lang_pack.string_segments(catalogue))
         self.assertEqual([english[name] for name in order], strings_of(pack))
         self.assertEqual("en", lang_pack.pack_code(pack))
+
+    def test_every_shipped_language_fits_the_memory_the_player_gives_a_pack(self):
+        codes = sorted(path.stem for path in lang_pack.LANGUAGES.glob("*.txt"))
+        self.assertGreater(len(codes), 20)
+        for code in codes:
+            with self.subTest(code=code):
+                pack = lang_pack.language_pack(code, layout=lang_pack.LAYOUT_HEADER)
+                self.assertLessEqual(lang_pack.pack_info(pack)["memory"], lang_pack.PACK_LIMIT)
 
     def test_no_english_text_holds_a_product_name(self):
         import identity

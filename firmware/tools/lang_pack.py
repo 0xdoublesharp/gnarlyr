@@ -355,15 +355,18 @@ def pack_texts(code, catalogue, translations):
 
 
 def text_block(texts):
-    """A 16-bit offset per string, then the zero-terminated strings."""
+    """A 16-bit offset per string, then the zero-terminated strings, each stored once.
+
+    The website and the Companion only accept offsets where a string begins."""
     body = bytearray()
-    offsets = []
+    places = {}
     for text in texts:
-        offsets.append(len(body))
-        body += text.encode("utf-8") + b"\0"
+        if text not in places:
+            places[text] = len(body)
+            body += text.encode("utf-8") + b"\0"
     if len(body) > 0x10000:
         raise PackError("the strings are too long for 16-bit offsets")
-    return b"".join(struct.pack("<H", offset) for offset in offsets) + bytes(body)
+    return b"".join(struct.pack("<H", places[text]) for text in texts) + bytes(body)
 
 
 def sealed(pack, end):
