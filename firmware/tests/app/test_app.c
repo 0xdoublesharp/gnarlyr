@@ -4804,6 +4804,29 @@ static void the_play_chord_is_refused_while_locked(void)
     hold_play_and_power();
 }
 
+static void track_actions_on_now_playing_skip_to_the_next_song_and_back(void)
+{
+    play_on_now_playing();
+    const char *paths[] = {SHOOT_TO_THRILL_PATH, HELLS_BELLS_PATH};
+    const char *rows[] = {"Next track", "Previous track"};
+    for (int skip = 0; skip < 2; skip++) {
+        hold(KEY_PLAY);
+        CHECK(!title_is("Now Playing"));
+        const MenuItem *items = app.screens.browse.song_actions.menu.config.items;
+        int row = skip + BOARD_INPUT_HAS_WHEEL;
+        CHECK(strcmp(rows[skip], items[row].label) == 0);
+        wait_ms(3000);
+        for (int step_count = 0; step_count < row; step_count++) {
+            tap(KEY_VOLUME_UP);
+        }
+        tap(KEY_PLAY);
+        CHECK(title_is("Now Playing"));
+        CHECK(app_toast_text() != NULL);
+        CHECK(playing_path_is(paths[skip]));
+        settle();
+    }
+}
+
 static void holding_play_opens_track_actions_and_back_restores_volume_keys(void)
 {
     play_on_now_playing();
@@ -12602,6 +12625,7 @@ int main(void)
         TEST_CASE(volume_keys_alone_change_the_volume_without_skipping),
         TEST_CASE(both_chords_work_the_same_with_the_screen_off),
         TEST_CASE(the_play_chord_is_refused_while_locked),
+        TEST_CASE(track_actions_on_now_playing_skip_to_the_next_song_and_back),
         TEST_CASE(holding_play_opens_track_actions_and_back_restores_volume_keys),
         TEST_CASE(play_held_long_still_skips_once_for_each_volume_press),
         TEST_CASE(play_and_volume_together_do_not_skip_in_lists),
