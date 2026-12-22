@@ -28,6 +28,7 @@ USB_DAC_RING_FRAMES = 4096
 KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
+NEO_START_SETTLED_MS = 20000
 KEY_BACK = 500
 OVERVIEW_COLUMN_X = 170
 OVERVIEW_ROWS_MIN_Y = 65
@@ -94,6 +95,8 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.add_address_hook(address, leave_packet)
         machine.hook_symbol("usb_audio_sink_write", enter_packet)
         session.run_to_home_screen()
+        if machine.board.has_wheel:
+            machine.run(until_ms=NEO_START_SETTLED_MS)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),

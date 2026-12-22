@@ -17,7 +17,7 @@ from identity import IDENTITY
 from . import emmc
 from .audio import AudioPath
 from .scan_profile import Profiler
-from .session import Session
+from .session import Session, home_shown
 
 KEYS = {"play": 250, "back": 500, "previous": 35, "next": 100}
 KEY_HOLD_MS = 150

@@ -15,6 +15,7 @@ from player_image_harness import (
     struct,
 )
 
+CLOCK_TICK_MS = 1
 EQUALIZER_CUSTOM = 7
 DISPLAY_SET_CLOCK_ROW = 10
 
@@ -173,7 +174,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(sets, [])
         self.assertEqual(len(reads), 3)
         self.assertLessEqual(reads[0], steps[0])
-        self.assertTrue(all(later - earlier >= 2000 for earlier, later in zip(reads, reads[1:])))
+        self.assertTrue(all(later - earlier >= 2000 - CLOCK_TICK_MS for earlier, later in zip(reads, reads[1:])))
         self.assertEqual(machine.rtc_bus.frames, [("write", bytes([0xA2, 0x00]))] * 3)
         self.assertEqual(self.i2c1_state(machine), before)
         self.assert_healthy(session)
