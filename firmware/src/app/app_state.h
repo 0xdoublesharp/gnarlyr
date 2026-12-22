@@ -140,6 +140,8 @@ typedef struct AppState {
     bool wheel_quick;
     WheelTurn wheel_turn;
     uint32_t turned_ms;
+    bool wheel_unlocked;
+    uint32_t unlocked_ms;
 #endif
     bool render_urgent;
     bool render_wanted;

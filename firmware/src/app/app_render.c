@@ -800,7 +800,7 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
         app.pacer.fast_frames = 0;
     }
 #if BOARD_INPUT_HAS_WHEEL
-    if (app.dial_direction != 0 &&
+    if (app.dial_direction != 0 && !app.wheel_unlocked &&
         (app.settings.settings.hide_wheel_feedback || deadline_elapsed(now_ms, app.dial_ms, 650))) {
         app.dial_direction = 0;
         app.render_wanted = true;

@@ -207,6 +207,9 @@ void mixtape_ui_refresh(MixtapeUi *ui)
 static void enter_mode(MixtapeUi *ui, uint8_t mode)
 {
     ui->mode = mode;
+#if BOARD_INPUT_HAS_WHEEL
+    ui->screen.typing = mode == MIXTAPE_NAME;
+#endif
     ui->screen.title = mode == MIXTAPE_FORMAT                           ? i18n_text(STR_MIX_FORMAT)
                        : (mode == MIXTAPE_LIST || mode == MIXTAPE_PICK) ? i18n_text(STR_MIXTAPES)
                        : mode == MIXTAPE_NAME             ? i18n_text(STR_MIXTAPE_NAME)

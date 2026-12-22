@@ -519,11 +519,13 @@ enum {
 static int draw_back(const UsbPainter *painter, Rect area)
 {
     const Theme *theme = painter->theme;
-    const char *text = i18n_text(STR_CHIP_BACK);
+    const UsbScene *scene = painter->scene;
+    const char *text =
+        i18n_text(scene->double_back && !scene->back_focused ? STR_CHIP_BACK_TWICE : STR_CHIP_BACK);
     Rect item = {0, area.y, BACK_TEXT_X + text_width(theme->fonts.small, text) + BACK_ARROW,
                  area.height};
     Color ink = theme->colors.header_text;
-    if (painter->scene->back_focused) {
+    if (scene->back_focused) {
         ink = theme->colors.selection_text;
         canvas_fill_rect(painter->canvas, item, theme_selection_fill(theme));
         canvas_fill_rect(painter->canvas, (Rect){0, item.y, BACK_BAR, item.height},
@@ -550,7 +552,9 @@ static void draw_name(const UsbPainter *painter, Rect area, const char *title)
         int step = draw_back(painter, area);
         area.x += step;
         area.width -= step;
-        usb_screen_text(painter, area, style, title);
+        if (text_width(style.font, title) <= area.width) {
+            usb_screen_text(painter, area, style, title);
+        }
         return;
     }
 #endif

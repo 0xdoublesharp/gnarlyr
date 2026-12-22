@@ -1275,9 +1275,7 @@ static ScreenAction open_clock(void *context)
 {
     SettingsScreens *screens = context;
     screens->choice_preview = STRING_COUNT;
-    SetClockConfig config = {screens->theme, &screens->context.store->settings,
-                             screens->context.toast};
-    return screen_action_push(set_clock_screen_init(&screens->clock, config));
+    return screen_action_push(screens->context.set_clock);
 }
 
 static const char *clock_summary(const void *context)

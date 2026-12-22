@@ -31,6 +31,7 @@
 #include "screens/moments_screen.h"
 #include "screens/now_playing_screen.h"
 #include "screens/quick_settings_screen.h"
+#include "screens/set_clock_screen.h"
 #include "screens/smart_list_screen.h"
 #include "screens/up_next_screen.h"
 #include "settings/settings.h"
@@ -149,6 +150,7 @@ typedef struct ViewsModuleScreens {
 
 typedef struct FormatModuleScreens {
     CardFormatScreen card;
+    SetClockScreen set_clock;
     LyricsScreen lyrics;
 #ifdef ECHO_DEBUG_LOOP
     KeyTestScreen key_test;

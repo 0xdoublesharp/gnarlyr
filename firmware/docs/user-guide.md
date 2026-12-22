@@ -229,7 +229,9 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Control | Action |
 |---|---|
-| **Rotate wheel** | Scroll lists, adjust volume on Now Playing, or change the page in USB storage and USB DAC (two clicks) |
+| **Rotate wheel** | Scroll lists, or change the page in USB storage and USB DAC (two clicks) |
+| **Hold Center and turn** | Scrub through the song on Now Playing. The wheel is locked there until you do this, and locks again after 5 seconds of rest |
+| **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions or USB DAC settings |
 | **Side Vol+ / Vol−** | Volume everywhere, including menus; hold to repeat |
 | **Back in the header** | Turn up one click from the first row, then press Center |
@@ -241,9 +243,9 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 The DAP Neo starts in portrait with the wheel below the screen. Change it in **Settings → Display & text → Orientation**.
 
-One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
+One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, change what the wheel, the turn shortcuts and a double-click of Center do on Now Playing, and switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
 
-Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
+A side key or **Center** lights a dark screen and still does its job; turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 
 ## Quick Settings
 
@@ -469,7 +471,7 @@ Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to 
 
 ## Themes
 
-Choose **Graphite**, **Neon Noir** (default), **Sunset**, **Sea Glass**, **Classic**, or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
+Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **Instrument** (default), or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
 
 - **Install a pack:** Copy `.gtheme` files into `.gnarlyr/themes/` on your microSD card (or internal storage if no card is inserted) and eject. Packs can style palettes, Cassette labels, VU meters, and Spectrum stages.
 - **Safety & power:** Missing or damaged active packs fall back cleanly to the built-in default. Indexed photo backgrounds on Now Playing use slightly more battery while the screen is on.
@@ -479,8 +481,9 @@ Choose **Graphite**, **Neon Noir** (default), **Sunset**, **Sea Glass**, **Class
 
 **Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
 
-- **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, wheel chords are fixed.
+- **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
 - **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), and **Off**. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mixtape, Shuffle, or Sleep timer from any screen.
+- **Buttons wake screen:** `On` lights a dark screen when you press any button, and the button still does its job. The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
 - **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). **Play + Power** locks/unlocks buttons. **Reset buttons** restores all defaults.
 
 ### Inline headset remotes

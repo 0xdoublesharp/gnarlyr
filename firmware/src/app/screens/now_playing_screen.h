@@ -52,6 +52,10 @@ enum {
     NOW_PLAYING_SCRUB_MAX_MS_PER_S = 60000,
     NOW_PLAYING_SCRUB_FAST_MAX_MS_PER_S = 600000,
     NOW_PLAYING_SCRUB_FAST_AFTER_MS = 1500,
+    NOW_PLAYING_TURN_DIVISOR = 60,
+    NOW_PLAYING_TURN_MIN_MS = 3000,
+    NOW_PLAYING_TURN_MAX_MS = 30000,
+    NOW_PLAYING_TURN_REST_MS = 500,
     NOW_PLAYING_SEEK_COMMANDS = NOW_PLAYING_SEEK_BACK_HELD - NOW_PLAYING_SEEK_FORWARD + 1,
     NOW_PLAYING_VOLUME_FEEDBACK_MS = 2500,
     NOW_PLAYING_BADGE_MS = 700,
@@ -84,6 +88,9 @@ typedef struct NowPlayingScrub {
     bool back;
     bool releasing;
     bool cable;
+#if BOARD_INPUT_HAS_WHEEL
+    bool wheel;
+#endif
 } NowPlayingScrub;
 
 typedef struct NowPlayingConfig {
@@ -149,6 +156,9 @@ uint32_t now_playing_scrub_preview(const NowPlayingScrub *scrub, uint32_t now_ms
 uint32_t now_playing_scrub_target(uint32_t position_ms, uint32_t duration_ms, int32_t delta_ms);
 bool now_playing_scrub_status(NowPlayingScreen *now_playing, PlayerStatus *status, uint32_t now_ms);
 void now_playing_scrub_commit(NowPlayingScreen *now_playing);
+#if BOARD_INPUT_HAS_WHEEL
+void now_playing_scrub_turn(NowPlayingScreen *now_playing, int direction, uint32_t now_ms);
+#endif
 const char *now_playing_codec_name(HalAudioCodec codec);
 void now_playing_stream_text(HalAudioFormat format, char *buffer, size_t capacity);
 void now_playing_format_text(const PlayerStatus *status, char *buffer, size_t capacity,

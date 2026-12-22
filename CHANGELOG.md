@@ -24,6 +24,9 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Choose a player in the [install guide](https://gnarlyr.com/install.html#choose-player) to see the right firmware, controls and recovery options. The alpha includes separate first-install and update files for both MINI editions and the DAP Neo. [Share your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - Browse large folders with fewer card reads. Cover Flow refreshes after a background artwork scan, and charging saves your listening position before releasing audio.
 - On the DAP Neo's USB DAC screen the side keys change the volume and the wheel moves between the levels, stats and settings. **‹ Back** sits at the top left, and Center plays or pauses the computer.
+- On the DAP Neo, double-click Center to go back from anywhere, including the middle of a long Cover Flow. The header shows **‹ Back ×2** as a reminder, and the scrollable Back item stays.
+- On the DAP Neo's Now Playing screen the side keys change the volume and the wheel is locked against pocket turns. Hold Center and turn to scrub through the song.
+- **Settings → Buttons** on the DAP Neo can now change the wheel, the turn shortcuts and the double-click. **Buttons wake screen** lights a dark screen with any button; it is on by default on the DAP Neo and available on every player.
 - After an update or a backup restore, a turning figure shows the player is still saving or restoring your settings.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 

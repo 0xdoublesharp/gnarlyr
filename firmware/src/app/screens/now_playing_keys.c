@@ -111,6 +111,30 @@ void now_playing_scrub_commit(NowPlayingScreen *now_playing)
     }
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+void now_playing_scrub_turn(NowPlayingScreen *now_playing, int direction, uint32_t now_ms)
+{
+    NowPlayingScrub *scrub = &now_playing->scrub;
+    PlayerStatus status;
+    if (!scrub->active || !scrub->wheel) {
+        if (!now_playing_scrub_status(now_playing, &status, now_ms)) {
+            return;
+        }
+        *scrub = (NowPlayingScrub){.base_ms = status.position_ms,
+                                   .target_ms = status.position_ms,
+                                   .duration_ms = status.duration_ms,
+                                   .token = player_token(now_playing->config.player),
+                                   .active = true,
+                                   .wheel = true};
+    }
+    uint32_t step = clamp_ms(scrub->duration_ms / NOW_PLAYING_TURN_DIVISOR, NOW_PLAYING_TURN_MIN_MS,
+                             NOW_PLAYING_TURN_MAX_MS);
+    scrub->target_ms =
+        now_playing_scrub_target(scrub->target_ms, scrub->duration_ms, direction * (int32_t)step);
+    scrub->release_ms = now_ms;
+}
+#endif
+
 void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand command,
                                 uint32_t now_ms)
 {

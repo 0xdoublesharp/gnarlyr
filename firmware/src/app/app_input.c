@@ -92,10 +92,44 @@ static Key scrub_key(const NowPlayingScrub *scrub)
     return scrub->back ? KEY_VOLUME_DOWN : KEY_VOLUME_UP;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void commit_turn(void)
+{
+    NowPlayingScreen *now_playing = &app.screens.now_playing;
+    now_playing->scrub.shown_ms = now_playing->scrub.target_ms;
+    now_playing_scrub_commit(now_playing);
+}
+
+static bool follow_turned_scrub(uint32_t now_ms)
+{
+    NowPlayingScrub *scrub = &app.screens.now_playing.scrub;
+    bool shown = app.display_on && app_top_screen() == &app.screens.now_playing.screen;
+    app.wheel_unlocked =
+        app.wheel_unlocked && shown && !deadline_elapsed(now_ms, app.unlocked_ms, WHEEL_UNLOCK_MS);
+    if (!scrub->active || !scrub->wheel) {
+        return false;
+    }
+    scrub->active = shown && !app.saying_goodbye;
+    if (scrub->active && deadline_elapsed(now_ms, scrub->release_ms, NOW_PLAYING_TURN_REST_MS)) {
+        commit_turn();
+    }
+    return true;
+}
+#endif
+
 static bool scrub_swallows(Key key, bool pressed, uint32_t time_ms)
 {
     NowPlayingScreen *now_playing = &app.screens.now_playing;
     NowPlayingScrub *scrub = &now_playing->scrub;
+#if BOARD_INPUT_HAS_WHEEL
+    if (scrub->active && scrub->wheel) {
+        if (pressed && key == KEY_PLAY) {
+            commit_turn();
+            app.scrub_swallow = true;
+        }
+        return app.scrub_swallow && pressed && key != KEY_POWER;
+    }
+#endif
     if (scrub->active && pressed) {
         if (key == KEY_POWER) {
             scrub->active = false;
@@ -153,6 +187,11 @@ void app_follow_scrub(uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = &app.screens.now_playing;
     NowPlayingScrub *scrub = &now_playing->scrub;
+#if BOARD_INPUT_HAS_WHEEL
+    if (follow_turned_scrub(now_ms)) {
+        return;
+    }
+#endif
     if (!scrub->active && !app.scrub_swallow) {
         return;
     }
@@ -324,6 +363,9 @@ typedef struct WheelInput {
     KeyEvent pending;
     uint8_t remaining;
     bool origin;
+    bool tapped;
+    bool settled;
+    uint32_t tapped_ms;
 } WheelInput;
 
 static WheelInput wheel_input;
@@ -497,18 +539,12 @@ CORE_COLD static void mapped_navigation(ButtonAction action, uint32_t now_ms)
     }
 }
 
-CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
+CORE_COLD static bool run_button(ButtonAction action, KeyGesture gesture, uint32_t now_ms)
 {
-    if ((app.display_on && app_top_screen() != &app.screens.now_playing.screen) ||
-        (unsigned)event.key > KEY_MENU || (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
-        return false;
-    }
-    PlaybackButton button = (PlaybackButton)(2 * event.key + (event.gesture != KEY_GESTURE_PRESS));
-    ButtonAction action = settings_button_action(&app.settings.settings, button);
     if (action == BUTTON_ACTION_DEFAULT) {
         return false;
     }
-    if (event.gesture == KEY_GESTURE_REPEAT && action != BUTTON_ACTION_VOLUME_UP &&
+    if (gesture == KEY_GESTURE_REPEAT && action != BUTTON_ACTION_VOLUME_UP &&
         action != BUTTON_ACTION_VOLUME_DOWN && !seek_action(action)) {
         return true;
     }
@@ -524,6 +560,17 @@ CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
         mapped_navigation(action, now_ms);
     }
     return true;
+}
+
+CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
+{
+    if ((app.display_on && app_top_screen() != &app.screens.now_playing.screen) ||
+        (unsigned)event.key > KEY_MENU || (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
+        return false;
+    }
+    PlaybackButton button = (PlaybackButton)(2 * event.key + (event.gesture != KEY_GESTURE_PRESS));
+    return run_button(settings_button_action(&app.settings.settings, button), event.gesture,
+                      now_ms);
 }
 
 CORE_COLD static bool configured_menu_hold(KeyEvent event)
@@ -544,6 +591,70 @@ static bool from_wheel(void)
     return wheel_input.origin;
 }
 
+static bool playing_shown(void)
+{
+    return app.display_on && app_top_screen() == &app.screens.now_playing.screen;
+}
+
+static uint8_t wheel_button(WheelButton button)
+{
+    return app.settings.settings.wheel_buttons[button];
+}
+
+static bool tap_waits(void)
+{
+    const Screen *screen = app_top_screen();
+    uint8_t action = wheel_button(WHEEL_BUTTON_DOUBLE_CENTER);
+    if (action == BUTTON_ACTION_NONE || app.charging) {
+        return false;
+    }
+    if (!app.display_on) {
+        return action != BUTTON_ACTION_DEFAULT;
+    }
+    return screen_stack_depth(&app.stack) > 1 && app.back_side == 0 && !screen->typing &&
+           !screen->center_back;
+}
+
+static bool take_tap(KeyEvent *event, uint32_t now_ms)
+{
+    if (event->key != KEY_PLAY || event->chord != KEY_CHORD_NONE) {
+        return false;
+    }
+    bool second = wheel_input.tapped;
+    bool settled = wheel_input.settled;
+    wheel_input.tapped = false;
+    wheel_input.settled = false;
+    if (event->gesture != KEY_GESTURE_PRESS || settled || !tap_waits()) {
+        return false;
+    }
+    if (!second) {
+        wheel_input.tapped = true;
+        wheel_input.tapped_ms = now_ms;
+        return true;
+    }
+    if ((!app.display_on || playing_shown()) &&
+        run_button((ButtonAction)wheel_button(WHEEL_BUTTON_DOUBLE_CENTER), event->gesture,
+                   now_ms)) {
+        return true;
+    }
+    app.back_side = 0;
+    event->key = KEY_BACK;
+    return false;
+}
+
+static bool tap_settles(void)
+{
+    const KeyTracker *keys = &app.keys;
+    if (!wheel_input.tapped) {
+        return false;
+    }
+    if (keys->queue_length > 0) {
+        return keys->queue[keys->queue_start].key != KEY_PLAY;
+    }
+    return !keys->states[KEY_PLAY].held &&
+           deadline_elapsed(hal_clock_milliseconds(), wheel_input.tapped_ms, CENTER_DOUBLE_MS);
+}
+
 CORE_COLD static void drain_wheel(void)
 {
     wheel_input.remaining = 0;
@@ -552,9 +663,26 @@ CORE_COLD static void drain_wheel(void)
     hal_input_drop_wheel();
 }
 
+static void unlock_wheel(HalWheelEvent *wheel)
+{
+    Screen *screen = &app.screens.now_playing.screen;
+    uint8_t action = wheel_button(WHEEL_BUTTON_TURN);
+    if (wheel->held == 1u << KEY_PLAY && action == BUTTON_CHORD_DEFAULT && playing_shown() &&
+        !app.lock.locked && !app.lock.combo) {
+        key_tracker_cancel(&app.keys, KEY_PLAY);
+        app.wheel_unlocked = true;
+        app.toast.visible = false;
+        app.unlocked_ms = wheel->time_ms;
+        wheel->held = 0;
+    }
+    screen->wheel_pages = action == BUTTON_CHORD_SKIP;
+    screen->fast_list = app.wheel_unlocked || action == BUTTON_CHORD_SEEK;
+}
+
 CORE_COLD static void take_wheel(HalWheelEvent wheel)
 {
     KeyEvent event;
+    unlock_wheel(&wheel);
     if (wheel_control_event(&app, wheel, &event)) {
         key_tracker_push_wheel(&app.keys, event);
     }
@@ -571,6 +699,11 @@ bool app_next_input_event(KeyEvent *event)
         return true;
     }
     wheel_input.origin = false;
+    if (tap_settles()) {
+        wheel_input.settled = true;
+        *event = (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
+        return true;
+    }
     if (!key_tracker_next_event(&app.keys, event)) {
         return false;
     }
@@ -605,8 +738,52 @@ static bool side_volume(KeyEvent event, uint32_t now_ms)
     return true;
 }
 
+static bool chord_turn(KeyEvent *event, uint32_t now_ms)
+{
+    if (event->key > KEY_VOLUME_DOWN) {
+        WheelButton side =
+            event->key == KEY_MENU ? WHEEL_BUTTON_SIDE_RIGHT : WHEEL_BUTTON_SIDE_LEFT;
+        return run_button((ButtonAction)wheel_button(side), event->gesture, now_ms);
+    }
+    uint8_t action = wheel_button(WHEEL_BUTTON_POWER_TURN);
+    if (action != BUTTON_CHORD_DEFAULT && action != BUTTON_CHORD_SEEK) {
+        event->chord = action;
+        wheel_input.remaining = 0;
+    }
+    return false;
+}
+
+static bool turn_playing(KeyEvent *event, uint32_t now_ms)
+{
+    if (!from_wheel() || !playing_shown() || !app.player.has_track) {
+        return false;
+    }
+    if (event->key > KEY_VOLUME_DOWN || event->chord != KEY_CHORD_NONE) {
+        return chord_turn(event, now_ms);
+    }
+    uint8_t action = wheel_button(WHEEL_BUTTON_TURN);
+    if (action == BUTTON_CHORD_VOLUME) {
+        return false;
+    }
+    if (action == BUTTON_CHORD_SKIP) {
+        event->chord = KEY_CHORD_PLAY;
+        return false;
+    }
+    if (action == BUTTON_CHORD_DEFAULT && !app.wheel_unlocked) {
+        toast_show(&app.toast, i18n_text(STR_WHEEL_LOCKED_HINT), now_ms);
+    } else if (action != BUTTON_CHORD_OFF) {
+        app.unlocked_ms = now_ms;
+        now_playing_scrub_turn(&app.screens.now_playing, event->key == KEY_VOLUME_UP ? 1 : -1,
+                               now_ms);
+    }
+    return true;
+}
+
 static void dispatch_with_back(KeyEvent event, uint32_t now_ms)
 {
+    if (turn_playing(&event, now_ms)) {
+        return;
+    }
     if (!wheel_control_before(&app, &event, now_ms)) {
         return;
     }
@@ -625,6 +802,7 @@ static bool from_wheel(void)
 void app_dispatch_key_events(uint32_t now_ms)
 {
     KeyEvent event;
+    bool wakes = false;
     while (!app.powered_off && app_next_input_event(&event)) {
         hal_system_coast(false);
         app.render_urgent |=
@@ -639,6 +817,12 @@ void app_dispatch_key_events(uint32_t now_ms)
             (from_wheel() && !app.power.display_on && !app.charging)) {
             continue;
         }
+        wakes |= !app.display_on && event.key != KEY_POWER;
+#if BOARD_INPUT_HAS_WHEEL
+        if (take_tap(&event, now_ms)) {
+            continue;
+        }
+#endif
         PowerKeyOutcome outcome = power_policy_key(&app.power, event, now_ms);
         if (event.chord && !outcome.background &&
             app_top_screen() != &app.screens.now_playing.screen) {
@@ -667,5 +851,8 @@ void app_dispatch_key_events(uint32_t now_ms)
             dispatch_to_screen(event, now_ms);
 #endif
         }
+    }
+    if (wakes && app.settings.settings.buttons_wake && !app.display_on && !app.powered_off) {
+        app_wake();
     }
 }

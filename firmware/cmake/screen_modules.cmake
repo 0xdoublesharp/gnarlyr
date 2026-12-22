@@ -325,8 +325,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/screens/plug_chooser.c
     src/app/screens/plug_art.c
     src/gfx/wireframe.c
-    src/app/screens/set_clock_screen.c
-    src/app/clock_set_call.c
+    src/app/screens/set_clock_summary.c
     src/core/calendar.c
     src/app/settings_actions.c
     src/settings/settings_style.c
@@ -346,6 +345,10 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     src/library/lyrics.c
     src/library/lyrics_embed.c
     src/app/screens/card_format_screen.c
+    src/app/screens/set_clock_screen.c
+    src/app/screens/set_clock_summary.c
+    src/app/clock_set_call.c
+    src/core/calendar.c
     platform/device/board/card_format.c
     platform/device/board/card_info.c
     platform/device/board/sd_allocation.c

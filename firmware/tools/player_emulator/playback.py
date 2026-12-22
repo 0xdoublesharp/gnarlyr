@@ -8,6 +8,9 @@ NEO_VOLUME_KEYS = {"next": 25, "previous": 150}
 CHORD_STEP_MS = 150
 QUIET_MS = 300
 SETTLE_LIMIT_MS = 4000
+NEO_DOUBLE_MS = 260
+TAP_MS = 150
+NEO_TAP_MS = 50
 MUSIC_ENTRIES_BEFORE_SONGS = 7
 ALBUM_COUNT = 2
 
@@ -56,11 +59,11 @@ class Rig:
 
         machine.run(until=done)
 
-    def press(self, name, hold=150):
+    def press(self, name, hold=TAP_MS):
         start = self.machine.milliseconds()
         if self.machine.board.has_wheel:
             if name == "play":
-                end = self.machine.press_neo_select(delay_ms=20, hold_ms=hold)
+                end = self.machine.press_neo_select(delay_ms=20, hold_ms=NEO_TAP_MS if hold == TAP_MS else hold)
             elif name == "next":
                 end = self.machine.rotate_wheel(1, delay_ms=20, step_ms=5)
             elif name == "previous":
@@ -75,7 +78,7 @@ class Rig:
             else:
                 self.machine.press_key(150, delay_ms=20, hold_ms=hold)
                 end = start + 20 + hold
-            self.machine.run(until_ms=end + 50)
+            self.machine.run(until_ms=end + 50 + (NEO_DOUBLE_MS if name == "play" else 0))
             self.settle()
             return start + 20
         self.machine.press_key(KEYS[name], delay_ms=20, hold_ms=hold)

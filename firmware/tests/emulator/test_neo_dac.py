@@ -10,6 +10,7 @@ VOLUME_UP = 25
 VOLUME_DOWN = 150
 CONSUMER_PLAY = [0xCD, 0]
 HOLD_MS = 1200
+BACK_REST_MS = 4300
 
 
 class NeoDacTest(UsbAudioTest):
@@ -80,6 +81,48 @@ class NeoDacTest(UsbAudioTest):
         self.press_center(self.machine, HOLD_MS)
         self.press_center(self.machine)
         self.assertEqual(self.host.hid, CONSUMER_PLAY)
+        self.finish()
+
+    def double_center(self):
+        machine = self.machine
+        start = machine.milliseconds()
+        machine.press_neo_select(delay_ms=20, hold_ms=60)
+        machine.press_neo_select(delay_ms=160, hold_ms=60)
+        machine.run(until_ms=start + 700)
+
+    def test_double_clicking_center_closes_settings_then_leaves_the_dac(self):
+        self.start()
+        self.press_center(self.machine, HOLD_MS)
+        self.assertEqual(len(self.opened), 1)
+        self.double_center()
+        self.assertTrue(self.audio.running)
+        self.press_center(self.machine)
+        self.assertEqual(self.host.hid, CONSUMER_PLAY)
+        self.double_center()
+        self.assertFalse(self.audio.running)
+        self.assertEqual(self.host.hid, CONSUMER_PLAY)
+        self.assert_healthy(self.session_under_test)
+
+    def test_a_highlighted_back_lets_go_after_a_rest(self):
+        self.start()
+        self.turn(self.machine, -1)
+        self.machine.run(until_ms=self.machine.milliseconds() + BACK_REST_MS)
+        self.press_center(self.machine)
+        self.assertTrue(self.audio.running)
+        self.assertEqual(self.host.hid, CONSUMER_PLAY)
+        self.finish()
+
+    def test_a_side_key_lights_the_dark_screen_and_still_changes_the_volume(self):
+        self.start()
+        now = self.machine.milliseconds()
+        self.machine.hold_power(now + 20, 80)
+        self.machine.run(until_ms=now + 600)
+        self.assertFalse(self.backlight_lit(self.machine))
+        self.turn(self.machine, 2)
+        self.assertFalse(self.backlight_lit(self.machine))
+        self.side(VOLUME_UP)
+        self.assertTrue(self.backlight_lit(self.machine))
+        self.assertEqual(len(self.levels), 1)
         self.finish()
 
     def test_back_leaves_the_dac_for_the_usb_choices(self):

@@ -66,6 +66,7 @@
 #include "ui/status_bar.h"
 #include "ui/toast.h"
 #include "ui/wire_motion.h"
+#include "wheel_tap.h"
 
 enum {
     PLAYING_POSITION_MS = 60000,
@@ -208,6 +209,7 @@ static void start_in_landscape(void)
 static void prefill_player_files(void)
 {
     start_in_landscape();
+    use_plain_buttons();
     for (size_t index = 0; index < card_files_count(); index++) {
         HalFile file;
         if (!card_files_slow(index)) {
@@ -6219,6 +6221,7 @@ static void a_rescan_of_an_empty_card_writes_an_empty_library(void)
 static void start_on_a_fresh_card(HalReserveResult result)
 {
     fake_hal_reset();
+    plain_center = false;
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(result);
     now_ms = START_MS;
@@ -6251,6 +6254,7 @@ static void a_fresh_card_gets_the_player_files_and_a_first_scan(void)
 static void start_on_a_fresh_card_without_stepping(void)
 {
     fake_hal_reset();
+    plain_center = false;
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     now_ms = START_MS;
@@ -6634,6 +6638,9 @@ static void a_requested_rescan_of_unchanged_music_says_the_library_is_up_to_date
 static void the_rescan_row_rebuilds_even_when_the_music_is_unchanged(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_CREATED);
+    step();
+    use_plain_buttons();
+    restart_app();
     step();
     open_setting(SETTINGS_RESCAN_INDEX);
     step();
@@ -11802,7 +11809,7 @@ static void a_wheel_burst_after_a_center_tap_does_not_leak_across_a_screen_chang
 static void wheel_backpressure_does_not_turn_a_mapped_side_button_tap_into_a_hold(void)
 {
     start_app_with_library();
-    Settings chosen = landscape_settings();
+    Settings chosen = plain_buttons(landscape_settings());
     chosen.button_actions[PLAYBACK_VOLUME_UP_TAP] = BUTTON_ACTION_PLAY_PAUSE;
     chosen.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     uint8_t button_bytes[SETTINGS_BUTTONS_FILE_SIZE];

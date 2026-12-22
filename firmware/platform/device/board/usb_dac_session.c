@@ -35,6 +35,8 @@ enum {
     DAC_IDLE_POWER_DOWN_MS = 1500,
     KEY_HOLD_MS = 1000,
     POWER_SPIN_DETENTS = 2,
+    DOUBLE_TAP_MS = 250,
+    BACK_REST_MS = 4000,
     POLLS_PER_SERVICE = 4,
     MS_PER_SECOND = 1000,
     PPM = 1000000,
@@ -87,12 +89,15 @@ typedef struct DacSession {
 } DacSession;
 
 typedef struct DacInput {
-    uint32_t back_pressed_ms;
-    bool back_armed;
 #if BOARD_INPUT_HAS_WHEEL
     uint32_t play_pressed_ms;
+    uint32_t play_tapped_ms;
     bool play_held;
+    bool play_tapped;
     WheelTurn page_turn;
+#else
+    uint32_t back_pressed_ms;
+    bool back_armed;
 #endif
 } DacInput;
 
@@ -849,6 +854,7 @@ static int page_count(void)
 }
 #endif
 
+#if !BOARD_INPUT_HAS_WHEEL
 static void next_page(void)
 {
     dac_status();
@@ -875,6 +881,7 @@ static void follow_back(HalKeyTransition key)
         }
     }
 }
+#endif
 
 static void follow_power(HalKeyTransition key)
 {
@@ -924,19 +931,50 @@ static void hold_play(uint32_t time_ms)
     }
 }
 
+static void leave(uint32_t time_ms)
+{
+    if (session.menu_open) {
+        close_menu(time_ms);
+    } else {
+        session.next = DAC_NEXT_MODES;
+    }
+}
+
 static void tap_play(uint32_t time_ms)
 {
     if (display.on && scene->back_focused) {
-        if (session.menu_open) {
-            close_menu(time_ms);
-        } else {
-            session.next = DAC_NEXT_MODES;
-        }
+        leave(time_ms);
     } else if (display.on && session.menu_open) {
         follow_menu(KEY_PLAY, time_ms);
     } else {
         usb_audio_hid_key(&port->hid, KEY_PLAY, true, time_ms);
         usb_audio_hid_key(&port->hid, KEY_PLAY, false, time_ms);
+    }
+}
+
+static void tap_or_leave(uint32_t time_ms)
+{
+    bool second = keys.play_tapped;
+    keys.play_tapped = false;
+    if (second) {
+        leave(time_ms);
+    } else if (display.on && scene->double_back && !scene->back_focused) {
+        keys.play_tapped = true;
+        keys.play_tapped_ms = time_ms;
+    } else {
+        tap_play(time_ms);
+    }
+}
+
+static void settle_tap(uint32_t now_ms, uint32_t wait_ms)
+{
+    if (keys.play_tapped && !keys.play_held &&
+        deadline_elapsed(now_ms, keys.play_tapped_ms, wait_ms)) {
+        keys.play_tapped = false;
+        tap_play(now_ms);
+    }
+    if (scene->back_focused && deadline_elapsed(now_ms, display.last_key_ms, BACK_REST_MS)) {
+        focus_back(false);
     }
 }
 
@@ -950,7 +988,7 @@ static void follow_play(HalKeyTransition key)
         if (deadline_elapsed(key.time_ms, keys.play_pressed_ms, KEY_HOLD_MS)) {
             hold_play(key.time_ms);
         } else {
-            tap_play(key.time_ms);
+            tap_or_leave(key.time_ms);
         }
     }
 }
@@ -1018,6 +1056,7 @@ static void follow_wheel(HalWheelEvent wheel)
     if (!display.on || wheel.detents == 0) {
         return;
     }
+    settle_tap(wheel.time_ms, 0);
     display.last_key_ms = wheel.time_ms;
     int direction = wheel.detents > 0 ? 1 : -1;
     int count = wheel.detents * direction;
@@ -1044,22 +1083,27 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
     }
     if (key.key == KEY_POWER) {
         follow_power(key);
-    } else if (key.key == KEY_BACK) {
-        follow_back(key);
 #if BOARD_INPUT_HAS_WHEEL
     } else if (key.key == KEY_PLAY) {
         follow_play(key);
-#endif
-    } else if (display.on && session.menu_open &&
-               (key.key > KEY_VOLUME_DOWN || (!menu.adjusting && !BOARD_INPUT_HAS_WHEEL))) {
+#else
+    } else if (key.key == KEY_BACK) {
+        follow_back(key);
+    } else if (display.on && session.menu_open && (key.key > KEY_VOLUME_DOWN || !menu.adjusting)) {
         if (key.pressed) {
             follow_menu((Key)key.key, key.time_ms);
         }
     } else if (display.on && key.key == KEY_MENU && key.pressed) {
         open_menu(key.time_ms);
+#endif
     } else {
         step_volume(usb_audio_hid_key(&port->hid, key.key, key.pressed, key.time_ms), key.time_ms);
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (!key.pressed && key.key != KEY_POWER && !display.on && settings.buttons_wake) {
+        set_display(true);
+    }
+#endif
 }
 
 static void follow_keys(void)
@@ -1074,6 +1118,9 @@ static void follow_keys(void)
 #endif
         follow_key(input.key);
     }
+#if BOARD_INPUT_HAS_WHEEL
+    settle_tap(hal_clock_milliseconds(), DOUBLE_TAP_MS);
+#endif
 }
 
 static void show_battery(AppUsbStatus status)
@@ -1157,7 +1204,11 @@ static void step_dac_test(uint32_t now_ms)
 
 static void serve(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    keys = (DacInput){0};
+#else
     keys.back_armed = false;
+#endif
     session.shown_battery = (HalBattery){0};
     show_battery(dac_status());
     uint32_t refreshed = hal_clock_milliseconds();
@@ -1200,6 +1251,9 @@ static void start_session(void)
         .state = USB_SCENE_DAC_CHOOSE, .page = shared->usb_page, .service = serve_drawing_usb};
     display = (DacDisplay){.on = true};
     settings = app_dac_settings();
+#if BOARD_INPUT_HAS_WHEEL
+    scene->double_back = settings.double_back;
+#endif
     *port = (UsbPort){.link = shared->link,
                       .bulk_packet = USB_PACKET_SIZE,
                       .audio = &audio,

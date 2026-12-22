@@ -59,7 +59,7 @@ bool settings_choose_button(const ButtonChoices *table, ButtonSettings *buttons,
         }
         int action = action_named(option, table->actions, BUTTON_ACTION_COUNT);
         if (action >= 0) {
-            table->choose(&buttons->entries[button], action);
+            table->choose(&buttons->items[BUTTON_ROW_FIRST + button], action);
             return true;
         }
     }

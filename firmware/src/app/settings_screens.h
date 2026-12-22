@@ -123,6 +123,7 @@ typedef struct SettingsContext {
     Screen *graphic;
     Screen *parametric;
     Screen *card_format;
+    Screen *set_clock;
     EqualizerPresets *presets;
     LanguageList *languages;
     char message[SETTINGS_MESSAGE_CAPACITY];
@@ -185,7 +186,6 @@ struct SettingsScreens {
     };
     union {
         ChoiceScreen choice;
-        SetClockScreen clock;
         HiddenTracksChoice hidden;
         PlugChooser plug;
         LanguagePicker language;

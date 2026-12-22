@@ -51,6 +51,7 @@ static const Settings DEFAULTS = {
     .home_hidden = (1u << 1) | (1u << 2) | (1u << SETTINGS_HOME_SHUFFLE_ITEM),
     .music_order = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13},
     .button_hints = true,
+    .buttons_wake = BOARD_INPUT_HAS_WHEEL,
     .everscroll = true,
 };
 

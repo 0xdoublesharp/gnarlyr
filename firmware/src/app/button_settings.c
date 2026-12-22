@@ -1,6 +1,7 @@
 #include "button_settings.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
@@ -29,34 +30,42 @@ typedef struct PlaybackRow {
     StringId label;
     StringId action;
     IconId icon;
-    bool fixed;
+    int8_t wheel;
 } PlaybackRow;
 
 static const PlaybackRow ROWS[] = {
-    {STR_BUTTON_VOL_UP_TAP, STR_BUTTON_RAISE_VOLUME, ICON_SPEAKER, false},
-    {STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_KEEP_RAISING, ICON_SPEAKER, false},
-    {STR_BUTTON_VOL_DOWN_TAP, STR_BUTTON_LOWER_VOLUME, ICON_SPEAKER, false},
-    {STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_KEEP_LOWERING, ICON_SPEAKER, false},
+    {STR_BUTTON_VOL_UP_TAP, STR_BUTTON_RAISE_VOLUME, ICON_SPEAKER, -1},
+    {STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_KEEP_RAISING, ICON_SPEAKER, -1},
+    {STR_BUTTON_VOL_DOWN_TAP, STR_BUTTON_LOWER_VOLUME, ICON_SPEAKER, -1},
+    {STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_KEEP_LOWERING, ICON_SPEAKER, -1},
 #if BOARD_INPUT_HAS_WHEEL
-    {STR_CHIP_CENTER, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, false},
-    {STR_CHIP_HOLD_CENTER, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, false},
-    {STR_SIDE_CW, STR_QUICK_SETTINGS, ICON_TURN_CW, true},
-    {STR_SIDE_CCW, STR_CHIP_BACK, ICON_TURN_CCW, true},
-    {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, false},
-    {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, true},
+    {STR_CHIP_CENTER, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
+    {STR_CHIP_HOLD_CENTER, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, -1},
+    {STR_SIDE_CW, STR_QUICK_SETTINGS, ICON_TURN_CW, WHEEL_BUTTON_SIDE_RIGHT},
+    {STR_SIDE_CCW, STR_CHIP_BACK, ICON_TURN_CCW, WHEEL_BUTTON_SIDE_LEFT},
+    {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, -1},
+    {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, WHEEL_BUTTON_POWER_TURN},
+    {STR_CHIP_WHEEL, STR_BUTTON_SCRUB_UNLOCKED, ICON_CONTROLS, WHEEL_BUTTON_TURN},
+    {STR_BUTTON_DOUBLE_CENTER, STR_CHIP_BACK, ICON_PLAY, WHEEL_BUTTON_DOUBLE_CENTER},
 #else
-    {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, false},
-    {STR_BUTTON_PLAY_HOLD, STR_BUTTON_NO_ACTION, ICON_PLAY, false},
-    {STR_BUTTON_MENU_TAP, STR_QUICK_SETTINGS, ICON_KEY_MENU, false},
-    {STR_BUTTON_MENU_HOLD, STR_LYRICS, ICON_KEY_MENU, false},
-    {STR_BUTTON_HOLD_PLAY_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, false},
-    {STR_BUTTON_HOLD_MENU_VOL, STR_BUTTON_SEEK, ICON_KEY_MENU, false},
+    {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
+    {STR_BUTTON_PLAY_HOLD, STR_BUTTON_NO_ACTION, ICON_PLAY, -1},
+    {STR_BUTTON_MENU_TAP, STR_QUICK_SETTINGS, ICON_KEY_MENU, -1},
+    {STR_BUTTON_MENU_HOLD, STR_LYRICS, ICON_KEY_MENU, -1},
+    {STR_BUTTON_HOLD_PLAY_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, -1},
+    {STR_BUTTON_HOLD_MENU_VOL, STR_BUTTON_SEEK, ICON_KEY_MENU, -1},
 #endif
 };
 
-static const StringId SHOWN_LONG_ACTIONS[] = {
-    STR_BUTTON_SCREEN_ACTION, STR_QUICK_SETTINGS, STR_UP_NEXT,
-    STR_ADD_TO_TAPE,          STR_SHUFFLE,        STR_SLEEP_TIMER};
+static const ButtonSettings *owner_of(const void *row)
+{
+    return ((const MenuItem *)row)->shown_context;
+}
+
+static int row_of(const void *context)
+{
+    return (int)((const MenuItem *)context - owner_of(context)->items);
+}
 
 static void publish(const ButtonSettings *buttons, Settings *next, bool defaults_restored)
 {
@@ -67,12 +76,7 @@ static void publish(const ButtonSettings *buttons, Settings *next, bool defaults
     }
 }
 
-static int long_current(const void *context)
-{
-    const ButtonSettings *buttons = context;
-    return buttons->config.settings->long_press_action;
-}
-
+#if !BOARD_INPUT_HAS_WHEEL || defined ECHO_DEBUG_LOOP
 static void long_choose(void *context, int action)
 {
     ButtonSettings *buttons = context;
@@ -82,6 +86,19 @@ static void long_choose(void *context, int action)
     Settings next = *buttons->config.settings;
     next.long_press_action = (uint8_t)action;
     publish(buttons, &next, false);
+}
+
+#endif
+
+#if !BOARD_INPUT_HAS_WHEEL
+static const StringId SHOWN_LONG_ACTIONS[] = {
+    STR_BUTTON_SCREEN_ACTION, STR_QUICK_SETTINGS, STR_UP_NEXT,
+    STR_ADD_TO_TAPE,          STR_SHUFFLE,        STR_SLEEP_TIMER};
+
+static int long_current(const void *context)
+{
+    const ButtonSettings *buttons = context;
+    return buttons->config.settings->long_press_action;
 }
 
 static const char *long_value(const void *context)
@@ -102,45 +119,51 @@ static ScreenAction long_open(void *context)
                            .theme = buttons->config.theme};
     return screen_action_push(choice_screen_init(&buttons->choice, choice));
 }
+#endif
 
-static bool chord_entry(const ButtonEntry *entry)
+static bool chord_entry(int index)
 {
-    return entry->index >= PLAYBACK_BUTTON_COUNT;
+    int wheel = ROWS[index].wheel;
+    return wheel >= 0 ? wheel <= WHEEL_BUTTON_POWER_TURN : index >= PLAYBACK_BUTTON_COUNT;
 }
 
-static uint8_t *entry_action(const ButtonEntry *entry, Settings *settings)
+static uint8_t *entry_action(int index, Settings *settings)
 {
-    return chord_entry(entry) ? &settings->volume_chords[entry->index - PLAYBACK_BUTTON_COUNT]
-                              : &settings->button_actions[entry->index];
+#if BOARD_INPUT_HAS_WHEEL
+    if (ROWS[index].wheel >= 0) {
+        return &settings->wheel_buttons[ROWS[index].wheel];
+    }
+#endif
+    return chord_entry(index) ? &settings->volume_chords[index - PLAYBACK_BUTTON_COUNT]
+                              : &settings->button_actions[index];
 }
 
 static int current(const void *context)
 {
-    const ButtonEntry *entry = context;
-    return *entry_action(entry, entry->owner->config.settings);
+    return *entry_action(row_of(context) - BUTTON_ROW_FIRST, owner_of(context)->config.settings);
 }
 
-static int action_count(const ButtonEntry *entry)
+static int action_count(int index)
 {
-    return chord_entry(entry) ? BUTTON_CHORD_COUNT : BUTTON_ACTION_COUNT;
+    return chord_entry(index) ? BUTTON_CHORD_COUNT : BUTTON_ACTION_COUNT;
 }
 
-static const StringId *action_labels(const ButtonEntry *entry)
+static const StringId *action_labels(int index)
 {
-    return chord_entry(entry) ? CHORD_ACTIONS : SHOWN_ACTIONS;
+    return chord_entry(index) ? CHORD_ACTIONS : SHOWN_ACTIONS;
 }
 
 static const char *value(const void *context)
 {
-    const ButtonEntry *entry = context;
+    int index = row_of(context) - BUTTON_ROW_FIRST;
     int action = current(context);
-    if (ROWS[entry->index].fixed || action == 0 || action >= action_count(entry)) {
-        return i18n_text(ROWS[entry->index].action);
+    if (action == 0 || action >= action_count(index)) {
+        return i18n_text(ROWS[index].action);
     }
     static char shown[BUTTON_VALUE_BYTES];
     StringBuilder text = string_builder_make(shown, sizeof shown);
-    const char *label = i18n_text(action_labels(entry)[action]);
-    if (HAL_DISPLAY_SHORT_SIDE <= 170 && theme_is_portrait(entry->owner->config.theme)) {
+    const char *label = i18n_text(action_labels(index)[action]);
+    if (HAL_DISPLAY_SHORT_SIDE <= 170 && theme_is_portrait(owner_of(context)->config.theme)) {
         string_builder_append(&text, label);
         string_builder_append_char(&text, '*');
     } else {
@@ -151,95 +174,74 @@ static const char *value(const void *context)
 
 static void choose(void *context, int action)
 {
-    ButtonEntry *entry = context;
-    if (action < 0 || action >= action_count(entry)) {
+    int index = row_of(context) - BUTTON_ROW_FIRST;
+    if (action < 0 || action >= action_count(index)) {
         return;
     }
-    Settings next = *entry->owner->config.settings;
-    *entry_action(entry, &next) = (uint8_t)action;
-    publish(entry->owner, &next, false);
+    Settings next = *owner_of(context)->config.settings;
+    *entry_action(index, &next) = (uint8_t)action;
+    publish(owner_of(context), &next, false);
 }
 
 static ScreenAction open(void *context)
 {
-    ButtonEntry *entry = context;
-    ButtonSettings *buttons = entry->owner;
-    ChoiceConfig choice = {.title = i18n_text(ROWS[entry->index].label),
-                           .option_ids = action_labels(entry),
-                           .option_count = action_count(entry),
+    ButtonSettings *buttons = (ButtonSettings *)(uintptr_t)owner_of(context);
+    int index = row_of(context) - BUTTON_ROW_FIRST;
+    ChoiceConfig choice = {.title = i18n_text(ROWS[index].label),
+                           .option_ids = action_labels(index),
+                           .option_count = action_count(index),
                            .current = current,
                            .choose = choose,
-                           .context = entry,
+                           .context = context,
                            .theme = buttons->config.theme};
     return screen_action_push(choice_screen_init(&buttons->choice, choice));
 }
 
-static const char *wheel_value(const void *context)
+static bool shown_on(const Settings *settings, int row)
 {
-    const ButtonSettings *buttons = context;
-    return i18n_text(buttons->config.settings->slow_wheel ? STR_OFF : STR_ON);
+    switch (row) {
+#if BOARD_INPUT_HAS_WHEEL
+    case BUTTON_ROW_LONG:
+        return !settings->slow_wheel;
+    case BUTTON_ROW_BACK_HINT:
+        return !settings->hide_back_hint;
+    case BUTTON_ROW_FEEDBACK:
+        return !settings->hide_wheel_feedback;
+#endif
+    default:
+        return settings->buttons_wake;
+    }
 }
 
-typedef enum ButtonSwitch {
-    SWITCH_ACCELERATION,
-    SWITCH_FEEDBACK,
-    SWITCH_BACK_HINT,
-    SWITCH_HEADSET_HOLD
-} ButtonSwitch;
-
-static ScreenAction flip(ButtonSettings *buttons, ButtonSwitch which)
+static const char *switch_value(const void *context)
 {
-    Settings next = *buttons->config.settings;
-    next.slow_wheel ^= which == SWITCH_ACCELERATION;
-    next.hide_wheel_feedback ^= which == SWITCH_FEEDBACK;
-    next.hide_back_hint ^= which == SWITCH_BACK_HINT;
-    next.headset_hold_volume ^= which == SWITCH_HEADSET_HOLD;
-    publish(buttons, &next, false);
+    const Settings *settings = owner_of(context)->config.settings;
+    int row = row_of(context);
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
+    if (row == BUTTON_ROW_HEADSET_HOLD) {
+        return i18n_text(settings->headset_hold_volume ? STR_BUTTON_REPEAT_VOLUME
+                                                       : STR_BUTTON_SKIP_TRACKS);
+    }
+#endif
+    return i18n_text(shown_on(settings, row) ? STR_ON : STR_OFF);
+}
+
+static ScreenAction flip(void *context)
+{
+    Settings next = *owner_of(context)->config.settings;
+    int row = row_of(context);
+#if BOARD_INPUT_HAS_WHEEL
+    next.slow_wheel ^= row == BUTTON_ROW_LONG;
+    next.hide_wheel_feedback ^= row == BUTTON_ROW_FEEDBACK;
+    next.hide_back_hint ^= row == BUTTON_ROW_BACK_HINT;
+#endif
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
+    next.headset_hold_volume ^= row == BUTTON_ROW_HEADSET_HOLD;
+#endif
+    next.buttons_wake ^= row == BUTTON_ROW_WAKE;
+    publish(owner_of(context), &next, false);
     return screen_action_none();
 }
-
-static ScreenAction toggle_wheel(void *context)
-{
-    return flip(context, SWITCH_ACCELERATION);
-}
-
-#if BOARD_INPUT_HAS_WHEEL
-static const char *back_hint_value(const void *context)
-{
-    const ButtonSettings *buttons = context;
-    return i18n_text(buttons->config.settings->hide_back_hint ? STR_OFF : STR_ON);
-}
-
-static ScreenAction toggle_back_hint(void *context)
-{
-    return flip(context, SWITCH_BACK_HINT);
-}
-
-static const char *feedback_value(const void *context)
-{
-    const ButtonSettings *buttons = context;
-    return i18n_text(buttons->config.settings->hide_wheel_feedback ? STR_OFF : STR_ON);
-}
-
-static ScreenAction toggle_feedback(void *context)
-{
-    return flip(context, SWITCH_FEEDBACK);
-}
-#endif
-
-#if BOARD_INPUT_HAS_HEADSET_REMOTE
-static const char *headset_hold_value(const void *context)
-{
-    const ButtonSettings *buttons = context;
-    return i18n_text(buttons->config.settings->headset_hold_volume ? STR_BUTTON_REPEAT_VOLUME
-                                                                   : STR_BUTTON_SKIP_TRACKS);
-}
-
-static ScreenAction toggle_headset_hold(void *context)
-{
-    return flip(context, SWITCH_HEADSET_HOLD);
-}
-#endif
 
 static ScreenAction reset(void *context)
 {
@@ -252,6 +254,10 @@ static ScreenAction reset(void *context)
     next.volume_chords[1] = BUTTON_CHORD_DEFAULT;
     next.long_press_action = 0;
     next.headset_hold_volume = false;
+    next.buttons_wake = BOARD_INPUT_HAS_WHEEL;
+#if BOARD_INPUT_HAS_WHEEL
+    memset(next.wheel_buttons, 0, sizeof next.wheel_buttons);
+#endif
     if (BOARD_INPUT_HAS_WHEEL) {
         next.slow_wheel = false;
         next.hide_wheel_feedback = false;
@@ -266,63 +272,58 @@ static MenuItem section(StringId label)
     return (MenuItem){.label = i18n_text(label), .role = LIST_ROW_SECTION};
 }
 
-static MenuItem playback_row(ButtonSettings *buttons, int index)
+static void playback_row(const ButtonSettings *owner, MenuItem *item, int index)
 {
     const PlaybackRow *row = &ROWS[index];
-    buttons->entries[index] = (ButtonEntry){.owner = buttons, .index = index};
-    return (MenuItem){.label = i18n_text(row->label),
-                      .select = row->fixed ? NULL : open,
-                      .context = &buttons->entries[index],
-                      .value = value,
-                      .opens = !row->fixed,
-                      .icon = (uint8_t)row->icon};
+    *item = (MenuItem){.label = i18n_text(row->label),
+                       .select = open,
+                       .context = item,
+                       .shown_context = owner,
+                       .value = value,
+                       .opens = true,
+                       .icon = (uint8_t)row->icon};
 }
 
-static MenuItem global_control(ButtonSettings *buttons)
+static void switch_row(const ButtonSettings *owner, MenuItem *item, StringId label, IconId icon)
 {
-    if (BOARD_INPUT_HAS_WHEEL) {
-        return (MenuItem){.label = i18n_text(STR_WHEEL_ACCELERATION),
-                          .select = toggle_wheel,
-                          .context = buttons,
-                          .value = wheel_value,
-                          .icon = ICON_CONTROLS};
-    }
-    return (MenuItem){.label = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
-                      .select = long_open,
-                      .context = buttons,
-                      .value = long_value,
-                      .opens = true,
-                      .icon = ICON_KEY_MENU};
+    *item = (MenuItem){.label = i18n_text(label),
+                       .select = flip,
+                       .context = item,
+                       .shown_context = owner,
+                       .value = switch_value,
+                       .icon = (uint8_t)icon};
+}
+
+static void bind_shared_rows(ButtonSettings *buttons)
+{
+    MenuItem *items = buttons->items;
+#if BOARD_INPUT_HAS_WHEEL
+    switch_row(buttons, &items[BUTTON_ROW_LONG], STR_WHEEL_ACCELERATION, ICON_CONTROLS);
+    switch_row(buttons, &items[BUTTON_ROW_BACK_HINT], STR_WHEEL_BACK_HINT, ICON_TURN_CCW);
+    switch_row(buttons, &items[BUTTON_ROW_FEEDBACK], STR_WHEEL_FEEDBACK, ICON_CONTROLS);
+#else
+    items[BUTTON_ROW_LONG] = (MenuItem){.label = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
+                                        .select = long_open,
+                                        .context = buttons,
+                                        .value = long_value,
+                                        .opens = true,
+                                        .icon = ICON_KEY_MENU};
+#endif
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
+    switch_row(buttons, &items[BUTTON_ROW_HEADSET_HOLD], STR_BUTTON_HEADSET_VOL_HOLD, ICON_SPEAKER);
+#endif
+    switch_row(buttons, &items[BUTTON_ROW_WAKE], STR_BUTTONS_WAKE_SCREEN, ICON_CONTROLS);
 }
 
 static void bind_rows(ButtonSettings *buttons)
 {
     MenuItem *items = buttons->items;
     items[0] = section(STR_NOW_PLAYING);
-    for (int index = 0; index < PLAYBACK_BUTTON_COUNT + 2; index++) {
-        items[BUTTON_ROW_FIRST + index] = playback_row(buttons, index);
+    for (int index = 0; index < BUTTON_ENTRY_COUNT; index++) {
+        playback_row(buttons, &items[BUTTON_ROW_FIRST + index], index);
     }
     items[BUTTON_ROW_EVERY_SCREEN] = section(STR_BUTTONS_EVERY_SCREEN);
-    items[BUTTON_ROW_LONG] = global_control(buttons);
-#if BOARD_INPUT_HAS_WHEEL
-    items[BUTTON_ROW_BACK_HINT] = (MenuItem){.label = i18n_text(STR_WHEEL_BACK_HINT),
-                                             .select = toggle_back_hint,
-                                             .context = buttons,
-                                             .value = back_hint_value,
-                                             .icon = ICON_TURN_CCW};
-    items[BUTTON_ROW_FEEDBACK] = (MenuItem){.label = i18n_text(STR_WHEEL_FEEDBACK),
-                                            .select = toggle_feedback,
-                                            .context = buttons,
-                                            .value = feedback_value,
-                                            .icon = ICON_CONTROLS};
-#endif
-#if BOARD_INPUT_HAS_HEADSET_REMOTE
-    items[BUTTON_ROW_HEADSET_HOLD] = (MenuItem){.label = i18n_text(STR_BUTTON_HEADSET_VOL_HOLD),
-                                                .select = toggle_headset_hold,
-                                                .context = buttons,
-                                                .value = headset_hold_value,
-                                                .icon = ICON_SPEAKER};
-#endif
+    bind_shared_rows(buttons);
     items[BUTTON_ROW_RESET] = (MenuItem){.label = i18n_text(STR_RESET_BUTTONS),
                                          .select = reset,
                                          .context = buttons,

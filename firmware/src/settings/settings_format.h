@@ -115,7 +115,9 @@ enum {
 
 enum {
     BUTTONS_FLAGS_FIELD = 6,
-    HEADSET_HOLD_VOLUME_BIT = 1
+    HEADSET_HOLD_VOLUME_BIT = 1,
+    BUTTONS_WAKE_CHANGED_BIT = 2,
+    BUTTONS_WHEEL_FIELD = 18
 };
 
 static const uint8_t SETTINGS_MAGIC[MAGIC_SIZE] = {'D', 'S', 'S', 'T'};
@@ -125,4 +127,10 @@ static inline int16_t settings_clock_offset(const uint8_t *extension)
     uint16_t offset =
         extension[CLOCK_OFFSET_BYTE] | (uint16_t)((uint16_t)extension[CLOCK_OFFSET_BYTE + 1] << 8);
     return (int16_t)(offset <= INT16_MAX ? offset : (int32_t)offset - 65536);
+}
+
+static inline uint32_t settings_wheel_choices(WheelButton button)
+{
+    return button <= WHEEL_BUTTON_POWER_TURN ? (uint32_t)BUTTON_CHORD_COUNT
+                                             : (uint32_t)BUTTON_ACTION_COUNT;
 }

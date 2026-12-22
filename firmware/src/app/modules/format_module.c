@@ -13,6 +13,9 @@ static void bind(AppScreens *screens)
                                .prepare = app_release_audio,
                                .finished = app_reload};
     card_format_screen_bind(&screens->modules.format.card, config);
+    set_clock_screen_init(
+        &screens->modules.format.set_clock,
+        (SetClockConfig){context->theme, &context->settings->settings, context->toast});
 #ifdef ECHO_DEBUG_LOOP
     key_test_screen_init(&screens->modules.format.key_test, screens->context.theme);
 #endif

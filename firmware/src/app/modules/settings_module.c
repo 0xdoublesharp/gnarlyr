@@ -120,6 +120,7 @@ static void bind(AppScreens *screens)
         .graphic = &screens->modules.equalizer.graphic.screen,
         .parametric = &screens->modules.equalizer.parametric.screen,
         .card_format = &screens->modules.format.card.screen,
+        .set_clock = &screens->modules.format.set_clock.screen,
         .format_prepare = app_release_audio,
         .reload = app_reload,
         .headphones = context->headphones,

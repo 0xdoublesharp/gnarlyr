@@ -17,6 +17,8 @@
 #include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 #include "settings_store.h"
+#include "wheel_control.h"
+#include "wheel_tap.h"
 
 enum {
     CLICK_MS = 150,
@@ -39,6 +41,12 @@ static void wait_ms(uint32_t duration)
 
 static void tap(Key key)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    if (key == KEY_PLAY && fake_hal_display_on()) {
+        center_tap(&now_ms);
+        return;
+    }
+#endif
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
@@ -353,6 +361,201 @@ static void full_screen_styles_show_back_after_a_key_and_hide_it_again(void)
     CHECK(app.header_over);
 }
 
+static void click(void)
+{
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms + 30);
+    wait_ms(40);
+}
+
+static void double_click(void)
+{
+    click();
+    wait_ms(100);
+    click();
+    settle();
+}
+
+static void start_with_buttons(const Settings *settings)
+{
+    uint8_t bytes[SETTINGS_BUTTONS_FILE_SIZE];
+    settings_buttons_encode(settings, bytes);
+    start_with(settings);
+    app_stop();
+    CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, bytes, sizeof bytes));
+    app_reset_for_test();
+    app_start();
+    wait_ms(1200);
+}
+
+static void play_first_song(void)
+{
+    for (int step = 0; step < 4; step++) {
+        tap(KEY_PLAY);
+    }
+    wait_ms(400);
+    CHECK(title_is("Now Playing"));
+}
+
+static void two_clicks_go_back_from_the_middle_of_a_list(void)
+{
+    open_albums();
+    turn(2);
+    double_click();
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(2, app_screen_depth());
+    click();
+    CHECK(title_is("Music"));
+    settle();
+    CHECK(title_is("Albums"));
+    tap(KEY_PLAY);
+    wait_ms(CENTER_DOUBLE_MS + 60);
+    CHECK(!title_is("Albums"));
+}
+
+static void two_clicks_leave_now_playing_without_pausing(void)
+{
+    play_a_song();
+    double_click();
+    CHECK(!title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void a_click_on_back_or_on_home_acts_at_once(void)
+{
+    start_with(NULL);
+    click();
+    CHECK(title_is("Music"));
+    turn(-1);
+    settle();
+    CHECK(app_theme()->back_selected);
+    click();
+    CHECK(title_is("Home"));
+}
+
+static void a_click_then_a_turn_keeps_their_order(void)
+{
+    start_with(NULL);
+    click();
+    CHECK(title_is("Music"));
+    click();
+    turn(1);
+    CHECK(title_is("Albums"));
+}
+
+static void a_locked_wheel_only_shows_how_to_unlock_it(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    int seeks = fake_hal_audio_seek_count();
+    turn(1);
+    turn(-1);
+    settle();
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    CHECK(app_toast_text() != NULL);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+}
+
+static void unlock_wheel_with(int detents)
+{
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(40);
+    turn(detents);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+}
+
+static void center_and_a_turn_unlock_scrubbing_until_the_wheel_rests(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    int seeks = fake_hal_audio_seek_count();
+    unlock_wheel_with(1);
+    CHECK(app.screens.now_playing.scrub.active);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    uint32_t first = app.screens.now_playing.scrub.target_ms;
+    turn(1);
+    turn(1);
+    CHECK(app.screens.now_playing.scrub.target_ms > first);
+    uint32_t target = app.screens.now_playing.scrub.target_ms;
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+    settle();
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(target, fake_hal_audio_last_seek());
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    turn(-1);
+    CHECK(app.screens.now_playing.scrub.active);
+    for (int pass = 0; pass < 60; pass++) {
+        wait_ms(100);
+    }
+    CHECK(!app.wheel_unlocked);
+    turn(1);
+    CHECK(!app.screens.now_playing.scrub.active);
+}
+
+static void center_during_a_scrub_jumps_there_without_pausing(void)
+{
+    play_a_song();
+    int seeks = fake_hal_audio_seek_count();
+    unlock_wheel_with(1);
+    click();
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    settle();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(title_is("Now Playing"));
+}
+
+static void leaving_now_playing_locks_the_wheel(void)
+{
+    play_a_song();
+    unlock_wheel_with(1);
+    settle();
+    CHECK(app.wheel_unlocked);
+    double_click();
+    CHECK(!app.wheel_unlocked);
+}
+
+static void wheel_and_double_click_choices_apply(void)
+{
+    Settings settings = settings_defaults();
+    settings.wheel_buttons[WHEEL_BUTTON_TURN] = BUTTON_CHORD_VOLUME;
+    settings.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_HOME;
+    start_with_buttons(&settings);
+    play_first_song();
+    int volume = fake_hal_audio_volume();
+    turn(1);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    double_click();
+    CHECK(title_is("Home"));
+}
+
+static void turning_double_click_off_makes_a_click_act_at_once(void)
+{
+    Settings settings = settings_defaults();
+    settings.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_NONE;
+    start_with_buttons(&settings);
+    click();
+    click();
+    CHECK(title_is("Albums"));
+}
+
+static void a_button_wakes_the_screen_and_a_turn_does_not(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    turn(1);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_VOLUME_UP);
+    settle();
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+}
+
 static void turns_that_waited_during_a_stall_move_one_row(void)
 {
     open_albums();
@@ -403,6 +606,17 @@ int main(void)
         TEST_CASE(now_playing_is_left_from_its_hold_center_menu),
         TEST_CASE(full_screen_styles_show_back_after_a_key_and_hide_it_again),
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
+        TEST_CASE(two_clicks_go_back_from_the_middle_of_a_list),
+        TEST_CASE(two_clicks_leave_now_playing_without_pausing),
+        TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
+        TEST_CASE(a_click_then_a_turn_keeps_their_order),
+        TEST_CASE(a_locked_wheel_only_shows_how_to_unlock_it),
+        TEST_CASE(center_and_a_turn_unlock_scrubbing_until_the_wheel_rests),
+        TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
+        TEST_CASE(leaving_now_playing_locks_the_wheel),
+        TEST_CASE(wheel_and_double_click_choices_apply),
+        TEST_CASE(turning_double_click_off_makes_a_click_act_at_once),
+        TEST_CASE(a_button_wakes_the_screen_and_a_turn_does_not),
 #else
         TEST_CASE(side_keys_still_move_in_menus_without_a_back_item),
 #endif

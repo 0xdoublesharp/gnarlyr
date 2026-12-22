@@ -341,14 +341,14 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
     CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
-    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, menu->model.opens(menu, BUTTON_ROW_SEEK));
+    CHECK(menu->model.opens(menu, BUTTON_ROW_SEEK));
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, BUTTON_ROW_EVERY_SCREEN));
     StringId global = BOARD_INPUT_HAS_WHEEL ? STR_ON : STR_BUTTON_SCREEN_ACTION;
     CHECK(strcmp(i18n_text(global), menu->model.detail(menu, BUTTON_ROW_LONG)) == 0);
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-static void wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped(void)
+static void every_wheel_control_ignores_saved_menu_mappings_and_can_be_changed(void)
 {
     open_controls(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
     store.settings.volume_chords[1] = BUTTON_CHORD_OFF;
@@ -356,14 +356,27 @@ static void wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped(vo
     CHECK(strcmp(rows[PLAYBACK_PLAY_TAP].label, i18n_text(STR_CHIP_CENTER)) == 0);
     CHECK(strcmp(rows[PLAYBACK_PLAY_HOLD].label, i18n_text(STR_CHIP_HOLD_CENTER)) == 0);
     CHECK(strcmp(buttons.items[BUTTON_ROW_SKIP].label, i18n_text(STR_BUTTON_CENTER_VOL)) == 0);
-    const int indices[] = {PLAYBACK_MENU_TAP, PLAYBACK_MENU_HOLD, PLAYBACK_BUTTON_COUNT + 1};
-    const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL};
-    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK};
-    for (int index = 0; index < 3; index++) {
+    const int indices[] = {PLAYBACK_MENU_TAP, PLAYBACK_MENU_HOLD, PLAYBACK_BUTTON_COUNT + 1,
+                           BUTTON_ROW_TURN - BUTTON_ROW_FIRST,
+                           BUTTON_ROW_DOUBLE - BUTTON_ROW_FIRST};
+    const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL, STR_CHIP_WHEEL,
+                               STR_BUTTON_DOUBLE_CENTER};
+    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK,
+                                STR_BUTTON_SCRUB_UNLOCKED, STR_CHIP_BACK};
+    const WheelButton controls[] = {WHEEL_BUTTON_SIDE_RIGHT, WHEEL_BUTTON_SIDE_LEFT,
+                                    WHEEL_BUTTON_POWER_TURN, WHEEL_BUTTON_TURN,
+                                    WHEEL_BUTTON_DOUBLE_CENTER};
+    for (int index = 0; index < 5; index++) {
         const MenuItem *row = &rows[indices[index]];
-        CHECK(!row->opens && row->select == NULL);
+        CHECK(row->opens && row->select != NULL);
         CHECK(strcmp(row->label, i18n_text(labels[index])) == 0);
         CHECK(strcmp(row->value(row->context), i18n_text(actions[index])) == 0);
+        (void)row->select(row->context);
+        const ChoiceConfig *choice = &buttons.choice.config;
+        CHECK_EQUAL(index == 2 || index == 3 ? (int)BUTTON_CHORD_COUNT : (int)BUTTON_ACTION_COUNT,
+                    choice->option_count);
+        choice->choose(choice->context, 1);
+        CHECK_EQUAL(1, store.settings.wheel_buttons[controls[index]]);
     }
 }
 #endif
@@ -395,8 +408,9 @@ static void the_chord_rows_choose_actions_and_sections_are_skipped(void)
     }
     list_view_select(&menu->list, BUTTON_ROW_SKIP, 0);
     KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
-    menu->screen.handle_key(menu, next, 0);
-    menu->screen.handle_key(menu, next, 0);
+    for (int row = BUTTON_ROW_SKIP + 1; row <= BUTTON_ROW_EVERY_SCREEN; row++) {
+        menu->screen.handle_key(menu, next, 0);
+    }
     CHECK_EQUAL(BUTTON_ROW_LONG, menu->list.selected);
 }
 
@@ -1019,7 +1033,7 @@ int main(void)
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
 #if BOARD_INPUT_HAS_WHEEL
-        TEST_CASE(wheel_shortcuts_ignore_saved_menu_mappings_and_cannot_be_remapped),
+        TEST_CASE(every_wheel_control_ignores_saved_menu_mappings_and_can_be_changed),
 #endif
         TEST_CASE(the_chord_rows_choose_actions_and_sections_are_skipped),
         TEST_CASE(settings_values_use_the_same_whole_label_layout_in_large_portrait),

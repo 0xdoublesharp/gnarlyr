@@ -182,8 +182,13 @@ void wheel_control_header(AppState *state, StatusBarState *bar)
         playing && settings->button_actions[PLAYBACK_PLAY_HOLD] != BUTTON_ACTION_DEFAULT;
     bar->back = "";
     bar->back_width = (int16_t)(WHEEL_HEADER_ARROW_END - theme->metrics.padding);
-    if (settings->button_hints && !settings->hide_back_hint && !remapped) {
-        bar->back = i18n_text(screen->hold_back || playing ? STR_CHIP_HOLD_CENTER : STR_CHIP_BACK);
+    uint8_t twice = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER];
+    bool tapped = twice != BUTTON_ACTION_NONE && !state->theme.back_selected && !screen->typing &&
+                  (!playing || twice == BUTTON_ACTION_DEFAULT);
+    if (settings->button_hints && !settings->hide_back_hint && (tapped || !remapped)) {
+        bar->back = i18n_text(tapped                         ? STR_CHIP_BACK_TWICE
+                              : screen->hold_back || playing ? STR_CHIP_HOLD_CENTER
+                                                             : STR_CHIP_BACK);
         bar->back_width = (int16_t)(WHEEL_HEADER_TEXT_X - theme->metrics.padding +
                                     text_width(theme->fonts.small, bar->back));
     }

@@ -27,6 +27,10 @@ typedef struct AppDacSettings {
     uint8_t headphones;
     bool headphones_fixed;
     bool use_screen_timeout;
+#if BOARD_INPUT_HAS_WHEEL
+    bool buttons_wake;
+    bool double_back;
+#endif
     uint32_t screen_timeout_ms;
 } AppDacSettings;
 

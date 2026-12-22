@@ -1154,6 +1154,8 @@ class Machine:
             self.reached["board_wait_for_key"] = self.reached.get("board_wait_for_key", 0) + 1
             if self.reached["board_wait_for_key"] > presses:
                 self.stop("reached board_wait_for_key")
+            elif self.board.has_wheel:
+                self.press_neo_select()
             else:
                 self.press_key(PLAY_KEY_ADC)
 

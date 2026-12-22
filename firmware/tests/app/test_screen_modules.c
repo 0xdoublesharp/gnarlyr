@@ -75,7 +75,7 @@ static void screens_a_module_builds_for_itself_belong_to_it_too(void)
     reset();
     const SettingsModuleScreens *own = &screens.modules.settings;
     const Screen *inside[] = {&own->settings.menu.screen, &own->settings.choice.screen,
-                              &own->settings.clock.screen, &own->bluetooth.screen};
+                              &own->settings.plug.screen, &own->bluetooth.screen};
     for (size_t index = 0; index < sizeof inside / sizeof inside[0]; index++) {
         CHECK_EQUAL(SCREEN_MODULE_SETTINGS, screen_modules_of(&screens, inside[index]));
     }

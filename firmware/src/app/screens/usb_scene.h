@@ -125,6 +125,7 @@ typedef struct UsbScene {
     uint8_t hint_count;
 #if BOARD_INPUT_HAS_WHEEL
     bool back_focused;
+    bool double_back;
 #endif
 } UsbScene;
 

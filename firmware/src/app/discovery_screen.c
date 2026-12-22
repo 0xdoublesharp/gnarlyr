@@ -271,6 +271,9 @@ static void reset_preview(const DiscoveryScreen *screen)
 static void show_mode(DiscoveryScreen *screen, DiscoveryMode mode)
 {
     screen->mode = (uint8_t)mode;
+#if BOARD_INPUT_HAS_WHEEL
+    screen->screen.typing = mode == DISCOVERY_EDITOR;
+#endif
     if (mode == DISCOVERY_EDITOR) {
         reset_preview(screen);
     }

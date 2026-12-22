@@ -62,6 +62,11 @@ uint32_t now_playing_scrub_distance(uint32_t duration_ms, uint32_t held_ms)
 
 uint32_t now_playing_scrub_preview(const NowPlayingScrub *scrub, uint32_t now_ms)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    if (scrub->wheel) {
+        return scrub->target_ms;
+    }
+#endif
     uint32_t held_ms = now_ms - scrub->started_ms;
     uint32_t distance =
         clamp_ms(now_playing_scrub_distance(scrub->duration_ms, held_ms > INT32_MAX ? 0 : held_ms),

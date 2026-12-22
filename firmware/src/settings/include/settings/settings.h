@@ -116,6 +116,15 @@ typedef enum PlaybackButton {
     PLAYBACK_MENU_HOLD
 } PlaybackButton;
 
+typedef enum WheelButton {
+    WHEEL_BUTTON_TURN,
+    WHEEL_BUTTON_POWER_TURN,
+    WHEEL_BUTTON_DOUBLE_CENTER,
+    WHEEL_BUTTON_SIDE_RIGHT,
+    WHEEL_BUTTON_SIDE_LEFT,
+    WHEEL_BUTTON_COUNT
+} WheelButton;
+
 typedef enum EqualizerPreset {
     EQUALIZER_OFF,
     EQUALIZER_RETRO,
@@ -281,6 +290,10 @@ typedef struct Settings {
     uint8_t style_flags;
     bool headset_hold_volume;
     uint8_t volume_chords[2];
+    bool buttons_wake;
+#if BOARD_INPUT_HAS_WHEEL
+    uint8_t wheel_buttons[WHEEL_BUTTON_COUNT];
+#endif
     bool dac_screen_timeout;
     bool genre_view_artists;
     bool button_hints;

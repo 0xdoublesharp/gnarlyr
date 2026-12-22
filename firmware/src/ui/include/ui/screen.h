@@ -45,6 +45,7 @@ struct Screen {
     bool center_back : 1;
     bool hold_back : 1;
     bool wheel_pages : 1;
+    bool typing : 1;
 #endif
     const char *header_status;
     uint16_t header_title_width;

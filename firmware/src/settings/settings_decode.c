@@ -321,5 +321,14 @@ bool settings_buttons_decode(const uint8_t *bytes, uint32_t length, Settings *se
     settings->volume_chords[0] = pick_bounded(bytes[16], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
     settings->volume_chords[1] = pick_bounded(bytes[17], BUTTON_CHORD_COUNT, BUTTON_CHORD_DEFAULT);
     settings->headset_hold_volume = (bytes[BUTTONS_FLAGS_FIELD] & HEADSET_HOLD_VOLUME_BIT) != 0;
+    settings->buttons_wake =
+        ((bytes[BUTTONS_FLAGS_FIELD] & BUTTONS_WAKE_CHANGED_BIT) != 0) != BOARD_INPUT_HAS_WHEEL;
+#if BOARD_INPUT_HAS_WHEEL
+    for (int index = 0; index < WHEEL_BUTTON_COUNT; index++) {
+        settings->wheel_buttons[index] =
+            pick_bounded(bytes[BUTTONS_WHEEL_FIELD + index],
+                         settings_wheel_choices((WheelButton)index), BUTTON_ACTION_DEFAULT);
+    }
+#endif
     return true;
 }

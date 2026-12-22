@@ -907,7 +907,7 @@ static void open_card_format(void)
 {
     fake_hal_set_card(
         (HalCardInfo){.present = true, .sectors = 64u * 2 * 1024 * 1024, .generation = 1}, true);
-    fake_hal_set_battery((HalBattery){.known = true, .percent = 80});
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 3900});
     open_settings();
     for (int count = 0; count < SETTINGS_LIBRARY_ROWS_UP; count++) {
         tap(KEY_VOLUME_DOWN);

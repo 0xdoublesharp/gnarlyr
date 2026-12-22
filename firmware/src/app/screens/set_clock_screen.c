@@ -116,39 +116,6 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return navigation_exit_action(event);
 }
 
-static void number(StringBuilder *text, uint32_t value, int width)
-{
-    if (width == 2 && value < 10) {
-        string_builder_append_char(text, '0');
-    }
-    string_builder_append_unsigned(text, value);
-}
-
-static void date_text(StringBuilder *text, CalendarDate date)
-{
-    number(text, date.year, 4);
-    string_builder_append_char(text, '-');
-    number(text, date.month, 2);
-    string_builder_append_char(text, '-');
-    number(text, date.day, 2);
-}
-
-const char *set_clock_screen_summary(const Settings *settings)
-{
-    static char summary[SET_CLOCK_TEXT_CAPACITY];
-    HalWallTime wall = hal_clock_wall();
-    StringBuilder text = string_builder_make(summary, sizeof summary);
-    if (wall.source == HAL_WALL_UNKNOWN) {
-        string_builder_append(&text, i18n_text(STR_SET_CLOCK_NOT_SET));
-    } else {
-        uint32_t local = clock_local_seconds(wall.utc_s, wall.offset_minutes);
-        date_text(&text, calendar_date(local / CALENDAR_DAY_SECONDS));
-        string_builder_append_char(&text, ' ');
-        clock_face_text(&text, clock_face(local, settings->clock_24h));
-    }
-    return summary;
-}
-
 static void value_text(SetClockScreen *editor)
 {
     StringBuilder text = string_builder_make(editor->text, sizeof editor->text);
@@ -161,14 +128,14 @@ static void value_text(SetClockScreen *editor)
         int offset = editor->offset_minutes;
         string_builder_append_char(&text, offset < 0 ? '-' : '+');
         offset = offset < 0 ? -offset : offset;
-        number(&text, (uint32_t)offset / 60, 2);
+        set_clock_number(&text, (uint32_t)offset / 60, 2);
         string_builder_append_char(&text, ':');
-        number(&text, (uint32_t)offset % 60, 2);
+        set_clock_number(&text, (uint32_t)offset % 60, 2);
     } else if (editor->field == SET_CLOCK_HOUR) {
         clock_face_text(&text, clock_face(editor->hour * 3600u + editor->minute * 60u,
                                           editor->config.settings->clock_24h));
     } else {
-        number(&text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
+        set_clock_number(&text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
     }
 }
 

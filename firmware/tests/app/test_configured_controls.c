@@ -13,6 +13,7 @@
 #include "settings_screens.h"
 #include "settings_store.h"
 #include "ui/theme.h"
+#include "wheel_tap.h"
 
 enum {
     MUSIC_ALBUMS_INDEX = 0,
@@ -90,6 +91,7 @@ static void start_with(Settings chosen)
     add_player_files();
     uint8_t bytes[SETTINGS_FILE_SIZE];
     uint8_t buttons[SETTINGS_BUTTONS_FILE_SIZE];
+    chosen = plain_buttons(chosen);
     settings_encode(&chosen, bytes);
     settings_buttons_encode(&chosen, buttons);
     CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
@@ -265,6 +267,11 @@ static void reset_buttons_restores_the_live_controls_and_saved_defaults(void)
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
     int volume = fake_hal_audio_volume();
     tap(KEY_PLAY);
+#if BOARD_INPUT_HAS_WHEEL
+    wait_ms(CENTER_SETTLE_MS);
+    CHECK_EQUAL(BUTTON_ACTION_DEFAULT, restored.settings.wheel_buttons[WHEEL_BUTTON_TURN]);
+    CHECK(restored.settings.buttons_wake);
+#endif
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
