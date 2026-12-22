@@ -3453,6 +3453,17 @@ static void home_takes_the_cover_colors_after_another_screen_was_loaded(void)
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
 }
 
+static void opening_the_covers_again_forgets_the_last_covers_colors(void)
+{
+    start_sleeve_playback();
+    CHECK(cover_tint.tinted);
+    CHECK(cover_tint.record != 0);
+    app_stop();
+    app_start();
+    CHECK(!cover_tint.tinted);
+    CHECK_EQUAL(0, cover_tint.record);
+}
+
 static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
 {
     open_theme_with_a_saved_graphite_palette();
@@ -12432,6 +12443,7 @@ int main(void)
         TEST_CASE(other_themes_keep_their_own_ground_on_now_playing),
         TEST_CASE(a_new_album_changes_every_sleeve_color_in_one_frame),
         TEST_CASE(home_takes_the_cover_colors_after_another_screen_was_loaded),
+        TEST_CASE(opening_the_covers_again_forgets_the_last_covers_colors),
         TEST_CASE(leaving_or_stopping_during_a_preview_keeps_the_saved_palette),
         TEST_CASE(large_text_resizes_the_open_list_at_once_and_is_saved),
         TEST_CASE(small_text_resizes_the_open_list_at_once),

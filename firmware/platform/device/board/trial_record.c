@@ -28,9 +28,10 @@ bool trial_record_open(TrialDisk *disk)
 bool trial_record_store(FatVolume *volume, const uint8_t *bytes)
 {
     FatFile record;
-    FatReserveResult reserved = fat_reserve(volume, UPDATE_TRIAL_PATH, UPDATE_TRIAL_FILE_BYTES);
-    return (reserved == FAT_RESERVE_EXISTS || reserved == FAT_RESERVE_CREATED) &&
-           fat_open(volume, UPDATE_TRIAL_PATH, &record) &&
+    if (!fat_open(volume, UPDATE_TRIAL_PATH, &record) || record.size < UPDATE_TRIAL_FILE_BYTES) {
+        fat_reserve(volume, UPDATE_TRIAL_PATH, UPDATE_TRIAL_FILE_BYTES);
+    }
+    return fat_open(volume, UPDATE_TRIAL_PATH, &record) &&
            fat_write(volume, &record, 0, bytes, UPDATE_TRIAL_BYTES);
 }
 

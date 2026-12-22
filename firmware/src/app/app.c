@@ -395,6 +395,13 @@ static void update_screen(uint32_t now_ms)
     }
 }
 
+static void open_covers(void)
+{
+    cover_cache_open(&app.covers, &app.library.library);
+    cover_tint.record = 0;
+    cover_tint.tinted = false;
+}
+
 CORE_COLD static void start_playback(bool cold_start)
 {
     flush_listening();
@@ -410,7 +417,7 @@ CORE_COLD static void start_playback(bool cold_start)
     favorites_store_load(&app.favorites, &app.library.library);
     spoken_store_load(&app.spoken, &app.library.library);
     player_set_resume(&app.player, spoken_store_resume(&app.spoken));
-    cover_cache_open(&app.covers, &app.library.library);
+    open_covers();
 }
 
 static void follow_appearance(void)
@@ -768,7 +775,7 @@ CORE_COLD static RescanOutcome run_covers_pass(uint32_t first_album,
     app.covers_pending = stopped;
     log_scan(stopped ? DEBUG_SCAN_COVERS_STOPPED : DEBUG_SCAN_COVERS_DONE,
              stopped ? app.covers_album : outcome.covers.covers);
-    cover_cache_open(&app.covers, &app.library.library);
+    open_covers();
     uint32_t now_ms = hal_clock_milliseconds();
     if (stopped) {
         app.power.last_activity_ms = now_ms;
