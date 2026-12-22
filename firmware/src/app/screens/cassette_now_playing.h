@@ -68,8 +68,15 @@ static inline NowPlayingFrame open_reel_frame(const Theme *theme, NowPlayingFram
     return frame;
 }
 
+typedef struct CassetteTape {
+    uint32_t played;
+    uint32_t total;
+} CassetteTape;
+
 CassetteNowPlayingLayout cassette_now_playing_layout(const Theme *theme);
 CassetteNowPlayingLayout cassette_now_playing_screen_layout(const NowPlayingScreen *screen);
 int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int maximum);
+void cassette_now_playing_measure(NowPlayingScreen *screen);
+CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen);
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas);
 bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible);

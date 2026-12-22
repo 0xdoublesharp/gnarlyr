@@ -266,7 +266,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 Pick a style in **Settings → Display & text → Now Playing style** or **Quick Settings → Now Playing**:
 
 - **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
-- **Cassette:** Neon wireframe tape shell with spinning reels that track song progress.
+- **Cassette:** Neon wireframe tape shell with spinning reels. When you play an album in order, the tape winds from the left reel to the right over the whole album. With shuffle, playlists, folders and other queues, or when a track length is unknown, it winds over each song.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
 - **Audio Scope:** An oscilloscope screen that draws the left channel against the right channel from just under a millisecond earlier, so even mono music opens into loops. The trace fills the screen, quiet passages shrink toward the center, and slow parts of the beam glow brighter than fast ones. The last few frames fade behind it. Classic themes glow green, Neon Noir and Sunset glow in their accent, and theme packs glow in theirs. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode the player shows the USB screen instead.

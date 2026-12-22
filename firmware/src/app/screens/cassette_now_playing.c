@@ -16,6 +16,7 @@ enum {
     LABEL_HEIGHT = 48,
     REEL_SIZE = 56,
     TAPE_PATH_OFFSET = 24,
+    SONGS_PER_UPDATE = 32,
     RGB565_QUARTER_MASK = 0xe79c
 };
 
@@ -28,6 +29,20 @@ static const CassetteNowPlayingLayout PACKED_LAYOUT = {
               {282, 28, THEME_CASSETTE_REEL_SIZE, THEME_CASSETTE_REEL_SIZE}},
     .window = {76, 28, 330, THEME_CASSETTE_REEL_SIZE},
 };
+
+typedef struct AlbumTape {
+    CassetteTape shown;
+    CassetteTape sum;
+    uint32_t library;
+    uint32_t next;
+    uint32_t end;
+    uint16_t album;
+    uint16_t track;
+    uint16_t count;
+    uint16_t found;
+} AlbumTape;
+
+static AlbumTape album_tape;
 
 static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait, Rect art)
 {
@@ -135,6 +150,102 @@ static uint32_t tape_position(const NowPlayingScreen *screen)
 {
     return screen->status.state == PLAYER_PLAYING ? screen->reel_position_ms
                                                   : screen->status.position_ms;
+}
+
+static bool plays_album_in_order(const Player *player)
+{
+    const PlayQueue *queue = &player->queue;
+    return player->has_track && !player->from_up_next && player->up_next.count == 0 &&
+           queue->stored_order == NULL && queue->plan.shuffle == SHUFFLE_OFF &&
+           queue->plan.source.kind == BROWSE_ALBUM_TRACKS && queue->count > 1;
+}
+
+static bool same_album(const AlbumTape *tape, const Player *player)
+{
+    return tape->album == player->queue.plan.source.subject && tape->count == player->queue.count &&
+           tape->library == player->fingerprint;
+}
+
+static void start_count(AlbumTape *tape, const NowPlayingScreen *screen)
+{
+    const Player *player = screen->config.player;
+    AlbumTape fresh = {.library = player->fingerprint,
+                       .album = player->queue.plan.source.subject,
+                       .track = screen->status.track,
+                       .count = player->queue.count};
+    LibraryAlbum album;
+    if (library_read_album(screen->config.library, fresh.album, &album)) {
+        fresh.next = album.first_track;
+        fresh.end = fresh.next + album.track_count;
+        if (same_album(tape, player)) {
+            fresh.shown = tape->shown;
+        }
+    }
+    *tape = fresh;
+}
+
+static bool count_song(AlbumTape *tape, const Library *library)
+{
+    LibraryTrack song;
+    uint32_t index = tape->next++;
+    if (library_hidden(library, index)) {
+        return true;
+    }
+    if (!library_read_track(library, index, &song) || song.duration_ms == 0 ||
+        song.duration_ms > UINT32_MAX - tape->sum.total) {
+        return false;
+    }
+    if (index < tape->track) {
+        tape->sum.played += song.duration_ms;
+    }
+    tape->sum.total += song.duration_ms;
+    tape->found++;
+    return true;
+}
+
+static void count_songs(AlbumTape *tape, NowPlayingScreen *screen)
+{
+    for (int step = 0; step < SONGS_PER_UPDATE && tape->next < tape->end; step++) {
+        if (!count_song(tape, screen->config.library)) {
+            tape->found = 0;
+            tape->next = tape->end;
+        }
+    }
+    if (tape->next == tape->end) {
+        tape->shown = tape->found == tape->count ? tape->sum : (CassetteTape){0};
+        screen->screen.redraw |= screen->status.state != PLAYER_PLAYING;
+    }
+}
+
+void cassette_now_playing_measure(NowPlayingScreen *screen)
+{
+    AlbumTape *tape = &album_tape;
+    if (!plays_album_in_order(screen->config.player)) {
+        *tape = (AlbumTape){0};
+        return;
+    }
+    if (!same_album(tape, screen->config.player) || tape->track != screen->status.track) {
+        start_count(tape, screen);
+        if (!cassette_now_playing_has_art(screen->config.theme)) {
+            screen->reel_position_ms = screen->status.position_ms;
+        }
+    }
+    if (tape->next < tape->end) {
+        count_songs(tape, screen);
+    }
+}
+
+CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen)
+{
+    uint32_t duration = screen->status.duration_ms;
+    uint32_t position = tape_position(screen);
+    uint32_t played = position < duration ? position : duration;
+    CassetteTape album = album_tape.shown;
+    if (album.total == 0) {
+        return (CassetteTape){played, duration};
+    }
+    uint32_t left = album.total - album.played;
+    return (CassetteTape){album.played + (played < left ? played : left), album.total};
 }
 
 static Color window_ink(const ThemeColors *colors)
@@ -252,8 +363,7 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
                        const CassetteNowPlayingLayout *layout, bool packed)
 {
     uint32_t played = tape_position(screen);
-    uint32_t duration = screen->status.duration_ms;
-    uint32_t position = played > duration ? duration : played;
+    CassetteTape tape = cassette_now_playing_tape(screen);
     for (int index = 0; index < 2; index++) {
         Rect reel = layout->reels[index];
         Canvas clipped = canvas_clipped(canvas, reel);
@@ -265,8 +375,8 @@ static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
             continue;
         }
         int radius =
-            cassette_now_playing_radius(index == 0 ? duration - position : position, duration,
-                                        reel.width / 2 - (BOARD_OPEN_REEL ? 9 : 3));
+            cassette_now_playing_radius(index == 0 ? tape.total - tape.played : tape.played,
+                                        tape.total, reel.width / 2 - (BOARD_OPEN_REEL ? 9 : 3));
         if (BOARD_OPEN_REEL) {
             draw_spool(&clipped, reel, screen, radius, index == 0);
         } else {
