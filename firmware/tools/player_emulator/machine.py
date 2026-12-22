@@ -32,6 +32,7 @@ CORE1_RAM_SIZE = 0x60000
 CORE1_SHARED_OFFSET = 0x20000
 PAGE = 0x1000
 SLICE_INSTRUCTIONS = 4000
+WHEEL_STEPS_PER_CLICK = 2
 STORAGE_SLICE_INSTRUCTIONS = 128
 MASKED_SLICE_INSTRUCTIONS = 5
 CRYSTAL_HZ = 24000000
@@ -450,7 +451,8 @@ class Machine:
 
     def rotate_wheel(self, detents, delay_ms=10, step_ms=5):
         direction = 1 if detents > 0 else -1
-        steps = abs(detents) * 4
+        steps = abs(detents) * WHEEL_STEPS_PER_CLICK
+        step_ms *= 2
         at = self.milliseconds() + delay_ms
 
         def advance():

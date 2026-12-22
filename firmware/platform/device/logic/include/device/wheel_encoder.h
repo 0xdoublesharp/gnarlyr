@@ -6,19 +6,16 @@
 #include "hal/input.h"
 
 enum {
-    WHEEL_ENCODER_CAPACITY = 8,
-    WHEEL_ENCODER_QUARTER_STEPS = 4,
-    WHEEL_ENCODER_SETTLE_MS = 500
+    WHEEL_ENCODER_CAPACITY = 8
 };
 
 typedef struct WheelEncoder {
     uint8_t state;
-    int8_t quarter_steps;
+    int8_t direction;
     bool started;
     uint8_t rest;
     uint8_t held;
     uint16_t sequence;
-    uint32_t moved_ms;
     uint32_t last_detent_ms;
     HalWheelEvent queue[WHEEL_ENCODER_CAPACITY];
     uint8_t head;

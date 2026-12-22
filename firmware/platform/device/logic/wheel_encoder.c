@@ -8,15 +8,17 @@
 enum {
     MAX_DT_MS = 0xFFFFu,
     MAX_COALESCED_DETENTS = 16,
-    CYCLE = 4
+    UNKNOWN = 0xFF
 };
-
-_Static_assert(WHEEL_ENCODER_QUARTER_STEPS == 2 || WHEEL_ENCODER_QUARTER_STEPS % CYCLE == 0,
-               "a click is half a cycle or whole cycles");
 
 static const int8_t TRANSITION[16] = {
     0, 1, -1, 0, -1, 0, 0, 1, 1, 0, 0, -1, 0, -1, 1, 0,
 };
+
+static bool rests_at(uint8_t state)
+{
+    return state == 1 || state == 2;
+}
 
 static int acceleration_band(uint16_t dt)
 {
@@ -65,49 +67,34 @@ CORE_COLD void wheel_encoder_clear_queue(WheelEncoder *encoder)
     encoder->count = 0;
 }
 
-static int whole_cycles(int quarter_steps)
+static int8_t direction_of(const WheelEncoder *encoder, uint8_t next, uint32_t now_ms)
 {
-    int size = quarter_steps < 0 ? -quarter_steps : quarter_steps;
-    size = (size + 1) / CYCLE * CYCLE;
-    return quarter_steps < 0 ? -size : size;
+    int8_t step = TRANSITION[(encoder->state << 2) | next];
+    bool spinning = now_ms - encoder->last_detent_ms < WHEEL_REGRIP_MS;
+    return step == 0 && spinning ? encoder->direction : step;
 }
 
-static void settle(WheelEncoder *encoder, uint32_t now_ms)
+static void arrive(WheelEncoder *encoder, uint8_t next, uint32_t now_ms)
 {
-    bool halfway = encoder->quarter_steps == CYCLE / 2 || encoder->quarter_steps == -CYCLE / 2;
-    if (now_ms - encoder->moved_ms >= WHEEL_ENCODER_SETTLE_MS && !halfway) {
-        encoder->rest = encoder->state;
-        encoder->quarter_steps = (int8_t)(encoder->quarter_steps / CYCLE * CYCLE);
+    int8_t direction = direction_of(encoder, next, now_ms);
+    bool clicked = encoder->rest != UNKNOWN && encoder->rest != next && direction != 0;
+    encoder->rest = next;
+    if (clicked) {
+        encoder->direction = direction;
+        push_detent(encoder, direction, now_ms);
     }
-    encoder->moved_ms = now_ms;
 }
 
 void wheel_encoder_sample(WheelEncoder *encoder, bool pin_a, bool pin_b, uint32_t now_ms)
 {
     uint8_t next = (uint8_t)((pin_a ? 2u : 0u) | (pin_b ? 1u : 0u));
-    if (next == encoder->state && encoder->started) {
-        return;
-    }
     if (!encoder->started) {
-        encoder->state = next;
-        encoder->rest = next;
-        encoder->moved_ms = now_ms;
         encoder->started = true;
-        return;
+        encoder->rest = rests_at(next) ? next : UNKNOWN;
+    } else if (next != encoder->state && rests_at(next)) {
+        arrive(encoder, next, now_ms);
     }
-    settle(encoder, now_ms);
-    int8_t step = TRANSITION[(encoder->state << 2) | next];
-    int quarter_steps = step == 0 ? 0 : encoder->quarter_steps + step;
     encoder->state = next;
-    if (next == encoder->rest) {
-        quarter_steps = whole_cycles(quarter_steps);
-    }
-    if (quarter_steps >= WHEEL_ENCODER_QUARTER_STEPS ||
-        quarter_steps <= -WHEEL_ENCODER_QUARTER_STEPS) {
-        push_detent(encoder, quarter_steps > 0 ? 1 : -1, now_ms);
-        quarter_steps = 0;
-    }
-    encoder->quarter_steps = (int8_t)quarter_steps;
 }
 
 bool wheel_encoder_pending(const WheelEncoder *encoder)
