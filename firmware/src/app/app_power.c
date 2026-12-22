@@ -22,11 +22,13 @@ typedef struct ChargeFrame {
 void app_use_wanted_clock(void)
 {
     bool standby = app.power.standby_active;
-    bool moving = app_slide_running() ||
-                  (app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES && !app_fade_running());
+    uint32_t clock = hal_system_clock_mhz();
+    bool active = app.pacer.changed_run == FRAME_PACER_ANIMATION_FRAMES ||
+                  (clock == APP_WORK_CLOCK_MHZ && app.pacer.fast_frames > 0);
+    bool moving = app_slide_running() || (active && !app_fade_running());
     uint32_t lit = moving ? APP_WORK_CLOCK_MHZ : APP_SCREEN_ON_CLOCK_MHZ;
     uint32_t wanted = !standby && app.display_on ? lit : APP_IDLE_CLOCK_MHZ;
-    if (hal_system_clock_mhz() != wanted && (standby || hal_audio_status().idle)) {
+    if (clock != wanted && (standby || hal_audio_status().idle)) {
         hal_system_set_clock_mhz(wanted);
     }
 }
