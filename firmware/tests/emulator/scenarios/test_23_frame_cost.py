@@ -25,6 +25,11 @@ class PlayerImageTest(PlayerImageHarness):
         core.mem_map(0x03000000, 0x100000)
         core.mem_write(make_image.CODE_BASE,
                        make_image.elf_sections(Path(self.elf).read_bytes())[".code"].content)
+        started = self.session()
+        started.run_to_home_screen()
+        table = symbols["INTER_REGULAR_16_GLYPHS"]
+        core.mem_write(table, bytes(started.machine.read_memory(
+            table, symbols["INTER_REGULAR_16_BITMAP"] - table)))
         instructions = [0]
 
         def counted(uc, address, size, context):
