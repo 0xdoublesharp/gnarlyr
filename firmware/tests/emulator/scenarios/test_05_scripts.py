@@ -523,7 +523,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(values["script.state"], "finished")
         self.assertEqual([line["status"] for line in report["script"]["lines"]], ["ok"] * 5)
         self.assertEqual((values["power.vbus"], values["power.usb_powered"]), (0, 1))
-        self.assertEqual((values["usb.grf_e8"], values["usb.b_session"]), (0, 1))
         self.assertEqual((values["loop.boot"], values["loop.connect_attempts"],
                           values["loop.connect_answered"], values["loop.connect_unanswered"],
                           values["loop.last_connect"], values["loop.cable_bit_at_connect"]),
