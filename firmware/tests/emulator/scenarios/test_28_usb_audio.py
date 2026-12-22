@@ -75,7 +75,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.meter_draws = machine.trace("app_render_area")
         from unicorn.arm_const import UC_ARM_REG_LR
         self.scene_updates = []
-        stage = machine.overlays[0].symbols["stage"]
+        stage = machine.overlays[0].symbols["dac_stage"]
         def scene_updated():
             pointer, = struct.unpack("<I", machine.read_memory(stage, 4))
             if pointer:

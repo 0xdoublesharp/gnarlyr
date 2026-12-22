@@ -523,8 +523,9 @@ static bool animated(void)
     return display.on && !session.menu_open && scene->page == USB_SCENE_OVERVIEW;
 }
 
-static void wake_chrome(void)
+static void wake_chrome(uint32_t time_ms)
 {
+    display.last_key_ms = time_ms;
     if (!scene->chrome && display.on) {
         scene->chrome = true;
         display.stale = true;
@@ -1096,8 +1097,7 @@ static void follow_wheel(HalWheelEvent wheel)
         return;
     }
     settle_tap(wheel.time_ms, 0);
-    display.last_key_ms = wheel.time_ms;
-    wake_chrome();
+    wake_chrome(wheel.time_ms);
     int direction = wheel.detents > 0 ? 1 : -1;
     int count = wheel.detents * direction;
     if (wheel.held == (1u << KEY_POWER) && display.power_held) {
@@ -1119,8 +1119,7 @@ static void follow_wheel(HalWheelEvent wheel)
 static __attribute__((noinline)) void follow_key(HalKeyTransition key)
 {
     if (key.pressed) {
-        display.last_key_ms = key.time_ms;
-        wake_chrome();
+        wake_chrome(key.time_ms);
     }
     if (key.key == KEY_POWER) {
         follow_power(key);
