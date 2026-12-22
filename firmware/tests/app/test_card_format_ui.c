@@ -325,6 +325,23 @@ static void mounted_card_offers_eject_and_ejected_card_offers_mount(void)
     CHECK(!hal_card_info().ejected);
 }
 
+static void drawing_the_library_page_never_checks_the_card_again(void)
+{
+    static Color pixels[480 * 480];
+    open_settings(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    const MenuItem *group = &screens.groups[SETTINGS_GROUP_LIBRARY];
+    Screen *page = group->select(group->context).target;
+    int checks = fake_hal_card_checks();
+    CHECK(checks > 0);
+    page->enter(page->context, 0);
+    Rect area = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, area);
+    for (int frame = 0; frame < 8; frame++) {
+        page->draw(page->context, &canvas);
+    }
+    CHECK_EQUAL(checks, fake_hal_card_checks());
+}
+
 static void eject_pauses_playback_and_releases_audio_before_unmount(void)
 {
     open_settings(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
@@ -356,6 +373,7 @@ int main(int argc, char **argv)
     static const TestCase cases[] = {
         TEST_CASE(orientation_changes_after_binding_update_header_title_placement),
         TEST_CASE(eject_pauses_playback_and_releases_audio_before_unmount),
+        TEST_CASE(drawing_the_library_page_never_checks_the_card_again),
         TEST_CASE(mounted_card_offers_eject_and_ejected_card_offers_mount),
         TEST_CASE(library_settings_offer_card_formatting_beside_the_other_card_actions),
         TEST_CASE(confirming_twice_with_cancel_selected_does_not_erase),

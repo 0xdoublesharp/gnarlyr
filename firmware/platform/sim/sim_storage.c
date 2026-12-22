@@ -474,6 +474,11 @@ HalCardInfo hal_card_info(void)
     return (HalCardInfo){0};
 }
 
+bool hal_card_needs_format(void)
+{
+    return false;
+}
+
 bool hal_card_eject(bool eject)
 {
     (void)eject;

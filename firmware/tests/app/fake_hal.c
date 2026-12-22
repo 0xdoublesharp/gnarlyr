@@ -266,12 +266,16 @@ static FakeHal fake;
 static HalCardInfo card_info;
 static bool card_format_result;
 static int card_format_calls;
+static bool card_unreadable;
+static int card_checks;
 
 void fake_hal_set_card(HalCardInfo info, bool result)
 {
     card_info = info;
     card_format_result = result;
     card_format_calls = 0;
+    card_unreadable = false;
+    card_checks = 0;
 }
 
 int fake_hal_card_formats(void)
@@ -284,6 +288,22 @@ HalCardInfo hal_card_info(void)
     HalCardInfo info = card_info;
     info.usb_busy |= fake.usb_sense.session || fake.usb_sense.connecting;
     return info;
+}
+
+void fake_hal_set_card_unreadable(bool unreadable)
+{
+    card_unreadable = unreadable;
+}
+
+int fake_hal_card_checks(void)
+{
+    return card_checks;
+}
+
+bool hal_card_needs_format(void)
+{
+    card_checks++;
+    return card_unreadable;
 }
 
 bool hal_card_eject(bool eject)
