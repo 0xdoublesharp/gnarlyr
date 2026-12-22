@@ -44,10 +44,10 @@ static StringId state_text(const UsbScene *scene)
     switch (scene->state) {
     case USB_SCENE_DAC_PLAYING:
         return scene->dac.host_muted ? STR_USB_DAC_MUTED_VALUE : STR_PLAYING;
-    case USB_SCENE_DAC_READY:
-        return STR_USB_DAC_IDLE;
-    default:
+    case USB_SCENE_DAC_FAILED:
         return STR_USB_DAC_FAILED;
+    default:
+        return STR_USB_DAC_IDLE;
     }
 }
 
@@ -183,8 +183,9 @@ static void draw_prompt(const UsbPainter *painter, const UsbDacPlan *plan, Color
         return;
     }
     char text[USB_SCREEN_TEXT_CAPACITY];
-    bool failed = painter->scene->state == USB_SCENE_DAC_FAILED;
-    usb_screen_format_one(text, failed ? STR_USB_DAC_FAILED : STR_USB_DAC_PICK,
+    const UsbScene *scene = painter->scene;
+    bool brief = scene->state == USB_SCENE_DAC_FAILED || scene->dac.look == USB_DAC_LOOK_SCOPE;
+    usb_screen_format_one(text, brief ? state_text(scene) : STR_USB_DAC_PICK,
                           FIRMWARE_USB_DAC_NAME);
     const Font *font = theme->fonts.title;
     if (label_wrap_count(font, text, area.width) * font_line_height(font) > area.height) {
@@ -516,7 +517,8 @@ static void draw_quiet(const UsbPainter *painter, const UsbDacPlan *plan)
 uint8_t usb_dac_look_of(const UsbScene *scene)
 {
     uint8_t look = scene->dac.look;
-    return idle(scene) && look != USB_DAC_LOOK_QUIET ? USB_DAC_LOOK_LEVELS : look;
+    bool failed = scene->state == USB_SCENE_DAC_FAILED && look != USB_DAC_LOOK_QUIET;
+    return failed ? USB_DAC_LOOK_LEVELS : look;
 }
 
 uint32_t usb_dac_facts(const UsbScene *scene)

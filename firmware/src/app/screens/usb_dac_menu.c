@@ -7,6 +7,7 @@
 #include "hal/display.h"
 #include "hal/power.h"
 #include "plug_modes.h"
+#include "ui/footer_hints.h"
 #include "usb_screen_parts.h"
 
 typedef struct OptionList {
@@ -241,9 +242,10 @@ void usb_dac_menu_show_volume(UsbDacMenu *menu, uint8_t volume)
 
 int usb_dac_menu_rows(const Theme *theme)
 {
+    int hint_lines = theme_is_portrait(theme) ? 2 : 1;
     int rows = (theme->metrics.screen_height - usb_screen_header_height(theme) -
-                3 * theme->metrics.padding - font_line_height(theme->fonts.small) -
-                (theme_is_portrait(theme) ? 24 : 0)) /
+                theme->metrics.padding / 2 -
+                hint_lines * (font_line_height(theme->fonts.small) + FOOTER_LINE_SPACE)) /
                theme->metrics.row_height;
     return rows < USB_DAC_ROW_COUNT ? rows : USB_DAC_ROW_COUNT;
 }

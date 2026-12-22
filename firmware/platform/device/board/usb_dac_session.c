@@ -1024,6 +1024,7 @@ static void focus_back(bool focused)
 static void close_menu(uint32_t time_ms)
 {
     scene->back_focused = false;
+    scene->page = shared->usb_page = USB_SCENE_OVERVIEW;
     follow_menu(KEY_BACK, time_ms);
     focus_back(false);
 }
@@ -1044,6 +1045,8 @@ static void leave(uint32_t time_ms)
 {
     if (session.menu_open) {
         close_menu(time_ms);
+    } else if (scene->page != USB_SCENE_OVERVIEW) {
+        show_page(USB_SCENE_OVERVIEW);
     } else {
         session.next = DAC_NEXT_MODES;
     }

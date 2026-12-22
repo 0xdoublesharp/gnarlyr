@@ -243,6 +243,39 @@ static void check_states(void)
     }
 }
 
+static bool said(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strcmp(text_spy_entry(index)->shown, text) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void a_chosen_look_stays_while_no_sound_plays(void)
+{
+    for (int look = USB_DAC_LOOK_VU; look <= USB_DAC_LOOK_SCOPE; look++) {
+        for (int orientation = 0; orientation < 2; orientation++) {
+            prepare(look, orientation, TEXT_SIZE_MEDIUM);
+            place();
+            Rect face = plan.faces[0];
+            scene.state = USB_SCENE_DAC_CHOOSE;
+            scene.dac.bits = 0;
+            place();
+            CHECK_EQUAL(look, usb_dac_look_of(&scene));
+            CHECK(memcmp(&face, &plan.faces[0], sizeof face) == 0);
+            step_motion(0, 0, false);
+            scene.dac.rate = 0;
+            text_spy_reset();
+            draw_all();
+            CHECK_EQUAL(0, text_spy_cut_count());
+            CHECK(said(i18n_text(STR_USB_DAC_IDLE)) || !rect_is_empty(plan.figures));
+            snapshot("waiting", look * 10 + orientation);
+        }
+    }
+}
+
 static void check_every_layout(void (*check)(void))
 {
     for (int look = 0; look < USB_DAC_LOOK_COUNT; look++) {
@@ -344,6 +377,7 @@ int main(void)
         TEST_CASE(every_look_keeps_its_parts_apart_in_every_layout),
         TEST_CASE(every_theme_draws_every_look),
         TEST_CASE(every_format_and_state_fits_every_look),
+        TEST_CASE(a_chosen_look_stays_while_no_sound_plays),
         TEST_CASE(every_language_fits_every_look),
         TEST_CASE(small_redraws_leave_the_same_picture_as_a_full_frame),
     };

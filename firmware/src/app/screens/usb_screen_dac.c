@@ -123,8 +123,8 @@ static void draw_menu(const UsbPainter *painter)
         list_view_draw_scrollbar(view, painter->canvas, area, count - view->visible_rows);
     }
     int height = theme->metrics.row_height;
-    for (int position = 0; position < view->visible_rows && view->top + position < count;
-         position++) {
+    int shown = smaller_of(view->visible_rows, (painter->layout.detail.y - rows.y) / height);
+    for (int position = 0; position < shown && view->top + position < count; position++) {
         Rect row = {rows.x, rows.y + position * height, rows.width, height};
         if (usb_screen_touches(painter, row)) {
             draw_menu_row(painter, view, view->top + position, row);

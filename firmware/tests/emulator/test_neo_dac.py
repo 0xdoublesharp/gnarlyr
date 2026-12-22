@@ -73,6 +73,10 @@ class NeoDacTest(UsbAudioTest):
         self.press_center(self.machine)
         self.assertEqual(self.host.hid, [])
         self.turn(self.machine, 2)
+        self.assertEqual(len(self.opened), 1)
+        for _ in range(4):
+            if len(self.opened) == 1:
+                self.turn(self.machine, 2)
         self.assertEqual(len(self.opened), 2)
         self.finish()
 
@@ -163,6 +167,33 @@ class NeoDacTest(UsbAudioTest):
         self.press_center(machine)
         self.assertEqual(self.host.hid, CONSUMER_PLAY)
         self.finish()
+
+    def test_double_clicks_step_from_settings_to_the_overview_before_leaving(self):
+        self.start()
+        for _ in range(6):
+            if not self.opened:
+                self.turn(self.machine, 2)
+        self.assertEqual(len(self.opened), 1)
+        self.double_center()
+        self.turn(self.machine, 2)
+        self.assertEqual(len(self.opened), 1)
+        self.double_center()
+        self.assertTrue(self.audio.running)
+        self.double_center()
+        self.assertFalse(self.audio.running)
+        self.assert_healthy(self.session_under_test)
+
+    def test_a_look_kept_in_settings_shows_after_going_back(self):
+        self.start()
+        machine = self.machine
+        self.open_dac_settings(machine)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, LOOKS.index("scope"))
+        self.dac_menu_choose(machine)
+        self.double_center()
+        shown = machine.read_memory(look_address(machine, 48000), 1)[0]
+        self.assertEqual(LOOKS[shown], "scope")
+        self.finish(LONGEST_POLL_GAP_US)
 
     def leave_from_a_rested_header(self, name):
         rate = 192000

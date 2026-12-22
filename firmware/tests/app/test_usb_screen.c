@@ -1807,6 +1807,31 @@ static void draw_open_menu(const Theme *theme, UsbScene *scene, int snapshot)
     screen_snapshot_write(&canvas, "dac-menu", snapshot);
 }
 
+static void the_dac_menu_fills_the_room_above_its_hints(void)
+{
+    static const FooterHint HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
+                                       {FOOTER_KEY_VOL, STR_HINT_CHOOSE}};
+    for (int layout = 0; layout < ORIENTATION_COUNT * TEXT_SIZE_COUNT; layout++) {
+        Theme theme =
+            theme_for(APPEARANCE_SLEEVE, layout / TEXT_SIZE_COUNT, layout % TEXT_SIZE_COUNT);
+        UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+        usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &theme}, 0);
+        scene.menu = &menu.view;
+        scene.hints = HINTS;
+        scene.hint_count = 2;
+        UsbScreenLayout place =
+            usb_screen_layout(&theme, (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene});
+        int bottom = place.header.height + menu.view.visible_rows * theme.metrics.row_height;
+        CHECK(bottom <= place.detail.y);
+        CHECK(menu.view.visible_rows == USB_DAC_ROW_COUNT ||
+              place.detail.y - bottom < theme.metrics.row_height);
+        CHECK(!BOARD_INPUT_HAS_WHEEL || !theme_is_portrait(&theme) ||
+              layout % TEXT_SIZE_COUNT == TEXT_SIZE_LARGE ||
+              menu.view.visible_rows == USB_DAC_ROW_COUNT);
+        draw_open_menu(&theme, &scene, 5000 + layout);
+    }
+}
+
 static void dac_menu_rows_and_lists_fit_each_layout(void)
 {
     for (int layout = 0; layout < ORIENTATION_COUNT * TEXT_SIZE_COUNT; layout++) {
@@ -2854,6 +2879,7 @@ int main(void)
 #endif
         TEST_CASE(the_selected_dac_menu_row_is_readable_in_sleeve),
         TEST_CASE(dac_menu_rows_and_lists_fit_each_layout),
+        TEST_CASE(the_dac_menu_fills_the_room_above_its_hints),
         TEST_CASE(dac_details_show_what_the_session_measured),
 #if USB_SCREEN_FOCUS
         TEST_CASE(the_mini_shows_all_storage_hints_at_once),

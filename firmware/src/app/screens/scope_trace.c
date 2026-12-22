@@ -75,7 +75,7 @@ static uint32_t follow(uint32_t level, const AudioVisualBuffer *buffer, uint32_t
             audio_visual_service();
         }
     }
-    uint32_t target = sum / (count + 1);
+    uint32_t target = sum * 3 / 2 / (count + 1);
     target = target > SCOPE_FLOOR ? target : SCOPE_FLOOR;
     return target > level ? target : level - (level - target) / SCOPE_RELEASE;
 }

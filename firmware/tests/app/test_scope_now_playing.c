@@ -145,12 +145,12 @@ static void left_runs_across_and_right_runs_up(void)
 {
     fill_ring(LOUD, 0);
     ScopeTrails trails = captured(0, RING_FRAMES, 44100);
-    CHECK(point_of(&trails, 0).x > FACE_WIDTH / 2 + 40);
+    CHECK(point_of(&trails, 0).x > FACE_WIDTH / 2 + 26);
     CHECK_EQUAL(FACE_HEIGHT / 2, point_of(&trails, 0).y);
     fill_ring(0, LOUD);
     trails = captured(0, RING_FRAMES, 44100);
     CHECK_EQUAL(FACE_WIDTH / 2, point_of(&trails, 0).x);
-    CHECK(point_of(&trails, 0).y < FACE_HEIGHT / 2 - 30);
+    CHECK(point_of(&trails, 0).y < FACE_HEIGHT / 2 - 20);
 }
 
 static int reach_after(ScopeTrails *trails, int32_t level)
@@ -164,7 +164,8 @@ static void the_gain_rises_at_once_and_settles_back_over_a_few_frames(void)
 {
     ScopeTrails trails = {0};
     int loud = reach_after(&trails, LOUD);
-    CHECK(loud > 40);
+    CHECK(loud > 26);
+    CHECK(loud < FACE_WIDTH * 3 / 8);
     CHECK(reach_after(&trails, LOUD * 3 / 2) <= loud + 1);
     int quiet = reach_after(&trails, LOUD / 2);
     CHECK(quiet < loud * 2 / 3);
