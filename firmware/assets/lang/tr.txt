@@ -1106,3 +1106,6 @@ STR_WHEEL_LOCKED_HINT = Sarmak için Orta'yı basılı tutup çevirin
 STR_BUTTON_DOUBLE_CENTER = Orta'ya çift tıkla
 STR_BUTTON_SCRUB_UNLOCKED = Kilit açıkken sar
 STR_BUTTONS_WAKE_SCREEN = Tuşlar ekranı açar
+STR_COVER_FLOW_DIRECTION = Kapak akış yönü
+STR_TOP_TO_BOTTOM = Yukarıdan aşağıya
+STR_LEFT_TO_RIGHT = Soldan sağa

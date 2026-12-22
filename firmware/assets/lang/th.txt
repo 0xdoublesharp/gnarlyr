@@ -1094,3 +1094,6 @@ STR_WHEEL_LOCKED_HINT = กดกลางค้างแล้วหมุน�
 STR_BUTTON_DOUBLE_CENTER = กดกลางสองครั้ง
 STR_BUTTON_SCRUB_UNLOCKED = เลื่อนเมื่อปลดล็อก
 STR_BUTTONS_WAKE_SCREEN = ปุ่มเปิดหน้าจอ
+STR_COVER_FLOW_DIRECTION = ทิศทางเลื่อนปก
+STR_TOP_TO_BOTTOM = บนลงล่าง
+STR_LEFT_TO_RIGHT = ซ้ายไปขวา

@@ -1161,3 +1161,6 @@ STR_WHEEL_LOCKED_HINT = Mantén Centro y gira para buscar
 STR_BUTTON_DOUBLE_CENTER = Doble clic en Centro
 STR_BUTTON_SCRUB_UNLOCKED = Buscar al desbloquear
 STR_BUTTONS_WAKE_SCREEN = Botones activan pantalla
+STR_COVER_FLOW_DIRECTION = Sentido de las portadas
+STR_TOP_TO_BOTTOM = De arriba abajo
+STR_LEFT_TO_RIGHT = De izquierda a derecha

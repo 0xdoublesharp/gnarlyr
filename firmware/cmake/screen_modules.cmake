@@ -161,6 +161,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/ui/cover_flow.c
     src/ui/placeholder_art.c
     src/gfx/image_quad.c
+    src/gfx/image_tile.c
     src/library/sort_initial.c
     src/library/sort_key.c
     src/library/sort_fold_table.c
@@ -500,6 +501,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/fat_mount.c
     platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
+    platform/device/logic/fat_clear.c
     platform/device/logic/fat_create.c
     platform/device/logic/exfat_create.c
     platform/device/logic/exfat_bitmap.c

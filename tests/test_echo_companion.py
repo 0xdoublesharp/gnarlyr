@@ -18,7 +18,7 @@ BUILD = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=e
 EXTENSION = bytes([0x02, 30, 40, 0, 0x01, 0x23, 0x45, 0x67, 0x08, 0x11, 0x01, 0, 0, 0, 0, 0])
 F_BLOCK = bytes([0x07, 0x05, 50]) + bytes(13)
 KEYS = ["text_size", "orientation", "brightness", "screen_timeout", "replay_gain", "prevent_clipping",
-        "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
+        "cover_flow_direction", "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
         "when_plugged_in"]
 
 

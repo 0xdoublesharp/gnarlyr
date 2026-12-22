@@ -133,6 +133,7 @@ static const StringId INTENSITY_OPTIONS[] = {STR_OFF, STR_CROSSFEED_LOW, STR_CRO
 static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
                                            STR_STANDBY_HOURS_8};
 static const StringId GENRE_VIEW_OPTIONS[] = {STR_ALBUMS, STR_ARTISTS};
+static const StringId COVER_DIRECTION_OPTIONS[] = {STR_TOP_TO_BOTTOM, STR_LEFT_TO_RIGHT};
 static const StringId TRANSITION_OPTIONS[] = {STR_OFF, STR_TRANSITION_FADE};
 static const StringId TRANSITION_LENGTH_OPTIONS[] = {
     STR_SECONDS_0_5, STR_SECONDS_1, STR_SECONDS_1_5, STR_SECONDS_2,
@@ -231,16 +232,27 @@ static void choice_choose(const SettingChoice *choice, SettingsContext *context,
     publish_setting(context, choice->field, index);
 }
 
+static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT];
+
+static const SettingChoice *choice_of(const void *entry)
+{
+    return &CHOICES[*(const uint8_t *)entry];
+}
+
+static SettingsScreens *owner_of(const void *entry)
+{
+    uintptr_t first = (uintptr_t)entry - *(const uint8_t *)entry;
+    return (SettingsScreens *)(first - offsetof(SettingsScreens, entries));
+}
+
 static int entry_current(const void *context)
 {
-    const SettingsEntry *entry = context;
-    return choice_current(entry->choice, &entry->owner->context);
+    return choice_current(choice_of(context), &owner_of(context)->context);
 }
 
 static void entry_choose(void *context, int index)
 {
-    SettingsEntry *entry = context;
-    choice_choose(entry->choice, &entry->owner->context, index);
+    choice_choose(choice_of(context), &owner_of(context)->context, index);
 }
 
 static int current_preferred_output(const void *context)
@@ -329,24 +341,6 @@ static void extend_brightness(SettingsScreens *screens, ChoiceConfig *config)
     (void)screens;
     config->options = SETTINGS_ACTION_BRIGHTNESS_LABELS;
     config->option_ids = NULL;
-}
-
-static void choose_appearance(void *context, int index)
-{
-    SettingsContext *settings = context;
-    if (publish_setting(settings, (SettingField)SETTING_ENUM(appearance), index)) {
-        const Settings *saved = settings_of(settings);
-        default_theme_set_appearance(settings->theme, saved->appearance);
-        default_theme_set_accent(settings->theme, saved->accent);
-    }
-}
-
-static void choose_text_size(void *context, int index)
-{
-    SettingsContext *settings = context;
-    if (publish_setting(settings, (SettingField)SETTING_ENUM(text_size), index)) {
-        default_theme_set_text_size(settings->theme, (TextSize)index);
-    }
 }
 
 static int current_orientation(const void *context)
@@ -826,6 +820,11 @@ static bool accent_shown(const void *context)
                                    : settings_of(context)->appearance == APPEARANCE_GRAPHITE;
 }
 
+static bool cover_direction_shown(const void *context)
+{
+    return orientation_is_portrait(settings_of(context)->orientation);
+}
+
 static bool transition_length_shown(const void *context)
 {
     return settings_action_current_transition(context) != 0;
@@ -866,37 +865,6 @@ static void choose_auto_scan(void *context, int index)
     settings_action_publish(settings, &next);
 }
 
-static int current_everscroll(const void *context)
-{
-    return settings_of(context)->everscroll;
-}
-
-static void choose_everscroll(void *context, int index)
-{
-    SettingsContext *settings = context;
-    Settings next;
-    settings_action_candidate(settings, &next);
-    next.everscroll = index != 0;
-    settings_action_publish(settings, &next);
-    if (settings->theme != NULL) {
-        settings->theme->marquee.once = !settings->store->settings.everscroll;
-    }
-}
-
-static int current_reverse_stereo(const void *context)
-{
-    return settings_of(context)->reverse_stereo;
-}
-
-static void choose_reverse_stereo(void *context, int index)
-{
-    SettingsContext *settings = context;
-    Settings next;
-    settings_action_candidate(settings, &next);
-    next.reverse_stereo = index != 0;
-    settings_action_publish(settings, &next);
-}
-
 static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_SHUFFLE] = {.title = STR_SHUFFLE,
                         .option_count = SHUFFLE_MODE_COUNT,
@@ -930,8 +898,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_BRIGHTNESS] = {.title = STR_BRIGHTNESS,
                            .option_count = SETTINGS_BRIGHTNESS_OPTIONS,
                            .current = current_brightness,
-                           .choose = choose_brightness,
-                           .extend = extend_brightness},
+                           .choose = choose_brightness},
     [CHOICE_ACCENT] = {.title = STR_COLOR,
                        .field = SETTING_ENUM(accent),
                        .option_count = ACCENT_COLOR_COUNT,
@@ -939,8 +906,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_TEXT_SIZE] = {.title = STR_TEXT_SIZE,
                           .field = SETTING_ENUM(text_size),
                           .option_count = TEXT_SIZE_COUNT,
-                          .options = TEXT_SIZE_OPTIONS,
-                          .choose = choose_text_size},
+                          .options = TEXT_SIZE_OPTIONS},
     [CHOICE_ORIENTATION] = {.title = STR_ORIENTATION,
                             .field = SETTING_ENUM(orientation),
                             .option_count = ORIENTATION_COUNT,
@@ -949,8 +915,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                             .choose = choose_orientation},
     [SETTINGS_LANGUAGE_CHOICE] = {.title = STR_LANGUAGE,
                                   .current = current_language,
-                                  .choose = choose_language,
-                                  .extend = extend_language},
+                                  .choose = choose_language},
     [CHOICE_GAIN] = {.title = STR_GAIN,
                      .option_count = GAIN_LEVEL_COUNT,
                      .options = GAIN_OPTIONS,
@@ -993,8 +958,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_THEME] = {.title = STR_THEME,
                       .field = SETTING_ENUM(appearance),
                       .option_count = APPEARANCE_THEME_COUNT,
-                      .options = THEME_OPTIONS,
-                      .choose = choose_appearance},
+                      .options = THEME_OPTIONS},
     [SETTINGS_STATUS_CHOICE] = {.title = STR_BATTERY_READOUT,
                                 .option_count = 3,
                                 .options = BATTERY_READOUT_OPTIONS,
@@ -1013,8 +977,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
     [CHOICE_SAFE_START_VOLUME] = {.title = STR_SAFE_START_VOLUME,
                                   .option_count = SAFE_VOLUME_OPTION_COUNT,
                                   .current = current_safe_volume,
-                                  .choose = choose_safe_volume,
-                                  .extend = extend_safe_volume},
+                                  .choose = choose_safe_volume},
     [CHOICE_TRANSITIONS] = {.title = STR_TRANSITIONS,
                             .option_count = 2,
                             .options = TRANSITION_OPTIONS,
@@ -1052,10 +1015,9 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                           sizeof INTENSITY_OPTIONS / sizeof INTENSITY_OPTIONS[0],
                                       .options = INTENSITY_OPTIONS},
     [SETTINGS_REVERSE_STEREO_CHOICE] = {.title = STR_REVERSE_STEREO,
+                                        .field = SETTING_BOOL(reverse_stereo),
                                         .option_count = 2,
-                                        .options = OFF_ON_OPTIONS,
-                                        .current = current_reverse_stereo,
-                                        .choose = choose_reverse_stereo},
+                                        .options = OFF_ON_OPTIONS},
 #if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     [SETTINGS_BATTERY_CARE_CHOICE] = {.title = STR_PLUG_CARE_80,
                                       .option_count = 2,
@@ -1117,6 +1079,10 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                     .field = SETTING_BOOL(genre_view_artists),
                                     .option_count = 2,
                                     .options = GENRE_VIEW_OPTIONS},
+    [SETTINGS_COVER_DIRECTION_CHOICE] = {.title = STR_COVER_FLOW_DIRECTION,
+                                         .field = SETTING_BOOL(covers_across),
+                                         .option_count = 2,
+                                         .options = COVER_DIRECTION_OPTIONS},
     [SETTINGS_FINE_VOLUME_CHOICE] = {.title = STR_FINE_VOLUME,
                                      .option_count = 2,
                                      .options = OFF_ON_OPTIONS,
@@ -1128,10 +1094,9 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                    .current = current_auto_scan,
                                    .choose = choose_auto_scan},
     [SETTINGS_EVERSCROLL_CHOICE] = {.title = STR_EVERSCROLL,
+                                    .field = SETTING_BOOL(everscroll),
                                     .option_count = 2,
-                                    .options = OFF_ON_OPTIONS,
-                                    .current = current_everscroll,
-                                    .choose = choose_everscroll},
+                                    .options = OFF_ON_OPTIONS},
     [SETTINGS_BUTTON_HINTS_CHOICE] = {.title = STR_BUTTON_HINTS,
                                       .field = SETTING_BOOL(button_hints),
                                       .option_count = 2,
@@ -1168,6 +1133,18 @@ static Screen *choice_view(SettingsScreens *screens, const SettingChoice *choice
     return choice_screen_init(&screens->choice, config);
 }
 
+static void extend_choice(SettingsScreens *screens, const SettingChoice *choice,
+                          ChoiceConfig *config)
+{
+    if (choice->title == STR_BRIGHTNESS) {
+        extend_brightness(screens, config);
+    } else if (choice->title == STR_LANGUAGE) {
+        extend_language(screens, config);
+    } else if (choice->title == STR_SAFE_START_VOLUME) {
+        extend_safe_volume(screens, config);
+    }
+}
+
 static bool inline_choice(const SettingChoice *choice)
 {
     return choice->options == OFF_ON_OPTIONS || choice->title == STR_TRANSITIONS ||
@@ -1176,9 +1153,8 @@ static bool inline_choice(const SettingChoice *choice)
 
 static ScreenAction open_choice(void *context)
 {
-    SettingsEntry *entry = context;
-    SettingsScreens *screens = entry->owner;
-    const SettingChoice *choice = entry->choice;
+    SettingsScreens *screens = owner_of(context);
+    const SettingChoice *choice = choice_of(context);
     if (inline_choice(choice)) {
         choice_choose(choice, &screens->context, 1 - choice_current(choice, &screens->context));
         return screen_action_none();
@@ -1193,12 +1169,10 @@ static ScreenAction open_choice(void *context)
         .option_count = choice->option_count,
         .current = entry_current,
         .choose = entry_choose,
-        .context = entry,
+        .context = context,
         .theme = screens->theme,
     };
-    if (choice->extend != NULL) {
-        choice->extend(screens, &config);
-    }
+    extend_choice(screens, choice, &config);
     return screen_action_push(choice_view(screens, choice, config));
 }
 
@@ -1233,24 +1207,25 @@ static const char *describe_special(const SettingsContext *context, uint16_t tit
 
 static const char *choice_value(const void *context)
 {
-    const SettingsEntry *entry = context;
-    int current = choice_current(entry->choice, &entry->owner->context);
+    const SettingChoice *choice = choice_of(context);
+    const SettingsContext *settings = &owner_of(context)->context;
+    int current = choice_current(choice, settings);
     if (current < 0) {
         return "";
     }
-    const char *special = describe_special(&entry->owner->context, entry->choice->title, current);
+    const char *special = describe_special(settings, choice->title, current);
     if (special != NULL) {
         return special;
     }
-    if (current >= entry->choice->option_count) {
+    if (current >= choice->option_count) {
         return "";
     }
-    return i18n_text(entry->choice->options[current]);
+    return i18n_text(choice->options[current]);
 }
 
 #ifdef ECHO_DEBUG_LOOP
-const SettingsChooseTables SETTINGS_CHOOSE_TABLES = {CHOICES, &BUTTON_CHOICES, choice_current,
-                                                     choice_choose};
+const SettingsChooseTables SETTINGS_CHOOSE_TABLES = {CHOICES, &BUTTON_CHOICES, extend_choice,
+                                                     choice_current, choice_choose};
 #endif
 
 static ScreenAction request_rescan(void *context)
@@ -1453,6 +1428,7 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_ACCENT_ITEM] = CHOICE_ACCENT,
     CHOICE_TEXT_SIZE,
     CHOICE_ORIENTATION,
+    [SETTINGS_COVER_DIRECTION_ITEM] = SETTINGS_COVER_DIRECTION_CHOICE,
     SETTINGS_NOW_PLAYING_CHOICE,
     [SETTINGS_STATUS_BAR_ITEM] = ROW_SPECIAL,
     [SETTINGS_HOME_ITEM] = ROW_SPECIAL,
@@ -1555,7 +1531,7 @@ static ScreenAction open_about(void *context)
 static void bind_choice_rows(SettingsScreens *screens)
 {
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
-        screens->entries[index] = (SettingsEntry){.choice = &CHOICES[index], .owner = screens};
+        screens->entries[index] = (uint8_t)index;
     }
     for (int item = 0; item < SETTINGS_ITEM_COUNT; item++) {
         uint8_t choice = ROW_CHOICES[item];
@@ -1569,6 +1545,7 @@ static void bind_choice_rows(SettingsScreens *screens)
         }
     }
     screens->items[SETTINGS_ACCENT_ITEM].shown = accent_shown;
+    screens->items[SETTINGS_COVER_DIRECTION_ITEM].shown = cover_direction_shown;
     screens->items[SETTINGS_CLIPPING_ITEM].shown = clipping_shown;
     screens->items[SETTINGS_TRANSITION_LENGTH_ITEM].shown = transition_length_shown;
     screens->items[SETTINGS_STANDBY_TIMEOUT_ITEM].shown = standby_timeout_shown;

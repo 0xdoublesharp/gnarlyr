@@ -41,8 +41,8 @@ typedef struct BoardLayout {
 typedef struct BoardCoverLayout {
     CoverFlowLayout cover_flow;
     CoverFlowTextLayout cover_flow_text[TEXT_SIZE_COUNT];
-    CoverStackLayout cover_stack;
-    CoverFlowTextLayout cover_stack_text[TEXT_SIZE_COUNT];
+    CoverHeroLayout cover_hero[2];
+    CoverFlowTextLayout cover_hero_text[TEXT_SIZE_COUNT];
 } BoardCoverLayout;
 
 extern const BoardLayout BOARD_LAYOUT;

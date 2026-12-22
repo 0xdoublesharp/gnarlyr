@@ -4,12 +4,14 @@
 #include <stdint.h>
 
 #include "core/audio_visual.h"
+#include "cover_cache.h"
 #include "gfx/canvas.h"
 #include "screens/up_next_screen.h"
 #include "settings/settings.h"
 
 enum {
     PLAYING_SHUFFLE_SIZE = 36,
+    PLAYING_STORED_ROWS = 5,
     PLAYING_NEON_PIXELS = 1024,
     SCOPE_TRAILS = 3,
     SCOPE_POINTS = 250
@@ -18,6 +20,7 @@ enum {
 typedef enum PlayingWorkOwner {
     PLAYING_WORK_NONE,
     PLAYING_WORK_SHUFFLE,
+    PLAYING_WORK_STORED,
     PLAYING_WORK_STYLES,
     PLAYING_WORK_UP_NEXT
 } PlayingWorkOwner;
@@ -64,10 +67,18 @@ typedef struct PlayingStyleWork {
     } neon;
 } PlayingStyleWork;
 
+typedef struct StoredRows {
+    const CoverCache *cache;
+    uint32_t record;
+    int first;
+    Color pixels[PLAYING_STORED_ROWS * COVER_LARGE_SIZE];
+} StoredRows;
+
 typedef struct PlayingModuleWork {
     uint8_t owner;
     union {
         Color shuffle[PLAYING_SHUFFLE_SIZE * PLAYING_SHUFFLE_SIZE];
+        StoredRows stored;
         PlayingStyleWork styles;
         UpNextRows up_next;
     } as;
@@ -76,5 +87,6 @@ typedef struct PlayingModuleWork {
 extern PlayingModuleWork playing_module_work;
 
 bool playing_work_claim_shuffle(void);
+StoredRows *playing_work_stored(const CoverCache *cache);
 PlayingStyleWork *playing_work_styles(void);
 UpNextRows *playing_work_up_next(void);

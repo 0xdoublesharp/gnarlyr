@@ -1095,3 +1095,6 @@ STR_WHEEL_LOCKED_HINT = Shikilia Kati na uzungushe kusogeza
 STR_BUTTON_DOUBLE_CENTER = Bofya Kati mara mbili
 STR_BUTTON_SCRUB_UNLOCKED = Sogeza ikifunguliwa
 STR_BUTTONS_WAKE_SCREEN = Vitufe huwasha skrini
+STR_COVER_FLOW_DIRECTION = Mwelekeo wa majalada
+STR_TOP_TO_BOTTOM = Juu hadi chini
+STR_LEFT_TO_RIGHT = Kushoto hadi kulia

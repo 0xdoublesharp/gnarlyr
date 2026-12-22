@@ -1165,3 +1165,6 @@ STR_WHEEL_LOCKED_HINT = Trzymaj Środek i obróć, aby przewinąć
 STR_BUTTON_DOUBLE_CENTER = Dwuklik Środka
 STR_BUTTON_SCRUB_UNLOCKED = Przewijanie po odblokowaniu
 STR_BUTTONS_WAKE_SCREEN = Przyciski budzą ekran
+STR_COVER_FLOW_DIRECTION = Kierunek okładek
+STR_TOP_TO_BOTTOM = Z góry na dół
+STR_LEFT_TO_RIGHT = Od lewej do prawej

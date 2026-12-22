@@ -83,7 +83,8 @@ static void encode_second(const Settings *settings, uint8_t *second, uint8_t shu
                                      (settings->dac_screen_timeout ? DAC_SCREEN_TIMEOUT_BIT : 0) |
                                      (settings->genre_view_artists ? GENRE_VIEW_ARTISTS_BIT : 0) |
                                      (settings->everscroll ? 0 : NO_EVERSCROLL_BIT) |
-                                     (settings->button_hints ? 0 : HIDE_HINTS_BIT);
+                                     (settings->button_hints ? 0 : HIDE_HINTS_BIT) |
+                                     (settings->covers_across ? COVERS_ACROSS_BIT : 0);
 }
 
 static void encode_values(const Settings *settings, uint8_t *bytes)
@@ -182,9 +183,6 @@ static const uint8_t PRESERVE_MASKS[][2] = {
     {EXTENSION_FIELD + EXTENSION_RESERVED_BYTE, 0xFF},
     {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
     {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~LONG_PRESS_MASK},
-    {SECOND_FIELD + SCREEN_TRANSITION_BYTE,
-     (uint8_t)~(SCREEN_TRANSITION_MASK | DAC_SCREEN_TIMEOUT_BIT | GENRE_VIEW_ARTISTS_BIT |
-                NO_EVERSCROLL_BIT | HIDE_HINTS_BIT)},
     {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},
     {SECOND_FIELD + SECOND_RESERVED_BYTE, 0xFF},
 };

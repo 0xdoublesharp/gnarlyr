@@ -1095,3 +1095,6 @@ STR_WHEEL_LOCKED_HINT = Giữ Giữa và xoay để tua
 STR_BUTTON_DOUBLE_CENTER = Nhấp đúp Giữa
 STR_BUTTON_SCRUB_UNLOCKED = Tua khi mở khóa
 STR_BUTTONS_WAKE_SCREEN = Nút bật màn hình
+STR_COVER_FLOW_DIRECTION = Hướng lướt bìa đĩa
+STR_TOP_TO_BOTTOM = Từ trên xuống
+STR_LEFT_TO_RIGHT = Từ trái sang phải

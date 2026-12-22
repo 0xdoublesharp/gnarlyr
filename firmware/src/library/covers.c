@@ -10,7 +10,10 @@ enum {
     FULL_FIELD = 8,
     HALF_FIELD = 10,
     BYTES_PER_PIXEL = 2,
-    HALF_BYTES = COVER_HALF_PIXELS * BYTES_PER_PIXEL
+    HALF_BYTES = COVER_HALF_PIXELS * BYTES_PER_PIXEL,
+    INDEX_BLOCK = 32,
+    GUESSES = 4,
+    FULL_PART_ROWS = 28
 };
 
 static const uint8_t MAGIC[MAGIC_SIZE] = {'D', 'S', 'C', 'V'};
@@ -58,36 +61,68 @@ bool covers_open(Covers *covers, ByteSource source, uint32_t size)
     return true;
 }
 
-static bool read_entry(const Covers *covers, uint32_t position, uint32_t *key, uint32_t *record)
+typedef struct IndexRange {
+    uint32_t low;
+    uint32_t high;
+    uint32_t low_key;
+    uint32_t high_key;
+} IndexRange;
+
+static uint32_t block_start(IndexRange range, uint32_t key, int round)
 {
-    uint8_t entry[COVERS_ENTRY_SIZE];
-    uint32_t offset = COVERS_HEADER_SIZE + position * COVERS_ENTRY_SIZE;
-    if (!covers->source.read(covers->source.context, offset, entry, sizeof entry)) {
-        return false;
+    uint32_t span = range.high - range.low;
+    uint32_t room = span - INDEX_BLOCK;
+    uint32_t keys = range.high_key - range.low_key;
+    uint32_t guess = (uint32_t)((uint64_t)span * (key - range.low_key) / ((uint64_t)keys + 1));
+    guess = round < GUESSES ? guess : span / 2;
+    guess = guess < INDEX_BLOCK / 2 ? 0 : guess - INDEX_BLOCK / 2;
+    return range.low + (guess < room ? guess : room);
+}
+
+static bool find_in_block(const uint8_t *block, uint32_t count, uint32_t key, uint32_t *record)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        if (bytes_le32(block + index * COVERS_ENTRY_SIZE) == key) {
+            *record = bytes_le32(block + index * COVERS_ENTRY_SIZE + 4);
+            return true;
+        }
     }
-    *key = bytes_le32(entry);
-    *record = bytes_le32(entry + 4);
-    return true;
+    return false;
+}
+
+static bool narrow(IndexRange *range, const uint8_t *block, IndexRange read, uint32_t key)
+{
+    read.low_key = bytes_le32(block);
+    read.high_key = bytes_le32(block + (read.high - read.low - 1) * COVERS_ENTRY_SIZE);
+    if (key < read.low_key) {
+        range->high = read.low;
+        range->high_key = read.low_key;
+        return true;
+    }
+    range->low = read.high;
+    range->low_key = read.high_key;
+    return key > read.high_key;
 }
 
 bool covers_find(const Covers *covers, uint32_t key, uint32_t *record)
 {
-    uint32_t low = 0;
-    uint32_t high = covers->count;
-    uint32_t needed = record_bytes_of(covers->full_size);
-    while (low < high) {
-        uint32_t middle = low + (high - low) / 2;
-        uint32_t found = 0;
-        if (!read_entry(covers, middle, &found, record)) {
+    uint8_t block[INDEX_BLOCK * COVERS_ENTRY_SIZE];
+    IndexRange range = {0, covers->count, 0, UINT32_MAX};
+    for (int round = 0; range.low < range.high; round++) {
+        bool whole = range.high - range.low <= INDEX_BLOCK;
+        uint32_t start = whole ? range.low : block_start(range, key, round);
+        uint32_t count = whole ? range.high - range.low : (uint32_t)INDEX_BLOCK;
+        if (!covers->source.read(covers->source.context,
+                                 COVERS_HEADER_SIZE + start * COVERS_ENTRY_SIZE, block,
+                                 count * COVERS_ENTRY_SIZE)) {
             return false;
         }
-        if (found == key) {
-            return *record <= covers->size && covers->size - *record >= needed;
+        if (find_in_block(block, count, key, record)) {
+            return *record <= covers->size &&
+                   covers->size - *record >= record_bytes_of(covers->full_size);
         }
-        if (found < key) {
-            low = middle + 1;
-        } else {
-            high = middle;
+        if (!narrow(&range, block, (IndexRange){.low = start, .high = start + count}, key)) {
+            return false;
         }
     }
     return false;
@@ -132,35 +167,72 @@ static uint16_t blend_pixel(uint16_t a, uint16_t b)
     return (uint16_t)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
 }
 
-CORE_COLD static bool downsample_full(const Covers *covers, uint32_t record, uint16_t *pixels)
+static uint32_t source_row(uint32_t row)
 {
-    uint16_t rows[2 * COVER_LARGE_SIZE];
-    uint32_t y0 = 0;
-    for (uint32_t y = 0; y < COVER_FULL_SIZE; y++) {
-        uint32_t height = y == 0 || y == COVER_HALF_SIZE ? 1 : 2;
-        if (!covers_read_rows(covers, record, y0, height, rows)) {
-            return false;
-        }
-        y0 += height;
-        const uint16_t *bot = height > 1 ? rows + COVER_LARGE_SIZE : rows;
-        uint32_t x0 = 0;
-        for (uint32_t x = 0; x < COVER_FULL_SIZE; x++) {
-            uint32_t width = x == 0 || x == COVER_HALF_SIZE ? 1 : 2;
-            uint32_t x1 = x0 + width - 1;
-            *pixels++ = blend_pixel(blend_pixel(rows[x0], rows[x1]), blend_pixel(bot[x0], bot[x1]));
-            x0 += width;
-        }
+    return row == 0 ? 0 : 2 * row - (row <= COVER_HALF_SIZE ? 1 : 2);
+}
+
+static void shrink_row(const uint16_t *top, const uint16_t *bottom, uint16_t *pixels)
+{
+    for (uint32_t x = 0; x < COVER_FULL_SIZE; x++) {
+        uint32_t first = source_row(x);
+        uint32_t last = source_row(x + 1) - 1;
+        pixels[x] = blend_pixel(blend_pixel(top[first], top[last]),
+                                blend_pixel(bottom[first], bottom[last]));
     }
-    return true;
+}
+
+static uint32_t rows_that_fit(uint32_t row)
+{
+    uint32_t room = (COVER_FULL_SIZE - row) * COVER_FULL_SIZE / COVER_LARGE_SIZE;
+    uint32_t end = row;
+    while (end < COVER_FULL_SIZE && source_row(end + 1) - source_row(row) <= room) {
+        end++;
+    }
+    return end;
+}
+
+static uint32_t shrink_part(const Covers *covers, uint32_t record, uint32_t row, uint16_t *pixels)
+{
+    uint16_t spare[2 * COVER_LARGE_SIZE];
+    uint32_t end = rows_that_fit(row);
+    uint32_t first = source_row(row);
+    bool fits = end > row;
+    end = fits ? end : row + 1;
+    uint32_t count = source_row(end) - first;
+    uint16_t *rows = fits ? pixels + COVER_FULL_PIXELS - count * COVER_LARGE_SIZE : spare;
+    if (!covers_read_rows(covers, record, first, count, rows)) {
+        return 0;
+    }
+    for (; row < end; row++) {
+        const uint16_t *top = rows + (source_row(row) - first) * COVER_LARGE_SIZE;
+        const uint16_t *bottom = rows + (source_row(row + 1) - 1 - first) * COVER_LARGE_SIZE;
+        shrink_row(top, bottom, pixels + row * COVER_FULL_SIZE);
+    }
+    return end;
+}
+
+uint32_t covers_read_full_part(const Covers *covers, uint32_t record, uint32_t row,
+                               uint16_t *pixels)
+{
+    if (covers->full_size == COVER_LARGE_SIZE) {
+        return shrink_part(covers, record, row, pixels);
+    }
+    uint32_t count =
+        COVER_FULL_SIZE - row < FULL_PART_ROWS ? COVER_FULL_SIZE - row : (uint32_t)FULL_PART_ROWS;
+    return covers_read_rows(covers, record, row, count, pixels + row * COVER_FULL_SIZE)
+               ? row + count
+               : 0;
 }
 
 CORE_SEAM bool covers_read(const Covers *covers, uint32_t record, CoverSize size, uint16_t *pixels)
 {
     if (size == COVER_FULL) {
-        if (covers->full_size == COVER_FULL_SIZE) {
-            return covers_read_rows(covers, record, 0, COVER_FULL_SIZE, pixels);
-        }
-        return covers->full_size == COVER_LARGE_SIZE && downsample_full(covers, record, pixels);
+        uint32_t row = 0;
+        do {
+            row = covers_read_full_part(covers, record, row, pixels);
+        } while (row > 0 && row < COVER_FULL_SIZE);
+        return row > 0;
     }
     uint32_t offset = record + full_bytes_of(covers->full_size);
     if (!covers->source.read(covers->source.context, offset, pixels, HALF_BYTES)) {

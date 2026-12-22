@@ -1164,3 +1164,6 @@ STR_WHEEL_LOCKED_HINT = اضغط الوسط وأدر للتقديم
 STR_BUTTON_DOUBLE_CENTER = نقر مزدوج للوسط
 STR_BUTTON_SCRUB_UNLOCKED = تقديم عند الفتح
 STR_BUTTONS_WAKE_SCREEN = الأزرار تضيء الشاشة
+STR_COVER_FLOW_DIRECTION = اتجاه عرض الأغلفة
+STR_TOP_TO_BOTTOM = من الأعلى إلى الأسفل
+STR_LEFT_TO_RIGHT = من اليسار إلى اليمين

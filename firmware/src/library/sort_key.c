@@ -57,72 +57,79 @@ static void append_code_point(KeyBuilder *builder, uint32_t code_point)
 }
 
 typedef struct FoldTable {
-    const FoldRun *runs;
-    uint32_t run_count;
-    const FoldText *texts;
-    uint32_t text_count;
+    const FoldBlock *blocks;
+    uint32_t block_count;
     const uint8_t *bytes;
 } FoldTable;
 
-static const FoldTable SORT_TABLE = {SORT_FOLD_RUNS, SORT_FOLD_RUN_COUNT, SORT_FOLD_TEXTS,
-                                     SORT_FOLD_TEXT_COUNT, SORT_FOLD_BYTES};
-static const FoldTable CASE_TABLE = {CASE_FOLD_RUNS, CASE_FOLD_RUN_COUNT, CASE_FOLD_TEXTS,
-                                     CASE_FOLD_TEXT_COUNT, CASE_FOLD_BYTES};
+typedef struct FoldRun {
+    const uint8_t *data;
+    uint32_t first;
+    uint32_t last;
+    uint8_t stride;
+    uint8_t kind;
+    uint8_t length;
+} FoldRun;
 
-static const FoldText *find_text(const FoldTable *table, uint32_t code_point)
+static const FoldTable SORT_TABLE = {SORT_FOLD_BLOCKS, SORT_FOLD_BLOCK_COUNT, SORT_FOLD_BYTES};
+static const FoldTable CASE_TABLE = {CASE_FOLD_BLOCKS, CASE_FOLD_BLOCK_COUNT, CASE_FOLD_BYTES};
+
+static FoldRun next_run(const uint8_t *at, uint32_t end)
 {
-    size_t low = 0;
-    size_t high = table->text_count;
-    while (low < high) {
-        size_t middle = low + (high - low) / 2;
-        if (table->texts[middle].code_point < code_point) {
-            low = middle + 1;
-        } else {
-            high = middle;
-        }
+    uint32_t head = *at++;
+    uint32_t gap = head >> 3 & 3u;
+    uint32_t size = head >> 5;
+    FoldRun run = {.stride = (uint8_t)((head & 1u) + 1u), .kind = head >> 1 & 3u};
+    if (gap == FOLD_LONG_GAP) {
+        gap = at[0] | (uint32_t)at[1] << 8;
+        at += 2;
     }
-    return low < table->text_count && table->texts[low].code_point == code_point
-               ? &table->texts[low]
-               : NULL;
+    if (size == FOLD_LONG_COUNT) {
+        size = *at++;
+    }
+    run.data = at;
+    run.first = end + gap;
+    run.last = run.first + (run.kind == FOLD_RUN_TEXT ? 0 : size * run.stride);
+    run.length = (uint8_t)(run.kind == FOLD_RUN_TEXT     ? size + 1
+                           : run.kind == FOLD_RUN_DELETE ? 0
+                                                         : 2);
+    return run;
 }
 
-static const FoldRun *find_run(const FoldTable *table, uint32_t code_point)
+static bool find_run(const FoldTable *table, uint32_t code_point, FoldRun *run)
 {
-    size_t low = 0;
-    size_t high = table->run_count;
-    while (low < high) {
-        size_t middle = low + (high - low) / 2;
-        if (table->runs[middle].first <= code_point) {
-            low = middle + 1;
-        } else {
-            high = middle;
+    uint32_t block = table->block_count;
+    while (block > 0 && table->blocks[block - 1].first > code_point) {
+        block--;
+    }
+    if (block == 0 || code_point > 0xFFFF) {
+        return false;
+    }
+    const uint8_t *at = table->bytes + table->blocks[block - 1].offset;
+    uint32_t end = table->blocks[block - 1].first;
+    for (int index = 0; index < FOLD_BLOCK_RUNS; index++) {
+        *run = next_run(at, end);
+        if (code_point <= run->last) {
+            return code_point >= run->first && (code_point - run->first) % run->stride == 0;
         }
+        at = run->data + run->length;
+        end = run->last + 1;
     }
-    if (low == 0) {
-        return NULL;
-    }
-    const FoldRun *run = &table->runs[low - 1];
-    uint32_t stride = run->shape >> 2;
-    uint32_t offset = code_point - run->first;
-    return offset % stride == 0 && offset / stride < run->count ? run : NULL;
+    return false;
 }
 
 static bool append_from_table(KeyBuilder *builder, const FoldTable *table, uint32_t code_point)
 {
-    const FoldText *text = find_text(table, code_point);
-    if (text != NULL) {
-        append_bytes(builder, (const char *)table->bytes + text->offset, text->length);
-        return true;
-    }
-    const FoldRun *run = find_run(table, code_point);
-    if (run == NULL) {
+    FoldRun run;
+    if (!find_run(table, code_point, &run)) {
         return false;
     }
-    uint32_t kind = run->shape & 3u;
-    if (kind == FOLD_RUN_DELTA) {
-        append_code_point(builder, (code_point + run->value) & 0xFFFFu);
-    } else if (kind == FOLD_RUN_SAME) {
-        append_code_point(builder, run->value);
+    if (run.kind == FOLD_RUN_TEXT) {
+        append_bytes(builder, (const char *)run.data, run.length);
+    } else if (run.kind != FOLD_RUN_DELETE) {
+        uint32_t value = run.data[0] | (uint32_t)run.data[1] << 8;
+        append_code_point(builder,
+                          run.kind == FOLD_RUN_SAME ? value : (code_point + value) & 0xFFFFu);
     }
     return true;
 }

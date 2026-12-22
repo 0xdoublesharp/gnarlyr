@@ -129,23 +129,6 @@ bool fat_update_bytes(FatVolume *volume, uint32_t lba, uint32_t within, const ui
     return fat_commit_sector(volume, lba);
 }
 
-bool fat_clear_sectors(FatVolume *volume, uint32_t lba, uint32_t count)
-{
-    fat_lend_window(volume, NULL, 0);
-    volume->cache_count = 0;
-    volume->fat_sector_valid = false;
-    uint8_t *zero = (uint8_t *)volume->cache;
-    for (uint32_t index = 0; index < FAT_SECTOR_SIZE; index++) {
-        zero[index] = 0;
-    }
-    for (uint32_t index = 0; index < count; index++) {
-        if (!volume->device.write(volume->device.context, lba + index, 1, zero)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 uint32_t fat_cluster_lba(const FatVolume *volume, uint32_t cluster)
 {
     return volume->data_start + ((cluster - FIRST_CLUSTER) << volume->cluster_shift);

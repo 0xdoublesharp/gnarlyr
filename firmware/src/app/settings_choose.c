@@ -2,11 +2,12 @@
 
 #include "core/i18n.h"
 
-static int option_named(SettingsScreens *screens, const SettingChoice *choice, DebugSpan option)
+static int option_named(const SettingsChooseTarget *target, const SettingChoice *choice,
+                        DebugSpan option)
 {
     ChoiceConfig config = {.option_ids = choice->options, .option_count = choice->option_count};
     if (choice->options == NULL) {
-        choice->extend(screens, &config);
+        target->tables->extend(target->screens, choice, &config);
     }
     for (int index = 0; index < config.option_count; index++) {
         const char *text =
@@ -23,7 +24,7 @@ static bool choose_listed(const SettingsChooseTarget *target, DebugSpan title, D
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
         const SettingChoice *choice = &target->tables->choices[index];
         int chosen = debug_span_matches(title, i18n_text((StringId)choice->title))
-                         ? option_named(target->screens, choice, option)
+                         ? option_named(target, choice, option)
                          : -1;
         if (chosen >= 0) {
             target->tables->choose(choice, &target->screens->context, chosen);

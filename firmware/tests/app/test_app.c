@@ -3511,7 +3511,7 @@ static void in_portrait_the_volume_down_key_moves_down_the_list(void)
     choose_orientation(ORIENTATION_PORTRAIT);
     portrait_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Cover Flow direction"));
 }
 
 static void in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction(void)
@@ -3579,7 +3579,7 @@ static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
     now_ms += 10;
     step();
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Cover Flow direction"));
 }
 
 static void home_puts_the_album_art_above_the_menu_in_portrait(void)
@@ -3626,12 +3626,40 @@ static void cover_flow_stacks_the_albums_in_portrait(void)
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Cover Flow"));
-    const CoverStackLayout *stack = &BOARD_COVER_LAYOUT.cover_stack;
-    int middle = stack->center_top + stack->center_size / 2;
-    CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(stack->center_x, middle));
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[0];
+    CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(hero->still, hero->middle));
+    CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(hero->still, hero->middle + hero->size / 2 - 4));
     portrait_down(1);
     settle();
-    CHECK_EQUAL(RED_COVER, fake_hal_pixel(stack->center_x, middle));
+    CHECK_EQUAL(RED_COVER, fake_hal_pixel(hero->still, hero->middle));
+}
+
+static void portrait_cover_flow_runs_left_to_right_when_chosen(void)
+{
+    start_app_with_library();
+    choose_orientation(ORIENTATION_PORTRAIT);
+    CHECK(!app_theme()->covers_across);
+    portrait_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Cover Flow direction"));
+    portrait_down(1);
+    tap(KEY_PLAY);
+    Settings settings;
+    CHECK(saved_settings(&settings));
+    CHECK(settings.covers_across);
+    CHECK(app_theme()->covers_across);
+    hold_back();
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_PLAY);
+    portrait_down(MUSIC_COVER_FLOW_INDEX);
+    tap(KEY_PLAY);
+    settle();
+    CHECK(title_is("Cover Flow"));
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[1];
+    CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(hero->middle, hero->still));
+    CHECK_EQUAL(BLUE_COVER, fake_hal_pixel(hero->middle + hero->size / 2 - 4, hero->still));
+    restart_app();
+    CHECK(app_theme()->covers_across);
 }
 
 static void hold_play_and_power(void)
@@ -12318,6 +12346,7 @@ int main(void)
         TEST_CASE(home_puts_the_album_art_above_the_menu_in_portrait),
         TEST_CASE(now_playing_centres_the_cover_under_the_status_row_in_portrait),
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
+        TEST_CASE(portrait_cover_flow_runs_left_to_right_when_chosen),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
         TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),

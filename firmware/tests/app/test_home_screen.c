@@ -552,7 +552,8 @@ static void open_editor_row(int row)
     taps(KEY_VOLUME_UP, SETTINGS_GROUP_DISPLAY);
     tap(KEY_PLAY);
     CHECK(title_is(STR_SETTINGS_DISPLAY_TEXT));
-    taps(KEY_VOLUME_UP, SETTINGS_HOME_ITEM - SETTINGS_DISPLAY_FIRST - 1);
+    int hidden_rows = orientation_is_portrait((Orientation)fake_hal_display_rotation()) ? 1 : 2;
+    taps(KEY_VOLUME_UP, SETTINGS_HOME_ITEM - SETTINGS_DISPLAY_FIRST - hidden_rows);
     tap(KEY_PLAY);
     CHECK(title_is(STR_HOME_SCREEN));
     if (row == EDITOR_RESET_ITEM) {

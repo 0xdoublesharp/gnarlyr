@@ -1116,4 +1116,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_BUTTON_DOUBLE_CENTER] = "Double-click Center",
     [STR_BUTTON_SCRUB_UNLOCKED] = "Scrub when unlocked",
     [STR_BUTTONS_WAKE_SCREEN] = "Buttons wake screen",
+    [STR_COVER_FLOW_DIRECTION] = "Cover Flow direction",
+    [STR_TOP_TO_BOTTOM] = "Top to bottom",
+    [STR_LEFT_TO_RIGHT] = "Left to right",
 };

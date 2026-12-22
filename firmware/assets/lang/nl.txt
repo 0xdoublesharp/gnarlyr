@@ -1094,3 +1094,6 @@ STR_WHEEL_LOCKED_HINT = Houd Midden vast en draai om te spoelen
 STR_BUTTON_DOUBLE_CENTER = Dubbelklik Midden
 STR_BUTTON_SCRUB_UNLOCKED = Spoelen na ontgrendelen
 STR_BUTTONS_WAKE_SCREEN = Knoppen wekken scherm
+STR_COVER_FLOW_DIRECTION = Richting Cover Flow
+STR_TOP_TO_BOTTOM = Van boven naar beneden
+STR_LEFT_TO_RIGHT = Van links naar rechts

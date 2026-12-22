@@ -143,6 +143,7 @@ add_library(echo_device_logic STATIC
     exfat_create.c
     fat.c
     fat_list.c
+    fat_clear.c
     fat_create.c
     fat_delete.c
     fat_extents.c

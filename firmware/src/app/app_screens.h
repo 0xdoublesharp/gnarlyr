@@ -88,14 +88,11 @@ typedef struct Core1AccelOption {
 } Core1AccelOption;
 
 typedef struct BrowseEntry {
-    BrowsePool *pool;
-    const LibraryStore *store;
-    Screen *unavailable;
-    BrowseQuery query;
+    struct AppScreens *screens;
+    uint8_t source;
+    uint8_t kind;
     SpokenKind shelf;
-    bool favorites : 1;
-    bool present : 1;
-    Screen *fixed;
+    bool present;
 } BrowseEntry;
 
 typedef struct AppScreensContext {
@@ -227,5 +224,5 @@ static inline AboutScreens *app_screens_about(AppScreens *screens)
     return &screens->modules.format.about;
 }
 int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path);
-ScreenAction app_screens_artist_keys(void *context, KeyEvent event, uint32_t now_ms);
 Screen *app_screens_take_destination(AppScreens *screens, const Screen *top);
+ScreenAction app_screens_artist_keys(void *context, KeyEvent event, uint32_t now_ms);

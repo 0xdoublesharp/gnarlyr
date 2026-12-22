@@ -7,6 +7,7 @@ ASCII_LOWER = echo_language.ASCII_LOWER
 DEFAULTS = {
     "text_size": "medium",
     "orientation": "landscape",
+    "cover_flow_direction": "top_to_bottom",
     "brightness": "7",
     "screen_timeout": "30s",
     "replay_gain": "off",
@@ -62,6 +63,9 @@ PLUG_CARE_USB = 2
 PLUG_CARE_80 = 3
 CLOCK_SPEC = ("clock_24h", "STR_CLOCK_FORMAT", "CLOCK_FORMAT_OPTIONS", ("12h", "24h"),
               ("STR_CLOCK_12H", "STR_CLOCK_24H"), 38, 4, 2, 0)
+COVER_DIRECTION_SPEC = ("cover_flow_direction", "STR_COVER_FLOW_DIRECTION", "COVER_DIRECTION_OPTIONS",
+                        ("top_to_bottom", "left_to_right"), ("STR_TOP_TO_BOTTOM", "STR_LEFT_TO_RIGHT"),
+                        61, 0x80, 7, 0)
 
 STATUS_SPECS = (
     ("status_volume", "STR_STATUS_VOLUME", "OFF_ON_OPTIONS", ("off", "on"),
@@ -105,7 +109,7 @@ class Layout:
             plug_spec = PLUG_SPEC_CARE_80
         turns = "STR_LANDSCAPE_FLIPPED" in array_source(self.ui, ORIENTATION_SPEC_FOUR[2])
         specs = tuple(ORIENTATION_SPEC_FOUR if turns and spec[0] == "orientation" else spec for spec in SPECS)
-        self.specs = specs + tuple(spec for spec in (CLOCK_SPEC, *STATUS_SPECS, BATTERY_READOUT_SPEC, BATTERY_CARE_SPEC, plug_spec)
+        self.specs = specs + tuple(spec for spec in (COVER_DIRECTION_SPEC, CLOCK_SPEC, *STATUS_SPECS, BATTERY_READOUT_SPEC, BATTERY_CARE_SPEC, plug_spec)
                                    if spec[1] in titles)
         for spec in self.specs:
             if spec[2] == "BRIGHTNESS_OPTIONS" and "SETTINGS_ACTION_BRIGHTNESS_LABELS" in self.ui:

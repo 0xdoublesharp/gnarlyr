@@ -5,7 +5,8 @@
 #include "hal/display.h"
 
 enum {
-    TALL_COMPACT_COVER = HAL_DISPLAY_SHORT_SIDE == 240
+    TALL_COMPACT_COVER = HAL_DISPLAY_SHORT_SIDE == 240,
+    HERO_MIDDLE = TALL_COMPACT_COVER ? 138 : BOARD_COMPACT_DISPLAY ? 117 : 188
 };
 
 const BoardCoverLayout BOARD_COVER_LAYOUT = {
@@ -62,26 +63,66 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
                 {.title_top = 134, .artist_top = 169, .line_height = 35, .reflection_rows = 40},
 #endif
         },
-    .cover_stack =
+    .cover_hero =
         {
-            .center_x = HAL_DISPLAY_SHORT_SIDE / 2,
-            .center_top = BOARD_COMPACT_DISPLAY ? 82 : 130,
-            .center_size = COVER_FULL_SIZE,
-            .side_offset = BOARD_COMPACT_DISPLAY ? 52 : 80,
-            .side_spacing = BOARD_COMPACT_DISPLAY ? 26 : 40,
-            .side_width = BOARD_COMPACT_DISPLAY ? 76 : 100,
-            .side_height = BOARD_COMPACT_DISPLAY ? 28 : 36,
+            {
+                .still = HAL_DISPLAY_SHORT_SIDE / 2,
+                .middle = HERO_MIDDLE,
+                .size = TALL_COMPACT_COVER      ? 204
+                        : BOARD_COMPACT_DISPLAY ? 150
+                                                : 200,
+                .side_size = TALL_COMPACT_COVER      ? 164
+                             : BOARD_COMPACT_DISPLAY ? 116
+                                                     : 154,
+                .before = TALL_COMPACT_COVER      ? 35
+                          : BOARD_COMPACT_DISPLAY ? 45
+                                                  : 67,
+                .after = TALL_COMPACT_COVER      ? 60
+                         : BOARD_COMPACT_DISPLAY ? 74
+                                                 : 106,
+                .spacing = BOARD_COMPACT_DISPLAY ? 26 : 40,
+                .side_light = 170,
+                .clear = TALL_COMPACT_COVER      ? 240
+                         : BOARD_COMPACT_DISPLAY ? 196
+                                                 : 300,
+            },
+            {
+                .still = HERO_MIDDLE,
+                .middle = HAL_DISPLAY_SHORT_SIDE / 2,
+                .size = TALL_COMPACT_COVER      ? 188
+                        : BOARD_COMPACT_DISPLAY ? 136
+                                                : 180,
+                .side_size = TALL_COMPACT_COVER      ? 132
+                             : BOARD_COMPACT_DISPLAY ? 96
+                                                     : 128,
+                .before = TALL_COMPACT_COVER      ? 72
+                          : BOARD_COMPACT_DISPLAY ? 50
+                                                  : 66,
+                .after = TALL_COMPACT_COVER      ? 72
+                         : BOARD_COMPACT_DISPLAY ? 50
+                                                 : 66,
+                .spacing = 30,
+                .side_light = 150,
+                .clear = HAL_DISPLAY_LONG_SIDE,
+                .across = true,
+            },
         },
-    .cover_stack_text =
+    .cover_hero_text =
         {
 #if BOARD_COMPACT_DISPLAY
-            [TEXT_SIZE_SMALL] = {.title_top = 244, .artist_top = 272, .line_height = 20},
-            [TEXT_SIZE_MEDIUM] = {.title_top = 244, .artist_top = 272, .line_height = 23},
-            [TEXT_SIZE_LARGE] = {.title_top = 244, .artist_top = 272, .line_height = 28},
+            [TEXT_SIZE_SMALL] = {.title_top = TALL_COMPACT_COVER ? 253 : 224,
+                                 .artist_top = TALL_COMPACT_COVER ? 274 : 248,
+                                 .line_height = 20},
+            [TEXT_SIZE_MEDIUM] = {.title_top = TALL_COMPACT_COVER ? 249 : 222,
+                                  .artist_top = TALL_COMPACT_COVER ? 272 : 248,
+                                  .line_height = 23},
+            [TEXT_SIZE_LARGE] = {.title_top = TALL_COMPACT_COVER ? 241 : 218,
+                                 .artist_top = TALL_COMPACT_COVER ? 269 : 247,
+                                 .line_height = 28},
 #else
-            [TEXT_SIZE_SMALL] = {.title_top = 374, .artist_top = 400, .line_height = 24},
-            [TEXT_SIZE_MEDIUM] = {.title_top = 372, .artist_top = 402, .line_height = 28},
-            [TEXT_SIZE_LARGE] = {.title_top = 368, .artist_top = 404, .line_height = 35},
+            [TEXT_SIZE_SMALL] = {.title_top = 342, .artist_top = 370, .line_height = 24},
+            [TEXT_SIZE_MEDIUM] = {.title_top = 340, .artist_top = 372, .line_height = 28},
+            [TEXT_SIZE_LARGE] = {.title_top = 336, .artist_top = 374, .line_height = 35},
 #endif
         },
 };
@@ -89,7 +130,7 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
 const CoverFlowTextLayout *board_cover_flow_text_layout(const Theme *theme)
 {
     const CoverFlowTextLayout *table = theme_is_portrait(theme)
-                                           ? BOARD_COVER_LAYOUT.cover_stack_text
+                                           ? BOARD_COVER_LAYOUT.cover_hero_text
                                            : BOARD_COVER_LAYOUT.cover_flow_text;
     return &table[board_text_size(theme)];
 }

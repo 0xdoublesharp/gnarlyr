@@ -1161,3 +1161,6 @@ STR_WHEEL_LOCKED_HINT = Mitte halten und drehen zum Spulen
 STR_BUTTON_DOUBLE_CENTER = Doppelklick Mitte
 STR_BUTTON_SCRUB_UNLOCKED = Spulen nach Entsperren
 STR_BUTTONS_WAKE_SCREEN = Tasten wecken Display
+STR_COVER_FLOW_DIRECTION = Cover-Flow-Richtung
+STR_TOP_TO_BOTTOM = Von oben nach unten
+STR_LEFT_TO_RIGHT = Von links nach rechts

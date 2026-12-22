@@ -264,6 +264,7 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
     settings->genre_view_artists = (second[SCREEN_TRANSITION_BYTE] & GENRE_VIEW_ARTISTS_BIT) != 0;
     settings->everscroll = (second[SCREEN_TRANSITION_BYTE] & NO_EVERSCROLL_BIT) == 0;
     settings->button_hints = (second[SCREEN_TRANSITION_BYTE] & HIDE_HINTS_BIT) == 0;
+    settings->covers_across = (second[SCREEN_TRANSITION_BYTE] & COVERS_ACROSS_BIT) != 0;
     settings->screen_transition =
         pick_bounded(second[SCREEN_TRANSITION_BYTE] & SCREEN_TRANSITION_MASK,
                      SCREEN_TRANSITION_COUNT, SCREEN_TRANSITION_HORIZONTAL);

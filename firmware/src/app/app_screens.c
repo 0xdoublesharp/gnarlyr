@@ -32,7 +32,11 @@ enum {
     MUSIC_ARTISTS_ENTRY = 1,
     MUSIC_FAVORITES_ENTRY = 2,
     MUSIC_PLAYLISTS_ENTRY = 3,
-    MUSIC_COVER_FLOW_ENTRY = 5
+    MUSIC_COVER_FLOW_ENTRY = 5,
+    HOME_AUDIOBOOKS_ITEM = 1,
+    HOME_PODCASTS_ITEM = 2,
+    HOME_UP_NEXT_ITEM = 5,
+    HOME_USB_ITEM = 8
 };
 
 static const MusicEntry MUSIC_ENTRIES[MUSIC_ITEM_COUNT] = {
@@ -66,26 +70,26 @@ Screen *app_screens_build_menu(MenuScreen *menu, StringId title, const MenuItem 
                   .title = i18n_text(title), .items = items, .item_count = count, .theme = theme});
 }
 
-static Screen *browse_screen_for(BrowseEntry *entry)
+static Screen *browse_screen_for(const BrowseEntry *entry)
 {
-    if (!entry->store->available) {
-        return entry->unavailable;
+    AppScreens *screens = entry->screens;
+    if (!screens->context.store->available) {
+        return &screens->no_library.screen;
     }
-    if (entry->fixed != NULL) {
-        return entry->fixed;
+    if (entry->source == MUSIC_COVER_FLOW) {
+        return &screens->modules.playing.cover_flow.screen;
     }
-    if (entry->favorites) {
-        return browse_pool_open_favorites(entry->pool, 0);
+    if (entry->source == MUSIC_FAVORITES) {
+        return browse_pool_open_favorites(&screens->browse, 0);
     }
     if (entry->shelf != SPOKEN_NONE) {
-        return browse_pool_open_shelf(entry->pool, 0, entry->shelf);
+        return browse_pool_open_shelf(&screens->browse, 0, entry->shelf);
     }
-    AppScreens *screens = entry->pool->config.tools_context;
-    BrowseQuery query = entry->query;
+    BrowseQuery query = browse_root_query((BrowseKind)entry->kind);
     if (query.kind == BROWSE_GENRES && screens->context.settings->settings.genre_view_artists) {
         query.group = LIBRARY_ARTISTS;
     }
-    return browse_pool_open(entry->pool, 0, query);
+    return browse_pool_open(&screens->browse, 0, query);
 }
 
 static ScreenAction open_browse(void *context)
@@ -227,33 +231,6 @@ static Screen *track_tags(void *context, uint16_t track)
     return entry != NULL ? entry->tags(screens, track) : NULL;
 }
 
-static MenuItem music_item(AppScreens *screens, const LibraryStore *store, int index)
-{
-    const MusicEntry *entry = &MUSIC_ENTRIES[index];
-    if (entry->source == MUSIC_SEARCH || entry->source == MUSIC_TAGS ||
-        entry->source == MUSIC_SMART) {
-        ScreenAction (*select)(void *) = entry->source == MUSIC_SEARCH ? open_search
-                                         : entry->source == MUSIC_TAGS ? open_my_tags
-                                                                       : open_smart_lists;
-        return (MenuItem){.select = select, .context = screens, .opens = true};
-    }
-    screens->browse_entries[index] = (BrowseEntry){
-        .pool = &screens->browse,
-        .store = store,
-        .unavailable = &screens->no_library.screen,
-        .query = browse_root_query((BrowseKind)entry->kind),
-        .favorites = entry->source == MUSIC_FAVORITES,
-        .fixed =
-            entry->source == MUSIC_COVER_FLOW ? &screens->modules.playing.cover_flow.screen : NULL,
-        .shelf = SPOKEN_NONE,
-        .present = true,
-    };
-    return (MenuItem){.select = open_browse,
-                      .context = &screens->browse_entries[index],
-                      .value = NULL,
-                      .opens = true};
-}
-
 static bool shelf_present(const void *context)
 {
     const BrowseEntry *entry = context;
@@ -277,13 +254,41 @@ const HomeItem APP_MUSIC_ITEMS[MUSIC_MENU_ITEM_COUNT] = {
     {STR_PODCASTS, ICON_PODCAST},
 };
 
-static MenuItem shelf_item(BrowseEntry *entry)
+static void fill_item(MenuItem *item, HomeItem look, ScreenAction (*select)(void *), void *context)
 {
-    return (MenuItem){.select = open_browse,
-                      .context = entry,
-                      .opens = true,
-                      .shown = shelf_present,
-                      .shown_context = entry};
+    *item = (MenuItem){.label = i18n_text(look.label),
+                       .select = select,
+                       .context = context,
+                       .opens = true,
+                       .icon = (uint8_t)look.icon};
+}
+
+static void show_with_shelf(MenuItem *item)
+{
+    item->shown = shelf_present;
+    item->shown_context = item->context;
+}
+
+static void fill_music(AppScreens *screens, int index, MenuItem *item)
+{
+    HomeItem look = APP_MUSIC_ITEMS[index];
+    if (index >= MUSIC_ITEM_COUNT) {
+        fill_item(item, look, open_browse, &screens->shelf_entries[index - MUSIC_ITEM_COUNT]);
+        show_with_shelf(item);
+        return;
+    }
+    uint8_t source = MUSIC_ENTRIES[index].source;
+    screens->browse_entries[index] = (BrowseEntry){.screens = screens,
+                                                   .source = source,
+                                                   .kind = MUSIC_ENTRIES[index].kind,
+                                                   .shelf = SPOKEN_NONE};
+    fill_item(item, look, open_browse, &screens->browse_entries[index]);
+    if (source == MUSIC_SEARCH || source == MUSIC_TAGS || source == MUSIC_SMART) {
+        item->context = screens;
+        item->select = source == MUSIC_SEARCH ? open_search
+                       : source == MUSIC_TAGS ? open_my_tags
+                                              : open_smart_lists;
+    }
 }
 
 CORE_COLD int app_screens_arrange_music_items(AppScreens *screens)
@@ -292,14 +297,8 @@ CORE_COLD int app_screens_arrange_music_items(AppScreens *screens)
     int count = 0;
     for (int row = 0; row < MUSIC_MENU_ITEM_COUNT; row++) {
         int item = settings->music_order[row];
-        MenuItem entry = item < MUSIC_ITEM_COUNT
-                             ? music_item(screens, screens->context.store, item)
-                             : shelf_item(&screens->shelf_entries[item - MUSIC_ITEM_COUNT]);
-        if (((settings->music_hidden >> item) & 1u) == 0) {
-            entry.label = i18n_text(APP_MUSIC_ITEMS[item].label);
-            entry.icon = (uint8_t)APP_MUSIC_ITEMS[item].icon;
-            screens->music_items[count++] = entry;
-        }
+        fill_music(screens, item, &screens->music_items[count]);
+        count += ((settings->music_hidden >> item) & 1u) == 0 ? 1 : 0;
     }
     return count;
 }
@@ -342,9 +341,8 @@ static void build_music(AppScreens *screens, AppScreensContext context)
     for (int index = 0; index < SHELF_COUNT; index++) {
         SpokenKind shelf = index == 0 ? SPOKEN_AUDIOBOOK : SPOKEN_PODCAST;
         screens->shelf_entries[index] = (BrowseEntry){
-            .pool = &screens->browse,
-            .store = context.store,
-            .unavailable = &screens->no_library.screen,
+            .screens = screens,
+            .source = MUSIC_LIBRARY,
             .shelf = shelf,
             .present =
                 context.store->available && spoken_shelf_present(&context.store->library, shelf),
@@ -393,52 +391,47 @@ const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT] = {{STR_MUSIC, ICON_MUSIC},
                                                   {STR_CLOCK, ICON_TIMEOUT},
                                                   {STR_SHUFFLE_ALL_SONGS, ICON_SHUFFLE}};
 
-static void home_catalog(AppScreens *screens, MenuItem *items)
+static const uint16_t HOME_TARGETS[HOME_ITEM_COUNT] = {
+    offsetof(AppScreens, music.screen),
+    offsetof(AppScreens, shelf_entries[0]),
+    offsetof(AppScreens, shelf_entries[1]),
+    offsetof(AppScreens, modules.settings.settings.menu.screen),
+    offsetof(AppScreens, now_playing.screen),
+    offsetof(AppScreens, modules.playing.up_next.screen),
+    offsetof(AppScreens, modules.views.mixtapes.screen),
+    offsetof(AppScreens, modules.listening.listening.screen),
+    0,
+    offsetof(AppScreens, modules.views.clock.screen),
+    offsetof(AppScreens, home),
+};
+
+static void fill_home(AppScreens *screens, int index, MenuItem *item)
 {
-    AppScreensContext context = screens->context;
-    Screen *targets[HOME_ITEM_COUNT] = {&screens->music.screen,
-                                        NULL,
-                                        NULL,
-                                        &screens->modules.settings.settings.menu.screen,
-                                        &screens->now_playing.screen,
-                                        &screens->modules.playing.up_next.screen,
-                                        &screens->modules.views.mixtapes.screen,
-                                        &screens->modules.listening.listening.screen,
-                                        NULL,
-                                        &screens->modules.views.clock.screen,
-                                        NULL};
-    for (int index = 0; index < HOME_ITEM_COUNT; index++) {
-        items[index] = app_screens_open_item(APP_HOME_ITEMS[index].label, targets[index]);
+    bool shelf = index == HOME_AUDIOBOOKS_ITEM || index == HOME_PODCASTS_ITEM;
+    ScreenAction (*select)(void *) = shelf                                 ? open_browse
+                                     : index == HOME_USB_ITEM              ? open_usb_modes
+                                     : index == SETTINGS_HOME_SHUFFLE_ITEM ? open_shuffle_all
+                                                                           : menu_open_screen;
+    fill_item(item, APP_HOME_ITEMS[index], select, (char *)screens + HOME_TARGETS[index]);
+    if (shelf) {
+        show_with_shelf(item);
     }
-    for (int index = 0; index < SHELF_COUNT; index++) {
-        items[index + 1] = shelf_item(&screens->shelf_entries[index]);
-        items[index + 1].label = i18n_text(APP_HOME_ITEMS[index + 1].label);
-    }
-    for (int index = 4; index <= 5; index++) {
-        items[index].shown = player_has_track;
-        items[index].shown_context = context.player;
-    }
-    items[8].select = open_usb_modes;
-    items[8].context = screens;
-    items[SETTINGS_HOME_SHUFFLE_ITEM].select = open_shuffle_all;
-    items[SETTINGS_HOME_SHUFFLE_ITEM].context = &screens->home;
-    for (int index = 0; index < HOME_ITEM_COUNT; index++) {
-        items[index].icon = (uint8_t)APP_HOME_ITEMS[index].icon;
+    if (index == SETTINGS_HOME_NOW_PLAYING_ITEM || index == HOME_UP_NEXT_ITEM) {
+        item->shown = player_has_track;
+        item->shown_context = screens->context.player;
     }
 }
 
 CORE_COLD int app_screens_arrange_home_items(AppScreens *screens)
 {
-    MenuItem items[HOME_ITEM_COUNT];
-    home_catalog(screens, items);
     const Settings *settings = &screens->context.settings->settings;
     unsigned hidden = settings->home_hidden & ~(1u << SETTINGS_HOME_SETTINGS_ITEM);
     int count = 1;
-    screens->home_items[0] = items[SETTINGS_HOME_NOW_PLAYING_ITEM];
+    fill_home(screens, SETTINGS_HOME_NOW_PLAYING_ITEM, &screens->home_items[0]);
     for (int index = 0; index < HOME_ITEM_COUNT; index++) {
         int item = settings->home_order[index];
         if (item != SETTINGS_HOME_NOW_PLAYING_ITEM && ((hidden >> item) & 1u) == 0) {
-            screens->home_items[count++] = items[item];
+            fill_home(screens, item, &screens->home_items[count++]);
         }
     }
     return count;
@@ -506,7 +499,7 @@ CORE_COLD Screen *app_screens_init(AppScreens *screens, AppScreensContext contex
 static int music_path(AppScreens *screens, int entry, Screen **path)
 {
     BrowseEntry *browse = &screens->browse_entries[entry];
-    if (!browse->store->available) {
+    if (!screens->context.store->available) {
         return 0;
     }
     list_view_select(&screens->music.list, app_screens_menu_position(&screens->music, browse), 0);

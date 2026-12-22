@@ -63,6 +63,7 @@ enum {
     CONNECTIONS_BLUETOOTH_ROW = 0,
     LIBRARY_RESCAN_ROW = 0,
     LIBRARY_CARD_ACTION_ROW = 2,
+    DISPLAY_ORIENTATION_ROW = 4,
     LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
     ABOUT_ROWS = 15,
@@ -619,12 +620,18 @@ typedef struct SettingPlace {
     StringId title;
 } SettingPlace;
 
+static int display_row(int row)
+{
+    return row + (orientation_is_portrait(variant_orientation) && row > DISPLAY_ORIENTATION_ROW);
+}
+
 static void open_place(SettingPlace place)
 {
     if (GROUP_ROWS[place.group] == 0) {
         open_settings_row(place.group);
     } else {
-        open_setting(place.group, place.row);
+        open_setting(place.group,
+                     place.group == GROUP_DISPLAY ? display_row(place.row) : place.row);
     }
     tap(KEY_PLAY);
 }
@@ -649,7 +656,7 @@ static void walk_settings_choices(void)
         {GROUP_DISPLAY, 1, STR_SCREEN_TIMEOUT},
         {GROUP_DISPLAY, DISPLAY_THEME_ROW, STR_THEME},
         {GROUP_DISPLAY, 3, STR_TEXT_SIZE},
-        {GROUP_DISPLAY, 4, STR_ORIENTATION},
+        {GROUP_DISPLAY, DISPLAY_ORIENTATION_ROW, STR_ORIENTATION},
         {GROUP_DISPLAY, 5, STR_NOW_PLAYING_STYLE},
         {GROUP_DISPLAY, 6, STR_STATUS_BAR},
         {GROUP_DISPLAY, 8, STR_START_SCREEN},
@@ -711,7 +718,7 @@ static void walk_inline_settings(void)
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(saved_settings().speech_boost);
 
-    open_setting(GROUP_DISPLAY, 9);
+    open_setting(GROUP_DISPLAY, display_row(9));
     toggle_on_menu(STR_SETTINGS_DISPLAY_TEXT);
     CHECK_EQUAL(!variant_clock_24h, saved_settings().clock_24h);
     down(2);
@@ -929,7 +936,7 @@ static void walk_card_format(void)
 
 static void open_home_editor(void)
 {
-    open_setting(GROUP_DISPLAY, DISPLAY_HOME_ROW);
+    open_setting(GROUP_DISPLAY, display_row(DISPLAY_HOME_ROW));
     tap(KEY_PLAY);
 }
 

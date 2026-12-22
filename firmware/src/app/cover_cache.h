@@ -39,6 +39,7 @@ typedef struct CoverCache {
     uint16_t full_track;
     uint32_t full_record;
     CoverState full_state;
+    uint8_t full_rows;
     Color full[COVER_FULL_PIXELS];
 } CoverCache;
 
@@ -49,6 +50,9 @@ CoverState cover_cache_half(const CoverCache *cache, int position, uint16_t albu
 CoverState cover_cache_full(const CoverCache *cache, uint16_t album, Image *image);
 bool cover_cache_load_half(CoverCache *cache, int position, uint16_t album);
 bool cover_cache_load_full(CoverCache *cache, uint16_t album);
+bool cover_cache_step_full(CoverCache *cache, uint16_t album);
+bool cover_cache_any(const CoverCache *cache, int position, Image *image);
+void cover_cache_keep(CoverCache *cache, int position, uint16_t album);
 bool cover_cache_load_track(CoverCache *cache, uint16_t track);
 uint32_t cover_cache_record(const CoverCache *cache, uint16_t album);
 CoverState cover_cache_read(const CoverCache *cache, uint16_t album, CoverSize size, Color *pixels);

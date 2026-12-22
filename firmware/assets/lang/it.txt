@@ -1096,3 +1096,6 @@ STR_WHEEL_LOCKED_HINT = Tieni Centro e gira per scorrere
 STR_BUTTON_DOUBLE_CENTER = Doppio clic Centro
 STR_BUTTON_SCRUB_UNLOCKED = Scorri se sbloccata
 STR_BUTTONS_WAKE_SCREEN = I tasti attivano lo schermo
+STR_COVER_FLOW_DIRECTION = Direzione Cover Flow
+STR_TOP_TO_BOTTOM = Dall'alto in basso
+STR_LEFT_TO_RIGHT = Da sinistra a destra

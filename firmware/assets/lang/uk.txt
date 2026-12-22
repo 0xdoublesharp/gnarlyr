@@ -1097,3 +1097,6 @@ STR_WHEEL_LOCKED_HINT = Утримуйте Центр і крутіть для �
 STR_BUTTON_DOUBLE_CENTER = Подвійний клік Центр
 STR_BUTTON_SCRUB_UNLOCKED = Перемотка після розблок.
 STR_BUTTONS_WAKE_SCREEN = Кнопки вмикають екран
+STR_COVER_FLOW_DIRECTION = Напрямок Cover Flow
+STR_TOP_TO_BOTTOM = Згори вниз
+STR_LEFT_TO_RIGHT = Зліва направо
