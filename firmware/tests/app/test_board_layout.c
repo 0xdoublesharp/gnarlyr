@@ -103,40 +103,25 @@ static void the_title_fits_the_header_at_every_size(void)
     }
 }
 
-static void the_centre_cover_is_centred_on_screen(void)
+static void the_landscape_hero_leaves_a_calm_column_for_the_text(void)
 {
-    const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-    CHECK_EQUAL(HAL_DISPLAY_WIDTH / 2, layout->center_x);
-    CHECK(layout->center_top + layout->center_size <= HAL_DISPLAY_HEIGHT);
-}
-
-static void visible_side_covers_stay_on_screen(void)
-{
-    const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-    int edge = layout->center_x + layout->side_offset + layout->side_spacing * 3 / 2 +
-               layout->side_width / 2;
-    CHECK(edge <= HAL_DISPLAY_WIDTH);
-}
-
-static void cover_flow_text_sits_below_the_cover_and_on_screen(void)
-{
-    const CoverFlowLayout *flow = &BOARD_COVER_LAYOUT.cover_flow;
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE];
+    int right = hero->middle + hero->size / 2;
+    CHECK(hero->across);
+    CHECK(hero->size * 100 >= HAL_DISPLAY_HEIGHT * 70 && hero->size <= COVER_LARGE_SIZE);
+    CHECK(hero->middle - hero->size / 2 >= 8);
+    CHECK(hero->still + hero->size / 2 <= HAL_DISPLAY_HEIGHT - 8);
+    CHECK(hero->still - hero->size / 2 >= 8);
+    CHECK(hero->before + hero->side_size / 2 > hero->size / 2);
+    CHECK(hero->after + hero->side_size / 2 > hero->size / 2);
+    CHECK(hero->clear >= right && hero->clear + 20 <= hero->text_left);
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = theme_of_size(size);
-        const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
-        CHECK(text->title_top >= flow->center_top + flow->center_size);
-        CHECK(text->title_top + text->line_height <= text->artist_top);
-        CHECK(text->artist_top + text->line_height <= HAL_DISPLAY_HEIGHT);
-    }
-}
-
-static void cover_flow_text_lines_fit_the_theme_fonts(void)
-{
-    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
-        Theme theme = theme_of_size(size);
-        const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
-        CHECK(line_height(theme.fonts.title) <= text->line_height);
-        CHECK(line_height(theme.fonts.body) <= text->line_height);
+        int line = board_cover_flow_text_layout(&theme)->line_height;
+        CHECK(line_height(theme.fonts.title) <= line);
+        CHECK(line_height(theme.fonts.body) <= line);
+        CHECK(3 * line + 4 <= HAL_DISPLAY_HEIGHT - 48 - 28 * BOARD_INPUT_HAS_WHEEL);
+        CHECK(HAL_DISPLAY_WIDTH - theme.metrics.padding - hero->text_left >= 100);
     }
 }
 
@@ -499,10 +484,7 @@ int main(void)
         TEST_CASE(now_playing_leaves_a_text_column_beside_the_art),
         TEST_CASE(now_playing_puts_the_text_under_the_art_in_portrait),
         TEST_CASE(a_title_in_the_portrait_body_lowers_and_shrinks_the_art),
-        TEST_CASE(the_centre_cover_is_centred_on_screen),
-        TEST_CASE(visible_side_covers_stay_on_screen),
-        TEST_CASE(cover_flow_text_sits_below_the_cover_and_on_screen),
-        TEST_CASE(cover_flow_text_lines_fit_the_theme_fonts),
+        TEST_CASE(the_landscape_hero_leaves_a_calm_column_for_the_text),
         TEST_CASE(the_home_art_panel_holds_a_cover_and_leaves_room_for_the_list),
         TEST_CASE(the_home_list_leaves_room_for_labels_beside_the_art),
         TEST_CASE(a_strip_buffer_stays_small_and_strips_cover_the_screen),

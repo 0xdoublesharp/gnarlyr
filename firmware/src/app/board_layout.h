@@ -25,7 +25,6 @@ typedef struct CoverFlowTextLayout {
     int title_top;
     int artist_top;
     int line_height;
-    int reflection_rows;
 } CoverFlowTextLayout;
 
 typedef struct SplashStack {
@@ -39,9 +38,7 @@ typedef struct BoardLayout {
 } BoardLayout;
 
 typedef struct BoardCoverLayout {
-    CoverFlowLayout cover_flow;
-    CoverFlowTextLayout cover_flow_text[TEXT_SIZE_COUNT];
-    CoverHeroLayout cover_hero[2];
+    CoverHeroLayout cover_hero[COVER_HERO_COUNT];
     CoverFlowTextLayout cover_hero_text[TEXT_SIZE_COUNT];
 } BoardCoverLayout;
 

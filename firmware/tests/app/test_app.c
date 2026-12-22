@@ -8696,8 +8696,8 @@ static void cover_flow_runs_by_album_artist_and_opens_the_centre_album(void)
 
 static uint16_t cover_flow_probe(void)
 {
-    const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-    return fake_hal_pixel(layout->center_x, layout->center_top + layout->center_size / 2);
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE];
+    return fake_hal_pixel(hero->middle, hero->still);
 }
 
 static void cover_flow_shows_the_centre_cover(void)

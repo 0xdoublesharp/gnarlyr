@@ -612,15 +612,15 @@ static void the_strip_draws_its_covers_and_text_in_every_screen_layout(void)
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             screen->draw(screen->context, &canvas);
-            const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-            const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[0];
-            int x = orientation == 0 ? layout->center_x : hero->still;
-            int y = orientation == 0 ? layout->center_top + layout->center_size / 2 : hero->middle;
+            const CoverHeroLayout *hero =
+                &BOARD_COVER_LAYOUT
+                     .cover_hero[orientation == 0 ? COVER_HERO_BESIDE : COVER_HERO_DOWN];
+            int x = orientation == 0 ? hero->middle : hero->still;
+            int y = orientation == 0 ? hero->still : hero->middle;
             CHECK(canvas_pixel_at(&canvas, x, y) != canvas_pixel_at(&canvas, 0, 0));
-            const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
-            int room = theme.metrics.screen_width - 2 * theme.metrics.padding;
+            int left = orientation == 0 ? hero->text_left : theme.metrics.padding;
+            int room = theme.metrics.screen_width - left - theme.metrics.padding;
             CHECK(text_width(theme.fonts.body, flow.year) <= room);
-            CHECK(text->artist_top + text->line_height <= theme.metrics.screen_height);
             Rect hint = toast_area(&toast, &theme);
             CHECK(hint.x >= 0 && hint.x + hint.width <= theme.metrics.screen_width);
             CHECK(hint.y >= 0 && hint.y + hint.height <= theme.metrics.screen_height);
@@ -640,6 +640,17 @@ static bool line_has_ink(const Canvas *canvas, int top, int height, Color ink)
     return false;
 }
 
+static Rect text_lines(const Theme *theme)
+{
+    const CoverFlowTextLayout *text = board_cover_flow_text_layout(theme);
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE];
+    int height = 2 * text->line_height + 4;
+    return theme_is_portrait(theme) ? (Rect){0, text->title_top, theme->metrics.screen_width,
+                                             text->artist_top + text->line_height - text->title_top}
+                                    : (Rect){hero->text_left, hero->still - height / 2,
+                                             theme->metrics.screen_width - hero->text_left, height};
+}
+
 static void cover_flow_draws_readable_ink_on_its_dark_backdrop(void)
 {
     start_flow(fixture_library_open(&fixture));
@@ -653,18 +664,19 @@ static void cover_flow_draws_readable_ink_on_its_dark_backdrop(void)
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             default_theme_set_text_size(&theme, (TextSize)size);
             default_theme_set_orientation(&theme, (Orientation)orientation);
-            const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
+            Rect lines = text_lines(&theme);
+            int line = lines.height / 2;
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             theme.colors.header_text = COLOR_RGB(32, 40, 64);
             screen->draw(screen->context, &canvas);
-            CHECK(line_has_ink(&canvas, text->title_top, text->line_height, white));
-            CHECK(line_has_ink(&canvas, text->artist_top, text->line_height,
+            CHECK(line_has_ink(&canvas, lines.y, line, white));
+            CHECK(line_has_ink(&canvas, lines.y + lines.height - line, line,
                                color_blend(black, white, 10)));
             theme.colors.header_text = light;
             screen->draw(screen->context, &canvas);
-            CHECK(line_has_ink(&canvas, text->title_top, text->line_height, light));
-            CHECK(line_has_ink(&canvas, text->artist_top, text->line_height,
+            CHECK(line_has_ink(&canvas, lines.y, line, light));
+            CHECK(line_has_ink(&canvas, lines.y + lines.height - line, line,
                                color_blend(black, light, 10)));
         }
     }
@@ -716,6 +728,120 @@ static void white_covers_stay_dim_behind_the_title_as_they_pass(void)
         }
     }
     big_library_close(&big);
+}
+
+static Canvas landscape_canvas(Theme *theme, int size)
+{
+    *theme = BOARD_THEME;
+    default_theme_set_text_size(theme, (TextSize)size);
+    flow.config.theme = theme;
+    return canvas_make(pixels,
+                       (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+}
+
+static Rect ink_box(const Canvas *canvas, Rect area)
+{
+    Rect box = {area.x + area.width, area.y + area.height, 0, 0};
+    int right = area.x;
+    int bottom = area.y;
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            if (color_luma(canvas_pixel_at(canvas, x, y)) > 40) {
+                box.x = x < box.x ? x : box.x;
+                box.y = y < box.y ? y : box.y;
+                right = x + 1 > right ? x + 1 : right;
+                bottom = y + 1;
+            }
+        }
+    }
+    return (Rect){box.x, box.y, right - box.x, bottom - box.y};
+}
+
+static Rect text_column(const Theme *theme)
+{
+    int left = BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE].text_left;
+    return (Rect){left, 0, theme->metrics.screen_width - left, theme->metrics.screen_height - 22};
+}
+
+static void white_covers_never_reach_the_landscape_text(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    flow.target = BIG_ALBUMS;
+    settle_flow(0);
+    hold_white_covers();
+    Theme theme;
+    Canvas canvas = landscape_canvas(&theme, TEXT_SIZE_SMALL);
+    theme.hide_hints = true;
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE];
+    for (int moved = -COVER_FLOW_ONE; moved < COVER_FLOW_ONE; moved += COVER_FLOW_ONE / 8) {
+        flow.position = BIG_ALBUMS * COVER_FLOW_ONE - moved;
+        screen->draw(screen->context, &canvas);
+        CHECK(color_luma(canvas_pixel_at(&canvas, hero->middle, hero->still)) > 100);
+        CHECK(rect_is_empty(ink_box(&canvas, text_column(&theme))));
+    }
+    big_library_close(&big);
+}
+
+static Rect title_drawn(const char *title, int size)
+{
+    Theme theme;
+    Canvas canvas = landscape_canvas(&theme, size);
+    snprintf(flow.title, sizeof flow.title, "%s", title);
+    flow.artist[0] = '\0';
+    flow.text_changed_ms = flow.now_ms;
+    theme.hide_hints = true;
+    screen->draw(screen->context, &canvas);
+    return ink_box(&canvas, text_column(&theme));
+}
+
+static void a_long_landscape_title_takes_a_second_line(void)
+{
+    static const char *const LONG[] = {
+        "The Complete Nocturnes and Impromptus of Frederic Chopin",
+        "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xD7\xA2\xD7\x95\xD7\x9C\xD7\x9D "
+        "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xD7\xA2\xD7\x95\xD7\x9C\xD7\x9D "
+        "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D \xD7\xA2\xD7\x95\xD7\x9C\xD7\x9D",
+    };
+    start_flow(fixture_library_open(&fixture));
+    settle_flow(0);
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        int single = title_drawn("Low", size).height;
+        for (size_t index = 0; index < sizeof LONG / sizeof LONG[0]; index++) {
+            Theme theme;
+            landscape_canvas(&theme, size);
+            Rect column = text_column(&theme);
+            Rect ink = title_drawn(LONG[index], size);
+            CHECK(ink.height > board_cover_flow_text_layout(&theme)->line_height + single / 2);
+            CHECK(ink.x >= column.x - 1);
+            CHECK(ink.x + ink.width <= theme.metrics.screen_width - theme.metrics.padding + 1);
+        }
+        CHECK(title_drawn("Supercalifragilisticexpialidocious", size).height < 2 * single);
+    }
+}
+
+static void covers_fade_into_the_background_the_screen_was_given(void)
+{
+    start_flow(fixture_library_open(&fixture));
+    settle_flow(0);
+    hold_white_covers();
+    flow.backdrop = COLOR_RGB(40, 24, 72);
+    Theme theme;
+    Canvas canvas = landscape_canvas(&theme, TEXT_SIZE_SMALL);
+    int left = BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE].text_left;
+    for (int portrait = 0; portrait < 2; portrait++) {
+        default_theme_set_orientation(&theme, (Orientation)portrait);
+        canvas = canvas_make(pixels,
+                             (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        flow.position = flow.target * COVER_FLOW_ONE - COVER_FLOW_ONE / 4;
+        screen->draw(screen->context, &canvas);
+        CHECK_EQUAL(flow.backdrop, canvas_pixel_at(&canvas, 0, 0));
+        CHECK_EQUAL(flow.backdrop, canvas_pixel_at(&canvas, portrait ? 0 : left - 1,
+                                                   portrait ? theme.metrics.screen_height - 1
+                                                            : theme.metrics.screen_height / 2));
+        for (int index = 0; index < canvas.bounds.width * canvas.bounds.height; index++) {
+            CHECK(color_luma(pixels[index]) >= color_luma(flow.backdrop) - 8);
+        }
+    }
 }
 
 static void single_stepping_after_fast_scroll_never_clobbers_the_section_letter(void)
@@ -807,7 +933,7 @@ static void rtl_cover_flow_open_hint_draws_inside_the_screen_edge(void)
 static int chip_ink(const Canvas *canvas, const Theme *theme)
 {
     int width = theme->metrics.screen_width;
-    int left = width * 2 / 3;
+    int left = width * 3 / 4;
     int top = theme->metrics.screen_height - 22;
     int ink = 0;
     for (int y = top; y < theme->metrics.screen_height; y++) {
@@ -868,6 +994,9 @@ int main(void)
         TEST_CASE(the_strip_draws_its_covers_and_text_in_every_screen_layout),
         TEST_CASE(cover_flow_draws_readable_ink_on_its_dark_backdrop),
         TEST_CASE(white_covers_stay_dim_behind_the_title_as_they_pass),
+        TEST_CASE(white_covers_never_reach_the_landscape_text),
+        TEST_CASE(a_long_landscape_title_takes_a_second_line),
+        TEST_CASE(covers_fade_into_the_background_the_screen_was_given),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

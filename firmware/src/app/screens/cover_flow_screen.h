@@ -41,13 +41,14 @@ typedef struct CoverFlowScreen {
     BrowseQuery albums;
     BrowseScreen *parent;
     ScreenAction (*keys)(void *context, KeyEvent event, uint32_t now_ms);
-    int first;
     int count;
     int target;
     int32_t position;
     bool positioned;
     bool hinted;
     uint8_t section;
+    uint8_t first;
+    Color backdrop;
     uint32_t last_ms;
     uint32_t now_ms;
     int text_position;

@@ -21,6 +21,7 @@ typedef struct TileWork {
     uint32_t mixed[IMAGE_TILE_SOURCE + 2];
     uint8_t levels[IMAGE_TILE_SOURCE];
     int level;
+    uint32_t background;
 } TileWork;
 
 typedef struct TileSpan {
@@ -71,12 +72,13 @@ static void mix_rows(TileRow row, TileWork *work, int count)
     uint32_t *mixed = work->mixed;
     const uint8_t *levels = work->levels;
     unsigned weight = row.weight;
+    uint32_t background = work->background;
     uint32_t color = 0;
     for (int column = 0; column < count; column++) {
         unsigned level = levels[column];
         unsigned below = weight * level >> MIX_BITS;
         color = (IMAGE_SPREAD(row.top[column]) * (level - below) +
-                 IMAGE_SPREAD(row.bottom[column]) * below) >>
+                 IMAGE_SPREAD(row.bottom[column]) * below + background * (MIX_ONE - level)) >>
                     MIX_BITS &
                 IMAGE_CHANNELS;
         *++mixed = color;
@@ -129,6 +131,7 @@ bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part)
     }
     TileWork work;
     work.level = -1;
+    work.background = IMAGE_SPREAD(tile->light->background);
     int stride = canvas->bounds.width;
     TileSpan span = {.step = step_of(tile->source, tile->area.width), .pixels = tile->pixels};
     span.position = position_at(span.step, part.x - tile->area.x, span.pixels);

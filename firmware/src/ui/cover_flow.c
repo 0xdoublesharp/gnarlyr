@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "core/seam.h"
+#include "gfx/color.h"
 
 enum {
     TIME_CONSTANT_MS = 55,
@@ -10,13 +11,6 @@ enum {
     HERO_REACH = COVER_FLOW_ONE + COVER_FLOW_ONE / 2,
     MIN_UNITS_PER_MS = 1
 };
-
-typedef struct CoverShape {
-    int center_x;
-    int width;
-    int near_height;
-    int far_height;
-} CoverShape;
 
 static int32_t abs_of(int32_t value)
 {
@@ -26,40 +20,6 @@ static int32_t abs_of(int32_t value)
 static int lerp(int from, int to, int32_t amount)
 {
     return from + (int)((int32_t)(to - from) * amount / COVER_FLOW_ONE);
-}
-
-static CoverShape shape_at(const CoverFlowLayout *layout, int32_t distance)
-{
-    if (distance >= COVER_FLOW_ONE) {
-        int32_t beyond = distance - COVER_FLOW_ONE;
-        int offset = layout->side_offset + (int)(layout->side_spacing * beyond / COVER_FLOW_ONE);
-        return (CoverShape){offset, layout->side_width, layout->side_near_height,
-                            layout->side_far_height};
-    }
-    return (CoverShape){
-        lerp(0, layout->side_offset, distance),
-        lerp(layout->center_size, layout->side_width, distance),
-        lerp(layout->center_size, layout->side_near_height, distance),
-        lerp(layout->center_size, layout->side_far_height, distance),
-    };
-}
-
-Quad cover_flow_quad(const CoverFlowLayout *layout, int32_t relative)
-{
-    CoverShape shape = shape_at(layout, abs_of(relative));
-    bool right = relative > 0;
-    int center_x = layout->center_x + (right ? shape.center_x : -shape.center_x);
-    int middle = layout->center_top + layout->center_size / 2;
-    int left_height = right ? shape.near_height : shape.far_height;
-    int right_height = right ? shape.far_height : shape.near_height;
-    return (Quad){
-        .left = center_x - shape.width / 2,
-        .width = shape.width,
-        .left_top = middle - left_height / 2,
-        .left_height = left_height,
-        .right_top = middle - right_height / 2,
-        .right_height = right_height,
-    };
 }
 
 CoverHeroPose cover_flow_hero_pose(const CoverHeroLayout *layout, int32_t relative)
@@ -78,28 +38,6 @@ CoverHeroPose cover_flow_hero_pose(const CoverHeroLayout *layout, int32_t relati
     int32_t left = HERO_REACH - beyond;
     return (CoverHeroPose){first, last - first, 2 * (int)(size / (2 * COVER_FLOW_ONE)),
                            left > 0 ? (int)(light * left / HERO_REACH) : 0};
-}
-
-static int fade(int light, const CoverFlowLayout *layout, int32_t distance)
-{
-    if (distance <= layout->fade_start) {
-        return light;
-    }
-    if (distance >= layout->fade_end) {
-        return 0;
-    }
-    return (int)(light * (layout->fade_end - distance) / (layout->fade_end - layout->fade_start));
-}
-
-QuadLight cover_flow_light(const CoverFlowLayout *layout, int32_t relative)
-{
-    int32_t distance = abs_of(relative);
-    int32_t turn = distance > COVER_FLOW_ONE ? COVER_FLOW_ONE : distance;
-    uint16_t near =
-        (uint16_t)fade(lerp(COLOR_LIGHT_FULL, layout->side_near_light, turn), layout, distance);
-    uint16_t far =
-        (uint16_t)fade(lerp(COLOR_LIGHT_FULL, layout->side_far_light, turn), layout, distance);
-    return relative > 0 ? (QuadLight){near, far} : (QuadLight){far, near};
 }
 
 int32_t cover_flow_approach(int32_t position, int32_t target, uint32_t elapsed_ms)

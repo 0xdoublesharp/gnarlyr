@@ -35,6 +35,7 @@ typedef struct TileLight {
     int dark;
     int hidden_first;
     int hidden_last;
+    Color background;
     bool across;
 } TileLight;
 
@@ -51,7 +52,5 @@ void image_draw_quad(Canvas *canvas, Image image, Quad quad);
 void image_draw_quad_lit(Canvas *canvas, Image image, Quad quad, QuadLight light);
 void image_draw_quad_smooth(Canvas *canvas, Image image, Quad quad, QuadLight light);
 void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area);
-void image_draw_reflection(Canvas *canvas, Image image, Quad quad, QuadLight light, int rows);
-void image_fill_quad(Canvas *canvas, Quad quad, Color color);
 bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part);
 const Color *image_tile_rows(void *context, int row);

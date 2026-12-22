@@ -6,8 +6,7 @@ enum {
     SMOOTH_SHIFT = 8,
     SMOOTH_ONE = 1 << SMOOTH_SHIFT,
     SMOOTH_MASK = SMOOTH_ONE - 1,
-    LEVEL_DROP = 3,
-    FADE_LEVEL_SHIFT = COLOR_LIGHT_SHIFT + LEVEL_DROP
+    LEVEL_DROP = 3
 };
 
 static unsigned light_at(QuadLight light, Column column, int quad_width)
@@ -40,47 +39,6 @@ static void draw_lit_column(Canvas *canvas, Column column, const Image *image, i
     }
 }
 
-static void draw_reflected_column(Canvas *canvas, Column column, const Image *image, int quad_width,
-                                  unsigned light, int rows)
-{
-    Rect clip = canvas->clip;
-    int top = column.top + column.height;
-    int first = image_max(top, clip.y);
-    int last = image_min(top + rows, clip.y + clip.height);
-    if (first >= last) {
-        return;
-    }
-    int skip = first - top;
-    int stride = canvas->bounds.width;
-    int width = image->width;
-    int last_row = image->height - 1;
-    int beside = column.beside;
-    Sampler sampler = image_sampler_at(&column, image, quad_width, skip);
-    uint32_t fade_step = ((uint32_t)light << COLOR_LIGHT_SHIFT) / (uint32_t)rows;
-    uint32_t faded = ((uint32_t)light << COLOR_LIGHT_SHIFT) - fade_step * (uint32_t)skip;
-    Color *target = image_pixel_address(canvas, column.x, first);
-    for (int count = last - first; count > 0; count--) {
-        int row = image_max(last_row - (int)(sampler.position >> IMAGE_STEP_SHIFT), 0);
-        uint32_t lit =
-            IMAGE_LIT(IMAGE_SPREAD(sampler.column[row * width]), faded >> FADE_LEVEL_SHIFT);
-        target[0] = (Color)(lit | lit >> 16);
-        target[beside] = target[0];
-        target += stride;
-        sampler.position += sampler.step;
-        faded -= fade_step;
-    }
-}
-
-static void fill_column(Canvas *canvas, Column column, Color color)
-{
-    Rect clip = canvas->clip;
-    int first = image_max(column.top, clip.y);
-    int last = image_min(column.top + column.height, clip.y + clip.height);
-    for (int y = first; y < last; y++) {
-        *image_pixel_address(canvas, column.x, y) = color;
-    }
-}
-
 void image_draw_quad_lit(Canvas *canvas, Image image, Quad quad, QuadLight light)
 {
     if (light.left >= COLOR_LIGHT_FULL && light.right >= COLOR_LIGHT_FULL) {
@@ -98,24 +56,6 @@ void image_draw_quad_lit(Canvas *canvas, Image image, Quad quad, QuadLight light
         if (column.height > 0) {
             draw_lit_column(canvas, column, &image, quad.width,
                             light_at(light, column, quad.width));
-        }
-    }
-}
-
-void image_draw_reflection(Canvas *canvas, Image image, Quad quad, QuadLight light, int rows)
-{
-    int first = 0;
-    int last = 0;
-    if (rows <= 0 || image.width <= 0 || image.height <= 0 ||
-        !image_quad_visible(canvas, quad, &first, &last)) {
-        return;
-    }
-    for (int x = first; x < last; x += 1 + quad.coarse) {
-        Column column = image_column_at(quad, x);
-        column.beside = quad.coarse && x + 1 < last;
-        if (column.height > 0) {
-            draw_reflected_column(canvas, column, &image, quad.width,
-                                  light_at(light, column, quad.width), rows);
         }
     }
 }
@@ -310,20 +250,5 @@ void image_draw_cover_bicubic(Canvas *canvas, Image image, Rect area)
     int visible_right = visible.x + visible.width;
     for (int x = visible.x; x < visible_right; x += CUBIC_TILE) {
         draw_cubic_tile(canvas, &image, area, visible, x, image_min(CUBIC_TILE, visible_right - x));
-    }
-}
-
-void image_fill_quad(Canvas *canvas, Quad quad, Color color)
-{
-    int first = 0;
-    int last = 0;
-    if (!image_quad_visible(canvas, quad, &first, &last)) {
-        return;
-    }
-    for (int x = first; x < last; x++) {
-        Column column = image_column_at(quad, x);
-        if (column.height > 0) {
-            fill_column(canvas, column, color);
-        }
     }
 }

@@ -597,15 +597,17 @@ static void a_pack_controls_the_visible_ray_count_and_floor_brightness(void)
 static void cover_flow_and_the_styles_take_turns_with_the_playing_work_area(void)
 {
     playing_module_work.owner = PLAYING_WORK_NONE;
-    CHECK(playing_work_claim_shuffle());
-    CHECK(!playing_work_claim_shuffle());
-    playing_module_work.as.shuffle[0] = COLOR_RGB(255, 255, 255);
+    static const CoverCache cache = {.full_record = 5};
+    StoredRows *stored = playing_work_stored(&cache);
+    CHECK_EQUAL(COVER_LARGE_SIZE, stored->first);
+    stored->first = 3;
+    CHECK_EQUAL(3, playing_work_stored(&cache)->first);
     PlayingStyleWork *styles = playing_work_styles();
     CHECK_EQUAL(UINT32_MAX, styles->meter.frame);
     CHECK(!styles->meter.active);
     styles->meter.frame = 7;
     CHECK_EQUAL(7, playing_work_styles()->meter.frame);
-    CHECK(playing_work_claim_shuffle());
+    CHECK_EQUAL(COVER_LARGE_SIZE, playing_work_stored(&cache)->first);
     CHECK_EQUAL(UINT32_MAX, playing_work_styles()->meter.frame);
 }
 

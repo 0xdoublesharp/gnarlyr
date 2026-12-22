@@ -250,8 +250,8 @@ static void cover_flow_shows_a_placeholder_for_an_album_without_art(void)
     screen->draw(screen->context, &canvas);
     Image image;
     CHECK_EQUAL(COVER_PLACEHOLDER, cover_cache_full(&cache, BARE_ALBUM, &image));
-    Quad quad = cover_flow_quad(&BOARD_COVER_LAYOUT.cover_flow, 0);
-    Color top = canvas_pixel_at(&canvas, quad.left + quad.width / 2, quad.left_top);
+    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[COVER_HERO_BESIDE];
+    Color top = canvas_pixel_at(&canvas, hero->middle, hero->still - hero->size / 2);
     CHECK_EQUAL(expected_top(&theme, BARE_ALBUM), top);
 }
 

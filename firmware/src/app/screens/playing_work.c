@@ -2,13 +2,6 @@
 
 PlayingModuleWork playing_module_work;
 
-bool playing_work_claim_shuffle(void)
-{
-    bool fresh = playing_module_work.owner != PLAYING_WORK_SHUFFLE;
-    playing_module_work.owner = PLAYING_WORK_SHUFFLE;
-    return fresh;
-}
-
 StoredRows *playing_work_stored(const CoverCache *cache)
 {
     StoredRows *stored = &playing_module_work.as.stored;
