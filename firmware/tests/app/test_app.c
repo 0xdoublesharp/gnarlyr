@@ -3775,7 +3775,7 @@ static void home_puts_the_album_art_above_the_menu_in_portrait(void)
     int list_top = theme.metrics.screen_height - 6 * theme.metrics.row_height;
     int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
-    CHECK(cover_tint_shown());
+    CHECK(cover_tint_shown(app_theme(), &app.covers));
     CHECK_EQUAL(cover_tint.colors.divider, fake_hal_pixel(2, list_top - 1));
 }
 
@@ -8895,6 +8895,40 @@ static void cover_flow_shows_the_centre_cover(void)
     CHECK_EQUAL(RED_COVER, cover_flow_probe());
 }
 
+static void cover_flow_colors_itself_and_leaves_the_playing_colors_alone(void)
+{
+    start_sleeve_playback();
+    Color playing = content_probe();
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS);
+    move_down(1);
+    tap(KEY_PLAY);
+    move_down(MUSIC_COVER_FLOW_INDEX - MUSIC_ALBUMS_INDEX);
+    tap(KEY_PLAY);
+    settle();
+    CHECK(title_is("Cover Flow"));
+    CHECK_EQUAL(RED_COVER, cover_flow_probe());
+    CHECK_EQUAL(playing, fake_hal_pixel(HAL_DISPLAY_WIDTH - 1, HAL_DISPLAY_HEIGHT - 1));
+    move_up(1);
+    settle();
+    CHECK_EQUAL(BLUE_COVER, cover_flow_probe());
+    Color room = fake_hal_pixel(HAL_DISPLAY_WIDTH - 1, HAL_DISPLAY_HEIGHT - 1);
+    CHECK((room & 31) > (room >> 11));
+    CHECK_EQUAL(room, header_probe());
+    CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS + 10);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(playing, home_card_probe());
+    CHECK_EQUAL(sleeve_background(), header_probe());
+    move_up(1);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS + 10);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(playing, content_probe());
+    CHECK_EQUAL(playing, header_probe());
+}
+
 static void cover_flow_starts_at_the_playing_album(void)
 {
     start_app_with_library();
@@ -12727,6 +12761,7 @@ int main(void)
         TEST_CASE(cover_flow_runs_by_album_artist_and_opens_the_centre_album),
         TEST_CASE(cover_flow_shows_the_centre_cover),
         TEST_CASE(cover_flow_starts_at_the_playing_album),
+        TEST_CASE(cover_flow_colors_itself_and_leaves_the_playing_colors_alone),
         TEST_CASE(holding_play_in_cover_flow_toggles_a_favorite),
         TEST_CASE(cover_flow_starts_with_a_random_album),
         TEST_CASE(stopping_the_app_saves_the_session),

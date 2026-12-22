@@ -653,7 +653,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
             now_playing->config.cover_draw(canvas, cover, art, bleed);
             return;
         }
-        Quad square = {art.x, art.width, art.y, art.height, art.y, art.height, false};
+        Quad square = {art.x, art.width, art.y, art.height, art.y, art.height};
         image_draw_quad(canvas, cover, square);
         return;
     }
@@ -1668,18 +1668,20 @@ static void paint(const NowPlayingScreen *now_playing, Canvas *canvas)
     draw_badge(now_playing, canvas, frame.art);
 }
 
-static void swap_tint(const NowPlayingScreen *now_playing)
-{
-    if (now_playing->has_accent_cover) {
-        cover_tint_swap();
-    }
-}
-
 static void draw(void *context, Canvas *canvas)
 {
-    swap_tint(context);
+    const NowPlayingScreen *now_playing = context;
+    bool tinted = now_playing->has_accent_cover &&
+                  cover_tint_shown(now_playing->config.theme, now_playing->config.covers);
+    cover_tint.header_screen = tinted ? &now_playing->screen : NULL;
+    cover_tint.header = &cover_tint.colors;
+    if (tinted) {
+        cover_tint_swap(&cover_tint.colors);
+    }
     paint(context, canvas);
-    swap_tint(context);
+    if (tinted) {
+        cover_tint_swap(&cover_tint.colors);
+    }
 }
 
 void now_playing_screen_bind(NowPlayingScreen *now_playing)

@@ -660,9 +660,8 @@ static void draw_cover(Pane pane, Rect area, uint8_t index)
     bool loaded = covers != NULL && album != NO_ALBUM &&
                   cover_cache_half(covers, COVER_POSITION + index, album, &image) == COVER_LOADED;
     if (loaded) {
-        image_draw_quad(
-            pane.canvas, image,
-            (Quad){area.x, area.width, area.y, area.height, area.y, area.height, false});
+        image_draw_quad(pane.canvas, image,
+                        (Quad){area.x, area.width, area.y, area.height, area.y, area.height});
         return;
     }
     canvas_fill_rect(pane.canvas, area, tile_color(theme));

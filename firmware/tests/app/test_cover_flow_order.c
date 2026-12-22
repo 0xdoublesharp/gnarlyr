@@ -8,12 +8,14 @@
 #include "check.h"
 #include "core/bytes.h"
 #include "core/i18n.h"
+#include "cover_tint.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "gfx/text.h"
 #include "screens/cover_flow_screen.h"
 #include "test_pack.h"
+#include "text_spy.h"
 #include "ui/footer_hints.h"
 
 enum {
@@ -987,6 +989,225 @@ static void hiding_hints_omits_the_cover_flow_open_chip(void)
     CHECK_EQUAL(0, chip_ink(&canvas, &theme));
 }
 
+static Theme room_theme;
+
+static void start_sleeve_art(void)
+{
+    room_theme = BOARD_THEME;
+    default_theme_set_appearance(&room_theme, APPEARANCE_SLEEVE);
+    start_flow_on_art();
+    flow.config.theme = &room_theme;
+    flow.target = 1;
+    screen->enter(screen->context, 1000);
+}
+
+static void step_once(Key key, uint32_t now_ms)
+{
+    volume(key, KEY_GESTURE_PRESS, now_ms);
+    Color before = flow.backdrop;
+    int center = flow.text_position;
+    for (uint32_t now = now_ms + 16; now < now_ms + 600; now += 16) {
+        screen->update(screen->context, now);
+        CHECK((flow.backdrop != before) == (flow.text_position != center));
+    }
+    CHECK(flow.text_position != center);
+}
+
+static void the_room_takes_each_albums_color_with_its_title(void)
+{
+    start_sleeve_art();
+    Color blue = flow.backdrop;
+    CHECK((blue & 31) > (blue >> 11));
+    step_once(KEY_VOLUME_UP, 2000);
+    Color red = flow.backdrop;
+    CHECK((red >> 11) > (red & 31));
+    CHECK_EQUAL(red, cover_tint.room.background);
+    step_once(KEY_VOLUME_DOWN, 3000);
+    CHECK_EQUAL(blue, flow.backdrop);
+    step_once(KEY_VOLUME_DOWN, 4000);
+    CHECK_EQUAL(0, flow.text_position);
+    CHECK_EQUAL(room_theme.colors.background, flow.backdrop);
+}
+
+static void an_album_without_a_cover_keeps_the_night_ink(void)
+{
+    room_theme = BOARD_THEME;
+    default_theme_set_appearance(&room_theme, APPEARANCE_SLEEVE);
+    start_flow(fixture_library_open(&fixture));
+    flow.config.theme = &room_theme;
+    screen->enter(screen->context, 1000);
+    CHECK_EQUAL(COVER_PLACEHOLDER, covers.halves[flow.target % COVER_CACHE_SLOTS].state);
+    CHECK_EQUAL(room_theme.colors.background, flow.backdrop);
+    CHECK(memcmp(&room_theme.colors, &cover_tint.room, sizeof cover_tint.room) == 0);
+}
+
+static void an_empty_library_opens_in_night_ink(void)
+{
+    room_theme = BOARD_THEME;
+    default_theme_set_appearance(&room_theme, APPEARANCE_SLEEVE);
+    start_flow(fixture_library_open(&fixture));
+    flow.config.theme = &room_theme;
+    flow.count = 0;
+    flow.text_position = -1;
+    screen->enter(screen->context, 1000);
+    CHECK_EQUAL(room_theme.colors.background, flow.backdrop);
+}
+
+static void a_color_is_worked_out_once_and_leaves_the_playing_record_alone(void)
+{
+    cover_tint = (CoverTint){.record = 77, .tinted = true, .colors = {.background = 1234}};
+    start_sleeve_art();
+    cover_tint.room.accent = 4321;
+    for (uint32_t now = 1016; now < 3000; now += 16) {
+        screen->update(screen->context, now);
+    }
+    CHECK_EQUAL(4321, cover_tint.room.accent);
+    step_once(KEY_VOLUME_UP, 4000);
+    CHECK(cover_tint.room.accent != 4321);
+    CHECK_EQUAL(77, cover_tint.record);
+    CHECK(cover_tint.tinted);
+    CHECK_EQUAL(1234, cover_tint.colors.background);
+}
+
+static int rooms_taken(uint32_t from_ms, uint32_t until_ms, KeyGesture gesture, uint32_t every_ms)
+{
+    int taken = 0;
+    for (uint32_t now = from_ms; now < until_ms; now += 16) {
+        if (every_ms > 0 && (now - from_ms) % every_ms < 16) {
+            volume(KEY_VOLUME_UP, now == from_ms ? KEY_GESTURE_PRESS : gesture, now);
+        }
+        uint8_t waiting = flow.room;
+        cover_tint.room.accent = 4321;
+        screen->update(screen->context, now);
+        taken += cover_tint.room.accent != 4321;
+        CHECK(waiting != 0 || flow.room != 0 || cover_tint.room.accent == 4321 ||
+              now - flow.text_changed_ms < 16);
+    }
+    return taken;
+}
+
+static void rest_at(int target, uint32_t now_ms)
+{
+    flow.target = target;
+    screen->enter(screen->context, now_ms);
+}
+
+static void a_fast_scroll_keeps_its_color_until_it_slows(void)
+{
+    room_theme = BOARD_THEME;
+    default_theme_set_appearance(&room_theme, APPEARANCE_SLEEVE);
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    flow.config.theme = &room_theme;
+    rest_at(1, 1000);
+    CHECK(rooms_taken(2000, 2900, KEY_GESTURE_REPEAT, 80) <= 1);
+    CHECK_EQUAL(1, rooms_taken(2912, 5000, KEY_GESTURE_REPEAT, 0));
+    CHECK(flow.screen.rests);
+    rest_at(500, 5000);
+    CHECK(rooms_taken(6000, 8000, KEY_GESTURE_PRESS, 80) <= 1);
+    CHECK_EQUAL(1, rooms_taken(8000, 9500, KEY_GESTURE_PRESS, 0));
+    rest_at(500, 10000);
+    CHECK_EQUAL(10, rooms_taken(11000, 15000, KEY_GESTURE_PRESS, 400));
+    big_library_close(&big);
+}
+
+static void a_late_color_gets_its_own_frame_without_reading_the_library(void)
+{
+    start_sleeve_art();
+    settle_flow(1016);
+    CHECK(flow.screen.rests);
+    flow.room = 1;
+    flow.screen.redraw = false;
+    int reads = fixture.memory.reads;
+    screen->update(screen->context, 5000);
+    CHECK(flow.screen.redraw);
+    CHECK(flow.screen.rests);
+    CHECK_EQUAL(reads, fixture.memory.reads);
+}
+
+static bool strips_match(Canvas whole, int height)
+{
+    static Color copy[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    Rect all = whole.bounds;
+    memcpy(copy, pixels, sizeof copy);
+    for (int y = 0; y < all.height; y += height) {
+        Rect strip = rect_intersection(all, (Rect){0, y, all.width, height});
+        Canvas canvas = canvas_make(pixels + y * all.width, strip);
+        screen->draw(screen->context, &canvas);
+    }
+    return memcmp(copy, pixels, sizeof copy) == 0;
+}
+
+static void every_strip_of_a_color_change_shows_the_same_room(void)
+{
+    start_sleeve_art();
+    Rect all = {0, 0, room_theme.metrics.screen_width, room_theme.metrics.screen_height};
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 2000);
+    for (uint32_t now = 2016; now < 2300; now += 16) {
+        screen->update(screen->context, now);
+        Canvas canvas = canvas_make(pixels, all);
+        screen->draw(screen->context, &canvas);
+        CHECK_EQUAL(flow.backdrop, canvas_pixel_at(&canvas, all.width - 1, 0));
+        CHECK_EQUAL(flow.backdrop, canvas_pixel_at(&canvas, all.width - 1, all.height - 1));
+        CHECK(strips_match(canvas, 23));
+        CHECK(strips_match(canvas, 7));
+    }
+}
+
+static void other_themes_keep_the_black_room(void)
+{
+    start_flow_on_art();
+    for (int appearance = 0; appearance < APPEARANCE_SLEEVE; appearance++) {
+        room_theme = BOARD_THEME;
+        default_theme_set_appearance(&room_theme, (AppearanceTheme)appearance);
+        flow.config.theme = &room_theme;
+        cover_tint.room.background = 4321;
+        screen->enter(screen->context, 1000);
+        settle_flow(1016);
+        CHECK_EQUAL(0, flow.backdrop);
+        CHECK_EQUAL(4321, cover_tint.room.background);
+        Canvas canvas = canvas_make(pixels, (Rect){0, 0, room_theme.metrics.screen_width, 23});
+        screen->draw(screen->context, &canvas);
+        CHECK(cover_tint.header_screen == NULL);
+    }
+}
+
+static void check_random_line(int size)
+{
+    Theme theme;
+    Canvas canvas = landscape_canvas(&theme, size);
+    flow.position = 0;
+    flow.target = 0;
+    screen->update(screen->context, flow.now_ms);
+    text_spy_reset();
+    screen->draw(screen->context, &canvas);
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        CHECK_EQUAL(0, flow.title_cut);
+        CHECK(strncmp(text_spy_cut(index)->text, flow.title, 4) == 0);
+    }
+}
+
+static void the_random_hint_is_whole_or_left_out_in_any_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    char packs[] = ECHO_OFFICIAL_PACKS;
+    start_flow(fixture_library_open(&fixture));
+    int languages = 0;
+    for (char *entry = strtok(packs, "|"); entry != NULL; entry = strtok(NULL, "|")) {
+        uint32_t bytes = test_pack_load(strchr(entry, '=') + 1, pack, sizeof pack);
+        i18n_detach();
+        CHECK(i18n_attach(pack, bytes));
+        uint32_t segment = test_pack_segment_of(STR_RANDOM_ALBUM_HINT);
+        CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+        flow.text_position = -1;
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            check_random_line(size);
+        }
+        languages++;
+    }
+    i18n_detach();
+    CHECK(languages >= 7);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1023,6 +1244,15 @@ int main(void)
         TEST_CASE(white_covers_stay_dim_behind_the_title_as_they_pass),
         TEST_CASE(white_covers_never_reach_the_landscape_text),
         TEST_CASE(a_long_landscape_title_takes_a_second_line),
+        TEST_CASE(the_room_takes_each_albums_color_with_its_title),
+        TEST_CASE(an_album_without_a_cover_keeps_the_night_ink),
+        TEST_CASE(an_empty_library_opens_in_night_ink),
+        TEST_CASE(a_color_is_worked_out_once_and_leaves_the_playing_record_alone),
+        TEST_CASE(a_fast_scroll_keeps_its_color_until_it_slows),
+        TEST_CASE(a_late_color_gets_its_own_frame_without_reading_the_library),
+        TEST_CASE(every_strip_of_a_color_change_shows_the_same_room),
+        TEST_CASE(other_themes_keep_the_black_room),
+        TEST_CASE(the_random_hint_is_whole_or_left_out_in_any_language),
         TEST_CASE(landscape_text_is_whole_in_strips_of_any_height),
         TEST_CASE(covers_fade_into_the_background_the_screen_was_given),
     };

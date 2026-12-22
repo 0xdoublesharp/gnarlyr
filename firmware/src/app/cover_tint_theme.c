@@ -3,20 +3,20 @@
 
 CoverTint cover_tint;
 
-bool cover_tint_shown(void)
-{
-    return app.theme.appearance == APPEARANCE_SLEEVE && cover_tint.tinted &&
-           cover_tint.record == app.covers.full_record;
-}
-
-void cover_tint_swap(void)
+void cover_tint_swap(ThemeColors *colors)
 {
     Color *shown = &app.theme.colors.background;
-    Color *other = &cover_tint.colors.background;
-    int count = cover_tint_shown() ? (int)(sizeof(ThemeColors) / sizeof(Color)) : 0;
-    while (count-- > 0) {
+    Color *other = &colors->background;
+    for (size_t count = sizeof *colors / sizeof *other; count > 0; count--) {
         Color color = *shown;
         *shown++ = *other;
         *other++ = color;
+    }
+}
+
+void cover_tint_swap_playing(const Theme *theme, const CoverCache *covers)
+{
+    if (cover_tint_shown(theme, covers)) {
+        cover_tint_swap(&cover_tint.colors);
     }
 }

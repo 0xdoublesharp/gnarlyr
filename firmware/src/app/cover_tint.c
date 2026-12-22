@@ -2,7 +2,6 @@
 
 #include "hal/audio.h"
 #include "home_art.h"
-#include "settings/settings.h"
 
 enum {
     GRID = 32,

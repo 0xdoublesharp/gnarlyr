@@ -219,9 +219,8 @@ static const Screen *shown_header_screen(const Screen *top)
 
 static void swap_header_tint(const Screen *top)
 {
-    const NowPlayingScreen *playing = &app.screens.now_playing;
-    if (shown_header_screen(top) == &playing->screen && playing->has_accent_cover) {
-        cover_tint_swap();
+    if (shown_header_screen(top) == cover_tint.header_screen) {
+        cover_tint_swap(cover_tint.header);
     }
 }
 

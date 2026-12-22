@@ -99,8 +99,7 @@ static void smooth_scaling_blends_edges_and_preserves_solid_areas(void)
     static const Color edge[] = {0x0000, 0xFFFF};
     Image image = {.pixels = edge, .width = 2, .height = 1};
     Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad_smooth(&canvas, image, flat(1, 1, 4, 2),
-                           (QuadLight){COLOR_LIGHT_FULL, COLOR_LIGHT_FULL});
+    image_draw_quad_smooth(&canvas, image, flat(1, 1, 4, 2));
     CHECK_EQUAL(0x0000, canvas_pixel_at(&canvas, 1, 1));
     CHECK_EQUAL(color_between(0x0000, 0xFFFF, 1, 4), canvas_pixel_at(&canvas, 2, 1));
     CHECK_EQUAL(color_between(0x0000, 0xFFFF, 3, 4), canvas_pixel_at(&canvas, 3, 1));
@@ -111,45 +110,42 @@ static void smooth_scaling_blends_edges_and_preserves_solid_areas(void)
 static void smooth_scaling_preserves_native_pixels_and_handles_empty_quads(void)
 {
     Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    QuadLight light = {COLOR_LIGHT_FULL, COLOR_LIGHT_FULL};
-    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(3, 4, 2, 2), light);
+    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(3, 4, 2, 2));
     CHECK_EQUAL(0x1000, canvas_pixel_at(&canvas, 3, 4));
     CHECK_EQUAL(0x2000, canvas_pixel_at(&canvas, 4, 4));
     CHECK_EQUAL(0x3000, canvas_pixel_at(&canvas, 3, 5));
     CHECK_EQUAL(0x4000, canvas_pixel_at(&canvas, 4, 5));
-    image_draw_quad_smooth(&canvas, (Image){0}, flat(0, 0, 4, 4), light);
-    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(0, 0, 0, 4), light);
-    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(0, 0, 4, 0), light);
+    image_draw_quad_smooth(&canvas, (Image){0}, flat(0, 0, 4, 4));
+    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(0, 0, 0, 4));
+    image_draw_quad_smooth(&canvas, TWO_BY_TWO, flat(0, 0, 4, 0));
     CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 0, 0));
 }
 
-static void smooth_scaling_blends_rows_and_applies_light(void)
+static void smooth_scaling_blends_rows(void)
 {
     static const Color edge[] = {0x0000, 0xFFFF};
     Image image = {.pixels = edge, .width = 1, .height = 2};
     Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    QuadLight light = {COLOR_LIGHT_FULL / 2, COLOR_LIGHT_FULL / 2};
-    image_draw_quad_smooth(&canvas, image, flat(0, 0, 2, 4), light);
+    image_draw_quad_smooth(&canvas, image, flat(0, 0, 2, 4));
     CHECK_EQUAL(0x0000, canvas_pixel_at(&canvas, 0, 0));
     Color blended = color_between(0x0000, 0xFFFF, 1, 4);
-    CHECK_EQUAL(color_scale(blended, COLOR_LIGHT_FULL / 2), canvas_pixel_at(&canvas, 0, 1));
-    CHECK_EQUAL(color_scale(0xFFFF, COLOR_LIGHT_FULL / 2), canvas_pixel_at(&canvas, 1, 3));
+    CHECK_EQUAL(blended, canvas_pixel_at(&canvas, 0, 1));
+    CHECK_EQUAL(0xFFFF, canvas_pixel_at(&canvas, 1, 3));
 }
 
 static void clipped_smooth_perspective_matches_the_full_render(void)
 {
     static Color reference[WIDTH * HEIGHT];
     Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    Quad quad = {-2, 15, -1, 12, 2, 5, false};
-    QuadLight light = {100, COLOR_LIGHT_FULL};
-    image_draw_quad_smooth(&canvas, TWO_BY_TWO, quad, light);
+    Quad quad = {-2, 15, -1, 12, 2, 5};
+    image_draw_quad_smooth(&canvas, TWO_BY_TWO, quad);
     for (int index = 0; index < WIDTH * HEIGHT; index++) {
         reference[index] = pixels[index];
     }
     canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
     Rect clip = {3, 2, 7, 5};
     Canvas clipped = canvas_clipped(&canvas, clip);
-    image_draw_quad_smooth(&clipped, TWO_BY_TWO, quad, light);
+    image_draw_quad_smooth(&clipped, TWO_BY_TWO, quad);
     for (int y = 0; y < HEIGHT; y++) {
         for (int x = 0; x < WIDTH; x++) {
             bool inside = x >= 3 && x < 10 && y >= 2 && y < 7;
@@ -239,55 +235,6 @@ static void an_empty_quad_draws_nothing(void)
     }
 }
 
-static const Color WHITE_PIXELS[4] = {0xFFFF, 0xFFFF, 0xFFFF, 0xFFFF};
-static const Image WHITE = {.pixels = WHITE_PIXELS, .width = 2, .height = 2};
-
-static void full_light_draws_the_image_unchanged(void)
-{
-    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad_lit(&canvas, TWO_BY_TWO, flat(3, 4, 2, 2),
-                        (QuadLight){COLOR_LIGHT_FULL, COLOR_LIGHT_FULL});
-    CHECK_EQUAL(0x1000, canvas_pixel_at(&canvas, 3, 4));
-    CHECK_EQUAL(0x4000, canvas_pixel_at(&canvas, 4, 5));
-}
-
-static void light_runs_from_the_left_edge_to_the_right(void)
-{
-    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad_lit(&canvas, WHITE, flat(0, 0, 4, 2), (QuadLight){0, COLOR_LIGHT_FULL});
-    CHECK_EQUAL(0x0000, canvas_pixel_at(&canvas, 0, 0));
-    CHECK_EQUAL(color_scale(0xFFFF, COLOR_LIGHT_FULL / 2), canvas_pixel_at(&canvas, 2, 0));
-    CHECK_EQUAL(color_scale(0xFFFF, COLOR_LIGHT_FULL * 3 / 4), canvas_pixel_at(&canvas, 3, 1));
-}
-
-static bool lit_matches_plain(Quad quad, unsigned light)
-{
-    static Color plain[WIDTH * HEIGHT];
-    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad(&canvas, TWO_BY_TWO, quad);
-    for (int index = 0; index < WIDTH * HEIGHT; index++) {
-        plain[index] = pixels[index];
-    }
-    canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad_lit(&canvas, TWO_BY_TWO, quad, (QuadLight){(uint16_t)light, (uint16_t)light});
-    for (int index = 0; index < WIDTH * HEIGHT; index++) {
-        Color expected = plain[index] == BACKGROUND ? BACKGROUND : color_scale(plain[index], light);
-        if (pixels[index] != expected) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static void a_lit_quad_samples_the_image_like_a_plain_one(void)
-{
-    CHECK(lit_matches_plain(flat(1, 1, 7, 7), 200));
-    CHECK(lit_matches_plain(flat(2, 0, 3, 9), 100));
-    Quad slanted = {
-        .left = 0, .width = 9, .left_top = 0, .left_height = 10, .right_top = 3, .right_height = 4};
-    CHECK(lit_matches_plain(slanted, 255));
-}
-
 enum {
     TALL_ROWS = 56,
     TALL_CANVAS = 170
@@ -374,21 +321,6 @@ static const TileLight FULL_LIGHT = {.level = COLOR_LIGHT_FULL,
                                      .dark = 1001,
                                      .hidden_first = 1000,
                                      .hidden_last = -1000};
-
-static void coarse_quads_cover_the_same_pixels_in_pairs(void)
-{
-    Quad quad = {1, 5, 1, 4, 1, 4, true};
-    QuadLight light = {128, 128};
-    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    image_draw_quad_lit(&canvas, TWO_BY_TWO, quad, light);
-    for (int y = 1; y < 5; y++) {
-        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 0, y));
-        CHECK(canvas_pixel_at(&canvas, 5, y) != BACKGROUND);
-        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 6, y));
-        CHECK_EQUAL(canvas_pixel_at(&canvas, 1, y), canvas_pixel_at(&canvas, 2, y));
-        CHECK_EQUAL(canvas_pixel_at(&canvas, 3, y), canvas_pixel_at(&canvas, 4, y));
-    }
-}
 
 static ImageTile tile_of(const Image *image, Rect area, const TileLight *light)
 {
@@ -501,7 +433,6 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(images_with_an_empty_dimension_draw_nothing),
         TEST_CASE(an_image_at_its_own_size_is_copied),
-        TEST_CASE(coarse_quads_cover_the_same_pixels_in_pairs),
         TEST_CASE(a_tile_at_its_own_size_is_copied),
         TEST_CASE(a_tile_drawn_in_strips_matches_the_whole),
         TEST_CASE(a_tile_in_blocks_is_the_same_however_it_is_cut),
@@ -511,15 +442,12 @@ int main(void)
         TEST_CASE(a_slanted_quad_shrinks_toward_its_far_edge),
         TEST_CASE(smooth_scaling_blends_edges_and_preserves_solid_areas),
         TEST_CASE(smooth_scaling_preserves_native_pixels_and_handles_empty_quads),
-        TEST_CASE(smooth_scaling_blends_rows_and_applies_light),
+        TEST_CASE(smooth_scaling_blends_rows),
         TEST_CASE(clipped_smooth_perspective_matches_the_full_render),
         TEST_CASE(bicubic_cover_preserves_solids_corners_and_matches_clipped_strips),
         TEST_CASE(every_pixel_comes_from_its_source_pixel),
         TEST_CASE(drawing_stays_inside_the_clip),
         TEST_CASE(an_empty_quad_draws_nothing),
-        TEST_CASE(full_light_draws_the_image_unchanged),
-        TEST_CASE(light_runs_from_the_left_edge_to_the_right),
-        TEST_CASE(a_lit_quad_samples_the_image_like_a_plain_one),
         TEST_CASE(every_scaled_height_samples_the_exact_rows),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

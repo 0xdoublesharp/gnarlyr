@@ -182,14 +182,14 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     if (above && captions && floor > sky.height) {
         sky.height = floor;
     }
-    cover_tint_swap();
+    cover_tint_swap_playing(theme, art->covers);
     home_art_draw_backdrop(canvas, sky, theme);
     canvas_fill_rect(canvas, divider, theme->colors.divider);
     Image cover;
     Rect cover_box = {left, top, size, size};
     if (!rect_is_empty(rect_intersection(canvas->clip, cover_box))) {
         if (art->has_album && cover_cache_full(art->covers, art->album, &cover) == COVER_LOADED) {
-            image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size, false});
+            image_draw_quad(canvas, cover, (Quad){left, size, top, size, top, size});
         } else {
             int inset = size / RECORD_INSET_PARTS;
             record_art_draw(canvas,
@@ -206,5 +206,5 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
                      (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
                             area.y + area.height - caption_top});
     }
-    cover_tint_swap();
+    cover_tint_swap_playing(theme, art->covers);
 }

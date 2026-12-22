@@ -9,7 +9,6 @@ typedef struct Column {
     int offset;
     int top;
     int height;
-    int beside;
 } Column;
 
 enum {
@@ -18,7 +17,6 @@ enum {
 
 #define IMAGE_CHANNELS 0x07E0F81Fu
 #define IMAGE_SPREAD(color) (((uint32_t)(color) | (uint32_t)(color) << 16) & IMAGE_CHANNELS)
-#define IMAGE_LIT(spread, level) (((spread) * (level)) >> 5 & IMAGE_CHANNELS)
 
 typedef struct Sampler {
     const Color *column;
