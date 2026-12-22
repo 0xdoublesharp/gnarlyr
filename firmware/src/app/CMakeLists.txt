@@ -92,6 +92,7 @@ add_library(echo_app STATIC
     frame_overlay.c
     home_art.c
     home_art_init.c
+    cover_tint_theme.c
     home_art_backdrop.c
     language.c
     language_attach.c
@@ -177,6 +178,7 @@ add_library(echo_app STATIC
     screens/now_playing_screen.c
     screens/now_playing_transport.c
     screens/now_playing_cover.c
+    cover_tint.c
     screens/now_playing_keys.c
     screens/now_playing_fallback.c
     screens/plug_chooser.c

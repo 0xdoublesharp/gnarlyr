@@ -3,6 +3,7 @@
 #include <string.h>
 
 #include "core/deadline.h"
+#include "cover_tint.h"
 #include "gfx/image.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
@@ -181,6 +182,7 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     if (above && captions && floor > sky.height) {
         sky.height = floor;
     }
+    cover_tint_swap();
     home_art_draw_backdrop(canvas, sky, theme);
     canvas_fill_rect(canvas, divider, theme->colors.divider);
     Image cover;
@@ -204,4 +206,5 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
                      (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
                             area.y + area.height - caption_top});
     }
+    cover_tint_swap();
 }

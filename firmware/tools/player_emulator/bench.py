@@ -131,7 +131,7 @@ def run_for(machine, milliseconds):
 def settle_home(session):
     machine = session.machine
     machine.answer_waits_for_key(4)
-    machine.run(until=lambda: len(machine.panel.lit_sweeps()) >= 2, until_ms=STEP_LIMIT_MS)
+    machine.run(until=home_shown(machine), until_ms=STEP_LIMIT_MS)
     run_for(machine, SETTLE_MS)
 
 

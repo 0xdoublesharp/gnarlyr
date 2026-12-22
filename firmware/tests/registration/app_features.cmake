@@ -190,6 +190,12 @@ add_dependencies(test_status_bar_items echo_status_packs)
 add_test(NAME theme_pack_tool
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/tests/test_theme_pack_tool.py --validator $<TARGET_FILE:theme_pack_tool>)
 
+echo_add_unit_test(NAME test_cover_tint
+    SOURCES app/test_cover_tint.c app/fake_hal.c support/text_spy.c support/theme_sweep.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+)
+
 echo_add_unit_test(NAME test_sleeve_theme
     SOURCES app/test_sleeve_theme.c app/fake_hal.c support/text_spy.c support/theme_sweep.c
     LIBRARIES echo_app echo_library_fixtures

@@ -620,27 +620,25 @@ static Row row_at(const ListView *view, int index, Rect area)
                  .role = role};
 }
 
-static Theme theme_on_selection(const Theme *theme)
+static void ink_selection(ListView *view, Theme *inked)
 {
-    Theme inked = *theme;
-    ThemeColors *colors = &inked.colors;
+    *inked = *view->theme;
+    ThemeColors *colors = &inked->colors;
     colors->text_secondary = colors->selection_text;
     colors->accent = colors->selection_shine;
     colors->accent_alt = colors->selection_shine;
     colors->danger = colors->selection_shine;
-    return inked;
+    view->theme = inked;
 }
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area, uint32_t now_ms)
 {
     Row row = row_at(view, index, area);
-    if (!row.selected || !view->theme->solid_selection) {
-        draw_row(view, canvas, &row, now_ms);
-        return;
-    }
-    Theme inked = theme_on_selection(view->theme);
     ListView shown = *view;
-    shown.theme = &inked;
+    Theme inked;
+    if (row.selected && view->theme->solid_selection) {
+        ink_selection(&shown, &inked);
+    }
     draw_row(&shown, canvas, &row, now_ms);
 }
 

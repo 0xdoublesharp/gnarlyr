@@ -44,6 +44,10 @@ void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now
     {SCREEN_MODULE_MAGIC(number), (bind_fn), home_art_update, home_art_draw,                       \
      language_use_module,         NULL,      battery_follow}
 
+#define SCREEN_MODULE_TINTING_ENTRY(number, bind_fn)                                               \
+    {SCREEN_MODULE_MAGIC(number), (bind_fn), cover_tint_art_update, home_art_draw,                 \
+     language_use_module,         NULL,      battery_follow}
+
 #define SCREEN_MODULE_RELOADING_ENTRY(number, bind_fn, reload_fn)                                  \
     {SCREEN_MODULE_MAGIC(number), (bind_fn),   home_art_update, home_art_draw,                     \
      language_use_module,         (reload_fn), battery_follow}

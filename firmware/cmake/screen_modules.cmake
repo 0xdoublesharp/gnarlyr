@@ -3,6 +3,7 @@ if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
         platform/device/board/bluetooth.c
+        platform/device/board/audio_bluetooth.c
         platform/device/logic/bt_module.c
     )
 endif()
@@ -143,6 +144,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/screens/now_playing_screen.c
     src/app/screens/now_playing_transport.c
     src/app/screens/now_playing_cover.c
+    src/app/cover_tint.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/playing_module.c
@@ -182,6 +184,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/stage_module.c
+    src/app/cover_tint.c
     src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
     src/app/screens/scope_now_playing.c
@@ -353,6 +356,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/clock_set_call.c
     src/core/calendar.c
     platform/device/board/card_format.c
+    platform/device/board/audio_format_loan.c
     platform/device/board/card_info.c
     platform/device/board/sd_allocation.c
     platform/device/logic/card_format.c

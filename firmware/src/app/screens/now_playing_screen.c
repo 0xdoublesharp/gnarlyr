@@ -10,6 +10,7 @@
 #include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "cover_tint.h"
 #include "equalizer_presets.h"
 #include "fonts/fonts.h"
 #include "gfx/image.h"
@@ -321,36 +322,6 @@ static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
            cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
 }
 
-static int contrast_luminance(Color color)
-{
-    static const uint8_t LINEAR_SRGB[] = {
-        0,   0,   1,   1,   1,   2,   2,   3,   4,   5,   6,   7,   8,   9,   10,  12,
-        13,  15,  17,  19,  21,  23,  26,  28,  31,  33,  36,  39,  42,  46,  49,  53,
-        56,  60,  64,  69,  73,  78,  82,  87,  92,  97,  103, 108, 114, 119, 125, 132,
-        138, 145, 151, 158, 165, 172, 180, 187, 195, 203, 211, 220, 228, 237, 246, 255,
-    };
-    int red = (color >> 10 & 62) | color >> 15;
-    int green = color >> 5 & 63;
-    int blue = (color << 1 & 62) | (color >> 4 & 1);
-    return 13 +
-           ((54 * LINEAR_SRGB[red] + 183 * LINEAR_SRGB[green] + 19 * LINEAR_SRGB[blue] + 128) >> 8);
-}
-
-static Color contrast_accent(Color hue, int background)
-{
-    bool light = background >= 58;
-    int limit = light ? 4 * background / 21 : 23 * background / 4;
-    Color endpoint = light ? 0 : UINT16_MAX;
-    for (int step = 0; step < COLOR_ALPHA_OPAQUE; step++) {
-        Color ink = color_blend(hue, endpoint, (uint8_t)step);
-        int luminance = contrast_luminance(ink);
-        if (light ? luminance <= limit : luminance >= limit) {
-            return ink;
-        }
-    }
-    return endpoint;
-}
-
 __attribute__((noinline)) static unsigned cover_hue(const Image *cover)
 {
     uint16_t weight[7] = {0};
@@ -381,6 +352,15 @@ __attribute__((noinline)) static unsigned cover_hue(const Image *cover)
         }
     }
     return weight[strongest] >= 32 ? strongest : 0;
+}
+
+static void take_cover_tint(NowPlayingScreen *screen, bool reloaded)
+{
+    cover_tint_update(screen->config.covers, screen->config.theme, reloaded);
+    if (cover_tint.tinted) {
+        screen->accent_cover[0] = cover_tint.colors.accent;
+        screen->accent_cover[1] = cover_tint.colors.accent_alt;
+    }
 }
 
 static void update_cover_accent(NowPlayingScreen *screen, bool reloaded)
@@ -416,11 +396,16 @@ static void update_cover_accent(NowPlayingScreen *screen, bool reloaded)
     screen->accent_background = colors->background;
     screen->accent_cover[0] = screen->accent_theme[0] = colors->accent;
     screen->accent_cover[1] = screen->accent_theme[1] = colors->accent_alt;
-    unsigned hue = cover_hue(&cover);
+    unsigned hue = 0;
+    if (screen->config.theme->appearance == APPEARANCE_SLEEVE) {
+        take_cover_tint(screen, reloaded);
+    } else {
+        hue = cover_hue(&cover);
+    }
     if (hue != 0) {
-        int background = contrast_luminance(colors->background);
-        screen->accent_cover[0] = contrast_accent(HUES[hue], background);
-        screen->accent_cover[1] = contrast_accent(HUES[hue ^ 7u], background);
+        int background = color_luminance(colors->background);
+        screen->accent_cover[0] = color_readable(HUES[hue], background);
+        screen->accent_cover[1] = color_readable(HUES[hue ^ 7u], background);
     }
 }
 #endif
@@ -1599,9 +1584,8 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     label_draw(canvas, (TextStyle){font, theme->colors.header_text, false}, (Label){pill, status});
 }
 
-static void draw(void *context, Canvas *canvas)
+static void paint(const NowPlayingScreen *now_playing, Canvas *canvas)
 {
-    const NowPlayingScreen *now_playing = context;
     const Theme *theme = now_playing->config.theme;
     Rect content = theme_content_area(theme);
     bool full = now_playing->screen.full_screen;
@@ -1684,9 +1668,27 @@ static void draw(void *context, Canvas *canvas)
     draw_badge(now_playing, canvas, frame.art);
 }
 
+static void swap_tint(const NowPlayingScreen *now_playing)
+{
+    if (now_playing->has_accent_cover) {
+        cover_tint_swap();
+    }
+}
+
+static void draw(void *context, Canvas *canvas)
+{
+    swap_tint(context);
+    paint(context, canvas);
+    swap_tint(context);
+}
+
 void now_playing_screen_bind(NowPlayingScreen *now_playing)
 {
+#if defined(ECHO_STAGE_MODULE)
     now_playing->has_accent_cover = false;
+#else
+    now_playing->has_accent_cover &= now_playing->config.theme->appearance == APPEARANCE_SLEEVE;
+#endif
     now_playing->screen.enter = enter;
     now_playing->screen.handle_key = handle_key;
     now_playing->screen.update = update;

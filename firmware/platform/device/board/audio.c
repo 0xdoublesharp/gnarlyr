@@ -6,9 +6,9 @@
 
 #include "audio_dsp.h"
 #include "audio_effects.h"
+#include "audio_port.h"
 #include "audio_process.h"
 #include "audio_source.h"
-#include "audio_visual_source.h"
 #include "board.h"
 #include "core/format.h"
 #include "core/seam.h"
@@ -330,7 +330,7 @@ CORE_COLD static void quiet_transfer(bool keep_clock)
     }
 }
 
-static void stop_transfer(void)
+void board_audio_stop_transfer(void)
 {
     quiet_transfer(false);
 }
@@ -462,7 +462,7 @@ CORE_COLD static bool start_transfer(uint32_t words, bool audible)
     return true;
 }
 
-CORE_COLD static bool start_output(bool audible)
+CORE_COLD bool board_audio_start_output(bool audible)
 {
     uint32_t rate = engine.output_rate;
     bool dop = engine.output_dop;
@@ -497,7 +497,7 @@ CORE_COLD static bool start_output(bool audible)
 
 CORE_COLD static void restart_output(bool ready, bool paused)
 {
-    if (!ready || !start_output(!paused)) {
+    if (!ready || !board_audio_start_output(!paused)) {
         audio_engine_stop(&engine);
         return;
     }
@@ -539,7 +539,7 @@ CORE_SEAM CORE_COLD bool hal_audio_play(const HalAudioTrack *track, uint32_t off
     ensure_engine();
     board_audio_ensure_clock();
     stop_tone();
-    stop_transfer();
+    board_audio_stop_transfer();
     AudioEngineTrack request = engine_track(track);
     if (!audio_engine_play(&engine, &request, offset_ms)) {
         return false;
@@ -558,7 +558,7 @@ CORE_COLD void hal_audio_queue_next(const HalAudioTrack *track)
     bool restart = audio_engine_queue_needs_restart(&engine, track != NULL ? &request : NULL);
     bool paused = status.state == HAL_AUDIO_PAUSED;
     if (restart) {
-        stop_transfer();
+        board_audio_stop_transfer();
     }
     audio_engine_queue_next(&engine, track != NULL ? &request : NULL);
     if (restart) {
@@ -618,7 +618,7 @@ CORE_COLD void hal_audio_resume(void)
 CORE_COLD static void seek_at_audio_clock(uint32_t position_ms, bool paused)
 {
     uint32_t token = engine.segments[0].token;
-    stop_transfer();
+    board_audio_stop_transfer();
     restart_output(audio_engine_seek_on(&engine, token, position_ms), paused);
 }
 
@@ -661,7 +661,7 @@ static DacCurve output_curve(void)
                                                        : DAC_CURVE_SINGLE_ENDED;
 }
 
-static void apply_volume(void)
+void board_audio_apply_volume(void)
 {
     if (!routing.volume_set) {
         return;
@@ -698,16 +698,16 @@ CORE_SEAM CORE_COLD void hal_audio_set_wired_level(uint8_t level, bool half)
     routing.volume_half = half;
     volume_level = headphone_audio_limit(hal_audio_headphones(), level);
     routing.volume_set = true;
-    apply_volume();
+    board_audio_apply_volume();
 }
 
 CORE_COLD void hal_audio_set_bluetooth_volume(uint8_t level)
 {
     bluetooth_level = level < HAL_AUDIO_VOLUME_MAX ? level : HAL_AUDIO_VOLUME_MAX;
-    apply_volume();
+    board_audio_apply_volume();
 }
 
-static HeadphoneAudio engine_headphones(void)
+HeadphoneAudio board_audio_engine_headphones(void)
 {
     return board_bluetooth_routed() ? headphone_audio_defaults()
                                     : headphone_audio_without_balance(hal_audio_headphones());
@@ -721,17 +721,17 @@ CORE_COLD HeadphoneAudio hal_audio_headphones(void)
 CORE_SEAM CORE_COLD void hal_audio_set_headphones(HeadphoneAudio profile)
 {
     volume_level = headphone_audio_limit(profile, volume_level);
-    apply_volume();
+    board_audio_apply_volume();
     routing.headphones = profile;
     routing.headphones_set = true;
     ensure_engine();
-    audio_engine_set_headphones(&engine, engine_headphones());
-    apply_volume();
+    audio_engine_set_headphones(&engine, board_audio_engine_headphones());
+    board_audio_apply_volume();
 }
 
 CORE_SEAM CORE_COLD bool hal_audio_set_gain(HalAudioGain gain)
 {
-    return dac_path_set_gain(gain, board_bluetooth_routed() ? apply_volume : NULL);
+    return dac_path_set_gain(gain, board_bluetooth_routed() ? board_audio_apply_volume : NULL);
 }
 
 CORE_SEAM CORE_COLD bool hal_audio_set_filter(HalAudioFilter filter)
@@ -746,7 +746,7 @@ CORE_SEAM CORE_COLD void hal_audio_set_output(HalAudioOutput output)
         dac_path_set_muted(true);
     }
     output_setting = output;
-    apply_volume();
+    board_audio_apply_volume();
     if (restore) {
         dac_path_set_muted(false);
     }
@@ -764,7 +764,7 @@ void hal_audio_set_effects(HalAudioEffects effects)
     bool flipped = effects.reverse_stereo != engine.effects.settings.reverse_stereo;
     audio_engine_set_effects(&engine, effects);
     if (flipped) {
-        apply_volume();
+        board_audio_apply_volume();
     }
 }
 
@@ -898,7 +898,7 @@ CORE_COLD static void poll_jack(void)
     }
     routing.last_jack_poll_ms = now_ms;
     if (board_jack_poll() && output_setting == HAL_AUDIO_OUTPUT_AUTO) {
-        apply_volume();
+        board_audio_apply_volume();
     }
     if (board_bluetooth_routed() || (!board_bluetooth_settling() && !board_jack_settling() &&
                                      hal_audio_jack() != HAL_AUDIO_JACK_NONE)) {
@@ -960,7 +960,7 @@ CORE_COLD HalToneResult hal_audio_dma_tone_start(uint32_t sample_rate)
 {
     ensure_engine();
     stop_tone();
-    stop_transfer();
+    board_audio_stop_transfer();
     audio_engine_stop(&engine);
     if (!dmac_present()) {
         return HAL_TONE_NO_DMAC;
@@ -1155,10 +1155,10 @@ uint32_t board_audio_plan_rest(bool dark)
 void board_audio_set_attenuation(uint8_t steps)
 {
     routing.extra_attenuation = steps;
-    apply_volume();
+    board_audio_apply_volume();
 }
 
-static void clear_ring(void)
+void board_audio_clear_ring(void)
 {
     uint32_t frames;
     uint32_t *buffer = board_audio_stream_ring(&frames);
@@ -1199,7 +1199,7 @@ CORE_COLD bool board_audio_stream_open(uint32_t rate, bool dop, void (*service)(
     routing.stream_service = service;
     dac_path_set_fade_service(serve_fade);
     board_audio_shut_down();
-    clear_ring();
+    board_audio_clear_ring();
     bool reclocked = false;
     if (!ensure_path(rate, dop, dop ? NULL : program, &reclocked)) {
         return false;
@@ -1277,21 +1277,6 @@ void hal_audio_set_replay_gain(uint32_t token, uint32_t gain)
     audio_engine_set_replay_gain(&engine, token, gain);
 }
 
-static WorkspaceActivity audio_activity(void)
-{
-    bool playing = path.engine_ready && engine.state != AUDIO_ENGINE_STOPPED;
-    return (WorkspaceActivity){.playing = playing,
-                               .stream_open = routing.stream_service != NULL,
-                               .output_up = path_up || transferring,
-                               .core1_busy = using_core1 || board_core1_streaming(),
-                               .tone = path.tone_active};
-}
-
-CORE_COLD struct CardFormat *board_audio_lend_format(void)
-{
-    return workspace_loan_take(&workspace_loan, audio_activity()) ? &decoding.format : NULL;
-}
-
 void board_audio_return_format(void)
 {
     workspace_loan_return(&workspace_loan);
@@ -1302,40 +1287,9 @@ bool board_audio_workspace_lent(void)
     return !workspace_loan_claimable(&workspace_loan);
 }
 
-CORE_SEAM CORE_COLD bool board_audio_bluetooth_start(void)
-{
-    if (!path.engine_ready || !transferring || path.tone_active || routing.stream_service != NULL) {
-        return false;
-    }
-    uint32_t position = hal_audio_status().position_ms;
-    stop_transfer();
-    path.eq_pending = true;
-    clear_ring();
-    if (!audio_engine_seek(&engine, position)) {
-        return false;
-    }
-    uint32_t length = engine.output_rate * 30u / 1000u;
-    engine.fade_in = (AudioFadeRamp){.length = length,
-                                     .reciprocal = length == 0 ? 0 : UINT32_MAX / length,
-                                     .active = length != 0};
-    apply_volume();
-    if (!start_output(false)) {
-        audio_engine_stop(&engine);
-        return false;
-    }
-    return true;
-}
-
-void board_audio_output_changed(void)
-{
-    if (path.engine_ready) {
-        audio_engine_set_headphones(&engine, engine_headphones());
-        path.eq_pending |= board_bluetooth_routed() == engine.hw_equalizing;
-    }
-    apply_volume();
-}
-
-const AudioVisualSource AUDIO_VISUAL_SOURCE = {&engine, &path, &transferring, music_ring};
+const AudioPort AUDIO_PORT = {&engine,         &path,      &transferring,           &path_up,
+                              &using_core1,    music_ring, &routing.stream_service, &workspace_loan,
+                              &decoding.format};
 
 CORE_SEAM void hal_audio_set_sleep_remaining(uint32_t remaining_ms)
 {
@@ -1362,7 +1316,7 @@ CORE_SEAM CORE_COLD uint8_t hal_audio_repeat_mark(bool clear)
     bool restart = repeat_mark_restarts(clear);
     bool paused = engine.state == AUDIO_ENGINE_PAUSED;
     if (restart) {
-        stop_transfer();
+        board_audio_stop_transfer();
         audio_engine_observe(&engine, path.consumed);
     }
     uint8_t state = audio_engine_repeat_mark(&engine, clear);

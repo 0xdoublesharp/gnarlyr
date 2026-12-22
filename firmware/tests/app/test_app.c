@@ -17,6 +17,7 @@
 #include "core/key_script.h"
 #include "core/key_tracker.h"
 #include "core/wheel_turn.h"
+#include "cover_tint.h"
 #include "default_theme.h"
 #include "device/key_ladder.h"
 #include "discovery_screen.h"
@@ -3330,6 +3331,103 @@ static void unreadable_settings_start_in_sleeve(void)
     check_theme_after_boot(APPEARANCE_SLEEVE);
 }
 
+static uint16_t header_probe(void)
+{
+    return fake_hal_pixel(1, 1);
+}
+
+static uint16_t content_probe(void)
+{
+    return fake_hal_pixel(1, HAL_DISPLAY_HEIGHT - 1);
+}
+
+static uint16_t home_card_probe(void)
+{
+    return fake_hal_pixel(HAL_DISPLAY_WIDTH - 2, HAL_DISPLAY_HEIGHT - 2);
+}
+
+static Color sleeve_background(void)
+{
+    Theme theme = BOARD_THEME;
+    default_theme_set_appearance(&theme, APPEARANCE_SLEEVE);
+    return theme.colors.background;
+}
+
+static void start_sleeve_playback(void)
+{
+    start_app_with_library();
+    wait_ms(SPLASH_MS);
+    play_first_album_track();
+    CHECK(title_is("Now Playing"));
+    wait_ms(SLIDE_DURATION_MS);
+}
+
+static void sleeve_colors_now_playing_and_home_from_the_cover(void)
+{
+    start_sleeve_playback();
+    Color ground = content_probe();
+    CHECK(ground != sleeve_background());
+    CHECK((ground >> 11) > 2 * (ground & 31));
+    CHECK_EQUAL(ground, header_probe());
+    CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(ground, home_card_probe());
+    CHECK_EQUAL(sleeve_background(), header_probe());
+    CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
+}
+
+static void other_themes_keep_their_own_ground_on_now_playing(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.appearance = APPEARANCE_INSTRUMENT;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    wait_ms(SPLASH_MS);
+    play_first_album_track();
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK_EQUAL(app_theme()->colors.background, content_probe());
+}
+
+static void a_new_album_changes_every_sleeve_color_in_one_frame(void)
+{
+    start_app_with_library();
+    wait_ms(SPLASH_MS);
+    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    wait_ms(SLIDE_DURATION_MS);
+    Color ground = content_probe();
+    int changes = 0;
+    for (int skip = 0; skip < 24 && changes < 2; skip++) {
+        chord_tap(KEY_VOLUME_UP);
+        for (int pass = 0; pass < 20; pass++) {
+            wait_ms(10);
+            CHECK_EQUAL(content_probe(), header_probe());
+            changes += content_probe() != ground ? 1 : 0;
+            ground = content_probe();
+        }
+    }
+    CHECK_EQUAL(2, changes);
+}
+
+static void home_takes_the_cover_colors_after_another_screen_was_loaded(void)
+{
+    start_sleeve_playback();
+    Color ground = content_probe();
+    hold_back();
+    open_setting(SETTINGS_THEME_INDEX);
+    cover_tint.record = 0;
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS + 10);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(ground, home_card_probe());
+    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+}
+
 static void leaving_or_stopping_during_a_preview_keeps_the_saved_palette(void)
 {
     open_theme_with_a_saved_graphite_palette();
@@ -3641,7 +3739,8 @@ static void home_puts_the_album_art_above_the_menu_in_portrait(void)
     int list_top = theme.metrics.screen_height - 6 * theme.metrics.row_height;
     int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
-    CHECK(fake_hal_pixel(2, list_top - 1) == theme.colors.divider);
+    CHECK(cover_tint_shown());
+    CHECK_EQUAL(cover_tint.colors.divider, fake_hal_pixel(2, list_top - 1));
 }
 
 static void now_playing_centres_the_cover_under_the_status_row_in_portrait(void)
@@ -8818,6 +8917,7 @@ static void the_header_shows_the_play_state_and_battery(void)
     CHECK(area_has_color(status_bar_battery_area(expected_theme()), icon));
     play_first_album_track();
     tap(KEY_BACK);
+    wait_ms(SLIDE_DURATION_MS);
     CHECK(area_has_color(app_status_item_area(STATUS_BAR_PLAYBACK), icon));
 }
 
@@ -12302,6 +12402,10 @@ int main(void)
         TEST_CASE(a_new_player_starts_in_sleeve_and_a_saved_theme_is_kept),
         TEST_CASE(a_theme_chosen_in_the_picker_is_kept_over_the_settings_byte),
         TEST_CASE(unreadable_settings_start_in_sleeve),
+        TEST_CASE(sleeve_colors_now_playing_and_home_from_the_cover),
+        TEST_CASE(other_themes_keep_their_own_ground_on_now_playing),
+        TEST_CASE(a_new_album_changes_every_sleeve_color_in_one_frame),
+        TEST_CASE(home_takes_the_cover_colors_after_another_screen_was_loaded),
         TEST_CASE(leaving_or_stopping_during_a_preview_keeps_the_saved_palette),
         TEST_CASE(large_text_resizes_the_open_list_at_once_and_is_saved),
         TEST_CASE(small_text_resizes_the_open_list_at_once),

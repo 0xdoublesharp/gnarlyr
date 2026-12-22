@@ -1,5 +1,6 @@
 #include "artist_album.h"
 #include "browse_sections.h"
+#include "cover_tint.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
@@ -48,7 +49,7 @@ static void bind(AppScreens *screens)
 }
 
 const PlayingModuleEntry PLAYING_MODULE_ENTRY = {
-    .module = SCREEN_MODULE_ENTRY(SCREEN_MODULE_PLAYING, bind),
+    .module = SCREEN_MODULE_TINTING_ENTRY(SCREEN_MODULE_PLAYING, bind),
     .section = browse_sections_at,
     .sections = browse_sections_range,
     .now_playing_attach = attach,

@@ -20,6 +20,27 @@ FRAME_LIMIT_MS = 20000
 LABEL_CALLS = ("label_draw", "label_draw_marquee", "label_draw_wrapped", "label_draw_paragraph")
 LABEL_TEXT_OFFSET = 12
 SLOT_BYTES = make_image.fw_end(make_image.FW_SIZE)
+HOME_QUIET_MS = 400
+
+
+def home_shown(machine):
+    """Home is up after a second whole frame, or once the frames after the first one stop.
+
+    The player sends only the strips that changed, so Home need not repaint the whole panel when
+    it shares its background with the frame before it."""
+    panel = machine.panel
+    seen = {"windows": 0, "since": 0}
+
+    def shown():
+        lit = len(panel.lit_sweeps())
+        if lit != 1:
+            return lit >= 2
+        windows = len(panel.windows)
+        if windows != seen["windows"]:
+            seen.update(windows=windows, since=machine.milliseconds())
+        return machine.milliseconds() - seen["since"] >= HOME_QUIET_MS
+
+    return shown
 
 
 class Clock:
@@ -236,8 +257,7 @@ class Session:
         return reason
 
     def run_to_home_screen(self):
-        return self.machine.run(until=lambda: len(self.panel.lit_sweeps()) >= 2,
-                                until_ms=FRAME_LIMIT_MS)
+        return self.machine.run(until=home_shown(self.machine), until_ms=FRAME_LIMIT_MS)
 
     def run_until_reset(self):
         return self.machine.run(until_ms=FRAME_LIMIT_MS)
