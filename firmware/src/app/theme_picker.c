@@ -230,7 +230,7 @@ void theme_picker_init(ThemePicker *picker, AppScreens *screens)
                                 .label = label,
                                 .detail = detail,
                                 .detail_below = true,
-                                .wraps = true};
+                                .wraps = LIST_VIEW_WIDE_PORTRAIT};
     list_view_init(&picker->list, &picker->model, screens->context.theme, 0);
     picker->list.background = THEME_ART_HOME;
     picker->screen = (Screen){.title = i18n_text(STR_THEME),
