@@ -140,7 +140,7 @@ static void clipped_smooth_perspective_matches_the_full_render(void)
 {
     static Color reference[WIDTH * HEIGHT];
     Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    Quad quad = {-2, 15, -1, 12, 2, 5};
+    Quad quad = {-2, 15, -1, 12, 2, 5, false};
     QuadLight light = {100, COLOR_LIGHT_FULL};
     image_draw_quad_smooth(&canvas, TWO_BY_TWO, quad, light);
     for (int index = 0; index < WIDTH * HEIGHT; index++) {
@@ -443,11 +443,28 @@ static const TileLight FULL_LIGHT = {.level = COLOR_LIGHT_FULL,
                                      .hidden_first = 1000,
                                      .hidden_last = -1000};
 
+static void coarse_quads_cover_the_same_pixels_in_pairs(void)
+{
+    Quad quad = {1, 5, 1, 4, 1, 4, true};
+    QuadLight light = {128, 128};
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    image_draw_quad_lit(&canvas, TWO_BY_TWO, quad, light);
+    image_draw_reflection(&canvas, TWO_BY_TWO, quad, light, 2);
+    for (int y = 1; y < 7; y++) {
+        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 0, y));
+        CHECK(canvas_pixel_at(&canvas, 5, y) != BACKGROUND);
+        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 6, y));
+        CHECK_EQUAL(canvas_pixel_at(&canvas, 1, y), canvas_pixel_at(&canvas, 2, y));
+        CHECK_EQUAL(canvas_pixel_at(&canvas, 3, y), canvas_pixel_at(&canvas, 4, y));
+    }
+}
+
 static ImageTile tile_of(const Image *image, Rect area, const TileLight *light)
 {
     return (ImageTile){.rows = image_tile_rows,
                        .context = (void *)(uintptr_t)image,
                        .source = image->width,
+                       .pixels = 1,
                        .area = area,
                        .light = light};
 }
@@ -484,6 +501,25 @@ static void a_tile_drawn_in_strips_matches_the_whole(void)
             }
         }
         CHECK(memcmp(whole, pixels, sizeof whole) == 0);
+    }
+}
+
+static void a_tile_in_blocks_is_the_same_however_it_is_cut(void)
+{
+    static Color whole[WIDTH * HEIGHT];
+    ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){1, 1, HEIGHT - 2, HEIGHT - 2}, &FULL_LIGHT);
+    tile.pixels = 2;
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    CHECK(image_draw_tile(&canvas, &tile, tile.area));
+    CHECK_EQUAL(canvas_pixel_at(&canvas, 1, 1), canvas_pixel_at(&canvas, 2, 2));
+    memcpy(whole, pixels, sizeof whole);
+    canvas_clear(&canvas, BACKGROUND);
+    for (int y = 0; y < HEIGHT; y++) {
+        CHECK(image_draw_tile(&canvas, &tile, (Rect){0, y, WIDTH, 1}));
+    }
+    CHECK(memcmp(whole, pixels, sizeof whole) == 0);
+    for (int y = 0; y < HEIGHT; y++) {
+        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, HEIGHT - 1, y));
     }
 }
 
@@ -527,8 +563,10 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(images_with_an_empty_dimension_draw_nothing),
         TEST_CASE(an_image_at_its_own_size_is_copied),
+        TEST_CASE(coarse_quads_cover_the_same_pixels_in_pairs),
         TEST_CASE(a_tile_at_its_own_size_is_copied),
         TEST_CASE(a_tile_drawn_in_strips_matches_the_whole),
+        TEST_CASE(a_tile_in_blocks_is_the_same_however_it_is_cut),
         TEST_CASE(a_tile_fades_to_nothing_along_its_axis),
         TEST_CASE(a_tile_whose_rows_cannot_be_read_says_so),
         TEST_CASE(a_larger_quad_scales_the_image_up),

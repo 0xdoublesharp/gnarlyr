@@ -332,26 +332,36 @@ static void a_title_in_the_portrait_body_lowers_and_shrinks_the_art(void)
     check_frame(&theme, lifted, false);
 }
 
-static void the_portrait_hero_cover_fills_the_width_above_the_text(void)
+static void check_hero(const CoverHeroLayout *hero, int least_percent)
 {
-    const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero;
-    CHECK_EQUAL(HAL_DISPLAY_SHORT_SIDE / 2, hero->still);
-    CHECK(hero->size * 100 >= HAL_DISPLAY_SHORT_SIDE * 85);
+    CHECK(hero->size * 100 >= HAL_DISPLAY_SHORT_SIDE * least_percent);
     CHECK(hero->size * 100 <= HAL_DISPLAY_SHORT_SIDE * 91);
-    CHECK(hero->size <= COVER_LARGE_SIZE);
-    int bottom = hero->middle + hero->size / 2;
-    CHECK(hero->middle - hero->size / 2 >= 22);
-    CHECK(hero->clear >= bottom);
+    CHECK(hero->size <= COVER_LARGE_SIZE && hero->side_size < hero->size);
+    int across = hero->across ? hero->middle : hero->still;
+    int down = hero->across ? hero->still : hero->middle;
+    CHECK_EQUAL(HAL_DISPLAY_SHORT_SIDE / 2, across);
+    CHECK(down - hero->size / 2 >= 22);
+    CHECK(hero->before + hero->side_size / 2 > hero->size / 2);
+    CHECK(hero->after + hero->side_size / 2 > hero->size / 2);
+    CHECK(hero->clear >= hero->middle + hero->size / 2);
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = portrait_theme_of_size(size);
         const CoverFlowTextLayout *text = board_cover_flow_text_layout(&theme);
-        CHECK(bottom <= text->title_top);
-        CHECK(hero->dark <= text->artist_top + text->line_height / 2);
+        CHECK(down + hero->size / 2 <= text->title_top);
+        CHECK(hero->across || hero->dark <= text->artist_top + text->line_height / 2);
         CHECK(line_height(theme.fonts.title) <= text->line_height);
         CHECK(line_height(theme.fonts.body) <= text->line_height);
         CHECK(text->title_top + text->line_height <= text->artist_top);
         CHECK(text->artist_top + text->line_height <= HAL_DISPLAY_LONG_SIDE - 22);
     }
+}
+
+static void the_portrait_hero_cover_fills_the_width_above_the_text(void)
+{
+    check_hero(&BOARD_COVER_LAYOUT.cover_hero[0], 85);
+    check_hero(&BOARD_COVER_LAYOUT.cover_hero[1], 75);
+    CHECK(!BOARD_COVER_LAYOUT.cover_hero[0].across);
+    CHECK(BOARD_COVER_LAYOUT.cover_hero[1].across);
 }
 
 static void the_portrait_home_art_holds_a_cover_under_a_short_list(void)

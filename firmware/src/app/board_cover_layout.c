@@ -5,7 +5,8 @@
 #include "hal/display.h"
 
 enum {
-    TALL_COMPACT_COVER = HAL_DISPLAY_SHORT_SIDE == 240
+    TALL_COMPACT_COVER = HAL_DISPLAY_SHORT_SIDE == 240,
+    HERO_MIDDLE = TALL_COMPACT_COVER ? 138 : BOARD_COMPACT_DISPLAY ? 117 : 188
 };
 
 const BoardCoverLayout BOARD_COVER_LAYOUT = {
@@ -64,30 +65,51 @@ const BoardCoverLayout BOARD_COVER_LAYOUT = {
         },
     .cover_hero =
         {
-            .still = HAL_DISPLAY_SHORT_SIDE / 2,
-            .middle = TALL_COMPACT_COVER      ? 138
-                      : BOARD_COMPACT_DISPLAY ? 117
-                                              : 188,
-            .size = TALL_COMPACT_COVER      ? 204
-                    : BOARD_COMPACT_DISPLAY ? 150
-                                            : 200,
-            .side_size = TALL_COMPACT_COVER      ? 164
-                         : BOARD_COMPACT_DISPLAY ? 116
-                                                 : 154,
-            .before = TALL_COMPACT_COVER      ? 35
-                      : BOARD_COMPACT_DISPLAY ? 45
-                                              : 67,
-            .after = TALL_COMPACT_COVER      ? 60
-                     : BOARD_COMPACT_DISPLAY ? 74
-                                             : 106,
-            .spacing = BOARD_COMPACT_DISPLAY ? 26 : 40,
-            .side_light = 170,
-            .clear = TALL_COMPACT_COVER      ? 240
-                     : BOARD_COMPACT_DISPLAY ? 196
-                                             : 300,
-            .dark = TALL_COMPACT_COVER      ? 282
-                    : BOARD_COMPACT_DISPLAY ? 252
-                                            : 378,
+            {
+                .still = HAL_DISPLAY_SHORT_SIDE / 2,
+                .middle = HERO_MIDDLE,
+                .size = TALL_COMPACT_COVER      ? 204
+                        : BOARD_COMPACT_DISPLAY ? 150
+                                                : 200,
+                .side_size = TALL_COMPACT_COVER      ? 164
+                             : BOARD_COMPACT_DISPLAY ? 116
+                                                     : 154,
+                .before = TALL_COMPACT_COVER      ? 35
+                          : BOARD_COMPACT_DISPLAY ? 45
+                                                  : 67,
+                .after = TALL_COMPACT_COVER      ? 60
+                         : BOARD_COMPACT_DISPLAY ? 74
+                                                 : 106,
+                .spacing = BOARD_COMPACT_DISPLAY ? 26 : 40,
+                .side_light = 170,
+                .clear = TALL_COMPACT_COVER      ? 240
+                         : BOARD_COMPACT_DISPLAY ? 196
+                                                 : 300,
+                .dark = TALL_COMPACT_COVER      ? 282
+                        : BOARD_COMPACT_DISPLAY ? 252
+                                                : 378,
+            },
+            {
+                .still = HERO_MIDDLE,
+                .middle = HAL_DISPLAY_SHORT_SIDE / 2,
+                .size = TALL_COMPACT_COVER      ? 188
+                        : BOARD_COMPACT_DISPLAY ? 136
+                                                : 180,
+                .side_size = TALL_COMPACT_COVER      ? 132
+                             : BOARD_COMPACT_DISPLAY ? 96
+                                                     : 128,
+                .before = TALL_COMPACT_COVER      ? 72
+                          : BOARD_COMPACT_DISPLAY ? 50
+                                                  : 66,
+                .after = TALL_COMPACT_COVER      ? 72
+                         : BOARD_COMPACT_DISPLAY ? 50
+                                                 : 66,
+                .spacing = 30,
+                .side_light = 150,
+                .clear = HAL_DISPLAY_LONG_SIDE,
+                .dark = HAL_DISPLAY_LONG_SIDE + 1,
+                .across = true,
+            },
         },
     .cover_hero_text =
         {

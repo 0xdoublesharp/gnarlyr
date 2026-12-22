@@ -11,19 +11,24 @@ enum {
     SHADOW_STEP = 20
 };
 
-static const uint32_t CHANNELS = 0x07E0F81Fu;
-
 typedef struct TileRow {
     const Color *top;
     const Color *bottom;
     unsigned weight;
-    int light;
 } TileRow;
 
-static uint32_t spread(Color color)
-{
-    return ((uint32_t)color | (uint32_t)color << 16) & CHANNELS;
-}
+typedef struct TileWork {
+    uint32_t mixed[IMAGE_TILE_SOURCE + 2];
+    uint8_t levels[IMAGE_TILE_SOURCE];
+    int level;
+} TileWork;
+
+typedef struct TileSpan {
+    uint32_t position;
+    uint32_t step;
+    int pixels;
+    int below;
+} TileSpan;
 
 static int light_along(const TileLight *light, int along)
 {
@@ -31,86 +36,118 @@ static int light_along(const TileLight *light, int along)
     int shade = image_min(COLOR_LIGHT_FULL, SHADOW_LIGHT + image_max(near, 0) * SHADOW_STEP);
     int span = light->dark - light->clear;
     int left = image_max(image_min(light->dark - along, span), 0);
-    return ((light->level * left / span * left / span) * shade) >> LIGHT_SHIFT;
+    return ((light->level * left / span * left / span) * shade) >> (2 * LIGHT_SHIFT - MIX_BITS);
 }
 
-typedef struct TileStep {
-    uint32_t step;
-    int32_t last;
-} TileStep;
-
-static TileStep tile_step(int source, int length)
+static uint32_t step_of(int source, int length)
 {
-    return (TileStep){((uint32_t)source << IMAGE_STEP_SHIFT) / (uint32_t)length,
-                      (source - 1) << IMAGE_STEP_SHIFT};
+    return ((uint32_t)source << IMAGE_STEP_SHIFT) / (uint32_t)length;
 }
 
-static uint32_t source_at(TileStep step, int offset)
+static uint32_t position_at(uint32_t step, int offset, int pixels)
 {
-    int32_t at =
-        (int32_t)(step.step * (uint32_t)offset + step.step / 2) - (1 << (IMAGE_STEP_SHIFT - 1));
-    return (uint32_t)(at < 0 ? 0 : at > step.last ? step.last : at);
+    return step * (uint32_t)offset + step * (uint32_t)pixels / 2 + (1u << (IMAGE_STEP_SHIFT - 1));
 }
 
-static uint32_t mix_down(TileRow row, int column, int light)
+static void fill_levels(const ImageTile *tile, int along, TileWork *work)
 {
-    unsigned bottom = (row.weight * (unsigned)light) >> LIGHT_SHIFT;
-    unsigned top = (((unsigned)light) >> (LIGHT_SHIFT - MIX_BITS)) - bottom;
-    return ((spread(row.top[column]) * top + spread(row.bottom[column]) * bottom) >> MIX_BITS) &
-           CHANNELS;
-}
-
-static uint32_t lit_column(const ImageTile *tile, TileRow row, int column)
-{
-    column = image_min(column, tile->source - 1);
-    int light = row.light;
-    if (tile->light->across) {
-        light = light_along(tile->light, tile->area.x + column * tile->area.width / tile->source);
+    bool across = tile->light->across;
+    int level = across ? 0 : light_along(tile->light, along);
+    if (level == work->level) {
+        return;
     }
-    return mix_down(row, column, light);
-}
-
-static void draw_row(Canvas *canvas, const ImageTile *tile, Rect part, TileRow row)
-{
-    TileStep step = tile_step(tile->source, tile->area.width);
-    int held = -2;
-    uint32_t left = 0;
-    uint32_t right = 0;
-    Color *target = image_pixel_address(canvas, part.x, part.y);
-    for (int offset = part.x - tile->area.x; part.width > 0; offset++, part.width--) {
-        uint32_t at = source_at(step, offset);
-        int column = (int)(at >> IMAGE_STEP_SHIFT);
-        if (column != held) {
-            left = column == held + 1 ? right : lit_column(tile, row, column);
-            right = lit_column(tile, row, column + 1);
-            held = column;
+    work->level = level;
+    for (int column = 0; column < tile->source; column++) {
+        if (across) {
+            along = tile->area.x + column * tile->area.width / tile->source;
+            level = light_along(tile->light, along);
         }
-        unsigned weight = (at >> MIX_DROP) & (MIX_ONE - 1);
-        uint32_t mixed = ((left * (MIX_ONE - weight) + right * weight) >> MIX_BITS) & CHANNELS;
-        *target++ = (Color)(mixed | mixed >> 16);
+        work->levels[column] = (uint8_t)level;
     }
+}
+
+static void mix_rows(TileRow row, TileWork *work, int count)
+{
+    uint32_t *mixed = work->mixed;
+    const uint8_t *levels = work->levels;
+    unsigned weight = row.weight;
+    uint32_t color = 0;
+    for (int column = 0; column < count; column++) {
+        unsigned level = levels[column];
+        unsigned below = weight * level >> MIX_BITS;
+        color = (IMAGE_SPREAD(row.top[column]) * (level - below) +
+                 IMAGE_SPREAD(row.bottom[column]) * below) >>
+                    MIX_BITS &
+                IMAGE_CHANNELS;
+        *++mixed = color;
+    }
+    mixed[1] = color;
+    work->mixed[0] = work->mixed[1];
+}
+
+static void stretch_row(const uint32_t *mixed, const TileSpan *span, Color *target, int count)
+{
+    uint32_t position = span->position;
+    int wide = span->pixels;
+    int below = span->below;
+    while (count > 0) {
+        const uint32_t *pair = &mixed[position >> IMAGE_STEP_SHIFT];
+        unsigned right = position >> MIX_DROP & (MIX_ONE - 1);
+        uint32_t color = (pair[0] * (MIX_ONE - right) + pair[1] * right) >> MIX_BITS;
+        color &= IMAGE_CHANNELS;
+        color |= color >> 16;
+        int beside = count > 1 ? wide - 1 : 0;
+        target[0] = (Color)color;
+        target[beside] = (Color)color;
+        target[below] = (Color)color;
+        target[below + beside] = (Color)color;
+        target += wide;
+        count -= wide;
+        position += span->step;
+    }
+}
+
+static bool tile_row(const ImageTile *tile, int y, TileRow *row)
+{
+    uint32_t at = position_at(step_of(tile->source, tile->area.height), y, tile->pixels);
+    int below = (int)(at >> IMAGE_STEP_SHIFT);
+    int above = image_max(below - 1, 0);
+    row->top = tile->rows(tile->context, above);
+    row->bottom = row->top;
+    row->weight = at >> MIX_DROP & (MIX_ONE - 1);
+    if (row->top != NULL && below > above && below < tile->source) {
+        row->bottom += tile->source;
+    }
+    return row->top != NULL;
 }
 
 bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part)
 {
     part = rect_intersection(canvas->clip, rect_intersection(tile->area, part));
-    int bottom = part.y + part.height;
     if (rect_is_empty(part)) {
         return true;
     }
-    TileStep step = tile_step(tile->source, tile->area.height);
-    for (; part.y < bottom; part.y++) {
-        uint32_t at = source_at(step, part.y - tile->area.y);
-        int row = (int)(at >> IMAGE_STEP_SHIFT);
-        const Color *top = tile->rows(tile->context, row);
-        if (top == NULL) {
+    TileWork work;
+    work.level = -1;
+    int stride = canvas->bounds.width;
+    TileSpan span = {.step = step_of(tile->source, tile->area.width), .pixels = tile->pixels};
+    span.position = position_at(span.step, part.x - tile->area.x, span.pixels);
+    span.step *= (uint32_t)span.pixels;
+    int first = part.y - tile->area.y;
+    Color *target = image_pixel_address(canvas, part.x, part.y);
+    for (int offset = first; offset < first + part.height;) {
+        int start = offset - offset % tile->pixels;
+        int next = image_min(start + tile->pixels, first + part.height);
+        TileRow row;
+        if (!tile_row(tile, start, &row)) {
             return false;
         }
-        draw_row(canvas, tile, part,
-                 (TileRow){.top = top,
-                           .bottom = row + 1 < tile->source ? top + tile->source : top,
-                           .weight = (at >> MIX_DROP) & (MIX_ONE - 1),
-                           .light = light_along(tile->light, part.y)});
+        fill_levels(tile, tile->area.y + start, &work);
+        mix_rows(row, &work, tile->source);
+        span.below = (next - offset - 1) * stride;
+        stretch_row(work.mixed, &span, target, part.width);
+        target += (next - offset) * stride;
+        offset = next;
     }
     return true;
 }

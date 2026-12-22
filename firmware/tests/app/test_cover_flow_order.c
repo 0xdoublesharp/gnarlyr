@@ -226,18 +226,134 @@ static void a_new_cover_flow_explains_holding_volume_once(void)
     CHECK(!toast.visible);
 }
 
-static void artwork_waits_while_the_flow_moves_then_loads_the_centre_first(void)
+static bool in_view(int position)
 {
-    start_flow(fixture_library_open(&fixture));
-    flow.position = 3 * COVER_FLOW_ONE + COVER_FLOW_ONE / 2;
-    flow.target = 4;
-    screen->update(screen->context, 0);
-    CHECK_EQUAL(-1, covers.halves[4 % COVER_CACHE_SLOTS].position);
-    CHECK_EQUAL(-1, covers.halves[3 % COVER_CACHE_SLOTS].position);
-    flow.position = 4 * COVER_FLOW_ONE;
-    screen->update(screen->context, 0);
-    CHECK_EQUAL(4, covers.halves[4 % COVER_CACHE_SLOTS].position);
-    CHECK(covers.halves[4 % COVER_CACHE_SLOTS].state != COVER_EMPTY);
+    int distance = position * COVER_FLOW_ONE - flow.position;
+    return position >= flow.first && position < flow.count && distance < 5 * COVER_FLOW_ONE / 2 &&
+           distance > -5 * COVER_FLOW_ONE / 2;
+}
+
+static int covers_in_view(bool own)
+{
+    int wanting = 0;
+    int center = (flow.position + COVER_FLOW_ONE / 2) / COVER_FLOW_ONE;
+    for (int position = center - COVER_FLOW_REACH; position <= center + COVER_FLOW_REACH;
+         position++) {
+        if (in_view(position)) {
+            Image image;
+            wanting += own ? covers.halves[position % COVER_CACHE_SLOTS].position != position
+                           : !cover_cache_any(&covers, position, &image);
+        }
+    }
+    return wanting;
+}
+
+static int covers_replaced_in_view(uint32_t now_ms)
+{
+    int held[COVER_CACHE_SLOTS];
+    for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
+        held[slot] = covers.halves[slot].position;
+    }
+    screen->update(screen->context, now_ms);
+    int replaced = 0;
+    int changed = 0;
+    for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
+        bool moved = held[slot] != covers.halves[slot].position;
+        changed += moved;
+        replaced += moved && held[slot] >= 0 && in_view(held[slot]);
+    }
+    CHECK(changed <= 1);
+    return replaced;
+}
+
+static void every_cover_is_ready_when_the_flow_opens(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    CHECK_EQUAL(0, covers_in_view(true));
+    flow.target = 40;
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(0, covers_in_view(true));
+    big_library_close(&big);
+}
+
+static void steady_scrolling_shows_every_cover_as_itself(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    for (int direction = 1; direction >= -1; direction -= 2) {
+        for (uint32_t frame = 1; frame <= 60; frame++) {
+            uint32_t now = (direction > 0 ? 0u : 4000u) + frame * 40;
+            if (frame % 2 == 0) {
+                volume(direction > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, KEY_GESTURE_PRESS, now);
+            }
+            CHECK_EQUAL(0, covers_replaced_in_view(now));
+            CHECK_EQUAL(0, covers_in_view(true));
+        }
+    }
+    big_library_close(&big);
+}
+
+static void a_long_hold_never_shows_an_empty_cover(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 40);
+    for (uint32_t frame = 2; frame <= 60; frame++) {
+        uint32_t now = frame * 40;
+        if (frame % 2 == 0) {
+            volume(KEY_VOLUME_UP, KEY_GESTURE_REPEAT, now);
+        }
+        CHECK_EQUAL(0, covers_replaced_in_view(now));
+        CHECK_EQUAL(0, covers_in_view(false));
+    }
+    CHECK(flow.target > 40);
+    for (uint32_t frame = 61; frame <= 80; frame++) {
+        covers_replaced_in_view(frame * 40);
+    }
+    CHECK_EQUAL(0, covers_in_view(true));
+    big_library_close(&big);
+}
+
+static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    start_flow(library);
+    uint32_t size = 0;
+    const uint8_t *bytes = fixture_covers_bytes(&size);
+    fake_hal_add_file(COVER_CACHE_PATH, bytes, size);
+    cover_cache_open(&covers, library);
+    uint32_t position = 0;
+    CHECK(cover_flow_order_find(library, flow.order, 0, &position));
+    flow.target = flow.first + (int)position;
+    screen->enter(screen->context, 0);
+    flow.position = (flow.target + 1) * COVER_FLOW_ONE;
+    Image image;
+    uint32_t now = 0;
+    while (flow.position != flow.target * COVER_FLOW_ONE) {
+        CHECK(now > 100 || cover_cache_full(&covers, 0, &image) == COVER_EMPTY);
+        now += 20;
+        screen->update(screen->context, now);
+    }
+    CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+}
+
+static void a_settled_flow_asks_for_one_last_frame_and_rests(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 20);
+    int asked = 0;
+    for (uint32_t now = 40; now < 1500; now += 20) {
+        bool resting = flow.screen.rests;
+        flow.screen.redraw = false;
+        screen->update(screen->context, now);
+        asked += flow.screen.redraw;
+        CHECK(!resting || flow.screen.rests);
+        CHECK(!flow.screen.rests || flow.position == flow.target * COVER_FLOW_ONE);
+    }
+    CHECK(flow.screen.rests);
+    CHECK_EQUAL(1, asked);
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 1500);
+    screen->update(screen->context, 1520);
+    CHECK(!flow.screen.rests);
+    big_library_close(&big);
 }
 
 static void hold_timing_survives_the_millisecond_clock_wrapping(void)
@@ -474,7 +590,7 @@ static void the_strip_draws_its_covers_and_text_in_every_screen_layout(void)
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             screen->draw(screen->context, &canvas);
             const CoverFlowLayout *layout = &BOARD_COVER_LAYOUT.cover_flow;
-            const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero;
+            const CoverHeroLayout *hero = &BOARD_COVER_LAYOUT.cover_hero[0];
             int x = orientation == 0 ? layout->center_x : hero->still;
             int y = orientation == 0 ? layout->center_top + layout->center_size / 2 : hero->middle;
             CHECK(canvas_pixel_at(&canvas, x, y) != canvas_pixel_at(&canvas, 0, 0));
@@ -666,7 +782,11 @@ int main(void)
         TEST_CASE(taps_and_holds_keep_the_existing_clamped_endpoints),
         TEST_CASE(fallback_order_jumps_by_album_title_instead_of_unsorted_artists),
         TEST_CASE(a_new_cover_flow_explains_holding_volume_once),
-        TEST_CASE(artwork_waits_while_the_flow_moves_then_loads_the_centre_first),
+        TEST_CASE(every_cover_is_ready_when_the_flow_opens),
+        TEST_CASE(steady_scrolling_shows_every_cover_as_itself),
+        TEST_CASE(a_long_hold_never_shows_an_empty_cover),
+        TEST_CASE(the_chosen_cover_is_sharp_on_the_frame_the_flow_stops),
+        TEST_CASE(a_settled_flow_asks_for_one_last_frame_and_rests),
         TEST_CASE(hold_timing_survives_the_millisecond_clock_wrapping),
         TEST_CASE(the_letter_badge_is_visible_then_expires_in_every_screen_layout),
         TEST_CASE(an_artist_strip_shows_their_albums_by_year_with_title_and_year),

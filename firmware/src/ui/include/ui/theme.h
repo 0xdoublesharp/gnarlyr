@@ -124,6 +124,7 @@ typedef struct Theme {
     HeaderRoom header_room;
     bool compact_lists;
     bool hide_hints;
+    bool covers_across;
 #if BOARD_INPUT_HAS_WHEEL
     bool back_selected;
 #endif

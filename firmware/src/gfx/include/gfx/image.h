@@ -17,12 +17,17 @@ typedef struct Quad {
     int left_height;
     int right_top;
     int right_height;
+    bool coarse;
 } Quad;
 
 typedef struct QuadLight {
     uint16_t left;
     uint16_t right;
 } QuadLight;
+
+enum {
+    IMAGE_TILE_SOURCE = 222
+};
 
 typedef struct TileLight {
     int level;
@@ -37,6 +42,7 @@ typedef struct ImageTile {
     const Color *(*rows)(void *context, int row);
     void *context;
     int source;
+    int pixels;
     Rect area;
     const TileLight *light;
 } ImageTile;

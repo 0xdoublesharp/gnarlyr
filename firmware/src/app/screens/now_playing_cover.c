@@ -8,7 +8,7 @@ void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge)
         image_draw_cover_bicubic(canvas, cover, area);
         return;
     }
-    Quad square = {area.x, area.width, area.y, area.height, area.y, area.height};
+    Quad square = {area.x, area.width, area.y, area.height, area.y, area.height, false};
     void (*draw_art)(Canvas *, Image, Quad, QuadLight) =
         area.width > COVER_FULL_SIZE ? image_draw_quad_smooth : image_draw_quad_lit;
     draw_art(canvas, cover, square, (QuadLight){COLOR_LIGHT_FULL, COLOR_LIGHT_FULL});

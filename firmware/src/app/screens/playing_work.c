@@ -9,6 +9,18 @@ bool playing_work_claim_shuffle(void)
     return fresh;
 }
 
+StoredRows *playing_work_stored(const CoverCache *cache)
+{
+    StoredRows *stored = &playing_module_work.as.stored;
+    if (playing_module_work.owner != PLAYING_WORK_STORED || stored->record != cache->full_record) {
+        playing_module_work.owner = PLAYING_WORK_STORED;
+        stored->cache = cache;
+        stored->record = cache->full_record;
+        stored->first = COVER_LARGE_SIZE;
+    }
+    return stored;
+}
+
 PlayingStyleWork *playing_work_styles(void)
 {
     PlayingStyleWork *styles = &playing_module_work.as.styles;
