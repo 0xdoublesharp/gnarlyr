@@ -1242,6 +1242,21 @@ static void fine_volume_keys_show_each_half_step(void)
     CHECK_EQUAL(19, fake_hal_audio_volume());
 }
 
+static void large_volume_keys_move_two_levels(void)
+{
+    static Player player;
+    start_passive_view();
+    player = (Player){.wired_steps = 36};
+    playback_settings.large_volume = true;
+    playback_view.config.player = &player;
+    now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_UP, 950);
+    CHECK_EQUAL(20, fake_hal_audio_volume());
+    now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_DOWN, 1050);
+    now_playing_player_command(&playback_view, NOW_PLAYING_VOLUME_DOWN, 1150);
+    CHECK_EQUAL(16, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
 static void full_cover_keeps_track_metadata_at_all_text_sizes(void)
 {
     for (int orientation = ORIENTATION_LANDSCAPE; orientation < ORIENTATION_COUNT; orientation++) {
@@ -1748,6 +1763,7 @@ int main(void)
         TEST_CASE(portrait_titles_that_fit_two_lines_stay_readable_without_scrolling),
         TEST_CASE(styled_now_playing_scrolls_long_titles_and_respects_everscroll_off),
         TEST_CASE(fine_volume_keys_show_each_half_step),
+        TEST_CASE(large_volume_keys_move_two_levels),
         TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),

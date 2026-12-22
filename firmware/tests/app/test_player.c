@@ -396,6 +396,41 @@ static void whole_steps_from_a_half_step_land_on_the_nearest_whole_level(void)
     CHECK(!fake_hal_volume_half());
 }
 
+static void large_steps_land_on_whole_levels_and_stop_at_both_ends(void)
+{
+    static const struct {
+        uint8_t from;
+        int8_t delta;
+        uint8_t level;
+    } STEPS[] = {{20, 2, 12}, {20, -2, 8}, {21, 2, 12}, {21, -2, 9}, {2, -2, 0},  {3, -2, 0},
+                 {0, 2, 2},   {0, -2, 0},  {58, 2, 30}, {59, 2, 30}, {60, 2, 30}, {60, -2, 28}};
+    Player *started = playing(0);
+    HeadphoneAudio profile = headphone_audio_defaults();
+    profile.ceiling = 30;
+    hal_audio_set_headphones(profile);
+    for (size_t index = 0; index < sizeof STEPS / sizeof STEPS[0]; index++) {
+        player_set_wired_steps(started, STEPS[index].from);
+        player_step_volume(started, STEPS[index].delta, false);
+        CHECK_EQUAL(STEPS[index].level, fake_hal_audio_volume());
+        CHECK(!fake_hal_volume_half());
+    }
+}
+
+static void large_steps_reach_both_ends_over_bluetooth(void)
+{
+    Player *started = playing(0);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_set_volume(started, PLAYER_OUTPUT_BLUETOOTH, HAL_AUDIO_VOLUME_MAX - 1);
+    player_step_volume(started, 2, false);
+    CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX, fake_hal_audio_bluetooth_volume());
+    player_step_volume(started, -2, false);
+    CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX - 2, fake_hal_audio_bluetooth_volume());
+    player_set_volume(started, PLAYER_OUTPUT_BLUETOOTH, 1);
+    player_step_volume(started, -2, false);
+    CHECK_EQUAL(0, fake_hal_audio_bluetooth_volume());
+}
+
 static void bluetooth_and_wired_keep_separate_volume_levels(void)
 {
     Player *started = playing(0);
@@ -2087,6 +2122,8 @@ int main(void)
         TEST_CASE(volume_changes_are_clamped_and_sent),
         TEST_CASE(half_steps_respect_mute_the_wired_ceiling_and_bluetooth),
         TEST_CASE(whole_steps_from_a_half_step_land_on_the_nearest_whole_level),
+        TEST_CASE(large_steps_land_on_whole_levels_and_stop_at_both_ends),
+        TEST_CASE(large_steps_reach_both_ends_over_bluetooth),
         TEST_CASE(bluetooth_and_wired_keep_separate_volume_levels),
         TEST_CASE(the_headphone_ceiling_limits_only_the_wired_level),
         TEST_CASE(changing_shuffle_keeps_the_current_track_playing),

@@ -321,6 +321,16 @@ Never rewinds past the start of a track, chapter, or CUE track. While paused, No
 - **Output (`Settings → Sound → Output`):** Choose `Auto`, `3.5 mm`, or `4.4 mm` on ECHO and ECHO MINI (ECHO drives both jacks with identical levels); DAP Neo has `Auto` and `3.5 mm`.
 - **DAC filter (`Settings → Sound → DAC filter`):** **Fast, low latency** (default), **Fast, phase compensated**, **Slow, low latency**, **Slow, phase compensated**, or **Non-oversampling**. Both gain and filter apply on **▶** with a brief mute and persist across restarts.
 
+## Volume steps
+
+**Settings → Sound → Volume steps** sets how far one press, wheel click or headset button changes the volume:
+
+- **Large:** 2 levels.
+- **Normal:** 1 level (default).
+- **Fine:** half a level (`0.5 dB`) on wired output. Bluetooth and USB DAC have whole levels only, so they change by 1.
+
+The choice applies in Now Playing, in menus, with the screen off and in USB DAC mode. **Large** stops exactly at `0` and at the maximum or your headphone profile's **Volume ceiling**. Changing from **Fine** to another choice rounds a half level down to a whole one.
+
 ## Headphone profiles
 
 Store up to four profiles in **Settings → Sound → Headphones** (**Active profile** picks one or **Off**):

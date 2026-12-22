@@ -135,6 +135,14 @@ void now_playing_scrub_turn(NowPlayingScreen *now_playing, int direction, uint32
 }
 #endif
 
+static void change_volume(const NowPlayingScreen *now_playing, int direction)
+{
+    const Settings *settings = now_playing->config.settings;
+    bool fine = settings != NULL && settings->fine_volume;
+    bool large = settings != NULL && settings->large_volume;
+    player_step_volume(now_playing->config.player, large ? 2 * direction : direction, fine);
+}
+
 void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand command,
                                 uint32_t now_ms)
 {
@@ -152,9 +160,7 @@ void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand
         return;
     case NOW_PLAYING_VOLUME_UP:
     case NOW_PLAYING_VOLUME_DOWN:
-        player_step_volume(player, command == NOW_PLAYING_VOLUME_UP ? 1 : -1,
-                           now_playing->config.settings != NULL &&
-                               now_playing->config.settings->fine_volume);
+        change_volume(now_playing, command == NOW_PLAYING_VOLUME_UP ? 1 : -1);
         return;
     default:
         break;

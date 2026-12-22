@@ -55,14 +55,16 @@ Second block (`F0–F15`):
 | Byte | Field |
 |---|---|
 | `F0` | bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 5 hold Back opens start screen, bit 6 Now Playing style bit 2 (with `E13` bit 5 and `E14` bit 7: `0` Cover, `1` Cassette, `2` VU, `3` Spectrum, `4` Cover (Full), `5` Audio Scope), bit 7 reserved (`0`) |
-| `F1` | bits 0–2 long-press action, bits 3–7 reserved (`0`) |
+| `F1` | bits 0–2 long-press action, bit 3 large volume steps (`LARGE_VOLUME_BIT = 0x08`), bits 4–7 reserved (`0`) |
 | `F2` | Bluetooth volume (`0–60`) |
 | `F3` | bits 0–2 screen transition (`0–4`), bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bit 5 Everscroll off (`0` On, `1` Off; `NO_EVERSCROLL_BIT = 0x20`), bit 6 hide button hints (`0` On, `1` Off; `HIDE_HINTS_BIT = 0x40`), bit 7 portrait Cover Flow direction (`0` Top to bottom, `1` Left to right; `COVERS_ACROSS_BIT = 0x80`) |
-| `F4` | Options: bit 0 slow wheel, bit 1 manual scan, bit 2 fine volume, bits 3–4 stereo width (`0–3`), bit 5 hide wheel feedback, bit 6 hide Back hint, bit 7 reverse stereo |
+| `F4` | Options: bit 0 slow wheel, bit 1 manual scan, bit 2 fine volume steps, bits 3–4 stereo width (`0–3`), bit 5 hide wheel feedback, bit 6 hide Back hint, bit 7 reverse stereo |
 | `F5–F11` | Music menu order, one nibble per item (low nibble first; permutation of `0..13` when `F12–F13` bit 15 is set) |
 | `F12–F13` | Music menu hidden mask (`u16`): bits 0–13 hidden items (at least one core item `0..11` stays visible), bit 14 zero, bit 15 custom Music menu active |
 | `F14` | Home Shuffle item (item 10): bits 0–3 position stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
 | `F15` | Reserved (`0`) |
+
+Volume steps use two bits: `F1` bit 3 is Large (2 levels), `F4` bit 2 is Fine (half a level), and neither is Normal (1 level). When both are set, readers use Fine, and the player writes only the Fine bit on its next save. Firmware 1.0.x ignores both bits, changes volume 1 level at a time and keeps the bits when it saves.
 
 Files shorter than 78 bytes or with mismatched magic/version/checksums are refused. A field that is out of range takes its default, and the other fields are kept. Design notes: [architecture.md](../firmware/docs/architecture.md).
 

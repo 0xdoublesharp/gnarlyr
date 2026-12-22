@@ -60,6 +60,38 @@ static void play_on_volume_adjusts_it_with_the_volume_keys_until_play(void)
     CHECK_EQUAL(USB_DAC_ROW_SCREEN_TIMEOUT, menu.view.selected);
 }
 
+static void check_large_step(uint8_t volume, Key key, uint8_t expected)
+{
+    open_menu((AppDacSettings){
+        .volume = volume, .headphones = HEADPHONE_PROFILE_NONE, .large_volume = true});
+    select_row(USB_DAC_ROW_VOLUME);
+    usb_dac_menu_key(&menu, KEY_PLAY, 0);
+    CHECK_EQUAL(volume == expected ? USB_DAC_ACTION_NONE : USB_DAC_ACTION_VOLUME,
+                usb_dac_menu_key(&menu, key, 0));
+    CHECK_EQUAL(expected, menu.settings.volume);
+}
+
+static void large_volume_steps_move_two_levels_and_stop_at_both_ends(void)
+{
+    check_large_step(35, KEY_VOLUME_UP, 37);
+    check_large_step(35, KEY_VOLUME_DOWN, 33);
+    check_large_step(HAL_AUDIO_VOLUME_MAX - 1, KEY_VOLUME_UP, HAL_AUDIO_VOLUME_MAX);
+    check_large_step(HAL_AUDIO_VOLUME_MAX, KEY_VOLUME_UP, HAL_AUDIO_VOLUME_MAX);
+    check_large_step(1, KEY_VOLUME_DOWN, 0);
+    check_large_step(0, KEY_VOLUME_DOWN, 0);
+}
+
+static void wheel_steps_stop_at_the_headphone_ceiling(void)
+{
+    AppDacSettings dac = {.volume = 27};
+    CHECK_EQUAL(30, usb_dac_menu_level(&dac, 3, 60));
+    CHECK_EQUAL(28, usb_dac_menu_level(&dac, 3, 28));
+    dac.large_volume = true;
+    CHECK_EQUAL(33, usb_dac_menu_level(&dac, 3, 60));
+    CHECK_EQUAL(28, usb_dac_menu_level(&dac, 1, 28));
+    CHECK_EQUAL(23, usb_dac_menu_level(&dac, -2, 28));
+}
+
 static void the_volume_stays_within_the_dac_range(void)
 {
     open_menu((AppDacSettings){.volume = HAL_AUDIO_VOLUME_MAX,
@@ -225,6 +257,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(the_menu_lists_volume_gain_output_and_both_other_modes),
         TEST_CASE(play_on_volume_adjusts_it_with_the_volume_keys_until_play),
+        TEST_CASE(large_volume_steps_move_two_levels_and_stop_at_both_ends),
+        TEST_CASE(wheel_steps_stop_at_the_headphone_ceiling),
         TEST_CASE(the_volume_stays_within_the_dac_range),
         TEST_CASE(play_cycles_gain_and_output),
         TEST_CASE(play_on_headphones_cycles_off_and_every_profile),
