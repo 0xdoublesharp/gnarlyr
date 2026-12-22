@@ -100,6 +100,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/app/player_restore.c
     src/app/start_stores.c
     src/app/library_store_open.c
+    src/app/favorite_playlist_attach.c
     src/library/library_open.c
     src/library/library_content.c
     src/app/bluetooth_store_read.c
@@ -170,6 +171,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
+    platform/device/board/audio_visual_buffer.c
     src/library/library_browse_text.c
     src/library/library_genre_browse.c
     src/app/board_cover_layout.c
@@ -340,11 +342,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/bluetooth_link_choose.c
     src/ui/choice_screen.c
 )
-if(BOARD_INPUT_HAS_WHEEL)
-    foreach(module equalizer settings)
-        list(REMOVE_ITEM ECHO_SCREEN_MODULE_SOURCES_${module} src/app/bluetooth_link_choose.c)
-    endforeach()
-endif()
 set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
     src/app/screens/lyrics_screen.c

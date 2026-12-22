@@ -8,6 +8,7 @@
 #include "audio_effects.h"
 #include "audio_process.h"
 #include "audio_source.h"
+#include "audio_visual_source.h"
 #include "board.h"
 #include "core/format.h"
 #include "core/seam.h"
@@ -37,7 +38,7 @@ enum {
     RING_BLOCKS = 7,
     BLOCK_WORDS = 4000,
     RING_WORDS = RING_BLOCKS * BLOCK_WORDS,
-    WORDS_PER_FRAME = 2,
+    WORDS_PER_FRAME = AUDIO_VISUAL_WORDS_PER_FRAME,
     RING_FRAMES = RING_WORDS / WORDS_PER_FRAME,
     STRETCH_BLOCKS = 5,
     TEMPO_WORDS = (AUDIO_TEMPO_LARGEST_BUFFER_FRAMES * AUDIO_TEMPO_FRAME_BYTES +
@@ -69,20 +70,6 @@ typedef struct AudioClockSuspend {
     bool resume;
     bool paused;
 } AudioClockSuspend;
-
-typedef struct AudioPathState {
-    uint32_t rate;
-    uint32_t consumed;
-    uint32_t last_position;
-    uint32_t ring_words;
-    uint32_t stopped_since_ms;
-    bool dop;
-    bool output_on;
-    bool eq_pending;
-    bool stopped_waiting;
-    bool engine_ready;
-    bool tone_active;
-} AudioPathState;
 
 typedef struct AudioRoutingState {
     HeadphoneAudio headphones;
@@ -1348,16 +1335,7 @@ void board_audio_output_changed(void)
     apply_volume();
 }
 
-AudioVisualBuffer hal_audio_visual_buffer(void)
-{
-    uint32_t frames = path.ring_words / WORDS_PER_FRAME;
-    if (!path.engine_ready || !transferring || path.tone_active ||
-        engine.state != AUDIO_ENGINE_PLAYING || frames == 0) {
-        return (AudioVisualBuffer){0};
-    }
-    return (AudioVisualBuffer){music_ring, frames, engine.consumed % frames,
-                               engine.produced - engine.consumed, engine.output_rate};
-}
+const AudioVisualSource AUDIO_VISUAL_SOURCE = {&engine, &path, &transferring, music_ring};
 
 CORE_SEAM void hal_audio_set_sleep_remaining(uint32_t remaining_ms)
 {

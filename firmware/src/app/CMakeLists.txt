@@ -81,6 +81,7 @@ add_library(echo_app STATIC
     default_theme_metrics.c
     favorite_playlist.c
     favorite_playlist_add.c
+    favorite_playlist_attach.c
     favorites_store.c
     diagnostics_values.c
     diagnostics_rows.c
