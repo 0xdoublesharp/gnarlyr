@@ -417,8 +417,6 @@ STR_USB_LINK_HIGH = 480 Mbit/s · {0} B
 STR_USB_LINK_FULL = 12 Mbit/s · {0} B
 
 STR_USB_DAC_IDLE = Brak dźwięku
-STR_USB_DAC_SCREEN_TIMEOUT = Wygaszaj ekran
-STR_USB_DAC_SCREEN_TIMEOUT_SHORT = Ekran
 STR_USB_DAC_PICK = Wybierz {0} jako wyjście
 STR_USB_DAC_RATE = {0} kHz · {1} bit
 STR_USB_DAC_HOST = Host
@@ -443,6 +441,18 @@ STR_USB_DAC_ADAPTIVE = Adaptacyjny
 STR_USB_DAC_OVERRUNS = Przepełnienia
 STR_USB_DAC_GAIN_VALUE = {0} · rej. {1}
 STR_USB_DAC_DATA = Dane
+STR_USB_DAC_LOOK = Wygląd
+STR_USB_DAC_SCREEN_OFF = Wyłącz ekran
+STR_USB_DAC_LIKE_PLAYER = Jak odtwarzacz
+STR_USB_DAC_LEVELS = Poziomy
+STR_USB_DAC_QUIET = Spokojny
+STR_USB_DAC_CHARGE_FULL = Pełne ładowanie
+STR_USB_DAC_CHARGE_80 = Do 80%
+STR_USB_DAC_CHARGE_HOLD = Utrzymaj poziom
+STR_USB_DAC_CHARGE_OFF = Nie ładuj
+STR_USB_DAC_LIGHT_LOW = Niska
+STR_USB_DAC_LIGHT_MEDIUM = Średnia
+STR_USB_DAC_LIGHT_HIGH = Wysoka
 
 STR_UPDATE = Aktualizacja
 STR_UPDATE_CHECKING = Sprawdzanie {0}

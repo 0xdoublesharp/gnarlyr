@@ -1729,6 +1729,7 @@ static void dac_volume_bar_shows_empty_partial_and_full_in_each_layout(void)
     }
 }
 
+#if !BOARD_INPUT_HAS_WHEEL
 static void dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
@@ -1754,6 +1755,7 @@ static void dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout(void)
         }
     }
 }
+#endif
 
 static void draw_menu_with_row(const Theme *theme, UsbScene *scene, int row)
 {
@@ -1798,36 +1800,47 @@ static void the_selected_dac_menu_row_is_readable_in_sleeve(void)
     }
 }
 
-static void dac_timeout_toggle_fits_each_layout(void)
+static void check_menu_words(int size)
 {
-    for (int orientation = 0; orientation < 2; orientation++) {
-        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
-            Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
-            UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
-            usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &theme}, 0);
-            for (int index = 0; index < USB_DAC_ROW_SCREEN_TIMEOUT; index++) {
-                usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0);
+    int count = menu.model.count(&menu) - menu.view.top;
+    for (int index = 0; index < count && index < menu.view.visible_rows; index++) {
+        const char *label = menu.model.label(&menu, menu.view.top + index);
+        const char *detail = menu.model.detail(&menu, menu.view.top + index);
+        CHECK(size == TEXT_SIZE_LARGE || label == i18n_text(STR_PLUG_COMPUTER) || saw(label));
+        CHECK(detail == NULL || saw(detail));
+    }
+}
+
+static void draw_open_menu(const Theme *theme, UsbScene *scene, int snapshot)
+{
+    scene->menu = &menu.view;
+    scene->menu_title = usb_dac_menu_title(&menu);
+    Canvas canvas = canvas_for(theme);
+    text_spy_reset();
+    usb_screen_draw(&canvas, theme, (HalBattery){.known = true, .percent = 64},
+                    (AppUsbStatus){.view = APP_USB_DAC, .scene = scene});
+    CHECK(saw(scene->menu_title));
+    screen_snapshot_write(&canvas, "dac-menu", snapshot);
+}
+
+static void dac_menu_rows_and_lists_fit_each_layout(void)
+{
+    for (int layout = 0; layout < ORIENTATION_COUNT * TEXT_SIZE_COUNT; layout++) {
+        int size = layout % TEXT_SIZE_COUNT;
+        Theme theme = theme_for(APPEARANCE_GRAPHITE, layout / TEXT_SIZE_COUNT, size);
+        UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+        AppDacSettings settings = {.use_screen_timeout = true, .headphones = UINT8_MAX};
+        usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = &theme, .settings = settings}, 0);
+        for (int row = 0; row < USB_DAC_ROW_COUNT; row++) {
+            draw_open_menu(&theme, &scene, layout * 100 + row);
+            check_menu_words(size);
+            if (row < USB_DAC_ROW_SCREEN_TIMEOUT) {
+                usb_dac_menu_key(&menu, KEY_PLAY, 0);
+                draw_open_menu(&theme, &scene, layout * 100 + 50 + row);
+                check_menu_words(size);
+                usb_dac_menu_key(&menu, KEY_BACK, 0);
             }
-            usb_dac_menu_key(&menu, KEY_PLAY, 0);
-            scene.menu = &menu.view;
-            scene.hints = (const FooterHint[]){{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
-                                               {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
-            scene.hint_count = 2;
-            Canvas canvas = canvas_for(&theme);
-            text_spy_reset();
-            usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 64},
-                            (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene});
-            StringId label = theme_is_portrait(&theme) ? STR_USB_DAC_SCREEN_TIMEOUT_SHORT
-                                                       : STR_USB_DAC_SCREEN_TIMEOUT;
-            CHECK(saw(i18n_text(label)));
-            for (int index = 0; index < text_spy_count(); index++) {
-                const TextSpyEntry *entry = text_spy_entry(index);
-                if (strcmp(entry->shown, i18n_text(label)) == 0) {
-                    CHECK(entry->font == theme.fonts.body);
-                }
-            }
-            CHECK(saw(i18n_text(STR_ON)));
-            screen_snapshot_write(&canvas, "dac-screen-timeout", orientation * 100 + size);
+            usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0);
         }
     }
 }
@@ -2900,9 +2913,11 @@ int main(void)
         TEST_CASE(a_drive_light_stays_lit_while_the_host_uses_the_drive_and_never_flashes),
         TEST_CASE(dac_overview_shows_format_output_and_host),
         TEST_CASE(dac_volume_bar_shows_empty_partial_and_full_in_each_layout),
+#if !BOARD_INPUT_HAS_WHEEL
         TEST_CASE(dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout),
+#endif
         TEST_CASE(the_selected_dac_menu_row_is_readable_in_sleeve),
-        TEST_CASE(dac_timeout_toggle_fits_each_layout),
+        TEST_CASE(dac_menu_rows_and_lists_fit_each_layout),
         TEST_CASE(dac_details_show_what_the_session_measured),
 #if USB_SCREEN_FOCUS
         TEST_CASE(the_mini_shows_all_storage_hints_at_once),

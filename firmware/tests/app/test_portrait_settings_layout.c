@@ -14,12 +14,9 @@
 #include "ui/marquee.h"
 
 enum {
-    ROW_ICON_BOX = 20,
-    ROW_ICON_GAP = 4
 };
 
 static Color pixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
-static Color expected[HAL_DISPLAY_SHORT_SIDE * 80];
 static Theme theme;
 static SettingsStore store;
 static ButtonSettings buttons;

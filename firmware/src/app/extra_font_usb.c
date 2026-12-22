@@ -7,7 +7,7 @@
 #include "screens/usb_scene.h"
 
 static const char USB_FIGURES[] = "0123456789.,:%/+-()\xC2\xB1\xC2\xB7\xE2\x80\x93\xE2\x80\xA6";
-static const char DAC_MENU_FIGURES[] = "0123456789/\xE2\x80\xA6";
+static const char DAC_MENU_FIGURES[] = "0123456789/\xE2\x80\xA6\xE2\x9C\x93";
 
 static const uint16_t USB_STATE_TEXT[] = {
     STR_POWER_CONNECTING,
@@ -64,24 +64,38 @@ static const uint16_t DAC_SMALL_TEXT[] = {
 static const uint16_t DAC_TITLE_TEXT[] = {STR_USB_DAC_RATE, STR_USB_DAC_PICK, STR_USB_DAC_IDLE,
                                           STR_USB_DAC_FAILED, STR_PLAYING};
 
-static const uint16_t DAC_MENU_LABELS[] = {STR_HEADPHONES,
+static const uint16_t DAC_MENU_LABELS[] = {STR_USB_DAC_SCREEN_OFF,
                                            STR_GAIN,
                                            STR_OUTPUT,
+                                           STR_HEADPHONES,
+#if !BOARD_INPUT_HAS_WHEEL
                                            STR_VOLUME,
-                                           STR_USB_DAC_SCREEN_TIMEOUT,
-                                           STR_USB_DAC_SCREEN_TIMEOUT_SHORT,
-#if BOARD_POWER_HAS_DAC_CHARGE
-                                           STR_CHARGING,
 #endif
                                            STR_PLUG_COMPUTER,
                                            STR_PLUG_CHARGE_PLAY};
+
+static const uint16_t DAC_MENU_TITLES[] = {STR_SETTINGS, STR_USB_DAC_LOOK, STR_BRIGHTNESS,
+#if BOARD_POWER_HAS_DAC_CHARGE
+                                           STR_CHARGING
+#endif
+};
+
+static const uint16_t DAC_MENU_OPTIONS[] = {
+    STR_USB_DAC_LEVELS,      STR_NOW_PLAYING_VU,       STR_NOW_PLAYING_SPECTRUM,
+    STR_NOW_PLAYING_SCOPE,   STR_USB_DAC_QUIET,        STR_USB_DAC_LIKE_PLAYER,
+    STR_USB_DAC_LIGHT_LOW,   STR_USB_DAC_LIGHT_MEDIUM, STR_USB_DAC_LIGHT_HIGH,
+#if BOARD_POWER_HAS_DAC_CHARGE
+    STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_80,    STR_USB_DAC_CHARGE_HOLD,
+    STR_USB_DAC_CHARGE_OFF,
+#endif
+};
 
 static const uint16_t DAC_MENU_VALUES[] = {STR_GAIN_LOW,    STR_GAIN_HIGH, STR_GAIN_MEDIUM,
                                            STR_OUTPUT_AUTO, STR_JACK_35,   STR_JACK_44,
 #if BOARD_POWER_HAS_DAC_CHARGE
                                            STR_BATTERY_LOW,
 #endif
-                                           STR_ON,          STR_OFF,       STR_HEADPHONE_SLOT};
+                                           STR_NEVER,       STR_OFF,       STR_HEADPHONE_SLOT};
 
 static void hold_text(const Font *font, const uint16_t *ids, uint32_t count)
 {
@@ -124,6 +138,17 @@ static void hold_dac_details(const Font *detail, const HeadphoneProfiles *profil
     (void)text_width(detail, DAC_MENU_FIGURES);
 }
 
+static void hold_dac_choices(const Theme *theme, const Font *detail)
+{
+    const Font *body = theme->fonts.body;
+    uint32_t options = sizeof DAC_MENU_OPTIONS / sizeof DAC_MENU_OPTIONS[0];
+    uint32_t titles = sizeof DAC_MENU_TITLES / sizeof DAC_MENU_TITLES[0];
+    hold_text(detail, DAC_MENU_OPTIONS, options);
+    hold_text(body, DAC_MENU_OPTIONS, options);
+    hold_text(body, DAC_MENU_TITLES + 1, titles - 1);
+    hold_text(theme->fonts.header, DAC_MENU_TITLES, titles);
+}
+
 void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profiles,
                              const FooterHint *hints, uint32_t hint_count)
 {
@@ -149,5 +174,6 @@ void extra_font_hold_for_dac(const Theme *theme, const HeadphoneProfiles *profil
     (void)text_width(BOARD_COMPACT_DISPLAY ? small : title, FIRMWARE_USB_DAC_NAME);
     hold_text(detail, DAC_MENU_VALUES, sizeof DAC_MENU_VALUES / sizeof DAC_MENU_VALUES[0]);
     hold_text(body, DAC_MENU_LABELS, sizeof DAC_MENU_LABELS / sizeof DAC_MENU_LABELS[0]);
+    hold_dac_choices(theme, detail);
     font_pack_hold(FONT_PACK_HOLD_FREEZE);
 }

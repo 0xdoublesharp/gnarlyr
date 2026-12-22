@@ -355,7 +355,8 @@ static void draw_rows(const UsbPainter *painter, Rect lines)
 }
 
 enum {
-    MENU_FOCUS_BAR = 2
+    MENU_FOCUS_BAR = 2,
+    MENU_DETAIL_SHARE = 3
 };
 
 static int smaller_of(int first, int second)
@@ -394,6 +395,17 @@ Rect usb_screen_dac_menu_row_area(const Theme *theme, const UsbScreenLayout *lay
     return (Rect){rows.x, rows.y + position * height, rows.width, height};
 }
 
+static int menu_detail_width(const UsbPainter *painter, int width, int room, const char *name)
+{
+    int share = room / MENU_DETAIL_SHARE;
+    if (width <= share) {
+        return width;
+    }
+    int left = room - text_width(painter->theme->fonts.body, name);
+    usb_screen_service(painter->scene);
+    return smaller_of(width, larger_of(share, left));
+}
+
 static void draw_menu_row(const UsbPainter *painter, const ListView *view, int index, Rect row)
 {
     const Theme *theme = painter->theme;
@@ -425,13 +437,14 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
         text.x += taken;
         text.width -= taken;
     }
+    const char *name = model->label(model->context, index);
     const char *detail = model->detail != NULL ? model->detail(model->context, index) : NULL;
     if (detail != NULL) {
         usb_screen_service(painter->scene);
         TextStyle style = {theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body,
                            theme_selected_ink(theme, selected, colors->text_secondary), false};
-        int width = smaller_of(text_width(style.font, detail),
-                               larger_of(0, text.width - theme->metrics.detail_gap));
+        int width = menu_detail_width(painter, text_width(style.font, detail),
+                                      text.width - theme->metrics.detail_gap, name);
         Rect box = {text.x + text.width - width, text.y, width, text.height};
         if (usb_screen_touches(painter, box)) {
             usb_screen_text(painter, box, style, detail);
@@ -441,7 +454,7 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     if (text.width > 0 && usb_screen_touches(painter, text)) {
         TextStyle style = {theme->fonts.body, selected ? colors->selection_text : colors->text,
                            false};
-        usb_screen_text(painter, text, style, model->label(model->context, index));
+        usb_screen_text(painter, text, style, name);
     }
 }
 

@@ -123,6 +123,7 @@ typedef struct UsbScene {
     UsbSceneDrive drives[USB_SCENE_DRIVES];
     UsbSceneDac dac;
     const ListView *menu;
+    const char *menu_title;
     void (*service)(void);
     uint8_t page;
     UsbMeter meter;

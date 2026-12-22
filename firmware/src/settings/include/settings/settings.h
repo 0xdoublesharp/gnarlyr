@@ -297,6 +297,7 @@ typedef struct Settings {
     uint8_t wheel_buttons[WHEEL_BUTTON_COUNT];
 #endif
     bool dac_screen_timeout;
+    uint8_t usb_audio;
     bool genre_view_artists;
     bool button_hints;
     bool covers_across;

@@ -28,6 +28,10 @@ bool hal_power_take_usb_start(void);
 bool hal_power_cable(void);
 void hal_power_off(bool battery_empty);
 
+enum {
+    HAL_POWER_CARE_OFF = 4
+};
+
 bool hal_power_usb_host(void);
 void hal_power_set_battery_care(uint8_t mode);
 void hal_power_use_battery_care(uint8_t mode);

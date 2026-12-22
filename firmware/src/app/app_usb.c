@@ -58,6 +58,7 @@ CORE_COLD AppDacSettings app_dac_settings(void)
                             .headphones_fixed = app.headphones.file.needs_reload,
                             .use_screen_timeout = settings->dac_screen_timeout,
                             .large_volume = settings->large_volume,
+                            .usb_audio = usb_audio_unpack(settings->usb_audio),
 #if BOARD_INPUT_HAS_WHEEL
                             .buttons_wake = settings->buttons_wake,
                             .double_back = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] == 0,
@@ -91,6 +92,8 @@ CORE_COLD void app_remember_dac(const AppDacSettings *settings)
         app_capture_settings();
     }
     app.settings.settings.dac_screen_timeout = settings->use_screen_timeout;
+    app.settings.settings.usb_audio =
+        usb_audio_pack(app.settings.settings.usb_audio, settings->usb_audio);
     app.settings.settings.dac_volume = settings->volume;
     app.settings.settings.gain = (GainLevel)settings->gain;
     app.settings.settings.output = (OutputJack)settings->output;

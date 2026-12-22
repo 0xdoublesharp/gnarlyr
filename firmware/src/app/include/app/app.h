@@ -8,6 +8,7 @@
 #include "core/strings.h"
 #include "gfx/rect.h"
 #include "hal/power.h"
+#include "settings/usb_audio.h"
 
 typedef enum AppUsbView {
     APP_USB_CONNECTING,
@@ -28,6 +29,7 @@ typedef struct AppDacSettings {
     bool headphones_fixed;
     bool use_screen_timeout;
     bool large_volume;
+    UsbAudioChoices usb_audio;
 #if BOARD_INPUT_HAS_WHEEL
     bool buttons_wake;
     bool double_back;

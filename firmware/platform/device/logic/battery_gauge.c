@@ -329,7 +329,7 @@ CORE_COLD BatteryCareSupply battery_care_supply(BatteryCareSupply current,
         return BATTERY_CARE_OFF;
     }
     uint8_t mode = reading.mode;
-    if (mode != 2 && mode != 3) {
+    if (mode < 2) {
         return BATTERY_CARE_FULL;
     }
     bool care80 = mode == 3;

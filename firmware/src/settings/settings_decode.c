@@ -263,6 +263,7 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
     settings->dac_screen_timeout = (second[SCREEN_TRANSITION_BYTE] & DAC_SCREEN_TIMEOUT_BIT) != 0;
+    settings->usb_audio = second[USB_AUDIO_BYTE];
     settings->genre_view_artists = (second[SCREEN_TRANSITION_BYTE] & GENRE_VIEW_ARTISTS_BIT) != 0;
     settings->everscroll = (second[SCREEN_TRANSITION_BYTE] & NO_EVERSCROLL_BIT) == 0;
     settings->button_hints = (second[SCREEN_TRANSITION_BYTE] & HIDE_HINTS_BIT) == 0;

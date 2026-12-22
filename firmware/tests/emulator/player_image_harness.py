@@ -126,11 +126,17 @@ KEY_HOLD_MS = 150
 USB_ANSWER_FILE_TRANSFER = 1
 KEY_MENU = 350
 DAC_PROMPT_KEYS = (KEY_NEXT, KEY_NEXT, KEY_NEXT, KEY_PLAY)
-DAC_MENU_HEADPHONES_ROW = 0
-DAC_MENU_GAIN_ROW = 1
-DAC_MENU_VOLUME_ROW = 3
-DAC_MENU_CHARGING_ROW = 5
-DAC_MENU_COMPUTER_ROW = 6
+DAC_MENU_BRIGHTNESS_ROW = 1
+DAC_MENU_SCREEN_OFF_ROW = 2
+DAC_MENU_CHARGING_ROW = 3
+DAC_MENU_GAIN_ROW = 4
+DAC_MENU_HEADPHONES_ROW = 6
+DAC_MENU_VOLUME_ROW = 7
+DAC_MENU_COMPUTER_ROW = 8
+DAC_CHARGE_FULL, DAC_CHARGE_80, DAC_CHARGE_HOLD, DAC_CHARGE_OFF = range(1, 5)
+DAC_CHOICES_FIELD = 73
+CARE_FIELD = 52
+USB_MODES_DAC_STEPS = 2
 LEAVE_HOLD_MS = 1200
 LEAVE_FORCE_HOLD_MS = 4500
 LEAVE_GRACE_MS = 2000
@@ -944,6 +950,102 @@ class PlayerImageHarness(unittest.TestCase):
         self.assertEqual(self.usb_supply_pins(machine), (1, 1))
         self.assertEqual(self.run_until_supply(machine, (0, 0), SCRIPT_LIMIT_MS), "condition met")
         return session, machine
+
+    @staticmethod
+    def dac_gauge(machine, initial_mv):
+        from unicorn.arm_const import UC_ARM_REG_R0
+        millivolts = [initial_mv]
+
+        def battery_gauge(machine):
+            count = 8 if millivolts[0] else 0
+            reading = [millivolts[0]] * count + [0] * (64 - count) + [count, count]
+            machine.uc.mem_write(machine.reg(UC_ARM_REG_R0), struct.pack("<66I", *reading))
+
+        machine.stub_symbol("board_battery_gauge", battery_gauge)
+        return millivolts
+
+    def open_dac_settings(self, machine):
+        if self.board.has_wheel:
+            self.press_center(machine, LEAVE_HOLD_MS)
+        else:
+            self.press(machine, KEY_MENU)
+
+    def dac_menu_step(self, machine, count):
+        for _ in range(abs(count)):
+            if self.board.has_wheel:
+                self.turn(machine, 1 if count > 0 else -1)
+            else:
+                self.press(machine, KEY_NEXT if count > 0 else KEY_PREVIOUS)
+
+    def dac_menu_choose(self, machine):
+        if self.board.has_wheel:
+            self.press_center(machine)
+        else:
+            self.press(machine, KEY_PLAY)
+
+    def assert_dac_supply(self, machine, millivolts, level, pins):
+        millivolts[0] = level
+        self.assertEqual(self.run_until_supply(machine, pins, 2500), "condition met", (level, pins))
+        machine.run(until_ms=machine.milliseconds() + 1500)
+        self.assertEqual(self.usb_supply_pins(machine), pins, (level, pins))
+
+    def check_dac_charging_choices(self, session, machine):
+        """Walks the charging list and checks both supply pins above, below and far below its limits."""
+        millivolts = self.dac_gauge(machine, 4100)
+        full, slow, off = (1, 1), (0, 1), (0, 0)
+        expected = {DAC_CHARGE_FULL: (full, full, full), DAC_CHARGE_80: (off, slow, full),
+                    DAC_CHARGE_HOLD: (off, slow, slow), DAC_CHARGE_OFF: (off, off, off)}
+        self.assert_dac_supply(machine, millivolts, 4100, full)
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, DAC_MENU_CHARGING_ROW)
+        for supplies in expected.values():
+            millivolts[0] = 4100
+            self.dac_menu_choose(machine)
+            self.dac_menu_step(machine, 1)
+            self.dac_menu_choose(machine)
+            for level, supply in zip((4100, 3850, 3650), supplies):
+                self.assert_dac_supply(machine, millivolts, level, supply)
+        self.assert_dac_supply(machine, millivolts, 3500, full)
+        self.assert_dac_supply(machine, millivolts, 4100, off)
+
+    def assert_dac_choices_saved(self, session, choices, care):
+        path = "/" + IDENTITY.data_directory + "/settings.bin"
+        saved = session.fat().read(path)
+        self.assertEqual(saved[DAC_CHOICES_FIELD], choices)
+        self.assertEqual(saved[CARE_FIELD] & 0x18, care)
+
+    def enter_dac(self, machine, sessions, count):
+        if count == 1:
+            self.choose_dac(machine)
+        else:
+            self.dac_menu_step(machine, USB_MODES_DAC_STEPS)
+            self.dac_menu_choose(machine)
+        self.assertEqual(machine.run(until=lambda: len(sessions) == count,
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + DAC_READY_MS)
+
+    def check_dac_charging_survives_leaving(self, leave):
+        session, machine, asked = self.asked_session(checkpoint=self.install_audio_path)
+        machine.host_stays = True
+        sessions = machine.trace("usb_dac_session")
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        self.enter_dac(machine, sessions, 1)
+        self.check_dac_charging_choices(session, machine)
+        leave(machine)
+        self.assertEqual(self.run_until_supply(machine, (1, 1), 3000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 2000)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assert_dac_choices_saved(session, DAC_CHARGE_OFF << 3, 0)
+        self.enter_dac(machine, sessions, 2)
+        self.assertEqual(self.run_until_supply(machine, (0, 0), 3000), "condition met")
+        machine.vbus = False
+        machine.run(until_ms=machine.milliseconds() + CABLE_STEADY_MS + 3000)
+        self.assert_healthy(session)
 
     def run_until_supply(self, machine, pins, limit_ms):
         return machine.run(until=lambda: self.usb_supply_pins(machine) == pins,

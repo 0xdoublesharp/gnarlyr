@@ -3,13 +3,14 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "scenarios"))
 
-from player_image_harness import main
+from player_image_harness import DAC_MENU_BRIGHTNESS_ROW, main
 from test_28_usb_audio import MAX_USB_POLL_GAP_US, PlayerImageTest as UsbAudioTest
 
 VOLUME_UP = 25
 VOLUME_DOWN = 150
 CONSUMER_PLAY = [0xCD, 0]
 HOLD_MS = 1200
+LOW_LIGHT = 3
 BACK_REST_MS = 4300
 
 
@@ -123,6 +124,43 @@ class NeoDacTest(UsbAudioTest):
         self.side(VOLUME_UP)
         self.assertTrue(self.backlight_lit(self.machine))
         self.assertEqual(len(self.levels), 1)
+        self.finish()
+
+    def test_dac_charging_choices_drive_the_supply_and_survive_leaving(self):
+        def leave(machine):
+            self.machine = machine
+            self.double_center()
+            self.double_center()
+
+        self.check_dac_charging_survives_leaving(leave)
+
+    def test_lists_preview_keep_and_cancel_with_the_wheel(self):
+        self.start()
+        machine = self.machine
+        levels = []
+        machine.hook_symbol("hal_display_set_brightness",
+                            lambda: levels.append(machine.reg(self.r0())))
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, DAC_MENU_BRIGHTNESS_ROW)
+        self.dac_menu_choose(machine)
+        player = levels[-1]
+        self.dac_menu_step(machine, 1)
+        self.assertEqual(levels[-1], LOW_LIGHT)
+        self.double_center()
+        self.assertEqual(levels[-1], player)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, 1)
+        self.dac_menu_step(machine, -2)
+        self.press_center(machine)
+        self.assertEqual(levels[-1], player)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, 1)
+        self.dac_menu_choose(machine)
+        self.assertEqual(levels[-1], LOW_LIGHT)
+        self.assertEqual(len(self.opened), 1)
+        self.double_center()
+        self.press_center(machine)
+        self.assertEqual(self.host.hid, CONSUMER_PLAY)
         self.finish()
 
     def test_back_leaves_the_dac_for_the_usb_choices(self):
