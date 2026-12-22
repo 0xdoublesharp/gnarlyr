@@ -5,8 +5,9 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
-    CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, PlayerImageHarness, IDENTITY, KEY_NEXT,
-    KEY_PLAY, fnv1a, lang_pack, main, make_image, seal_settings, settings_file,
+    CABLE_STEADY_MS, DAC_MENU_BRIGHTNESS_ROW, DAC_MENU_GAIN_ROW, DAC_MENU_SCREEN_OFF_ROW,
+    DAC_MENU_VOLUME_ROW, PlayerImageHarness, IDENTITY, KEY_NEXT,
+    KEY_PLAY, LEAVE_HOLD_MS, fnv1a, lang_pack, main, make_image, seal_settings, settings_file,
 )
 from usb_audio_host import UsbAudioHost
 from player_emulator.devices import GINT_USB_RESET
@@ -39,6 +40,7 @@ HIGH_GAIN_STEPS = 3
 BATTERY_CHANGED_RAW = 860
 BATTERY_POKE_POINTS = 5
 HOST_SILENT_US = 1 << 62
+MENU_DRAWN_MS = 300
 DAC_TIMEOUT_MS = 10000
 DAC_TIMEOUT_FIELD = 61
 DAC_TIMEOUT_BIT = 1 << 3
@@ -499,12 +501,14 @@ class PlayerImageTest(PlayerImageHarness):
         session, audio, host = self.dac_session(48000)
         machine = session.machine
         self.press(machine, KEY_MENU)
-        draws = machine.trace("usb_screen_show_in_bands")
+        machine.run(until_ms=machine.milliseconds() + MENU_DRAWN_MS)
+        bands = self.watch_overview(machine)
         reads = machine.trace("hal_power_battery")
         self.assert_usb_charge_sampling(machine)
-        self.assertEqual([], draws)
-        self.assertTrue(reads)
-        self.assertTrue(all(b - a >= 990 for a, b in zip(reads, reads[1:])), reads)
+        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in bands), bands)
+        rounds = [b for a, b in zip([-1000] + reads, reads) if b - a >= 50]
+        self.assertGreater(len(rounds), 1)
+        self.assertTrue(all(b - a >= 990 for a, b in zip(rounds, rounds[1:])), reads)
         self.assertTrue(audio.running)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
@@ -530,6 +534,40 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
+
+    def test_usb_audio_brightness_previews_keeps_and_restores_while_streaming(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session, audio, host = self.dac_session(192000)
+        machine = session.machine
+        self.watch_overview(machine)
+        levels = []
+        machine.hook_symbol("hal_display_set_brightness",
+                            lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
+        for key in (KEY_MENU,) + (KEY_VOLUME_UP,) * DAC_MENU_BRIGHTNESS_ROW + (KEY_PLAY,):
+            self.press(machine, key)
+        player = levels[-1]
+        for key, level in ((KEY_VOLUME_UP, 3), (KEY_VOLUME_UP, 6), (KEY_VOLUME_UP, 10),
+                           (KEY_BACK, player), (KEY_PLAY, player), (KEY_VOLUME_UP, 3), (KEY_PLAY, 3)):
+            self.press(machine, key)
+            self.assertEqual(levels[-1], level)
+        self.press(machine, KEY_BACK)
+        self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+        self.assert_stream_clean(audio, host)
+        self.press(machine, KEY_BACK)
+        self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 1000)
+        self.assertEqual(levels[-1], player)
+        self.assert_dac_choices_saved(session, 1 << 6, 0)
+        self.assert_healthy(session)
+
+    def test_dac_charging_choices_drive_the_supply_and_survive_leaving(self):
+        def leave(machine):
+            self.press(machine, KEY_BACK)
+            self.hold_back(machine, LEAVE_HOLD_MS)
+            machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 500)
+
+        self.check_dac_charging_survives_leaving(leave)
 
     def test_usb_audio_header_catches_a_battery_change_made_as_the_session_starts(self):
         from unicorn.arm_const import UC_ARM_REG_LR
@@ -583,6 +621,7 @@ class PlayerImageTest(PlayerImageHarness):
         for key in (350, KEY_NEXT, KEY_PLAY, 500, 500):
             before_bands = len(bands)
             self.press(machine, key)
+            machine.run(until_ms=machine.milliseconds() + MENU_DRAWN_MS)
             if key == KEY_NEXT:
                 step_bands = bands[before_bands:]
                 self.assertGreater(len(step_bands), 0)
@@ -646,7 +685,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS + 250)
         self.assertTrue(self.backlight_lit(machine))
         self.press(machine, KEY_MENU)
-        for _ in range(DAC_MENU_VOLUME_ROW + 1):
+        for _ in range(DAC_MENU_SCREEN_OFF_ROW):
             self.press(machine, KEY_VOLUME_UP)
         self.press(machine, KEY_PLAY)
         self.press(machine, KEY_MENU)
@@ -971,7 +1010,8 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertTrue(self.font_reads(session, extra_spans), "the DAC fixture must load extra.font")
 
         for key in (KEY_BACK, KEY_BACK, KEY_BACK, KEY_BACK,
-                    KEY_MENU, KEY_PLAY, KEY_PLAY, KEY_PLAY, KEY_BACK):
+                    KEY_MENU, KEY_PLAY, KEY_VOLUME_UP, KEY_BACK,
+                    KEY_VOLUME_UP, KEY_PLAY, KEY_VOLUME_UP, KEY_PLAY, KEY_BACK):
             self.press(machine, key)
         live_extra = self.font_reads(session, extra_spans, stream_started)
         live_builtin = self.font_reads(session, self.builtin_font_spans(session), stream_started)
