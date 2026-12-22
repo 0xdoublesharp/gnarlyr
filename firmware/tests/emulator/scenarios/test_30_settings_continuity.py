@@ -271,7 +271,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.settle()
         self.assert_healthy(rig.session)
         for name, data in state:
-            self.assertEqual(data, self.read(rig.session, name))
+            self.assert_kept(rig.session, name, data)
 
     def open_backup_picker(self, rig):
         rig.press("previous")
