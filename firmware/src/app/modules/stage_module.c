@@ -1,5 +1,6 @@
 #include "artist_album.h"
 #include "browse_sections.h"
+#include "cover_tint.h"
 #include "modules/modules.h"
 #include "screens/cassette_now_playing.h"
 #include "screens/discman_now_playing.h"
@@ -35,15 +36,15 @@ static void bind(AppScreens *screens)
     meter_now_playing_reset();
 }
 
-const PlayingModuleEntry STAGE_MODULE_ENTRY = {.module =
-                                                   SCREEN_MODULE_ENTRY(SCREEN_MODULE_STAGE, bind),
-                                               .section = browse_sections_at,
-                                               .sections = browse_sections_range,
-                                               .now_playing_attach = attach,
-                                               .wire_boot = wire_boot_fade,
-                                               .only_album = artist_album_only,
-                                               .song_actions = browse_track_actions,
-                                               .genre_item = browse_genre_view_item,
-                                               .update_browse_rows = browse_update_rows,
-                                               .draw_browse_rows = browse_draw_rows,
-                                               .play_browse_item = browse_play_item};
+const PlayingModuleEntry STAGE_MODULE_ENTRY = {
+    .module = SCREEN_MODULE_TINTING_ENTRY(SCREEN_MODULE_STAGE, bind),
+    .section = browse_sections_at,
+    .sections = browse_sections_range,
+    .now_playing_attach = attach,
+    .wire_boot = wire_boot_fade,
+    .only_album = artist_album_only,
+    .song_actions = browse_track_actions,
+    .genre_item = browse_genre_view_item,
+    .update_browse_rows = browse_update_rows,
+    .draw_browse_rows = browse_draw_rows,
+    .play_browse_item = browse_play_item};

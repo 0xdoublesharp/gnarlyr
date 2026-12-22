@@ -453,6 +453,7 @@ STR_THEME_SUNSET = Захід сонця
 STR_THEME_SEA_GLASS = Морське скло
 STR_THEME_CLASSIC = Класика
 STR_THEME_INSTRUMENT = Інструмент
+STR_THEME_SLEEVE = Sleeve
 STR_CONTROLS = Керування
 STR_SETTINGS_SOUND = Звук
 STR_SETTINGS_PLAYBACK = Відтворення

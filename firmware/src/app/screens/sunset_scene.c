@@ -66,7 +66,9 @@ static void scene_finish(SunsetScene *scene, const Theme *theme)
         return;
     }
     scene->rays = 0;
-    scene->slats = theme->appearance == APPEARANCE_SUNSET ? 3 : 0;
+    scene->slats = theme->appearance == APPEARANCE_SUNSET   ? 3
+                   : theme->appearance == APPEARANCE_SLEEVE ? 2
+                                                            : 0;
     scene->floor_lines = theme->appearance == APPEARANCE_SEA_GLASS ? 7 : 4;
 }
 

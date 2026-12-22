@@ -9,7 +9,10 @@
 #include "ui/list_navigation.h"
 
 static const StringId BUILTINS[] = {STR_THEME_GRAPHITE,  STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
-                                    STR_THEME_SEA_GLASS, STR_THEME_CLASSIC,   STR_THEME_INSTRUMENT};
+                                    STR_THEME_SEA_GLASS, STR_THEME_CLASSIC,   STR_THEME_INSTRUMENT,
+                                    STR_THEME_SLEEVE};
+_Static_assert(sizeof BUILTINS / sizeof BUILTINS[0] == APPEARANCE_THEME_COUNT,
+               "every built-in theme has a name");
 
 static int count(const void *context)
 {

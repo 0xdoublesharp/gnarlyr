@@ -17,7 +17,7 @@ from identity import IDENTITY
 from . import emmc
 from .audio import AudioPath
 from .scan_profile import Profiler
-from .session import Session
+from .session import Session, home_shown
 
 KEYS = {"play": 250, "back": 500, "previous": 35, "next": 100}
 KEY_HOLD_MS = 150
@@ -131,7 +131,7 @@ def run_for(machine, milliseconds):
 def settle_home(session):
     machine = session.machine
     machine.answer_waits_for_key(4)
-    machine.run(until=lambda: len(machine.panel.lit_sweeps()) >= 2, until_ms=STEP_LIMIT_MS)
+    machine.run(until=home_shown(machine), until_ms=STEP_LIMIT_MS)
     run_for(machine, SETTLE_MS)
 
 

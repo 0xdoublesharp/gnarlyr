@@ -123,12 +123,32 @@ static const ThemeColors PALETTES[APPEARANCE_THEME_COUNT] = {
      .accent = COLOR_RGB(238, 170, 74),
      .accent_alt = COLOR_RGB(217, 183, 126),
      .backdrop_top = COLOR_RGB(16, 16, 16),
-     .backdrop_bottom = COLOR_RGB(16, 16, 16)}};
+     .backdrop_bottom = COLOR_RGB(16, 16, 16)},
+    {.background = COLOR_RGB(16, 12, 25),
+     .text = COLOR_RGB(244, 237, 222),
+     .text_secondary = COLOR_RGB(169, 160, 186),
+     .text_tertiary = COLOR_RGB(138, 129, 158),
+     .selection_background = COLOR_RGB(244, 237, 222),
+     .selection_top = COLOR_RGB(244, 237, 222),
+     .selection_shine = COLOR_RGB(190, 45, 85),
+     .selection_text = COLOR_RGB(20, 16, 31),
+     .header_background = COLOR_RGB(16, 12, 25),
+     .header_top = COLOR_RGB(16, 12, 25),
+     .header_text = COLOR_RGB(244, 237, 222),
+     .divider = COLOR_RGB(42, 37, 64),
+     .scrollbar_thumb = COLOR_RGB(134, 126, 158),
+     .danger = COLOR_RGB(255, 104, 96),
+     .success = COLOR_RGB(126, 220, 170),
+     .chevron = COLOR_RGB(138, 129, 158),
+     .accent = COLOR_RGB(255, 142, 149),
+     .accent_alt = COLOR_RGB(255, 210, 143),
+     .backdrop_top = COLOR_RGB(16, 12, 25),
+     .backdrop_bottom = COLOR_RGB(16, 12, 25)}};
 
 void default_theme_set_appearance(Theme *theme, AppearanceTheme appearance)
 {
     if ((unsigned)appearance >= APPEARANCE_THEME_COUNT) {
-        appearance = APPEARANCE_INSTRUMENT;
+        appearance = APPEARANCE_DEFAULT;
     }
     if (theme->appearance == appearance) {
         return;
@@ -136,6 +156,7 @@ void default_theme_set_appearance(Theme *theme, AppearanceTheme appearance)
     theme->colors = PALETTES[appearance];
     theme->horizon = false;
     theme->header_rule = appearance == APPEARANCE_NEON_NOIR || appearance == APPEARANCE_SUNSET;
+    theme->solid_selection = appearance == APPEARANCE_SLEEVE;
     theme->appearance = (uint8_t)appearance;
 }
 

@@ -84,7 +84,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
-        rig.press_many("next", 4)
+        rig.press("next")
         rig.press("play")
         saved = rig.session.fat().read(SELECTION)
         self.assertIsNotNone(saved)

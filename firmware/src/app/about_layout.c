@@ -153,8 +153,9 @@ static void draw_value(const ListView *list, Canvas *canvas, int index, Rect are
     Rect lines = {i18n_is_rtl() ? area.x + area.width - pad - width : area.x + pad,
                   area.y + theme->metrics.row_height + LIST_VIEW_DETAIL_LINE_GAP, width,
                   value_lines[index] * font_line_height(theme->fonts.small)};
-    label_draw_paragraph(canvas,
-                         (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+    bool selected = list_view_row_selected(list, index);
+    Color ink = theme_selected_ink(theme, selected, theme->colors.text_secondary);
+    label_draw_paragraph(canvas, (TextStyle){theme->fonts.small, ink, false},
                          (Label){lines, model->detail(model->context, index)});
 }
 

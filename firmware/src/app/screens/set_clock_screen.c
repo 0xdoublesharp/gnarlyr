@@ -139,9 +139,8 @@ static void value_text(SetClockScreen *editor)
     }
 }
 
-static void centered(Canvas *canvas, const Theme *theme, Rect row, const char *text)
+static void centered(Canvas *canvas, TextStyle style, Rect row, const char *text)
 {
-    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
     label_draw(canvas, style, (Label){label_centered_area(style.font, row, text), text});
 }
 
@@ -178,11 +177,13 @@ static void draw(void *context, Canvas *canvas)
     label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                        (Label){row, set_clock_screen_summary(editor->config.settings)});
     row.y += row_height;
-    centered(canvas, theme, row, i18n_text(FIELDS[editor->field]));
+    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
+    centered(canvas, style, row, i18n_text(FIELDS[editor->field]));
     row.y += row_height;
     value_text(editor);
     canvas_fill_rect(canvas, row, theme_selection_fill(theme));
-    centered(canvas, theme, row, editor->text);
+    style.color = theme_selected_ink(theme, true, style.color);
+    centered(canvas, style, row, editor->text);
     footer_hints_draw(canvas, theme, hint, footer);
 }
 

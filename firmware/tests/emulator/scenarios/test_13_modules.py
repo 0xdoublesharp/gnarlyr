@@ -34,6 +34,7 @@ from player_image_harness import (
 )
 
 START_MODULE = 15
+HOME_AFTER_FIRST_FRAME_MS = 2300
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -97,8 +98,8 @@ class PlayerImageTest(PlayerImageHarness):
         print("\n[module load after a rescan] " + watch.describe(loads[0]))
         restarted = session.reboot()
         again = ModuleWatch(restarted)
-        restarted.run_to_home_screen()
-        restarted.machine.run(until_ms=restarted.machine.milliseconds() + 1500)
+        self.assertEqual(restarted.run_to_first_frame(), "condition met")
+        restarted.machine.run(until_ms=restarted.machine.milliseconds() + HOME_AFTER_FIRST_FRAME_MS)
         self.open_settings(restarted.machine)
         cold = again.loads()
         self.assertEqual([(call["module"], call["loaded"]) for call in cold],

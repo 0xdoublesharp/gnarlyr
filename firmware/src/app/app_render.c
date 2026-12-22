@@ -7,6 +7,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "cover_tint.h"
 #include "debug_runner.h"
 #include "default_theme.h"
 #include "draw_profile.h"
@@ -216,6 +217,14 @@ static const Screen *shown_header_screen(const Screen *top)
     return app.leaving;
 }
 
+static void swap_header_tint(const Screen *top)
+{
+    const NowPlayingScreen *playing = &app.screens.now_playing;
+    if (shown_header_screen(top) == &playing->screen && playing->has_accent_cover) {
+        cover_tint_swap();
+    }
+}
+
 static const char *header_title_of(const Screen *screen)
 {
     if (screen->untitled_header) {
@@ -255,7 +264,9 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
         break;
     }
     if (!whole) {
+        swap_header_tint(arriving);
         header_draw(canvas, theme, header_title_of(shown_header_screen(arriving)));
+        swap_header_tint(arriving);
     }
 }
 
@@ -365,6 +376,7 @@ void app_draw_frame(void *context, Canvas *canvas)
     } else {
         screen->draw(screen->context, canvas);
     }
+    swap_header_tint(screen);
 #if BOARD_INPUT_HAS_WHEEL
     bool header = !screen->full_screen || app.header_over;
     if (screen->full_screen && header) {
@@ -382,6 +394,7 @@ void app_draw_frame(void *context, Canvas *canvas)
         }
 #endif
     }
+    swap_header_tint(screen);
     toast_draw(&state->toast, canvas, app_board_theme());
 #ifdef ECHO_DEBUG_LOOP
     if (state->options.show_frame_time) {

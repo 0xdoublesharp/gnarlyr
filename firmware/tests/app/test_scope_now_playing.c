@@ -106,9 +106,9 @@ static int mismatches(Canvas *canvas, Rect area)
 
 static Color phosphor_of(void)
 {
-    bool tinted = theme.appearance == APPEARANCE_NEON_NOIR ||
-                  theme.appearance == APPEARANCE_SUNSET ||
-                  theme.appearance == APPEARANCE_INSTRUMENT;
+    bool tinted =
+        theme.appearance == APPEARANCE_NEON_NOIR || theme.appearance == APPEARANCE_SUNSET ||
+        theme.appearance == APPEARANCE_INSTRUMENT || theme.appearance == APPEARANCE_SLEEVE;
     return tinted ? theme.colors.accent : COLOR_RGB(96, 255, 136);
 }
 

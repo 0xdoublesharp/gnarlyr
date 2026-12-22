@@ -429,7 +429,7 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     if (detail != NULL) {
         usb_screen_service(painter->scene);
         TextStyle style = {theme_is_portrait(theme) ? theme->fonts.small : theme->fonts.body,
-                           colors->text_secondary, false};
+                           theme_selected_ink(theme, selected, colors->text_secondary), false};
         int width = smaller_of(text_width(style.font, detail),
                                larger_of(0, text.width - theme->metrics.detail_gap));
         Rect box = {text.x + text.width - width, text.y, width, text.height};

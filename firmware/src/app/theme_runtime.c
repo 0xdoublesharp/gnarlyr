@@ -128,8 +128,8 @@ void theme_runtime_restore(ThemeRuntime *runtime)
     theme_runtime_close(runtime);
     runtime->previewing = false;
     static const uint8_t none[16] = {0};
-    runtime->shown_base = theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base
-                                                                         : APPEARANCE_INSTRUMENT;
+    runtime->shown_base =
+        theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base : APPEARANCE_DEFAULT;
     ThemeCatalog *catalog = theme_picker_catalog();
     for (int attempt = 0; attempt < THEME_DAMAGED_REMEMBERED; attempt++) {
         theme_catalog_scan(catalog);
@@ -148,7 +148,7 @@ void theme_runtime_restore(ThemeRuntime *runtime)
 void theme_runtime_boot(ThemeRuntime *runtime)
 {
     theme_runtime_close(runtime);
-    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_INSTRUMENT};
+    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_DEFAULT};
     theme_catalog_forget_damaged();
     load_selection(runtime);
     theme_runtime_restore(runtime);

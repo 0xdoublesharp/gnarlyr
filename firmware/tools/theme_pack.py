@@ -41,7 +41,7 @@ ROLES = ("background", "text", "text_secondary", "text_tertiary", "selection_bac
          "selection_top", "selection_shine", "selection_text", "header_background",
          "header_top", "header_text", "divider", "scrollbar_thumb", "danger", "success",
          "chevron", "accent", "accent_alt", "backdrop_top", "backdrop_bottom")
-BASES = ("graphite", "neon", "sunset", "glass", "classic", "instrument")
+BASES = ("graphite", "neon", "sunset", "glass", "classic", "instrument", "sleeve")
 CASSETTE_SHELL = 6
 CASSETTE_REEL_FRAMES = 12
 CASSETTE_SLOTS = range(CASSETTE_SHELL, CASSETTE_SHELL + 1 + 2 * CASSETTE_REEL_FRAMES)

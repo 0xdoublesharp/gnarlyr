@@ -74,12 +74,12 @@ static void a_saved_pack_survives_restart_and_a_damaged_or_missing_pack_falls_ba
     first[452] ^= 1;
     theme_runtime_boot(&runtime);
     CHECK(!runtime.active);
-    CHECK_EQUAL(APPEARANCE_INSTRUMENT, runtime.shown_base);
+    CHECK_EQUAL(APPEARANCE_DEFAULT, runtime.shown_base);
     sample(first, 1);
     fake_hal_fail_file_opens(FIRST_PATH);
     theme_runtime_boot(&runtime);
     CHECK(!runtime.active);
-    CHECK_EQUAL(APPEARANCE_INSTRUMENT, runtime.shown_base);
+    CHECK_EQUAL(APPEARANCE_DEFAULT, runtime.shown_base);
 }
 
 static void applying_a_pack_preserves_fonts_layout_and_all_palette_roles(void)
@@ -744,15 +744,18 @@ static void a_failed_load_preserves_the_previous_validated_pack(void)
     CHECK_EQUAL(1, runtime.pack.id[0]);
 }
 
-static void check_visible_swatches(ThemePicker *picker, Theme *theme)
+static int check_visible_swatches(ThemePicker *picker, Theme *theme)
 {
     static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT});
     picker->screen.draw(picker, &canvas);
     Theme sample = BOARD_THEME;
-    for (int i = 0; i < APPEARANCE_THEME_COUNT; i++) {
+    int top = picker->list.top;
+    int end = top + picker->list.visible_rows;
+    end = end < APPEARANCE_THEME_COUNT ? end : APPEARANCE_THEME_COUNT;
+    for (int i = top; i < end; i++) {
         default_theme_set_appearance(&sample, (AppearanceTheme)i);
-        int y = theme->metrics.header_height + theme->metrics.row_height * i +
+        int y = theme->metrics.header_height + theme->metrics.row_height * (i - top) +
                 theme->metrics.row_height / 2;
         int accent = 0;
         int alternate = 0;
@@ -764,6 +767,7 @@ static void check_visible_swatches(ThemePicker *picker, Theme *theme)
         CHECK(accent >= 8);
         CHECK(alternate >= 8);
     }
+    return end;
 }
 
 static void the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack(void)
@@ -784,8 +788,14 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     theme_picker_init(picker, &screens);
     picker->screen.enter(picker, 0);
     CHECK_EQUAL(APPEARANCE_SUNSET, picker->list.selected);
-    check_visible_swatches(picker, &theme);
+    CHECK_EQUAL(0, picker->list.top);
+    int seen = check_visible_swatches(picker, &theme);
+    CHECK(seen >= APPEARANCE_THEME_COUNT - 1);
     for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
+        if (at == APPEARANCE_THEME_COUNT - 1) {
+            CHECK(picker->list.top < seen);
+            CHECK_EQUAL(APPEARANCE_THEME_COUNT, check_visible_swatches(picker, &theme));
+        }
         picker->screen.handle_key(
             picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
     }

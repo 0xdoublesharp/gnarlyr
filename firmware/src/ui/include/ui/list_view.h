@@ -108,6 +108,15 @@ static inline bool list_view_keeps_one_line(const Theme *theme)
 void list_view_measure(ListView *view, int width);
 int list_view_chevron_width(const Theme *theme);
 
+static inline bool list_view_row_selected(const ListView *view, int index)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    return index == view->selected && !view->theme->back_selected;
+#else
+    return index == view->selected;
+#endif
+}
+
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area,
                         uint32_t now_ms);
 Rect list_view_row_area(const ListView *view, Rect area);

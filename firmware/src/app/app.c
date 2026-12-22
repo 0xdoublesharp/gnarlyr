@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "cover_tint.h"
 #include "debug_loop_internal.h"
 #include "debug_runner.h"
 #include "default_theme.h"
@@ -204,6 +205,19 @@ bool app_now_playing_owned(void)
     return loaded != NULL && loaded->magic == app.now_playing_magic;
 }
 
+static void follow_record_colors(void)
+{
+    if (app.theme.appearance != APPEARANCE_SLEEVE || cover_tint.record == app.covers.full_record ||
+        app.screens.home_art.unavailable || app_slide_running() || app_fade_running()) {
+        return;
+    }
+    const ScreenModuleEntry *entry =
+        screen_modules_use(&app.screens, screen_modules_playing(&app.screens));
+    if (entry != NULL) {
+        entry->art_update(&app.screens.home_art, app.now_ms);
+    }
+}
+
 static bool screen_ready(const Screen *screen)
 {
     if (screen == &app.screens.now_playing.screen) {
@@ -211,6 +225,7 @@ static bool screen_ready(const Screen *screen)
     }
     if (screen == &app.screens.home.screen) {
         screen_modules_prepare_home(&app.screens);
+        follow_record_colors();
     }
     ScreenModule module = screen_modules_of(&app.screens, screen);
     return module == SCREEN_MODULE_NONE || screen_modules_use(&app.screens, module) != NULL;

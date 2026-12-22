@@ -1,5 +1,5 @@
 set(ECHO_PANEL_SOURCE board/panel_${BOARD_PANEL_DRIVER}.c)
-set(ECHO_BLUETOOTH_SOURCE board/bluetooth.c)
+set(ECHO_BLUETOOTH_SOURCE board/bluetooth.c board/audio_bluetooth.c)
 if(BOARD_BLUETOOTH_MODULE_BYTES)
     set(ECHO_BLUETOOTH_SOURCE board/bluetooth_loader.c)
 endif()
@@ -418,6 +418,7 @@ if(CMAKE_CROSSCOMPILING)
         "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,echo_device>:-Os>")
     set_source_files_properties(
         board/audio.c
+        board/audio_bluetooth.c
         board/audio_dsp.c
         board/audio_effects.c
         board/audio_process.c
@@ -748,7 +749,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         endforeach()
     endif()
     if(module STREQUAL "stage")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
         target_compile_definitions(${module_target}_objects PRIVATE ECHO_STAGE_MODULE)
+    endif()
+    if(module STREQUAL "format")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
     endif()
     if(module STREQUAL "dsp")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)

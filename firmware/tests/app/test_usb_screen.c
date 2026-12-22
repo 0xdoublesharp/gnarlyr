@@ -1743,6 +1743,49 @@ static void dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout(void)
     }
 }
 
+static void draw_menu_with_row(const Theme *theme, UsbScene *scene, int row)
+{
+    usb_dac_menu_open(&menu, (UsbDacMenuConfig){.theme = theme}, 0);
+    for (int index = 0; index < row; index++) {
+        usb_dac_menu_key(&menu, KEY_VOLUME_UP, 0);
+    }
+    scene->menu = &menu.view;
+    Canvas canvas = canvas_for(theme);
+    text_spy_reset();
+    text_spy_sample_backgrounds(true);
+    usb_screen_draw(&canvas, theme, (HalBattery){.known = true, .percent = 64},
+                    (AppUsbStatus){.view = APP_USB_DAC, .scene = scene});
+    text_spy_sample_backgrounds(false);
+}
+
+static int readable_words_on(Color bar)
+{
+    int found = 0;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        for (int at = 0; at < entry->behind_count; at++) {
+            if (entry->behind[at] == bar) {
+                CHECK(contrast(entry->color, bar) >= 4.5);
+                found++;
+                break;
+            }
+        }
+    }
+    return found;
+}
+
+static void the_selected_dac_menu_row_is_readable_in_sleeve(void)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        Theme theme = theme_for(APPEARANCE_SLEEVE, orientation, TEXT_SIZE_MEDIUM);
+        UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
+        for (int row = 0; row < USB_DAC_ROW_COUNT; row++) {
+            draw_menu_with_row(&theme, &scene, row);
+            CHECK(readable_words_on(theme.colors.selection_background) >= 1);
+        }
+    }
+}
+
 static void dac_timeout_toggle_fits_each_layout(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
@@ -2845,6 +2888,7 @@ int main(void)
         TEST_CASE(dac_overview_shows_format_output_and_host),
         TEST_CASE(dac_volume_bar_shows_empty_partial_and_full_in_each_layout),
         TEST_CASE(dac_volume_menu_shows_the_scale_while_adjusting_in_each_layout),
+        TEST_CASE(the_selected_dac_menu_row_is_readable_in_sleeve),
         TEST_CASE(dac_timeout_toggle_fits_each_layout),
         TEST_CASE(dac_details_show_what_the_session_measured),
 #if USB_SCREEN_FOCUS

@@ -548,6 +548,8 @@ static void draw_row(const ListView *view, Canvas *canvas, Row *row, uint32_t no
     const ThemeColors *colors = &view->theme->colors;
     if (row->selected) {
         canvas_fill_rect(canvas, row->area, theme_selection_fill(view->theme));
+    }
+    if (row->selected && !view->theme->solid_selection) {
         int bar_x = i18n_is_rtl() ? row->area.x + row->area.width - FOCUS_BAR : row->area.x;
         canvas_fill_rect(canvas, (Rect){bar_x, row->area.y, FOCUS_BAR, row->area.height},
                          row_danger(row->role) ? colors->danger : colors->accent);
@@ -610,18 +612,30 @@ static Row row_at(const ListView *view, int index, Rect area)
     return (Row){.index = index,
                  .area = area,
                  .text = text,
-#if BOARD_INPUT_HAS_WHEEL
-                 .selected = index == view->selected && !view->theme->back_selected,
-#else
-                 .selected = index == view->selected,
-#endif
+                 .selected = list_view_row_selected(view, index),
                  .role = role};
+}
+
+static void ink_selection(ListView *view, Theme *inked)
+{
+    *inked = *view->theme;
+    ThemeColors *colors = &inked->colors;
+    colors->text_secondary = colors->selection_text;
+    colors->accent = colors->selection_shine;
+    colors->accent_alt = colors->selection_shine;
+    colors->danger = colors->selection_shine;
+    view->theme = inked;
 }
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area, uint32_t now_ms)
 {
     Row row = row_at(view, index, area);
-    draw_row(view, canvas, &row, now_ms);
+    ListView shown = *view;
+    Theme inked;
+    if (row.selected && view->theme->solid_selection) {
+        ink_selection(&shown, &inked);
+    }
+    draw_row(&shown, canvas, &row, now_ms);
 }
 
 static void draw_section(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms)

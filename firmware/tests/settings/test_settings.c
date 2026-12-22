@@ -687,7 +687,7 @@ static void a_theme_survives_saving_without_moving_existing_settings(void)
     bytes[27] = APPEARANCE_THEME_COUNT;
     rewrite_checksum(bytes);
     CHECK(settings_decode(bytes, sizeof bytes, &settings));
-    CHECK_EQUAL(APPEARANCE_INSTRUMENT, settings.appearance);
+    CHECK_EQUAL(APPEARANCE_DEFAULT, settings.appearance);
     CHECK_EQUAL(42, settings.volume);
 }
 
@@ -1629,7 +1629,7 @@ static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(
 
     Settings decoded;
     CHECK(settings_decode(base, sizeof base, &decoded));
-    CHECK_EQUAL(APPEARANCE_INSTRUMENT, decoded.appearance);
+    CHECK_EQUAL(APPEARANCE_DEFAULT, decoded.appearance);
     CHECK_EQUAL(ACCENT_BLUE, decoded.accent);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL, decoded.playback_speed);
     CHECK_EQUAL(DAC_FILTER_FAST_LOW_LATENCY, decoded.dac_filter);

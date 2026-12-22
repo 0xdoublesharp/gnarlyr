@@ -20,6 +20,23 @@ FRAME_LIMIT_MS = 20000
 LABEL_CALLS = ("label_draw", "label_draw_marquee", "label_draw_wrapped", "label_draw_paragraph")
 LABEL_TEXT_OFFSET = 12
 SLOT_BYTES = make_image.fw_end(make_image.FW_SIZE)
+HOME_AFTER_APP_START_MS = 3000
+
+
+def home_shown(machine):
+    """Home is up after a second whole frame, or once the running app has finished its start-up.
+
+    The player sends only the strips that changed, so Home need not repaint the whole panel when
+    it shares its background with the frame before it."""
+    steps = []
+    machine.hook_symbol("app_step", lambda: steps or steps.append(machine.milliseconds()), optional=True)
+
+    def shown():
+        lit = len(machine.panel.lit_sweeps())
+        ran = bool(steps) and machine.milliseconds() - steps[0] >= HOME_AFTER_APP_START_MS
+        return lit >= 2 or lit == 1 and ran
+
+    return shown
 
 
 class Clock:
@@ -236,8 +253,7 @@ class Session:
         return reason
 
     def run_to_home_screen(self):
-        return self.machine.run(until=lambda: len(self.panel.lit_sweeps()) >= 2,
-                                until_ms=FRAME_LIMIT_MS)
+        return self.machine.run(until=home_shown(self.machine), until_ms=FRAME_LIMIT_MS)
 
     def run_until_reset(self):
         return self.machine.run(until_ms=FRAME_LIMIT_MS)
