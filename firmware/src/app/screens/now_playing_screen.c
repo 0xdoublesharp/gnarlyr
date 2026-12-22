@@ -510,7 +510,7 @@ static bool cassette_full_view(const NowPlayingScreen *now_playing)
 
 int now_playing_title_lift(const Theme *theme)
 {
-    if (!theme_is_portrait(theme)) {
+    if (!theme_is_portrait(theme) || board_large_sleeve(theme)) {
         return 0;
     }
     const char *title = i18n_text(STR_NOW_PLAYING);
@@ -577,6 +577,13 @@ enum {
     LARGE_ROW_CHUNK = 4
 };
 
+#if BOARD_OPEN_REEL
+static Color mixed(Color a, Color b)
+{
+    return (Color)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
+}
+#endif
+
 static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
 {
     Rect visible = rect_intersection(canvas->clip, art);
@@ -587,9 +594,10 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
     Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
     int first = -LARGE_ROW_CHUNK;
     int end = visible.x + visible.width;
+    bool shrunk = art.width < COVER_LARGE_SIZE;
     for (int y = visible.y; y < visible.y + visible.height; y++) {
-        int source_y = (y - art.y) * COVER_LARGE_SIZE / HAL_DISPLAY_SHORT_SIDE;
-        if (source_y >= first + LARGE_ROW_CHUNK) {
+        int source_y = (y - art.y) * COVER_LARGE_SIZE / art.width;
+        if (source_y + shrunk >= first + LARGE_ROW_CHUNK) {
             first = source_y;
             int take = COVER_LARGE_SIZE - first;
             if (!covers_read_rows(&covers->covers, covers->full_record, (uint32_t)first,
@@ -602,7 +610,10 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
         Color *target = canvas->pixels + (y - canvas->bounds.y) * canvas->bounds.width + visible.x -
                         canvas->bounds.x;
         for (int x = visible.x; x < end; x++) {
-            *target++ = source[(x - art.x) * COVER_LARGE_SIZE / HAL_DISPLAY_SHORT_SIDE];
+            const Color *near = source + (x - art.x) * COVER_LARGE_SIZE / art.width;
+            *target++ = shrunk ? mixed(mixed(near[0], near[1]),
+                                       mixed(near[COVER_LARGE_SIZE], near[COVER_LARGE_SIZE + 1]))
+                               : *near;
         }
     }
 #else
@@ -639,7 +650,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
 {
     Image cover;
     const Theme *theme = now_playing->config.theme;
-    bool bleed = edge_to_edge(now_playing);
+    bool bleed = edge_to_edge(now_playing) || board_large_sleeve(theme);
     if (!bleed) {
         draw_frame(now_playing, canvas, art);
     }
@@ -648,7 +659,8 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
             const CoverCache *covers = now_playing->config.covers;
             if (covers != NULL && covers->available &&
                 covers->covers.full_size == COVER_LARGE_SIZE &&
-                art.width == HAL_DISPLAY_SHORT_SIDE && art.height == HAL_DISPLAY_SHORT_SIDE &&
+                (BOARD_OPEN_REEL ||
+                 (art.width == HAL_DISPLAY_SHORT_SIDE && art.height == HAL_DISPLAY_SHORT_SIDE)) &&
                 draw_large_cover(covers, canvas, art)) {
                 return;
             }
@@ -897,7 +909,7 @@ static Rect signal_area(ColumnFlow *flow, bool wraps)
     bool single = HAL_DISPLAY_SHORT_SIDE == 170 && !wraps;
     area.height = font_line_height(theme->fonts.small) * (single ? 1 : 2);
 #if BOARD_COMPACT_DISPLAY
-    if (!wraps) {
+    if (!wraps && !board_large_sleeve(theme)) {
         area.x = theme->metrics.padding;
         area.width = theme->metrics.screen_width - 2 * area.x;
     }
@@ -935,6 +947,11 @@ static void draw_cover_column(ColumnFlow *flow)
     const Theme *theme = screen->config.theme;
     TextStyle heading = {cover_heading(theme), theme->colors.text, false};
     const Font *artist = cover_artist(theme);
+    if (theme_is_portrait(theme)) {
+        flow_text(flow, heading, screen->title, 1);
+        flow_text(flow, (TextStyle){artist, cover_accent(screen, false), false}, screen->artist, 1);
+        return;
+    }
     const Font *small = theme->fonts.small;
     int names = font_line_height(artist) + font_line_height(small);
     Rect signal = signal_area(flow, signal_wraps(flow, heading.font, screen->title, names));
@@ -1048,7 +1065,8 @@ static void draw_column(const NowPlayingScreen *now_playing, Canvas *canvas, Rec
     }
     ColumnFlow flow = {now_playing, canvas, column};
     if ((!styled(now_playing) || staged(now_playing)) && !edge_to_edge(now_playing) &&
-        !theme_is_portrait(now_playing->config.theme)) {
+        (!theme_is_portrait(now_playing->config.theme) ||
+         (board_large_sleeve(now_playing->config.theme) && !styled(now_playing)))) {
         draw_cover_column(&flow);
         return;
     }
@@ -1372,7 +1390,7 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
         return;
     }
     unsigned flags = modes[0] == '\0' ? shortcut_flags(now_playing) : 0;
-    if (flags != 0) {
+    if (flags != 0 && !(BOARD_OPEN_REEL && merged)) {
         if (!BOARD_INPUT_HAS_WHEEL || now_playing->status.state == PLAYER_PAUSED ||
             staged(now_playing) ||
             !deadline_elapsed(now_playing->now_ms, now_playing->text_changed_ms,
@@ -1429,15 +1447,17 @@ static void draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
                            NowPlayingFrame frame, char *modes)
 {
     const Theme *theme = now_playing->config.theme;
-    if (theme_is_portrait(theme) && !(edge_to_edge(now_playing) && full_portrait(theme))) {
+    bool merged = frame.cue.y == frame.times.y;
+    if (theme_is_portrait(theme) && !merged &&
+        !(edge_to_edge(now_playing) && full_portrait(theme))) {
         int rule = edge_to_edge(now_playing) ? 6 : TRANSPORT_RULE;
         canvas_fill_rect(canvas,
                          (Rect){frame.progress.x, frame.progress.y - rule, frame.progress.width, 1},
                          theme->colors.divider);
     }
     draw_progress(now_playing, canvas, frame.progress);
-    bool merged = frame.cue.y == frame.times.y;
-    Rect gap = draw_times(now_playing, canvas, frame.times, merged);
+    Rect gap =
+        draw_times(now_playing, canvas, frame.times, merged && !(BOARD_OPEN_REEL && !modes[0]));
     if (merged) {
         frame.cue = gap;
     }

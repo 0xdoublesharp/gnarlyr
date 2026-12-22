@@ -4,14 +4,13 @@
 
 void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge)
 {
-    if (edge) {
+    if (edge && !BOARD_OPEN_REEL) {
         image_draw_cover_bicubic(canvas, cover, area);
         return;
     }
     Quad square = {area.x, area.width, area.y, area.height, area.y, area.height};
-    void (*draw_art)(Canvas *, Image, Quad) = !BOARD_COMPACT_DISPLAY && area.width > COVER_FULL_SIZE
-                                                  ? image_draw_quad_smooth
-                                                  : image_draw_quad;
+    bool smooth = (BOARD_OPEN_REEL || !BOARD_COMPACT_DISPLAY) && area.width > COVER_FULL_SIZE;
+    void (*draw_art)(Canvas *, Image, Quad) = smooth ? image_draw_quad_smooth : image_draw_quad;
     draw_art(canvas, cover, square);
 }
 

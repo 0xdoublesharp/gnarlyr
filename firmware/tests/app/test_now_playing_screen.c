@@ -1639,11 +1639,8 @@ static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint3
     return true;
 }
 
-static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
+static void open_checked_cover(void)
 {
-    if (!BOARD_OPEN_REEL && (int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
-        return;
-    }
     uint32_t key = 0x12345678u;
     uint32_t record_at = COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE;
     memset(large_cover_file, 0, sizeof large_cover_file);
@@ -1673,6 +1670,14 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
     artwork_cache.full_album = 0;
     artwork_cache.full_record = record_at;
     artwork_cache.full_state = COVER_LOADED;
+}
+
+static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
+{
+    if (!BOARD_OPEN_REEL && (int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
+        return;
+    }
+    open_checked_cover();
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         if (BOARD_OPEN_REEL && !orientation_is_portrait((Orientation)orientation)) {
             continue;
@@ -1708,6 +1713,52 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
                 }
             }
         }
+    }
+    artwork_cache.available = false;
+}
+
+static void sleeve_view(Orientation orientation, TextSize size)
+{
+    start_passive_view();
+    default_theme_set_appearance(&playback_theme, APPEARANCE_SLEEVE);
+    default_theme_set_text_size(&playback_theme, size);
+    default_theme_set_orientation(&playback_theme, orientation);
+    now_playing_screen_attach(&playback_view);
+    playback_view.config.covers = &artwork_cache;
+    playback_view.has_text = true;
+    playback_view.status.place = (PlayQueuePlace){3, 14};
+    strcpy(playback_view.title, "Night Transmission");
+    strcpy(playback_view.artist, "The Reviewers");
+    strcpy(playback_view.album, "Signal To Noise");
+}
+
+static void sleeve_shows_the_stored_cover_at_full_size(void)
+{
+    if (!BOARD_OPEN_REEL) {
+        return;
+    }
+    open_checked_cover();
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        bool portrait = layout < TEXT_SIZE_COUNT;
+        sleeve_view(portrait ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE,
+                    (TextSize)(layout % TEXT_SIZE_COUNT));
+        text_spy_reset();
+        draw_passive_view(1000, 9000);
+        Rect art = now_playing_screen_frame(&playback_view, false).art;
+        CHECK_EQUAL(portrait ? COVER_LARGE_SIZE : 148, art.width);
+        CHECK(drew_text("Night"));
+        CHECK(drew_text("The Reviewers"));
+        CHECK(drew_text("3 of 14"));
+        if (portrait) {
+            CHECK_EQUAL(COLOR_RGB(255, 0, 0),
+                        playback_pixels[(art.y + 100) * HAL_DISPLAY_SHORT_SIDE + art.x + 100]);
+            CHECK_EQUAL(COLOR_RGB(0, 0, 255),
+                        playback_pixels[(art.y + 221) * HAL_DISPLAY_SHORT_SIDE + art.x + 220]);
+        }
+        Canvas canvas =
+            canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
+                                                playback_theme.metrics.screen_height});
+        screen_snapshot_write(&canvas, "sleeve", layout);
     }
     artwork_cache.available = false;
 }
@@ -1750,6 +1801,7 @@ int main(void)
 #endif
         TEST_CASE(a_band_frame_leaves_exactly_the_pixels_of_a_full_frame),
         TEST_CASE(cover_full_renders_native_222_detail_in_portrait_and_landscape),
+        TEST_CASE(sleeve_shows_the_stored_cover_at_full_size),
         TEST_CASE(a_paused_resume_shows_its_planned_start_in_every_layout),
         TEST_CASE(now_playing_keeps_the_status_band_on_its_header_palette),
         TEST_CASE(classic_status_icons_keep_their_header_background),

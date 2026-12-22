@@ -126,6 +126,18 @@ NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, in
                      width, 3};
     Rect times = {padding, progress.y + 8, width, 20};
     Rect cue = short_screen ? times : (Rect){padding, high - cue_height, width, cue_height};
+    if (portrait && !stage && board_large_sleeve(theme)) {
+        int art = theme->metrics.header_height;
+        int text = art + COVER_LARGE_SIZE;
+        times.y = high - times.height;
+        progress.y = times.y - 3;
+        return (NowPlayingFrame){
+            {(wide - COVER_LARGE_SIZE) / 2, art, COVER_LARGE_SIZE, COVER_LARGE_SIZE},
+            {padding, text, width, progress.y - text},
+            progress,
+            times,
+            times};
+    }
     if (portrait) {
         static const int sizes[TEXT_SIZE_COUNT] = {102, 96, 82};
         int size = sizes[board_text_size(theme)] - lift + (TALL_COMPACT_COVER && !stage ? 10 : 0);
@@ -136,7 +148,10 @@ NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, in
             art, {padding, column, width, progress.y - padding - column}, progress, times, cue};
     }
     int avail = progress.y - top - (short_screen ? 6 : padding);
-    int limit = stage ? (short_screen ? 84 : COVER_FULL_SIZE) : TALL_COMPACT_COVER ? 104 : 80;
+    int limit = stage                       ? (short_screen ? 84 : COVER_FULL_SIZE)
+                : board_large_sleeve(theme) ? 148
+                : TALL_COMPACT_COVER        ? 104
+                                            : 80;
     int size = avail > limit ? limit : avail;
     Rect art = {padding + (stage ? 0 : 3), top, stage ? 116 : size, size};
     int column = art.x + art.width + padding;

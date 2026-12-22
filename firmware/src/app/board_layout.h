@@ -45,6 +45,11 @@ typedef struct BoardCoverLayout {
 extern const BoardLayout BOARD_LAYOUT;
 extern const BoardCoverLayout BOARD_COVER_LAYOUT;
 
+static inline bool board_large_sleeve(const Theme *theme)
+{
+    return BOARD_OPEN_REEL && theme->appearance == APPEARANCE_SLEEVE;
+}
+
 int board_text_size(const Theme *theme);
 NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift);
 NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, int lift,
