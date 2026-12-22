@@ -675,11 +675,17 @@ class UsbCore(RegisterFile):
     RESET_RX = 0x93
     RESET_NPTX = 0x00800093
     QUEUE_ENTRIES = 2
+    DSTS = 0x808
+    FRAME_MASK = 0x3FFF
+    FRAME_SHIFT = 8
+    MICROFRAME_US = 125
+    FRAME_US = 1000
 
     def __init__(self, machine):
         super().__init__()
         self.machine = machine
         self.interrupts = 0
+        self.frame = 0
         self.fifo_faults = []
         self.host = None
         self.reset_fifo_sizes()
@@ -687,6 +693,13 @@ class UsbCore(RegisterFile):
     def reset_fifo_sizes(self):
         self.regs[self.GRXFSIZ] = self.RESET_RX
         self.regs[self.GNPTXFSIZ] = self.RESET_NPTX
+
+    def frame_bits(self, live, high_speed):
+        """DSTS bits 8 to 21: the last start-of-frame number the host sent."""
+        if live and self.machine.host_answers() and not self.regs.get(DCTL, 0) & DCTL_SOFT_DISCONNECT:
+            period_us = self.MICROFRAME_US if high_speed else self.FRAME_US
+            self.frame = int(self.machine.microseconds() // period_us) & self.FRAME_MASK
+        return self.frame << self.FRAME_SHIFT
 
     def check_fifo_ram(self, offset):
         ends = [self.regs.get(self.GRXFSIZ, 0) & 0xFFFF]
@@ -713,6 +726,8 @@ class UsbCore(RegisterFile):
             return self.HARDWARE_4
         if offset == self.GNPTXSTS:
             return self.QUEUE_ENTRIES << 16 | self.regs.get(self.GNPTXFSIZ, 0) >> 16
+        if offset == self.DSTS:
+            return self.frame_bits(True, high_speed=True)
         if offset == GINTSTS:
             return self.interrupts | (self.host.interrupts() if self.host is not None else 0)
         if offset == GRSTCTL:

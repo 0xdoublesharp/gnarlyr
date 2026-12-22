@@ -89,6 +89,7 @@ class StorageHost:
         self.unflushed_fifo_uses = 0
         self.unflushed_tx_disables = 0
         self.silent = False
+        self.stalled = False
 
     def observe_core_write(self, offset, value):
         if offset in (0x024, 0x028, 0x104, 0x108):
@@ -173,7 +174,7 @@ class StorageHost:
 
     def deliver(self):
         self.drain_tx()
-        if self.silent or self.out_due_us is None or self.machine.microseconds() < self.out_due_us:
+        if self.silent or self.stalled or self.out_due_us is None or self.machine.microseconds() < self.out_due_us:
             return
         endpoint = self.outputs[BULK]
         data = self.out_queue.popleft()
@@ -192,7 +193,7 @@ class StorageHost:
         if endpoint.control & (EP_STALL | EP_NAK_STATUS):
             return
         now = self.machine.microseconds()
-        while not self.silent and self.tx and self.tx[0][0] <= now:
+        while not (self.silent or self.stalled) and self.tx and self.tx[0][0] <= now:
             when, data = self.tx.popleft()
             self.in_bytes += data
             self.events.append((when, "in", len(data)))
@@ -239,7 +240,9 @@ class StorageHost:
             self.deliver()
             return self.pop()
         if offset == DSTS:
-            return 0 if self.packet == SECTOR else DSTS_FULL_SPEED
+            high_speed = self.packet == SECTOR
+            frame = self.machine.usb.frame_bits(not self.silent, high_speed)
+            return frame | (0 if high_speed else DSTS_FULL_SPEED)
         if offset == DAINT:
             self.drain_tx()
             outs = sum(1 << (16 + n) for n, e in self.outputs.items() if e.events)
