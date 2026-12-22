@@ -16,6 +16,7 @@
 #include "screen_modules.h"
 #include "screen_snapshot.h"
 #include "screens/charge_screen.h"
+#include "screens/usb_dac_looks.h"
 #include "screens/usb_dac_menu.h"
 #include "screens/usb_scene.h"
 #include "screens/usb_screen_parts.h"
@@ -321,7 +322,6 @@ static void layout_holds_together(const Theme *theme, AppUsbStatus status)
     rect_fits(layout.art, theme);
     rect_fits(layout.figure, theme);
     CHECK(rect_is_empty(rect_intersection(layout.figure, layout.state)));
-    rect_fits(layout.meter, theme);
     rect_fits(layout.state, theme);
     rect_fits(layout.lines, theme);
     rect_fits(layout.detail, theme);
@@ -332,9 +332,12 @@ static void layout_holds_together(const Theme *theme, AppUsbStatus status)
         CHECK(apart(layout.lines, layout.detail));
         return;
     }
+    if (status.view == APP_USB_DAC) {
+        CHECK(layout.header.y + layout.header.height <= layout.detail.y);
+        return;
+    }
     CHECK(layout.art.width >= WIRE_MOTION_MIN_SIDE);
     CHECK(apart(layout.art, layout.state));
-    CHECK(apart(layout.meter, layout.state));
     CHECK(apart(layout.art, layout.lines));
     CHECK(apart(layout.state, layout.detail));
     CHECK(apart(layout.lines, layout.detail));
@@ -383,9 +386,8 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
         CHECK(!saw_start(i18n_text(STR_USB_EJECT_FIRST)));
     }
     if (variant->scene.state == USB_SCENE_DAC_PLAYING && variant->scene.menu == NULL && overview) {
-        CHECK(saw(i18n_text(STR_PLAYING)));
-        CHECK(saw("44.1 kHz · 24-bit"));
-        CHECK(saw(i18n_text(STR_USB_DAC_HOST)));
+        CHECK(saw("24-bit · Playing"));
+        CHECK(saw(i18n_text(STR_VOLUME)));
     }
 }
 
@@ -712,24 +714,6 @@ static void storage_motion_redraws_only_the_cassette_square(void)
         draw_twice(&theme, status, &scene, turn_reels);
         CHECK(changed(&theme));
         CHECK(changes_stay_inside(&theme, usb_screen_layout(&theme, status).figure));
-    }
-}
-
-static void lower_levels(UsbScene *scene)
-{
-    scene->dac.level[0] = 20;
-    scene->dac.level[1] = 255;
-}
-
-static void the_level_meter_redraws_only_its_own_area(void)
-{
-    for (int orientation = 0; orientation < 2; orientation++) {
-        Theme theme = medium(orientation);
-        UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
-        AppUsbStatus status = {.view = APP_USB_DAC, .detail = NULL};
-        draw_twice(&theme, status, &scene, lower_levels);
-        CHECK(changed(&theme));
-        CHECK(changes_stay_inside(&theme, usb_screen_layout(&theme, status).meter));
     }
 }
 
@@ -1684,17 +1668,23 @@ static void dac_overview_shows_format_output_and_host(void)
     UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
     AppUsbStatus status = {.view = APP_USB_DAC, .detail = NULL};
     draw_text_of(&theme, status, &scene);
-    CHECK(saw("44.1 kHz · 24-bit"));
-    CHECK(saw("-12 dB"));
-    CHECK(saw(i18n_text(STR_JACK_35)));
+    CHECK(saw("kHz"));
+    CHECK(saw("24-bit · Playing"));
+    CHECK(saw("3.5 mm · Gain Low"));
     CHECK(saw("35/60"));
-    CHECK(saw("20 ms"));
     scene.dac.volume = 0;
     draw_text_of(&theme, status, &scene);
     CHECK(saw("0/60"));
     scene.dac.host_muted = true;
     draw_text_of(&theme, status, &scene);
-    CHECK(saw(i18n_text(STR_USB_DAC_MUTED_VALUE)));
+    CHECK(saw("24-bit · Muted"));
+}
+
+static UsbDacPlan plan_of(const Theme *theme, const UsbScene *scene)
+{
+    AppUsbStatus status = {.view = APP_USB_DAC, .scene = scene};
+    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    return usb_dac_plan(theme, &layout, scene);
 }
 
 static void dac_volume_bar_shows_empty_partial_and_full_in_each_layout(void)
@@ -1705,23 +1695,17 @@ static void dac_volume_bar_shows_empty_partial_and_full_in_each_layout(void)
             UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
             AppUsbStatus status =
                 with_page_hint(&theme, (AppUsbStatus){.view = APP_USB_DAC}, &scene);
-            UsbScreenLayout layout = usb_screen_layout(&theme, status);
-            Rect rows = usb_screen_dac_rows_area(&theme, &layout, &scene);
-            int y = rows.y + 3 * font_line_height(theme.fonts.small) / 2;
-            int gap = theme.metrics.padding / 2;
-            int left = rows.x + text_width(theme.fonts.small, i18n_text(STR_VOLUME)) + gap;
-            TextStyle figures = {theme.fonts.small, theme.colors.text, true};
-            int width = rows.x + rows.width - text_style_width(figures, "60/60") - gap - left;
-            CHECK(width > 0);
-            int near = left + width / 4;
-            int far = left + width * 3 / 4;
+            Rect volume = plan_of(&theme, &scene).volume;
+            int y = volume.y + volume.height - 3;
+            int near = volume.x + volume.width / 4;
+            int far = volume.x + volume.width * 3 / 4;
             Canvas canvas = canvas_for(&theme);
             static const uint8_t VOLUMES[] = {0, 35, HAL_AUDIO_VOLUME_MAX};
             for (size_t index = 0; index < sizeof VOLUMES / sizeof VOLUMES[0]; index++) {
                 scene.dac.volume = VOLUMES[index];
                 usb_screen_draw(&canvas, &theme, (HalBattery){0}, status);
-                CHECK_EQUAL(index > 0, canvas_pixel_at(&canvas, near, y) == theme.colors.success);
-                CHECK_EQUAL(index > 1, canvas_pixel_at(&canvas, far, y) == theme.colors.success);
+                CHECK_EQUAL(index > 0, canvas_pixel_at(&canvas, near, y) == theme.colors.text);
+                CHECK_EQUAL(index > 1, canvas_pixel_at(&canvas, far, y) == theme.colors.text);
                 screen_snapshot_write(&canvas, "dac-volume",
                                       orientation * 100 + size * 10 + (int)index);
             }
@@ -1879,90 +1863,52 @@ static void check_rect(Rect expected, Rect actual)
     CHECK_EQUAL(expected.height, actual.height);
 }
 
-static void meter_deltas_cover_only_the_segments_that_change(void)
+static void bar_changes_cover_only_the_segments_that_change(void)
 {
     Theme theme = medium(ORIENTATION_LANDSCAPE);
-    const Font *font = theme.fonts.small;
-    int left = text_width(font, i18n_text(STR_USB_DAC_LEFT));
-    int right = text_width(font, i18n_text(STR_USB_DAC_RIGHT));
-    int gap = theme.metrics.padding / 2;
-    int lead = (left > right ? left : right) + gap;
-    UsbScreenLayout layout = {.meter = {25, 40, lead + 63, 30 + gap}};
-    Rect right_bar = usb_screen_meter_bar(&theme, &layout, 1);
-    Rect expected = {right_bar.x + lead + 8, right_bar.y, 10, 15};
-    check_rect(expected, usb_screen_meter_change(&theme, &layout, (UsbMeterDelta){1, 26, 77}));
-    check_rect(expected, usb_screen_meter_change(&theme, &layout, (UsbMeterDelta){1, 77, 26}));
-    check_rect((Rect){0}, usb_screen_meter_change(&theme, &layout, (UsbMeterDelta){0, 0, 25}));
-    layout.meter.width = lead + 5;
-    check_rect((Rect){0}, usb_screen_meter_change(&theme, &layout, (UsbMeterDelta){0, 0, 255}));
+    Rect row = {25, 40, 160, 15};
+    UsbDacStrip strip = usb_dac_bar_strip(&theme, row);
+    CHECK(strip.count > 10);
+    CHECK_EQUAL(row.x + row.width,
+                strip.cell.x + (strip.count - 1) * strip.pitch + strip.cell.width);
+    Rect all = {strip.cell.x, row.y, row.x + row.width - strip.cell.x, row.height};
+    check_rect(all, usb_dac_strip_change(&strip, 0, UINT8_MAX));
+    check_rect(all, usb_dac_strip_change(&strip, UINT8_MAX, 0));
+    check_rect((Rect){0}, usb_dac_strip_change(&strip, 0, 1));
+    Rect upper = usb_dac_strip_change(&strip, UINT8_MAX / 2, UINT8_MAX);
+    CHECK(upper.x > all.x && upper.width < all.width);
+    CHECK_EQUAL(all.x + all.width, upper.x + upper.width);
 }
 
-static void check_meter_redraw(const Theme *theme, AppUsbStatus status, UsbMeterDelta delta)
-{
-    UsbScreenLayout layout = usb_screen_layout(theme, status);
-    Rect dirty = usb_screen_meter_change(theme, &layout, delta);
-    CHECK(!rect_is_empty(dirty));
-    for (int row = 0; row < dirty.height; row++) {
-        Rect band = {dirty.x, dirty.y + row, dirty.width, 1};
-        int calls = draw_dac_band(theme, status, band);
-        CHECK(calls >= 5);
-        CHECK_EQUAL(0, text_spy_count());
-    }
-    memcpy(before, pixels, sizeof pixels);
-    draw_dac_band(theme, status,
-                  (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
-    CHECK(!changed(theme));
-}
-
-static void a_dirty_meter_redraw_matches_a_full_frame(void)
-{
-    for (int orientation = 0; orientation < 2; orientation++) {
-        Theme theme = medium(orientation);
-        UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
-        scene.high_speed = true;
-        scene.service = count_service;
-        AppUsbStatus status = {.view = APP_USB_DAC, .scene = &scene};
-        Rect full = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
-        draw_dac_band(&theme, status, full);
-        UsbMeterDelta rising = {0, scene.dac.level[0], 217};
-        scene.dac.level[rising.side] = rising.after;
-        check_meter_redraw(&theme, status, rising);
-        UsbMeterDelta falling = {1, scene.dac.level[1], 10};
-        scene.dac.level[falling.side] = falling.after;
-        check_meter_redraw(&theme, status, falling);
-    }
-}
-
-static void check_rows_redraw(const Theme *theme, UsbScene scene)
+static void check_facts_redraw(const Theme *theme, UsbScene scene)
 {
     AppUsbStatus status = with_page_hint(theme, (AppUsbStatus){.view = APP_USB_DAC}, &scene);
-    UsbScreenLayout layout = usb_screen_layout(theme, status);
     Rect full = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
-    Rect rows = usb_screen_dac_rows_area(theme, &layout, &scene);
-    CHECK_EQUAL(layout.lines.x, rows.x);
-    CHECK_EQUAL(layout.lines.width, rows.width);
-    CHECK_EQUAL(layout.lines.y + layout.lines.height, rows.y + rows.height);
-    int state =
-        BOARD_COMPACT_DISPLAY ? layout.state.height : font_line_height(theme->fonts.title) + 1;
-    CHECK(rows.y >= layout.state.y + state);
+    UsbDacPlan plan = plan_of(theme, &scene);
     draw_dac_band(theme, status, full);
-    scene.dac.volume = 71;
-    draw_dac_band(theme, status, rows);
-    CHECK(!saw(i18n_text(STR_PLAYING)));
+    scene.dac.volume = 19;
+    draw_dac_band(theme, status, usb_dac_fact_area(&plan, true));
+    CHECK(!saw("24-bit · Playing"));
+    memcpy(before, pixels, sizeof pixels);
+    draw_dac_band(theme, status, full);
+    CHECK(!changed(theme));
+    scene.dac.gain = 1;
+    scene.dac.rate = 192000;
+    draw_dac_band(theme, status, usb_dac_fact_area(&plan, false));
     memcpy(before, pixels, sizeof pixels);
     draw_dac_band(theme, status, full);
     CHECK(!changed(theme));
 }
 
-static void dac_rows_match_the_overview_in_each_layout(void)
+static void dac_facts_match_the_overview_in_each_layout(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             Theme theme = theme_for(APPEARANCE_GRAPHITE, orientation, size);
             UsbScene scene = dac_scene(USB_SCENE_DAC_PLAYING);
-            check_rows_redraw(&theme, scene);
+            check_facts_redraw(&theme, scene);
             scene.dac.bits = 0;
-            check_rows_redraw(&theme, scene);
+            check_facts_redraw(&theme, scene);
         }
     }
 }
@@ -1974,14 +1920,14 @@ static void a_dac_band_draws_the_state_only_when_visible(void)
     scene.high_speed = true;
     scene.service = count_service;
     AppUsbStatus status = {.view = APP_USB_DAC, .scene = &scene};
-    UsbScreenLayout layout = usb_screen_layout(&theme, status);
-    Rect column = usb_screen_column(&layout);
-    Rect bottom = {column.x, column.y + column.height - 1, column.width, 1};
-    draw_dac_band(&theme, status, bottom);
-    CHECK(!saw(i18n_text(STR_PLAYING)));
-    int y = layout.state.y + font_line_height(theme.fonts.title) / 2;
-    int calls = draw_dac_band(&theme, status, (Rect){column.x, y, column.width, 1});
-    CHECK(saw(i18n_text(STR_PLAYING)));
+    UsbDacPlan plan = plan_of(&theme, &scene);
+    Rect line = plan.volume;
+    draw_dac_band(&theme, status, (Rect){line.x, line.y + 2, line.width, 1});
+    CHECK(!saw("24-bit · Playing"));
+    line = plan.status;
+    int y = line.y + line.height / 2;
+    int calls = draw_dac_band(&theme, status, (Rect){line.x, y, line.width, 1});
+    CHECK(saw("24-bit · Playing"));
     CHECK(calls >= 8);
 }
 
@@ -1991,12 +1937,11 @@ static void a_compact_dac_prompt_redraws_both_lines(void)
     Theme theme = medium(ORIENTATION_PORTRAIT);
     UsbScene scene = dac_scene(USB_SCENE_DAC_CHOOSE);
     AppUsbStatus status = with_page_hint(&theme, (AppUsbStatus){.view = APP_USB_DAC}, &scene);
-    UsbScreenLayout layout = usb_screen_layout(&theme, status);
     Canvas canvas = canvas_for(&theme);
     draw_dac_band(&theme, status, canvas.bounds);
     memcpy(before, pixels, sizeof pixels);
-    Rect band = layout.state;
-    band.y += font_line_height(theme.fonts.small);
+    Rect band = plan_of(&theme, &scene).figures;
+    band.y += font_line_height(theme.fonts.title);
     canvas_fill_rect(&canvas, band, theme.colors.background);
     draw_dac_band(&theme, status, band);
     CHECK(!changed(&theme));
@@ -2497,21 +2442,14 @@ static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
     Canvas canvas = canvas_for(&theme);
     usb_screen_draw(&canvas, &theme, (HalBattery){.known = true, .percent = 64}, status);
 
-    UsbScreenLayout layout = usb_screen_layout(&theme, status);
-    Rect rows = usb_screen_dac_rows_area(&theme, &layout, &scene);
-    int line = font_line_height(theme.fonts.small);
-    int gap = theme.metrics.padding / 2;
-    for (int index = 1; index <= 2; index++) {
-        int row_y = rows.y + index * line;
-        int label_w =
-            text_width(theme.fonts.small, i18n_text(index == 1 ? STR_VOLUME : STR_USB_DAC_BUFFER));
-        Rect label_box = {rows.x, row_y, label_w, line};
-        int bar_x = rows.x + label_w + gap;
-        Rect bar_box = {bar_x, row_y, 24, line};
-        CHECK(area_has_color(&canvas, label_box, theme.colors.text_secondary));
-        CHECK(!area_has_color(&canvas, label_box, theme.colors.success));
-        CHECK(area_has_color(&canvas, bar_box, theme.colors.success));
-        CHECK(!area_has_color(&canvas, bar_box, theme.colors.text_secondary));
+    UsbDacPlan plan = plan_of(&theme, &scene);
+    for (int side = 0; side < USB_SCENE_CHANNELS; side++) {
+        Rect face = plan.faces[side];
+        UsbDacStrip strip = usb_dac_bar_strip(&theme, face);
+        Rect name = {face.x, face.y, strip.cell.x - face.x, face.height};
+        Rect bar = {strip.cell.x, face.y, face.x + face.width - strip.cell.x, face.height};
+        CHECK(area_has_color(&canvas, name, theme.colors.text_secondary));
+        CHECK(!area_has_color(&canvas, bar, theme.colors.text_secondary));
     }
 
     Theme menu_theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_LANDSCAPE, TEXT_SIZE_LARGE);
@@ -2521,7 +2459,7 @@ static void rtl_dac_rows_and_menu_keep_bars_and_scrollbar_clear_of_text(void)
     scene.hints = MENU_HINTS;
     scene.hint_count = 2;
     status = (AppUsbStatus){.view = APP_USB_DAC, .scene = &scene};
-    layout = usb_screen_layout(&menu_theme, status);
+    UsbScreenLayout layout = usb_screen_layout(&menu_theme, status);
     Rect row0 = usb_screen_dac_menu_row_area(&menu_theme, &layout, &menu.view, 0);
     int bar = menu_theme.metrics.scrollbar_width + menu_theme.metrics.scrollbar_inset;
     CHECK_EQUAL(bar, row0.x);
@@ -2846,9 +2784,8 @@ int main(void)
 #if BOARD_COMPACT_DISPLAY
         TEST_CASE(a_compact_dac_prompt_redraws_both_lines),
 #endif
-        TEST_CASE(meter_deltas_cover_only_the_segments_that_change),
-        TEST_CASE(a_dirty_meter_redraw_matches_a_full_frame),
-        TEST_CASE(dac_rows_match_the_overview_in_each_layout),
+        TEST_CASE(bar_changes_cover_only_the_segments_that_change),
+        TEST_CASE(dac_facts_match_the_overview_in_each_layout),
         TEST_CASE(every_usb_state_fits_every_theme_size_and_orientation),
         TEST_CASE(the_landscape_battery_level_sits_on_the_title_baseline),
         TEST_CASE(usb_power_views_hide_the_rail_level),
@@ -2864,7 +2801,6 @@ int main(void)
         TEST_CASE(partial_redraws_are_split_into_bounded_horizontal_bands),
         TEST_CASE(a_pack_closed_while_bands_draw_repaints_the_whole_screen_at_once),
         TEST_CASE(storage_motion_redraws_only_the_cassette_square),
-        TEST_CASE(the_level_meter_redraws_only_its_own_area),
         TEST_CASE(a_still_scene_does_not_follow_the_clock),
         TEST_CASE(rates_read_in_tenths_of_a_megabyte),
         TEST_CASE(the_overview_shows_the_rate_drives_and_their_free_space),
