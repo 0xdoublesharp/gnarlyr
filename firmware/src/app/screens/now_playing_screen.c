@@ -217,6 +217,8 @@ static void publish_place(NowPlayingScreen *now_playing)
 #endif
 }
 
+static bool styled(const NowPlayingScreen *now_playing);
+
 static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
 {
     now_playing->now_ms = now_ms;
@@ -237,6 +239,9 @@ static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
         now_playing->text_changed_ms = now_ms;
     }
     publish_place(now_playing);
+    if (styled(now_playing) && now_playing->config.cassette_draw == cassette_now_playing_draw) {
+        cassette_now_playing_measure(now_playing);
+    }
 }
 
 static void announce_skip(NowPlayingScreen *now_playing, bool next, PlayerStatus before,
@@ -309,8 +314,6 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
            now_playing_feedback_visible(feedback, now_playing->feedback_started_ms,
                                         now_playing->now_ms);
 }
-
-static bool styled(const NowPlayingScreen *now_playing);
 
 #if !defined(ECHO_STAGE_MODULE)
 static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
