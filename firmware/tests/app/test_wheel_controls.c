@@ -592,13 +592,14 @@ static void a_side_hold_skips_with_the_screen_off(void)
 
 static void volume_down_held_for_a_turn_never_skips(void)
 {
-    for (int late = 0; late < 2; late++) {
+    static const int passes[] = {2, 18, 60};
+    for (int late = 0; late < 3; late++) {
         play_a_song();
         hold(KEY_VOLUME_UP, 500);
         uint16_t second = app_player_status().track;
         int volume = fake_hal_audio_volume();
         fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
-        for (int pass = 0; pass < (late ? 18 : 2); pass++) {
+        for (int pass = 0; pass < passes[late]; pass++) {
             wait_ms(20);
         }
         fake_hal_queue_wheel(-1, CLICK_MS, now_ms);
@@ -668,6 +669,24 @@ static void lock_buttons(void)
     fake_hal_queue_transition(KEY_POWER, false, now_ms);
     fake_hal_queue_transition(KEY_PLAY, false, now_ms + 5);
     settle();
+}
+
+static void a_locked_side_hold_never_skips(void)
+{
+    for (int dark = 0; dark < 2; dark++) {
+        play_a_song();
+        lock_buttons();
+        CHECK(app.lock.locked);
+        if (dark) {
+            tap(KEY_POWER);
+        }
+        uint16_t track = app_player_status().track;
+        int volume = fake_hal_audio_volume();
+        hold(KEY_VOLUME_UP, 1500);
+        hold(KEY_VOLUME_DOWN, 1500);
+        CHECK_EQUAL(track, app_player_status().track);
+        CHECK_EQUAL(volume, fake_hal_audio_volume());
+    }
 }
 
 static void a_dark_or_locked_wheel_never_scrubs(void)
@@ -809,6 +828,7 @@ int main(void)
         TEST_CASE(a_side_hold_on_the_clock_screen_never_skips),
         TEST_CASE(side_holds_can_keep_changing_the_volume),
         TEST_CASE(song_actions_on_now_playing_skip_both_ways),
+        TEST_CASE(a_locked_side_hold_never_skips),
         TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
         TEST_CASE(leaving_now_playing_drops_a_scrub),
         TEST_CASE(wheel_and_double_click_choices_apply),

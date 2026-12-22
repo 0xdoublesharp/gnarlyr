@@ -12022,6 +12022,23 @@ static void the_wheel_lights_the_charge_screen_and_side_cw_opens_usb_mode(void)
     CHECK(title_is("USB mode"));
 }
 
+static void a_side_hold_on_the_charge_screen_never_skips(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    app.settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
+    app.settings.settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_DEFAULT;
+    uint16_t track = app_player_status().track;
+    app.charging = true;
+    app_use_screen_key_behaviors();
+    CHECK_EQUAL(0, app.keys.config.long_press_ms[KEY_VOLUME_UP]);
+    CHECK_EQUAL(0, app.keys.config.long_press_ms[KEY_VOLUME_DOWN]);
+    CHECK_EQUAL(track, app_player_status().track);
+    app.charging = false;
+    app_use_screen_key_behaviors();
+    CHECK(app.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
+}
+
 static void a_power_tap_after_a_power_chord_in_the_same_pass_still_taps(void)
 {
     start_app_with_library();
@@ -12927,6 +12944,7 @@ int main(void)
         TEST_CASE(a_detent_while_locked_leaves_a_power_tap_alone),
         TEST_CASE(power_and_wheel_in_menus_go_home_whatever_hold_back_opens),
         TEST_CASE(the_wheel_lights_the_charge_screen_and_side_cw_opens_usb_mode),
+        TEST_CASE(a_side_hold_on_the_charge_screen_never_skips),
         TEST_CASE(a_power_tap_after_a_power_chord_in_the_same_pass_still_taps),
         TEST_CASE(a_detent_during_a_released_play_and_power_combo_does_nothing),
         TEST_CASE(a_detent_before_a_center_tap_in_the_same_pass_opens_the_new_row),

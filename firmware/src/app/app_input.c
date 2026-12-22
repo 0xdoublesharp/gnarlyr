@@ -446,6 +446,7 @@ static bool seek_action(ButtonAction action)
 void app_use_screen_key_behaviors(void)
 {
     bool chords = chord_screen();
+    app.chord.allowed = !app.charging && chords;
     bool playback = !app.display_on || app_top_screen()->hold_volume_keys;
     const uint8_t *actions = app.settings.settings.button_actions;
     for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
@@ -458,13 +459,15 @@ void app_use_screen_key_behaviors(void)
         bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);
 #if BOARD_INPUT_HAS_WHEEL
-        bool skips = rocker && chords && playback && actions[tap + 1] == BUTTON_ACTION_DEFAULT;
+        bool skips =
+            rocker && app.chord.allowed && playback && actions[tap + 1] == BUTTON_ACTION_DEFAULT;
         app.keys.config.long_press_ms[key] = skips ? SIDE_HOLD_MS : 0;
         repeats |= skips;
         if (app.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
             key == rocker_key(KEY_VOLUME_DOWN,
                               rocker_volume_swapped_in(app.settings.settings.orientation))) {
-            behavior = KEY_BEHAVIOR_TAP_HOLD_REPEAT;
+            behavior = skips ? KEY_BEHAVIOR_HOLD_AT_RELEASE : KEY_BEHAVIOR_TAP_HOLD_REPEAT;
+            repeats &= !skips;
         }
 #endif
         key_tracker_set_behavior(&app.keys, key,
@@ -472,7 +475,6 @@ void app_use_screen_key_behaviors(void)
     }
     key_tracker_follow_behavior(&app.keys, KEY_PLAY);
     key_tracker_follow_behavior(&app.keys, KEY_MENU);
-    app.chord.allowed = !app.charging && chords;
 #if BOARD_INPUT_HAS_WHEEL
     drain_wheel();
 #endif
