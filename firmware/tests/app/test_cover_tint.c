@@ -178,6 +178,17 @@ static void colors_are_worked_out_once_for_each_cover(void)
     CHECK(!cover_tint.tinted);
 }
 
+static void a_cover_still_loading_is_not_settled_as_plain(void)
+{
+    Theme theme = sleeve();
+    cover_tint = (CoverTint){0};
+    cover_tint_update(cached(1, COVER_EMPTY, COLOR_RGB(0, 0, 0)), &theme, true);
+    CHECK_EQUAL(0, cover_tint.record);
+    cover_tint_update(cached(1, COVER_LOADED, COLOR_RGB(143, 42, 30)), &theme, false);
+    CHECK_EQUAL(1, cover_tint.record);
+    CHECK(cover_tint.tinted);
+}
+
 static void other_themes_and_packs_never_take_cover_colors(void)
 {
     for (int appearance = 0; appearance <= APPEARANCE_THEME_COUNT; appearance++) {
@@ -217,6 +228,7 @@ int main(void)
         TEST_CASE(pale_grey_and_nearly_plain_covers_keep_the_theme),
         TEST_CASE(a_busy_cover_keeps_the_theme),
         TEST_CASE(colors_are_worked_out_once_for_each_cover),
+        TEST_CASE(a_cover_still_loading_is_not_settled_as_plain),
         TEST_CASE(other_themes_and_packs_never_take_cover_colors),
         TEST_CASE(a_swap_lasts_only_until_the_next_one),
     };

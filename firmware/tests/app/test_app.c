@@ -3378,6 +3378,31 @@ static void sleeve_colors_now_playing_and_home_from_the_cover(void)
     CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
 }
 
+static void sleeve_meter_stages_keep_the_theme_and_only_home_is_tinted(void)
+{
+    static const NowPlayingStyle STYLES[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
+                                             NOW_PLAYING_CASSETTE};
+    for (int index = 0; index < 3; index++) {
+        start_app_with_library();
+        SettingsStore store;
+        settings_store_load(&store);
+        settings_set_now_playing_style(&store.settings, STYLES[index]);
+        CHECK(settings_store_save(&store));
+        restart_app();
+        wait_ms(SPLASH_MS);
+        play_first_album_track();
+        CHECK(title_is("Now Playing"));
+        wait_ms(SLIDE_DURATION_MS);
+        CHECK_EQUAL(sleeve_background(), header_probe());
+        CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
+        hold_back();
+        wait_ms(SLIDE_DURATION_MS);
+        CHECK(title_is("Home"));
+        CHECK(home_card_probe() != sleeve_background());
+        CHECK_EQUAL(sleeve_background(), header_probe());
+    }
+}
+
 static void other_themes_keep_their_own_ground_on_now_playing(void)
 {
     start_app_with_library();
@@ -12403,6 +12428,7 @@ int main(void)
         TEST_CASE(a_theme_chosen_in_the_picker_is_kept_over_the_settings_byte),
         TEST_CASE(unreadable_settings_start_in_sleeve),
         TEST_CASE(sleeve_colors_now_playing_and_home_from_the_cover),
+        TEST_CASE(sleeve_meter_stages_keep_the_theme_and_only_home_is_tinted),
         TEST_CASE(other_themes_keep_their_own_ground_on_now_playing),
         TEST_CASE(a_new_album_changes_every_sleeve_color_in_one_frame),
         TEST_CASE(home_takes_the_cover_colors_after_another_screen_was_loaded),

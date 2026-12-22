@@ -175,7 +175,7 @@ bool cover_tint_pick(const Image *cover, const ThemeColors *base, ThemeColors *t
 
 void cover_tint_update(const CoverCache *covers, const Theme *theme, bool reloaded)
 {
-    if (theme->appearance != APPEARANCE_SLEEVE ||
+    if (theme->appearance != APPEARANCE_SLEEVE || covers->full_state == COVER_EMPTY ||
         (!reloaded && cover_tint.record == covers->full_record)) {
         return;
     }

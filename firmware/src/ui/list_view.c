@@ -612,11 +612,7 @@ static Row row_at(const ListView *view, int index, Rect area)
     return (Row){.index = index,
                  .area = area,
                  .text = text,
-#if BOARD_INPUT_HAS_WHEEL
-                 .selected = index == view->selected && !view->theme->back_selected,
-#else
-                 .selected = index == view->selected,
-#endif
+                 .selected = list_view_row_selected(view, index),
                  .role = role};
 }
 

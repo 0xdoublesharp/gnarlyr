@@ -486,9 +486,11 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
                      under ? artist.y : row.y + (title.height - line) / 2, room, line};
         TextStyle badge_style = small;
         if (index == 0) {
-            badge_style.color = index == up_next->list.selected
-                                    ? color_between(theme->colors.accent, theme->colors.text, 1, 3)
-                                    : theme->colors.accent;
+            badge_style.color = theme->colors.accent;
+            if (index == up_next->list.selected) {
+                badge_style.color = theme_selected_ink(
+                    theme, true, color_between(theme->colors.accent, theme->colors.text, 1, 3));
+            }
         }
         label_draw(canvas, badge_style, (Label){area, badge});
     }
