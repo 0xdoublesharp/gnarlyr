@@ -121,6 +121,7 @@ KEY_PREVIOUS = 35
 KEY_NEXT = 100
 KEY_PLAY = 250
 KEY_BACK = 500
+WHEEL_LEAVE_KEY = 150
 KEY_HOLD_MS = 150
 USB_ANSWER_FILE_TRANSFER = 1
 KEY_MENU = 350
@@ -205,6 +206,11 @@ def expected_init(madctl):
         (0x21, ()), (0x2A, (0x00, 0x31, 0x01, 0x0E)), (0x2B, (0x00, 0x00, 0x01, 0xDF)),
         (0x2C, ()),
     ]
+
+
+def string_id(name):
+    segments = lang_pack.read_segments(lang_pack.read_catalogue())
+    return [entry for _, names in segments for entry in names].index(name)
 
 
 def english(name):
@@ -659,10 +665,15 @@ class PlayerImageHarness(unittest.TestCase):
 
     def staying_storage_session(self, quiet=True):
         from unicorn.arm_const import UC_ARM_REG_R0
+
+        from player_emulator.usb_storage_host import StorageHost
+
         session = self.session(vbus=True)
         machine = session.machine
         machine.host_stays = True
         machine.charge_pin_low = True
+        host = StorageHost(machine)
+        machine.usb.host = host
         machine.stub_symbol("msc_finished", lambda machine: 0)
         state = {"quiet": quiet}
         started = "usb_activity_start" if "usb_activity_start" in machine.overlays[0].symbols \
@@ -675,14 +686,24 @@ class PlayerImageHarness(unittest.TestCase):
         machine.hook_symbol("time_file_take", lambda: applied.append(machine.reg(UC_ARM_REG_R0)))
         removed = machine.trace("msc_remove_media") if started == "usb_activity_start" else []
         session.run_to_first_frame()
-        self.assertEqual(machine.run(until=lambda: started in machine.reached,
-                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        self.mount_drives(machine, host, lambda: started in machine.reached)
         machine.run(until_ms=machine.milliseconds() + 300)
         return session, machine, state, applied, removed
 
+    def mount_drives(self, machine, host, started):
+        from player_emulator.usb_storage_host import ScsiHost
+
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        host.enumerate()
+        self.assertEqual(machine.run(until=lambda: started() and host.configured(),
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        self.assertTrue(ScsiHost(machine, host).until_ready(0))
+
     def hold_back(self, machine, hold_ms):
         pressed = machine.milliseconds() + 20
-        machine.press_key(KEY_BACK, delay_ms=20, hold_ms=hold_ms)
+        key = WHEEL_LEAVE_KEY if machine.board.has_wheel else KEY_BACK
+        machine.press_key(key, delay_ms=20, hold_ms=hold_ms)
         return pressed
 
     def session_ended(self, machine):

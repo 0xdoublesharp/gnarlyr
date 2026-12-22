@@ -13,7 +13,8 @@ from player_emulator.devices import GRSTCTL, GRSTCTL_SOFT_RESET, UsbCore
 class StorageHostTest(unittest.TestCase):
     def connect(self, packet=512, rate=8):
         self.now = 0
-        machine = SimpleNamespace(microseconds=lambda: self.now)
+        self.answers = True
+        machine = SimpleNamespace(microseconds=lambda: self.now, host_answers=lambda: self.answers)
         self.core = machine.usb = UsbCore(machine)
         self.host = self.core.host = usb.StorageHost(machine, packet, rate)
 
@@ -25,6 +26,27 @@ class StorageHostTest(unittest.TestCase):
     def write_packet(self, payload):
         for word, in struct.iter_unpack("<I", payload + bytes(-len(payload) % 4)):
             self.core.write_word(0x2000, word)
+
+    def frame(self):
+        return self.core.read_word(usb.DSTS) >> UsbCore.FRAME_SHIFT & UsbCore.FRAME_MASK
+
+    def test_the_frame_number_follows_a_live_host_and_stops_with_it(self):
+        for packet, period_us in ((512, 125), (64, 1000)):
+            with self.subTest(packet=packet):
+                self.connect(packet=packet)
+                self.now = 5 * period_us
+                self.assertEqual(self.frame(), 5)
+                self.host.silent = True
+                self.now = 9 * period_us
+                self.assertEqual(self.frame(), 5)
+                self.host.silent = False
+                self.assertEqual(self.frame(), 9)
+                self.answers = False
+                self.now = 12 * period_us
+                self.assertEqual(self.frame(), 9)
+                self.answers = True
+                self.now = (UsbCore.FRAME_MASK + 3) * period_us
+                self.assertEqual(self.frame(), 2)
 
     def test_high_speed_in_only_completes_after_all_three_packets_cross_the_bus(self):
         self.connect()

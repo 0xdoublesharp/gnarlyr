@@ -111,6 +111,7 @@ _Static_assert(sizeof write_buffer == USB_SESSION_BUFFER_BYTES,
                "the session buffer size is shared");
 static UsbActivity activity;
 static UsbLeave leave;
+static UsbPresence presence;
 static UsbScene *const scene = &usb_session_screen.scene;
 static uint32_t refused_before;
 static uint32_t motion_ms;
@@ -285,18 +286,43 @@ static bool host_owes_answer(void)
            msc_write_wait(&msc, port->bulk_packet) != MSC_WAIT_CARD;
 }
 
-static void watch_link(uint32_t now)
+typedef struct SessionWatch {
+    UsbErrors shown;
+    HalBattery battery;
+    uint32_t refreshed;
+    uint32_t followed;
+    UsbLeaveState state;
+} SessionWatch;
+
+static bool write_at_risk(uint32_t now)
+{
+    bool pending = port->in_busy || msc.phase != MSC_PHASE_COMMAND;
+    return msc_write_open(&msc) ||
+           (msc_write_seen(&msc) && (pending || !usb_activity_quiet(&activity, now)));
+}
+
+static void reconnect(void)
+{
+    stalls.phase = (uint32_t)msc.phase + (port->in_busy ? STALL_REPLY_PENDING : 0);
+    usb_port_revive(&stalls);
+    change_speed(port->link.high_speed_allowed);
+    usb_fallback_start(&fallback, port->link.high_speed_allowed);
+}
+
+static void watch_link(SessionWatch *watch, uint32_t now)
 {
     UsbStallSigns signs = {.owed = host_owes_answer(),
                            .configured = port->configured,
                            .described = port->described,
                            .progress = msc.stats.commands + msc.transferred + msc.ring_in +
                                        msc.ring_out + (uint32_t)msc.phase};
-    if (usb_stall_due(&stall, signs, now)) {
-        stalls.phase = (uint32_t)msc.phase + (port->in_busy ? STALL_REPLY_PENDING : 0);
-        usb_port_revive(&stalls);
-        change_speed(port->link.high_speed_allowed);
-        usb_fallback_start(&fallback, port->link.high_speed_allowed);
+    if (!usb_stall_due(&stall, signs, now)) {
+        return;
+    }
+    if (watch->state == USB_LEAVE_SERVING) {
+        reconnect();
+    } else {
+        watch->state = usb_leave_lost(&leave, write_at_risk(now), now);
     }
 }
 
@@ -510,21 +536,27 @@ static void follow_keys(void)
     }
 }
 
+static UsbLeaveNow leave_signs(uint32_t now_ms)
+{
+    bool gone = usb_presence_follow(&presence, port->configured, usb_port_frame(), now_ms);
+    return (UsbLeaveNow){.now_ms = now_ms,
+                         .quiet = usb_activity_quiet(&activity, now_ms),
+                         .refused = msc.stats.writes_after_eject != refused_before,
+                         .mounted = msc_left_mounted(&msc) != 0,
+                         .gone = gone,
+                         .at_risk = write_at_risk(now_ms)};
+}
+
 static UsbLeaveState follow_leave(uint32_t now_ms)
 {
     follow_keys();
-    const MscStats *stats = &msc.stats;
-    usb_activity_follow(&activity, stats, now_ms);
-    UsbLeaveNow now = {.now_ms = now_ms,
-                       .quiet = usb_activity_quiet(&activity, now_ms),
-                       .refused = stats->writes_after_eject != refused_before,
-                       .mounted = msc_left_mounted(&msc) != 0};
+    usb_activity_follow(&activity, &msc.stats, now_ms);
     UsbLeaveState before = (UsbLeaveState)leave.state;
-    UsbLeaveState state = usb_leave_step(&leave, now);
+    UsbLeaveState state = usb_leave_step(&leave, leave_signs(now_ms));
     port->device.preview.eject_request = state == USB_LEAVE_WAITING ? leave.request : 0;
     if (before != USB_LEAVE_REMOVING && state == USB_LEAVE_REMOVING) {
         msc_remove_media(&msc);
-        refused_before = stats->writes_after_eject;
+        refused_before = msc.stats.writes_after_eject;
     }
     return state;
 }
@@ -769,14 +801,6 @@ static void sample_traffic(uint32_t now_ms)
     show_sample(changed, seconds != scene->link.seconds);
 }
 
-typedef struct SessionWatch {
-    UsbErrors shown;
-    HalBattery battery;
-    uint32_t refreshed;
-    uint32_t followed;
-    UsbLeaveState state;
-} SessionWatch;
-
 static bool follow_card(void)
 {
     if (msc.phase != MSC_PHASE_COMMAND) {
@@ -812,6 +836,9 @@ static void watch_session(SessionWatch *watch, uint32_t now)
 {
     bool card = follow_card();
     watch->state = follow_leave(now);
+    if (watch->state == USB_LEAVE_EJECTED || watch->state == USB_LEAVE_FORCED) {
+        return;
+    }
     if (card && host_silent()) {
         refresh_free_space(&msc.stats, now);
     }
@@ -865,6 +892,7 @@ static UsbSessionEnd serve(void)
 {
     uint32_t start = hal_clock_milliseconds();
     SessionWatch watch = {current_errors(), (HalBattery){0}, start, start, USB_LEAVE_SERVING};
+    presence = (UsbPresence){.seen_ms = start};
     show_battery(&watch.battery);
     uint32_t commands_seen = msc.stats.commands;
     while (usb_session_present(shared, &forced, msc.stats.commands)) {
@@ -881,8 +909,10 @@ static UsbSessionEnd serve(void)
         }
         usb_poll(port);
         board_display_service();
-        watch_speed(now);
-        watch_link(now);
+        if (watch.state == USB_LEAVE_SERVING) {
+            watch_speed(now);
+        }
+        watch_link(&watch, now);
         UsbSessionEnd end = ended(watch.state);
         const UsbPreview *preview = &port->device.preview;
         if (preview->token != 0 || preview->applied != preview->baseline) {
@@ -1025,8 +1055,9 @@ CORE_SEAM void usb_session_close_trial(UsbSessionEnd end)
 
 static bool left_early(UsbSessionEnd end)
 {
+    bool harmless = presence.gone && !msc_write_seen(&msc);
     return end == USB_SESSION_STOPPED ||
-           (end == USB_SESSION_UNPLUGGED && shared->last_session.left_mounted != 0);
+           (end == USB_SESSION_UNPLUGGED && shared->last_session.left_mounted != 0 && !harmless);
 }
 
 CORE_SEAM bool usb_storage_session(UsbShared *state)

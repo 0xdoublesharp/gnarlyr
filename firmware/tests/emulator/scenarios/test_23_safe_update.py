@@ -189,19 +189,22 @@ class PlayerImageTest(PlayerImageHarness):
     def test_holding_back_to_confirm_a_trial_leaves_usb_disconnected(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
+        from player_emulator.usb_storage_host import StorageHost
+
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer, vbus=True)
         machine = trial.machine
         ejected = False
         machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
         machine.stub_symbol("msc_finished", lambda machine: int(ejected))
         self.host_writes(machine)
         storage = machine.trace("usb_storage_session")
         started = machine.trace("usb_activity_start")
         modes = machine.trace("app_open_usb_modes")
         self.assertEqual(trial.run_to_first_frame(), "condition met")
-        self.assertEqual(machine.run(until=lambda: started,
-                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        self.mount_drives(machine, host, lambda: started)
         machine.run(until_ms=machine.milliseconds() + BRUSH_MS * 2)
         catalogue = lang_pack.read_segments(lang_pack.read_catalogue())
         strings = [entry for _, entries in catalogue for entry in entries]

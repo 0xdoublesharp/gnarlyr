@@ -64,6 +64,8 @@ typedef struct UsbPort {
     bool in_busy;
     bool yield_when_idle;
     uint16_t in_left;
+    uint32_t moved;
+    uint32_t moved_ms;
     bool setup_pending;
     bool setup_ready;
     HalUsbSetupTrace setups;
@@ -100,6 +102,7 @@ void usb_port_revive(HalUsbStall *stall);
 bool usb_wait_for_host(UsbPort *port, uint32_t timeout_ms);
 void usb_poll(UsbPort *port);
 void usb_poll_audio(UsbPort *port);
+uint16_t usb_port_frame(void);
 bool usb_reply_pending(const UsbPort *port);
 UsbWriteTiming *usb_port_write_timing(void);
 void usb_port_settle_timing(void);

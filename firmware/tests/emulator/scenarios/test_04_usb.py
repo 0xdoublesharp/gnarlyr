@@ -36,7 +36,7 @@ from player_image_harness import (
     KEY_PLAY,
     KEY_PREVIOUS,
     TRAFFIC_MEASURE_MS,
-    lang_pack,
+    string_id,
     settings_file,
 )
 from player_emulator.devices import PWM_DUTY, PWM_PERIOD
@@ -76,11 +76,6 @@ PREVIEW_SET = (0x21, 0x09, 0x0300, 1, 4)
 PREVIEW_BASELINE = 5
 PREVIEW_TOKEN = 27
 PREVIEW_TTL_MS = 5000
-
-
-def string_id(name):
-    segments = lang_pack.read_segments(lang_pack.read_catalogue())
-    return [entry for _, names in segments for entry in names].index(name)
 
 
 class ControlProbeHost(StorageHost):
@@ -759,7 +754,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 600),
                          "condition met", "Releasing Back should leave the eject attempt on screen")
         machine.run(until_ms=released + 3000)
-        self.assertIn(string_id("STR_USB_WAITING_HINT"), shown)
+        hint = "STR_HINT_RETURN" if self.board.has_wheel else "STR_USB_WAITING_HINT"
+        self.assertIn(string_id(hint), shown)
         self.assertNotIn(string_id("STR_USB_EJECT_FIRST"), shown)
         self.assertNotIn(connected, shown)
         self.assertEqual(removed, [])
@@ -783,6 +779,8 @@ class PlayerImageTest(PlayerImageHarness):
         machine.run(until_ms=requested + LEAVE_HOLD_MS + 300)
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
+        if self.board.has_wheel:
+            machine.at_ms(pressed + LEAVE_FORCE_HOLD_MS + 500, machine.press_neo_select)
         self.assertEqual(self.session_ended(machine), "condition met")
         self.assertEqual(removed, [])
         self.assertEqual(applied, [0])

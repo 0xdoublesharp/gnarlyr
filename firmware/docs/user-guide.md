@@ -138,10 +138,10 @@ Depeche Mode/Violator/
 2. Copy music to either drive.
 3. Disconnect safely in either way:
    - **On your computer:** Eject both drives (Finder or `diskutil eject`).
-   - **On the player:** Hold **Back** (or **Side Vol−** on DAP Neo) for ~1 second. Gnarlyr displays **Disconnecting…** while requesting a safe eject from Gnarlyr Companion on macOS (showing **Eject on computer** after 15 seconds if still mounted). Holding **Back** a second time for 3 seconds forces a disconnect (risking data loss).
+   - **On the player:** Hold **Back** (or **Side Vol−** on DAP Neo) for ~1 second. Gnarlyr displays **Disconnecting…** while requesting a safe eject from Gnarlyr Companion on macOS (showing **Eject on computer** after 15 seconds if still mounted). While it waits, or after **Eject on computer** appears, tap **Back** to keep using the drives, or hold it for 3 seconds to disconnect anyway (risking data loss). If the computer is asleep, gone or no longer answering, the first hold disconnects at once, and **Disconnected too soon** appears only if a copy may be incomplete.
 4. After ejecting, Gnarlyr runs **Checking for changes**. Unchanged tracks reuse cached tags, so adding albums is fast. Run **Settings → Library → Rescan library** if you edited tags without changing file size or timestamp.
 
-Unplugging before ejecting triggers **Unplugged too soon** and may lose recent writes.
+Unplugging before ejecting triggers **Unplugged too soon** and may lose recent writes. The message stays away when the computer had already gone and never wrote to the drives.
 
 **USB storage screen:** Displays real-time transfer rate (`MB/s`), read/write activity arrows, a 10-second activity graph, and free space plus status for each drive. The top bar shows the USB link speed (lightning icon for 480 Mbit/s High Speed; plain icon for 12 Mbit/s Full Speed; warning color on fallback). Press **Menu** to cycle detailed transfer, SCSI, and link statistics; tap **Back** to return to the overview.
 

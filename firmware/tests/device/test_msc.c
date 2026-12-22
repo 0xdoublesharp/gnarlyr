@@ -1022,6 +1022,37 @@ static bool write_proven(const Msc *msc, uint8_t lun)
     return msc_write_proven(&stats, lun);
 }
 
+static void a_session_that_only_reads_has_seen_no_write(void)
+{
+    Msc *msc = started();
+    uint8_t block[10];
+    read_10_block(block, 0x28, 0, 1);
+    send_command(msc, 512, true, 0, block, 10);
+    CHECK(!msc_write_open(msc));
+    msc_reset(msc);
+    CHECK(!msc_write_open(msc));
+    CHECK(!msc_write_seen(msc));
+}
+
+static void a_write_stays_open_until_a_later_write_finishes(void)
+{
+    Msc *msc = started();
+    static uint8_t bytes[512];
+    uint8_t block[10];
+    read_10_block(block, 0x2A, 0, 2);
+    send_command(msc, 1024, false, 0, block, 10);
+    CHECK(msc_write_open(msc));
+    CHECK(msc_write_seen(msc));
+    send_data(msc, bytes, 256);
+    msc_reset(msc);
+    CHECK(msc_write_open(msc));
+    msc_reset(msc);
+    CHECK(msc_write_open(msc));
+    write_sectors(msc, 0, 3, 0);
+    CHECK(!msc_write_open(msc));
+    CHECK(msc_write_seen(msc));
+}
+
 static void a_session_without_a_finished_write_proves_no_write_path(void)
 {
     Msc *msc = started();
@@ -1555,6 +1586,8 @@ int main(void)
         TEST_CASE(finished_commands_count_their_sectors_per_lun),
         TEST_CASE(a_failed_command_keeps_its_sense_and_moves_no_sectors),
         TEST_CASE(not_ready_answers_after_an_eject_are_not_errors),
+        TEST_CASE(a_session_that_only_reads_has_seen_no_write),
+        TEST_CASE(a_write_stays_open_until_a_later_write_finishes),
         TEST_CASE(a_session_without_a_finished_write_proves_no_write_path),
         TEST_CASE(a_finished_write_proves_the_write_path_of_its_lun_only),
         TEST_CASE(a_failed_write_disproves_the_write_path),

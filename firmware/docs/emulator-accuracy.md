@@ -104,6 +104,7 @@ Power off differs from stock on the Neo. At power off, stock Neo firmware (`0x30
 | Behaviour | Emulated | Evidence |
 |---|---|---|
 | Computer that waits for its user | The Mac host in `test_31_usb_fallback.py` sets the address, reads strings 1 to 3 and the full configuration descriptor, then leaves the player unconfigured | **Measured** with the macOS "Allow accessory" question |
+| Start-of-frame number (`DSTS` bits 8–21) | Counts 125 µs microframes at high speed and 1 ms frames at full speed while a computer is attached, and stops when it goes silent or away | USB timing. **Assumed** to stop within one frame on a real link |
 | Other hosts | Configure the player at once, with an idealised transfer rate | **Assumed**. Check speed, sleep and hubs with a real computer |
 
 ## Display
