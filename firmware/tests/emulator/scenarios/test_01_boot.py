@@ -99,6 +99,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         panel = session.panel
         self.assertEqual(len(panel.lit_sweeps()), 2)
+        self.assertEqual(panel.painted_pixels(), WIDTH * HEIGHT)
         self.assertGreater(panel.colors(), 8)
         self.assert_windows_inside_panel(panel)
         self.assert_only_the_user_volume_changed(session)

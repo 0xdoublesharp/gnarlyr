@@ -12,6 +12,7 @@ Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snows
 - Cover Flow in landscape shows one large cover on the left, smaller dimmed neighbours behind it, and the title, artist, position, and key hint in a column on the right. Long titles take a second line. The mirrored floor under the covers is gone.
 - Cover Flow in portrait has a new look: the chosen album fills most of the width, its neighbours sit smaller and dimmer behind it, and each cover grows and brightens as it reaches the centre. Albums scroll top to bottom; **Settings → Display & text → Cover Flow direction** switches to **Left to right** (`DSST` byte 61 bit 7). The setting is listed while the screen is in portrait.
 - Cover Flow loads artwork while you scroll. At a steady scroll every cover shows its own picture, and a fast scroll never shows an empty square. The screen also stops redrawing once it has settled.
+- When an update fails to start three times, the player now returns to the older firmware and restarts by itself. Before, it could stay on the failed update until the next time it was switched on.
 - Added **Landscape, flipped** to **Settings → Display & text → Orientation**, so every player can be used in all four directions.
 - Added a rotating 3D wireframe icosahedron animation on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens.
 - Fixed ECHO MINI **Cover (Full)** to fill the full `170 × 170` cover edge-to-edge in both landscape and portrait.
