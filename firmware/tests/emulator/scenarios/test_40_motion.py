@@ -24,6 +24,8 @@ FLING_MS = 2500
 COVER_FLOW_HOLD_MS = 1500
 COVER_FLOW_START_FRAMES = 3
 COVER_FLOW_STEPS = 12
+WAVE_RATE = 44100
+WAVE_SECONDS = 20
 COVER_FLOW_STEP_MS = 80
 COVER_FLOW_FRAME_MS = 33
 COVER_FLOW_ONE = 256
@@ -51,6 +53,12 @@ def cover_records(tracks):
     return cover_export.encode_records(records)
 
 
+def tone_wave():
+    pcm = struct.pack("<8h", 0, 0, 2828, 2828, 0, 0, -2828, -2828) * (WAVE_RATE * WAVE_SECONDS // 4)
+    return struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ", 16, 1, 2,
+                       WAVE_RATE, WAVE_RATE * 4, 4, 16, b"data", len(pcm)) + pcm
+
+
 def library_volume(count, version, covers=False):
     import echo_sync
     import library_index
@@ -72,6 +80,8 @@ def library_volume(count, version, covers=False):
     volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
     if covers:
         volume.add_file("covers.bin", cover_records(tracks), None, IDENTITY.data_directory)
+        volume.add_directory("Music")
+        volume.add_file("00000.wav", tone_wave(), None, "Music")
     return volume
 
 
@@ -373,6 +383,29 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, sum(frame["empty"] for frame in shown), result)
         self.assertEqual(0, shown[-1]["strange"], result)
         self.assertLessEqual(result["reads"], len(shown) + 1, result)
+        self.assert_healthy(rig.session)
+
+    def test_music_plays_without_a_gap_while_cover_flow_loads_covers(self):
+        rig, watch, covers = self.ready_cover_flow()
+        machine = rig.machine
+        rig.press_many("play", 2)
+        rig.run_for(1500)
+        rig.press_many("back", 2)
+        rig.settle(500)
+        start = machine.milliseconds()
+        for step in range(COVER_FLOW_STEPS):
+            machine.press_key(KEY_NEXT, delay_ms=20 + step * COVER_FLOW_STEP_MS, hold_ms=45)
+        rig.run_for(COVER_FLOW_STEPS * COVER_FLOW_STEP_MS + 500)
+        machine.press_key(KEY_NEXT, delay_ms=20, hold_ms=COVER_FLOW_HOLD_MS)
+        rig.run_for(COVER_FLOW_HOLD_MS + 1000)
+        shown = self.shown_covers(covers, start)
+        levels = [level for stamp, level in rig.audio.levels if stamp >= start]
+        self.report("cover flow music", {"levels": len(levels), "least": min(levels, default=None),
+                                         "rate": rig.audio.rate, "frames": len(shown)})
+        self.assertGreater(len(levels), 0)
+        self.assertEqual([], rig.audio.underruns(start))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(0, sum(frame["empty"] for frame in shown))
         self.assert_healthy(rig.session)
 
     def watch_library_reads(self, machine):
