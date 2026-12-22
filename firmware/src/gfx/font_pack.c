@@ -44,6 +44,8 @@ _Static_assert(offsetof(PackSlot, bitmap) == offsetof(PackSlot, glyph) + sizeof(
 typedef struct PackState {
     PackFace faces[FONT_PACK_FACES];
     uint8_t sector[FONT_PACK_SECTOR_BYTES];
+    uint16_t leaf_face;
+    uint16_t leaf;
     uint32_t used;
     uint32_t victim;
 } PackState;
@@ -131,6 +133,7 @@ void font_pack_forget(void)
     __builtin_memset(cache_index, 0, slot_count * (2 * sizeof(*cache_index) + sizeof(uint32_t)));
     size_t limit = held_limit(held_buckets());
     __builtin_memset(held_table(limit), 0, cache_bytes - limit);
+    state->leaf_face = 0;
     state->used = 0;
     state->victim = 0;
 }
@@ -166,6 +169,9 @@ void font_pack_detach_extra(void)
 {
     extra_source.reader.read = NULL;
     extra_source.language_count = 0;
+    if (state != NULL) {
+        state->leaf_face = 0;
+    }
 }
 
 bool font_pack_extra_attached(void)
@@ -233,6 +239,7 @@ static uint32_t data_offset(const PackFace *face)
 static uint8_t open_face(uint32_t index, PackFace *face)
 {
     const uint8_t *header = state->sector;
+    state->leaf_face = 0;
     if (!read_face(index, 0, state->sector, FONT_PACK_HEADER_BYTES)) {
         return face->state + 1;
     }
@@ -262,6 +269,7 @@ static PackFace *ready_face(uint32_t index)
 
 static bool read_sector(uint32_t index, const PackFace *face, uint32_t number)
 {
+    state->leaf_face = 0;
     return read_face(index, number * FONT_PACK_SECTOR_BYTES, state->sector,
                      FONT_PACK_SECTOR_BYTES) &&
            hash_update(face->seed, state->sector, FONT_PACK_SECTOR_CHECK) ==
@@ -297,9 +305,7 @@ static int32_t find_index_sector(uint32_t index, const PackFace *face, uint32_t 
         return -1;
     }
     if (!read_sector(index, face, 1u + (uint32_t)directory)) {
-        if (failed != NULL) {
-            *failed = true;
-        }
+        *failed = true;
         return -1;
     }
     uint32_t first = (uint32_t)directory * FONT_PACK_DIRECTORY_ENTRIES;
@@ -319,21 +325,46 @@ static uint32_t glyph_bytes(const uint8_t *entry)
     return ((uint32_t)entry[2] * entry[3] + 1) / 2;
 }
 
+static uint32_t leaf_entries(const PackFace *face)
+{
+    return smaller(FONT_PACK_ENTRIES_PER_SECTOR,
+                   face->count - state->leaf * FONT_PACK_ENTRIES_PER_SECTOR);
+}
+
+static bool leaf_covers(uint32_t index, const PackFace *face, uint32_t codepoint)
+{
+    if (state->leaf_face != index + 1) {
+        return false;
+    }
+    const uint8_t *last = state->sector + (leaf_entries(face) - 1) * FONT_PACK_ENTRY_BYTES;
+    return codepoint >= bytes_le16(state->sector) && codepoint <= bytes_le16(last);
+}
+
+static bool open_leaf(uint32_t index, const PackFace *face, uint32_t codepoint, bool *failed)
+{
+    if (leaf_covers(index, face, codepoint)) {
+        return true;
+    }
+    int32_t sector = find_index_sector(index, face, codepoint, failed);
+    if (sector < 0) {
+        return false;
+    }
+    if (!read_sector(index, face, 1u + face->roots + (uint32_t)sector)) {
+        *failed = true;
+        return false;
+    }
+    state->leaf_face = (uint16_t)(index + 1);
+    state->leaf = (uint16_t)sector;
+    return true;
+}
+
 static const uint8_t *find_entry(uint32_t index, const PackFace *face, uint32_t codepoint,
                                  bool *failed)
 {
-    int32_t sector = find_index_sector(index, face, codepoint, failed);
-    if (sector < 0) {
+    if (!open_leaf(index, face, codepoint, failed)) {
         return NULL;
     }
-    if (!read_sector(index, face, 1u + face->roots + (uint32_t)sector)) {
-        if (failed != NULL) {
-            *failed = true;
-        }
-        return NULL;
-    }
-    uint32_t first = (uint32_t)sector * FONT_PACK_ENTRIES_PER_SECTOR;
-    uint32_t count = smaller(FONT_PACK_ENTRIES_PER_SECTOR, face->count - first);
+    uint32_t count = leaf_entries(face);
     int32_t position = last_at_or_below(state->sector, count, FONT_PACK_ENTRY_BYTES, codepoint);
     if (position < 0) {
         return NULL;
