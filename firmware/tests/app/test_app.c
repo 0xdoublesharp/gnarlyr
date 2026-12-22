@@ -3558,11 +3558,7 @@ static void large_text_resizes_the_open_list_at_once_and_is_saved(void)
 {
     start_app_with_library();
     choose_text_size(TEXT_SIZE_LARGE);
-    const Theme *theme = expected_theme();
-    int value_under = BOARD_COMPACT_DISPLAY
-                          ? LIST_VIEW_DETAIL_LINE_GAP + font_line_height(theme->fonts.small)
-                          : 0;
-    CHECK_EQUAL(theme->metrics.row_height + value_under, highlighted_row_height());
+    CHECK_EQUAL(expected_theme()->metrics.row_height, highlighted_row_height());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(TEXT_SIZE_LARGE, settings.text_size);
@@ -3731,7 +3727,7 @@ static void in_portrait_the_volume_down_key_moves_down_the_list(void)
     choose_orientation(ORIENTATION_PORTRAIT);
     portrait_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void in_the_flipped_portrait_the_rocker_keeps_its_landscape_direction(void)
@@ -3767,7 +3763,7 @@ static void in_the_flipped_landscape_the_right_volume_key_still_moves_down_the_l
     tap(KEY_VOLUME_DOWN);
 #endif
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
 }
 
 static void in_the_flipped_landscape_the_right_volume_key_is_louder_on_now_playing(void)
@@ -3799,7 +3795,7 @@ static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
     now_ms += 10;
     step();
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void home_puts_the_album_art_above_the_menu_in_portrait(void)
@@ -3862,7 +3858,7 @@ static void portrait_cover_flow_runs_left_to_right_when_chosen(void)
     CHECK(!app_theme()->covers_across);
     portrait_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Cover Flow direction"));
+    CHECK(title_is("Cover Flow"));
     portrait_down(1);
     tap(KEY_PLAY);
     Settings settings;
@@ -4776,7 +4772,7 @@ static void both_chords_work_the_same_with_the_screen_off(void)
     uint8_t volume = fake_hal_audio_volume();
     chord_tap(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    CHECK(app_toast_text() == NULL);
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, app_toast_text() == NULL);
     fake_hal_audio_set_position(0);
     step();
     menu_chord_tap(KEY_VOLUME_UP);
@@ -4802,6 +4798,29 @@ static void the_play_chord_is_refused_while_locked(void)
     CHECK(toast_is(BOARD_INPUT_HAS_WHEEL ? "Hold Center+Power" : "Hold Play+Power"));
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     hold_play_and_power();
+}
+
+static void track_actions_on_now_playing_skip_to_the_next_song_and_back(void)
+{
+    play_on_now_playing();
+    const char *paths[] = {SHOOT_TO_THRILL_PATH, HELLS_BELLS_PATH};
+    const char *rows[] = {"Next track", "Previous track"};
+    for (int skip = 0; skip < 2; skip++) {
+        hold(KEY_PLAY);
+        CHECK(!title_is("Now Playing"));
+        const MenuItem *items = app.screens.browse.song_actions.menu.config.items;
+        int row = skip + BOARD_INPUT_HAS_WHEEL;
+        CHECK(strcmp(rows[skip], items[row].label) == 0);
+        wait_ms(3000);
+        for (int step_count = 0; step_count < row; step_count++) {
+            tap(KEY_VOLUME_UP);
+        }
+        tap(KEY_PLAY);
+        CHECK(title_is("Now Playing"));
+        CHECK(app_toast_text() != NULL);
+        CHECK(playing_path_is(paths[skip]));
+        settle();
+    }
 }
 
 static void holding_play_opens_track_actions_and_back_restores_volume_keys(void)
@@ -8393,7 +8412,7 @@ static void switch_style_in_quick_settings(StyleSwitches *switches, NowPlayingSt
         switches->on_style_row = true;
     }
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(
         (style_menu_index(style) - style_menu_index(switches->shown) + NOW_PLAYING_STYLE_COUNT) %
         NOW_PLAYING_STYLE_COUNT);
@@ -8509,7 +8528,7 @@ static void leaving_the_style_list_by_menu_or_hold_back_changes_nothing(void)
     tap(KEY_MENU);
     move_up(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(2);
     tap(KEY_MENU);
     wait_ms(300);
@@ -8520,7 +8539,7 @@ static void leaving_the_style_list_by_menu_or_hold_back_changes_nothing(void)
     CHECK(!saved_settings(&settings) || settings_now_playing_style(&settings) == NOW_PLAYING_COVER);
     tap(KEY_MENU);
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     move_down(2);
     hold_back();
     CHECK_EQUAL(1, app_screen_depth());
@@ -8785,7 +8804,7 @@ static void the_screen_transition_choice_saves_off(void)
 {
     start_app_with_library();
     open_setting(SETTINGS_SCREEN_TRANSITION_INDEX);
-    CHECK(title_is("Screen transition"));
+    CHECK(title_is("Transition"));
     move_down(SCREEN_TRANSITION_OFF);
     tap(KEY_PLAY);
     Settings settings;
@@ -12121,14 +12140,14 @@ static void wheel_backpressure_does_not_turn_a_mapped_side_button_tap_into_a_hol
     step();
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     for (int index = 0; index < 5; index++) {
-        fake_hal_queue_wheel(1, 150, pressed_at + 500 + (uint32_t)index);
+        fake_hal_queue_wheel(1, 150, pressed_at + 300 + (uint32_t)index);
     }
-    fake_hal_queue_transition(KEY_VOLUME_UP, false, pressed_at + 599);
-    now_ms = pressed_at + 601;
+    fake_hal_queue_transition(KEY_VOLUME_UP, false, pressed_at + 399);
+    now_ms = pressed_at + 401;
     step();
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     CHECK_EQUAL(track, app_player_status().track);
-    now_ms = pressed_at + 610;
+    now_ms = pressed_at + 410;
     step();
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK_EQUAL(track, app_player_status().track);
@@ -12602,6 +12621,7 @@ int main(void)
         TEST_CASE(volume_keys_alone_change_the_volume_without_skipping),
         TEST_CASE(both_chords_work_the_same_with_the_screen_off),
         TEST_CASE(the_play_chord_is_refused_while_locked),
+        TEST_CASE(track_actions_on_now_playing_skip_to_the_next_song_and_back),
         TEST_CASE(holding_play_opens_track_actions_and_back_restores_volume_keys),
         TEST_CASE(play_held_long_still_skips_once_for_each_volume_press),
         TEST_CASE(play_and_volume_together_do_not_skip_in_lists),

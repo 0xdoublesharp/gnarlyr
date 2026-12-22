@@ -46,7 +46,6 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
     SongActions *actions = &pool->song_actions;
     actions->track = track;
     actions->remove_favorite = false;
-    actions->now_ms = now_ms;
     StringBuilder title = string_builder_make(actions->title, sizeof actions->title);
     string_builder_append(&title, name);
     const bool offered[] = {true, pool->config.info != NULL, pool->config.tags != NULL,
@@ -70,7 +69,36 @@ Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *n
                          .theme = pool->config.theme};
     Screen *screen = menu_screen_init(&actions->menu, config);
     actions->menu.list.compact_portrait = true;
+    actions->menu.now_ms = now_ms;
     return screen;
+}
+
+static ScreenAction skip_song(const BrowsePool *pool, Key key)
+{
+    Screen *playing = pool->config.now_playing;
+    KeyEvent event = {.key = key, .chord = KEY_CHORD_PLAY};
+    (void)playing->handle_key(playing->context, event, pool->song_actions.menu.now_ms);
+    return screen_action_pop();
+}
+
+static ScreenAction next_song(void *context)
+{
+    return skip_song(context, KEY_VOLUME_UP);
+}
+
+static ScreenAction previous_song(void *context)
+{
+    return skip_song(context, KEY_VOLUME_DOWN);
+}
+
+void browse_offer_skipping(BrowsePool *pool)
+{
+    MenuItem *items = pool->song_actions.items;
+    items[0].label = i18n_text(STR_BUTTON_NEXT);
+    items[0].select = next_song;
+    items[1].label = i18n_text(STR_BUTTON_PREVIOUS);
+    items[1].select = previous_song;
+    items[1].icon = ICON_PREVIOUS;
 }
 
 #if BOARD_INPUT_HAS_WHEEL

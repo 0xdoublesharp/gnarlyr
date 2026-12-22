@@ -290,7 +290,9 @@ static void a_volume_chord_repeats_like_the_rocker(void)
     for (int dark = 0; dark < 2; dark++) {
         Settings settings = settings_defaults();
         start_with(settings);
-        if (dark) {
+        if (BOARD_INPUT_HAS_WHEEL) {
+            tap(KEY_BACK);
+        } else if (dark) {
             tap(KEY_POWER);
         }
         int volume = fake_hal_audio_volume();

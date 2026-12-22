@@ -64,6 +64,12 @@ static bool details_below(const ListView *view)
            view->model->detail_below && theme_is_portrait(view->theme);
 }
 
+static bool one_line_page(const ListView *view)
+{
+    return BOARD_DISPLAY_HEIGHT >= WIDE_PORTRAIT && view->model->detail_below &&
+           theme_is_portrait(view->theme);
+}
+
 static ListRowRole role_of(const ListView *view, int index)
 {
     return view->model->role != NULL ? view->model->role(view->model->context, index)
@@ -126,14 +132,14 @@ static int lines_needed(const ListView *view, int index, int room)
 void list_view_measure(ListView *view, int width)
 {
     const ThemeMetrics *metrics = &view->theme->metrics;
-    int count = item_count(view);
+    int count = view->model->wraps && !one_line_page(view) ? item_count(view) : 0;
     int padding = row_padding(view);
     int room = width - 2 * padding - icon_room(view, padding);
     if (count > view->visible_rows) {
         room -= metrics->scrollbar_width + metrics->scrollbar_inset;
     }
     view->lines = LIST_LINES_ONE;
-    for (int index = 0; view->model->wraps && !details_below(view) && index < count; index++) {
+    for (int index = 0; !details_below(view) && index < count; index++) {
         if (role_of(view, index) != LIST_ROW_SECTION) {
             int lines =
                 lines_needed(view, index, room - danger_inset(view->theme, role_of(view, index)));

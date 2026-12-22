@@ -87,7 +87,6 @@ typedef struct SongActions {
     MenuItem items[SONG_ACTION_COUNT];
     uint16_t track;
     bool remove_favorite;
-    uint32_t now_ms;
     char title[BROWSE_LABEL_CAPACITY];
 } SongActions;
 
@@ -128,6 +127,7 @@ Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);
 Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);
 void browse_offer_favorite_removal(BrowsePool *pool);
+void browse_offer_skipping(BrowsePool *pool);
 void browse_offer_leaving(BrowsePool *pool, Screen *below);
 Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *name);
 Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *name,

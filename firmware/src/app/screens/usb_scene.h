@@ -74,7 +74,17 @@ typedef struct UsbSceneLink {
     uint8_t sense_code;
 } UsbSceneLink;
 
+typedef enum UsbDacLook {
+    USB_DAC_LOOK_LEVELS,
+    USB_DAC_LOOK_VU,
+    USB_DAC_LOOK_SPECTRUM,
+    USB_DAC_LOOK_SCOPE,
+    USB_DAC_LOOK_QUIET,
+    USB_DAC_LOOK_COUNT
+} UsbDacLook;
+
 typedef struct UsbSceneDac {
+    uint8_t look;
     const char *headphones;
     uint32_t rate;
     uint32_t seconds;

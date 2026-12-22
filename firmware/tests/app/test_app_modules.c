@@ -461,7 +461,7 @@ static void cycle_style_in_quick_settings(int presses, bool first)
         tap(KEY_VOLUME_DOWN);
     }
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     for (int count = 0; count < presses; count++) {
         tap(KEY_VOLUME_UP);
     }
@@ -519,14 +519,14 @@ static void quick_settings_cycles_from_the_style_settings_chose(void)
 {
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
-    run_script("build any\nset Now Playing style=VU meters\n");
+    run_script("build any\nset Player style=VU meters\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, true);
     CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    run_script(BOARD_OPEN_REEL ? "build any\nset Now Playing style=Reel-to-reel\n"
-                               : "build any\nset Now Playing style=Cassette\n");
+    run_script(BOARD_OPEN_REEL ? "build any\nset Player style=Reel-to-reel\n"
+                               : "build any\nset Player style=Cassette\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, false);

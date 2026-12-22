@@ -293,6 +293,7 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
     Screen *actions = browse_pool_song_actions(&screens->browse, now_playing->status.track,
                                                now_playing->title, now_ms);
     browse_offer_favorite_removal(&screens->browse);
+    browse_offer_skipping(&screens->browse);
 #if BOARD_INPUT_HAS_WHEEL
     browse_offer_leaving(&screens->browse, now_playing->below);
 #endif

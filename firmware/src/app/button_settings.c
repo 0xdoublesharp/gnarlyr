@@ -35,9 +35,11 @@ typedef struct PlaybackRow {
 
 static const PlaybackRow ROWS[] = {
     {STR_BUTTON_VOL_UP_TAP, STR_BUTTON_RAISE_VOLUME, ICON_SPEAKER, -1},
-    {STR_BUTTON_VOL_UP_HOLD, STR_BUTTON_KEEP_RAISING, ICON_SPEAKER, -1},
+    {STR_BUTTON_VOL_UP_HOLD, BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_NEXT : STR_BUTTON_KEEP_RAISING,
+     ICON_SPEAKER, -1},
     {STR_BUTTON_VOL_DOWN_TAP, STR_BUTTON_LOWER_VOLUME, ICON_SPEAKER, -1},
-    {STR_BUTTON_VOL_DOWN_HOLD, STR_BUTTON_KEEP_LOWERING, ICON_SPEAKER, -1},
+    {STR_BUTTON_VOL_DOWN_HOLD,
+     BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_PREVIOUS : STR_BUTTON_KEEP_LOWERING, ICON_SPEAKER, -1},
 #if BOARD_INPUT_HAS_WHEEL
     {STR_CHIP_CENTER, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
     {STR_CHIP_HOLD_CENTER, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, -1},
@@ -45,7 +47,7 @@ static const PlaybackRow ROWS[] = {
     {STR_SIDE_CCW, STR_CHIP_BACK, ICON_TURN_CCW, WHEEL_BUTTON_SIDE_LEFT},
     {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, -1},
     {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, WHEEL_BUTTON_POWER_TURN},
-    {STR_CHIP_WHEEL, STR_BUTTON_SCRUB_UNLOCKED, ICON_CONTROLS, WHEEL_BUTTON_TURN},
+    {STR_CHIP_WHEEL, STR_BUTTON_SCRUB, ICON_CONTROLS, WHEEL_BUTTON_TURN},
     {STR_BUTTON_DOUBLE_CENTER, STR_CHIP_BACK, ICON_PLAY, WHEEL_BUTTON_DOUBLE_CENTER},
 #else
     {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
@@ -163,7 +165,7 @@ static const char *value(const void *context)
     static char shown[BUTTON_VALUE_BYTES];
     StringBuilder text = string_builder_make(shown, sizeof shown);
     const char *label = i18n_text(action_labels(index)[action]);
-    if (HAL_DISPLAY_SHORT_SIDE <= 170 && theme_is_portrait(owner_of(context)->config.theme)) {
+    if (BOARD_COMPACT_DISPLAY && theme_is_portrait(owner_of(context)->config.theme)) {
         string_builder_append(&text, label);
         string_builder_append_char(&text, '*');
     } else {

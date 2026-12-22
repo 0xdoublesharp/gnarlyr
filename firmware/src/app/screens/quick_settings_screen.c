@@ -467,7 +467,8 @@ Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConf
                                .opens = opens,
                                .role = role,
                                .icon = row_icon,
-                               .detail_below = true};
+                               .detail_below = true,
+                               .wraps = true};
     panel->screen = (Screen){.title = i18n_text(STR_QUICK_SETTINGS),
                              .context = panel,
                              .rests = true,

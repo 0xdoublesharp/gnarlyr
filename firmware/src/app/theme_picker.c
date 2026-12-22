@@ -225,8 +225,12 @@ static void draw(void *context, Canvas *canvas)
 void theme_picker_init(ThemePicker *picker, AppScreens *screens)
 {
     *picker = (ThemePicker){.screens = screens, .preview = -1};
-    picker->model = (ListModel){
-        .context = picker, .count = count, .label = label, .detail = detail, .detail_below = true};
+    picker->model = (ListModel){.context = picker,
+                                .count = count,
+                                .label = label,
+                                .detail = detail,
+                                .detail_below = true,
+                                .wraps = true};
     list_view_init(&picker->list, &picker->model, screens->context.theme, 0);
     picker->list.background = THEME_ART_HOME;
     picker->screen = (Screen){.title = i18n_text(STR_THEME),

@@ -41,6 +41,12 @@ static inline Settings plain_buttons(Settings settings)
 #if BOARD_INPUT_HAS_WHEEL
     settings.wheel_buttons[WHEEL_BUTTON_TURN] = BUTTON_CHORD_VOLUME;
     settings.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_NONE;
+    for (int side = 0; side < 2; side++) {
+        uint8_t *hold = &settings.button_actions[2 * side + 1];
+        if (*hold == BUTTON_ACTION_DEFAULT) {
+            *hold = (uint8_t)(BUTTON_ACTION_VOLUME_UP + side);
+        }
+    }
 #endif
     settings.buttons_wake = false;
     return settings;

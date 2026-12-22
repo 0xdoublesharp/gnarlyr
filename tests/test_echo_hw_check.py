@@ -582,7 +582,7 @@ class ReportChecks(unittest.TestCase):
                 self.assertEqual(decoded["now_playing_style"], label)
                 self.assertEqual(decoded["gain"], "Medium")
                 restore = echo_hw_check.build_settings_restore_script(decoded)
-                self.assertIn(f"set Now Playing style={label}", restore)
+                self.assertIn(f"set Player style={label}", restore)
 
     def test_settings_playbook_refuses_destructive_sweeps_when_owner_settings_invalid(self):
         settings_path = self.volume / echo_debug.DATA_DIRECTORY / "settings.bin"

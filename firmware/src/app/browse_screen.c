@@ -298,7 +298,7 @@ __attribute__((noinline)) static ScreenAction queue_song(BrowsePool *pool, bool 
                                      : player_add_to_up_next(player, actions->track);
     if (pool->config.toast != NULL) {
         toast_show(pool->config.toast, i18n_text(browse_up_next_message(result, next)),
-                   actions->now_ms);
+                   actions->menu.now_ms);
     }
     return screen_action_pop();
 }
