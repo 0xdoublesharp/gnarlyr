@@ -537,6 +537,18 @@ static StatusBarState current_status_bar(void)
     return bar;
 }
 
+void app_load_letters(Screen *screen)
+{
+    if (screen->full_screen || screen->paints_every_pixel) {
+        return;
+    }
+    Rect column = theme_content_area(app_board_theme());
+    column.x += column.width / 2;
+    column.width = 1;
+    Canvas canvas = canvas_make(strip_pixels, column);
+    screen->draw(screen->context, &canvas);
+}
+
 static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
 {
     return (StripRenderer){

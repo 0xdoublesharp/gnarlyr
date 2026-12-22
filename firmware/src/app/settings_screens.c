@@ -1579,7 +1579,7 @@ static void bind_card_rows(SettingsScreens *screens)
                                                      .select = change_card,
                                                      .context = screens,
                                                      .shown = card_ejected};
-    screens->card_needs_format = hal_card_info().needs_format;
+    screens->card_needs_format = hal_card_needs_format();
     screens->items[SETTINGS_FORMAT_ITEM] = (MenuItem){.label = i18n_text(STR_CARD_FORMAT),
                                                       .select = open_format,
                                                       .value = format_status,

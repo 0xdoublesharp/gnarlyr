@@ -294,7 +294,7 @@ static void storage_hints(int pages)
 static const char *storage_detail(void)
 {
     if (scene->state == USB_SCENE_WAITING) {
-        return i18n_text(scene->holding ? STR_USB_KEEP_HOLDING : STR_USB_WAITING_HINT);
+        return scene->holding ? i18n_text(STR_USB_KEEP_HOLDING) : usb_screen_back_text(false);
     }
     if (scene->state == USB_SCENE_LEAVING) {
         return i18n_text(STR_USB_LEAVING_HINT);
@@ -472,19 +472,16 @@ static void follow_keys(void)
         if (key.key == KEY_PLAY && key.pressed && card_present) {
             eject_card = true;
         }
+#if !BOARD_INPUT_HAS_WHEEL
         bool serving = leave.state == USB_LEAVE_SERVING && traffic(scene->state);
         if (key.key == KEY_MENU && key.pressed && serving) {
             scene->nudge = false;
             next_page();
         }
-        if (key.key == KEY_BACK) {
-            follow_back(key);
-        }
-#if BOARD_INPUT_HAS_WHEEL
-        if (key.key == KEY_VOLUME_DOWN) {
-            follow_back(key);
-        }
 #endif
+        if (key.key == (BOARD_INPUT_HAS_WHEEL ? KEY_VOLUME_DOWN : KEY_BACK)) {
+            follow_back(key);
+        }
     }
 }
 

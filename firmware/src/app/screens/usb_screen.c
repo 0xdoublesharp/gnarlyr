@@ -1005,10 +1005,25 @@ CORE_SEAM Rect usb_screen_column(const UsbScreenLayout *layout)
                   layout->lines.y + layout->lines.height - layout->state.y};
 }
 
+const char *usb_screen_back_text(bool hold)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    static char text[USB_SCREEN_TEXT_CAPACITY];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    string_builder_append(
+        &builder, footer_hints_key_name(hold ? FOOTER_KEY_HOLD_VOL_DOWN : FOOTER_KEY_VOL_DOWN));
+    string_builder_append(&builder, ": ");
+    string_builder_append(&builder, i18n_text(hold ? STR_HINT_DISCONNECT : STR_HINT_RETURN));
+    return text;
+#else
+    return i18n_text(hold ? STR_USB_HOLD_BACK_HINT : STR_USB_WAITING_HINT);
+#endif
+}
+
 static const char *detail_text(const UsbPainter *painter)
 {
     bool nudge = painter->status.view == APP_USB_STORAGE && painter->scene->nudge;
-    return nudge ? i18n_text(STR_USB_HOLD_BACK_HINT) : painter->status.detail;
+    return nudge ? usb_screen_back_text(true) : painter->status.detail;
 }
 
 #if BOARD_COMPACT_DISPLAY

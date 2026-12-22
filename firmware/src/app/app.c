@@ -250,6 +250,7 @@ CORE_SEAM void app_start_slide(Screen *leaving, int depth_before, uint32_t now_m
     }
     bool deeper = screen_stack_depth(&app.stack) > depth_before;
     app.leaving = leaving;
+    app_load_letters(app_top_screen());
     slide_start(&app.slide, now_ms, deeper ? SLIDE_FORWARD : SLIDE_BACK);
 }
 

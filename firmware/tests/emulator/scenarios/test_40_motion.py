@@ -37,7 +37,7 @@ COVER_SIZE_HALF = 1
 COVER_STATE_EMPTY = 0
 COVER_STATES_DRAWN = (1, 3)
 LIBRARY_READS = ("library_read_album", "library_read_group", "library_read_string")
-COVER_FLOW_HELD_READS = 900
+COVER_FLOW_READS_PER_FRAME = 20
 SONG_LIST_HELD_READS = 300
 
 
@@ -282,12 +282,16 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_slide_at_rest_moves_at_the_full_clock_in_even_frames(self):
         rig, watch = self.motion_rig()
+        reads = []
+        rig.machine.hook_symbol("emmc_read", lambda: reads.append(rig.machine.microseconds()))
         for key, name in (("play", "slide forward"), ("back", "slide back")):
             start = rig.press(key)
             frames = [frame for frame in watch.since(start) if isinstance(frame["offset"], int)]
             result = summary(frames, lambda frame: frame["offset"])
             self.report(name, result)
             self.assert_even_slide(result)
+            self.assertEqual([], [stamp for stamp in reads
+                                  if frames[0]["start_us"] <= stamp <= frames[-1]["start_us"]])
         rig.settle(1000)
         self.assertEqual(SCREEN_MHZ * 1000000, rig.machine.pll_hz())
         self.assert_healthy(rig.session)
@@ -438,7 +442,9 @@ class PlayerImageTest(PlayerImageHarness):
         reads = self.watch_library_reads(rig.machine)
         self.open_cover_flow(rig)
         result = self.held_reads(rig, watch, reads, "cover flow hold reads")
-        self.assertLessEqual(result["library_reads"], COVER_FLOW_HELD_READS, result)
+        self.assertGreater(result["frames"], COVER_FLOW_HOLD_MS / FLING_INTERVAL_MIN_MS, result)
+        self.assertLessEqual(result["library_reads"],
+                             result["frames"] * COVER_FLOW_READS_PER_FRAME, result)
         self.assert_healthy(rig.session)
 
     def test_a_held_song_list_draws_its_letter_without_reading_the_library(self):

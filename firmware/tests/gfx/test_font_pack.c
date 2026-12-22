@@ -58,6 +58,7 @@ static bool read_pack(void *context, uint32_t face, uint32_t offset, void *buffe
     bool bitmap = offset != 0 && length != FONT_PACK_SECTOR_BYTES;
     if (pack.failing || (pack.failing_bitmaps && bitmap) || face != 0 || offset > pack.size ||
         length > pack.size - offset) {
+        memset(buffer, 0xFF, length);
         return false;
     }
     memcpy(buffer, pack.bytes + offset, length);
@@ -173,8 +174,53 @@ static void the_header_is_read_once(void)
     attach();
     font_pack_find(0, codepoint_of(1));
     uint32_t reads = pack.reads;
-    font_pack_find(0, codepoint_of(2));
+    font_pack_find(0, codepoint_of(FONT_PACK_ENTRIES_PER_SECTOR));
     CHECK_EQUAL(reads + 3, pack.reads);
+}
+
+static void letters_from_one_index_sector_read_only_their_bitmaps(void)
+{
+    attach();
+    font_pack_find(0, codepoint_of(1));
+    uint32_t reads = pack.reads;
+    for (uint32_t index = 2; index < FONT_PACK_ENTRIES_PER_SECTOR; index++) {
+        const Glyph *glyph = font_pack_find(0, codepoint_of(index));
+        CHECK(glyph != NULL && glyph->codepoint == codepoint_of(index));
+        CHECK_EQUAL(++reads, pack.reads);
+    }
+    CHECK(font_pack_find(0, codepoint_of(5) + 1) == NULL);
+    CHECK_EQUAL(reads, pack.reads);
+}
+
+static bool read_any_face(void *context, uint32_t face, uint32_t offset, void *buffer,
+                          uint32_t length)
+{
+    (void)face;
+    return read_pack(context, 0, offset, buffer, length);
+}
+
+static void an_index_sector_serves_only_its_own_face(void)
+{
+    build_pack();
+    font_pack_attach((FontPackReader){read_any_face, NULL}, memory, sizeof memory);
+    CHECK(font_pack_find(0, codepoint_of(1)) != NULL);
+    uint32_t reads = pack.reads;
+    CHECK(font_pack_find(1, codepoint_of(1)) != NULL);
+    CHECK_EQUAL(reads + 4, pack.reads);
+    CHECK(font_pack_find(0, codepoint_of(2)) != NULL);
+    CHECK_EQUAL(reads + 7, pack.reads);
+}
+
+static void a_failed_index_read_forgets_the_sector_it_replaced(void)
+{
+    attach();
+    CHECK(font_pack_find(0, codepoint_of(1)) != NULL);
+    pack.failing = true;
+    CHECK(font_pack_find(0, codepoint_of(GLYPHS - 1)) == NULL);
+    pack.failing = false;
+    const Glyph *glyph = font_pack_find(0, codepoint_of(2));
+    CHECK(glyph != NULL && glyph->codepoint == codepoint_of(2));
+    CHECK(font_pack_find(0, codepoint_of(GLYPHS - 1)) != NULL);
 }
 
 static void a_codepoint_outside_the_face_reads_nothing(void)
@@ -368,7 +414,7 @@ static void a_glyph_whose_bitmap_could_not_be_read_comes_back_later(void)
 static void failed_bitmaps_in_a_full_cache_leave_the_other_glyphs(void)
 {
     build_pack();
-    uint32_t count = font_pack_attach(READER, memory, sizeof memory);
+    uint32_t count = font_pack_attach(READER, memory, sizeof memory / 2);
     for (uint32_t index = 0; index < count; index++) {
         CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
     }
@@ -425,7 +471,7 @@ static void the_debug_glyph_arena_keeps_a_whole_screen_warm(void)
     };
     static uint32_t board_memory[DEBUG_ARENA_BYTES / 4];
     build_pack();
-    CHECK_EQUAL(50, font_pack_attach(READER, board_memory, sizeof board_memory));
+    CHECK_EQUAL(100, font_pack_attach(READER, board_memory, sizeof board_memory));
     for (uint32_t index = 0; index < SCREEN_GLYPHS; index++) {
         CHECK(font_pack_find(0, codepoint_of(index)) != NULL);
     }
@@ -438,19 +484,102 @@ static void the_debug_glyph_arena_keeps_a_whole_screen_warm(void)
     CHECK_EQUAL(reads, pack.reads);
 }
 
+static FakePack large_pack;
+
+static bool read_small_or_large(void *context, uint32_t face, uint32_t offset, void *buffer,
+                                uint32_t length)
+{
+    if (face == 0) {
+        return read_pack(context, face, offset, buffer, length);
+    }
+    pack.reads++;
+    if (face != 1 || offset > large_pack.size || length > large_pack.size - offset ||
+        (pack.failing_bitmaps && length != FONT_PACK_SECTOR_BYTES)) {
+        memset(buffer, 0xFF, length);
+        return false;
+    }
+    memcpy(buffer, large_pack.bytes + offset, length);
+    return true;
+}
+
+static void fill_bitmaps(FakePack *filled, TestGlyphFace face)
+{
+    uint32_t bytes = test_glyph_face_glyph_bytes(face);
+    for (uint32_t glyph = 0; glyph < face.count; glyph++) {
+        memset(filled->bytes + test_glyph_face_data_offset(face) + glyph * bytes,
+               (int)(glyph % 16 * 17), bytes);
+    }
+}
+
+static uint32_t attach_small_and_large(void *room, size_t bytes)
+{
+    TestGlyphFace large = {GLYPHS, FIRST_CODEPOINT, 2, 32, 22};
+    build_pack();
+    large_pack.size = test_glyph_face_build(large_pack.bytes, large);
+    fill_bitmaps(&pack, SMALL_FACE);
+    fill_bitmaps(&large_pack, large);
+    return font_pack_attach((FontPackReader){read_small_or_large, NULL}, room, bytes);
+}
+
+static bool glyph_is_whole(uint32_t face, uint32_t index)
+{
+    const Glyph *glyph = font_pack_find(face, codepoint_of(index));
+    if (glyph == NULL || glyph->codepoint != codepoint_of(index) ||
+        glyph->width != (face == 0 ? TEST_GLYPH_WIDTH : 32)) {
+        return false;
+    }
+    const uint8_t *bitmap = font_pack_bitmap(glyph);
+    for (int y = 0; y < glyph->height; y++) {
+        for (int x = 0; x < glyph->width; x++) {
+            if (font_bitmap_level(bitmap, glyph, x, y) != index % 16) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+static void half_as_many_of_the_largest_letters_stay_warm(void)
+{
+    uint32_t count = attach_small_and_large(memory, sizeof memory);
+    for (uint32_t index = 0; index < count / 2; index++) {
+        CHECK(glyph_is_whole(1, index));
+    }
+    uint32_t reads = pack.reads;
+    for (uint32_t index = 0; index < count / 2; index++) {
+        CHECK(glyph_is_whole(1, index));
+    }
+    CHECK_EQUAL(reads, pack.reads);
+}
+
+static void small_and_large_letters_share_the_cache_without_damage(void)
+{
+    attach_small_and_large(memory, sizeof memory / 2);
+    uint32_t random = 1;
+    for (uint32_t round = 0; round < 20000; round++) {
+        random = random * 1664525u + 1013904223u;
+        uint32_t index = (random >> 16) % GLYPHS;
+        uint32_t face = random >> 31;
+        pack.failing_bitmaps = (random >> 24 & 7) == 0;
+        CHECK(glyph_is_whole(face, index) || pack.failing_bitmaps);
+        pack.failing_bitmaps = false;
+        CHECK(glyph_is_whole(face, index));
+    }
+}
+
 static void the_release_glyph_arena_keeps_room_beside_the_built_in_table(void)
 {
     static uint32_t board_memory[(0x6800 - 1080 - 512 - FONT_PACK_IMAGE_FACES * 8) / 4];
     build_pack();
-    CHECK_EQUAL(62, font_pack_attach(READER, board_memory, sizeof board_memory));
+    CHECK_EQUAL(124, font_pack_attach(READER, board_memory, sizeof board_memory));
 }
 
 static void the_compact_glyph_arena_keeps_the_same_slot_count(void)
 {
     static uint32_t board_memory[(0x9000 - 1024) / 4];
     build_pack();
-    CHECK_EQUAL(64, font_pack_attach(READER, board_memory, sizeof board_memory));
-    CHECK_EQUAL(64, font_pack_attach(READER, board_memory, 0x6800 - 1024));
+    CHECK_EQUAL(128, font_pack_attach(READER, board_memory, sizeof board_memory));
+    CHECK_EQUAL(128, font_pack_attach(READER, board_memory, 0x6800 - 1024));
 }
 
 static void a_font_falls_back_to_its_pack(void)
@@ -684,8 +813,8 @@ static void attach_sparse_extra_face(void)
 {
     static uint32_t board_memory[(0x6800 - 512 - FONT_PACK_IMAGE_FACES * 8) / 4];
     CHECK(attach_both());
-    CHECK_EQUAL(64, font_pack_attach((FontPackReader){read_image_faces, NULL}, board_memory,
-                                     sizeof board_memory));
+    CHECK_EQUAL(128, font_pack_attach((FontPackReader){read_image_faces, NULL}, board_memory,
+                                      sizeof board_memory));
     TestExtraFont font = extra_font();
     font.faces[0] = (TestGlyphFace){GLYPHS, FIRST_CODEPOINT + 1, 2, 0, 0};
     build_extra(&font);
@@ -1122,6 +1251,9 @@ int main(void)
         TEST_CASE(a_repeated_row_can_use_every_cache_slot),
         TEST_CASE(a_recent_glyph_survives_a_full_cache),
         TEST_CASE(the_header_is_read_once),
+        TEST_CASE(letters_from_one_index_sector_read_only_their_bitmaps),
+        TEST_CASE(an_index_sector_serves_only_its_own_face),
+        TEST_CASE(a_failed_index_read_forgets_the_sector_it_replaced),
         TEST_CASE(a_codepoint_outside_the_face_reads_nothing),
         TEST_CASE(glyphs_on_both_sides_of_a_directory_sector_are_found),
         TEST_CASE(a_face_holds_more_than_sixteen_index_sectors),
@@ -1144,6 +1276,8 @@ int main(void)
         TEST_CASE(a_face_that_is_never_readable_stops_being_read),
         TEST_CASE(too_little_memory_keeps_packs_off),
         TEST_CASE(the_debug_glyph_arena_keeps_a_whole_screen_warm),
+        TEST_CASE(half_as_many_of_the_largest_letters_stay_warm),
+        TEST_CASE(small_and_large_letters_share_the_cache_without_damage),
         TEST_CASE(the_release_glyph_arena_keeps_room_beside_the_built_in_table),
         TEST_CASE(the_compact_glyph_arena_keeps_the_same_slot_count),
         TEST_CASE(a_font_falls_back_to_its_pack),

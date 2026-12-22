@@ -471,7 +471,7 @@ static void up(int times)
     }
 }
 
-static void walk_music(void)
+static void walk_music_pages(void)
 {
     static const StringId TITLES[] = {STR_ALBUMS,      STR_ARTISTS,       STR_FAVORITES,
                                       STR_PLAYLISTS,   STR_FOLDERS,       STR_COVER_FLOW,
@@ -1127,7 +1127,7 @@ static void walk_everything(void)
     CHECK(show("Home") >= 2);
     open_home_row(HOME_MIXTAPES_ROW);
     show_titled("Mixtapes opened from Home", STR_MIXTAPES);
-    walk_music();
+    walk_music_pages();
     walk_smart_lists();
     walk_cover_flow();
     walk_artist_albums();

@@ -1278,8 +1278,9 @@ static void full_cover_keeps_the_queue_position_and_stream_details_when_paused(v
             playback_view.status.state = paused ? PLAYER_PAUSED : PLAYER_PLAYING;
             text_spy_reset();
             draw_passive_view(1000, 1000);
-            bool narrow = HAL_DISPLAY_SHORT_SIDE < 200 && orientation == ORIENTATION_LANDSCAPE;
-            CHECK(narrow || drew_text("4 / 10"));
+            bool narrow =
+                HAL_DISPLAY_SHORT_SIDE < 200 && !orientation_is_portrait((Orientation)orientation);
+            CHECK_EQUAL(!narrow, drew_text("4 / 10"));
             CHECK(drew_text("24-bit"));
             CHECK(drew_text("44.1 kHz"));
         }

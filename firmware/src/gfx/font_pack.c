@@ -9,7 +9,10 @@ enum {
     FACE_UNKNOWN = 0,
     FACE_MISSING = 16,
     FACE_READY = 17,
-    MAX_SLOTS = 64,
+    MAX_SLOTS = 128,
+    SLOT_HEADER_BYTES = 6 + sizeof(Glyph),
+    SLOT_BITMAP = (FONT_PACK_MAX_BITMAP - SLOT_HEADER_BYTES) / 2,
+    SLOT_INDEX_BYTES = 4,
     HELD_BUCKETS = 1024,
     HELD_SMALL_BUCKETS = 256,
     HELD_DEVICE_BUCKETS = 512,
@@ -34,16 +37,21 @@ typedef struct PackFace {
 typedef struct PackSlot {
     uint32_t key;
     bool recent;
+    bool wide;
     Glyph glyph;
-    uint8_t bitmap[FONT_PACK_MAX_BITMAP];
+    uint8_t bitmap[SLOT_BITMAP];
 } PackSlot;
 
 _Static_assert(offsetof(PackSlot, bitmap) == offsetof(PackSlot, glyph) + sizeof(Glyph),
                "a bitmap follows its glyph");
+_Static_assert(2 * sizeof(PackSlot) - offsetof(PackSlot, bitmap) == FONT_PACK_MAX_BITMAP,
+               "two slots hold the largest bitmap");
 
 typedef struct PackState {
     PackFace faces[FONT_PACK_FACES];
     uint8_t sector[FONT_PACK_SECTOR_BYTES];
+    uint16_t leaf_face;
+    uint16_t leaf;
     uint32_t used;
     uint32_t victim;
 } PackState;
@@ -52,7 +60,7 @@ static FontPackReader pack_reader;
 static FontPackExtra extra_source;
 static PackState *state;
 static PackSlot *slots;
-static uint16_t *cache_index;
+static uint8_t *cache_index;
 static uint32_t slot_count;
 static size_t cache_bytes;
 static FontPackHold hold;
@@ -72,18 +80,18 @@ static inline uint32_t pack_word(const uint8_t *bytes)
 uint32_t font_pack_attach(FontPackReader reader, void *memory, size_t bytes)
 {
     font_pack_detach();
-    size_t slot_bytes = sizeof(PackSlot) + 2 * sizeof(*cache_index) + sizeof(uint32_t);
+    size_t slot_bytes = sizeof(PackSlot) + SLOT_INDEX_BYTES;
     if (reader.read == NULL || memory == NULL ||
-        bytes < sizeof(PackState) + FONT_PACK_MIN_SLOTS * slot_bytes) {
+        bytes < sizeof(PackState) + 2 * FONT_PACK_MIN_SLOTS * slot_bytes) {
         return 0;
     }
-    size_t fitting = (bytes - sizeof(PackState)) / slot_bytes;
+    size_t fitting = (bytes - sizeof(PackState)) / slot_bytes & ~1u;
     uint32_t count = fitting < MAX_SLOTS ? (uint32_t)fitting : MAX_SLOTS;
     pack_reader = reader;
     state = memory;
     slots = (PackSlot *)(state + 1);
     slot_count = count;
-    cache_index = (uint16_t *)(slots + count);
+    cache_index = (uint8_t *)(slots + count);
     cache_bytes = bytes - sizeof(PackState);
     font_pack_hold(FONT_PACK_HOLD_NONE);
     return slot_count;
@@ -116,6 +124,13 @@ static uint16_t *held_table(size_t limit)
     return (uint16_t *)((uint8_t *)slots + limit);
 }
 
+static void clear_slot(PackSlot *slot)
+{
+    slot->key = 0;
+    slot->recent = false;
+    slot->wide = false;
+}
+
 void font_pack_forget(void)
 {
     held_bytes = 0;
@@ -126,11 +141,12 @@ void font_pack_forget(void)
         state->faces[face].state = FACE_UNKNOWN;
     }
     for (uint32_t index = 0; index < slot_count; index++) {
-        slots[index].key = 0;
+        clear_slot(&slots[index]);
     }
-    __builtin_memset(cache_index, 0, slot_count * (2 * sizeof(*cache_index) + sizeof(uint32_t)));
+    __builtin_memset(cache_index, 0, slot_count * SLOT_INDEX_BYTES);
     size_t limit = held_limit(held_buckets());
     __builtin_memset(held_table(limit), 0, cache_bytes - limit);
+    state->leaf_face = 0;
     state->used = 0;
     state->victim = 0;
 }
@@ -166,6 +182,9 @@ void font_pack_detach_extra(void)
 {
     extra_source.reader.read = NULL;
     extra_source.language_count = 0;
+    if (state != NULL) {
+        state->leaf_face = 0;
+    }
 }
 
 bool font_pack_extra_attached(void)
@@ -233,6 +252,7 @@ static uint32_t data_offset(const PackFace *face)
 static uint8_t open_face(uint32_t index, PackFace *face)
 {
     const uint8_t *header = state->sector;
+    state->leaf_face = 0;
     if (!read_face(index, 0, state->sector, FONT_PACK_HEADER_BYTES)) {
         return face->state + 1;
     }
@@ -262,6 +282,7 @@ static PackFace *ready_face(uint32_t index)
 
 static bool read_sector(uint32_t index, const PackFace *face, uint32_t number)
 {
+    state->leaf_face = 0;
     return read_face(index, number * FONT_PACK_SECTOR_BYTES, state->sector,
                      FONT_PACK_SECTOR_BYTES) &&
            hash_update(face->seed, state->sector, FONT_PACK_SECTOR_CHECK) ==
@@ -297,9 +318,7 @@ static int32_t find_index_sector(uint32_t index, const PackFace *face, uint32_t 
         return -1;
     }
     if (!read_sector(index, face, 1u + (uint32_t)directory)) {
-        if (failed != NULL) {
-            *failed = true;
-        }
+        *failed = true;
         return -1;
     }
     uint32_t first = (uint32_t)directory * FONT_PACK_DIRECTORY_ENTRIES;
@@ -319,21 +338,46 @@ static uint32_t glyph_bytes(const uint8_t *entry)
     return ((uint32_t)entry[2] * entry[3] + 1) / 2;
 }
 
+static uint32_t leaf_entries(const PackFace *face)
+{
+    return smaller(FONT_PACK_ENTRIES_PER_SECTOR,
+                   face->count - state->leaf * FONT_PACK_ENTRIES_PER_SECTOR);
+}
+
+static bool leaf_covers(uint32_t index, const PackFace *face, uint32_t codepoint)
+{
+    if (state->leaf_face != index + 1) {
+        return false;
+    }
+    const uint8_t *last = state->sector + (leaf_entries(face) - 1) * FONT_PACK_ENTRY_BYTES;
+    return codepoint >= bytes_le16(state->sector) && codepoint <= bytes_le16(last);
+}
+
+static bool open_leaf(uint32_t index, const PackFace *face, uint32_t codepoint, bool *failed)
+{
+    if (leaf_covers(index, face, codepoint)) {
+        return true;
+    }
+    int32_t sector = find_index_sector(index, face, codepoint, failed);
+    if (sector < 0) {
+        return false;
+    }
+    if (!read_sector(index, face, 1u + face->roots + (uint32_t)sector)) {
+        *failed = true;
+        return false;
+    }
+    state->leaf_face = (uint16_t)(index + 1);
+    state->leaf = (uint16_t)sector;
+    return true;
+}
+
 static const uint8_t *find_entry(uint32_t index, const PackFace *face, uint32_t codepoint,
                                  bool *failed)
 {
-    int32_t sector = find_index_sector(index, face, codepoint, failed);
-    if (sector < 0) {
+    if (!open_leaf(index, face, codepoint, failed)) {
         return NULL;
     }
-    if (!read_sector(index, face, 1u + face->roots + (uint32_t)sector)) {
-        if (failed != NULL) {
-            *failed = true;
-        }
-        return NULL;
-    }
-    uint32_t first = (uint32_t)sector * FONT_PACK_ENTRIES_PER_SECTOR;
-    uint32_t count = smaller(FONT_PACK_ENTRIES_PER_SECTOR, face->count - first);
+    uint32_t count = leaf_entries(face);
     int32_t position = last_at_or_below(state->sector, count, FONT_PACK_ENTRY_BYTES, codepoint);
     if (position < 0) {
         return NULL;
@@ -355,12 +399,8 @@ static bool load_glyph(uint32_t index, const uint8_t *entry, PackSlot *slot)
                           .left = (int8_t)entry[4],
                           .top = (int8_t)entry[5],
                           .advance = entry[6]};
-    return bytes == 0 || read_face(index, offset, slot->bitmap, bytes);
-}
-
-static uint32_t next_slot(uint32_t index)
-{
-    return index + 1 < slot_count ? index + 1 : 0;
+    return bytes == 0 ||
+           read_face(index, offset, (uint8_t *)slot + offsetof(PackSlot, bitmap), bytes);
 }
 
 static uint32_t key_hash(uint32_t key)
@@ -369,9 +409,9 @@ static uint32_t key_hash(uint32_t key)
     return hash ^ (hash >> 16);
 }
 
-static uint16_t *cell_for(uint32_t key)
+static uint8_t *cell_for(uint32_t key)
 {
-    uint16_t *cell = &cache_index[key_hash(key) % slot_count];
+    uint8_t *cell = &cache_index[key_hash(key) % slot_count];
     while (*cell != 0 && slots[*cell - 1].key != key) {
         cell = &cache_index[slot_count + *cell - 1];
     }
@@ -381,29 +421,61 @@ static uint16_t *cell_for(uint32_t key)
 static uint32_t *miss_cell(uint32_t key)
 {
     uint32_t *keys = (uint32_t *)(cache_index + 2 * slot_count);
-    uint32_t first = key_hash(key) % slot_count;
+    uint32_t count = slot_count / 2;
+    uint32_t first = key_hash(key) % count;
     uint32_t index = first;
     do {
         if (keys[index] == 0 || keys[index] == key) {
             return &keys[index];
         }
-        index = next_slot(index);
+        index = (index + 1) % count;
     } while (index != first);
     return &keys[first];
 }
 
-static uint32_t replacement_slot(void)
+static uint32_t slot_owner(uint32_t index)
 {
-    if (state->used < slot_count) {
-        return state->used++;
+    return slots[index & ~1u].wide ? index & ~1u : index;
+}
+
+static bool take_recent(uint32_t index, uint32_t width)
+{
+    bool recent = false;
+    for (uint32_t end = index + width; index < end; index++) {
+        PackSlot *slot = &slots[slot_owner(index)];
+        recent |= slot->recent;
+        slot->recent = false;
     }
-    uint32_t index = state->victim;
-    while (slots[index].recent) {
-        slots[index].recent = false;
-        index = next_slot(index);
+    return recent;
+}
+
+static void evict(uint32_t index)
+{
+    uint32_t owner = slot_owner(index);
+    PackSlot *slot = &slots[owner];
+    if (slot->key != 0) {
+        *cell_for(slot->key) = cache_index[slot_count + owner];
     }
-    state->victim = next_slot(index);
-    *cell_for(slots[index].key) = cache_index[slot_count + index];
+    if (slot->wide) {
+        clear_slot(slot + 1);
+    }
+    clear_slot(slot);
+}
+
+static uint32_t replacement_slot(uint32_t width)
+{
+    uint32_t index = (state->used + width - 1) & ~(width - 1);
+    if (index < slot_count) {
+        state->used = index + width;
+        return index;
+    }
+    index = state->victim & ~(width - 1);
+    while (take_recent(index, width)) {
+        index = (index + width) % slot_count;
+    }
+    state->victim = (index + width) % slot_count;
+    evict(index);
+    evict(index + width - 1);
     return index;
 }
 
@@ -477,17 +549,17 @@ static const Glyph *cache_glyph(uint32_t face, const PackFace *ready, uint32_t c
         }
         return NULL;
     }
-    uint32_t index = replacement_slot();
+    bool wide = glyph_bytes(entry) > SLOT_BITMAP;
+    uint32_t index = replacement_slot(wide ? 2 : 1);
     PackSlot *slot = &slots[index];
-    slot->key = 0;
-    slot->recent = false;
+    slot->wide = wide;
     cache_index[slot_count + index] = 0;
     if (!load_glyph(face, entry, slot)) {
         state->victim = index;
         return NULL;
     }
     slot->key = key;
-    *cell_for(key) = (uint16_t)(index + 1);
+    *cell_for(key) = (uint8_t)(index + 1);
     return &slot->glyph;
 }
 

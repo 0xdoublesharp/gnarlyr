@@ -20,6 +20,7 @@ from player_image_harness import (
 )
 
 
+SESSION_SAVE_LOAN_MS = 10
 SOUND_PREVENT_CLIPPING_ROW = 7
 
 
@@ -265,7 +266,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertEqual([CORE1_WMA], bridge.started)
         _, wma = self.module(machine, "ape_wma")
-        self.assertTrue(wma.loaded(machine))
+        self.assertEqual("condition met", machine.run(
+            until=lambda: wma.loaded(machine),
+            until_ms=machine.milliseconds() + SESSION_SAVE_LOAN_MS))
         control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
         self.assertEqual((44100, 2, 29, 88064), (control[1], control[2], control[3], control[6]))
         self.assertLessEqual(control[7], 57330 - 22050)

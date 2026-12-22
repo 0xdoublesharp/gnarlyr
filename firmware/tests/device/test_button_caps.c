@@ -119,7 +119,9 @@ static void publishes_current_controls_and_defaults(void)
         CHECK_EQUAL(expected, row[1]);
         uint16_t playback =
             BOARD_INPUT_HAS_WHEEL && control >= 6 ? (uint16_t)(1u << expected) : (uint16_t)0x1FFF;
-        CHECK_EQUAL(control < 8 ? playback : control < 10 ? 0x001F : 0x0003, bytes_le16(row + 2));
+        uint16_t chords =
+            BOARD_INPUT_HAS_WHEEL && control == 9 ? (uint16_t)(1u << expected) : (uint16_t)0x001F;
+        CHECK_EQUAL(control < 8 ? playback : control < 10 ? chords : 0x0003, bytes_le16(row + 2));
     }
     CHECK_EQUAL(fnv(file.bytes, CHECKSUM_AT), bytes_le32(file.bytes + CHECKSUM_AT));
 }

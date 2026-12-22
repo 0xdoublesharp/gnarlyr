@@ -39,6 +39,7 @@ void usb_screen_format_one(char *text, StringId id, const char *argument);
 void usb_screen_size_text(char *text, uint32_t sectors);
 void usb_screen_rate_text(char *text, uint32_t kilobytes_per_second);
 void usb_screen_time_text(char *text, uint32_t seconds);
+const char *usb_screen_back_text(bool hold);
 bool usb_screen_shows_traffic(const UsbScene *scene);
 #if USB_SCREEN_FOCUS
 bool usb_screen_focus(AppUsbStatus status);

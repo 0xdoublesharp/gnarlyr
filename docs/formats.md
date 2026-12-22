@@ -122,7 +122,7 @@ Firmware regenerates `/.gnarlyr/button_caps.bin` (80 bytes) on internal storage 
 | 32–75 | Eleven 4-byte rows in ID order: `(u8 id, u8 default_action, u16 allowed_mask)` |
 | 76–79 | FNV-1a of bytes `0–75` (`u32`) |
 
-IDs `0–7` are Vol+ tap/hold, Vol− tap/hold, Play tap/hold, and Menu tap/hold; `8–9` are Play+Vol and Menu+Vol; `10` is inline headset Vol hold (`0` skip, `1` repeat). Editors should verify the checksum and match the build before editing `buttons.bin`.
+IDs `0–7` are Vol+ tap/hold, Vol− tap/hold, Play tap/hold, and Menu tap/hold; `8–9` are Play+Vol and Menu+Vol; `10` is inline headset Vol hold (`0` skip, `1` repeat). Players with a wheel have no Menu button, so IDs `6`, `7` and `9` allow only their default there. Editors should verify the checksum and match the build before editing `buttons.bin`.
 
 ## Player capabilities
 

@@ -20,8 +20,13 @@ HalCardInfo hal_card_info(void)
     return (HalCardInfo){.present = present,
                          .sectors = ready ? sd_sector_count() : 0,
                          .generation = sd_generation(),
-                         .needs_format = ready && !fat_mountable(device),
                          .usb_busy = card_usb_busy(),
                          .mounted = hal_file_volume() == HAL_VOLUME_CARD,
                          .ejected = sd_ejected()};
+}
+
+bool hal_card_needs_format(void)
+{
+    BlockDevice device;
+    return sd_present() && sd_start(&device) && !fat_mountable(device);
 }
