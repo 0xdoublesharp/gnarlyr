@@ -39,7 +39,7 @@ Settings is organized into nine groups:
 
 1. **Sound:** output, gain, equalizers, headphone profiles, crossfeed, ReplayGain, and DAC filter.
 2. **Playback:** shuffle, repeat, speed, transitions, rewind on resume, skip silence, speech boost, safe start volume, and sleep timer.
-3. **Display & text:** text size, orientation, theme, accent color, brightness, screen timeout, status bar, button hints, Now Playing style, Home screen, start screen, and clock.
+3. **Display & text:** text size, orientation, Cover Flow direction, theme, accent color, brightness, screen timeout, status bar, button hints, Now Playing style, Home screen, start screen, and clock.
 4. **Language:** always fourth with a globe icon, so you can always find it in an unfamiliar language.
 5. **Power & battery:** auto off, battery time, Battery care (80%), standby, and power-on behavior.
 6. **Connections:** when plugged in, Battery care (80%), USB mode, and Bluetooth.
@@ -341,7 +341,9 @@ Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default,
 
 ## Portrait mode
 
-**Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, list and Cover Flow layouts stack vertically (up to 14 rows at Small text) and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off.
+**Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, lists show up to 14 rows at Small text, and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off.
+
+In Portrait, Cover Flow shows one large cover with its neighbours behind it. **Settings → Display & text → Cover Flow direction** chooses **Top to bottom** (default) or **Left to right**. The row is listed while the screen is in Portrait.
 
 ## Languages
 
