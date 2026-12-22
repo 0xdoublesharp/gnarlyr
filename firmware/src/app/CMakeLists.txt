@@ -76,6 +76,7 @@ add_library(echo_app STATIC
     extra_font.c
     extra_font_usb.c
     cover_cache_half.c
+    cover_sharpen.c
     cover_placeholders.c
     default_theme.c
     default_theme_metrics.c

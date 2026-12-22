@@ -216,6 +216,11 @@ echo_add_unit_test(NAME test_cover_cache
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+echo_add_unit_test(NAME test_cover_sharpen
+    SOURCES app/test_cover_sharpen.c app/large_covers.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
 echo_add_unit_test(NAME test_scan_guard
     SOURCES app/test_scan_guard.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -259,7 +264,7 @@ echo_add_unit_test(NAME test_cover_placeholders
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_cover_flow_order
-    SOURCES app/test_cover_flow_order.c app/fake_hal.c support/text_spy.c
+    SOURCES app/test_cover_flow_order.c app/large_covers.c app/fake_hal.c support/text_spy.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
         ${PROJECT_SOURCE_DIR}/src/gfx

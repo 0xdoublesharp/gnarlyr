@@ -37,7 +37,7 @@ typedef struct ImageTile {
     const Color *(*rows)(void *context, int row);
     void *context;
     int source;
-    int pixels;
+    bool coarse;
     Rect area;
     const TileLight *light;
 } ImageTile;

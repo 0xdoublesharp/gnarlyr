@@ -5720,6 +5720,21 @@ static void a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after(v
     CHECK_EQUAL(96, hal_system_clock_mhz());
 }
 
+static void the_full_clock_stays_for_the_active_frames_after_a_movement(void)
+{
+    start_app();
+    step();
+    settle_motion();
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    for (int frame = 0; frame < FRAME_PACER_FAST_FRAMES / 2; frame++) {
+        wait_ms(FRAME_PACER_ACTIVE_MS);
+        CHECK_EQUAL(200, hal_system_clock_mhz());
+    }
+    settle_motion();
+    CHECK_EQUAL(96, hal_system_clock_mhz());
+}
+
 static void a_repeat_frame_after_a_coasted_pass_draws_without_the_coast(void)
 {
     start_app();
@@ -12669,6 +12684,7 @@ int main(void)
         TEST_CASE(a_new_screen_slides_in_from_the_right),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
         TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
+        TEST_CASE(the_full_clock_stays_for_the_active_frames_after_a_movement),
         TEST_CASE(a_repeat_frame_after_a_coasted_pass_draws_without_the_coast),
         TEST_CASE(waking_draws_a_frame_before_the_backlight_comes_on),
         TEST_CASE(the_clock_never_changes_with_the_screen_while_audio_is_up),

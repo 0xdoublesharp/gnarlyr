@@ -10,7 +10,7 @@
 #include "settings/settings.h"
 
 enum {
-    PLAYING_STORED_ROWS = 5,
+    PLAYING_STORED_PIXELS = 5 * COVER_LARGE_SIZE,
     PLAYING_NEON_PIXELS = 1024,
     SCOPE_TRAILS = 3,
     SCOPE_POINTS = 250
@@ -67,9 +67,14 @@ typedef struct PlayingStyleWork {
 
 typedef struct StoredRows {
     const CoverCache *cache;
+    const ImageBlock *blocks;
     uint32_t record;
-    int first;
-    Color pixels[PLAYING_STORED_ROWS * COVER_LARGE_SIZE];
+    uint8_t first;
+    uint8_t end;
+    uint8_t last;
+    uint8_t side;
+    uint8_t packed;
+    Color pixels[PLAYING_STORED_PIXELS + IMAGE_BLOCK_SIDE];
 } StoredRows;
 
 typedef struct PlayingModuleWork {
@@ -83,6 +88,6 @@ typedef struct PlayingModuleWork {
 
 extern PlayingModuleWork playing_module_work;
 
-StoredRows *playing_work_stored(const CoverCache *cache);
+StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *blocks);
 PlayingStyleWork *playing_work_styles(void);
 UpNextRows *playing_work_up_next(void);

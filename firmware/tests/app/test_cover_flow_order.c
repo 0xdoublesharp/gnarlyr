@@ -8,11 +8,13 @@
 #include "check.h"
 #include "core/bytes.h"
 #include "core/i18n.h"
+#include "cover_sharpen.h"
 #include "cover_tint.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "gfx/text.h"
+#include "large_covers.h"
 #include "screens/cover_flow_screen.h"
 #include "test_pack.h"
 #include "text_spy.h"
@@ -242,9 +244,8 @@ static int covers_in_view(bool own)
     for (int position = center - COVER_FLOW_REACH; position <= center + COVER_FLOW_REACH;
          position++) {
         if (in_view(position)) {
-            Image image;
             wanting += own ? covers.halves[position % COVER_CACHE_SLOTS].position != position
-                           : !cover_cache_any(&covers, position, &image);
+                           : cover_cache_any(&covers, position) == NULL;
         }
     }
     return wanting;
@@ -339,28 +340,119 @@ static void the_chosen_cover_is_sharp_on_the_frame_the_flow_stops(void)
 {
     start_flow_on_art();
     flow.position = (flow.target + 1) * COVER_FLOW_ONE;
-    Image image;
     uint32_t now = 0;
     while (flow.position != flow.target * COVER_FLOW_ONE) {
-        CHECK(now > 100 || cover_cache_full(&covers, 0, &image) == COVER_EMPTY);
+        CHECK(now >= 40 || !cover_target_stored(&covers, 0));
         now += 20;
         screen->update(screen->context, now);
     }
-    CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+    CHECK(cover_target_stored(&covers, 0));
+}
+
+static void start_flow_on_large_art(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    start_flow(library);
+    large_covers_add(library, library_music_count(library, LIBRARY_ALBUMS));
+    cover_cache_open(&covers, library);
+    flow.target = flow.first + 1;
+    screen->enter(screen->context, 0);
+}
+
+static void draw_flow(void)
+{
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, BOARD_THEME.metrics.screen_width, BOARD_THEME.metrics.screen_height});
+    screen->draw(screen->context, &canvas);
+}
+
+static uint32_t glide_to_rest(uint32_t now_ms)
+{
+    while (flow.position != flow.target * COVER_FLOW_ONE) {
+        now_ms += 20;
+        screen->update(screen->context, now_ms);
+        draw_flow();
+    }
+    return now_ms;
+}
+
+static void covers_beside_the_chosen_one_are_sharp_before_they_are_asked_for(void)
+{
+    start_flow_on_large_art();
+    settle_flow(0);
+    CHECK(flow.screen.rests);
+    CHECK_EQUAL(COVER_SLOT_BLOCKS, covers.halves[(flow.target + 1) % COVER_CACHE_SLOTS].packed);
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 2000);
+    screen->update(screen->context, 2020);
+    const CoverSlot *slot = cover_cache_any(&covers, flow.target);
+    CHECK(slot != NULL && slot->position == flow.target);
+    CHECK_EQUAL(COVER_SLOT_BLOCKS, slot->packed);
+}
+
+static void the_first_frame_at_rest_already_shows_the_whole_cover(void)
+{
+    static Color first[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    start_flow_on_large_art();
+    screen->update(screen->context, 20);
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 20);
+    fake_hal_set_microseconds_per_read(12000);
+    uint32_t now = glide_to_rest(20);
+    CHECK(now > 120);
+    fake_hal_set_microseconds_per_read(0);
+    CHECK(!flow.screen.rests);
+    memcpy(first, pixels, sizeof first);
+    settle_flow(now);
+    draw_flow();
+    const CoverHeroLayout *hero =
+        &BOARD_COVER_LAYOUT
+             .cover_hero[theme_is_portrait(&BOARD_THEME) ? COVER_HERO_DOWN : COVER_HERO_BESIDE];
+    int x = theme_is_portrait(&BOARD_THEME) ? hero->still : hero->middle;
+    int y = theme_is_portrait(&BOARD_THEME) ? hero->middle : hero->still;
+    for (int row = y - 40; row < y + 40; row++) {
+        size_t at = (size_t)(row * BOARD_THEME.metrics.screen_width + x - 40);
+        CHECK(memcmp(first + at, pixels + at, 80 * sizeof(Color)) == 0);
+    }
+}
+
+static void fast_scrolling_leaves_sharpening_for_later(void)
+{
+    start_flow_on_large_art();
+    int packed = 0;
+    for (uint32_t now = 10; now < 300; now += 20) {
+        if (now % 80 == 10) {
+            volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, now);
+        }
+        screen->update(screen->context, now + 10);
+    }
+    CHECK(flow.fast);
+    for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
+        packed += covers.halves[slot].packed;
+    }
+    CHECK_EQUAL(0, packed);
+    settle_flow(320);
+    CHECK_EQUAL(COVER_SLOT_BLOCKS, covers.halves[flow.target % COVER_CACHE_SLOTS].packed);
+}
+
+static void a_card_that_fails_at_rest_leaves_the_smaller_cover(void)
+{
+    start_flow_on_large_art();
+    settle_flow(0);
+    fake_hal_fail_file_reads(COVER_CACHE_PATH);
+    draw_flow();
+    CHECK_EQUAL(0u, covers.full_record);
+    CHECK_EQUAL(COVER_LOADED, covers.halves[flow.target % COVER_CACHE_SLOTS].state);
+    draw_flow();
+    settle_flow(2000);
+    CHECK(flow.screen.rests);
 }
 
 static void a_slow_card_spreads_the_large_cover_over_updates(void)
 {
-    start_flow_on_art();
+    start_flow_on_large_art();
     fake_hal_set_microseconds_per_read(12000);
-    Image image;
-    uint32_t updates = 0;
-    do {
-        updates++;
-        screen->update(screen->context, updates * 16);
-    } while (updates < 20 && cover_cache_full(&covers, 0, &image) == COVER_EMPTY);
-    CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
-    CHECK(updates > 1);
+    screen->update(screen->context, 60);
+    int packed = covers.halves[flow.target % COVER_CACHE_SLOTS].packed;
+    CHECK(packed <= 2);
     CHECK(!flow.screen.rests);
     fake_hal_set_microseconds_per_read(0);
     settle_flow(200);
@@ -546,7 +638,7 @@ static void reopening_the_cache_refreshes_the_settled_cover_after_wake(void)
         settle_flow(pass * 1000 + 16);
         Image image;
         CHECK_EQUAL(COVER_LOADED, cover_cache_half(&covers, flow.target, 0, &image));
-        CHECK_EQUAL(COVER_LOADED, cover_cache_full(&covers, 0, &image));
+        CHECK(cover_target_stored(&covers, 0));
     }
 }
 
@@ -699,8 +791,10 @@ static int brightest(const Canvas *canvas, int top, int bottom)
 static void hold_white_covers(void)
 {
     covers.full_state = COVER_EMPTY;
+    covers.full_record = 0;
     for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
         covers.halves[slot].state = COVER_LOADED;
+        covers.halves[slot].packed = 0;
         memset(covers.halves[slot].pixels, 0xFF, sizeof covers.halves[slot].pixels);
     }
     flow.title[0] = '\0';
@@ -1232,6 +1326,10 @@ int main(void)
         TEST_CASE(a_long_hold_never_shows_an_empty_cover),
         TEST_CASE(the_chosen_cover_is_sharp_on_the_frame_the_flow_stops),
         TEST_CASE(a_slow_card_spreads_the_large_cover_over_updates),
+        TEST_CASE(covers_beside_the_chosen_one_are_sharp_before_they_are_asked_for),
+        TEST_CASE(the_first_frame_at_rest_already_shows_the_whole_cover),
+        TEST_CASE(fast_scrolling_leaves_sharpening_for_later),
+        TEST_CASE(a_card_that_fails_at_rest_leaves_the_smaller_cover),
         TEST_CASE(a_settled_flow_asks_for_one_last_frame_and_rests),
         TEST_CASE(hold_timing_survives_the_millisecond_clock_wrapping),
         TEST_CASE(the_letter_badge_is_visible_then_expires_in_every_screen_layout),

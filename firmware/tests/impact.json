@@ -775,6 +775,7 @@
       "test_jpeg_inverse",
       "test_cover_build",
       "test_cover_cache",
+      "test_cover_sharpen",
       "test_cover_placeholders",
       "test_covers",
       "cover_decode_matches_pillow"
@@ -1015,6 +1016,7 @@
       "test_library_rescan",
       "test_stores",
       "test_cover_cache",
+      "test_cover_sharpen",
       "test_cover_flow_order",
       "test_cover_placeholders",
       "test_scan_guard",

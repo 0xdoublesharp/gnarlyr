@@ -27,8 +27,8 @@ typedef struct TileWork {
 typedef struct TileSpan {
     uint32_t position;
     uint32_t step;
-    int pixels;
-    int below;
+    int first;
+    int last;
 } TileSpan;
 
 static int light_along(const TileLight *light, int along)
@@ -45,12 +45,23 @@ static uint32_t step_of(int source, int length)
     return ((uint32_t)source << IMAGE_STEP_SHIFT) / (uint32_t)length;
 }
 
-static uint32_t position_at(uint32_t step, int offset, int pixels)
+static uint32_t position_at(uint32_t step, int offset)
 {
-    return step * (uint32_t)offset + step * (uint32_t)pixels / 2 + (1u << (IMAGE_STEP_SHIFT - 1));
+    return step * (uint32_t)offset + step / 2 + (1u << (IMAGE_STEP_SHIFT - 1));
 }
 
-static void fill_levels(const ImageTile *tile, int along, TileWork *work)
+static TileSpan span_of(const ImageTile *tile, Rect part)
+{
+    uint32_t step = step_of(tile->source, tile->area.width);
+    uint32_t position = position_at(step, part.x - tile->area.x);
+    uint32_t end = position + step * (uint32_t)(part.width - 1);
+    return (TileSpan){.position = position,
+                      .step = step,
+                      .first = image_max((int)(position >> IMAGE_STEP_SHIFT) - 1, 0),
+                      .last = image_min((int)(end >> IMAGE_STEP_SHIFT) + 1, tile->source)};
+}
+
+static void fill_levels(const ImageTile *tile, int along, const TileSpan *span, TileWork *work)
 {
     bool across = tile->light->across;
     int level = across ? 0 : light_along(tile->light, along);
@@ -58,7 +69,7 @@ static void fill_levels(const ImageTile *tile, int along, TileWork *work)
         return;
     }
     work->level = level;
-    for (int column = 0; column < tile->source; column++) {
+    for (int column = span->first; column < span->last; column++) {
         if (across) {
             along = tile->area.x + column * tile->area.width / tile->source;
             level = light_along(tile->light, along);
@@ -67,51 +78,44 @@ static void fill_levels(const ImageTile *tile, int along, TileWork *work)
     }
 }
 
-static void mix_rows(TileRow row, TileWork *work, int count)
+static void mix_rows(TileRow row, const TileSpan *span, TileWork *work)
 {
-    uint32_t *mixed = work->mixed;
+    uint32_t *mixed = work->mixed + span->first;
     const uint8_t *levels = work->levels;
     unsigned weight = row.weight;
     uint32_t background = work->background;
     uint32_t color = 0;
-    for (int column = 0; column < count; column++) {
+    for (int column = span->first; column < span->last; column++) {
         unsigned level = levels[column];
         unsigned below = weight * level >> MIX_BITS;
-        color = (IMAGE_SPREAD(row.top[column]) * (level - below) +
-                 IMAGE_SPREAD(row.bottom[column]) * below + background * (MIX_ONE - level)) >>
-                    MIX_BITS &
+        uint32_t top = IMAGE_SPREAD(row.top[column]);
+        uint32_t change = IMAGE_SPREAD(row.bottom[column]) - top;
+        color = (top * level + change * below + background * (MIX_ONE - level)) >> MIX_BITS &
                 IMAGE_CHANNELS;
         *++mixed = color;
     }
     mixed[1] = color;
-    work->mixed[0] = work->mixed[1];
+    work->mixed[span->first] = work->mixed[span->first + 1];
 }
 
 static void stretch_row(const uint32_t *mixed, const TileSpan *span, Color *target, int count)
 {
     uint32_t position = span->position;
-    int wide = span->pixels;
-    int below = span->below;
-    while (count > 0) {
+    uint32_t step = span->step;
+    for (Color *end = target + count; target < end; target++) {
         const uint32_t *pair = &mixed[position >> IMAGE_STEP_SHIFT];
         unsigned right = position >> MIX_DROP & (MIX_ONE - 1);
-        uint32_t color = (pair[0] * (MIX_ONE - right) + pair[1] * right) >> MIX_BITS;
+        uint32_t left = pair[0];
+        uint32_t color = ((left << MIX_BITS) + (pair[1] - left) * right) >> MIX_BITS;
         color &= IMAGE_CHANNELS;
-        color |= color >> 16;
-        int beside = count > 1 ? wide - 1 : 0;
-        target[0] = (Color)color;
-        target[beside] = (Color)color;
-        target[below] = (Color)color;
-        target[below + beside] = (Color)color;
-        target += wide;
-        count -= wide;
-        position += span->step;
+        *target = (Color)(color | color >> 16);
+        position += step;
     }
 }
 
 static bool tile_row(const ImageTile *tile, int y, TileRow *row)
 {
-    uint32_t at = position_at(step_of(tile->source, tile->area.height), y, tile->pixels);
+    uint32_t at = position_at(step_of(tile->source, tile->area.height), y);
     int below = (int)(at >> IMAGE_STEP_SHIFT);
     int above = image_max(below - 1, 0);
     row->top = tile->rows(tile->context, above);
@@ -123,6 +127,17 @@ static bool tile_row(const ImageTile *tile, int y, TileRow *row)
     return row->top != NULL;
 }
 
+static bool mix_line(const ImageTile *tile, int y, const TileSpan *span, TileWork *work)
+{
+    TileRow row;
+    if (!tile_row(tile, y, &row)) {
+        return false;
+    }
+    fill_levels(tile, tile->area.y + y, span, work);
+    mix_rows(row, span, work);
+    return true;
+}
+
 bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part)
 {
     part = rect_intersection(canvas->clip, rect_intersection(tile->area, part));
@@ -132,25 +147,16 @@ bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part)
     TileWork work;
     work.level = -1;
     work.background = IMAGE_SPREAD(tile->light->background);
-    int stride = canvas->bounds.width;
-    TileSpan span = {.step = step_of(tile->source, tile->area.width), .pixels = tile->pixels};
-    span.position = position_at(span.step, part.x - tile->area.x, span.pixels);
-    span.step *= (uint32_t)span.pixels;
-    int first = part.y - tile->area.y;
+    TileSpan span = span_of(tile, part);
     Color *target = image_pixel_address(canvas, part.x, part.y);
-    for (int offset = first; offset < first + part.height;) {
-        int start = offset - offset % tile->pixels;
-        int next = image_min(start + tile->pixels, first + part.height);
-        TileRow row;
-        if (!tile_row(tile, start, &row)) {
+    int first = part.y - tile->area.y;
+    for (int y = first; y < first + part.height; y++) {
+        int start = tile->coarse ? y & ~1 : y;
+        if ((start == y || y == first) && !mix_line(tile, start, &span, &work)) {
             return false;
         }
-        fill_levels(tile, tile->area.y + start, &work);
-        mix_rows(row, &work, tile->source);
-        span.below = (next - offset - 1) * stride;
         stretch_row(work.mixed, &span, target, part.width);
-        target += (next - offset) * stride;
-        offset = next;
+        target += canvas->bounds.width;
     }
     return true;
 }

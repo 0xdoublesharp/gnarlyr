@@ -598,16 +598,16 @@ static void cover_flow_and_the_styles_take_turns_with_the_playing_work_area(void
 {
     playing_module_work.owner = PLAYING_WORK_NONE;
     static const CoverCache cache = {.full_record = 5};
-    StoredRows *stored = playing_work_stored(&cache);
+    StoredRows *stored = playing_work_stored(&cache, NULL);
     CHECK_EQUAL(COVER_LARGE_SIZE, stored->first);
     stored->first = 3;
-    CHECK_EQUAL(3, playing_work_stored(&cache)->first);
+    CHECK_EQUAL(3, playing_work_stored(&cache, NULL)->first);
     PlayingStyleWork *styles = playing_work_styles();
     CHECK_EQUAL(UINT32_MAX, styles->meter.frame);
     CHECK(!styles->meter.active);
     styles->meter.frame = 7;
     CHECK_EQUAL(7, playing_work_styles()->meter.frame);
-    CHECK_EQUAL(COVER_LARGE_SIZE, playing_work_stored(&cache)->first);
+    CHECK_EQUAL(COVER_LARGE_SIZE, playing_work_stored(&cache, NULL)->first);
     CHECK_EQUAL(UINT32_MAX, playing_work_styles()->meter.frame);
 }
 

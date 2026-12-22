@@ -6,6 +6,7 @@
 #include "check.h"
 #include "gfx/canvas.h"
 #include "gfx/image.h"
+#include "gfx/image_blocks.h"
 
 enum {
     WIDTH = 16,
@@ -327,7 +328,6 @@ static ImageTile tile_of(const Image *image, Rect area, const TileLight *light)
     return (ImageTile){.rows = image_tile_rows,
                        .context = (void *)(uintptr_t)image,
                        .source = image->width,
-                       .pixels = 1,
                        .area = area,
                        .light = light};
 }
@@ -367,25 +367,6 @@ static void a_tile_drawn_in_strips_matches_the_whole(void)
     }
 }
 
-static void a_tile_in_blocks_is_the_same_however_it_is_cut(void)
-{
-    static Color whole[WIDTH * HEIGHT];
-    ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){1, 1, HEIGHT - 2, HEIGHT - 2}, &FULL_LIGHT);
-    tile.pixels = 2;
-    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
-    CHECK(image_draw_tile(&canvas, &tile, tile.area));
-    CHECK_EQUAL(canvas_pixel_at(&canvas, 1, 1), canvas_pixel_at(&canvas, 2, 2));
-    memcpy(whole, pixels, sizeof whole);
-    canvas_clear(&canvas, BACKGROUND);
-    for (int y = 0; y < HEIGHT; y++) {
-        CHECK(image_draw_tile(&canvas, &tile, (Rect){0, y, WIDTH, 1}));
-    }
-    CHECK(memcmp(whole, pixels, sizeof whole) == 0);
-    for (int y = 0; y < HEIGHT; y++) {
-        CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, HEIGHT - 1, y));
-    }
-}
-
 static void a_tile_fades_to_the_background_along_its_axis(void)
 {
     static const Color DOT_PIXEL[] = {0xFFFF};
@@ -412,6 +393,58 @@ static void a_tile_fades_to_the_background_along_its_axis(void)
     CHECK_EQUAL(light.background, canvas_pixel_at(&canvas, 0, 0));
 }
 
+static void a_coarse_tile_draws_each_pair_of_lines_alike(void)
+{
+    static Color whole[WIDTH * HEIGHT];
+    Canvas canvas = make_canvas((Rect){0, 0, WIDTH, HEIGHT});
+    ImageTile tile = tile_of(&TWO_BY_TWO, (Rect){0, 0, HEIGHT, HEIGHT}, &FULL_LIGHT);
+    tile.coarse = true;
+    CHECK(image_draw_tile(&canvas, &tile, tile.area));
+    memcpy(whole, pixels, sizeof whole);
+    for (int y = 0; y + 1 < HEIGHT; y += 2) {
+        CHECK(memcmp(whole + y * WIDTH, whole + (y + 1) * WIDTH, WIDTH * sizeof(Color)) == 0);
+    }
+    canvas_clear(&canvas, BACKGROUND);
+    for (int y = 0; y < HEIGHT; y++) {
+        CHECK(image_draw_tile(&canvas, &tile, (Rect){0, y, HEIGHT, 1}));
+    }
+    CHECK(memcmp(whole, pixels, sizeof whole) == 0);
+}
+
+static void blocks_of_two_colors_come_back_exactly(void)
+{
+    static const Color INK = 0xF81F;
+    static const Color PAPER = 0x0400;
+    Color rows[3 * 7];
+    for (int index = 0; index < 3 * 7; index++) {
+        rows[index] = index % 5 == 0 ? INK : PAPER;
+    }
+    ImageBlock blocks[2];
+    image_blocks_pack(&(Image){rows, 7, 3}, blocks);
+    for (int y = 0; y < 3; y++) {
+        Color row[2 * IMAGE_BLOCK_SIDE];
+        image_blocks_row(blocks, y, row, 7);
+        CHECK(memcmp(rows + y * 7, row, 7 * sizeof(Color)) == 0);
+    }
+}
+
+static void blocks_keep_the_steps_between_their_end_colors(void)
+{
+    Color rows[IMAGE_BLOCK_SIDE * IMAGE_BLOCK_SIDE];
+    for (int index = 0; index < IMAGE_BLOCK_SIDE * IMAGE_BLOCK_SIDE; index++) {
+        int shade = index % IMAGE_BLOCK_SIDE * 8;
+        rows[index] = (Color)(shade << 11 | shade * 2 << 5 | shade);
+    }
+    ImageBlock block;
+    image_blocks_pack(&(Image){rows, IMAGE_BLOCK_SIDE, IMAGE_BLOCK_SIDE}, &block);
+    Color row[IMAGE_BLOCK_SIDE];
+    image_blocks_row(&block, 2, row, IMAGE_BLOCK_SIDE);
+    for (int x = 0; x < IMAGE_BLOCK_SIDE; x++) {
+        int change = (row[x] & 31) - x * 8;
+        CHECK(change >= -2 && change <= 2);
+    }
+}
+
 static const Color *no_rows(void *context, int row)
 {
     (void)context;
@@ -435,8 +468,10 @@ int main(void)
         TEST_CASE(an_image_at_its_own_size_is_copied),
         TEST_CASE(a_tile_at_its_own_size_is_copied),
         TEST_CASE(a_tile_drawn_in_strips_matches_the_whole),
-        TEST_CASE(a_tile_in_blocks_is_the_same_however_it_is_cut),
         TEST_CASE(a_tile_fades_to_the_background_along_its_axis),
+        TEST_CASE(a_coarse_tile_draws_each_pair_of_lines_alike),
+        TEST_CASE(blocks_of_two_colors_come_back_exactly),
+        TEST_CASE(blocks_keep_the_steps_between_their_end_colors),
         TEST_CASE(a_tile_whose_rows_cannot_be_read_says_so),
         TEST_CASE(a_larger_quad_scales_the_image_up),
         TEST_CASE(a_slanted_quad_shrinks_toward_its_far_edge),
