@@ -9,6 +9,7 @@
 #include "core/random.h"
 #include "core/string_builder.h"
 #include "cover_placeholders.h"
+#include "cover_tint.h"
 #include "draw_profile.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -34,6 +35,7 @@ enum {
     COARSE_REACH = COVER_FLOW_ONE / 4,
     FULL_REACH = COVER_FLOW_ONE / 2,
     QUIET_MS = 110,
+    ROOM_REST_MS = 250,
     STILL_LOAD_US = 20000,
     TITLE_FADE = 10,
     COUNT_HEIGHT = 20,
@@ -42,6 +44,12 @@ enum {
     COUNT_LINE = 36,
     LINE_GAP = 4
 };
+
+typedef enum RoomStage {
+    ROOM_SHOWN,
+    ROOM_WAITS,
+    ROOM_DUE
+} RoomStage;
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
 
@@ -183,6 +191,16 @@ static void load_text(CoverFlowScreen *flow, uint16_t album_index)
     }
 }
 
+static bool takes_color(const CoverFlowScreen *flow)
+{
+    return flow->config.theme->appearance == APPEARANCE_SLEEVE;
+}
+
+static bool centre_rested(const CoverFlowScreen *flow)
+{
+    return flow->now_ms - flow->text_changed_ms >= ROOM_REST_MS;
+}
+
 static void load_center_text(CoverFlowScreen *flow, bool force)
 {
     int center = center_of(flow);
@@ -196,6 +214,9 @@ static void load_center_text(CoverFlowScreen *flow, bool force)
         string_builder_append(&hint, i18n_text(STR_RANDOM_ALBUM_HINT));
     } else {
         load_text(flow, album_of(flow, center));
+    }
+    if (center != flow->text_position) {
+        flow->room = center == flow->target && centre_rested(flow) ? ROOM_DUE : ROOM_WAITS;
     }
     flow->text_position = center;
     flow->text_changed_ms = flow->now_ms;
@@ -498,6 +519,39 @@ static void choose_all_albums(CoverFlowScreen *flow)
     flow->count = flow->order.count > 0 ? (int)flow->order.count + flow->first : 0;
 }
 
+static void take_color(CoverFlowScreen *flow, const CoverSlot *slot)
+{
+    const ThemeColors *base = &flow->config.theme->colors;
+    cover_tint.room = *base;
+    if (slot != NULL && slot->state == COVER_LOADED) {
+        Image cover = {slot->pixels, COVER_HALF_SIZE, COVER_HALF_SIZE};
+        cover_tint_pick(&cover, base, &cover_tint.room);
+    }
+    flow->backdrop = cover_tint.room.background;
+    flow->room = ROOM_SHOWN;
+    flow->screen.redraw = true;
+}
+
+static void follow_color(CoverFlowScreen *flow)
+{
+    if (!takes_color(flow)) {
+        flow->backdrop = BACKDROP;
+        flow->room = ROOM_SHOWN;
+        return;
+    }
+    const CoverSlot *slot = NULL;
+    if (flow->text_position >= flow->first) {
+        slot = &flow->config.covers->halves[flow->text_position % COVER_CACHE_SLOTS];
+        if (slot->position != flow->text_position || slot->state == COVER_EMPTY) {
+            flow->room = flow->room == ROOM_SHOWN ? ROOM_DUE : flow->room;
+            return;
+        }
+    }
+    if (flow->room == ROOM_DUE || (flow->room == ROOM_WAITS && centre_rested(flow))) {
+        take_color(flow, slot);
+    }
+}
+
 static void show_hint(CoverFlowScreen *flow, uint32_t now_ms)
 {
     if (flow->hinted || flow->count == 0 || flow->config.toast == NULL) {
@@ -539,6 +593,8 @@ static void enter(void *context, uint32_t now_ms)
     refresh_text(flow, true);
     fill_window(flow);
     repaint_placeholders(flow);
+    flow->room = ROOM_DUE;
+    follow_color(flow);
 }
 
 static bool shows_section(const CoverFlowScreen *flow)
@@ -557,7 +613,9 @@ static void update(void *context, uint32_t now_ms)
     refresh_text(flow, false);
     load_covers(flow);
     cover_placeholders_paint(flow->config.covers, flow->config.theme, COVER_MISSING);
-    bool rests = flow->config.covers->flow_position == flow->target && !shows_section(flow);
+    follow_color(flow);
+    bool rests = flow->config.covers->flow_position == flow->target && !shows_section(flow) &&
+                 flow->room == ROOM_SHOWN;
     flow->screen.redraw |= rests && !flow->screen.rests;
     flow->screen.rests = rests;
 }
@@ -696,10 +754,30 @@ typedef struct FlowText {
     bool beside;
 } FlowText;
 
-static Color backdrop_ink(const CoverFlowScreen *flow, Color fallback)
+static const ThemeColors *flow_colors(const CoverFlowScreen *flow)
 {
-    Color ink = flow->config.theme->colors.header_text;
-    return color_luma(ink) - color_luma(flow->backdrop) >= TEXT_MIN_LUMA_DELTA ? ink : fallback;
+    return takes_color(flow) ? &cover_tint.room : &flow->config.theme->colors;
+}
+
+static bool stands_out(const CoverFlowScreen *flow, Color ink)
+{
+    return color_luma(ink) - color_luma(flow->backdrop) >= TEXT_MIN_LUMA_DELTA;
+}
+
+static Color backdrop_ink(const CoverFlowScreen *flow)
+{
+    Color ink = flow_colors(flow)->header_text;
+    return takes_color(flow) || stands_out(flow, ink) ? ink : SHUFFLE_MARK;
+}
+
+static Color detail_ink(const CoverFlowScreen *flow)
+{
+    if (takes_color(flow)) {
+        return cover_tint.room.text_secondary;
+    }
+    Color ink = backdrop_ink(flow);
+    Color soft = color_blend(flow->backdrop, ink, DETAIL_ALPHA);
+    return stands_out(flow, soft) ? soft : ink;
 }
 
 static int beside_top(const CoverFlowScreen *flow, int block)
@@ -764,9 +842,24 @@ static bool shows_text(const CoverFlowScreen *flow, const Canvas *canvas)
     Rect lines = {0, layout->title_top, FAR, layout->artist_top + line - layout->title_top};
     if (hero->text_left > 0) {
         int top = beside_top(flow, 3 * line + LINE_GAP);
-        lines = (Rect){0, top, FAR, hero->still + 2 * line - top};
+        bool random = is_random(flow, flow->text_position);
+        lines = (Rect){0, top, FAR, random ? FAR : hero->still + 2 * line - top};
     }
     return !rect_is_empty(rect_intersection(canvas->clip, lines));
+}
+
+static void draw_random_hint(Canvas *canvas, TextStyle style, Label label)
+{
+    int rows = label.area.height / font_line_height(style.font);
+    const char *line = label.text;
+    while (*line != '\0') {
+        const char *end = line + label_wrap_line(style.font, line, label.area.width);
+        if (rows-- == 0 || text_width_until(style.font, line, end) > label.area.width) {
+            return;
+        }
+        line = end + (*end == ' ' ? 1 : 0);
+    }
+    label_draw_paragraph(canvas, style, label);
 }
 
 static void draw_text(const CoverFlowScreen *flow, Canvas *canvas)
@@ -776,13 +869,16 @@ static void draw_text(const CoverFlowScreen *flow, Canvas *canvas)
     }
     const Theme *theme = flow->config.theme;
     FlowText text = text_place(flow);
-    Color ink = backdrop_ink(flow, SHUFFLE_MARK);
-    Color detail_ink = color_blend(flow->backdrop, ink, DETAIL_ALPHA);
-    bool faint = color_luma(detail_ink) - color_luma(flow->backdrop) < TEXT_MIN_LUMA_DELTA;
-    draw_title(flow, canvas, text, (TextStyle){.font = theme->fonts.title, .color = ink});
-    const char *detail = is_artist(flow) ? flow->year : flow->artist;
-    draw_line(flow, canvas, (Label){text.artist, detail},
-              (TextStyle){.font = theme->fonts.body, .color = faint ? ink : detail_ink});
+    TextStyle title = {.font = theme->fonts.title, .color = backdrop_ink(flow)};
+    TextStyle detail = {.font = theme->fonts.body, .color = detail_ink(flow)};
+    draw_title(flow, canvas, text, title);
+    if (text.beside && is_random(flow, flow->text_position)) {
+        text.artist.height = theme->metrics.screen_height - LINE_GAP - text.artist.y;
+        draw_random_hint(canvas, detail, (Label){text.artist, flow->artist});
+        return;
+    }
+    draw_line(flow, canvas, (Label){text.artist, is_artist(flow) ? flow->year : flow->artist},
+              detail);
 }
 
 typedef struct OpenHint {
@@ -839,7 +935,8 @@ static void draw_count(const CoverFlowScreen *flow, Canvas *canvas, Rect area, T
         count.y -= COUNT_ROOM;
     }
     int line = beside ? area.x : area.x + (area.width - COUNT_LINE) / 2;
-    canvas_fill_rect(canvas, (Rect){line, count.y, COUNT_LINE, 1}, theme->colors.accent_alt);
+    canvas_fill_rect(canvas, (Rect){line, count.y, COUNT_LINE, 1},
+                     takes_color(flow) ? cover_tint.room.accent : theme->colors.accent_alt);
     label_draw(canvas, style, (Label){count, text});
     draw_hint(canvas, style, hint, room);
 }
@@ -855,7 +952,7 @@ static void draw_position(const CoverFlowScreen *flow, Canvas *canvas)
     Rect rows = {left, top - COUNT_ROOM, area.width, 2 * COUNT_ROOM};
     if (flow->text_position >= flow->first &&
         !rect_is_empty(rect_intersection(canvas->clip, rows))) {
-        TextStyle style = {theme->fonts.small, backdrop_ink(flow, SHUFFLE_MARK), false};
+        TextStyle style = {theme->fonts.small, backdrop_ink(flow), false};
         draw_count(flow, canvas, area, style);
     }
 }
@@ -870,8 +967,9 @@ static void draw_section(const CoverFlowScreen *flow, Canvas *canvas)
     int height = font_line_height(theme->fonts.title);
     Rect badge = {padding, padding, height + 2 * padding, height + padding};
     const char *letter = list_section_label(flow->section);
-    canvas_fill_rect(canvas, badge, theme->colors.selection_background);
-    label_draw(canvas, (TextStyle){theme->fonts.title, theme->colors.selection_text, false},
+    const ThemeColors *colors = flow_colors(flow);
+    canvas_fill_rect(canvas, badge, colors->selection_background);
+    label_draw(canvas, (TextStyle){theme->fonts.title, colors->selection_text, false},
                (Label){label_centered_area(theme->fonts.title, badge, letter), letter});
 }
 
@@ -884,6 +982,8 @@ static void draw_empty(const Theme *theme, Canvas *canvas)
 static void draw(void *context, Canvas *canvas)
 {
     const CoverFlowScreen *flow = context;
+    cover_tint.header_screen = takes_color(flow) ? &flow->screen : NULL;
+    cover_tint.header = &cover_tint.room;
     uint32_t backdrop_started_us = hal_clock_microseconds();
     canvas_fill_rect(canvas, canvas->clip, flow->backdrop);
     draw_profile_add(DRAW_PART_BACKDROP, hal_clock_microseconds() - backdrop_started_us);
@@ -917,6 +1017,7 @@ Screen *cover_flow_screen_init(CoverFlowScreen *flow, CoverFlowConfig config)
     flow->hinted = false;
     flow->text_position = NO_POSITION;
     flow->art_palette = 0;
+    flow->room = ROOM_SHOWN;
     flow->backdrop = BACKDROP;
     flow->scroll_started_ms = 0;
     flow->section_shown_until_ms = 0;

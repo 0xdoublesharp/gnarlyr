@@ -206,16 +206,26 @@ static void a_swap_lasts_only_until_the_next_one(void)
 {
     app.theme = sleeve();
     ThemeColors plain = app.theme.colors;
-    app.covers.full_record = 5;
-    cover_tint = (CoverTint){5, true, {.background = 1234, .backdrop_bottom = 77}};
-    cover_tint_swap();
+    ThemeColors other = {.background = 1234, .backdrop_bottom = 77};
+    cover_tint_swap(&other);
     CHECK_EQUAL(1234, app.theme.colors.background);
     CHECK_EQUAL(77, app.theme.colors.backdrop_bottom);
-    cover_tint_swap();
+    cover_tint_swap(&other);
     CHECK(memcmp(&plain, &app.theme.colors, sizeof plain) == 0);
-    app.covers.full_record = 6;
-    cover_tint_swap();
-    CHECK(memcmp(&plain, &app.theme.colors, sizeof plain) == 0);
+}
+
+static void the_playing_colors_show_only_in_sleeve_and_only_for_their_record(void)
+{
+    Theme theme = sleeve();
+    CoverCache *cache = cached(5, COVER_LOADED, COLOR_RGB(143, 42, 30));
+    cover_tint = (CoverTint){.record = 5, .tinted = true};
+    CHECK(cover_tint_shown(&theme, cache));
+    CHECK(!cover_tint_shown(&theme, NULL));
+    cache->full_record = 6;
+    CHECK(!cover_tint_shown(&theme, cache));
+    cache->full_record = 5;
+    default_theme_set_appearance(&theme, APPEARANCE_GRAPHITE);
+    CHECK(!cover_tint_shown(&theme, cache));
 }
 
 int main(void)
@@ -231,6 +241,7 @@ int main(void)
         TEST_CASE(a_cover_still_loading_is_not_settled_as_plain),
         TEST_CASE(other_themes_and_packs_never_take_cover_colors),
         TEST_CASE(a_swap_lasts_only_until_the_next_one),
+        TEST_CASE(the_playing_colors_show_only_in_sleeve_and_only_for_their_record),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

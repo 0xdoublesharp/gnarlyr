@@ -259,10 +259,13 @@ echo_add_unit_test(NAME test_cover_placeholders
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 echo_add_unit_test(NAME test_cover_flow_order
-    SOURCES app/test_cover_flow_order.c app/fake_hal.c
+    SOURCES app/test_cover_flow_order.c app/fake_hal.c support/text_spy.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+        ${PROJECT_SOURCE_DIR}/src/gfx
 )
+target_compile_definitions(test_cover_flow_order PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
+add_dependencies(test_cover_flow_order echo_test_official_packs)
 echo_add_unit_test(NAME test_icons
     SOURCES ui/test_icons.c
     LIBRARIES echo_app
