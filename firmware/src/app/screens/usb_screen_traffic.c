@@ -397,16 +397,15 @@ static DriveView view_of(const UsbPainter *painter, int lun)
 
 static void drive_note(char *text, DriveView view)
 {
-    if (view.drive.state == USB_SCENE_DRIVE_ABSENT) {
-        usb_screen_format_one(text, STR_USB_NO_CARD, "");
-    } else if (view.drive.state == USB_SCENE_DRIVE_EJECTED) {
-        usb_screen_format_one(text, STR_USB_EJECTED, "");
-    } else {
+    char size[USB_SCREEN_TEXT_CAPACITY];
+    size[0] = '\0';
+    StringId note = view.drive.state == USB_SCENE_DRIVE_ABSENT ? STR_USB_NO_CARD : STR_USB_EJECTED;
+    if (view.drive.state == USB_SCENE_DRIVE_MOUNTED) {
         bool unknown = view.usage.free_sectors == USB_SCENE_FREE_UNKNOWN;
-        char size[USB_SCREEN_TEXT_CAPACITY];
         usb_screen_size_text(size, unknown ? view.drive.sectors : view.usage.free_sectors);
-        usb_screen_format_one(text, unknown ? STR_USB_TOTAL : STR_USB_FREE, size);
+        note = unknown ? STR_USB_TOTAL : STR_USB_FREE;
     }
+    usb_screen_format_one(text, note, size);
 }
 
 static int placed_width(TextStyle style, StringId id, int argument)

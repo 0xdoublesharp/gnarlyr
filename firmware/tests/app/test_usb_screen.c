@@ -37,7 +37,7 @@ enum {
     DAC_RATE = 44100,
     STORAGE_DETAIL_PAGES = 2,
     DAC_DETAIL_PAGES = 2,
-    VARIANTS = 27,
+    VARIANTS = 28,
     CARD_256_GB_SECTORS = 500000000,
     CARD_LONG_FREE_SECTORS = 461718750,
     CARD_SHORT_FREE_SECTORS = 2343750
@@ -251,6 +251,9 @@ static int variants(Variant *list)
     waiting.waiting_for_eject = true;
     waiting.drives[0].state = USB_SCENE_DRIVE_EJECTED;
     list[count++] = (Variant){storage_status(STR_USB_KEEP_HOLDING), waiting, "storage-eject-first"};
+    list[count] = (Variant){storage_status(STR_USB_KEEP_HOLDING), storage_scene(USB_SCENE_WAITING),
+                            "storage-let-go"};
+    list[count++].status.detail = usb_screen_back_text(false);
     list[count] = list[1];
     list[count].scene.drives[1].state = USB_SCENE_DRIVE_EJECTED;
     list[count++].name = "storage-card-ejected";
@@ -350,7 +353,7 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
 #if USB_SCREEN_FOCUS
     nudged = nudged && !usb_screen_focus(status);
 #endif
-    const char *detail = nudged ? i18n_text(STR_USB_HOLD_BACK_HINT) : status.detail;
+    const char *detail = nudged ? usb_screen_back_text(true) : status.detail;
     CHECK(detail == NULL || saw_start(detail));
     const UsbScene *scene = usb_screen_scene(status);
     int first = 0;
@@ -1325,6 +1328,15 @@ static void nudge(UsbScene *scene)
     scene->nudge = true;
 }
 
+static void the_storage_text_names_the_button_that_works(void)
+{
+    i18n_detach();
+    const char *tap = BOARD_INPUT_HAS_WHEEL ? "Vol- tap: Return" : "Tap Back to return";
+    const char *hold = BOARD_INPUT_HAS_WHEEL ? "Hold Vol-: Disconnect" : "Hold Back to disconnect";
+    CHECK_EQUAL(0, strcmp(tap, usb_screen_back_text(false)));
+    CHECK_EQUAL(0, strcmp(hold, usb_screen_back_text(true)));
+}
+
 static void the_hold_reminder_changes_only_the_hint_line(void)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
@@ -1335,7 +1347,7 @@ static void the_hold_reminder_changes_only_the_hint_line(void)
         CHECK(changed(&theme));
         status.scene = &scene;
         CHECK(changes_stay_inside(&theme, usb_screen_layout(&theme, status).detail));
-        CHECK(saw(i18n_text(USB_SCREEN_FOCUS ? STR_HINT_DISCONNECT : STR_USB_HOLD_BACK_HINT)));
+        CHECK(saw(USB_SCREEN_FOCUS ? i18n_text(STR_HINT_DISCONNECT) : usb_screen_back_text(true)));
     }
 }
 
@@ -2870,6 +2882,7 @@ int main(void)
         TEST_CASE(drive_rows_keep_their_places_and_show_a_long_free_size_whole),
         TEST_CASE(portrait_line_two_puts_the_status_left_and_the_level_at_the_right_margin),
         TEST_CASE(the_rate_keeps_its_decimal_point_in_one_place),
+        TEST_CASE(the_storage_text_names_the_button_that_works),
         TEST_CASE(the_hold_reminder_changes_only_the_hint_line),
         TEST_CASE(no_backdrop_grid_shows_around_the_terrain),
         TEST_CASE(the_header_marks_the_link_speed_with_an_icon),
