@@ -21,8 +21,9 @@ HANGUL_GLYPHS = 64
 MP3_FRAME = bytes.fromhex("fffb9064") + bytes(413)
 MISSING_FILE_BYTES = 49152
 IMAGE_FACES = 21
-SLOT_BYTES = 368
-INDEX_BYTES_PER_SLOT = 4
+CHINESE_SEMIBOLD_22 = 16
+SLOT_BYTES = 184
+INDEX_BYTES_PER_SLOT = 2
 HOLD_NONE = 0
 HOLD_FREEZE = 2
 SETTINGS_LANGUAGE = slice(19, 24)
@@ -93,7 +94,7 @@ class PlayerImageTest(PlayerImageHarness):
                 self.assertEqual(expected, self.render_image_face(damage))
 
     def render_image_face(self, damage):
-        face = 2
+        face = CHINESE_SEMIBOLD_22
         row = 8 + face * 8
         at = make_image.GLYPH_TABLE_OFFSET
         offset, size = struct.unpack_from("<II", self.image, at + row)
@@ -164,17 +165,22 @@ class PlayerImageTest(PlayerImageHarness):
     def attached(self, machine):
         return self.word(machine, "extra_source") != 0
 
-    def cached(self, machine):
+    def slot_letters(self, machine):
         slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
         memory = machine.read_memory(slots, count * SLOT_BYTES)
-        entries = {}
-        for slot in range(count):
-            key, code = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
+        slot = 0
+        while slot < count:
+            key, wide, code = struct.unpack_from("<IxBH", memory, slot * SLOT_BYTES)
             if key:
                 self.assertEqual(code, key & 0xFFFF)
-                entries[(key >> 16) - 1, code] = True
+                yield (key >> 16) - 1, code, memory[slot * SLOT_BYTES + 16]
+            slot += 2 if wide else 1
+
+    def cached(self, machine):
+        slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
+        entries = {(face, code): True for face, code, _ in self.slot_letters(machine)}
         misses = slots + count * (SLOT_BYTES + INDEX_BYTES_PER_SLOT)
-        for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 4)):
+        for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 2)):
             if key:
                 entries[(key >> 16) - 1, key & 0xFFFF] = False
         return entries
@@ -363,14 +369,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(len(attaches), before)
         self.assertTrue(self.attached(machine))
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
-        slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
-        memory = machine.read_memory(slots, count * SLOT_BYTES)
-        levels = {}
-        for slot in range(count):
-            key, codepoint = struct.unpack_from("<I2xH", memory, slot * SLOT_BYTES)
-            if key and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
-                self.assertEqual(codepoint, key & 0xFFFF)
-                levels[codepoint] = memory[slot * SLOT_BYTES + 16] >> 4
+        levels = {code: first >> 4 for face, code, first in self.slot_letters(machine)
+                  if face >= IMAGE_FACES and HANGUL <= code < HANGUL + HANGUL_GLYPHS}
         print("\n[extra font] Hangul glyphs drawn after the session: %d" % len(levels))
         self.assertTrue(levels)
         self.assertEqual({codepoint: (3 + codepoint - HANGUL) % 16 for codepoint in levels}, levels)
