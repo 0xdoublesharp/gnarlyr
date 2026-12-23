@@ -5,7 +5,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import DAC_PROMPT_KEYS, IDENTITY, main, settings_file
+from player_image_harness import IDENTITY, main, settings_file
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.usb_eq_bridge import CONTROL, UsbEqBridge
 from test_28_usb_audio import PlayerImageTest as UsbAudioTest
@@ -71,13 +71,6 @@ class PlayerImageTest(UsbAudioTest):
         self.played = []
         self.leads = []
         self.capturing = True
-
-    def choose_dac(self, machine):
-        if not self.board.name.startswith("mini"):
-            super().choose_dac(machine)
-            return
-        for key in DAC_PROMPT_KEYS[1:]:
-            self.press(machine, key)
 
     def observe(self):
         machine = self.bridge.machine

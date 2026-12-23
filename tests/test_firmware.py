@@ -119,6 +119,15 @@ class SelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "mini_8gb_unicorn_boot"):
             firmware.check_emulator_tests(tests, "mini-512-dev")
 
+    def test_each_player_runs_usb_audio_storage_and_high_rate_scenarios(self):
+        for preset, player in (("mini-512-dev", "mini_512"), ("mini-512-dev", "mini_8gb"),
+                               ("fosi-neo-dev", "fosi_neo")):
+            names = firmware.emulator_tests(preset)
+            for scenario in ("usb_audio", "usb_storage", "usb_fallback", "high_rate_feed",
+                             "usb_equalizer", "usb_live_equalizer", "dac_looks"):
+                self.assertIn(f"{player}_{scenario}", names)
+            self.assertEqual(len(names), len(set(names)))
+
     def test_neo_emulator_group_requires_both_usb_storage_scenarios(self):
         scenarios = {"fosi_neo_usb_storage", "fosi_neo_usb_storage_space"}
         regex = firmware.test_pattern("emulator", "fosi-neo-dev")

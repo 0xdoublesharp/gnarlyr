@@ -133,12 +133,56 @@ set(settle_figure_cases
     test_the_turning_figure_adds_little_to_the_time_settings_take_to_save
 )
 set(settle_figure_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_settings_continuity.py)
-set(usb_equalizer_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_48_usb_equalizer.py)
-player_image_cases(usb_equalizer_cases ${usb_equalizer_scenario})
 set(equalizer_editing_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_50_equalizer_editing.py)
 player_image_cases(equalizer_editing_cases ${equalizer_editing_scenario})
-set(live_equalizer_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_50_usb_live_eq.py)
-player_image_cases(live_equalizer_cases ${live_equalizer_scenario})
+
+function(player_add_board_cases name file)
+    set(script ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_${file}.py)
+    player_image_cases(cases ${script})
+    if(file STREQUAL "39_boot_panic_usb_edge")
+        list(FILTER cases INCLUDE REGEX "^test_usb_")
+    elseif(file STREQUAL "04_usb")
+        list(REMOVE_ITEM cases test_the_profiler_row_fills_a_histogram_the_host_tool_symbolises
+            test_a_usb_session_starts_by_writing_a_debug_report)
+    endif()
+    if(ECHO_BOARD MATCHES "^mini-")
+        list(FILTER cases EXCLUDE REGEX "^test_(dop_|dac_charging_|usb_audio_switches_both_dacs_|usb_audio_samples_charging_|usb_storage_samples_charging_)")
+    else()
+        list(REMOVE_ITEM cases
+            test_holding_back_in_dac_mode_still_returns_to_the_mode_selector
+            test_usb_audio_gain_change_redraws_the_menu_volume_row_while_streaming
+            test_usb_audio_menu_detail_column_holds_every_volume_figure_while_streaming
+            test_usb_audio_power_blanks_and_restores_the_dac_menu_during_playback
+            test_usb_audio_brightness_previews_keeps_and_restores_while_streaming
+            test_usb_audio_real_cs43198_i2c_gain_output_volume_and_rate_switch_while_streaming
+            test_dac_charging_choices_drive_the_supply_and_survive_leaving)
+    endif()
+    list(LENGTH cases count)
+    math(EXPR timeout "900 * ${count}")
+    player_add_image_test("${script}" ${prefix}_${name} 300 ${timeout} ${cases})
+    set_tests_properties(${prefix}_${name} PROPERTIES FIXTURES_REQUIRED ${fixture})
+endfunction()
+
+function(player_add_board_audio board fixture)
+    string(REPLACE "-" "_" prefix "${board}")
+    set(ECHO_BOARD ${board})
+    set(image_preset ${board}-device)
+    if(board STREQUAL "mini-8gb")
+        string(JSON FIRMWARE_UPDATE_FILE GET "${FIRMWARE_IDENTITY}" mini_8gb update_file)
+    endif()
+    player_add_board_cases(usb 04_usb)
+    player_add_board_cases(usb_overlay 07_usb_overlay)
+    player_add_board_cases(usb_prompt 14_usb_prompt)
+    player_add_board_cases(usb_audio 28_usb_audio)
+    player_add_board_cases(usb_storage 30_usb_throughput)
+    player_add_board_cases(usb_storage_space 30_usb_space)
+    player_add_board_cases(usb_fallback 31_usb_fallback)
+    player_add_board_cases(usb_edge 39_boot_panic_usb_edge)
+    player_add_board_cases(high_rate_feed 44_high_rate_feed)
+    player_add_board_cases(dac_looks 47_dac_looks)
+    player_add_board_cases(usb_equalizer 48_usb_equalizer)
+    player_add_board_cases(usb_live_equalizer 50_usb_live_eq)
+endfunction()
 
 if(ECHO_BOARD STREQUAL "mini-512")
     add_test(NAME mini_8gb_emulator_build
@@ -152,84 +196,30 @@ if(ECHO_BOARD STREQUAL "mini-512")
     )
     player_add_boot_test(mini-512 device_image test_mini_boot.py --board mini-512)
     player_add_boot_test(mini-8gb mini_8gb_image test_mini_boot.py --board mini-8gb)
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
-        mini_512_usb_prompt 200 900
-        test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects
-        test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
-    )
+    player_add_board_audio(mini-512 device_image)
+    player_add_board_audio(mini-8gb mini_8gb_image)
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
         mini_512_flipped_landscape 20 900
         test_a_saved_flipped_landscape_turns_before_anything_is_lit
     )
     player_add_image_test("${settle_figure_scenario}" mini_512_settings_figure 300 900
         ${settle_figure_cases})
-    player_add_image_test("${usb_equalizer_scenario}" mini_512_usb_equalizer 160 900
-        ${usb_equalizer_cases})
     player_add_image_test("${equalizer_editing_scenario}" mini_512_equalizer_editing 160 900
         ${equalizer_editing_cases})
-    player_add_image_test("${live_equalizer_scenario}" mini_512_usb_live_equalizer 160 900
-        ${live_equalizer_cases})
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
         fosi_neo_flipped_landscape 20 900
         test_a_saved_flipped_landscape_turns_before_anything_is_lit
     )
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_14_usb_prompt.py"
-        fosi_neo_usb_prompt 100 900
-        test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session
-    )
+    player_add_board_audio(fosi-neo device_image)
     player_add_image_test("${settle_figure_scenario}" fosi_neo_settings_figure 300 900
         ${settle_figure_cases})
-    player_add_image_test("${usb_equalizer_scenario}" fosi_neo_usb_equalizer 160 900
-        ${usb_equalizer_cases})
     player_add_image_test("${equalizer_editing_scenario}" fosi_neo_equalizer_editing 160 900
         ${equalizer_editing_cases})
-    player_add_image_test("${live_equalizer_scenario}" fosi_neo_usb_live_equalizer 160 900
-        ${live_equalizer_cases})
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
-        fosi_neo_usb_storage 300 900
-        test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal
-        test_hot_inserting_sd_card_during_usb_storage_keeps_polling_usb
-        test_a_usb_reset_while_the_card_waits_for_data_leaves_both_drives_working
-        test_a_usb_reset_while_the_card_is_busy_leaves_both_drives_working
-        test_fast_card_keeps_its_rate_for_local_io_after_usb
-        test_checking_music_on_sd_after_usb
-        test_card_writes_stream_one_command_each_and_read_back_intact
-        test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal
-        test_card_removed_during_unplug_warning_stays_on_the_crystal
-        test_crystal_demoted_card_stays_on_the_crystal_across_usb
-        test_a_card_read_error_at_speed_fails_that_read_and_the_repeat_reads_at_the_crystal
-        test_at_full_speed_streamed_transfers_keep_to_the_cores_packet_limit
-    )
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_space.py"
-        fosi_neo_usb_storage_space 100 900
-        test_usb_serves_a_large_exfat_card_before_counting_free_space
-        test_a_bitmap_read_error_at_speed_is_retried_at_the_crystal
-        test_an_unknown_filesystem_keeps_the_fast_card_clock
-    )
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py"
-        fosi_neo_usb_dac 160 900
-        test_the_side_keys_change_the_volume_at_once_and_the_wheel_never_does
-        test_center_plays_or_pauses_the_computer_from_every_page
-        test_the_wheel_walks_the_pages_into_settings_and_back_closes_them
-        test_holding_center_opens_and_closes_settings
-        test_back_leaves_the_dac_for_the_usb_choices
-        test_double_clicking_center_closes_settings_then_leaves_the_dac
-        test_a_highlighted_back_lets_go_after_a_rest
-        test_a_side_key_lights_the_dark_screen_and_still_changes_the_volume
-        test_back_leaves_the_dac_from_the_vu_look
-        test_back_leaves_the_dac_from_the_spectrum_look
-        test_back_leaves_the_dac_from_the_scope_look
-        test_back_leaves_the_dac_from_the_quiet_look
-    )
-    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_47_dac_looks.py"
-        fosi_neo_dac_looks 160 900
-        test_the_header_leaves_four_seconds_after_a_key_and_the_next_key_brings_it_back
-        test_every_look_streams_48000_without_a_gap
-        test_every_look_streams_96000_without_a_gap
-        test_every_look_streams_192000_without_a_gap
-    )
+    set(neo_dac_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py)
+    player_image_cases(neo_dac_cases ${neo_dac_scenario})
+    player_add_image_test("${neo_dac_scenario}" fosi_neo_usb_dac 160 900 ${neo_dac_cases})
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
         fosi_neo_controls 100 900
         test_double_clicking_center_goes_back_one_level

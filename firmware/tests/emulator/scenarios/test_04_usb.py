@@ -33,9 +33,7 @@ from player_image_harness import (
     LEAVE_FORCE_HOLD_MS,
     LEAVE_HOLD_MS,
     KEY_MENU,
-    KEY_NEXT,
     KEY_PLAY,
-    KEY_PREVIOUS,
     TRAFFIC_MEASURE_MS,
     string_id,
     settings_file,
@@ -369,7 +367,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_the_usb_session_and_the_update_check_run_from_the_usb_overlay(self):
         from unicorn.arm_const import UC_ARM_REG_R0
-        session = self.session(files=[(IDENTITY.update_file, self.image, None)], vbus=True)
+        session = self.session(files=[(self.update_file, self.image, None)], vbus=True)
         machine = session.machine
         renderers = []
         machine.hook_symbol("app_set_usb_renderer",
@@ -583,11 +581,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.usb_connect_count, 1)
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         machine.host_arrives()
-        for _ in range(HOME_USB_MODE_ROW):
-            self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
-        self.press(machine, KEY_PREVIOUS)
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_step(machine, HOME_USB_MODE_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, -1)
+        self.dac_menu_choose(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(machine.usb_connect_count, 3)
         self.assert_only_the_user_volume_changed(session)
@@ -862,7 +859,10 @@ class PlayerImageTest(PlayerImageHarness):
         machine.run(until_ms=machine.milliseconds() + NUDGE_MS)
         self.assertEqual(len(areas), 2)
         self.assertEqual(statuses, [])
-        machine.press_key(KEY_MENU, delay_ms=20, hold_ms=BACK_TAP_MS)
+        if self.board.has_wheel:
+            machine.rotate_wheel(2, delay_ms=20)
+        else:
+            machine.press_key(KEY_MENU, delay_ms=20, hold_ms=BACK_TAP_MS)
         machine.run(until_ms=machine.milliseconds() + BACK_TAP_MS + 200)
         self.assertEqual(len(statuses), 1)
         self.hold_back(machine, BACK_TAP_MS)
@@ -1112,11 +1112,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreaterEqual(listens[2] - listens[1], 4 * CABLE_STEADY_MS)
         hiccup[0] = False
         machine.host_arrives()
-        for _ in range(HOME_USB_MODE_ROW):
-            self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
-        self.press(machine, KEY_PREVIOUS)
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_step(machine, HOME_USB_MODE_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, -1)
+        self.dac_menu_choose(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         machine.run(until_ms=machine.milliseconds() + 400)
         replug_ms = machine.milliseconds()
