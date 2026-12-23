@@ -192,7 +192,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(scsi.until_ready(0))
         block, status = scsi.read(0, 0, 1)
         self.assertEqual((0, 0), status)
-        self.assertEqual(session.disk.read(session.layout["volume_start"], 1), block)
+        self.assertEqual(session.disk.read(session.layout["user_area"], 1), block)
+        if self.board.partition_sectors:
+            block, status = scsi.read(0, self.board.partition_sectors, 1)
+            self.assertEqual((0, 0), status)
+            self.assertEqual(session.disk.read(session.layout["volume_start"], 1), block)
         self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
 
         rejected = ((1, PREVIEW_TOKEN, 0, 0), (1, PREVIEW_TOKEN + 1, 0, 0),
@@ -482,14 +486,18 @@ class PlayerImageTest(PlayerImageHarness):
                 self.assert_healthy(session)
 
     def test_a_second_session_reports_the_first_and_reuses_the_report_file(self):
-        session = self.session(vbus=True)
+        from player_emulator.fat_volume import Fat32Volume
+        session = self.session(vbus=True, volume=Fat32Volume.for_board(self.board, fsinfo=True))
         machine = session.machine
         machine.note("usb_session_storage_changed")
         machine.answer_waits_for_key(4)
         session.run_to_first_frame()
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         first_sectors = session.file_sectors(self.report_path(session))
-        machine.run(until_ms=machine.milliseconds() + 1500)
+        steps = machine.trace("app_step")
+        self.assertEqual(machine.run(until=lambda: len(steps) >= 2,
+                                     until_ms=machine.milliseconds() + self.session_module.FRAME_LIMIT_MS),
+                         "condition met")
         machine.vbus = True
         self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
         report = self.read_report(session)
@@ -544,7 +552,7 @@ class PlayerImageTest(PlayerImageHarness):
         session = self.session()
         machine = session.machine
         listens = machine.trace("usb_session_listen")
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         machine.run(until_ms=machine.milliseconds() + 700)
@@ -902,7 +910,10 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
 
         machine.hook_symbol("app_show_usb_status", drawn)
+        sessions = machine.trace("usb_storage_session")
         session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: sessions,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
         self.assertEqual(
             machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 4000),
             "condition met")
@@ -1104,7 +1115,7 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.at_ms(now + 250, lambda: setattr(machine, "vbus", True))
 
         machine.hook_symbol("usb_session_listen", on_listen)
-        session.run_to_home_screen()
+        self.assertEqual(session.run_to_home_screen(), "condition met")
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         machine.run(until_ms=machine.milliseconds() + 15000)

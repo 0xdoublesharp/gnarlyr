@@ -30,8 +30,8 @@ KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 KEY_BACK = 500
-OVERVIEW_COLUMN_X = 280
 OVERVIEW_ROWS_MIN_Y = 40
+DAC_HEADER_HEIGHT = {"echo": 30, "mini-512": 22, "mini-8gb": 22, "fosi-neo": 42}
 MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
@@ -408,6 +408,14 @@ class PlayerImageTest(PlayerImageHarness):
             bands.append(tuple(struct.unpack("<i", struct.pack("<I", machine.reg(register)))[0]
                                for register in registers))
 
+        self.meter_faces = ()
+
+        def read_faces():
+            tick = machine.reg(UC_ARM_REG_R1)
+            plan, = struct.unpack("<I", machine.read_memory(tick, 4))
+            self.meter_faces = tuple(struct.iter_unpack("<4i", machine.read_memory(plan, 32)))
+
+        machine.hook_symbol("usb_dac_motion_step", read_faces)
         machine.hook_symbol("usb_poll", record_poll)
         machine.hook_symbol("app_render_area", record_band)
         return bands
@@ -417,18 +425,22 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLessEqual(len(bands), MAX_OVERVIEW_ROW_BANDS)
         self.assertTrue(all(band[1] >= OVERVIEW_ROWS_MIN_Y for band in bands), min(bands))
 
+    def assert_meter_bands(self, bands):
+        self.assertEqual(len(self.meter_faces), 2)
+        self.assertTrue(bands)
+        for x, y, width, height in bands:
+            self.assertTrue(any(left <= x and top <= y and x + width <= left + w and
+                                y + height <= top + h for left, top, w, h in self.meter_faces),
+                            ((x, y, width, height), self.meter_faces))
+
     def assert_overview_refresh(self, machine, bands):
         machine.run(until_ms=machine.milliseconds() + 100)
         bands.clear()
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
-        column = OVERVIEW_COLUMN_X if self.board.display_width == 480 else 180
-        meter = [band for band in bands if band[0] >= column]
-        rows = [band for band in bands if band[0] < column]
-        self.assertGreater(len(meter), 0)
-        widest = max(band[2] for band in meter)
+        self.assert_meter_bands(bands)
+        widest = max(band[2] for band in bands)
         self.assertLessEqual(widest, MAX_METER_BAND_WIDTH)
-        self.assertEqual(rows, [])
-        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(meter)} bands")
+        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(bands)} bands")
 
     def assert_player_volume_redraw(self, machine, bands):
         redraw = self.watch_volume_redraw(machine, "hal_audio_set_volume", bands)
@@ -509,7 +521,8 @@ class PlayerImageTest(PlayerImageHarness):
         bands = self.watch_overview(machine)
         reads = machine.trace("hal_power_battery")
         self.assert_usb_charge_sampling(machine)
-        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in bands), bands)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        self.assertTrue(all(0 <= y < y + height <= bottom for _, y, _, height in bands), bands)
         rounds = [b for a, b in zip([-1000] + reads, reads) if b - a >= 50]
         self.assertGreater(len(rounds), 1)
         self.assertTrue(all(b - a >= 990 for a, b in zip(rounds, rounds[1:])), reads)
@@ -530,8 +543,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[drawn:]),
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         machine.run(until_ms=machine.milliseconds() + 200)
-        header = [band for band in bands[drawn:] if band[1] < OVERVIEW_ROWS_MIN_Y]
-        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in header), header)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        header = [band for band in bands[drawn:] if band[1] < bottom]
+        self.assert_meter_bands([band for band in bands[drawn:] if band[1] >= bottom])
+        self.assertEqual(max(y + height for _, y, _, height in header), bottom)
         self.assertEqual(len(full_redraws), redrawn)
         print(f"\n[USB DAC battery] header {len(header)} bands, "
               f"maximum USB poll gap {self.max_poll_gap_us} us")
@@ -969,7 +984,7 @@ class PlayerImageTest(PlayerImageHarness):
         settings[19:24] = language.encode("ascii").ljust(5, b"\0")
         volume.add_file("settings.bin", seal_settings(settings), directory=folder)
         if not extra:
-            return volume, None
+            return volume
 
         if language == "pl":
             import font_recipe
@@ -989,9 +1004,7 @@ class PlayerImageTest(PlayerImageHarness):
         fonts = folder + "/fonts"
         volume.add_directory("fonts", directory=folder)
         volume.add_file("extra.font", packed, directory=fonts)
-        node = next(child for child in volume.directory(fonts).children
-                    if child.name == "extra.font")
-        return volume, (volume.cluster_lba(node.first), (node.size + 511) // 512)
+        return volume
 
     def dac_profiles(self, names):
         profiles = bytearray(148)
@@ -1017,16 +1030,16 @@ class PlayerImageTest(PlayerImageHarness):
                 and any(lba < first + count and first < lba + size for first, count in spans)]
 
     def localized_dac_playback(self, language, extra=False):
-        volume, font_span = self.localized_dac_volume(language, extra)
+        volume = self.localized_dac_volume(language, extra)
         session, audio, host = self.dac_session(192000, volume=volume)
         machine = session.machine
         overlay = machine.overlays[0].symbols
         stats = machine.trace("usb_screen_draw_stats")
         stream_started = audio.started_us // 1000
         extra_spans = []
-        if font_span is not None:
-            start, count = font_span
-            extra_spans = [(session.layout["volume_start"] + start, count)]
+        if extra:
+            sectors = session.file_sectors("/" + IDENTITY.data_directory + "/fonts/extra.font")
+            extra_spans = [(sectors.start, len(sectors))]
             self.assertTrue(self.font_reads(session, extra_spans), "the DAC fixture must load extra.font")
 
         self.cycle_pages(machine)

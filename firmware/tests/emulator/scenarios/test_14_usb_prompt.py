@@ -26,7 +26,7 @@ from player_image_harness import (
     SETTINGS_PATH,
     TRIAL_RUNNING,
 )
-from player_emulator.real_volume import real_volume
+from player_emulator.fat_volume import Fat32Volume
 
 GAIN_LOW, GAIN_HIGH, GAIN_MEDIUM = range(3)
 GAIN_STEPS = {"echo": (2, 3), "mini-512": (0, 6), "mini-8gb": (0, 6), "fosi-neo": (3, 6)}
@@ -47,7 +47,7 @@ class PlayerImageTest(PlayerImageHarness):
         powered = []
         machine.hook_symbol("usb_power_up", lambda: powered.append(["up", machine.milliseconds()]))
         machine.hook_symbol("usb_power_down", lambda: powered.append(["down", machine.milliseconds()]))
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=machine.milliseconds() + 2000)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
@@ -74,7 +74,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects(self):
         session, machine, asked = self.asked_session()
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
@@ -95,7 +95,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.print_usb_log("asked, then connect to computer", machine)
 
     def test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session(self):
-        from player_emulator.fat_volume import Fat32Volume
         megabytes = self.board.volume_mib(self.board.system_mib)
         volume = Fat32Volume() if megabytes is None else Fat32Volume(megabytes=megabytes)
         volume.add_directory(IDENTITY.data_directory)
@@ -125,11 +124,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_scrolling_the_plug_in_chooser_keeps_the_backlight_clock_steady(self):
-        volume = real_volume()
+        volume = Fat32Volume.for_board(self.board, fsinfo=True)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b6=3), directory=IDENTITY.data_directory)
         session, machine, asked = self.asked_session(volume=volume)
-        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
@@ -186,7 +185,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_listening_for_a_host_while_playing_keeps_the_usb_overlay_unloaded(self):
-        rig = self.playback_rig()
+        from player_emulator.playback import Rig
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=self.usb_music_volume(), module_elfs=self.module_elfs)
         machine = rig.machine
         rig.open_songs()
         rig.play_song(1)
@@ -326,7 +327,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def gain_session(self, gain):
         self.medium, self.high = GAIN_STEPS[self.board.name]
-        volume = real_volume()
+        volume = Fat32Volume.for_board(self.board, fsinfo=True)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b8=gain), directory=IDENTITY.data_directory)
         session, machine, _ = self.dac_session(volume)

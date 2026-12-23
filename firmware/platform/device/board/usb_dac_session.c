@@ -41,6 +41,7 @@ enum {
     INFO_REFRESH_MS = 1000,
     METER_FRAME_MS = 80,
     STREAM_IDLE_MS = 100,
+    FORMAT_SETTLE_MS = 2 * METER_FRAME_MS,
     DAC_IDLE_POWER_DOWN_MS = 1500,
     KEY_HOLD_MS = 1000,
     POWER_SPIN_DETENTS = 2,
@@ -76,6 +77,8 @@ typedef enum DacNext {
 typedef struct DacDisplay {
     uint32_t last_key_ms;
     uint32_t power_pressed_ms;
+    uint32_t format_ms;
+    bool format_pending;
     bool on;
     bool stale;
     bool power_held;
@@ -816,9 +819,13 @@ static void follow_host(void)
         scene->dac.host_volume_known = true;
     }
     if ((changes & USB_AUDIO_CHANGED_FORMAT) != 0) {
+        display.format_pending |= open_rate != 0;
         open_output(false);
-        show_state();
-    } else if (changes != 0) {
+        display.format_ms = hal_clock_milliseconds();
+        if (!display.format_pending) {
+            show_state();
+        }
+    } else if (changes != 0 && !display.format_pending) {
         show_info();
     }
 }
@@ -852,10 +859,15 @@ static void keep_stream(void)
 static void keep_output(void)
 {
     keep_stream();
-    if (display.on && scene->state != stream_state()) {
+    if (display.format_pending &&
+        !deadline_elapsed(hal_clock_milliseconds(), display.format_ms, FORMAT_SETTLE_MS)) {
+        return;
+    }
+    if (display.on && (display.format_pending || scene->state != stream_state())) {
         AppUsbStatus status = prepare_status();
         draw_info(&status);
     }
+    display.format_pending = false;
 }
 
 static void set_volume(uint8_t level)
@@ -1501,8 +1513,10 @@ static void serve(void)
             set_display(false);
         }
         step_meter(now);
-        step_look(now);
-        refresh(now, &refreshed);
+        if (!display.format_pending) {
+            step_look(now);
+            refresh(now, &refreshed);
+        }
     }
 }
 

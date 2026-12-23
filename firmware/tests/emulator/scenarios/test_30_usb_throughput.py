@@ -346,12 +346,13 @@ class PlayerImageTest(PlayerImageHarness):
             queue.clear()
         host.in_bytes.clear()
         host.out_due_us = None
+        deadline = machine.milliseconds() + RECONNECT_LIMIT_MS
+        machine.usb_reset_ack = False
         machine.usb.raise_reset()
-        machine.run(until_ms=machine.milliseconds() + 1)
-        host.enumerate()
-        self.assertEqual(machine.run(until=host.configured,
-                                     until_ms=machine.milliseconds() + RECONNECT_LIMIT_MS),
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack, until_ms=deadline),
                          "condition met")
+        host.enumerate()
+        self.assertEqual(machine.run(until=host.configured, until_ms=deadline), "condition met")
 
     def assert_drives_work(self, disk, scsi):
         self.assertTrue(scsi.until_ready(CARD_LUN))
