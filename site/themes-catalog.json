@@ -82,13 +82,13 @@
       "swatches": [
         "#160c08",
         "#2d1810",
-        "#8a3a10",
+        "#5f2509",
         "#ff9d45",
         "#ffd08a"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/valve-glow.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/valve-glow-1.0.0.gtheme",
-      "sha256": "f20dfe2fef8e95470b47bb64fda3bf5ae65006a347aa4a181901fb33395ac743",
+      "sha256": "72b995cfd4c0aa78323262669e7f2e3925ea47f4b0bf5ef2de9f5d029c284d9a",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/valve-glow/theme.json"
@@ -102,13 +102,13 @@
       "swatches": [
         "#07080d",
         "#1b1d26",
-        "#2437b8",
+        "#1d2a8f",
         "#5ff0f0",
         "#ffee6a"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/carrier-tone.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/carrier-tone-1.0.0.gtheme",
-      "sha256": "f36631fbf0d00c74f2846d0d1afc4030be8d4f88ef98dcdb3523dbc1bfa041fd",
+      "sha256": "a9567a180aae4cef5174cd775ad44dec9c72c3090ff3d9ff78c436ae60fb54c1",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/carrier-tone/theme.json"
@@ -122,13 +122,13 @@
       "swatches": [
         "#0b0e11",
         "#22282e",
-        "#8af7e4",
+        "#0a3a36",
         "#7dfbe6",
         "#ff7a4a"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/midnight-stack.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/midnight-stack-1.0.0.gtheme",
-      "sha256": "b1a0c5a5427ab2261f9946e040e0d2989afa9b3f827a72196ed8fe40ed67c748",
+      "sha256": "316089760fa54dd27c060e657513ebfb838aa6e390cec787cf9fd634d9c29e64",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/midnight-stack/theme.json"
@@ -142,13 +142,13 @@
       "swatches": [
         "#f4f6f9",
         "#dfe4eb",
-        "#2a68d0",
+        "#cfe0fb",
         "#2560c4",
-        "#c2521a"
+        "#a03f10"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/white-wheel.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/white-wheel-1.0.0.gtheme",
-      "sha256": "6e26df8dcc7a3aa11f77dda3b3ee411066e6a1dcc094a7f8534d23431b6edc70",
+      "sha256": "b758381cc65ab26f4000a8257b1a76b67ffb18e3b8b0dac7e1c6a1221b1fccf6",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/white-wheel/theme.json"
@@ -162,13 +162,13 @@
       "swatches": [
         "#2a1710",
         "#3d2318",
-        "#a81d5e",
+        "#7a1444",
         "#ff9a4a",
         "#b4d84a"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/cocoa-sync.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/cocoa-sync-1.0.0.gtheme",
-      "sha256": "2fed2c991a829685c8501d52c96b1653af00b16793ad752e36a46280d2509673",
+      "sha256": "026ce860458067480f45db364c8d85b64df48b612dc1f6c20a631bcb3ea7eaac",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/cocoa-sync/theme.json"
