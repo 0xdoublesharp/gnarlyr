@@ -87,9 +87,11 @@ class PlayerImageTest(PlayerImageHarness):
         machine.hook_symbol("app_render_area", scene_updated)
         completed = set()
         self.write_complete = True
+        self.packet_written = lambda: None
         self.sink_instructions = 0
         def leave_packet():
             self.write_complete = True
+            self.packet_written()
         def enter_packet():
             self.write_complete = False
             address = machine.reg(UC_ARM_REG_LR) & ~1

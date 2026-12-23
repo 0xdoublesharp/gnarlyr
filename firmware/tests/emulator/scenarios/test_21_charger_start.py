@@ -1,3 +1,4 @@
+import itertools
 import sys
 from pathlib import Path
 
@@ -120,6 +121,9 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: shown, until_ms=machine.milliseconds() + 2000))
         expected = self.percent(92, on_neo=94)
         self.assertEqual(expected, shown[-1])
+        charging, idle = (1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))
+        self.assertEqual("condition met", machine.run(
+            until=lambda: readings[-1] == idle, until_ms=machine.milliseconds() + 5000))
         machine.hook_symbol("debug_loop_event", power_event)
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
@@ -128,7 +132,8 @@ class PlayerImageTest(PlayerImageHarness):
         machine.run(until_ms=machine.milliseconds() + 41000)
         self.assertGreater(len(shown), 30)
         self.assertEqual(set(shown), {expected})
-        self.assert_settled_idle(readings)
+        self.assertEqual([charging, idle, charging, idle],
+                         [state for state, _ in itertools.groupby(readings)])
         self.assertEqual(pin_levels, [False, True])
         self.assert_healthy(session)
 

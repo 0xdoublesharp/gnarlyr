@@ -112,9 +112,14 @@ class PlayerImageTest(UsbEqualizerTest):
         return self.sent_frames(machine, host)
 
     def sent_frames(self, machine, host):
-        self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
-                                     until_ms=machine.milliseconds() + 5), "condition met")
-        return len(host.expected) // 2 - self.overlay_word(machine, "sink", 8)
+        left_out = []
+        def count():
+            if not host.rx and not host.words:
+                left_out.append(len(host.expected) // 2 - self.overlay_word(machine, "sink", 8))
+        self.packet_written = count
+        self.assertEqual(machine.run(until=lambda: left_out, until_ms=machine.milliseconds() + 5), "condition met")
+        self.packet_written = lambda: None
+        return left_out[0]
 
     def assert_follows(self, machine, host, filters, level):
         skipped = self.capture(machine, host)
