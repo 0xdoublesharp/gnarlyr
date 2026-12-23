@@ -1,3 +1,5 @@
+from collections import Counter
+
 from . import music_menu
 from .audio import AudioPath
 from .profiles import board_of_image
@@ -9,6 +11,7 @@ NEO_VOLUME_KEYS = {"next": 25, "previous": 150}
 CHORD_STEP_MS = 150
 QUIET_MS = 300
 SETTLE_LIMIT_MS = 4000
+ANIMATION_REPEATS = 2
 NEO_DOUBLE_MS = 260
 TAP_MS = 150
 NEO_TAP_MS = 50
@@ -48,15 +51,24 @@ class Rig:
         restore_rig_snapshot(self, snapshot)
 
     def settle(self, quiet=QUIET_MS):
+        """Wait until the screen stops changing. Narrow or repeating areas belong to animations."""
         machine = self.machine
         start = machine.milliseconds()
-        last = [len(machine.panel.groups), start]
+        seen = Counter()
+        drawn = len(machine.panel.windows)
+        last = start
 
         def done():
+            nonlocal drawn, last
             now = machine.milliseconds()
-            if len(machine.panel.groups) != last[0]:
-                last[:] = [len(machine.panel.groups), now]
-            return now - last[1] >= quiet or now - start > SETTLE_LIMIT_MS
+            windows = machine.panel.windows
+            for window in windows[drawn:]:
+                area = (window.columns, window.rows)
+                seen[area] += 1
+                if 2 * window.width >= machine.panel.width and seen[area] <= ANIMATION_REPEATS:
+                    last = now
+            drawn = len(windows)
+            return now - last >= quiet or now - start > SETTLE_LIMIT_MS
 
         machine.run(until=done)
 
