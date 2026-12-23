@@ -15,8 +15,7 @@ from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
 from player_emulator.bluetooth import Headphones
 from player_emulator.emmc import SdCard, SparseDisk
 from player_emulator.fat_volume import Fat32Volume
-from player_emulator.playback import ALBUM_COUNT, Rig
-from player_emulator.real_volume import real_volume
+from player_emulator.playback import Rig
 from player_emulator.usb_storage_host import ScsiHost, StorageHost, command_block
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_R0
 from usb_audio_host import UsbAudioHost
@@ -156,7 +155,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.faults, [])
 
     def test_usb_dac_unroutes_active_bluetooth_before_streaming(self):
-        volume = real_volume(playable=True, album_count=ALBUM_COUNT)
+        volume = self.usb_music_volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("bluetooth.bin", bluetooth_store(True), None, IDENTITY.data_directory)
 

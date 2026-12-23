@@ -52,7 +52,7 @@ class PlayerImageTest(PlayerImageHarness):
             connected()
 
         machine.usb_connected = record_readiness
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         host = UsbAudioHost(machine)
         machine.vbus = True
         self.assertEqual(self.serving(machine, 1), "condition met")

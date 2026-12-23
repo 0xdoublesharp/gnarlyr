@@ -834,11 +834,20 @@ class PlayerImageHarness(unittest.TestCase):
         if self.board.has_power_pair:
             self.assertEqual(self.usb_supply_pins(machine), (1, 1))
 
+    def usb_ready_home(self, session):
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        if self.board.has_wheel:
+            session.machine.run(until_ms=NEO_START_SETTLED_MS)
+
+    def usb_music_volume(self):
+        from player_emulator.fat_volume import Fat32Volume
+        volume = Fat32Volume(fsinfo=True)
+        volume.add_file("Song.wav", self.tagged_wav("Song", "Album", 48000, 300, 4000))
+        return volume
+
     def plug_in_dac(self, session, asked):
         machine = session.machine
-        session.run_to_home_screen()
-        if self.board.has_wheel:
-            machine.run(until_ms=NEO_START_SETTLED_MS)
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
@@ -887,7 +896,7 @@ class PlayerImageHarness(unittest.TestCase):
                 dark.append(machine.milliseconds())
 
         machine.uc.hook_add(UC_HOOK_MEM_WRITE, record_sleep, None, panel_asleep, panel_asleep)
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=STARTUP_SETTLED_MS)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: machine.usb_pulled_up,
@@ -1063,7 +1072,7 @@ class PlayerImageHarness(unittest.TestCase):
         session, machine, asked = self.asked_session(checkpoint=self.install_audio_path)
         machine.host_stays = True
         sessions = machine.trace("usb_dac_session")
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
