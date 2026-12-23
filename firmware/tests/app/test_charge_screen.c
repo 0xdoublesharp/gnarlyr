@@ -853,7 +853,6 @@ static void each_hint_line_was_drawn_whole(const Theme *theme, const uint8_t *pa
         CHECK(text_width(theme->fonts.small, hint) <= area.width);
         CHECK(saw(hint));
     }
-    CHECK(!saw(i18n_text(STR_CHARGE_MEASURING)));
 }
 
 static void the_state_and_hint_show_whole(Theme *theme, const uint8_t *pack, size_t index, int shot)

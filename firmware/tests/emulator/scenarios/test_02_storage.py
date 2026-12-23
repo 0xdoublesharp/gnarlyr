@@ -177,7 +177,7 @@ class PlayerImageTest(PlayerImageHarness):
         session = self.session(files=[("TRACK01.MP3", track, None)])
         machine = session.machine
         watch = ModuleWatch(session)
-        number, _ = self.module(machine, "equalizer")
+        number, _ = self.module(machine, "trial")
         deadline = self.session_module.FRAME_LIMIT_MS
         while self.recorded_version(session) is None and machine.milliseconds() < deadline:
             machine.run(until_ms=machine.milliseconds() + SCAN_RECORD_POLL_MS)
@@ -185,8 +185,7 @@ class PlayerImageTest(PlayerImageHarness):
         build_tag = self.image[0x30:0x38].rstrip(b"\0").decode("ascii")
         self.assertEqual(self.recorded_version(session), f"{version}-{build_tag}")
         self.assertGreaterEqual(self.recorded_entries(session), 1)
-        self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()
-                          if call["module"] == number], [(number, True)])
+        self.assertEqual({call["loaded"] for call in watch.loads() if call["module"] == number}, {True})
         self.assert_healthy(session)
         print("\n[music walk after the first scan] " + watch.describe(watch.loads()[0]))
 

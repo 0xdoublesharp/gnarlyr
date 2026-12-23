@@ -60,6 +60,7 @@ Compare new measurements with these, taken over direct USB connections with SHA-
 |---|---|---|---|---|---|
 | **Snowsky ECHO** (Gnarlyr 1.0 stable) | microSD | ~8.7 MB/s | — | ~9.8 MB/s | — |
 | **Snowsky ECHO** (Gnarlyr 1.1, 3 runs) | 256 GB `GnarlySD` | **12.71 MB/s** | **10.30 MB/s** | **15.35 MB/s** | **15.11 MB/s** |
+| **Fosi Audio DAP Neo** (Gnarlyr 1.1, 3 runs) | 256 GB `GnarlySD` | **14.48 MB/s** | **11.62 MB/s** | **19.21 MB/s** | **18.95 MB/s** |
 | **Fosi Audio DAP Neo** (stock, 3 runs) | 256 GB `GnarlySD` | 8.95 MB/s | 8.22 MB/s | 12.11 MB/s | 12.00 MB/s |
 | **Fosi Audio DAP Neo** (stock) | Supplied 64 GB card | 8.51 MB/s | 4.98 MB/s | 9.19 MB/s | 9.40 MB/s |
 
