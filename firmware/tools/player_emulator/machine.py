@@ -907,7 +907,7 @@ class Machine:
         start = address & ~1
         body = self.read_memory(start, 256)
         isb = body.find(b"\xbf\xf3\x6f\x8f")
-        target = start + isb if isb >= 0 else start
+        target = start + isb + 4 if isb >= 0 else start
         self.add_address_hook(target, self._flush_overlay_cache)
 
     def _flush_overlay_cache(self):

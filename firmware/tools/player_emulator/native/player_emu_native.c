@@ -5,6 +5,7 @@
 #include <string.h>
 #include <unicorn/unicorn.h>
 
+#define EMU_IT_STATE 0x0600FC00u
 #define EMU_RAM_BASE 0x03000000u
 #define EMU_RAM_SIZE 0x100000u
 #define EMU_DATA_LOW_END 0x03048000u
@@ -2331,10 +2332,19 @@ static void core1_block_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
     c1->slice_insns += insns;
 }
 
+static void clear_it_state(uc_engine *uc)
+{
+    uint64_t status = 0;
+    uc_reg_read(uc, UC_ARM_REG_XPSR, &status);
+    if ((status & EMU_IT_STATE) != 0u) {
+        status &= ~(uint64_t)EMU_IT_STATE;
+        uc_reg_write(uc, UC_ARM_REG_XPSR, &status);
+    }
+}
+
 static void core1_clock_write_cb(uc_engine *uc, uc_mem_type type, uint64_t address, int size,
                                  int64_t value, void *ud)
 {
-    (void)uc;
     (void)type;
     (void)address;
     (void)size;
@@ -2352,6 +2362,7 @@ static void core1_clock_write_cb(uc_engine *uc, uc_mem_type type, uint64_t addre
     if (c1->clock_write_count < c1->clock_write_cap) {
         c1->clock_writes[c1->clock_write_count++] = v;
     }
+    clear_it_state(uc);
 }
 
 EmuCore1 *emu_core1_create(uc_engine *uc, void *shared_ram_ptr)
@@ -2601,7 +2612,6 @@ static void decoder_wfi_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
 static void decoder_read_cur_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, int size,
                                 int64_t value, void *ud)
 {
-    (void)uc;
     (void)type;
     (void)addr;
     (void)size;
@@ -2610,12 +2620,12 @@ static void decoder_read_cur_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, 
     emu_decoder_deliver(d);
     uint32_t cur = decoder_current(d);
     write_u32_le(d->core1->scb_buf + (EMU_CORE1_SYSTICK_CURRENT - EMU_CORE1_SCB_BASE), cur);
+    clear_it_state(uc);
 }
 
 static void decoder_write_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, int size,
                              int64_t value, void *ud)
 {
-    (void)uc;
     (void)type;
     (void)size;
     EmuDecoder *d = (EmuDecoder *)ud;
@@ -2628,12 +2638,12 @@ static void decoder_write_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, int
         d->h.divider = (((uint32_t)value >> 12) & 7u) + 1u;
         d->h.mhz = d->h.pll_mhz / d->h.divider;
     }
+    clear_it_state(uc);
 }
 
 static void decoder_store_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, int size,
                              int64_t value, void *ud)
 {
-    (void)uc;
     (void)type;
     (void)value;
     EmuDecoder *d = (EmuDecoder *)ud;
@@ -2642,6 +2652,7 @@ static void decoder_store_cb(uc_engine *uc, uc_mem_type type, uint64_t addr, int
         uint32_t idx = off + (uint32_t)i;
         d->stored_mask[idx >> 6] |= (1ULL << (idx & 63u));
     }
+    clear_it_state(uc);
 }
 
 static void delete_hook(uc_engine *uc, uc_hook hook)

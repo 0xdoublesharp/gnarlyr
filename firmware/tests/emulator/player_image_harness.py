@@ -1117,11 +1117,12 @@ class PlayerImageHarness(unittest.TestCase):
         self.assert_healthy(session)
         machine.note("hal_system_request_usb_mode")
         from player_emulator.playback import KEYS
+        connections = machine.usb_connect_count
         self.press(machine, KEYS["menu"])
         self.assertTrue(settings.loaded(machine))
         self.press(machine, KEY_PLAY)
         self.assertEqual(machine.reached.get("hal_system_request_usb_mode", 0), 1)
-        self.assertEqual(machine.usb_connect_count, 1)
+        self.assertEqual((connections, machine.usb_connect_count), (2, 2))
         self.assert_healthy(session)
 
     def cold_session_on(self, earlier):

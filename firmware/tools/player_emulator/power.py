@@ -524,7 +524,7 @@ class PowerMeter:
             address = machine.symbols[name]
             def changed(uc, access, where, size, value, user, events=events, invert=invert):
                 events.append((machine.microseconds(), bool(value) != invert))
-            machine.uc.hook_add(UC_HOOK_MEM_WRITE, changed, None, address, address)
+            direct.hook_add(machine.uc, UC_HOOK_MEM_WRITE, changed, None, address, address)
 
     def count_pass(self):
         self.passes += 1

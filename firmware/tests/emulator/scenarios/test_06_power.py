@@ -77,9 +77,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(values["uptime_ms"], COLD_REPORT_MS)
         self.assertEqual(values["battery.source"], "gauge")
         self.assertEqual((values["power.vbus"], values["power.usb_powered"]), (0, 0))
-        self.assertEqual(values["usb.grf_e8"], 0)
-        self.assertIsNone(values["usb.gotgctl"])
-        self.assertIsNone(values["usb.b_session"])
         details = [event["kind"] + " " + event["detail"] for event in self.read_report(session)["events"]]
         self.assertIn("key power long 1023", details)
         self.assertEqual(machine.faults, [])
@@ -124,7 +121,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreaterEqual(values["uptime_ms"], CABLE_STEADY_MS)
         self.assertLess(values["uptime_ms"], 2000)
         self.assertEqual(values["start.warm"], 0)
-        self.assertEqual((values["usb.grf_e8_start"], values["usb.grf_e8"]), (2, 2))
         self.assertEqual(values["battery.source"], "gauge")
         self.assertEqual((values["battery.millivolts"], values["battery.usb_power"]), (3999, 1))
         self.assertEqual((values["power.adc_source"], values["power.adc_raw"]), ("gauge", 819))

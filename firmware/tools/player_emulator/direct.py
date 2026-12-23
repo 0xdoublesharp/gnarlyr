@@ -1,6 +1,7 @@
 import ctypes
 
 from unicorn import UcError
+from unicorn.arm_const import UC_ARM_REG_XPSR
 from unicorn.unicorn_py3 import unicorn as binding
 
 
@@ -83,6 +84,7 @@ def map_device(uc, base, size, device):
 
 
 CODE_HOOKS = (binding.uc.UC_HOOK_CODE, binding.uc.UC_HOOK_BLOCK)
+IT_STATE = 0x0600FC00
 ACCESS_HOOKS = binding.uc.UC_HOOK_MEM_READ | binding.uc.UC_HOOK_MEM_WRITE | binding.uc.UC_HOOK_MEM_FETCH
 
 
@@ -96,12 +98,32 @@ def code_function(uc, callback, user_data):
     return binding.HOOK_CODE_CFUNC(code)
 
 
+def it_state_clearer(uc):
+    """What every memory access hook runs last.
+
+    For the hook Unicorn restores the IF-THEN state of the access and leaves it set. The block
+    being run has its conditions compiled in, but the next one would take its first instruction
+    for part of the finished IF-THEN and could skip it.
+    """
+    read, write = RegisterReader(uc), RegisterWriter(uc)
+
+    def clear():
+        status = read(UC_ARM_REG_XPSR)
+        if status & IT_STATE:
+            write(UC_ARM_REG_XPSR, status & ~IT_STATE)
+
+    return clear
+
+
 def access_function(uc, callback, user_data):
+    clear_it_state = it_state_clearer(uc)
+
     def access(handle, kind, address, size, value, key):
         try:
             callback(uc, kind, address, size, value, user_data)
         except BaseException as error:
             callback_failed(uc, error)
+        clear_it_state()
 
     return binding.HOOK_MEM_ACCESS_CFUNC(access)
 
@@ -115,6 +137,7 @@ def _install_ring_write_gate(uc, callback, begin, end):
             or getattr(machine, "_native", None) is None):
         return None
     active = [None]
+    clear_it_state = it_state_clearer(uc)
 
     def on_write(handle, kind, address, size, value, key):
         try:
@@ -128,6 +151,8 @@ def _install_ring_write_gate(uc, callback, begin, end):
                     uc.hook_del(current)
         except BaseException as error:
             callback_failed(uc, error)
+        finally:
+            clear_it_state()
 
     cfunc = binding.HOOK_MEM_ACCESS_CFUNC(on_write)
 
