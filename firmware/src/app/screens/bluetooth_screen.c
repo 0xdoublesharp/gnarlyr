@@ -554,6 +554,7 @@ Screen *bluetooth_screen_init(BluetoothScreen *bluetooth, BluetoothLink *link, c
                                    .count = row_count,
                                    .label = row_label,
                                    .detail = row_value,
+                                   .small_detail = true,
                                    .role = row_role};
     list_view_init(&bluetooth->list, &bluetooth->model, theme, 0);
     bluetooth->screen = (Screen){

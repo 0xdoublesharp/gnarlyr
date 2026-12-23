@@ -10,6 +10,7 @@
 #include "hal/system.h"
 #include "modules/modules.h"
 #include "screens/listening_work.h"
+#include "text_spy.h"
 #include "theme_fixture.h"
 #include "theme_picker.h"
 
@@ -848,6 +849,48 @@ static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
     CHECK(damaged);
 }
 
+static bool names_the_website(void)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strcmp(text_spy_entry(index)->shown, FIRMWARE_WEBSITE) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void check_website(ThemePicker *picker, const Theme *theme, bool below)
+{
+    static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    picker->screen.enter(picker, 0);
+    picker->screen.update(picker, 0);
+    CHECK(strcmp(FIRMWARE_WEBSITE, picker->screen.header_status) == 0);
+    CHECK_EQUAL(below, picker->screen.status_in_body);
+    Rect all = {0, 0, theme->metrics.screen_width, theme->metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, all);
+    text_spy_reset();
+    picker->screen.draw(picker, &canvas);
+    CHECK_EQUAL(below, names_the_website());
+}
+
+static void the_picker_names_the_website_in_the_header_or_below_the_list(void)
+{
+    reset();
+    ThemeRuntime runtime = {0};
+    Theme theme = ECHO_THEME;
+    SettingsStore settings = {.settings = settings_defaults()};
+    static AppScreens screens;
+    screens = (AppScreens){
+        .context = {
+            .theme = &theme, .styled_theme = &theme, .themes = &runtime, .settings = &settings}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    default_theme_set_orientation(&theme, ORIENTATION_LANDSCAPE);
+    check_website(picker, &theme, false);
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    check_website(picker, &theme, true);
+}
+
 static void a_pack_changed_after_its_preview_is_not_saved(void)
 {
     reset();
@@ -1044,6 +1087,7 @@ int main(void)
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
+        TEST_CASE(the_picker_names_the_website_in_the_header_or_below_the_list),
         TEST_CASE(art_outside_the_clip_reads_nothing),
         TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),
         TEST_CASE(large_lossless_tile_wraps_vertically_without_pixel_errors),

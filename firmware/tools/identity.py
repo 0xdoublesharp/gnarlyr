@@ -17,6 +17,7 @@ class Identity:
     volume_label: str
     stock_volume_label: str
     manufacturer: str
+    website: str
     id: str
     version: str
     data_directory: str

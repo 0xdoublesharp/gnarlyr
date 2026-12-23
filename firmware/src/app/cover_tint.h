@@ -19,6 +19,8 @@ typedef struct CoverTint {
     uint32_t room_turned_ms;
     ThemeColors *header;
     const void *header_screen;
+    const void *kept_screen;
+    Rect kept;
 } CoverTint;
 
 extern CoverTint cover_tint;

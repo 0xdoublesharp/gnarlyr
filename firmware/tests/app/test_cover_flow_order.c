@@ -1286,6 +1286,72 @@ static void every_strip_of_a_color_change_shows_the_same_room(void)
     }
 }
 
+static bool kept_cover_matches(const Canvas *canvas, const Color *shown)
+{
+    Rect kept = cover_tint.kept;
+    for (int y = kept.y; y < kept.y + kept.height; y++) {
+        size_t row = (size_t)(y * canvas->bounds.width + kept.x);
+        if (memcmp(shown + row, pixels + row, (size_t)kept.width * sizeof(Color)) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static Canvas open_sleeve_room(uint32_t now, Orientation orientation, bool across)
+{
+    start_sleeve_art();
+    default_theme_set_orientation(&room_theme, orientation);
+    room_theme.covers_across = across;
+    Rect all = {0, 0, room_theme.metrics.screen_width, room_theme.metrics.screen_height};
+    screen->enter(screen->context, now);
+    Canvas canvas = canvas_make(pixels, all);
+    screen->draw(screen->context, &canvas);
+    return canvas;
+}
+
+static int kept_frames(Canvas *canvas, Key key, uint32_t from_ms)
+{
+    static Color shown[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
+    volume(key, KEY_GESTURE_PRESS, from_ms);
+    int kept = 0;
+    for (uint32_t now = from_ms + 16; now < from_ms + 1200; now += 16) {
+        memcpy(shown, pixels, sizeof shown);
+        screen->update(screen->context, now);
+        bool keeps = cover_tint.kept_screen == screen;
+        CHECK(!keeps || flow.position == flow.target * COVER_FLOW_ONE);
+        screen->draw(screen->context, canvas);
+        CHECK(!keeps || kept_cover_matches(canvas, shown));
+        kept += keeps && flow.fading;
+    }
+    CHECK(cover_tint.kept.width >= room_theme.metrics.screen_width / 4);
+    CHECK(cover_tint.kept.height >= room_theme.metrics.screen_height / 3);
+    return kept;
+}
+
+static int kept_without_art(Orientation orientation, bool across)
+{
+    Canvas canvas = open_sleeve_room(2000, orientation, across);
+    int without_art = 0;
+    uint32_t now = 3000;
+    for (int step = 0; step < 2 * flow.count; step++) {
+        Key key = step < flow.count ? KEY_VOLUME_UP : KEY_VOLUME_DOWN;
+        int kept = kept_frames(&canvas, key, now);
+        const CoverSlot *slot = cover_cache_any(&covers, flow.target);
+        without_art += slot != NULL && slot->state != COVER_LOADED ? kept : 0;
+        CHECK(step > 0 || kept >= 12);
+        now += 1200;
+    }
+    return without_art;
+}
+
+static void a_settled_cover_keeps_its_pixels_while_the_room_changes_color(void)
+{
+    CHECK(kept_without_art(ORIENTATION_PORTRAIT, false) > 0);
+    CHECK(kept_without_art(ORIENTATION_PORTRAIT, true) > 0);
+    CHECK(kept_without_art(ORIENTATION_LANDSCAPE, false) > 0);
+}
+
 static void other_themes_keep_the_black_room(void)
 {
     start_flow_on_art();
@@ -1388,6 +1454,7 @@ int main(void)
         TEST_CASE(a_color_is_worked_out_once_and_leaves_the_playing_record_alone),
         TEST_CASE(a_fast_scroll_keeps_its_color_until_it_slows),
         TEST_CASE(a_late_color_gets_its_own_frame_without_reading_the_library),
+        TEST_CASE(a_settled_cover_keeps_its_pixels_while_the_room_changes_color),
         TEST_CASE(every_strip_of_a_color_change_shows_the_same_room),
         TEST_CASE(other_themes_keep_the_black_room),
         TEST_CASE(the_random_hint_is_whole_or_left_out_in_any_language),

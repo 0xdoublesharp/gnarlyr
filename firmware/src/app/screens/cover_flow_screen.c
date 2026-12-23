@@ -659,6 +659,7 @@ static void enter(void *context, uint32_t now_ms)
     repaint_placeholders(flow);
     flow->room = ROOM_OPENS;
     flow->fading = false;
+    flow->hero_drawn = false;
     follow_color(flow);
     if (flow->fading) {
         cover_tint.room_turned_ms -= ROOM_FADE_MS;
@@ -670,6 +671,54 @@ static bool shows_section(const CoverFlowScreen *flow)
 {
     return flow->section_shown_until_ms != 0 &&
            !deadline_reached(flow->now_ms, flow->section_shown_until_ms);
+}
+
+static uint32_t hero_look(const CoverFlowScreen *flow)
+{
+    const CoverCache *covers = flow->config.covers;
+    const CoverSlot *slot = cover_cache_any(covers, flow->target);
+    uint16_t album = slot != NULL ? slot->album : LIBRARY_NONE;
+    Image image;
+    const uint32_t values[] = {
+        (uint32_t)flow->target,
+        (uint32_t)flow->position,
+        slot != NULL ? (uint32_t)slot->position : UINT32_MAX,
+        slot != NULL ? (uint32_t)slot->state << 8 | slot->packed : 0,
+        cover_cache_full(covers, album, &image),
+        cover_target_stored(covers, album),
+    };
+    return hash_update(HASH_START, values, sizeof values);
+}
+
+static Rect hero_area(const CoverFlowScreen *flow)
+{
+    const CoverHeroLayout *layout = hero_layout(flow);
+    CoverHeroPose pose = cover_flow_hero_pose(layout, 0);
+    int along = (pose.first + 1) & ~1;
+    int across = (layout->still - pose.size / 2 + 1) & ~1;
+    int length = (min_of(pose.first + pose.length, layout->clear) - along) & ~1;
+    int size = (layout->still + pose.size / 2 - across) & ~1;
+    Rect area =
+        layout->across ? (Rect){along, across, length, size} : (Rect){across, along, size, length};
+    int header = flow->config.theme->metrics.header_height;
+    int hidden = max_of(header - area.y, 0);
+    area.y += hidden;
+    area.height -= hidden;
+    return area;
+}
+
+static void keep_hero(CoverFlowScreen *flow, bool settles)
+{
+    bool still = flow->position == (int32_t)flow->target * COVER_FLOW_ONE;
+    uint32_t look = hero_look(flow);
+    if (!still || look != flow->hero_look) {
+        flow->hero_drawn = false;
+    }
+    flow->hero_look = look;
+    bool kept = flow->hero_drawn && !settles && !shows_section(flow) &&
+                !is_random(flow, flow->target) && flow->count > 0;
+    cover_tint.kept_screen = kept ? &flow->screen : NULL;
+    cover_tint.kept = hero_area(flow);
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -685,8 +734,10 @@ static void update(void *context, uint32_t now_ms)
     follow_color(flow);
     bool rests = flow->config.covers->flow_position == flow->target && !shows_section(flow) &&
                  flow->room == ROOM_SHOWN && !flow->fading;
-    flow->screen.redraw |= rests && !flow->screen.rests;
+    bool settles = rests && !flow->screen.rests;
+    flow->screen.redraw |= settles;
     flow->screen.rests = rests;
+    keep_hero(flow, settles);
 }
 
 typedef struct HeroPart {
@@ -1041,11 +1092,21 @@ static void draw_empty(const Theme *theme, Canvas *canvas)
     message_draw(canvas, theme, screen, i18n_text(STR_NOTHING_HERE));
 }
 
-static void draw(void *context, Canvas *canvas)
+static void color_header(const CoverFlowScreen *flow)
 {
-    const CoverFlowScreen *flow = context;
     cover_tint.header_screen = takes_color(flow) ? &flow->screen : NULL;
     cover_tint.header = &cover_tint.room;
+}
+
+static bool ends_frame(const CoverFlowScreen *flow, const Canvas *canvas)
+{
+    return canvas->clip.y + canvas->clip.height == flow->config.theme->metrics.screen_height;
+}
+
+static void draw(void *context, Canvas *canvas)
+{
+    CoverFlowScreen *flow = context;
+    color_header(flow);
     uint32_t backdrop_started_us = hal_clock_microseconds();
     canvas_fill_rect(canvas, canvas->clip, flow->backdrop);
     draw_profile_add(DRAW_PART_BACKDROP, hal_clock_microseconds() - backdrop_started_us);
@@ -1063,6 +1124,7 @@ static void draw(void *context, Canvas *canvas)
     draw_position(flow, canvas);
     draw_section(flow, canvas);
     draw_profile_add(DRAW_PART_TEXT, hal_clock_microseconds() - text_started_us);
+    flow->hero_drawn |= ends_frame(flow, canvas);
 }
 
 __attribute__((noinline)) Screen *cover_flow_screen_init(CoverFlowScreen *flow,

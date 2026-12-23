@@ -863,7 +863,7 @@ STR_SHAPE_RESET = Weka upya umbo
 STR_SHAPE_BASE = Juu ya
 STR_SHAPE_NONE = Bila marekebisho
 STR_SHAPE_LIMIT = Vichujio vingi mno. Tumia vidhibiti vichache.
-STR_SHAPE_BASE_INVALID = Chagua nafasi ya parametric iliyohifadhiwa kwanza.
+STR_SHAPE_BASE_INVALID = Chagua kwanza nafasi ya PEQ iliyohifadhiwa.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Nafasi {0}
 
@@ -960,7 +960,7 @@ STR_CHARGE_DISABLED = Kuchaji kumezimwa
 
 STR_PLUG_TITLE = Kompyuta imepatikana
 STR_PLUG_ASK = Uliza
-STR_PLUG_COMPUTER = Unganisha na kompyuta
+STR_PLUG_COMPUTER = Unganisha na PC
 STR_PLUG_CHARGE_PLAY = Chaji na cheza
 STR_PLUG_RUN_USB = Tumia nishati ya USB
 STR_PLUG_DAC = Sauti ya USB (DAC)

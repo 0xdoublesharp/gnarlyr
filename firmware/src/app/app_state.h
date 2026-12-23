@@ -143,6 +143,8 @@ typedef struct AppState {
 #endif
     bool render_urgent;
     bool render_wanted;
+    bool around_wanted;
+    bool around_kept;
     bool view_stamp_known;
     uint32_t view_stamp;
     uint32_t view_position;

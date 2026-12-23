@@ -264,6 +264,29 @@ static void update(void *context, uint32_t now_ms)
     }
 }
 
+static const Font *fitting_font(const Theme *theme, const char *words, int width)
+{
+    return text_width(theme->fonts.title, words) <= width ? theme->fonts.title : theme->fonts.small;
+}
+
+static void draw_value(const EqualizerScreen *equalizer, Canvas *canvas, EqualizerPlotLayout layout)
+{
+    const Theme *theme = equalizer->config.theme;
+    const char *name = band_label(equalizer, equalizer->list.selected);
+    const Font *font = fitting_font(theme, name, layout.primary.width);
+    int lines = label_wrap_count(font, name, layout.primary.width);
+    if (lines > 1) {
+        layout.secondary.y += lines * font_line_height(font) - layout.primary.height;
+        layout.primary.height = lines * font_line_height(font);
+    }
+    label_draw_paragraph(canvas, (TextStyle){font, theme->colors.text, false},
+                         (Label){layout.primary, name});
+    const char *value = equalizer->text[equalizer->list.selected];
+    Color ink = equalizer->adjusting ? theme->colors.accent_alt : theme->colors.accent;
+    label_draw(canvas, (TextStyle){fitting_font(theme, value, layout.secondary.width), ink, true},
+               (Label){layout.secondary, value});
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     EqualizerScreen *equalizer = context;
@@ -284,14 +307,7 @@ static void draw(void *context, Canvas *canvas)
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
                      theme->colors.background);
     header_draw(canvas, theme, equalizer->screen.title);
-    const char *name = band_label(equalizer, equalizer->list.selected);
-    const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
-                           ? theme->fonts.title
-                           : theme->fonts.small;
-    label_draw(canvas, (TextStyle){font, theme->colors.text, false}, (Label){layout.primary, name});
-    Color ink = equalizer->adjusting ? theme->colors.accent_alt : theme->colors.accent;
-    label_draw(canvas, (TextStyle){theme->fonts.title, ink, true},
-               (Label){layout.secondary, equalizer->text[equalizer->list.selected]});
+    draw_value(equalizer, canvas, layout);
     footer_hints_draw(canvas, theme, layout.hint, hints);
     if (equalizer_plot_current(equalizer)) {
         equalizer_plot_draw(canvas, theme, layout.plot,
