@@ -48,7 +48,7 @@ VOP_GATE_BIT = 0x7F % 16
 
 
 PROGRAMS = {0: "core1", 1: "core1_mp3", 2: "core1_m4a", 3: "core1_vorbis", 4: "core1_opus",
-            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1"}
+            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1", 9: "core1_dsd"}
 SYSTICK_CTRL = 0xE000E010
 SYSTICK_RELOAD = 0xE000E014
 SYSTICK_CURRENT = 0xE000E018
