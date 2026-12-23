@@ -220,6 +220,7 @@ static void publish_place(NowPlayingScreen *now_playing)
 }
 
 static bool styled(const NowPlayingScreen *now_playing);
+static bool styled(const NowPlayingScreen *now_playing);
 static bool taped(const NowPlayingScreen *now_playing);
 
 static void refresh(NowPlayingScreen *now_playing, uint32_t now_ms)
@@ -320,8 +321,7 @@ static bool showing(const NowPlayingScreen *now_playing, NowPlayingFeedback feed
                                         now_playing->now_ms);
 }
 
-#if !defined(ECHO_STAGE_MODULE)
-static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
+bool now_playing_current_cover(const NowPlayingScreen *now_playing, Image *image)
 {
     const CoverCache *covers = now_playing->config.covers;
     return covers != NULL && now_playing->has_text &&
@@ -330,6 +330,7 @@ static bool current_cover(const NowPlayingScreen *now_playing, Image *image)
            cover_cache_full(covers, now_playing->album_index, image) == COVER_LOADED;
 }
 
+#if !defined(ECHO_STAGE_MODULE)
 __attribute__((noinline)) static unsigned cover_hue(const Image *cover)
 {
     uint16_t weight[7] = {0};
@@ -384,7 +385,7 @@ static void update_cover_accent(NowPlayingScreen *screen, bool reloaded)
     };
     const ThemeColors *colors = &screen->config.theme->colors;
     Image cover;
-    if (!current_cover(screen, &cover)) {
+    if (!now_playing_current_cover(screen, &cover)) {
         screen->has_accent_cover = false;
         return;
     }
@@ -437,6 +438,34 @@ static bool hints_wanted(const NowPlayingScreen *now_playing, uint32_t now_ms)
             !deadline_elapsed(now_ms, now_playing->feedback_started_ms, HINT_DURATION_MS));
 }
 
+static bool wants_cover(const NowPlayingScreen *now_playing)
+{
+    return now_playing->config.covers != NULL && now_playing->status.has_track &&
+           (!styled(now_playing) ||
+            (taped(now_playing) && cassette_now_playing_has_deck(now_playing)));
+}
+
+static void update_cover(NowPlayingScreen *now_playing)
+{
+    CoverCache *covers = now_playing->config.covers;
+    if (!wants_cover(now_playing)) {
+        now_playing->has_accent_cover = false;
+        return;
+    }
+    bool reloaded = now_playing->album_index == LIBRARY_NONE
+                        ? cover_cache_load_track(covers, now_playing->text_track)
+                        : cover_cache_load_full(covers, now_playing->album_index);
+    if (taped(now_playing)) {
+        now_playing->has_accent_cover = false;
+        cover_tint_update(covers, now_playing->config.theme, reloaded);
+        now_playing->screen.redraw |= reloaded;
+        return;
+    }
+#if !defined(ECHO_STAGE_MODULE)
+    update_cover_accent(now_playing, reloaded);
+#endif
+}
+
 static void update(void *context, uint32_t now_ms)
 {
     NowPlayingScreen *now_playing = context;
@@ -455,22 +484,7 @@ static void update(void *context, uint32_t now_ms)
         now_playing->flip_prompted = true;
         now_playing->destination = now_playing->config.flip;
     }
-    if (now_playing->config.covers != NULL && now_playing->status.has_track &&
-        !styled(now_playing)) {
-        bool reloaded;
-        if (now_playing->album_index == LIBRARY_NONE) {
-            reloaded = cover_cache_load_track(now_playing->config.covers, now_playing->text_track);
-        } else {
-            reloaded = cover_cache_load_full(now_playing->config.covers, now_playing->album_index);
-        }
-#if !defined(ECHO_STAGE_MODULE)
-        update_cover_accent(now_playing, reloaded);
-    } else {
-        now_playing->has_accent_cover = false;
-#else
-        (void)reloaded;
-#endif
-    }
+    update_cover(now_playing);
 }
 
 static NowPlayingStyle style_of(const NowPlayingScreen *now_playing)
@@ -690,7 +704,7 @@ __attribute__((noinline)) static void draw_cover(const NowPlayingScreen *now_pla
     if (!bleed) {
         draw_frame(now_playing, canvas, art);
     }
-    if (current_cover(now_playing, &cover)) {
+    if (now_playing_current_cover(now_playing, &cover)) {
         if (bleed && (BOARD_OPEN_REEL || (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE)) {
             const CoverCache *covers = now_playing->config.covers;
             if (covers != NULL && covers->available &&
@@ -733,7 +747,7 @@ static void draw_tape_line(const NowPlayingScreen *now_playing, Canvas *canvas, 
     }
     label_draw_marquee(canvas, style, label, &now_playing->config.theme->marquee,
                        now_playing->now_ms - now_playing->text_changed_ms,
-                       tape_look(now_playing->status.format)->paper, MARQUEE_DRAW_FADES);
+                       cassette_now_playing_look(now_playing)->paper, MARQUEE_DRAW_FADES);
 }
 #endif
 
@@ -1670,7 +1684,8 @@ static void draw_tape_names(const NowPlayingScreen *now_playing, Canvas *canvas,
                             const char *modes)
 {
     HalAudioFormat format = now_playing->status.format;
-    TextStyle style = {now_playing->config.theme->fonts.small, tape_look(format)->sub, false};
+    TextStyle style = {now_playing->config.theme->fonts.small,
+                       cassette_now_playing_look(now_playing)->sub, false};
     char names[2 * NOW_PLAYING_TEXT_CAPACITY + sizeof SEPARATOR];
     char detail[STATUS_CAPACITY];
     if (modes[0] == '\0' || hints_wanted(now_playing, now_playing->now_ms)) {
@@ -1691,11 +1706,13 @@ static void draw_tape_label(const NowPlayingScreen *now_playing, Canvas *canvas,
                             const TapeDeck *deck, const char *modes)
 {
     const Theme *theme = now_playing->config.theme;
-    const TapeLook *look = tape_look(now_playing->status.format);
+    const TapeLook *look = cassette_now_playing_look(now_playing);
     if (!touches(canvas, (Rect){0, deck->area.y, deck->area.width, deck->label})) {
         return;
     }
-    TapeRows rows = tape_deck_rows(deck, theme->fonts.title, theme->fonts.small);
+    Image cover;
+    TapeRows rows = tape_deck_rows(deck, theme->fonts.title, theme->fonts.small,
+                                   now_playing_current_cover(now_playing, &cover));
     canvas_fill_rect(canvas, rows.rule, look->rule);
     draw_tape_line(now_playing, canvas, (Label){rows.title, now_playing->title},
                    (TextStyle){theme->fonts.title, look->ink, false});
@@ -1705,7 +1722,7 @@ static void draw_tape_label(const NowPlayingScreen *now_playing, Canvas *canvas,
 static void draw_tape_hints(const NowPlayingScreen *now_playing, Canvas *canvas, Rect area)
 {
     Theme theme = *now_playing->config.theme;
-    theme.colors.text = tape_look(now_playing->status.format)->text;
+    theme.colors.text = cassette_now_playing_look(now_playing)->text;
     theme.colors.text_secondary = theme.colors.text;
     draw_shortcut_cue(canvas, area,
                       (ShortcutCue){&theme, shortcut_flags(now_playing), FOOTER_ALIGN_CENTER});
@@ -1729,7 +1746,7 @@ static void draw_tape_middle(const NowPlayingScreen *now_playing, Canvas *canvas
     }
     Rect bar = {area.x, area.y + area.height / 2 - 2, area.width, 4};
     if (bar.width >= TAPE_BAR_LEAST) {
-        tape_bar_draw(tape_look(now_playing->status.format), canvas,
+        tape_bar_draw(cassette_now_playing_look(now_playing), canvas,
                       (TapeBar){bar, tape_progress(now_playing, times->volume, bar.width)});
     }
 }
@@ -1747,7 +1764,7 @@ static void draw_tape_times(const NowPlayingScreen *now_playing, Canvas *canvas,
                             const TapeDeck *deck)
 {
     const Theme *theme = now_playing->config.theme;
-    Color ink = tape_look(now_playing->status.format)->text;
+    Color ink = cassette_now_playing_look(now_playing)->text;
     TextStyle style = {BOARD_COMPACT_DISPLAY ? theme->fonts.small : &FONT_INTER_SEMIBOLD_18, ink,
                        true};
     int top = deck->window.y + deck->window.height + 3;

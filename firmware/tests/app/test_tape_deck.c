@@ -266,7 +266,7 @@ static void the_label_names_the_song_and_its_format_at_every_text_size(void)
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Canvas canvas = start(0, size, format_of(HAL_AUDIO_CODEC_FLAC, 96000, 24));
         TapeDeck deck = cassette_now_playing_deck(&screen);
-        TapeRows rows = tape_deck_rows(&deck, theme.fonts.title, theme.fonts.small);
+        TapeRows rows = tape_deck_rows(&deck, theme.fonts.title, theme.fonts.small, false);
         CHECK(rows.title.y >= 0);
         CHECK(rows.names.y >= rows.rule.y + 1);
         CHECK(rows.names.y + rows.names.height <= deck.label);
@@ -290,7 +290,7 @@ static void a_long_title_stays_on_the_label(void)
         redraw(&canvas);
         memcpy(before, pixels, sizeof pixels);
         TapeDeck deck = cassette_now_playing_deck(&screen);
-        TapeRows rows = tape_deck_rows(&deck, theme.fonts.title, theme.fonts.small);
+        TapeRows rows = tape_deck_rows(&deck, theme.fonts.title, theme.fonts.small, false);
         strcpy(screen.title, "Night Transmission / Midnight on the endless violet horizon, live");
         strcpy(screen.album, "Parallel Dreams / the complete extended cassette collection");
         redraw(&canvas);

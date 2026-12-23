@@ -264,6 +264,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/cassette_art.c
     src/app/modules/tape_module.c
     src/app/cover_tint.c
+    src/gfx/image_quad.c
     src/app/screens/cassette_now_playing.c
     src/app/screens/tape_deck.c
     src/app/screens/tape_hub.c

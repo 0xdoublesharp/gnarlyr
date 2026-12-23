@@ -372,6 +372,13 @@ echo_add_unit_test(NAME test_cassette_album
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_cassette_cover
+    SOURCES app/test_cassette_cover.c app/fake_hal.c support/screen_snapshot.c
+        support/text_spy.c support/theme_sweep.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+)
+
 echo_add_unit_test(NAME test_tape_deck
     SOURCES app/test_tape_deck.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures

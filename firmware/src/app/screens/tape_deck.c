@@ -1,11 +1,16 @@
 #include "tape_deck.h"
 
 #include "fonts/fonts.h"
+#include "gfx/image.h"
 #include "gfx/text.h"
 #include "ui/label.h"
 
 enum {
     SIDE_RADIUS = 5,
+    SMALL_SIDE = BOARD_COMPACT_DISPLAY ? 15 : 18,
+    SMALL_RADIUS = 3,
+    COVER_GAP = BOARD_COMPACT_DISPLAY ? 10 : 14,
+    COVER_EDGE = COLOR_ALPHA_OPAQUE * 45 / 100,
     BAR_RADIUS = 2,
     KNOB_RADIUS = 5,
     WINDOW_LIP = 3
@@ -13,20 +18,30 @@ enum {
 
 static const Color KNOB = COLOR_RGB(250, 250, 250);
 
-TapeRows tape_deck_rows(const TapeDeck *deck, const Font *title, const Font *names)
+int tape_side_size(bool covered, const TapeDeck *deck)
 {
-    int side = deck->side;
-    int x = deck->margin + side + deck->margin * 4 / 5;
+    return covered ? SMALL_SIDE : deck->side;
+}
+
+TapeRows tape_deck_rows(const TapeDeck *deck, const Font *title, const Font *names, bool covered)
+{
+    int side = tape_side_size(covered, deck);
+    int x = covered ? deck->cover + COVER_GAP : deck->margin + side + deck->margin * 4 / 5;
     int width = deck->area.width - deck->margin - x;
     int high = font_line_height(title);
     int low = font_line_height(names);
     int top = deck->area.y + (deck->label - high - low - 1) / 2;
-    return (TapeRows){
+    TapeRows rows = {
         .side = {deck->margin, deck->area.y + (deck->label - side) / 2, side, side},
         .title = {x, top, width, high},
         .rule = {x, top + high, width, 1},
         .names = {x, top + high + 1, width, low},
     };
+    if (covered) {
+        rows.side = (Rect){x + width - side, top + (high - side) / 2, side, side};
+        rows.title.width -= side + COVER_GAP;
+    }
+    return rows;
 }
 
 static void round_dot(Canvas *canvas, Point center, int radius, Color ink)
@@ -95,18 +110,29 @@ void tape_deck_draw(const TapeScene *scene, Canvas *canvas)
     canvas_fill_rect(canvas, (Rect){area.x, bottom + WINDOW_LIP - 1, area.width, 1}, look->lip);
 }
 
-void tape_side_draw(const TapeScene *scene, Canvas *canvas, char letter)
+void tape_side_draw(const TapeLook *look, Canvas *canvas, TapeSide side)
 {
-    const TapeDeck *deck = scene->deck;
-    const Font *font = deck->side < 28 ? &FONT_INTER_SEMIBOLD_18 : &FONT_INTER_SEMIBOLD_22;
-    Rect plate = tape_deck_rows(deck, font, font).side;
-    const char text[2] = {letter, '\0'};
-    if (deck->label == 0 || rect_is_empty(rect_intersection(canvas->clip, plate))) {
+    bool small = side.plate.width == SMALL_SIDE;
+    int size = side.plate.width;
+    const Font *font = size < 18   ? &FONT_INTER_REGULAR_16
+                       : size < 28 ? &FONT_INTER_SEMIBOLD_18
+                                   : &FONT_INTER_SEMIBOLD_22;
+    const char text[2] = {side.letter, '\0'};
+    if (rect_is_empty(rect_intersection(canvas->clip, side.plate))) {
         return;
     }
-    round_plate(canvas, plate, SIDE_RADIUS, scene->look->ink);
-    label_draw(canvas, (TextStyle){font, scene->look->paper, false},
-               (Label){label_centered_area(font, plate, text), text});
+    round_plate(canvas, side.plate, small ? SMALL_RADIUS : SIDE_RADIUS, look->ink);
+    label_draw(canvas, (TextStyle){font, look->paper, false},
+               (Label){label_centered_area(font, side.plate, text), text});
+}
+
+void tape_cover_draw(const TapeScene *scene, Canvas *canvas, Image cover)
+{
+    const TapeDeck *deck = scene->deck;
+    Rect area = {deck->area.x, deck->area.y, deck->cover, deck->cover};
+    image_draw_cover_bicubic(canvas, cover, area);
+    canvas_fill_rect(canvas, (Rect){area.x + area.width, area.y, 1, area.height},
+                     color_blend(scene->look->paper, 0, COVER_EDGE));
 }
 
 void tape_bar_draw(const TapeLook *look, Canvas *canvas, TapeBar bar)

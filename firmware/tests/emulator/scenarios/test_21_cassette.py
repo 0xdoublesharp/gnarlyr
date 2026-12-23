@@ -6,8 +6,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import PlayerImageHarness, main, struct, IDENTITY, fnv1a
+import cover_export
+import echo_sync
+import library_index
 import test_44_high_rate_feed as high_rate
 from test_21_theme_packs import selection
+from test_22_meter_styles import MovingFlac
+from test_45_cover_full_and_home import list_folder
 from PIL import Image, ImageDraw
 import theme_pack
 from unicorn.arm_const import UC_ARM_REG_LR
@@ -18,6 +23,12 @@ LEAST_FRAMES_PER_S = 15
 MEASURE_MS = 3000
 MOST_CORE_0_POINTS = 20
 CASSETTE_STYLE = {"b51": 1 << 5}
+APPEARANCE_FIELD, SLEEVE = 27, 6
+LABEL_COVER = {"echo": 70, "mini": 52}
+COVER_SIDES = (112, 56)
+ALBUMS = (("Pacaya", "Night", "A Delicate Dare"), ("Wes", "Shore", "Palm Breezy"))
+ALBUM_COLORS = (0x8923, 0x0AC9)
+ALBUM_SONG_MS = 180000
 STEADY_96_KHZ = (96000, high_rate.SWEEP + "|" + high_rate.SWEEP)
 
 
@@ -72,6 +83,26 @@ def trial_cassette_pack():
         return theme_pack.build(folder)
 
 
+def plain_cover(color):
+    return [struct.pack("<H", color) * (side * side) for side in COVER_SIDES]
+
+
+def cover_cache(records):
+    keys = sorted(records)
+    first = 16 + 8 * len(keys)
+    size = sum(side * side * 2 for side in COVER_SIDES)
+    header = struct.pack("<4sHHHHI", b"DSCV", 1, len(keys), *COVER_SIDES, 0)
+    entries = [struct.pack("<II", key, first + index * size) for index, key in enumerate(keys)]
+    return b"".join([header, *entries, *(part for key in keys for part in records[key])])
+
+
+def album_track(index, artist, album, title):
+    return library_index.TrackInfo(path="%s/%s/%s.flac" % (artist, album, title), title=title,
+                                   artist=artist, album_artist=artist, album=album,
+                                   genre="Electronic", year=2024, disc=1, number=1,
+                                   duration_ms=ALBUM_SONG_MS)
+
+
 class FrameClock:
     """How long each reel frame takes, counted from the calls that sent pixels to the screen."""
 
@@ -98,9 +129,10 @@ class FrameClock:
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def cassette_settings(self):
+    def cassette_settings(self, appearance=1):
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
         settings[7] = 6
+        settings[APPEARANCE_FIELD] = appearance
         settings[38 + 13] = 1 << 5
         checksum = fnv1a(settings[:54])
         settings[54:58] = struct.pack("<I", checksum)
@@ -165,6 +197,61 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
         self.report("16 kHz converted" if converted else "44.1 kHz FLAC", rig, animated, still,
                     frames)
+
+    def album_rig(self, covers):
+        from player_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        volume, tracks, records = Fat32Volume(), [], {}
+        for index, ((artist, album, title), cover) in enumerate(zip(ALBUMS, covers)):
+            volume.add_directory(artist)
+            volume.add_directory(album, artist)
+            volume.add_file(title + ".flac", source=MovingFlac(), directory=artist + "/" + album,
+                            long_name=True)
+            tracks.append(album_track(index, artist, album, title))
+            records[cover_export.album_key(artist, album)] = cover
+        prints = [echo_sync.music_fingerprint(lambda _: [], None),
+                  echo_sync.music_fingerprint(list_folder, volume.root)]
+        tag = self.image[0x30:0x38].rstrip(b"\0").decode("ascii", "replace")
+        version = (IDENTITY.version + "-" + tag).encode()[:15].ljust(16, b"\0")
+        scan = echo_sync.scan_record(echo_sync.ScanSnapshot(*prints, 0), version)
+        database = library_index.encode_library(library_index.build_library(tracks))
+        volume.add_directory(IDENTITY.data_directory)
+        for name, data in (("library.db", database), ("scan.bin", scan.ljust(4096, b"\0")),
+                           ("covers.bin", cover_cache(records)),
+                           ("settings.bin", self.cassette_settings(SLEEVE))):
+            volume.add_file(name, data, None, IDENTITY.data_directory, long_name=True)
+        return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                   volume=volume, module_elfs=self.module_elfs)
+
+    def label_pixels(self, machine):
+        panel = machine.panel
+        middle = LABEL_COVER[self.shape] // 2
+        return tuple(panel.frame[y * panel.width + x]
+                     for x, y in ((middle, middle), (panel.width - 2, 1)))
+
+    def test_a_skip_to_another_album_changes_the_cover_and_colors_without_underruns(self):
+        rig = self.album_rig([plain_cover(color) for color in ALBUM_COLORS])
+        machine = rig.machine
+        rig.open_songs()
+        started = rig.play_song(1)
+        audible = rig.first_audio_after(started)
+        self.assertIsNotNone(audible)
+        rig.run_for(1000)
+        self.assertEqual((ALBUM_COLORS[0],) * 2, self.label_pixels(machine))
+        rig.skip("next")
+        rig.run_for(1500)
+        self.assertEqual((ALBUM_COLORS[1],) * 2, self.label_pixels(machine))
+        idle = self.idle_counter(machine)
+        since = machine.cycles()
+        animated, still, frames = self.compare_motion(rig, idle)
+        first_row = machine.panel.visible_row
+        label = [window for window in machine.panel.windows if window.cycles >= since and
+                 window.rows[0] - first_row < LABEL_COVER[self.shape]]
+        self.assertEqual([], label)
+        self.assertEqual([], rig.audio.underruns(audible))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+        self.report("44.1 kHz FLAC with album covers", rig, animated, still, frames)
 
     def report(self, name, rig, animated, still, frames):
         costs = sorted(self.clock.frames)

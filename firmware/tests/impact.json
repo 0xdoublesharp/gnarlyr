@@ -1142,6 +1142,7 @@
     "tests": [
       "test_app_modules",
       "test_cassette_album",
+      "test_cassette_cover",
       "test_cassette_now_playing",
       "test_tape_deck"
     ],
@@ -1154,6 +1155,7 @@
     "glob": "firmware/src/app/screens/tape_*",
     "tests": [
       "test_cassette_album",
+      "test_cassette_cover",
       "test_cassette_now_playing",
       "test_tape_deck"
     ],

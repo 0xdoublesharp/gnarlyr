@@ -27,6 +27,8 @@ enum {
 
 typedef struct HubArt {
     const TapeLook *look;
+    Color hub;
+    Color well;
     int ring;
     int opening;
     int reach;
@@ -140,10 +142,14 @@ static void shape_bands(void)
 
 void tape_hub_prepare(const TapeDeck *deck, const TapeLook *look)
 {
-    if (art.look == look && art.ring == deck->ring && art.opening == deck->opening) {
+    bool known = art.look != NULL && art.hub == look->hub && art.well == look->well &&
+                 art.ring == deck->ring && art.opening == deck->opening;
+    art.look = look;
+    if (known) {
         return;
     }
-    art.look = look;
+    art.hub = look->hub;
+    art.well = look->well;
     art.ring = deck->ring;
     art.opening = deck->opening;
     art.reach = deck->ring - HUB_RIM;

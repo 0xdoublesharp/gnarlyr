@@ -4,6 +4,7 @@
 #include "core/format.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "cover_tint.h"
 #include "gfx/strip_renderer.h"
 #include "hal/display.h"
 #include "neon_art.h"
@@ -674,21 +675,64 @@ static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout,
     }
 }
 
-static void draw_deck_format(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck)
+const TapeLook *cassette_now_playing_look(const NowPlayingScreen *screen)
+{
+    Image cover;
+    const TapeLook *stock = tape_look(screen->status.format);
+    bool tinted = now_playing_current_cover(screen, &cover) &&
+                  cover_tint_shown(screen->config.theme, screen->config.covers);
+    return tinted ? tape_look_tinted(stock, &cover_tint.colors) : stock;
+}
+
+static Rect draw_deck_side(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck,
+                           bool covered)
+{
+    const ThemeFonts *fonts = &screen->config.theme->fonts;
+    int size = tape_side_size(covered, deck);
+    Rect plate = tape_deck_rows(deck, fonts->title, fonts->small, covered).side;
+    if (theme_is_portrait(screen->config.theme)) {
+        plate.y = deck->area.y + (deck->label - size) / 2;
+    }
+    tape_side_draw(cassette_now_playing_look(screen), canvas,
+                   (TapeSide){plate, cassette_now_playing_side(screen)});
+    return plate;
+}
+
+static void draw_deck_format(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck,
+                             Rect plate)
 {
     const Font *font = screen->config.theme->fonts.small;
     char text[48];
-    if (deck->label == 0 || !theme_is_portrait(screen->config.theme)) {
+    if (!theme_is_portrait(screen->config.theme)) {
         return;
     }
+    bool covered = plate.x > deck->area.width / 2;
+    int gap = deck->margin / 2;
+    int left = covered ? deck->cover + gap : plate.x + plate.width + deck->margin;
+    int right = covered ? plate.x - gap : deck->area.width - deck->margin;
     cassette_now_playing_format(screen->status.format, text, sizeof text);
-    Rect row = {deck->margin, deck->area.y, deck->area.width - 2 * deck->margin, deck->label};
-    int width = text_width(font, text);
-    int room = row.width - deck->side - deck->margin;
-    row.x += row.width - (width < room ? width : room);
-    row.width = width < room ? width : room;
-    label_draw(canvas, (TextStyle){font, tape_look(screen->status.format)->sub, false},
-               (Label){row, text});
+    const char *shown = text;
+    if (text_width(font, text) > right - left) {
+        shown = now_playing_codec_name(screen->status.format.codec);
+    }
+    int width = text_width(font, shown);
+    label_draw(canvas, (TextStyle){font, cassette_now_playing_look(screen)->sub, false},
+               (Label){{right - width, deck->area.y, width, deck->label}, shown});
+}
+
+static void draw_deck_label(const NowPlayingScreen *screen, Canvas *canvas, const TapeScene *scene)
+{
+    const TapeDeck *deck = scene->deck;
+    Rect area = {deck->area.x, deck->area.y, deck->area.width, deck->label};
+    Image cover;
+    if (rect_is_empty(rect_intersection(canvas->clip, area))) {
+        return;
+    }
+    bool covered = now_playing_current_cover(screen, &cover);
+    if (covered) {
+        tape_cover_draw(scene, canvas, cover);
+    }
+    draw_deck_format(screen, canvas, deck, draw_deck_side(screen, canvas, deck, covered));
 }
 
 static uint32_t tape_cover(const NowPlayingScreen *screen)
@@ -702,19 +746,24 @@ static uint32_t tape_cover(const NowPlayingScreen *screen)
            (badge ? 1u : 0u);
 }
 
+static bool tape_moved(const NowPlayingScreen *screen)
+{
+    return tape_motion.cover != tape_cover(screen) ||
+           tape_motion.dot != cassette_now_playing_look(screen)->dot;
+}
+
 static void draw_deck(const NowPlayingScreen *screen, Canvas *canvas)
 {
     TapeDeck deck = cassette_now_playing_deck(screen);
     if (rect_is_empty(rect_intersection(canvas->clip, deck.area))) {
         return;
     }
-    TapeScene scene = {&deck, tape_look(screen->status.format), &tape_motion};
+    TapeScene scene = {&deck, cassette_now_playing_look(screen), &tape_motion};
     tape_deck_draw(&scene, canvas);
-    if (!screen->reels_masked || tape_motion.cover != tape_cover(screen)) {
+    if (!screen->reels_masked || tape_moved(screen)) {
         tape_window_draw(&scene, canvas);
     }
-    tape_side_draw(&scene, canvas, cassette_now_playing_side(screen));
-    draw_deck_format(screen, canvas, &deck);
+    draw_deck_label(screen, canvas, &scene);
 }
 
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
@@ -815,7 +864,7 @@ static void send_edges(const NowPlayingScreen *screen, TapeScene *scene, uint32_
 
 static void send_frame(NowPlayingScreen *screen, const TapeDeck *deck)
 {
-    TapeScene scene = {deck, tape_look(screen->status.format), &tape_motion};
+    TapeScene scene = {deck, cassette_now_playing_look(screen), &tape_motion};
     TapeMotion before = tape_motion;
     step_deck(screen, deck);
     if ((tape_motion.cover & ~(uint32_t)COVER_STOCK) != 0) {
@@ -831,8 +880,7 @@ static void send_frame(NowPlayingScreen *screen, const TapeDeck *deck)
 
 static bool mask_deck(NowPlayingScreen *screen, FrameDiff *diff, Rect mask)
 {
-    uint32_t cover = tape_cover(screen);
-    bool moved = cover != tape_motion.cover;
+    bool moved = tape_moved(screen);
     bool sent = diff->mask_overwritten;
     bool painted = sent && (moved || !screen->reels_masked);
     bool changed = frame_diff_set_mask(diff, mask);
@@ -840,7 +888,8 @@ static bool mask_deck(NowPlayingScreen *screen, FrameDiff *diff, Rect mask)
         frame_diff_mask(diff, mask);
         changed = true;
     }
-    tape_motion.cover = cover;
+    tape_motion.cover = tape_cover(screen);
+    tape_motion.dot = cassette_now_playing_look(screen)->dot;
     diff->mask_overwritten = false;
     screen->reels_masked = !rect_is_empty(mask) && !changed && (painted || screen->reels_masked);
     return changed;

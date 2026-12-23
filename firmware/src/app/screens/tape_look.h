@@ -2,6 +2,7 @@
 
 #include "gfx/color.h"
 #include "hal/audio.h"
+#include "ui/theme.h"
 
 enum {
     TAPE_STRIPES = 4
@@ -43,3 +44,4 @@ typedef struct TapeLook {
 
 TapeStock tape_stock(HalAudioFormat format);
 const TapeLook *tape_look(HalAudioFormat format);
+const TapeLook *tape_look_tinted(const TapeLook *stock, const ThemeColors *album);

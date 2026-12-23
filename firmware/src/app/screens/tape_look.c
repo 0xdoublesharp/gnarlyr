@@ -1,5 +1,7 @@
 #include "tape_look.h"
 
+#include "cover_tint.h"
+
 enum {
     CHROME_RATE_MAX = 48000,
     CHROME_BITS_MAX = 16
@@ -93,6 +95,14 @@ static const TapeLook LOOKS[TAPE_STOCK_COUNT] =
             },
 };
 
+typedef struct TapeTint {
+    const TapeLook *stock;
+    Color album[3];
+    TapeLook look;
+} TapeTint;
+
+static TapeTint tint;
+
 static bool lossy(HalAudioCodec codec)
 {
     switch (codec) {
@@ -121,4 +131,33 @@ TapeStock tape_stock(HalAudioFormat format)
 const TapeLook *tape_look(HalAudioFormat format)
 {
     return &LOOKS[tape_stock(format)];
+}
+
+static bool tint_known(const TapeLook *stock, const ThemeColors *album)
+{
+    return tint.stock == stock && tint.album[0] == album->background &&
+           tint.album[1] == album->text && tint.album[2] == album->accent;
+}
+
+static void tint_label(TapeLook *look, const ThemeColors *album)
+{
+    look->paper_top = look->paper = album->background;
+    look->ink = album->text;
+    look->sub = color_between(album->accent, album->text, 1, 2);
+    look->rule = color_between(look->paper, look->sub, 9, 20);
+    look->stripes[0] = album->text;
+    for (int stripe = 1; stripe < TAPE_STRIPES; stripe++) {
+        look->stripes[stripe] = color_between(look->fill, look->paper, stripe - 1, TAPE_STRIPES);
+    }
+}
+
+const TapeLook *tape_look_tinted(const TapeLook *stock, const ThemeColors *album)
+{
+    if (!tint_known(stock, album)) {
+        tint = (TapeTint){stock, {album->background, album->text, album->accent}, *stock};
+        tint.look.dot = album->accent;
+        tint.look.fill = color_readable(album->accent, color_luminance(stock->track));
+        tint_label(&tint.look, album);
+    }
+    return &tint.look;
 }

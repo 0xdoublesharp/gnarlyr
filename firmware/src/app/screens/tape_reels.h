@@ -20,6 +20,7 @@ typedef struct TapeDeck {
     Rect window;
     Point hubs[2];
     int16_t label;
+    int16_t cover;
     int16_t stripes;
     int16_t ring;
     int16_t opening;
@@ -33,6 +34,7 @@ typedef struct TapeMotion {
     uint32_t place;
     uint16_t turn[2];
     uint32_t cover;
+    Color dot;
     bool known;
 } TapeMotion;
 
