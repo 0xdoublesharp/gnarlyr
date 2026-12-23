@@ -55,7 +55,7 @@ def charger_batches(player):
 def audio_scenarios(player):
     return tuple(f"{player}_{name}" for name in (
         "usb", "usb_overlay", "usb_prompt", "usb_audio", "usb_storage", "usb_storage_space",
-        "usb_fallback", "usb_edge", "high_rate_feed", "dac_looks", "usb_equalizer", "usb_live_equalizer"))
+        "usb_fallback", "usb_edge", "high_rate_feed", "audio_scope", "dac_looks", "usb_equalizer", "usb_live_equalizer"))
 
 
 GROUPS = ("host", "smoke", "emulator")

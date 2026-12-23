@@ -162,6 +162,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         def prepare(machine):
             machine.balanced_plugged = False
+            machine.single_ended_plugged = False
             machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
             machine.usb_answer = USB_ANSWER_DAC
 
@@ -173,8 +174,9 @@ class PlayerImageTest(PlayerImageHarness):
         rig.play_song(1)
         reason = machine.run(until=lambda: module.streaming, until_ms=machine.milliseconds() + 10000)
         self.assertEqual(reason, "condition met")
-        routed_addr = machine.symbols["routed"]
-        powered_addr = machine.symbols["powered"]
+        symbols = self.module(machine, "bluetooth")[1].symbols if self.board.has_wheel else machine.symbols
+        routed_addr = symbols["routed"]
+        powered_addr = symbols["powered"]
         self.assertEqual(machine.read_memory(routed_addr, 1)[0], 1)
         self.assertEqual(machine.read_memory(powered_addr, 1)[0], 1)
         machine.host_stays = True

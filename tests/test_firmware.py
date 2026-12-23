@@ -123,7 +123,7 @@ class SelectionTests(unittest.TestCase):
         for preset, player in (("mini-512-dev", "mini_512"), ("mini-512-dev", "mini_8gb"),
                                ("fosi-neo-dev", "fosi_neo")):
             names = firmware.emulator_tests(preset)
-            for scenario in ("usb_audio", "usb_storage", "usb_fallback", "high_rate_feed",
+            for scenario in ("usb_audio", "usb_storage", "usb_fallback", "high_rate_feed", "audio_scope",
                              "usb_equalizer", "usb_live_equalizer", "dac_looks"):
                 self.assertIn(f"{player}_{scenario}", names)
             self.assertEqual(len(names), len(set(names)))
