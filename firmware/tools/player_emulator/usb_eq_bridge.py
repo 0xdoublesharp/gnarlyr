@@ -2,9 +2,8 @@ import struct
 
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_SP
 
-from .core1 import CONTROL, COMMAND_USB_EQ, RING, SLICE, Core1
+from .core1 import CONTROL, COMMAND_USB_EQ, CORE1_USB_EQ, RING, SLICE, Core1
 
-CORE1_USB_EQ = 9
 RING_BYTES = 0x8000
 CONTROL_BYTES = 0x200
 TICK_US = 500

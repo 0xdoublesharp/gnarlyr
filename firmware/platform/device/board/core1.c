@@ -5,6 +5,7 @@
 #include "core/bytes.h"
 #include "core/deadline.h"
 #include "core/seam.h"
+#include "core1_images.h"
 #include "device/core1_control.h"
 #include "device/image_crc.h"
 #include "emmc.h"
@@ -13,30 +14,30 @@
 #include "registers.h"
 
 enum {
-    LOWEST_PLL_MHZ = 96,
+    LOWEST_PLL_MHZ = CORE1_LOWEST_PLL_MHZ,
     CORE1_RAM_BYTES = 0x60000,
     WORD_BYTES = 4,
     DECODE_TIMEOUT_MS = 10000,
-    REPLY_TIMEOUT_MS = 200,
-    SECTOR_BYTES = 512,
+    REPLY_TIMEOUT_MS = CORE1_IMAGE_REPLY_MS,
+    SECTOR_BYTES = CORE1_IMAGE_SECTOR_BYTES,
     MP3_PROGRAM_OFFSET = 0x240000,
     FLAC_PROGRAM_OFFSET = 0x280000,
     M4A_PROGRAM_OFFSET = 0x2A0200,
     VORBIS_PROGRAM_OFFSET = 0x260200,
     OPUS_PROGRAM_OFFSET = 0x2C0200,
-    DSD_PROGRAM_OFFSET = 0x2E0400,
+    DSD_PROGRAM_OFFSET = CORE1_IMAGE_DSD_OFFSET,
     APE_PROGRAM_OFFSET = 0x300600,
     WMA_PROGRAM_OFFSET = 0x320800,
-    PROGRAM_MAGIC = 0x4D314345,
+    PROGRAM_MAGIC = CORE1_IMAGE_MAGIC,
     STAGING_SECTORS = BOARD_SCRATCH_WORDS * WORD_BYTES / SECTOR_BYTES
 };
 
-static bool streaming;
+bool board_core1_active;
 static bool accel_known;
 static uint32_t accel_classes;
 
 static HalCore1Accel run_accel_test(void);
-static Core1Program streaming_program;
+Core1Program board_core1_streaming_program;
 
 static uint32_t bus_read(void *context, uint32_t address)
 {
@@ -171,10 +172,10 @@ static Core1Result start_loaded_program(Core1Program program)
 
 CORE_SEAM bool board_core1_start_stream(Core1Program program)
 {
-    if (streaming && streaming_program == program) {
+    if (board_core1_active && board_core1_streaming_program == program) {
         return true;
     }
-    bool warm = streaming && !(program == CORE1_PROGRAM_FLAC && !accel_known);
+    bool warm = board_core1_active && !(program == CORE1_PROGRAM_FLAC && !accel_known);
     if (!warm) {
         board_core1_stop();
         if (program == CORE1_PROGRAM_FLAC && !accel_known &&
@@ -197,7 +198,7 @@ CORE_SEAM bool board_core1_start_stream(Core1Program program)
         result = start_loaded_program(program);
         if (result != CORE1_OK) {
             core1_stop(&BUS);
-            streaming = false;
+            board_core1_active = false;
             warm = false;
         }
     }
@@ -210,44 +211,44 @@ CORE_SEAM bool board_core1_start_stream(Core1Program program)
     board_start_record_step_done();
     if (result != CORE1_OK) {
         core1_stop(&BUS);
-        streaming = false;
+        board_core1_active = false;
         return false;
     }
-    streaming = true;
-    streaming_program = program;
+    board_core1_active = true;
+    board_core1_streaming_program = program;
     return true;
 }
 
 void board_core1_park(void)
 {
-    if (!streaming) {
+    if (!board_core1_active) {
         core1_park(&BUS);
     }
 }
 
 void board_core1_stop(void)
 {
-    if (streaming) {
+    if (board_core1_active) {
         board_start_record_step(HAL_START_STEP_CORE1_STOP);
         core1_stop(&BUS);
-        streaming = false;
+        board_core1_active = false;
         board_start_record_step_done();
     }
 }
 
 uint32_t board_core1_program(void)
 {
-    return board_core1_streaming() ? (uint32_t)streaming_program + 1u : 0u;
+    return board_core1_streaming() ? (uint32_t)board_core1_streaming_program + 1u : 0u;
 }
 
 CORE_SEAM bool board_core1_streaming(void)
 {
-    return streaming;
+    return board_core1_active;
 }
 
 HalCore1Load hal_system_core1_load(void)
 {
-    if (!streaming) {
+    if (!board_core1_active) {
         return (HalCore1Load){0};
     }
     return (HalCore1Load){.elapsed_cycles = register_read(CORE1_SHARED_CYCLES),
@@ -256,7 +257,7 @@ HalCore1Load hal_system_core1_load(void)
 
 HalCore1Test hal_system_core1_test(void)
 {
-    if (streaming) {
+    if (board_core1_active) {
         return (HalCore1Test){.status = HAL_CORE1_BUSY};
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
@@ -284,7 +285,7 @@ HalCore1Test hal_system_core1_test(void)
 static bool streaming_music(void)
 {
     const char *current = board_audio_current_path();
-    return streaming && current != NULL && current[0] != '\0';
+    return board_core1_active && current != NULL && current[0] != '\0';
 }
 
 static HalCore1Accel accel_results(HalCore1Accel result)

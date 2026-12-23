@@ -43,7 +43,9 @@ static StringId state_text(const UsbScene *scene)
 {
     switch (scene->state) {
     case USB_SCENE_DAC_PLAYING:
-        return scene->dac.host_muted ? STR_USB_DAC_MUTED_VALUE : STR_PLAYING;
+        return scene->dac.host_muted ? STR_USB_DAC_MUTED_VALUE
+               : scene->dac.live     ? STR_USB_DAC_LIVE
+                                     : STR_PLAYING;
     case USB_SCENE_DAC_FAILED:
         return STR_USB_DAC_FAILED;
     default:
@@ -260,6 +262,11 @@ static const char *jack_text(uint8_t jack)
                                                            : STR_ABOUT_NONE);
 }
 
+static const char *source_text(const UsbSceneDac *dac)
+{
+    return dac->live ? i18n_text(STR_USB_DAC_LIVE) : jack_text(dac->jack);
+}
+
 static void draw_output(const UsbPainter *painter, Rect row)
 {
     static const uint16_t GAINS[] = {STR_GAIN_LOW, STR_GAIN_HIGH, STR_GAIN_MEDIUM};
@@ -451,12 +458,15 @@ static void draw_wide_facts(const UsbPainter *painter, const UsbDacPlan *plan)
     const Font *font = painter->theme->fonts.small;
     char words[USB_SCREEN_TEXT_CAPACITY];
     char text[USB_SCREEN_TEXT_CAPACITY];
-    joined(text, jack_text(dac->jack), volume_words(words, dac->volume));
+    const char *line = joined(text, source_text(dac), volume_words(words, dac->volume));
     Rect right = plan->volume;
+    if (dac->live && text_width(font, line) > right.width / 2) {
+        line = i18n_text(STR_USB_DAC_LIVE);
+    }
     right.y += (right.height - font_line_height(font)) / 2;
-    usb_screen_row(painter, right, "", text);
+    usb_screen_row(painter, right, "", line);
     Rect left = plan->status;
-    left.width -= text_width(font, text) + painter->theme->metrics.padding;
+    left.width -= text_width(font, line) + painter->theme->metrics.padding;
     draw_headline(painter, left);
 }
 
@@ -468,8 +478,12 @@ static void draw_facts(const UsbPainter *painter, const UsbDacPlan *plan)
         draw_headline(painter, plan->status);
     }
     if (usb_screen_touches(painter, plan->volume)) {
-        usb_screen_row(painter, plan->volume, jack_text(dac->jack),
-                       volume_words(words, dac->volume));
+        const Font *font = painter->theme->fonts.small;
+        const char *source = source_text(dac);
+        const char *volume = volume_words(words, dac->volume);
+        int needed = text_width(font, source) + text_width(font, volume);
+        bool crowded = dac->live && needed + painter->theme->metrics.padding > plan->volume.width;
+        usb_screen_row(painter, plan->volume, source, crowded ? "" : volume);
     }
 }
 
@@ -507,8 +521,8 @@ static void draw_quiet(const UsbPainter *painter, const UsbDacPlan *plan)
     if (usb_screen_touches(painter, plan->volume)) {
         char text[USB_SCREEN_TEXT_CAPACITY];
         bool heard = scene->state == USB_SCENE_DAC_PLAYING && !scene->dac.host_muted;
-        const char *line =
-            heard ? volume_words(text, scene->dac.volume) : i18n_text(state_text(scene));
+        const char *line = heard && !scene->dac.live ? volume_words(text, scene->dac.volume)
+                                                     : i18n_text(state_text(scene));
         Rect row = label_centered_area(theme->fonts.small, plan->volume, line);
         usb_screen_text(painter, row, (TextStyle){theme->fonts.small, ink, false}, line);
     }
@@ -529,6 +543,7 @@ uint32_t usb_dac_facts(const UsbScene *scene)
         scene->state,
         dac->host_muted,
         dac->dop,
+        dac->live,
         dac->jack,
         dac->gain,
         dac->look == USB_DAC_LOOK_QUIET ? (uint8_t)(dac->seconds / QUIET_SECONDS) : 0};

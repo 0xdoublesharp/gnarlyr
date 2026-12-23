@@ -5,6 +5,7 @@
 #include <stddef.h>
 
 #include "app/app.h"
+#include "audio_dsp.h"
 #include "audio_port.h"
 #include "board.h"
 #include "core/deadline.h"
@@ -28,6 +29,8 @@
 #include "hal/display.h"
 #include "hal/input.h"
 #include "headphone_store.h"
+#include "ledger_module.h"
+#include "overlay.h"
 #include "screens/usb_dac_menu.h"
 #include "screens/usb_scene.h"
 #include "screens/usb_screen_parts.h"
@@ -88,6 +91,8 @@ typedef struct DacSession {
     uint32_t meter_ms;
     uint32_t underruns_before;
     uint32_t last_poll_us;
+    uint32_t live_ms;
+    bool dac_filters;
     int hinted_page;
     int hint_pages;
     HalBattery shown_battery;
@@ -124,6 +129,9 @@ static UsbPort *const port = &usb_session_screen.port;
 static UsbAudio audio;
 static UsbAudioSink sink;
 static UsbEqLink eq_link;
+static HalAudioEqualizer saved_curve;
+static const LedgerModuleEntry *live_module;
+static uint32_t live_bytes;
 
 static __attribute__((noinline)) void set_sink_headphones(HeadphoneAudio profile)
 {
@@ -364,6 +372,7 @@ static void follow_info(uint32_t now_ms)
     dac->host_volume = audio.volume;
     dac->host_muted = audio.muted;
     dac->dop = sink.dop;
+    dac->live = audio.live.reply.token != 0 && !sink.dop;
     dac->jack = (uint8_t)hal_audio_jack();
     dac->drift_ppm = drift_ppm();
     dac->buffer_ms = buffer_ms();
@@ -659,19 +668,22 @@ static const DacEqProgram *pcm_equalizer(void)
     return NULL;
 }
 
-static void run_equalizer(uint32_t rate)
+static void run_equalizer(uint32_t rate, const HalAudioEqualizer *curve)
 {
     volatile UsbEqControl *control = (volatile UsbEqControl *)(uintptr_t)CORE1_STREAM_CONTROL;
     uint32_t *held = (uint32_t *)(uintptr_t)CORE1_STREAM_RING;
     eq_link = (UsbEqLink){.control = control, .ring = held, .output = sink.ring};
     control->rate = rate;
-    usb_eq_link_set_curve(control, &AUDIO_PORT.engine->equalizer_curve);
+    usb_eq_link_set_curve(control, curve);
     uint32_t started = hal_clock_milliseconds();
     while (control->reply == USB_EQ_WORKING &&
            !deadline_elapsed(hal_clock_milliseconds(), started, EQ_START_MS)) {
         serve_audio_usb();
     }
-    if (control->reply == USB_EQ_RUNNING) {
+    if (control->reply == USB_EQ_RUNNING ||
+        (control->reply == USB_EQ_FLAT && audio.live.reply.token != 0)) {
+        sink.first = sink.written;
+        sink.epoch++;
         sink.input = held;
     } else {
         board_core1_stop();
@@ -681,14 +693,16 @@ static void run_equalizer(uint32_t rate)
 static void open_stream(bool dop)
 {
     const HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
-    const DacEqProgram *program = dop ? NULL : pcm_equalizer();
+    bool live = audio.live.reply.token != 0;
+    const DacEqProgram *program = dop || live ? NULL : pcm_equalizer();
     uint32_t rate = audio.rate;
+    session.dac_filters = program != NULL;
     sink.input = sink.ring;
     open_rate = board_audio_stream_open(rate, dop, serve_audio_usb, program) ? rate : 0;
     if (open_rate != 0 && !dop && program == NULL &&
-        (curve->is_parametric || curve->band_count != 0) &&
+        (live || curve->is_parametric || curve->band_count != 0) &&
         board_core1_start_stream(CORE1_PROGRAM_USB_EQ)) {
-        run_equalizer(rate);
+        run_equalizer(rate, curve);
     }
 }
 
@@ -717,6 +731,57 @@ static void open_output(bool dop)
         open_stream(dop);
     }
     session.receiving = open_rate != 0;
+}
+
+static uint32_t *live_image(void)
+{
+    return sink.ring + (size_t)USB_DAC_RING_FRAMES * USB_EQ_CHANNELS;
+}
+
+static void hear_curve(void)
+{
+    HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
+    bool live = audio.live.reply.token != 0;
+    if (live) {
+        live_module->live_curve(&audio.live, curve);
+    } else {
+        *curve = saved_curve;
+    }
+    if (!equalizing() && open_rate != 0 && !sink.dop) {
+        if (session.dac_filters) {
+            open_rate = 0;
+            open_output(false);
+        } else if (live && live_module->live_start(live_image(), live_bytes, serve_audio_usb)) {
+            HalAudioEqualizer flat = {.pre_gain = HAL_AUDIO_UNITY_PRE_GAIN};
+            run_equalizer(open_rate, &flat);
+        }
+    }
+    if (equalizing()) {
+        usb_eq_link_set_curve(eq_link.control, curve);
+    }
+}
+
+static void follow_live(uint32_t now)
+{
+    UsbLiveEq *live = &audio.live;
+    if (live->refreshed) {
+        live->refreshed = false;
+        session.live_ms = now;
+    } else if (deadline_elapsed(now, session.live_ms, USB_LIVE_EQ_TIMEOUT_MS) ||
+               (!equalizing() && open_rate != 0 && !sink.dop)) {
+        usb_live_eq_end(live);
+    }
+    if (live->changed) {
+        live->changed = false;
+        hear_curve();
+    }
+    live->reply.left_out = equalizing() ? (uint8_t)eq_link.control->left_out : 0;
+    live->reply.flags =
+        (uint8_t)((session.playing ? USB_LIVE_EQ_STREAMING : 0) | (sink.dop ? USB_LIVE_EQ_DOP : 0) |
+                  (equalizing() ? USB_LIVE_EQ_HEARD : 0));
+    if (live->drive) {
+        session.next = DAC_NEXT_STORAGE;
+    }
 }
 
 static void follow_host(void)
@@ -1405,6 +1470,7 @@ static void serve(void)
         follow_host();
         keep_output();
         uint32_t now = hal_clock_milliseconds();
+        follow_live(now);
         step_volume(usb_audio_hid_tick(&port->hid, now), now);
 #ifdef ECHO_DEBUG_LOOP
         step_dac_test(now);
@@ -1417,6 +1483,21 @@ static void serve(void)
         step_look(now);
         refresh(now, &refreshed);
     }
+}
+
+static bool receive_live(UsbLiveEq *live, const uint8_t *report)
+{
+    return board_overlay_dsp_module() == LEDGER_MODULE_NUMBER &&
+           live_module->live_receive(live, report);
+}
+
+static void prepare_live(uint8_t *previous)
+{
+    live_module = board_audio_dsp_borrow(LEDGER_MODULE_NUMBER, previous);
+    live_bytes = live_module == NULL
+                     ? 0
+                     : live_module->live_begin(&audio.live, live_image(), BOARD_DAC_SPARE_BYTES);
+    audio.receive_live = live_bytes != 0 ? receive_live : NULL;
 }
 
 static void start_session(void)
@@ -1438,6 +1519,7 @@ static void start_session(void)
     scene->chrome = true;
     usb_dac_stage_start(scene, &sink, serve_look_usb);
     settings = app_dac_settings();
+    saved_curve = AUDIO_PORT.engine->equalizer_curve;
 #if BOARD_INPUT_HAS_WHEEL
     scene->double_back = settings.double_back;
 #endif
@@ -1498,6 +1580,8 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     app_show_usb_status(
         (AppUsbStatus){.view = APP_USB_CONNECTING, .detail = i18n_text(STR_PLUG_DAC_LINE)});
     start_session();
+    uint8_t lent_from;
+    prepare_live(&lent_from);
     AppDacSettings before = settings;
     before.volume = shared->dac_volume;
     if (usb_wait_for_host(port, HOST_TIMEOUT_MS)) {
@@ -1537,6 +1621,8 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
 #endif
     font_pack_hold(FONT_PACK_HOLD_NONE);
     close_stream();
+    AUDIO_PORT.engine->equalizer_curve = saved_curve;
+    board_audio_dsp_return(lent_from);
     eq_programs = NULL;
     session.menu_open = false;
     scene->motion = NULL;

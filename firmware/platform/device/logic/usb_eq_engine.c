@@ -31,6 +31,16 @@ static void use_design(UsbEqEngine *engine, bool active)
     engine->ready = true;
 }
 
+static uint32_t left_out(const HalAudioEqualizer *curve, const UsbEqBank *bank)
+{
+    uint32_t count = 0;
+    for (int index = 0; curve->is_parametric && index < curve->parametric.count; index++) {
+        const ParametricFilter *filter = &curve->parametric.filters[index];
+        count += filter->enabled && filter->gain != 0 && bank->sections[index].kind == USB_EQ_NONE;
+    }
+    return count;
+}
+
 bool usb_eq_engine_plan(UsbEqEngine *engine)
 {
     volatile UsbEqControl *control = engine->control;
@@ -44,7 +54,10 @@ bool usb_eq_engine_plan(UsbEqEngine *engine)
     if (control->sequence != sequence) {
         return true;
     }
-    use_design(engine, usb_eq_design(usb_eq_spare_bank(&engine->filter), &curve, control->rate));
+    UsbEqBank *bank = usb_eq_spare_bank(&engine->filter);
+    bool active = usb_eq_design(bank, &curve, control->rate);
+    control->left_out = left_out(&curve, bank);
+    use_design(engine, active);
     control->planned = sequence;
     return true;
 }

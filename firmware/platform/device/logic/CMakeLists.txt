@@ -216,6 +216,7 @@ add_library(echo_device_logic STATIC
     usb_eq_filter.c
     usb_eq_kernel.c
     usb_eq_link.c
+    usb_live_eq.c
     usb_preview.c
     usb_fallback.c
     usb_forced.c

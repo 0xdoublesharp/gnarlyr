@@ -112,6 +112,7 @@ typedef struct UsbSceneDac {
     uint32_t feedback;
     uint32_t data_rate;
     bool dop;
+    bool live;
 } UsbSceneDac;
 
 enum {

@@ -412,6 +412,7 @@ STR_USB_DAC_UNDERRUNS = Опустошения
 STR_USB_DAC_TIME = Время
 STR_USB_DAC_LEFT = Л
 STR_USB_DAC_RIGHT = П
+STR_USB_DAC_LIVE = Live с ПК
 
 STR_USB_DAC_FORMAT = Формат
 STR_USB_DAC_EXACT = {0} Hz · {1}-бит

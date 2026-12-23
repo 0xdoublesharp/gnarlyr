@@ -580,4 +580,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_ledger
     src/playback/listening_log_open.c
     src/playback/listening_log_reload.c
     platform/device/logic/volume_space.c
+    platform/device/board/usb_live_start.c
+    platform/device/logic/usb_live_eq.c
+    src/core/parametric.c
 )

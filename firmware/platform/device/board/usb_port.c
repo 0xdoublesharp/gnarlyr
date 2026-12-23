@@ -297,7 +297,8 @@ static void activate_audio_endpoints(const UsbPort *port)
     usb_flush_fifos();
     write_register(out_control(1), USB_AUDIO_MAX_PACKET | EP_ISO_ACTIVE);
     write_register(in_control(1), 4 | EP_ISO_ACTIVE | (1u << EP_TX_FIFO_SHIFT));
-    write_register(in_control(2), 2 | EP_INTERRUPT_ACTIVE | (2u << EP_TX_FIFO_SHIFT));
+    write_register(in_control(2),
+                   USB_AUDIO_KEYS_REPORT_BYTES | EP_INTERRUPT_ACTIVE | (2u << EP_TX_FIFO_SHIFT));
     set_bits(DAINTMSK, DAINT_EP1 | (1u << 2));
     set_bits(GINTMSK, GINT_INCOMPLETE_ISO_OUT | GINT_INCOMPLETE_ISO_IN);
     set_bits(DCTL, DCTL_CLEAR_GLOBAL_IN_NAK);
@@ -489,7 +490,8 @@ static void deliver(UsbPort *port, uint32_t endpoint, const uint8_t *bytes, uint
 {
     if (endpoint == 0 &&
         (port->setup_pending || (port->defer_control && port->control_out_pending))) {
-        for (uint32_t index = 0; index < length && index < sizeof port->control_data; index++) {
+        length = length < sizeof port->control_data ? length : sizeof port->control_data;
+        for (uint32_t index = 0; index < length; index++) {
             port->control_data[index] = bytes[index];
         }
         port->control_data_pending = true;
@@ -751,7 +753,8 @@ static void pump_audio_in(UsbPort *port)
     bool pending = usb_audio_hid_report(&port->hid, &usage);
     bool idle = port->audio->hid_idle != 0 &&
                 deadline_elapsed(now, port->hid_sent_ms, 4u * port->audio->hid_idle);
-    if ((pending || idle) && send_periodic(port, 2, usage, 2, false)) {
+    if ((pending || idle) && send_periodic(port, 2, USB_AUDIO_KEYS_REPORT_ID | (uint32_t)usage << 8,
+                                           USB_AUDIO_KEYS_REPORT_BYTES, false)) {
         port->audio->hid_usage = usage;
         port->hid_sent_ms = now;
         if (pending) {

@@ -112,6 +112,9 @@ _Static_assert(offsetof(AudioEngine, produced) == 48, "the emulator follows the 
 _Static_assert(offsetof(AudioEngine, state) == 44, "the emulator follows the engine state");
 _Static_assert(offsetof(AudioEffectsBlock, first) == 8 && offsetof(AudioEffectsBlock, frames) == 12,
                "the emulator follows each processed block");
+_Static_assert(BOARD_DAC_RING_FRAMES * WORDS_PER_FRAME * 4 + BOARD_DAC_SPARE_BYTES <=
+                   sizeof music_ring,
+               "USB audio leaves room for a program after its ring");
 _Static_assert(RING_FRAMES % 2 == 0, "DoP markers alternate across the DMA ring wrap");
 _Static_assert((STRETCH_WORDS + BLOCK_WORDS - 1) / BLOCK_WORDS == STRETCH_BLOCKS,
                "the stretched ring keeps its five DMA items");

@@ -203,6 +203,7 @@ set(ECHO_OVERLAY_IMPORTS
     player_set_wired_steps
     player_save
     settings_store_save
+    board_overlay_dsp_module
     app_theme_pack_active
     app_theme
     charge_screen_text
@@ -568,6 +569,21 @@ target_link_options(echo_rescan_overlay PRIVATE
 )
 
 set(ECHO_USB_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/usb_overlay.ld)
+set(ECHO_USB_SMALL_OPTIONS
+    -Os
+    -flto
+    -ffat-lto-objects
+    -fno-schedule-insns2
+    -fno-move-loop-invariants
+    -fno-inline-small-functions
+    -fno-caller-saves
+    -fno-forward-propagate
+    -fno-reorder-blocks
+    -fno-tree-dominator-opts
+    -fno-tree-loop-im
+    -fno-tree-reassoc
+    -fno-tree-tail-merge
+)
 add_library(echo_usb_looks OBJECT
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_dial.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_looks.c
@@ -625,40 +641,46 @@ add_executable(echo_usb_overlay
 set_source_files_properties(board/usb_card.c board/usb_port.c
     ${PROJECT_SOURCE_DIR}/src/gfx/text_style.c PROPERTIES COMPILE_OPTIONS -Os)
 set_source_files_properties(
-    ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
-    ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
     ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
-    ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
     ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
-    ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
     board/fifo_words.c
     board/profiler_prepare.c
     board/time_file_take.c
-    board/trial_module.c
-    board/trial_record.c
-    board/update.c
     board/usb_card.c
-    board/usb_dac_session.c
-    board/usb_dac_stage.c
     board/usb_port.c
-    board/volume_space_call.c
     logic/fat_delete.c
-    logic/slot_copy.c
-    logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
 set_source_files_properties(board/usb_session.c PROPERTIES COMPILE_OPTIONS
     "-Os;-flto;-ffat-lto-objects;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
 set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
+    ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
+    ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/meter_ballistics.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_dial.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_looks.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_motion.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_plan.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_figures.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
-    ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
+    ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
+    ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
+    board/trial_module.c
+    board/trial_record.c
+    board/update.c
+    board/usb_dac_session.c
+    board/usb_dac_stage.c
+    board/volume_space_call.c
+    logic/slot_copy.c
+    logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS
-        "-Os;-flto;-ffat-lto-objects;-fno-schedule-insns2;-fno-move-loop-invariants;-fno-inline-small-functions;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
+        "${ECHO_USB_SMALL_OPTIONS}")
 if(NOT ECHO_RELEASE)
     target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c)
     set_source_files_properties(
