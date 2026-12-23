@@ -1270,3 +1270,16 @@ STR_BUTTONS_WAKE_SCREEN = Buttons wake screen
 STR_COVER_FLOW_DIRECTION = Cover Flow
 STR_TOP_TO_BOTTOM = Vertical
 STR_LEFT_TO_RIGHT = Horizontal
+# ReplayGain levels in decibels; shown as they are in every language.
+STR_BUTTON_NEXT_ALBUM = Next album
+STR_BUTTON_PREVIOUS_ALBUM = Previous album
+STR_REPLAY_GAIN_PREAMP = ReplayGain preamp
+STR_REPLAY_GAIN_UNTAGGED = Songs without tags
+STR_DB_MINUS_12 = -12 dB
+STR_DB_MINUS_9 = -9 dB
+STR_DB_MINUS_6 = -6 dB
+STR_DB_MINUS_3 = -3 dB
+STR_DB_0 = 0 dB
+STR_DB_PLUS_3 = +3 dB
+STR_DB_PLUS_6 = +6 dB
+STR_DB_PLUS_9 = +9 dB

@@ -55,14 +55,11 @@ static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
     StringBuilder builder = string_builder_make(audio->path, sizeof audio->path);
     string_builder_append_char(&builder, '/');
     string_builder_append(&builder, relative);
-    audio->track =
-        (HalAudioTrack){.path = audio->path,
-                        .start_ms = record.start_ms,
-                        .end_ms = record.end_ms,
-                        .token = 0,
-                        .replay_gain = library_replay_gain_for(
-                            player->library, track, player_policy_gain_mode(player, track),
-                            player->prevent_clipping)};
+    audio->track = (HalAudioTrack){.path = audio->path,
+                                   .start_ms = record.start_ms,
+                                   .end_ms = record.end_ms,
+                                   .token = 0,
+                                   .replay_gain = player_policy_gain(player, track)};
     return !builder.overflowed;
 }
 
@@ -351,7 +348,7 @@ void player_init(Player *player, const Library *library)
     player->queue.library = library;
     player->wired_steps = 2 * PLAYER_DEFAULT_VOLUME;
     player->bluetooth_volume = PLAYER_DEFAULT_BLUETOOTH_VOLUME;
-    player->prevent_clipping = true;
+    player->replay_gain.prevent_clipping = true;
     player->speed = PLAYER_NORMAL_SPEED;
     player->previous_track = LIBRARY_NONE;
     player->jack = hal_audio_jack();
@@ -492,6 +489,30 @@ CORE_SEAM void player_skip(Player *player, int direction)
     if (!skip_holding_pause(player, direction, wrap) && direction < 0) {
         restart_track(player);
     }
+}
+
+CORE_COLD void player_skip_album(Player *player, int direction)
+{
+    player_queue_cancel(player);
+    player_catch_up(player);
+    if (!player->has_track || player->spoken || player->disc.minutes != 0 ||
+        player->cassette.active) {
+        player_skip(player, direction);
+        return;
+    }
+    bool begun = direction < 0 && resume_position(player) > PLAYER_RESTART_THRESHOLD_MS;
+    PlayQueueCursor target;
+    if (!player_policy_album(player, direction, begun, &target)) {
+        if (direction < 0) {
+            restart_track(player);
+        }
+        return;
+    }
+    player->from_up_next = false;
+    play_queue_move_to(&player->queue, target);
+    player->hold_pause = player->state == PLAYER_PAUSED;
+    (void)player_start_playable(player, 0, 1, false);
+    player->hold_pause = false;
 }
 
 uint32_t player_token(const Player *player)
@@ -1002,14 +1023,9 @@ void player_refusal_text(HalAudioRefusal refusal, char *text, size_t capacity)
     string_builder_append(&builder, i18n_text(STR_TRACK_UNREADABLE));
 }
 
-void player_set_replay_gain(Player *player, ReplayGainMode mode, bool prevent_clipping)
+void player_set_replay_gain(Player *player, ReplayGainChoice choice)
 {
-    mode = (uint32_t)mode < REPLAY_GAIN_MODE_COUNT ? mode : REPLAY_GAIN_OFF;
-    if (player->replay_gain_mode == (uint8_t)mode && player->prevent_clipping == prevent_clipping) {
-        return;
-    }
-    player->replay_gain_mode = (uint8_t)mode;
-    player->prevent_clipping = prevent_clipping;
+    player->replay_gain = choice;
     refresh_gain(player);
 }
 
@@ -1018,17 +1034,10 @@ static void refresh_gain(Player *player)
     if (!player->loaded) {
         return;
     }
-    hal_audio_set_replay_gain(
-        player->current_token,
-        library_replay_gain_for(player->library, player->track,
-                                player_policy_gain_mode(player, player->track),
-                                player->prevent_clipping));
+    hal_audio_set_replay_gain(player->current_token, player_policy_gain(player, player->track));
     if (player->pending.active) {
-        hal_audio_set_replay_gain(
-            player->pending.token,
-            library_replay_gain_for(player->library, player->pending.track,
-                                    player_policy_gain_mode(player, player->pending.track),
-                                    player->prevent_clipping));
+        hal_audio_set_replay_gain(player->pending.token,
+                                  player_policy_gain(player, player->pending.track));
     }
 }
 

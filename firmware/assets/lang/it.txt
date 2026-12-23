@@ -1113,3 +1113,7 @@ STR_BUTTONS_WAKE_SCREEN = I tasti attivano lo schermo
 STR_COVER_FLOW_DIRECTION = Cover Flow
 STR_TOP_TO_BOTTOM = Verticale
 STR_LEFT_TO_RIGHT = Orizzontale
+STR_BUTTON_NEXT_ALBUM = Album successivo
+STR_BUTTON_PREVIOUS_ALBUM = Album precedente
+STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Brani senza tag

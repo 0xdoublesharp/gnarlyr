@@ -502,10 +502,12 @@ void hal_audio_set_wired_level(uint8_t level, bool half)
 {
     lock();
     level = headphone_audio_limit(audio.headphones, level);
-    float decibels = (float)level - (float)HAL_AUDIO_VOLUME_MAX;
+    float decibels = -(float)headphone_audio_attenuation(level) / 2;
     audio.volume_half =
         half && level > 0 && level < headphone_audio_limit(audio.headphones, HAL_AUDIO_VOLUME_MAX);
-    decibels += audio.volume_half ? 0.5f : 0.0f;
+    if (audio.volume_half) {
+        decibels = (decibels - (float)headphone_audio_attenuation((uint8_t)(level + 1)) / 2) / 2;
+    }
     audio.gain = level == 0 ? 0.0f : powf(10.0f, decibels / DECIBELS_PER_FACTOR_OF_TEN);
     audio.volume = level;
     unlock();

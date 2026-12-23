@@ -1115,3 +1115,7 @@ STR_BUTTONS_WAKE_SCREEN = Кнопки включают экран
 STR_COVER_FLOW_DIRECTION = Обложки
 STR_TOP_TO_BOTTOM = Вертикально
 STR_LEFT_TO_RIGHT = Горизонтально
+STR_BUTTON_NEXT_ALBUM = Следующий альбом
+STR_BUTTON_PREVIOUS_ALBUM = Предыдущий альбом
+STR_REPLAY_GAIN_PREAMP = Предусил. ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Песни без тегов

@@ -1573,7 +1573,8 @@ static void normalization_defaults_off_and_applies_to_both_initial_tracks_when_e
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(65536, fake_hal_audio_queued_replay_gain());
     player_release_output(started);
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = true});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(32768, fake_hal_audio_replay_gain());
     CHECK_EQUAL(32769, fake_hal_audio_queued_replay_gain());
@@ -1585,24 +1586,28 @@ static void live_normalization_updates_current_and_prefetched_tracks_without_res
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     int plays = fake_hal_audio_play_count();
     int seeks = fake_hal_audio_seek_count();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     CHECK_EQUAL(75536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(85536, fake_hal_audio_queued_replay_gain());
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
     CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
     fake_hal_audio_finish_track();
-    player_set_replay_gain(started, REPLAY_GAIN_ALBUM, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = false});
     CHECK_EQUAL(64536, fake_hal_audio_replay_gain());
     player_update(started, 1);
     CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
-    player_set_replay_gain(started, REPLAY_GAIN_OFF, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_OFF, .prevent_clipping = true});
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
 }
 
 static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_unity(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     uint32_t base = fixture.size - 20 - FIXTURE_TRACKS * 20;
     fixture.bytes[base + 20 + 16] ^= 1;
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
@@ -1610,7 +1615,8 @@ static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_u
     CHECK_EQUAL(85536, fake_hal_audio_queued_replay_gain());
     player_toggle_pause(started);
     int plays = fake_hal_audio_play_count();
-    player_set_replay_gain(started, REPLAY_GAIN_ALBUM, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = true});
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state());
     CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
@@ -1619,7 +1625,8 @@ static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_u
 static void auto_gain_uses_album_neighbors_and_track_gain_for_song_shuffle(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, (ReplayGainMode)3, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(64536, fake_hal_audio_queued_replay_gain());
@@ -1635,7 +1642,8 @@ static void auto_gain_uses_album_neighbors_and_track_gain_for_song_shuffle(void)
 static void auto_gain_does_not_treat_a_foreign_up_next_track_as_an_album_neighbor(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, (ReplayGainMode)3, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_play_next(started, HELP));
     CHECK_EQUAL(95536, fake_hal_audio_queued_replay_gain());
@@ -1646,7 +1654,8 @@ static void auto_gain_keeps_separated_album_tracks_at_track_gain(void)
     Player *started = tagged_player();
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     TrackOrder order = imported_order(started);
-    player_set_replay_gain(started, REPLAY_GAIN_AUTO, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_use_order(started, &order, 0));
     player_toggle_pause(started);
     CHECK_EQUAL(95536, fake_hal_audio_replay_gain());
@@ -1880,7 +1889,8 @@ static void an_output_handed_to_a_usb_session_is_never_released_by_a_long_pause(
 static void resuming_from_standby_keeps_the_replay_gain_and_the_following_track(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     uint32_t gain = fake_hal_audio_replay_gain();
     uint32_t queued_gain = fake_hal_audio_queued_replay_gain();
@@ -1972,6 +1982,70 @@ static void an_end_sleep_timer_clears_the_ab_loop_and_can_finish(void)
     CHECK(fake_hal_audio_queued_path() == NULL);
 }
 
+static Player *playing_two_albums(uint32_t position)
+{
+    static const LibraryExtraPlaylist ALBUMS = {
+        .name = "Albums", .count = 4, .tracks = {HELLS_BELLS, SHOOT_TO_THRILL, HELP, ARMY_OF_ME}};
+    Player *started = fresh_player();
+    fixture.library.extra = &ALBUMS;
+    BrowseQuery list = browse_root_query(BROWSE_PLAYLIST_TRACKS);
+    list.subject = (uint16_t)(library_count(&fixture.library, LIBRARY_PLAYLISTS) - 1);
+    CHECK(player_play_list(started, list, position, SEED));
+    fake_hal_audio_set_position(EARLY_IN_TRACK_MS);
+    return started;
+}
+
+static void check_album_skip(uint32_t from, int direction, uint16_t track)
+{
+    Player *started = playing_two_albums(from);
+    player_skip_album(started, direction);
+    CHECK_EQUAL(track, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_lands_on_the_first_song_of_an_album(void)
+{
+    check_album_skip(0, 1, HELP);
+    check_album_skip(1, 1, HELP);
+    check_album_skip(3, -1, HELP);
+    check_album_skip(2, -1, HELLS_BELLS);
+    check_album_skip(1, -1, HELLS_BELLS);
+}
+
+static void an_album_skip_back_late_in_the_first_song_restarts_that_album(void)
+{
+    Player *started = playing_two_albums(2);
+    fake_hal_audio_set_position(LATE_IN_TRACK_MS);
+    player_skip_album(started, -1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(0, player_status(started).position_ms);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_stops_at_the_ends_unless_the_list_repeats(void)
+{
+    check_album_skip(2, 1, HELP);
+    check_album_skip(0, -1, HELLS_BELLS);
+    Player *started = playing_two_albums(3);
+    player_set_repeat(started, REPEAT_ALL);
+    player_skip_album(started, 1);
+    CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+    player_skip_album(started, -1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_while_paused_waits_at_the_new_album(void)
+{
+    Player *started = playing_two_albums(0);
+    player_toggle_pause(started);
+    player_skip_album(started, 1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+    fixture.library.extra = NULL;
+}
+
 static void a_repeated_song_starts_at_the_selected_playlist_row(void)
 {
     Player *started = fresh_player();
@@ -2042,6 +2116,10 @@ int main(void)
         TEST_CASE(an_unreadable_library_stops_up_next_without_draining_remaining_tracks),
         TEST_CASE(hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budget),
         TEST_CASE(ab_marks_suppress_the_next_track_and_clear_on_skip),
+        TEST_CASE(an_album_skip_lands_on_the_first_song_of_an_album),
+        TEST_CASE(an_album_skip_back_late_in_the_first_song_restarts_that_album),
+        TEST_CASE(an_album_skip_stops_at_the_ends_unless_the_list_repeats),
+        TEST_CASE(an_album_skip_while_paused_waits_at_the_new_album),
         TEST_CASE(a_pause_with_only_the_a_mark_still_releases_the_audio),
         TEST_CASE(a_paused_ab_loop_keeps_the_audio),
         TEST_CASE(a_track_handoff_saves_the_session_on_the_next_pass),

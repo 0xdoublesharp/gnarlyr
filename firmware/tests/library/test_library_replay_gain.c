@@ -324,26 +324,73 @@ static void removing_gain_from_reserved_storage_erases_the_previous_extension(vo
     check_gain(1, (ReplayGain){0});
 }
 
+static uint32_t gain_for(ReplayGainChoice choice)
+{
+    return library_replay_gain_for(&library, 0, choice);
+}
+
 static void playback_selection_uses_requested_gain_peak_limit_and_missing_tag_fallbacks(void)
 {
     base_image();
     append_gains();
     open_image();
-    CHECK_EQUAL(REPLAY_GAIN_UNITY, library_replay_gain_for(&library, 0, REPLAY_GAIN_OFF, true));
+    CHECK_EQUAL(REPLAY_GAIN_UNITY,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_OFF, .prevent_clipping = true}));
     CHECK_EQUAL(0, image.bytes_read);
-    CHECK_EQUAL(100000, library_replay_gain_for(&library, 0, REPLAY_GAIN_TRACK, false));
-    CHECK_EQUAL(50000, library_replay_gain_for(&library, 0, REPLAY_GAIN_TRACK, true));
-    CHECK_EQUAL(80000, library_replay_gain_for(&library, 0, REPLAY_GAIN_ALBUM, false));
-    CHECK_EQUAL(40000, library_replay_gain_for(&library, 0, REPLAY_GAIN_ALBUM, true));
+    CHECK_EQUAL(100000,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false}));
+    CHECK_EQUAL(50000,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = true}));
+    CHECK_EQUAL(80000,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = false}));
+    CHECK_EQUAL(40000,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = true}));
     bytes_put_le32(image.bytes + base_size + HEADER_SIZE + 4, 0);
     bytes_put_le32(image.bytes + base_size + HEADER_SIZE + 12, 0);
     record_checksum(0);
-    CHECK_EQUAL(50000, library_replay_gain_for(&library, 0, REPLAY_GAIN_ALBUM, true));
+    CHECK_EQUAL(50000,
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = true}));
     image.fail_read = base_size;
-    CHECK_EQUAL(REPLAY_GAIN_UNITY, library_replay_gain_for(&library, 0, REPLAY_GAIN_TRACK, false));
-    image.fail_read = UINT32_MAX;
     CHECK_EQUAL(REPLAY_GAIN_UNITY,
-                library_replay_gain_for(&library, 0, REPLAY_GAIN_MODE_COUNT, false));
+                gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false}));
+    image.fail_read = UINT32_MAX;
+    CHECK_EQUAL(REPLAY_GAIN_UNITY, gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_MODE_COUNT,
+                                                               .prevent_clipping = false}));
+}
+
+static uint32_t song_gain(int preamp, int untagged, bool prevent_clipping)
+{
+    return gain_for((ReplayGainChoice){.mode = REPLAY_GAIN_TRACK,
+                                       .prevent_clipping = prevent_clipping,
+                                       .preamp = (int8_t)preamp,
+                                       .untagged = (uint8_t)untagged});
+}
+
+static void the_preamp_moves_tagged_songs_and_stops_at_the_peak_limit(void)
+{
+    base_image();
+    append_gains();
+    open_image();
+    CHECK_EQUAL(141254, song_gain(1, 4, false));
+    CHECK_EQUAL(70795, song_gain(-1, 4, false));
+    CHECK_EQUAL(50000, song_gain(3, 4, true));
+    CHECK_EQUAL(50000, song_gain(-1, 4, true));
+    CHECK_EQUAL(50119, song_gain(-2, 4, false));
+}
+
+static void songs_without_tags_play_at_the_chosen_lower_level(void)
+{
+    base_image();
+    append_gains();
+    bytes_put_le32(image.bytes + base_size + HEADER_SIZE, 0);
+    bytes_put_le32(image.bytes + base_size + HEADER_SIZE + 4, 0);
+    bytes_put_le32(image.bytes + base_size + HEADER_SIZE + 8, 0);
+    bytes_put_le32(image.bytes + base_size + HEADER_SIZE + 12, 0);
+    record_checksum(0);
+    open_image();
+    CHECK_EQUAL(REPLAY_GAIN_UNITY, song_gain(3, 0, false));
+    CHECK_EQUAL(46396, song_gain(3, 1, true));
+    CHECK_EQUAL(16462, song_gain(0, 4, true));
 }
 
 static int write_library(const char *path)
@@ -405,6 +452,8 @@ int main(int argc, char **argv)
         TEST_CASE(insufficient_extension_capacity_and_failed_writes_do_not_publish),
         TEST_CASE(removing_gain_from_reserved_storage_erases_the_previous_extension),
         TEST_CASE(playback_selection_uses_requested_gain_peak_limit_and_missing_tag_fallbacks),
+        TEST_CASE(the_preamp_moves_tagged_songs_and_stops_at_the_peak_limit),
+        TEST_CASE(songs_without_tags_play_at_the_chosen_lower_level),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

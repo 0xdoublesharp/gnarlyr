@@ -3,6 +3,11 @@
 #include "core/hash.h"
 #include "library_gain_format.h"
 
+enum {
+    STEP_UP = 92572,
+    STEP_DOWN = 46396
+};
+
 static uint32_t extension_offset(const Library *library)
 {
     uint32_t end = LIBRARY_HEADER_SIZE;
@@ -74,17 +79,35 @@ bool library_read_replay_gain(const Library *library, uint32_t index, ReplayGain
            valid_header(library, header, offset) && read_gain_record(library, offset, index, gain);
 }
 
-uint32_t library_replay_gain_for(const Library *library, uint32_t index, ReplayGainMode mode,
-                                 bool prevent_clipping)
+static uint32_t scaled(uint32_t gain, int steps)
+{
+    uint32_t ratio = steps < 0 ? STEP_DOWN : STEP_UP;
+    for (int left = steps < 0 ? -steps : steps; left > 0; left--) {
+        uint64_t next = ((uint64_t)gain * ratio + REPLAY_GAIN_UNITY / 2) / REPLAY_GAIN_UNITY;
+        gain = next < UINT32_MAX ? (uint32_t)next : UINT32_MAX;
+    }
+    return gain;
+}
+
+static uint32_t tagged_gain(uint32_t gain, uint32_t safe, ReplayGainChoice choice)
+{
+    uint32_t wanted = scaled(gain, choice.preamp);
+    if (!choice.prevent_clipping) {
+        return wanted;
+    }
+    uint32_t limit = safe < gain || gain > REPLAY_GAIN_UNITY ? safe : REPLAY_GAIN_UNITY;
+    return wanted < limit ? wanted : limit;
+}
+
+uint32_t library_replay_gain_for(const Library *library, uint32_t index, ReplayGainChoice choice)
 {
     ReplayGain gain;
-    if (mode <= REPLAY_GAIN_OFF || mode >= REPLAY_GAIN_MODE_COUNT ||
+    if (choice.mode <= REPLAY_GAIN_OFF || choice.mode >= REPLAY_GAIN_MODE_COUNT ||
         !library_read_replay_gain(library, index, &gain)) {
         return REPLAY_GAIN_UNITY;
     }
-    uint32_t track = prevent_clipping ? gain.track_safe : gain.track;
-    uint32_t album = prevent_clipping ? gain.album_safe : gain.album;
-    uint32_t preferred = mode == REPLAY_GAIN_ALBUM ? album : track;
-    uint32_t fallback = mode == REPLAY_GAIN_ALBUM ? track : album;
-    return preferred != 0 ? preferred : fallback != 0 ? fallback : REPLAY_GAIN_UNITY;
+    bool album = gain.track == 0 || (choice.mode == REPLAY_GAIN_ALBUM && gain.album != 0);
+    uint32_t tag = album ? gain.album : gain.track;
+    return tag == 0 ? scaled(REPLAY_GAIN_UNITY, -choice.untagged)
+                    : tagged_gain(tag, album ? gain.album_safe : gain.track_safe, choice);
 }

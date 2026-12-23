@@ -1176,3 +1176,7 @@ STR_BUTTONS_WAKE_SCREEN = Touches allument l'écran
 STR_COVER_FLOW_DIRECTION = Défilé
 STR_TOP_TO_BOTTOM = Vertical
 STR_LEFT_TO_RIGHT = Horizontal
+STR_BUTTON_NEXT_ALBUM = Album suivant
+STR_BUTTON_PREVIOUS_ALBUM = Album précédent
+STR_REPLAY_GAIN_PREAMP = Préampli ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Titres sans tags

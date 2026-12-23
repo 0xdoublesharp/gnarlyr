@@ -15,7 +15,7 @@ enum {
     EQUALIZER_FIELD = 18,
     LANGUAGE_FIELD = 19,
     TEXT_SIZE_FIELD = 24,
-    RETIRED_SKIP_FIELD = 25,
+    LOUDNESS_FIELD = 25,
     ORIENTATION_FIELD = 26,
     HALF_DB_GAINS_FIELD = 28,
     CURRENT_VERSION = 1,
@@ -175,7 +175,7 @@ static void every_plug_in_answer_round_trips_in_bits_four_and_five_of_the_flags_
     for (uint32_t at = 0; at < sizeof ANSWERS / sizeof ANSWERS[0]; at++) {
         Settings chosen = custom_settings();
         chosen.usb_connect = ANSWERS[at];
-        chosen.replay_gain_mode = REPLAY_GAIN_ALBUM;
+        chosen.replay_gain.mode = REPLAY_GAIN_ALBUM;
         uint8_t bytes[SETTINGS_FILE_SIZE];
         settings_encode(&chosen, bytes);
         CHECK_EQUAL(CURRENT_VERSION, bytes[VERSION_FIELD]);
@@ -185,8 +185,8 @@ static void every_plug_in_answer_round_trips_in_bits_four_and_five_of_the_flags_
         Settings restored;
         CHECK(settings_decode(bytes, sizeof bytes, &restored));
         CHECK_EQUAL(ANSWERS[at], restored.usb_connect);
-        CHECK_EQUAL(REPLAY_GAIN_ALBUM, restored.replay_gain_mode);
-        CHECK(restored.prevent_clipping);
+        CHECK_EQUAL(REPLAY_GAIN_ALBUM, restored.replay_gain.mode);
+        CHECK(restored.replay_gain.prevent_clipping);
         CHECK_EQUAL(USB_MODE_DAC, restored.usb_mode);
     }
 }
@@ -214,7 +214,7 @@ static void the_reserved_plug_in_bits_are_ignored_and_preserved(void)
         Settings decoded;
         CHECK(settings_decode(bytes, sizeof bytes, &decoded));
         CHECK_EQUAL(42, decoded.volume);
-        CHECK(decoded.prevent_clipping);
+        CHECK(decoded.replay_gain.prevent_clipping);
         uint8_t reencoded[SETTINGS_FILE_SIZE];
         settings_encode_preserving(&decoded, bytes, reencoded);
         CHECK_EQUAL(FLAGS[at], reencoded[VERSION_FIELD + 1]);
@@ -295,7 +295,7 @@ static void the_retired_skip_byte_is_written_as_zero(void)
     Settings settings = custom_settings();
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&settings, bytes);
-    CHECK_EQUAL(0, bytes[RETIRED_SKIP_FIELD]);
+    CHECK_EQUAL(0, bytes[LOUDNESS_FIELD]);
 }
 
 static void a_volume_above_the_top_falls_back_to_default(void)
@@ -330,16 +330,52 @@ static void a_saved_skip_songs_choice_still_loads_the_other_settings(void)
     for (uint8_t saved = 0; saved < 3; saved++) {
         uint8_t bytes[SETTINGS_FILE_SIZE];
         settings_encode(&original, bytes);
-        bytes[RETIRED_SKIP_FIELD] = saved;
+        bytes[LOUDNESS_FIELD] = saved;
         rewrite_checksum(bytes);
         Settings decoded;
         CHECK(settings_decode(bytes, sizeof bytes, &decoded));
         CHECK_EQUAL(original.text_size, decoded.text_size);
         CHECK_EQUAL(original.orientation, decoded.orientation);
+        CHECK_EQUAL(0, decoded.replay_gain.preamp);
+        CHECK_EQUAL(0, decoded.replay_gain.untagged);
         uint8_t again[SETTINGS_FILE_SIZE];
         settings_encode(&decoded, again);
-        CHECK_EQUAL(0, again[RETIRED_SKIP_FIELD]);
+        CHECK_EQUAL(0, again[LOUDNESS_FIELD]);
     }
+}
+
+static void every_replay_gain_level_is_saved_and_read_back(void)
+{
+    for (int preamp = REPLAY_GAIN_PREAMP_MIN; preamp <= REPLAY_GAIN_PREAMP_MAX; preamp++) {
+        for (int untagged = 0; untagged < REPLAY_GAIN_UNTAGGED_COUNT; untagged++) {
+            Settings settings = custom_settings();
+            settings.replay_gain.preamp = (int8_t)preamp;
+            settings.replay_gain.untagged = (uint8_t)untagged;
+            uint8_t bytes[SETTINGS_FILE_SIZE];
+            settings_encode(&settings, bytes);
+            CHECK_EQUAL(preamp == 0 && untagged == 0, bytes[LOUDNESS_FIELD] == 0);
+            uint8_t kept[SETTINGS_FILE_SIZE];
+            settings_encode_preserving(&settings, bytes, kept);
+            Settings decoded;
+            CHECK(settings_decode(kept, sizeof kept, &decoded));
+            CHECK_EQUAL(preamp, decoded.replay_gain.preamp);
+            CHECK_EQUAL(untagged, decoded.replay_gain.untagged);
+        }
+    }
+}
+
+static void returning_replay_gain_levels_to_zero_replaces_the_saved_choice(void)
+{
+    Settings settings = custom_settings();
+    settings.replay_gain.preamp = REPLAY_GAIN_PREAMP_MAX;
+    settings.replay_gain.untagged = REPLAY_GAIN_UNTAGGED_COUNT - 1;
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, base);
+    settings.replay_gain.preamp = 0;
+    settings.replay_gain.untagged = 0;
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&settings, base, bytes);
+    CHECK_EQUAL(0, bytes[LOUDNESS_FIELD]);
 }
 
 static void the_orientation_is_saved_at_byte_twenty_six(void)
@@ -788,8 +824,8 @@ static void volume_chord_maps_keep_the_v1_record_and_default_to_zero(void)
 static void normalization_defaults_off_with_peak_protection(void)
 {
     Settings defaults = settings_defaults();
-    CHECK_EQUAL(REPLAY_GAIN_OFF, defaults.replay_gain_mode);
-    CHECK(defaults.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_OFF, defaults.replay_gain.mode);
+    CHECK(defaults.replay_gain.prevent_clipping);
 }
 
 static void normalization_modes_and_peak_protection_round_trip_in_the_flags_byte(void)
@@ -797,15 +833,15 @@ static void normalization_modes_and_peak_protection_round_trip_in_the_flags_byte
     for (uint8_t mode = REPLAY_GAIN_OFF; mode < REPLAY_GAIN_MODE_COUNT; mode++) {
         for (uint8_t clipping = 0; clipping < 2; clipping++) {
             Settings chosen = custom_settings();
-            chosen.replay_gain_mode = mode;
-            chosen.prevent_clipping = clipping != 0;
+            chosen.replay_gain.mode = mode;
+            chosen.replay_gain.prevent_clipping = clipping != 0;
             uint8_t bytes[SETTINGS_FILE_SIZE];
             settings_encode(&chosen, bytes);
             CHECK_EQUAL(mode | (clipping << 2), bytes[5]);
             Settings restored;
             CHECK(settings_decode(bytes, sizeof bytes, &restored));
-            CHECK_EQUAL(mode, restored.replay_gain_mode);
-            CHECK_EQUAL(clipping, restored.prevent_clipping);
+            CHECK_EQUAL(mode, restored.replay_gain.mode);
+            CHECK_EQUAL(clipping, restored.replay_gain.prevent_clipping);
             CHECK_EQUAL(chosen.volume, restored.volume);
         }
     }
@@ -816,8 +852,8 @@ static void battery_percentage_defaults_off_and_round_trips_in_a_spare_flag_bit(
     CHECK(!settings_defaults().battery_percent);
     Settings chosen = custom_settings();
     chosen.battery_percent = true;
-    chosen.replay_gain_mode = REPLAY_GAIN_TRACK;
-    chosen.prevent_clipping = false;
+    chosen.replay_gain.mode = REPLAY_GAIN_TRACK;
+    chosen.replay_gain.prevent_clipping = false;
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&chosen, bytes);
     CHECK_EQUAL(CURRENT_VERSION, bytes[4]);
@@ -825,8 +861,8 @@ static void battery_percentage_defaults_off_and_round_trips_in_a_spare_flag_bit(
     Settings restored;
     CHECK(settings_decode(bytes, sizeof bytes, &restored));
     CHECK(restored.battery_percent);
-    CHECK_EQUAL(REPLAY_GAIN_TRACK, restored.replay_gain_mode);
-    CHECK(!restored.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_TRACK, restored.replay_gain.mode);
+    CHECK(!restored.replay_gain.prevent_clipping);
     chosen.battery_percent = false;
     settings_encode(&chosen, bytes);
     CHECK(settings_decode(bytes, sizeof bytes, &restored));
@@ -844,8 +880,8 @@ static void reserved_and_unknown_normalization_flags_fall_back_per_field(void)
         rewrite_checksum(bytes);
         Settings decoded;
         CHECK(settings_decode(bytes, sizeof bytes, &decoded));
-        CHECK_EQUAL(FLAGS[at] & 3u, decoded.replay_gain_mode);
-        CHECK(decoded.prevent_clipping);
+        CHECK_EQUAL(FLAGS[at] & 3u, decoded.replay_gain.mode);
+        CHECK(decoded.replay_gain.prevent_clipping);
         CHECK_EQUAL(42, decoded.volume);
         bytes[5] ^= 0x01;
         Settings before = decoded;
@@ -1458,7 +1494,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     uint8_t base[SETTINGS_FILE_SIZE];
     settings_encode(&original, base);
     base[VERSION_FIELD + 1] |= 0xC0;
-    base[RETIRED_SKIP_FIELD] = 0x5A;
+    base[LOUDNESS_FIELD] = 0x5A;
     base[EXTENSION_FIELD] |= 0xE0;
     base[EXTENSION_FIELD + 15] = 0xA5;
     base[SECOND_FIELD] |= 0xA0;
@@ -1480,7 +1516,7 @@ static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
     settings_encode_preserving(&decoded, base, saved);
     CHECK_EQUAL(9, saved[BRIGHTNESS_FIELD]);
     CHECK_EQUAL(0xC0, saved[VERSION_FIELD + 1] & 0xC0);
-    CHECK_EQUAL(0x5A, saved[RETIRED_SKIP_FIELD]);
+    CHECK_EQUAL(0x5A, saved[LOUDNESS_FIELD]);
     CHECK_EQUAL(0xE0, saved[EXTENSION_FIELD] & 0xE0);
     CHECK_EQUAL(0xA5, saved[EXTENSION_FIELD + 15]);
     CHECK_EQUAL(0x80, saved[SECOND_FIELD] & 0xE0);
@@ -2159,6 +2195,8 @@ int main(void)
         TEST_CASE(an_unknown_text_size_falls_back_to_default),
         TEST_CASE(the_retired_skip_byte_is_written_as_zero),
         TEST_CASE(a_saved_skip_songs_choice_still_loads_the_other_settings),
+        TEST_CASE(every_replay_gain_level_is_saved_and_read_back),
+        TEST_CASE(returning_replay_gain_levels_to_zero_replaces_the_saved_choice),
         TEST_CASE(the_orientation_is_saved_at_byte_twenty_six),
         TEST_CASE(saved_orientation_values_keep_their_meaning),
         TEST_CASE(only_a_board_with_a_front_wheel_starts_in_portrait),

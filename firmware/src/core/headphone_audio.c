@@ -1,6 +1,10 @@
 #include "core/headphone_audio.h"
 
 enum {
+    HALF_DB_PER_LEVEL = 2,
+    QUIET_LEVELS = 12,
+    QUIET_SLOPE = 15,
+    QUIET_SHIFT = 5,
     GAIN_SHIFT = 16,
     OUTPUT_BITS = 24,
     SAMPLE_MAX = 8388607,
@@ -17,6 +21,18 @@ HeadphoneAudio headphone_audio_defaults(void)
 uint8_t headphone_audio_limit(HeadphoneAudio profile, uint8_t requested)
 {
     return requested < profile.ceiling ? requested : profile.ceiling;
+}
+
+uint8_t headphone_audio_attenuation(uint8_t level)
+{
+    if (level == 0) {
+        return HEADPHONE_AUDIO_MUTED;
+    }
+    int below = level < QUIET_LEVELS ? QUIET_LEVELS - level : 0;
+    int linear = level < HEADPHONE_AUDIO_VOLUME_MAX
+                     ? HALF_DB_PER_LEVEL * (HEADPHONE_AUDIO_VOLUME_MAX - level)
+                     : 0;
+    return (uint8_t)(linear + (below * (below + 1) * QUIET_SLOPE >> QUIET_SHIFT));
 }
 
 uint8_t headphone_audio_follow_gain(HeadphoneAudio active, uint8_t level, int change_db)

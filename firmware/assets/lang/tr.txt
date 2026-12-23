@@ -1123,3 +1123,7 @@ STR_BUTTONS_WAKE_SCREEN = Tuşlar ekranı açar
 STR_COVER_FLOW_DIRECTION = Kapak akışı
 STR_TOP_TO_BOTTOM = Dikey
 STR_LEFT_TO_RIGHT = Yatay
+STR_BUTTON_NEXT_ALBUM = Sonraki albüm
+STR_BUTTON_PREVIOUS_ALBUM = Önceki albüm
+STR_REPLAY_GAIN_PREAMP = ReplayGain ön kazanç
+STR_REPLAY_GAIN_UNTAGGED = Etiketsiz şarkılar

@@ -1179,3 +1179,7 @@ STR_BUTTONS_WAKE_SCREEN = Przyciski budzą ekran
 STR_COVER_FLOW_DIRECTION = Okładki
 STR_TOP_TO_BOTTOM = Pionowo
 STR_LEFT_TO_RIGHT = Poziomo
+STR_BUTTON_NEXT_ALBUM = Następny album
+STR_BUTTON_PREVIOUS_ALBUM = Poprzedni album
+STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Utwory bez tagów

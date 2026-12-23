@@ -11290,18 +11290,18 @@ static void normalization_choices_apply_and_survive_restart(void)
     CHECK(title_is("Sound"));
     Settings chosen;
     CHECK(saved_settings(&chosen));
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain_mode);
-    CHECK(chosen.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain.mode);
+    CHECK(chosen.replay_gain.prevent_clipping);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Sound"));
     CHECK(saved_settings(&chosen));
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain_mode);
-    CHECK(!chosen.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain.mode);
+    CHECK(!chosen.replay_gain.prevent_clipping);
     restart_app();
     CHECK(saved_settings(&chosen));
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain_mode);
-    CHECK(!chosen.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, chosen.replay_gain.mode);
+    CHECK(!chosen.replay_gain.prevent_clipping);
 }
 
 static void store_normalization_record(uint8_t *record, uint32_t fingerprint, uint32_t index)
@@ -11349,7 +11349,7 @@ static void normalization_previews_current_and_queued_audio_and_back_restores_it
     CHECK_EQUAL(32769, fake_hal_audio_queued_replay_gain());
     SettingsStore store;
     settings_store_load(&store);
-    CHECK_EQUAL(REPLAY_GAIN_OFF, store.settings.replay_gain_mode);
+    CHECK_EQUAL(REPLAY_GAIN_OFF, store.settings.replay_gain.mode);
     tap(KEY_BACK);
     CHECK_EQUAL(REPLAY_GAIN_UNITY, fake_hal_audio_replay_gain());
     CHECK_EQUAL(REPLAY_GAIN_UNITY, fake_hal_audio_queued_replay_gain());
@@ -11359,7 +11359,7 @@ static void normalization_previews_current_and_queued_audio_and_back_restores_it
     tap(KEY_PLAY);
     CHECK_EQUAL(42768, fake_hal_audio_replay_gain());
     CHECK(saved_settings(&store.settings));
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, store.settings.replay_gain_mode);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, store.settings.replay_gain.mode);
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
 }
 
@@ -11378,11 +11378,11 @@ static void clipping_toggles_inline_and_updates_current_and_queued_audio(void)
     CHECK_EQUAL(75537, fake_hal_audio_queued_replay_gain());
     Settings chosen;
     CHECK(saved_settings(&chosen));
-    CHECK(!chosen.prevent_clipping);
+    CHECK(!chosen.replay_gain.prevent_clipping);
     tap(KEY_PLAY);
     CHECK_EQUAL(32768, fake_hal_audio_replay_gain());
     CHECK(saved_settings(&chosen));
-    CHECK(chosen.prevent_clipping);
+    CHECK(chosen.replay_gain.prevent_clipping);
 }
 
 static void dac_choices_made_during_usb_are_saved_with_the_settings(void)

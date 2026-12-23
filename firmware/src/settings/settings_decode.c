@@ -95,6 +95,17 @@ static bool language_valid(const uint8_t *bytes)
     return true;
 }
 
+static void decode_loudness(uint8_t saved, ReplayGainChoice *choice)
+{
+    int preamp = saved & NIBBLE_MASK;
+    int untagged = saved >> LOUDNESS_UNTAGGED_SHIFT & LOUDNESS_UNTAGGED_MASK;
+    if (saved >= LOUDNESS_CHOSEN && preamp < REPLAY_GAIN_PREAMP_COUNT &&
+        untagged < REPLAY_GAIN_UNTAGGED_COUNT) {
+        choice->preamp = (int8_t)(preamp + REPLAY_GAIN_PREAMP_MIN);
+        choice->untagged = (uint8_t)untagged;
+    }
+}
+
 static void decode_values(const uint8_t *bytes, Settings *settings)
 {
     uint8_t flags = bytes[VERSION_FIELD + 1];
@@ -128,9 +139,9 @@ static void decode_values(const uint8_t *bytes, Settings *settings)
                                                       settings->orientation);
     settings->appearance = (AppearanceTheme)pick_bounded(
         bytes[APPEARANCE_FIELD], APPEARANCE_THEME_COUNT, settings->appearance);
-    settings->replay_gain_mode =
-        pick_bounded(flags & 3u, REPLAY_GAIN_MODE_COUNT, settings->replay_gain_mode);
-    settings->prevent_clipping = (flags & 4u) != 0;
+    settings->replay_gain.mode = flags & 3u;
+    settings->replay_gain.prevent_clipping = (flags & 4u) != 0;
+    decode_loudness(bytes[LOUDNESS_FIELD], &settings->replay_gain);
     settings->battery_percent = (flags & 8u) != 0;
     settings->usb_connect =
         (UsbConnect)pick_bounded(flags >> 4u & 3u, USB_CONNECT_COUNT, settings->usb_connect);

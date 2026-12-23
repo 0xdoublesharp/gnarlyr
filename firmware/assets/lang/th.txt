@@ -1111,3 +1111,7 @@ STR_BUTTONS_WAKE_SCREEN = ปุ่มเปิดหน้าจอ
 STR_COVER_FLOW_DIRECTION = เลื่อนปก
 STR_TOP_TO_BOTTOM = แนวตั้ง
 STR_LEFT_TO_RIGHT = แนวนอน
+STR_BUTTON_NEXT_ALBUM = อัลบั้มถัดไป
+STR_BUTTON_PREVIOUS_ALBUM = อัลบั้มก่อนหน้า
+STR_REPLAY_GAIN_PREAMP = ปรีแอมป์ ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = เพลงที่ไม่มีแท็ก

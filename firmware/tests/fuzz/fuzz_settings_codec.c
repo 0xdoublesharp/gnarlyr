@@ -55,8 +55,8 @@ static void fill_tail(FuzzInput *input, Settings *settings)
     settings->appearance = (AppearanceTheme)(next_byte(input) % APPEARANCE_THEME_COUNT);
     settings->text_size = (TextSize)(next_byte(input) % TEXT_SIZE_COUNT);
     settings->orientation = (Orientation)(next_byte(input) % ORIENTATION_COUNT);
-    settings->replay_gain_mode = next_byte(input) % REPLAY_GAIN_MODE_COUNT;
-    settings->prevent_clipping = (next_byte(input) & 1u) != 0;
+    settings->replay_gain.mode = next_byte(input) % REPLAY_GAIN_MODE_COUNT;
+    settings->replay_gain.prevent_clipping = (next_byte(input) & 1u) != 0;
 }
 
 static void fill_equalizer(FuzzInput *input, Settings *settings)
@@ -104,8 +104,8 @@ static bool same_tail(const Settings *first, const Settings *second)
 {
     if (first->equalizer != second->equalizer || first->text_size != second->text_size ||
         first->orientation != second->orientation ||
-        first->replay_gain_mode != second->replay_gain_mode ||
-        first->prevent_clipping != second->prevent_clipping ||
+        first->replay_gain.mode != second->replay_gain.mode ||
+        first->replay_gain.prevent_clipping != second->replay_gain.prevent_clipping ||
         memcmp(first->language, second->language, SETTINGS_LANGUAGE_CAPACITY) != 0) {
         return false;
     }
@@ -172,7 +172,7 @@ static void check_ranges(const Settings *settings)
     fuzz_require(settings->equalizer < EQUALIZER_PRESET_COUNT &&
                  settings->text_size < TEXT_SIZE_COUNT);
     fuzz_require(settings->orientation < ORIENTATION_COUNT);
-    fuzz_require(settings->replay_gain_mode < REPLAY_GAIN_MODE_COUNT);
+    fuzz_require(settings->replay_gain.mode < REPLAY_GAIN_MODE_COUNT);
     check_language(settings);
     check_gains(settings);
     check_curve(settings);

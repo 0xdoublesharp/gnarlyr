@@ -1111,3 +1111,7 @@ STR_BUTTONS_WAKE_SCREEN = Knoppen wekken scherm
 STR_COVER_FLOW_DIRECTION = Cover Flow
 STR_TOP_TO_BOTTOM = Verticaal
 STR_LEFT_TO_RIGHT = Horizontaal
+STR_BUTTON_NEXT_ALBUM = Volgend album
+STR_BUTTON_PREVIOUS_ALBUM = Vorig album
+STR_REPLAY_GAIN_PREAMP = ReplayGain-preamp
+STR_REPLAY_GAIN_UNTAGGED = Nummers zonder tags

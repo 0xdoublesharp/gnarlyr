@@ -806,6 +806,8 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_CUSTOM_EQ,
                                     STR_REPLAY_GAIN,
                                     STR_PREVENT_CLIPPING,
+                                    STR_REPLAY_GAIN_PREAMP,
+                                    STR_REPLAY_GAIN_UNTAGGED,
                                     STR_START_SCREEN,
                                     STR_CHIP_HOLD_BACK,
                                     STR_SCREEN_TRANSITION,
@@ -877,15 +879,15 @@ static void dependent_settings_appear_only_when_their_feature_is_enabled(void)
     CHECK(!timeout->shown(timeout->shown_context));
     store.settings.appearance = APPEARANCE_GRAPHITE;
     theme.appearance = APPEARANCE_GRAPHITE;
-    store.settings.replay_gain_mode = REPLAY_GAIN_TRACK;
+    store.settings.replay_gain.mode = REPLAY_GAIN_TRACK;
     store.settings.standby_enabled = true;
     CHECK(accent->shown(accent->shown_context));
     CHECK(clipping->shown(clipping->shown_context));
     CHECK(timeout->shown(timeout->shown_context));
     CHECK(!clipping->opens);
-    CHECK(store.settings.prevent_clipping);
+    CHECK(store.settings.replay_gain.prevent_clipping);
     CHECK_EQUAL(SCREEN_ACTION_NONE, clipping->select(clipping->context).type);
-    CHECK(!store.settings.prevent_clipping);
+    CHECK(!store.settings.replay_gain.prevent_clipping);
 }
 
 static void resetting_buttons_persists_the_defaults_and_shows_feedback(void)

@@ -30,6 +30,8 @@ PlayerQueueEditResult player_queue_begin(Player *player);
 bool player_start_playable(Player *player, uint32_t start_ms, int direction, bool wrap);
 bool player_start_up_next(Player *player);
 ReplayGainMode player_policy_gain_mode(const Player *player, uint16_t track);
+uint32_t player_policy_gain(const Player *player, uint16_t track);
+bool player_policy_album(const Player *player, int direction, bool begun, PlayQueueCursor *target);
 bool player_policy_upcoming(const Player *player, PlayQueueCursor *cursor, uint16_t *track,
                             PlayerNextSource *source);
 uint32_t player_policy_transition_ms(const Player *player, uint16_t next, const char *next_path);

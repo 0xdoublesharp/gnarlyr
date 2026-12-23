@@ -26,7 +26,7 @@ Binary layouts shared by the firmware, host tools, and Gnarlyr Companion. Every 
 | 18 | Equalizer preset | `0–8` |
 | 19–23 | Language code (`[A-Za-z0-9-]`, zero-padded; all zero = image default) | |
 | 24 | Text size | `0–2` |
-| 25 | Reserved (written `0`, ignored on read) | |
+| 25 | ReplayGain levels: bits 0–3 preamp (`0–5`, 3 dB steps from −6 dB), bits 4–6 level for songs without tags (`0–4`, −3 dB each), bit 7 set. `0` means both are 0 dB | `0`, or `128` and above |
 | 26 | Orientation | `0–3` (landscape, portrait, portrait flipped, landscape flipped) |
 | 27 | Theme | `0–6` (`0` Graphite, `1` Neon Noir, `2` Sunset, `3` Sea Glass, `4` Classic, `5` Instrument, `6` Sleeve, the default) |
 | 28–37 | Ten graphic EQ gains, half-decibels + 20 | `0–40` |
@@ -178,7 +178,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | Library gain table | `DSRG`, 1 | Appended to `library.db` (`firmware/src/library/replay_gain.c`) |
 | `favorites.bin` | `DSFV`, 1 | Favorite albums, two copies in 4,096 bytes ([below](#favorites-and-bookmarks)) |
 | `bookmarks.bin` | `DSBK`, 1 | Audiobook and podcast positions, two copies in 8,192 bytes ([below](#favorites-and-bookmarks)) |
-| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–12`: Seek forward, Rewind, Cycle gain); `0` is the default. On wheel boards the default for Vol+ hold (byte `9`) is Next track and for Vol− hold (byte `11`) is Previous track, while `7` and `8` keep changing the volume. On other boards the default keeps changing the volume. Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
+| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–14`: Seek forward, Rewind, Cycle gain, Next album, Previous album); `0` is the default. On wheel boards the default for Vol+ hold (byte `9`) is Next track and for Vol− hold (byte `11`) is Previous track, while `7` and `8` keep changing the volume. On other boards the default keeps changing the volume. Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes on internal storage: `u16` version (`4–5`), time-left enable (`6`), `u16` habit rate (`8–9`), four `u16` class rates (`10–17`: idle, light, heavy, screen-on), four `u8` window counts (`18–21`), zero (`22–27`), FNV-1a (`28–31`) |
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version (`2`), enabled (`3`), count (`4`, `0–6`), six 38-byte devices (`5–232`), preferred output (`233`) |
 | `time.bin` | `DSTM`, 1 | Saved clock sync |

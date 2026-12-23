@@ -673,7 +673,9 @@ void board_audio_apply_volume(void)
     uint32_t value = dac_volume_value(level, curve, dac_path_gain()) + routing.extra_attenuation;
     if (!bluetooth && routing.volume_half && level > 0 &&
         level < headphone_audio_limit(profile, HAL_AUDIO_VOLUME_MAX)) {
-        value--;
+        value -= (uint32_t)(headphone_audio_attenuation(level) -
+                            headphone_audio_attenuation((uint8_t)(level + 1))) /
+                 2;
     }
     uint8_t left = 0;
     uint8_t right = 0;

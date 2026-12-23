@@ -155,6 +155,25 @@ static void a_custom_play_hold_runs_once_without_the_tap_action(void)
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 }
 
+static void a_button_can_skip_to_the_next_and_previous_album(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_NEXT;
+    settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_PREVIOUS_ALBUM;
+    settings.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_NEXT_ALBUM;
+    settings.repeat = REPEAT_ALL;
+    start_with(settings);
+    int first = app_player_status().track;
+    for (int album = 0; album < 2; album++) {
+        hold(KEY_PLAY, 1000);
+        CHECK(app_player_status().track != first);
+        tap(album == 0 ? KEY_MENU : KEY_PLAY);
+        wait_ms(400);
+        CHECK_EQUAL(first, app_player_status().track);
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    }
+}
+
 static void holding_a_mapped_skip_does_not_skip_again_on_repeat_events(void)
 {
     Settings settings = settings_defaults();
@@ -777,6 +796,7 @@ int main(void)
         TEST_CASE(a_custom_play_tap_runs_once_without_also_pausing),
         TEST_CASE(a_custom_play_hold_runs_once_without_the_tap_action),
         TEST_CASE(holding_a_mapped_skip_does_not_skip_again_on_repeat_events),
+        TEST_CASE(a_button_can_skip_to_the_next_and_previous_album),
         TEST_CASE(an_audio_mapping_works_with_the_screen_off_without_waking_it),
         TEST_CASE(a_navigation_mapping_wakes_the_screen_and_opens_its_destination),
         TEST_CASE(a_home_mapping_wakes_the_screen_before_showing_home),

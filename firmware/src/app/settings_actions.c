@@ -117,7 +117,7 @@ void settings_action_choose_sleep(void *context, int index)
 
 int settings_action_current_replay_gain(const void *context)
 {
-    return settings_of(context)->replay_gain_mode;
+    return settings_of(context)->replay_gain.mode;
 }
 
 void settings_action_choose_replay_gain(void *context, int index)
@@ -125,9 +125,9 @@ void settings_action_choose_replay_gain(void *context, int index)
     SettingsContext *settings = context;
     Settings next;
     settings_action_candidate(settings, &next);
-    next.replay_gain_mode = (uint8_t)index;
+    next.replay_gain.mode = (uint8_t)index;
     if (settings_action_publish(settings, &next)) {
-        player_set_replay_gain(settings->player, (ReplayGainMode)index, next.prevent_clipping);
+        player_set_replay_gain(settings->player, next.replay_gain);
     }
 }
 

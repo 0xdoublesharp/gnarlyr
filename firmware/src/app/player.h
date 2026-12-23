@@ -152,8 +152,7 @@ typedef struct Player {
     ShuffleMode shuffle;
     uint8_t wired_steps;
     uint8_t bluetooth_volume;
-    uint8_t replay_gain_mode;
-    bool prevent_clipping;
+    ReplayGainChoice replay_gain;
     uint16_t speed;
     bool fade_transitions;
     bool stop_after_track;
@@ -203,6 +202,7 @@ void player_set_rewind(Player *player, bool on);
 void player_jump(Player *player, int32_t delta_ms);
 void player_toggle_pause(Player *player);
 void player_skip(Player *player, int direction);
+void player_skip_album(Player *player, int direction);
 void player_seek(Player *player, uint32_t position_ms);
 bool player_seek_on(Player *player, uint32_t token, uint32_t position_ms);
 uint32_t player_token(const Player *player);
@@ -238,7 +238,7 @@ bool player_restore(Player *player, bool cold_start);
 PlayerStatus player_status(const Player *player);
 PlayerStatus player_playback_status(const Player *player);
 
-void player_set_replay_gain(Player *player, ReplayGainMode mode, bool prevent_clipping);
+void player_set_replay_gain(Player *player, ReplayGainChoice choice);
 void player_set_speed(Player *player, uint16_t speed);
 void player_set_transitions(Player *player, bool fade, uint8_t tenths);
 

@@ -158,6 +158,10 @@ void now_playing_player_command(NowPlayingScreen *now_playing, NowPlayingCommand
     case NOW_PLAYING_PREVIOUS:
         player_skip(player, command == NOW_PLAYING_NEXT ? 1 : -1);
         return;
+    case NOW_PLAYING_NEXT_ALBUM:
+    case NOW_PLAYING_PREVIOUS_ALBUM:
+        player_skip_album(player, command == NOW_PLAYING_NEXT_ALBUM ? 1 : -1);
+        return;
     case NOW_PLAYING_VOLUME_UP:
     case NOW_PLAYING_VOLUME_DOWN:
         change_volume(now_playing, command == NOW_PLAYING_VOLUME_UP ? 1 : -1);

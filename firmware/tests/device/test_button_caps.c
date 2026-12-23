@@ -118,7 +118,7 @@ static void publishes_current_controls_and_defaults(void)
         uint8_t expected = control < 10 ? buttons[8 + control] : buttons[6] & 1;
         CHECK_EQUAL(expected, row[1]);
         uint16_t playback =
-            BOARD_INPUT_HAS_WHEEL && control >= 6 ? (uint16_t)(1u << expected) : (uint16_t)0x1FFF;
+            BOARD_INPUT_HAS_WHEEL && control >= 6 ? (uint16_t)(1u << expected) : (uint16_t)0x7FFF;
         uint16_t chords =
             BOARD_INPUT_HAS_WHEEL && control == 9 ? (uint16_t)(1u << expected) : (uint16_t)0x001F;
         CHECK_EQUAL(control < 8 ? playback : control < 10 ? chords : 0x0003, bytes_le16(row + 2));

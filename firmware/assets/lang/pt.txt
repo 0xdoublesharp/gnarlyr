@@ -1176,3 +1176,7 @@ STR_BUTTONS_WAKE_SCREEN = Botões ligam a tela
 STR_COVER_FLOW_DIRECTION = Capas
 STR_TOP_TO_BOTTOM = Vertical
 STR_LEFT_TO_RIGHT = Horizontal
+STR_BUTTON_NEXT_ALBUM = Próximo álbum
+STR_BUTTON_PREVIOUS_ALBUM = Álbum anterior
+STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Músicas sem tags

@@ -1114,3 +1114,7 @@ STR_BUTTONS_WAKE_SCREEN = Tombol nyalakan layar
 STR_COVER_FLOW_DIRECTION = Cover Flow
 STR_TOP_TO_BOTTOM = Vertikal
 STR_LEFT_TO_RIGHT = Horizontal
+STR_BUTTON_NEXT_ALBUM = Album berikutnya
+STR_BUTTON_PREVIOUS_ALBUM = Album sebelumnya
+STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = Lagu tanpa tag

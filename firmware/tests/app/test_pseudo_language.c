@@ -736,7 +736,17 @@ static void walk_conditional_settings(void)
     tap(KEY_PLAY);
     down(1);
     toggle_on_menu(STR_SETTINGS_SOUND);
-    CHECK(!saved_settings().prevent_clipping);
+    CHECK(!saved_settings().replay_gain.prevent_clipping);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("the ReplayGain preamp", STR_REPLAY_GAIN_PREAMP);
+
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("the level for songs without tags", STR_REPLAY_GAIN_UNTAGGED);
+
+    tap(KEY_BACK);
     down(1);
     tap(KEY_PLAY);
     show_titled("DAC filter after enabling ReplayGain", STR_DAC_FILTER);

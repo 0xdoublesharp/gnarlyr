@@ -121,6 +121,10 @@ static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
 static const StringId *const USB_MODE_OPTIONS = USB_ANSWER_OPTIONS + MODE_ROW_FIRST;
+static const StringId PREAMP_OPTIONS[REPLAY_GAIN_PREAMP_COUNT] = {
+    STR_DB_MINUS_6, STR_DB_MINUS_3, STR_DB_0, STR_DB_PLUS_3, STR_DB_PLUS_6, STR_DB_PLUS_9};
+static const StringId UNTAGGED_OPTIONS[REPLAY_GAIN_UNTAGGED_COUNT] = {
+    STR_DB_0, STR_DB_MINUS_3, STR_DB_MINUS_6, STR_DB_MINUS_9, STR_DB_MINUS_12};
 static const StringId REPLAY_GAIN_OPTIONS[REPLAY_GAIN_MODE_COUNT] = {
     STR_OFF, STR_REPLAY_GAIN_TRACK, STR_REPLAY_GAIN_ALBUM, STR_REPLAY_GAIN_AUTO};
 static const StringId OFF_ON_OPTIONS[] = {STR_OFF, STR_ON};
@@ -645,10 +649,34 @@ static void choose_battery_care(void *context, int index)
 static void choose_prevent_clipping(void *context, int index)
 {
     SettingsContext *settings = context;
-    if (publish_setting(settings, (SettingField)SETTING_BOOL(prevent_clipping), index)) {
+    if (publish_setting(settings, (SettingField)SETTING_BOOL(replay_gain.prevent_clipping),
+                        index)) {
         const Settings *saved = settings_of(settings);
-        player_set_replay_gain(settings->player, (ReplayGainMode)saved->replay_gain_mode,
-                               saved->prevent_clipping);
+        player_set_replay_gain(settings->player, saved->replay_gain);
+    }
+}
+
+static int current_preamp(const void *context)
+{
+    return settings_of(context)->replay_gain.preamp - REPLAY_GAIN_PREAMP_MIN;
+}
+
+static void choose_preamp(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next;
+    settings_action_candidate(settings, &next);
+    next.replay_gain.preamp = (int8_t)(index + REPLAY_GAIN_PREAMP_MIN);
+    if (settings_action_publish(settings, &next)) {
+        player_set_replay_gain(settings->player, next.replay_gain);
+    }
+}
+
+static void choose_untagged(void *context, int index)
+{
+    SettingsContext *settings = context;
+    if (publish_setting(settings, (SettingField)SETTING_U8(replay_gain.untagged), index)) {
+        player_set_replay_gain(settings->player, settings_of(settings)->replay_gain);
     }
 }
 
@@ -816,9 +844,9 @@ static void choose_transition_length(void *context, int index)
     }
 }
 
-static bool clipping_shown(const void *context)
+static bool replay_gain_on(const void *context)
 {
-    return settings_of(context)->replay_gain_mode != REPLAY_GAIN_OFF;
+    return settings_of(context)->replay_gain.mode != REPLAY_GAIN_OFF;
 }
 
 static bool accent_shown(const void *context)
@@ -954,7 +982,7 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                             .current = settings_action_current_replay_gain,
                             .choose = settings_action_choose_replay_gain},
     [CHOICE_PREVENT_CLIPPING] = {.title = STR_PREVENT_CLIPPING,
-                                 .field = SETTING_BOOL(prevent_clipping),
+                                 .field = SETTING_BOOL(replay_gain.prevent_clipping),
                                  .option_count = 2,
                                  .options = OFF_ON_OPTIONS,
                                  .choose = choose_prevent_clipping},
@@ -1095,6 +1123,16 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                          .field = SETTING_BOOL(covers_across),
                                          .option_count = 2,
                                          .options = COVER_DIRECTION_OPTIONS},
+    [SETTINGS_PREAMP_CHOICE] = {.title = STR_REPLAY_GAIN_PREAMP,
+                                .option_count = REPLAY_GAIN_PREAMP_COUNT,
+                                .options = PREAMP_OPTIONS,
+                                .current = current_preamp,
+                                .choose = choose_preamp},
+    [SETTINGS_UNTAGGED_CHOICE] = {.title = STR_REPLAY_GAIN_UNTAGGED,
+                                  .field = SETTING_U8(replay_gain.untagged),
+                                  .option_count = REPLAY_GAIN_UNTAGGED_COUNT,
+                                  .options = UNTAGGED_OPTIONS,
+                                  .choose = choose_untagged},
     [SETTINGS_VOLUME_STEPS_CHOICE] = {.title = STR_VOLUME_STEPS,
                                       .option_count = VOLUME_STEPS_COUNT,
                                       .options = VOLUME_STEPS_OPTIONS,
@@ -1419,6 +1457,8 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_PARAMETRIC_ITEM] = ROW_SPECIAL,
     CHOICE_REPLAY_GAIN,
     [SETTINGS_CLIPPING_ITEM] = CHOICE_PREVENT_CLIPPING,
+    [SETTINGS_PREAMP_ITEM] = SETTINGS_PREAMP_CHOICE,
+    [SETTINGS_UNTAGGED_ITEM] = SETTINGS_UNTAGGED_CHOICE,
     CHOICE_DAC_FILTER,
     CHOICE_CROSSFEED,
     [SETTINGS_VOLUME_STEPS_ITEM] = SETTINGS_VOLUME_STEPS_CHOICE,
@@ -1558,7 +1598,9 @@ static void bind_choice_rows(SettingsScreens *screens)
     }
     screens->items[SETTINGS_ACCENT_ITEM].shown = accent_shown;
     screens->items[SETTINGS_COVER_DIRECTION_ITEM].shown = cover_direction_shown;
-    screens->items[SETTINGS_CLIPPING_ITEM].shown = clipping_shown;
+    screens->items[SETTINGS_CLIPPING_ITEM].shown = replay_gain_on;
+    screens->items[SETTINGS_PREAMP_ITEM].shown = replay_gain_on;
+    screens->items[SETTINGS_UNTAGGED_ITEM].shown = replay_gain_on;
     screens->items[SETTINGS_TRANSITION_LENGTH_ITEM].shown = transition_length_shown;
     screens->items[SETTINGS_STANDBY_TIMEOUT_ITEM].shown = standby_timeout_shown;
 }

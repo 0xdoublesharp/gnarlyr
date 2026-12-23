@@ -89,12 +89,22 @@ static void encode_second(const Settings *settings, uint8_t *second, uint8_t shu
     second[USB_AUDIO_BYTE] = settings->usb_audio;
 }
 
+static uint8_t encode_loudness(ReplayGainChoice choice)
+{
+    if (choice.preamp == 0 && choice.untagged == 0) {
+        return 0;
+    }
+    return (uint8_t)(LOUDNESS_CHOSEN | (choice.preamp - REPLAY_GAIN_PREAMP_MIN) |
+                     choice.untagged << LOUDNESS_UNTAGGED_SHIFT);
+}
+
 static void encode_values(const Settings *settings, uint8_t *bytes)
 {
     bytes[VERSION_FIELD] = VERSION;
-    bytes[VERSION_FIELD + 1] = settings->replay_gain_mode | (settings->prevent_clipping ? 4u : 0u) |
-                               (settings->battery_percent ? 8u : 0u) |
-                               (uint8_t)(settings->usb_connect << 4u);
+    bytes[VERSION_FIELD + 1] =
+        settings->replay_gain.mode | (settings->replay_gain.prevent_clipping ? 4u : 0u) |
+        (settings->battery_percent ? 8u : 0u) | (uint8_t)(settings->usb_connect << 4u);
+    bytes[LOUDNESS_FIELD] = encode_loudness(settings->replay_gain);
     bytes[BRIGHTNESS_FIELD] = settings->brightness;
     bytes[TIMEOUT_FIELD] = settings->screen_timeout;
     bytes[GAIN_FIELD] = (uint8_t)settings->gain;
@@ -160,6 +170,7 @@ static const uint8_t PRESERVE_FIELDS[][4] = {
     {TEXT_SIZE_FIELD, 0, TEXT_SIZE_COUNT - 1, TEXT_SIZE_MEDIUM},
     {ORIENTATION_FIELD, 0, ORIENTATION_COUNT - 1, ORIENTATION_DEFAULT},
     {APPEARANCE_FIELD, 0, APPEARANCE_THEME_COUNT - 1, APPEARANCE_DEFAULT},
+    {LOUDNESS_FIELD, LOUDNESS_CHOSEN, LOUDNESS_LAST, 0},
     {EXTENSION_FIELD + SAFE_LEVEL_BYTE, 0, SETTINGS_VOLUME_MAX, SETTINGS_DEFAULT_SAFE_START_VOLUME},
     {EXTENSION_FIELD + TRANSITION_BYTE, SETTINGS_TRANSITION_TENTHS_MIN,
      SETTINGS_TRANSITION_TENTHS_MAX, SETTINGS_DEFAULT_TRANSITION_TENTHS},
@@ -180,7 +191,6 @@ static const uint8_t PRESERVE_BITFIELDS[][5] = {
 
 static const uint8_t PRESERVE_MASKS[][2] = {
     {VERSION_FIELD + 1, RESERVED_FLAGS_MASK},
-    {RETIRED_SKIP_FIELD, 0xFF},
     {EXTENSION_FIELD + COMFORT_BYTE, COMFORT_RESERVED},
     {EXTENSION_FIELD + EXTENSION_RESERVED_BYTE, 0xFF},
     {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},

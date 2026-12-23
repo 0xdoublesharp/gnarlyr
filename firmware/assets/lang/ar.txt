@@ -1178,3 +1178,7 @@ STR_BUTTONS_WAKE_SCREEN = الأزرار تضيء الشاشة
 STR_COVER_FLOW_DIRECTION = الأغلفة
 STR_TOP_TO_BOTTOM = عمودي
 STR_LEFT_TO_RIGHT = أفقي
+STR_BUTTON_NEXT_ALBUM = الألبوم التالي
+STR_BUTTON_PREVIOUS_ALBUM = الألبوم السابق
+STR_REPLAY_GAIN_PREAMP = تضخيم ReplayGain
+STR_REPLAY_GAIN_UNTAGGED = أغانٍ بلا وسوم

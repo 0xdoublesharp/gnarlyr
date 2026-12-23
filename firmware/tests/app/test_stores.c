@@ -1049,15 +1049,15 @@ static void normalization_settings_restore_to_the_player_from_a_full_record(void
 {
     fake_hal_reset();
     settings_store_load(&settings);
-    settings.settings.replay_gain_mode = REPLAY_GAIN_ALBUM;
-    settings.settings.prevent_clipping = false;
+    settings.settings.replay_gain.mode = REPLAY_GAIN_ALBUM;
+    settings.settings.replay_gain.prevent_clipping = false;
     CHECK(settings_store_save(&settings));
     settings_store_load(&settings);
     Player player;
     player_init(&player, fixture_library_open(&fixture));
     settings_store_restore_playback(&settings, &player, 1);
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, player.replay_gain_mode);
-    CHECK(!player.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, player.replay_gain.mode);
+    CHECK(!player.replay_gain.prevent_clipping);
     uint32_t size = 0;
     CHECK(fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size) != NULL);
     CHECK_EQUAL(SETTINGS_FILE_SIZE, size);

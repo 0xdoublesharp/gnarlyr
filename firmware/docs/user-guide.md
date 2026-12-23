@@ -361,6 +361,8 @@ Never rewinds past the start of a track, chapter, or CUE track. While paused, No
 
 The choice applies in Now Playing, in menus, with the screen off and in USB DAC mode. **Large** stops exactly at `0` and at the maximum or your headphone profile's **Volume ceiling**. Changing from **Fine** to another choice rounds a half level down to a whole one.
 
+On wired output, levels `12` to `60` are 1 dB apart. Below `12` each level drops a little further than the last, so level `1` is very quiet and sensitive earphones have more room at the bottom.
+
 ## Headphone profiles
 
 Store up to four profiles in **Settings → Sound → Headphones** (**Active profile** picks one or **Off**):
@@ -465,6 +467,11 @@ Supports `Preamp:` and numbered `Filter N:` lines using `PK`/`PEQ` (requires `Q`
 
 Keep **Settings → Sound → Prevent clipping** on to cap gain using peak tags (or unity when peak tags are absent). Rescan or rerun `echo-sync` to index tags on an older library.
 
+Two more rows appear while ReplayGain is on. Both preview as you scroll:
+
+- **ReplayGain preamp:** makes songs with tags louder or quieter, from `-6 dB` to `+9 dB` in 3 dB steps (default `0 dB`). **Prevent clipping** still limits the result.
+- **Songs without tags:** turns songs that have no ReplayGain tags down by `0` to `12 dB`, so they don't jump out next to tagged ones (default `0 dB`).
+
 ## Transitions
 
 **Settings → Playback → Transitions** offers **Off** and **Fade** (with **Transition length** `0.5–6 s`, default `1.5 s`, capped at one-third of track length). During shuffle, tracks fade out and in sequentially. Consecutive album tracks, CUE tracks, chapters, audiobooks, podcasts, tracks under 2 seconds, manual skips, and USB DAC mode stay gapless/immediate.
@@ -526,7 +533,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 **Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
 
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
-- **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), and **Off**. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mixtape, Shuffle, or Sleep timer from any screen.
+- **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mixtape, Shuffle, or Sleep timer from any screen.
 - **Buttons wake screen:** `On` lights a dark screen when you press any button, and the button still does its job. The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
 - **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). **Play + Power** locks/unlocks buttons. **Reset buttons** restores all defaults.
 

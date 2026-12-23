@@ -602,7 +602,7 @@ static void check_failed_save(int row, int value, bool cycle)
     CHECK(memory_matches_storage());
     CHECK_EQUAL(player_before.shuffle, player.shuffle);
     CHECK_EQUAL(player_before.repeat, player.repeat);
-    CHECK_EQUAL(player_before.replay_gain_mode, player.replay_gain_mode);
+    CHECK_EQUAL(player_before.replay_gain.mode, player.replay_gain.mode);
     CHECK_EQUAL(player_before.fade_transitions, player.fade_transitions);
     CHECK_EQUAL(player_before.speed, player.speed);
     CHECK_EQUAL(brightness_before, fake_hal_display_brightness());

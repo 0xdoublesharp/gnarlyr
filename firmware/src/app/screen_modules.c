@@ -57,8 +57,7 @@ static void drop_settings_preview(AppScreens *screens, SettingsScreens *settings
     const Settings *saved = &screens->context.settings->settings;
     settings->preview = (SettingsPreview){.choice = STRING_COUNT};
     settings_store_apply_hardware(saved);
-    player_set_replay_gain(screens->context.player, (ReplayGainMode)saved->replay_gain_mode,
-                           saved->prevent_clipping);
+    player_set_replay_gain(screens->context.player, saved->replay_gain);
 }
 
 static void cancel_settings_previews(AppScreens *screens)

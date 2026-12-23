@@ -58,8 +58,7 @@ void settings_store_restore_playback(const SettingsStore *store, Player *player,
     player_set_volume(player, PLAYER_OUTPUT_BLUETOOTH, settings->bluetooth_volume);
     player_set_shuffle(player, settings->shuffle, seed);
     player_set_repeat(player, settings->repeat);
-    player_set_replay_gain(player, (ReplayGainMode)settings->replay_gain_mode,
-                           settings->prevent_clipping);
+    player_set_replay_gain(player, settings->replay_gain);
     player_set_rewind(player, settings->rewind_on_resume);
     player_set_transitions(player, settings->track_transition != TRACK_TRANSITION_OFF,
                            settings->transition_tenths);

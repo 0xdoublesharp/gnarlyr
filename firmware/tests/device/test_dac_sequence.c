@@ -1195,7 +1195,9 @@ static void a_gain_timeout_never_writes_gain_or_releases_the_outputs(void)
 static void volume_levels_map_onto_the_pcm_volume_scale(void)
 {
     CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
-    CHECK_EQUAL(0x76, dac_volume_value(1, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0xB3, dac_volume_value(1, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0x7F, dac_volume_value(6, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0x62, dac_volume_value(11, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x60, dac_volume_value(12, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x3C, dac_volume_value(30, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x02, dac_volume_value(59, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));

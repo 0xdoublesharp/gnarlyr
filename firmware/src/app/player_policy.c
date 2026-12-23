@@ -1,5 +1,7 @@
 #include "player_private.h"
 
+#include "hal/system.h"
+#include "library/library_gain.h"
 #include "playback/spoken.h"
 #include "playback/track_transition.h"
 
@@ -23,7 +25,7 @@ static bool album_neighbor(const Player *player, PlayQueueCursor at, uint16_t tr
 
 ReplayGainMode player_policy_gain_mode(const Player *player, uint16_t track)
 {
-    ReplayGainMode mode = (ReplayGainMode)player->replay_gain_mode;
+    ReplayGainMode mode = (ReplayGainMode)player->replay_gain.mode;
     if (mode != REPLAY_GAIN_AUTO) {
         return mode;
     }
@@ -47,6 +49,52 @@ ReplayGainMode player_policy_gain_mode(const Player *player, uint16_t track)
     return album_neighbor(player, at, track, 1) || album_neighbor(player, at, track, -1)
                ? REPLAY_GAIN_ALBUM
                : REPLAY_GAIN_TRACK;
+}
+
+uint32_t player_policy_gain(const Player *player, uint16_t track)
+{
+    ReplayGainChoice choice = player->replay_gain;
+    choice.mode = (uint8_t)player_policy_gain_mode(player, track);
+    return library_replay_gain_for(player->library, track, choice);
+}
+
+static uint16_t album_at(const Player *player, PlayQueueCursor at)
+{
+    LibraryTrack record;
+    uint16_t track;
+    return play_queue_track_at(&player->queue, at, &track) &&
+                   library_read_track(player->library, track, &record)
+               ? record.album
+               : (uint16_t)LIBRARY_NONE;
+}
+
+static void album_edge(const Player *player, int direction, PlayQueueCursor *at)
+{
+    uint16_t album = album_at(player, *at);
+    PlayQueueCursor next;
+    while (album != LIBRARY_NONE && play_queue_step(&player->queue, *at, direction, false, &next) &&
+           album_at(player, next) == album) {
+        *at = next;
+        hal_system_keep_alive();
+    }
+}
+
+bool player_policy_album(const Player *player, int direction, bool begun, PlayQueueCursor *target)
+{
+    PlayQueueCursor from = player->queue.cursor;
+    *target = from;
+    album_edge(player, direction, target);
+    if (direction < 0 && (begun || target->position != from.position)) {
+        return true;
+    }
+    bool wrap = direction > 0 ? player->repeat != REPEAT_OFF : player->repeat == REPEAT_ALL;
+    if (!play_queue_step(&player->queue, *target, direction, wrap, target)) {
+        return false;
+    }
+    if (direction < 0) {
+        album_edge(player, direction, target);
+    }
+    return true;
 }
 
 static RepeatMode queue_repeat(const Player *player)

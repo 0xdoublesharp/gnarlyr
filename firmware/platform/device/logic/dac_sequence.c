@@ -1,5 +1,6 @@
 #include "device/dac_sequence.h"
 
+#include "core/headphone_audio.h"
 #include "core/seam.h"
 #include "device/dac_eq.h"
 #include "hal/board_caps.h"
@@ -533,13 +534,13 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
     if (level == 0) {
         return DAC_VOLUME_MUTED;
     }
-    uint32_t capped = level < DAC_VOLUME_LEVELS ? level : DAC_VOLUME_LEVELS;
-    uint8_t top = 0;
-    if (curve == DAC_CURVE_BLUETOOTH) {
-        top =
-            BLUETOOTH_TOP_VALUES[(unsigned)gain < sizeof BLUETOOTH_TOP_VALUES ? gain
-                                                                              : HAL_AUDIO_GAIN_LOW];
+    if (curve != DAC_CURVE_BLUETOOTH) {
+        return headphone_audio_attenuation(level);
     }
+    uint32_t capped = level < DAC_VOLUME_LEVELS ? level : DAC_VOLUME_LEVELS;
+    uint8_t top =
+        BLUETOOTH_TOP_VALUES[(unsigned)gain < sizeof BLUETOOTH_TOP_VALUES ? gain
+                                                                          : HAL_AUDIO_GAIN_LOW];
     return (uint8_t)(top + VOLUME_UNITS_PER_STEP * (DAC_VOLUME_LEVELS - capped));
 }
 
