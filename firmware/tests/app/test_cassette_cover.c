@@ -233,7 +233,10 @@ static void only_sleeve_takes_the_album_colors(void)
     CHECK_EQUAL(cover_tint.colors.accent, look->dot);
     CHECK_EQUAL(stock->hub, look->hub);
     CHECK_EQUAL(stock->tape, look->tape);
-    CHECK_EQUAL(stock->shell, look->shell);
+    const HalAudioFormat disc = {
+        .codec = HAL_AUDIO_CODEC_FLAC, .sample_rate = 44100, .bits_per_sample = 16};
+    CHECK_EQUAL(tape_look(disc)->shell, look->shell);
+    CHECK_EQUAL(tape_look(disc)->text, look->text);
     screen_snapshot_write(&canvas, "cassette-sleeve", 0);
     cover_tint.tinted = false;
     CHECK(cassette_now_playing_look(&screen) == stock);
