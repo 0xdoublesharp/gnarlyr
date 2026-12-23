@@ -2,7 +2,7 @@
   "id": "34b472cd-30b7-5dc7-807d-a88e4eaca566",
   "name": "Rocket Relay",
   "author": "Doublesharp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -22,7 +22,7 @@
     "divider": "#b45c38",
     "scrollbar_thumb": "#95261d",
     "danger": "#95261d",
-    "success": "#69957a",
+    "success": "#44705a",
     "chevron": "#59392e",
     "accent": "#95261d",
     "accent_alt": "#a64f2b",
@@ -73,11 +73,6 @@
       "orientation": "landscape"
     },
     {
-      "slot": "cassette_label",
-      "file": "cassette-label-landscape.png",
-      "orientation": "landscape"
-    },
-    {
       "slot": "home",
       "file": "home-portrait.png",
       "orientation": "portrait"
@@ -93,13 +88,13 @@
       "orientation": "portrait"
     },
     {
-      "slot": "cassette_label",
-      "file": "cassette-label-portrait.png",
-      "orientation": "portrait"
-    },
-    {
       "slot": "list",
       "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
       "orientation": "any"
     },
     {

@@ -122,6 +122,19 @@ class ThemeToolTests(unittest.TestCase):
                 self.assertEqual(self.manifest[field], info[field])
             self.assertEqual(512, len(data))
 
+    def test_every_base_theme_builds_and_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            for base in theme_pack.BASES:
+                self.manifest["base"] = base
+                self.save(folder)
+                data = theme_pack.build(folder)
+                self.assertEqual(base, theme_pack.check(data)["base"])
+                if VALIDATOR:
+                    pack = folder / "pack.gtheme"
+                    pack.write_bytes(data)
+                    subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+
     def test_png_conversion_tiled_background_and_all_variants(self):
         with tempfile.TemporaryDirectory() as directory:
             folder = self.folder(directory)

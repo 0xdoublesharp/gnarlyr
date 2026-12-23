@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "app_state.h"
 #include "card_files.h"
 #include "check.h"
 #include "cover_tint.h"
@@ -247,6 +248,22 @@ static void only_sleeve_takes_the_album_colors(void)
     CHECK(cassette_now_playing_look(&screen) == tape_look(screen.status.format));
 }
 
+static void a_theme_pack_gives_the_label_its_colors(void)
+{
+    Canvas canvas = start(APPEARANCE_INSTRUMENT, ORIENTATION_LANDSCAPE, true);
+    song_with_cover(&canvas, true);
+    const TapeLook *stock = tape_look(screen.status.format);
+    CHECK(cassette_now_playing_look(&screen) == stock);
+    app.themes.active = true;
+    const TapeLook *look = cassette_now_playing_look(&screen);
+    CHECK_EQUAL(theme.colors.background, look->paper);
+    CHECK_EQUAL(theme.colors.text, look->ink);
+    CHECK_EQUAL(theme.colors.accent, look->dot);
+    CHECK_EQUAL(stock->hub, look->hub);
+    app.themes.active = false;
+    CHECK(cassette_now_playing_look(&screen) == stock);
+}
+
 static void a_new_album_changes_the_cover_and_the_colors_in_one_frame(void)
 {
     Canvas canvas = start(APPEARANCE_SLEEVE, ORIENTATION_LANDSCAPE, true);
@@ -360,6 +377,7 @@ int main(void)
         TEST_CASE(the_words_stand_beside_the_cover_and_the_small_side_badge),
         TEST_CASE(a_missing_cover_keeps_the_large_badge_until_it_arrives),
         TEST_CASE(only_sleeve_takes_the_album_colors),
+        TEST_CASE(a_theme_pack_gives_the_label_its_colors),
         TEST_CASE(a_new_album_changes_the_cover_and_the_colors_in_one_frame),
         TEST_CASE(the_turning_reels_leave_the_label_alone),
 #endif
