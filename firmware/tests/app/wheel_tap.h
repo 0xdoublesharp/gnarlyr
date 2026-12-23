@@ -6,17 +6,21 @@
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "ui/theme.h"
+#include "wheel_control.h"
 
 enum {
     WHEEL_TAP_MS = 150,
     CENTER_TAP_MS = 40,
-    CENTER_SETTLE_MS = 260,
     CENTER_SLIDE_MS = 200
 };
 
 static bool plain_center;
 
 #if BOARD_INPUT_HAS_WHEEL
+enum {
+    CENTER_SETTLE_MS = CENTER_DOUBLE_MS + 10
+};
+
 static inline void center_step(uint32_t *now_ms, uint32_t duration)
 {
     *now_ms += duration;
