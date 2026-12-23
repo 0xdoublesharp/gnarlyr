@@ -1230,11 +1230,11 @@ static void a_fast_scroll_keeps_its_color_until_it_slows(void)
     start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
     flow.config.theme = &room_theme;
     rest_at(1, 1000);
-    CHECK(rooms_taken(2000, 2900, KEY_GESTURE_REPEAT, 80) <= 1);
+    CHECK_EQUAL(0, rooms_taken(2000, 2900, KEY_GESTURE_REPEAT, 80));
     CHECK_EQUAL(1, rooms_taken(2912, 5000, KEY_GESTURE_REPEAT, 0));
     CHECK(flow.screen.rests);
     rest_at(500, 5000);
-    CHECK(rooms_taken(6000, 8000, KEY_GESTURE_PRESS, 80) <= 1);
+    CHECK_EQUAL(0, rooms_taken(6000, 8000, KEY_GESTURE_PRESS, 80));
     CHECK_EQUAL(1, rooms_taken(8000, 9500, KEY_GESTURE_PRESS, 0));
     rest_at(500, 10000);
     CHECK_EQUAL(10, rooms_taken(11000, 15000, KEY_GESTURE_PRESS, 400));

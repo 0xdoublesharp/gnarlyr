@@ -37,6 +37,7 @@ enum {
     FAST_MS = 160,
     QUIET_MS = 40,
     STILL_MS = 250,
+    ROOM_LEAD_MS = 120,
     ROOM_REST_MS = 400,
     ROOM_FADE_MS = 480,
     FADE_STEPS = 64,
@@ -53,7 +54,8 @@ enum {
 typedef enum RoomStage {
     ROOM_SHOWN,
     ROOM_WAITS,
-    ROOM_DUE
+    ROOM_DUE,
+    ROOM_OPENS
 } RoomStage;
 
 static const Color BACKDROP = COLOR_RGB(0, 0, 0);
@@ -576,6 +578,13 @@ static void fade_color(CoverFlowScreen *flow)
     flow->screen.redraw = true;
 }
 
+static bool color_due(const CoverFlowScreen *flow)
+{
+    static const uint16_t WAIT_MS[] = {
+        [ROOM_WAITS] = ROOM_REST_MS, [ROOM_DUE] = ROOM_LEAD_MS, [ROOM_OPENS] = 0};
+    return flow->room != ROOM_SHOWN && flow->now_ms - flow->text_changed_ms >= WAIT_MS[flow->room];
+}
+
 static void follow_color(CoverFlowScreen *flow)
 {
     if (!takes_color(flow)) {
@@ -595,7 +604,7 @@ static void follow_color(CoverFlowScreen *flow)
             return;
         }
     }
-    if (flow->room == ROOM_DUE || (flow->room == ROOM_WAITS && centre_rested(flow))) {
+    if (color_due(flow)) {
         take_color(flow, slot);
     }
 }
@@ -648,7 +657,7 @@ static void enter(void *context, uint32_t now_ms)
     refresh_text(flow, true);
     fill_window(flow);
     repaint_placeholders(flow);
-    flow->room = ROOM_DUE;
+    flow->room = ROOM_OPENS;
     flow->fading = false;
     follow_color(flow);
     if (flow->fading) {
