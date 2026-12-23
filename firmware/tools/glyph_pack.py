@@ -22,14 +22,15 @@ import json
 import re
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from operator import attrgetter
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
 import font_build
 import make_image
-from lang_pack import fnv
+from lang_pack import fnv, glyph_character, glyph_codepoint
 
 MAGIC = b"EGLF"
 VERSION = 1
@@ -47,6 +48,9 @@ MAX_BITMAP_BYTES = 96
 MAX_FACE_BITMAP = 352
 MAX_CODEPOINT = 0xFFFF
 MAX_GLYPHS = MAX_CODEPOINT + 1
+INVISIBLE = frozenset([*range(0x200B, 0x2010), 0x2060, 0x20E3, *range(0xFE00, 0xFE10), 0xFEFF,
+                       *range(0x1F3FB, 0x1F400)])
+INVISIBLE_CODES = frozenset(map(glyph_codepoint, INVISIBLE))
 
 EXTRA_MAGIC = b"EGXF"
 EXTRA_FACES = 7
@@ -82,8 +86,7 @@ def face_numbers(config):
 def covered(path, codepoints):
     cmap = TTFont(str(path), fontNumber=0)["cmap"].getBestCmap()
     return sorted(codepoint for codepoint in codepoints
-                  if (codepoint in cmap or codepoint in font_build.SYNTHETIC_CODEPOINTS)
-                  and codepoint <= MAX_CODEPOINT)
+                  if codepoint in cmap or codepoint in font_build.SYNTHETIC_CODEPOINTS)
 
 
 def padded(data):
@@ -168,18 +171,37 @@ def pack_glyphs(glyphs):
     return header + struct.pack("<I", make_image.crc32(tail)) + tail
 
 
+def face_files(spec):
+    """The face's font files in order of preference."""
+    return [spec["file"]] if isinstance(spec["file"], str) else spec["file"]
+
+
+def stored_characters(codepoints):
+    """The characters to render, by the 16-bit code the face stores each under."""
+    return {code: code if code in font_build.SYNTHETIC_CODEPOINTS else glyph_character(code)
+            for code in codepoints}
+
+
+def render_glyphs(paths, size, characters):
+    """A glyph per code, each from the first font that has its character."""
+    glyphs = [font_build.empty_glyph(code, 0) for code in characters.keys() & INVISIBLE_CODES]
+    remaining = {code: character for code, character in characters.items() if code not in INVISIBLE_CODES}
+    for path in paths:
+        font = font_build.load_font(path, size)
+        found = set(covered(path, remaining.values()))
+        for code in [code for code, character in remaining.items() if character in found]:
+            glyphs.append(replace(font_build.render_glyph(font, remaining.pop(code)), codepoint=code))
+    return sorted(glyphs, key=attrgetter("codepoint"))
+
+
 def build_face(spec, codepoints, font_directory):
     """Renders a face."""
-    path = font_directory / spec["file"]
-    font = font_build.load_font(path, spec["size"])
-    glyphs, dropped = [], []
-    for codepoint in covered(path, codepoints):
-        glyph = font_build.render_glyph(font, codepoint)
-        if (glyph.width * glyph.height + 1) // 2 > spec.get("max_bitmap", MAX_BITMAP_BYTES):
-            dropped.append(codepoint)
-        else:
-            glyphs.append(glyph)
-    return Face(spec["name"], pack_glyphs(glyphs), len(glyphs), dropped)
+    limit = spec.get("max_bitmap", MAX_BITMAP_BYTES)
+    paths = [font_directory / file for file in face_files(spec)]
+    glyphs = render_glyphs(paths, spec["size"], stored_characters(codepoints))
+    kept = [glyph for glyph in glyphs if bitmap_bytes(glyph) <= limit]
+    dropped = [glyph.codepoint for glyph in glyphs if bitmap_bytes(glyph) > limit]
+    return Face(spec["name"], pack_glyphs(kept), len(kept), dropped)
 
 
 def sector_at(blob, number, seed):

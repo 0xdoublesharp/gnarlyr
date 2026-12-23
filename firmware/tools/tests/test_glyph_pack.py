@@ -47,7 +47,7 @@ class CharacterSetTest(unittest.TestCase):
 
     def test_cjk_faces_contain_every_configured_glyph(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
-        faces = config["faces"][7:]
+        faces = config["faces"][7:21]
         base = [face["name"] for face in config["faces"][:7]]
         self.assertEqual([name + suffix for suffix in ("_sc", "_jp") for name in base],
                          [face["name"] for face in faces])
@@ -56,13 +56,29 @@ class CharacterSetTest(unittest.TestCase):
             glyphs = glyph_pack.read_face(path.read_bytes())
             self.assertEqual(glyph_pack.face_characters(face), glyphs.keys())
 
+    def test_the_symbol_face_holds_every_configured_glyph(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        face = config["faces"][21]
+        self.assertEqual("symbols_18", face["name"])
+        path = TOOLS_DIRECTORY.parent / "src/fonts/packs/symbols_18.bin"
+        glyphs = glyph_pack.read_face(path.read_bytes())
+        self.assertEqual(glyph_pack.face_characters(face), glyphs.keys())
+        for character in "🎧🦊😀🇯❤♫→①Ω\uFF21":
+            self.assertIn(glyph_pack.glyph_codepoint(ord(character)), glyphs, character)
+        self.assertEqual((0, 0, 0, 0, 0, b""), glyphs[0x200D])
+
+    def test_every_base_face_holds_central_european_and_turkish_letters(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        for face in config["faces"][:7]:
+            self.assertTrue(set(map(ord, "ąćęłńśźżčěřšůžőűğışțșāēģ")) <= glyph_pack.face_characters(face))
+
     def test_the_echo_faces_may_hold_larger_glyphs(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
         limits = {face["name"]: face.get("max_bitmap", glyph_pack.MAX_BITMAP_BYTES)
                   for face in config["faces"]}
         self.assertEqual(256, limits["inter_regular_22"])
         self.assertEqual(128, limits["inter_regular_16_latin1"])
-        self.assertEqual(320, limits["inter_semibold_26"])
+        self.assertEqual(352, limits["inter_semibold_26"])
 
     def test_the_player_reads_every_face_and_its_largest_glyph(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())

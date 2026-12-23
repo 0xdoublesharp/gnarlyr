@@ -15,9 +15,9 @@ enum {
     FONT_COUNT = sizeof ALL_FONTS / sizeof ALL_FONTS[0]
 };
 
-static void the_memory_left_beside_the_language_pack_caches_128_glyphs(void)
+static void the_memory_left_beside_the_language_pack_caches_126_glyphs(void)
 {
-    CHECK_EQUAL(128, sim_glyphs_attach());
+    CHECK_EQUAL(126, sim_glyphs_attach());
 }
 
 static void the_committed_accent_packs_load(void)
@@ -68,7 +68,7 @@ static bool face_has(const Font *font, uint32_t codepoint)
 static void every_text_size_face_has_the_letters_of_the_22_px_face(void)
 {
     static const uint32_t ranges[][2] = {
-        {0x20, 0x7E}, {0xA0, 0xFF}, {0x400, 0x45F}, {0x490, 0x491}};
+        {0x20, 0x7E}, {0xA0, 0x17F}, {0x400, 0x45F}, {0x490, 0x491}};
     for (size_t range = 0; range < sizeof ranges / sizeof ranges[0]; range++) {
         for (uint32_t codepoint = ranges[range][0]; codepoint <= ranges[range][1]; codepoint++) {
             bool expected = face_has(&FONT_INTER_REGULAR_22, codepoint);
@@ -100,10 +100,36 @@ static void the_no_break_space_is_blank(void)
     }
 }
 
+static void every_text_size_draws_emoji_and_symbols_without_extra_fonts(void)
+{
+    static const uint32_t symbols[] = {0x1F3A7, 0x1F98A, 0x1F1EF, 0x2764, 0x266B, 0x2192, 0x3A9};
+    for (size_t font = 0; font < TEXT_SIZE_FONT_COUNT; font++) {
+        for (size_t symbol = 0; symbol < sizeof symbols / sizeof symbols[0]; symbol++) {
+            const Glyph *glyph = font_find_glyph(TEXT_SIZE_FONTS[font], symbols[symbol]);
+            CHECK(glyph != NULL && glyph->codepoint == font_glyph_codepoint(symbols[symbol]));
+            CHECK(glyph != NULL && glyph->width > 0 && font_pack_bitmap(glyph) != NULL);
+        }
+        const Glyph *joiner = font_find_glyph(TEXT_SIZE_FONTS[font], 0x200D);
+        CHECK(joiner != NULL && joiner->codepoint == 0x200D && joiner->advance == 0);
+    }
+}
+
+static void mathematical_letters_fall_back_to_plain_ones(void)
+{
+    static const uint32_t letters[][2] = {
+        {0x1D4D0, 'A'}, {0x1D4EA, 'a'}, {0x1D503, 'z'}, {0x1D7D8, '0'}, {0x1D7FF, '9'}};
+    for (size_t letter = 0; letter < sizeof letters / sizeof letters[0]; letter++) {
+        const Glyph *glyph = font_find_glyph(&FONT_INTER_REGULAR_22, letters[letter][0]);
+        CHECK(glyph != NULL && glyph->codepoint == letters[letter][1]);
+    }
+    const Glyph *unknown = font_find_glyph(&FONT_INTER_REGULAR_22, 0x1D6C1);
+    CHECK(unknown != NULL && unknown->codepoint == FONT_FALLBACK_CODEPOINT);
+}
+
 static void cjk_glyphs_use_the_selected_language_face(void)
 {
     static uint8_t pack[TEST_PACK_CAPACITY];
-    CHECK_EQUAL(128, sim_glyphs_attach());
+    CHECK_EQUAL(126, sim_glyphs_attach());
     for (uint32_t face = 7; face < 21; face++) {
         const Glyph *glyph = font_pack_find(face, 0x4EBA);
         CHECK(glyph != NULL && glyph->codepoint == 0x4EBA);
@@ -148,7 +174,9 @@ int main(void)
     sim_glyphs_attach();
     static const TestCase cases[] = {
         TEST_CASE(every_base_face_has_power_and_speaker_glyphs),
-        TEST_CASE(the_memory_left_beside_the_language_pack_caches_128_glyphs),
+        TEST_CASE(the_memory_left_beside_the_language_pack_caches_126_glyphs),
+        TEST_CASE(every_text_size_draws_emoji_and_symbols_without_extra_fonts),
+        TEST_CASE(mathematical_letters_fall_back_to_plain_ones),
         TEST_CASE(cjk_glyphs_use_the_selected_language_face),
         TEST_CASE(the_committed_accent_packs_load),
         TEST_CASE(every_accented_letter_comes_from_a_pack),

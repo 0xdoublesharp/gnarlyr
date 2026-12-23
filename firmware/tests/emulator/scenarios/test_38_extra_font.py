@@ -20,7 +20,8 @@ HANGUL = 0xAC00
 HANGUL_GLYPHS = 64
 MP3_FRAME = bytes.fromhex("fffb9064") + bytes(413)
 MISSING_FILE_BYTES = 49152
-IMAGE_FACES = 21
+IMAGE_FACES = 22
+DAMAGED_FACE = 1
 CHINESE_SEMIBOLD_22 = 16
 SLOT_BYTES = 184
 INDEX_BYTES_PER_SLOT = 2
@@ -239,18 +240,18 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_damaged_extra_face_sector_loses_only_its_glyphs(self):
         font = bytearray(hangul_font())
-        start, size = struct.unpack_from("<II", font, 12 + 8 * 2)
+        start, size = struct.unpack_from("<II", font, 12 + 8 * DAMAGED_FACE)
         font[start + 2 * 512 + 3] ^= 0xFF
         session, machine = self.started_session(volume=self.korean_volume(bytes(font)))
         self.assertTrue(self.attached(machine))
         lookups = self.hangul_lookups(machine)
         damaged_codes = range(HANGUL, HANGUL + glyph_pack.ENTRIES_PER_SECTOR)
         self.assertFalse(any(present for (face, code), present in lookups.items()
-                             if face == IMAGE_FACES + 2 and code in damaged_codes))
+                             if face == IMAGE_FACES + DAMAGED_FACE and code in damaged_codes))
         self.assertTrue(any(present for (face, code), present in lookups.items()
-                            if face == IMAGE_FACES + 2 and code not in damaged_codes))
+                            if face == IMAGE_FACES + DAMAGED_FACE and code not in damaged_codes))
         self.assertTrue(all(present for (face, _), present in lookups.items()
-                            if face >= IMAGE_FACES and face != IMAGE_FACES + 2))
+                            if face >= IMAGE_FACES and face != IMAGE_FACES + DAMAGED_FACE))
         self.assert_healthy(session)
 
     def song_volume(self, font, lyrics=None):

@@ -9,7 +9,7 @@
 #include "settings/settings.h"
 
 extern const char SETTINGS_STORE_PATH[];
-extern const char SETTINGS_BUTTONS_PATH[];
+static const char SETTINGS_BUTTONS_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/buttons.bin";
 
 typedef struct SettingsStore {
     Settings settings;

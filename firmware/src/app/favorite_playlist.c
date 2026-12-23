@@ -5,7 +5,6 @@
 #include "core/i18n.h"
 
 const char FAVORITE_PLAYLIST_PATH[] = "/Favorite Tracks.m3u";
-const char FAVORITE_ADDED_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/favorite_added.bin";
 
 FavoritePlaylistIndex favorite_playlist_index;
 

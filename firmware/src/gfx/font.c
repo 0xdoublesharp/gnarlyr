@@ -13,8 +13,13 @@ enum {
     BASE_FACES = 7,
     CHINESE_FACES = 7,
     JAPANESE_FACES = 14,
+    SYMBOL_FACE = 21,
     EXTRA_FACES = FONT_PACK_IMAGE_FACES,
-    CJK_FIRST = 0x2E80
+    CJK_FIRST = 0x2E80,
+    ALPHABET = 26,
+    MATH_LETTERS = 13 * 2 * ALPHABET,
+    MATH_DIGITS_FIRST = 0x3CE,
+    MATH_DIGITS = 5 * 10
 };
 
 uint32_t font_glyph_codepoint(uint32_t codepoint)
@@ -74,8 +79,22 @@ static const Glyph *pack_glyph(uint32_t face, uint32_t codepoint)
         if (glyph == NULL) {
             glyph = language_face_glyph(face, codepoint);
         }
+        if (glyph == NULL) {
+            glyph = font_pack_find(SYMBOL_FACE, codepoint);
+        }
     }
     return glyph;
+}
+
+static uint32_t plain_letter(uint32_t code)
+{
+    uint32_t index = code - FONT_MATH_ALIAS;
+    if (index < MATH_LETTERS) {
+        index %= 2 * ALPHABET;
+        return index < ALPHABET ? 'A' + index : 'a' + index - ALPHABET;
+    }
+    index -= MATH_DIGITS_FIRST;
+    return index < MATH_DIGITS ? '0' + index % 10 : FONT_FALLBACK_CODEPOINT;
 }
 
 const Glyph *font_find_glyph(const Font *font, uint32_t codepoint)
@@ -91,7 +110,10 @@ const Glyph *font_find_glyph(const Font *font, uint32_t codepoint)
     if (glyph == NULL && font->pack_face != 0) {
         glyph = pack_glyph(font->pack_face - 1u, codepoint);
     }
-    return glyph != NULL ? glyph : search(font, FONT_FALLBACK_CODEPOINT);
+    if (glyph != NULL || codepoint == FONT_FALLBACK_CODEPOINT) {
+        return glyph;
+    }
+    return font_find_glyph(font, plain_letter(codepoint));
 }
 
 const uint8_t *font_glyph_bitmap(const Font *font, const Glyph *glyph)

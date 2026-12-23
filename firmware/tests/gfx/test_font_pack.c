@@ -571,15 +571,15 @@ static void the_release_glyph_arena_keeps_room_beside_the_built_in_table(void)
 {
     static uint32_t board_memory[(0x6800 - 1080 - 512 - FONT_PACK_IMAGE_FACES * 8) / 4];
     build_pack();
-    CHECK_EQUAL(124, font_pack_attach(READER, board_memory, sizeof board_memory));
+    CHECK_EQUAL(122, font_pack_attach(READER, board_memory, sizeof board_memory));
 }
 
-static void the_compact_glyph_arena_keeps_the_same_slot_count(void)
+static void the_compact_glyph_arena_caches_all_but_two_of_the_slots(void)
 {
     static uint32_t board_memory[(0x9000 - 1024) / 4];
     build_pack();
     CHECK_EQUAL(128, font_pack_attach(READER, board_memory, sizeof board_memory));
-    CHECK_EQUAL(128, font_pack_attach(READER, board_memory, 0x6800 - 1024));
+    CHECK_EQUAL(126, font_pack_attach(READER, board_memory, 0x6800 - 1024));
 }
 
 static void a_font_falls_back_to_its_pack(void)
@@ -1279,7 +1279,7 @@ int main(void)
         TEST_CASE(half_as_many_of_the_largest_letters_stay_warm),
         TEST_CASE(small_and_large_letters_share_the_cache_without_damage),
         TEST_CASE(the_release_glyph_arena_keeps_room_beside_the_built_in_table),
-        TEST_CASE(the_compact_glyph_arena_keeps_the_same_slot_count),
+        TEST_CASE(the_compact_glyph_arena_caches_all_but_two_of_the_slots),
         TEST_CASE(a_font_falls_back_to_its_pack),
         TEST_CASE(a_character_in_neither_falls_back_to_the_question_mark),
         TEST_CASE(without_packs_a_font_uses_the_question_mark),
