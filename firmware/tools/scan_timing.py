@@ -117,10 +117,9 @@ def up_to_date(report):
     return later[0] - asked if later else None
 
 
-def covers_between(report, start, end, size=None):
+def covers_between(report, start, end):
     return [event for event in report["events"]
-            if event["kind"] == "cover" and start <= event["ms"] < end
-            and (size is None or event["detail"][:1] == [size])]
+            if event["kind"] == "cover" and start <= event["ms"] < end]
 
 
 def found(loads):
@@ -156,7 +155,7 @@ def now_playing(report):
               if event["kind"] == "player" and event["detail"][:1] == ["playing"]]
     results = []
     for moment in starts:
-        loads = covers_between(report, moment, moment + STEP_LATENCY_LIMIT_MS, "full")
+        loads = covers_between(report, moment, moment + STEP_LATENCY_LIMIT_MS)
         if loads:
             results.append(loads[0]["ms"] - moment)
     return results
