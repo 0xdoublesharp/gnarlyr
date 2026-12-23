@@ -109,6 +109,7 @@ typedef struct Msc {
     uint8_t removed;
     uint8_t present_at_start;
     bool data_out;
+    bool host_in;
     bool cut_short;
     MscStats stats;
     uint8_t opcode;
@@ -143,6 +144,7 @@ bool msc_in_streaming(const Msc *msc);
 uint32_t msc_in_ready(const Msc *msc, uint32_t packet, uint32_t packets);
 const uint32_t *msc_in_data(Msc *msc);
 void msc_in_sent(Msc *msc, uint32_t bytes);
+bool msc_in_cut_off(Msc *msc);
 bool msc_ejected(const Msc *msc, uint8_t lun);
 void msc_remove_media(Msc *msc);
 bool msc_finished(const Msc *msc);

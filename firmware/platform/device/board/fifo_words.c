@@ -11,7 +11,7 @@ static inline __attribute__((always_inline)) uint32_t *take_four(uint32_t *to, u
                      "ldr r5, [%1]\n\t"
                      "ldr r6, [%1]\n\t"
                      "stmia %0!, {r3-r6}"
-                     : "+r"(to)
+                     : "+&r"(to)
                      : "r"(fifo)
                      : "r3", "r4", "r5", "r6", "memory");
     return to;
@@ -25,7 +25,7 @@ static inline __attribute__((always_inline)) const uint32_t *put_four(uint32_t f
                      "str r4, [%1]\n\t"
                      "str r5, [%1]\n\t"
                      "str r6, [%1]"
-                     : "+r"(from)
+                     : "+&r"(from)
                      : "r"(fifo)
                      : "r3", "r4", "r5", "r6", "memory");
     return from;

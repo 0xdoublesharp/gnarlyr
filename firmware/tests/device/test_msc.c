@@ -1460,6 +1460,8 @@ static uint32_t take_streamed_read(Msc *msc, uint8_t *bytes, uint32_t capacity)
             memcpy(bytes + length, msc_in_data(msc), ready);
             msc_in_sent(msc, ready);
             length += ready;
+        } else if (ready == 0 && msc_in_cut_off(msc)) {
+            break;
         }
     }
     finish_stream(msc);
@@ -1606,21 +1608,63 @@ static void a_read_streams_from_the_card_through_the_ring(void)
     CHECK_EQUAL(1, msc_stats(msc).traffic[0].reads);
 }
 
-static void a_failed_card_read_still_ends_the_data_and_answers_a_read_error(void)
+static void a_failed_card_read_sends_zeros_for_the_rest_and_answers_a_read_error(void)
 {
     static uint8_t bytes[4 * 512];
+    static const uint8_t zeros[3 * 512];
     Msc *msc = streaming();
+    memset(write_buffer, 0xEE, sizeof write_buffer);
+    fill_pattern(writable_disk.bytes, sizeof writable_disk.bytes, 29);
     fake_stream.fail_after_words = 200;
     uint8_t block[10];
     read_10_block(block, 0x28, 0, 4);
     send_command(msc, sizeof bytes, true, 0, block, 10);
-    CHECK_EQUAL(sizeof bytes, take_streamed_read(msc, bytes, sizeof bytes));
+    CHECK_EQUAL(512, take_streamed_read(msc, bytes, sizeof bytes));
+    CHECK(memcmp(bytes, writable_disk.bytes, 512) == 0);
+    CHECK_EQUAL(1, fake_stream.closes);
     CHECK(!fake_stream.complete);
-    check_csw(collect(msc), 1, sizeof bytes);
+    Exchange *rest = collect(msc);
+    CHECK_EQUAL(sizeof zeros, rest->length);
+    CHECK(memcmp(rest->data, zeros, sizeof zeros) == 0);
+    check_csw(rest, 1, sizeof bytes);
     Exchange *answer = sense(msc, 0);
     CHECK_EQUAL(0x03, answer->data[2]);
     CHECK_EQUAL(0x11, answer->data[12]);
     CHECK_EQUAL(1, msc_stats(msc).read_failures);
+}
+
+static void a_card_that_refuses_a_read_sends_only_zeros(void)
+{
+    static uint8_t bytes[2 * 512];
+    Msc *msc = streaming();
+    memset(write_buffer, 0xEE, sizeof write_buffer);
+    fake_stream.open_fails = true;
+    uint8_t block[10];
+    read_10_block(block, 0x28, 0, 2);
+    send_command(msc, sizeof bytes, true, 0, block, 10);
+    CHECK_EQUAL(0, take_streamed_read(msc, bytes, sizeof bytes));
+    Exchange *rest = collect(msc);
+    CHECK_EQUAL(sizeof bytes, rest->length);
+    CHECK(memcmp(rest->data, bytes, sizeof bytes) == 0);
+    check_csw(rest, 1, sizeof bytes);
+}
+
+static void a_transfer_the_wrong_way_never_opens_the_card(void)
+{
+    static uint8_t bytes[512];
+    uint8_t block[10];
+    for (int write = 0; write < 2; write++) {
+        Msc *msc = streaming();
+        read_10_block(block, write ? 0x2A : 0x28, 3, 1);
+        send_command(msc, sizeof bytes, write, 0, block, 10);
+        if (!write) {
+            send_data(msc, bytes, sizeof bytes);
+        }
+        CHECK(!msc->streaming);
+        CHECK_EQUAL(0, fake_stream.opens);
+        check_csw(collect(msc), 2, sizeof bytes);
+        CHECK_EQUAL(MSC_PHASE_COMMAND, msc->phase);
+    }
 }
 
 static void the_time_after_a_write_counts_as_host_idle(void)
@@ -1652,7 +1696,9 @@ int main(void)
         TEST_CASE(an_odd_packet_never_leaves_an_unaligned_slot),
         TEST_CASE(a_card_that_fails_inside_a_packet_still_ends_the_write),
         TEST_CASE(reading_the_card_inside_a_packet_keeps_a_read_intact),
-        TEST_CASE(a_failed_card_read_still_ends_the_data_and_answers_a_read_error),
+        TEST_CASE(a_failed_card_read_sends_zeros_for_the_rest_and_answers_a_read_error),
+        TEST_CASE(a_card_that_refuses_a_read_sends_only_zeros),
+        TEST_CASE(a_transfer_the_wrong_way_never_opens_the_card),
         TEST_CASE(insertion_announces_change_then_removal_reports_no_medium),
         TEST_CASE(inquiry_names_the_vendor_and_the_lun),
         TEST_CASE(inquiry_gives_the_major_and_minor_version_as_the_revision),

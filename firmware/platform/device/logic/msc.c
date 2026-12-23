@@ -342,7 +342,7 @@ static void begin_stream(Msc *msc, const MscLun *lun, bool read)
 
 static bool streams(const Msc *msc, const MscLun *lun)
 {
-    return lun->stream != NULL && msc->write_buffer != NULL;
+    return lun->stream != NULL && msc->write_buffer != NULL && msc->host_in != msc->data_out;
 }
 
 static void read_10(Msc *msc, const MscLun *lun, const uint8_t *block)
@@ -448,9 +448,9 @@ static void begin_command(Msc *msc, const uint8_t *cbw)
     msc->status = STATUS_GOOD;
     msc->source = MSC_SOURCE_NONE;
     msc->data_out = false;
+    msc->host_in = (cbw[CBW_FLAGS] & DIRECTION_IN) != 0;
     execute(msc, cbw + CBW_BLOCK);
-    bool host_in = (cbw[CBW_FLAGS] & DIRECTION_IN) != 0;
-    if (msc->source != MSC_SOURCE_NONE && msc->expected > 0 && host_in == msc->data_out) {
+    if (msc->source != MSC_SOURCE_NONE && msc->expected > 0 && msc->host_in == msc->data_out) {
         msc->status = STATUS_PHASE_ERROR;
         msc->source = MSC_SOURCE_NONE;
         msc->valid_bytes = 0;
@@ -458,7 +458,7 @@ static void begin_command(Msc *msc, const uint8_t *cbw)
     if (msc->expected == 0) {
         msc->phase = MSC_PHASE_STATUS;
     } else {
-        msc->phase = host_in ? MSC_PHASE_DATA_IN : MSC_PHASE_DATA_OUT;
+        msc->phase = msc->host_in ? MSC_PHASE_DATA_IN : MSC_PHASE_DATA_OUT;
     }
 }
 
@@ -705,9 +705,8 @@ uint32_t msc_in_ready(const Msc *msc, uint32_t packet, uint32_t packets)
     if (!msc_in_streaming(msc) || msc->phase != MSC_PHASE_DATA_IN) {
         return 0;
     }
-    uint32_t filled = msc->stream_failed ? msc->stream_bytes : msc->ring_in;
     uint32_t contiguous = ring_capacity(msc) - msc->ring_out % ring_capacity(msc);
-    uint32_t count = smallest(filled - msc->ring_out, contiguous, packet * packets);
+    uint32_t count = smallest(msc->ring_in - msc->ring_out, contiguous, packet * packets);
     bool last = count == msc->stream_bytes - msc->ring_out;
     return last ? count : count - count % packet;
 }
@@ -724,6 +723,15 @@ void msc_in_sent(Msc *msc, uint32_t bytes)
     if (msc->ring_out == msc->stream_bytes) {
         msc->phase = MSC_PHASE_FINISH;
     }
+}
+
+bool msc_in_cut_off(Msc *msc)
+{
+    if (!msc_in_streaming(msc) || msc->phase != MSC_PHASE_DATA_IN || !msc->stream_failed) {
+        return false;
+    }
+    finish_stream(msc);
+    return true;
 }
 
 MscWait msc_write_wait(const Msc *msc, uint32_t packet)

@@ -667,6 +667,7 @@ static void arm_stream_in(UsbPort *port)
     uint32_t packet = port->bulk_packet;
     uint32_t length = msc_in_ready(port->msc, packet, transfer_packets(port));
     if (length == 0) {
+        (void)msc_in_cut_off(port->msc);
         return;
     }
     uint32_t packets = (length + packet - 1) / packet;
