@@ -977,7 +977,7 @@ class PlayerImageTest(PlayerImageHarness):
         settings[19:24] = language.encode("ascii").ljust(5, b"\0")
         volume.add_file("settings.bin", seal_settings(settings), directory=folder)
         if not extra:
-            return volume, None
+            return volume
 
         if language == "pl":
             import font_recipe
@@ -997,9 +997,7 @@ class PlayerImageTest(PlayerImageHarness):
         fonts = folder + "/fonts"
         volume.add_directory("fonts", directory=folder)
         volume.add_file("extra.font", packed, directory=fonts)
-        node = next(child for child in volume.directory(fonts).children
-                    if child.name == "extra.font")
-        return volume, (volume.cluster_lba(node.first), (node.size + 511) // 512)
+        return volume
 
     def dac_profiles(self, names):
         profiles = bytearray(148)
@@ -1025,16 +1023,16 @@ class PlayerImageTest(PlayerImageHarness):
                 and any(lba < first + count and first < lba + size for first, count in spans)]
 
     def localized_dac_playback(self, language, extra=False):
-        volume, font_span = self.localized_dac_volume(language, extra)
+        volume = self.localized_dac_volume(language, extra)
         session, audio, host = self.dac_session(192000, volume=volume)
         machine = session.machine
         overlay = machine.overlays[0].symbols
         stats = machine.trace("usb_screen_draw_stats")
         stream_started = audio.started_us // 1000
         extra_spans = []
-        if font_span is not None:
-            start, count = font_span
-            extra_spans = [(session.layout["volume_start"] + start, count)]
+        if extra:
+            sectors = session.file_sectors("/" + IDENTITY.data_directory + "/fonts/extra.font")
+            extra_spans = [(sectors.start, len(sectors))]
             self.assertTrue(self.font_reads(session, extra_spans), "the DAC fixture must load extra.font")
 
         self.cycle_pages(machine)

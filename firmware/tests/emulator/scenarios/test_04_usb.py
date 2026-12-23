@@ -1115,7 +1115,7 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.at_ms(now + 250, lambda: setattr(machine, "vbus", True))
 
         machine.hook_symbol("usb_session_listen", on_listen)
-        self.usb_ready_home(session)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         machine.run(until_ms=machine.milliseconds() + 15000)
