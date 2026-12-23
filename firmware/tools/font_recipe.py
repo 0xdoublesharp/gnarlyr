@@ -1,6 +1,9 @@
 """Builds extra.font, the glyphs the player's built-in fonts lack, on the computer.
 
-Each face prefers its base Inter font and tries Noto Sans CJK when Inter cannot draw a glyph within the limit.
+Each face prefers its base Inter font, then the recipe's extra fonts for their ranges, then Noto Sans CJK,
+then the extra fonts marked as fallback. Emoji and mathematical letters lie beyond the 16-bit codes a font
+stores, so they are kept under private-use codes (lang_pack.ALIAS_BLOCKS). Joiners, variation selectors and
+skin tones become glyphs without width.
 The recipe (assets/fonts/recipe.json) pins the Noto fonts, maps languages to a style and
 lists the characters every face can render. The input characters come from the language packs on
 internal storage, the library database and missing.txt; the output is one file on internal
@@ -26,7 +29,7 @@ import time
 import unicodedata
 import urllib.error
 import urllib.request
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import cache, cached_property
 from operator import attrgetter
 from pathlib import Path
@@ -48,9 +51,9 @@ STYLES = ("sc", "tc", "jp", "kr")
 WEIGHTS = ("regular", "bold")
 DEFAULT = "default"
 SOURCE_FIELDS = ("file", "url", "sha256", "size", "font_number")
-SOURCE_OPTIONAL_FIELDS = ("mirrors",)
+SOURCE_OPTIONAL_FIELDS = ("mirrors", "weight")
 EXTRA_FIELDS = ("name", "release", "commit", "license", "ranges", "regular", "bold")
-EXTRA_OPTIONAL_FIELDS = ("max_size",)
+EXTRA_OPTIONAL_FIELDS = ("max_size", "fallback")
 FACE_FIELDS = ("name", "size", "weight", "max_bitmap")
 DATA_FOLDER = IDENTITY.data_directory
 FONTS_FOLDER = "fonts"
@@ -79,6 +82,7 @@ EXTRA_SHAPE = (glyph_pack.EXTRA_MAGIC, glyph_pack.VERSION, glyph_pack.EXTRA_FACE
 INDEX_CODEPOINT = struct.Struct(f"<H{glyph_pack.ENTRY.size - 2}x")
 DOWNLOAD_TIMEOUT = 60
 NEVER_DRAWN = {"Cc", "Cs"}
+INVISIBLE = frozenset([*range(0x200B, 0x2010), 0x2060, *range(0xFE00, 0xFE10), 0xFEFF, *range(0x1F3FB, 0x1F400)])
 MIRROR_VARIABLE = f"{IDENTITY.id}_FONT_MIRROR"
 PRESETS = ("core", "complete")
 PREBUILT_GLYPHS = 10_000
@@ -250,6 +254,15 @@ def range_set(ranges):
     return frozenset(codepoint for first, last in ranges for codepoint in range(first, last + 1))
 
 
+def storable(codepoint):
+    return 0 < codepoint and lang_pack.glyph_codepoint(codepoint) <= MAX_CODEPOINT
+
+
+def reserved(codepoint):
+    """Whether a font stores another character under this code."""
+    return lang_pack.glyph_character(codepoint) != codepoint
+
+
 def check_mirrors(mirrors, where):
     if not isinstance(mirrors, list) or any(not isinstance(url, str) or not url.startswith("https://")
                                             for url in mirrors):
@@ -264,16 +277,17 @@ def check_source(source, where):
     if (not isinstance(source["file"], str) or "/" in source["file"] or "\\" in source["file"] or
             source["file"].startswith(".") or not source["url"].startswith("https://") or
             len(source["sha256"]) != 64 or not isinstance(source["size"], int) or
-            not isinstance(source["font_number"], int) or source["font_number"] < 0):
+            not isinstance(source["font_number"], int) or source["font_number"] < 0 or
+            type(source.get("weight", 1)) is not int or source.get("weight", 1) <= 0):
         raise RecipeError(f"{where} has an invalid field")
 
 
 def check_ranges(ranges, where):
     if not isinstance(ranges, list) or any(
-            not isinstance(pair, list) or len(pair) != 2 or not 0 < pair[0] <= pair[1] <= MAX_CODEPOINT
-            for pair in ranges) or any(
+            not isinstance(pair, list) or len(pair) != 2 or not 0 < pair[0] <= pair[1] or
+            not all(map(storable, range(pair[0], pair[1] + 1))) for pair in ranges) or any(
             ranges[index][1] + 1 >= ranges[index + 1][0] for index in range(len(ranges) - 1)):
-        raise RecipeError(f"{where} must be sorted, separate BMP ranges")
+        raise RecipeError(f"{where} must be sorted, separate ranges a font can store")
 
 
 def check_extras(extras):
@@ -295,6 +309,8 @@ def check_extras(extras):
                 raise RecipeError(f"extra {name} has an invalid {field_name}")
         if "max_size" in entry and (type(entry["max_size"]) is not int or entry["max_size"] <= 0):
             raise RecipeError(f"extra {name} has an invalid max_size")
+        if type(entry.get("fallback", True)) is not bool:
+            raise RecipeError(f"extra {name} has an invalid fallback")
         if not entry["ranges"]:
             raise RecipeError(f"extra {name} needs at least one range")
         check_ranges(entry["ranges"], f"extra {name} ranges")
@@ -459,10 +475,10 @@ def plan(setup, packs, texts, language):
         wanted |= drawn_characters(text)
     needed = wanted - setup.drawable
     coverage = range_set(setup.recipe["coverage"])
-    covered = {codepoint for codepoint in needed if codepoint <= MAX_CODEPOINT and codepoint in coverage}
+    covered = needed & coverage
     unrenderable = needed - covered
     shaped = arabic_shaped_forms(covered) - setup.drawable
-    extra = sorted(codepoint for codepoint in shaped if codepoint <= MAX_CODEPOINT and codepoint in coverage)
+    extra = sorted(shaped & coverage)
     unrenderable |= shaped - set(extra)
     return Plan(style_for(setup.recipe, language), extra, sorted(unrenderable),
                 covered_languages(packs, setup.drawable | set(extra)))
@@ -565,11 +581,18 @@ def font_file(source, options):
 class FontSource:
     path: Path
     number: int = 0
+    weight: int | None = None
 
     @cached_property
     def cmap(self):
         with TTFont(str(self.path), fontNumber=self.number, lazy=True) as font:
             return set(font["cmap"].getBestCmap())
+
+    def face(self, size, **options):
+        font = ImageFont.truetype(str(self.path), size, index=self.number, **options)
+        if self.weight is not None:
+            font.set_variation_by_axes([self.weight])
+        return font
 
 
 def base_sources():
@@ -588,6 +611,14 @@ def noto_sources(recipe, style, options):
     return fallback
 
 
+@dataclass(frozen=True)
+class ExtraSource:
+    ranges: frozenset
+    max_size: int | None
+    loader: object
+    fallback: bool
+
+
 def extra_sources(recipe, options):
     loaders = []
     for entry in recipe.get("extras", ()):
@@ -595,29 +626,30 @@ def extra_sources(recipe, options):
             @cache
             def loader(weight):
                 source = item[weight]
-                return FontSource(font_file(source, options), source["font_number"])
+                return FontSource(font_file(source, options), source["font_number"], source.get("weight"))
 
             return loader
 
-        loaders.append((range_set(entry["ranges"]), entry.get("max_size"), make_loader(entry)))
+        loaders.append(ExtraSource(range_set(entry["ranges"]), entry.get("max_size"), make_loader(entry),
+                                   entry.get("fallback", False)))
     return tuple(loaders)
 
 
 def render_face(source, size, max_bitmap, characters):
     if not characters:
         return [], set()
-    font = ImageFont.truetype(str(source.path), size, index=source.number)
+    font = source.face(size)
     basic = None
     glyphs, dropped = [], set()
     for codepoint in characters:
         if unicodedata.category(chr(codepoint)) == "Mn":
             if basic is None:
-                basic = ImageFont.truetype(str(source.path), size, index=source.number,
-                                           layout_engine=ImageFont.Layout.BASIC)
+                basic = source.face(size, layout_engine=ImageFont.Layout.BASIC)
             candidate = font_build.render_glyph(basic, codepoint)
             glyph = candidate if candidate.advance == 0 else font_build.render_glyph(font, codepoint)
         else:
             glyph = font_build.render_glyph(font, codepoint)
+        glyph = replace(glyph, codepoint=lang_pack.glyph_codepoint(codepoint))
         try:
             glyph_pack.check_glyph(glyph)
         except glyph_pack.PackError:
@@ -630,27 +662,40 @@ def render_face(source, size, max_bitmap, characters):
     return glyphs, dropped
 
 
-def render_extra_face(spec, base, fallback, characters, extras=()):
-    inter, size = base
-    preferred = characters & inter.cmap
-    glyphs, dropped = render_face(inter, size, spec["max_bitmap"], preferred)
-    remaining = (characters - preferred) | dropped
-    for ranges, max_size, loader in extras:
-        wanted = remaining & ranges
+def render_extras(spec, extras, characters):
+    """The glyphs the extra fonts draw in recipe order, and the characters left over."""
+    glyphs, remaining = [], set(characters)
+    for extra in extras:
+        wanted = remaining & extra.ranges
         if not wanted:
             continue
-        source = loader(spec["weight"])
+        source = extra.loader(spec["weight"])
+        size = min(spec["size"], extra.max_size or spec["size"])
         supported = wanted & source.cmap
-        extra_size = min(spec["size"], max_size) if max_size is not None else spec["size"]
-        extra, lost = render_face(source, extra_size, spec["max_bitmap"], supported)
-        glyphs += extra
+        drawn, lost = render_face(source, size, spec["max_bitmap"], supported)
+        glyphs += drawn
         remaining -= supported - lost
+    return glyphs, remaining
+
+
+def render_extra_face(spec, base, fallback, characters, extras=()):
+    inter, size = base
+    invisible = [font_build.empty_glyph(lang_pack.glyph_codepoint(codepoint), 0)
+                 for codepoint in characters & INVISIBLE]
+    characters = characters - INVISIBLE
+    preferred = characters & inter.cmap
+    glyphs, dropped = render_face(inter, size, spec["max_bitmap"], preferred)
+    extra, remaining = render_extras(spec, [item for item in extras if not item.fallback],
+                                     (characters - preferred) | dropped)
+    glyphs += invisible + extra
     if not remaining:
         return glyphs, set()
     noto = fallback(spec["weight"])
     supported = remaining & noto.cmap
     extra, lost = render_face(noto, spec["size"], spec["max_bitmap"], supported)
-    return glyphs + extra, (remaining - supported) | lost
+    last, remaining = render_extras(spec, [item for item in extras if item.fallback],
+                                    (remaining - supported) | lost)
+    return glyphs + extra + last, remaining
 
 
 def render(setup, style, characters, options):
@@ -663,7 +708,7 @@ def render(setup, style, characters, options):
         glyphs, lost = render_extra_face(spec, base, fallback, characters, extras)
         rendered.append(glyphs)
         dropped |= lost
-    kept = characters - dropped
+    kept = {lang_pack.glyph_codepoint(codepoint) for codepoint in characters - dropped}
     faces = [glyph_pack.pack_glyphs(sorted((glyph for glyph in glyphs if glyph.codepoint in kept),
                                           key=attrgetter("codepoint")))
              if kept else None for glyphs in rendered]
@@ -795,7 +840,7 @@ def face_codepoints(file, offset, size):
     for number in range(sectors):
         entries = min(glyph_pack.ENTRIES_PER_SECTOR, count - number * glyph_pack.ENTRIES_PER_SECTOR)
         start = number * sector
-        codepoints.update(item[0] for item in INDEX_CODEPOINT.iter_unpack(
+        codepoints.update(lang_pack.glyph_character(item[0]) for item in INDEX_CODEPOINT.iter_unpack(
             index[start:start + entries * glyph_pack.ENTRY.size]))
     return frozenset(codepoints)
 
@@ -883,12 +928,12 @@ def compute_coverage(recipe, options):
     faces = list(zip(recipe["faces"], base_sources(), strict=True))
     styles = [noto_sources(recipe, style, options) for style in STYLES]
     extras = extra_sources(recipe, options)
-    extra_maps = {weight: set().union(*(ranges & loader(weight).cmap for ranges, _, loader in extras))
+    extra_maps = {weight: set().union(*(extra.ranges & extra.loader(weight).cmap for extra in extras))
                   for weight in WEIGHTS}
     candidates = set.intersection(*(inter.cmap | extra_maps[spec["weight"]] | fallback(spec["weight"]).cmap
                                     for fallback in styles for spec, (inter, _) in faces))
-    candidates = {codepoint for codepoint in candidates if 0 < codepoint <= MAX_CODEPOINT
-                  and unicodedata.category(chr(codepoint)) not in NEVER_DRAWN}
+    candidates = {codepoint for codepoint in candidates | INVISIBLE if storable(codepoint)
+                  and not reserved(codepoint) and unicodedata.category(chr(codepoint)) not in NEVER_DRAWN}
     for fallback in styles:
         for spec, base in faces:
             _, dropped = render_extra_face(spec, base, fallback, candidates, extras)

@@ -6,7 +6,6 @@
 #include "hal/system.h"
 
 const char LIBRARY_SCRATCH_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/build.tmp";
-const char RESCAN_TIMES_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/rescan_times.bin";
 
 static const RescanModuleEntry *rescan_code(void)
 {

@@ -69,17 +69,18 @@ static void set_bit(uint8_t *map, uint32_t codepoint)
 
 static bool undrawable(MissingScan *scan, uint32_t codepoint)
 {
-    if (codepoint > 0xFFFF) {
+    uint32_t code = font_glyph_codepoint(codepoint);
+    if (code > 0xFFFF) {
         return false;
     }
-    if (!bit_of(scan->checked, codepoint)) {
-        set_bit(scan->checked, codepoint);
+    if (!bit_of(scan->checked, code)) {
+        set_bit(scan->checked, code);
         if (missing_fonts_undrawable(scan->font, codepoint)) {
-            set_bit(scan->missing, codepoint);
+            set_bit(scan->missing, code);
             scan->found = true;
         }
     }
-    return bit_of(scan->missing, codepoint);
+    return bit_of(scan->missing, code);
 }
 
 static void check_name(MissingScan *scan, const char *name)
@@ -188,17 +189,18 @@ static bool scan_library(MissingScan *scan)
 
 static bool check_lyric(MissingScan *scan, uint32_t codepoint)
 {
-    if (codepoint > 0xFFFF) {
+    uint32_t code = font_glyph_codepoint(codepoint);
+    if (code > 0xFFFF) {
         return false;
     }
-    if (!bit_of(scan->checked, codepoint)) {
-        set_bit(scan->checked, codepoint);
+    if (!bit_of(scan->checked, code)) {
+        set_bit(scan->checked, code);
         if (missing_fonts_undrawable(scan->font, codepoint)) {
-            set_bit(scan->lyric, codepoint);
+            set_bit(scan->lyric, code);
             scan->found = true;
         }
     }
-    return bit_of(scan->missing, codepoint) || bit_of(scan->lyric, codepoint);
+    return bit_of(scan->missing, code) || bit_of(scan->lyric, code);
 }
 
 static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affected)
@@ -358,17 +360,30 @@ static uint32_t encode(uint8_t *out, uint32_t codepoint)
         out[1] = (uint8_t)(0x80 | (codepoint & 0x3F));
         return 2;
     }
-    out[0] = (uint8_t)(0xE0 | (codepoint >> 12));
-    out[1] = (uint8_t)(0x80 | ((codepoint >> 6) & 0x3F));
-    out[2] = (uint8_t)(0x80 | (codepoint & 0x3F));
-    return 3;
+    uint32_t start = codepoint < 0x10000 ? 0 : 1;
+    if (start != 0) {
+        out[0] = (uint8_t)(0xF0 | (codepoint >> 18));
+    }
+    out[start] = (uint8_t)((start != 0 ? 0x80 : 0xE0) | ((codepoint >> 12) & 0x3F));
+    out[start + 1] = (uint8_t)(0x80 | ((codepoint >> 6) & 0x3F));
+    out[start + 2] = (uint8_t)(0x80 | (codepoint & 0x3F));
+    return start + 3;
+}
+
+static uint32_t character_of(uint32_t code)
+{
+    if (code - FONT_EMOJI_ALIAS < FONT_EMOJI_COUNT) {
+        return code - FONT_EMOJI_ALIAS + FONT_EMOJI_FIRST;
+    }
+    return code - FONT_MATH_ALIAS < FONT_MATH_COUNT ? code - FONT_MATH_ALIAS + FONT_MATH_FIRST
+                                                    : code;
 }
 
 static uint32_t write_map(const MissingScan *scan, const uint8_t *map, uint32_t length)
 {
     for (uint32_t codepoint = 0; codepoint <= 0xFFFF; codepoint++) {
-        if (bit_of(map, codepoint) && length + 3 <= MISSING_FONTS_FILE_BYTES) {
-            length += encode(scan->text + length, codepoint);
+        if (bit_of(map, codepoint) && length + 4 <= MISSING_FONTS_FILE_BYTES) {
+            length += encode(scan->text + length, character_of(codepoint));
         }
     }
     return length;

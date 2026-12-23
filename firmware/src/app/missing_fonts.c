@@ -20,12 +20,16 @@ bool missing_fonts_undrawable(const Font *font, uint32_t codepoint)
 {
     if (codepoint < 0x20 || (codepoint >= 0x7F && codepoint < 0xA0) ||
         (codepoint >= 0x200B && codepoint <= 0x200F) ||
-        (codepoint >= 0xFE00 && codepoint <= 0xFE0F) || codepoint == 0xFEFF || codepoint > 0xFFFF ||
-        codepoint == UTF8_REPLACEMENT_CHARACTER) {
+        (codepoint >= 0xFE00 && codepoint <= 0xFE0F) || codepoint == 0xFEFF ||
+        (codepoint >= 0x1F3FB && codepoint <= 0x1F3FF) || codepoint == UTF8_REPLACEMENT_CHARACTER) {
+        return false;
+    }
+    uint32_t code = font_glyph_codepoint(codepoint);
+    if (code > 0xFFFF) {
         return false;
     }
     const Glyph *glyph = font_find_glyph(font, codepoint);
-    return glyph == NULL || glyph->codepoint != codepoint;
+    return glyph == NULL || glyph->codepoint != code;
 }
 
 static int scan_chunk(const Font *font, const char *chunk, uint32_t whole, bool *nul)

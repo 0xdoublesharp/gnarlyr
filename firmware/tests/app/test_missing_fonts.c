@@ -645,6 +645,20 @@ static void invisible_joiners_and_variation_selectors_are_ignored(void)
     CHECK_EQUAL(0, missing_fonts_names(theme.fonts.body));
 }
 
+static void emoji_and_mathematical_letters_are_recorded_as_themselves(void)
+{
+    static const char *const names[] = {"Sunrise \xF0\x9F\x8C\x84\xF0\x9F\x8F\xBD",
+                                        "\xF0\x9D\x93\x90 \xE1\x88\xB4 \xF0\xA0\x80\x80"};
+    start();
+    add_library(names, 2);
+    missing_fonts_record(work, sizeof work, theme.fonts.body, NULL);
+    uint32_t size = 0;
+    const uint8_t *text = fake_hal_file_bytes(MISSING_FONTS_PATH, &size);
+    static const char expected[] = "\xE1\x88\xB4\xF0\x9F\x8C\x84\xF0\x9D\x93\x90";
+    CHECK(text != NULL && memcmp(expected, text, sizeof expected) == 0);
+    CHECK_EQUAL(2, missing_fonts_names(theme.fonts.body));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -665,6 +679,7 @@ int main(void)
         TEST_CASE(about_draws_the_count_as_its_notice),
         TEST_CASE(about_draws_at_every_size_and_orientation),
         TEST_CASE(invisible_joiners_and_variation_selectors_are_ignored),
+        TEST_CASE(emoji_and_mathematical_letters_are_recorded_as_themselves),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

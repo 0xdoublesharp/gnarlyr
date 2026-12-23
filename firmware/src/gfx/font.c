@@ -17,6 +17,17 @@ enum {
     CJK_FIRST = 0x2E80
 };
 
+uint32_t font_glyph_codepoint(uint32_t codepoint)
+{
+    uint32_t emoji = codepoint - FONT_EMOJI_FIRST;
+    if (emoji < FONT_EMOJI_COUNT) {
+        return codepoint == FONT_SPEAKER_CODEPOINT ? FONT_SPEAKER_ALIAS : emoji + FONT_EMOJI_ALIAS;
+    }
+    return codepoint / FONT_MATH_COUNT == FONT_MATH_FIRST / FONT_MATH_COUNT
+               ? codepoint - FONT_MATH_FIRST + FONT_MATH_ALIAS
+               : codepoint;
+}
+
 static const Glyph *search(const Font *font, uint32_t codepoint)
 {
     int low = 0;

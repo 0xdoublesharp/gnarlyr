@@ -31,4 +31,5 @@ The LCD panel holds its own GRAM; Cortex-M3 SRAM cannot spare a 480x222x2 (213 K
 ## Generated Code & Language Pack Pipeline
 - `assets/lang/en.txt` is the string source of truth; regenerate `src/core/include/core/strings.h` and `src/core/strings_english.h` via `python3 firmware/tools/lang_pack.py`.
 - Font bitmaps and `extra.font` recipes are defined in `firmware/assets/fonts/fonts.json` and `recipe.json` (`tools/font_build.py`, `tools/glyph_pack.py`, `tools/font_recipe.py`).
+- Glyph codes are 16-bit. Emoji `U+1F000–1FAFF` are stored at `U+E300–EDFF`, mathematical letters `U+1D400–1D7FF` at `U+F200–F5FF`, and the speaker icon at `U+E001`; `font_glyph_codepoint` and `lang_pack.glyph_codepoint` apply the same mapping.
 - Verify all generated artifacts with `python3 tools/firmware.py regen --check` (Python 3.14 for Unicode parity).

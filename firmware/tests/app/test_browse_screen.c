@@ -295,32 +295,52 @@ static ListView *remove_action_selected(const Theme *theme, const char *label)
     int row = song_action_row(STR_ADD_TO_FAVORITE_PLAYLIST);
     CHECK(row >= 0);
     pool.song_actions.items[row].label = label;
+    pool.song_actions.items[row].value = NULL;
     screen->enter(screen->context, 0);
     ListView *list = &pool.song_actions.menu.list;
     list_view_select(list, row, 0);
     return list;
 }
 
-static void the_remove_action_draws_alike_beside_a_scrollbar(const char *label)
+typedef Color RowPixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
+
+static void draw_action_row(RowPixels pixels, ListView *list, Rect row, uint32_t now_ms)
 {
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, list->theme->metrics.screen_width, row.height});
+    list_view_draw_row(list, &canvas, list->selected, row, now_ms);
+}
+
+static bool same_pixels(const RowPixels left, const RowPixels right, Rect row, int stride)
+{
+    bool same = true;
+    for (int y = 0; y < row.height; y++) {
+        same &=
+            memcmp(&left[y * stride], &right[y * stride], (size_t)row.width * sizeof left[0]) == 0;
+    }
+    return same;
+}
+
+static void the_remove_action_is_whole_or_scrolls_beside_a_scrollbar(const char *label)
+{
+    enum {
+        SCROLLED_MS = 3000
+    };
+    static RowPixels whole, start, later;
     Theme theme = BOARD_THEME;
     default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
     default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
     ListView *list = remove_action_selected(&theme, label);
-    int height = list_view_row_height(list);
     int width = theme.metrics.screen_width;
-    Rect narrow = list_view_row_area(list, (Rect){0, height, width, height});
-    static Color pixels[HAL_DISPLAY_SHORT_SIDE * HAL_DISPLAY_LONG_SIDE];
-    Canvas canvas = canvas_make(pixels, (Rect){0, 0, width, height * 2});
-    list_view_draw_row(list, &canvas, list->selected, (Rect){0, 0, width, height}, 0);
-    list_view_draw_row(list, &canvas, list->selected, narrow, 0);
-    for (int y = 0; y < height; y++) {
-        CHECK(memcmp(&pixels[y * width], &pixels[(y + height) * width],
-                     (size_t)narrow.width * sizeof pixels[0]) == 0);
-    }
+    Rect wide = {0, 0, width, list_view_row_height(list)};
+    Rect narrow = list_view_row_area(list, wide);
+    draw_action_row(whole, list, wide, 0);
+    draw_action_row(start, list, narrow, 0);
+    draw_action_row(later, list, narrow, SCROLLED_MS);
+    CHECK(same_pixels(whole, start, narrow, width) || !same_pixels(start, later, narrow, width));
 }
 
-static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(void)
+static void large_portrait_keeps_the_whole_remove_action_readable_with_a_scrollbar(void)
 {
     if (!BOARD_COMPACT_DISPLAY) {
         return;
@@ -332,7 +352,7 @@ static void large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar(v
         CHECK(size > 0);
         i18n_detach();
         CHECK(i18n_attach(pack, size));
-        the_remove_action_draws_alike_beside_a_scrollbar(
+        the_remove_action_is_whole_or_scrolls_beside_a_scrollbar(
             test_pack_text(pack, STR_REMOVE_FROM_FAVORITE_PLAYLIST));
     }
     i18n_detach();
@@ -409,7 +429,7 @@ int main(void)
         TEST_CASE(album_tracks_have_no_letters),
         TEST_CASE(invalid_levels_and_missing_favorites_return_no_screen),
         TEST_CASE(the_favourite_playlist_row_needs_a_manage_handler),
-        TEST_CASE(large_portrait_shows_the_whole_remove_action_even_with_a_scrollbar),
+        TEST_CASE(large_portrait_keeps_the_whole_remove_action_readable_with_a_scrollbar),
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
         TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available),

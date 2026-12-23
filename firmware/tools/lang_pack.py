@@ -65,6 +65,7 @@ LIST_PREFIX = "ECHO_SCREEN_MODULE_SOURCES_"
 SHARED_LISTS = ("ECHO_SCREEN_MODULE_UI_SOURCES", "ECHO_SCREEN_MODULE_SHARED_SOURCES",
                 "ECHO_SCREEN_MODULE_SOURCES_trial")
 CODEPOINT_ALIASES = {0x1F508: 0xE001}
+ALIAS_BLOCKS = ((0x1F000, 0x1FAFF, 0xE300), (0x1D400, 0x1D7FF, 0xF200))
 
 
 class PackError(Exception):
@@ -279,7 +280,19 @@ def drawable_characters(fonts_directory=FONTS):
 
 
 def glyph_codepoint(codepoint):
+    """The 16-bit code a font stores a character under (gfx/font.h, font_glyph_codepoint)."""
+    for first, last, alias in ALIAS_BLOCKS:
+        if first <= codepoint <= last and codepoint not in CODEPOINT_ALIASES:
+            return codepoint - first + alias
     return CODEPOINT_ALIASES.get(codepoint, codepoint)
+
+
+def glyph_character(code):
+    """The character stored under a 16-bit code of a font pack."""
+    for first, last, alias in ALIAS_BLOCKS:
+        if alias <= code <= alias + last - first:
+            return code - alias + first
+    return code
 
 
 def drawable_from_config(fonts, packs):

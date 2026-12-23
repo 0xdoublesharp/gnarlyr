@@ -184,7 +184,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `time.bin` | `DSTM`, 1 | Saved clock sync |
 | `trial.bin` | `DSUT`, 1 | Trial update state |
 | Glyph faces / `extra.font` | `EGLF` / `EGXF`, 1 | `firmware/tools/glyph_pack.py`; `extra.font` lives in internal `/.gnarlyr/fonts/` |
-| `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, zero-padded to 48 KiB; `MISSING_FONTS_FILE_BYTES = 49,152`), and `u32` affected-name count; libraries with missing code points only in lyrics still trigger the on-device font notice |
+| `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, up to 4 bytes each, zero-padded to 48 KiB; `MISSING_FONTS_FILE_BYTES = 49,152`), and `u32` affected-name count; libraries with missing code points only in lyrics still trigger the on-device font notice |
 | `scan.bin` | `DSS2` | 52-byte card/internal fingerprints, firmware tag, and generation |
 | `tagcache.bin` | `DST`, 1 | Disposable 8 MiB two-bank tag cache for incremental rescans |
 

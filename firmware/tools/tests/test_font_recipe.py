@@ -39,6 +39,7 @@ TEXT_ID = next(name for name, _ in CATALOGUE if name != lang_pack.NAME_ID)
 TEST_RECIPE = None
 COVERAGE_CACHE = TOOLS.parent / "build" / "test_cache"
 COVERAGE_CACHE_FILES = 4
+SYMBOL_EXTRAS = {"emoji", "symbols", "symbols2", "math"}
 
 
 def reader_limit():
@@ -218,9 +219,10 @@ class RecipeFileTest(unittest.TestCase):
                 self.assertEqual("bold" if cjk["file"].endswith("-Bold.otf") else "regular", face["weight"])
             self.assertEqual(reader_limit(), face["max_bitmap"])
 
-    def test_coverage_is_drawable_bmp_text_including_hangul_thai_and_the_image_characters(self):
+    def test_coverage_is_storable_text_including_hangul_thai_and_the_image_characters(self):
         coverage = font_recipe.range_set(self.recipe["coverage"])
-        self.assertTrue(all(0 < codepoint <= 0xFFFF for codepoint in coverage))
+        self.assertTrue(all(map(font_recipe.storable, coverage)))
+        self.assertFalse(any(map(font_recipe.reserved, coverage)))
         self.assertFalse(any(unicodedata.category(chr(codepoint)) in ("Cc", "Cs") for codepoint in coverage))
         self.assertLessEqual(set(range(0xAC00, 0xD7A4)), coverage)
         self.assertLessEqual(set(range(0x0E01, 0x0E3B)) | set(range(0x0E3F, 0x0E5C)), coverage)
@@ -244,8 +246,23 @@ class RecipeFileTest(unittest.TestCase):
             wanted = {int(line[2:], 16) for line in (NOTO / name).read_text(encoding="utf-8").split()}
             self.assertLessEqual(wanted, coverage, name)
 
+    def test_coverage_includes_symbols_emoji_mathematical_letters_and_joiners(self):
+        coverage = font_recipe.range_set(self.recipe["coverage"])
+        for text in ("\u2625\u2646\u265b\u2738\u273a\u297a\u2b44", "🌄🎨👨🔫😝🥒🧹🪰🇫", "\U0001f762", "𝓐𝟿"):
+            self.assertLessEqual(set(map(ord, text)), coverage)
+        self.assertLessEqual(font_recipe.INVISIBLE, coverage)
+
+    def test_symbol_fonts_are_tried_after_the_script_and_cjk_fonts(self):
+        extras = {entry["name"]: entry for entry in self.recipe["extras"] if entry["name"] in SYMBOL_EXTRAS}
+        self.assertEqual(SYMBOL_EXTRAS, set(extras))
+        self.assertEqual({"emoji"}, {name for name, entry in extras.items() if not entry.get("fallback")})
+        self.assertEqual([400, 600], [extras["emoji"][weight]["weight"] for weight in font_recipe.WEIGHTS])
+        for entry in extras.values():
+            for weight in font_recipe.WEIGHTS:
+                self.assertIn(entry["commit"], entry[weight]["url"])
+
     def test_extra_script_sources_pin_distinct_regular_and_bold_fonts(self):
-        extras = self.recipe.get("extras", [])
+        extras = [entry for entry in self.recipe["extras"] if entry["name"] not in SYMBOL_EXTRAS]
         self.assertEqual({"thai", "georgian", "armenian", "ethiopic", "lao", "hebrew", "arabic",
                           "devanagari", "bengali", "tamil", "khmer", "myanmar", "tibetan"},
                          {entry["name"] for entry in extras})
@@ -262,7 +279,7 @@ class RecipeFileTest(unittest.TestCase):
         for weight, inter_file in (("Regular", "Inter-Regular.ttf"), ("Bold", "Inter-SemiBold.ttf")):
             sc, jp = (cmap(NOTO / f"{stem}-{weight}.otf") for stem in ("sc", "jp"))
             inter = cmap(FONTS / "inter" / inter_file)
-            self.assertLessEqual(coverage, (sc | inter) & (jp | inter))
+            self.assertLessEqual(coverage - font_recipe.INVISIBLE, (sc | inter) & (jp | inter))
             self.assertFalse(coverage & (jp - sc - inter))
 
     def test_coverage_includes_characters_from_inter(self):
@@ -419,7 +436,7 @@ class PlanTest(unittest.TestCase):
         self.assertEqual([], result.unrenderable)
         self.assertEqual("sc", result.style)
 
-    def test_characters_outside_the_coverage_or_the_bmp_are_reported_unrenderable(self):
+    def test_characters_outside_the_coverage_are_reported_unrenderable(self):
         result = font_recipe.plan(test_setup(), {}, ["ก🎵" + covered_text(1)], "ko")
         self.assertEqual([ord("ก"), ord("🎵")], result.unrenderable)
         self.assertEqual("kr", result.style)
@@ -556,6 +573,33 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(glyph_pack.EXTRA_FACES, len(faces))
         for face in faces:
             self.assertEqual([codepoint], sorted(face))
+
+    def symbol_setup(self, fallback):
+        recipe = test_recipe()
+        source = {weight: subset_source("jp", weight) for weight in font_recipe.WEIGHTS}
+        recipe["extras"] = [{"name": "symbols", "release": "1", "commit": "abc", "license": "OFL-1.1",
+                             "fallback": fallback, "ranges": [[0x1F33D, 0x1F33D]], **source}]
+        recipe["coverage"] = font_recipe.ranges_of(
+            font_recipe.range_set(recipe["coverage"]) | {0x1F33D, 0x1F3FD, 0xFE0F})
+        return font_recipe.Setup(font_recipe.check_recipe(recipe), test_setup().drawable)
+
+    def test_emoji_are_stored_under_private_codes_and_read_back_as_themselves(self):
+        with mock.patch.object(font_recipe.FontSource, "cmap", new_callable=mock.PropertyMock,
+                               return_value={0x1F33D}):
+            for fallback in (False, True):
+                data, result = font_recipe.build(self.symbol_setup(fallback), {}, ["🌽🏽\ufe0f"], "en", options())
+                self.assertEqual([0xFE0F, 0x1F33D, 0x1F3FD], result.characters)
+                self.assertEqual([], result.unrenderable)
+                faces, _ = glyph_pack.read_extra_font(data)
+                for face in faces:
+                    self.assertEqual([0xE63D, 0xE6FD, 0xFE0F], sorted(face))
+                    self.assertEqual((0, 0, 0, 0, 0, b""), face[0xFE0F])
+                    self.assertEqual((0, 0, 0, 0, 0, b""), face[0xE6FD])
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / "extra.font"
+                    path.write_bytes(data)
+                    existing = font_recipe.parse_extra_codepoints(path)
+                self.assertEqual(set(result.characters), existing.codepoints)
 
     def test_extra_script_max_size_caps_rendered_face_size(self):
         recipe = test_recipe()

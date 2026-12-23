@@ -299,8 +299,8 @@ class TranslationTest(unittest.TestCase):
 
     def test_a_character_some_text_size_cannot_draw_is_refused(self):
         with self.assertRaises(lang_pack.PackError) as refused:
-            self.pack({"ja.txt": "STR_HELLO = 🦊\n"}, "ja")
-        self.assertIn("U+1F98A", str(refused.exception))
+            self.pack({"ja.txt": "STR_HELLO = 𠀀\n"}, "ja")
+        self.assertIn("U+20000", str(refused.exception))
 
     def test_a_missing_translation_file_is_an_error(self):
         with self.assertRaises(FileNotFoundError):

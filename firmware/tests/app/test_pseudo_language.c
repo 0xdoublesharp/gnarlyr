@@ -1310,7 +1310,7 @@ static void long_titles_scroll_in_every_built_in_language(void)
         }
         bluetooth_on = false;
         bool in_english = strcmp(language, "en") == 0;
-        CHECK(!in_english || scrolled_titles > 0 || HAL_DISPLAY_SHORT_SIDE == 240);
+        CHECK(!in_english || scrolled_titles > 0 || BOARD_COMPACT_DISPLAY);
         scrolled_titles = 0;
         a_locked_long_title_still_scrolls();
         CHECK(!in_english || scrolled_titles == 1);
