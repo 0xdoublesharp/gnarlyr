@@ -1177,6 +1177,17 @@
     "full": false
   },
   {
+    "glob": "firmware/third_party/wavpack/**",
+    "tests": [
+      "test_wavpack_decode",
+      "test_sim_decoder",
+      "core1_wavpack_decodes_in_emulator",
+      "device_image_boot_test_wavpack_player_runs_both_arm_cores_and_resumes_at_the_saved_sample"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
     "glob": "firmware/platform/device/core1/**",
     "tests": [
       "core1_*_decodes_in_emulator",
@@ -1186,6 +1197,7 @@
       "test_opus_*",
       "test_dsd_*",
       "test_wma_*",
+      "test_wavpack_decode",
       "test_ape_*",
       "test_m4a_source",
       "test_mp4_demux",
@@ -1220,6 +1232,7 @@
       "test_core1_*",
       "test_qoa",
       "test_dsd_*",
+      "test_wavpack_decode",
       "test_ape_*",
       "test_asf_track",
       "test_wma_*",
@@ -2199,6 +2212,14 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/test_core1_wavpack.py",
+    "tests": [
+      "core1_wavpack_decodes_in_emulator"
+    ],
+    "scenarios": [],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_core1_m4a.py",
     "tests": [
       "core1_m4a_decodes_in_emulator"
@@ -2523,6 +2544,7 @@
       "test_core1_*",
       "test_qoa",
       "test_dsd_*",
+      "test_wavpack_decode",
       "test_ape_*",
       "test_asf_track",
       "test_wma_*",
@@ -2606,6 +2628,7 @@
       "test_track_tags",
       "test_alac",
       "test_wma_*",
+      "test_wavpack_decode",
       "test_ape_*"
     ],
     "scenarios": [],

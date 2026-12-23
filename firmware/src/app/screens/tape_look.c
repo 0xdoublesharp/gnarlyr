@@ -111,6 +111,7 @@ static bool lossy(HalAudioCodec codec)
     case HAL_AUDIO_CODEC_ALAC:
     case HAL_AUDIO_CODEC_AIFF:
     case HAL_AUDIO_CODEC_APE:
+    case HAL_AUDIO_CODEC_WAVPACK:
     case HAL_AUDIO_CODEC_DSD:
         return false;
     default:

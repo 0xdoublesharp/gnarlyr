@@ -68,6 +68,7 @@ static uint32_t prefixed_format(FlacInput input, const uint8_t *magic)
     }
     return steps <= 8 && tag_is(cur, "fLaC") ? CORE1_FORMAT_FLAC
            : bytes_le32(cur) == 0x2043414Du  ? CORE1_FORMAT_APE
+           : bytes_le32(cur) == 0x6b707677u  ? CORE1_FORMAT_WAVPACK
                                              : AUDIO_SNIFF_UNKNOWN;
 }
 
@@ -77,9 +78,10 @@ static uint32_t direct_format(const uint8_t *magic)
         uint8_t tag[4];
         uint8_t format;
     } DIRECT[] = {
-        {{'f', 'L', 'a', 'C'}, CORE1_FORMAT_FLAC}, {{'D', 'S', 'D', ' '}, CORE1_FORMAT_DSD},
-        {{'F', 'R', 'M', '8'}, CORE1_FORMAT_DSD},  {{0x30, 0x26, 0xB2, 0x75}, CORE1_FORMAT_WMA},
-        {{'M', 'A', 'C', ' '}, CORE1_FORMAT_APE},  {{'q', 'o', 'a', 'f'}, CORE1_FORMAT_QOA},
+        {{'f', 'L', 'a', 'C'}, CORE1_FORMAT_FLAC},    {{'D', 'S', 'D', ' '}, CORE1_FORMAT_DSD},
+        {{'F', 'R', 'M', '8'}, CORE1_FORMAT_DSD},     {{0x30, 0x26, 0xB2, 0x75}, CORE1_FORMAT_WMA},
+        {{'M', 'A', 'C', ' '}, CORE1_FORMAT_APE},     {{'q', 'o', 'a', 'f'}, CORE1_FORMAT_QOA},
+        {{'w', 'v', 'p', 'k'}, CORE1_FORMAT_WAVPACK},
     };
     for (uint32_t index = 0; index < sizeof DIRECT / sizeof DIRECT[0]; index++) {
         if (same_bytes(magic, DIRECT[index].tag)) {

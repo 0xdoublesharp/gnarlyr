@@ -85,11 +85,16 @@ def steady_rate(blocks, rate):
     return instructions * rate / frames, frames / rate
 
 
-def stream_decode(program, stream, channels, bits, first=0, end=None, tail=0, ring=65536):
+def stream_decode(program, stream, channels, bits, first=0, end=None, tail=0, ring=65536,
+                  command=core1.COMMAND_STREAM, rate=0, total=0):
     machine = core1.Core1(program, ring)
-    if not machine.boot():
+    if not machine.boot(command):
         raise RuntimeError("core 1 did not report ready")
     machine.start_stream(channels, bits, first)
+    if rate:
+        machine.set_control("rate", rate)
+        machine.set_control("total", total)
+        machine.set_control("max_block", 256)
     if end is not None:
         machine.set_control("end", end)
         machine.set_control("tail_trim", tail)

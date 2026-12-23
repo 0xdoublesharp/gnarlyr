@@ -38,6 +38,7 @@ TARGETS = {
     "audio_engine": 256,
     "asf_track": 262144,
     "ape_track": 262144,
+    "wavpack_track": 262144,
     "dsd_track": 262144,
     "qoa": 16384,
     "card_format": 64,
@@ -188,6 +189,7 @@ SEEDS = {
     "audio_engine": [bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32],
     "asf_track": [b"\0", bytes(range(128))],
     "ape_track": [b"\0", b"MAC " + bytes(124)],
+    "wavpack_track": [b"wvpk" + bytes(28)],
     "dsd_track": [b"\0", b"DSD " + bytes(124), b"FRM8" + bytes(124)],
     "card_format": [b"\0" * 16, bytes(range(16)), b"\xff\0\0\0" * 4],
     "playback_views": [bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32, b"\x19\x04"],
@@ -237,6 +239,7 @@ FIXTURES = {
         *sorted((SOURCE / "tests/fixtures/wma").glob("*.wma")),
         SOURCE / "tests/fixtures/tags/tagged.wma",
     ],
+    "wavpack_track": sorted((SOURCE / "tests/fixtures/wavpack").glob("*.wv")),
     "ape_track": [
         *sorted((SOURCE / "tests/fixtures/ape").glob("*.ape")),
         SOURCE / "tests/fixtures/tags/tagged.ape",

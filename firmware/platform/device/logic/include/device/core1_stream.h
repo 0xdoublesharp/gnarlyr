@@ -138,7 +138,8 @@ typedef enum Core1Format {
     CORE1_FORMAT_DSD,
     CORE1_FORMAT_APE,
     CORE1_FORMAT_WMA,
-    CORE1_FORMAT_QOA = 8
+    CORE1_FORMAT_QOA = 8,
+    CORE1_FORMAT_WAVPACK = 13
 } Core1Format;
 
 typedef struct Core1Source {

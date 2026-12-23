@@ -64,6 +64,12 @@ endif()
 target_compile_options(echo_faad PRIVATE -w)
 
 add_library(echo_device_logic STATIC
+    audio_prefix.c
+    wavpack_header.c
+    wavpack_track.c
+    core1_wavpack.c
+    core1_wavpack_source.c
+    ${PROJECT_SOURCE_DIR}/third_party/wavpack/wavpack.c
     core1_dsd.c
     dsd_track.c
     dsd_stream.c
@@ -352,6 +358,8 @@ if(CMAKE_CROSSCOMPILING)
     )
 endif()
 target_include_directories(echo_device_logic PUBLIC include)
+target_include_directories(echo_device_logic PUBLIC ${PROJECT_SOURCE_DIR}/third_party/wavpack)
+set_source_files_properties(${PROJECT_SOURCE_DIR}/third_party/wavpack/wavpack.c PROPERTIES COMPILE_OPTIONS -O3)
 target_link_libraries(echo_device_logic
     PUBLIC echo_wma echo_demac echo_core echo_hal echo_codec echo_libmad echo_faad echo_tremor echo_opus
     PRIVATE echo_options

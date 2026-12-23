@@ -268,7 +268,8 @@ elseif(ECHO_BOARD STREQUAL "echo")
                     OR case_name STREQUAL "test_the_key_wait_comparison_catches_a_wait_that_ends_late")
                 player_add_image_test("${echo_image_tests}" ${test_name} 100 900 ${case_name})
                 set_property(TEST ${test_name} APPEND PROPERTY LABELS harness)
-            elseif(case_name STREQUAL "test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"
+            elseif(case_name STREQUAL "test_wavpack_player_runs_both_arm_cores_and_resumes_at_the_saved_sample"
+                    OR case_name STREQUAL "test_normal_boot_reaches_the_home_screen_using_only_the_user_volume"
                     OR case_name STREQUAL "test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2")
                 player_add_image_test("${echo_image_tests}" ${test_name} 100 900 ${case_name})
             else()
@@ -323,5 +324,14 @@ elseif(ECHO_BOARD STREQUAL "echo")
     player_add_decoder_test(dsd dsd_stream_tool 600)
     player_add_decoder_test(wma wma_decode_tool 600 --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/wma)
     player_add_decoder_test(ape ape_stream_tool 600 --fixtures ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ape)
+    player_emulator_timeout(wavpack_timeout 300)
+    add_test(NAME core1_wavpack_decodes_in_emulator
+        COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
+            ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_core1_wavpack.py
+            ${PROJECT_SOURCE_DIR}/build/device/platform/device/core1_ape.bin
+    )
+    set_tests_properties(core1_wavpack_decodes_in_emulator PROPERTIES
+        FIXTURES_REQUIRED device_image LABELS "player_image;core1" TIMEOUT ${wavpack_timeout}
+    )
     player_add_decoder_test(m4a m4a_stream_tool 300)
 endif()

@@ -28,6 +28,10 @@ Gnarlyr is made by doublesharp and licensed under GPL-3.0-or-later (`LICENSE`). 
 
 Snowsky and FiiO are trademarks of their owners, and ECHO and ECHO MINI are their product names. Fosi Audio and DAP Neo are trademarks of their owners. Gnarlyr is not made, endorsed or supported by FiiO or Fosi Audio.
 
+## WavPack
+
+The core 1 integer decoder adapts David Bryant's WavPack under BSD-3-Clause. The [source revision and local changes](third_party/wavpack/README.md) and [license](third_party/wavpack/LICENSE) accompany the decoder.
+
 ## Monkey's Audio
 
 The core-1 APE decoder uses Dave Chapman's Rockbox libdemac, including Michael Schindler's range decoder, under GPL-2.0-or-later. Pinned source, local changes and complete terms are in `third_party/demac`.

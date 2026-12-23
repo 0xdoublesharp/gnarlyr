@@ -58,6 +58,11 @@ def id3v1_tag(title, artist, album, year, track, genre):
 FULL = {"title": "Svefn-g-englar ✓", "artist": "Sigur Rós", "album_artist": "Sigur Rós & Friends",
         "album": "Ágætis byrjun", "genre": "Post-Rock", "year": 1999, "disc": 1, "number": 4}
 
+def wavpack_block(total, index=0, samples=1, rate_kind=9, metadata=b""):
+    return struct.pack("<4sIHBBIIIII", b"wvpk", 24 + len(metadata), 0x410, 0, 0, total, index,
+                       samples, rate_kind << 23 | 1, 0) + metadata
+
+
 EXPECTED = {
     "tagged.flac": dict(FULL, duration_ms=1000),
     "tagged.ogg": dict(FULL, duration_ms=1001),
@@ -68,6 +73,7 @@ EXPECTED = {
     "tagged.wav": dict(FULL, duration_ms=1000),
     "tagged.wma": dict(FULL, duration_ms=1000),
     "tagged.ape": dict(FULL, duration_ms=3442),
+    "tagged.wv": dict(FULL, duration_ms=1000),
     "tagged.dsf": dict(FULL, duration_ms=100),
     "tagged.dff": dict(FULL, duration_ms=100),
     "id3v1_no_xing.mp3": {"title": "Old Song", "artist": "Old Artist", "album_artist": "Old Artist",
@@ -81,7 +87,7 @@ EXPECTED = {
 
 class TrackTagsTest(unittest.TestCase):
     def test_every_stock_format_is_listed(self):
-        for suffix in (".flac", ".ogg", ".mp3", ".m4a", ".wav", ".wma", ".ape", ".dsf", ".dff"):
+        for suffix in (".flac", ".ogg", ".mp3", ".m4a", ".wav", ".wma", ".ape", ".wv", ".dsf", ".dff"):
             self.assertIn(suffix, library_index.AUDIO_SUFFIXES)
 
     def test_each_format_reads_its_tags_and_duration(self):
@@ -128,6 +134,24 @@ class TrackTagsTest(unittest.TestCase):
             extended.write_bytes(minimal_ape(64, 3, 73728, 30000, 44100))
             track = library_index.read_track(root, extended)
             self.assertEqual(4024, track.duration_ms)
+
+
+    def test_wavpack_custom_rates_missing_totals_and_id3v2_prefixes(self):
+        custom = bytes([0x02, 1, 0, 0, 0x67, 2, 0x10, 0xB1, 0x02, 0])
+        cases = {
+            "custom.wv": (wavpack_block(352800, rate_kind=15, metadata=custom), "custom", 2000),
+            "counted.wv": (b"".join(wavpack_block(0xFFFFFFFF, index * 44100, 44100)
+                                    for index in range(3)), "counted", 3000),
+            "prefixed.wv": (id3v2_text_tag("TIT2", "From ID3") + wavpack_block(88200),
+                            "From ID3", 2000),
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for name, (data, title, duration) in cases.items():
+                with self.subTest(name=name):
+                    (root / name).write_bytes(data)
+                    track = library_index.read_track(root, root / name)
+                    self.assertEqual((title, duration), (track.title, track.duration_ms))
 
 
 if __name__ == "__main__":

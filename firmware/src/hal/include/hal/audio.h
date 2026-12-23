@@ -88,7 +88,8 @@ typedef enum HalAudioCodec {
     HAL_AUDIO_CODEC_AIFF,
     HAL_AUDIO_CODEC_APE,
     HAL_AUDIO_CODEC_WMA,
-    HAL_AUDIO_CODEC_QOA
+    HAL_AUDIO_CODEC_QOA,
+    HAL_AUDIO_CODEC_WAVPACK
 } HalAudioCodec;
 
 typedef struct HalAudioFormat {

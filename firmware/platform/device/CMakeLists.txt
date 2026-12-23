@@ -154,7 +154,7 @@ echo_add_core1_codec(dsd
 )
 target_compile_definitions(echo_core1_dsd PRIVATE CORE1_TICK_HANDLER=core1_dsd_tick)
 echo_add_core1_codec(ape
-    SOURCES core1/ape_main.c
+    SOURCES core1/ape_main.c logic/wavpack_header.c
     LINKER_SCRIPT core1_ape.ld
     LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_APE_BINARY
@@ -954,6 +954,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
         target_compile_definitions(${module_target}_objects PRIVATE
             core1_open_dsd=audio_dsd_open
+            core1_open_wavpack=audio_dsd_open_wavpack
             dsd_stream_read=audio_dsd_read
         )
     endif()

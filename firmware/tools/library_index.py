@@ -36,10 +36,12 @@ PINYIN_FILE_SIZE = len(PINYIN_MAGIC) + (PINYIN_END - PINYIN_FIRST) * PINYIN_BYTE
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
 UNKNOWN_GENRE = "Unknown Genre"
-AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa"}
+AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa", ".wv"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 CUE_SUFFIX = ".cue"
-CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3", ".ape"}
+APE_TAGGED_SUFFIXES = {".ape", ".wv"}
+WAVPACK_RATES = (6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000)
+CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3", ".ape", ".wv"}
 PATH_SEPARATOR = re.compile(r"[\\/]")
 URL_MARKER = "://"
 SPOKEN_FOLDERS = {b"audiobooks", b"audiobook", b"podcasts", b"podcast"}
@@ -476,6 +478,53 @@ def ape_duration_at(handle, mac_offset, size):
     return 0.0
 
 
+def wavpack_block(handle, offset, size):
+    header = read_handle_at(handle, offset, 32) if offset + 32 <= size else b""
+    if len(header) != 32 or header[:4] != b"wvpk":
+        return None
+    length = struct.unpack_from("<I", header, 4)[0]
+    if not 24 <= length <= 1 << 24:
+        return None
+    return header, offset + 8 + length
+
+
+def wavpack_custom_rate(handle, offset, end, size):
+    for _ in range(32):
+        if offset >= end or offset + 2 > size:
+            return 0
+        head = read_handle_at(handle, offset, 4)
+        header_bytes = 4 if head[0] & 0x80 else 2
+        if len(head) < header_bytes:
+            return 0
+        length = 2 * int.from_bytes(head[1:header_bytes], "little")
+        if head[0] & 0x3F == 0x27:
+            used = length - (1 if head[0] & 0x40 else 0)
+            data = read_handle_at(handle, offset + header_bytes, used) if used in (3, 4) else b""
+            return int.from_bytes(data, "little") if len(data) == used else 0
+        offset += header_bytes + length
+    return 0
+
+
+def wavpack_duration_at(handle, offset, size):
+    block = wavpack_block(handle, offset, size)
+    if block is None:
+        return None
+    header, following = block
+    total, flags = struct.unpack_from("<I8xI", header, 12)
+    kind = flags >> 23 & 0xF
+    rate = (WAVPACK_RATES[kind] if kind < len(WAVPACK_RATES)
+            else wavpack_custom_rate(handle, offset + 32, following, size))
+    if total == 0xFFFFFFFF:
+        total = 0
+        for _ in range(1 << 16):
+            block = wavpack_block(handle, offset, size)
+            if block is None:
+                break
+            header, offset = block
+            total = max(total, sum(struct.unpack_from("<II", header, 16)))
+    return total / rate if rate else 0.0
+
+
 def parse_apev2_blob(blob):
     from mutagen.apev2 import APEv2, error
     if not blob:
@@ -499,11 +548,12 @@ def parse_id3_blob(blob, *, load_v1=False):
 def ape_tag_objects(handle, *, include_v1=True):
     size = handle.seek(0, 2)
     id3_spans, id3_end = id3v2_prefix_spans(handle, size)
-    leading_ape = leading_ape_span(handle, id3_end, size)
-    mac_offset = leading_ape[1] if leading_ape is not None else id3_end
-    duration = ape_duration_at(handle, mac_offset, size)
+    duration = wavpack_duration_at(handle, id3_end, size)
+    leading_ape = leading_ape_span(handle, id3_end, size) if duration is None else None
     if duration is None:
-        raise ValueError("not a Monkey's Audio file")
+        duration = ape_duration_at(handle, leading_ape[1] if leading_ape else id3_end, size)
+    if duration is None:
+        raise ValueError("not a Monkey's Audio or WavPack file")
     tag_sets = []
     trailing = parse_apev2_blob(trailing_ape_blob(handle, size))
     if trailing is not None:
@@ -544,7 +594,7 @@ def read_track(root, path, table=None):
         return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
-    if path.suffix.lower() == ".ape":
+    if path.suffix.lower() in APE_TAGGED_SUFFIXES:
         with open_skimming(path) as handle:
             duration, tag_sets = ape_tag_objects(handle)
         return track_from_tags(relative_path, merge_tag_objects(tag_sets, table), duration)

@@ -71,7 +71,7 @@ enum {
 };
 
 static const char *const KNOWN_WORDS[] = {
-    "kHz", "kbps", "mV", "MHz", "dB", "Hz", "ms", "FLAC", "MP3", "WAV", "AAC", "ALAC",
+    "kHz", "kbps", "mV", "MHz", "dB", "Hz", "ms", "FLAC", "MP3", "WAV", "AAC", "ALAC", "WavPack",
 };
 
 static const char *const ABOUT_WORDS[] = {

@@ -232,7 +232,7 @@ class FormatPictureTest(unittest.TestCase):
 
     def test_art_inside_mp4_ape_and_wma_files_is_found_as_a_front_cover(self):
         from tag_fixture import cover_jpeg
-        for name in ("aac.m4a", "alac.m4a", "tagged.ape", "tagged.wma"):
+        for name in ("aac.m4a", "alac.m4a", "tagged.ape", "tagged.wv", "tagged.wma"):
             with self.subTest(name=name):
                 pictures = cover_export.embedded_pictures(self.TAGS / name)
                 self.assertEqual([(cover_export.FRONT_COVER, cover_jpeg())], pictures)

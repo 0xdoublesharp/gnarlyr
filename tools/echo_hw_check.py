@@ -136,7 +136,7 @@ PLAYBOOK_NAMES = ("storage", "codecs", "settings", "ui", "playback", "rescan", "
 
 AUDIO_EXTENSIONS = {
     ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".aiff", ".aif",
-    ".wma", ".ape", ".dsf", ".dff", ".qoa",
+    ".wma", ".ape", ".dsf", ".dff", ".qoa", ".wv",
 }
 
 SETTINGS_LABELS = {
