@@ -37,7 +37,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def assert_modules_swapped(self, machine, calls):
         loads = [call["module"] for call in calls if call["loaded"]]
-        playing, _ = self.module(machine, "playing")
+        playing, _ = self.module(machine, "playing" if self.board.has_wheel else "tape")
         views, _ = self.module(machine, "views")
         self.assertIn(views, loads)
         self.assertIn(playing, loads[loads.index(views):])
