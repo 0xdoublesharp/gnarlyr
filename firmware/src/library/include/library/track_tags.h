@@ -19,6 +19,7 @@ typedef enum TagFormat {
     TAG_FORMAT_WAV,
     TAG_FORMAT_WMA,
     TAG_FORMAT_APE,
+    TAG_FORMAT_WAVPACK,
     TAG_FORMAT_DSF,
     TAG_FORMAT_DFF,
     TAG_FORMAT_AIFF,

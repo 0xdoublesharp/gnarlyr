@@ -208,7 +208,7 @@ static uint32_t leading_ape_end(const TagReader *reader, uint32_t offset, uint32
     return end;
 }
 
-static void read_id3_prefix(TagReader *reader, uint32_t id3_end)
+void tags_read_id3_prefix(TagReader *reader, uint32_t id3_end)
 {
     uint32_t tag_size = 0;
     for (uint32_t at = 0; at < id3_end && tags_read_id3v2(reader, at, &tag_size) && tag_size > 0 &&
@@ -234,7 +234,7 @@ bool tags_read_ape(TagReader *reader)
         read_items(reader, id3_end + FOOTER_SIZE, ape_items_end, ape_count);
     }
     if (id3_end > 0) {
-        read_id3_prefix(reader, id3_end);
+        tags_read_id3_prefix(reader, id3_end);
     }
     tags_read_id3v1(reader);
     return true;

@@ -48,6 +48,7 @@ add_library(echo_library_scan STATIC
     sort_fold_table.c
     sort_key.c
     tags_ape.c
+    tags_wavpack.c
     tags_asf.c
     tags_genres.c
     tags_id3.c
@@ -108,6 +109,7 @@ if(CMAKE_CROSSCOMPILING)
         sort_key.c
         tag_duration.c
         tags_ape.c
+        tags_wavpack.c
         tags_asf.c
         tags_genres.c
         tags_id3.c

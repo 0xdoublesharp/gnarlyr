@@ -194,8 +194,8 @@ static void scanning_the_tag_fixtures_matches_the_pc_indexer(void)
     Progress progress = {.calls = 0};
     ScanStats stats;
     CHECK_EQUAL(SCAN_OK, scan_folder(ECHO_FIXTURE_DIR "/tags", &output, &progress, &stats));
-    CHECK_EQUAL(14u, stats.tracks);
-    CHECK_EQUAL(14u, progress.last_tracks);
+    CHECK_EQUAL(15u, stats.tracks);
+    CHECK_EQUAL(15u, progress.last_tracks);
     CHECK(progress.calls >= 14);
     uint32_t expected_size = 0;
     uint8_t *expected = read_fixture("tags_library.db", &expected_size);
@@ -519,7 +519,7 @@ static bool tree_next_entry(void *context, ScanEntry *entry)
     entry->modified =
         1 + (tree.edited != NULL && strcmp(next->name, tree.edited) == 0 ? tree.edit_stamp : 0);
     bool tagged = strstr(next->name, ".opus") != NULL || strstr(next->name, ".m4b") != NULL ||
-                  strstr(next->name, ".ape") != NULL;
+                  strstr(next->name, ".ape") != NULL || strstr(next->name, ".wv") != NULL;
     entry->size = tagged ? tree.tagged_size : sizeof tree.blob;
     entry->cluster = 2;
     snprintf(entry->name, sizeof entry->name, "%s", next->name);
@@ -616,7 +616,7 @@ static bool tree_open_file(void *context, const char *path, ByteSource *source, 
     size_t length = strlen(path);
     bool cue = length > 4 && strcmp(path + length - 4, ".cue") == 0;
     if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL ||
-        strstr(tree.file_name, ".ape") != NULL) {
+        strstr(tree.file_name, ".ape") != NULL || strstr(tree.file_name, ".wv") != NULL) {
         *source = (ByteSource){tree_read_tagged, NULL};
         *size = tree.tagged_size;
         return true;
@@ -1585,6 +1585,33 @@ static void an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback(v
     free(ape);
 }
 
+static void a_wavpack_cue_sheet_splits_its_tracks(void)
+{
+    static const char CUE[] =
+        "TITLE \"WavPack Record\"\r\nFILE \"album.wav\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Part A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Part B\"\r\n    INDEX 01 00:00:30\r\n";
+    uint32_t size = 0;
+    uint8_t *audio = read_fixture("tags/tagged.wv", &size);
+    static Output output;
+    ScanStats stats;
+    CueCheck check;
+    start_tree();
+    tree.tagged_media = audio;
+    tree.tagged_size = size;
+    tree.cue_text = CUE;
+    tree_add("/Music/album.wv");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.wv", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(400u, check.starts[1]);
+    CHECK_EQUAL(600u, check.durations[1]);
+    CHECK(strcmp(check.titles[1], "Part B") == 0);
+    free(audio);
+}
+
 static void a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio(void)
 {
     static Output output;
@@ -1814,6 +1841,7 @@ int main(int argc, char **argv)
         TEST_CASE(scanning_m4a_files_matches_the_pc_indexer),
         TEST_CASE(indexing_m4b_chapters_matches_the_device_scanner),
         TEST_CASE(an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback),
+        TEST_CASE(a_wavpack_cue_sheet_splits_its_tracks),
         TEST_CASE(a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio),
         TEST_CASE(a_favorites_file_in_the_music_root_resolves_each_cue_part),
         TEST_CASE(a_padded_favorites_file_without_directives_resolves_to_the_last_part),

@@ -124,7 +124,7 @@ Use **Music → Search** to find songs by metadata or path, and combine sorting,
 
 ## CUE sheets
 
-Place a single-file `.cue` sheet beside a matching FLAC, WAV, MP3, or APE album image to split it into individual gapless tracks:
+Place a single-file `.cue` sheet beside a matching FLAC, WAV, MP3, APE, or WavPack album image to split it into individual gapless tracks:
 
 ```text
 Depeche Mode/Violator/
@@ -132,7 +132,7 @@ Depeche Mode/Violator/
   Violator.cue            track list
 ```
 
-- Matches the `FILE` entry (case-insensitive) or falls back to a FLAC, WAV, MP3, or APE file sharing the sheet's basename. Multi-file CUE sheets are ignored.
+- Matches the `FILE` entry (case-insensitive) or falls back to a FLAC, WAV, MP3, APE, or WavPack file sharing the sheet's basename. Multi-file CUE sheets are ignored.
 - Reads `TITLE`, `PERFORMER`, `REM GENRE`, and `REM DATE` (UTF-8 or Windows-1252), falling back to audio tags and folder names.
 - Splits at `INDEX 01` (pregap `INDEX 00` stays with the preceding track). Progress, seeking, resume, Up Next, shuffle, favorites, and bookmarks operate per CUE track.
 - **Music → Folders** shows both the `.cue` (opens individual tracks) and the raw audio file (plays from track 1). Rescan or rerun `echo-sync` after adding or editing a sheet.

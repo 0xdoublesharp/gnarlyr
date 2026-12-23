@@ -192,7 +192,7 @@ def tag_pictures(tags):
 def embedded_pictures(path):
     from mutagen import File, MutagenError
     path = Path(path)
-    if path.suffix.lower() == ".ape":
+    if path.suffix.lower() in library_index.APE_TAGGED_SUFFIXES:
         try:
             with path.open("rb") as handle:
                 _, tag_sets = library_index.ape_tag_objects(handle, include_v1=False)

@@ -22,7 +22,7 @@ Flip through album covers, reorder Up Next, build Mixtapes, and tune your headph
 
 ## What you can do
 
-- Browse by Cover Flow, artist, album artist, genre, folder, playlist, or favorite, play individual CUE tracks (FLAC, WAV, MP3, and APE), and read `.lrc` or embedded synced lyrics.
+- Browse by Cover Flow, artist, album artist, genre, folder, playlist, or favorite, play individual CUE tracks (FLAC, WAV, MP3, APE, and WavPack), and read `.lrc` or embedded synced lyrics.
 - Reorder Up Next, save Mixtapes, shuffle by song or album, and resume right where you left off.
 - Keep your place in podcasts and audiobooks with chapter jumps and spoken-word speed controls.
 - Shape the sound with graphic or parametric EQ, ReplayGain, clipping prevention, crossfeed, and headphone profiles.

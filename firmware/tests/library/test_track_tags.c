@@ -31,6 +31,7 @@ static const Expected TAGGED[] = {
     {"tagged.wav", TAG_FORMAT_WAV, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.wma", TAG_FORMAT_WMA, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.ape", TAG_FORMAT_APE, "Post-Rock", 3442, TAG_PICTURE_RAW},
+    {"tagged.wv", TAG_FORMAT_WAVPACK, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.dsf", TAG_FORMAT_DSF, "Post-Rock", 100, TAG_PICTURE_RAW},
     {"tagged.dff", TAG_FORMAT_DFF, "Post-Rock", 100, TAG_PICTURE_RAW},
 };
@@ -190,7 +191,7 @@ static void a_truncated_file_fails_cleanly(void)
 static const char *const ALL_FIXTURES[] = {
     "tagged.flac",       "tagged.ogg", "tagged.opus", "id3v24.mp3",    "id3v23_vbr.mp3",
     "id3v1_no_xing.mp3", "aac.m4a",    "alac.m4a",    "tagged.wav",    "tagged.wma",
-    "tagged.ape",        "tagged.dsf", "tagged.dff",  "untagged.flac",
+    "tagged.ape",        "tagged.dsf", "tagged.dff",  "untagged.flac", "tagged.wv",
 };
 
 static void damaged_files_never_read_outside_the_file(void)
@@ -648,7 +649,7 @@ static void metadata_read_failures_leave_terminated_fields_and_bounded_pictures(
 {
     static const char *const names[] = {
         "id3v24.mp3", "tagged.wma", "tagged.flac", "tagged.ogg", "aac.m4a",
-        "tagged.wav", "tagged.ape", "tagged.dsf",  "tagged.dff",
+        "tagged.wav", "tagged.ape", "tagged.dsf",  "tagged.dff", "tagged.wv",
     };
     for (size_t format = 0; format < sizeof names / sizeof names[0]; format++) {
         Fixture fixture;
@@ -2571,6 +2572,99 @@ static void ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback(void)
     CHECK_EQUAL(0, strcmp("Stacked Artist", tags.text[TAG_ARTIST]));
 }
 
+typedef struct WavpackBlock {
+    uint32_t total;
+    uint32_t index;
+    uint32_t samples;
+    uint32_t rate_kind;
+} WavpackBlock;
+
+static uint32_t build_wavpack_block(uint8_t *out, WavpackBlock block, const uint8_t *metadata,
+                                    uint32_t metadata_bytes)
+{
+    memset(out, 0, 32);
+    memcpy(out, "wvpk", 4);
+    asf_put_le(out + 4, 24 + metadata_bytes, 4);
+    asf_put_le(out + 8, 0x410, 2);
+    asf_put_le(out + 12, block.total, 4);
+    asf_put_le(out + 16, block.index, 4);
+    asf_put_le(out + 20, block.samples, 4);
+    asf_put_le(out + 24, block.rate_kind << 23 | 1, 4);
+    if (metadata_bytes > 0) {
+        memcpy(out + 32, metadata, metadata_bytes);
+    }
+    return 32 + metadata_bytes;
+}
+
+static bool read_wavpack(uint8_t *bytes, uint32_t size, TrackTags *tags)
+{
+    MemorySource memory = {.bytes = bytes, .size = size};
+    return track_tags_read(memory_source(&memory), size, TAG_FORMAT_WAVPACK, tags);
+}
+
+static void wavpack_durations_cover_every_listed_and_custom_rate(void)
+{
+    static const uint32_t rates[] = {6000,  8000,  9600,  11025, 12000, 16000, 22050, 24000,
+                                     32000, 44100, 48000, 64000, 88200, 96000, 192000};
+    static const uint8_t custom[] = {0x02, 1, 0, 0, 0x67, 2, 0x10, 0xB1, 0x02, 0};
+    static const uint8_t large[] = {0x82, 1, 0, 0, 1, 2, 0x27, 2, 0x10, 0xB1, 0x02, 0};
+    uint8_t bytes[64];
+    TrackTags tags;
+    for (uint32_t kind = 0; kind < 15; kind++) {
+        WavpackBlock block = {.total = rates[kind] * 3, .samples = 1, .rate_kind = kind};
+        CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, NULL, 0), &tags));
+        CHECK_EQUAL(3000u, tags.duration_ms);
+    }
+    WavpackBlock block = {.total = 176400 * 2, .samples = 1, .rate_kind = 15};
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, custom, sizeof custom), &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, large, sizeof large), &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, custom, 4), &tags));
+    CHECK_EQUAL(0u, tags.duration_ms);
+}
+
+static void wavpack_without_a_total_counts_its_blocks(void)
+{
+    uint8_t bytes[128];
+    uint32_t size = 0;
+    TrackTags tags;
+    for (uint32_t index = 0; index < 3; index++) {
+        WavpackBlock block = {
+            .total = 0xFFFFFFFF, .index = index * 44100, .samples = 44100, .rate_kind = 9};
+        size += build_wavpack_block(bytes + size, block, NULL, 0);
+    }
+    CHECK(read_wavpack(bytes, size, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+    asf_put_le(bytes + 36, 0xFFFFFFF8, 4);
+    CHECK(read_wavpack(bytes, size, &tags));
+    CHECK_EQUAL(1000u, tags.duration_ms);
+    asf_put_le(bytes + 4, 0xFFFFFFF8, 4);
+    CHECK(!read_wavpack(bytes, size, &tags));
+}
+
+static void wavpack_with_an_id3v2_prefix_keeps_apev2_first(void)
+{
+    Fixture wavpack;
+    CHECK(load(&wavpack, "tagged.wv"));
+    uint8_t prefix[256];
+    uint32_t first = build_id3_text_tag(prefix, "TIT2", "From ID3", false);
+    uint8_t *joined = malloc(first + wavpack.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, first);
+    memcpy(joined + first, wavpack.bytes, wavpack.size);
+    TrackTags tags;
+    CHECK(read_wavpack(joined, first + wavpack.size, &tags));
+    CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
+    CHECK_EQUAL(1000u, tags.duration_ms);
+    WavpackBlock block = {.total = 88200, .samples = 1, .rate_kind = 9};
+    CHECK(read_wavpack(prefix, first + build_wavpack_block(prefix + first, block, NULL, 0), &tags));
+    CHECK_EQUAL(0, strcmp("From ID3", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    free(joined);
+    free(wavpack.bytes);
+}
+
 static void ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration(void)
 {
     for (uint32_t with_footer = 0; with_footer < 2; with_footer++) {
@@ -2605,6 +2699,9 @@ int main(void)
         TEST_CASE(ape_extended_descriptor_computes_exact_duration),
         TEST_CASE(ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback),
         TEST_CASE(ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration),
+        TEST_CASE(wavpack_durations_cover_every_listed_and_custom_rate),
+        TEST_CASE(wavpack_without_a_total_counts_its_blocks),
+        TEST_CASE(wavpack_with_an_id3v2_prefix_keeps_apev2_first),
         TEST_CASE(fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations),
         TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_duration),
         TEST_CASE(oversized_wav_data_chunks_clamp_duration_to_file_size),

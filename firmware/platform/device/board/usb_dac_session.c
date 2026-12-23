@@ -1515,6 +1515,7 @@ static void serve(void)
         step_meter(now);
         if (!display.format_pending) {
             step_look(now);
+            serve_text_usb();
             refresh(now, &refreshed);
         }
     }

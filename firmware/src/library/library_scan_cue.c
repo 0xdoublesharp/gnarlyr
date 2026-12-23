@@ -11,7 +11,7 @@ enum {
     SMALL_MAX = 255
 };
 
-static const char *const AUDIO_SUFFIXES[] = {".flac", ".wav", ".mp3", ".ape"};
+static const char *const AUDIO_SUFFIXES[] = {".flac", ".wav", ".mp3", ".ape", ".wv"};
 
 static char fold(char character)
 {
