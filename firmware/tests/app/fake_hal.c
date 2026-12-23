@@ -283,10 +283,15 @@ int fake_hal_card_formats(void)
     return card_format_calls;
 }
 
+bool hal_storage_usb_busy(void)
+{
+    return fake.usb_connect_pending || fake.usb_sense.session || fake.usb_sense.connecting;
+}
+
 HalCardInfo hal_card_info(void)
 {
     HalCardInfo info = card_info;
-    info.usb_busy |= fake.usb_sense.session || fake.usb_sense.connecting;
+    info.usb_busy |= hal_storage_usb_busy();
     return info;
 }
 

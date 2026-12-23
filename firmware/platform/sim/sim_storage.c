@@ -469,6 +469,11 @@ bool hal_file_remove(const char *path)
            remove(resolved) == 0;
 }
 
+bool hal_storage_usb_busy(void)
+{
+    return false;
+}
+
 HalCardInfo hal_card_info(void)
 {
     return (HalCardInfo){0};

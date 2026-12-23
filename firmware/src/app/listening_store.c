@@ -39,6 +39,7 @@ void listening_store_attach(ListeningStore *store, const Library *library, Store
 
 void listening_store_detach(ListeningStore *store)
 {
+    store->log.file = (StoreFile){0};
     store->waiting = false;
     store->deferred = false;
     store->failed = false;

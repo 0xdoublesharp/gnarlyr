@@ -207,7 +207,9 @@ void listening_screen_cancel_export(const ListeningScreen *screen)
 {
     if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
         work->export_stage == EXPORT_WRITE) {
-        (void)hal_file_remove(LISTENING_EXPORT_PATH);
+        if (!hal_storage_usb_busy()) {
+            (void)hal_file_remove(LISTENING_EXPORT_PATH);
+        }
         work->export_stage = EXPORT_FAILED;
     }
 }
@@ -221,6 +223,10 @@ static void notify(const ListeningScreen *screen, StringId message)
 
 static bool clear_allowed(const ListeningScreen *screen)
 {
+    if (hal_storage_usb_busy()) {
+        notify(screen, STR_HISTORY_UNAVAILABLE);
+        return false;
+    }
     if (scanning != NULL && *scanning) {
         notify(screen, STR_SCANNING);
         return false;
@@ -543,7 +549,7 @@ static void update(void *context, uint32_t now_ms)
     } else if (screen->mode == MODE_TOP && !work->named &&
                listening_top_step(&work->top) == STORE_DONE) {
         name_top(screen);
-    } else if (screen->mode == MODE_EXPORT) {
+    } else if (screen->mode == MODE_EXPORT && !hal_storage_usb_busy()) {
         update_export(screen);
         if (screen->clearing_export &&
             (work->export_stage == EXPORT_DONE || work->export_stage == EXPORT_EMPTY)) {

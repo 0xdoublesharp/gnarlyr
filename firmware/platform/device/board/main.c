@@ -19,6 +19,7 @@
 #include "hal/clock.h"
 #include "hal/display.h"
 #include "hal/power.h"
+#include "hal/storage.h"
 #include "hal/system.h"
 #include "overlay.h"
 #include "sd.h"
@@ -58,6 +59,11 @@ bool board_usb_listening(void)
 bool hal_system_usb_connect_pending(void)
 {
     return board_usb_listening() || usb_session_connect_requested();
+}
+
+bool hal_storage_usb_busy(void)
+{
+    return hal_system_usb_connect_pending() || usb_session_shared()->reconnect.in_session;
 }
 
 static void raise_clock_for_usb(void)

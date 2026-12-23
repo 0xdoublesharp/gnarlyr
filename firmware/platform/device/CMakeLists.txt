@@ -276,6 +276,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_clock_microseconds
     fat_open_directory
     hal_file_volume
+    hal_storage_usb_busy
     drive_path_internal
     hal_file_combined
     MUSIC_CHECK_PATH

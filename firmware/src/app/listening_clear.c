@@ -6,6 +6,9 @@
 
 StoreResult listening_store_clear(ListeningStore *store)
 {
+    if (hal_storage_usb_busy() || store->log.file.write == NULL) {
+        return STORE_FAILED;
+    }
     StoreResult result = listening_log_clear(&store->log);
     if (result == STORE_DONE || result == STORE_UNCERTAIN) {
         store->active = (ListeningPlay){0};

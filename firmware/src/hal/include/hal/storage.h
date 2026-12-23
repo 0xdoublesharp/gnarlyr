@@ -90,6 +90,7 @@ typedef struct HalCardInfo {
 
 typedef bool (*HalCardProgress)(void *context, uint32_t done, uint32_t total);
 
+bool hal_storage_usb_busy(void);
 HalCardInfo hal_card_info(void);
 bool hal_card_needs_format(void);
 bool hal_card_eject(bool eject);
