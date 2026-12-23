@@ -642,13 +642,14 @@ set_source_files_properties(
     board/usb_dac_session.c
     board/usb_dac_stage.c
     board/usb_port.c
-    board/usb_session.c
     board/volume_space_call.c
     logic/fat_delete.c
     logic/rtc_registers.c
     logic/slot_copy.c
     logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
+set_source_files_properties(board/usb_session.c PROPERTIES COMPILE_OPTIONS
+    "-Os;-flto;-ffat-lto-objects;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
 set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
@@ -658,7 +659,7 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
     ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
     PROPERTIES COMPILE_OPTIONS
-        "-Os;-flto;-ffat-lto-objects;-fno-schedule-insns2;-fno-move-loop-invariants;-fno-inline-small-functions")
+        "-Os;-flto;-ffat-lto-objects;-fno-schedule-insns2;-fno-move-loop-invariants;-fno-inline-small-functions;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
 if(NOT ECHO_RELEASE)
     target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c)
     set_source_files_properties(
