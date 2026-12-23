@@ -48,7 +48,7 @@ typedef struct Player {
 static Player direct;
 static Player piped;
 static EqPipeControl control;
-static uint32_t pipe_ring[2 * EQ_PIPE_FRAMES];
+static uint32_t pipe_ring[EQ_PIPE_RING_WORDS];
 static Core1 core1;
 static uint32_t now_ms;
 static uint32_t asked;
@@ -89,8 +89,18 @@ static bool stalled(void)
     return core1 == CORE1_HANGS || (core1 == CORE1_STALLS && worked >= stall_after);
 }
 
+static void leave_half_a_block(void)
+{
+    for (uint32_t frame = control.done; frame != control.written; frame++) {
+        pipe_ring[EQ_PIPE_OUTPUT_WORDS + 2 * (frame % EQ_PIPE_FRAMES)] = 0x7FFFFF00u;
+    }
+}
+
 static void work(void)
 {
+    if (running && core1 == CORE1_STALLS && stalled()) {
+        leave_half_a_block();
+    }
     if (running && !stalled()) {
         uint32_t done = control.done;
         eq_pipe_work(&control, pipe_ring);

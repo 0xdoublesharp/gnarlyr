@@ -478,7 +478,7 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: rig.audio.rate == 32000 and rig.audio.running,
             until_ms=machine.milliseconds() + 2000))
         self.assertIsNotNone(rig.first_audio_after(third))
-        self.assertTrue(vorbis.loaded(machine))
+        self.assertTrue(dsp.loaded(machine))
         self.assert_healthy(rig.session)
 
     def test_vorbis_player_opens_at_a_saved_position_and_pauses_without_reconfiguration(self):

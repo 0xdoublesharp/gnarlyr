@@ -78,7 +78,9 @@ uint32_t eq_pipe_take(EqPipe *pipe, uint32_t *words, uint32_t frames)
 {
     uint32_t count = smaller(smaller(frames, eq_pipe_finished(pipe)), to_ring_end(pipe->taken));
     if (count > 0) {
-        memcpy(words, ring_at(pipe, pipe->taken), count * EQUALIZER_CHANNELS * sizeof *words);
+        const uint32_t *held = ring_at(pipe, pipe->taken);
+        held += pipe->loaded ? EQ_PIPE_OUTPUT_WORDS : 0;
+        memcpy(words, held, count * EQUALIZER_CHANNELS * sizeof *words);
         pipe->taken += count;
     }
     return count;

@@ -144,9 +144,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(struct.unpack_from("<4s4B24s", record),
                          (b"DSBC", 1, 1, 32, 11, mark_build.ljust(24, b"\0")))
         self.assertEqual(record[8:24], session.fat().read(f"/{folder}/continuity.bin")[8:24])
-        menu, menu_chord = (1, 1) if self.board.has_wheel else (0x1FFF, 0x001F)
+        menu, menu_chord = (1, 1) if self.board.has_wheel else (0x7FFF, 0x001F)
         expected = [(control, 0, mask) for control, mask in
-                    enumerate([0x1FFF] * 6 + [menu] * 2 + [0x001F, menu_chord, 0x0003])]
+                    enumerate([0x7FFF] * 6 + [menu] * 2 + [0x001F, menu_chord, 0x0003])]
         self.assertEqual(list(struct.iter_unpack("<BBH", record[32:76])), expected)
         self.assertEqual(struct.unpack_from("<I", record, 76)[0], lang_pack.fnv(record[:76]))
         disc_path = f"/{folder}/disc_caps.bin"

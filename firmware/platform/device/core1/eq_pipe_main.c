@@ -16,7 +16,8 @@ enum {
 };
 
 _Static_assert(sizeof(EqPipeControl) <= CORE1_SHARED_BYTES - 0x100, "the control block fits");
-_Static_assert(EQ_PIPE_FRAMES * 8 <= CORE1_STREAM_RING_BYTES, "the pipe fits its ring");
+_Static_assert(EQ_PIPE_RING_WORDS * sizeof(uint32_t) <= CORE1_STREAM_RING_BYTES,
+               "the pipe fits its ring");
 
 static bool running;
 
