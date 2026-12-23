@@ -573,25 +573,42 @@ static void write_subrect_to_display(void *context, Rect area, const Color *pixe
     app.send_us += hal_clock_microseconds() - started_us;
 }
 
-void app_render(FrameDrawer drawer, bool drawer_paints_everything)
+static void render_part(Rect area, FrameDrawer drawer, bool drawer_paints_everything)
 {
     Rect screen = app_whole_screen();
+    area = rect_intersection(screen, area);
+    if (rect_is_empty(area)) {
+        return;
+    }
+    bool whole_rows = area.x == screen.x && area.width == screen.width;
+    FrameSink sink = {.write = whole_rows ? write_to_display : write_subrect_to_display};
+    StripRenderer renderer = frame_renderer(area, drawer_paints_everything);
+    strip_renderer_render(&renderer, drawer, sink);
+}
+
+static void render_around(Rect kept, FrameDrawer drawer, bool drawer_paints_everything)
+{
+    Rect screen = app_whole_screen();
+    int right = kept.x + kept.width;
+    int bottom = kept.y + kept.height;
+    const Rect parts[] = {{0, 0, screen.width, kept.y},
+                          {0, kept.y, kept.x, kept.height},
+                          {right, kept.y, screen.width - right, kept.height},
+                          {0, bottom, screen.width, screen.height - bottom}};
+    for (size_t part = 0; part < sizeof parts / sizeof parts[0]; part++) {
+        render_part(parts[part], drawer, drawer_paints_everything);
+    }
+}
+
+void app_render(FrameDrawer drawer, bool drawer_paints_everything)
+{
     for (int band = 0; band <= MARQUEE_BAND_COUNT; band++) {
         bool full = band == MARQUEE_BAND_COUNT;
-        if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
-            Rect area = screen;
-            FrameSink sink = {.write = write_to_display, .context = NULL};
-            if (!full) {
-                area = rect_intersection(screen, app.bands[band]);
-                if (rect_is_empty(area)) {
-                    continue;
-                }
-                if (area.x > screen.x || area.width < screen.width) {
-                    sink.write = write_subrect_to_display;
-                }
-            }
-            StripRenderer renderer = frame_renderer(area, drawer_paints_everything);
-            strip_renderer_render(&renderer, drawer, sink);
+        if (full && app.around_kept) {
+            render_around(cover_tint.kept, drawer, drawer_paints_everything);
+        } else if (full ? app.band_mask == 0 : (app.band_mask >> band & 1u) != 0) {
+            render_part(full ? app_whole_screen() : app.bands[band], drawer,
+                        drawer_paints_everything);
         }
     }
     hal_display_present();
@@ -844,8 +861,11 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
             app.wanted_bands |= bands;
         }
     }
-    bool wanted = app.render_wanted || app.wanted_bands != 0;
-    bool quiet = !app.render_wanted && !urgent && app.pacer.fast_frames == 0;
+    bool around = app.around_wanted && !app.render_wanted && !urgent &&
+                  cover_tint.kept_screen == app_top_screen();
+    app.render_wanted |= app.around_wanted && !around;
+    bool wanted = app.render_wanted || around || app.wanted_bands != 0;
+    bool quiet = !app.render_wanted && !around && !urgent && app.pacer.fast_frames == 0;
     if (!frame_pacer_due(&app.pacer, now_ms, urgent || wanted) ||
         (quiet && !wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
          playback_view_rests())) {
@@ -857,14 +877,18 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     }
     app.render_urgent = false;
     app.render_wanted = false;
+    app.around_wanted = false;
     app.wanted_bands = 0;
     frame_stats_record(&app.update_stats, hal_clock_microseconds() - started_us);
     app.frame_sent = false;
-    uint8_t rendered = app_top_owned(now_ms) ? mask : 0;
+    bool owned = app_top_owned(now_ms);
+    uint8_t rendered = owned ? mask : 0;
     app.band_mask = rendered;
+    app.around_kept = owned && around;
     marquee_watch_start();
     render_frame();
     app.band_mask = 0;
+    app.around_kept = false;
     NowPlayingScreen *now_playing = &app.screens.now_playing;
     if (now_playing->scrub.active && app_top_screen() == &now_playing->screen) {
         now_playing->scrub.shown_ms = now_playing->scrub.target_ms;

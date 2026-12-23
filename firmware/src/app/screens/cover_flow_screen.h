@@ -51,6 +51,8 @@ typedef struct CoverFlowScreen {
     uint8_t title_cut;
     uint8_t room;
     bool fading;
+    bool hero_drawn;
+    uint32_t hero_look;
     Color backdrop;
     uint32_t last_ms;
     uint32_t now_ms;

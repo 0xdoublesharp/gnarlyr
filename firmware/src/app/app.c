@@ -392,7 +392,9 @@ static void update_screen(uint32_t now_ms)
     Screen *screen = app_top_screen();
     if (screen->update != NULL) {
         screen->update(screen->context, now_ms);
-        app.render_wanted |= screen->redraw;
+        bool kept = cover_tint.kept_screen == screen;
+        app.around_wanted |= screen->redraw && kept;
+        app.render_wanted |= screen->redraw && !kept;
         screen->redraw = false;
     }
 }
