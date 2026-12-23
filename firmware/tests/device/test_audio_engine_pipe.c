@@ -1,0 +1,449 @@
+#include <stdlib.h>
+#include <string.h>
+
+#include "check.h"
+#include "device/audio_engine.h"
+
+enum {
+    RING_FRAMES = 14000,
+    RING_WORDS = 2 * RING_FRAMES,
+    BLOCK = 480,
+    STEP = 768,
+    HEARD_FRAMES = 120000,
+    TRACK_FRAMES = 40000,
+    TRACK_MS = TRACK_FRAMES / 192,
+    FULL_VOLUME = 60,
+    BITS_24 = 24,
+    HIGH_RATE = 192000
+};
+
+typedef enum Core1 {
+    CORE1_QUICK,
+    CORE1_SLOW,
+    CORE1_ABSENT,
+    CORE1_HANGS
+} Core1;
+
+typedef struct Take {
+    int32_t left[BLOCK];
+    int32_t right[BLOCK];
+    uint32_t rate;
+    uint32_t seed;
+    uint32_t next;
+    int32_t peak;
+} Take;
+
+typedef struct Player {
+    AudioEngine engine;
+    Equalizer equalizer;
+    EqPipe pipe;
+    Take take;
+    uint32_t ring[RING_WORDS];
+    uint32_t heard[2 * HEARD_FRAMES];
+    uint32_t consumed;
+    uint32_t heard_frames;
+} Player;
+
+static Player direct;
+static Player piped;
+static EqPipeControl control;
+static uint32_t pipe_ring[2 * EQ_PIPE_FRAMES];
+static Core1 core1;
+static uint32_t now_ms;
+static uint32_t asked;
+static uint32_t starts;
+static uint32_t stops;
+static uint32_t worked;
+static uint32_t powering;
+static bool running;
+static int32_t peak;
+
+static EqPipeStart start_core1(void)
+{
+    if (core1 == CORE1_ABSENT) {
+        return EQ_PIPE_FAILED;
+    }
+    if (powering > 0) {
+        powering--;
+        return EQ_PIPE_WAITING;
+    }
+    if (!running) {
+        running = true;
+        starts++;
+        memset(&control, 0, sizeof control);
+    }
+    return EQ_PIPE_READY;
+}
+
+static bool stop_core1(void)
+{
+    running = false;
+    stops++;
+    return true;
+}
+
+static void work(void)
+{
+    if (running && core1 != CORE1_HANGS) {
+        uint32_t done = control.done;
+        eq_pipe_work(&control, pipe_ring);
+        worked += control.done - done;
+    }
+}
+
+static uint32_t clock_ms(void)
+{
+    asked++;
+    if (core1 == CORE1_SLOW && asked % 7 == 0) {
+        work();
+    }
+    return core1 == CORE1_HANGS ? now_ms++ : now_ms;
+}
+
+static bool open_take(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
+{
+    Take *take = context;
+    take->rate = path[0] == 'l' ? 48000 : path[0] == 'm' ? 176400 : HIGH_RATE;
+    take->seed = (uint32_t)path[1];
+    take->next = (uint32_t)((uint64_t)start_ms * take->rate / 1000);
+    take->peak = peak;
+    *track = (AudioTrackInfo){.stream = {.sample_rate = take->rate,
+                                         .channels = 2,
+                                         .bits_per_sample = BITS_24,
+                                         .max_block = BLOCK,
+                                         .total_samples = TRACK_FRAMES}};
+    return true;
+}
+
+static int32_t sample_at(const Take *take, uint32_t position, uint32_t channel)
+{
+    uint32_t value = (position / (channel == 0 ? 97u : 61u) + take->seed) * 2654435761u;
+    int32_t wave = (int32_t)(value >> 8) - 8388608;
+    return (int32_t)((int64_t)wave * take->peak >> 23);
+}
+
+static AudioFrameResult next_block(void *context, AudioFrame *frame)
+{
+    Take *take = context;
+    if (take->next >= TRACK_FRAMES) {
+        return AUDIO_FRAME_END;
+    }
+    uint32_t samples = TRACK_FRAMES - take->next < BLOCK ? TRACK_FRAMES - take->next : BLOCK;
+    for (uint32_t index = 0; index < samples; index++) {
+        take->left[index] = sample_at(take, take->next + index, 0);
+        take->right[index] = sample_at(take, take->next + index, 1);
+    }
+    *frame = (AudioFrame){.left = take->left,
+                          .right = take->right,
+                          .first_sample = take->next,
+                          .samples = samples,
+                          .bits = BITS_24};
+    take->next += samples;
+    return AUDIO_FRAME_READY;
+}
+
+static void nothing(void *context)
+{
+    (void)context;
+}
+
+static HalAudioEqualizer graphic(int bands, int8_t gain, uint32_t pre_gain)
+{
+    static const uint16_t CENTRES[] = {31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000};
+    HalAudioEqualizer curve = {.band_count = (uint8_t)bands, .pre_gain = (uint16_t)pre_gain};
+    for (int band = 0; band < bands; band++) {
+        curve.band_hz[band] = CENTRES[band];
+        curve.gain_half_db[band] = (int8_t)(band % 2 == 0 ? gain : -gain);
+    }
+    return curve;
+}
+
+static void start_player(Player *player, EqPipe *pipe)
+{
+    memset(player, 0, sizeof *player);
+    AudioSource source = {.open = open_take,
+                          .next = next_block,
+                          .release = nothing,
+                          .close = nothing,
+                          .context = &player->take};
+    audio_engine_init(&player->engine, (AudioEngineConfig){.source = source,
+                                                           .ring = player->ring,
+                                                           .ring_words = RING_WORDS,
+                                                           .equalizer = &player->equalizer});
+    player->engine.pipe = pipe;
+    audio_engine_set_volume(&player->engine, FULL_VOLUME);
+}
+
+static void start_both(Core1 behaviour, const HalAudioEqualizer *curve)
+{
+    core1 = behaviour;
+    running = false;
+    now_ms = asked = starts = stops = worked = powering = 0;
+    start_player(&direct, NULL);
+    start_player(&piped, &piped.pipe);
+    piped.pipe = (EqPipe){.control = &control,
+                          .ring = pipe_ring,
+                          .start = start_core1,
+                          .stop = stop_core1,
+                          .now_ms = clock_ms};
+    audio_engine_set_equalizer(&direct.engine, curve);
+    audio_engine_set_equalizer(&piped.engine, curve);
+}
+
+static void play_both(const char *path, uint32_t end_ms, uint32_t fade_ms)
+{
+    AudioEngineTrack track = {.path = path, .end_ms = end_ms, .token = 1, .fade_ms = fade_ms};
+    direct.consumed = piped.consumed = 0;
+    CHECK(audio_engine_play(&direct.engine, &track, 0));
+    CHECK(audio_engine_play(&piped.engine, &track, 0));
+}
+
+static void queue_both(AudioEngineTrack track)
+{
+    audio_engine_queue_next(&direct.engine, &track);
+    audio_engine_queue_next(&piped.engine, &track);
+}
+
+static void fill(Player *player)
+{
+    for (int pump = 0; pump < 200; pump++) {
+        uint32_t produced = player->engine.produced;
+        uint32_t frames = player->engine.stats.frames;
+        audio_engine_pump(&player->engine, player->consumed);
+        if (core1 == CORE1_QUICK) {
+            work();
+        }
+        if (player->engine.produced == produced && player->engine.stats.frames == frames &&
+            player->engine.piped == 0) {
+            return;
+        }
+    }
+}
+
+static void hear(Player *player, uint32_t frames)
+{
+    for (uint32_t index = 0; index < frames && player->heard_frames < HEARD_FRAMES; index++) {
+        uint32_t at = (player->consumed + index) % RING_FRAMES;
+        memcpy(&player->heard[2 * player->heard_frames], &player->ring[2 * at],
+               2 * sizeof(uint32_t));
+        player->heard_frames++;
+    }
+    player->consumed += frames;
+}
+
+static void listen(uint32_t frames)
+{
+    for (uint32_t heard = 0; heard < frames; heard += STEP) {
+        fill(&direct);
+        fill(&piped);
+        hear(&direct, STEP);
+        hear(&piped, STEP);
+        now_ms += STEP / 192;
+    }
+}
+
+static int32_t largest_difference(uint32_t from)
+{
+    int32_t largest = 0;
+    for (uint32_t index = 2 * from; index < 2 * direct.heard_frames; index++) {
+        int32_t difference =
+            ((int32_t)direct.heard[index] >> 8) - ((int32_t)piped.heard[index] >> 8);
+        largest = abs(difference) > largest ? abs(difference) : largest;
+    }
+    return largest;
+}
+
+static bool heard_something(void)
+{
+    uint32_t loud = 0;
+    for (uint32_t index = 0; index < 2 * piped.heard_frames; index++) {
+        loud += abs((int32_t)piped.heard[index] >> 8) > (1 << 12);
+    }
+    return loud > piped.heard_frames / 4;
+}
+
+static void check_same(int32_t tolerance)
+{
+    CHECK_EQUAL(direct.heard_frames, piped.heard_frames);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+    CHECK(largest_difference(0) <= tolerance);
+    CHECK(heard_something());
+}
+
+static void every_curve_sounds_the_same_through_the_pipe(void)
+{
+    static const int32_t PEAKS[] = {2000000, 8388607};
+    static const char *const PATHS[] = {"ha", "ma"};
+    for (int test = 0; test < 16; test++) {
+        HalAudioEqualizer curve =
+            graphic((test & 1) != 0 ? 5 : 10, (test & 2) != 0 ? 20 : 9, 32768);
+        peak = PEAKS[(test >> 2) & 1];
+        start_both((test & 1) != 0 ? CORE1_SLOW : CORE1_QUICK, &curve);
+        play_both(PATHS[test >> 3], 0, 0);
+        listen(TRACK_FRAMES + 2000);
+        check_same(0);
+        CHECK_EQUAL(TRACK_FRAMES, worked);
+        CHECK_EQUAL(1, starts);
+    }
+}
+
+static void joins_stay_gapless(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_SLOW, &curve);
+    play_both("ha", 0, 0);
+    listen(8000);
+    queue_both((AudioEngineTrack){.path = "hb", .token = 2});
+    listen(2 * TRACK_FRAMES);
+    check_same(0);
+    CHECK_EQUAL(2 * TRACK_FRAMES, worked);
+    CHECK_EQUAL(1, starts);
+    CHECK_EQUAL(2, audio_engine_status(&piped.engine).token);
+}
+
+static void a_track_inside_a_file_continues_through_the_pipe(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_SLOW, &curve);
+    play_both("ha", TRACK_MS / 2, 0);
+    queue_both((AudioEngineTrack){.path = "ha", .start_ms = TRACK_MS / 2, .token = 2});
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(TRACK_FRAMES, worked);
+    CHECK_EQUAL(audio_engine_status(&direct.engine).position_ms,
+                audio_engine_status(&piped.engine).position_ms);
+}
+
+static void a_curve_changes_without_a_step(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_SLOW, &curve);
+    play_both("ha", 0, 0);
+    listen(10000);
+    uint32_t from = piped.engine.produced < direct.engine.produced ? piped.engine.produced
+                                                                   : direct.engine.produced;
+    curve = graphic(10, 14, 32768);
+    CHECK(audio_engine_set_equalizer(&piped.engine, &curve));
+    CHECK_EQUAL(0, piped.engine.piped);
+    CHECK(piped.engine.produced - piped.consumed <= RING_FRAMES);
+    CHECK(piped.engine.produced >= from);
+    listen(10000);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+    CHECK_EQUAL(1, starts);
+    CHECK(worked > 20000);
+}
+
+static void switching_the_equalizer_off_leaves_core1(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_QUICK, &curve);
+    play_both("ha", 0, 0);
+    listen(10000);
+    HalAudioEqualizer flat = {0};
+    CHECK(audio_engine_set_equalizer(&piped.engine, &flat));
+    listen(10000);
+    CHECK_EQUAL(1, stops);
+    CHECK(!running);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+}
+
+static void a_fade_ends_with_the_track(void)
+{
+    HalAudioEqualizer curve = graphic(10, 6, 32768);
+    peak = 3000000;
+    start_both(CORE1_SLOW, &curve);
+    play_both("ha", 0, 0);
+    queue_both((AudioEngineTrack){.path = "hb", .token = 2, .fade_ms = 60});
+    listen(2 * TRACK_FRAMES);
+    check_same(3000000 / 16);
+    uint32_t end = 2 * (TRACK_FRAMES - 1);
+    CHECK(abs((int32_t)piped.heard[end] >> 8) < 2000);
+}
+
+static void core0_equalizes_while_core1_powers_up(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_SLOW, &curve);
+    powering = 12;
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(1, starts);
+    CHECK_EQUAL(0, stops);
+    CHECK(worked > 0 && worked < TRACK_FRAMES);
+}
+
+static void a_seek_drops_what_was_piped(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_SLOW, &curve);
+    play_both("ha", 0, 0);
+    listen(6000);
+    direct.consumed = piped.consumed = 0;
+    CHECK(audio_engine_seek(&direct.engine, 50));
+    CHECK(audio_engine_seek(&piped.engine, 50));
+    CHECK_EQUAL(0, piped.engine.piped);
+    listen(20000);
+    check_same(0);
+}
+
+static void core0_equalizes_when_core1_does_not_start(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_ABSENT, &curve);
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(0, worked);
+    CHECK(piped.pipe.failed);
+}
+
+static void core0_takes_over_when_core1_hangs(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_HANGS, &curve);
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    CHECK_EQUAL(direct.heard_frames, piped.heard_frames);
+    CHECK(piped.pipe.failed);
+    CHECK_EQUAL(1, stops);
+    CHECK(heard_something());
+    CHECK(largest_difference(30000) < 1 << 14);
+}
+
+static void a_rate_that_core0_can_equalize_does_not_use_core1(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_QUICK, &curve);
+    play_both("la", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(0, starts);
+}
+
+int main(void)
+{
+    static const TestCase cases[] = {
+        TEST_CASE(every_curve_sounds_the_same_through_the_pipe),
+        TEST_CASE(joins_stay_gapless),
+        TEST_CASE(a_track_inside_a_file_continues_through_the_pipe),
+        TEST_CASE(a_curve_changes_without_a_step),
+        TEST_CASE(switching_the_equalizer_off_leaves_core1),
+        TEST_CASE(a_fade_ends_with_the_track),
+        TEST_CASE(core0_equalizes_while_core1_powers_up),
+        TEST_CASE(a_seek_drops_what_was_piped),
+        TEST_CASE(core0_equalizes_when_core1_does_not_start),
+        TEST_CASE(core0_takes_over_when_core1_hangs),
+        TEST_CASE(a_rate_that_core0_can_equalize_does_not_use_core1),
+    };
+    return test_run_all(cases, TEST_CASE_COUNT(cases));
+}

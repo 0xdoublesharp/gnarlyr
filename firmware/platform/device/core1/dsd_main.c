@@ -3,6 +3,7 @@
 #include "core1_region.h"
 #include "device/core1_control.h"
 #include "device/dsd_stream.h"
+#include "eq_pipe.h"
 #include "idle.h"
 #include "registers.h"
 #include "usb_eq.h"
@@ -16,7 +17,7 @@ static Core1Stream stream;
 
 void core1_dsd_tick(void)
 {
-    if (!core1_usb_eq_tick()) {
+    if (!core1_usb_eq_tick() && !core1_eq_pipe_tick()) {
         core1_tick();
     }
 }
@@ -26,6 +27,9 @@ void core1_main(void)
     bool streaming = core1_ready_for_stream();
     if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_USB_EQ) {
         core1_run_usb_eq();
+    }
+    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_EQ_PIPE) {
+        core1_run_eq_pipe();
     }
     if (!streaming) {
         return;

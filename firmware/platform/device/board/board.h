@@ -5,6 +5,7 @@
 
 #include "device/battery_gauge.h"
 #include "device/board_pins.h"
+#include "device/eq_pipe.h"
 #include "hal/clock.h"
 #include "hal/system.h"
 
@@ -95,11 +96,15 @@ typedef enum Core1Program {
     CORE1_PROGRAM_APE,
     CORE1_PROGRAM_WMA,
     CORE1_PROGRAM_QOA,
-    CORE1_PROGRAM_USB_EQ
+    CORE1_PROGRAM_USB_EQ,
+    CORE1_PROGRAM_EQ_PIPE,
+    CORE1_PROGRAM_HELD
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);
 void board_core1_park(void);
+EqPipeStart board_core1_start_eq_pipe(void);
+void board_core1_hold(void);
 void board_core1_stop(void);
 bool board_core1_streaming(void);
 uint32_t board_core1_program(void);

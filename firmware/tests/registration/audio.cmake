@@ -48,6 +48,14 @@ echo_add_unit_test(NAME test_audio_engine_settle
     SOURCES device/test_audio_engine_settle.c
     LIBRARIES echo_device_logic
 )
+echo_add_unit_test(NAME test_audio_engine_pipe
+    SOURCES device/test_audio_engine_pipe.c
+    LIBRARIES echo_device_logic
+)
+echo_add_unit_test(NAME test_audio_sniff
+    SOURCES device/test_audio_sniff.c
+    LIBRARIES echo_device_logic
+)
 echo_add_unit_test(NAME test_audio_fade
     SOURCES device/test_audio_fade.c
     LIBRARIES echo_device_logic

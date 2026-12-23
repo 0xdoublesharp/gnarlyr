@@ -72,6 +72,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_effects
 )
 set(ECHO_SCREEN_MODULE_SOURCES_source
     platform/device/logic/audio_source_entry.c
+    platform/device/logic/audio_sniff.c
+    platform/device/logic/aiff_format.c
+    platform/device/logic/mp3_signature.c
+    platform/device/logic/mp4_signature.c
+    platform/device/logic/wav_open.c
     platform/device/logic/core1_open_flac.c
     platform/device/logic/core1_open_mp3.c
     platform/device/logic/core1_open_qoa.c
@@ -82,7 +87,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_source
     src/codec/qoa_header.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_dsp
-    platform/device/logic/aiff_format.c
     ${ECHO_SCREEN_MODULE_M4A_SOURCES}
 )
 set(ECHO_SCREEN_MODULE_SOURCES_m4a_fragment ${ECHO_SCREEN_MODULE_M4A_SOURCES})

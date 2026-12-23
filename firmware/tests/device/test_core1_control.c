@@ -165,6 +165,27 @@ static void power_up_follows_the_recorded_sequence(void)
     CHECK(writes_in_order(expected, (int)(sizeof expected / sizeof expected[0])));
 }
 
+static void power_steps_write_what_power_up_writes(void)
+{
+    reset_fake();
+    CHECK_EQUAL(CORE1_OK, core1_power_up(&BUS, 200, 2));
+    FakeBus whole = fake;
+    reset_fake();
+    uint32_t steps = 0;
+    while (core1_power_step(&BUS, 200, 2, steps)) {
+        steps++;
+    }
+    CHECK_EQUAL(13u, steps);
+    CHECK(fake.now_ms < CORE1_POWER_STEP_MS);
+    int from = 0;
+    for (int index = 0; index < whole.count; index++) {
+        if (whole.ops[index].write) {
+            from = index_of_write(whole.ops[index].address, whole.ops[index].value, from) + 1;
+            CHECK(from > 0);
+        }
+    }
+}
+
 static void power_up_uses_the_fast_bus_bits_at_200_mhz_and_above(void)
 {
     reset_fake();
@@ -325,6 +346,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(the_divider_keeps_core_1_at_or_under_100_mhz),
         TEST_CASE(power_up_follows_the_recorded_sequence),
+        TEST_CASE(power_steps_write_what_power_up_writes),
         TEST_CASE(power_up_uses_the_fast_bus_bits_at_200_mhz_and_above),
         TEST_CASE(power_up_gives_up_when_the_domain_stays_off),
         TEST_CASE(start_copies_the_image_while_core_1_is_held),

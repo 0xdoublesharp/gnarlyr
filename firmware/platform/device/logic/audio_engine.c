@@ -24,6 +24,7 @@ enum {
     STEP_GAIN_Q16 = 58409,
     COASTING_CONVERSION_RATE = 32000,
     COASTING_PROCESSING_RATE = 48000,
+    PIPED_ABOVE_RATE = 96000,
     UNITY_SPEED = 100,
     RESTART_LEAD_DIVISOR = 64,
     LONGEST_LEAD = 65535,
@@ -128,6 +129,8 @@ CORE_COLD void audio_engine_set_effects(AudioEngine *engine, HalAudioEffects eff
     engine->effects.settings = effects;
 }
 
+static void flush_pipe(AudioEngine *engine);
+
 CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqualizer *curve)
 {
     bool preview_changed = engine->equalizer_curve.preview != curve->preview;
@@ -138,6 +141,7 @@ CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqu
         engine->equalizer_curve.preview = curve->preview;
         return true;
     }
+    flush_pipe(engine);
     engine->curve_switched = engine->state == AUDIO_ENGINE_PLAYING;
     HalAudioEqualizer before = engine->equalizer_curve;
     engine->equalizer_curve = *curve;
@@ -164,6 +168,7 @@ static void release_frame(AudioEngine *engine)
 CORE_COLD static void close_file(AudioEngine *engine)
 {
     if (engine->decoding) {
+        flush_pipe(engine);
         release_frame(engine);
         engine->config.source.close(engine->config.source.context);
         engine->decoding = false;
@@ -199,6 +204,9 @@ static CORE_COLD bool open_track(AudioEngine *engine, const char *path, uint32_t
     engine->decode_end_ms = end_ms;
     engine->decode_limit = audio_engine_frame_limit(end_ms, info.sample_rate);
     engine->decode_track = track;
+    if (engine->pipe != NULL) {
+        engine->pipe->failed = false;
+    }
     engine->holding_frame = false;
     engine->pending_frames = 0;
     engine->pending_offset = 0;
@@ -553,10 +561,15 @@ static bool equalizes_in_software(const AudioEngine *engine)
     return engine->equalizing && !engine->hw_equalizing;
 }
 
+static bool pipe_loaded(const AudioEngine *engine)
+{
+    return engine->pipe != NULL && engine->pipe->loaded;
+}
+
 static void equalize(AudioEngine *engine, uint32_t first)
 {
     uint32_t frames = engine->produced - first;
-    if (!equalizes_in_software(engine) || frames == 0) {
+    if (!equalizes_in_software(engine) || pipe_loaded(engine) || frames == 0) {
         return;
     }
     uint32_t start = first % audio_engine_ring_frames(engine);
@@ -626,6 +639,64 @@ static void process_block(AudioEngine *engine, uint32_t first, bool tail)
     }
 }
 
+static void take_piped(AudioEngine *engine)
+{
+    uint32_t made = engine->piped;
+    while (engine->piped > 0 && made > 0) {
+        uint32_t *words = NULL;
+        uint32_t room = audio_engine_ring_span(engine, &words);
+        made = eq_pipe_take(engine->pipe, words, room);
+        engine->produced += made;
+        engine->piped -= made;
+    }
+}
+
+static void flush_pipe(AudioEngine *engine)
+{
+    if (!pipe_loaded(engine)) {
+        return;
+    }
+    uint32_t first = engine->produced;
+    eq_pipe_wait(engine->pipe);
+    take_piped(engine);
+    process_block(engine, first, false);
+    eq_pipe_return(engine->pipe, engine->config.equalizer);
+}
+
+static bool piping(AudioEngine *engine)
+{
+    EqPipe *pipe = engine->pipe;
+    if (pipe == NULL) {
+        return false;
+    }
+    bool wanted = equalizes_in_software(engine) && engine->output_rate > PIPED_ABOVE_RATE &&
+                  !engine->stretching && engine->resample.factor <= 1 && !engine->output_dop;
+    if (wanted && eq_pipe_ready(pipe)) {
+        return true;
+    }
+    flush_pipe(engine);
+    if (!wanted || pipe->failed) {
+        eq_pipe_close(pipe);
+    }
+    return false;
+}
+
+static void pipe_pending(AudioEngine *engine)
+{
+    EqPipe *pipe = engine->pipe;
+    uint32_t *words = NULL;
+    uint32_t frames = 0;
+    take_piped(engine);
+    while ((frames = smaller(input_available(engine),
+                             smaller(audio_engine_input_space(engine),
+                                     eq_pipe_span(pipe, engine->config.equalizer, &words)))) > 0) {
+        convert_pending(engine, words, frames, WORD_SHIFT);
+        eq_pipe_send(pipe, frames);
+        engine->piped += frames;
+        consume_input(engine, frames);
+    }
+}
+
 CORE_SEAM void audio_engine_render_resampled(AudioEngine *engine)
 {
     uint32_t *words = NULL;
@@ -669,22 +740,30 @@ static void stretch_pending(AudioEngine *engine)
     }
 }
 
+static void write_pending(AudioEngine *engine)
+{
+    uint32_t *words = NULL;
+    uint32_t frames = 0;
+    while ((frames = smaller(input_available(engine), audio_engine_ring_span(engine, &words))) >
+           0) {
+        convert_pending(engine, words, frames, WORD_SHIFT);
+        engine->produced += frames;
+        consume_input(engine, frames);
+    }
+}
+
 static void copy_until_limit(AudioEngine *engine)
 {
+    bool piped = piping(engine);
     uint32_t first = engine->produced;
-    if (engine->stretching) {
+    if (piped) {
+        pipe_pending(engine);
+    } else if (engine->stretching) {
         stretch_pending(engine);
     } else if (engine->resample.factor > 1) {
         interpolate_pending(engine);
     } else {
-        uint32_t *words = NULL;
-        uint32_t frames = 0;
-        while ((frames = smaller(input_available(engine), audio_engine_ring_span(engine, &words))) >
-               0) {
-            convert_pending(engine, words, frames, WORD_SHIFT);
-            engine->produced += frames;
-            consume_input(engine, frames);
-        }
+        write_pending(engine);
     }
     if (engine->pending_frames == 0) {
         release_frame(engine);
@@ -861,6 +940,7 @@ static CORE_COLD bool fill_pregap(AudioEngine *engine)
 
 static CORE_COLD void finish_decoding(AudioEngine *engine)
 {
+    flush_pipe(engine);
     bool pregap = engine->has_next && engine->next_pregap && engine->repeat_state != 2;
     if ((!pregap || engine->pregap_start == engine->pregap_end) && !drain_output(engine, pregap)) {
         return;
@@ -968,7 +1048,7 @@ CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
     if (!engine->rate_pending) {
         copy_pending(engine);
         if (engine->pending_frames == 0 && unfinished_audio(engine) &&
-            audio_engine_free_space(engine) > 0) {
+            audio_engine_input_space(engine) > 0) {
             decode_one(engine);
             if (!engine->rate_pending) {
                 copy_pending(engine);

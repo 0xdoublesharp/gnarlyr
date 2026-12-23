@@ -563,6 +563,7 @@ class PowerMeter:
 
     def measure(self, rig, card, duration_ms):
         machine, decoder = self.machine, rig.audio.core1
+        decoder = getattr(decoder, "other", decoder)
         decoder = decoder if isinstance(decoder, DecoderLoad) else None
         first, idle, wakes, passes = machine.microseconds(), self.idle_us, self.wakes, self.passes
         instructions = decoder.instructions if decoder else 0

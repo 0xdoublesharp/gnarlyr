@@ -37,6 +37,8 @@ static uint32_t accel_classes;
 
 static HalCore1Accel run_accel_test(void);
 static Core1Program streaming_program;
+static uint8_t power_steps;
+static uint32_t power_step_ms;
 
 static uint32_t bus_read(void *context, uint32_t address)
 {
@@ -115,9 +117,12 @@ static const uint16_t PROGRAM_SECTORS[] = {
     [CORE1_PROGRAM_WMA] = WMA_PROGRAM_OFFSET / SECTOR_BYTES,
     [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET / SECTOR_BYTES,
     [CORE1_PROGRAM_USB_EQ] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_EQ_PIPE] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
 };
 _Static_assert(CORE1_COMMAND_USB_EQ - CORE1_COMMAND_QOA_STREAM ==
-                   CORE1_PROGRAM_USB_EQ - CORE1_PROGRAM_QOA,
+                       CORE1_PROGRAM_USB_EQ - CORE1_PROGRAM_QOA &&
+                   CORE1_COMMAND_EQ_PIPE - CORE1_COMMAND_USB_EQ ==
+                       CORE1_PROGRAM_EQ_PIPE - CORE1_PROGRAM_USB_EQ,
                "the programs that share an image follow their commands");
 
 static Core1Result place_program_copy(uint32_t slot, uint32_t sector)
@@ -225,9 +230,38 @@ void board_core1_park(void)
     }
 }
 
+EqPipeStart board_core1_start_eq_pipe(void)
+{
+    uint32_t pll_mhz = hal_system_clock_mhz();
+    if (!streaming && pll_mhz >= LOWEST_PLL_MHZ) {
+        uint32_t now_ms = hal_clock_milliseconds();
+        if (power_steps > 0 && now_ms - power_step_ms < CORE1_POWER_STEP_MS) {
+            return EQ_PIPE_WAITING;
+        }
+        if (core1_power_step(&BUS, pll_mhz, core1_divider_for(pll_mhz), power_steps)) {
+            power_steps++;
+            power_step_ms = now_ms;
+            return EQ_PIPE_WAITING;
+        }
+        power_steps = 0;
+        streaming = true;
+        streaming_program = CORE1_PROGRAM_HELD;
+    }
+    return board_core1_start_stream(CORE1_PROGRAM_EQ_PIPE) ? EQ_PIPE_READY : EQ_PIPE_FAILED;
+}
+
+void board_core1_hold(void)
+{
+    if (streaming && streaming_program != CORE1_PROGRAM_HELD) {
+        core1_hold(&BUS);
+        streaming_program = CORE1_PROGRAM_HELD;
+    }
+}
+
 void board_core1_stop(void)
 {
-    if (streaming) {
+    if (streaming || power_steps > 0) {
+        power_steps = 0;
         board_start_record_step(HAL_START_STEP_CORE1_STOP);
         core1_stop(&BUS);
         streaming = false;

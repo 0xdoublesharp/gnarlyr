@@ -19,8 +19,10 @@
 #include "device/audio_math.h"
 #include "device/audio_tempo.h"
 #include "device/card_format.h"
+#include "device/core1_control.h"
 #include "device/dac_sequence.h"
 #include "device/dma_loop.h"
+#include "device/eq_pipe.h"
 #include "device/equalizer.h"
 #include "device/flac_source.h"
 #include "device/m4a_stream.h"
@@ -56,6 +58,7 @@ enum {
     LIGHT_RATE_HZ = 48000,
     RING_SERVICES = 4,
     RESTING_PUMPS = 4,
+    SHORT_RING_PUMPS = 6,
     TOP_UP_MS = 20,
     TOP_UP_LIMIT_MS = 400,
     IDLE_SHUTDOWN_MS = 3000,
@@ -63,7 +66,8 @@ enum {
     TONE_PERIOD_SAMPLES = 100,
     TONE_AMPLITUDE = 9000,
     MILLISECONDS_PER_SECOND = 1000,
-    JACK_POLL_MS = 10
+    JACK_POLL_MS = 10,
+    SHORT_RING_ABOVE_HZ = 96000
 };
 
 typedef struct AudioClockSuspend {
@@ -108,6 +112,7 @@ static Equalizer equalizer __attribute__((section(".high_ram")));
 static uint32_t music_ring[RING_WORDS];
 static bool using_core1;
 static AudioEngine engine;
+static EqPipe eq_pipe;
 _Static_assert(offsetof(AudioEngine, produced) == 48, "the emulator follows the audio ring cursor");
 _Static_assert(offsetof(AudioEngine, state) == 44, "the emulator follows the engine state");
 _Static_assert(offsetof(AudioEffectsBlock, first) == 8 && offsetof(AudioEffectsBlock, frames) == 12,
@@ -165,17 +170,20 @@ static void pump(void)
         }
         board_audio_source_fill(fill_budget);
     }
-    uint32_t pumps = timing.rest_ms != 0 || low ? RESTING_PUMPS : 1;
+    uint32_t pumps = engine.output_rate > SHORT_RING_ABOVE_HZ ? SHORT_RING_PUMPS
+                     : timing.rest_ms != 0 || low             ? RESTING_PUMPS
+                                                              : 1;
     for (uint32_t pump_index = 0; pump_index < pumps; pump_index++) {
         if (pump_index > 0) {
             update_consumed();
         }
         uint32_t produced = engine.produced;
+        uint32_t decoded = engine.stats.frames;
         audio_engine_pump(&engine, path.consumed);
         if (using_core1) {
             board_audio_source_fill(fill_budget);
         }
-        if (engine.produced == produced) {
+        if (engine.produced == produced && engine.stats.frames == decoded) {
             break;
         }
     }
@@ -232,12 +240,31 @@ bool board_audio_using_core1(void)
 
 void board_audio_set_using_core1(bool active)
 {
+    eq_pipe.running |= using_core1 && !active;
     using_core1 = active;
 }
 
 static uint32_t *ring(void)
 {
     return music_ring;
+}
+
+static EqPipeStart start_eq_pipe(void)
+{
+    return using_core1 ? EQ_PIPE_FAILED : board_core1_start_eq_pipe();
+}
+
+static bool stop_eq_pipe(void)
+{
+    if (using_core1) {
+        return true;
+    }
+    if (engine.output_rate > SHORT_RING_ABOVE_HZ) {
+        board_core1_hold();
+        return false;
+    }
+    board_core1_stop();
+    return true;
 }
 
 CORE_COLD static void start_engine(void)
@@ -256,6 +283,12 @@ CORE_COLD static void start_engine(void)
                                                    .equalizer = &equalizer,
                                                    .prepare_resample = board_audio_dsp_prepare,
                                                    .resample_render = board_audio_dsp_render});
+    eq_pipe = (EqPipe){.control = (EqPipeControl *)(uintptr_t)CORE1_STREAM_CONTROL,
+                       .ring = (uint32_t *)(uintptr_t)CORE1_STREAM_RING,
+                       .start = start_eq_pipe,
+                       .stop = stop_eq_pipe,
+                       .now_ms = hal_clock_milliseconds};
+    engine.pipe = &eq_pipe;
     path.engine_ready = true;
 }
 
@@ -1079,6 +1112,11 @@ bool board_audio_running_low(void)
                                                                 : RING_FRAMES / 2);
 }
 
+static uint32_t full_enough(void)
+{
+    return engine.output_rate > SHORT_RING_ABOVE_HZ ? RING_FRAMES * 31 / 32 : RING_FRAMES * 3 / 4;
+}
+
 static int32_t served_level(void)
 {
     hal_audio_service();
@@ -1100,7 +1138,7 @@ void board_audio_top_up(void)
         now = hal_clock_milliseconds();
         gained = level > highest ? now : gained;
         highest = level > highest ? level : highest;
-    } while (routing.stream_service == NULL && ring_below(RING_FRAMES * 3 / 4) &&
+    } while (routing.stream_service == NULL && ring_below(full_enough()) &&
              now - gained < TOP_UP_MS && now - started < TOP_UP_LIMIT_MS);
 }
 

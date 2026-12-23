@@ -69,6 +69,7 @@ add_library(echo_device_logic STATIC
     dsd_stream.c
     core1_dsd_source.c
     aiff_format.c
+    audio_sniff.c
     core1_ape_source.c
     ape_stream.c
     core1_ape.c
@@ -139,6 +140,8 @@ add_library(echo_device_logic STATIC
     flac_source_open.c
     dma_loop.c
     emmc_layout.c
+    eq_pipe.c
+    eq_pipe_work.c
     equalizer.c
     equalizer_design.c
     exfat.c
@@ -229,6 +232,7 @@ add_library(echo_device_logic STATIC
     vorbis_track.c
     vop.c
     wall_clock.c
+    wav_open.c
     wav_source.c
     wide_divide.c
 )
@@ -247,6 +251,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     dac_sequence.c
     dma_loop.c
     emmc_layout.c
+    eq_pipe.c
     exfat.c
     fat.c
     fat_extents.c
@@ -261,8 +266,6 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     key_ladder_model.c
     key_scanner.c
     loader_request.c
-    mp3_signature.c
-    mp4_signature.c
     msc.c
     panel.c
     panic_text.c
