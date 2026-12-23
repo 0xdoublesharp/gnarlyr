@@ -37,6 +37,7 @@ bool hidden_tracks_read(uint16_t record, MixIdentity *identity);
 bool hidden_tracks_write(uint16_t record, const MixIdentity *identity);
 bool hidden_tracks_prepare(HiddenTracks tracks, HiddenTracksHead *head);
 bool hidden_tracks_save(HiddenTracks tracks, HiddenTracksHead *head);
+uint16_t hidden_tracks_folder(const Library *library, uint16_t track);
 void hidden_tracks_exclude(HiddenTracks tracks, LibraryHidden *set, uint16_t track);
 void hidden_tracks_include(HiddenTracks tracks, LibraryHidden *set, uint16_t track);
 uint16_t hidden_tracks_anchor(const Player *player);

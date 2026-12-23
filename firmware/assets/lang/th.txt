@@ -1115,3 +1115,4 @@ STR_BUTTON_NEXT_ALBUM = อัลบั้มถัดไป
 STR_BUTTON_PREVIOUS_ALBUM = อัลบั้มก่อนหน้า
 STR_REPLAY_GAIN_PREAMP = ปรีแอมป์ ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = เพลงที่ไม่มีแท็ก
+STR_SHOW_IN_FOLDER = ดูในโฟลเดอร์

@@ -1142,4 +1142,5 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_DB_PLUS_3] = "+3 dB",
     [STR_DB_PLUS_6] = "+6 dB",
     [STR_DB_PLUS_9] = "+9 dB",
+    [STR_SHOW_IN_FOLDER] = "Show in folder",
 };

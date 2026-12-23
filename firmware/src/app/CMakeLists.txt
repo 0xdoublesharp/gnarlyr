@@ -71,6 +71,7 @@ add_library(echo_app STATIC
     browse_screen.c
     browse_view.c
     song_actions.c
+    song_folder.c
     browse_sections.c
     cover_cache.c
     extra_font.c

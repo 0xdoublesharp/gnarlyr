@@ -1118,3 +1118,4 @@ STR_BUTTON_NEXT_ALBUM = Album berikutnya
 STR_BUTTON_PREVIOUS_ALBUM = Album sebelumnya
 STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Lagu tanpa tag
+STR_SHOW_IN_FOLDER = Lihat di folder

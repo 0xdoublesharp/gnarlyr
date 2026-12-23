@@ -1182,3 +1182,4 @@ STR_BUTTON_NEXT_ALBUM = האלבום הבא
 STR_BUTTON_PREVIOUS_ALBUM = האלבום הקודם
 STR_REPLAY_GAIN_PREAMP = הגבר ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = שירים ללא תגים
+STR_SHOW_IN_FOLDER = הצג בתיקייה

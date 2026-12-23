@@ -88,6 +88,10 @@ You can hot-swap the microSD card while the player is on. Gnarlyr pauses playbac
 - To remove safely, choose **Settings → Library → Eject card** and wait for `Safe to remove card` (or hold **▶**, **Center** on DAP Neo, for about a second on the USB screen while connected).
 - Choose **Settings → Library → Mount card** (or reinsert the card) to remount it.
 
+## Find a playing song's folder
+
+Hold **▶** (**Center** on DAP Neo) on Now Playing and choose **Show in folder**. The folder or CUE sheet that holds the song opens with the song selected, and the music keeps playing. **Back** returns to Now Playing.
+
 ## Hide or delete a song
 
 Hold **▶** on a song in any Music or Smart List to open track actions:

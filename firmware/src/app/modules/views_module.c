@@ -3,6 +3,7 @@
 #include "mixtape_ui_private.h"
 #include "modules/modules.h"
 #include "screens/charge_screen.h"
+#include "song_folder.h"
 #include "track_removal.h"
 
 static void bind(AppScreens *screens)
@@ -27,6 +28,9 @@ static void bind(AppScreens *screens)
 static Screen *manage(AppScreens *screens, uint16_t track, SongManage manage)
 {
     const AppScreensContext *context = &screens->context;
+    if (manage == SONG_MANAGE_FOLDER) {
+        return song_folder_open(screens, track);
+    }
     if (manage == SONG_MANAGE_TAPE) {
         return mixtape_ui_add(&screens->modules.views.mixtapes, track);
     }

@@ -294,6 +294,7 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
                                                now_playing->title, now_ms);
     browse_offer_favorite_removal(&screens->browse);
     browse_offer_skipping(&screens->browse);
+    browse_offer_folder(&screens->browse);
 #if BOARD_INPUT_HAS_WHEEL
     browse_offer_leaving(&screens->browse, now_playing->below);
 #endif

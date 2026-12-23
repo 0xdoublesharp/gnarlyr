@@ -1183,3 +1183,4 @@ STR_BUTTON_NEXT_ALBUM = Następny album
 STR_BUTTON_PREVIOUS_ALBUM = Poprzedni album
 STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Utwory bez tagów
+STR_SHOW_IN_FOLDER = Pokaż w katalogu

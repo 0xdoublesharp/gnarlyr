@@ -249,6 +249,7 @@ Screen *track_removal_manage(TrackRemoval removal, uint16_t track, SongManage ma
     case SONG_MANAGE_DELETE:
         tell(&removal, DELETE_TEXT[track_removal_delete(removal.tracks, track)]);
         return NULL;
+    case SONG_MANAGE_FOLDER:
     case SONG_MANAGE_TAPE:
     case SONG_MANAGE_FAVORITE:
         break;

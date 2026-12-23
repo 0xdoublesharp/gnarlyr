@@ -4858,6 +4858,211 @@ static void track_actions_on_now_playing_skip_to_the_next_song_and_back(void)
     }
 }
 
+static int track_action_count(void)
+{
+    return app.screens.browse.song_actions.menu.config.item_count;
+}
+
+static bool track_actions_offer_the_folder(void)
+{
+    const SongActions *actions = &app.screens.browse.song_actions;
+    for (int row = 0; row < track_action_count(); row++) {
+        if (strcmp("Show in folder", actions->items[row].label) == 0) {
+            CHECK_EQUAL(SONG_ACTION_FOLDER + BOARD_INPUT_HAS_WHEEL, row);
+            CHECK_EQUAL(ICON_FOLDER, actions->items[row].icon);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void show_in_folder(void)
+{
+    hold(KEY_PLAY);
+    CHECK(track_actions_offer_the_folder());
+    wait_ms(SLIDE_DURATION_MS);
+    move_down(SONG_ACTION_FOLDER + BOARD_INPUT_HAS_WHEEL);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+}
+
+static bool playing_song_selected(void)
+{
+    const BrowseScreen *browse = app.stack.screens[app.stack.depth - 1]->context;
+    BrowseItem item;
+    CHECK_EQUAL(BROWSE_FOLDER, browse->query.kind);
+    return browse_screen_item(browse, browse->list.selected, &item) &&
+           item.kind == BROWSE_ITEM_TRACK && item.index == app_player_status().track &&
+           browse->list.selected >= browse->list.top &&
+           browse->list.selected < browse->list.top + browse->list.visible_rows &&
+           browse->model.label(browse, browse->list.selected)[0] != '\0';
+}
+
+static void show_in_folder_selects_the_song_and_back_returns_to_now_playing(void)
+{
+    play_on_now_playing();
+    chord_tap(KEY_VOLUME_UP);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    int depth = app_screen_depth();
+    show_in_folder();
+    CHECK(title_is("Back In Black"));
+    CHECK(playing_song_selected());
+    CHECK_EQUAL(depth + 1, app_screen_depth());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    tap(KEY_BACK);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(depth, app_screen_depth());
+    tap(KEY_BACK);
+    CHECK(title_is("Back In Black"));
+}
+
+static void show_in_folder_works_from_home_and_plays_on_without_growing_the_path(void)
+{
+    play_on_now_playing();
+    hold_back();
+    CHECK(title_is("Home"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    for (int round = 0; round < 3; round++) {
+        show_in_folder();
+        CHECK(playing_song_selected());
+        CHECK_EQUAL(3, app_screen_depth());
+        tap(KEY_PLAY);
+        CHECK(title_is("Now Playing"));
+        CHECK_EQUAL(2, app_screen_depth());
+    }
+    tap(KEY_BACK);
+    CHECK(title_is("Home"));
+}
+
+static void show_in_folder_keeps_the_folders_already_open_under_now_playing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_FOLDERS);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    show_in_folder();
+    CHECK(title_is("Back In Black"));
+    CHECK(playing_song_selected());
+    tap(KEY_BACK);
+    tap(KEY_BACK);
+    CHECK(title_is("Back In Black"));
+    tap(KEY_BACK);
+    CHECK(title_is("AC DC"));
+    tap(KEY_BACK);
+    CHECK(title_is("Folders"));
+}
+
+static void show_in_folder_opens_the_cue_sheet_that_lists_the_song(void)
+{
+    open_cue_album_folder();
+    tap(KEY_PLAY);
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(1000, fake_hal_audio_play_start());
+    show_in_folder();
+    CHECK(title_is("Cue Album.cue"));
+    CHECK(playing_song_selected());
+}
+
+static void show_in_folder_starts_over_when_no_deeper_list_is_free(void)
+{
+    play_on_now_playing();
+    app.stack.screens[3] =
+        browse_pool_open(&app.screens.browse, BROWSE_DEPTH - 2, browse_root_query(BROWSE_ALBUMS));
+    show_in_folder();
+    CHECK(title_is("Back In Black"));
+    CHECK(playing_song_selected());
+    CHECK_EQUAL(3, app_screen_depth());
+    tap(KEY_BACK);
+    CHECK(title_is("Music"));
+}
+
+static uint32_t first_link_to(const Library *library, uint16_t track)
+{
+    uint16_t value = 0;
+    uint32_t link = 0;
+    while (library_read_index(library, LIBRARY_LINKS, link, &value) && value != track) {
+        link++;
+    }
+    return link;
+}
+
+static uint8_t *library_section(FixtureLibrary *fixture, LibrarySection section)
+{
+    const uint8_t *entry = fixture->bytes + 8 + section * 12;
+    return fixture->bytes + (entry[0] | (uint32_t)entry[1] << 8);
+}
+
+static void show_in_folder_scrolls_a_long_folder_to_the_song(void)
+{
+    static FixtureLibrary crowded;
+    Library *library = fixture_library_open(&crowded);
+    LibraryTrack song;
+    CHECK(library_read_track(library, FIXTURE_TRACKS - 1, &song));
+    uint32_t row = first_link_to(library, FIXTURE_TRACKS - 1);
+    CHECK(row > 10 && row < 200);
+    uint8_t *record = library_section(&crowded, LIBRARY_FOLDERS) + song.folder * 16u;
+    memset(record + 6, 0, 10);
+    record[12] = (uint8_t)(row + 1);
+    start_app_with_database(crowded.bytes, crowded.size);
+    CHECK(player_play_from(&app.player, (PlayerListStart){.source = {.kind = BROWSE_SINGLE_TRACK,
+                                                                     .subject = FIXTURE_TRACKS - 1,
+                                                                     .artist = LIBRARY_NONE}}));
+    wait_ms(10);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    show_in_folder();
+    CHECK(playing_song_selected());
+    const BrowseScreen *browse = app.stack.screens[app.stack.depth - 1]->context;
+    CHECK_EQUAL((int)row, browse->list.selected);
+    CHECK(browse->list.top > 0);
+}
+
+static void track_actions_leave_the_folder_out_when_it_cannot_be_found(void)
+{
+    static FixtureLibrary lost;
+    Library *library = fixture_library_open(&lost);
+    for (uint32_t track = 0; track < FIXTURE_TRACKS; track++) {
+        uint8_t *folder = library_section(&lost, LIBRARY_TRACKS) + track * 32 + 14;
+        folder[0] = 0xFF;
+        folder[1] = 0xFF;
+    }
+    LibraryTrack song;
+    CHECK(library_read_track(library, 0, &song));
+    CHECK_EQUAL(LIBRARY_NONE, song.folder);
+    start_app_with_database(lost.bytes, lost.size);
+    play_first_album_track();
+    CHECK(title_is("Now Playing"));
+    hold(KEY_PLAY);
+    CHECK(!track_actions_offer_the_folder());
+    CHECK_EQUAL(SONG_ACTION_COUNT - 1, track_action_count());
+}
+
+static void show_in_folder_asks_for_a_rescan_when_the_folder_does_not_list_the_song(void)
+{
+    static FixtureLibrary emptied;
+    fixture_library_open(&emptied);
+    for (uint32_t folder = 0; folder < FIXTURE_FOLDERS; folder++) {
+        library_section(&emptied, LIBRARY_FOLDERS)[folder * 16 + 12] = 0;
+    }
+    start_app_with_database(emptied.bytes, emptied.size);
+    play_first_album_track();
+    show_in_folder();
+    CHECK(title_is("Now Playing"));
+    CHECK(toast_is("Rescan the library first"));
+}
+
+static void track_actions_in_a_list_have_no_folder_row(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS);
+    hold(KEY_PLAY);
+    CHECK(!track_actions_offer_the_folder());
+}
+
 static void holding_play_opens_track_actions_and_back_restores_volume_keys(void)
 {
     play_on_now_playing();
@@ -12707,6 +12912,15 @@ int main(void)
         TEST_CASE(both_chords_work_the_same_with_the_screen_off),
         TEST_CASE(the_play_chord_is_refused_while_locked),
         TEST_CASE(track_actions_on_now_playing_skip_to_the_next_song_and_back),
+        TEST_CASE(show_in_folder_selects_the_song_and_back_returns_to_now_playing),
+        TEST_CASE(show_in_folder_works_from_home_and_plays_on_without_growing_the_path),
+        TEST_CASE(show_in_folder_keeps_the_folders_already_open_under_now_playing),
+        TEST_CASE(show_in_folder_opens_the_cue_sheet_that_lists_the_song),
+        TEST_CASE(show_in_folder_starts_over_when_no_deeper_list_is_free),
+        TEST_CASE(show_in_folder_scrolls_a_long_folder_to_the_song),
+        TEST_CASE(track_actions_leave_the_folder_out_when_it_cannot_be_found),
+        TEST_CASE(show_in_folder_asks_for_a_rescan_when_the_folder_does_not_list_the_song),
+        TEST_CASE(track_actions_in_a_list_have_no_folder_row),
         TEST_CASE(holding_play_opens_track_actions_and_back_restores_volume_keys),
         TEST_CASE(play_held_long_still_skips_once_for_each_volume_press),
         TEST_CASE(play_and_volume_together_do_not_skip_in_lists),

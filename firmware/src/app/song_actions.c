@@ -101,6 +101,30 @@ void browse_offer_skipping(BrowsePool *pool)
     items[1].icon = ICON_PREVIOUS;
 }
 
+static MenuItem *repeat_action(BrowsePool *pool, int row)
+{
+    SongActions *actions = &pool->song_actions;
+    for (int last = actions->menu.config.item_count++; last > row; last--) {
+        actions->items[last] = actions->items[last - 1];
+    }
+    return &actions->items[row + 1];
+}
+
+void browse_offer_folder(BrowsePool *pool)
+{
+    const Library *library = pool->config.library;
+    uint16_t track = pool->song_actions.track;
+    LibraryTrack song;
+    LibraryFolder folder;
+    if (!library_hidden(library, track) && library_read_track(library, track, &song) &&
+        library_read_folder(library, song.folder, &folder)) {
+        MenuItem *item = repeat_action(pool, SONG_ACTION_FOLDER - 1);
+        item->label = i18n_text(STR_SHOW_IN_FOLDER);
+        item->select = browse_song_manage;
+        item->icon = ICON_FOLDER;
+    }
+}
+
 #if BOARD_INPUT_HAS_WHEEL
 static ScreenAction leave_now_playing(void *context)
 {
@@ -109,14 +133,11 @@ static ScreenAction leave_now_playing(void *context)
 
 void browse_offer_leaving(BrowsePool *pool, Screen *below)
 {
-    SongActions *actions = &pool->song_actions;
-    for (int row = actions->menu.config.item_count++; row > 0; row--) {
-        actions->items[row] = actions->items[row - 1];
-    }
-    actions->items[0] = (MenuItem){.label = i18n_text(STR_LEAVE_NOW_PLAYING),
-                                   .select = leave_now_playing,
-                                   .context = below,
-                                   .icon = ICON_TURN_CCW};
+    MenuItem *item = repeat_action(pool, 0) - 1;
+    item->label = i18n_text(STR_LEAVE_NOW_PLAYING);
+    item->select = leave_now_playing;
+    item->context = below;
+    item->icon = ICON_TURN_CCW;
 }
 #endif
 

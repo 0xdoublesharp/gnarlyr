@@ -2080,6 +2080,14 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/scenarios/test_49_show_in_folder.py",
+    "tests": [],
+    "scenarios": [
+      "test_49_show_in_folder"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_snapshot_parity.py",
     "tests": [
       "emulator_snapshot_parity_native_*",

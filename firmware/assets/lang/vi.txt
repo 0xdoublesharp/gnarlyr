@@ -1116,3 +1116,4 @@ STR_BUTTON_NEXT_ALBUM = Album tiếp
 STR_BUTTON_PREVIOUS_ALBUM = Album trước
 STR_REPLAY_GAIN_PREAMP = Tiền khuếch ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Bài hát không thẻ
+STR_SHOW_IN_FOLDER = Xem trong thư mục

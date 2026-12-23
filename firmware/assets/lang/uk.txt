@@ -1118,3 +1118,4 @@ STR_BUTTON_NEXT_ALBUM = Наступний альбом
 STR_BUTTON_PREVIOUS_ALBUM = Попередній альбом
 STR_REPLAY_GAIN_PREAMP = Передпідс. ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Пісні без тегів
+STR_SHOW_IN_FOLDER = Показати в теці

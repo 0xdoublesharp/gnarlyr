@@ -1182,3 +1182,4 @@ STR_BUTTON_NEXT_ALBUM = الألبوم التالي
 STR_BUTTON_PREVIOUS_ALBUM = الألبوم السابق
 STR_REPLAY_GAIN_PREAMP = تضخيم ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = أغانٍ بلا وسوم
+STR_SHOW_IN_FOLDER = عرض في المجلد

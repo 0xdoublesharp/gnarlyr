@@ -323,6 +323,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/library/sort_fold_table.c
     src/app/hidden_tracks.c
     src/app/player_jump.c
+    src/app/song_folder.c
     src/app/track_removal.c
     src/app/music_check_change.c
     src/ui/confirm_screen.c
