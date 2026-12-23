@@ -171,7 +171,9 @@ add_library(echo_app STATIC
     screens/charge_art.c
     screens/cover_flow_screen.c
     screens/equalizer_screen.c
+    screens/equalizer_compare.c
     screens/parametric_screen.c
+    screens/value_entry.c
     screens/sound_shaping_screen.c
     screens/equalizer_browser.c
     screens/equalizer_plot.c

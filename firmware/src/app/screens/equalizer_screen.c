@@ -29,6 +29,13 @@ static void format_slot(EqualizerScreen *equalizer)
     }
 }
 
+static SettingsEqualizerCurve edited_curve(const EqualizerScreen *equalizer)
+{
+    Settings visual = equalizer->working;
+    visual.equalizer = EQUALIZER_CUSTOM;
+    return settings_equalizer_curve(&visual);
+}
+
 static void refresh_text(EqualizerScreen *equalizer)
 {
     for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
@@ -36,9 +43,8 @@ static void refresh_text(EqualizerScreen *equalizer)
                             5 * equalizer->working.equalizer_gains[band]);
     }
     format_slot(equalizer);
-    Settings visual = equalizer->working;
-    visual.equalizer = EQUALIZER_CUSTOM;
-    SettingsEqualizerCurve curve = settings_equalizer_curve(&visual);
+    SettingsEqualizerCurve edited = edited_curve(equalizer);
+    SettingsEqualizerCurve curve = equalizer_compare_curve(equalizer->config.compare, &edited);
     equalizer->response = equalizer_plot_response(equalizer);
     equalizer_response_make(equalizer->response, &curve);
 }
@@ -93,6 +99,7 @@ static void change_gain(EqualizerScreen *equalizer, int step)
     }
     *gain = (int8_t)next;
     settings->equalizer = EQUALIZER_CUSTOM;
+    equalizer_compare_edited(equalizer->config.compare);
     refresh_text(equalizer);
     if (equalizer->config.preview != NULL) {
         SettingsEqualizerCurve curve = settings_equalizer_curve(settings);
@@ -120,8 +127,28 @@ static void change_value(EqualizerScreen *equalizer, int step)
     }
 }
 
+static void compare(EqualizerScreen *equalizer)
+{
+    EqualizerCompare *sides = equalizer->config.compare;
+    if (sides == NULL || equalizer->config.preview == NULL) {
+        return;
+    }
+    SettingsEqualizerCurve edited = edited_curve(equalizer);
+    SettingsEqualizerCurve saved = settings_equalizer_curve(equalizer->config.settings);
+    bool playing = equalizer->previewing || equalizer_compare_same(&edited, &saved);
+    equalizer_compare_flip(sides, playing);
+    SettingsEqualizerCurve curve = equalizer_compare_curve(sides, &edited);
+    equalizer->config.preview(equalizer->config.context, &curve);
+    equalizer->previewing = true;
+    if (sides->side == EQUALIZER_COMPARE_EDITED) {
+        equalizer->working.equalizer = EQUALIZER_CUSTOM;
+    }
+    refresh_text(equalizer);
+}
+
 static void restore(EqualizerScreen *equalizer)
 {
+    equalizer_compare_end(equalizer->config.compare);
     equalizer->working = *equalizer->config.settings;
     refresh_text(equalizer);
     if (equalizer->previewing && equalizer->config.preview != NULL) {
@@ -136,17 +163,21 @@ static ScreenAction confirm(EqualizerScreen *equalizer)
 {
     if (equalizer->list.selected == SAVE_ROW) {
         equalizer->config.save_slot(equalizer->config.context, equalizer->slot);
-        format_slot(equalizer);
-    } else {
-        Settings *settings = equalizer->config.settings;
-        settings->equalizer = equalizer->working.equalizer;
-        for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
-            settings->equalizer_gains[band] = equalizer->working.equalizer_gains[band];
-        }
-        equalizer->config.changed(equalizer->config.context, true);
+        restore(equalizer);
+        return screen_action_none();
     }
+    bool before = equalizer_compare_end(equalizer->config.compare);
+    Settings *settings = equalizer->config.settings;
+    settings->equalizer = equalizer->working.equalizer;
+    for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
+        settings->equalizer_gains[band] = equalizer->working.equalizer_gains[band];
+    }
+    equalizer->config.changed(equalizer->config.context, true);
     equalizer->previewing = false;
     equalizer->adjusting = false;
+    if (before) {
+        refresh_text(equalizer);
+    }
     return screen_action_none();
 }
 
@@ -172,14 +203,37 @@ static ScreenAction adjust(EqualizerScreen *equalizer, NavigationIntent intent)
     return screen_action_none();
 }
 
-static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+static void follow_mode(EqualizerScreen *equalizer)
 {
-    EqualizerScreen *equalizer = context;
+    SettingsEqualizerCurve edited = edited_curve(equalizer);
+    equalizer_compare_show(equalizer->config.compare, &equalizer->screen, equalizer->config.theme,
+                           &edited);
+}
+
+static ScreenAction handle_event(EqualizerScreen *equalizer, KeyEvent event, uint32_t now_ms)
+{
+    NavigationIntent intent = navigation_from_key(event).intent;
     if (equalizer->adjusting) {
-        return adjust(equalizer, navigation_from_key(event).intent);
+        return adjust(equalizer, intent);
+    }
+    if (equalizer->previewing && (intent == NAVIGATION_BACK || intent == NAVIGATION_HOME)) {
+        restore(equalizer);
     }
     ListSelection selection = {.select = start_adjusting, .hold = NULL, .context = equalizer};
     return list_navigation_handle(&equalizer->list, event, now_ms, selection);
+}
+
+static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+{
+    EqualizerScreen *equalizer = context;
+    ScreenAction action = screen_action_none();
+    if (navigation_from_key(event).intent == NAVIGATION_OPTIONS) {
+        compare(equalizer);
+    } else {
+        action = handle_event(equalizer, event, now_ms);
+    }
+    follow_mode(equalizer);
+    return action;
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -190,6 +244,7 @@ static void enter(void *context, uint32_t now_ms)
     equalizer->adjusting = false;
     equalizer->previewing = false;
     equalizer->working = *equalizer->config.settings;
+    equalizer_compare_begin(equalizer->config.compare, equalizer->config.settings);
     refresh_text(equalizer);
 }
 
@@ -197,9 +252,10 @@ static void update(void *context, uint32_t now_ms)
 {
     EqualizerScreen *equalizer = context;
     equalizer->now_ms = now_ms;
-#if BOARD_INPUT_HAS_WHEEL
-    equalizer->screen.hold_back = equalizer->adjusting;
-#endif
+    if (!equalizer->previewing && equalizer_compare_end(equalizer->config.compare)) {
+        refresh_text(equalizer);
+    }
+    follow_mode(equalizer);
     if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
         refit(equalizer);
     }
@@ -214,11 +270,12 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = equalizer->config.theme;
     static const FooterHint SLOT_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                             {FOOTER_KEY_PLAY, STR_HINT_SAVE},
-                                            {FOOTER_KEY_CANCEL, STR_CANCEL}};
+                                            {FOOTER_KEY_BACK, STR_CANCEL}};
     FooterHints hints =
         equalizer->adjusting && equalizer->list.selected == SAVE_ROW
             ? (FooterHints){.items = SLOT_HINTS, .count = 3, .align = FOOTER_ALIGN_END}
-            : parametric_screen_hints(equalizer->adjusting);
+            : parametric_screen_hints(theme, equalizer->adjusting ? EDITOR_HINTS_CHANGE
+                                                                  : EDITOR_HINTS_BROWSE);
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, hints, false);
     canvas_fill_rect(canvas,
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
@@ -241,6 +298,7 @@ static void draw(void *context, Canvas *canvas)
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
         equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
+        equalizer_compare_draw(&equalizer->screen, canvas, theme, layout.preamp);
     }
 }
 

@@ -59,6 +59,13 @@ static ScreenAction equalizer_key(void *context, KeyEvent event, uint32_t now_ms
     return equalizer_browser_key(browser_of(values->config.context), values, event, now_ms);
 }
 
+static void equalizer_update(void *context, uint32_t now_ms)
+{
+    ChoiceScreen *values = context;
+    values->now_ms = now_ms;
+    equalizer_browser_follow(browser_of(values->config.context), values);
+}
+
 static int equalizer_current(const void *settings)
 {
     const ChoiceConfig *choice = browser_choice(settings);
@@ -346,6 +353,7 @@ static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
         panel->values.config.open = equalizer_open;
         equalizer_browser_begin(browser_of(config.context));
         screen->handle_key = equalizer_key;
+        screen->update = equalizer_update;
     }
     return screen;
 }

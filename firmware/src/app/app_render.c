@@ -311,7 +311,7 @@ static StatusBarState shown_status_bar(const AppState *state, const Screen *scre
         bar.playback = STATUS_PLAYBACK_NONE;
     }
     bar.hides_charging = screen->hides_charging;
-    if (screen->header_status != NULL && !(BOARD_COMPACT_DISPLAY && screen->status_in_body)) {
+    if (screen->header_status != NULL && !screen->status_in_body) {
         bar.position = screen->header_status;
     }
     bar.logo = !screen->brand_header;

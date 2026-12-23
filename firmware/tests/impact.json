@@ -987,7 +987,8 @@
       "test_21_quick_settings",
       "test_21_sound_shaping",
       "test_22_clear_listening",
-      "test_30_settings_continuity"
+      "test_30_settings_continuity",
+      "test_50_equalizer_editing"
     ],
     "full": false
   },
@@ -1011,6 +1012,7 @@
       "test_quick_settings*",
       "test_equalizer_*",
       "test_parametric_screen",
+      "test_value_entry",
       "test_card_format_ui",
       "test_settings_backup",
       "test_library_store",
@@ -2088,6 +2090,14 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/scenarios/test_50_equalizer_editing.py",
+    "tests": [],
+    "scenarios": [
+      "test_50_equalizer_editing"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_snapshot_parity.py",
     "tests": [
       "emulator_snapshot_parity_native_*",
@@ -2409,6 +2419,7 @@
       "test_quick_settings*",
       "test_equalizer_*",
       "test_parametric_screen",
+      "test_value_entry",
       "test_card_format_ui",
       "test_settings_backup",
       "test_library_store",

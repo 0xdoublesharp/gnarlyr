@@ -24,6 +24,7 @@ static const char *const LANGUAGES[] = {"en", "de", "es", "fr", "ja", "pt", "zh"
 static const char *const PREAMPS[] = {"-60.0", "-58.8", "-48.8", "-20.5", "-12.0"};
 static Settings settings;
 static ParametricScreen editor;
+static EqualizerCompare sides;
 static Color pixels[480 * 240];
 
 static bool commit(void *context, const ParametricEq *eq, int slot)
@@ -57,15 +58,22 @@ static void use_language(const char *code)
           test_pack_segment_of(STR_PEQ_HIGH_SHELF) == segment);
 }
 
+static void press(Key key, KeyGesture gesture)
+{
+    editor.screen.handle_key(&editor, (KeyEvent){.key = key, .gesture = gesture}, 100);
+}
+
 static void open_editor(Theme *theme, int layout, ParametricEq eq)
 {
     default_theme_set_orientation(theme, (Orientation)(layout / TEXT_SIZE_COUNT));
     default_theme_set_text_size(theme, (TextSize)(layout % TEXT_SIZE_COUNT));
     settings = settings_defaults();
     settings.parametric = eq;
-    parametric_screen_init(
-        &editor, (ParametricScreenConfig){
-                     .settings = &settings, .commit = commit, .preview = preview, .theme = theme});
+    parametric_screen_init(&editor, (ParametricScreenConfig){.settings = &settings,
+                                                             .commit = commit,
+                                                             .preview = preview,
+                                                             .theme = theme,
+                                                             .compare = &sides});
     editor.screen.enter(&editor, 0);
     editor.screen.update(&editor, 0);
 }
@@ -196,11 +204,54 @@ static void the_widest_filter_value_is_drawn_whole_in_every_language_and_layout(
     i18n_detach();
 }
 
+static void check_exact_entry(const Theme *theme)
+{
+    EqualizerPlotLayout layout = parametric_screen_layout(&editor);
+    int digits = 0;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const char *shown = text_spy_entry(index)->shown;
+        digits += shown[0] >= '0' && shown[0] <= '9' && shown[1] == '\0' ? 1 : 0;
+    }
+    CHECK_EQUAL(5, digits);
+    CHECK(text_width(theme->fonts.small, editor.screen.header_status) <=
+          theme->metrics.screen_width / 2);
+    CHECK(!theme_is_portrait(theme) || drawn_whole(editor.screen.header_status));
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        CHECK(text_spy_cut(index)->baseline < layout.hint.y);
+    }
+}
+
+static void digits_and_the_side_that_plays_are_drawn_in_every_language_and_layout(void)
+{
+    ParametricEq eq = {.count = 1, .filters = {{12456, 71, 60, PARAMETRIC_PEAK, true}}};
+    for (unsigned language = 0; language < sizeof LANGUAGES / sizeof LANGUAGES[0]; language++) {
+        use_language(LANGUAGES[language]);
+        for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+            Theme theme = BOARD_THEME;
+            open_editor(&theme, layout, eq);
+            press(KEY_PLAY, KEY_GESTURE_PRESS);
+            press(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+            press(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+            press(KEY_PLAY, KEY_GESTURE_PRESS);
+            press(KEY_MENU, KEY_GESTURE_PRESS);
+            press(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+            press(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+            press(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+            char name[32];
+            snprintf(name, sizeof name, "eq-digits-%s", LANGUAGES[language]);
+            draw(&theme, name, layout);
+            check_exact_entry(&theme);
+        }
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_reference_and_preamp_captions_fit_in_every_language_and_layout),
         TEST_CASE(the_widest_filter_value_is_drawn_whole_in_every_language_and_layout),
+        TEST_CASE(digits_and_the_side_that_plays_are_drawn_in_every_language_and_layout),
     };
     fake_hal_reset();
     sim_glyphs_attach();

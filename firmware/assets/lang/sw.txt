@@ -1117,3 +1117,7 @@ STR_BUTTON_PREVIOUS_ALBUM = Albamu iliyotangulia
 STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Nyimbo bila lebo
 STR_SHOW_IN_FOLDER = Onyesha kwenye folda
+STR_HINT_DIGITS = Tarakimu
+STR_HINT_COMPARE = A/B
+STR_EQ_BEFORE = Kabla
+STR_EQ_EDITED = Imehaririwa

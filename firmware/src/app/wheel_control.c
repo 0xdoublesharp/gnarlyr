@@ -185,7 +185,9 @@ void wheel_control_header(AppState *state, StatusBarState *bar)
     uint8_t twice = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER];
     bool tapped = twice != BUTTON_ACTION_NONE && !state->theme.back_selected && !screen->typing &&
                   (!playing || twice == BUTTON_ACTION_DEFAULT);
-    if (settings->button_hints && !settings->hide_back_hint && (tapped || !remapped)) {
+    bool crowded =
+        theme_is_portrait(theme) && screen->header_status != NULL && !screen->status_in_body;
+    if (settings->button_hints && !settings->hide_back_hint && !crowded && (tapped || !remapped)) {
         bar->back = i18n_text(tapped                         ? STR_CHIP_BACK_TWICE
                               : screen->hold_back || playing ? STR_CHIP_HOLD_CENTER
                                                              : STR_CHIP_BACK);

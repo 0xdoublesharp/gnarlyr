@@ -72,6 +72,9 @@ void sound_shaping_screen_texts(ParametricScreen *editor)
 
 static void response(ParametricScreen *editor, bool audition)
 {
+    if (audition) {
+        equalizer_compare_edited(editor->config.compare);
+    }
     SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
     editor->response = equalizer_plot_response(editor);
     equalizer_response_make(editor->response, &curve);
@@ -106,6 +109,7 @@ void sound_shaping_screen_enter(ParametricScreen *editor)
 
 static void restore(ParametricScreen *editor)
 {
+    equalizer_compare_end(editor->config.compare);
     editor->working = editor->kept;
     editor->shaping = editor->kept_shaping;
     editor->base = editor->kept;
@@ -134,6 +138,9 @@ static void commit(ParametricScreen *editor, int slot)
     editor->kept_base_slot = editor->base_slot;
     editor->adjusting = false;
     editor->previewing = false;
+    if (equalizer_compare_end(editor->config.compare)) {
+        response(editor, false);
+    }
 }
 
 static void change_base(ParametricScreen *editor, int step)

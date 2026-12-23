@@ -11,9 +11,10 @@
 void equalizer_browser_leave(EqualizerBrowser *browser)
 {
     if (browser->previewing && browser->config.preview != NULL) {
-        browser->config.preview(browser->config.choice.context, &browser->committed);
+        browser->config.preview(browser->config.choice.context, &browser->compare.before);
     }
     browser->previewing = false;
+    equalizer_compare_end(&browser->compare);
 }
 
 static bool selected_curve(EqualizerBrowser *browser, int option, SettingsEqualizerCurve *curve)
@@ -23,8 +24,9 @@ static bool selected_curve(EqualizerBrowser *browser, int option, SettingsEquali
         return false;
     }
     *curve = settings_equalizer_curve(&selected);
+    SettingsEqualizerCurve playing = equalizer_compare_curve(&browser->compare, curve);
     browser->response = equalizer_plot_response(browser);
-    return equalizer_response_make(browser->response, curve);
+    return equalizer_response_make(browser->response, &playing);
 }
 
 void equalizer_browser_refit(EqualizerBrowser *browser)
@@ -46,7 +48,7 @@ static const char *preview_label(EqualizerBrowser *browser, int option)
     const ChoiceScreen *choice = &browser->choice;
     const char *preview = i18n_text(STR_SCRUB_PREVIEW);
     StringBuilder label =
-        string_builder_make(browser->preview_label, sizeof browser->preview_label);
+        string_builder_make(browser->compare.label, sizeof browser->compare.label);
     string_builder_append(&label, preview);
     string_builder_append(&label, " \xC2\xB7 ");
     string_builder_append(&label, choice->model.label(choice->model.context, option));
@@ -67,6 +69,8 @@ static void preview(EqualizerBrowser *browser, int option)
     bool active = choice->current != NULL && option == choice->current(choice->context);
     bool initial = browser->preview_index < 0 && !browser->previewing && active;
     browser->preview_index = option;
+    browser->compare.side = EQUALIZER_COMPARE_NONE;
+    browser->choice.screen.status_in_body = false;
     SettingsEqualizerCurve curve;
     browser->valid = selected_curve(browser, option, &curve);
     browser->choice.screen.header_status =
@@ -74,7 +78,7 @@ static void preview(EqualizerBrowser *browser, int option)
     if (initial || browser->config.preview == NULL) {
         return;
     }
-    SettingsEqualizerCurve audition = browser->valid ? curve : browser->committed;
+    SettingsEqualizerCurve audition = browser->valid ? curve : browser->compare.before;
     audition.preview = true;
     browser->config.preview(browser->config.choice.context, &audition);
     browser->previewing = true;
@@ -87,7 +91,7 @@ static void refresh(EqualizerBrowser *browser)
 
 void equalizer_browser_begin(EqualizerBrowser *browser)
 {
-    browser->committed = settings_equalizer_curve(browser->config.settings);
+    equalizer_compare_begin(&browser->compare, browser->config.settings);
     browser->preview_index = -1;
 }
 
@@ -99,12 +103,58 @@ static void enter(void *context, uint32_t now_ms)
     refresh(browser);
 }
 
+static const char *compared_name(const EqualizerBrowser *browser, const ChoiceScreen *choice,
+                                 const SettingsEqualizerCurve *edited)
+{
+    int option = choice->list.selected;
+    if (browser->compare.side == EQUALIZER_COMPARE_BEFORE) {
+        if (equalizer_compare_off(&browser->compare, edited)) {
+            return i18n_text(STR_OFF);
+        }
+        option = choice->config.current(choice->config.context);
+    }
+    return choice->model.label(choice->model.context, option);
+}
+
+static void compare(EqualizerBrowser *browser, ChoiceScreen *choice)
+{
+    int option = choice->list.selected;
+    SettingsEqualizerCurve edited;
+    if (browser->config.preview == NULL || !selected_curve(browser, option, &edited)) {
+        return;
+    }
+    equalizer_compare_flip(&browser->compare, true);
+    SettingsEqualizerCurve playing = equalizer_compare_curve(&browser->compare, &edited);
+    equalizer_response_make(browser->response, &playing);
+    browser->config.preview(browser->config.choice.context, &playing);
+    browser->preview_index = option;
+    browser->previewing = true;
+    choice->screen.header_status = equalizer_compare_name(&browser->compare, choice->config.theme,
+                                                          compared_name(browser, choice, &edited));
+    browser->choice.screen.status_in_body =
+        choice == &browser->choice && theme_is_portrait(choice->config.theme);
+}
+
+void equalizer_browser_follow(EqualizerBrowser *browser, ChoiceScreen *choice)
+{
+    if (!browser->previewing) {
+        equalizer_compare_end(&browser->compare);
+    }
+    if (browser->compare.side == EQUALIZER_COMPARE_NONE) {
+        choice->screen.header_status = NULL;
+    }
+}
+
 ScreenAction equalizer_browser_key(EqualizerBrowser *browser, ChoiceScreen *choice, KeyEvent event,
                                    uint32_t now_ms)
 {
     NavigationIntent intent = navigation_from_key(event).intent;
     if (intent == NAVIGATION_BACK || intent == NAVIGATION_HOME) {
         equalizer_browser_leave(browser);
+    }
+    if (intent == NAVIGATION_OPTIONS) {
+        compare(browser, choice);
+        return screen_action_none();
     }
     ScreenAction action = browser->choose_key(choice, event, now_ms);
     if (intent == NAVIGATION_SELECT) {
@@ -133,7 +183,11 @@ static void update(void *context, uint32_t now_ms)
     EqualizerBrowser *browser = context;
     browser->choice.now_ms = now_ms;
     refresh(browser);
-    if (browser->valid && !equalizer_plot_current(browser)) {
+    bool ended = !browser->previewing && browser->compare.side != EQUALIZER_COMPARE_NONE;
+    if (ended) {
+        equalizer_browser_follow(browser, &browser->choice);
+    }
+    if (browser->valid && (ended || !equalizer_plot_current(browser))) {
         SettingsEqualizerCurve curve;
         browser->valid = selected_curve(browser, browser->choice.list.selected, &curve);
     }
@@ -161,6 +215,7 @@ static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, Equalizer
             canvas, theme, layout.plot,
             (EqualizerPlotView){.response = browser->response, .selected_band = -1});
         equalizer_plot_caption(canvas, theme, layout.preamp, browser->response);
+        equalizer_compare_draw(&browser->choice.screen, canvas, theme, layout.preamp);
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     }

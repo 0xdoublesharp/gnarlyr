@@ -264,6 +264,7 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
                                      .save_slot = save_graphic,
                                      .context = ui,
                                      .theme = theme};
+    graphic.compare = &ui->browser.compare;
     screen = equalizer_screen_init(&ui->graphic, graphic);
     ui->enter_graphic = screen->enter;
     screen->enter = enter_graphic;
@@ -274,6 +275,7 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
                                          .preview = preview,
                                          .context = ui,
                                          .theme = theme};
+    parametric.compare = &ui->browser.compare;
     screen = parametric_screen_init(&ui->parametric, parametric);
     ui->enter_parametric = screen->enter;
     screen->enter = enter_parametric;
