@@ -270,6 +270,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat |
 | **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
+| **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row, then **Next track** and **Previous track** |
 | **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, or USB chooser on charge screen) |
 | **Hold Vol− + CCW** | **Back** shortcut |
@@ -287,7 +288,7 @@ A side key or **Center** lights a dark screen and still does its job; turn that 
 Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (when on), **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Now Playing** style.
 
 - **Toggle rows** (Shuffle, Repeat, A–B repeat, Bluetooth) act immediately on **▶**.
-- **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert.
+- **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert. In **Equalizer**, hold **▶** (**Center** on DAP Neo) to [compare two curves](#compare-two-curves).
 - **Navigation options:** Set **Settings → Display & text → Start screen** and **Hold Back → Start screen** to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
 
 ## Long lists and whole artists
@@ -420,7 +421,7 @@ If older songs show garbled text, or you want Chinese names sorted by Pinyin, do
 ## Text size and button hints
 
 - **Text size (`Settings → Display & text → Text size`):** Chooses **Small** (8 rows landscape / 14 portrait), **Medium** (default; 6 / 13 rows), or **Large** (5 / 11 rows) immediately without restarting. Accent color (for Graphite), Brightness, Text size, Orientation, Output, ReplayGain, Prevent clipping, and Status bar layout all preview live as you scroll; press **▶** to save or **Back** to cancel.
-- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Equalizer and Parametric EQ browse views show `[Vol] Choose · [Play] Adjust` on full-width screens.
+- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Custom EQ and Parametric EQ show `[Play] Adjust`, followed by `[Hold Play] A/B` where there is room.
 
 ## Equalizer
 
@@ -429,6 +430,15 @@ Open **Settings → Sound → Equalizer** to preview presets (**Off**, **Retro**
 - **Custom graphic EQ (`Settings → Sound → Custom EQ`):** 10 bands (`31`, `62`, `125`, `250`, `500 Hz`, `1`, `2`, `4`, `8`, `16 kHz`), `−10.0` to `+10.0 dB` in `0.5 dB` steps. Bands at or above `0.4×` the track's sample rate are inactive. Save to Slots 1–8 at the bottom.
 - **Graphic files (`/EQ` on active music storage, up to 16 files, names ≤ 27 bytes):** Accepts Equalizer APO / Wavelet `GraphicEQ: freq gain; ...` lines or one `freq gain` pair per line (`#` comments allowed), interpolated by octave and clamped to `±10 dB`.
 - **Hardware vs. software EQ:** Local PCM EQ runs up to 192 kHz. ECHO and DAP Neo offload compatible wired curves (≤ 3 filters, up to 176.4 kHz) to DAC hardware; other curves and both ECHO MINI boards use software EQ. The graph displays the 44.1 kHz filter response before the computed preamp headroom shown beside it.
+
+### Compare two curves
+
+Hold **▶** (**Center** on DAP Neo) in **Equalizer**, **Custom EQ**, **Parametric EQ**, or **Sound shaping** to switch between two sounds while the music plays. Hold it again to switch back.
+
+- **B** is the curve you are editing or have highlighted in the list.
+- **A** is the curve you had before you opened the screen. If the two are the same, A is **Off**.
+
+The screen shows which side is playing, such as `A · Before` or `B · Edited`, and the graph and preamp change with it. In a list, it shows the names of the curves, such as `A · Pop` and `B · Bass`. Changing a value returns to B. Comparing saves nothing: press **▶** to keep your edit, or **Back** to return to the curve you had.
 
 ### Parametric EQ
 
@@ -439,8 +449,24 @@ In Companion, open **Parametric EQ** on the player page. Send a profile to the m
 **Settings → Sound → Parametric EQ** edits up to 10 independent filters (**Peak**, **Low shelf**, or **High shelf**):
 
 - **Ranges:** Frequency `20 Hz–20 kHz` (~1/24-octave steps), Gain `−12.0` to `+12.0 dB` (`0.1 dB` steps), Q `0.30–10.00` (`0.01` steps), plus per-filter **Enabled** toggle.
+- **Exact values:** Open **Frequency**, **Gain**, **Q**, or **Requested preamp** and set any value digit by digit, as described below.
 - **Preamp & headroom:** Requested preamp (`−60.0` to `0.0 dB`) combines with automatic headroom protection for overlapping boosts and resonant shelves (a 10-filter AutoEQ curve typically plays ~4 dB below its `Preamp:` value to prevent clipping). Filters at or above half the output rate are inactive.
 - **Slots:** Save into the shared Slots 1–8 (replacing any prior graphic/parametric curve in that slot).
+
+#### Enter an exact value
+
+Open a value, then either turn or hold through it, or set one digit at a time. Holding **Vol** or spinning the wheel speeds up and stops on round values.
+
+| Step | ECHO and ECHO MINI | DAP Neo |
+|---|---|---|
+| Go to the first digit | Tap **Menu** | Press **Center** before you turn the wheel |
+| Change the digit | **Vol+ / Vol−** | Turn the wheel |
+| Go to the next digit | Tap **Menu** | Press **Center** |
+| Go to the previous digit | Hold **Menu** | |
+| Keep the value | **▶** | Press **Center** on the last digit |
+| Cancel | **Back** | Hold **Side Vol−** and turn left |
+
+The digit you are changing is underlined. Going past 9 carries into the next digit, and every value stops at its limits. For example, to go from `1000 Hz` to `1250 Hz`, go to the second digit and raise it by 2, then go to the third and raise it by 5. On DAP Neo, if you turn the wheel before you press **Center**, the next press keeps the value.
 
 ### Sound shaping
 

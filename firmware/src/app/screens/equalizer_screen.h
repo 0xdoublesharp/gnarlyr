@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "equalizer_compare.h"
 #include "settings/equalizer_response.h"
 #include "settings/equalizer_slots.h"
 #include "settings/settings.h"
@@ -25,6 +26,7 @@ typedef struct EqualizerScreenConfig {
     void *context;
     const Theme *theme;
     int slot;
+    EqualizerCompare *compare;
 } EqualizerScreenConfig;
 
 typedef struct EqualizerScreen {

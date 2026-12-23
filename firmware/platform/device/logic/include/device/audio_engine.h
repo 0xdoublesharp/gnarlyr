@@ -179,6 +179,7 @@ typedef struct AudioEngine {
     HalAudioEqualizer equalizer_curve;
     bool equalizing;
     bool hw_equalizing;
+    bool curve_switched;
     AudioEngineStats stats;
     AudioRefusal refusal;
     HeadphoneAudio headphones;

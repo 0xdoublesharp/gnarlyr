@@ -1100,3 +1100,7 @@ STR_BUTTON_PREVIOUS_ALBUM = Album precedente
 STR_REPLAY_GAIN_PREAMP = Preamp ReplayGain
 STR_REPLAY_GAIN_UNTAGGED = Brani senza tag
 STR_SHOW_IN_FOLDER = Mostra nella cartella
+STR_HINT_DIGITS = Cifre
+STR_HINT_COMPARE = A/B
+STR_EQ_BEFORE = Prima
+STR_EQ_EDITED = Modificato

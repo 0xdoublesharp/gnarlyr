@@ -20,6 +20,8 @@ static int changed;
 static int finished;
 static int previewed;
 static SettingsEqualizerCurve audition;
+static EqualizerCompare sides;
+static int slots_saved;
 
 static void apply(void *context, bool done)
 {
@@ -46,6 +48,19 @@ static void save_slot(void *context, int slot)
 {
     (void)context;
     (void)slot;
+    slots_saved++;
+}
+
+static void hold_play(void)
+{
+    equalizer.screen.handle_key(
+        &equalizer, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 1000);
+}
+
+static bool header_is(const char *text)
+{
+    const char *shown = equalizer.screen.header_status;
+    return shown != NULL && strcmp(shown, text) == 0;
 }
 
 static void key(Key key)
@@ -67,6 +82,7 @@ static void start_with_gain(int gain)
                                                               .preview = preview,
                                                               .slot_used = unused,
                                                               .save_slot = save_slot,
+                                                              .compare = &sides,
                                                               .theme = &BOARD_THEME});
     equalizer.screen.enter(&equalizer, 0);
 }
@@ -277,11 +293,11 @@ static void check_landscape_list(EqualizerPlotLayout layout, const Theme *theme,
 
 static void landscape_lists_run_from_the_header_to_the_hints_beside_the_chart(void)
 {
-    const FooterHints hints[] = {{.items = NULL, .count = 0, .align = FOOTER_ALIGN_END},
-                                 parametric_screen_hints(false)};
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)size);
+        const FooterHints hints[] = {{.items = NULL, .count = 0, .align = FOOTER_ALIGN_END},
+                                     parametric_screen_hints(&theme, EDITOR_HINTS_BROWSE)};
         for (int index = 0; index < 2; index++) {
             EqualizerPlotLayout layout = equalizer_plot_layout(&theme, hints[index], true);
             check_landscape_list(layout, &theme, size, index);
@@ -300,11 +316,11 @@ static void landscape_lists_run_from_the_header_to_the_hints_beside_the_chart(vo
 
 static void starting_an_adjustment_moves_the_landscape_chart_only_as_far_as_the_hints_grow(void)
 {
-    const FooterHints browse = parametric_screen_hints(false);
-    const FooterHints edit = parametric_screen_hints(true);
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)size);
+        const FooterHints browse = parametric_screen_hints(&theme, EDITOR_HINTS_BROWSE);
+        const FooterHints edit = parametric_screen_hints(&theme, EDITOR_HINTS_CHANGE);
         for (int browser = 0; browser < 2; browser++) {
             EqualizerPlotLayout browsing = equalizer_plot_layout(&theme, browse, browser != 0);
             EqualizerPlotLayout editing = equalizer_plot_layout(&theme, edit, browser != 0);
@@ -337,7 +353,7 @@ static FooterHints open_landscape_graphic(Theme *theme, bool adjusting)
         key(KEY_PLAY);
     }
     equalizer.screen.update(&equalizer, 0);
-    return parametric_screen_hints(adjusting);
+    return parametric_screen_hints(theme, adjusting ? EDITOR_HINTS_CHANGE : EDITOR_HINTS_BROWSE);
 }
 
 static void the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjusting(void)
@@ -361,10 +377,10 @@ static void the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjustin
 
 static void hiding_hints_reclaims_the_equalizer_footer_and_keeps_preamp_above_reference(void)
 {
-    const FooterHints hints = parametric_screen_hints(false);
     for (int orientation = 0; orientation < 2; orientation++) {
         Theme theme = BOARD_THEME;
         default_theme_set_orientation(&theme, (Orientation)orientation);
+        const FooterHints hints = parametric_screen_hints(&theme, EDITOR_HINTS_BROWSE);
         EqualizerPlotLayout shown = equalizer_plot_layout(&theme, hints, false);
         theme.hide_hints = true;
         EqualizerPlotLayout hidden = equalizer_plot_layout(&theme, hints, false);
@@ -373,6 +389,58 @@ static void hiding_hints_reclaims_the_equalizer_footer_and_keeps_preamp_above_re
         CHECK(hidden.plot.height > shown.plot.height);
         CHECK(hidden.preamp.y + hidden.preamp.height <= hidden.reference.y);
     }
+}
+
+static void holding_play_switches_between_the_edit_and_the_curve_before_it(void)
+{
+    start_with_gain(-3);
+    key(KEY_PLAY);
+    key(KEY_VOLUME_UP);
+    CHECK_EQUAL(-2, audition.gain_half_db[0]);
+    hold_play();
+    CHECK(header_is("A \xC2\xB7 Before"));
+    CHECK_EQUAL(-3, audition.gain_half_db[0]);
+    CHECK(audition.preview);
+    hold_play();
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK_EQUAL(-2, audition.gain_half_db[0]);
+    hold_play();
+    key(KEY_VOLUME_UP);
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK_EQUAL(-1, audition.gain_half_db[0]);
+    hold_play();
+    key(KEY_PLAY);
+    CHECK_EQUAL(-1, settings.equalizer_gains[0]);
+    CHECK_EQUAL(1, finished);
+    CHECK(equalizer.screen.header_status == NULL);
+}
+
+static void an_unchanged_custom_curve_compares_with_off_and_back_restores_it(void)
+{
+    start_with_gain(-3);
+    hold_play();
+    CHECK(header_is("A \xC2\xB7 Off"));
+    CHECK_EQUAL(0, audition.band_count);
+    CHECK_EQUAL(SETTINGS_UNITY_PRE_GAIN, audition.pre_gain);
+    key(KEY_BACK);
+    CHECK_EQUAL(-3, audition.gain_half_db[0]);
+    CHECK(!audition.preview);
+    CHECK_EQUAL(0, finished);
+}
+
+static void saving_a_slot_while_comparing_brings_the_kept_curve_back(void)
+{
+    start_with_gain(-3);
+    hold_play();
+    key(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(SETTINGS_EQUALIZER_BANDS, equalizer.list.selected);
+    key(KEY_PLAY);
+    int before = slots_saved;
+    key(KEY_PLAY);
+    CHECK_EQUAL(before + 1, slots_saved);
+    CHECK_EQUAL(-3, audition.gain_half_db[0]);
+    CHECK(!audition.preview);
+    CHECK(equalizer.screen.header_status == NULL);
 }
 
 int main(void)
@@ -389,6 +457,9 @@ int main(void)
         TEST_CASE(starting_an_adjustment_moves_the_landscape_chart_only_as_far_as_the_hints_grow),
         TEST_CASE(the_landscape_preamp_caption_stays_drawn_while_browsing_and_adjusting),
         TEST_CASE(hiding_hints_reclaims_the_equalizer_footer_and_keeps_preamp_above_reference),
+        TEST_CASE(holding_play_switches_between_the_edit_and_the_curve_before_it),
+        TEST_CASE(an_unchanged_custom_curve_compares_with_off_and_back_restores_it),
+        TEST_CASE(saving_a_slot_while_comparing_brings_the_kept_curve_back),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

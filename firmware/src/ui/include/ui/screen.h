@@ -36,7 +36,7 @@ struct Screen {
     uint8_t keys;
     bool stays_on_wake;
     bool fast_list;
-    bool untitled_header;
+    bool untitled_header : 1;
     bool hides_charging : 1;
     bool brand_header : 1;
     bool status_in_body : 1;
@@ -46,6 +46,7 @@ struct Screen {
     bool hold_back : 1;
     bool wheel_pages : 1;
     bool typing : 1;
+    bool short_back : 1;
 #endif
     const char *header_status;
     uint16_t header_title_width;

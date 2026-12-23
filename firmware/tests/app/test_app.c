@@ -2842,6 +2842,88 @@ static void a_new_parametric_curve_is_reachable_from_both_lists_without_saving_o
     CHECK(title_is("Sound"));
 }
 
+static void compare_a_new_parametric_filter_with_off(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    move_up(2);
+    tap(KEY_PLAY);
+    CHECK(title_is("Parametric EQ"));
+    tap(KEY_PLAY);
+    move_down(3);
+    tap(KEY_PLAY);
+    turn(1);
+    CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.filters[0].gain);
+    hold(KEY_PLAY);
+    CHECK(strcmp("A \xC2\xB7 Off", app_top_screen()->header_status) == 0);
+    CHECK(!fake_hal_audio_equalizer().is_parametric);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+}
+
+static void a_new_song_keeps_the_side_that_is_playing(void)
+{
+    compare_a_new_parametric_filter_with_off();
+    PlayerStatus before = app_player_status();
+    fake_hal_audio_finish_track();
+    wait_ms(100);
+    CHECK(app_player_status().track != before.track);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(title_is("Parametric EQ"));
+    CHECK(!fake_hal_audio_equalizer().is_parametric);
+    CHECK(strcmp("A \xC2\xB7 Off", app_top_screen()->header_status) == 0);
+    hold(KEY_PLAY);
+    CHECK(strcmp("B \xC2\xB7 Edited", app_top_screen()->header_status) == 0);
+    CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.filters[0].gain);
+    fake_hal_audio_finish_track();
+    wait_ms(100);
+    CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.filters[0].gain);
+    tap(KEY_BACK);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().parametric.filters[0].gain);
+}
+
+static void usb_audio_starts_with_the_kept_curve_after_a_comparison(void)
+{
+    for (int flips = 1; flips <= 2; flips++) {
+        compare_a_new_parametric_filter_with_off();
+        if (flips == 2) {
+            hold(KEY_PLAY);
+        }
+        app_save_session();
+        CHECK(fake_hal_audio_equalizer().is_parametric);
+        CHECK(!fake_hal_audio_equalizer().preview);
+        CHECK_EQUAL(1, fake_hal_audio_equalizer().parametric.count);
+        CHECK_EQUAL(0, fake_hal_audio_equalizer().parametric.filters[0].gain);
+        step();
+        CHECK(app_top_screen()->header_status == NULL);
+        SettingsStore store;
+        settings_store_load(&store);
+        CHECK_EQUAL(EQUALIZER_PARAMETRIC, store.settings.equalizer);
+    }
+}
+
+static void quick_settings_compares_a_highlighted_equalizer_with_the_one_in_use(void)
+{
+    preview_pop_from_quick_settings();
+    hold(KEY_PLAY);
+    CHECK(strcmp("A \xC2\xB7 Off", app_top_screen()->header_status) == 0);
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    hold(KEY_PLAY);
+    CHECK(strcmp("B \xC2\xB7 Pop", app_top_screen()->header_status) == 0);
+    CHECK_EQUAL(3, fake_hal_audio_equalizer().band_count);
+    hold(KEY_PLAY);
+    move_down(1);
+    CHECK(app_top_screen()->header_status == NULL);
+    CHECK(fake_hal_audio_equalizer().band_count > 0);
+    hold(KEY_PLAY);
+    tap(KEY_BACK);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(0, fake_hal_audio_equalizer().band_count);
+    Settings saved;
+    CHECK(!saved_settings(&saved) || saved.equalizer == EQUALIZER_OFF);
+}
+
 static void quick_settings_equalizer_previews_end_like_the_settings_ones(void)
 {
     preview_pop_from_quick_settings();
@@ -12810,6 +12892,9 @@ int main(void)
         TEST_CASE(leaving_an_equalizer_preview_restores_the_curve_without_interrupting_music),
         TEST_CASE(home_and_shutdown_discard_uncommitted_equalizer_previews),
         TEST_CASE(a_new_parametric_curve_is_reachable_from_both_lists_without_saving_on_open),
+        TEST_CASE(a_new_song_keeps_the_side_that_is_playing),
+        TEST_CASE(usb_audio_starts_with_the_kept_curve_after_a_comparison),
+        TEST_CASE(quick_settings_compares_a_highlighted_equalizer_with_the_one_in_use),
         TEST_CASE(quick_settings_equalizer_previews_end_like_the_settings_ones),
         TEST_CASE(the_quick_settings_list_ends_a_browser_preview_beneath_it),
         TEST_CASE(the_browser_beneath_restores_a_preset_kept_in_quick_settings),

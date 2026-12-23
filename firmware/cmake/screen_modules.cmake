@@ -268,7 +268,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/settings/parametric_import.c
     src/app/equalizer_presets.c
     src/app/screens/equalizer_screen.c
+    src/app/screens/equalizer_compare.c
     src/app/screens/parametric_screen.c
+    src/app/screens/value_entry.c
     src/app/screens/sound_shaping_screen.c
     src/app/screens/equalizer_browser.c
     src/app/screens/equalizer_plot.c

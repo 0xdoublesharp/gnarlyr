@@ -14,6 +14,8 @@ enum {
     WORD_BITS = 32,
     WORD_SHIFT = WORD_BITS - OUTPUT_BITS,
     WORDS_PER_FRAME = 2,
+    SWITCH_FRAMES = 256,
+    SWITCH_FRACTION = 64,
     SIXTEEN_BITS = 16,
     STAGE_FRAMES = AUDIO_RESAMPLE_HISTORY - AUDIO_RESAMPLE_LEFT,
     SAMPLE_MAX = 8388607,
@@ -136,6 +138,7 @@ CORE_COLD bool audio_engine_set_equalizer(AudioEngine *engine, const HalAudioEqu
         engine->equalizer_curve.preview = curve->preview;
         return true;
     }
+    engine->curve_switched = engine->state == AUDIO_ENGINE_PLAYING;
     HalAudioEqualizer before = engine->equalizer_curve;
     engine->equalizer_curve = *curve;
     if (engine->equalizing && !engine->hw_equalizing) {
@@ -278,6 +281,7 @@ static __attribute__((noinline)) CORE_COLD void begin_output(AudioEngine *engine
                                                              uint32_t token, uint32_t start_ms)
 {
     start_stretch(engine);
+    engine->curve_switched = false;
     design_equalizer(engine, true);
     push_segment(engine, path, token, engine->produced, start_ms);
 }
@@ -581,6 +585,34 @@ static void refine_block(AudioEngine *engine, uint32_t first)
     engine->produced = first + audio_effects_run(&engine->effects, &block);
 }
 
+static void smooth_channel(AudioEngine *engine, uint32_t first, uint32_t frames, uint32_t channel)
+{
+    int32_t *ring = (int32_t *)engine->config.ring + channel;
+    uint32_t limit = audio_engine_ring_frames(engine);
+    int32_t last = ring[WORDS_PER_FRAME * ((first - 1) % limit)] >> WORD_SHIFT;
+    int32_t next = ring[WORDS_PER_FRAME * (first % limit)] >> WORD_SHIFT;
+    int32_t offset = (last - next) * SWITCH_FRACTION;
+    int32_t fall = offset / (int32_t)frames;
+    for (uint32_t frame = first; frame != first + frames; frame++) {
+        int32_t *sample = &ring[WORDS_PER_FRAME * (frame % limit)];
+        int32_t smooth = (*sample >> WORD_SHIFT) + offset / SWITCH_FRACTION;
+        *sample = (int32_t)((uint32_t)sample_clamp_24(smooth) << WORD_SHIFT);
+        offset -= fall;
+    }
+}
+
+CORE_COLD static void smooth_switch(AudioEngine *engine, uint32_t first)
+{
+    uint32_t frames = smaller(engine->produced - first, SWITCH_FRAMES);
+    if (frames == 0) {
+        return;
+    }
+    engine->curve_switched = false;
+    for (uint32_t channel = 0; channel < WORDS_PER_FRAME; channel++) {
+        smooth_channel(engine, first, frames, channel);
+    }
+}
+
 static void process_block(AudioEngine *engine, uint32_t first, bool tail)
 {
     if (engine->output_dop) {
@@ -589,6 +621,9 @@ static void process_block(AudioEngine *engine, uint32_t first, bool tail)
     audio_engine_stage_shape(engine, first, tail);
     equalize(engine, first);
     refine_block(engine, first);
+    if (engine->curve_switched) {
+        smooth_switch(engine, first);
+    }
 }
 
 CORE_SEAM void audio_engine_render_resampled(AudioEngine *engine)

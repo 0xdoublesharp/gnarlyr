@@ -502,7 +502,7 @@ static void leaving_editors_skip_plot_after_browser_reclaims_shared_buffer(void)
 {
     init_equalizer_ui(EQUALIZER_CUSTOM, 8);
     EqualizerPlotLayout graphic =
-        equalizer_plot_layout(&theme, parametric_screen_hints(false), false);
+        equalizer_plot_layout(&theme, parametric_screen_hints(&theme, EDITOR_HINTS_BROWSE), false);
     ui.graphic.screen.enter(&ui.graphic, 100);
     ui.browser.choice.screen.update(&ui.browser, 200);
     check_screen_plot(&ui.graphic.screen, graphic.plot, false);
@@ -581,6 +581,71 @@ static void the_chart_takes_the_room_of_the_repeated_name(void)
     }
 }
 
+static void hold_play(void)
+{
+    browser.choice.screen.handle_key(
+        &browser, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 1000);
+    browser.choice.screen.update(&browser, 1000);
+}
+
+static bool header_is(const char *text)
+{
+    const char *shown = browser.choice.screen.header_status;
+    return shown != NULL && strcmp(shown, text) == 0;
+}
+
+static void holding_play_compares_the_highlighted_curve_with_the_one_in_use(void)
+{
+    reset();
+    SettingsEqualizerCurve committed = settings_equalizer_curve(&settings);
+    open_browser();
+    highlight(EQUALIZER_BASS);
+    SettingsEqualizerCurve bass = audition;
+    hold_play();
+    CHECK(header_is("A \xC2\xB7 Pop"));
+    check_curve(committed);
+    CHECK(audition.preview);
+    hold_play();
+    CHECK(header_is("B \xC2\xB7 Bass"));
+    check_curve(bass);
+    hold_play();
+    highlight(EQUALIZER_JAZZ);
+    CHECK(header_is("Preview \xC2\xB7 Jazz"));
+    CHECK_EQUAL(0, commits);
+    hold_play();
+    browser.choice.screen.handle_key(
+        &browser, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 1000);
+    CHECK(!audition.preview);
+    check_curve(committed);
+}
+
+static void the_curve_in_use_compares_with_off_and_play_keeps_the_highlighted_one(void)
+{
+    reset();
+    open_browser();
+    hold_play();
+    CHECK(header_is("A \xC2\xB7 Off"));
+    CHECK_EQUAL(0, audition.band_count);
+    hold_play();
+    CHECK(header_is("B \xC2\xB7 Pop"));
+    highlight(EQUALIZER_BASS);
+    hold_play();
+    browser.choice.screen.handle_key(
+        &browser, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 1000);
+    CHECK_EQUAL(1, commits);
+    CHECK_EQUAL(EQUALIZER_BASS, settings.equalizer);
+}
+
+static void a_browser_preview_ended_elsewhere_clears_the_side_shown(void)
+{
+    reset();
+    open_browser();
+    hold_play();
+    browser.previewing = false;
+    browser.choice.screen.update(&browser, 1100);
+    CHECK(browser.choice.screen.header_status == NULL);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -602,6 +667,10 @@ int main(void)
         TEST_CASE(replace_slide_from_browser_to_editor_does_not_rebuild_each_frame),
         TEST_CASE(editors_recover_their_curve_after_module_reload_in_draw_and_update),
         TEST_CASE(the_chart_takes_the_room_of_the_repeated_name),
+        TEST_CASE(hold_play),
+        TEST_CASE(holding_play_compares_the_highlighted_curve_with_the_one_in_use),
+        TEST_CASE(the_curve_in_use_compares_with_off_and_play_keeps_the_highlighted_one),
+        TEST_CASE(a_browser_preview_ended_elsewhere_clears_the_side_shown),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

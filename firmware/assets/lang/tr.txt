@@ -1110,3 +1110,7 @@ STR_BUTTON_PREVIOUS_ALBUM = Önceki albüm
 STR_REPLAY_GAIN_PREAMP = ReplayGain ön kazanç
 STR_REPLAY_GAIN_UNTAGGED = Etiketsiz şarkılar
 STR_SHOW_IN_FOLDER = Klasörde göster
+STR_HINT_DIGITS = Basamak
+STR_HINT_COMPARE = A/B
+STR_EQ_BEFORE = Önce
+STR_EQ_EDITED = Düzenlendi

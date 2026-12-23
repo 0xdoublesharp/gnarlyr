@@ -15,6 +15,8 @@ static int committed;
 static int previewed;
 static int saved_slot;
 static bool reject;
+static EqualizerCompare sides;
+static SettingsEqualizerCurve heard;
 static Color pixels[480 * 222];
 
 static bool commit(void *context, const ParametricEq *eq, int slot)
@@ -34,12 +36,39 @@ static void preview(void *context, const SettingsEqualizerCurve *curve)
 {
     (void)context;
     CHECK(curve->is_parametric || curve->band_count == 0);
+    heard = *curve;
     previewed++;
 }
 
 static void key(Key key)
 {
     editor.screen.handle_key(&editor, (KeyEvent){.key = key, .gesture = KEY_GESTURE_PRESS}, 1000);
+}
+
+static void hold(Key key)
+{
+    editor.screen.handle_key(&editor, (KeyEvent){.key = key, .gesture = KEY_GESTURE_LONG_PRESS},
+                             1000);
+}
+
+static void repeat(Key key, int times)
+{
+    for (int index = 0; index < times; index++) {
+        editor.screen.handle_key(&editor, (KeyEvent){.key = key, .gesture = KEY_GESTURE_REPEAT},
+                                 1000);
+    }
+}
+
+static void press(Key key_name, int times)
+{
+    for (int index = 0; index < times; index++) {
+        key(key_name);
+    }
+}
+
+static void next_digit(void)
+{
+    key(BOARD_INPUT_HAS_WHEEL ? KEY_PLAY : KEY_MENU);
 }
 
 static void start(void)
@@ -574,6 +603,282 @@ static void landscape_editors_keep_list_graph_captions_and_hints_apart(void)
     }
 }
 
+static const ParametricEq TWO_FILTERS = {.count = 2,
+                                         .preamp = -62,
+                                         .filters = {{105, 70, -23, PARAMETRIC_LOW_SHELF, true},
+                                                     {1000, 140, 62, PARAMETRIC_PEAK, true}}};
+
+static void open_saved(const Theme *theme)
+{
+    start();
+    settings.parametric = TWO_FILTERS;
+    settings.equalizer = EQUALIZER_PARAMETRIC;
+    ParametricScreenConfig config = editor.config;
+    config.theme = theme;
+    config.compare = &sides;
+    parametric_screen_init(&editor, config);
+    editor.screen.enter(&editor, 0);
+    previewed = 0;
+}
+
+static void open_value(int row)
+{
+    key(KEY_PLAY);
+    press(KEY_VOLUME_UP, row);
+    key(KEY_PLAY);
+    CHECK(editor.adjusting);
+    CHECK_EQUAL(VALUE_ENTRY_WHOLE, editor.entry.place);
+}
+
+static bool header_is(const char *text)
+{
+    return editor.screen.header_status != NULL && strcmp(editor.screen.header_status, text) == 0;
+}
+
+static void an_exact_frequency_is_entered_digit_by_digit_and_kept(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(2);
+    const int digits[] = {0, 1, 3, -2};
+    for (int index = 0; index < 4; index++) {
+        next_digit();
+        CHECK_EQUAL(3 - index, editor.entry.place);
+        press(digits[index] < 0 ? KEY_VOLUME_DOWN : KEY_VOLUME_UP,
+              digits[index] < 0 ? -digits[index] : digits[index]);
+    }
+    CHECK_EQUAL(233, editor.working.filters[0].hz);
+    CHECK_EQUAL(105, settings.parametric.filters[0].hz);
+    CHECK_EQUAL(0, committed);
+    key(KEY_PLAY);
+    CHECK(!editor.adjusting);
+    CHECK_EQUAL(233, settings.parametric.filters[0].hz);
+    CHECK_EQUAL(1, committed);
+}
+
+static void an_exact_gain_and_q_are_entered_and_back_cancels_from_any_digit(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(3);
+    next_digit();
+    press(KEY_VOLUME_UP, 7);
+    next_digit();
+    press(KEY_VOLUME_DOWN, 2);
+    CHECK_EQUAL(45, editor.working.filters[0].gain);
+    key(KEY_BACK);
+    CHECK(!editor.adjusting);
+    CHECK_EQUAL(-23, editor.working.filters[0].gain);
+    CHECK_EQUAL(-23, heard.parametric.filters[0].gain);
+    key(KEY_VOLUME_UP);
+    key(KEY_PLAY);
+    next_digit();
+    key(KEY_VOLUME_UP);
+    next_digit();
+    next_digit();
+    press(KEY_VOLUME_UP, 7);
+    key(KEY_PLAY);
+    CHECK_EQUAL(177, settings.parametric.filters[0].q);
+}
+
+static void menu_moves_between_digits_and_holding_it_moves_back(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(2);
+    CHECK_EQUAL(SCREEN_KEYS_ALL, editor.screen.keys);
+    key(KEY_MENU);
+    key(KEY_MENU);
+    CHECK_EQUAL(2, editor.entry.place);
+    hold(KEY_MENU);
+    CHECK_EQUAL(3, editor.entry.place);
+    repeat(KEY_MENU, 5);
+    CHECK_EQUAL(3, editor.entry.place);
+    hold(KEY_MENU);
+    CHECK_EQUAL(VALUE_ENTRY_WHOLE, editor.entry.place);
+    key(KEY_BACK);
+    CHECK_EQUAL(SCREEN_KEYS_SHARED, editor.screen.keys);
+}
+
+static void turning_first_keeps_the_play_button_as_keep(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(3);
+    key(KEY_VOLUME_UP);
+    key(KEY_PLAY);
+    CHECK(!editor.adjusting);
+    CHECK_EQUAL(-22, settings.parametric.filters[0].gain);
+}
+
+static void holding_volume_crosses_the_whole_range_quickly(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(2);
+    key(KEY_VOLUME_UP);
+    repeat(KEY_VOLUME_UP, 70);
+    CHECK_EQUAL(PARAMETRIC_MAX_HZ, editor.working.filters[0].hz);
+    key(KEY_BACK);
+    key(KEY_VOLUME_UP);
+    key(KEY_PLAY);
+    key(KEY_VOLUME_UP);
+    repeat(KEY_VOLUME_UP, 40);
+    CHECK_EQUAL(PARAMETRIC_MAX_GAIN, editor.working.filters[0].gain);
+}
+
+static void holding_play_compares_the_edit_with_the_curve_before_it(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(3);
+    key(KEY_VOLUME_UP);
+    CHECK_EQUAL(-22, heard.parametric.filters[0].gain);
+    CHECK(editor.screen.header_status == NULL);
+    hold(KEY_PLAY);
+    CHECK(header_is("A \xC2\xB7 Before"));
+    CHECK(heard.preview);
+    CHECK(parametric_same(&TWO_FILTERS, &heard.parametric));
+    CHECK_EQUAL(-22, editor.working.filters[0].gain);
+    hold(KEY_PLAY);
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK_EQUAL(-22, heard.parametric.filters[0].gain);
+    hold(KEY_PLAY);
+    key(KEY_VOLUME_UP);
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK_EQUAL(-21, heard.parametric.filters[0].gain);
+}
+
+static void an_unchanged_curve_compares_with_off(void)
+{
+    open_saved(&BOARD_THEME);
+    hold(KEY_PLAY);
+    CHECK(header_is("A \xC2\xB7 Off"));
+    CHECK(!heard.is_parametric);
+    CHECK_EQUAL(0, heard.band_count);
+    CHECK_EQUAL(SETTINGS_UNITY_PRE_GAIN, heard.pre_gain);
+    hold(KEY_PLAY);
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK(parametric_same(&TWO_FILTERS, &heard.parametric));
+}
+
+static void keeping_while_the_first_curve_plays_keeps_the_edit(void)
+{
+    open_saved(&BOARD_THEME);
+    open_value(3);
+    key(KEY_VOLUME_UP);
+    hold(KEY_PLAY);
+    key(KEY_PLAY);
+    CHECK_EQUAL(1, committed);
+    CHECK_EQUAL(-22, settings.parametric.filters[0].gain);
+    CHECK(editor.screen.header_status == NULL);
+    hold(KEY_PLAY);
+    CHECK(header_is("A \xC2\xB7 Before"));
+    CHECK_EQUAL(-23, heard.parametric.filters[0].gain);
+}
+
+static void leaving_from_either_side_restores_the_kept_curve(void)
+{
+    for (int flips = 1; flips <= 2; flips++) {
+        open_saved(&BOARD_THEME);
+        for (int flip = 0; flip < flips; flip++) {
+            hold(KEY_PLAY);
+        }
+        ScreenAction action = editor.screen.handle_key(
+            &editor, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS}, 1000);
+        CHECK_EQUAL(SCREEN_ACTION_POP, action.type);
+        CHECK(!heard.preview);
+        CHECK(parametric_same(&TWO_FILTERS, &heard.parametric));
+        CHECK(!editor.previewing);
+        CHECK(editor.screen.header_status == NULL);
+        CHECK_EQUAL(0, committed);
+    }
+}
+
+static void a_preview_ended_elsewhere_clears_the_side_shown(void)
+{
+    open_saved(&BOARD_THEME);
+    hold(KEY_PLAY);
+    editor.previewing = false;
+    editor.screen.update(&editor, 1100);
+    CHECK(editor.screen.header_status == NULL);
+    CHECK_EQUAL(EQUALIZER_COMPARE_NONE, sides.side);
+}
+
+static void sound_shaping_compares_its_sliders(void)
+{
+    start();
+    ParametricBank bank = {0};
+    editor.config.bank = &bank;
+    editor.config.shape_commit = shape_commit;
+    editor.config.compare = &sides;
+    editor.shaping_requested = true;
+    editor.screen.enter(&editor, 0);
+    key(KEY_PLAY);
+    key(KEY_VOLUME_UP);
+    hold(KEY_PLAY);
+    CHECK(header_is("A \xC2\xB7 Off"));
+    CHECK(!heard.is_parametric);
+    key(KEY_VOLUME_UP);
+    CHECK(header_is("B \xC2\xB7 Edited"));
+    CHECK_EQUAL(20, heard.parametric.filters[0].gain);
+    hold(KEY_PLAY);
+    key(KEY_PLAY);
+    CHECK_EQUAL(20, settings.parametric.filters[0].gain);
+    CHECK(editor.screen.header_status == NULL);
+}
+
+static bool is_row_label(const char *text)
+{
+    for (int row = 0; row < editor.model.count(&editor); row++) {
+        if (strcmp(text, editor.labels[row]) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void draw_state(const Theme *theme, const char *name, int layout)
+{
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+    text_spy_reset();
+    editor.screen.draw(&editor, &canvas);
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        CHECK(is_row_label(text_spy_cut(index)->text));
+    }
+    screen_snapshot_write(&canvas, name, layout);
+}
+
+static void check_side_shown(const Theme *theme)
+{
+    bool drawn = false;
+    for (int index = 0; index < text_spy_count(); index++) {
+        drawn |= strcmp(text_spy_entry(index)->shown, editor.screen.header_status) == 0;
+    }
+    CHECK_EQUAL(theme_is_portrait(theme), drawn);
+    CHECK_EQUAL(theme_is_portrait(theme), editor.screen.status_in_body);
+}
+
+static void value_entry_and_compare_fit_every_layout(void)
+{
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+        default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+        open_saved(&theme);
+        open_value(2);
+        draw_state(&theme, "eq-entry-whole", layout);
+        next_digit();
+        next_digit();
+        draw_state(&theme, "eq-entry-digit", layout);
+        next_digit();
+        next_digit();
+        key(KEY_VOLUME_UP);
+        draw_state(&theme, "eq-entry-last", layout);
+        hold(KEY_PLAY);
+        draw_state(&theme, "eq-compare-a", layout);
+        check_side_shown(&theme);
+        hold(KEY_PLAY);
+        draw_state(&theme, "eq-compare-b", layout);
+        check_side_shown(&theme);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -591,6 +896,18 @@ int main(void)
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
         TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),
         TEST_CASE(the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar),
+        TEST_CASE(an_exact_frequency_is_entered_digit_by_digit_and_kept),
+        TEST_CASE(an_exact_gain_and_q_are_entered_and_back_cancels_from_any_digit),
+        TEST_CASE(menu_moves_between_digits_and_holding_it_moves_back),
+        TEST_CASE(turning_first_keeps_the_play_button_as_keep),
+        TEST_CASE(holding_volume_crosses_the_whole_range_quickly),
+        TEST_CASE(holding_play_compares_the_edit_with_the_curve_before_it),
+        TEST_CASE(an_unchanged_curve_compares_with_off),
+        TEST_CASE(keeping_while_the_first_curve_plays_keeps_the_edit),
+        TEST_CASE(leaving_from_either_side_restores_the_kept_curve),
+        TEST_CASE(a_preview_ended_elsewhere_clears_the_side_shown),
+        TEST_CASE(sound_shaping_compares_its_sliders),
+        TEST_CASE(value_entry_and_compare_fit_every_layout),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
