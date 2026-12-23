@@ -10,7 +10,9 @@
 #include "hal/system.h"
 
 enum {
-    BOARD_SCRATCH_WORDS = 1024
+    BOARD_SCRATCH_WORDS = 1024,
+    BOARD_DAC_RING_FRAMES = 4096,
+    BOARD_DAC_SPARE_BYTES = 0x8000
 };
 
 extern uint32_t board_scratch[BOARD_SCRATCH_WORDS];
@@ -102,6 +104,8 @@ typedef enum Core1Program {
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);
+extern bool board_core1_active;
+extern Core1Program board_core1_streaming_program;
 void board_core1_park(void);
 EqPipeStart board_core1_start_eq_pipe(void);
 void board_core1_hold(void);

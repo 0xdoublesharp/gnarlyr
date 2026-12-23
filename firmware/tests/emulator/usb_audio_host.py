@@ -374,7 +374,8 @@ class UsbAudioHost:
                             self.next_packet = None
                         self.complete_request()
                 elif endpoint == 2:
-                    self.hid.append(int.from_bytes(payload, "little"))
+                    assert len(payload) == 3 and payload[0] == 1, payload.hex()
+                    self.hid.append(int.from_bytes(payload[1:], "little"))
                 if endpoint > 0:
                     now = self.machine.microseconds()
                     if endpoint == 1:

@@ -50,7 +50,8 @@
       "tests": [],
       "scenarios": [
         "test_28_usb_audio",
-        "test_47_dac_looks"
+        "test_47_dac_looks",
+        "test_50_usb_live_eq"
       ]
     }
   },
@@ -1890,6 +1891,14 @@
     "tests": [],
     "scenarios": [
       "test_28_usb_audio"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_50_usb_live_eq.py",
+    "tests": [],
+    "scenarios": [
+      "test_50_usb_live_eq"
     ],
     "full": false
   },

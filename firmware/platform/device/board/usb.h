@@ -72,7 +72,7 @@ typedef struct UsbPort {
     bool defer_control;
     bool control_data_pending;
     uint16_t control_data_length;
-    uint8_t control_data[4];
+    uint8_t control_data[USB_LIVE_EQ_REPORT_BYTES];
     uint16_t bulk_packet;
     uint8_t resets;
     uint32_t setup[2];

@@ -410,6 +410,7 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_USB_DAC_TIME] = "Time",
     [STR_USB_DAC_LEFT] = "L",
     [STR_USB_DAC_RIGHT] = "R",
+    [STR_USB_DAC_LIVE] = "Live from PC",
     [STR_USB_DAC_FORMAT] = "Format",
     [STR_USB_DAC_EXACT] = "{0} Hz · {1}-bit",
     [STR_USB_DAC_INTERFACE] = "Interface",

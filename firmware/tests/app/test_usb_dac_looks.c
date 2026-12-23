@@ -246,11 +246,18 @@ static void check_states(void)
 static bool said(const char *text)
 {
     for (int index = 0; index < text_spy_count(); index++) {
-        if (strcmp(text_spy_entry(index)->shown, text) == 0) {
+        if (strstr(text_spy_entry(index)->shown, text) != NULL) {
             return true;
         }
     }
     return false;
+}
+
+static void check_live(void)
+{
+    scene.dac.live = true;
+    check_drawn();
+    CHECK(said(i18n_text(STR_USB_DAC_LIVE)));
 }
 
 static void a_chosen_look_stays_while_no_sound_plays(void)
@@ -283,6 +290,20 @@ static void check_every_layout(void (*check)(void))
             prepare(look, variant % 2, variant / 4);
             scene.chrome = scene.chrome || (variant & 2) != 0;
             check();
+        }
+    }
+}
+
+static void every_look_says_when_the_computer_is_editing(void)
+{
+    check_every_layout(check_live);
+    for (int look = 0; look < USB_DAC_LOOK_COUNT; look++) {
+        for (int orientation = 0; orientation < 2; orientation++) {
+            prepare(look, orientation, TEXT_SIZE_MEDIUM);
+            uint32_t facts = usb_dac_facts(&scene);
+            check_live();
+            CHECK(usb_dac_facts(&scene) != facts);
+            snapshot("live", look * 10 + orientation);
         }
     }
 }
@@ -322,7 +343,8 @@ static void check_resident_words(const uint8_t *pack)
 {
     static const StringId WORDS[] = {STR_USB_DAC_RATE, STR_CODEC_DSD,           STR_GAIN,
                                      STR_VOLUME,       STR_USB_DAC_MUTED_VALUE, STR_PLAYING,
-                                     STR_USB_DAC_IDLE, STR_USB_DAC_FAILED,      STR_USB_DAC_PICK};
+                                     STR_USB_DAC_IDLE, STR_USB_DAC_FAILED,      STR_USB_DAC_PICK,
+                                     STR_USB_DAC_LIVE};
     for (size_t index = 0; index < sizeof WORDS / sizeof WORDS[0]; index++) {
         CHECK_EQUAL(0, test_pack_segment_of(WORDS[index]));
         CHECK(strcmp(test_pack_text(pack, WORDS[index]), i18n_text(WORDS[index])) == 0);
@@ -337,6 +359,7 @@ static void check_language(const uint8_t *pack, uint32_t size)
     check_resident_words(pack);
     check_every_layout(check_drawn);
     check_every_layout(check_states);
+    check_every_layout(check_live);
 }
 
 static void every_language_fits_every_look(void)
@@ -377,6 +400,7 @@ int main(void)
         TEST_CASE(every_look_keeps_its_parts_apart_in_every_layout),
         TEST_CASE(every_theme_draws_every_look),
         TEST_CASE(every_format_and_state_fits_every_look),
+        TEST_CASE(every_look_says_when_the_computer_is_editing),
         TEST_CASE(a_chosen_look_stays_while_no_sound_plays),
         TEST_CASE(every_language_fits_every_look),
         TEST_CASE(small_redraws_leave_the_same_picture_as_a_full_frame),

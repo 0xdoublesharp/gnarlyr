@@ -24,6 +24,7 @@ typedef struct UsbEqControl {
     uint32_t adopted;
     uint32_t done;
     HalAudioEqualizer curves[2];
+    uint32_t left_out;
 } UsbEqControl;
 
 typedef struct UsbEqEngine {

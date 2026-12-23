@@ -60,6 +60,7 @@ static void the_device_is_a_full_speed_composite_of_audio_interfaces(void)
     CHECK_EQUAL(18, reply.length);
     CHECK_EQUAL(0x00, reply.data[2]);
     CHECK_EQUAL(0x02, reply.data[3]);
+    CHECK_EQUAL(0x10, reply.data[12]);
     CHECK_EQUAL(0, reply.data[4]);
     CHECK_EQUAL(0x02, reply.data[10]);
     CHECK_EQUAL(0, reply.data[16]);
@@ -389,7 +390,7 @@ static void hid_enumeration_and_idle_requests_use_the_consumer_interface(void)
     UsbAudio audio = ready_audio();
     UsbReply reply = usb_audio_setup(&audio, setup(0x81, 6, 0x2200, 2, 255));
     CHECK_EQUAL(USB_REPLY_DATA, reply.kind);
-    CHECK_EQUAL(23, reply.length);
+    CHECK_EQUAL(48, reply.length);
     CHECK_EQUAL(0x0C, reply.data[1]);
     CHECK_EQUAL(USB_REPLY_STATUS, usb_audio_setup(&audio, setup(0x21, 10, 0x0500, 2, 0)).kind);
     reply = usb_audio_setup(&audio, setup(0xA1, 2, 0, 2, 1));
