@@ -31,6 +31,7 @@ KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 KEY_BACK = 500
 OVERVIEW_ROWS_MIN_Y = 40
+DAC_HEADER_HEIGHT = {"echo": 30, "mini-512": 22, "mini-8gb": 22, "fosi-neo": 42}
 MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
@@ -517,7 +518,8 @@ class PlayerImageTest(PlayerImageHarness):
         bands = self.watch_overview(machine)
         reads = machine.trace("hal_power_battery")
         self.assert_usb_charge_sampling(machine)
-        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in bands), bands)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        self.assertTrue(all(0 <= y < y + height <= bottom for _, y, _, height in bands), bands)
         rounds = [b for a, b in zip([-1000] + reads, reads) if b - a >= 50]
         self.assertGreater(len(rounds), 1)
         self.assertTrue(all(b - a >= 990 for a, b in zip(rounds, rounds[1:])), reads)
@@ -538,8 +540,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[drawn:]),
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         machine.run(until_ms=machine.milliseconds() + 200)
-        header = [band for band in bands[drawn:] if band[1] < OVERVIEW_ROWS_MIN_Y]
-        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in header), header)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        header = [band for band in bands[drawn:] if band[1] < max(bottom, OVERVIEW_ROWS_MIN_Y)]
+        self.assertEqual(max(y + height for _, y, _, height in header), bottom)
         self.assertEqual(len(full_redraws), redrawn)
         print(f"\n[USB DAC battery] header {len(header)} bands, "
               f"maximum USB poll gap {self.max_poll_gap_us} us")
