@@ -177,16 +177,16 @@ static const Theme *expected_theme(void)
 static Settings landscape_settings(void)
 {
     Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
     settings.orientation = ORIENTATION_LANDSCAPE;
     return settings;
 }
 
-static bool default_direction;
+static bool factory_settings;
 
-static void start_in_landscape(void)
+static void start_with_covers_in_landscape(void)
 {
-#if BOARD_DISPLAY_PORTRAIT
-    if (default_direction) {
+    if (factory_settings) {
         return;
     }
     uint32_t size = 0;
@@ -196,12 +196,11 @@ static void start_in_landscape(void)
         settings_encode(&settings, bytes);
         CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
     }
-#endif
 }
 
 static void prefill_player_files(void)
 {
-    start_in_landscape();
+    start_with_covers_in_landscape();
     use_plain_buttons();
     for (size_t index = 0; index < card_files_count(); index++) {
         HalFile file;
@@ -251,11 +250,11 @@ static void start_app_with_library(void)
     start_app_with_database(bytes, size);
 }
 
-static void start_app_in_the_default_direction(void)
+static void start_app_with_factory_settings(void)
 {
-    default_direction = true;
+    factory_settings = true;
     start_app_with_library();
-    default_direction = false;
+    factory_settings = false;
 }
 
 static void start_app_with_cue_library(void)
@@ -6357,7 +6356,7 @@ static void headset_buttons_work_without_waking_the_screen(void)
 
 static void holding_power_saves_and_turns_the_player_off(void)
 {
-    start_app_in_the_default_direction();
+    start_app_with_factory_settings();
     play_first_album_track();
     int writes = fake_hal_write_count();
     hold_power();
@@ -8258,7 +8257,7 @@ static void a_scan_after_a_cable_start_keeps_the_player_charging(void)
 
 static void an_empty_battery_saves_and_turns_the_player_off(void)
 {
-    start_app_in_the_default_direction();
+    start_app_with_factory_settings();
     play_first_album_track();
     int writes = fake_hal_write_count();
     fake_hal_set_battery((HalBattery){.known = true, .percent = 0, .millivolts = 3400});
@@ -8284,7 +8283,7 @@ static void a_long_power_press_folds_the_wireframe_in_half_a_second(void)
 
 static void a_slow_save_does_not_skip_the_goodbye(void)
 {
-    start_app_with_library();
+    start_app_with_factory_settings();
     tap(KEY_VOLUME_UP);
     fake_hal_slow_writes(WIRE_BOOT_CLOSE_MS);
     fake_hal_queue_transition(KEY_POWER, true, now_ms);
@@ -9492,7 +9491,7 @@ static void shuffle_shows_in_the_top_bar_as_songs_or_albums(void)
 
 static void stopping_the_app_saves_the_session(void)
 {
-    start_app_in_the_default_direction();
+    start_app_with_factory_settings();
     play_first_album_track();
     int writes = fake_hal_write_count();
     app_stop();
@@ -9596,6 +9595,18 @@ static uint16_t cover_probe(void)
 {
     Rect art = now_playing_frame(expected_theme(), false).art;
     return fake_hal_pixel(art.x + art.width / 2, art.y + art.height * 2 / 3);
+}
+
+static void a_new_player_opens_its_own_now_playing_style(void)
+{
+    start_app_with_factory_settings();
+    SettingsStore store;
+    settings_store_load(&store);
+    CHECK_EQUAL(BOARD_OPEN_REEL ? NOW_PLAYING_EDGE_TO_EDGE : NOW_PLAYING_CASSETTE,
+                settings_now_playing_style(&store.settings));
+    tap(KEY_PLAY);
+    CHECK_EQUAL(BOARD_OPEN_REEL ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_STAGE,
+                (int)fake_hal_loaded_module());
 }
 
 static void now_playing_shows_the_album_cover(void)
@@ -12823,6 +12834,7 @@ int main(void)
         TEST_CASE(ignored_power_taps_leave_the_screen_on_but_a_hold_still_switches_off),
         TEST_CASE(a_clock_that_does_not_lock_stays_where_it_was),
         TEST_CASE(menu_does_nothing_while_nothing_plays),
+        TEST_CASE(a_new_player_opens_its_own_now_playing_style),
         TEST_CASE(now_playing_shows_the_album_cover),
         TEST_CASE(now_playing_without_a_cover_shows_fallback_art),
         TEST_CASE(now_playing_keys_control_the_player),

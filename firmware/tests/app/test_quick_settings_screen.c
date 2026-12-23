@@ -739,7 +739,8 @@ static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
 {
     start();
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
-    CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
+    CHECK(row_detail_is(STYLE_ROW,
+                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_EDGE_TO_EDGE : STR_NOW_PLAYING_CASSETTE));
     static const NowPlayingStyle order[] = {NOW_PLAYING_VU,       NOW_PLAYING_SCOPE,
                                             NOW_PLAYING_SPECTRUM, NOW_PLAYING_EDGE_TO_EDGE,
                                             NOW_PLAYING_CASSETTE, NOW_PLAYING_COVER};
@@ -773,8 +774,9 @@ static void the_style_follows_the_settings_choice_both_ways(void)
 static void a_failed_style_save_keeps_the_stored_style(void)
 {
     start();
+    pick(STYLE_ROW, style_row_for(NOW_PLAYING_COVER));
     fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
-    pick(STYLE_ROW, NOW_PLAYING_CASSETTE);
+    pick(STYLE_ROW, style_row_for(NOW_PLAYING_CASSETTE));
     CHECK_EQUAL(NOW_PLAYING_COVER, settings_now_playing_style(&settings.settings));
     CHECK_EQUAL(NOW_PLAYING_COVER, saved_style());
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));

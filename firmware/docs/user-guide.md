@@ -300,9 +300,9 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 ## Now Playing style
 
-Pick a style in **Settings → Display & text → Player style** or **Quick Settings → Now Playing**:
+Pick a style in **Settings → Display & text → Player style** or **Quick Settings → Now Playing**. A new ECHO or ECHO MINI starts with **Cassette**, and a new DAP Neo starts with **Cover (Full)**. A player that already has saved settings keeps its style.
 
-- **Cover (default) & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
+- **Cover & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
 - **Cassette:** Neon wireframe tape shell with spinning reels. When you play an album in order, the tape winds from the left reel to the right over the whole album. With shuffle, playlists, folders and other queues, or when a track length is unknown, it winds over each song.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.

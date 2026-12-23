@@ -31,8 +31,11 @@ SETTINGS_HEADER = {"SETTINGS_FILE_SIZE": SETTINGS_SIZE, "SETTINGS_VOLUME_MAX": 6
                    "SETTINGS_SPEED_COUNT": 9, "SETTINGS_SPEED_NORMAL": 2, "SETTINGS_HOME_FIRST_ITEM_COUNT": 9,
                    "SETTINGS_HOME_ORDER_SLOTS": 10, "SETTINGS_HOME_SETTINGS_ITEM": 3,
                    "SETTINGS_BRIGHTNESS_MIN": 1, "SETTINGS_BRIGHTNESS_MAX": 10}
-FLAGS_ENCODING = ("bytes[VERSION_FIELD+1]=settings->replay_gain_mode|(settings->prevent_clipping?4u:0u)|"
-                  "(settings->battery_percent?8u:0u)|(uint8_t)(settings->usb_connect<<4u);")
+FLAGS_ENCODINGS = tuple(
+    f"bytes[VERSION_FIELD+1]=settings->{mode}|(settings->{clipping}?4u:0u)|"
+    "(settings->battery_percent?8u:0u)|(uint8_t)(settings->usb_connect<<4u);"
+    for mode, clipping in (("replay_gain_mode", "prevent_clipping"),
+                           ("replay_gain.mode", "replay_gain.prevent_clipping")))
 DAC_FILTERS = 5
 DIRECTORY_LIMIT = 256
 ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
@@ -138,7 +141,7 @@ class Snapshot:
         if (version != SETTINGS_VERSION or
                 any(constant(fields, name) != value for name, value in SETTINGS_SOURCE.items()) or
                 any(constant(header, name) != value for name, value in SETTINGS_HEADER.items()) or
-                FLAGS_ENCODING not in re.sub(r"\s+", "", encoder)):
+                not any(known in re.sub(r"\s+", "", encoder) for known in FLAGS_ENCODINGS)):
             raise ValueError(f"the installed build does not use the version {SETTINGS_VERSION} settings layout")
         modes = self.show("firmware/src/core/include/core/replay_gain.h")
         declaration = re.search(r"typedef\s+enum\s+ReplayGainMode\s*\{([^}]+)\}", modes)

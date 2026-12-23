@@ -1895,6 +1895,14 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/scenarios/test_48_usb_equalizer.py",
+    "tests": [],
+    "scenarios": [
+      "test_48_usb_equalizer"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/scenarios/test_50_usb_live_eq.py",
     "tests": [],
     "scenarios": [
