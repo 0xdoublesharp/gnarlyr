@@ -24,7 +24,8 @@ typedef enum SourceKind {
     SOURCE_WMA = CORE1_PROGRAM_WMA,
     SOURCE_QOA = CORE1_PROGRAM_QOA,
     SOURCE_WAV,
-    SOURCE_UNKNOWN
+    SOURCE_UNKNOWN,
+    SOURCE_WAVPACK = CORE1_PROGRAM_WAVPACK
 } SourceKind;
 _Static_assert(
     (int)CORE1_FORMAT_FLAC == (int)SOURCE_FLAC && (int)CORE1_FORMAT_MP3 == (int)SOURCE_MP3 &&
@@ -33,6 +34,7 @@ _Static_assert(
         (int)CORE1_FORMAT_OPUS == (int)SOURCE_OPUS && (int)CORE1_FORMAT_DSD == (int)SOURCE_DSD &&
         (int)CORE1_FORMAT_APE == (int)SOURCE_APE && (int)CORE1_FORMAT_WMA == (int)SOURCE_WMA &&
         (int)CORE1_FORMAT_QOA == (int)SOURCE_QOA && (int)AUDIO_SNIFF_WAV == (int)SOURCE_WAV &&
+        (int)CORE1_FORMAT_WAVPACK == (int)SOURCE_WAVPACK &&
         (int)AUDIO_SNIFF_UNKNOWN == (int)SOURCE_UNKNOWN,
     "each core 1 source kind names its program and its opener");
 
@@ -200,7 +202,7 @@ void board_audio_source_reset_read_us(void)
 
 HalAudioProblem board_audio_source_unreadable_problem(void)
 {
-    if (source.unknown_format) {
+    if (source.unknown_format || (source.core1.unsupported && source.kind == SOURCE_WAVPACK)) {
         return HAL_AUDIO_PROBLEM_FORMAT;
     }
     if (!source.core1.unsupported) {

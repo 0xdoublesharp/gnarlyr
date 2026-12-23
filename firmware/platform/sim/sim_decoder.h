@@ -9,6 +9,7 @@
 #include "hal/audio.h"
 #include "sim_ogg.h"
 #include "sim_qoa.h"
+#include "sim_wavpack.h"
 
 typedef enum SimCodec {
     SIM_CODEC_NONE,
@@ -16,7 +17,8 @@ typedef enum SimCodec {
     SIM_CODEC_MP3,
     SIM_CODEC_OGG,
     SIM_CODEC_WAV,
-    SIM_CODEC_QOA
+    SIM_CODEC_QOA,
+    SIM_CODEC_WAVPACK
 } SimCodec;
 
 typedef struct SimDecoder {
@@ -26,6 +28,7 @@ typedef struct SimDecoder {
     drwav wav;
     SimOgg ogg;
     SimQoa qoa;
+    SimWavpack wavpack;
     uint32_t sample_rate;
     uint32_t channels;
     uint32_t bits_per_sample;

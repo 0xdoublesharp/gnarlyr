@@ -119,11 +119,14 @@ static const uint16_t PROGRAM_SECTORS[] = {
     [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET / SECTOR_BYTES,
     [CORE1_PROGRAM_USB_EQ] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
     [CORE1_PROGRAM_EQ_PIPE] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_WAVPACK] = APE_PROGRAM_OFFSET / SECTOR_BYTES,
 };
 _Static_assert(CORE1_COMMAND_USB_EQ - CORE1_COMMAND_QOA_STREAM ==
                        CORE1_PROGRAM_USB_EQ - CORE1_PROGRAM_QOA &&
                    CORE1_COMMAND_EQ_PIPE - CORE1_COMMAND_USB_EQ ==
-                       CORE1_PROGRAM_EQ_PIPE - CORE1_PROGRAM_USB_EQ,
+                       CORE1_PROGRAM_EQ_PIPE - CORE1_PROGRAM_USB_EQ &&
+                   CORE1_COMMAND_WAVPACK_STREAM - CORE1_COMMAND_QOA_STREAM ==
+                       CORE1_PROGRAM_WAVPACK - CORE1_PROGRAM_QOA,
                "the programs that share an image follow their commands");
 
 static Core1Result place_program_copy(uint32_t slot, uint32_t sector)

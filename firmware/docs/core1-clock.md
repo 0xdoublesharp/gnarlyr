@@ -5,7 +5,8 @@ select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
 DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
 above 48 kHz uses 200 MHz. APE
-Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. Other
+Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. WavPack
+selects 100 or 200 MHz from its channel count, rate and decorrelation passes. Other
 programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
 are one, two, and four million cycles, respectively. During light screen-off playback core 0 lowers the PLL to
 96 MHz, and core 1 then runs at 96 MHz at most (below). Instructions are not cycles: the emulator does not model
@@ -229,6 +230,16 @@ streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
 (2,307,500) and Normal stereo at 96 kHz (1,835,938) fit the 200 MHz screen.
 Extra High/Insane stereo at 48 kHz exceed even the full 200 MHz ideal budget.
 The table is defined by `ape_track_clock` in `platform/device/logic/include/device/ape_track.h`.
+
+WavPack shares the APE image. Its opener estimates instructions per second
+as rate × channels × (210 + 23 × passes), adding 150 per channel and frame
+for hybrid coding. The first block's encoder mode sets a lower bound on the
+pass count for admission, so leading silence cannot hide a high-cost mode.
+The decoder uses the actual passes in each block. Up to 62.5 million requests
+100 MHz, up to 125 million requests 200 MHz, and higher estimates are refused.
+For stereo lossless at 96 kHz this selects 100 MHz for Normal (5 passes) and
+200 MHz for High (10) and Very High (16). At 192 kHz stereo High and Very
+High exceed the limit.
 
 Native tests cover accepted/refused DSD opens, reference PCM, seeks and endpoints.
 ARM tests observe the actual masked clock writes for rate/channel changes,

@@ -34,6 +34,9 @@ static SimCodec codec_for(const char *path)
     if (has_extension(path, ".wav")) {
         return SIM_CODEC_WAV;
     }
+    if (has_extension(path, ".wv")) {
+        return SIM_CODEC_WAVPACK;
+    }
     if (has_extension(path, ".qoa")) {
         return SIM_CODEC_QOA;
     }
@@ -117,6 +120,20 @@ static bool open_qoa(SimDecoder *decoder, const char *path)
     return true;
 }
 
+static bool open_wavpack(SimDecoder *decoder, const char *path)
+{
+    if (!sim_wavpack_open(&decoder->wavpack, path, file_size(path))) {
+        return false;
+    }
+    WavpackTrack *t = &decoder->wavpack.track;
+    decoder->sample_rate = t->info.sample_rate;
+    decoder->channels = t->info.channels;
+    decoder->bits_per_sample = t->info.bits_per_sample;
+    decoder->audio_bytes = t->end - t->start;
+    decoder->total_frames = t->info.total_samples;
+    return true;
+}
+
 static bool open_codec(SimDecoder *decoder, const char *path)
 {
     switch (decoder->codec) {
@@ -128,6 +145,8 @@ static bool open_codec(SimDecoder *decoder, const char *path)
         return open_ogg(decoder, path);
     case SIM_CODEC_WAV:
         return open_wav(decoder, path);
+    case SIM_CODEC_WAVPACK:
+        return open_wavpack(decoder, path);
     case SIM_CODEC_QOA:
         return open_qoa(decoder, path);
     case SIM_CODEC_NONE:
@@ -163,6 +182,8 @@ static uint64_t read_native(SimDecoder *decoder, uint64_t count)
         return sim_ogg_read(&decoder->ogg, native_samples, count);
     case SIM_CODEC_WAV:
         return drwav_read_pcm_frames_f32(&decoder->wav, count, native_samples);
+    case SIM_CODEC_WAVPACK:
+        return sim_wavpack_read(&decoder->wavpack, native_samples, count);
     case SIM_CODEC_QOA:
         return sim_qoa_read(&decoder->qoa, native_samples, count);
     case SIM_CODEC_NONE:
@@ -201,6 +222,9 @@ bool sim_decoder_seek(SimDecoder *decoder, uint64_t frame)
     case SIM_CODEC_WAV:
         sought = drwav_seek_to_pcm_frame(&decoder->wav, frame);
         break;
+    case SIM_CODEC_WAVPACK:
+        sought = sim_wavpack_seek(&decoder->wavpack, frame);
+        break;
     case SIM_CODEC_QOA:
         sought = sim_qoa_seek(&decoder->qoa, frame);
         break;
@@ -229,6 +253,9 @@ void sim_decoder_close(SimDecoder *decoder)
     case SIM_CODEC_WAV:
         drwav_uninit(&decoder->wav);
         break;
+    case SIM_CODEC_WAVPACK:
+        fclose(decoder->wavpack.file);
+        break;
     case SIM_CODEC_QOA:
         sim_qoa_close(&decoder->qoa);
         break;
@@ -249,6 +276,8 @@ static HalAudioCodec hal_codec(SimCodec codec)
         return HAL_AUDIO_CODEC_VORBIS;
     case SIM_CODEC_WAV:
         return HAL_AUDIO_CODEC_WAV;
+    case SIM_CODEC_WAVPACK:
+        return HAL_AUDIO_CODEC_WAVPACK;
     case SIM_CODEC_QOA:
         return HAL_AUDIO_CODEC_QOA;
     case SIM_CODEC_NONE:

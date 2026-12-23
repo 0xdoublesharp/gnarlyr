@@ -13,6 +13,7 @@ uint32_t core1_source_next_generation(Core1Source *source);
 bool core1_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 bool core1_open_wma(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 bool core1_open_ape(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
+bool core1_open_wavpack(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 bool core1_open_flac(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 bool core1_open_qoa(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 bool core1_open_mp3(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);

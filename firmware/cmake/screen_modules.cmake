@@ -96,6 +96,10 @@ set(ECHO_SCREEN_MODULE_SOURCES_dsd
     platform/device/logic/core1_dsd_source.c
     platform/device/logic/dsd_stream.c
     platform/device/logic/dsd_track.c
+    platform/device/logic/audio_prefix.c
+    platform/device/logic/wavpack_header.c
+    platform/device/logic/wavpack_track.c
+    platform/device/logic/core1_wavpack_source.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_ogg
     platform/device/logic/audio_interpolate.c
@@ -580,6 +584,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_ape_wma
     platform/device/logic/audio_ape_wma_entry.c
     platform/device/logic/core1_ape_source.c
     platform/device/logic/ape_track.c
+    platform/device/logic/audio_prefix.c
     platform/device/logic/ape_stream.c
     platform/device/logic/core1_wma_source.c
     platform/device/logic/asf_track.c

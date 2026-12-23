@@ -8,7 +8,7 @@ add_library(player_sim_codecs STATIC sim_codecs.c)
 target_include_directories(player_sim_codecs SYSTEM PUBLIC ${PROJECT_SOURCE_DIR}/third_party/dr_libs)
 target_compile_options(player_sim_codecs PRIVATE -w)
 
-add_library(player_sim_decoder STATIC sim_decoder.c sim_ogg.c sim_qoa.c)
+add_library(player_sim_decoder STATIC sim_decoder.c sim_ogg.c sim_qoa.c sim_wavpack.c)
 target_include_directories(player_sim_decoder PUBLIC .)
 target_link_libraries(player_sim_decoder PUBLIC echo_hal player_sim_codecs echo_device_logic echo_codec PRIVATE echo_core echo_options)
 
