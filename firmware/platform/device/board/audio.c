@@ -375,17 +375,13 @@ CORE_COLD static void apply_equalizer(void)
     if (!hardware && !engine.hw_equalizing) {
         return;
     }
-    bool previous = engine.hw_equalizing;
-    uint32_t first = engine.produced;
-    engine.hw_equalizing = hardware;
-    bool played_out = transferring && previous && !hardware;
-    if (played_out) {
-        wait_for_equalizer(first);
-    }
     bool restore = !dac_path_is_muted();
     if (restore) {
         dac_path_set_muted(true);
     }
+    bool previous = engine.hw_equalizing;
+    uint32_t first = engine.produced;
+    engine.hw_equalizing = hardware;
     bool applied = dac_path_set_equalizer(hardware ? &program : NULL);
     bool failed = applied != hardware;
     if (failed) {
@@ -393,7 +389,7 @@ CORE_COLD static void apply_equalizer(void)
         first = engine.produced;
     }
     engine.hw_equalizing = applied;
-    if (transferring && !played_out && (failed || applied != previous)) {
+    if (transferring && (failed || applied != previous)) {
         wait_for_equalizer(first);
     }
     if (restore) {

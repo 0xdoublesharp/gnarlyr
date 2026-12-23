@@ -710,8 +710,8 @@ static void draw_graph(const ParametricScreen *editor, Canvas *canvas, Equalizer
     if (owned) {
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
-        equalizer_plot_caption(canvas, theme, layout.preamp, editor->response);
-        equalizer_compare_draw(&editor->screen, canvas, theme, layout.preamp);
+        equalizer_compare_caption(&editor->screen, canvas, theme,
+                                  (EqualizerCaption){layout.preamp, editor->response});
     }
 }
 

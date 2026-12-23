@@ -23,7 +23,7 @@ HOLD_MS = 900
 SETTLED_FRAMES = 512
 AFTER_SWITCH_MS = 500
 QUIETER = 0.4
-DAC_EQUALIZER_OFF_MS = 300
+DAC_EQUALIZER_OFF_MS = 450
 
 
 def parametric_file(hz, quality, gain):
@@ -118,15 +118,34 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
-        digit = "play" if self.board.has_wheel else "menu"
+        wheel = self.board.has_wheel
+        digit, kept = ("play", 4733) if wheel else ("menu", 4743)
         for steps in (-1, 2, 2, 1):
             rig.press(digit)
             rig.press_many("next" if steps > 0 else "previous", abs(steps))
+        if not wheel:
+            rig.press("menu", hold=HOLD_MS)
+            rig.press("next")
         rig.press("play")
         rig.run_for(AFTER_SWITCH_MS)
-        self.assertEqual((4733, QUALITY, CUT), self.saved_filter(rig))
+        self.assertEqual((kept, QUALITY, CUT), self.saved_filter(rig))
         self.check_clean(rig, mark)
-        print("\n[EQ entry] 5512 Hz to 4733 Hz during playback, zero underruns")
+        rig.press("play")
+        rig.press(digit)
+        rig.press_many("next", 2)
+        rig.press("back")
+        rig.run_for(AFTER_SWITCH_MS)
+        self.assertEqual((kept, QUALITY, CUT), self.saved_filter(rig))
+        rig.press("play")
+        rig.press(digit)
+        rig.press("next")
+        rig.press_many(digit, 4 if wheel else 3)
+        if not wheel:
+            rig.press("play")
+        rig.run_for(AFTER_SWITCH_MS)
+        self.assertEqual((kept + 1000, QUALITY, CUT), self.saved_filter(rig))
+        self.check_clean(rig, mark)
+        print("\n[EQ entry] 5512 Hz to %d Hz during playback, zero underruns" % (kept + 1000))
 
 
 if __name__ == "__main__":

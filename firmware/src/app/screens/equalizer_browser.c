@@ -143,6 +143,10 @@ void equalizer_browser_follow(EqualizerBrowser *browser, ChoiceScreen *choice)
     if (browser->compare.side == EQUALIZER_COMPARE_NONE) {
         choice->screen.header_status = NULL;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    choice->screen.short_back =
+        choice->screen.header_status != NULL && theme_is_portrait(choice->config.theme);
+#endif
 }
 
 ScreenAction equalizer_browser_key(EqualizerBrowser *browser, ChoiceScreen *choice, KeyEvent event,
@@ -214,8 +218,8 @@ static void draw_plot(const EqualizerBrowser *browser, Canvas *canvas, Equalizer
         equalizer_plot_draw(
             canvas, theme, layout.plot,
             (EqualizerPlotView){.response = browser->response, .selected_band = -1});
-        equalizer_plot_caption(canvas, theme, layout.preamp, browser->response);
-        equalizer_compare_draw(&browser->choice.screen, canvas, theme, layout.preamp);
+        equalizer_compare_caption(&browser->choice.screen, canvas, theme,
+                                  (EqualizerCaption){layout.preamp, browser->response});
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
     }

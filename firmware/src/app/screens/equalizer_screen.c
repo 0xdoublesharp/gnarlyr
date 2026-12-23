@@ -297,8 +297,8 @@ static void draw(void *context, Canvas *canvas)
                                                 .adjusting = equalizer->adjusting});
         label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, true},
                    (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
-        equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
-        equalizer_compare_draw(&equalizer->screen, canvas, theme, layout.preamp);
+        equalizer_compare_caption(&equalizer->screen, canvas, theme,
+                                  (EqualizerCaption){layout.preamp, equalizer->response});
     }
 }
 

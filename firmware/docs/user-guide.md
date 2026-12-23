@@ -421,7 +421,7 @@ If older songs show garbled text, or you want Chinese names sorted by Pinyin, do
 ## Text size and button hints
 
 - **Text size (`Settings → Display & text → Text size`):** Chooses **Small** (8 rows landscape / 14 portrait), **Medium** (default; 6 / 13 rows), or **Large** (5 / 11 rows) immediately without restarting. Accent color (for Graphite), Brightness, Text size, Orientation, Output, ReplayGain, Prevent clipping, and Status bar layout all preview live as you scroll; press **▶** to save or **Back** to cancel.
-- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Custom EQ and Parametric EQ show `[Play] Adjust · [Hold Play] A/B`.
+- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Custom EQ and Parametric EQ show `[Play] Adjust`, followed by `[Hold Play] A/B` where there is room.
 
 ## Equalizer
 

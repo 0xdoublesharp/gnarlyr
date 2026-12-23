@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "settings/equalizer_response.h"
 #include "settings/settings.h"
 #include "ui/screen.h"
 #include "ui/theme.h"
@@ -23,6 +24,11 @@ typedef struct EqualizerCompare {
     uint8_t side;
 } EqualizerCompare;
 
+typedef struct EqualizerCaption {
+    Rect area;
+    const EqualizerResponse *response;
+} EqualizerCaption;
+
 bool equalizer_compare_same(const SettingsEqualizerCurve *first,
                             const SettingsEqualizerCurve *second);
 void equalizer_compare_begin(EqualizerCompare *compare, const Settings *settings);
@@ -35,4 +41,5 @@ SettingsEqualizerCurve equalizer_compare_curve(const EqualizerCompare *compare,
 const char *equalizer_compare_name(EqualizerCompare *compare, const Theme *theme, const char *name);
 void equalizer_compare_show(EqualizerCompare *compare, Screen *screen, const Theme *theme,
                             const SettingsEqualizerCurve *edited);
-void equalizer_compare_draw(const Screen *screen, Canvas *canvas, const Theme *theme, Rect caption);
+void equalizer_compare_caption(const Screen *screen, Canvas *canvas, const Theme *theme,
+                               EqualizerCaption caption);

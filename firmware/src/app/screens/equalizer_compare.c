@@ -4,8 +4,13 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "equalizer_plot.h"
 #include "gfx/text.h"
 #include "ui/label.h"
+
+enum {
+    WIDEST_PREAMP = -600
+};
 
 bool equalizer_compare_same(const SettingsEqualizerCurve *first,
                             const SettingsEqualizerCurve *second)
@@ -107,14 +112,34 @@ void equalizer_compare_show(EqualizerCompare *compare, Screen *screen, const The
     screen->status_in_body = screen->header_status != NULL && theme_is_portrait(theme);
 }
 
-void equalizer_compare_draw(const Screen *screen, Canvas *canvas, const Theme *theme, Rect caption)
+static const char *side_shown(const Screen *screen, const Theme *theme, int room, char *letter)
 {
-    if (!screen->status_in_body || screen->header_status == NULL) {
-        return;
+    char gain[EQUALIZER_COMPARE_LABEL_CAPACITY];
+    equalizer_plot_gain(gain, sizeof gain, WIDEST_PREAMP);
+    int least = text_style_width((TextStyle){.font = theme->fonts.small, .tabular = true}, gain) +
+                theme->metrics.padding;
+    if (text_width(theme->fonts.small, screen->header_status) + least <= room) {
+        return screen->header_status;
     }
-    TextStyle style = {theme->fonts.small, theme->colors.accent, false};
-    int width = text_style_width(style, screen->header_status);
-    int x = i18n_is_rtl() ? caption.x : caption.x + caption.width - width;
-    label_draw(canvas, style,
-               (Label){{x, caption.y, width, caption.height}, screen->header_status});
+    letter[0] = screen->header_status[0];
+    letter[1] = '\0';
+    return letter;
+}
+
+void equalizer_compare_caption(const Screen *screen, Canvas *canvas, const Theme *theme,
+                               EqualizerCaption caption)
+{
+    Rect area = caption.area;
+    if (screen->status_in_body && screen->header_status != NULL) {
+        char letter[2];
+        const char *shown = side_shown(screen, theme, area.width, letter);
+        int width = text_width(theme->fonts.small, shown);
+        bool rtl = i18n_is_rtl();
+        label_draw(
+            canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
+            (Label){{area.x + (rtl ? 0 : area.width - width), area.y, width, area.height}, shown});
+        area.width -= width + theme->metrics.padding;
+        area.x += rtl ? width + theme->metrics.padding : 0;
+    }
+    equalizer_plot_caption(canvas, theme, area, caption.response);
 }

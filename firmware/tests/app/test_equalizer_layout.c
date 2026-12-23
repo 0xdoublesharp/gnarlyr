@@ -9,6 +9,7 @@
 #include "gfx/font.h"
 #include "gfx/text.h"
 #include "screen_snapshot.h"
+#include "screens/equalizer_compare.h"
 #include "screens/equalizer_plot.h"
 #include "screens/parametric_screen.h"
 #include "sim_glyphs.h"
@@ -246,12 +247,65 @@ static void digits_and_the_side_that_plays_are_drawn_in_every_language_and_layou
     i18n_detach();
 }
 
+static void check_marker(const Theme *theme, Rect caption, const char *side, int tenths)
+{
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+    Screen screen = {.header_status = side, .status_in_body = true};
+    EqualizerResponse response = {.preamp_tenth_db = (int16_t)tenths};
+    text_spy_reset();
+    equalizer_compare_caption(&screen, &canvas, theme, (EqualizerCaption){caption, &response});
+    CHECK_EQUAL(0, text_spy_cut_count());
+    CHECK(text_spy_count() > 1);
+    const char *shown = text_spy_entry(0)->shown;
+    CHECK(shown[0] == side[0]);
+    int used = text_width(theme->fonts.small, shown);
+    for (int index = 1; index < text_spy_count(); index++) {
+        used += text_style_width((TextStyle){.font = theme->fonts.small, .tabular = true},
+                                 text_spy_entry(index)->shown);
+    }
+    CHECK(used < caption.width);
+}
+
+static void check_markers(const Theme *theme, Rect caption)
+{
+    static const StringId NAMES[] = {STR_EQ_BEFORE, STR_EQ_EDITED, STR_OFF};
+    static const int TENTHS[] = {-600, -205, 0};
+    for (unsigned index = 0; index < 9; index++) {
+        const char *name = i18n_text(NAMES[index % 3]);
+        check_marker(theme, caption, equalizer_compare_name(&sides, theme, name),
+                     TENTHS[index / 3]);
+    }
+}
+
+static void the_side_that_plays_never_meets_the_preamp_caption(void)
+{
+    for (unsigned language = 0; language < sizeof LANGUAGES / sizeof LANGUAGES[0]; language++) {
+        use_language(LANGUAGES[language]);
+        for (int layout = 0; layout < TEXT_SIZE_COUNT; layout++) {
+            Theme theme = BOARD_THEME;
+            open_editor(&theme, layout, (ParametricEq){.count = 0});
+            Theme *shown = &theme;
+            if (!theme_is_portrait(shown)) {
+                open_editor(&theme, layout + TEXT_SIZE_COUNT, (ParametricEq){.count = 0});
+            }
+            CHECK(theme_is_portrait(shown));
+            sides.side = EQUALIZER_COMPARE_BEFORE;
+            check_markers(shown, parametric_screen_layout(&editor).preamp);
+            check_markers(shown, equalizer_plot_layout(shown, (FooterHints){0}, true).preamp);
+            check_markers(shown, equalizer_plot_layout(shown, (FooterHints){0}, false).preamp);
+        }
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_reference_and_preamp_captions_fit_in_every_language_and_layout),
         TEST_CASE(the_widest_filter_value_is_drawn_whole_in_every_language_and_layout),
         TEST_CASE(digits_and_the_side_that_plays_are_drawn_in_every_language_and_layout),
+        TEST_CASE(the_side_that_plays_never_meets_the_preamp_caption),
     };
     fake_hal_reset();
     sim_glyphs_attach();
