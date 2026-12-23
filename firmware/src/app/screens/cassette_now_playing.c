@@ -1,5 +1,6 @@
 #include "cassette_now_playing.h"
 
+#include "app/app.h"
 #include "app_render.h"
 #include "core/format.h"
 #include "core/seam.h"
@@ -679,9 +680,11 @@ const TapeLook *cassette_now_playing_look(const NowPlayingScreen *screen)
 {
     Image cover;
     const TapeLook *stock = tape_look(screen->status.format);
-    bool tinted = now_playing_current_cover(screen, &cover) &&
-                  cover_tint_shown(screen->config.theme, screen->config.covers);
-    return tinted ? tape_look_tinted(stock, &cover_tint.colors) : stock;
+    if (now_playing_current_cover(screen, &cover) &&
+        cover_tint_shown(screen->config.theme, screen->config.covers)) {
+        return tape_look_tinted(stock, &cover_tint.colors);
+    }
+    return app_theme_pack_active() ? tape_look_tinted(stock, &screen->config.theme->colors) : stock;
 }
 
 static Rect draw_deck_side(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck,
