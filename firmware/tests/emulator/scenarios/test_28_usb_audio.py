@@ -425,16 +425,19 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLessEqual(len(bands), MAX_OVERVIEW_ROW_BANDS)
         self.assertTrue(all(band[1] >= OVERVIEW_ROWS_MIN_Y for band in bands), min(bands))
 
-    def assert_overview_refresh(self, machine, bands):
-        machine.run(until_ms=machine.milliseconds() + 100)
-        bands.clear()
-        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
+    def assert_meter_bands(self, bands):
         self.assertEqual(len(self.meter_faces), 2)
         self.assertTrue(bands)
         for x, y, width, height in bands:
             self.assertTrue(any(left <= x and top <= y and x + width <= left + w and
                                 y + height <= top + h for left, top, w, h in self.meter_faces),
                             ((x, y, width, height), self.meter_faces))
+
+    def assert_overview_refresh(self, machine, bands):
+        machine.run(until_ms=machine.milliseconds() + 100)
+        bands.clear()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
+        self.assert_meter_bands(bands)
         widest = max(band[2] for band in bands)
         self.assertLessEqual(widest, MAX_METER_BAND_WIDTH)
         print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(bands)} bands")
@@ -541,7 +544,8 @@ class PlayerImageTest(PlayerImageHarness):
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         machine.run(until_ms=machine.milliseconds() + 200)
         bottom = DAC_HEADER_HEIGHT[self.board.name]
-        header = [band for band in bands[drawn:] if band[1] < max(bottom, OVERVIEW_ROWS_MIN_Y)]
+        header = [band for band in bands[drawn:] if band[1] < bottom]
+        self.assert_meter_bands([band for band in bands[drawn:] if band[1] >= bottom])
         self.assertEqual(max(y + height for _, y, _, height in header), bottom)
         self.assertEqual(len(full_redraws), redrawn)
         print(f"\n[USB DAC battery] header {len(header)} bands, "
