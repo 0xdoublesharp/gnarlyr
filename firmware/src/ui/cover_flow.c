@@ -7,6 +7,7 @@
 
 enum {
     TIME_CONSTANT_MS = 55,
+    ARRIVAL_MS = 2 * TIME_CONSTANT_MS,
     HERO_SHRINK_PARTS = 5,
     HERO_REACH = COVER_FLOW_ONE + COVER_FLOW_ONE / 2,
     MIN_UNITS_PER_MS = 1
@@ -42,10 +43,12 @@ CoverHeroPose cover_flow_hero_pose(const CoverHeroLayout *layout, int32_t relati
 
 int32_t cover_flow_approach(int32_t position, int32_t target, uint32_t elapsed_ms)
 {
+    if (elapsed_ms >= ARRIVAL_MS) {
+        return target;
+    }
     int32_t difference = target - position;
     int32_t distance = abs_of(difference);
-    int32_t step =
-        (int32_t)(2 * (int64_t)distance * elapsed_ms / (2 * TIME_CONSTANT_MS + elapsed_ms));
+    int32_t step = (int32_t)(2 * (int64_t)distance * elapsed_ms / (ARRIVAL_MS + elapsed_ms));
     int32_t minimum = (int32_t)elapsed_ms * MIN_UNITS_PER_MS;
     step = step < minimum ? minimum : step;
     step = step > distance ? distance : step;

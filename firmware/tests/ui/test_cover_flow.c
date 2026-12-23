@@ -50,6 +50,14 @@ static void no_time_means_no_movement(void)
     CHECK_EQUAL(ONE, cover_flow_approach(ONE, 4 * ONE, 0));
 }
 
+static void a_long_or_backward_step_in_time_arrives(void)
+{
+    for (uint32_t elapsed = 110; elapsed != 0; elapsed <<= 1) {
+        CHECK_EQUAL(4 * ONE, cover_flow_approach(0, 4 * ONE, elapsed));
+        CHECK_EQUAL(0, cover_flow_approach(4 * ONE, 0, 0u - elapsed));
+    }
+}
+
 static void covers_are_drawn_from_the_edges_in(void)
 {
     int order[COVER_FLOW_MAX_VISIBLE];
@@ -136,6 +144,7 @@ int main(void)
         TEST_CASE(the_position_never_overshoots_and_arrives),
         TEST_CASE(the_position_also_moves_back),
         TEST_CASE(no_time_means_no_movement),
+        TEST_CASE(a_long_or_backward_step_in_time_arrives),
         TEST_CASE(covers_are_drawn_from_the_edges_in),
         TEST_CASE(only_existing_albums_are_drawn),
     };
