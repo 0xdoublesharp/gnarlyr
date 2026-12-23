@@ -70,11 +70,7 @@ bool browse_screen_item(const BrowseScreen *browse, int index, BrowseItem *item)
 static const PlayingModuleEntry *browse_module(void)
 {
     const PlayingModuleEntry *entry = hal_system_loaded_module();
-    if (entry != NULL && (entry->module.magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_PLAYING) ||
-                          entry->module.magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_STAGE))) {
-        return entry;
-    }
-    return NULL;
+    return entry != NULL && screen_module_plays(entry->module.magic >> 24) ? entry : NULL;
 }
 #endif
 

@@ -216,9 +216,10 @@ class PlayerImageTest(PlayerImageHarness):
         loads = [(call["module"], call["loaded"]) for call in watch.loads()]
         print("\n" + json.dumps({"screens": screens, "loads": loads}))
         stage, _ = self.module(machine, "stage")
+        tape, _ = self.module(machine, "tape")
         playing, _ = self.module(machine, "playing")
         settings, _ = self.module(machine, "settings")
-        expected = [settings, stage, playing, stage, playing, stage, settings, stage, settings,
+        expected = [settings, stage, playing, stage, playing, stage, settings, tape, settings,
                     stage]
         self.assertEqual([(number, True) for number in expected], loads[-len(expected):])
         self.assertIn("3 " + english("STR_ALBUMS")[:7], screens)
@@ -266,6 +267,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig, watch, audible = self.playing_rig(COVER)
         machine = rig.machine
         stage, stage_overlay = self.module(machine, "stage")
+        tape, tape_overlay = self.module(machine, "tape")
         playing, playing_overlay = self.module(machine, "playing")
         equalizer, _ = self.module(machine, "equalizer")
         mark = machine.milliseconds()
@@ -276,7 +278,7 @@ class PlayerImageTest(PlayerImageHarness):
             (SPECTRUM, 1, stage_overlay),
             (SCOPE, 1, stage_overlay),
             (EDGE_TO_EDGE, 2, playing_overlay),
-            (CASSETTE, 1, stage_overlay),
+            (CASSETTE, 1, tape_overlay),
         ):
             latencies[style] = self.switch_in_quick_settings(rig, watch, presses, style == VU)
             self.assertEqual(style, self.saved_style(rig))
@@ -285,7 +287,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
                          [(equalizer, True), (stage, True), (equalizer, True), (stage, True),
                           (equalizer, True), (stage, True), (equalizer, True), (playing, True),
-                          (equalizer, True), (stage, True)])
+                          (equalizer, True), (tape, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         self.assertLessEqual(max(latencies.values()), MODULE_LOAD_LIMIT_MS)
         self.assertEqual([], rig.audio.underruns(audible))
@@ -306,11 +308,13 @@ class PlayerImageTest(PlayerImageHarness):
     def test_a_stage_style_chosen_in_quick_settings_without_an_intact_stage_shows_cover(self):
         rig, watch, audible = self.playing_rig(COVER)
         session, machine = rig.session, rig.machine
-        number, _ = self.module(machine, "stage")
+        number, _ = self.module(machine, "tape")
+        stage, _ = self.module(machine, "stage")
         playing_number, playing = self.module(machine, "playing")
         equalizer, _ = self.module(machine, "equalizer")
         for slot in ("slot_1", "slot_2"):
             session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
+            session.change_module(slot, stage, 600, lambda byte: byte ^ 0xFF)
         toasts = self.collect_toasts(machine)
         first = len(watch.loads())
         self.switch_in_quick_settings(rig, watch, 2, True)
@@ -757,6 +761,9 @@ class PlayerImageTest(PlayerImageHarness):
     def test_a_meter_style_starts_and_switches_off_with_the_wireframe_from_stage(self):
         loads = self.wireframe_round(VU, "stage")
         print("\n[wireframe, VU] loads %s" % loads)
+
+    def test_the_cassette_starts_and_switches_off_with_the_wireframe_from_tape(self):
+        self.wireframe_round(CASSETTE, "tape")
 
     def test_the_cover_style_starts_and_switches_off_with_the_wireframe_from_playing(self):
         loads = self.wireframe_round(COVER, "playing")

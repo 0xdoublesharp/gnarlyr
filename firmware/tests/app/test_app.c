@@ -3546,7 +3546,8 @@ static void sleeve_meter_stages_keep_the_theme_and_only_home_is_tinted(void)
         play_first_album_track();
         CHECK(title_is("Now Playing"));
         wait_ms(SLIDE_DURATION_MS);
-        CHECK_EQUAL(sleeve_background(), header_probe());
+        CHECK_EQUAL(STYLES[index] != NOW_PLAYING_CASSETTE || BOARD_OPEN_REEL,
+                    sleeve_background() == header_probe());
         CHECK_EQUAL(sleeve_background(), app_theme()->colors.background);
         hold_back();
         wait_ms(SLIDE_DURATION_MS);
@@ -8711,6 +8712,14 @@ static StyleSwitches style_switches_begin(void)
                            .track = status.track};
 }
 
+static ScreenModule module_of_style(NowPlayingStyle style)
+{
+    if (style == NOW_PLAYING_CASSETTE) {
+        return SCREEN_MODULE_TAPE;
+    }
+    return settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+}
+
 static void check_now_playing_shows(const StyleSwitches *switches)
 {
     NowPlayingStyle style = switches->shown;
@@ -8718,9 +8727,7 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK(title_is("Now Playing"));
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(style, settings_now_playing_style(&settings));
-    CHECK_EQUAL(settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
-                                                       : SCREEN_MODULE_PLAYING,
-                (int)fake_hal_loaded_module());
+    CHECK_EQUAL(module_of_style(style), (int)fake_hal_loaded_module());
     CHECK(!text_shown("C60"));
     CHECK_EQUAL(style == NOW_PLAYING_VU, text_shown("R"));
     CHECK(text_shown("Hells Bells"));
@@ -8831,6 +8838,7 @@ static void a_meter_style_without_an_intact_stage_draws_cover_after_quick_settin
     start_app_with_library();
     play_first_album_track();
     fake_hal_break_module(SCREEN_MODULE_STAGE, true);
+    fake_hal_break_module(SCREEN_MODULE_TAPE, true);
     StyleSwitches switches = style_switches_begin();
     for (int style = NOW_PLAYING_VU; style <= NOW_PLAYING_SPECTRUM; style++) {
         tap(KEY_MENU);
@@ -9605,8 +9613,68 @@ static void a_new_player_opens_its_own_now_playing_style(void)
     CHECK_EQUAL(BOARD_OPEN_REEL ? NOW_PLAYING_EDGE_TO_EDGE : NOW_PLAYING_CASSETTE,
                 settings_now_playing_style(&store.settings));
     tap(KEY_PLAY);
-    CHECK_EQUAL(BOARD_OPEN_REEL ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_STAGE,
+    CHECK_EQUAL(BOARD_OPEN_REEL ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_TAPE,
                 (int)fake_hal_loaded_module());
+}
+
+static void play_all_songs_and_go_home(void)
+{
+    open_music_entry(MUSIC_ALL_SONGS);
+    tap(KEY_PLAY);
+    CHECK(title_is("Now Playing"));
+    wait_ms(SLIDE_DURATION_MS);
+    hold_back();
+    wait_ms(SLIDE_DURATION_MS + 10);
+    CHECK(title_is("Home"));
+    move_down(HOME_NOW_PLAYING_INDEX);
+}
+
+static void walk_from_home_to_now_playing_and_back(void)
+{
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS + 10);
+    CHECK(title_is("Now Playing"));
+    chord_tap(KEY_VOLUME_UP);
+    wait_ms(200);
+    hold_back();
+    for (int pass = 0; pass < 40; pass++) {
+        wait_ms(10);
+    }
+    CHECK(title_is("Home"));
+}
+
+static bool the_home_cover_follows_the_song(void)
+{
+    uint16_t before = home_card_probe();
+    for (int walk = 0; walk < 12 && home_card_probe() == before; walk++) {
+        walk_from_home_to_now_playing_and_back();
+    }
+    return home_card_probe() != before;
+}
+
+static void a_new_player_shares_one_module_load_between_home_and_now_playing(void)
+{
+    start_app_with_factory_settings();
+    wait_ms(SPLASH_MS);
+    step();
+    CHECK_EQUAL(1, fake_hal_module_loads());
+    play_all_songs_and_go_home();
+    CHECK(the_home_cover_follows_the_song());
+    CHECK_EQUAL(1, fake_hal_module_loads());
+    CHECK_EQUAL(BOARD_OPEN_REEL ? SCREEN_MODULE_PLAYING : SCREEN_MODULE_TAPE,
+                (int)fake_hal_loaded_module());
+}
+
+static void home_keeps_its_cover_when_the_tape_module_is_damaged(void)
+{
+    start_app_with_factory_settings();
+    fake_hal_evict_module();
+    fake_hal_break_module(SCREEN_MODULE_TAPE, true);
+    wait_ms(SPLASH_MS);
+    play_all_songs_and_go_home();
+    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
+    CHECK(the_home_cover_follows_the_song());
+    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
 }
 
 static void now_playing_shows_the_album_cover(void)
@@ -12835,6 +12903,8 @@ int main(void)
         TEST_CASE(a_clock_that_does_not_lock_stays_where_it_was),
         TEST_CASE(menu_does_nothing_while_nothing_plays),
         TEST_CASE(a_new_player_opens_its_own_now_playing_style),
+        TEST_CASE(a_new_player_shares_one_module_load_between_home_and_now_playing),
+        TEST_CASE(home_keeps_its_cover_when_the_tape_module_is_damaged),
         TEST_CASE(now_playing_shows_the_album_cover),
         TEST_CASE(now_playing_without_a_cover_shows_fallback_art),
         TEST_CASE(now_playing_keys_control_the_player),

@@ -372,6 +372,19 @@ echo_add_unit_test(NAME test_cassette_album
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_cassette_cover
+    SOURCES app/test_cassette_cover.c app/fake_hal.c support/screen_snapshot.c
+        support/text_spy.c support/theme_sweep.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+)
+
+echo_add_unit_test(NAME test_tape_deck
+    SOURCES app/test_tape_deck.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+)
+
 echo_add_unit_test(NAME test_meter_now_playing
     SOURCES app/test_meter_now_playing.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -392,6 +405,14 @@ if(TARGET player_sim_glyphs)
     file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/meter_style_frames)
     add_test(NAME meter_style_captures
         COMMAND meter_style_captures ${CMAKE_CURRENT_BINARY_DIR}/meter_style_frames
+    )
+    add_executable(tape_deck_captures app/tape_deck_captures.c app/fake_hal.c)
+    target_link_libraries(tape_deck_captures PRIVATE echo_app echo_library_fixtures echo_device_logic
+        player_sim_glyphs echo_check echo_options)
+    target_include_directories(tape_deck_captures PRIVATE ${PROJECT_SOURCE_DIR}/src/app)
+    file(MAKE_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/tape_deck_frames)
+    add_test(NAME tape_deck_captures
+        COMMAND tape_deck_captures ${CMAKE_CURRENT_BINARY_DIR}/tape_deck_frames
     )
     add_executable(sunset_disc_captures app/sunset_disc_captures.c app/fake_hal.c)
     target_link_libraries(sunset_disc_captures PRIVATE echo_app echo_library_fixtures echo_device_logic

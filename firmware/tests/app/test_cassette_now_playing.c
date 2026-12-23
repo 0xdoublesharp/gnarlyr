@@ -105,12 +105,20 @@ static NowPlayingScreen screen;
 static Theme theme;
 static Settings settings;
 
+static bool claim_label_art(const Theme *active, Canvas *canvas, int slot, Rect area)
+{
+    (void)active;
+    (void)area;
+    return slot == THEME_ART_CASSETTE_LABEL && rect_is_empty(canvas->clip);
+}
+
 static Canvas start_view(int orientation, int size)
 {
     fake_hal_reset();
     theme = BOARD_THEME;
     default_theme_set_text_size(&theme, (TextSize)size);
     default_theme_set_orientation(&theme, (Orientation)orientation);
+    theme.draw_art = BOARD_OPEN_REEL ? NULL : claim_label_art;
     settings = settings_defaults();
     settings_set_now_playing_style(&settings, NOW_PLAYING_CASSETTE);
     now_playing_screen_init(&screen,
@@ -137,6 +145,9 @@ static bool art_fails;
 static bool draw_label_art(const Theme *active, Canvas *canvas, int slot, Rect area)
 {
     CHECK_EQUAL(THEME_ART_CASSETTE_LABEL, slot);
+    if (rect_is_empty(canvas->clip)) {
+        return true;
+    }
     label_art = area;
     canvas_fill_rect(canvas, area, active->colors.danger);
     return !art_fails;
@@ -198,7 +209,7 @@ static void pack_label_art_fits_and_a_failed_draw_restores_the_plain_label(void)
 static bool draw_cassette_backdrop(const Theme *active, Canvas *canvas, int slot, Rect area)
 {
     if (slot != THEME_ART_NOW_PLAYING) {
-        return false;
+        return claim_label_art(active, canvas, slot, area);
     }
     canvas_fill_rect(canvas, area, active->colors.success);
     return true;
@@ -520,8 +531,9 @@ static void unavailable_pack_uses_the_builtin_cassette(void)
     const ThemeVisualStyle style = {.scene_mask = THEME_STYLE_CASSETTE_FULLSCREEN};
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         Canvas canvas = start_view(orientation, TEXT_SIZE_MEDIUM);
-        theme.draw_art =
-            BOARD_COMPACT_DISPLAY || orientation == ORIENTATION_PORTRAIT ? draw_pack_art : NULL;
+        theme.draw_art = BOARD_COMPACT_DISPLAY || orientation_is_portrait((Orientation)orientation)
+                             ? draw_pack_art
+                             : NULL;
         screen.screen.draw(&screen, &canvas);
         memcpy(before, pixels, sizeof pixels);
         theme.visual_style = &style;

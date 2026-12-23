@@ -687,8 +687,7 @@ static void explain_missing_font(uint32_t now_ms)
     }
     text_clear_missing_cjk();
     ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
-    if ((module == SCREEN_MODULE_PLAYING || module == SCREEN_MODULE_STAGE) &&
-        !font_pack_extra_attached()) {
+    if (screen_module_plays(module) && !font_pack_extra_attached()) {
         char text[TOAST_TEXT_BYTES];
         StringBuilder message = string_builder_make(text, sizeof text);
         i18n_format_text(&message, STR_CJK_NEEDS_FONT, MUSIC_FONT_URL);
