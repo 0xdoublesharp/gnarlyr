@@ -9643,13 +9643,19 @@ static void walk_from_home_to_now_playing_and_back(void)
     CHECK(title_is("Home"));
 }
 
+static uint16_t home_panel_probe(void)
+{
+    return BOARD_OPEN_REEL ? fake_hal_pixel(HAL_DISPLAY_WIDTH - 2, HAL_DISPLAY_HEIGHT / 4)
+                           : home_card_probe();
+}
+
 static bool the_home_cover_follows_the_song(void)
 {
-    uint16_t before = home_card_probe();
-    for (int walk = 0; walk < 12 && home_card_probe() == before; walk++) {
+    uint16_t before = home_panel_probe();
+    for (int walk = 0; walk < 12 && home_panel_probe() == before; walk++) {
         walk_from_home_to_now_playing_and_back();
     }
-    return home_card_probe() != before;
+    return home_panel_probe() != before;
 }
 
 static void a_new_player_shares_one_module_load_between_home_and_now_playing(void)
