@@ -21,6 +21,7 @@ SIGNAL_FRAMES = 1 << 16
 FULL_SCALE = 1 << 23
 LARGEST_ERROR = FULL_SCALE / 2000
 MEASURE_MS = 160
+LAST_PACKET_MS = 2
 LONGEST_POLL_GAP_US = 130
 RING_FRAMES = 4096
 LINK_COPIED = 12
@@ -114,6 +115,7 @@ class PlayerImageTest(UsbAudioTest):
         host.pause_until = machine.microseconds() + 1000000
         self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
+        machine.run(until_ms=machine.milliseconds() + LAST_PACKET_MS)
 
     def check_equalized(self, rate):
         session, audio, host = self.equalized_session(rate)
@@ -184,15 +186,33 @@ class PlayerImageTest(UsbAudioTest):
         self.assertEqual(machine.run(until=lambda: not self.bridge.active and not audio.running,
                                      until_ms=machine.milliseconds() + 2200), "condition met")
         self.assertTrue(host.registered)
+        self.check_resumed(session, audio, host)
+        self.assertEqual(self.bridge.starts, 2)
+
+    def test_a_short_pause_keeps_core_1_running_and_filters_the_first_frames_after_it(self):
+        session, audio, host = self.equalized_session(96000)
+        machine = session.machine
+        machine.run(until_ms=machine.milliseconds() + 50)
+        for _ in range(2):
+            host.pause_until = machine.microseconds() + 140000
+            self.assertEqual(machine.run(until=lambda: not audio.running,
+                                         until_ms=machine.milliseconds() + 200), "condition met")
+            self.assertTrue(self.bridge.active)
+            self.check_resumed(session, audio, host)
+        self.assertEqual(self.bridge.starts, 1)
+
+    def check_resumed(self, session, audio, host):
+        machine = session.machine
         host.expected.clear()
         self.played.clear()
         self.leads.clear()
+        self.capturing = True
         self.assertEqual(machine.run(until=lambda: self.bridge.active and audio.running,
                                      until_ms=machine.milliseconds() + 1500), "condition met")
-        self.assertEqual(self.bridge.starts, 2)
         machine.run(until_ms=machine.milliseconds() + MEASURE_MS)
         self.capturing = False
         self.settle_host(machine, host)
+        host.pause_until = 0
         bands, pre_gain = self.published_curve(machine)
         self.compare_played(host, self.overlay_word(machine, "sink", 8), bands, pre_gain, 96000)
         self.assertGreater(min(self.leads), SHORTEST_LEAD_MS)

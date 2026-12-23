@@ -159,7 +159,7 @@ static void start_output(void)
 {
     if (!session.playing && session.receiving && (BOARD_AUDIO_HAS_DOP || !sink.dop) &&
         !port->setup_pending && usb_audio_sink_primed(&sink) &&
-        (!equalizing() || eq_link.copied >= sink.target / 2)) {
+        (!equalizing() || eq_link.copied - sink.first >= sink.target / 2)) {
         session.playing = true;
         usb_audio_sink_set_playing(&sink, true);
         session.playing = board_audio_stream_play();
