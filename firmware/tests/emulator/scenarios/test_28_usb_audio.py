@@ -1076,9 +1076,10 @@ class PlayerImageTest(PlayerImageHarness):
                                "codec": "indexed"}]
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            image = Image.new("RGB", (480, 222))
+            width, height = self.board.display_width, self.board.display_height
+            image = Image.new("RGB", (width, height))
             image.putdata([((x * 7) & 255, (y * 5) & 255, ((x + y) * 3) & 255)
-                           for y in range(222) for x in range(480)])
+                           for y in range(height) for x in range(width)])
             image.save(folder / "art.png")
             (folder / "theme.json").write_text(json.dumps(manifest))
             pack_bytes = theme_pack.build(folder)

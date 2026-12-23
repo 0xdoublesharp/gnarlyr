@@ -841,7 +841,8 @@ class PlayerImageTest(PlayerImageHarness):
             if directory:
                 pixels = struct.pack("<%dH" % len(machine.panel.frame), *machine.panel.frame)
                 count = len(machine.panel.frame)
-                png = echo_debug.png_bytes(480, count // 480, echo_debug.rgb888(pixels, count))
+                png = echo_debug.png_bytes(machine.panel.width, machine.panel.height,
+                                           echo_debug.rgb888(pixels, count))
                 Path(directory, "copy-frame-%d.png" % (frame + 1)).write_bytes(png)
 
     def test_menu_shows_the_details_and_a_back_tap_only_reminds_to_hold(self):
