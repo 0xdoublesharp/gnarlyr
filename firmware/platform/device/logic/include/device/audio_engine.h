@@ -51,7 +51,8 @@ typedef enum AudioCodec {
     AUDIO_CODEC_AIFF,
     AUDIO_CODEC_APE,
     AUDIO_CODEC_WMA,
-    AUDIO_CODEC_QOA
+    AUDIO_CODEC_QOA,
+    AUDIO_CODEC_WAVPACK
 } AudioCodec;
 
 typedef struct AudioTrackInfo {

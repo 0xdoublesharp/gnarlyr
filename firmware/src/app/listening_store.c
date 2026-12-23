@@ -84,7 +84,8 @@ static ListeningFormat format_class(const HalAudioFormat *format)
 {
     const uint32_t kinds = 1u << HAL_AUDIO_CODEC_FLAC | 1u << HAL_AUDIO_CODEC_WAV |
                            1u << HAL_AUDIO_CODEC_ALAC | 1u << HAL_AUDIO_CODEC_AIFF |
-                           1u << HAL_AUDIO_CODEC_APE | 1u << HAL_AUDIO_CODEC_DSD;
+                           1u << HAL_AUDIO_CODEC_APE | 1u << HAL_AUDIO_CODEC_DSD |
+                           1u << HAL_AUDIO_CODEC_WAVPACK;
     return listening_format_class((kinds >> format->codec & 1u) != 0, format->sample_rate,
                                   format->bits_per_sample);
 }
