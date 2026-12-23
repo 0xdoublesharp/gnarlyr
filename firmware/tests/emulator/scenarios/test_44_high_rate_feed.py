@@ -178,6 +178,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
+        self.wait_for_initial_music_scan(rig)
         rig.open_songs()
         rig.play_song(1)
         rig.run_for(SETTLE_MS)
@@ -256,8 +257,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, machine.watchdog_resets)
         self.assert_healthy(session)
 
-    def test_card_writes_after_skips_keep_192_khz_flac_fed_through_a_slow_program_busy(self):
-        rig = self.start(flac(16384), STEADY, tracks=3)
+    def assert_card_writes_after_skips_keep_it_fed(self, rig):
         machine, card = rig.machine, rig.session.card
         machine.emmc_controller.program_busy_us = PROGRAM_BUSY_US
         first_ms, writes = machine.milliseconds(), len(card.writes)
@@ -268,6 +268,12 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual([], rig.audio.underruns(first_ms))
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
+
+    def test_card_writes_after_skips_keep_192_khz_flac_fed_through_a_slow_program_busy(self):
+        self.assert_card_writes_after_skips_keep_it_fed(self.start(flac(16384), STEADY, tracks=3))
+
+    def test_card_writes_after_skips_keep_equalized_192_khz_wav_fed_through_a_slow_program_busy(self):
+        self.assert_card_writes_after_skips_keep_it_fed(self.start(WAV, STEADY, preset=JAZZ, tracks=2))
 
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)

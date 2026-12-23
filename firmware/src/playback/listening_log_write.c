@@ -13,57 +13,76 @@ _Static_assert(LISTENING_LOG_CAPACITY <= 32768, "a position in the ring fits 16 
 _Static_assert(LISTENING_LOG_CAPACITY % LISTENING_SECTOR_RECORDS == 0, "the ring ends on a sector");
 _Static_assert((int)ROOT_BYTES <= (int)STORE_INLINE_BYTES, "the counters fit their block");
 
-static void put64(uint8_t *bytes, uint64_t value)
-{
-    store_put32(bytes, (uint32_t)value);
-    store_put32(bytes + 4, (uint32_t)(value >> 32));
-}
+_Static_assert(offsetof(ListeningCounters, output_ms) == ROOT_OUTPUTS - ROOT_LISTENED &&
+                   offsetof(ListeningCounters, format_ms) == ROOT_FORMATS - ROOT_LISTENED &&
+                   offsetof(ListeningCounters, full_charges) == ROOT_FULL - ROOT_LISTENED,
+               "the counters are stored as they are in memory");
+
+typedef struct RecordBlock {
+    uint32_t sequence;
+    uint32_t track;
+    uint32_t album;
+    uint32_t artist;
+    uint32_t length_ms;
+    uint32_t listened_ms;
+    uint32_t start_ms;
+    uint32_t end_ms;
+    uint32_t uptime_s;
+    uint32_t clock_s;
+    uint32_t boot;
+    uint16_t index;
+    uint8_t end;
+    uint8_t output;
+    uint8_t format;
+    uint8_t clock_flags;
+    int16_t offset_minutes;
+    uint32_t unused[2];
+    uint32_t check;
+} RecordBlock;
+
+_Static_assert(offsetof(RecordBlock, boot) == RECORD_BOOT &&
+                   offsetof(RecordBlock, index) == RECORD_INDEX &&
+                   offsetof(RecordBlock, clock_flags) == RECORD_CLOCK_FLAGS &&
+                   offsetof(RecordBlock, offset_minutes) == RECORD_OFFSET &&
+                   offsetof(RecordBlock, check) == RECORD_CHECK &&
+                   sizeof(RecordBlock) == LISTENING_RECORD_BYTES,
+               "records are stored as they are in memory");
 
 static void encode_root(const ListeningRoot *root, uint8_t *bytes)
 {
-    const ListeningCounters *counters = &root->counters;
+    const uint8_t *counters = (const uint8_t *)&root->counters;
     store_put32(bytes + ROOT_NEXT, root->next);
     store_put32(bytes + ROOT_KEPT, root->kept);
-    put64(bytes + ROOT_LISTENED, counters->totals.listened_ms);
-    store_put32(bytes + ROOT_PLAYS, counters->totals.plays);
-    store_put32(bytes + ROOT_SKIPS, counters->totals.skips);
-    for (int index = 0; index < LISTENING_OUTPUT_COUNT; index++) {
-        put64(bytes + ROOT_OUTPUTS + 8 * index, counters->output_ms[index]);
+    for (int index = 0; index < ROOT_BYTES - ROOT_LISTENED; index++) {
+        bytes[ROOT_LISTENED + index] = counters[index];
     }
-    for (int index = 0; index < LISTENING_FORMAT_COUNT; index++) {
-        put64(bytes + ROOT_FORMATS + 8 * index, counters->format_ms[index]);
-    }
-    store_put32(bytes + ROOT_BOOTS, counters->boots);
-    store_put32(bytes + ROOT_CHARGES, counters->charge_sessions);
-    store_put32(bytes + ROOT_FULL, counters->full_charges);
 }
 
-static void encode_record(const ListeningRecord *record, uint8_t *bytes)
+static RecordBlock encode_record(const ListeningRecord *record)
 {
     const ListeningPlay *play = &record->play;
-    for (int index = 0; index < LISTENING_RECORD_BYTES; index++) {
-        bytes[index] = 0;
-    }
-    store_put32(bytes + RECORD_SEQUENCE, record->sequence);
-    store_put32(bytes + RECORD_TRACK, play->track.key);
-    store_put32(bytes + RECORD_ALBUM, play->track.album);
-    store_put32(bytes + RECORD_ARTIST, play->track.artist);
-    store_put32(bytes + RECORD_LENGTH, play->length_ms);
-    store_put32(bytes + RECORD_LISTENED, play->listened_ms);
-    store_put32(bytes + RECORD_START, play->start_ms);
-    store_put32(bytes + RECORD_END, play->end_ms);
-    store_put32(bytes + RECORD_UPTIME, play->uptime_s);
-    store_put32(bytes + RECORD_CLOCK, play->clock_s);
-    store_put32(bytes + RECORD_BOOT, record->boot);
-    store_put16(bytes + RECORD_INDEX, play->track.index);
-    bytes[RECORD_ENDED] = (uint8_t)play->end;
-    bytes[RECORD_OUTPUT] = (uint8_t)play->output;
-    bytes[RECORD_FORMAT] = (uint8_t)play->format;
-    if (play->clock_s != 0) {
-        bytes[RECORD_CLOCK_FLAGS] = CLOCK_UTC;
-        store_put16(bytes + RECORD_OFFSET, (uint16_t)play->offset_minutes);
-    }
-    store_put32(bytes + RECORD_CHECK, hash_update(HASH_START, bytes, RECORD_CHECK));
+    bool timed = play->clock_s != 0;
+    RecordBlock block = {
+        .sequence = record->sequence,
+        .track = play->track.key,
+        .album = play->track.album,
+        .artist = play->track.artist,
+        .length_ms = play->length_ms,
+        .listened_ms = play->listened_ms,
+        .start_ms = play->start_ms,
+        .end_ms = play->end_ms,
+        .uptime_s = play->uptime_s,
+        .clock_s = play->clock_s,
+        .boot = record->boot,
+        .index = play->track.index,
+        .end = (uint8_t)play->end,
+        .output = (uint8_t)play->output,
+        .format = (uint8_t)play->format,
+        .clock_flags = timed ? CLOCK_UTC : 0,
+        .offset_minutes = timed ? play->offset_minutes : 0,
+    };
+    block.check = hash_update(HASH_START, &block, RECORD_CHECK);
+    return block;
 }
 
 static bool writable(const ListeningLog *log)
@@ -71,7 +90,7 @@ static bool writable(const ListeningLog *log)
     return !log->needs_reload && file_valid(&log->file) && log->file.write != NULL;
 }
 
-static StoreResult publish(ListeningLog *log, const ListeningRoot *root)
+StoreResult listening_log_publish(ListeningLog *log, const ListeningRoot *root)
 {
     uint8_t block[STORE_BLOCK_BYTES] = {0};
     uint8_t bank = log->valid ? (uint8_t)(1 - log->bank) : 0;
@@ -92,16 +111,17 @@ static StoreResult publish(ListeningLog *log, const ListeningRoot *root)
 
 static bool write_record(const ListeningLog *log, const ListeningRecord *record)
 {
-    uint8_t wanted[LISTENING_RECORD_BYTES];
-    uint8_t found[LISTENING_RECORD_BYTES];
+    RecordBlock wanted = encode_record(record);
+    RecordBlock found;
+    const uint8_t *first = (const uint8_t *)&wanted;
+    const uint8_t *second = (const uint8_t *)&found;
     uint32_t offset = listening_record_offset(record->sequence);
-    encode_record(record, wanted);
-    (void)store_file_write(&log->file, offset, wanted, sizeof wanted);
-    if (!store_file_read(&log->file, offset, found, sizeof found)) {
+    (void)store_file_write(&log->file, offset, &wanted, sizeof wanted);
+    if (!store_file_read(&log->file, offset, &found, sizeof found)) {
         return false;
     }
-    for (int index = 0; index < LISTENING_RECORD_BYTES; index++) {
-        if (wanted[index] != found[index]) {
+    for (size_t index = 0; index < sizeof wanted; index++) {
+        if (first[index] != second[index]) {
             return false;
         }
     }
@@ -132,7 +152,7 @@ StoreResult listening_log_append(ListeningLog *log, const ListeningPlay *play)
         return STORE_FAILED;
     }
     count_play(&root, play);
-    StoreResult result = publish(log, &root);
+    StoreResult result = listening_log_publish(log, &root);
     if (result == STORE_DONE) {
         listening_totals_add(&log->session, play);
     }
@@ -159,5 +179,5 @@ StoreResult listening_log_note(ListeningLog *log, ListeningEvent event)
         root.counters.full_charges++;
         break;
     }
-    return publish(log, &root);
+    return listening_log_publish(log, &root);
 }

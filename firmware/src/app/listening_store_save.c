@@ -25,11 +25,7 @@ bool listening_store_note_boot(ListeningStore *store)
 
 static bool reload_pending(ListeningStore *store)
 {
-    ListeningTotals session = store->log.session;
-    ListeningLogConfig config = {store->log.file, store->log.enabled};
-    StoreLoad load = listening_log_open(&store->log, config);
-    store->log.session = session;
-    if (store_blocking(load)) {
+    if (store_blocking(listening_log_reload(&store->log))) {
         return false;
     }
     if (store->log.root.next == store->pending_sequence + 1) {

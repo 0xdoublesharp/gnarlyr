@@ -454,6 +454,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/playback/store_progress.c
     src/playback/listening_export.c
     src/app/listening_clear.c
+    src/playback/listening_clear.c
     src/app/cover_cache_half.c
     src/app/song_actions.c
 )
@@ -574,11 +575,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_persist
 )
 set(ECHO_SCREEN_MODULE_SOURCES_ledger
     platform/device/board/ledger_module_entry.c
-    src/app/listening_store_save.c
     src/app/spoken_store_begin.c
     src/playback/spoken_chapter.c
     src/playback/listening_log_open.c
+    src/playback/listening_log_reload.c
     platform/device/logic/volume_space.c
-    src/playback/listening_clear.c
-    src/playback/listening_log_write.c
 )

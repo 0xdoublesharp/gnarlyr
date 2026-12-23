@@ -952,11 +952,9 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
-            listening_store_note_boot=ledger_listening_store_note_boot
-            listening_store_save=ledger_listening_store_save
             listening_log_open=ledger_listening_log_open
+            listening_log_reload=ledger_listening_log_reload
             spoken_store_begin=ledger_spoken_store_begin
-            listening_log_clear=ledger_listening_log_clear
             volume_space_free_sectors=ledger_volume_space_free_sectors
         )
     endif()

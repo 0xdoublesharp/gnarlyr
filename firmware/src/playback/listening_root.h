@@ -20,6 +20,8 @@ enum {
 
 static const StoreKind KIND = {.magic = {'D', 'S', 'L', 'L'}, .version = 1, .inline_payload = true};
 
+StoreResult listening_log_publish(ListeningLog *log, const ListeningRoot *root);
+
 typedef struct Reader {
     const StoreFile *file;
     ListeningRoot root;

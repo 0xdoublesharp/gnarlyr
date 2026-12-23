@@ -7,6 +7,7 @@ add_library(echo_playback STATIC
     listening_cursor.c
     listening_log.c
     listening_log_open.c
+    listening_log_reload.c
     listening_log_write.c
     listening_recap.c
     listening_stats.c

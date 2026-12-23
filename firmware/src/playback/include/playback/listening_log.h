@@ -130,6 +130,7 @@ typedef struct ListeningVisitor {
 } ListeningVisitor;
 
 StoreLoad listening_log_open(ListeningLog *log, ListeningLogConfig config);
+StoreLoad listening_log_reload(ListeningLog *log);
 void listening_log_enable(ListeningLog *log, bool enabled);
 StoreResult listening_log_append(ListeningLog *log, const ListeningPlay *play);
 StoreResult listening_log_clear(ListeningLog *log);

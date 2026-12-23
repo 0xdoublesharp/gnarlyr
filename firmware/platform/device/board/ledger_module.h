@@ -11,10 +11,8 @@
 
 typedef struct LedgerModuleEntry {
     uint32_t magic;
-    bool (*note_boot)(ListeningStore *store);
-    void (*save_play)(ListeningStore *store, uint32_t now_ms);
+    StoreLoad (*log_reload)(ListeningLog *log);
     void (*spoken_begin)(SpokenStore *store, uint16_t track);
-    StoreResult (*log_clear)(ListeningLog *log);
     uint32_t (*free_sectors)(BlockDevice device, VolumeSpaceBuffer buffer);
 } LedgerModuleEntry;
 
