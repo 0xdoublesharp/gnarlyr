@@ -216,7 +216,7 @@ Run your player as a USB sound card for a computer or phone (phones require a da
   | **Don't charge** | Keeps charging off, so the player's battery runs down |
 
   With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows a plug or **USB** in place of the battery level. Both ECHO MINI boards always charge.
-- **EQ in USB audio:** On ECHO and DAP Neo, compatible PCM EQ curves (up to 3 filters) run in DAC hardware up to 176.4 kHz; other curves and 192 kHz streams play unprocessed.
+- **EQ in USB audio:** Your equalizer also shapes PCM sound from the computer, on every player and at every rate up to 192 kHz, with up to 10 filters and the same headroom protection as local playback. At 176.4 kHz a 10-filter curve can include up to 7 shelves, and at 192 kHz up to 4; when a curve has more, its last filters are left out at that rate. On ECHO and DAP Neo, curves with up to 3 filters run in the DAC up to 176.4 kHz, which uses less battery. DoP64 always plays untouched.
 
 ## Build the library on a computer
 

@@ -58,7 +58,7 @@ See [user-guide.md](user-guide.md#buttons) for full button remapping options.
 | PCM Filter Option `0x090000` | `0x02` Fast LL, `0x42` Fast PC, `0x82` Slow LL, `0xC2` Slow PC, `0x22` NOS | HPF bit 1 on in all five; NOS droops up to 3.2 dB at 20 kHz |
 | PCM Path Signal Control 1 `0x090003` | `0xEC` (startup) | `PCM_RAMP_DOWN = 1`, `PCM_VOL_BEQA = 1` (Volume A sets both channels), soft ramp ~1 dB/ms without zero-cross wait |
 | PCM Volume B / A `0x090001`, `0x090002` | Written via Volume A (`0x090002`) | 0.5 dB steps; `0xFF` digital mute |
-| Hardware IIR EQ `0x09000A`–`0x090041` | Up to 3 SOS stages up to 176.4 kHz | 192 kHz hardware EQ requires 24.576 MHz crystal, so 192 kHz uses software EQ (and USB DAC 192 kHz plays unprocessed). Native DoP64 runs over 176.4 kHz I2S1 when DSP is bypassed |
+| Hardware IIR EQ `0x09000A`–`0x090041` | Up to 3 SOS stages up to 176.4 kHz | 192 kHz hardware EQ requires 24.576 MHz crystal, so 192 kHz uses software EQ. In USB audio, Core 1 filters every curve the DAC cannot carry, on all four boards ([core 1 clock](core1-clock.md#equalizer-in-usb-audio)). Native DoP64 runs over 176.4 kHz I2S1 when DSP is bypassed |
 
 - **Bluetooth transmit:** External module powered via `GPIO2.7`, driven over UART1 (`GPIO2.16`/`2.17`, CRU gates `0x1D`/`0x89`, stopped at boot and whenever the module is off) at 115,200 baud with short ASCII frames (`CV`, `CS`, `CQ`, `CL`/`CH`, `CT`, `CP`/`CC`, `CA`/`CB`, `CY0 00`/`CY0 1E`; `C 86`/`C 87` sent only when `CV` reports version `5`). Routing to Bluetooth mutes wired outputs (`GPIO2.1` high, `GPIO2.14` low) and applies stock clock/reset/pin setup (`GRF +0xC4`, `CRU +0x84/+0xA0/+0xC0`, jack pulls, `CY0 00` → `CY0 1E`). `board/jack.c` ignores jack-detect pins while Bluetooth is active and for 500 ms after routing changes because `GPIO2.0`/`2.14` switching perturbs jack readings. Bluetooth level 60 sets DAC attenuation to −2 dB (Low), −4 dB (Medium), or −5 dB (High) (`BOARD_AUDIO_BT_LOW_TOP = 4`).
 - **Battery & USB power:** Nominal 1100 mAh cell ([FiiO specs](https://www.fiio.com/echo_parameters)); no current sensor. Voltage is read on ADC channel 0; firmware powers off below 3450 mV. `GPIO2.3` is the active-low charging indicator, and `GPIO2.0` + `GPIO0.14` control USB charging (`BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 1`) for **Run from USB power** and **Battery care (80%)**; see [Board details](#board-details).
@@ -103,7 +103,7 @@ python3 tools/firmware.py sizes
 
 ## Hardware map & variations
 
-- **SoC & clocks:** Rockchip RKnanoD with dual Cortex-M3 cores. Core 0 runs the application; Core 1 demand-loads one of nine decoder programs (FLAC, MP3, M4A, Vorbis, Opus, DSD, APE, WMA, or QOA). Boot ROM starts at 24 MHz; firmware switches the PLL to 96 MHz or 200 MHz.
+- **SoC & clocks:** Rockchip RKnanoD with dual Cortex-M3 cores. Core 0 runs the application; Core 1 demand-loads one of nine decoder programs (FLAC, MP3, M4A, Vorbis, Opus, DSD, APE, WMA, or QOA). The DSD program also holds the USB audio equalizer. Boot ROM starts at 24 MHz; firmware switches the PLL to 96 MHz or 200 MHz.
 - **Memory map:**
   - **Core 0 RAM:** Data RAM `0x03004000`–`0x0304C000` (application data ends below `0x0304A240` for boot ROM headroom; extension module loads at `0x0304A000`–`0x0304BFFF`). Code executes from `0x03050000` (~157 KB).
   - **High RAM:** `0x0307A000`–`0x0309EFFF` (148 KB), shared by on-demand library rescan and USB overlays.

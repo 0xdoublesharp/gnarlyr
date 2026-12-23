@@ -118,6 +118,46 @@ the same way. The emulator models the shared word and the retune; host tests
 cover the divider and limit arithmetic. Playback quality, core 1 margin at
 96 MHz and power saved have not been measured on the player.
 
+## Equalizer in USB audio
+
+Core 1 filters USB audio when the DAC's own filters cannot carry the curve: more
+than three filters, 192 kHz, or either ECHO MINI board. The filter is a second
+command in the DSD program (`CORE1_PROGRAM_USB_EQ`, `core1/usb_eq_main.c`). With
+the equalizer off, on DoP, or when the DAC carries the curve, core 1 stays off
+and the received samples go straight to the output ring.
+
+Core 0 writes received frames to a 4,096-frame ring at `0x01040000` and publishes
+how many there are in `UsbEqControl`. A 500 us SysTick interrupt on core 1 filters
+them in place and publishes how many are done. Core 0 copies at most 96 finished
+frames per USB service to the output ring, at the same frame index, so the
+equalizer adds no delay beyond the usual 5 ms buffer target. Playback starts once
+half the target is filtered. Core 1 is stopped each time the stream closes: on a
+rate change, after 1.5 s without packets, on a switch to DoP and on leaving USB
+audio.
+
+Core 0 publishes the curve, not its coefficients. `UsbEqControl.curves` holds two
+curves and `sequence` selects one; core 1 designs the coefficients for the current
+rate and answers in `planned` and `reply`. A new curve takes effect on a frame
+boundary and ramps over 2,048 frames (46 ms at 44.1 kHz, 11 ms at 192 kHz).
+Filters that keep their type glide to the new values; added, removed and retyped
+filters fade.
+
+The figures below are Cortex-M3 cycle estimates per stereo frame for the compiled
+filter, with sample conversion and pre-gain, taking the slowest multiply timing.
+The percentage is the share of 200 MHz.
+
+| Curve | 44.1 kHz | 96 kHz | 176.4 kHz | 192 kHz |
+|---|---|---|---|---|
+| 10 peaks | 716 (16%) | 668 (32%) | 653 (58%) | 651 (62%) |
+| 8 peaks, 2 shelves | 753 (17%) | 704 (34%) | 688 (61%) | 687 (66%) |
+| 10 shelves | 900 (20%) | 847 (41%) | 9 kept: 752 (66%) | 8 kept: 674 (65%) |
+
+`usb_eq_design` admits filters in order while the curve stays within 70% of
+200 MHz. Every curve of ten filters fits up to 96 kHz. At 176.4 kHz ten filters fit
+with up to seven shelves, and at 192 kHz with up to four; later filters that do not
+fit are left out. Core 1 runs at 200 MHz while it designs or ramps, then at the
+lowest of 200, 100 and 50 MHz that keeps the load within 70%.
+
 ## Decoder speed-ups
 
 Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and
