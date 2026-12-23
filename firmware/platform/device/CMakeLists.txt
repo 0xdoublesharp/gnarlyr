@@ -273,13 +273,14 @@ set(ECHO_OVERLAY_IMPORTS
     hal_audio_set_volume
     hal_clock_milliseconds
     hal_clock_microseconds
-    hal_dir_close
-    hal_dir_open
+    fat_open_directory
+    hal_file_volume
     drive_path_internal
     hal_file_combined
     music_check_read_at
     music_check_put_version
-    storage_listing_begin
+    storage_listing
+    board_route_volume
     fat_collect_long_name
     fat_entry_file
     fat_long_name_applies
@@ -537,6 +538,7 @@ add_executable(echo_rescan_overlay
     ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts_record.c
+    ${PROJECT_SOURCE_DIR}/src/playback/mix_identity_record.c
     board/storage_list.c
     logic/fat_list.c
     logic/exfat_list.c

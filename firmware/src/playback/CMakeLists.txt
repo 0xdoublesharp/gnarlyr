@@ -15,6 +15,7 @@ add_library(echo_playback STATIC
     mix_catalog.c
     mix_catalog_path.c
     mix_identity.c
+    mix_identity_record.c
     mix_resolve.c
     mix_tape.c
     play_queue.c
@@ -25,6 +26,7 @@ add_library(echo_playback STATIC
     spoken.c
     spoken_shelf.c
     store.c
+    store_job.c
     store_progress.c
     track_keys.c
     track_keys_path.c

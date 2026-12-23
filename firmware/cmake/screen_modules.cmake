@@ -247,6 +247,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_equalizer
+    src/playback/store_job.c
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
@@ -287,6 +288,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/core/headphone_audio_switch.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_views
+    src/playback/store_job.c
+    src/playback/mix_identity_record.c
     src/app/cassette_art.c
     src/app/theme_pack.c
     src/gfx/art_codec.c
@@ -342,6 +345,7 @@ set(ECHO_SCREEN_MODULE_FAST_SOURCES
     src/gfx/image_tile.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_settings
+    src/playback/mix_identity_record.c
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
@@ -404,6 +408,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     platform/device/logic/card_format.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_library
+    src/playback/store_job.c
+    src/playback/mix_identity_record.c
     src/library/library_browse_text.c
     src/library/library_genre_browse.c
     src/app/modules/library_module.c
@@ -422,6 +428,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/library/sort_fold_table.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_listening
+    src/playback/store_job.c
+    src/playback/mix_identity_record.c
     src/app/modules/listening_module.c
     src/core/calendar.c
     src/app/listening_store_view.c
@@ -549,6 +557,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/fat_info.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_persist
+    src/playback/store_job.c
     src/playback/up_next_state.c
     platform/device/logic/fat_mount.c
     platform/device/logic/fat_delete.c

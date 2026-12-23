@@ -15,8 +15,7 @@
 
 enum {
     OPEN_FILE_CAPACITY = 9,
-    FILE_EPOCH_STEP = 16,
-    OPEN_DIR_CAPACITY = HAL_OPEN_DIRS
+    FILE_EPOCH_STEP = 16
 };
 
 _Static_assert((int)HAL_NAME_CAPACITY == (int)FAT_NAME_CAPACITY, "listed names fit the HAL entry");
@@ -29,11 +28,7 @@ static FatFile files[OPEN_FILE_CAPACITY];
 static FatExtents extents[OPEN_FILE_CAPACITY];
 static FatVolume *file_volumes[OPEN_FILE_CAPACITY];
 static uint32_t file_epoch;
-static FatDirCursor dirs[OPEN_DIR_CAPACITY];
-static FatVolume *dir_volumes[OPEN_DIR_CAPACITY];
-static bool dir_in_use[OPEN_DIR_CAPACITY];
-static FatDirEntry listed;
-static FatVolume *listed_volume;
+StorageListing storage_listing;
 
 static bool mounted(void)
 {
@@ -250,80 +245,14 @@ CORE_SEAM CORE_COLD void storage_reset(void)
     for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
         file_volumes[slot] = NULL;
     }
-    for (int slot = 0; slot < OPEN_DIR_CAPACITY; slot++) {
-        dir_in_use[slot] = false;
+    for (int slot = 0; slot < HAL_OPEN_DIRS; slot++) {
+        storage_listing.in_use[slot] = false;
     }
-}
-
-static int free_dir_slot(void)
-{
-    for (int slot = 0; slot < OPEN_DIR_CAPACITY; slot++) {
-        if (!dir_in_use[slot]) {
-            return slot;
-        }
-    }
-    return -1;
-}
-
-static FatVolume *open_directory(int slot, const char *path, bool *failed)
-{
-    if (path == NULL) {
-        dirs[slot] = (FatDirCursor){.directory = listed.file};
-        return listed.file.directory ? listed_volume : NULL;
-    }
-    FatVolume *target = board_route_volume(&path);
-    if (target == NULL) {
-        *failed = true;
-        return NULL;
-    }
-    target->read_error = false;
-    if (fat_open_directory(target, path, &dirs[slot])) {
-        return target;
-    }
-    *failed = target->read_error;
-    return NULL;
-}
-
-CORE_COLD bool hal_dir_open(HalDir *dir, const char *path)
-{
-    *dir = (HalDir){.handle = -1};
-    int slot = free_dir_slot();
-    if (slot < 0 || !mounted()) {
-        dir->failed = true;
-        return false;
-    }
-    dir_volumes[slot] = open_directory(slot, path, &dir->failed);
-    if (dir_volumes[slot] == NULL) {
-        return false;
-    }
-    dir_in_use[slot] = true;
-    dir->handle = slot;
-    return true;
 }
 
 void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 {
     fat_lend_window(&volume, window, sectors);
-}
-
-FatDirEntry *storage_listing_begin(const HalDir *dir, FatVolume **mounted_volume,
-                                   FatDirCursor **cursor)
-{
-    if (dir->handle < 0 || dir->handle >= OPEN_DIR_CAPACITY || !dir_in_use[dir->handle]) {
-        return NULL;
-    }
-    listed_volume = dir_volumes[dir->handle];
-    *mounted_volume = listed_volume;
-    *cursor = &dirs[dir->handle];
-    return &listed;
-}
-
-void hal_dir_close(HalDir *dir)
-{
-    if (dir->handle >= 0 && dir->handle < OPEN_DIR_CAPACITY) {
-        dir_in_use[dir->handle] = false;
-    }
-    dir->handle = -1;
 }
 
 CORE_COLD FatVolume *board_music_volume(void)

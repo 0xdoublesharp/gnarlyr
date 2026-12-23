@@ -4,6 +4,73 @@
 #include "device/fat.h"
 #include "hal/storage.h"
 #include "storage_listing.h"
+#include "storage_reset.h"
+
+static int free_dir_slot(void)
+{
+    for (int slot = 0; slot < HAL_OPEN_DIRS; slot++) {
+        if (!storage_listing.in_use[slot]) {
+            return slot;
+        }
+    }
+    return -1;
+}
+
+static FatVolume *open_directory(int slot, const char *path, bool *failed)
+{
+    if (path == NULL) {
+        storage_listing.cursors[slot] = (FatDirCursor){.directory = storage_listing.entry.file};
+        return storage_listing.entry.file.directory ? storage_listing.volume : NULL;
+    }
+    FatVolume *target = board_route_volume(&path);
+    if (target == NULL) {
+        *failed = true;
+        return NULL;
+    }
+    target->read_error = false;
+    if (fat_open_directory(target, path, &storage_listing.cursors[slot])) {
+        return target;
+    }
+    *failed = target->read_error;
+    return NULL;
+}
+
+bool hal_dir_open(HalDir *dir, const char *path)
+{
+    *dir = (HalDir){.handle = -1};
+    int slot = free_dir_slot();
+    if (slot < 0 || hal_file_volume() == HAL_VOLUME_NONE) {
+        dir->failed = true;
+        return false;
+    }
+    storage_listing.volumes[slot] = open_directory(slot, path, &dir->failed);
+    if (storage_listing.volumes[slot] == NULL) {
+        return false;
+    }
+    storage_listing.in_use[slot] = true;
+    dir->handle = slot;
+    return true;
+}
+
+FatDirEntry *storage_listing_begin(const HalDir *dir, FatVolume **mounted_volume,
+                                   FatDirCursor **cursor)
+{
+    if (dir->handle < 0 || dir->handle >= HAL_OPEN_DIRS || !storage_listing.in_use[dir->handle]) {
+        return NULL;
+    }
+    storage_listing.volume = storage_listing.volumes[dir->handle];
+    *mounted_volume = storage_listing.volume;
+    *cursor = &storage_listing.cursors[dir->handle];
+    return &storage_listing.entry;
+}
+
+void hal_dir_close(HalDir *dir)
+{
+    if (dir->handle >= 0 && dir->handle < HAL_OPEN_DIRS) {
+        storage_listing.in_use[dir->handle] = false;
+    }
+    dir->handle = -1;
+}
 
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
