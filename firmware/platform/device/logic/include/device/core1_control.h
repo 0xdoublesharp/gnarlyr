@@ -73,15 +73,19 @@ typedef struct Core1Bus {
 
 uint32_t core1_divider_for(uint32_t pll_mhz);
 enum {
-    CORE1_POWER_STEP_MS = 5
+    CORE1_POWER_STEP_MS = 5,
+    CORE1_POWER_TIMEOUT_MS = 1000
 };
 
+bool core1_powered(const Core1Bus *bus);
 bool core1_power_step(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, uint32_t step);
 Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
 void core1_warm_reset(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
 void core1_hold(const Core1Bus *bus);
 void core1_prepare(const Core1Bus *bus);
 Core1Result core1_load(const Core1Bus *bus, const uint8_t *image, uint32_t length);
+void core1_release(const Core1Bus *bus);
+Core1Result core1_reply(const Core1Bus *bus);
 Core1Result core1_run(const Core1Bus *bus, uint32_t timeout_ms);
 Core1Result core1_start(const Core1Bus *bus, const uint8_t *image, uint32_t length);
 void core1_park(const Core1Bus *bus);

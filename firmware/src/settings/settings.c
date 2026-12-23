@@ -114,17 +114,24 @@ static bool flat(const int8_t *gains)
     return true;
 }
 
-static void custom_curve(const Settings *settings, SettingsEqualizerCurve *curve)
+static void custom_curve(const Settings *settings, SettingsEqualizerCurve *curve,
+                         void (*service)(void))
 {
     for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
         add_band(curve, SETTINGS_EQUALIZER_BAND_HZ[band], settings->equalizer_gains[band]);
     }
     curve->pre_gain = flat(settings->equalizer_gains)
                           ? SETTINGS_UNITY_PRE_GAIN
-                          : equalizer_peak_pre_gain(settings->equalizer_gains);
+                          : equalizer_peak_pre_gain(settings->equalizer_gains, service);
 }
 
 SettingsEqualizerCurve settings_equalizer_curve(const Settings *settings)
+{
+    return settings_equalizer_curve_serviced(settings, NULL);
+}
+
+SettingsEqualizerCurve settings_equalizer_curve_serviced(const Settings *settings,
+                                                         void (*service)(void))
 {
     SettingsEqualizerCurve curve = {0};
     if (settings->equalizer == EQUALIZER_PARAMETRIC) {
@@ -134,7 +141,7 @@ SettingsEqualizerCurve settings_equalizer_curve(const Settings *settings)
         return curve;
     }
     if (settings->equalizer == EQUALIZER_CUSTOM) {
-        custom_curve(settings, &curve);
+        custom_curve(settings, &curve, service);
         return curve;
     }
     for (int index = 0; index < CURVE_FREQUENCIES; index++) {

@@ -161,7 +161,7 @@ static Core1Result place_program(Core1Program program)
                               : place_program_copy(emmc_readable_slot(&info.layout, true), sector);
 }
 
-static Core1Result start_loaded_program(Core1Program program)
+static Core1Result load_program(Core1Program program)
 {
     Core1Result result = place_program(program);
     if (result == CORE1_OK) {
@@ -170,9 +170,14 @@ static Core1Result start_loaded_program(Core1Program program)
                                : CORE1_COMMAND_QOA_STREAM + program - CORE1_PROGRAM_QOA;
         register_write(CORE1_SHARED_COMMAND, command);
         register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
-        result = core1_run(&BUS, REPLY_TIMEOUT_MS);
     }
     return result;
+}
+
+static Core1Result start_loaded_program(Core1Program program)
+{
+    Core1Result result = load_program(program);
+    return result == CORE1_OK ? core1_run(&BUS, REPLY_TIMEOUT_MS) : result;
 }
 
 CORE_SEAM bool board_core1_start_stream(Core1Program program)
@@ -231,24 +236,67 @@ void board_core1_park(void)
     }
 }
 
-EqPipeStart board_core1_start_eq_pipe(void)
+static EqPipeStart power_for_pipe(uint32_t pll_mhz)
 {
-    uint32_t pll_mhz = hal_system_clock_mhz();
-    if (!board_core1_active && pll_mhz >= LOWEST_PLL_MHZ) {
-        uint32_t now_ms = hal_clock_milliseconds();
-        if (power_steps > 0 && now_ms - power_step_ms < CORE1_POWER_STEP_MS) {
-            return EQ_PIPE_WAITING;
-        }
-        if (core1_power_step(&BUS, pll_mhz, core1_divider_for(pll_mhz), power_steps)) {
-            power_steps++;
-            power_step_ms = now_ms;
-            return EQ_PIPE_WAITING;
-        }
+    uint32_t waited_ms = hal_clock_milliseconds() - power_step_ms;
+    if (power_steps > 0 && waited_ms < CORE1_POWER_STEP_MS) {
+        return EQ_PIPE_WAITING;
+    }
+    if (power_steps == 1 && !core1_powered(&BUS)) {
+        return waited_ms < CORE1_POWER_TIMEOUT_MS ? EQ_PIPE_WAITING : EQ_PIPE_FAILED;
+    }
+    power_step_ms += waited_ms;
+    if (core1_power_step(&BUS, pll_mhz, core1_divider_for(pll_mhz), power_steps)) {
+        power_steps++;
+    } else {
         power_steps = 0;
         board_core1_active = true;
         board_core1_streaming_program = CORE1_PROGRAM_HELD;
     }
-    return board_core1_start_stream(CORE1_PROGRAM_EQ_PIPE) ? EQ_PIPE_READY : EQ_PIPE_FAILED;
+    return EQ_PIPE_WAITING;
+}
+
+static EqPipeStart load_pipe(uint32_t pll_mhz)
+{
+    core1_warm_reset(&BUS, pll_mhz, core1_divider_for(pll_mhz));
+    board_core1_streaming_program = CORE1_PROGRAM_HELD;
+    if (load_program(CORE1_PROGRAM_EQ_PIPE) != CORE1_OK) {
+        return EQ_PIPE_FAILED;
+    }
+    core1_release(&BUS);
+    board_core1_streaming_program = CORE1_PROGRAM_STARTING;
+    power_step_ms = hal_clock_milliseconds();
+    return EQ_PIPE_WAITING;
+}
+
+static EqPipeStart await_pipe(void)
+{
+    Core1Result reply = core1_reply(&BUS);
+    if (reply == CORE1_OK) {
+        board_core1_streaming_program = CORE1_PROGRAM_EQ_PIPE;
+        return EQ_PIPE_READY;
+    }
+    if (reply == CORE1_NO_REPLY && hal_clock_milliseconds() - power_step_ms < REPLY_TIMEOUT_MS) {
+        return EQ_PIPE_WAITING;
+    }
+    board_core1_hold();
+    return EQ_PIPE_FAILED;
+}
+
+EqPipeStart board_core1_start_eq_pipe(void)
+{
+    if (board_core1_active && board_core1_streaming_program == CORE1_PROGRAM_EQ_PIPE) {
+        return EQ_PIPE_READY;
+    }
+    uint32_t pll_mhz = hal_system_clock_mhz();
+    if (pll_mhz < LOWEST_PLL_MHZ) {
+        return EQ_PIPE_FAILED;
+    }
+    if (!board_core1_active) {
+        return power_for_pipe(pll_mhz);
+    }
+    return board_core1_streaming_program == CORE1_PROGRAM_STARTING ? await_pipe()
+                                                                   : load_pipe(pll_mhz);
 }
 
 void board_core1_hold(void)
@@ -291,7 +339,7 @@ HalCore1Load hal_system_core1_load(void)
 
 HalCore1Test hal_system_core1_test(void)
 {
-    if (board_core1_active) {
+    if (board_core1_active || power_steps > 0) {
         return (HalCore1Test){.status = HAL_CORE1_BUSY};
     }
     uint32_t pll_mhz = hal_system_clock_mhz();

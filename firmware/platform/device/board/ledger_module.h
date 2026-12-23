@@ -19,11 +19,11 @@ typedef struct LedgerModuleEntry {
     uint32_t (*live_begin)(UsbLiveEq *live, uint32_t *image, uint32_t capacity);
     bool (*live_start)(const uint32_t *image, uint32_t bytes, void (*service)(void));
     bool (*live_receive)(UsbLiveEq *live, const uint8_t *report);
-    void (*live_curve)(const UsbLiveEq *live, HalAudioEqualizer *result);
+    void (*live_curve)(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void));
 } LedgerModuleEntry;
 
 uint32_t usb_live_begin(UsbLiveEq *live, uint32_t *image, uint32_t capacity);
 bool usb_live_start(const uint32_t *image, uint32_t bytes, void (*service)(void));
-void usb_live_curve(const UsbLiveEq *live, HalAudioEqualizer *result);
+void usb_live_curve(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void));
 
 extern const LedgerModuleEntry LEDGER_MODULE_ENTRY;

@@ -337,6 +337,8 @@ uint32_t settings_auto_off_ms(const Settings *settings);
 uint8_t settings_safe_start_volume(const Settings *settings, uint8_t volume);
 uint8_t settings_safe_start_bluetooth_volume(const Settings *settings, uint8_t volume);
 SettingsEqualizerCurve settings_equalizer_curve(const Settings *settings);
+SettingsEqualizerCurve settings_equalizer_curve_serviced(const Settings *settings,
+                                                         void (*service)(void));
 void settings_encode(const Settings *settings, uint8_t *bytes);
 void settings_encode_preserving(const Settings *settings, const uint8_t *base, uint8_t *bytes);
 bool settings_decode(const uint8_t *bytes, uint32_t length, Settings *settings);

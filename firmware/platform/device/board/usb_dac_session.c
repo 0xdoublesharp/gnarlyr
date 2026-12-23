@@ -743,15 +743,17 @@ static void hear_curve(void)
     HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
     bool live = audio.live.reply.token != 0;
     if (live) {
-        live_module->live_curve(&audio.live, curve);
+        live_module->live_curve(&audio.live, curve, serve_audio_usb);
     } else {
         *curve = saved_curve;
     }
     if (!equalizing() && open_rate != 0 && !sink.dop) {
-        if (session.dac_filters) {
+        if (live ? session.dac_filters : !session.dac_filters && pcm_equalizer() != NULL) {
             open_rate = 0;
             open_output(false);
-        } else if (live && live_module->live_start(live_image(), live_bytes, serve_audio_usb)) {
+            return;
+        }
+        if (live && live_module->live_start(live_image(), live_bytes, serve_audio_usb)) {
             HalAudioEqualizer flat = {.pre_gain = HAL_AUDIO_UNITY_PRE_GAIN};
             run_equalizer(open_rate, &flat);
         }
@@ -778,7 +780,7 @@ static void follow_live(uint32_t now)
     live->reply.left_out = equalizing() ? (uint8_t)eq_link.control->left_out : 0;
     live->reply.flags =
         (uint8_t)((session.playing ? USB_LIVE_EQ_STREAMING : 0) | (sink.dop ? USB_LIVE_EQ_DOP : 0) |
-                  (equalizing() ? USB_LIVE_EQ_HEARD : 0));
+                  (equalizing() && live->reply.token != 0 ? USB_LIVE_EQ_HEARD : 0));
     if (live->drive) {
         session.next = DAC_NEXT_STORAGE;
     }
@@ -1467,10 +1469,11 @@ static void serve(void)
         serve_usb();
         hal_audio_service();
         board_display_service();
-        follow_host();
-        keep_output();
         uint32_t now = hal_clock_milliseconds();
         follow_live(now);
+        follow_host();
+        keep_output();
+        now = hal_clock_milliseconds();
         step_volume(usb_audio_hid_tick(&port->hid, now), now);
 #ifdef ECHO_DEBUG_LOOP
         step_dac_test(now);

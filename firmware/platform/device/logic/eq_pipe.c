@@ -40,7 +40,7 @@ void eq_pipe_close(EqPipe *pipe)
 uint32_t eq_pipe_span(EqPipe *pipe, const Equalizer *equalizer, uint32_t **words)
 {
     if (!pipe->loaded) {
-        pipe->written = pipe->taken = pipe->control->done;
+        pipe->written = pipe->taken = pipe->seen = pipe->control->done;
         memcpy(&pipe->control->equalizer, equalizer, sizeof *equalizer);
         pipe->loaded = true;
     }
@@ -50,7 +50,7 @@ uint32_t eq_pipe_span(EqPipe *pipe, const Equalizer *equalizer, uint32_t **words
 
 void eq_pipe_send(EqPipe *pipe, uint32_t frames)
 {
-    if (pipe->written == pipe->taken) {
+    if (pipe->control->done == pipe->written) {
         pipe->progress_ms = pipe->now_ms();
     }
     pipe->written += frames;
@@ -60,13 +60,18 @@ void eq_pipe_send(EqPipe *pipe, uint32_t frames)
 
 CORE_SEAM uint32_t eq_pipe_finished(EqPipe *pipe)
 {
-    uint32_t sent = pipe->written - pipe->taken;
-    uint32_t done = pipe->control->done - pipe->taken;
-    __atomic_thread_fence(__ATOMIC_ACQUIRE);
-    if (done == 0 && sent != 0 && pipe->now_ms() - pipe->progress_ms >= EQ_PIPE_TIMEOUT_MS) {
+    uint32_t done = pipe->control->done;
+    if (done != pipe->seen) {
+        pipe->seen = done;
+        pipe->progress_ms = pipe->now_ms();
+    } else if (!pipe->failed && done != pipe->written &&
+               pipe->now_ms() - pipe->progress_ms >= EQ_PIPE_TIMEOUT_MS) {
         pipe->failed = true;
+        eq_pipe_close(pipe);
+        done = pipe->control->done;
     }
-    return pipe->failed ? sent : done;
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    return done - pipe->taken;
 }
 
 uint32_t eq_pipe_take(EqPipe *pipe, uint32_t *words, uint32_t frames)
@@ -75,22 +80,21 @@ uint32_t eq_pipe_take(EqPipe *pipe, uint32_t *words, uint32_t frames)
     if (count > 0) {
         memcpy(words, ring_at(pipe, pipe->taken), count * EQUALIZER_CHANNELS * sizeof *words);
         pipe->taken += count;
-        pipe->progress_ms = pipe->now_ms();
     }
     return count;
 }
 
 void eq_pipe_wait(EqPipe *pipe)
 {
-    uint32_t started = pipe->now_ms();
-    while (eq_pipe_finished(pipe) != pipe->written - pipe->taken) {
-        pipe->failed = pipe->failed || pipe->now_ms() - started >= EQ_PIPE_TIMEOUT_MS;
+    while (eq_pipe_finished(pipe) != pipe->written - pipe->taken && !pipe->failed) {
     }
 }
 
 void eq_pipe_return(EqPipe *pipe, Equalizer *equalizer)
 {
-    if (!pipe->failed) {
+    if (pipe->failed) {
+        pipe->control->done = pipe->written;
+    } else {
         memcpy(equalizer, &pipe->control->equalizer, sizeof *equalizer);
     }
     pipe->loaded = false;

@@ -181,6 +181,8 @@ typedef struct AudioEngine {
     bool equalizing;
     bool hw_equalizing;
     bool curve_switched;
+    uint16_t switch_frames;
+    int32_t switch_offset[EQUALIZER_CHANNELS];
     AudioEngineStats stats;
     AudioRefusal refusal;
     HeadphoneAudio headphones;

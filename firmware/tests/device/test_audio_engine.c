@@ -1531,6 +1531,25 @@ static void switching_curves_while_playing_leaves_no_step_in_the_samples(void)
     }
 }
 
+static void a_curve_switch_stays_smooth_when_the_ring_takes_a_few_frames_at_a_time(void)
+{
+    static const HalAudioEqualizer QUIET = {
+        .band_hz = {100}, .gain_half_db = {-24}, .band_count = 1, .pre_gain = 4096};
+    start_equalized_engine(&FLAT);
+    engine.config.ring_words = engine.ring_capacity = 2 * 3000;
+    CHECK(play_file("lpc_16_44k_stereo", 0, 1));
+    pump_until_full(0);
+    uint32_t switched = engine.produced;
+    uint32_t natural = largest_step(switched - 1024, 1024);
+    CHECK(audio_engine_set_equalizer(&engine, &QUIET));
+    for (uint32_t heard = 3; heard <= 300; heard += 3) {
+        audio_engine_pump(&engine, heard);
+        CHECK_EQUAL(switched + heard, engine.produced);
+    }
+    CHECK_EQUAL(0, engine.switch_frames);
+    CHECK(largest_step(switched, 256) <= natural);
+}
+
 static void replacing_a_buffered_next_song_keeps_the_current_position(void)
 {
     start_engine();
@@ -2049,6 +2068,7 @@ int main(void)
         TEST_CASE(audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing),
         TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
         TEST_CASE(switching_curves_while_playing_leaves_no_step_in_the_samples),
+        TEST_CASE(a_curve_switch_stays_smooth_when_the_ring_takes_a_few_frames_at_a_time),
         TEST_CASE(the_current_path_is_the_track_being_played),
         TEST_CASE(pumping_before_the_first_track_leaves_the_engine_stopped),
         TEST_CASE(a_source_that_is_not_ready_leaves_the_ring_alone),

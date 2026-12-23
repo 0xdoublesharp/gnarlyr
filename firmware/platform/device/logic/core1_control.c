@@ -28,7 +28,6 @@ enum {
     FAST_BUS_MHZ = 200,
     CORE1_DIVIDER_SHIFT = 12,
     MAX_DIVIDER = 8,
-    POWER_TIMEOUT_MS = 1000,
     REPLY_TIMEOUT_MS = 200,
     WORD_BYTES = 4,
     BITS_PER_BYTE = 8
@@ -61,11 +60,16 @@ static void write_all(const Core1Bus *bus, const Write *writes, uint32_t count)
     }
 }
 
-static bool wait_for_domain(const Core1Bus *bus, uint32_t wanted)
+bool core1_powered(const Core1Bus *bus)
+{
+    return (bus->read(bus->context, PMU_STATUS) & PMU_CORE1_DOMAIN) == 0;
+}
+
+static bool wait_for_domain(const Core1Bus *bus, bool powered)
 {
     uint32_t start = bus->now_ms(bus->context);
-    while ((bus->read(bus->context, PMU_STATUS) & PMU_CORE1_DOMAIN) != wanted) {
-        if (bus->now_ms(bus->context) - start >= POWER_TIMEOUT_MS) {
+    while (core1_powered(bus) != powered) {
+        if (bus->now_ms(bus->context) - start >= CORE1_POWER_TIMEOUT_MS) {
             return false;
         }
     }
@@ -114,7 +118,7 @@ bool core1_power_step(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, u
 CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider)
 {
     set_domain_power(bus, false);
-    if (!wait_for_domain(bus, 0)) {
+    if (!wait_for_domain(bus, true)) {
         return CORE1_NO_POWER;
     }
     for (uint32_t index = 0; power_write(bus, pll_mhz, divider, index); index++) {
@@ -171,18 +175,6 @@ static void clear_shared(const Core1Bus *bus)
     }
 }
 
-static bool wait_for_reply(const Core1Bus *bus, uint32_t timeout_ms)
-{
-    uint32_t start = bus->now_ms(bus->context);
-    while ((bus->read(bus->context, MAILBOX_B2A_STATUS) & MAILBOX_CHANNEL_0) == 0) {
-        if (bus->now_ms(bus->context) - start >= timeout_ms) {
-            return false;
-        }
-    }
-    bus->write(bus->context, MAILBOX_B2A_STATUS, MAILBOX_CHANNEL_0);
-    return true;
-}
-
 CORE_SEAM void core1_hold(const Core1Bus *bus)
 {
     bus->write(bus->context, CRU_RESETS_30, CORE1_HOLD);
@@ -206,15 +198,31 @@ Core1Result core1_load(const Core1Bus *bus, const uint8_t *image, uint32_t lengt
     return CORE1_OK;
 }
 
-CORE_SEAM Core1Result core1_run(const Core1Bus *bus, uint32_t timeout_ms)
+void core1_release(const Core1Bus *bus)
 {
     bus->write(bus->context, CRU_RESETS_30, CORE1_RUN);
-    if (!wait_for_reply(bus, timeout_ms)) {
+}
+
+Core1Result core1_reply(const Core1Bus *bus)
+{
+    if ((bus->read(bus->context, MAILBOX_B2A_STATUS) & MAILBOX_CHANNEL_0) == 0) {
         return CORE1_NO_REPLY;
     }
+    bus->write(bus->context, MAILBOX_B2A_STATUS, MAILBOX_CHANNEL_0);
     bool ready = bus->read(bus->context, CORE1_MAILBOX_B2A_COMMAND) == CORE1_READY_COMMAND &&
                  bus->read(bus->context, CORE1_SHARED_READY) == CORE1_READY_MAGIC;
     return ready ? CORE1_OK : CORE1_BAD_REPLY;
+}
+
+CORE_SEAM Core1Result core1_run(const Core1Bus *bus, uint32_t timeout_ms)
+{
+    core1_release(bus);
+    uint32_t start = bus->now_ms(bus->context);
+    Core1Result result = core1_reply(bus);
+    while (result == CORE1_NO_REPLY && bus->now_ms(bus->context) - start < timeout_ms) {
+        result = core1_reply(bus);
+    }
+    return result;
 }
 
 Core1Result core1_start(const Core1Bus *bus, const uint8_t *image, uint32_t length)
@@ -238,5 +246,5 @@ CORE_SEAM Core1Result core1_stop(const Core1Bus *bus)
     core1_park(bus);
     bus->write(bus->context, GRF_SPEED, BUS_SPEED_SLOW);
     set_domain_power(bus, true);
-    return wait_for_domain(bus, PMU_CORE1_DOMAIN) ? CORE1_OK : CORE1_NO_STOP;
+    return wait_for_domain(bus, false) ? CORE1_OK : CORE1_NO_STOP;
 }

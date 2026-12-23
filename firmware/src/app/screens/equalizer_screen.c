@@ -205,9 +205,12 @@ static ScreenAction adjust(EqualizerScreen *equalizer, NavigationIntent intent)
 
 static void follow_mode(EqualizerScreen *equalizer)
 {
-    SettingsEqualizerCurve edited = edited_curve(equalizer);
-    equalizer_compare_show(equalizer->config.compare, &equalizer->screen, equalizer->config.theme,
-                           &edited);
+    EqualizerCompare *compared = equalizer->config.compare;
+    SettingsEqualizerCurve edited = {0};
+    if (compared != NULL && compared->side == EQUALIZER_COMPARE_BEFORE) {
+        edited = edited_curve(equalizer);
+    }
+    equalizer_compare_show(compared, &equalizer->screen, equalizer->config.theme, &edited);
 }
 
 static ScreenAction handle_event(EqualizerScreen *equalizer, KeyEvent event, uint32_t now_ms)

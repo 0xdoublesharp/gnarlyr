@@ -105,12 +105,12 @@ bool usb_live_start(const uint32_t *image, uint32_t bytes, void (*service)(void)
     return true;
 }
 
-void usb_live_curve(const UsbLiveEq *live, HalAudioEqualizer *result)
+void usb_live_curve(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void))
 {
     Settings chosen = {.equalizer = live->is_parametric ? EQUALIZER_PARAMETRIC : EQUALIZER_CUSTOM,
                        .parametric = live->parametric};
     __builtin_memcpy(chosen.equalizer_gains, live->gains, sizeof live->gains);
-    SettingsEqualizerCurve curve = settings_equalizer_curve(&chosen);
+    SettingsEqualizerCurve curve = settings_equalizer_curve_serviced(&chosen, service);
     _Static_assert(sizeof curve == sizeof *result, "the two curves share one layout");
     __builtin_memcpy(result, &curve, sizeof *result);
 }

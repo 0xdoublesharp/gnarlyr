@@ -21,7 +21,8 @@ typedef enum Core1 {
     CORE1_QUICK,
     CORE1_SLOW,
     CORE1_ABSENT,
-    CORE1_HANGS
+    CORE1_HANGS,
+    CORE1_STALLS
 } Core1;
 
 typedef struct Take {
@@ -55,6 +56,7 @@ static uint32_t starts;
 static uint32_t stops;
 static uint32_t worked;
 static uint32_t powering;
+static uint32_t stall_after;
 static bool running;
 static int32_t peak;
 
@@ -82,9 +84,14 @@ static bool stop_core1(void)
     return true;
 }
 
+static bool stalled(void)
+{
+    return core1 == CORE1_HANGS || (core1 == CORE1_STALLS && worked >= stall_after);
+}
+
 static void work(void)
 {
-    if (running && core1 != CORE1_HANGS) {
+    if (running && !stalled()) {
         uint32_t done = control.done;
         eq_pipe_work(&control, pipe_ring);
         worked += control.done - done;
@@ -97,7 +104,7 @@ static uint32_t clock_ms(void)
     if (core1 == CORE1_SLOW && asked % 7 == 0) {
         work();
     }
-    return core1 == CORE1_HANGS ? now_ms++ : now_ms;
+    return stalled() ? now_ms++ : now_ms;
 }
 
 static bool open_take(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
@@ -210,7 +217,7 @@ static void fill(Player *player)
         uint32_t produced = player->engine.produced;
         uint32_t frames = player->engine.stats.frames;
         audio_engine_pump(&player->engine, player->consumed);
-        if (core1 == CORE1_QUICK) {
+        if (core1 == CORE1_QUICK || core1 == CORE1_STALLS) {
             work();
         }
         if (player->engine.produced == produced && player->engine.stats.frames == frames &&
@@ -419,6 +426,44 @@ static void core0_takes_over_when_core1_hangs(void)
     CHECK(largest_difference(30000) < 1 << 14);
 }
 
+static void frames_core1_left_unfinished_are_equalized_on_core0(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 2000000;
+    start_both(CORE1_STALLS, &curve);
+    stall_after = 20000;
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    CHECK_EQUAL(direct.heard_frames, piped.heard_frames);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+    CHECK(piped.pipe.failed);
+    CHECK_EQUAL(1, stops);
+    CHECK_EQUAL(0, piped.engine.piped);
+    CHECK(largest_difference(0) < 1 << 20);
+    CHECK(largest_difference(stall_after + 12000) < 1 << 14);
+    CHECK_EQUAL(0, memcmp(direct.heard, piped.heard, stall_after * 2 * sizeof(uint32_t)));
+}
+
+static void a_finished_queue_leaves_the_pipe_alone_until_the_next_track(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_QUICK, &curve);
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    CHECK(!piped.pipe.loaded);
+    running = false;
+    memset(&control, 0xA5, sizeof control);
+    listen(4000);
+    CHECK(!piped.pipe.loaded);
+    CHECK_EQUAL(1, starts);
+    direct.heard_frames = piped.heard_frames = 0;
+    play_both("hb", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(2, starts);
+}
+
 static void a_rate_that_core0_can_equalize_does_not_use_core1(void)
 {
     HalAudioEqualizer curve = graphic(10, 12, 32768);
@@ -443,6 +488,8 @@ int main(void)
         TEST_CASE(a_seek_drops_what_was_piped),
         TEST_CASE(core0_equalizes_when_core1_does_not_start),
         TEST_CASE(core0_takes_over_when_core1_hangs),
+        TEST_CASE(frames_core1_left_unfinished_are_equalized_on_core0),
+        TEST_CASE(a_finished_queue_leaves_the_pipe_alone_until_the_next_track),
         TEST_CASE(a_rate_that_core0_can_equalize_does_not_use_core1),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

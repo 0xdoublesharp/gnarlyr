@@ -12,7 +12,7 @@
 #define UNDIVIDED_CLOCK 0x70000000u
 
 enum {
-    WAKE_US = 100
+    WAKE_US = 500
 };
 
 _Static_assert(sizeof(EqPipeControl) <= CORE1_SHARED_BYTES - 0x100, "the control block fits");

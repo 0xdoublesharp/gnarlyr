@@ -8,7 +8,7 @@
 enum {
     EQ_PIPE_FRAMES = 4096,
     EQ_PIPE_BLOCK_FRAMES = 512,
-    EQ_PIPE_TIMEOUT_MS = 100
+    EQ_PIPE_TIMEOUT_MS = 20
 };
 
 typedef enum EqPipeStart {
@@ -31,6 +31,7 @@ typedef struct EqPipe {
     uint32_t (*now_ms)(void);
     uint32_t written;
     uint32_t taken;
+    uint32_t seen;
     uint32_t progress_ms;
     bool running;
     bool loaded;

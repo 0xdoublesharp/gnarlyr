@@ -270,6 +270,13 @@ static bool stop_eq_pipe(void)
     return true;
 }
 
+CORE_COLD static void stop_core1(void)
+{
+    board_core1_stop();
+    using_core1 = false;
+    eq_pipe.running = false;
+}
+
 CORE_COLD static void start_engine(void)
 {
     AudioSourceBuffers buffers = {.flac = &decoding.flac,
@@ -934,8 +941,7 @@ CORE_COLD static void shut_down_when_idle(void)
     }
     if (now_ms - path.stopped_since_ms >= IDLE_SHUTDOWN_MS) {
         stop_path();
-        board_core1_stop();
-        using_core1 = false;
+        stop_core1();
         path.stopped_waiting = false;
     }
 }
@@ -978,7 +984,7 @@ void hal_audio_service(void)
         pump();
         change_rate();
     }
-    if (transferring || path_up || using_core1 || dac_path_is_up()) {
+    if (transferring || path_up || using_core1 || eq_pipe.running || dac_path_is_up()) {
         shut_down_when_idle();
     }
 }
@@ -1062,7 +1068,7 @@ const char *board_audio_current_path(void)
 CORE_COLD void board_audio_before_clock_change(void)
 {
     clock_suspend.resume = false;
-    if (!board_core1_streaming()) {
+    if (!board_core1_streaming() && !eq_pipe.running) {
         return;
     }
     if (path.engine_ready && transferring) {
@@ -1072,8 +1078,7 @@ CORE_COLD void board_audio_before_clock_change(void)
         clock_suspend.position_ms = status.position_ms;
         audio_engine_stop(&engine);
     }
-    board_core1_stop();
-    using_core1 = false;
+    stop_core1();
 }
 
 CORE_COLD void board_audio_after_clock_change(void)
@@ -1093,8 +1098,7 @@ CORE_COLD void board_audio_shut_down(void)
     }
     stop_tone();
     stop_path();
-    board_core1_stop();
-    using_core1 = false;
+    stop_core1();
     path.stopped_waiting = false;
 }
 

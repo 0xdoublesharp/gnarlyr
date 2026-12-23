@@ -264,6 +264,19 @@ static void a_program_placed_in_core_1_ram_runs_after_hold_and_prepare(void)
     CHECK(fake.core1_running);
 }
 
+static void a_released_program_is_asked_for_its_reply_without_waiting(void)
+{
+    reset_fake();
+    fake.core1_replies = false;
+    CHECK_EQUAL(CORE1_OK, core1_load(&BUS, IMAGE, sizeof IMAGE));
+    uint32_t before = fake.now_ms;
+    core1_release(&BUS);
+    CHECK_EQUAL(CORE1_NO_REPLY, core1_reply(&BUS));
+    CHECK_EQUAL(before + 1, fake.now_ms);
+    fake.core1_replies = true;
+    CHECK_EQUAL(CORE1_OK, core1_reply(&BUS));
+}
+
 static void run_waits_as_long_as_asked(void)
 {
     reset_fake();
@@ -354,6 +367,7 @@ int main(void)
         TEST_CASE(start_checks_the_command_and_the_ready_word),
         TEST_CASE(load_leaves_core_1_held_until_run),
         TEST_CASE(a_program_placed_in_core_1_ram_runs_after_hold_and_prepare),
+        TEST_CASE(a_released_program_is_asked_for_its_reply_without_waiting),
         TEST_CASE(run_waits_as_long_as_asked),
         TEST_CASE(an_image_larger_than_core_1_code_ram_is_refused),
         TEST_CASE(stop_holds_core_1_and_powers_the_domain_down),

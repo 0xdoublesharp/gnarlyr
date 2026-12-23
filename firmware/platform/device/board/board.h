@@ -100,7 +100,8 @@ typedef enum Core1Program {
     CORE1_PROGRAM_QOA,
     CORE1_PROGRAM_USB_EQ,
     CORE1_PROGRAM_EQ_PIPE,
-    CORE1_PROGRAM_HELD
+    CORE1_PROGRAM_HELD,
+    CORE1_PROGRAM_STARTING
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);
