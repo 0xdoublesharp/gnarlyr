@@ -20,10 +20,6 @@ static BatteryLoadClass load_class(const AppScreensContext *context, bool displa
 void battery_follow(AppScreens *screens, HalBattery battery, uint32_t now_ms, bool display_on)
 {
     BatteryEstimate *estimate = &screens->context.settings->battery;
-    if (estimate->sampled && now_ms - estimate->last_sample_ms < BATTERY_ESTIMATE_SAMPLE_MS &&
-        battery.usb_power == estimate->on_usb) {
-        return;
-    }
     battery_estimate_update(
         estimate, (BatteryEstimateReading){.now_ms = now_ms,
                                            .millivolts = battery.millivolts,

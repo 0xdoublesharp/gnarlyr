@@ -644,7 +644,6 @@ set_source_files_properties(
     board/usb_port.c
     board/volume_space_call.c
     logic/fat_delete.c
-    logic/rtc_registers.c
     logic/slot_copy.c
     logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
@@ -730,6 +729,17 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/debug_steps.c
     ${PROJECT_SOURCE_DIR}/src/app/debug_screenshot.c
     PROPERTIES COMPILE_OPTIONS -Os
+)
+set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/src/app/battery_follow.c
+    ${PROJECT_SOURCE_DIR}/src/app/menu_hold.c
+    ${PROJECT_SOURCE_DIR}/src/app/standby.c
+    ${PROJECT_SOURCE_DIR}/src/core/battery_estimate.c
+    board/debug_rtc.c
+    board/file_remove.c
+    logic/rtc_registers.c
+    logic/rtc_time.c
+    PROPERTIES COMPILE_OPTIONS -fno-tree-forwprop
 )
 foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "process")
