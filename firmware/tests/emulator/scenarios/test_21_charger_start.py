@@ -56,6 +56,10 @@ class PlayerImageTest(PlayerImageHarness):
         from player_emulator.fat_volume import Fat32Volume
         return self.charger(self.session(vbus_at_start=True, usb_answer=None, volume=Fat32Volume()))
 
+    def percent(self, percent, on_neo):
+        """The Neo's scale ends lower, where its battery settles after a full charge."""
+        return on_neo if self.board.name == "fosi-neo" else percent
+
     def assert_charging(self, session, readings):
         machine = session.machine
         self.assertEqual("condition met", machine.run(
@@ -88,7 +92,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_charging(session, readings)
         machine.run(until_ms=machine.milliseconds() + 34000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual({93}, set(shown), shown)
+        self.assertEqual({self.percent(93, on_neo=95)}, set(shown), shown)
         self.assert_settled_idle(readings)
         self.assert_healthy(session)
 
@@ -114,7 +118,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_charging(session, readings)
         self.assertEqual("condition met", machine.run(
             until=lambda: shown, until_ms=machine.milliseconds() + 2000))
-        self.assertEqual(92, shown[-1])
+        expected = self.percent(92, on_neo=94)
+        self.assertEqual(expected, shown[-1])
         machine.hook_symbol("debug_loop_event", power_event)
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
@@ -122,7 +127,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.charge_pin_low = False
         machine.run(until_ms=machine.milliseconds() + 41000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual(set(shown), {92})
+        self.assertEqual(set(shown), {expected})
         self.assert_settled_idle(readings)
         self.assertEqual(pin_levels, [False, True])
         self.assert_healthy(session)
