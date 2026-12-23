@@ -37,7 +37,7 @@ COVER_SIZE_HALF = 1
 COVER_STATE_EMPTY = 0
 COVER_STATES_DRAWN = (1, 3)
 LIBRARY_READS = ("library_read_album", "library_read_group", "library_read_string")
-COVER_FLOW_READS_PER_FRAME = 20
+COVER_FLOW_READS_PER_FRAME = 24
 SONG_LIST_HELD_READS = 300
 
 
