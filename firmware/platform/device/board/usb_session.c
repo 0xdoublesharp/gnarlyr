@@ -83,6 +83,7 @@ typedef struct SessionClock {
     uint32_t ui_us;
     uint32_t ui_max_us;
     uint32_t back_pressed_ms;
+    uint32_t eject_pressed_ms;
     uint32_t nudged_ms;
     uint32_t space_written[USB_SCENE_DRIVES];
     bool space_pending[USB_SCENE_DRIVES];
@@ -96,7 +97,7 @@ static const TimedDrive DRIVES[] = {emmc_volume_read, sd_read};
 
 static UsbShared *shared;
 static bool card_present;
-static bool eject_card;
+static bool eject_held;
 static UsbPort *const port = &usb_session_screen.port;
 static Msc msc;
 static UsbFallback fallback;
@@ -183,7 +184,7 @@ static void prepare_luns(void)
         session_clock.space_pending[lun] = luns[lun].present;
     }
     card_present = card_ready;
-    eject_card = false;
+    eject_held = false;
     msc_init(&msc, luns, LUN_COUNT);
     msc_use_write_buffer(&msc, write_buffer, WRITE_BUFFER_SECTORS);
 }
@@ -345,7 +346,8 @@ static void storage_hints(int pages)
 static const char *storage_detail(void)
 {
     if (scene->state == USB_SCENE_WAITING) {
-        return scene->holding ? i18n_text(STR_USB_KEEP_HOLDING) : usb_screen_back_text(false);
+        return scene->holding ? i18n_text(STR_USB_KEEP_HOLDING)
+                              : usb_screen_nudge_text(USB_NUDGE_NONE);
     }
     if (scene->state == USB_SCENE_LEAVING) {
         return i18n_text(STR_USB_LEAVING_HINT);
@@ -373,6 +375,11 @@ static AppUsbStatus storage_status(void)
 static void show_storage_state(void)
 {
     app_show_usb_status(storage_status());
+}
+
+__attribute__((noinline)) static void show_area(Rect area)
+{
+    app_show_usb_area(storage_status(), area);
 }
 
 static uint8_t drive_state(uint8_t lun)
@@ -418,7 +425,7 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
     scene->state = traffic_state(state, now_ms);
     scene->holding = usb_leave_forcing(&leave);
     scene->waiting_for_eject = state == USB_LEAVE_TIMED_OUT;
-    scene->nudge = scene->nudge && traffic(scene->state);
+    scene->nudge = traffic(scene->state) ? scene->nudge : USB_NUDGE_NONE;
     scene->high_speed = port->device.speed == USB_SPEED_HIGH;
     scene->fell_back = shared->high_speed_failed;
     bool changed = !same_layout(previous_state, scene->state) ||
@@ -446,37 +453,48 @@ static void step_motion(uint32_t now_ms)
     }
     motion_ms = now_ms;
     scene->turn = (uint8_t)(scene->turn + MOTION_STEP);
-    AppUsbStatus status = storage_status();
-    app_show_usb_area(status, usb_screen_layout(app_theme(), status).figure);
+    show_area(usb_screen_layout(app_theme(), storage_status()).figure);
+}
+
+static void show_page(int page)
+{
+    scene->page = (uint8_t)page;
+    shared->usb_page = scene->page;
+    scene->nudge = USB_NUDGE_NONE;
+    show_storage_state();
+}
+
+static bool browsing(void)
+{
+    return leave.state == USB_LEAVE_SERVING && traffic(scene->state);
 }
 
 static void next_page(void)
 {
-    AppUsbStatus status = storage_status();
-    int pages = usb_screen_pages(app_theme(), status);
-    scene->page = (uint8_t)((scene->page + 1) % pages);
-    shared->usb_page = scene->page;
-    show_storage_state();
+    if (browsing()) {
+        show_page((scene->page + 1) % usb_screen_pages(app_theme(), storage_status()));
+    }
 }
 
 static void show_hint(void)
 {
-    AppUsbStatus status = storage_status();
-    app_show_usb_area(status, usb_screen_layout(app_theme(), status).detail);
+    show_area(usb_screen_layout(app_theme(), storage_status()).detail);
+}
+
+static void nudge(uint8_t kind, uint32_t now_ms)
+{
+    scene->nudge = kind;
+    session_clock.nudged_ms = now_ms;
+    show_hint();
 }
 
 static void back_tapped(uint32_t now_ms)
 {
     if (scene->page != USB_SCENE_OVERVIEW) {
-        scene->page = USB_SCENE_OVERVIEW;
-        shared->usb_page = scene->page;
-        scene->nudge = false;
-        show_storage_state();
+        show_page(USB_SCENE_OVERVIEW);
         return;
     }
-    scene->nudge = true;
-    session_clock.nudged_ms = now_ms;
-    show_hint();
+    nudge(USB_NUDGE_LEAVE, now_ms);
 }
 
 static void follow_back(HalKeyTransition key)
@@ -491,10 +509,19 @@ static void follow_back(HalKeyTransition key)
     }
 }
 
+static void follow_eject(HalKeyTransition key)
+{
+    if (!key.pressed && eject_held && browsing() && scene->page == USB_SCENE_OVERVIEW) {
+        nudge(USB_NUDGE_EJECT, key.time_ms);
+    }
+    eject_held = key.pressed && card_present;
+    session_clock.eject_pressed_ms = key.time_ms;
+}
+
 static void follow_nudge(uint32_t now_ms)
 {
     if (scene->nudge && deadline_elapsed(now_ms, session_clock.nudged_ms, NUDGE_MS)) {
-        scene->nudge = false;
+        scene->nudge = USB_NUDGE_NONE;
         show_hint();
     }
 }
@@ -511,22 +538,18 @@ static void follow_keys(void)
             HalWheelEvent wheel = input.wheel;
             bool stale = deadline_elapsed(hal_clock_milliseconds(), wheel.time_ms, WHEEL_STALE_MS);
             if (!stale && wheel.detents != 0 &&
-                wheel_turn_page(&page_turn, wheel.detents, wheel.dt_ms) &&
-                leave.state == USB_LEAVE_SERVING && traffic(scene->state)) {
-                scene->nudge = false;
+                wheel_turn_page(&page_turn, wheel.detents, wheel.dt_ms)) {
                 next_page();
             }
             continue;
         }
 #endif
         HalKeyTransition key = input.key;
-        if (key.key == KEY_PLAY && key.pressed && card_present) {
-            eject_card = true;
+        if (key.key == KEY_PLAY) {
+            follow_eject(key);
         }
 #if !BOARD_INPUT_HAS_WHEEL
-        bool serving = leave.state == USB_LEAVE_SERVING && traffic(scene->state);
-        if (key.key == KEY_MENU && key.pressed && serving) {
-            scene->nudge = false;
+        if (key.key == KEY_MENU && key.pressed) {
             next_page();
         }
 #endif
@@ -577,8 +600,7 @@ static void show_battery(HalBattery *shown_battery)
     }
     *shown_battery = battery;
     const Theme *theme = app_theme();
-    app_show_usb_area(storage_status(),
-                      (Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
+    show_area((Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
 }
 
 static void refresh(UsbErrors *shown, HalBattery *shown_battery)
@@ -690,8 +712,7 @@ static bool follow_activity(uint32_t now_ms)
 
 static void show_lit(Rect area, uint32_t now_ms)
 {
-    AppUsbStatus status = storage_status();
-    app_show_usb_area(status, area);
+    show_area(area);
     session_clock.lit_ms = now_ms;
 }
 
@@ -732,13 +753,13 @@ static void show_sample(bool changed, bool ticked)
     UsbScreenLayout layout = usb_screen_layout(theme, status);
     if (scene->page != USB_SCENE_OVERVIEW && scene->page < usb_screen_pages(theme, status)) {
         if (changed || ticked) {
-            app_show_usb_area(status, usb_screen_content(theme, &layout));
+            show_area(usb_screen_content(theme, &layout));
         }
         return;
     }
     if (changed) {
-        app_show_usb_area(status, layout.art);
-        app_show_usb_area(status, usb_screen_column(&layout));
+        show_area(layout.art);
+        show_area(usb_screen_column(&layout));
     }
 }
 
@@ -801,15 +822,15 @@ static void sample_traffic(uint32_t now_ms)
     show_sample(changed, seconds != scene->link.seconds);
 }
 
-static bool follow_card(void)
+static bool follow_card(uint32_t now_ms)
 {
     if (msc.phase != MSC_PHASE_COMMAND) {
         return false;
     }
-    if (eject_card) {
+    if (eject_held && deadline_elapsed(now_ms, session_clock.eject_pressed_ms, USB_LEAVE_HOLD_MS)) {
         usb_card_clear_fast(USB_CARD_SD);
         sd_eject(true);
-        eject_card = false;
+        eject_held = false;
     }
     bool was_ready = sd_card_ready();
     BlockDevice device;
@@ -834,7 +855,7 @@ static bool follow_card(void)
 
 static void watch_session(SessionWatch *watch, uint32_t now)
 {
-    bool card = follow_card();
+    bool card = follow_card(now);
     watch->state = follow_leave(now);
     if (watch->state == USB_LEAVE_EJECTED || watch->state == USB_LEAVE_FORCED) {
         return;

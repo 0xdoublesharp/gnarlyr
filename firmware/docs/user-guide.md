@@ -84,7 +84,7 @@ Cards up to 32 GB format as FAT32; larger cards format as exFAT, labeled `Gnarly
 
 You can hot-swap the microSD card while the player is on. Gnarlyr pauses playback, switches between the combined and internal-only library (preserving each library's queue and resume position), and only rescans if files changed.
 
-- To remove safely, choose **Settings → Library → Eject card** and wait for `Safe to remove card` (or press **▶** on the USB screen while connected).
+- To remove safely, choose **Settings → Library → Eject card** and wait for `Safe to remove card` (or hold **▶**, **Center** on DAP Neo, for about a second on the USB screen while connected).
 - Choose **Settings → Library → Mount card** (or reinsert the card) to remount it.
 
 ## Hide or delete a song

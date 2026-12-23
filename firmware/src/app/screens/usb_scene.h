@@ -114,6 +114,12 @@ typedef struct UsbSceneDac {
     bool dop;
 } UsbSceneDac;
 
+enum {
+    USB_NUDGE_NONE,
+    USB_NUDGE_LEAVE,
+    USB_NUDGE_EJECT
+};
+
 typedef struct UsbScene {
     uint8_t state;
     uint8_t turn;
@@ -121,7 +127,7 @@ typedef struct UsbScene {
     bool waiting_for_eject;
     bool high_speed;
     bool fell_back;
-    bool nudge;
+    uint8_t nudge;
     uint32_t written_kib;
     UsbSceneDrive drives[USB_SCENE_DRIVES];
     UsbSceneDac dac;

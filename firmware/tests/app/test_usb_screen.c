@@ -40,7 +40,7 @@ enum {
     DAC_RATE = 44100,
     STORAGE_DETAIL_PAGES = 2,
     DAC_DETAIL_PAGES = 2,
-    VARIANTS = 28,
+    VARIANTS = 29,
     CARD_256_GB_SECTORS = 500000000,
     CARD_LONG_FREE_SECTORS = 461718750,
     CARD_SHORT_FREE_SECTORS = 2343750
@@ -61,6 +61,13 @@ static const FooterHint STORAGE_PAGES[][3] = {
      {USB_STORAGE_LEAVE_KEY, STR_HINT_DISCONNECT}},
     {{USB_STORAGE_STATS_KEY, STR_HINT_MORE_STATS}, {USB_STORAGE_BACK_KEY, STR_HINT_RETURN}},
     {{USB_STORAGE_BACK_KEY, STR_HINT_RETURN}}};
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint DAC_PAGES[][3] = {
+    {{FOOTER_KEY_VOL, STR_SETTINGS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE}},
+    {{FOOTER_KEY_VOL, STR_HINT_VIEW_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE}},
+    {{FOOTER_KEY_VOL, STR_HINT_MORE_STATS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE}},
+    {{FOOTER_KEY_VOL, STR_SETTINGS}, {FOOTER_KEY_PLAY, STR_BUTTON_PLAY_PAUSE}}};
+#else
 static const FooterHint DAC_PAGES[][3] = {
     {{FOOTER_KEY_MENU, STR_SETTINGS}, {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}},
     {{FOOTER_KEY_MENU, STR_SETTINGS},
@@ -72,6 +79,7 @@ static const FooterHint DAC_PAGES[][3] = {
     {{FOOTER_KEY_MENU, STR_SETTINGS},
      {FOOTER_KEY_BACK, STR_HINT_OVERVIEW},
      {FOOTER_KEY_HOLD_BACK, STR_HINT_LEAVE}}};
+#endif
 static const uint8_t STORAGE_COUNTS[] = {2, 3, 2, 1};
 
 static void use_page_hints(UsbScene *scene, bool dac, int pages)
@@ -80,8 +88,8 @@ static void use_page_hints(UsbScene *scene, bool dac, int pages)
     int skip =
         !dac && kind <= USB_PAGE_OVERVIEW && scene->drives[1].state == USB_SCENE_DRIVE_ABSENT;
     scene->hints = dac ? DAC_PAGES[kind] : STORAGE_PAGES[kind] + skip;
-    scene->hint_count =
-        dac ? (kind == USB_PAGE_ONLY ? 2 : 3) : (uint8_t)(STORAGE_COUNTS[kind] - skip);
+    scene->hint_count = dac ? (kind == USB_PAGE_ONLY || BOARD_INPUT_HAS_WHEEL ? 2 : 3)
+                            : (uint8_t)(STORAGE_COUNTS[kind] - skip);
 }
 
 static AppUsbStatus with_page_hint(const Theme *theme, AppUsbStatus status, UsbScene *scene)
@@ -256,7 +264,7 @@ static int variants(Variant *list)
     list[count++] = (Variant){storage_status(STR_USB_KEEP_HOLDING), waiting, "storage-eject-first"};
     list[count] = (Variant){storage_status(STR_USB_KEEP_HOLDING), storage_scene(USB_SCENE_WAITING),
                             "storage-let-go"};
-    list[count++].status.detail = usb_screen_back_text(false);
+    list[count++].status.detail = usb_screen_nudge_text(USB_NUDGE_NONE);
     list[count] = list[1];
     list[count].scene.drives[1].state = USB_SCENE_DRIVE_EJECTED;
     list[count++].name = "storage-card-ejected";
@@ -274,7 +282,7 @@ static int variants(Variant *list)
         list[count++].name = page == 1 ? "storage-details" : "storage-details-2";
     }
     list[count] = list[1];
-    list[count].scene.nudge = true;
+    list[count].scene.nudge = USB_NUDGE_LEAVE;
     list[count++].name = "storage-hold-hint";
     list[count] = list[3];
     list[count].scene.lit[USB_METER_READ] = true;
@@ -299,6 +307,9 @@ static int variants(Variant *list)
         list[count].scene.page = page;
         list[count++].name = page == 1 ? "dac-details" : "dac-details-2";
     }
+    list[count] = list[1];
+    list[count].scene.nudge = USB_NUDGE_EJECT;
+    list[count++].name = "storage-eject-hint";
     return count;
 }
 
@@ -354,17 +365,22 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
     CHECK(saw(titled                ? i18n_text(BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_STORAGE)
               : view == APP_USB_DAC ? i18n_text(STR_PLUG_DAC_SHORT)
                                     : charge_screen_usb_title(view)));
-    bool nudged = variant->scene.nudge;
+    bool nudged = variant->scene.nudge != USB_NUDGE_NONE;
 #if USB_SCREEN_FOCUS
     nudged = nudged && !usb_screen_focus(status);
 #endif
-    const char *detail = nudged ? usb_screen_back_text(true) : status.detail;
-    CHECK(detail == NULL || saw_start(detail));
+    const char *detail = nudged ? usb_screen_nudge_text(variant->scene.nudge) : status.detail;
     const UsbScene *scene = usb_screen_scene(status);
     int first = 0;
 #if USB_SCREEN_FOCUS
-    first = usb_screen_focus(status) && scene->nudge ? scene->hint_count - 1 : 0;
+    first = usb_screen_focus(status) && scene->nudge
+                ? scene->hint_count - (scene->nudge != USB_NUDGE_EJECT)
+                : 0;
 #endif
+#if USB_SCREEN_FOCUS
+    CHECK(scene->nudge != USB_NUDGE_EJECT || saw(footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)));
+#endif
+    CHECK(detail == NULL || saw_start(detail));
     for (int hint = first; hint < scene->hint_count; hint++) {
         FooterKey key = (FooterKey)scene->hints[hint].key;
         bool turn = BOARD_INPUT_HAS_WHEEL && (key == FOOTER_KEY_BACK || key == FOOTER_KEY_MENU);
@@ -1342,7 +1358,7 @@ static void no_backdrop_grid_shows_around_the_terrain(void)
 
 static void nudge(UsbScene *scene)
 {
-    scene->nudge = true;
+    scene->nudge = USB_NUDGE_LEAVE;
 }
 
 static void the_storage_text_names_the_button_that_works(void)
@@ -1350,8 +1366,8 @@ static void the_storage_text_names_the_button_that_works(void)
     i18n_detach();
     const char *tap = BOARD_INPUT_HAS_WHEEL ? "Vol- tap: Return" : "Tap Back to return";
     const char *hold = BOARD_INPUT_HAS_WHEEL ? "Hold Vol-: Disconnect" : "Hold Back to disconnect";
-    CHECK_EQUAL(0, strcmp(tap, usb_screen_back_text(false)));
-    CHECK_EQUAL(0, strcmp(hold, usb_screen_back_text(true)));
+    CHECK_EQUAL(0, strcmp(tap, usb_screen_nudge_text(USB_NUDGE_NONE)));
+    CHECK_EQUAL(0, strcmp(hold, usb_screen_nudge_text(USB_NUDGE_LEAVE)));
 }
 
 static void the_hold_reminder_changes_only_the_hint_line(void)
@@ -1364,7 +1380,8 @@ static void the_hold_reminder_changes_only_the_hint_line(void)
         CHECK(changed(&theme));
         status.scene = &scene;
         CHECK(changes_stay_inside(&theme, usb_screen_layout(&theme, status).detail));
-        CHECK(saw(USB_SCREEN_FOCUS ? i18n_text(STR_HINT_DISCONNECT) : usb_screen_back_text(true)));
+        CHECK(saw(USB_SCREEN_FOCUS ? i18n_text(STR_HINT_DISCONNECT)
+                                   : usb_screen_nudge_text(USB_NUDGE_LEAVE)));
     }
 }
 

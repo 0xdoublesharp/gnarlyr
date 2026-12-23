@@ -1,6 +1,7 @@
 import os
 import struct
 import sys
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -1016,7 +1017,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertNotIn(string_id("STR_USB_NO_CARD"), [text for _, text in notes])
         self.assert_healthy(session)
 
-    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
+    def storage_session_with_a_card(self):
         from player_emulator.emmc import SdCard, SparseDisk
         from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
@@ -1030,8 +1031,6 @@ class PlayerImageTest(PlayerImageHarness):
         machine.usb.host = host
         machine.note("usb_activity_start")
         machine.note("usb_session_storage_changed")
-        keys = machine.trace("usb_leave_key")
-        removed = machine.trace("msc_remove_media")
         session.run_to_first_frame()
         self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
                                      until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
@@ -1043,6 +1042,13 @@ class PlayerImageTest(PlayerImageHarness):
         scsi = ScsiHost(machine, host)
         self.assertTrue(scsi.until_ready(0))
         self.assertTrue(scsi.until_ready(CARD_LUN))
+        return session, scsi
+
+    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
+        session, scsi = self.storage_session_with_a_card()
+        machine = session.machine
+        keys = machine.trace("usb_leave_key")
+        removed = machine.trace("msc_remove_media")
         self.assertEqual(scsi.eject(0)[0], 0)
         ejected = machine.milliseconds()
         while machine.milliseconds() - ejected < CARD_LEFT_MOUNTED_MS:
@@ -1060,6 +1066,24 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(scsi.eject(CARD_LUN)[0], 0)
         self.assertEqual(machine.run(until=lambda: "usb_session_storage_changed" in machine.reached,
                                      until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assert_healthy(session)
+
+    def test_only_a_held_play_key_ejects_the_card_during_a_storage_session(self):
+        session, scsi = self.storage_session_with_a_card()
+        machine = session.machine
+        cleared = machine.trace("usb_card_clear_fast")
+        press = partial(machine.press_key, KEY_PLAY)
+        if machine.board.has_wheel:
+            press = machine.press_neo_select
+        press(delay_ms=20, hold_ms=LEAVE_HOLD_MS // 2)
+        machine.run(until_ms=machine.milliseconds() + 2 * LEAVE_HOLD_MS)
+        self.assertEqual(cleared, [])
+        self.assertEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+        press(delay_ms=20, hold_ms=LEAVE_HOLD_MS + 200)
+        machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 500)
+        self.assertNotEqual(cleared, [])
+        self.assertNotEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+        self.assertEqual(scsi.test_unit_ready(0)[0], 0)
         self.assert_healthy(session)
 
     def test_a_charger_that_drops_vbus_at_phy_power_up_backs_off_and_recovers(self):

@@ -205,7 +205,8 @@ static FooterHints shown_hints(const UsbScene *scene)
     if (!scene->nudge || hints.count <= 1) {
         return hints;
     }
-    hints.items += hints.count - 1;
+    static const FooterHint EJECT = {FOOTER_KEY_HOLD_PLAY, STR_HINT_EJECT_CARD};
+    hints.items = scene->nudge == USB_NUDGE_EJECT ? &EJECT : hints.items + hints.count - 1;
     hints.count = 1;
     return hints;
 }
@@ -1032,25 +1033,41 @@ CORE_SEAM Rect usb_screen_column(const UsbScreenLayout *layout)
                   layout->lines.y + layout->lines.height - layout->state.y};
 }
 
-const char *usb_screen_back_text(bool hold)
+#if !USB_SCREEN_FOCUS
+static const char *key_text(FooterHint hint)
 {
-#if BOARD_INPUT_HAS_WHEEL
     static char text[USB_SCREEN_TEXT_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
-    string_builder_append(
-        &builder, footer_hints_key_name(hold ? FOOTER_KEY_HOLD_VOL_DOWN : FOOTER_KEY_VOL_DOWN));
+    string_builder_append(&builder, footer_hints_key_name((FooterKey)hint.key));
     string_builder_append(&builder, ": ");
-    string_builder_append(&builder, i18n_text(hold ? STR_HINT_DISCONNECT : STR_HINT_RETURN));
+    string_builder_append(&builder, i18n_text((StringId)hint.verb));
     return text;
+}
+#endif
+
+const char *usb_screen_nudge_text(int nudge)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    static const FooterHint TEXTS[] = {
+        [USB_NUDGE_NONE] = {FOOTER_KEY_VOL_DOWN, STR_HINT_RETURN},
+        [USB_NUDGE_LEAVE] = {FOOTER_KEY_HOLD_VOL_DOWN, STR_HINT_DISCONNECT},
+        [USB_NUDGE_EJECT] = {FOOTER_KEY_HOLD_PLAY, STR_HINT_EJECT_CARD}};
+    return key_text(TEXTS[nudge]);
 #else
-    return i18n_text(hold ? STR_USB_HOLD_BACK_HINT : STR_USB_WAITING_HINT);
+#if !USB_SCREEN_FOCUS
+    if (nudge == USB_NUDGE_EJECT) {
+        return key_text((FooterHint){FOOTER_KEY_HOLD_PLAY, STR_HINT_EJECT_CARD});
+    }
+#endif
+    return i18n_text(nudge ? STR_USB_HOLD_BACK_HINT : STR_USB_WAITING_HINT);
 #endif
 }
 
 static const char *detail_text(const UsbPainter *painter)
 {
-    bool nudge = painter->status.view == APP_USB_STORAGE && painter->scene->nudge;
-    return nudge ? usb_screen_back_text(true) : painter->status.detail;
+    bool nudge = !USB_SCREEN_FOCUS && painter->status.view == APP_USB_STORAGE &&
+                 painter->scene->nudge != USB_NUDGE_NONE;
+    return nudge ? usb_screen_nudge_text(painter->scene->nudge) : painter->status.detail;
 }
 
 #if BOARD_COMPACT_DISPLAY
