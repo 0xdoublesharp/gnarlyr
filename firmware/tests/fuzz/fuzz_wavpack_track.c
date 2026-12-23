@@ -31,6 +31,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
         return 0;
     }
     fuzz_require(track.offset < track.end && track.end <= size);
+    uint32_t target = (uint32_t)((uint64_t)track.info.total_samples * data[size - 1] / 256);
+    WavpackTrack later;
+    if (wavpack_probe(input, target, &later)) {
+        fuzz_require(later.offset >= track.offset && later.offset < later.end);
+        fuzz_require(later.end <= size && later.first <= target);
+        track = later;
+    }
     file.bytes += track.offset;
     input.size = file.size = track.end - track.offset;
     Core1Wavpack state;
