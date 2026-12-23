@@ -10,8 +10,8 @@
   "palette": {
     "background": "#242257",
     "text": "#fbeedb",
-    "text_secondary": "#d3c4e2",
-    "text_tertiary": "#b9aad0",
+    "text_secondary": "#ded2f1",
+    "text_tertiary": "#c8bde1",
     "selection_background": "#8c2f57",
     "selection_top": "#ff9270",
     "selection_shine": "#ffc89a",
@@ -24,7 +24,7 @@
     "danger": "#ff8f8f",
     "success": "#8fe0b8",
     "chevron": "#d3c4e2",
-    "accent": "#ff9e7d",
+    "accent": "#ffad8d",
     "accent_alt": "#f5c98c",
     "backdrop_top": "#15143a",
     "backdrop_bottom": "#4a2558"

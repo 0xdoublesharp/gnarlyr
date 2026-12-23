@@ -23,12 +23,12 @@
         "#242257",
         "#8c2f57",
         "#fbeedb",
-        "#ff9e7d",
+        "#ffad8d",
         "#f5c98c"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/last-train.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/last-train-1.0.0.gtheme",
-      "sha256": "fbe979a8422c26b1103309a622740668b01c39440522327b18197cd683024f2e",
+      "sha256": "0751b980660736a45ad508c26cfe014c536d5be40f499218a0b767010671fec5",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/last-train/theme.json"
@@ -43,12 +43,12 @@
         "#8cd1ff",
         "#fff8e8",
         "#0f2850",
-        "#8f1717",
+        "#771832",
         "#143566"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/rooftop-summer.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/rooftop-summer-1.0.0.gtheme",
-      "sha256": "4afd40a7d0b8d28640a7f377650c4b6e68ee667bf51e54668415cc26adc7a190",
+      "sha256": "9b13948e3a81a70ba6a64e69b078620885b18506851fd400cc0ca60c0ae9eecf",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/rooftop-summer/theme.json"
@@ -63,12 +63,12 @@
         "#ffcde8",
         "#a9e4d1",
         "#3b1438",
-        "#8a1f68",
+        "#811455",
         "#4a3a8c"
       ],
       "previewUrl": "https://gnarlyr.com/assets/themes/encore.png",
       "downloadUrl": "https://gnarlyr.com/studio/packs/encore-1.0.0.gtheme",
-      "sha256": "3b6fc281116e6dacb5bc299ad1c01274f4644804d4893c68ccdd61b4ae86c734",
+      "sha256": "77f396cc3e814acb0f72940f775e3976e538c7210109e65fa4a0b031cb68eae9",
       "creator": "doublesharp",
       "licence": "CC0-1.0",
       "source": "studio/examples/encore/theme.json"
