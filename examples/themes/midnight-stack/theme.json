@@ -1,0 +1,117 @@
+{
+  "id": "8c41e6d5-0b7a-4f19-a3e8-52d96bf7c01e",
+  "name": "Midnight Stack",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#0b0e11",
+    "text": "#eef4f6",
+    "text_secondary": "#aab7bf",
+    "text_tertiary": "#aab7bf",
+    "selection_background": "#8af7e4",
+    "selection_top": "#eafffb",
+    "selection_shine": "#ff7a4a",
+    "selection_text": "#04211d",
+    "header_background": "#22282e",
+    "header_top": "#7dfbe6",
+    "header_text": "#eef4f6",
+    "divider": "#333c44",
+    "scrollbar_thumb": "#7dfbe6",
+    "danger": "#ff9f86",
+    "success": "#8ef0b4",
+    "chevron": "#27867c",
+    "accent": "#7dfbe6",
+    "accent_alt": "#ff7a4a",
+    "backdrop_top": "#0b0e11",
+    "backdrop_bottom": "#10312f"
+  },
+  "style": [],
+  "codec": "indexed",
+  "dither": "none",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ]
+}

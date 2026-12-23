@@ -1,0 +1,117 @@
+{
+  "id": "e9365b1f-c28d-4d70-b4f6-09a7e25c81d4",
+  "name": "White Wheel",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "glass",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#f4f6f9",
+    "text": "#1a1e26",
+    "text_secondary": "#4c5564",
+    "text_tertiary": "#4c5564",
+    "selection_background": "#2a68d0",
+    "selection_top": "#7fb0f7",
+    "selection_shine": "#c2521a",
+    "selection_text": "#ffffff",
+    "header_background": "#dfe4eb",
+    "header_top": "#2a68d0",
+    "header_text": "#1a1e26",
+    "divider": "#c3cad4",
+    "scrollbar_thumb": "#2560c4",
+    "danger": "#b3261e",
+    "success": "#1d6b3c",
+    "chevron": "#10141c",
+    "accent": "#2560c4",
+    "accent_alt": "#c2521a",
+    "backdrop_top": "#ffffff",
+    "backdrop_bottom": "#cfd9e6"
+  },
+  "style": [],
+  "codec": "indexed",
+  "dither": "none",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ]
+}

@@ -74,6 +74,106 @@
       "source": "studio/examples/encore/theme.json"
     },
     {
+      "id": "valve-glow",
+      "name": "Valve Glow",
+      "uuid": "5d0e1c7a-3f42-4a86-9b57-1e6c0a94d2f3",
+      "version": "1.0.0",
+      "tagline": "Warm tubes, brass trim, and a meter lit from behind.",
+      "swatches": [
+        "#160c08",
+        "#2d1810",
+        "#8a3a10",
+        "#ff9d45",
+        "#ffd08a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/valve-glow.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/valve-glow-1.0.0.gtheme",
+      "sha256": "f20dfe2fef8e95470b47bb64fda3bf5ae65006a347aa4a181901fb33395ac743",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/valve-glow/theme.json"
+    },
+    {
+      "id": "carrier-tone",
+      "name": "Carrier Tone",
+      "uuid": "b27f9c04-68d1-4e3b-8a2c-7f51d0c3e9a6",
+      "version": "1.0.0",
+      "tagline": "Dial in after midnight: block art, modem lamps, and one more file.",
+      "swatches": [
+        "#07080d",
+        "#1b1d26",
+        "#2437b8",
+        "#5ff0f0",
+        "#ffee6a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/carrier-tone.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/carrier-tone-1.0.0.gtheme",
+      "sha256": "f36631fbf0d00c74f2846d0d1afc4030be8d4f88ef98dcdb3523dbc1bfa041fd",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/carrier-tone/theme.json"
+    },
+    {
+      "id": "midnight-stack",
+      "name": "Midnight Stack",
+      "uuid": "8c41e6d5-0b7a-4f19-a3e8-52d96bf7c01e",
+      "version": "1.0.0",
+      "tagline": "A black hi-fi after hours, with a disc loaded and the display glowing.",
+      "swatches": [
+        "#0b0e11",
+        "#22282e",
+        "#8af7e4",
+        "#7dfbe6",
+        "#ff7a4a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/midnight-stack.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/midnight-stack-1.0.0.gtheme",
+      "sha256": "b1a0c5a5427ab2261f9946e040e0d2989afa9b3f827a72196ed8fe40ed67c748",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/midnight-stack/theme.json"
+    },
+    {
+      "id": "white-wheel",
+      "name": "White Wheel",
+      "uuid": "e9365b1f-c28d-4d70-b4f6-09a7e25c81d4",
+      "version": "1.0.0",
+      "tagline": "A clean white pocket player and a whole library under your thumb.",
+      "swatches": [
+        "#f4f6f9",
+        "#dfe4eb",
+        "#2a68d0",
+        "#2560c4",
+        "#c2521a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/white-wheel.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/white-wheel-1.0.0.gtheme",
+      "sha256": "6e26df8dcc7a3aa11f77dda3b3ee411066e6a1dcc094a7f8534d23431b6edc70",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/white-wheel/theme.json"
+    },
+    {
+      "id": "cocoa-sync",
+      "name": "Cocoa Sync",
+      "uuid": "37a8d2be-914f-4c65-8e03-c6fb1750a92d",
+      "version": "1.0.0",
+      "tagline": "Chocolate brown, a lime edge, and a sunset on the screen.",
+      "swatches": [
+        "#2a1710",
+        "#3d2318",
+        "#a81d5e",
+        "#ff9a4a",
+        "#b4d84a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/cocoa-sync.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/cocoa-sync-1.0.0.gtheme",
+      "sha256": "2fed2c991a829685c8501d52c96b1653af00b16793ad752e36a46280d2509673",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/cocoa-sync/theme.json"
+    },
+    {
       "id": "hifi-receiver",
       "name": "Hi-Fi Receiver",
       "uuid": "a335a12e-e8cb-42e6-b73e-fbab71456016",

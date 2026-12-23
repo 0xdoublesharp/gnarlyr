@@ -4,11 +4,13 @@
 
 `last-train`, `rooftop-summer`, and `encore` are three anime themes, each with its own character: a commuter in headphones at dusk, a summer afternoon under tall clouds, and a singer on stage.
 
+`valve-glow`, `carrier-tone`, `midnight-stack`, `white-wheel`, and `cocoa-sync` are five retro audio themes: a warm tube amplifier, a dial-up bulletin board on a CRT, a black hi-fi stack with a disc and two tapes, a white pocket player with a scroll ring, and a brown pocket player with a sunset screen.
+
 The [gallery catalog](https://github.com/0xdoublesharp/gnarlyr-website/blob/main/site/themes-catalog.json) also lists 14 retro game,
 sci-fi, and early web themes (`basement-copy`, `bathysignal`, `dead-channel`,
 `ghost-cartridge`, `orbital-holiday`, `owl-really`, `parallax-coast`,
 `poly-drift`, `prism-drive`, `rental-planet`, `ribbon-pop`, `rocket-relay`,
-`side-a`, and `webring-fm`), bringing this folder to 23 themes in total. Each
+`side-a`, and `webring-fm`), bringing this folder to 28 themes in total. Each
 includes landscape and portrait artwork for the splash, a cassette label, a list
 tile, and a header icon. Most also have Home and Now Playing artwork and Home
 icons. All manifests and original PNG artwork are offered under CC0-1.0.
