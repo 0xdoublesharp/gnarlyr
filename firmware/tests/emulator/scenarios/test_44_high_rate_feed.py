@@ -63,6 +63,7 @@ UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
 OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
 WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
+SHORT_WAV = (WAV[0], WAV[1] + ["-t", "8"])
 
 
 def flac(block_frames):
@@ -173,7 +174,7 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("parametric.bin", parametric, directory=IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
-        if media is not WAV:
+        if media[0] != WAV[0]:
             DecoderLoad(rig.audio, self.elf.parent)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
         price_core_0(rig.machine)
@@ -273,7 +274,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_card_writes_after_skips_keep_it_fed(self.start(flac(16384), STEADY, tracks=3))
 
     def test_card_writes_after_skips_keep_equalized_192_khz_wav_fed_through_a_slow_program_busy(self):
-        self.assert_card_writes_after_skips_keep_it_fed(self.start(WAV, STEADY, preset=JAZZ, tracks=2))
+        self.assert_card_writes_after_skips_keep_it_fed(self.start(SHORT_WAV, STEADY, preset=JAZZ, tracks=3))
 
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)
