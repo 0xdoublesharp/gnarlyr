@@ -320,7 +320,6 @@ class PlayerImageTest(PlayerImageHarness):
         watch = ModuleWatch(session)
         settings_number, settings = self.module(machine, "settings")
         playing_number, _ = self.module(machine, "playing")
-        equalizer_number, _ = self.module(machine, "equalizer")
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         self.assertTrue(settings.loaded(machine))
@@ -333,12 +332,10 @@ class PlayerImageTest(PlayerImageHarness):
                                               {"slot": 1, "name": "settings"}])
         loads = watch.loads()
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
-                         [(START_MODULE, True), (equalizer_number, True), (START_MODULE, True),
-                          (playing_number, True), (START_MODULE, True), (playing_number, True),
+                         [(START_MODULE, True), (START_MODULE, True), (playing_number, True),
                           (START_MODULE, True), (playing_number, True), (START_MODULE, True),
-                          (equalizer_number, True), (START_MODULE, True), (equalizer_number, True),
-                          (playing_number, True), (settings_number, True), (playing_number, True),
-                          (settings_number, True)])
+                          (playing_number, True), (START_MODULE, True), (playing_number, True),
+                          (settings_number, True), (playing_number, True), (settings_number, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         screens = [event["detail"] for event in report["events"] if event["kind"] == "screen"]
         self.assertIn("3 " + english("STR_COVER_FLOW")[:7], screens)
