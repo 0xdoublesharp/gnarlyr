@@ -85,6 +85,7 @@ static const char *const KNOWN_TEXTS[] = {
     FIRMWARE_PLAYER_NAME,
     FIRMWARE_USB_NAME,
     FIRMWARE_USB_DAC_NAME,
+    FIRMWARE_WEBSITE,
     "English",
     "test",
     "OnePlus Buds 3",

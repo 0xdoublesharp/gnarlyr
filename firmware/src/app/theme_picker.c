@@ -6,6 +6,7 @@
 #include "default_theme.h"
 #include "gfx/text.h"
 #include "ui/header.h"
+#include "ui/label.h"
 #include "ui/list_navigation.h"
 
 static const StringId BUILTINS[] = {STR_THEME_GRAPHITE,  STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
@@ -173,6 +174,7 @@ static void update(void *context, uint32_t now_ms)
     ThemePicker *picker = context;
     picker->now_ms = now_ms;
     list_view_fit(&picker->list);
+    picker->screen.status_in_body = theme_is_portrait(picker->screens->context.theme);
     bool rested = deadline_elapsed(now_ms, picker->moved_ms, THEME_PICKER_CHECK_MS);
     preview(picker, rested ? THEME_PACK_COMPLETE : THEME_PACK_STRUCTURE);
 }
@@ -212,6 +214,22 @@ static void draw_swatches(const ThemePicker *picker, Canvas *canvas, Rect area)
     }
 }
 
+static void draw_website(const ThemePicker *picker, Canvas *canvas, Rect area)
+{
+    const ListView *list = &picker->list;
+    const Theme *theme = list->theme;
+    int line = font_line_height(theme->fonts.small);
+    int pad = theme->metrics.padding;
+    int used = count(picker) * list_view_row_height(list);
+    if (!picker->screen.status_in_body || used + line + 2 * pad > area.height) {
+        return;
+    }
+    Rect row = {area.x, area.y + area.height - line - pad, area.width, line};
+    label_draw(
+        canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+        (Label){label_centered_area(theme->fonts.small, row, FIRMWARE_WEBSITE), FIRMWARE_WEBSITE});
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     ThemePicker *picker = context;
@@ -220,6 +238,7 @@ static void draw(void *context, Canvas *canvas)
     Rect area = theme_content_area(theme);
     list_view_draw(&picker->list, canvas, area, picker->now_ms);
     draw_swatches(picker, canvas, area);
+    draw_website(picker, canvas, area);
 }
 
 void theme_picker_init(ThemePicker *picker, AppScreens *screens)
@@ -230,6 +249,7 @@ void theme_picker_init(ThemePicker *picker, AppScreens *screens)
     list_view_init(&picker->list, &picker->model, screens->context.theme, 0);
     picker->list.background = THEME_ART_HOME;
     picker->screen = (Screen){.title = i18n_text(STR_THEME),
+                              .header_status = FIRMWARE_WEBSITE,
                               .context = picker,
                               .enter = enter,
                               .handle_key = key,

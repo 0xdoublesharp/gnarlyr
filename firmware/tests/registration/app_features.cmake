@@ -203,9 +203,9 @@ echo_add_unit_test(NAME test_sleeve_theme
 )
 
 echo_add_unit_test(NAME test_theme_runtime
-    SOURCES app/test_theme_runtime.c app/theme_fixture.c app/fake_hal.c
+    SOURCES app/test_theme_runtime.c app/theme_fixture.c app/fake_hal.c support/text_spy.c
     LIBRARIES echo_app echo_library_fixtures
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 
 add_executable(theme_pack_tool app/theme_pack_tool.c app/fake_hal.c)
