@@ -539,11 +539,11 @@ class LanguageCommands(VolumeCase):
 
     def test_installed_builds_before_and_after_allocating_the_transition_byte_are_supported(self):
         fields = "firmware/src/settings/settings_format.h"
-        reserved = re.search(r"\bSECOND_RESERVED_BYTE\s*=\s*[^,\n]+", (ROOT / fields).read_text())
-        self.assertIsNotNone(reserved)
+        usb_audio = re.search(r"\bUSB_AUDIO_BYTE\s*=\s*[^,\n]+", (ROOT / fields).read_text())
+        self.assertIsNotNone(usb_audio)
         for reserved_byte in (3, 4, 5):
             with self.subTest(reserved_byte=reserved_byte), self.with_source(
-                    fields, reserved[0], f"SECOND_RESERVED_BYTE = {reserved_byte}"):
+                    fields, usb_audio[0], f"SECOND_RESERVED_BYTE = {reserved_byte}"):
                 tool, host = self.live_tool()
                 self.assertTrue(tool.language_list()["ok"])
                 self.assertEqual(host.ejected, [])

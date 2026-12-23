@@ -2161,6 +2161,22 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/test_neo_controls.py",
+    "tests": [],
+    "scenarios": [
+      "test_01_boot"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_neo_dac.py",
+    "tests": [],
+    "scenarios": [
+      "test_01_boot"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/bluetooth_fixture.py",
     "tests": [],
     "scenarios": [
