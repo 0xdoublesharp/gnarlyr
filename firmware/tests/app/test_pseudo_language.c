@@ -89,6 +89,7 @@ static const char *const KNOWN_TEXTS[] = {
     "test",
     "OnePlus Buds 3",
     "Kitchen",
+    "Björk · The Best of Something",
 };
 
 static const char STAR[] = "\xE2\x98\x85 ";
