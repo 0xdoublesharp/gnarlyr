@@ -57,6 +57,7 @@ enum {
     RING_SERVICES = 4,
     RESTING_PUMPS = 4,
     TOP_UP_MS = 20,
+    TOP_UP_LIMIT_MS = 400,
     IDLE_SHUTDOWN_MS = 3000,
     AUDIO_CLOCK_MHZ = 200,
     TONE_PERIOD_SAMPLES = 100,
@@ -1078,16 +1079,29 @@ bool board_audio_running_low(void)
                                                                 : RING_FRAMES / 2);
 }
 
+static int32_t served_level(void)
+{
+    hal_audio_service();
+    update_consumed();
+    return (int32_t)(engine.produced - path.consumed);
+}
+
 void board_audio_top_up(void)
 {
     if (board_audio_dsp_lent()) {
         return;
     }
     uint32_t started = hal_clock_milliseconds();
+    uint32_t gained = started;
+    uint32_t now = started;
+    int32_t highest = 0;
     do {
-        hal_audio_service();
+        int32_t level = served_level();
+        now = hal_clock_milliseconds();
+        gained = level > highest ? now : gained;
+        highest = level > highest ? level : highest;
     } while (routing.stream_service == NULL && ring_below(RING_FRAMES * 3 / 4) &&
-             hal_clock_milliseconds() - started < TOP_UP_MS);
+             now - gained < TOP_UP_MS && now - started < TOP_UP_LIMIT_MS);
 }
 
 static uint32_t catch_up_interval_ms(void)
