@@ -1,6 +1,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "big_library.h"
@@ -1095,16 +1096,52 @@ static void start_sleeve_art(void)
     screen->enter(screen->context, 1000);
 }
 
+static int color_gap(Color first, Color second)
+{
+    int red = abs((first >> 11) - (second >> 11));
+    int green = abs((first >> 6 & 31) - (second >> 6 & 31));
+    int blue = abs((first & 31) - (second & 31));
+    return red > green ? (red > blue ? red : blue) : (green > blue ? green : blue);
+}
+
 static void step_once(Key key, uint32_t now_ms)
 {
     volume(key, KEY_GESTURE_PRESS, now_ms);
     Color before = flow.backdrop;
     int center = flow.text_position;
-    for (uint32_t now = now_ms + 16; now < now_ms + 600; now += 16) {
+    int shades = 0;
+    for (uint32_t now = now_ms + 16; now < now_ms + 900; now += 16) {
+        Color shown = flow.backdrop;
         screen->update(screen->context, now);
-        CHECK((flow.backdrop != before) == (flow.text_position != center));
+        CHECK(flow.text_position != center || flow.backdrop == before);
+        CHECK(color_gap(shown, flow.backdrop) <= 3);
+        CHECK(shown == flow.backdrop || flow.screen.redraw);
+        shades += shown != flow.backdrop;
     }
     CHECK(flow.text_position != center);
+    CHECK(shades >= 4);
+    CHECK(flow.screen.rests);
+}
+
+static void turning_back_during_a_fade_starts_from_the_color_on_screen(void)
+{
+    start_sleeve_art();
+    Color blue = flow.backdrop;
+    volume(KEY_VOLUME_UP, KEY_GESTURE_PRESS, 2000);
+    bool turned = false;
+    for (uint32_t now = 2016; now < 3600; now += 16) {
+        Color shown = flow.backdrop;
+        screen->update(screen->context, now);
+        CHECK(color_gap(shown, flow.backdrop) <= 3);
+        if (!turned && color_gap(blue, flow.backdrop) >= 4) {
+            CHECK(!flow.screen.rests);
+            volume(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS, now);
+            turned = true;
+        }
+    }
+    CHECK(turned);
+    CHECK_EQUAL(blue, flow.backdrop);
+    CHECK(flow.screen.rests);
 }
 
 static void the_room_takes_each_albums_color_with_its_title(void)
@@ -1171,10 +1208,10 @@ static int rooms_taken(uint32_t from_ms, uint32_t until_ms, KeyGesture gesture, 
             volume(KEY_VOLUME_UP, now == from_ms ? KEY_GESTURE_PRESS : gesture, now);
         }
         uint8_t waiting = flow.room;
-        cover_tint.room.accent = 4321;
+        cover_tint.room_goal.accent = 4321;
         screen->update(screen->context, now);
-        taken += cover_tint.room.accent != 4321;
-        CHECK(waiting != 0 || flow.room != 0 || cover_tint.room.accent == 4321 ||
+        taken += cover_tint.room_goal.accent != 4321;
+        CHECK(waiting != 0 || flow.room != 0 || cover_tint.room_goal.accent == 4321 ||
               now - flow.text_changed_ms < 16);
     }
     return taken;
@@ -1213,6 +1250,8 @@ static void a_late_color_gets_its_own_frame_without_reading_the_library(void)
     flow.screen.redraw = false;
     int reads = fixture.memory.reads;
     screen->update(screen->context, 5000);
+    CHECK(!flow.screen.rests);
+    screen->update(screen->context, 5600);
     CHECK(flow.screen.redraw);
     CHECK(flow.screen.rests);
     CHECK_EQUAL(reads, fixture.memory.reads);
@@ -1343,6 +1382,7 @@ int main(void)
         TEST_CASE(white_covers_never_reach_the_landscape_text),
         TEST_CASE(a_long_landscape_title_takes_a_second_line),
         TEST_CASE(the_room_takes_each_albums_color_with_its_title),
+        TEST_CASE(turning_back_during_a_fade_starts_from_the_color_on_screen),
         TEST_CASE(an_album_without_a_cover_keeps_the_night_ink),
         TEST_CASE(an_empty_library_opens_in_night_ink),
         TEST_CASE(a_color_is_worked_out_once_and_leaves_the_playing_record_alone),

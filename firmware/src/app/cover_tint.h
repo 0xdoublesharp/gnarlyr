@@ -14,6 +14,9 @@ typedef struct CoverTint {
     bool tinted;
     ThemeColors colors;
     ThemeColors room;
+    ThemeColors room_from;
+    ThemeColors room_goal;
+    uint32_t room_turned_ms;
     ThemeColors *header;
     const void *header_screen;
 } CoverTint;

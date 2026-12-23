@@ -38,6 +38,8 @@ enum {
     QUIET_MS = 40,
     STILL_MS = 250,
     ROOM_REST_MS = 400,
+    ROOM_FADE_MS = 480,
+    FADE_STEPS = 64,
     STILL_LOAD_US = 20000,
     MOVING_LOAD_US = 6000,
     TITLE_FADE = 10,
@@ -547,13 +549,30 @@ static void choose_all_albums(CoverFlowScreen *flow)
 static void take_color(CoverFlowScreen *flow, const CoverSlot *slot)
 {
     const ThemeColors *base = &flow->config.theme->colors;
-    cover_tint.room = *base;
+    cover_tint.room_goal = *base;
     if (slot != NULL && slot->state == COVER_LOADED) {
         Image cover = cover_slot_sample(flow->config.covers, slot);
-        cover_tint_pick(&cover, base, &cover_tint.room);
+        cover_tint_pick(&cover, base, &cover_tint.room_goal);
+    }
+    cover_tint.room_from = cover_tint.room;
+    cover_tint.room_turned_ms = flow->now_ms;
+    flow->fading = true;
+    flow->room = ROOM_SHOWN;
+}
+
+static void fade_color(CoverFlowScreen *flow)
+{
+    uint32_t elapsed = flow->now_ms - cover_tint.room_turned_ms;
+    flow->fading = elapsed < ROOM_FADE_MS;
+    int part = flow->fading ? (int)elapsed * FADE_STEPS / ROOM_FADE_MS : FADE_STEPS;
+    int eased = part * part * (3 * FADE_STEPS - 2 * part) / (FADE_STEPS * FADE_STEPS);
+    const Color *from = &cover_tint.room_from.background;
+    const Color *goal = &cover_tint.room_goal.background;
+    Color *shown = &cover_tint.room.background;
+    for (size_t index = 0; index < sizeof cover_tint.room / sizeof *shown; index++) {
+        shown[index] = color_between(from[index], goal[index], eased, FADE_STEPS);
     }
     flow->backdrop = cover_tint.room.background;
-    flow->room = ROOM_SHOWN;
     flow->screen.redraw = true;
 }
 
@@ -562,7 +581,11 @@ static void follow_color(CoverFlowScreen *flow)
     if (!takes_color(flow)) {
         flow->backdrop = BACKDROP;
         flow->room = ROOM_SHOWN;
+        flow->fading = false;
         return;
+    }
+    if (flow->fading) {
+        fade_color(flow);
     }
     const CoverSlot *slot = NULL;
     if (flow->text_position >= flow->first) {
@@ -626,7 +649,12 @@ static void enter(void *context, uint32_t now_ms)
     fill_window(flow);
     repaint_placeholders(flow);
     flow->room = ROOM_DUE;
+    flow->fading = false;
     follow_color(flow);
+    if (flow->fading) {
+        cover_tint.room_turned_ms -= ROOM_FADE_MS;
+        fade_color(flow);
+    }
 }
 
 static bool shows_section(const CoverFlowScreen *flow)
@@ -647,7 +675,7 @@ static void update(void *context, uint32_t now_ms)
     cover_placeholders_paint(flow->config.covers, flow->config.theme, COVER_MISSING);
     follow_color(flow);
     bool rests = flow->config.covers->flow_position == flow->target && !shows_section(flow) &&
-                 flow->room == ROOM_SHOWN;
+                 flow->room == ROOM_SHOWN && !flow->fading;
     flow->screen.redraw |= rests && !flow->screen.rests;
     flow->screen.rests = rests;
 }
@@ -1043,6 +1071,7 @@ Screen *cover_flow_screen_init(CoverFlowScreen *flow, CoverFlowConfig config)
     flow->text_position = NO_POSITION;
     flow->art_palette = 0;
     flow->backdrop = BACKDROP;
+    flow->fading = false;
     flow->scroll_started_ms = 0;
     flow->moved_ms = 0;
     flow->fast = false;
