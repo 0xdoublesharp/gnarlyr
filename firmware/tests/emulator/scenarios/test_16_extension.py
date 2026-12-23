@@ -47,7 +47,8 @@ class PlayerImageTest(PlayerImageHarness):
                 machine.uc.hook_add(UC_HOOK_CODE, drew, begin=address, end=address)
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertEqual(machine.run(until=lambda: draws, until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS + 1000), "condition met")
-        self.assertEqual({11}, set(draws))
+        now_playing, _ = self.module(machine, "tape")
+        self.assertEqual({now_playing}, set(draws))
         self.open_settings(machine)
         self.assertIn(2, draws)
         self.press(machine, image_tests.KEY_BACK)
@@ -58,28 +59,31 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_missing_playing_art_keeps_home_usable_without_repeated_failed_reads(self):
         session = self.session()
+        number, _ = self.module(session.machine, "tape")
         for slot in ("slot_1", "slot_2"):
-            session.change_module(slot, 11, 600, lambda byte: byte ^ 0xFF)
+            session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         self.assertEqual(session.run_to_home_screen(), "condition met")
-        self.assertTrue(all(session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")))
+        self.assertTrue(all(session.module_reads(slot, number) for slot in ("slot_1", "slot_2")))
         machine = session.machine
         machine.run(until_ms=image_tests.STARTUP_SETTLED_MS)
-        reads = [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")]
+        reads = [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")]
         machine.run(until_ms=machine.milliseconds() + 1500)
-        self.assertEqual(reads, [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")])
+        self.assertEqual(reads, [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")])
         self.open_settings(machine)
         _, settings = self.module(machine, "settings")
         self.assertTrue(settings.loaded(machine))
         self.press(machine, image_tests.KEY_BACK)
         self.assertTrue(settings.loaded(machine))
-        self.assertEqual(reads, [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")])
+        self.assertEqual(reads, [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")])
         self.assert_healthy(session)
 
     def test_usb_draws_its_backdrop_with_playing_art_unavailable(self):
         session = self.session(vbus=True)
-        for slot in ("slot_1", "slot_2"):
-            session.change_module(slot, 11, 600, lambda byte: byte ^ 0xFF)
         machine = session.machine
+        for slot in ("slot_1", "slot_2"):
+            for name in ("playing", "tape"):
+                number, _ = self.module(machine, name)
+                session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         machine.note("usb_session_storage_changed")
         overlay = next(code for code in machine.overlays if code.name == "echo_usb_overlay")
         self.assertNotIn("home_art_draw_backdrop", overlay.symbols)

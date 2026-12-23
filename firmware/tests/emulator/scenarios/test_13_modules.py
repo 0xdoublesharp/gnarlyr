@@ -102,8 +102,9 @@ class PlayerImageTest(PlayerImageHarness):
         restarted.machine.run(until_ms=restarted.machine.milliseconds() + HOME_AFTER_FIRST_FRAME_MS)
         self.open_settings(restarted.machine)
         cold = again.loads()
+        tape, _ = self.module(restarted.machine, "tape")
         self.assertEqual([(call["module"], call["loaded"]) for call in cold],
-                         [(START_MODULE, True), (11, True), (START_MODULE, True), (11, True),
+                         [(START_MODULE, True), (tape, True), (START_MODULE, True), (tape, True),
                           (number, True)])
         self.assertLess(max(call["us"] for call in cold), MODULE_LOAD_LIMIT_MS * 1000)
         self.assert_healthy(restarted)
@@ -236,7 +237,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.cold_playing_rig()
         machine = rig.machine
         watch = ModuleWatch(rig.session)
-        number, playing = self.module(machine, "playing")
+        number, playing = self.module(machine, "tape")
         equalizer_number, _ = self.module(machine, "equalizer")
         rig.open_songs()
         started = rig.play_song(1)
@@ -319,7 +320,8 @@ class PlayerImageTest(PlayerImageHarness):
         session, machine = self.ejecting_session(volume)
         watch = ModuleWatch(session)
         settings_number, settings = self.module(machine, "settings")
-        playing_number, _ = self.module(machine, "playing")
+        tape, _ = self.module(machine, "tape")
+        covers, _ = self.module(machine, "playing")
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         self.assertTrue(settings.loaded(machine))
@@ -332,10 +334,10 @@ class PlayerImageTest(PlayerImageHarness):
                                               {"slot": 1, "name": "settings"}])
         loads = watch.loads()
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
-                         [(START_MODULE, True), (START_MODULE, True), (playing_number, True),
-                          (START_MODULE, True), (playing_number, True), (START_MODULE, True),
-                          (playing_number, True), (START_MODULE, True), (playing_number, True),
-                          (settings_number, True), (playing_number, True), (settings_number, True)])
+                         [(START_MODULE, True), (START_MODULE, True), (tape, True),
+                          (START_MODULE, True), (tape, True), (START_MODULE, True),
+                          (tape, True), (START_MODULE, True), (tape, True), (covers, True),
+                          (settings_number, True), (covers, True), (settings_number, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         screens = [event["detail"] for event in report["events"] if event["kind"] == "screen"]
         self.assertIn("3 " + english("STR_COVER_FLOW")[:7], screens)
@@ -356,6 +358,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine, session = rig.machine, rig.session
         watch = ModuleWatch(session)
         number, playing = self.module(machine, "playing")
+        tape, _ = self.module(machine, "tape")
         pack = make_image.language_packs_in(self.image)[0]
         rig.open_songs()
         mark = rig.play_song(1)
@@ -363,18 +366,19 @@ class PlayerImageTest(PlayerImageHarness):
         audible = rig.first_audio_after(mark)
         self.assertIsNotNone(audible)
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()],
-                         [(number, True)])
-        resident_writes = watch.other_writes
+                         [(tape, True)])
         rig.run_for(1500)
         rig.press("back")
+        resident_writes = watch.other_writes
         rig.press("back")
         rig.press_many("previous", MUSIC_ROWS_BETWEEN_SONGS_AND_COVER_FLOW)
         self.assertEqual(watch.other_writes, resident_writes)
         opened = rig.press("play")
         rig.run_for(800)
         first = watch.loads()
-        self.assertEqual([(call["module"], call["loaded"]) for call in first], [(number, True)])
-        self.assertLess(first[0]["us"], MODULE_LOAD_LIMIT_MS * 1000)
+        self.assertEqual([(call["module"], call["loaded"]) for call in first],
+                         [(tape, True), (number, True)])
+        self.assertLess(first[1]["us"], MODULE_LOAD_LIMIT_MS * 1000)
         self.assertTrue(session.module_reads("slot_1", number))
         self.assertEqual(session.module_reads("slot_2", number), [])
         self.assertTrue(playing.loaded(machine))
@@ -395,7 +399,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertLess(rig.longest_gap(opened), STEP_GAP_WITH_A_MODULE_MS)
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
-        print("\n[module load, track playing] " + watch.describe(first[0]))
+        print("\n[module load, track playing] " + watch.describe(first[1]))
         print("[module reuse] %d calls" % reuses)
 
     def test_about_uses_the_second_format_copy_when_the_first_is_damaged(self):

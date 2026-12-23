@@ -9,6 +9,7 @@ from player_image_harness import (
     PlayerImageHarness,
     fnv1a,
     main,
+    settings_file,
     IDENTITY,
     PROJECT,
 )
@@ -151,7 +152,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
 
     def test_now_playing_uses_track_then_disc_then_album_art_without_a_computer(self):
-        rig, _ = self.play_first(album_volume(), 3)
+        volume = album_volume()
+        volume.add_file("settings.bin", settings_file(0), directory=IDENTITY.data_directory)
+        rig, _ = self.play_first(volume, 3)
         self.assertGreater(len(rig.session.fat().read(COVERS_PATH)), 128 * 1024)
         for index, color in enumerate((0xF800, 0x001F, 0x0400, 0x0400)):
             if index:
