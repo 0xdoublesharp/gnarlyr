@@ -169,6 +169,7 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = editor->config.theme;
     Rect area = theme_content_area(theme);
     int pad = theme->metrics.padding;
+    canvas_fill_rect(canvas, area, theme->colors.background);
     FooterHints footer = footer_of(editor);
     Rect hint = footer_hints_area(theme, area, footer);
     int row_height = (hint.y - pad - area.y) / 3;
@@ -195,6 +196,7 @@ Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
                               .hold_volume_keys = true,
 #if BOARD_INPUT_HAS_WHEEL
                               .hold_back = true,
+                              .typing = true,
 #endif
                               .keys = SCREEN_KEYS_ALL,
                               .enter = enter,

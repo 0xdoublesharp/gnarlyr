@@ -828,6 +828,20 @@ static bool draw_split_signal(ColumnFlow *flow, TextStyle style, Rect row, const
     return true;
 }
 
+static void compact_source(SignalText *parts, HalAudioFormat format)
+{
+    char rate[RATE_CAPACITY];
+    StringBuilder builder = string_builder_make(parts->source, sizeof parts->source);
+    string_builder_append(&builder, now_playing_codec_name(format.codec));
+    string_builder_append_char(&builder, ' ');
+    if (format.bits_per_sample > 0) {
+        string_builder_append_unsigned(&builder, format.bits_per_sample);
+        string_builder_append_char(&builder, '/');
+    }
+    format_sample_rate(format.sample_rate, rate, sizeof rate);
+    string_builder_append(&builder, rate);
+}
+
 static void draw_signal(ColumnFlow *flow, Rect area)
 {
     const Theme *theme = flow->screen->config.theme;
@@ -836,6 +850,9 @@ static void draw_signal(ColumnFlow *flow, Rect area)
     SignalText parts;
     char text[SIGNAL_CAPACITY], rated[SIGNAL_CAPACITY];
     signal_parts(flow->screen, &parts);
+    if (HAL_DISPLAY_SHORT_SIDE == 240 && text_style_width(style, parts.source) > area.width) {
+        compact_source(&parts, flow->screen->status.format);
+    }
     bool fits = signal_compose(rated, parts.source, parts.rate, style) <= area.width;
     bool whole = fits && signal_compose(text, rated, parts.route, style) <= area.width;
     if (!whole && area.height >= 2 * row.height) {

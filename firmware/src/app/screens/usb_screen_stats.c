@@ -2,6 +2,7 @@
 
 #include "core/i18n.h"
 #include "hal/audio.h"
+#include "hal/display.h"
 #include "ui/label.h"
 
 enum {
@@ -433,8 +434,8 @@ static void next_column(StatPlace *place, const StatGrid *grid)
 static int line_span(const UsbPainter *painter, const StatSpec *spec, const StatGrid *grid)
 {
     bool narrow = BOARD_COMPACT_DISPLAY && theme_is_portrait(painter->theme) && grid->lines >= 2;
-    bool long_value =
-        spec->field == FIELD_COMMANDS || spec->field == FIELD_ERRORS || spec->field == FIELD_LINK;
+    bool long_value = (HAL_DISPLAY_SHORT_SIDE == 170 && spec->field == FIELD_COMMANDS) ||
+                      spec->field == FIELD_ERRORS || spec->field == FIELD_LINK;
     return narrow && long_value ? 2 : 1;
 }
 

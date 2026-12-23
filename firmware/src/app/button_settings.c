@@ -342,6 +342,7 @@ Screen *button_settings_init(ButtonSettings *buttons, ButtonSettingsConfig confi
                        .theme = config.theme,
                        .small_detail = true};
     Screen *screen = menu_screen_init(&buttons->menu, menu);
+    buttons->menu.list.compact_portrait = HAL_DISPLAY_SHORT_SIDE < 240;
     list_view_select(&buttons->menu.list, BUTTON_ROW_FIRST, 0);
     return screen;
 }

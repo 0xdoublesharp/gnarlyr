@@ -443,7 +443,7 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
         int label_width =
             text_width(view->theme->fonts.title, model->label(model->context, row->index));
         int room = row->text.width - label_width - view->theme->metrics.detail_gap;
-        if (view->compact_portrait && width > room) {
+        if (narrow && view->compact_portrait && width > room) {
             return;
         }
         int smallest = row->text.width * NARROW_DETAIL_SHARE / PERCENT;

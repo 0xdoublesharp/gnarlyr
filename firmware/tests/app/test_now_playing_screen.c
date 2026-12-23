@@ -1353,6 +1353,25 @@ static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(vo
     CHECK(drew_text("4.4 mm"));
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static void a_narrow_column_shows_the_whole_format_in_its_short_form(void)
+{
+    start_passive_view();
+    default_theme_set_appearance(&playback_theme, APPEARANCE_SLEEVE);
+    default_theme_set_orientation(&playback_theme, ORIENTATION_LANDSCAPE);
+    playback_view.status.format = HI_RES_FLAC;
+    playback_view.status.format.sample_rate = 44100;
+    strcpy(playback_view.title, "Song");
+    strcpy(playback_view.artist, "Artist");
+    strcpy(playback_view.album, "Album");
+    text_spy_reset();
+    marquee_watch_start();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("FLAC 24/44.1 kHz"));
+    CHECK_EQUAL(MARQUEE_STILL, marquee_watch_wait_ms());
+}
+#endif
+
 static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
 {
     start_passive_view();
@@ -1819,6 +1838,9 @@ int main(void)
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
         TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(a_narrow_column_shows_the_whole_format_in_its_short_form),
+#endif
         TEST_CASE(cover_keeps_the_second_title_line_above_the_artist_and_album),
         TEST_CASE(long_titles_scroll_smoothly_without_an_ellipsis),
         TEST_CASE(signal_path_follows_the_active_bluetooth_route),
