@@ -272,6 +272,68 @@ static void one_audio_block_larger_than_the_ring_keeps_streaming(void)
     m4a_file_free(&file);
 }
 
+enum {
+    LONG_BLOCKS = 6000,
+    LONG_FRAMES = 22050
+};
+
+static uint32_t long_starts[LONG_BLOCKS];
+static unsigned reads;
+
+static bool counted_read(void *context, uint32_t offset, void *destination, uint32_t length)
+{
+    FlacInput input = m4a_file_input(context);
+    reads++;
+    return input.read(input.context, offset, destination, length);
+}
+
+static void build_long_file(void)
+{
+    uint32_t seed = 1, at = 0;
+    file.bytes = calloc(LONG_BLOCKS, 4096);
+    CHECK(file.bytes);
+    for (uint32_t i = 0; i < LONG_BLOCKS; i++) {
+        uint8_t *p = file.bytes + at;
+        seed = seed * 1103515245 + 12345;
+        uint32_t payload = (i % 700 < 350 ? 200 : 2000) + (seed >> 16) % 1000 * 2;
+        memcpy(p, "wvpk", 4);
+        put32(p + 4, 42 + payload);
+        put32(p + 8, 0x410);
+        put32(p + 12, LONG_BLOCKS * LONG_FRAMES);
+        put32(p + 16, i * LONG_FRAMES);
+        put32(p + 20, LONG_FRAMES);
+        put32(p + 24, 0x04801801);
+        put32(p + 32, 0x605);
+        put32(p + 46, 0x8a | (payload / 2) << 8);
+        memcpy(p + 60, p, 32);
+        long_starts[i] = at;
+        at += 50 + payload;
+    }
+    file.size = at;
+}
+
+static void starting_late_in_a_long_file_reads_few_blocks(void)
+{
+    static const uint32_t targets[] = {1,
+                                       LONG_FRAMES * 9,
+                                       LONG_FRAMES * 351 - 1,
+                                       LONG_FRAMES * 3000,
+                                       LONG_FRAMES * 5400 + 7,
+                                       LONG_FRAMES * LONG_BLOCKS - 1};
+    build_long_file();
+    FlacInput input = {counted_read, &file, file.size};
+    for (unsigned i = 0; i < sizeof targets / sizeof targets[0]; i++) {
+        WavpackTrack track;
+        uint32_t block = targets[i] / LONG_FRAMES;
+        reads = 0;
+        CHECK(wavpack_probe(input, targets[i], &track));
+        CHECK_EQUAL(block * LONG_FRAMES, track.first);
+        CHECK_EQUAL(long_starts[block], track.offset);
+        CHECK(reads < 300);
+    }
+    m4a_file_free(&file);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -279,6 +341,7 @@ int main(void)
         TEST_CASE(lossless_modes_and_uncorrected_hybrid_match_reference_pcm),
         TEST_CASE(seeks_and_unknown_lengths_preserve_the_last_sample),
         TEST_CASE(stacked_tags_preserve_the_seek_origin),
+        TEST_CASE(starting_late_in_a_long_file_reads_few_blocks),
         TEST_CASE(invalid_formats_close_before_publishing),
         TEST_CASE(bad_checksums_terms_and_subblock_sizes_fail_safely),
         TEST_CASE(clocks_follow_rate_channels_and_the_number_of_terms),
