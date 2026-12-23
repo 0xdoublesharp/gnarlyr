@@ -9,6 +9,14 @@ echo_add_unit_test(NAME test_audio_resample
 if(UNIX)
     target_link_libraries(test_audio_resample PRIVATE m)
 endif()
+echo_add_unit_test(NAME test_gapless
+    SOURCES device/test_gapless.c device/gapless_player.c
+    LIBRARIES echo_device_logic
+)
+target_compile_definitions(test_gapless PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+add_executable(gapless_tool device/gapless_tool.c device/gapless_player.c)
+target_link_libraries(gapless_tool PRIVATE echo_device_logic echo_options)
+target_include_directories(gapless_tool PRIVATE device)
 add_executable(audio_tempo_tool device/audio_tempo_tool.c)
 target_link_libraries(audio_tempo_tool PRIVATE echo_device_logic echo_options)
 echo_add_unit_test(NAME test_audio_tempo

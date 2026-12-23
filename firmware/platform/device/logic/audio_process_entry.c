@@ -12,4 +12,5 @@ const AudioProcessEntry AUDIO_PROCESS_MODULE_ENTRY = {
     .tempo_pending = audio_tempo_stage_pending,
     .sleep = audio_engine_set_sleep_remaining,
     .repeat_mark = audio_engine_repeat_mark,
+    .rebase = audio_engine_rebase_ring,
 };

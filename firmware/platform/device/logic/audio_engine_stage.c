@@ -88,6 +88,27 @@ static void pull_through_resampler(AudioEngine *engine)
     }
 }
 
+CORE_SEAM void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    uint32_t frames = audio_engine_ring_frames(engine);
+    uint32_t shift = AUDIO_ENGINE_REBASE_AT - AUDIO_ENGINE_REBASE_AT % (2 * frames);
+    *consumed -= shift;
+    engine->consumed -= shift;
+    engine->produced -= shift;
+    engine->end_at -= shift;
+    engine->pregap_start -= shift;
+    engine->pregap_end -= shift;
+    engine->sleep_end_at -= shift;
+    engine->fade_in.start -= shift;
+    for (int index = 0; index < engine->segment_count; index++) {
+        engine->segments[index].start -= shift;
+    }
+    AudioSkip *skip = &engine->effects.skip;
+    for (uint32_t index = 0; index < skip->marks; index++) {
+        skip->mark[index].at -= shift;
+    }
+}
+
 CORE_SEAM uint32_t audio_engine_stage_stretch(AudioEngine *engine, const int32_t *stage,
                                               uint32_t frames)
 {

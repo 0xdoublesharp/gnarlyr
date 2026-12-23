@@ -93,3 +93,10 @@ CORE_SEAM uint8_t audio_engine_repeat_mark(AudioEngine *engine, bool clear)
 {
     return active != NULL ? active->repeat_mark(engine, clear) : 0;
 }
+
+CORE_COLD void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    if (active != NULL) {
+        active->rebase(engine, consumed);
+    }
+}

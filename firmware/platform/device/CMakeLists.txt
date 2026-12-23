@@ -800,6 +800,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_tempo_stage_pending=audio_process_tempo_pending
             audio_engine_set_sleep_remaining=audio_process_set_sleep_remaining
             audio_engine_repeat_mark=audio_process_repeat_mark
+            audio_engine_rebase_ring=audio_process_rebase_ring
         )
     endif()
     if(module STREQUAL "settings")

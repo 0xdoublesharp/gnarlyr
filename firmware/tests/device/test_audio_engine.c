@@ -1565,8 +1565,8 @@ static void adding_after_the_decoder_ended_replaces_buffered_silence(void)
     audio_engine_observe(&engine, 441);
     queue_file("odd_blocks_16", 5);
     pump_until_full(0);
-    CHECK(ring_holds("odd_blocks_16", 0, 1764, 3001, 16));
-    audio_engine_observe(&engine, 1764);
+    CHECK(ring_holds("odd_blocks_16", 0, 2205, 3001, 16));
+    audio_engine_observe(&engine, 2205);
     CHECK_EQUAL(5u, audio_engine_status(&engine).token);
 }
 

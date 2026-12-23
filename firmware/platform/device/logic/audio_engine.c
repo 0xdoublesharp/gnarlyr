@@ -311,12 +311,11 @@ CORE_COLD bool audio_engine_play(AudioEngine *engine, const AudioEngineTrack *tr
 CORE_COLD bool audio_engine_queue_needs_restart(const AudioEngine *engine,
                                                 const AudioEngineTrack *track)
 {
-    if (track == NULL && !engine->has_next && engine->segment_count <= 1 && !engine->rate_pending &&
-        !(engine->draining && engine->decoding)) {
-        return false;
-    }
+    bool following =
+        engine->segment_count > 1 || engine->rate_pending || (engine->draining && engine->decoding);
+    bool blocked = track == NULL ? engine->has_next : engine->failed || track->fade_ms != 0;
     return engine->state != AUDIO_ENGINE_STOPPED &&
-           (engine->segment_count > 1 || engine->rate_pending || engine->ended || engine->draining);
+           (following || (blocked && (engine->ended || engine->draining)));
 }
 
 CORE_COLD void audio_engine_queue_next(AudioEngine *engine, const AudioEngineTrack *track)
@@ -324,6 +323,10 @@ CORE_COLD void audio_engine_queue_next(AudioEngine *engine, const AudioEngineTra
     if (audio_engine_queue_needs_restart(engine, track) &&
         !audio_engine_seek(engine, audio_engine_status(engine).position_ms)) {
         return;
+    }
+    if (track != NULL && engine->ended && engine->state != AUDIO_ENGINE_STOPPED) {
+        engine->ended = false;
+        engine->produced = engine->end_at;
     }
     engine->has_next = track != NULL;
     engine->next_pregap = track != NULL && track->pregap;
@@ -830,7 +833,7 @@ static CORE_COLD void finish_decoding(AudioEngine *engine)
     if (pregap && !fill_pregap(engine)) {
         return;
     }
-    if (!engine->decoding) {
+    if (!engine->decoding && !open_following(engine)) {
         end_output(engine);
         return;
     }
@@ -898,27 +901,6 @@ static void drop_finished_segments(AudioEngine *engine)
 static bool unfinished_audio(const AudioEngine *engine)
 {
     return !engine->rate_pending && (engine->decoding || (engine->draining && !engine->ended));
-}
-
-CORE_COLD void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
-{
-    uint32_t frames = audio_engine_ring_frames(engine);
-    uint32_t shift = AUDIO_ENGINE_REBASE_AT - AUDIO_ENGINE_REBASE_AT % (2 * frames);
-    *consumed -= shift;
-    engine->consumed -= shift;
-    engine->produced -= shift;
-    engine->end_at -= shift;
-    engine->pregap_start -= shift;
-    engine->pregap_end -= shift;
-    engine->sleep_end_at -= shift;
-    engine->fade_in.start -= shift;
-    for (int index = 0; index < engine->segment_count; index++) {
-        engine->segments[index].start -= shift;
-    }
-    AudioSkip *skip = &engine->effects.skip;
-    for (uint32_t index = 0; index < skip->marks; index++) {
-        skip->mark[index].at -= shift;
-    }
 }
 
 void audio_engine_observe(AudioEngine *engine, uint32_t consumed)

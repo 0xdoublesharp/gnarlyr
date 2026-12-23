@@ -20,4 +20,5 @@ typedef struct AudioProcessEntry {
     uint32_t (*tempo_pending)(uint32_t input);
     void (*sleep)(AudioEngine *engine, uint32_t remaining_ms);
     uint8_t (*repeat_mark)(AudioEngine *engine, bool clear);
+    void (*rebase)(AudioEngine *engine, uint32_t *consumed);
 } AudioProcessEntry;
