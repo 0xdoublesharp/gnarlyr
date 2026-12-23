@@ -795,7 +795,8 @@ class PlayerImageHarness(unittest.TestCase):
 
     def switch_profiler_on(self, machine):
         self.open_settings(machine)
-        for key in [KEY_PREVIOUS, KEY_PLAY] + [KEY_NEXT] * ABOUT_PROFILER_ROW + [KEY_PLAY]:
+        row = ABOUT_PROFILER_ROW - (self.board.name != "echo")
+        for key in [KEY_PREVIOUS, KEY_PLAY] + [KEY_NEXT] * row + [KEY_PLAY]:
             self.press(machine, key)
 
     def index_of(self, log, sequence, start=0):
