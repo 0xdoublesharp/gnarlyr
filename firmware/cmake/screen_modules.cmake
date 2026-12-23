@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist ledger)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist ledger tape)
 if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
@@ -232,7 +232,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/cassette_art.c
     src/app/modules/stage_module.c
     src/app/cover_tint.c
-    src/app/screens/cassette_now_playing.c
     src/app/screens/meter_now_playing.c
     src/app/screens/meter_ballistics.c
     src/app/screens/scope_now_playing.c
@@ -246,6 +245,34 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/gfx/wireframe.c
     src/app/screens/playing_work.c
     src/core/audio_visual.c
+    src/library/sort_initial.c
+    src/library/sort_key.c
+    src/library/sort_fold_table.c
+    src/app/browse_sections.c
+    src/app/artist_album.c
+    src/app/song_actions.c
+)
+set(ECHO_SCREEN_MODULE_SOURCES_tape
+    src/library/library_browse_text.c
+    src/library/library_genre_browse.c
+    src/app/board_cover_layout.c
+    src/app/browse_view.c
+    src/app/spoken_store_view.c
+    src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_transport.c
+    src/core/format_bitrate.c
+    src/app/cassette_art.c
+    src/app/modules/tape_module.c
+    src/app/cover_tint.c
+    src/app/screens/cassette_now_playing.c
+    src/app/screens/tape_deck.c
+    src/app/screens/tape_hub.c
+    src/app/screens/tape_look.c
+    src/app/screens/tape_reels.c
+    src/app/screens/neon_art.c
+    src/app/screens/wire_boot.c
+    src/gfx/wireframe.c
+    src/app/screens/playing_work.c
     src/library/sort_initial.c
     src/library/sort_key.c
     src/library/sort_fold_table.c
@@ -349,6 +376,7 @@ set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c
     src/app/language_module.c)
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
+list(APPEND ECHO_SCREEN_MODULE_SOURCES_tape ${ECHO_SCREEN_MODULE_UI_SOURCES})
 set(ECHO_SCREEN_MODULE_FAST_SOURCES
     platform/device/logic/equalizer.c
     src/gfx/image_tile.c

@@ -1138,6 +1138,31 @@
     "full": false
   },
   {
+    "glob": "firmware/src/app/modules/tape_module.c",
+    "tests": [
+      "test_app_modules",
+      "test_cassette_album",
+      "test_cassette_now_playing",
+      "test_tape_deck"
+    ],
+    "scenarios": [
+      "test_21_cassette"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/tape_*",
+    "tests": [
+      "test_cassette_album",
+      "test_cassette_now_playing",
+      "test_tape_deck"
+    ],
+    "scenarios": [
+      "test_21_cassette"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/src/app/modules/stage_module.c",
     "tests": [
       "test_meter_now_playing",

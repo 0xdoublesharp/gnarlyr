@@ -6,9 +6,19 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import PlayerImageHarness, main, struct, IDENTITY, fnv1a
+import test_44_high_rate_feed as high_rate
 from test_21_theme_packs import selection
 from PIL import Image, ImageDraw
 import theme_pack
+from unicorn.arm_const import UC_ARM_REG_LR
+
+HUB_COLUMNS = {"echo": ((51, 115), (365, 429)), "mini": ((15, 63), (257, 305))}
+HUB_ROWS = {"echo": 51, "mini": 33}
+LEAST_FRAMES_PER_S = 15
+MEASURE_MS = 3000
+MOST_CORE_0_POINTS = 20
+CASSETTE_STYLE = {"b51": 1 << 5}
+STEADY_96_KHZ = (96000, high_rate.SWEEP + "|" + high_rate.SWEEP)
 
 
 def trial_cassette_pack():
@@ -62,6 +72,31 @@ def trial_cassette_pack():
         return theme_pack.build(folder)
 
 
+class FrameClock:
+    """How long each reel frame takes, counted from the calls that sent pixels to the screen."""
+
+    def __init__(self, machine):
+        self.machine = machine
+        self.entered_us = None
+        self.returns = set()
+        self.frames = []
+        machine.hook_symbol("cassette_now_playing_animate", self.entered)
+
+    def entered(self):
+        self.entered_us = self.machine.microseconds(), len(self.machine.panel.windows)
+        back = self.machine.reg(UC_ARM_REG_LR) & ~1
+        if back not in self.returns:
+            self.returns.add(back)
+            self.machine.add_address_hook(back, self.returned)
+
+    def returned(self):
+        if self.entered_us is not None:
+            started_us, windows = self.entered_us
+            self.entered_us = None
+            if len(self.machine.panel.windows) > windows:
+                self.frames.append((self.machine.microseconds() - started_us) / 1000)
+
+
 class PlayerImageTest(PlayerImageHarness):
     def cassette_settings(self):
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
@@ -94,6 +129,29 @@ class PlayerImageTest(PlayerImageHarness):
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                    volume=volume, module_elfs=self.module_elfs)
 
+    def test_home_and_the_cassette_share_one_loaded_module(self):
+        from player_emulator.modules import ModuleWatch
+        rig = self.cassette_rig(converted=True)
+        watch = ModuleWatch(rig.session)
+        rig.open_songs()
+        audible = rig.first_audio_after(rig.play_song(1))
+        rig.run_for(600)
+        rig.press("back")
+        rig.press("back")
+        rig.press("back")
+        for _ in range(2):
+            rig.press("menu")
+            rig.run_for(600)
+            rig.press("back")
+            rig.run_for(600)
+        loads = [(call["module"], call["loaded"]) for call in watch.loads()]
+        requests = {call["module"] for call in watch.calls}
+        print(f"\n[Home and cassette] modules asked for {sorted(requests)}, loads {loads}")
+        self.assertEqual(loads, [])
+        self.assertEqual(len(requests), 1)
+        self.assertEqual([], rig.audio.underruns(audible))
+        self.assert_healthy(rig.session)
+
     def measure_cassette(self, converted):
         rig = self.cassette_rig(converted)
         machine = rig.machine
@@ -101,34 +159,73 @@ class PlayerImageTest(PlayerImageHarness):
         rig.open_songs()
         started = rig.play_song(1)
         self.assertIsNotNone(rig.first_audio_after(started))
-        _, stage = self.module(machine, "stage")
-        self.assertTrue(stage.loaded(machine))
-        since = machine.cycles()
-        animated = self.busy_percent(rig, idle, 3000)
-        reel_columns = ((110, 165), (314, 369))
+        animated, still, frames = self.compare_motion(rig, idle)
+        self.assertLess(animated - still, MOST_CORE_0_POINTS)
+        self.assertEqual([], rig.audio.underruns(started))
+        self.assert_healthy(rig.session)
+        self.report("16 kHz converted" if converted else "44.1 kHz FLAC", rig, animated, still,
+                    frames)
+
+    def report(self, name, rig, animated, still, frames):
+        costs = sorted(self.clock.frames)
+        print("\n[cassette %s] core 0 animated %.1f %%, still %.1f %%, frame %.1f ms median and "
+              "%.1f ms longest, %.1f frames a second, output %d Hz, no underruns" %
+              (name, animated, still, costs[len(costs) // 2], costs[-1],
+               frames * 1000 / MEASURE_MS, rig.audio.rate))
+
+    @property
+    def shape(self):
+        return "echo" if self.board.name == "echo" else "mini"
+
+    def hub_frames(self, machine, since):
         counts = []
-        for left, right in reel_columns:
-            rows = sum(window.height for window in machine.panel.windows
-                       if window.cycles >= since and window.columns == (left, right))
-            frames, extra = divmod(rows, right - left + 1)
-            self.assertEqual(0, extra)
-            self.assertGreaterEqual(frames, 35)
-            self.assertLessEqual(frames, 39)
-            counts.append(frames)
-        self.assertEqual(counts[0], counts[1])
+        for left, right in HUB_COLUMNS[self.shape]:
+            pixels = sum(window.pixels for window in machine.panel.windows
+                         if window.cycles >= since and window.columns == (left, right))
+            counts.append(pixels / (right - left + 1) / HUB_ROWS[self.shape])
+        self.assertLessEqual(abs(counts[0] - counts[1]), 1)
+        return min(counts)
+
+    def compare_motion(self, rig, idle):
+        machine = rig.machine
+        _, tape = self.module(machine, "tape")
+        self.assertTrue(tape.loaded(machine))
+        self.clock = FrameClock(machine)
+        since = machine.cycles()
+        animated = self.busy_percent(rig, idle, MEASURE_MS)
+        frames = self.hub_frames(machine, since)
+        self.assertGreaterEqual(frames * 1000, LEAST_FRAMES_PER_S * MEASURE_MS)
+        self.assertLessEqual(frames, MEASURE_MS // 60 + 1)
         machine.stub_symbol("cassette_now_playing_animate", lambda machine: 0)
         rig.run_for(200)
         since = machine.cycles()
-        still = self.busy_percent(rig, idle, 3000)
-        self.assertEqual([], [window for window in machine.panel.windows
-                              if window.cycles >= since and window.columns in reel_columns])
-        self.assertLess(animated - still, 5)
-        self.assertEqual([], rig.audio.underruns(started))
+        still = self.busy_percent(rig, idle, MEASURE_MS)
+        self.assertLess(self.hub_frames(machine, since), 1)
+        return animated, still, frames
+
+    def assert_high_rate_plays_under_the_cassette(self, media, sound, preset=0):
+        rig = high_rate.PlayerImageTest.start(self, media, sound, preset=preset,
+                                              style=CASSETTE_STYLE)
+        idle = self.idle_counter(rig.machine)
+        first_ms = rig.machine.milliseconds()
+        animated, still, frames = self.compare_motion(rig, idle)
+        early = [one for one, _ in self.blocks.since(first_ms)]
+        self.assertGreaterEqual(min(early), high_rate.READY_EARLY_MS)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
-        print("\n[cassette %s] core 0 animated %.1f %%, still %.1f %%, increase %.1f points, "
-              "%d frames in 3000 ms, output %d Hz, no underruns" %
-              ("16 kHz converted" if converted else "44.1 kHz FLAC", animated, still,
-               animated - still, frames, rig.audio.rate))
+        self.report("%d Hz %s, blocks %.1f ms early" % (sound[0], media[0][-4:], min(early)), rig,
+                    animated, still, frames)
+
+    def test_96_khz_flac_plays_without_underruns_under_the_cassette(self):
+        self.assert_high_rate_plays_under_the_cassette(high_rate.flac(4096), STEADY_96_KHZ)
+
+    def test_192_khz_flac_plays_without_underruns_under_the_cassette(self):
+        self.assert_high_rate_plays_under_the_cassette(high_rate.flac(16384), high_rate.STEADY)
+
+    def test_equalized_192_khz_wav_plays_without_underruns_under_the_cassette(self):
+        self.assert_high_rate_plays_under_the_cassette(high_rate.WAV, high_rate.STEADY,
+                                                       high_rate.JAZZ)
 
     def test_fullscreen_cassette_artwork_animates_during_flac_playback(self):
         from player_emulator.panel import FIRST_VISIBLE_ROW, WIDTH

@@ -27,11 +27,13 @@ static const ModuleSpan SPANS[SCREEN_MODULE_COUNT] = {
 ScreenModule screen_modules_playing(const AppScreens *screens)
 {
     const SettingsStore *store = screens->context.settings;
-    bool visual = store != NULL &&
-                  settings_now_playing_uses_stage(settings_now_playing_style(&store->settings));
+    NowPlayingStyle style =
+        store != NULL ? settings_now_playing_style(&store->settings) : NOW_PLAYING_COVER;
     bool disc = screens->context.player != NULL && screens->context.player->disc.minutes != 0;
-    return (disc || visual) && !screens->stage_missing ? SCREEN_MODULE_STAGE
-                                                       : SCREEN_MODULE_PLAYING;
+    if (screens->stage_missing || (!disc && !settings_now_playing_uses_stage(style))) {
+        return SCREEN_MODULE_PLAYING;
+    }
+    return disc || style != NOW_PLAYING_CASSETTE ? SCREEN_MODULE_STAGE : SCREEN_MODULE_TAPE;
 }
 
 ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
@@ -130,7 +132,7 @@ const ScreenModuleEntry *screen_modules_use(AppScreens *screens, ScreenModule mo
         }
     }
     const ScreenModuleEntry *entry = hal_system_load_module((uint32_t)module);
-    if (module == SCREEN_MODULE_STAGE &&
+    if ((module == SCREEN_MODULE_STAGE || module == SCREEN_MODULE_TAPE) &&
         (entry == NULL || entry->magic != SCREEN_MODULE_MAGIC(module))) {
         screens->stage_missing = true;
         module = SCREEN_MODULE_PLAYING;

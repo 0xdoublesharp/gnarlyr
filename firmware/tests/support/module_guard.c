@@ -347,6 +347,8 @@ const char *module_guard_module_name(uint32_t module)
         return "stage";
     case 17:
         return "format";
+    case 26:
+        return "tape";
     default:
         return "unknown";
     }
