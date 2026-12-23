@@ -4,6 +4,8 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 
 ## [1.1.0-alpha] - Unreleased
 
+- Added three anime themes to the gallery: **Last Train**, a ride home at dusk in indigo and coral; **Rooftop Summer**, blue sky and tall clouds; and **Encore**, a singer on stage in pink and mint.
+- Redrew the gallery themes with smoother, cleaner artwork, matching Home icons and a small header icon for each theme. On 1.1 they have artwork made for the ECHO, ECHO MINI and DAP Neo screens, and their own startup and shutdown animations. DCC and GnarAmp look as they did.
 - Added the **Sleeve** theme and made it the default: cream text on a night-ink background, one solid cream bar for the selected row, and coral and gold for progress and marks. A player that already has saved settings keeps its theme; choose **Sleeve** in **Settings → Display & text → Theme**. Firmware without Sleeve shows its own default theme until you choose another.
 - In the Sleeve theme, Now Playing and the record card on Home take their color from the album cover. The text, progress and accent colors are picked to stay readable. Pale, gray, very busy and missing covers keep the theme's own colors, and other themes and theme packs look as they did.
 - In the Sleeve theme, Cover Flow's background, text and the DAP Neo's Back header take their color from the album in the centre. The color fades in over about half a second once you settle on an album, carries on smoothly if you move on, and stays put during a fast scroll. Pale, gray, very busy and missing covers and **Random album** have the night-ink background, and other themes stay black.

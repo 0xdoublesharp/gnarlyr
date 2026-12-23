@@ -173,6 +173,19 @@ class VersionTests(unittest.TestCase):
         catalog.write_text(catalog.read_text().replace(TAG, old_tag))
         self.assertEqual({}, release.check_site(TAG, self.site, {old_tag}))
 
+    def test_themes_may_use_the_gallery_pack_of_their_own_version(self):
+        old_tag = f"v{package.IDENTITY['version']}-beta.1"
+        catalog = self.site / "themes-catalog.json"
+        listing = json.loads(catalog.read_text())
+        for item in listing["themes"]:
+            item.update(version="1.2.0", downloadUrl=f"{release.GALLERY_PACKS}{item['id']}-1.2.0.gtheme")
+        catalog.write_text(json.dumps(listing))
+        self.assertEqual({}, release.check_site(TAG, self.site, {old_tag}))
+        listing["themes"][0]["version"] = "1.3.0"
+        catalog.write_text(json.dumps(listing))
+        with self.assertRaisesRegex(ValueError, "themes-catalog.json"):
+            release.check_site(TAG, self.site, {old_tag})
+
     def test_theme_downloads_reject_an_unknown_release(self):
         old_tag = f"v{package.IDENTITY['version']}-beta.1"
         catalog = self.site / "themes-catalog.json"

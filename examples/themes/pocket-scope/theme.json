@@ -2,7 +2,7 @@
   "id": "c579606c-e2cc-45f6-87a8-3551008c47e2",
   "name": "Pocket Scope",
   "author": "Doublesharp",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "homepage": "",
   "gallery": "",
@@ -39,7 +39,7 @@
     },
     {
       "slot": "now_playing",
-      "file": "now_playing-landscape.png",
+      "file": "now-playing-landscape.png",
       "orientation": "landscape"
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "slot": "now_playing",
-      "file": "now_playing-portrait.png",
+      "file": "now-playing-portrait.png",
       "orientation": "portrait"
     },
     {
@@ -75,6 +75,41 @@
     {
       "slot": "icon_music",
       "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
       "orientation": "any"
     }
   ],

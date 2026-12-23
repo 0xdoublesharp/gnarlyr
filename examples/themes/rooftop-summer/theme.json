@@ -1,0 +1,117 @@
+{
+  "id": "0b7c2d58-9d5e-4f0e-8a6b-3f5b8f1c7e42",
+  "name": "Rooftop Summer",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "classic",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#8cd1ff",
+    "text": "#0f2850",
+    "text_secondary": "#1c3b68",
+    "text_tertiary": "#264672",
+    "selection_background": "#fff8e8",
+    "selection_top": "#c62f28",
+    "selection_shine": "#ffffff",
+    "selection_text": "#0f2850",
+    "header_background": "#143566",
+    "header_top": "#f2574b",
+    "header_text": "#ffffff",
+    "divider": "#6db3e6",
+    "scrollbar_thumb": "#143566",
+    "danger": "#9a1717",
+    "success": "#0d4a36",
+    "chevron": "#143566",
+    "accent": "#8f1717",
+    "accent_alt": "#143566",
+    "backdrop_top": "#bfe5ff",
+    "backdrop_bottom": "#fff8e8"
+  },
+  "style": [],
+  "codec": "indexed",
+  "dither": "none",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ]
+}

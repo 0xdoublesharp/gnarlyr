@@ -24,6 +24,7 @@ REPO = f"0x{package.IDENTITY['manufacturer'].lower()}/{PROJECT}"
 RELEASES = f"https://github.com/{REPO}/releases"
 API = f"repos/{REPO}/releases"
 THEMES = package.THEMES
+GALLERY_PACKS = f"https://{package.IDENTITY['name'].lower()}.com/studio/packs/"
 PRESETS = ("device", "release")
 PYTHON = Path(os.environ.get("ECHO_VENV", firmware.VENV_DEFAULT)).resolve() / "bin/python"
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]]+)\] - (Unreleased|\d{4}-\d{2}-\d{2})$", re.M)
@@ -93,12 +94,15 @@ def check_site(version, site, published):
     hashes = {}
     for name in THEMES:
         item = official.get(Path(name).stem, {})
-        link = re.fullmatch(re.escape(RELEASES) + r"/download/(v[^/]+)/" + re.escape(name), item.get("downloadUrl", ""))
-        if not link or link[1] not in known:
-            raise ValueError(f"themes-catalog.json: {name} must link to a known release tag")
+        url = item.get("downloadUrl", "")
+        link = re.fullmatch(re.escape(RELEASES) + r"/download/(v[^/]+)/" + re.escape(name), url)
+        # The website builds and hash-checks the packs it hosts itself.
+        hosted = url == f"{GALLERY_PACKS}{Path(name).stem}-{item.get('version')}.gtheme"
+        if not hosted and (not link or link[1] not in known):
+            raise ValueError(f"themes-catalog.json: {name} must link to a known release tag or its gallery pack")
         if not SHA256.fullmatch(item.get("sha256", "")):
             raise ValueError(f"themes-catalog.json: {name} needs a SHA-256")
-        if link[1] == version:
+        if link and link[1] == version:
             hashes[name] = item["sha256"]
     return hashes
 

@@ -2,7 +2,7 @@
   "id": "b78f54dc-b8dd-43d6-9d2d-e71ec9d47121",
   "name": "Side A",
   "author": "Doublesharp",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "licence": "CC0-1.0",
   "base": "graphite",
   "horizon": false,
@@ -46,11 +46,6 @@
       "orientation": "landscape"
     },
     {
-      "slot": "cassette_label",
-      "file": "cassette-label-landscape.png",
-      "orientation": "landscape"
-    },
-    {
       "slot": "home",
       "file": "home-portrait.png",
       "orientation": "portrait"
@@ -66,13 +61,13 @@
       "orientation": "portrait"
     },
     {
-      "slot": "cassette_label",
-      "file": "cassette-label-portrait.png",
-      "orientation": "portrait"
-    },
-    {
       "slot": "list",
       "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
       "orientation": "any"
     },
     {

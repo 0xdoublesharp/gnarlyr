@@ -2,7 +2,7 @@
   "id": "a335a12e-e8cb-42e6-b73e-fbab71456016",
   "name": "Hi-Fi Receiver",
   "author": "Doublesharp",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "licence": "CC0-1.0",
   "homepage": "",
   "gallery": "",
@@ -38,24 +38,24 @@
       "orientation": "landscape"
     },
     {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
       "slot": "home",
       "file": "home-portrait.png",
       "orientation": "portrait"
     },
     {
       "slot": "now_playing",
-      "file": "now-playing-landscape.png",
-      "orientation": "landscape"
-    },
-    {
-      "slot": "now_playing",
       "file": "now-playing-portrait.png",
       "orientation": "portrait"
-    },
-    {
-      "slot": "splash",
-      "file": "splash-landscape.png",
-      "orientation": "landscape"
     },
     {
       "slot": "splash",
@@ -73,83 +73,8 @@
       "orientation": "any"
     },
     {
-      "slot": "power_on_00",
-      "file": "power-on-00.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_01",
-      "file": "power-on-01.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_02",
-      "file": "power-on-02.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_03",
-      "file": "power-on-03.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_04",
-      "file": "power-on-04.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_05",
-      "file": "power-on-05.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_06",
-      "file": "power-on-06.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_on_07",
-      "file": "power-on-07.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_00",
-      "file": "power-off-00.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_01",
-      "file": "power-off-01.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_02",
-      "file": "power-off-02.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_03",
-      "file": "power-off-03.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_04",
-      "file": "power-off-04.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_05",
-      "file": "power-off-05.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_06",
-      "file": "power-off-06.png",
-      "orientation": "any"
-    },
-    {
-      "slot": "power_off_07",
-      "file": "power-off-07.png",
+      "slot": "icon_logo",
+      "file": "logo.png",
       "orientation": "any"
     }
   ],
