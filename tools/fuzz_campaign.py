@@ -50,7 +50,7 @@ MEDIA_TARGETS = {
     ".aif": ("track_tags",),
     ".wma": ("track_tags", "asf_track"),
     ".ape": ("track_tags", "ape_track"),
-    ".wv": ("track_tags",),
+    ".wv": ("track_tags", "wavpack_track"),
     ".dsf": ("track_tags", "dsd_track"),
     ".dff": ("track_tags", "dsd_track"),
     ".lrc": ("timed_metadata",),
