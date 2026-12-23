@@ -809,6 +809,48 @@ static void moments_favorites_and_an_existing_export_are_untouched(void)
     CHECK(strcmp(toast.text, i18n_text(STR_HISTORY_CLEARED)) == 0);
 }
 
+static void sharing_storage_blocks_both_clear_choices_until_confirmed_again(void)
+{
+    for (int choice = 1; choice <= 2; choice++) {
+        start(true);
+        open_clear();
+        int writes = disk.writes;
+        fake_hal_set_usb_session(true);
+        confirm_choice(choice);
+        tick();
+        CHECK_EQUAL(writes, disk.writes);
+        CHECK_EQUAL(2, store.log.root.kept);
+        CHECK(!export_file_exists());
+        CHECK(strcmp(toast.text, i18n_text(STR_HISTORY_UNAVAILABLE)) == 0);
+        fake_hal_set_usb_session(false);
+        tick();
+        CHECK_EQUAL(writes, disk.writes);
+        confirm_choice(2);
+        CHECK_EQUAL(0, store.log.root.kept);
+    }
+}
+
+static void usb_delays_a_confirmed_export_and_clear_until_storage_returns(void)
+{
+    start(true);
+    open_clear();
+    confirm_choice(1);
+    fake_hal_set_usb_session(true);
+    int writes = disk.writes;
+    for (int step = 0; step < 100; step++) {
+        tick();
+    }
+    CHECK_EQUAL(writes, disk.writes);
+    CHECK_EQUAL(2, store.log.root.kept);
+    CHECK(!export_file_exists());
+    fake_hal_set_usb_session(false);
+    for (int step = 0; step < 2000 && store.log.root.kept != 0; step++) {
+        tick();
+    }
+    CHECK_EQUAL(0, store.log.root.kept);
+    check_scrobbler_file(2);
+}
+
 static void a_pending_scan_refuses_clear_and_export_first(void)
 {
     for (int choice = 0; choice < 2; choice++) {
@@ -956,6 +998,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(holding_play_asks_to_clear_history_with_cancel_focused),
         TEST_CASE(moments_favorites_and_an_existing_export_are_untouched),
+        TEST_CASE(sharing_storage_blocks_both_clear_choices_until_confirmed_again),
+        TEST_CASE(usb_delays_a_confirmed_export_and_clear_until_storage_returns),
         TEST_CASE(a_pending_scan_refuses_clear_and_export_first),
         TEST_CASE(a_clear_with_unreadable_readback_can_be_retried_safely),
         TEST_CASE(confirmation_renders_whole_at_every_size_and_orientation),

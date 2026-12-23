@@ -8,7 +8,6 @@ from player_image_harness import (
     PlayerImageHarness,
     GPIO_DATA,
     IDENTITY,
-    KEY_PLAY,
     main,
     pin_high_index,
 )
@@ -163,6 +162,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         def prepare(machine):
             machine.balanced_plugged = False
+            machine.single_ended_plugged = False
             machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
             machine.usb_answer = USB_ANSWER_DAC
 
@@ -174,8 +174,9 @@ class PlayerImageTest(PlayerImageHarness):
         rig.play_song(1)
         reason = machine.run(until=lambda: module.streaming, until_ms=machine.milliseconds() + 10000)
         self.assertEqual(reason, "condition met")
-        routed_addr = machine.symbols["routed"]
-        powered_addr = machine.symbols["powered"]
+        symbols = self.module(machine, "bluetooth")[1].symbols if self.board.has_wheel else machine.symbols
+        routed_addr = symbols["routed"]
+        powered_addr = symbols["powered"]
         self.assertEqual(machine.read_memory(routed_addr, 1)[0], 1)
         self.assertEqual(machine.read_memory(powered_addr, 1)[0], 1)
         machine.host_stays = True
@@ -250,7 +251,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(in_speed_down[0])
         machine.run(until_ms=machine.milliseconds() + 200)
         self.assertEqual(sd_clocks_on_exit, [])
-        self.assertGreaterEqual(len(emmc_clocks_on_exit), 1)
+        if self.board.sd_nand:
+            self.assertEqual(emmc_clocks_on_exit, [])
+        else:
+            self.assertGreaterEqual(len(emmc_clocks_on_exit), 1)
         self.assert_healthy(session)
 
     def test_usb_storage_refreshes_free_space_after_host_writes(self):
@@ -337,12 +341,7 @@ class PlayerImageTest(PlayerImageHarness):
         host.enumerate()
         receives = []
         machine.hook_symbol("usb_audio_receive", lambda: receives.append(machine.milliseconds()))
-        session.run_to_home_screen()
-        machine.vbus = True
-        self.assertEqual(machine.run(until=lambda: asked,
-                                     until_ms=machine.milliseconds() + 3000), "condition met")
-        for key in (100, 100, 100, KEY_PLAY):
-            self.press(machine, key)
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 3000), "condition met")
         before = len(receives)

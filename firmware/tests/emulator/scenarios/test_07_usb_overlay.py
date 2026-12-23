@@ -6,7 +6,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from player_image_harness import (
     PlayerImageHarness,
     main,
-    IDENTITY,
     PROJECT,
     english,
     make_image,
@@ -51,14 +50,14 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_the_usb_overlay_in_slot_2_can_repair_slot_1_from_the_update_file(self):
-        session = self.session(files=[(IDENTITY.update_file, self.image, None)], vbus=True)
+        session = self.session(files=[(self.update_file, self.image, None)], vbus=True)
         session.damage_usb_overlay("slot_1")
         self.assertEqual(self.boot_until_waiting_for_key(session), "reached board_wait_for_power_hold")
         self.assertEqual(session.machine.reached["updater_check"], 1)
         self.assertEqual(session.machine.reached["trial_module_install"], 1)
         self.assertTrue(session.usb_overlay_reads("slot_1"))
         self.assertTrue(session.usb_overlay_reads("slot_2"))
-        self.assertFalse(session.file_exists(IDENTITY.update_file))
+        self.assertFalse(session.file_exists(self.update_file))
         payload = self.image[:self.session_module.SLOT_BYTES]
         self.assertEqual(session.slot_image("slot_1"), payload)
         self.assertEqual(session.slot_image("slot_2"), payload)
@@ -70,7 +69,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_without_intact_usb_code_the_session_says_so_and_nothing_from_it_runs(self):
-        session = self.session(files=[(IDENTITY.update_file, self.newer_image(), None)], vbus=True)
+        session = self.session(files=[(self.update_file, self.newer_image(), None)], vbus=True)
         session.damage_usb_overlay("slot_1")
         session.damage_usb_overlay("slot_2")
         machine = session.machine
@@ -89,7 +88,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(executed[0], 0)
         self.assertFalse(any(machine.read_memory(make_image.OVERLAY_BASE,
                                                  make_image.OVERLAY_CAPACITY)))
-        self.assertTrue(session.file_exists(IDENTITY.update_file))
+        self.assertTrue(session.file_exists(self.update_file))
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 

@@ -52,13 +52,18 @@ def charger_batches(player):
     return tuple(f"{player}_charger_start_batch_{batch}" for batch in range(1, CHARGER_BATCHES + 1))
 
 
+def audio_scenarios(player):
+    return tuple(f"{player}_{name}" for name in (
+        "usb", "usb_overlay", "usb_prompt", "usb_audio", "usb_storage", "usb_storage_space",
+        "usb_fallback", "usb_edge", "high_rate_feed", "audio_scope", "dac_looks", "usb_equalizer", "usb_live_equalizer"))
+
+
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
-    "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"), "mini_512_usb_prompt",
-                     "mini_512_settings_figure", "mini_512_usb_live_equalizer"),
-    "fosi-neo-dev": (*charger_batches("fosi_neo"), "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
-                     "fosi_neo_usb_prompt", "fosi_neo_settings_figure",
-                     "fosi_neo_usb_live_equalizer"),
+    "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"),
+                     *audio_scenarios("mini_512"), *audio_scenarios("mini_8gb"), "mini_512_settings_figure"),
+    "fosi-neo-dev": (*charger_batches("fosi_neo"), *audio_scenarios("fosi_neo"),
+                     "fosi_neo_usb_dac", "fosi_neo_settings_figure"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")

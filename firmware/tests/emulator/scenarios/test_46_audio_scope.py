@@ -223,6 +223,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         def prepare(machine):
             machine.balanced_plugged = False
+            machine.single_ended_plugged = False
             machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
 
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,

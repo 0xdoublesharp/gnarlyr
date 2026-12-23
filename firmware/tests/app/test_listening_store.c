@@ -190,6 +190,26 @@ static void short_plays_survive_a_retry_before_the_normal_deadline(void)
     }
 }
 
+static void clearing_history_cannot_write_to_a_busy_or_detached_volume(void)
+{
+    fake_hal_reset();
+    reset();
+    int writes = disk.writes;
+    fake_hal_set_usb_connect_pending(true);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    fake_hal_set_usb_connect_pending(false);
+    fake_hal_set_usb_session(true);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    fake_hal_set_usb_session(false);
+    CHECK_EQUAL(writes, disk.writes);
+    CHECK_EQUAL(STORE_DONE, listening_store_clear(&store));
+    CHECK(disk.writes > writes);
+    writes = disk.writes;
+    listening_store_detach(&store);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    CHECK_EQUAL(writes, disk.writes);
+}
+
 static void a_detached_store_never_writes_its_waiting_play_to_the_next_drive(void)
 {
     reset();
@@ -830,6 +850,7 @@ int main(void)
         TEST_CASE(the_last_song_finishing_is_not_reported_as_stopped),
         TEST_CASE(a_failed_write_is_retried_once_without_duplicate_counts),
         TEST_CASE(short_plays_survive_a_retry_before_the_normal_deadline),
+        TEST_CASE(clearing_history_cannot_write_to_a_busy_or_detached_volume),
         TEST_CASE(a_detached_store_never_writes_its_waiting_play_to_the_next_drive),
         TEST_CASE(an_uncertain_boot_write_is_resolved_before_the_first_play_is_logged),
         TEST_CASE(an_uncertain_commit_is_reloaded_before_a_retry),

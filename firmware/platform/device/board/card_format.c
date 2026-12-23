@@ -24,7 +24,7 @@ static bool can_continue(void *context, uint32_t done, uint32_t total)
     board_stall_beat();
     board_display_service();
     HalBattery battery = hal_power_battery();
-    return sd_present() && sd_generation() == report->generation && !card_usb_busy() &&
+    return sd_present() && sd_generation() == report->generation && !hal_storage_usb_busy() &&
            (battery.usb_power || (battery.known && battery.percent > 30)) &&
            !deadline_elapsed(hal_clock_milliseconds(), report->started_ms, 120000) &&
            (report->progress == NULL || report->progress(report->context, done, total));

@@ -125,6 +125,7 @@ WHEEL_LEAVE_KEY = 150
 KEY_HOLD_MS = 150
 USB_ANSWER_FILE_TRANSFER = 1
 KEY_MENU = 350
+NEO_START_SETTLED_MS = 20000
 DAC_PROMPT_KEYS = (KEY_NEXT, KEY_NEXT, KEY_NEXT, KEY_PLAY)
 DAC_MENU_BRIGHTNESS_ROW = 1
 DAC_MENU_SCREEN_OFF_ROW = 2
@@ -355,6 +356,9 @@ class PlayerImageHarness(unittest.TestCase):
         from player_emulator import session
         from player_emulator.profiles import BOARDS
         cls.board = BOARDS[CONFIG.get("board", "echo")]
+        cls.update_file = {"echo": IDENTITY.update_file, "mini-512": IDENTITY.mini["update_file"],
+                           "mini-8gb": IDENTITY.mini_8gb["update_file"],
+                           "fosi-neo": IDENTITY.fosi_neo["update_file"]}[cls.board.name]
         cls.session_module = session
         cls.image = Path(CONFIG["image"]).read_bytes()
         cls.elf = CONFIG["elf"]
@@ -735,7 +739,10 @@ class PlayerImageHarness(unittest.TestCase):
 
     def install_audio_path(self, session):
         from player_emulator.audio import AudioPath
-        session.machine.balanced_plugged = True
+        if self.board.has_balanced:
+            session.machine.balanced_plugged = True
+        else:
+            session.machine.single_ended_plugged = True
         AudioPath(session.machine)
 
     def dac_session(self, volume=None):
@@ -744,9 +751,8 @@ class PlayerImageHarness(unittest.TestCase):
         machine.host_stays = True
         for name in ("usb_dac_session", "usb_storage_session", "board_audio_stream_open"):
             machine.note(name)
-        machine.answer_usb_prompt(DAC_PROMPT_KEYS)
-        session.run_to_first_frame()
-        machine.vbus = True
+        asked = machine.trace("app_ask_usb_mode")
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: "usb_dac_session" in machine.reached,
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         machine.run(until_ms=machine.milliseconds() + DAC_READY_MS)
@@ -828,9 +834,20 @@ class PlayerImageHarness(unittest.TestCase):
         if self.board.has_power_pair:
             self.assertEqual(self.usb_supply_pins(machine), (1, 1))
 
+    def plug_in_dac(self, session, asked):
+        machine = session.machine
+        session.run_to_home_screen()
+        if self.board.has_wheel:
+            machine.run(until_ms=NEO_START_SETTLED_MS)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        self.choose_dac(machine)
+
     def choose_dac(self, machine):
         if not self.board.has_wheel:
-            for key in DAC_PROMPT_KEYS:
+            for key in DAC_PROMPT_KEYS[0 if self.board.has_power_pair else 1:]:
                 self.press(machine, key)
             return
         machine.run(until_ms=machine.milliseconds() + KEY_SETTLE_MS)
@@ -968,6 +985,19 @@ class PlayerImageHarness(unittest.TestCase):
 
         machine.stub_symbol("board_battery_gauge", battery_gauge)
         return millivolts
+
+    def dac_row(self, row):
+        if not self.board.has_power_pair and row > DAC_MENU_CHARGING_ROW:
+            row -= 1
+        if self.board.has_wheel and row > DAC_MENU_VOLUME_ROW:
+            row -= 1
+        return row
+
+    def dac_menu_back(self, machine):
+        if self.board.has_wheel:
+            self.press_center(machine, LEAVE_HOLD_MS)
+        else:
+            self.press(machine, KEY_BACK)
 
     def open_dac_settings(self, machine):
         if self.board.has_wheel:
