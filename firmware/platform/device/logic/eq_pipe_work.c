@@ -1,5 +1,7 @@
 #include "device/eq_pipe.h"
 
+#include <string.h>
+
 static uint32_t frames_waiting(const EqPipeControl *control, uint32_t done)
 {
     uint32_t waiting = control->written - done;
@@ -14,8 +16,10 @@ void eq_pipe_work(EqPipeControl *control, uint32_t *ring)
     for (uint32_t frames = frames_waiting(control, done); frames != 0;
          frames = frames_waiting(control, done)) {
         __atomic_thread_fence(__ATOMIC_ACQUIRE);
-        equalizer_run(&control->equalizer, &ring[EQUALIZER_CHANNELS * (done % EQ_PIPE_FRAMES)],
-                      frames);
+        const uint32_t *given = &ring[EQUALIZER_CHANNELS * (done % EQ_PIPE_FRAMES)];
+        uint32_t *made = &ring[EQ_PIPE_OUTPUT_WORDS + EQUALIZER_CHANNELS * (done % EQ_PIPE_FRAMES)];
+        memcpy(made, given, frames * EQUALIZER_CHANNELS * sizeof *made);
+        equalizer_run(&control->equalizer, made, frames);
         done += frames;
         __atomic_thread_fence(__ATOMIC_RELEASE);
         control->done = done;

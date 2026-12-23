@@ -692,8 +692,11 @@ static void run_equalizer(uint32_t rate, const HalAudioEqualizer *curve)
 
 static void open_stream(bool dop)
 {
-    const HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
+    HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
     bool live = audio.live.reply.token != 0;
+    if (!live) {
+        *curve = saved_curve;
+    }
     const DacEqProgram *program = dop || live ? NULL : pcm_equalizer();
     uint32_t rate = audio.rate;
     session.dac_filters = program != NULL;
@@ -710,6 +713,16 @@ static void close_stream(void)
 {
     sink.input = sink.ring;
     board_audio_stream_close();
+}
+
+static void suspend_output(void)
+{
+    session.receiving = false;
+    stop_output(false);
+    close_stream();
+    board_audio_stream_buffer(NULL, USB_DAC_RING_FRAMES);
+    open_rate = 0;
+    session.output_suspended = true;
 }
 
 static void open_output(bool dop)
@@ -749,8 +762,12 @@ static void hear_curve(void)
     }
     if (!equalizing() && open_rate != 0 && !sink.dop) {
         if (live ? session.dac_filters : !session.dac_filters && pcm_equalizer() != NULL) {
-            open_rate = 0;
-            open_output(false);
+            if (usb_audio_sample_bytes(&audio) == 0) {
+                suspend_output();
+            } else {
+                open_rate = 0;
+                open_output(false);
+            }
             return;
         }
         if (live && live_module->live_start(live_image(), live_bytes, serve_audio_usb)) {
@@ -777,6 +794,11 @@ static void follow_live(uint32_t now)
         live->changed = false;
         hear_curve();
     }
+}
+
+static void report_live(void)
+{
+    UsbLiveEq *live = &audio.live;
     live->reply.left_out = equalizing() ? (uint8_t)eq_link.control->left_out : 0;
     live->reply.flags =
         (uint8_t)((session.playing ? USB_LIVE_EQ_STREAMING : 0) | (sink.dop ? USB_LIVE_EQ_DOP : 0) |
@@ -811,12 +833,7 @@ static void keep_stream(void)
     }
     uint32_t now = hal_clock_milliseconds();
     if (deadline_elapsed(now, session.last_packet_ms, DAC_IDLE_POWER_DOWN_MS)) {
-        session.receiving = false;
-        stop_output(false);
-        close_stream();
-        board_audio_stream_buffer(NULL, USB_DAC_RING_FRAMES);
-        open_rate = 0;
-        session.output_suspended = true;
+        suspend_output();
         return;
     }
     if (sink.dop_pending) {
@@ -1473,6 +1490,7 @@ static void serve(void)
         follow_live(now);
         follow_host();
         keep_output();
+        report_live();
         now = hal_clock_milliseconds();
         step_volume(usb_audio_hid_tick(&port->hid, now), now);
 #ifdef ECHO_DEBUG_LOOP

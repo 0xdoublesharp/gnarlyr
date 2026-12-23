@@ -22,6 +22,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.rig.open_songs()
         if playing:
             self.rig.play_song(1)
+            self.rig.run_for(200)
         self.seeks = self.machine.trace("hal_audio_seek")
 
     def title(self):
@@ -54,16 +55,18 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.title(), "Home")
         self.assertTrue(self.rig.audio.running)
 
-    def test_the_wheel_scrubs_now_playing_with_or_without_center(self):
+    def test_the_wheel_scrubs_now_playing_and_rests_while_center_is_held(self):
         self.start()
         level = self.rig.audio.volumes[-1][1]
-        for index, held in enumerate((False, True)):
-            self.turn(3, held=held)
-            self.rig.run_for(1500)
-            self.assertEqual(len(self.seeks), index + 1)
-            self.assertEqual(self.rig.audio.volumes[-1][1], level)
-            self.assertEqual(self.title(), "Now Playing")
+        self.turn(3)
+        self.rig.run_for(1500)
+        self.assertEqual(len(self.seeks), 1)
+        self.assertEqual(self.rig.audio.volumes[-1][1], level)
         self.assertTrue(self.rig.audio.running)
+        self.turn(3, held=True)
+        self.rig.run_for(1500)
+        self.assertEqual(len(self.seeks), 1)
+        self.assertEqual(self.title(), "Now Playing")
 
     def test_holding_a_side_key_skips_once_and_a_tap_does_not(self):
         self.start()
