@@ -613,14 +613,7 @@ set_source_files_properties(board/usb_card.c board/usb_port.c
 set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
-    ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_meter.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
-    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
     ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
     ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
     ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
@@ -641,6 +634,16 @@ set_source_files_properties(
     logic/slot_copy.c
     logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
+set_source_files_properties(
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_dac.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
+    ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
+    PROPERTIES COMPILE_OPTIONS
+        "-Os;-flto;-ffat-lto-objects;-fno-schedule-insns2;-fno-move-loop-invariants;-fno-inline-small-functions")
 if(NOT ECHO_RELEASE)
     target_sources(echo_usb_overlay PRIVATE board/debug_report_file.c board/debug_script_file.c)
     set_source_files_properties(
@@ -679,7 +682,6 @@ target_include_directories(echo_usb_overlay PRIVATE
     $<TARGET_PROPERTY:echo_settings,INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(echo_usb_overlay PRIVATE echo_device_logic echo_options gcc)
-target_compile_options(echo_usb_overlay PRIVATE -fno-schedule-insns2 -fno-move-loop-invariants)
 set_source_files_properties(board/usb_dac_session.c PROPERTIES
     COMPILE_DEFINITIONS ECHO_VISUAL_SERVICE)
 target_link_options(echo_usb_overlay PRIVATE
