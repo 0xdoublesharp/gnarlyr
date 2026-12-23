@@ -601,26 +601,17 @@ static uint32_t ring_room(const Msc *msc)
 static void feed_card(Msc *msc)
 {
     uint32_t capacity = ring_capacity(msc);
-    uint32_t budget = 4u * MSC_SECTOR_SIZE;
-    const MscLun *lun = &msc->luns[msc->lun];
-    while (budget > 0 && !msc->stream_failed) {
-        uint32_t position = msc->ring_out % capacity;
-        uint32_t ready = (msc->ring_in - msc->ring_out) & ~3u;
-        uint32_t contiguous = capacity - position;
-        uint32_t count = smallest(ready, contiguous, budget);
-        if (count == 0) {
-            return;
-        }
-        uint32_t accepted = 0;
-        uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
-        msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
-        if (accepted == 0) {
-            return;
-        }
-        uint32_t bytes = accepted * 4;
-        msc->ring_out += bytes;
-        budget -= bytes;
+    uint32_t position = msc->ring_out % capacity;
+    uint32_t ready = (msc->ring_in - msc->ring_out) & ~3u;
+    uint32_t count = ready < capacity - position ? ready : capacity - position;
+    if (count == 0 || msc->stream_failed) {
+        return;
     }
+    const MscLun *lun = &msc->luns[msc->lun];
+    uint32_t accepted = 0;
+    uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
+    msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
+    msc->ring_out += accepted * 4;
 }
 
 static void fetch_card(Msc *msc)
@@ -699,7 +690,7 @@ uint8_t *msc_out_slot(Msc *msc, uint32_t length)
 {
     uint32_t position = msc->ring_in % ring_capacity(msc);
     bool whole = msc->streaming && msc->phase == MSC_PHASE_DATA_OUT && !msc->stream_failed &&
-                 (length & 3u) == 0 && stream_wanted(msc, length) == length;
+                 ((position | length) & 3u) == 0 && stream_wanted(msc, length) == length;
     bool fits = ring_room(msc) >= length && ring_capacity(msc) - position >= length;
     return whole && fits ? batch_area(msc) + position : NULL;
 }

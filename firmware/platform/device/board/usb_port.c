@@ -536,16 +536,23 @@ static bool receive_blocked(const UsbPort *port)
     return storage_packet(port, status) && msc_out_blocked(port->msc, count);
 }
 
+static void write_packet(const UsbPort *port, uint32_t count)
+{
+    const uint32_t *words = msc_in_data(port->msc);
+    uint32_t first = count < HALF_PACKET_WORDS ? count : HALF_PACKET_WORDS;
+    fifo_words_write(USB_BASE + fifo(BULK_ENDPOINT), words, first);
+    if (count > first) {
+        msc_pump(port->msc);
+        fifo_words_write(USB_BASE + fifo(BULK_ENDPOINT), words + first, count - first);
+    }
+}
+
 static void receive_storage(UsbPort *port, uint32_t count)
 {
     uint8_t *slot = msc_out_slot(port->msc, count);
     uint32_t capacity = slot != NULL ? count : sizeof port->out_packet;
     uint8_t *bytes = slot != NULL ? slot : (uint8_t *)port->out_packet;
-    if (slot != NULL) {
-        fifo_words_read((uint32_t *)(void *)slot, USB_BASE + fifo(0), count / 4);
-    } else {
-        read_fifo((uint32_t *)(void *)bytes, capacity / 4, count);
-    }
+    read_fifo((uint32_t *)(void *)bytes, capacity / 4, count);
     if ((read_register(GINTSTS) & GINT_RX_LEVEL) != 0) {
         uint32_t next = read_register(GRXSTSR);
         uint32_t type = (next >> RX_STATUS_TYPE_SHIFT) & RX_STATUS_TYPE_MASK;
@@ -679,7 +686,7 @@ static void stream_in(UsbPort *port)
     if (length == 0 || tx_space(port, BULK_ENDPOINT) < words) {
         return;
     }
-    fifo_words_write(USB_BASE + fifo(BULK_ENDPOINT), msc_in_data(port->msc), words);
+    write_packet(port, words);
     msc_in_sent(port->msc, length);
     port->in_left = (uint16_t)(port->in_left - length);
 }
