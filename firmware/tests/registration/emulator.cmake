@@ -233,7 +233,7 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
         fosi_neo_controls 100 900
         test_double_clicking_center_goes_back_one_level
-        test_the_wheel_scrubs_now_playing_with_or_without_center
+        test_the_wheel_scrubs_now_playing_and_rests_while_center_is_held
         test_holding_a_side_key_skips_once_and_a_tap_does_not
         test_song_actions_skip_to_the_next_track
         test_a_button_lights_the_dark_screen_and_the_wheel_does_not

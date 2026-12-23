@@ -4,7 +4,8 @@ import make_image
 
 from . import direct
 from .core1 import (
-    COMMAND_EQ_PIPE, COMMAND_QOA_STREAM, COMMAND_STREAM, COMMAND_USB_EQ, CORE1_USB_EQ,
+    COMMAND_EQ_PIPE, COMMAND_QOA_STREAM, COMMAND_STREAM, COMMAND_USB_EQ, CORE1_EQ_PIPE,
+    CORE1_NO_REPLY, CORE1_REPLY_US, CORE1_USB_EQ,
 )
 
 from unicorn import UC_HOOK_MEM_WRITE
@@ -119,6 +120,9 @@ class AudioPath:
         machine.stub_symbol("core1_warm_reset", self.stop_core1)
         machine.stub_symbol("core1_run", self.start_core1)
         machine.stub_symbol("core1_stop", self.stop_core1)
+        if "core1_release" in machine.symbols:
+            machine.stub_symbol("core1_release", self.release_core1)
+            machine.stub_symbol("core1_reply", self.reply_core1)
         machine.hook_symbol("dac_set_muted", self.note_mute)
         machine.hook_symbol("hal_audio_play", self.note_play)
         machine.hook_symbol("audio_engine_pump", self.sample_level)
@@ -140,6 +144,15 @@ class AudioPath:
             return 0
         program = CORE1_USB_EQ if command == COMMAND_USB_EQ else self.requested_program
         return 0 if self.core1 is not None and self.core1.start(program, command) else 1
+
+    def release_core1(self, machine):
+        self.requested_program = CORE1_EQ_PIPE
+        self.core1_result = self.start_core1(machine)
+        self.core1_replies_us = machine.microseconds() + CORE1_REPLY_US
+
+    def reply_core1(self, machine):
+        replied = machine.microseconds() >= self.core1_replies_us
+        return self.core1_result if replied and self.core1_result == 0 else CORE1_NO_REPLY
 
     def stop_core1(self, machine):
         if self.core1 is not None:

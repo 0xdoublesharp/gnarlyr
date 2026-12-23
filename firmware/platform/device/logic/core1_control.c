@@ -198,12 +198,12 @@ Core1Result core1_load(const Core1Bus *bus, const uint8_t *image, uint32_t lengt
     return CORE1_OK;
 }
 
-void core1_release(const Core1Bus *bus)
+CORE_SEAM void core1_release(const Core1Bus *bus)
 {
     bus->write(bus->context, CRU_RESETS_30, CORE1_RUN);
 }
 
-Core1Result core1_reply(const Core1Bus *bus)
+CORE_SEAM Core1Result core1_reply(const Core1Bus *bus)
 {
     if ((bus->read(bus->context, MAILBOX_B2A_STATUS) & MAILBOX_CHANNEL_0) == 0) {
         return CORE1_NO_REPLY;
