@@ -151,12 +151,24 @@ static void tint_label(TapeLook *look, const ThemeColors *album)
     }
 }
 
+static void tint_shell(TapeLook *look)
+{
+    const TapeLook *dark = &LOOKS[TAPE_CHROME];
+    look->shell_top = dark->shell_top;
+    look->shell = dark->shell;
+    look->groove = dark->groove;
+    look->lip = dark->lip;
+    look->text = dark->text;
+    look->track = dark->track;
+}
+
 const TapeLook *tape_look_tinted(const TapeLook *stock, const ThemeColors *album)
 {
     if (!tint_known(stock, album)) {
         tint = (TapeTint){stock, {album->background, album->text, album->accent}, *stock};
+        tint_shell(&tint.look);
         tint.look.dot = album->accent;
-        tint.look.fill = color_readable(album->accent, color_luminance(stock->track));
+        tint.look.fill = color_readable(album->accent, color_luminance(tint.look.track));
         tint_label(&tint.look, album);
     }
     return &tint.look;
