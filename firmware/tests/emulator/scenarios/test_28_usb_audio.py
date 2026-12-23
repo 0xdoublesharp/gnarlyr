@@ -30,7 +30,6 @@ KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 KEY_BACK = 500
-OVERVIEW_COLUMN_X = 280
 OVERVIEW_ROWS_MIN_Y = 40
 MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
@@ -408,6 +407,14 @@ class PlayerImageTest(PlayerImageHarness):
             bands.append(tuple(struct.unpack("<i", struct.pack("<I", machine.reg(register)))[0]
                                for register in registers))
 
+        self.meter_faces = ()
+
+        def read_faces():
+            tick = machine.reg(UC_ARM_REG_R1)
+            plan, = struct.unpack("<I", machine.read_memory(tick, 4))
+            self.meter_faces = tuple(struct.iter_unpack("<4i", machine.read_memory(plan, 32)))
+
+        machine.hook_symbol("usb_dac_motion_step", read_faces)
         machine.hook_symbol("usb_poll", record_poll)
         machine.hook_symbol("app_render_area", record_band)
         return bands
@@ -421,14 +428,15 @@ class PlayerImageTest(PlayerImageHarness):
         machine.run(until_ms=machine.milliseconds() + 100)
         bands.clear()
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
-        column = OVERVIEW_COLUMN_X if self.board.display_width == 480 else 180
-        meter = [band for band in bands if band[0] >= column]
-        rows = [band for band in bands if band[0] < column]
-        self.assertGreater(len(meter), 0)
-        widest = max(band[2] for band in meter)
+        self.assertEqual(len(self.meter_faces), 2)
+        self.assertTrue(bands)
+        for x, y, width, height in bands:
+            self.assertTrue(any(left <= x and top <= y and x + width <= left + w and
+                                y + height <= top + h for left, top, w, h in self.meter_faces),
+                            ((x, y, width, height), self.meter_faces))
+        widest = max(band[2] for band in bands)
         self.assertLessEqual(widest, MAX_METER_BAND_WIDTH)
-        self.assertEqual(rows, [])
-        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(meter)} bands")
+        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(bands)} bands")
 
     def assert_player_volume_redraw(self, machine, bands):
         redraw = self.watch_volume_redraw(machine, "hal_audio_set_volume", bands)
