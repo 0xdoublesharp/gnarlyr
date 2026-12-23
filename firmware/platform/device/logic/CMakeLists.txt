@@ -211,6 +211,11 @@ add_library(echo_device_logic STATIC
     usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_eq_design.c
+    usb_eq_engine.c
+    usb_eq_filter.c
+    usb_eq_kernel.c
+    usb_eq_link.c
     usb_preview.c
     usb_fallback.c
     usb_forced.c
@@ -329,6 +334,7 @@ if(CMAKE_CROSSCOMPILING)
         usb_audio.c
         usb_audio_descriptors.c
         usb_audio_hid.c
+        usb_eq_link.c
         usb_fallback.c
         usb_fifo.c
         usb_forced.c
@@ -338,6 +344,7 @@ if(CMAKE_CROSSCOMPILING)
         wav_source.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
+    set_source_files_properties(usb_eq_kernel.c PROPERTIES COMPILE_OPTIONS "-O2;-fno-schedule-insns")
     set_source_files_properties(${ECHO_DEVICE_LOGIC_LTO_SOURCES}
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
     )

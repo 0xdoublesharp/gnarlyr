@@ -3,6 +3,7 @@
 
 #include "board.h"
 #include "core/bytes.h"
+#include "core/deadline.h"
 #include "core/seam.h"
 #include "device/core1_control.h"
 #include "device/image_crc.h"
@@ -52,7 +53,10 @@ static void bus_write(void *context, uint32_t address, uint32_t value)
 static void bus_delay_ms(void *context, uint32_t milliseconds)
 {
     (void)context;
-    board_delay_ms(milliseconds);
+    uint32_t start = hal_clock_milliseconds();
+    do {
+        (void)board_audio_stream_service();
+    } while (!deadline_elapsed(hal_clock_milliseconds(), start, milliseconds));
 }
 
 static uint32_t bus_now_ms(void *context)
@@ -100,17 +104,21 @@ static bool copy_program_sectors(uint32_t first_sector, uint32_t size, uint32_t 
     return crc == expected_crc;
 }
 
-static uint32_t program_offset(Core1Program program)
-{
-    static const uint32_t OFFSETS[] = {
-        [CORE1_PROGRAM_FLAC] = FLAC_PROGRAM_OFFSET, [CORE1_PROGRAM_MP3] = MP3_PROGRAM_OFFSET,
-        [CORE1_PROGRAM_M4A] = M4A_PROGRAM_OFFSET,   [CORE1_PROGRAM_VORBIS] = VORBIS_PROGRAM_OFFSET,
-        [CORE1_PROGRAM_OPUS] = OPUS_PROGRAM_OFFSET, [CORE1_PROGRAM_DSD] = DSD_PROGRAM_OFFSET,
-        [CORE1_PROGRAM_APE] = APE_PROGRAM_OFFSET,   [CORE1_PROGRAM_WMA] = WMA_PROGRAM_OFFSET,
-        [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET,
-    };
-    return OFFSETS[program];
-}
+static const uint16_t PROGRAM_SECTORS[] = {
+    [CORE1_PROGRAM_FLAC] = FLAC_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_MP3] = MP3_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_M4A] = M4A_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_VORBIS] = VORBIS_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_OPUS] = OPUS_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_DSD] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_APE] = APE_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_WMA] = WMA_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_QOA] = FLAC_PROGRAM_OFFSET / SECTOR_BYTES,
+    [CORE1_PROGRAM_USB_EQ] = DSD_PROGRAM_OFFSET / SECTOR_BYTES,
+};
+_Static_assert(CORE1_COMMAND_USB_EQ - CORE1_COMMAND_QOA_STREAM ==
+                   CORE1_PROGRAM_USB_EQ - CORE1_PROGRAM_QOA,
+               "the programs that share an image follow their commands");
 
 static Core1Result place_program_copy(uint32_t slot, uint32_t sector)
 {
@@ -141,7 +149,7 @@ static Core1Result place_program(Core1Program program)
     if (hal_system_restart_pending() || !emmc_start(&info)) {
         return CORE1_NO_REPLY;
     }
-    uint32_t sector = program_offset(program) / SECTOR_BYTES;
+    uint32_t sector = PROGRAM_SECTORS[program];
     Core1Result result = place_program_copy(emmc_readable_slot(&info.layout, false), sector);
     return result == CORE1_OK ? result
                               : place_program_copy(emmc_readable_slot(&info.layout, true), sector);
@@ -151,8 +159,9 @@ static Core1Result start_loaded_program(Core1Program program)
 {
     Core1Result result = place_program(program);
     if (result == CORE1_OK) {
-        uint32_t command =
-            program == CORE1_PROGRAM_QOA ? CORE1_COMMAND_QOA_STREAM : CORE1_COMMAND_STREAM;
+        uint32_t command = program < CORE1_PROGRAM_QOA
+                               ? CORE1_COMMAND_STREAM
+                               : CORE1_COMMAND_QOA_STREAM + program - CORE1_PROGRAM_QOA;
         register_write(CORE1_SHARED_COMMAND, command);
         register_write(CORE1_SHARED_ACCEL_CLASSES, accel_classes);
         result = core1_run(&BUS, REPLY_TIMEOUT_MS);

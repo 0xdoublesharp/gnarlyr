@@ -16,6 +16,10 @@
 #define CORE1_DIVIDER_WRITE 0x70000000u
 #define CORE1_DIVIDER_SHIFT 12
 
+#ifndef CORE1_TICK_HANDLER
+#define CORE1_TICK_HANDLER core1_tick
+#endif
+
 typedef void (*Handler)(void);
 
 static volatile uint32_t elapsed_units;
@@ -33,6 +37,7 @@ void core1_reset(void);
 void core1_default_handler(void);
 void core1_main(void);
 void core1_tick(void);
+void CORE1_TICK_HANDLER(void);
 
 __attribute__((section(".core1_vectors"), used)) static const Handler CORE1_VECTORS[16] = {
     (Handler)CORE1_STACK_TOP,
@@ -50,7 +55,7 @@ __attribute__((section(".core1_vectors"), used)) static const Handler CORE1_VECT
     core1_default_handler,
     0,
     core1_default_handler,
-    core1_tick,
+    CORE1_TICK_HANDLER,
 };
 
 void core1_default_handler(void)

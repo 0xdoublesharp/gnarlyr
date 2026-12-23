@@ -5,15 +5,29 @@
 #include "device/dsd_stream.h"
 #include "idle.h"
 #include "registers.h"
+#include "usb_eq.h"
 
 void core1_main(void);
+void core1_tick(void);
+void core1_dsd_tick(void);
 
 static Core1Dsd dsd;
 static Core1Stream stream;
 
+void core1_dsd_tick(void)
+{
+    if (!core1_usb_eq_tick()) {
+        core1_tick();
+    }
+}
+
 void core1_main(void)
 {
-    if (!core1_ready_for_stream()) {
+    bool streaming = core1_ready_for_stream();
+    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_USB_EQ) {
+        core1_run_usb_eq();
+    }
+    if (!streaming) {
         return;
     }
     StreamRegion region = core1_region();

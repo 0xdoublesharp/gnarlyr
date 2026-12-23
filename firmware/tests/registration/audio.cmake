@@ -2,6 +2,13 @@ echo_add_unit_test(NAME test_equalizer
     SOURCES device/test_equalizer.c
     LIBRARIES echo_device_logic echo_settings
 )
+echo_add_unit_test(NAME test_usb_eq
+    SOURCES device/test_usb_eq.c
+    LIBRARIES echo_device_logic echo_settings
+)
+if(UNIX)
+    target_link_libraries(test_usb_eq PRIVATE m)
+endif()
 echo_add_unit_test(NAME test_audio_resample
     SOURCES device/test_audio_resample.c
     LIBRARIES echo_device_logic

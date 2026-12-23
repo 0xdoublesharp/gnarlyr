@@ -142,11 +142,16 @@ echo_add_core1_codec(opus
     OUTPUT_VAR ECHO_CORE1_OPUS_BINARY
 )
 echo_add_core1_codec(dsd
-    SOURCES core1/dsd_main.c
+    SOURCES core1/dsd_main.c core1/usb_eq_main.c
+        logic/equalizer_design.c
+        ${PROJECT_SOURCE_DIR}/src/core/parametric.c
+        ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
+        ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c
     LINKER_SCRIPT core1_dsd.ld
     LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_DSD_BINARY
 )
+target_compile_definitions(echo_core1_dsd PRIVATE CORE1_TICK_HANDLER=core1_dsd_tick)
 echo_add_core1_codec(ape
     SOURCES core1/ape_main.c
     LINKER_SCRIPT core1_ape.ld

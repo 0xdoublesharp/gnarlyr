@@ -9,7 +9,6 @@ BOARD = Path("platform/device/board")
 ALLOWLIST = {
     (BOARD / "audio.c", "board_audio_vorbis_wait"): "Decoder prefill pumps its own source",
     (BOARD / "clock_switch.c", "run_from_pll"): "PLL divider settle during clock switching",
-    (BOARD / "core1.c", "bus_delay_ms"): "Core 1 power, reset, and clock sequencing",
     (BOARD / "debug_rtc.c", "open_bus"): "200 us I2C reset pulse",
     (BOARD / "emmc.c", "emmc_reset_controller"): "10 us eMMC reset pulse",
     (BOARD / "emmc.c", "identify"): "100 us eMMC settle after GO_IDLE",
