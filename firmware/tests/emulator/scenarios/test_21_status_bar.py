@@ -3,7 +3,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, fnv1a, IDENTITY, main, struct
+from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, fnv1a, IDENTITY, main, struct
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -32,7 +32,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs, prepare=prepare)
         rig.press("play")
-        rig.press_many("previous", 7)
+        rig.press_many("previous", MUSIC_ALL_SONGS_ROW)
         rig.press("play")
         rig.press("previous")
         rig.press("play")
