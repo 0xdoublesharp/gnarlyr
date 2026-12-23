@@ -135,11 +135,14 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/library/library_content.c
     src/app/bluetooth_store_read.c
     src/app/card_files.c
+    src/app/card_files_report.c
+    platform/device/board/empty_notice.c
     src/app/library_rescan_support.c
     src/app/library_rescan_text.c
     src/app/language_attach.c
     src/gfx/font_pack_extra.c
     src/app/music_check_boot.c
+    src/app/music_check_file.c
     src/app/music_check_version.c
     src/app/music_walk.c
     src/app/music_walk_start.c
@@ -571,6 +574,10 @@ set(ECHO_SCREEN_MODULE_SOURCES_persist
 )
 set(ECHO_SCREEN_MODULE_SOURCES_ledger
     platform/device/board/ledger_module_entry.c
+    src/app/listening_store_save.c
+    src/app/spoken_store_begin.c
+    src/playback/spoken_chapter.c
+    src/playback/listening_log_open.c
     platform/device/logic/volume_space.c
     src/playback/listening_clear.c
     src/playback/listening_log_write.c

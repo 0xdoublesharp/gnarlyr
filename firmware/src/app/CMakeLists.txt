@@ -56,9 +56,11 @@ add_library(echo_app STATIC
     theme_crypto_sha512.c
     listening_effects.c
     listening_store.c
+    listening_store_save.c
     listening_store_view.c
     listening_clear.c
     card_files.c
+    card_files_report.c
     app_screens.c
     app_screens_home.c
     bluetooth_link.c
@@ -107,6 +109,7 @@ add_library(echo_app STATIC
     library_rescan_support.c
     library_rescan_text.c
     music_check.c
+    music_check_file.c
     music_check_boot.c
     music_check_change.c
     music_check_version.c
@@ -153,6 +156,7 @@ add_library(echo_app STATIC
     headphone_store_edit.c
     headphone_editor.c
     spoken_store.c
+    spoken_store_begin.c
     spoken_store_view.c
     store_copies.c
     start_stores.c

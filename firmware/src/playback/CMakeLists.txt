@@ -24,6 +24,7 @@ add_library(echo_playback STATIC
     session_journal.c
     smart_list.c
     spoken.c
+    spoken_chapter.c
     spoken_shelf.c
     store.c
     store_job.c

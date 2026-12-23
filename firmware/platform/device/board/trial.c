@@ -22,6 +22,7 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/input.h"
+#include "hal/power.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
@@ -280,10 +281,21 @@ CORE_SEAM bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *r
     return false;
 }
 
-CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
+void card_files_report(CardFilesReport files, uint32_t now_ms)
 {
     const TrialBootModuleEntry *entry = boot_module();
-    return entry != NULL ? entry->card_start_scan(created, available, rebuilt) : (CardStartScan){0};
+    if (entry != NULL) {
+        entry->card_files_report(files, now_ms);
+    }
+}
+
+CORE_COLD void board_trial_switch_off_empty(void)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->empty_notice();
+    }
+    hal_power_off(true);
 }
 
 bool language_attach(const char *code, const LanguageSource *custom)

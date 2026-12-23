@@ -67,28 +67,6 @@ static void leave(SpokenStore *store, uint32_t now_ms)
     store->follow.active = false;
 }
 
-static void begin(SpokenStore *store, uint16_t track)
-{
-    LibraryTrack record;
-    char path[PLAYER_PATH_CAPACITY];
-    uint16_t chapter = 0;
-    store->follow = (SpokenFollow){.known = true, .active = false, .track = track};
-    if (!track_path(store->library, track, &record, path) || spoken_kind_of(path) == SPOKEN_NONE) {
-        return;
-    }
-    spoken_chapter_of(store->library, track, &chapter);
-    uint32_t key = spoken_record_key(path, &record);
-    LibraryFolder folder;
-    bool last = key == spoken_track_key(path) ||
-                (library_read_folder(store->library, record.folder, &folder) &&
-                 chapter + 1 >= folder.track_count);
-    store->follow.active = true;
-    store->follow.finishes = record.end_ms == 0 && last;
-    store->follow.duration_ms = record.duration_ms;
-    store->follow.bookmark = (Bookmark){
-        .key = key, .track_key = spoken_part_key(path, record.start_ms), .chapter = chapter};
-}
-
 static void record(SpokenStore *store, PlayerStatus status, uint32_t now_ms, bool flush)
 {
     store->follow.bookmark.position_ms = status.position_ms;
@@ -123,7 +101,7 @@ static CORE_COLD void follow(SpokenStore *store, PlayerStatus status, uint32_t n
     if (!listening(status)) {
         store->follow.known = false;
     } else if (moved) {
-        begin(store, status.track);
+        spoken_store_begin(store, status.track);
         store->last_put_ms = now_ms - SPOKEN_PUT_INTERVAL_MS;
     }
     if (store->follow.active) {

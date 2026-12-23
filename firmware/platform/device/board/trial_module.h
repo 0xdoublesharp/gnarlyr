@@ -25,7 +25,6 @@ struct LibraryExtraPlaylist;
 struct Bookmarks;
 struct BluetoothSaved;
 struct CardFilesReport;
-struct CardStartScan;
 struct LanguageSource;
 
 typedef struct TrialBootModuleEntry {
@@ -50,7 +49,8 @@ typedef struct TrialBootModuleEntry {
     void (*bluetooth_load)(struct BluetoothSaved *saved);
     bool (*card_files_prepare)(size_t *prepare_index, struct CardFilesReport *report, bool charging,
                                bool *finished);
-    struct CardStartScan (*card_start_scan)(bool created, bool available, bool rebuilt);
+    void (*card_files_report)(struct CardFilesReport files, uint32_t now_ms);
+    void (*empty_notice)(void);
     ScanResult (*rescan_prepare)(uint32_t *capacity, HalFile *scratch);
     const char *(*rescan_format)(const RescanOutcome *outcome, bool covers, char *text,
                                  uint32_t capacity);
@@ -74,6 +74,7 @@ void trial_start_script(struct UsbShared *shared);
 
 bool trial_module_install(const TrialInstall *install, bool both);
 bool trial_boot_module_unpowered(void);
+void empty_notice_show(void);
 bool trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
 void trial_boot_module_session_end(struct UsbShared *shared, uint32_t *buffer,
                                    const uint32_t *running);

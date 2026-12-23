@@ -8,14 +8,12 @@
 #include "core/seam.h"
 #include "cru.h"
 #include "debug_probe.h"
-#include "default_theme.h"
 #include "device/battery_gauge.h"
 #include "device/clock_governor.h"
 #include "device/dac_eq.h"
 #include "device/usb_plug.h"
 #include "emmc.h"
 #include "fonts/fonts.h"
-#include "gfx/strip_renderer.h"
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
 #include "hal/clock.h"
@@ -27,8 +25,6 @@
 #include "storage_reset.h"
 #include "trial.h"
 #include "trial_module.h"
-#include "ui/header.h"
-#include "ui/message_screen.h"
 #include "update.h"
 #include "usb.h"
 #include "usb_report.h"
@@ -36,9 +32,6 @@
 
 enum {
     START_CLOCK_MHZ = 96,
-    EMPTY_NOTICE_WIDTH = BOARD_DISPLAY_PORTRAIT ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_WIDTH,
-    EMPTY_NOTICE_HEIGHT = BOARD_DISPLAY_PORTRAIT ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_HEIGHT,
-    EMPTY_NOTICE_MS = 2000,
     DARK_PASS_MS = 10
 };
 
@@ -270,43 +263,6 @@ static void check_usb(void)
     }
 }
 
-static void write_empty_strip(void *context, Rect area, const Color *pixels)
-{
-    (void)context;
-    hal_display_write(area.x, area.y, area.width, area.height, pixels);
-}
-
-static void draw_empty_notice(void *context, Canvas *canvas)
-{
-    const Theme *theme = context;
-    Rect content = theme_content_area(theme);
-    header_draw(canvas, theme, "Battery low");
-    message_draw(canvas, theme, content, "Charge the player to turn it on");
-}
-
-CORE_COLD static void switch_off_when_empty(bool too_low)
-{
-    if (!too_low) {
-        return;
-    }
-    Theme theme;
-    default_theme_notice(&theme);
-#if BOARD_DISPLAY_PORTRAIT
-    default_theme_set_orientation(&theme, ORIENTATION_DEFAULT);
-    hal_display_set_rotation((HalDisplayRotation)ORIENTATION_DEFAULT);
-#endif
-    Color strip[HAL_DISPLAY_WIDTH];
-    StripRenderer renderer = {.strip_pixels = strip,
-                              .area = {0, 0, EMPTY_NOTICE_WIDTH, EMPTY_NOTICE_HEIGHT},
-                              .strip_height = 1,
-                              .background = theme.colors.background};
-    strip_renderer_render(&renderer, (FrameDrawer){.draw = draw_empty_notice, .context = &theme},
-                          (FrameSink){.write = write_empty_strip});
-    board_backlight_full();
-    board_delay_ms(EMPTY_NOTICE_MS);
-    hal_power_off(true);
-}
-
 static void explain_missing_text(void)
 {
     if (i18n_attached()) {
@@ -451,7 +407,9 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_glyphs_start();
     debug_loop_boot(DEBUG_BOOT_GLYPHS);
     board_jack_poll();
-    switch_off_when_empty(switch_off);
+    if (switch_off) {
+        board_trial_switch_off_empty();
+    }
     app_start();
     uint32_t boot_done_clock_mhz = hal_system_clock_mhz();
     hal_system_set_clock_mhz(START_CLOCK_MHZ);

@@ -14,7 +14,7 @@ ALLOWLIST = {
     (BOARD / "emmc.c", "identify"): "100 us eMMC settle after GO_IDLE",
     (BOARD / "emmc.c", "power_controller"): "10 us eMMC pin mux settle",
     (BOARD / "input.c", "board_battery_boot_reading"): "Boot battery ADC conversion",
-    (BOARD / "main.c", "switch_off_when_empty"): "Low battery notice before boot power-off",
+    (BOARD / "empty_notice.c", "empty_notice_show"): "Low battery notice before boot power-off",
     (BOARD / "mmc.c", "mmc_power_cycle"): "10 us power-off and 600 us power-on settle",
     (BOARD / "panel_gpio.c", "init_delay"): "Mini panel reset and ID sampling before display start",
     (BOARD / "panel_vop.c", "bus_delay"): "Panel initialization table at boot",

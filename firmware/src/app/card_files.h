@@ -25,4 +25,5 @@ bool card_files_missing(size_t index);
 void card_files_reserve(CardFilesReport *report, size_t index);
 bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, bool charging,
                              bool *finished);
+void card_files_report(CardFilesReport files, uint32_t now_ms);
 CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt);

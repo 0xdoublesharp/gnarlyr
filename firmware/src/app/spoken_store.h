@@ -48,6 +48,7 @@ typedef struct SpokenRow {
     size_t capacity;
 } SpokenRow;
 
+void spoken_store_begin(SpokenStore *store, uint16_t track);
 void spoken_store_load(SpokenStore *store, const Library *library);
 StoreLoad spoken_store_read(Bookmarks *bookmarks);
 void spoken_store_follow(SpokenStore *store, PlayerStatus status, uint32_t now_ms);

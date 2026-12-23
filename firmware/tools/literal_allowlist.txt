@@ -9,8 +9,8 @@
 # file: "literal".
 
 # Shown before a language pack is loaded, or when none could be loaded.
-platform/device/board/main.c: "Battery low"
-platform/device/board/main.c: "Charge the player to turn it on"
+platform/device/board/empty_notice.c: "Battery low"
+platform/device/board/empty_notice.c: "Charge the player to turn it on"
 platform/device/board/main.c: "Text is missing: reinstall the update"
 
 # The crash screen draws with its own font while nothing else can be trusted.

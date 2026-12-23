@@ -1065,7 +1065,8 @@ static void draw(void *context, Canvas *canvas)
     draw_profile_add(DRAW_PART_TEXT, hal_clock_microseconds() - text_started_us);
 }
 
-Screen *cover_flow_screen_init(CoverFlowScreen *flow, CoverFlowConfig config)
+__attribute__((noinline)) Screen *cover_flow_screen_init(CoverFlowScreen *flow,
+                                                         CoverFlowConfig config)
 {
     bool artist = config.artist_keys != NULL;
     flow->config = config;

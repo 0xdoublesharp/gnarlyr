@@ -21,6 +21,7 @@
 #include "language_source.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -472,12 +473,21 @@ bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, boo
     return false;
 }
 
-CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
+void card_files_report(CardFilesReport files, uint32_t now_ms)
 {
-    (void)created;
-    (void)available;
-    (void)rebuilt;
-    return (CardStartScan){0};
+    (void)files;
+    (void)now_ms;
+}
+
+void empty_notice_show(void)
+{
+}
+
+bool music_walk_start(uint32_t files, bool *unchecked)
+{
+    (void)files;
+    (void)unchecked;
+    return false;
 }
 
 ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
@@ -510,6 +520,9 @@ static void trial_exposes_storage_and_font_operations(void)
     CHECK(TRIAL_BOOT_MODULE_ENTRY.rescan_format == library_rescan_format);
     CHECK(TRIAL_BOOT_MODULE_ENTRY.attach_language == language_attach);
     CHECK(TRIAL_BOOT_MODULE_ENTRY.decode_extra == font_pack_decode_extra);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.card_files_report == card_files_report);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.empty_notice == empty_notice_show);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.music_walk == music_walk_start);
 }
 
 static void boot_retries_a_transient_storage_failure(void)

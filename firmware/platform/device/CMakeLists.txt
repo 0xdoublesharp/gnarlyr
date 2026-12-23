@@ -277,8 +277,8 @@ set(ECHO_OVERLAY_IMPORTS
     hal_file_volume
     drive_path_internal
     hal_file_combined
-    music_check_read_at
-    music_check_put_version
+    MUSIC_CHECK_PATH
+    hal_system_version
     storage_listing
     board_route_volume
     fat_collect_long_name
@@ -533,6 +533,7 @@ set(ECHO_OVERLAY_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/rescan_overla
 add_executable(echo_rescan_overlay
     overlay/rescan_overlay.c
     ${PROJECT_SOURCE_DIR}/src/app/library_rescan_job.c
+    ${PROJECT_SOURCE_DIR}/src/app/music_check_file.c
     ${PROJECT_SOURCE_DIR}/src/app/library_rescan_text.c
     ${PROJECT_SOURCE_DIR}/src/app/hidden_scan.c
     ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
@@ -837,7 +838,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             library_store_open=trial_library_store_open
             bluetooth_store_load=trial_bluetooth_store_load
             card_files_prepare_step=trial_card_files_prepare_step
-            card_files_start_scan=trial_card_files_start_scan
+            card_files_report=trial_card_files_report
             language_attach=trial_language_attach
             library_rescan_prepare=trial_library_rescan_prepare
             library_rescan_format=trial_library_rescan_format
@@ -939,8 +940,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
-            listening_log_append=ledger_listening_log_append
-            listening_log_note=ledger_listening_log_note
+            listening_store_note_boot=ledger_listening_store_note_boot
+            listening_store_save=ledger_listening_store_save
+            listening_log_open=ledger_listening_log_open
+            spoken_store_begin=ledger_spoken_store_begin
             listening_log_clear=ledger_listening_log_clear
             volume_space_free_sectors=ledger_volume_space_free_sectors
         )
