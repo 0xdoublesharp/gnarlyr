@@ -305,7 +305,9 @@ static void build_long_file(void)
         put32(p + 24, 0x04801801);
         put32(p + 32, 0x605);
         put32(p + 46, 0x8a | (payload / 2) << 8);
-        memcpy(p + 60, p, 32);
+        if (i % 2 == 0) {
+            memcpy(p + 60, p, 32);
+        }
         long_starts[i] = at;
         at += 50 + payload;
     }
