@@ -22,6 +22,7 @@ COMMAND_STREAM = 2
 COMMAND_QOA_STREAM = 4
 COMMAND_USB_EQ = 5
 COMMAND_EQ_PIPE = 6
+COMMAND_WAVPACK_STREAM = 9
 CORE1_USB_EQ = 9
 CORE1_EQ_PIPE = 10
 CORE1_NO_REPLY = 2
@@ -32,7 +33,7 @@ RESULT_READY = 0
 RESULT_END = 2
 SLOT_BYTES = 20
 CONTROL_SLOTS = 52
-OFFSETS = {"generation": 0, "channels": 8, "bits": 12, "max_block": 20, "first_sample": 28,
+OFFSETS = {"generation": 0, "rate": 4, "total": 24, "channels": 8, "bits": 12, "max_block": 20, "first_sample": 28,
            "start": 32, "end": 36, "written": 40, "acked": 44, "released": 48,
            "tail_trim": CONTROL_SLOTS + 2 * SLOT_BYTES}
 VIRTUAL_END = 0x7FFFFFFF

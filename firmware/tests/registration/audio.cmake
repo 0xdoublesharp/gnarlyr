@@ -223,3 +223,9 @@ add_test(NAME wma_windows_up_to_date
         --output ${PROJECT_SOURCE_DIR}/third_party/rockbox_wma/port/wma_windows.h
         --style ${PROJECT_SOURCE_DIR}/.clang-format --check
 )
+echo_add_unit_test(NAME test_wavpack_decode
+    SOURCES device/test_wavpack_decode.c device/m4a_fixture_files.c
+    LIBRARIES echo_device_logic
+)
+target_compile_definitions(test_wavpack_decode PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+target_include_directories(test_wavpack_decode PRIVATE device)

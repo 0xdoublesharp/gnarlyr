@@ -403,6 +403,45 @@ class PlayerImageTest(PlayerImageHarness):
                          (control[1], control[2], control[3], control[6], control[7]))
         self.assert_healthy(rig.session)
 
+    def test_wavpack_player_runs_both_arm_cores_and_resumes_at_the_saved_sample(self):
+        from player_emulator.core1_bridge import CORE1_WAVPACK, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R1
+        import echo_sync
+        import library_index
+        volume = Fat32Volume()
+        volume.add_file("A.wv", (PROJECT / "tests/fixtures/wavpack/seek.wv").read_bytes())
+        track = library_index.TrackInfo(path="A.wv", title="A", artist="A", album_artist="A",
+                                        album="A", genre="Rock", year=2000, disc=1, number=1,
+                                        duration_ms=1500)
+        database = library_index.encode_library(library_index.build_library([track]))
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("library.db", database, None, IDENTITY.data_directory)
+        version = IDENTITY.version + "-" + self.build_tag()
+        record = (b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20) +
+                  struct.pack("<I", echo_sync.FOLDER_ORDER_REVISION))
+        volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        bridge = Core1Bridge(rig.audio, {CORE1_WAVPACK: self.elf.with_name("core1_ape.bin").read_bytes()})
+        machine = rig.machine
+        machine.hook_symbol("hal_audio_play", lambda: machine.uc.reg_write(UC_ARM_REG_R1, 1077))
+        rig.open_songs()
+        started = machine.milliseconds()
+        machine.press_key(image_tests.KEY_PLAY, delay_ms=20, hold_ms=KEY_TAP_MS)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: rig.audio.rate == 32000 and rig.audio.running,
+            until_ms=machine.milliseconds() + 3000))
+        self.assertIsNotNone(rig.first_audio_after(started))
+        self.assertEqual([CORE1_WAVPACK], bridge.started)
+        _, dsd = self.module(machine, "dsd")
+        self.assertTrue(dsd.loaded(machine))
+        control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
+        self.assertEqual((8000, 1, 16, 12001, 8192),
+                         (control[1], control[2], control[3], control[6], control[7]))
+        self.assert_healthy(rig.session)
+
     def test_opus_player_seeks_on_the_core1_opus_program_and_pauses_without_restarting(self):
         from player_emulator.core1_bridge import CORE1_OPUS
         from unicorn.arm_const import UC_ARM_REG_R1

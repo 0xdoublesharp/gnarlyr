@@ -45,13 +45,21 @@ static void each_tag_names_its_format(void)
         const char *second;
         uint32_t format;
     } CASES[] = {
-        {"fLaC", 0, "", CORE1_FORMAT_FLAC},          {"DSD ", 0, "", CORE1_FORMAT_DSD},
-        {"FRM8", 0, "", CORE1_FORMAT_DSD},           {"\x30\x26\xB2\x75", 0, "", CORE1_FORMAT_WMA},
-        {"MAC ", 0, "", CORE1_FORMAT_APE},           {"qoaf", 0, "", CORE1_FORMAT_QOA},
-        {"RIFF", 8, "WAVE", AUDIO_SNIFF_WAV},        {"RIFF", 8, "AVI ", AUDIO_SNIFF_UNKNOWN},
-        {"FORM", 8, "AIFF", AUDIO_SNIFF_WAV},        {"FORM", 8, "AIFC", AUDIO_SNIFF_WAV},
-        {"OggS", 28, "Opus", CORE1_FORMAT_OPUS},     {"OggS", 28, "\x01vor", CORE1_FORMAT_VORBIS},
-        {"\0\0\0\x20", 4, "ftyp", CORE1_FORMAT_M4A}, {"\xFF\xFB\x90", 0, "", CORE1_FORMAT_MP3},
+        {"fLaC", 0, "", CORE1_FORMAT_FLAC},
+        {"DSD ", 0, "", CORE1_FORMAT_DSD},
+        {"FRM8", 0, "", CORE1_FORMAT_DSD},
+        {"\x30\x26\xB2\x75", 0, "", CORE1_FORMAT_WMA},
+        {"wvpk", 0, "", CORE1_FORMAT_WAVPACK},
+        {"MAC ", 0, "", CORE1_FORMAT_APE},
+        {"qoaf", 0, "", CORE1_FORMAT_QOA},
+        {"RIFF", 8, "WAVE", AUDIO_SNIFF_WAV},
+        {"RIFF", 8, "AVI ", AUDIO_SNIFF_UNKNOWN},
+        {"FORM", 8, "AIFF", AUDIO_SNIFF_WAV},
+        {"FORM", 8, "AIFC", AUDIO_SNIFF_WAV},
+        {"OggS", 28, "Opus", CORE1_FORMAT_OPUS},
+        {"OggS", 28, "\x01vor", CORE1_FORMAT_VORBIS},
+        {"\0\0\0\x20", 4, "ftyp", CORE1_FORMAT_M4A},
+        {"\xFF\xFB\x90", 0, "", CORE1_FORMAT_MP3},
     };
     for (size_t index = 0; index < sizeof CASES / sizeof CASES[0]; index++) {
         start();
@@ -69,6 +77,15 @@ static void a_tag_in_front_is_skipped(void)
     CHECK_EQUAL(CORE1_FORMAT_MP3, sniffed(FILE_BYTES));
     put(50, "fLaC");
     CHECK_EQUAL(CORE1_FORMAT_FLAC, sniffed(FILE_BYTES));
+    put(50, "wvpk");
+    CHECK_EQUAL(CORE1_FORMAT_WAVPACK, sniffed(FILE_BYTES));
+    put(50, "APETAGEX");
+    file[58] = 0xd0;
+    file[59] = 7;
+    file[62] = 32;
+    file[73] = 0x20;
+    put(114, "wvpk");
+    CHECK_EQUAL(CORE1_FORMAT_WAVPACK, sniffed(FILE_BYTES));
     put(50, "MAC ");
     CHECK_EQUAL(CORE1_FORMAT_APE, sniffed(FILE_BYTES));
 }

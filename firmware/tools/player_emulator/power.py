@@ -6,7 +6,7 @@ from unicorn import UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_W
 from . import direct
 from .core1 import CONTROL, RING, SAMPLES, SHARED_PLL_MHZ, Core1
 from .core1_bridge import (
-    CONTROL_BYTES, CORE1_QOA, RING_BYTES, SAMPLE_BYTES, input_bytes, large_block_bytes,
+    CONTROL_BYTES, CORE1_QOA, CORE1_WAVPACK, RING_BYTES, SAMPLE_BYTES, input_bytes, large_block_bytes,
 )
 from .machine import load_symbols
 
@@ -48,7 +48,8 @@ VOP_GATE_BIT = 0x7F % 16
 
 
 PROGRAMS = {0: "core1", 1: "core1_mp3", 2: "core1_m4a", 3: "core1_vorbis", 4: "core1_opus",
-            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1", 9: "core1_dsd"}
+            5: "core1_dsd", 6: "core1_ape", 7: "core1_wma", CORE1_QOA: "core1", 9: "core1_dsd",
+            CORE1_WAVPACK: "core1_ape"}
 SYSTICK_CTRL = 0xE000E010
 SYSTICK_RELOAD = 0xE000E014
 SYSTICK_CURRENT = 0xE000E018

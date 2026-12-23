@@ -1,0 +1,288 @@
+#include "check.h"
+#include "core/bytes.h"
+#include "device/audio_source.h"
+#include "device/core1_wavpack.h"
+#include "m4a_fixture_files.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static Core1Wavpack state;
+static StreamControl control;
+static int32_t pcm[STREAM_SLOTS][FLAC_MAX_CHANNELS][FLAC_MAX_BLOCK];
+static uint8_t ring[WAVPACK_RING];
+static Core1Stream stream;
+static Core1Source source;
+static FlacDecoder unused;
+static M4aFile file, hybrid;
+static bool closed, identical, silent, shifted;
+
+static bool open_file(void *context, const char *path, FlacInput *input)
+{
+    (void)context;
+    (void)path;
+    closed = false;
+    *input = m4a_file_input(&file);
+    return true;
+}
+
+static void close_file(void *context)
+{
+    (void)context;
+    closed = true;
+}
+
+static AudioSource setup(void)
+{
+    memset(&control, 0, sizeof control);
+    StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
+    core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
+                      1024);
+    source.clock_mhz = 200;
+    core1_stream_init(&stream, region, core1_wavpack_decoder(&state, region));
+    return core1_source_interface(&source, CORE1_FORMAT_WAVPACK);
+}
+
+static int32_t reference(uint32_t i, unsigned ch, unsigned bits)
+{
+    if (hybrid.size) {
+        return (int16_t)bytes_le16(hybrid.bytes + i * 4 + ch * 2);
+    }
+    if (silent) {
+        return 0;
+    }
+    unsigned step = ch && !identical ? 47 : 31;
+    if (bits == 8) {
+        return (int32_t)(i * step % 256) - 128;
+    }
+    int32_t v = (int32_t)(i * step % 30001) - 15000;
+    return shifted ? v & ~15 : v * (bits == 24 ? 257 : 1);
+}
+
+static void compare(AudioFrame frame, unsigned first)
+{
+    CHECK_EQUAL(first, frame.first_sample);
+    for (unsigned i = 0; i < frame.samples; i++) {
+        CHECK_EQUAL(reference(first + i, 0, frame.bits), frame.left[i]);
+        if (source.channels == 2) {
+            CHECK_EQUAL(reference(first + i, 1, frame.bits), frame.right[i]);
+        }
+    }
+}
+
+static AudioFrameResult pump(AudioSource audio, uint32_t *first, bool check)
+{
+    for (unsigned i = 0; i < 10000; i++) {
+        (void)core1_stream_step(&stream);
+        AudioFrame frame;
+        AudioFrameResult result = audio.next(audio.context, &frame);
+        if (result == AUDIO_FRAME_ERROR || result == AUDIO_FRAME_END) {
+            return result;
+        }
+        if (result == AUDIO_FRAME_READY) {
+            if (check) {
+                compare(frame, *first);
+            }
+            *first += frame.samples;
+            audio.release(audio.context);
+        }
+    }
+    return AUDIO_FRAME_WAIT;
+}
+
+static void play(AudioSource audio, uint32_t start)
+{
+    AudioTrackInfo track;
+    CHECK(audio.open(audio.context, "test.wv", start, &track));
+    CHECK_EQUAL(AUDIO_CODEC_WAVPACK, track.codec);
+    uint32_t first = start * track.stream.sample_rate / 1000;
+    CHECK_EQUAL(AUDIO_FRAME_END, pump(audio, &first, true));
+    CHECK_EQUAL(track.stream.total_samples, first);
+    audio.close(audio.context);
+    CHECK(closed);
+}
+
+static void lossless_modes_and_uncorrected_hybrid_match_reference_pcm(void)
+{
+    static const char *const NAMES[] = {"fast",    "normal", "ffmpeg",  "custom",
+                                        "mono192", "shift",  "high",    "veryhigh",
+                                        "extra",   "false",  "silence", "hybrid"};
+    for (unsigned i = 0; i < sizeof NAMES / sizeof NAMES[0]; i++) {
+        char path[64];
+        (void)snprintf(path, sizeof path, "wavpack/%s.wv", NAMES[i]);
+        file = m4a_file_load(path);
+        CHECK(file.size);
+        shifted = !strcmp(NAMES[i], "shift");
+        identical = !strcmp(NAMES[i], "false");
+        silent = !strcmp(NAMES[i], "silence");
+        if (!strcmp(NAMES[i], "hybrid")) {
+            hybrid = m4a_file_load("wavpack/hybrid.raw");
+        }
+        play(setup(), 0);
+        m4a_file_free(&file);
+    }
+    m4a_file_free(&hybrid);
+    hybrid = (M4aFile){0};
+}
+
+static void seeks_and_unknown_lengths_preserve_the_last_sample(void)
+{
+    file = m4a_file_load("wavpack/seek.wv");
+    CHECK(file.size > 32);
+    AudioSource audio = setup();
+    play(audio, 1077);
+    play(audio, 0);
+    m4a_file_free(&file);
+    file = m4a_file_load("wavpack/stream.wv");
+    CHECK(file.size > 32);
+    CHECK_EQUAL(UINT32_MAX, bytes_le32(file.bytes + 12));
+    play(audio, 0);
+    play(audio, 13);
+    file.size--;
+    WavpackTrack track;
+    CHECK(!wavpack_probe(m4a_file_input(&file), 0, &track));
+    m4a_file_free(&file);
+}
+
+static void stacked_tags_preserve_the_seek_origin(void)
+{
+    M4aFile base = m4a_file_load("wavpack/seek.wv");
+    CHECK(base.size > 32);
+    uint8_t tags[74] = {'I', 'D', '3', 4,   [10] = 'A', 'P', 'E',       'T',
+                        'A', 'G', 'E', 'X', 0xd0,       7,   [22] = 32, [33] = 0x20};
+    file.size = base.size + (uint32_t)sizeof tags;
+    file.bytes = malloc(file.size);
+    CHECK(file.bytes);
+    memcpy(file.bytes, tags, sizeof tags);
+    memcpy(file.bytes + sizeof tags, base.bytes, base.size);
+    CHECK_EQUAL(CORE1_FORMAT_WAVPACK, audio_sniff(m4a_file_input(&file)));
+    play(setup(), 1077);
+    m4a_file_free(&base);
+    m4a_file_free(&file);
+}
+
+static void invalid_formats_close_before_publishing(void)
+{
+    file = m4a_file_load("wavpack/high.wv");
+    CHECK(file.size > 32);
+    AudioSource audio = setup();
+    AudioTrackInfo track;
+    source.clock_mhz = 100;
+    CHECK(!audio.open(audio.context, "test.wv", 0, &track));
+    source.clock_mhz = 200;
+    file.bytes[24] |= 128;
+    CHECK(!audio.open(audio.context, "test.wv", 0, &track));
+    file.bytes[24] &= 127;
+    file.bytes[27] |= 128;
+    CHECK(!audio.open(audio.context, "test.wv", 0, &track));
+    file.bytes[27] &= 127;
+    file.bytes[25] &= 239;
+    CHECK(!audio.open(audio.context, "test.wv", 0, &track));
+    CHECK(source.unsupported && closed && !control.generation);
+    m4a_file_free(&file);
+}
+
+static void truncated_blocks_and_crc_damage_fail(void)
+{
+    file = m4a_file_load("wavpack/normal.wv");
+    CHECK(file.size > 32);
+    AudioSource audio = setup();
+    AudioTrackInfo track;
+    file.size--;
+    CHECK(!audio.open(audio.context, "test.wv", 0, &track));
+    file.size++;
+    file.bytes[28] ^= 1;
+    CHECK(audio.open(audio.context, "test.wv", 0, &track));
+    uint32_t first = 0;
+    CHECK_EQUAL(AUDIO_FRAME_ERROR, pump(audio, &first, false));
+    audio.close(audio.context);
+    m4a_file_free(&file);
+}
+
+static void bad_checksums_terms_and_subblock_sizes_fail_safely(void)
+{
+    file = m4a_file_load("wavpack/normal.wv");
+    CHECK(file.size > 100);
+    AudioSource audio = setup();
+    AudioTrackInfo track;
+    unsigned positions[] = {file.size - 1, 86, 87, 33, 25};
+    for (unsigned i = 0; i < sizeof positions / sizeof positions[0]; i++) {
+        uint8_t *byte = file.bytes + positions[i];
+        uint8_t saved = *byte;
+        *byte = 255;
+        if (audio.open(audio.context, "test.wv", 0, &track)) {
+            uint32_t first = 0;
+            CHECK_EQUAL(AUDIO_FRAME_ERROR, pump(audio, &first, false));
+            audio.close(audio.context);
+        }
+        *byte = saved;
+    }
+    m4a_file_free(&file);
+}
+
+static void clocks_follow_rate_channels_and_the_number_of_terms(void)
+{
+    WavpackHeader h = {.channels = 2, .rate = 44100};
+    CHECK_EQUAL(100, wavpack_clock(&h, 16));
+    h.rate = 96000;
+    CHECK_EQUAL(200, wavpack_clock(&h, 10));
+    CHECK_EQUAL(200, wavpack_clock(&h, 16));
+    h.rate = 192000;
+    CHECK_EQUAL(0, wavpack_clock(&h, 10));
+    CHECK_EQUAL(200, wavpack_clock(&h, 2));
+    h.channels = 1;
+    CHECK_EQUAL(200, wavpack_clock(&h, 16));
+    CHECK_EQUAL(0, wavpack_clock(&h, 17));
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    for (unsigned i = 0; i < 4; i++) {
+        p[i] = (uint8_t)(v >> (8 * i));
+    }
+}
+
+static uint32_t silence_crc(uint32_t frames)
+{
+    uint32_t crc = UINT32_MAX;
+    for (uint32_t i = 0; i < frames; i++) {
+        crc *= 9;
+    }
+    return crc;
+}
+
+static void one_audio_block_larger_than_the_ring_keeps_streaming(void)
+{
+    uint32_t frames = 131072;
+    file.size = 50 + frames / 2;
+    file.bytes = calloc(file.size, 1);
+    CHECK(file.bytes);
+    memcpy(file.bytes, "wvpk", 4);
+    put32(file.bytes + 4, file.size - 8);
+    put32(file.bytes + 8, 0x410);
+    put32(file.bytes + 12, frames);
+    put32(file.bytes + 20, frames);
+    put32(file.bytes + 24, 0x04801801);
+    put32(file.bytes + 28, silence_crc(frames));
+    put32(file.bytes + 32, 0x605);
+    put32(file.bytes + 46, 0x80008a);
+    silent = true;
+    play(setup(), 0);
+    silent = false;
+    m4a_file_free(&file);
+}
+
+int main(void)
+{
+    static const TestCase cases[] = {
+        TEST_CASE(one_audio_block_larger_than_the_ring_keeps_streaming),
+        TEST_CASE(lossless_modes_and_uncorrected_hybrid_match_reference_pcm),
+        TEST_CASE(seeks_and_unknown_lengths_preserve_the_last_sample),
+        TEST_CASE(stacked_tags_preserve_the_seek_origin),
+        TEST_CASE(invalid_formats_close_before_publishing),
+        TEST_CASE(bad_checksums_terms_and_subblock_sizes_fail_safely),
+        TEST_CASE(clocks_follow_rate_channels_and_the_number_of_terms),
+        TEST_CASE(truncated_blocks_and_crc_damage_fail),
+    };
+    return test_run_all(cases, TEST_CASE_COUNT(cases));
+}

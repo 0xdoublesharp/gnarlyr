@@ -153,9 +153,27 @@ static void queued_ogg_decoders_keep_separate_codec_state(void)
     sim_decoder_close(&opus);
 }
 
+static void wavpack_seeks_to_the_exact_sample_and_stops_at_the_end(void)
+{
+    SimDecoder decoder;
+    CHECK(sim_decoder_open(&decoder, ECHO_FIXTURE_DIR "/wavpack/seek.wv"));
+    CHECK_EQUAL(HAL_AUDIO_CODEC_WAVPACK, sim_decoder_format(&decoder).codec);
+    CHECK(sim_decoder_seek(&decoder, 11975));
+    float pcm[64];
+    CHECK_EQUAL(26, sim_decoder_read_stereo(&decoder, pcm, 32));
+    for (int i = 0; i < 26; i++) {
+        CHECK_EQUAL((11975 + i) * 31 % 30001 - 15000, (int)(pcm[2 * i] * 32768));
+        CHECK(pcm[2 * i] == pcm[2 * i + 1]);
+    }
+    CHECK_EQUAL(0, sim_decoder_read_stereo(&decoder, pcm, 32));
+    CHECK(!sim_decoder_seek(&decoder, 12002));
+    sim_decoder_close(&decoder);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(wavpack_seeks_to_the_exact_sample_and_stops_at_the_end),
         TEST_CASE(queued_ogg_decoders_keep_separate_codec_state),
         TEST_CASE(ogg_opus_uses_the_firmware_decoder_for_gain_trim_and_seek),
         TEST_CASE(ogg_vorbis_decodes_seeks_and_duplicates_mono_through_the_simulator),
