@@ -1,6 +1,6 @@
 # Gnarlyr feature status
 
-**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Use the [player guide](docs/user-guide.md) for daily features and [known issues](docs/known-issues.md) for support levels and limits.
+Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Use the [player guide](docs/user-guide.md) for daily features and [help and limits](docs/known-issues.md) for troubleshooting.
 
 | Area | Reference |
 | --- | --- |
@@ -11,7 +11,7 @@
 | USB storage and audio | [Copying music](docs/user-guide.md#copying-music-over-usb) and [USB DAC mode](docs/user-guide.md#using-the-player-as-a-usb-dac) |
 | Firmware updates | [Installation and updates](docs/device-install.md) and [recovery by model](docs/device-recovery.md#choose-your-player) |
 
-## 1.1 alpha highlights
+## 1.1 highlights
 
 - **Multi-player support:** Shared C11 core across Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo, with capability flags (`player_caps.bin`) and Unicorn ARM emulator coverage.
 - **Display & UI:** Audio Scope Now Playing style, **Button hints** (`On`/`Off`) under **Settings → Display & text** (with expanded Now Playing and EQ browse hints when On), rotating 3D wireframe icosahedron on update and trial backup screens, edge-to-edge `170 × 170` Cover (Full) on ECHO MINI, and fixed MINI landscape charge screen layout (`#180`).

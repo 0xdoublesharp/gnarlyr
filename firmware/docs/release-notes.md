@@ -1,12 +1,12 @@
 # Gnarlyr release notes
 
-**1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod ([UPSTREAM.md](../UPSTREAM.md), [CREDITS.md](../CREDITS.md)). See [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for downloads and [known-issues.md](known-issues.md) for hardware verification status.
+Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod ([UPSTREAM.md](../UPSTREAM.md), [CREDITS.md](../CREDITS.md)). See [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for downloads and [help and limits](known-issues.md) for troubleshooting.
 
 ## 1.1.0-alpha
 
 Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
 
-**This is a developer release for every supported player, including the ECHO MINI 8 GB.** Install it if you want to help test: expect some rough edges, back up your files first, and tell us what you find.
+**Runs on every supported player, including the ECHO MINI 8 GB.** Back up your files, then follow the install guide for your model.
 
 Highlights:
 
@@ -19,10 +19,10 @@ Highlights:
 - **Emoji and symbols built in:** Titles, names and lyrics show emoji, common symbols, Greek, fullwidth letters, and Central European, Baltic and Turkish letters without extra fonts. Emoji are drawn in the text color.
 - **Languages, scripts & lyrics:** Arabic and Hebrew right-to-left (RTL) language packs with BiDi layout and mirrored navigation chrome; pinned on-demand `extra.font` support for Devanagari, Bengali, Tamil, Khmer, Myanmar, Tibetan, Georgian, Armenian, Ethiopic, and Lao; procedural `⏻` power and `🔈` speaker glyphs in all 7 built-in font packs; embedded synced lyrics from ID3v2 (`SYLT`/`USLT`), Vorbis/Opus (`SYNCEDLYRICS`/`LYRICS`), MP4 (`©lyr`), and APEv2 metadata; lyrics-only missing-font notice (`missing.txt` raised to 48 KiB); and complete Polish menu translations.
 - **Audio, EQ & formats:** `.ape` support in `.cue` sheets with stacked ID3v2/APEv2 header skipping; **+ Parametric** directly in Equalizer lists; linked onboard EQ slots for saved headphone profiles; faster large-folder browsing; and Cover Flow artwork refresh after background scans.
-- **Power & USB:** **Battery care (80%)** toggle added to **Settings → Power & battery** (synced with **Connections → When plugged in**), USB charging & plug-in percentage drop guard (`#159`), and verified 1.1 alpha ECHO USB storage speeds (`12.71 MB/s` large write, `10.30 MB/s` small write, `15.35 MB/s` large read, `15.11 MB/s` small read on 256 GB `GnarlySD`).
+- **Power & USB:** **Battery care (80%)** toggle added to **Settings → Power & battery** (synced with **Connections → When plugged in**), USB charging & plug-in percentage drop guard (`#159`), and faster ECHO USB storage (`12.71 MB/s` large write, `10.30 MB/s` small write, `15.35 MB/s` large read, `15.11 MB/s` small read on 256 GB `GnarlySD`).
 - **Player identity:** **Settings → About** names the exact player the firmware is built for, such as `ECHO MINI 8 GB`, and lists only the jacks and headset buttons that player has.
 
-[Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Both MINI editions and the DAP Neo have first-install and update files. Back up your files and check [recovery options](https://gnarlyr.com/recovery.html). [Tell us how the alpha worked](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
+[Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Both MINI editions and the DAP Neo have first-install and update files. Back up your files first. [Share feedback](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 
 ## 1.0.2
 

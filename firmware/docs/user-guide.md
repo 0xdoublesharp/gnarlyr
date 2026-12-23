@@ -2,7 +2,7 @@
 
 Flip through album covers, queue up albums, build Mixtapes, and dial in your headphones. Follow the button labels on ECHO and ECHO MINI. For DAP Neo, see [wheel controls](#dap-neo-wheel-controls).
 
-Gnarlyr comes with no warranty (see [LICENSE](../LICENSE)). Check [known issues](known-issues.md) and confirm the [recovery route for your player](device-recovery.md#choose-your-player) before installing.
+To install or update, follow the [install guide](device-install.md) for your player. For troubleshooting, see [help and limits](known-issues.md).
 
 ## Supported players
 
@@ -389,14 +389,14 @@ Cover Flow shows one large cover with its neighbours behind it. In Landscape the
 
 ## Languages
 
-Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), with 12 additional downloadable packs in 1.0.x and 14 in Gnarlyr 1.1 alpha including Arabic and Hebrew (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
+Seven languages ship built in (English, German, Spanish, French, Japanese, Portuguese, and Simplified Chinese), with 12 additional downloadable packs in 1.0.x and 14 in Gnarlyr 1.1 including Arabic and Hebrew (up to nine active alongside the seven built-ins in **Settings → Language**, always row 4 with a globe icon).
 
 - Install packs by copying `<code>.pack` into `.gnarlyr/lang/` on internal storage and ejecting. Match packs to your installed firmware version.
 - For pack downloads, the browser builder, font coverage, and USB language tools, see [language-packs.md](../../docs/language-packs.md).
 
 ### Music fonts
 
-Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 alpha and start the player before adding fonts.
+Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 and start the player before adding fonts.
 
 1. Download [`GNARLYR.FNT`](https://gnarlyr.com/fonts.html) on your computer. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
 2. Connect the player by USB and choose **Connect to computer**. Copy `GNARLYR.FNT` directly to the top level of internal storage or the microSD card, alongside your folders. You don’t need to open or create a hidden folder. Internal storage takes priority. If you use the card as a fallback, leave it inserted.

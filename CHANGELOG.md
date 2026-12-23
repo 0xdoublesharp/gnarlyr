@@ -1,6 +1,6 @@
 # Changelog
 
-Changes to Gnarlyr firmware, website, and tools. **1.0.x Stable** supports Snowsky ECHO. **1.1.0-alpha Preview** targets Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
+Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
 
 ## [1.1.0-alpha] - Unreleased
 

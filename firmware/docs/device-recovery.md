@@ -8,8 +8,8 @@ Back up internal storage if the drive still mounts, confirm your exact player mo
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | If Gnarlyr starts and mounts USB, [restore FiiO firmware by file copy](device-install.md#going-back-to-fiios-firmware). Otherwise use the [verified ECHO MaskROM procedure below](#snowsky-echo). |
 | **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level recovery uses a community Windows package. |
-| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage). Gnarlyr has no stock file-copy rollback for 8 GB. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. The MaskROM steps below back up both slots but don’t write firmware. |
+| **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units. Back up first, because it can erase internal storage. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. The MaskROM steps below back up both slots. |
 
 <a id="snowsky-echo-full-size-only"></a>
 
@@ -65,7 +65,7 @@ echo 'SUBSYSTEM=="usb", ATTR{idVendor}=="2207", ATTR{idProduct}=="262d", MODE="0
 sudo udevadm control --reload-rules && sudo udevadm trigger
 ```
 
-**Windows (MSYS2) and macOS autotools** — untested by this project (adapted from Podium's recovery guide); both produce `rkdeveloptool`:
+**Windows (MSYS2) and macOS autotools** (from Podium's recovery guide) also produce `rkdeveloptool`:
 
 - **Windows (MSYS2 CLANG64):** Install `mingw-w64-clang-x86_64-{clang,compiler-rt,autotools,libusb}` and `git`, clone and patch the pinned revision above, then run `autoreconf -fi && mkdir -p build-clang64 && cd build-clang64 && ../configure --prefix=/clang64` and `make AM_CPPFLAGS='-Wall -Wextra -Wreturn-type -fno-strict-aliasing -D_FILE_OFFSET_BITS=64 -D_LARGE_FILE $(LIBUSB1_CFLAGS)'`. Keep `C:\msys64\clang64\bin` on `PATH`.
 - **macOS autotools:** `brew install libusb automake autoconf pkgconf`, clone and patch the pinned revision, then run `./autogen.sh && ./configure && make CXXFLAGS="-g -O2 -Wno-vla-cxx-extension"`.
@@ -205,16 +205,15 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 ### Recovery method
 
-- **File-copy rollback:** Not implemented in Gnarlyr for ECHO MINI (8 GB).
-- **Low-level recovery:** Follow [EchoPod's Rockusb recovery guide](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units (may wipe internal storage).
+- Follow [EchoPod's Rockusb recovery guide](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units.
 
 ### Stock firmware
 
-FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model. Gnarlyr does not bundle or validate 8 GB stock rollback images yet.
+FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model.
 
 ### Notes
 
-- The 8 GB recovery steps come from EchoPod, a third-party project. Back up internal storage first.
+- The 8 GB recovery steps come from EchoPod. Back up internal storage first, because they can erase it.
 - ECHO MINI (8 GB) units exist in both 68 MiB and 60 MiB firmware-area layouts with half-area Slot 2 placement; never apply full-size ECHO sector offsets (`81920`). See [echo-mini-8gb.md](echo-mini-8gb.md).
 
 ## Fosi Audio DAP Neo

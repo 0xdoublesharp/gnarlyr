@@ -26,10 +26,10 @@ Flip through album covers, reorder Up Next, build Mixtapes, and tune your headph
 - Reorder Up Next, save Mixtapes, shuffle by song or album, and resume right where you left off.
 - Keep your place in podcasts and audiobooks with chapter jumps and spoken-word speed controls.
 - Shape the sound with graphic or parametric EQ, ReplayGain, clipping prevention, crossfeed, and headphone profiles.
-- Customize text size, button hints, screen orientation, button layout, language (including RTL Arabic and Hebrew in 1.1 alpha), Now Playing styles (Cover, Cover Full, Cassette, VU, Spectrum, Audio Scope), and themes from [Theme Studio](https://gnarlyr.com/studio.html).
+- Customize text size, button hints, screen orientation, button layout, language (including RTL Arabic and Hebrew in 1.1), Now Playing styles (Cover, Cover Full, Cassette, VU, Spectrum, Audio Scope), and themes from [Theme Studio](https://gnarlyr.com/studio.html).
 - Pair Bluetooth headphones, copy music over USB, or run your player as a USB DAC.
 
-Read the [player guide](firmware/docs/user-guide.md) for daily use and [known issues](firmware/docs/known-issues.md) for support levels and current limits.
+Read the [player guide](firmware/docs/user-guide.md) for daily use and [help and limits](firmware/docs/known-issues.md) for troubleshooting.
 
 ## Get Gnarlyr
 
@@ -41,8 +41,8 @@ Open the [Companion download page](https://gnarlyr.com/companion.html#get) for m
 
 ### Gnarlyr firmware
 
-- **1.0.x Stable:** Full-size [Snowsky ECHO](firmware/docs/hardware.md). Download `ECHOECHO.img` from the [latest stable release](https://github.com/0xdoublesharp/gnarlyr/releases/latest) and follow the [ECHO install steps](firmware/docs/device-install.md#first-install-copy-one-file).
-- **1.1.0-alpha Preview:** Targets all four boards — [Snowsky ECHO](firmware/docs/hardware.md), [Snowsky ECHO MINI (512 MB)](firmware/docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](firmware/docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](firmware/docs/fosi-dap-neo.md). Check the model's install guide and [recovery route](firmware/docs/device-recovery.md#choose-your-player) before flashing a preview build.
+- **1.0:** Full-size [Snowsky ECHO](firmware/docs/hardware.md). Download `ECHOECHO.img` from the [latest stable release](https://github.com/0xdoublesharp/gnarlyr/releases/latest) and follow the [ECHO install steps](firmware/docs/device-install.md#first-install-copy-one-file).
+- **1.1:** All four boards: [Snowsky ECHO](firmware/docs/hardware.md), [Snowsky ECHO MINI (512 MB)](firmware/docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](firmware/docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](firmware/docs/fosi-dap-neo.md). Follow the [install guide](firmware/docs/device-install.md) for your model.
 
 Seven languages are built into the firmware, with matching [downloadable language packs](docs/language-packs.md) and themes in the [Theme Gallery](https://gnarlyr.com/themes.html).
 

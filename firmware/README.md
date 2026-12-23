@@ -2,10 +2,10 @@
 
 One portable C11 music-player core built for Rockchip RKnanoD hardware and a desktop SDL2 simulator.
 
-- **1.0.x Stable:** Snowsky ECHO.
-- **1.1.0-alpha Preview:** Snowsky ECHO, [Snowsky ECHO MINI (512 MB)](docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md).
+- **1.0:** Snowsky ECHO.
+- **1.1:** Snowsky ECHO, [Snowsky ECHO MINI (512 MB)](docs/echo-mini-512.md), [Snowsky ECHO MINI (8 GB)](docs/echo-mini-8gb.md), and [Fosi Audio DAP Neo](docs/fosi-dap-neo.md).
 
-See [downloads](../docs/downloads.md) for release availability and [known issues](docs/known-issues.md#installing) for support levels and limits.
+See [downloads](../docs/downloads.md) for release availability and [help and limits](docs/known-issues.md) for troubleshooting.
 
 ## Provenance
 
@@ -23,11 +23,11 @@ Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, which forks [EchoP
 | Document | Contents |
 |---|---|
 | [`docs/user-guide.md`](docs/user-guide.md) | Daily use: music layout, buttons, settings, and features |
-| [`docs/device-install.md`](docs/device-install.md) | First install, updates, and install status by model |
+| [`docs/device-install.md`](docs/device-install.md) | First install and updates by model |
 | [`docs/device-recovery.md`](docs/device-recovery.md) | Model-specific rollback and ECHO MaskROM recovery |
 | [`docs/hardware.md`](docs/hardware.md) | Canonical board matrix, presets, display, DAC, and clocks |
 | [`docs/emulator-accuracy.md`](docs/emulator-accuracy.md) | What the player emulator assumes about each player, and the evidence |
-| [`docs/known-issues.md`](docs/known-issues.md) | Safety rules, hardware verification checklist, and limits |
+| [`docs/known-issues.md`](docs/known-issues.md) | Safety, troubleshooting, and limits |
 | [`docs/release-notes.md`](docs/release-notes.md) | Per-release notes used by the release packager |
 | [`docs/architecture.md`](docs/architecture.md) | Layers, HAL boundaries, device platform, and tests |
 | [`docs/library-format.md`](docs/library-format.md) | Library, cover, favorites, and bookmark file formats |

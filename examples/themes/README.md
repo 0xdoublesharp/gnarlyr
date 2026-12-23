@@ -13,7 +13,7 @@ artwork are offered under CC0-1.0.
 
 `hifi-receiver` pairs with the Audio Scope Now Playing style. It has a champagne header, a dark dial glass, slim walnut edges and green phosphor accents that tint the scope trace. Its splash shows a phosphor scope, and its startup and shutdown frames warm the tube from a dot into moving loops and collapse it again.
 
-`gnaramp` evokes classic desktop media players with green phosphor text, navy headers, and custom Home and transport icons. Its `theme.json` builds a classic ECHO pack, while `motion.json` adds native ECHO MINI (`320×170`) and DAP Neo (`320×240`) backgrounds plus 16 startup/shutdown animation frames for Gnarlyr 1.1 alpha.
+`gnaramp` evokes classic desktop media players with green phosphor text, navy headers, and custom Home and transport icons. Its `theme.json` builds a classic ECHO pack, while `motion.json` adds native ECHO MINI (`320×170`) and DAP Neo (`320×240`) backgrounds plus 16 startup/shutdown animation frames for Gnarlyr 1.1.
 
 Community submissions live here too. `dcc` by Ariemdil is a palette-only theme
 with no artwork, rebuilt from its Theme Studio link and offered under CC0-1.0.

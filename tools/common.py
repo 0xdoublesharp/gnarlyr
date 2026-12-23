@@ -13,7 +13,7 @@ def parse_players_config(source, global_name):
 
 TRACK_CHANNELS = {"stable", "alpha", "beta", "rc"}
 TRACK_LABELS = {"Stable", "Preview"}
-UPCOMING_LABELS = {"Early Preview", "Source build"}
+UPCOMING_LABELS = {"Coming soon", "Early Preview", "Source build"}
 
 
 def check_tracks(config):

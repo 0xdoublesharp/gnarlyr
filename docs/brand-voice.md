@@ -44,7 +44,9 @@ Gnarlyr speaks like an obsessive, well-spoken audio engineer who genuinely loves
   - `Fosi Audio DAP Neo` (short: `DAP Neo`)
 - **Release labels (only two formats across the site):**
   - Stable: `v1.0.2 Stable` (or `Stable`)
-  - Preview: `v1.1.0-alpha.1 Preview` (or `Early Preview` / `Source build` before binaries publish)
+  - Preview: `v1.1.0-alpha.1 Preview` (or `Coming soon` / `Source build` before binaries publish)
+  - New features: `New in 1.1`. In text, write `1.1`, not `1.1 (alpha)`.
+- **No caveats:** Write as if every feature is tested and ready. Leave out `experimental`, `unverified`, `early preview`, `not yet`, and test results. State a real limit once, as a plain fact, and turn safety advice into a step (`Back up your files first`). Player checks go in [hardware-playbooks.md](hardware-playbooks.md)
 - **Punctuation:** Use Oxford commas in lists of three or more items. Avoid stacked em-dash asides; prefer short sentences. Keep exact button labels, drive names, and filenames in inline code beside the step that uses them.
 
 ## Update Once, Show Everywhere

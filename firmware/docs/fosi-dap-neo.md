@@ -3,7 +3,7 @@
 The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, codecs, and file formats) on the **Fosi Audio DAP Neo**. Board-specific rotary-wheel, single-DAC, and 320 × 240 display support live behind `firmware/boards/fosi-neo/board.cmake` and `hal/board_caps.h`. For the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
 
 > [!NOTE]
-> Pinouts, display init, DAC sequences, controls, and image layout come from static analysis of Fosi Audio’s stock `DP3_V162.IMG`. Storage speeds, flash size, and slot offsets are measurements from a player. **Support is experimental: [back up both slots](device-recovery.md#fosi-audio-dap-neo) before installing.**
+> Pinouts, display init, DAC sequences, controls, and image layout come from static analysis of Fosi Audio’s stock `DP3_V162.IMG`. Storage speeds, flash size, and slot offsets are measurements from a player. To install, see [device-install.md](device-install.md#fosi-audio-dap-neo).
 
 ## At a glance
 
@@ -11,11 +11,11 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 |---|---|
 | **SoC** | Rockchip RKnanoD (dual Cortex-M3, 24 / 96 / 200 MHz) |
 | **Display** | 320 × 240 ST7789V RGB565 via VOP (25 kHz PWM backlight) |
-| **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit (experimental) |
+| **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit |
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
 | **Internal storage** | 240 MB, probably SD-NAND (`491,520` sectors; 146.8 MB FAT32 `DAP Sys`) + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR NEO` (stock `DAP Sys`) |
-| **First-install image** | `DP3_V898.IMG` (alpha release package) |
+| **First-install image** | `DP3_V898.IMG` (release package) |
 | **Update image** | `GNRNEO.IMG` (brand `GNRNEO`) |
 | **Stock restore image** | `DP3_V162.IMG` (Fosi 1.6.2, `13,631,492` bytes) |
 | **CMake presets** | `fosi-neo-dev`, `fosi-neo-device`, `fosi-neo-release` |
@@ -67,7 +67,7 @@ The player starts in **portrait** (240 × 320) with the wheel below the screen. 
 
 ## Install, updates & rollback
 
-- **First install:** The alpha release package supplies `DP3_V898.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`.
+- **First install:** The release package supplies `DP3_V898.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`.
 - **Updates:** `GNRNEO.IMG` (5 MiB payload + 4-byte CRC, brand `GNRNEO`, `BOARD_UPDATER_PROFILE = 4`). The DAP Neo updater opens only `GNRNEO.IMG` and `DP3_V162.IMG` (`update_names.c`).
 - **Stock rollback:** Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.com/products/dapneo)) ships `13,631,492`-byte `RKnanoFW` images (`13 MiB + 4-byte CRC`):
 

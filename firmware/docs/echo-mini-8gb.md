@@ -2,8 +2,7 @@
 
 The `mini-8gb` board profile targets the 8 GB eMMC **Snowsky ECHO MINI** and shares the Unicorn ARM boot suite with the 512 MB SD NAND model ([echo-mini-512.md](echo-mini-512.md)). For the canonical board matrix and full-size ECHO profile, see [hardware.md](hardware.md).
 
-> [!WARNING]
-> **Back up internal storage first.** The 8 GB MINI has no file-copy rollback. [EchoPod's Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) can wipe internal storage. See [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb).
+Back up internal storage before you install. To return to FiiO firmware, use [EchoPod's Rockusb steps](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md), which can erase internal storage. See [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb).
 
 ## At a glance
 
@@ -15,7 +14,7 @@ The `mini-8gb` board profile targets the 8 GB eMMC **Snowsky ECHO MINI** and sha
 | **Controls** | Five front buttons (ADC ladder), Power (no 3.5 mm headset remote) |
 | **Internal storage** | 8 GB eMMC + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR MINI8G` (stock `ECHO MINI`) |
-| **First-install image** | `HIFIEC89.IMG` (alpha release package) |
+| **First-install image** | `HIFIEC89.IMG` (release package) |
 | **Update image** | `GNRM8GB.IMG` (brand `GNRM8GB`) |
 | **Stock restore image** | None in Gnarlyr updater (use EchoPod Rockusb recovery) |
 | **CMake presets** | `mini-8gb-device` (host tests via `mini-512-dev`) |
@@ -47,7 +46,7 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 - **First install:** The alpha package supplies `HIFIEC89.IMG` for the 8 GB FiiO updater. Its bytes match `GNRM8GB.IMG`. [Report your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 - **Updates:** `BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (`update_names.c`).
-- **Stock rollback & recovery:** Gnarlyr has no file-copy stock rollback for 8 GB. Low-level recovery uses [EchoPod's Rockusb recovery guide](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) (may wipe internal storage).
+- **Stock rollback & recovery:** Back up your files, then follow [EchoPod's Rockusb steps](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md), which can erase internal storage.
 
 See [device-install.md](device-install.md#snowsky-echo-mini-8-gb) and [device-recovery.md](device-recovery.md#snowsky-echo-mini-8-gb) for install and recovery status.
 

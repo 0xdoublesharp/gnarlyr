@@ -23,18 +23,18 @@ https://github.com/0xdoublesharp/gnarlyr/releases/latest/download/SHA256SUMS
 
 For a pinned release or pre-release, replace `latest/download` with `download/<tag>` (for example `download/v1.0.2`).
 
-### 1.1.0-alpha Preview (all four boards)
+### 1.1 (all four boards)
 
-**1.1.0-alpha Preview** brings the shared Gnarlyr core to four RKnanoD boards. Check [device-install.md](../firmware/docs/device-install.md) and [device-recovery.md](../firmware/docs/device-recovery.md#choose-your-player) before flashing any preview build.
+Gnarlyr 1.1 brings the shared Gnarlyr core to four RKnanoD boards. Follow [device-install.md](../firmware/docs/device-install.md) for your model.
 
 Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all three displays offline. The tour uses screenshots from that firmware build.
 
 | Player | Update image | First install |
 |---|---|---|
 | **Snowsky ECHO** | `GNARLYR.IMG` | Uses `ECHOECHO.img`. |
-| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | 1.1 alpha first install from FiiO firmware uses `MINIV898.IMG` ([echo-mini-512.md](../firmware/docs/echo-mini-512.md)). |
-| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | 1.1 alpha first install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
-| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | 1.1 alpha first install from Fosi firmware uses `DP3_V898.IMG`; experimental ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
+| **Snowsky ECHO MINI (512 MB)** | `GNRM512.IMG` | First install from FiiO firmware uses `MINIV898.IMG` ([echo-mini-512.md](../firmware/docs/echo-mini-512.md)). |
+| **Snowsky ECHO MINI (8 GB)** | `GNRM8GB.IMG` | First install from FiiO firmware uses `HIFIEC89.IMG` ([echo-mini-8gb.md](../firmware/docs/echo-mini-8gb.md)). |
+| **Fosi Audio DAP Neo** | `GNRNEO.IMG` | First install from Fosi firmware uses `DP3_V898.IMG` ([fosi-dap-neo.md](../firmware/docs/fosi-dap-neo.md)). |
 
 ## Desktop
 

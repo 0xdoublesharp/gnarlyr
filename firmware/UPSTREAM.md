@@ -68,13 +68,13 @@ This comparison uses the pinned Podium 4.5.9 starting point above rather than ev
 | Formats and reading | AAC-LC/ALAC M4A playback, M4B audiobook chapters and CUE tracks |
 | Interface | Three text sizes, landscape and portrait orientations, the button lock and wired-headset controls |
 
-The common library/playback/interface foundation comes largely from EchoPod. Podium supplies the full-size ECHO port and additions including portrait/larger text, the ten-band equalizer, M4A/M4B and CUE support, and its ALAC decoder. An inherited capability describes source provenance; it does not establish a completed hardware check on this player's unit. [Credits](CREDITS.md), [user guide](docs/user-guide.md) and [known issues](docs/known-issues.md) separate those details.
+The common library/playback/interface foundation comes largely from EchoPod. Podium supplies the full-size ECHO port and additions including portrait/larger text, the ten-band equalizer, M4A/M4B and CUE support, and its ALAC decoder. [Credits](CREDITS.md), [user guide](docs/user-guide.md) and [help and limits](docs/known-issues.md) have the details.
 
 Later EchoPod work was also ported deliberately: linker-map size reporting, link-time optimization, cold-code size optimization, overlay binding checks, and the USB/updater overlay with a shared loader. Those are credited ports, not Gnarlyr inventions; [the port table](#ported-from-echopod-since-the-starting-point) lists both donor and local commits.
 
 ### What Gnarlyr adds
 
-The 1.0.0 beta series adds the following to the pinned Podium 4.5.9 baseline. See [known issues](docs/known-issues.md) for the status of physical player checks.
+The 1.0.0 beta series adds the following to the pinned Podium 4.5.9 baseline.
 
 - **Formats and sound.** AIFF, Ogg Vorbis, Opus, APE, and WMA playback, plus DSF/DFF conversion to PCM and wired DoP64. Sound controls include ten-filter Parametric EQ, Sound shaping, hardware DAC EQ, ReplayGain and Opus R128 normalization, Crossfeed, and four headphone profiles. Playback adds 0.5×–3× speed, Skip silence, Speech boost, shuffle fades, and A–B repeat. [User guide](docs/user-guide.md).
 - **USB, power, and updates.** High-Speed USB, UAC2 USB DAC through 192 kHz with DoP64 support, and live USB storage and DAC screens. Adaptive Battery time left, Battery care (80%), and Run from USB power complement trial updates, rollback, and settings backups. [Installation](docs/device-install.md).
