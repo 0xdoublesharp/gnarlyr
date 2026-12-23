@@ -1190,8 +1190,10 @@ static void music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empt
     CHECK(settings_decode(base, sizeof base, &loaded));
     CHECK(!loaded.music_custom);
     CHECK_EQUAL(0, loaded.music_hidden);
+    static const uint8_t ORDER[] = {5, 0, 1, 7, 3, 2, 11, 9, 6, 4, 12, 13, 8, 10};
+    CHECK_EQUAL(sizeof ORDER, sizeof loaded.music_order);
+    CHECK(memcmp(ORDER, loaded.music_order, sizeof ORDER) == 0);
     for (int index = 0; index < SETTINGS_MUSIC_ITEM_COUNT; index++) {
-        CHECK_EQUAL(index, loaded.music_order[index]);
         saved.music_order[index] = (uint8_t)(SETTINGS_MUSIC_ITEM_COUNT - 1 - index);
     }
     saved.music_hidden = (1u << 13) | 1u;
@@ -1215,7 +1217,7 @@ static void music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empt
     CHECK(settings_decode(bytes, sizeof bytes, &loaded));
     CHECK(!loaded.music_custom);
     CHECK_EQUAL(0, loaded.music_hidden);
-    CHECK_EQUAL(0, loaded.music_order[0]);
+    CHECK(memcmp(ORDER, loaded.music_order, sizeof ORDER) == 0);
 }
 
 static void a_home_order_in_item_order_is_kept(void)

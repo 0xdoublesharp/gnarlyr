@@ -253,6 +253,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(any(second != first + 1 for first, second in zip(lib_chain, lib_chain[1:])))
         self.assertGreaterEqual(len(reader.chain(volume.root.first)), 2)
         self.press(machine, image_tests.KEY_PLAY)
+        for _ in range(image_tests.MUSIC_ALBUMS_ROW):
+            self.press(machine, image_tests.KEY_NEXT)
         self.press(machine, image_tests.KEY_PLAY)
         self.assertEqual(session.read_file("TRACK01.MP3", len(track)), track)
         self.assert_only_the_user_volume_changed(session)

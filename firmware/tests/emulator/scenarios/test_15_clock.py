@@ -7,6 +7,7 @@ from player_image_harness import (
     PlayerImageHarness,
     main,
     IDENTITY,
+    MUSIC_ALL_SONGS_ROW,
     NOVEMBER_2026,
     TIME_PATH,
     SETTINGS_DISPLAY_GROUP,
@@ -412,8 +413,8 @@ class PlayerImageTest(PlayerImageHarness):
     def test_a_time_file_from_an_ejected_session_dates_the_next_play_in_the_listening_log(self):
         from player_emulator.playback import ALBUM_COUNT, Rig
         from player_emulator.real_volume import real_volume
-        script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
-                            "play", "play", "wait 3000", "reconnect", ""])
+        script = "\n".join(["build " + self.build_tag(), "play",
+                            ",".join(["down"] * MUSIC_ALL_SONGS_ROW), "play", "play", "wait 3000", "reconnect", ""])
         volume = self.debug_volume(real_volume(playable=True, album_count=ALBUM_COUNT),
                                    run_txt=script.encode("ascii"))
         volume.add_file("time.bin", self.time_file(NOVEMBER_2026, -480), None, IDENTITY.data_directory)

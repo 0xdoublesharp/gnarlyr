@@ -31,7 +31,8 @@ Home lists **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, and **Se
 - When a track is loaded (playing or paused), **Now Playing** appears at the top and **Up Next** appears below Mixtapes. Press **Play** on Now Playing (or tap **Back** anywhere on Home) to return to the player screen.
 - From any list, press **Menu** to jump to Now Playing while a track is loaded. On Now Playing, press **Menu** for Quick Settings.
 - Lists taller than one screen show a scrollbar along the right edge indicating position and visible span.
-- **Audiobooks** and **Podcasts** appear at the end of **Music** once those folders or `.m4b` files exist. You can also pin them to Home in **Settings → Display & text → Home screen**.
+- **Music** lists Cover Flow, Albums, Artists, All songs, Playlists, Favorites, Search, Genres, Smart Lists, Folders, Album artists, and My tags. Hold **▶** on a row to move or hide rows. An order you choose is kept.
+- **Audiobooks** and **Podcasts** appear in **Music** after Folders once those folders or `.m4b` files exist. You can also pin them to Home in **Settings → Display & text → Home screen**.
 
 ## Settings
 

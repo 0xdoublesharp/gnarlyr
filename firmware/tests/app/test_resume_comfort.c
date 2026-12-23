@@ -12,14 +12,13 @@
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "library_store.h"
+#include "music_menu.h"
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "ui/toast.h"
 #include "wheel_tap.h"
 
 enum {
-    MUSIC_ALBUMS_INDEX = 0,
-    MUSIC_ALL_SONGS_INDEX = 7,
     LOUD = 50,
     QUIET = 10,
     BELOW_SAFE = 20,
@@ -112,7 +111,7 @@ static void start_playing(void)
 {
     wait_ms(1200);
     tap(KEY_PLAY);
-    for (int row = 0; row < MUSIC_ALBUMS_INDEX; row++) {
+    for (int row = 0; row < music_row(MUSIC_ALBUMS); row++) {
         tap(KEY_VOLUME_UP);
     }
     tap(KEY_PLAY);
@@ -293,7 +292,7 @@ static void a_letter_shown_while_jumping_leaves_a_resting_list(void)
     boot_with(with_volume(QUIET), false);
     wait_ms(1200);
     tap(KEY_PLAY);
-    for (int row = 0; row < MUSIC_ALL_SONGS_INDEX; row++) {
+    for (int row = 0; row < music_row(MUSIC_ALL_SONGS); row++) {
         tap(KEY_VOLUME_UP);
     }
     tap(KEY_PLAY);

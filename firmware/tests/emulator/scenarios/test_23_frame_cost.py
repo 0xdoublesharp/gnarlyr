@@ -5,9 +5,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, main
+from player_image_harness import PlayerImageHarness, main, music_menu
 
-STEPS = ["measure 1500", "play", "measure 700", "play", "measure 700", "back", "measure 700",
+STEPS = ["measure 1500", "play", "measure 700", music_menu.script_keys("STR_ALBUMS"),
+         "measure 700", "back", "measure 700",
          "screenshot home", "reconnect"]
 PARTS = ("covers", "reflections", "text", "backdrop", "hash", "audio")
 

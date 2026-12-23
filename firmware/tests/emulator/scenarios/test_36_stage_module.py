@@ -24,6 +24,7 @@ from player_image_harness import (
     english,
     fnv1a,
     main,
+    music_menu,
     seal_settings,
     struct,
 )
@@ -53,7 +54,8 @@ SCREENSHOT_SCRIPT = ["open coverflow", "wait 600", "rescan check", "screenshot a
 
 ANIMATE_MS = 600
 STRIP_ALBUMS = 3
-BROWSE_SCRIPT = ["set Player style=VU meters", "play", "down,play", "wait 600", "play",
+BROWSE_SCRIPT = ["set Player style=VU meters", "play", music_menu.script_keys("STR_ARTISTS"),
+                 "wait 600", "play",
                  "wait 900", "play", "wait 700", "back", "wait 700", "back", "wait 700", "back",
                  "wait 400", "up,play", "wait 600", "play", "wait 700",
                  "set Player style=Cassette", "wait 300", "play", "wait 900", "menu",

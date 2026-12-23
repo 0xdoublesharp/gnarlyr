@@ -10,6 +10,7 @@
 #include "fixture_library.h"
 #include "hal/storage.h"
 #include "home_editor.h"
+#include "music_menu.h"
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "test_pack.h"
@@ -32,12 +33,7 @@ enum {
     HOME_SETTINGS_ROW = 5,
     HOME_UP_NEXT_WITH_TRACK_ROW = 3,
 
-    MUSIC_ALBUMS_ROW = 0,
-    MUSIC_ARTISTS_ROW = 1,
-    MUSIC_COVER_FLOW_ROW = 5,
-    MUSIC_SMART_LISTS_ROW = 6,
     BJORK_ROW = 3,
-    MUSIC_ALL_SONGS_ROW = 7,
     GROUP_SOUND = 0,
     GROUP_PLAYBACK = 1,
     GROUP_DISPLAY = 2,
@@ -437,11 +433,11 @@ static void begin(void)
     text_spy_reset();
 }
 
-static void open_music_row(int row)
+static void open_music_row(int item)
 {
     begin();
     tap(KEY_PLAY);
-    down(row);
+    down(music_row(item));
 }
 
 static void open_home_row(int row)
@@ -477,7 +473,7 @@ static void walk_music_pages(void)
                                       STR_PLAYLISTS,   STR_FOLDERS,       STR_COVER_FLOW,
                                       STR_SMART_LISTS, STR_ALL_SONGS,     STR_ALBUM_ARTISTS,
                                       STR_GENRES,      STR_PERSONAL_TAGS, STR_SEARCH};
-    open_music_row(0);
+    open_music_row(MUSIC_COVER_FLOW);
     show_titled("Music", STR_MUSIC);
     for (int entry = 0; entry < (int)(sizeof TITLES / sizeof TITLES[0]); entry++) {
         open_music_row(entry);
@@ -491,7 +487,7 @@ static void walk_smart_lists(void)
     static const StringId LISTS[] = {STR_RECENTLY_ADDED, STR_RECENTLY_PLAYED, STR_MOST_PLAYED,
                                      STR_NEVER_PLAYED, STR_FORGOTTEN_FAVORITES};
     for (int list = 0; list < 5; list++) {
-        open_music_row(MUSIC_SMART_LISTS_ROW);
+        open_music_row(MUSIC_SMART_LISTS);
         tap(KEY_PLAY);
         down(list);
         tap(KEY_PLAY);
@@ -501,7 +497,7 @@ static void walk_smart_lists(void)
 
 static void walk_cover_flow(void)
 {
-    open_music_row(MUSIC_COVER_FLOW_ROW);
+    open_music_row(MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
     CHECK(strcmp(i18n_text(STR_COVER_FLOW), app_screen_title()) == 0);
     show("Cover Flow");
@@ -516,7 +512,7 @@ static void walk_cover_flow(void)
 
 static void walk_artist_albums(void)
 {
-    open_music_row(MUSIC_ARTISTS_ROW);
+    open_music_row(MUSIC_ARTISTS);
     tap(KEY_PLAY);
     down(BJORK_ROW);
     tap(KEY_PLAY);
@@ -530,7 +526,7 @@ static void walk_song_actions(void)
 {
     static const StringId TOASTS[3] = {STR_PLAYING_NEXT, STR_ADDED_TO_UP_NEXT, STRING_COUNT};
     for (int action = 0; action < 3; action++) {
-        open_music_row(MUSIC_ALL_SONGS_ROW);
+        open_music_row(MUSIC_ALL_SONGS);
         tap(KEY_PLAY);
         tap(KEY_PLAY);
         back(1);
@@ -561,7 +557,7 @@ static void walk_home_with_a_track(void)
 
 static void walk_now_playing(void)
 {
-    open_music_row(MUSIC_ALL_SONGS_ROW);
+    open_music_row(MUSIC_ALL_SONGS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), app_screen_title()) == 0);
@@ -1167,7 +1163,7 @@ static void walk_without_a_library(void)
     frames(SETTLE_FRAMES);
     text_spy_reset();
     tap(KEY_PLAY);
-    down(MUSIC_ALBUMS_ROW);
+    down(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     show_titled("No library", STR_NO_LIBRARY);
     back(2);

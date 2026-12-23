@@ -11,6 +11,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 - In the Sleeve theme, the charge screen shows a sun that rises with the battery level.
 - On the DAP Neo every click of the wheel counts, however slowly you turn it. Single clicks used to be missed about half the time.
 - The DAP Neo shows **Full** and 100% when its charger finishes. It used to stay at about 94% for as long as it was plugged in, because its battery settles near 4.15 V and the player waited for 4.20 V.
+- **Music** opens with the lists you use most: Cover Flow, Albums, Artists, All songs, Playlists, Favorites, and Search come first, followed by Genres, Smart Lists, Folders, Audiobooks, Podcasts, Album artists, and My tags. A Music menu you arranged yourself keeps its order.
 - Every settings page now uses one-line rows, on all players and in both orientations. One long value used to make the whole page switch to double-height rows. A long value is shortened, and the selected label scrolls.
 - Quiet listening has more room. On wired output, each volume level below 12 drops further than the last, so the lowest levels are much quieter and sensitive earphones no longer start too loud. Levels 12 to 60 are unchanged.
 - Added **ReplayGain preamp** (`-6 dB` to `+9 dB`) and **Songs without tags** (`0` to `-12 dB`) under **Settings → Sound**, shown while ReplayGain is on. Both change the song you are hearing as you scroll.

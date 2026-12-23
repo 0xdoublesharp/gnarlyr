@@ -19,7 +19,7 @@ import lang_pack
 import make_image
 from fnv import FNV_PRIME, fnv1a
 from identity import IDENTITY
-from player_emulator import native_mode
+from player_emulator import music_menu, native_mode
 
 SKIP_EXIT_CODE = 77
 BOOT_CACHE_LIMIT = 4
@@ -174,9 +174,12 @@ MISSING_TEXT = "Text is missing: reinstall the update"
 MODULE_LOAD_LIMIT_MS = 60
 MODULE_REUSE_LIMIT_US = 100
 MODULE_PREFIX = "echo_module_"
-MUSIC_ARTISTS_ROW = 1
-MUSIC_COVER_FLOW_ROW = 5
-MUSIC_ALL_SONGS_ROW = 7
+MUSIC_ALBUMS_ROW = music_menu.row("STR_ALBUMS")
+MUSIC_ARTISTS_ROW = music_menu.row("STR_ARTISTS")
+MUSIC_COVER_FLOW_ROW = music_menu.row("STR_COVER_FLOW")
+MUSIC_ALL_SONGS_ROW = music_menu.row("STR_ALL_SONGS")
+MUSIC_PLAYLISTS_ROW = music_menu.row("STR_PLAYLISTS")
+MUSIC_GENRES_ROW = music_menu.row("STR_GENRES")
 MUSIC_ROWS_BETWEEN_SONGS_AND_COVER_FLOW = MUSIC_ALL_SONGS_ROW - MUSIC_COVER_FLOW_ROW
 SETTINGS_PATH = "/" + IDENTITY.data_directory + "/settings.bin"
 BUTTONS_FILE_BYTES = 32

@@ -14,6 +14,7 @@
 #include "home_art.h"
 #include "modules/modules.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "screen_snapshot.h"
 #include "settings_store.h"
@@ -271,7 +272,7 @@ static void spoken_shelves_are_reachable_from_music_when_present(void)
     CHECK_EQUAL(MUSIC_MENU_ITEM_COUNT, screens.music.model.count(&screens.music));
     CHECK_EQUAL(6, home_rows());
     for (int shelf = 0; shelf < 2; shelf++) {
-        int row = MUSIC_ITEM_COUNT + shelf;
+        int row = music_row(MUSIC_FOLDERS) + 1 + shelf;
         StringId label = shelf == 0 ? STR_AUDIOBOOKS : STR_PODCASTS;
         CHECK(strcmp(i18n_text(label), screens.music.model.label(&screens.music, row)) == 0);
         list_view_select(&screens.music.list, row, 0);
@@ -283,21 +284,21 @@ static void spoken_shelves_are_reachable_from_music_when_present(void)
     spoken_library_close(&spoken);
 }
 
-static void music_opens_on_albums_and_places_search_after_tags(void)
+static void music_opens_on_cover_flow_and_lists_the_default_order(void)
 {
     settings.settings = settings_defaults();
     build();
-    static const StringId ORDER[] = {STR_ALBUMS,      STR_ARTISTS,       STR_FAVORITES,
-                                     STR_PLAYLISTS,   STR_FOLDERS,       STR_COVER_FLOW,
-                                     STR_SMART_LISTS, STR_ALL_SONGS,     STR_ALBUM_ARTISTS,
-                                     STR_GENRES,      STR_PERSONAL_TAGS, STR_SEARCH};
+    static const StringId ORDER[] = {STR_COVER_FLOW, STR_ALBUMS,        STR_ARTISTS,
+                                     STR_ALL_SONGS,  STR_PLAYLISTS,     STR_FAVORITES,
+                                     STR_SEARCH,     STR_GENRES,        STR_SMART_LISTS,
+                                     STR_FOLDERS,    STR_ALBUM_ARTISTS, STR_PERSONAL_TAGS};
     MenuScreen *music = &screens.music;
     CHECK_EQUAL(0, music->list.selected);
     CHECK_EQUAL((int)(sizeof ORDER / sizeof *ORDER), music->model.count(music));
     for (int row = 0; row < MUSIC_ITEM_COUNT; row++) {
         CHECK(strcmp(i18n_text(ORDER[row]), music->model.label(music, row)) == 0);
     }
-    CHECK_EQUAL(ICON_TAG, music->model.icon(music, MUSIC_ITEM_COUNT - 2));
+    CHECK_EQUAL(ICON_TAG, music->model.icon(music, MUSIC_ITEM_COUNT - 1));
 }
 
 static void the_editor_omits_now_playing_and_marks_the_default_hidden_items(void)
@@ -432,9 +433,9 @@ static void missing_screen_modules_return_safe_fallbacks(void)
     CHECK(screens.browse.config.info(screens.browse.config.tools_context, 0) == NULL);
     CHECK(screens.browse.config.tags(screens.browse.config.tools_context, 0) == NULL);
     CHECK_EQUAL(SCREEN_ACTION_NONE,
-                screens.music_items[MUSIC_ITEM_COUNT - 2].select(&screens).type);
+                screens.music_items[music_slot(MUSIC_PERSONAL_TAGS)].select(&screens).type);
     CHECK_EQUAL(SCREEN_ACTION_NONE,
-                screens.music_items[MUSIC_ITEM_COUNT - 1].select(&screens).type);
+                screens.music_items[music_slot(MUSIC_SEARCH)].select(&screens).type);
     screens.context.toast = NULL;
     CHECK(screens.browse.config.info(screens.browse.config.tools_context, 0) == NULL);
     ScreenAction artist =
@@ -636,22 +637,23 @@ static void music_hold_edits_the_selected_row_and_survives_restart(void)
     press(KEY_PLAY, LONG_HOLD_MS);
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    CHECK_EQUAL(1, saved_settings().music_order[0]);
-    tap(KEY_BACK);
-    tap(KEY_PLAY);
-    CHECK(title_is(STR_ARTISTS));
-    app_start();
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    CHECK(title_is(STR_ARTISTS));
-    tap(KEY_BACK);
-    press(KEY_PLAY, LONG_HOLD_MS);
-    tap(KEY_PLAY);
-    CHECK_EQUAL(1u << 1, saved_settings().music_hidden);
-    CHECK_EQUAL(settings_defaults().home_hidden, saved_settings().home_hidden);
+    CHECK_EQUAL(MUSIC_ALBUMS, saved_settings().music_order[0]);
+    CHECK_EQUAL(MUSIC_COVER_FLOW, saved_settings().music_order[1]);
     tap(KEY_BACK);
     tap(KEY_PLAY);
     CHECK(title_is(STR_ALBUMS));
+    app_start();
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_ALBUMS));
+    tap(KEY_BACK);
+    press(KEY_PLAY, LONG_HOLD_MS);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(1u << MUSIC_ALBUMS, saved_settings().music_hidden);
+    CHECK_EQUAL(settings_defaults().home_hidden, saved_settings().home_hidden);
+    tap(KEY_BACK);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_COVER_FLOW));
 }
 
 static void music_editor_observes_shelves_and_uses_saved_order_for_start_paths(void)
@@ -659,6 +661,9 @@ static void music_editor_observes_shelves_and_uses_saved_order_for_start_paths(v
     Settings defaults = settings_defaults();
     settings = (SettingsStore){.settings = defaults};
     settings.settings.music_custom = true;
+    for (int item = 0; item < MUSIC_MENU_ITEM_COUNT; item++) {
+        settings.settings.music_order[item] = (uint8_t)item;
+    }
     settings.settings.music_order[0] = MUSIC_ITEM_COUNT;
     settings.settings.music_order[MUSIC_ITEM_COUNT] = 0;
     settings.settings.music_hidden = 1u << 1;
@@ -699,7 +704,7 @@ static void music_editor_observes_shelves_and_uses_saved_order_for_start_paths(v
     CHECK_EQUAL(0, saved.music_hidden);
     CHECK(memcmp(saved.music_order, defaults.music_order, sizeof saved.music_order) == 0);
     CHECK_EQUAL(MUSIC_ITEM_COUNT, music->model.count(music));
-    CHECK_EQUAL(ICON_ALBUM, music->model.icon(music, 0));
+    CHECK_EQUAL(ICON_COVER_FLOW, music->model.icon(music, 0));
 }
 
 static void music_editor_guards_the_last_regular_row_and_rolls_back_failed_saves(void)
@@ -715,10 +720,11 @@ static void music_editor_guards_the_last_regular_row_and_rolls_back_failed_saves
     HomeEditor *editor = screen->context;
     screen->enter(editor, START_MS);
     KeyEvent play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
+    list_view_select(&editor->list, music_slot(MUSIC_ALBUMS), START_MS);
     screen->handle_key(editor, play, START_MS);
     CHECK_EQUAL(1, screens.music.model.count(&screens.music));
     CHECK_EQUAL(SETTINGS_MUSIC_CORE_MASK ^ 1u, saved_settings().music_hidden);
-    list_view_select(&editor->list, 1, START_MS);
+    list_view_select(&editor->list, music_slot(MUSIC_ARTISTS), START_MS);
     fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
     screen->handle_key(editor, play, START_MS);
     CHECK_EQUAL(1, screens.music.model.count(&screens.music));
@@ -1161,7 +1167,7 @@ int main(void)
         TEST_CASE(long_home_art_caption_scrolls_when_needed),
         TEST_CASE(now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen),
         TEST_CASE(spoken_shelves_are_reachable_from_music_when_present),
-        TEST_CASE(music_opens_on_albums_and_places_search_after_tags),
+        TEST_CASE(music_opens_on_cover_flow_and_lists_the_default_order),
         TEST_CASE(the_editor_omits_now_playing_and_marks_the_default_hidden_items),
         TEST_CASE(home_lists_the_saved_order_without_the_hidden_items),
         TEST_CASE(missing_cover_storage_does_not_walk_every_album),

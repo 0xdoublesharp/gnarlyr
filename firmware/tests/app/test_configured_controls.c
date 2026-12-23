@@ -8,6 +8,7 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "library_store.h"
+#include "music_menu.h"
 #include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
@@ -16,7 +17,6 @@
 #include "wheel_tap.h"
 
 enum {
-    MUSIC_ALBUMS_INDEX = 0,
     MEDIUM_GAIN_STEPS = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
     HIGH_GAIN_STEPS = HAL_AUDIO_HIGH_ABOVE_LOW_DB
 };
@@ -101,7 +101,7 @@ static void start_with(Settings chosen)
     app_start();
     wait_ms(1200);
     tap(KEY_PLAY);
-    for (int row = 0; row < MUSIC_ALBUMS_INDEX; row++) {
+    for (int row = 0; row < music_row(MUSIC_ALBUMS); row++) {
         move(1);
     }
     tap(KEY_PLAY);

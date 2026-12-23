@@ -14,7 +14,7 @@ import image_artifacts
 import make_image
 from identity import IDENTITY
 
-from . import emmc
+from . import emmc, music_menu
 from .audio import AudioPath
 from .scan_profile import Profiler
 from .session import Session, home_shown
@@ -27,8 +27,8 @@ SETTLE_MS = 1500
 SCAN_LIMIT_MS = 4 * 3600 * 1000
 STEP_LIMIT_MS = 20000
 PROGRESS_SECONDS = 30
-MUSIC_ROWS_BEFORE_SONGS = 7
-COVER_FLOW_ROW = 1
+MUSIC_ROWS_BEFORE_SONGS = music_menu.row("STR_ALL_SONGS")
+COVER_FLOW_ROW = music_menu.row("STR_COVER_FLOW")
 COVER_FLOW_STEPS = 5
 TAP_COUNT = 12
 TAP_GAP_MS = 160

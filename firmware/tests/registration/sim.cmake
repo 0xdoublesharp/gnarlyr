@@ -87,11 +87,12 @@ if(ECHO_BUILD_SIM)
     )
     configure_file(${CMAKE_CURRENT_SOURCE_DIR}/fixtures/cue_music.db
         ${CMAKE_BINARY_DIR}/sim_cue_system/library.db COPYONLY)
+    string(REPEAT "down," 9 echo_down_to_folders)
     add_test(NAME sim_shows_a_cue_album_with_its_tracks
         COMMAND player_sim --headless --frames 400
             --card ${CMAKE_CURRENT_SOURCE_DIR}/fixtures/cue_music
             --system-dir ${CMAKE_BINARY_DIR}/sim_cue_system
-            --keys play,down,down,down,down,play,down,play,play,down,play
+            --keys play,${echo_down_to_folders}play,down,play,play,down,play
             --screenshot ${CMAKE_BINARY_DIR}/sim_cue_album.bmp
     )
 endif()

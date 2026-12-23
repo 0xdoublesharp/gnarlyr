@@ -5,7 +5,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
-    PlayerImageHarness, HOME_LISTENING_WITH_TRACK_ROW, STATS_MOMENTS_ROW, IDENTITY, main,
+    PlayerImageHarness, HOME_LISTENING_WITH_TRACK_ROW, MUSIC_ALL_SONGS_ROW, STATS_MOMENTS_ROW,
+    IDENTITY, main,
 )
 
 
@@ -53,7 +54,7 @@ class PlayerImageTest(PlayerImageHarness):
                 rig.press_many("previous", 1)
             rig.press("play")
             if track == 0:
-                rig.press_many("next", 7)
+                rig.press_many("next", MUSIC_ALL_SONGS_ROW)
             rig.press("play")
             rig.press_many("next", track)
             rig.press("play", hold=1300)

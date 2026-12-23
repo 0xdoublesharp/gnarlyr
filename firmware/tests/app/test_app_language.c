@@ -8,6 +8,7 @@
 #include "fixture_library.h"
 #include "hal/storage.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "settings/settings.h"
 #include "settings_store.h"
@@ -22,7 +23,6 @@ enum {
     SETTINGS_LANGUAGE_INDEX = 3,
     PLAYBACK_SLEEP_INDEX = 2,
     SETTINGS_DEPTH = 2,
-    MUSIC_ALL_SONGS_INDEX = 7
 };
 
 static uint8_t english[TEST_PACK_CAPACITY];
@@ -287,7 +287,7 @@ static void changing_the_language_keeps_the_music_playing(void)
 {
     start_with(2, false);
     tap(KEY_PLAY);
-    move_down(MUSIC_ALL_SONGS_INDEX);
+    move_down(music_row(MUSIC_ALL_SONGS));
     tap(KEY_PLAY);
     CHECK(title_is("All songs"));
     tap(KEY_PLAY);

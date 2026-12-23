@@ -21,6 +21,7 @@ from player_image_harness import (
     LOADER_FLAG_VALUE,
     LOADER_SELECT_REGISTER,
     LOADER_SELECT_VALUE,
+    MUSIC_ALL_SONGS_ROW,
     QUIET_AFTER_MS,
     RECONNECT_OFF_MS,
     RECONNECT_WAIT_MS,
@@ -65,8 +66,8 @@ class PlayerImageTest(PlayerImageHarness):
         from PIL import Image
         from player_emulator.playback import ALBUM_COUNT, Rig
         from player_emulator.real_volume import real_volume
-        script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
-                            "play", "play", "wait 1500", "measure 1500", "back:long", "wait 700",
+        script = "\n".join(["build " + self.build_tag(), "play",
+                            ",".join(["down"] * MUSIC_ALL_SONGS_ROW), "play", "play", "wait 1500", "measure 1500", "back:long", "wait 700",
                             "screenshot home", "reconnect", "play", ""])
         volume = self.debug_volume(real_volume(playable=True, album_count=ALBUM_COUNT),
                                    run_txt=script.encode("ascii"))

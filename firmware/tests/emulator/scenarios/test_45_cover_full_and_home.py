@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from player_image_harness import PlayerImageHarness, IDENTITY, main, settings_file
+from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, IDENTITY, main, settings_file
 
 import cover_export
 import echo_sync
@@ -232,7 +232,7 @@ class PlayerImageTest(PlayerImageHarness):
             prepare=prepare,
         )
         rig.press("play")
-        rig.press_many("previous", 7)
+        rig.press_many("previous", MUSIC_ALL_SONGS_ROW)
         rig.press("play")
         rig.press("play")
         rig.run_for(2500)

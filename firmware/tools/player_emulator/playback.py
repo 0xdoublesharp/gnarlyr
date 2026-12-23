@@ -1,3 +1,4 @@
+from . import music_menu
 from .audio import AudioPath
 from .profiles import board_of_image
 from .real_volume import real_volume
@@ -11,7 +12,7 @@ SETTLE_LIMIT_MS = 4000
 NEO_DOUBLE_MS = 260
 TAP_MS = 150
 NEO_TAP_MS = 50
-MUSIC_ENTRIES_BEFORE_SONGS = 7
+MUSIC_ENTRIES_BEFORE_SONGS = music_menu.row("STR_ALL_SONGS")
 ALBUM_COUNT = 2
 
 

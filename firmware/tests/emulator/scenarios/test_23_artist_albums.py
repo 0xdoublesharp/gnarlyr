@@ -10,11 +10,12 @@ from player_image_harness import (
     WIDTH,
     english,
     main,
+    music_menu,
     tempfile,
 )
 
 STRIP_ALBUMS = 3
-SCRIPT = ["play", "down,play", "wait 600", "play", "wait 900", "screenshot strip",
+SCRIPT = ["play", music_menu.script_keys("STR_ARTISTS"), "wait 600", "play", "wait 900", "screenshot strip",
           "down", "wait 900", "screenshot second", "play", "wait 700", "screenshot album",
           "back", "wait 700", "play:long", "wait 700", "play", "wait 2500", "screenshot playing",
           "reconnect"]

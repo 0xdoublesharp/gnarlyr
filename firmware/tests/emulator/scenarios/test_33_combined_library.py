@@ -8,6 +8,8 @@ from player_image_harness import (
     PlayerImageHarness,
     main,
     IDENTITY,
+    MUSIC_ALL_SONGS_ROW,
+    MUSIC_PLAYLISTS_ROW,
     PROJECT,
     SCAN_RECORD_POLL_MS,
 )
@@ -15,7 +17,7 @@ from player_image_harness import (
 MUSIC_CHECK_PATH = "/" + IDENTITY.data_directory + "/scan.bin"
 MUSIC_GENERATION_PATH = "/" + IDENTITY.data_directory + "/music_gen.bin"
 FAVORITE_ROW = 2
-SONGS_TO_PLAYLISTS = 4
+SONGS_TO_PLAYLISTS = MUSIC_PLAYLISTS_ROW - MUSIC_ALL_SONGS_ROW
 RESCAN_TIMES_PATH = "/" + IDENTITY.data_directory + "/rescan_times.bin"
 TAG_CACHE_PATH = "/" + IDENTITY.data_directory + "/tagcache.bin"
 SECTOR = 512
@@ -211,7 +213,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIn(b"C.wav\n", original)
         self.assertIn(b"A.wav\n", rig.session.fat().read(favorites))
         rig.press("back")
-        rig.press_many("previous", SONGS_TO_PLAYLISTS)
+        rig.press_many("next", SONGS_TO_PLAYLISTS)
         rig.press_many("play", 2)
         choose_favorite_action()
         self.assertNotIn(b"A.wav\n", rig.session.fat().read(favorites))

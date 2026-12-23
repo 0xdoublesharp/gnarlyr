@@ -40,6 +40,7 @@
 #include "library_rescan.h"
 #include "library_store.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "path_file.h"
 #include "playback/listening_log.h"
@@ -87,13 +88,7 @@ enum {
     DIAGNOSTICS_FRAME_TIME_INDEX = 0,
     DIAGNOSTICS_PLAYER_INDEX = 1,
     DIAGNOSTICS_FIRMWARE_INDEX = 2,
-    MUSIC_ARTISTS_INDEX = 1,
-    MUSIC_ALBUMS_INDEX = 0,
-    MUSIC_FOLDERS_INDEX = 4,
-    MUSIC_ALL_SONGS_INDEX = 7,
-    MUSIC_GENRES_INDEX = 9,
     POP_GENRE_INDEX = 2,
-    MUSIC_SEARCH_INDEX = 11,
     BJORK_POSITION = 3,
     HOME_SETTINGS_INDEX = 5,
     HOME_NOW_PLAYING_INDEX = 0,
@@ -133,12 +128,9 @@ enum {
     DAC_LEVEL = 35,
     USB_PROMPT_MS = 15000,
     CHARGE_LIT_MS = 5000,
-    MUSIC_COVER_FLOW_INDEX = 5,
-    MUSIC_PLAYLISTS_INDEX = 3,
     SETTLE_STEPS = 30,
     RED_COVER = 0xF800,
     BLUE_COVER = 0x001F,
-    MUSIC_FAVORITES_INDEX = 2,
     DEFAULT_TIMEOUT_MS = 30000,
     SHORT_TIMEOUT_MS = 10000,
     IDLE_MS = 20000,
@@ -660,10 +652,29 @@ static void the_frame_overlay_shows_zero_before_any_block(void)
     CHECK(strcmp("b0 x0 o0 L0%", text) == 0);
 }
 
-static void open_music_entry(int index)
+static void move_music(int from, int to)
+{
+    int rows = music_row(to) - music_row(from);
+    if (rows < 0) {
+        move_up(-rows);
+    } else {
+        move_down(rows);
+    }
+}
+
+static void open_music_entry(int item)
 {
     tap(KEY_PLAY);
-    move_down(index);
+    move_down(music_row(item));
+    tap(KEY_PLAY);
+}
+
+static void portrait_down(int times);
+
+static void open_portrait_music_entry(int item)
+{
+    tap(KEY_PLAY);
+    portrait_down(music_row(item));
     tap(KEY_PLAY);
 }
 
@@ -692,7 +703,7 @@ static bool row_shows_a_chevron(int row)
 static void album_rows_show_a_chevron_and_track_rows_do_not(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     wait_ms(SLIDE_DURATION_MS);
     CHECK(row_shows_a_chevron(1));
     tap(KEY_PLAY);
@@ -703,7 +714,7 @@ static void album_rows_show_a_chevron_and_track_rows_do_not(void)
 static void albums_open_from_the_library(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     CHECK(title_is("Albums"));
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
@@ -713,7 +724,7 @@ static void albums_open_from_the_library(void)
 static void a_cue_album_lists_its_cue_tracks_and_each_plays_its_own_part(void)
 {
     start_app_with_cue_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Cue Album"));
@@ -735,7 +746,7 @@ static void a_cue_album_lists_its_cue_tracks_and_each_plays_its_own_part(void)
 static void open_cue_album_folder(void)
 {
     start_app_with_cue_library();
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(title_is("Cue Album"));
@@ -767,7 +778,7 @@ static void a_cue_sheet_in_folders_opens_its_songs_and_plays_from_the_chosen_one
 static void an_artist_leads_to_their_albums(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     move_down(BJORK_POSITION);
     tap(KEY_PLAY);
     CHECK(title_is("Björk"));
@@ -779,7 +790,6 @@ static void play_first_album_track(void);
 static void open_setting(int index);
 static void choose_orientation(Orientation orientation);
 static void headset(HalHeadsetCommand command);
-static void portrait_down(int times);
 static void chord_tap(Key volume);
 static bool toast_is(const char *expected);
 
@@ -800,7 +810,9 @@ static void a_screen_the_gate_leaves_is_replaced_by_a_whole_frame(void)
     store.settings.text_size = TEXT_SIZE_LARGE;
     CHECK(settings_store_save(&store));
     restart_app();
-    play_first_album_track();
+    open_portrait_music_entry(MUSIC_ALBUMS);
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
     hold_back();
     portrait_down(HOME_UP_NEXT_INDEX);
     tap(KEY_PLAY);
@@ -827,7 +839,7 @@ enum {
 
 static void play_track_with_a_scrolling_album_name(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_portrait_music_entry(MUSIC_ALBUMS);
     tap(MARQUEE_ORIENTATION == ORIENTATION_LANDSCAPE ? KEY_VOLUME_DOWN : KEY_VOLUME_UP);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -929,8 +941,7 @@ static void a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle(v
     choose_orientation(ORIENTATION_PORTRAIT);
     hold_back();
     tap(KEY_VOLUME_DOWN);
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
+    open_portrait_music_entry(MUSIC_ALBUMS);
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
@@ -997,7 +1008,7 @@ static void a_feedback_badge_that_ends_during_marquee_steps_is_cleared(void)
 static void an_artist_strip_opens_their_album_with_only_their_songs(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     move_down(BJORK_POSITION);
     tap(KEY_PLAY);
     CHECK(title_is("Björk"));
@@ -1020,7 +1031,7 @@ static void an_artist_strip_opens_their_album_with_only_their_songs(void)
 static void an_artist_with_one_album_opens_that_album(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("This Won't Be The Last Time"));
@@ -1031,7 +1042,7 @@ static void an_artist_with_one_album_opens_that_album(void)
 static void holding_play_on_an_artist_strip_plays_all_their_albums(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     move_down(BJORK_POSITION);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
@@ -1062,7 +1073,7 @@ static void an_artist_strip_starts_at_the_playing_album(void)
     hold_back();
     move_down(1);
     tap(KEY_PLAY);
-    move_down(MUSIC_ARTISTS_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_ARTISTS);
     tap(KEY_PLAY);
     CHECK(title_is("Artists"));
     tap(KEY_PLAY);
@@ -1078,7 +1089,7 @@ static void an_artist_strip_starts_at_the_playing_album(void)
 static void back_returns_to_the_previous_list(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
     tap(KEY_BACK);
     CHECK(title_is("Albums"));
@@ -1087,7 +1098,7 @@ static void back_returns_to_the_previous_list(void)
 static void folders_can_be_browsed_down_to_an_album(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     CHECK(title_is("Folders"));
     tap(KEY_PLAY);
     CHECK(title_is("AC DC"));
@@ -1099,7 +1110,7 @@ static void folders_can_be_browsed_down_to_an_album(void)
 static void a_song_played_from_folders_leaves_room_for_every_list_over_now_playing(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -1114,7 +1125,7 @@ static void a_song_played_from_folders_leaves_room_for_every_list_over_now_playi
 static void without_a_library_the_lists_explain_what_is_missing(void)
 {
     start_app();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     CHECK(title_is("No library"));
 }
 
@@ -1125,7 +1136,7 @@ static bool playing_path_is(const char *expected)
 
 static void play_first_album_track(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
 }
@@ -1341,7 +1352,7 @@ static void a_list_does_not_redraw_when_only_the_playback_second_changes(void)
 static void dismissing_view_options_keeps_the_browse_list_and_selection(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     move_down(1);
     int depth = app_screen_depth();
     hold(KEY_MENU);
@@ -1357,7 +1368,7 @@ static void dismissing_view_options_keeps_the_browse_list_and_selection(void)
 static void holding_an_artist_offers_whole_album_playback(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ARTISTS_INDEX);
+    open_music_entry(MUSIC_ARTISTS);
     hold(KEY_PLAY);
     CHECK(!title_is("Now Playing"));
     tap(KEY_PLAY);
@@ -1422,13 +1433,13 @@ static void back_until(const char *title)
 static void playing_a_genre_keeps_the_sort_chosen_for_songs(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    open_music_entry(MUSIC_ALL_SONGS);
     choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
     CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
     uint8_t chosen[SAVED_VIEW_BYTES] = {0};
     read_saved_view(chosen, sizeof chosen);
     back_until("Music");
-    move_down(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    move_music(MUSIC_ALL_SONGS, MUSIC_GENRES);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
     for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
@@ -1439,7 +1450,7 @@ static void playing_a_genre_keeps_the_sort_chosen_for_songs(void)
     read_saved_view(after, sizeof after);
     CHECK(memcmp(chosen, after, sizeof chosen) == 0);
     back_until("Music");
-    move_up(MUSIC_GENRES_INDEX - MUSIC_ALL_SONGS_INDEX);
+    move_music(MUSIC_GENRES, MUSIC_ALL_SONGS);
     tap(KEY_PLAY);
     choose_view_sort(6);
     CHECK_EQUAL(LIBRARY_VIEW_SORT_TITLE, saved_view_sort());
@@ -1641,7 +1652,7 @@ static void a_quick_mixtape_save_never_shows_its_motion(void)
 static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
     move_down(3);
@@ -1658,7 +1669,7 @@ static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
 static void track_info_opened_over_search_results_goes_back_to_the_song_then_now_playing(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_SEARCH_INDEX);
+    open_music_entry(MUSIC_SEARCH);
     hold(KEY_PLAY);
     for (int pass = 0; pass < 100; pass++) {
         wait_ms(10);
@@ -1998,7 +2009,7 @@ static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
     CHECK(saved.genre_view_artists);
 
     restart_app();
-    open_music_entry(MUSIC_GENRES_INDEX);
+    open_music_entry(MUSIC_GENRES);
     CHECK(title_is("Genres"));
     move_down(POP_GENRE_INDEX);
     tap(KEY_PLAY);
@@ -3482,7 +3493,7 @@ static void a_new_album_changes_every_sleeve_color_in_one_frame(void)
 {
     start_app_with_library();
     wait_ms(SPLASH_MS);
-    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    open_music_entry(MUSIC_ALL_SONGS);
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
     wait_ms(SLIDE_DURATION_MS);
@@ -3844,7 +3855,7 @@ static void now_playing_centres_the_cover_under_the_status_row_in_portrait(void)
     hold_back();
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    portrait_down(MUSIC_ALBUMS_INDEX);
+    portrait_down(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -3863,7 +3874,7 @@ static void cover_flow_stacks_the_albums_in_portrait(void)
     hold_back();
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    portrait_down(MUSIC_COVER_FLOW_INDEX);
+    portrait_down(music_row(MUSIC_COVER_FLOW));
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Cover Flow"));
@@ -3892,7 +3903,7 @@ static void portrait_cover_flow_runs_left_to_right_when_chosen(void)
     hold_back();
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    portrait_down(MUSIC_COVER_FLOW_INDEX);
+    portrait_down(music_row(MUSIC_COVER_FLOW));
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Cover Flow"));
@@ -4912,7 +4923,7 @@ static void holding_play_and_tapping_volume_jumps_in_a_book(void)
     static SpokenLibrary spoken;
     spoken_library_open(&spoken);
     start_app_with_database(spoken.bytes, spoken.size);
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -7587,7 +7598,7 @@ static void charging_motion_waits_for_its_next_frame_and_stops_in_the_dark(void)
 static void charging_keeps_its_renderer_loaded_until_the_player_wakes(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     fake_hal_set_battery(ON_USB);
     hold_power();
     wait_ms(GOODBYE_MS);
@@ -8056,13 +8067,13 @@ static void an_empty_battery_on_usb_power_keeps_playing(void)
 
 static void open_albums_and_hold_the_first(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     hold(KEY_PLAY);
 }
 
 static void open_first_album(void)
 {
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
 }
 
@@ -8164,7 +8175,7 @@ static void open_favorite_tracks(void)
     tap(KEY_BACK);
     tap(KEY_BACK);
     CHECK(title_is("Music"));
-    move_down(MUSIC_PLAYLISTS_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_PLAYLISTS);
     tap(KEY_PLAY);
     CHECK(title_is("Playlists"));
     move_down(1);
@@ -8193,7 +8204,7 @@ static void a_favorite_shows_in_playlists_without_a_rescan(void)
     hold_back();
     wait_ms(SLIDE_DURATION_MS);
     move_down(1);
-    open_music_entry(MUSIC_PLAYLISTS_INDEX);
+    open_music_entry(MUSIC_PLAYLISTS);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Favorite Tracks"));
@@ -8225,7 +8236,7 @@ static void open_two_favorite_tracks(void)
 {
     start_app_with_library();
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
     for (int index = 0; index < 2; index++) {
         move_down(index);
@@ -8320,7 +8331,7 @@ static void now_playing_does_not_offer_to_remove_imported_favorites(void)
     static const char imported[] =
         "#EXTM3U\n" PLAYLIST_START_DIRECTIVE "1000\nCue Artist/Cue Album/Cue Album.flac\n";
     fake_hal_add_file("/Favorite Tracks.m3u", (const uint8_t *)imported, sizeof imported - 1);
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     move_down(1);
     tap(KEY_PLAY);
     move_down(1);
@@ -8341,7 +8352,7 @@ static void add_to_favorite_playlist_keeps_the_cue_part_apart(void)
 {
     start_app_with_cue_library();
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Cue Album"));
@@ -8601,7 +8612,7 @@ static void choosing_a_song_in_up_next_plays_it(void)
 static void holding_play_on_a_folder_plays_everything_under_it_in_order(void)
 {
     start_app_with_cue_library();
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     hold(KEY_PLAY);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(0, fake_hal_audio_play_start());
@@ -8625,7 +8636,7 @@ static void shuffled_folder_play_starts_from_a_random_song(void)
     tap(KEY_BACK);
     wait_ms(SLIDE_DURATION_MS);
     move_up(HOME_SETTINGS_INDEX);
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     bool moved = false;
     for (uint32_t attempt = 0; attempt < 6 && !moved; attempt++) {
         wait_ms(7 + attempt);
@@ -8699,7 +8710,7 @@ static void holding_play_on_a_folder_without_songs_shows_a_toast(void)
                                                           << 8;
     emptied.bytes[folders + BJORK_HOMOGENIC * 16 + 12] = 0;
     start_app_with_database(emptied.bytes, emptied.size);
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     move_down(2);
     hold(KEY_PLAY);
     CHECK(title_is("Folders"));
@@ -8709,7 +8720,7 @@ static void holding_play_on_a_folder_without_songs_shows_a_toast(void)
 static void holding_play_on_a_song_in_folders_still_opens_play_next(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_FOLDERS_INDEX);
+    open_music_entry(MUSIC_FOLDERS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
@@ -8724,7 +8735,7 @@ static void holding_play_on_an_album_adds_it_to_favorites(void)
     CHECK(title_is("Albums"));
     CHECK(toast_is("Added to favorites"));
     tap(KEY_BACK);
-    move_down(MUSIC_FAVORITES_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_FAVORITES);
     tap(KEY_PLAY);
     CHECK(title_is("Favorites"));
     tap(KEY_PLAY);
@@ -8736,7 +8747,7 @@ static void holding_play_in_favorites_removes_the_album(void)
     start_app_with_library();
     open_albums_and_hold_the_first();
     tap(KEY_BACK);
-    move_down(MUSIC_FAVORITES_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_FAVORITES);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
     CHECK(toast_is("Removed from favorites"));
@@ -8749,7 +8760,7 @@ static void favorites_survive_a_restart(void)
     start_app_with_library();
     open_albums_and_hold_the_first();
     restart_app();
-    open_music_entry(MUSIC_FAVORITES_INDEX);
+    open_music_entry(MUSIC_FAVORITES);
     tap(KEY_PLAY);
     CHECK(title_is("Back In Black"));
 }
@@ -8765,7 +8776,7 @@ static void a_toast_disappears_after_a_while(void)
 static void playlists_open_from_the_music_menu(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_PLAYLISTS_INDEX);
+    open_music_entry(MUSIC_PLAYLISTS);
     CHECK(title_is("Playlists"));
     tap(KEY_PLAY);
     CHECK(title_is("Road Trip"));
@@ -8947,7 +8958,7 @@ static void after_an_installed_update_screens_use_the_resident_font(void)
 static void cover_flow_opens_from_the_music_menu(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     CHECK(title_is("Cover Flow"));
     tap(KEY_BACK);
     CHECK(title_is("Music"));
@@ -8956,14 +8967,14 @@ static void cover_flow_opens_from_the_music_menu(void)
 static void cover_flow_needs_a_library(void)
 {
     start_app();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     CHECK(title_is("No library"));
 }
 
 static void cover_flow_runs_by_album_artist_and_opens_the_centre_album(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
     CHECK(title_is("High Voltage"));
     tap(KEY_BACK);
@@ -8981,7 +8992,7 @@ static uint16_t cover_flow_probe(void)
 static void cover_flow_shows_the_centre_cover(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     settle();
     CHECK_EQUAL(BLUE_COVER, cover_flow_probe());
     move_down(1);
@@ -8997,7 +9008,7 @@ static void cover_flow_colors_itself_and_leaves_the_playing_colors_alone(void)
     wait_ms(SLIDE_DURATION_MS);
     move_down(1);
     tap(KEY_PLAY);
-    move_down(MUSIC_COVER_FLOW_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
     settle();
     CHECK(title_is("Cover Flow"));
@@ -9030,7 +9041,7 @@ static void cover_flow_starts_at_the_playing_album(void)
     hold_back();
     move_down(1);
     tap(KEY_PLAY);
-    move_down(MUSIC_COVER_FLOW_INDEX - MUSIC_ALBUMS_INDEX);
+    move_music(MUSIC_ALBUMS, MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
     CHECK(title_is("Cover Flow"));
     tap(KEY_PLAY);
@@ -9040,7 +9051,7 @@ static void cover_flow_starts_at_the_playing_album(void)
 static void cover_flow_starts_with_a_random_album(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     move_up(1);
     settle();
     CHECK(title_is("Cover Flow"));
@@ -9054,7 +9065,7 @@ static void cover_flow_starts_with_a_random_album(void)
 static void holding_play_in_cover_flow_toggles_a_favorite(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_COVER_FLOW_INDEX);
+    open_music_entry(MUSIC_COVER_FLOW);
     hold(KEY_PLAY);
     CHECK(toast_is("Added to favorites"));
     CHECK(title_is("Cover Flow"));
@@ -9114,7 +9125,7 @@ static void portrait_now_playing_keeps_no_play_icon_from_the_list_it_slid_over(v
     hold_back();
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
-    portrait_down(MUSIC_ALBUMS_INDEX);
+    portrait_down(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -9312,7 +9323,7 @@ static void now_playing_shows_the_album_cover(void)
 static void now_playing_without_a_cover_shows_fallback_art(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALBUMS_INDEX);
+    open_music_entry(MUSIC_ALBUMS);
     move_down(1);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
@@ -9820,6 +9831,19 @@ static const DebugScriptRun *run_script(const char *text, uint32_t duration_ms)
     return debug_runner_script();
 }
 
+static void run_first_song_script(const char *rest)
+{
+    char script[256];
+    int used = snprintf(script, sizeof script, "build any\nplay");
+    int rows = music_row(MUSIC_ALBUMS);
+    for (int row = 0; row < rows; row++) {
+        used += snprintf(script + used, sizeof script - (size_t)used, ",down");
+    }
+    snprintf(script + used, sizeof script - (size_t)used, ",play,play,play\n%s", rest);
+    load_script(script);
+    run_script_for((uint32_t)(rows + 4) * SCRIPT_KEY_MS);
+}
+
 static void a_long_power_press_saves_a_report_before_the_power_goes(void)
 {
     start_app();
@@ -10044,7 +10068,7 @@ static void a_key_list_runs_in_order_with_long_presses(void)
 static void a_script_plays_a_track(void)
 {
     start_app_with_library();
-    run_script("build any\nplay,play,play,play\n", 4 * SCRIPT_KEY_MS);
+    run_first_song_script("");
     CHECK(title_is("Now Playing"));
     CHECK(playing_path_is(HELLS_BELLS_PATH));
 }
@@ -10523,8 +10547,7 @@ static void a_soak_waits_its_minutes_and_records_both_ends(void)
 static void a_soak_with_the_screen_on_and_music_playing_says_so(void)
 {
     start_app_with_library();
-    load_script("build any\nplay,play,play,play\nsoak 1\n");
-    run_script_for(4 * SCRIPT_KEY_MS);
+    run_first_song_script("soak 1\n");
     CHECK(playing_path_is(HELLS_BELLS_PATH));
     run_script_minutes(1);
     wait_ms(500);
@@ -12039,7 +12062,7 @@ static void power_and_wheel_in_menus_go_home_whatever_hold_back_opens(void)
         restart_app();
         wait_ms(1000);
         if (title_is("Home")) {
-            open_music_entry(MUSIC_ALBUMS_INDEX);
+            open_music_entry(MUSIC_ALBUMS);
         }
         CHECK(title_is("Albums"));
         tap(KEY_PLAY);
@@ -12137,7 +12160,7 @@ static void a_detent_before_a_center_tap_in_the_same_pass_opens_the_new_row(void
     now_ms += 40;
     step();
     wait_ms(400);
-    CHECK(title_is("Artists"));
+    CHECK(title_is("Albums"));
     CHECK(selected_at(expected_theme()->metrics.header_height +
                       expected_theme()->metrics.row_height / 2));
 }
@@ -12178,7 +12201,7 @@ static void a_wheel_burst_after_a_center_tap_does_not_leak_across_a_screen_chang
     step();
     CHECK(title_is("Music"));
     tap(KEY_PLAY);
-    CHECK(title_is("Albums"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void wheel_backpressure_does_not_turn_a_mapped_side_button_tap_into_a_hold(void)
@@ -12271,7 +12294,7 @@ static bool spin_plays_row(SongSpin spin)
         CHECK(settings_store_save(&saved));
         app_reset_for_test();
         restart_app();
-        open_music_entry(MUSIC_ALL_SONGS_INDEX);
+        open_music_entry(MUSIC_ALL_SONGS);
         if (run == 0) {
             app.wheel_turn = (WheelTurn){.direction = 1, .run = WHEEL_RAMP_START};
             spin_wheel(SPIN_CLICKS, spin.dt_ms);
@@ -12383,7 +12406,7 @@ static void side_cw_opens_view_options_while_a_song_plays(void)
 static void missing_cjk_in_music_shows_one_font_hint_per_boot(void)
 {
     start_app_with_library();
-    open_music_entry(MUSIC_ALL_SONGS_INDEX);
+    open_music_entry(MUSIC_ALL_SONGS);
     wait_ms(TOAST_DURATION_MS + 1);
     Color pixels[32 * 32] = {0};
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, 32, 32});

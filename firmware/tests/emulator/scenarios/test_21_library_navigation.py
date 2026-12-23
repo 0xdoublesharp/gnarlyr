@@ -6,8 +6,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
-    PlayerImageHarness, IDENTITY, KEY_NEXT, KEY_PLAY, MUSIC_ALL_SONGS_ROW, MUSIC_ARTISTS_ROW,
-    english, main, settings_file,
+    PlayerImageHarness, IDENTITY, KEY_NEXT, KEY_PLAY, MUSIC_ALBUMS_ROW, MUSIC_ALL_SONGS_ROW,
+    MUSIC_ARTISTS_ROW, MUSIC_GENRES_ROW, english, main, settings_file,
 )
 
 
@@ -60,7 +60,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("next", row)
         rig.press("play")
-        expected = english({0: "STR_ALBUMS", MUSIC_ARTISTS_ROW: "STR_ARTISTS",
+        expected = english({MUSIC_ALBUMS_ROW: "STR_ALBUMS", MUSIC_ARTISTS_ROW: "STR_ARTISTS",
                             MUSIC_ALL_SONGS_ROW: "STR_ALL_SONGS"}[row]).encode()
         self.assertEqual("condition met", rig.machine.run(
             until=lambda: titles and titles[-1] == expected,
@@ -149,7 +149,7 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: english("STR_HOME").encode() in titles,
             until_ms=rig.machine.milliseconds() + 60000))
         rig.press("play")
-        rig.press_many("next", 9)
+        rig.press_many("next", MUSIC_GENRES_ROW)
         for title in (english("STR_GENRES"), "Rock", "A artist 00000", "A album 00000"):
             rig.press("play")
             self.assertEqual("condition met", rig.machine.run(
@@ -170,7 +170,7 @@ class PlayerImageTest(PlayerImageHarness):
     def test_backing_out_of_an_album_keeps_its_selected_row_and_scroll_position(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
-        rig = self.navigation_rig(30, 0)
+        rig = self.navigation_rig(30, MUSIC_ALBUMS_ROW)
         machine = rig.machine
         drawn = []
 

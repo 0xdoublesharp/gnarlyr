@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import CONFIG, PlayerImageHarness, main
+from player_image_harness import CONFIG, MUSIC_ALL_SONGS_ROW, PlayerImageHarness, main
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.playback import PlaybackSnapshot, Rig
 from player_emulator.core1 import CONTROL
@@ -278,7 +278,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
 
     def test_the_measure_script_with_the_cable_in_keeps_a_96_khz_small_block_flac_fed(self):
-        script = "\n".join(["build " + self.build_tag(), "play", ",".join(["down"] * 7), "play",
+        script = "\n".join(["build " + self.build_tag(), "play", ",".join(["down"] * MUSIC_ALL_SONGS_ROW), "play",
                             "play", "wait 1500", "measure 3000", "screen off", "wait 1500",
                             "measure 3000", "screen on", "reconnect", ""])
         name, data = encoded("flac96_512")

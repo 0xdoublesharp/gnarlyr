@@ -13,6 +13,7 @@
 #include "fixture_library.h"
 #include "library_store.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "music_walk.h"
 #include "screens/now_playing_screen.h"
@@ -145,6 +146,7 @@ static void open_albums(void)
     start_with(NULL);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
+    turn(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     CHECK(title_is("Albums"));
 }
@@ -249,7 +251,7 @@ static void lists_go_from_the_first_row_to_back_to_the_last_row(void)
     CHECK(app_theme()->back_selected);
     turn(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Albums"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void a_fast_spin_up_stops_on_back(void)
@@ -497,7 +499,7 @@ static void a_click_then_a_turn_keeps_their_order(void)
     CHECK(title_is("Music"));
     click();
     turn(1);
-    CHECK(title_is("Albums"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static NowPlayingScrub *scrub(void)
@@ -778,7 +780,7 @@ static void turning_double_click_off_makes_a_click_act_at_once(void)
     start_with_buttons(&settings);
     click();
     click();
-    CHECK(title_is("Albums"));
+    CHECK(title_is("Cover Flow"));
 }
 
 static void a_button_wakes_the_screen_and_a_turn_does_not(void)
@@ -821,7 +823,7 @@ static void side_keys_still_move_in_menus_without_a_back_item(void)
     CHECK(title_is("Music"));
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
-    CHECK(title_is("Artists"));
+    CHECK(title_is("Albums"));
     tap(KEY_BACK);
     CHECK(title_is("Music"));
     CHECK_EQUAL(volume, fake_hal_audio_volume());
