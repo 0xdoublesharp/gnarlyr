@@ -4,6 +4,7 @@
 #include "gfx/text.h"
 #include "hal/display.h"
 #include "now_playing_screen.h"
+#include "tape_deck.h"
 
 #ifdef ECHO_DEVICE_MODULE
 #include "hal/system.h"
@@ -79,4 +80,9 @@ int cassette_now_playing_radius(uint32_t position_ms, uint32_t duration_ms, int 
 void cassette_now_playing_measure(NowPlayingScreen *screen);
 CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen);
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas);
+bool cassette_now_playing_has_deck(const NowPlayingScreen *screen);
+const TapeLook *cassette_now_playing_look(const NowPlayingScreen *screen);
+TapeDeck cassette_now_playing_deck(const NowPlayingScreen *screen);
+char cassette_now_playing_side(const NowPlayingScreen *screen);
+void cassette_now_playing_format(HalAudioFormat format, char *buffer, size_t capacity);
 bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible);

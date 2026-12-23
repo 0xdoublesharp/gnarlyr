@@ -160,7 +160,7 @@ class PlayerImageTest(PlayerImageHarness):
         return header + bytes(512 - len(header)) + payload + bytes(3072 - 512 - len(payload))
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0, gains=None,
-              parametric=None, tracks=1, following=()):
+              parametric=None, tracks=1, following=(), style=None):
         volume = Fat32Volume()
         self.encoded = encode(media, sound)
         volume.add_file(*self.encoded)
@@ -169,7 +169,7 @@ class PlayerImageTest(PlayerImageHarness):
         for number, other in enumerate(following, 1):
             volume.add_file("%02d %s" % (5 + number, other[0][3:]), encode(other, sound)[1])
         volume.add_directory(IDENTITY.data_directory)
-        fields = {"b18": preset}
+        fields = {"b18": preset, **(style or {})}
         if gains is not None:
             for index, value in enumerate(gains):
                 fields["b%d" % (28 + index)] = value

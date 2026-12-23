@@ -418,11 +418,27 @@ static void cover_flow_under_a_meter_style_swaps_modules_and_comes_back_intact(v
     CHECK_EQUAL(6, fake_hal_module_loads());
 }
 
-static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(void)
+static void the_cassette_style_keeps_home_lists_and_now_playing_in_the_tape_module(void)
 {
-    start_app_with_style(NOW_PLAYING_VU);
+    start_app_with_style(NOW_PLAYING_CASSETTE);
+    select_music_row(MUSIC_ALL_SONGS);
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("All songs"));
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(1, fake_hal_module_loads());
+}
+
+static void check_damaged_module(NowPlayingStyle style, ScreenModule module)
+{
+    start_app_with_style(style);
     fake_hal_evict_module();
-    fake_hal_break_module(SCREEN_MODULE_STAGE, true);
+    fake_hal_break_module(module, true);
     open_cover_flow();
     CHECK(title_is("Cover Flow"));
     tap(KEY_PLAY);
@@ -433,6 +449,16 @@ static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(voi
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
     CHECK(fake_hal_module_refusals() <= 1);
+}
+
+static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(void)
+{
+    check_damaged_module(NOW_PLAYING_VU, SCREEN_MODULE_STAGE);
+}
+
+static void a_damaged_tape_module_leaves_the_cassette_style_on_the_playing_module(void)
+{
+    check_damaged_module(NOW_PLAYING_CASSETTE, SCREEN_MODULE_TAPE);
 }
 
 static void play_from_cover_flow(void)
@@ -476,8 +502,9 @@ static void check_style_cycle(int presses, NowPlayingStyle style, int loads)
 {
     cycle_style_in_quick_settings(presses, style == NOW_PLAYING_VU);
     CHECK_EQUAL(style, saved_style());
-    CHECK_EQUAL(settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
-                                                       : SCREEN_MODULE_PLAYING,
+    CHECK_EQUAL(style == NOW_PLAYING_CASSETTE            ? SCREEN_MODULE_TAPE
+                : settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
+                                                         : SCREEN_MODULE_PLAYING,
                 (int)fake_hal_loaded_module());
     CHECK_EQUAL(loads, fake_hal_module_loads());
 }
@@ -527,7 +554,7 @@ static void quick_settings_cycles_from_the_style_settings_chose(void)
     run_script(BOARD_OPEN_REEL ? "build any\nset Player style=Reel-to-reel\n"
                                : "build any\nset Player style=Cassette\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, false);
     CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
@@ -1222,6 +1249,8 @@ int main(void)
         TEST_CASE(opening_albums_and_genres_under_a_meter_style_needs_no_module_load),
         TEST_CASE(artists_load_playing_only_for_an_album_strip),
         TEST_CASE(cover_flow_under_a_meter_style_swaps_modules_and_comes_back_intact),
+        TEST_CASE(the_cassette_style_keeps_home_lists_and_now_playing_in_the_tape_module),
+        TEST_CASE(a_damaged_tape_module_leaves_the_cassette_style_on_the_playing_module),
         TEST_CASE(a_damaged_stage_module_leaves_meter_styles_on_the_playing_module),
         TEST_CASE(quick_settings_swaps_the_now_playing_module_once_per_close),
         TEST_CASE(a_meter_style_chosen_in_quick_settings_without_an_intact_stage_shows_cover),

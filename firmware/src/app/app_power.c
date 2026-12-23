@@ -180,8 +180,7 @@ CORE_COLD void app_shut_down(StringId text)
         return;
     }
     ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
-    bool shared = module == SCREEN_MODULE_NONE || module == SCREEN_MODULE_PLAYING ||
-                  module == SCREEN_MODULE_STAGE;
+    bool shared = module == SCREEN_MODULE_NONE || screen_module_plays(module);
     app_start_goodbye_fade(text == STR_GOODBYE && shared);
     app.saying_goodbye = true;
 }

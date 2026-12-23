@@ -127,6 +127,7 @@ add_library(echo_app STATIC
     modules/views_module.c
     modules/playing_module.c
     modules/stage_module.c
+    modules/tape_module.c
     screens/discman_now_playing.c
     modules/format_module.c
     artist_album.c
@@ -186,6 +187,10 @@ add_library(echo_app STATIC
     screens/sunset_scene.c
     screens/sunset_art.c
     screens/cassette_now_playing.c
+    screens/tape_deck.c
+    screens/tape_hub.c
+    screens/tape_look.c
+    screens/tape_reels.c
     screens/now_playing_screen.c
     screens/now_playing_transport.c
     screens/now_playing_cover.c

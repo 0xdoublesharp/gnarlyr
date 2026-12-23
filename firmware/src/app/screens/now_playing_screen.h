@@ -185,6 +185,7 @@ void now_playing_screen_bind(NowPlayingScreen *now_playing);
 void now_playing_screen_attach(NowPlayingScreen *now_playing);
 void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge);
 void now_playing_fallback_attach(NowPlayingScreen *now_playing);
+bool now_playing_current_cover(const NowPlayingScreen *now_playing, Image *image);
 int now_playing_title_lift(const Theme *theme);
 NowPlayingFrame now_playing_frame(const Theme *theme, bool stage);
 bool now_playing_hides_cue(const NowPlayingScreen *now_playing);

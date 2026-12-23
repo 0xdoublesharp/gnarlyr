@@ -1,10 +1,14 @@
 #include "cassette_now_playing.h"
 
 #include "app_render.h"
+#include "core/format.h"
 #include "core/seam.h"
+#include "core/string_builder.h"
+#include "cover_tint.h"
 #include "gfx/strip_renderer.h"
 #include "hal/display.h"
 #include "neon_art.h"
+#include "tape_hub.h"
 #include "ui/label.h"
 
 enum {
@@ -17,7 +21,9 @@ enum {
     REEL_SIZE = 56,
     TAPE_PATH_OFFSET = 24,
     SONGS_PER_UPDATE = 32,
-    RGB565_QUARTER_MASK = 0xe79c
+    RGB565_QUARTER_MASK = 0xe79c,
+    COVER_STOCK = 6,
+    COVER_LEAST = 8
 };
 
 static const int8_t SINE[PHASE_STEPS] = {0, 6,  11,  15,  16,  15,  11,  6,
@@ -43,6 +49,7 @@ typedef struct AlbumTape {
 } AlbumTape;
 
 static AlbumTape album_tape;
+static TapeMotion tape_motion;
 
 static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait, Rect art)
 {
@@ -217,7 +224,7 @@ static void count_songs(AlbumTape *tape, NowPlayingScreen *screen)
     }
 }
 
-void cassette_now_playing_measure(NowPlayingScreen *screen)
+static void measure_album(NowPlayingScreen *screen)
 {
     AlbumTape *tape = &album_tape;
     if (!plays_album_in_order(screen->config.player)) {
@@ -235,10 +242,9 @@ void cassette_now_playing_measure(NowPlayingScreen *screen)
     }
 }
 
-CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen)
+static CassetteTape tape_at(const NowPlayingScreen *screen, uint32_t position)
 {
     uint32_t duration = screen->status.duration_ms;
-    uint32_t position = tape_position(screen);
     uint32_t played = position < duration ? position : duration;
     CassetteTape album = album_tape.shown;
     if (album.total == 0) {
@@ -246,6 +252,97 @@ CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen)
     }
     uint32_t left = album.total - album.played;
     return (CassetteTape){album.played + (played < left ? played : left), album.total};
+}
+
+CassetteTape cassette_now_playing_tape(const NowPlayingScreen *screen)
+{
+    return tape_at(screen, tape_position(screen));
+}
+
+static uint32_t tape_share(uint32_t part, uint32_t total)
+{
+    return total == 0 ? 0 : (uint32_t)((uint64_t)part * TAPE_WHOLE / total);
+}
+
+static uint32_t deck_place(const NowPlayingScreen *screen)
+{
+    const NowPlayingScrub *scrub = &screen->scrub;
+    CassetteTape tape =
+        tape_at(screen, scrub->active ? now_playing_scrub_preview(scrub, screen->now_ms)
+                                      : screen->status.position_ms);
+    return tape_share(tape.played, tape.total);
+}
+
+void cassette_now_playing_measure(NowPlayingScreen *screen)
+{
+    measure_album(screen);
+    if (!BOARD_OPEN_REEL && (!tape_motion.known || screen->status.state != PLAYER_PLAYING)) {
+        tape_motion_place(&tape_motion, deck_place(screen));
+    }
+}
+
+bool cassette_now_playing_has_deck(const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
+    Canvas probe = {0};
+    return !BOARD_OPEN_REEL && !cassette_now_playing_has_art(theme) &&
+           !theme_art_draw(theme, &probe, THEME_ART_CASSETTE_LABEL, probe.bounds);
+}
+
+TapeDeck cassette_now_playing_deck(const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
+    const ThemeMetrics *metrics = &theme->metrics;
+    Rect area = {0, 0, metrics->screen_width, metrics->screen_height};
+    if (theme_is_portrait(theme)) {
+        Rect art = now_playing_screen_frame(screen, true).art;
+        int lead = metrics->padding / (now_playing_title_lift(theme) > 0 ? 2 : 1);
+        area.y = art.y - lead;
+        area.height = art.height + lead;
+    }
+    return tape_deck_layout(theme, area);
+}
+
+char cassette_now_playing_side(const NowPlayingScreen *screen)
+{
+    const Player *player = screen->config.player;
+    CassetteTape album = album_tape.shown;
+    if (player != NULL && player->cassette.active) {
+        return player->cassette.side == 0 ? 'A' : 'B';
+    }
+    return album.total != 0 && album.played >= album.total - album.played ? 'B' : 'A';
+}
+
+static void format_depth(HalAudioFormat format, char *buffer, size_t capacity)
+{
+    StringBuilder depth = string_builder_make(buffer, capacity);
+    string_builder_append_unsigned(&depth, format.bits_per_sample);
+    string_builder_append_char(&depth, '/');
+    string_builder_append_unsigned(&depth, format.sample_rate / 1000);
+    if (format.sample_rate % 1000 >= 100) {
+        string_builder_append_char(&depth, '.');
+        string_builder_append_unsigned(&depth, format.sample_rate % 1000 / 100);
+    }
+}
+
+void cassette_now_playing_format(HalAudioFormat format, char *buffer, size_t capacity)
+{
+    char part[24] = "";
+    StringBuilder builder = string_builder_make(buffer, capacity);
+    string_builder_append(&builder, now_playing_codec_name(format.codec));
+    if (tape_stock(format) == TAPE_NORMAL) {
+        if (format.bitrate_kbps > 0) {
+            format_bitrate(format.bitrate_kbps, part, sizeof part);
+        }
+    } else if (format.codec == HAL_AUDIO_CODEC_DSD) {
+        format_sample_rate(format.sample_rate, part, sizeof part);
+    } else if (format.sample_rate > 0) {
+        format_depth(format, part, sizeof part);
+    }
+    if (part[0] != '\0') {
+        string_builder_append(&builder, " \xC2\xB7 ");
+        string_builder_append(&builder, part);
+    }
 }
 
 static Color window_ink(const ThemeColors *colors)
@@ -578,8 +675,103 @@ static void draw_shell(Canvas *canvas, CassetteNowPlayingLayout layout,
     }
 }
 
+const TapeLook *cassette_now_playing_look(const NowPlayingScreen *screen)
+{
+    Image cover;
+    const TapeLook *stock = tape_look(screen->status.format);
+    bool tinted = now_playing_current_cover(screen, &cover) &&
+                  cover_tint_shown(screen->config.theme, screen->config.covers);
+    return tinted ? tape_look_tinted(stock, &cover_tint.colors) : stock;
+}
+
+static Rect draw_deck_side(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck,
+                           bool covered)
+{
+    const ThemeFonts *fonts = &screen->config.theme->fonts;
+    int size = tape_side_size(covered, deck);
+    Rect plate = tape_deck_rows(deck, fonts->title, fonts->small, covered).side;
+    if (theme_is_portrait(screen->config.theme)) {
+        plate.y = deck->area.y + (deck->label - size) / 2;
+    }
+    tape_side_draw(cassette_now_playing_look(screen), canvas,
+                   (TapeSide){plate, cassette_now_playing_side(screen)});
+    return plate;
+}
+
+static void draw_deck_format(const NowPlayingScreen *screen, Canvas *canvas, const TapeDeck *deck,
+                             Rect plate)
+{
+    const Font *font = screen->config.theme->fonts.small;
+    char text[48];
+    if (!theme_is_portrait(screen->config.theme)) {
+        return;
+    }
+    bool covered = plate.x > deck->area.width / 2;
+    int gap = deck->margin / 2;
+    int left = covered ? deck->cover + gap : plate.x + plate.width + deck->margin;
+    int right = covered ? plate.x - gap : deck->area.width - deck->margin;
+    cassette_now_playing_format(screen->status.format, text, sizeof text);
+    const char *shown = text;
+    if (text_width(font, text) > right - left) {
+        shown = now_playing_codec_name(screen->status.format.codec);
+    }
+    int width = text_width(font, shown);
+    label_draw(canvas, (TextStyle){font, cassette_now_playing_look(screen)->sub, false},
+               (Label){{right - width, deck->area.y, width, deck->label}, shown});
+}
+
+static void draw_deck_label(const NowPlayingScreen *screen, Canvas *canvas, const TapeScene *scene)
+{
+    const TapeDeck *deck = scene->deck;
+    Rect area = {deck->area.x, deck->area.y, deck->area.width, deck->label};
+    Image cover;
+    if (rect_is_empty(rect_intersection(canvas->clip, area))) {
+        return;
+    }
+    bool covered = now_playing_current_cover(screen, &cover);
+    if (covered) {
+        tape_cover_draw(scene, canvas, cover);
+    }
+    draw_deck_format(screen, canvas, deck, draw_deck_side(screen, canvas, deck, covered));
+}
+
+static uint32_t tape_cover(const NowPlayingScreen *screen)
+{
+    const Toast *toast = screen->config.toast;
+    bool badge =
+        screen->feedback != NOW_PLAYING_FEEDBACK_VOLUME &&
+        now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms, screen->now_ms);
+    uint32_t message = toast != NULL && toast->visible ? toast->until_ms | COVER_LEAST : 0;
+    return (message & ~(COVER_LEAST - 1u)) | (uint32_t)tape_stock(screen->status.format) << 1 |
+           (badge ? 1u : 0u);
+}
+
+static bool tape_moved(const NowPlayingScreen *screen)
+{
+    return tape_motion.cover != tape_cover(screen) ||
+           tape_motion.dot != cassette_now_playing_look(screen)->dot;
+}
+
+static void draw_deck(const NowPlayingScreen *screen, Canvas *canvas)
+{
+    TapeDeck deck = cassette_now_playing_deck(screen);
+    if (rect_is_empty(rect_intersection(canvas->clip, deck.area))) {
+        return;
+    }
+    TapeScene scene = {&deck, cassette_now_playing_look(screen), &tape_motion};
+    tape_deck_draw(&scene, canvas);
+    if (!screen->reels_masked || tape_moved(screen)) {
+        tape_window_draw(&scene, canvas);
+    }
+    draw_deck_label(screen, canvas, &scene);
+}
+
 void cassette_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
 {
+    if (cassette_now_playing_has_deck(screen)) {
+        draw_deck(screen, canvas);
+        return;
+    }
     const Theme *theme = screen->config.theme;
     if (cassette_now_playing_has_art(theme)) {
         if (theme_art_draw(theme, canvas, THEME_ART_CASSETTE_SHELL, PACKED_LAYOUT.body)) {
@@ -621,8 +813,106 @@ static void draw_motion(void *context, Canvas *canvas)
     draw_reels(motion->screen, canvas, motion->layout, motion->packed);
 }
 
+static void draw_deck_motion(void *context, Canvas *canvas)
+{
+    tape_window_draw(context, canvas);
+}
+
+static bool over_the_tape(const NowPlayingScreen *screen, Rect area)
+{
+    const Toast *toast = screen->config.toast;
+    return toast != NULL && toast->visible &&
+           !rect_is_empty(rect_intersection(area, toast_area(toast, screen->config.theme)));
+}
+
+static void send_deck(const NowPlayingScreen *screen, TapeScene *scene, Rect area)
+{
+    if (!rect_is_empty(area) && !over_the_tape(screen, area)) {
+        neon_art_render(area, scene->look->well, (FrameDrawer){draw_deck_motion, scene},
+                        (FrameSink){app_render_send_pixels, NULL});
+    }
+}
+
+static void step_deck(NowPlayingScreen *screen, const TapeDeck *deck)
+{
+    uint32_t elapsed = screen->status.position_ms - screen->reel_position_ms;
+    uint32_t total = cassette_now_playing_tape(screen).total;
+    TapeStep step = {.target = deck_place(screen),
+                     .reach = tape_share(TAPE_REACH_MS, total > TAPE_REACH_MS ? total : 0) + 1,
+                     .elapsed_ms = elapsed > TAPE_REACH_MS ? TAPE_FRAME_MS : (int)elapsed};
+    screen->reel_position_ms = screen->status.position_ms;
+    tape_motion_step(&tape_motion, deck, step);
+}
+
+static void send_reel(const NowPlayingScreen *screen, TapeScene *scene, TapeTurn turn, int reel)
+{
+    for (int piece = 0; piece < TAPE_HUB_PIECES; piece++) {
+        send_deck(screen, scene, tape_hub_piece(scene->deck, scene->deck->hubs[reel], turn, piece));
+    }
+}
+
+static void send_edges(const NowPlayingScreen *screen, TapeScene *scene, uint32_t before, int reel)
+{
+    uint32_t place = tape_motion.place;
+    if (tape_pack_radius(scene->deck, before, reel) != tape_pack_radius(scene->deck, place, reel)) {
+        for (int side = 0; side < 2; side++) {
+            send_deck(screen, scene,
+                      tape_edge_area(scene->deck, place, (TapeEdge){before, reel, side}));
+        }
+    }
+}
+
+static void send_frame(NowPlayingScreen *screen, const TapeDeck *deck)
+{
+    TapeScene scene = {deck, cassette_now_playing_look(screen), &tape_motion};
+    TapeMotion before = tape_motion;
+    step_deck(screen, deck);
+    if ((tape_motion.cover & ~(uint32_t)COVER_STOCK) != 0) {
+        tape_motion.place = before.place;
+    }
+    tape_hub_prepare(deck, scene.look);
+    for (int reel = 0; reel < 2; reel++) {
+        send_edges(screen, &scene, before.place, reel);
+        send_reel(screen, &scene, (TapeTurn){before.turn[reel], tape_motion.turn[reel]}, reel);
+    }
+    hal_display_present();
+}
+
+static bool mask_deck(NowPlayingScreen *screen, FrameDiff *diff, Rect mask)
+{
+    bool moved = tape_moved(screen);
+    bool sent = diff->mask_overwritten;
+    bool painted = sent && (moved || !screen->reels_masked);
+    bool changed = frame_diff_set_mask(diff, mask);
+    if (!rect_is_empty(mask) && !changed && !painted && (sent || moved)) {
+        frame_diff_mask(diff, mask);
+        changed = true;
+    }
+    tape_motion.cover = tape_cover(screen);
+    tape_motion.dot = cassette_now_playing_look(screen)->dot;
+    diff->mask_overwritten = false;
+    screen->reels_masked = !rect_is_empty(mask) && !changed && (painted || screen->reels_masked);
+    return changed;
+}
+
+static bool animate_deck(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
+{
+    bool playing = visible && screen->status.has_track && screen->status.state == PLAYER_PLAYING;
+    TapeDeck deck = cassette_now_playing_deck(screen);
+    bool changed = mask_deck(screen, diff, playing ? deck.window : (Rect){0});
+    uint32_t frame = screen->now_ms / TAPE_FRAME_MS;
+    if (playing && frame != screen->reel_frame) {
+        screen->reel_frame = frame;
+        send_frame(screen, &deck);
+    }
+    return changed;
+}
+
 CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff *diff, bool visible)
 {
+    if (cassette_now_playing_has_deck(screen)) {
+        return animate_deck(screen, diff, visible);
+    }
     bool playing = visible && screen->status.has_track && screen->status.state == PLAYER_PLAYING &&
                    !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,
                                                  screen->now_ms);

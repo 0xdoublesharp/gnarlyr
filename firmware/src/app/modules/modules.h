@@ -46,6 +46,7 @@ typedef struct ListeningModuleEntry {
 
 extern const PlayingModuleEntry PLAYING_MODULE_ENTRY;
 extern const PlayingModuleEntry STAGE_MODULE_ENTRY;
+extern const PlayingModuleEntry TAPE_MODULE_ENTRY;
 extern const ViewsModuleEntry VIEWS_MODULE_ENTRY;
 extern const ListeningModuleEntry LISTENING_MODULE_ENTRY;
 extern const ScreenModuleEntry FORMAT_MODULE_ENTRY;

@@ -87,6 +87,7 @@ static Canvas show(int orientation)
 {
     theme = BOARD_THEME;
     default_theme_set_orientation(&theme, (Orientation)orientation);
+    hal_display_set_rotation((HalDisplayRotation)orientation);
     settings = settings_defaults();
     settings_set_now_playing_style(&settings, NOW_PLAYING_CASSETTE);
     now_playing_screen_init(&screen,
@@ -111,6 +112,20 @@ static void start_album(uint16_t songs, uint32_t song)
     CHECK(player_play_list(&player, whole_album(), song, SEED));
 }
 
+static void let_the_tape_wind(void)
+{
+    uint32_t hashes[480];
+    FrameDiff diff;
+    if (BOARD_OPEN_REEL) {
+        return;
+    }
+    frame_diff_init(&diff, hashes, 480);
+    for (int frame = 0; frame < 60; frame++) {
+        screen.now_ms += TAPE_FRAME_MS;
+        cassette_now_playing_animate(&screen, &diff, true);
+    }
+}
+
 static void pictures_show_the_start_middle_and_end_of_an_album(void)
 {
     static const struct {
@@ -124,6 +139,7 @@ static void pictures_show_the_start_middle_and_end_of_an_album(void)
             Canvas canvas = show(orientation);
             screen.reel_position_ms = screen.status.position_ms;
             CHECK_EQUAL(moments[moment].position_ms, screen.status.position_ms);
+            let_the_tape_wind();
             screen.screen.draw(&screen, &canvas);
             screen_snapshot_write(&canvas, "cassette-album", orientation * 3 + moment);
         }
@@ -402,8 +418,26 @@ static void drawing_and_playing_on_never_read_the_library(void)
     CHECK_EQUAL(before, album.reads);
 }
 
-static int wound_pixels(const Canvas *canvas, Rect reel)
+static int lit_pixels(const Canvas *canvas, int reel)
 {
+    TapeDeck deck = cassette_now_playing_deck(&screen);
+    int half = deck.window.width / 2;
+    int count = 0;
+    for (int y = deck.window.y; y < deck.window.y + deck.window.height; y++) {
+        for (int x = 0; x < half; x++) {
+            Color color = canvas_pixel_at(canvas, deck.window.x + reel * half + x, y);
+            count += (color >> 11) > 10;
+        }
+    }
+    return count;
+}
+
+static int wound_pixels(const Canvas *canvas, int side)
+{
+    if (!BOARD_OPEN_REEL) {
+        return lit_pixels(canvas, side);
+    }
+    Rect reel = cassette_now_playing_screen_layout(&screen).reels[side];
     int count = 0;
     for (int y = reel.y; y < reel.y + reel.height; y++) {
         for (int x = reel.x; x < reel.x + reel.width; x++) {
@@ -411,6 +445,18 @@ static int wound_pixels(const Canvas *canvas, Rect reel)
         }
     }
     return count;
+}
+
+static void the_second_half_of_an_album_is_side_b(void)
+{
+    for (uint32_t song = 0; song < SONGS; song++) {
+        play_album(SONGS, song);
+        at_position(SONG_MS - 1);
+        CHECK_EQUAL(song < SONGS / 2 ? 'A' : 'B', cassette_now_playing_side(&screen));
+    }
+    player_set_shuffle(&player, SHUFFLE_SONGS, SEED);
+    at_position(0);
+    CHECK_EQUAL('A', cassette_now_playing_side(&screen));
 }
 
 static void the_reels_fill_with_the_album_in_every_orientation(void)
@@ -421,10 +467,10 @@ static void the_reels_fill_with_the_album_in_every_orientation(void)
             start_album(SONGS, end == 0 ? 0 : SONGS - 1);
             Canvas canvas = show(orientation);
             at_position(end == 0 ? SONG_MS : 0);
+            let_the_tape_wind();
             screen.screen.draw(&screen, &canvas);
-            CassetteNowPlayingLayout layout = cassette_now_playing_screen_layout(&screen);
-            wound[end][0] = wound_pixels(&canvas, layout.reels[0]);
-            wound[end][1] = wound_pixels(&canvas, layout.reels[1]);
+            wound[end][0] = wound_pixels(&canvas, 0);
+            wound[end][1] = wound_pixels(&canvas, 1);
         }
         CHECK(wound[0][0] > wound[0][1]);
         CHECK(wound[1][0] < wound[1][1]);
@@ -452,6 +498,7 @@ int main(void)
         TEST_CASE(the_next_song_of_a_long_album_keeps_the_album_tape),
         TEST_CASE(a_length_past_the_counter_follows_the_song),
         TEST_CASE(drawing_and_playing_on_never_read_the_library),
+        TEST_CASE(the_second_half_of_an_album_is_side_b),
         TEST_CASE(the_reels_fill_with_the_album_in_every_orientation),
         TEST_CASE(pictures_show_the_start_middle_and_end_of_an_album),
     };
