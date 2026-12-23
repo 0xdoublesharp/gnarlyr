@@ -1,4 +1,5 @@
 #include "audio_source.h"
+#include "audio_port.h"
 
 #include <stddef.h>
 
@@ -270,6 +271,7 @@ CORE_COLD AudioSource board_audio_source_init(AudioSourceBuffers buffers, uint32
     source.core1.asf = buffers.asf;
     source.core1.wait_vorbis = board_audio_vorbis_wait;
     source.core1.dsd = &source.dsd;
+    source.dsd.output = AUDIO_PORT.engine;
     wav_source_init(&source.wav, files, buffers.wav);
     return (AudioSource){open_chosen, next_chosen, release_chosen, close_chosen, NULL};
 }

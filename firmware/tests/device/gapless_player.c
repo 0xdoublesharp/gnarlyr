@@ -264,6 +264,7 @@ static void start_sources(void)
     source.ape = &ape_stream;
     source.asf = &asf_input;
     source.dsd = &dsd_input;
+    dsd_input.output = &engine;
     source.wait_vorbis = wait_vorbis;
     source.clock_mhz = 200;
     wav_source_init(&wav, files, &wav_buffers);
