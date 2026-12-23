@@ -1335,6 +1335,52 @@ static void portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut(void)
     }
 }
 
+static void start_long_portrait_song(int layout)
+{
+    start_passive_view();
+    default_theme_set_text_size(&playback_theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+    default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
+    if (layout >= 2 * TEXT_SIZE_COUNT) {
+        settings_set_now_playing_style(&playback_settings, NOW_PLAYING_VU);
+        playback_view.config.cassette_draw = meter_now_playing_draw;
+    } else if (layout >= TEXT_SIZE_COUNT) {
+        default_theme_set_appearance(&playback_theme, APPEARANCE_SLEEVE);
+    }
+    playback_view.status.format = HI_RES_FLAC;
+    playback_view.status.format.sample_rate = 96000;
+    strcpy(playback_view.title, "Night Transmission From The Coast");
+    strcpy(playback_view.artist, "The Extraordinary Orchestra");
+    strcpy(playback_view.album, "Signal");
+}
+
+static void portrait_keeps_the_album_and_sample_rate_below_long_names(void)
+{
+    for (int layout = 0; layout < 3 * TEXT_SIZE_COUNT; layout++) {
+        start_long_portrait_song(layout);
+        text_spy_reset();
+        draw_passive_view(1000, 1000);
+        CHECK(drew_text("Night"));
+        CHECK(drew_text("The Extraordinary"));
+        CHECK(drew_text("Signal"));
+        CHECK(drew_text("FLAC"));
+        CHECK(drew_text("96"));
+    }
+}
+
+static void portrait_names_the_album_once_when_it_matches_the_title(void)
+{
+    start_passive_view();
+    default_theme_set_appearance(&playback_theme, APPEARANCE_SLEEVE);
+    default_theme_set_orientation(&playback_theme, ORIENTATION_PORTRAIT);
+    strcpy(playback_view.title, "Palm Mall");
+    strcpy(playback_view.artist, "Cedar");
+    strcpy(playback_view.album, "Palm Mall");
+    text_spy_reset();
+    draw_passive_view(1000, 1000);
+    CHECK(drew_text("Cedar"));
+    CHECK(!drew_text("Cedar \xC2\xB7 Palm Mall"));
+}
+
 static void landscape_now_playing_shows_the_audio_format_in_at_most_two_lines(void)
 {
     start_passive_view();
@@ -1768,6 +1814,7 @@ static void sleeve_shows_the_stored_cover_at_full_size(void)
         CHECK(drew_text("Night"));
         CHECK(drew_text("The Reviewers"));
         CHECK(drew_text("3 of 14"));
+        CHECK(drew_text("Signal To Noise"));
         if (portrait) {
             CHECK_EQUAL(COLOR_RGB(255, 0, 0),
                         playback_pixels[(art.y + 100) * HAL_DISPLAY_SHORT_SIDE + art.x + 100]);
@@ -1838,6 +1885,8 @@ int main(void)
         TEST_CASE(full_cover_keeps_track_metadata_at_all_text_sizes),
         TEST_CASE(full_cover_keeps_the_queue_position_and_stream_details_when_paused),
         TEST_CASE(portrait_now_playing_shows_the_sample_rate_and_lyrics_shortcut),
+        TEST_CASE(portrait_keeps_the_album_and_sample_rate_below_long_names),
+        TEST_CASE(portrait_names_the_album_once_when_it_matches_the_title),
         TEST_CASE(landscape_now_playing_shows_the_audio_format_in_at_most_two_lines),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(a_narrow_column_shows_the_whole_format_in_its_short_form),
