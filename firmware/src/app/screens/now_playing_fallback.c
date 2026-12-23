@@ -80,6 +80,7 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
     now_playing->destination = NULL;
     now_playing->flip_prompted = false;
     now_playing->has_text = false;
+    now_playing->has_accent_cover = false;
     now_playing->reel_frame = UINT32_MAX;
     now_playing->reel_position_ms = 0;
     now_playing->repeat_feedback_ms = 0;
