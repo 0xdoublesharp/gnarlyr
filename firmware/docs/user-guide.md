@@ -221,6 +221,7 @@ Run your player as a USB sound card for a computer or phone (phones require a da
 
   With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows a plug or **USB** in place of the battery level. Both ECHO MINI boards always charge.
 - **EQ in USB audio:** Your equalizer also shapes PCM sound from the computer, on every player and at every rate up to 192 kHz, with up to 10 filters and the same headroom protection as local playback. At 176.4 kHz a 10-filter curve can include up to 7 shelves, and at 192 kHz up to 4; when a curve has more, its last filters are left out at that rate. On ECHO and DAP Neo, curves with up to 3 filters run in the DAC up to 176.4 kHz, which uses less battery. DoP64 always plays untouched.
+- **Live EQ from your computer:** Open **Sound** in Gnarlyr Companion while the player is in USB audio and edit the 10-band or parametric EQ. You hear each change as you make it, and the player shows `Live from PC`. The player goes back to its own equalizer when you stop, close Companion or unplug. Choose **Save to player** in Companion to keep the curve.
 
 ## Build the library on a computer
 

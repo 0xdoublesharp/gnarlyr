@@ -135,6 +135,8 @@ set(settle_figure_cases
 set(settle_figure_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_settings_continuity.py)
 set(usb_equalizer_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_48_usb_equalizer.py)
 player_image_cases(usb_equalizer_cases ${usb_equalizer_scenario})
+set(live_equalizer_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_50_usb_live_eq.py)
+player_image_cases(live_equalizer_cases ${live_equalizer_scenario})
 
 if(ECHO_BOARD STREQUAL "mini-512")
     add_test(NAME mini_8gb_emulator_build
@@ -161,6 +163,8 @@ if(ECHO_BOARD STREQUAL "mini-512")
         ${settle_figure_cases})
     player_add_image_test("${usb_equalizer_scenario}" mini_512_usb_equalizer 160 900
         ${usb_equalizer_cases})
+    player_add_image_test("${live_equalizer_scenario}" mini_512_usb_live_equalizer 160 900
+        ${live_equalizer_cases})
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
@@ -175,6 +179,8 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         ${settle_figure_cases})
     player_add_image_test("${usb_equalizer_scenario}" fosi_neo_usb_equalizer 160 900
         ${usb_equalizer_cases})
+    player_add_image_test("${live_equalizer_scenario}" fosi_neo_usb_live_equalizer 160 900
+        ${live_equalizer_cases})
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_usb_throughput.py"
         fosi_neo_usb_storage 300 900
         test_both_cards_use_the_pll_during_the_session_and_return_to_the_crystal

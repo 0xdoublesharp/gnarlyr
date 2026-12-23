@@ -55,9 +55,10 @@ def charger_batches(player):
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
     "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"), "mini_512_usb_prompt",
-                     "mini_512_settings_figure"),
+                     "mini_512_settings_figure", "mini_512_usb_live_equalizer"),
     "fosi-neo-dev": (*charger_batches("fosi_neo"), "fosi_neo_usb_storage", "fosi_neo_usb_storage_space",
-                     "fosi_neo_usb_prompt", "fosi_neo_settings_figure"),
+                     "fosi_neo_usb_prompt", "fosi_neo_settings_figure",
+                     "fosi_neo_usb_live_equalizer"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")

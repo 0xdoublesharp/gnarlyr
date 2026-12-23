@@ -142,6 +142,14 @@ boundary and ramps over 2,048 frames (46 ms at 44.1 kHz, 11 ms at 192 kHz).
 Filters that keep their type glide to the new values; added, removed and retyped
 filters fade.
 
+[Live EQ over USB](../../docs/formats.md#live-eq-over-usb) always runs on core 1, so
+every edit takes the same ramp. When a session opens, core 0 reads and checks the
+core 1 program and keeps it in the free part of the music ring, so no storage read
+falls inside the stream. If the first live curve arrives while core 1 is off,
+`usb_live_start.c` starts it with a flat curve as USB service continues, moves the
+stream to it at the current frame, then publishes the live curve. A curve that was
+running in the DAC's own filters moves over by reopening the stream once.
+
 The figures below are Cortex-M3 cycle estimates per stereo frame for the compiled
 filter, with sample conversion and pre-gain, taking the slowest multiply timing.
 The percentage is the share of 200 MHz.

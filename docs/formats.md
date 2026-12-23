@@ -209,6 +209,41 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 - **Capability descriptor (internal storage):** `/.gnarlyr/disc_caps.bin` is a 32-byte `DSCP` record: bytes `4–7` = `1` (version), `3` (74/80-min bitmask), `99` (max tracks), `3` (supported flags); bytes `8–23` = build name; bytes `24–27` = zero; bytes `28–31` = FNV-1a.
 - **Session extension:** A marker after the queue kind in `DSSJ` v1 signals a trailing disc block (version, slot, track count, capacity, flags, timer, `u16` logical position, `u32` generation, 64-byte title) sealed by a trailing FNV-1a.
 
+## Live EQ over USB
+
+In USB audio, every player (`1209:0002`) has a vendor HID collection on interface 2 (usage page `0xff5a`, usage `0x02`) with a 64-byte Feature report, ID `2`. `SET_REPORT` is `0x21/0x09` and `GET_REPORT` is `0xa1/0x01`, both with `wValue=0x0302`, `wIndex=2` and `wLength=64`. Media keys use report ID `1` on the same interface. Numbers are little-endian, unused bytes are zero, and the player stalls a report with any field out of range.
+
+**Write report**
+
+| Bytes | Value |
+|---|---|
+| `0` | Report ID `2` |
+| `1` | Protocol version `1` |
+| `2` | Command: `1` set the curve, `2` keep alive, `3` end, `4` switch to the USB drive |
+| `3` | Token, `1–255` |
+| `4–5` | Sequence, `u16`. Each new curve uses a later one, and it wraps |
+| `6` | Curve kind: `0` 10-band, `1` parametric |
+| `7` | Number of filters: `10` for 10-band, `0–10` for parametric |
+| `8–9` | Preamp, `i16`, tenths of a dB, `-600` to `0`. `0` for 10-band |
+| `10–59` | 10-band: ten `i8` gains in half dB, `-20` to `20`. Parametric: 5 bytes for each filter |
+
+Commands `2`, `3` and `4` leave bytes `4–63` zero. A parametric filter is a `u16` with the frequency in Hz (`20–20000`) in bits `0–14` and *on* in bit `15`, a `u16` with Q × 100 (`30–1000`) in bits `0–9` and the type in bits `10–11` (`0` peak, `1` low shelf, `2` high shelf), and an `i8` gain in tenths of a dB (`-120` to `120`).
+
+The first curve starts a session with its token. Another token is refused until that session ends. The whole curve is in one report, so the player never plays part of one. After 5 seconds without a report, on *end*, or after a bus reset, the player returns to its saved equalizer. A live curve is never written to storage.
+
+**Read report**
+
+| Bytes | Value |
+|---|---|
+| `0–1` | Report ID `2`, protocol version `1` |
+| `2` | Player: `1` ECHO, `2` ECHO MINI 512 MB, `3` ECHO MINI 8 GB, `4` DAP Neo |
+| `3` | Token of the session, `0` when there is none |
+| `4–5` | Sequence of the last accepted curve |
+| `6` | Bit `0` sound is streaming, bit `1` the stream is DoP and plays untouched, bit `2` the live curve is playing |
+| `7` | Most filters in a curve |
+| `8–11` | Sample rate in Hz, `u32` |
+| `12` | Filters left out at this sample rate |
+
 ## Live brightness over USB
 
 In USB storage mode, the full-size ECHO exposes an unnumbered 4-byte HID Feature report on interface 1 (usage page `0xff5a`, usage `0x01`) via `GET_REPORT` (`0xa1/0x01`) and `SET_REPORT` (`0x21/0x09`) with `wValue=0x0300`, `wIndex=1`, `wLength=4`:
