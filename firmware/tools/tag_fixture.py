@@ -214,9 +214,8 @@ def ape_header(rate, channels, total_frames, blocks_per_frame, final_frame_block
     return descriptor + header
 
 
-def make_ape(path):
+def write_apev2(path):
     from mutagen.apev2 import APEBinaryValue, APEv2
-    path.write_bytes(ape_header(44100, 2, 3, 73728, 4321) + bytes(1000))
     tags = APEv2()
     tags["Title"] = TITLE
     tags["Artist"] = ARTIST
@@ -228,6 +227,16 @@ def make_ape(path):
     tags["Disc"] = DISC
     tags["Cover Art (Front)"] = APEBinaryValue(b"cover.jpg\x00" + cover_jpeg())
     tags.save(path)
+
+
+def make_ape(path):
+    path.write_bytes(ape_header(44100, 2, 3, 73728, 4321) + bytes(1000))
+    write_apev2(path)
+
+
+def make_wavpack(path):
+    encode(path, ["-c:a", "wavpack"])
+    write_apev2(path)
 
 
 def make_dsf(path):
@@ -279,6 +288,7 @@ FIXTURES = {
     "tagged.wav": make_wav,
     "tagged.wma": make_wma,
     "tagged.ape": make_ape,
+    "tagged.wv": make_wavpack,
     "tagged.dsf": make_dsf,
     "tagged.dff": make_dff,
 }

@@ -117,4 +117,6 @@ bool tags_read_dsf(TagReader *reader);
 bool tags_read_dff(TagReader *reader);
 bool tags_read_ape(TagReader *reader);
 void tags_read_apev2(TagReader *reader);
+void tags_read_id3_prefix(TagReader *reader, uint32_t id3_end);
+bool tags_read_wavpack(TagReader *reader);
 bool tags_read_wma(TagReader *reader);

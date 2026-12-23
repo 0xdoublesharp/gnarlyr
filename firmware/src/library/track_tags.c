@@ -14,11 +14,12 @@ typedef struct FormatName {
 } FormatName;
 
 static const FormatName FORMATS[] = {
-    {"flac", TAG_FORMAT_FLAC}, {"ogg", TAG_FORMAT_OGG},   {"mp3", TAG_FORMAT_MP3},
-    {"m4a", TAG_FORMAT_MP4},   {"m4b", TAG_FORMAT_MP4},   {"wav", TAG_FORMAT_WAV},
-    {"wma", TAG_FORMAT_WMA},   {"ape", TAG_FORMAT_APE},   {"dsf", TAG_FORMAT_DSF},
-    {"dff", TAG_FORMAT_DFF},   {"opus", TAG_FORMAT_OGG},  {"aiff", TAG_FORMAT_AIFF},
-    {"aif", TAG_FORMAT_AIFF},  {"aifc", TAG_FORMAT_AIFF}, {"qoa", TAG_FORMAT_QOA},
+    {"flac", TAG_FORMAT_FLAC},  {"ogg", TAG_FORMAT_OGG},   {"mp3", TAG_FORMAT_MP3},
+    {"m4a", TAG_FORMAT_MP4},    {"m4b", TAG_FORMAT_MP4},   {"wav", TAG_FORMAT_WAV},
+    {"wma", TAG_FORMAT_WMA},    {"ape", TAG_FORMAT_APE},   {"dsf", TAG_FORMAT_DSF},
+    {"dff", TAG_FORMAT_DFF},    {"opus", TAG_FORMAT_OGG},  {"aiff", TAG_FORMAT_AIFF},
+    {"aif", TAG_FORMAT_AIFF},   {"aifc", TAG_FORMAT_AIFF}, {"qoa", TAG_FORMAT_QOA},
+    {"wv", TAG_FORMAT_WAVPACK},
 };
 
 static char lower(char character)
@@ -301,6 +302,8 @@ static bool read_format(TagReader *reader, TagFormat format)
         return tags_read_wma(reader);
     case TAG_FORMAT_APE:
         return tags_read_ape(reader);
+    case TAG_FORMAT_WAVPACK:
+        return tags_read_wavpack(reader);
     case TAG_FORMAT_DSF:
         return tags_read_dsf(reader);
     case TAG_FORMAT_DFF:
