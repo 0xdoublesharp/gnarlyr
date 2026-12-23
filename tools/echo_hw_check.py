@@ -42,7 +42,7 @@ BLUETOOTH_MODULE_RANGE = range(
     make_image.BLUETOOTH_MODULE_BASE,
     make_image.BLUETOOTH_MODULE_BASE + make_image.BLUETOOTH_MODULE_CAPACITY,
 )
-AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist", "debug_report",
+AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist", "ledger", "debug_report",
                            "debug_records"})
 SCREEN_MODULES = frozenset({
     "views", "settings", "library", "listening", "playing", "equalizer", "trial", "stage", "format",

@@ -6,8 +6,8 @@
 #include "app/extension.h"
 #include "hal/clock.h"
 #include "hal/input.h"
+#include "hal/power.h"
 #include "hal/system.h"
-#include "playback/listening_log.h"
 #include "standby.h"
 #include "ui/screen.h"
 #include "ui/wheel_header.h"
@@ -36,8 +36,8 @@ typedef struct ExtensionModuleEntry {
     void (*forget_time_file)(void);
     bool (*clock_set)(HalWallTime time);
     bool (*clock_restore)(int16_t offset_minutes);
-    StoreResult (*listening_log_append)(ListeningLog *log, const ListeningPlay *play);
-    StoreResult (*listening_log_note)(ListeningLog *log, ListeningEvent event);
+    void (*battery_follow)(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
+                           bool display_on);
     HalRtcRead (*rtc_set)(uint32_t utc_s);
 #if BOARD_INPUT_HAS_WHEEL
     void (*wheel_header_draw)(Canvas *canvas, const Theme *theme, const StatusBarState *state,

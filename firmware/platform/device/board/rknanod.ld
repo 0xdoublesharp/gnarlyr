@@ -21,8 +21,8 @@ SECTIONS
     .code :
     {
         KEEP(*(.code_vectors))
-        *(.text .text.*)
-        *(.rodata .rodata.*)
+        *(SORT_BY_ALIGNMENT(.text) SORT_BY_ALIGNMENT(.text.*))
+        *(SORT_BY_ALIGNMENT(.rodata) SORT_BY_ALIGNMENT(.rodata.*))
         . = ALIGN(4);
         device_code_end = .;
     } > CODE_RAM

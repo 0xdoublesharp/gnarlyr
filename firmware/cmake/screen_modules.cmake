@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist ledger)
 if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
@@ -160,7 +160,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     src/app/menu_hold.c
     src/app/theme_art.c
     src/gfx/art_codec.c
-    src/playback/listening_log_write.c
+    src/app/battery_follow.c
+    src/core/battery_estimate.c
     platform/device/board/file_remove.c
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
@@ -333,7 +334,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/ui/confirm_screen.c
 )
 set(ECHO_SCREEN_MODULE_UI_SOURCES src/app/home_art.c src/app/home_art_backdrop.c
-    src/app/language_module.c src/app/battery_follow.c src/core/battery_estimate.c)
+    src/app/language_module.c)
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
 set(ECHO_SCREEN_MODULE_FAST_SOURCES
@@ -441,7 +442,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/playback/track_keys.c
     src/playback/store_progress.c
     src/playback/listening_export.c
-    src/playback/listening_clear.c
     src/app/listening_clear.c
     src/app/cover_cache_half.c
     src/app/song_actions.c
@@ -559,4 +559,10 @@ set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/session_journal.c
     src/playback/resume_state.c
     src/playback/track_order.c
+)
+set(ECHO_SCREEN_MODULE_SOURCES_ledger
+    platform/device/board/ledger_module_entry.c
+    platform/device/logic/volume_space.c
+    src/playback/listening_clear.c
+    src/playback/listening_log_write.c
 )

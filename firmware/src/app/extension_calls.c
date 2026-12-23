@@ -5,6 +5,7 @@
 #include "hal/audio.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "screen_modules.h"
 #include "theme_runtime.h"
 #include "wheel_control.h"
 
@@ -111,16 +112,13 @@ void standby_frame(Standby *standby)
     }
 }
 
-StoreResult listening_log_append(ListeningLog *log, const ListeningPlay *play)
+void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
+                    bool display_on)
 {
     const ExtensionModuleEntry *code = extension();
-    return code != NULL ? code->listening_log_append(log, play) : STORE_IDLE;
-}
-
-StoreResult listening_log_note(ListeningLog *log, ListeningEvent event)
-{
-    const ExtensionModuleEntry *code = extension();
-    return code != NULL ? code->listening_log_note(log, event) : STORE_IDLE;
+    if (code != NULL) {
+        code->battery_follow(screens, battery, now_ms, display_on);
+    }
 }
 
 #if BOARD_INPUT_HAS_WHEEL

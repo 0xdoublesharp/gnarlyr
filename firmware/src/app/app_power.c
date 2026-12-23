@@ -204,7 +204,7 @@ static void follow_battery(HalBattery battery, uint32_t now_ms)
 {
     const ScreenModuleEntry *entry = hal_system_loaded_module();
     if (entry != NULL && entry->magic != SCREEN_MODULE_MAGIC(SCREEN_MODULE_TRIAL)) {
-        entry->battery_follow(&app.screens, battery, now_ms, app.display_on);
+        battery_follow(&app.screens, battery, now_ms, app.display_on);
     }
 }
 

@@ -39,7 +39,8 @@ target_link_libraries(echo_options INTERFACE echo_board)
 
 add_library(echo_compact INTERFACE)
 if(CMAKE_CROSSCOMPILING)
-    target_compile_options(echo_compact INTERFACE -Os)
+    target_compile_options(echo_compact INTERFACE -Os -fno-schedule-insns2 -fno-move-loop-invariants
+        -fno-caller-saves -fno-tree-dominator-opts -fno-reorder-blocks)
 endif()
 
 if(ECHO_SANITIZE)

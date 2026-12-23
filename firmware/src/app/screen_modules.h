@@ -33,8 +33,6 @@ typedef struct ScreenModuleEntry {
     void (*art_draw)(void *context, Canvas *canvas, Rect area);
     bool (*use_language)(uint32_t module);
     void (*reload)(struct AppScreens *screens);
-    void (*battery_follow)(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
-                           bool display_on);
 } ScreenModuleEntry;
 
 void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
@@ -42,15 +40,15 @@ void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now
 
 #define SCREEN_MODULE_ENTRY(number, bind_fn)                                                       \
     {SCREEN_MODULE_MAGIC(number), (bind_fn), home_art_update, home_art_draw,                       \
-     language_use_module,         NULL,      battery_follow}
+     language_use_module,         NULL}
 
 #define SCREEN_MODULE_TINTING_ENTRY(number, bind_fn)                                               \
     {SCREEN_MODULE_MAGIC(number), (bind_fn), cover_tint_art_update, home_art_draw,                 \
-     language_use_module,         NULL,      battery_follow}
+     language_use_module,         NULL}
 
 #define SCREEN_MODULE_RELOADING_ENTRY(number, bind_fn, reload_fn)                                  \
-    {SCREEN_MODULE_MAGIC(number), (bind_fn),   home_art_update, home_art_draw,                     \
-     language_use_module,         (reload_fn), battery_follow}
+    {SCREEN_MODULE_MAGIC(number), (bind_fn),  home_art_update, home_art_draw,                      \
+     language_use_module,         (reload_fn)}
 
 void screen_modules_prepare_home(struct AppScreens *screens);
 void screen_modules_cancel_previews(struct AppScreens *screens);

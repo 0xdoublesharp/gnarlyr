@@ -50,6 +50,7 @@ add_executable(echo_device
     board/storage.c
     board/storage_reserve.c
     board/persist_module.c
+    board/ledger_module.c
     board/system.c
     board/trial.c
     board/update_request.c
@@ -345,6 +346,8 @@ set(ECHO_OVERLAY_IMPORTS
     rect_is_empty
     theme_is_portrait
     hal_audio_set_headphones
+    board_audio_dsp_borrow
+    board_audio_dsp_return
     string_builder_append
     string_builder_append_char
     string_builder_append_unsigned
@@ -369,8 +372,6 @@ if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate
         app_debug_frame_sources
-        board_audio_dsp_borrow
-        board_audio_dsp_return
         draw_profile_average_us
         frame_stats_average_us
         board_battery_gauge
@@ -445,6 +446,7 @@ if(CMAKE_CROSSCOMPILING)
         board/storage.c
         board/storage_reserve.c
         board/persist_module.c
+        board/ledger_module.c
         board/usb.c
         board/debug_battery_trace.c
         board/debug_poke.c
@@ -615,6 +617,7 @@ add_executable(echo_usb_overlay
     board/fifo_words.c
     board/usb_port.c
     board/usb_session.c
+    board/volume_space_call.c
 )
 set_source_files_properties(board/usb_card.c board/usb_port.c
     ${PROJECT_SOURCE_DIR}/src/gfx/text_style.c PROPERTIES COMPILE_OPTIONS -Os)
@@ -637,6 +640,7 @@ set_source_files_properties(
     board/usb_dac_stage.c
     board/usb_port.c
     board/usb_session.c
+    board/volume_space_call.c
     logic/fat_delete.c
     logic/rtc_registers.c
     logic/slot_copy.c
@@ -728,7 +732,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module MATCHES "^debug_re(port|cords)$")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module STREQUAL "ledger" OR module MATCHES "^debug_re(port|cords)$")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -846,8 +850,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
-            listening_log_append=extension_listening_log_append
-            listening_log_note=extension_listening_log_note
+            battery_follow=extension_battery_follow
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
             standby_frame=extension_standby_frame
@@ -929,6 +932,17 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             battery_percent_for=report_percent_for)
     endif()
+    if(module STREQUAL "ledger")
+        target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
+        target_include_directories(${module_target}_objects PRIVATE board)
+        target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
+        target_compile_definitions(${module_target}_objects PRIVATE
+            listening_log_append=ledger_listening_log_append
+            listening_log_note=ledger_listening_log_note
+            listening_log_clear=ledger_listening_log_clear
+            volume_space_free_sectors=ledger_volume_space_free_sectors
+        )
+    endif()
     if(module STREQUAL "persist")
         target_include_directories(${module_target}_objects PRIVATE board)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
@@ -951,10 +965,13 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
-    if(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
+    if(module MATCHES "^(dsp|ogg|source|dsd|ape_wma|m4a_fragment)$")
+        target_compile_options(${module_target}_objects PRIVATE -Os)
+    elseif(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
-    if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "equalizer")
+    if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "equalizer"
+       OR module STREQUAL "listening" OR module STREQUAL "views")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
@@ -979,6 +996,9 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
+    elseif(module STREQUAL "ledger")
+        target_link_options(${module_target} PRIVATE
+            -Os -flto -flto-partition=one -Wl,--require-defined=LEDGER_MODULE_ENTRY)
     elseif(module MATCHES "^debug_re(port|cords)$")
         string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE
@@ -989,12 +1009,14 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "equalizer")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=EQUALIZER_MODULE_ENTRY)
-    elseif(module STREQUAL "stage")
+    elseif(module MATCHES "^(listening|views|stage)$")
+        string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE
-            -Os -flto -flto-partition=one -Wl,--require-defined=STAGE_MODULE_ENTRY)
+            -Os -flto -flto-partition=one -Wl,--require-defined=${module_name}_MODULE_ENTRY)
     elseif(module STREQUAL "extension")
         target_link_options(${module_target} PRIVATE
-            -Oz -flto -flto-partition=one -Wl,--require-defined=EXTENSION_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta
+            -Wl,--require-defined=EXTENSION_MODULE_ENTRY)
     elseif(module STREQUAL "effects")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=AUDIO_EFFECTS_MODULE_ENTRY)

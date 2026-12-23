@@ -287,7 +287,6 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     usb_plug.c
     usb_preview.c
     usb_stall.c
-    volume_space.c
     vop.c
     wall_clock.c
     watchdog.c
@@ -340,7 +339,6 @@ if(CMAKE_CROSSCOMPILING)
         usb_forced.c
         usb_level.c
         usb_stall.c
-        volume_space.c
         wav_source.c
         PROPERTIES COMPILE_OPTIONS -Os
     )
