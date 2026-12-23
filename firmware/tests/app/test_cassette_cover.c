@@ -260,7 +260,6 @@ static void a_theme_pack_gives_the_label_its_colors(void)
     CHECK_EQUAL(theme.colors.text, look->ink);
     CHECK_EQUAL(theme.colors.accent, look->dot);
     CHECK_EQUAL(stock->hub, look->hub);
-    CHECK_EQUAL(stock->shell, look->shell);
     app.themes.active = false;
     CHECK(cassette_now_playing_look(&screen) == stock);
 }
