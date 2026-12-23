@@ -716,6 +716,16 @@ static void show_lit(Rect area, uint32_t now_ms)
     session_clock.lit_ms = now_ms;
 }
 
+static void show_live(int parts)
+{
+    UsbScreenLive live = usb_screen_live(app_theme(), storage_status());
+    for (int part = 0; part < parts; part++) {
+        if (live.parts[part].height > 0) {
+            show_area(live.parts[part]);
+        }
+    }
+}
+
 static void follow_lights(uint32_t now_ms)
 {
     if (!traffic(scene->state) || !deadline_elapsed(now_ms, session_clock.lit_ms, LIGHT_FRAME_MS)) {
@@ -729,7 +739,8 @@ static void follow_lights(uint32_t now_ms)
         }
     }
     if (follow_activity(now_ms) && overview) {
-        show_lit(usb_screen_activity(theme, storage_status()), now_ms);
+        show_live(1);
+        session_clock.lit_ms = now_ms;
     }
 }
 
@@ -746,20 +757,16 @@ static bool follow_steady(uint32_t now_ms)
     return changed;
 }
 
-static void show_sample(bool changed, bool ticked)
+static void show_sample(bool changed, bool redraw, bool ticked)
 {
     AppUsbStatus status = storage_status();
     const Theme *theme = app_theme();
     UsbScreenLayout layout = usb_screen_layout(theme, status);
-    if (scene->page != USB_SCENE_OVERVIEW && scene->page < usb_screen_pages(theme, status)) {
-        if (changed || ticked) {
-            show_area(usb_screen_content(theme, &layout));
-        }
-        return;
-    }
-    if (changed) {
-        show_area(layout.art);
-        show_area(usb_screen_column(&layout));
+    bool stats = scene->page != USB_SCENE_OVERVIEW && scene->page < usb_screen_pages(theme, status);
+    if (stats ? changed || ticked : redraw) {
+        show_area(usb_screen_content(theme, &layout));
+    } else if (!stats && changed) {
+        show_live(USB_SCREEN_LIVE_PARTS);
     }
 }
 
@@ -808,18 +815,17 @@ static void sample_traffic(uint32_t now_ms)
     const MscStats *stats = &msc.stats;
     bool changed = drives_changed(stats);
     usb_activity_follow(&activity, stats, now_ms);
-    if (refresh_free_space(stats, now_ms)) {
-        changed = true;
-    }
+    bool redraw = refresh_free_space(stats, now_ms);
     uint32_t totals[USB_METER_DIRECTIONS] = {msc_sectors_moved(&msc, false),
                                              msc_sectors_moved(&msc, true)};
     usb_meter_sample(&scene->meter, totals, now_ms);
     uint32_t seconds = scene->link.seconds;
     follow_link(stats, now_ms);
     bool moving_now = usb_meter_moving(&scene->meter);
-    changed = follow_steady(now_ms) || changed || moving_now || session_clock.moving;
+    redraw = follow_steady(now_ms) || redraw;
+    changed = redraw || changed || moving_now || session_clock.moving;
     session_clock.moving = moving_now;
-    show_sample(changed, seconds != scene->link.seconds);
+    show_sample(changed, redraw, seconds != scene->link.seconds);
 }
 
 static bool follow_card(uint32_t now_ms)

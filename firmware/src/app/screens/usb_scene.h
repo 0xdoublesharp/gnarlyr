@@ -159,6 +159,14 @@ enum {
     USB_PAGE_LAST
 };
 
+enum {
+    USB_SCREEN_LIVE_PARTS = BOARD_COMPACT_DISPLAY ? 2 : 3
+};
+
+typedef struct UsbScreenLive {
+    Rect parts[USB_SCREEN_LIVE_PARTS];
+} UsbScreenLive;
+
 typedef struct UsbScreenLayout {
     Rect header;
     Rect art;
@@ -183,3 +191,4 @@ Rect usb_screen_content(const Theme *theme, const UsbScreenLayout *layout);
 Rect usb_screen_drive_lights(const Theme *theme, AppUsbStatus status, int lun);
 Rect usb_screen_activity(const Theme *theme, AppUsbStatus status);
 Rect usb_screen_rate_box(const Theme *theme, AppUsbStatus status);
+UsbScreenLive usb_screen_live(const Theme *theme, AppUsbStatus status);

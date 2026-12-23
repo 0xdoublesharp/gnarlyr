@@ -367,6 +367,9 @@ static void draw_leds(const UsbPainter *painter, Rect area)
 {
     const ThemeColors *colors = &painter->theme->colors;
     const UsbMeter *meter = &painter->scene->meter;
+    if (!usb_screen_touches(painter, area)) {
+        return;
+    }
     uint32_t top = led_top(meter);
     uint32_t rows = (uint32_t)(area.height / LED_PITCH);
     int pitch = (area.width + LED_GAP) / USB_METER_SAMPLES;
@@ -417,6 +420,16 @@ static TrafficLayout focus_rate(const Theme *theme, const UsbScene *scene,
     return rate;
 }
 
+static Rect focus_panel(const Theme *theme, const UsbScene *scene, const TrafficLayout *layout)
+{
+    Rect word = focus_word_box(theme, scene, layout);
+    int gap = theme->metrics.padding / 2;
+    int figure = scene->busy && layout->scale == HERO_SCALE ? big_rate(theme) : 0;
+    Rect panel = {word.x, word.y + word.height + figure + gap, word.width, layout->totals};
+    panel.height -= scene->busy && layout->totals ? gap : 0;
+    return panel;
+}
+
 static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layout)
 {
     const Theme *theme = painter->theme;
@@ -426,14 +439,11 @@ static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layo
         return;
     }
     if (layout->totals) {
-        int top = word.y + word.height +
-                  (scene->busy && layout->scale == HERO_SCALE ? big_rate(theme) : 0);
-        Rect totals = {word.x, top + theme->metrics.padding / 2, word.width, layout->totals};
+        Rect panel = focus_panel(theme, scene, layout);
         if (scene->busy) {
-            totals.height -= theme->metrics.padding / 2;
-            draw_leds(painter, totals);
+            draw_leds(painter, panel);
         } else {
-            draw_caption(painter, totals, true);
+            draw_caption(painter, panel, true);
         }
     }
     Color ink = scene->busy ? theme->colors.accent : theme->colors.text;
@@ -732,6 +742,39 @@ Rect usb_screen_activity(const Theme *theme, AppUsbStatus status)
                           .scene = usb_screen_scene(status),
                           .layout = usb_screen_layout(theme, status)};
     return traffic_layout(&painter).hero;
+}
+
+#if USB_SCREEN_FOCUS
+static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
+{
+    Rect word = focus_word_box(painter->theme, painter->scene, layout);
+    Rect panel = focus_panel(painter->theme, painter->scene, layout);
+    int bottom = panel.y - painter->theme->metrics.padding / 2;
+    Rect rate = {word.x, word.y, word.width, bottom - word.y};
+    return (UsbScreenLive){{word.y < layout->hero.y ? layout->hero : rate, panel}};
+}
+#elif BOARD_COMPACT_DISPLAY
+static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
+{
+    (void)painter;
+    return (UsbScreenLive){{layout->hero, layout->leds}};
+}
+#else
+static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
+{
+    return (UsbScreenLive){
+        {layout->hero, layout->caption, usb_screen_graph(painter->theme, &painter->layout)}};
+}
+#endif
+
+UsbScreenLive usb_screen_live(const Theme *theme, AppUsbStatus status)
+{
+    UsbPainter painter = {.theme = theme,
+                          .status = status,
+                          .scene = usb_screen_scene(status),
+                          .layout = usb_screen_layout(theme, status)};
+    TrafficLayout layout = traffic_layout(&painter);
+    return live_parts(&painter, &layout);
 }
 
 Rect usb_screen_rate_box(const Theme *theme, AppUsbStatus status)

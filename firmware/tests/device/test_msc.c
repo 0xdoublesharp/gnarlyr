@@ -1245,6 +1245,7 @@ static void not_ready_answers_after_an_eject_are_not_errors(void)
 }
 
 typedef struct FakeStream {
+    uint32_t feeds;
     uint32_t opens;
     uint32_t lba;
     uint32_t count;
@@ -1275,6 +1276,7 @@ static bool stream_open(void *context, uint32_t lba, uint32_t count, bool read)
 static bool stream_feed(void *context, uint32_t *words, uint32_t count, uint32_t *accepted)
 {
     RamDisk *disk = context;
+    fake_stream.feeds++;
     uint32_t take = fake_stream.held ? 0 : count;
     take = take < fake_stream.words_per_feed ? take : fake_stream.words_per_feed;
     if (fake_stream.fed_words + take > fake_stream.fail_after_words) {
@@ -1395,7 +1397,7 @@ static void a_card_that_does_not_finish_fails_the_write(void)
     fake_stream.close_fails = true;
     start_streamed_write(msc, 2, 2);
     send_data(msc, bytes, sizeof bytes);
-    msc_pump(msc);
+    finish_stream(msc);
     check_csw(collect(msc), 1, sizeof bytes);
     CHECK_EQUAL(1, msc_stats(msc).failed_writes);
 }
@@ -1458,10 +1460,132 @@ static uint32_t take_streamed_read(Msc *msc, uint8_t *bytes, uint32_t capacity)
             memcpy(bytes + length, msc_in_data(msc), ready);
             msc_in_sent(msc, ready);
             length += ready;
+        } else if (ready == 0 && msc_in_cut_off(msc)) {
+            break;
         }
     }
     finish_stream(msc);
     return length;
+}
+
+static void a_slow_card_never_holds_a_pump(void)
+{
+    static uint8_t bytes[3 * 512];
+    fill_pattern(bytes, sizeof bytes, 21);
+    Msc *msc = streaming();
+    fake_stream.words_per_feed = 4;
+    start_streamed_write(msc, 1, 3);
+    send_data(msc, bytes, sizeof bytes);
+    uint32_t feeds = fake_stream.feeds;
+    uint32_t words = fake_stream.fed_words;
+    msc_pump(msc);
+    CHECK_EQUAL(feeds + 1, fake_stream.feeds);
+    CHECK_EQUAL(words + 4, fake_stream.fed_words);
+    finish_stream(msc);
+    check_csw(collect(msc), 0, 0);
+    CHECK(memcmp(writable_disk.bytes + 512, bytes, sizeof bytes) == 0);
+}
+
+static void send_in_pieces(Msc *msc, const uint8_t *bytes, uint32_t packet)
+{
+    while (msc_out_blocked(msc, packet)) {
+        msc_pump(msc);
+    }
+    uint8_t *slot = msc_out_slot(msc, packet);
+    CHECK(slot != NULL);
+    for (uint32_t at = 0; slot != NULL && at < packet; at += 32) {
+        memcpy(slot + at, bytes + at, 32);
+        msc_pump(msc);
+    }
+    msc_receive(msc, slot, packet);
+}
+
+static void feeding_the_card_inside_a_packet_keeps_a_write_intact(void)
+{
+    static const uint32_t PACKETS[] = {64, 512};
+    static uint8_t bytes[14 * 512];
+    fill_pattern(bytes, sizeof bytes, 33);
+    for (uint32_t speed = 1; speed <= 48; speed++) {
+        for (int size = 0; size < 2; size++) {
+            Msc *msc = streaming();
+            fake_stream.words_per_feed = speed;
+            start_streamed_write(msc, 2, 14);
+            for (uint32_t at = 0; at < sizeof bytes; at += PACKETS[size]) {
+                send_in_pieces(msc, bytes + at, PACKETS[size]);
+            }
+            finish_stream(msc);
+            check_csw(collect(msc), 0, 0);
+            CHECK(memcmp(writable_disk.bytes + 2 * 512, bytes, sizeof bytes) == 0);
+        }
+    }
+}
+
+static void an_odd_packet_never_leaves_an_unaligned_slot(void)
+{
+    static uint8_t bytes[3 * 512];
+    fill_pattern(bytes, sizeof bytes, 77);
+    Msc *msc = streaming();
+    start_streamed_write(msc, 1, 3);
+    msc_receive(msc, bytes, 13);
+    CHECK(msc_out_slot(msc, 512) == NULL);
+    send_data(msc, bytes + 13, sizeof bytes - 13);
+    finish_stream(msc);
+    check_csw(collect(msc), 0, 0);
+    CHECK(memcmp(writable_disk.bytes + 512, bytes, sizeof bytes) == 0);
+}
+
+static void a_card_that_fails_inside_a_packet_still_ends_the_write(void)
+{
+    static uint8_t bytes[8 * 512];
+    fill_pattern(bytes, sizeof bytes, 5);
+    for (uint32_t words = 0; words < 1000; words += 37) {
+        Msc *msc = streaming();
+        fake_stream.words_per_feed = 16;
+        fake_stream.fail_after_words = words;
+        start_streamed_write(msc, 2, 8);
+        for (uint32_t at = 0; at < sizeof bytes; at += 512) {
+            uint8_t *slot = msc_out_slot(msc, 512);
+            if (slot != NULL && !msc_out_blocked(msc, 512)) {
+                send_in_pieces(msc, bytes + at, 512);
+            } else {
+                send_data(msc, bytes + at, 512);
+            }
+        }
+        finish_stream(msc);
+        CHECK_EQUAL(1, fake_stream.closes);
+        CHECK(!fake_stream.complete);
+        check_csw(collect(msc), 1, sizeof bytes);
+    }
+}
+
+static void reading_the_card_inside_a_packet_keeps_a_read_intact(void)
+{
+    static uint8_t bytes[14 * 512];
+    for (uint32_t speed = 1; speed <= 48; speed++) {
+        Msc *msc = streaming();
+        fake_stream.words_per_feed = speed;
+        fill_pattern(writable_disk.bytes, sizeof writable_disk.bytes, 41);
+        uint8_t block[10];
+        read_10_block(block, 0x28, 1, 14);
+        send_command(msc, sizeof bytes, true, 0, block, 10);
+        uint32_t length = 0;
+        while (msc->phase == MSC_PHASE_DATA_IN && length < sizeof bytes) {
+            msc_pump(msc);
+            if (msc_in_ready(msc, 512, 1) == 0) {
+                continue;
+            }
+            const uint8_t *from = (const uint8_t *)msc_in_data(msc);
+            for (uint32_t at = 0; at < 512; at += 128) {
+                memcpy(bytes + length + at, from + at, 128);
+                msc_pump(msc);
+            }
+            msc_in_sent(msc, 512);
+            length += 512;
+        }
+        finish_stream(msc);
+        check_csw(collect(msc), 0, 0);
+        CHECK(memcmp(bytes, writable_disk.bytes + 512, sizeof bytes) == 0);
+    }
 }
 
 static void a_read_streams_from_the_card_through_the_ring(void)
@@ -1484,21 +1608,63 @@ static void a_read_streams_from_the_card_through_the_ring(void)
     CHECK_EQUAL(1, msc_stats(msc).traffic[0].reads);
 }
 
-static void a_failed_card_read_still_ends_the_data_and_answers_a_read_error(void)
+static void a_failed_card_read_sends_zeros_for_the_rest_and_answers_a_read_error(void)
 {
     static uint8_t bytes[4 * 512];
+    static const uint8_t zeros[3 * 512];
     Msc *msc = streaming();
+    memset(write_buffer, 0xEE, sizeof write_buffer);
+    fill_pattern(writable_disk.bytes, sizeof writable_disk.bytes, 29);
     fake_stream.fail_after_words = 200;
     uint8_t block[10];
     read_10_block(block, 0x28, 0, 4);
     send_command(msc, sizeof bytes, true, 0, block, 10);
-    CHECK_EQUAL(sizeof bytes, take_streamed_read(msc, bytes, sizeof bytes));
+    CHECK_EQUAL(512, take_streamed_read(msc, bytes, sizeof bytes));
+    CHECK(memcmp(bytes, writable_disk.bytes, 512) == 0);
+    CHECK_EQUAL(1, fake_stream.closes);
     CHECK(!fake_stream.complete);
-    check_csw(collect(msc), 1, sizeof bytes);
+    Exchange *rest = collect(msc);
+    CHECK_EQUAL(sizeof zeros, rest->length);
+    CHECK(memcmp(rest->data, zeros, sizeof zeros) == 0);
+    check_csw(rest, 1, sizeof bytes);
     Exchange *answer = sense(msc, 0);
     CHECK_EQUAL(0x03, answer->data[2]);
     CHECK_EQUAL(0x11, answer->data[12]);
     CHECK_EQUAL(1, msc_stats(msc).read_failures);
+}
+
+static void a_card_that_refuses_a_read_sends_only_zeros(void)
+{
+    static uint8_t bytes[2 * 512];
+    Msc *msc = streaming();
+    memset(write_buffer, 0xEE, sizeof write_buffer);
+    fake_stream.open_fails = true;
+    uint8_t block[10];
+    read_10_block(block, 0x28, 0, 2);
+    send_command(msc, sizeof bytes, true, 0, block, 10);
+    CHECK_EQUAL(0, take_streamed_read(msc, bytes, sizeof bytes));
+    Exchange *rest = collect(msc);
+    CHECK_EQUAL(sizeof bytes, rest->length);
+    CHECK(memcmp(rest->data, bytes, sizeof bytes) == 0);
+    check_csw(rest, 1, sizeof bytes);
+}
+
+static void a_transfer_the_wrong_way_never_opens_the_card(void)
+{
+    static uint8_t bytes[512];
+    uint8_t block[10];
+    for (int write = 0; write < 2; write++) {
+        Msc *msc = streaming();
+        read_10_block(block, write ? 0x2A : 0x28, 3, 1);
+        send_command(msc, sizeof bytes, write, 0, block, 10);
+        if (!write) {
+            send_data(msc, bytes, sizeof bytes);
+        }
+        CHECK(!msc->streaming);
+        CHECK_EQUAL(0, fake_stream.opens);
+        check_csw(collect(msc), 2, sizeof bytes);
+        CHECK_EQUAL(MSC_PHASE_COMMAND, msc->phase);
+    }
 }
 
 static void the_time_after_a_write_counts_as_host_idle(void)
@@ -1525,7 +1691,14 @@ int main(void)
         TEST_CASE(a_reset_during_a_streamed_write_abandons_it),
         TEST_CASE(the_time_after_a_write_counts_as_host_idle),
         TEST_CASE(a_read_streams_from_the_card_through_the_ring),
-        TEST_CASE(a_failed_card_read_still_ends_the_data_and_answers_a_read_error),
+        TEST_CASE(a_slow_card_never_holds_a_pump),
+        TEST_CASE(feeding_the_card_inside_a_packet_keeps_a_write_intact),
+        TEST_CASE(an_odd_packet_never_leaves_an_unaligned_slot),
+        TEST_CASE(a_card_that_fails_inside_a_packet_still_ends_the_write),
+        TEST_CASE(reading_the_card_inside_a_packet_keeps_a_read_intact),
+        TEST_CASE(a_failed_card_read_sends_zeros_for_the_rest_and_answers_a_read_error),
+        TEST_CASE(a_card_that_refuses_a_read_sends_only_zeros),
+        TEST_CASE(a_transfer_the_wrong_way_never_opens_the_card),
         TEST_CASE(insertion_announces_change_then_removal_reports_no_medium),
         TEST_CASE(inquiry_names_the_vendor_and_the_lun),
         TEST_CASE(inquiry_gives_the_major_and_minor_version_as_the_revision),

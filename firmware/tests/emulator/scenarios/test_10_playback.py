@@ -11,6 +11,7 @@ from player_image_harness import (
     DAC_MUTED,
     IDENTITY,
     KEY_TAP_MS,
+    MUSIC_AUDIOBOOKS_ROW,
     PROJECT,
     STANDBY_MS,
     STANDBY_RATE,
@@ -137,7 +138,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.hook_symbol("spoken_shelf_count", count_entry)
         machine.hook_symbol("spoken_shelf_item", item_entry)
         rig.press("play")
-        rig.press("previous")
+        rig.press_many("next", MUSIC_AUDIOBOOKS_ROW)
         rig.press("play")
         self.assertEqual([2], counts)
         unique = {position: (kind, index) for position, kind, index in items}
@@ -693,7 +694,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         machine.hook_symbol("hal_audio_play", note_track)
         rig.press("play")
-        rig.press("previous")
+        rig.press_many("next", MUSIC_AUDIOBOOKS_ROW)
         rig.press("play")
         rig.press("play", hold=1000)
         rig.press("next")

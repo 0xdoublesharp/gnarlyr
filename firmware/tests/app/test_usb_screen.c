@@ -1717,6 +1717,68 @@ static void a_new_sample_changes_only_the_graph(void)
     }
 }
 
+static void take_a_new_sample(UsbScene *scene, uint32_t moved)
+{
+    UsbMeter *meter = &scene->meter;
+    uint32_t sectors[USB_METER_DIRECTIONS] = {meter->sectors[USB_METER_READ],
+                                              meter->sectors[USB_METER_WRITE] + moved};
+    usb_meter_sample(meter, sectors, meter->sampled_ms + USB_METER_PERIOD_MS);
+    scene->rate = usb_meter_smooth(scene->rate, usb_meter_total(meter, 0));
+    scene->lit[USB_METER_READ] = !scene->lit[USB_METER_READ];
+}
+
+static void draw_live_parts(const Canvas *canvas, const Theme *theme, AppUsbStatus status)
+{
+    HalBattery battery = {.known = true, .percent = 64, .usb_power = true};
+    UsbScreenLive live = usb_screen_live(theme, status);
+    for (int part = 0; part < USB_SCREEN_LIVE_PARTS; part++) {
+        Rect area = live.parts[part];
+        if (area.height > 0) {
+            Canvas clipped = canvas_clipped(canvas, area);
+            usb_screen_draw(&clipped, theme, battery, status);
+        }
+    }
+}
+
+static void check_live_redraw(const Theme *theme, UsbScene *scene, uint32_t moved)
+{
+    AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
+    status.scene = scene;
+    UsbScene old = *scene;
+    take_a_new_sample(scene, moved);
+    UsbScene next = *scene;
+    Canvas canvas = canvas_for(theme);
+    HalBattery battery = {.known = true, .percent = 64, .usb_power = true};
+    usb_screen_draw(&canvas, theme, battery, status);
+    memcpy(before, pixels, sizeof pixels);
+    *scene = old;
+    usb_screen_draw(&canvas, theme, battery, status);
+    *scene = next;
+    draw_live_parts(&canvas, theme, status);
+    CHECK(!changed(theme));
+}
+
+static void check_live_history(const Theme *theme, uint8_t state)
+{
+    static const uint32_t MOVED[] = {16000, 90000, 40, 0, 0, 0, 0, 2000000, 7, 16000};
+    UsbScene scene = storage_scene(state);
+    for (uint32_t sample = 0; sample < 3 * sizeof MOVED / sizeof MOVED[0]; sample++) {
+        check_live_redraw(theme, &scene, MOVED[sample % (sizeof MOVED / sizeof MOVED[0])]);
+    }
+}
+
+static void a_new_sample_needs_only_the_live_parts_redrawn(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_NEON_NOIR, orientation, size);
+            check_live_history(&theme, USB_SCENE_WRITING);
+            check_live_history(&theme, USB_SCENE_READING);
+            check_live_history(&theme, USB_SCENE_CONNECTED);
+        }
+    }
+}
+
 static void dac_overview_shows_format_output_and_host(void)
 {
     Theme theme = theme_for(APPEARANCE_GRAPHITE, ORIENTATION_PORTRAIT, TEXT_SIZE_MEDIUM);
@@ -2923,6 +2985,7 @@ int main(void)
         TEST_CASE(a_copy_keeps_its_words_still_while_the_lights_and_rates_move),
         TEST_CASE(warnings_and_waits_have_no_details),
         TEST_CASE(a_new_sample_changes_only_the_graph),
+        TEST_CASE(a_new_sample_needs_only_the_live_parts_redrawn),
 #if BOARD_COMPACT_DISPLAY
         TEST_CASE(the_bars_take_the_colour_and_height_of_the_newest_speed),
 #endif

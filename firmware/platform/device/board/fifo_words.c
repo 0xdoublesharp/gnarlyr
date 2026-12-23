@@ -1,21 +1,42 @@
 #include "fifo_words.h"
 
 enum {
-    FIFO_WORDS_UNROLL = 8
+    GROUP_WORDS = 8
 };
+
+static inline __attribute__((always_inline)) uint32_t *take_four(uint32_t *to, uint32_t fifo)
+{
+    __asm__ volatile("ldr r3, [%1]\n\t"
+                     "ldr r4, [%1]\n\t"
+                     "ldr r5, [%1]\n\t"
+                     "ldr r6, [%1]\n\t"
+                     "stmia %0!, {r3-r6}"
+                     : "+&r"(to)
+                     : "r"(fifo)
+                     : "r3", "r4", "r5", "r6", "memory");
+    return to;
+}
+
+static inline __attribute__((always_inline)) const uint32_t *put_four(uint32_t fifo,
+                                                                      const uint32_t *from)
+{
+    __asm__ volatile("ldmia %0!, {r3-r6}\n\t"
+                     "str r3, [%1]\n\t"
+                     "str r4, [%1]\n\t"
+                     "str r5, [%1]\n\t"
+                     "str r6, [%1]"
+                     : "+&r"(from)
+                     : "r"(fifo)
+                     : "r3", "r4", "r5", "r6", "memory");
+    return from;
+}
 
 void fifo_words_read(uint32_t *to, uint32_t fifo, uint32_t count)
 {
     volatile const uint32_t *port = (volatile const uint32_t *)fifo;
-    for (; count >= FIFO_WORDS_UNROLL; count -= FIFO_WORDS_UNROLL, to += FIFO_WORDS_UNROLL) {
-        to[0] = *port;
-        to[1] = *port;
-        to[2] = *port;
-        to[3] = *port;
-        to[4] = *port;
-        to[5] = *port;
-        to[6] = *port;
-        to[7] = *port;
+    for (; count >= GROUP_WORDS; count -= GROUP_WORDS) {
+        to = take_four(to, fifo);
+        to = take_four(to, fifo);
     }
     for (; count > 0; count--) {
         *to++ = *port;
@@ -25,15 +46,9 @@ void fifo_words_read(uint32_t *to, uint32_t fifo, uint32_t count)
 void fifo_words_write(uint32_t fifo, const uint32_t *from, uint32_t count)
 {
     volatile uint32_t *port = (volatile uint32_t *)fifo;
-    for (; count >= FIFO_WORDS_UNROLL; count -= FIFO_WORDS_UNROLL, from += FIFO_WORDS_UNROLL) {
-        *port = from[0];
-        *port = from[1];
-        *port = from[2];
-        *port = from[3];
-        *port = from[4];
-        *port = from[5];
-        *port = from[6];
-        *port = from[7];
+    for (; count >= GROUP_WORDS; count -= GROUP_WORDS) {
+        from = put_four(fifo, from);
+        from = put_four(fifo, from);
     }
     for (; count > 0; count--) {
         *port = *from++;
