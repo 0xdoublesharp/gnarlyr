@@ -36,6 +36,7 @@ static void reset(void)
     library_store_open(&store);
     styled = BOARD_THEME;
     settings.settings = settings_defaults();
+    settings_set_now_playing_style(&settings.settings, NOW_PLAYING_COVER);
     screens = (AppScreens){.context = {.options = &options,
                                        .theme = &BOARD_THEME,
                                        .styled_theme = &styled,

@@ -919,10 +919,11 @@ static void check_extension_defaults(const Settings *settings)
     static const uint8_t ORDER[] = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM};
     CHECK(memcmp(ORDER, settings->home_order, sizeof ORDER) == 0);
     CHECK_EQUAL(1u << 1 | 1u << 2 | 1u << SETTINGS_HOME_SHUFFLE_ITEM, settings->home_hidden);
-    CHECK_EQUAL(0, settings->status_items);
+    CHECK_EQUAL(BOARD_OPEN_REEL ? 0 : 0x20, settings->status_items);
     CHECK_EQUAL(DAC_FILTER_FAST_LOW_LATENCY, settings->dac_filter);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL, settings->playback_speed);
-    CHECK_EQUAL(NOW_PLAYING_COVER, settings_now_playing_style(settings));
+    CHECK_EQUAL(BOARD_OPEN_REEL ? NOW_PLAYING_EDGE_TO_EDGE : NOW_PLAYING_CASSETTE,
+                settings_now_playing_style(settings));
 }
 
 static void the_extension_defaults_keep_todays_behaviour(void)
@@ -937,6 +938,7 @@ static void the_extension_block_sits_between_the_language_and_the_checksum(void)
     static const uint8_t EXPECTED[16] = {0x07, 24,   15, 0, 0x60, 0x75, 0x98, 0x21,
                                          0x43, 0x06, 0,  0, 0,    0,    0,    0};
     Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&settings, bytes);
     CHECK_EQUAL(78, sizeof bytes);
@@ -951,6 +953,7 @@ static void every_extension_field_survives_a_round_trip(void)
     static const uint8_t EXPECTED[16] = {0x10, 60,   60,   6, 0x89, 0x67, 0x45, 0x23,
                                          0x01, 0xF7, 0x03, 0, 0,    0,    0x03, 0};
     Settings original = extension_settings();
+    settings_set_now_playing_style(&original, NOW_PLAYING_COVER);
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&original, bytes);
     CHECK(memcmp(bytes + EXTENSION_FIELD, EXPECTED, sizeof EXPECTED) == 0);
@@ -1082,6 +1085,7 @@ static void power_on_preserves_every_other_bit_in_extension_thirteen(void)
 {
     for (unsigned flags = 0; flags < 256; flags++) {
         Settings settings = settings_defaults();
+        settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
         uint8_t bytes[SETTINGS_FILE_SIZE];
         settings_encode(&settings, bytes);
         CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 13]);
@@ -1096,6 +1100,7 @@ static void power_on_preserves_every_other_bit_in_extension_thirteen(void)
 static void the_listening_effects_use_their_extension_bits(void)
 {
     Settings original = settings_defaults();
+    settings_set_now_playing_style(&original, NOW_PLAYING_COVER);
     CHECK(!original.skip_silence);
     CHECK(!original.speech_boost);
     CHECK_EQUAL(0, original.crossfeed);
@@ -1493,6 +1498,7 @@ static void each_unknown_second_block_value_falls_back_without_dropping_other_fi
 static void settings_encode_preserving_keeps_every_reserved_bit_and_byte(void)
 {
     Settings original = custom_settings();
+    settings_set_now_playing_style(&original, NOW_PLAYING_COVER);
     uint8_t base[SETTINGS_FILE_SIZE];
     settings_encode(&original, base);
     base[VERSION_FIELD + 1] |= 0xC0;
@@ -1828,6 +1834,7 @@ static void the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six(void)
 static void cassette_style_and_other_e13_flags_survive_saving(void)
 {
     Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&settings, bytes);
     bytes[EXTENSION_FIELD + 13] = 0xB5;
@@ -1970,6 +1977,7 @@ static Settings golden_sample(void)
 {
     Settings settings = settings_defaults();
     settings.orientation = ORIENTATION_LANDSCAPE;
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
     settings.appearance = APPEARANCE_NEON_NOIR;
     settings.bluetooth_volume = 50;
     settings.status_items = 0x0B;

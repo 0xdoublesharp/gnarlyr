@@ -423,6 +423,7 @@ static void every_saved_music_start_screen_builds_its_path(void)
 static void missing_screen_modules_return_safe_fallbacks(void)
 {
     settings.settings = settings_defaults();
+    settings_set_now_playing_style(&settings.settings, NOW_PLAYING_COVER);
     build();
     Screen *opened = browse_pool_open(&screens.browse, 0, browse_root_query(BROWSE_ALL_SONGS));
     BrowseScreen *browse = opened->context;

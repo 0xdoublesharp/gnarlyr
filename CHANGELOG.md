@@ -5,6 +5,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 ## [1.1.0-alpha] - Unreleased
 
 - Added the **Sleeve** theme and made it the default: cream text on a night-ink background, one solid cream bar for the selected row, and coral and gold for progress and marks. A player that already has saved settings keeps its theme; choose **Sleeve** in **Settings → Display & text → Theme**. Firmware without Sleeve shows its own default theme until you choose another.
+- A new ECHO or ECHO MINI opens Now Playing as a **Cassette**, and a new DAP Neo opens it with a full-width cover. A player that already has saved settings keeps its style; choose another in **Settings → Display & text → Player style** or in Quick Settings.
 - In the Sleeve theme, Now Playing and the record card on Home take their color from the album cover. The text, progress and accent colors are picked to stay readable. Pale, gray, very busy and missing covers keep the theme's own colors, and other themes and theme packs look as they did.
 - In the Sleeve theme, Cover Flow's background, text and the DAP Neo's Back header take their color from the album in the centre. The color fades in over about half a second once you settle on an album, carries on smoothly if you move on, and stays put during a fast scroll. Pale, gray, very busy and missing covers and **Random album** have the night-ink background, and other themes stay black.
 - On ECHO MINI and the DAP Neo in landscape, the second line of **Random album** wraps in full, or is left out when it doesn't fit.

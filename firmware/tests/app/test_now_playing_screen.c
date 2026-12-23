@@ -437,6 +437,7 @@ static void start_passive_view(void)
     playback_theme = BOARD_THEME;
     playback_view = (NowPlayingScreen){0};
     playback_settings = settings_defaults();
+    settings_set_now_playing_style(&playback_settings, NOW_PLAYING_COVER);
     now_playing_screen_init(&playback_view, (NowPlayingConfig){.settings = &playback_settings,
                                                                .theme = &playback_theme});
     playback_view.status =

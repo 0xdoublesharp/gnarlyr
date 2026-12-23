@@ -308,7 +308,16 @@ static void a_smart_list_delete_question_swaps_to_views_and_back_on_cancel_or_de
 
 static void home_art_loads_playing_and_cover_flow_reuses_it(void)
 {
-    start_app();
+    fake_hal_reset();
+    add_player_files();
+    Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
     select_music_row(MUSIC_COVER_FLOW);
     CHECK_EQUAL(1, fake_hal_module_loads());
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
