@@ -15,6 +15,8 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 - Added **Show in folder** to the track actions on Now Playing. It opens the folder or CUE sheet that holds the song, with the song selected. **Back** returns to Now Playing.
 - Every settings page now uses one-line rows, on all players and in both orientations. One long value used to make the whole page switch to double-height rows. A long value is shortened, and the selected label scrolls.
 - Quiet listening has more room. On wired output, each volume level below 12 drops further than the last, so the lowest levels are much quieter and sensitive earphones no longer start too loud. Levels 12 to 60 are unchanged.
+- Gapless playback covers more cases. Tracks shorter than about a third of a second, and songs added while the last moments of a track play, now join without a mute or a repeated piece. DSD recordings split into files no longer click at the join.
+- Changing sample rate between two tracks is quieter and shorter: about 0.2 seconds of silence instead of 0.3, and the next track starts at full level from its first sample.
 - Added **ReplayGain preamp** (`-6 dB` to `+9 dB`) and **Songs without tags** (`0` to `-12 dB`) under **Settings → Sound**, shown while ReplayGain is on. Both change the song you are hearing as you scroll.
 - Added **Next album** and **Previous album** to the actions you can give a button in **Settings → Buttons**.
 - **Settings → Sound → Volume steps** sets how far each press or wheel click changes the volume: **Large** (2 levels), **Normal** (1 level, the default) or **Fine** (half a level on wired output, 1 level on Bluetooth and USB DAC). It replaces **Fine wired volume** and keeps your choice: On becomes **Fine**, Off becomes **Normal**.

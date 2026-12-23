@@ -481,6 +481,15 @@ Two more rows appear while ReplayGain is on. Both preview as you scroll:
 
 **Settings → Playback → Transitions** offers **Off** and **Fade** (with **Transition length** `0.5–6 s`, default `1.5 s`, capped at one-third of track length). During shuffle, tracks fade out and in sequentially. Consecutive album tracks, CUE tracks, chapters, audiobooks, podcasts, tracks under 2 seconds, manual skips, and USB DAC mode stay gapless/immediate.
 
+### Gapless playback
+
+Tracks with the same sample rate follow each other with no pause and no lost or added samples. Formats, bit depths, and mono and stereo can be mixed. There is nothing to turn on.
+
+- **MP3 and AAC:** the player leaves out the silence an encoder adds when the file records it, in a LAME tag for MP3 or in iTunes gapless data or an edit list for AAC. Otherwise that short silence plays.
+- **WMA:** the file does not record how much silence the encoder added, so a join can be about 0.03 seconds short.
+- **DSD played as PCM:** a recording split into files joins without a break while **Sound shaping** is off and the equalizer is off or runs in the DAC.
+- **Different sample rates:** the DAC changes its clock between the tracks, which takes about 0.2 seconds of silence. Both tracks play in full, and nothing is resampled to hide the change.
+
 ## Playback speed
 
 Adjust speed without changing pitch (`0.5×`, `0.75×`, `Normal`, `1.25×`, `1.5×`, `1.75×`, `2×`, `2.5×`, `3×`) in **Quick Settings → Speed** or **Settings → Playback → Speed**. Applies immediately, persists across restarts, and keeps timestamps, bookmarks, and play counts in recording time. Files above 48 kHz always play at `1×`.
