@@ -436,6 +436,11 @@ class PlanTest(unittest.TestCase):
         self.assertEqual([], result.unrenderable)
         self.assertEqual("sc", result.style)
 
+    def test_letters_built_in_since_1_1_still_go_into_the_pack_for_players_on_1_0(self):
+        result = font_recipe.plan(font_recipe.default_setup(), {}, ["Dvořák Ĭ ș ẞ é"], "cs")
+        self.assertEqual(sorted(map(ord, "řĬșẞ")), result.characters)
+        self.assertEqual([], result.unrenderable)
+
     def test_characters_outside_the_coverage_are_reported_unrenderable(self):
         result = font_recipe.plan(test_setup(), {}, ["ก🎵" + covered_text(1)], "ko")
         self.assertEqual([ord("ก"), ord("🎵")], result.unrenderable)
@@ -908,7 +913,7 @@ class PresetTest(unittest.TestCase):
         return found
 
     def test_core_holds_the_common_legacy_charsets_and_every_non_bulk_script(self):
-        self.assertTrue(20_000 <= len(self.core) <= 21_500, len(self.core))
+        self.assertTrue(25_500 <= len(self.core) <= 27_000, len(self.core))
         hanzi = self.charset("gb2312", range(0xB0, 0xF8), range(0xA1, 0xFF))
         self.assertEqual(6763, len(hanzi))
         self.assertLessEqual(hanzi, self.core)
@@ -930,7 +935,7 @@ class PresetTest(unittest.TestCase):
     def test_complete_is_the_whole_coverage_and_core_is_within_it(self):
         coverage = font_recipe.range_set(self.setup.recipe["coverage"])
         self.assertEqual(coverage - self.setup.drawable, self.complete)
-        self.assertTrue(45_000 <= len(self.complete) <= 46_500, len(self.complete))
+        self.assertTrue(51_000 <= len(self.complete) <= 52_500, len(self.complete))
         self.assertLessEqual(self.core, self.complete)
         self.assertLessEqual(set(range(0xAC00, 0xD7A4)), self.complete)
         self.assertFalse(self.core & self.setup.drawable)

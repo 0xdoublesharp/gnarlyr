@@ -83,6 +83,7 @@ INDEX_CODEPOINT = struct.Struct(f"<H{glyph_pack.ENTRY.size - 2}x")
 DOWNLOAD_TIMEOUT = 60
 NEVER_DRAWN = {"Cc", "Cs"}
 INVISIBLE = glyph_pack.INVISIBLE
+BUILT_IN_SINCE_1_1 = ((0x100, 0x17F), (0x1CD, 0x1DC), (0x218, 0x21B), (0x1E9E, 0x1E9E), (0x23FB, 0x23FB))
 MIRROR_VARIABLE = f"{IDENTITY.id}_FONT_MIRROR"
 PRESETS = ("core", "complete")
 PREBUILT_GLYPHS = 10_000
@@ -347,10 +348,12 @@ def load_recipe(path=RECIPE):
 
 
 def base_drawable(fonts, packs):
-    """The characters every text size draws without the CJK fallback faces."""
+    """The characters every release draws in every text size without the CJK fallback faces.
+
+    A pack also serves players on 1.0, so it still holds the letters 1.1 builds in."""
     own = {**fonts, "fonts": [{key: value for key, value in font.items() if key != "fallback_faces"}
                               for font in fonts["fonts"]]}
-    return frozenset(lang_pack.drawable_from_config(own, packs))
+    return frozenset(lang_pack.drawable_from_config(own, packs)) - range_set(BUILT_IN_SINCE_1_1)
 
 
 def default_setup(recipe=RECIPE):
