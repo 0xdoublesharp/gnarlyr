@@ -1493,6 +1493,44 @@ static void ending_preview_on_the_same_curve_requests_apply_without_clearing_his
     CHECK(!audio_engine_set_equalizer(&engine, &POP));
 }
 
+static uint32_t largest_step(uint32_t first, uint32_t frames)
+{
+    const int32_t *ring_words = (const int32_t *)engine.config.ring;
+    uint32_t limit = engine.config.ring_words / 2;
+    uint32_t largest = 0;
+    for (uint32_t frame = first; frame != first + frames; frame++) {
+        int32_t before = ring_words[2 * ((frame - 1) % limit)] >> 8;
+        int32_t after = ring_words[2 * (frame % limit)] >> 8;
+        uint32_t step = (uint32_t)(after > before ? after - before : before - after);
+        largest = step > largest ? step : largest;
+    }
+    return largest;
+}
+
+static void switching_curves_while_playing_leaves_no_step_in_the_samples(void)
+{
+    static const HalAudioEqualizer QUIET = {.band_hz = {100},
+                                            .gain_half_db = {-24},
+                                            .band_count = 1,
+                                            .pre_gain = 4096,
+                                            .preview = true};
+    const HalAudioEqualizer *const curves[] = {&FLAT, &QUIET, &FLAT, &POP, &QUIET, &POP};
+    for (int turn = 1; turn < 6; turn++) {
+        start_equalized_engine(curves[turn - 1]);
+        CHECK(play_file("lpc_16_44k_stereo", 0, 1));
+        audio_engine_pump(&engine, 0);
+        uint32_t switched = engine.produced;
+        CHECK(switched > 1024);
+        uint32_t natural = largest_step(switched - 1024, 1024);
+        CHECK(audio_engine_set_equalizer(&engine, curves[turn]));
+        CHECK(engine.curve_switched);
+        pump_until_full(0);
+        CHECK(!engine.curve_switched);
+        CHECK(engine.produced > switched + 256);
+        CHECK(largest_step(switched, 1) <= natural);
+    }
+}
+
 static void replacing_a_buffered_next_song_keeps_the_current_position(void)
 {
     start_engine();
@@ -2010,6 +2048,7 @@ int main(void)
         TEST_CASE(only_software_processing_above_48_khz_is_high_rate_processing),
         TEST_CASE(audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing),
         TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
+        TEST_CASE(switching_curves_while_playing_leaves_no_step_in_the_samples),
         TEST_CASE(the_current_path_is_the_track_being_played),
         TEST_CASE(pumping_before_the_first_track_leaves_the_engine_stopped),
         TEST_CASE(a_source_that_is_not_ready_leaves_the_ring_alone),
