@@ -15,9 +15,9 @@ enum {
     FONT_COUNT = sizeof ALL_FONTS / sizeof ALL_FONTS[0]
 };
 
-static void the_memory_left_beside_the_language_pack_caches_64_glyphs(void)
+static void the_memory_left_beside_the_language_pack_caches_128_glyphs(void)
 {
-    CHECK_EQUAL(64, sim_glyphs_attach());
+    CHECK_EQUAL(128, sim_glyphs_attach());
 }
 
 static void the_committed_accent_packs_load(void)
@@ -103,7 +103,7 @@ static void the_no_break_space_is_blank(void)
 static void cjk_glyphs_use_the_selected_language_face(void)
 {
     static uint8_t pack[TEST_PACK_CAPACITY];
-    CHECK_EQUAL(64, sim_glyphs_attach());
+    CHECK_EQUAL(128, sim_glyphs_attach());
     for (uint32_t face = 7; face < 21; face++) {
         const Glyph *glyph = font_pack_find(face, 0x4EBA);
         CHECK(glyph != NULL && glyph->codepoint == 0x4EBA);
@@ -148,7 +148,7 @@ int main(void)
     sim_glyphs_attach();
     static const TestCase cases[] = {
         TEST_CASE(every_base_face_has_power_and_speaker_glyphs),
-        TEST_CASE(the_memory_left_beside_the_language_pack_caches_64_glyphs),
+        TEST_CASE(the_memory_left_beside_the_language_pack_caches_128_glyphs),
         TEST_CASE(cjk_glyphs_use_the_selected_language_face),
         TEST_CASE(the_committed_accent_packs_load),
         TEST_CASE(every_accented_letter_comes_from_a_pack),

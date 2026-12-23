@@ -350,7 +350,7 @@ echo_add_unit_test(NAME test_check_progress
 
 echo_add_unit_test(NAME test_music_walk_progress
     SOURCES app/test_music_walk_progress.c ${PROJECT_SOURCE_DIR}/src/app/music_walk.c
-    LIBRARIES echo_core echo_library_scan echo_hal echo_gfx
+    LIBRARIES echo_core echo_library_scan echo_hal echo_gfx echo_settings
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include
 )
 
