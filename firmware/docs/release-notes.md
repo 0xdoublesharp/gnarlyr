@@ -6,7 +6,9 @@
 
 Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
 
-Highlights in this 1.1 alpha preview:
+**This is a developer release for every supported player, including the ECHO MINI 8 GB.** Install it if you want to help test: expect some rough edges, back up your files first, and tell us what you find.
+
+Highlights:
 
 - **Sleeve, the new default look:** cream text on night ink, one solid cream bar for the selected row, and a player that takes the color of the album cover. The record card on Home matches it, Cover Flow changes color with the album in the centre, and the charge screen is a sun that rises as the battery fills. Pale, gray and missing covers keep the theme's own colors. If your player already has saved settings, it keeps the theme you had; choose **Sleeve** in **Settings → Display & text → Theme**. On the DAP Neo the album cover fills Now Playing in portrait, and Home and landscape show a larger cover.
 - **Smoother scrolling titles:** Long titles on Now Playing scroll one pixel at a time instead of jumping a word at a time, and scrolling text no longer shows an ellipsis before it moves. An ellipsis now means the text has stopped scrolling.
@@ -18,7 +20,7 @@ Highlights in this 1.1 alpha preview:
 - **Languages, scripts & lyrics:** Arabic and Hebrew right-to-left (RTL) language packs with BiDi layout and mirrored navigation chrome; pinned on-demand `extra.font` support for Devanagari, Bengali, Tamil, Khmer, Myanmar, Tibetan, Georgian, Armenian, Ethiopic, and Lao; procedural `⏻` power and `🔈` speaker glyphs in all 7 built-in font packs; embedded synced lyrics from ID3v2 (`SYLT`/`USLT`), Vorbis/Opus (`SYNCEDLYRICS`/`LYRICS`), MP4 (`©lyr`), and APEv2 metadata; lyrics-only missing-font notice (`missing.txt` raised to 48 KiB); and complete Polish menu translations.
 - **Audio, EQ & formats:** `.ape` support in `.cue` sheets with stacked ID3v2/APEv2 header skipping; **+ Parametric** directly in Equalizer lists; linked onboard EQ slots for saved headphone profiles; faster large-folder browsing; and Cover Flow artwork refresh after background scans.
 - **Power & USB:** **Battery care (80%)** toggle added to **Settings → Power & battery** (synced with **Connections → When plugged in**), USB charging & plug-in percentage drop guard (`#159`), and verified 1.1 alpha ECHO USB storage speeds (`12.71 MB/s` large write, `10.30 MB/s` small write, `15.35 MB/s` large read, `15.11 MB/s` small read on 256 GB `GnarlySD`).
-- **Player identity & hardware status:** **Settings → About** names the exact player the firmware is built for (such as `ECHO MINI 8 GB`). ECHO MINI (512 MB) physical file-copy install/update is verified; DAP Neo physical MaskROM entry (`2207:262d`), 240 MB internal storage geometry (Slot 1 at `0`, Slot 2 at `26,624`), and stock USB baseline are verified while physical MaskROM write/restore and Gnarlyr boot on Neo still await hardware verification.
+- **Player identity:** **Settings → About** names the exact player the firmware is built for, such as `ECHO MINI 8 GB`, and lists only the jacks and headset buttons that player has.
 
 [Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Both MINI editions and the DAP Neo have first-install and update files. Back up your files and check [recovery options](https://gnarlyr.com/recovery.html). [Tell us how the alpha worked](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 
