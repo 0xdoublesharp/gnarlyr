@@ -899,6 +899,29 @@ static void a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time(void
     CHECK(worst_gap_ms <= MARQUEE_STEP_MS + FRAME_PACER_ACTIVE_MS);
 }
 
+static void a_scrolling_title_leaves_the_active_pace_after_a_request(void)
+{
+    start_app_with_library();
+    SettingsStore store;
+    settings_store_load(&store);
+    store.settings.orientation = MARQUEE_ORIENTATION;
+    store.settings.text_size = TEXT_SIZE_LARGE;
+    CHECK(settings_store_save(&store));
+    restart_app();
+    play_track_with_a_scrolling_album_name();
+    for (int count = 0; count < 30; count++) {
+        wait_ms(100);
+    }
+    app.render_urgent = true;
+    wait_ms(FRAME_PACER_ACTIVE_MS);
+    CHECK_EQUAL(FRAME_PACER_FAST_FRAMES, app.pacer.fast_frames);
+    for (int pass = 0; pass < 250; pass++) {
+        wait_ms(4);
+    }
+    CHECK_EQUAL(0, app.pacer.fast_frames);
+    CHECK(first_written_row_after(MARQUEE_STEP_MS) > expected_theme()->metrics.header_height);
+}
+
 static void a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle(void)
 {
     start_app_with_library();
@@ -12441,6 +12464,7 @@ int main(void)
         TEST_CASE(an_artist_leads_to_their_albums),
         TEST_CASE(a_battery_change_on_a_marquee_step_redraws_the_whole_screen),
         TEST_CASE(a_second_tick_on_now_playing_keeps_the_marquee_stepping_on_time),
+        TEST_CASE(a_scrolling_title_leaves_the_active_pace_after_a_request),
         TEST_CASE(a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle),
         TEST_CASE(a_title_that_fits_never_wakes_the_screen),
         TEST_CASE(a_screen_the_gate_leaves_is_replaced_by_a_whole_frame),

@@ -852,6 +852,9 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
         return;
     }
     uint8_t mask = quiet ? app.wanted_bands : 0;
+    if ((app.wanted_bands & 1u << MARQUEE_BAND_TEXT) != 0) {
+        app.pacer.changed_run = 0;
+    }
     app.render_urgent = false;
     app.render_wanted = false;
     app.wanted_bands = 0;
