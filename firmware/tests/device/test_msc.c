@@ -1679,6 +1679,215 @@ static void the_time_after_a_write_counts_as_host_idle(void)
     CHECK_EQUAL(MSC_WAIT_IDLE, msc_write_wait(msc, 512));
 }
 
+enum {
+    LARGE_DISK_SECTORS = 160,
+    LARGE_RING_SECTORS = 128
+};
+
+static uint8_t large_disk[LARGE_DISK_SECTORS * 512];
+static uint8_t large_io[LARGE_DISK_SECTORS * 512];
+static uint32_t large_ring[LARGE_RING_SECTORS * 128];
+
+static bool raw_stream_feed(void *context, uint32_t *words, uint32_t count, uint32_t *accepted)
+{
+    uint8_t *disk = context;
+    fake_stream.feeds++;
+    uint32_t take = fake_stream.held ? 0 : count;
+    take = take < fake_stream.words_per_feed ? take : fake_stream.words_per_feed;
+    if (fake_stream.fed_words + take > fake_stream.fail_after_words) {
+        *accepted = 0;
+        return false;
+    }
+    uint8_t *at = disk + fake_stream.lba * 512 + fake_stream.fed_words * 4;
+    if (fake_stream.read) {
+        memcpy(words, at, take * 4);
+    } else {
+        memcpy(at, words, take * 4);
+    }
+    fake_stream.fed_words += take;
+    *accepted = take;
+    return true;
+}
+
+static const MscStream RAW_STREAM = {stream_open, raw_stream_feed, stream_close};
+
+static Msc *streaming_with_ring(uint32_t ring_sectors, uint32_t words_per_feed)
+{
+    static Msc msc;
+    fake_stream = (FakeStream){.words_per_feed = words_per_feed, .fail_after_words = UINT32_MAX};
+    memset(large_disk, 0, sizeof large_disk);
+    memset(large_io, 0, sizeof large_io);
+    MscLun luns[1] = {
+        {NULL, NULL, large_disk, LARGE_DISK_SECTORS, true, true, "Internal storage", &RAW_STREAM},
+    };
+    msc_init(&msc, luns, 1);
+    msc_use_write_buffer(&msc, large_ring, ring_sectors);
+    return &msc;
+}
+
+typedef struct ArmSpec {
+    uint32_t packet;
+    uint32_t packets;
+} ArmSpec;
+
+static uint32_t drain_armed(Msc *msc, uint8_t *bytes, uint32_t *armed, uint32_t packet)
+{
+    uint32_t taken = 0;
+    while (*armed > 0) {
+        uint32_t chunk = *armed < packet ? *armed : packet;
+        if (msc_in_packet_ready(msc, chunk) < chunk) {
+            break;
+        }
+        memcpy(bytes + taken, msc_in_data(msc), chunk);
+        msc_in_sent(msc, chunk);
+        taken += chunk;
+        *armed -= chunk;
+    }
+    return taken;
+}
+
+static uint32_t take_armed_read(Msc *msc, uint8_t *bytes, uint32_t capacity, ArmSpec spec)
+{
+    uint32_t length = 0;
+    uint32_t armed = 0;
+    for (int turn = 0; turn < 20000 && (msc->phase == MSC_PHASE_DATA_IN || armed > 0); turn++) {
+        msc_pump(msc);
+        if (armed == 0) {
+            armed = msc_in_arm(msc, spec.packet, spec.packets);
+            if (armed == 0 && msc_in_cut_off(msc)) {
+                break;
+            }
+        }
+        CHECK(length + armed <= capacity);
+        length += drain_armed(msc, bytes + length, &armed, spec.packet);
+    }
+    finish_stream(msc);
+    return length;
+}
+
+static void check_armed_read(uint32_t ring_sectors, uint16_t sectors, ArmSpec spec)
+{
+    Msc *msc = streaming_with_ring(ring_sectors, 48);
+    fill_pattern(large_disk, sizeof large_disk, (uint8_t)ring_sectors);
+    uint8_t block[10];
+    uint32_t total = (uint32_t)sectors * 512;
+    read_10_block(block, 0x28, 4, sectors);
+    send_command(msc, total, true, 0, block, 10);
+    CHECK_EQUAL(total, take_armed_read(msc, large_io, sizeof large_io, spec));
+    CHECK(memcmp(large_io, large_disk + 4 * 512, total) == 0);
+    CHECK_EQUAL(1, fake_stream.closes);
+    CHECK(fake_stream.complete);
+    check_csw(collect(msc), 0, 0);
+    CHECK_EQUAL(sectors, msc_stats(msc).sectors_read);
+}
+
+static void upfront_bulk_in_arming_wraps_cleanly_across_small_and_large_rings(void)
+{
+    check_armed_read(3, 10, (ArmSpec){512, 3});
+    check_armed_read(3, 10, (ArmSpec){64, 15});
+    check_armed_read(128, 140, (ArmSpec){512, 3});
+}
+
+static void pump_armed_packet(Msc *msc, uint8_t *out, uint32_t packet)
+{
+    while (msc_in_packet_ready(msc, packet) < packet) {
+        msc_pump(msc);
+    }
+    memcpy(out, msc_in_data(msc), packet);
+    msc_in_sent(msc, packet);
+}
+
+static uint32_t start_failing_armed_read(Msc *msc, uint16_t sectors)
+{
+    static uint8_t first_sector[512];
+    fill_pattern(writable_disk.bytes, sizeof writable_disk.bytes, 53);
+    fake_stream.fail_after_words = 200;
+    uint8_t block[10];
+    read_10_block(block, 0x28, 0, sectors);
+    send_command(msc, (uint32_t)sectors * 512, true, 0, block, 10);
+    uint32_t armed = msc_in_arm(msc, 512, 3);
+    CHECK_EQUAL(1536, armed);
+    pump_armed_packet(msc, first_sector, 512);
+    CHECK(memcmp(first_sector, writable_disk.bytes, 512) == 0);
+    while (!msc->stream_failed) {
+        msc_pump(msc);
+    }
+    return armed - 512;
+}
+
+static void check_mid_arm_read_failure(uint16_t sectors, uint32_t expected_rest)
+{
+    static const uint8_t zeros[512];
+    Msc *msc = streaming();
+    uint32_t armed = start_failing_armed_read(msc, sectors);
+    CHECK(msc_in_cut_off(msc));
+    CHECK(!msc_in_cut_off(msc));
+    for (; armed > 0; armed -= 512) {
+        msc_in_pad(msc, 512);
+    }
+    CHECK_EQUAL(1, fake_stream.closes);
+    CHECK(!fake_stream.complete);
+    Exchange *rest = collect(msc);
+    CHECK_EQUAL(expected_rest, rest->length);
+    CHECK(memcmp(rest->data, zeros, expected_rest) == 0);
+    check_csw(rest, 1, (uint32_t)sectors * 512);
+    Exchange *answer = sense(msc, 0);
+    CHECK_EQUAL(0x03, answer->data[2]);
+    CHECK_EQUAL(0x11, answer->data[12]);
+    CHECK_EQUAL(1, msc_stats(msc).read_failures);
+}
+
+static void a_mid_arm_read_failure_pads_the_armed_transfer_and_reports_a_read_error(void)
+{
+    check_mid_arm_read_failure(4, 512);
+    check_mid_arm_read_failure(3, 0);
+}
+
+static void send_chunked_write(Msc *msc, const uint8_t *bytes, uint32_t total, uint32_t step)
+{
+    for (uint32_t at = 0; at < total; at += step) {
+        uint32_t chunk = total - at < step ? total - at : step;
+        while (msc_out_blocked(msc, chunk)) {
+            msc_pump(msc);
+        }
+        uint8_t *slot = msc_out_slot(msc, chunk);
+        if (slot != NULL) {
+            memcpy(slot, bytes + at, chunk);
+            msc_receive(msc, slot, chunk);
+        } else {
+            msc_receive(msc, bytes + at, chunk);
+        }
+    }
+}
+
+static void check_ring_round_trip(uint32_t ring_sectors, uint16_t sectors, uint32_t write_step)
+{
+    Msc *msc = streaming_with_ring(ring_sectors, 48);
+    uint32_t total = (uint32_t)sectors * 512;
+    fill_pattern(large_io, total, (uint8_t)(ring_sectors + write_step));
+    start_streamed_write(msc, 6, sectors);
+    send_chunked_write(msc, large_io, total, write_step);
+    finish_stream(msc);
+    check_csw(collect(msc), 0, 0);
+    CHECK(memcmp(large_disk + 6 * 512, large_io, total) == 0);
+    CHECK_EQUAL(sectors, msc_stats(msc).sectors_written);
+    static uint8_t read_back[LARGE_DISK_SECTORS * 512];
+    uint8_t block[10];
+    read_10_block(block, 0x28, 6, sectors);
+    send_command(msc, total, true, 0, block, 10);
+    CHECK_EQUAL(total, take_armed_read(msc, read_back, sizeof read_back, (ArmSpec){512, 3}));
+    check_csw(collect(msc), 0, 0);
+    CHECK(memcmp(read_back, large_io, total) == 0);
+    CHECK_EQUAL(sectors, msc_stats(msc).sectors_read);
+}
+
+static void non_power_of_two_rings_stream_writes_and_reads_intact_across_wraps(void)
+{
+    check_ring_round_trip(3, 14, 512);
+    check_ring_round_trip(3, 14, 37);
+    check_ring_round_trip(56, 130, 512);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1698,6 +1907,9 @@ int main(void)
         TEST_CASE(reading_the_card_inside_a_packet_keeps_a_read_intact),
         TEST_CASE(a_failed_card_read_sends_zeros_for_the_rest_and_answers_a_read_error),
         TEST_CASE(a_card_that_refuses_a_read_sends_only_zeros),
+        TEST_CASE(upfront_bulk_in_arming_wraps_cleanly_across_small_and_large_rings),
+        TEST_CASE(a_mid_arm_read_failure_pads_the_armed_transfer_and_reports_a_read_error),
+        TEST_CASE(non_power_of_two_rings_stream_writes_and_reads_intact_across_wraps),
         TEST_CASE(a_transfer_the_wrong_way_never_opens_the_card),
         TEST_CASE(insertion_announces_change_then_removal_reports_no_medium),
         TEST_CASE(inquiry_names_the_vendor_and_the_lun),

@@ -27,6 +27,7 @@ add_executable(echo_device
     board/display.c
     board/emmc.c
     board/extension.c
+    board/fifo_words.c
     board/glyphs.c
     board/gpio.c
     board/jack.c
@@ -260,6 +261,8 @@ set(ECHO_OVERLAY_IMPORTS
     emmc_volume_write
     emmc_write
     EMMC_HOST
+    fifo_words_read
+    fifo_words_write
     mmc_command
     mmc_set_clock
     SD_MMC_HOST
@@ -501,12 +504,6 @@ if(CMAKE_CROSSCOMPILING)
         TARGET_DIRECTORY echo_library APPEND PROPERTY COMPILE_OPTIONS -Oz)
     set_property(SOURCE ${PROJECT_SOURCE_DIR}/src/playback/play_queue.c
         TARGET_DIRECTORY echo_playback APPEND PROPERTY COMPILE_OPTIONS -Oz)
-    set_source_files_properties(
-        logic/usb_audio_descriptors.c
-        logic/usb_audio_hid.c
-        TARGET_DIRECTORY echo_device_logic
-        PROPERTIES COMPILE_OPTIONS -Os
-    )
     if(NOT ECHO_RELEASE)
         set_source_files_properties(board/debug_battery_trace.c board/debug_poke.c
             board/debug_report_file.c board/debug_rtc.c board/debug_rtc_calls.c
@@ -624,9 +621,11 @@ add_executable(echo_usb_overlay
     ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
     ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
     board/update.c
+    board/time_file_take.c
     board/trial_module.c
     board/trial_record.c
     logic/slot_copy.c
+    logic/updater.c
     logic/updater_install.c
     board/usb_dac_session.c
     board/usb_dac_stage.c
@@ -634,24 +633,19 @@ add_executable(echo_usb_overlay
     board/usb_figure.c
     logic/fat_delete.c
     board/usb_card.c
-    board/fifo_words.c
     board/usb_port.c
     board/usb_session.c
     board/volume_space_call.c
 )
-set_source_files_properties(board/usb_card.c board/usb_port.c
-    ${PROJECT_SOURCE_DIR}/src/gfx/text_style.c PROPERTIES COMPILE_OPTIONS -Os)
+set_source_files_properties(${PROJECT_SOURCE_DIR}/src/gfx/text_style.c
+    PROPERTIES COMPILE_OPTIONS -Os)
 set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
     ${PROJECT_SOURCE_DIR}/src/gfx/wireframe.c
-    board/fifo_words.c
     board/profiler_prepare.c
-    board/time_file_take.c
-    board/usb_card.c
-    board/usb_port.c
-    logic/fat_delete.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
-set_source_files_properties(board/usb_session.c PROPERTIES COMPILE_OPTIONS
+set_source_files_properties(board/usb_card.c board/usb_port.c board/usb_session.c
+    PROPERTIES COMPILE_OPTIONS
     "-Os;-flto;-ffat-lto-objects;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
 set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/app_usb.c
@@ -672,13 +666,17 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
     ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
     ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
+    board/time_file_take.c
     board/trial_module.c
     board/trial_record.c
     board/update.c
     board/usb_dac_session.c
     board/usb_dac_stage.c
+    board/usb_figure.c
     board/volume_space_call.c
+    logic/fat_delete.c
     logic/slot_copy.c
+    logic/updater.c
     logic/updater_install.c
     PROPERTIES COMPILE_OPTIONS
         "${ECHO_USB_SMALL_OPTIONS}")
@@ -693,7 +691,6 @@ if(NOT ECHO_RELEASE)
         PROPERTIES COMPILE_OPTIONS "-Oz;-flto;-ffat-lto-objects")
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/app/screens/charge_level_text.c
-        board/usb_figure.c
         PROPERTIES COMPILE_OPTIONS -Os)
     if(ECHO_USB_SCREEN_CAPTURES)
         target_sources(echo_usb_overlay PRIVATE board/usb_screen_capture.c)
@@ -706,6 +703,8 @@ if(ECHO_BOARD STREQUAL "echo")
 endif()
 if(BOARD_INPUT_HAS_WHEEL)
     target_sources(echo_usb_overlay PRIVATE ${PROJECT_SOURCE_DIR}/src/core/wheel_turn.c)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/src/core/wheel_turn.c
+        PROPERTIES COMPILE_OPTIONS -Oz)
 endif()
 set_target_properties(echo_usb_overlay PROPERTIES
     SUFFIX .elf

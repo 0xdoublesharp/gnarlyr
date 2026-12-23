@@ -98,6 +98,8 @@ void msc_use_write_buffer(Msc *msc, uint32_t *words, uint32_t sectors)
     msc->write_buffer = usable ? words : NULL;
     msc->write_sectors = usable ? sectors : 1;
     msc->batch_bytes = 0;
+    msc->ring_in_pos = 0;
+    msc->ring_out_pos = 0;
 }
 
 static void abort_stream(Msc *msc)
@@ -117,6 +119,8 @@ void msc_reset(Msc *msc)
     msc->source = MSC_SOURCE_NONE;
     msc->batch_bytes = 0;
     msc->read_count = 0;
+    msc->ring_in_pos = 0;
+    msc->ring_out_pos = 0;
 }
 
 MscStats msc_stats(const Msc *msc)
@@ -335,6 +339,8 @@ static void begin_stream(Msc *msc, const MscLun *lun, bool read)
     uint32_t sectors = msc->valid_bytes / MSC_SECTOR_SIZE;
     msc->ring_in = 0;
     msc->ring_out = 0;
+    msc->ring_in_pos = 0;
+    msc->ring_out_pos = 0;
     msc->stream_bytes = sectors * MSC_SECTOR_SIZE;
     msc->streaming = sectors > 0;
     msc->stream_failed = sectors > 0 && !lun->stream->open(lun->context, msc->lba, sectors, read);
@@ -598,10 +604,16 @@ static uint32_t ring_room(const Msc *msc)
     return ring_capacity(msc) - (msc->ring_in - msc->ring_out);
 }
 
+static uint32_t advance_pos(uint32_t pos, uint32_t delta, uint32_t capacity)
+{
+    pos += delta;
+    return pos >= capacity ? pos - capacity : pos;
+}
+
 static void feed_card(Msc *msc)
 {
     uint32_t capacity = ring_capacity(msc);
-    uint32_t position = msc->ring_out % capacity;
+    uint32_t position = msc->ring_out_pos;
     uint32_t ready = (msc->ring_in - msc->ring_out) & ~3u;
     uint32_t count = ready < capacity - position ? ready : capacity - position;
     if (count == 0 || msc->stream_failed) {
@@ -611,14 +623,17 @@ static void feed_card(Msc *msc)
     uint32_t accepted = 0;
     uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
     msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
-    msc->ring_out += accepted * 4;
+    uint32_t bytes = accepted * 4;
+    msc->ring_out += bytes;
+    msc->ring_out_pos = advance_pos(position, bytes, capacity);
 }
 
 static void fetch_card(Msc *msc)
 {
-    uint32_t position = msc->ring_in % ring_capacity(msc);
+    uint32_t capacity = ring_capacity(msc);
+    uint32_t position = msc->ring_in_pos;
     uint32_t count =
-        smallest(ring_room(msc), ring_capacity(msc) - position, msc->stream_bytes - msc->ring_in);
+        smallest(ring_room(msc), capacity - position, msc->stream_bytes - msc->ring_in);
     if (count == 0 || msc->stream_failed) {
         return;
     }
@@ -626,7 +641,9 @@ static void fetch_card(Msc *msc)
     uint32_t taken = 0;
     uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
     msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &taken);
-    msc->ring_in += taken * 4;
+    uint32_t bytes = taken * 4;
+    msc->ring_in += bytes;
+    msc->ring_in_pos = advance_pos(position, bytes, capacity);
 }
 
 static void record_read(Msc *msc, uint32_t sectors, bool read)
@@ -688,7 +705,7 @@ bool msc_out_blocked(const Msc *msc, uint32_t length)
 
 uint8_t *msc_out_slot(Msc *msc, uint32_t length)
 {
-    uint32_t position = msc->ring_in % ring_capacity(msc);
+    uint32_t position = msc->ring_in_pos;
     bool whole = msc->streaming && msc->phase == MSC_PHASE_DATA_OUT && !msc->stream_failed &&
                  ((position | length) & 3u) == 0 && stream_wanted(msc, length) == length;
     bool fits = ring_room(msc) >= length && ring_capacity(msc) - position >= length;
@@ -705,23 +722,58 @@ uint32_t msc_in_ready(const Msc *msc, uint32_t packet, uint32_t packets)
     if (!msc_in_streaming(msc) || msc->phase != MSC_PHASE_DATA_IN) {
         return 0;
     }
-    uint32_t contiguous = ring_capacity(msc) - msc->ring_out % ring_capacity(msc);
+    uint32_t contiguous = ring_capacity(msc) - msc->ring_out_pos;
     uint32_t count = smallest(msc->ring_in - msc->ring_out, contiguous, packet * packets);
-    bool last = count == msc->stream_bytes - msc->ring_out;
-    return last ? count : count - count % packet;
+    if (count == msc->stream_bytes - msc->ring_out) {
+        return count;
+    }
+    return (packet & (packet - 1u)) == 0 ? count & ~(packet - 1u) : count - count % packet;
+}
+
+uint32_t msc_in_arm(const Msc *msc, uint32_t packet, uint32_t packets)
+{
+    if (!msc_in_streaming(msc) || msc->phase != MSC_PHASE_DATA_IN || msc->stream_failed) {
+        return 0;
+    }
+    uint32_t left = msc->stream_bytes - msc->ring_out;
+    uint32_t limit = packet * packets;
+    return left < limit ? left : limit;
+}
+
+uint32_t msc_in_packet_ready(const Msc *msc, uint32_t packet)
+{
+    if (!msc_in_streaming(msc) || msc->phase != MSC_PHASE_DATA_IN) {
+        return 0;
+    }
+    uint32_t left = msc->stream_bytes - msc->ring_out;
+    uint32_t need = packet < left ? packet : left;
+    return msc->ring_in - msc->ring_out >= need ? need : 0;
 }
 
 const uint32_t *msc_in_data(Msc *msc)
 {
-    return (const uint32_t *)(const void *)(batch_area(msc) + msc->ring_out % ring_capacity(msc));
+    return (const uint32_t *)(const void *)(batch_area(msc) + msc->ring_out_pos);
 }
 
 void msc_in_sent(Msc *msc, uint32_t bytes)
 {
     msc->ring_out += bytes;
+    msc->ring_out_pos = advance_pos(msc->ring_out_pos, bytes, ring_capacity(msc));
     msc->transferred += bytes;
     if (msc->ring_out == msc->stream_bytes) {
         msc->phase = MSC_PHASE_FINISH;
+    }
+}
+
+void msc_in_pad(Msc *msc, uint32_t bytes)
+{
+    if (msc->phase != MSC_PHASE_DATA_IN) {
+        return;
+    }
+    uint32_t left = msc->expected - msc->transferred;
+    msc->transferred += bytes < left ? bytes : left;
+    if (msc->transferred == msc->expected) {
+        msc->phase = MSC_PHASE_STATUS;
     }
 }
 
@@ -748,15 +800,17 @@ MscWait msc_write_wait(const Msc *msc, uint32_t packet)
 
 static void store_in_ring(Msc *msc, const uint8_t *bytes, uint32_t count)
 {
-    uint32_t position = msc->ring_in % ring_capacity(msc);
+    uint32_t capacity = ring_capacity(msc);
+    uint32_t position = msc->ring_in_pos;
     uint8_t *area = batch_area(msc);
-    uint32_t first = ring_capacity(msc) - position;
-    first = count < first ? count : first;
+    uint32_t tail = capacity - position;
+    uint32_t first = count < tail ? count : tail;
     if (bytes != area + position) {
         copy_bytes(area + position, bytes, first);
         copy_bytes(area, bytes + first, count - first);
     }
     msc->ring_in += count;
+    msc->ring_in_pos = count < tail ? position + count : count - tail;
 }
 
 static uint32_t store_stream_data(Msc *msc, const uint8_t *bytes, uint32_t count)

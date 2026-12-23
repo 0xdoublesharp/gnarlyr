@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
+
 enum {
     TYPE_STANDARD_DEVICE_IN = 0x80,
     TYPE_STANDARD_INTERFACE_IN = 0x81,
@@ -317,7 +319,7 @@ static UsbReply hid_out(UsbAudio *audio, UsbSetup setup)
     return status(USB_ACTION_NONE, 0);
 }
 
-UsbReply usb_audio_setup(UsbAudio *audio, UsbSetup setup)
+__attribute__((noinline)) UsbReply usb_audio_setup(UsbAudio *audio, UsbSetup setup)
 {
     if (setup.request_type == TYPE_STANDARD_INTERFACE_IN &&
         setup.request == REQUEST_GET_DESCRIPTOR) {
@@ -376,7 +378,8 @@ static uint32_t read_little_endian(const uint8_t *data, uint16_t length)
     return value;
 }
 
-UsbReply usb_audio_receive(UsbAudio *audio, UsbSetup setup, const uint8_t *data, uint16_t length)
+CORE_SEAM UsbReply usb_audio_receive(UsbAudio *audio, UsbSetup setup, const uint8_t *data,
+                                     uint16_t length)
 {
     if (setup.index == USB_AUDIO_HID_INTERFACE) {
         return length == USB_LIVE_EQ_REPORT_BYTES && audio->receive_live(&audio->live, data)

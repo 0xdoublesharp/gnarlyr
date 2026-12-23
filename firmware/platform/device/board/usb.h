@@ -63,6 +63,7 @@ typedef struct UsbPort {
     bool enumerated;
     bool in_busy;
     bool yield_when_idle;
+    bool no_burst;
     uint16_t in_left;
     uint32_t moved;
     uint32_t moved_ms;
@@ -74,6 +75,7 @@ typedef struct UsbPort {
     uint16_t control_data_length;
     uint8_t control_data[USB_LIVE_EQ_REPORT_BYTES];
     uint16_t bulk_packet;
+    uint8_t bulk_packets;
     uint8_t resets;
     uint32_t setup[2];
     bool control_out_pending;

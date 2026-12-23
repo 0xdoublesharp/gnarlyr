@@ -43,6 +43,8 @@ WRITE_QUIET_MS = 3000
 LEAVE_WAIT_MS = 15000
 LEAVE_AT_ONCE_MS = 1000 + 600
 LEAVE_FORCE_MS = 3000
+LCD_PUSH_COMMANDS = 12
+LCD_PUSH_NS_PER_PIXEL = 180
 WARNINGS = ("STR_USB_UNPLUGGED_HINT", "STR_USB_STOPPED_HINT")
 
 
@@ -142,6 +144,7 @@ class PlayerImageTest(PlayerImageHarness):
                      phases["longest_packet_gap_us"]))
         self.assertEqual([count for _, _, count in card_writes], [COMMAND_SECTORS] * COMMANDS)
         self.assertEqual(card_reads, [COMMAND_SECTORS] * COMMANDS)
+        self.assertEqual(max(host.in_sizes), 3 * SECTOR)
         self.assertEqual(host.faults, [])
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
@@ -300,6 +303,55 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.sd_controller.overspeed, [])
         self.assert_healthy(session)
         self.assertEqual(self.clock_fields(machine)[0], PLL_DIVIDERS[machine.pll_hz()])
+        self.assertEqual(self.clock_fields(machine)[1], self.internal_clock(machine))
+        self.assertEqual(machine.emmc_controller.card_hz(),
+                         24000000 if self.board.sd_nand else
+                         machine.pll_hz() // (PLL_DIVIDERS[machine.pll_hz()] + 1))
+
+    def test_screen_updates_during_usb_transfers_keep_servicing_usb_without_dma_fallbacks(self):
+        session, machine, card, disk, host, scsi = self.storage_host(fast=True)
+        if self.board.panel_bus == "vop":
+            machine.dmac.model_push_time(LCD_PUSH_NS_PER_PIXEL)
+        written = [self.pattern(index) for index in range(LCD_PUSH_COMMANDS)]
+        pushed_before = machine.dmac.pushed_pixels
+        draws = machine.trace("app_show_usb_area")
+        host.events.clear()
+        start = machine.microseconds()
+        for index, data in enumerate(written):
+            lba = FIRST_LBA + index * COMMAND_SECTORS
+            self.assertEqual(scsi.write(CARD_LUN, lba, data), (0, 0))
+        write_us = machine.microseconds() - start
+        write_phases = phase_summary(host.events)
+        host.events.clear()
+        start = machine.microseconds()
+        for index, data in enumerate(written):
+            lba = FIRST_LBA + index * COMMAND_SECTORS
+            read, status = scsi.read(CARD_LUN, lba, COMMAND_SECTORS)
+            self.assertEqual(status, (0, 0))
+            self.assertEqual(read, data)
+        read_us = machine.microseconds() - start
+        read_phases = phase_summary(host.events)
+        for index, data in enumerate(written):
+            lba = FIRST_LBA + index * COMMAND_SECTORS
+            self.assertEqual(disk.read(lba, COMMAND_SECTORS), data)
+        total = LCD_PUSH_COMMANDS * COMMAND_SECTORS * SECTOR
+        longest_gap = max(write_phases["longest_packet_gap_us"],
+                          read_phases["longest_packet_gap_us"])
+        print(f"\n[usb lcd push] {len(draws)} screen updates, "
+              f"write {total / write_us:.2f} MB/s, read {total / read_us:.2f} MB/s, "
+              f"longest packet gap {longest_gap:.0f} us")
+        self.assertGreater(len(draws), 0)
+        if self.board.panel_bus == "vop":
+            self.assertGreater(machine.dmac.pushed_pixels, pushed_before)
+        if "board_panel_push_fallbacks" in machine.symbols:
+            self.assertEqual(self.call_firmware(machine, "board_panel_push_fallbacks"), 0)
+        if "push_failed" in machine.symbols:
+            self.assertEqual(machine.read_memory(machine.symbols["push_failed"], 1)[0], 0)
+        self.assertEqual(host.faults, [])
+        self.assertEqual(host.bad_disables, 0)
+        self.assertEqual(host.unflushed_fifo_uses, 0)
+        self.assertEqual(host.unflushed_tx_disables, 0)
+        self.assert_healthy(session)
 
     def test_a_card_write_error_reaches_the_host_and_drops_the_card_to_the_crystal(self):
         session, machine, card, disk, host, scsi = self.storage_host(fast=True)

@@ -288,8 +288,12 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     time_file.c
     update_names.c
     usb_activity.c
+    usb_audio.c
+    usb_audio_descriptors.c
+    usb_audio_hid.c
     usb_audio_sink.c
     usb_device.c
+    usb_eq_link.c
     usb_fallback.c
     usb_forced.c
     usb_leave.c
@@ -336,21 +340,21 @@ if(CMAKE_CROSSCOMPILING)
         time_file.c
         tick_clock.c
         update_names.c
-        update_trial.c
-        updater.c
         updater_install.c
         usb_activity.c
-        usb_audio.c
-        usb_audio_descriptors.c
-        usb_audio_hid.c
-        usb_eq_link.c
         usb_fallback.c
-        usb_fifo.c
         usb_forced.c
         usb_level.c
         usb_stall.c
         wav_source.c
         PROPERTIES COMPILE_OPTIONS -Os
+    )
+    set_source_files_properties(
+        update_trial.c
+        updater.c
+        usb_fifo.c
+        volume_space.c
+        PROPERTIES COMPILE_OPTIONS -Oz
     )
     set_source_files_properties(usb_eq_kernel.c PROPERTIES COMPILE_OPTIONS "-O2;-fno-schedule-insns")
     set_source_files_properties(${ECHO_DEVICE_LOGIC_LTO_SOURCES}

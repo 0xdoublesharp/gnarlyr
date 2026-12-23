@@ -16,7 +16,8 @@ enum {
     GET_STATUS = 0,
     GET_DESCRIPTOR = 6,
     DEVICE_DESCRIPTOR = 1,
-    SET_FEATURE = 3
+    SET_FEATURE = 3,
+    EP_IN_DIRECTION = 0x80
 };
 
 static void arm_setup(void)
@@ -27,8 +28,7 @@ static void arm_setup(void)
 
 static uint32_t transfer_packets(const UsbPort *port)
 {
-    uint32_t packets = TRANSFER_BYTE_LIMIT / port->bulk_packet;
-    return packets < TRANSFER_PACKET_LIMIT ? packets : TRANSFER_PACKET_LIMIT;
+    return port->bulk_packets;
 }
 
 static void arm_bulk_out(const UsbPort *port)
@@ -116,7 +116,7 @@ static bool send_control(UsbPort *port, UsbReply reply, uint32_t requested)
     return send_control_packet(port, bytes, left);
 }
 
-static void handle_receive(UsbPort *port);
+static bool handle_receive(UsbPort *port);
 static bool receive_blocked(const UsbPort *port);
 
 static uint32_t next_frame_parity(void)
@@ -144,7 +144,7 @@ static void drain_receive_fifo(UsbPort *port)
     for (int step = 0; step < RX_DRAIN_LIMIT && (read_register(GINTSTS) & GINT_RX_LEVEL) != 0 &&
                        !receive_blocked(port);
          step++) {
-        handle_receive(port);
+        (void)handle_receive(port);
     }
     port->defer_control = deferred;
 }
@@ -161,34 +161,47 @@ static __attribute__((noinline)) void wait_register(UsbPort *port, uint32_t offs
     }
 }
 
-static __attribute__((noinline)) void disable_endpoint(UsbPort *port, uint32_t endpoint)
+static void flush_tx_fifo(const UsbPort *port, uint32_t endpoint)
 {
-    bool is_in = port == NULL;
+    bool shared = !port->link.dedicated_fifos && port->audio == NULL && endpoint == BULK_ENDPOINT;
+    uint32_t flush = shared ? GRSTCTL_FLUSH_ALL_TX : (GRSTCTL_TX_FLUSH | (endpoint << 6));
+    write_register(GRSTCTL, flush);
+    wait_register(NULL, GRSTCTL, GRSTCTL_TX_FLUSH, 0);
+}
+
+static void stop_endpoint(UsbPort *port, uint32_t control, uint32_t value, bool is_in)
+{
+    uint32_t mask = ~(EP_ENABLE | EP_DISABLE | EP_SET_EVEN_FRAME | EP_SET_ODD_FRAME);
+    if (is_in) {
+        write_register(control, (value & mask) | EP_SET_NAK);
+        wait_register(NULL, control + 0x08u, EP_INT_IN_NAK_EFF, EP_INT_IN_NAK_EFF);
+    } else {
+        set_bits(DCTL, DCTL_SET_GLOBAL_OUT_NAK);
+        wait_register(port, GINTSTS, GINT_GLOBAL_OUT_NAK, GINT_GLOBAL_OUT_NAK);
+    }
+    value = read_register(control);
+    if ((value & EP_ENABLE) != 0) {
+        write_register(control, (value & mask) | EP_DISABLE | EP_SET_NAK);
+        wait_register(is_in ? NULL : port, control, EP_ENABLE, 0);
+    }
+    write_register(control + 0x08u, EP_INT_DISABLED | (is_in ? EP_INT_IN_NAK_EFF : 0));
+    if (!is_in) {
+        set_bits(DCTL, DCTL_CLEAR_GLOBAL_OUT_NAK);
+    }
+}
+
+static __attribute__((noinline)) void disable_endpoint(UsbPort *port, uint32_t address)
+{
+    bool is_in = (address & EP_IN_DIRECTION) != 0;
+    uint32_t endpoint = address & 0x0Fu;
     uint32_t control = is_in ? in_control(endpoint) : out_control(endpoint);
     uint32_t value = read_register(control);
     bool enabled = (value & EP_ENABLE) != 0;
     if (enabled) {
-        uint32_t mask = ~(EP_ENABLE | EP_DISABLE | EP_SET_EVEN_FRAME | EP_SET_ODD_FRAME);
-        if (is_in) {
-            write_register(control, (value & mask) | EP_SET_NAK);
-            wait_register(NULL, control + 0x08u, EP_INT_IN_NAK_EFF, EP_INT_IN_NAK_EFF);
-        } else {
-            set_bits(DCTL, DCTL_SET_GLOBAL_OUT_NAK);
-            wait_register(port, GINTSTS, GINT_GLOBAL_OUT_NAK, GINT_GLOBAL_OUT_NAK);
-        }
-        value = read_register(control);
-        if ((value & EP_ENABLE) != 0) {
-            write_register(control, (value & mask) | EP_DISABLE | EP_SET_NAK);
-            wait_register(port, control, EP_ENABLE, 0);
-        }
-        write_register(control + 0x08u, EP_INT_DISABLED | (is_in ? EP_INT_IN_NAK_EFF : 0));
-        if (!is_in) {
-            set_bits(DCTL, DCTL_CLEAR_GLOBAL_OUT_NAK);
-        }
+        stop_endpoint(port, control, value, is_in);
     }
     if (is_in && (endpoint != 0 || enabled)) {
-        write_register(GRSTCTL, GRSTCTL_TX_FLUSH | (endpoint << 6));
-        wait_register(NULL, GRSTCTL, GRSTCTL_TX_FLUSH, 0);
+        flush_tx_fifo(port, endpoint);
     }
 }
 
@@ -232,7 +245,7 @@ static void handle_reset(UsbPort *port)
         clear_endpoint_interrupts(endpoint);
         if (endpoint > 0) {
             if ((read_register(in_control(endpoint)) & EP_ENABLE) != 0) {
-                disable_endpoint(NULL, endpoint);
+                disable_endpoint(port, endpoint | EP_IN_DIRECTION);
                 write_register(in_control(endpoint), EP_IDLE_CONTROL);
             }
             if ((read_register(out_control(endpoint)) & EP_ENABLE) != 0) {
@@ -317,7 +330,7 @@ static void activate_endpoints(const UsbPort *port)
 static void change_stream(UsbPort *port)
 {
     disable_endpoint(port, 1);
-    disable_endpoint(NULL, 1);
+    disable_endpoint(port, 1 | EP_IN_DIRECTION);
     start_stream(port);
 }
 
@@ -343,9 +356,9 @@ static void configure_endpoints(UsbPort *port, bool configured)
         return;
     }
     disable_endpoint(port, 1);
-    disable_endpoint(NULL, 1);
+    disable_endpoint(port, 1 | EP_IN_DIRECTION);
     if (port->audio != NULL) {
-        disable_endpoint(NULL, 2);
+        disable_endpoint(port, 2 | EP_IN_DIRECTION);
     } else {
         if (port->device.preview.baseline != 0) {
             write_register(in_control(2), EP_IDLE_CONTROL);
@@ -373,6 +386,7 @@ static void apply_action(UsbPort *port, UsbSetup setup, UsbReply reply)
         break;
     }
     case USB_ACTION_MSC_RESET:
+        disable_endpoint(port, BULK_ENDPOINT | EP_IN_DIRECTION);
         reset_storage(port);
         break;
     case USB_ACTION_NONE:
@@ -447,7 +461,7 @@ static bool valid_control_target(const UsbPort *port, UsbSetup setup)
 
 static void process_setup(UsbPort *port)
 {
-    disable_endpoint(NULL, 0);
+    disable_endpoint(port, EP_IN_DIRECTION);
     write_register(in_control(0), read_register(in_control(0)) & ~EP_STALL);
     write_register(out_control(0), read_register(out_control(0)) & ~EP_STALL);
     UsbSetup setup = usb_setup_parse((const uint8_t *)port->setup);
@@ -549,20 +563,55 @@ static void write_packet(const UsbPort *port, uint32_t count)
     }
 }
 
+static bool bulk_out_idle(const UsbPort *port)
+{
+    return port->configured &&
+           (read_register(out_control(BULK_ENDPOINT)) & (EP_ENABLE | EP_STALL)) == 0;
+}
+
+static void try_rearm_bulk_out(const UsbPort *port)
+{
+    if (port->defer_control || !bulk_out_idle(port)) {
+        return;
+    }
+    if ((read_register(out_control(BULK_ENDPOINT) + 0x08u) & EP_INT_TRANSFER_DONE) == 0) {
+        return;
+    }
+    write_register(out_control(BULK_ENDPOINT) + 0x08u, EP_INT_TRANSFER_DONE);
+    arm_bulk_out(port);
+}
+
+static void read_storage_slot(UsbPort *port, uint8_t *slot, uint32_t count)
+{
+    uint32_t words = count / 4u;
+    uint32_t first = words < HALF_PACKET_WORDS ? words : HALF_PACKET_WORDS;
+    fifo_words_read((uint32_t *)(void *)slot, USB_BASE + fifo(0), first);
+    if (words > first) {
+        msc_pump(port->msc);
+        fifo_words_read((uint32_t *)(void *)slot + first, USB_BASE + fifo(0), words - first);
+    }
+}
+
 static void receive_storage(UsbPort *port, uint32_t count)
 {
     uint8_t *slot = msc_out_slot(port->msc, count);
-    uint32_t capacity = slot != NULL ? count : sizeof port->out_packet;
     uint8_t *bytes = slot != NULL ? slot : (uint8_t *)port->out_packet;
-    read_fifo((uint32_t *)(void *)bytes, capacity / 4, count);
+    uint32_t received = count;
+    if (slot != NULL) {
+        read_storage_slot(port, slot, count);
+    } else {
+        read_fifo(port->out_packet, sizeof port->out_packet / 4, count);
+        received = count < sizeof port->out_packet ? count : sizeof port->out_packet;
+    }
     if ((read_register(GINTSTS) & GINT_RX_LEVEL) != 0) {
         uint32_t next = read_register(GRXSTSR);
         uint32_t type = (next >> RX_STATUS_TYPE_SHIFT) & RX_STATUS_TYPE_MASK;
         if (type == PACKET_OUT_DONE && (next & RX_STATUS_ENDPOINT_MASK) == BULK_ENDPOINT) {
             (void)read_register(GRXSTSP);
+            try_rearm_bulk_out(port);
         }
     }
-    msc_receive(port->msc, bytes, count < capacity ? count : capacity);
+    msc_receive(port->msc, bytes, received);
 }
 
 static void receive_setup(UsbPort *port, uint32_t count)
@@ -579,10 +628,10 @@ static void receive_setup(UsbPort *port, uint32_t count)
     port->setup[1] = read_register(fifo(0));
 }
 
-static void handle_receive(UsbPort *port)
+static bool handle_receive(UsbPort *port)
 {
     if (receive_blocked(port)) {
-        return;
+        return false;
     }
     uint32_t status = read_register(GRXSTSP);
     uint32_t endpoint = status & RX_STATUS_ENDPOINT_MASK;
@@ -598,11 +647,31 @@ static void handle_receive(UsbPort *port)
         deliver(port, endpoint, (const uint8_t *)port->out_packet,
                 count < capacity ? count : capacity);
     }
+    return true;
+}
+
+static bool handle_bulk_out_event(UsbPort *port)
+{
+    uint32_t events = read_register(out_control(BULK_ENDPOINT) + 0x08u);
+    write_register(out_control(BULK_ENDPOINT) + 0x08u, events);
+    if ((events & EP_INT_TRANSFER_DONE) == 0) {
+        return false;
+    }
+    if (port->audio == NULL) {
+        if (bulk_out_idle(port)) {
+            arm_bulk_out(port);
+        }
+        return false;
+    }
+    if (streaming(port)) {
+        arm_iso_out(port);
+        return true;
+    }
+    return false;
 }
 
 static bool handle_out_endpoints(UsbPort *port)
 {
-    bool iso_rearmed = false;
     uint32_t pending = read_register(DAINT);
     if ((pending & (1u << 16)) != 0) {
         uint32_t events = read_register(out_control(0) + 0x08u);
@@ -613,17 +682,7 @@ static bool handle_out_endpoints(UsbPort *port)
         }
         arm_setup();
     }
-    if ((pending & (1u << (16 + BULK_ENDPOINT))) != 0) {
-        uint32_t events = read_register(out_control(BULK_ENDPOINT) + 0x08u);
-        write_register(out_control(BULK_ENDPOINT) + 0x08u, events);
-        if ((events & EP_INT_TRANSFER_DONE) != 0 && port->audio == NULL) {
-            arm_bulk_out(port);
-        } else if ((events & EP_INT_TRANSFER_DONE) != 0 && streaming(port)) {
-            arm_iso_out(port);
-            iso_rearmed = true;
-        }
-    }
-    return iso_rearmed;
+    return (pending & (1u << (16 + BULK_ENDPOINT))) != 0 && handle_bulk_out_event(port);
 }
 
 static void handle_in_endpoints(UsbPort *port)
@@ -666,13 +725,13 @@ static bool send_bulk(UsbPort *port, const uint32_t *words, uint32_t length)
 
 static void arm_stream_in(UsbPort *port)
 {
-    uint32_t packet = port->bulk_packet;
-    uint32_t length = msc_in_ready(port->msc, packet, transfer_packets(port));
+    uint32_t length = msc_in_arm(port->msc, port->bulk_packet, transfer_packets(port));
     if (length == 0) {
         (void)msc_in_cut_off(port->msc);
         return;
     }
-    uint32_t packets = (length + packet - 1) / packet;
+    uint32_t shift = port->bulk_packet == USB_HIGH_SPEED_PACKET_SIZE ? 9u : 6u;
+    uint32_t packets = (length + port->bulk_packet - 1u) >> shift;
     write_register(in_control(BULK_ENDPOINT) + 0x10u, packets << PACKET_COUNT_SHIFT | length);
     set_bits(in_control(BULK_ENDPOINT), EP_ENABLE | EP_CLEAR_NAK);
     port->in_busy = true;
@@ -684,14 +743,29 @@ static void stream_in(UsbPort *port)
     if (port->in_left == 0 && !port->in_busy) {
         arm_stream_in(port);
     }
-    uint32_t length = port->in_left < port->bulk_packet ? port->in_left : port->bulk_packet;
-    uint32_t words = (length + 3) / 4;
-    if (length == 0 || tx_space(port, BULK_ENDPOINT) < words) {
-        return;
+    while (port->in_left > 0) {
+        uint32_t length = port->in_left < port->bulk_packet ? port->in_left : port->bulk_packet;
+        uint32_t words = (length + 3u) / 4u;
+        bool pad = port->msc->stream_failed || !msc_in_streaming(port->msc);
+        if (pad) {
+            (void)msc_in_cut_off(port->msc);
+        } else if (msc_in_packet_ready(port->msc, length) < length) {
+            break;
+        }
+        if (tx_space(port, BULK_ENDPOINT) < words) {
+            break;
+        }
+        if (pad) {
+            for (uint32_t index = 0; index < words; index++) {
+                write_register(fifo(BULK_ENDPOINT), 0u);
+            }
+            msc_in_pad(port->msc, length);
+        } else {
+            write_packet(port, words);
+            msc_in_sent(port->msc, length);
+        }
+        port->in_left = (uint16_t)(port->in_left - length);
     }
-    write_packet(port, words);
-    msc_in_sent(port->msc, length);
-    port->in_left = (uint16_t)(port->in_left - length);
 }
 
 static void pump_bulk_in(UsbPort *port)
@@ -818,25 +892,23 @@ static bool burst_over(UsbPort *port, UsbBurst *burst, uint32_t turn)
     if (!burst->served || port->yield_when_idle) {
         return true;
     }
-    uint32_t now = hal_clock_milliseconds();
     if (!burst->listening) {
+        burst->idle_ms = hal_clock_milliseconds();
         burst->listening = true;
-        burst->idle_ms = now;
+        return false;
     }
-    return deadline_elapsed(now, burst->idle_ms, STREAM_LISTEN_MS);
+    return timed && deadline_elapsed(hal_clock_milliseconds(), burst->idle_ms, STREAM_LISTEN_MS);
 }
 
 static void stream_burst(UsbPort *port)
 {
     UsbBurst burst = {.start_ms = hal_clock_milliseconds()};
-    uint32_t others = GINT_USB_RESET | GINT_ENUMERATION_DONE;
     for (uint32_t turn = 1; !port->setup_pending && !burst_over(port, &burst, turn); turn++) {
         uint32_t events = read_register(GINTSTS);
-        if ((events & others) != 0) {
+        if ((events & (GINT_USB_RESET | GINT_ENUMERATION_DONE)) != 0) {
             return;
         }
-        if ((events & GINT_RX_LEVEL) != 0) {
-            handle_receive(port);
+        if ((events & GINT_RX_LEVEL) != 0 && handle_receive(port)) {
             events = read_register(GINTSTS);
         }
         if ((events & GINT_OUT_ENDPOINT) != 0) {
@@ -872,10 +944,12 @@ static void take_speed(UsbPort *port)
     bool high = port->link.high_speed_allowed && speed == DSTS_HIGH_SPEED;
     usb_device_set_speed(&port->device, high ? USB_SPEED_HIGH : USB_SPEED_FULL);
     port->bulk_packet = usb_device_bulk_packet_size(&port->device);
+    uint32_t high_packets = TRANSFER_BYTE_LIMIT / USB_HIGH_SPEED_PACKET_SIZE;
+    port->bulk_packets = (uint8_t)(high ? high_packets : TRANSFER_PACKET_LIMIT);
     port->enumerated = true;
 }
 
-CORE_SEAM void usb_poll(UsbPort *port)
+static void poll_control(UsbPort *port)
 {
     uint32_t events = read_register(GINTSTS);
     if ((events & GINT_USB_RESET) != 0) {
@@ -895,35 +969,47 @@ CORE_SEAM void usb_poll(UsbPort *port)
             finish_control_out(port, port->control_data_length, port->control_data);
         }
     }
-    events = read_register(GINTSTS);
+}
+
+static void poll_audio_events(UsbPort *port, uint32_t events, bool iso_rearmed)
+{
+    if ((events & GINT_INCOMPLETE_ISO_OUT) != 0) {
+        handle_incomplete_iso(port, iso_rearmed);
+    }
+    if ((events & GINT_INCOMPLETE_ISO_IN) != 0) {
+        disable_endpoint(port, 1 | EP_IN_DIRECTION);
+        write_register(GINTSTS, GINT_INCOMPLETE_ISO_IN);
+    }
+    if (port->configured && streaming(port) &&
+        (events & (GINT_RX_LEVEL | GINT_OUT_ENDPOINT)) == 0) {
+        start_stream(port);
+    }
+}
+
+CORE_SEAM void usb_poll(UsbPort *port)
+{
+    poll_control(port);
+    uint32_t events = read_register(GINTSTS);
     if ((events & GINT_RX_LEVEL) != 0) {
-        handle_receive(port);
+        (void)handle_receive(port);
     }
-    bool iso_rearmed = false;
-    if ((events & GINT_OUT_ENDPOINT) != 0) {
-        iso_rearmed = handle_out_endpoints(port);
-    }
+    bool iso_rearmed = (events & GINT_OUT_ENDPOINT) != 0 && handle_out_endpoints(port);
     if ((events & GINT_IN_ENDPOINT) != 0) {
         handle_in_endpoints(port);
     }
     if (port->audio != NULL) {
-        if ((events & GINT_INCOMPLETE_ISO_OUT) != 0) {
-            handle_incomplete_iso(port, iso_rearmed);
-        }
-        if ((events & GINT_INCOMPLETE_ISO_IN) != 0) {
-            disable_endpoint(NULL, 1);
-            write_register(GINTSTS, GINT_INCOMPLETE_ISO_IN);
-        }
-        if (port->configured && streaming(port) &&
-            (events & (GINT_RX_LEVEL | GINT_OUT_ENDPOINT)) == 0) {
-            start_stream(port);
-        }
+        poll_audio_events(port, events, iso_rearmed);
+    }
+    if (port->msc != NULL) {
+        msc_pump(port->msc);
     }
     pump_bulk_in(port);
     pump_audio_in(port);
-    if (port->msc != NULL && port->audio == NULL) {
+    if (port->msc != NULL) {
         follow_timing(port);
-        stream_burst(port);
+        if (!port->no_burst) {
+            stream_burst(port);
+        }
     }
 }
 
@@ -944,6 +1030,7 @@ bool usb_reply_pending(const UsbPort *port)
 bool usb_port_connect(UsbPort *port)
 {
     port->bulk_packet = USB_PACKET_SIZE;
+    port->bulk_packets = TRANSFER_PACKET_LIMIT;
     usb_preview_cancel(&port->device.preview);
     usb_device_set_speed(&port->device, USB_SPEED_FULL);
     return usb_connect(&port->link);

@@ -29,7 +29,8 @@ enum {
     COMMAND_TIMEOUT_MS = 100,
     DATA_TIMEOUT_MS = 500,
     BUSY_TIMEOUT_MS = 1000,
-    READY_TIMEOUT_MS = 1000
+    READY_TIMEOUT_MS = 1000,
+    IDLE_CLOCK_MASK = 63
 };
 
 typedef struct UsbCard {
@@ -37,6 +38,7 @@ typedef struct UsbCard {
     uint32_t rca;
     uint32_t moved_ms;
     CardStream stream;
+    uint8_t idle_polls;
     bool sd;
     bool stalled;
     bool fast;
@@ -72,7 +74,7 @@ static bool command(const UsbCard *card, uint8_t index, uint32_t argument)
 {
     uint32_t response[4];
     SdCommand sent = {index, argument, SD_RESPONSE_SHORT, false};
-    return mmc_command(card->host, sent, response);
+    return mmc_command(card->host, sent, response) && mmc_card_status_ok(response[0]);
 }
 
 static bool app_commands(const UsbCard *card)
@@ -94,9 +96,11 @@ static bool start_data(const UsbCard *card, uint32_t command, uint32_t argument,
     if (!settled(card, MMC_STATUS, STATUS_CARD_BUSY, BUSY_TIMEOUT_MS)) {
         return false;
     }
-    write_mmc(card, MMC_CTRL, read_mmc(card, MMC_CTRL) | CTRL_FIFO_RESET);
-    if (!settled(card, MMC_CTRL, CTRL_FIFO_RESET, COMMAND_TIMEOUT_MS)) {
-        return false;
+    if ((read_mmc(card, MMC_STATUS) & STATUS_FIFO_EMPTY) == 0) {
+        write_mmc(card, MMC_CTRL, read_mmc(card, MMC_CTRL) | CTRL_FIFO_RESET);
+        if (!settled(card, MMC_CTRL, CTRL_FIFO_RESET, COMMAND_TIMEOUT_MS)) {
+            return false;
+        }
     }
     write_mmc(card, MMC_BLKSIZ, bytes < BLOCK_BYTES ? bytes : BLOCK_BYTES);
     write_mmc(card, MMC_BYTCNT, bytes);
@@ -110,6 +114,7 @@ static bool begin(void *context, uint8_t index, uint32_t address, uint32_t count
 {
     UsbCard *card = context;
     card->stalled = false;
+    card->idle_polls = 0;
     uint32_t direction = card->reading ? 0u : CMD_WRITE;
     return start_data(card, direction | index, address, BLOCK_BYTES * count);
 }
@@ -140,14 +145,17 @@ static bool feed(void *context, uint32_t *words, uint32_t count, uint32_t *accep
     *accepted = sent;
     if (sent > 0) {
         card->stalled = false;
+        card->idle_polls = 0;
         return true;
     }
-    uint32_t now = hal_clock_milliseconds();
     if (!card->stalled) {
         card->stalled = true;
-        card->moved_ms = now;
+        card->moved_ms = hal_clock_milliseconds();
+        card->idle_polls = 0;
+        return true;
     }
-    return now - card->moved_ms <= DATA_TIMEOUT_MS;
+    return (++card->idle_polls & IDLE_CLOCK_MASK) != 0 ||
+           hal_clock_milliseconds() - card->moved_ms <= DATA_TIMEOUT_MS;
 }
 
 static bool end(void *context)
@@ -319,9 +327,12 @@ CORE_COLD void usb_card_start_sd(void)
         (uint8_t)((cards[USB_CARD_INTERNAL].fast ? 1u : 0u) | (cards[USB_CARD_SD].fast ? 2u : 0u));
 }
 
-CORE_COLD void usb_card_resume_sd(void)
+CORE_COLD void usb_card_resume(uint8_t fast)
 {
-    if (sd_present() && sd_card_ready()) {
+    if ((fast & USB_CARD_FAST_INTERNAL) != 0 && !emmc_is_sd(storage)) {
+        (void)mmc_set_clock(&EMMC_HOST, SD_CLOCK_HIGH_SPEED);
+    }
+    if ((fast & USB_CARD_FAST_SD) != 0 && sd_present() && sd_card_ready()) {
         (void)mmc_set_clock(&SD_MMC_HOST, SD_CLOCK_HIGH_SPEED);
     }
 }
@@ -358,18 +369,18 @@ CORE_COLD bool usb_card_slow_down(uint8_t lun)
     return true;
 }
 
-CORE_SEAM CORE_COLD bool usb_card_speed_down(void)
+CORE_SEAM CORE_COLD uint8_t usb_card_speed_down(void)
 {
-    bool resume_sd = false;
+    uint8_t resume = 0;
     for (uint8_t lun = 0; lun < USB_CARD_COUNT; lun++) {
         UsbCard *card = &cards[lun];
-        if (card->fast && (!card->sd || sd_card_ready())) {
-            bool parked = mmc_set_clock(card->host, SD_CLOCK_TRANSFER);
-            resume_sd = resume_sd || (card->sd && parked);
+        if (card->fast && (!card->sd || sd_card_ready()) &&
+            mmc_set_clock(card->host, SD_CLOCK_TRANSFER)) {
+            resume = (uint8_t)(resume | (1u << lun));
         }
         card->fast = false;
     }
-    return resume_sd;
+    return resume;
 }
 
 CORE_COLD const UsbCardSpeed *usb_card_speed(void)
