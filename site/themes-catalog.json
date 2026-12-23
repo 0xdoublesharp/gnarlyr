@@ -1,0 +1,506 @@
+{
+  "version": 1,
+  "creators": [
+    {
+      "handle": "doublesharp",
+      "name": "Doublesharp",
+      "url": "https://doublesharp.com"
+    },
+    {
+      "handle": "ariemdil",
+      "name": "Ariemdil",
+      "url": "https://github.com/elenariemdil-creator"
+    }
+  ],
+  "themes": [
+    {
+      "id": "last-train",
+      "name": "Last Train",
+      "uuid": "e4e3a6f0-5b0f-4c53-9d0c-6f0a51f9c2d1",
+      "version": "1.0.0",
+      "tagline": "A quiet ride home at dusk with headphones on, in deep indigo and coral.",
+      "swatches": [
+        "#242257",
+        "#8c2f57",
+        "#fbeedb",
+        "#ff9e7d",
+        "#f5c98c"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/last-train.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/last-train-1.0.0.gtheme",
+      "sha256": "fbe979a8422c26b1103309a622740668b01c39440522327b18197cd683024f2e",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/last-train/theme.json"
+    },
+    {
+      "id": "rooftop-summer",
+      "name": "Rooftop Summer",
+      "uuid": "0b7c2d58-9d5e-4f0e-8a6b-3f5b8f1c7e42",
+      "version": "1.0.0",
+      "tagline": "Blue sky, tall clouds, and a song on the roof in a summer breeze.",
+      "swatches": [
+        "#8cd1ff",
+        "#fff8e8",
+        "#0f2850",
+        "#8f1717",
+        "#143566"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/rooftop-summer.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/rooftop-summer-1.0.0.gtheme",
+      "sha256": "4afd40a7d0b8d28640a7f377650c4b6e68ee667bf51e54668415cc26adc7a190",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/rooftop-summer/theme.json"
+    },
+    {
+      "id": "encore",
+      "name": "Encore",
+      "uuid": "c6a1f7d3-27b8-4a9f-b1e4-92d5c80e3b76",
+      "version": "1.0.0",
+      "tagline": "Center stage in candy pink and mint, one more song before the lights go down.",
+      "swatches": [
+        "#ffcde8",
+        "#a9e4d1",
+        "#3b1438",
+        "#8a1f68",
+        "#4a3a8c"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/encore.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/encore-1.0.0.gtheme",
+      "sha256": "3b6fc281116e6dacb5bc299ad1c01274f4644804d4893c68ccdd61b4ae86c734",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/encore/theme.json"
+    },
+    {
+      "id": "hifi-receiver",
+      "name": "Hi-Fi Receiver",
+      "uuid": "a335a12e-e8cb-42e6-b73e-fbab71456016",
+      "version": "1.2.0",
+      "tagline": "Champagne panels, walnut edges, and a green scope that glows to life.",
+      "swatches": [
+        "#0b0f14",
+        "#163a56",
+        "#f1e6cf",
+        "#6dffa8",
+        "#ffb54a"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/hifi-receiver.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/hifi-receiver-1.2.0.gtheme",
+      "sha256": "6c97e8e684ef75941f605710296514e5eae920dc8950ea36f7f5f13910df2e5d",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/hifi-receiver/theme.json"
+    },
+    {
+      "id": "pocket-scope",
+      "name": "Pocket Scope",
+      "uuid": "c579606c-e2cc-45f6-87a8-3551008c47e2",
+      "version": "1.1.0",
+      "tagline": "A pocket oscilloscope with a green trace, gold needles and a faint graph grid.",
+      "swatches": [
+        "#101814",
+        "#284734",
+        "#dbf5d8",
+        "#92e45e",
+        "#e8c76c"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/pocket-scope.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/pocket-scope-1.1.0.gtheme",
+      "sha256": "8575ad3a6a70f7fefc0eaac25ef0d39473812aa6d3ce66d9afa49e80319e0fdb",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "remixedFrom": null,
+      "counts": {
+        "downloads": null,
+        "remixes": null
+      },
+      "source": "studio/examples/pocket-scope/theme.json"
+    },
+    {
+      "id": "desktop-98",
+      "name": "Desktop 98",
+      "uuid": "da4a2305-c94c-4e3e-a670-c54c82c06392",
+      "version": "1.1.0",
+      "tagline": "Warm grey windows, navy title bars, and a tiny media player with a pointer.",
+      "swatches": [
+        "#d6d4ce",
+        "#98c0fe",
+        "#20232a",
+        "#173f74",
+        "#054f4f"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/desktop-98.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/desktop-98-1.1.0.gtheme",
+      "sha256": "d6c8edda5754bbdfdb3e8a0009b43f8d645b1edaaf7e8a8f3ad50b42313dd057",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "remixedFrom": null,
+      "counts": {
+        "downloads": null,
+        "remixes": null
+      },
+      "source": "studio/examples/desktop-98/theme.json"
+    },
+    {
+      "id": "vice-86",
+      "name": "Vice 86",
+      "uuid": "a9901179-8a1b-4b2a-8203-32be059233f1",
+      "version": "1.1.0",
+      "tagline": "Palms on a striped sunset above a turquoise neon grid.",
+      "swatches": [
+        "#120b1e",
+        "#482044",
+        "#ffeef8",
+        "#70f3eb",
+        "#ff5faa"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/vice-86.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/vice-86-1.1.0.gtheme",
+      "sha256": "2ce00d3d5f1a68a2590f147cb59c6dab4db4d7ac60ea5d7c1dcb0366e1706373",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "remixedFrom": null,
+      "counts": {
+        "downloads": null,
+        "remixes": null
+      },
+      "source": "studio/examples/vice-86/theme.json"
+    },
+    {
+      "id": "gnaramp",
+      "name": "GnarAmp",
+      "uuid": "56613d65-72b3-49bd-80c3-d5f770f4c0d6",
+      "version": "1.0.0",
+      "tagline": "Phosphor green, brushed steel and a llama with headphones. Animated on 1.1.",
+      "swatches": [
+        "#080c10",
+        "#2b2c44",
+        "#303d81",
+        "#65ff64",
+        "#ecaa42"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/gnaramp.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/gnaramp-1.0.0.gtheme",
+      "sha256": "ebd04222eaff062b40b04f66dbb4e42056d86e5d7d313dbd0f2c9ce1fb82e099",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/gnaramp/theme.json"
+    },
+    {
+      "id": "orbital-holiday",
+      "name": "Orbital Holiday",
+      "uuid": "63cbbb00-e391-5231-a406-6c8b89b6fa4b",
+      "version": "1.2.0",
+      "tagline": "Vermilion Saturn and a little rocket from a space-age travel poster.",
+      "swatches": [
+        "#f4e2b0",
+        "#fea896",
+        "#2f3026",
+        "#1c554b",
+        "#903926"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/orbital-holiday.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/orbital-holiday-1.2.0.gtheme",
+      "sha256": "8bd42e54d9f96c2758934a90d6195883342495d2564eb0cf16e7608b08798a35",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/orbital-holiday/theme.json"
+    },
+    {
+      "id": "poly-drift",
+      "name": "Poly Drift",
+      "uuid": "d05dac35-c55e-5971-b15c-59236ec7a8a6",
+      "version": "1.3.0",
+      "tagline": "A pink wedge racer under a violet moon, with speed lines all around.",
+      "swatches": [
+        "#141a37",
+        "#523579",
+        "#f0effa",
+        "#a2f1e1",
+        "#64b2e5"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/poly-drift.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/poly-drift-1.3.0.gtheme",
+      "sha256": "c131e3b0651d1fa148bc4d9055c4a441415d0c75af8abbd8470e5dd40a8a2f2f",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/poly-drift/theme.json"
+    },
+    {
+      "id": "dead-channel",
+      "name": "Dead Channel",
+      "uuid": "6df8bd29-6fd8-536a-8e0c-ccee14747c90",
+      "version": "1.2.0",
+      "tagline": "Broadcast color bars on a rabbit-ear TV, and a late-night sign-off.",
+      "swatches": [
+        "#0a111c",
+        "#1c3f92",
+        "#f6f7e9",
+        "#7ee1ff",
+        "#a7bdc7"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/dead-channel.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/dead-channel-1.2.0.gtheme",
+      "sha256": "0b5ada9a22a23608fd42ec7fbd56a2cf89ba27690ede95ccb52d64740b788716",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/dead-channel/theme.json"
+    },
+    {
+      "id": "prism-drive",
+      "name": "Prism Drive",
+      "uuid": "15a47581-8b14-527e-9d2a-bdb50ac40d7c",
+      "version": "1.3.0",
+      "tagline": "A clear jewel case and a rainbow disc on soft lilac.",
+      "swatches": [
+        "#eaeafd",
+        "#8b9cff",
+        "#1e2447",
+        "#363974",
+        "#434891"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/prism-drive.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/prism-drive-1.3.0.gtheme",
+      "sha256": "dc4d8d89f31a7151884d4b23333d4cfc4379e83932711fd7fd2052009ebe2915",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/prism-drive/theme.json"
+    },
+    {
+      "id": "parallax-coast",
+      "name": "Parallax Coast",
+      "uuid": "6adc38ff-5875-53b1-adde-e00541353800",
+      "version": "1.2.0",
+      "tagline": "A rope bridge, a warm sun and layered seafoam hills in a porthole.",
+      "swatches": [
+        "#d4efdf",
+        "#96dcc7",
+        "#273f4b",
+        "#245a67",
+        "#1f5e53"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/parallax-coast.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/parallax-coast-1.2.0.gtheme",
+      "sha256": "e05c4ab42fb759d80dfec077d5ec0cb909e621102e330c377c07198959999508",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/parallax-coast/theme.json"
+    },
+    {
+      "id": "bathysignal",
+      "name": "Bathysignal",
+      "uuid": "e96d6e95-02ef-56a6-9a13-f139ec8d675b",
+      "version": "1.2.0",
+      "tagline": "A blue submarine sends mint sonar rings through deep water.",
+      "swatches": [
+        "#081c2a",
+        "#044b59",
+        "#e3f6f2",
+        "#8df6d8",
+        "#59add0"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/bathysignal.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/bathysignal-1.2.0.gtheme",
+      "sha256": "6f625e86fb4d83c05de62d3328cda45172aee60ef5a75ecb360692a47c199abb",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/bathysignal/theme.json"
+    },
+    {
+      "id": "webring-fm",
+      "name": "Webring FM",
+      "uuid": "76ca16d7-a890-59dd-b8e7-f6269c51c228",
+      "version": "1.2.0",
+      "tagline": "A spinning globe in a browser window, link blue, and a sky of stars.",
+      "swatches": [
+        "#141740",
+        "#283797",
+        "#eaf0ff",
+        "#fff26a",
+        "#7bddff"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/webring-fm.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/webring-fm-1.2.0.gtheme",
+      "sha256": "0425474816a74204bfeee0da4964846a32893fbcee172287df8a7910cb88b0de",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/webring-fm/theme.json"
+    },
+    {
+      "id": "ghost-cartridge",
+      "name": "Ghost Cartridge",
+      "uuid": "03770b89-44ff-5397-a060-964756906cd0",
+      "version": "1.2.0",
+      "tagline": "A wide-eyed ghost living in an olive handheld cartridge.",
+      "swatches": [
+        "#becc90",
+        "#98ac8e",
+        "#23352b",
+        "#263b2f",
+        "#3f5039"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/ghost-cartridge.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/ghost-cartridge-1.2.0.gtheme",
+      "sha256": "d2dae9c88249f94e756f9c1030bc5fe6154f45dfbe02da128927ccc1db9a41ed",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/ghost-cartridge/theme.json"
+    },
+    {
+      "id": "rental-planet",
+      "name": "Rental Planet",
+      "uuid": "54e393f6-aa62-5a84-8e4e-e94b7d0b7e36",
+      "version": "1.2.0",
+      "tagline": "An astronaut VHS box, faded amber ink, and a tape to rewind.",
+      "swatches": [
+        "#26222b",
+        "#862b18",
+        "#fff1d4",
+        "#ffd17c",
+        "#80bfc0"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/rental-planet.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/rental-planet-1.2.0.gtheme",
+      "sha256": "01efdf8f735c0e1222053d736d0a91d59055e1abd462b146e7b6a97fd40d9afb",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/rental-planet/theme.json"
+    },
+    {
+      "id": "owl-really",
+      "name": "Owl Really?",
+      "uuid": "a2f945ed-591f-5a3a-96ba-e544c6a7baf1",
+      "version": "1.2.0",
+      "tagline": "A skeptical owl with one raised brow judges your queue.",
+      "swatches": [
+        "#272a35",
+        "#4d4760",
+        "#fff6e4",
+        "#f4ddb5",
+        "#a4b4d0"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/owl-really.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/owl-really-1.2.0.gtheme",
+      "sha256": "f4c01e4aad060ddf0bf95eb0e77d79d039c2c1c2f6eeaeb8d7718c20eb2e949d",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/owl-really/theme.json"
+    },
+    {
+      "id": "rocket-relay",
+      "name": "Rocket Relay",
+      "uuid": "34b472cd-30b7-5dc7-807d-a88e4eaca566",
+      "version": "1.1.0",
+      "tagline": "A vermilion rescue robot delivers your music from a vintage space comic.",
+      "swatches": [
+        "#f1e5c8",
+        "#fe9180",
+        "#30251f",
+        "#95261d",
+        "#a64f2b"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/rocket-relay.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/rocket-relay-1.1.0.gtheme",
+      "sha256": "ff1f136a138a62374e28ab9735151107e37014594b05dd7315d2b8df19d41e40",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/rocket-relay/theme.json"
+    },
+    {
+      "id": "basement-copy",
+      "name": "Basement Copy",
+      "uuid": "31aa1035-22c9-52ce-8210-e7ae6a853128",
+      "version": "1.1.0",
+      "tagline": "A blown speaker, red tape, and halftone dots from a photocopied flyer.",
+      "swatches": [
+        "#23211f",
+        "#822724",
+        "#f0dfc3",
+        "#ef9e7f",
+        "#bd7768"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/basement-copy.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/basement-copy-1.1.0.gtheme",
+      "sha256": "9d184c0e49d49c1182359396a9287642e0cd90d8687220ca9617dd3434b371b0",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/basement-copy/theme.json"
+    },
+    {
+      "id": "ribbon-pop",
+      "name": "Ribbon Pop",
+      "uuid": "3ab21949-a11e-5e19-aa17-17982cddb13a",
+      "version": "1.1.0",
+      "tagline": "Strawberry milk, a winking kitten, and tiny hearts.",
+      "swatches": [
+        "#fff4e0",
+        "#fec8d0",
+        "#592840",
+        "#a5234a",
+        "#7d506f"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/ribbon-pop.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/ribbon-pop-1.1.0.gtheme",
+      "sha256": "4911ac8f56a1a3e8e3059d466f37660d4322169395b9755be8743a07da1d2933",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/ribbon-pop/theme.json"
+    },
+    {
+      "id": "side-a",
+      "name": "Side A",
+      "uuid": "b78f54dc-b8dd-43d6-9d2d-e71ec9d47121",
+      "version": "1.2.0",
+      "tagline": "A brushed blue portable stereo with a smoked window and amber lights.",
+      "swatches": [
+        "#17293c",
+        "#345474",
+        "#f3f5ef",
+        "#ffad73",
+        "#a8d0e8"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/side-a.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/side-a-1.2.0.gtheme",
+      "sha256": "4bc44c703fee288125ef3d99c86bd78906071e20a7c0d63a1e81c167e81dc293",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/side-a/theme.json"
+    },
+    {
+      "id": "dcc",
+      "name": "DCC",
+      "uuid": "cf919d24-e7bc-4ad2-9966-8ea7ad603274",
+      "version": "1.0.1",
+      "tagline": "Amber text on near-black with crimson highlights and a neon horizon.",
+      "swatches": [
+        "#080400",
+        "#4a0418",
+        "#eeb631",
+        "#e60452",
+        "#ee3c83"
+      ],
+      "previewUrl": "https://gnarlyr.com/assets/themes/dcc.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/dcc-1.0.1.gtheme",
+      "sha256": "a1ff932d5292fe8c5079da8c0e79d50a11bd6e86661a939c7718c7aab228f3a2",
+      "creator": "ariemdil",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/dcc/theme.json"
+    }
+  ],
+  "collectors": {
+    "pass-the-tape": {
+      "name": "Pass the Tape",
+      "palette": "v2.1863.ff9a.f58a.3e55"
+    },
+    "theme-maker": {
+      "name": "Theme Maker",
+      "palette": "v2.10a5.ef7f.65ff.b9df"
+    },
+    "default": {
+      "name": "Collector’s Tape",
+      "palette": "v2.21a4.ffbb.fe05.8791"
+    }
+  }
+}

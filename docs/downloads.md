@@ -68,6 +68,8 @@ Tags must match `vVERSION` from `firmware/identity.json` plus an optional pre-re
 
 CI checks out the [website](https://github.com/0xdoublesharp/gnarlyr-website) revision in `tools/website-revision` for the offline tour. Update that pin to a reviewed, public website commit when the release needs new site content. Firmware and Companion downloads remain on this repository’s GitHub Releases. After each public release, update the website’s links, checksums, packs and release notes against the published assets, then follow its [deployment guide](https://github.com/0xdoublesharp/gnarlyr-website/blob/main/docs/deployment.md).
 
+Companion 1.0 reads its theme gallery from `site/themes-catalog.json` on this repository's `main` branch. After the website's catalog changes, refresh that copy with `python3 tools/companion_catalog.py` in the website checkout. Publish the website before merging the new copy, because the packs it lists must already be online.
+
 For local releases, check out the pinned website commit in `../gnarlyr-website` or set `GNARLYR_WEBSITE_ROOT` to that checkout. An ignored `.local/website` checkout also works. The publisher receives this firmware checkout as `SITE_SOURCE_ROOT`.
 
 Use `tools/release.py` from a clean committed checkout (with the firmware toolchain and authenticated `gh` CLI) to stage and smoke-test a GitHub draft locally:
