@@ -62,6 +62,7 @@ BLOCK_RUNS = 32
 LONG_GAP = 3
 LONG_COUNT = 7
 LAST_CODE_POINT = 0xFFFF
+ASCII_LIMIT = 0x80
 
 
 def run_length(rows, start, stride, matches):
@@ -114,11 +115,19 @@ def encode_run(gap, count, stride, kind, data):
     return encoded + data
 
 
+def run_of(rows, start):
+    count, stride, kind = best_run(rows, start)
+    target = rows[start][1]
+    if count == 1 and isinstance(target, int) and target < ASCII_LIMIT:
+        return count, stride, RUN_TEXT, bytes([target])
+    return count, stride, kind, target
+
+
 def encode_rows(rows):
     encoded, blocks, start, end, number = bytearray(), [], 0, 0, 0
     while start < len(rows):
-        count, stride, kind = best_run(rows, start)
-        code_point, target = rows[start]
+        count, stride, kind, target = run_of(rows, start)
+        code_point = rows[start][0]
         if number % BLOCK_RUNS == 0:
             blocks.append((code_point, len(encoded)))
             end = code_point
@@ -143,6 +152,10 @@ def decode_run(encoded, offset, end):
     return sources, kind, encoded[offset:offset + length], offset + length
 
 
+def text_target(data):
+    return data[0] if len(data) == 1 else bytes(data)
+
+
 def decoded_rows(encoded, blocks):
     decoded = {}
     for number, (end, offset) in enumerate(blocks):
@@ -151,7 +164,7 @@ def decoded_rows(encoded, blocks):
             sources, kind, data, offset = decode_run(encoded, offset, end)
             for source in sources:
                 value = int.from_bytes(data, "little")
-                decoded[source] = (bytes(data) if kind == RUN_TEXT else None if kind == RUN_DELETE else
+                decoded[source] = (text_target(data) if kind == RUN_TEXT else None if kind == RUN_DELETE else
                                    value if kind == RUN_SAME else (source + value) & 0xFFFF)
             end = sources[-1] + 1
     return decoded
