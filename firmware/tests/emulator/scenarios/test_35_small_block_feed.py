@@ -281,9 +281,9 @@ class PlayerImageTest(PlayerImageHarness):
         script = "\n".join(["build " + self.build_tag(), "play", ",".join(["down"] * MUSIC_ALL_SONGS_ROW), "play",
                             "play", "wait 1500", "measure 3000", "screen off", "wait 1500",
                             "measure 3000", "screen on", "reconnect", ""])
-        name, data = encoded("flac96_512")
+        _, data = encoded("flac96_512")
         volume = Fat32Volume()
-        volume.add_file(name, data)
+        volume.add_file("01 Small blocks.flac", data)
         volume = self.debug_volume(volume, run_txt=script.encode("ascii"))
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
