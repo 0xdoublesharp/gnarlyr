@@ -32,6 +32,8 @@
 #include "sim_glyphs.h"
 #endif
 
+#define SHOWS_TOTALS (USB_SCREEN_FOCUS || !BOARD_COMPACT_DISPLAY)
+
 enum {
     THEMES = APPEARANCE_THEME_COUNT,
     GIB_SECTORS = 2097152,
@@ -764,7 +766,7 @@ static void the_overview_shows_the_rate_drives_and_their_free_space(void)
     draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
     CHECK(saw(i18n_text(STR_USB_RATE_UNIT)));
     CHECK(saw(i18n_text(STR_USB_STATE_WRITING)) == USB_SCREEN_FOCUS);
-    CHECK(USB_SCREEN_FOCUS || saw("Read 2.1 MB · Written 287 MB"));
+    CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, saw("Read 2.1 MB · Written 287 MB"));
     CHECK(saw(i18n_text(STR_USB_STAT_INTERNAL)));
     CHECK(saw("1.2 GB free"));
     CHECK(saw(i18n_text(STR_USB_EJECTED)));
@@ -780,9 +782,9 @@ static void an_idle_overview_shows_the_session_totals(void)
     scene.usage[0].free_sectors = USB_SCENE_FREE_UNKNOWN;
     draw_text_of(&theme, storage_status(STR_USB_EJECT_DRIVE), &scene);
     CHECK(saw(i18n_text(STR_USB_RATE_UNIT)) != USB_SCREEN_FOCUS);
-    CHECK(saw(i18n_text(STR_USB_STAT_READ)));
-    CHECK(saw("2.1 MB"));
-    CHECK(saw("268 MB"));
+    CHECK_EQUAL(SHOWS_TOTALS, saw(i18n_text(STR_USB_STAT_READ)));
+    CHECK_EQUAL(SHOWS_TOTALS, saw("2.1 MB"));
+    CHECK_EQUAL(SHOWS_TOTALS, saw("268 MB"));
     CHECK(saw(i18n_text(STR_USB_NO_CARD)));
     CHECK(saw(BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200 ? "4.2 GB" : "4.2 GB total"));
 }
@@ -931,10 +933,11 @@ static void a_copy_keeps_its_words_still_while_the_lights_and_rates_move(void)
     }
 }
 
+#if SHOWS_TOTALS
 static void the_totals_move_with_the_rate_from_the_same_counters(void)
 {
     Theme theme = medium(USB_SCREEN_FOCUS ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE);
-    UsbScene scene = storage_scene(USB_SCENE_WRITING);
+    UsbScene scene = storage_scene(USB_SCREEN_FOCUS ? USB_SCENE_CONNECTED : USB_SCENE_WRITING);
     scene.usage[0] = (UsbSceneUsage){0};
     scene.usage[1] = (UsbSceneUsage){0};
     usb_meter_start(&scene.meter, 0);
@@ -954,6 +957,7 @@ static void the_totals_move_with_the_rate_from_the_same_counters(void)
         CHECK(usb_meter_total(&scene.meter, 0) > 0);
     }
 }
+#endif
 
 static void a_total_that_moved_never_reads_zero(void)
 {
@@ -1031,10 +1035,23 @@ static int pixels_of(const Theme *theme, Rect area, Color color)
     return found;
 }
 
+static void flatten(UsbScene *scene)
+{
+    uint32_t totals[USB_METER_DIRECTIONS] = {scene->meter.sectors[USB_METER_READ],
+                                             scene->meter.sectors[USB_METER_WRITE]};
+    usb_meter_start(&scene->meter, 0);
+    scene->meter.sectors[USB_METER_READ] = totals[USB_METER_READ];
+    scene->meter.sectors[USB_METER_WRITE] = totals[USB_METER_WRITE];
+    for (uint32_t sample = 1; sample <= USB_METER_SAMPLES; sample++) {
+        usb_meter_sample(&scene->meter, totals, sample * USB_METER_PERIOD_MS);
+    }
+}
+
 static void a_resting_row_dims_both_arrows_and_a_lit_one_takes_its_colour(void)
 {
     Theme theme = medium(ORIENTATION_LANDSCAPE);
     UsbScene scene = resting_scene();
+    flatten(&scene);
     AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
     status.scene = &scene;
     Rect row = usb_screen_activity(&theme, status);
@@ -1084,18 +1101,6 @@ static void a_drive_light_stays_lit_while_the_host_uses_the_drive_and_never_flas
 
 static Color fresh[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
 
-static void flatten(UsbScene *scene)
-{
-    uint32_t totals[USB_METER_DIRECTIONS] = {scene->meter.sectors[USB_METER_READ],
-                                             scene->meter.sectors[USB_METER_WRITE]};
-    usb_meter_start(&scene->meter, 0);
-    scene->meter.sectors[USB_METER_READ] = totals[USB_METER_READ];
-    scene->meter.sectors[USB_METER_WRITE] = totals[USB_METER_WRITE];
-    for (uint32_t sample = 1; sample <= USB_METER_SAMPLES; sample++) {
-        usb_meter_sample(&scene->meter, totals, sample * USB_METER_PERIOD_MS);
-    }
-}
-
 static void graph_redraw_leaves_nothing_of_the_frame_before(const Theme *theme)
 {
     HalBattery battery = {.known = true, .percent = 64};
@@ -1106,7 +1111,8 @@ static void graph_redraw_leaves_nothing_of_the_frame_before(const Theme *theme)
     usb_screen_draw(&canvas, theme, battery, status);
     flatten(&scene);
     UsbScreenLayout layout = usb_screen_layout(theme, status);
-    canvas.clip = usb_screen_graph(theme, &layout);
+    canvas.clip =
+        BOARD_COMPACT_DISPLAY ? usb_screen_column(&layout) : usb_screen_graph(theme, &layout);
     usb_screen_draw(&canvas, theme, battery, status);
     memcpy(before, pixels, sizeof pixels);
     canvas = canvas_for(theme);
@@ -1143,6 +1149,33 @@ static void flat_rows_lie_on_the_floor_instead_of_drawing_ridge_lines(void)
         CHECK_EQUAL(0, pixels_of(&theme, graph, theme.colors.success));
     }
 }
+
+#if BOARD_COMPACT_DISPLAY
+static int bars_in(const Theme *theme, UsbScene *scene, Color color)
+{
+    AppUsbStatus status = storage_status(STR_USB_EJECT_DRIVES);
+    draw_text_of(theme, status, scene);
+    status.scene = scene;
+    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    Rect area = usb_screen_column(&layout);
+    area.height = usb_screen_drive_lights(theme, status, 0).y - area.y;
+    return pixels_of(theme, area, color);
+}
+
+static void the_bars_take_the_colour_and_height_of_the_newest_speed(void)
+{
+    for (int orientation = 0; orientation < 2; orientation++) {
+        Theme theme = medium(orientation);
+        UsbScene scene = storage_scene(USB_SCENE_WRITING);
+        int fast = bars_in(&theme, &scene, theme.colors.success);
+        scene.meter.history[USB_METER_WRITE][scene.meter.newest] /= 4;
+        int slow = bars_in(&theme, &scene, theme.colors.success);
+        CHECK(fast > slow);
+        flatten(&scene);
+        CHECK(bars_in(&theme, &scene, theme.colors.success) <= slow);
+    }
+}
+#endif
 
 static int rate_ink(const Theme *theme, UsbScene *scene)
 {
@@ -1452,8 +1485,9 @@ static void portrait_traffic_keeps_totals_above_drive_rows_at_every_text_size(vo
         CHECK_EQUAL(saw(i18n_text(STR_USB_STAT_READ)), saw(i18n_text(STR_USB_STAT_WRITTEN)));
         CHECK(size + 1 == TEXT_SIZE_COUNT || saw(i18n_text(STR_USB_STAT_READ)));
 #else
-        CHECK_EQUAL(room >= 2 * small, saw(i18n_text(STR_USB_STAT_READ)));
-        CHECK_EQUAL(room >= 2 * small, saw(i18n_text(STR_USB_STAT_WRITTEN)));
+        bool totals = SHOWS_TOTALS && room >= 2 * small;
+        CHECK_EQUAL(totals, saw(i18n_text(STR_USB_STAT_READ)));
+        CHECK_EQUAL(totals, saw(i18n_text(STR_USB_STAT_WRITTEN)));
 #endif
         bool narrow = BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200;
         CHECK(saw(narrow ? "1.2 GB" : "1.2 GB free"));
@@ -1656,8 +1690,12 @@ static void a_new_sample_changes_only_the_graph(void)
         status.scene = &scene;
         UsbScreenLayout layout = usb_screen_layout(&theme, status);
         Rect graph = usb_screen_graph(&theme, &layout);
-        CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, changed(&theme));
+        CHECK(changed(&theme));
         CHECK_EQUAL(BOARD_COMPACT_DISPLAY, rect_is_empty(graph));
+        if (BOARD_COMPACT_DISPLAY) {
+            graph = usb_screen_column(&layout);
+            graph.height = usb_screen_drive_lights(&theme, status, 0).y - graph.y;
+        }
         CHECK(changes_stay_inside(&theme, graph));
     }
 }
@@ -2861,11 +2899,16 @@ int main(void)
         TEST_CASE(no_backdrop_grid_shows_around_the_terrain),
         TEST_CASE(the_header_marks_the_link_speed_with_an_icon),
         TEST_CASE(the_dac_screen_marks_its_speed_and_waiting_shows_none),
+#if SHOWS_TOTALS
         TEST_CASE(the_totals_move_with_the_rate_from_the_same_counters),
+#endif
         TEST_CASE(a_total_that_moved_never_reads_zero),
         TEST_CASE(a_copy_keeps_its_words_still_while_the_lights_and_rates_move),
         TEST_CASE(warnings_and_waits_have_no_details),
         TEST_CASE(a_new_sample_changes_only_the_graph),
+#if BOARD_COMPACT_DISPLAY
+        TEST_CASE(the_bars_take_the_colour_and_height_of_the_newest_speed),
+#endif
         TEST_CASE(a_low_graph_frame_leaves_no_line_of_a_high_one),
         TEST_CASE(flat_rows_lie_on_the_floor_instead_of_drawing_ridge_lines),
         TEST_CASE(the_rate_keeps_its_colour_between_commands_and_dims_only_when_the_session_rests),

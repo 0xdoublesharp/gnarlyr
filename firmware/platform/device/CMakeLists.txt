@@ -679,6 +679,7 @@ target_include_directories(echo_usb_overlay PRIVATE
     $<TARGET_PROPERTY:echo_settings,INTERFACE_INCLUDE_DIRECTORIES>
 )
 target_link_libraries(echo_usb_overlay PRIVATE echo_device_logic echo_options gcc)
+target_compile_options(echo_usb_overlay PRIVATE -fno-schedule-insns2 -fno-move-loop-invariants)
 set_source_files_properties(board/usb_dac_session.c PROPERTIES
     COMPILE_DEFINITIONS ECHO_VISUAL_SERVICE)
 target_link_options(echo_usb_overlay PRIVATE

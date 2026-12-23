@@ -19,7 +19,14 @@ enum {
     DIM_STEPS = 2,
     LED_SHARE = 2,
     ARROW_GAP = 2,
-    FOCUS_BAR = 8
+    FOCUS_BAR = 8,
+    LED_PITCH = 5,
+    LED_GAP = 2,
+    LED_FLOOR = 1000,
+    LED_NARROW = 3 * USB_METER_SAMPLES,
+    LED_FADE = USB_METER_SAMPLES + USB_METER_SAMPLES / 2,
+    LED_REST_STEPS = 4,
+    LED_HEADROOM = 6
 };
 
 typedef struct TrafficLayout {
@@ -29,6 +36,9 @@ typedef struct TrafficLayout {
     int scale;
     bool inline_bars;
     bool font_hint;
+#if BOARD_COMPACT_DISPLAY && !USB_SCREEN_FOCUS
+    Rect leds;
+#endif
 #if USB_SCREEN_FOCUS
     int bar;
     int totals;
@@ -227,15 +237,19 @@ static TrafficLayout transfer_layout(const UsbPainter *painter)
             layout.scale = HERO_SMALL_TEXT;
             hero = small <= room ? small : 0;
         }
-        caption = caption <= room - hero ? caption : 0;
     }
     layout.hero = (Rect){column.x, column.y, column.width, hero};
-    layout.caption = (Rect){column.x, column.y + hero, column.width, caption};
     int bottom = column.y + column.height;
     for (int lun = 0; lun < drives; lun++) {
         int top = bottom - (drives - lun) * drive - (drives - 1 - lun) * drive_gap;
         layout.drives[lun] = (Rect){column.x, top, column.width, drive};
     }
+#if BOARD_COMPACT_DISPLAY
+    int below = column.y + hero + gap;
+    layout.leds = (Rect){column.x, below, column.width, layout.drives[0].y - gap - below};
+#else
+    layout.caption = (Rect){column.x, column.y + hero, column.width, caption};
+#endif
     return layout;
 #endif
 }
@@ -302,6 +316,7 @@ static void draw_hero(const UsbPainter *painter, const TrafficLayout *layout)
                     i18n_text(STR_USB_RATE_UNIT));
 }
 
+#if USB_SCREEN_FOCUS || !BOARD_COMPACT_DISPLAY
 static void draw_caption(const UsbPainter *painter, Rect area, bool split)
 {
     const Theme *theme = painter->theme;
@@ -324,6 +339,50 @@ static void draw_caption(const UsbPainter *painter, Rect area, bool split)
     usb_screen_text(painter, area,
                     (TextStyle){theme->fonts.small, theme->colors.text_secondary, true}, text);
 }
+#endif
+
+#if BOARD_COMPACT_DISPLAY
+static uint32_t led_top(const UsbMeter *meter)
+{
+    uint32_t top = LED_FLOOR;
+    for (int age = 0; age < USB_METER_SAMPLES; age++) {
+        uint32_t total = usb_meter_total(meter, age);
+        top = total > top ? total : top;
+    }
+    return top + top / LED_HEADROOM;
+}
+
+static void draw_led_column(const UsbPainter *painter, Rect column, int lit, Color ink)
+{
+    const ThemeColors *colors = &painter->theme->colors;
+    Color rest = color_between(colors->backdrop_bottom, colors->text_tertiary, 1, LED_REST_STEPS);
+    Rect led = {column.x, column.y + column.height, column.width, LED_PITCH - LED_GAP};
+    for (; led.y - LED_PITCH >= column.y; lit--) {
+        led.y -= LED_PITCH;
+        canvas_fill_rect(painter->canvas, led, lit == 1 ? colors->text : lit > 0 ? ink : rest);
+    }
+}
+
+static void draw_leds(const UsbPainter *painter, Rect area)
+{
+    const ThemeColors *colors = &painter->theme->colors;
+    const UsbMeter *meter = &painter->scene->meter;
+    uint32_t top = led_top(meter);
+    uint32_t rows = (uint32_t)(area.height / LED_PITCH);
+    int pitch = (area.width + LED_GAP) / USB_METER_SAMPLES;
+    Rect column = {area.x + area.width, area.y, pitch - LED_GAP, area.height};
+    for (int age = 0; age < USB_METER_SAMPLES; age++) {
+        uint32_t total = usb_meter_total(meter, age);
+        bool writing = 2 * usb_meter_rate(meter, USB_METER_WRITE, age) > total;
+        Color ink =
+            color_between(colors->backdrop_bottom, writing ? colors->success : colors->accent,
+                          LED_FADE - age, LED_FADE);
+        column.x = area.x + area.width - column.width - age * pitch;
+        draw_led_column(painter, column, (int)((total * rows + top - 1) / top), ink);
+        usb_screen_service(painter->scene);
+    }
+}
+#endif
 
 #if USB_SCREEN_FOCUS
 static StringId focus_word(const UsbScene *scene)
@@ -370,14 +429,25 @@ static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layo
         int top = word.y + word.height +
                   (scene->busy && layout->scale == HERO_SCALE ? big_rate(theme) : 0);
         Rect totals = {word.x, top + theme->metrics.padding / 2, word.width, layout->totals};
-        draw_caption(painter, totals, true);
+        if (scene->busy) {
+            totals.height -= theme->metrics.padding / 2;
+            draw_leds(painter, totals);
+        } else {
+            draw_caption(painter, totals, true);
+        }
     }
     Color ink = scene->busy ? theme->colors.accent : theme->colors.text;
-    usb_screen_text(painter, word, (TextStyle){theme->fonts.title, ink, false},
-                    i18n_text(focus_word(scene)));
+    const char *name = i18n_text(focus_word(scene));
+    usb_screen_text(painter, word, (TextStyle){theme->fonts.title, ink, false}, name);
     if (scene->busy) {
         TrafficLayout rate = focus_rate(theme, scene, layout);
         draw_hero(painter, &rate);
+        int left = text_width(theme->fonts.title, name) + theme->metrics.padding;
+        word.width = rate.hero.x - word.x - left - theme->metrics.padding;
+        word.x += left;
+        if (word.width >= LED_NARROW) {
+            draw_leds(painter, word);
+        }
     }
 }
 
@@ -605,9 +675,15 @@ static void draw_activity(const UsbPainter *painter, const TrafficLayout *layout
     if (!hint && usb_screen_touches(painter, layout->hero)) {
         draw_hero(painter, layout);
     }
+#if BOARD_COMPACT_DISPLAY
+    if (!hint && usb_screen_touches(painter, layout->leds)) {
+        draw_leds(painter, layout->leds);
+    }
+#else
     if (!hint && usb_screen_touches(painter, layout->caption)) {
         draw_caption(painter, layout->caption, !layout->inline_bars);
     }
+#endif
 #endif
 }
 
