@@ -29,6 +29,7 @@ CHECK_A = 0xF800
 CHECK_B = 0x07E0
 LEGACY_COLOR = 0x07E0
 HOME_ART_LEFT = 340
+BUTTON_HINT_MS = 3200
 HOME_CAPTION_TOP = 152
 HOME_CAPTION_BOTTOM = 218
 
@@ -195,6 +196,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(ratio, 0.99, (ratio, colors))
         self.assertEqual(len(colors), 2, colors)
 
+        rig.run_for(BUTTON_HINT_MS)
         settled_at = rig.machine.milliseconds()
         rig.run_for(2500)
         reads_during_ticks = [stamp for stamp in row_reads if stamp >= settled_at]
@@ -247,6 +249,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(ratio, 0.99, (ratio, colors))
         self.assertEqual(len(colors), 2, colors)
 
+        rig.run_for(BUTTON_HINT_MS)
         settled_at = rig.machine.milliseconds()
         rig.run_for(2500)
         reads_during_ticks = [stamp for stamp in row_reads if stamp >= settled_at]

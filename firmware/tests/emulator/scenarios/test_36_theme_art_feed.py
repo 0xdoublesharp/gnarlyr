@@ -10,7 +10,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from player_image_harness import PlayerImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT
+from player_image_harness import (PlayerImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT,
+                                  settings_file)
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.playback import Rig, KEYS, CHORD_STEP_MS
 from player_emulator.power import DecoderLoad, PowerMeter
@@ -102,8 +103,10 @@ def feed_volume(pack):
     volume = Fat32Volume()
     _, audio = encoded(CASE)
     volume.add_file(MARQUEE_TRACK, audio)
+    volume.add_directory(IDENTITY.data_directory)
+    volume.add_file("settings.bin", settings_file(0), None,
+                    IDENTITY.data_directory, long_name=True)
     if pack is not None:
-        volume.add_directory(IDENTITY.data_directory)
         volume.add_directory("themes", IDENTITY.data_directory)
         volume.add_file("photo.gtheme", pack, directory=THEMES)
         volume.add_file("theme.bin", selection(pack[20:36]), directory=IDENTITY.data_directory)
