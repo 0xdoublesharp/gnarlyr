@@ -3,7 +3,7 @@ import struct
 import make_image
 
 from . import direct
-from .core1 import COMMAND_QOA_STREAM, COMMAND_STREAM, COMMAND_USB_EQ
+from .core1 import COMMAND_EQ_PIPE, COMMAND_QOA_STREAM, COMMAND_STREAM, COMMAND_USB_EQ
 
 from unicorn import UC_HOOK_MEM_WRITE
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
@@ -134,7 +134,7 @@ class AudioPath:
 
     def start_core1(self, machine):
         command = struct.unpack("<I", machine.read_memory(0x0102000C, 4))[0]
-        if command not in (COMMAND_STREAM, COMMAND_QOA_STREAM, COMMAND_USB_EQ):
+        if command not in (COMMAND_STREAM, COMMAND_QOA_STREAM, COMMAND_USB_EQ, COMMAND_EQ_PIPE):
             return 0
         return 0 if self.core1 is not None and self.core1.start(self.requested_program, command) else 1
 

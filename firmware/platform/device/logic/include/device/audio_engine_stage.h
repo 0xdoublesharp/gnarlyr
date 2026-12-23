@@ -30,6 +30,11 @@ static inline uint32_t audio_engine_free_space(const AudioEngine *engine)
     return audio_engine_ring_frames(engine) - (engine->produced - engine->consumed);
 }
 
+static inline uint32_t audio_engine_input_space(const AudioEngine *engine)
+{
+    return audio_engine_free_space(engine) - engine->piped;
+}
+
 static inline uint32_t audio_engine_ring_span(const AudioEngine *engine, uint32_t **words)
 {
     uint32_t start = engine->produced % audio_engine_ring_frames(engine);
@@ -73,5 +78,5 @@ static inline int64_t audio_engine_pending_output(const AudioEngine *engine)
 {
     uint32_t staged = engine->stretching ? audio_tempo_stage_pending(0) : 0;
     return (int64_t)staged * audio_engine_output_factor(engine) +
-           audio_resample_pending(&engine->resample);
+           (audio_resample_pending(&engine->resample) + engine->piped);
 }

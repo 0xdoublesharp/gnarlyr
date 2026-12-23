@@ -140,6 +140,8 @@ add_library(echo_device_logic STATIC
     flac_source_open.c
     dma_loop.c
     emmc_layout.c
+    eq_pipe.c
+    eq_pipe_work.c
     equalizer.c
     equalizer_design.c
     exfat.c
@@ -249,6 +251,7 @@ set(ECHO_DEVICE_LOGIC_LTO_SOURCES
     dac_sequence.c
     dma_loop.c
     emmc_layout.c
+    eq_pipe.c
     exfat.c
     fat.c
     fat_extents.c

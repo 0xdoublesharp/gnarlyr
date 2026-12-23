@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #define CORE1_CODE_BASE 0x01000000u
@@ -38,6 +39,7 @@
 #define CORE1_COMMAND_ACCEL 3u
 #define CORE1_COMMAND_QOA_STREAM 4u
 #define CORE1_COMMAND_USB_EQ 5u
+#define CORE1_COMMAND_EQ_PIPE 6u
 #define CORE1_STREAM_CONTROL (CORE1_SHARED_BASE + 0x100u)
 #define CORE1_STREAM_SAMPLES 0x0102E000u
 #define CORE1_STREAM_RING 0x01040000u
@@ -70,6 +72,11 @@ typedef struct Core1Bus {
 } Core1Bus;
 
 uint32_t core1_divider_for(uint32_t pll_mhz);
+enum {
+    CORE1_POWER_STEP_MS = 5
+};
+
+bool core1_power_step(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, uint32_t step);
 Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
 void core1_warm_reset(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider);
 void core1_hold(const Core1Bus *bus);

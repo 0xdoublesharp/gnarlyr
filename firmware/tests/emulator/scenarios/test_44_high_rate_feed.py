@@ -16,6 +16,7 @@ from player_image_harness import (
     main,
     settings_file,
 )
+from player_emulator.eq_pipe_bridge import EqPipeBridge
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.playback import Rig
 from player_emulator.power import DecoderLoad, PowerMeter
@@ -26,6 +27,8 @@ SETTLE_MS = 1000
 MEASURE_MS = 6000
 TAP_MS = 120
 READY_EARLY_MS = 5
+LEVEL_AFTER_A_WRITE_MS = 18
+JOINED_SECONDS = 4
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 51
@@ -157,12 +160,14 @@ class PlayerImageTest(PlayerImageHarness):
         return header + bytes(512 - len(header)) + payload + bytes(3072 - 512 - len(payload))
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0, gains=None,
-              parametric=None, tracks=1):
+              parametric=None, tracks=1, following=()):
         volume = Fat32Volume()
         self.encoded = encode(media, sound)
         volume.add_file(*self.encoded)
         for number in range(1, tracks):
             volume.add_file("%02d %s" % (5 + number, self.encoded[0][3:]), self.encoded[1])
+        for number, other in enumerate(following, 1):
+            volume.add_file("%02d %s" % (5 + number, other[0][3:]), encode(other, sound)[1])
         volume.add_directory(IDENTITY.data_directory)
         fields = {"b18": preset}
         if gains is not None:
@@ -174,8 +179,10 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("parametric.bin", parametric, directory=IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
-        if media[0] != WAV[0]:
+        if any(one[0] != WAV[0] for one in (media, *following)):
             DecoderLoad(rig.audio, self.elf.parent)
+        self.pipe = EqPipeBridge(rig.audio, (self.elf.parent / "core1_dsd.bin").read_bytes(),
+                                 CORE_0_CYCLES_PER_INSTRUCTION)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
@@ -229,16 +236,20 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.start(flac(16384), preset=CUSTOM, gains=CUSTOM_TEN_BAND)
         self.assert_ready_early(rig, dark=False)
 
-    def test_parametric_retune_during_192_khz_flac_stays_underrun_free(self):
-        rig = self.start(flac(16384), preset=PARAMETRIC, parametric=self.parametric_eight_band())
-        machine, session = rig.machine, rig.session
-        first_ms = machine.milliseconds()
+    @staticmethod
+    def open_equalizer(rig):
         rig.press_many("back", 3)
         rig.press("previous")
         rig.press("play")
         rig.press("play")
         rig.press_many("next", SOUND_EQUALIZER_ROW)
         rig.press("play")
+
+    def assert_retune_stays_underrun_free(self, media):
+        rig = self.start(media, preset=PARAMETRIC, parametric=self.parametric_eight_band(), tracks=2)
+        machine, session = rig.machine, rig.session
+        first_ms = machine.milliseconds()
+        self.open_equalizer(rig)
         rig.press("previous")
         rig.press("play")
         for slider in range(3):
@@ -258,7 +269,42 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, machine.watchdog_resets)
         self.assert_healthy(session)
 
-    def assert_card_writes_after_skips_keep_it_fed(self, rig):
+    def test_parametric_retune_during_192_khz_flac_stays_underrun_free(self):
+        self.assert_retune_stays_underrun_free(flac(16384))
+
+    def test_parametric_retune_during_192_khz_wav_stays_underrun_free(self):
+        self.assert_retune_stays_underrun_free(WAV)
+
+    def test_switching_the_equalizer_on_during_192_khz_wav_stays_underrun_free(self):
+        rig = self.start(WAV, tracks=2)
+        self.assertEqual(0, self.pipe.starts)
+        first_ms = rig.machine.milliseconds()
+        self.open_equalizer(rig)
+        rig.press_many("next", JAZZ)
+        rig.press("play")
+        rig.run_for(1500)
+        self.assertEqual(1, self.pipe.starts)
+        self.assertGreater(self.pipe.instructions, 0)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+
+    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+        short = ["-t", str(JOINED_SECONDS)]
+        wav, joined_flac = (WAV[0], WAV[1] + short), flac(16384)
+        rig = self.start(wav, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND,
+                         following=((joined_flac[0], joined_flac[1] + short), wav))
+        first_ms = rig.machine.milliseconds()
+        started_us = rig.audio.started_us
+        rig.run_for(2.5 * JOINED_SECONDS * 1000)
+        self.assertEqual(2, self.pipe.starts)
+        self.assertEqual(started_us, rig.audio.started_us)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), READY_EARLY_MS)
+        self.assert_healthy(rig.session)
+
+    def assert_card_writes_after_skips_keep_it_fed(self, rig, least_ms=LEVEL_AFTER_A_WRITE_MS):
         machine, card = rig.machine, rig.session.card
         machine.emmc_controller.program_busy_us = PROGRAM_BUSY_US
         first_ms, writes = machine.milliseconds(), len(card.writes)
@@ -268,7 +314,14 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreaterEqual(len(card.writes) - writes, SKIPS)
         self.assertEqual([], rig.audio.underruns(first_ms))
         self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), least_ms)
         self.assert_healthy(rig.session)
+
+    @staticmethod
+    def lowest_level_ms(rig, since_ms):
+        lowest = min(level for stamp, level in rig.audio.levels if stamp >= since_ms)
+        print(json.dumps({"lowest_level_ms": round(lowest * 1000 / rig.audio.rate, 1)}))
+        return lowest * 1000 / rig.audio.rate
 
     def test_card_writes_after_skips_keep_192_khz_flac_fed_through_a_slow_program_busy(self):
         self.assert_card_writes_after_skips_keep_it_fed(self.start(flac(16384), STEADY, tracks=3))
@@ -276,11 +329,24 @@ class PlayerImageTest(PlayerImageHarness):
     def test_card_writes_after_skips_keep_equalized_192_khz_wav_fed_through_a_slow_program_busy(self):
         self.assert_card_writes_after_skips_keep_it_fed(self.start(SHORT_WAV, STEADY, preset=JAZZ, tracks=3))
 
+    def test_card_writes_after_skips_keep_ten_band_192_khz_wav_fed_through_a_slow_program_busy(self):
+        rig = self.start(SHORT_WAV, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND, tracks=3)
+        self.assert_card_writes_after_skips_keep_it_fed(rig)
+
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)
 
     def test_equalized_192_khz_wav_is_ready_in_time_with_the_screen_on(self):
         self.assert_ready_early(self.start(WAV, preset=JAZZ), dark=False)
+
+    def test_ten_band_custom_192_khz_wav_is_ready_in_time_with_the_screen_on(self):
+        rig = self.start(WAV, preset=CUSTOM, gains=CUSTOM_TEN_BAND, crossfeed=CROSSFEED_HIGH)
+        self.assert_ready_early(rig, dark=False)
+        self.assertEqual(1, self.pipe.starts)
+
+    def test_ten_band_custom_192_khz_wav_is_ready_in_time_with_the_screen_off(self):
+        rig = self.start(WAV, preset=CUSTOM, gains=CUSTOM_TEN_BAND, crossfeed=CROSSFEED_HIGH)
+        self.assert_ready_early(rig, dark=True)
 
     def test_unprocessed_192_khz_flac_keeps_its_rests_and_low_clocks_with_the_screen_off(self):
         result = self.measure(self.start(flac(4096), STEADY), dark=True)

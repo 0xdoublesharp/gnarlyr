@@ -143,8 +143,8 @@ echo_add_core1_codec(opus
     OUTPUT_VAR ECHO_CORE1_OPUS_BINARY
 )
 echo_add_core1_codec(dsd
-    SOURCES core1/dsd_main.c core1/usb_eq_main.c
-        logic/equalizer_design.c
+    SOURCES core1/dsd_main.c core1/eq_pipe_main.c core1/usb_eq_main.c
+        logic/equalizer.c logic/equalizer_design.c
         ${PROJECT_SOURCE_DIR}/src/core/parametric.c
         ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
         ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c

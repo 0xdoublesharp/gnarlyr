@@ -120,10 +120,7 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
         return false;
     }
     if (source.kind == SOURCE_WAV) {
-        if (board_audio_using_core1()) {
-            board_core1_stop();
-            board_audio_set_using_core1(false);
-        }
+        board_audio_set_using_core1(false);
     } else {
         if (source.kind == SOURCE_DSD) {
             source.dsd.request_dop = board_audio_dop_allowed();

@@ -8,6 +8,7 @@
 #include "device/audio_fade.h"
 #include "device/audio_resample.h"
 #include "device/audio_tempo.h"
+#include "device/eq_pipe.h"
 #include "device/equalizer.h"
 #include "hal/audio.h"
 
@@ -189,6 +190,8 @@ typedef struct AudioEngine {
     uint16_t speed;
     bool stretching;
     bool draining;
+    EqPipe *pipe;
+    uint32_t piped;
 } AudioEngine;
 
 void audio_engine_init(AudioEngine *engine, AudioEngineConfig config);

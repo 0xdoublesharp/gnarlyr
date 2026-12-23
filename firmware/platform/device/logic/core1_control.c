@@ -28,7 +28,6 @@ enum {
     FAST_BUS_MHZ = 200,
     CORE1_DIVIDER_SHIFT = 12,
     MAX_DIVIDER = 8,
-    STEP_DELAY_MS = 5,
     POWER_TIMEOUT_MS = 1000,
     REPLY_TIMEOUT_MS = 200,
     WORD_BYTES = 4,
@@ -52,7 +51,7 @@ __attribute__((noinline)) uint32_t core1_divider_for(uint32_t pll_mhz)
 static void write_then_wait(const Core1Bus *bus, uint32_t address, uint32_t value)
 {
     bus->write(bus->context, address, value);
-    bus->delay_ms(bus->context, STEP_DELAY_MS);
+    bus->delay_ms(bus->context, CORE1_POWER_STEP_MS);
 }
 
 static void write_all(const Core1Bus *bus, const Write *writes, uint32_t count)
@@ -79,12 +78,8 @@ static void set_domain_power(const Core1Bus *bus, bool off)
     bus->write(bus->context, PMU_POWER, off ? power | PMU_CORE1_DOMAIN : power);
 }
 
-CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider)
+static bool power_write(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, uint32_t index)
 {
-    set_domain_power(bus, false);
-    if (!wait_for_domain(bus, 0)) {
-        return CORE1_NO_POWER;
-    }
     bool fast = divider != 0 && pll_mhz / divider >= FAST_BUS_MHZ;
     const Write writes[] = {
         {CRU_GATES_90, 0x00040000u},
@@ -100,7 +95,31 @@ CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint
         {MAILBOX_B2A_STATUS, MAILBOX_ALL_CHANNELS},
         {MAILBOX_B2A_ENABLE, MAILBOX_ALL_CHANNELS},
     };
-    write_all(bus, writes, sizeof writes / sizeof writes[0]);
+    if (index >= sizeof writes / sizeof writes[0]) {
+        return false;
+    }
+    bus->write(bus->context, writes[index].address, writes[index].value);
+    return true;
+}
+
+bool core1_power_step(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, uint32_t step)
+{
+    if (step == 0) {
+        set_domain_power(bus, false);
+        return true;
+    }
+    return power_write(bus, pll_mhz, divider, step - 1);
+}
+
+CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider)
+{
+    set_domain_power(bus, false);
+    if (!wait_for_domain(bus, 0)) {
+        return CORE1_NO_POWER;
+    }
+    for (uint32_t index = 0; power_write(bus, pll_mhz, divider, index); index++) {
+        bus->delay_ms(bus->context, CORE1_POWER_STEP_MS);
+    }
     return CORE1_OK;
 }
 

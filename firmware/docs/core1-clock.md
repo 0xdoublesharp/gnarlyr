@@ -158,6 +158,36 @@ with up to seven shelves, and at 192 kHz with up to four; later filters that do 
 fit are left out. Core 1 runs at 200 MHz while it designs or ramps, then at the
 lowest of 200, 100 and 50 MHz that keeps the load within 70%.
 
+## Equalizer for WAV and AIFF above 96 kHz
+
+Core 0 decodes WAV and AIFF, which leaves core 1 free. At 176.4 and 192 kHz core 1
+runs the software equalizer for them (`CORE1_PROGRAM_EQ_PIPE`,
+`core1/eq_pipe_main.c`, a third command in the DSD program). Ten filters take
+about 63% of core 1 at 192 kHz, ten shelves about 81%. Core 0 is then about
+as busy as without an equalizer, plus crossfeed or stereo width when they are on.
+
+Both cores run the same `equalizer_run`, so the samples are identical. Core 0
+owns the equalizer state. `EqPipe` (`logic/eq_pipe.c`) copies it to
+`EqPipeControl` before the first block it sends and copies it back when it flushes.
+Core 0 writes converted frames to a 4,096-frame ring at `0x01040000`, core 1
+filters them in place in blocks of up to 512, and core 0 moves finished frames to
+the output ring, where fades and Sound shaping follow. Core 0 only sends frames
+the output ring already has room for, so a flush always completes. It flushes
+before the curve changes, at the end of a file and before it stops or seeks, so
+joins stay gapless and a curve changes the same way as on core 0.
+
+Powering core 1 up takes 65 ms, close to the 73 ms the output ring holds at
+192 kHz. `board_core1_start_eq_pipe` therefore takes one power step per audio
+service, and core 0 equalizes until core 1 is ready. When a FLAC track is
+followed by a WAV track, core 1 stays powered and only changes program. If core 1
+does not start, or finishes nothing for 100 ms, core 0 equalizes the rest of the
+track. When the equalizer is switched off above 96 kHz, core 1 is held in reset
+instead of powered down, because powering it down takes 35 ms.
+
+Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
+card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers
+quickly after a write.
+
 ## Decoder speed-ups
 
 Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and
