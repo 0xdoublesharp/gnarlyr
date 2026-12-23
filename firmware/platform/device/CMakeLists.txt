@@ -237,6 +237,9 @@ set(ECHO_OVERLAY_IMPORTS
     app_usb_battery_changed
     board_audio_set_attenuation
     board_audio_set_stream_service
+    AUDIO_PORT
+    board_core1_start_stream
+    board_core1_stop
     board_audio_stream_buffer
     board_audio_stream_close
     board_audio_stream_consumed

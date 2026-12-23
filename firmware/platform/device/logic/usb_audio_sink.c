@@ -23,6 +23,7 @@ enum {
 void usb_audio_sink_init(UsbAudioSink *sink, uint32_t *ring, uint32_t ring_frames)
 {
     *sink = (UsbAudioSink){.ring = ring,
+                           .input = ring,
                            .ring_frames = ring_frames,
                            .unity = true,
                            .headphones = headphone_audio_defaults()};
@@ -31,6 +32,8 @@ void usb_audio_sink_init(UsbAudioSink *sink, uint32_t *ring, uint32_t ring_frame
 void usb_audio_sink_start(UsbAudioSink *sink, uint32_t rate, uint8_t sample_bytes, bool dop)
 {
     sink->written = 0;
+    sink->first = 0;
+    sink->epoch++;
     sink->cleared = 0;
     sink->rate = rate;
     sink->feedback_rate = (uint32_t)(((uint64_t)rate << 16) / 8000);
@@ -121,6 +124,9 @@ static void realign(UsbAudioSink *sink, uint32_t consumed)
     sink->written = consumed + sink->target;
     clear_range(sink, consumed, sink->written);
     sink->cleared = sink->written;
+    clear_ahead(sink);
+    sink->first = sink->written;
+    sink->epoch++;
     sink->stats.realigned++;
 }
 
@@ -158,7 +164,7 @@ static void write_frames(UsbAudioSink *sink, const uint8_t *bytes, uint32_t fram
             note_peak(sink, 0, left);
             note_peak(sink, 1, right);
         }
-        uint32_t *words = sink->ring + pos * WORDS_PER_FRAME;
+        uint32_t *words = sink->input + pos * WORDS_PER_FRAME;
         words[0] = left;
         words[1] = right;
         if (++pos == sink->ring_frames) {
