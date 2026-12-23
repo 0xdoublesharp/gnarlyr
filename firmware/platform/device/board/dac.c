@@ -493,6 +493,9 @@ CORE_SEAM CORE_COLD bool dac_path_switch_rate(uint32_t sample_rate, const DacEqP
     if (rate == NULL || !dac_up || dac.dop_mode) {
         return false;
     }
+    if (!muted) {
+        dac_path_set_muted(true);
+    }
     register_write(I2S_XFER, 1);
     bool want_eq = BOARD_AUDIO_HAS_HW_EQ && program != NULL && program->enabled;
     bool at_192k = BOARD_AUDIO_HAS_WIDEBAND_192K && rate->dac_byte == DAC_RATE_192K;

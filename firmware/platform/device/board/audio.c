@@ -473,18 +473,15 @@ CORE_COLD static bool prepare_path(uint32_t rate, bool dop)
     }
     bool ready = ensure_path(rate, dop, hardware ? &program : NULL, &reclocked);
     path.prefilling = false;
-    if (!ready) {
-        return false;
-    }
     if (reclocked) {
         path.eq_pending = false;
         if (engine.equalizing && !hardware) {
             (void)board_audio_ensure_clock();
         }
-    } else if (path.eq_pending) {
+    } else if (ready && path.eq_pending) {
         apply_equalizer();
     }
-    return true;
+    return ready;
 }
 
 CORE_COLD bool board_audio_start_output(bool audible)
@@ -1140,7 +1137,8 @@ uint32_t board_audio_plan_rest(bool dark)
         return catch_up_interval_ms();
     }
     bool light = light_stream(rate);
-    bool low = engine.rate_pending || board_audio_running_low();
+    bool switching = engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING;
+    bool low = switching || board_audio_running_low();
     if (low) {
         timing.dark_clock_hold = true;
         (void)board_audio_ensure_clock();
