@@ -1091,15 +1091,22 @@ CORE_COLD void board_audio_after_clock_change(void)
     seek_at_audio_clock(clock_suspend.position_ms, clock_suspend.paused);
 }
 
-CORE_COLD void board_audio_shut_down(void)
+CORE_COLD static void shut_down(bool keep_path)
 {
     if (path.engine_ready) {
         audio_engine_stop(&engine);
     }
     stop_tone();
-    stop_path();
+    if (!keep_path) {
+        stop_path();
+    }
     stop_core1();
     path.stopped_waiting = false;
+}
+
+CORE_COLD void board_audio_shut_down(void)
+{
+    shut_down(false);
 }
 
 bool board_audio_converting(void)
@@ -1271,7 +1278,8 @@ CORE_COLD bool board_audio_stream_open(uint32_t rate, bool dop, void (*service)(
     board_audio_ensure_clock();
     routing.stream_service = service;
     dac_path_set_fade_service(serve_fade);
-    board_audio_shut_down();
+    shut_down(path_up && !transferring && !path.dop && !dop && path.rate != rate &&
+              dac_path_is_muted());
     board_audio_clear_ring();
     bool reclocked = false;
     if (!ensure_path(rate, dop, dop ? NULL : program, &reclocked)) {

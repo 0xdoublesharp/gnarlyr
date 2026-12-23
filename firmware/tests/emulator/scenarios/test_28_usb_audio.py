@@ -36,6 +36,7 @@ OVERVIEW_ROWS_MIN_Y = 40
 MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
+LONGEST_RATE_GAP_MS = 235
 HIGH_GAIN_STEPS = 3
 BATTERY_CHANGED_RAW = 860
 BATTERY_POKE_POINTS = 5
@@ -809,24 +810,28 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(audio.rate, 48000)
+        reclocks = machine.trace("dac_path_switch_rate")
+        stops = machine.trace("dac_path_stop")
         host.format(96000, 4)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 96000,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_96 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_96 + 12000)
         host.direct_rate(192000)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 192000,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_192 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_192 + 24000)
         host.format(44100, 2)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 44100,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_44 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_44 + 6000)
+        self.assertEqual(len(reclocks), 3)
+        self.assertEqual(stops, [])
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
