@@ -31,6 +31,7 @@
 #include "library_store.h"
 #include "mmc.h"
 #include "modules/modules.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -299,6 +300,13 @@ bool font_pack_decode_extra(FontPackExtra *extra, const uint8_t *header, uint32_
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL && entry->decode_extra(extra, header, size);
+}
+
+bool music_walk_start(uint32_t files, bool *unchecked)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    *unchecked = entry == NULL;
+    return entry != NULL && entry->music_walk(files, unchecked);
 }
 
 const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,

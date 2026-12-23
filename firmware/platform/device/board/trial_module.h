@@ -56,6 +56,7 @@ typedef struct TrialBootModuleEntry {
                                  uint32_t capacity);
     bool (*attach_language)(const char *code, const struct LanguageSource *custom);
     bool (*decode_extra)(FontPackExtra *extra, const uint8_t *header, uint32_t size);
+    bool (*music_walk)(uint32_t files, bool *unchecked);
 } TrialBootModuleEntry;
 
 typedef struct TrialInstall {

@@ -23,6 +23,7 @@
 #include "listening_effects.h"
 #include "modules/modules.h"
 #include "music_check.h"
+#include "music_walk.h"
 #include "screens/charge_screen.h"
 #include "wall_time.h"
 
@@ -747,10 +748,7 @@ static void explain_refusals(uint32_t now_ms)
 
 CORE_SEAM CORE_COLD bool walk_music(uint32_t files)
 {
-    const ParametricModuleEntry *module =
-        (const ParametricModuleEntry *)screen_modules_use(&app.screens, SCREEN_MODULE_EQUALIZER);
-    app.music_unchecked = module == NULL;
-    return module != NULL && module->music_walk(files);
+    return music_walk_start(files, &app.music_unchecked);
 }
 
 __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t number)

@@ -21,6 +21,7 @@
 #include "language_source.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "screen_modules.h"
@@ -343,4 +344,5 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       library_rescan_prepare,
                                                       library_rescan_format,
                                                       language_attach,
-                                                      font_pack_decode_extra};
+                                                      font_pack_decode_extra,
+                                                      music_walk_start};

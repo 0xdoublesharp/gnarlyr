@@ -141,6 +141,14 @@ set(ECHO_SCREEN_MODULE_SOURCES_trial
     src/gfx/font_pack_extra.c
     src/app/music_check_boot.c
     src/app/music_check_version.c
+    src/app/music_walk.c
+    src/app/music_walk_start.c
+    src/app/music_record.c
+    src/library/music_fingerprint.c
+    platform/device/board/storage_list.c
+    platform/device/logic/fat_list.c
+    platform/device/logic/exfat_list.c
+    platform/device/logic/fat_utf8.c
     src/library/favorites_decode.c
     src/playback/bookmarks_decode.c
     src/playback/listening_log_open.c
@@ -242,10 +250,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
     platform/device/logic/fat_utf8.c
-    src/app/music_walk.c
-    src/app/music_check_version.c
-    src/app/music_record.c
-    src/library/music_fingerprint.c
     src/settings/sound_shaping.c
     src/app/parametric_store.c
     src/settings/parametric_file.c

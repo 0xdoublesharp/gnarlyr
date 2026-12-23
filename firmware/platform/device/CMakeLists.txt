@@ -835,7 +835,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             language_attach=trial_language_attach
             library_rescan_prepare=trial_library_rescan_prepare
             library_rescan_format=trial_library_rescan_format
-            font_pack_decode_extra=trial_font_pack_decode_extra)
+            font_pack_decode_extra=trial_font_pack_decode_extra
+            music_walk_start=trial_music_walk_start)
     endif()
     if(module STREQUAL "extension")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)

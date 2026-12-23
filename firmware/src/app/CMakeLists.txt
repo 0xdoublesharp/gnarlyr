@@ -111,6 +111,7 @@ add_library(echo_app STATIC
     music_check_change.c
     music_check_version.c
     music_walk.c
+    music_walk_start.c
     music_record.c
     library_store.c
     library_store_open.c
