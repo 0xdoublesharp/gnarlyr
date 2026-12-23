@@ -358,7 +358,7 @@ def check(data, verify_key=None, *, installed=False):
     base, flags, colour_count, count = data[16:20]
     sig_bytes, style_bytes = struct.unpack_from("<HH", data, 492)
     if (magic != b"DSTP" or version != VERSION or header != HEADER_BYTES or total != len(data)
-            or base >= 5 or flags > 3 or colour_count != 20 or count > MAX_ASSETS
+            or base >= len(BASES) or flags > 3 or colour_count != 20 or count > MAX_ASSETS
             or sig_bytes not in (0, SIGNATURE_BYTES) or style_bytes % 4
             or style_bytes > STYLE_MAX_BYTES or any(data[496:512])):
         raise ValueError("invalid header, version, flags, count or reserved bytes")
