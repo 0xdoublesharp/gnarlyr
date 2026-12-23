@@ -862,7 +862,7 @@ STR_SHAPE_RESET = Klankvorming herstellen
 STR_SHAPE_BASE = Bovenop
 STR_SHAPE_NONE = Geen correctie
 STR_SHAPE_LIMIT = Te veel filters. Gebruik minder regelaars.
-STR_SHAPE_BASE_INVALID = Kies eerst een opgeslagen parametrisch slot.
+STR_SHAPE_BASE_INVALID = Kies eerst een opgeslagen PEQ-slot.
 STR_SHAPE_SEPARATOR = ·
 STR_SHAPE_SLOT = Slot {0}
 
@@ -959,8 +959,8 @@ STR_CHARGE_DISABLED = Opladen uit
 
 STR_PLUG_TITLE = Computer gevonden
 STR_PLUG_ASK = Vragen
-STR_PLUG_COMPUTER = Verbinden met computer
-STR_PLUG_CHARGE_PLAY = Opladen & afspelen
+STR_PLUG_COMPUTER = Verbind met pc
+STR_PLUG_CHARGE_PLAY = Laden & afspelen
 STR_PLUG_RUN_USB = Werken op USB-voeding
 STR_PLUG_DAC = USB-audio (DAC)
 STR_PLUG_DAC_SHORT = USB-audio

@@ -11,6 +11,7 @@
 #include "screen_snapshot.h"
 #include "screens/equalizer_compare.h"
 #include "screens/equalizer_plot.h"
+#include "screens/equalizer_screen.h"
 #include "screens/parametric_screen.h"
 #include "sim_glyphs.h"
 #include "test_pack.h"
@@ -299,6 +300,56 @@ static void the_side_that_plays_never_meets_the_preamp_caption(void)
     i18n_detach();
 }
 
+static bool slot_taken(const void *context, int slot)
+{
+    (void)context;
+    (void)slot;
+    return true;
+}
+
+static bool cut_text(const char *text)
+{
+    for (int index = 0; index < text_spy_cut_count(); index++) {
+        if (strcmp(text_spy_cut(index)->text, text) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void check_save_slot(int layout)
+{
+    static EqualizerScreen custom;
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+    default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+    settings = settings_defaults();
+    equalizer_screen_init(&custom, (EqualizerScreenConfig){.settings = &settings,
+                                                           .slot_used = slot_taken,
+                                                           .preview = preview,
+                                                           .compare = &sides,
+                                                           .theme = &theme});
+    custom.screen.enter(&custom, 0);
+    list_view_select(&custom.list, SETTINGS_EQUALIZER_BANDS, 0);
+    Rect all = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, all);
+    text_spy_reset();
+    custom.screen.draw(&custom, &canvas);
+    CHECK(!cut_text(i18n_text(STR_EQ_SAVE_TO_SLOT)));
+    CHECK(!cut_text(custom.text[SETTINGS_EQUALIZER_BANDS]));
+}
+
+static void the_save_slot_and_its_state_are_drawn_whole_in_every_language_and_layout(void)
+{
+    for (unsigned language = 0; language < sizeof LANGUAGES / sizeof LANGUAGES[0]; language++) {
+        use_language(LANGUAGES[language]);
+        for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+            check_save_slot(layout);
+        }
+    }
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -306,6 +357,7 @@ int main(void)
         TEST_CASE(the_widest_filter_value_is_drawn_whole_in_every_language_and_layout),
         TEST_CASE(digits_and_the_side_that_plays_are_drawn_in_every_language_and_layout),
         TEST_CASE(the_side_that_plays_never_meets_the_preamp_caption),
+        TEST_CASE(the_save_slot_and_its_state_are_drawn_whole_in_every_language_and_layout),
     };
     fake_hal_reset();
     sim_glyphs_attach();
