@@ -9,6 +9,7 @@
 #include "device/audio_ogg.h"
 #include "device/audio_source.h"
 #include "device/core1_source_private.h"
+#include "device/wav_source.h"
 #include "overlay.h"
 
 enum {
@@ -36,11 +37,6 @@ static const AudioModuleEntry *entry(void)
     return (const AudioModuleEntry *)(uintptr_t)(AUDIO_DSP_BASE + OVERLAY_HEADER_BYTES);
 }
 
-static const AudioDspEntry *dsp(void)
-{
-    return (const AudioDspEntry *)entry();
-}
-
 CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
 {
     const BoardOverlay overlay = {.image_offset = 0,
@@ -49,6 +45,11 @@ CORE_COLD __attribute__((noinline)) bool board_audio_dsp_load(uint32_t number)
                                   .capacity = AUDIO_DSP_BYTES,
                                   .module = number};
     return board_overlay_load(&overlay);
+}
+
+static const AudioSourceEntry *source_entry(void)
+{
+    return board_audio_dsp_load(AUDIO_SOURCE_NUMBER) ? (const AudioSourceEntry *)entry() : NULL;
 }
 
 CORE_COLD __attribute__((noinline)) const void *board_audio_dsp_borrow(uint32_t number,
@@ -134,7 +135,14 @@ bool core1_ogg_read(void *context, uint32_t offset, void *buffer, uint32_t lengt
     return ogg_stream_read(context, offset, buffer, length);
 }
 
-CORE_SEAM bool aiff_probe(FlacInput input, WavFormat *format)
+CORE_COLD bool wav_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
-    return board_audio_dsp_load(AUDIO_DSP_NUMBER) && dsp()->aiff(input, format);
+    const AudioSourceEntry *module = source_entry();
+    return module != NULL && module->open_wav(context, path, start_ms, track);
+}
+
+CORE_COLD uint32_t audio_sniff(FlacInput input)
+{
+    const AudioSourceEntry *module = source_entry();
+    return module != NULL ? module->sniff(input) : (uint32_t)CORE1_FORMAT_FLAC;
 }

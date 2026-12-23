@@ -796,7 +796,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(module STREQUAL "dsp")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic echo_codec)
         target_compile_definitions(${module_target}_objects PRIVATE
-            aiff_probe=audio_dsp_aiff
             core1_open_m4a=audio_dsp_open_m4a
             m4a_stream_read=audio_dsp_read_m4a
             ECHO_MP4_FLAT_ONLY
@@ -914,6 +913,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             core1_open_flac=audio_source_open_flac
             core1_open_mp3=audio_source_open_mp3
+            wav_open=audio_source_open_wav
+            audio_sniff=audio_source_sniff
         )
     endif()
     if(module STREQUAL "ogg")

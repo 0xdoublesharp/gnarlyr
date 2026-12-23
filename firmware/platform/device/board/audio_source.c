@@ -5,19 +5,13 @@
 
 #include "audio_process.h"
 #include "board.h"
-#include "core/bytes.h"
 #include "core/format.h"
 #include "core/seam.h"
+#include "device/audio_source.h"
 #include "device/dsd_stream.h"
-#include "device/mp3_probe.h"
-#include "device/mp4_demux.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
-
-enum {
-    SNIFF_BYTES = 32
-};
 
 typedef enum SourceKind {
     SOURCE_FLAC = CORE1_PROGRAM_FLAC,
@@ -32,16 +26,15 @@ typedef enum SourceKind {
     SOURCE_WAV,
     SOURCE_UNKNOWN
 } SourceKind;
-_Static_assert((int)CORE1_FORMAT_FLAC == (int)SOURCE_FLAC &&
-                   (int)CORE1_FORMAT_MP3 == (int)SOURCE_MP3 &&
-                   (int)CORE1_FORMAT_M4A == (int)SOURCE_M4A &&
-                   (int)CORE1_FORMAT_VORBIS == (int)SOURCE_VORBIS &&
-                   (int)CORE1_FORMAT_OPUS == (int)SOURCE_OPUS &&
-                   (int)CORE1_FORMAT_DSD == (int)SOURCE_DSD &&
-                   (int)CORE1_FORMAT_APE == (int)SOURCE_APE &&
-                   (int)CORE1_FORMAT_WMA == (int)SOURCE_WMA &&
-                   (int)CORE1_FORMAT_QOA == (int)SOURCE_QOA,
-               "each core 1 source kind names its program and its opener");
+_Static_assert(
+    (int)CORE1_FORMAT_FLAC == (int)SOURCE_FLAC && (int)CORE1_FORMAT_MP3 == (int)SOURCE_MP3 &&
+        (int)CORE1_FORMAT_M4A == (int)SOURCE_M4A &&
+        (int)CORE1_FORMAT_VORBIS == (int)SOURCE_VORBIS &&
+        (int)CORE1_FORMAT_OPUS == (int)SOURCE_OPUS && (int)CORE1_FORMAT_DSD == (int)SOURCE_DSD &&
+        (int)CORE1_FORMAT_APE == (int)SOURCE_APE && (int)CORE1_FORMAT_WMA == (int)SOURCE_WMA &&
+        (int)CORE1_FORMAT_QOA == (int)SOURCE_QOA && (int)AUDIO_SNIFF_WAV == (int)SOURCE_WAV &&
+        (int)AUDIO_SNIFF_UNKNOWN == (int)SOURCE_UNKNOWN,
+    "each core 1 source kind names its program and its opener");
 
 typedef struct AudioSourceState {
     WavSource wav;
@@ -91,106 +84,15 @@ CORE_COLD static void close_preopened(void)
     }
 }
 
-static bool same_bytes(const uint8_t *first, const uint8_t *second)
-{
-    return bytes_le32(first) == bytes_le32(second);
-}
-
-static bool tag_is(const uint8_t *bytes, const char *tag)
-{
-    return same_bytes(bytes, (const uint8_t *)tag);
-}
-
-CORE_COLD static uint32_t prefix_advance(const uint8_t *cur, uint32_t left, uint8_t *steps)
-{
-    uint32_t head = bytes_le32(cur);
-    if (*steps < 8 && left >= 10u && (head & 0xFFFFFFu) == 0x334449u) {
-        uint8_t version = (uint8_t)(head >> 24);
-        bool footer = (cur[5] & 0x10u) != 0;
-        if (version < 2 || version > 4 || cur[4] == 0xFF || (footer && version != 4) ||
-            ((cur[6] | cur[7] | cur[8] | cur[9]) & 0x80u) != 0) {
-            return 0;
-        }
-        uint32_t size =
-            (uint32_t)cur[6] << 21 | (uint32_t)cur[7] << 14 | (uint32_t)cur[8] << 7 | cur[9];
-        return 10u + size + (footer ? 10u : 0u);
-    }
-    if (left >= 32u && head == 0x54455041u && bytes_le32(cur + 4) == 0x58454741u &&
-        bytes_le32(cur + 8) == 2000u && (bytes_le32(cur + 20) & 0x20000000u) != 0) {
-        uint32_t size = bytes_le32(cur + 12);
-        *steps = 8;
-        return size <= left - 32u ? 32u + size : 0;
-    }
-    return 0;
-}
-
-CORE_COLD static SourceKind prefixed_kind(const uint8_t *magic)
-{
-    uint32_t offset = 0;
-    uint8_t head[SNIFF_BYTES];
-    const uint8_t *cur = magic;
-    uint8_t steps = 0;
-    while (steps < 9) {
-        uint32_t left = source.file.size - offset;
-        uint32_t advance = prefix_advance(cur, left, &steps);
-        if (advance == 0 || advance > left) {
-            break;
-        }
-        offset += advance;
-        steps++;
-        left = source.file.size - offset;
-        uint32_t want = left < sizeof head ? left : (uint32_t)sizeof head;
-        if (want < 4u || !read_file(&source.file, offset, head, want)) {
-            return SOURCE_UNKNOWN;
-        }
-        cur = head;
-    }
-    if (offset == 0) {
-        return SOURCE_UNKNOWN;
-    }
-    return steps <= 8 && tag_is(cur, "fLaC") ? SOURCE_FLAC
-           : bytes_le32(cur) == 0x2043414Du  ? SOURCE_APE
-                                             : SOURCE_UNKNOWN;
-}
-
 CORE_COLD static SourceKind kind_of(const char *path)
 {
-    static const struct {
-        uint8_t tag[4];
-        uint8_t kind;
-    } DIRECT[] = {
-        {{'f', 'L', 'a', 'C'}, SOURCE_FLAC}, {{'D', 'S', 'D', ' '}, SOURCE_DSD},
-        {{'F', 'R', 'M', '8'}, SOURCE_DSD},  {{0x30, 0x26, 0xB2, 0x75}, SOURCE_WMA},
-        {{'M', 'A', 'C', ' '}, SOURCE_APE},  {{'q', 'o', 'a', 'f'}, SOURCE_QOA},
-    };
     FlacInput input;
     close_preopened();
     if (!open_file(NULL, path, &input)) {
         return SOURCE_FLAC;
     }
-    uint8_t magic[SNIFF_BYTES];
-    bool read = input.size >= SNIFF_BYTES && read_file(&source.file, 0, magic, sizeof magic);
-    SourceKind prefixed = !read ? SOURCE_FLAC : prefixed_kind(magic);
     source.preopened = true;
-    if (prefixed != SOURCE_UNKNOWN) {
-        return prefixed;
-    }
-    for (uint32_t index = 0; index < sizeof DIRECT / sizeof DIRECT[0]; index++) {
-        if (same_bytes(magic, DIRECT[index].tag)) {
-            return (SourceKind)DIRECT[index].kind;
-        }
-    }
-    if ((tag_is(magic, "RIFF") && tag_is(magic + 8, "WAVE")) ||
-        (tag_is(magic, "FORM") && (tag_is(magic + 8, "AIFF") || tag_is(magic + 8, "AIFC")))) {
-        return SOURCE_WAV;
-    }
-    if (tag_is(magic, "OggS")) {
-        return tag_is(magic + 28, "Opus") ? SOURCE_OPUS : SOURCE_VORBIS;
-    }
-    if (mp4_signature(magic)) {
-        return SOURCE_M4A;
-    }
-    return mp3_signature(magic) ? SOURCE_MP3 : SOURCE_UNKNOWN;
+    return (SourceKind)audio_sniff(input);
 }
 
 static AudioSource chosen_source(void)
