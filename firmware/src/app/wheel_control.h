@@ -5,7 +5,7 @@
 #if BOARD_INPUT_HAS_WHEEL
 enum {
     WHEEL_SETTLE_MS = 120,
-    CENTER_DOUBLE_MS = 250
+    CENTER_DOUBLE_MS = 300
 };
 
 bool wheel_control_event(AppState *state, HalWheelEvent wheel, KeyEvent *event);

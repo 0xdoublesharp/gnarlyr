@@ -439,6 +439,45 @@ static void two_clicks_leave_now_playing_without_pausing(void)
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 }
 
+static void a_nudge_of_the_wheel_never_spoils_a_double_click(void)
+{
+    enum {
+        BEFORE,
+        WHILE_HELD,
+        BETWEEN,
+        AFTER_PRESS,
+        NUDGES
+    };
+    for (int nudge = BEFORE; nudge < NUDGES; nudge++) {
+        play_a_song();
+        int seeks = fake_hal_audio_seek_count();
+        if (nudge == BEFORE) {
+            turn(1);
+        }
+        fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+        wait_ms(30);
+        if (nudge == WHILE_HELD) {
+            turn(1);
+        }
+        fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+        wait_ms(80);
+        if (nudge == BETWEEN) {
+            turn(-1);
+        }
+        fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+        wait_ms(30);
+        if (nudge == AFTER_PRESS) {
+            turn(1);
+        }
+        fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+        wait_ms(40);
+        settle();
+        CHECK(!title_is("Now Playing"));
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+        CHECK_EQUAL(seeks + (nudge == BEFORE), fake_hal_audio_seek_count());
+    }
+}
+
 static void a_click_on_back_or_on_home_acts_at_once(void)
 {
     start_with(NULL);
@@ -500,23 +539,18 @@ static void a_turn_still_scrubs_after_a_long_rest(void)
     CHECK(scrub()->active);
 }
 
-static void holding_center_while_turning_only_scrubs(void)
+static void turning_with_center_held_never_scrubs(void)
 {
     play_a_song();
     int seeks = fake_hal_audio_seek_count();
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
     wait_ms(40);
     turn(1);
-    CHECK(scrub()->active);
-    for (int pass = 0; pass < 40; pass++) {
-        wait_ms(20);
-    }
+    turn(1);
+    CHECK(!scrub()->active);
     fake_hal_queue_transition(KEY_PLAY, false, now_ms);
-    wait_ms(40);
     settle();
-    CHECK(title_is("Now Playing"));
-    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
-    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
 }
 
 static void center_during_a_scrub_jumps_there_without_pausing(void)
@@ -814,11 +848,12 @@ int main(void)
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
         TEST_CASE(two_clicks_go_back_from_the_middle_of_a_list),
         TEST_CASE(two_clicks_leave_now_playing_without_pausing),
+        TEST_CASE(a_nudge_of_the_wheel_never_spoils_a_double_click),
         TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
         TEST_CASE(a_click_then_a_turn_keeps_their_order),
         TEST_CASE(a_turn_on_now_playing_scrubs_at_once),
         TEST_CASE(a_turn_still_scrubs_after_a_long_rest),
-        TEST_CASE(holding_center_while_turning_only_scrubs),
+        TEST_CASE(turning_with_center_held_never_scrubs),
         TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
         TEST_CASE(a_side_hold_skips_once_on_now_playing),
         TEST_CASE(a_side_hold_names_the_skip),

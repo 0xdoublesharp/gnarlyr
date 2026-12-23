@@ -106,6 +106,25 @@ static bool playing_shown(void)
     return app.display_on && app_top_screen() == &app.screens.now_playing.screen;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+typedef enum CenterTap {
+    TAP_NONE,
+    TAP_SETTLED,
+    TAP_WAITING,
+    TAP_JUMPED
+} CenterTap;
+
+typedef struct WheelInput {
+    KeyEvent pending;
+    uint8_t remaining;
+    bool origin;
+    uint8_t tap;
+    uint32_t tapped_ms;
+} WheelInput;
+
+static WheelInput wheel_input;
+#endif
+
 static bool follow_turned_scrub(uint32_t now_ms)
 {
     NowPlayingScrub *scrub = &app.screens.now_playing.scrub;
@@ -129,6 +148,8 @@ static bool scrub_swallows(Key key, bool pressed, uint32_t time_ms)
         if (pressed && key == KEY_PLAY) {
             commit_turn();
             app.scrub_swallow = true;
+            wheel_input.tap = TAP_JUMPED;
+            wheel_input.tapped_ms = time_ms;
         }
         return app.scrub_swallow && pressed && key != KEY_POWER;
     }
@@ -366,16 +387,6 @@ static void take_transition(HalKeyTransition transition, bool scripted)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-typedef struct WheelInput {
-    KeyEvent pending;
-    uint8_t remaining;
-    bool origin;
-    bool tapped;
-    bool settled;
-    uint32_t tapped_ms;
-} WheelInput;
-
-static WheelInput wheel_input;
 static void drain_wheel(void);
 #endif
 
@@ -626,15 +637,13 @@ static bool take_tap(KeyEvent *event, uint32_t now_ms)
     if (event->key != KEY_PLAY || event->chord != KEY_CHORD_NONE) {
         return false;
     }
-    bool second = wheel_input.tapped;
-    bool settled = wheel_input.settled;
-    wheel_input.tapped = false;
-    wheel_input.settled = false;
-    if (event->gesture != KEY_GESTURE_PRESS || settled || !tap_waits()) {
+    uint8_t tap = wheel_input.tap;
+    wheel_input.tap = TAP_NONE;
+    if (event->gesture != KEY_GESTURE_PRESS || tap == TAP_SETTLED || !tap_waits()) {
         return false;
     }
-    if (!second) {
-        wheel_input.tapped = true;
+    if (tap == TAP_NONE) {
+        wheel_input.tap = TAP_WAITING;
         wheel_input.tapped_ms = now_ms;
         return true;
     }
@@ -651,14 +660,19 @@ static bool take_tap(KeyEvent *event, uint32_t now_ms)
 static bool tap_settles(void)
 {
     const KeyTracker *keys = &app.keys;
-    if (!wheel_input.tapped) {
+    uint8_t tap = wheel_input.tap;
+    if (tap < TAP_WAITING) {
         return false;
     }
-    if (keys->queue_length > 0) {
-        return keys->queue[keys->queue_start].key != KEY_PLAY;
+    bool over = keys->queue_length > 0
+                    ? keys->queue[keys->queue_start].key != KEY_PLAY
+                    : !keys->states[KEY_PLAY].held &&
+                          deadline_elapsed(hal_clock_milliseconds(), wheel_input.tapped_ms,
+                                           CENTER_DOUBLE_MS);
+    if (over) {
+        wheel_input.tap = tap == TAP_WAITING ? TAP_SETTLED : TAP_NONE;
     }
-    return !keys->states[KEY_PLAY].held &&
-           deadline_elapsed(hal_clock_milliseconds(), wheel_input.tapped_ms, CENTER_DOUBLE_MS);
+    return over && tap == TAP_WAITING;
 }
 
 CORE_COLD static void drain_wheel(void)
@@ -669,24 +683,16 @@ CORE_COLD static void drain_wheel(void)
     hal_input_drop_wheel();
 }
 
-static void prepare_turn(HalWheelEvent *wheel)
-{
-    Screen *screen = &app.screens.now_playing.screen;
-    uint8_t action = wheel_button(WHEEL_BUTTON_TURN);
-    bool scrubs = action == BUTTON_CHORD_DEFAULT || action == BUTTON_CHORD_SEEK;
-    if (scrubs && wheel->held == 1u << KEY_PLAY && playing_shown() && !app.lock.locked &&
-        !app.lock.combo) {
-        key_tracker_cancel(&app.keys, KEY_PLAY);
-        wheel->held = 0;
-    }
-    screen->wheel_pages = action == BUTTON_CHORD_SKIP;
-    screen->fast_list = scrubs;
-}
-
 CORE_COLD void app_take_wheel(HalWheelEvent wheel)
 {
     KeyEvent event;
-    prepare_turn(&wheel);
+    Screen *screen = &app.screens.now_playing.screen;
+    uint8_t action = wheel_button(WHEEL_BUTTON_TURN);
+    if (playing_shown() && (wheel_input.tap >= TAP_WAITING || app.keys.states[KEY_PLAY].held)) {
+        return;
+    }
+    screen->wheel_pages = action == BUTTON_CHORD_SKIP;
+    screen->fast_list = action == BUTTON_CHORD_DEFAULT || action == BUTTON_CHORD_SEEK;
     if (wheel_control_event(&app, wheel, &event)) {
         key_tracker_push_wheel(&app.keys, event);
     }
@@ -704,7 +710,6 @@ bool app_next_input_event(KeyEvent *event)
     }
     wheel_input.origin = false;
     if (tap_settles()) {
-        wheel_input.settled = true;
         *event = (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS};
         return true;
     }
