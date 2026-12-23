@@ -610,6 +610,10 @@ static void the_stream_description_follows_the_audio_into_the_next_track(void)
     CHECK_EQUAL(18719u, audio_engine_status(&engine).track.audio_bytes);
 }
 
+enum {
+    LEAD_96K = 96000 / 64
+};
+
 static void a_next_track_at_another_rate_waits_for_the_ring_to_drain(void)
 {
     start_engine();
@@ -623,8 +627,12 @@ static void a_next_track_at_another_rate_waits_for_the_ring_to_drain(void)
     CHECK_EQUAL(96000u, rate);
     audio_engine_restart(&engine);
     pump_until_full(0);
-    CHECK(ring_holds("lpc_24_96k_stereo", 0, 0, 5000, 24));
+    CHECK(frame_is(LEAD_96K - 1, 0, 0, 24));
+    CHECK(ring_holds("lpc_24_96k_stereo", 0, LEAD_96K, 5000, 24));
     CHECK_EQUAL(4u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).position_ms);
+    audio_engine_observe(&engine, LEAD_96K + 960);
+    CHECK_EQUAL(10u, audio_engine_status(&engine).position_ms);
     CHECK_EQUAL(96000u, audio_engine_rate(&engine));
 }
 
@@ -1759,8 +1767,8 @@ static void live_normalization_targets_the_decoder_while_a_new_output_clock_wait
     Fixture pcm = load("lpc_24_96k_stereo", "pcm");
     for (uint32_t sample = 0; sample < 200; sample++) {
         uint32_t expected = gained_word(word_of(expected_at(&pcm, sample), 24), 16384);
-        CHECK_EQUAL(expected, ring[sample]);
-        if (expected != ring[sample]) {
+        CHECK_EQUAL(expected, ring[2 * LEAD_96K + sample]);
+        if (expected != ring[2 * LEAD_96K + sample]) {
             break;
         }
     }

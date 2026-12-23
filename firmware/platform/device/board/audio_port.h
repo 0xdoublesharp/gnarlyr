@@ -22,6 +22,7 @@ typedef struct AudioPathState {
     bool stopped_waiting;
     bool engine_ready;
     bool tone_active;
+    bool prefilling;
 } AudioPathState;
 
 typedef struct AudioPort {

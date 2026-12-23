@@ -356,7 +356,7 @@ static void a_rate_restart_clears_the_stretch_buffer_before_native_playback(void
     CHECK(memcmp(&ring[STRETCH_WORDS], silence, sizeof ring - STRETCH_WORDS * sizeof ring[0]) != 0);
     audio_engine_restart(&engine);
     CHECK_EQUAL(RING_WORDS, engine.config.ring_words);
-    CHECK_EQUAL(0, engine.produced);
+    CHECK_EQUAL(96000 / 64, engine.produced);
     CHECK(memcmp(ring, silence, sizeof ring) == 0);
 }
 

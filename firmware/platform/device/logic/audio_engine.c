@@ -23,6 +23,8 @@ enum {
     COASTING_CONVERSION_RATE = 32000,
     COASTING_PROCESSING_RATE = 48000,
     UNITY_SPEED = 100,
+    RESTART_LEAD_DIVISOR = 64,
+    LONGEST_LEAD = 65535,
     MILLISECONDS_PER_SPEED_PERCENT = MILLISECONDS_PER_SECOND / UNITY_SPEED
 };
 
@@ -272,6 +274,14 @@ static CORE_COLD void start_stretch(AudioEngine *engine)
     engine->config.ring_words = engine->stretching ? words : capacity;
 }
 
+static __attribute__((noinline)) CORE_COLD void begin_output(AudioEngine *engine, const char *path,
+                                                             uint32_t token, uint32_t start_ms)
+{
+    start_stretch(engine);
+    design_equalizer(engine, true);
+    push_segment(engine, path, token, engine->produced, start_ms);
+}
+
 static CORE_COLD bool begin_track(AudioEngine *engine, const AudioEngineTrack *track,
                                   uint32_t start_ms)
 {
@@ -293,9 +303,7 @@ static CORE_COLD bool begin_track(AudioEngine *engine, const AudioEngineTrack *t
     }
     audio_resample_start(&engine->resample, engine->decode_rate);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
-    start_stretch(engine);
-    design_equalizer(engine, true);
-    push_segment(engine, track->path, track->token, 0, start_ms);
+    begin_output(engine, track->path, track->token, start_ms);
     engine->state = AUDIO_ENGINE_PLAYING;
     return true;
 }
@@ -367,16 +375,8 @@ CORE_COLD bool audio_engine_seek(AudioEngine *engine, uint32_t position_ms)
         engine->segments[0] = playing;
         return false;
     }
-    if (engine->repeat_state != 0 && playing.track.dop != engine->output_dop) {
-        bool dop = engine->output_dop;
-        sample = dop ? sample * 2 : sample / 2;
-        engine->repeat_a = dop ? engine->repeat_a * 2 : engine->repeat_a / 2;
-        engine->repeat_b = dop ? engine->repeat_b * 2 : (engine->repeat_b + 1) / 2;
-    }
-    if (engine->repeat_state == 2) {
-        engine->skip_frames = sample;
-        engine->decode_limit = engine->repeat_b;
-        engine->segments[0].base_sample = sample;
+    if (engine->repeat_state != 0) {
+        audio_engine_keep_repeat(engine, playing.track.dop, sample);
     }
     if (state == AUDIO_ENGINE_PAUSED) {
         engine->state = AUDIO_ENGINE_PAUSED;
@@ -962,9 +962,8 @@ CORE_COLD void audio_engine_restart(AudioEngine *engine)
     engine->output_dop = engine->decode_track.dop;
     reset_positions(engine);
     engine->output_rate = audio_resample_rate(engine->decode_rate);
-    start_stretch(engine);
-    design_equalizer(engine, true);
-    push_segment(engine, engine->next_path, engine->next_token, 0, engine->next_start_ms);
+    engine->produced = engine->output_rate / RESTART_LEAD_DIVISOR;
+    begin_output(engine, engine->next_path, engine->next_token, engine->next_start_ms);
 }
 
 bool audio_engine_needs_full_clock(const AudioEngine *engine)
@@ -1017,7 +1016,8 @@ AudioEngineStatus audio_engine_status(const AudioEngine *engine)
         }
         consumed = engine->pregap_start;
     }
-    uint32_t frames = consumed - segment->start + segment->skipped;
+    uint32_t heard = consumed - segment->start;
+    uint32_t frames = (heard > UINT32_MAX - LONGEST_LEAD ? 0 : heard) + segment->skipped;
     uint64_t input = (uint64_t)frames * segment->speed;
     uint32_t rate = segment->track.stream.sample_rate;
     uint32_t sample = segment->base_sample;

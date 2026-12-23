@@ -18,6 +18,8 @@ OUTPUT_STARTS = 6
 PLAYED_FRAMES = 176000
 OPENING_FRAMES = 2048
 MP3_PEAK = 3000
+LEAD_DIVISOR = 64
+LONGEST_RATE_GAP_MS = 240
 
 
 def wav_pcm(rate, channels):
@@ -105,10 +107,12 @@ class PlayedOutput:
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def assert_opening(self, played, expected):
+    def assert_opening(self, played, expected, rate=0):
         self.assertEqual(OPENING_FRAMES, len(played))
         got = [(left >> 8, right >> 8) for left, right in played]
-        self.assertEqual(list(expected[:OPENING_FRAMES]), got)
+        lead = rate // LEAD_DIVISOR
+        self.assertEqual([(0, 0)] * lead, got[:lead])
+        self.assertEqual(list(expected[:OPENING_FRAMES - lead]), got[lead:])
 
     def test_each_format_starts_with_its_own_first_samples_and_ends_in_silence(self):
         from player_emulator.core1_bridge import (CORE1_M4A, CORE1_MP3, CORE1_VORBIS,
@@ -152,14 +156,46 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(output.played, PLAYED_FRAMES)
         aiff = [(value << 8, -value << 8) for value in PATTERN] * (OPENING_FRAMES // len(PATTERN))
         self.assert_opening(output.openings[0], aiff)
-        self.assert_opening(output.openings[3], aiff)
+        self.assert_opening(output.openings[3], aiff, 44100)
         speech = [value << 8 for value in wav_pcm(8000, 1)]
         self.assert_opening(output.openings[1],
-                            self.converted_reference((speech, speech), 4, OPENING_FRAMES))
+                            self.converted_reference((speech, speech), 4, OPENING_FRAMES), 32000)
         mp3 = output.openings[2]
         self.assertEqual(OPENING_FRAMES, len(mp3))
         self.assertLessEqual(max(abs(value) >> 16 for pair in mp3 for value in pair), MP3_PEAK)
         self.assertGreater(max(abs(value) >> 16 for pair in mp3 for value in pair), MP3_PEAK // 2)
+        self.assert_healthy(rig.session)
+
+    def test_a_rate_change_is_silent_only_while_the_dac_switches(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        volume = Fat32Volume()
+        volume.add_file("01 WAV 44k.wav", wav_file(44100, 2))
+        volume.add_file("02 WAV 48k.wav", wav_file(48000, 2))
+        output = PlayedOutput()
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        output.attach(rig)
+        starts = []
+        rig.audio.real_dmac.observer = (
+            lambda stamp, event: starts.append(stamp) if event == "start" else None)
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(1500)
+        self.assertEqual(2, len(starts))
+        first_end = starts[0] + LOUD_TENTHS * 100000
+        second_start = starts[1] + 1000000 // LEAD_DIVISOR
+        gap_ms = (second_start - first_end) / 1000
+        print("\n[rate change] %.1f ms between the last and the first sample" % gap_ms)
+        self.assertLess(gap_ms, LONGEST_RATE_GAP_MS)
+        opening = [(value << 8, -value << 8) for value in PATTERN] * (OPENING_FRAMES // len(PATTERN))
+        self.assert_opening(output.openings[1], opening, 48000)
+        levels = [(stamp, value) for stamp, address, register, value in rig.audio.dac_bus.writes
+                  if register == 0x090002]
+        before = [value for stamp, value in levels if stamp < second_start]
+        self.assertLess(before[-1], 255)
+        self.assertEqual([], [stamp for stamp, value in levels
+                              if second_start <= stamp < second_start + 100000])
         self.assert_healthy(rig.session)
 
 

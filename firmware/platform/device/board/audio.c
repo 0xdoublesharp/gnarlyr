@@ -298,7 +298,7 @@ static void serve_fade(void)
 {
     if (routing.stream_service != NULL) {
         routing.stream_service();
-    } else if (path.engine_ready && transferring && !path.tone_active) {
+    } else if (path.engine_ready && (transferring || path.prefilling) && !path.tone_active) {
         pump();
     }
 }
@@ -462,18 +462,21 @@ CORE_COLD static bool start_transfer(uint32_t words, bool audible)
     return true;
 }
 
-CORE_COLD bool board_audio_start_output(bool audible)
+CORE_COLD static bool prepare_path(uint32_t rate, bool dop)
 {
-    uint32_t rate = engine.output_rate;
-    bool dop = engine.output_dop;
     DacEqProgram program;
     bool hardware = encode_hardware_eq(rate, dop, &program);
     bool reclocked = false;
-    if (!ensure_path(rate, dop, hardware ? &program : NULL, &reclocked)) {
+    path.prefilling = path_up && path.rate != rate;
+    if (path.prefilling) {
+        engine.hw_equalizing = hardware;
+    }
+    bool ready = ensure_path(rate, dop, hardware ? &program : NULL, &reclocked);
+    path.prefilling = false;
+    if (!ready) {
         return false;
     }
     if (reclocked) {
-        engine.hw_equalizing = hardware;
         path.eq_pending = false;
         if (engine.equalizing && !hardware) {
             (void)board_audio_ensure_clock();
@@ -481,10 +484,19 @@ CORE_COLD bool board_audio_start_output(bool audible)
     } else if (path.eq_pending) {
         apply_equalizer();
     }
+    return true;
+}
+
+CORE_COLD bool board_audio_start_output(bool audible)
+{
+    uint32_t rate = engine.output_rate;
+    path.consumed = 0;
+    if (!prepare_path(rate, engine.output_dop)) {
+        return false;
+    }
     uint32_t started_ms = hal_clock_milliseconds();
     uint32_t prefill = rate / PREFILL_DIVISOR;
     prefill = prefill < RING_FRAMES * 3 / 4 ? prefill : RING_FRAMES * 3 / 4;
-    path.consumed = 0;
     while (engine.produced < prefill && !engine.rate_pending &&
            hal_clock_milliseconds() - started_ms < PREFILL_TIMEOUT_MS) {
         pump();
@@ -851,9 +863,11 @@ CORE_COLD static void change_rate(void)
         return;
     }
     bool paused = engine.state == AUDIO_ENGINE_PAUSED;
+    dac_path_skip_fade(true);
     quiet_transfer(true);
     audio_engine_restart(&engine);
     restart_output(true, paused);
+    dac_path_skip_fade(false);
 }
 
 CORE_COLD static void recheck_dop(void)
@@ -1126,7 +1140,7 @@ uint32_t board_audio_plan_rest(bool dark)
         return catch_up_interval_ms();
     }
     bool light = light_stream(rate);
-    bool low = board_audio_running_low();
+    bool low = engine.rate_pending || board_audio_running_low();
     if (low) {
         timing.dark_clock_hold = true;
         (void)board_audio_ensure_clock();

@@ -94,6 +94,7 @@ typedef struct DacControlState {
     bool volume_known;
     bool output_blocked;
     bool transfer_settling;
+    bool fade_skipped;
     bool wideband_rate;
     bool wideband;
     bool dop_mode;
@@ -492,7 +493,6 @@ CORE_SEAM CORE_COLD bool dac_path_switch_rate(uint32_t sample_rate, const DacEqP
     if (rate == NULL || !dac_up || dac.dop_mode) {
         return false;
     }
-    dac_path_set_muted(true);
     register_write(I2S_XFER, 1);
     bool want_eq = BOARD_AUDIO_HAS_HW_EQ && program != NULL && program->enabled;
     bool at_192k = BOARD_AUDIO_HAS_WIDEBAND_192K && rate->dac_byte == DAC_RATE_192K;
@@ -544,13 +544,20 @@ CORE_COLD static bool apply_analog(DacAnalog next)
     return applied;
 }
 
+void dac_path_skip_fade(bool skip)
+{
+    dac.fade_skipped = skip;
+}
+
 CORE_COLD void dac_path_set_muted(bool mute)
 {
     muted = mute || dac.eq_result == DAC_EQ_FAILED;
     dac.output_blocked = false;
     if (mute) {
         dac.transfer_settling = false;
-        fade_to(DAC_VOLUME_MUTED);
+        if (!dac.fade_skipped) {
+            fade_to(DAC_VOLUME_MUTED);
+        }
         wait_serving(MUTE_SETTLE_US);
         dac_set_muted(&BUS, true, DAC_VOLUME_MUTED);
         return;
@@ -566,6 +573,7 @@ CORE_COLD void dac_path_set_muted(bool mute)
     uint8_t target = current_volume();
     uint8_t start = target < DAC_VOLUME_MUTED - FADE_IN_FLOOR ? (uint8_t)(target + FADE_IN_FLOOR)
                                                               : DAC_VOLUME_MUTED;
+    start = dac.fade_skipped ? target : start;
     chip_volume.left = dac_balance_volume(start, dac.balance_left);
     chip_volume.right = dac_balance_volume(start, dac.balance_right);
     if (chip_volume.left == chip_volume.right) {

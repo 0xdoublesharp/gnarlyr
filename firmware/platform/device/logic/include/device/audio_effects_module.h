@@ -24,6 +24,7 @@ typedef struct AudioEffectsEntry {
     void (*effects_design)(AudioEffects *effects, uint32_t rate);
     uint32_t (*effects_run)(AudioEffects *effects, const AudioEffectsBlock *block);
     void (*settle)(struct AudioEngine *engine, uint32_t previous);
+    void (*keep_repeat)(struct AudioEngine *engine, bool was_dop, uint32_t sample);
     bool (*encode_eq)(const Equalizer *equalizer, uint32_t rate, DacEqProgram *program);
 #ifdef ECHO_DEBUG_LOOP
     const void *debug;

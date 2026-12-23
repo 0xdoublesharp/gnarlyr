@@ -339,6 +339,9 @@ static void play_out(Playback *playback)
     end = end < limit ? end : limit;
     uint32_t frames = audio_engine_ring_frames(&engine);
     for (; playback->consumed != end && result->count < GAPLESS_MAX_FRAMES; playback->consumed++) {
+        if ((int32_t)(playback->consumed - engine.segments[0].start) < 0) {
+            continue;
+        }
         const uint32_t *words = &ring[2 * (playback->consumed % frames)];
         bool ready = (int32_t)(engine.produced - playback->consumed) > 0;
         result->frames[result->count][0] = ready ? (int32_t)words[0] >> 8 : 0;
@@ -356,7 +359,7 @@ static void change_rate(Playback *playback)
     }
     audio_engine_restart(&engine);
     playback->result->reclocks++;
-    playback->origin = playback->result->count;
+    playback->origin = playback->result->count - engine.segments[0].start;
     playback->consumed = 0;
 }
 

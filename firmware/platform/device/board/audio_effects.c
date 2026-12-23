@@ -66,6 +66,13 @@ void audio_engine_settle(AudioEngine *engine, uint32_t previous)
     }
 }
 
+CORE_COLD void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample)
+{
+    if (ready) {
+        entry()->keep_repeat(engine, was_dop, sample);
+    }
+}
+
 void audio_fade_out(AudioFadeBlock block, AudioFadeRamp *ramp, int64_t remaining)
 {
     if (ready) {
