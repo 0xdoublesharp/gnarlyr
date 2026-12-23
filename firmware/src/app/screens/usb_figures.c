@@ -8,6 +8,7 @@ enum {
     FIGURE_ROWS = 4,
     FIGURE_SHARE = 16,
     FIGURE_PIXELS = 128,
+    FIGURE_STRETCH = 32,
     FIGURE_OPAQUE = FIGURE_ROWS * FIGURE_SHARE,
     FIGURE_ALPHA = 15,
     FIGURE_FINE = 32
@@ -64,7 +65,7 @@ static void fill(Canvas *canvas, const int16_t *cover, Point at, Color ink)
 {
     int total = 0;
     for (int pixel = 0; pixel < FIGURE_PIXELS; pixel++) {
-        if (pixel == FIGURE_PIXELS / 2) {
+        if (pixel % FIGURE_STRETCH == 0) {
             audio_visual_service();
         }
         total += cover[pixel];
