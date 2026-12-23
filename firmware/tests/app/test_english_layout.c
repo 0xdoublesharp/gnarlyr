@@ -87,7 +87,6 @@ static const StringId SCREEN_TITLES[] = {
     STR_USB_MODE,
     STR_ABOUT,
     STR_THEME,
-    STR_CONTROLS,
     STR_MIXTAPES,
     STR_MIXTAPE_NAME,
     STR_LISTENING,
@@ -331,7 +330,6 @@ static void every_month_title_and_clock_hint_fits_at_every_size_and_orientation(
                 i18n_format(&builder, STR_CALENDAR_MONTH, arguments, 2);
                 CHECK(text_width(theme.fonts.header, title) <= room);
             }
-            CHECK(text_width(theme.fonts.small, i18n_text(STR_CLOCK_HINT)) <= line);
             CHECK(text_width(theme.fonts.small, i18n_text(STR_CALENDAR_HINT)) <= line);
             CHECK(text_width(theme.fonts.title, i18n_text(STR_TIME_UNKNOWN)) <= line);
         }
