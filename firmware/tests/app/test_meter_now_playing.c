@@ -523,12 +523,12 @@ static void hidden_and_early_ticks_never_sample_or_send(void)
 static void a_visual_frame_waits_while_the_audio_buffer_is_short_but_never_freezes(void)
 {
     static const NowPlayingStyle STYLES[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
-                                             NOW_PLAYING_SCOPE};
+                                             NOW_PLAYING_SCOPE, NOW_PLAYING_STEREO_WAVE};
     AudioVisualBuffer full = {samples, 512, 480, 512, 44100};
     AudioVisualBuffer half = {samples, 512, 480, 256, 44100};
     AudioVisualBuffer low = {samples, 512, 480, 255, 44100};
     FrameDiff diff = {0};
-    for (int index = 0; index < 3; index++) {
+    for (size_t index = 0; index < sizeof STYLES / sizeof STYLES[0]; index++) {
         start(ORIENTATION_PORTRAIT, TEXT_SIZE_LARGE, APPEARANCE_NEON_NOIR, STYLES[index]);
         fake_hal_set_visual_buffer(low);
         screen.now_ms = 1000;

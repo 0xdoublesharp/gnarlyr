@@ -30,7 +30,7 @@ from player_image_harness import (
 )
 from test_22_meter_styles import MovingFlac
 
-COVER, CASSETTE, VU, SPECTRUM, EDGE_TO_EDGE, SCOPE = 0, 1, 2, 3, 4, 5
+COVER, CASSETTE, VU, SPECTRUM, EDGE_TO_EDGE, SCOPE, STEREO_WAVE = range(7)
 QUICK_SETTINGS_EQUALIZER_ROW = 5
 QUICK_SETTINGS_HEADPHONES_ROW = 6
 SETTINGS_EQUALIZER_FIELD = 18
@@ -277,6 +277,7 @@ class PlayerImageTest(PlayerImageHarness):
             (VU, 3, stage_overlay),
             (SPECTRUM, 1, stage_overlay),
             (SCOPE, 1, stage_overlay),
+            (STEREO_WAVE, 1, stage_overlay),
             (EDGE_TO_EDGE, 2, playing_overlay),
             (CASSETTE, 1, tape_overlay),
         ):
@@ -286,8 +287,8 @@ class PlayerImageTest(PlayerImageHarness):
         loads = watch.loads()[first:]
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
                          [(equalizer, True), (stage, True), (equalizer, True), (stage, True),
-                          (equalizer, True), (stage, True), (equalizer, True), (playing, True),
-                          (equalizer, True), (tape, True)])
+                          (equalizer, True), (stage, True), (equalizer, True), (stage, True),
+                          (equalizer, True), (playing, True), (equalizer, True), (tape, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         self.assertLessEqual(max(latencies.values()), MODULE_LOAD_LIMIT_MS)
         self.assertEqual([], rig.audio.underruns(audible))

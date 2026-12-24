@@ -16,11 +16,11 @@ static void attach(NowPlayingScreen *now_playing)
         now_playing->config.cassette_draw = discman_now_playing_draw;
         now_playing->config.cassette_animate = discman_now_playing_animate;
     } else {
-        bool meter =
-            style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || style == NOW_PLAYING_SCOPE;
-        now_playing->config.cassette_draw = style == NOW_PLAYING_SCOPE ? scope_now_playing_draw
-                                            : meter                    ? meter_now_playing_draw
-                                                                       : NULL;
+        bool scope = settings_now_playing_uses_scope(style);
+        bool meter = style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || scope;
+        now_playing->config.cassette_draw = scope   ? scope_now_playing_draw
+                                            : meter ? meter_now_playing_draw
+                                                    : NULL;
         now_playing->config.cassette_animate = meter ? meter_now_playing_animate : NULL;
     }
     now_playing_screen_attach(now_playing);

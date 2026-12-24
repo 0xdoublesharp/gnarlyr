@@ -157,7 +157,7 @@ SETTINGS_LABELS = {
     "playback_speed": (
         "0.5×", "0.75×", "Normal (1×)", "1.25×", "1.5×", "1.75×", "2×", "2.5×", "3×",
     ),
-    "now_playing_style": ("Cover", "Cassette", "VU meters", "Spectrum", "Cover (Full)", "Audio Scope"),
+    "now_playing_style": ("Cover", "Cassette", "VU meters", "Spectrum", "Cover (Full)", "Audio Scope", "Stereo Wave"),
     "orientation": ("Landscape", "Portrait", "Portrait, flipped", "Landscape, flipped"),
     "text_size": ("Small", "Medium", "Large"),
 }

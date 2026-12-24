@@ -310,7 +310,7 @@ static void step(NowPlayingScreen *screen, const AudioVisualBuffer *buffer, uint
     state->active = true;
     state->repaint = false;
     state->frame = screen->now_ms / interval;
-    if (state->style == NOW_PLAYING_SCOPE) {
+    if (settings_now_playing_uses_scope(state->style)) {
         scope_now_playing_step(screen, buffer, repaint);
     } else {
         step_meter(screen, buffer, elapsed, repaint);
@@ -341,7 +341,7 @@ static bool due(const MeterState *state, const NowPlayingScreen *screen, NowPlay
                 uint32_t *interval)
 {
     const ThemeVisualStyle *visual = screen->config.theme->visual_style;
-    bool scope = style == NOW_PLAYING_SCOPE;
+    bool scope = settings_now_playing_uses_scope(style);
     *interval = visual != NULL && !scope ? visual->wait_frame_ms : 0;
     if (*interval != 0) {
         return !state->active || screen->now_ms - state->updated_ms >= *interval;
@@ -354,7 +354,8 @@ CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *di
 {
     MeterState *state = &playing_work_styles()->meter;
     NowPlayingStyle style = settings_now_playing_style(screen->config.settings);
-    bool still = style == NOW_PLAYING_SCOPE ? scope_now_playing_settled() : settled(state);
+    bool still =
+        settings_now_playing_uses_scope(style) ? scope_now_playing_settled() : settled(state);
     bool moving = screen->status.state == PLAYER_PLAYING || !still;
     bool active = visible && screen->status.has_track && moving &&
                   !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,

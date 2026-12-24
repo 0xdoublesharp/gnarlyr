@@ -8740,7 +8740,7 @@ static void check_now_playing_shows(const StyleSwitches *switches)
 
 static int style_menu_index(NowPlayingStyle style)
 {
-    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5};
+    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5, 6};
     return ROWS[style];
 }
 

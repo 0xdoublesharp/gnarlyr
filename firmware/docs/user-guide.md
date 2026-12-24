@@ -116,6 +116,12 @@ Use **Music → Search** to find songs by metadata or path, and combine sorting,
 - **Never Played:** Unplayed tracks, newest additions first, then album order.
 - **Old Favorites:** Tracks from Favorite Tracks and favorite albums not played in your last 500 plays (longest unplayed first, then never-played favorites).
 
+### Radio
+
+Choose **Music → Smart Lists → Radio** to see which songs are on now. The Artist and Genre stations follow a daily pick from your library. Favorites draws from your favorite tracks and albums. Most Played draws from your listening history. Select a station to join the song in progress. Select it again later to catch up.
+
+Set the clock first in **Settings → Display & text → Date & time**. Radio uses music already on the player and needs no network connection. Each station holds up to 100 songs. Repeat settings control what happens at the end of playback.
+
 ## Audiobook chapters
 
 `.m4b` files appear under **Audiobooks** regardless of folder, while `Audiobooks`/`Audiobook` folders preserve your author and title hierarchy.
@@ -308,9 +314,10 @@ Pick a style in **Settings → Display & text → Player style** or **Quick Sett
 - **Cassette:** On ECHO and ECHO MINI the screen becomes a tape: a paper label with the title and artist, two wound reels turning behind a window, and the time below. The tape follows your music: Type I for lossy files such as MP3, Type II for lossless up to 16-bit/48 kHz, and Type IV for higher resolutions and DSD. The label shows side **A** in the first half of an album and side **B** in the second. The album cover sits in the corner of the label, and in the Sleeve theme the label, stripes and progress take the cover's colors. A theme pack gives them its own colors, or brings its own cassette. The reels stop when you pause. DAP Neo shows an open reel-to-reel deck. When you play an album in order, the tape winds from the left reel to the right over the whole album. With shuffle, playlists, folders and other queues, or when a track length is unknown, it winds over each song.
 - **VU meters:** Split left/right sun meter (`0`, `−6`, `−12`, `−24 dB` ticks with peak flash) over a bass-reactive grid floor.
 - **Spectrum:** 16-band accent spectrum with peak caps reflected in the horizon grid.
-- **Audio Scope** shows separate waveforms in the **Instrument** theme, with the left channel above the right. Other themes draw the left channel against the right channel from just under a millisecond earlier, so even mono music opens into loops. The trace fills the screen, quiet passages shrink toward the center, and slow parts of the beam glow brighter than fast ones. The last few frames fade behind it. Classic themes glow green, Neon Noir and Sunset glow in their accent, and theme packs glow in theirs. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode, the [**Audio Scope** look](#using-the-player-as-a-usb-dac) draws the same loops.
+- **Audio Scope** plots the left channel against the right channel from just under a millisecond earlier, so even mono music opens into loops. The trace fills the screen, quiet passages shrink toward the center, and slow parts of the beam glow brighter than fast ones. The last few frames fade behind it. Classic themes glow green, Neon Noir and Sunset glow in their accent, and theme packs glow in theirs. Over Bluetooth the trace runs slightly ahead of what you hear, by your headphones' own delay. In USB DAC mode, the [**Audio Scope** look](#using-the-player-as-a-usb-dac) draws the same loops.
+- **Stereo Wave** draws the left channel on top and the right channel below it. You can choose Stereo Wave, Audio Scope or Spectrum with any theme.
 
-All styles share playback controls, progress, and seek preview. With VU meters, Spectrum, or Audio Scope active, Cover Flow, artist albums, and Up Next open without a slide animation.
+All styles share playback controls, progress, and seek preview. With VU meters, Spectrum, Audio Scope or Stereo Wave active, Cover Flow, artist albums, and Up Next open without a slide animation.
 
 ## Charging
 
@@ -565,7 +572,7 @@ Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to 
 
 Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **Instrument**, **Sleeve** (default), or up to 12 `.gtheme` v2 packs under **Settings → Display & text → Theme** (scroll to preview; **▶** to keep).
 
-**Sleeve** takes its color from the record you are playing. The text area of **Cover** and **Cover (Full)**, and the record card on Home, use the album cover's own color, with text and progress colors chosen to stay readable on it. Covers that are pale, gray or very busy, and albums without a cover, keep the theme's night-ink colors, and so do the VU, Spectrum, Audio Scope, Cassette and disc styles. The color changes once, when the next album's cover appears. Cover Flow takes its color from the album in the centre, and Now Playing keeps the color of the record that is playing. Other themes and theme packs don't change with the record.
+**Sleeve** takes its color from the record you are playing. The text area of **Cover** and **Cover (Full)**, and the record card on Home, use the album cover's own color, with text and progress colors chosen to stay readable on it. Covers that are pale, gray or very busy, and albums without a cover, keep the theme's night-ink colors, and so do the VU, Spectrum, Audio Scope, Stereo Wave, Cassette and disc styles. The color changes once, when the next album's cover appears. Cover Flow takes its color from the album in the centre, and Now Playing keeps the color of the record that is playing. Other themes and theme packs don't change with the record.
 
 - **Install a pack:** Copy `.gtheme` files into `.gnarlyr/themes/` on your microSD card (or internal storage if no card is inserted) and eject. Packs can style palettes, Cassette labels, VU meters, and Spectrum stages.
 - **Safety & power:** Missing or damaged active packs fall back cleanly to the built-in default. Indexed photo backgrounds on Now Playing use slightly more battery while the screen is on.

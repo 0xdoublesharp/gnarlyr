@@ -36,10 +36,11 @@ static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER,
                                                         : STR_NOW_PLAYING_CASSETTE,
                                         STR_NOW_PLAYING_VU,
                                         STR_NOW_PLAYING_SPECTRUM,
-                                        STR_NOW_PLAYING_SCOPE};
+                                        STR_NOW_PLAYING_SCOPE,
+                                        STR_NOW_PLAYING_STEREO_WAVE};
 static int style_row_for(NowPlayingStyle style)
 {
-    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5};
+    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5, 6};
     return ROWS[style];
 }
 static const int SUBMENU_ROWS[] = {SLEEP_ROW,      BRIGHTNESS_ROW, EQUALIZER_ROW,
@@ -741,9 +742,10 @@ static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
     CHECK(row_detail_is(STYLE_ROW,
                         BOARD_OPEN_REEL ? STR_NOW_PLAYING_EDGE_TO_EDGE : STR_NOW_PLAYING_CASSETTE));
-    static const NowPlayingStyle order[] = {NOW_PLAYING_VU,       NOW_PLAYING_SCOPE,
-                                            NOW_PLAYING_SPECTRUM, NOW_PLAYING_EDGE_TO_EDGE,
-                                            NOW_PLAYING_CASSETTE, NOW_PLAYING_COVER};
+    static const NowPlayingStyle order[] = {NOW_PLAYING_VU,           NOW_PLAYING_SCOPE,
+                                            NOW_PLAYING_STEREO_WAVE,  NOW_PLAYING_SPECTRUM,
+                                            NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,
+                                            NOW_PLAYING_COVER};
     for (int step = 0; step < NOW_PLAYING_STYLE_COUNT; step++) {
         int index = style_row_for(order[step]);
         pick(STYLE_ROW, index);

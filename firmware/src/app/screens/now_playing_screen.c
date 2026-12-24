@@ -525,8 +525,8 @@ static bool staged(const NowPlayingScreen *now_playing)
     return false;
 #else
     NowPlayingStyle style = style_of(now_playing);
-    return styled(now_playing) &&
-           (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM || style == NOW_PLAYING_SCOPE);
+    return styled(now_playing) && (style == NOW_PLAYING_VU || style == NOW_PLAYING_SPECTRUM ||
+                                   settings_now_playing_uses_scope(style));
 #endif
 }
 

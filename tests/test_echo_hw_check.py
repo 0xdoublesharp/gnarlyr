@@ -575,6 +575,8 @@ class ReportChecks(unittest.TestCase):
             (3, "Spectrum"),
             (4, "Cover (Full)"),
             (5, "Audio Scope"),
+            (6, "Stereo Wave"),
+            (7, "Cover"),
         )
         for style_id, label in expected_styles:
             with self.subTest(style=label):

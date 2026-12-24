@@ -40,7 +40,8 @@ static ScopeArt art_of(const NowPlayingScreen *screen)
                   theme->appearance == APPEARANCE_SUNSET ||
                   theme->appearance == APPEARANCE_INSTRUMENT ||
                   theme->appearance == APPEARANCE_SLEEVE;
-    bool live = playing_work_styles()->meter.style == NOW_PLAYING_SCOPE;
+    NowPlayingStyle style = settings_now_playing_style(screen->config.settings);
+    bool live = playing_work_styles()->meter.style == style;
     Color phosphor = tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136);
     Color teal = color_between(phosphor, COLOR_RGB(0, 120, 255), 1, 2);
     return (ScopeArt){.face = face_in(now_playing_stage_art(screen)),
@@ -48,7 +49,7 @@ static ScopeArt art_of(const NowPlayingScreen *screen)
                       .glass = color_blend(0, teal, SCOPE_GLASS_LIGHT),
                       .surround = color_between(theme->colors.background, theme->colors.text, 1, 4),
                       .hot = color_between(phosphor, COLOR_RGB(255, 255, 255), 1, 2),
-                      .stereo = theme->appearance == APPEARANCE_INSTRUMENT,
+                      .stereo = style == NOW_PLAYING_STEREO_WAVE,
                       .trails = live ? trails() : NULL};
 }
 

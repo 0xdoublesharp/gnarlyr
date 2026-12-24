@@ -1849,27 +1849,36 @@ static void cassette_style_and_other_e13_flags_survive_saving(void)
     CHECK_EQUAL(0xB5, bytes[EXTENSION_FIELD + 13]);
 }
 
-static void all_four_styles_use_only_their_two_allocated_bits(void)
+static Settings settings_with_neighboring_bits(void)
 {
-    for (int style = 0; style < 4; style++) {
-        Settings settings = settings_defaults();
-        settings.status_items = 0x95;
-        settings.power_on_flags = 0x10;
-        settings.speech_boost = true;
+    Settings settings = settings_defaults();
+    settings.status_items = 0x95;
+    settings.power_on_flags = 0x10;
+    settings.speech_boost = true;
+    settings.battery_care = 2;
+    settings.crossfeed = 1;
+    settings.hold_back_opens_start = true;
+    return settings;
+}
+
+static void all_styles_use_only_their_three_allocated_bits(void)
+{
+    Settings settings = settings_with_neighboring_bits();
+    for (int style = 0; style < NOW_PLAYING_STYLE_COUNT; style++) {
         settings_set_now_playing_style(&settings, (NowPlayingStyle)style);
         uint8_t bytes[SETTINGS_FILE_SIZE];
         settings_encode(&settings, bytes);
         CHECK_EQUAL(0x95 | ((style & 1) << 5), bytes[EXTENSION_FIELD + 13]);
-        CHECK_EQUAL((style >> 1) << 7, bytes[EXTENSION_FIELD + 14]);
-        CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
+        CHECK_EQUAL(0x30 | ((style & 2) << 6), bytes[EXTENSION_FIELD + 14]);
+        CHECK_EQUAL(0x20 | ((style & 4) << 4), bytes[SECOND_FIELD] & 0x60);
         Settings decoded;
         CHECK(settings_decode(bytes, sizeof bytes, &decoded));
         CHECK_EQUAL(style, settings_now_playing_style(&decoded));
         settings_set_now_playing_style(&decoded, NOW_PLAYING_COVER);
         settings_encode(&decoded, bytes);
         CHECK_EQUAL(0x95, bytes[EXTENSION_FIELD + 13]);
-        CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 14]);
-        CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
+        CHECK_EQUAL(0x30, bytes[EXTENSION_FIELD + 14]);
+        CHECK_EQUAL(0x20, bytes[SECOND_FIELD] & 0x60);
     }
 }
 
@@ -1925,6 +1934,26 @@ static void audio_scope_style_round_trips_and_older_builds_read_a_known_style(vo
     CHECK_EQUAL(0, bytes[SECOND_FIELD] & 0x40);
     CHECK_EQUAL(0x95, bytes[EXTENSION_FIELD + 13]);
     CHECK_EQUAL(0x80, bytes[EXTENSION_FIELD + 14] & 0x80);
+}
+
+static void stereo_wave_uses_style_six_and_leaves_seven_reserved(void)
+{
+    Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_STEREO_WAVE);
+    CHECK_EQUAL(6, NOW_PLAYING_STEREO_WAVE);
+    CHECK(settings_now_playing_uses_stage(NOW_PLAYING_STEREO_WAVE));
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    CHECK_EQUAL(0, bytes[EXTENSION_FIELD + 13] & 0x20);
+    CHECK_EQUAL(0x80, bytes[EXTENSION_FIELD + 14] & 0x80);
+    CHECK_EQUAL(0x40, bytes[SECOND_FIELD] & 0x40);
+    Settings decoded;
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(NOW_PLAYING_STEREO_WAVE, settings_now_playing_style(&decoded));
+    bytes[EXTENSION_FIELD + 13] |= 0x20;
+    rewrite_checksum(bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK_EQUAL(NOW_PLAYING_COVER, settings_now_playing_style(&decoded));
 }
 
 static void battery_care_owns_only_e14_bits_three_and_four(void)
@@ -2117,8 +2146,9 @@ int main(void)
         TEST_CASE(the_stored_bytes_stay_those_of_the_current_layout),
         TEST_CASE(headset_hold_mode_round_trips_in_the_buttons_record),
         TEST_CASE(legacy_settings_and_button_records_default_to_skipping_tracks),
-        TEST_CASE(all_four_styles_use_only_their_two_allocated_bits),
+        TEST_CASE(all_styles_use_only_their_three_allocated_bits),
         TEST_CASE(cassette_style_and_other_e13_flags_survive_saving),
+        TEST_CASE(stereo_wave_uses_style_six_and_leaves_seven_reserved),
         TEST_CASE(battery_care_owns_only_e14_bits_three_and_four),
         TEST_CASE(new_gain_and_battery_care_keep_their_encoded_values),
         TEST_CASE(all_status_choices_keep_their_values),

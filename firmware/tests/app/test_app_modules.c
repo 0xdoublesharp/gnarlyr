@@ -517,8 +517,9 @@ static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
     check_style_cycle(3, NOW_PLAYING_VU, loads + 2);
     check_style_cycle(1, NOW_PLAYING_SPECTRUM, loads + 4);
     check_style_cycle(1, NOW_PLAYING_SCOPE, loads + 6);
-    check_style_cycle(2, NOW_PLAYING_EDGE_TO_EDGE, loads + 8);
-    check_style_cycle(1, NOW_PLAYING_CASSETTE, loads + 10);
+    check_style_cycle(1, NOW_PLAYING_STEREO_WAVE, loads + 8);
+    check_style_cycle(2, NOW_PLAYING_EDGE_TO_EDGE, loads + 10);
+    check_style_cycle(1, NOW_PLAYING_CASSETTE, loads + 12);
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
 }
 

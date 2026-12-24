@@ -11,6 +11,7 @@
 #include "screen_modules.h"
 #include "screens/cassette_now_playing.h"
 #include "screens/meter_now_playing.h"
+#include "screens/scope_now_playing.h"
 #include "test_pack.h"
 
 static AppScreens screens;
@@ -276,6 +277,9 @@ static void each_playing_module_attaches_its_own_now_playing_hooks(void)
     CHECK(attach_now_playing(NOW_PLAYING_CASSETTE) == &TAPE_MODULE_ENTRY);
     CHECK(screens.now_playing.config.cassette_draw == cassette_now_playing_draw);
     CHECK(screens.now_playing.config.cassette_animate == cassette_now_playing_animate);
+    CHECK(attach_now_playing(NOW_PLAYING_STEREO_WAVE) == &STAGE_MODULE_ENTRY);
+    CHECK(screens.now_playing.config.cassette_draw == scope_now_playing_draw);
+    CHECK(screens.now_playing.config.cassette_animate == meter_now_playing_animate);
     CHECK(attach_now_playing(NOW_PLAYING_SPECTRUM) == &STAGE_MODULE_ENTRY);
     CHECK(screens.now_playing.config.cassette_draw == meter_now_playing_draw);
     CHECK(screens.now_playing.config.cassette_animate == meter_now_playing_animate);

@@ -324,24 +324,50 @@ static void classic_looks_glow_green_and_tinted_looks_glow_in_their_accent(void)
     CHECK((green >> 5 & 63) * 31 > (green >> 11) * 63 * 2);
 }
 
+static void the_chosen_trace_is_independent_of_the_theme(void)
+{
+    for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
+        start(0, TEXT_SIZE_MEDIUM, appearance);
+        Rect face = scope_now_playing_face(&theme);
+        ScopeTrails *trails = &playing_work_styles()->neon.scope;
+        settings_set_now_playing_style(&settings, NOW_PLAYING_STEREO_WAVE);
+        animate_frames(1);
+        int split = trails->counts[trails->head] / 2;
+        CHECK_EQUAL(SCOPE_POINTS / 2, split);
+        CHECK(point_of(trails, 0).y < face.height / 2);
+        CHECK(point_of(trails, split).y >= face.height / 2);
+        CHECK_EQUAL(point_of(trails, 0).x, point_of(trails, split).x);
+        settings_set_now_playing_style(&settings, NOW_PLAYING_SCOPE);
+        animate_frames(1);
+        CHECK(point_of(trails, 0).x != point_of(trails, split).x);
+    }
+}
+
+static void check_animation(int orientation, int appearance, NowPlayingStyle style)
+{
+    Canvas canvas = start(orientation, TEXT_SIZE_LARGE, appearance);
+    settings_set_now_playing_style(&settings, style);
+    Rect face = scope_now_playing_face(&theme);
+    screen.now_ms = 1000;
+    draw_fresh(&canvas);
+    hal_display_write(0, 0, canvas.bounds.width, canvas.bounds.height, pixels);
+    animate_frames(5);
+    CHECK_EQUAL(0, mismatches(&canvas, canvas.bounds));
+    screen.status.state = PLAYER_PAUSED;
+    animate_frames(SCOPE_TRAILS);
+    CHECK(scope_now_playing_settled());
+    CHECK_EQUAL(0, mismatches(&canvas, face));
+    int presents = fake_hal_present_count();
+    animate_frames(20);
+    CHECK_EQUAL(presents, fake_hal_present_count());
+}
+
 static void animated_frames_match_a_full_redraw_and_stop_once_paused(void)
 {
     for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
         for (int orientation = 0; orientation < 2; orientation++) {
-            Canvas canvas = start(orientation, TEXT_SIZE_LARGE, appearance);
-            Rect face = scope_now_playing_face(&theme);
-            screen.now_ms = 1000;
-            draw_fresh(&canvas);
-            hal_display_write(0, 0, canvas.bounds.width, canvas.bounds.height, pixels);
-            animate_frames(5);
-            CHECK_EQUAL(0, mismatches(&canvas, canvas.bounds));
-            screen.status.state = PLAYER_PAUSED;
-            animate_frames(SCOPE_TRAILS);
-            CHECK(scope_now_playing_settled());
-            CHECK_EQUAL(0, mismatches(&canvas, face));
-            int presents = fake_hal_present_count();
-            animate_frames(20);
-            CHECK_EQUAL(presents, fake_hal_present_count());
+            check_animation(orientation, appearance, NOW_PLAYING_SCOPE);
+            check_animation(orientation, appearance, NOW_PLAYING_STEREO_WAVE);
         }
     }
 }
@@ -413,6 +439,7 @@ int main(void)
         TEST_CASE(the_tube_fits_its_stage_beside_the_track_text_in_every_layout),
         TEST_CASE(the_bezel_is_rounded_and_stands_apart_from_the_screen),
         TEST_CASE(classic_looks_glow_green_and_tinted_looks_glow_in_their_accent),
+        TEST_CASE(the_chosen_trace_is_independent_of_the_theme),
         TEST_CASE(animated_frames_match_a_full_redraw_and_stop_once_paused),
         TEST_CASE(each_frame_reads_the_tap_once_and_a_hidden_scope_never_reads),
         TEST_CASE(a_toast_over_the_tube_keeps_its_pixels),
