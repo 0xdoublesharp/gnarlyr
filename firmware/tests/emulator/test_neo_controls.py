@@ -10,6 +10,8 @@ from unicorn.arm_const import UC_ARM_REG_R0
 VOLUME_DOWN = 150
 SCREEN_STACK_LIMIT = 16
 SCREEN_OFF_MS = 31000
+BUTTON_DOUBLE_CENTER = 12
+BUTTON_ACTION_NONE = 1
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -112,12 +114,36 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(rig.session)
 
     def test_neo_control_to_output_latency(self):
+        for double_click in (True, False):
+            with self.subTest(double_click=double_click):
+                self.control_latency(double_click)
+
+    def latency_rig(self, double_click):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_image_harness import IDENTITY, buttons_file
+
+        volume = Fat32Volume()
+        for name, level in (("First", 4000), ("Second", -4000)):
+            volume.add_file(name + ".wav", self.tagged_wav(name, "Latency", 44100, 180, level))
+        if not double_click:
+            buttons = buttons_file({BUTTON_DOUBLE_CENTER: BUTTON_ACTION_NONE})
+            volume.add_directory(IDENTITY.data_directory)
+            volume.add_file("buttons.bin", buttons, directory=IDENTITY.data_directory)
+        return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                   volume=volume, module_elfs=self.module_elfs)
+
+    def control_latency(self, double_click):
         from player_emulator.dac_hardware import DAC_VOLUME_A_REGISTER, DAC_VOLUME_B_REGISTER
         from player_emulator.playback import NEO_TAP_MS, TAP_MS
 
-        rig = self.playback_rig(files=[(name + ".wav", self.tagged_wav(name, "Latency", 44100, 180, level))
-                                       for name, level in (("First", 4000), ("Second", -4000))])
+        rig = self.latency_rig(double_click)
+        mode = "default" if double_click else "double click off"
         audio, machine = rig.audio, rig.machine
+        stages = {}
+        for name in ("hal_audio_play", "dac_path_start", "dac_path_output_on", "player_skip", "hal_display_write"):
+            stages[name] = []
+            machine.hook_symbol(name, lambda name=name: stages[name].append(machine.microseconds()))
         events = []
         audio.real_dmac.observer = lambda stamp, event: events.append((stamp, event))
 
@@ -129,32 +155,46 @@ class PlayerImageTest(PlayerImageHarness):
 
         def record(name, start_ms, end_us, limit_ms):
             delay = end_us / 1000 - start_ms
-            print(f"Neo {name} {delay:.1f} ms")
+            print(f"Neo {mode} {name} {delay:.1f} ms")
             self.assertGreaterEqual(delay, 0)
             self.assertLess(delay, limit_ms)
 
         rig.open_songs()
         release = machine.press_neo_select(delay_ms=20, hold_ms=NEO_TAP_MS)
         self.assertEqual(machine.run(until_ms=release + 700, until=lambda: output() > 100), "condition met")
-        record("play release to first PCM", release, machine.microseconds(), 700)
+        record("play release to first PCM", release, machine.microseconds(), 540 if double_click else 300)
+        play = stages["hal_audio_play"][0]
+        dac = stages["dac_path_start"][0]
+        ready = stages["dac_path_output_on"][0]
+        record("release to playback request", release, play, 300 if double_click else 100)
+        record("request to DAC start", play / 1000, dac, 100)
+        record("DAC start and prefill", dac / 1000, ready, 300)
+        record("output enable to first PCM", ready / 1000, machine.microseconds(), 100)
+        writes = stages["hal_display_write"]
+        print(f"Neo {mode} display writes from playback request to first PCM {sum(t >= play for t in writes)}")
         rig.settle()
+        record("playback request to first display write", play / 1000, next(t for t in writes if t >= play), 500)
         before = len(audio.dac_bus.writes)
         start = rig.press("vol_up")
         for reg in (DAC_VOLUME_A_REGISTER, DAC_VOLUME_B_REGISTER):
             stamp = next(t for t, _, register, _ in audio.dac_bus.writes[before:] if register == reg)
-            record(f"volume release to DAC {reg:x}", start + TAP_MS, stamp, 80)
+            record(f"volume release to DAC {reg:x}", start + TAP_MS, stamp, 20)
         for event in ("suspend", "resume"):
             events.clear()
             start = rig.press("play")
             record(f"center release to DMA {event}", start + NEO_TAP_MS,
-                   next(t for t, kind in events if kind == event), 500)
+                   next(t for t, kind in events if kind == event), 380 if double_click else 150)
             self.assertEqual(event == "suspend", bool(audio.suspend_depth))
         self.assertGreater(output(), 0)
         start = machine.milliseconds() + 20
         machine.press_key(25, delay_ms=20, hold_ms=800)
         reason = machine.run(until_ms=start + 1200, until=lambda: output() < -100)
         self.assertEqual(reason, "condition met")
-        record("side key down to next track PCM", start, machine.microseconds(), 800)
+        skip = stages["player_skip"][0]
+        self.assertGreaterEqual(skip / 1000 - start, 400)
+        record("side key down to skip request", start, skip, 480)
+        record("skip request to next track PCM", skip / 1000, machine.microseconds(), 180)
+        record("side key down to next track PCM", start, machine.microseconds(), 600)
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(rig.session)
 

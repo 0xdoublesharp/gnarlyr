@@ -433,6 +433,31 @@ static void two_clicks_go_back_from_the_middle_of_a_list(void)
     CHECK(!title_is("Albums"));
 }
 
+static void a_single_click_pauses_at_the_documented_deadline(void)
+{
+    play_a_song();
+    click();
+    wait_ms(249);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    wait_ms(1);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+}
+
+static void a_second_press_inside_the_window_can_finish_after_it(void)
+{
+    play_a_song();
+    click();
+    wait_ms(220);
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(60);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(20);
+    settle();
+    CHECK(!title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
 static void two_clicks_leave_now_playing_without_pausing(void)
 {
     play_a_song();
@@ -849,6 +874,8 @@ int main(void)
         TEST_CASE(full_screen_styles_show_back_after_a_key_and_hide_it_again),
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
         TEST_CASE(two_clicks_go_back_from_the_middle_of_a_list),
+        TEST_CASE(a_single_click_pauses_at_the_documented_deadline),
+        TEST_CASE(a_second_press_inside_the_window_can_finish_after_it),
         TEST_CASE(two_clicks_leave_now_playing_without_pausing),
         TEST_CASE(a_nudge_of_the_wheel_never_spoils_a_double_click),
         TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
