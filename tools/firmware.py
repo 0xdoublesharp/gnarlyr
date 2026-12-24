@@ -78,7 +78,7 @@ CHANGED_FULL_LIMIT = 40
 # Make walks every named target in turn, so a long list takes longer than the whole parallel build.
 TARGET_WALK_LIMIT = 8
 SKIPPED_CHANGED_LABELS = frozenset({"sweep", "harness", "benchmark"})
-STATIC_CHECK_TESTS = ("no_comments", "no_text_literals", "no_identity_literals", "no_unserviced_delays")
+STATIC_CHECK_TESTS = ("no_text_literals", "no_identity_literals", "no_unserviced_delays")
 TARGET_AUDIT_TRIGGER_GLOBS = ("firmware/src/**", "firmware/cmake/screen_modules.cmake")
 SIZE_TRIGGER_GLOBS = (
     "firmware/src/**",

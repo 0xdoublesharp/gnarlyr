@@ -3,7 +3,7 @@
 Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKnanoD Cortex-M3 drivers (`platform/device/`). See [../AGENTS.md](../AGENTS.md) for player safety.
 
 ## High-Trigger Traps (Not Fully Caught by Host Compile Alone)
-- **Zero comments anywhere** (`no_comments` fails on `//`, `/*`, `#` in C, CMake, and Python).
+- **Comments**: Concise comments are allowed when they clarify non-obvious hardware constraints, silicon quirks, recovery invariants, or optimization trade-offs. Avoid noise comments that restate the code.
 - **No raw user-facing text literals**: add keys to `assets/lang/en.txt` and regenerate `src/core/include/core/strings.h` + `src/core/strings_english.h` via `tools/lang_pack.py` (`no_text_literals`, `test_pseudo_language`, `test_english_layout`). Use `identity.json` / `FIRMWARE_*` macros (`no_identity_literals`).
 - **Naming & shape**: `PascalCase` types, `module_snake_case` functions, `UPPER_SNAKE_CASE` constants, short single-purpose functions (<= 20 lines, <= 4 params), behavior-named unit tests registered in `tests/registration/*.cmake`.
 - **Overlay & module eviction**: `cmake/screen_modules.cmake` maps screens to demand-loaded modules (`playing`, `stage`, `tape`, `views`, `settings`, `equalizer`, `trial`, `format`). Never hold resident pointers into a cold module's BSS, never call code inside a module that triggers loading another module into the same slot (self-eviction), and cancel cold jobs before eviction.

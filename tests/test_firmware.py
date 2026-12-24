@@ -400,7 +400,6 @@ class SmartTestRunnerTests(unittest.TestCase):
             return entry
 
         return [
-            make("no_comments"),
             make("no_text_literals"),
             make("no_identity_literals"),
             make("no_unserviced_delays"),
@@ -536,7 +535,7 @@ class SmartTestRunnerTests(unittest.TestCase):
         settings_c = next((firmware.SOURCE / "src/settings").glob("*.c")).relative_to(firmware.ROOT).as_posix()
         plan = firmware.plan_changed_run([settings_c], self.sample_tests(), rules, firmware.ROOT)
         self.assertFalse(plan["full"])
-        self.assertIn("no_comments", plan["test_names"])
+        self.assertIn("no_text_literals", plan["test_names"])
         self.assertIn("target_audit", plan["test_names"])
         self.assertIn("target_audit_release", plan["test_names"])
         self.assertIn("test_settings", plan["test_names"])

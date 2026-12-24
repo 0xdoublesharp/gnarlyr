@@ -182,14 +182,6 @@ class RepoPoliciesTest(unittest.TestCase):
                     violations.append(f"{posix}: dead log/screenshot archive")
         self.assertEqual(violations, [], "\n".join(violations))
 
-    def test_firmware_has_zero_comments(self):
-        res = subprocess.run(
-            [sys.executable, str(FW_DIR / "tools" / "check_no_comments.py"), str(FW_DIR)],
-            text=True,
-            capture_output=True,
-        )
-        self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
-
     def test_surviving_markdown_links_and_router_coverage(self):
         agents_txt = (ROOT / "AGENTS.md").read_text(encoding="utf-8")
         missing_router = [doc for doc in REQUIRED_AGENTS_LINKS if doc not in agents_txt]
