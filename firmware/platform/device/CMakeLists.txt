@@ -10,6 +10,10 @@ endif()
 set_property(SOURCE board/debug_rtc.c board/wall_time.c APPEND PROPERTY
     COMPILE_DEFINITIONS BOARD_HAS_RTC=${BOARD_HAS_RTC})
 
+if(BOARD_SHARED_CLOCK)
+    set_property(SOURCE board/wall_time.c APPEND PROPERTY COMPILE_DEFINITIONS BOARD_SHARED_CLOCK=1)
+endif()
+
 add_executable(echo_device
     board/audio.c
     board/audio_dsp.c
@@ -880,10 +884,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             font_pack_decode_extra=trial_font_pack_decode_extra
             music_walk_start=trial_music_walk_start)
     endif()
-    if(ECHO_BOARD STREQUAL "fosi-neo" AND NOT ECHO_RELEASE)
-        if(module STREQUAL "debug_records")
-            target_compile_definitions(${module_target}_objects PRIVATE RTC_DAC_PROBE=1)
-        elseif(module STREQUAL "extension")
+    if(BOARD_SHARED_CLOCK)
+        if(module STREQUAL "ledger")
+            target_compile_definitions(${module_target}_objects PRIVATE RTC_DAC_BUS=1)
+        elseif(module STREQUAL "extension" AND NOT ECHO_RELEASE)
             target_compile_definitions(${module_target}_objects PRIVATE RTC_DEBUG_READER=1)
         endif()
     endif()

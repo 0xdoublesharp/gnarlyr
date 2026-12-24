@@ -5,6 +5,7 @@
 #include "device/usb_live_eq.h"
 #include "device/volume_space.h"
 #include "hal/audio.h"
+#include "hal/system.h"
 #include "listening_store.h"
 #include "spoken_store.h"
 
@@ -20,6 +21,8 @@ typedef struct LedgerModuleEntry {
     bool (*live_start)(const uint32_t *image, uint32_t bytes, void (*service)(void));
     bool (*live_receive)(UsbLiveEq *live, const uint8_t *report);
     void (*live_curve)(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void));
+    HalRtcRead (*clock_read)(void);
+    void (*clock_start)(int16_t offset_minutes);
 } LedgerModuleEntry;
 
 uint32_t usb_live_begin(UsbLiveEq *live, uint32_t *image, uint32_t capacity);

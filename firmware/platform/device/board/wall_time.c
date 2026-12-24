@@ -7,6 +7,11 @@
 #include "hal/clock.h"
 #include "hal/system.h"
 
+#ifdef BOARD_SHARED_CLOCK
+#include "audio_dsp.h"
+#include "ledger_module.h"
+#endif
+
 static WallClock wall;
 
 #if BOARD_HAS_RTC
@@ -35,6 +40,15 @@ void board_wall_time_start(void)
     if (wall.source == HAL_WALL_UNKNOWN) {
         restore_left = RESTORE_ATTEMPTS;
         restore_wall();
+    }
+#elif defined(BOARD_SHARED_CLOCK)
+    if (wall.source == HAL_WALL_UNKNOWN) {
+        uint8_t previous;
+        const LedgerModuleEntry *entry = board_audio_dsp_borrow(LEDGER_MODULE_NUMBER, &previous);
+        if (entry != NULL) {
+            entry->clock_start(app_clock_offset());
+        }
+        board_audio_dsp_return(previous);
     }
 #endif
 }

@@ -4,7 +4,7 @@
 #include "app/app.h"
 #ifdef RTC_DEBUG_READER
 #include "audio_dsp.h"
-#include "debug_report_module.h"
+#include "ledger_module.h"
 #endif
 #include "board.h"
 #include "core/deadline.h"
@@ -19,8 +19,8 @@
 #include "i2c_regs.h"
 #include "registers.h"
 
-#if BOARD_HAS_RTC || defined(RTC_DAC_PROBE)
-#ifdef RTC_DAC_PROBE
+#if BOARD_HAS_RTC || defined(RTC_DAC_BUS)
+#ifdef RTC_DAC_BUS
 #define RTC_BUS I2C0_BASE
 #define RTC_SHIFT 0u
 #define RTC_GROUP 0u
@@ -125,7 +125,7 @@ static HalRtcStatus wait_pending(uint32_t bits)
 {
     uint32_t start = hal_clock_milliseconds();
     while ((register_read(I2C_IPD) & bits) == 0) {
-#ifndef RTC_DAC_PROBE
+#ifndef RTC_DAC_BUS
         hal_audio_service();
 #endif
         if (deadline_elapsed(hal_clock_milliseconds(), start, I2C_TIMEOUT_MS)) {
@@ -241,13 +241,13 @@ static HalRtcRead read_registers(void)
 CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 {
     BusState state = save_bus();
-#ifdef RTC_DAC_PROBE
+#ifdef RTC_DAC_BUS
     cru_gate(RTC_GATE, true);
     uint32_t divider = register_read(I2C_CLKDIV);
 #endif
     open_bus();
     HalRtcRead read = read_registers();
-#ifdef RTC_DAC_PROBE
+#ifdef RTC_DAC_BUS
     register_write(I2C_CLKDIV, divider);
 #endif
     restore_bus(&state);
@@ -312,7 +312,7 @@ CORE_SEAM HalRtcRead hal_system_rtc_read(void)
         return (HalRtcRead){.status = HAL_RTC_TIMEOUT};
     }
     uint8_t previous;
-    const DebugRecordsEntry *entry = board_audio_dsp_borrow(DEBUG_RECORDS_MODULE_NUMBER, &previous);
+    const LedgerModuleEntry *entry = board_audio_dsp_borrow(LEDGER_MODULE_NUMBER, &previous);
     HalRtcRead read = entry ? entry->clock_read() : (HalRtcRead){.status = HAL_RTC_NO_ACK};
     board_audio_dsp_return(previous);
     return read;

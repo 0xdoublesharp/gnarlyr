@@ -47,9 +47,6 @@ if(ECHO_BUILD_DEVICE AND NOT ECHO_RELEASE)
         src/core/debug_span.c
         src/core/key_script.c
     )
-    if(ECHO_BOARD STREQUAL "fosi-neo")
-        list(APPEND ECHO_SCREEN_MODULE_SOURCES_debug_records platform/device/board/debug_rtc.c)
-    endif()
 endif()
 set(ECHO_SCREEN_MODULE_SOURCES_process
     src/core/parametric.c
@@ -627,3 +624,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_ledger
     platform/device/logic/usb_live_eq.c
     src/core/parametric.c
 )
+if(BOARD_SHARED_CLOCK)
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_ledger
+        platform/device/board/debug_rtc.c
+        platform/device/logic/rtc_time.c
+        platform/device/logic/rtc_registers.c
+        src/core/calendar.c
+    )
+endif()
