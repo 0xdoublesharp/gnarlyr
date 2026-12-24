@@ -26,17 +26,18 @@ UART_CLOCK_GATES = ((0x84, 13), (0xA0, 9))
 
 
 class Headphones:
-    def __init__(self, address, name, *, discoverable=False):
+    def __init__(self, address, name, *, discoverable=False, status_prefix=b"CQO"):
         self.address = bytes(address)
         self.name = name.encode("utf-8")
         self.discoverable = discoverable
+        self.status_prefix = status_prefix
 
     def report(self, prefix):
         payload = self.address + self.name
         return prefix + b"%02d" % len(payload) + payload
 
     def status(self):
-        return self.report(b"CQO")
+        return self.report(self.status_prefix)
 
 
 class BluetoothModule(RegisterFile):

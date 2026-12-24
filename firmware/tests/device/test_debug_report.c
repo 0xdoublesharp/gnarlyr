@@ -1443,11 +1443,17 @@ static void bluetooth_timeline_is_reported_in_milliseconds(void)
                                           .connect_ms = 403,
                                           .connected_ms = 1903,
                                           .stream_ms = 1905,
-                                          .first_audio_ms = 1906}};
+                                          .first_audio_ms = 1906},
+                             .received = 42,
+                             .frames = 7,
+                             .overruns = 1,
+                             .recent_length = 4,
+                             .recent = {'C', 'Q', 'o', '0'}};
     input.bluetooth = &link;
     debug_report_format(&input, text, sizeof text);
     CHECK(strstr(text, "bluetooth.module_on_ms: 100\n") != NULL);
     CHECK(strstr(text, "bluetooth.first_audio_ms: 1906\n") != NULL);
+    CHECK(strstr(text, "bluetooth.recent: 43516f30 rx=42 frames=7 oe=1\n") != NULL);
 }
 
 static void standby_reports_the_drain_window_and_wake_latency(void)

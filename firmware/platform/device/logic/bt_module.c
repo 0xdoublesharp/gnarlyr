@@ -76,6 +76,11 @@ static bool is_digit(uint8_t byte)
     return byte >= '0' && byte <= '9';
 }
 
+static bool is_connected_status(uint8_t byte)
+{
+    return byte == 'O' || byte == 'o';
+}
+
 static bool word_is(const uint8_t *bytes, char first, char second)
 {
     return bytes[0] == (uint8_t)first && bytes[1] == (uint8_t)second;
@@ -115,7 +120,10 @@ static uint32_t frame_size(const uint8_t *bytes, uint32_t available)
     case 'S':
         return numbered_frame_size(bytes, available, SCAN_HEADER_SIZE, SCAN_PAYLOAD_LIMIT);
     case 'Q':
-        if (available < STATUS_FRAME_SIZE || bytes[2] != 'O') {
+        if (available < STATUS_FRAME_SIZE || !is_connected_status(bytes[2])) {
+            return STATUS_FRAME_SIZE;
+        }
+        if (available >= CONNECTED_HEADER_SIZE && (!is_digit(bytes[3]) || !is_digit(bytes[4]))) {
             return STATUS_FRAME_SIZE;
         }
         return numbered_frame_size(bytes, available, CONNECTED_HEADER_SIZE,
@@ -141,12 +149,7 @@ static uint32_t frame_size(const uint8_t *bytes, uint32_t available)
 static int device_index(const HalBluetoothStatus *status, const uint8_t *address)
 {
     for (uint8_t index = 0; index < status->device_count; index++) {
-        const uint8_t *known = status->devices[index].address;
-        uint8_t same = 0;
-        while (same < ADDRESS_SIZE && known[same] == address[same]) {
-            same++;
-        }
-        if (same == ADDRESS_SIZE) {
+        if (memcmp(status->devices[index].address, address, ADDRESS_SIZE) == 0) {
             return index;
         }
     }
@@ -159,16 +162,12 @@ static void copy_device(HalBluetoothDevice *device, const uint8_t *payload, uint
     if (length < ADDRESS_SIZE) {
         return;
     }
-    for (uint32_t index = 0; index < ADDRESS_SIZE; index++) {
-        device->address[index] = payload[index];
-    }
+    memcpy(device->address, payload, ADDRESS_SIZE);
     uint32_t name_length = length - ADDRESS_SIZE;
     if (name_length > HAL_BLUETOOTH_NAME_CAPACITY - 1) {
         name_length = HAL_BLUETOOTH_NAME_CAPACITY - 1;
     }
-    for (uint32_t index = 0; index < name_length; index++) {
-        device->name[index] = (char)payload[ADDRESS_SIZE + index];
-    }
+    memcpy(device->name, payload + ADDRESS_SIZE, name_length);
 }
 
 static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint32_t length)
@@ -179,9 +178,8 @@ static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint3
     int found = device_index(status, payload);
     bool fresh = found < 0;
     if (fresh && status->device_count == HAL_BLUETOOTH_DEVICE_CAPACITY) {
-        for (uint32_t index = 1; index < HAL_BLUETOOTH_DEVICE_CAPACITY; index++) {
-            status->devices[index - 1] = status->devices[index];
-        }
+        memmove(status->devices, status->devices + 1,
+                sizeof status->devices - sizeof status->devices[0]);
         status->device_count--;
         status->found_now = (uint8_t)(status->found_now >> 1);
     }
@@ -224,12 +222,17 @@ static void handle_ready(BtModule *module, uint8_t version, uint32_t now_ms)
 static void handle_status(BtModule *module, const uint8_t *bytes, uint32_t size, uint32_t now_ms)
 {
     module->status.link_status = (char)bytes[2];
-    if (bytes[2] == 'O') {
+    if (is_connected_status(bytes[2])) {
         if (module->status.state == HAL_BLUETOOTH_CONNECTING) {
             module->status.pairing = HAL_BLUETOOTH_PAIRED;
         }
-        copy_device(&module->status.connected, bytes + CONNECTED_HEADER_SIZE,
-                    size - CONNECTED_HEADER_SIZE);
+        if (size >= CONNECTED_HEADER_SIZE + ADDRESS_SIZE && is_digit(bytes[3]) &&
+            is_digit(bytes[4])) {
+            copy_device(&module->status.connected, bytes + CONNECTED_HEADER_SIZE,
+                        size - CONNECTED_HEADER_SIZE);
+        } else if (module->status.state != HAL_BLUETOOTH_CONNECTED) {
+            module->status.connected = module->session.target;
+        }
         set_state(module, HAL_BLUETOOTH_CONNECTED, now_ms);
     } else if (module->status.state == HAL_BLUETOOTH_CONNECTED) {
         module->status.pairing = HAL_BLUETOOTH_PAIRING_NONE;
@@ -312,27 +315,23 @@ static void handle_play_report(BtModule *module, bool playing, uint32_t now_ms)
 
 static char event_letter(uint8_t byte)
 {
-    return byte >= 'A' && byte <= 'Z' ? (char)byte : '.';
+    return (byte >= 'A' && byte <= 'Z') || (byte >= 'a' && byte <= 'z') ? (char)byte : '.';
 }
 
 static void add_event(BtModule *module, char first, char second, uint32_t now_ms)
 {
     HalBluetoothLink *link = &module->status.link;
     if (link->event_count == HAL_BLUETOOTH_EVENT_CAPACITY) {
-        for (uint32_t index = 1; index < HAL_BLUETOOTH_EVENT_CAPACITY; index++) {
-            link->events[index - 1][0] = link->events[index][0];
-            link->events[index - 1][1] = link->events[index][1];
-            link->gaps[index - 1] = link->gaps[index];
-        }
+        memmove(link->events, link->events + 1, sizeof link->events - sizeof link->events[0]);
+        memmove(link->gaps, link->gaps + 1, sizeof link->gaps - 1);
         link->event_count--;
     }
     uint32_t gap = (now_ms - module->last_event_ms) / 1000u;
     module->last_event_ms = now_ms;
     link->events[link->event_count][0] = first;
     link->events[link->event_count][1] = second;
-    link->gaps[link->event_count] =
+    link->gaps[link->event_count++] =
         (uint8_t)(gap < BT_MODULE_GAP_LIMIT_S ? gap : BT_MODULE_GAP_LIMIT_S);
-    link->event_count++;
 }
 
 static void note_event(BtModule *module, const uint8_t *bytes, uint32_t size, uint32_t now_ms)
@@ -396,7 +395,13 @@ static uint32_t parse_at(BtModule *module, uint32_t start, bool silent, uint32_t
     }
     uint32_t size = frame_size(bytes, available);
     if (size > available) {
-        return silent ? available : 0;
+        if (!silent) {
+            return 0;
+        }
+        if (available >= STATUS_FRAME_SIZE && bytes[1] == 'Q' && is_connected_status(bytes[2])) {
+            handle_frame(module, bytes, available, now_ms);
+        }
+        return available;
     }
     if (size > UNKNOWN_SIZE) {
         handle_frame(module, bytes, size, now_ms);
@@ -409,9 +414,7 @@ static uint32_t parse_at(BtModule *module, uint32_t start, bool silent, uint32_t
 static void drop_front(BtModule *module, uint32_t count)
 {
     uint32_t kept = module->session.chunk_length - count;
-    for (uint32_t index = 0; index < kept; index++) {
-        module->session.chunk[index] = module->session.chunk[count + index];
-    }
+    memmove(module->session.chunk, module->session.chunk + count, kept);
     module->session.chunk_length = (uint8_t)kept;
 }
 
@@ -431,14 +434,11 @@ static void parse(BtModule *module, bool silent, uint32_t now_ms)
 static void remember(HalBluetoothLink *link, uint8_t byte)
 {
     link->received++;
-    if (link->recent_length < HAL_BLUETOOTH_RECENT_CAPACITY) {
-        link->recent[link->recent_length++] = byte;
-        return;
+    if (link->recent_length == HAL_BLUETOOTH_RECENT_CAPACITY) {
+        memmove(link->recent, link->recent + 1, HAL_BLUETOOTH_RECENT_CAPACITY - 1);
+        link->recent_length--;
     }
-    for (uint32_t index = 1; index < HAL_BLUETOOTH_RECENT_CAPACITY; index++) {
-        link->recent[index - 1] = link->recent[index];
-    }
-    link->recent[HAL_BLUETOOTH_RECENT_CAPACITY - 1] = byte;
+    link->recent[link->recent_length++] = byte;
 }
 
 void bt_module_receive(BtModule *module, uint8_t byte, uint32_t now_ms)

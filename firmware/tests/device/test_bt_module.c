@@ -565,15 +565,80 @@ static void a_connect_without_a_result_is_cancelled_after_thirty_seconds(void)
     CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
 }
 
-static void receive_connected(const uint8_t address[6], const char *name, uint32_t now_ms)
+static void receive_connected_with(char letter, const uint8_t address[6], const char *name,
+                                   uint32_t now_ms)
 {
     size_t name_length = strlen(name);
     size_t payload = 6 + name_length;
-    uint8_t bytes[128] = {'C', 'Q', 'O', (uint8_t)('0' + payload / 10),
+    uint8_t bytes[128] = {'C', 'Q', (uint8_t)letter, (uint8_t)('0' + payload / 10),
                           (uint8_t)('0' + payload % 10)};
     memcpy(bytes + 5, address, 6);
     memcpy(bytes + 11, name, name_length);
     receive_bytes(bytes, 5 + payload, now_ms);
+}
+
+static void receive_connected(const uint8_t address[6], const char *name, uint32_t now_ms)
+{
+    receive_connected_with('O', address, name, now_ms);
+}
+
+static void lowercase_cqo_connects_like_uppercase_cqo_and_logs_qo(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    uint8_t before = module.status.link.event_count;
+    receive_text("CQo16", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1505, &frame);
+    receive_bytes(PHONES, 6, CONNECT_MS + 1505);
+    receive_text("WH-1000XM4", CONNECT_MS + 1510);
+    settle(CONNECT_MS + 1510);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK_EQUAL('o', module.status.link_status);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("WH-1000XM4", module.status.connected.name) == 0);
+    CHECK(module.status.link.event_count > before);
+    CHECK_EQUAL('Q', module.status.link.events[before][0]);
+    CHECK_EQUAL('o', module.status.link.events[before][1]);
+}
+
+static void short_or_bare_connected_status_keeps_the_target_and_following_frames(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    receive_text("CQo", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1500 + BT_MODULE_SILENCE_MS, &frame);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("WH-1000XM4", module.status.connected.name) == 0);
+
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[1], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    uint32_t frames_before = module.status.link.frames;
+    receive_text("CQoCKKK", CONNECT_MS + 1500);
+    settle(CONNECT_MS + 1500);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(SPEAKER, module.status.connected.address, 6) == 0);
+    CHECK_EQUAL(frames_before + 2u, module.status.link.frames);
+
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    receive_text("CQo20", CONNECT_MS + 1500);
+    receive_bytes(PHONES, 6, CONNECT_MS + 1500);
+    receive_text("sound", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1500 + BT_MODULE_SILENCE_MS, &frame);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("sound", module.status.connected.name) == 0);
 }
 
 static void cqo_reports_the_connected_device(void)
@@ -1062,7 +1127,7 @@ static void a_new_link_is_told_the_stream_is_off(void)
     receive_connected(PHONES, "WH-1000XM4", START_MS + 400);
     CHECK(poll(START_MS + 400 + BT_MODULE_SILENCE_MS, &frame));
     CHECK(frame_bytes_are(&frame, STREAM_OFF, sizeof STREAM_OFF));
-    CHECK(!poll(START_MS + 410, &frame));
+    CHECK(!poll(START_MS + 400 + BT_MODULE_SILENCE_MS + 10, &frame));
 }
 
 static void streaming_needs_a_connection(void)
@@ -1211,6 +1276,8 @@ int main(void)
         TEST_CASE(a_connected_status_while_connecting_means_connected),
         TEST_CASE(a_connect_without_a_result_is_cancelled_after_thirty_seconds),
         TEST_CASE(cqo_reports_the_connected_device),
+        TEST_CASE(lowercase_cqo_connects_like_uppercase_cqo_and_logs_qo),
+        TEST_CASE(short_or_bare_connected_status_keeps_the_target_and_following_frames),
         TEST_CASE(a_long_connected_name_is_cut),
         TEST_CASE(a_numbered_retry_followed_by_errors_never_connects),
         TEST_CASE(a_numbered_retry_waits_for_a_confirmed_link),

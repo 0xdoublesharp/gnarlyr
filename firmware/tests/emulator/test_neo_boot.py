@@ -339,7 +339,7 @@ class NeoBoot(unittest.TestCase):
 
         def prepare(machine):
             machine.single_ended_plugged = False
-            machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
+            machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS, status_prefix=b"CQo")
             gpio = machine.gpio[2]
             write = gpio.write_word
 

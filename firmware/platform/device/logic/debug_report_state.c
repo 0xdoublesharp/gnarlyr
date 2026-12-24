@@ -5,53 +5,23 @@
 #include "report_place.h"
 
 enum {
-    U64_DECIMAL_DIGITS = 20
-};
-
-enum {
-    REASON_NAMES_COUNT = DEBUG_REPORT_REASON_COUNT
-};
-static const char REASON_NAMES[] = "none\0"
-                                   "usb_session\0"
-                                   "shutdown\0"
-                                   "auto_off\0"
-                                   "sleep_timer\0"
-                                   "low_battery\0"
-                                   "unplugged\0"
-                                   "restart\0"
-                                   "no_host";
-enum {
-    AUDIO_NAMES_COUNT = 3
-};
-static const char AUDIO_NAMES[] = "stopped\0"
-                                  "playing\0"
-                                  "paused";
-enum {
-    SPEED_FALLBACK_NAMES_COUNT = 4
-};
-static const char SPEED_FALLBACK_NAMES[] = "none\0"
-                                           "not_configured\0"
-                                           "few_commands\0"
-                                           "resets";
-enum {
-    STEP_NAMES_COUNT = HAL_START_STEP_COUNT
-};
-static const char STEP_NAMES[] = "none\0"
-                                 "backlight_on\0"
-                                 "backlight_off\0"
-                                 "clock_switch\0"
-                                 "core1_start\0"
-                                 "core1_stop\0"
-                                 "card_write\0"
-                                 "watchdog_test\0"
-                                 "loader\0"
-                                 "charge";
-enum {
+    U64_DECIMAL_DIGITS = 20,
+    REASON_NAMES_COUNT = DEBUG_REPORT_REASON_COUNT,
+    AUDIO_NAMES_COUNT = 3,
+    SPEED_FALLBACK_NAMES_COUNT = 4,
+    STEP_NAMES_COUNT = HAL_START_STEP_COUNT,
     LOOP_KEYS = 3,
     BLUETOOTH_KEYS = 6,
     FRAME_KEYS = 5,
     DAC_KEYS = 3
 };
+
+static const char REASON_NAMES[] =
+    "none\0usb_session\0shutdown\0auto_off\0sleep_timer\0low_battery\0unplugged\0restart\0no_host";
+static const char AUDIO_NAMES[] = "stopped\0playing\0paused";
+static const char SPEED_FALLBACK_NAMES[] = "none\0not_configured\0few_commands\0resets";
+static const char STEP_NAMES[] = "none\0backlight_on\0backlight_off\0clock_switch\0core1_start\0"
+                                 "core1_stop\0card_write\0watchdog_test\0loader\0charge";
 
 static const char PART_NAMES[] = "part.covers_us\0part.reflections_us\0part.text_us\0"
                                  "part.backdrop_us\0part.hash_us\0part.audio_us";
@@ -520,6 +490,19 @@ static void put_bluetooth(DebugReportWriter *writer, const HalBluetoothLink *lin
         string_builder_append_char(&writer->text, ' ');
     }
     report_finish(writer);
+    if (link->received != 0 || link->recent_length != 0) {
+        report_begin(writer, "recent");
+        uint32_t count = link->recent_length <= HAL_BLUETOOTH_RECENT_CAPACITY
+                             ? link->recent_length
+                             : HAL_BLUETOOTH_RECENT_CAPACITY;
+        for (uint32_t index = 0; index < count; index++) {
+            report_append_hex(&writer->text, link->recent[index], 2);
+        }
+        append_card_field(&writer->text, " rx=", link->received);
+        append_card_field(&writer->text, " frames=", link->frames);
+        append_card_field(&writer->text, " oe=", link->overruns);
+        report_finish(writer);
+    }
     writer->prefix = NULL;
 }
 
