@@ -450,6 +450,8 @@ def check_budget_inputs(directory, preset, device, modules):
     required = BUDGET_MODULES | BUDGET_PRESET_MODULES[budget_kind(preset)]
     if memory_regions(device).get("BLUETOOTH_RAM", (0, 0))[1]:
         required.add("bluetooth")
+    if re.search(r"\bboard_shared_clock\b", device):
+        required.add("ledger")
     if {name for name, _ in modules} != required or not BUDGET_MAPS <= present:
         raise ValueError(f"Incomplete size inputs in {directory}; rebuild both presets")
     if any(split_state(device, text) for _, text in modules):

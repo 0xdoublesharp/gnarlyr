@@ -351,6 +351,48 @@ class PlayerDriveDiscoveryTest(unittest.TestCase):
         with mock.patch.object(echo_sync.sys, "platform", "other"):
             self.assertEqual([], echo_sync.mounted_player_drives())
 
+    def test_mac_usb_deduplicates_legacy_media_and_rejects_mismatched_host_disks(self):
+        legacy_with_media = {
+            "_name": echo_sync.IDENTITY.name, "vendor_id": "0x1209", "product_id": "0x0001",
+            "location_id": "0x14200000", "serial_num": "SN1",
+            "Media": [{"_name": "SD", "volumes": [{"mount_point": str(self.card)}]}],
+        }
+        host_player = {
+            "_name": echo_sync.IDENTITY.name, "vendor_id": "0x1209", "product_id": "0x0001",
+            "location_id": "0x14200000", "serial_num": "SN1",
+        }
+        merged = mac_usb.profiler_players({"SPUSBDataType": [dict(legacy_with_media)],
+                                           "SPUSBHostDataType": [dict(host_player)]})
+        self.assertEqual(1, len(merged))
+        self.assertEqual(legacy_with_media["Media"], merged[0]["Media"])
+
+        legacy_empty = dict(legacy_with_media, Media=[{"_name": "SD", "volumes": [{}]}])
+        merged_empty = mac_usb.profiler_players({"SPUSBDataType": [legacy_empty],
+                                                 "SPUSBHostDataType": [dict(host_player)]})
+        self.assertEqual(1, len(merged_empty))
+        self.assertNotIn("Media", merged_empty[0])
+
+        with self.assertRaises(ValueError):
+            mac_usb.host_volumes({"DeviceIdentifier": "disk4", "MountPoint": "/tmp/bad"}, lambda *_: {})
+        with self.assertRaises(ValueError):
+            mac_usb.host_volumes(
+                {"DeviceIdentifier": "disk4",
+                 "Partitions": [{"DeviceIdentifier": "disk5s1", "MountPoint": "/Volumes/ECHO"}]},
+                lambda *_: {},
+            )
+        with self.assertRaises(ValueError):
+            mac_usb.host_volumes(
+                {"DeviceIdentifier": "disk4", "MountPoint": "/Volumes/ECHO"},
+                lambda *_: {"DeviceIdentifier": "disk9", "MountPoint": "/Volumes/ECHO"},
+            )
+        registry = [{
+            "idVendor": 0x1209, "idProduct": 1, "locationID": 0x14200000,
+            "USB Product Name": echo_sync.IDENTITY.name, "USB Serial Number": "SN1",
+            "SCSI Logical Unit Number": 0, "Logical Unit Number": 1,
+        }]
+        with self.assertRaises(ValueError):
+            mac_usb.host_media(host_player, registry, [], lambda *_: {})
+
 
 if __name__ == "__main__":
     unittest.main()

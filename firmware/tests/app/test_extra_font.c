@@ -405,6 +405,9 @@ static void check_real_rtl_dac_hold(const char *pack_path, uint32_t first, uint3
                                            STR_JACK_35,
                                            STR_JACK_44,
                                            STR_NEVER,
+#if BOARD_POWER_HAS_DAC_CHARGE && !BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+                                           STR_ON,
+#endif
                                            STR_OFF,
                                            STR_HEADPHONE_SLOT,
                                            STR_USB_DAC_LIKE_PLAYER,

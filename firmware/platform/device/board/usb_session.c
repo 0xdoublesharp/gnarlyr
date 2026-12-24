@@ -404,14 +404,18 @@ static AppUsbStatus storage_status(void)
 static void show_storage_state(void)
 {
     board_audio_set_stream_service(serve_while_pushing);
+    text_set_service(serve_while_pushing);
     app_show_usb_status(storage_status());
+    text_set_service(NULL);
     board_audio_set_stream_service(NULL);
 }
 
 __attribute__((noinline)) static void show_area(Rect area)
 {
     board_audio_set_stream_service(serve_while_pushing);
+    text_set_service(serve_while_pushing);
     app_show_usb_area(storage_status(), area);
+    text_set_service(NULL);
     board_audio_set_stream_service(NULL);
 }
 

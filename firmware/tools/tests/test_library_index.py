@@ -945,3 +945,136 @@ class CombinedLibraryTest(unittest.TestCase):
         initials = bytes(encoded[offset + n * library_index.TRACK_RECORD.size + 22] for n in model.title_order)
         self.assertEqual(b"llz", initials)
         self.assertEqual(0, library_index.title_initial(library_index.TrackInfo("a.flac", "", "A", "A", "B", "", 0, 0, 0, 0, title_reading="")))
+
+    def test_cjk_table_scan_and_latin1_unicode_passthrough(self):
+        import cjk_codec
+        self.assertEqual("七里香", library_index.latin1_text("七里香", None))
+        table_file = self.card / library_index.IDENTITY.data_directory / "fonts" / "cjk.tbl"
+        table_file.parent.mkdir(parents=True, exist_ok=True)
+        table_file.write_bytes(cjk_codec.table_bytes({}, {}, {ord("张"): "zhang", ord("李"): "li"}))
+        self.song(self.card, "张.flac")
+        self.song(self.card, "Lion.flac")
+        tracks, _ = self.scanned()
+        by_title = {track.title: track.title_reading for track in tracks}
+        self.assertEqual("zhang", by_title["张"])
+        self.assertEqual("", by_title["Lion"])
+
+    def test_ape_id3_and_wavpack_header_edge_cases(self):
+        import io
+        import struct
+        from mutagen.apev2 import APEv2
+
+        # id3v2_prefix_spans: short file, ID3v2.4 footer, >8 empty tags
+        self.assertEqual(([], 0), library_index.id3v2_prefix_spans(io.BytesIO(b"short"), 5))
+        v24_footer = b"ID3\x04\x00\x10\x00\x00\x00\x00" + bytes(10)
+        self.assertEqual(([(0, 20)], 20), library_index.id3v2_prefix_spans(io.BytesIO(v24_footer), 20))
+        nine_empty = b"ID3\x03\x00\x00\x00\x00\x00\x00" * 9
+        spans, end = library_index.id3v2_prefix_spans(io.BytesIO(nine_empty), len(nine_empty))
+        self.assertEqual(8, len(spans))
+        self.assertEqual(80, end)
+
+        # leading_ape_span: too short, bad version/flags/size, valid
+        self.assertIsNone(library_index.leading_ape_span(io.BytesIO(b"short"), 0, 5))
+        bad_ape = b"APETAGEX" + struct.pack("<IIII", 1000, 32, 0, 0) + bytes(40)
+        self.assertIsNone(library_index.leading_ape_span(io.BytesIO(bad_ape), 0, len(bad_ape)))
+
+        # trailing_ape_blob: short, ID3v1 without APE, ID3v1 after APE, bad size, header-flag start<32 & start>=32, no-header
+        self.assertIsNone(library_index.trailing_ape_blob(io.BytesIO(b"x" * 10), 10))
+        self.assertIsNone(library_index.trailing_ape_blob(io.BytesIO(b"x" * 200), 200))
+        bad_size_footer = b"APETAGEX" + struct.pack("<IIII", 2000, 16, 0, 0) + bytes(8)
+        self.assertIsNone(library_index.trailing_ape_blob(io.BytesIO(bad_size_footer), 32))
+        hdr_flag_footer = b"APETAGEX" + struct.pack("<IIII", 2000, 32, 0, 0x80000000) + bytes(8)
+        self.assertEqual(bytes(32) + hdr_flag_footer,
+                         library_index.trailing_ape_blob(io.BytesIO(hdr_flag_footer), 32))
+        self.assertEqual(b"X" * 32 + hdr_flag_footer,
+                         library_index.trailing_ape_blob(io.BytesIO(b"X" * 32 + hdr_flag_footer), 64))
+        no_hdr_footer = b"APETAGEX" + struct.pack("<IIII", 2000, 32, 0, 0) + bytes(8)
+        self.assertEqual(no_hdr_footer,
+                         library_index.trailing_ape_blob(io.BytesIO(no_hdr_footer), 32))
+        with_v1 = no_hdr_footer + b"TAG" + bytes(125)
+        self.assertEqual(no_hdr_footer, library_index.trailing_ape_blob(io.BytesIO(with_v1), len(with_v1)))
+
+        # ape_duration_at: short, non-MAC, v3980 bad descriptor/short info, legacy versions, zero rate
+        self.assertIsNone(library_index.ape_duration_at(io.BytesIO(b"MAC "), 0, 4))
+        self.assertIsNone(library_index.ape_duration_at(io.BytesIO(b"NOPE" + bytes(40)), 0, 44))
+        bad_desc = b"MAC " + struct.pack("<HHI", 3990, 0, 40) + bytes(60)
+        self.assertIsNone(library_index.ape_duration_at(io.BytesIO(bad_desc), 0, len(bad_desc)))
+        short_info = b"MAC " + struct.pack("<HHI", 3990, 0, 52) + bytes(60)
+        self.assertIsNone(library_index.ape_duration_at(io.BytesIO(short_info), 0, 100))
+        with mock.patch.object(library_index, "read_handle_at", side_effect=[b"MAC " + struct.pack("<HHI", 3990, 0, 52) + bytes(20), b"short"]):
+            self.assertIsNone(library_index.ape_duration_at(io.BytesIO(b""), 0, 200))
+        for version, comp, rate, frames, final, expected in (
+            (3950, 2000, 44100, 2, 100, (73728 * 4 + 100) / 44100),
+            (3900, 2000, 44100, 2, 100, (73728 + 100) / 44100),
+            (3700, 2000, 44100, 2, 100, (9216 + 100) / 44100),
+            (3700, 2000, 0, 0, 0, 0.0),
+        ):
+            hdr = b"MAC " + struct.pack("<HHHHI8xII", version, comp, 0, 0, rate, frames, final)
+            self.assertAlmostEqual(expected, library_index.ape_duration_at(io.BytesIO(hdr), 0, len(hdr)))
+
+        # wavpack_block, wavpack_custom_rate, wavpack_duration_at
+        def wv_blk(total, first, frames, flags, payload=b""):
+            return b"wvpk" + struct.pack("<IHBBIIIII", 24 + len(payload), 0x0410, 0, 0, total, first, frames, flags, 0) + payload
+
+        self.assertIsNone(library_index.wavpack_block(io.BytesIO(b"wvpk"), 0, 4))
+        bad_len = b"wvpk" + struct.pack("<I", 10) + bytes(24)
+        self.assertIsNone(library_index.wavpack_block(io.BytesIO(bad_len), 0, len(bad_len)))
+        self.assertEqual(0, library_index.wavpack_custom_rate(io.BytesIO(b""), 0, 1, 1))
+        self.assertEqual(0, library_index.wavpack_custom_rate(io.BytesIO(bytes([0x80, 0, 0])), 0, 3, 3))
+        self.assertEqual(0, library_index.wavpack_custom_rate(io.BytesIO(bytes([0x27, 4, 0, 0])), 0, 4, 4))
+        # Large sub-block skip + odd 3-byte custom rate (96000) + invalid 2-byte custom rate + >32 sub-blocks
+        sub_skip = bytes([0x81, 0, 0, 0])
+        sub_rate3 = bytes([0x67, 2]) + (96000).to_bytes(3, "little") + b"\x00"
+        blob = sub_skip + sub_rate3
+        self.assertEqual(96000, library_index.wavpack_custom_rate(io.BytesIO(blob), 0, len(blob), len(blob)))
+        bad_rate = bytes([0x27, 1, 0, 0])
+        self.assertEqual(0, library_index.wavpack_custom_rate(io.BytesIO(bad_rate), 0, 4, 4))
+        many_subs = bytes([0x01, 0]) * 33
+        self.assertEqual(0, library_index.wavpack_custom_rate(io.BytesIO(many_subs), 0, len(many_subs), len(many_subs)))
+
+        # Custom rate in duration + unknown-length scan with meta block + zero-rate + loop exhaustion
+        custom_wv = wv_blk(0, 0, 0, 15 << 23) + wv_blk(0, 0, 48000, 15 << 23, sub_rate3) + wv_blk(0, 48000, 0, 15 << 23) + wv_blk(0, 48000, 48000, 15 << 23)
+        self.assertAlmostEqual(1.0, library_index.wavpack_duration_at(io.BytesIO(custom_wv), 0, len(custom_wv)))
+        zero_rate_wv = wv_blk(100, 0, 100, 15 << 23)
+        self.assertEqual(0.0, library_index.wavpack_duration_at(io.BytesIO(zero_rate_wv), 0, len(zero_rate_wv)))
+        zero_hdr = wv_blk(0, 0, 0, 9 << 23)
+        with mock.patch.object(library_index, "wavpack_block", return_value=(zero_hdr, 0)):
+            self.assertIsNone(library_index.wavpack_duration_at(io.BytesIO(b""), 0, 64))
+        audio_hdr = wv_blk(0, 0, 10, 9 << 23)
+        with mock.patch.object(library_index, "wavpack_block", return_value=(audio_hdr, 0)):
+            self.assertEqual(0.0, library_index.wavpack_duration_at(io.BytesIO(b""), 0, 64))
+        exact_limit = iter([(audio_hdr, 0)] * ((1 << 16) + 1) + [None])
+        with mock.patch.object(library_index, "wavpack_block", side_effect=lambda *_: next(exact_limit)):
+            self.assertAlmostEqual(10 / 44100, library_index.wavpack_duration_at(io.BytesIO(b""), 0, 64))
+
+        # parse_apev2_blob / parse_id3_blob / ape_tag_objects / merge_tag_objects edge cases
+        self.assertIsNone(library_index.parse_apev2_blob(b""))
+        self.assertIsNone(library_index.parse_apev2_blob(b"corrupt"))
+        self.assertIsNone(library_index.parse_id3_blob(b""))
+        self.assertIsNone(library_index.parse_id3_blob(b"corrupt"))
+
+        # Leading + trailing + unsupported ID3v2.5 + ID3v1 on a .wv file
+        ape_buf = io.BytesIO()
+        tag = APEv2()
+        tag["Title"] = "First"
+        tag["Artist"] = "   "
+        tag.save(ape_buf)
+        ape_bytes = ape_buf.getvalue()
+        lead_size = len(ape_bytes)
+        lead_hdr = b"APETAGEX" + struct.pack("<IIII", 2000, lead_size, 2, 0xA0000000) + bytes(8)
+        bad_id3 = b"ID3\x05\x00\x00\x00\x00\x00\x00"
+        wv_body = wv_blk(44100, 0, 44100, 9 << 23)
+        v1 = b"TAG" + b"V1Title".ljust(30, b"\x00") + bytes(95)
+        combo = bad_id3 + lead_hdr + ape_bytes + wv_body + ape_bytes + v1
+        dur, sets = library_index.ape_tag_objects(io.BytesIO(combo), include_v1=True)
+        self.assertAlmostEqual(1.0, dur)
+        merged = library_index.merge_tag_objects(sets)
+        self.assertEqual(["First"], merged["title"])
+        # Bad leading APE payload (parse_apev2_blob returns None) + APETAG blocking v1
+        bad_lead_hdr = b"APETAGEX" + struct.pack("<IIII", 2000, 32, 1, 0x20000000) + bytes(8)
+        combo2 = bad_lead_hdr + bytes(32) + wv_body + b"APE" + v1
+        _, sets2 = library_index.ape_tag_objects(io.BytesIO(combo2), include_v1=True)
+        self.assertEqual([], sets2)
+        with mock.patch.object(library_index, "parse_id3_blob", return_value=None):
+            _, sets3 = library_index.ape_tag_objects(io.BytesIO(wv_body + v1), include_v1=True)
+            self.assertEqual([], sets3)

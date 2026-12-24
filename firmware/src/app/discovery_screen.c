@@ -10,6 +10,7 @@
 #include "core/deadline.h"
 #include "core/format.h"
 #include "core/i18n.h"
+#include "core/random.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
@@ -975,11 +976,9 @@ static ScreenAction play_group_list(DiscoveryScreen *screen)
         return screen_action_pop();
     }
     bool shuffled = player_status(player).shuffle == SHUFFLE_SONGS;
-    uint32_t position = shuffled ? hal_clock_microseconds() % count : 0;
-    PlayerListStart start = {.source = source,
-                             .position = position,
-                             .seed = hal_clock_microseconds(),
-                             .in_order = false};
+    Random pick = random_seeded(hal_clock_microseconds());
+    uint32_t position = shuffled ? random_next(&pick) % count : 0;
+    PlayerListStart start = {.source = source, .position = position, .seed = random_next(&pick)};
     if (!player_play_from(player, start)) {
         return screen_action_pop();
     }

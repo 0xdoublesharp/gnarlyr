@@ -345,9 +345,10 @@ static void charging_offers_its_board_choices_and_reports_a_low_battery(void)
     }
 #else
     static const StringId EXPECTED[] = {STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_OFF};
+    static const StringId SHOWN[] = {STR_ON, STR_OFF};
     static const uint8_t STORED[] = {USB_AUDIO_CHARGE_FULL, USB_AUDIO_CHARGE_OFF};
     open_menu((AppDacSettings){0});
-    CHECK(row_shows(USB_DAC_ROW_CHARGING, STR_USB_DAC_CHARGE_FULL));
+    CHECK(row_shows(USB_DAC_ROW_CHARGING, STR_ON));
     for (uint8_t index = 0; index < 2; index++) {
         open_list_at(USB_DAC_ROW_CHARGING, (UsbAudioChoices){0});
         CHECK_EQUAL(2, menu.model.count(&menu));
@@ -356,7 +357,7 @@ static void charging_offers_its_board_choices_and_reports_a_low_battery(void)
         CHECK_EQUAL(0, usb_dac_menu_shown(&menu).charging);
         usb_dac_menu_key(&menu, KEY_PLAY, 0);
         CHECK_EQUAL(STORED[index], menu.settings.usb_audio.charging);
-        CHECK(row_shows(USB_DAC_ROW_CHARGING, EXPECTED[index]));
+        CHECK(row_shows(USB_DAC_ROW_CHARGING, SHOWN[index]));
     }
 #endif
     menu.battery_low = true;

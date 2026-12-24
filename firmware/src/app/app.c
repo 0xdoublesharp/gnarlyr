@@ -36,9 +36,11 @@ _Static_assert(sizeof(AppState) < 4096 && sizeof(AppRenderState) < 4096 &&
                    sizeof(AppNoticeState) < 4096 && sizeof(AppInputState) < 4096 &&
                    sizeof(AppPowerState) < 4096 && sizeof(AppJobsState) < 4096,
                "focused app state structs fit in Thumb-2 imm12");
+#ifdef ECHO_DEBUG_LOOP
 _Static_assert(offsetof(AppRenderState, send_stats) - offsetof(AppRenderState, frame_stats) ==
                    3 * sizeof(FrameStats),
                "frame stats are contiguous");
+#endif
 
 __attribute__((noinline)) CORE_COLD void app_capture_settings(void)
 {

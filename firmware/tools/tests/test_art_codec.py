@@ -177,6 +177,27 @@ class ArtCodecTests(unittest.TestCase):
                          art_codec.prepared(image, art_codec.INDEXED, "ordered"))
         self.assertIsNotNone(art_codec.dithered(image, art_codec.LOSSLESS))
 
+    def test_validation_errors_reject_bad_palettes_codecs_and_trailing_row_bytes(self):
+        with self.assertRaises(ValueError):
+            art_codec.ordered_palette({(index, 1) for index in range(256)})
+        with self.assertRaises(ValueError):
+            art_codec.palettize([[(index, art_codec.OPAQUE) for index in range(257)]])
+        tiny = Image.new("RGB", (2, 2), (0, 0, 0))
+        with self.assertRaises(ValueError):
+            art_codec.prepared(tiny, art_codec.INDEXED, "bad")
+        with self.assertRaises(ValueError):
+            art_codec.prepared(tiny, art_codec.LOSSLESS, "fs")
+        with self.assertRaises(ValueError):
+            art_codec.payload([[(0, art_codec.OPAQUE)]], 99)
+        with self.assertRaises(ValueError):
+            art_codec.parse(bytes([99, 0, 0, 1]), 1, 1)
+        data = art_codec.payload([[(0, art_codec.OPAQUE)]], art_codec.INDEXED)
+        info = art_codec.parse(data, 1, 1)
+        extended = bytearray(data + b"\x00")
+        struct.pack_into("<I", extended, info["table"][0] - 4, info["table"][1] + 1)
+        with self.assertRaises(ValueError):
+            art_codec.decode(bytes(extended), 1, 1, [[0]])
+
     def reference_rows(self, data, info):
         table, rows = info["table"], []
         background = under_rows(info["width"], info["height"])

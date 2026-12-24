@@ -98,6 +98,9 @@ static const uint16_t DAC_MENU_VALUES[] = {STR_GAIN_LOW,    STR_GAIN_HIGH, STR_G
                                            STR_OUTPUT_AUTO, STR_JACK_35,   STR_JACK_44,
 #if BOARD_POWER_HAS_DAC_CHARGE
                                            STR_BATTERY_LOW,
+#if !BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+                                           STR_ON,
+#endif
 #endif
                                            STR_NEVER,       STR_OFF,       STR_HEADPHONE_SLOT};
 

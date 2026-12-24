@@ -608,6 +608,5 @@ if(BOARD_SHARED_CLOCK)
         platform/device/board/debug_rtc.c
         platform/device/logic/rtc_time.c
         platform/device/logic/rtc_registers.c
-        src/core/calendar.c
     )
 endif()

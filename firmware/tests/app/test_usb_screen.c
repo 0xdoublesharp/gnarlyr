@@ -2357,6 +2357,10 @@ static void the_battery_level_never_squeezes_the_title(void)
     }
 }
 
+static void serve_usb_text(void)
+{
+}
+
 static void storage_scenes_draw_only_held_glyphs_while_the_drive_is_shared(void)
 {
     static uint8_t pack[TEST_PACK_CAPACITY];
@@ -2370,9 +2374,13 @@ static void storage_scenes_draw_only_held_glyphs_while_the_drive_is_shared(void)
         for (int text_size = 0; text_size < TEXT_SIZE_COUNT; text_size++) {
             Theme theme = theme_for(0, orientation, text_size);
             extra_font_hold_for_usb(&theme);
+            text_set_service(serve_usb_text);
             uint32_t reads = extra_file.reads;
+            uint32_t image_reads = sim_glyphs_read_count();
             draw_language_variants(&theme, list, count, false);
             CHECK_EQUAL(reads, extra_file.reads);
+            CHECK_EQUAL(image_reads, sim_glyphs_read_count());
+            text_set_service(NULL);
             font_pack_hold(FONT_PACK_HOLD_NONE);
         }
     }
@@ -2488,7 +2496,9 @@ static void a_chinese_menu_draws_all_storage_pages_from_held_glyphs(void)
     for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
         Theme theme = theme_for(0, 0, size);
         extra_font_hold_for_usb(&theme);
+        text_set_service(serve_usb_text);
         uint32_t reads = extra_file.reads;
+        uint32_t image_reads = sim_glyphs_read_count();
         all_chinese_storage_text_is_held(&theme);
         printf("  Chinese USB text held at size %d: %u bytes\n", size,
                (unsigned)font_pack_held_bytes());
@@ -2497,6 +2507,8 @@ static void a_chinese_menu_draws_all_storage_pages_from_held_glyphs(void)
             draw_language_variants(&theme, list, count, false);
         }
         CHECK_EQUAL(reads, extra_file.reads);
+        CHECK_EQUAL(image_reads, sim_glyphs_read_count());
+        text_set_service(NULL);
         font_pack_hold(FONT_PACK_HOLD_NONE);
         for (int orientation = 0; orientation < 2; orientation++) {
             default_theme_set_orientation(&theme, (Orientation)orientation);

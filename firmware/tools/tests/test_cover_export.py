@@ -523,6 +523,12 @@ class LibraryFileSourcesTest(unittest.TestCase):
             self.assertEqual(0, status)
             self.assertEqual(b"DSCV", output.read_bytes()[:4])
 
+    def test_unrecognized_ape_or_wavpack_file_returns_no_embedded_pictures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            broken = Path(directory) / "broken.wv"
+            broken.write_bytes(b"not wavpack")
+            self.assertEqual([], cover_export.embedded_pictures(broken))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,7 +72,9 @@ static void draw_menu_row(const UsbPainter *painter, const ListView *view, int i
     int padding = theme->metrics.padding;
     Rect text = {row.x + padding, row.y, row.width - 2 * padding, theme->metrics.row_height};
     if (model->icon != NULL) {
-        int size = smaller_of(LIST_VIEW_ICON_BOX, smaller_of(text.width, text.height));
+        int box_size = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? ICON_SMALL_GRID
+                                                                         : LIST_VIEW_ICON_BOX;
+        int size = smaller_of(box_size, smaller_of(text.width, text.height));
         int gap = larger_of(LIST_VIEW_ICON_MIN_GAP, padding - LIST_VIEW_ICON_MIN_GAP);
         Rect box = {text.x, text.y + (text.height - size) / 2, size, size};
         if (usb_screen_touches(painter, box)) {

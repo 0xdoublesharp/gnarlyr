@@ -296,6 +296,23 @@ class ReleaseTableTest(unittest.TestCase):
                 self.assertEqual(cjk_codec.LATIN, cjk_codec.detect(bytes.fromhex(hexed), loaded))
         self.assertEqual("\ue000七里香", cjk_codec.decode_tag(bytes.fromhex("aaa1c6dfc0efcfe3"), loaded))
 
+    def test_table_boundary_validation_and_unreadable_table_file(self):
+        self.assertIsNone(cjk_codec.big5_slot(0x7F, 0x40))
+        self.assertEqual({}, cjk_codec.codec_pairs("latin-1", cjk_codec.big5_slot))
+        raw = bytearray(table_data())
+        raw[cjk_codec.PINYIN_STRINGS_OFFSET] = 0
+        checksum = cjk_codec.fnv1a(bytes(raw[cjk_codec.HEADER_SIZE:]), cjk_codec.fnv1a(bytes(raw[:44])))
+        raw[44:48] = checksum.to_bytes(4, "little")
+        loaded = cjk_codec.CjkTable.parse(bytes(raw))
+        self.assertEqual("", loaded.syllable(ord("安")))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / ".gnarlyr" / "fonts" / "cjk.tbl"
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"x")
+            with mock.patch.object(Path, "read_bytes", side_effect=OSError("io error")):
+                self.assertIsNone(cjk_codec.load_table(root))
+
 
 @unittest.skipIf(TOOL is None, "the C decoder is supplied by CTest")
 class ParityTest(unittest.TestCase):

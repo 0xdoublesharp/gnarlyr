@@ -210,6 +210,10 @@ static const char *row_detail(const void *context, int index)
         if (menu->battery_low) {
             return i18n_text(STR_BATTERY_LOW);
         }
+#if !BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+        return i18n_text(menu->settings.usb_audio.charging == USB_AUDIO_CHARGE_OFF ? STR_OFF
+                                                                                   : STR_ON);
+#endif
         break;
 #endif
     default:
