@@ -637,7 +637,7 @@ Configure **Settings → Display & text → Status bar** for **Show volume**, **
 
 - **Set on player:** Open **Settings → Display & text → Date & time** to set year (`2024–2099`), month, day, hour, minute, and UTC offset (`−12:00` to `+14:00` in 15-minute steps; adjust manually for daylight saving). Use **Vol±** to change, **Menu** / hold **Menu** to move fields, **▶** to save, and **Back** to cancel. Choose 12-hour or 24-hour display in **Clock format**.
 - **Set from Mac:** Gnarlyr Companion and `python3 tools/echo_debug.py set-time` sync UTC time and local offset automatically whenever they eject the player.
-- **DAP Neo** reads local time from its hardware clock at startup. Changes made on the player or from a computer apply to the current session. The next startup reads the chip again using your saved UTC offset.
+- **DAP Neo** saves local time to its hardware clock and stores the UTC offset in settings. Stop playback before setting the clock. Turn the wheel to change a value and press **Center** to advance. Press **Center** on the UTC offset to save. Double-click **Center** to cancel when the Back shortcut is enabled.
 - **View:** **Home → Clock** shows time, weekday, and date; press **▶** for a monthly **Calendar** (**Vol±** changes months, **▶** returns to today).
 
 ## Saved moments
