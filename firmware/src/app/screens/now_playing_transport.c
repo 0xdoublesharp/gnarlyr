@@ -2,6 +2,8 @@
 
 #include "core/format.h"
 #include "core/i18n.h"
+#include "cover_tint.h"
+#include "equalizer_presets.h"
 #include "hal/power.h"
 #include "playback/spoken.h"
 #include "ui/icons.h"
@@ -138,6 +140,40 @@ uint32_t now_playing_shown_position(const NowPlayingScreen *now_playing)
                : status->position_ms;
 }
 
+Color now_playing_toward(Color from, Color to, int limit, bool rising)
+{
+    for (int step = 0; step < 32; step++) {
+        Color ink = color_between(from, to, step, 32);
+        int light = color_luminance(ink);
+        if (rising ? light >= limit : light <= limit) {
+            return ink;
+        }
+    }
+    return to;
+}
+
+// The track clears the background by 2.5:1 and the played part clears the track by 3.6:1.
+static Color progress_track(const ThemeColors *colors)
+{
+    int ground = color_luminance(colors->background);
+    int text = color_luminance(colors->text);
+    bool rising = text > ground;
+    if (rising ? text < 8 * ground : ground < 8 * text) {
+        // A mid-tone cover has no room for both steps, so the track sits behind it.
+        return rising ? 0 : UINT16_MAX;
+    }
+    return now_playing_toward(colors->divider, colors->text,
+                              rising ? (5 * ground + 1) / 2 : 2 * ground / 5, rising);
+}
+
+static Color progress_fill(const ThemeColors *colors, Color accent, Color track)
+{
+    bool rising = color_luminance(colors->text) > color_luminance(colors->background);
+    int light = color_luminance(track);
+    return now_playing_toward(accent, colors->text, rising ? 11 * light / 3 + 1 : 3 * light / 11,
+                              rising);
+}
+
 static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, Rect bar)
 {
     const Theme *theme = now_playing->config.theme;
@@ -148,22 +184,56 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
                                           (now_playing->status.volume_steps & 1) != 0, bar.width)
                : now_playing_progress_width(now_playing_shown_position(now_playing),
                                             now_playing->status.duration_ms, bar.width);
-    bool paused = now_playing->status.state == PLAYER_PAUSED && !now_playing_styled(now_playing);
-    Color fill = now_playing_cover_accent(now_playing, volume || paused);
     now_playing_watch_position(now_playing, MARQUEE_BAND_TIME,
                                (Rect){bar.x, bar.y - 3, bar.width, bar.height + 6});
-    canvas_fill_rect(canvas, bar, theme->colors.divider);
-    if (bar.height == 4) {
-        canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, 2}, fill);
-        canvas_fill_rect(canvas, (Rect){bar.x, bar.y + 2, filled, 2},
-                         color_between(fill, theme->colors.header_background, 1, 3));
-    } else {
-        canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
-    }
-    int reach = preview ? 3 : 2;
-    int cursor = filled > 1 ? filled - 2 : 0;
-    canvas_fill_rect(canvas, (Rect){bar.x + cursor, bar.y - reach, 2, bar.height + 2 * reach},
+    Color track = progress_track(&theme->colors);
+    int inset = bar.height == 4;
+    canvas_fill_rect(canvas, (Rect){bar.x, bar.y + inset, bar.width, bar.height - 2 * inset},
+                     track);
+    canvas_fill_rect(
+        canvas, (Rect){bar.x, bar.y, filled, bar.height},
+        progress_fill(&theme->colors, now_playing_cover_accent(now_playing, volume), track));
+    int wide = !BOARD_OPEN_REEL ? 2 : preview ? 5 : 3;
+    int reach = preview || BOARD_OPEN_REEL ? 3 : 2;
+    int cursor = filled > wide ? filled - wide : 0;
+    canvas_fill_rect(canvas, (Rect){bar.x + cursor, bar.y - reach, wide, bar.height + 2 * reach},
                      theme->colors.text);
+}
+
+enum {
+    TRIANGLE_ROWS = 4,
+    TRIANGLE_FULL = TRIANGLE_ROWS * 16
+};
+
+static int triangle_cover(Rect box, int column, int row)
+{
+    int cover = 0;
+    for (int part = 0; part < TRIANGLE_ROWS; part++) {
+        int depth = 2 * (TRIANGLE_ROWS * row + part) + 1;
+        int mirrored = 2 * TRIANGLE_ROWS * box.height - depth;
+        int edge = (depth < mirrored ? depth : mirrored) * 4 * box.width / box.height;
+        int held = edge - 16 * column;
+        cover += held < 0 ? 0 : held > 16 ? 16 : held;
+    }
+    return cover;
+}
+
+static void draw_play_state(Canvas *canvas, Rect box, bool paused, Color ink)
+{
+    if (paused) {
+        int bar = (box.height + 1) / 4;
+        canvas_fill_rect(canvas, (Rect){box.x + 1, box.y, bar, box.height}, ink);
+        canvas_fill_rect(canvas, (Rect){box.x + 2 * bar + 1, box.y, bar, box.height}, ink);
+        return;
+    }
+    box.x++;
+    box.width = box.height * 5 / 6;
+    for (int row = 0; row < box.height; row++) {
+        for (int column = 0; column < box.width; column++) {
+            int alpha = triangle_cover(box, column, row) * COLOR_ALPHA_OPAQUE / TRIANGLE_FULL;
+            canvas_blend_pixel(canvas, (Point){box.x + column, box.y + row}, ink, (uint8_t)alpha);
+        }
+    }
 }
 
 void now_playing_draw_aligned(Canvas *canvas, TextStyle style, Rect area, const char *text,
@@ -192,7 +262,10 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     bool full = now_playing_edge_to_edge(now_playing);
     const Theme *theme = now_playing->config.theme;
     bool deck = now_playing_open_reel(now_playing) && !theme_is_portrait(theme);
-    i18n_format_counts(&builder, full || deck ? STR_COVER_FLOW_POSITION : STR_PLACE,
+    i18n_format_counts(&builder,
+                       full || deck || (BOARD_OPEN_REEL && !now_playing_styled(now_playing))
+                           ? STR_COVER_FLOW_POSITION
+                           : STR_PLACE,
                        now_playing->status.place.number, now_playing->status.place.total);
     int center = text_style_width(style, place);
 #if !defined(ECHO_DEVICE_MODULE) || defined(ECHO_TAPE_MODULE)
@@ -203,7 +276,7 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     int offset = (area.width - center) / 2;
     int pad = now_playing->config.theme->metrics.padding;
     int left_edge = pad + text_style_width(style, left);
-    if (!full || now_playing_full_portrait(now_playing->config.theme)) {
+    if (!full || BOARD_OPEN_REEL) {
         left_edge += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
     }
     int right_edge = area.width - pad - text_style_width(style, right);
@@ -251,11 +324,10 @@ static Rect draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     }
     Rect icon = {area.x, area.y + (area.height - NOW_PLAYING_TRANSPORT_ICON) / 2,
                  NOW_PLAYING_TRANSPORT_ICON, NOW_PLAYING_TRANSPORT_ICON};
-    IconId state = now_playing->status.state == PLAYER_PAUSED ? ICON_PAUSE : ICON_PLAY;
     Rect text = area;
-    if (!now_playing_edge_to_edge(now_playing) || now_playing_full_portrait(theme)) {
+    if (!now_playing_edge_to_edge(now_playing) || BOARD_OPEN_REEL) {
         Color ink = now_playing_cover_accent(now_playing, false);
-        icon_draw(canvas, state, icon, (IconInk){ink, ink});
+        draw_play_state(canvas, icon, now_playing->status.state == PLAYER_PAUSED, ink);
         text.x += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
         text.width -= NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
     }
@@ -314,16 +386,32 @@ __attribute__((noinline)) void now_playing_status_text(const NowPlayingScreen *n
         static const StringId states[] = {STR_AB_OFF, STR_AB_A, STR_AB_LOOP};
         now_playing_join(&builder, i18n_text(states[now_playing->status.ab_repeat]));
     }
+#if BOARD_OPEN_REEL
+    const Settings *settings = now_playing->config.settings;
+    const Theme *theme = now_playing->config.theme;
+    if (!now_playing_styled(now_playing) && settings && settings->equalizer > EQUALIZER_OFF &&
+        (unsigned)settings->equalizer < EQUALIZER_PRESET_COUNT &&
+        (theme_is_portrait(theme) || now_playing_edge_to_edge(now_playing))) {
+        size_t end = builder.length;
+        now_playing_join(&builder, i18n_text(STR_EQ_SHORT));
+        string_builder_append_char(&builder, ' ');
+        string_builder_append(&builder, i18n_text(EQUALIZER_PRESET_NAMES[settings->equalizer]));
+        if (end && text_width(theme->fonts.small, buffer) >
+                       theme->metrics.screen_width - 2 * theme->metrics.padding) {
+            buffer[end] = '\0';
+        }
+    }
+#endif
 }
 
 bool now_playing_hides_cue(const NowPlayingScreen *now_playing)
 {
-    if (!now_playing->config.theme->hide_hints) {
+    if (!BOARD_OPEN_REEL && !now_playing->config.theme->hide_hints) {
         return false;
     }
     char modes[NOW_PLAYING_STATUS_CAPACITY];
     now_playing_status_text(now_playing, modes, sizeof modes);
-    return modes[0] == '\0';
+    return now_playing_cue_hidden(now_playing, modes);
 }
 
 #if BOARD_INPUT_HAS_WHEEL
@@ -406,15 +494,6 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
         return;
     }
     const Theme *theme = now_playing->config.theme;
-    if (now_playing_edge_to_edge(now_playing) && now_playing_full_portrait(theme)) {
-        if (modes[0] == '\0') {
-            return;
-        }
-        canvas_fill_rect(canvas, area, theme->colors.background);
-        now_playing_draw_scrolling(now_playing, canvas, (Label){area, modes},
-                                   (TextStyle){theme->fonts.small, theme->colors.text, false});
-        return;
-    }
     unsigned flags = modes[0] == '\0' ? now_playing_shortcut_flags(now_playing) : 0;
     if (flags != 0 && !(BOARD_OPEN_REEL && merged)) {
         if (!BOARD_INPUT_HAS_WHEEL || now_playing->status.state == PLAYER_PAUSED ||
@@ -423,8 +502,11 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
                               NOW_PLAYING_HINT_DURATION_MS)) {
             now_playing_draw_shortcut_cue(
                 canvas, area,
-                (NowPlayingShortcutCue){theme, flags,
-                                        merged ? FOOTER_ALIGN_CENTER : FOOTER_ALIGN_START});
+                (NowPlayingShortcutCue){
+                    theme, flags,
+                    (merged || (BOARD_OPEN_REEL && !now_playing_styled(now_playing)))
+                        ? FOOTER_ALIGN_CENTER
+                        : FOOTER_ALIGN_START});
             return;
         }
         if (now_playing_styled(now_playing) && !now_playing_staged(now_playing) &&
@@ -434,6 +516,12 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
         }
     }
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
+    if (BOARD_OPEN_REEL && !now_playing_styled(now_playing)) {
+        label_draw_marquee(canvas, style, (Label){area, modes}, &theme->marquee,
+                           now_playing->now_ms - now_playing->text_changed_ms,
+                           theme->colors.background, MARQUEE_DRAW_CENTERED | MARQUEE_DRAW_FADES);
+        return;
+    }
     now_playing_draw_aligned(canvas, style, area, modes,
                              theme_is_portrait(theme) || merged ? 1 : 0);
 }
@@ -441,8 +529,6 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
 static const uint8_t BADGE_ICONS[] = {
     [NOW_PLAYING_FEEDBACK_NEXT] = ICON_NEXT,
     [NOW_PLAYING_FEEDBACK_PREVIOUS] = ICON_PREVIOUS,
-    [NOW_PLAYING_FEEDBACK_PAUSE] = ICON_PAUSE,
-    [NOW_PLAYING_FEEDBACK_PLAY] = ICON_PLAY,
 };
 
 static Rect centred(Rect art, int size)
@@ -459,6 +545,11 @@ void now_playing_draw_badge(const NowPlayingScreen *now_playing, Canvas *canvas,
     const Theme *theme = now_playing->config.theme;
     Color ink = theme->colors.text;
     canvas_fill_rect(canvas, centred(art, NOW_PLAYING_BADGE_SIZE), theme->colors.background);
+    if (feedback == NOW_PLAYING_FEEDBACK_PAUSE || feedback == NOW_PLAYING_FEEDBACK_PLAY) {
+        draw_play_state(canvas, centred(art, NOW_PLAYING_BADGE_ICON_SIZE),
+                        feedback == NOW_PLAYING_FEEDBACK_PAUSE, ink);
+        return;
+    }
     icon_draw(canvas, (IconId)BADGE_ICONS[feedback], centred(art, NOW_PLAYING_BADGE_ICON_SIZE),
               (IconInk){ink, ink});
 }
@@ -484,7 +575,7 @@ void now_playing_draw_transport(const NowPlayingScreen *now_playing, Canvas *can
     const Theme *theme = now_playing->config.theme;
     bool merged = frame.cue.y == frame.times.y;
     if (theme_is_portrait(theme) && !merged &&
-        !(now_playing_edge_to_edge(now_playing) && now_playing_full_portrait(theme))) {
+        !(BOARD_OPEN_REEL && !now_playing_styled(now_playing))) {
         int rule = now_playing_edge_to_edge(now_playing) ? 6 : NOW_PLAYING_TRANSPORT_RULE;
         canvas_fill_rect(canvas,
                          (Rect){frame.progress.x, frame.progress.y - rule, frame.progress.width, 1},

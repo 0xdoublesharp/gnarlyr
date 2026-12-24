@@ -7,7 +7,7 @@
 enum {
     ELLIPSIS_CODEPOINT = 0x2026,
     HYPHEN = '-',
-    FADE_STEPS = 15,
+    FADE_STEPS = 8,
     MARQUEE_INK_MARGIN = 8,
     CJK_MARKS = 0x30,
     FULL_WIDTH_FORMS = 0xFF,
@@ -389,7 +389,7 @@ static void fade_edges(Canvas *canvas, Rect area, Marquee marquee, bool base_rtl
 {
     int right = area.x + area.width - 1;
     for (int step = 0; step < FADE_STEPS && step < area.width / 2; step++) {
-        uint8_t alpha = (uint8_t)(FADE_STEPS - step);
+        uint8_t alpha = (uint8_t)(COLOR_ALPHA_OPAQUE - 2 * step);
         int lead = base_rtl ? area.x + step : right - step;
         int trail = base_rtl ? right - step : area.x + step;
         for (int y = area.y; y < area.y + area.height; y++) {

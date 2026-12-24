@@ -71,6 +71,19 @@ void now_playing_join(StringBuilder *builder, const char *part)
     string_builder_append(builder, part);
 }
 
+StringId now_playing_signal_output(const NowPlayingScreen *screen)
+{
+    const Player *player = screen->config.player;
+    if (player != NULL && player_output(player) == PLAYER_OUTPUT_BLUETOOTH) {
+        return STR_BLUETOOTH;
+    }
+    HalAudioJack jack = hal_audio_jack();
+    if (jack == HAL_AUDIO_JACK_NONE) {
+        return STR_RECAP_WIRED;
+    }
+    return jack == HAL_AUDIO_JACK_BALANCED ? STR_JACK_44 : STR_JACK_35;
+}
+
 void now_playing_format_text(const PlayerStatus *status, char *buffer, size_t capacity,
                              unsigned parts)
 {
@@ -314,6 +327,15 @@ int now_playing_title_lift(const Theme *theme)
     return label_wrap_count(font, title, width) * font_line_height(font);
 }
 
+void now_playing_draw_title(const Theme *theme, Canvas *canvas, int lift)
+{
+    int padding = theme->metrics.padding;
+    Rect area = {padding, theme->metrics.header_height + padding / 2,
+                 theme->metrics.screen_width - 2 * padding, lift};
+    label_draw_paragraph(canvas, (TextStyle){theme->fonts.header, theme->colors.text, false},
+                         (Label){area, i18n_text(STR_NOW_PLAYING)});
+}
+
 NowPlayingFrame now_playing_frame(const Theme *theme, bool stage)
 {
     return board_now_playing_frame(theme, stage, now_playing_title_lift(theme));
@@ -371,7 +393,7 @@ static void paint(const NowPlayingScreen *now_playing, Canvas *canvas)
     }
     char modes[NOW_PLAYING_STATUS_CAPACITY];
     now_playing_status_text(now_playing, modes, sizeof modes);
-    bool no_cue = theme->hide_hints && modes[0] == '\0';
+    bool no_cue = now_playing_cue_hidden(now_playing, modes);
 #if !defined(ECHO_STAGE_MODULE)
     NowPlayingFrame frame =
         bleed ? now_playing_edge_to_edge_frame(theme, no_cue)
@@ -379,6 +401,11 @@ static void paint(const NowPlayingScreen *now_playing, Canvas *canvas)
 #else
     NowPlayingFrame frame =
         board_now_playing_frame_sized(theme, now_playing_styled(now_playing), lift, no_cue);
+#endif
+#if BOARD_OPEN_REEL && !defined(ECHO_STAGE_MODULE)
+    if (!now_playing_styled(now_playing)) {
+        now_playing_cover_fit_title(now_playing, &frame);
+    }
 #endif
     if (now_playing_open_reel(now_playing)) {
         frame = open_reel_frame(theme, frame);

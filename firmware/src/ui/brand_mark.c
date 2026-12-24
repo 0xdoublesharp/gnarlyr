@@ -3,6 +3,7 @@
 enum {
     SUB_SHIFT = 4,
     SUB = 1 << SUB_SHIFT,
+    SLICES = 4,
     GAP_SPAN = 192
 };
 
@@ -36,42 +37,53 @@ BrandMarkGap brand_mark_gap(int size, int band)
     return (BrandMarkGap){start, end > start ? end : start + 1};
 }
 
-static int row_inset(const Round *round, int row)
+static int row_inset(const Round *round, int depth)
 {
-    int reach = round->radius - (2 * row + 1) * SUB / 2;
+    int reach = round->radius - depth;
     if (reach < 0) {
         reach = -reach;
     }
     return reach >= round->radius
-               ? -1
+               ? round->radius
                : round->radius - root_of(round->radius * round->radius - reach * reach);
 }
 
-static void blend_at(Canvas *canvas, Point point, Color color, int cover)
+// Shallow rows near the poles cross several pixels, so each row is sampled more than once.
+static void blend_edges(Canvas *canvas, const Round *round, int row, Rect span)
 {
-    canvas_blend_pixel(canvas, point, color, (uint8_t)(cover * COLOR_ALPHA_OPAQUE / SUB));
+    for (int x = span.x; x < span.x + span.width; x++) {
+        int cover = 0;
+        for (int part = 0; part < SLICES; part++) {
+            int inset = row_inset(round, row * SUB + (2 * part + 1) * SUB / (2 * SLICES));
+            int held = (x + 1) * SUB - inset;
+            cover += held < 0 ? 0 : held > SUB ? SUB : held;
+        }
+        uint8_t alpha = (uint8_t)(cover * COLOR_ALPHA_OPAQUE / (SUB * SLICES));
+        canvas_blend_pixel(canvas, (Point){round->box.x + x, span.y}, round->color, alpha);
+        canvas_blend_pixel(canvas, (Point){round->box.x + round->box.width - 1 - x, span.y},
+                           round->color, alpha);
+    }
 }
 
 static void fill_row(Canvas *canvas, const Round *round, int row, bool smooth)
 {
-    int inset = row_inset(round, row);
     const int *gaps = round->gaps;
-    if (inset < 0 || (row >= gaps[0] && row < gaps[1]) || (row >= gaps[2] && row < gaps[3])) {
+    if ((row >= gaps[0] && row < gaps[1]) || (row >= gaps[2] && row < gaps[3])) {
         return;
     }
+    int y = round->box.y + row;
+    int first = row_inset(round, (2 * row + 1) * SUB / 2);
     if (!smooth) {
-        inset = (inset + SUB / 2) & ~(SUB - 1);
+        first = (first + SUB / 2) >> SUB_SHIFT;
+    } else {
+        int above = row_inset(round, row * SUB + SUB / (2 * SLICES));
+        int below = row_inset(round, (row + 1) * SUB - SUB / (2 * SLICES));
+        int near = (above < below ? above : below) >> SUB_SHIFT;
+        first = ((above > below ? above : below) + SUB - 1) >> SUB_SHIFT;
+        blend_edges(canvas, round, row, (Rect){near, y, first - near, 1});
     }
-    int left = round->box.x * SUB + inset;
-    int right = (round->box.x + round->box.width) * SUB - inset;
-    int first = (left + SUB - 1) >> SUB_SHIFT;
-    int last = right >> SUB_SHIFT;
-    if (first >= last) {
-        return;
-    }
-    canvas_fill_rect(canvas, (Rect){first, round->box.y + row, last - first, 1}, round->color);
-    blend_at(canvas, (Point){first - 1, round->box.y + row}, round->color, first * SUB - left);
-    blend_at(canvas, (Point){last, round->box.y + row}, round->color, right - last * SUB);
+    canvas_fill_rect(canvas, (Rect){round->box.x + first, y, round->box.width - 2 * first, 1},
+                     round->color);
 }
 
 static void fill_round(Canvas *canvas, const Round *round)

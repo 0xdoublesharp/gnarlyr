@@ -188,9 +188,17 @@ Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints)
 
 static void draw_chip(const FooterDraw *draw, Rect box)
 {
-    box.y += 1;
-    box.height -= 1;
-    canvas_outline_rect(draw->canvas, box, draw->run->ink.border);
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        box.y += 1;
+        box.height -= 1;
+    }
+    Color ink = draw->run->ink.border;
+    int right = box.x + box.width - 1;
+    int bottom = box.y + box.height - 1;
+    canvas_fill_rect(draw->canvas, (Rect){box.x + 1, box.y, box.width - 2, 1}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){box.x + 1, bottom, box.width - 2, 1}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){box.x, box.y + 1, 1, box.height - 2}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){right, box.y + 1, 1, box.height - 2}, ink);
 }
 
 __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cell, int index)

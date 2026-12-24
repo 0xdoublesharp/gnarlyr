@@ -54,6 +54,8 @@ int board_text_size(const Theme *theme);
 NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift);
 NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, int lift,
                                               bool no_cue);
+const Font *board_cover_title(const Theme *theme);
+const Font *board_cover_artist(const Theme *theme);
 const char *board_splash_text(const Theme *theme);
 SplashStack board_splash_stack(const Theme *theme, Rect area);
 const CoverFlowTextLayout *board_cover_flow_text_layout(const Theme *theme);

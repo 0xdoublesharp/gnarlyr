@@ -125,11 +125,6 @@ static inline bool now_playing_cassette_full_view(const NowPlayingScreen *now_pl
 #endif
 }
 
-static inline bool now_playing_full_portrait(const Theme *theme)
-{
-    return BOARD_DISPLAY_LAYOUT == BOARD_LAYOUT_STANDARD && theme_is_portrait(theme);
-}
-
 static inline bool now_playing_touches(const Canvas *canvas, Rect area)
 {
     return !rect_is_empty(rect_intersection(canvas->clip, area));
@@ -183,6 +178,7 @@ static inline Rect now_playing_cover_bounds(Rect art)
 }
 #endif
 
+StringId now_playing_signal_output(const NowPlayingScreen *screen);
 void now_playing_join(StringBuilder *builder, const char *part);
 
 void now_playing_draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, Label label,
@@ -201,6 +197,23 @@ void now_playing_times_text(const NowPlayingScreen *now_playing, NowPlayingTimes
 __attribute__((noinline)) void now_playing_status_text(const NowPlayingScreen *now_playing,
                                                        char *buffer, size_t capacity);
 unsigned now_playing_shortcut_flags(const NowPlayingScreen *now_playing);
+static inline bool now_playing_cue_hidden(const NowPlayingScreen *screen, const char *modes)
+{
+    if (modes[0]) {
+        return false;
+    }
+    if (BOARD_OPEN_REEL && !now_playing_styled(screen) &&
+        !settings_now_playing_uses_stage(now_playing_style_of(screen))) {
+        if (now_playing_edge_to_edge(screen) ||
+            (screen->status.state != PLAYER_PAUSED &&
+             !now_playing_hints_wanted(screen, screen->now_ms))) {
+            return true;
+        }
+    }
+    return screen->config.theme->hide_hints;
+}
+
+Color now_playing_toward(Color from, Color to, int limit, bool rising);
 void now_playing_draw_shortcut_cue(Canvas *canvas, Rect area, NowPlayingShortcutCue cue);
 void now_playing_draw_badge(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art);
 void now_playing_draw_transport(const NowPlayingScreen *now_playing, Canvas *canvas,
@@ -209,6 +222,9 @@ void now_playing_draw_transport(const NowPlayingScreen *now_playing, Canvas *can
 #if !defined(ECHO_STAGE_MODULE)
 void now_playing_cover_update_accent(NowPlayingScreen *screen, bool reloaded);
 NowPlayingFrame now_playing_edge_to_edge_frame(const Theme *theme, bool no_cue);
+#if BOARD_OPEN_REEL
+void now_playing_cover_fit_title(const NowPlayingScreen *now_playing, NowPlayingFrame *frame);
+#endif
 void now_playing_cover_draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art);
 __attribute__((noinline)) void now_playing_cover_draw_art(const NowPlayingScreen *now_playing,
                                                           Canvas *canvas, Rect art);

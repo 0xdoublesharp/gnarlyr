@@ -7,6 +7,10 @@
 #include "gfx/text_bidi.h"
 #include "hal/display.h"
 
+enum {
+    COVER_GROUP_GAP = 5
+};
+
 typedef struct ColumnFlow {
     const NowPlayingScreen *screen;
     Canvas *canvas;
@@ -17,8 +21,19 @@ void now_playing_draw_scrolling(const NowPlayingScreen *now_playing, Canvas *can
                                 TextStyle style)
 {
     const Theme *theme = now_playing->config.theme;
-    label_draw_marquee(canvas, style, label, &theme->marquee,
-                       now_playing->now_ms - now_playing->text_changed_ms, theme->colors.background,
+    MarqueeTiming timing = theme->marquee;
+    if (BOARD_OPEN_REEL && !now_playing_styled(now_playing)) {
+        timing.pause_ms += now_playing->status.state == PLAYER_PAUSED ? 2000 : 300;
+    }
+    uint32_t elapsed_ms = now_playing->now_ms - now_playing->text_changed_ms;
+    int width = text_width(style.font, label.text);
+    // A line that is not moving ends in an ellipsis instead of half a letter.
+    if (BOARD_OPEN_REEL && width > label.area.width && now_playing_touches(canvas, label.area) &&
+        marquee_offset_in(timing, width, label.area, elapsed_ms) == 0) {
+        label_draw(canvas, style, label);
+        return;
+    }
+    label_draw_marquee(canvas, style, label, &timing, elapsed_ms, theme->colors.background,
                        MARQUEE_DRAW_FADES);
 }
 
@@ -27,7 +42,12 @@ static int flow_gap(const ColumnFlow *flow)
     const Theme *theme = flow->screen->config.theme;
     bool tight =
         BOARD_COMPACT_DISPLAY && (theme_is_portrait(theme) || HAL_DISPLAY_SHORT_SIDE < 240);
-    int gap = BOARD_COMPACT_DISPLAY && now_playing_edge_to_edge(flow->screen) ? 0
+    if (BOARD_OPEN_REEL && !now_playing_styled(flow->screen) && !theme_is_portrait(theme)) {
+        return board_text_size(theme) == TEXT_SIZE_LARGE ? 1 : NOW_PLAYING_LINE_GAP;
+    }
+    bool packed = BOARD_OPEN_REEL && !now_playing_styled(flow->screen) &&
+                  board_text_size(theme) == TEXT_SIZE_LARGE;
+    int gap = BOARD_COMPACT_DISPLAY && (packed || now_playing_edge_to_edge(flow->screen)) ? 0
               : tight ? 1
                       : NOW_PLAYING_LINE_GAP;
     if ((!now_playing_styled(flow->screen) || now_playing_staged(flow->screen)) &&
@@ -72,19 +92,6 @@ bool now_playing_text_same(const char *a, const char *b)
     return *a == *b;
 }
 
-static StringId signal_output(const NowPlayingScreen *screen)
-{
-    const Player *player = screen->config.player;
-    if (player != NULL && player_output(player) == PLAYER_OUTPUT_BLUETOOTH) {
-        return STR_BLUETOOTH;
-    }
-    HalAudioJack jack = hal_audio_jack();
-    if (jack == HAL_AUDIO_JACK_NONE) {
-        return STR_RECAP_WIRED;
-    }
-    return jack == HAL_AUDIO_JACK_BALANCED ? STR_JACK_44 : STR_JACK_35;
-}
-
 static void signal_source(StringBuilder *builder, HalAudioFormat format)
 {
     char stream[NOW_PLAYING_BITRATE_CAPACITY + NOW_PLAYING_RATE_CAPACITY];
@@ -104,7 +111,7 @@ static void signal_route(StringBuilder *builder, const NowPlayingScreen *screen)
         string_builder_append_char(builder, ' ');
         string_builder_append(builder, i18n_text(EQUALIZER_PRESET_NAMES[settings->equalizer]));
     }
-    now_playing_join(builder, i18n_text(signal_output(screen)));
+    now_playing_join(builder, i18n_text(now_playing_signal_output(screen)));
 }
 
 static void signal_line(ColumnFlow *flow, TextStyle style, Label label)
@@ -271,40 +278,132 @@ static bool shows_album(const NowPlayingScreen *screen)
     return screen->album[0] != '\0' && !now_playing_text_same(screen->title, screen->album);
 }
 
-static int draw_row_end(ColumnFlow *flow, Rect row)
+#if BOARD_OPEN_REEL
+static SignalText cover_signal(const NowPlayingScreen *screen)
 {
-    const Theme *theme = flow->screen->config.theme;
-    HalAudioFormat format = flow->screen->status.format;
-    char text[NOW_PLAYING_STATUS_CAPACITY];
-    StringBuilder builder = string_builder_make(text, sizeof text);
+    SignalText parts;
+    HalAudioFormat format = screen->status.format;
+    signal_parts(screen, &parts);
+    StringBuilder builder = string_builder_make(parts.source, sizeof parts.source);
     compact_source(&builder, format, format.bits_per_sample == 0);
-    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
-    int width = text_width(style.font, text);
-    if (width == 0) {
-        return 0;
-    }
-    row.x += i18n_is_rtl() ? 0 : row.width - width;
-    row.width = width;
-    label_draw(flow->canvas, style, (Label){row, text});
-    return width + theme->metrics.detail_gap;
+    return parts;
 }
 
-static void draw_sleeve_names(ColumnFlow *flow, TextStyle style)
+static void draw_cover_title(ColumnFlow *flow, TextStyle style, int lines)
+{
+    const char *title = flow->screen->title;
+    char line[NOW_PLAYING_TITLE_CAPACITY];
+    while (lines-- > 1 && text_width(style.font, title) > flow->area.width) {
+        size_t length = label_wrap_line(style.font, title, flow->area.width);
+        if (!length || !title[length] || length >= sizeof line) {
+            break;
+        }
+        __builtin_memcpy(line, title, length);
+        line[length] = '\0';
+        flow_text(flow, style, line, 1);
+        title += length;
+        while (*title == ' ' || *title == '\n') {
+            title++;
+        }
+    }
+    flow_text(flow, style, title, 1);
+}
+
+static void draw_cover_specs(ColumnFlow *flow, TextStyle style)
+{
+    SignalText parts = cover_signal(flow->screen);
+    char whole[NOW_PLAYING_SIGNAL_CAPACITY];
+    bool fits = signal_compose(whole, parts.source, parts.rate, style) <= flow->area.width;
+    flow_text(flow, style, fits ? whole : parts.source, 1);
+}
+
+// The quality joins the artist on Cover (Full) while the track is fresh or paused.
+static void draw_full_quality(ColumnFlow *flow, TextStyle style, const Font *artist)
 {
     const NowPlayingScreen *screen = flow->screen;
-    Rect row = flow->area;
-    row.height = font_line_height(style.font);
-    int taken = draw_row_end(flow, row);
-    row.x += i18n_is_rtl() ? taken : 0;
-    row.width -= taken;
-    char names[2 * NOW_PLAYING_TEXT_CAPACITY + sizeof NOW_PLAYING_SEPARATOR];
-    StringBuilder builder = string_builder_make(names, sizeof names);
-    now_playing_join(&builder, screen->artist);
-    if (shows_album(screen)) {
-        now_playing_join(&builder, screen->album);
+    SignalText parts = cover_signal(screen);
+    int width = text_width(style.font, parts.source);
+    int taken = width + screen->config.theme->metrics.padding;
+    if ((screen->status.state != PLAYER_PAUSED &&
+         !now_playing_hints_wanted(screen, screen->now_ms)) ||
+        text_width(artist, screen->artist) > flow->area.width - taken) {
+        return;
     }
-    now_playing_draw_scrolling(screen, flow->canvas, (Label){row, names}, style);
+    Rect row = flow->area;
+    row.x += i18n_is_rtl() ? 0 : row.width - width;
+    row.width = width;
+    row.height = font_line_height(artist);
+    label_draw(flow->canvas, style, (Label){row, parts.source});
+    flow->area.x += i18n_is_rtl() ? taken : 0;
+    flow->area.width -= taken;
 }
+
+static void draw_cover_portrait(ColumnFlow *flow)
+{
+    const NowPlayingScreen *screen = flow->screen;
+    const Theme *theme = screen->config.theme;
+    const Font *small = theme->fonts.small;
+    TextStyle artist = {board_cover_artist(theme), now_playing_cover_accent(screen, false), false};
+    TextStyle specs = {small, theme->colors.text_tertiary, false};
+    draw_cover_title(flow, (TextStyle){board_cover_title(theme), theme->colors.text, false},
+                     board_text_size(theme) == TEXT_SIZE_LARGE ? 2 : 1);
+    if (now_playing_edge_to_edge(screen)) {
+        draw_full_quality(flow, specs, artist.font);
+        flow_text(flow, artist, screen->artist, 1);
+        return;
+    }
+    flow_text(flow, artist, screen->artist, 1);
+    if (shows_album(screen)) {
+        flow_text(flow, (TextStyle){small, theme->colors.text_secondary, false}, screen->album, 1);
+    }
+    draw_cover_specs(flow, specs);
+}
+
+static void draw_cover_signal(ColumnFlow *flow, Rect area)
+{
+    const NowPlayingScreen *screen = flow->screen;
+    const Theme *theme = screen->config.theme;
+    TextStyle specs = {theme->fonts.small, theme->colors.text_tertiary, false};
+    int line = font_line_height(specs.font) + flow_gap(flow);
+    SignalText parts = cover_signal(screen);
+    if (now_playing_edge_to_edge(screen)) {
+        parts.route[0] = '\0';
+    }
+    if (parts.rate[0] && parts.route[0] && flow->area.height < 3 * line + COVER_GROUP_GAP) {
+        bool large = board_text_size(theme) == TEXT_SIZE_LARGE;
+        (large ? parts.route : parts.rate)[0] = '\0';
+    }
+    int rows = 1 + (parts.rate[0] != '\0') + (parts.route[0] != '\0');
+    int height = rows * line - flow_gap(flow);
+    flow->area = (Rect){area.x, area.y + area.height - height, area.width, height};
+    flow_text(flow, specs, parts.source, 1);
+    flow_text(flow, specs, parts.rate, 1);
+    flow_text(flow, specs, parts.route, 1);
+}
+
+static void draw_cover_landscape(ColumnFlow *flow)
+{
+    const NowPlayingScreen *screen = flow->screen;
+    const Theme *theme = screen->config.theme;
+    TextStyle title = {board_cover_title(theme), theme->colors.text, false};
+    TextStyle artist = {board_cover_artist(theme), now_playing_cover_accent(screen, false), false};
+    int gap = flow_gap(flow);
+    int small = font_line_height(theme->fonts.small) + gap;
+    int names = font_line_height(artist.font) + gap + (shows_album(screen) ? small : 0);
+    int line = font_line_height(title.font) + gap;
+    int below = 2 * small + COVER_GROUP_GAP;
+    int room = flow->area.height - below - names;
+    Rect area = flow->area;
+    draw_cover_title(flow, title, room >= 3 * line ? 3 : room >= 2 * line ? 2 : 1);
+    flow_text(flow, artist, screen->artist,
+              flow->area.height >= below + names + font_line_height(artist.font) ? 2 : 1);
+    if (shows_album(screen)) {
+        flow_text(flow, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                  screen->album, 1);
+    }
+    draw_cover_signal(flow, area);
+}
+#endif
 
 static void draw_cover_column(ColumnFlow *flow)
 {
@@ -312,12 +411,6 @@ static void draw_cover_column(ColumnFlow *flow)
     const Theme *theme = screen->config.theme;
     TextStyle heading = {cover_heading(theme), theme->colors.text, false};
     const Font *artist = cover_artist(theme);
-    if (theme_is_portrait(theme)) {
-        flow_text(flow, heading, screen->title, 1);
-        draw_sleeve_names(flow,
-                          (TextStyle){artist, now_playing_cover_accent(screen, false), false});
-        return;
-    }
     const Font *small = theme->fonts.small;
     int names = font_line_height(artist) + font_line_height(small);
     Rect signal = signal_area(flow, signal_wraps(flow, heading.font, screen->title, names));
@@ -476,18 +569,22 @@ void now_playing_draw_column(const NowPlayingScreen *now_playing, Canvas *canvas
         return;
     }
     ColumnFlow flow = {now_playing, canvas, column};
+#if BOARD_OPEN_REEL
+    if (!now_playing_styled(now_playing)) {
+        if (theme_is_portrait(now_playing->config.theme)) {
+            draw_cover_portrait(&flow);
+        } else {
+            draw_cover_landscape(&flow);
+        }
+        return;
+    }
+#endif
     if ((!now_playing_styled(now_playing) || now_playing_staged(now_playing)) &&
-        !now_playing_edge_to_edge(now_playing) &&
-        (!theme_is_portrait(now_playing->config.theme) ||
-         (board_large_sleeve(now_playing->config.theme) && !now_playing_styled(now_playing)))) {
+        !now_playing_edge_to_edge(now_playing) && !theme_is_portrait(now_playing->config.theme)) {
         draw_cover_column(&flow);
         return;
     }
     draw_song_names(&flow);
-    if (now_playing_edge_to_edge(now_playing) &&
-        now_playing_full_portrait(now_playing->config.theme)) {
-        return;
-    }
     if (!now_playing->screen.full_screen || now_playing_edge_to_edge(now_playing)) {
         if (!BOARD_COMPACT_DISPLAY && now_playing_edge_to_edge(now_playing) &&
             theme_is_portrait(now_playing->config.theme)) {
@@ -500,13 +597,4 @@ void now_playing_draw_column(const NowPlayingScreen *now_playing, Canvas *canvas
         }
         draw_format(&flow);
     }
-}
-
-void now_playing_draw_title(const Theme *theme, Canvas *canvas, int lift)
-{
-    int padding = theme->metrics.padding;
-    Rect area = {padding, theme->metrics.header_height + padding / 2,
-                 theme->metrics.screen_width - 2 * padding, lift};
-    label_draw_paragraph(canvas, (TextStyle){theme->fonts.header, theme->colors.text, false},
-                         (Label){area, i18n_text(STR_NOW_PLAYING)});
 }

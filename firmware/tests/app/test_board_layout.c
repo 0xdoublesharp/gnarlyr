@@ -5,6 +5,7 @@
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "fonts/fonts.h"
 #include "gfx/text.h"
 #include "hal/board_caps.h"
 #include "hal/display.h"
@@ -300,6 +301,19 @@ static void now_playing_puts_the_text_under_the_art_in_portrait(void)
         CHECK(margin >= theme.metrics.padding);
         CHECK(frame.art.x + frame.art.width + PORTRAIT_COVER_SHADOW <=
               theme.metrics.screen_width - theme.metrics.padding);
+        if (BOARD_OPEN_REEL) {
+            CHECK(frame.art.width >= 138);
+            CHECK(frame.column.height >= line_height(theme.fonts.title) +
+                                             line_height(&FONT_INTER_REGULAR_18) - 3 +
+                                             2 * line_height(theme.fonts.small));
+            CHECK(frame.column.y + frame.column.height <= frame.progress.y - 5);
+            CHECK(frame.cue.y + frame.cue.height <= theme.metrics.screen_height - 5);
+            Theme sleeve = theme;
+            default_theme_set_appearance(&sleeve, APPEARANCE_SLEEVE);
+            NowPlayingFrame other = board_now_playing_frame(&sleeve, false, 0);
+            CHECK_EQUAL(0, memcmp(&frame, &other, sizeof frame));
+            continue;
+        }
         CHECK(frame.column.height >= 2 * line_height(theme.fonts.title) +
                                          line_height(theme.fonts.body) +
                                          2 * line_height(theme.fonts.small));

@@ -27,7 +27,7 @@ typedef enum FooterAlign {
 } FooterAlign;
 
 enum {
-    FOOTER_CHIP_PADDING = 4,
+    FOOTER_CHIP_PADDING = BOARD_INPUT_HAS_WHEEL ? 6 : 4,
     FOOTER_CHIP_GAP = 4,
     FOOTER_TURN_WIDTH = 28,
     FOOTER_HINT_GAP = BOARD_COMPACT_DISPLAY ? 7 : 3,
