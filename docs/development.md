@@ -48,4 +48,4 @@ The 1.0.2 maintenance branch uses a 128-byte development floor for charging, gau
 
 ## Public CI
 
-The [firmware workflow](../.github/workflows/ci.yml) splits the ECHO suite across six jobs. Separate MINI and Neo jobs run the same `--group emulator` checks available locally. The macOS filesystem job runs on trusted revisions that can mount test images.
+The [firmware workflow](../.github/workflows/ci.yml) splits the ECHO suite across six jobs. MINI and Neo jobs split the same `--group emulator` checks available locally. `tools/ci_firmware.py` gives each job about the same amount of work, using the test times in `tools/ci_test_seconds.json`; refresh them from recent runs with `python3 tools/ci_timings.py RUN_ID`. To repeat one job locally, run `python3 tools/ci_firmware.py --shard 2 --shards 6`, and add `--list` to only see its tests. The macOS filesystem job runs on trusted revisions that can mount test images.
