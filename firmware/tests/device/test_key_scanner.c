@@ -35,6 +35,21 @@ static KeyScanner armed_scanner(void)
     return scanner;
 }
 
+static void side_volume_keys_do_not_release_a_held_wheel_center(void)
+{
+    for (uint16_t reading = 0; reading <= 150; reading += 150) {
+        Key side = reading == 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN;
+        KeyScanner scanner = armed_scanner();
+        settle(&scanner, wheel_pressed_keys(true, 1023), 100);
+        settle(&scanner, wheel_pressed_keys(true, reading), 200);
+        settle(&scanner, wheel_pressed_keys(true, 1023), 300);
+        check_next(&scanner, KEY_PLAY, true, 115);
+        check_next(&scanner, side, true, 215);
+        check_next(&scanner, side, false, 305);
+        check_empty(&scanner);
+    }
+}
+
 static void a_single_sample_is_not_a_press(void)
 {
     KeyScanner scanner = armed_scanner();
@@ -469,6 +484,7 @@ int main(void)
         TEST_CASE(a_short_pass_through_another_key_is_not_a_press),
         TEST_CASE(releasing_volume_down_through_the_other_bands_is_not_a_volume_up),
         TEST_CASE(a_held_key_survives_a_reading_between_bands),
+        TEST_CASE(side_volume_keys_do_not_release_a_held_wheel_center),
         TEST_CASE(a_single_sample_is_not_a_press),
         TEST_CASE(matching_samples_are_a_press_at_the_last_needed_sample),
         TEST_CASE(a_bounce_between_samples_is_ignored),

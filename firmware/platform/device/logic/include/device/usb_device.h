@@ -66,6 +66,11 @@ typedef struct UsbDevice {
     UsbPreview preview;
 } UsbDevice;
 
+static inline bool usb_device_hid_in_pending(const UsbDevice *device, bool audio, uint32_t pending)
+{
+    return (audio || device->preview.baseline != 0) && (pending & (1u << 2)) != 0;
+}
+
 UsbSetup usb_setup_parse(const uint8_t packet[8]);
 void usb_device_init(UsbDevice *device, const char *serial, uint8_t lun_count);
 UsbReply usb_device_setup(UsbDevice *device, UsbSetup setup);

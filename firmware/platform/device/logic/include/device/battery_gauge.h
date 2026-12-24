@@ -50,6 +50,7 @@ typedef struct BatteryDisplay {
     bool shown_known;
     uint8_t shown;
     bool settling;
+    uint8_t settle_target;
     uint32_t settled_ms;
 } BatteryDisplay;
 
@@ -124,6 +125,11 @@ typedef enum BatteryCareSupply {
     BATTERY_CARE_SLOW = 2,
     BATTERY_CARE_FULL = 3
 } BatteryCareSupply;
+
+static inline bool battery_care_changes_lookup(uint8_t before, uint8_t after)
+{
+    return (before == BATTERY_CARE_FULL) != (after == BATTERY_CARE_FULL);
+}
 
 typedef struct BatteryCareReading {
     bool usb_power;

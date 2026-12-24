@@ -495,6 +495,10 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     job.size = size;
     pass = 1;
     if (job.memory != NULL) {
+        if ((guard.covers_pending & SCAN_GUARD_REFRESH_FONTS) != 0) {
+            outcome.missing_names =
+                missing_fonts_record(job.memory, job.size, app_theme()->fonts.body, &job.files);
+        }
         outcome.cover_result =
             scan_guard_covers_allowed(&guard) ? build_covers(&job, &outcome.covers) : SCAN_NO_ROOM;
     }

@@ -71,9 +71,7 @@ GENERATED_C_FILES = {
 # Lower ceilings as files are split, and remove entries once <= MAX_C_FILE_LINES.
 C_FILE_LINE_CEILINGS = {
     "firmware/platform/device/board/audio.c": 1422,
-    "firmware/platform/device/board/dac.c": 736,
     "firmware/platform/device/board/usb_dac_session.c": 1676,
-    "firmware/platform/device/board/usb_port.c": 1054,
     "firmware/platform/device/board/usb_session.c": 1163,
     "firmware/platform/device/logic/audio_engine.c": 1224,
     "firmware/platform/device/logic/bt_module.c": 696,

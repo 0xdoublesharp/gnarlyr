@@ -39,6 +39,7 @@
 #include "library/playlist_reader.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "missing_fonts.h"
 #include "music_check.h"
 #include "music_menu.h"
 #include "music_record.h"
@@ -7035,12 +7036,17 @@ static void a_new_firmware_refreshes_artwork_without_rescanning_tracks(void)
     CHECK_EQUAL(scans_before, fake_hal_scratch_borrow_count());
     CHECK(!music_check_firmware_is_new());
     CHECK(music_check_covers_pending());
+    static uint8_t stale[MISSING_FONTS_COUNT_BYTES] = {7};
+    fake_hal_add_file(MISSING_FONTS_COUNT_PATH, stale, sizeof stale);
     int walks_checked = fake_hal_dir_open_count();
     restart_app();
     step();
     wait_ms(3000);
     CHECK(fake_hal_covers_writes() > covers_before);
     CHECK(!music_check_covers_pending());
+    uint32_t count_size;
+    const uint8_t *count = fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &count_size);
+    CHECK(count != NULL && count_size == sizeof stale && count[0] == 0);
     int walks_after = fake_hal_dir_open_count();
     CHECK_EQUAL(walks_checked, walks_after);
     restart_app();
@@ -12974,6 +12980,17 @@ static void side_cw_opens_view_options_while_a_song_plays(void)
 }
 #endif
 
+static void lyrics_explains_missing_characters(void)
+{
+    open_synced_lyrics(1100);
+    wait_ms(TOAST_DURATION_MS + 1);
+    Color pixels[32 * 32] = {0};
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 32, 32});
+    text_draw(&canvas, (TextStyle){BOARD_THEME.fonts.body, 1, false}, (Point){0, 24}, "힣");
+    step();
+    CHECK(app_toast_text() != NULL && strstr(app_toast_text(), MUSIC_FONT_URL) != NULL);
+}
+
 static void missing_cjk_in_music_shows_one_font_hint_per_boot(void)
 {
     start_app_with_library();
@@ -12995,6 +13012,7 @@ static void missing_cjk_in_music_shows_one_font_hint_per_boot(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(lyrics_explains_missing_characters),
         TEST_CASE(missing_cjk_in_music_shows_one_font_hint_per_boot),
         TEST_CASE(standby_low_battery_really_powers_off),
         TEST_CASE(standby_deadline_really_powers_off_instead_of_reentering),

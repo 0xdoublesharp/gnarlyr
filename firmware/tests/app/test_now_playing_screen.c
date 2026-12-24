@@ -1043,6 +1043,24 @@ static double contrast(Color first, Color second)
     return a > b ? a / b : b / a;
 }
 
+static void paused_playhead_starts_flush_until_the_fill_clears_its_collar(void)
+{
+    start_passive_view();
+    playback_view.status.state = PLAYER_PAUSED;
+    Rect bar = now_playing_screen_frame(&playback_view, false).progress;
+    playback_view.status.duration_ms = (uint32_t)bar.width * 100;
+    int row = (bar.y + bar.height / 2) * playback_theme.metrics.screen_width + bar.x;
+    int wide = BOARD_OPEN_REEL ? 3 : 2;
+    int gap = BOARD_OPEN_REEL && bar.height == 4;
+    for (int filled = 0; filled <= 2 * wide + gap; filled++) {
+        draw_passive_view((uint32_t)filled * 100, 1000);
+        CHECK_EQUAL(playback_theme.colors.text, playback_pixels[row]);
+        CHECK_EQUAL(playback_pixels[row + bar.width - 1], playback_pixels[row + wide + gap]);
+    }
+    draw_passive_view(10000, 1001);
+    CHECK(playback_pixels[row] != playback_theme.colors.text);
+}
+
 static void unplayed_track_stays_visible_on_every_palette_and_tinted_sleeves(void)
 {
     static const Color FIELDS[] = {COLOR_RGB(96, 12, 208), COLOR_RGB(248, 212, 16)};
@@ -2020,6 +2038,7 @@ int main(void)
         TEST_CASE(artwork_stays_square_and_blends_both_axes_only_when_enlarged),
         TEST_CASE(compact_landscape_large_text_wraps_the_title_in_full_cover),
         TEST_CASE(full_cover_keeps_square_art_and_the_accent_seam),
+        TEST_CASE(paused_playhead_starts_flush_until_the_fill_clears_its_collar),
         TEST_CASE(unplayed_track_stays_visible_on_every_palette_and_tinted_sleeves),
         TEST_CASE(full_cover_keeps_play_state_and_modes_outside_the_art),
         TEST_CASE(portrait_cover_gives_the_album_and_the_quality_their_own_rows),

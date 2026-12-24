@@ -240,6 +240,10 @@ CORE_COLD static bool should_settle_down(const BatteryDisplay *display,
     if (percent >= display->shown) {
         return false;
     }
+    // Finish a correction begun at attach, but respond promptly to a new large sag.
+    if (display->settling && percent + BATTERY_DISPLAY_REVERSE_STEP > display->settle_target) {
+        return true;
+    }
     bool near_top =
         tracker->cell_millivolts >= SETTLE_NEAR_TOP_MILLIVOLTS ||
         !deadline_elapsed(tracker->checked_ms, tracker->usb_since_ms, CHARGE_ATTACH_SETTLE_MS);
@@ -281,6 +285,7 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
             if (should_settle_down(display, tracker, percent, idle, finished)) {
                 if (!display->settling) {
                     display->settling = true;
+                    display->settle_target = (uint8_t)percent;
                     display->settled_ms = now_ms;
                 } else if (deadline_elapsed(now_ms, display->settled_ms, CHARGE_SETTLE_STEP_MS)) {
                     display->settled_ms = now_ms;

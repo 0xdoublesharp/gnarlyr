@@ -101,12 +101,13 @@ usb_supply_follow(bool cable, bool known, uint16_t recent_mv, uint32_t now_ms)
     if (state->on == flags) {
         return false;
     }
-    if (cable && ((state->on ^ flags) & 1u) != 0) {
+    bool restart = cable && battery_care_changes_lookup(state->on, flags);
+    if (restart) {
         charge_tracker_init(&state->charge);
         charge_tracker_cable(&state->charge, true, now_ms);
     }
-    bool restart = cable && state->care == 2 && state->care_target_mv == 0 &&
-                   flags == BATTERY_CARE_OFF && state->on != BATTERY_CARE_OFF;
+    restart |= cable && state->care == 2 && state->care_target_mv == 0 &&
+               flags == BATTERY_CARE_OFF && state->on != BATTERY_CARE_OFF;
     state->on = flags;
     usb_supply_pins_set(flags);
     return restart;

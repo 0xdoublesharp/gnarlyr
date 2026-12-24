@@ -56,15 +56,7 @@ uint16_t hal_input_key_adc(void)
 bool hal_input_decode_key(uint16_t reading, Key *key)
 {
 #if BOARD_INPUT_HAS_WHEEL
-    if (reading < 50u) {
-        *key = KEY_VOLUME_UP;
-        return true;
-    }
-    if (reading >= 100u && reading < 200u) {
-        *key = KEY_VOLUME_DOWN;
-        return true;
-    }
-    return false;
+    return wheel_side_key(reading, key);
 #else
     return key_ladder_decode(reading, key);
 #endif
@@ -92,11 +84,7 @@ static void start_conversion(uint32_t channel)
 static uint8_t pressed_keys(uint16_t reading)
 {
 #if BOARD_INPUT_HAS_WHEEL
-    uint8_t mask = gpio_read(WHEEL_SELECT_KEY) ? 0u : (uint8_t)(1u << KEY_PLAY);
-    Key key;
-    if (hal_input_decode_key(reading, &key)) {
-        mask = (uint8_t)(1u << key);
-    }
+    uint8_t mask = wheel_pressed_keys(!gpio_read(WHEEL_SELECT_KEY), reading);
     return gpio_read(POWER_KEY) ? (uint8_t)(mask | (1u << KEY_POWER)) : mask;
 #else
     uint8_t held = (uint8_t)(scanner.stable & ~(1u << KEY_POWER));

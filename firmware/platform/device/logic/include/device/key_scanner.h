@@ -27,6 +27,29 @@ typedef struct KeyScanner {
     HalKeyTransition queue[KEY_SCANNER_QUEUE_CAPACITY];
 } KeyScanner;
 
+static inline bool wheel_side_key(uint16_t reading, Key *key)
+{
+    if (reading < 50u) {
+        *key = KEY_VOLUME_UP;
+        return true;
+    }
+    if (reading >= 100u && reading < 200u) {
+        *key = KEY_VOLUME_DOWN;
+        return true;
+    }
+    return false;
+}
+
+static inline uint8_t wheel_pressed_keys(bool center, uint16_t reading)
+{
+    uint8_t mask = center ? (uint8_t)(1u << KEY_PLAY) : 0;
+    Key key;
+    if (wheel_side_key(reading, &key)) {
+        mask |= (uint8_t)(1u << key);
+    }
+    return mask;
+}
+
 void key_scanner_init(KeyScanner *scanner);
 void key_scanner_sample(KeyScanner *scanner, uint8_t pressed_mask, uint32_t time_ms);
 bool key_scanner_next(KeyScanner *scanner, HalKeyTransition *transition);

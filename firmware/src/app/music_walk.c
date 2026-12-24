@@ -200,7 +200,7 @@ static void remember(const MusicRecord *current)
 
 static bool keep_covers_pending(void)
 {
-    static const uint8_t PENDING = 1;
+    static const uint8_t PENDING = 1 | SCAN_GUARD_REFRESH_FONTS;
     uint8_t magic[sizeof(uint32_t)];
     return music_check_read_at(SCAN_GUARD_OFFSET, magic, sizeof magic) &&
            bytes_le32(magic) == SCAN_GUARD_MAGIC &&

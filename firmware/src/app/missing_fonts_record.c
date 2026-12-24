@@ -7,7 +7,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "library/library.h"
-#include "library/lyrics.h"
+#include "library/lyrics_embed.h"
 #include "library_store.h"
 #include "player.h"
 
@@ -22,13 +22,17 @@ enum {
     TRACK_PATH = 4,
     LYRIC_BYTES = 512,
     UTF8_CARRY = 3,
-    TEXT_AT = 3 * MAP_BYTES + ROW_BYTES + CHUNK_BYTES + 1,
+    TEXT_AT = (3 * MAP_BYTES + ROW_BYTES + CHUNK_BYTES + 1 + 3) & ~3,
     LYRICS_AT = TEXT_AT + MISSING_FONTS_FILE_BYTES,
     PATH_AT = LYRICS_AT + LYRIC_BYTES + 1,
     PREVIOUS_AT = PATH_AT + PLAYER_PATH_CAPACITY,
     ENTRY_AT = (PREVIOUS_AT + PLAYER_PATH_CAPACITY + 7) & ~7,
     WORK_BYTES = ENTRY_AT + sizeof(ScanEntry)
 };
+
+_Static_assert(TEXT_AT % _Alignof(LyricsIndex) == 0 &&
+                   sizeof(LyricsIndex) <= MISSING_FONTS_FILE_BYTES,
+               "the report buffer must hold the embedded lyrics index");
 
 typedef struct MissingScan {
     uint8_t *checked;
@@ -207,12 +211,15 @@ static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affe
 {
     uint32_t whole = (uint32_t)utf8_complete_length(scan->lyrics, length);
     whole = length - whole > UTF8_CARRY ? length : whole;
+    char first = whole < length ? scan->lyrics[whole] : 0;
+    scan->lyrics[whole] = '\0';
     const char *cursor = scan->lyrics;
     while (cursor < scan->lyrics + whole) {
         uint32_t codepoint = utf8_next(&cursor);
         cursor += codepoint == 0;
         *affected |= check_lyric(scan, codepoint);
     }
+    scan->lyrics[whole] = first;
     uint32_t carry = length - whole;
     for (uint32_t index = 0; index < carry; index++) {
         scan->lyrics[index] = scan->lyrics[whole + index];
@@ -220,50 +227,137 @@ static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affe
     return carry;
 }
 
+static uint32_t check_wide_chunk(MissingScan *scan, uint32_t length, bool big, bool *affected)
+{
+    const uint8_t *bytes = (const uint8_t *)scan->lyrics;
+    uint32_t at = 0;
+    while (at + 1 < length) {
+        uint32_t code = big ? bytes_be16(bytes + at) : bytes_le16(bytes + at);
+        if (code >= 0xD800 && code < 0xDC00) {
+            if (at + 3 >= length) {
+                break;
+            }
+            uint32_t low = big ? bytes_be16(bytes + at + 2) : bytes_le16(bytes + at + 2);
+            if (low >= 0xDC00 && low < 0xE000) {
+                code = 0x10000 + ((code - 0xD800) << 10) + low - 0xDC00;
+                at += 2;
+            }
+        }
+        at += 2;
+        if (code < 0xD800 || code >= 0xE000) {
+            *affected |= check_lyric(scan, code);
+        }
+    }
+    for (uint32_t index = 0; index < length - at; index++) {
+        scan->lyrics[index] = scan->lyrics[at + index];
+    }
+    return length - at;
+}
+
+static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    hal_system_keep_alive();
+    return hal_file_read(*(HalFile *)context, offset, bytes, length);
+}
+
+static uint32_t check_encoded_chunk(MissingScan *scan, uint32_t length, int encoding,
+                                    bool *affected)
+{
+    if (encoding == LYRICS_UTF8) {
+        return check_lyric_chunk(scan, length, affected);
+    }
+    if (encoding == LYRICS_LATIN1) {
+        for (uint32_t at = 0; at < length; at++) {
+            *affected |= check_lyric(scan, (uint8_t)scan->lyrics[at]);
+        }
+        return 0;
+    }
+    return check_wide_chunk(scan, length, encoding == LYRICS_UTF16BE, affected);
+}
+
+static bool scan_text(MissingScan *scan, ByteSource source, uint32_t size, const LyricsLine *line)
+{
+    uint32_t offset = line != NULL ? line->offset : 0;
+    int encoding = line != NULL ? line->encoding : LYRICS_UTF8;
+    uint32_t carry = 0;
+    bool affected = false;
+    while (size > 0) {
+        uint32_t take = size < LYRIC_BYTES - carry ? size : LYRIC_BYTES - carry;
+        if (!source.read(source.context, offset, scan->lyrics + carry, take)) {
+            break;
+        }
+        if (line == NULL && offset == 0 && take >= 2) {
+            uint32_t bom = bytes_le16((const uint8_t *)scan->lyrics);
+            encoding = bom == 0xFEFF   ? LYRICS_UTF16LE
+                       : bom == 0xFFFE ? LYRICS_UTF16BE
+                                       : LYRICS_UTF8;
+        }
+        offset += take;
+        size -= take;
+        carry = check_encoded_chunk(scan, carry + take, encoding, &affected);
+    }
+    return affected;
+}
+
 static void check_lyric_file(MissingScan *scan)
 {
     HalFile file;
-    hal_system_keep_alive();
+    if (hal_file_open(&file, scan->path)) {
+        uint32_t size = file.size < LYRICS_FILE_BYTES ? file.size : LYRICS_FILE_BYTES;
+        scan->lyric_files += scan_text(scan, (ByteSource){read_lyrics, &file}, size, NULL);
+        hal_file_close(&file);
+    }
+}
+
+static void check_embedded(MissingScan *scan)
+{
+    HalFile file;
     if (!hal_file_open(&file, scan->path)) {
         return;
     }
-    uint32_t size = file.size < LYRICS_FILE_BYTES ? file.size : LYRICS_FILE_BYTES;
-    uint32_t carry = 0;
-    bool affected = false;
-    for (uint32_t offset = 0; offset < size;) {
-        hal_system_keep_alive();
-        uint32_t take = size - offset < LYRIC_BYTES - carry ? size - offset : LYRIC_BYTES - carry;
-        if (!hal_file_read(file, offset, scan->lyrics + carry, take)) {
-            break;
+    // The report buffer is unused until write_text, after all tracks have been checked.
+    LyricsIndex *index = (LyricsIndex *)(void *)scan->text;
+    LyricsEmbedSource embed;
+    ByteSource source = {read_lyrics, &file};
+    if (lyrics_embed_parse(index, &embed, source, file.size)) {
+        LyricsEmbedReader reader;
+        ByteSource lyrics = lyrics_embed_open(&reader, &embed, source, file.size);
+        bool affected = false;
+        for (uint32_t at = 0; at < index->count; at++) {
+            const LyricsLine *line = &index->lines[at];
+            affected |= scan_text(scan, lyrics, line->bytes, line);
         }
-        offset += take;
-        carry = check_lyric_chunk(scan, carry + take, &affected);
+        scan->lyric_files += affected;
     }
-    scan->lyric_files += affected;
     hal_file_close(&file);
 }
 
-static bool sidecar_path(char *path, const char *name)
+static size_t track_path(char *path, const char *name)
 {
-    static const char EXTENSION[] = ".lrc";
     size_t end = 1;
     size_t dot = 0;
     path[0] = '/';
     for (; *name != '\0'; name++, end++) {
         if (end + 1 >= PLAYER_PATH_CAPACITY) {
-            return false;
+            return 0;
         }
         path[end] = *name;
         dot = *name == '/' ? 0 : *name == '.' ? end : dot;
     }
-    end = dot != 0 ? dot : end;
-    if (end + sizeof EXTENSION > PLAYER_PATH_CAPACITY) {
-        return false;
+    path[end] = '\0';
+    return dot != 0 ? dot : end;
+}
+
+static void check_sidecar(MissingScan *scan, size_t dot)
+{
+    static const char EXTENSION[] = ".lrc";
+    if (!scan->lyrics_here || dot + sizeof EXTENSION > PLAYER_PATH_CAPACITY) {
+        return;
     }
     for (size_t index = 0; index < sizeof EXTENSION; index++) {
-        path[end + index] = EXTENSION[index];
+        scan->path[dot + index] = EXTENSION[index];
     }
-    return true;
+    check_lyric_file(scan);
 }
 
 static bool is_lyric_file(const char *name)
@@ -332,8 +426,10 @@ static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t strid
             if (name == NULL) {
                 return false;
             }
-            if (sidecar_path(scan->path, name) && new_path(scan) && scan->lyrics_here) {
-                check_lyric_file(scan);
+            size_t dot = track_path(scan->path, name);
+            if (dot != 0 && new_path(scan)) {
+                check_embedded(scan);
+                check_sidecar(scan, dot);
             }
         }
     }

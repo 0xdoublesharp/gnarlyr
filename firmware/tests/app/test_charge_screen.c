@@ -873,10 +873,54 @@ static void the_state_and_hint_show_whole(Theme *theme, const uint8_t *pack, siz
     each_hint_line_was_drawn_whole(theme, pack);
 }
 
+static void check_estimate(Theme *theme, bool computer, uint32_t divisor)
+{
+    Canvas canvas = charge_canvas(theme);
+    fake_hal_set_charging_host(computer);
+    charge_art_observe((HalBattery){0}, 0);
+    HalBattery battery = {.known = true, .usb_power = true, .charging = true};
+    for (uint32_t minute = 0; minute <= 20; minute++) {
+        battery.percent = (uint8_t)(55 - 20 / divisor + minute / divisor);
+        charge_art_observe(battery, minute * 60000);
+    }
+    text_spy_reset();
+    charge_screen_draw_at(&canvas, theme, battery, 20 * 60000);
+    char rate[128], summary[128], eta[128];
+    StringBuilder builder = string_builder_make(rate, sizeof rate);
+    i18n_format_counts(&builder, STR_CHARGE_RATE, 60 / divisor, 0);
+    const char *args[] = {i18n_text(computer ? STR_CHARGE_COMPUTER : STR_CHARGE_CHARGER), rate};
+    builder = string_builder_make(summary, sizeof summary);
+    i18n_format(&builder, STR_CHARGE_SUMMARY, args, 2);
+    builder = string_builder_make(eta, sizeof eta);
+    if (divisor == 1) {
+        i18n_format_counts(&builder, STR_CHARGE_FULL_MINUTES, 45, 0);
+    } else {
+        i18n_format_counts(&builder, STR_CHARGE_FULL_IN, 1, 30);
+    }
+    int width = theme->metrics.screen_width;
+    const Font *font = theme->fonts.small;
+    bool stacked = theme_is_portrait(theme);
+    int together = text_width(font, summary) + 3 * theme->metrics.padding;
+    if (text_width(font, eta) + (stacked ? 0 : together) > width) {
+        builder = string_builder_make(eta, sizeof eta);
+        i18n_format_counts(&builder, STR_BATTERY_MINUTES_SHORT, 45 * divisor, 0);
+    }
+    CHECK(saw(eta));
+    CHECK(saw(summary));
+    CHECK(text_width(font, eta) + (stacked ? 0 : together) <= width);
+    CHECK(text_width(font, summary) <= width);
+    fake_hal_set_charging_host(false);
+    charge_art_observe((HalBattery){0}, 0);
+}
+
 static void every_state_shows_whole_in_every_variant(const uint8_t *pack, int language)
 {
     for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
         Theme theme = charge_theme(variant % TEXT_SIZE_COUNT, variant / TEXT_SIZE_COUNT);
+        for (uint32_t divisor = 1; divisor <= 2; divisor++) {
+            check_estimate(&theme, true, divisor);
+            check_estimate(&theme, false, divisor);
+        }
         for (size_t state = 0; state < sizeof STATES / sizeof STATES[0]; state++) {
             int shot = language * 100 + variant * 10 + (int)state;
             the_state_and_hint_show_whole(&theme, pack, state, shot);

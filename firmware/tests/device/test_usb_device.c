@@ -16,6 +16,17 @@ static UsbDevice ready_device(void)
     return device;
 }
 
+static void endpoint_two_is_acknowledged_for_preview_and_audio_only_when_pending(void)
+{
+    UsbDevice device = ready_device();
+    CHECK(!usb_device_hid_in_pending(&device, false, 4));
+    CHECK(usb_device_hid_in_pending(&device, true, 4));
+    device.preview.baseline = 1;
+    CHECK(usb_device_hid_in_pending(&device, false, 6));
+    CHECK(!usb_device_hid_in_pending(&device, false, 2));
+    CHECK(!usb_device_hid_in_pending(&device, true, 2));
+}
+
 static void a_setup_packet_is_parsed_little_endian(void)
 {
     static const uint8_t packet[8] = {0x80, 0x06, 0x00, 0x01, 0x00, 0x00, 0x40, 0x00};
@@ -362,6 +373,7 @@ static void a_short_configuration_request_still_gets_the_right_type(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(endpoint_two_is_acknowledged_for_preview_and_audio_only_when_pending),
         TEST_CASE(a_setup_packet_is_parsed_little_endian),
         TEST_CASE(the_device_descriptor_names_a_full_speed_mass_storage_device),
         TEST_CASE(a_short_request_gets_a_short_reply),

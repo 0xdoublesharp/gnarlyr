@@ -166,10 +166,10 @@ static void files_the_library_ignores_do_not_count(void)
 
 static void every_format_the_library_reads_counts(void)
 {
-    static const char *const NAMES[] = {"a.flac", "a.ogg", "a.mp3",  "a.m4a",  "a.m4b",
-                                        "a.wav",  "a.wma", "a.ape",  "a.dsf",  "a.dff",
-                                        "a.aiff", "a.aif", "a.aifc", "A.FLAC", "b.m3u",
-                                        "b.M3U8", "c.cue", "C.CUE",  "a.wv"};
+    static const char *const NAMES[] = {
+        "a.flac", "a.ogg",  "a.mp3", "a.m4a",  "a.m4b", "a.wav",    "a.wma",
+        "a.ape",  "a.dsf",  "a.dff", "a.aiff", "a.aif", "a.aifc",   "A.FLAC",
+        "b.m3u",  "b.M3U8", "c.cue", "C.CUE",  "a.wv",  "song.lrc", "Song.LRC"};
     for (size_t index = 0; index < sizeof NAMES / sizeof NAMES[0]; index++) {
         music_card();
         MusicFingerprint before = fingerprint();

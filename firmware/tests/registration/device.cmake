@@ -4,6 +4,8 @@ foreach(device_test audio_math backlight board_pins clock_governor core1_pace lo
         LIBRARIES echo_device_logic
     )
 endforeach()
+target_sources(test_dac_sequence PRIVATE ${PROJECT_SOURCE_DIR}/platform/device/board/dac_live.c)
+target_include_directories(test_dac_sequence PRIVATE ${PROJECT_SOURCE_DIR}/platform/device/board)
 target_compile_definitions(test_updater_profiles PRIVATE FIRMWARE_MINI_IMAGE_ID="${FIRMWARE_MINI_IMAGE_ID}")
 
 echo_add_unit_test(NAME test_alac_accel

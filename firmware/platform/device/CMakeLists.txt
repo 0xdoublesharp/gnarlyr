@@ -27,6 +27,7 @@ add_executable(echo_device
     board/core1.c
     board/cru.c
     board/dac.c
+    board/dac_live.c
     board/dac_i2c.c
     board/dmac.c
     board/display.c
@@ -472,6 +473,7 @@ if(CMAKE_CROSSCOMPILING)
         board/cru.c
         board/core1.c
         board/dac.c
+        board/dac_live.c
         board/dac_i2c.c
         board/display.c
         board/dmac.c
@@ -570,6 +572,8 @@ add_executable(echo_rescan_overlay
     ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts_record.c
+    ${PROJECT_SOURCE_DIR}/src/library/lyrics.c
+    ${PROJECT_SOURCE_DIR}/src/library/lyrics_embed.c
     board/storage_list.c
     logic/fat_list.c
     logic/exfat_list.c
@@ -664,6 +668,7 @@ add_executable(echo_usb_overlay
     logic/fat_delete.c
     board/usb_card.c
     board/usb_port.c
+    board/usb_port_control.c
     board/usb_session.c
     board/volume_space_call.c
 )
@@ -673,7 +678,7 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/debug_span.c
     board/profiler_prepare.c
     PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects")
-set_source_files_properties(board/usb_card.c board/usb_port.c board/usb_session.c
+set_source_files_properties(board/usb_card.c board/usb_port.c board/usb_port_control.c board/usb_session.c
     PROPERTIES COMPILE_OPTIONS
     "-Os;-flto;-ffat-lto-objects;-fno-caller-saves;-fno-tree-dominator-opts;-fno-reorder-blocks")
 set_source_files_properties(

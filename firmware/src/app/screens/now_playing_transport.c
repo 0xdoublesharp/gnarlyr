@@ -195,11 +195,13 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
     int inset = bar.height == 4;
     canvas_fill_rect(canvas, (Rect){bar.x, bar.y + inset, bar.width, bar.height - 2 * inset},
                      track);
-    canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
     int wide = !BOARD_OPEN_REEL ? 2 : preview ? 5 : 3;
     int reach = preview || BOARD_OPEN_REEL ? 3 : 2;
+    bool collar_visible = BOARD_OPEN_REEL && inset;
+    filled = !volume && filled <= 2 * wide + collar_visible ? 0 : filled;
     int cursor = filled > wide ? filled - wide : 0;
-    if (BOARD_OPEN_REEL && inset) {
+    canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
+    if (collar_visible) {
         Rect collar = {bar.x + cursor - 1, bar.y, wide + 2, bar.height};
         canvas_fill_rect(canvas, rect_intersection(bar, collar), theme->colors.background);
     }

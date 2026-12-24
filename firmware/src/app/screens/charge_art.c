@@ -95,7 +95,7 @@ static Theme charging_theme(const Theme *theme)
 
 static bool stacks_trend(const Theme *theme)
 {
-    return BOARD_INPUT_HAS_WHEEL && theme_is_portrait(theme) && charging_rate.minutes != 0;
+    return theme_is_portrait(theme) && charging_rate.minutes != 0;
 }
 
 static ChargeScreenLayout layout_of(const Theme *theme)
@@ -131,7 +131,7 @@ static ChargeScreenLayout sun_layout(const Theme *theme)
     int line = font_line_height(theme->fonts.title);
     int footer = footer_hints_height(theme, HINTS);
     int bottom = theme->metrics.screen_height - footer;
-    int trend = font_line_height(theme->fonts.small) << (BOARD_INPUT_HAS_WHEEL && upright);
+    int trend = font_line_height(theme->fonts.small) << upright;
     int status = bottom - trend - line;
     int horizon = status - HORIZON_HEIGHT - (upright ? 2 * line : 0);
     int half = upright ? width : width / 2;
@@ -405,23 +405,33 @@ static void draw_estimate(const ChargeArt *art, Rect area, TextStyle style, cons
     uint32_t minutes = charging_rate.minutes;
     StringId pattern = minutes >= 60 ? STR_CHARGE_FULL_IN : STR_CHARGE_FULL_MINUTES;
     i18n_format_counts(&text, pattern, minutes >= 60 ? minutes / 60 : minutes, minutes % 60);
-    if (stacks_trend(art->theme)) {
+    int pad = art->theme->metrics.padding;
+    int eta_width = text_width(style.font, eta);
+    int summary_width = text_width(style.font, summary);
+    bool stacked = stacks_trend(art->theme);
+    if (eta_width + (stacked ? 0 : summary_width + 3 * pad) > area.width) {
+        text = string_builder_make(eta, sizeof eta);
+        i18n_format_counts(&text, STR_BATTERY_MINUTES_SHORT, minutes, 0);
+        eta_width = text_width(style.font, eta);
+    }
+    if (stacked) {
         area.height /= 2;
         draw_label(art, area, style, summary);
         area.y += area.height;
         draw_label(art, area, style, eta);
-        return;
-    }
-    if (minutes == 0 || text_width(style.font, summary) + text_width(style.font, eta) +
-                                3 * art->theme->metrics.padding >
-                            area.width) {
+    } else if (minutes == 0 || summary_width + eta_width + 3 * pad > area.width) {
         draw_label(art, area, style, minutes ? eta : summary);
-        return;
+    } else {
+        bool rtl = i18n_is_rtl();
+        int right = area.x + area.width - pad;
+        int left = area.x + pad;
+        area.width = summary_width;
+        area.x = rtl ? right - summary_width : left;
+        draw_label(art, area, style, summary);
+        area.width = eta_width;
+        area.x = rtl ? left : right - eta_width;
+        draw_label(art, area, style, eta);
     }
-    area.width /= 2;
-    draw_label(art, area, style, summary);
-    area.x += area.width;
-    draw_label(art, area, style, eta);
 }
 
 static void draw_trend(const ChargeArt *art)

@@ -907,6 +907,30 @@ static void a_full_charge_seen_first_shows_its_level_at_once(void)
     CHECK_EQUAL(100, shown_at(&view, CHARGE_SETTLE_MS + 5 * BATTERY_FULL_STEP_MS, true));
 }
 
+static void supply_switches_restart_only_when_the_voltage_lookup_changes(void)
+{
+    CHECK(battery_care_changes_lookup(BATTERY_CARE_FULL, BATTERY_CARE_OFF));
+    CHECK(battery_care_changes_lookup(BATTERY_CARE_OFF, BATTERY_CARE_FULL));
+    CHECK(battery_care_changes_lookup(BATTERY_CARE_SLOW, BATTERY_CARE_FULL));
+    CHECK(battery_care_changes_lookup(BATTERY_CARE_FULL, BATTERY_CARE_SLOW));
+    CHECK(!battery_care_changes_lookup(BATTERY_CARE_OFF, BATTERY_CARE_SLOW));
+    CHECK(!battery_care_changes_lookup(BATTERY_CARE_FULL, BATTERY_CARE_FULL));
+}
+
+static void a_weak_charger_settles_one_point_at_a_time_past_the_attach_window(void)
+{
+    ChargeView view;
+    view_start(&view, 3800);
+    battery_display_update(&view.display, 55, false);
+    CHECK_EQUAL(55, shown_at(&view, 0, false));
+    CHECK_EQUAL(55, shown_at(&view, CHARGE_ATTACH_SETTLE_MS - 1, false));
+    CHECK_EQUAL(55, shown_at(&view, CHARGE_ATTACH_SETTLE_MS, false));
+    for (uint32_t step = 1; step <= 15; step++) {
+        CHECK_EQUAL(55 - step, shown_at(&view, step * CHARGE_SETTLE_STEP_MS, false));
+    }
+    CHECK_EQUAL(40, shown_at(&view, 16 * CHARGE_SETTLE_STEP_MS, false));
+}
+
 static void idle_sag_relaxes_smoothly_and_large_drop_below_4000_mv_drops_promptly(void)
 {
     if (!TOPS_UP_SLOWLY) {
@@ -1227,6 +1251,8 @@ int main(void)
         TEST_CASE(a_cable_change_holds_the_shown_percent_until_recent_readings_refill),
         TEST_CASE(a_full_charge_rises_to_100_one_point_every_few_seconds),
         TEST_CASE(a_full_charge_seen_first_shows_its_level_at_once),
+        TEST_CASE(supply_switches_restart_only_when_the_voltage_lookup_changes),
+        TEST_CASE(a_weak_charger_settles_one_point_at_a_time_past_the_attach_window),
         TEST_CASE(idle_sag_relaxes_smoothly_and_large_drop_below_4000_mv_drops_promptly),
         TEST_CASE(a_short_high_pin_mid_charge_is_not_full),
         TEST_CASE(a_charge_below_4200_mv_is_never_full),

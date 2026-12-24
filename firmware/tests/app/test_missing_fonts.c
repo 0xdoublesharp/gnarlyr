@@ -227,6 +227,63 @@ static void lyrics_are_read_to_the_end_across_reads_and_past_a_nul(void)
     CHECK_EQUAL(1, missing_fonts_names(theme.fonts.body));
 }
 
+static void truncated_leads_do_not_consume_stale_bytes_past_the_last_read(void)
+{
+    static const char *const names[] = {"Abba"};
+    static const uint8_t leads[] = {0xC0, 0xDF, 0xE4, 0xF0, 0xF7};
+    for (size_t at = 0; at < sizeof leads; at++) {
+        start();
+        add_library(names, 1);
+        memset(lyric, ' ', 513);
+        memcpy(lyric + 1, "\xB8\x80\x84", 3);
+        lyric[511] = leads[at];
+        lyric[512] = leads[at];
+        fake_hal_add_file(LYRIC_PATH, lyric, 513);
+        CHECK_EQUAL(0, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
+    }
+}
+
+static void wide_lyrics_decode_both_orders_and_pairs_across_reads(void)
+{
+    static const char *const names[] = {"Abba"};
+    for (int big = 0; big < 2; big++) {
+        start();
+        add_library(names, 1);
+        memset(lyric, 0, 517);
+        bytes_put_le16(lyric, 0xFEFF);
+        bytes_put_le16(lyric + 510, 0xD83C);
+        bytes_put_le16(lyric + 512, 0xDF04);
+        bytes_put_le16(lyric + 514, 0x4E00);
+        for (int at = 0; big && at < 516; at += 2) {
+            uint8_t first = lyric[at];
+            lyric[at] = lyric[at + 1];
+            lyric[at + 1] = first;
+        }
+        fake_hal_add_file(LYRIC_PATH, lyric, 517);
+        CHECK_EQUAL(1, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
+        const uint8_t *text = recorded_text();
+        CHECK(text != NULL && memcmp(text, "\0一🌄\0", 9) == 0);
+    }
+}
+
+static void embedded_lyrics_are_found_without_a_sidecar(void)
+{
+    static const char *const names[] = {"Abba"};
+    static const uint8_t mp3[] = "ID3\3\0\0\0\0\0\31"
+                                 "USLT\0\0\0\17\0\0\3eng\0[00:01]一";
+    start();
+    add_library_with_path(names, 1, "Music/Abba/01.mp3", "Abba");
+    fake_hal_add_file("/Music/Abba/01.mp3", mp3, sizeof mp3 - 1);
+    CHECK_EQUAL(1, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
+    const uint8_t *text = recorded_text();
+    CHECK(text != NULL && memcmp(text, "\0一\0", 5) == 0);
+    static const uint8_t sidecar[] = "[00:01]가";
+    fake_hal_add_file(LYRIC_PATH, sidecar, sizeof sidecar - 1);
+    CHECK_EQUAL(2, missing_fonts_record(work, sizeof work, theme.fonts.body, NULL));
+    text = recorded_text();
+    CHECK(text != NULL && memcmp(text, "\0一가\0", 8) == 0);
+}
+
 static void name_characters_keep_their_place_when_lyrics_fill_the_report(void)
 {
     static const char *const names[] = {"\xED\x95\x9C"};
@@ -665,6 +722,9 @@ int main(void)
         TEST_CASE(a_scan_records_each_undrawable_character_once_in_code_point_order),
         TEST_CASE(lyric_characters_follow_name_characters_without_counting_as_names),
         TEST_CASE(lyrics_are_read_to_the_end_across_reads_and_past_a_nul),
+        TEST_CASE(truncated_leads_do_not_consume_stale_bytes_past_the_last_read),
+        TEST_CASE(wide_lyrics_decode_both_orders_and_pairs_across_reads),
+        TEST_CASE(embedded_lyrics_are_found_without_a_sidecar),
         TEST_CASE(name_characters_keep_their_place_when_lyrics_fill_the_report),
         TEST_CASE(an_unreadable_lyric_file_still_records_the_names),
         TEST_CASE(the_notice_stays_while_lyric_characters_are_still_missing),

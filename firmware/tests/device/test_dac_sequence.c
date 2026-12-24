@@ -2,8 +2,10 @@
 #include <stddef.h>
 
 #include "check.h"
+#include "dac_live.h"
 #include "device/dac_eq.h"
 #include "hal/board_caps.h"
+#include "hal/clock.h"
 
 enum {
     LEFT = 0x60,
@@ -140,6 +142,20 @@ static void fake_delay(void *context, uint32_t microseconds)
     (void)context;
     record((Op){OP_DELAY, 0, 0, microseconds});
     fake.elapsed_us += microseconds;
+}
+
+const DacBus DAC_BUS = {fake_write, fake_read, fake_pin, fake_delay, NULL, NULL, NULL};
+const DacBus DAC_SERVING_BUS = {fake_write, fake_read, fake_pin, fake_delay, NULL, NULL, NULL};
+
+uint32_t hal_clock_milliseconds(void)
+{
+    return fake.elapsed_us / 1000;
+}
+
+uint32_t hal_clock_microseconds(void)
+{
+    fake.elapsed_us += 100;
+    return fake.elapsed_us;
 }
 
 static DacBus fresh_bus(void)
@@ -1192,6 +1208,44 @@ static void a_gain_timeout_never_writes_gain_or_releases_the_outputs(void)
 }
 #endif
 
+static void a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers(void)
+{
+    for (int filter = 0; filter < 2; filter++) {
+        fresh_bus();
+        dac_up = true;
+        dac = (DacControlState){.analog = STOCK_START, .chip_analog = STOCK_START};
+        dac_live_reset();
+        dac_path_set_volume(START_VOLUME, 0, 0);
+        dac_path_set_muted(false);
+        fake.silent = true;
+        CHECK(!(filter ? dac_path_set_filter(1) : dac_path_set_gain(HAL_AUDIO_GAIN_HIGH, NULL)));
+        CHECK(chip_volume.stale);
+        CHECK_EQUAL(DAC_ANALOG_UNKNOWN, dac.chip_analog.filter);
+        fake.elapsed_us += 250000;
+        dac_path_service();
+        CHECK(chip_volume.stale);
+        fake.silent = false;
+        int before = fake.transfers;
+        dac_path_service();
+        CHECK_EQUAL(before, fake.transfers);
+        fake.elapsed_us += 250000;
+        dac_path_service();
+        CHECK_EQUAL(STOCK_START.filter, dac.chip_analog.filter);
+        CHECK_EQUAL(STOCK_START.gain, dac.chip_analog.gain);
+        CHECK(!chip_volume.stale && !dac.output_blocked);
+        CHECK_EQUAL(START_VOLUME, chip_volume.left);
+        bool muted_pin = true;
+        for (int index = 0; index < fake.count && index < OP_CAPACITY; index++) {
+            Op op = fake.ops[index];
+            if (op.kind == OP_PIN && op.map == DAC_PIN_MUTE) {
+                muted_pin = op.value != 0;
+            }
+        }
+        CHECK(!muted_pin);
+        dac_up = false;
+    }
+}
+
 static void volume_levels_map_onto_the_pcm_volume_scale(void)
 {
     CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
@@ -1500,6 +1554,7 @@ static void single_chip_output_on_and_mute_control_the_mute_pin(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers),
         TEST_CASE(balance_quantizes_and_preserves_the_mute_code),
         TEST_CASE(stereo_ramps_preserve_targets_and_retry_partial_writes),
         TEST_CASE(the_power_pins_pulse_reset_as_in_the_facts),
@@ -1526,6 +1581,7 @@ int main(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers),
         TEST_CASE(balance_quantizes_and_preserves_the_mute_code),
         TEST_CASE(stereo_ramps_preserve_targets_and_retry_partial_writes),
         TEST_CASE(the_power_pins_pulse_reset_as_in_the_facts),
