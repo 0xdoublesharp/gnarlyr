@@ -58,6 +58,11 @@ echo_add_unit_test(NAME test_app_modules
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
+echo_add_unit_test(NAME test_app_books
+    SOURCES app/test_app_books.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
 echo_add_unit_test(NAME test_card_format_ui
     SOURCES app/test_card_format_ui.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack

@@ -563,6 +563,7 @@ Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into
 - **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.
 - **Your place:** Gnarlyr keeps your place in the 48 books you read most recently.
 - **Large folders:** A folder shows up to 128 entries, or fewer when the names are long. Sort bigger collections into subfolders.
+- **Other scripts:** If characters appear as squares, install [Music fonts](#music-fonts).
 
 To hide **Books**, see [Customizing Home](#customizing-home).
 

@@ -104,9 +104,8 @@ CORE_COLD void app_explain_missing_font(uint32_t now_ms)
         return;
     }
     text_clear_missing_cjk();
-    const Screen *top = app_top_screen();
-    ScreenModule module = screen_modules_of(&app_screens, top);
-    if ((screen_module_plays(module) || top == &app_screens.modules.format.lyrics.screen) &&
+    ScreenModule module = screen_modules_of(&app_screens, app_top_screen());
+    if ((screen_module_plays(module) || module == SCREEN_MODULE_FORMAT) &&
         !font_pack_extra_attached()) {
         char text[TOAST_TEXT_BYTES];
         StringBuilder message = string_builder_make(text, sizeof text);

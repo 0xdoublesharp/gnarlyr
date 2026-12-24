@@ -920,7 +920,8 @@
     "glob": "firmware/src/library/**/book_text.*",
     "tests": [
       "test_book_text",
-      "test_reader_screen"
+      "test_reader_screen",
+      "test_app_books"
     ],
     "scenarios": [
       "test_51_books"
@@ -1056,6 +1057,7 @@
       "test_book_folder",
       "test_books_screen",
       "test_reader_screen",
+      "test_app_books",
       "test_smart_list_screen",
       "test_recap_cards",
       "test_working_motion",
@@ -1198,7 +1200,8 @@
       "test_book_store",
       "test_book_folder",
       "test_books_screen",
-      "test_reader_screen"
+      "test_reader_screen",
+      "test_app_books"
     ],
     "scenarios": [
       "test_51_books"
@@ -1209,7 +1212,8 @@
     "glob": "firmware/src/app/screens/books_*",
     "tests": [
       "test_books_screen",
-      "test_reader_screen"
+      "test_reader_screen",
+      "test_app_books"
     ],
     "scenarios": [
       "test_51_books"
@@ -1219,7 +1223,8 @@
   {
     "glob": "firmware/src/app/screens/reader_screen.c",
     "tests": [
-      "test_reader_screen"
+      "test_reader_screen",
+      "test_app_books"
     ],
     "scenarios": [
       "test_51_books"
@@ -1231,6 +1236,7 @@
     "tests": [
       "test_books_screen",
       "test_reader_screen",
+      "test_app_books",
       "test_lyrics_screen"
     ],
     "scenarios": [
@@ -2601,6 +2607,7 @@
       "test_book_folder",
       "test_books_screen",
       "test_reader_screen",
+      "test_app_books",
       "test_smart_list_screen",
       "test_recap_cards",
       "test_working_motion",

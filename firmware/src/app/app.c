@@ -429,6 +429,7 @@ CORE_SEAM void app_step(void)
     }
     toast_update(&app.toast, now_ms);
     app_explain_lowered_volume(now_ms);
+    app_continue_covers(now_ms);
     app_top_owned(now_ms);
     if (!app_render_state.saying_goodbye) {
         if (pw->display_on) {
@@ -442,7 +443,6 @@ CORE_SEAM void app_step(void)
     }
     app_commit_dac_headphones();
     app_service_discovery(now_ms);
-    app_continue_covers(now_ms);
     Screen *destination;
     while ((destination = app_screens_take_destination(&app_screens, app_top_screen())) != NULL) {
         app_push_destination(destination, now_ms);

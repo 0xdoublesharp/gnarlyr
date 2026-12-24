@@ -1906,8 +1906,40 @@ bool hal_language_read(HalLanguagePack pack, uint32_t offset, void *buffer, uint
     return true;
 }
 
-static int theme_next;
+enum {
+    FILE_LISTING_HANDLE = 901
+};
+
 static const char THEME_FOLDER[] = "/" FIRMWARE_DATA_DIRECTORY "/themes";
+static const char THEME_FILES[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/";
+static const char BOOK_FILES[] = "/Books/";
+static const char *listed_files;
+static int listed_next;
+
+static bool lists_next_file(const char **name, uint32_t *size)
+{
+    size_t prefix = strlen(listed_files);
+    while (listed_next < fake.file_count) {
+        const FakeFile *file = &fake.files[listed_next++];
+        if (strncmp(file->path, listed_files, prefix) == 0) {
+            *name = file->path + prefix;
+            *size = file->size;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool list_files(const char *files)
+{
+    const char *name;
+    uint32_t size;
+    listed_files = files;
+    listed_next = 0;
+    bool any = lists_next_file(&name, &size);
+    listed_next = 0;
+    return any;
+}
 
 void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 {
@@ -1922,8 +1954,12 @@ bool hal_dir_open(HalDir *dir, const char *path)
         return false;
     }
     if (strcmp(path, THEME_FOLDER) == 0) {
-        dir->handle = 901;
-        theme_next = 0;
+        dir->handle = FILE_LISTING_HANDLE;
+        (void)list_files(THEME_FILES);
+        return true;
+    }
+    if (strcmp(path, BOOK_FILES) == 0 && list_files(BOOK_FILES)) {
+        dir->handle = FILE_LISTING_HANDLE;
         return true;
     }
     if (strcmp(path, "/EQ") == 0) {
@@ -1986,17 +2022,15 @@ int fake_hal_library_writes(void)
 
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
-    if (dir->handle == 901) {
-        while (theme_next < fake.file_count) {
-            const FakeFile *file = &fake.files[theme_next++];
-            size_t prefix = sizeof THEME_FOLDER - 1;
-            if (strncmp(file->path, THEME_FOLDER, prefix) == 0 && file->path[prefix] == '/') {
-                *entry = (HalDirEntry){.size = file->size};
-                snprintf(entry->name, sizeof entry->name, "%s", file->path + prefix + 1);
-                return true;
-            }
+    if (dir->handle == FILE_LISTING_HANDLE) {
+        const char *name;
+        uint32_t size;
+        if (!lists_next_file(&name, &size)) {
+            return false;
         }
-        return false;
+        *entry = (HalDirEntry){.size = size};
+        snprintf(entry->name, sizeof entry->name, "%s", name);
+        return true;
     }
     if (dir->handle == LANGUAGE_LISTING_HANDLE && language_next < language_file_count) {
         *entry = (HalDirEntry){.directory = false, .hidden = false};
