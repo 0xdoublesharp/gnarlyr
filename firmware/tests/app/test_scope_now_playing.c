@@ -236,6 +236,25 @@ static void an_empty_tap_fades_the_trails_until_the_scope_settles(void)
     CHECK(scope_now_playing_settled());
 }
 
+static void stereo_traces_keep_the_channels_in_separate_lanes(void)
+{
+    ScopeTrails trails = {0};
+    fill_ring(LOUD, -LOUD);
+    scope_trace_stereo(&trails, FACE, buffer_at(RING_FRAMES - 2, RING_FRAMES, 44100));
+    int split = trails.counts[trails.head] / 2;
+    CHECK_EQUAL(SCOPE_POINTS / 2, split);
+    for (int i = 0; i < split; i++) {
+        Point left = point_of(&trails, i);
+        Point right = point_of(&trails, i + split);
+        CHECK_EQUAL(left.x, right.x);
+        CHECK(left.y > 0 && left.y < FACE_HEIGHT / 4);
+        CHECK(right.y > 3 * FACE_HEIGHT / 4 && right.y < FACE_HEIGHT);
+    }
+    CHECK(point_of(&trails, 0).x < point_of(&trails, split - 1).x);
+    scope_trace_stereo(&trails, FACE, buffer_at(0, 5, 44100));
+    CHECK_EQUAL(0, trails.counts[trails.head]);
+}
+
 static void check_tube_fits(void)
 {
     MeterNowPlayingLayout layout = meter_now_playing_layout(&theme);
@@ -389,6 +408,7 @@ int main(void)
         TEST_CASE(a_left_click_shows_with_the_right_click_from_just_before_it),
         TEST_CASE(the_trace_starts_at_the_frame_being_played_and_wraps_the_ring),
         TEST_CASE(every_rate_spans_about_the_same_time),
+        TEST_CASE(stereo_traces_keep_the_channels_in_separate_lanes),
         TEST_CASE(an_empty_tap_fades_the_trails_until_the_scope_settles),
         TEST_CASE(the_tube_fits_its_stage_beside_the_track_text_in_every_layout),
         TEST_CASE(the_bezel_is_rounded_and_stands_apart_from_the_screen),

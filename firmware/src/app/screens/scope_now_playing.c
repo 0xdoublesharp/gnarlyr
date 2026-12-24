@@ -48,6 +48,7 @@ static ScopeArt art_of(const NowPlayingScreen *screen)
                       .glass = color_blend(0, teal, SCOPE_GLASS_LIGHT),
                       .surround = color_between(theme->colors.background, theme->colors.text, 1, 4),
                       .hot = color_between(phosphor, COLOR_RGB(255, 255, 255), 1, 2),
+                      .stereo = theme->appearance == APPEARANCE_INSTRUMENT,
                       .trails = live ? trails() : NULL};
 }
 
@@ -117,7 +118,11 @@ void scope_now_playing_step(const NowPlayingScreen *screen, const AudioVisualBuf
     if (repaint) {
         *shown = (ScopeTrails){0};
     }
-    scope_trace_capture(shown, art.face, *buffer);
+    if (art.stereo) {
+        scope_trace_stereo(shown, art.face, *buffer);
+    } else {
+        scope_trace_capture(shown, art.face, *buffer);
+    }
     art.trails = shown;
     Rect band = band_of(screen, art.face);
     if (!rect_is_empty(band)) {

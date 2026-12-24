@@ -121,6 +121,41 @@ void scope_trace_capture(ScopeTrails *trails, Rect face, AudioVisualBuffer buffe
     trails->head = (uint8_t)head;
 }
 
+static void stereo_points(ScopeTrails *trails, const AudioVisualBuffer *buffer, Rect face,
+                          uint32_t count)
+{
+    uint8_t (*points)[2] = trails->points[trails->head];
+    int half = face.height / 4;
+    uint32_t stride = buffer->rate / SCOPE_RATE_STEP + 1;
+    for (uint32_t i = 0; i < count; i++) {
+        int x = (int)i * (face.width - 2 * SCOPE_MARGIN - 1) / (int)(count - 1);
+        for (int channel = 0; channel < 2; channel++) {
+            uint32_t at = i + (uint32_t)channel * count;
+            int sample = mean_at(buffer, buffer->first + i * stride, stride, channel);
+            int y = axis(sample, half - SCOPE_MARGIN, trails->level);
+            points[at][0] = (uint8_t)(SCOPE_MARGIN + x);
+            points[at][1] = (uint8_t)((2 * channel + 1) * half - y);
+        }
+        if (i % SCOPE_POINTS_PER_SERVICE == 0) {
+            audio_visual_service();
+        }
+    }
+}
+
+void scope_trace_stereo(ScopeTrails *trails, Rect face, AudioVisualBuffer buffer)
+{
+    int head = (trails->head + 1) % SCOPE_TRAILS;
+    uint32_t stride = buffer.rate / SCOPE_RATE_STEP + 1;
+    uint32_t count = (buffer.count < buffer.frames ? buffer.count : buffer.frames) / stride;
+    count = count < SCOPE_POINTS / 2 ? count : SCOPE_POINTS / 2;
+    count = count < 2 ? 0 : count;
+    trails->level = follow(trails->level, &buffer, stride, count);
+    trails->head = (uint8_t)head;
+    stereo_points(trails, &buffer, face, count);
+    find_reach(trails, head, count * 2);
+    trails->counts[head] = (uint8_t)(count * 2);
+}
+
 bool scope_trace_settled(const ScopeTrails *trails)
 {
     uint32_t count = 0;
@@ -147,6 +182,9 @@ static void trace_group(const ScopeArt *art, Canvas *canvas, const ScopeGroup *g
     for (int point = group->first + group->step; point <= group->last; point += group->step) {
         const uint8_t *from = group->points[point - group->step];
         const uint8_t *to = group->points[point];
+        if (art->stereo && from[1] < art->face.height / 2 && to[1] >= art->face.height / 2) {
+            continue;
+        }
         int speed = speed_of(from, to, beam);
         if (speed < beam->reach) {
             Color ink = beam->inks[speed];
