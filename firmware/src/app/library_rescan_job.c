@@ -494,15 +494,26 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     };
     job.size = size;
     pass = 1;
+    bool refresh_fonts = (guard.covers_pending & SCAN_GUARD_REFRESH_FONTS) != 0;
+    bool fonts_stopped = false;
     if (job.memory != NULL) {
-        if ((guard.covers_pending & SCAN_GUARD_REFRESH_FONTS) != 0) {
-            outcome.missing_names =
-                missing_fonts_record(job.memory, job.size, app_theme()->fonts.body, &job.files);
+        if (!scan_guard_covers_allowed(&guard)) {
+            outcome.cover_result = SCAN_NO_ROOM;
+            refresh_fonts = false;
+        } else {
+            if (refresh_fonts) {
+                outcome.missing_names = missing_fonts_record_stoppable(
+                    job.memory, job.size, app_theme()->fonts.body, &job.files, covers_interrupted,
+                    NULL, &fonts_stopped);
+                refresh_fonts = fonts_stopped;
+            }
+            outcome.cover_result =
+                fonts_stopped ? SCAN_STOPPED : build_covers(&job, &outcome.covers);
         }
-        outcome.cover_result =
-            scan_guard_covers_allowed(&guard) ? build_covers(&job, &outcome.covers) : SCAN_NO_ROOM;
     }
-    guard.covers_pending = outcome.cover_result == SCAN_STOPPED ? 1 : 0;
+    guard.covers_pending = outcome.cover_result == SCAN_STOPPED
+                               ? (uint8_t)(1u | (refresh_fonts ? SCAN_GUARD_REFRESH_FONTS : 0u))
+                               : 0;
     end_guard(false);
     note_firmware();
     return outcome;

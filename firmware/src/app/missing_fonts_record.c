@@ -55,11 +55,22 @@ typedef struct MissingScan {
     uint32_t names;
     uint32_t lyric_files;
     size_t folder;
+    MissingFontsStop stop;
+    void *stop_context;
     bool lyrics_here;
     bool found;
+    bool stopped;
 } MissingScan;
 
 typedef bool (*RowCheck)(MissingScan *scan, uint32_t bytes, uint32_t stride);
+
+static bool interrupted(MissingScan *scan)
+{
+    if (!scan->stopped && scan->stop != NULL && scan->stop(scan->stop_context)) {
+        scan->stopped = true;
+    }
+    return scan->stopped;
+}
 
 static bool bit_of(const uint8_t *map, uint32_t codepoint)
 {
@@ -151,6 +162,9 @@ static bool scan_section(MissingScan *scan, const uint8_t *entry, uint32_t strid
         return false;
     }
     for (uint32_t left = count * stride; left > 0;) {
+        if (interrupted(scan)) {
+            return false;
+        }
         hal_system_keep_alive();
         uint32_t take = left < ROW_BYTES ? left : ROW_BYTES;
         if (!hal_file_read(scan->file, offset, scan->rows, take) || !check(scan, take, stride)) {
@@ -282,6 +296,9 @@ static bool scan_text(MissingScan *scan, ByteSource source, uint32_t size, const
     uint32_t carry = 0;
     bool affected = false;
     while (size > 0) {
+        if (interrupted(scan)) {
+            return false;
+        }
         uint32_t take = size < LYRIC_BYTES - carry ? size : LYRIC_BYTES - carry;
         if (!source.read(source.context, offset, scan->lyrics + carry, take)) {
             break;
@@ -383,7 +400,7 @@ static bool folder_has_lyrics(MissingScan *scan)
         return true;
     }
     bool found = false;
-    while (!found && files->next_entry(files->context, scan->entry)) {
+    while (!found && !interrupted(scan) && files->next_entry(files->context, scan->entry)) {
         found = !scan->entry->directory && is_lyric_file(scan->entry->name);
     }
     found |= files->dir_failed(files->context);
@@ -420,6 +437,9 @@ static bool new_path(MissingScan *scan)
 static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t stride)
 {
     for (uint32_t at = 0; at < bytes; at += stride) {
+        if (interrupted(scan)) {
+            return false;
+        }
         uint32_t offset = bytes_le32(scan->rows + at + TRACK_PATH);
         if (offset != 0) {
             const char *name = read_name(scan, offset);
@@ -428,7 +448,11 @@ static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t strid
             }
             size_t dot = track_path(scan->path, name);
             if (dot != 0 && new_path(scan)) {
+                hal_system_keep_alive();
                 check_embedded(scan);
+                if (interrupted(scan)) {
+                    return false;
+                }
                 check_sidecar(scan, dot);
             }
         }
@@ -506,9 +530,13 @@ static void store(const char *path, const uint8_t *bytes, uint32_t size, bool cr
     hal_file_close(&file);
 }
 
-uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
-                              const ScanFileSystem *files)
+uint32_t missing_fonts_record_stoppable(void *memory, uint32_t size, const Font *font,
+                                        const ScanFileSystem *files, MissingFontsStop stop,
+                                        void *stop_context, bool *stopped)
 {
+    if (stopped != NULL) {
+        *stopped = false;
+    }
     if (memory == NULL || size < WORK_BYTES || font == NULL) {
         return 0;
     }
@@ -528,7 +556,15 @@ uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
                         .previous = (char *)work + PREVIOUS_AT,
                         .entry = (ScanEntry *)(void *)(work + ENTRY_AT),
                         .files = files,
-                        .font = font};
+                        .font = font,
+                        .stop = stop,
+                        .stop_context = stop_context};
+    if (interrupted(&scan)) {
+        if (stopped != NULL) {
+            *stopped = true;
+        }
+        return 0;
+    }
     if (!hal_file_open(&scan.file, LIBRARY_STORE_PATH)) {
         return 0;
     }
@@ -537,7 +573,10 @@ uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
         scan_lyrics(&scan);
     }
     hal_file_close(&scan.file);
-    if (!sound) {
+    if (stopped != NULL) {
+        *stopped = scan.stopped;
+    }
+    if (!sound || scan.stopped) {
         return 0;
     }
     write_text(&scan);
@@ -547,4 +586,10 @@ uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
     store(MISSING_FONTS_PATH, scan.text, MISSING_FONTS_FILE_BYTES, scan.found);
     store(MISSING_FONTS_COUNT_PATH, count, sizeof count, scan.found);
     return reported;
+}
+
+uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
+                              const ScanFileSystem *files)
+{
+    return missing_fonts_record_stoppable(memory, size, font, files, NULL, NULL, NULL);
 }

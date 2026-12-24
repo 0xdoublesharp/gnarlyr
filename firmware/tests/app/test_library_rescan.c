@@ -1,11 +1,16 @@
 #include <string.h>
 
 #include "app/extension.h"
+#include "app_state.h"
 #include "check.h"
+#include "cover_cache.h"
+#include "default_theme.h"
 #include "fake_hal.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "missing_fonts.h"
 #include "music_check.h"
+#include "scan_guard.h"
 
 static void ignore_tracks(uint32_t files, uint32_t tracks)
 {
@@ -180,6 +185,63 @@ static void missing_extension2_refuses_rescan_without_writing_library(void)
     CHECK_EQUAL(0, fake_hal_library_writes());
 }
 
+static void write_guard_record(const ScanGuard *guard)
+{
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, guard, SCAN_GUARD_BYTES));
+}
+
+static ScanGuard read_guard_record(void)
+{
+    ScanGuard guard = {0};
+    CHECK(music_check_read_at(SCAN_GUARD_OFFSET, (uint8_t *)&guard, SCAN_GUARD_BYTES));
+    return guard;
+}
+
+static void interrupted_font_refresh_during_covers_keeps_flag_and_resumes(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    ScanGuard pending = {.magic = SCAN_GUARD_MAGIC, .covers_pending = 1 | SCAN_GUARD_REFRESH_FONTS};
+    write_guard_record(&pending);
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome stopped = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_STOPPED, stopped.cover_result);
+    CHECK_EQUAL(1 | SCAN_GUARD_REFRESH_FONTS, read_guard_record().covers_pending);
+    HalKeyTransition ignored;
+    CHECK(hal_input_next_transition(&ignored));
+    RescanOutcome resumed = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_OK, resumed.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+}
+
+static void exhausted_cover_retries_skip_font_refresh(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    ScanGuard exhausted = {.magic = SCAN_GUARD_MAGIC,
+                           .attempts = SCAN_GUARD_RETRIES + 1,
+                           .covers_pending = 1 | SCAN_GUARD_REFRESH_FONTS};
+    write_guard_record(&exhausted);
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome outcome = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_NO_ROOM, outcome.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+}
+
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
 {
     RescanOutcome result = {.result = SCAN_OK, .stats = {.tracks = 4}, .missing_names = 2};
@@ -202,6 +264,8 @@ int main(void)
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
         TEST_CASE(a_scan_that_could_not_write_the_library_runs_again_at_the_next_start),
         TEST_CASE(missing_extension2_refuses_rescan_without_writing_library),
+        TEST_CASE(interrupted_font_refresh_during_covers_keeps_flag_and_resumes),
+        TEST_CASE(exhausted_cover_retries_skip_font_refresh),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

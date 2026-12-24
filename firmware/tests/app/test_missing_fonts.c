@@ -702,6 +702,28 @@ static void invisible_joiners_and_variation_selectors_are_ignored(void)
     CHECK_EQUAL(0, missing_fonts_names(theme.fonts.body));
 }
 
+static bool stop_after_one_check(void *context)
+{
+    int *calls = context;
+    return (*calls)++ > 0;
+}
+
+static void stopping_mid_pass_writes_no_report_and_reports_stopped(void)
+{
+    static const char *const names[] = {"Track \xE6\x9C\x88", "Second \xE9\xA2\xA8"};
+    start();
+    add_library(names, 2);
+    int calls = 0;
+    bool stopped = false;
+    uint32_t found = missing_fonts_record_stoppable(work, sizeof work, theme.fonts.body, NULL,
+                                                    stop_after_one_check, &calls, &stopped);
+    CHECK(stopped);
+    CHECK_EQUAL(0u, found);
+    uint32_t size = 0;
+    CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
+    CHECK(fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size) == NULL);
+}
+
 static void emoji_and_mathematical_letters_are_recorded_as_themselves(void)
 {
     static const char *const names[] = {"Sunrise \xF0\x9F\x8C\x84\xF0\x9F\x8F\xBD",
@@ -739,6 +761,7 @@ int main(void)
         TEST_CASE(about_draws_the_count_as_its_notice),
         TEST_CASE(about_draws_at_every_size_and_orientation),
         TEST_CASE(invisible_joiners_and_variation_selectors_are_ignored),
+        TEST_CASE(stopping_mid_pass_writes_no_report_and_reports_stopped),
         TEST_CASE(emoji_and_mathematical_letters_are_recorded_as_themselves),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
