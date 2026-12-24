@@ -121,8 +121,9 @@ static uint32_t frame_size(const uint8_t *bytes, uint32_t available)
         return numbered_frame_size(bytes, available, CONNECTED_HEADER_SIZE,
                                    CONNECTED_PAYLOAD_LIMIT);
     case 'T':
-    case 'H':
         return result_frame_size(bytes, available);
+    case 'H':
+        return numbered_frame_size(bytes, available, WORD_FRAME_SIZE, CONNECTED_PAYLOAD_LIMIT);
     case 'V':
     case 'K':
     case 'L':
@@ -224,6 +225,9 @@ static void handle_status(BtModule *module, const uint8_t *bytes, uint32_t size,
 {
     module->status.link_status = (char)bytes[2];
     if (bytes[2] == 'O') {
+        if (module->status.state == HAL_BLUETOOTH_CONNECTING) {
+            module->status.pairing = HAL_BLUETOOTH_PAIRED;
+        }
         copy_device(&module->status.connected, bytes + CONNECTED_HEADER_SIZE,
                     size - CONNECTED_HEADER_SIZE);
         set_state(module, HAL_BLUETOOTH_CONNECTED, now_ms);
@@ -254,7 +258,11 @@ static void handle_link(BtModule *module, const uint8_t *bytes, uint32_t size, u
     if (failed) {
         finish_connect(module, HAL_BLUETOOTH_PAIRING_FAILED, now_ms);
     } else if (bytes[1] == 'H') {
-        mark_connected(module, now_ms);
+        if (word_is(bytes + 2, 'O', 'K')) {
+            mark_connected(module, now_ms);
+        } else if (module->status.state == HAL_BLUETOOTH_CONNECTING) {
+            module->session.last_query_ms = now_ms - BT_MODULE_CONNECT_QUERY_MS;
+        }
     } else if (word_is(bytes + 2, 'O', 'K')) {
         finish_connect(module, HAL_BLUETOOTH_PAIRED, now_ms);
         module->session.last_query_ms = now_ms - BT_MODULE_LINK_QUERY_MS;

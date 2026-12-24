@@ -616,6 +616,42 @@ static void a_long_connected_name_is_cut(void)
     CHECK(strcmp("A device name that is longer th", module.status.connected.name) == 0);
 }
 
+static void a_numbered_retry_followed_by_errors_never_connects(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    uint32_t retry = CONNECT_MS + BT_MODULE_CONNECT_RETRY_MS;
+    CHECK(poll(retry, &frame));
+    CHECK(frame_is_connect(&frame, "CH06", PHONES));
+    receive_text("CH36", retry + 20);
+    receive_bytes(PHONES, 6, retry + 20);
+    receive_text("Earbuds CHOK 12345678901234567", retry + 20);
+    settle(retry + 20);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTING, module.status.state);
+    receive_text("CHERCLER", retry + 90);
+    settle(retry + 90);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+}
+
+static void a_numbered_retry_waits_for_a_confirmed_link(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CH06", CONNECT_MS + 4100);
+    receive_bytes(PHONES, 6, CONNECT_MS + 4100);
+    CHECK(poll(CONNECT_MS + 4102, &frame));
+    CHECK(frame_is(&frame, "CQ00"));
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTING, module.status.state);
+    receive_connected(PHONES, "Headphones", CONNECT_MS + 4212);
+    settle(CONNECT_MS + 4212);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRED, module.status.pairing);
+}
+
 static void chok_connects_the_picked_device(void)
 {
     BtModuleFrame frame;
@@ -1142,6 +1178,8 @@ int main(void)
         TEST_CASE(a_connect_without_a_result_is_cancelled_after_thirty_seconds),
         TEST_CASE(cqo_reports_the_connected_device),
         TEST_CASE(a_long_connected_name_is_cut),
+        TEST_CASE(a_numbered_retry_followed_by_errors_never_connects),
+        TEST_CASE(a_numbered_retry_waits_for_a_confirmed_link),
         TEST_CASE(chok_connects_the_picked_device),
         TEST_CASE(a_connected_module_is_still_asked_for_its_status),
         TEST_CASE(another_status_letter_means_the_link_dropped),
