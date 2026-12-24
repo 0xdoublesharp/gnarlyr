@@ -44,7 +44,7 @@ static const UserStateKind FILES[] = {
     STORE_FILE("track_keys.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'K'),
     STORE_FILE("favorites.bin", USER_STATE_MUSIC, 'D', 'S', 'F', 'V'),
     STORE_FILE("bookmarks.bin", USER_STATE_MUSIC, 'D', 'S', 'B', 'K'),
-    STORE_FILE("books.bin", USER_STATE_MUSIC, 'D', 'S', 'B', 'P'),
+    {"books.bin", USER_STATE_MUSIC, {'D', 'S', 'B', 'P'}, 4, 4, 1, 1},
     STORE_FILE("tags-a.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'G'),
     STORE_FILE("tags-b.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'G'),
     PLAIN_FILE("favorite_added.bin", USER_STATE_MUSIC),

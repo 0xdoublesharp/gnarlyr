@@ -25,6 +25,10 @@ enum {
     LONG_PRESS = 3,
     SECOND_SIZE = 16,
     SECOND_CHECKSUM_FIELD = 74,
+    HOME_ORDER_FIELD = EXTENSION_FIELD + 4,
+    HOME_BOOKS_FIELD = EXTENSION_FIELD + 15,
+    HOME_SHUFFLE_FIELD = SECOND_FIELD + 14,
+    HOME_ALL_ITEMS = (1 << SETTINGS_HOME_ITEM_COUNT) - 1,
     VOLUME_FIELD = 13,
     NEVER_OPTION = 6
 };
@@ -916,7 +920,9 @@ static void check_extension_defaults(const Settings *settings)
     CHECK(settings->clock_24h);
     CHECK_EQUAL(TRACK_TRANSITION_OFF, settings->track_transition);
     CHECK_EQUAL(15, settings->transition_tenths);
-    static const uint8_t ORDER[] = {0, 6, 5, 7, 8, 9, 1, 2, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM};
+    static const uint8_t ORDER[] = {
+        0, 6, 5, 7, 8, 9, 1, 2, SETTINGS_HOME_BOOKS_ITEM, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM};
+    CHECK_EQUAL(sizeof ORDER, sizeof settings->home_order);
     CHECK(memcmp(ORDER, settings->home_order, sizeof ORDER) == 0);
     CHECK_EQUAL(1u << 1 | 1u << 2 | 1u << SETTINGS_HOME_SHUFFLE_ITEM, settings->home_hidden);
     CHECK_EQUAL(BOARD_OPEN_REEL ? 0 : 0x20, settings->status_items);
@@ -951,7 +957,7 @@ static void the_extension_block_sits_between_the_language_and_the_checksum(void)
 static void every_extension_field_survives_a_round_trip(void)
 {
     static const uint8_t EXPECTED[16] = {0x10, 60,   60,   6, 0x89, 0x67, 0x45, 0x23,
-                                         0x01, 0xF7, 0x03, 0, 0,    0,    0x03, 0};
+                                         0x01, 0xF7, 0x03, 0, 0,    0,    0x03, 1};
     Settings original = extension_settings();
     settings_set_now_playing_style(&original, NOW_PLAYING_COVER);
     uint8_t bytes[SETTINGS_FILE_SIZE];
@@ -1227,8 +1233,9 @@ static void music_order_keeps_old_settings_and_rejects_missing_duplicate_or_empt
 
 static void a_home_order_in_item_order_is_kept(void)
 {
-    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
+    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
     Settings original = settings_defaults();
+    CHECK_EQUAL(sizeof ORDER, sizeof original.home_order);
     memcpy(original.home_order, ORDER, sizeof ORDER);
     original.home_hidden = 1u << 4;
     uint8_t bytes[SETTINGS_FILE_SIZE];
@@ -1241,9 +1248,10 @@ static void a_home_order_in_item_order_is_kept(void)
 
 static void a_saved_home_order_and_hidden_mask_are_applied_on_load(void)
 {
-    static const uint8_t ORDER[] = {4, 3, 0, 8, 7, 6, 5, 2, 1, 9};
+    static const uint8_t ORDER[] = {4, 3, 0, 8, 7, 11, 6, 5, 2, 10, 1, 9};
     for (int hidden = 0; hidden < 2; hidden++) {
         Settings original = settings_defaults();
+        CHECK_EQUAL(sizeof ORDER, sizeof original.home_order);
         memcpy(original.home_order, ORDER, sizeof ORDER);
         original.home_hidden = hidden != 0 ? 1u << 2 | 1u << 8 : 0;
         uint8_t bytes[SETTINGS_FILE_SIZE];
@@ -1274,13 +1282,15 @@ static void an_order_from_a_build_with_more_items_drops_the_unknown_ones(void)
 static void a_settings_file_from_a_build_with_fewer_home_items_keeps_every_other_setting(void)
 {
     static const uint8_t ORDER[] = {6, 0, 1, 2, 3, 4, 5, 7, 8};
-    static const uint8_t MIGRATED[] = {6, 0, 1, 2, 3, 4, 5, 7, 8, 9, SETTINGS_HOME_SHUFFLE_ITEM};
+    static const uint8_t MIGRATED[] = {6, 0, 1, 2, SETTINGS_HOME_BOOKS_ITEM,  3, 4,
+                                       5, 7, 8, 9, SETTINGS_HOME_SHUFFLE_ITEM};
     Settings original = extension_settings();
     original.home_hidden = 0;
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&original, bytes);
     pack_home(bytes + EXTENSION_FIELD + 4, ORDER, 9, 1u << 7);
-    bytes[SECOND_FIELD + 14] = 0;
+    bytes[HOME_BOOKS_FIELD] = 0;
+    bytes[HOME_SHUFFLE_FIELD] = 0;
     rewrite_checksum(bytes);
     Settings decoded = settings_defaults();
     CHECK(settings_decode(bytes, sizeof bytes, &decoded));
@@ -2016,7 +2026,8 @@ static Settings golden_sample(void)
     settings.clock_offset_minutes = -300;
     settings.track_transition = TRACK_TRANSITION_CROSSFADE;
     settings.transition_tenths = 30;
-    static const uint8_t HOME_ORDER[] = {0, 6, 7, 9, 8, 1, 2, 5, 3, 4};
+    static const uint8_t HOME_ORDER[] = {
+        0, 6, 7, 9, 8, 1, 2, 5, SETTINGS_HOME_BOOKS_ITEM, 3, 4, SETTINGS_HOME_SHUFFLE_ITEM};
     memcpy(settings.home_order, HOME_ORDER, sizeof HOME_ORDER);
     settings.home_hidden = 0x26 | (1u << SETTINGS_HOME_SHUFFLE_ITEM);
     return settings;
@@ -2078,26 +2089,81 @@ static void legacy_settings_and_button_records_default_to_skipping_tracks(void)
     CHECK(!decoded.headset_hold_volume);
 }
 
+static void home_with_places(uint8_t *order, const uint8_t *ten, int shuffle, int books)
+{
+    uint8_t eleven[SETTINGS_HOME_ORDER_SLOTS + 1];
+    for (int index = 0; index <= SETTINGS_HOME_ORDER_SLOTS; index++) {
+        eleven[index] =
+            index == shuffle ? SETTINGS_HOME_SHUFFLE_ITEM : ten[index - (index > shuffle)];
+    }
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        order[index] = index == books ? SETTINGS_HOME_BOOKS_ITEM : eleven[index - (index > books)];
+    }
+}
+
+static int home_place(const uint8_t *order, int item)
+{
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        if (order[index] == item) {
+            return index;
+        }
+    }
+    return -1;
+}
+
+static bool home_complete(const Settings *settings)
+{
+    unsigned seen = 0;
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        seen |= 1u << settings->home_order[index];
+    }
+    return seen == HOME_ALL_ITEMS && (settings->home_hidden & ~(unsigned)HOME_ALL_ITEMS) == 0 &&
+           (settings->home_hidden & 1u << SETTINGS_HOME_SETTINGS_ITEM) == 0;
+}
+
+static bool books_above_settings(const Settings *settings)
+{
+    return home_place(settings->home_order, SETTINGS_HOME_BOOKS_ITEM) + 1 ==
+           home_place(settings->home_order, SETTINGS_HOME_SETTINGS_ITEM);
+}
+
+static uint32_t next_random(uint32_t *state)
+{
+    *state ^= *state << 13;
+    *state ^= *state >> 17;
+    *state ^= *state << 5;
+    return *state;
+}
+
+static void random_ten(uint8_t *ten, uint32_t *state)
+{
+    for (int index = 0; index < SETTINGS_HOME_ORDER_SLOTS; index++) {
+        int other = (int)(next_random(state) % (uint32_t)(index + 1));
+        ten[index] = ten[other];
+        ten[other] = (uint8_t)index;
+    }
+}
+
 static void home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid(void)
 {
+    enum {
+        LAST = SETTINGS_HOME_ITEM_COUNT - 1
+    };
     static const uint8_t BASE_TEN[] = {0, 6, 7, 9, 8, 1, 2, 5, 3, 4};
     Settings decoded;
     CHECK(settings_decode(GOLDEN_SETTINGS, sizeof GOLDEN_SETTINGS, &decoded));
-    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM]);
+    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[LAST]);
     CHECK_EQUAL(0x26 | (1u << SETTINGS_HOME_SHUFFLE_ITEM), decoded.home_hidden);
 
-    for (int pos = 0; pos < SETTINGS_HOME_ITEM_COUNT; pos++) {
+    for (int pos = 0; pos <= SETTINGS_HOME_ORDER_SLOTS; pos++) {
         for (int shown = 0; shown < 2; shown++) {
             Settings original = settings_defaults();
-            int src = 0;
-            for (int dst = 0; dst < SETTINGS_HOME_ITEM_COUNT; dst++) {
-                original.home_order[dst] =
-                    dst == pos ? SETTINGS_HOME_SHUFFLE_ITEM : BASE_TEN[src++];
-            }
+            home_with_places(original.home_order, BASE_TEN, pos, LAST);
             original.home_hidden =
                 (uint16_t)(0x26 | (shown ? 0u : (1u << SETTINGS_HOME_SHUFFLE_ITEM)));
             uint8_t bytes[SETTINGS_FILE_SIZE];
             settings_encode(&original, bytes);
+            CHECK_EQUAL(SETTINGS_HOME_ITEM_COUNT, bytes[HOME_BOOKS_FIELD]);
 
             uint8_t projected[SETTINGS_HOME_ORDER_SLOTS];
             uint16_t projected_hidden = 0;
@@ -2124,7 +2190,7 @@ static void home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid(v
     rewrite_checksum(base);
     CHECK(settings_decode(base, sizeof base, &decoded));
     CHECK(!decoded.music_custom);
-    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM]);
+    CHECK_EQUAL(SETTINGS_HOME_SHUFFLE_ITEM, decoded.home_order[LAST]);
     CHECK_EQUAL(0, decoded.home_hidden & (1u << SETTINGS_HOME_SHUFFLE_ITEM));
 
     uint8_t preserved[SETTINGS_FILE_SIZE];
@@ -2133,11 +2199,175 @@ static void home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid(v
     CHECK_EQUAL(0x5C, preserved[SECOND_FIELD + 15]);
 
     decoded.home_hidden |= (uint16_t)(1u << SETTINGS_HOME_SHUFFLE_ITEM);
-    decoded.home_order[SETTINGS_HOME_SHUFFLE_ITEM] = decoded.home_order[0];
+    decoded.home_order[LAST] = decoded.home_order[0];
     decoded.home_order[0] = SETTINGS_HOME_SHUFFLE_ITEM;
     settings_encode_preserving(&decoded, base, preserved);
     CHECK_EQUAL(0xA0 | SETTINGS_HOME_SHUFFLE_ITEM, preserved[SECOND_FIELD + 14]);
     CHECK_EQUAL(0x5C, preserved[SECOND_FIELD + 15]);
+}
+
+static const uint8_t GOLDEN_1_0_2[] = {
+    0x44, 0x53, 0x53, 0x54, 0x01, 0x04, 0x07, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x02, 0x00,
+    0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x01, 0x14, 0x14, 0x14, 0x14,
+    0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x07, 0x18, 0x0F, 0x00, 0x07, 0x39, 0x86, 0x51, 0x42, 0x86,
+    0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA4, 0x39, 0xC7, 0xF6, 0x04, 0x00, 0x38, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xA9, 0x3D, 0x2A, 0x4D,
+};
+static const uint8_t GOLDEN_BEFORE_BOOKS[] = {
+    0x44, 0x53, 0x53, 0x54, 0x01, 0x04, 0x07, 0x02, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0D, 0x02, 0x00,
+    0x23, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x06, 0x14, 0x14, 0x14, 0x14,
+    0x14, 0x14, 0x14, 0x14, 0x14, 0x14, 0x07, 0x18, 0x0F, 0x00, 0x07, 0x39, 0x86, 0x51, 0x42, 0x86,
+    0x02, 0x00, 0x00, 0x20, 0x00, 0x00, 0xC1, 0x8C, 0xB8, 0x09, 0x04, 0x00, 0x38, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x1A, 0x00, 0x53, 0xAC, 0x6A, 0x29,
+};
+
+static void settings_from_1_0_2_show_books_above_settings_and_change_nothing_else(void)
+{
+    static const uint8_t ORDER[] = {7, 0, 9, SETTINGS_HOME_BOOKS_ITEM,  3, 6, 8, 1,
+                                    5, 2, 4, SETTINGS_HOME_SHUFFLE_ITEM};
+    Settings loaded;
+    CHECK(settings_decode(GOLDEN_1_0_2, sizeof GOLDEN_1_0_2, &loaded));
+    CHECK(memcmp(ORDER, loaded.home_order, sizeof ORDER) == 0);
+    CHECK_EQUAL(0x286 | 1u << SETTINGS_HOME_SHUFFLE_ITEM, loaded.home_hidden);
+    uint8_t saved[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&loaded, GOLDEN_1_0_2, saved);
+    CHECK(memcmp(GOLDEN_1_0_2, saved, sizeof saved) == 0);
+}
+
+static void older_items_keep_the_bytes_from_before_books_wherever_books_goes(void)
+{
+    static const uint8_t TEN[] = {7, 0, 9, 3, 6, 8, 1, 5, 2, 4};
+    for (int place = 0; place < SETTINGS_HOME_ITEM_COUNT; place++) {
+        for (int hidden = 0; hidden < 2; hidden++) {
+            Settings settings;
+            CHECK(settings_decode(GOLDEN_BEFORE_BOOKS, sizeof GOLDEN_BEFORE_BOOKS, &settings));
+            CHECK_EQUAL(0x286, settings.home_hidden);
+            home_with_places(settings.home_order, TEN, 0, place);
+            settings.home_hidden |= (uint16_t)(hidden << SETTINGS_HOME_BOOKS_ITEM);
+            uint8_t bytes[SETTINGS_FILE_SIZE];
+            settings_encode(&settings, bytes);
+            int stored = books_above_settings(&settings) ? 0 : place + 1;
+            CHECK_EQUAL(stored | hidden << 4, bytes[HOME_BOOKS_FIELD]);
+            bytes[HOME_BOOKS_FIELD] = 0;
+            rewrite_checksum(bytes);
+            CHECK(memcmp(GOLDEN_BEFORE_BOOKS, bytes, sizeof bytes) == 0);
+        }
+    }
+}
+
+static void check_home_round_trip(const Settings *original)
+{
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(original, bytes);
+    Settings decoded;
+    CHECK(settings_decode(bytes, sizeof bytes, &decoded));
+    CHECK(memcmp(original->home_order, decoded.home_order, sizeof decoded.home_order) == 0);
+    CHECK_EQUAL(original->home_hidden, decoded.home_hidden);
+}
+
+static void every_books_and_shuffle_place_round_trips_with_many_orders(void)
+{
+    enum {
+        ORDERS = 60
+    };
+    uint32_t state = 0x5EED;
+    Settings original = settings_defaults();
+    for (int sample = 0; sample < ORDERS; sample++) {
+        uint8_t ten[SETTINGS_HOME_ORDER_SLOTS];
+        random_ten(ten, &state);
+        for (int shuffle = 0; shuffle <= SETTINGS_HOME_ORDER_SLOTS; shuffle++) {
+            for (int books = 0; books < SETTINGS_HOME_ITEM_COUNT; books++) {
+                home_with_places(original.home_order, ten, shuffle, books);
+                original.home_hidden = (uint16_t)(next_random(&state) & HOME_ALL_ITEMS &
+                                                  ~(1u << SETTINGS_HOME_SETTINGS_ITEM));
+                CHECK(home_complete(&original));
+                check_home_round_trip(&original);
+            }
+        }
+    }
+}
+
+static void every_hidden_combination_round_trips(void)
+{
+    static const uint8_t ORDER[] = {11, 10, 4, 3, 0, 8, 7, 6, 5, 2, 1, 9};
+    Settings original = settings_defaults();
+    memcpy(original.home_order, ORDER, sizeof ORDER);
+    for (unsigned hidden = 0; hidden <= HOME_ALL_ITEMS; hidden++) {
+        if ((hidden & 1u << SETTINGS_HOME_SETTINGS_ITEM) == 0) {
+            original.home_hidden = (uint16_t)hidden;
+            check_home_round_trip(&original);
+        }
+    }
+}
+
+static void an_older_build_moving_settings_takes_unmoved_books_along(void)
+{
+    static const uint8_t MOVED[] = {3, 0, 6, 5, 7, 8, 9, 1, 2, 4};
+    Settings settings = settings_defaults();
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings.home_hidden |= (uint16_t)(1u << SETTINGS_HOME_BOOKS_ITEM);
+    settings_encode(&settings, bytes);
+    pack_home(bytes + HOME_ORDER_FIELD, MOVED, SETTINGS_HOME_ORDER_SLOTS, 1u << 7);
+    rewrite_checksum(bytes);
+    CHECK(settings_decode(bytes, sizeof bytes, &settings));
+    CHECK(home_complete(&settings) && books_above_settings(&settings));
+    CHECK_EQUAL(SETTINGS_HOME_BOOKS_ITEM, settings.home_order[0]);
+    CHECK((settings.home_hidden & 1u << SETTINGS_HOME_BOOKS_ITEM) != 0);
+}
+
+static void any_books_and_shuffle_bytes_leave_home_complete(void)
+{
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    memcpy(bytes, GOLDEN_SETTINGS, sizeof bytes);
+    for (int value = 0; value < 0x10000; value++) {
+        int place = value & 0xF;
+        bytes[HOME_BOOKS_FIELD] = (uint8_t)value;
+        bytes[HOME_SHUFFLE_FIELD] = (uint8_t)(value >> 8);
+        rewrite_checksum(bytes);
+        Settings loaded;
+        CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+        CHECK(home_complete(&loaded));
+        CHECK_EQUAL(value >> 4 & 1, loaded.home_hidden >> SETTINGS_HOME_BOOKS_ITEM);
+        if (place == 0 || place > SETTINGS_HOME_ITEM_COUNT) {
+            CHECK(books_above_settings(&loaded));
+        } else {
+            CHECK_EQUAL(place - 1, home_place(loaded.home_order, SETTINGS_HOME_BOOKS_ITEM));
+        }
+        uint8_t saved[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&loaded, bytes, saved);
+        CHECK_EQUAL(value & 0xE0, saved[HOME_BOOKS_FIELD] & 0xE0);
+        Settings reloaded;
+        CHECK(settings_decode(saved, sizeof saved, &reloaded));
+        CHECK(memcmp(&loaded, &reloaded, sizeof loaded) == 0);
+    }
+}
+
+static void damaged_older_home_bytes_leave_home_complete(void)
+{
+    enum {
+        SAMPLES = 50000
+    };
+    static const uint8_t FIELDS[] = {HOME_BOOKS_FIELD, HOME_SHUFFLE_FIELD};
+    uint32_t state = 0xDA4A6E;
+    int kept = 0;
+    for (int sample = 0; sample < SAMPLES; sample++) {
+        uint8_t bytes[SETTINGS_FILE_SIZE];
+        memcpy(bytes, GOLDEN_SETTINGS, sizeof bytes);
+        for (int index = 0; index < 2; index++) {
+            bytes[FIELDS[index]] = (uint8_t)next_random(&state);
+        }
+        for (unsigned change = next_random(&state) % 3; change > 0; change--) {
+            uint32_t random = next_random(&state);
+            bytes[HOME_ORDER_FIELD + random % SETTINGS_HOME_PACKED_SIZE] ^=
+                (uint8_t)(1u << (random >> 8 & 7));
+        }
+        rewrite_checksum(bytes);
+        Settings loaded;
+        CHECK(settings_decode(bytes, sizeof bytes, &loaded));
+        CHECK(home_complete(&loaded));
+        kept += loaded.home_order[1] == 6 && loaded.home_order[2] == 5 ? 0 : 1;
+    }
+    CHECK(kept > SAMPLES / 4);
 }
 
 int main(void)
@@ -2199,6 +2429,13 @@ int main(void)
         TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),
         TEST_CASE(reverse_stereo_defaults_off_and_round_trips_in_bit_seven_of_options),
         TEST_CASE(home_shuffle_uses_second_block_and_keeps_ten_item_projection_valid),
+        TEST_CASE(settings_from_1_0_2_show_books_above_settings_and_change_nothing_else),
+        TEST_CASE(older_items_keep_the_bytes_from_before_books_wherever_books_goes),
+        TEST_CASE(every_books_and_shuffle_place_round_trips_with_many_orders),
+        TEST_CASE(every_hidden_combination_round_trips),
+        TEST_CASE(an_older_build_moving_settings_takes_unmoved_books_along),
+        TEST_CASE(any_books_and_shuffle_bytes_leave_home_complete),
+        TEST_CASE(damaged_older_home_bytes_leave_home_complete),
         TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
         TEST_CASE(dac_screen_timeout_round_trips_and_preserves_other_bits),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),

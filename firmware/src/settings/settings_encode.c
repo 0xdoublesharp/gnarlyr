@@ -15,6 +15,35 @@ static void encode_menu(uint8_t *packed, const uint8_t *order, int count, uint16
     packed[1] = (uint8_t)(hidden >> 8);
 }
 
+static int home_books_hidden(const Settings *settings)
+{
+    return (settings->home_hidden & (1u << SETTINGS_HOME_BOOKS_ITEM)) != 0 ? HOME_BOOKS_HIDDEN_BIT
+                                                                           : 0;
+}
+
+static uint8_t encode_home(const Settings *settings, uint8_t *extension)
+{
+    uint8_t order[SETTINGS_HOME_ORDER_SLOTS];
+    uint8_t shuffle = SETTINGS_HOME_SHUFFLE_ITEM;
+    int books = 0;
+    int count = 0;
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        uint8_t item = settings->home_order[index];
+        if (item == SETTINGS_HOME_SHUFFLE_ITEM) {
+            shuffle = (uint8_t)count;
+        } else if (item == SETTINGS_HOME_BOOKS_ITEM) {
+            books = index + 1;
+        } else if (count < SETTINGS_HOME_ORDER_SLOTS) {
+            books = item == SETTINGS_HOME_SETTINGS_ITEM && books == index ? 0 : books;
+            order[count++] = item;
+        }
+    }
+    extension[HOME_BOOKS_BYTE] = (uint8_t)(books | home_books_hidden(settings));
+    encode_menu(extension + HOME_ORDER_BYTE, order, SETTINGS_HOME_ORDER_SLOTS,
+                settings->home_hidden & ((1u << SETTINGS_HOME_ORDER_SLOTS) - 1));
+    return shuffle;
+}
+
 static uint8_t encode_extension(const Settings *settings, uint8_t *extension)
 {
     extension[COMFORT_BYTE] = (uint8_t)((settings->rewind_on_resume ? REWIND_BIT : 0) |
@@ -28,26 +57,6 @@ static uint8_t encode_extension(const Settings *settings, uint8_t *extension)
     extension[SPEED_BYTE] = (uint8_t)(settings->playback_speed - SETTINGS_SPEED_NORMAL);
     extension[CLOCK_OFFSET_BYTE] = (uint8_t)settings->clock_offset_minutes;
     extension[CLOCK_OFFSET_BYTE + 1] = (uint8_t)((uint16_t)settings->clock_offset_minutes >> 8);
-    uint8_t home_order[SETTINGS_HOME_ORDER_SLOTS];
-    uint8_t shuffle_pos = SETTINGS_HOME_SHUFFLE_ITEM;
-    for (int index = 0, before = 0, count = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
-        uint8_t item = settings->home_order[index];
-        if (item == SETTINGS_HOME_BOOKS_ITEM) {
-            extension[HOME_BOOKS_BYTE] = (uint8_t)(index + 1);
-            continue;
-        }
-        if (item == SETTINGS_HOME_SHUFFLE_ITEM) {
-            shuffle_pos = (uint8_t)before;
-        } else if (count < SETTINGS_HOME_ORDER_SLOTS) {
-            home_order[count++] = item;
-        }
-        before++;
-    }
-    extension[HOME_BOOKS_BYTE] |= (settings->home_hidden & (1u << SETTINGS_HOME_BOOKS_ITEM)) != 0
-                                      ? (uint8_t)HOME_BOOKS_HIDDEN_BIT
-                                      : 0;
-    encode_menu(extension + HOME_ORDER_BYTE, home_order, SETTINGS_HOME_ORDER_SLOTS,
-                settings->home_hidden & ((1u << SETTINGS_HOME_ORDER_SLOTS) - 1));
     extension[DAC_FILTER_BYTE] |= (uint8_t)(settings->dac_filter & DAC_FILTER_MASK);
     extension[SPOKEN_BYTE] |= (uint8_t)((settings->skip_silence ? SKIP_SILENCE_BIT : 0) |
                                         (settings->speech_boost ? SPEECH_BOOST_BIT : 0));
@@ -56,7 +65,7 @@ static uint8_t encode_extension(const Settings *settings, uint8_t *extension)
     extension[STYLE_FLAGS_BYTE] |= (uint8_t)(settings->style_flags & STYLE_HIGH_BIT);
     extension[BATTERY_CARE_BYTE] |=
         (uint8_t)((settings->battery_care << BATTERY_CARE_SHIFT) & BATTERY_CARE_MASK);
-    return shuffle_pos;
+    return encode_home(settings, extension);
 }
 
 static void encode_second(const Settings *settings, uint8_t *second, uint8_t shuffle_pos)

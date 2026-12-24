@@ -10,7 +10,6 @@ from player_image_harness import (
     main,
     HEIGHT,
     HOME_LISTENING_WITH_TRACK_ROW,
-    HOME_MIXTAPES_BEFORE_SETTINGS_WITH_TRACK,
     IDENTITY,
     KEY_BACK,
     KEY_MENU,
@@ -35,6 +34,7 @@ from player_image_harness import (
 
 START_MODULE = 15
 HOME_AFTER_FIRST_FRAME_MS = 2300
+HOME_MIXTAPES_BEFORE_SETTINGS_WITH_TRACK = 6
 
 
 class PlayerImageTest(PlayerImageHarness):

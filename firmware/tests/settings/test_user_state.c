@@ -452,6 +452,20 @@ static void a_newer_file_is_set_aside_so_the_older_build_starts_fresh(void)
     CHECK(find_data(USER_STATE_INTERNAL, "newer/", "eq_slots.bin") == NULL);
 }
 
+static void a_books_file_with_any_text_size_is_current(void)
+{
+    reset();
+    FakeFile *books = put_data(USER_STATE_MUSIC, "", "books.bin", 520);
+    static const uint8_t head[] = {'D', 'S', 'B', 'P', 1, 0, 0, 1};
+    for (uint8_t text_size = 0; text_size <= 2; text_size++) {
+        memcpy(books->bytes, head, sizeof head);
+        books->bytes[5] = text_size;
+        user_state_settle(&IO);
+        CHECK(find_data(USER_STATE_MUSIC, "", "books.bin") == books);
+        CHECK(find_data(USER_STATE_INTERNAL, "newer/", "books.bin") == NULL);
+    }
+}
+
 static void a_newer_file_that_cannot_be_set_aside_stays_where_it_is(void)
 {
     reset();
@@ -722,6 +736,7 @@ int main(void)
         TEST_CASE(a_restore_puts_the_backed_up_files_back_and_leaves_the_rest),
         TEST_CASE(a_restore_reports_one_failed_file_but_continues_with_the_rest),
         TEST_CASE(a_newer_file_is_set_aside_so_the_older_build_starts_fresh),
+        TEST_CASE(a_books_file_with_any_text_size_is_current),
         TEST_CASE(a_newer_file_that_cannot_be_set_aside_stays_where_it_is),
         TEST_CASE(a_set_aside_file_returns_when_a_build_can_read_it_again),
         TEST_CASE(a_downgrade_and_return_loses_nothing),

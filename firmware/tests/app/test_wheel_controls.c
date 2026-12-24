@@ -25,8 +25,7 @@
 
 enum {
     CLICK_MS = 150,
-    HOME_ROWS = 6,
-    HOME_SETTINGS = 5,
+    HOME_ROWS = 7,
     MUSIC_ROWS = 12,
     SETTINGS_ROWS = 9,
     GROUP_ROWS = 20,
@@ -298,6 +297,18 @@ static int open_row(int row)
     return app_screen_depth() - depth;
 }
 
+static int home_row(StringId label)
+{
+    const MenuScreen *home = &app_screens.home;
+    for (int row = 0; row < home->model.count(home); row++) {
+        if (strcmp(home->model.label(home, row), i18n_text(label)) == 0) {
+            return row;
+        }
+    }
+    CHECK(false);
+    return 0;
+}
+
 static void check_row(const char *menu, int row)
 {
     if (open_row(row) <= 0) {
@@ -324,6 +335,7 @@ static void every_home_screen_can_be_left_with_the_wheel_and_center(void)
 {
     for (int row = 0; row < HOME_ROWS; row++) {
         start_with(NULL);
+        CHECK_EQUAL(HOME_ROWS, app_screens.home.model.count(&app_screens.home));
         check_row("Home", row);
     }
 }
@@ -332,7 +344,7 @@ static void check_settings_group(int group)
 {
     for (int row = 0; row < GROUP_ROWS; row++) {
         start_with(NULL);
-        CHECK_EQUAL(1, open_row(HOME_SETTINGS));
+        CHECK_EQUAL(1, open_row(home_row(STR_SETTINGS)));
         CHECK(title_is("Settings"));
         if (open_row(group) != 1) {
             return;

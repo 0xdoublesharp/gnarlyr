@@ -49,7 +49,8 @@ class ThemeToolTests(unittest.TestCase):
             "bluetooth", "key_plus", "key_minus", "key_play", "key_menu", "disc", "hub", "search",
             "computer", "play", "pause", "next", "previous", "playing", "queue", "speaker",
             "album_small", "shuffle_small", "bolt", "bluetooth_small", "lock", "song_small",
-            "plug", "chevron",
+            "plug", "chevron", "logo", "info", "tag", "hide", "delete", "globe", "turn_cw",
+            "turn_ccw", "book",
 )
         for number, name in enumerate(names, start=1):
             self.assertEqual(256 + number, theme_pack.SLOTS["icon_" + name])

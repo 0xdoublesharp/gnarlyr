@@ -41,9 +41,10 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.playback_rig(prepare=prepare, files=())
         rig.press("play")
         rig.press("back")
-        for _ in ("Settings", "Connections"):
-            rig.press_many("next", 5)
-            rig.press("play")
+        rig.press("previous")
+        rig.press("play")
+        rig.press_many("next", 5)
+        rig.press("play")
         rig.press("play")
         rig.press("play")
         rig.run_for(600)

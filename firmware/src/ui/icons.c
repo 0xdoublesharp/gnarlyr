@@ -187,7 +187,9 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
         LAST(ACCENT(LINE(11, 9, 11, 15)))
 
 #define BOOK_GLYPH                                                                                 \
-    BOX(0, 3, 10, 16), BOX(9, 3, 19, 16), ACCENT(LINE(3, 7, 6, 7)), LAST(ACCENT(LINE(12, 7, 15, 7)))
+    LINE(1, 3, 9, 6), LINE(17, 3, 9, 6), LINE(1, 3, 1, 14), LINE(17, 3, 17, 14),                   \
+        LINE(1, 14, 9, 17), LINE(17, 14, 9, 17), LAST(ACCENT(LINE(9, 6, 9, 17)))
+#define TURN_GLYPH LAST(ICON_OP(OP_LINE, 0, 0, 0, 0, 0))
 
 static const uint32_t GLYPHS[] = {
     MUSIC_GLYPH,
@@ -240,6 +242,8 @@ static const uint32_t GLYPHS[] = {
     HIDE_GLYPH,
     DELETE_GLYPH,
     GLOBE_GLYPH,
+    TURN_GLYPH,
+    TURN_GLYPH,
     BOOK_GLYPH,
 };
 

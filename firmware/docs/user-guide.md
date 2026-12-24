@@ -26,13 +26,14 @@ Back up internal storage and charge the battery first. Download `ECHOECHO.img` a
 
 ## Home
 
-Home lists **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, and **Settings** in that order.
+Home lists **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, **Books**, and **Settings** in that order.
 
 - When a track is loaded (playing or paused), **Now Playing** appears at the top and **Up Next** appears below Mixtapes. Press **Play** on Now Playing (or tap **Back** anywhere on Home) to return to the player screen.
 - From any list, press **Menu** to jump to Now Playing while a track is loaded. On Now Playing, press **Menu** for Quick Settings.
 - Lists taller than one screen show a scrollbar along the right edge indicating position and visible span.
 - **Music** lists Cover Flow, Albums, Artists, All songs, Playlists, Favorites, Search, Genres, Smart Lists, Folders, Album artists, and My tags. Hold **▶** on a row to move or hide rows. An order you choose is kept.
 - **Audiobooks** and **Podcasts** appear in **Music** after Folders once those folders or `.m4b` files exist. You can also pin them to Home in **Settings → Display & text → Home screen**.
+- **Books** opens the [text files](#books) on your card.
 
 ## Settings
 
@@ -550,6 +551,20 @@ Place audiobooks in `/Audiobooks` (or `/Audiobook`, plus any `.m4b` anywhere) an
 - **Speech boost (`Settings → Playback → Speech boost`):** Lifts quiet voices up to +12 dB and tames peaks without raising background noise (music unaffected).
 - **Libation / Audible tip:** Leave "Request xHE-AAC Codec" off in Libation so downloads use supported AAC `.m4b`. See [known-issues.md](known-issues.md#audiobook-chapters-m4b) for fragmented container limits.
 
+## Books
+
+Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into a `Books` folder on the card, with subfolders if you like, then open **Home → Books**. The folder works on built-in storage too, on players that have it. When both drives have one, the last row of the list switches between them. Without a `Books` folder, the list shows the whole card.
+
+- **Open a book:** The list starts on the last book you read and shows how far you are in each one. Press **▶** (**Center** on DAP Neo) to open it.
+- **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. On DAP Neo, turn the wheel.
+- **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
+- **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
+- **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.
+- **Your place:** Gnarlyr keeps your place in the 48 books you read most recently.
+- **Large folders:** A folder shows up to 128 entries, or fewer when the names are long. Sort bigger collections into subfolders.
+
+To hide **Books**, see [Customizing Home](#customizing-home).
+
 ## Updating Gnarlyr
 
 Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to the root of internal storage, verify its SHA-256, and eject both drives. After restarting into the new build, connect USB once, write a small file to internal storage, and eject both drives to confirm the trial update and save it as your slot-2 backup.
@@ -597,7 +612,7 @@ During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cas
 
 ## Customizing Home
 
-Open **Settings → Display & text → Home screen** to show, hide, or reorder Home entries (**Settings** is always shown; **Now Playing** appears automatically whenever a track is loaded). Press **▶** to toggle visibility, hold **▶** + **Vol±** to move, or choose **Reset to default**.
+Open **Settings → Display & text → Home screen** to show, hide, or reorder Home entries, including **Books** (**Settings** is always shown; **Now Playing** appears automatically whenever a track is loaded). Press **▶** to toggle visibility, hold **▶** + **Vol±** to move, or choose **Reset to default**.
 
 ## Editing a queue
 

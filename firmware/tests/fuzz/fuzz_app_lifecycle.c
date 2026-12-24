@@ -41,7 +41,7 @@ enum {
     STEP_MS = 50,
     SETTLE_STEPS = 3,
     POWER_ON_MS = 2000,
-    HOME_SETTINGS_ROW = 5,
+    HOME_SETTINGS_ROW = 6,
     SETTINGS_ROWS = 48,
     DAC_KEY_LIMIT = 8,
     SLEEP_JUMP_MS = 60 * 1000,
@@ -419,7 +419,7 @@ static void quick_tap(Key key)
 static void open_setting_row(uint8_t row)
 {
     press(KEY_BACK, LONG_MS);
-    int home_row = HOME_SETTINGS_ROW + (app_player_status().has_track ? 1 : 0);
+    int home_row = HOME_SETTINGS_ROW + (app_player_status().has_track ? 2 : 0);
     for (int index = 0; index < home_row; index++) {
         quick_tap(KEY_VOLUME_UP);
     }

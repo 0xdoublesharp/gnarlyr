@@ -68,7 +68,7 @@ def git(root, *arguments):
 
 HOME_FIRST_ITEMS = 9
 HOME_SLOTS = 10
-HOME_MAX_ITEMS = 11
+HOME_MAX_ITEMS = 12
 HOME_SETTINGS_ITEM = 3
 
 

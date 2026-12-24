@@ -37,7 +37,9 @@ enum {
     USB_MODE = 8,
     CLOCK = 9,
     SHUFFLE_ALL = SETTINGS_HOME_SHUFFLE_ITEM,
-    HOME_SETTINGS_ROW = 5,
+    BOOKS = SETTINGS_HOME_BOOKS_ITEM,
+    HOME_SETTINGS_ROW = 6,
+    SETTINGS_EDITOR_ROW = 9,
     EDITOR_RESET_ROW = HOME_EDITOR_ROWS - 1,
     EDITOR_RESET_ITEM = SETTINGS_HOME_ITEM_COUNT
 };
@@ -57,8 +59,14 @@ static bool rescan_requested;
 static bool language_requested;
 static uint32_t now_ms;
 
-static void use_order(Settings *chosen, const uint8_t *order, uint16_t hidden)
+static void use_order(Settings *chosen, const uint8_t order[SETTINGS_HOME_ITEM_COUNT],
+                      uint16_t hidden)
 {
+    unsigned seen = 0;
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        seen |= 1u << order[index];
+    }
+    CHECK_EQUAL((1u << SETTINGS_HOME_ITEM_COUNT) - 1, seen);
     memcpy(chosen->home_order, order, SETTINGS_HOME_ITEM_COUNT);
     chosen->home_hidden = hidden;
 }
@@ -88,7 +96,7 @@ static void build(void)
     app_screens_init(&screens, screens.context);
 }
 
-static void build_with(const uint8_t *order, uint16_t hidden)
+static void build_with(const uint8_t order[SETTINGS_HOME_ITEM_COUNT], uint16_t hidden)
 {
     settings.settings = settings_defaults();
     use_order(&settings.settings, order, hidden);
@@ -113,22 +121,22 @@ static bool selected_home_item_is(int item)
 
 static void the_default_home_shows_playback_destinations_only_with_a_track(void)
 {
-    static const int IDLE[] = {MUSIC, MIXTAPES, LISTENING, USB_MODE, CLOCK, SETTINGS};
-    static const int PLAYING[] = {NOW_PLAYING, MUSIC,    MIXTAPES, UP_NEXT,
-                                  LISTENING,   USB_MODE, CLOCK,    SETTINGS};
+    static const int IDLE[] = {MUSIC, MIXTAPES, LISTENING, USB_MODE, CLOCK, BOOKS, SETTINGS};
+    static const int PLAYING[] = {NOW_PLAYING, MUSIC, MIXTAPES, UP_NEXT, LISTENING,
+                                  USB_MODE,    CLOCK, BOOKS,    SETTINGS};
     settings.settings = settings_defaults();
     build();
-    CHECK_EQUAL(6, home_rows());
-    for (int row = 0; row < 6; row++) {
+    CHECK_EQUAL(7, home_rows());
+    for (int row = 0; row < 7; row++) {
         CHECK(home_row_is(row, IDLE[row]));
     }
     player.has_track = true;
-    CHECK_EQUAL(8, home_rows());
-    for (int row = 0; row < 8; row++) {
+    CHECK_EQUAL(9, home_rows());
+    for (int row = 0; row < 9; row++) {
         CHECK(home_row_is(row, PLAYING[row]));
     }
     player.has_track = false;
-    CHECK_EQUAL(6, home_rows());
+    CHECK_EQUAL(7, home_rows());
     CHECK(home_row_is(0, MUSIC));
 }
 
@@ -206,6 +214,53 @@ static void scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still(void)
     CHECK(artwork_is_still);
 }
 
+static bool selected_row_is_visible(const ListView *list)
+{
+    return list->selected >= list->top && list->selected < list->top + list->visible_rows;
+}
+
+static unsigned items_reached_by_scrolling(MenuScreen *home)
+{
+    unsigned reached = 0;
+    list_view_select(&home->list, 0, START_MS);
+    for (int row = 0; row < home_rows(); row++) {
+        CHECK_EQUAL(row, home->list.selected);
+        CHECK(selected_row_is_visible(&home->list));
+        for (int item = 0; item < SETTINGS_HOME_ITEM_COUNT; item++) {
+            reached |= selected_home_item_is(item) ? 1u << item : 0;
+        }
+        list_view_move(&home->list, 1, true, START_MS);
+    }
+    CHECK_EQUAL(0, home->list.selected);
+    return reached;
+}
+
+static void all_twelve_home_rows_scroll_into_view_in_both_orientations(void)
+{
+    settings.settings = settings_defaults();
+    settings.settings.home_hidden = 0;
+    build();
+    SpokenLibrary spoken;
+    store.library = *spoken_library_open(&spoken);
+    store.available = true;
+    player.has_track = true;
+    app_screens_init(&screens, screens.context);
+    MenuScreen *home = &screens.home;
+    home->config.theme = &styled;
+    home->list.theme = &styled;
+    CHECK_EQUAL(SETTINGS_HOME_ITEM_COUNT, home_rows());
+    for (int shape = 0; shape < 2 * TEXT_SIZE_COUNT; shape++) {
+        default_theme_set_orientation(&styled, shape % 2 == 0 ? ORIENTATION_LANDSCAPE
+                                                              : ORIENTATION_PORTRAIT);
+        default_theme_set_text_size(&styled, (TextSize)(shape / 2));
+        home->screen.enter(home, START_MS);
+        CHECK(home->list.visible_rows * list_view_row_height(&home->list) <=
+              theme_content_area(&styled).height);
+        CHECK_EQUAL((1u << SETTINGS_HOME_ITEM_COUNT) - 1, items_reached_by_scrolling(home));
+    }
+    spoken_library_close(&spoken);
+}
+
 static void portrait_home_cover_stays_above_the_menu(void)
 {
     static Color pixels[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
@@ -248,7 +303,7 @@ static void portrait_home_cover_stays_above_the_menu(void)
 
 static void now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen(void)
 {
-    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << NOW_PLAYING | 1u << SHUFFLE_ALL);
     player.has_track = true;
     player.state = PLAYER_PAUSED;
@@ -270,7 +325,7 @@ static void spoken_shelves_are_reachable_from_music_when_present(void)
     store.available = true;
     app_screens_init(&screens, screens.context);
     CHECK_EQUAL(MUSIC_MENU_ITEM_COUNT, screens.music.model.count(&screens.music));
-    CHECK_EQUAL(6, home_rows());
+    CHECK_EQUAL(7, home_rows());
     for (int shelf = 0; shelf < 2; shelf++) {
         int row = music_row(MUSIC_FOLDERS) + 1 + shelf;
         StringId label = shelf == 0 ? STR_AUDIOBOOKS : STR_PODCASTS;
@@ -324,21 +379,27 @@ static void the_editor_omits_now_playing_and_marks_the_default_hidden_items(void
 
 static void home_lists_the_saved_order_without_the_hidden_items(void)
 {
-    static const uint8_t ORDER[] = {USB_MODE, LISTENING,  SETTINGS,   MIXTAPES,
-                                    MUSIC,    AUDIOBOOKS, PODCASTS,   NOW_PLAYING,
-                                    UP_NEXT,  CLOCK,      SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {USB_MODE, LISTENING,  SETTINGS,    MIXTAPES,
+                                    MUSIC,    AUDIOBOOKS, PODCASTS,    NOW_PLAYING,
+                                    UP_NEXT,  CLOCK,      SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << LISTENING | 1u << MUSIC | 1u << SHUFFLE_ALL);
-    CHECK_EQUAL(4, home_rows());
+    CHECK_EQUAL(5, home_rows());
     CHECK(home_row_is(0, USB_MODE));
     CHECK(home_row_is(1, SETTINGS));
     CHECK(home_row_is(2, MIXTAPES));
+    CHECK(home_row_is(3, CLOCK));
+    CHECK(home_row_is(4, BOOKS));
+    settings.settings.home_hidden |= 1u << BOOKS;
+    app_screens_arrange_home(&screens);
+    CHECK_EQUAL(4, home_rows());
+    CHECK(home_row_is(3, CLOCK));
 }
 
 static void now_playing_and_up_next_still_appear_only_with_a_track(void)
 {
-    static const uint8_t ORDER[] = {UP_NEXT,  NOW_PLAYING, MUSIC,      AUDIOBOOKS,
-                                    PODCASTS, SETTINGS,    MIXTAPES,   LISTENING,
-                                    USB_MODE, CLOCK,       SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {UP_NEXT,  NOW_PLAYING, MUSIC,       AUDIOBOOKS,
+                                    PODCASTS, SETTINGS,    MIXTAPES,    LISTENING,
+                                    USB_MODE, CLOCK,       SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << SHUFFLE_ALL);
     CHECK(home_row_is(0, MUSIC));
     player.has_track = true;
@@ -350,39 +411,40 @@ static void now_playing_and_up_next_still_appear_only_with_a_track(void)
 static void a_shown_shelf_item_still_needs_its_shelf(void)
 {
     static const uint8_t ORDER[] = {PODCASTS, AUDIOBOOKS, MUSIC,    SETTINGS, NOW_PLAYING, UP_NEXT,
-                                    MIXTAPES, LISTENING,  USB_MODE, CLOCK,    SHUFFLE_ALL};
+                                    MIXTAPES, LISTENING,  USB_MODE, CLOCK,    SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << SHUFFLE_ALL);
     CHECK(!screens.shelf_entries[0].present && !screens.shelf_entries[1].present);
     CHECK(home_row_is(0, MUSIC));
-    CHECK_EQUAL(6, home_rows());
+    CHECK_EQUAL(7, home_rows());
 }
 
 static void settings_stays_on_home_even_when_the_mask_names_it(void)
 {
-    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL};
-    build_with(ORDER, 0x7FF);
+    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL, BOOKS};
+    build_with(ORDER, (1u << SETTINGS_HOME_ITEM_COUNT) - 1);
     CHECK_EQUAL(1, home_rows());
     CHECK(home_row_is(0, SETTINGS));
 }
 
 static void the_selected_item_keeps_the_selection_when_home_is_rearranged(void)
 {
-    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL};
-    static const uint8_t MOVED[] = {MIXTAPES, USB_MODE,    LISTENING, MUSIC, SETTINGS,   AUDIOBOOKS,
-                                    PODCASTS, NOW_PLAYING, UP_NEXT,   CLOCK, SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL, BOOKS};
+    static const uint8_t MOVED[] = {MIXTAPES, USB_MODE,   LISTENING,   MUSIC,
+                                    SETTINGS, AUDIOBOOKS, PODCASTS,    NOW_PLAYING,
+                                    UP_NEXT,  CLOCK,      SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << SHUFFLE_ALL);
     list_view_select(&screens.home.list, 1, 0);
     CHECK(selected_home_item_is(SETTINGS));
     use_order(&settings.settings, MOVED, 1u << MUSIC | 1u << SHUFFLE_ALL);
     app_screens_arrange_home(&screens);
-    CHECK_EQUAL(5, home_rows());
+    CHECK_EQUAL(6, home_rows());
     CHECK_EQUAL(3, screens.home.list.selected);
     CHECK(selected_home_item_is(SETTINGS));
 }
 
 static void a_selected_item_that_is_hidden_gives_the_selection_to_the_first_row(void)
 {
-    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << SHUFFLE_ALL);
     list_view_select(&screens.home.list, 2, 0);
     CHECK(selected_home_item_is(MIXTAPES));
@@ -393,9 +455,9 @@ static void a_selected_item_that_is_hidden_gives_the_selection_to_the_first_row(
 
 static void the_now_playing_start_screen_selects_now_playing_wherever_it_is(void)
 {
-    static const uint8_t ORDER[] = {MUSIC,      MIXTAPES, LISTENING,  SETTINGS,
-                                    AUDIOBOOKS, PODCASTS, USB_MODE,   NOW_PLAYING,
-                                    UP_NEXT,    CLOCK,    SHUFFLE_ALL};
+    static const uint8_t ORDER[] = {MUSIC,      MIXTAPES, LISTENING,   SETTINGS,
+                                    AUDIOBOOKS, PODCASTS, USB_MODE,    NOW_PLAYING,
+                                    UP_NEXT,    CLOCK,    SHUFFLE_ALL, BOOKS};
     build_with(ORDER, 1u << LISTENING | 1u << SHUFFLE_ALL);
     player.has_track = true;
     Screen *path[4];
@@ -607,14 +669,14 @@ static void a_hidden_item_offers_show_and_comes_back(void)
 
 static void holding_play_picks_an_item_up_and_volume_moves_it(void)
 {
-    static const uint8_t EXPECTED[] = {SETTINGS,  MUSIC,       MIXTAPES,   UP_NEXT,
-                                       LISTENING, USB_MODE,    CLOCK,      AUDIOBOOKS,
-                                       PODCASTS,  SHUFFLE_ALL, NOW_PLAYING};
+    static const uint8_t EXPECTED[] = {SETTINGS,  MUSIC,    MIXTAPES,    UP_NEXT,
+                                       LISTENING, USB_MODE, CLOCK,       AUDIOBOOKS,
+                                       PODCASTS,  BOOKS,    SHUFFLE_ALL, NOW_PLAYING};
     start_app();
     open_editor_row(SETTINGS);
     press(KEY_PLAY, LONG_HOLD_MS);
     CHECK(title_is(STR_HOME_SCREEN));
-    taps(KEY_VOLUME_DOWN, 8);
+    taps(KEY_VOLUME_DOWN, SETTINGS_EDITOR_ROW);
     tap(KEY_PLAY);
     CHECK(toast_is("Settings placed"));
     Settings saved = saved_settings();
@@ -625,6 +687,57 @@ static void holding_play_picks_an_item_up_and_volume_moves_it(void)
     CHECK_EQUAL(1, app_screen_depth());
     tap(KEY_PLAY);
     CHECK(title_is(STR_SETTINGS));
+}
+
+static void books_can_be_hidden_in_the_editor_and_stays_hidden(void)
+{
+    start_app();
+    open_editor_row(BOOKS);
+    tap(KEY_PLAY);
+    CHECK(toast_is("Books hidden from Home"));
+    CHECK_EQUAL(settings_defaults().home_hidden | 1u << BOOKS, saved_settings().home_hidden);
+    app_start();
+    taps(KEY_VOLUME_UP, HOME_SETTINGS_ROW - 1);
+    tap(KEY_PLAY);
+    CHECK(title_is(STR_SETTINGS));
+}
+
+static void move_books_to(Screen *screen, int row)
+{
+    HomeEditor *editor = screen->context;
+    int from = 0;
+    while (editor->order[from] != BOOKS) {
+        from++;
+    }
+    list_view_select(&editor->list, from, START_MS);
+    screen->handle_key(editor, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS},
+                       START_MS);
+    KeyEvent step = {.key = from > row ? KEY_VOLUME_DOWN : KEY_VOLUME_UP,
+                     .gesture = KEY_GESTURE_PRESS};
+    for (int left = from > row ? from - row : row - from; left > 0; left--) {
+        screen->handle_key(editor, step, START_MS);
+    }
+    screen->handle_key(editor, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, START_MS);
+}
+
+static void books_can_be_moved_to_every_editor_row(void)
+{
+    settings = (SettingsStore){.settings = settings_defaults()};
+    build();
+    CHECK(settings_store_save(&settings));
+    CHECK(screen_modules_use(&screens, SCREEN_MODULE_SETTINGS) != NULL);
+    MenuItem item = screens.modules.settings.settings.items[SETTINGS_HOME_ITEM];
+    Screen *screen = item.select(item.context).target;
+    HomeEditor *editor = screen->context;
+    for (int row = 0; row < HOME_EDITOR_ITEM_COUNT; row++) {
+        screen->enter(editor, START_MS);
+        move_books_to(screen, row);
+        CHECK_EQUAL(row, editor->list.selected);
+        CHECK_EQUAL(BOOKS, editor->order[row]);
+        CHECK(memcmp(editor->order, saved_settings().home_order, HOME_EDITOR_ITEM_COUNT) == 0);
+        CHECK_EQUAL(settings_defaults().home_hidden, saved_settings().home_hidden);
+        CHECK_EQUAL(7, home_rows());
+    }
 }
 
 static void music_hold_edits_the_selected_row_and_survives_restart(void)
@@ -787,7 +900,7 @@ static void a_moved_order_survives_a_restart(void)
     start_app();
     open_editor_row(SETTINGS);
     press(KEY_PLAY, LONG_HOLD_MS);
-    taps(KEY_VOLUME_DOWN, 8);
+    taps(KEY_VOLUME_DOWN, SETTINGS_EDITOR_ROW);
     tap(KEY_PLAY);
     app_start();
     CHECK_EQUAL(1, app_screen_depth());
@@ -1035,11 +1148,26 @@ static void shuffle_all_songs_can_be_shown_reordered_and_persisted(void)
     CHECK_EQUAL(SHUFFLE_SONGS, saved_settings().shuffle);
 }
 
+static void books_opened_from_home_forget_the_folder_left_with_a_held_back(void)
+{
+    static const uint8_t ORDER[] = {BOOKS,      MUSIC,    MIXTAPES,    UP_NEXT,
+                                    LISTENING,  USB_MODE, CLOCK,       SETTINGS,
+                                    AUDIOBOOKS, PODCASTS, NOW_PLAYING, SHUFFLE_ALL};
+    build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
+    BooksUi *books = &screens.modules.format.books;
+    memcpy(books->path, "/Books/Old/", sizeof "/Books/Old/");
+    ScreenAction action = screens.home.screen.handle_key(
+        &screens.home, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 2000);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &books->books.screen);
+    CHECK_EQUAL('\0', books->path[0]);
+}
+
 static void shuffle_all_songs_starts_shuffled_playback_from_idle_and_during_playback(void)
 {
-    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,   UP_NEXT,
-                                    LISTENING,   USB_MODE, CLOCK,      SETTINGS,
-                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING};
+    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,    UP_NEXT,
+                                    LISTENING,   USB_MODE, CLOCK,       SETTINGS,
+                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING, BOOKS};
     build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
     player_init(&player, &store.library);
     CHECK(settings_store_save(&settings));
@@ -1082,9 +1210,9 @@ static void shuffle_all_songs_starts_shuffled_playback_from_idle_and_during_play
 
 static void shuffle_all_songs_with_no_eligible_music_leaves_playback_untouched(void)
 {
-    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,   UP_NEXT,
-                                    LISTENING,   USB_MODE, CLOCK,      SETTINGS,
-                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING};
+    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,    UP_NEXT,
+                                    LISTENING,   USB_MODE, CLOCK,       SETTINGS,
+                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING, BOOKS};
     build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
     SpokenLibrary spoken;
     Library spoken_lib = *spoken_library_open(&spoken);
@@ -1137,9 +1265,9 @@ static void shuffle_all_songs_with_no_eligible_music_leaves_playback_untouched(v
 
 static void shuffle_all_songs_services_playback_and_toasts_when_playback_fails(void)
 {
-    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,   UP_NEXT,
-                                    LISTENING,   USB_MODE, CLOCK,      SETTINGS,
-                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING};
+    static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,    UP_NEXT,
+                                    LISTENING,   USB_MODE, CLOCK,       SETTINGS,
+                                    AUDIOBOOKS,  PODCASTS, NOW_PLAYING, BOOKS};
     build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
     player_init(&player, &store.library);
     CHECK(settings_store_save(&settings));
@@ -1167,6 +1295,7 @@ int main(void)
         TEST_CASE(scrolling_home_moves_the_scrollbar_and_keeps_the_artwork_still),
         TEST_CASE(long_home_art_caption_scrolls_when_needed),
         TEST_CASE(now_playing_ignores_a_saved_hide_bit_and_opens_the_existing_screen),
+        TEST_CASE(all_twelve_home_rows_scroll_into_view_in_both_orientations),
         TEST_CASE(spoken_shelves_are_reachable_from_music_when_present),
         TEST_CASE(music_opens_on_cover_flow_and_lists_the_default_order),
         TEST_CASE(the_editor_omits_now_playing_and_marks_the_default_hidden_items),
@@ -1187,6 +1316,8 @@ int main(void)
         TEST_CASE(hiding_an_item_in_the_editor_takes_it_off_home_and_saves),
         TEST_CASE(a_hidden_item_offers_show_and_comes_back),
         TEST_CASE(holding_play_picks_an_item_up_and_volume_moves_it),
+        TEST_CASE(books_can_be_hidden_in_the_editor_and_stays_hidden),
+        TEST_CASE(books_can_be_moved_to_every_editor_row),
         TEST_CASE(music_hold_edits_the_selected_row_and_survives_restart),
         TEST_CASE(music_editor_observes_shelves_and_uses_saved_order_for_start_paths),
         TEST_CASE(music_editor_guards_the_last_regular_row_and_rolls_back_failed_saves),
@@ -1199,6 +1330,7 @@ int main(void)
         TEST_CASE(reset_shows_every_item_in_the_default_order),
         TEST_CASE(the_reset_row_cannot_be_picked_up),
         TEST_CASE(shuffle_all_songs_can_be_shown_reordered_and_persisted),
+        TEST_CASE(books_opened_from_home_forget_the_folder_left_with_a_held_back),
         TEST_CASE(shuffle_all_songs_starts_shuffled_playback_from_idle_and_during_playback),
         TEST_CASE(shuffle_all_songs_with_no_eligible_music_leaves_playback_untouched),
     };

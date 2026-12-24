@@ -29,7 +29,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.playback_rig()
         self.wait_for_initial_music_scan(rig)
         for string_id in ("STR_MUSIC", "STR_MIXTAPES", "STR_LISTENING", "STR_USB_MODE",
-                          "STR_CLOCK", "STR_SETTINGS"):
+                          "STR_CLOCK", "STR_BOOKS", "STR_SETTINGS"):
             rig.press("play")
             self.assert_screen(rig, string_id)
             rig.press("back")
@@ -53,7 +53,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         self.assert_screen(rig, "STR_UP_NEXT")
         rig.press("back")
-        rig.press_many("next", 4)
+        rig.press_many("next", 5)
         rig.press("play")
         self.assert_screen(rig, "STR_SETTINGS")
         rig.press_many("next", SETTINGS_DISPLAY_GROUP)

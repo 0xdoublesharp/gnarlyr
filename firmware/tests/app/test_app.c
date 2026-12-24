@@ -91,7 +91,7 @@ enum {
     DIAGNOSTICS_FIRMWARE_INDEX = 2,
     POP_GENRE_INDEX = 2,
     BJORK_POSITION = 3,
-    HOME_SETTINGS_INDEX = 5,
+    HOME_SETTINGS_INDEX = 6,
     HOME_NOW_PLAYING_INDEX = 0,
     HOME_UP_NEXT_INDEX = 3,
     LISTENING_EXPORT_INDEX = 4,
@@ -1871,7 +1871,7 @@ static void the_home_menu_shows_now_playing_first_once_a_track_is_loaded(void)
 static void the_home_menu_hides_now_playing_with_nothing_loaded(void)
 {
     start_app_with_library();
-    move_down(6);
+    move_down(HOME_SETTINGS_INDEX + 1);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
 }
@@ -3921,6 +3921,13 @@ static void a_key_held_across_the_turn_keeps_the_direction_it_started_with(void)
     CHECK(title_is("Cover Flow"));
 }
 
+static int portrait_home_rows(const Theme *theme)
+{
+    int room = (theme_content_area(theme).height - BOARD_LAYOUT.home_art_min_height) /
+               theme->metrics.row_height;
+    return room < HOME_SETTINGS_INDEX + 1 ? room : HOME_SETTINGS_INDEX + 1;
+}
+
 static void home_puts_the_album_art_above_the_menu_in_portrait(void)
 {
     start_app_with_library();
@@ -3930,7 +3937,7 @@ static void home_puts_the_album_art_above_the_menu_in_portrait(void)
     Theme theme = *expected_theme();
     default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
     int list_top =
-        theme.metrics.screen_height - (BOARD_OPEN_REEL ? 5 : 6) * theme.metrics.row_height;
+        theme.metrics.screen_height - portrait_home_rows(&theme) * theme.metrics.row_height;
     int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
     CHECK(cover_tint_shown(app_theme(), &app_covers));

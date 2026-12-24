@@ -26,7 +26,8 @@ typedef struct BookPlace {
     uint8_t percent;
 } BookPlace;
 
-/* `places` runs from the most recently read book to the oldest. */
+/* `places` runs from the most recently read book to the oldest. An `unread` file could not be read
+   or is of a later version, and is never written. A `missing` one is created by the first save. */
 typedef struct BookStore {
     BookPlace places[BOOK_STORE_PLACES];
     char last[PLAYER_PATH_CAPACITY];
@@ -35,6 +36,7 @@ typedef struct BookStore {
     uint8_t colors;
     bool unread;
     bool first_damaged;
+    bool missing;
 } BookStore;
 
 extern const char BOOK_STORE_PATH[];

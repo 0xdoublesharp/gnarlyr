@@ -135,6 +135,8 @@ set(settle_figure_cases
 set(settle_figure_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_30_settings_continuity.py)
 set(equalizer_editing_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_50_equalizer_editing.py)
 player_image_cases(equalizer_editing_cases ${equalizer_editing_scenario})
+set(books_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_51_books.py)
+player_image_cases(books_cases ${books_scenario})
 
 function(player_add_board_cases name file)
     set(script ${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_${file}.py)
@@ -209,6 +211,7 @@ if(ECHO_BOARD STREQUAL "mini-512")
         ${settle_figure_cases})
     player_add_image_test("${equalizer_editing_scenario}" mini_512_equalizer_editing 160 900
         ${equalizer_editing_cases})
+    player_add_image_test("${books_scenario}" mini_512_books 160 900 ${books_cases})
 elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_boot_test(fosi-neo device_image test_neo_boot.py)
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_01_boot.py"
@@ -229,6 +232,7 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         ${settle_figure_cases})
     player_add_image_test("${equalizer_editing_scenario}" fosi_neo_equalizer_editing 160 900
         ${equalizer_editing_cases})
+    player_add_image_test("${books_scenario}" fosi_neo_books 160 900 ${books_cases})
     set(neo_dac_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py)
     player_image_cases(neo_dac_cases ${neo_dac_scenario})
     player_add_image_test("${neo_dac_scenario}" fosi_neo_usb_dac 160 900 ${neo_dac_cases})

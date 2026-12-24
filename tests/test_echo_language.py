@@ -573,7 +573,7 @@ class LanguageCommands(VolumeCase):
         for path, old, new in (("firmware/src/core/include/core/replay_gain.h", "    REPLAY_GAIN_MODE_COUNT",
                                 "    REPLAY_GAIN_EXTRA,\n    REPLAY_GAIN_MODE_COUNT"),
                                ("firmware/src/settings/include/settings/settings.h",
-                                "SETTINGS_HOME_ITEM_COUNT = 11", "SETTINGS_HOME_ITEM_COUNT = 12")):
+                                "SETTINGS_HOME_ITEM_COUNT = 12", "SETTINGS_HOME_ITEM_COUNT = 13")):
             with self.subTest(path=path), self.with_source(path, old, new):
                 tool, host = self.live_tool()
                 with self.assertRaises(echo_debug.DebugError) as raised:

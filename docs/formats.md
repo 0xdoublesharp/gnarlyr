@@ -48,7 +48,7 @@ Extension block (`E0–E15`):
 | `E11–E12` | UTC offset in minutes, signed (`−720` to `+840`) |
 | `E13` | Status bar items (`0–3`); bit 4 power-on behavior, bit 5 Now Playing style bit 0 (cassette), bit 6 skip silence, bit 7 speech boost |
 | `E14` | bits 0–2 DAC filter (`0–4`), bits 3–4 battery care (`0` Full, `1` reserved, `2` Run from USB power, `3` Battery care 80%), bits 5–6 crossfeed, bit 7 Now Playing style bit 1 |
-| `E15` | Reserved (`0`) |
+| `E15` | Home Books item (item 11): bits 0–3 place in the full Home order, counted from 1 (`1–12`); `0` and `13–15` mean directly above Settings, and the player writes `0` when Books is there. Bit 4 hidden (`0` shown, `1` hidden), bits 5–7 reserved (`0`, kept when the player saves). Read only when `E4–E10` are valid. Firmware 1.0.x ignores this byte and keeps it when it saves |
 
 Second block (`F0–F15`):
 
@@ -61,7 +61,7 @@ Second block (`F0–F15`):
 | `F4` | Options: bit 0 slow wheel, bit 1 manual scan, bit 2 fine volume steps, bits 3–4 stereo width (`0–3`), bit 5 hide wheel feedback, bit 6 hide Back hint, bit 7 reverse stereo |
 | `F5–F11` | Music menu order, one nibble per item (low nibble first; permutation of `0..13` when `F12–F13` bit 15 is set) |
 | `F12–F13` | Music menu hidden mask (`u16`): bits 0–13 hidden items (at least one core item `0..11` stays visible), bit 14 zero, bit 15 custom Music menu active |
-| `F14` | Home Shuffle item (item 10): bits 0–3 position stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
+| `F14` | Home Shuffle item (item 10): bits 0–3 position, counted without Books, stored as `10 − pos` (`0–10`, default `0`), bit 4 shown (`0` hidden, `1` shown), bits 5–7 reserved (`0`) |
 | `F15` | USB audio choices: bits 0–2 look (`0` Levels, `1` VU, `2` Spectrum, `3` Audio Scope, `4` Quiet), bits 3–5 charging (`0` Like the player, `1` Charge fully, `2` Stop at 80%, `3` Hold this level, `4` Don't charge), bits 6–7 brightness (`0` Like the player, `1` Low, `2` Medium, `3` High). Each field out of range takes `0`. Firmware 1.0.x ignores this byte and keeps it when it saves |
 
 Volume steps use two bits: `F1` bit 3 is Large (2 levels), `F4` bit 2 is Fine (half a level), and neither is Normal (1 level). When both are set, readers use Fine, and the player writes only the Fine bit on its next save. Firmware 1.0.x ignores both bits, changes volume 1 level at a time and keeps the bits when it saves.
@@ -178,6 +178,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | Library gain table | `DSRG`, 1 | Appended to `library.db` (`firmware/src/library/replay_gain.c`) |
 | `favorites.bin` | `DSFV`, 1 | Favorite albums, two copies in 4,096 bytes ([below](#favorites-and-bookmarks)) |
 | `bookmarks.bin` | `DSBK`, 1 | Audiobook and podcast positions, two copies in 8,192 bytes ([below](#favorites-and-bookmarks)) |
+| `books.bin` | `DSBP`, 1 | Places in text books and the reading options, two copies in 8,192 bytes ([below](#books)) |
 | `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–14`: Seek forward, Rewind, Cycle gain, Next album, Previous album); `0` is the default. On wheel boards the default for Vol+ hold (byte `9`) is Next track and for Vol− hold (byte `11`) is Previous track, while `7` and `8` keep changing the volume. On other boards the default keeps changing the volume. Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes on internal storage: `u16` version (`4–5`), time-left enable (`6`), `u16` habit rate (`8–9`), four `u16` class rates (`10–17`: idle, light, heavy, screen-on), four `u8` window counts (`18–21`), zero (`22–27`), FNV-1a (`28–31`) |
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version (`2`), enabled (`3`), count (`4`, `0–6`), six 38-byte devices (`5–232`), preferred output (`233`) |
@@ -202,6 +203,37 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 - **Damage:** When both copies are damaged the list starts empty and the next change saves normally. If the card can't read the file, the player leaves it alone and doesn't save over it.
 - **Older files:** A single-copy file is read as it is. The player extends a 4,096-byte `bookmarks.bin` to 8,192 bytes at start; until the card has room, only the first copy is written. The second copy appears with the next change.
 - **Older firmware:** It reads and writes the first copy only, so it finds the current list. It can't use the second copy, so a first copy cut off by a reset reads as an empty list there.
+
+## Books
+
+`/.gnarlyr/books.bin` on the music drive holds the same 852-byte record twice, at byte `0` and byte `4096`. The player makes the 8,192-byte file on its first save. It reads the first copy, or the second when the first is damaged. It writes the second copy, then the first; after finding the first one damaged, it writes the first before the second.
+
+| Bytes | Field | Valid values |
+|---|---|---|
+| 0–3 | Magic `DSBP` | |
+| 4 | Version | `1` |
+| 5 | Text size in books (Small, Medium, Large) | `0–2`, default `1` |
+| 6 | Page colors (Theme, Light, Dark) | `0–2`, default `0` |
+| 7 | Number of places in use | `0–48` |
+| 8–11 | Spare | written as zero, ignored by readers |
+| 12–271 | Path of the last book read, UTF-8, zero-padded, with at least one zero at the end | empty when no book was read |
+| 272–847 | 48 places of 12 bytes, most recently read first | unused places are written as zero, ignored by readers |
+| 848–851 | FNV-1a of bytes `0–847` | |
+
+Each place is:
+
+| Bytes | Field |
+|---|---|
+| 0–3 | Key: FNV-1a of the book's path, without the ending zero |
+| 4–7 | Offset of the first character on the page shown last |
+| 8 | Progress at the end of that page, in percent (`0–100`) |
+| 9–11 | Spare: written as zero, ignored by readers |
+
+- **Path:** The key and the last book use the full path the player opens, such as `/Books/The Long Road.txt`. While a card is in, a book on internal storage has the marker `/"` (`DRIVE_PATH_INTERNAL_ROOT`) in front, and the key includes it: `/"/Books/The Long Road.txt`. Without a card, internal storage is the music drive, so its paths have no marker and the places are in its own `books.bin`.
+- **Offset:** Counts the raw bytes of the file from its start, in any encoding, and includes a byte-order mark. The first page of a UTF-8 file with a mark has offset `3`, and of a UTF-16 file with a mark `2`.
+- **Percent:** The share of the text before the end of the page, without the byte-order mark and rounded down. `0` is the start of the text, or less than 1% of it. `100` means the page reaches the end of the text; anything before that is at most `99`.
+
+A 49th book replaces the one read longest ago. Text size, page colors and progress above their range read as the highest valid value. A copy with a wrong magic, version, count or checksum, or a last path without an ending zero, counts as damaged. When a copy can't be read or comes from a newer version, the player doesn't save over the file.
 
 ## MixCDs
 
@@ -265,7 +297,7 @@ Disconnect, internal drive eject, USB reset, or 5 seconds without an accepted re
 Firmware updates preserve user data, downgrades set aside newer files without destroying them, and automatic backups allow one-step restoration.
 
 - **Versioned conversion (`core/format_chain`):** Every versioned format retains its v1 decoder and applies sequential in-place `upgrade_vN_to_vN+1` steps up to the running version, refusing newer files untouched.
-- **User-state catalogue (`settings/user_state`):** Covers internal `settings.bin`, `buttons.bin`, `battery_model.bin`, `headphones.bin`, `parametric.bin`, `theme.bin`, `discovery.bin`, and `eq_slots.bin`, plus music-drive `bluetooth.bin`, `session.bin`, `order.bin`, `mixes.bin`, `discs.bin`, `moments.bin`, `listens.bin`, `recap.bin`, `track_keys.bin`, `favorites.bin`, `bookmarks.bin`, `tags-a.bin`, `tags-b.bin`, `favorite_added.bin`, `hidden.bin`, `mix00a.bin`–`mix31b.bin`, and `cd00a.bin`–`cd31b.bin`. Disposable caches (`library.db`, `covers.bin`, `scan.bin`) and regenerated capability descriptors (`languages.bin`, `button_caps.bin`, `disc_caps.bin`, `player_caps.bin`) are excluded.
+- **User-state catalogue (`settings/user_state`):** Covers internal `settings.bin`, `buttons.bin`, `battery_model.bin`, `headphones.bin`, `parametric.bin`, `theme.bin`, `discovery.bin`, and `eq_slots.bin`, plus music-drive `bluetooth.bin`, `session.bin`, `order.bin`, `mixes.bin`, `discs.bin`, `moments.bin`, `listens.bin`, `recap.bin`, `track_keys.bin`, `favorites.bin`, `bookmarks.bin`, `books.bin`, `tags-a.bin`, `tags-b.bin`, `favorite_added.bin`, `hidden.bin`, `mix00a.bin`–`mix31b.bin`, and `cd00a.bin`–`cd31b.bin`. Disposable caches (`library.db`, `covers.bin`, `scan.bin`) and regenerated capability descriptors (`languages.bin`, `button_caps.bin`, `disc_caps.bin`, `player_caps.bin`) are excluded.
 - **Continuity mark & backups:** `/.gnarlyr/continuity.bin` (24 bytes: build hash, version `1`, restore request `0`/`1`/`2`, reserved, 16-byte build name) tracks the last settled build. `/.gnarlyr/backup/1/` and `/2/` keep verified read-back copies of the last two builds, indexed by `/.gnarlyr/backup/list.bin` (`DSBU`, 44 bytes).
 - **When it runs:** Module 15 executes `hal_system_settle_user_state` before loading settings on trial/rollback boots or explicit restore requests (showing `Saving your settings…` or `Restoring your settings…`). Routine starts incur no extra reads.
 - **Downgrade & restore:** Newer-version files move cleanly into `/.gnarlyr/newer/<name>` on downgrade and return automatically when upgrading back. Users restore from **Settings → Library → Backups**, or via `tools/echo_debug.py settings-backup` / `settings-restore` (and matching MCP tools `echo_settings_backup` / `echo_settings_restore`).

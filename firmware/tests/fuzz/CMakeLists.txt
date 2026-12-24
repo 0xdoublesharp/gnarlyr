@@ -34,7 +34,7 @@ echo_add_fuzzer(cue_sheet LIBRARIES echo_library_scan)
 echo_add_fuzzer(book_text LIBRARIES echo_library)
 echo_add_fuzzer(book_store
     SOURCES ../app/fake_hal.c ../library/memory_source.c
-    LIBRARIES echo_app
+    LIBRARIES echo_app echo_library_scan
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/tests/app
         ${PROJECT_SOURCE_DIR}/tests/library
 )

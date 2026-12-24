@@ -917,6 +917,17 @@
     "full": false
   },
   {
+    "glob": "firmware/src/library/**/book_text.*",
+    "tests": [
+      "test_book_text",
+      "test_reader_screen"
+    ],
+    "scenarios": [
+      "test_51_books"
+    ],
+    "full": false
+  },
+  {
     "glob": "firmware/src/playback/**",
     "tests": [
       "test_play_queue",
@@ -1178,6 +1189,52 @@
     "scenarios": [
       "test_36_stage_module",
       "test_46_audio_scope"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/book_*",
+    "tests": [
+      "test_book_store",
+      "test_book_folder",
+      "test_books_screen",
+      "test_reader_screen"
+    ],
+    "scenarios": [
+      "test_51_books"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/books_*",
+    "tests": [
+      "test_books_screen",
+      "test_reader_screen"
+    ],
+    "scenarios": [
+      "test_51_books"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/reader_screen.c",
+    "tests": [
+      "test_reader_screen"
+    ],
+    "scenarios": [
+      "test_51_books"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/src/app/screens/format_work*",
+    "tests": [
+      "test_books_screen",
+      "test_reader_screen",
+      "test_lyrics_screen"
+    ],
+    "scenarios": [
+      "test_51_books"
     ],
     "full": false
   },
@@ -2156,6 +2213,14 @@
     "tests": [],
     "scenarios": [
       "test_50_equalizer_editing"
+    ],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/scenarios/test_51_books.py",
+    "tests": [],
+    "scenarios": [
+      "test_51_books"
     ],
     "full": false
   },

@@ -13,7 +13,9 @@ enum {
     EXTENSION_CHECKSUM_FIELD = 54,
     SECOND_FIELD = 58,
     SECOND_CHECKSUM_FIELD = 74,
-    CURRENT_VERSION = 1
+    CURRENT_VERSION = 1,
+    HOME_ALL_ITEMS = (1 << SETTINGS_HOME_ITEM_COUNT) - 1,
+    HOME_HIDEABLE = HOME_ALL_ITEMS & ~(1 << SETTINGS_HOME_SETTINGS_ITEM)
 };
 
 typedef struct FuzzInput {
@@ -79,6 +81,18 @@ static void fill_language(FuzzInput *input, Settings *settings)
     }
 }
 
+static void fill_home(FuzzInput *input, Settings *settings)
+{
+    for (int index = SETTINGS_HOME_ITEM_COUNT - 1; index > 0; index--) {
+        int other = next_byte(input) % (index + 1);
+        uint8_t item = settings->home_order[index];
+        settings->home_order[index] = settings->home_order[other];
+        settings->home_order[other] = item;
+    }
+    unsigned low = next_byte(input);
+    settings->home_hidden = (uint16_t)((low | (unsigned)next_byte(input) << 8) & HOME_HIDEABLE);
+}
+
 static Settings make_settings(FuzzInput *input)
 {
     Settings settings = settings_defaults();
@@ -86,6 +100,7 @@ static Settings make_settings(FuzzInput *input)
     fill_tail(input, &settings);
     fill_equalizer(input, &settings);
     fill_language(input, &settings);
+    fill_home(input, &settings);
     return settings;
 }
 
@@ -113,9 +128,15 @@ static bool same_tail(const Settings *first, const Settings *second)
            0;
 }
 
+static bool same_home(const Settings *first, const Settings *second)
+{
+    return first->home_hidden == second->home_hidden &&
+           memcmp(first->home_order, second->home_order, sizeof first->home_order) == 0;
+}
+
 static bool same_settings(const Settings *first, const Settings *second)
 {
-    return same_primary(first, second) && same_tail(first, second);
+    return same_primary(first, second) && same_tail(first, second) && same_home(first, second);
 }
 
 static bool code_character(char value)
@@ -155,6 +176,19 @@ static void check_gains(const Settings *settings)
     }
 }
 
+static void check_home(const Settings *settings)
+{
+    unsigned seen = 0;
+    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+        uint8_t item = settings->home_order[index];
+        fuzz_require(item < SETTINGS_HOME_ITEM_COUNT);
+        fuzz_require((seen & (1u << item)) == 0);
+        seen |= 1u << item;
+    }
+    fuzz_require(seen == HOME_ALL_ITEMS);
+    fuzz_require((settings->home_hidden & ~(unsigned)HOME_HIDEABLE) == 0);
+}
+
 static void check_ranges(const Settings *settings)
 {
     fuzz_require(settings->brightness >= SETTINGS_BRIGHTNESS_MIN &&
@@ -176,6 +210,7 @@ static void check_ranges(const Settings *settings)
     check_language(settings);
     check_gains(settings);
     check_curve(settings);
+    check_home(settings);
 }
 
 static bool decode_settings(const uint8_t *bytes, uint32_t length, Settings *settings)

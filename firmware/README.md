@@ -14,6 +14,7 @@ Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, which forks [EchoP
 ## Firmware at a glance
 
 - **Library & playback:** Combines internal storage and microSD, browses by Cover Flow or tag, plays CUE tracks and audiobook chapters, and saves Up Next as Mixtapes. Builds the library on-device or on a computer with Gnarlyr Companion or `tools/echo_sync.py`.
+- **Books:** Reads `.txt` files from the card while music plays and keeps your place in each one.
 - **Sound:** Graphic and parametric EQ, ReplayGain, crossfeed, and headphone profiles.
 - **USB:** Exposes storage drives in USB mass-storage mode, or runs as a USB Audio Class 2.0 (high speed) / 1.0 (full speed) DAC. See the [USB DAC guide](docs/user-guide.md#using-the-player-as-a-usb-dac).
 - **Shared identity:** [`identity.json`](identity.json) defines the brand name, version, data directory, update filename, and playlist directive across C source, CMake, and Python tools.
