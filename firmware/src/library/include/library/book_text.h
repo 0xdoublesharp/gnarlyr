@@ -49,7 +49,8 @@ bool book_text_open(BookText *text, ByteSource source, uint32_t size);
 uint32_t book_text_align(const BookText *text, uint32_t offset);
 /* Lays out the page that starts at `start`. */
 bool book_page_read(const BookText *text, BookFit fit, uint32_t start, BookPage *page);
-/* Lays out the page before `end`: no text between the two pages is lost or shown twice. */
+/* Lays out the page before `end`: no text between the two pages is lost or shown twice. With no
+   text before `end` it lays out the first page. */
 bool book_page_before(const BookText *text, BookFit fit, uint32_t end, BookPage *page);
 /* 0 at the first character and 100 only when `offset` reaches the end. */
 uint8_t book_text_percent(const BookText *text, uint32_t offset);
