@@ -67,7 +67,9 @@ enum {
     TONE_AMPLITUDE = 9000,
     MILLISECONDS_PER_SECOND = 1000,
     JACK_POLL_MS = 10,
-    SHORT_RING_ABOVE_HZ = 96000
+    SHORT_RING_ABOVE_HZ = 96000,
+    LIGHT_CODECS = (1u << AUDIO_CODEC_FLAC) | (1u << AUDIO_CODEC_WAV) | (1u << AUDIO_CODEC_MP3) |
+        (1u << AUDIO_CODEC_ALAC) | (1u << AUDIO_CODEC_AIFF)
 };
 
 typedef struct AudioClockSuspend {
@@ -183,10 +185,14 @@ static void pump(void)
         uint32_t produced = engine.produced;
         uint32_t decoded = engine.stats.frames;
         audio_engine_pump(&engine, path.consumed);
+        bool idle = engine.produced == produced && engine.stats.frames == decoded;
+        if (idle && audio_engine_free_space(&engine) == 0) {
+            break;
+        }
         if (using_core1) {
             board_audio_source_fill(fill_budget);
         }
-        if (engine.produced == produced && engine.stats.frames == decoded) {
+        if (idle) {
             break;
         }
     }
@@ -1191,14 +1197,13 @@ static uint32_t input_ms(void)
 
 static bool light_stream(uint32_t rate)
 {
-    if (rate > LIGHT_RATE_HZ || engine.state != AUDIO_ENGINE_PLAYING || !engine.decoding ||
+    if (rate > LIGHT_RATE_HZ || engine.state == AUDIO_ENGINE_STOPPED || !engine.decoding ||
         engine.rate_pending || engine.draining || (engine.equalizing && !engine.hw_equalizing) ||
         engine.stretching || engine.resample.factor != 1) {
         return false;
     }
-    AudioCodec codec = engine.decode_track.codec;
-    return codec == AUDIO_CODEC_FLAC || codec == AUDIO_CODEC_MP3 || codec == AUDIO_CODEC_ALAC ||
-           codec == AUDIO_CODEC_WAV;
+    uint32_t codec = (uint32_t)engine.decode_track.codec;
+    return codec < 32u && (((uint32_t)LIGHT_CODECS >> codec) & 1u) != 0;
 }
 
 uint32_t board_audio_plan_rest(bool dark)
@@ -1212,18 +1217,16 @@ uint32_t board_audio_plan_rest(bool dark)
     bool light = light_stream(rate);
     bool switching = engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING;
     bool low = switching || board_audio_running_low();
-    if (low) {
-        timing.dark_clock_hold = true;
+    if (low || !light) {
+        timing.dark_clock_hold = low;
         (void)board_audio_ensure_clock();
-        if (board_bluetooth_powered()) {
-            return catch_up_interval_ms();
+        if (low) {
+            if (board_bluetooth_powered()) {
+                return catch_up_interval_ms();
+            }
+            timing.rest_ms = 1;
+            return 1;
         }
-        timing.rest_ms = 1;
-        return timing.rest_ms;
-    }
-    if (!light) {
-        timing.dark_clock_hold = false;
-        (void)board_audio_ensure_clock();
     } else if (!timing.dark_clock_hold || engine.produced - path.consumed >= RING_FRAMES * 3 / 4) {
         timing.dark_clock_hold = false;
         board_clock_lower_for_playback();

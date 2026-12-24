@@ -36,3 +36,4 @@ uint8_t board_overlay_dsp_module(void);
 bool board_overlay_load(const BoardOverlay *overlay);
 const void *board_usb_overlay_load(void);
 void board_module_forget(void);
+void board_overlay_forget_process(void);

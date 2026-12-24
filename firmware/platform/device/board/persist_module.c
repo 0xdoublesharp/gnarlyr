@@ -7,6 +7,10 @@
 #include "board.h"
 #include "core/seam.h"
 
+enum {
+    ORDER_BATCH_STEPS = 8
+};
+
 static CORE_COLD const PersistModuleEntry *enter_persist(uint8_t *previous)
 {
     return board_audio_dsp_borrow(PERSIST_MODULE_NUMBER, previous);
@@ -120,9 +124,15 @@ CORE_COLD bool track_order_job_begin(TrackOrderJob *job, TrackOrder *order, Trac
 CORE_COLD StoreResult track_order_job_step(TrackOrderJob *job)
 {
     board_audio_top_up();
+    uint32_t limit = board_audio_running_low() ? 1u : ORDER_BATCH_STEPS;
     uint8_t previous;
     const PersistModuleEntry *entry = enter_persist(&previous);
-    StoreResult result = entry != NULL ? entry->order_job_step(job) : STORE_FAILED;
+    StoreResult result = STORE_FAILED;
+    if (entry != NULL) {
+        do {
+            result = entry->order_job_step(job);
+        } while (result == STORE_WORKING && --limit > 0);
+    }
     board_audio_dsp_return(previous);
     return result;
 }

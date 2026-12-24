@@ -508,16 +508,24 @@ if(CMAKE_CROSSCOMPILING)
         set_source_files_properties(board/debug_battery_trace.c board/debug_poke.c
             board/debug_report_file.c board/debug_rtc.c board/debug_rtc_calls.c
             board/debug_script_file.c board/debug_session.c board/debug_usb_power.c
-            board/panic.c board/profiler.c board/usb_report.c
+            board/panic.c board/persist_module.c board/profiler.c board/trial.c
+            board/trial_script.c board/usb_report.c
             PROPERTIES COMPILE_OPTIONS -Oz)
+        set_property(SOURCE
+            ${PROJECT_SOURCE_DIR}/src/app/debug_loop.c
+            ${PROJECT_SOURCE_DIR}/src/app/debug_runner.c
+            ${PROJECT_SOURCE_DIR}/src/app/frame_overlay.c
+            TARGET_DIRECTORY echo_app APPEND PROPERTY COMPILE_OPTIONS -Oz)
     endif()
 endif()
 target_link_libraries(echo_device PRIVATE echo_app echo_device_logic echo_options echo_lto)
 list(TRANSFORM ECHO_OVERLAY_IMPORTS PREPEND "-Wl,--require-defined=" OUTPUT_VARIABLE
     ECHO_OVERLAY_IMPORT_OPTIONS)
 if(NOT ECHO_RELEASE)
+    # Keep board_overlay_is_loaded in developer images for emulator direct-call tests (test_11_audio_output).
     target_link_options(echo_device PRIVATE
-        -Wl,--defsym=device_profile_bucket_shift=${ECHO_PROFILE_BUCKET_SHIFT})
+        -Wl,--defsym=device_profile_bucket_shift=${ECHO_PROFILE_BUCKET_SHIFT}
+        -Wl,--require-defined=board_overlay_is_loaded)
 endif()
 target_link_options(echo_device PRIVATE
     -Os -flto -flto-partition=one

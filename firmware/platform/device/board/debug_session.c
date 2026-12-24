@@ -7,6 +7,7 @@
 #include "board.h"
 #include "core/deadline.h"
 #include "core/seam.h"
+#include "debug_loop_internal.h"
 #include "debug_probe.h"
 #include "gpio.h"
 #include "hal/audio.h"
@@ -135,23 +136,23 @@ static void take_sample(uint32_t now_ms, const BatteryGauge *gauge)
     watch.sampled_ms = now_ms;
 }
 
+static void report_level(uint8_t *stored, uint8_t value, DebugEventKind kind)
+{
+    if (!watch.polled || value != *stored) {
+        debug_loop_event(kind, value);
+        *stored = value;
+    }
+}
+
 void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms, const BatteryGauge *gauge)
 {
     uint8_t levels =
         (uint8_t)((vbus ? POWER_SAMPLE_VBUS : 0) | (pin_high ? POWER_SAMPLE_CHARGE_PIN : 0));
-    bool changed = !watch.polled || levels != watch.levels;
-    if (changed) {
-        debug_loop_event(DEBUG_EVENT_POWER, levels);
-    }
+    report_level(&watch.levels, levels, DEBUG_EVENT_POWER);
     if (BOARD_POWER_HAS_POWER_PAIR &&
         (vbus || (watch.supply & ((1u << BOARD_POWER_PAIR_PINS) - 1u)))) {
-        uint8_t supply = supply_levels();
-        if (!watch.polled || supply != watch.supply) {
-            debug_loop_event(DEBUG_EVENT_SUPPLY, supply);
-            watch.supply = supply;
-        }
+        report_level(&watch.supply, supply_levels(), DEBUG_EVENT_SUPPLY);
     }
-    watch.levels = levels;
     watch.polled = true;
     if (!watch.sampled ||
         deadline_elapsed(now_ms, watch.sampled_ms, POWER_HISTORY_INTERVAL_S * MILLISECONDS)) {
@@ -250,10 +251,7 @@ CORE_COLD void board_debug_listen_stopped(void)
 void board_debug_power_off(void)
 {
     usb_supply_held_off = false;
-    uint32_t reason = debug_loop_take_shutdown();
-    if (reason != DEBUG_REPORT_NONE) {
-        hal_system_save_report(reason);
-    }
+    debug_loop_save_report();
 }
 
 void board_debug_usb_starting(bool dac)

@@ -814,6 +814,36 @@ static void turns_that_waited_during_a_stall_move_one_row(void)
     settle();
     CHECK(app_theme()->back_selected);
 }
+
+static void a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom(void)
+{
+    open_albums();
+    fake_hal_queue_wheel(3, 20, now_ms);
+    wait_ms(20);
+    CHECK_EQUAL(3, app.screens.browse.screens[0].list.selected);
+    CHECK(!app_theme()->back_selected);
+    fake_hal_queue_wheel(8, 20, now_ms);
+    wait_ms(20);
+    CHECK_EQUAL(FIXTURE_ALBUMS - 1, app.screens.browse.screens[0].list.selected);
+    CHECK(!app_theme()->back_selected);
+    settle();
+    turn(1);
+    settle();
+    CHECK(app_theme()->back_selected);
+}
+
+static void a_multi_detent_turn_scrubs_now_playing_by_all_steps(void)
+{
+    play_a_song();
+    fake_hal_queue_wheel(1, CLICK_MS, now_ms);
+    wait_ms(CLICK_MS);
+    uint32_t one_step = scrub()->target_ms - scrub()->base_ms;
+    play_a_song();
+    fake_hal_queue_wheel(3, CLICK_MS, now_ms);
+    wait_ms(CLICK_MS);
+    CHECK(scrub()->active);
+    CHECK_EQUAL(3u * one_step, scrub()->target_ms - scrub()->base_ms);
+}
 #else
 static void side_keys_still_move_in_menus_without_a_back_item(void)
 {
@@ -848,6 +878,8 @@ int main(void)
         TEST_CASE(now_playing_is_left_from_its_hold_center_menu),
         TEST_CASE(full_screen_styles_show_back_after_a_key_and_hide_it_again),
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
+        TEST_CASE(a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom),
+        TEST_CASE(a_multi_detent_turn_scrubs_now_playing_by_all_steps),
         TEST_CASE(two_clicks_go_back_from_the_middle_of_a_list),
         TEST_CASE(two_clicks_leave_now_playing_without_pausing),
         TEST_CASE(a_nudge_of_the_wheel_never_spoils_a_double_click),

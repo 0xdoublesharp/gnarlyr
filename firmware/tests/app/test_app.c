@@ -6014,6 +6014,28 @@ static void a_new_screen_slides_in_from_the_right(void)
     CHECK_EQUAL(thumb_ink(), scrollbar_probe());
 }
 
+static void a_navigation_key_cancels_an_active_slide_immediately(void)
+{
+    start_app();
+    step();
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    CHECK(app_slide_running());
+    CHECK(scrollbar_probe() != thumb_ink());
+    wait_ms(40);
+    CHECK(app_slide_running());
+#if BOARD_INPUT_HAS_WHEEL
+    fake_hal_queue_wheel(1, 20, now_ms);
+    wait_ms(20);
+#else
+    tap(KEY_VOLUME_UP);
+#endif
+    CHECK(!app_slide_running());
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
+    CHECK_EQUAL(1, app.screens.music.list.selected);
+}
+
 static void going_back_slides_the_screen_out_to_the_right(void)
 {
     start_app();
@@ -6623,6 +6645,37 @@ static void the_splash_ignores_keys_until_it_ends(void)
     wait_ms(WIRE_BOOT_OPEN_MS);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
+}
+
+static void a_key_press_dismisses_the_boot_splash_without_activating_home(void)
+{
+    start_app();
+    app_show_splash();
+    step();
+    CHECK(app_fade_running());
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(20);
+    CHECK(!app_fade_running());
+    CHECK(title_is("Home"));
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(20);
+    CHECK(title_is("Home"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+}
+
+static void releasing_a_held_key_does_not_dismiss_the_boot_splash(void)
+{
+    start_app();
+    fake_hal_queue_transition(KEY_POWER, true, now_ms);
+    wait_ms(20);
+    app_show_splash();
+    step();
+    CHECK(app_fade_running());
+    fake_hal_queue_transition(KEY_POWER, false, now_ms);
+    wait_ms(20);
+    CHECK(app_fade_running());
+    CHECK(title_is("Home"));
 }
 
 static void the_start_animation_keeps_the_screen_clock(void)
@@ -13122,6 +13175,7 @@ int main(void)
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(portrait_cover_flow_runs_left_to_right_when_chosen),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
+        TEST_CASE(a_navigation_key_cancels_an_active_slide_immediately),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
         TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
         TEST_CASE(the_full_clock_stays_for_the_active_frames_after_a_movement),
@@ -13156,6 +13210,8 @@ int main(void)
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
+        TEST_CASE(a_key_press_dismisses_the_boot_splash_without_activating_home),
+        TEST_CASE(releasing_a_held_key_does_not_dismiss_the_boot_splash),
         TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),

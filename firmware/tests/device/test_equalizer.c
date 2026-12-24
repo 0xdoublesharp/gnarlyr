@@ -2,6 +2,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "check.h"
 #include "device/equalizer.h"
@@ -603,43 +604,67 @@ static void reference_run(Equalizer *state, uint32_t *buffer, uint32_t frames)
     }
 }
 
-static void check_matches_reference(const HalAudioEqualizer *curve, uint32_t rate)
+static void check_histories_match(const Equalizer *expected, const Equalizer *actual)
 {
+    for (int channel = 0; channel < EQUALIZER_CHANNELS; channel++) {
+        for (int section = 0; section < actual->section_count; section++) {
+            CHECK_EQUAL(expected->history[channel][section].x1,
+                        actual->history[channel][section].x1);
+            CHECK_EQUAL(expected->history[channel][section].x2,
+                        actual->history[channel][section].x2);
+            CHECK_EQUAL(expected->history[channel][section].y1,
+                        actual->history[channel][section].y1);
+            CHECK_EQUAL(expected->history[channel][section].y2,
+                        actual->history[channel][section].y2);
+            CHECK_EQUAL(expected->history[channel][section].error,
+                        actual->history[channel][section].error);
+        }
+    }
+}
+
+static void fill_test_noise(uint32_t *buffer, uint32_t count, int shift)
+{
+    uint32_t seed = 0x12345678u;
+    for (uint32_t index = 0; index < count; index++) {
+        seed = seed * 1664525u + 1013904223u;
+        int32_t sample = (int32_t)seed >> shift;
+        buffer[index] = (uint32_t)sample << 8;
+    }
+}
+
+static void check_equalizer_pair(const Equalizer *base, int shift)
+{
+    static uint32_t given[2 * 2048];
+    static uint32_t snapshot[2 * 2048];
+    static uint32_t made[2 * 2048];
     static uint32_t expected[2 * 2048];
     static const uint32_t chunks[] = {1, 2, 3, 7, 16, 17, 255, 512, 1235};
-    Equalizer reference;
-    CHECK(equalizer_design(&equalizer, curve, rate));
-    CHECK(equalizer_design(&reference, curve, rate));
-    uint32_t seed = 0x12345678u;
-    for (uint32_t index = 0; index < 2 * 2048; index++) {
-        seed = seed * 1664525u + 1013904223u;
-        int32_t sample = (int32_t)seed >> 10;
-        words[index] = (uint32_t)sample << 8;
-        expected[index] = words[index];
-    }
+    Equalizer in_place = *base;
+    Equalizer copied = *base;
+    Equalizer reference = *base;
+    fill_test_noise(given, 2 * 2048, shift);
+    memcpy(snapshot, given, sizeof given);
+    memcpy(words, given, sizeof given);
+    memcpy(expected, given, sizeof given);
+    memset(made, 0x5A, sizeof made);
     uint32_t offset = 0;
     for (size_t chunk = 0; chunk < sizeof chunks / sizeof chunks[0]; chunk++) {
-        equalizer_run(&equalizer, words + 2 * offset, chunks[chunk]);
+        equalizer_run(&in_place, words + 2 * offset, chunks[chunk]);
+        equalizer_run_copy(&copied, given + 2 * offset, made + 2 * offset, chunks[chunk]);
         reference_run(&reference, expected + 2 * offset, chunks[chunk]);
         offset += chunks[chunk];
     }
-    for (uint32_t index = 0; index < 2 * offset; index++) {
-        CHECK_EQUAL(expected[index], words[index]);
-    }
-    for (int channel = 0; channel < EQUALIZER_CHANNELS; channel++) {
-        for (int section = 0; section < equalizer.section_count; section++) {
-            CHECK_EQUAL(reference.history[channel][section].x1,
-                        equalizer.history[channel][section].x1);
-            CHECK_EQUAL(reference.history[channel][section].x2,
-                        equalizer.history[channel][section].x2);
-            CHECK_EQUAL(reference.history[channel][section].y1,
-                        equalizer.history[channel][section].y1);
-            CHECK_EQUAL(reference.history[channel][section].y2,
-                        equalizer.history[channel][section].y2);
-            CHECK_EQUAL(reference.history[channel][section].error,
-                        equalizer.history[channel][section].error);
-        }
-    }
+    CHECK_EQUAL(0, memcmp(snapshot, given, sizeof given));
+    CHECK_EQUAL(0, memcmp(expected, words, sizeof expected));
+    CHECK_EQUAL(0, memcmp(expected, made, sizeof expected));
+    check_histories_match(&reference, &in_place);
+    check_histories_match(&reference, &copied);
+}
+
+static void check_matches_reference(const HalAudioEqualizer *curve, uint32_t rate)
+{
+    CHECK(equalizer_design(&equalizer, curve, rate));
+    check_equalizer_pair(&equalizer, 10);
 }
 
 static void optimized_sections_match_direct_form_bit_for_bit(void)
@@ -660,11 +685,41 @@ static void optimized_sections_match_direct_form_bit_for_bit(void)
                                    {10000, 70, -15, PARAMETRIC_HIGH_SHELF, true}}},
     };
     HalAudioEqualizer single = one_band(1000, 6);
+    HalAudioEqualizer single_scaled = one_band(1000, 6);
+    single_scaled.pre_gain = 16384;
+    HalAudioEqualizer cuts = {.band_hz = {125, 1000, 4000},
+                              .gain_half_db = {-4, -6, -3},
+                              .band_count = 3,
+                              .pre_gain = HAL_AUDIO_UNITY_PRE_GAIN};
+    HalAudioEqualizer preamp = {.is_parametric = true, .parametric = {.preamp = -62}};
     check_matches_reference(&custom, 44100);
     check_matches_reference(&custom, 192000);
     check_matches_reference(&autoeq, 48000);
     check_matches_reference(&autoeq, 192000);
     check_matches_reference(&single, 192000);
+    check_matches_reference(&single_scaled, 192000);
+    check_matches_reference(&cuts, 48000);
+    check_matches_reference(&preamp, 48000);
+}
+
+static void single_section_clipping_and_q28_fallback_match_direct_form(void)
+{
+    Equalizer off = {0};
+    check_equalizer_pair(&off, 10);
+    HalAudioEqualizer peaking_clip = one_band(1000, 10);
+    CHECK(equalizer_design(&equalizer, &peaking_clip, 48000));
+    check_equalizer_pair(&equalizer, 8);
+    HalAudioEqualizer general_clip = one_band(1000, 10);
+    general_clip.pre_gain = HAL_AUDIO_UNITY_PRE_GAIN - 1;
+    CHECK(equalizer_design(&equalizer, &general_clip, 48000));
+    check_equalizer_pair(&equalizer, 8);
+    Equalizer wide = {.section_count = 1,
+                      .sections = {{.b0 = INT32_C(2) << EQUALIZER_COEFFICIENT_BITS}}};
+    check_equalizer_pair(&wide, 8);
+    Equalizer wide_chain = {
+        .section_count = 2,
+        .sections = {{.b0 = INT32_C(2) << EQUALIZER_COEFFICIENT_BITS}, equalizer.sections[0]}};
+    check_equalizer_pair(&wide_chain, 10);
 }
 
 int main(void)
@@ -692,6 +747,7 @@ int main(void)
         TEST_CASE(parametric_boosts_cuts_shelves_and_transients_stay_below_the_clamp),
         TEST_CASE(parametric_preamp_works_without_filters_and_nyquist_filters_are_inactive),
         TEST_CASE(optimized_sections_match_direct_form_bit_for_bit),
+        TEST_CASE(single_section_clipping_and_q28_fallback_match_direct_form),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

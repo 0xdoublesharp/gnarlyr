@@ -397,12 +397,12 @@ void app_draw_frame(void *context, Canvas *canvas)
     toast_draw(&state->toast, canvas, app_board_theme());
 #ifdef ECHO_DEBUG_LOOP
     if (state->options.show_frame_time) {
-        FrameBreakdown breakdown = {
-            .total_us = frame_stats_average_us(&state->frame_stats),
-            .update_us = frame_stats_average_us(&state->update_stats),
-            .draw_us = frame_stats_average_us(&state->draw_stats),
-            .send_us = frame_stats_average_us(&state->send_stats),
-        };
+        const FrameStats *stats = &state->frame_stats;
+        uint32_t avg[4];
+        for (int index = 0; index < 4; index++) {
+            avg[index] = frame_stats_average_us(&stats[index]);
+        }
+        FrameBreakdown breakdown = {avg[0], avg[1], avg[2], avg[3]};
         const HalAudioStats audio = hal_audio_stats();
         frame_overlay_draw(canvas, app_board_theme(), breakdown, &audio);
     }

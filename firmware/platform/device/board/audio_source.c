@@ -6,6 +6,7 @@
 #include "audio_process.h"
 #include "board.h"
 #include "core/format.h"
+#include "core/hash.h"
 #include "core/seam.h"
 #include "device/audio_source.h"
 #include "device/dsd_stream.h"
@@ -43,8 +44,11 @@ typedef struct AudioSourceState {
     DsdStream dsd;
     Core1Source core1;
     HalFile file;
+    uint32_t sniff_hash;
+    uint32_t sniff_size;
     uint32_t read_us_pending;
     SourceKind kind;
+    uint8_t sniff_kind;
     bool unknown_format;
     bool preopened;
 } AudioSourceState;
@@ -94,17 +98,25 @@ CORE_COLD static SourceKind kind_of(const char *path)
         return SOURCE_FLAC;
     }
     source.preopened = true;
+    uint32_t hash = HASH_START ^ ((uint32_t)source.file.handle & ~0xFu);
+    for (const uint8_t *cursor = (const uint8_t *)path; *cursor != 0; cursor++) {
+        hash = hash_mix_byte(hash, *cursor);
+    }
+    if (source.sniff_kind != 0 && source.sniff_hash == hash &&
+        source.sniff_size == source.file.size) {
+        return (SourceKind)(source.sniff_kind - 1);
+    }
+    source.sniff_hash = hash;
+    source.sniff_size = source.file.size;
+    source.sniff_kind = 0;
     return (SourceKind)audio_sniff(input);
 }
 
 static AudioSource chosen_source(void)
 {
-    if (source.kind == SOURCE_WAV) {
-        return wav_source_interface(&source.wav);
-    }
-    bool flac = source.kind == SOURCE_FLAC || source.kind == SOURCE_UNKNOWN;
-    return core1_source_interface(&source.core1,
-                                  flac ? CORE1_FORMAT_FLAC : (Core1Format)source.kind);
+    return source.kind == SOURCE_WAV
+               ? wav_source_interface(&source.wav)
+               : core1_source_interface(&source.core1, (Core1Format)source.kind);
 }
 
 CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t start_ms,
@@ -135,9 +147,11 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
             return false;
         }
     }
+    bool keyed = source.preopened;
     AudioSource active = chosen_source();
     bool opened = active.open(active.context, path, start_ms, track);
     close_preopened();
+    source.sniff_kind = opened && keyed ? (uint8_t)(source.kind + 1) : 0;
     return opened;
 }
 

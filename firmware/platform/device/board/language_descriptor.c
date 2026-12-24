@@ -135,9 +135,11 @@ static bool stream_pack(DescriptorStream *stream, const LanguageTable *table, ui
         }
         stream->hash = hash_update(stream->hash, target, length);
         done += length;
-        stream->used += length;
-        if (stream->used == io->buffer_bytes && !flush(stream)) {
-            return false;
+        if (stream->writing) {
+            stream->used += length;
+            if (stream->used == io->buffer_bytes && !flush(stream)) {
+                return false;
+            }
         }
     }
     return true;
