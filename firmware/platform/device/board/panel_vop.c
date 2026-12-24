@@ -144,19 +144,21 @@ CORE_COLD void board_panel_wake(void)
     panel_wake(&SERVICED_BUS);
 }
 
-CORE_COLD void board_panel_command(uint32_t command, uint32_t parameters)
+CORE_COLD bool board_panel_command(uint32_t command, uint32_t parameters)
 {
 #if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
     if (command == DEBUG_PANEL_FRAME_RATE) {
-        if (parameters == (0x11u << DEBUG_PANEL_PARAMETER_SHIFT) ||
-            parameters == (0x1Au << DEBUG_PANEL_PARAMETER_SHIFT)) {
-            bus_command(NULL, 0xC6);
-            bus_data(NULL, (uint8_t)(parameters >> DEBUG_PANEL_PARAMETER_SHIFT));
+        if (parameters != (0x11u << DEBUG_PANEL_PARAMETER_SHIFT) &&
+            parameters != (0x1Au << DEBUG_PANEL_PARAMETER_SHIFT)) {
+            return false;
         }
-        return;
+        bus_command(NULL, 0xC6);
+        bus_data(NULL, (uint8_t)(parameters >> DEBUG_PANEL_PARAMETER_SHIFT));
+        return true;
     }
 #endif
     panel_send_command(&BUS, command, parameters);
+    return true;
 }
 
 CORE_COLD void board_panel_set_rotation(PanelRotation rotation)

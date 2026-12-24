@@ -198,8 +198,9 @@ uint32_t board_panel_push_fallbacks(void)
     return 0;
 }
 
-CORE_COLD void board_panel_command(uint32_t command, uint32_t parameters)
+CORE_COLD bool board_panel_command(uint32_t command, uint32_t parameters)
 {
     (void)command;
     (void)parameters;
+    return false;
 }

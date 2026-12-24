@@ -3,6 +3,8 @@
 Use a [Neo developer build](../firmware/docs/fosi-dap-neo.md#clock-and-display-diagnostics)
 and an external logging current meter. A is the normal ST7789V setting
 (`frame_rate 0 0x11`). B is the slower setting (`frame_rate 0 0x1a`).
+The Neo developer firmware accepts only those two parameter combinations.
+Other syntactically valid frame rates return `refused` without a panel write.
 Both scripts are opt-in. Keep adaptive refresh disabled until the savings
 are repeatable and the display passes the visual checks.
 

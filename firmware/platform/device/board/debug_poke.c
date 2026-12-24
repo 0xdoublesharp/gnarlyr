@@ -133,8 +133,7 @@ CORE_COLD HalProbe hal_system_probe(HalProbeKind kind, uint32_t first, uint32_t 
     } else if (kind == HAL_PROBE_WATCH) {
         watch_word(&probe, first, second);
     } else if (kind == HAL_PROBE_PANEL) {
-        board_panel_command(first, second);
-        probe.allowed = true;
+        probe.allowed = board_panel_command(first, second);
     } else {
         probe_word(&probe, first, kind == HAL_PROBE_POKE ? &second : NULL);
     }
