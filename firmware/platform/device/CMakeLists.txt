@@ -11,7 +11,8 @@ set_property(SOURCE board/debug_rtc.c board/wall_time.c APPEND PROPERTY
     COMPILE_DEFINITIONS BOARD_HAS_RTC=${BOARD_HAS_RTC})
 
 if(BOARD_SHARED_CLOCK)
-    set_property(SOURCE board/wall_time.c APPEND PROPERTY COMPILE_DEFINITIONS BOARD_SHARED_CLOCK=1)
+    set_property(SOURCE board/wall_time.c board/ledger_module.c APPEND PROPERTY
+        COMPILE_DEFINITIONS BOARD_SHARED_CLOCK=1)
 endif()
 
 add_executable(echo_device
@@ -368,6 +369,9 @@ set(ECHO_OVERLAY_IMPORTS
 )
 if(BOARD_OPEN_REEL)
     list(APPEND ECHO_OVERLAY_IMPORTS home_art_draw_progress)
+endif()
+if(BOARD_SHARED_CLOCK)
+    list(APPEND ECHO_OVERLAY_IMPORTS board_shared_clock)
 endif()
 if(BOARD_POWER_HAS_DAC_CHARGE)
     list(APPEND ECHO_OVERLAY_IMPORTS hal_power_battery_care hal_power_use_battery_care)
@@ -887,8 +891,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     if(BOARD_SHARED_CLOCK)
         if(module STREQUAL "ledger")
             target_compile_definitions(${module_target}_objects PRIVATE RTC_DAC_BUS=1)
-        elseif(module STREQUAL "extension" AND NOT ECHO_RELEASE)
-            target_compile_definitions(${module_target}_objects PRIVATE RTC_DEBUG_READER=1)
+        elseif(module STREQUAL "extension")
+            target_compile_definitions(${module_target}_objects PRIVATE RTC_SHARED_CLIENT=1)
         endif()
     endif()
     if(module STREQUAL "extension")

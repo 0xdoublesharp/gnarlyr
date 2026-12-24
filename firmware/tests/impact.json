@@ -2256,6 +2256,12 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/test_neo_clock.py",
+    "tests": ["test_clock_write", "test_rtc_registers"],
+    "scenarios": ["test_15_clock"],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_neo_controls.py",
     "tests": [],
     "scenarios": [

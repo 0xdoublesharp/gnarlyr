@@ -1,9 +1,9 @@
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "app/app.h"
-#ifdef RTC_DEBUG_READER
-#include "audio_dsp.h"
+#ifdef RTC_SHARED_CLIENT
 #include "ledger_module.h"
 #endif
 #include "board.h"
@@ -184,7 +184,6 @@ static HalRtcStatus point_at_first_register(void)
     return send(FRAME, sizeof FRAME);
 }
 
-#if BOARD_HAS_RTC
 static HalRtcStatus write_time(const uint8_t *registers)
 {
     uint8_t frame[2 + RTC_TIME_REGISTERS - RTC_REGISTER_SECONDS] = {RTC_ADDRESS,
@@ -194,7 +193,6 @@ static HalRtcStatus write_time(const uint8_t *registers)
     }
     return send(frame, sizeof frame);
 }
-#endif
 
 static void take_bytes(uint8_t *registers)
 {
@@ -238,7 +236,7 @@ static HalRtcRead read_registers(void)
     return read;
 }
 
-CORE_SEAM HalRtcRead hal_system_rtc_read(void)
+static HalRtcRead transfer(const uint8_t *wanted)
 {
     BusState state = save_bus();
 #ifdef RTC_DAC_BUS
@@ -246,7 +244,10 @@ CORE_SEAM HalRtcRead hal_system_rtc_read(void)
     uint32_t divider = register_read(I2C_CLKDIV);
 #endif
     open_bus();
-    HalRtcRead read = read_registers();
+    HalRtcRead read = {.status = wanted != NULL ? write_time(wanted) : HAL_RTC_OK};
+    if (read.status == HAL_RTC_OK) {
+        read = read_registers();
+    }
 #ifdef RTC_DAC_BUS
     register_write(I2C_CLKDIV, divider);
 #endif
@@ -255,34 +256,37 @@ CORE_SEAM HalRtcRead hal_system_rtc_read(void)
     return read;
 }
 
-#if BOARD_HAS_RTC
-static bool reads_back(uint32_t utc_s, const uint8_t *registers)
+CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 {
-    uint32_t found = 0;
-    return (registers[RTC_REGISTER_SECONDS] & RTC_VOLTAGE_LOW) == 0 &&
-           rtc_time_utc(registers, &found) && found - utc_s <= RTC_SET_SLACK_S;
+    return transfer(NULL);
 }
 
-HalRtcRead hal_system_rtc_set(uint32_t utc_s)
+static bool reads_back(uint32_t seconds, const uint8_t *registers)
+{
+    uint32_t found = 0;
+#ifdef RTC_DAC_BUS
+    if ((registers[0] & 0x20u) != 0) {
+        return false;
+    }
+#endif
+    return (registers[RTC_REGISTER_SECONDS] & RTC_VOLTAGE_LOW) == 0 &&
+           rtc_time_utc(registers, &found) && found - seconds <= RTC_SET_SLACK_S;
+}
+
+HalRtcRead hal_system_rtc_set(uint32_t seconds)
 {
     uint8_t wanted[RTC_TIME_REGISTERS];
-    if (!rtc_time_registers(utc_s, wanted)) {
+    if (!rtc_time_registers(seconds, wanted)) {
         return (HalRtcRead){.status = HAL_RTC_NO_TIME};
     }
-    BusState state = save_bus();
-    open_bus();
-    HalRtcRead read = {.status = write_time(wanted)};
-    if (read.status == HAL_RTC_OK) {
-        read = read_registers();
-    }
-    restore_bus(&state);
-    hal_system_keep_alive();
-    if (read.status == HAL_RTC_OK && !reads_back(utc_s, read.registers)) {
+    HalRtcRead read = transfer(wanted);
+    if (read.status == HAL_RTC_OK && !reads_back(seconds, read.registers)) {
         read.status = HAL_RTC_MISMATCH;
     }
     return read;
 }
 
+#if BOARD_HAS_RTC
 bool hal_clock_set_wall(HalWallTime time)
 {
     if (hal_system_rtc_set(time.utc_s).status != HAL_RTC_OK ||
@@ -305,17 +309,11 @@ CORE_SEAM bool hal_clock_restore_wall(int16_t offset_minutes)
 }
 #endif
 #else
+
 CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 {
-#ifdef RTC_DEBUG_READER
-    if (!hal_audio_status().idle) {
-        return (HalRtcRead){.status = HAL_RTC_TIMEOUT};
-    }
-    uint8_t previous;
-    const LedgerModuleEntry *entry = board_audio_dsp_borrow(LEDGER_MODULE_NUMBER, &previous);
-    HalRtcRead read = entry ? entry->clock_read() : (HalRtcRead){.status = HAL_RTC_NO_ACK};
-    board_audio_dsp_return(previous);
-    return read;
+#ifdef RTC_SHARED_CLIENT
+    return board_shared_clock(0, 0);
 #else
     return (HalRtcRead){.status = HAL_RTC_NO_ACK};
 #endif
@@ -323,12 +321,21 @@ CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 
 HalRtcRead hal_system_rtc_set(uint32_t utc_s)
 {
+#ifdef RTC_SHARED_CLIENT
+    return board_shared_clock(utc_s, INT16_MAX);
+#else
     (void)utc_s;
     return (HalRtcRead){.status = HAL_RTC_NO_ACK};
+#endif
 }
 
 bool hal_clock_set_wall(HalWallTime time)
 {
+#ifdef RTC_SHARED_CLIENT
+    if (board_shared_clock(time.utc_s, time.offset_minutes).status != HAL_RTC_OK) {
+        return false;
+    }
+#endif
     if (!app_store_clock_offset(time.offset_minutes, false)) {
         return false;
     }

@@ -10,6 +10,18 @@ enum {
     SECONDS_PER_MINUTE = 60
 };
 
+static HalRtcRead clock_transfer(uint32_t utc_s, int16_t offset_minutes)
+{
+    if (utc_s == 0) {
+        return hal_system_rtc_read();
+    }
+    if (offset_minutes == INT16_MAX) {
+        offset_minutes = hal_clock_wall().offset_minutes;
+    }
+    uint32_t local = utc_s + (uint32_t)(offset_minutes * SECONDS_PER_MINUTE);
+    return hal_system_rtc_set(local);
+}
+
 static void clock_start(int16_t offset_minutes)
 {
     HalRtcRead read = hal_system_rtc_read();
@@ -32,7 +44,7 @@ const LedgerModuleEntry LEDGER_MODULE_ENTRY = {
     .live_receive = usb_live_eq_receive,
     .live_curve = usb_live_curve,
 #ifdef RTC_DAC_BUS
-    .clock_read = hal_system_rtc_read,
+    .clock_transfer = clock_transfer,
     .clock_start = clock_start,
 #endif
 };

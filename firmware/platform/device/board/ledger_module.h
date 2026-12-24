@@ -21,12 +21,14 @@ typedef struct LedgerModuleEntry {
     bool (*live_start)(const uint32_t *image, uint32_t bytes, void (*service)(void));
     bool (*live_receive)(UsbLiveEq *live, const uint8_t *report);
     void (*live_curve)(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void));
-    HalRtcRead (*clock_read)(void);
+    HalRtcRead (*clock_transfer)(uint32_t utc_s, int16_t offset_minutes);
     void (*clock_start)(int16_t offset_minutes);
 } LedgerModuleEntry;
 
 uint32_t usb_live_begin(UsbLiveEq *live, uint32_t *image, uint32_t capacity);
 bool usb_live_start(const uint32_t *image, uint32_t bytes, void (*service)(void));
 void usb_live_curve(const UsbLiveEq *live, HalAudioEqualizer *result, void (*service)(void));
+
+HalRtcRead board_shared_clock(uint32_t utc_s, int16_t offset);
 
 extern const LedgerModuleEntry LEDGER_MODULE_ENTRY;

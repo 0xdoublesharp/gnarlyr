@@ -231,6 +231,12 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
     set(neo_dac_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py)
     player_image_cases(neo_dac_cases ${neo_dac_scenario})
     player_add_image_test("${neo_dac_scenario}" fosi_neo_usb_dac 160 900 ${neo_dac_cases})
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_clock.py"
+        fosi_neo_clock 100 900
+        test_sync_stores_local_time_and_restores_utc_after_reboot
+        test_corrupt_chip_readback_is_reported
+        test_manual_set_clears_low_voltage_and_keeps_offset_on_reboot
+    )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
         fosi_neo_radio 80 900
         test_holding_a_radio_playlist_joins_the_current_track
