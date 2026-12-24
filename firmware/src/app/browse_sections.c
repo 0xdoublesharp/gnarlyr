@@ -148,3 +148,11 @@ CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
     sort_key_make(label, key, sizeof key);
     return list_section_of_key(key);
 }
+
+bool artist_album_only(const BrowseScreen *browse, BrowseQuery albums, BrowseQuery *album)
+{
+    const Library *library = browse->pool->config.library;
+    BrowseItem only;
+    return browse_count(library, albums) == 1 && browse_item(library, albums, 0, &only) &&
+           browse_child(albums, only, album);
+}

@@ -394,7 +394,8 @@ const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT] = {{STR_MUSIC, ICON_MUSIC},
                                                   {STR_LISTENING_STATS, ICON_DIAGNOSTICS},
                                                   {STR_USB_MODE, ICON_USB},
                                                   {STR_CLOCK, ICON_TIMEOUT},
-                                                  {STR_SHUFFLE_ALL_SONGS, ICON_SHUFFLE}};
+                                                  {STR_SHUFFLE_ALL_SONGS, ICON_SHUFFLE},
+                                                  {STR_BOOKS, ICON_BOOK}};
 
 static const uint16_t HOME_TARGETS[HOME_ITEM_COUNT] = {
     offsetof(AppScreens, music.screen),
@@ -408,6 +409,7 @@ static const uint16_t HOME_TARGETS[HOME_ITEM_COUNT] = {
     0,
     offsetof(AppScreens, modules.views.clock.screen),
     offsetof(AppScreens, home),
+    offsetof(AppScreens, modules.format.books.books.screen),
 };
 
 static void fill_home(AppScreens *screens, int index, MenuItem *item)

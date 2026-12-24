@@ -186,6 +186,9 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
     LINE(1, 4, 17, 4), FILL(7, 1, 12, 2), BOX(4, 6, 15, 18), ACCENT(LINE(7, 9, 7, 15)),            \
         LAST(ACCENT(LINE(11, 9, 11, 15)))
 
+#define BOOK_GLYPH                                                                                 \
+    BOX(0, 3, 10, 16), BOX(9, 3, 19, 16), ACCENT(LINE(3, 7, 6, 7)), LAST(ACCENT(LINE(12, 7, 15, 7)))
+
 static const uint32_t GLYPHS[] = {
     MUSIC_GLYPH,
     AUDIOBOOK_GLYPH,
@@ -237,6 +240,7 @@ static const uint32_t GLYPHS[] = {
     HIDE_GLYPH,
     DELETE_GLYPH,
     GLOBE_GLYPH,
+    BOOK_GLYPH,
 };
 
 typedef struct Pen {

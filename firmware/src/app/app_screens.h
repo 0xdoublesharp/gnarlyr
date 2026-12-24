@@ -20,6 +20,7 @@
 #include "player.h"
 #include "screen_modules.h"
 #include "screens/bluetooth_screen.h"
+#include "screens/books_ui.h"
 #include "screens/calendar_screen.h"
 #include "screens/card_format_screen.h"
 #include "screens/cassette_flip_screen.h"
@@ -133,6 +134,7 @@ typedef struct FormatModuleScreens {
     CardFormatScreen card;
     SetClockScreen set_clock;
     LyricsScreen lyrics;
+    BooksUi books;
 #ifdef ECHO_DEBUG_LOOP
     KeyTestScreen key_test;
 #endif

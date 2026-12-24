@@ -220,8 +220,8 @@ static void read_options(uint8_t options, Settings *settings)
 static void read_home_shuffle(uint8_t byte, Settings *settings)
 {
     uint8_t raw = byte & HOME_SHUFFLE_POS_MASK;
-    int position = raw < SETTINGS_HOME_ITEM_COUNT ? SETTINGS_HOME_SHUFFLE_ITEM - raw
-                                                  : SETTINGS_HOME_SHUFFLE_ITEM;
+    int position = raw <= SETTINGS_HOME_SHUFFLE_ITEM ? SETTINGS_HOME_SHUFFLE_ITEM - raw
+                                                     : SETTINGS_HOME_SHUFFLE_ITEM;
     for (int index = SETTINGS_HOME_SHUFFLE_ITEM; index > position; index--) {
         settings->home_order[index] = settings->home_order[index - 1];
     }
@@ -230,6 +230,30 @@ static void read_home_shuffle(uint8_t byte, Settings *settings)
         settings->home_hidden &= (uint16_t)~(1u << SETTINGS_HOME_SHUFFLE_ITEM);
     } else {
         settings->home_hidden |= (uint16_t)(1u << SETTINGS_HOME_SHUFFLE_ITEM);
+    }
+}
+
+static int home_place(const Settings *settings, uint8_t item)
+{
+    int place = 0;
+    while (place < SETTINGS_HOME_BOOKS_ITEM && settings->home_order[place] != item) {
+        place++;
+    }
+    return place;
+}
+
+static void read_home_books(uint8_t byte, Settings *settings)
+{
+    int place = (byte & HOME_BOOKS_PLACE_MASK) - 1;
+    if (place < 0 || place >= SETTINGS_HOME_ITEM_COUNT) {
+        place = home_place(settings, SETTINGS_HOME_SETTINGS_ITEM);
+    }
+    for (int index = SETTINGS_HOME_BOOKS_ITEM; index > place; index--) {
+        settings->home_order[index] = settings->home_order[index - 1];
+    }
+    settings->home_order[place] = SETTINGS_HOME_BOOKS_ITEM;
+    if ((byte & HOME_BOOKS_HIDDEN_BIT) != 0) {
+        settings->home_hidden |= (uint16_t)(1u << SETTINGS_HOME_BOOKS_ITEM);
     }
 }
 
@@ -319,6 +343,9 @@ static bool decode_current(const uint8_t *bytes, uint32_t length, Settings *sett
     decode_gains_and_language(bytes, settings);
     bool home_valid = decode_extension(bytes + EXTENSION_FIELD, settings);
     read_second(bytes + SECOND_FIELD, settings, home_valid);
+    if (home_valid) {
+        read_home_books(bytes[EXTENSION_FIELD + HOME_BOOKS_BYTE], settings);
+    }
     return true;
 }
 

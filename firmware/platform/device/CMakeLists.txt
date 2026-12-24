@@ -251,6 +251,7 @@ set(ECHO_OVERLAY_IMPORTS
     label_draw_wrapped_serviced
     label_centered_area
     label_wrap_count
+    label_wrap_line
     text_width
     text_digit_width
     status_bar_draw

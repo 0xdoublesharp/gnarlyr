@@ -19,6 +19,9 @@ TARGETS = {
     "mix_catalog": 256,
     "settings_codec": 128,
     "cue_sheet": 65536,
+    "book_text": 16384,
+    "book_store": 8192,
+    "books_ui": 256,
     "discovery_screen": 256,
     "personal_tags": 320,
     "browse_screen": 256,
@@ -132,6 +135,19 @@ SEEDS = {
         b"TRACK 02 AUDIO\nINDEX 01 00:00:75\nTRACK 03 AUDIO\nINDEX 01 00:00:00 trailing\n",
         b"FILE a.flac WAVE\nTRACK 01 AUDIO\nINDEX 01 00:10:00\n"
         b"TRACK 02 AUDIO\nINDEX 01 00:05:00\nTRACK 03 AUDIO\nINDEX 01 00:10:00\n",
+    ],
+    "book_text": [
+        b"\x14A short book.\n\nIts second paragraph wraps over several lines on the player.\r\n",
+        b"\x03" + "\ufefFor\u00eat \u6771\u4eac\n".encode(),
+        b"\x14\xff\xfe" + "UTF-16 \u6771\u4eac \U0001f4d6\n".encode("utf-16-le") * 8,
+        b"\x14\xfe\xff" + "UTF-16 \u6771\u4eac \U0001f4d6\n".encode("utf-16-be") * 8,
+        b"\x0b" + b"caf\xe9 " * 40 + b"x" * 600,
+    ],
+    "book_store": [b"\0" * 64, bytes(range(256)) * 4, b"\xff" * 128],
+    "books_ui": [
+        bytes(range(96)),
+        bytes([0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13]) * 8,
+        bytes([0x20, 0x41, 0x62, 0x83, 0xa4, 0xc5, 0xe0, 0xff]) * 12,
     ],
     "discovery_screen": [
         bytes(range(96)),

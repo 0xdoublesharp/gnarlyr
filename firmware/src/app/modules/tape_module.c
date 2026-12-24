@@ -1,4 +1,3 @@
-#include "artist_album.h"
 #include "browse_sections.h"
 #include "cover_tint.h"
 #include "modules/modules.h"

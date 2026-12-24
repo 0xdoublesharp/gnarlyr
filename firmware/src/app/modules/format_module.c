@@ -7,6 +7,8 @@ static void bind(AppScreens *screens)
     lyrics_screen_init(&screens->modules.format.lyrics,
                        (LyricsScreenConfig){context->player, &context->store->library,
                                             context->theme, &context->covers->dark});
+    books_ui_init(&screens->modules.format.books,
+                  (BooksConfig){context->player, context->theme, &context->covers->dark});
     CardFormatConfig config = {.player = screens->context.player,
                                .theme = screens->context.theme,
                                .notice = app_show_progress,

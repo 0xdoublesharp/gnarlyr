@@ -80,6 +80,14 @@ echo_add_unit_test(NAME test_clock_screen
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 
+foreach(book_test book_store book_folder books_screen reader_screen)
+    echo_add_unit_test(NAME test_${book_test}
+        SOURCES app/test_${book_test}.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
+        LIBRARIES echo_app echo_library_fixtures
+        PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
+    )
+endforeach()
+
 echo_add_unit_test(NAME test_lyrics_screen
     SOURCES app/test_lyrics_screen.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
     LIBRARIES echo_app echo_library_fixtures

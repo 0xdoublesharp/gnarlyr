@@ -12,6 +12,11 @@ add_library(echo_app STATIC
     screens/listening_screen.c
     screens/moments_screen.c
     screens/lyrics_screen.c
+    screens/format_work.c
+    screens/books_screen.c
+    screens/reader_screen.c
+    book_folder.c
+    book_store.c
     screens/listening_work.c
     screens/recap_cards.c
     ink_contrast.c
@@ -134,7 +139,6 @@ add_library(echo_app STATIC
     modules/tape_module.c
     screens/discman_now_playing.c
     modules/format_module.c
-    artist_album.c
     player.c
     player_restore.c
     plug_modes.c

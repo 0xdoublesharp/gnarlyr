@@ -210,7 +210,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/screens/now_playing_cover.c
     src/app/cover_tint.c
     src/core/format_bitrate.c
-    src/app/cassette_art.c
     src/app/modules/playing_module.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
@@ -231,7 +230,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/gfx/image_quad.c
     src/gfx/image_tile.c
     src/app/browse_sections.c
-    src/app/artist_album.c
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
@@ -243,7 +241,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
     src/core/format_bitrate.c
-    src/app/cassette_art.c
     src/app/modules/stage_module.c
     src/app/cover_tint.c
     src/app/screens/meter_now_playing.c
@@ -259,7 +256,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/screens/playing_work.c
     src/core/audio_visual.c
     src/app/browse_sections.c
-    src/app/artist_album.c
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_tape
@@ -271,7 +267,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/screens/now_playing_transport.c
     src/app/screens/now_playing_tape.c
     src/core/format_bitrate.c
-    src/app/cassette_art.c
     src/app/modules/tape_module.c
     src/app/cover_tint.c
     src/gfx/image_quad.c
@@ -284,7 +279,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/screens/wire_boot.c
     src/app/screens/playing_work.c
     src/app/browse_sections.c
-    src/app/artist_album.c
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_equalizer
@@ -436,6 +430,16 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
 )
 set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/modules/format_module.c
+    platform/device/board/storage_list.c
+    platform/device/logic/fat_list.c
+    platform/device/logic/exfat_list.c
+    platform/device/logic/fat_utf8.c
+    src/app/screens/format_work.c
+    src/app/screens/books_screen.c
+    src/app/screens/reader_screen.c
+    src/app/book_folder.c
+    src/app/book_store.c
+    src/library/book_text.c
     src/app/screens/lyrics_screen.c
     src/library/lyrics.c
     src/library/lyrics_embed.c

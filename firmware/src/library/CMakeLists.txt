@@ -2,6 +2,7 @@ add_library(echo_library STATIC
     album_order.c
     block_cache.c
     covers.c
+    book_text.c
     lyrics.c
     lyrics_embed.c
     favorites.c

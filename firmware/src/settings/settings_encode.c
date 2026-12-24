@@ -30,14 +30,22 @@ static uint8_t encode_extension(const Settings *settings, uint8_t *extension)
     extension[CLOCK_OFFSET_BYTE + 1] = (uint8_t)((uint16_t)settings->clock_offset_minutes >> 8);
     uint8_t home_order[SETTINGS_HOME_ORDER_SLOTS];
     uint8_t shuffle_pos = SETTINGS_HOME_SHUFFLE_ITEM;
-    for (int index = 0, count = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
+    for (int index = 0, before = 0, count = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
         uint8_t item = settings->home_order[index];
+        if (item == SETTINGS_HOME_BOOKS_ITEM) {
+            extension[HOME_BOOKS_BYTE] = (uint8_t)(index + 1);
+            continue;
+        }
         if (item == SETTINGS_HOME_SHUFFLE_ITEM) {
-            shuffle_pos = (uint8_t)index;
+            shuffle_pos = (uint8_t)before;
         } else if (count < SETTINGS_HOME_ORDER_SLOTS) {
             home_order[count++] = item;
         }
+        before++;
     }
+    extension[HOME_BOOKS_BYTE] |= (settings->home_hidden & (1u << SETTINGS_HOME_BOOKS_ITEM)) != 0
+                                      ? (uint8_t)HOME_BOOKS_HIDDEN_BIT
+                                      : 0;
     encode_menu(extension + HOME_ORDER_BYTE, home_order, SETTINGS_HOME_ORDER_SLOTS,
                 settings->home_hidden & ((1u << SETTINGS_HOME_ORDER_SLOTS) - 1));
     extension[DAC_FILTER_BYTE] |= (uint8_t)(settings->dac_filter & DAC_FILTER_MASK);
@@ -186,13 +194,13 @@ static const uint8_t PRESERVE_BITFIELDS[][5] = {
     {SECOND_FIELD + PANEL_BYTE, 2, PANEL_STANDBY_OPTION_MASK, 3, 1},
     {SECOND_FIELD + SCREEN_TRANSITION_BYTE, 0, SCREEN_TRANSITION_MASK, SCREEN_TRANSITION_COUNT,
      SCREEN_TRANSITION_HORIZONTAL},
-    {SECOND_FIELD + HOME_SHUFFLE_BYTE, 0, HOME_SHUFFLE_POS_MASK, SETTINGS_HOME_ITEM_COUNT, 0},
+    {SECOND_FIELD + HOME_SHUFFLE_BYTE, 0, HOME_SHUFFLE_POS_MASK, SETTINGS_HOME_SHUFFLE_ITEM + 1, 0},
 };
 
 static const uint8_t PRESERVE_MASKS[][2] = {
     {VERSION_FIELD + 1, RESERVED_FLAGS_MASK},
     {EXTENSION_FIELD + COMFORT_BYTE, COMFORT_RESERVED},
-    {EXTENSION_FIELD + EXTENSION_RESERVED_BYTE, 0xFF},
+    {EXTENSION_FIELD + HOME_BOOKS_BYTE, (uint8_t)~(HOME_BOOKS_PLACE_MASK | HOME_BOOKS_HIDDEN_BIT)},
     {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
     {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~(LONG_PRESS_MASK | LARGE_VOLUME_BIT)},
     {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},

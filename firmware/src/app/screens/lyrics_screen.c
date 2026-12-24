@@ -1,5 +1,5 @@
 #include "lyrics_screen.h"
-#include "listening_work.h"
+#include "screens/format_work.h"
 
 #include <stddef.h>
 
@@ -21,9 +21,12 @@ enum {
     LINE_GAP = 6
 };
 
-static LyricsWork lyrics_work;
-static const void *lyrics_owner;
-static LyricsWork *const work = &lyrics_work;
+static LyricsWork *const work = &format_work.lyrics;
+
+static bool has_lines(const LyricsScreen *screen)
+{
+    return format_work_owner == screen && work->ready && work->index.count > 0;
+}
 
 static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
@@ -139,7 +142,7 @@ static bool try_embedded(LyricsScreen *screen)
 static void load(LyricsScreen *screen, PlayerStatus status)
 {
     *work = (LyricsWork){.center = -2};
-    lyrics_owner = screen;
+    format_work_owner = screen;
     screen->known = true;
     screen->track = status.track;
     screen->token = screen->config.player->current_token;
@@ -193,11 +196,11 @@ static void update(void *context, uint32_t now_ms)
         return;
     }
     PlayerStatus status = player_status(screen->config.player);
-    if (lyrics_owner != screen || !screen->known || screen->track != status.track ||
+    if (format_work_owner != screen || !screen->known || screen->track != status.track ||
         screen->token != screen->config.player->current_token) {
         load(screen, status);
     }
-    if (!work->ready || work->index.count == 0) {
+    if (!has_lines(screen)) {
         return;
     }
     uint32_t position = status.position_ms;
@@ -227,7 +230,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen_action_pop();
     }
     if (navigation.intent == NAVIGATION_PREVIOUS || navigation.intent == NAVIGATION_NEXT) {
-        if (work->ready && work->index.count > 0) {
+        if (has_lines(screen)) {
             int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
             if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
                 screen->scroll = (int16_t)scroll;
@@ -274,7 +277,7 @@ static void draw(void *context, Canvas *canvas)
     Rect content = theme_content_area(theme);
     canvas_fill_rect(canvas, content, theme->colors.background);
     header_draw(canvas, theme, screen->screen.title);
-    if (!work->ready || work->index.count == 0) {
+    if (!has_lines(screen)) {
         Rect message = content;
         message.height = content.height * 2 / 3;
         message_draw(canvas, theme, message, i18n_text(STR_NO_LYRICS));

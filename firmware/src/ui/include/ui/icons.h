@@ -64,6 +64,7 @@ typedef enum IconId {
     ICON_HIDE,
     ICON_DELETE,
     ICON_GLOBE,
+    ICON_BOOK,
 #if BOARD_INPUT_HAS_WHEEL
     ICON_TURN_CW,
     ICON_TURN_CCW,
