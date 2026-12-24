@@ -254,13 +254,18 @@ static void mark_connected(BtModule *module, uint32_t now_ms)
 
 static void handle_link(BtModule *module, const uint8_t *bytes, uint32_t size, uint32_t now_ms)
 {
+    HalBluetoothState state = module->status.state;
+    bool paired = state == HAL_BLUETOOTH_READY && module->status.pairing == HAL_BLUETOOTH_PAIRED;
+    if (state != HAL_BLUETOOTH_CONNECTING && !paired) {
+        return;
+    }
     bool failed = size == WORD_FRAME_SIZE && word_is(bytes + 2, 'E', 'R');
     if (failed) {
         finish_connect(module, HAL_BLUETOOTH_PAIRING_FAILED, now_ms);
     } else if (bytes[1] == 'H') {
         if (word_is(bytes + 2, 'O', 'K')) {
             mark_connected(module, now_ms);
-        } else if (module->status.state == HAL_BLUETOOTH_CONNECTING) {
+        } else if (state == HAL_BLUETOOTH_CONNECTING) {
             module->session.last_query_ms = now_ms - BT_MODULE_CONNECT_QUERY_MS;
         }
     } else if (word_is(bytes + 2, 'O', 'K')) {

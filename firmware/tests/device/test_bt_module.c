@@ -707,6 +707,40 @@ static void disconnecting_needs_a_link(void)
     CHECK(!bt_module_disconnect(&module, START_MS + 500, &frame));
 }
 
+static void late_replies_do_not_revive_a_cancelled_connection(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    CHECK(bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame));
+    CHECK(bt_module_disconnect(&module, CONNECT_MS + 100, &frame));
+    receive_text("CTOKCLOKCHOKCC", CONNECT_MS + 200);
+    settle(CONNECT_MS + 200);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_NONE, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+}
+
+static void a_failed_retry_needs_a_new_attempt_or_a_live_status(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    CHECK(bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame));
+    uint32_t retry = CONNECT_MS + BT_MODULE_CONNECT_RETRY_MS;
+    CHECK(poll(retry, &frame));
+    CHECK(frame_is_connect(&frame, "CH06", PHONES));
+    receive_text("CHERCLER", retry + 100);
+    settle(retry + 100);
+    receive_text("CHOK", retry + 200);
+    settle(retry + 200);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+    receive_connected(SPEAKER, "Kitchen", retry + 300);
+    settle(retry + 300);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(module.status.connected.address, SPEAKER, sizeof SPEAKER) == 0);
+}
+
 static void a_disconnect_cancels_a_pending_connect(void)
 {
     BtModuleFrame frame;
@@ -1186,6 +1220,8 @@ int main(void)
         TEST_CASE(disconnecting_sends_ct00_and_ctok_confirms_it),
         TEST_CASE(disconnecting_needs_a_link),
         TEST_CASE(a_disconnect_cancels_a_pending_connect),
+        TEST_CASE(late_replies_do_not_revive_a_cancelled_connection),
+        TEST_CASE(a_failed_retry_needs_a_new_attempt_or_a_live_status),
         TEST_CASE(module_messages_are_kept_without_status_or_scan_replies),
         TEST_CASE(status_changes_and_sent_links_are_kept),
         TEST_CASE(scan_and_stop_commands_are_kept_but_status_polls_are_not),
