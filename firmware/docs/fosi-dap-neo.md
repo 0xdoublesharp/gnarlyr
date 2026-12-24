@@ -65,6 +65,14 @@ The player starts in **portrait** (240 × 320) with the wheel below the screen. 
 - **Bluetooth:** Stock 1.6.2 module 81 powers the radio on `GPIO2.7` and configures UART1 on `GPIO2.16` and `GPIO2.17` at 115,200 baud (`0x0307D7A8`). Module 33 selects Bluetooth on `GPIO2.1` high and wired on low (`0x0308B7AC`). Gnarlyr uses this switch while streaming and leaves DAC mute on `GPIO2.8`. Never drive the ECHO wired-output pin (`GPIO2.14`) here. It reads Center on the Neo.
 - **Power & charging:** Power hold / USB supply pair uses `GPIO0.14` + `GPIO2.0` (`BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 1`), enabling **Run from USB power**, **Battery care (80%)** and the **Charging** choices in USB audio (`BOARD_POWER_HAS_DAC_CHARGE = 1`). The charger has no slow second stage: the rail reads about 4.18 V while charging, then the cell rests at 4.13–4.17 V with `GPIO2.3` high. `BOARD_BATTERY_DONE_MV = 4130` marks that as full and `BOARD_BATTERY_TOP_MV = 4160` is 100% on the curve.
 
+## Clock and display diagnostics
+
+The PCF8563-compatible clock shares I²C0 with the DAC on GPIO2.10 and GPIO2.11. Stock 1.6.2 reads at `0x030613E2` using 200 kHz and address `0x51` (`0xA2` on the wire). The [CE driver](https://github.com/cfong2001/Fosi_DAP_Neo_CE/blob/d82cda262b3fe6ab3f5465c2e8b76eb3ad1d6319/firmware/crates/hal/src/rtc.rs) also identifies this bus. Gnarlyr samples it once at boot, before playback, and restores the pin mux and bus divider. It treats the chip as local time, subtracts the saved offset and ignores a missing, stopped, low-voltage or invalid clock. The dedicated ECHO clock driver uses I²C1 on the Neo wheel pins and must stay disabled here. Neither USB sync nor the clock editor writes the Neo chip.
+
+On a developer build, `rtc read` requests a fresh sample with audio idle. The ST7789V accepts a single frame-rate byte at `0xC6`. Use `frame_rate 0 0x1a` for the slower [ScratchPod](https://github.com/treem8h/ScratchPod/blob/main/platform/device/logic/panel.c) setting and `frame_rate 0 0x11` to restore the normal setting. A successful script records command dispatch. Measuring panel power requires a current meter at constant brightness, load and charge state.
+
+The 176.4 and 192 kHz master clocks are 22,577,664 and 24,576,000 Hz. With 64 bit clocks per stereo frame, the 352.8 kHz DoP128 carrier and 384 kHz PCM would require a 1:1 bit clock (divider field zero). The first would yield 352,776 Hz. [Rippl’s MINI implementation](https://github.com/invis-z/rippl/commit/f566d791c841ae96dcd5418db892c24bb0899ed9) does not establish Neo operation. The wired and high-speed USB paths keep their 192 kHz ceiling. DSD128 uses PCM conversion.
+
 ## Install, updates & rollback
 
 - **First install:** The release package supplies `DP3_V898.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`.
@@ -89,6 +97,7 @@ From the repository root with Scratch mounted, use the [player presets](../READM
 ```sh
 python3 tools/firmware.py build --preset fosi-neo-device
 python3 tools/firmware.py test --preset fosi-neo-dev --regex '^(test_(backlight|board_pins|wheel_controls|wheel_turn|button_caps|dac_sequence|panel|update_names|updater_profiles|plug_modes|wheel_encoder|board_layout|now_playing_screen|usb_screen|cassette_now_playing|parametric_screen)|device_image_passes_the_updater_check)$'
+python3 tools/firmware.py test --preset fosi-neo-dev --regex '^fosi_neo_(hardware_probes|control_latency|radio)$'
 python3 tools/firmware.py test --preset fosi-neo-dev --group emulator
 python3 tools/firmware.py sizes --preset fosi-neo-device
 python3 tools/firmware.py sizes --preset fosi-neo-release
