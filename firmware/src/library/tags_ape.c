@@ -163,7 +163,7 @@ static bool footer_at(const TagReader *reader, uint32_t offset, uint8_t *footer)
            tag_same_text((const char *)footer, 8, "APETAGEX");
 }
 
-static void read_items(TagReader *reader, uint32_t cursor, uint32_t items_end, uint32_t count)
+void tags_read_ape_items(TagReader *reader, uint32_t cursor, uint32_t items_end, uint32_t count)
 {
     for (uint32_t item = 0; item < count && cursor < items_end; item++) {
         cursor = read_item(reader, cursor, items_end);
@@ -185,11 +185,11 @@ void tags_read_apev2(TagReader *reader)
     if (tag_size < FOOTER_SIZE || tag_size > end) {
         return;
     }
-    read_items(reader, end - tag_size, end - FOOTER_SIZE, count);
+    tags_read_ape_items(reader, end - tag_size, end - FOOTER_SIZE, count);
 }
 
-static uint32_t leading_ape_end(const TagReader *reader, uint32_t offset, uint32_t *items_end,
-                                uint32_t *count)
+uint32_t tags_leading_ape_end(const TagReader *reader, uint32_t offset, uint32_t *items_end,
+                              uint32_t *count)
 {
     uint8_t head[FOOTER_SIZE];
     if (!tag_read(reader, offset, head, sizeof head) ||
@@ -222,7 +222,7 @@ bool tags_read_ape(TagReader *reader)
     uint32_t id3_end = tags_skip_id3v2(reader, false);
     uint32_t ape_items_end = 0;
     uint32_t ape_count = 0;
-    uint32_t mac_offset = leading_ape_end(reader, id3_end, &ape_items_end, &ape_count);
+    uint32_t mac_offset = tags_leading_ape_end(reader, id3_end, &ape_items_end, &ape_count);
     uint8_t header[LEGACY_HEADER_SIZE];
     if (!tag_read(reader, mac_offset, header, sizeof header) ||
         !tag_same_text((const char *)header, 4, "MAC ") ||
@@ -231,7 +231,7 @@ bool tags_read_ape(TagReader *reader)
     }
     tags_read_apev2(reader);
     if (mac_offset > id3_end) {
-        read_items(reader, id3_end + FOOTER_SIZE, ape_items_end, ape_count);
+        tags_read_ape_items(reader, id3_end + FOOTER_SIZE, ape_items_end, ape_count);
     }
     if (id3_end > 0) {
         tags_read_id3_prefix(reader, id3_end);

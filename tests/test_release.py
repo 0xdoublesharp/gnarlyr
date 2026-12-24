@@ -418,6 +418,15 @@ class PackageTests(unittest.TestCase):
         publisher = (sys.executable, release.WEBSITE / "tools/publish_site.py")
         self.assertEqual([((*publisher, "--check"), "alpha"), (publisher, "alpha")], tags)
 
+    def test_prerelease_tag_rejects_stable_channel_override(self):
+        alpha = f"v{package.IDENTITY['version']}-alpha"
+        stderr = io.StringIO()
+        with (patch.object(release, "check_candidate", return_value=("notes", self.theme_hashes)),
+              contextlib.redirect_stderr(stderr)):
+            code = release.main(["promote", alpha, "--channel", "stable", "--dry-run"])
+        self.assertEqual(1, code)
+        self.assertIn("alpha", stderr.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

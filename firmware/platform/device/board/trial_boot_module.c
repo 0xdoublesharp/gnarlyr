@@ -205,6 +205,7 @@ static UpdateTrialPromotion promotion(const TrialDisk *disk, const UsbShared *sh
         return UPDATE_TRIAL_KEEP;
     }
     UpdateTrialCheck check = {.confirmed = shared->last_session.end == HAL_USB_END_EJECTED &&
+                                           shared->last_session.left_mounted == 0 &&
                                            shared->last_session.internal_write_ok,
                               .slot_1_valid = validity == SLOT_VALID,
                               .running_slot_1 =

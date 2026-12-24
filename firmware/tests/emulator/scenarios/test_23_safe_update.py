@@ -505,6 +505,30 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(listen[2] & 0xFF, 1)
         self.assertEqual(listen[6] & 0x100, 0x100)
 
+    def test_lost_usb_frames_after_a_write_do_not_confirm_a_trial(self):
+        from player_emulator.usb_storage_host import StorageHost
+
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
+        self.host_writes(machine)
+        started = machine.trace("usb_activity_start")
+        machine.note("trial_boot_module_session_end")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.mount_drives(machine, host, lambda: started)
+        host.silent = True
+        machine.run(until_ms=machine.milliseconds() + 4000)
+        self.hold_back(machine, LEAVE_HOLD_MS + BRUSH_MS)
+        self.assertEqual(trial.run_through_update_check(machine.milliseconds() + LIMIT_MS),
+                         "reached usb_session_storage_changed")
+        self.run_past_session(trial)
+        self.assertNotIn("trial_boot_module_session_end", machine.reached)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(self.image))
+
     def test_switching_off_after_an_unconfirmed_session_keeps_its_count(self):
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer, vbus=True)

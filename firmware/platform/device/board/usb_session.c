@@ -18,6 +18,7 @@
 #include "device/volume_space.h"
 #include "emmc.h"
 #include "extra_font.h"
+#include "gfx/text.h"
 #include "hal/clock.h"
 #include "hal/display.h"
 #include "hal/input.h"
@@ -38,7 +39,7 @@ enum {
     INTERNAL_LUN = USB_STORAGE_INTERNAL_LUN,
     CARD_LUN = 1,
     LUN_COUNT = 2,
-    WRITE_BUFFER_SECTORS = 56,
+    WRITE_BUFFER_SECTORS = 55,
     STREAM_BUFFER_SECTORS = 128,
     MOTION_FRAME_MS = 400,
     FOLLOW_MS = 10,
@@ -1027,7 +1028,7 @@ static void remember_session(UsbSessionEnd end)
     HalUsbDacStats dac = shared->last_session.dac;
     shared->last_session = (HalUsbLast){
         .end = hal_end(end),
-        .left_mounted = msc_left_mounted(&msc),
+        .left_mounted = msc_finished(&msc) ? 0 : msc_left_mounted(&msc),
         .internal_write_ok = msc_write_proven(stats, INTERNAL_LUN),
         .internal_written = stats->lun_sectors_written[INTERNAL_LUN],
         .card_written = stats->lun_sectors_written[CARD_LUN],
@@ -1070,9 +1071,11 @@ static UsbSessionEnd run(uint32_t previous)
         usb_steady_start(&session_clock.busy, 0, session_clock.started_ms);
         session_clock.lit_ms = session_clock.started_ms;
         scene_follow(USB_LEAVE_SERVING, hal_clock_milliseconds());
+        text_set_service(serve_while_pushing);
         show_storage_state();
         usb_card_speed_up(shared->report.internal_ready);
         end = serve();
+        text_set_service(NULL);
         session_clock.resume_fast = usb_card_speed_down();
     }
     board_audio_set_stream_service(NULL);
@@ -1093,8 +1096,7 @@ static UsbSessionEnd run(uint32_t previous)
 
 CORE_SEAM bool usb_session_storage_changed(void)
 {
-    return msc.stats.lun_sectors_written[INTERNAL_LUN] > 0 ||
-           msc.stats.lun_sectors_written[CARD_LUN] > 0;
+    return msc.stats.dirty_luns != 0;
 }
 
 static void warn(uint8_t state, StringId advice)
@@ -1111,7 +1113,8 @@ static void warn(uint8_t state, StringId advice)
 CORE_SEAM void usb_session_close_trial(UsbSessionEnd end)
 {
     UsbTrial *trial = &shared->trial;
-    trial->charged = trial->counted && end == USB_SESSION_EJECTED;
+    trial->charged =
+        trial->counted && end == USB_SESSION_EJECTED && shared->last_session.left_mounted == 0;
     trial->session_due = trial->charged;
 }
 

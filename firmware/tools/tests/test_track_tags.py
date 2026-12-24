@@ -142,8 +142,12 @@ class TrackTagsTest(unittest.TestCase):
             "custom.wv": (wavpack_block(352800, rate_kind=15, metadata=custom), "custom", 2000),
             "counted.wv": (b"".join(wavpack_block(0xFFFFFFFF, index * 44100, 44100)
                                     for index in range(3)), "counted", 3000),
+            "piped.wv": (wavpack_block(0, 0, 0) + wavpack_block(0, 0, 44100)
+                         + wavpack_block(0, 44100, 44100), "piped", 2000),
             "prefixed.wv": (id3v2_text_tag("TIT2", "From ID3") + wavpack_block(88200),
                             "From ID3", 2000),
+            "leading_ape.wv": (leading_apev2("Title", "Leading WV") + wavpack_block(88200),
+                               "Leading WV", 2000),
         }
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -152,6 +156,11 @@ class TrackTagsTest(unittest.TestCase):
                     (root / name).write_bytes(data)
                     track = library_index.read_track(root, root / name)
                     self.assertEqual((title, duration), (track.title, track.duration_ms))
+            truncated = root / "truncated.wv"
+            truncated.write_bytes(wavpack_block(88200, metadata=bytes(8))[:32])
+            with truncated.open("rb") as handle:
+                with self.assertRaises(ValueError):
+                    library_index.ape_tag_objects(handle)
 
 
 if __name__ == "__main__":

@@ -118,6 +118,7 @@ static bool send_control(UsbPort *port, UsbReply reply, uint32_t requested)
 
 static bool handle_receive(UsbPort *port);
 static bool receive_blocked(const UsbPort *port);
+static bool bulk_out_idle(const UsbPort *port);
 
 static uint32_t next_frame_parity(void)
 {
@@ -383,6 +384,9 @@ static void apply_action(UsbPort *port, UsbSetup setup, UsbReply reply)
     case USB_ACTION_CLEAR_HALT: {
         uint32_t control = endpoint_control(reply.value);
         write_register(control, (read_register(control) & ~EP_STALL) | EP_SET_DATA0);
+        if (port->audio == NULL && reply.value == BULK_ENDPOINT && bulk_out_idle(port)) {
+            arm_bulk_out(port);
+        }
         break;
     }
     case USB_ACTION_MSC_RESET:

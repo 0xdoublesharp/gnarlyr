@@ -345,6 +345,8 @@ def main(argv=None):
         build_label = package.label(version)
         notes, theme_hashes = check_candidate(version)
         channel = getattr(args, "channel", None) or ("nightly" if build_label else "stable")
+        if package.is_alpha(build_label) and channel == "stable":
+            raise ValueError(f"{version} is an alpha release and cannot use the stable channel")
         deploy_site = getattr(args, "deploy_site", False)
         targets = tuple(dict.fromkeys(getattr(args, "targets", ())))
         if not targets and package.is_alpha(build_label):

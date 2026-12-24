@@ -2693,6 +2693,35 @@ static void ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration(vo
     }
 }
 
+static void wavpack_leading_apev2_truncated_and_zero_frame_blocks(void)
+{
+    for (uint32_t with_footer = 0; with_footer < 2; with_footer++) {
+        uint8_t bytes[512];
+        uint32_t head = build_leading_apev2(bytes, "Title", "Leading WV", with_footer != 0);
+        WavpackBlock block = {.total = 88200, .samples = 44100, .rate_kind = 9};
+        uint32_t wv = build_wavpack_block(bytes + head, block, NULL, 0);
+        TrackTags tags;
+        CHECK(read_wavpack(bytes, head + wv, &tags));
+        CHECK_EQUAL(0, strcmp("Leading WV", tags.text[TAG_TITLE]));
+        CHECK_EQUAL(2000u, tags.duration_ms);
+    }
+    uint8_t truncated[64];
+    WavpackBlock full = {.total = 88200, .samples = 44100, .rate_kind = 9};
+    uint8_t meta[8] = {0};
+    (void)build_wavpack_block(truncated, full, meta, sizeof meta);
+    TrackTags tags;
+    CHECK(!read_wavpack(truncated, 32, &tags));
+    uint8_t prefixed[128];
+    WavpackBlock empty = {.total = 0, .samples = 0, .rate_kind = 9};
+    uint32_t size = build_wavpack_block(prefixed, empty, NULL, 0);
+    WavpackBlock piped = {.total = 0, .samples = 44100, .rate_kind = 9};
+    size += build_wavpack_block(prefixed + size, piped, NULL, 0);
+    WavpackBlock next = {.total = 0, .index = 44100, .samples = 44100, .rate_kind = 9};
+    size += build_wavpack_block(prefixed + size, next, NULL, 0);
+    CHECK(read_wavpack(prefixed, size, &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -2702,6 +2731,7 @@ int main(void)
         TEST_CASE(wavpack_durations_cover_every_listed_and_custom_rate),
         TEST_CASE(wavpack_without_a_total_counts_its_blocks),
         TEST_CASE(wavpack_with_an_id3v2_prefix_keeps_apev2_first),
+        TEST_CASE(wavpack_leading_apev2_truncated_and_zero_frame_blocks),
         TEST_CASE(fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations),
         TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_duration),
         TEST_CASE(oversized_wav_data_chunks_clamp_duration_to_file_size),
