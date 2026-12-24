@@ -3,6 +3,7 @@
 
 #include <stddef.h>
 
+#include "core/calendar.h"
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/permutation.h"
@@ -18,9 +19,11 @@ enum {
     STATUS_WORKING,
     STATUS_READY,
     STATUS_FAILED,
+    STATUS_NO_CLOCK,
     STAGE_NONE,
     STAGE_UPDATE,
     STAGE_RANK,
+    STAGE_RADIO,
     STEPS_PER_UPDATE = 64,
     STEP_BUDGET_MS = 12,
     PUBLISH_STEPS = 256,
@@ -29,15 +32,18 @@ enum {
 
 static SmartListWork *const work = &listening_module_work.as.smart;
 
-static const StringId TITLES[SMART_LIST_KIND_COUNT] = {
+static const StringId TITLES[SMART_LIST_KIND_COUNT + 1] = {
     STR_RECENTLY_ADDED, STR_RECENTLY_PLAYED,     STR_MOST_PLAYED,
-    STR_NEVER_PLAYED,   STR_FORGOTTEN_FAVORITES,
+    STR_NEVER_PLAYED,   STR_FORGOTTEN_FAVORITES, STR_RADIO,
 };
 
 static const StringId EMPTY[SMART_LIST_KIND_COUNT] = {
     STR_SMART_NONE_ADDED, STR_SMART_NONE_PLAYED,    STR_SMART_NONE_LISTENED,
     STR_SMART_ALL_PLAYED, STR_SMART_NONE_FORGOTTEN,
 };
+
+static const StringId STATIONS[RADIO_STATIONS] = {STR_ARTIST, STR_GENRE, STR_FAVORITES,
+                                                  STR_MOST_PLAYED};
 
 static const BrowsePoolConfig *pool_of(const SmartListScreen *screen)
 {
@@ -68,7 +74,10 @@ static void claim_work(SmartListScreen *screen)
 
 static uint16_t shown_count(const SmartListScreen *screen)
 {
-    return screen->status == STATUS_READY ? cache_of(screen)->count : 0;
+    if (screen->status != STATUS_READY) {
+        return 0;
+    }
+    return screen->radio ? RADIO_STATIONS : cache_of(screen)->count;
 }
 
 static uint32_t hidden_stamp(const LibraryHidden *hidden)
@@ -204,6 +213,102 @@ static void begin_update(SmartListScreen *screen)
     work->stage = STAGE_UPDATE;
 }
 
+static void radio_add(RadioStation *station, uint16_t id, uint32_t duration)
+{
+    uint16_t slot = station->songs.count;
+    uint32_t start = slot == 0 ? 0 : station->ends[slot - 1];
+    if (slot < SMART_LIST_CAPACITY && duration > 0 && duration <= UINT32_MAX - start) {
+        station->songs.tracks[slot] = id;
+        station->ends[slot] = start + duration;
+        station->songs.count++;
+    }
+}
+
+static bool favorite_song(const SmartListScreen *screen, const LibraryTrack *track, uint16_t id)
+{
+    RadioScan *radio = &work->phase.ready.radio;
+    const FavoritesStore *store = pool_of(screen)->favorites;
+    if (radio->album != track->album) {
+        radio->album = track->album;
+        radio->favorite = store != NULL && store->favorites.count != 0 &&
+                          favorites_store_contains_album(store, track->album);
+    }
+    const LibraryExtraPlaylist *extra = library_of(screen)->extra;
+    for (uint16_t i = 0; extra != NULL && i < extra->count; i++) {
+        if (extra->tracks[i] == id) {
+            return true;
+        }
+    }
+    return radio->favorite;
+}
+
+static void add_music(const SmartListScreen *screen, uint16_t id, const LibraryTrack *track)
+{
+    RadioScan *radio = &work->phase.ready.radio;
+    RadioStation *stations = radio->stations;
+    if (stations[RADIO_ARTIST].songs.count == 0) {
+        radio->artist = track->artist;
+        radio->genre = track->genre;
+    }
+    if (track->artist == radio->artist) {
+        radio_add(&stations[RADIO_ARTIST], id, track->duration_ms);
+    }
+    if (track->genre == radio->genre) {
+        radio_add(&stations[RADIO_GENRE], id, track->duration_ms);
+    }
+    if (stations[RADIO_FAVORITES].songs.count < SMART_LIST_CAPACITY &&
+        favorite_song(screen, track, id)) {
+        radio_add(&stations[RADIO_FAVORITES], id, track->duration_ms);
+    }
+}
+
+static void step_radio(SmartListScreen *screen)
+{
+    RadioScan *radio = &work->phase.ready.radio;
+    uint32_t pos = radio->next++;
+    const SmartListCache *history = cache_of(screen);
+    if (pos >= radio->total + history->count) {
+        work->stage = STAGE_NONE;
+        screen->status = STATUS_READY;
+        return;
+    }
+    screen->percent = (uint8_t)(pos * 100 / (radio->total + history->count));
+    bool played = pos >= radio->total;
+    uint16_t id = played ? history->tracks[pos - radio->total]
+                         : (uint16_t)((radio->seed + pos) % radio->total);
+    const Library *library = library_of(screen);
+    LibraryTrack track;
+    if (library_hidden(library, id) || !library_read_track(library, id, &track) ||
+        !track.duration_ms) {
+        return;
+    }
+    if (played) {
+        radio_add(&radio->stations[RADIO_HISTORY], id, track.duration_ms);
+    } else {
+        add_music(screen, id, &track);
+    }
+}
+
+static void prepare_rows(SmartListScreen *screen)
+{
+    screen->status = STATUS_READY;
+    if (!screen->radio) {
+        return;
+    }
+    HalWallTime time = hal_clock_wall();
+    if (time.source == HAL_WALL_UNKNOWN) {
+        screen->status = STATUS_NO_CLOCK;
+        return;
+    }
+    uint32_t day = (time.utc_s + (uint32_t)(time.offset_minutes * 60)) / CALENDAR_DAY_SECONDS;
+    uint32_t count = library_music_count(library_of(screen), LIBRARY_TRACKS);
+    work->phase.ready.radio = (RadioScan){
+        .seed = count ? day * 2654435761u % count : 0, .total = count, .album = LIBRARY_NONE};
+    screen->status = STATUS_WORKING;
+    work->stage = STAGE_RADIO;
+    screen->checking = false;
+}
+
 static void start_work(SmartListScreen *screen)
 {
     claim_work(screen);
@@ -215,7 +320,7 @@ static void start_work(SmartListScreen *screen)
         begin_update(screen);
     } else if (cache_of(screen)->valid &&
                same_stamp(cache_of(screen)->stamp, current_stamp(screen))) {
-        screen->status = STATUS_READY;
+        prepare_rows(screen);
     } else {
         begin_rank(screen);
     }
@@ -233,8 +338,11 @@ static void keep_result(SmartListScreen *screen)
     cache->valid = true;
     work->stage = STAGE_NONE;
     work->rows_ready = false;
-    screen->status = STATUS_READY;
     int last = list->count > 0 ? list->count - 1 : 0;
+    prepare_rows(screen);
+    if (screen->radio) {
+        last = RADIO_STATIONS - 1;
+    }
     list_view_select(&screen->list, screen->list.selected < last ? screen->list.selected : last,
                      screen->now_ms);
 }
@@ -271,6 +379,8 @@ static void run(SmartListScreen *screen)
          step++) {
         if (work->stage == STAGE_UPDATE) {
             step_update(screen);
+        } else if (work->stage == STAGE_RADIO) {
+            step_radio(screen);
         } else {
             step_rank(screen);
         }
@@ -294,6 +404,39 @@ static void describe(const SmartListScreen *screen, uint16_t track, char *label,
     }
 }
 
+static bool tune_station(RadioStation *station, uint32_t second)
+{
+    uint32_t cycle = station->ends[station->songs.count - 1];
+    uint32_t at = (uint32_t)((uint64_t)second * 1000 % cycle);
+    uint16_t index = 0;
+    while (at >= station->ends[index]) {
+        index++;
+    }
+    station->offset = at - (index == 0 ? 0 : station->ends[index - 1]);
+    bool changed = !work->rows_ready || station->position != index;
+    station->position = index;
+    return changed;
+}
+
+static void radio_preview(const SmartListScreen *screen)
+{
+    RadioScan *radio = &work->phase.ready.radio;
+    uint32_t second = hal_clock_wall().utc_s;
+    if (work->rows_ready && radio->second == second) {
+        return;
+    }
+    radio->second = second;
+    work->first = 0;
+    for (int row = 0; row < RADIO_STATIONS; row++) {
+        RadioStation *station = &radio->stations[row];
+        if (station->songs.count && tune_station(station, second)) {
+            describe(screen, station->songs.tracks[station->position],
+                     work->phase.ready.rows.labels[row], work->phase.ready.rows.details[row]);
+        }
+    }
+    work->rows_ready = true;
+}
+
 static void refresh_rows(SmartListScreen *screen)
 {
     if (screen->status != STATUS_READY) {
@@ -301,6 +444,10 @@ static void refresh_rows(SmartListScreen *screen)
     }
     if (!owns_work(screen)) {
         claim_work(screen);
+    }
+    if (screen->radio) {
+        radio_preview(screen);
+        return;
     }
     if (work->rows_ready && work->first == screen->list.top) {
         return;
@@ -334,12 +481,20 @@ static int row_count(const void *context)
 static const char *row_label(const void *context, int index)
 {
     int row = cached_row(context, index);
+    if (((const SmartListScreen *)context)->radio) {
+        return i18n_text(STATIONS[index]);
+    }
     return row >= 0 ? work->phase.ready.rows.labels[row] : "";
 }
 
 static const char *row_detail(const void *context, int index)
 {
     int row = cached_row(context, index);
+    if (((const SmartListScreen *)context)->radio && row >= 0) {
+        return work->phase.ready.radio.stations[row].songs.count == 0
+                   ? i18n_text(STR_NOTHING_HERE)
+                   : work->phase.ready.rows.labels[row];
+    }
     return row >= 0 && work->phase.ready.rows.details[row][0] != '\0'
                ? work->phase.ready.rows.details[row]
                : NULL;
@@ -396,7 +551,9 @@ static PlayOrder play_order(const SmartListScreen *screen, uint16_t chosen)
 
 static bool publish(SmartListScreen *screen, uint16_t position)
 {
-    PlayOrder order = play_order(screen, position);
+    RadioStation *radio = screen->radio ? &work->phase.ready.radio.stations[position] : NULL;
+    PlayOrder order = radio ? (PlayOrder){.cache = &radio->songs} : play_order(screen, position);
+    position = radio ? radio->position : position;
     OrderPublish *job = &work->phase.ready.publish;
     TrackOrderSource source = {read_tracks, &order, order.cache->count};
     StoreResult result = STORE_FAILED;
@@ -404,6 +561,7 @@ static bool publish(SmartListScreen *screen, uint16_t position)
         claim_work(screen);
     }
     if (order_publish_begin(job, pool_of(screen)->player, source, order.mixed ? 0 : position)) {
+        job->position_ms = radio ? radio->offset : 0;
         result = STORE_WORKING;
         for (int step = 0; step < PUBLISH_STEPS && result == STORE_WORKING; step++) {
             result = order_publish_step(job);
@@ -417,8 +575,14 @@ static ScreenAction play_from(void *context, int index)
 {
     SmartListScreen *screen = context;
     const BrowsePoolConfig *pool = pool_of(screen);
-    uint16_t track = cache_of(screen)->tracks[index];
-    if (is_loaded(screen, track) || publish(screen, (uint16_t)index)) {
+    if (screen->radio) {
+        if (!owns_work(screen) || work->phase.ready.radio.stations[index].songs.count == 0) {
+            return screen_action_none();
+        }
+        radio_preview(screen);
+    }
+    if ((!screen->radio && is_loaded(screen, cache_of(screen)->tracks[index])) ||
+        publish(screen, (uint16_t)index)) {
         return screen_action_push(pool->now_playing);
     }
     if (pool->toast != NULL) {
@@ -457,7 +621,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     if (navigation.intent == NAVIGATION_BACK || navigation.intent == NAVIGATION_HOME) {
         abandon(screen);
     }
-    ListSelection selection = {.select = play_from, .hold = song_actions, .context = screen};
+    ListSelection selection = {
+        .select = play_from, .hold = screen->radio ? play_from : song_actions, .context = screen};
     return list_navigation_handle(&screen->list, event, now_ms, selection);
 }
 
@@ -465,7 +630,7 @@ static void update(void *context, uint32_t now_ms)
 {
     SmartListScreen *screen = context;
     screen->now_ms = now_ms;
-    if (screen->status == STATUS_WORKING && !owns_work(screen)) {
+    if ((screen->status == STATUS_WORKING || screen->radio) && !owns_work(screen)) {
         start_work(screen);
     }
     if (screen->status == STATUS_WORKING) {
@@ -481,9 +646,10 @@ static void draw_message(const SmartListScreen *screen, Canvas *canvas, Rect con
     StringBuilder builder = string_builder_make(progress, sizeof progress);
     i18n_format_counts(&builder, screen->checking ? STR_SMART_CHECKING : STR_SMART_FINDING,
                        screen->percent, 0);
-    const char *text = screen->status == STATUS_FAILED  ? i18n_text(STR_HISTORY_UNAVAILABLE)
-                       : screen->status == STATUS_READY ? i18n_text(EMPTY[screen->kind])
-                                                        : progress;
+    const char *text = screen->status == STATUS_NO_CLOCK ? i18n_text(STR_TIME_UNKNOWN_HINT)
+                       : screen->status == STATUS_FAILED ? i18n_text(STR_HISTORY_UNAVAILABLE)
+                       : screen->status == STATUS_READY  ? i18n_text(EMPTY[screen->kind])
+                                                         : progress;
     message_draw(canvas, theme, content, text);
 }
 
@@ -523,7 +689,8 @@ static ScreenAction open_kind(void *context)
     SmartListEntry *entry = context;
     SmartListScreen *screen = entry->screen;
     abandon(screen);
-    screen->kind = entry->kind;
+    screen->radio = entry->kind == SMART_LIST_KIND_COUNT;
+    screen->kind = screen->radio ? SMART_LIST_MOST_PLAYED : entry->kind;
     screen->status = STATUS_WORKING;
     screen->screen.title = i18n_text(TITLES[entry->kind]);
     list_view_init(&screen->list, &screen->model, pool_of(screen)->theme, screen->menu.now_ms);
@@ -532,7 +699,7 @@ static ScreenAction open_kind(void *context)
 
 static void build_menu(SmartListScreen *screen)
 {
-    for (int kind = 0; kind < SMART_LIST_KIND_COUNT; kind++) {
+    for (int kind = 0; kind <= SMART_LIST_KIND_COUNT; kind++) {
         screen->entries[kind] = (SmartListEntry){screen, (SmartListKind)kind};
         screen->items[kind] = (MenuItem){.label = i18n_text(TITLES[kind]),
                                          .select = open_kind,
@@ -541,7 +708,7 @@ static void build_menu(SmartListScreen *screen)
     }
     menu_screen_init(&screen->menu, (MenuConfig){.title = i18n_text(STR_SMART_LISTS),
                                                  .items = screen->items,
-                                                 .item_count = SMART_LIST_KIND_COUNT,
+                                                 .item_count = SMART_LIST_KIND_COUNT + 1,
                                                  .theme = pool_of(screen)->theme});
 }
 

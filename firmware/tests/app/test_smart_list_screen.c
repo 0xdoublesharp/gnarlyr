@@ -446,6 +446,91 @@ static void without_the_track_keys_file_the_history_is_unavailable(void)
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
+static void radio_requires_a_clock_and_skips_empty_stations(void)
+{
+    start();
+    CHECK(strcmp(smart.items[SMART_LIST_KIND_COUNT].label, i18n_text(STR_RADIO)) == 0);
+    show(SMART_LIST_KIND_COUNT);
+    CHECK_EQUAL(0, rows());
+    draw();
+    CHECK(saw(i18n_text(STR_TIME_UNKNOWN_HINT)));
+    fake_hal_set_wall(1800000015, -480);
+    show(SMART_LIST_KIND_COUNT);
+    CHECK_EQUAL(RADIO_STATIONS, rows());
+    list_view_select(&smart.list, RADIO_HISTORY, clock_ms);
+    CHECK(strcmp(smart.model.detail(&smart, RADIO_HISTORY), i18n_text(STR_NOTHING_HERE)) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(0, fake_hal_audio_play_count());
+}
+
+static void check_station(int station, uint16_t id)
+{
+    char title[128];
+    char artist[128];
+    title_of(id, title, artist);
+    CHECK(strcmp(title, smart.model.detail(&smart, station)) == 0);
+}
+
+static void radio_previews_tracks_and_retunes_the_same_song(void)
+{
+    start();
+    add_play(0);
+    extra = (LibraryExtraPlaylist){.count = 1, .tracks = {1}};
+    fixture.library.extra = &extra;
+    fake_hal_set_wall(1800000015, -480);
+    show(SMART_LIST_KIND_COUNT);
+    check_station(RADIO_FAVORITES, 1);
+    check_station(RADIO_HISTORY, 0);
+    list_view_select(&smart.list, RADIO_HISTORY, clock_ms);
+    CHECK(key(KEY_PLAY, KEY_GESTURE_PRESS).target == &now_playing);
+    CHECK_EQUAL(0, player_status(&player).track);
+    CHECK_EQUAL(15000, fake_hal_audio_play_start());
+    fake_hal_set_wall(1800000032, -480);
+    CHECK(key(KEY_PLAY, KEY_GESTURE_PRESS).target == &now_playing);
+    CHECK_EQUAL(32000, fake_hal_audio_play_start());
+}
+
+static void radio_previews_the_next_song_at_a_boundary(void)
+{
+    start();
+    add_play(0);
+    add_play(1);
+    add_play(0);
+    fake_hal_set_wall(1800000059, 0);
+    show(SMART_LIST_KIND_COUNT);
+    check_station(RADIO_HISTORY, 0);
+    fake_hal_set_wall(1800000060, 0);
+    tick();
+    check_station(RADIO_HISTORY, 1);
+    list_view_select(&smart.list, RADIO_HISTORY, clock_ms);
+    CHECK(key(KEY_PLAY, KEY_GESTURE_PRESS).target == &now_playing);
+    CHECK_EQUAL(1, player_status(&player).track);
+    CHECK_EQUAL(0, fake_hal_audio_play_start());
+    CHECK_EQUAL(2, player.storage.order.count);
+}
+
+static void radio_uses_a_daily_pick_and_excludes_hidden_music(void)
+{
+    start();
+    favorites_store_toggle_album(&favorites, 0);
+    LibraryHidden hidden = {.count = 1, .tracks = {1}};
+    fixture.library.hidden = &hidden;
+    fake_hal_set_wall(1800000015, -480);
+    show(SMART_LIST_KIND_COUNT);
+    RadioScan *radio = &listening_module_work.as.smart.phase.ready.radio;
+    uint32_t seed = radio->seed;
+    CHECK(radio->stations[RADIO_ARTIST].songs.count > 0);
+    CHECK(radio->stations[RADIO_GENRE].songs.count > 0);
+    CHECK_EQUAL(1, radio->stations[RADIO_FAVORITES].songs.count);
+    check_station(RADIO_FAVORITES, 0);
+    show(SMART_LIST_KIND_COUNT);
+    CHECK_EQUAL(seed, radio->seed);
+    fake_hal_set_wall(1800000015 + 86400, -480);
+    show(SMART_LIST_KIND_COUNT);
+    CHECK(seed != radio->seed);
+    fixture.library.hidden = NULL;
+}
+
 static void the_menu_names_every_list(void)
 {
     static const StringId NAMES[SMART_LIST_KIND_COUNT] = {STR_RECENTLY_ADDED, STR_RECENTLY_PLAYED,
@@ -547,6 +632,10 @@ int main(void)
         TEST_CASE(leaving_while_working_stops_the_job_and_a_later_open_starts_again),
         TEST_CASE(without_the_track_keys_file_the_history_is_unavailable),
         TEST_CASE(the_menu_names_every_list),
+        TEST_CASE(radio_requires_a_clock_and_skips_empty_stations),
+        TEST_CASE(radio_previews_tracks_and_retunes_the_same_song),
+        TEST_CASE(radio_previews_the_next_song_at_a_boundary),
+        TEST_CASE(radio_uses_a_daily_pick_and_excludes_hidden_music),
         TEST_CASE(lists_render_at_every_size_and_orientation),
         TEST_CASE(missing_dependencies_and_stale_rows_fail_closed),
     };

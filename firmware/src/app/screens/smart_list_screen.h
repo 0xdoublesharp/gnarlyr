@@ -42,8 +42,8 @@ typedef struct SmartListScreen {
     Screen screen;
     SmartListScreenConfig config;
     MenuScreen menu;
-    MenuItem items[SMART_LIST_KIND_COUNT];
-    SmartListEntry entries[SMART_LIST_KIND_COUNT];
+    MenuItem items[SMART_LIST_KIND_COUNT + 1];
+    SmartListEntry entries[SMART_LIST_KIND_COUNT + 1];
     ListModel model;
     ListView list;
     SmartListCache caches[SMART_LIST_KIND_COUNT];
@@ -52,6 +52,7 @@ typedef struct SmartListScreen {
     uint8_t status;
     uint8_t percent;
     bool checking;
+    bool radio;
 } SmartListScreen;
 
 Screen *smart_list_screen_init(SmartListScreen *screen, SmartListScreenConfig config);
