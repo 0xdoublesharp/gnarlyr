@@ -440,10 +440,10 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
         width = model->detail_max_width;
     }
     if (narrow || model->detail_max_width == 0) {
-        int label_width =
-            text_width(view->theme->fonts.title, model->label(model->context, row->index));
-        int room = row->text.width - label_width - view->theme->metrics.detail_gap;
-        if (narrow && view->compact_portrait && width > room) {
+        int label = text_width(view->theme->fonts.title, model->label(model->context, row->index));
+        int room = row->text.width - label - view->theme->metrics.detail_gap;
+        if (narrow && view->compact_portrait && width > room &&
+            (!model->small_detail || model->opens(model->context, row->index))) {
             return;
         }
         int smallest = row->text.width * NARROW_DETAIL_SHARE / PERCENT;

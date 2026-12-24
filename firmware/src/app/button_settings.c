@@ -94,7 +94,14 @@ static void long_choose(void *context, int action)
 
 #endif
 
+static ScreenAction open_choice(ButtonSettings *buttons, ChoiceConfig choice)
+{
+    choice.theme = buttons->config.theme;
+    return screen_action_push(choice_screen_init(&buttons->choice, choice));
+}
+
 #if !BOARD_INPUT_HAS_WHEEL
+static const StringId HOLD_BACK_SCREENS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
 static const StringId SHOWN_LONG_ACTIONS[] = {
     STR_BUTTON_SCREEN_ACTION, STR_QUICK_SETTINGS, STR_UP_NEXT,
     STR_ADD_TO_TAPE,          STR_SHUFFLE,        STR_SLEEP_TIMER};
@@ -118,15 +125,41 @@ static const char *long_value(const void *context)
 
 static ScreenAction long_open(void *context)
 {
-    ButtonSettings *buttons = context;
-    ChoiceConfig choice = {.title = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
-                           .option_ids = SHOWN_LONG_ACTIONS,
-                           .option_count = 6,
-                           .current = long_current,
-                           .choose = long_choose,
-                           .context = buttons,
-                           .theme = buttons->config.theme};
-    return screen_action_push(choice_screen_init(&buttons->choice, choice));
+    return open_choice(context, (ChoiceConfig){.title = i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE),
+                                               .option_ids = SHOWN_LONG_ACTIONS,
+                                               .option_count = 6,
+                                               .current = long_current,
+                                               .choose = long_choose,
+                                               .context = context});
+}
+
+static int hold_back_current(const void *context)
+{
+    const ButtonSettings *buttons = context;
+    return buttons->config.settings->hold_back_opens_start;
+}
+
+static const char *hold_back_value(const void *context)
+{
+    return i18n_text(HOLD_BACK_SCREENS[hold_back_current(context)]);
+}
+
+static void hold_back_choose(void *context, int screen)
+{
+    const ButtonSettings *buttons = context;
+    Settings next = *buttons->config.settings;
+    next.hold_back_opens_start = screen == 1;
+    publish(buttons, &next, false);
+}
+
+static ScreenAction hold_back_open(void *context)
+{
+    return open_choice(context, (ChoiceConfig){.title = i18n_text(STR_CHIP_HOLD_BACK),
+                                               .option_ids = HOLD_BACK_SCREENS,
+                                               .option_count = 2,
+                                               .current = hold_back_current,
+                                               .choose = hold_back_choose,
+                                               .context = context});
 }
 #endif
 
@@ -209,14 +242,12 @@ static ScreenAction open(void *context)
         return long_open(buttons);
     }
 #endif
-    ChoiceConfig choice = {.title = i18n_text(ROWS[index].label),
-                           .option_ids = action_labels(index),
-                           .option_count = action_count(index),
-                           .current = current,
-                           .choose = choose,
-                           .context = context,
-                           .theme = buttons->config.theme};
-    return screen_action_push(choice_screen_init(&buttons->choice, choice));
+    return open_choice(buttons, (ChoiceConfig){.title = i18n_text(ROWS[index].label),
+                                               .option_ids = action_labels(index),
+                                               .option_count = action_count(index),
+                                               .current = current,
+                                               .choose = choose,
+                                               .context = context});
 }
 
 static bool shown_on(const Settings *settings, int row)
@@ -241,11 +272,6 @@ static const char *switch_value(const void *context)
 {
     const Settings *settings = owner_of(context)->config.settings;
     int row = row_of(context);
-#if !BOARD_INPUT_HAS_WHEEL
-    if (row == BUTTON_ROW_HOLD_BACK) {
-        return i18n_text(settings->hold_back_opens_start ? STR_START_SCREEN : STR_START_MAIN_MENU);
-    }
-#endif
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
     if (row == BUTTON_ROW_HEADSET_HOLD) {
         return i18n_text(settings->headset_hold_volume ? STR_BUTTON_REPEAT_VOLUME
@@ -263,8 +289,6 @@ static ScreenAction flip(void *context)
     next.slow_wheel ^= row == BUTTON_ROW_LONG;
     next.hide_wheel_feedback ^= row == BUTTON_ROW_FEEDBACK;
     next.hide_back_hint ^= row == BUTTON_ROW_BACK_HINT;
-#else
-    next.hold_back_opens_start ^= row == BUTTON_ROW_HOLD_BACK;
 #endif
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
     next.headset_hold_volume ^= row == BUTTON_ROW_HEADSET_HOLD;
@@ -342,7 +366,12 @@ static void bind_shared_rows(ButtonSettings *buttons)
                                         .value = long_value,
                                         .opens = true,
                                         .icon = ICON_KEY_MENU};
-    switch_row(buttons, &items[BUTTON_ROW_HOLD_BACK], STR_CHIP_HOLD_BACK, ICON_START);
+    items[BUTTON_ROW_HOLD_BACK] = (MenuItem){.label = i18n_text(STR_CHIP_HOLD_BACK),
+                                             .select = hold_back_open,
+                                             .context = buttons,
+                                             .value = hold_back_value,
+                                             .opens = true,
+                                             .icon = ICON_START};
 #endif
     switch_row(buttons, &items[BUTTON_ROW_HINTS], STR_BUTTON_HINTS, ICON_INFO);
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
