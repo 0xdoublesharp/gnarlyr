@@ -175,22 +175,17 @@ void wheel_control_header(StatusBarState *bar)
     const Settings *settings = &app_settings.settings;
     bool below_home = screen_stack_depth(&app.stack) > 1 && screen->keys != SCREEN_KEYS_TEST;
     app.theme.back_selected = below_home && (app_input_state.back_side != 0 || screen->center_back);
-    if (!below_home) {
+    if (!below_home || (screen == &app_screens.now_playing.screen && !screen->center_back)) {
         return;
     }
-    bool playing = screen == &app_screens.now_playing.screen && !screen->center_back;
-    bool remapped =
-        playing && settings->button_actions[PLAYBACK_PLAY_HOLD] != BUTTON_ACTION_DEFAULT;
     bar->back = "";
     bar->back_width = (int16_t)(WHEEL_HEADER_ARROW_END - theme->metrics.padding);
     uint8_t twice = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER];
-    bool tapped = twice != BUTTON_ACTION_NONE && !app.theme.back_selected && !screen->typing &&
-                  (!playing || twice == BUTTON_ACTION_DEFAULT);
-    if (settings->button_hints && !settings->hide_back_hint && !screen->short_back &&
-        (tapped || !remapped)) {
-        bar->back = i18n_text(tapped                         ? STR_CHIP_BACK_TWICE
-                              : screen->hold_back || playing ? STR_CHIP_HOLD_CENTER
-                                                             : STR_CHIP_BACK);
+    bool tapped = twice != BUTTON_ACTION_NONE && !app.theme.back_selected && !screen->typing;
+    if (settings->button_hints && !settings->hide_back_hint && !screen->short_back) {
+        bar->back = i18n_text(tapped              ? STR_CHIP_BACK_TWICE
+                              : screen->hold_back ? STR_CHIP_HOLD_CENTER
+                                                  : STR_CHIP_BACK);
         bar->back_width = (int16_t)(WHEEL_HEADER_TEXT_X - theme->metrics.padding +
                                     text_width(theme->fonts.small, bar->back));
     }

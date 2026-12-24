@@ -935,6 +935,15 @@ static void a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom(
     CHECK(app_theme()->back_selected);
 }
 
+static void now_playing_shows_logo_instead_of_inaccessible_back_icon(void)
+{
+    open_albums();
+    CHECK(app_render_state.status_bar.back != NULL);
+    play_a_song();
+    CHECK(app_render_state.status_bar.back == NULL);
+    CHECK(!app_theme()->back_selected);
+}
+
 static void a_multi_detent_turn_scrubs_now_playing_by_all_steps(void)
 {
     play_a_song();
@@ -979,6 +988,7 @@ int main(void)
         TEST_CASE(every_music_screen_can_be_left_with_the_wheel_and_center),
         TEST_CASE(every_settings_screen_can_be_left_with_the_wheel_and_center),
         TEST_CASE(now_playing_is_left_from_its_hold_center_menu),
+        TEST_CASE(now_playing_shows_logo_instead_of_inaccessible_back_icon),
         TEST_CASE(full_screen_styles_show_back_after_a_key_and_hide_it_again),
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
         TEST_CASE(a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom),
