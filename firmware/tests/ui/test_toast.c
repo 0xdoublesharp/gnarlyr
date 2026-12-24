@@ -60,6 +60,29 @@ static void a_toast_too_long_for_one_line_wraps_and_grows_by_a_line(void)
     CHECK(ui_test_area_has_color(&canvas, lower, TEST_THEME.colors.header_text));
 }
 
+static int drawn_text_rows(const Theme *theme, const char *text)
+{
+    Toast toast = {0};
+    toast_show(&toast, text, NOW_MS);
+    Canvas canvas = ui_test_canvas();
+    toast_draw(&toast, &canvas, theme);
+    Rect row = toast_area(&toast, theme);
+    int bottom = row.y + row.height;
+    int rows = 0;
+    for (row.height = 1; row.y < bottom; row.y++) {
+        rows += ui_test_area_has_color(&canvas, row, theme->colors.header_text);
+    }
+    return rows;
+}
+
+static void both_lines_are_drawn_when_a_row_is_no_taller_than_a_line(void)
+{
+    Theme theme = TEST_THEME;
+    theme.metrics.row_height = font_line_height(theme.fonts.small);
+    CHECK_EQUAL(2 * drawn_text_rows(&TEST_THEME, "AB"),
+                drawn_text_rows(&theme, "AB AB AB AB AB AB AB AB"));
+}
+
 static void a_toast_never_grows_past_three_lines(void)
 {
     Toast toast = {0};
@@ -108,6 +131,7 @@ int main(void)
         TEST_CASE(a_toast_is_one_row_tall),
         TEST_CASE(a_hidden_toast_paints_nothing),
         TEST_CASE(a_toast_too_long_for_one_line_wraps_and_grows_by_a_line),
+        TEST_CASE(both_lines_are_drawn_when_a_row_is_no_taller_than_a_line),
         TEST_CASE(a_toast_never_grows_past_three_lines),
         TEST_CASE(a_toast_is_clipped_to_an_extremely_short_screen),
         TEST_CASE(a_toast_wider_than_the_screen_stays_on_screen),

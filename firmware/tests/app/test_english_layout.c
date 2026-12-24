@@ -167,7 +167,7 @@ static const StringId TOASTS[] = {
     STR_FILE_DELETED,        STR_DELETE_FILE_FAILED,
     STR_DELETE_PART_REFUSED, STR_RESCAN_FIRST,
     STR_SHOW_FAILED,         STR_TAPE_QUEUE_LOCKED,
-    STR_DISC_QUEUE_LOCKED,
+    STR_DISC_QUEUE_LOCKED,   STR_BOOK_NOT_SAVED,
 };
 
 static const Pattern TOAST_PATTERNS[] = {
@@ -339,8 +339,14 @@ static void every_month_title_and_clock_hint_fits_at_every_size_and_orientation(
 static bool toast_fits(const Theme *theme, const char *text)
 {
     int room = theme->metrics.screen_width - 2 * theme->metrics.padding;
-    return text_width(theme->fonts.body, text) <= room ||
-           wraps_whole(theme->fonts.small, text, room, TOAST_MAX_LINES);
+    if (text_width(theme->fonts.body, text) <= room) {
+        return true;
+    }
+    Toast toast;
+    toast_show(&toast, text, 0);
+    int lines = label_wrap_count(theme->fonts.small, text, room);
+    return wraps_whole(theme->fonts.small, text, room, TOAST_MAX_LINES) &&
+           lines * font_line_height(theme->fonts.small) <= toast_area(&toast, theme).height;
 }
 
 static void every_toast_is_shown_whole_at_every_size_and_orientation(void)

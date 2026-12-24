@@ -65,8 +65,8 @@ void toast_draw(const Toast *toast, Canvas *canvas, const Theme *theme)
     Rect area = toast_area(toast, theme);
     Rect inner = {area.x + BORDER, area.y + BORDER, area.width - 2 * BORDER,
                   area.height - 2 * BORDER};
-    Rect text = {area.x + theme->metrics.padding, inner.y, area.width - 2 * theme->metrics.padding,
-                 inner.height};
+    Rect text = {area.x + theme->metrics.padding, area.y, area.width - 2 * theme->metrics.padding,
+                 area.height};
     TextStyle style = {.font = toast_font(toast, theme), .color = theme->colors.header_text};
     canvas_fill_rect(canvas, area, theme->colors.divider);
     canvas_fill_rect(canvas, inner, theme->colors.header_background);
