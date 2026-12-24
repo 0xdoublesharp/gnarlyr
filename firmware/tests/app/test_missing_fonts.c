@@ -715,13 +715,64 @@ static void stopping_mid_pass_writes_no_report_and_reports_stopped(void)
     add_library(names, 2);
     int calls = 0;
     bool stopped = false;
-    uint32_t found = missing_fonts_record_stoppable(work, sizeof work, theme.fonts.body, NULL,
-                                                    stop_after_one_check, &calls, &stopped);
+    MissingFontsOptions options = {
+        .stop = stop_after_one_check,
+        .stop_context = &calls,
+        .include_embedded = true,
+    };
+    uint32_t found =
+        missing_fonts_record_with(work, sizeof work, theme.fonts.body, NULL, &options, &stopped);
     CHECK(stopped);
     CHECK_EQUAL(0u, found);
     uint32_t size = 0;
     CHECK(fake_hal_file_bytes(MISSING_FONTS_PATH, &size) == NULL);
     CHECK(fake_hal_file_bytes(MISSING_FONTS_COUNT_PATH, &size) == NULL);
+}
+
+typedef struct ProgressLog {
+    uint32_t calls;
+    uint32_t first_done;
+    uint32_t last_done;
+    uint32_t total;
+} ProgressLog;
+
+static void record_progress(void *context, uint32_t done, uint32_t total)
+{
+    ProgressLog *log = context;
+    if (log->calls == 0) {
+        log->first_done = done;
+    }
+    log->calls++;
+    log->last_done = done;
+    log->total = total;
+}
+
+static void skipping_embedded_lyrics_avoids_audio_opens_and_reports_progress(void)
+{
+    static const char *const names[] = {"Abba"};
+    static const uint8_t mp3[] = "ID3\3\0\0\0\0\0\31"
+                                 "USLT\0\0\0\17\0\0\3eng\0[00:01]一";
+    start();
+    add_library_with_path(names, 1, "Music/Abba/01.mp3", "Abba");
+    fake_hal_add_file("/Music/Abba/01.mp3", mp3, sizeof mp3 - 1);
+    ProgressLog log = {0};
+    MissingFontsOptions fast = {
+        .progress = record_progress,
+        .progress_context = &log,
+        .include_embedded = false,
+    };
+    CHECK_EQUAL(0u,
+                missing_fonts_record_with(work, sizeof work, theme.fonts.body, NULL, &fast, NULL));
+    CHECK_EQUAL(2u, log.calls);
+    CHECK_EQUAL(0u, log.first_done);
+    CHECK_EQUAL(1u, log.last_done);
+    CHECK_EQUAL(1u, log.total);
+    static const uint8_t sidecar[] = "[00:01]가";
+    fake_hal_add_file(LYRIC_PATH, sidecar, sizeof sidecar - 1);
+    CHECK_EQUAL(1u,
+                missing_fonts_record_with(work, sizeof work, theme.fonts.body, NULL, &fast, NULL));
+    const uint8_t *text = recorded_text();
+    CHECK(text != NULL && memcmp(text, "\0가\0", 5) == 0);
 }
 
 static void emoji_and_mathematical_letters_are_recorded_as_themselves(void)
@@ -762,6 +813,7 @@ int main(void)
         TEST_CASE(about_draws_at_every_size_and_orientation),
         TEST_CASE(invisible_joiners_and_variation_selectors_are_ignored),
         TEST_CASE(stopping_mid_pass_writes_no_report_and_reports_stopped),
+        TEST_CASE(skipping_embedded_lyrics_avoids_audio_opens_and_reports_progress),
         TEST_CASE(emoji_and_mathematical_letters_are_recorded_as_themselves),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

@@ -276,6 +276,20 @@ static void report_phase(void *context, uint32_t phase, uint32_t percent)
     rescan->progress.phase(phase, percent);
 }
 
+static void report_font_progress(void *context, uint32_t done, uint32_t total)
+{
+    RescanFiles *rescan = context;
+    hal_system_keep_alive();
+    if (rescan->progress.phase == NULL || total == 0) {
+        return;
+    }
+    uint32_t percent = done == 0 ? 0u : done * 99u / total;
+    if (done > 0 && percent == 0) {
+        percent = 1u;
+    }
+    rescan->progress.phase(3u, percent);
+}
+
 static bool cable_at_start;
 
 static bool covers_interrupted(void *context)
@@ -365,7 +379,9 @@ static void run_passes(const ScanJob *job, RescanOutcome *outcome)
     uint32_t since = hal_clock_microseconds();
     outcome->result = job->memory != NULL ? library_scan(job, &outcome->stats) : SCAN_NO_SCRATCH;
     spend(TIME_TOTAL, since);
-    guard.covers_pending = outcome->result == SCAN_OK ? 1 : guard.covers_pending;
+    guard.covers_pending = outcome->result == SCAN_OK
+                               ? (uint8_t)(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS)
+                               : guard.covers_pending;
     (void)hal_file_write(RESCAN_TIMES_PATH, spent, sizeof spent);
 }
 
@@ -448,8 +464,13 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {
         hidden_scan_forget_runtime();
-        outcome.missing_names =
-            missing_fonts_record(memory, size, app_theme()->fonts.body, &job.files);
+        MissingFontsOptions options = {
+            .progress = report_font_progress,
+            .progress_context = &rescan_files,
+            .include_embedded = false,
+        };
+        outcome.missing_names = missing_fonts_record_with(memory, size, app_theme()->fonts.body,
+                                                          &job.files, &options, NULL);
     }
     end_guard(outcome.result == SCAN_WRITE_FAILED || outcome.result == SCAN_READ_FAILED);
     hal_file_close(&rescan_files.scratch);
@@ -494,25 +515,38 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     };
     job.size = size;
     pass = 1;
+    bool need_covers = (guard.covers_pending & SCAN_GUARD_COVERS_PENDING) != 0 ||
+                       guard.covers_pending == 0 || progress != NULL;
     bool refresh_fonts = (guard.covers_pending & SCAN_GUARD_REFRESH_FONTS) != 0;
-    bool fonts_stopped = false;
     if (job.memory != NULL) {
         if (!scan_guard_covers_allowed(&guard)) {
             outcome.cover_result = SCAN_NO_ROOM;
+            need_covers = false;
             refresh_fonts = false;
         } else {
-            if (refresh_fonts) {
-                outcome.missing_names = missing_fonts_record_stoppable(
-                    job.memory, job.size, app_theme()->fonts.body, &job.files, covers_interrupted,
-                    NULL, &fonts_stopped);
-                refresh_fonts = fonts_stopped;
+            outcome.cover_result = need_covers ? build_covers(&job, &outcome.covers) : SCAN_OK;
+            if (outcome.cover_result != SCAN_STOPPED) {
+                need_covers = false;
+                if (refresh_fonts) {
+                    bool fonts_stopped = false;
+                    MissingFontsOptions options = {
+                        .stop = covers_interrupted,
+                        .include_embedded = true,
+                    };
+                    outcome.missing_names =
+                        missing_fonts_record_with(job.memory, job.size, app_theme()->fonts.body,
+                                                  &job.files, &options, &fonts_stopped);
+                    refresh_fonts = fonts_stopped;
+                    if (fonts_stopped) {
+                        outcome.cover_result = SCAN_STOPPED;
+                    }
+                }
             }
-            outcome.cover_result =
-                fonts_stopped ? SCAN_STOPPED : build_covers(&job, &outcome.covers);
         }
     }
     guard.covers_pending = outcome.cover_result == SCAN_STOPPED
-                               ? (uint8_t)(1u | (refresh_fonts ? SCAN_GUARD_REFRESH_FONTS : 0u))
+                               ? (uint8_t)((need_covers ? SCAN_GUARD_COVERS_PENDING : 0u) |
+                                           (refresh_fonts ? SCAN_GUARD_REFRESH_FONTS : 0u))
                                : 0;
     end_guard(false);
     note_firmware();

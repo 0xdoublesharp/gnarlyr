@@ -15,11 +15,20 @@ extern const char MISSING_FONTS_PATH[];
 extern const char MISSING_FONTS_COUNT_PATH[];
 
 typedef bool (*MissingFontsStop)(void *context);
+typedef void (*MissingFontsProgress)(void *context, uint32_t done, uint32_t total);
+
+typedef struct MissingFontsOptions {
+    MissingFontsStop stop;
+    void *stop_context;
+    MissingFontsProgress progress;
+    void *progress_context;
+    bool include_embedded;
+} MissingFontsOptions;
 
 bool missing_fonts_undrawable(const Font *font, uint32_t codepoint);
-uint32_t missing_fonts_record_stoppable(void *memory, uint32_t size, const Font *font,
-                                        const ScanFileSystem *files, MissingFontsStop stop,
-                                        void *stop_context, bool *stopped);
+uint32_t missing_fonts_record_with(void *memory, uint32_t size, const Font *font,
+                                   const ScanFileSystem *files, const MissingFontsOptions *options,
+                                   bool *stopped);
 uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
                               const ScanFileSystem *files);
 uint32_t missing_fonts_names(const Font *font);

@@ -6699,6 +6699,17 @@ static void releasing_a_held_key_does_not_dismiss_the_boot_splash(void)
     CHECK(title_is("Home"));
 }
 
+static void holding_power_during_the_boot_splash_still_powers_off(void)
+{
+    start_app();
+    app_show_splash();
+    step();
+    CHECK(app_fade_running());
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+}
+
 static void the_start_animation_keeps_the_screen_clock(void)
 {
     start_app();
@@ -7423,7 +7434,8 @@ static void covers_left_pending_resume_after_a_restart(void)
 {
     start_on_a_fresh_card(HAL_RESERVE_CREATED);
     step();
-    CHECK_EQUAL(1, saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
+    CHECK_EQUAL(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS,
+                saved_guard_byte(SCAN_GUARD_COVERS_BYTE));
     restart_app();
     step();
     int covers = fake_hal_covers_writes();
@@ -13377,6 +13389,7 @@ int main(void)
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
         TEST_CASE(a_key_press_dismisses_the_boot_splash_without_activating_home),
         TEST_CASE(releasing_a_held_key_does_not_dismiss_the_boot_splash),
+        TEST_CASE(holding_power_during_the_boot_splash_still_powers_off),
         TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),

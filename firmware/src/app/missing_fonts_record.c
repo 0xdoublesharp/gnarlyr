@@ -55,8 +55,9 @@ typedef struct MissingScan {
     uint32_t names;
     uint32_t lyric_files;
     size_t folder;
-    MissingFontsStop stop;
-    void *stop_context;
+    MissingFontsOptions options;
+    uint32_t track_done;
+    uint32_t track_total;
     bool lyrics_here;
     bool found;
     bool stopped;
@@ -66,10 +67,18 @@ typedef bool (*RowCheck)(MissingScan *scan, uint32_t bytes, uint32_t stride);
 
 static bool interrupted(MissingScan *scan)
 {
-    if (!scan->stopped && scan->stop != NULL && scan->stop(scan->stop_context)) {
+    if (!scan->stopped && scan->options.stop != NULL &&
+        scan->options.stop(scan->options.stop_context)) {
         scan->stopped = true;
     }
     return scan->stopped;
+}
+
+static void report_progress(const MissingScan *scan)
+{
+    if (scan->options.progress != NULL) {
+        scan->options.progress(scan->options.progress_context, scan->track_done, scan->track_total);
+    }
 }
 
 static bool bit_of(const uint8_t *map, uint32_t codepoint)
@@ -82,7 +91,7 @@ static void set_bit(uint8_t *map, uint32_t codepoint)
     map[codepoint >> 3] = (uint8_t)(map[codepoint >> 3] | (1u << (codepoint & 7)));
 }
 
-static bool undrawable(MissingScan *scan, uint32_t codepoint)
+static bool check_codepoint(MissingScan *scan, uint8_t *target, uint32_t codepoint)
 {
     uint32_t code = font_glyph_codepoint(codepoint);
     if (code > 0xFFFF) {
@@ -91,18 +100,18 @@ static bool undrawable(MissingScan *scan, uint32_t codepoint)
     if (!bit_of(scan->checked, code)) {
         set_bit(scan->checked, code);
         if (missing_fonts_undrawable(scan->font, codepoint)) {
-            set_bit(scan->missing, code);
+            set_bit(target, code);
             scan->found = true;
         }
     }
-    return bit_of(scan->missing, code);
+    return bit_of(scan->missing, code) || bit_of(scan->lyric, code);
 }
 
 static void check_name(MissingScan *scan, const char *name)
 {
     bool affected = false;
     for (uint32_t codepoint = utf8_next(&name); codepoint != 0; codepoint = utf8_next(&name)) {
-        affected |= undrawable(scan, codepoint);
+        affected |= check_codepoint(scan, scan->missing, codepoint);
     }
     scan->names += affected;
 }
@@ -194,31 +203,13 @@ static bool scan_library(MissingScan *scan)
     }
     static const uint8_t NAME_STRIDES[] = {32, 16, 12, 12, 12, 16, 0, 12};
     for (uint32_t section = LIBRARY_TRACKS; section <= LIBRARY_PLAYLISTS; section++) {
-        if (section == LIBRARY_TITLE_ORDER) {
-            continue;
-        }
-        if (!scan_section(scan, table + section * SECTION_ENTRY_BYTES, NAME_STRIDES[section],
+        if (section != LIBRARY_TITLE_ORDER &&
+            !scan_section(scan, table + section * SECTION_ENTRY_BYTES, NAME_STRIDES[section],
                           check_rows)) {
             return false;
         }
     }
     return true;
-}
-
-static bool check_lyric(MissingScan *scan, uint32_t codepoint)
-{
-    uint32_t code = font_glyph_codepoint(codepoint);
-    if (code > 0xFFFF) {
-        return false;
-    }
-    if (!bit_of(scan->checked, code)) {
-        set_bit(scan->checked, code);
-        if (missing_fonts_undrawable(scan->font, codepoint)) {
-            set_bit(scan->lyric, code);
-            scan->found = true;
-        }
-    }
-    return bit_of(scan->missing, code) || bit_of(scan->lyric, code);
 }
 
 static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affected)
@@ -231,7 +222,7 @@ static uint32_t check_lyric_chunk(MissingScan *scan, uint32_t length, bool *affe
     while (cursor < scan->lyrics + whole) {
         uint32_t codepoint = utf8_next(&cursor);
         cursor += codepoint == 0;
-        *affected |= check_lyric(scan, codepoint);
+        *affected |= check_codepoint(scan, scan->lyric, codepoint);
     }
     scan->lyrics[whole] = first;
     uint32_t carry = length - whole;
@@ -259,7 +250,7 @@ static uint32_t check_wide_chunk(MissingScan *scan, uint32_t length, bool big, b
         }
         at += 2;
         if (code < 0xD800 || code >= 0xE000) {
-            *affected |= check_lyric(scan, code);
+            *affected |= check_codepoint(scan, scan->lyric, code);
         }
     }
     for (uint32_t index = 0; index < length - at; index++) {
@@ -282,7 +273,7 @@ static uint32_t check_encoded_chunk(MissingScan *scan, uint32_t length, int enco
     }
     if (encoding == LYRICS_LATIN1) {
         for (uint32_t at = 0; at < length; at++) {
-            *affected |= check_lyric(scan, (uint8_t)scan->lyrics[at]);
+            *affected |= check_codepoint(scan, scan->lyric, (uint8_t)scan->lyrics[at]);
         }
         return 0;
     }
@@ -449,13 +440,17 @@ static bool check_track_lyrics(MissingScan *scan, uint32_t bytes, uint32_t strid
             size_t dot = track_path(scan->path, name);
             if (dot != 0 && new_path(scan)) {
                 hal_system_keep_alive();
-                check_embedded(scan);
-                if (interrupted(scan)) {
-                    return false;
+                if (scan->options.include_embedded) {
+                    check_embedded(scan);
+                    if (interrupted(scan)) {
+                        return false;
+                    }
                 }
                 check_sidecar(scan, dot);
             }
         }
+        scan->track_done++;
+        report_progress(scan);
     }
     return true;
 }
@@ -465,6 +460,11 @@ static void scan_lyrics(MissingScan *scan)
     uint8_t entry[SECTION_ENTRY_BYTES];
     if (hal_file_read(scan->file, SECTION_TABLE + LIBRARY_TRACKS * SECTION_ENTRY_BYTES, entry,
                       sizeof entry)) {
+        scan->track_total = bytes_le32(entry + 4);
+        scan->track_done = 0;
+        if (scan->track_total > 0) {
+            report_progress(scan);
+        }
         (void)scan_section(scan, entry, TRACK_STRIDE, check_track_lyrics);
     }
 }
@@ -530,9 +530,9 @@ static void store(const char *path, const uint8_t *bytes, uint32_t size, bool cr
     hal_file_close(&file);
 }
 
-uint32_t missing_fonts_record_stoppable(void *memory, uint32_t size, const Font *font,
-                                        const ScanFileSystem *files, MissingFontsStop stop,
-                                        void *stop_context, bool *stopped)
+uint32_t missing_fonts_record_with(void *memory, uint32_t size, const Font *font,
+                                   const ScanFileSystem *files, const MissingFontsOptions *options,
+                                   bool *stopped)
 {
     if (stopped != NULL) {
         *stopped = false;
@@ -557,22 +557,15 @@ uint32_t missing_fonts_record_stoppable(void *memory, uint32_t size, const Font 
                         .entry = (ScanEntry *)(void *)(work + ENTRY_AT),
                         .files = files,
                         .font = font,
-                        .stop = stop,
-                        .stop_context = stop_context};
-    if (interrupted(&scan)) {
-        if (stopped != NULL) {
-            *stopped = true;
-        }
-        return 0;
-    }
-    if (!hal_file_open(&scan.file, LIBRARY_STORE_PATH)) {
-        return 0;
-    }
-    bool sound = scan_library(&scan);
+                        .options = options != NULL ? *options : (MissingFontsOptions){0}};
+    bool sound = !interrupted(&scan) && hal_file_open(&scan.file, LIBRARY_STORE_PATH);
     if (sound) {
-        scan_lyrics(&scan);
+        sound = scan_library(&scan);
+        if (sound) {
+            scan_lyrics(&scan);
+        }
+        hal_file_close(&scan.file);
     }
-    hal_file_close(&scan.file);
     if (stopped != NULL) {
         *stopped = scan.stopped;
     }
@@ -591,5 +584,6 @@ uint32_t missing_fonts_record_stoppable(void *memory, uint32_t size, const Font 
 uint32_t missing_fonts_record(void *memory, uint32_t size, const Font *font,
                               const ScanFileSystem *files)
 {
-    return missing_fonts_record_stoppable(memory, size, font, files, NULL, NULL, NULL);
+    static const MissingFontsOptions FULL = {.include_embedded = true};
+    return missing_fonts_record_with(memory, size, font, files, &FULL, NULL);
 }

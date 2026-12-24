@@ -86,8 +86,9 @@ CORE_COLD static void show_rescan_progress(uint32_t files, uint32_t tracks)
 
 CORE_COLD static void show_build_progress(uint32_t phase, uint32_t percent)
 {
-    static const uint16_t PHASE_TEXT[] = {STR_SCAN_SORTING, STR_SCAN_PLAYLISTS, STR_SCAN_SAVING};
-    show_work_count(percent == 0, STR_SCANNING, (StringId)PHASE_TEXT[phase % 3u], percent, 0);
+    static const uint16_t PHASE_TEXT[] = {STR_SCAN_SORTING, STR_SCAN_PLAYLISTS, STR_SCAN_SAVING,
+                                          STR_SCAN_FINISHING};
+    show_work_count(percent == 0, STR_SCANNING, (StringId)PHASE_TEXT[phase % 4u], percent, 0);
 }
 
 CORE_COLD static void show_cover_progress(uint32_t done, uint32_t total)

@@ -264,7 +264,7 @@ class PlayerImageTest(PlayerImageHarness):
                             lambda: machine.press_key(KEY_NEXT, delay_ms=1, hold_ms=KEY_HOLD_MS))
         machine.run(until_ms=STALE_RUN_MS)
         self.assertTrue(checks and covers)
-        self.assertEqual(1, self.guard_covers_byte(stopped))
+        self.assertNotEqual(0, self.guard_covers_byte(stopped))
         version = stopped.fat().read(STALE_SCAN_PATH)[SCAN_VERSION_AT:SCAN_VERSION_AT + SCAN_VERSION_BYTES]
         self.assertIn(self.build_tag().encode(), version)
         resumed = stopped.reboot()
@@ -294,7 +294,7 @@ class PlayerImageTest(PlayerImageHarness):
             reason = machine.run(until_ms=machine.milliseconds() + SWITCH_OFF_LIMIT_MS)
         self.assertEqual('firmware reached board_power_cut', reason)
         self.assertEqual([], covers)
-        self.assertEqual(1, self.guard_covers_byte(checked))
+        self.assertNotEqual(0, self.guard_covers_byte(checked))
         resumed = checked.reboot()
         checks = resumed.machine.trace('music_walk_run')
         covers = resumed.machine.trace('hal_system_borrow_scratch')

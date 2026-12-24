@@ -410,7 +410,7 @@ static void take_transition(HalKeyTransition transition, bool scripted)
         debug_loop_ladder(transition, false);
         return;
     }
-    if (transition.pressed && dismiss_boot_splash()) {
+    if (transition.pressed && key != KEY_POWER && dismiss_boot_splash()) {
         return;
     }
     dispatch_transition(transition, key, scripted);

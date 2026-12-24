@@ -207,18 +207,46 @@ static void interrupted_font_refresh_during_covers_keeps_flag_and_resumes(void)
     fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
     CHECK_EQUAL(SCAN_OK, rescan(0).result);
-    ScanGuard pending = {.magic = SCAN_GUARD_MAGIC, .covers_pending = 1 | SCAN_GUARD_REFRESH_FONTS};
-    write_guard_record(&pending);
+    CHECK_EQUAL(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS,
+                read_guard_record().covers_pending);
     fake_hal_queue_transition(KEY_PLAY, true, 10);
     char text[64];
     RescanOutcome stopped = library_rescan_covers(0, NULL, text, sizeof text);
     CHECK_EQUAL(SCAN_STOPPED, stopped.cover_result);
-    CHECK_EQUAL(1 | SCAN_GUARD_REFRESH_FONTS, read_guard_record().covers_pending);
+    CHECK_EQUAL(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS,
+                read_guard_record().covers_pending);
     HalKeyTransition ignored;
     CHECK(hal_input_next_transition(&ignored));
     RescanOutcome resumed = library_rescan_covers(0, NULL, text, sizeof text);
     CHECK_EQUAL(SCAN_OK, resumed.cover_result);
     CHECK_EQUAL(0, read_guard_record().covers_pending);
+}
+
+static void font_only_refresh_skips_rewriting_covers_and_survives_interruption(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    ScanGuard fonts_only = {.magic = SCAN_GUARD_MAGIC, .covers_pending = SCAN_GUARD_REFRESH_FONTS};
+    write_guard_record(&fonts_only);
+    int writes = fake_hal_covers_writes();
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome stopped = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_STOPPED, stopped.cover_result);
+    CHECK_EQUAL(SCAN_GUARD_REFRESH_FONTS, read_guard_record().covers_pending);
+    CHECK_EQUAL(writes, fake_hal_covers_writes());
+    HalKeyTransition ignored;
+    CHECK(hal_input_next_transition(&ignored));
+    RescanOutcome resumed = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_OK, resumed.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+    CHECK_EQUAL(writes, fake_hal_covers_writes());
 }
 
 static void exhausted_cover_retries_skip_font_refresh(void)
@@ -265,6 +293,7 @@ int main(void)
         TEST_CASE(a_scan_that_could_not_write_the_library_runs_again_at_the_next_start),
         TEST_CASE(missing_extension2_refuses_rescan_without_writing_library),
         TEST_CASE(interrupted_font_refresh_during_covers_keeps_flag_and_resumes),
+        TEST_CASE(font_only_refresh_skips_rewriting_covers_and_survives_interruption),
         TEST_CASE(exhausted_cover_retries_skip_font_refresh),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
