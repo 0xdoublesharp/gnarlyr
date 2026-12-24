@@ -1,12 +1,16 @@
 import sys
 
-from bluetooth_fixture import BUDS, BUDS_ADDRESS
+from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
 from player_image_harness import IDENTITY, PlayerImageHarness, english, main
 
 STORE = f"/{IDENTITY.data_directory}/bluetooth.bin"
 CONNECT = b"CL06" + BUDS_ADDRESS
 RETRY = b"CH06" + BUDS_ADDRESS
 CONNECTED = english("STR_BT_CONNECTED_TO").replace("{0}", BUDS)
+DISCONNECTED = english("STR_BT_DISCONNECTED_FROM").replace("{0}", BUDS)
+NEO_ROUTE_PIN = 1
+NEO_MUTE_PIN = 8
+NEO_CENTER_PIN = 14
 
 
 def link_commands(radio):
@@ -20,6 +24,7 @@ def refuse_first_attempt(radio):
         if letter == b"H":
             radio.later(20, b"CH06" + address)
             radio.later(300, b"CHERCLER")
+            radio.later(600, b"CLOKCHOK")
             radio.link = link
 
     radio.link = refuse
@@ -47,6 +52,87 @@ class PlayerImageTest(PlayerImageHarness):
         rig.run_for(1300)
         rig.press("next")
         return rig
+
+    def streaming_rig(self, prefer_bluetooth):
+        from player_emulator.bluetooth import Headphones
+        from player_emulator.playback import Rig
+
+        volume = self.debug_volume()
+        volume.add_file("Test.wav", self.tagged_wav("Test", "Routes", 44100, 300, 4000))
+        saved = bluetooth_store(False, prefer_bluetooth=prefer_bluetooth)
+        volume.add_file("bluetooth.bin", saved, None, IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs, boot=False)
+        rig.machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
+        toasts = self.collect_toasts(rig.machine)
+        rig.boot()
+        self.wait_for_initial_music_scan(rig)
+        self.wait_for_notice(rig, toasts, CONNECTED, 1)
+        return rig, toasts
+
+    def wait_for_notice(self, rig, toasts, notice, count):
+        rig.machine.run(until=lambda: toasts.count(notice) >= count,
+                        until_ms=rig.machine.milliseconds() + 4500)
+        rig.run_for(1000)
+        self.assertEqual(count, toasts.count(notice), toasts)
+
+    def check_output(self, rig, playing, wireless):
+        from player_emulator.devices import GPIO_DATA, GPIO_DIRECTION
+
+        pins = rig.machine.gpio[2].regs
+        self.assertFalse(pins.get(GPIO_DIRECTION, 0) & (1 << NEO_CENTER_PIN))
+        self.assertEqual(wireless, bool(pins.get(GPIO_DATA, 0) & (1 << NEO_ROUTE_PIN)))
+        self.assertEqual(wireless, rig.machine.bluetooth.streaming)
+        if playing:
+            self.assertFalse(pins.get(GPIO_DATA, 0) & (1 << NEO_MUTE_PIN))
+            frame = rig.machine.read_memory(rig.audio.real_dmac.current_sar(), 8)
+            self.assertNotEqual(bytes(8), frame)
+        self.assertEqual(playing, rig.audio.running and not rig.audio.suspend_depth)
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertEqual(0, rig.audio.real_dmac.bad_disables)
+        self.assertEqual([], rig.machine.bluetooth.gated_accesses)
+
+    def check_routing(self, prefer_bluetooth):
+        rig, toasts = self.streaming_rig(prefer_bluetooth)
+        radio = rig.machine.bluetooth
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(600)
+        self.check_output(rig, True, prefer_bluetooth)
+        rig.press("play")
+        rig.run_for(600)
+        self.check_output(rig, False, False)
+        rig.machine.single_ended_plugged = prefer_bluetooth
+        rig.run_for(600)
+        rig.press("play")
+        rig.run_for(600)
+        self.check_output(rig, True, True)
+        radio.walk_away()
+        self.wait_for_notice(rig, toasts, DISCONNECTED, 1)
+        self.check_output(rig, prefer_bluetooth, False)
+        self.check_reconnect(rig, toasts, prefer_bluetooth)
+        self.assert_healthy(rig.session)
+
+    def check_reconnect(self, rig, toasts, wired):
+        radio = rig.machine.bluetooth
+        mark = rig.machine.milliseconds()
+        radio.later(20, b"CHOKCLOK")
+        rig.run_for(500)
+        self.assertEqual(1, toasts.count(CONNECTED))
+        self.check_output(rig, wired, False)
+        radio.come_back(reconnect=True)
+        self.wait_for_notice(rig, toasts, CONNECTED, 2)
+        self.check_output(rig, wired, wired)
+        if not wired:
+            self.assertNotIn("on", radio.stream_frames(mark))
+            rig.press("play")
+            rig.run_for(600)
+            self.check_output(rig, True, True)
+
+    def test_streaming_routes_track_pause_link_loss_and_reconnect(self):
+        for preferred in (True, False):
+            with self.subTest(prefer_bluetooth=preferred):
+                self.check_routing(preferred)
 
     def check_reboot(self, session):
         from player_emulator.bluetooth import Headphones
