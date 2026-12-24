@@ -555,7 +555,7 @@ Place audiobooks in `/Audiobooks` (or `/Audiobook`, plus any `.m4b` anywhere) an
 
 Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into a `Books` folder on the card, with subfolders if you like, then open **Home → Books**. The folder works on built-in storage too, on players that have it. When both drives have one, the last row of the list switches between them. Without a `Books` folder, the list shows the whole card.
 
-- **Open a book:** The list starts on the last book you read and shows how far you are in each one. If you hold **Back** in another folder, it starts in that folder next time. Press **▶** (**Center** on DAP Neo) to open it.
+- **Open a book:** The list starts on the last book you read and shows how far you are in each one. If you go straight Home from another folder, it starts there next time. Press **▶** (**Center** on DAP Neo) to open it.
 - **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. On DAP Neo, turn the wheel.
 - **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
 - **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.

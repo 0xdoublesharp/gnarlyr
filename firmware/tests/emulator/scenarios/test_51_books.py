@@ -125,6 +125,13 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press(name)
         return self.picture(rig)
 
+    def turn_from_the_end(self, rig, name):
+        """On the wheel, a turn past the last page picks Back in the header, and the next turn leaves Back."""
+        if self.board.has_wheel:
+            shown = self.picture(rig)
+            self.assertEqual(shown, self.turn(rig, name))
+        return self.turn(rig, name)
+
     def pages_to_the_end(self, rig):
         pages = [self.picture(rig)]
         while len(pages) < PAGES_LIMIT:
@@ -223,9 +230,10 @@ class PlayerImageTest(PlayerImageHarness):
         pages = self.pages_to_the_end(rig)
         self.assertGreaterEqual(len(pages), FEWEST_PAGES)
         self.assertEqual(len(pages), len(set(pages)))
-        self.assertEqual(pages[-2::-1], [self.turn(rig, "previous") for _ in pages[1:]])
+        self.assertEqual(pages[-2], self.turn_from_the_end(rig, "previous"))
+        self.assertEqual(pages[-3::-1], [self.turn(rig, "previous") for _ in pages[2:]])
         self.assertEqual(pages[0], self.turn(rig, "previous"))
-        self.assertEqual(pages[1], self.turn(rig, "next"))
+        self.assertEqual(pages[1], self.turn_from_the_end(rig, "next"))
         rig.run_for(SAVED_BY_ITSELF_MS)
         second = self.saved_place(session, UTF8_BOOK)
         self.assertGreater(second, 0)
