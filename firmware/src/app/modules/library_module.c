@@ -151,6 +151,9 @@ static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_
                               (BrowseText){title, sizeof title, detail, sizeof detail})) {
             return NULL;
         }
+        if (discovery_tune(screen->config.player, source, title)) {
+            return screen->config.now_playing;
+        }
         name_scope(screen, title);
         screen->query = library_view_defaults();
         screen->required_tags = 0;

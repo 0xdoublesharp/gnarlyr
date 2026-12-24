@@ -2,6 +2,7 @@
 
 #include "check.h"
 #include "core/hash.h"
+#include "discovery_playback.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/storage.h"
@@ -2046,6 +2047,31 @@ static void an_album_skip_while_paused_waits_at_the_new_album(void)
     fixture.library.extra = NULL;
 }
 
+static void radio_tunes_to_playlist_time_without_changing_shuffle_preferences(void)
+{
+    Player *started = fresh_player();
+    LibraryExtraPlaylist extra = {.name = "Jazz.radio", .count = 2, .tracks = {0, 0}};
+    fixture.library.extra = &extra;
+    BrowseQuery list = browse_root_query(BROWSE_PLAYLIST_TRACKS);
+    list.subject = (uint16_t)(library_count(&fixture.library, LIBRARY_PLAYLISTS) - 1);
+    CHECK(!discovery_tune(started, list, "Jazz.radio"));
+    started->shuffle = SHUFFLE_SONGS;
+    fake_hal_set_wall(1800000075, -480);
+    CHECK(!discovery_tune(started, list, "Jazz"));
+    CHECK(!discovery_tune(started, back_in_black(), "Jazz.radio"));
+    CHECK_EQUAL(0, fake_hal_audio_play_count());
+    CHECK(discovery_tune(started, list, "Jazz.radio"));
+    CHECK_EQUAL(1, started->queue.cursor.position);
+    CHECK_EQUAL(15000, fake_hal_audio_play_start());
+    CHECK_EQUAL(SHUFFLE_OFF, started->queue.plan.shuffle);
+    CHECK_EQUAL(SHUFFLE_SONGS, started->shuffle);
+    fake_hal_set_wall(1800000120, 120);
+    CHECK(discovery_tune(started, list, "Jazz.radio"));
+    CHECK_EQUAL(0, started->queue.cursor.position);
+    CHECK_EQUAL(0, fake_hal_audio_play_start());
+    fixture.library.extra = NULL;
+}
+
 static void a_repeated_song_starts_at_the_selected_playlist_row(void)
 {
     Player *started = fresh_player();
@@ -2111,6 +2137,7 @@ static void hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budg
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(radio_tunes_to_playlist_time_without_changing_shuffle_preferences),
         TEST_CASE(a_repeated_song_starts_at_the_selected_playlist_row),
         TEST_CASE(an_unreadable_library_stops_playback_without_walking_the_queue),
         TEST_CASE(an_unreadable_library_stops_up_next_without_draining_remaining_tracks),
