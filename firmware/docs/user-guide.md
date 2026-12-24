@@ -403,7 +403,7 @@ Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `3
 
 ## Portrait mode
 
-**Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, lists show up to 14 rows at Small text, and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off.
+**Settings → Display & text → Orientation** switches immediately between **Landscape**, **Landscape, flipped**, **Portrait**, and **Portrait, flipped**. Flipped turns the screen upside down. ECHO and ECHO MINI start in Landscape; the DAP Neo starts in Portrait. In Portrait, lists show up to 14 rows at Small text, and volume keys automatically reorient so the upper button raises volume on Now Playing and with the screen off. In lists and books on ECHO and ECHO MINI, **Vol−** goes forward and **Vol+** goes back in **Portrait** and in **Landscape, flipped**.
 
 Cover Flow shows one large cover with its neighbours behind it. In Landscape the cover sits on the left, with the title, artist, and position on the right; long titles use two lines, and albums move left to right. In Portrait the text sits under the cover, and **Settings → Display & text → Cover Flow** chooses **Vertical** (default) or **Horizontal**. The row is listed while the screen is in Portrait. In the **Sleeve** theme the background and text take the colors of the album in the centre. During a fast scroll the color stays as it was, and it changes once when you slow down. Albums with a pale, gray, very busy or missing cover, and **Random album**, have the theme's night-ink background. Other themes keep a black background. Covers stay clear while they move, and the chosen one is in full detail when it stops. A fast scroll uses softer pictures until you slow down.
 
@@ -557,7 +557,7 @@ Place audiobooks in `/Audiobooks` (or `/Audiobook`, plus any `.m4b` anywhere) an
 Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into a `Books` folder on the card, with subfolders if you like, then open **Home → Books**. The folder works on built-in storage too, on players that have it. When both drives have one, the last row of the list switches between them. Without a `Books` folder, the list shows the whole card.
 
 - **Open a book:** The list starts on the last book you read and shows how far you are in each one. If you go straight Home from another folder, it starts there next time. Press **▶** (**Center** on DAP Neo) to open it.
-- **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. On DAP Neo, turn the wheel.
+- **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. In **Portrait** and in **Landscape, flipped**, the two trade places, as they do in lists. On DAP Neo, turn the wheel.
 - **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
 - **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
 - **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.

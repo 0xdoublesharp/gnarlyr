@@ -712,7 +712,9 @@
       "test_debug_script",
       "test_audio_visual",
       "test_battery_estimate",
-      "strings_up_to_date"
+      "strings_up_to_date",
+      "test_book_text",
+      "test_reader_screen"
     ],
     "scenarios": [
       "test_01_boot",
@@ -759,7 +761,8 @@
       "art_codec_parity",
       "art_codec_bench",
       "test_draw_profile",
-      "test_icons"
+      "test_icons",
+      "test_reader_screen"
     ],
     "scenarios": [
       "test_22_home",
@@ -857,7 +860,10 @@
       "test_footer_hints",
       "test_confirm_screen",
       "test_english_layout",
-      "test_board_layout"
+      "test_board_layout",
+      "test_books_screen",
+      "test_reader_screen",
+      "test_app_books"
     ],
     "scenarios": [
       "test_18_transitions",
@@ -994,7 +1000,8 @@
       "test_quick_settings",
       "test_quick_settings_screen",
       "test_headphone_store",
-      "test_headphone_editor"
+      "test_headphone_editor",
+      "test_app_books"
     ],
     "scenarios": [
       "test_20_headphones",
@@ -1057,7 +1064,6 @@
       "test_book_folder",
       "test_books_screen",
       "test_reader_screen",
-      "test_app_books",
       "test_smart_list_screen",
       "test_recap_cards",
       "test_working_motion",
@@ -2607,7 +2613,6 @@
       "test_book_folder",
       "test_books_screen",
       "test_reader_screen",
-      "test_app_books",
       "test_smart_list_screen",
       "test_recap_cards",
       "test_working_motion",
