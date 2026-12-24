@@ -103,6 +103,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def usb_figure_session(self):
         from unicorn import UC_HOOK_CODE
+        from unicorn.arm_const import UC_ARM_REG_LR
         from player_emulator.modules import module_layout, overlay_path
         session = self.session(vbus=True)
         machine = session.machine
@@ -115,15 +116,21 @@ class PlayerImageTest(PlayerImageHarness):
         functions, _ = module_layout(overlay_path(extension), first,
                                      first + make_image.EXTENSION_MODULE_CAPACITY - 1)
         figure = next(address for address, name in functions.items() if name == "wire_figure_draw")
-        shim, drawn = [], []
-        for address, calls in ((overlay.symbols["wire_figure_draw"], shim), (figure, drawn)):
-            def entered(uc, at, size, user, calls=calls):
-                calls.append(at)
-            machine.uc.hook_add(UC_HOOK_CODE, entered, begin=address, end=address)
+        asked, drawn = [], []
+        window = range(make_image.OVERLAY_BASE, make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY)
+        def asked_for_code():
+            caller = machine.reg(UC_ARM_REG_LR)
+            if caller in window:
+                asked.append(caller)
+        machine.hook_symbol("hal_system_extension_code", asked_for_code)
+        def entered(uc, at, size, user):
+            drawn.append(at)
+        machine.uc.hook_add(UC_HOOK_CODE, entered, begin=figure, end=figure)
         self.assertEqual(session.run_to_first_frame(), "condition met")
         drawn.clear()
+        asked.clear()
         self.assertEqual(session.run_through_update_check(), "reached usb_session_storage_changed")
-        self.assertTrue(shim)
+        self.assertGreater(max(map(asked.count, asked), default=0), 1)
         return session, drawn
 
     def test_usb_draws_its_cassette_with_the_extension_figure_code(self):
