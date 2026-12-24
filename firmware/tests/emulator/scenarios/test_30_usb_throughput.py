@@ -43,7 +43,8 @@ WRITE_QUIET_MS = 3000
 LEAVE_WAIT_MS = 15000
 LEAVE_AT_ONCE_MS = 1000 + 600
 LEAVE_FORCE_MS = 3000
-LCD_PUSH_COMMANDS = 12
+# Cover a complete 500 ms meter period even at high-speed card rates.
+LCD_PUSH_COMMANDS = 32
 LCD_PUSH_NS_PER_PIXEL = 180
 WARNINGS = ("STR_USB_UNPLUGGED_HINT", "STR_USB_STOPPED_HINT")
 
@@ -337,7 +338,8 @@ class PlayerImageTest(PlayerImageHarness):
         total = LCD_PUSH_COMMANDS * COMMAND_SECTORS * SECTOR
         longest_gap = max(write_phases["longest_packet_gap_us"],
                           read_phases["longest_packet_gap_us"])
-        print(f"\n[usb lcd push] {len(draws)} screen updates, "
+        print(f"\n[usb lcd push] {len(draws)} screen updates in {(write_us + read_us) / 1000:.1f} ms, "
+              f"{machine.dmac.pushed_pixels - pushed_before} DMA pixels, "
               f"write {total / write_us:.2f} MB/s, read {total / read_us:.2f} MB/s, "
               f"longest packet gap {longest_gap:.0f} us")
         self.assertGreater(len(draws), 0)
