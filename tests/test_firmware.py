@@ -128,6 +128,11 @@ class SelectionTests(unittest.TestCase):
                 self.assertIn(f"{player}_{scenario}", names)
             self.assertEqual(len(names), len(set(names)))
 
+    def test_neo_emulator_group_runs_the_board_diagnostics(self):
+        names = firmware.emulator_tests("fosi-neo-dev")
+        for case in ("bluetooth", "panel", "clock", "hardware_probes", "controls", "control_latency", "radio"):
+            self.assertIn("fosi_neo_" + case, names)
+
     def test_neo_emulator_group_requires_both_usb_storage_scenarios(self):
         scenarios = {"fosi_neo_usb_storage", "fosi_neo_usb_storage_space"}
         regex = firmware.test_pattern("emulator", "fosi-neo-dev")

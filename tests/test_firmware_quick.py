@@ -149,7 +149,8 @@ class QuickPlanTests(Repository):
         files = ["firmware/boards/mini-8gb/board.cmake"]
         self.assertEqual(quick_tests.boards_for(files), {"mini-8gb"})
         self.assertEqual(quick_tests.boards_for(["firmware/src/app/scope.c"]), {"echo"})
-        self.assertEqual(quick_tests.boards_for(["firmware/tests/emulator/test_neo_boot.py"]), {"fosi-neo"})
+        for name in ("boot", "clock", "bluetooth", "controls", "dac", "panel"):
+            self.assertEqual(quick_tests.boards_for([f"firmware/tests/emulator/test_neo_{name}.py"]), {"fosi-neo"})
         rules = [{"glob": "firmware/boards/**", "tests": [], "scenarios": [], "full": True,
                   "quick": {"tests": ["*_unicorn_boot"], "scenarios": []}}]
         tests = [image("mini_512_unicorn_boot"), image("mini_8gb_unicorn_boot")]

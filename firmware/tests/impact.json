@@ -2237,19 +2237,19 @@
   },
   {
     "glob": "firmware/tests/emulator/test_neo_bluetooth.py",
-    "tests": ["test_bt_module", "test_bluetooth_screen", "test_bluetooth_link"],
+    "tests": ["test_bt_module", "test_bluetooth_screen", "test_bluetooth_link", "fosi_neo_bluetooth"],
     "scenarios": ["test_21_bluetooth"],
     "full": false
   },
   {
     "glob": "firmware/tests/emulator/test_neo_panel.py",
-    "tests": ["test_panel"],
+    "tests": ["test_panel", "fosi_neo_panel"],
     "scenarios": ["test_05_scripts"],
     "full": false
   },
   {
     "glob": "firmware/tests/emulator/test_neo_boot.py",
-    "tests": [],
+    "tests": ["fosi_neo_unicorn_boot"],
     "scenarios": [
       "test_01_boot"
     ],
@@ -2257,13 +2257,13 @@
   },
   {
     "glob": "firmware/tests/emulator/test_neo_clock.py",
-    "tests": ["test_clock_write", "test_rtc_registers"],
+    "tests": ["test_clock_write", "test_rtc_registers", "fosi_neo_clock"],
     "scenarios": ["test_15_clock"],
     "full": false
   },
   {
     "glob": "firmware/tests/emulator/test_neo_controls.py",
-    "tests": [],
+    "tests": ["fosi_neo_controls", "fosi_neo_radio", "fosi_neo_control_latency", "fosi_neo_hardware_probes"],
     "scenarios": [
       "test_01_boot"
     ],
@@ -2271,7 +2271,7 @@
   },
   {
     "glob": "firmware/tests/emulator/test_neo_dac.py",
-    "tests": [],
+    "tests": ["fosi_neo_usb_dac"],
     "scenarios": [
       "test_01_boot"
     ],

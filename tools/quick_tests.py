@@ -11,7 +11,7 @@ QUICK_SECONDS = 30
 CASE_SECONDS = 8.0
 HOST_SECONDS = 0.5
 BOARD_PRESETS = {"echo": "dev", "mini-512": "mini-512-dev", "mini-8gb": "mini-512-dev", "fosi-neo": "fosi-neo-dev"}
-BOARD_SCRIPTS = {"test_mini_boot.py": ("mini-512", "mini-8gb"), "test_neo_boot.py": ("fosi-neo",)}
+BOARD_SCRIPTS = {"test_mini_boot.py": ("mini-512", "mini-8gb")}
 SCENARIOS = "firmware/tests/emulator/scenarios/"
 HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@", re.M)
 
@@ -56,6 +56,8 @@ def boards_for(files):
         parts = Path(path).parts
         if parts[:2] == ("firmware", "boards") and len(parts) > 2 and parts[2] in BOARD_PRESETS:
             boards.add(parts[2])
+        elif parts[:3] == ("firmware", "tests", "emulator") and fnmatch.fnmatchcase(parts[-1], "test_neo_*.py"):
+            boards.add("fosi-neo")
         elif parts[-1] in BOARD_SCRIPTS:
             boards.update(BOARD_SCRIPTS[parts[-1]])
         elif path.startswith("firmware/"):
