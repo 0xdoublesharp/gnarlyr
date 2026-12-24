@@ -112,7 +112,9 @@ const CoverFlowTextLayout *board_cover_flow_text_layout(const Theme *theme)
 const Font *board_cover_title(const Theme *theme)
 {
     // Inter has no 16 px semibold, and a regular title reads like the rows below it.
-    return board_text_size(theme) == TEXT_SIZE_SMALL ? &FONT_INTER_SEMIBOLD_18 : theme->fonts.title;
+    return !theme_is_portrait(theme) || board_text_size(theme) == TEXT_SIZE_SMALL
+               ? &FONT_INTER_SEMIBOLD_18
+               : theme->fonts.title;
 }
 
 const Font *board_cover_artist(const Theme *theme)
@@ -128,21 +130,30 @@ static NowPlayingFrame cover_frame(const Theme *theme, int lift, bool no_cue)
     int high = theme->metrics.screen_height;
     int top = theme->metrics.header_height + pad + lift;
     bool portrait = theme_is_portrait(theme);
-    int progress = high - (!no_cue ? 52 : portrait ? 32 : 44);
-    int times = progress + (!no_cue ? 7 : portrait ? 8 : 10);
+    int progress = high - (!no_cue ? 55 : portrait ? 30 : 44);
+    int times = progress + (!no_cue ? 7 : portrait ? 7 : 10);
     Rect art = {pad, top, 148, 148};
     int left = art.x + art.width + pad;
     // The art and the text stay put when the shortcut expires.
-    Rect column = {left, top, wide - left - pad, progress - top - (no_cue ? 13 : 6)};
+    Rect column = {left, top, wide - left - pad, progress - top - (no_cue ? 16 : 8)};
     if (portrait) {
+        int size = board_text_size(theme);
         int lines = font_line_height(board_cover_title(theme)) +
                     font_line_height(board_cover_artist(theme)) +
                     2 * font_line_height(theme->fonts.small) +
-                    (board_text_size(theme) == TEXT_SIZE_LARGE ? 0 : 3);
-        int side = progress - top - lines - (no_cue ? 13 : 9);
+                    (size == TEXT_SIZE_SMALL    ? 4
+                     : size == TEXT_SIZE_MEDIUM ? (no_cue ? 5 : 2)
+                                                : 0);
+        int side = progress - top - lines -
+                   (no_cue                    ? (size == TEXT_SIZE_SMALL ? 11 : 14)
+                    : size == TEXT_SIZE_LARGE ? 6
+                                              : 9);
         art = (Rect){(wide - side) / 2, top, side, side};
         column.x = pad;
-        column.y = top + side + (no_cue ? 6 : 4);
+        column.y = top + side +
+                   (no_cue                    ? (size == TEXT_SIZE_SMALL ? 5 : 6)
+                    : size == TEXT_SIZE_LARGE ? 1
+                                              : 4);
         column.width = width;
         column.height = progress - column.y - 5;
     }

@@ -75,12 +75,12 @@ static void take_cover_tint(NowPlayingScreen *screen, bool reloaded)
     }
 }
 
-// Blending toward the text ink settles the neon hues while it lifts their contrast past 9:1.
+// Blending toward the text ink settles the neon hues while it lifts their contrast past 10:1.
 static Color cover_ink(const ThemeColors *colors, Color hue)
 {
     int ground = color_luminance(colors->background);
     bool rising = color_luminance(colors->text) > ground;
-    return now_playing_toward(hue, colors->text, rising ? 10 * ground : ground / 9, rising);
+    return now_playing_toward(hue, colors->text, rising ? 12 * ground : ground / 11, rising);
 }
 
 void now_playing_cover_update_accent(NowPlayingScreen *screen, bool reloaded)
@@ -139,6 +139,18 @@ static void draw_frame(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
 }
 
 #if BOARD_OPEN_REEL
+static Color stage_backdrop(const ThemeColors *colors)
+{
+    if (colors->backdrop_bottom != colors->background) {
+        return colors->backdrop_bottom;
+    }
+    int ground = color_luminance(colors->background);
+    if (ground >= 24) {
+        return color_between(colors->background, 0, 5, 16);
+    }
+    return color_between(colors->background, colors->divider, 5, 16);
+}
+
 static Color mixed(Color a, Color b)
 {
     return (Color)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
@@ -294,7 +306,17 @@ __attribute__((noinline)) void now_playing_cover_draw_art(const NowPlayingScreen
         image_draw_quad(canvas, cover, square);
         return;
     }
+#if BOARD_OPEN_REEL
+    bool edge = now_playing_edge_to_edge(now_playing);
+    Color fill = edge ? stage_backdrop(&theme->colors)
+                      : color_between(theme->colors.background, theme->colors.divider, 1, 2);
+    canvas_fill_rect(canvas, art, fill);
+    if (!edge) {
+        canvas_outline_rect(canvas, art, theme->colors.divider);
+    }
+#else
     canvas_fill_rect(canvas, art, theme->colors.backdrop_bottom);
+#endif
     int inset = art.width / NOW_PLAYING_ART_INSET_PARTS;
     record_art_draw(
         canvas, (Rect){art.x + inset, art.y + inset, art.width - 2 * inset, art.height - 2 * inset},
@@ -310,16 +332,16 @@ NowPlayingFrame now_playing_edge_to_edge_frame(const Theme *theme, bool no_cue)
 #if BOARD_OPEN_REEL
     int header = theme->metrics.header_height;
     int width = wide - 2 * padding;
-    int track = high - (!no_cue ? 52 : portrait ? 30 : 44);
-    int times = track + (portrait || !no_cue ? 7 : 10);
-    int size = track - header - (no_cue ? 14 : 10);
+    int track = high - (!no_cue ? 55 : portrait ? 30 : 40);
+    int times = track + (!no_cue ? 7 : portrait ? 7 : 9);
+    int size = no_cue ? 162 : 156;
     Rect square = {0, header, size, size};
-    // The last baseline lines up with the bottom of the art.
-    Rect column = {size + padding, header + 3, width - size, size + 1};
+    int gutter = padding;
+    Rect column = {size + gutter, header, wide - size - gutter - padding, size};
     if (portrait) {
         int lines = font_line_height(board_cover_title(theme)) +
                     font_line_height(board_cover_artist(theme));
-        size = track - header - lines - 12;
+        size = (track - header - lines - 14) & ~1;
         square = (Rect){(wide - size) / 2, header, size, size};
         column = (Rect){padding, header + size + 6, width, lines};
     }
@@ -354,60 +376,55 @@ void now_playing_cover_fit_title(const NowPlayingScreen *now_playing, NowPlaying
 {
     const Theme *theme = now_playing->config.theme;
     const Font *title = board_cover_title(theme);
-    if (!theme_is_portrait(theme) || board_text_size(theme) != TEXT_SIZE_LARGE ||
+    if (!theme_is_portrait(theme)) {
+        // With a wrapped title the bitrate and output must share one line.
+        if (!now_playing_edge_to_edge(now_playing) &&
+            text_width(title, now_playing->title) > frame->column.width) {
+            int extra = 160 - frame->column.width;
+            frame->art.width -= extra;
+            frame->art.height -= extra;
+            frame->column.x -= extra;
+            frame->column.width += extra;
+        }
+        return;
+    }
+    if (board_text_size(theme) != TEXT_SIZE_LARGE ||
         label_wrap_count(title, now_playing->title, frame->column.width) < 2) {
         return;
     }
     int line = font_line_height(title);
-    frame->art.x += line / 2;
-    frame->art.width -= line;
-    frame->art.height -= line;
-    frame->column.y -= line;
-    frame->column.height += line;
+    int extra = now_playing_edge_to_edge(now_playing) ? 0 : 8;
+    int lift = line + (extra ? 4 : 0);
+    int shrink = (line + extra + 1) & ~1;
+    frame->art.x += shrink / 2;
+    frame->art.width -= shrink;
+    frame->art.height -= shrink;
+    frame->column.y -= lift;
+    frame->column.height += line + (extra ? 2 : 0);
 }
 
-static Color edge_tone(const Image *cover, int row, bool right)
-{
-    enum {
-        REACH = 6,
-        ACROSS = 4,
-        SAMPLES = (REACH + 1) * ACROSS
-    };
-    unsigned red = 0;
-    unsigned green = 0;
-    unsigned blue = 0;
-    for (int step = -REACH; step <= REACH; step += 2) {
-        int y = row + step;
-        y = y < 0 ? 0 : y >= cover->height ? cover->height - 1 : y;
-        const Color *source =
-            cover->pixels + y * cover->width + (right ? cover->width - ACROSS : 0);
-        for (int x = 0; x < ACROSS; x++) {
-            red += source[x] >> 11;
-            green += source[x] >> 5 & 63;
-            blue += source[x] & 31;
-        }
-    }
-    return (Color)(red / SAMPLES << 11 | green / SAMPLES << 5 | blue / SAMPLES);
-}
-
-// Softened cover edges carry the art out to both sides of the screen.
 static void draw_gutters(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art)
 {
     const Theme *theme = now_playing->config.theme;
     Rect bay = {0, art.y, theme->metrics.screen_width, art.height};
-    Rect visible = rect_intersection(canvas->clip, bay);
+    Color matte = stage_backdrop(&theme->colors);
     Image cover;
-    if (!now_playing_current_cover(now_playing, &cover)) {
-        canvas_fill_rect(canvas, bay, theme->colors.backdrop_bottom);
-        return;
+    if (color_luminance(matte) > color_luminance(theme->colors.text) &&
+        now_playing_current_cover(now_playing, &cover)) {
+        unsigned red = 0, green = 0, blue = 0;
+        for (int y = 1; y < 16; y += 2) {
+            const Color *row = cover.pixels + (cover.height * y / 16) * cover.width;
+            for (int x = 1; x < 16; x += 2) {
+                Color pixel = row[cover.width * x / 16];
+                red += pixel >> 11;
+                green += pixel >> 5 & 63;
+                blue += pixel & 31;
+            }
+        }
+        Color average = (Color)(red / 64 << 11 | green / 64 << 5 | blue / 64);
+        matte = color_between(matte, average, 7, 8);
     }
-    int right = art.x + art.width;
-    for (int y = visible.y; y < visible.y + visible.height; y++) {
-        int row = (y - art.y) * cover.height / art.height;
-        canvas_fill_rect(canvas, (Rect){0, y, art.x, 1}, edge_tone(&cover, row, false));
-        canvas_fill_rect(canvas, (Rect){right, y, bay.width - right, 1},
-                         edge_tone(&cover, row, true));
-    }
+    canvas_fill_rect(canvas, bay, matte);
 }
 #endif
 

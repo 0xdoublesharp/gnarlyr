@@ -140,7 +140,8 @@ static void fill_colors(ThemeColors *tint, Color field, Color ink)
     tint->backdrop_top = tint->backdrop_bottom = tint->selection_text = field;
     tint->text = tint->header_text = tint->accent_alt = ink;
     tint->selection_background = tint->selection_top = ink;
-    tint->text_secondary = tint->text_tertiary = color_between(ink, field, 1, 6);
+    tint->text_secondary = color_between(ink, field, 1, BOARD_OPEN_REEL ? 10 : 6);
+    tint->text_tertiary = color_between(ink, field, 1, BOARD_OPEN_REEL ? 5 : 6);
     tint->chevron = tint->scrollbar_thumb = tint->text_secondary;
 }
 
@@ -150,7 +151,9 @@ static Color fill_ground(ThemeColors *tint, const ThemeColors *base, Color field
     int dark = color_luminance(base->background);
     int ground = color_luminance(field);
     bool bright = ground * ground > light * dark;
-    field = pushed(field, bright ? dark * TEXT_CONTRAST : light / TEXT_CONTRAST, !bright);
+    // Leave deep cover colors intact. Allow for RGB565 rounding across both progress steps.
+    int contrast = BOARD_OPEN_REEL && ground * 8 > light ? 10 : TEXT_CONTRAST;
+    field = pushed(field, bright ? dark * TEXT_CONTRAST : light / contrast, !bright);
     fill_colors(tint, field, bright ? base->background : base->text);
     tint->divider = color_between(field, 0, bright ? 3 : 6, 16);
     return field;

@@ -27,12 +27,9 @@ NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerSta
 
 bool now_playing_feedback_visible(NowPlayingFeedback feedback, uint32_t started_ms, uint32_t now_ms)
 {
-    if (feedback == NOW_PLAYING_FEEDBACK_NONE) {
-        return false;
-    }
     uint32_t duration = feedback == NOW_PLAYING_FEEDBACK_VOLUME ? NOW_PLAYING_VOLUME_FEEDBACK_MS
                                                                 : NOW_PLAYING_BADGE_MS;
-    return !deadline_elapsed(now_ms, started_ms, duration);
+    return feedback != NOW_PLAYING_FEEDBACK_NONE && !deadline_elapsed(now_ms, started_ms, duration);
 }
 
 int now_playing_volume_width(uint8_t volume, bool half, int width)
@@ -140,38 +137,45 @@ uint32_t now_playing_shown_position(const NowPlayingScreen *now_playing)
                : status->position_ms;
 }
 
-Color now_playing_toward(Color from, Color to, int limit, bool rising)
+// Lift all three channels equally so the accent stays saturated on a midtone sleeve.
+static Color highlight(Color accent, int target)
 {
-    for (int step = 0; step < 32; step++) {
-        Color ink = color_between(from, to, step, 32);
-        int light = color_luminance(ink);
-        if (rising ? light >= limit : light <= limit) {
+    for (int i = 0; i < 32; ++i) {
+        int r = (accent >> 11) + i, g = (accent >> 5 & 63) + 2 * i, b = (accent & 31) + i;
+        Color ink = (Color)((r < 31 ? r : 31) << 11 | (g < 63 ? g : 63) << 5 | (b < 31 ? b : 31));
+        if (color_luminance(ink) >= target) {
             return ink;
         }
     }
-    return to;
+    return UINT16_MAX;
 }
 
-// The track clears the background by 2.5:1 and the played part clears the track by 3.6:1.
-static Color progress_track(const ThemeColors *colors)
+static Color progress_track(const ThemeColors *colors, Color *fill)
 {
     int ground = color_luminance(colors->background);
     int text = color_luminance(colors->text);
     bool rising = text > ground;
-    if (rising ? text < 8 * ground : ground < 8 * text) {
-        // A mid-tone cover has no room for both steps, so the track sits behind it.
-        return rising ? 0 : UINT16_MAX;
+    if (!BOARD_OPEN_REEL) {
+        Color track =
+            (rising ? text < 8 * ground : ground < 8 * text)
+                ? (rising ? 0 : UINT16_MAX)
+                : now_playing_toward(colors->divider, colors->text,
+                                     rising ? (5 * ground + 1) / 2 : 2 * ground / 5, rising);
+        int light = color_luminance(track);
+        *fill = now_playing_toward(*fill, colors->text,
+                                   rising ? 11 * light / 3 + 1 : 3 * light / 11, rising);
+        return track;
     }
-    return now_playing_toward(colors->divider, colors->text,
-                              rising ? (5 * ground + 1) / 2 : 2 * ground / 5, rising);
-}
-
-static Color progress_fill(const ThemeColors *colors, Color accent, Color track)
-{
-    bool rising = color_luminance(colors->text) > color_luminance(colors->background);
+    bool tight = rising ? text < 11 * ground : ground < 11 * text;
+    int limit = rising ? (16 * ground + 4) / 5 : 5 * ground / 16;
+    Color track = now_playing_toward(tight ? colors->background : colors->divider, colors->text,
+                                     limit, rising);
     int light = color_luminance(track);
-    return now_playing_toward(accent, colors->text, rising ? 11 * light / 3 + 1 : 3 * light / 11,
-                              rising);
+    *fill = tight && rising
+                ? highlight(*fill, (16 * light + 4) / 5)
+                : now_playing_toward(*fill, tight ? 0 : colors->text,
+                                     rising ? (7 * light + 1) / 2 : 2 * light / 7, rising);
+    return track;
 }
 
 static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, Rect bar)
@@ -186,16 +190,19 @@ static void draw_progress(const NowPlayingScreen *now_playing, Canvas *canvas, R
                                             now_playing->status.duration_ms, bar.width);
     now_playing_watch_position(now_playing, MARQUEE_BAND_TIME,
                                (Rect){bar.x, bar.y - 3, bar.width, bar.height + 6});
-    Color track = progress_track(&theme->colors);
+    Color fill = now_playing_cover_accent(now_playing, volume);
+    Color track = progress_track(&theme->colors, &fill);
     int inset = bar.height == 4;
     canvas_fill_rect(canvas, (Rect){bar.x, bar.y + inset, bar.width, bar.height - 2 * inset},
                      track);
-    canvas_fill_rect(
-        canvas, (Rect){bar.x, bar.y, filled, bar.height},
-        progress_fill(&theme->colors, now_playing_cover_accent(now_playing, volume), track));
+    canvas_fill_rect(canvas, (Rect){bar.x, bar.y, filled, bar.height}, fill);
     int wide = !BOARD_OPEN_REEL ? 2 : preview ? 5 : 3;
     int reach = preview || BOARD_OPEN_REEL ? 3 : 2;
     int cursor = filled > wide ? filled - wide : 0;
+    if (BOARD_OPEN_REEL && inset) {
+        Rect collar = {bar.x + cursor - 1, bar.y, wide + 2, bar.height};
+        canvas_fill_rect(canvas, rect_intersection(bar, collar), theme->colors.background);
+    }
     canvas_fill_rect(canvas, (Rect){bar.x + cursor, bar.y - reach, wide, bar.height + 2 * reach},
                      theme->colors.text);
 }

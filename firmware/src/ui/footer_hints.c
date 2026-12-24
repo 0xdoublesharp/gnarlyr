@@ -18,6 +18,7 @@ enum {
 
 typedef struct FooterInk {
     Color text;
+    Color verb;
     Color border;
 } FooterInk;
 
@@ -96,8 +97,8 @@ static void draw_turn(Canvas *canvas, Rect box, FooterKey key, Color ink)
 {
     static const uint16_t glyphs[][13] = {
         {0, 0, 0, 64, 64, 64, 1016, 64, 64, 64, 0, 0, 0},
-        {0, 0x10f8, 0x13fe, 0x1f0e, 0x1e07, 0x1f83, 3, 3, 0x1807, 0x0e0e, 0x07fc, 0x01f0, 0}};
-    static const int8_t offsets[] = {1, FOOTER_TURN_WIDTH - 13};
+        {0x200, 0x4f0, 0xf0c, 0xe06, 0x8f2, 0x199, 0x309, 0x34c, 0x32c, 0x30c, 0x198, 0xf0, 0x0}};
+    static const int8_t offsets[] = {3, FOOTER_TURN_WIDTH - 13};
     int x = box.x + box.width - FOOTER_TURN_WIDTH;
     int y = box.y + (box.height - 12) / 2;
     for (int index = 0; index < 2; index++) {
@@ -218,7 +219,8 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
                        high};
     }
     draw_chip(draw, box);
-    label_draw_serviced(draw->canvas, style, (Label){words, i18n_text((StringId)hint->verb)},
+    TextStyle verb_style = {run->font, run->ink.verb, false};
+    label_draw_serviced(draw->canvas, verb_style, (Label){words, i18n_text((StringId)hint->verb)},
                         draw->hints.service);
     if (draw->hints.service != NULL) {
         draw->hints.service();
@@ -314,7 +316,7 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
     canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, 1}, colors->divider);
     Color text = color_blend(colors->header_background, colors->header_text, FOOTER_VERB_ALPHA);
     Color border = color_blend(colors->header_background, colors->header_text, FOOTER_BORDER_ALPHA);
-    FooterInk ink = {text, border};
+    FooterInk ink = {text, text, border};
     FooterRun run = {theme->fonts.small, area, theme->metrics.padding,
                      line_height(theme, theme_is_portrait(theme)), ink};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
@@ -325,10 +327,12 @@ void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, Foo
     if (theme->hide_hints) {
         return;
     }
-    FooterRun run = {theme->fonts.small,
-                     area,
-                     0,
-                     area.height,
-                     {theme->colors.text, theme->colors.text_secondary}};
+    FooterRun run = {
+        theme->fonts.small,
+        area,
+        0,
+        area.height,
+        {theme->colors.text, theme->colors.text_secondary,
+         BOARD_INPUT_HAS_WHEEL ? theme->colors.text_tertiary : theme->colors.text_secondary}};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }

@@ -6,9 +6,23 @@
 #include "app_screens.h"
 #include "core/format.h"
 #include "core/i18n.h"
+#include "core/utf8.h"
 #include "cover_tint.h"
+#include "gfx/text_bidi.h"
 #include "ui/header.h"
 #include "ui/message_screen.h"
+
+Color now_playing_toward(Color from, Color to, int limit, bool rising)
+{
+    for (int step = 0; step < 32; step++) {
+        Color ink = color_between(from, to, step, 32);
+        int light = color_luminance(ink);
+        if (rising ? light >= limit : light <= limit) {
+            return ink;
+        }
+    }
+    return to;
+}
 
 const char *now_playing_codec_name(HalAudioCodec codec)
 {
@@ -486,6 +500,91 @@ void now_playing_screen_bind(NowPlayingScreen *now_playing)
                                        (!BOARD_OPEN_REEL && now_playing_styled(now_playing) &&
                                         now_playing_style_of(now_playing) == NOW_PLAYING_CASSETTE &&
                                         !theme_is_portrait(now_playing->config.theme)));
+}
+
+bool now_playing_text_same(const char *a, const char *b)
+{
+    while (*a != '\0' && *a == *b) {
+        a++;
+        b++;
+    }
+    return *a == *b;
+}
+
+#if BOARD_OPEN_REEL
+static void draw_clipped_line(Canvas *canvas, TextStyle style, Label label)
+{
+    Canvas clipped = canvas_clipped(canvas, label.area);
+    if (rect_is_empty(clipped.clip) || label.text == NULL) {
+        return;
+    }
+    size_t length = 0;
+    while (label.text[length] != '\0') {
+        length++;
+    }
+    if (text_bidi_has_rtl(label.text, length)) {
+        label_draw(canvas, style, label);
+        return;
+    }
+    static const char ELLIPSIS[] = "\xE2\x80\xA6";
+    int limit = label.area.width - text_width(style.font, ELLIPSIS);
+    unsigned measured = 0;
+    int used = 0;
+    int word_width = 0;
+    const char *cursor = label.text;
+    const char *cut = label.text;
+    const char *word = NULL;
+    uint32_t previous = 0;
+    while (*cursor != '\0') {
+        const char *before = cursor;
+        uint32_t codepoint = utf8_next(&cursor);
+        if (before != label.text && used <= limit && previous == ' ') {
+            word = before;
+            word_width = used;
+        }
+        used += text_measure_advance(style.font, codepoint, &measured);
+        if (used <= limit) {
+            cut = cursor;
+        }
+        if (used > label.area.width) {
+            if (word != NULL && word_width * 9 >= limit * 8) {
+                cut = word;
+            }
+            size_t bytes = (size_t)(cut - label.text);
+            while (bytes > 0 && label.text[bytes - 1] == ' ') {
+                bytes--;
+            }
+            Point pen = {label.area.x, label_baseline(style.font, label.area)};
+            pen.x = text_draw_span(&clipped, style, pen, (TextSpan){label.text, bytes});
+            text_draw(&clipped, style, pen, ELLIPSIS);
+            return;
+        }
+        previous = codepoint;
+    }
+    label_draw(canvas, style, label);
+}
+#endif
+
+void now_playing_draw_scrolling(const NowPlayingScreen *now_playing, Canvas *canvas, Label label,
+                                TextStyle style)
+{
+    const Theme *theme = now_playing->config.theme;
+    MarqueeTiming timing = theme->marquee;
+    if (BOARD_OPEN_REEL && !now_playing_styled(now_playing)) {
+        timing.pause_ms += now_playing->status.state == PLAYER_PAUSED ? 2000 : 300;
+    }
+    uint32_t elapsed_ms = now_playing->now_ms - now_playing->text_changed_ms;
+#if BOARD_OPEN_REEL
+    int width = text_width(style.font, label.text);
+    // A line that is not moving ends in an ellipsis instead of half a letter.
+    if (width > label.area.width && now_playing_touches(canvas, label.area) &&
+        marquee_offset_in(timing, width, label.area, elapsed_ms) == 0) {
+        draw_clipped_line(canvas, style, label);
+        return;
+    }
+#endif
+    label_draw_marquee(canvas, style, label, &timing, elapsed_ms, theme->colors.background,
+                       MARQUEE_DRAW_FADES);
 }
 
 void now_playing_screen_attach(NowPlayingScreen *now_playing)

@@ -1061,8 +1061,8 @@ static void unplayed_track_stays_visible_on_every_palette_and_tinted_sleeves(voi
         Rect bar = now_playing_screen_frame(&playback_view, false).progress;
         int row = (bar.y + bar.height / 2) * playback_theme.metrics.screen_width + bar.x;
         Color track = playback_pixels[row + bar.width - 1];
-        CHECK(contrast(track, playback_theme.colors.background) >= 2.45);
-        CHECK(contrast(playback_pixels[row], track) >= 3.3);
+        CHECK(contrast(track, playback_theme.colors.background) >= (BOARD_OPEN_REEL ? 3.1 : 2.45));
+        CHECK(contrast(playback_pixels[row], track) >= (BOARD_OPEN_REEL ? 3.0 : 3.3));
     }
 }
 
@@ -1561,11 +1561,16 @@ static void cover_keeps_the_second_title_line_above_the_artist_and_album(void)
     draw_passive_view(1000, 1000);
     CHECK(drew_text("A Very Long"));
     if (HAL_DISPLAY_SHORT_SIDE != 170) {
-        CHECK(drew_text(BOARD_COMPACT_DISPLAY ? "Song Title" : "That Keeps"));
+        CHECK(drew_text(BOARD_OPEN_REEL         ? "Title That"
+                        : BOARD_COMPACT_DISPLAY ? "Song Title"
+                                                : "That Keeps"));
     }
     CHECK(drew_text("Artist"));
     CHECK(drew_text("Album"));
-    CHECK(drew_text("EQ Off"));
+    CHECK_EQUAL(!BOARD_OPEN_REEL, drew_text("EQ Off"));
+    if (BOARD_OPEN_REEL) {
+        CHECK(drew_text("2,304 kbps"));
+    }
     CHECK(drew_text("3.5 mm"));
 }
 
