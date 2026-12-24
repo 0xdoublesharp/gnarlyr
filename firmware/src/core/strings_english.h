@@ -1130,4 +1130,6 @@ static const char *const STRINGS_ENGLISH[STRING_COUNT] = {
     [STR_HINT_COMPARE] = "A/B",
     [STR_EQ_BEFORE] = "Before",
     [STR_EQ_EDITED] = "Edited",
+    [STR_RADIO] = "Radio",
+    [STR_NOW_PLAYING_STEREO_WAVE] = "Stereo Wave",
 };
