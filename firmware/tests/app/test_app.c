@@ -9305,6 +9305,9 @@ static void hold_back_can_return_to_the_selected_start_screen(void)
     hold_back();
     CHECK(title_is("Home"));
     open_setting(SETTINGS_HOLD_BACK_INDEX);
+    CHECK(title_is("Hold Back"));
+    move_down(1);
+    tap(KEY_PLAY);
     CHECK(title_is("Buttons"));
     hold_back();
     CHECK(title_is("Cover Flow"));

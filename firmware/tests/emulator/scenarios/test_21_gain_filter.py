@@ -11,13 +11,14 @@ from player_image_harness import (
     english,
     main,
     SETTINGS_PATH,
+    SOUND_GAIN_ROW,
 )
 
 BUTTON_ACTION_CYCLE_GAIN = 12
-SOUND_GAIN_ROW = 4
 SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF = 11
 MEDIUM_GAIN_STEPS = 2
 HIGH_GAIN_STEPS = 3
+DAC_RETRY_MS = 250
 DAC_UNITS_PER_LEVEL = 2
 VOLUME_LEVELS = 60
 QUIET_LEVELS = 12
@@ -143,8 +144,22 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreater(rig.audio.suspend_depth, 0)
         self.assert_healthy(rig.session)
 
+    def recover_dac_gain(self, rig, gain_value):
+        """Let the DAC answer again: the saved gain returns to both chips, then the sound, with no key press."""
+        from player_emulator.dac_hardware import DAC_GAIN_REGISTER, DAC_LEFT_ADDRESS, DAC_RIGHT_ADDRESS
+
+        bus = rig.audio.dac_bus
+        first_write = len(bus.writes)
+        rig.audio.dac_events.clear()
+        bus.fail_register = None
+        rig.run_for(DAC_RETRY_MS * 3)
+        self.assertEqual({(DAC_LEFT_ADDRESS, gain_value), (DAC_RIGHT_ADDRESS, gain_value)},
+                         {(address, value) for _, address, register, value in bus.writes[first_write:]
+                          if register == DAC_GAIN_REGISTER})
+        self.assertEqual(1, rig.audio.dac_events.count("unmute"), rig.audio.dac_events)
+
     def test_a_failed_gain_change_stays_muted_unsaved_and_rechecks_before_unmuting(self):
-        from player_emulator.dac_hardware import DAC_GAIN_REGISTER
+        from player_emulator.dac_hardware import DAC_GAIN_LOW_VALUE, DAC_GAIN_REGISTER
 
         rig = self.playback_rig()
         machine, session = rig.machine, rig.session
@@ -163,26 +178,28 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
-        self.assertEqual(1, events.count("apply"), events)
+        rig.run_for(DAC_RETRY_MS)
+        self.assertIn("apply", events)
         self.assertNotIn("unmute", events[events.index("apply"):])
         self.assertEqual(english("STR_GAIN_NOT_CHANGED"), toasts[-1])
+        attempts = events.count("apply")
         rig.press("play")
         rig.press("next")
         rig.press("play")
-        self.assertEqual(2, events.count("apply"), events)
+        rig.run_for(DAC_RETRY_MS * 3)
+        self.assertGreaterEqual(events.count("apply"), attempts + 3, events)
         self.assertNotIn("unmute", events)
         saved = session.fat().read(SETTINGS_PATH)
         if saved:
             self.assertEqual(0, saved[SETTINGS_GAIN_FIELD])
-        rig.audio.dac_bus.fail_register = None
-        events.clear()
+        self.recover_dac_gain(rig, DAC_GAIN_LOW_VALUE)
         rig.press("menu")
         rig.press("play")
         self.assertGreater(rig.audio.suspend_depth, 0)
+        events.clear()
         rig.press("play")
         self.assertEqual(0, rig.audio.suspend_depth)
         self.assertIn("unmute", events)
-        self.assertLess(events.index("apply"), events.index("unmute"), events)
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
 
@@ -242,15 +259,16 @@ class PlayerImageTest(PlayerImageHarness):
         saved = session.fat().read(SETTINGS_PATH)
         self.assertEqual(1, saved[SETTINGS_GAIN_FIELD])
         self.assertEqual(level, saved[SETTINGS_VOLUME_FIELD])
-        dac_bus.fail_register = None
-        rig.audio.dac_events.clear()
+        self.recover_dac_gain(rig, DAC_GAIN_HIGH_VALUE)
+        self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_FILTER_REGISTER), 0x22)
+        self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_FILTER_REGISTER), 0x22)
         rig.press("menu")
         rig.press("play")
         self.assertGreater(rig.audio.suspend_depth, 0)
+        rig.audio.dac_events.clear()
         rig.press("play")
         self.assertEqual(0, rig.audio.suspend_depth)
         self.assertIn("unmute", rig.audio.dac_events)
-        self.assertLess(rig.audio.dac_events.index("apply"), rig.audio.dac_events.index("unmute"))
         self.assertEqual(0, real_dmac.bad_disables)
         self.assertGreater(dac_bus.transactions, 80)
         self.assertEqual(machine.watchdog_resets, 0)

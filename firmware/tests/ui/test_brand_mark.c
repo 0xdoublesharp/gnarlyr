@@ -134,6 +134,48 @@ static void a_plain_disc_fills_a_round_without_gaps(void)
     CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 30, 51));
 }
 
+// How much of a pixel the disc covers, sampled on four lines like the drawing but by plain search.
+static int cover_at(int size, int x, int row)
+{
+    int radius = size * 8;
+    int cover = 0;
+    for (int line = 2; line < 16; line += 4) {
+        int reach = radius - row * 16 - line;
+        int half = 0;
+        while ((half + 1) * (half + 1) + reach * reach <= radius * radius) {
+            half++;
+        }
+        int held = (x + 1) * 16 - (radius - half);
+        cover += held < 0 ? 0 : held > 16 ? 16 : held;
+    }
+    return cover;
+}
+
+static void check_disc_edges(const Canvas *canvas, int size, int top)
+{
+    for (int row = top; row < size; row++) {
+        for (int x = 0; x < size / 2; x++) {
+            uint8_t alpha = (uint8_t)(cover_at(size, x, row) * COLOR_ALPHA_OPAQUE / 64);
+            Color wanted = color_blend(BACKGROUND, INK, alpha);
+            CHECK_EQUAL(wanted, canvas_pixel_at(canvas, x, row));
+            CHECK_EQUAL(wanted, canvas_pixel_at(canvas, size - 1 - x, row));
+        }
+    }
+}
+
+static void every_disc_edge_covers_its_share_of_a_pixel(void)
+{
+    for (int size = BRAND_MARK_SMOOTH_SIZE; size <= SIDE; size += 29) {
+        Canvas whole = blank(BACKGROUND);
+        brand_mark_disc(&whole, (Rect){0, 0, size, size}, INK);
+        check_disc_edges(&whole, size, 0);
+        Canvas lower = blank(BACKGROUND);
+        Canvas strip = canvas_clipped(&lower, (Rect){0, size / 3, SIDE, SIDE});
+        brand_mark_disc(&strip, (Rect){0, 0, size, size}, INK);
+        check_disc_edges(&lower, size, size / 3);
+    }
+}
+
 static void the_logo_icon_wears_the_accent_ink(void)
 {
     Canvas canvas = blank(BACKGROUND);
@@ -156,6 +198,7 @@ int main(void)
         TEST_CASE(a_mark_at_no_alpha_leaves_the_surface_it_fades_from),
         TEST_CASE(the_mark_draws_only_inside_the_clip),
         TEST_CASE(a_plain_disc_fills_a_round_without_gaps),
+        TEST_CASE(every_disc_edge_covers_its_share_of_a_pixel),
         TEST_CASE(the_logo_icon_wears_the_accent_ink),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

@@ -5,24 +5,30 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
-#include "screens/playing_work.h"
 #include "settings/settings.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
 
-_Static_assert((int)BROWSE_ARTIST_ROWS == (int)BROWSE_ROWS,
-               "browse artist cache matches row cache");
-
 static const char STAR[] = "\xE2\x98\x85";
 
 enum {
     BROWSE_GENRE_MARK_LAG = 8,
+    BROWSE_ARTIST_CAPACITY = 64,
     TRACK_GAP = 2,
     TRACK_LIFT = 3,
     FOCUS_BAR = 2
 };
+
+typedef struct SongArtists {
+    const BrowseScreen *owner;
+    int first;
+    int count;
+    char artists[BROWSE_ROWS][BROWSE_ARTIST_CAPACITY];
+} SongArtists;
+
+static SongArtists song_artists;
 
 static int min_of(int first, int second)
 {
@@ -115,7 +121,7 @@ static void describe_spoken(const BrowseScreen *browse, BrowseItem item, char *d
     spoken_store_describe(spoken, row);
 }
 
-static void load_row(BrowseScreen *browse, BrowseRows *rows, BrowseArtists *artists, int row,
+static void load_row(BrowseScreen *browse, BrowseRows *rows, SongArtists *artists, int row,
                      int index)
 {
     const Library *library = browse->pool->config.library;
@@ -153,9 +159,8 @@ static void refresh_rows(BrowseScreen *browse)
 {
     BrowsePool *pool = browse->pool;
     int top = browse->list.top;
-    bool artists_on = song_artists_shown(browse);
-    BrowseArtists *artists = artists_on ? playing_work_browse() : NULL;
-    bool artists_ready = !artists_on || (artists->owner == browse && artists->first == top);
+    SongArtists *artists = song_artists_shown(browse) ? &song_artists : NULL;
+    bool artists_ready = artists == NULL || (artists->owner == browse && artists->first == top);
     BrowseRows *rows = browse_rows_find(pool, browse->level);
     if (rows != NULL && rows->first == top && artists_ready) {
         return;
@@ -212,8 +217,8 @@ bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *i
 static void enter_rows(BrowseScreen *browse)
 {
     browse_forget_rows(browse);
-    if (playing_module_work.owner == PLAYING_WORK_BROWSE) {
-        playing_module_work.as.browse.owner = NULL;
+    if (song_artists.owner == browse) {
+        song_artists.owner = NULL;
     }
     if (!browse->favorites_only && !browse->shelf_root) {
         browse_title(browse->pool->config.library, browse->query, browse->title,
@@ -264,11 +269,9 @@ static const char *empty_message(const BrowseScreen *browse)
 static const char *artist_for_row(const BrowseScreen *browse, int index, char *fallback,
                                   size_t capacity)
 {
-    const BrowseArtists *artists =
-        playing_module_work.owner == PLAYING_WORK_BROWSE ? &playing_module_work.as.browse : NULL;
-    int row = artists != NULL && artists->owner == browse ? index - artists->first : -1;
-    if (artists != NULL && row >= 0 && row < artists->count) {
-        return artists->artists[row];
+    int row = song_artists.owner == browse ? index - song_artists.first : -1;
+    if (row >= 0 && row < song_artists.count) {
+        return song_artists.artists[row];
     }
     BrowseItem item;
     fallback[0] = '\0';

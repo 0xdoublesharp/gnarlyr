@@ -64,9 +64,9 @@ typedef enum IconId {
     ICON_HIDE,
     ICON_DELETE,
     ICON_GLOBE,
+    ICON_BOOK,
     ICON_TURN_CW,
     ICON_TURN_CCW,
-    ICON_BOOK,
     ICON_COUNT
 } IconId;
 

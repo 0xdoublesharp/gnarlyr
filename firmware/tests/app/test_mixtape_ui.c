@@ -674,6 +674,16 @@ static void the_cassette_fits_below_short_lists_in_both_orientations(void)
     CHECK(!cassette_drawn());
 }
 
+// While a name is typed, the DAP Neo keeps double-click Center for the editor.
+static bool typing(void)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    return ui.screen.typing;
+#else
+    return ui.mode == MIXTAPE_NAME;
+#endif
+}
+
 static void create_disc(int format, int gaps)
 {
     reset();
@@ -697,9 +707,11 @@ static void create_disc(int format, int gaps)
     CHECK_EQUAL(MIXTAPE_DISC_GAPS, ui.mode);
     choose(gaps);
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
+    CHECK(typing());
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     finish();
     CHECK_EQUAL(1, ui.count);
+    CHECK(!typing());
 }
 
 static void append_disc_track(uint16_t track)

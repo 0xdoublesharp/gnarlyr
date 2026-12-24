@@ -29,6 +29,7 @@ typedef struct Row {
     Rect area;
     Rect text;
     bool selected;
+    bool opens;
     ListRowRole role;
 } Row;
 
@@ -389,6 +390,18 @@ static void draw_icon(const ListView *view, Canvas *canvas, Row *row)
     row->text.width -= taken;
 }
 
+// Cuts the end off the row's text and returns it, for a chevron or a value.
+__attribute__((noinline)) static Rect take_end(const ListView *view, Row *row, int width)
+{
+    bool rtl = i18n_is_rtl();
+    Rect end = {row->text.x + (rtl ? 0 : row->text.width - width), row->text.y, width,
+                row->text.height};
+    int taken = width + view->theme->metrics.detail_gap;
+    row->text.x += rtl ? taken : 0;
+    row->text.width -= taken;
+    return end;
+}
+
 __attribute__((noinline)) static void draw_chevron(const ListView *view, Canvas *canvas, Row *row)
 {
     const ListModel *model = view->model;
@@ -396,18 +409,11 @@ __attribute__((noinline)) static void draw_chevron(const ListView *view, Canvas 
         !model->opens(model->context, row->index)) {
         return;
     }
-    bool rtl = i18n_is_rtl();
-    int width = list_view_chevron_width(view->theme);
-    Rect box = {rtl ? row->text.x : row->text.x + row->text.width - width, row->text.y, width,
-                row->text.height};
+    row->opens = true;
+    Rect box = take_end(view, row, list_view_chevron_width(view->theme));
     Color color = row->selected && view->theme->draw_art == NULL ? view->theme->colors.accent
                                                                  : view->theme->colors.chevron;
     icon_draw(canvas, ICON_CHEVRON, box, (IconInk){color, color});
-    int taken = width + view->theme->metrics.detail_gap;
-    if (rtl) {
-        row->text.x += taken;
-    }
-    row->text.width -= taken;
     if (model->icon != NULL) {
         row->text.width = max_of(0, row->text.width);
     }
@@ -420,7 +426,6 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
     if (detail == NULL) {
         return;
     }
-    bool rtl = i18n_is_rtl();
     TextStyle style = {.font = view->theme->fonts.body,
                        .color = row->selected ? view->theme->colors.selection_text
                                               : view->theme->colors.text_secondary};
@@ -440,10 +445,10 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
         width = model->detail_max_width;
     }
     if (narrow || model->detail_max_width == 0) {
-        int label_width =
-            text_width(view->theme->fonts.title, model->label(model->context, row->index));
-        int room = row->text.width - label_width - view->theme->metrics.detail_gap;
-        if (narrow && view->compact_portrait && width > room) {
+        int label = text_width(view->theme->fonts.title, model->label(model->context, row->index));
+        int room = row->text.width - label - view->theme->metrics.detail_gap;
+        if (narrow && view->compact_portrait && width > room &&
+            (!model->small_detail || row->opens)) {
             return;
         }
         int smallest = row->text.width * NARROW_DETAIL_SHARE / PERCENT;
@@ -452,14 +457,7 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
     if (model->icon != NULL) {
         width = min_of(width, max_of(0, row->text.width - view->theme->metrics.detail_gap));
     }
-    Rect area = {rtl ? row->text.x : row->text.x + row->text.width - width, row->text.y, width,
-                 row->text.height};
-    label_draw(canvas, style, (Label){.area = area, .text = detail});
-    int taken = width + view->theme->metrics.detail_gap;
-    if (rtl) {
-        row->text.x += taken;
-    }
-    row->text.width -= taken;
+    label_draw(canvas, style, (Label){.area = take_end(view, row, width), .text = detail});
 }
 
 static void draw_row_text(const ListView *view, Canvas *canvas, TextStyle style, Rect area,

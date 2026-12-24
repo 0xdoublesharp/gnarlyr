@@ -183,6 +183,21 @@ static void refresh_labels(MixtapeUi *ui)
     }
 }
 
+static void follow_mode(MixtapeUi *ui)
+{
+    uint8_t mode = ui->mode;
+#if BOARD_INPUT_HAS_WHEEL
+    ui->screen.typing = mode == MIXTAPE_NAME;
+#endif
+    ui->screen.title = mode == MIXTAPE_FORMAT                           ? i18n_text(STR_MIX_FORMAT)
+                       : (mode == MIXTAPE_LIST || mode == MIXTAPE_PICK) ? i18n_text(STR_MIXTAPES)
+                       : mode == MIXTAPE_NAME             ? i18n_text(STR_MIXTAPE_NAME)
+                       : mode == MIXTAPE_DISC_GAPS        ? i18n_text(STR_DISC_GAPS)
+                       : mode == MIXTAPE_CONFIRM_FINALIZE ? i18n_text(STR_DISC_FINALIZE_TITLE)
+                                                          : ui->name;
+    ui->rows_first = -1;
+}
+
 void mixtape_ui_refresh(MixtapeUi *ui)
 {
     mixtape_store_init(&ui->store);
@@ -197,11 +212,7 @@ void mixtape_ui_refresh(MixtapeUi *ui)
             }
         }
     }
-    ui->rows_first = -1;
-    ui->screen.title = (ui->mode == MIXTAPE_LIST || ui->mode == MIXTAPE_PICK)
-                           ? i18n_text(STR_MIXTAPES)
-                       : ui->mode == MIXTAPE_NAME ? i18n_text(STR_MIXTAPE_NAME)
-                                                  : ui->name;
+    follow_mode(ui);
     list_view_select(&ui->list, ui->list.selected, ui->now_ms);
     refresh_labels(ui);
     fit_list(ui);
@@ -210,16 +221,7 @@ void mixtape_ui_refresh(MixtapeUi *ui)
 static void enter_mode(MixtapeUi *ui, uint8_t mode)
 {
     ui->mode = mode;
-#if BOARD_INPUT_HAS_WHEEL
-    ui->screen.typing = mode == MIXTAPE_NAME;
-#endif
-    ui->screen.title = mode == MIXTAPE_FORMAT                           ? i18n_text(STR_MIX_FORMAT)
-                       : (mode == MIXTAPE_LIST || mode == MIXTAPE_PICK) ? i18n_text(STR_MIXTAPES)
-                       : mode == MIXTAPE_NAME             ? i18n_text(STR_MIXTAPE_NAME)
-                       : mode == MIXTAPE_DISC_GAPS        ? i18n_text(STR_DISC_GAPS)
-                       : mode == MIXTAPE_CONFIRM_FINALIZE ? i18n_text(STR_DISC_FINALIZE_TITLE)
-                                                          : ui->name;
-    ui->rows_first = -1;
+    follow_mode(ui);
     list_view_init(&ui->list, &ui->model, ui->config.theme, ui->now_ms);
     refresh_labels(ui);
     fit_list(ui);

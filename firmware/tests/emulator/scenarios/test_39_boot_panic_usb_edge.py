@@ -8,6 +8,7 @@ from player_image_harness import (
     PlayerImageHarness,
     GPIO_DATA,
     IDENTITY,
+    LIBRARY_EJECT_ROWS_UP,
     main,
     pin_high_index,
 )
@@ -80,7 +81,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press_many("previous", LIBRARY_EJECT_ROWS_UP)
         rig.press("play")
         self.assertTrue(waiting[0])
         self.assertIn(("Eject card", "Safe to remove card"), notices)

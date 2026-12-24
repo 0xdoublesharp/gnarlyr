@@ -112,6 +112,33 @@ static void every_control_label_can_be_read_in_portrait(void)
     }
 }
 
+static void draw_control(int row)
+{
+    MenuScreen *menu = &buttons.menu;
+    list_view_select(&menu->list, row, 0);
+    menu->screen.update(menu, 1400);
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    text_spy_reset();
+    menu->screen.draw(menu, &canvas);
+}
+
+static void every_on_off_control_shows_its_state_in_portrait(void)
+{
+    static const int SWITCHES[] = {BUTTON_ROW_HINTS, BUTTON_ROW_WAKE};
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        open_controls((TextSize)size, ORIENTATION_PORTRAIT);
+        for (size_t index = 0; index < sizeof SWITCHES / sizeof SWITCHES[0]; index++) {
+            const MenuItem *item = &buttons.items[SWITCHES[index]];
+            for (int press = 0; press < 2; press++) {
+                CHECK_EQUAL(SCREEN_ACTION_NONE, item->select(item->context).type);
+                draw_control(SWITCHES[index]);
+                CHECK(shown_whole(item->value(item->context)));
+            }
+        }
+    }
+}
+
 static void settings_values_use_the_same_whole_label_layout_in_large_portrait(void)
 {
     open_controls(TEXT_SIZE_LARGE, ORIENTATION_PORTRAIT);
@@ -929,13 +956,25 @@ static void settings_rows_keep_related_choices_together(void)
     }
 }
 
-static void press_button_row(int row, StringId label, StringId shown)
+#if !BOARD_INPUT_HAS_WHEEL
+static void check_hold_back_lists_both_screens_and_choose_the_second(void)
 {
-    const MenuItem *item = &grouped.buttons.items[row];
-    CHECK(strcmp(i18n_text(label), item->label) == 0);
-    CHECK_EQUAL(SCREEN_ACTION_NONE, item->select(item->context).type);
-    CHECK(strcmp(i18n_text(shown), item->value(item->context)) == 0);
+    const MenuItem *item = &grouped.buttons.items[BUTTON_ROW_HOLD_BACK];
+    CHECK(strcmp(i18n_text(STR_CHIP_HOLD_BACK), item->label) == 0);
+    CHECK(strcmp(i18n_text(STR_START_MAIN_MENU), item->value(item->context)) == 0);
+    ScreenAction action = item->select(item->context);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    ChoiceScreen *page = &grouped.buttons.choice;
+    CHECK(action.target == &page->screen);
+    page->screen.enter(page, 0);
+    CHECK_EQUAL(2, page->model.count(page));
+    CHECK_EQUAL(0, page->list.selected);
+    CHECK(strcmp(i18n_text(STR_START_MAIN_MENU), page->model.label(page, 0)) == 0);
+    CHECK(strcmp(i18n_text(STR_START_SCREEN), page->model.label(page, 1)) == 0);
+    page->config.choose(page->config.context, 1);
+    CHECK(strcmp(i18n_text(STR_START_SCREEN), item->value(item->context)) == 0);
 }
+#endif
 
 static void buttons_save_hold_back_and_button_hints_and_reset_them(void)
 {
@@ -944,9 +983,12 @@ static void buttons_save_hold_back_and_button_hints_and_reset_them(void)
     CHECK(settings_store_save(&store));
     const MenuItem *group = &grouped.groups[SETTINGS_GROUP_BUTTONS];
     group->select(group->context);
-    press_button_row(BUTTON_ROW_HINTS, STR_BUTTON_HINTS, STR_OFF);
+    const MenuItem *hints = &grouped.buttons.items[BUTTON_ROW_HINTS];
+    CHECK(strcmp(i18n_text(STR_BUTTON_HINTS), hints->label) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, hints->select(hints->context).type);
+    CHECK(strcmp(i18n_text(STR_OFF), hints->value(hints->context)) == 0);
 #if !BOARD_INPUT_HAS_WHEEL
-    press_button_row(BUTTON_ROW_HOLD_BACK, STR_CHIP_HOLD_BACK, STR_START_SCREEN);
+    check_hold_back_lists_both_screens_and_choose_the_second();
 #endif
     SettingsStore loaded;
     settings_store_load(&loaded);
@@ -1078,6 +1120,7 @@ int main(void)
         TEST_CASE(status_bar_choices_fit_every_size_and_orientation_and_save_independently),
         TEST_CASE(value_rows_follow_the_portrait_row_height),
         TEST_CASE(every_control_label_can_be_read_in_portrait),
+        TEST_CASE(every_on_off_control_shows_its_state_in_portrait),
         TEST_CASE(default_button_values_fit_beside_their_labels_in_landscape),
         TEST_CASE(buttons_name_the_effective_action_and_mark_only_changed_ones_custom),
 #if BOARD_INPUT_HAS_WHEEL

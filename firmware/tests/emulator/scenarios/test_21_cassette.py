@@ -17,7 +17,8 @@ from PIL import Image, ImageDraw
 import theme_pack
 from unicorn.arm_const import UC_ARM_REG_LR
 
-HUB_COLUMNS = {"echo": ((51, 115), (365, 429)), "mini": ((15, 63), (257, 305))}
+# The panel moves pixels in pairs, so each hub is sent an even number of columns wide.
+HUB_COLUMNS = {"echo": ((51, 116), (365, 430)), "mini": ((15, 64), (257, 306))}
 HUB_ROWS = {"echo": 51, "mini": 33}
 LEAST_FRAMES_PER_S = 15
 MEASURE_MS = 3000

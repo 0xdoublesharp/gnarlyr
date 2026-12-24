@@ -53,7 +53,8 @@ Settings is organized into nine groups:
 
 - **Combined storage:** Format microSD cards as FAT32 or exFAT in any folder layout. With a readable card inserted, Gnarlyr merges the card and internal storage into one library (up to 65,535 tracks). Internal music appears under **Internal storage** at the top of **Music → Folders**. If the same relative path exists on both drives (case-insensitive), the card copy wins. Without a card, Gnarlyr switches to an internal-only library with its own queue, bookmarks, and history; settings always live on internal storage. Check **Settings → About → Music** to see whether `Card + internal` or `Internal` is active.
 - **Genres:** **Music → Genres** opens albums by default. Switch **Settings → Library → Genre view** to **Artists** to browse genre → artist → album → song.
-- **Folders:** Shows directories first, then songs in file order. **Settings → Library → Folder view** shows **Song titles** (default) or **File names**, and **Song lists** shows **Title & artist** (default) or **Title only**. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
+- **Song lists:** **All songs** and playlists show the artist under each title. **Settings → Library → Song lists** switches between **Title & artist** (default) and **Title only**, which fits more songs on a page.
+- **Folders:** Shows directories first, then songs in disc and track order, or by file name when any song has no track number. **Settings → Library → Folder view** shows **Song titles** (default) or **File names**. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
 - **Now Playing** and **Home** show the current song’s embedded cover, so you can keep singles together. For a song without artwork, Gnarlyr looks for a cover on the same disc, then on the album. Set the disc number tag on multidisc releases. **Cover Flow** keeps one picture per album. After changing artwork, choose **Settings → Library → Build album covers**.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
@@ -303,7 +304,7 @@ Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Se
 
 ## Long lists and whole artists
 
-- **Letter jumps:** Hold **Vol+** or **Vol−** in name-sorted lists (Artists, Albums, Songs, Genres, Playlists, Favorites, Search, and name-sorted Folders) to accelerate and jump by initial letter (`#` for digits/symbols, respecting leading "The" sorting).
+- **Letter jumps:** Hold **Vol+** or **Vol−** in name-sorted lists (Artists, Albums, Songs, Genres, Playlists, Favorites, Search, and Folders) to accelerate and jump by initial letter (`#` for digits/symbols, respecting leading "The" sorting). Songs inside a folder jump by letter when they are sorted by name and **Folder view** is **File names**.
 - **Folder sorting:** Folders appear first. Files with track numbers (from tags or `01 - ` / `01. ` prefixes) keep disc/track order; otherwise files sort by name.
 - **Artist playback:** Hold **▶** on an artist or album artist for **Play all** (chronological by year/title) or **Shuffle albums** (shuffled albums with tracks intact). Both include CUE tracks and chapters and save the full queue across restarts.
 

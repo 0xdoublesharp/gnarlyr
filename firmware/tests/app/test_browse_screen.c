@@ -625,11 +625,6 @@ static void song_lists_draw_artist_on_second_line_when_enabled(void)
             two_line->screen.draw(two_line, &canvas);
             CHECK(text_spy_saw("AC/DC"));
 
-            playing_module_work.owner = PLAYING_WORK_STORED;
-            text_spy_reset();
-            two_line->screen.draw(two_line, &canvas);
-            CHECK(text_spy_saw("AC/DC"));
-
             settings.song_list_artists = false;
             BrowseScreen *one_line = open_with_settings(queries[q], &theme, &settings);
             CHECK(one_line->list.visible_rows > two_line_rows);
@@ -652,12 +647,42 @@ static void song_lists_draw_artist_on_second_line_when_enabled(void)
     CHECK(!text_spy_saw("AC/DC"));
 }
 
+static void a_song_list_sliding_in_leaves_the_leaving_screen_its_rows(void)
+{
+    static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+    static BrowsePool arriving;
+    fixture_library_open(&fixture);
+    Settings settings = settings_defaults();
+    playing_work_styles()->meter.frame = 7;
+    BrowseScreen *songs =
+        open_with_settings(browse_root_query(BROWSE_ALL_SONGS), &BOARD_THEME, &settings);
+    CHECK_EQUAL(PLAYING_WORK_STYLES, playing_module_work.owner);
+    CHECK_EQUAL(7, playing_module_work.as.styles.meter.frame);
+
+    BrowseQuery playlist = {
+        .kind = BROWSE_PLAYLIST_TRACKS, .group = LIBRARY_PLAYLISTS, .subject = 0};
+    browse_pool_init(&arriving, (BrowsePoolConfig){.library = &fixture.library,
+                                                   .theme = &BOARD_THEME,
+                                                   .settings = &settings});
+    Screen *next = browse_pool_open(&arriving, 0, playlist);
+    next->enter(next->context, 0);
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, BOARD_THEME.metrics.screen_width, BOARD_THEME.metrics.screen_height});
+    const Screen *both[] = {&songs->screen, next};
+    for (size_t index = 0; index < sizeof both / sizeof both[0]; index++) {
+        text_spy_reset();
+        both[index]->draw(both[index]->context, &canvas);
+        CHECK(text_spy_saw("AC/DC"));
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(small_portrait_draws_fourteen_cached_song_rows),
         TEST_CASE(folders_switch_between_song_titles_and_file_names),
         TEST_CASE(song_lists_draw_artist_on_second_line_when_enabled),
+        TEST_CASE(a_song_list_sliding_in_leaves_the_leaving_screen_its_rows),
         TEST_CASE(genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row),
         TEST_CASE(albums_are_lettered_by_their_sort_key),
         TEST_CASE(all_songs_sections_follow_stored_initials_and_hidden_positions),
