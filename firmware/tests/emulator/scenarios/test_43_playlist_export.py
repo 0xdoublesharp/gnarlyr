@@ -9,6 +9,8 @@ from player_emulator.playback import Rig
 
 
 HOME_MIXTAPES_WITH_TRACK_ROW = 2
+MIXES_SAVE_QUEUE_ROW = 2
+MIX_SAVE_PLAYLIST_ROW = 4
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -25,6 +27,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("back", hold=1300)
         rig.press_many("next", HOME_MIXTAPES_WITH_TRACK_ROW)
         rig.press("play")
+        rig.press_many("next", MIXES_SAVE_QUEUE_ROW)
         rig.press("play")
         rig.press("play", hold=1300)
         self.assertEqual("condition met", machine.run(
@@ -32,7 +35,7 @@ class PlayerImageTest(PlayerImageHarness):
             until_ms=machine.milliseconds() + 6000), toasts)
         rig.press_many("next", 3)
         rig.press("play")
-        rig.press_many("next", 5)
+        rig.press_many("next", MIX_SAVE_PLAYLIST_ROW)
         rig.press("play")
         self.assertEqual("condition met", machine.run(
             until=lambda: "Playlist saved" in toasts,

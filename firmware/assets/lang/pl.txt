@@ -17,8 +17,6 @@ STR_CHIP_HOLD_MENU = Przytrzymaj Menu
 STR_CHIP_HOLD_BACK = Przytrzymaj Wstecz
 STR_CHIP_WHEEL = Pokrętło
 STR_CHIP_CENTER = Środek
-STR_CHIP_CENTER_CW = Śr.+prawo
-STR_CHIP_CENTER_CCW = Śr.+lewo
 STR_CHIP_HOLD_CENTER = Przytrzymaj Śr.
 STR_CHIP_POWER_WHEEL = Pwr+pokr.
 STR_HINT_CHANGE = Zmień
@@ -734,6 +732,7 @@ STR_NOVEMBER = Listopad
 STR_DECEMBER = Grudzień
 
 STR_HOME_SCREEN = Menu główne
+STR_MUSIC_MENU = Menu Muzyka
 STR_HOME_SHOWN = Widoczne
 STR_HOME_HIDDEN = Ukryte
 STR_HOME_ALWAYS = Zawsze widoczne
@@ -991,7 +990,7 @@ STR_MENU_LONG_ACTION = Przytrzymaj Menu
 STR_LONG_CURRENT = Domyślne
 STR_PLAY_ALL_ALBUMS = Odtwórz wszystko
 STR_SHUFFLE_ALL_ALBUMS = Losuj albumy
-STR_STATUS_LAYOUT = Pasek stanu
+STR_STATUS_LAYOUT = Układ
 STR_STATUS_STANDARD = Standardowy
 STR_STATUS_COMPACT = Kompaktowy
 

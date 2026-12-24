@@ -6,9 +6,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from player_image_harness import (
-    PLAYBACK_SAFE_START_ROW,
-    SETTINGS_PLAYBACK_GROUP,
     SOUND_EQUALIZER_ROW,
+    SOUND_SAFE_START_ROW,
     DAC_MENU_HEADPHONES_ROW,
     DAC_PROMPT_KEYS,
     PlayerImageHarness,
@@ -656,9 +655,8 @@ class PlayerImageTest(PlayerImageHarness):
                                                                      HAL_USB_ANSWER_DAC))
         machine, session = rig.machine, rig.session
         self.open_settings(machine)
-        rig.press_many("next", SETTINGS_PLAYBACK_GROUP)
         rig.press("play")
-        rig.press_many("next", PLAYBACK_SAFE_START_ROW)
+        rig.press_many("next", SOUND_SAFE_START_ROW)
         rig.press("play")
         _, settings = self.module(machine, "settings")
         self.assertTrue(settings.loaded(machine))

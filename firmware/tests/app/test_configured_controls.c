@@ -931,6 +931,16 @@ static void menu_hold_everywhere_override_shows_on_the_menu_hold_row(void)
 }
 #endif
 
+static bool menu_lists(const MenuScreen *menu, StringId label)
+{
+    for (int row = 0; row < menu->model.count(menu); row++) {
+        if (strcmp(menu->model.label(menu, row), i18n_text(label)) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
 static void hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_the_bit(void)
 {
     Settings settings = settings_defaults();
@@ -940,16 +950,16 @@ static void hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_th
     open_settings_group(SETTINGS_GROUP_DISPLAY);
     CHECK(strcmp(app_screen_title(), "Display & text") == 0);
 
-    const MenuScreen *menu = &app_screens.modules.settings.settings.group_menu;
-    bool found_hold_back = false;
-    bool found_transition = false;
-    for (int row = 0; row < menu->model.count(menu); row++) {
-        const char *label = menu->model.label(menu, row);
-        found_hold_back |= strcmp(label, i18n_text(STR_CHIP_HOLD_BACK)) == 0;
-        found_transition |= strcmp(label, i18n_text(STR_SCREEN_TRANSITION)) == 0;
-    }
-    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, found_hold_back);
-    CHECK(found_transition);
+    const SettingsScreens *screens = &app_screens.modules.settings.settings;
+    CHECK(!menu_lists(&screens->group_menu, STR_CHIP_HOLD_BACK));
+    CHECK(!menu_lists(&screens->group_menu, STR_BUTTON_HINTS));
+    CHECK(menu_lists(&screens->group_menu, STR_SCREEN_TRANSITION));
+
+    start_with(settings);
+    open_settings_group(SETTINGS_GROUP_BUTTONS);
+    CHECK(strcmp(app_screen_title(), "Buttons") == 0);
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, menu_lists(&screens->buttons.menu, STR_CHIP_HOLD_BACK));
+    CHECK(menu_lists(&screens->buttons.menu, STR_BUTTON_HINTS));
 
     SettingsStore loaded;
     settings_store_load(&loaded);

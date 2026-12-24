@@ -508,6 +508,12 @@ static void wheel_now_playing_actions_offer_quick_settings_and_lyrics_via_replac
     CHECK(strcmp(i18n_text(STR_LYRICS), actions->items[2].label) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_NEXT), actions->items[3].label) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_PREVIOUS), actions->items[4].label) == 0);
+    const StringId rest[] = {STR_ADD_TO_FAVORITE_PLAYLIST, STR_ADD_TO_TAPE,   STR_TRACK_INFO,
+                             STR_SHOW_IN_FOLDER,           STR_PERSONAL_TAGS, STR_HIDE_TRACK,
+                             STR_DELETE_FILE_ASK};
+    for (size_t index = 0; index < sizeof rest / sizeof rest[0]; index++) {
+        CHECK(strcmp(i18n_text(rest[index]), actions->items[5 + index].label) == 0);
+    }
     CHECK(!actions->items[0].opens);
     CHECK(actions->items[1].opens);
     CHECK(actions->items[2].opens);

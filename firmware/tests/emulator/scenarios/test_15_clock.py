@@ -18,7 +18,7 @@ from player_image_harness import (
 
 CLOCK_TICK_MS = 1
 EQUALIZER_CUSTOM = 7
-DISPLAY_SET_CLOCK_ROW = 10
+DISPLAY_SET_CLOCK_ROW = 6
 
 
 class PlayerImageTest(PlayerImageHarness):

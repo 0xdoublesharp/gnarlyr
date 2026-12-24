@@ -48,7 +48,7 @@ static void create(void)
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     player_init(&player, fixture_library_open(&fixture));
     open_ui();
-    choose(1);
+    choose(0);
     choose(1);
     screen->handle_key(screen->context,
                        (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 100);
@@ -242,7 +242,7 @@ static void a_c90_tape_keeps_its_forty_five_minute_budget(void)
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     player_init(&player, fixture_library_open(&fixture));
     open_ui();
-    choose(1);
+    choose(0);
     choose(2);
     screen->handle_key(screen->context,
                        (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 100);
@@ -250,6 +250,12 @@ static void a_c90_tape_keeps_its_forty_five_minute_budget(void)
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
     CHECK_EQUAL(45, entry.side_minutes);
+    choose(2);
+    CHECK_EQUAL(5, ui.model.count(&ui));
+    CHECK(strcmp(ui.model.label(&ui, 3), i18n_text(STR_RENAME)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 4), i18n_text(STR_DELETE)) == 0);
+    choose(4);
+    CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
 }
 
 static void cassette_budgets_accept_the_limit_and_reject_overflow_and_unknown_lengths(void)

@@ -26,9 +26,9 @@ Back up internal storage and charge the battery first. Download `ECHOECHO.img` a
 
 ## Home
 
-Home lists **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, **Books**, and **Settings** in that order.
+Home lists **Music**, **My Mixes**, **Recap**, **USB mode**, **Clock**, **Books**, and **Settings** in that order.
 
-- When a track is loaded (playing or paused), **Now Playing** appears at the top and **Up Next** appears below Mixtapes. Press **Play** on Now Playing (or tap **Back** anywhere on Home) to return to the player screen.
+- When a track is loaded (playing or paused), **Now Playing** appears at the top and **Up Next** appears below My Mixes. Press **Play** on Now Playing (or tap **Back** anywhere on Home) to return to the player screen.
 - From any list, press **Menu** to jump to Now Playing while a track is loaded. On Now Playing, press **Menu** for Quick Settings.
 - Lists taller than one screen show a scrollbar along the right edge indicating position and visible span.
 - **Music** lists Cover Flow, Albums, Artists, All songs, Playlists, Favorites, Search, Genres, Smart Lists, Folders, Album artists, and My tags. Hold **▶** on a row to move or hide rows. An order you choose is kept.
@@ -39,21 +39,21 @@ Home lists **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, **Books*
 
 Settings is organized into nine groups:
 
-1. **Sound:** output, gain, equalizers, headphone profiles, crossfeed, ReplayGain, and DAC filter.
-2. **Playback:** shuffle, repeat, speed, transitions, rewind on resume, skip silence, speech boost, safe start volume, and sleep timer.
-3. **Display & text:** text size, orientation, Cover Flow, theme, accent color, brightness, screen timeout, status bar, button hints, player style, Home screen, start screen, and clock.
+1. **Sound:** equalizers, headphone profiles, gain, output, volume steps, safe start volume, ReplayGain, crossfeed, stereo width, and DAC filter.
+2. **Playback:** shuffle, repeat, sleep timer, transitions, speed, rewind on resume, skip silence, and speech boost.
+3. **Display & text:** brightness, screen timeout, theme, text size, orientation, player style, clock, status bar, Home screen, Music menu, start screen, screen transition, and Everscroll.
 4. **Language:** always fourth with a globe icon, so you can always find it in an unfamiliar language.
-5. **Power & battery:** auto off, battery time, Battery care (80%), standby, and power-on behavior.
-6. **Connections:** when plugged in, Battery care (80%), USB mode, and Bluetooth.
-7. **Buttons:** custom tap, hold, chord, and headset remote actions.
-8. **Library:** rescan, build album covers, hidden tracks, card management, backups, and genre view.
+5. **Power & battery:** auto off, standby, power-on behavior, on/off animation, battery time, and Battery care (80%).
+6. **Connections:** Bluetooth, preferred output, USB mode, and what happens when plugged in.
+7. **Buttons:** custom tap, hold, chord, and headset remote actions, Hold Back (ECHO and ECHO MINI), and button hints.
+8. **Library:** rescan, build album covers, genre, folder and song views, hidden tracks, backups, and card management.
 9. **About:** which player the firmware is built for, firmware version, storage, and player details.
 
 ## Your music
 
 - **Combined storage:** Format microSD cards as FAT32 or exFAT in any folder layout. With a readable card inserted, Gnarlyr merges the card and internal storage into one library (up to 65,535 tracks). Internal music appears under **Internal storage** at the top of **Music → Folders**. If the same relative path exists on both drives (case-insensitive), the card copy wins. Without a card, Gnarlyr switches to an internal-only library with its own queue, bookmarks, and history; settings always live on internal storage. Check **Settings → About → Music** to see whether `Card + internal` or `Internal` is active.
 - **Genres:** **Music → Genres** opens albums by default. Switch **Settings → Library → Genre view** to **Artists** to browse genre → artist → album → song.
-- **Folders:** Shows directories first, then files by full filename. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
+- **Folders:** Shows directories first, then songs in file order. **Settings → Library → Folder view** shows **Song titles** (default) or **File names**, and **Song lists** shows **Title & artist** (default) or **Title only**. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
 - **Now Playing** and **Home** show the current song’s embedded cover, so you can keep singles together. For a song without artwork, Gnarlyr looks for a cover on the same disc, then on the album. Set the disc number tag on multidisc releases. **Cover Flow** keeps one picture per album. After changing artwork, choose **Settings → Library → Build album covers**.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
@@ -299,7 +299,7 @@ Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Se
 
 - **Toggle rows** (Shuffle, Repeat, A–B repeat, Bluetooth) act immediately on **▶**.
 - **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert. In **Equalizer**, hold **▶** (**Center** on DAP Neo) to [compare two curves](#compare-two-curves).
-- **Navigation options:** Set **Settings → Display & text → Start screen** (and on ECHO and ECHO MINI, **Hold Back → Start screen**) to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
+- **Navigation options:** **Settings → Display & text → Start screen** picks the view the player opens on, such as Cover Flow. On ECHO and ECHO MINI, set **Settings → Buttons → Hold Back** to **Start screen** to return to it with a long Back press. **Screen transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
 
 ## Long lists and whole artists
 
@@ -335,7 +335,7 @@ Enable **Settings → Power & battery → Standby when switched off** (off by de
 
 ## On/off animation
 
-Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); power-off draws the rule back in and fades to black (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Display & text → On/off animation**.
+Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); power-off draws the rule back in and fades to black (~0.5 s) from main music screens after saving state. Turn both off under **Settings → Power & battery → On/off animation**.
 
 ## Button lock
 
@@ -398,7 +398,7 @@ Blends a softened, slightly delayed fraction of each stereo channel into the opp
 
 ## Safe start volume
 
-Under **Settings → Playback → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume at `56` on reconnect. USB DAC volume is unaffected.
+Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume at `56` on reconnect. USB DAC volume is unaffected.
 
 ## Portrait mode
 
@@ -432,7 +432,7 @@ If older songs show garbled text, or you want Chinese names sorted by Pinyin, do
 ## Text size and button hints
 
 - **Text size (`Settings → Display & text → Text size`):** Chooses **Small** (8 rows landscape / 14 portrait), **Medium** (default; 6 / 13 rows), or **Large** (5 / 11 rows) immediately without restarting. Accent color (for Graphite), Brightness, Text size, Orientation, Output, ReplayGain, Prevent clipping, and Status bar layout all preview live as you scroll; press **▶** to save or **Back** to cancel.
-- **Button hints (`Settings → Display & text → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Custom EQ and Parametric EQ show `[Play] Adjust`, followed by `[Hold Play] A/B` where there is room.
+- **Button hints (`Settings → Buttons → Button hints`):** `On` (default) or `Off`. Turning hints off hides footer button prompts across screens, Now Playing, Bluetooth, Cover Flow, and the DAP Neo header Back hint, reclaiming that bottom space for content. When On, Now Playing shows `[Menu] Quick Settings · [Hold Menu] Lyrics`, and Custom EQ and Parametric EQ show `[Play] Adjust`, followed by `[Hold Play] A/B` where there is room.
 
 ## Equalizer
 
@@ -598,7 +598,8 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 **Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
 
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
-- **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mixtape, Shuffle, or Sleep timer from any screen.
+- **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
+- **Hold Back (ECHO and ECHO MINI):** holding **Back** returns to the **Main menu** (default) or to your **Start screen**.
 - **Buttons wake screen:** `On` lights a dark screen when you press any button, and the button still does its job. The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
 - **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). **Play + Power** locks/unlocks buttons. **Reset buttons** restores all defaults.
 
@@ -612,30 +613,31 @@ During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cas
 
 ## Customizing Home
 
-Open **Settings → Display & text → Home screen** to show, hide, or reorder Home entries, including **Books** (**Settings** is always shown; **Now Playing** appears automatically whenever a track is loaded). Press **▶** to toggle visibility, hold **▶** + **Vol±** to move, or choose **Reset to default**.
+Open **Settings → Display & text → Home screen** to show, hide, or reorder Home entries, including **Books** (**Settings** is always shown; **Now Playing** appears automatically whenever a track is loaded). Press **▶** to toggle visibility, hold **▶** + **Vol±** to move, or choose **Reset to default**. **Settings → Display & text → Music menu** arranges the **Music** list the same way.
 
 ## Editing a queue
 
 Open **Up Next** and hold **▶** on any song to move it up/down, play it next, or remove it. Hold **▶** on the currently playing track for **Edit full queue**, **Clear added** (drops manually queued tracks while keeping the underlying album/list), or **Keep current**. Queue order and position persist across restarts.
 
-## Mixtapes
+## My Mixes
 
-Open **Home → Mixtapes** to save Up Next (**Save queue**) or start a plain playlist, cassette, or MixCD (**New mix**). While naming, use **Vol±** to pick characters, **▶** to add, **Menu** to backspace, and hold **▶** to save.
+Open **Home → My Mixes** to open your **Playlists**, start a plain playlist, cassette, or MixCD (**New mix**), or save Up Next (**Save queue**). Your mixes are listed below. While naming, use **Vol±** to pick characters, **▶** to add, **Menu** to backspace, and hold **▶** to save.
 
-- Mixtape actions let you play, load into Up Next for editing, replace contents, rename, or delete. Tracks match by path and CUE boundaries across rescans.
+- Hold **▶** on a song and choose **Add to mix** to add it to a mix.
+- Open a mix to play it, load it into Up Next for editing, replace its contents, rename it, or delete it. Tracks match by path and CUE boundaries across rescans.
 - Plain mixes from a single drive can export via **Save as .m3u8** to the drive root (rescan to view under **Music → Playlists**).
 
 ## Side A/B tapes
 
 Choose **C60** (30 min/side) or **C90** (45 min/side) under **New mix** (up to 64 tracks per side).
 
-- Add tracks via **Add to mixtape → Side A / Side B**; add at least one track per side before playing.
+- Add tracks via **Add to mix → Side A / Side B**; add at least one track per side before playing.
 - Open a tape for **Resume mixtape**, **Play Side A**, or **Play Side B**. Side A pauses at its end and prompts to flip to Side B (**▶** flips); Side B prompts to rewind to Side A. State persists across restarts, including a pending flip.
 - While a cassette is loaded, Up Next editing is disabled. Missing or hidden tracks are skipped (and prevent adding new tracks to that side until restored).
 
 ## MixCDs
 
-Choose **CD-R 74** or **CD-R 80** under **New mix** (or from **Add to mixtape**), up to 99 tracks per disc.
+Choose **CD-R 74** or **CD-R 80** under **New mix** (or from **Add to mix**), up to 99 tracks per disc.
 
 - Select gapless **Disc-At-Once** or a **2-second pregap** (counts toward disc time), then **Finalize** to lock the tracklist and gap mode (**Duplicate** creates an editable copy).
 - Play in order, shuffle, or run **Intro Scan** (10-second previews; press **▶** to keep playing the current track normally).
@@ -643,7 +645,7 @@ Choose **CD-R 74** or **CD-R 80** under **New mix** (or from **Add to mixtape**)
 
 ## Status bar
 
-Configure **Settings → Display & text → Status bar** for **Show volume**, **Show repeat**, **Queue position** (e.g. `3/12`), **Battery readout** (`Off`, `Percent`, or `Time left`), **Battery style** (`Solid` or `Segmented` five-bar), and layout (**Standard** or **Compact**, which nests battery readout/bolt inside the icon for extra list rows).
+Open **Settings → Display & text → Status bar** to choose the **Layout** (**Standard** or **Compact**, which nests battery readout/bolt inside the icon for extra list rows), **Show volume**, **Show repeat**, **Queue position** (e.g. `3/12`), **Battery readout** (`Off`, `Percent`, or `Time left`), and **Battery style** (`Solid` or `Segmented` five-bar).
 
 - Battery fill turns red at ≤ 15% (outline turns red at ≤ 5%); USB power turns the fill green with a charging bolt (or a plug when charging is held off).
 - Core icons (battery, Gnarlyr mark, padlock, Bluetooth) stay anchored when titles narrow the bar; optional indicators fit in priority order.

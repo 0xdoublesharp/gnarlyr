@@ -22,7 +22,7 @@ from player_image_harness import (
 
 
 SESSION_SAVE_LOAN_MS = 10
-SOUND_PREVENT_CLIPPING_ROW = 7
+SOUND_PREVENT_CLIPPING_ROW = 9
 
 
 class PlayerImageTest(PlayerImageHarness):

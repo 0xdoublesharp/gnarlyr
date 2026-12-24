@@ -30,6 +30,13 @@ enum {
     MIXTAPE_COPY,
     MIXTAPE_EXPORT
 };
+enum {
+    MIX_HEAD_PLAYLISTS,
+    MIX_HEAD_NEW,
+    MIX_HEAD_SAVE_QUEUE,
+    MIX_HEAD_ROWS,
+    MIX_ACTION_SAVE = 4
+};
 
 Screen *mixtape_ui_add(MixtapeUi *ui, uint16_t track);
 bool mixtape_ui_append(MixtapeUi *ui);

@@ -556,7 +556,7 @@ static void a_resume_after_power_off_starts_twenty_seconds_back(void)
     CHECK_EQUAL(42000 - RESUME_REWIND_COLD_MUSIC_MS, fake_hal_audio_play_start());
 }
 
-static void open_playback_row(int row, const char *title)
+static void open_settings_row(int group, int row, const char *title)
 {
     boot_with(settings_defaults(), false);
     start_playing();
@@ -564,9 +564,10 @@ static void open_playback_row(int row, const char *title)
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Settings") == 0);
-    tap(KEY_VOLUME_UP);
+    for (int step = 0; step < group; step++) {
+        tap(KEY_VOLUME_UP);
+    }
     tap(KEY_PLAY);
-    CHECK(strcmp(app_screen_title(), "Playback") == 0);
     for (int step = 0; step < row; step++) {
         tap(KEY_VOLUME_UP);
     }
@@ -583,7 +584,7 @@ static Settings saved_settings(void)
 
 static void the_rewind_row_turns_rewinding_off(void)
 {
-    open_playback_row(6, "Playback");
+    open_settings_row(1, 5, "Playback");
     CHECK(!saved_settings().rewind_on_resume);
     tap(KEY_POWER);
     fake_hal_audio_set_position(42000);
@@ -597,7 +598,7 @@ static void the_rewind_row_turns_rewinding_off(void)
 
 static void the_safe_volume_row_turns_the_cap_off(void)
 {
-    open_playback_row(3, "Safe start volume");
+    open_settings_row(0, 7, "Safe start volume");
     for (int option = 0; option < 3; option++) {
         tap(KEY_VOLUME_DOWN);
     }
@@ -609,7 +610,7 @@ static void the_safe_volume_row_turns_the_cap_off(void)
 
 static void the_safe_volume_row_picks_a_level(void)
 {
-    open_playback_row(3, "Safe start volume");
+    open_settings_row(0, 7, "Safe start volume");
     tap(KEY_VOLUME_UP);
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
@@ -620,7 +621,7 @@ static void the_safe_volume_row_picks_a_level(void)
 
 static void the_speed_row_saves_and_applies_a_faster_speed(void)
 {
-    open_playback_row(5, "Playback speed");
+    open_settings_row(1, 4, "Playback speed");
     for (int option = 0; option < 2; option++) {
         tap(KEY_VOLUME_UP);
     }

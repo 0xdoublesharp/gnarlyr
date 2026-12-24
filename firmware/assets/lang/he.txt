@@ -17,8 +17,6 @@ STR_CHIP_HOLD_MENU = החזק תפריט
 STR_CHIP_HOLD_BACK = החזק חזור
 STR_CHIP_WHEEL = גלגלת
 STR_CHIP_CENTER = מרכז
-STR_CHIP_CENTER_CW = מרכז+ימין
-STR_CHIP_CENTER_CCW = מרכז+שמאל
 STR_CHIP_HOLD_CENTER = החזק מרכז
 STR_CHIP_POWER_WHEEL = הפעלה+גלגלת
 STR_HINT_CHANGE = שנה
@@ -733,6 +731,7 @@ STR_NOVEMBER = נובמבר
 STR_DECEMBER = דצמבר
 
 STR_HOME_SCREEN = מסך בית
+STR_MUSIC_MENU = תפריט מוזיקה
 STR_HOME_SHOWN = מוצג
 STR_HOME_HIDDEN = מוסתר
 STR_HOME_ALWAYS = מוצג תמיד
@@ -991,7 +990,7 @@ STR_MENU_LONG_ACTION = החזקת תפריט
 STR_LONG_CURRENT = ברירת מחדל
 STR_PLAY_ALL_ALBUMS = נגן הכל
 STR_SHUFFLE_ALL_ALBUMS = ערבב אלבומים
-STR_STATUS_LAYOUT = שורת מצב
+STR_STATUS_LAYOUT = פריסה
 STR_STATUS_STANDARD = רגילה
 STR_STATUS_COMPACT = קומפקטית
 
