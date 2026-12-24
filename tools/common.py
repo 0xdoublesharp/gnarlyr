@@ -100,5 +100,5 @@ def release_aliases(config):
 
 
 def setting_titles(entries):
-    """Read the original positional and newer designated menu initializers."""
-    return re.findall(r"\{\s*(?:\.title\s*=\s*)?(STR_[A-Z0-9_]+)\s*,", entries)
+    """Read positional, designated and CHOICE_BOOL menu initializers."""
+    return re.findall(r"(?:\{\s*(?:\.title\s*=\s*)?|\bCHOICE_BOOL\(\s*)(STR_[A-Z0-9_]+)\s*,", entries)
