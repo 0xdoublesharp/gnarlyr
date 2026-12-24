@@ -1644,17 +1644,43 @@ static void volume_steps_round_trip_and_replace_the_saved_choice(void)
     settings_encode(&current, stored);
     CHECK_EQUAL(LONG_PRESS, stored[SECOND_FIELD + 1]);
     check_volume_steps(stored, false, false);
-    stored[SECOND_FIELD + 1] |= 0xF0;
+    stored[SECOND_FIELD + 1] |= 0xC0;
     rewrite_checksum(stored);
     for (size_t index = 0; index < sizeof CHOICES / sizeof CHOICES[0]; index++) {
         current.large_volume = CHOICES[index][0];
         current.fine_volume = CHOICES[index][1];
         uint8_t next[SETTINGS_FILE_SIZE];
         settings_encode_preserving(&current, stored, next);
-        CHECK_EQUAL(0xF0 | LONG_PRESS | (CHOICES[index][0] ? 8 : 0), next[SECOND_FIELD + 1]);
+        CHECK_EQUAL(0xC0 | LONG_PRESS | (CHOICES[index][0] ? 8 : 0), next[SECOND_FIELD + 1]);
         CHECK_EQUAL(CHOICES[index][1] ? 4 : 0, next[SECOND_FIELD + 4]);
         check_volume_steps(next, CHOICES[index][0], CHOICES[index][1]);
         memcpy(stored, next, sizeof stored);
+    }
+}
+
+static void folder_view_and_song_list_artists_round_trip_and_default_on(void)
+{
+    Settings current = settings_defaults();
+    CHECK(current.folder_titles);
+    CHECK(current.song_list_artists);
+    uint8_t stored[SETTINGS_FILE_SIZE];
+    settings_encode(&current, stored);
+    CHECK_EQUAL(0, stored[SECOND_FIELD + 1] & 0x30);
+    stored[SECOND_FIELD + 1] |= 0xC0;
+    rewrite_checksum(stored);
+    for (int mask = 0; mask < 4; mask++) {
+        current.folder_titles = (mask & 1) != 0;
+        current.song_list_artists = (mask & 2) != 0;
+        uint8_t saved[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, stored, saved);
+        CHECK_EQUAL(0xC0, saved[SECOND_FIELD + 1] & 0xC0);
+        CHECK_EQUAL((current.folder_titles ? 0 : 0x10) | (current.song_list_artists ? 0 : 0x20),
+                    saved[SECOND_FIELD + 1] & 0x30);
+        Settings decoded;
+        CHECK(settings_decode(saved, sizeof saved, &decoded));
+        CHECK_EQUAL(current.folder_titles, decoded.folder_titles);
+        CHECK_EQUAL(current.song_list_artists, decoded.song_list_artists);
+        memcpy(stored, saved, sizeof stored);
     }
 }
 
@@ -2194,6 +2220,7 @@ int main(void)
         TEST_CASE(usb_audio_choices_fill_byte_f15_and_unknown_ones_take_their_defaults),
         TEST_CASE(usb_audio_choices_survive_the_settings_file),
         TEST_CASE(volume_steps_round_trip_and_replace_the_saved_choice),
+        TEST_CASE(folder_view_and_song_list_artists_round_trip_and_default_on),
         TEST_CASE(an_older_file_keeps_its_fine_volume_choice),
         TEST_CASE(a_file_with_both_volume_step_bits_reads_as_fine),
         TEST_CASE(stereo_width_round_trips_without_disturbing_other_options),

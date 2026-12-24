@@ -934,6 +934,14 @@ static void walk_card_format(void)
     show_titled("Genre view", STR_GENRE_VIEW);
     tap(KEY_BACK);
     down(1);
+    tap(KEY_PLAY);
+    show_titled("Folder view", STR_FOLDER_VIEW);
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("Song lists", STR_SONG_LIST_VIEW);
+    tap(KEY_BACK);
+    down(1);
     toggle_on_menu(STR_SETTINGS_LIBRARY);
     CHECK(saved_settings().manual_scan);
     down(1);

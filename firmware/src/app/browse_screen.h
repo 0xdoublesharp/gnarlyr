@@ -8,6 +8,7 @@
 #include "library/library_browse.h"
 #include "playback/spoken_shelf.h"
 #include "player.h"
+#include "settings/settings.h"
 #include "spoken_store.h"
 #include "ui/list_view.h"
 #include "ui/menu_screen.h"
@@ -69,6 +70,7 @@ typedef struct BrowseScreen {
 typedef struct BrowsePoolConfig {
     const Library *library;
     const Theme *theme;
+    const Settings *settings;
     Player *player;
     Screen *now_playing;
     FavoritesStore *favorites;

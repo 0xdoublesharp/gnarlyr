@@ -83,6 +83,8 @@ enum {
     SETTINGS_POWER_ON_INDEX = 4 * SETTINGS_GROUP_ROWS + 2,
     SETTINGS_LIBRARY_GROUP = 7,
     LIBRARY_GENRE_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_GENRE_VIEW_ITEM,
+    LIBRARY_FOLDER_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_FOLDER_VIEW_ITEM,
+    LIBRARY_SONG_LIST_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_SONG_LIST_ITEM,
     LIBRARY_SCAN_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_AUTO_SCAN_ITEM,
     SETTINGS_VOLUME_STEPS_INDEX = 9,
     SETTINGS_SHUFFLE_INDEX = 16,
@@ -1996,6 +1998,65 @@ static void large_volume_steps_change_two_levels_with_the_screen_on_or_off(void)
     tap(KEY_VOLUME_DOWN);
     CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
     CHECK(app_dac_settings().large_volume);
+}
+
+static void folder_view_and_song_lists_save_and_update_browsing(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS);
+    CHECK(title_is("All songs"));
+    wait_ms(SLIDE_DURATION_MS);
+    text_spy_reset();
+    move_down(1);
+    CHECK(text_shown("AC/DC"));
+
+    restart_app();
+    open_music_entry(MUSIC_FOLDERS);
+    tap(KEY_PLAY);
+    text_spy_reset();
+    tap(KEY_PLAY);
+    CHECK(title_is("Back In Black"));
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(text_shown("Hells Bells"));
+    CHECK(!text_shown("1-01 - Hells Bells.flac"));
+
+    hold_back();
+    move_down(HOME_SETTINGS_INDEX);
+    tap(KEY_PLAY);
+    move_down(SETTINGS_LIBRARY_GROUP);
+    tap(KEY_PLAY);
+    move_up(LIBRARY_FOLDER_ROWS_UP);
+    tap(KEY_PLAY);
+    CHECK(title_is("Folder view"));
+    move_up(1);
+    tap(KEY_PLAY);
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Song lists"));
+    move_up(1);
+    tap(KEY_PLAY);
+
+    Settings saved;
+    CHECK(saved_settings(&saved));
+    CHECK(!saved.folder_titles);
+    CHECK(!saved.song_list_artists);
+
+    restart_app();
+    open_music_entry(MUSIC_ALL_SONGS);
+    CHECK(title_is("All songs"));
+    wait_ms(SLIDE_DURATION_MS);
+    text_spy_reset();
+    move_down(1);
+    CHECK(!text_shown("AC/DC"));
+
+    restart_app();
+    open_music_entry(MUSIC_FOLDERS);
+    tap(KEY_PLAY);
+    text_spy_reset();
+    tap(KEY_PLAY);
+    CHECK(title_is("Back In Black"));
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(text_shown("1-01 - Hells Bells.flac"));
 }
 
 static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
@@ -13156,6 +13217,7 @@ int main(void)
         TEST_CASE(turning_fine_volume_off_rounds_to_a_whole_level),
         TEST_CASE(large_volume_steps_change_two_levels_with_the_screen_on_or_off),
         TEST_CASE(genre_view_artists_is_saved_and_browses_through_a_compilation),
+        TEST_CASE(folder_view_and_song_lists_save_and_update_browsing),
         TEST_CASE(transitions_toggle_inline_and_show_length_only_when_enabled),
         TEST_CASE(normalization_choices_apply_and_survive_restart),
         TEST_CASE(normalization_previews_current_and_queued_audio_and_back_restores_it),
