@@ -409,16 +409,8 @@ static const uint16_t HOME_TARGETS[HOME_ITEM_COUNT] = {
     0,
     offsetof(AppScreens, modules.views.clock.screen),
     offsetof(AppScreens, home),
-    offsetof(AppScreens, modules.format.books),
+    offsetof(AppScreens, modules.format.books.books.screen),
 };
-
-/* An empty path makes the list start at the book read last. */
-static ScreenAction open_books(void *context)
-{
-    BooksUi *books = context;
-    books->path[0] = '\0';
-    return screen_action_push(&books->books.screen);
-}
 
 static void fill_home(AppScreens *screens, int index, MenuItem *item)
 {
@@ -426,7 +418,6 @@ static void fill_home(AppScreens *screens, int index, MenuItem *item)
     ScreenAction (*select)(void *) = shelf                                 ? open_browse
                                      : index == HOME_USB_ITEM              ? open_usb_modes
                                      : index == SETTINGS_HOME_SHUFFLE_ITEM ? open_shuffle_all
-                                     : index == SETTINGS_HOME_BOOKS_ITEM   ? open_books
                                                                            : menu_open_screen;
     fill_item(item, APP_HOME_ITEMS[index], select, (char *)screens + HOME_TARGETS[index]);
     if (shelf) {

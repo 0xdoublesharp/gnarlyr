@@ -202,8 +202,8 @@ bool book_store_save(BookStore *store)
     }
     store->missing = false;
     book_store_encode(store, record_bytes);
-    StoreCopies copies = {BOOK_STORE_PATH, BOOK_STORE_SECOND_COPY, store->first_damaged};
-    bool saved = store_copies_write(copies, record_bytes, sizeof record_bytes);
+    uint32_t place = store_copies_place(BOOK_STORE_SECOND_COPY, store->first_damaged);
+    bool saved = store_copies_write(BOOK_STORE_PATH, place, record_bytes, sizeof record_bytes);
     if (saved) {
         store->first_damaged = false;
     }

@@ -32,8 +32,8 @@ static void save(SpokenStore *store, uint32_t now_ms)
     store->dirty = false;
     if (!store->unread) {
         uint32_t length = bookmarks_encode(&store->bookmarks, bytes);
-        StoreCopies copies = {SPOKEN_STORE_PATH, SPOKEN_SECOND_COPY, store->first_damaged};
-        store->dirty = !store_copies_write(copies, bytes, length);
+        uint32_t place = store_copies_place(SPOKEN_SECOND_COPY, store->first_damaged);
+        store->dirty = !store_copies_write(SPOKEN_STORE_PATH, place, bytes, length);
     }
     store->retry = store->dirty;
     store->last_save_ms = now_ms;

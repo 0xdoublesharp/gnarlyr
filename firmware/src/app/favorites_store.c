@@ -27,8 +27,8 @@ static bool save(const FavoritesStore *store)
     }
     uint8_t bytes[FAVORITES_FILE_CAPACITY];
     uint32_t length = favorites_encode(&store->favorites, bytes);
-    StoreCopies copies = {FAVORITES_STORE_PATH, FAVORITES_SECOND_COPY, store->first_damaged};
-    return store_copies_write(copies, bytes, length);
+    uint32_t place = store_copies_place(FAVORITES_SECOND_COPY, store->first_damaged);
+    return store_copies_write(FAVORITES_STORE_PATH, place, bytes, length);
 }
 
 FavoriteResult favorites_store_toggle_album(FavoritesStore *store, uint16_t album)

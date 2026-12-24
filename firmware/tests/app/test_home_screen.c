@@ -1148,21 +1148,6 @@ static void shuffle_all_songs_can_be_shown_reordered_and_persisted(void)
     CHECK_EQUAL(SHUFFLE_SONGS, saved_settings().shuffle);
 }
 
-static void books_opened_from_home_forget_the_folder_left_with_a_held_back(void)
-{
-    static const uint8_t ORDER[] = {BOOKS,      MUSIC,    MIXTAPES,    UP_NEXT,
-                                    LISTENING,  USB_MODE, CLOCK,       SETTINGS,
-                                    AUDIOBOOKS, PODCASTS, NOW_PLAYING, SHUFFLE_ALL};
-    build_with(ORDER, (1u << AUDIOBOOKS) | (1u << PODCASTS));
-    BooksUi *books = &screens.modules.format.books;
-    memcpy(books->path, "/Books/Old/", sizeof "/Books/Old/");
-    ScreenAction action = screens.home.screen.handle_key(
-        &screens.home, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 2000);
-    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
-    CHECK(action.target == &books->books.screen);
-    CHECK_EQUAL('\0', books->path[0]);
-}
-
 static void shuffle_all_songs_starts_shuffled_playback_from_idle_and_during_playback(void)
 {
     static const uint8_t ORDER[] = {SHUFFLE_ALL, MUSIC,    MIXTAPES,    UP_NEXT,
@@ -1330,7 +1315,6 @@ int main(void)
         TEST_CASE(reset_shows_every_item_in_the_default_order),
         TEST_CASE(the_reset_row_cannot_be_picked_up),
         TEST_CASE(shuffle_all_songs_can_be_shown_reordered_and_persisted),
-        TEST_CASE(books_opened_from_home_forget_the_folder_left_with_a_held_back),
         TEST_CASE(shuffle_all_songs_starts_shuffled_playback_from_idle_and_during_playback),
         TEST_CASE(shuffle_all_songs_with_no_eligible_music_leaves_playback_untouched),
     };
