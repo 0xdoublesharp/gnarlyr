@@ -236,6 +236,7 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_sync_stores_local_time_and_restores_utc_after_reboot
         test_corrupt_chip_readback_is_reported
         test_manual_set_clears_low_voltage_and_keeps_offset_on_reboot
+        test_busy_dac_refuses_a_manual_write_without_interrupting_playback
     )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
         fosi_neo_radio 80 900

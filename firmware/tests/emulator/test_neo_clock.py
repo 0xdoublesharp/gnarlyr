@@ -6,7 +6,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from player_image_harness import (
-    IDENTITY, SETTINGS_DISPLAY_GROUP, SETTINGS_PATH, TIME_PATH, PlayerImageHarness, main,
+    IDENTITY, SETTINGS_DISPLAY_GROUP, SETTINGS_PATH, TIME_PATH, PlayerImageHarness, english, main,
 )
 from player_emulator.devices import RtcBus
 from player_emulator.playback import Rig
@@ -93,12 +93,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertFalse(read["time"].startswith("2028-03-01T01:30"))
         self.assert_healthy(session)
 
-    def test_manual_set_clears_low_voltage_and_keeps_offset_on_reboot(self):
-        def prepare(machine):
-            attach(machine).registers[2] |= 0x80
-
-        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
-                  volume=self.debug_volume(), module_elfs=self.module_elfs, prepare=prepare, real_dac=False)
+    def set_local_time(self, rig):
         rig.press("previous")
         rig.press("play")
         rig.press_many("next", SETTINGS_DISPLAY_GROUP)
@@ -109,6 +104,38 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press("next")
         rig.press("play")
+
+    def test_busy_dac_refuses_a_manual_write_without_interrupting_playback(self):
+        song = self.tagged_wav("Counter", "Test", 44100, 300, 4000)
+        rig = self.playback_rig(files=(("Counter.wav", song),))
+        rig.open_songs()
+        rig.play_song(1)
+        rig.press_many("back", 3)
+        self.assertTrue(rig.audio.running)
+        toasts = self.collect_toasts(rig.machine)
+        bus = rig.audio.dac_bus
+        transmit = bus.transmit
+        addresses = []
+
+        def monitor(count):
+            addresses.append(bus.sent_bytes(count)[0])
+            transmit(count)
+
+        bus.transmit = monitor
+        self.set_local_time(rig)
+        self.assertIn(english("STR_SET_CLOCK_FAILED"), toasts)
+        self.assertNotIn(RtcBus.ADDRESS, addresses)
+        self.assertTrue(rig.audio.running)
+        self.assertEqual(rig.audio.output_underruns(), 0)
+        self.assert_healthy(rig.session)
+
+    def test_manual_set_clears_low_voltage_and_keeps_offset_on_reboot(self):
+        def prepare(machine):
+            attach(machine).registers[2] |= 0x80
+
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=self.debug_volume(), module_elfs=self.module_elfs, prepare=prepare, real_dac=False)
+        self.set_local_time(rig)
         clock = rig.machine.clock_chip
         self.assertEqual(len(writes(clock)), 1, clock.frames)
         self.assertEqual(list(clock.registers[2:9]), [0, 1, 0, 1, 4, 1, 0x26])
