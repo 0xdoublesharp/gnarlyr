@@ -6,6 +6,7 @@
 enum {
     ENTRY_SIZE = 32,
     DIRECTORY_ENTRIES_PER_SECTOR = FAT_SECTOR_SIZE / ENTRY_SIZE,
+    PREPARE_BATCH_BYTES = 4 * FAT_SECTOR_SIZE,
     FAT_DIRECTORY_LIMIT = 65536,
     EXFAT_DIRECTORY_LIMIT = 0x100000,
     ENTRY_DELETED = 0xE5,
@@ -141,22 +142,38 @@ bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t cou
     return true;
 }
 
+static uint32_t read_source_batch(const FileSource *source, uint8_t *buffer, uint32_t total)
+{
+    uint32_t filled = 0;
+    while (filled < total) {
+        uint32_t left = total - filled;
+        uint32_t count = left < FAT_SECTOR_SIZE ? left : FAT_SECTOR_SIZE;
+        if (!source->read(source->context, buffer + filled, count)) {
+            return 0;
+        }
+        filled += count;
+    }
+    return filled;
+}
+
 bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *entry)
 {
     const FileSource *source = entry->source;
     if (source == NULL || entry->directory) {
         return fat_clear_file_sectors(volume, file, fat_new_cleared_sectors(volume, entry));
     }
-    uint32_t buffer[FAT_SECTOR_SIZE / sizeof(uint32_t)];
+    /* Stage in a local buffer instead of volume->cache: source->read may re-enter FatVolume
+     * (e.g. mixtape export reading its source tape) and overwrite volume->cache. */
+    uint32_t buffer[PREPARE_BATCH_BYTES / sizeof(uint32_t)];
     for (uint32_t offset = 0; offset < entry->size;) {
         uint32_t left = entry->size - offset;
-        uint32_t count = left < FAT_SECTOR_SIZE ? left : FAT_SECTOR_SIZE;
-        if (!source->read(source->context, buffer, count) ||
-            !fat_write(volume, file, offset, buffer, count)) {
+        uint32_t wanted = left < PREPARE_BATCH_BYTES ? left : PREPARE_BATCH_BYTES;
+        uint32_t filled = read_source_batch(source, (uint8_t *)buffer, wanted);
+        if (filled == 0 || !fat_write(volume, file, offset, buffer, filled)) {
             (void)fat_release_clusters(volume, file);
             return false;
         }
-        offset += count;
+        offset += filled;
     }
     return true;
 }

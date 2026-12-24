@@ -373,13 +373,26 @@ if(CMAKE_CROSSCOMPILING)
     target_compile_options(echo_faad PRIVATE -O3 -flto -ffat-lto-objects)
     target_compile_options(echo_opus PRIVATE -flto -ffat-lto-objects)
     target_compile_options(echo_tremor PRIVATE -O3)
+    target_compile_options(echo_demac PRIVATE -O3)
+    # Core 1-only decoder hot paths (never linked into resident echo_device or Core 0 modules).
     set_source_files_properties(
         ${ECHO_WMA_DIR}/codecs/libwma/wmadeci.c
+        ${ECHO_WMA_DIR}/codecs/libwma/wmafixed.c
+        ${ECHO_WMA_DIR}/codecs/lib/fft-ffmpeg.c
         ${ECHO_WMA_DIR}/codecs/lib/mdct.c
+        aac_decoder.c
+        core1_ape.c
+        core1_dsd.c
+        core1_opus.c
+        core1_qoa.c
+        core1_wavpack.c
+        core1_wma.c
+        mp3_decoder.c
         PROPERTIES COMPILE_OPTIONS -O3
     )
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/codec/alac.c
+        ${PROJECT_SOURCE_DIR}/src/codec/qoa_decode.c
         DIRECTORY ${PROJECT_SOURCE_DIR}/src/codec
         PROPERTIES COMPILE_OPTIONS -O3
     )

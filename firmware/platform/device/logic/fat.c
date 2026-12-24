@@ -286,7 +286,9 @@ CORE_COLD bool fat_open_directory(FatVolume *volume, const char *path, FatDirCur
 
 static bool direct_transfer(uint32_t offset, const void *buffer, uint32_t length)
 {
-    return offset % FAT_SECTOR_SIZE == 0 && length > FAT_CACHE_SECTORS * FAT_SECTOR_SIZE &&
+    /* Aligned >=4 KiB transfers bypass volume->cache; reads stay coherent because cache is
+     * write-through, and direct writes call forget_cached before issuing device.write. */
+    return offset % FAT_SECTOR_SIZE == 0 && length >= FAT_CACHE_SECTORS * FAT_SECTOR_SIZE &&
            (uintptr_t)buffer % sizeof(uint32_t) == 0;
 }
 

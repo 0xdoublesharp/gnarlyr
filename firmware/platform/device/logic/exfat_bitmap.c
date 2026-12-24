@@ -1,5 +1,7 @@
 #include "fat_create.h"
 
+#include <stddef.h>
+
 #include "fat_layout.h"
 
 enum {
@@ -28,14 +30,50 @@ bool exfat_find_bitmap(FatVolume *volume, FatFile *bitmap)
     return false;
 }
 
-static void set_bits(uint8_t *sector, uint32_t within, bool allocated)
+static void mark_bits(uint8_t *bytes, uint32_t from, uint32_t to, bool allocated)
 {
-    uint8_t mask = (uint8_t)(1u << (within % BITS_PER_BYTE));
-    if (allocated) {
-        sector[within / BITS_PER_BYTE] |= mask;
-    } else {
-        sector[within / BITS_PER_BYTE] &= (uint8_t)~mask;
+    uint8_t fill = allocated ? 0xFFu : 0x00u;
+    while (from < to) {
+        if ((from & (BITS_PER_BYTE - 1u)) == 0 && to - from >= BITS_PER_BYTE) {
+            bytes[from / BITS_PER_BYTE] = fill;
+            from += BITS_PER_BYTE;
+            continue;
+        }
+        uint8_t mask = (uint8_t)(1u << (from % BITS_PER_BYTE));
+        if (allocated) {
+            bytes[from / BITS_PER_BYTE] |= mask;
+        } else {
+            bytes[from / BITS_PER_BYTE] &= (uint8_t)~mask;
+        }
+        from++;
     }
+}
+
+/* Keep [lba, lba + run) contiguous in volume->cache so multi-sector bitmap updates commit in one
+ * CMD25 write without dropping cache hits from a preceding free-run scan. */
+static uint8_t *load_bitmap_run(FatVolume *volume, uint32_t lba, uint32_t run)
+{
+    fat_lend_window(volume, NULL, 0);
+    if (lba < volume->cache_lba || volume->cache_count < run ||
+        lba - volume->cache_lba > volume->cache_count - run) {
+        volume->cache_count = 0;
+        if (!fat_read_run(volume, lba, run)) {
+            return NULL;
+        }
+    }
+    return (uint8_t *)volume->cache + (lba - volume->cache_lba) * FAT_SECTOR_SIZE;
+}
+
+static bool write_bitmap_run(FatVolume *volume, uint32_t lba, uint32_t run, const uint8_t *bytes)
+{
+    if (volume->fat_sector_lba - lba < run) {
+        volume->fat_sector_valid = false;
+    }
+    if (!volume->device.write(volume->device.context, lba, run, bytes)) {
+        volume->cache_count = 0;
+        return false;
+    }
+    return true;
 }
 
 bool exfat_mark_clusters(FatVolume *volume, FatFile *bitmap, uint32_t first, uint32_t count,
@@ -44,21 +82,26 @@ bool exfat_mark_clusters(FatVolume *volume, FatFile *bitmap, uint32_t first, uin
     uint32_t bit = first - FIRST_CLUSTER;
     uint32_t end = bit + count;
     while (bit < end) {
+        uint32_t sector_index = bit / BITS_PER_SECTOR;
+        uint32_t sectors = (end - 1) / BITS_PER_SECTOR - sector_index + 1;
+        uint32_t limit = sectors < FAT_CACHE_SECTORS ? sectors : FAT_CACHE_SECTORS;
         uint32_t lba = 0;
-        if (!fat_file_sector(volume, bitmap, bit / BITS_PER_SECTOR, &lba)) {
+        if (!fat_file_sector(volume, bitmap, sector_index, &lba)) {
             return false;
         }
-        uint8_t *sector = fat_sector_for_update(volume, lba);
-        if (sector == NULL) {
+        uint32_t run = limit > 1 ? fat_run_length(volume, bitmap, sector_index, limit) : 1;
+        uint8_t *bytes = run != 0 ? load_bitmap_run(volume, lba, run) : NULL;
+        if (bytes == NULL) {
             return false;
         }
-        do {
-            set_bits(sector, bit % BITS_PER_SECTOR, allocated);
-            bit++;
-        } while (bit < end && bit % BITS_PER_SECTOR != 0);
-        if (!fat_commit_sector(volume, lba)) {
+        uint32_t from = bit % BITS_PER_SECTOR;
+        uint32_t take = run * BITS_PER_SECTOR - from;
+        take = end - bit < take ? end - bit : take;
+        mark_bits(bytes, from, from + take, allocated);
+        if (!write_bitmap_run(volume, lba, run, bytes)) {
             return false;
         }
+        bit += take;
     }
     return true;
 }

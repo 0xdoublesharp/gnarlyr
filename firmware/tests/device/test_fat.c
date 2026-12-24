@@ -758,13 +758,53 @@ static void a_read_that_starts_inside_the_cached_run_reads_only_the_rest(void)
     FatFile file;
     uint8_t bytes[4096];
     CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
-    CHECK(fat_read(&card->volume, &file, 0, bytes, 4096));
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 3584));
     card->sparse.calls = 0;
     card->sparse.reads = 0;
     CHECK(fat_read(&card->volume, &file, 3000, bytes, 4096));
     check_pattern(bytes, 5, 3000, 4096);
     CHECK_EQUAL(1u, card->sparse.calls);
     CHECK_EQUAL(8u, card->sparse.reads);
+    sparse_card_free(&card->sparse);
+}
+
+static void an_aligned_4k_transfer_uses_the_direct_path_and_keeps_cache_coherence(void)
+{
+    Card *card = mounted("exfat_mbr");
+    FatFile file;
+    static uint32_t words[1024];
+    uint8_t *bytes = (uint8_t *)words;
+    CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
+    uint32_t cached_lba = card->volume.cache_lba;
+    uint32_t cached_count = card->volume.cache_count;
+    CHECK(cached_count > 0);
+    card->sparse.calls = 0;
+    card->sparse.reads = 0;
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 4096));
+    check_pattern(bytes, 5, 0, 4096);
+    CHECK_EQUAL(1u, card->sparse.calls);
+    CHECK_EQUAL(8u, card->sparse.reads);
+    CHECK_EQUAL(cached_lba, card->volume.cache_lba);
+    CHECK_EQUAL(cached_count, card->volume.cache_count);
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 512));
+    for (uint32_t index = 0; index < 4096; index++) {
+        bytes[index] = (uint8_t)(0xA5u ^ index);
+    }
+    card->sparse.calls = 0;
+    card->sparse.write_calls = 0;
+    card->sparse.writes = 0;
+    CHECK(fat_write(&card->volume, &file, 0, bytes, 4096));
+    CHECK_EQUAL(0u, card->sparse.calls);
+    CHECK_EQUAL(1u, card->sparse.write_calls);
+    CHECK_EQUAL(8u, card->sparse.writes);
+    uint8_t verify[512];
+    CHECK(fat_read(&card->volume, &file, 0, verify, sizeof verify));
+    uint32_t mismatches = 0;
+    for (uint32_t index = 0; index < sizeof verify; index++) {
+        mismatches += verify[index] != (uint8_t)(0xA5u ^ index);
+    }
+    CHECK_EQUAL(0u, mismatches);
     sparse_card_free(&card->sparse);
 }
 
@@ -907,7 +947,7 @@ static void a_long_aligned_write_takes_one_block_write_and_reads_back(void)
 static uint32_t calls_to_open(Card *card, const char *path)
 {
     FatFile file;
-    uint8_t bytes[4096];
+    uint8_t bytes[FAT_SECTOR_SIZE];
     CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
     CHECK(fat_read(&card->volume, &file, 4096, bytes, sizeof bytes));
     card->sparse.calls = 0;
@@ -1535,6 +1575,7 @@ int main(void)
         TEST_CASE(exfat_reads_at_offsets_cross_cluster_boundaries),
         TEST_CASE(a_long_read_of_consecutive_sectors_takes_one_block_read),
         TEST_CASE(a_read_that_starts_inside_the_cached_run_reads_only_the_rest),
+        TEST_CASE(an_aligned_4k_transfer_uses_the_direct_path_and_keeps_cache_coherence),
         TEST_CASE(exfat_names_match_like_fat_names),
         TEST_CASE(fat32_writes_land_in_place_across_sectors_and_clusters),
         TEST_CASE(fat16_writes_land_in_place_across_sectors_and_clusters),

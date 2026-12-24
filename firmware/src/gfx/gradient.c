@@ -44,18 +44,52 @@ static Color dithered(Levels levels, int threshold)
                    (levels.blue + threshold) >> LEVEL_SHIFT);
 }
 
-static void fill_row(const Canvas *canvas, Rect visible, int y, Levels levels)
+static uint32_t color_pair(Color first, Color second)
+{
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) &&                                    \
+    __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    return (uint32_t)first << 16 | (uint32_t)second;
+#else
+    return (uint32_t)first | (uint32_t)second << 16;
+#endif
+}
+
+static void fill_span(Color *pixel, int count, unsigned phase, const Color pattern[DITHER_SIDE])
+{
+    if (((uintptr_t)pixel & 2u) != 0 && count > 0) {
+        *pixel++ = pattern[phase];
+        phase = (phase + 1u) & DITHER_MASK;
+        count--;
+    }
+    if (count >= 2) {
+        /* Pack the 4-pixel Bayer cycle into two aligned 32-bit stores. */
+        uint32_t first = color_pair(pattern[phase], pattern[(phase + 1u) & DITHER_MASK]);
+        uint32_t second =
+            color_pair(pattern[(phase + 2u) & DITHER_MASK], pattern[(phase + 3u) & DITHER_MASK]);
+        for (; count >= DITHER_SIDE; count -= DITHER_SIDE, pixel += DITHER_SIDE) {
+            __builtin_memcpy(pixel, &first, sizeof first);
+            __builtin_memcpy(pixel + 2, &second, sizeof second);
+        }
+        if (count >= 2) {
+            __builtin_memcpy(pixel, &first, sizeof first);
+            pixel += 2;
+            phase = (phase + 2u) & DITHER_MASK;
+            count -= 2;
+        }
+    }
+    if (count > 0) {
+        *pixel = pattern[phase];
+    }
+}
+
+static void fill_row(Color *pixel, Rect visible, int y, Levels levels)
 {
     Color pattern[DITHER_SIDE];
     const uint8_t *thresholds = THRESHOLDS[(unsigned)y & DITHER_MASK];
     for (int column = 0; column < DITHER_SIDE; column++) {
         pattern[column] = dithered(levels, thresholds[column]);
     }
-    Color *pixel = &canvas->pixels[(y - canvas->bounds.y) * canvas->bounds.width +
-                                   (visible.x - canvas->bounds.x)];
-    for (int x = visible.x; x < visible.x + visible.width; x++) {
-        *pixel++ = pattern[(unsigned)x & DITHER_MASK];
-    }
+    fill_span(pixel, visible.width, (unsigned)visible.x & DITHER_MASK, pattern);
 }
 
 void gradient_fill(Canvas *canvas, Rect area, Color top, Color bottom)
@@ -64,7 +98,10 @@ void gradient_fill(Canvas *canvas, Rect area, Color top, Color bottom)
     if (rect_is_empty(visible)) {
         return;
     }
-    for (int y = visible.y; y < visible.y + visible.height; y++) {
-        fill_row(canvas, visible, y, row_levels(top, bottom, y - area.y, area.height - 1));
+    int offset =
+        (visible.y - canvas->bounds.y) * canvas->bounds.width + (visible.x - canvas->bounds.x);
+    for (int y = visible.y; y < visible.y + visible.height; y++, offset += canvas->bounds.width) {
+        fill_row(&canvas->pixels[offset], visible, y,
+                 row_levels(top, bottom, y - area.y, area.height - 1));
     }
 }

@@ -1335,9 +1335,41 @@ static void fat32_entries_left_after_the_end_marker_do_not_hide_new_files_or_lea
     sparse_card_free(&card->sparse);
 }
 
+static void reserving_and_publishing_batch_contiguous_sector_writes(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t size = 32u * 1024 * 1024;
+    card->sparse.write_calls = 0;
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/.existing/batched.bin", size));
+    CHECK(card->sparse.write_calls <= 6u);
+    check_cleared_file(card, "/.existing/batched.bin", size);
+    card->sparse.write_calls = 0;
+    CHECK(fat_delete(&card->volume, "/.existing/batched.bin"));
+    CHECK(card->sparse.write_calls <= 4u);
+    remount(card);
+    CHECK(!listed(card, "/.existing", "batched.bin"));
+    sparse_card_free(&card->sparse);
+
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    uint32_t length = 16 * SECTOR_SIZE;
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        card = mounted(fixtures[index]);
+        const char *path = "/Batched mix.m3u8";
+        PatternSource input = {.card = card, .path = path, .stop = length};
+        FileSource source = {.read = read_new_file, .context = &input};
+        card->sparse.write_calls = 0;
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_source(&card->volume, path, length, &source));
+        CHECK(card->sparse.write_calls <= 14u);
+        remount(card);
+        check_pattern_file(card, path, 7, length);
+        sparse_card_free(&card->sparse);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(reserving_and_publishing_batch_contiguous_sector_writes),
         TEST_CASE(fat32_entries_left_after_the_end_marker_do_not_hide_new_files_or_leak_garbage),
         TEST_CASE(fat32_reserves_a_new_folder_and_files_that_read_back_cleared),
         TEST_CASE(fat16_reserves_a_new_folder_and_files_that_read_back_cleared),

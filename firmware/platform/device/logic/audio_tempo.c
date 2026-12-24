@@ -53,13 +53,23 @@ CORE_SEAM bool audio_tempo_start(AudioTempo *tempo, AudioTempoConfig config)
     return true;
 }
 
-static uint8_t *frame_at(const AudioTempo *tempo, uint32_t index)
+/* Wrap an index guaranteed to be in [0, 2 * capacity) without hardware UDIV. */
+static inline uint32_t wrap_index(uint32_t index, uint32_t capacity)
+{
+    return index >= capacity ? index - capacity : index;
+}
+
+static inline uint8_t *frame_at_wrapped(const AudioTempo *tempo, uint32_t index)
 {
     const AudioTempoBuffer *buffer = &tempo->config.buffer;
-    index %= tempo->capacity;
     return index < buffer->first_frames
                ? buffer->first + index * AUDIO_TEMPO_FRAME_BYTES
                : buffer->second + (index - buffer->first_frames) * AUDIO_TEMPO_FRAME_BYTES;
+}
+
+static uint8_t *frame_at(const AudioTempo *tempo, uint32_t index)
+{
+    return frame_at_wrapped(tempo, wrap_index(index, tempo->capacity));
 }
 
 static void put_sample(uint8_t *bytes, int32_t sample)
@@ -82,10 +92,11 @@ CORE_SEAM bool audio_tempo_push(AudioTempo *tempo, int32_t left, int32_t right)
         left > 8388607 || right < -8388608 || right > 8388607) {
         return false;
     }
-    uint8_t *frame = frame_at(tempo, tempo->write++);
+    uint8_t *frame = frame_at_wrapped(tempo, tempo->write);
     put_sample(frame, left);
     put_sample(frame + AUDIO_TEMPO_CHANNEL_BYTES, right);
-    tempo->write = (uint16_t)(tempo->write % tempo->capacity);
+    uint32_t next = (uint32_t)tempo->write + 1u;
+    tempo->write = (uint16_t)(next < tempo->capacity ? next : 0);
     tempo->available++;
     tempo->input_frames++;
     uint16_t credit = (uint16_t)(tempo->credit_remainder + UNITY_SPEED);
@@ -119,7 +130,7 @@ static inline TempoFrame input_frame(const AudioTempo *tempo, uint32_t offset)
 
 static void consume(AudioTempo *tempo, uint16_t frames)
 {
-    tempo->read = (uint16_t)(((uint32_t)tempo->read + frames) % tempo->capacity);
+    tempo->read = (uint16_t)wrap_index((uint32_t)tempo->read + frames, tempo->capacity);
     tempo->available = (uint16_t)(tempo->available - frames);
     tempo->analysis_frames =
         tempo->analysis_frames > frames ? (uint16_t)(tempo->analysis_frames - frames) : 0;
@@ -145,16 +156,64 @@ static inline uint32_t frame_distance(const uint8_t *first, const uint8_t *secon
     return left + right;
 }
 
+static inline uint32_t span_left(const AudioTempoBuffer *buffer, uint32_t index, uint32_t capacity,
+                                 const uint8_t **bytes)
+{
+    if (index < buffer->first_frames) {
+        *bytes = buffer->first + index * AUDIO_TEMPO_FRAME_BYTES;
+        return buffer->first_frames - index;
+    }
+    *bytes = buffer->second + (index - buffer->first_frames) * AUDIO_TEMPO_FRAME_BYTES;
+    return capacity - index;
+}
+
+static inline uint32_t span_difference(const uint8_t *first, const uint8_t *second, uint32_t count)
+{
+    uint32_t sum = 0;
+    do {
+        sum += frame_distance(first, second);
+        first += AUDIO_TEMPO_FRAME_BYTES;
+        second += AUDIO_TEMPO_FRAME_BYTES;
+    } while (--count != 0);
+    return sum;
+}
+
+/* Split step-1 correlation into linear spans so fractional search avoids per-sample wraps. */
+static uint32_t contiguous_difference(const AudioTempo *tempo, uint32_t period)
+{
+    const AudioTempoBuffer *buffer = &tempo->config.buffer;
+    uint32_t capacity = tempo->capacity;
+    uint32_t first_at = tempo->read;
+    uint32_t second_at = wrap_index(first_at + period, capacity);
+    uint32_t sum = 0;
+    while (period != 0) {
+        const uint8_t *first;
+        const uint8_t *second;
+        uint32_t a = span_left(buffer, first_at, capacity, &first);
+        uint32_t b = span_left(buffer, second_at, capacity, &second);
+        uint32_t chunk = a < b ? a : b;
+        chunk = chunk < period ? chunk : period;
+        sum += span_difference(first, second, chunk);
+        period -= chunk;
+        first_at = wrap_index(first_at + chunk, capacity);
+        second_at = wrap_index(second_at + chunk, capacity);
+    }
+    return sum;
+}
+
 static uint32_t difference(const AudioTempo *tempo, uint32_t period, uint32_t step, uint32_t limit)
 {
+    uint32_t capacity = tempo->capacity;
+    uint32_t read = tempo->read;
     uint32_t sum = 0;
     uint32_t phase = 0;
     for (uint32_t index = 0; index < period && sum < limit; index += step) {
         uint32_t at = index + (step > 1 ? phase : 0);
         at = at < period ? at : index;
         phase = (phase + 1) & 3u;
-        at += tempo->read;
-        sum += frame_distance(frame_at(tempo, at), frame_at(tempo, at + period));
+        uint32_t first = wrap_index(read + at, capacity);
+        uint32_t second = wrap_index(first + period, capacity);
+        sum += frame_distance(frame_at_wrapped(tempo, first), frame_at_wrapped(tempo, second));
     }
     return sum;
 }
@@ -187,7 +246,7 @@ static uint16_t best_period(const AudioTempo *tempo, PitchSearch search)
 
 static uint32_t mean_difference(const AudioTempo *tempo, uint16_t period)
 {
-    return (uint32_t)((uint64_t)difference(tempo, period, 1, UINT32_MAX) * 256 / period);
+    return (uint32_t)((uint64_t)contiguous_difference(tempo, period) * 256 / period);
 }
 
 static int32_t fractional_period(const AudioTempo *tempo, uint16_t period, uint16_t high)

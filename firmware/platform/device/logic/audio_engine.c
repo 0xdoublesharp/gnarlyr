@@ -4,6 +4,7 @@
 #include "device/audio_engine_stage.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/seam.h"
 
@@ -243,13 +244,24 @@ static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32
 
 CORE_SEAM void audio_engine_clear_words(uint32_t *words, uint32_t frames, uint32_t first, bool dop)
 {
-    uint32_t word = dop ? ((first & 1u) != 0 ? UINT32_C(0xFA696900) : UINT32_C(0x05696900)) : 0;
-    uint32_t toggle = dop ? UINT32_C(0xFF000000) : 0;
-    for (uint32_t frame = 0; frame < frames; frame++, words += WORDS_PER_FRAME) {
+    if (frames == 0) {
+        return;
+    }
+    if (!dop) {
+        /* Word-aligned memset clears PCM rings faster than the DoP marker loop and saves code. */
+        memset(words, 0, (size_t)frames * (size_t)WORDS_PER_FRAME * sizeof *words);
+        return;
+    }
+    uint32_t word = UINT32_C(0x05696900);
+    if ((first & 1u) != 0) {
+        word ^= UINT32_C(0xFF000000);
+    }
+    do {
         words[0] = word;
         words[1] = word;
-        word ^= toggle;
-    }
+        words += WORDS_PER_FRAME;
+        word ^= UINT32_C(0xFF000000);
+    } while (--frames != 0);
 }
 
 static uint32_t ring_capacity(const AudioEngine *engine)
@@ -568,10 +580,10 @@ static bool pipe_loaded(const AudioEngine *engine)
 
 static void equalize(AudioEngine *engine, uint32_t first)
 {
-    uint32_t frames = engine->produced - first;
-    if (!equalizes_in_software(engine) || pipe_loaded(engine) || frames == 0) {
+    if (!equalizes_in_software(engine) || pipe_loaded(engine)) {
         return;
     }
+    uint32_t frames = engine->produced - first;
     uint32_t start = first % audio_engine_ring_frames(engine);
     uint32_t piece = audio_engine_ring_frames(engine) - start;
     piece = piece < frames ? piece : frames;
@@ -635,7 +647,8 @@ CORE_COLD static void smooth_switch(AudioEngine *engine, uint32_t first)
 
 static void process_block(AudioEngine *engine, uint32_t first, bool tail)
 {
-    if (engine->output_dop) {
+    /* Skip overlay calls into PROCESS_RAM/EFFECTS_RAM when nothing was written or output is DoP. */
+    if (engine->output_dop || engine->produced == first) {
         return;
     }
     audio_engine_stage_shape(engine, first, tail);

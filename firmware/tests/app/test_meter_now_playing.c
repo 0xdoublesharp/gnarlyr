@@ -611,12 +611,35 @@ static void cover_flow_and_the_styles_take_turns_with_the_playing_work_area(void
     CHECK_EQUAL(UINT32_MAX, playing_work_styles()->meter.frame);
 }
 
+static void spectrum_updates_coalesce_adjacent_bar_cap_and_reflection_writes(void)
+{
+    Canvas canvas = start(0, TEXT_SIZE_MEDIUM, APPEARANCE_NEON_NOIR, NOW_PLAYING_SPECTRUM);
+    screen.now_ms = 1000;
+    animate_frames(1);
+    MeterState *meter = &playing_work_styles()->meter;
+    for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
+        meter->bars[band] = 200;
+        meter->caps[band] = 220;
+        meter->cap_until[band] = 0;
+    }
+    meter->pulse = 0;
+    draw_fresh(&canvas);
+    hal_display_write(0, 0, canvas.bounds.width, canvas.bounds.height, pixels);
+    screen.status.state = PLAYER_PAUSED;
+    fake_hal_forget_display_writes();
+    animate_frames(1);
+    FakeDisplayWrites writes = fake_hal_display_writes();
+    CHECK(writes.count > 0 && writes.count <= 12);
+    CHECK_EQUAL(0, partial_mismatches(&canvas));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(cover_flow_and_the_styles_take_turns_with_the_playing_work_area),
         TEST_CASE(art_and_text_fit_every_theme_orientation_and_size),
         TEST_CASE(partial_redraws_match_a_full_redraw_in_every_theme_and_orientation),
+        TEST_CASE(spectrum_updates_coalesce_adjacent_bar_cap_and_reflection_writes),
         TEST_CASE(a_paused_meter_stops_stepping_once_it_has_fallen_to_rest),
         TEST_CASE(each_channel_lights_its_own_row_of_segments),
         TEST_CASE(a_falling_level_leaves_a_hold_segment_in_the_second_colour),

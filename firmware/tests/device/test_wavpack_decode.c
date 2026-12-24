@@ -336,6 +336,66 @@ static void starting_late_in_a_long_file_reads_few_blocks(void)
     m4a_file_free(&file);
 }
 
+static void init_synthetic_decoder(WvDecoder *d, const uint8_t *payload, size_t size)
+{
+    static const uint8_t TERMS[] = {0x62, 0x63, 0x64, 0x66, 0x6A, 0x6D, 0x76, 0x77};
+    static const uint8_t WEIGHTS[] = {0x7F, 0x80, 0x7F, 0x80, 0x7F, 0x80, 0x40, 0xC0,
+                                      0x20, 0xE0, 0x50, 0xB0, 0x60, 0xA0, 0x30, 0xD0};
+    static const uint8_t ENTROPY[] = {0x00, 0x05, 0x00, 0x04, 0x00, 0x03,
+                                      0x00, 0x05, 0x00, 0x04, 0x00, 0x03};
+    *d = (WvDecoder){.flags = WV_JOINT | 1u,
+                     .crc = UINT32_MAX,
+                     .channels = 2,
+                     .bits = {.next = payload, .end = payload + size}};
+    CHECK(wv_metadata(d, 2, TERMS, (unsigned)sizeof TERMS));
+    CHECK(wv_metadata(d, 3, WEIGHTS, (unsigned)sizeof WEIGHTS));
+    CHECK(wv_metadata(d, 5, ENTROPY, (unsigned)sizeof ENTROPY));
+}
+
+static void bitstream_tail_all_ones_and_chunked_decorrelation_stay_exact(void)
+{
+    uint8_t ones[8];
+    memset(ones, 0xFF, sizeof ones);
+    WvDecoder all_ones = {.channels = 1,
+                          .crc = UINT32_MAX,
+                          .channel = {[0] = {.median = {16, 0, 0}}},
+                          .bits = {.next = ones, .end = ones + sizeof ones}};
+    CHECK(!wv_unpack(&all_ones, 1));
+    CHECK(all_ones.bits.failed);
+
+    uint8_t payload[512];
+    for (unsigned i = 0; i < sizeof payload; i++) {
+        payload[i] = (uint8_t)((i * 73u + 19u) & 0x7Fu);
+    }
+    WvDecoder whole, exact, split;
+    init_synthetic_decoder(&whole, payload, sizeof payload);
+    CHECK(wv_unpack(&whole, 32));
+    size_t used = (size_t)(whole.bits.next - payload);
+    CHECK(used > 0 && used < sizeof payload);
+
+    init_synthetic_decoder(&exact, payload, used);
+    CHECK(wv_unpack(&exact, 32));
+    CHECK_EQUAL(whole.crc, exact.crc);
+    for (unsigned i = 0; i < 32; i++) {
+        CHECK_EQUAL(whole.pcm[0][i], exact.pcm[0][i]);
+        CHECK_EQUAL(whole.pcm[1][i], exact.pcm[1][i]);
+    }
+
+    static const unsigned CHUNKS[] = {1, 2, 3, 5, 7, 14};
+    init_synthetic_decoder(&split, payload, used);
+    unsigned pos = 0;
+    for (unsigned c = 0; c < sizeof CHUNKS / sizeof CHUNKS[0]; c++) {
+        CHECK(wv_unpack(&split, CHUNKS[c]));
+        for (unsigned i = 0; i < CHUNKS[c]; i++) {
+            CHECK_EQUAL(whole.pcm[0][pos + i], split.pcm[0][i]);
+            CHECK_EQUAL(whole.pcm[1][pos + i], split.pcm[1][i]);
+        }
+        pos += CHUNKS[c];
+    }
+    CHECK_EQUAL(32u, pos);
+    CHECK_EQUAL(whole.crc, split.crc);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -348,6 +408,7 @@ int main(void)
         TEST_CASE(bad_checksums_terms_and_subblock_sizes_fail_safely),
         TEST_CASE(clocks_follow_rate_channels_and_the_number_of_terms),
         TEST_CASE(truncated_blocks_and_crc_damage_fail),
+        TEST_CASE(bitstream_tail_all_ones_and_chunked_decorrelation_stay_exact),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

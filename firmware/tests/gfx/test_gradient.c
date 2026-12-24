@@ -96,6 +96,41 @@ static void a_clipped_gradient_only_paints_inside_the_clip(void)
     }
 }
 
+static void every_alignment_phase_and_width_matches_an_unclipped_gradient(void)
+{
+    enum {
+        SPAN_WIDTH = 13,
+        SPAN_HEIGHT = 8
+    };
+    static Color expected[SPAN_WIDTH * SPAN_HEIGHT];
+    static Color scratch[SPAN_WIDTH * SPAN_HEIGHT];
+    Rect area = {0, 0, SPAN_WIDTH, SPAN_HEIGHT};
+    Canvas whole = canvas_make(expected, area);
+    for (int y = 0; y < SPAN_HEIGHT; y++) {
+        for (int col = 0; col < SPAN_WIDTH; col++) {
+            Canvas single = canvas_clipped(&whole, (Rect){col, y, 1, 1});
+            gradient_fill(&single, area, TOP, BOTTOM);
+        }
+    }
+    for (int x = 0; x < 5; x++) {
+        for (int width = 1; width <= SPAN_WIDTH - x; width++) {
+            for (int index = 0; index < SPAN_WIDTH * SPAN_HEIGHT; index++) {
+                scratch[index] = UNTOUCHED;
+            }
+            Canvas canvas = canvas_make(scratch, area);
+            Canvas clipped = canvas_clipped(&canvas, (Rect){x, 1, width, SPAN_HEIGHT - 2});
+            gradient_fill(&clipped, area, TOP, BOTTOM);
+            for (int y = 0; y < SPAN_HEIGHT; y++) {
+                for (int col = 0; col < SPAN_WIDTH; col++) {
+                    bool inside = col >= x && col < x + width && y >= 1 && y < SPAN_HEIGHT - 1;
+                    Color want = inside ? expected[y * SPAN_WIDTH + col] : UNTOUCHED;
+                    CHECK_EQUAL(want, scratch[y * SPAN_WIDTH + col]);
+                }
+            }
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -105,6 +140,7 @@ int main(void)
         TEST_CASE(a_single_row_uses_the_bottom_color),
         TEST_CASE(strips_drawn_separately_match_one_whole_drawing),
         TEST_CASE(a_clipped_gradient_only_paints_inside_the_clip),
+        TEST_CASE(every_alignment_phase_and_width_matches_an_unclipped_gradient),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
