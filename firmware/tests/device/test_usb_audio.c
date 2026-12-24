@@ -328,6 +328,21 @@ static void high_speed_offers_three_asynchronous_formats_and_a_clock_source(void
     check_high_speed_configuration(usb_audio_setup(&audio, setup(0x80, 6, 0x0200, 0, 1024)), 2);
 }
 
+static void high_speed_refuses_double_rates_and_preserves_the_active_clock(void)
+{
+    UsbAudio audio = ready_audio();
+    usb_device_set_speed(&device, USB_SPEED_HIGH);
+    uint32_t previous = audio.rate;
+    static const uint32_t rates[] = {352800, 384000};
+    for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
+        uint8_t bytes[] = {(uint8_t)rates[i], (uint8_t)(rates[i] >> 8), (uint8_t)(rates[i] >> 16),
+                           0};
+        UsbReply reply = usb_audio_receive(&audio, setup(0x21, 1, 0x0100, 0x0400, 4), bytes, 4);
+        CHECK_EQUAL(USB_REPLY_STALL, reply.kind);
+        CHECK_EQUAL(previous, audio.rate);
+    }
+}
+
 static void the_high_speed_clock_lists_and_accepts_all_six_rates(void)
 {
     static const uint32_t rates[] = {44100, 48000, 88200, 96000, 176400, 192000};
@@ -457,6 +472,7 @@ int main(void)
         TEST_CASE(other_speed_descriptors_and_clock_controls_do_not_cross_protocols),
         TEST_CASE(hid_enumeration_and_idle_requests_use_the_consumer_interface),
         TEST_CASE(high_speed_offers_three_asynchronous_formats_and_a_clock_source),
+        TEST_CASE(high_speed_refuses_double_rates_and_preserves_the_active_clock),
         TEST_CASE(the_high_speed_clock_lists_and_accepts_all_six_rates),
         TEST_CASE(the_device_is_a_full_speed_composite_of_audio_interfaces),
         TEST_CASE(the_configuration_walks_to_its_declared_length),

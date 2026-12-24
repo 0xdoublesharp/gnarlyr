@@ -89,6 +89,18 @@ static void usb_rates_have_documented_dac_codes_and_bounded_clock_error(void)
     }
 }
 
+static void double_rates_would_need_an_unverified_one_to_one_bit_clock(void)
+{
+    const AudioRate *family_44 = audio_clock_rate(176400);
+    const AudioRate *family_48 = audio_clock_rate(192000);
+    CHECK_EQUAL(0, i2s_divider_rounded(family_44->mclk, 352800));
+    CHECK_EQUAL(0, i2s_divider_rounded(family_48->mclk, 384000));
+    CHECK_EQUAL(352776, family_44->mclk / 64);
+    CHECK_EQUAL(384000, family_48->mclk / 64);
+    CHECK(audio_clock_rate(352800) == NULL);
+    CHECK(audio_clock_rate(384000) == NULL);
+}
+
 static void samples_clamp_to_24_bits(void)
 {
     CHECK_EQUAL(8388607, sample_clamp_24(8388608));
@@ -106,6 +118,7 @@ int main(void)
         TEST_CASE(the_i2c_divider_matches_the_boot_clock_value),
         TEST_CASE(the_i2c_divider_follows_pclk),
         TEST_CASE(the_dac_bus_runs_at_stock_300_khz),
+        TEST_CASE(double_rates_would_need_an_unverified_one_to_one_bit_clock),
         TEST_CASE(samples_clamp_to_24_bits),
         TEST_CASE(the_i2s_divider_truncates_or_rounds),
         TEST_CASE(the_i2s_clock_register_holds_the_divider),

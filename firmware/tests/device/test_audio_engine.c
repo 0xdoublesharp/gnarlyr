@@ -1240,6 +1240,9 @@ static void rates_up_to_192_khz_play_and_higher_ones_are_refused(void)
     CHECK(scripted_rate_plays(176400));
     CHECK_EQUAL(176400u, audio_engine_rate(&engine));
     CHECK(scripted_rate_plays(96000));
+    CHECK(!scripted_rate_plays(352800));
+    CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
+    CHECK_EQUAL(352800u, audio_engine_refusal(&engine).sample_rate);
     CHECK(!scripted_rate_plays(384000));
     CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
     CHECK_EQUAL(384000u, audio_engine_refusal(&engine).sample_rate);
