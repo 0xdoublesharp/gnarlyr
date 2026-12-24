@@ -45,20 +45,22 @@ enum {
     GROUP_ABOUT = 8,
     SETTINGS_GROUPS = 9,
     SOUND_EQUALIZER_ROW = 0,
-    SOUND_HEADPHONES_ROW = 1,
-    SOUND_OUTPUT_ROW = 3,
-    SOUND_CUSTOM_EQ_ROW = 4,
-    SOUND_PARAMETRIC_ROW = 5,
-    SOUND_REPLAY_GAIN_ROW = 6,
+    SOUND_HEADPHONES_ROW = 3,
+    SOUND_OUTPUT_ROW = 5,
+    SOUND_CUSTOM_EQ_ROW = 1,
+    SOUND_PARAMETRIC_ROW = 2,
+    SOUND_REPLAY_GAIN_ROW = 8,
     PLAYBACK_SLEEP_ROW = 2,
-    PLAYBACK_TRANSITIONS_ROW = 4,
+    PLAYBACK_TRANSITIONS_ROW = 3,
     DISPLAY_THEME_ROW = 2,
-    DISPLAY_HOME_ROW = 7,
+    DISPLAY_HOME_ROW = 9,
     POWER_STANDBY_ROW = 1,
-    POWER_BATTERY_TIME_ROW = 3,
+    POWER_BATTERY_TIME_ROW = 4,
     CONNECTIONS_BLUETOOTH_ROW = 0,
     LIBRARY_RESCAN_ROW = 0,
-    LIBRARY_CARD_ACTION_ROW = 2,
+    LIBRARY_AUTO_SCAN_ROW = 1,
+    LIBRARY_CARD_ACTION_ROW = 6,
+    LIBRARY_FORMAT_ROW = 7,
     DISPLAY_ORIENTATION_ROW = 4,
     LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
@@ -595,7 +597,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
     STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {11, 9, 12, 0, 4, 3, 0, 2, 0};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {13, 8, 14, 0, 5, 4, 0, 6, 0};
 
 static void walk_settings_rows(void)
 {
@@ -644,41 +646,37 @@ static void walk_settings_choices(void)
 {
     static const SettingPlace PLACES[] = {
         {GROUP_SOUND, SOUND_EQUALIZER_ROW, STR_EQUALIZER},
-        {GROUP_SOUND, 2, STR_GAIN},
+        {GROUP_SOUND, 4, STR_GAIN},
         {GROUP_SOUND, SOUND_OUTPUT_ROW, STR_OUTPUT},
         {GROUP_SOUND, SOUND_CUSTOM_EQ_ROW, STR_CUSTOM_EQ},
         {GROUP_SOUND, SOUND_REPLAY_GAIN_ROW, STR_REPLAY_GAIN},
-        {GROUP_SOUND, 7, STR_DAC_FILTER},
-        {GROUP_SOUND, 8, STR_CROSSFEED},
-        {GROUP_SOUND, 9, STR_VOLUME_STEPS},
+        {GROUP_SOUND, 6, STR_VOLUME_STEPS},
+        {GROUP_SOUND, 7, STR_SAFE_START_VOLUME},
+        {GROUP_SOUND, 9, STR_CROSSFEED},
         {GROUP_SOUND, 10, STR_STEREO_WIDTH},
+        {GROUP_SOUND, 11, STR_DAC_FILTER},
         {GROUP_PLAYBACK, 0, STR_SHUFFLE},
         {GROUP_PLAYBACK, 1, STR_REPEAT},
         {GROUP_PLAYBACK, PLAYBACK_SLEEP_ROW, STR_SLEEP_TIMER},
-        {GROUP_PLAYBACK, 3, STR_SAFE_START_VOLUME},
-        {GROUP_PLAYBACK, 5, STR_PLAYBACK_SPEED},
+        {GROUP_PLAYBACK, 4, STR_PLAYBACK_SPEED},
         {GROUP_DISPLAY, 0, STR_BRIGHTNESS},
         {GROUP_DISPLAY, 1, STR_SCREEN_TIMEOUT},
         {GROUP_DISPLAY, DISPLAY_THEME_ROW, STR_THEME},
         {GROUP_DISPLAY, 3, STR_TEXT_SIZE},
         {GROUP_DISPLAY, DISPLAY_ORIENTATION_ROW, STR_ORIENTATION},
         {GROUP_DISPLAY, 5, STR_NOW_PLAYING_STYLE},
-        {GROUP_DISPLAY, 6, STR_STATUS_BAR},
-        {GROUP_DISPLAY, 8, STR_START_SCREEN},
-        {GROUP_DISPLAY, 10, STR_SET_CLOCK},
-#if !BOARD_INPUT_HAS_WHEEL
-        {GROUP_DISPLAY, 12, STR_CHIP_HOLD_BACK},
-        {GROUP_DISPLAY, 13, STR_SCREEN_TRANSITION},
-#else
+        {GROUP_DISPLAY, 6, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 8, STR_STATUS_BAR},
+        {GROUP_DISPLAY, 10, STR_MUSIC_MENU},
+        {GROUP_DISPLAY, 11, STR_START_SCREEN},
         {GROUP_DISPLAY, 12, STR_SCREEN_TRANSITION},
-#endif
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
-        {GROUP_CONNECTIONS, 1, STR_USB_MODE},
-        {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
-        {GROUP_CONNECTIONS, 3, STR_PREFERRED_OUTPUT},
+        {GROUP_CONNECTIONS, 1, STR_PREFERRED_OUTPUT},
+        {GROUP_CONNECTIONS, 2, STR_USB_MODE},
+        {GROUP_CONNECTIONS, 3, STR_USB_ANSWER},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {
@@ -710,11 +708,11 @@ static Settings saved_settings(void)
 
 static void walk_inline_settings(void)
 {
-    open_setting(GROUP_SOUND, 11);
+    open_setting(GROUP_SOUND, 12);
     toggle_on_menu(STR_SETTINGS_SOUND);
     CHECK(saved_settings().reverse_stereo);
 
-    open_setting(GROUP_PLAYBACK, 6);
+    open_setting(GROUP_PLAYBACK, 5);
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(!saved_settings().rewind_on_resume);
     down(1);
@@ -724,16 +722,16 @@ static void walk_inline_settings(void)
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(saved_settings().speech_boost);
 
-    open_setting(GROUP_DISPLAY, display_row(9));
+    open_setting(GROUP_DISPLAY, display_row(7));
     toggle_on_menu(STR_SETTINGS_DISPLAY_TEXT);
     CHECK_EQUAL(!variant_clock_24h, saved_settings().clock_24h);
-    down(2);
-    toggle_on_menu(STR_SETTINGS_DISPLAY_TEXT);
-    CHECK(!saved_settings().startup_animation);
 
     open_setting(GROUP_POWER, 2);
     toggle_on_menu(STR_SETTINGS_POWER_BATTERY);
     CHECK(saved_settings().power_on_flags != settings_defaults().power_on_flags);
+    down(1);
+    toggle_on_menu(STR_SETTINGS_POWER_BATTERY);
+    CHECK(!saved_settings().startup_animation);
 }
 
 static void walk_conditional_settings(void)
@@ -757,7 +755,7 @@ static void walk_conditional_settings(void)
     tap(KEY_BACK);
     down(1);
     tap(KEY_PLAY);
-    show_titled("DAC filter after enabling ReplayGain", STR_DAC_FILTER);
+    show_titled("Crossfeed after enabling ReplayGain", STR_CROSSFEED);
 
     open_setting(GROUP_DISPLAY, DISPLAY_THEME_ROW);
     tap(KEY_PLAY);
@@ -929,7 +927,7 @@ static void walk_card_format(void)
     frames(SETTLE_FRAMES);
     CHECK(drew_text(STR_CARD_EJECT));
     show_titled("Library with a mounted card", STR_SETTINGS_LIBRARY);
-    down(LIBRARY_GENRE_VIEW_ROW - LIBRARY_CARD_ACTION_ROW);
+    up(LIBRARY_CARD_ACTION_ROW - LIBRARY_GENRE_VIEW_ROW);
     tap(KEY_PLAY);
     show_titled("Genre view", STR_GENRE_VIEW);
     tap(KEY_BACK);
@@ -941,14 +939,10 @@ static void walk_card_format(void)
     tap(KEY_PLAY);
     show_titled("Song lists", STR_SONG_LIST_VIEW);
     tap(KEY_BACK);
-    down(1);
+    up(LIBRARY_GENRE_VIEW_ROW + 2 - LIBRARY_AUTO_SCAN_ROW);
     toggle_on_menu(STR_SETTINGS_LIBRARY);
     CHECK(saved_settings().manual_scan);
-    down(1);
-    tap(KEY_PLAY);
-    show_titled("Music menu editor", STR_MUSIC);
-    back(1);
-    down(1);
+    down(LIBRARY_FORMAT_ROW - LIBRARY_AUTO_SCAN_ROW);
     tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);
     tap(KEY_PLAY);

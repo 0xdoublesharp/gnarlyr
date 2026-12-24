@@ -741,6 +741,7 @@ STR_NOVEMBER = Kasım
 STR_DECEMBER = Aralık
 
 STR_HOME_SCREEN = Ana ekran
+STR_MUSIC_MENU = Müzik menüsü
 STR_HOME_SHOWN = Görünür
 STR_HOME_HIDDEN = Gizli
 STR_HOME_ALWAYS = Her zaman görünür
@@ -998,7 +999,7 @@ STR_MENU_LONG_ACTION = Menü basılı
 STR_LONG_CURRENT = Varsayılan
 STR_PLAY_ALL_ALBUMS = Tümünü çal
 STR_SHUFFLE_ALL_ALBUMS = Albümleri karıştır
-STR_STATUS_LAYOUT = Durum çubuğu
+STR_STATUS_LAYOUT = Düzen
 STR_STATUS_STANDARD = Standart
 STR_STATUS_COMPACT = Kompakt
 
@@ -1141,8 +1142,6 @@ STR_SCAN_LATER = Otomatik tarama kapalı. Ayarlar'dan tarayın
 STR_SEARCH_LETTERS_VOLUME = Harfler için Ses +/-
 STR_SEARCH_LETTERS_WHEEL = Harfler için çevirin
 STR_CHIP_CENTER = Orta
-STR_CHIP_CENTER_CW = Orta+Sağ
-STR_CHIP_CENTER_CCW = Orta+Sol
 STR_CHIP_WHEEL = Tekerlek
 STR_CHIP_HOLD_CENTER = Orta basılı
 STR_CHIP_POWER_WHEEL = Güç+Tekerlek

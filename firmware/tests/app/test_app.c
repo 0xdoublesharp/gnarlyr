@@ -9,6 +9,7 @@
 #include "app_state.h"
 #include "battery_model.h"
 #include "board_layout.h"
+#include "button_settings.h"
 #include "card_files.h"
 #include "check.h"
 #include "core/frame_pacer.h"
@@ -78,15 +79,14 @@ enum {
     FULL_FRAME_PIXELS = HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT,
     SETTINGS_ABOUT_INDEX = 8,
     SETTINGS_GROUP_ROWS = 16,
-    SETTINGS_CLOCK_FORMAT_INDEX = 2 * SETTINGS_GROUP_ROWS + 9,
-    SETTINGS_DATE_TIME_INDEX = 2 * SETTINGS_GROUP_ROWS + 10,
+    SETTINGS_CLOCK_FORMAT_INDEX = 2 * SETTINGS_GROUP_ROWS + 7,
+    SETTINGS_DATE_TIME_INDEX = 2 * SETTINGS_GROUP_ROWS + 6,
     SETTINGS_POWER_ON_INDEX = 4 * SETTINGS_GROUP_ROWS + 2,
     SETTINGS_LIBRARY_GROUP = 7,
-    LIBRARY_GENRE_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_GENRE_VIEW_ITEM,
-    LIBRARY_FOLDER_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_FOLDER_VIEW_ITEM,
-    LIBRARY_SONG_LIST_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_SONG_LIST_ITEM,
-    LIBRARY_SCAN_ROWS_UP = SETTINGS_ITEM_COUNT - SETTINGS_AUTO_SCAN_ITEM,
-    SETTINGS_VOLUME_STEPS_INDEX = 9,
+    LIBRARY_GENRE_ROW = SETTINGS_GENRE_VIEW_ITEM - SETTINGS_LIBRARY_FIRST,
+    LIBRARY_FOLDER_ROW = SETTINGS_FOLDER_VIEW_ITEM - SETTINGS_LIBRARY_FIRST,
+    LIBRARY_SCAN_ROW = SETTINGS_AUTO_SCAN_ITEM - SETTINGS_LIBRARY_FIRST,
+    SETTINGS_VOLUME_STEPS_INDEX = 6,
     SETTINGS_SHUFFLE_INDEX = 16,
     DIAGNOSTICS_FRAME_TIME_INDEX = 0,
     DIAGNOSTICS_PLAYER_INDEX = 1,
@@ -101,34 +101,35 @@ enum {
     HOME_RECAP_PLAYING_INDEX = 4,
     SETTINGS_REPEAT_INDEX = 17,
     SETTINGS_SLEEP_INDEX = 18,
-    SETTINGS_TRANSITIONS_INDEX = 20,
+    SETTINGS_TRANSITIONS_INDEX = 19,
     SETTINGS_TIMEOUT_INDEX = 33,
     SETTINGS_BRIGHTNESS_INDEX = 32,
     SETTINGS_COLOR_INDEX = 35,
     SETTINGS_TEXT_SIZE_INDEX = 35,
     SETTINGS_ORIENTATION_INDEX = 36,
-    SETTINGS_GAIN_INDEX = 2,
-    SETTINGS_DAC_FILTER_INDEX = 7,
+    SETTINGS_GAIN_INDEX = 4,
+    SETTINGS_DAC_FILTER_INDEX = 11,
     SETTINGS_EQUALIZER_INDEX = 0,
-    SETTINGS_CUSTOM_EQ_INDEX = 4,
-    SETTINGS_REPLAY_GAIN_INDEX = 6,
-    SETTINGS_CLIPPING_INDEX = 7,
-    SETTINGS_START_INDEX = 40,
+    SETTINGS_CUSTOM_EQ_INDEX = 1,
+    SETTINGS_REPLAY_GAIN_INDEX = 8,
+    SETTINGS_CLIPPING_INDEX = 9,
+    SETTINGS_START_INDEX = 43,
+    BUTTON_ROWS_SKIPPED = BUTTON_ROW_FIRST + 1,
 #if !BOARD_INPUT_HAS_WHEEL
-    SETTINGS_HOLD_BACK_INDEX = 2 * SETTINGS_GROUP_ROWS + 12,
-    SETTINGS_SCREEN_TRANSITION_INDEX = SETTINGS_HOLD_BACK_INDEX + 1,
-#else
-    SETTINGS_SCREEN_TRANSITION_INDEX = 2 * SETTINGS_GROUP_ROWS + 12,
+    SETTINGS_HOLD_BACK_INDEX = SETTINGS_GROUP_BUTTONS * SETTINGS_GROUP_ROWS + BUTTON_ROW_HOLD_BACK -
+        BUTTON_ROWS_SKIPPED,
 #endif
-    SETTINGS_EVERSCROLL_INDEX = SETTINGS_SCREEN_TRANSITION_INDEX + 1,
-    SETTINGS_BUTTON_HINTS_INDEX = SETTINGS_EVERSCROLL_INDEX + 1,
+    SETTINGS_BUTTON_HINTS_INDEX = SETTINGS_GROUP_BUTTONS * SETTINGS_GROUP_ROWS + BUTTON_ROW_HINTS -
+        BUTTON_ROWS_SKIPPED,
+    SETTINGS_SCREEN_TRANSITION_INDEX = 44,
+    SETTINGS_EVERSCROLL_INDEX = 45,
     SETTINGS_RESCAN_INDEX = 112,
-    SETTINGS_BUILD_COVERS_INDEX = 113,
-    SETTINGS_USB_MODE_INDEX = 81,
+    SETTINGS_BUILD_COVERS_INDEX = 114,
+    SETTINGS_USB_MODE_INDEX = 82,
     SETTINGS_THEME_INDEX = 34,
-    SETTINGS_STATUS_BAR_INDEX = 38,
-    STATUS_BAR_BATTERY_PERCENT_INDEX = 3,
-    SETTINGS_USB_ANSWER_INDEX = 82,
+    SETTINGS_STATUS_BAR_INDEX = 40,
+    STATUS_BAR_BATTERY_PERCENT_INDEX = 4,
+    SETTINGS_USB_ANSWER_INDEX = 83,
     MEDIUM_GAIN_STEPS = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
     HIGH_GAIN_STEPS = HAL_AUDIO_HIGH_ABOVE_LOW_DB,
     MUSIC_LEVEL = 30,
@@ -1583,6 +1584,7 @@ static void holding_back_from_a_busy_mixtape_save_reaches_home(void)
     move_down(2);
     tap(KEY_PLAY);
     CHECK(title_is("My Mixes"));
+    move_down(2);
     tap(KEY_PLAY);
     CHECK(title_is("Mix name"));
     hold(KEY_PLAY);
@@ -1598,6 +1600,7 @@ static void open_mixtape_name_while_playing(void)
     hold_back();
     move_down(2);
     tap(KEY_PLAY);
+    move_down(2);
     tap(KEY_PLAY);
     CHECK(title_is("Mix name"));
 }
@@ -1663,13 +1666,13 @@ static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
     open_music_entry(MUSIC_ALBUMS);
     tap(KEY_PLAY);
     hold(KEY_PLAY);
-    move_down(3);
+    move_down(4);
     tap(KEY_PLAY);
     CHECK(title_is("Track info"));
     tap(KEY_BACK);
     tap(KEY_BACK);
     hold(KEY_PLAY);
-    move_down(4);
+    move_down(5);
     tap(KEY_PLAY);
     CHECK(title_is("My tags"));
 }
@@ -1692,7 +1695,7 @@ static void track_info_opened_over_search_results_goes_back_to_the_song_then_now
     char song[64];
     snprintf(song, sizeof song, "%s", app_screen_title());
     CHECK(!title_is("Now Playing"));
-    move_down(3 + SONG_ACTION_WHEEL_ROWS);
+    move_down(4 + SONG_ACTION_WHEEL_ROWS);
     tap(KEY_PLAY);
     CHECK(title_is("Track info"));
     tap(KEY_BACK);
@@ -1912,7 +1915,7 @@ static bool saved_settings(Settings *settings)
     return bytes != NULL && settings_decode(bytes, size, settings);
 }
 
-static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
+static Settings saved_after_raising_the_volume(int group, int row)
 {
     start_app_with_library();
     play_first_album_track();
@@ -1923,7 +1926,7 @@ static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
     tap(KEY_PLAY);
     move_down(group);
     tap(KEY_PLAY);
-    move_up(rows_from_the_end);
+    move_down(row);
     tap(KEY_PLAY);
     if (title_is("Genre view") || title_is("Volume steps")) {
         move_down(1);
@@ -1938,10 +1941,10 @@ static Settings saved_after_raising_the_volume(int group, int rows_from_the_end)
 
 static void fine_volume_genre_view_and_auto_scan_save_the_volume_playing_now(void)
 {
-    CHECK(saved_after_raising_the_volume(0, 3).fine_volume);
-    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_GENRE_ROWS_UP)
+    CHECK(saved_after_raising_the_volume(0, SETTINGS_VOLUME_STEPS_INDEX).fine_volume);
+    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_GENRE_ROW)
               .genre_view_artists);
-    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_SCAN_ROWS_UP).manual_scan);
+    CHECK(saved_after_raising_the_volume(SETTINGS_LIBRARY_GROUP, LIBRARY_SCAN_ROW).manual_scan);
 }
 
 static void choose_volume_steps(int rows)
@@ -2025,7 +2028,7 @@ static void folder_view_and_song_lists_save_and_update_browsing(void)
     tap(KEY_PLAY);
     move_down(SETTINGS_LIBRARY_GROUP);
     tap(KEY_PLAY);
-    move_up(LIBRARY_FOLDER_ROWS_UP);
+    move_down(LIBRARY_FOLDER_ROW);
     tap(KEY_PLAY);
     CHECK(title_is("Folder view"));
     move_up(1);
@@ -2066,7 +2069,7 @@ static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
     tap(KEY_PLAY);
     move_down(SETTINGS_LIBRARY_GROUP);
     tap(KEY_PLAY);
-    move_up(LIBRARY_GENRE_ROWS_UP);
+    move_down(LIBRARY_GENRE_ROW);
     tap(KEY_PLAY);
     CHECK(title_is("Genre view"));
     move_down(1);
@@ -9295,9 +9298,7 @@ static void hold_back_can_return_to_the_selected_start_screen(void)
     hold_back();
     CHECK(title_is("Home"));
     open_setting(SETTINGS_HOLD_BACK_INDEX);
-    CHECK(title_is("Hold Back"));
-    move_down(1);
-    tap(KEY_PLAY);
+    CHECK(title_is("Buttons"));
     hold_back();
     CHECK(title_is("Cover Flow"));
     tap(KEY_BACK);
@@ -9315,7 +9316,7 @@ static void the_screen_transition_choice_saves_off(void)
 {
     start_app_with_library();
     open_setting(SETTINGS_SCREEN_TRANSITION_INDEX);
-    CHECK(title_is("Transition"));
+    CHECK(title_is("Screen transition"));
     move_down(SCREEN_TRANSITION_OFF);
     tap(KEY_PLAY);
     Settings settings;
@@ -9351,7 +9352,7 @@ static void toggling_button_hints_saves_and_hides_hints_after_restart(void)
     CHECK(!app_theme()->hide_hints);
     Settings settings;
     open_setting(SETTINGS_BUTTON_HINTS_INDEX);
-    CHECK(title_is("Display & text"));
+    CHECK(title_is("Buttons"));
     CHECK(saved_settings(&settings));
     CHECK(!settings.button_hints);
     CHECK(app_theme()->hide_hints);

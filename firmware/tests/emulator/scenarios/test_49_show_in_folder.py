@@ -13,7 +13,7 @@ from player_image_harness import (
     tempfile,
 )
 
-FOLDER_ROW = 4
+FOLDER_ROW = 5
 TITLE_BYTES = 7
 WAV_RATE = 8000
 WAV_SECONDS = 20

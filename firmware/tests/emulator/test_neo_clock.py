@@ -13,7 +13,7 @@ from player_emulator.playback import Rig
 from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
 
 I2C0 = 0x40040000
-CLOCK_ROW = 11
+CLOCK_ROW = 7
 FIRST_UTC = int(datetime(2028, 3, 1, 0, 30, tzinfo=timezone.utc).timestamp())
 
 

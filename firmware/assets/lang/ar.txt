@@ -17,8 +17,6 @@ STR_CHIP_HOLD_MENU = ضغط مطول قائمة
 STR_CHIP_HOLD_BACK = ضغط مطول رجوع
 STR_CHIP_WHEEL = القرص
 STR_CHIP_CENTER = الوسط
-STR_CHIP_CENTER_CW = وسط+يمين
-STR_CHIP_CENTER_CCW = وسط+يسار
 STR_CHIP_HOLD_CENTER = ضغط مطول وسط
 STR_CHIP_POWER_WHEEL = طاقة+قرص
 STR_HINT_CHANGE = تغيير
@@ -733,6 +731,7 @@ STR_NOVEMBER = نوفمبر
 STR_DECEMBER = ديسمبر
 
 STR_HOME_SCREEN = الشاشة الرئيسية
+STR_MUSIC_MENU = قائمة الموسيقى
 STR_HOME_SHOWN = ظاهر
 STR_HOME_HIDDEN = مخفي
 STR_HOME_ALWAYS = ظاهر دائما
@@ -991,7 +990,7 @@ STR_MENU_LONG_ACTION = ضغط مطول قائمة
 STR_LONG_CURRENT = افتراضي
 STR_PLAY_ALL_ALBUMS = تشغيل الكل
 STR_SHUFFLE_ALL_ALBUMS = خلط الألبومات
-STR_STATUS_LAYOUT = شريط الحالة
+STR_STATUS_LAYOUT = التخطيط
 STR_STATUS_STANDARD = قياسي
 STR_STATUS_COMPACT = مدمج
 

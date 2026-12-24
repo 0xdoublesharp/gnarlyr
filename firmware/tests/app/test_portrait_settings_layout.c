@@ -189,7 +189,7 @@ static void status_bar_choices_fit_every_size_and_orientation_and_save_independe
                       theme.metrics.screen_width - 2 * theme.metrics.padding);
                 CHECK(item->value(item->context) != NULL);
                 ScreenAction action = item->select(item->context);
-                bool opens = row >= 3;
+                bool opens = row == 0 || row >= 4;
                 CHECK_EQUAL(opens, item->opens);
                 CHECK_EQUAL(opens, action.target != NULL);
             }
@@ -809,12 +809,8 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_REPLAY_GAIN_PREAMP,
                                     STR_REPLAY_GAIN_UNTAGGED,
                                     STR_START_SCREEN,
-#if !BOARD_INPUT_HAS_WHEEL
-                                    STR_CHIP_HOLD_BACK,
-#endif
                                     STR_SCREEN_TRANSITION,
                                     STR_EVERSCROLL,
-                                    STR_BUTTON_HINTS,
                                     STR_COVER_FLOW_DIRECTION,
                                     STR_RESCAN_LIBRARY,
                                     STR_GENRE_VIEW,
@@ -845,7 +841,7 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_CARD_EJECT,
                                     STR_CARD_MOUNT,
                                     STR_CARD_FORMAT,
-                                    STR_MUSIC,
+                                    STR_MUSIC_MENU,
                                     STR_HOME_SCREEN,
                                     STR_PEQ,
                                     STR_STANDBY_ENABLED,
@@ -870,9 +866,99 @@ static void every_settings_row_is_in_exactly_one_group(void)
             opened.target == &grouped.group_menu.screen ? grouped.group_menu.config.item_count : 1;
     }
     CHECK_EQUAL((int)(sizeof rows / sizeof rows[0]), listed);
-#if BOARD_INPUT_HAS_WHEEL
     CHECK_EQUAL(0, times_offered(i18n_text(STR_CHIP_HOLD_BACK)));
+    CHECK_EQUAL(0, times_offered(i18n_text(STR_BUTTON_HINTS)));
+}
+
+typedef struct GroupOrder {
+    SettingsGroup group;
+    StringId rows[16];
+} GroupOrder;
+
+static void check_group_order(const GroupOrder *order)
+{
+    const MenuItem *group = &grouped.groups[order->group];
+    group->select(group->context);
+    int count = 0;
+    while (count < 16 && order->rows[count] != 0) {
+        CHECK(strcmp(i18n_text(order->rows[count]), grouped.group_menu.config.items[count].label) ==
+              0);
+        count++;
+    }
+    CHECK_EQUAL(count, grouped.group_menu.config.item_count);
+}
+
+static void settings_rows_keep_related_choices_together(void)
+{
+    static const GroupOrder orders[] = {
+        {SETTINGS_GROUP_SOUND,
+         {STR_EQUALIZER, STR_CUSTOM_EQ, STR_PEQ, STR_HEADPHONES, STR_GAIN, STR_OUTPUT,
+          STR_VOLUME_STEPS, STR_SAFE_START_VOLUME, STR_REPLAY_GAIN, STR_PREVENT_CLIPPING,
+          STR_REPLAY_GAIN_PREAMP, STR_REPLAY_GAIN_UNTAGGED, STR_CROSSFEED, STR_STEREO_WIDTH,
+          STR_DAC_FILTER, STR_REVERSE_STEREO}},
+        {SETTINGS_GROUP_PLAYBACK,
+         {STR_SHUFFLE, STR_REPEAT, STR_SLEEP_TIMER, STR_TRANSITIONS, STR_TRANSITION_LENGTH,
+          STR_PLAYBACK_SPEED, STR_REWIND_ON_RESUME, STR_SKIP_SILENCE, STR_SPEECH_BOOST}},
+        {SETTINGS_GROUP_DISPLAY,
+         {STR_BRIGHTNESS, STR_SCREEN_TIMEOUT, STR_THEME, STR_COLOR, STR_TEXT_SIZE, STR_ORIENTATION,
+          STR_COVER_FLOW_DIRECTION, STR_NOW_PLAYING_STYLE, STR_SET_CLOCK, STR_CLOCK_FORMAT,
+          STR_STATUS_BAR, STR_HOME_SCREEN, STR_MUSIC_MENU, STR_START_SCREEN, STR_SCREEN_TRANSITION,
+          STR_EVERSCROLL}},
+        {SETTINGS_GROUP_POWER,
+         {STR_AUTO_OFF, STR_STANDBY_ENABLED, STR_STANDBY_TIMEOUT, STR_POWER_ON,
+          STR_STARTUP_ANIMATION, STR_BATTERY_TIME,
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+          STR_PLUG_CARE_80
 #endif
+         }},
+        {SETTINGS_GROUP_CONNECTIONS,
+         {STR_BLUETOOTH, STR_PREFERRED_OUTPUT, STR_USB_MODE, STR_USB_ANSWER}},
+        {SETTINGS_GROUP_LIBRARY,
+         {STR_RESCAN_LIBRARY, STR_AUTO_SCAN, STR_BUILD_COVERS, STR_GENRE_VIEW, STR_FOLDER_VIEW,
+          STR_SONG_LIST_VIEW, STR_HIDDEN_TRACKS, STR_BACKUPS, STR_CARD_EJECT, STR_CARD_MOUNT,
+          STR_CARD_FORMAT}}};
+    static const StringId status[SETTINGS_STATUS_COUNT] = {STR_STATUS_LAYOUT,   STR_STATUS_VOLUME,
+                                                           STR_STATUS_REPEAT,   STR_STATUS_POSITION,
+                                                           STR_BATTERY_READOUT, STR_BATTERY_STYLE};
+    open_grouped();
+    for (size_t index = 0; index < sizeof orders / sizeof orders[0]; index++) {
+        check_group_order(&orders[index]);
+    }
+    for (int row = 0; row < SETTINGS_STATUS_COUNT; row++) {
+        CHECK(strcmp(i18n_text(status[row]), grouped.status_items[row].label) == 0);
+    }
+}
+
+static void press_button_row(int row, StringId label, StringId shown)
+{
+    const MenuItem *item = &grouped.buttons.items[row];
+    CHECK(strcmp(i18n_text(label), item->label) == 0);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, item->select(item->context).type);
+    CHECK(strcmp(i18n_text(shown), item->value(item->context)) == 0);
+}
+
+static void buttons_save_hold_back_and_button_hints_and_reset_them(void)
+{
+    open_grouped();
+    store = (SettingsStore){.settings = settings_defaults()};
+    CHECK(settings_store_save(&store));
+    const MenuItem *group = &grouped.groups[SETTINGS_GROUP_BUTTONS];
+    group->select(group->context);
+    press_button_row(BUTTON_ROW_HINTS, STR_BUTTON_HINTS, STR_OFF);
+#if !BOARD_INPUT_HAS_WHEEL
+    press_button_row(BUTTON_ROW_HOLD_BACK, STR_CHIP_HOLD_BACK, STR_START_SCREEN);
+#endif
+    SettingsStore loaded;
+    settings_store_load(&loaded);
+    CHECK(!loaded.settings.button_hints);
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, loaded.settings.hold_back_opens_start);
+    CHECK_EQUAL(settings_defaults().buttons_wake, loaded.settings.buttons_wake);
+
+    const MenuItem *reset = &grouped.buttons.items[BUTTON_ROW_RESET];
+    reset->select(reset->context);
+    settings_store_load(&loaded);
+    CHECK(loaded.settings.button_hints);
+    CHECK(!loaded.settings.hold_back_opens_start);
 }
 
 static void dependent_settings_appear_only_when_their_feature_is_enabled(void)
@@ -973,6 +1059,8 @@ int main(void)
         TEST_CASE(a_script_chooses_each_volume_step_by_name),
         TEST_CASE(stereo_width_is_independent_of_crossfeed),
         TEST_CASE(reverse_stereo_toggles_inline_and_persists_independently),
+        TEST_CASE(settings_rows_keep_related_choices_together),
+        TEST_CASE(buttons_save_hold_back_and_button_hints_and_reset_them),
         TEST_CASE(dependent_settings_appear_only_when_their_feature_is_enabled),
         TEST_CASE(settings_write_failure_keeps_regular_choices_and_side_effects_unchanged),
         TEST_CASE(preferred_output_is_saved_only_when_the_bluetooth_record_can_be_written),

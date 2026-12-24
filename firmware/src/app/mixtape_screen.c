@@ -15,7 +15,7 @@
 static const char CHARACTERS[] =
     " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_.!&()";
 static const StringId ACTIONS[] = {STR_PLAY,   STR_EDIT_IN_UP_NEXT, STR_REPLACE_QUEUE,
-                                   STR_RENAME, STR_DELETE,          STR_SAVE_M3U8};
+                                   STR_RENAME, STR_SAVE_M3U8,       STR_DELETE};
 static const StringId FORMATS[] = {STR_MIX_PLAIN, STR_TAPE_C60, STR_TAPE_C90, STR_DISC_CD74,
                                    STR_DISC_CD80};
 static const StringId FORMAT_DETAILS[] = {STR_MIX_PLAIN, STR_TAPE_30, STR_TAPE_45, STR_DISC_TIME74,
@@ -88,7 +88,7 @@ static const char *row_label(const void *context, int index)
             static const StringId actions[] = {STR_RESUME_TAPE, STR_PLAY_SIDE_A, STR_PLAY_SIDE_B};
             return i18n_text(actions[index]);
         }
-        return i18n_text(ACTIONS[index]);
+        return i18n_text(ACTIONS[index + (index == MIX_ACTION_SAVE && ui->side_minutes != 0)]);
     default:
         break;
     }
@@ -97,8 +97,8 @@ static const char *row_label(const void *context, int index)
         return i18n_text(STR_MIX_NEW);
     }
     if (index < prefix) {
-        static const StringId head[] = {STR_SAVE_QUEUE, STR_MIX_NEW, STR_PLAYLISTS};
-        return i18n_text(head[index]);
+        static const StringId head[] = {STR_PLAYLISTS, STR_MIX_NEW, STR_SAVE_QUEUE};
+        return i18n_text(head[index + MIX_HEAD_ROWS - prefix]);
     }
     int row = index - ui->rows_first;
     return row >= 0 && row < MIXTAPE_VISIBLE_ROWS ? ui->labels[row] : "";
@@ -123,8 +123,8 @@ static IconId row_icon(const void *context, int index)
         return mix_icon(FORMAT_MINUTES[index]);
     }
     if (ui->mode == MIXTAPE_LIST && index < list_prefix(ui)) {
-        static const IconId icons[] = {ICON_QUEUE, ICON_MIXTAPE, ICON_PLAYLIST};
-        return icons[index];
+        static const IconId icons[] = {ICON_PLAYLIST, ICON_MIXTAPE, ICON_QUEUE};
+        return icons[index + MIX_HEAD_ROWS - list_prefix(ui)];
     }
     if (ui->mode == MIXTAPE_PICK && index == ui->count) {
         return ICON_MIXTAPE;
@@ -381,7 +381,7 @@ static ScreenAction select_action(MixtapeUi *ui, int index)
     } else if (index == 3) {
         ui->renaming = true;
         enter_mode(ui, MIXTAPE_NAME);
-    } else if (index == 5) {
+    } else if (index == MIX_ACTION_SAVE && ui->side_minutes == 0) {
         load_mix(ui, MIX_EXPORT_PLAYLIST, false);
     } else {
         enter_mode(ui, MIXTAPE_CONFIRM_DELETE);
@@ -452,17 +452,17 @@ static ScreenAction select_row(void *context, int index)
         }
         return screen_action_none();
     }
-    bool picking = ui->mode == MIXTAPE_PICK;
-    if ((picking && index == ui->count) || (!picking && index == 1)) {
+    int head = index + MIX_HEAD_ROWS - list_prefix(ui);
+    if (head == MIX_HEAD_NEW || (ui->mode == MIXTAPE_PICK && index == ui->count)) {
         enter_mode(ui, MIXTAPE_FORMAT);
-    } else if (!picking && index == 0) {
+    } else if (head == MIX_HEAD_SAVE_QUEUE) {
         if (!ui->config.player->has_track) {
             mixtape_ui_message(ui, i18n_text(STR_NOTHING_IS_PLAYING));
         } else if (new_slot(ui, 0)) {
             ui->save_queue = true;
             enter_mode(ui, MIXTAPE_NAME);
         }
-    } else if (!picking && index == 2 && ui->config.open_playlists != NULL) {
+    } else if (head == MIX_HEAD_PLAYLISTS) {
         return screen_action_push(ui->config.open_playlists(ui->config.playlists_context));
     } else {
         select_mix(ui, index - list_prefix(ui));

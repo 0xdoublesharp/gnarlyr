@@ -29,8 +29,6 @@ STR_CHIP_HOLD_MENU = Hold Menu
 STR_CHIP_HOLD_BACK = Hold Back
 STR_CHIP_WHEEL = Wheel
 STR_CHIP_CENTER = Center
-STR_CHIP_CENTER_CW = Center+Right
-STR_CHIP_CENTER_CCW = Center+Left
 STR_CHIP_HOLD_CENTER = Hold Center
 STR_CHIP_POWER_WHEEL = Power+Wheel
 STR_HINT_CHANGE = Change
@@ -182,7 +180,7 @@ STR_OUTPUT = Output
 STR_EQUALIZER = Equalizer
 STR_CUSTOM_EQ = Custom EQ
 STR_START_SCREEN = Start screen
-STR_SCREEN_TRANSITION = Transition
+STR_SCREEN_TRANSITION = Screen transition
 STR_SCREEN_SLIDE_HORIZONTAL = Slide left/right
 STR_SCREEN_SLIDE_VERTICAL = Slide up/down
 STR_SCREEN_WIPE = Wipe
@@ -809,6 +807,7 @@ STR_DECEMBER = December
 
 # Settings > Home screen. {0} is the name of a Home item.
 STR_HOME_SCREEN = Home screen
+STR_MUSIC_MENU = Music menu
 STR_HOME_SHOWN = Shown
 STR_HOME_HIDDEN = Hidden
 STR_HOME_ALWAYS = Always shown
@@ -1074,7 +1073,7 @@ STR_MENU_LONG_ACTION = Hold Menu
 STR_LONG_CURRENT = Default
 STR_PLAY_ALL_ALBUMS = Play all
 STR_SHUFFLE_ALL_ALBUMS = Shuffle albums
-STR_STATUS_LAYOUT = Status bar
+STR_STATUS_LAYOUT = Layout
 STR_STATUS_STANDARD = Standard
 STR_STATUS_COMPACT = Compact
 

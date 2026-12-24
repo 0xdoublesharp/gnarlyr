@@ -325,7 +325,7 @@ Screen *home_editor_init(HomeEditor *editor, HomeEditorConfig config)
                                 .icon = row_icon,
                                 .small_detail = true};
     list_view_init(&editor->list, &editor->model, config.theme, 0);
-    editor->screen = (Screen){.title = i18n_text(config.music ? STR_MUSIC : STR_HOME_SCREEN),
+    editor->screen = (Screen){.title = i18n_text(config.music ? STR_MUSIC_MENU : STR_HOME_SCREEN),
                               .context = editor,
                               .enter = enter,
                               .handle_key = handle_key,

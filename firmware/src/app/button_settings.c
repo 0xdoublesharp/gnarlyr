@@ -222,6 +222,8 @@ static ScreenAction open(void *context)
 static bool shown_on(const Settings *settings, int row)
 {
     switch (row) {
+    case BUTTON_ROW_HINTS:
+        return settings->button_hints;
 #if BOARD_INPUT_HAS_WHEEL
     case BUTTON_ROW_LONG:
         return !settings->slow_wheel;
@@ -239,6 +241,11 @@ static const char *switch_value(const void *context)
 {
     const Settings *settings = owner_of(context)->config.settings;
     int row = row_of(context);
+#if !BOARD_INPUT_HAS_WHEEL
+    if (row == BUTTON_ROW_HOLD_BACK) {
+        return i18n_text(settings->hold_back_opens_start ? STR_START_SCREEN : STR_START_MAIN_MENU);
+    }
+#endif
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
     if (row == BUTTON_ROW_HEADSET_HOLD) {
         return i18n_text(settings->headset_hold_volume ? STR_BUTTON_REPEAT_VOLUME
@@ -256,10 +263,13 @@ static ScreenAction flip(void *context)
     next.slow_wheel ^= row == BUTTON_ROW_LONG;
     next.hide_wheel_feedback ^= row == BUTTON_ROW_FEEDBACK;
     next.hide_back_hint ^= row == BUTTON_ROW_BACK_HINT;
+#else
+    next.hold_back_opens_start ^= row == BUTTON_ROW_HOLD_BACK;
 #endif
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
     next.headset_hold_volume ^= row == BUTTON_ROW_HEADSET_HOLD;
 #endif
+    next.button_hints ^= row == BUTTON_ROW_HINTS;
     next.buttons_wake ^= row == BUTTON_ROW_WAKE;
     publish(owner_of(context), &next, false);
     return screen_action_none();
@@ -275,6 +285,8 @@ static ScreenAction reset(void *context)
     next.volume_chords[0] = BUTTON_CHORD_DEFAULT;
     next.volume_chords[1] = BUTTON_CHORD_DEFAULT;
     next.long_press_action = 0;
+    next.hold_back_opens_start = false;
+    next.button_hints = true;
     next.headset_hold_volume = false;
     next.buttons_wake = BOARD_INPUT_HAS_WHEEL;
 #if BOARD_INPUT_HAS_WHEEL
@@ -330,7 +342,9 @@ static void bind_shared_rows(ButtonSettings *buttons)
                                         .value = long_value,
                                         .opens = true,
                                         .icon = ICON_KEY_MENU};
+    switch_row(buttons, &items[BUTTON_ROW_HOLD_BACK], STR_CHIP_HOLD_BACK, ICON_START);
 #endif
+    switch_row(buttons, &items[BUTTON_ROW_HINTS], STR_BUTTON_HINTS, ICON_INFO);
 #if BOARD_INPUT_HAS_HEADSET_REMOTE
     switch_row(buttons, &items[BUTTON_ROW_HEADSET_HOLD], STR_BUTTON_HEADSET_VOL_HOLD, ICON_SPEAKER);
 #endif

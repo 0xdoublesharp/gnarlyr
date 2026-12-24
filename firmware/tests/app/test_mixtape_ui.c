@@ -73,7 +73,7 @@ static void save_album(void)
                                          .subject = 0,
                                          .artist = LIBRARY_NONE},
                            0, 7));
-    choose(0);
+    choose(1);
     CHECK(strcmp(screen->title, "Mix name") == 0);
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     CHECK(mixtape_ui_api()->busy(&ui));
@@ -117,7 +117,9 @@ static void a_saved_mix_can_create_a_playlist_without_replacing_the_current_queu
     open_ui();
     choose(2);
     CHECK_EQUAL(6, ui.model.count(ui.model.context));
-    choose(5);
+    CHECK(strcmp(ui.model.label(&ui, 4), i18n_text(STR_SAVE_M3U8)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 5), i18n_text(STR_DELETE)) == 0);
+    choose(4);
     finish();
     uint32_t size = 0;
     const uint8_t *bytes = fake_hal_file_bytes("/Mix 1.m3u8", &size);
@@ -162,7 +164,7 @@ static void playlist_export_keeps_unicode_order_repeats_and_cue_starts(void)
         tracks[index] = phrase[index % 3];
     }
     open_export_fixture("Evening", tracks, 18);
-    choose(5);
+    choose(4);
     finish();
     CHECK(strcmp(toast.text, "Playlist saved") == 0);
     HalFile file;
@@ -187,7 +189,7 @@ static void playlist_export_routes_internal_paths_and_refuses_mixed_drives(void)
     MixIdentity tracks[] = {{.path = "\"/Music/Echo.flac"}, {.path = "Music/Card.flac"}};
     open_export_fixture("Internal", tracks, 1);
     fake_hal_set_combined(true);
-    choose(5);
+    choose(4);
     finish();
     static const char expected[] = "#EXTM3U\n./Music/Echo.flac\n";
     uint32_t size = 0;
@@ -195,7 +197,7 @@ static void playlist_export_routes_internal_paths_and_refuses_mixed_drives(void)
     CHECK(bytes != NULL && size == sizeof expected - 1 && memcmp(bytes, expected, size) == 0);
     open_export_fixture("Both", tracks, 2);
     fake_hal_set_combined(true);
-    choose(5);
+    choose(4);
     finish();
     CHECK(strcmp(toast.text, "Mix uses both drives") == 0);
     CHECK(fake_hal_file_bytes("/\"/Both.m3u8", &size) == NULL);
@@ -208,7 +210,7 @@ static void playlist_export_preserves_existing_files_and_reports_write_failure(v
     static const uint8_t existing[] = "#EXTM3U\n./Other.flac\n";
     open_export_fixture("Existing", &track, 1);
     fake_hal_add_file("/Existing.m3u8", existing, sizeof existing - 1);
-    choose(5);
+    choose(4);
     finish();
     uint32_t size = 0;
     const uint8_t *bytes = fake_hal_file_bytes("/Existing.m3u8", &size);
@@ -216,7 +218,7 @@ static void playlist_export_preserves_existing_files_and_reports_write_failure(v
     CHECK(strcmp(toast.text, "Playlist file exists") == 0);
     open_export_fixture("Failed", &track, 1);
     fake_hal_fail_file_writes("/Failed.m3u8");
-    choose(5);
+    choose(4);
     finish();
     CHECK(strcmp(toast.text, "Couldn't save playlist") == 0);
     CHECK(fake_hal_file_bytes("/Failed.m3u8", &size) == NULL);
@@ -300,13 +302,13 @@ static void backing_out_of_an_action_returns_to_its_immediate_parent(void)
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
-    choose(4);
+    choose(5);
     CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(MIXTAPE_LIST, ui.mode);
-    choose(1);
+    choose(0);
     CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
     choose(0);
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
@@ -322,7 +324,7 @@ static void cancelling_a_delete_returns_to_the_list_without_deleting_the_mix(voi
     save_album();
     open_ui();
     choose(2);
-    choose(4);
+    choose(5);
     choose(1);
     CHECK(mixtape_ui_api()->busy(&ui));
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
@@ -350,7 +352,7 @@ static void cancelling_a_name_edit_restores_the_saved_name_in_parent_screens(voi
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
     CHECK(strcmp(entry.name, "Mix 1") == 0);
-    choose(4);
+    choose(5);
     CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
     CHECK(strcmp(screen->title, "Mix 1") == 0);
 }
@@ -358,7 +360,7 @@ static void cancelling_a_name_edit_restores_the_saved_name_in_parent_screens(voi
 static void cancelling_a_save_or_rename_returns_to_the_list(void)
 {
     reset();
-    choose(1);
+    choose(0);
     choose(0);
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     CHECK(mixtape_ui_api()->busy(&ui));
@@ -430,7 +432,7 @@ static void editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan
 static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(void)
 {
     reset();
-    choose(1);
+    choose(0);
     choose(0);
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
@@ -460,10 +462,10 @@ static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(v
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
     open_ui();
     choose(2);
-    choose(4);
+    choose(5);
     choose(0);
     CHECK_EQUAL(1, ui.count);
-    choose(4);
+    choose(5);
     choose(1);
     finish();
     CHECK_EQUAL(0, ui.count);
@@ -606,8 +608,8 @@ static void rows_opening_a_tape_or_picker_show_a_chevron(void)
     open_ui();
     CHECK(ui.model.wraps);
     CHECK(ui.model.icon != NULL);
-    CHECK_EQUAL(ICON_QUEUE, ui.model.icon(&ui, 0));
-    CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 1));
+    CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 0));
+    CHECK_EQUAL(ICON_QUEUE, ui.model.icon(&ui, 1));
     CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 2));
     CHECK(ui.model.opens(&ui, 0));
     CHECK(ui.model.opens(&ui, ui.model.count(&ui) - 1));
@@ -656,7 +658,7 @@ static void the_cassette_fits_below_short_lists_in_both_orientations(void)
     CHECK(canvas_pixel_at(&canvas, screen_theme.metrics.screen_width / 2,
                           screen_theme.metrics.screen_height - 1) !=
           screen_theme.colors.background);
-    choose(1);
+    choose(0);
     choose(0);
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
     key(KEY_BACK, KEY_GESTURE_PRESS);
@@ -676,8 +678,8 @@ static void create_disc(int format, int gaps)
 {
     reset();
     CHECK_EQUAL(2, ui.model.count(&ui));
-    CHECK(strcmp(ui.model.label(&ui, 1), i18n_text(STR_MIX_NEW)) == 0);
-    choose(1);
+    CHECK(strcmp(ui.model.label(&ui, 0), i18n_text(STR_MIX_NEW)) == 0);
+    choose(0);
     CHECK_EQUAL(5, ui.model.count(&ui));
     CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 0));
     CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 1));
@@ -800,9 +802,18 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
                                                            .playlists_context = &opened});
     screen->enter(screen->context, 100);
     CHECK_EQUAL(3, ui.model.count(&ui));
-    CHECK(strcmp(ui.model.label(&ui, 2), i18n_text(STR_PLAYLISTS)) == 0);
-    CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 2));
-    ScreenAction push = choose(2);
+    CHECK(strcmp(ui.model.label(&ui, 0), i18n_text(STR_PLAYLISTS)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 1), i18n_text(STR_MIX_NEW)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 2), i18n_text(STR_SAVE_QUEUE)) == 0);
+    CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 0));
+    CHECK_EQUAL(ICON_MIXTAPE, ui.model.icon(&ui, 1));
+    CHECK_EQUAL(ICON_QUEUE, ui.model.icon(&ui, 2));
+    choose(1);
+    CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    choose(2);
+    CHECK(strcmp(toast.text, i18n_text(STR_NOTHING_IS_PLAYING)) == 0);
+    ScreenAction push = choose(0);
     CHECK_EQUAL(SCREEN_ACTION_PUSH, push.type);
     CHECK(push.target == &playlists_screen);
     CHECK_EQUAL(1, opened);
@@ -831,6 +842,12 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
     CHECK_EQUAL(2, entry.count);
     CHECK_EQUAL(0, entry.side_a_count);
+
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(4, ui.model.count(&ui));
+    choose(3);
+    CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
+    CHECK(strcmp(screen->title, "Mix 1") == 0);
 }
 
 int main(void)

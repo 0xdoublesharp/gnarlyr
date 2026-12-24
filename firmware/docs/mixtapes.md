@@ -68,5 +68,5 @@ Saves and deletes update the spare bank via `StoreWrite` (invalidate, write, rea
 
 C60 (30 min/side) and C90 (45 min/side) cassettes share the 32-slot `DSMC`/`DSMT` v1 format (up to 64 tracks per side; Side A entries followed by Side B entries, split recorded in the catalogue).
 
-- **Additions:** **Add to mixtape → Side A / Side B** requires all existing entries on the tape to resolve uniquely and the new track to have a positive duration fitting the side's budget (missing tracks block further additions to that side while allowing additions to the other).
+- **Additions:** **Add to mix → Side A / Side B** requires all existing entries on the tape to resolve uniquely and the new track to have a positive duration fitting the side's budget (missing tracks block further additions to that side while allowing additions to the other).
 - **Resolution & playback:** Both sides must hold at least one playable track (`Songs unavailable` otherwise). `MixResolve.split` adjusts the Side A/B boundary for any skipped/hidden tracks. The session journal records slot, generation, count, split, current side, and flip state; prefetch and skips stop at side boundaries, Side A prompts to flip to Side B, Side B prompts to rewind to Side A, and cold resume omits the standard rewind. Up Next editing is disabled while a cassette is loaded.
