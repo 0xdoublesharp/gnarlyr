@@ -129,6 +129,7 @@ static uint32_t frame_size(const uint8_t *bytes, uint32_t available)
         return numbered_frame_size(bytes, available, CONNECTED_HEADER_SIZE,
                                    CONNECTED_PAYLOAD_LIMIT);
     case 'T':
+    case 'Y':
         return result_frame_size(bytes, available);
     case 'H':
         return numbered_frame_size(bytes, available, WORD_FRAME_SIZE, CONNECTED_PAYLOAD_LIMIT);
@@ -192,18 +193,11 @@ static void add_device(HalBluetoothStatus *status, const uint8_t *payload, uint3
     }
 }
 
-static void end_scan(BtModule *module, uint32_t now_ms)
-{
-    if (module->status.state == HAL_BLUETOOTH_SCANNING) {
-        set_state(module, HAL_BLUETOOTH_READY, now_ms);
-    }
-}
-
 static void handle_scan(BtModule *module, const uint8_t *bytes, uint32_t size, uint32_t now_ms)
 {
     if (word_is(bytes + 2, 'E', 'N') || size == SCAN_HEADER_SIZE) {
-        if (!word_is(bytes + 2, 'E', 'R')) {
-            end_scan(module, now_ms);
+        if (!word_is(bytes + 2, 'E', 'R') && module->status.state == HAL_BLUETOOTH_SCANNING) {
+            set_state(module, HAL_BLUETOOTH_READY, now_ms);
         }
         return;
     }

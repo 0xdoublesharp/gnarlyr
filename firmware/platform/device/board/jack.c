@@ -47,7 +47,9 @@ CORE_COLD static void prepare_pins(void)
                                                                     : (HalJackPin){0}};
     if (BOARD_JACK_HAS_PULLS) {
         register_write(GRF_PORT0_PULL, PORT0_JACK_PULL);
-        register_write(GRF_PORT2_PULL, PORT2_JACK_PULL);
+        if (BOARD_AUDIO_HAS_BALANCED) {
+            register_write(GRF_PORT2_PULL, PORT2_JACK_PULL);
+        }
     }
     pins_ready = true;
 }
