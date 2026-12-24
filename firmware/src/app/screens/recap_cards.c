@@ -22,11 +22,6 @@
 #include "ui/message_screen.h"
 #include "wall_time.h"
 
-_Static_assert(STR_RECAP_SUNDAY - STR_RECAP_MONDAY == CALENDAR_WEEK_DAYS - 1,
-               "weekdays are in order");
-_Static_assert(STR_RECAP_DECEMBER - STR_RECAP_JANUARY == CALENDAR_MONTHS - 1,
-               "months are in order");
-
 enum {
     STAGE_WORKING,
     STAGE_LOOKUP,
@@ -740,9 +735,8 @@ static void draw_rhythm_card(Pane pane)
     Tile tiles[TILE_LIMIT];
     int count = 0;
     if (found->weekday != LISTENING_RECAP_NONE) {
-        count = add_tile(
-            tiles, count,
-            (Tile){STR_RECAP_DAY, i18n_text((StringId)(STR_RECAP_MONDAY + found->weekday))});
+        const char *day = i18n_text((StringId)(STR_RECAP_MONDAY + found->weekday));
+        count = add_tile(tiles, count, (Tile){STR_RECAP_DAY, day});
         format_hour(values[1], VALUE_BYTES, found->hour);
         count = add_tile(tiles, count, (Tile){STR_RECAP_HOUR, values[1]});
         format_days(values[2], VALUE_BYTES, found->streak_days);

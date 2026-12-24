@@ -15,6 +15,11 @@
 #include "text_spy.h"
 #include "theme_sweep.h"
 
+_Static_assert(STR_RECAP_SUNDAY - STR_RECAP_MONDAY == CALENDAR_WEEK_DAYS - 1,
+               "weekdays are in order");
+_Static_assert(STR_RECAP_DECEMBER - STR_RECAP_JANUARY == CALENDAR_MONTHS - 1,
+               "months are in order");
+
 enum {
     DAY = 86400,
     HOUR = 3600,
