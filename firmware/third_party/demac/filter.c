@@ -75,7 +75,9 @@ struct filter_t {
 #define FP_HALF  (1 << (FRACBITS - 1))   /* 0.5 in fixed-point format. */
 #define FP_TO_INT(x) ((x + FP_HALF) >> FRACBITS)  /* round(x) */
 
-#ifdef CPU_ARM
+#if defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__)
+#define SATURATE(x) __builtin_arm_ssat((x), 16)
+#elif defined(CPU_ARM)
 #if ARM_ARCH >= 6
 #define SATURATE(x) ({int __res; asm("ssat %0, #16, %1" : "=r"(__res) : "r"(x)); __res; })
 #else /* ARM_ARCH < 6 */

@@ -293,6 +293,27 @@ static void tick_until_writing(void)
     tick();
 }
 
+static void ranking_and_export_close_a_shared_history_handle_every_tick(void)
+{
+    start(false);
+    fake_hal_add_file(LISTENING_LOG_PATH, disk.bytes, sizeof disk.bytes);
+    listening_store_load(&store, &fixture.library);
+    for (int play = 0; play < LISTENING_SEARCH_WINDOW; play++) {
+        add_play((uint16_t)(play % 3), true);
+    }
+    for (int row = 3; row <= 4; row++) {
+        choose(row);
+        int opened = fake_hal_file_open_count();
+        int reads = fake_hal_file_read_count();
+        tick();
+        CHECK_EQUAL(1, fake_hal_file_open_count() - opened);
+        CHECK(fake_hal_file_read_count() - reads > 1);
+        CHECK_EQUAL(0, fake_hal_open_files());
+        key(KEY_BACK, KEY_GESTURE_PRESS);
+    }
+    add_play(0, true);
+}
+
 static void every_top_group_resolves_names_without_starting_playback(void)
 {
     for (int group = 0; group < 3; group++) {
@@ -1011,6 +1032,7 @@ int main(void)
         TEST_CASE(export_first_keeps_a_complete_export_then_clears),
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
+        TEST_CASE(ranking_and_export_close_a_shared_history_handle_every_tick),
         TEST_CASE(every_top_group_resolves_names_without_starting_playback),
         TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
         TEST_CASE(empty_recap_explains_how_to_start_before_offering_clear),

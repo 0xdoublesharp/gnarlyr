@@ -386,6 +386,9 @@ target_link_libraries(echo_device_logic
     PRIVATE echo_options
 )
 if(CMAKE_CROSSCOMPILING)
+    foreach(decoder echo_libmad echo_tremor echo_demac echo_wma)
+        target_compile_options(${decoder} PRIVATE -flto -ffat-lto-objects)
+    endforeach()
     target_compile_options(echo_libmad PRIVATE -O3)
     target_compile_options(echo_faad PRIVATE -Os -flto -ffat-lto-objects)
     set_source_files_properties(
@@ -416,6 +419,10 @@ if(CMAKE_CROSSCOMPILING)
         core1_wma.c
         mp3_decoder.c
         PROPERTIES COMPILE_OPTIONS -O3
+    )
+    set_property(SOURCE core1_mp3.c core1_vorbis.c core1_ogg.c core1_stream.c
+        core1_ape.c core1_dsd.c core1_qoa.c core1_wavpack.c core1_wma.c mp3_decoder.c
+        APPEND PROPERTY COMPILE_OPTIONS -flto -ffat-lto-objects
     )
     set_source_files_properties(
         ${PROJECT_SOURCE_DIR}/src/codec/alac.c

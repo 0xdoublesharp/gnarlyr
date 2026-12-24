@@ -49,7 +49,11 @@ uint32_t headphone_audio_gain(uint32_t profile_gain, uint32_t input_gain)
 
 static int64_t floor_shift(int64_t value, int shift)
 {
+#if (-1 >> 1) == -1
+    return value >> shift;
+#else
     return value >= 0 ? value >> shift : -((-value - 1) >> shift) - 1;
+#endif
 }
 
 int32_t headphone_audio_sample(int32_t sample, uint8_t bits, uint32_t gain)

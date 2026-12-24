@@ -113,6 +113,18 @@ CORE_COLD static SourceKind kind_of(const char *path)
     source.sniff_hash = hash;
     source.sniff_size = source.file.size;
     source.sniff_kind = 0;
+    // Recognize Ogg and ordinary short ftyp boxes before the sniffer evicts the codec.
+    if (source.kind >= SOURCE_M4A && source.kind <= SOURCE_OPUS) {
+        uint32_t head[8];
+        if (input.size >= sizeof head && read_file(input.context, 0, head, sizeof head)) {
+            if (head[0] == 0x5367674fu) {
+                return head[7] == 0x7375704fu ? SOURCE_OPUS : SOURCE_VORBIS;
+            }
+            if ((head[0] & 0xFFFFFFu) == 0 && head[1] == 0x70797466u) {
+                return SOURCE_M4A;
+            }
+        }
+    }
     return (SourceKind)audio_sniff(input);
 }
 

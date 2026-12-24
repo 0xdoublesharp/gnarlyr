@@ -378,10 +378,9 @@ static void run(SmartListScreen *screen)
 {
     ListeningStore *store = screen->config.listening;
     uint8_t stage = work->stage;
-    SequentialRead plays;
-    SequentialRead keys;
+    SequentialRead plays, keys;
     sequential_read_begin(&plays, &store->log.file, stage == STAGE_RANK ? store->file.path : NULL);
-    sequential_read_begin(&keys, &work->keys.file, stage == STAGE_RANK ? TRACK_KEYS_PATH : NULL);
+    sequential_update_begin(&keys, &work->keys.file, stage == STAGE_RADIO ? NULL : TRACK_KEYS_PATH);
     run_stage(screen, stage);
     sequential_read_end(&keys);
     sequential_read_end(&plays);

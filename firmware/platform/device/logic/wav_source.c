@@ -15,39 +15,31 @@ static void close_source(void *context)
     wav_source_close(context);
 }
 
-static int32_t sample_from_little(const uint8_t *bytes, uint32_t bits)
+// Negative widths select AIFF byte order. Sign-extend the high word before
+// appending the low byte so 24-bit samples never read past the frame.
+static int32_t sample_from(const uint8_t *bytes, int width)
 {
-    switch (bits) {
+    switch (width) {
+    case 16:
+        return (int16_t)bytes_le16(bytes);
+    case 24:
+        return (int16_t)bytes_le16(bytes + 1) * 256 + bytes[0];
+    case -16:
+        return (int16_t)bytes_be16(bytes);
+    case -24:
+        return (int16_t)bytes_be16(bytes) * 256 + bytes[2];
     case 8:
         return (int32_t)bytes[0] - EIGHT_BIT_CENTRE;
-    case 16:
-        return (int32_t)(int16_t)bytes_le16(bytes);
-    case 24: {
-        uint32_t value = (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16;
-        return (int32_t)(value ^ 0x800000u) - 0x800000;
-    }
     default:
         return (int32_t)bytes_le32(bytes);
     }
-}
-
-static int32_t sample_from(const uint8_t *bytes, uint32_t bits, bool big_endian)
-{
-    if (big_endian) {
-        uint32_t value = (uint32_t)bytes[0] << 8 | bytes[1];
-        if (bits == 24) {
-            value = value << 8 | bytes[2];
-        }
-        uint32_t sign = 1u << (bits - 1);
-        return (int32_t)(value ^ sign) - (int32_t)sign;
-    }
-    return sample_from_little(bytes, bits);
 }
 
 static bool read_block(WavSource *source, uint32_t first, uint32_t frames)
 {
     WavBuffers *buffers = source->buffers;
     WavFormat format = source->format;
+    int width = format.big_endian ? -format.bits : format.bits;
     uint32_t sample_bytes = format.bits / BITS_PER_BYTE;
     uint32_t per_read = WAV_SOURCE_RAW_BYTES / format.frame_bytes;
     for (uint32_t done = 0; done < frames;) {
@@ -59,10 +51,9 @@ static bool read_block(WavSource *source, uint32_t first, uint32_t frames)
         }
         for (uint32_t index = 0; index < count; index++) {
             const uint8_t *frame = buffers->raw + index * format.frame_bytes;
-            buffers->left[done + index] = sample_from(frame, format.bits, format.big_endian);
+            buffers->left[done + index] = sample_from(frame, width);
             if (format.channels > 1) {
-                buffers->right[done + index] =
-                    sample_from(frame + sample_bytes, format.bits, format.big_endian);
+                buffers->right[done + index] = sample_from(frame + sample_bytes, width);
             }
         }
         done += count;

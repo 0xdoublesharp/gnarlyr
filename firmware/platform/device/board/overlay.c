@@ -23,7 +23,8 @@
 
 enum {
     SECTOR_BYTES = 512,
-    SECTORS_PER_READ = 8
+    PLAYING_SECTORS = 8,
+    IDLE_SECTORS = 32
 };
 
 typedef struct LoadedAudio {
@@ -67,8 +68,9 @@ static uint32_t running_code_crc(void)
 static bool read_rest(const BoardOverlay *overlay, uint32_t first_sector, uint32_t sectors)
 {
     uint8_t *target = overlay->base + SECTOR_BYTES;
-    for (uint32_t done = 0; done < sectors; done += SECTORS_PER_READ) {
-        uint32_t count = sectors - done < SECTORS_PER_READ ? sectors - done : SECTORS_PER_READ;
+    uint32_t batch = board_audio_output_idle() ? IDLE_SECTORS : PLAYING_SECTORS;
+    for (uint32_t done = 0; done < sectors; done += batch) {
+        uint32_t count = sectors - done < batch ? sectors - done : batch;
         if (overlay->module != 0 && (uintptr_t)overlay->base == MODULE_SLOT_BASE) {
             hal_audio_service();
         }

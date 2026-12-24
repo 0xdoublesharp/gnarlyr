@@ -159,6 +159,24 @@ static uint32_t mismatches(FatVolume *volume, FatFile *file, const Run *runs, ui
     return wrong;
 }
 
+static void a_random_sector_reads_one_and_the_next_starts_read_ahead(void)
+{
+    Generated generated = {0};
+    Run runs[] = {{FIRST_FILE_CLUSTER, BIG_CLUSTERS}};
+    lay_out(&generated, runs, 1, 0x0FFFFFFF);
+    FatVolume volume;
+    FatFile file;
+    FatExtents extents;
+    open_generated(&generated, &volume, &file, &extents);
+    CHECK(sector_is(&volume, &file, 500, expected_lba(runs, 1, 500)));
+    CHECK_EQUAL(1u, volume.cache_count);
+    CHECK(sector_is(&volume, &file, 501, expected_lba(runs, 1, 501)));
+    CHECK_EQUAL(FAT_CACHE_SECTORS, volume.cache_count);
+    CHECK(sector_is(&volume, &file, 20, expected_lba(runs, 1, 20)));
+    CHECK_EQUAL(1u, volume.cache_count);
+    free(generated.fat);
+}
+
 static void checking_for_updates_walks_a_large_root_only_once(void)
 {
     if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO) {
@@ -408,6 +426,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_long_first_run_keeps_nearby_checkpoints_after_fragmentation),
+        TEST_CASE(a_random_sector_reads_one_and_the_next_starts_read_ahead),
         TEST_CASE(checking_for_updates_walks_a_large_root_only_once),
         TEST_CASE(a_contiguous_file_maps_to_one_run_and_far_seeks_read_no_more_fat),
         TEST_CASE(the_walk_ahead_boundary_delays_mapping_until_the_129th_cluster),

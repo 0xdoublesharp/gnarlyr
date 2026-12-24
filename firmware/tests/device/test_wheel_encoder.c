@@ -156,6 +156,20 @@ static void half_a_click_and_back_emits_nothing(void)
     }
 }
 
+static void diagonal_noise_between_edges_cannot_reverse_a_click(void)
+{
+    WheelEncoder encoder;
+    start_at(&encoder, 1);
+    step_cw(&encoder, 100);
+    CHECK_EQUAL(1, turned(&encoder));
+    sample_state(&encoder, 0, 110);
+    sample_state(&encoder, 3, 111);
+    sample_state(&encoder, 1, 112);
+    CHECK_EQUAL(0, turned(&encoder));
+    step_ccw(&encoder, 120);
+    CHECK_EQUAL(-1, turned(&encoder));
+}
+
 static void a_missed_step_in_a_spin_keeps_going_the_same_way(void)
 {
     WheelEncoder encoder;
@@ -350,6 +364,7 @@ int main(void)
         TEST_CASE(the_clicks_recorded_on_a_player_all_count),
         TEST_CASE(bouncing_at_either_end_of_a_click_counts_once),
         TEST_CASE(half_a_click_and_back_emits_nothing),
+        TEST_CASE(diagonal_noise_between_edges_cannot_reverse_a_click),
         TEST_CASE(a_missed_step_in_a_spin_keeps_going_the_same_way),
         TEST_CASE(a_missed_step_after_a_rest_has_no_direction_to_guess),
         TEST_CASE(a_wheel_first_read_between_clicks_waits_for_a_rest),

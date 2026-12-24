@@ -437,11 +437,11 @@ static void unclaim(CoverState *state, uint32_t key)
 static bool picture_stamp(CoverState *state, ArtFile *art)
 {
     uint8_t *bytes = (uint8_t *)state->band;
-    uint32_t crc = UINT32_MAX;
     ImageSource image = art->image;
+    const uint32_t edge = 4096;
+    uint32_t crc = UINT32_MAX ^ image.length;
     for (uint32_t at = 0; at < image.length;) {
-        uint32_t part = image.length - at;
-        part = part < sizeof state->band ? part : sizeof state->band;
+        uint32_t part = image.length > 2 * edge ? edge : image.length;
         if (stop_requested(state->job) ||
             !image.read(image.context, image.offset + at, bytes, part)) {
             return false;
@@ -449,7 +449,7 @@ static bool picture_stamp(CoverState *state, ArtFile *art)
         for (uint32_t i = 0; i < part; i++) {
             crc = (crc >> 8) ^ state->crc[(uint8_t)(crc ^ bytes[i])];
         }
-        at += part;
+        at = at == 0 && part < image.length ? image.length - part : image.length;
     }
     art->stamp = ~crc ? ~crc : 1;
     return true;

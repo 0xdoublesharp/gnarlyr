@@ -890,7 +890,7 @@ static HalAudioFormat format_of(AudioTrackInfo track)
     };
 }
 
-static bool output_idle(void)
+bool board_audio_output_idle(void)
 {
     return !path_up && !board_core1_streaming();
 }
@@ -906,7 +906,7 @@ HalAudioStatus hal_audio_status(void)
                             .position_ms = status.position_ms,
                             .pregap_ms = (uint16_t)status.pregap_ms,
                             .failed = status.failed,
-                            .idle = output_idle(),
+                            .idle = board_audio_output_idle(),
                             .format = format_of(status.track)};
 }
 

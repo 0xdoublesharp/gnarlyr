@@ -7,6 +7,7 @@
 #include "hal/storage.h"
 #include "library/lyrics.h"
 #include "library/lyrics_embed.h"
+#include "listening_screen.h"
 #include "listening_search.h"
 #include "playback/listening_export.h"
 #include "playback/listening_recap.h"
@@ -101,3 +102,5 @@ _Static_assert(sizeof(SmartListWork) <= sizeof(RecapWork),
                "Smart Lists work fits beside the Recap work");
 
 extern ListeningModuleWork listening_module_work;
+
+void listening_work_rank(ListeningScreen *screen);

@@ -350,7 +350,11 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
         }
         if (!fat_sector_cached(volume, lba)) {
             uint32_t ahead = last_sector - sector_index + 1;
-            ahead = direct_transfer(offset + chunk, out + chunk, length - chunk) ? 1 : ahead;
+            bool sequential = lba - volume->cache_lba == volume->cache_count;
+            if ((length == chunk && !sequential) ||
+                direct_transfer(offset + chunk, out + chunk, length - chunk)) {
+                ahead = 1;
+            }
             uint32_t run = fat_run_length(volume, file, sector_index,
                                           ahead < FAT_CACHE_SECTORS ? ahead : FAT_CACHE_SECTORS);
             if (run == 0 || !fat_read_run(volume, lba, run)) {

@@ -5,7 +5,7 @@
 #include "memory_source.h"
 
 enum {
-    DATA_SIZE = 3000
+    DATA_SIZE = BLOCK_CACHE_BLOCK_COUNT * BLOCK_CACHE_BLOCK_SIZE + 1
 };
 
 static uint8_t data[DATA_SIZE];

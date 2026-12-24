@@ -631,6 +631,7 @@ static void the_history_and_keys_are_each_opened_once_per_update(void)
         int before = fake_hal_file_open_count();
         tick();
         int opened = fake_hal_file_open_count() - before;
+        CHECK(opened <= (ranking ? 2 : 1));
         most = ranking && opened > most ? opened : most;
     }
     CHECK_EQUAL(3, rows());

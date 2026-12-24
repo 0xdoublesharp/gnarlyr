@@ -13,7 +13,7 @@ typedef struct WheelEncoder {
     uint8_t state;
     int8_t direction;
     bool started;
-    uint8_t rest;
+    uint8_t phase;
     uint8_t held;
     uint16_t sequence;
     uint32_t last_detent_ms;

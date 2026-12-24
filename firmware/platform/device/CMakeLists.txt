@@ -89,13 +89,14 @@ set_target_properties(echo_core1 PROPERTIES
 )
 target_include_directories(echo_core1 PRIVATE board)
 target_link_libraries(echo_core1 PRIVATE echo_codec echo_device_logic echo_options)
+target_compile_options(echo_core1 PRIVATE -flto)
 target_link_options(echo_core1 PRIVATE
-    -fno-lto
+    -flto -O2
     -T${ECHO_CORE1_LINKER_SCRIPT}
     -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/echo_core1.map
 )
 function(echo_add_core1_codec name)
-    cmake_parse_arguments(ARG "" "LINKER_SCRIPT;OUTPUT_VAR" "SOURCES;LIBRARIES;LINK_OPTIONS" ${ARGN})
+    cmake_parse_arguments(ARG "" "LINKER_SCRIPT;OUTPUT_VAR" "SOURCES;LIBRARIES" ${ARGN})
     set(target echo_core1_${name})
     set(script ${CMAKE_CURRENT_SOURCE_DIR}/core1/${ARG_LINKER_SCRIPT})
     set(binary ${CMAKE_CURRENT_BINARY_DIR}/core1_${name}.bin)
@@ -109,9 +110,10 @@ function(echo_add_core1_codec name)
         LINK_DEPENDS ${script}
     )
     target_include_directories(${target} PRIVATE board)
+    target_compile_options(${target} PRIVATE -flto)
     target_link_libraries(${target} PRIVATE echo_device_logic ${ARG_LIBRARIES} echo_options gcc)
     target_link_options(${target} PRIVATE
-        ${ARG_LINK_OPTIONS}
+        -flto -O2
         -T${script}
         -Wl,-Map=${CMAKE_CURRENT_BINARY_DIR}/${target}.map
     )
@@ -128,28 +130,24 @@ echo_add_core1_codec(mp3
     SOURCES core1/mp3_main.c core1/no_heap.c
     LINKER_SCRIPT core1_mp3.ld
     LIBRARIES echo_libmad
-    LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_MP3_BINARY
 )
 echo_add_core1_codec(m4a
     SOURCES core1/m4a_main.c core1/heap.c
     LINKER_SCRIPT core1_m4a.ld
     LIBRARIES echo_faad echo_codec
-    LINK_OPTIONS -flto -O2
     OUTPUT_VAR ECHO_CORE1_M4A_BINARY
 )
 echo_add_core1_codec(vorbis
     SOURCES core1/vorbis_main.c
     LINKER_SCRIPT core1_vorbis.ld
     LIBRARIES echo_tremor
-    LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_VORBIS_BINARY
 )
 echo_add_core1_codec(opus
     SOURCES core1/opus_main.c
     LINKER_SCRIPT core1_opus.ld
     LIBRARIES echo_opus
-    LINK_OPTIONS -flto -O2
     OUTPUT_VAR ECHO_CORE1_OPUS_BINARY
 )
 echo_add_core1_codec(dsd
@@ -159,21 +157,18 @@ echo_add_core1_codec(dsd
         ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
         ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c
     LINKER_SCRIPT core1_dsd.ld
-    LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_DSD_BINARY
 )
 target_compile_definitions(echo_core1_dsd PRIVATE CORE1_TICK_HANDLER=core1_dsd_tick)
 echo_add_core1_codec(ape
     SOURCES core1/ape_main.c logic/wavpack_header.c
     LINKER_SCRIPT core1_ape.ld
-    LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_APE_BINARY
 )
 echo_add_core1_codec(wma
     SOURCES core1/wma_main.c
     LINKER_SCRIPT core1_wma.ld
     LIBRARIES echo_wma
-    LINK_OPTIONS -fno-lto
     OUTPUT_VAR ECHO_CORE1_WMA_BINARY
 )
 set(ECHO_CORE1_BINARY ${CMAKE_CURRENT_BINARY_DIR}/core1.bin)
