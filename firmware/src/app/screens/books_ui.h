@@ -24,14 +24,25 @@ typedef struct BooksScreen {
     uint32_t now_ms;
 } BooksScreen;
 
-/* One open book. `offset` is the first byte of the page shown. */
+enum {
+    READER_NAME_BYTES = 80
+};
+
+/* One open book. `offset` is the first byte of the page shown, and `key` the book it belongs to.
+   The app shows `name` in the header while other modules are loaded, so it stays here. */
 typedef struct ReaderScreen {
     Screen screen;
     ListView options;
     uint32_t offset;
     uint32_t turned_ms;
+    uint32_t now_ms;
+    uint32_t key;
+    uint8_t percent;
     bool choosing;
     bool unsaved;
+    bool save_failed;
+    bool warned;
+    char name[READER_NAME_BYTES];
 } ReaderScreen;
 
 /* `path` is the open folder, or the open book while the reader shows it. It stays in resident
@@ -45,9 +56,26 @@ typedef struct BooksUi {
 
 _Static_assert(sizeof(void *) != 4 || sizeof(BooksUi) <= 560, "BooksUi stays in resident memory");
 
+typedef enum ReaderState {
+    READER_CLOSED,
+    READER_READY,
+    READER_EMPTY,
+    READER_UNREADABLE
+} ReaderState;
+
+typedef struct ReaderLayout {
+    const Font *font;
+    int width;
+    int lines;
+} ReaderLayout;
+
+/* `layout` is the one `page` was laid out for. */
 typedef struct ReaderWork {
     BookText text;
     BookPage page;
+    ReaderLayout layout;
+    uint32_t tried_ms;
+    uint8_t state;
 } ReaderWork;
 
 void books_ui_init(BooksUi *ui, BooksConfig config);
