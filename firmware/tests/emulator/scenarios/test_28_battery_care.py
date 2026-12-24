@@ -7,6 +7,7 @@ from player_image_harness import (
     PlayerImageHarness,
     main,
     struct,
+    CONNECTIONS_USB_MODE_ROW,
     GPIO_DATA,
     IDENTITY,
     KEY_NEXT,
@@ -201,7 +202,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(pins(), (False, False))
         self.assertTrue(readings[-1][3] and readings[-1][4], readings[-1])
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         self.assertEqual(machine.reached.get("plug_modes_choices"), 1)
         for key in (KEY_NEXT,) * FULL_ONCE_ROWS_BELOW_CHARGE + (KEY_PLAY,):
@@ -292,7 +294,8 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: self.usb_supply_pins(machine) == (0, 0),
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         for key in (KEY_NEXT,) * FULL_ONCE_ROWS_BELOW_CHARGE + (KEY_PLAY,):
             self.press(machine, key)
@@ -332,7 +335,8 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: self.usb_supply_pins(machine) == (0, 0),
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         listens.clear()
         for key in (KEY_NEXT, KEY_PLAY):

@@ -7,6 +7,7 @@ from player_image_harness import (
     PlayerImageHarness,
     main,
     IDENTITY,
+    SOUND_GAIN_ROW,
     english,
     settings_file,
 )
@@ -319,7 +320,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("previous")
         rig.press("play")
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press_many("next", SOUND_GAIN_ROW)
         rig.press("play")
         rig.press_many("next", 2)
         self.assertTrue(module.streaming)

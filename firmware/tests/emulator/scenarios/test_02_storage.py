@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import player_image_harness as image_tests
 
 from player_image_harness import (
+    LIBRARY_EJECT_ROWS_UP,
     PlayerImageHarness,
     main,
     PROJECT,
@@ -81,7 +82,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press_many("previous", LIBRARY_EJECT_ROWS_UP)
         rig.press("play")
         self.assertEqual(
             rig.machine.run(until=lambda: bool(waits),

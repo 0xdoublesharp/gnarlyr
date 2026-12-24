@@ -8,6 +8,7 @@ from player_image_harness import (
     buttons_file,
     main,
     IDENTITY,
+    LIBRARY_BACKUPS_ROWS_UP,
     english,
     TRIAL_RUNNING,
     fnv1a,
@@ -278,7 +279,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("previous", 5)
+        rig.press_many("previous", LIBRARY_BACKUPS_ROWS_UP)
         rig.press("play")
 
     def test_an_update_backs_up_what_the_old_build_left_before_the_new_build_reads_it(self):

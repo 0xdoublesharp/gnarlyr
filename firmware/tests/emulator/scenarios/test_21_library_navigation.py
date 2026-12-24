@@ -10,6 +10,9 @@ from player_image_harness import (
     MUSIC_ARTISTS_ROW, MUSIC_GENRES_ROW, english, main, settings_file,
 )
 
+# Song lists with artists draw row by row instead of through list_view_draw.
+LIST_DRAWN = ("list_view_draw", "list_view_draw_row")
+
 
 def library_volume(count, version):
     import echo_sync
@@ -46,7 +49,8 @@ class PlayerImageTest(PlayerImageHarness):
                 context = struct.unpack("<I", machine.read_memory(model, 4))[0]
                 title = struct.unpack("<I", machine.read_memory(context, 4))[0]
                 titles.append(machine.read_cstring(title))
-            machine.hook_symbol("list_view_draw", drawn)
+            for symbol in LIST_DRAWN:
+                machine.hook_symbol(symbol, drawn)
 
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=library_volume(count, IDENTITY.version + "-" + self.build_tag()),

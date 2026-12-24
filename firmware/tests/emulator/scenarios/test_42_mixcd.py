@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, IDENTITY, main
+from player_image_harness import PlayerImageHarness, IDENTITY, SONG_ADD_TO_MIX_ROW, main
 
 
 CATALOG_BANK = 3072
@@ -21,7 +21,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine = rig.machine
         rig.open_songs()
         rig.press("play", hold=1300)
-        rig.press_many("next", 5)
+        rig.press_many("next", SONG_ADD_TO_MIX_ROW)
         rig.press("play")
         rig.press("play")
         rig.press_many("next", 2)

@@ -4,7 +4,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, SETTINGS_DISPLAY_GROUP, english, main
+from player_image_harness import (DISPLAY_HOME_SCREEN_ROW, PlayerImageHarness, SETTINGS_DISPLAY_GROUP,
+                                  english, main)
 
 SCREEN_OPEN_LIMIT_MS = 1000
 
@@ -58,7 +59,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_screen(rig, "STR_SETTINGS")
         rig.press_many("next", SETTINGS_DISPLAY_GROUP)
         rig.press("play")
-        rig.press_many("next", 7)
+        rig.press_many("next", DISPLAY_HOME_SCREEN_ROW)
         rig.press("play")
         self.assert_screen(rig, "STR_HOME_SCREEN")
         rig.press_many("next", 6)

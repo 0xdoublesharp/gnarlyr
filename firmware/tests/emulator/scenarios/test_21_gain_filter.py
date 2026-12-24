@@ -11,10 +11,10 @@ from player_image_harness import (
     english,
     main,
     SETTINGS_PATH,
+    SOUND_GAIN_ROW,
 )
 
 BUTTON_ACTION_CYCLE_GAIN = 12
-SOUND_GAIN_ROW = 4
 SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF = 11
 MEDIUM_GAIN_STEPS = 2
 HIGH_GAIN_STEPS = 3
