@@ -23,13 +23,44 @@ class PlayerImageTest(PlayerImageHarness):
         script = ("build %s\nrtc read\nreconnect\n" % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script), before_start=attach)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
-        self.assertFalse(machine.shared_clock.frames)
+        read = [("write", b"\xa2\x00"), ("read", 0xA3, 16)]
+        self.assertEqual(machine.shared_clock.frames, read)
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
         self.assertFalse(machine.rtc_bus.frames)
-        self.assertEqual(machine.shared_clock.frames, [("write", b"\xa2\x00"), ("read", 0xA3, 16)])
+        self.assertEqual(machine.shared_clock.frames, read * 2)
         self.assertEqual(self.read_report(session)["script"]["rtc"][0]["status"], "ok")
         self.assert_healthy(session)
+
+    def test_startup_reads_local_clock_once_and_rejects_untrusted_time(self):
+        from datetime import datetime, timezone
+        from player_image_harness import IDENTITY, settings_file
+        from player_emulator.devices import RtcBus
+
+        for condition in ("running", "stopped", "low", "missing", "invalid"):
+            with self.subTest(condition=condition):
+                volume = self.debug_volume()
+                volume.add_file("settings.bin", settings_file(0, 4096, b49=0x20, b50=0xFE),
+                                directory=IDENTITY.data_directory)
+                session = self.session(volume=volume)
+                machine = session.machine
+                clock = RtcBus(machine)
+                machine.map_device(clock, 0x40040000, 0x1000)
+                clock.present = condition != "missing"
+                if condition == "stopped":
+                    clock.registers[0] |= 0x20
+                if condition == "low":
+                    clock.registers[2] |= 0x80
+                if condition == "invalid":
+                    clock.registers[5] = 0x32
+                restored = []
+                machine.hook_symbol("board_wall_time_set", lambda: restored.append(machine.reg(UC_ARM_REG_R0)))
+                self.assertEqual(session.run_to_home_screen(), "condition met")
+                expected = int(datetime(2026, 1, 3, 20, 0, 5, tzinfo=timezone.utc).timestamp())
+                self.assertEqual(restored, [expected] if condition == "running" else [])
+                self.assertEqual(clock.frames.count(("write", b"\xa2\x00")), 1)
+                self.assertFalse(machine.rtc_bus.frames)
+                self.assert_healthy(session)
 
     def test_refresh_probe_uses_the_neo_frame_rate_register(self):
         script = ("build %s\nframe_rate 1 0x12\nframe_rate 0 0x1a\nwait 500\nframe_rate 0 0x11\nreconnect\n"
@@ -41,6 +72,91 @@ class PlayerImageTest(PlayerImageHarness):
         frames = [item for item in machine.panel.groups[before:] if item[0] in (0xB1, 0xC6)]
         self.assertEqual(frames, [[0xC6, [0x1A]], [0xC6, [0x11]]])
         self.assert_healthy(session)
+
+    def test_holding_a_radio_playlist_joins_the_current_track(self):
+        from player_image_harness import MUSIC_PLAYLISTS_ROW
+        from player_emulator.devices import RtcBus
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R1
+
+        files = [("Station.radio.m3u", b"#EXTM3U\nFirst.wav\nSecond.wav\n"),
+                 ("First.wav", self.tagged_wav("First", "Station", 44100, 300, 4000)),
+                 ("Second.wav", self.tagged_wav("Second", "Station", 44100, 300, -4000))]
+        volume = Fat32Volume()
+        for name, data in files:
+            volume.add_file(name, data)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs, boot=False)
+        bus = rig.audio.dac_bus
+        clock = RtcBus(rig.machine)
+        clock.regs = bus.regs
+        transmit, receive = bus.transmit, bus.receive
+        bus.transmit = lambda n: (clock.transmit if bus.sent_bytes(n)[0] == clock.ADDRESS else transmit)(n)
+        bus.receive = lambda n: (clock.receive if bus.regs[bus.MRXADDR] & 255 == clock.ADDRESS + 1 else receive)(n)
+        rig.boot()
+        self.assertEqual(clock.frames, [("write", b"\xa2\x00"), ("read", 0xA3, 16)])
+        offsets = []
+        rig.machine.hook_symbol("hal_audio_play", lambda: offsets.append(rig.machine.reg(UC_ARM_REG_R1)))
+        rig.press("play")
+        rig.press_many("next", MUSIC_PLAYLISTS_ROW)
+        rig.press("play")
+        rig.press("play", hold=900)
+        rig.run_for(500)
+        self.assertTrue(rig.audio.running, offsets)
+        self.assertTrue(bus.writes)
+        self.assertEqual(len(offsets), 1)
+        self.assertGreaterEqual(offsets[0], 5000)
+        self.assertLess(offsets[0], 30000)
+        self.assertEqual(rig.audio.output_underruns(), 0)
+        self.assert_healthy(rig.session)
+
+    def test_neo_control_to_output_latency(self):
+        from player_emulator.dac_hardware import DAC_VOLUME_A_REGISTER, DAC_VOLUME_B_REGISTER
+        from player_emulator.playback import NEO_TAP_MS, TAP_MS
+
+        rig = self.playback_rig(files=[(name + ".wav", self.tagged_wav(name, "Latency", 44100, 180, level))
+                                       for name, level in (("First", 4000), ("Second", -4000))])
+        audio, machine = rig.audio, rig.machine
+        events = []
+        audio.real_dmac.observer = lambda stamp, event: events.append((stamp, event))
+
+        def output():
+            if not audio.running or audio.suspend_depth:
+                return 0
+            offset = audio.source(machine) - audio.dma_ring
+            return struct.unpack("<i", machine.read_memory(audio.dma_ring + (offset & ~7), 4))[0]
+
+        def record(name, start_ms, end_us, limit_ms):
+            delay = end_us / 1000 - start_ms
+            print(f"Neo {name} {delay:.1f} ms")
+            self.assertGreaterEqual(delay, 0)
+            self.assertLess(delay, limit_ms)
+
+        rig.open_songs()
+        release = machine.press_neo_select(delay_ms=20, hold_ms=NEO_TAP_MS)
+        self.assertEqual(machine.run(until_ms=release + 700, until=lambda: output() > 100), "condition met")
+        record("play release to first PCM", release, machine.microseconds(), 700)
+        rig.settle()
+        before = len(audio.dac_bus.writes)
+        start = rig.press("vol_up")
+        for reg in (DAC_VOLUME_A_REGISTER, DAC_VOLUME_B_REGISTER):
+            stamp = next(t for t, _, register, _ in audio.dac_bus.writes[before:] if register == reg)
+            record(f"volume release to DAC {reg:x}", start + TAP_MS, stamp, 80)
+        for event in ("suspend", "resume"):
+            events.clear()
+            start = rig.press("play")
+            record(f"center release to DMA {event}", start + NEO_TAP_MS,
+                   next(t for t, kind in events if kind == event), 500)
+            self.assertEqual(event == "suspend", bool(audio.suspend_depth))
+        self.assertGreater(output(), 0)
+        start = machine.milliseconds() + 20
+        machine.press_key(25, delay_ms=20, hold_ms=800)
+        reason = machine.run(until_ms=start + 1200, until=lambda: output() < -100)
+        self.assertEqual(reason, "condition met")
+        record("side key down to next track PCM", start, machine.microseconds(), 800)
+        self.assertEqual(audio.output_underruns(), 0)
+        self.assert_healthy(rig.session)
 
     def start(self, playing=True):
         self.rig = self.standby_rig()
