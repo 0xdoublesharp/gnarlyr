@@ -2236,6 +2236,18 @@
     "full": false
   },
   {
+    "glob": "firmware/tests/emulator/test_neo_bluetooth.py",
+    "tests": ["test_bt_module", "test_bluetooth_screen", "test_bluetooth_link"],
+    "scenarios": ["test_21_bluetooth"],
+    "full": false
+  },
+  {
+    "glob": "firmware/tests/emulator/test_neo_panel.py",
+    "tests": ["test_panel"],
+    "scenarios": ["test_05_scripts"],
+    "full": false
+  },
+  {
     "glob": "firmware/tests/emulator/test_neo_boot.py",
     "tests": [],
     "scenarios": [

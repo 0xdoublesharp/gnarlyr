@@ -216,6 +216,14 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
         test_a_saved_flipped_landscape_turns_before_anything_is_lit
     )
     player_add_board_audio(fosi-neo device_image)
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_bluetooth.py"
+        fosi_neo_bluetooth 160 900
+        test_failed_pairing_retries_and_reconnects_after_reboot
+    )
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_panel.py"
+        fosi_neo_panel 240 900
+        test_the_meter_and_motion_scripts_restore_normal_refresh
+    )
     player_add_image_test("${settle_figure_scenario}" fosi_neo_settings_figure 300 900
         ${settle_figure_cases})
     player_add_image_test("${equalizer_editing_scenario}" fosi_neo_equalizer_editing 160 900
