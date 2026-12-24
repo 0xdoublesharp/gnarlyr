@@ -37,7 +37,7 @@ Gnarlyr speaks like an obsessive, well-spoken audio engineer who genuinely loves
 
 ## Naming & Formatting Standards
 
-- **Products:** `Gnarlyr`, `Gnarlyr Companion`, `Theme Studio`, `Up Next`, `Cover Flow`, `Cover (Full)`, `Smart Lists`, `Mixtapes`, `Listening Recap`.
+- **Products:** `Gnarlyr`, `Gnarlyr Companion`, `Theme Studio`, `Up Next`, `Cover Flow`, `Cover (Full)`, `Smart Lists`, `My Mixes`, `Listening Recap`.
 - **Players (exact capitalization):**
   - `Snowsky ECHO` (short: `ECHO`, never `Echo` or `SNOWSKY ECHO`)
   - `Snowsky ECHO MINI` (short: `ECHO MINI`; specify `512 MB` or `8 GB` whenever storage matters)
