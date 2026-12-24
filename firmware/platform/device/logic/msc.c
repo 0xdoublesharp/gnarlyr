@@ -590,6 +590,7 @@ static void flush_batch(Msc *msc)
     if (sectors == 0) {
         return;
     }
+    msc->stats.dirty_luns |= (uint8_t)(1u << msc->lun);
     const MscLun *lun = &msc->luns[msc->lun];
     record_written(msc, sectors, lun->write(lun->context, msc->lba, sectors, batch_area(msc)));
 }
@@ -623,6 +624,9 @@ static void feed_card(Msc *msc)
     uint32_t accepted = 0;
     uint32_t *words = (uint32_t *)(void *)(batch_area(msc) + position);
     msc->stream_failed = !lun->stream->feed(lun->context, words, count / 4, &accepted);
+    if (accepted > 0) {
+        msc->stats.dirty_luns |= (uint8_t)(1u << msc->lun);
+    }
     uint32_t bytes = accepted * 4;
     msc->ring_out += bytes;
     msc->ring_out_pos = advance_pos(position, bytes, capacity);
@@ -919,7 +923,7 @@ static void count_failure(Msc *msc)
 
 static void count_command(Msc *msc)
 {
-    if (msc->status == STATUS_FAILED) {
+    if (msc->status != STATUS_GOOD) {
         count_failure(msc);
         return;
     }

@@ -47,6 +47,7 @@ typedef struct AudioSourceState {
     SourceKind kind;
     bool unknown_format;
     bool preopened;
+    bool opening;
 } AudioSourceState;
 
 static AudioSourceState source;
@@ -54,6 +55,9 @@ static AudioSourceState source;
 static bool read_file(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     const HalFile *open = context;
+    if (source.opening) {
+        board_stall_beat();
+    }
     uint32_t started_us = hal_clock_microseconds();
     bool read = hal_file_read(*open, offset, buffer, length);
     source.read_us_pending += hal_clock_microseconds() - started_us;
@@ -136,7 +140,9 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
         }
     }
     AudioSource active = chosen_source();
+    source.opening = true;
     bool opened = active.open(active.context, path, start_ms, track);
+    source.opening = false;
     close_preopened();
     return opened;
 }

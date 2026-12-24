@@ -460,6 +460,7 @@ bool board_trial_session_ended(void)
     trial_start_script(shared);
 #endif
     bool confirmed = shared->trial.running && shared->last_session.end == HAL_USB_END_EJECTED &&
+                     shared->last_session.left_mounted == 0 &&
                      shared->last_session.internal_write_ok;
     const TrialBootModuleEntry *entry = confirmed || shared->trial.promoting ? boot_module() : NULL;
     if (entry == NULL) {

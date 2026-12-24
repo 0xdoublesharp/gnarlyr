@@ -19,7 +19,7 @@ static bool header_at(FlacInput input, uint32_t offset, WavpackHeader *h)
 
 static bool info_item(FlacInput input, uint32_t at, WavpackMeta m, WavpackHeader *h)
 {
-    uint8_t p[4];
+    uint8_t p[4] = {0};
     if (m.id == 13) {
         return m.size && input.read(input.context, at, p, 1) && p[0] <= 2;
     }
@@ -32,10 +32,10 @@ static bool info_item(FlacInput input, uint32_t at, WavpackMeta m, WavpackHeader
     if (m.id != 39) {
         return true;
     }
-    if ((m.size != 3 && m.size != 4) || !input.read(input.context, at, p, 4)) {
+    if ((m.size != 3 && m.size != 4) || !input.read(input.context, at, p, m.size)) {
         return false;
     }
-    h->rate = bytes_le32(p) & 0xffffff;
+    h->rate = bytes_le32(p);
     return true;
 }
 
@@ -95,17 +95,93 @@ typedef struct Span {
 static bool block_at(FlacInput input, const WavpackTrack *t, uint32_t at, Mark *found)
 {
     WavpackHeader h, next;
-    if (!header_at(input, at, &h) || !h.frames || h.total != t->info.total_samples ||
-        !same_stream(t, &h, h.first)) {
+    if (!header_at(input, at, &h) || !h.frames || !same_stream(t, &h, h.first)) {
+        return false;
+    }
+    if (h.first >= t->info.total_samples || h.frames > t->info.total_samples - h.first ||
+        (h.total != t->info.total_samples && h.total != 0 && h.total != UINT32_MAX)) {
         return false;
     }
     uint32_t following = h.first + h.frames;
-    if (following != h.total &&
+    if (following != t->info.total_samples &&
         (!header_at(input, at + h.bytes, &next) || !same_stream(t, &next, following))) {
         return false;
     }
     *found = (Mark){at, h.first};
     return true;
+}
+
+static bool has_ape_magic(const uint8_t *tag)
+{
+    return bytes_le32(tag) == 0x54455041u && bytes_le32(tag + 4) == 0x58454741u;
+}
+
+static uint32_t audio_tail(FlacInput input, uint32_t start)
+{
+    uint32_t end = input.size;
+    uint8_t tag[32];
+    if (end - start >= 128 && input.read(input.context, end - 128, tag, 3) && tag[0] == 'T' &&
+        tag[1] == 'A' && tag[2] == 'G') {
+        uint8_t pre[3] = {0};
+        bool ape = end >= 131 && input.read(input.context, end - 131, pre, 3) && pre[0] == 'A' &&
+                   pre[1] == 'P' && pre[2] == 'E';
+        if (!ape) {
+            end -= 128;
+        }
+    }
+    if (end - start >= 32 && input.read(input.context, end - 32, tag, 32) && has_ape_magic(tag)) {
+        uint32_t size = bytes_le32(tag + 12);
+        bool head = (bytes_le32(tag + 20) & 0x80000000u) != 0;
+        if (size >= 32 && size <= end - start) {
+            uint8_t h[8];
+            bool with_head = head && size <= end - start - 32 &&
+                             input.read(input.context, end - size - 32, h, 8) && has_ape_magic(h);
+            end -= size + (with_head ? 32u : 0u);
+        }
+    }
+    return end;
+}
+
+static bool tail_block(FlacInput input, const WavpackTrack *t, uint32_t at, uint32_t *tail,
+                       WavpackHeader *h)
+{
+    if (!header_at(input, at, h) || at + h->bytes != *tail) {
+        return false;
+    }
+    if (!h->frames) {
+        *tail = at;
+        return false;
+    }
+    return same_stream(t, h, h->first) &&
+           (h->total == 0 || h->total == UINT32_MAX || h->total == h->first + h->frames);
+}
+
+static void resolve_end(FlacInput input, WavpackTrack *t)
+{
+    uint32_t tail = audio_tail(input, t->start);
+    uint32_t floor = tail - t->start > SCAN_LIMIT ? tail - SCAN_LIMIT : t->start;
+    uint8_t window[SCAN_BYTES];
+    uint32_t pos = tail;
+    while (pos > floor) {
+        uint32_t start = pos - floor < sizeof window ? floor : pos - (uint32_t)sizeof window;
+        uint32_t n = pos - start;
+        if (!input.read(input.context, start, window, n)) {
+            return;
+        }
+        for (uint32_t i = n >= 4 ? n - 4 : 0; n >= 4; i--) {
+            WavpackHeader h;
+            if (bytes_le32(window + i) == 0x6b707677 &&
+                tail_block(input, t, start + i, &tail, &h)) {
+                t->end = tail;
+                t->info.total_samples = h.first + h.frames;
+                return;
+            }
+            if (i == 0) {
+                break;
+            }
+        }
+        pos = start > floor ? start + 3 : floor;
+    }
 }
 
 static bool scan(FlacInput input, const WavpackTrack *t, Span span, Mark *found)
@@ -193,8 +269,14 @@ bool wavpack_probe(FlacInput input, uint32_t target, WavpackTrack *t)
                                  .channels = h.channels,
                                  .min_block = 256,
                                  .max_block = 256,
-                                 .total_samples = h.total};
-            return t->clock && locate(input, t, h, target);
+                                 .total_samples = h.total ? h.total : UINT32_MAX};
+            if (!t->clock) {
+                return false;
+            }
+            if (t->info.total_samples == UINT32_MAX) {
+                resolve_end(input, t);
+            }
+            return locate(input, t, h, target);
         }
         at += h.bytes;
     }

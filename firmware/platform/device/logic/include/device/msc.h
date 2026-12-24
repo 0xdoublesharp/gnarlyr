@@ -74,6 +74,7 @@ typedef struct MscStats {
     uint32_t failed_writes;
     uint8_t last_sense_key;
     uint8_t last_sense_code;
+    uint8_t dirty_luns;
 } MscStats;
 
 typedef struct MscHistoryEntry {

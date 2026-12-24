@@ -287,7 +287,7 @@ static bool counted_read(void *context, uint32_t offset, void *destination, uint
     return input.read(input.context, offset, destination, length);
 }
 
-static void build_long_file(void)
+static void build_long_file(uint32_t first_total, uint32_t later_total, bool trailing_tags)
 {
     uint32_t seed = 1, at = 0;
     file.bytes = calloc(LONG_BLOCKS, 4096);
@@ -299,7 +299,7 @@ static void build_long_file(void)
         memcpy(p, "wvpk", 4);
         put32(p + 4, 42 + payload);
         put32(p + 8, 0x410);
-        put32(p + 12, LONG_BLOCKS * LONG_FRAMES);
+        put32(p + 12, i == 0 ? first_total : later_total);
         put32(p + 16, i * LONG_FRAMES);
         put32(p + 20, LONG_FRAMES);
         put32(p + 24, 0x04801801);
@@ -311,29 +311,74 @@ static void build_long_file(void)
         long_starts[i] = at;
         at += 50 + payload;
     }
+    if (trailing_tags) {
+        uint8_t *ape = file.bytes + at;
+        memcpy(ape, "APETAGEX", 8);
+        put32(ape + 8, 2000);
+        put32(ape + 12, 32);
+        put32(ape + 20, 0xA0000000u);
+        memcpy(ape + 32, "APETAGEX", 8);
+        put32(ape + 40, 2000);
+        put32(ape + 44, 32);
+        put32(ape + 52, 0x80000000u);
+        at += 64;
+        memcpy(file.bytes + at, "TAG", 3);
+        at += 128;
+    }
     file.size = at;
 }
 
-static void starting_late_in_a_long_file_reads_few_blocks(void)
+static void check_long_seeks(uint32_t first_total, uint32_t later_total, bool trailing_tags)
 {
-    static const uint32_t targets[] = {1,
+    static const uint32_t targets[] = {0,
+                                       1,
                                        LONG_FRAMES * 9,
                                        LONG_FRAMES * 351 - 1,
                                        LONG_FRAMES * 3000,
                                        LONG_FRAMES * 5400 + 7,
                                        LONG_FRAMES * LONG_BLOCKS - 1};
-    build_long_file();
+    build_long_file(first_total, later_total, trailing_tags);
     FlacInput input = {counted_read, &file, file.size};
     for (unsigned i = 0; i < sizeof targets / sizeof targets[0]; i++) {
         WavpackTrack track;
         uint32_t block = targets[i] / LONG_FRAMES;
         reads = 0;
         CHECK(wavpack_probe(input, targets[i], &track));
+        CHECK_EQUAL(LONG_BLOCKS * LONG_FRAMES, track.info.total_samples);
         CHECK_EQUAL(block * LONG_FRAMES, track.first);
         CHECK_EQUAL(long_starts[block], track.offset);
         CHECK(reads < 300);
     }
     m4a_file_free(&file);
+}
+
+static void starting_late_in_a_long_file_reads_few_blocks(void)
+{
+    check_long_seeks(LONG_BLOCKS * LONG_FRAMES, LONG_BLOCKS * LONG_FRAMES, false);
+    check_long_seeks(LONG_BLOCKS * LONG_FRAMES, 0, false);
+    check_long_seeks(0, 0, true);
+    check_long_seeks(UINT32_MAX, UINT32_MAX, true);
+}
+
+static void four_byte_custom_rate_does_not_alias_past_24_bits(void)
+{
+    uint8_t block[64] = {0};
+    memcpy(block, "wvpk", 4);
+    put32(block + 4, 42);
+    put32(block + 8, 0x410);
+    put32(block + 12, 1024);
+    put32(block + 20, 1024);
+    put32(block + 24, 0x07801801);
+    block[32] = 0x27;
+    block[33] = 2;
+    put32(block + 34, 44100u | (1u << 24));
+    block[38] = 0x0a;
+    block[39] = 5;
+    file.bytes = block;
+    file.size = 50;
+    WavpackTrack track;
+    CHECK(!wavpack_probe(m4a_file_input(&file), 0, &track));
+    file = (M4aFile){0};
 }
 
 int main(void)
@@ -344,6 +389,7 @@ int main(void)
         TEST_CASE(seeks_and_unknown_lengths_preserve_the_last_sample),
         TEST_CASE(stacked_tags_preserve_the_seek_origin),
         TEST_CASE(starting_late_in_a_long_file_reads_few_blocks),
+        TEST_CASE(four_byte_custom_rate_does_not_alias_past_24_bits),
         TEST_CASE(invalid_formats_close_before_publishing),
         TEST_CASE(bad_checksums_terms_and_subblock_sizes_fail_safely),
         TEST_CASE(clocks_follow_rate_channels_and_the_number_of_terms),

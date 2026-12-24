@@ -483,45 +483,63 @@ def wavpack_block(handle, offset, size):
     if len(header) != 32 or header[:4] != b"wvpk":
         return None
     length = struct.unpack_from("<I", header, 4)[0]
-    if not 24 <= length <= 1 << 24:
+    if not 24 <= length <= 1 << 24 or offset + 8 + length > size:
         return None
     return header, offset + 8 + length
 
 
 def wavpack_custom_rate(handle, offset, end, size):
+    limit = min(end, size)
     for _ in range(32):
-        if offset >= end or offset + 2 > size:
+        if offset + 2 > limit:
             return 0
-        head = read_handle_at(handle, offset, 4)
+        head = read_handle_at(handle, offset, min(4, limit - offset))
         header_bytes = 4 if head[0] & 0x80 else 2
         if len(head) < header_bytes:
             return 0
         length = 2 * int.from_bytes(head[1:header_bytes], "little")
+        body = offset + header_bytes
+        if body + length > limit:
+            return 0
         if head[0] & 0x3F == 0x27:
-            used = length - (1 if head[0] & 0x40 else 0)
-            data = read_handle_at(handle, offset + header_bytes, used) if used in (3, 4) else b""
+            odd = 1 if head[0] & 0x40 else 0
+            used = length - odd
+            data = read_handle_at(handle, body, used) if used in (3, 4) else b""
             return int.from_bytes(data, "little") if len(data) == used else 0
-        offset += header_bytes + length
+        offset = body + length
     return 0
 
 
 def wavpack_duration_at(handle, offset, size):
-    block = wavpack_block(handle, offset, size)
-    if block is None:
+    header = None
+    following = offset
+    for _ in range(1 << 16):
+        block = wavpack_block(handle, offset, size)
+        if block is None:
+            return None
+        header, following = block
+        if struct.unpack_from("<I", header, 20)[0] > 0:
+            break
+        offset = following
+    else:
         return None
-    header, following = block
     total, flags = struct.unpack_from("<I8xI", header, 12)
     kind = flags >> 23 & 0xF
     rate = (WAVPACK_RATES[kind] if kind < len(WAVPACK_RATES)
             else wavpack_custom_rate(handle, offset + 32, following, size))
-    if total == 0xFFFFFFFF:
+    if total in (0, 0xFFFFFFFF):
         total = 0
         for _ in range(1 << 16):
             block = wavpack_block(handle, offset, size)
             if block is None:
                 break
             header, offset = block
-            total = max(total, sum(struct.unpack_from("<II", header, 16)))
+            first, frames = struct.unpack_from("<II", header, 16)
+            if frames > 0:
+                total = max(total, first + frames)
+        else:
+            if wavpack_block(handle, offset, size) is not None:
+                total = 0
     return total / rate if rate else 0.0
 
 
@@ -548,10 +566,11 @@ def parse_id3_blob(blob, *, load_v1=False):
 def ape_tag_objects(handle, *, include_v1=True):
     size = handle.seek(0, 2)
     id3_spans, id3_end = id3v2_prefix_spans(handle, size)
-    duration = wavpack_duration_at(handle, id3_end, size)
-    leading_ape = leading_ape_span(handle, id3_end, size) if duration is None else None
+    leading_ape = leading_ape_span(handle, id3_end, size)
+    audio_start = leading_ape[1] if leading_ape else id3_end
+    duration = wavpack_duration_at(handle, audio_start, size)
     if duration is None:
-        duration = ape_duration_at(handle, leading_ape[1] if leading_ape else id3_end, size)
+        duration = ape_duration_at(handle, audio_start, size)
     if duration is None:
         raise ValueError("not a Monkey's Audio or WavPack file")
     tag_sets = []

@@ -1888,10 +1888,47 @@ static void non_power_of_two_rings_stream_writes_and_reads_intact_across_wraps(v
     check_ring_round_trip(56, 130, 512);
 }
 
+static void a_phase_error_write_does_not_prove_the_write_path_or_clear_cut_short(void)
+{
+    uint8_t block[10];
+    static uint8_t bytes[512];
+    Msc *msc = streaming();
+    read_10_block(block, 0x2A, 0, 2);
+    send_command(msc, 1024, false, 0, block, 10);
+    msc_reset(msc);
+    CHECK(msc_write_open(msc));
+    read_10_block(block, 0x2A, 2, 2);
+    send_command(msc, sizeof bytes, false, 0, block, 10);
+    send_data(msc, bytes, sizeof bytes);
+    finish_stream(msc);
+    check_csw(collect(msc), 2, 0);
+    MscStats stats = msc_stats(msc);
+    CHECK_EQUAL(0, stats.traffic[0].writes);
+    CHECK_EQUAL(1, stats.failed_writes);
+    CHECK(msc_write_open(msc));
+    CHECK(!msc_write_proven(&stats, 0));
+}
+
+static void an_aborted_streamed_write_marks_the_lun_dirty_without_proving_writes(void)
+{
+    static uint8_t bytes[512];
+    Msc *msc = streaming();
+    start_streamed_write(msc, 1, 4);
+    send_data(msc, bytes, sizeof bytes);
+    msc_pump(msc);
+    msc_reset(msc);
+    MscStats stats = msc_stats(msc);
+    CHECK_EQUAL(1, stats.dirty_luns);
+    CHECK_EQUAL(0, stats.lun_sectors_written[0]);
+    CHECK(!msc_write_proven(&stats, 0));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_write_streams_through_the_ring_with_one_open_and_one_close),
+        TEST_CASE(a_phase_error_write_does_not_prove_the_write_path_or_clear_cut_short),
+        TEST_CASE(an_aborted_streamed_write_marks_the_lun_dirty_without_proving_writes),
         TEST_CASE(a_failed_card_feed_answers_with_a_write_error),
         TEST_CASE(a_card_that_refuses_the_write_takes_the_data_and_fails),
         TEST_CASE(a_card_that_does_not_finish_fails_the_write),
