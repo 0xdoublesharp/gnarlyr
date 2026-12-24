@@ -159,9 +159,6 @@ bool covers_read_rows(const Covers *covers, uint32_t record, uint32_t first_row,
     return true;
 }
 
-#if defined(__GNUC__)
-__attribute__((noinline))
-#endif
 static uint16_t blend_pixel(uint16_t a, uint16_t b)
 {
     return (uint16_t)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));

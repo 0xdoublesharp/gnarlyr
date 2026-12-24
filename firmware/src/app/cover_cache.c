@@ -12,9 +12,11 @@ static void clear_slots(CoverCache *cache)
     for (int slot = 0; slot < COVER_CACHE_SLOTS; slot++) {
         cache->halves[slot].state = COVER_EMPTY;
         cache->halves[slot].position = -1;
+        cache->half_records[slot] = 0;
     }
+    cache->generation++;
     cache->flow_position = -1;
-    cache->packing_record = 0;
+    cache->last_record = 0;
     cache->full_album = LIBRARY_NONE;
     cache->full_record = 0;
     cache->full_state = COVER_EMPTY;
@@ -72,11 +74,12 @@ uint32_t cover_cache_record(const CoverCache *cache, uint16_t album)
     return lookup(cache, library_album_key(cache->library, album));
 }
 
-CoverState cover_cache_read(const CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
+CoverState cover_cache_read(CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
 {
     uint32_t record = cover_cache_record(cache, album);
-    return record && covers_read(&cache->covers, record, size, pixels) ? COVER_LOADED
-                                                                       : COVER_MISSING;
+    bool loaded = record && covers_read(&cache->covers, record, size, pixels);
+    cache->last_record = loaded ? record : 0;
+    return loaded ? COVER_LOADED : COVER_MISSING;
 }
 
 static bool fill(CoverCache *cache, uint32_t record, uint32_t tag)

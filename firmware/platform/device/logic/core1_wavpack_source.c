@@ -39,18 +39,13 @@ static void configure(Core1Source *source, const WavpackTrack *t, uint32_t targe
 static bool open_track(Core1Source *source, uint32_t start_ms, AudioTrackInfo *track)
 {
     WavpackTrack t;
-    if (source->ring_capacity < WAVPACK_RING || !wavpack_probe(source->input, 0, &t) ||
-        t.clock > source->clock_mhz) {
-        return false;
-    }
-    uint64_t desired = (uint64_t)start_ms * t.info.sample_rate / 1000;
-    uint32_t target = desired < t.info.total_samples ? (uint32_t)desired : t.info.total_samples;
-    if (target && !wavpack_probe(source->input, target, &t)) {
+    if (source->ring_capacity < WAVPACK_RING ||
+        !wavpack_probe_ms(source->input, start_ms, source->clock_mhz, &t)) {
         return false;
     }
     *track = (AudioTrackInfo){
         .stream = t.info, .audio_bytes = t.end - t.start, .codec = AUDIO_CODEC_WAVPACK};
-    configure(source, &t, target);
+    configure(source, &t, t.target);
     return true;
 }
 

@@ -383,8 +383,13 @@ list(APPEND ECHO_SCREEN_MODULE_SOURCES_playing ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_tape ${ECHO_SCREEN_MODULE_UI_SOURCES})
 set(ECHO_SCREEN_MODULE_FAST_SOURCES
-    platform/device/logic/equalizer.c
     src/gfx/image_tile.c
+    src/app/screens/sunset_art.c
+)
+set(ECHO_SCREEN_MODULE_FAST_STAGE_SOURCES
+    src/app/screens/scope_trace.c
+    src/app/screens/neon_art.c
+    src/core/audio_visual.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/playback/mix_identity_record.c

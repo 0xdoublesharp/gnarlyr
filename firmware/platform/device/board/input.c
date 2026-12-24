@@ -189,11 +189,19 @@ static uint32_t next_channel(void)
 void board_wheel_sample(uint32_t now_ms)
 {
 #if BOARD_INPUT_HAS_WHEEL
-    if (conversion_started) {
-        wheel.held = (uint8_t)(scanner.stable & HAL_WHEEL_MODIFIERS);
-        wheel.sequence = scanner.sequence;
-        wheel_encoder_sample(&wheel, gpio_read(WHEEL_PIN_A), gpio_read(WHEEL_PIN_B), now_ms);
+    if (!conversion_started) {
+        return;
     }
+    if (!board_display_lit() && !app_charging()) {
+        wheel.started = false;
+        wheel.last_detent_ms = 0;
+        wheel.head = 0;
+        wheel.count = 0;
+        return;
+    }
+    wheel.held = (uint8_t)(scanner.stable & HAL_WHEEL_MODIFIERS);
+    wheel.sequence = scanner.sequence;
+    wheel_encoder_sample(&wheel, gpio_read(WHEEL_PIN_A), gpio_read(WHEEL_PIN_B), now_ms);
 #else
     (void)now_ms;
 #endif

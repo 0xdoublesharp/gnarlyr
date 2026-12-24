@@ -93,6 +93,8 @@ CORE_COLD void app_start_charging(void)
     bluetooth_link_sleep(&app.bluetooth);
     app.goodbye_text = STR_GOODBYE;
     app.charging = true;
+    app.pacer.fast_frames = 0;
+    app.pacer.changed_run = 0;
     app.charge_battery = hal_power_battery();
     app_light_charge_screen();
     debug_loop_save_report();
@@ -457,8 +459,9 @@ __attribute__((noinline)) uint32_t app_pass_interval_ms(void)
         return 20;
     }
     bool visual =
-        app.display_on && (app.pacer.fast_frames > 0 || app.render_urgent || app.render_wanted ||
-                           app.around_wanted || app.wanted_bands != 0 || app.charging);
+        app.display_on &&
+        (app.render_wanted || (!app.charging && (app.pacer.fast_frames > 0 || app.render_urgent ||
+                                                 app.around_wanted || app.wanted_bands != 0)));
     bool busy = visual || app_fade_running() || app_slide_running() || app.prepare_pending ||
                 app.rescan_flags != 0 || app.covers_requested || app.music_check_requested ||
                 app.rescan_manual;

@@ -18,7 +18,8 @@ enum {
     HELD_DEVICE_BUCKETS = 512,
     HELD_LARGE_ARENA = 8192,
     HELD_PROBES = 32,
-    HELD_MISS_BUCKETS = 64
+    HELD_MISS_BUCKETS = 64,
+    MISS_PROBES = 8
 };
 
 #define FACE_MAGIC 0x464C4745u
@@ -424,12 +425,15 @@ static uint32_t *miss_cell(uint32_t key)
     uint32_t count = slot_count / 2;
     uint32_t first = key_hash(key) % count;
     uint32_t index = first;
-    do {
+    uint32_t probes = smaller(count, MISS_PROBES);
+    for (uint32_t probe = 0; probe < probes; probe++) {
         if (keys[index] == 0 || keys[index] == key) {
             return &keys[index];
         }
-        index = (index + 1) % count;
-    } while (index != first);
+        if (++index == count) {
+            index = 0;
+        }
+    }
     return &keys[first];
 }
 

@@ -33,11 +33,14 @@ bool cover_cache_load_half(CoverCache *cache, int position, uint16_t album)
     if (cover_cache_half(cache, position, album, &ignored) != COVER_EMPTY) {
         return false;
     }
-    CoverSlot *slot = &cache->halves[slot_of(position)];
+    int index = slot_of(position);
+    CoverSlot *slot = &cache->halves[index];
     slot->position = position;
     slot->album = album;
     slot->packed = 0;
     slot->state = cover_cache_read(cache, album, COVER_HALF, slot->pixels);
+    cache->half_records[index] = cache->last_record;
+    cache->half_generations[index] = cache->generation;
     debug_loop_event(DEBUG_EVENT_COVER,
                      album | (slot->state == COVER_LOADED ? DEBUG_COVER_FOUND : 0u));
     return true;

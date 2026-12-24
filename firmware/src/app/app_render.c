@@ -828,7 +828,8 @@ static bool playback_view_rests(void)
     const AppScreens *screens = &app.screens;
     return screen->rests || (screen == &screens->home.screen && !screens->home_art.cycling) ||
            (screen == &screens->now_playing.screen &&
-            (screen->full_screen || app.player.state == PLAYER_PAUSED)) ||
+            (screen->full_screen || app.player.state == PLAYER_PAUSED ||
+             app.bands[MARQUEE_BAND_TIME].height > 0)) ||
            (screen == &screens->modules.views.mixtapes.screen && !app_mixtape_busy());
 }
 
@@ -849,8 +850,8 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
 #endif
     bool stepped = marquee_step_reached(now_ms);
     ViewChange change = view_changed(now_ms, stepped);
-    bool urgent =
-        app.render_urgent || app.light_after_frame || app_fade_running() || app_slide_running();
+    bool animating = app_fade_running() || app_slide_running();
+    bool urgent = app.render_urgent || app.light_after_frame || animating;
     if (change == VIEW_FULL) {
         app.render_wanted = true;
     } else if (change == VIEW_TIME || stepped) {
@@ -866,7 +867,8 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     app.render_wanted |= app.around_wanted && !around;
     bool wanted = app.render_wanted || around || app.wanted_bands != 0;
     bool quiet = !app.render_wanted && !around && !urgent && app.pacer.fast_frames == 0;
-    if (!frame_pacer_due(&app.pacer, now_ms, urgent || wanted) ||
+    bool immediate = app.render_urgent && !animating && frame_pacer_immediate(&app.pacer);
+    if ((!immediate && !frame_pacer_due(&app.pacer, now_ms, urgent || wanted)) ||
         (quiet && !wanted && app.pacer.quiet_frames >= FRAME_PACER_IDLE_FRAMES &&
          playback_view_rests())) {
         return;
@@ -894,7 +896,11 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
         now_playing->scrub.shown_ms = now_playing->scrub.target_ms;
     }
     follow_marquees(now_ms, rendered);
+    uint32_t quiet_before = app.pacer.quiet_frames;
     frame_pacer_done(&app.pacer, now_ms, app.frame_sent, urgent);
+    if (rendered != 0) {
+        app.pacer.quiet_frames = quiet_before;
+    }
     app_light_after_first_frame();
     frame_stats_record(&app.frame_stats, hal_clock_microseconds() - started_us);
     debug_runner_frame(

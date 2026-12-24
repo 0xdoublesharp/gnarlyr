@@ -18,10 +18,11 @@ typedef struct WavpackMeta {
 
 typedef struct WavpackTrack {
     FlacInfo info;
-    uint32_t start, first, offset, end, clock;
+    uint32_t start, first, offset, end, clock, target;
 } WavpackTrack;
 
 bool wavpack_header(const uint8_t *data, uint32_t available, WavpackHeader *header);
 bool wavpack_meta(const uint8_t *data, uint32_t available, WavpackMeta *meta);
 uint32_t wavpack_clock(const WavpackHeader *header, unsigned terms);
 bool wavpack_probe(FlacInput input, uint32_t target, WavpackTrack *track);
+bool wavpack_probe_ms(FlacInput input, uint32_t start_ms, uint32_t clock_mhz, WavpackTrack *track);

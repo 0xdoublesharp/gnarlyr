@@ -37,13 +37,46 @@ static Color smooth_sample(const Image *image, int x, int y)
     return smooth_mix(first, last, y & SMOOTH_MASK);
 }
 
+typedef struct SmoothStep {
+    int center;
+    int rem;
+    int step_q;
+    int step_r;
+    int span;
+    int limit;
+} SmoothStep;
+
+static SmoothStep smooth_step_make(int offset, int source_size, int target_size)
+{
+    int delta = source_size * SMOOTH_ONE;
+    int start = (2 * offset + 1) * source_size * (SMOOTH_ONE / 2);
+    return (SmoothStep){.center = start / target_size,
+                        .rem = start % target_size,
+                        .step_q = delta / target_size,
+                        .step_r = delta % target_size,
+                        .span = target_size,
+                        .limit = (source_size - 1) * SMOOTH_ONE};
+}
+
 static void draw_smooth_column(Canvas *canvas, Column column, const Image *image, int source_x)
 {
     int first = image_max(column.top, canvas->clip.y);
     int last = image_min(column.top + column.height, canvas->clip.y + canvas->clip.height);
-    for (int y = first; y < last; y++) {
-        int source_y = smooth_coordinate(y - column.top, image->height, column.height);
-        *image_pixel_address(canvas, column.x, y) = smooth_sample(image, source_x, source_y);
+    if (first >= last) {
+        return;
+    }
+    SmoothStep step = smooth_step_make(first - column.top, image->height, column.height);
+    int stride = canvas->bounds.width;
+    Color *target = image_pixel_address(canvas, column.x, first);
+    for (int y = first; y < last; y++, target += stride) {
+        int source_y = image_min(image_max(step.center - SMOOTH_ONE / 2, 0), step.limit);
+        *target = smooth_sample(image, source_x, source_y);
+        step.center += step.step_q;
+        step.rem += step.step_r;
+        if (step.rem >= step.span) {
+            step.rem -= step.span;
+            step.center++;
+        }
     }
 }
 

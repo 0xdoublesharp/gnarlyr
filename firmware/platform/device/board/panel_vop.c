@@ -27,7 +27,7 @@ enum {
     RESET_HIGH_MS = 50,
     RESET_LOW_MS = 150,
     RESET_SETTLE_MS = 30,
-    PUSH_MIN_PIXELS = 256,
+    PUSH_MIN_PIXELS = 192,
     PUSH_BLOCK_WORDS = 2048,
     PUSH_TIMEOUT_US = 8000,
     PUSH_DRAIN_US = 20,
@@ -222,7 +222,7 @@ static void begin_write_window(PanelWindow window)
 
 static bool push_by_dma(PanelWindow window, const uint16_t *pixels, uint32_t count)
 {
-    if (board_panic_active() || push_failed || count < PUSH_MIN_PIXELS ||
+    if (board_panic_active() || push_failed || count < PUSH_MIN_PIXELS || (count & 1u) != 0 ||
         ((uintptr_t)pixels & 3u) != 0 || !dmac_present()) {
         return false;
     }

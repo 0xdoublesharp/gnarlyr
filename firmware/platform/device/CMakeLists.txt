@@ -738,8 +738,25 @@ set(ECHO_MODULE_OBJECT_TARGETS "")
 set(ECHO_MODULE_IMPORT_ARGUMENTS "")
 set(ECHO_MODULE_IMAGE_ARGUMENTS "")
 set(ECHO_MODULE_MAP_ARGUMENTS "")
+set(ECHO_SCREEN_MODULE_FAST_OPTIONS
+    -O2
+    -fmove-loop-invariants
+    -fschedule-insns2
+    -fcaller-saves
+    -ftree-dominator-opts
+    -freorder-blocks
+)
+set_source_files_properties(${PROJECT_SOURCE_DIR}/platform/device/logic/equalizer.c
+    PROPERTIES COMPILE_OPTIONS -O2)
 foreach(source IN LISTS ECHO_SCREEN_MODULE_FAST_SOURCES)
-    set_source_files_properties(${PROJECT_SOURCE_DIR}/${source} PROPERTIES COMPILE_OPTIONS -O2)
+    set_source_files_properties(${PROJECT_SOURCE_DIR}/${source}
+        PROPERTIES COMPILE_OPTIONS "${ECHO_SCREEN_MODULE_FAST_OPTIONS}")
+endforeach()
+foreach(source IN LISTS ECHO_SCREEN_MODULE_FAST_STAGE_SOURCES)
+    foreach(option IN LISTS ECHO_SCREEN_MODULE_FAST_OPTIONS)
+        set_property(SOURCE ${PROJECT_SOURCE_DIR}/${source} APPEND PROPERTY COMPILE_OPTIONS
+            "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,echo_module_stage_objects>:${option}>")
+    endforeach()
 endforeach()
 set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/parametric.c

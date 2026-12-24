@@ -55,13 +55,16 @@ static void draw_title(Canvas *canvas, const Theme *theme, TextStyle style, cons
 void header_draw(Canvas *canvas, const Theme *theme, const char *title)
 {
     Rect area = theme_header_area(theme);
+    if (canvas->clip.y >= area.height) {
+        return;
+    }
     Rect divider = {area.x, area.y + area.height - DIVIDER_HEIGHT, area.width, DIVIDER_HEIGHT};
     TextStyle style = {.font = theme->fonts.header, .color = theme->colors.header_text};
     Rect body = {area.x, area.y, area.width, area.height - DIVIDER_HEIGHT};
     canvas_fill_rect(canvas, body, theme->colors.header_background);
     canvas_fill_rect(canvas, divider,
                      theme->header_rule ? theme->colors.accent : theme->colors.divider);
-    if (body.height > 0 && title != NULL) {
+    if (body.height > 0 && title != NULL && canvas->clip.y < body.height) {
         draw_title(canvas, theme, style, title);
     }
 }
