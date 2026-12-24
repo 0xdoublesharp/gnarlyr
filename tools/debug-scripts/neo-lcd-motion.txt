@@ -1,0 +1,15 @@
+build any
+screen on
+open home
+wait 2000
+frame_rate 0 0x11
+wait 2000
+down,down,down,up,up,up
+wait 3000
+frame_rate 0 0x1a
+wait 2000
+down,down,down,up,up,up
+wait 3000
+frame_rate 0 0x11
+wait 2000
+reconnect

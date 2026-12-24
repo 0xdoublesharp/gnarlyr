@@ -1,0 +1,22 @@
+build any
+profile off
+screen off
+wait 3000
+screen on
+frame_rate 0 0x11
+open home
+wait 30000
+frame_rate 0 0x11
+wait 10000
+measure 30000
+frame_rate 0 0x1a
+wait 10000
+measure 30000
+frame_rate 0 0x1a
+wait 10000
+measure 30000
+frame_rate 0 0x11
+wait 10000
+measure 30000
+frame_rate 0 0x11
+reconnect
