@@ -24,6 +24,9 @@ static void bind(AppScreens *screens)
                                                   .toast = context->toast,
                                                   .motion = context->motion,
                                                   .open_group_options = open_browse_options});
+#ifdef ECHO_DEBUG_LOOP
+    key_test_screen_init(&screens->modules.library.key_test, context->theme);
+#endif
 }
 
 static void reload(AppScreens *screens)

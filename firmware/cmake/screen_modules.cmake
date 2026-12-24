@@ -507,12 +507,12 @@ if(ECHO_RELEASE)
 else()
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_format src/app/diagnostics_menu.c ${ECHO_SCREEN_MODULE_ABOUT_SOURCES})
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_format
-        src/app/screens/key_test_screen.c
         platform/device/board/watchdog_test.c
         platform/device/board/profiler_switch.c
         platform/device/board/profiler_prepare.c
         platform/device/logic/pc_profile_control.c
     )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_library src/app/screens/key_test_screen.c)
     list(APPEND ECHO_SCREEN_MODULE_SOURCES_trial
         src/app/debug_runner_begin.c
         src/core/debug_script.c

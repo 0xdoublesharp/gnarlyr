@@ -18,9 +18,6 @@ static void bind(AppScreens *screens)
     set_clock_screen_init(
         &screens->modules.format.set_clock,
         (SetClockConfig){context->theme, &context->settings->settings, context->toast});
-#ifdef ECHO_DEBUG_LOOP
-    key_test_screen_init(&screens->modules.format.key_test, screens->context.theme);
-#endif
     diagnostics_menu_build(screens, screens->context.options, screens->context.theme);
 }
 

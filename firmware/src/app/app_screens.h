@@ -135,9 +135,6 @@ typedef struct FormatModuleScreens {
     SetClockScreen set_clock;
     LyricsScreen lyrics;
     BooksUi books;
-#ifdef ECHO_DEBUG_LOOP
-    KeyTestScreen key_test;
-#endif
     AboutScreens about;
 } FormatModuleScreens;
 
@@ -154,6 +151,9 @@ typedef struct ProfileModuleScreens {
 
 typedef struct LibraryModuleScreens {
     DiscoveryScreen discovery;
+#ifdef ECHO_DEBUG_LOOP
+    KeyTestScreen key_test;
+#endif
 } LibraryModuleScreens;
 
 typedef struct AppModuleScreens {
