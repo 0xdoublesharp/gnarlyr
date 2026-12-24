@@ -71,10 +71,10 @@ GENERATED_C_FILES = {
 # Lower ceilings as files are split, and remove entries once <= MAX_C_FILE_LINES.
 C_FILE_LINE_CEILINGS = {
     "firmware/platform/device/board/audio.c": 1422,
-    "firmware/platform/device/board/dac.c": 737,
-    "firmware/platform/device/board/usb_dac_session.c": 1715,
+    "firmware/platform/device/board/dac.c": 736,
+    "firmware/platform/device/board/usb_dac_session.c": 1670,
     "firmware/platform/device/board/usb_port.c": 1050,
-    "firmware/platform/device/board/usb_session.c": 1165,
+    "firmware/platform/device/board/usb_session.c": 1155,
     "firmware/platform/device/logic/audio_engine.c": 1224,
     "firmware/platform/device/logic/bt_module.c": 683,
     "firmware/platform/device/logic/core1_stream.c": 602,
@@ -85,9 +85,8 @@ C_FILE_LINE_CEILINGS = {
     "firmware/platform/device/logic/mp4_demux.c": 1311,
     "firmware/platform/device/logic/msc.c": 970,
     "firmware/platform/sim/sim_audio.c": 747,
-    "firmware/src/app/app.c": 1236,
-    "firmware/src/app/app_input.c": 932,
-    "firmware/src/app/app_render.c": 996,
+    "firmware/src/app/app_input.c": 927,
+    "firmware/src/app/app_render.c": 994,
     "firmware/src/app/discovery_screen.c": 1619,
     "firmware/src/app/mixtape_screen.c": 711,
     "firmware/src/app/personal_tags.c": 640,
@@ -95,7 +94,6 @@ C_FILE_LINE_CEILINGS = {
     "firmware/src/app/screens/cassette_now_playing.c": 958,
     "firmware/src/app/screens/cover_flow_screen.c": 1167,
     "firmware/src/app/screens/listening_screen.c": 846,
-    "firmware/src/app/screens/now_playing_screen.c": 2122,
     "firmware/src/app/screens/parametric_screen.c": 797,
     "firmware/src/app/screens/plug_chooser.c": 965,
     "firmware/src/app/screens/recap_cards.c": 902,
@@ -120,14 +118,14 @@ C_FILE_LINE_CEILINGS = {
 }
 
 # Shrink-only budget for AppState in firmware/src/app/app_state.h.
-APP_STATE_MAX_LINES = 125
-APP_STATE_MAX_FIELDS = 116
+APP_STATE_MAX_LINES = 20
+APP_STATE_MAX_FIELDS = 16
 
 # Shrink-only ceilings for module source duplication in firmware/cmake/screen_modules.cmake.
-MAX_DUPLICATE_MODULE_ENTRIES = 138
-MAX_DUPLICATED_MODULE_SOURCES = 76
+MAX_DUPLICATE_MODULE_ENTRIES = 107
+MAX_DUPLICATED_MODULE_SOURCES = 68
 MAX_COPIES_PER_MODULE_SOURCE = 5
-MAX_HOST_MODULE_GUARD_MASKS = 25
+MAX_HOST_MODULE_GUARD_MASKS = 22
 
 APP_STATE_STRUCT_RE = re.compile(r"typedef\s+struct\s+AppState\s*\{(.*?)\n\}\s*AppState\s*;", re.S)
 CMAKE_CMD_RE = re.compile(r"^(\w+)\s*\((.*)\)$", re.S)

@@ -167,8 +167,8 @@ static void side_keys_change_the_volume_in_menus_and_leave_the_list_alone(void)
     int volume = fake_hal_audio_volume();
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
-    CHECK_EQUAL(app_player_status().volume_steps + 1, app.status_bar.level);
-    CHECK(app.status_bar.volume != NULL && app.status_bar.clock == NULL);
+    CHECK_EQUAL(app_player_status().volume_steps + 1, app_render_state.status_bar.level);
+    CHECK(app_render_state.status_bar.volume != NULL && app_render_state.status_bar.clock == NULL);
     tap(KEY_VOLUME_DOWN);
     tap(KEY_VOLUME_DOWN);
     CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
@@ -180,20 +180,20 @@ static void side_keys_change_the_volume_in_menus_and_leave_the_list_alone(void)
     settle();
     CHECK(app_theme()->back_selected);
     wait_ms(NOW_PLAYING_VOLUME_FEEDBACK_MS);
-    CHECK_EQUAL(0, app.status_bar.level);
+    CHECK_EQUAL(0, app_render_state.status_bar.level);
 }
 
 static void side_keys_follow_the_chosen_volume_steps_in_menus(void)
 {
     open_albums();
     int volume = fake_hal_audio_volume();
-    app.settings.settings.large_volume = true;
+    app_settings.settings.large_volume = true;
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
     tap(KEY_VOLUME_DOWN);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
-    app.settings.settings.large_volume = false;
-    app.settings.settings.fine_volume = true;
+    app_settings.settings.large_volume = false;
+    app_settings.settings.fine_volume = true;
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     CHECK(fake_hal_volume_half());
@@ -372,13 +372,13 @@ static void full_screen_styles_show_back_after_a_key_and_hide_it_again(void)
     tap(KEY_PLAY);
     wait_ms(400);
     CHECK(title_is("Now Playing"));
-    CHECK(app.header_over);
+    CHECK(app_input_state.header_over);
     for (int pass = 0; pass < 100; pass++) {
         wait_ms(50);
     }
-    CHECK(!app.header_over);
+    CHECK(!app_input_state.header_over);
     turn(1);
-    CHECK(app.header_over);
+    CHECK(app_input_state.header_over);
 }
 
 static void click(void)
@@ -504,7 +504,7 @@ static void a_click_then_a_turn_keeps_their_order(void)
 
 static NowPlayingScrub *scrub(void)
 {
-    return &app.screens.now_playing.scrub;
+    return &app_screens.now_playing.scrub;
 }
 
 static void a_turn_on_now_playing_scrubs_at_once(void)
@@ -655,7 +655,7 @@ static void a_side_hold_on_the_clock_screen_never_skips(void)
     play_a_song();
     uint16_t track = app_player_status().track;
     CHECK(screen_stack_apply(
-        &app.stack, screen_action_push(&app.screens.modules.format.set_clock.screen), now_ms));
+        &app.stack, screen_action_push(&app_screens.modules.format.set_clock.screen), now_ms));
     wait_ms(20);
     hold(KEY_VOLUME_UP, 1500);
     CHECK_EQUAL(track, app_player_status().track);
@@ -712,7 +712,7 @@ static void a_locked_side_hold_never_skips(void)
     for (int dark = 0; dark < 2; dark++) {
         play_a_song();
         lock_buttons();
-        CHECK(app.lock.locked);
+        CHECK(app_input_state.lock.locked);
         if (dark) {
             tap(KEY_POWER);
         }
@@ -737,7 +737,7 @@ static void a_dark_or_locked_wheel_never_scrubs(void)
     settle();
     CHECK(fake_hal_display_on());
     lock_buttons();
-    CHECK(app.lock.locked);
+    CHECK(app_input_state.lock.locked);
     turn(2);
     CHECK(!scrub()->active);
     settle();
@@ -820,11 +820,11 @@ static void a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom(
     open_albums();
     fake_hal_queue_wheel(3, 20, now_ms);
     wait_ms(20);
-    CHECK_EQUAL(3, app.screens.browse.screens[0].list.selected);
+    CHECK_EQUAL(3, app_screens.browse.screens[0].list.selected);
     CHECK(!app_theme()->back_selected);
     fake_hal_queue_wheel(8, 20, now_ms);
     wait_ms(20);
-    CHECK_EQUAL(FIXTURE_ALBUMS - 1, app.screens.browse.screens[0].list.selected);
+    CHECK_EQUAL(FIXTURE_ALBUMS - 1, app_screens.browse.screens[0].list.selected);
     CHECK(!app_theme()->back_selected);
     settle();
     turn(1);

@@ -15,7 +15,6 @@
 #include "ui/wire_motion.h"
 
 struct AppScreens;
-struct AppState;
 
 typedef struct ExtensionModuleEntry {
     ExtensionModuleHead head;
@@ -42,10 +41,10 @@ typedef struct ExtensionModuleEntry {
 #if BOARD_INPUT_HAS_WHEEL
     void (*wheel_header_draw)(Canvas *canvas, const Theme *theme, const StatusBarState *state,
                               Rect logo);
-    bool (*wheel_event)(struct AppState *state, HalWheelEvent wheel, KeyEvent *event);
-    bool (*wheel_before)(struct AppState *state, KeyEvent *event, uint32_t now_ms);
-    bool (*wheel_after)(struct AppState *state, KeyEvent event);
-    void (*wheel_header)(struct AppState *state, StatusBarState *bar);
+    bool (*wheel_event)(HalWheelEvent wheel, KeyEvent *event);
+    bool (*wheel_before)(KeyEvent *event, uint32_t now_ms);
+    bool (*wheel_after)(KeyEvent event);
+    void (*wheel_header)(StatusBarState *bar);
 #endif
 #ifdef ECHO_DEBUG_LOOP
     HalRtcRead (*rtc_read)(void);

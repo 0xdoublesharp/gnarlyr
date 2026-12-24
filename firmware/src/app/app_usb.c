@@ -14,7 +14,7 @@ typedef struct UsbStatusFrame {
 static void draw_usb_status(void *context, Canvas *canvas)
 {
     const UsbStatusFrame *frame = context;
-    AppUsbRenderer draw = app.usb_renderer;
+    AppUsbRenderer draw = app_render_state.usb_renderer;
     if (draw == NULL) {
         draw = usb_screen_draw_fallback;
     }
@@ -24,7 +24,7 @@ static void draw_usb_status(void *context, Canvas *canvas)
 CORE_SEAM void app_show_usb_status(AppUsbStatus status)
 {
     UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
-    if (!app.display_on) {
+    if (!app_power_state.display_on) {
         app_set_display(true);
     }
     bool themed = app.themes.active;
@@ -39,8 +39,8 @@ CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
 {
     UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
     app_render_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
-    frame_diff_mask(&app.frame_diff, area);
-    frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
+    frame_diff_mask(&app_render_state.frame_diff, area);
+    frame_diff_mask(&app_render_state.frame_diff, (Rect){0, 0, 0, 0});
 }
 
 void app_draw_usb_tile(const AppUsbStatus *status, Canvas *tile)
@@ -66,23 +66,23 @@ static void copy_tile(void *context, Canvas *canvas)
 void app_show_usb_tile(Canvas *tile, Rect area)
 {
     app_render_area(area, (FrameDrawer){.draw = copy_tile, .context = tile});
-    frame_diff_mask(&app.frame_diff, area);
-    frame_diff_mask(&app.frame_diff, (Rect){0, 0, 0, 0});
+    frame_diff_mask(&app_render_state.frame_diff, area);
+    frame_diff_mask(&app_render_state.frame_diff, (Rect){0, 0, 0, 0});
 }
 
 uint8_t app_usb_brightness(void)
 {
-    return app.settings.settings.brightness;
+    return app_settings.settings.brightness;
 }
 
 CORE_COLD AppDacSettings app_dac_settings(void)
 {
-    const Settings *settings = &app.settings.settings;
+    const Settings *settings = &app_settings.settings;
     return (AppDacSettings){.volume = settings->dac_volume,
                             .gain = (uint8_t)settings->gain,
                             .output = (uint8_t)settings->output,
-                            .headphones = app.headphones.profiles.current,
-                            .headphones_fixed = app.headphones.file.needs_reload,
+                            .headphones = app_headphones.profiles.current,
+                            .headphones_fixed = app_headphones.file.needs_reload,
                             .use_screen_timeout = settings->dac_screen_timeout,
                             .large_volume = settings->large_volume,
                             .usb_audio = usb_audio_unpack(settings->usb_audio),
@@ -90,39 +90,39 @@ CORE_COLD AppDacSettings app_dac_settings(void)
                             .buttons_wake = settings->buttons_wake,
                             .double_back = settings->wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] == 0,
 #endif
-                            .screen_timeout_ms = app.power.timeout_ms};
+                            .screen_timeout_ms = app_power_state.power.timeout_ms};
 }
 
 const HeadphoneProfiles *app_headphone_profiles(void)
 {
-    return &app.headphones.profiles;
+    return &app_headphones.profiles;
 }
 
 void app_restore_wired_volume(void)
 {
-    player_set_wired_steps(&app.player, app.player.wired_steps);
+    player_set_wired_steps(&app_player, app_player.wired_steps);
 }
 
 CORE_COLD void app_remember_dac(const AppDacSettings *settings)
 {
-    if (settings->headphones != app.headphones.profiles.current) {
-        hal_audio_set_headphones(app.headphones.active);
-        app.headphones_chosen = (uint8_t)(settings->headphones + 1);
+    if (settings->headphones != app_headphones.profiles.current) {
+        hal_audio_set_headphones(app_headphones.active);
+        app_jobs.headphones_chosen = (uint8_t)(settings->headphones + 1);
     }
-    int change_db = hal_audio_gain_change_db((HalAudioGain)app.settings.settings.gain,
+    int change_db = hal_audio_gain_change_db((HalAudioGain)app_settings.settings.gain,
                                              (HalAudioGain)settings->gain);
     if (change_db != 0) {
-        uint8_t steps = app.player.wired_steps;
+        uint8_t steps = app_player.wired_steps;
         uint8_t level = headphone_audio_follow_gain(hal_audio_headphones(), steps / 2, change_db);
-        player_set_wired_steps(&app.player, 2 * level + (steps & 1));
-        (void)player_save(&app.player);
+        player_set_wired_steps(&app_player, 2 * level + (steps & 1));
+        (void)player_save(&app_player);
         app_capture_settings();
     }
-    app.settings.settings.dac_screen_timeout = settings->use_screen_timeout;
-    app.settings.settings.usb_audio =
-        usb_audio_pack(app.settings.settings.usb_audio, settings->usb_audio);
-    app.settings.settings.dac_volume = settings->volume;
-    app.settings.settings.gain = (GainLevel)settings->gain;
-    app.settings.settings.output = (OutputJack)settings->output;
-    settings_store_save(&app.settings);
+    app_settings.settings.dac_screen_timeout = settings->use_screen_timeout;
+    app_settings.settings.usb_audio =
+        usb_audio_pack(app_settings.settings.usb_audio, settings->usb_audio);
+    app_settings.settings.dac_volume = settings->volume;
+    app_settings.settings.gain = (GainLevel)settings->gain;
+    app_settings.settings.output = (OutputJack)settings->output;
+    settings_store_save(&app_settings);
 }

@@ -205,6 +205,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
     src/app/screens/now_playing_cover.c
     src/app/cover_tint.c
@@ -239,6 +240,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
@@ -265,7 +267,9 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
+    src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
+    src/app/screens/now_playing_tape.c
     src/core/format_bitrate.c
     src/app/cassette_art.c
     src/app/modules/tape_module.c
@@ -284,7 +288,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_equalizer
-    src/playback/store_job.c
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
@@ -327,8 +330,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/core/headphone_audio_switch.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_views
-    src/playback/store_job.c
-    src/playback/mix_identity_record.c
     src/app/cassette_art.c
     src/app/theme_pack.c
     src/gfx/art_codec.c
@@ -386,7 +387,6 @@ set(ECHO_SCREEN_MODULE_FAST_STAGE_SOURCES
     src/core/audio_visual.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_settings
-    src/playback/mix_identity_record.c
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
@@ -446,8 +446,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     platform/device/logic/card_format.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_library
-    src/playback/store_job.c
-    src/playback/mix_identity_record.c
     src/app/modules/library_module.c
     src/library/album_order.c
     src/app/discovery_screen.c
@@ -461,8 +459,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/library/library_view.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_listening
-    src/playback/store_job.c
-    src/playback/mix_identity_record.c
     src/app/modules/listening_module.c
     src/app/listening_store_view.c
     src/app/screens/listening_screen.c
@@ -594,7 +590,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/fat_info.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_persist
-    src/playback/store_job.c
     src/playback/up_next_state.c
     platform/device/logic/fat_mount.c
     platform/device/logic/fat_delete.c

@@ -305,7 +305,7 @@ static void a_letter_shown_while_jumping_leaves_a_resting_list(void)
     while (now_ms < until_ms + 50) {
         wait_ms(16);
     }
-    CHECK((int32_t)(app.pacer.last_ms - until_ms) >= 0);
+    CHECK((int32_t)(app_render_state.pacer.last_ms - until_ms) >= 0);
 }
 #endif
 
@@ -327,14 +327,14 @@ static void playing_in_the_dark_leaves_the_library_alone_between_tracks(void)
     wait_ms(3000);
     uint32_t duration = app_player_status().duration_ms;
     CHECK(duration > 0);
-    counted_source = app.library.library.source;
-    app.library.library.source.read = count_library_read;
+    counted_source = app_library.library.source;
+    app_library.library.source.read = count_library_read;
     library_reads = 0;
     for (int pass = 0; pass < 100; pass++) {
         wait_ms(10);
     }
     CHECK_EQUAL(0, library_reads);
-    app.library.library.source = counted_source;
+    app_library.library.source = counted_source;
     CHECK_EQUAL(duration, app_player_status().duration_ms);
 }
 
@@ -348,7 +348,7 @@ static void a_dark_screen_takes_a_new_accent_when_it_wakes(void)
     tap(KEY_POWER);
     wait_ms(100);
     Color before = app.theme.colors.accent;
-    app.settings.settings.accent = ACCENT_RED;
+    app_settings.settings.accent = ACCENT_RED;
     wait_ms(10);
     CHECK_EQUAL(before, app.theme.colors.accent);
     tap(KEY_POWER);

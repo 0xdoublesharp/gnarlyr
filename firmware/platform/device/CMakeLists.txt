@@ -193,11 +193,20 @@ set(ECHO_OVERLAY_IMPORTS
     sort_path_key_compare
     case_fold_make
     wireframe_line
+    mix_identity_decode
+    mix_identity_equal
     USB_AUDIO_RATES
     app_animate_notice
     app_show_notice
     app_show_progress
     app
+    app_render_state
+    app_notice
+    app_power_state
+    app_jobs
+    app_settings
+    app_headphones
+    app_player
     app_capture_settings
     app_board_theme
     app_render
@@ -549,7 +558,6 @@ add_executable(echo_rescan_overlay
     ${PROJECT_SOURCE_DIR}/src/app/scan_guard.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts.c
     ${PROJECT_SOURCE_DIR}/src/app/missing_fonts_record.c
-    ${PROJECT_SOURCE_DIR}/src/playback/mix_identity_record.c
     board/storage_list.c
     logic/fat_list.c
     logic/exfat_list.c

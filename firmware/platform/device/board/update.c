@@ -46,7 +46,7 @@ static void show_percent(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
-    wire_motion_progress(&app.motion, percent, PERCENT);
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
     app_show_progress(i18n_text(install_title), text);
     board_display_service();
 }
@@ -60,7 +60,7 @@ static void report(void *context, uint32_t done, uint32_t total)
         show_percent(percent);
         return;
     }
-    wire_motion_progress(&app.motion, percent, PERCENT);
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
     app_animate_notice();
 }
 
@@ -128,7 +128,7 @@ static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, 
 static void wait_for_restart(bool stock)
 {
     const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
-    wire_motion_progress(&app.motion, PERCENT, PERCENT);
+    wire_motion_progress(&app_notice.motion, PERCENT, PERCENT);
     app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG));
     do {
         board_wait_for_power_hold(RESTART_HOLD_MS);
@@ -141,7 +141,7 @@ static void wait_for_restart(bool stock)
 
 static void finish_failed(UpdateCheck check)
 {
-    wire_motion_end(&app.motion, &app.notice);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
     board_wait_for_key();
     if (podium_switch(check)) {
@@ -184,13 +184,14 @@ static void show_checking(const char *name)
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_text(&builder, STR_UPDATE_CHECKING, name);
     board_extension_start();
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_ICOSAHEDRON,
+                    hal_clock_milliseconds());
     app_show_progress(i18n_text(STR_UPDATE), text);
 }
 
 static void finish_skipped(UpdateCheck check, bool both, const char *name)
 {
-    wire_motion_end(&app.motion, &app.notice);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     if (both && check == UPDATE_ALREADY_INSTALLED) {
         fat_delete(volume, UPDATE_BOTH_SLOTS_PATH);
     }

@@ -2,10 +2,7 @@
 
 #include <string.h>
 
-#include "core/deadline.h"
-#include "core/i18n.h"
 #include "core/seam.h"
-#include "core/string_builder.h"
 #include "cover_tint.h"
 #include "debug_loop_internal.h"
 #include "debug_runner.h"
@@ -16,182 +13,61 @@
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
 #include "hal/clock.h"
-#include "hal/display.h"
-#include "hal/input.h"
 #include "hal/power.h"
 #include "hal/system.h"
 #include "language.h"
-#include "library_rescan.h"
 #include "listening_effects.h"
 #include "modules/modules.h"
-#include "music_check.h"
-#include "music_walk.h"
 #include "screens/charge_screen.h"
-#include "wall_time.h"
 
 AppState app;
+AppScreens app_screens;
+LibraryStore app_library;
+Player app_player;
+ListeningStore app_listening;
+SettingsStore app_settings;
+HeadphoneStore app_headphones;
+FavoritesStore app_favorites;
+SpokenStore app_spoken;
+CoverCache app_covers;
+BluetoothLink app_bluetooth;
 
-__attribute__((noinline)) static void show_toast_at(const char *text, uint32_t now_ms)
-{
-    toast_show(&app.toast, text, now_ms);
-}
-
-__attribute__((noinline)) static void show_toast_id_at(StringId text, uint32_t now_ms)
-{
-    show_toast_at(i18n_text(text), now_ms);
-}
-
-__attribute__((noinline)) static void show_toast_now(const char *text)
-{
-    show_toast_at(text, hal_clock_milliseconds());
-}
-
-__attribute__((noinline)) static void show_toast_id_now(StringId text)
-{
-    show_toast_now(i18n_text(text));
-}
-
-__attribute__((noinline)) static const void *use_module(ScreenModule module)
-{
-    return screen_modules_use(&app.screens, module);
-}
-
-__attribute__((noinline)) static const ScreenModuleEntry *use_playing_module(void)
-{
-    return (const ScreenModuleEntry *)use_module(screen_modules_playing(&app.screens));
-}
-
-__attribute__((noinline)) static bool module_bound(ScreenModule module)
-{
-    return (app.screens.bound_modules & (1u << (unsigned)module)) != 0;
-}
-
-__attribute__((noinline)) static bool bound_top(ScreenModule module, const Screen *screen)
-{
-    return module_bound(module) && app_top_screen() == screen;
-}
-
-__attribute__((noinline)) static bool push_screen(Screen *screen, uint32_t now_ms)
-{
-    return app_apply_action(screen_action_push(screen), now_ms);
-}
-
-Screen *app_top_screen(void)
-{
-    return screen_stack_top(&app.stack);
-}
-
-Rect app_whole_screen(void)
-{
-    const ThemeMetrics *metrics = &app.theme.metrics;
-    return (Rect){0, 0, metrics->screen_width, metrics->screen_height};
-}
+_Static_assert(sizeof(AppState) < 4096 && sizeof(AppRenderState) < 4096 &&
+                   sizeof(AppNoticeState) < 4096 && sizeof(AppInputState) < 4096 &&
+                   sizeof(AppPowerState) < 4096 && sizeof(AppJobsState) < 4096,
+               "focused app state structs fit in Thumb-2 imm12");
+_Static_assert(offsetof(AppRenderState, send_stats) - offsetof(AppRenderState, frame_stats) ==
+                   3 * sizeof(FrameStats),
+               "frame stats are contiguous");
 
 __attribute__((noinline)) CORE_COLD void app_capture_settings(void)
 {
-    if (!app.prepare_pending || app.headphones.active.ceiling != 0) {
-        settings_capture(&app.settings.settings, &app.player);
+    if (!app_jobs.prepare_pending || app_headphones.active.ceiling != 0) {
+        settings_capture(&app_settings.settings, &app_player);
     }
 }
 
 void app_save_settings(void)
 {
     app_capture_settings();
-    settings_store_save(&app.settings);
-    battery_model_save(&app.settings.battery);
+    settings_store_save(&app_settings);
+    battery_model_save(&app_settings.battery);
 }
 
 static ListeningObservation listening_observation(void)
 {
     ListeningOutput output =
-        app.bluetooth.connected && !app.bluetooth.wired ? LISTENING_OUTPUT_BLUETOOTH
+        app_bluetooth.connected && !app_bluetooth.wired ? LISTENING_OUTPUT_BLUETOOTH
         : hal_audio_jack() == HAL_AUDIO_JACK_BALANCED   ? LISTENING_OUTPUT_BALANCED
                                                         : LISTENING_OUTPUT_SINGLE_ENDED;
-    return (ListeningObservation){player_playback_status(&app.player), app.player.current_token,
+    return (ListeningObservation){player_playback_status(&app_player), app_player.current_token,
                                   output};
 }
 
 static void flush_listening(void)
 {
-    if (app.listening_loaded) {
-        listening_store_flush(&app.listening, listening_observation(), hal_clock_milliseconds());
-    }
-}
-
-bool app_mixtape_busy(void)
-{
-    return module_bound(SCREEN_MODULE_VIEWS) && app.screens.modules.views.mixtapes.stage != 0;
-}
-
-static bool discovery_is_top(void)
-{
-    return bound_top(SCREEN_MODULE_LIBRARY, &app.screens.modules.library.discovery.screen);
-}
-
-static void cancel_discovery(void)
-{
-    DiscoveryScreen *screen = &app.screens.modules.library.discovery;
-    if (!discovery_is_top() && screen->request == DISCOVERY_REQUEST_NONE) {
-        return;
-    }
-    const LibraryModuleEntry *module =
-        (const LibraryModuleEntry *)use_module(SCREEN_MODULE_LIBRARY);
-    if (module != NULL && module->cancel != NULL) {
-        module->cancel(&app.screens);
-    }
-}
-
-static void cancel_export(void)
-{
-    if (!bound_top(SCREEN_MODULE_LISTENING, &app.screens.modules.listening.listening.screen)) {
-        return;
-    }
-    const ListeningModuleEntry *module =
-        (const ListeningModuleEntry *)use_module(SCREEN_MODULE_LISTENING);
-    if (module != NULL) {
-        module->cancel(&app.screens);
-    }
-}
-
-static const Settings *preview_settings(void)
-{
-    SettingsScreens *screens = &app.screens.modules.settings.settings;
-    if (bound_top(SCREEN_MODULE_SETTINGS, &screens->choice.screen)) {
-        return screens->preview_settings(screens, true);
-    }
-    QuickSettingsScreen *quick = &app.screens.modules.equalizer.quick_settings;
-    if (quick->values_title == STR_BRIGHTNESS && app_top_screen() == &quick->values.screen) {
-        uint8_t level = (uint8_t)(quick->values.list.selected + SETTINGS_BRIGHTNESS_MIN);
-        uint8_t shown = quick->previewed != 0 ? quick->previewed : app.settings.settings.brightness;
-        if (level != shown) {
-            quick->previewed = level;
-            hal_display_set_brightness(level);
-        }
-    }
-    return &app.settings.settings;
-}
-
-void app_cancel_edits(void)
-{
-    screen_modules_cancel_previews(&app.screens);
-    cancel_discovery();
-    cancel_export();
-    if (app_mixtape_busy()) {
-        const ViewsModuleEntry *module = (const ViewsModuleEntry *)use_module(SCREEN_MODULE_VIEWS);
-        if (module != NULL && module->cancel != NULL) {
-            module->cancel(&app.screens.modules.views.mixtapes);
-        }
-    }
-    player_queue_cancel(&app.player);
-}
-
-static void continue_mixtape(uint32_t now_ms)
-{
-    if (app_mixtape_busy() && app_top_screen() != &app.screens.modules.views.mixtapes.screen) {
-        const ViewsModuleEntry *module = (const ViewsModuleEntry *)use_module(SCREEN_MODULE_VIEWS);
-        if (module != NULL && module->step != NULL) {
-            module->step(&app.screens.modules.views.mixtapes, now_ms);
-        }
+    if (app_jobs.listening_loaded) {
+        listening_store_flush(&app_listening, listening_observation(), hal_clock_milliseconds());
     }
 }
 
@@ -199,247 +75,17 @@ __attribute__((noinline)) static CORE_COLD void flush_session_edits(void)
 {
     app_cancel_edits();
     flush_listening();
-    spoken_store_flush(&app.spoken, player_playback_status(&app.player), hal_clock_milliseconds());
+    spoken_store_flush(&app_spoken, player_playback_status(&app_player), hal_clock_milliseconds());
 }
 
 void app_save_session(void)
 {
     flush_session_edits();
-    player_save(&app.player);
-    if (app.bluetooth.unsaved) {
-        bluetooth_link_save(&app.bluetooth);
+    player_save(&app_player);
+    if (app_bluetooth.unsaved) {
+        bluetooth_link_save(&app_bluetooth);
     }
     app_save_settings();
-}
-
-void app_screen_changed(void)
-{
-#if BOARD_INPUT_HAS_WHEEL
-    app.back_side = 0;
-#endif
-    app_use_screen_key_behaviors();
-    debug_loop_screen(app_top_screen()->title, screen_stack_depth(&app.stack));
-}
-
-static bool now_playing_ready(void)
-{
-    if (app_top_screen() == &app.screens.now_playing.screen && app.now_playing_magic == 0 &&
-        app.now_playing_retry_ms != 0 && !deadline_reached(app.now_ms, app.now_playing_retry_ms)) {
-        return true;
-    }
-    const PlayingModuleEntry *entry = (const PlayingModuleEntry *)use_playing_module();
-    if (entry != NULL) {
-        entry->now_playing_attach(&app.screens.now_playing);
-        app.now_playing_magic = entry->module.magic;
-    } else {
-        now_playing_fallback_attach(&app.screens.now_playing);
-        app.now_playing_magic = 0;
-        app.now_playing_retry_ms = (app.now_ms + APP_NOW_PLAYING_RETRY_MS) | 1u;
-    }
-    return true;
-}
-
-bool app_now_playing_owned(void)
-{
-    const ScreenModuleEntry *loaded = hal_system_loaded_module();
-    return loaded != NULL && loaded->magic == app.now_playing_magic;
-}
-
-static void follow_record_colors(void)
-{
-    if (app.theme.appearance != APPEARANCE_SLEEVE || cover_tint.record == app.covers.full_record ||
-        app.screens.home_art.unavailable || app_slide_running() || app_fade_running()) {
-        return;
-    }
-    const ScreenModuleEntry *entry = use_playing_module();
-    if (entry != NULL) {
-        entry->art_update(&app.screens.home_art, app.now_ms);
-    }
-}
-
-static bool screen_ready(const Screen *screen)
-{
-    if (screen == &app.screens.now_playing.screen) {
-        return now_playing_ready();
-    }
-    if (screen == &app.screens.home.screen) {
-        screen_modules_prepare_home(&app.screens);
-        follow_record_colors();
-    }
-    ScreenModule module = screen_modules_of(&app.screens, screen);
-    return module == SCREEN_MODULE_NONE || use_module(module) != NULL;
-}
-
-static bool modules_agree(const Screen *first, const Screen *second)
-{
-    ScreenModule one = screen_modules_of(&app.screens, first);
-    ScreenModule other = screen_modules_of(&app.screens, second);
-    return one == SCREEN_MODULE_NONE || other == SCREEN_MODULE_NONE || one == other;
-}
-
-CORE_SEAM void app_start_slide(Screen *leaving, int depth_before, uint32_t now_ms)
-{
-    if (app_top_screen() == leaving) {
-        return;
-    }
-    app.slide.active = false;
-    if (app.settings.settings.screen_transition == SCREEN_TRANSITION_OFF ||
-        !modules_agree(leaving, app_top_screen())) {
-        return;
-    }
-    bool deeper = screen_stack_depth(&app.stack) > depth_before;
-    app.leaving = leaving;
-    app_load_letters(app_top_screen());
-    slide_start(&app.slide, now_ms, deeper ? SLIDE_FORWARD : SLIDE_BACK);
-}
-
-static const SettingsModuleEntry *settings_module(void)
-{
-    return (const SettingsModuleEntry *)use_module(SCREEN_MODULE_SETTINGS);
-}
-
-CORE_COLD void app_explain_missing_screen(uint32_t now_ms)
-{
-    show_toast_id_at(hal_system_restart_pending() ? STR_RESTART_TO_FINISH : STR_SCREEN_MISSING,
-                     now_ms);
-}
-
-CORE_COLD void app_cycle_gain(void)
-{
-    const SettingsModuleEntry *entry = settings_module();
-    if (entry == NULL) {
-        app_explain_missing_screen(app.now_ms);
-    } else {
-        entry->cycle_gain(&app.settings, &app.player, &app.toast);
-    }
-    app_settle_screens(app.now_ms);
-}
-
-void app_go_home(uint32_t now_ms)
-{
-    app_cancel_edits();
-    app.slide.active = false;
-    if (screen_stack_apply(&app.stack, screen_action_pop_to_root(), now_ms)) {
-        app_screen_changed();
-    }
-    screen_ready(app_top_screen());
-}
-
-void app_settle_screens(uint32_t now_ms)
-{
-    if (!screen_ready(app_top_screen())) {
-        app_explain_missing_screen(now_ms);
-        app_go_home(now_ms);
-    }
-    if (app_slide_running() &&
-        (!modules_agree(app.leaving, app_top_screen()) || !screen_ready(app.leaving))) {
-        app.slide.active = false;
-    }
-}
-
-bool app_top_owned(uint32_t now_ms)
-{
-    Screen *top = app_top_screen();
-    if (app_slide_running() || top != &app.screens.now_playing.screen || !app_now_playing_owned()) {
-        app_settle_screens(now_ms);
-    }
-    return app_top_screen() == top;
-}
-
-static Screen *next_top(ScreenAction action)
-{
-    switch (action.type) {
-    case SCREEN_ACTION_PUSH:
-    case SCREEN_ACTION_REPLACE:
-        return action.target;
-    case SCREEN_ACTION_POP:
-        return screen_stack_below_top(&app.stack);
-    case SCREEN_ACTION_POP_TO_ROOT:
-    case SCREEN_ACTION_NONE:
-        break;
-    }
-    return NULL;
-}
-
-static void cancel_work_left_behind(const Screen *next)
-{
-    ScreenModule module = next != NULL ? screen_modules_of(&app.screens, next) : SCREEN_MODULE_NONE;
-    if (module == SCREEN_MODULE_NONE) {
-        return;
-    }
-    if (app_mixtape_busy() && module != SCREEN_MODULE_VIEWS) {
-        app_cancel_edits();
-    }
-    if (module != SCREEN_MODULE_LISTENING) {
-        cancel_export();
-    }
-}
-
-_Static_assert(offsetof(AppModuleScreens, settings.settings.choice.screen) <= UINT16_MAX &&
-                   offsetof(AppModuleScreens, equalizer.browser.choice.screen) <= UINT16_MAX &&
-                   offsetof(AppModuleScreens, equalizer.graphic.screen) <= UINT16_MAX &&
-                   offsetof(AppModuleScreens, equalizer.parametric.screen) <= UINT16_MAX &&
-                   offsetof(AppModuleScreens, equalizer.quick_settings.values.screen) <= UINT16_MAX,
-               "preview screen offsets fit in uint16_t");
-
-static bool is_preview_screen(const Screen *top)
-{
-    static const uint16_t OFFSETS[] = {
-        (uint16_t)offsetof(AppModuleScreens, settings.settings.choice.screen),
-        (uint16_t)offsetof(AppModuleScreens, equalizer.browser.choice.screen),
-        (uint16_t)offsetof(AppModuleScreens, equalizer.graphic.screen),
-        (uint16_t)offsetof(AppModuleScreens, equalizer.parametric.screen),
-        (uint16_t)offsetof(AppModuleScreens, equalizer.quick_settings.values.screen),
-    };
-    uintptr_t at = (uintptr_t)top - (uintptr_t)&app.screens.modules;
-    for (size_t index = 0; index < sizeof OFFSETS / sizeof OFFSETS[0]; index++) {
-        if (at == OFFSETS[index]) {
-            return true;
-        }
-    }
-    return false;
-}
-
-bool app_apply_action(ScreenAction action, uint32_t now_ms)
-{
-    if (action.type == SCREEN_ACTION_NONE) {
-        return false;
-    }
-    Screen *top = app_top_screen();
-    Screen *next = next_top(action);
-    bool leaves = action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT ||
-                  (next != NULL && next != top);
-    if (app.themes.previewing || (leaves && is_preview_screen(top))) {
-        screen_modules_cancel_previews(&app.screens);
-    }
-    cancel_work_left_behind(next);
-    if (leaves && discovery_is_top()) {
-        cancel_discovery();
-    }
-    if (next == NULL || screen_ready(next)) {
-        return screen_stack_apply(&app.stack, action, now_ms);
-    }
-    app_explain_missing_screen(now_ms);
-    if (action.type == SCREEN_ACTION_POP) {
-        app_go_home(now_ms);
-    } else {
-        app_settle_screens(now_ms);
-    }
-    return false;
-}
-
-static bool may_show_now_playing(void)
-{
-    Screen *top = app_top_screen();
-    return app.player.has_track && app.player.state == PLAYER_PLAYING &&
-           top != &app.screens.now_playing.screen && !top->stays_on_wake;
-}
-
-void app_show_now_playing(uint32_t now_ms)
-{
-    if (may_show_now_playing() && push_screen(&app.screens.now_playing.screen, now_ms)) {
-        app_screen_changed();
-    }
 }
 
 static void update_screen(uint32_t now_ms)
@@ -449,40 +95,33 @@ static void update_screen(uint32_t now_ms)
     if (screen->update != NULL) {
         screen->update(screen->context, now_ms);
         bool kept = cover_tint.kept_screen == screen;
-        app.around_wanted |= screen->redraw && kept;
-        app.render_wanted |= screen->redraw && !kept;
+        app_render_state.around_wanted |= screen->redraw && kept;
+        app_render_state.render_wanted |= screen->redraw && !kept;
         screen->redraw = false;
     }
-}
-
-static void open_covers(void)
-{
-    cover_cache_open(&app.covers, &app.library.library);
-    cover_tint.record = 0;
-    cover_tint.tinted = false;
 }
 
 CORE_COLD static void start_playback(bool cold_start)
 {
     flush_listening();
-    app.listening_loaded = false;
-    library_store_open(&app.library);
-    int steps = app.player.wired_steps;
-    player_init(&app.player, &app.library.library);
-    settings_store_restore_playback(&app.settings, &app.player, hal_clock_microseconds());
-    player_restore(&app.player, cold_start);
-    int saved = 2 * app.settings.settings.volume;
-    bool half = steps == saved + 1 && app.settings.settings.fine_volume;
-    player_set_wired_steps(&app.player, half ? steps : saved);
-    favorites_store_load(&app.favorites, &app.library.library);
-    spoken_store_load(&app.spoken, &app.library.library);
-    player_set_resume(&app.player, spoken_store_resume(&app.spoken));
-    open_covers();
+    app_jobs.listening_loaded = false;
+    library_store_open(&app_library);
+    int steps = app_player.wired_steps;
+    player_init(&app_player, &app_library.library);
+    settings_store_restore_playback(&app_settings, &app_player, hal_clock_microseconds());
+    player_restore(&app_player, cold_start);
+    int saved = 2 * app_settings.settings.volume;
+    bool half = steps == saved + 1 && app_settings.settings.fine_volume;
+    player_set_wired_steps(&app_player, half ? steps : saved);
+    favorites_store_load(&app_favorites, &app_library.library);
+    spoken_store_load(&app_spoken, &app_library.library);
+    player_set_resume(&app_player, spoken_store_resume(&app_spoken));
+    app_open_covers();
 }
 
 static void follow_appearance(void)
 {
-    const Settings *shown = preview_settings();
+    const Settings *shown = app_preview_settings();
     if (shown->orientation != app.shown_orientation) {
         app_apply_orientation(shown->orientation);
     }
@@ -499,137 +138,54 @@ static void follow_appearance(void)
     default_theme_set_status_bar(&app.theme, shown->status_bar_compact);
     app.theme.hide_hints = !shown->button_hints;
     app.theme.covers_across = shown->covers_across;
-    app.theme.marquee.once = !shown->everscroll;
-    notice_theme.marquee.once = !shown->everscroll;
+    app.theme.marquee.once = notice_theme.marquee.once = !shown->everscroll;
 }
 
 static void start_hardware(uint32_t now_ms)
 {
-    power_policy_init(&app.power, settings_screen_timeout_ms(&app.settings.settings), now_ms);
-    power_policy_set_auto_off(&app.power, settings_auto_off_ms(&app.settings.settings), now_ms);
-    settings_store_apply_hardware(&app.settings.settings);
+    PowerPolicy *power = &app_power_state.power;
+    const Settings *settings = &app_settings.settings;
+    power_policy_init(power, settings_screen_timeout_ms(settings), now_ms);
+    power_policy_set_auto_off(power, settings_auto_off_ms(settings), now_ms);
+    settings_store_apply_hardware(settings);
     app_set_display(true);
 }
 
-static void open_start_screen(uint32_t start, uint32_t now_ms)
-{
-    Screen *path[START_PATH_CAPACITY];
-    int count = app_screens_start_path(&app.screens, (StartScreen)start, path);
-    for (int index = 0; index < count; index++) {
-        push_screen(path[index], now_ms);
-    }
-}
-
-CORE_COLD void app_hold_back(uint32_t now_ms)
-{
-    app_go_home(now_ms);
-    if (app.settings.settings.hold_back_opens_start) {
-        open_start_screen(app.settings.settings.start_screen, now_ms);
-        app_screen_changed();
-    }
-}
-
-CORE_COLD static void build_screens(uint32_t now_ms)
-{
-    static const AppScreensContext INITIAL_CONTEXT = {
-        .options = &app.options,
-        .styled_theme = &app.theme,
-        .themes = &app.themes,
-        .store = &app.library,
-        .player = &app.player,
-        .spoken = &app.spoken,
-        .settings = &app.settings,
-        .headphones = &app.headphones,
-        .favorites = &app.favorites,
-        .power = &app.power,
-        .toast = &app.toast,
-        .covers = &app.covers,
-        .rescan_requested = &app.rescan_full,
-        .covers_requested = &app.covers_requested,
-        .language_requested = &app.language_requested,
-        .bluetooth = &app.bluetooth,
-        .listening = &app.listening,
-        .motion = &app.motion,
-#ifdef ECHO_DEVICE_OVERLAYS
-        .stack = &app.stack,
-#endif
-    };
-    AppScreensContext context = INITIAL_CONTEXT;
-    context.theme = app_board_theme();
-    Screen *root = app_screens_init(&app.screens, context);
-    app.slide.active = false;
-    screen_stack_init(&app.stack, root, now_ms);
-}
-
-static void start_screens(uint32_t now_ms)
-{
-    build_screens(now_ms);
-    open_start_screen(app.settings.settings.start_screen, now_ms);
-    app_screen_changed();
-}
-
-CORE_COLD static void change_language(uint32_t now_ms)
-{
-    Settings *settings = &app.settings.settings;
-    language_load(settings->language);
-    app.toast.visible = false;
-    build_screens(now_ms);
-    const SettingsModuleEntry *module = settings_module();
-    if (module == NULL) {
-        app_explain_missing_screen(now_ms);
-    } else {
-        push_screen(module->language_row(&app.screens), now_ms);
-    }
-    app_use_screen_key_behaviors();
-    if (!language_is(settings->language)) {
-        StringBuilder code = string_builder_make(settings->language, sizeof settings->language);
-        string_builder_append(&code, i18n_code());
-        app_save_settings();
-        show_toast_id_at(STR_LANGUAGE_FAILED, now_ms);
-    }
-}
-
-_Static_assert(offsetof(AppState, send_stats) - offsetof(AppState, frame_stats) ==
-                   3 * sizeof(FrameStats),
-               "frame stats are contiguous");
-
 CORE_COLD static void start_app(bool power_on)
 {
+    AppRenderState *r = &app_render_state;
+    AppPowerState *pw = &app_power_state;
     text_clear_missing_cjk();
     extra_font_open(&app.extra_font);
 #ifdef ECHO_USB_OVERLAY_RENDERER
-    app.usb_renderer = NULL;
+    r->usb_renderer = NULL;
 #else
-    app.usb_renderer = usb_screen_draw;
+    r->usb_renderer = usb_screen_draw;
 #endif
     uint32_t now_ms = hal_clock_milliseconds();
     app_init_key_tracker();
-    memset((unsigned char *)&app + offsetof(AppState, frame_stats), 0, 4 * sizeof(FrameStats));
-    app.pacer = (FramePacer){0};
-    app.standby = (Standby){0};
+    memset((unsigned char *)r + offsetof(AppRenderState, frame_stats), 0, 4 * sizeof(FrameStats));
+    r->pacer = (FramePacer){0};
+    pw->standby = (Standby){0};
     app.options = (AppOptions){0};
     app.toast.visible = false;
-    app.powered_off = false;
-    app.charging = false;
-    app.usb_chooser_charging = false;
-    app.usb_chooser = NULL;
-    app.saying_goodbye = false;
-    app.goodbye_text = STR_GOODBYE;
-    low_battery_init(&app.low_battery);
-    app.battery_check_ms = now_ms;
-    app.splash.active = false;
-    app.now_ms = now_ms;
-    app.prepare_pending = true;
+    pw->powered_off = pw->charging = pw->usb_chooser_charging = false;
+    pw->usb_chooser = NULL;
+    r->saying_goodbye = r->splash.active = false;
+    r->goodbye_text = STR_GOODBYE;
+    low_battery_init(&pw->low_battery);
+    pw->battery_check_ms = app.now_ms = now_ms;
+    app_jobs.prepare_pending = true;
     app.startup_pending = power_on;
-    app.prepare_index = 0;
-    app.prepare_report = (CardFilesReport){0};
+    app_jobs.prepare_index = 0;
+    app_jobs.prepare_report = (CardFilesReport){0};
     app.theme = BOARD_THEME;
-    app_apply_orientation(app.settings.settings.orientation);
+    app_apply_orientation(app_settings.settings.orientation);
     (void)hal_system_settle_user_state(false);
-    settings_store_reload(&app.settings);
-    language_load(app.settings.settings.language);
-    app.headphones_chosen = 0;
-    headphone_store_load(&app.headphones);
+    settings_store_reload(&app_settings);
+    language_load(app_settings.settings.language);
+    app_jobs.headphones_chosen = 0;
+    headphone_store_load(&app_headphones);
     theme_runtime_close(&app.themes);
     app.themes = (ThemeRuntime){.file = {.handle = -1}};
     start_playback(power_on);
@@ -640,16 +196,16 @@ CORE_COLD static void start_app(bool power_on)
             themes->theme_boot(&app.themes);
         }
     }
-    app.screens.bound_modules = 0;
-    app_apply_orientation(app.settings.settings.orientation);
+    app_screens.bound_modules = 0;
+    app_apply_orientation(app_settings.settings.orientation);
     follow_appearance();
     start_hardware(now_ms);
     if (!power_on) {
-        bluetooth_link_resume(&app.bluetooth, &app.toast, now_ms);
+        bluetooth_link_resume(&app_bluetooth, &app.toast, now_ms);
     }
-    start_screens(now_ms);
+    app_start_screens(now_ms);
     app_note_listeners();
-    app.volume_lowered = false;
+    pw->volume_lowered = false;
     if (hal_power_take_usb_start()) {
         app_start_charging();
     } else if (power_on) {
@@ -657,34 +213,39 @@ CORE_COLD static void start_app(bool power_on)
     }
 }
 
+CORE_COLD void app_restart_session(void)
+{
+    start_app(false);
+}
+
 int16_t app_clock_offset(void)
 {
-    return app.settings.settings.clock_offset_minutes;
+    return app_settings.settings.clock_offset_minutes;
 }
 
 CORE_SEAM CORE_COLD bool app_store_clock_offset(int16_t offset, bool from_storage)
 {
     if (from_storage) {
-        settings_store_reload(&app.settings);
+        settings_store_reload(&app_settings);
     } else {
         app_capture_settings();
     }
-    bool saved = settings_store_set_clock_offset(&app.settings, offset);
+    bool saved = settings_store_set_clock_offset(&app_settings, offset);
     if (!saved) {
-        show_toast_id_now(STR_SETTINGS_NOT_SAVED);
+        app_show_toast_id_now(STR_SETTINGS_NOT_SAVED);
     }
     return saved;
 }
 
 CORE_SEAM void app_start(void)
 {
-    app.library_rebuilt = false;
+    app_jobs.library_rebuilt = false;
     app.font_hint_shown = false;
 #if BOARD_DISPLAY_PORTRAIT
-    app.settings.settings.orientation = ORIENTATION_DEFAULT;
+    app_settings.settings.orientation = ORIENTATION_DEFAULT;
 #endif
     start_app(true);
-    app.listening.boot = (ListeningBoot){.pending = true};
+    app_listening.boot = (ListeningBoot){.pending = true};
 }
 
 CORE_SEAM void app_start_after_storage(void)
@@ -696,275 +257,54 @@ void app_reset_for_test(void)
 {
     font_pack_detach_extra();
     app = (AppState){0};
-}
-
-void app_release_usb_glyphs(void)
-{
-    if (!hal_system_restart_pending()) {
-        font_pack_hold(FONT_PACK_HOLD_NONE);
-    }
-}
-
-CORE_COLD static void show_work_count(bool first, StringId title, StringId pattern, uint32_t count,
-                                      uint32_t second)
-{
-    static uint32_t shown_ms;
-    uint32_t now_ms = hal_clock_milliseconds();
-    hal_bluetooth_service();
-    if (!first && !deadline_elapsed(now_ms, shown_ms, APP_RESCAN_PROGRESS_MS)) {
-        app_animate_notice();
-        return;
-    }
-    shown_ms = now_ms;
-    char text[APP_NOTICE_TEXT_CAPACITY];
-    StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_counts(&builder, pattern, count, second);
-    app_show_notice(i18n_text(title), text);
-}
-
-__attribute__((noinline)) static CORE_COLD void show_disc_work(StringId title, StringId message)
-{
-    app_show_working_notice(title, i18n_text(message), WIRE_SHAPE_DISC);
-}
-
-CORE_COLD static void show_rescan_progress(uint32_t files, uint32_t tracks)
-{
-    show_work_count(files <= 1, STR_SCANNING, STR_SCAN_TRACKS, tracks, 0);
-}
-
-CORE_COLD static void show_build_progress(uint32_t phase, uint32_t percent)
-{
-    static const uint16_t PHASE_TEXT[] = {STR_SCAN_SORTING, STR_SCAN_PLAYLISTS, STR_SCAN_SAVING};
-    show_work_count(percent == 0, STR_SCANNING, (StringId)PHASE_TEXT[phase % 3u], percent, 0);
-}
-
-CORE_COLD static void show_cover_progress(uint32_t done, uint32_t total)
-{
-    show_work_count(done == 0 || done == total, STR_BUILDING_COVERS, STR_COVERS_PROGRESS, done,
-                    total);
-}
-
-CORE_COLD static void explain_missing_font(uint32_t now_ms)
-{
-    if (app.font_hint_shown || app.toast.visible || !app.display_on || !text_missing_cjk_seen()) {
-        return;
-    }
-    text_clear_missing_cjk();
-    ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
-    if (screen_module_plays(module) && !font_pack_extra_attached()) {
-        char text[TOAST_TEXT_BYTES];
-        StringBuilder message = string_builder_make(text, sizeof text);
-        i18n_format_text(&message, STR_CJK_NEEDS_FONT, MUSIC_FONT_URL);
-        show_toast_at(text, now_ms);
-        app.font_hint_shown = true;
-    }
-}
-
-CORE_COLD static void explain_refusals(uint32_t now_ms)
-{
-    static char text[APP_TOAST_TEXT_CAPACITY];
-    uint32_t count = app.player.refusal_count;
-    bool fresh = count > app.shown_refusals;
-    app.shown_refusals = count;
-    if (fresh) {
-        player_refusal_text(app.player.refusal, text, sizeof text);
-        show_toast_at(text, now_ms);
-    }
-}
-
-CORE_SEAM CORE_COLD bool walk_music(uint32_t files)
-{
-    return music_walk_start(files, &app.music_unchecked);
-}
-
-__attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t number)
-{
-    debug_loop_event(DEBUG_EVENT_SCAN,
-                     (uint32_t)phase << DEBUG_SCAN_PHASE_SHIFT | (number & DEBUG_SCAN_NUMBER_MASK));
-}
-
-CORE_COLD static void run_covers_pass(uint32_t first_album, bool manual)
-{
-    if (app.player.loaded) {
-        app_release_audio();
-    }
-    hal_audio_release();
-    hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
-    log_scan(DEBUG_SCAN_COVERS, first_album);
-    char message[APP_TOAST_TEXT_CAPACITY];
-    RescanOutcome outcome = library_rescan_covers(first_album, manual ? show_cover_progress : NULL,
-                                                  message, sizeof message);
-    app_use_wanted_clock();
-    app.covers_album = (uint16_t)outcome.covers.next_album;
-    bool stopped = outcome.cover_result == SCAN_STOPPED;
-    app.covers_pending = stopped;
-    log_scan(stopped ? DEBUG_SCAN_COVERS_STOPPED : DEBUG_SCAN_COVERS_DONE,
-             stopped ? app.covers_album : outcome.covers.covers);
-    open_covers();
-    uint32_t now_ms = hal_clock_milliseconds();
-    if (stopped) {
-        app.power.last_activity_ms = now_ms;
-    }
-    app_settle_screens(now_ms);
-    app.render_wanted = true;
-    if (manual) {
-        app_wake();
-        show_toast_now(outcome.message);
-    }
-}
-
-void app_continue_covers(uint32_t now_ms)
-{
-    bool idle = deadline_elapsed(now_ms, app.power.last_activity_ms, APP_COVERS_IDLE_MS);
-    bool rested = !app.player.loaded ||
-                  (app.player.state == PLAYER_PAUSED &&
-                   deadline_elapsed(now_ms, app.player.paused_since_ms, APP_COVERS_PAUSED_MS));
-    if (!app.covers_pending || !idle || !rested || debug_runner_active() || hal_input_waiting() ||
-        hal_system_usb_connect_pending() ||
-        ((app.charging || app.power.standby_active) && !hal_power_cable())) {
-        return;
-    }
-    run_covers_pass(app.covers_album, false);
-}
-
-CORE_COLD static void run_covers_manual(void)
-{
-    app.covers_requested = false;
-    show_disc_work(STR_BUILDING_COVERS, STR_SCAN_STARTING);
-    run_covers_pass(app.covers_pending ? app.covers_album : 0u, true);
-}
-
-CORE_COLD static void run_rescan(void)
-{
-    bool loaded = app.player.loaded;
-    app_release_audio();
-    if (!loaded) {
-        player_save(&app.player);
-    }
-    hal_audio_release();
-    show_disc_work(STR_SCANNING, STR_SCAN_STARTING);
-    RescanProgress progress = {show_rescan_progress, show_build_progress};
-    log_scan(DEBUG_SCAN_START, 0);
-    hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
-    uint32_t stops = app.rescan_stops | (app.rescan_full ? SCAN_FULL_REQUEST : 0);
-    app.rescan_stops = 0;
-    app.rescan_flags = 0;
-    char message[TOAST_TEXT_BYTES];
-    RescanOutcome outcome = library_rescan_run(progress, stops, message, sizeof message);
-    app_use_wanted_clock();
-    if (outcome.result == SCAN_OK) {
-        (void)walk_music(outcome.stats.files);
-        app.library_rebuilt = true;
-        bool charging = app.charging;
-        start_app(false);
-        if (charging) {
-            app_start_charging();
-        }
-        app.covers_pending = true;
-        app.covers_album = 0;
-        log_scan(DEBUG_SCAN_LIBRARY, outcome.stats.tracks);
-    } else {
-        debug_loop_event(DEBUG_EVENT_STORAGE, DEBUG_STORAGE_SCAN_FAILED + (uint32_t)outcome.result);
-    }
-    app_wake();
-    show_toast_now(outcome.message);
+    app_render_state = (AppRenderState){0};
+    app_notice = (AppNoticeState){0};
+    app_input_state = (AppInputState){0};
+    app_power_state = (AppPowerState){0};
+    app_jobs = (AppJobsState){0};
+    app_screens = (AppScreens){0};
+    app_library = (LibraryStore){0};
+    app_player = (Player){0};
+    app_listening = (ListeningStore){0};
+    app_settings = (SettingsStore){0};
+    app_headphones = (HeadphoneStore){0};
+    app_favorites = (FavoritesStore){0};
+    app_spoken = (SpokenStore){0};
+    app_covers = (CoverCache){0};
+    app_bluetooth = (BluetoothLink){0};
 }
 
 void app_leave_storage(void)
 {
     extra_font_close(&app.extra_font);
     flush_listening();
-    listening_store_detach(&app.listening);
-    app.listening_loaded = false;
+    listening_store_detach(&app_listening);
+    app_jobs.listening_loaded = false;
 }
 
 void app_release_audio(void)
 {
     flush_session_edits();
     app_save_settings();
-    player_release_output(&app.player);
+    player_release_output(&app_player);
 }
 
 void app_bluetooth_off(void)
 {
-    app.standby.bluetooth_enabled = false;
-    bluetooth_link_power_off(&app.bluetooth);
+    app_power_state.standby.bluetooth_enabled = false;
+    bluetooth_link_power_off(&app_bluetooth);
 }
 
 void app_bluetooth_standby(void)
 {
-    if (app.standby.active) {
-        app.standby.bluetooth_enabled |= app.bluetooth.restarting;
-        bluetooth_link_sleep(&app.bluetooth);
-    } else if (app.standby.bluetooth_enabled) {
-        bluetooth_link_wake(&app.bluetooth, app.standby.wake_ms);
+    Standby *standby = &app_power_state.standby;
+    if (standby->active) {
+        standby->bluetooth_enabled |= app_bluetooth.restarting;
+        bluetooth_link_sleep(&app_bluetooth);
+    } else if (standby->bluetooth_enabled) {
+        bluetooth_link_wake(&app_bluetooth, standby->wake_ms);
     }
 }
-
-CORE_COLD void app_reload(StringId toast)
-{
-    app.reload_pending = true;
-    show_toast_id_now(toast);
-    app.listening_loaded = false;
-}
-
-static void commit_dac_headphones(void)
-{
-    const SettingsModuleEntry *entry = app.headphones_chosen != 0 ? settings_module() : NULL;
-    if (entry != NULL) {
-        entry->dac_headphones(&app.headphones, (uint8_t)(app.headphones_chosen - 1), &app.player,
-                              &app.settings);
-    }
-    app.headphones_chosen = 0;
-}
-
-void app_request_rescan(void)
-{
-    app.rescan_manual = true;
-}
-
-void app_note_internal_music_written(void)
-{
-    music_check_bump_generation();
-}
-
-void app_request_rescan_if_music_changed(void)
-{
-    default_theme_invalidate(&app.theme);
-    app.music_check_requested = true;
-}
-
-static bool prepare_step(void)
-{
-    bool finished = false;
-    bool pause =
-        card_files_prepare_step(&app.prepare_index, &app.prepare_report, app.charging, &finished);
-    if (finished) {
-        app.prepare_pending = false;
-        card_files_report(app.prepare_report, hal_clock_milliseconds());
-    }
-    return pause;
-}
-
-bool app_preparing(void)
-{
-    return app.prepare_pending;
-}
-
-static const DebugAppHooks DEBUG_APP_HOOKS = {.power = &app.power,
-                                              .player = &app.player,
-                                              .screens = &app.screens,
-                                              .settings = &app.settings,
-                                              .charging = &app.charging,
-                                              .rescan_manual = &app.rescan_manual,
-                                              .rescan_requested = &app.rescan_full,
-                                              .render_urgent = &app.render_urgent,
-                                              .stop_charging = app_stop_charging,
-                                              .settle = app_settle_screens,
-                                              .apply = app_apply_action,
-                                              .open_start = open_start_screen,
-                                              .changed = app_screen_changed,
-                                              .frame = app_frame_debug_screenshot};
 
 void app_combo_screenshot(void)
 {
@@ -977,145 +317,66 @@ void app_combo_screenshot(void)
 
 static void run_debug_script(uint32_t now_ms)
 {
-    debug_runner_step(
-        now_ms,
-        (DebugRunnerView){app_fade_running(), app.display_on, app.keys.states[KEY_POWER].held},
-        &DEBUG_APP_HOOKS);
-}
-
-static void push_destination(Screen *destination, uint32_t now_ms)
-{
-    if (destination != NULL && push_screen(destination, now_ms)) {
-        app_screen_changed();
-        app.render_urgent = true;
-    }
-}
-
-static void service_discovery(uint32_t now_ms)
-{
-    if (!discovery_is_top()) {
-        return;
-    }
-    const LibraryModuleEntry *module =
-        (const LibraryModuleEntry *)use_module(SCREEN_MODULE_LIBRARY);
-    if (module == NULL || module->step == NULL) {
-        return;
-    }
-    module->step(&app.screens, now_ms);
-    DiscoveryScreen *screen = &app.screens.modules.library.discovery;
-    Screen *destination = screen->destination;
-    screen->destination = NULL;
-    push_destination(destination, now_ms);
-}
-
-CORE_COLD static bool postpone_rescan(void)
-{
-    if (!app.settings.settings.manual_scan || app.rescan_manual || app.rescan_flags ||
-        hal_system_restart_pending() || !app.library.available ||
-        !library_store_open(&app.library) ||
-        library_fingerprint(&app.library.library) != app.player.fingerprint) {
-        return false;
-    }
-    show_toast_id_now(STR_SCAN_LATER);
-    return true;
-}
-
-static bool service_background_jobs(void)
-{
-    if (app.prepare_pending && prepare_step()) {
-        return true;
-    }
-    if (!app.listening_loaded && !app.prepare_pending) {
-        listening_store_load(&app.listening, &app.library.library);
-        app.listening_loaded = true;
-    }
-    if (app.music_check_requested || app.rescan_manual) {
-        app.music_check_requested = false;
-        if (postpone_rescan()) {
-            return false;
-        }
-        bool changed =
-            hal_system_restart_pending() || (app.rescan_manual && walk_music(MUSIC_WALK_MANUAL));
-        if (!changed) {
-            show_disc_work(STR_MUSIC, STR_CHECKING_MUSIC);
-            changed = walk_music(MUSIC_WALK_CHECK) || !library_store_open(&app.library);
-        }
-        if (changed) {
-            app_show_notice(i18n_text(STR_MUSIC), i18n_text(STR_CHECK_CHANGED));
-            app.rescan_requested = true;
-            app.rescan_stops = 0;
-        } else if (app.rescan_manual) {
-            log_scan(DEBUG_SCAN_UP_TO_DATE, 0);
-            show_toast_id_now(app.music_unchecked ? STR_SCREEN_MISSING : STR_LIBRARY_UP_TO_DATE);
-        }
-        app.rescan_manual = false;
-        app.power.last_activity_ms = hal_clock_milliseconds();
-    }
-    if (app.rescan_flags != 0) {
-        run_rescan();
-        return true;
-    }
-    if (app.covers_requested && !hal_input_waiting()) {
-        run_covers_manual();
-        return true;
-    }
-    if (app.language_requested) {
-        app.language_requested = false;
-        change_language(hal_clock_milliseconds());
-    }
-    return false;
-}
-
-__attribute__((noinline)) static CORE_COLD void run_reload(void)
-{
-    Toast toast = app.toast;
-    app.reload_pending = false;
-    app.rescan_flags = 0;
-    app.music_check_requested = false;
-    bool restored = hal_system_settle_user_state(true);
-    start_app(false);
-    show_toast_now(restored ? toast.text : i18n_text(STR_RESTORE_FAILED));
+    static const DebugAppHooks DEBUG_APP_HOOKS = {.power = &app_power_state.power,
+                                                  .player = &app_player,
+                                                  .screens = &app_screens,
+                                                  .settings = &app_settings,
+                                                  .charging = &app_power_state.charging,
+                                                  .rescan_manual = &app_jobs.rescan_manual,
+                                                  .rescan_requested = &app_jobs.rescan_full,
+                                                  .render_urgent = &app_render_state.render_urgent,
+                                                  .stop_charging = app_stop_charging,
+                                                  .settle = app_settle_screens,
+                                                  .apply = app_apply_action,
+                                                  .open_start = app_open_start_screen,
+                                                  .changed = app_screen_changed,
+                                                  .frame = app_frame_debug_screenshot};
+    DebugRunnerView view = {app_fade_running(), app_power_state.display_on,
+                            app_input_state.keys.states[KEY_POWER].held};
+    debug_runner_step(now_ms, view, &DEBUG_APP_HOOKS);
 }
 
 CORE_SEAM void app_step(void)
 {
-    if (app.powered_off) {
+    AppPowerState *pw = &app_power_state;
+    if (pw->powered_off) {
         return;
     }
     if (app.startup_pending) {
         app.startup_pending = false;
-        if (!app.charging) {
-            bluetooth_link_resume(&app.bluetooth, &app.toast, hal_clock_milliseconds());
+        if (!pw->charging) {
+            bluetooth_link_resume(&app_bluetooth, &app.toast, hal_clock_milliseconds());
         }
     }
-    if (!app.power.standby_active && service_background_jobs()) {
+    if (!pw->power.standby_active && app_service_background_jobs()) {
         return;
     }
     uint32_t started_us = hal_clock_microseconds();
     uint32_t now_ms = hal_clock_milliseconds();
     app.now_ms = now_ms;
     hal_audio_service();
-    player_catch_up(&app.player);
+    player_catch_up(&app_player);
     hal_bluetooth_service();
     run_debug_script(now_ms);
-    if (!app.charging && !app.power.standby_active) {
-        continue_mixtape(now_ms);
+    if (!pw->charging && !pw->power.standby_active) {
+        app_continue_mixtape(now_ms);
         app_settle_screens(now_ms);
     }
     bool input_complete = app_read_input();
     app_read_headset();
     app_update_key_repeat_timing();
     if (input_complete) {
-        key_tracker_update(&app.keys, now_ms);
+        key_tracker_update(&app_input_state.keys, now_ms);
     }
-    if (!app.power.standby_active && key_lock_update(&app.lock, now_ms)) {
-        show_toast_id_at(app.lock.locked ? STR_BUTTONS_LOCKED : STR_BUTTONS_UNLOCKED, now_ms);
-        if (!app.display_on) {
-            power_policy_wake(&app.power, now_ms);
+    if (!pw->power.standby_active && key_lock_update(&app_input_state.lock, now_ms)) {
+        app_show_toast_id_at(
+            app_input_state.lock.locked ? STR_BUTTONS_LOCKED : STR_BUTTONS_UNLOCKED, now_ms);
+        if (!pw->display_on) {
+            power_policy_wake(&pw->power, now_ms);
             app_set_display(true);
         }
     }
-    if (app.charging) {
+    if (pw->charging) {
         app_charge_step(now_ms);
         return;
     }
@@ -1125,77 +386,77 @@ CORE_SEAM void app_step(void)
         debug_loop_boot(DEBUG_BOOT_INTERACTIVE);
         app_dispatch_key_events(now_ms);
     }
-    if (app.power.standby_active) {
-        if (app.usb_power) {
+    if (pw->power.standby_active) {
+        if (pw->usb_power) {
             app_continue_covers(now_ms);
         }
         app_update_power(now_ms);
         return;
     }
-    if (app.reload_pending) {
-        run_reload();
+    if (app_jobs.reload_pending) {
+        app_run_reload();
         return;
     }
-    if (app.saying_goodbye && fade_finished(&app.goodbye, app.now_ms)) {
+    if (app_render_state.saying_goodbye && fade_finished(&app_render_state.goodbye, app.now_ms)) {
         app_finish_shut_down();
     }
-    if (!app.powered_off) {
-        player_update(&app.player, now_ms);
+    if (!pw->powered_off) {
+        player_update(&app_player, now_ms);
         ListeningObservation seen = listening_observation();
-        if (app.listening_loaded) {
-            listening_store_follow(&app.listening, seen, now_ms);
+        if (app_jobs.listening_loaded) {
+            listening_store_follow(&app_listening, seen, now_ms);
         }
         app_follow_listeners();
-        bluetooth_link_step(&app.bluetooth, &app.player, now_ms);
-        spoken_store_follow(&app.spoken, seen.status, now_ms);
+        bluetooth_link_step(&app_bluetooth, &app_player, now_ms);
+        spoken_store_follow(&app_spoken, seen.status, now_ms);
         hal_audio_set_effects(listening_effects_choose(
-            &app.settings.settings, &app.headphones.profiles, app.player.spoken));
-        explain_refusals(now_ms);
-        debug_loop_follow(now_ms, &app.player);
+            &app_settings.settings, &app_headphones.profiles, app_player.spoken));
+        app_explain_refusals(now_ms);
+        debug_loop_follow(now_ms, &app_player);
         app_update_power(now_ms);
     }
     app_follow_scrub(now_ms);
-    if (app.powered_off || app.charging) {
+    if (pw->powered_off || pw->charging) {
         return;
     }
     toast_update(&app.toast, now_ms);
     app_explain_lowered_volume(now_ms);
     app_top_owned(now_ms);
-    if (!app.saying_goodbye) {
-        if (app.display_on) {
+    if (!app_render_state.saying_goodbye) {
+        if (pw->display_on) {
             follow_appearance();
         }
         update_screen(now_ms);
     }
     app_follow_usb_chooser(now_ms);
-    if (app.charging) {
+    if (pw->charging) {
         return;
     }
-    commit_dac_headphones();
-    service_discovery(now_ms);
+    app_commit_dac_headphones();
+    app_service_discovery(now_ms);
     app_continue_covers(now_ms);
     Screen *destination;
-    while ((destination = app_screens_take_destination(&app.screens, app_top_screen())) != NULL) {
-        push_destination(destination, now_ms);
+    while ((destination = app_screens_take_destination(&app_screens, app_top_screen())) != NULL) {
+        app_push_destination(destination, now_ms);
     }
-    explain_missing_font(now_ms);
+    app_explain_missing_font(now_ms);
     app_compose_toast();
     app_render_when_due(now_ms, started_us);
-    wire_motion_end(&app.motion, &app.notice);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     app_top_owned(now_ms);
-    app_animate(app.display_on && !app_fade_running() && !app_slide_running());
+    app_animate(pw->display_on && !app_fade_running() && !app_slide_running());
 }
 
 CORE_COLD void app_resume_after_usb(void)
 {
-    bool locked = app.lock.locked;
-    key_tracker_release_all(&app.keys);
-    app.lock = (KeyLock){.locked = locked};
-    app.raw_held = 0;
-    app.loader_keys = false;
-    app.chord = (KeyChord){.allowed = false};
-    key_crossing_reset(&app.crossing);
-    app.render_urgent = true;
+    bool locked = app_input_state.lock.locked;
+    key_tracker_release_all(&app_input_state.keys);
+    app_input_state.lock = (KeyLock){.locked = locked};
+    app_input_state.raw_held = 0;
+    app_input_state.loader_keys = false;
+    app_input_state.chord = (KeyChord){.allowed = false};
+    key_crossing_reset(&app_input_state.crossing);
+    app_render_state.render_urgent = true;
     app_wake();
 }
 
@@ -1211,14 +472,14 @@ int app_screen_depth(void)
 
 void app_stop(void)
 {
-    if (!app.powered_off) {
+    if (!app_power_state.powered_off) {
         app_save_session();
     }
 }
 
 PlayerStatus app_player_status(void)
 {
-    return player_status(&app.player);
+    return player_status(&app_player);
 }
 
 const char *app_toast_text(void)
@@ -1228,9 +489,9 @@ const char *app_toast_text(void)
 
 const char *app_diagnostics_value(int index)
 {
-    if (use_module(APP_ABOUT_MODULE) == NULL) {
+    if (app_use_module(APP_ABOUT_MODULE) == NULL) {
         return NULL;
     }
-    const MenuItem *item = &app_screens_about(&app.screens)->diagnostics_items[index];
+    const MenuItem *item = &app_screens_about(&app_screens)->diagnostics_items[index];
     return item->value != NULL ? item->value(item->context) : NULL;
 }
