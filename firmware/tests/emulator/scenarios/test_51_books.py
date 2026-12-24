@@ -21,7 +21,8 @@ STORE_COPY_BYTES = 4096
 STORE_COUNT = 7
 STORE_PLACES = 272
 STORE_PLACE = "<IIB3x"
-SAVED_BY_ITSELF_MS = 4000
+SAVED_BY_ITSELF_MS = 1000
+TAP_MS, BETWEEN_KEYS_MS, HELD_BACK_MS = 100, 50, 1300
 LOG_BYTES = 776
 LOG_EVENTS = 48
 LOG_EVENT_BYTES = 16
@@ -253,6 +254,33 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(pages[2], self.picture(again))
         self.assertEqual(pages[1], self.turn(again, "previous"))
         self.assert_quiet(again.session, toasts)
+
+    def test_a_page_turned_right_before_a_held_back_keeps_its_place(self):
+        from player_emulator.playback import KEYS
+        if self.board.has_wheel:
+            self.skipTest("this board has no Back key to hold")
+        rig = self.books_rig()
+        machine = rig.machine
+        toasts = self.collect_toasts(machine)
+        labels = self.drawn_text(rig.session)
+        self.open_books(rig)
+        rig.press("next")
+        rig.press("play")
+        self.assert_reading(rig, labels)
+        first = self.picture(rig)
+        held_ms = TAP_MS + BETWEEN_KEYS_MS
+        machine.press_key(KEYS["next"], delay_ms=0, hold_ms=TAP_MS)
+        machine.press_key(KEYS["back"], delay_ms=held_ms, hold_ms=HELD_BACK_MS)
+        rig.run_for(held_ms + HELD_BACK_MS + BETWEEN_KEYS_MS)
+        rig.settle()
+        self.assertEqual(HOME_DEPTH, self.shown(rig)[0])
+        self.assertGreater(self.saved_place(rig.session, UTF8_BOOK), 0)
+        self.open_books(rig)
+        rig.press("play")
+        self.assert_reading(rig, labels)
+        self.assertNotEqual(first, self.picture(rig))
+        self.assertEqual(first, self.turn(rig, "previous"))
+        self.assert_quiet(rig.session, toasts)
 
     def test_a_song_plays_on_while_pages_turn_and_other_modules_take_the_place_of_books(self):
         from player_emulator.bench import module_loaded
