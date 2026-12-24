@@ -60,6 +60,9 @@ EXTRA_HEADER = struct.Struct("<4sBBBxI")
 EXTRA_ROW = struct.Struct("<II")
 EXTRA_LANGUAGES_OFFSET = EXTRA_HEADER.size + EXTRA_FACES * EXTRA_ROW.size
 LANGUAGE_CODE = re.compile(r"[A-Za-z0-9-]{1,5}")
+REQUIREMENTS_PATH = Path(__file__).resolve().with_name("requirements.txt")
+PINNED_REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*==\s*([^\s#;]+)")
+FONT_TOOL_PACKAGES = ("pillow", "fonttools")
 
 
 class PackError(Exception):
@@ -321,7 +324,48 @@ def read_extra_font(blob):
     return faces, [check_language(code.rstrip(b"\0").decode("ascii", "replace")) for code in codes]
 
 
-def parse_arguments():
+def pinned_requirements(path=REQUIREMENTS_PATH):
+    if not path.is_file():
+        return {}
+    pinned = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = PINNED_REQUIREMENT.match(line)
+        if match:
+            pinned[match.group(1).lower()] = match.group(2)
+    return pinned
+
+
+def installed_font_tools():
+    import fontTools
+    import PIL
+
+    return {
+        "pillow": getattr(PIL, "__version__", None),
+        "fonttools": getattr(fontTools, "__version__", None),
+    }
+
+
+def tool_version_hint(requirements_path=REQUIREMENTS_PATH, installed=None):
+    pinned = pinned_requirements(requirements_path)
+    if not pinned:
+        return None
+    actual = installed_font_tools() if installed is None else installed
+    mismatched = [
+        name for name in FONT_TOOL_PACKAGES
+        if name in pinned and actual.get(name) != pinned[name]
+    ]
+    if not mismatched:
+        return None
+    installed_text = " / ".join(f"{name} {actual.get(name) or 'unknown'}" for name in mismatched)
+    expected_text = ", ".join(f"{name}=={pinned[name]}" for name in mismatched)
+    verb = "differ" if len(mismatched) > 1 else "differs"
+    return (
+        f"note: installed {installed_text} {verb} from firmware/tools/requirements.txt "
+        f"({expected_text}); run python3 tools/firmware.py setup"
+    )
+
+
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description="Render glyph packs for the player")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--fonts", type=Path,
@@ -329,11 +373,11 @@ def parse_arguments():
     parser.add_argument("--output", type=Path, required=True, help="folder for <face>.bin")
     parser.add_argument("--check", action="store_true",
                         help="fail if a committed face differs from a fresh build")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main():
-    arguments = parse_arguments()
+def main(argv=None):
+    arguments = parse_arguments(argv)
     config = json.loads(arguments.config.read_text(encoding="utf-8-sig"))
     font_directory = arguments.fonts or arguments.config.parent
     stale = []
@@ -350,7 +394,12 @@ def main():
             dropped = ", ".join(f"U+{codepoint:04X}" for codepoint in face.dropped) or "none"
             print(f"{face.name}: {face.glyph_count} glyphs, {len(face.blob):,} bytes; "
                   f"too big: {dropped}")
-    return 1 if stale else 0
+    if stale:
+        hint = tool_version_hint()
+        if hint:
+            print(hint, file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

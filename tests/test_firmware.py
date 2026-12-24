@@ -689,5 +689,216 @@ class SmartTestRunnerTests(unittest.TestCase):
             )
 
 
+class SizesTightTests(unittest.TestCase):
+    def test_tight_presets_are_the_two_tightest_device_builds(self):
+        self.assertEqual(firmware.TIGHT_BUDGET_PRESETS, ("device", "fosi-neo-device"))
+        self.assertLessEqual(set(firmware.TIGHT_BUDGET_PRESETS), set(firmware.SIZE_PRESETS))
+        self.assertEqual(len(firmware.SIZE_PRESETS), 7)
+
+    def test_sizes_cli_selects_full_tight_or_single_preset_and_rejects_conflicts(self):
+        with mock.patch.object(sys, "argv", ["firmware.py", "sizes"]):
+            _, args = firmware.arguments()
+        self.assertFalse(args.tight)
+        self.assertFalse(args.existing)
+        self.assertEqual(firmware.size_presets(args), firmware.SIZE_PRESETS)
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "sizes", "--tight"]):
+            _, args = firmware.arguments()
+        self.assertTrue(args.tight)
+        self.assertFalse(args.existing)
+        self.assertEqual(firmware.size_presets(args), ("device", "fosi-neo-device"))
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "sizes", "--tight", "--existing"]):
+            _, args = firmware.arguments()
+        self.assertTrue(args.tight)
+        self.assertTrue(args.existing)
+        self.assertEqual(firmware.size_presets(args), ("device", "fosi-neo-device"))
+
+        with mock.patch.object(sys, "argv", ["firmware.py", "sizes", "--preset", "fosi-neo-device"]):
+            _, args = firmware.arguments()
+        self.assertFalse(args.tight)
+        self.assertEqual(firmware.size_presets(args), ("fosi-neo-device",))
+
+        for bad in (
+            ["firmware.py", "sizes", "--tight", "--preset", "device"],
+            ["firmware.py", "sizes", "--tight", "--preset", "dev"],
+            ["firmware.py", "sizes", "--tight", "--preset", "release"],
+            ["firmware.py", "build", "--tight"],
+            ["firmware.py", "test", "--tight"],
+        ):
+            with self.subTest(argv=bad), mock.patch.object(sys, "argv", bad):
+                with mock.patch("sys.stderr"), self.assertRaises(SystemExit) as error:
+                    firmware.arguments()
+                self.assertEqual(error.exception.code, 2)
+
+    def test_run_sizes_check_tight_builds_only_tight_subset_and_prints_reminder(self):
+        import contextlib
+        import io
+        import firmware_tasks
+
+        output = io.StringIO()
+        with mock.patch.object(firmware, "configure") as configure, \
+                mock.patch.object(firmware, "compile_targets") as compile_targets, \
+                mock.patch.object(firmware_tasks, "print_sizes") as print_sizes, \
+                contextlib.redirect_stdout(output):
+            firmware.run_sizes_check({}, Path("/python"), firmware.TIGHT_BUDGET_PRESETS, existing=False, tight=True)
+        self.assertEqual([call.args[0] for call in configure.call_args_list], ["device", "fosi-neo-device"])
+        self.assertEqual([call.args[0] for call in compile_targets.call_args_list], ["device", "fosi-neo-device"])
+        print_sizes.assert_called_once_with(firmware.SOURCE, ("device", "fosi-neo-device"))
+        text = output.getvalue()
+        self.assertIn("device, fosi-neo-device", text)
+        self.assertIn("all 7 presets", text)
+
+    def test_run_sizes_check_tight_existing_skips_builds_and_still_reminds_on_failure(self):
+        import contextlib
+        import io
+        import firmware_tasks
+
+        output = io.StringIO()
+        with mock.patch.object(firmware, "configure") as configure, \
+                mock.patch.object(firmware, "compile_targets") as compile_targets, \
+                mock.patch.object(firmware_tasks, "print_sizes") as print_sizes, \
+                contextlib.redirect_stdout(output):
+            firmware.run_sizes_check({}, Path("/python"), firmware.TIGHT_BUDGET_PRESETS, existing=True, tight=True)
+        configure.assert_not_called()
+        compile_targets.assert_not_called()
+        print_sizes.assert_called_once_with(firmware.SOURCE, ("device", "fosi-neo-device"))
+        self.assertIn("device, fosi-neo-device", output.getvalue())
+
+        failed_output = io.StringIO()
+        with mock.patch.object(firmware_tasks, "print_sizes", side_effect=ValueError("floor violated")), \
+                contextlib.redirect_stdout(failed_output):
+            with self.assertRaisesRegex(ValueError, "floor violated"):
+                firmware.run_sizes_check({}, Path("/python"), firmware.TIGHT_BUDGET_PRESETS, existing=True, tight=True)
+        self.assertIn("all 7 presets", failed_output.getvalue())
+
+        full_output = io.StringIO()
+        with mock.patch.object(firmware_tasks, "print_sizes"), contextlib.redirect_stdout(full_output):
+            firmware.run_sizes_check({}, Path("/python"), firmware.SIZE_PRESETS, existing=True, tight=False)
+        self.assertEqual(full_output.getvalue(), "")
+
+
+class SetupRequirementsTests(unittest.TestCase):
+    def test_pinned_requirements_and_mismatch_detection(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            req = Path(directory) / "requirements.txt"
+            req.write_text("# comment\nPillow==13.0.0\nfonttools==4.69.1\n\nmutagen==1.48.1\n", encoding="utf-8")
+            self.assertEqual(
+                firmware.pinned_requirements(req),
+                {"pillow": "13.0.0", "fonttools": "4.69.1", "mutagen": "1.48.1"},
+            )
+            with mock.patch.object(
+                firmware,
+                "installed_versions",
+                return_value={"pillow": "11.3.0", "fonttools": "4.69.1", "mutagen": None},
+            ):
+                self.assertEqual(
+                    firmware.requirements_mismatches(Path("/venv/bin/python"), {}, req),
+                    [("pillow", "11.3.0", "13.0.0"), ("mutagen", None, "1.48.1")],
+                )
+            with mock.patch.object(
+                firmware,
+                "installed_versions",
+                return_value={"pillow": "13.0.0", "fonttools": "4.69.1", "mutagen": "1.48.1"},
+            ):
+                self.assertEqual(firmware.requirements_mismatches(Path("/venv/bin/python"), {}, req), [])
+
+    def test_sync_venv_requirements_is_noop_when_versions_match(self):
+        venv = Path("/scratch/venv")
+        python = venv / "bin/python"
+        with mock.patch.object(firmware, "requirements_mismatches", return_value=[]), \
+                mock.patch.object(firmware, "run") as run:
+            self.assertEqual(firmware.sync_venv_requirements(venv, python, {}), (venv, python))
+        run.assert_not_called()
+
+    def test_sync_venv_requirements_creates_worktree_venv_instead_of_mutating_shared_venv(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shared = root / "shared-venv"
+            local = root / "python314" / "wt-a"
+            cache = root / "pip-cache"
+            req = root / "requirements.txt"
+            req.write_text("pillow==13.0.0\n", encoding="utf-8")
+            (shared / "bin").mkdir(parents=True)
+            base_py = root / "base-python3.14"
+            base_py.write_text("", encoding="utf-8")
+            shared_py = shared / "bin/python"
+
+            with mock.patch.object(firmware, "requirements_mismatches", return_value=[("pillow", "11.3.0", "13.0.0")]), \
+                    mock.patch.object(firmware.subprocess, "check_output", return_value=f"{base_py}\n"), \
+                    mock.patch.object(firmware, "run") as run, \
+                    mock.patch("builtins.print"):
+                new_venv, new_py = firmware.sync_venv_requirements(
+                    shared, shared_py, {"TMPDIR": str(root)},
+                    explicit_venv=False, requirements_path=req, local_venv=local, shared=shared, pip_cache=cache,
+                )
+            self.assertEqual(new_venv, local.resolve())
+            self.assertEqual(new_py, local.resolve() / "bin/python")
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args_list[0].args[0], [str(base_py), "-m", "venv", str(local)])
+            self.assertEqual(run.call_args_list[1].args[0], [local / "bin/python", "-m", "pip", "install", "-r", str(req)])
+            self.assertEqual(run.call_args_list[1].args[1]["PIP_CACHE_DIR"], str(cache))
+
+    def test_sync_venv_requirements_cleans_up_partial_worktree_venv_on_failure(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shared = root / "shared-venv"
+            local = root / "python314" / "wt-fail"
+            cache = root / "pip-cache"
+            req = root / "requirements.txt"
+            req.write_text("pillow==13.0.0\n", encoding="utf-8")
+            (shared / "bin").mkdir(parents=True)
+
+            def fake_run(cmd, _env):
+                if "-m" in cmd and "venv" in cmd:
+                    (local / "bin").mkdir(parents=True)
+                    (local / "bin/python").write_text("", encoding="utf-8")
+                else:
+                    raise RuntimeError("offline")
+
+            with mock.patch.object(firmware, "requirements_mismatches", return_value=[("pillow", "11.3.0", "13.0.0")]), \
+                    mock.patch.object(firmware.subprocess, "check_output", return_value="\n"), \
+                    mock.patch.object(firmware, "run", side_effect=fake_run), \
+                    mock.patch("builtins.print"):
+                with self.assertRaisesRegex(RuntimeError, "offline"):
+                    firmware.sync_venv_requirements(
+                        shared, shared / "bin/python", {},
+                        explicit_venv=False, requirements_path=req, local_venv=local, shared=shared, pip_cache=cache,
+                    )
+            self.assertFalse(local.exists())
+
+    def test_sync_venv_requirements_syncs_explicit_or_private_venv_in_place(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            private = root / "my-venv"
+            shared = root / "shared-venv"
+            cache = root / "pip-cache"
+            req = root / "requirements.txt"
+            req.write_text("pillow==13.0.0\n", encoding="utf-8")
+            (private / "bin").mkdir(parents=True)
+            private_py = private / "bin/python"
+
+            with mock.patch.object(firmware, "requirements_mismatches", return_value=[("pillow", "11.3.0", "13.0.0")]), \
+                    mock.patch.object(firmware, "run") as run, \
+                    mock.patch("builtins.print"):
+                result = firmware.sync_venv_requirements(
+                    private, private_py, {},
+                    explicit_venv=True, requirements_path=req, shared=shared, pip_cache=cache,
+                )
+            self.assertEqual(result, (private, private_py))
+            run.assert_called_once_with(
+                [private_py, "-m", "pip", "install", "-r", str(req)],
+                {"PIP_CACHE_DIR": str(cache)},
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,7 @@ __attribute__((noinline)) uint8_t fat_upper_ascii(char character)
 __attribute__((noinline)) bool fat_write_entry(FatVolume *volume, FatFile *parent, uint32_t index,
                                                const uint8_t *entry)
 {
+    fat_cache_assert_idle(volume);
     uint32_t lba = 0;
     uint32_t offset = index * ENTRY_SIZE;
     return fat_file_sector(volume, parent, offset / FAT_SECTOR_SIZE, &lba) &&
@@ -168,7 +169,9 @@ bool fat_prepare_contents(FatVolume *volume, FatFile *file, const FatNewEntry *e
     for (uint32_t offset = 0; offset < entry->size;) {
         uint32_t left = entry->size - offset;
         uint32_t wanted = left < PREPARE_BATCH_BYTES ? left : PREPARE_BATCH_BYTES;
+        fat_cache_assert_idle(volume);
         uint32_t filled = read_source_batch(source, (uint8_t *)buffer, wanted);
+        fat_cache_assert_idle(volume);
         if (filled == 0 || !fat_write(volume, file, offset, buffer, filled)) {
             (void)fat_release_clusters(volume, file);
             return false;
@@ -195,6 +198,7 @@ __attribute__((noinline)) FatReserveResult fat_find_free_entries(FatVolume *volu
                                                                  uint32_t needed,
                                                                  FatSlotSearch *out)
 {
+    fat_cache_assert_idle(volume);
     uint32_t run = 0;
     bool ended = false;
     bool exfat = volume->type == FAT_TYPE_EXFAT;
@@ -226,6 +230,7 @@ __attribute__((noinline)) FatReserveResult fat_find_free_entries(FatVolume *volu
 bool fat_terminate_directory(FatVolume *volume, FatFile *parent, const FatSlotSearch *slot,
                              uint32_t count)
 {
+    fat_cache_assert_idle(volume);
     if (!slot->at_end || slot->needs_grow) {
         return true;
     }
@@ -328,6 +333,7 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
 FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
                                      const FatReserveRequest *request)
 {
+    fat_cache_assert_idle(volume);
     volume->parent_valid = false;
     if (request->size == 0 || volume->device.write == NULL ||
         (request->source != NULL && (request->grow || request->source->read == NULL))) {

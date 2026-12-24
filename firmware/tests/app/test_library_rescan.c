@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "app/extension.h"
 #include "check.h"
 #include "fake_hal.h"
 #include "library_rescan.h"
@@ -166,6 +167,19 @@ static void read_failure_reports_card_read_message_rather_than_write_failed(void
     check_message(outcome, "Couldn't read music");
 }
 
+static void missing_extension2_refuses_rescan_without_writing_library(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_break_module(EXTENSION2_MODULE_NUMBER, true);
+    RescanOutcome outcome = rescan(0);
+    CHECK_EQUAL(SCAN_NO_CODE, outcome.result);
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+    CHECK_EQUAL(0, fake_hal_library_writes());
+}
+
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
 {
     RescanOutcome result = {.result = SCAN_OK, .stats = {.tracks = 4}, .missing_names = 2};
@@ -187,6 +201,7 @@ int main(void)
         TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
         TEST_CASE(a_scan_that_could_not_write_the_library_runs_again_at_the_next_start),
+        TEST_CASE(missing_extension2_refuses_rescan_without_writing_library),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

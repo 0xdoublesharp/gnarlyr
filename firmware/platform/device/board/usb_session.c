@@ -1091,7 +1091,7 @@ static UsbSessionEnd run(uint32_t previous)
     return end;
 }
 
-CORE_SEAM bool usb_session_storage_changed(void)
+PROOF_SEAM bool usb_session_storage_changed(void)
 {
     return msc.stats.lun_sectors_written[INTERNAL_LUN] > 0 ||
            msc.stats.lun_sectors_written[CARD_LUN] > 0;
@@ -1108,7 +1108,7 @@ static void warn(uint8_t state, StringId advice)
     board_wait_for_key();
 }
 
-CORE_SEAM void usb_session_close_trial(UsbSessionEnd end)
+PROOF_SEAM void usb_session_close_trial(UsbSessionEnd end)
 {
     UsbTrial *trial = &shared->trial;
     trial->charged = trial->counted && end == USB_SESSION_EJECTED;

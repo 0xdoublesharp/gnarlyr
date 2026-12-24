@@ -62,13 +62,7 @@ void usb_audio_sink_set_headphones(UsbAudioSink *sink, HeadphoneAudio profile)
     }
 }
 
-#if defined(__GNUC__) && !defined(__clang__)
-#define SINK_SEAM __attribute__((noipa, used))
-#else
-#define SINK_SEAM __attribute__((noinline))
-#endif
-
-static SINK_SEAM uint32_t sample_word(const uint8_t *bytes, uint8_t count)
+static DEBUG_SEAM uint32_t sample_word(const uint8_t *bytes, uint8_t count)
 {
     uint32_t word = 0;
     for (uint8_t index = 0; index < count; index++) {

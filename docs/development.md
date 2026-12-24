@@ -14,7 +14,8 @@ python3 tools/firmware.py setup
 - Quick host-only verification (skips ARM build & emulator): `python3 tools/firmware.py test --fast --jobs 6`
 - Single test or focused subset while editing: `python3 tools/firmware.py test --regex '<pattern>'`
 - Full firmware gate (release cuts, core boot/overlay/linker/harness changes, or local merges without PR CI): `python3 tools/firmware.py test --full --jobs 6` (use `--jobs 10` when idle; serialized by a Scratch lock, never run two competing full runs)
-- ARM Flash/RAM budgets across all 6 presets: `python3 tools/firmware.py sizes`
+- Fast ARM Flash/RAM inner-loop check (`device` + `fosi-neo-device`): `python3 tools/firmware.py sizes --tight`
+- Full ARM Flash/RAM merge gate across all 7 presets (`release`, `device`, `mini-512-release`, `mini-512-device`, `mini-8gb-device`, `fosi-neo-release`, `fosi-neo-device`): `python3 tools/firmware.py sizes`
 - Root Python suite: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
 - [Website checks and publication](https://github.com/0xdoublesharp/gnarlyr-website) run in the website repository.
 
@@ -25,6 +26,14 @@ New features should leave at least 4,096 bytes of resident code space free in re
 If a fix needs to go below a floor, document why and report the free bytes before and after the fix for review. Adjust only the affected resident code floor on the maintenance branch and rerun `python3 tools/firmware.py sizes`. Keep the normal targets for feature development. The image format, linker limits, and runtime memory budgets still apply.
 
 The 1.0.2 maintenance branch uses a 128-byte development floor for charging, gauge recovery after a top-up, and supply diagnostics. The release floor stays at 4,096 bytes. Keep the 512-byte development floor on feature branches.
+
+## Code Hygiene & Modularity
+
+`tests/test_repo_policies.py` enforces shrink-only modularity ceilings alongside freestanding and layer rules:
+- **File size**: New `.c` and `.h` files under `firmware/src/` and `firmware/platform/` (excluding fonts and generated tables) must stay `<= 600` lines. Split cohesive sub-modules early; existing larger files sit on shrink-only ceilings and must be removed from the allowlist once shrunk to `<= 600` lines.
+- **Focused state structs**: Keep global and subsystem state in focused structs under 4 KiB so Cortex-M3 Thumb-2 `imm12` addressing stays compact. Never grow `AppState` into a megastruct (`firmware/src/app/app_state.h` is capped by shrink-only line and field budgets).
+- **Module deduplication**: Avoid duplicating shared C sources across modules in `firmware/cmake/screen_modules.cmake`. Duplicate entries, duplicated source counts, per-source copy counts (max 5), and host module-guard owner-set masks (max 25, matching `firmware/cmake/host_module_guard.cmake`) are mechanically capped.
+- **Explicit scratch ownership**: Shared scratch and cache buffers (such as `FatVolume.cache`) must have explicit single-owner lifetimes; never hold references across callbacks that can re-enter the same subsystem.
 
 ## Opt-In Deep Checks
 - Long libFuzzer campaign (corpora & reports on Scratch): `python3 tools/firmware.py fuzz --long`

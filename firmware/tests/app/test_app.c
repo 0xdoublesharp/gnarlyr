@@ -6520,6 +6520,20 @@ static void turning_off_while_playing_silences_the_music_before_cutting_power(vo
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state_at_power_off());
 }
 
+static void turning_off_while_paused_releases_audio_before_the_goodbye_ends(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    int releases = fake_hal_audio_release_count();
+    hold_power();
+    CHECK_EQUAL(releases + 1, fake_hal_audio_release_count());
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(GOODBYE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK_EQUAL(releases + 1, fake_hal_audio_release_count());
+}
+
 static void the_sleep_timer_silences_the_music_before_cutting_power(void)
 {
     start_app_with_library();
@@ -13201,6 +13215,7 @@ int main(void)
         TEST_CASE(returning_from_storage_keeps_the_paused_position_without_a_cold_rewind),
         TEST_CASE(powering_on_still_applies_the_configured_cold_rewind),
         TEST_CASE(turning_off_while_playing_silences_the_music_before_cutting_power),
+        TEST_CASE(turning_off_while_paused_releases_audio_before_the_goodbye_ends),
         TEST_CASE(the_sleep_timer_silences_the_music_before_cutting_power),
         TEST_CASE(end_of_track_sleep_does_not_start_the_queued_song),
         TEST_CASE(end_of_track_sleep_chosen_while_idle_waits_for_a_track_to_end),

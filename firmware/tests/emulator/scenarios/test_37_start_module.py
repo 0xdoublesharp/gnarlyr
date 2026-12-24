@@ -208,12 +208,13 @@ class PlayerImageTest(PlayerImageHarness):
 
         def fail_restore_after_library_open():
             from player_emulator.modules import SLOT_FIRST
-            self.assertEqual(machine.read_memory(machine.symbols["loaded_module"], 1),
+            loaded_module = machine.debug_probes().loaded_module
+            self.assertEqual(machine.read_memory(loaded_module, 1),
                              bytes([START_MODULE]))
             for slot in ("slot_1", "slot_2"):
                 session.change_module(slot, START_MODULE, 600, lambda byte: byte ^ 0xFF)
             machine.uc.mem_write(SLOT_FIRST, bytes(4))
-            machine.uc.mem_write(machine.symbols["loaded_module"], bytes(1))
+            machine.uc.mem_write(loaded_module, bytes(1))
 
         machine.hook_symbol("player_restore", fail_restore_after_library_open)
         _, watch = self.started(session)

@@ -614,6 +614,7 @@ class ReportChecks(unittest.TestCase):
                 "echo_module_dsp.elf",
                 "echo_module_ogg.elf",
                 "echo_module_extension.elf",
+                "echo_module_extension2.elf",
                 "echo_module_bluetooth.elf",
             )
             for name in names:
@@ -621,6 +622,7 @@ class ReportChecks(unittest.TestCase):
 
             cases = (
                 (0x03050100, None, "echo_device.elf"),
+                (0x03076900, None, "echo_module_extension2.elf"),
                 (0x0307A100, None, "echo_usb_overlay.elf"),
                 (0x0307A100, "rescan", "echo_rescan_overlay.elf"),
                 (0x03084500, "playing", "echo_module_playing.elf"),

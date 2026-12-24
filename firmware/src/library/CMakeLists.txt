@@ -45,8 +45,6 @@ add_library(echo_library_scan STATIC
     playlist_reader.c
     replay_gain.c
     scan_tag_cache.c
-    sort_fold_table.c
-    sort_key.c
     tags_ape.c
     tags_wavpack.c
     tags_asf.c
@@ -62,6 +60,9 @@ add_library(echo_library_scan STATIC
     track_tags.c
 )
 target_include_directories(echo_library_scan PUBLIC include)
+if(NOT ECHO_BUILD_DEVICE)
+    target_sources(echo_library_scan PRIVATE sort_fold_table.c sort_key.c)
+endif()
 if(NOT CMAKE_CROSSCOMPILING)
     target_sources(echo_library_scan PRIVATE cjk_tables.c)
     target_compile_definitions(echo_library PUBLIC ECHO_CJK_LEGACY)
@@ -106,7 +107,6 @@ if(CMAKE_CROSSCOMPILING)
         mp4_chapters.c
         playlist_reader.c
         replay_gain.c
-        sort_key.c
         tag_duration.c
         tags_ape.c
         tags_wavpack.c

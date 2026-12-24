@@ -43,7 +43,11 @@ _Static_assert(AUDIO_EFFECTS_BASE + AUDIO_EFFECTS_BYTES == GLYPH_WINDOW_BASE,
 
 static const BoardImageTable MODULE_TABLE = {MODULE_TABLE_OFFSET, MODULE_TABLE_MAGIC,
                                              MODULE_TABLE_ROWS};
+#ifdef ECHO_DEBUG_LOOP
+uint8_t loaded_module;
+#else
 static uint8_t loaded_module;
+#endif
 static LoadedAudio loaded_audio;
 
 extern const uint8_t device_code_end[];
@@ -172,7 +176,7 @@ uint8_t board_overlay_dsp_module(void)
     return loaded_audio.dsp;
 }
 
-CORE_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
+DEBUG_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
 {
     bool intact = already_loaded(overlay) != 0;
     uint8_t *loaded = audio_slot(overlay);
@@ -182,7 +186,7 @@ CORE_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
     return intact;
 }
 
-bool board_overlay_load(const BoardOverlay *overlay)
+PROOF_SEAM bool board_overlay_load(const BoardOverlay *overlay)
 {
     uint8_t *loaded = audio_slot(overlay);
     uint32_t size = header_size(overlay);

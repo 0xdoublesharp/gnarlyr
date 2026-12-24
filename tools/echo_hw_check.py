@@ -19,7 +19,11 @@ import make_image
 
 SCRATCH_ROOT = Path("/Volumes/Scratch/SnowskyEcho")
 ARM_ADDR2LINE_FALLBACK = SCRATCH_ROOT / "tools/arm-15.3-expanded/Payload/bin/arm-none-eabi-addr2line"
-RESIDENT_RANGE = range(make_image.CODE_BASE, make_image.OVERLAY_BASE)
+RESIDENT_RANGE = range(make_image.CODE_BASE, make_image.EXTENSION2_MODULE_BASE)
+EXTENSION2_MODULE_RANGE = range(
+    make_image.EXTENSION2_MODULE_BASE,
+    make_image.EXTENSION2_MODULE_BASE + make_image.EXTENSION2_MODULE_CAPACITY,
+)
 OVERLAY_RANGE = range(make_image.OVERLAY_BASE, make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY)
 SCREEN_MODULE_RANGE = range(make_image.MODULE_BASE, make_image.MODULE_BASE + make_image.MODULE_CAPACITY)
 PROCESS_MODULE_RANGE = range(
@@ -42,7 +46,7 @@ BLUETOOTH_MODULE_RANGE = range(
     make_image.BLUETOOTH_MODULE_BASE,
     make_image.BLUETOOTH_MODULE_BASE + make_image.BLUETOOTH_MODULE_CAPACITY,
 )
-AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist", "ledger", "debug_report",
+AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist", "debug_report",
                            "debug_records"})
 SCREEN_MODULES = frozenset({
     "views", "settings", "library", "listening", "playing", "equalizer", "trial", "stage", "format", "tape",
@@ -479,6 +483,8 @@ On-player pre-release checklist
 def elf_name_for_address(address, module=None):
     if address in RESIDENT_RANGE:
         return "echo_device.elf"
+    if address in EXTENSION2_MODULE_RANGE:
+        return "echo_module_extension2.elf" if module in (None, "extension2") else None
     if address in BLUETOOTH_MODULE_RANGE:
         return "echo_module_bluetooth.elf" if module in (None, "bluetooth") else None
     if address in AUDIO_MODULE_RANGE:

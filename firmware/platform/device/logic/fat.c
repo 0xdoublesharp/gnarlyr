@@ -157,6 +157,7 @@ static CORE_COLD bool find_fat_entry(FatVolume *volume, FatFile *directory, cons
 bool fat_locate_entry(FatVolume *volume, FatFile *directory, const char *name, size_t length,
                       FatEntryLocation *where)
 {
+    fat_cache_assert_idle(volume);
     FatFile found;
     if (volume->type == FAT_TYPE_EXFAT) {
         return exfat_find_entry(volume, directory, name, length, &found, where);
@@ -167,6 +168,7 @@ bool fat_locate_entry(FatVolume *volume, FatFile *directory, const char *name, s
 bool fat_find_entry(FatVolume *volume, FatFile *directory, const char *name, size_t length,
                     FatFile *found)
 {
+    fat_cache_assert_idle(volume);
     if (volume->type == FAT_TYPE_EXFAT) {
         return exfat_find_entry(volume, directory, name, length, found, NULL);
     }
@@ -260,6 +262,7 @@ static CORE_COLD bool walk_path(FatVolume *volume, const char *path, FatFile *fo
 
 CORE_COLD bool fat_open(FatVolume *volume, const char *path, FatFile *file)
 {
+    fat_cache_assert_idle(volume);
     FatFile current;
     bool found_any = false;
     if (!walk_path(volume, path, &current, &found_any) || !found_any || current.directory) {
@@ -273,6 +276,7 @@ CORE_COLD bool fat_open(FatVolume *volume, const char *path, FatFile *file)
 
 CORE_COLD bool fat_open_directory(FatVolume *volume, const char *path, FatDirCursor *cursor)
 {
+    fat_cache_assert_idle(volume);
     FatFile directory;
     bool found_any = false;
     if (!walk_path(volume, path, &directory, &found_any) || !directory.directory) {
@@ -294,6 +298,7 @@ static bool direct_transfer(uint32_t offset, const void *buffer, uint32_t length
 
 static void forget_cached(FatVolume *volume, uint32_t lba, uint32_t count)
 {
+    fat_cache_assert_idle(volume);
     if (lba < volume->cache_lba + volume->cache_count && volume->cache_lba < lba + count) {
         volume->cache_count = 0;
     }
@@ -319,6 +324,7 @@ static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, u
 
 bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, uint32_t length)
 {
+    fat_cache_assert_idle(volume);
     if (offset > file->size || length > file->size - offset) {
         return false;
     }
@@ -362,6 +368,7 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
 static CORE_COLD bool write_run(FatVolume *volume, uint32_t lba, const uint8_t *bytes,
                                 uint32_t count, bool direct)
 {
+    fat_cache_assert_idle(volume);
     if (!direct) {
         return fat_write_run(volume, lba, bytes, count);
     }
@@ -408,6 +415,7 @@ static CORE_COLD uint32_t write_step(FatVolume *volume, FatFile *file, uint32_t 
 CORE_COLD bool fat_write(FatVolume *volume, FatFile *file, uint32_t offset, const void *bytes,
                          uint32_t length)
 {
+    fat_cache_assert_idle(volume);
     if (volume->device.write == NULL || offset > file->size || length > file->size - offset) {
         return false;
     }

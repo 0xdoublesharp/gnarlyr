@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist ledger tape)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist extension2 tape)
 if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
@@ -177,17 +177,31 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
     platform/device/logic/rtc_registers.c
-    src/core/calendar.c
-    src/gfx/wireframe.c
     src/ui/wire_figure.c
     src/ui/wire_motion.c
     src/ui/wheel_header.c
     src/app/wheel_control.c
     src/core/wheel_turn.c
 )
+set(ECHO_SCREEN_MODULE_SOURCES_extension2
+    platform/device/board/extension2_module_entry.c
+    src/app/spoken_store_begin.c
+    src/playback/spoken_chapter.c
+    src/playback/listening_log_open.c
+    src/playback/listening_log_reload.c
+    src/playback/listening_log_write.c
+    src/app/listening_store_save.c
+    platform/device/logic/volume_space.c
+    platform/device/board/usb_live_start.c
+    platform/device/logic/usb_live_eq.c
+    src/core/parametric.c
+    src/library/sort_fold_table.c
+    src/library/sort_key.c
+    src/library/sort_initial.c
+    src/app/bluetooth_link.c
+    platform/device/board/high_ram.c
+)
 set(ECHO_SCREEN_MODULE_SOURCES_playing
-    src/library/library_browse_text.c
-    src/library/library_genre_browse.c
     src/app/browse_view.c
     src/app/spoken_store_view.c
     src/app/screens/now_playing_screen.c
@@ -199,7 +213,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/modules/playing_module.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
-    src/gfx/wireframe.c
     src/app/screens/playing_work.c
     src/app/screens/cover_flow_screen.c
     src/app/board_cover_layout.c
@@ -216,17 +229,12 @@ set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/gfx/image_blocks.c
     src/gfx/image_quad.c
     src/gfx/image_tile.c
-    src/library/sort_initial.c
-    src/library/sort_key.c
-    src/library/sort_fold_table.c
     src/app/browse_sections.c
     src/app/artist_album.c
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_stage
     platform/device/board/audio_visual_buffer.c
-    src/library/library_browse_text.c
-    src/library/library_genre_browse.c
     src/app/board_cover_layout.c
     src/app/browse_view.c
     src/app/spoken_store_view.c
@@ -246,19 +254,13 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/screens/sunset_art.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
-    src/gfx/wireframe.c
     src/app/screens/playing_work.c
     src/core/audio_visual.c
-    src/library/sort_initial.c
-    src/library/sort_key.c
-    src/library/sort_fold_table.c
     src/app/browse_sections.c
     src/app/artist_album.c
     src/app/song_actions.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_tape
-    src/library/library_browse_text.c
-    src/library/library_genre_browse.c
     src/app/board_cover_layout.c
     src/app/browse_view.c
     src/app/spoken_store_view.c
@@ -276,11 +278,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/screens/tape_reels.c
     src/app/screens/neon_art.c
     src/app/screens/wire_boot.c
-    src/gfx/wireframe.c
     src/app/screens/playing_work.c
-    src/library/sort_initial.c
-    src/library/sort_key.c
-    src/library/sort_fold_table.c
     src/app/browse_sections.c
     src/app/artist_album.c
     src/app/song_actions.c
@@ -361,15 +359,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/playback/mix_resolve.c
     src/playback/mix_tape.c
     src/app/screens/calendar_screen.c
-    src/core/calendar.c
     src/core/calendar_view.c
     src/app/screens/cassette_flip_screen.c
     src/app/screens/clock_screen.c
     src/app/queue_actions.c
     src/app/queue_edits.c
-    src/library/sort_key.c
-    src/library/sort_initial.c
-    src/library/sort_fold_table.c
     src/app/hidden_tracks.c
     src/app/player_jump.c
     src/app/song_folder.c
@@ -423,9 +417,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/plug_modes.c
     src/app/screens/plug_chooser.c
     src/app/screens/plug_art.c
-    src/gfx/wireframe.c
     src/app/screens/set_clock_summary.c
-    src/core/calendar.c
     src/app/settings_actions.c
     src/settings/settings_style.c
     src/app/settings_preview.c
@@ -447,7 +439,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     src/app/screens/set_clock_screen.c
     src/app/screens/set_clock_summary.c
     src/app/clock_set_call.c
-    src/core/calendar.c
     platform/device/board/card_format.c
     platform/device/board/audio_format_loan.c
     platform/device/board/card_info.c
@@ -457,11 +448,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
 set(ECHO_SCREEN_MODULE_SOURCES_library
     src/playback/store_job.c
     src/playback/mix_identity_record.c
-    src/library/library_browse_text.c
-    src/library/library_genre_browse.c
     src/app/modules/library_module.c
     src/library/album_order.c
-    src/library/sort_initial.c
     src/app/discovery_screen.c
     src/app/discovery_draw.c
     src/app/discovery_text.c
@@ -471,14 +459,11 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/app/order_adopt.c
     src/app/personal_tags.c
     src/library/library_view.c
-    src/library/sort_key.c
-    src/library/sort_fold_table.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/playback/store_job.c
     src/playback/mix_identity_record.c
     src/app/modules/listening_module.c
-    src/core/calendar.c
     src/app/listening_store_view.c
     src/app/screens/listening_screen.c
     src/app/screens/moments_screen.c
@@ -540,9 +525,12 @@ else()
         platform/device/logic/pc_profile_control.c
         src/app/debug_screenshot.c
         platform/device/board/debug_battery_trace.c
-        platform/device/board/debug_poke.c
         platform/device/board/debug_rtc_calls.c
         platform/device/board/debug_usb_power.c
+    )
+    list(APPEND ECHO_SCREEN_MODULE_SOURCES_extension2
+        platform/device/board/debug_poke.c
+        src/app/frame_overlay.c
     )
 endif()
 
@@ -617,15 +605,4 @@ set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/session_journal.c
     src/playback/resume_state.c
     src/playback/track_order.c
-)
-set(ECHO_SCREEN_MODULE_SOURCES_ledger
-    platform/device/board/ledger_module_entry.c
-    src/app/spoken_store_begin.c
-    src/playback/spoken_chapter.c
-    src/playback/listening_log_open.c
-    src/playback/listening_log_reload.c
-    platform/device/logic/volume_space.c
-    platform/device/board/usb_live_start.c
-    platform/device/logic/usb_live_eq.c
-    src/core/parametric.c
 )

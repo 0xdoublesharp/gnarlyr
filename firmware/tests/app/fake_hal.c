@@ -2391,6 +2391,15 @@ const void *hal_system_load_debug_code(void)
     return app_linked_debug_code();
 }
 
+const void *hal_system_extension2_code(void)
+{
+    static const uint8_t present = 1;
+    if ((fake.broken_modules & 1u << EXTENSION2_MODULE_NUMBER) != 0) {
+        return NULL;
+    }
+    return &present;
+}
+
 void fake_hal_break_module(uint32_t module, bool broken)
 {
     uint32_t bit = 1u << module;

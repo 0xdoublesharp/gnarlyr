@@ -622,7 +622,8 @@ class PlayerImageTest(PlayerImageHarness):
     def test_the_profiler_row_fills_a_histogram_the_host_tool_symbolises(self):
         session = self.session()
         machine = session.machine
-        self.assertEqual(make_image.OVERLAY_BASE, machine.symbols["device_profile_overlay_base"])
+        self.assertEqual(make_image.EXTENSION2_MODULE_BASE,
+                         machine.symbols["device_profile_overlay_base"])
         self.assertEqual(make_image.EFFECTS_MODULE_BASE + make_image.EFFECTS_MODULE_CAPACITY,
                          machine.symbols["device_profile_overlay_base"] +
                          machine.symbols["device_profile_overlay_bytes"])

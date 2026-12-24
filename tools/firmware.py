@@ -13,11 +13,14 @@ import subprocess
 import sys
 
 from echo_debug import IDENTITY
+from firmware_tasks import TIGHT_BUDGET_PRESETS
 import fuzz_seeds
 import quick_tests
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware"
+REQUIREMENTS_FILE = SOURCE / "tools/requirements.txt"
+PINNED_REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*==\s*([^\s#;]+)")
 SCRATCH = Path("/Volumes/Scratch/SnowskyEcho")
 ARM_DEFAULT = SCRATCH / "tools/arm-15.3-expanded/Payload/bin"
 
@@ -30,11 +33,19 @@ def build_name(root):
     return root.name
 
 
+def shared_venv():
+    return SCRATCH / "tools" / f"{IDENTITY['name'].lower()}-python314"
+
+
+def worktree_venv(name=None):
+    return SCRATCH / "tools/python314" / (BUILD_NAME if name is None else name)
+
+
 def default_venv(name):
-    local = SCRATCH / "tools/python314" / name
+    local = worktree_venv(name)
     if (local / "bin/python").is_file():
         return local
-    return SCRATCH / "tools" / f"{IDENTITY['name'].lower()}-python314"
+    return shared_venv()
 
 
 BUILD_NAME = build_name(ROOT)
@@ -103,11 +114,103 @@ def link_directory(path, target):
         path.symlink_to(target, target_is_directory=True)
 
 
-def environment(jobs):
+def pinned_requirements(path=REQUIREMENTS_FILE):
+    if not path.is_file():
+        return {}
+    pinned = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = PINNED_REQUIREMENT.match(line)
+        if match:
+            pinned[match.group(1).lower()] = match.group(2)
+    return pinned
+
+
+def installed_versions(python, packages, env):
+    if not packages:
+        return {}
+    script = (
+        "import importlib.metadata as m, json, sys\n"
+        "out = {}\n"
+        "for name in sys.argv[1:]:\n"
+        "    try:\n"
+        "        out[name] = m.version(name)\n"
+        "    except m.PackageNotFoundError:\n"
+        "        out[name] = None\n"
+        "print(json.dumps(out))\n"
+    )
+    output = subprocess.check_output([str(python), "-c", script, *packages], env=env, text=True)
+    return json.loads(output)
+
+
+def requirements_mismatches(python, env, requirements_path=REQUIREMENTS_FILE):
+    pinned = pinned_requirements(requirements_path)
+    if not pinned:
+        return []
+    installed = installed_versions(python, sorted(pinned), env)
+    return [
+        (name, installed.get(name), version)
+        for name, version in pinned.items()
+        if installed.get(name) != version
+    ]
+
+
+def sync_venv_requirements(venv, python, env, *, explicit_venv=False, requirements_path=REQUIREMENTS_FILE,
+                           local_venv=None, shared=None, pip_cache=None):
+    mismatches = requirements_mismatches(python, env, requirements_path)
+    if not mismatches:
+        return venv, python
+    try:
+        req_label = requirements_path.relative_to(ROOT)
+    except ValueError:
+        req_label = requirements_path
+    summary = ", ".join(
+        f"{name} ({actual or 'missing'} != {expected})"
+        for name, actual, expected in mismatches
+    )
+    pip_env = dict(env)
+    if pip_cache is None and os.path.ismount("/Volumes/Scratch"):
+        pip_cache = SCRATCH / "tools/pip-cache"
+    if pip_cache is not None:
+        Path(pip_cache).mkdir(parents=True, exist_ok=True)
+        pip_env["PIP_CACHE_DIR"] = str(pip_cache)
+    shared_dir = shared_venv() if shared is None else Path(shared)
+    if not explicit_venv and venv.resolve() == shared_dir.resolve():
+        local = worktree_venv(BUILD_NAME) if local_venv is None else Path(local_venv)
+        print(
+            f"Shared Python venv differs from {req_label} ({summary}); "
+            f"creating worktree venv at {local}",
+            flush=True,
+        )
+        local.parent.mkdir(parents=True, exist_ok=True)
+        created = not local.exists()
+        try:
+            if not (local / "bin/python").is_file():
+                base = subprocess.check_output(
+                    [str(python), "-c", "import sys; print(sys._base_executable)"],
+                    env=env,
+                    text=True,
+                ).strip()
+                creator = base if base and Path(base).is_file() else str(python)
+                run([creator, "-m", "venv", str(local)], env)
+            local_python = local / "bin/python"
+            run([local_python, "-m", "pip", "install", "-r", str(requirements_path)], pip_env)
+        except BaseException:
+            if created:
+                shutil.rmtree(local, ignore_errors=True)
+            raise
+        resolved = local.resolve()
+        return resolved, resolved / "bin/python"
+    print(f"Python venv packages differ from {req_label} ({summary}); syncing {venv}", flush=True)
+    run([python, "-m", "pip", "install", "-r", str(requirements_path)], pip_env)
+    return venv, python
+
+
+def environment(jobs, *, sync_requirements=False):
     if not os.path.ismount("/Volumes/Scratch"):
         raise SystemExit("Scratch is not mounted; no build output was written")
     arm = Path(os.environ.get("ECHO_ARM_BIN", str(ARM_DEFAULT))).resolve()
-    venv = Path(os.environ.get("ECHO_VENV", str(VENV_DEFAULT))).resolve()
+    explicit_venv = bool(os.environ.get("ECHO_VENV"))
+    venv = Path(os.environ.get("ECHO_VENV") or str(VENV_DEFAULT)).resolve()
     python = venv / "bin/python"
     for path in (arm / "arm-none-eabi-gcc", arm / "arm-none-eabi-objcopy", python):
         if not path.is_file():
@@ -124,12 +227,22 @@ def environment(jobs):
     for name in ("cmake", "ctest", "clang-format", "ffmpeg"):
         if not shutil.which(name, path=env["PATH"]):
             raise SystemExit(f"Missing prerequisite: {name}; see README.md")
-    subprocess.run([str(python), "-c", "import PIL, fontTools, mutagen, unicorn"], check=True, env=env)
     build = SCRATCH / "build" / BUILD_NAME
     build.mkdir(parents=True, exist_ok=True)
     Path(env["TMPDIR"]).mkdir(parents=True, exist_ok=True)
+    if sync_requirements:
+        venv, python = sync_venv_requirements(venv, python, env, explicit_venv=explicit_venv)
+        env["PATH"] = os.pathsep.join([str(arm), "/opt/homebrew/opt/llvm/bin", str(venv / "bin"),
+                                       os.environ.get("PATH", "")])
+    subprocess.run([str(python), "-c", "import PIL, fontTools, mutagen, unicorn"], check=True, env=env)
     link_directory(SOURCE / "build", build)
-    link_directory(SOURCE / ".venv", venv)
+    venv_link = SOURCE / ".venv"
+    if (sync_requirements and not explicit_venv
+            and venv_link.is_symlink()
+            and venv_link.resolve() == shared_venv().resolve()
+            and venv.resolve() != shared_venv().resolve()):
+        venv_link.unlink()
+    link_directory(venv_link, venv)
     return env, python
 
 
@@ -416,14 +529,28 @@ def plan_changed_run(files, all_tests, rules, root=ROOT):
     }
 
 
-def run_sizes_check(env, python, names, existing=False):
+def size_presets(args):
+    if args.tight:
+        return TIGHT_BUDGET_PRESETS
+    return SIZE_PRESETS if args.preset == "dev" else (args.preset,)
+
+
+def run_sizes_check(env, python, names, existing=False, tight=False):
     from firmware_tasks import print_sizes
 
     if not existing:
         for name in names:
             configure(name, env, python)
             compile_targets(name, env, ["echo_device_image"])
-    print_sizes(SOURCE, names)
+    try:
+        print_sizes(SOURCE, names)
+    finally:
+        if tight:
+            print(
+                f"Checked tight subset ({', '.join(names)}); "
+                f"full `python3 tools/firmware.py sizes` checks all {len(SIZE_PRESETS)} presets.",
+                flush=True,
+            )
 
 
 def run_format_check(files, env, root=ROOT):
@@ -684,9 +811,11 @@ def arguments():
                                            "install-device", "formal"))
     parser.add_argument("--check", action="store_true", help="regen: fail if generated sources or assets are stale")
     parser.add_argument("--existing", action="store_true", help="sizes: read existing release/device builds without rebuilding")
+    parser.add_argument("--tight", action="store_true",
+                        help="sizes: check only the tightest presets (device, fosi-neo-device)")
     parser.add_argument("--dry-run", action="store_true", help="install-device: freeze, prove and back up without installing")
     parser.add_argument("--owner-approved", action="store_true", help="install-device: confirm owner approval for this installation and exact-model recovery readiness")
-    parser.add_argument("--preset", choices=(*HOST_PRESETS, *DEVICE_PRESETS, "fuzz"), default="dev")
+    parser.add_argument("--preset", choices=(*HOST_PRESETS, *DEVICE_PRESETS, "fuzz"), default=None)
     parser.add_argument("--jobs", type=int, choices=range(1, 17), default=4)
     parser.add_argument("--build-jobs", type=int, choices=range(1, 17), help="Override build parallelism")
     parser.add_argument("--test-jobs", type=int, choices=range(1, 17), help="Override test parallelism")
@@ -719,9 +848,14 @@ def arguments():
     parser.add_argument("--internal", type=Path, help="Simulator internal-storage music directory")
     args = parser.parse_args()
     for enabled, action, option in ((args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
+                                   (args.tight, "sizes", "--tight"),
                                    (args.dry_run or args.owner_approved, "install-device", "--dry-run/--owner-approved")):
         if enabled and args.action != action:
             parser.error(f"{option} requires {action}")
+    if args.tight and args.preset is not None:
+        parser.error("--tight and --preset are mutually exclusive")
+    if args.preset is None:
+        args.preset = "dev"
     if (args.regex is not None or args.group or args.fast or args.full
             or args.changed is not None or args.quick is not None or args.list or args.test_jobs) and args.action != "test":
         parser.error("--regex, --group, --fast, --full, --changed, --quick, --list and --test-jobs require the test action")
@@ -762,15 +896,14 @@ def main(argv=None):
 
         return formal(argv[1:])
     parser, args = arguments()
-    env, python = environment(args.build_jobs or args.jobs)
+    env, python = environment(args.build_jobs or args.jobs, sync_requirements=args.action == "setup")
     if args.action in ("regen", "sizes", "install-device"):
-        from firmware_tasks import print_sizes, regenerate
+        from firmware_tasks import regenerate
 
         if args.action == "regen":
             regenerate(SOURCE, env, python, args.check)
         elif args.action == "sizes":
-            names = SIZE_PRESETS if args.preset == "dev" else (args.preset,)
-            run_sizes_check(env, python, names, existing=args.existing)
+            run_sizes_check(env, python, size_presets(args), existing=args.existing, tight=args.tight)
         else:
             from device_release import Release
 
@@ -780,7 +913,8 @@ def main(argv=None):
         run_analyze(args.part or list(ANALYZE_PARTS), env, python, args.jobs)
         return
     if args.action == "setup":
-        print(f"Source: {SOURCE}; output: {SOURCE / 'build'} -> {(SOURCE / 'build').resolve()}")
+        print(f"Source: {SOURCE}; output: {SOURCE / 'build'} -> {(SOURCE / 'build').resolve()}; "
+              f"venv: {SOURCE / '.venv'} -> {(SOURCE / '.venv').resolve()}")
         return
     preset = args.preset
     if args.action == "fuzz":

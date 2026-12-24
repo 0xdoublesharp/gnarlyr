@@ -1366,9 +1366,127 @@ static void reserving_and_publishing_batch_contiguous_sector_writes(void)
     }
 }
 
+typedef struct ReentrantSource {
+    Card *card;
+    FatFile input;
+    FatFile chaff;
+    uint32_t offset;
+    uint32_t calls;
+} ReentrantSource;
+
+static bool read_reentrant_source(void *context, void *bytes, uint32_t count)
+{
+    ReentrantSource *source = context;
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK(!source->card->volume.cache_busy);
+#endif
+    if (!fat_read(&source->card->volume, &source->input, source->offset, bytes, count)) {
+        return false;
+    }
+    /* Force an unrelated cached read on the same FatVolume between source->read chunks to prove
+     * fat_reserve_source never aliases volume->cache across source callbacks. */
+    uint8_t chaff[128];
+    uint32_t chaff_offset = (source->calls * 193u) % (source->chaff.size - sizeof chaff);
+    if (!fat_read(&source->card->volume, &source->chaff, chaff_offset, chaff, sizeof chaff)) {
+        return false;
+    }
+    for (uint32_t index = 0; index < sizeof chaff; index++) {
+        CHECK_EQUAL(pattern_byte(1, chaff_offset + index), chaff[index]);
+    }
+    source->offset += count;
+    source->calls++;
+    return true;
+}
+
+static void reentrant_source_reads_from_the_same_volume_without_cache_aliasing(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        Card *card = mounted(fixtures[index]);
+        ReentrantSource input = {.card = card};
+        CHECK(fat_open(&card->volume, INTRO_PATH, &input.input));
+        CHECK(fat_open(&card->volume, EXISTING_INDEX, &input.chaff));
+        FileSource source = {.read = read_reentrant_source, .context = &input};
+        const char *path = "/Exported mix.m3u8";
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_source(&card->volume, path, input.input.size, &source));
+        CHECK(input.calls >= 18u);
+#ifndef ECHO_DEVICE_OVERLAYS
+        CHECK(!card->volume.cache_busy);
+#endif
+        check_pattern_file(card, path, 4, input.input.size);
+        check_pattern_file(card, INTRO_PATH, 4, input.input.size);
+        check_pattern_file(card, EXISTING_INDEX, 1, 3000);
+        remount(card);
+        CHECK(listed(card, "/", path + 1));
+        check_pattern_file(card, path, 4, input.input.size);
+        check_fixture_files(card);
+        sparse_card_free(&card->sparse);
+    }
+}
+
+typedef struct ReserveScratchSpy {
+    BlockDevice inner;
+    FatVolume *volume;
+    uint32_t writes;
+    uint32_t fail_at;
+    uint32_t scratch_writes;
+    uint32_t dirty_scratch_writes;
+} ReserveScratchSpy;
+
+static bool reserve_spy_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    ReserveScratchSpy *spy = context;
+    return spy->inner.read(spy->inner.context, lba, count, buffer);
+}
+
+static bool reserve_spy_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+{
+    ReserveScratchSpy *spy = context;
+    spy->writes++;
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (spy->volume->cache_busy) {
+        spy->scratch_writes++;
+        if (spy->volume->cache_count != 0) {
+            spy->dirty_scratch_writes++;
+        }
+    }
+#endif
+    return spy->writes != spy->fail_at && spy->inner.write(spy->inner.context, lba, count, buffer);
+}
+
+static void exfat_bitmap_and_clear_hold_scratch_guard_with_invalidated_cache(void)
+{
+    Card *card = mounted("exfat_mbr");
+    ReserveScratchSpy spy = {.inner = sparse_card_device(&card->sparse), .volume = &card->volume};
+    card->volume.device = (BlockDevice){reserve_spy_read, &spy, reserve_spy_write};
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/.existing/guarded.bin", 8192));
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK(spy.scratch_writes >= 2u);
+    CHECK_EQUAL(0u, spy.dirty_scratch_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    check_cleared_file(card, "/.existing/guarded.bin", 8192);
+
+    spy.writes = 0;
+    spy.scratch_writes = 0;
+    spy.fail_at = 1;
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve(&card->volume, "/.existing/failed.bin", 8192));
+    CHECK_EQUAL(0u, card->volume.cache_count);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK_EQUAL(1u, spy.scratch_writes);
+    CHECK_EQUAL(0u, spy.dirty_scratch_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    check_fixture_files(card);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(reentrant_source_reads_from_the_same_volume_without_cache_aliasing),
+        TEST_CASE(exfat_bitmap_and_clear_hold_scratch_guard_with_invalidated_cache),
         TEST_CASE(reserving_and_publishing_batch_contiguous_sector_writes),
         TEST_CASE(fat32_entries_left_after_the_end_marker_do_not_hide_new_files_or_leak_garbage),
         TEST_CASE(fat32_reserves_a_new_folder_and_files_that_read_back_cleared),

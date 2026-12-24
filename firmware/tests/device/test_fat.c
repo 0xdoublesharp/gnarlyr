@@ -1532,9 +1532,92 @@ static void directory_read_errors_latch_failed_on_fat_and_exfat_cursors(void)
     }
 }
 
+typedef struct ScratchSpy {
+    BlockDevice inner;
+    FatVolume *volume;
+    uint32_t writes;
+    uint32_t fail_at;
+    uint32_t busy_writes;
+    uint32_t nonzero_cache_writes;
+} ScratchSpy;
+
+static bool spy_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    ScratchSpy *spy = context;
+    return spy->inner.read(spy->inner.context, lba, count, buffer);
+}
+
+static bool spy_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+{
+    ScratchSpy *spy = context;
+    spy->writes++;
+    if (spy->volume->cache_count != 0) {
+        spy->nonzero_cache_writes++;
+    }
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (spy->volume->cache_busy) {
+        spy->busy_writes++;
+    }
+#endif
+    return spy->writes != spy->fail_at && spy->inner.write(spy->inner.context, lba, count, buffer);
+}
+
+static void scratch_clear_invalidates_cache_and_releases_guard_on_success_and_error(void)
+{
+    Card *card = mounted("fat32_mbr");
+    FatFile file;
+    uint8_t bytes[FAT_SECTOR_SIZE];
+    CHECK(fat_open(&card->volume, INTRO_PATH, &file));
+    uint32_t lba = 0;
+    CHECK(fat_file_sector(&card->volume, &file, 0, &lba));
+    ScratchSpy spy = {.inner = sparse_card_device(&card->sparse), .volume = &card->volume};
+    card->volume.device = (BlockDevice){spy_read, &spy, spy_write};
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(fat_clear_sectors(&card->volume, lba, 0));
+    CHECK_EQUAL(0u, card->volume.cache_count);
+    CHECK_EQUAL(0u, spy.writes);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK(!card->volume.cache_busy);
+#endif
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(fat_clear_sectors(&card->volume, lba, 10));
+    CHECK_EQUAL(2u, spy.writes);
+    CHECK_EQUAL(0u, spy.nonzero_cache_writes);
+    CHECK_EQUAL(0u, card->volume.cache_count);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK_EQUAL(2u, spy.busy_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    for (uint32_t index = 0; index < sizeof bytes; index++) {
+        CHECK_EQUAL(0u, bytes[index]);
+    }
+
+    spy.writes = 0;
+    spy.busy_writes = 0;
+    spy.fail_at = 1;
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(!fat_clear_sectors(&card->volume, lba, 4));
+    CHECK_EQUAL(1u, spy.writes);
+    CHECK_EQUAL(0u, spy.nonzero_cache_writes);
+    CHECK_EQUAL(0u, card->volume.cache_count);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK_EQUAL(1u, spy.busy_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(scratch_clear_invalidates_cache_and_releases_guard_on_success_and_error),
         TEST_CASE(directory_read_errors_latch_failed_on_fat_and_exfat_cursors),
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),

@@ -13,7 +13,9 @@ SECTIONS
         KEEP(*(.rodata.*_MODULE_ENTRY))
         module_entry_end = .;
         *(.text .text.*)
+        KEEP(*(.debug_seam .debug_seam.*))
         *(.rodata .rodata.*)
+        KEEP(*(.debug_seam_ro .debug_seam_ro.*))
         . = ALIGN(4);
     } > MODULE_RAM
 

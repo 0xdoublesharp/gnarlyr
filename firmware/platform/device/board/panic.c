@@ -141,7 +141,7 @@ static void start_screen(const char *title)
     draw_line(title);
 }
 
-CORE_SEAM void board_panic_stall(uint32_t pc, uint32_t lr)
+PROOF_SEAM void board_panic_stall(uint32_t pc, uint32_t lr)
 {
     start_screen("STALL");
     draw_pair_line("PC ", pc, NULL, 0);
@@ -162,7 +162,7 @@ static void draw_words_line(const uint32_t *words)
     draw_line(text);
 }
 
-CORE_SEAM void board_panic_fault(const uint32_t *frame, uint32_t status)
+PROOF_SEAM void board_panic_fault(const uint32_t *frame, uint32_t status)
 {
     start_screen("FAULT");
     draw_pair_line("PC ", frame[STACKED_PC_WORD], "LR ", frame[STACKED_LR_WORD]);

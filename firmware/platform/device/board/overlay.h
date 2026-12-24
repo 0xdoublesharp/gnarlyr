@@ -21,6 +21,8 @@
 #define MODULE_MAGIC_SHIFT 24
 #define EXTENSION_MODULE_BASE 0x0304A000u
 #define EXTENSION_MODULE_BYTES 0x2000u
+#define EXTENSION2_MODULE_BASE 0x03076800u
+#define EXTENSION2_MODULE_BYTES 0x3800u
 
 typedef struct BoardOverlay {
     uint32_t image_offset;
@@ -37,3 +39,7 @@ bool board_overlay_load(const BoardOverlay *overlay);
 const void *board_usb_overlay_load(void);
 void board_module_forget(void);
 void board_overlay_forget_process(void);
+
+#ifdef ECHO_DEBUG_LOOP
+extern uint8_t loaded_module;
+#endif

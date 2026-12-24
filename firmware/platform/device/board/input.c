@@ -330,7 +330,7 @@ CORE_SEAM CORE_COLD void board_wait_for_power_hold(uint32_t hold_ms)
     }
 }
 
-CORE_SEAM bool board_input_take_key_press(void)
+PROOF_SEAM bool board_input_take_key_press(void)
 {
     HalInputEvent input;
     return hal_input_next_event(&input) == HAL_INPUT_KEY && input.key.pressed;
