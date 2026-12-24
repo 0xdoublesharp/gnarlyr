@@ -1733,9 +1733,31 @@ static void group_actions_play_toggle_favorite_open_options_and_back_out_safely(
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&playback_player).state);
 }
 
+static void working_search_holds_one_work_file_open_per_step_batch_and_closes_it(void)
+{
+    start();
+    discovery.config.scratch = (BuilderScratch){0};
+    discovery.query.sort = LIBRARY_VIEW_SORT_ARTIST;
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
+    int opens = fake_hal_file_open_count();
+    complete();
+    CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));
+    CHECK_EQUAL(0, fake_hal_open_files());
+    CHECK(fake_hal_file_open_count() <= opens + 4);
+    discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
+    fake_hal_set_microseconds_per_read(3000);
+    tick();
+    CHECK_EQUAL(LIBRARY_VIEW_SCANNING, discovery_screen_state(&discovery));
+    CHECK_EQUAL(0, fake_hal_open_files());
+    discovery_screen_cancel(&discovery);
+    CHECK_EQUAL(0, fake_hal_open_files());
+    fake_hal_set_microseconds_per_read(1);
+}
+
 int main(void)
 {
     const TestCase cases[] = {
+        TEST_CASE(working_search_holds_one_work_file_open_per_step_batch_and_closes_it),
         TEST_CASE(name_sorted_results_and_pickers_offer_sections),
         TEST_CASE(group_actions_play_toggle_favorite_open_options_and_back_out_safely),
         TEST_CASE(descending_all_songs_reverses_the_index_and_keeps_its_letters),

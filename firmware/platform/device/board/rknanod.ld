@@ -8,6 +8,7 @@ MEMORY
                          LENGTH = DEFINED(device_bluetooth_bytes) ? device_bluetooth_bytes : 0
     EXTENSION_RAM (rx) : ORIGIN = 0x0304A000, LENGTH = 0x2000
     CODE_RAM (rx) : ORIGIN = 0x03050000, LENGTH = 0x2666C
+    EXTENSION2_RAM (rx) : ORIGIN = 0x03076800, LENGTH = 0x3800
     HIGH_RAM (rw) : ORIGIN = 0x0307A000, LENGTH = 0xA400
     MODULE_RAM (rw) : ORIGIN = 0x03084400, LENGTH = 0xAC00
     PROCESS_RAM (rx) : ORIGIN = 0x0308F000, LENGTH = 0x3000
@@ -22,7 +23,9 @@ SECTIONS
     {
         KEEP(*(.code_vectors))
         *(SORT_BY_ALIGNMENT(.text) SORT_BY_ALIGNMENT(.text.*))
+        KEEP(*(.debug_seam .debug_seam.*))
         *(SORT_BY_ALIGNMENT(.rodata) SORT_BY_ALIGNMENT(.rodata.*))
+        KEEP(*(.debug_seam_ro .debug_seam_ro.*))
         . = ALIGN(4);
         device_code_end = .;
     } > CODE_RAM
@@ -83,13 +86,15 @@ SECTIONS
 PROVIDE(device_profile_bucket_count = ((LENGTH(CODE_RAM) - 1) >> device_profile_bucket_shift) + 1);
 PROVIDE(device_profile_code_base = ORIGIN(CODE_RAM));
 PROVIDE(device_profile_code_bytes = LENGTH(CODE_RAM));
-PROVIDE(device_profile_overlay_base = ORIGIN(HIGH_RAM));
-PROVIDE(device_profile_overlay_bytes = ORIGIN(GLYPH_RAM) - ORIGIN(HIGH_RAM));
+PROVIDE(device_profile_overlay_base = ORIGIN(EXTENSION2_RAM));
+PROVIDE(device_profile_overlay_bytes = ORIGIN(GLYPH_RAM) - ORIGIN(EXTENSION2_RAM));
 PROVIDE(device_profile_module_base = ORIGIN(DSP_RAM));
 PROVIDE(device_profile_module_bytes = ORIGIN(EXTENSION_RAM) + LENGTH(EXTENSION_RAM) - ORIGIN(DSP_RAM));
 
 ASSERT(ADDR(.code) == 0x03050000, "the code vector table must be at 0x03050000")
 ASSERT(ADDR(.data) == 0x03004000, "the entry vector must be at 0x03004000")
+ASSERT(ORIGIN(EXTENSION2_RAM) >= ORIGIN(CODE_RAM) + LENGTH(CODE_RAM), "the second extension module must follow resident code")
+ASSERT(ORIGIN(EXTENSION2_RAM) + LENGTH(EXTENSION2_RAM) == ORIGIN(HIGH_RAM), "the second extension module must end where high RAM starts")
 ASSERT(ORIGIN(HIGH_RAM) + LENGTH(HIGH_RAM) == ORIGIN(MODULE_RAM), "the module slot must follow the decoder workspace")
 ASSERT(ORIGIN(MODULE_RAM) + LENGTH(MODULE_RAM) == ORIGIN(PROCESS_RAM), "the UI slot must end where audio processing starts")
 ASSERT(ORIGIN(PROCESS_RAM) + LENGTH(PROCESS_RAM) == ORIGIN(EFFECTS_RAM), "the processing banks must be adjacent")

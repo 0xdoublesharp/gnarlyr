@@ -49,8 +49,7 @@ static const OverlayLine LINES[OVERLAY_LINES] = {
     {"c# r# t# b# h# a#", MICROSECONDS_PER_MILLISECOND},
 };
 
-__attribute__((noinline)) static const uint32_t *format_line(int line, const uint32_t *values,
-                                                             char *text, size_t capacity)
+static const uint32_t *format_line(int line, const uint32_t *values, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
     uint32_t unit = LINES[line].unit;
@@ -125,8 +124,7 @@ void frame_overlay_format_block_times(const HalAudioStats *stats, char *text, si
     (void)format_line(LINE_BLOCKS, values, text, capacity);
 }
 
-__attribute__((noinline)) static void draw_line(Canvas *canvas, const Font *font, Point line,
-                                                const char *text)
+static void draw_line(Canvas *canvas, const Font *font, Point line, const char *text)
 {
     TextStyle style = {.font = font, .color = OVERLAY_TEXT};
     Rect area = {line.x, line.y, OVERLAY_WIDTH, OVERLAY_LINE_HEIGHT};
@@ -147,7 +145,7 @@ void frame_overlay_draw(Canvas *canvas, const Theme *theme, FrameBreakdown break
                         const HalAudioStats *stats)
 {
     Rect area = frame_overlay_area(theme);
-    if (rect_is_empty(rect_intersection(area, canvas->clip))) {
+    if (canvas->clip.y >= area.y + area.height || canvas->clip.y + canvas->clip.height <= area.y) {
         return;
     }
     uint32_t values[OVERLAY_VALUES];

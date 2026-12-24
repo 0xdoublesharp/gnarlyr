@@ -596,6 +596,22 @@ class ModuleTest(unittest.TestCase):
             with self.assertRaises(make_image.ImageError):
                 make_image.module_from_elf(binary, number)
 
+    def test_extension2_module_has_its_own_window_between_code_and_high_ram_without_state(self):
+        base, capacity, number = 0x03076800, 0x3800, 27
+        self.assertEqual(make_image.OVERLAY_BASE, base + capacity)
+        self.assertEqual((base, capacity), make_image.module_window(number))
+        content = module_blob(number, bytes(capacity - 20))
+        self.assertEqual(content, make_image.module_from_elf(module_elf(content, base=base), number))
+        modules = [b""] * (number - 1) + [content]
+        image = build(modules=modules)
+        self.assertEqual(capacity, self.rows(image)[number - 1][1])
+        modules[-1] += b"x"
+        with self.assertRaises(make_image.ImageError):
+            build(modules=modules)
+        for binary in (module_elf(content), module_elf(content, base=base, bss_size=4)):
+            with self.assertRaises(make_image.ImageError):
+                make_image.module_from_elf(binary, number)
+
     def test_vorbis_module_uses_the_same_audio_window_and_capacity_as_the_dsp(self):
         content = module_blob(6, bytes(make_image.AUDIO_MODULE_CAPACITY - 20))
         binary = module_elf(content, base=make_image.AUDIO_MODULE_BASE)
@@ -776,6 +792,16 @@ class ModuleTest(unittest.TestCase):
         self.assertIn(f"AUDIO_PROCESS_NUMBER {make_image.PROCESS_MODULE_NUMBER}u", process)
         self.assertIn("GLYPH_WINDOW_BASE 0x03094000u", header)
         self.assertIn("GLYPH_WINDOW_BYTES 0x6800u", header)
+        self.assertIn(f"EXTENSION2_MODULE_BASE 0x{make_image.EXTENSION2_MODULE_BASE:08X}u", header)
+        self.assertIn(f"EXTENSION2_MODULE_BYTES 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}u", header)
+        self.assertIn(
+            f"EXTENSION2_RAM (rx) : ORIGIN = 0x{make_image.EXTENSION2_MODULE_BASE:08X}, "
+            f"LENGTH = 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}",
+            (device / "board" / "rknanod.ld").read_text())
+        extension2 = (device / "overlay" / "extension2_module.ld").read_text()
+        for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
+            self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.EXTENSION2_MODULE_BASE:08X}, "
+                          f"LENGTH = 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}", extension2)
         self.assertIn("GLYPH_RAM (rw) : ORIGIN = 0x03094000, LENGTH = 0x6800",
                       (device / "board" / "rknanod.ld").read_text())
         processing = (device / "overlay" / "audio_process.ld").read_text()

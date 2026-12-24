@@ -60,48 +60,75 @@ static bool legacy(FlacInput input, uint32_t mac_offset, const uint8_t *head, Ap
     return true;
 }
 
-static bool raw_seek_entry(FlacInput input, const ApeTrack *track, uint32_t frame, uint32_t *raw)
+enum {
+    SEEK_BATCH = 64
+};
+
+static bool read_seek_bytes(FlacInput input, uint64_t at, uint8_t *out, uint32_t bytes)
 {
-    uint8_t entry[4];
-    uint64_t at = (uint64_t)track->seek_offset + (uint64_t)frame * 4;
-    if (at > input.size || sizeof entry > input.size - at ||
-        !input.read(input.context, (uint32_t)at, entry, sizeof entry)) {
-        return false;
-    }
-    *raw = bytes_le32(entry);
-    return true;
+    return at <= input.size && bytes <= input.size - at &&
+           input.read(input.context, (uint32_t)at, out, bytes);
 }
 
-static bool seek_entry(FlacInput input, const ApeTrack *track, uint32_t frame, uint32_t *offset)
+static bool decode_seek(const ApeTrack *track, const uint8_t *entry, uint32_t *offset)
 {
-    uint32_t raw;
-    if (!raw_seek_entry(input, track, frame, &raw) || raw > UINT32_MAX - track->seek_base) {
+    uint32_t raw = bytes_le32(entry);
+    if (raw > UINT32_MAX - track->seek_base) {
         return false;
     }
     *offset = raw + track->seek_base;
     return *offset >= track->audio_start && *offset < track->audio_end;
 }
 
-static bool validate_seeks(FlacInput input, uint32_t mac_offset, ApeTrack *track)
+static bool set_seek_base(ApeTrack *track, uint32_t mac_offset, const uint8_t *entry)
 {
-    uint32_t first;
-    if (track->audio_start >= track->audio_end || !raw_seek_entry(input, track, 0, &first)) {
-        return false;
-    }
+    uint32_t first = bytes_le32(entry);
     if (first == track->audio_start) {
         track->seek_base = 0;
-    } else if (first == track->audio_start - mac_offset) {
+        return true;
+    }
+    if (first == track->audio_start - mac_offset) {
         track->seek_base = mac_offset;
-    } else {
+        return true;
+    }
+    return false;
+}
+
+static bool validate_chunk(const ApeTrack *track, const uint8_t *chunk, uint32_t count,
+                           uint32_t *previous)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t offset;
+        if (!decode_seek(track, chunk + index * 4, &offset) || offset <= *previous) {
+            return false;
+        }
+        *previous = offset;
+    }
+    return true;
+}
+
+static bool validate_seeks(FlacInput input, uint32_t mac_offset, ApeTrack *track)
+{
+    uint8_t chunk[SEEK_BATCH * 4];
+    if (track->audio_start >= track->audio_end) {
         return false;
     }
     uint32_t previous = track->audio_start;
-    for (uint32_t frame = 1; frame < track->frames; frame++) {
-        uint32_t offset;
-        if (!seek_entry(input, track, frame, &offset) || offset <= previous) {
+    for (uint32_t frame = 0; frame < track->frames;) {
+        uint32_t count = track->frames - frame;
+        count = count < (uint32_t)SEEK_BATCH ? count : (uint32_t)SEEK_BATCH;
+        uint64_t at = (uint64_t)track->seek_offset + (uint64_t)frame * 4;
+        if (!read_seek_bytes(input, at, chunk, count * 4)) {
             return false;
         }
-        previous = offset;
+        uint32_t start = frame == 0 ? 1u : 0u;
+        if (frame == 0 && !set_seek_base(track, mac_offset, chunk)) {
+            return false;
+        }
+        if (!validate_chunk(track, chunk + start * 4, count - start, &previous)) {
+            return false;
+        }
+        frame += count;
     }
     return true;
 }
@@ -147,10 +174,15 @@ bool ape_track_probe(FlacInput input, ApeTrack *track)
 
 bool ape_track_frame(FlacInput input, const ApeTrack *track, uint32_t frame, ApeFrame *out)
 {
+    uint8_t entries[8];
     uint32_t start;
     uint32_t end = track->audio_end;
-    if (out == NULL || frame >= track->frames || !seek_entry(input, track, frame, &start) ||
-        (frame + 1 < track->frames && !seek_entry(input, track, frame + 1, &end)) || end <= start) {
+    bool has_next = frame < track->frames && frame + 1 < track->frames;
+    uint64_t at = (uint64_t)track->seek_offset + (uint64_t)frame * 4;
+    if (out == NULL || frame >= track->frames ||
+        !read_seek_bytes(input, at, entries, has_next ? 8u : 4u) ||
+        !decode_seek(track, entries, &start) ||
+        (has_next && !decode_seek(track, entries + 4, &end)) || end <= start) {
         return false;
     }
     uint32_t skip = (start - track->audio_start) & 3u;

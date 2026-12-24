@@ -70,11 +70,19 @@ bool board_slot_read(uint32_t slot, uint32_t at, void *buffer, uint32_t length)
     uint8_t *out = buffer;
     while (length > 0) {
         uint32_t within = at % SECTOR_BYTES;
+        uint32_t lba = slot + at / SECTOR_BYTES;
+        uint32_t sectors = length / SECTOR_BYTES;
         uint32_t chunk = SECTOR_BYTES - within < length ? SECTOR_BYTES - within : length;
-        if (!read_sector(slot + at / SECTOR_BYTES)) {
+        if (within == 0 && sectors > 1 && ((uintptr_t)out & 3u) == 0) {
+            if (!emmc_read(NULL, lba, sectors, out)) {
+                return false;
+            }
+            chunk = sectors * SECTOR_BYTES;
+        } else if (!read_sector(lba)) {
             return false;
+        } else {
+            memcpy(out, (const uint8_t *)sector + within, chunk);
         }
-        memcpy(out, (const uint8_t *)sector + within, chunk);
         out += chunk;
         at += chunk;
         length -= chunk;

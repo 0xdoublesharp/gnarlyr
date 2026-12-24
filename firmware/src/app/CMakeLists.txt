@@ -2,6 +2,8 @@ add_library(echo_app STATIC
     ab_repeat.c
     app.c
     app_input.c
+    app_jobs.c
+    app_navigation.c
     app_power.c
     app_render.c
     standby.c
@@ -192,8 +194,10 @@ add_library(echo_app STATIC
     screens/tape_look.c
     screens/tape_reels.c
     screens/now_playing_screen.c
+    screens/now_playing_column.c
     screens/now_playing_transport.c
     screens/now_playing_cover.c
+    screens/now_playing_tape.c
     cover_tint.c
     screens/now_playing_keys.c
     screens/now_playing_fallback.c

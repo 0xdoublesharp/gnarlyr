@@ -10,14 +10,32 @@ static void start(void *context, FlacInput input, FlacInfo info, uint32_t first,
         .region = s->region, .input = input, .info = info, .next = first, .starved = starved};
 }
 
+/* Compact unread bytes down to index 0 in 32-bit words; cursor > 0 guarantees
+ * forward word loads never read bytes overwritten by earlier iterations. */
+static void compact(uint8_t *buffer, uint32_t cursor, uint32_t keep)
+{
+    const uint8_t *from = buffer + cursor;
+    uint32_t i = 0;
+    while (i + 4u <= keep) {
+        uint32_t word;
+        __builtin_memcpy(&word, from + i, sizeof word);
+        __builtin_memcpy(buffer + i, &word, sizeof word);
+        i += 4u;
+    }
+    while (i < keep) {
+        buffer[i] = from[i];
+        i++;
+    }
+}
+
 static bool fill(Core1Wavpack *s)
 {
     uint32_t keep = s->valid - s->cursor;
     if (keep >= sizeof s->buffer / 2 || s->position == s->input.size) {
         return true;
     }
-    for (unsigned i = 0; i < keep; i++) {
-        s->buffer[i] = s->buffer[s->cursor + i];
+    if (keep != 0 && s->cursor != 0) {
+        compact(s->buffer, s->cursor, keep);
     }
     s->cursor = 0;
     s->valid = keep;
@@ -48,10 +66,16 @@ static void consume(Core1Wavpack *s, unsigned count)
         sum += (uint32_t)*p++ << 8;
         count--;
     }
-    for (; count >= 2; count -= 2, p += 2) {
-        sum = sum * 3 + bytes_le16(p);
+    for (; count >= 4; count -= 4, p += 4) {
+        uint32_t w = bytes_le32(p);
+        sum = (sum * 3u + (w & 0xFFFFu)) * 3u + (w >> 16);
     }
-    s->checksum = count ? sum * 3 + *p : sum;
+    if (count >= 2) {
+        sum = sum * 3u + bytes_le16(p);
+        p += 2;
+        count -= 2;
+    }
+    s->checksum = count ? sum * 3u + *p : sum;
 }
 
 static bool checksum(Core1Wavpack *s, WavpackMeta m)

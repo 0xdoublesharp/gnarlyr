@@ -28,7 +28,7 @@ static bool install_trial(const TrialInstall *install)
     return false;
 }
 
-CORE_SEAM bool trial_module_install(const TrialInstall *install, bool both)
+PROOF_SEAM bool trial_module_install(const TrialInstall *install, bool both)
 {
     const TrialDisk *disk = &install->disk;
     if (!both) {

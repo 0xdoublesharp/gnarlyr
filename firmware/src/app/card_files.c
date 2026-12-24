@@ -139,8 +139,9 @@ static void show_prepare_progress(size_t index)
     StringBuilder builder = string_builder_make(text, sizeof text);
     uint32_t total = (uint32_t)card_files_count();
     i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1, total);
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_RECORD, hal_clock_milliseconds());
-    wire_motion_progress(&app.motion, (uint32_t)index + 1, total);
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_RECORD,
+                    hal_clock_milliseconds());
+    wire_motion_progress(&app_notice.motion, (uint32_t)index + 1, total);
     app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
 }
 

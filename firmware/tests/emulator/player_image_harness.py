@@ -1208,6 +1208,11 @@ class PlayerImageHarness(unittest.TestCase):
         stored = self.image[offset:offset + size]
         return session.machine.read_memory(make_image.EXTENSION_MODULE_BASE, size) == stored
 
+    def extension2_loaded(self, session):
+        offset, size = make_image.modules_in(self.image)[make_image.EXTENSION2_MODULE_NUMBER - 1]
+        stored = self.image[offset:offset + size]
+        return session.machine.read_memory(make_image.EXTENSION2_MODULE_BASE, size) == stored
+
     def realistic_boot(self, sectors_per_cluster, next_free, usb_ms, gap_ms):
         from player_emulator.real_volume import real_volume
         volume = real_volume(sectors_per_cluster=sectors_per_cluster, next_free=next_free)

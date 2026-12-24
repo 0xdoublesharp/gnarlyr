@@ -77,7 +77,7 @@ static inline bool wheel_tap(Key key, uint32_t *now_ms)
         return true;
     }
     if (key > KEY_VOLUME_DOWN || !fake_hal_display_on() ||
-        app_top_screen() == &app.screens.now_playing.screen) {
+        app_top_screen() == &app_screens.now_playing.screen) {
         return false;
     }
     int8_t direction = key == KEY_VOLUME_UP ? 1 : -1;

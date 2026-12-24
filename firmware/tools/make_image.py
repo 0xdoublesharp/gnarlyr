@@ -38,12 +38,15 @@ EFFECTS_MODULE_NUMBER = 12
 EFFECTS_MODULE_BASE = 0x03092000
 EFFECTS_MODULE_CAPACITY = 0x2000
 AUDIO_MODULE_NUMBER = 5
-AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18, 19, 20, 22, 23, 24)
+AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18, 19, 20, 22, 23)
 AUDIO_MODULE_BASE = 0x03048000
 AUDIO_MODULE_CAPACITY = 0x2000
 EXTENSION_MODULE_NUMBER = 8
 EXTENSION_MODULE_BASE = 0x0304A000
 EXTENSION_MODULE_CAPACITY = 0x2000
+EXTENSION2_MODULE_NUMBER = 27
+EXTENSION2_MODULE_BASE = 0x03076800
+EXTENSION2_MODULE_CAPACITY = 0x3800
 BLUETOOTH_MODULE_NUMBER = 21
 BLUETOOTH_MODULE_BASE = 0x03046800
 BLUETOOTH_MODULE_CAPACITY = 0x1800
@@ -326,6 +329,8 @@ def module_window(number):
         return EFFECTS_MODULE_BASE, EFFECTS_MODULE_CAPACITY
     if number == EXTENSION_MODULE_NUMBER:
         return EXTENSION_MODULE_BASE, EXTENSION_MODULE_CAPACITY
+    if number == EXTENSION2_MODULE_NUMBER:
+        return EXTENSION2_MODULE_BASE, EXTENSION2_MODULE_CAPACITY
     if number == BLUETOOTH_MODULE_NUMBER:
         return BLUETOOTH_MODULE_BASE, BLUETOOTH_MODULE_CAPACITY
     return MODULE_BASE, MODULE_CAPACITY
@@ -578,11 +583,11 @@ def overlay_from_elf(elf, zeroed=False, base=OVERLAY_BASE, capacity=OVERLAY_CAPA
 
 
 def module_from_elf(elf, number=0):
-    stateless = number in (*AUDIO_MODULE_NUMBERS, EXTENSION_MODULE_NUMBER)
+    stateless = number in (*AUDIO_MODULE_NUMBERS, EXTENSION_MODULE_NUMBER, EXTENSION2_MODULE_NUMBER)
     bss = elf_sections(elf).get(".bss") if stateless else None
     if bss is not None and bss.size:
         raise ImageError("the extension module must keep all state in the main program"
-                         if number == EXTENSION_MODULE_NUMBER else
+                         if number in (EXTENSION_MODULE_NUMBER, EXTENSION2_MODULE_NUMBER) else
                          "the audio module must keep all state in its caller")
     base, capacity = module_window(number)
     return overlay_from_elf(elf, zeroed=True, base=base, capacity=capacity)

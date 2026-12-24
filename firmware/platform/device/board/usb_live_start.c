@@ -6,9 +6,9 @@
 #include "device/core1_control.h"
 #include "device/image_crc.h"
 #include "emmc.h"
+#include "extension2_entry.h"
 #include "hal/clock.h"
 #include "hal/system.h"
-#include "ledger_module.h"
 #include "registers.h"
 #include "settings/settings.h"
 

@@ -654,9 +654,56 @@ static void playlists_and_folders_index_directly_when_nothing_is_hidden(void)
     library->source = counter.source;
 }
 
+typedef struct GenreReadSpy {
+    ByteSource source;
+    const Library *library;
+    uint32_t album_reads;
+    uint32_t forbidden_album_reads;
+    uint16_t forbidden_album;
+} GenreReadSpy;
+
+static bool spy_genre_read(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    GenreReadSpy *spy = context;
+    LibrarySectionInfo albums = spy->library->sections[LIBRARY_ALBUMS];
+    if (offset >= albums.offset && offset < albums.offset + albums.count * albums.record_size) {
+        spy->album_reads++;
+        uint32_t index = (offset - albums.offset) / albums.record_size;
+        spy->forbidden_album_reads += index == spy->forbidden_album ? 1u : 0u;
+    }
+    return spy->source.read(spy->source.context, offset, bytes, length);
+}
+
+static void genre_artist_browse_prunes_unrelated_albums_and_handles_hidden_tracks(void)
+{
+    Library *library = open_fixture();
+    BrowseQuery genres = browse_root_query(BROWSE_GENRES);
+    genres.group = LIBRARY_ARTISTS;
+    BrowseQuery metal = child_of(genres, item_at(library, genres, METAL));
+    GenreReadSpy spy = {
+        .source = library->source, .library = library, .forbidden_album = HOMOGENIC};
+    library->source = (ByteSource){spy_genre_read, &spy};
+    CHECK_EQUAL(1u, browse_count(library, metal));
+    CHECK_EQUAL(0u, spy.forbidden_album_reads);
+    CHECK(spy.album_reads > 0);
+    library->source = spy.source;
+
+    static LibraryHidden hidden;
+    hide(library, &hidden, ARMY_OF_ME, HOMOGENIC_FOLDER);
+    BrowseQuery pop = child_of(genres, item_at(library, genres, 2));
+    CHECK_EQUAL(1u, browse_count(library, pop));
+    CHECK(label_is(library, pop, item_at(library, pop, 0), "The Beatles"));
+    library->hidden = NULL;
+
+    BrowseGenreScan scan = {0};
+    BrowseItem item;
+    CHECK(!browse_genre_next(library, browse_root_query(BROWSE_ARTISTS), &scan, &item));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(genre_artist_browse_prunes_unrelated_albums_and_handles_hidden_tracks),
         TEST_CASE(a_hidden_track_leaves_songs_folders_playlists_and_trees),
         TEST_CASE(playlists_and_folders_index_directly_when_nothing_is_hidden),
         TEST_CASE(the_internal_storage_folder_is_named_for_people_and_listed_first),

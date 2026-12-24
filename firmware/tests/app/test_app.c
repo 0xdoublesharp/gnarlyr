@@ -927,13 +927,13 @@ static void a_scrolling_title_leaves_the_active_pace_after_a_request(void)
     for (int count = 0; count < 30; count++) {
         wait_ms(100);
     }
-    app.render_urgent = true;
+    app_render_state.render_urgent = true;
     wait_ms(FRAME_PACER_ACTIVE_MS);
-    CHECK_EQUAL(FRAME_PACER_FAST_FRAMES, app.pacer.fast_frames);
+    CHECK_EQUAL(FRAME_PACER_FAST_FRAMES, app_render_state.pacer.fast_frames);
     for (int pass = 0; pass < 250; pass++) {
         wait_ms(4);
     }
-    CHECK_EQUAL(0, app.pacer.fast_frames);
+    CHECK_EQUAL(0, app_render_state.pacer.fast_frames);
     CHECK(first_written_row_after(MARQUEE_STEP_MS) > expected_theme()->metrics.header_height);
 }
 
@@ -3932,7 +3932,7 @@ static void home_puts_the_album_art_above_the_menu_in_portrait(void)
         theme.metrics.screen_height - (BOARD_OPEN_REEL ? 5 : 6) * theme.metrics.row_height;
     int cover_middle = theme.metrics.header_height + 8 + COVER_FULL_SIZE / 2;
     CHECK_EQUAL(RED_COVER, fake_hal_pixel(HAL_DISPLAY_SHORT_SIDE / 2, cover_middle));
-    CHECK(cover_tint_shown(app_theme(), &app.covers));
+    CHECK(cover_tint_shown(app_theme(), &app_covers));
     CHECK_EQUAL(cover_tint.colors.divider, fake_hal_pixel(2, list_top - 1));
 }
 
@@ -4931,7 +4931,7 @@ static void track_actions_on_now_playing_skip_to_the_next_song_and_back(void)
     for (int skip = 0; skip < 2; skip++) {
         hold(KEY_PLAY);
         CHECK(!title_is("Now Playing"));
-        const MenuItem *items = app.screens.browse.song_actions.menu.config.items;
+        const MenuItem *items = app_screens.browse.song_actions.menu.config.items;
         int row = skip + SONG_ACTION_WHEEL_ROWS;
         CHECK(strcmp(rows[skip], items[row].label) == 0);
         wait_ms(3000);
@@ -4948,12 +4948,12 @@ static void track_actions_on_now_playing_skip_to_the_next_song_and_back(void)
 
 static int track_action_count(void)
 {
-    return app.screens.browse.song_actions.menu.config.item_count;
+    return app_screens.browse.song_actions.menu.config.item_count;
 }
 
 static bool track_actions_offer_the_folder(void)
 {
-    const SongActions *actions = &app.screens.browse.song_actions;
+    const SongActions *actions = &app_screens.browse.song_actions;
     for (int row = 0; row < track_action_count(); row++) {
         if (strcmp("Show in folder", actions->items[row].label) == 0) {
             CHECK_EQUAL(SONG_ACTION_FOLDER + SONG_ACTION_WHEEL_ROWS, row);
@@ -5059,7 +5059,7 @@ static void show_in_folder_starts_over_when_no_deeper_list_is_free(void)
 {
     play_on_now_playing();
     app.stack.screens[3] =
-        browse_pool_open(&app.screens.browse, BROWSE_DEPTH - 2, browse_root_query(BROWSE_ALBUMS));
+        browse_pool_open(&app_screens.browse, BROWSE_DEPTH - 2, browse_root_query(BROWSE_ALBUMS));
     show_in_folder();
     CHECK(title_is("Back In Black"));
     CHECK(playing_song_selected());
@@ -5096,7 +5096,7 @@ static void show_in_folder_scrolls_a_long_folder_to_the_song(void)
     memset(record + 6, 0, 10);
     record[12] = (uint8_t)(row + 1);
     start_app_with_database(crowded.bytes, crowded.size);
-    CHECK(player_play_from(&app.player, (PlayerListStart){.source = {.kind = BROWSE_SINGLE_TRACK,
+    CHECK(player_play_from(&app_player, (PlayerListStart){.source = {.kind = BROWSE_SINGLE_TRACK,
                                                                      .subject = FIXTURE_TRACKS - 1,
                                                                      .artist = LIBRARY_NONE}}));
     wait_ms(10);
@@ -6020,6 +6020,28 @@ static void a_new_screen_slides_in_from_the_right(void)
     CHECK_EQUAL(thumb_ink(), scrollbar_probe());
 }
 
+static void a_navigation_key_cancels_an_active_slide_immediately(void)
+{
+    start_app();
+    step();
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    CHECK(app_slide_running());
+    CHECK(scrollbar_probe() != thumb_ink());
+    wait_ms(40);
+    CHECK(app_slide_running());
+#if BOARD_INPUT_HAS_WHEEL
+    fake_hal_queue_wheel(1, 20, now_ms);
+    wait_ms(20);
+#else
+    tap(KEY_VOLUME_UP);
+#endif
+    CHECK(!app_slide_running());
+    CHECK(title_is("Music"));
+    CHECK_EQUAL(thumb_ink(), scrollbar_probe());
+    CHECK_EQUAL(1, app_screens.music.list.selected);
+}
+
 static void going_back_slides_the_screen_out_to_the_right(void)
 {
     start_app();
@@ -6504,6 +6526,20 @@ static void turning_off_while_playing_silences_the_music_before_cutting_power(vo
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state_at_power_off());
 }
 
+static void turning_off_while_paused_releases_audio_before_the_goodbye_ends(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    tap(KEY_PLAY);
+    int releases = fake_hal_audio_release_count();
+    hold_power();
+    CHECK_EQUAL(releases + 1, fake_hal_audio_release_count());
+    CHECK_EQUAL(0, fake_hal_power_off_count());
+    wait_ms(GOODBYE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+    CHECK_EQUAL(releases + 1, fake_hal_audio_release_count());
+}
+
 static void the_sleep_timer_silences_the_music_before_cutting_power(void)
 {
     start_app_with_library();
@@ -6629,6 +6665,37 @@ static void the_splash_ignores_keys_until_it_ends(void)
     wait_ms(WIRE_BOOT_OPEN_MS);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
+}
+
+static void a_key_press_dismisses_the_boot_splash_without_activating_home(void)
+{
+    start_app();
+    app_show_splash();
+    step();
+    CHECK(app_fade_running());
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(20);
+    CHECK(!app_fade_running());
+    CHECK(title_is("Home"));
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(20);
+    CHECK(title_is("Home"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+}
+
+static void releasing_a_held_key_does_not_dismiss_the_boot_splash(void)
+{
+    start_app();
+    fake_hal_queue_transition(KEY_POWER, true, now_ms);
+    wait_ms(20);
+    app_show_splash();
+    step();
+    CHECK(app_fade_running());
+    fake_hal_queue_transition(KEY_POWER, false, now_ms);
+    wait_ms(20);
+    CHECK(app_fade_running());
+    CHECK(title_is("Home"));
 }
 
 static void the_start_animation_keeps_the_screen_clock(void)
@@ -9391,7 +9458,7 @@ static void holding_play_in_cover_flow_toggles_a_favorite(void)
 
 static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
 {
-    DiscoveryScreen *discovery = &app.screens.modules.library.discovery;
+    DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
 
     start_app_with_library();
     open_music_entry(MUSIC_ALBUMS);
@@ -9401,7 +9468,7 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     tap(KEY_BACK);
     CHECK(title_is("Albums"));
     CHECK(!app_player_status().has_track);
-    CHECK(!favorites_store_contains_album(&app.favorites, 0));
+    CHECK(!favorites_store_contains_album(&app_favorites, 0));
     hold(KEY_PLAY);
     move_down(2);
     tap(KEY_PLAY);
@@ -9423,7 +9490,7 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     tap(KEY_BACK);
     CHECK(title_is("Cover Flow"));
     CHECK(!app_player_status().has_track);
-    CHECK_EQUAL(0, app.favorites.favorites.count);
+    CHECK_EQUAL(0, app_favorites.favorites.count);
     hold(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(title_is("Now Playing"));
@@ -9678,27 +9745,27 @@ static void animating_a_working_notice_updates_its_figure_and_clears_when_ended(
 {
     start_app();
     step();
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, now_ms);
-    wire_motion_progress(&app.motion, 0, 100);
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_ICOSAHEDRON, now_ms);
+    wire_motion_progress(&app_notice.motion, 0, 100);
     app_show_notice(i18n_text(STR_UPDATE_INSTALLING), "0%");
-    CHECK(wire_motion_shown(&app.motion, &app.notice));
-    CHECK(!rect_is_empty(app.motion.area));
-    CHECK(rect_is_empty(app.frame_diff.masked));
+    CHECK(wire_motion_shown(&app_notice.motion, &app_notice.notice));
+    CHECK(!rect_is_empty(app_notice.motion.area));
+    CHECK(rect_is_empty(app_render_state.frame_diff.masked));
     int presents = fake_hal_present_count();
     now_ms += WIRE_MOTION_DELAY_MS + WIRE_MOTION_FRAME_MS;
     fake_hal_set_milliseconds(now_ms);
-    wire_motion_progress(&app.motion, 50, 100);
+    wire_motion_progress(&app_notice.motion, 50, 100);
     app_animate_notice();
     CHECK_EQUAL(presents + 1, fake_hal_present_count());
-    CHECK(rect_is_empty(app.frame_diff.masked));
-    wire_motion_progress(&app.motion, 100, 100);
+    CHECK(rect_is_empty(app_render_state.frame_diff.masked));
+    wire_motion_progress(&app_notice.motion, 100, 100);
     app_show_notice(i18n_text(STR_UPDATE_INSTALLED), i18n_text(STR_UPDATE_UNPLUG));
-    CHECK_EQUAL(100, app.motion.percent);
-    wire_motion_end(&app.motion, &app.notice);
+    CHECK_EQUAL(100, app_notice.motion.percent);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     int before_clear = fake_hal_present_count();
     app_show_notice(i18n_text(STR_UPDATE_FAILED), i18n_text(STR_UPDATE_FAILED_HINT));
     CHECK_EQUAL(before_clear + 1, fake_hal_present_count());
-    CHECK(!wire_motion_shown(&app.motion, &app.notice));
+    CHECK(!wire_motion_shown(&app_notice.motion, &app_notice.notice));
 }
 
 static void waking_keeps_the_screen_on_for_a_full_timeout(void)
@@ -12597,17 +12664,17 @@ static void a_side_hold_on_the_charge_screen_never_skips(void)
 {
     start_app_with_library();
     play_first_album_track();
-    app.settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
-    app.settings.settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_DEFAULT;
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_DEFAULT;
     uint16_t track = app_player_status().track;
-    app.charging = true;
+    app_power_state.charging = true;
     app_use_screen_key_behaviors();
-    CHECK_EQUAL(0, app.keys.config.long_press_ms[KEY_VOLUME_UP]);
-    CHECK_EQUAL(0, app.keys.config.long_press_ms[KEY_VOLUME_DOWN]);
+    CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP]);
+    CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_DOWN]);
     CHECK_EQUAL(track, app_player_status().track);
-    app.charging = false;
+    app_power_state.charging = false;
     app_use_screen_key_behaviors();
-    CHECK(app.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
+    CHECK(app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
 }
 
 static void a_power_tap_after_a_power_chord_in_the_same_pass_still_taps(void)
@@ -12800,7 +12867,7 @@ static bool spin_plays_row(SongSpin spin)
         restart_app();
         open_music_entry(MUSIC_ALL_SONGS);
         if (run == 0) {
-            app.wheel_turn = (WheelTurn){.direction = 1, .run = WHEEL_RAMP_START};
+            app_input_state.wheel_turn = (WheelTurn){.direction = 1, .run = WHEEL_RAMP_START};
             spin_wheel(SPIN_CLICKS, spin.dt_ms);
         } else {
             move_down(spin.rows);
@@ -13254,6 +13321,7 @@ int main(void)
         TEST_CASE(cover_flow_stacks_the_albums_in_portrait),
         TEST_CASE(portrait_cover_flow_runs_left_to_right_when_chosen),
         TEST_CASE(a_new_screen_slides_in_from_the_right),
+        TEST_CASE(a_navigation_key_cancels_an_active_slide_immediately),
         TEST_CASE(going_back_slides_the_screen_out_to_the_right),
         TEST_CASE(a_slide_draws_at_the_full_clock_and_the_screen_clock_returns_after),
         TEST_CASE(the_full_clock_stays_for_the_active_frames_after_a_movement),
@@ -13279,6 +13347,7 @@ int main(void)
         TEST_CASE(returning_from_storage_keeps_the_paused_position_without_a_cold_rewind),
         TEST_CASE(powering_on_still_applies_the_configured_cold_rewind),
         TEST_CASE(turning_off_while_playing_silences_the_music_before_cutting_power),
+        TEST_CASE(turning_off_while_paused_releases_audio_before_the_goodbye_ends),
         TEST_CASE(the_sleep_timer_silences_the_music_before_cutting_power),
         TEST_CASE(end_of_track_sleep_does_not_start_the_queued_song),
         TEST_CASE(end_of_track_sleep_chosen_while_idle_waits_for_a_track_to_end),
@@ -13288,6 +13357,8 @@ int main(void)
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
+        TEST_CASE(a_key_press_dismisses_the_boot_splash_without_activating_home),
+        TEST_CASE(releasing_a_held_key_does_not_dismiss_the_boot_splash),
         TEST_CASE(the_start_animation_keeps_the_screen_clock),
         TEST_CASE(the_splash_draws_over_the_home_screen),
         TEST_CASE(the_start_flies_in_a_wireframe_and_hands_over_to_home_sooner),

@@ -175,7 +175,7 @@ static void show_backup(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
-    wire_motion_progress(&app.motion, percent, PERCENT);
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
     app_show_progress(i18n_text(STR_UPDATE_BACKUP), text);
     board_display_service();
 }
@@ -189,7 +189,7 @@ static void report_backup(void *context, uint32_t done, uint32_t total)
         show_backup(percent);
         return;
     }
-    wire_motion_progress(&app.motion, percent, PERCENT);
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
     app_animate_notice();
 }
 
@@ -230,7 +230,8 @@ static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
 {
     uint32_t shown = 0;
     board_extension_start();
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_ICOSAHEDRON,
+                    hal_clock_milliseconds());
     show_backup(shown);
     bool promoted = record_write(disk->volume, (UpdateTrial){UPDATE_TRIAL_PROMOTING, 0});
     if (promoted) {
@@ -239,7 +240,7 @@ static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
                                      (UpdateProgress){report_backup, &shown}) &&
                    end_trial(disk->volume, shared);
     }
-    wire_motion_end(&app.motion, &app.notice);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     return promoted;
 }
 

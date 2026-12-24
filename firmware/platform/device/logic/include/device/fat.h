@@ -102,7 +102,48 @@ typedef struct FatVolume {
     bool parent_named;
     uint32_t allocation_hint;
     char parent_path[FAT_PARENT_CAPACITY];
+#ifndef ECHO_DEVICE_OVERLAYS
+    /* Host-only re-entrancy guard (ECHO_DEVICE_OVERLAYS is defined on all ARM device builds). */
+    bool cache_busy;
+#endif
 } FatVolume;
+
+/* Explicit scratch ownership guard for FatVolume.cache (sector zeroing, exFAT bitmap updates).
+ * Traps on host/sanitizer/fuzzer builds if any code touches volume->cache while it is borrowed as
+ * scratch; compiles to zero extra RAM/code on ARM device builds. */
+static inline void fat_cache_assert_idle(const FatVolume *volume)
+{
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (volume->cache_busy) {
+        __builtin_trap();
+    }
+#else
+    (void)volume;
+#endif
+}
+
+static inline void fat_cache_begin_scratch(FatVolume *volume)
+{
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (volume->cache_busy) {
+        __builtin_trap();
+    }
+    volume->cache_busy = true;
+#endif
+    volume->cache_count = 0;
+}
+
+static inline void fat_cache_end_scratch(FatVolume *volume)
+{
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (!volume->cache_busy) {
+        __builtin_trap();
+    }
+    volume->cache_busy = false;
+#else
+    (void)volume;
+#endif
+}
 
 typedef struct FatDirCursor {
     FatFile directory;

@@ -8,8 +8,8 @@ enum {
     CENTER_DOUBLE_MS = 250
 };
 
-bool wheel_control_event(AppState *state, HalWheelEvent wheel, KeyEvent *event);
-bool wheel_control_before(AppState *state, KeyEvent *event, uint32_t now_ms);
-bool wheel_control_after(AppState *state, KeyEvent event);
-void wheel_control_header(AppState *state, StatusBarState *bar);
+bool wheel_control_event(HalWheelEvent wheel, KeyEvent *event);
+bool wheel_control_before(KeyEvent *event, uint32_t now_ms);
+bool wheel_control_after(KeyEvent event);
+void wheel_control_header(StatusBarState *bar);
 #endif

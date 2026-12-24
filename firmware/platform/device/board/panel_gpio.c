@@ -1,4 +1,5 @@
 #include <stddef.h>
+#include <stdint.h>
 
 #include "board.h"
 #include "core/deadline.h"
@@ -33,6 +34,20 @@ static uint32_t bus_base(void)
     return (register_read(GPIO0_BASE + GPIO_DATA) & ~(uint32_t)PANEL_PINS) | PANEL_RD;
 }
 
+typedef struct PixelBusWords {
+    uint32_t base;
+    uint32_t pixel;
+    uint32_t pair;
+    uint32_t hi;
+    uint32_t hi_wr;
+    uint32_t lo;
+    uint32_t lo_wr;
+} PixelBusWords;
+
+/*
+ * Keep the duplicate WR-low write so the 8080 strobe pulse satisfies hold timing
+ * on both MINI panel controllers; never collapse it to a single store.
+ */
 static void strobe(volatile uint32_t *port, uint32_t word)
 {
     *port = word;
@@ -58,15 +73,84 @@ static void bus_data(void *context, uint8_t value)
     send_byte(value, true);
 }
 
-static void bus_pixels(void *context, const uint16_t *pixels, uint32_t count)
+static inline __attribute__((always_inline, optimize("O2"))) void
+pixel_words_set(PixelBusWords *words, uint32_t pixel)
+{
+    uint32_t hi = words->base | ((pixel >> 8) << PANEL_FIRST_BUS_PIN);
+    uint32_t lo = words->base | ((pixel & 0xFFu) << PANEL_FIRST_BUS_PIN);
+    words->pixel = pixel;
+    words->pair = pixel | (pixel << 16);
+    words->hi = hi;
+    words->hi_wr = hi | PANEL_WR;
+    words->lo = lo;
+    words->lo_wr = lo | PANEL_WR;
+}
+
+/*
+ * Always alternate the cached high and low RGB565 bus words with the full
+ * dual-write WR-low strobe on every pixel: skipping byte switches on repeated
+ * colors corrupts any pixel where hi != lo, and both bytes must latch on WR.
+ */
+static inline __attribute__((always_inline, optimize("O2"))) void
+pixel_words_emit(volatile uint32_t *port, const PixelBusWords *words)
+{
+    *port = words->hi;
+    *port = words->hi;
+    *port = words->hi_wr;
+    *port = words->lo;
+    *port = words->lo;
+    *port = words->lo_wr;
+}
+
+static inline __attribute__((always_inline, optimize("O2"))) void
+pixel_words_send(volatile uint32_t *port, PixelBusWords *words, uint32_t pixel)
+{
+    if (pixel != words->pixel) {
+        pixel_words_set(words, pixel);
+    }
+    pixel_words_emit(port, words);
+}
+
+static inline __attribute__((always_inline, optimize("O2"))) void
+send_pixel_pairs(volatile uint32_t *port, PixelBusWords *words, const uint16_t *pixels,
+                 uint32_t pair_count)
+{
+    for (uint32_t index = 0; index < pair_count; ++index, pixels += 2) {
+        uint32_t pair;
+        __builtin_memcpy(&pair, pixels, sizeof pair);
+        if (pair == words->pair) {
+            pixel_words_emit(port, words);
+            pixel_words_emit(port, words);
+        } else {
+            pixel_words_send(port, words, pair & 0xFFFFu);
+            pixel_words_send(port, words, pair >> 16);
+        }
+    }
+}
+
+__attribute__((optimize("O2"))) static void bus_pixels(void *context, const uint16_t *pixels,
+                                                       uint32_t count)
 {
     (void)context;
+    if (count == 0) {
+        return;
+    }
     volatile uint32_t *port = register_at(GPIO0_BASE + GPIO_DATA);
-    uint32_t value = bus_base() | PANEL_DC;
+    PixelBusWords words = {.base = bus_base() | PANEL_DC};
+    pixel_words_set(&words, pixels[0]);
+    if (((uintptr_t)pixels & 3u) != 0) {
+        pixel_words_emit(port, &words);
+        pixels++;
+        count--;
+    }
+    if (((uintptr_t)pixels & 3u) == 0 && count >= 2) {
+        uint32_t pair_count = count >> 1;
+        send_pixel_pairs(port, &words, pixels, pair_count);
+        pixels += pair_count << 1;
+        count &= 1u;
+    }
     for (uint32_t index = 0; index < count; ++index) {
-        uint32_t pixel = pixels[index];
-        strobe(port, value | (pixel >> 8) << PANEL_FIRST_BUS_PIN);
-        strobe(port, value | (pixel & 0xFFu) << PANEL_FIRST_BUS_PIN);
+        pixel_words_send(port, &words, pixels[index]);
     }
 }
 

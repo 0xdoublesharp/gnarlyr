@@ -2,8 +2,12 @@ import subprocess
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "firmware/tools"))
+_FIRMWARE_TOOLS = str(Path(__file__).resolve().parents[1] / "firmware/tools")
+if _FIRMWARE_TOOLS not in sys.path:
+    sys.path.insert(0, _FIRMWARE_TOOLS)
 import size_report
+
+TIGHT_BUDGET_PRESETS = size_report.TIGHT_BUDGET_PRESETS
 
 
 def generators(source, python, check=False):
@@ -39,7 +43,7 @@ def size_rows(build, preset):
 
 def print_sizes(source, presets=size_report.BUDGET_PRESETS):
     rows = [row for preset in presets
-            for row in size_rows(source / "build" / preset, preset.rsplit("-", 1)[-1])]
+            for row in size_rows(source / "build" / preset, preset)]
     print("\n".join(size_report.budget_table(rows)))
     if any(not row.ok for row in rows):
         raise ValueError("Firmware size floor or slot limit violated")

@@ -180,7 +180,7 @@ bool trial_record_copy(const TrialDisk *disk, uint32_t from, uint32_t to, uint32
         for (size_t index = 0; index < TEST_CASE_COUNT(STEPS); index++) {
             progress.report(progress.context, STEPS[index], 100);
             if (card.seen_percent_count < TEST_CASE_COUNT(card.seen_percents)) {
-                card.seen_percents[card.seen_percent_count++] = app.motion.percent;
+                card.seen_percents[card.seen_percent_count++] = app_notice.motion.percent;
             }
         }
     }
@@ -326,7 +326,8 @@ void app_show_notice(const char *title, const char *message)
     (void)title;
     (void)message;
     card.notices++;
-    card.motion_on_last_notice = app.motion.running && app.motion.owner == &app.notice;
+    card.motion_on_last_notice =
+        app_notice.motion.running && app_notice.motion.owner == &app_notice.notice;
 }
 
 void app_animate_notice(void)
@@ -343,7 +344,7 @@ void board_display_service(void)
 {
 }
 
-AppState app;
+AppNoticeState app_notice;
 
 void app_render_area(Rect area, FrameDrawer drawer)
 {
@@ -632,14 +633,14 @@ static void promotion_can_resume_after_its_final_record_write_fails(void)
 static void promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure(void)
 {
     start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, NO_FAULT);
-    app.motion = (WireMotion){0};
+    app_notice.motion = (WireMotion){0};
     card.report_progress = true;
     shared.trial.running = true;
     shared.last_session.end = HAL_USB_END_EJECTED;
     shared.last_session.internal_write_ok = true;
     TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
     CHECK_EQUAL(1, card.extension_starts);
-    CHECK_EQUAL(WIRE_SHAPE_ICOSAHEDRON, app.motion.shape);
+    CHECK_EQUAL(WIRE_SHAPE_ICOSAHEDRON, app_notice.motion.shape);
     CHECK_EQUAL(5, card.seen_percent_count);
     CHECK_EQUAL(0, card.seen_percents[0]);
     CHECK_EQUAL(2, card.seen_percents[1]);
@@ -647,15 +648,15 @@ static void promotion_animates_the_icosahedron_and_ends_it_on_completion_and_fai
     CHECK_EQUAL(50, card.seen_percents[3]);
     CHECK_EQUAL(100, card.seen_percents[4]);
     CHECK_EQUAL(2, card.animations);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
 
     start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, COPY_SLOT);
-    app.motion = (WireMotion){0};
+    app_notice.motion = (WireMotion){0};
     shared.trial.running = true;
     shared.last_session.end = HAL_USB_END_EJECTED;
     shared.last_session.internal_write_ok = true;
     TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
     CHECK(!card.motion_on_last_notice);
 }
 

@@ -46,7 +46,7 @@ void hal_system_set_usb_mode(HalUsbMode mode)
     usb_mode = mode;
 }
 
-CORE_SEAM void hal_system_set_usb_answer(HalUsbAnswer answer)
+PROOF_SEAM void hal_system_set_usb_answer(HalUsbAnswer answer)
 {
     usb_answer = (UsbPlugAnswer)answer;
 }
@@ -430,7 +430,8 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     app_draw_start();
     board_display_service();
     board_extension_start();
-    if (hal_system_extension_code() == NULL) {
+    board_extension2_start();
+    if (hal_system_extension_code() == NULL || hal_system_extension2_code() == NULL) {
         board_trial_fail();
     }
     board_wall_time_start();

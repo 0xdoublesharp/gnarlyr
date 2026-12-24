@@ -70,6 +70,7 @@ typedef struct DiscoveryWork {
     HalFile file;
     uint32_t stamp;
     bool file_open;
+    bool hold_file;
     bool restoring;
     bool pending_search;
     bool tag_change;
@@ -99,17 +100,47 @@ static void copy_text(char *to, size_t capacity, const char *text)
     string_builder_append(&builder, text);
 }
 
+static void close_work_file(void)
+{
+    if (work.file_open) {
+        hal_file_close(&work.file);
+        work.file_open = false;
+    }
+    work.hold_file = false;
+}
+
+static bool ensure_work_file(void)
+{
+    if (work.file_open) {
+        return true;
+    }
+    if (!work.hold_file) {
+        return false;
+    }
+    work.file_open = hal_file_open(&work.file, WORK_PATH);
+    return work.file_open;
+}
+
 static bool file_read(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
     (void)context;
-    if (work.file_open) {
-        return hal_file_read(work.file, offset, bytes, length);
+    if (ensure_work_file()) {
+        if (offset <= work.file.size && length <= work.file.size - offset &&
+            hal_file_read(work.file, offset, bytes, length)) {
+            return true;
+        }
+        close_work_file();
+        return false;
+    }
+    if (work.hold_file) {
+        return false;
     }
     HalFile file;
     if (!hal_file_open(&file, WORK_PATH)) {
         return false;
     }
-    bool ok = hal_file_read(file, offset, bytes, length);
+    bool ok = offset <= file.size && length <= file.size - offset &&
+              hal_file_read(file, offset, bytes, length);
     hal_file_close(&file);
     return ok;
 }
@@ -117,6 +148,14 @@ static bool file_read(void *context, uint32_t offset, void *bytes, uint32_t leng
 static bool file_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
     (void)context;
+    if (ensure_work_file()) {
+        if (offset <= work.file.size && length <= work.file.size - offset &&
+            hal_file_write_open(work.file, offset, bytes, length)) {
+            return true;
+        }
+        close_work_file();
+        return false;
+    }
     return hal_file_write_at(WORK_PATH, offset, bytes, length);
 }
 
@@ -144,6 +183,7 @@ static void ensure_work(DiscoveryScreen *screen)
     if (work.owner == screen) {
         return;
     }
+    close_work_file();
     work = (DiscoveryWork){.owner = screen, .first = -1, .cached_mode = -1};
     work.tag_store = screen->config.tags;
     if (work.tag_store == NULL) {
@@ -1194,13 +1234,10 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     } else if (navigation.intent == NAVIGATION_NEXT || navigation.intent == NAVIGATION_PREVIOUS) {
         int direction = navigation.intent == NAVIGATION_NEXT ? 1 : -1;
         if (navigation.repeated) {
-            work.file_open =
-                screen->mode == DISCOVERY_RESULTS && hal_file_open(&work.file, WORK_PATH);
+            work.hold_file =
+                screen->mode == DISCOVERY_RESULTS && screen->config.scratch.read == NULL;
             list_view_keep_scrolling(&screen->list, direction, now_ms);
-            if (work.file_open) {
-                hal_file_close(&work.file);
-                work.file_open = false;
-            }
+            close_work_file();
         } else {
             list_view_start_scroll(&screen->list, direction, !event.wheel, now_ms);
         }
@@ -1275,6 +1312,7 @@ static void update_tags(DiscoveryScreen *screen)
 
 static bool step_view(DiscoveryScreen *screen)
 {
+    work.hold_file = screen->config.scratch.read == NULL;
     uint32_t started = hal_clock_microseconds();
     for (unsigned step = 0; step < WORK_STEPS; step++) {
         if (work.view.state != LIBRARY_VIEW_SCANNING && work.view.state != LIBRARY_VIEW_SORTING) {
@@ -1286,6 +1324,7 @@ static bool step_view(DiscoveryScreen *screen)
             break;
         }
     }
+    close_work_file();
     if (work.view.state != LIBRARY_VIEW_READY) {
         return false;
     }
@@ -1530,6 +1569,7 @@ Screen *discovery_screen_init(DiscoveryScreen *screen, DiscoveryScreenConfig con
                                 .group_album = LIBRARY_NONE};
     screen->query = library_view_defaults();
     if (work.owner == screen) {
+        close_work_file();
         work.owner = NULL;
     }
     screen->model = (ListModel){.context = screen,
@@ -1686,6 +1726,7 @@ void discovery_screen_playback_done(DiscoveryScreen *screen, bool success)
 void discovery_screen_cancel(DiscoveryScreen *screen)
 {
     if (work.owner == screen) {
+        close_work_file();
         if (busy_view() && !work.restoring) {
             library_view_cancel(&work.view);
         }

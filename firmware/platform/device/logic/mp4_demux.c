@@ -84,6 +84,8 @@ enum {
     ALAC_COOKIE = 24,
     ALAC_COOKIE_RATE_AT = 20,
     STTS_SCAN_LIMIT = 64,
+    STSC_ENTRY_BYTES = 12,
+    STSC_BATCH = 16,
     GAPLESS_TEXT_BYTES = 96,
     GAPLESS_NAME_BYTES = 8,
     MAX_DEPTH = 2
@@ -1107,17 +1109,51 @@ static bool chunk_offset(FlacInput input, const Mp4Track *track, uint32_t chunk,
            read_word(input, at + 4, offset);
 }
 
-static bool read_run(FlacInput input, const Mp4Track *track, uint32_t run, uint32_t *first,
-                     uint32_t *samples)
+typedef struct Mp4Run {
+    uint32_t first;
+    uint32_t samples;
+} Mp4Run;
+
+typedef struct RunBatch {
+    FlacInput input;
+    const Mp4Track *track;
+    uint32_t start;
+    uint32_t count;
+    uint8_t bytes[STSC_BATCH * STSC_ENTRY_BYTES];
+} RunBatch;
+
+static bool parse_run(const uint8_t *bytes, Mp4Run *out)
 {
-    if (run > (UINT32_MAX - track->runs_at) / 12) {
+    out->first = bytes_be32(bytes);
+    out->samples = bytes_be32(bytes + 4);
+    return bytes_be32(bytes + 8) == 1;
+}
+
+static bool read_run(FlacInput input, const Mp4Track *track, uint32_t run, Mp4Run *out)
+{
+    uint8_t bytes[STSC_ENTRY_BYTES];
+    if (run > (UINT32_MAX - track->runs_at) / STSC_ENTRY_BYTES ||
+        !read_bytes(input, track->runs_at + STSC_ENTRY_BYTES * run, bytes, sizeof bytes)) {
         return false;
     }
-    uint32_t at = track->runs_at + 12 * run;
-    uint32_t description;
-    return at <= UINT32_MAX - 8 && read_word(input, at, first) &&
-           read_word(input, at + 4, samples) && read_word(input, at + 8, &description) &&
-           description == 1;
+    return parse_run(bytes, out);
+}
+
+/* Batch 12-byte stsc entries on stack to avoid per-entry I/O calls during seeks. */
+static bool batch_run(RunBatch *batch, uint32_t run, Mp4Run *out)
+{
+    if (run - batch->start >= batch->count) {
+        uint32_t left = batch->track->run_count - run;
+        uint32_t count = left < STSC_BATCH ? left : STSC_BATCH;
+        if (run > (UINT32_MAX - batch->track->runs_at) / STSC_ENTRY_BYTES ||
+            !read_bytes(batch->input, batch->track->runs_at + STSC_ENTRY_BYTES * run, batch->bytes,
+                        count * STSC_ENTRY_BYTES)) {
+            return false;
+        }
+        batch->start = run;
+        batch->count = count;
+    }
+    return parse_run(batch->bytes + STSC_ENTRY_BYTES * (run - batch->start), out);
 }
 
 static bool run_end(FlacInput input, const Mp4Track *track, uint32_t run, uint32_t *end)
@@ -1126,8 +1162,12 @@ static bool run_end(FlacInput input, const Mp4Track *track, uint32_t run, uint32
         *end = track->chunk_count + 1;
         return true;
     }
-    uint32_t samples;
-    return read_run(input, track, run + 1, end, &samples);
+    Mp4Run next;
+    if (!read_run(input, track, run + 1, &next)) {
+        return false;
+    }
+    *end = next.first;
+    return true;
 }
 
 static bool size_at(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, uint32_t index,
@@ -1160,27 +1200,35 @@ static bool size_at(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, u
 
 static bool find_run(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track, uint32_t sample)
 {
+    RunBatch batch;
+    batch.input = input;
+    batch.track = track;
+    batch.start = 0;
+    batch.count = 0;
+    Mp4Run current;
+    if (track->run_count == 0 || !batch_run(&batch, 0, &current) || current.first != 1) {
+        return false;
+    }
     uint32_t passed = 0;
     for (uint32_t run = 0; run < track->run_count; run++) {
-        uint32_t first;
-        uint32_t samples;
-        uint32_t end;
-        if (!read_run(input, track, run, &first, &samples) || !run_end(input, track, run, &end) ||
-            (run == 0 && first != 1) || samples == 0 || end <= first) {
+        Mp4Run next = {.first = track->chunk_count + 1};
+        if ((run + 1 < track->run_count && !batch_run(&batch, run + 1, &next)) ||
+            current.samples == 0 || next.first <= current.first) {
             return false;
         }
-        uint64_t span = (uint64_t)(end - first) * samples;
+        uint64_t span = (uint64_t)(next.first - current.first) * current.samples;
         if (sample - passed < span) {
             uint32_t into = sample - passed;
             *cursor = (Mp4Cursor){.sample = sample,
-                                  .chunk = first + into / samples,
-                                  .in_chunk = into % samples,
-                                  .chunk_samples = samples,
+                                  .chunk = current.first + into / current.samples,
+                                  .in_chunk = into % current.samples,
+                                  .chunk_samples = current.samples,
                                   .run = run,
-                                  .run_end = end};
+                                  .run_end = next.first};
             return true;
         }
         passed += (uint32_t)span;
+        current = next;
     }
     return false;
 }
@@ -1247,12 +1295,13 @@ static bool next_chunk(Mp4Cursor *cursor, FlacInput input, const Mp4Track *track
     cursor->chunk++;
     cursor->in_chunk = 0;
     if (cursor->chunk >= cursor->run_end && cursor->run + 1 < track->run_count) {
-        uint32_t first;
+        Mp4Run run;
         cursor->run++;
-        if (!read_run(input, track, cursor->run, &first, &cursor->chunk_samples) ||
-            !run_end(input, track, cursor->run, &cursor->run_end) || cursor->chunk_samples == 0) {
+        if (!read_run(input, track, cursor->run, &run) ||
+            !run_end(input, track, cursor->run, &cursor->run_end) || run.samples == 0) {
             return false;
         }
+        cursor->chunk_samples = run.samples;
     }
     return chunk_offset(input, track, cursor->chunk, &cursor->offset);
 }

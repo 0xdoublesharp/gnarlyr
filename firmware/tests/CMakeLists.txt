@@ -106,9 +106,6 @@ else()
     message(STATUS "fsck_msdos or fsck_exfat not found: created_cards_pass_fsck is skipped")
 endif()
 
-add_test(NAME no_comments
-    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_no_comments.py ${PROJECT_SOURCE_DIR}
-)
 add_test(NAME no_unserviced_delays
     COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/check_no_unserviced_delays.py
         ${PROJECT_SOURCE_DIR}

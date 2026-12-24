@@ -3,12 +3,12 @@
 Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKnanoD Cortex-M3 drivers (`platform/device/`). See [../AGENTS.md](../AGENTS.md) for player safety.
 
 ## High-Trigger Traps (Not Fully Caught by Host Compile Alone)
-- **Zero comments anywhere** (`no_comments` fails on `//`, `/*`, `#` in C, CMake, and Python).
+- **Comments**: Concise comments are allowed when they clarify non-obvious hardware constraints, silicon quirks, recovery invariants, or optimization trade-offs. Avoid noise comments that restate the code.
 - **No raw user-facing text literals**: add keys to `assets/lang/en.txt` and regenerate `src/core/include/core/strings.h` + `src/core/strings_english.h` via `tools/lang_pack.py` (`no_text_literals`, `test_pseudo_language`, `test_english_layout`). Use `identity.json` / `FIRMWARE_*` macros (`no_identity_literals`).
-- **Naming & shape**: `PascalCase` types, `module_snake_case` functions, `UPPER_SNAKE_CASE` constants, short single-purpose functions (<= 20 lines, <= 4 params), behavior-named unit tests registered in `tests/registration/*.cmake`.
+- **Naming & shape**: `PascalCase` types, `module_snake_case` functions, `UPPER_SNAKE_CASE` constants, short single-purpose functions (<= 20 lines, <= 4 params), behavior-named unit tests registered in `tests/registration/*.cmake`. Mechanically enforced in `tests/test_repo_policies.py`: new C/H files must stay `<= 600` lines (split cohesive sub-modules early; existing larger files sit on shrink-only ceilings), keep global/subsystem state in focused structs (`< 4 KiB` for Cortex-M3 Thumb-2 `imm12` efficiency — never grow `AppState` into a megastruct), avoid duplicating shared C sources across multiple modules in `cmake/screen_modules.cmake`, and keep scratch/cache buffer ownership explicit (no re-entrant aliasing across callbacks).
 - **Overlay & module eviction**: `cmake/screen_modules.cmake` maps screens to demand-loaded modules (`playing`, `stage`, `tape`, `views`, `settings`, `equalizer`, `trial`, `format`). Never hold resident pointers into a cold module's BSS, never call code inside a module that triggers loading another module into the same slot (self-eviction), and cancel cold jobs before eviction.
-- **`CORE_SEAM` & LTO**: Core 0 uses LTO. Any symbol watched/replaced by `tools/player_emulator` or `tests/emulator` MUST carry `CORE_SEAM` (`core/seam.h`). Functions called by overlays must be listed in `ECHO_OVERLAY_IMPORTS` (`platform/device/CMakeLists.txt`). Verified by `tools/check_lto_logic.py`.
-- **Code/RAM budgets**: Run `python3 tools/firmware.py sizes` after any device change (`tools/size_report.py` enforces every floor across all 6 ARM presets: `device`, `release`, `mini-512-release`, `mini-8gb-device`, `fosi-neo-device`, `fosi-neo-release`).
+- **Seam macros & LTO**: Core 0 uses LTO. Any symbol watched/replaced by `tools/player_emulator` or `tests/emulator` MUST carry the narrowest seam macro from `core/seam.h`: `DEBUG_SEAM` for emulator-only hooks in `device` builds, `PROOF_SEAM` for `release` upgrade-proof hooks, or `CORE_SEAM` when required in every build. Functions called by overlays must be listed in `ECHO_OVERLAY_IMPORTS` (`platform/device/CMakeLists.txt`). Verified by `tools/check_lto_logic.py`.
+- **Code/RAM budgets**: Run `python3 tools/firmware.py sizes --tight` for fast inner-loop checks (`device` + `fosi-neo-device`), and run full `python3 tools/firmware.py sizes` as the merge gate across all 7 ARM presets (`release`, `device`, `mini-512-release`, `mini-512-device`, `mini-8gb-device`, `fosi-neo-release`, `fosi-neo-device`).
 - New features must preserve the resident code reserve. Bug fixes and patch releases may use it. Follow the [patch budget guidance](../docs/development.md#reserved-space-for-bug-fixes) before changing a floor.
 - **Non-obvious hardware/boot/overlay ADRs**: [docs/architecture.md](docs/architecture.md).
 
@@ -20,7 +20,8 @@ Shared freestanding C11 app (`src/`), SDL2 simulator (`platform/sim/`), and RKna
 - `python3 tools/firmware.py test --fast` (host and static checks only; skips ARM image build and emulator scenarios)
 - `python3 tools/firmware.py test --regex '<pattern>'` (single test or focused subset while editing)
 - `python3 tools/firmware.py test --full --jobs 6` (complete suite including `sweep`, `harness`, and `benchmark`, serialized via Scratch lock; use only for release cuts, core boot/overlay/linker/harness changes, or local merges without PR CI — never run two competing full suites)
-- `python3 tools/firmware.py sizes`
+- `python3 tools/firmware.py sizes --tight` (fast inner-loop check on `device` + `fosi-neo-device`)
+- `python3 tools/firmware.py sizes` (full merge gate across all 7 ARM presets)
 - `python3 tools/firmware.py regen --check`
 - `python3 tools/firmware.py sim --card /path/to/music`
 - [Player presets](README.md#player-presets) for `sim` and `test --group emulator` cover both MINI boards via `mini-512-dev` and Neo via `fosi-neo-dev`.

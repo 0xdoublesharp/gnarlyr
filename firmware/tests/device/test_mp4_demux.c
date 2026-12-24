@@ -1777,9 +1777,96 @@ static void damaged_fragment_runs_cannot_claim_packets_outside_their_media_data(
     m4a_file_free(&file);
 }
 
+static uint32_t build_many_runs(Builder *builder, uint32_t runs, uint32_t samples)
+{
+    *builder = (Builder){.length = 0};
+    uint32_t ftyp = begin_box(builder, "ftyp");
+    put_type(builder, "M4A ");
+    end_box(builder, ftyp);
+    uint32_t moov = begin_box(builder, "moov");
+    uint32_t trak = begin_box(builder, "trak");
+    uint32_t mdia = begin_box(builder, "mdia");
+    uint32_t hdlr = begin_box(builder, "hdlr");
+    put_word(builder, 0);
+    put_word(builder, 0);
+    put_type(builder, "soun");
+    end_box(builder, hdlr);
+    uint32_t minf = begin_box(builder, "minf");
+    uint32_t stbl = begin_box(builder, "stbl");
+    put_sample_description(builder, NULL);
+    put_timing_and_sizes(builder, 1024, samples, NULL);
+    uint32_t stsc = begin_box(builder, "stsc");
+    put_word(builder, 0);
+    put_word(builder, runs);
+    uint32_t stsc_entries = builder->length;
+    for (uint32_t run = 0; run < runs; run++) {
+        put_word(builder, run + 1u);
+        put_word(builder, (run & 1u) + 1u);
+        put_word(builder, 1u);
+    }
+    end_box(builder, stsc);
+    uint32_t stco = begin_box(builder, "stco");
+    put_word(builder, 0);
+    put_word(builder, runs);
+    for (uint32_t run = 0; run < runs; run++) {
+        put_word(builder, 10000u + 1000u * run);
+    }
+    end_box(builder, stco);
+    end_box(builder, stbl);
+    end_box(builder, minf);
+    end_box(builder, mdia);
+    end_box(builder, trak);
+    end_box(builder, moov);
+    return stsc_entries;
+}
+
+static void seeking_across_many_chunk_runs_batches_stsc_reads(void)
+{
+    enum {
+        RUNS = 35,
+        SAMPLES = 52
+    };
+    static Builder builder;
+    uint32_t stsc_entries = build_many_runs(&builder, RUNS, SAMPLES);
+    FailedInput counted = {.builder = &builder};
+    FlacInput input = {.read = read_with_failure, .context = &counted, .size = builder.length};
+    Mp4Track track;
+    CHECK(mp4_probe(input, &track));
+    CHECK_EQUAL((uint32_t)RUNS, track.run_count);
+    CHECK_EQUAL((uint32_t)SAMPLES, track.sample_count);
+
+    uint32_t sample = 0;
+    for (uint32_t run = 0; run < RUNS; run++) {
+        uint32_t chunk_samples = (run & 1u) + 1u;
+        uint32_t expected_offset = 10000u + 1000u * run;
+        for (uint32_t in_chunk = 0; in_chunk < chunk_samples; in_chunk++, sample++) {
+            Mp4Cursor cursor;
+            uint32_t offset = 0;
+            uint32_t size = 0;
+            counted.calls = 0;
+            CHECK(mp4_cursor_seek(&cursor, input, &track, sample));
+            if (sample == SAMPLES - 1) {
+                CHECK(counted.calls <= 6u);
+            }
+            CHECK(mp4_cursor_next(&cursor, input, &track, &offset, &size));
+            CHECK_EQUAL(expected_offset, offset);
+            CHECK_EQUAL(100u + sample, size);
+            expected_offset += size;
+        }
+    }
+    CHECK_EQUAL((uint32_t)SAMPLES, sample);
+
+    builder.bytes[stsc_entries + 12u * (RUNS - 1u) + 11u] = 2;
+    Mp4Cursor cursor;
+    CHECK(mp4_cursor_seek(&cursor, input, &track, 0));
+    CHECK(!mp4_cursor_seek(&cursor, input, &track, SAMPLES - 2));
+    CHECK(!mp4_cursor_seek(&cursor, input, &track, SAMPLES - 1));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(seeking_across_many_chunk_runs_batches_stsc_reads),
         TEST_CASE(fragmented_aac_packets_match_regular_mp4_during_walk_and_seek),
         TEST_CASE(damaged_fragment_runs_cannot_claim_packets_outside_their_media_data),
         TEST_CASE(an_aac_file_with_moov_first_reports_its_format_and_gapless_info),

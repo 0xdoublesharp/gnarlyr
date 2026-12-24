@@ -36,9 +36,10 @@ bool board_core1_active;
 static bool accel_known;
 static uint32_t accel_classes;
 
-static HalCore1Accel run_accel_test(void);
+static HalCore1Accel run_accel_test(bool keep_running);
 static uint8_t power_steps;
 static uint32_t power_step_ms;
+static uint16_t loaded_image_sector;
 Core1Program board_core1_streaming_program;
 
 static uint32_t bus_read(void *context, uint32_t address)
@@ -69,6 +70,13 @@ static uint32_t bus_now_ms(void *context)
 }
 
 static const Core1Bus BUS = {bus_read, bus_write, bus_delay_ms, bus_now_ms, NULL};
+
+__attribute__((noinline)) static Core1Result stop_core1(void)
+{
+    board_core1_active = false;
+    loaded_image_sector = 0;
+    return core1_stop(&BUS);
+}
 
 static HalCore1Status status_of(Core1Result result)
 {
@@ -155,18 +163,30 @@ static Core1Result place_program_copy(uint32_t slot, uint32_t sector)
 static Core1Result place_program(Core1Program program)
 {
     EmmcInfo info;
+    loaded_image_sector = 0;
     if (hal_system_restart_pending() || !emmc_start(&info)) {
         return CORE1_NO_REPLY;
     }
     uint32_t sector = PROGRAM_SECTORS[program];
     Core1Result result = place_program_copy(emmc_readable_slot(&info.layout, false), sector);
-    return result == CORE1_OK ? result
-                              : place_program_copy(emmc_readable_slot(&info.layout, true), sector);
+    if (result != CORE1_OK) {
+        result = place_program_copy(emmc_readable_slot(&info.layout, true), sector);
+    }
+    if (result == CORE1_OK) {
+        loaded_image_sector = (uint16_t)sector;
+    }
+    return result;
 }
 
 static Core1Result load_program(Core1Program program)
 {
-    Core1Result result = place_program(program);
+    uint16_t sector = PROGRAM_SECTORS[program];
+    Core1Result result = CORE1_OK;
+    if (board_core1_active && sector != 0 && loaded_image_sector == sector) {
+        result = core1_load(&BUS, NULL, 0);
+    } else {
+        result = place_program(program);
+    }
     if (result == CORE1_OK) {
         uint32_t command = program < CORE1_PROGRAM_QOA
                                ? CORE1_COMMAND_STREAM
@@ -183,48 +203,40 @@ static Core1Result start_loaded_program(Core1Program program)
     return result == CORE1_OK ? core1_run(&BUS, REPLY_TIMEOUT_MS) : result;
 }
 
+static Core1Result start_stream_core(Core1Program program, uint32_t pll_mhz)
+{
+    uint32_t divider = core1_divider_for(pll_mhz);
+    if (board_core1_active) {
+        core1_warm_reset(&BUS, pll_mhz, divider);
+        if (start_loaded_program(program) == CORE1_OK) {
+            return CORE1_OK;
+        }
+        (void)stop_core1();
+    }
+    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
+    return result == CORE1_OK ? start_loaded_program(program) : result;
+}
+
 CORE_SEAM bool board_core1_start_stream(Core1Program program)
 {
     if (board_core1_active && board_core1_streaming_program == program) {
         return true;
     }
-    bool warm = board_core1_active && !(program == CORE1_PROGRAM_FLAC && !accel_known);
-    if (!warm) {
+    if (program == CORE1_PROGRAM_FLAC && !accel_known) {
+        (void)run_accel_test(true);
+    } else if (!board_core1_active) {
         board_core1_stop();
-        if (program == CORE1_PROGRAM_FLAC && !accel_known &&
-            hal_system_clock_mhz() >= LOWEST_PLL_MHZ) {
-            (void)run_accel_test();
-        }
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
     if (pll_mhz < LOWEST_PLL_MHZ) {
-        if (warm) {
-            board_core1_stop();
-        }
+        board_core1_stop();
         return false;
     }
     board_start_record_step(HAL_START_STEP_CORE1_START);
-    uint32_t divider = core1_divider_for(pll_mhz);
-    Core1Result result = CORE1_NO_REPLY;
-    if (warm) {
-        core1_warm_reset(&BUS, pll_mhz, divider);
-        result = start_loaded_program(program);
-        if (result != CORE1_OK) {
-            core1_stop(&BUS);
-            board_core1_active = false;
-            warm = false;
-        }
-    }
-    if (!warm) {
-        result = core1_power_up(&BUS, pll_mhz, divider);
-        if (result == CORE1_OK) {
-            result = start_loaded_program(program);
-        }
-    }
+    Core1Result result = start_stream_core(program, pll_mhz);
     board_start_record_step_done();
     if (result != CORE1_OK) {
-        core1_stop(&BUS);
-        board_core1_active = false;
+        (void)stop_core1();
         return false;
     }
     board_core1_active = true;
@@ -282,6 +294,7 @@ static EqPipeStart await_pipe(void)
     if (reply == CORE1_NO_REPLY && hal_clock_milliseconds() - power_step_ms < REPLY_TIMEOUT_MS) {
         return EQ_PIPE_WAITING;
     }
+    loaded_image_sector = 0;
     board_core1_hold();
     return EQ_PIPE_FAILED;
 }
@@ -315,8 +328,7 @@ void board_core1_stop(void)
     if (board_core1_active || power_steps > 0) {
         power_steps = 0;
         board_start_record_step(HAL_START_STEP_CORE1_STOP);
-        core1_stop(&BUS);
-        board_core1_active = false;
+        (void)stop_core1();
         board_start_record_step_done();
     }
 }
@@ -340,6 +352,22 @@ HalCore1Load hal_system_core1_load(void)
                           .idle_cycles = register_read(CORE1_SHARED_IDLE_CYCLES)};
 }
 
+static Core1Result run_flac_command(uint32_t pll_mhz, uint32_t command, uint32_t timeout_ms,
+                                    uint32_t *mhz)
+{
+    uint32_t divider = core1_divider_for(pll_mhz);
+    *mhz = pll_mhz / divider;
+    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
+    if (result == CORE1_OK) {
+        result = place_program(CORE1_PROGRAM_FLAC);
+    }
+    if (result == CORE1_OK) {
+        register_write(CORE1_SHARED_COMMAND, command);
+        result = core1_run(&BUS, timeout_ms);
+    }
+    return result;
+}
+
 HalCore1Test hal_system_core1_test(void)
 {
     if (board_core1_active || power_steps > 0) {
@@ -349,20 +377,14 @@ HalCore1Test hal_system_core1_test(void)
     if (pll_mhz < LOWEST_PLL_MHZ) {
         return (HalCore1Test){.status = HAL_CORE1_NEEDS_PLL};
     }
-    uint32_t divider = core1_divider_for(pll_mhz);
-    HalCore1Test test = {.status = HAL_CORE1_RAN, .mhz = pll_mhz / divider};
-    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
-    if (result == CORE1_OK) {
-        result = place_program(CORE1_PROGRAM_FLAC);
-    }
-    if (result == CORE1_OK) {
-        result = core1_run(&BUS, REPLY_TIMEOUT_MS);
-    }
+    HalCore1Test test = {.status = HAL_CORE1_RAN};
+    Core1Result result =
+        run_flac_command(pll_mhz, CORE1_COMMAND_BENCH, REPLY_TIMEOUT_MS, &test.mhz);
     if (result == CORE1_OK) {
         test.cycles = (HalLoopCycles){.register_centi = register_read(CORE1_SHARED_REGISTER_CENTI),
                                       .memory_centi = register_read(CORE1_SHARED_MEMORY_CENTI)};
     }
-    Core1Result stopped = core1_stop(&BUS);
+    Core1Result stopped = stop_core1();
     test.status = status_of(result != CORE1_OK ? result : stopped);
     return test;
 }
@@ -390,27 +412,25 @@ static HalCore1Accel accel_results(HalCore1Accel result)
     return result;
 }
 
-static HalCore1Accel run_accel_test(void)
+static HalCore1Accel run_accel_test(bool keep_running)
 {
     board_core1_stop();
     uint32_t pll_mhz = hal_system_clock_mhz();
     if (pll_mhz < LOWEST_PLL_MHZ) {
         return (HalCore1Accel){.status = HAL_CORE1_NEEDS_PLL};
     }
-    uint32_t divider = core1_divider_for(pll_mhz);
-    HalCore1Accel result = {.status = HAL_CORE1_RAN, .mhz = pll_mhz / divider};
-    Core1Result ran = core1_power_up(&BUS, pll_mhz, divider);
-    if (ran == CORE1_OK) {
-        ran = place_program(CORE1_PROGRAM_FLAC);
-    }
-    if (ran == CORE1_OK) {
-        register_write(CORE1_SHARED_COMMAND, CORE1_COMMAND_ACCEL);
-        ran = core1_run(&BUS, DECODE_TIMEOUT_MS);
-    }
+    HalCore1Accel result = {.status = HAL_CORE1_RAN};
+    Core1Result ran =
+        run_flac_command(pll_mhz, CORE1_COMMAND_ACCEL, DECODE_TIMEOUT_MS, &result.mhz);
     if (ran == CORE1_OK) {
         result = accel_results(result);
+        if (keep_running && !result.timed_out) {
+            board_core1_active = true;
+            board_core1_streaming_program = CORE1_PROGRAM_HELD;
+            return result;
+        }
     }
-    Core1Result stopped = core1_stop(&BUS);
+    Core1Result stopped = stop_core1();
     result.status = status_of(ran != CORE1_OK ? ran : stopped);
     return result;
 }
@@ -420,7 +440,7 @@ HalCore1Accel hal_system_core1_accel_test(void)
     if (streaming_music()) {
         return (HalCore1Accel){.status = HAL_CORE1_BUSY};
     }
-    return run_accel_test();
+    return run_accel_test(false);
 }
 
 static bool lent;
@@ -435,7 +455,7 @@ void *hal_system_borrow_scratch(uint32_t *size)
     uint32_t pll_mhz = hal_system_clock_mhz();
     *size = 0;
     if (core1_power_up(&BUS, pll_mhz, core1_divider_for(pll_mhz)) != CORE1_OK) {
-        core1_stop(&BUS);
+        (void)stop_core1();
         return NULL;
     }
     lent = true;
@@ -446,7 +466,7 @@ void *hal_system_borrow_scratch(uint32_t *size)
 CORE_SEAM void hal_system_return_scratch(void)
 {
     if (lent) {
-        core1_stop(&BUS);
+        (void)stop_core1();
         lent = false;
     }
 }

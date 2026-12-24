@@ -43,6 +43,8 @@
 #include "ui/toast.h"
 #include "ui/wire_motion.h"
 
+struct SettingsModuleEntry;
+
 enum {
     APP_NOW_PLAYING_RETRY_MS = 2000,
     APP_PASS_BUSY_MS = 1,
@@ -66,31 +68,113 @@ enum {
 };
 
 typedef struct AppState {
-    KeyTracker keys;
+    uint32_t now_ms;
+    AppOptions options;
+    Orientation shown_orientation;
+    uint32_t toast_composed;
+    uint32_t now_playing_magic;
+    uint32_t now_playing_retry_ms;
+    uint32_t shown_refusals;
+    bool startup_pending;
+    bool font_hint_shown;
+    ScreenStack stack;
+    HalFile extra_font;
+    Toast toast;
+    Theme theme;
+    ThemeRuntime themes;
+} AppState;
+
+typedef struct AppRenderState {
+    bool render_urgent;
+    bool render_wanted;
+    bool around_wanted;
+    bool around_kept;
+    bool view_stamp_known;
+    bool marquee_due;
+    bool frame_sent;
+    bool saying_goodbye;
+    bool wire_fade;
+    uint8_t band_mask;
+    uint8_t wanted_bands;
+    StringId goodbye_text;
+#ifdef ECHO_DEBUG_LOOP
+    uint32_t send_us;
+#endif
+    uint32_t view_stamp;
+    uint32_t view_position;
+    uint32_t view_checked_ms;
+    uint32_t marquee_due_ms;
+    uint32_t wire_magic;
+    Screen *leaving;
+    AppUsbRenderer usb_renderer;
+    FramePacer pacer;
+    FrameDiff frame_diff;
+    Fade splash;
+    Fade goodbye;
+    Slide slide;
+    Rect bands[MARQUEE_BAND_COUNT];
+    StatusBarState status_bar;
+    char battery_text[STATUS_BAR_PERCENT_CAPACITY];
+    char clock_text[STATUS_BAR_CLOCK_CAPACITY];
+    char volume_text[5];
+    char position_text[24];
 #ifdef ECHO_DEBUG_LOOP
     FrameStats frame_stats;
     FrameStats update_stats;
     FrameStats draw_stats;
     FrameStats send_stats;
-    uint32_t send_us;
 #endif
-    ScreenStack stack;
-    LibraryStore library;
-    Player player;
-    ListeningStore listening;
-    SettingsStore settings;
-    HeadphoneStore headphones;
-    Theme theme;
-    ThemeRuntime themes;
-    Orientation shown_orientation;
+} AppRenderState;
+
+typedef struct AppNoticeState {
+    WireMotion motion;
+    MessageScreen notice;
+    char notice_message[APP_NOTICE_MESSAGE_CAPACITY];
+} AppNoticeState;
+
+typedef struct AppInputState {
+    uint8_t raw_held;
+    bool scrub_swallow;
+    bool loader_keys;
     bool rocker_swapped[KEY_COUNT];
-    FavoritesStore favorites;
-    SpokenStore spoken;
-    CoverCache covers;
+#if BOARD_INPUT_HAS_WHEEL
+    uint8_t dial_tick;
+    int8_t dial_direction;
+    int8_t back_side;
+    bool header_over;
+    bool wheel_quick;
+    uint32_t dial_ms;
+    uint32_t turned_ms;
+    WheelTurn wheel_turn;
+#endif
+    KeyLock lock;
+    KeyChord chord;
+    KeyCrossing crossing;
+    KeyTracker keys;
+} AppInputState;
+
+typedef struct AppPowerState {
+    bool display_on;
+    bool powered_off;
+    bool charging;
+    bool usb_chooser_charging;
+    bool usb_power;
+    bool light_after_frame;
+    bool listener_bluetooth;
+    bool volume_lowered;
+    uint8_t lowered_volume;
+    PlayerOutput lowered_output;
+    HalAudioJack listener_jack;
+    Screen *usb_chooser;
+    uint32_t battery_check_ms;
+    uint32_t charge_lit_until_ms;
+    HalBattery charge_battery;
     PowerPolicy power;
     Standby standby;
     LowBattery low_battery;
-    uint32_t battery_check_ms;
+} AppPowerState;
+
+typedef struct AppJobsState {
     union {
         struct {
             bool rescan_requested;
@@ -98,108 +182,57 @@ typedef struct AppState {
         };
         uint16_t rescan_flags;
     };
-    bool usb_power;
-    bool listening_loaded;
-    bool light_after_frame;
-    uint8_t headphones_chosen;
-    bool library_rebuilt;
     uint8_t rescan_stops;
+    bool rescan_manual;
+    bool library_rebuilt;
     bool covers_pending;
     bool covers_requested;
-    bool rescan_manual;
     uint16_t covers_album;
     bool language_requested;
     bool music_check_requested;
     bool music_unchecked;
     bool reload_pending;
     bool prepare_pending;
+    uint8_t headphones_chosen;
+    bool listening_loaded;
     size_t prepare_index;
     CardFilesReport prepare_report;
-    StringId goodbye_text;
-    Toast toast;
-    uint32_t toast_composed;
-    uint32_t now_playing_magic;
-    uint32_t now_playing_retry_ms;
-    BluetoothLink bluetooth;
-    uint32_t shown_refusals;
-    StatusBarState status_bar;
-    char battery_text[STATUS_BAR_PERCENT_CAPACITY];
-    char clock_text[STATUS_BAR_CLOCK_CAPACITY];
-    char volume_text[5];
-    char position_text[24];
-    AppUsbRenderer usb_renderer;
-    MessageScreen notice;
-    char notice_message[APP_NOTICE_MESSAGE_CAPACITY];
-    WireMotion motion;
-    FrameDiff frame_diff;
-    FramePacer pacer;
-#if BOARD_INPUT_HAS_WHEEL
-    uint32_t dial_ms;
-    uint8_t dial_tick;
-    int8_t dial_direction;
-    int8_t back_side;
-    bool header_over;
-    bool wheel_quick;
-    WheelTurn wheel_turn;
-    uint32_t turned_ms;
-#endif
-    bool render_urgent;
-    bool render_wanted;
-    bool around_wanted;
-    bool around_kept;
-    bool view_stamp_known;
-    uint32_t view_stamp;
-    uint32_t view_position;
-    uint32_t view_checked_ms;
-    uint32_t marquee_due_ms;
-    Rect bands[MARQUEE_BAND_COUNT];
-    bool marquee_due;
-    uint8_t band_mask;
-    uint8_t wanted_bands;
-    bool frame_sent;
-    Fade splash;
-    Fade goodbye;
-    Slide slide;
-    Screen *leaving;
-    bool saying_goodbye;
-    bool wire_fade;
-    uint32_t wire_magic;
-    uint32_t now_ms;
-    AppOptions options;
-    bool display_on;
-    bool powered_off;
-    bool charging;
-    bool usb_chooser_charging;
-    Screen *usb_chooser;
-    uint32_t charge_lit_until_ms;
-    KeyLock lock;
-    KeyChord chord;
-    KeyCrossing crossing;
-    uint8_t raw_held;
-    bool scrub_swallow;
-    bool loader_keys;
-    HalBattery charge_battery;
-    HalAudioJack listener_jack;
-    bool listener_bluetooth;
-    bool volume_lowered;
-    bool startup_pending;
-    bool font_hint_shown;
-    uint8_t lowered_volume;
-    PlayerOutput lowered_output;
-    AppScreens screens;
-    HalFile extra_font;
-} AppState;
+} AppJobsState;
 
 extern AppState app;
+extern AppRenderState app_render_state;
+extern AppNoticeState app_notice;
+extern AppInputState app_input_state;
+extern AppPowerState app_power_state;
+extern AppJobsState app_jobs;
+
+extern AppScreens app_screens;
+extern LibraryStore app_library;
+extern Player app_player;
+extern ListeningStore app_listening;
+extern SettingsStore app_settings;
+extern HeadphoneStore app_headphones;
+extern FavoritesStore app_favorites;
+extern SpokenStore app_spoken;
+extern CoverCache app_covers;
+extern BluetoothLink app_bluetooth;
+
 extern Theme notice_theme;
 
+void app_restart_session(void);
+void app_save_settings(void);
+void app_save_session(void);
+void app_combo_screenshot(void);
+
+const void *app_use_module(ScreenModule module);
+const struct SettingsModuleEntry *app_settings_module(void);
 Screen *app_top_screen(void);
 Rect app_whole_screen(void);
 bool app_mixtape_busy(void);
 bool app_now_playing_owned(void);
 void app_cancel_edits(void);
-void app_save_settings(void);
-void app_save_session(void);
+void app_continue_mixtape(uint32_t now_ms);
+const Settings *app_preview_settings(void);
 void app_explain_missing_screen(uint32_t now_ms);
 void app_cycle_gain(void);
 void app_screen_changed(void);
@@ -209,9 +242,27 @@ void app_settle_screens(uint32_t now_ms);
 bool app_top_owned(uint32_t now_ms);
 bool app_apply_action(ScreenAction action, uint32_t now_ms);
 void app_show_now_playing(uint32_t now_ms);
-void app_combo_screenshot(void);
 void app_start_slide(Screen *leaving, int depth_before, uint32_t now_ms);
+void app_open_start_screen(uint32_t start, uint32_t now_ms);
+void app_build_screens(uint32_t now_ms);
+void app_start_screens(uint32_t now_ms);
+void app_change_language(uint32_t now_ms);
+void app_commit_dac_headphones(void);
+void app_push_destination(Screen *destination, uint32_t now_ms);
+void app_service_discovery(uint32_t now_ms);
 void draw_shifted(Screen *screen, Canvas *canvas, int x, Rect area);
+
+void app_show_toast_at(const char *text, uint32_t now_ms);
+void app_show_toast_id_at(StringId text, uint32_t now_ms);
+void app_show_toast_now(const char *text);
+void app_show_toast_id_now(StringId text);
+void app_open_covers(void);
+bool walk_music(uint32_t files);
+void app_continue_covers(uint32_t now_ms);
+bool app_service_background_jobs(void);
+void app_run_reload(void);
+void app_explain_missing_font(uint32_t now_ms);
+void app_explain_refusals(uint32_t now_ms);
 
 bool app_read_input(void);
 void app_read_headset(void);
@@ -241,8 +292,6 @@ void app_finish_shut_down(void);
 void app_update_power(uint32_t now_ms);
 void app_follow_usb_chooser(uint32_t now_ms);
 void app_charge_step(uint32_t now_ms);
-bool walk_music(uint32_t files);
-void app_continue_covers(uint32_t now_ms);
 
 void app_apply_orientation(Orientation orientation);
 const Theme *app_board_theme(void);

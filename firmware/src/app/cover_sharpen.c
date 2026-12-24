@@ -39,15 +39,16 @@ static Color *borrow_rows(const CoverCache *cache)
     return work->pixels;
 }
 
-static bool read_smaller(const CoverCache *cache, unsigned top, unsigned count, Color *pixels)
+static bool read_smaller(const CoverCache *cache, uint32_t record, unsigned top, Color *pixels)
 {
     Color *read = borrow_rows(cache);
     const Color *pair = read;
+    unsigned count = min_of(BLOCK, COVER_SLOT_SIDE - top);
     for (unsigned y = 0; y < count; y++) {
         unsigned first = 2 * (top + y);
         if (y % 2 == 0) {
             pair = read;
-            if (!covers_read_rows(&cache->covers, cache->packing_record, first,
+            if (!covers_read_rows(&cache->covers, record, first,
                                   min_of(BLOCK, COVER_LARGE_SIZE - first), read)) {
                 return false;
             }
@@ -61,20 +62,59 @@ static bool read_smaller(const CoverCache *cache, unsigned top, unsigned count, 
     return true;
 }
 
+static int slot_index(const CoverCache *cache, const CoverSlot *slot)
+{
+    ptrdiff_t index = slot - cache->halves;
+    return index >= 0 && index < COVER_CACHE_SLOTS ? (int)index : -1;
+}
+
+static uint32_t slot_record(CoverCache *cache, const CoverSlot *slot)
+{
+    int index = slot_index(cache, slot);
+    if (index < 0) {
+        return cover_cache_record(cache, slot->album);
+    }
+    if (!cache->available) {
+        return 0;
+    }
+    if (cache->half_generations[index] != cache->generation || cache->half_records[index] == 0) {
+        cache->half_records[index] = cover_cache_record(cache, slot->album);
+        cache->half_generations[index] = cache->generation;
+    }
+    return cache->half_records[index];
+}
+
+static uint32_t cached_record(const CoverCache *cache, uint16_t album)
+{
+    if (!cache->available) {
+        return 0;
+    }
+    for (int index = 0; index < COVER_CACHE_SLOTS; index++) {
+        const CoverSlot *slot = &cache->halves[index];
+        if (slot->position >= 0 && slot->state == COVER_LOADED && slot->album == album &&
+            cache->half_generations[index] == cache->generation &&
+            cache->half_records[index] != 0) {
+            return cache->half_records[index];
+        }
+    }
+    return cover_cache_record(cache, album);
+}
+
 bool cover_sharpen_slot(CoverCache *cache, CoverSlot *slot)
 {
     if (slot->state != COVER_LOADED || slot->packed == COVER_SLOT_BLOCKS ||
         cache->covers.full_size != COVER_LARGE_SIZE) {
         return false;
     }
-    if (cache->packing_record == 0 || cache->packing_album != slot->album) {
-        cache->packing_album = slot->album;
-        cache->packing_record = cover_cache_record(cache, slot->album);
-    }
+    uint32_t record = slot_record(cache, slot);
     Color pixels[BLOCK * COVER_SLOT_SIDE];
     unsigned top = slot->packed * (unsigned)BLOCK;
     unsigned count = min_of(BLOCK, COVER_SLOT_SIDE - top);
-    if (!read_smaller(cache, top, count, pixels)) {
+    if (record == 0 || !read_smaller(cache, record, top, pixels)) {
+        int index = slot_index(cache, slot);
+        if (index >= 0) {
+            cache->half_records[index] = 0;
+        }
         slot->state = COVER_PLACEHOLDER;
         return true;
     }
@@ -91,7 +131,7 @@ bool cover_sharpen_target(CoverCache *cache, uint16_t album)
     }
     cache->full_album = album;
     cache->full_state = COVER_EMPTY;
-    cache->full_record = cover_cache_record(cache, album);
+    cache->full_record = cached_record(cache, album);
     if (cache->full_record == 0 || cache->covers.full_size != COVER_LARGE_SIZE) {
         cover_cache_load_full(cache, album);
     }

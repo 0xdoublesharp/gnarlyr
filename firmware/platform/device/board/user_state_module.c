@@ -63,7 +63,8 @@ static void show_saving(void *context, bool restoring)
         attach_saved_language();
     }
     board_extension_start();
-    wire_motion_run(&app.motion, &app.notice, WIRE_SHAPE_ICOSAHEDRON, hal_clock_milliseconds());
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_ICOSAHEDRON,
+                    hal_clock_milliseconds());
     app_show_notice(i18n_text(restoring ? STR_RESTORE_BACKUP : STR_UPDATE),
                     i18n_text(restoring ? STR_RESTORING_SETTINGS : STR_UPDATE_SAVING_SETTINGS));
 }
@@ -72,22 +73,23 @@ static void draw_figure(void *context, Canvas *canvas)
 {
     (void)context;
     const ExtensionModuleEntry *code = hal_system_extension_code();
-    const Theme *theme = app.notice.config.theme;
-    canvas_fill_rect(canvas, app.motion.area, theme->colors.background);
-    code->motion_draw(&app.motion, canvas, theme, app.motion.area);
+    const Theme *theme = app_notice.notice.config.theme;
+    canvas_fill_rect(canvas, app_notice.motion.area, theme->colors.background);
+    code->motion_draw(&app_notice.motion, canvas, theme, app_notice.motion.area);
 }
 
 static void settle_tick(void)
 {
     const ExtensionModuleEntry *code = hal_system_extension_code();
     uint32_t now_ms = hal_clock_milliseconds();
-    if (code == NULL || app.motion.owner != &app.notice || !code->motion_due(&app.motion, now_ms) ||
-        !deadline_elapsed(now_ms, app.motion.ticked_ms, SETTLE_FRAME_MS) ||
-        rect_is_empty(app.motion.area)) {
+    if (code == NULL || app_notice.motion.owner != &app_notice.notice ||
+        !code->motion_due(&app_notice.motion, now_ms) ||
+        !deadline_elapsed(now_ms, app_notice.motion.ticked_ms, SETTLE_FRAME_MS) ||
+        rect_is_empty(app_notice.motion.area)) {
         return;
     }
-    code->motion_tick(&app.motion, now_ms);
-    app_render_area(app.motion.area, (FrameDrawer){draw_figure, NULL});
+    code->motion_tick(&app_notice.motion, now_ms);
+    app_render_area(app_notice.motion.area, (FrameDrawer){draw_figure, NULL});
 }
 
 static bool settle_read(void *context, uint32_t lba, uint32_t count, void *buffer)
@@ -131,7 +133,7 @@ static bool run_settle(UserStateDisk *disk, bool changed)
     bool settled = user_state_run(&io, hal_system_version(), changed);
     leave_volume(music, &settle_devices[1]);
     leave_volume(disk->internal, &settle_devices[0]);
-    wire_motion_end(&app.motion, &app.notice);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
     return settled;
 }
 

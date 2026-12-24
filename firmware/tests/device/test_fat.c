@@ -761,13 +761,53 @@ static void a_read_that_starts_inside_the_cached_run_reads_only_the_rest(void)
     FatFile file;
     uint8_t bytes[4096];
     CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
-    CHECK(fat_read(&card->volume, &file, 0, bytes, 4096));
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 3584));
     card->sparse.calls = 0;
     card->sparse.reads = 0;
     CHECK(fat_read(&card->volume, &file, 3000, bytes, 4096));
     check_pattern(bytes, 5, 3000, 4096);
     CHECK_EQUAL(1u, card->sparse.calls);
     CHECK_EQUAL(8u, card->sparse.reads);
+    sparse_card_free(&card->sparse);
+}
+
+static void an_aligned_4k_transfer_uses_the_direct_path_and_keeps_cache_coherence(void)
+{
+    Card *card = mounted("exfat_mbr");
+    FatFile file;
+    static uint32_t words[1024];
+    uint8_t *bytes = (uint8_t *)words;
+    CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
+    uint32_t cached_lba = card->volume.cache_lba;
+    uint32_t cached_count = card->volume.cache_count;
+    CHECK(cached_count > 0);
+    card->sparse.calls = 0;
+    card->sparse.reads = 0;
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 4096));
+    check_pattern(bytes, 5, 0, 4096);
+    CHECK_EQUAL(1u, card->sparse.calls);
+    CHECK_EQUAL(8u, card->sparse.reads);
+    CHECK_EQUAL(cached_lba, card->volume.cache_lba);
+    CHECK_EQUAL(cached_count, card->volume.cache_count);
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, 512));
+    for (uint32_t index = 0; index < 4096; index++) {
+        bytes[index] = (uint8_t)(0xA5u ^ index);
+    }
+    card->sparse.calls = 0;
+    card->sparse.write_calls = 0;
+    card->sparse.writes = 0;
+    CHECK(fat_write(&card->volume, &file, 0, bytes, 4096));
+    CHECK_EQUAL(0u, card->sparse.calls);
+    CHECK_EQUAL(1u, card->sparse.write_calls);
+    CHECK_EQUAL(8u, card->sparse.writes);
+    uint8_t verify[512];
+    CHECK(fat_read(&card->volume, &file, 0, verify, sizeof verify));
+    uint32_t mismatches = 0;
+    for (uint32_t index = 0; index < sizeof verify; index++) {
+        mismatches += verify[index] != (uint8_t)(0xA5u ^ index);
+    }
+    CHECK_EQUAL(0u, mismatches);
     sparse_card_free(&card->sparse);
 }
 
@@ -910,7 +950,7 @@ static void a_long_aligned_write_takes_one_block_write_and_reads_back(void)
 static uint32_t calls_to_open(Card *card, const char *path)
 {
     FatFile file;
-    uint8_t bytes[4096];
+    uint8_t bytes[FAT_SECTOR_SIZE];
     CHECK(fat_open(&card->volume, LONG_NAME_PATH, &file));
     CHECK(fat_read(&card->volume, &file, 4096, bytes, sizeof bytes));
     card->sparse.calls = 0;
@@ -1494,9 +1534,92 @@ static void directory_read_errors_latch_failed_on_fat_and_exfat_cursors(void)
     }
 }
 
+typedef struct ScratchSpy {
+    BlockDevice inner;
+    FatVolume *volume;
+    uint32_t writes;
+    uint32_t fail_at;
+    uint32_t busy_writes;
+    uint32_t nonzero_cache_writes;
+} ScratchSpy;
+
+static bool spy_read(void *context, uint32_t lba, uint32_t count, void *buffer)
+{
+    ScratchSpy *spy = context;
+    return spy->inner.read(spy->inner.context, lba, count, buffer);
+}
+
+static bool spy_write(void *context, uint32_t lba, uint32_t count, const void *buffer)
+{
+    ScratchSpy *spy = context;
+    spy->writes++;
+    if (spy->volume->cache_count != 0) {
+        spy->nonzero_cache_writes++;
+    }
+#ifndef ECHO_DEVICE_OVERLAYS
+    if (spy->volume->cache_busy) {
+        spy->busy_writes++;
+    }
+#endif
+    return spy->writes != spy->fail_at && spy->inner.write(spy->inner.context, lba, count, buffer);
+}
+
+static void scratch_clear_invalidates_cache_and_releases_guard_on_success_and_error(void)
+{
+    Card *card = mounted("fat32_mbr");
+    FatFile file;
+    uint8_t bytes[FAT_SECTOR_SIZE];
+    CHECK(fat_open(&card->volume, INTRO_PATH, &file));
+    uint32_t lba = 0;
+    CHECK(fat_file_sector(&card->volume, &file, 0, &lba));
+    ScratchSpy spy = {.inner = sparse_card_device(&card->sparse), .volume = &card->volume};
+    card->volume.device = (BlockDevice){spy_read, &spy, spy_write};
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(fat_clear_sectors(&card->volume, lba, 0));
+    CHECK_EQUAL(0u, card->volume.cache_count);
+    CHECK_EQUAL(0u, spy.writes);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK(!card->volume.cache_busy);
+#endif
+
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(fat_clear_sectors(&card->volume, lba, 10));
+    CHECK_EQUAL(2u, spy.writes);
+    CHECK_EQUAL(0u, spy.nonzero_cache_writes);
+    CHECK_EQUAL(0u, card->volume.cache_count);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK_EQUAL(2u, spy.busy_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    for (uint32_t index = 0; index < sizeof bytes; index++) {
+        CHECK_EQUAL(0u, bytes[index]);
+    }
+
+    spy.writes = 0;
+    spy.busy_writes = 0;
+    spy.fail_at = 1;
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    CHECK(card->volume.cache_count > 0);
+    CHECK(!fat_clear_sectors(&card->volume, lba, 4));
+    CHECK_EQUAL(1u, spy.writes);
+    CHECK_EQUAL(0u, spy.nonzero_cache_writes);
+    CHECK_EQUAL(0u, card->volume.cache_count);
+#ifndef ECHO_DEVICE_OVERLAYS
+    CHECK_EQUAL(1u, spy.busy_writes);
+    CHECK(!card->volume.cache_busy);
+#endif
+    CHECK(fat_read(&card->volume, &file, 0, bytes, sizeof bytes));
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(scratch_clear_invalidates_cache_and_releases_guard_on_success_and_error),
         TEST_CASE(directory_read_errors_latch_failed_on_fat_and_exfat_cursors),
         TEST_CASE(update_scan_selects_the_first_supported_file_in_priority_order),
         TEST_CASE(the_fat32_card_mounts_from_its_mbr_partition),
@@ -1537,6 +1660,7 @@ int main(void)
         TEST_CASE(exfat_reads_at_offsets_cross_cluster_boundaries),
         TEST_CASE(a_long_read_of_consecutive_sectors_takes_one_block_read),
         TEST_CASE(a_read_that_starts_inside_the_cached_run_reads_only_the_rest),
+        TEST_CASE(an_aligned_4k_transfer_uses_the_direct_path_and_keeps_cache_coherence),
         TEST_CASE(exfat_names_match_like_fat_names),
         TEST_CASE(fat32_writes_land_in_place_across_sectors_and_clusters),
         TEST_CASE(fat16_writes_land_in_place_across_sectors_and_clusters),

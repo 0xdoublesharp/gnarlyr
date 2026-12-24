@@ -36,13 +36,6 @@ static void clock_start(int16_t offset_minutes)
 
 const LedgerModuleEntry LEDGER_MODULE_ENTRY = {
     .magic = LEDGER_MODULE_MAGIC,
-    .log_reload = listening_log_reload,
-    .spoken_begin = spoken_store_begin,
-    .free_sectors = volume_space_free_sectors,
-    .live_begin = usb_live_begin,
-    .live_start = usb_live_start,
-    .live_receive = usb_live_eq_receive,
-    .live_curve = usb_live_curve,
 #ifdef RTC_DAC_BUS
     .clock_transfer = clock_transfer,
     .clock_start = clock_start,

@@ -14,6 +14,25 @@
 #include "ui/label.h"
 #include "ui/toast.h"
 
+enum {
+    DIRTY_RECT_CAPACITY = 24,
+    DIRTY_EAGER_MERGE_BUDGET = 64,
+    DIRTY_MERGE_BUDGET = 256,
+    DMA_EVEN_MIN_PIXELS = 192
+};
+
+typedef struct DirtyBox {
+    int16_t left;
+    int16_t top;
+    int16_t right;
+    int16_t bottom;
+} DirtyBox;
+
+typedef struct DirtyRects {
+    DirtyBox items[DIRTY_RECT_CAPACITY];
+    int count;
+} DirtyRects;
+
 typedef struct MeterTick {
     uint8_t shown[2];
     bool lit[2];
@@ -21,6 +40,25 @@ typedef struct MeterTick {
     uint8_t caps[AUDIO_VISUAL_BANDS];
     uint8_t pulse;
 } MeterTick;
+
+static int min_int(int first, int second)
+{
+    return first < second ? first : second;
+}
+
+static int max_int(int first, int second)
+{
+    return first > second ? first : second;
+}
+
+static int strip_height_for(int width, int height)
+{
+    int strip = PLAYING_NEON_PIXELS / width;
+    if ((width & 1) != 0 && height > strip && strip > 1 && (strip & 1) != 0) {
+        strip--;
+    }
+    return strip;
+}
 
 MeterNowPlayingLayout meter_now_playing_layout(const Theme *theme)
 {
@@ -68,7 +106,7 @@ static void render_strips(SunsetArt *art, Rect visible)
     }
     StripRenderer renderer = {.strip_pixels = playing_work_styles()->neon.pixels,
                               .area = visible,
-                              .strip_height = PLAYING_NEON_PIXELS / visible.width,
+                              .strip_height = strip_height_for(visible.width, visible.height),
                               .drawer_paints_everything = true};
     strip_renderer_render(&renderer, (FrameDrawer){draw_motion, art},
                           (FrameSink){app_render_send_pixels, NULL});
@@ -91,10 +129,150 @@ static void render(SunsetArt *art, Rect area)
     render_strips(art, (Rect){right, hole.y, visible.x + visible.width - right, hole.height});
 }
 
+static DirtyBox box_union(DirtyBox first, DirtyBox second)
+{
+    return (DirtyBox){.left = (int16_t)min_int(first.left, second.left),
+                      .top = (int16_t)min_int(first.top, second.top),
+                      .right = (int16_t)max_int(first.right, second.right),
+                      .bottom = (int16_t)max_int(first.bottom, second.bottom)};
+}
+
+static int box_area(DirtyBox box)
+{
+    return (int)(box.right - box.left) * (int)(box.bottom - box.top);
+}
+
+static int box_strips(DirtyBox box)
+{
+    int width = (int)(box.right - box.left);
+    int height = (int)(box.bottom - box.top);
+    int strip = strip_height_for(width, height);
+    return (height + strip - 1) / strip;
+}
+
+/*
+ * Merge two dirty boxes when coalescing cuts strip/display transfers without
+ * adding more than `budget` extra pixels per saved strip (or when overlap
+ * makes the union no larger than drawing both separately).
+ */
+static bool merge_pays_off(DirtyBox first, DirtyBox second, int budget, int *extra_out)
+{
+    DirtyBox joined = box_union(first, second);
+    int area = box_area(joined);
+    int extra = area - box_area(first) - box_area(second);
+    *extra_out = extra;
+    if (area <= PLAYING_NEON_PIXELS) {
+        return extra <= budget;
+    }
+    if (extra > budget * 4) {
+        return false;
+    }
+    int saved = box_strips(first) + box_strips(second) - box_strips(joined);
+    if (extra <= 0 && saved >= 0) {
+        return true;
+    }
+    return saved > 0 && extra <= saved * budget;
+}
+
+static bool merge_best_pair(DirtyRects *dirty, int budget)
+{
+    int first = -1;
+    int second = -1;
+    int best_extra = INT32_MAX;
+    for (int left = 0; left < dirty->count; left++) {
+        for (int right = left + 1; right < dirty->count; right++) {
+            int extra;
+            if (merge_pays_off(dirty->items[left], dirty->items[right], budget, &extra) &&
+                extra < best_extra) {
+                first = left;
+                second = right;
+                best_extra = extra;
+            }
+        }
+    }
+    if (first < 0) {
+        return false;
+    }
+    dirty->items[first] = box_union(dirty->items[first], dirty->items[second]);
+    dirty->items[second] = dirty->items[--dirty->count];
+    return true;
+}
+
+static void dirty_merge_least_waste(DirtyRects *dirty, DirtyBox box)
+{
+    int best = 0;
+    int best_extra = INT32_MAX;
+    for (int index = 0; index < dirty->count; index++) {
+        int extra = box_area(box_union(dirty->items[index], box)) - box_area(dirty->items[index]) -
+                    box_area(box);
+        if (extra < best_extra) {
+            best = index;
+            best_extra = extra;
+        }
+    }
+    dirty->items[best] = box_union(dirty->items[best], box);
+}
+
+static void dirty_add(DirtyRects *dirty, Rect area, Rect stage)
+{
+    Rect visible = rect_intersection(area, stage);
+    if (rect_is_empty(visible)) {
+        return;
+    }
+    DirtyBox box = {(int16_t)visible.x, (int16_t)visible.y, (int16_t)(visible.x + visible.width),
+                    (int16_t)(visible.y + visible.height)};
+    int best = -1;
+    int best_extra = INT32_MAX;
+    for (int index = 0; index < dirty->count; index++) {
+        int extra;
+        if (merge_pays_off(dirty->items[index], box, DIRTY_EAGER_MERGE_BUDGET, &extra) &&
+            extra < best_extra) {
+            best = index;
+            best_extra = extra;
+        }
+    }
+    if (best >= 0) {
+        dirty->items[best] = box_union(dirty->items[best], box);
+    } else if (dirty->count < DIRTY_RECT_CAPACITY || merge_best_pair(dirty, DIRTY_MERGE_BUDGET)) {
+        dirty->items[dirty->count++] = box;
+    } else {
+        dirty_merge_least_waste(dirty, box);
+    }
+}
+
+static Rect box_to_rect(DirtyBox box, Rect stage)
+{
+    int left = box.left;
+    int width = (int)box.right - left;
+    int height = (int)box.bottom - box.top;
+    int area = width * height;
+    /* Widen odd-by-odd DMA-sized boxes by 1 px within stage so VOP keeps DMA
+       instead of falling back to PIO on an odd pixel count. */
+    if ((width & 1) != 0 && (height & 1) != 0 && area >= DMA_EVEN_MIN_PIXELS &&
+        (area > PLAYING_NEON_PIXELS || (width + 1) * height <= PLAYING_NEON_PIXELS)) {
+        if (left + width < stage.x + stage.width) {
+            width++;
+        } else if (left > stage.x) {
+            left--;
+            width++;
+        }
+    }
+    return (Rect){left, box.top, width, height};
+}
+
+static void dirty_flush(SunsetArt *art, DirtyRects *dirty)
+{
+    while (dirty->count > 1 && merge_best_pair(dirty, DIRTY_MERGE_BUDGET)) {
+    }
+    for (int index = 0; index < dirty->count; index++) {
+        render(art, box_to_rect(dirty->items[index], art->scene.stage));
+    }
+}
+
 static Rect rows_between(int x, int width, int first, int second)
 {
-    int top = first < second ? first : second;
-    int bottom = first > second ? first : second;
+    int top = min_int(first, second);
+    int bottom = max_int(first, second);
     return (Rect){x, top, width, bottom - top};
 }
 
@@ -119,12 +297,11 @@ static int segment_mark(const MeterTick *tick, int side)
     return lit * SUNSET_SEGMENTS * 2 + hold * 2 + (tick->lit[side] ? 1 : 0);
 }
 
-static void render_row(SunsetArt *art, const MeterTick *before, const MeterTick *now, int side)
+static Rect row_change(const SunsetScene *scene, const MeterTick *before, const MeterTick *now,
+                       int side)
 {
-    int was = segment_mark(before, side);
-    int is = segment_mark(now, side);
-    if (was == is) {
-        return;
+    if (segment_mark(before, side) == segment_mark(now, side)) {
+        return (Rect){0};
     }
     int low = SUNSET_SEGMENTS;
     int high = 0;
@@ -132,34 +309,41 @@ static void render_row(SunsetArt *art, const MeterTick *before, const MeterTick 
                    sunset_scene_lit(before->caps[side]) - 1, sunset_scene_lit(now->caps[side]) - 1};
     for (int index = 0; index < 4; index++) {
         int mark = marks[index] < 0 ? 0 : marks[index];
-        low = mark < low ? mark : low;
-        high = mark > high ? mark : high;
+        low = min_int(mark, low);
+        high = max_int(mark, high);
     }
     if (before->lit[side] != now->lit[side]) {
         high = SUNSET_SEGMENTS - 1;
     }
-    high = high < SUNSET_SEGMENTS ? high : SUNSET_SEGMENTS - 1;
+    high = min_int(high, SUNSET_SEGMENTS - 1);
     low = low > 0 ? low - 1 : 0;
-    Rect first = sunset_scene_segment(&art->scene, side, low);
-    Rect last = sunset_scene_segment(&art->scene, side, high);
-    render(art, (Rect){first.x, first.y, last.x + last.width - first.x, first.height});
+    Rect first = sunset_scene_segment(scene, side, low);
+    Rect last = sunset_scene_segment(scene, side, high);
+    return (Rect){first.x, first.y, last.x + last.width - first.x, first.height};
 }
 
-static void render_caps(SunsetArt *art, Rect column, uint8_t was, uint8_t now)
+static void collect_caps(DirtyRects *dirty, const SunsetArt *art, const MeterTick *before, int band)
 {
-    int first = sunset_scene_bar_top(&art->scene, was) - 3;
-    int second = sunset_scene_bar_top(&art->scene, now) - 3;
-    int distance = first > second ? first - second : second - first;
-    if (distance < 4) {
-        render(art, rows_between(column.x, column.width, first < second ? first : second,
-                                 (first > second ? first : second) + 2));
+    const SunsetScene *scene = &art->scene;
+    int first = sunset_scene_bar_top(scene, before->caps[band]) - 3;
+    int second = sunset_scene_bar_top(scene, art->meter->caps[band]) - 3;
+    if (first == second) {
         return;
     }
-    render(art, (Rect){column.x, first, column.width, 2});
-    render(art, (Rect){column.x, second, column.width, 2});
+    Rect column = sunset_scene_bar(scene, band);
+    int distance = first > second ? first - second : second - first;
+    if (distance < 4) {
+        dirty_add(dirty,
+                  rows_between(column.x, column.width, min_int(first, second),
+                               max_int(first, second) + 2),
+                  scene->stage);
+        return;
+    }
+    dirty_add(dirty, (Rect){column.x, first, column.width, 2}, scene->stage);
+    dirty_add(dirty, (Rect){column.x, second, column.width, 2}, scene->stage);
 }
 
-static void render_band(SunsetArt *art, const MeterTick *before, int band)
+static void collect_band(DirtyRects *dirty, const SunsetArt *art, const MeterTick *before, int band)
 {
     const SunsetScene *scene = &art->scene;
     Rect column = sunset_scene_bar(scene, band);
@@ -167,45 +351,51 @@ static void render_band(SunsetArt *art, const MeterTick *before, int band)
     int was = sunset_scene_bar_top(scene, before->bars[band]);
     int now = sunset_scene_bar_top(scene, level);
     if (was != now) {
-        render(art, rows_between(column.x - 1, column.width + 2, (was < now ? was : now) - 1,
-                                 (was > now ? was : now) + 1));
+        dirty_add(dirty,
+                  rows_between(column.x - 1, column.width + 2, min_int(was, now) - 1,
+                               max_int(was, now) + 1),
+                  scene->stage);
         int deep = sunset_scene_reflection(scene, before->bars[band]);
         int depth = sunset_scene_reflection(scene, level);
         if (deep != depth) {
-            render(art, rows_between(column.x, column.width, scene->horizon + deep,
-                                     scene->horizon + depth));
+            dirty_add(
+                dirty,
+                rows_between(column.x, column.width, scene->horizon + deep, scene->horizon + depth),
+                scene->stage);
         }
     }
     if (before->caps[band] != art->meter->caps[band]) {
-        render_caps(art, column, before->caps[band], art->meter->caps[band]);
+        collect_caps(dirty, art, before, band);
     }
 }
 
-static void render_floor(SunsetArt *art)
+static void collect_floor(DirtyRects *dirty, const SunsetScene *scene)
 {
-    Rect floor = sunset_scene_floor(&art->scene);
-    for (int line = 0; line < art->scene.floor_lines; line++) {
-        render(art, (Rect){floor.x, sunset_scene_floor_line(&art->scene, line), floor.width, 1});
+    Rect floor = sunset_scene_floor(scene);
+    for (int line = 0; line < scene->floor_lines; line++) {
+        dirty_add(dirty, (Rect){floor.x, sunset_scene_floor_line(scene, line), floor.width, 1},
+                  scene->stage);
     }
 }
 
 static void render_changes(SunsetArt *art, const MeterTick *before)
 {
+    DirtyRects dirty = {0};
     if (before->pulse != art->meter->pulse) {
-        render_floor(art);
+        collect_floor(&dirty, &art->scene);
     }
     if (art->sun_meter) {
         MeterTick now = tick_of(art->meter);
         for (int side = 0; side < 2; side++) {
             now.lit[side] = sunset_art_peak_lit(art->meter, side, art->now_ms);
+            dirty_add(&dirty, row_change(&art->scene, before, &now, side), art->scene.stage);
         }
-        render_row(art, before, &now, 0);
-        render_row(art, before, &now, 1);
-        return;
+    } else {
+        for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
+            collect_band(&dirty, art, before, band);
+        }
     }
-    for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
-        render_band(art, before, band);
-    }
+    dirty_flush(art, &dirty);
 }
 
 static uint8_t energy_of(const AudioVisualLevels *levels, bool vu)

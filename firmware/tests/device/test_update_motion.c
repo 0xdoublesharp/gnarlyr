@@ -46,7 +46,7 @@ static struct {
     int notice_count;
 } fake;
 
-AppState app;
+AppNoticeState app_notice;
 static FatVolume volume;
 static UsbShared shared_state;
 static uint32_t session_buffer[USB_SESSION_BUFFER_BYTES / 4];
@@ -55,7 +55,7 @@ static void reset_fake(UpdateCheck check, bool install, bool extension)
 {
     memset(&fake, 0, sizeof fake);
     memset(&shared_state, 0, sizeof shared_state);
-    app.motion = (WireMotion){0};
+    app_notice.motion = (WireMotion){0};
     fake.check_result = check;
     fake.install_result = install;
     fake.extension_present = extension;
@@ -212,9 +212,10 @@ void app_show_notice(const char *title, const char *message)
         NoticeRecord *slot = &fake.notices[fake.notice_count++];
         strncpy(slot->title, title != NULL ? title : "", sizeof slot->title - 1);
         strncpy(slot->message, message != NULL ? message : "", sizeof slot->message - 1);
-        slot->motion_running = app.motion.running && app.motion.owner == &app.notice;
-        slot->shape = app.motion.shape;
-        slot->percent = app.motion.percent;
+        slot->motion_running =
+            app_notice.motion.running && app_notice.motion.owner == &app_notice.notice;
+        slot->shape = app_notice.motion.shape;
+        slot->percent = app_notice.motion.percent;
     }
 }
 
@@ -299,14 +300,14 @@ static void failed_and_refused_updates_stop_the_icosahedron_before_showing_error
     reset_fake(UPDATE_VALID, false, true);
     update_after_usb(&shared_state);
     CHECK_EQUAL(1, fake.key_waits);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
     CHECK(!fake.notices[fake.notice_count - 1].motion_running);
     CHECK(strcmp(fake.notices[fake.notice_count - 1].title, i18n_text(STR_UPDATE_FAILED)) == 0);
 
     reset_fake(UPDATE_INVALID, false, true);
     update_after_usb(&shared_state);
     CHECK_EQUAL(1, fake.key_waits);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
     CHECK(!fake.notices[fake.notice_count - 1].motion_running);
     CHECK(strcmp(fake.notices[fake.notice_count - 1].title, i18n_text(STR_UPDATE_NOT_INSTALLED)) ==
           0);
@@ -314,7 +315,7 @@ static void failed_and_refused_updates_stop_the_icosahedron_before_showing_error
     reset_fake(UPDATE_ALREADY_INSTALLED, false, true);
     update_after_usb(&shared_state);
     CHECK_EQUAL(0, fake.key_waits);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
 }
 
 static void updates_degrade_cleanly_to_text_only_when_the_extension_is_absent(void)
@@ -325,7 +326,7 @@ static void updates_degrade_cleanly_to_text_only_when_the_extension_is_absent(vo
     CHECK_EQUAL(0, fake.extension_after_rewrite);
     CHECK_EQUAL(1, fake.power_holds);
     CHECK_EQUAL(1, fake.power_offs);
-    CHECK(!app.motion.running);
+    CHECK(!app_notice.motion.running);
     for (int index = 0; index < fake.notice_count; index++) {
         CHECK(!fake.notices[index].motion_running);
     }

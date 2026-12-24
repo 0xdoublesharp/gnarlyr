@@ -2041,9 +2041,34 @@ static void reverse_stereo_and_balance_agree_between_mono_and_stereo_tracks(void
     }
 }
 
+static void clear_words_zeroes_pcm_and_preserves_alternating_dop_markers(void)
+{
+    uint32_t words[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    audio_engine_clear_words(NULL, 0, 0, false);
+    audio_engine_clear_words(NULL, 0, 1, true);
+    audio_engine_clear_words(words + 2, 2, 0, false);
+    CHECK_EQUAL(1u, words[0]);
+    CHECK_EQUAL(2u, words[1]);
+    CHECK_EQUAL(0u, words[2]);
+    CHECK_EQUAL(0u, words[3]);
+    CHECK_EQUAL(0u, words[4]);
+    CHECK_EQUAL(0u, words[5]);
+    CHECK_EQUAL(7u, words[6]);
+    CHECK_EQUAL(8u, words[7]);
+    audio_engine_clear_words(words, 3, 1, true);
+    CHECK_EQUAL(0xFA696900u, words[0]);
+    CHECK_EQUAL(0xFA696900u, words[1]);
+    CHECK_EQUAL(0x05696900u, words[2]);
+    CHECK_EQUAL(0x05696900u, words[3]);
+    CHECK_EQUAL(0xFA696900u, words[4]);
+    CHECK_EQUAL(0xFA696900u, words[5]);
+    CHECK_EQUAL(7u, words[6]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(clear_words_zeroes_pcm_and_preserves_alternating_dop_markers),
         TEST_CASE(dop_requires_wired_output_and_unity_processing),
         TEST_CASE(dop_ring_preserves_payload_and_switches_to_same_rate_pcm),
         TEST_CASE(hardware_balance_keeps_unity_and_software_fallback_scales_samples),

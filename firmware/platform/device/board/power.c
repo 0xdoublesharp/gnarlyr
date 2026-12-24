@@ -2,6 +2,7 @@
 #include "board.h"
 #include "core/deadline.h"
 #include "core/seam.h"
+#include "dac.h"
 #include "debug_probe.h"
 #include "device/restart_press.h"
 #include "gpio.h"
@@ -243,7 +244,7 @@ CORE_COLD static void wait_for_restart_press(void)
     board_restart();
 }
 
-CORE_SEAM CORE_COLD void board_power_cut(void)
+PROOF_SEAM CORE_COLD void board_power_cut(void)
 {
     board_backlight_off();
     board_bluetooth_off();
@@ -278,9 +279,13 @@ __attribute__((noinline)) bool board_power_key_down(void)
 CORE_SEAM CORE_COLD void hal_power_off(bool battery_empty)
 {
     board_stall_pause(true);
+    board_backlight_off();
     board_audio_shut_down();
     board_debug_power_off();
-    board_delay_ms(DAC_DISCHARGE_MS);
+    uint32_t wait_ms = dac_path_discharge_remaining_ms(DAC_DISCHARGE_MS);
+    if (wait_ms > 0) {
+        board_delay_ms(wait_ms);
+    }
     while (board_power_key_down()) {
     }
     if (!battery_empty) {

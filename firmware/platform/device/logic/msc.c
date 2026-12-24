@@ -140,7 +140,7 @@ bool msc_write_seen(const Msc *msc)
            msc_lun_commands(msc, 1, true) != 0;
 }
 
-CORE_SEAM bool msc_write_proven(const MscStats *stats, uint8_t lun)
+PROOF_SEAM bool msc_write_proven(const MscStats *stats, uint8_t lun)
 {
     return lun < MSC_MAX_LUNS && stats->traffic[lun].writes > 0 &&
            stats->lun_sectors_written[lun] > 0 && stats->write_failures == 0 &&
@@ -192,7 +192,7 @@ static void remember(Msc *msc)
     }
 }
 
-CORE_SEAM bool msc_finished(const Msc *msc)
+PROOF_SEAM bool msc_finished(const Msc *msc)
 {
     return msc->present_at_start != 0 &&
            (msc->ejected & msc->present_at_start) == msc->present_at_start;

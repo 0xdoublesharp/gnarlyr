@@ -253,32 +253,66 @@ static bool locate(FlacInput input, WavpackTrack *t, WavpackHeader h, uint32_t t
     return finish(input, t, at, next);
 }
 
-bool wavpack_probe(FlacInput input, uint32_t target, WavpackTrack *t)
+static bool first_block(FlacInput input, WavpackTrack *t, WavpackHeader *h)
 {
     if (!input.read || !t) {
         return false;
     }
     uint32_t at = audio_prefix_offset(input);
-    WavpackHeader h;
-    while (header_at(input, at, &h)) {
-        if (h.frames) {
+    while (header_at(input, at, h)) {
+        if (h->frames) {
             *t = (WavpackTrack){.start = at, .end = input.size};
-            t->clock = describe(input, at, &h);
-            t->info = (FlacInfo){.sample_rate = h.rate,
-                                 .bits_per_sample = h.bits,
-                                 .channels = h.channels,
+            t->clock = describe(input, at, h);
+            t->info = (FlacInfo){.sample_rate = h->rate,
+                                 .bits_per_sample = h->bits,
+                                 .channels = h->channels,
                                  .min_block = 256,
                                  .max_block = 256,
-                                 .total_samples = h.total ? h.total : UINT32_MAX};
+                                 .total_samples = h->total ? h->total : UINT32_MAX};
             if (!t->clock) {
                 return false;
             }
             if (t->info.total_samples == UINT32_MAX) {
                 resolve_end(input, t);
             }
-            return locate(input, t, h, target);
+            return true;
         }
-        at += h.bytes;
+        at += h->bytes;
     }
     return false;
+}
+
+static bool seek_track(FlacInput input, WavpackTrack *t, WavpackHeader h, uint32_t target)
+{
+    if (t->info.total_samples != UINT32_MAX && target < h.frames) {
+        t->offset = t->start;
+        t->first = 0;
+        return true;
+    }
+    return locate(input, t, h, target);
+}
+
+bool wavpack_probe(FlacInput input, uint32_t target, WavpackTrack *t)
+{
+    WavpackHeader h;
+    if (!first_block(input, t, &h) || !seek_track(input, t, h, target)) {
+        return false;
+    }
+    t->target = target < t->info.total_samples ? target : t->info.total_samples;
+    return true;
+}
+
+bool wavpack_probe_ms(FlacInput input, uint32_t start_ms, uint32_t clock_mhz, WavpackTrack *t)
+{
+    WavpackHeader h;
+    if (!first_block(input, t, &h) || t->clock > clock_mhz) {
+        return false;
+    }
+    uint64_t desired = (uint64_t)start_ms * t->info.sample_rate / 1000;
+    uint32_t target = desired < t->info.total_samples ? (uint32_t)desired : t->info.total_samples;
+    if (!seek_track(input, t, h, target)) {
+        return false;
+    }
+    t->target = target < t->info.total_samples ? target : t->info.total_samples;
+    return true;
 }

@@ -811,15 +811,15 @@ static void menu_hold_sleep_timer_preserves_brightness_preview_and_reentry(void)
     CHECK(strcmp(app_screen_title(), "Display & text") == 0);
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Brightness") == 0);
-    SettingsScreens *screens = &app.screens.modules.settings.settings;
+    SettingsScreens *screens = &app_screens.modules.settings.settings;
     CHECK(app_top_screen() == &screens->choice.screen);
     CHECK_EQUAL(STR_BRIGHTNESS, screens->choice_preview);
 
-    uint8_t saved = app.settings.settings.brightness;
+    uint8_t saved = app_settings.settings.brightness;
     int preview_dir = saved < SETTINGS_BRIGHTNESS_MAX ? 1 : -1;
     move(preview_dir);
     CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
-    CHECK_EQUAL(saved, app.settings.settings.brightness);
+    CHECK_EQUAL(saved, app_settings.settings.brightness);
 
     int depth = app_screen_depth();
     hold(KEY_MENU, 1000);
@@ -847,7 +847,7 @@ static void menu_hold_sleep_timer_preserves_brightness_preview_and_reentry(void)
     CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Display & text") == 0);
-    CHECK_EQUAL((int)saved + preview_dir, app.settings.settings.brightness);
+    CHECK_EQUAL((int)saved + preview_dir, app_settings.settings.brightness);
     CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
 }
 
@@ -858,7 +858,7 @@ static void menu_hold_sleep_timer_preserves_language_picker(void)
     start_with(settings);
     open_settings_group(SETTINGS_GROUP_LANGUAGE);
     CHECK(strcmp(app_screen_title(), "Language") == 0);
-    SettingsScreens *screens = &app.screens.modules.settings.settings;
+    SettingsScreens *screens = &app_screens.modules.settings.settings;
     CHECK(app_top_screen() == &screens->language.screen);
     const LanguageList *languages = screens->language.config.languages;
     void (*language_draw)(void *, Canvas *) = screens->language.screen.draw;
@@ -887,8 +887,8 @@ static void menu_hold_sleep_timer_preserves_language_picker(void)
     CHECK(app_top_screen() == &screens->sleep_choice.screen);
     move(1);
     tap(KEY_PLAY);
-    CHECK(app.power.sleep_timer_active);
-    CHECK_EQUAL(1, app.power.sleep_option);
+    CHECK(app_power_state.power.sleep_timer_active);
+    CHECK_EQUAL(1, app_power_state.power.sleep_option);
     CHECK(strcmp(app_screen_title(), "Language") == 0);
     CHECK(app_top_screen() == &screens->language.screen);
     CHECK_EQUAL(depth, app_screen_depth());
@@ -906,7 +906,7 @@ static void menu_hold_everywhere_override_shows_on_the_menu_hold_row(void)
     open_settings_group(SETTINGS_GROUP_BUTTONS);
     CHECK(strcmp(app_screen_title(), "Buttons") == 0);
 
-    ButtonSettings *buttons = &app.screens.modules.settings.settings.buttons;
+    ButtonSettings *buttons = &app_screens.modules.settings.settings.buttons;
     const MenuItem *play_hold = &buttons->items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_HOLD];
     const MenuItem *menu_hold = &buttons->items[BUTTON_ROW_FIRST + PLAYBACK_MENU_HOLD];
     const MenuItem *everywhere = &buttons->items[BUTTON_ROW_LONG];
@@ -919,7 +919,7 @@ static void menu_hold_everywhere_override_shows_on_the_menu_hold_row(void)
     CHECK(opened.target == &buttons->choice.screen);
     CHECK(strcmp(buttons->choice.screen.title, i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE)) == 0);
     buttons->choice.config.choose(buttons->choice.config.context, 0);
-    CHECK_EQUAL(0, app.settings.settings.long_press_action);
+    CHECK_EQUAL(0, app_settings.settings.long_press_action);
     CHECK(strcmp(everywhere->value(everywhere->context), i18n_text(STR_BUTTON_SCREEN_ACTION)) == 0);
     CHECK(strcmp(menu_hold->value(menu_hold->context), "A-B repeat \xC2\xB7 Custom") == 0);
 
@@ -936,11 +936,11 @@ static void hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_th
     Settings settings = settings_defaults();
     settings.hold_back_opens_start = true;
     start_with(settings);
-    CHECK(app.settings.settings.hold_back_opens_start);
+    CHECK(app_settings.settings.hold_back_opens_start);
     open_settings_group(SETTINGS_GROUP_DISPLAY);
     CHECK(strcmp(app_screen_title(), "Display & text") == 0);
 
-    const MenuScreen *menu = &app.screens.modules.settings.settings.group_menu;
+    const MenuScreen *menu = &app_screens.modules.settings.settings.group_menu;
     bool found_hold_back = false;
     bool found_transition = false;
     for (int row = 0; row < menu->model.count(menu); row++) {

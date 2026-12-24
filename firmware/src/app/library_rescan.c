@@ -9,6 +9,9 @@ const char LIBRARY_SCRATCH_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/build.tmp";
 
 static const RescanModuleEntry *rescan_code(void)
 {
+    if (hal_system_extension2_code() == NULL) {
+        return NULL;
+    }
     const RescanModuleEntry *entry = hal_system_load_rescan_code();
     return entry != NULL && entry->magic == RESCAN_MODULE_MAGIC ? entry : NULL;
 }

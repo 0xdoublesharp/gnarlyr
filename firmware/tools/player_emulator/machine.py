@@ -1,5 +1,6 @@
 import array
 import ctypes
+from dataclasses import dataclass
 import struct
 import sys
 from pathlib import Path
@@ -62,6 +63,27 @@ FAILURE_SYMBOLS = ("board_panic_fault", "board_panic_stall", "device_default_han
 IDLE_POLL_SYMBOLS = ("board_input_take_key_press",)
 ADC_BATTERY_4000_MV = 819
 HOST_GONE_MS = 40
+DEBUG_PROBES_MAGIC = 0x50424447
+DEBUG_PROBES_VERSION = 1
+DEBUG_PROBES_STRUCT = struct.Struct("<IHHII9H")
+
+
+@dataclass(frozen=True)
+class DebugProbes:
+    magic: int
+    version: int
+    size: int
+    loaded_module: int
+    power_snapshot: int
+    audio_engine_state_off: int
+    audio_engine_produced_off: int
+    audio_engine_consumed_off: int
+    audio_stats_underruns_off: int
+    audio_stats_blocks_off: int
+    tick_clock_ms_off: int
+    debug_loop_player_state_off: int
+    cover_slot_bytes: int
+    cover_slot_header_bytes: int
 
 
 def load_symbols(elf_path, first=0, last=0xFFFFFFFF):
@@ -238,6 +260,7 @@ class Machine:
         self._interrupted_parked = None
         self._resumed = None
         self._halting = False
+        self._debug_probes = None
         self.build_memory()
         self.load_firmware()
         self.install_hooks()
@@ -911,9 +934,9 @@ class Machine:
         self.add_address_hook(target, self._flush_overlay_cache)
 
     def _flush_overlay_cache(self):
-        base = make_image.OVERLAY_BASE
-        capacity = make_image.OVERLAY_CAPACITY
-        self.uc.ctl_remove_cache(base, base + capacity)
+        base = make_image.EXTENSION2_MODULE_BASE
+        end = make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY
+        self.uc.ctl_remove_cache(base, end)
         if self._native is not None:
             self._native_lib.emu_core0_clear_block_cache(self._native)
 
@@ -1033,6 +1056,23 @@ class Machine:
             if byte == b"\x00" or len(data) > 256:
                 return data
             data += byte
+
+    def debug_probes(self):
+        if self._debug_probes is not None:
+            return self._debug_probes
+        address = self.symbols.get("board_debug_probes")
+        if address is None:
+            raise KeyError("board_debug_probes is not in the image (requires developer build)")
+        raw = self.read_memory(address, DEBUG_PROBES_STRUCT.size)
+        probes = DebugProbes(*DEBUG_PROBES_STRUCT.unpack(raw))
+        if probes.magic != DEBUG_PROBES_MAGIC:
+            raise ValueError(f"bad board_debug_probes magic {probes.magic:#010x}")
+        if probes.version != DEBUG_PROBES_VERSION:
+            raise ValueError(f"unsupported board_debug_probes version {probes.version}")
+        if probes.size < DEBUG_PROBES_STRUCT.size:
+            raise ValueError(f"truncated board_debug_probes size {probes.size}")
+        self._debug_probes = probes
+        return probes
 
     def stop(self, reason):
         self.stop_reason = reason

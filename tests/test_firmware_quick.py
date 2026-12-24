@@ -37,7 +37,7 @@ def image(name, scenario=None, cases=(), labels=()):
 
 BOOT = "boot"
 TESTS = [
-    entry("no_comments"), entry("test_near"), entry("test_far"), image(BOOT),
+    entry("no_text_literals"), entry("test_near"), entry("test_far"), image(BOOT),
     image("near_batch_1", "test_46_audio_scope", ("test_a",)),
     image("near_batch_2", "test_46_audio_scope", ("test_b", "test_c")),
     image("far_batch_1", "test_10_playback", ("test_one",)),
@@ -104,7 +104,7 @@ class ChangedSetTests(Repository):
 class QuickPlanTests(Repository):
     def test_the_closest_rule_wins_when_the_budget_is_small(self):
         plan = self.plan(["firmware/src/app/scope.c"], seconds=20)
-        self.assertEqual(plan["test_names"], [BOOT, "near_batch_1", "no_comments", "test_far", "test_near"])
+        self.assertEqual(plan["test_names"], [BOOT, "near_batch_1", "no_text_literals", "test_far", "test_near"])
         self.assertEqual(plan["left"], ["far_batch_1", "far_batch_2", "near_batch_2"])
         self.assertEqual(plan["format_files"], ["firmware/src/app/scope.c"])
 
@@ -125,7 +125,7 @@ class QuickPlanTests(Repository):
 
     def test_a_quick_list_replaces_the_escalation(self):
         plan = self.plan(["firmware/platform/x.c"])
-        self.assertEqual(plan["test_names"], ["no_comments", "test_near"])
+        self.assertEqual(plan["test_names"], ["no_text_literals", "test_near"])
 
     def test_an_unmapped_file_is_reported_and_still_boots(self):
         plan = self.plan(["firmware/odd/x.c"])
@@ -139,11 +139,11 @@ class QuickPlanTests(Repository):
                                             "def test_two(self):\n        self.helper(2)"))
         with mock.patch(f"{__name__}.RULES", rule):
             plan = self.plan([SCENARIO])
-            self.assertEqual(plan["test_names"], [BOOT, "far_batch_2", "no_comments"])
+            self.assertEqual(plan["test_names"], [BOOT, "far_batch_2", "no_text_literals"])
             self.assertEqual(plan["left"], ["far_batch_1", "far_sweep"])
             self.write(SCENARIO, SOURCE.replace("return 1", "return 2"))
             plan = self.plan([SCENARIO])
-        self.assertEqual({"far_batch_1", "far_batch_2", "far_sweep"}, set(plan["test_names"]) - {BOOT, "no_comments"})
+        self.assertEqual({"far_batch_1", "far_batch_2", "far_sweep"}, set(plan["test_names"]) - {BOOT, "no_text_literals"})
 
     def test_a_board_change_runs_on_that_player_only(self):
         files = ["firmware/boards/mini-8gb/board.cmake"]

@@ -32,6 +32,7 @@ enum {
     RANDOM_POSITION = 0,
     RANDOM_SLOTS = 1,
     FAR = 4096,
+    ENTER_REACH = 2,
     VIEW_REACH = 2 * COVER_FLOW_ONE + COVER_FLOW_ONE / 2,
     FULL_REACH = COVER_FLOW_ONE / 32,
     FAST_MS = 160,
@@ -344,8 +345,8 @@ static void load_covers(CoverFlowScreen *flow)
 
 static void fill_window(CoverFlowScreen *flow)
 {
-    int start = max_of(flow->target - COVER_CACHE_SLOTS / 2, flow->first);
-    int end = min_of(flow->target + COVER_CACHE_SLOTS / 2, flow->count - 1);
+    int start = max_of(flow->target - ENTER_REACH, flow->first);
+    int end = min_of(flow->target + ENTER_REACH, flow->count - 1);
     for (int position = start; position <= end && !flow->config.covers->dark; position++) {
         uint16_t album = album_of(flow, position);
         cover_cache_load_half(flow->config.covers, position, album);

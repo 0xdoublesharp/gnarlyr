@@ -280,6 +280,22 @@ static void every_cover_is_ready_when_the_flow_opens(void)
     big_library_close(&big);
 }
 
+static void entering_loads_only_visible_covers_and_fills_outer_slots_on_updates(void)
+{
+    start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
+    cover_cache_open(&covers, &big.library);
+    flow.target = 40;
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(0, covers_in_view(true));
+    CHECK(covers.halves[37 % COVER_CACHE_SLOTS].position != 37);
+    CHECK(covers.halves[43 % COVER_CACHE_SLOTS].position != 43);
+    screen->update(screen->context, 120);
+    screen->update(screen->context, 140);
+    CHECK_EQUAL(37, covers.halves[37 % COVER_CACHE_SLOTS].position);
+    CHECK_EQUAL(43, covers.halves[43 % COVER_CACHE_SLOTS].position);
+    big_library_close(&big);
+}
+
 static void steady_scrolling_shows_every_cover_as_itself(void)
 {
     start_flow(big_library_open(&big, BIG_ALBUMS * 2, 2));
@@ -1427,6 +1443,7 @@ int main(void)
         TEST_CASE(fallback_order_jumps_by_album_title_instead_of_unsorted_artists),
         TEST_CASE(a_new_cover_flow_explains_holding_volume_once),
         TEST_CASE(every_cover_is_ready_when_the_flow_opens),
+        TEST_CASE(entering_loads_only_visible_covers_and_fills_outer_slots_on_updates),
         TEST_CASE(steady_scrolling_shows_every_cover_as_itself),
         TEST_CASE(a_long_hold_never_shows_an_empty_cover),
         TEST_CASE(the_chosen_cover_is_sharp_on_the_frame_the_flow_stops),

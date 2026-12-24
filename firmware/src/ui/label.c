@@ -401,66 +401,65 @@ static void fade_edges(Canvas *canvas, Rect area, Marquee marquee, bool base_rtl
     }
 }
 
-static void draw_scrolling_measured(Canvas *canvas, TextStyle style, Label label, int width,
+static void draw_scrolling_measured(Canvas *clipped, TextStyle style, Label label, int width,
                                     Marquee marquee, bool base_rtl)
 {
-    Canvas clipped = canvas_clipped(canvas, label.area);
-    if (rect_is_empty(clipped.clip)) {
-        return;
-    }
     size_t len = span_length(label.text, NULL);
     int baseline = label_baseline(style.font, label.area);
     int start = base_rtl ? label.area.x + label.area.width - width + marquee.offset
                          : label.area.x - marquee.offset;
     int step = width + marquee.gap;
     int repeat_start = base_rtl ? start - step : start + step;
-    int clip_right = clipped.clip.x + clipped.clip.width;
+    int clip_right = clipped->clip.x + clipped->clip.width;
     TextSpan span = {label.text, len};
-    if (start + width + MARQUEE_INK_MARGIN > clipped.clip.x &&
+    if (start + width + MARQUEE_INK_MARGIN > clipped->clip.x &&
         start - MARQUEE_INK_MARGIN < clip_right) {
-        text_draw_span_dir(&clipped, style, (Point){start, baseline}, span, base_rtl);
+        text_draw_span_dir(clipped, style, (Point){start, baseline}, span, base_rtl);
     }
-    if (repeat_start + width + MARQUEE_INK_MARGIN > clipped.clip.x &&
+    if ((marquee.gap > 0 || marquee.offset > 0) &&
+        repeat_start + width + MARQUEE_INK_MARGIN > clipped->clip.x &&
         repeat_start - MARQUEE_INK_MARGIN < clip_right) {
-        text_draw_span_dir(&clipped, style, (Point){repeat_start, baseline}, span, base_rtl);
+        text_draw_span_dir(clipped, style, (Point){repeat_start, baseline}, span, base_rtl);
     }
     if (marquee.fades) {
-        fade_edges(&clipped, label.area, marquee, base_rtl);
+        fade_edges(clipped, label.area, marquee, base_rtl);
     }
 }
 
 void label_draw_scrolling(Canvas *canvas, TextStyle style, Label label, Marquee marquee)
 {
-    if (rect_is_empty(canvas_clipped(canvas, label.area).clip)) {
+    Canvas clipped = canvas_clipped(canvas, label.area);
+    if (rect_is_empty(clipped.clip)) {
         return;
     }
     bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, false);
-    draw_scrolling_measured(canvas, style, label, text_width(style.font, label.text), marquee,
+    draw_scrolling_measured(&clipped, style, label, text_width(style.font, label.text), marquee,
                             base_rtl);
 }
 
 void label_draw_marquee(Canvas *canvas, TextStyle style, Label label, const MarqueeTiming *timing,
                         uint32_t elapsed_ms, Color fade, uint8_t flags)
 {
-    if (rect_is_empty(canvas_clipped(canvas, label.area).clip)) {
+    Canvas clipped = canvas_clipped(canvas, label.area);
+    if (rect_is_empty(clipped.clip) || label.text == NULL) {
         return;
     }
     int width = text_width(style.font, label.text);
-    int offset =
-        width > label.area.width ? marquee_offset_in(*timing, width, label.area, elapsed_ms) : 0;
-    if (marquee_wait_ms(*timing, width, label.area.width, elapsed_ms) == MARQUEE_STILL) {
-        if (width <= label.area.width && (flags & MARQUEE_DRAW_CENTERED) != 0) {
+    Marquee marquee = {0};
+    if (width <= label.area.width) {
+        if ((flags & MARQUEE_DRAW_CENTERED) != 0) {
             label.area.x += (label.area.width - width) / 2;
             label.area.width = width;
         }
+    } else if (marquee_wait_ms(*timing, width, label.area.width, elapsed_ms) == MARQUEE_STILL) {
         label_draw(canvas, style, label);
         return;
+    } else {
+        marquee = (Marquee){.offset = marquee_offset_in(*timing, width, label.area, elapsed_ms),
+                            .gap = timing->gap_px,
+                            .fade = fade,
+                            .fades = (flags & MARQUEE_DRAW_FADES) != 0};
     }
-    bool base_rtl = text_bidi_is_rtl(label.text, SIZE_MAX, false);
-    draw_scrolling_measured(canvas, style, label, width,
-                            (Marquee){.offset = offset,
-                                      .gap = timing->gap_px,
-                                      .fade = fade,
-                                      .fades = (flags & MARQUEE_DRAW_FADES) != 0},
-                            base_rtl);
+    draw_scrolling_measured(&clipped, style, label, width, marquee,
+                            text_bidi_is_rtl(label.text, SIZE_MAX, false));
 }

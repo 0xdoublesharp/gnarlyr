@@ -24,6 +24,7 @@ bool dac_path_take_underrun(void);
 bool dac_path_is_muted(void);
 bool dac_path_is_guarded(void);
 bool dac_path_is_up(void);
+uint32_t dac_path_discharge_remaining_ms(uint32_t needed_ms);
 bool dac_read(void *context, uint8_t address, uint32_t map, uint8_t *value);
 void dac_path_start_transfer(bool pad);
 void dac_path_stop_transfer(void);

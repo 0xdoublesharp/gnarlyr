@@ -485,6 +485,33 @@ static void a_rate_that_core0_can_equalize_does_not_use_core1(void)
     CHECK_EQUAL(0, starts);
 }
 
+static void check_piped_curve(const HalAudioEqualizer *curve)
+{
+    start_both(CORE1_QUICK, curve);
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(TRACK_FRAMES, worked);
+    CHECK_EQUAL(1, starts);
+}
+
+static void single_band_curves_and_stall_recovery_keep_input_intact(void)
+{
+    HalAudioEqualizer peaking = graphic(1, 12, HAL_AUDIO_UNITY_PRE_GAIN);
+    HalAudioEqualizer general = graphic(1, 12, 32768);
+    peak = 6000000;
+    check_piped_curve(&peaking);
+    check_piped_curve(&general);
+    start_both(CORE1_STALLS, &peaking);
+    stall_after = 20000;
+    play_both("ha", 0, 0);
+    listen(TRACK_FRAMES + 2000);
+    CHECK_EQUAL(direct.heard_frames, piped.heard_frames);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+    CHECK(piped.pipe.failed);
+    CHECK_EQUAL(0, memcmp(direct.heard, piped.heard, stall_after * 2 * sizeof(uint32_t)));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -501,6 +528,7 @@ int main(void)
         TEST_CASE(frames_core1_left_unfinished_are_equalized_on_core0),
         TEST_CASE(a_finished_queue_leaves_the_pipe_alone_until_the_next_track),
         TEST_CASE(a_rate_that_core0_can_equalize_does_not_use_core1),
+        TEST_CASE(single_band_curves_and_stall_recovery_keep_input_intact),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

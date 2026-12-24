@@ -1,6 +1,4 @@
-#include <stdbool.h>
 #include <stddef.h>
-#include <stdint.h>
 
 #include "board.h"
 #include "core/bytes.h"
@@ -11,13 +9,11 @@
 #include "device/audio_math.h"
 #include "device/dac_sequence.h"
 #include "gpio.h"
-#include "hal/audio.h"
 #include "hal/clock.h"
 #include "registers.h"
 
 #define I2S1_BASE 0x40030000u
 #define ACODEC_BASE 0x40090000u
-
 #define I2S_TXCR (I2S1_BASE + 0x00u)
 #define I2S_RXCR (I2S1_BASE + 0x04u)
 #define I2S_CKR (I2S1_BASE + 0x08u)
@@ -28,14 +24,12 @@
 #define I2S_XFER (I2S1_BASE + 0x1Cu)
 #define I2S_CLR (I2S1_BASE + 0x20u)
 #define I2S_TXDR (I2S1_BASE + 0x24u)
-
 #define ACODEC_MUX_CONTROL (ACODEC_BASE + 0x200u)
 #define ACODEC_M4 (ACODEC_BASE + 0x204u)
 #define ACODEC_M5 (ACODEC_BASE + 0x208u)
 #define ACODEC_M6 (ACODEC_BASE + 0x20Cu)
 #define ACODEC_M7 (ACODEC_BASE + 0x210u)
 #define ACODEC_MUX_ENABLE (ACODEC_BASE + 0x214u)
-
 #define GRF_PIN_GROUPS (GRF_BASE + 0xBCu)
 #define GRF_I2S1_GROUP_A 0x20000000u
 #define CRU_ACODEC_SELECT 0x00200020u
@@ -85,12 +79,14 @@ typedef struct DacControlState {
     DacIdentity identity[DAC_IDENTITY_CHIPS];
     void (*fade_service)(void);
     uint32_t retried_ms;
+    uint32_t stopped_ms;
     uint32_t acodec_row;
     DacAnalog analog;
     DacAnalog chip_analog;
     DacEqResult eq_result;
     uint8_t balance_left;
     uint8_t balance_right;
+    bool ever_powered;
     bool volume_known;
     bool output_blocked;
     bool transfer_settling;
@@ -248,13 +244,6 @@ CORE_COLD static bool start_i2s(uint32_t divider, uint32_t format, bool transfer
     return true;
 }
 
-CORE_COLD static void set_i2s_divider(uint32_t divider)
-{
-    register_write(I2S_XFER, 0);
-    register_write(I2S_CKR, i2s_clock_register(divider));
-    register_write(I2S_XFER, 1);
-}
-
 CORE_COLD static bool fifo_full(void)
 {
     return (register_read(I2S_FIFOLR) & FIFO_LEVEL_MASK) >= FIFO_FULL_LEVEL;
@@ -263,8 +252,7 @@ CORE_COLD static bool fifo_full(void)
 CORE_COLD static bool feed(int16_t left, int16_t right)
 {
     if (fifo_full()) {
-        uint32_t start = hal_clock_milliseconds();
-        while (fifo_full()) {
+        for (uint32_t start = hal_clock_milliseconds(); fifo_full();) {
             if (hal_clock_milliseconds() - start >= FIFO_TIMEOUT_MS) {
                 return false;
             }
@@ -304,10 +292,9 @@ CORE_COLD static void stop_i2s(void)
 
 static HalToneResult result_of(DacResult result)
 {
-    if (result == DAC_READY) {
-        return HAL_TONE_PLAYED;
-    }
-    return result == DAC_NOT_READY ? HAL_TONE_NOT_READY : HAL_TONE_SETUP_FAILED;
+    return result == DAC_READY       ? HAL_TONE_PLAYED
+           : result == DAC_NOT_READY ? HAL_TONE_NOT_READY
+                                     : HAL_TONE_SETUP_FAILED;
 }
 
 static uint8_t current_volume(void)
@@ -319,14 +306,16 @@ CORE_COLD static bool play_tone_segments(void)
 {
     static int16_t samples[TONE_PERIOD_SAMPLES];
     tone_fill(samples, TONE_PERIOD_SAMPLES, TONE_AMPLITUDE);
-    dac_output_on(&BUS, current_volume());
-    chip_volume.left = current_volume();
-    chip_volume.right = current_volume();
+    uint8_t vol = current_volume();
+    dac_output_on(&BUS, vol);
+    chip_volume = (DacStereoLevel){.left = vol, .right = vol};
     if (!play_for(samples, TONE_PERIOD_SAMPLES, TONE_SEGMENT_MS) ||
         !play_for(NULL, 1, TONE_GAP_MS)) {
         return false;
     }
-    set_i2s_divider(i2s_divider_rounded(TONE_MCLK_HZ, TONE_RATE_HZ));
+    register_write(I2S_XFER, 0);
+    register_write(I2S_CKR, i2s_clock_register(i2s_divider_rounded(TONE_MCLK_HZ, TONE_RATE_HZ)));
+    register_write(I2S_XFER, 1);
     return play_for(samples, TONE_PERIOD_SAMPLES, TONE_SEGMENT_MS) &&
            play_for(NULL, 1, TONE_GAP_MS);
 }
@@ -363,6 +352,12 @@ CORE_COLD static void reset_chip_volume(void)
     chip_volume = (DacStereoLevel){.left = DAC_VOLUME_MUTED, .right = DAC_VOLUME_MUTED};
 }
 
+CORE_COLD static void power_off_dac(bool eq_on)
+{
+    dac_output_off(&BUS, eq_on);
+    dac.stopped_ms = hal_clock_milliseconds();
+}
+
 CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t divider,
                                                 uint32_t format, bool transfer)
 {
@@ -371,11 +366,12 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
     cru_gate(GATE_GPIO1, true);
     use_dac_pins_as_gpio();
     dac_power_pins(&BUS);
+    dac.ever_powered = true;
     set_soc_clocks(true);
     dac_i2c_start(dac_delay);
     identify_once();
     if (!dac_probe(&BUS)) {
-        dac_output_off(&BUS, false);
+        power_off_dac(false);
         set_soc_clocks(false);
         return HAL_TONE_NO_DAC;
     }
@@ -384,7 +380,7 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
                                    ? result_of(dac_configure(&BUS, rate->dac_byte, dac.analog))
                                    : HAL_TONE_STALLED;
     if (configured != HAL_TONE_PLAYED) {
-        dac_output_off(&BUS, false);
+        power_off_dac(false);
         stop_soc_audio();
         return configured;
     }
@@ -392,9 +388,8 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
     dac_up = true;
     dac.chip_analog = dac.analog;
     muted = true;
-    dac.wideband_rate =
-        BOARD_AUDIO_HAS_WIDEBAND_192K && rate->dac_byte == DAC_RATE_192K && !dac.dop_mode;
-    dac.wideband = dac.wideband_rate;
+    bool wb = BOARD_AUDIO_HAS_WIDEBAND_192K && rate->dac_byte == DAC_RATE_192K && !dac.dop_mode;
+    dac.wideband_rate = dac.wideband = wb;
     dac.eq_result = DAC_EQ_OFF;
     reset_chip_volume();
     return HAL_TONE_PLAYED;
@@ -403,12 +398,11 @@ CORE_COLD static HalToneResult start_audio_path(const AudioRate *rate, uint32_t 
 CORE_COLD static void stop_audio_path(void)
 {
     uint32_t started = hal_clock_microseconds();
-    bool was_up = dac_up;
-    dac_up = false;
-    if (was_up) {
+    if (dac_up) {
+        dac_up = false;
         register_write(I2S_XFER, 1);
     }
-    dac_output_off(&BUS, dac.eq_result != DAC_EQ_OFF);
+    power_off_dac(dac.eq_result != DAC_EQ_OFF);
     board_dac_diagnostics.stop_us = hal_clock_microseconds() - started;
     reset_chip_volume();
     stop_soc_audio();
@@ -521,13 +515,13 @@ CORE_COLD bool dac_path_set_equalizer(const DacEqProgram *program)
         (program == NULL && dac.eq_result == DAC_EQ_OFF)) {
         return false;
     }
-    dac.eq_result =
-        dac_sequence_equalizer(&SERVING_BUS, program, dac.analog.filter, dac.wideband_rate);
+    uint8_t filter = dac.analog.filter;
+    bool wb = dac.wideband_rate;
+    dac.eq_result = dac_sequence_equalizer(&SERVING_BUS, program, filter, wb);
     if (dac.eq_result == DAC_EQ_FAILED) {
-        dac.eq_result =
-            dac_sequence_equalizer(&SERVING_BUS, NULL, dac.analog.filter, dac.wideband_rate);
+        dac.eq_result = dac_sequence_equalizer(&SERVING_BUS, NULL, filter, wb);
     }
-    dac.wideband = dac.wideband_rate && dac.eq_result == DAC_EQ_OFF;
+    dac.wideband = wb && dac.eq_result == DAC_EQ_OFF;
     return dac.eq_result == DAC_EQ_ON;
 }
 
@@ -574,19 +568,17 @@ CORE_COLD void dac_path_set_muted(bool mute)
         wait_serving(TRANSFER_SETTLE_US);
     }
     uint8_t target = current_volume();
-    uint8_t start = target < DAC_VOLUME_MUTED - FADE_IN_FLOOR ? (uint8_t)(target + FADE_IN_FLOOR)
-                                                              : DAC_VOLUME_MUTED;
-    start = dac.fade_skipped ? target : start;
+    uint8_t start = dac.fade_skipped                            ? target
+                    : target < DAC_VOLUME_MUTED - FADE_IN_FLOOR ? (uint8_t)(target + FADE_IN_FLOOR)
+                                                                : DAC_VOLUME_MUTED;
     chip_volume.left = dac_balance_volume(start, dac.balance_left);
     chip_volume.right = dac_balance_volume(start, dac.balance_right);
     if (chip_volume.left == chip_volume.right) {
         dac_set_muted(&BUS, false, chip_volume.left);
     } else {
         dac_set_pin(NULL, DAC_PIN_MUTE, true);
-        bool written = false;
-        for (int attempt = 0; attempt < 2 && !written; attempt++) {
-            written = dac_set_volume_lr(&BUS, chip_volume.left, chip_volume.right);
-        }
+        bool written = dac_set_volume_lr(&BUS, chip_volume.left, chip_volume.right) ||
+                       dac_set_volume_lr(&BUS, chip_volume.left, chip_volume.right);
         if (!written) {
             chip_volume.stale = true;
             dac.output_blocked = true;
@@ -666,19 +658,26 @@ HalAudioGain dac_path_gain(void)
 
 CORE_COLD bool dac_path_set_gain(HalAudioGain gain, void (*refresh_volume)(void))
 {
-    return set_analog((DacAnalog){.gain = (uint8_t)gain, .filter = dac.analog.filter},
-                      refresh_volume);
+    return set_analog((DacAnalog){(uint8_t)gain, dac.analog.filter}, refresh_volume);
 }
 
 CORE_COLD bool dac_path_set_filter(uint8_t filter)
 {
-    return filter < DAC_ANALOG_FILTERS &&
-           set_analog((DacAnalog){.gain = dac.analog.gain, .filter = filter}, NULL);
+    return filter < DAC_ANALOG_FILTERS && set_analog((DacAnalog){dac.analog.gain, filter}, NULL);
 }
 
 bool dac_path_is_up(void)
 {
     return dac_up;
+}
+
+CORE_COLD uint32_t dac_path_discharge_remaining_ms(uint32_t needed_ms)
+{
+    if (!dac.ever_powered || dac_up) {
+        return dac_up ? needed_ms : 0;
+    }
+    uint32_t elapsed = hal_clock_milliseconds() - dac.stopped_ms;
+    return elapsed >= needed_ms ? 0 : needed_ms - elapsed;
 }
 
 bool dac_path_is_muted(void)
