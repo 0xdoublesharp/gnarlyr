@@ -2,6 +2,7 @@
 
 #include "board.h"
 #include "core/deadline.h"
+#include "core/debug_script.h"
 #include "core/seam.h"
 #include "cru.h"
 #include "device/panel.h"
@@ -145,6 +146,16 @@ CORE_COLD void board_panel_wake(void)
 
 CORE_COLD void board_panel_command(uint32_t command, uint32_t parameters)
 {
+#if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
+    if (command == DEBUG_PANEL_FRAME_RATE) {
+        if (parameters == (0x11u << DEBUG_PANEL_PARAMETER_SHIFT) ||
+            parameters == (0x1Au << DEBUG_PANEL_PARAMETER_SHIFT)) {
+            bus_command(NULL, 0xC6);
+            bus_data(NULL, (uint8_t)(parameters >> DEBUG_PANEL_PARAMETER_SHIFT));
+        }
+        return;
+    }
+#endif
     panel_send_command(&BUS, command, parameters);
 }
 

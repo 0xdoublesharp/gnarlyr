@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "device/debug_report.h"
+#include "hal/system.h"
 #include "usb_session.h"
 
 #define DEBUG_REPORT_MODULE_NUMBER 22u
@@ -19,6 +20,7 @@ typedef struct DebugReportEntry {
 typedef struct DebugRecordsEntry {
     uint32_t magic;
     void (*finish)(DebugReportWriter *writer);
+    HalRtcRead (*clock_read)(void);
 } DebugRecordsEntry;
 
 extern const DebugReportEntry DEBUG_REPORT_MODULE_ENTRY;

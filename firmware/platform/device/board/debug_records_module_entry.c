@@ -14,5 +14,10 @@ static void finish_report(DebugReportWriter *writer)
     board_profile_held = false;
 }
 
-const DebugRecordsEntry DEBUG_RECORDS_MODULE_ENTRY = {.magic = DEBUG_RECORDS_MODULE_MAGIC,
-                                                      .finish = finish_report};
+const DebugRecordsEntry DEBUG_RECORDS_MODULE_ENTRY = {
+    .magic = DEBUG_RECORDS_MODULE_MAGIC,
+    .finish = finish_report,
+#ifdef RTC_DAC_PROBE
+    .clock_read = hal_system_rtc_read,
+#endif
+};

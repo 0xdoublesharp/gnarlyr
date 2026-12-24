@@ -47,6 +47,9 @@ if(ECHO_BUILD_DEVICE AND NOT ECHO_RELEASE)
         src/core/debug_span.c
         src/core/key_script.c
     )
+    if(ECHO_BOARD STREQUAL "fosi-neo")
+        list(APPEND ECHO_SCREEN_MODULE_SOURCES_debug_records platform/device/board/debug_rtc.c)
+    endif()
 endif()
 set(ECHO_SCREEN_MODULE_SOURCES_process
     src/core/parametric.c

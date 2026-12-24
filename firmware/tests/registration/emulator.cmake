@@ -224,6 +224,11 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_image_cases(neo_dac_cases ${neo_dac_scenario})
     player_add_image_test("${neo_dac_scenario}" fosi_neo_usb_dac 160 900 ${neo_dac_cases})
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
+        fosi_neo_hardware_probes 40 900
+        test_clock_probe_reads_only_the_dac_bus
+        test_refresh_probe_uses_the_neo_frame_rate_register
+    )
+    player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_controls.py"
         fosi_neo_controls 100 900
         test_double_clicking_center_goes_back_one_level
         test_the_wheel_scrubs_now_playing_and_rests_while_center_is_held

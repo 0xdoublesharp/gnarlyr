@@ -2,6 +2,10 @@
 #include <stdint.h>
 
 #include "app/app.h"
+#ifdef RTC_DEBUG_READER
+#include "audio_dsp.h"
+#include "debug_report_module.h"
+#endif
 #include "board.h"
 #include "core/deadline.h"
 #include "core/seam.h"
@@ -15,39 +19,54 @@
 #include "i2c_regs.h"
 #include "registers.h"
 
-#if BOARD_HAS_RTC
-#define I2C_CON (I2C1_BASE + I2C_CON_OFFSET)
-#define I2C_CLKDIV (I2C1_BASE + I2C_CLKDIV_OFFSET)
-#define I2C_MRXADDR (I2C1_BASE + I2C_MRXADDR_OFFSET)
-#define I2C_MRXRADDR (I2C1_BASE + I2C_MRXRADDR_OFFSET)
-#define I2C_MTXCNT (I2C1_BASE + I2C_MTXCNT_OFFSET)
-#define I2C_MRXCNT (I2C1_BASE + I2C_MRXCNT_OFFSET)
-#define I2C_IEN (I2C1_BASE + I2C_IEN_OFFSET)
-#define I2C_IPD (I2C1_BASE + I2C_IPD_OFFSET)
-#define I2C_TXDATA (I2C1_BASE + I2C_TXDATA_OFFSET)
-#define I2C_RXDATA (I2C1_BASE + I2C_RXDATA_OFFSET)
-#define GRF_I2C1_SHIFT 2u
-#define GRF_I2C1_FIELD 3u
-#define GRF_I2C1_GROUP_C 2u
+#if BOARD_HAS_RTC || defined(RTC_DAC_PROBE)
+#ifdef RTC_DAC_PROBE
+#define RTC_BUS I2C0_BASE
+#define RTC_SHIFT 0u
+#define RTC_GROUP 0u
+enum {
+    RTC_GATE = 0x83,
+    RTC_RESET = 0x1A,
+    RTC_FUNCTION = GPIO_FUNCTION_ALTERNATE,
+    I2C_BUS_KHZ = 200,
+};
+static const GpioPin RTC_PINS[] = {{2, 10}, {2, 11}};
+#else
+#define RTC_BUS I2C1_BASE
+#define RTC_SHIFT 2u
+#define RTC_GROUP 2u
+enum {
+    RTC_GATE = 0x84,
+    RTC_RESET = 0x1B,
+    RTC_FUNCTION = 3,
+    I2C_BUS_KHZ = 100,
+};
+static const GpioPin RTC_PINS[] = {{2, 12}, {2, 13}};
+#endif
+#define I2C_CON (RTC_BUS + I2C_CON_OFFSET)
+#define I2C_CLKDIV (RTC_BUS + I2C_CLKDIV_OFFSET)
+#define I2C_MRXADDR (RTC_BUS + I2C_MRXADDR_OFFSET)
+#define I2C_MRXRADDR (RTC_BUS + I2C_MRXRADDR_OFFSET)
+#define I2C_MTXCNT (RTC_BUS + I2C_MTXCNT_OFFSET)
+#define I2C_MRXCNT (RTC_BUS + I2C_MRXCNT_OFFSET)
+#define I2C_IEN (RTC_BUS + I2C_IEN_OFFSET)
+#define I2C_IPD (RTC_BUS + I2C_IPD_OFFSET)
+#define I2C_TXDATA (RTC_BUS + I2C_TXDATA_OFFSET)
+#define I2C_RXDATA (RTC_BUS + I2C_RXDATA_OFFSET)
+#define RTC_FIELD 3u
 #define GRF_WRITE_ENABLE_SHIFT 16u
 #define CRU_GATE_BASE 0x80u
 #define CRU_RESET_BASE 0xC0u
 
 enum {
-    GATE_I2C1 = 0x84,
-    RESET_I2C1 = 0x1B,
     CRU_BITS_PER_REGISTER = 16,
-    PIN_FUNCTION_I2C1 = 3,
     RTC_ADDRESS = 0xA2,
     RTC_FIRST_REGISTER = 0x00,
-    I2C_BUS_KHZ = 100,
     RESET_PULSE_US = 200,
     BYTES_PER_WORD = 4,
     RTC_VOLTAGE_LOW = 0x80,
     RTC_SET_SLACK_S = 2
 };
-
-static const GpioPin RTC_PINS[] = {{2, 12}, {2, 13}};
 
 typedef struct BusState {
     uint32_t functions[2];
@@ -66,27 +85,27 @@ static BusState save_bus(void)
 {
     return (BusState){
         .functions = {gpio_function(RTC_PINS[0]), gpio_function(RTC_PINS[1])},
-        .group = register_read(GRF_PIN_GROUPS) >> GRF_I2C1_SHIFT & GRF_I2C1_FIELD,
-        .gated = cru_bit(CRU_GATE_BASE, GATE_I2C1),
-        .reset_held = cru_bit(CRU_RESET_BASE, RESET_I2C1),
+        .group = register_read(GRF_PIN_GROUPS) >> RTC_SHIFT & RTC_FIELD,
+        .gated = cru_bit(CRU_GATE_BASE, RTC_GATE),
+        .reset_held = cru_bit(CRU_RESET_BASE, RTC_RESET),
     };
 }
 
 static void select_group(uint32_t group)
 {
-    uint32_t mask = GRF_I2C1_FIELD << GRF_I2C1_SHIFT;
-    register_write(GRF_PIN_GROUPS, mask << GRF_WRITE_ENABLE_SHIFT | group << GRF_I2C1_SHIFT);
+    uint32_t mask = RTC_FIELD << RTC_SHIFT;
+    register_write(GRF_PIN_GROUPS, mask << GRF_WRITE_ENABLE_SHIFT | group << RTC_SHIFT);
 }
 
 static void open_bus(void)
 {
-    cru_gate(GATE_I2C1, true);
-    gpio_mux(RTC_PINS[0], PIN_FUNCTION_I2C1);
-    gpio_mux(RTC_PINS[1], PIN_FUNCTION_I2C1);
-    select_group(GRF_I2C1_GROUP_C);
-    cru_reset(RESET_I2C1, true);
+    cru_gate(RTC_GATE, true);
+    gpio_mux(RTC_PINS[0], RTC_FUNCTION);
+    gpio_mux(RTC_PINS[1], RTC_FUNCTION);
+    select_group(RTC_GROUP);
+    cru_reset(RTC_RESET, true);
     board_delay_us(RESET_PULSE_US);
-    cru_reset(RESET_I2C1, false);
+    cru_reset(RTC_RESET, false);
     register_write(I2C_CON, 0);
     register_write(I2C_CLKDIV, i2c_clock_divider(board_pclk_hz(), I2C_BUS_KHZ));
 }
@@ -95,18 +114,20 @@ static void restore_bus(const BusState *state)
 {
     register_write(I2C_IPD, I2C_ALL_PENDING);
     register_write(I2C_CON, 0);
-    cru_reset(RESET_I2C1, state->reset_held);
+    cru_reset(RTC_RESET, state->reset_held);
     select_group(state->group);
     gpio_mux(RTC_PINS[0], state->functions[0]);
     gpio_mux(RTC_PINS[1], state->functions[1]);
-    cru_gate(GATE_I2C1, !state->gated);
+    cru_gate(RTC_GATE, !state->gated);
 }
 
 static HalRtcStatus wait_pending(uint32_t bits)
 {
     uint32_t start = hal_clock_milliseconds();
     while ((register_read(I2C_IPD) & bits) == 0) {
+#ifndef RTC_DAC_PROBE
         hal_audio_service();
+#endif
         if (deadline_elapsed(hal_clock_milliseconds(), start, I2C_TIMEOUT_MS)) {
             return HAL_RTC_TIMEOUT;
         }
@@ -163,6 +184,7 @@ static HalRtcStatus point_at_first_register(void)
     return send(FRAME, sizeof FRAME);
 }
 
+#if BOARD_HAS_RTC
 static HalRtcStatus write_time(const uint8_t *registers)
 {
     uint8_t frame[2 + RTC_TIME_REGISTERS - RTC_REGISTER_SECONDS] = {RTC_ADDRESS,
@@ -172,6 +194,7 @@ static HalRtcStatus write_time(const uint8_t *registers)
     }
     return send(frame, sizeof frame);
 }
+#endif
 
 static void take_bytes(uint8_t *registers)
 {
@@ -218,13 +241,21 @@ static HalRtcRead read_registers(void)
 CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 {
     BusState state = save_bus();
+#ifdef RTC_DAC_PROBE
+    cru_gate(RTC_GATE, true);
+    uint32_t divider = register_read(I2C_CLKDIV);
+#endif
     open_bus();
     HalRtcRead read = read_registers();
+#ifdef RTC_DAC_PROBE
+    register_write(I2C_CLKDIV, divider);
+#endif
     restore_bus(&state);
     hal_system_keep_alive();
     return read;
 }
 
+#if BOARD_HAS_RTC
 static bool reads_back(uint32_t utc_s, const uint8_t *registers)
 {
     uint32_t found = 0;
@@ -272,10 +303,22 @@ CORE_SEAM bool hal_clock_restore_wall(int16_t offset_minutes)
     board_wall_time_set((HalWallTime){utc, offset_minutes, HAL_WALL_PLAYER});
     return true;
 }
+#endif
 #else
 CORE_SEAM HalRtcRead hal_system_rtc_read(void)
 {
+#ifdef RTC_DEBUG_READER
+    if (!hal_audio_status().idle) {
+        return (HalRtcRead){.status = HAL_RTC_TIMEOUT};
+    }
+    uint8_t previous;
+    const DebugRecordsEntry *entry = board_audio_dsp_borrow(DEBUG_RECORDS_MODULE_NUMBER, &previous);
+    HalRtcRead read = entry ? entry->clock_read() : (HalRtcRead){.status = HAL_RTC_NO_ACK};
+    board_audio_dsp_return(previous);
+    return read;
+#else
     return (HalRtcRead){.status = HAL_RTC_NO_ACK};
+#endif
 }
 
 HalRtcRead hal_system_rtc_set(uint32_t utc_s)

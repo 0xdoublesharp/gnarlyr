@@ -13,6 +13,35 @@ SCREEN_OFF_MS = 31000
 
 
 class PlayerImageTest(PlayerImageHarness):
+    def test_clock_probe_reads_only_the_dac_bus(self):
+        from player_emulator.devices import RtcBus
+
+        def attach(machine):
+            machine.shared_clock = RtcBus(machine)
+            machine.map_device(machine.shared_clock, 0x40040000, 0x1000)
+
+        script = ("build %s\nrtc read\nreconnect\n" % self.build_tag()).encode("ascii")
+        session, machine = self.ejecting_session(self.debug_volume(run_txt=script), before_start=attach)
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        self.assertFalse(machine.shared_clock.frames)
+        self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
+        self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
+        self.assertFalse(machine.rtc_bus.frames)
+        self.assertEqual(machine.shared_clock.frames, [("write", b"\xa2\x00"), ("read", 0xA3, 16)])
+        self.assertEqual(self.read_report(session)["script"]["rtc"][0]["status"], "ok")
+        self.assert_healthy(session)
+
+    def test_refresh_probe_uses_the_neo_frame_rate_register(self):
+        script = ("build %s\nframe_rate 1 0x12\nframe_rate 0 0x1a\nwait 500\nframe_rate 0 0x11\nreconnect\n"
+                  % self.build_tag()).encode("ascii")
+        session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        before = len(machine.panel.groups)
+        self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
+        frames = [item for item in machine.panel.groups[before:] if item[0] in (0xB1, 0xC6)]
+        self.assertEqual(frames, [[0xC6, [0x1A]], [0xC6, [0x11]]])
+        self.assert_healthy(session)
+
     def start(self, playing=True):
         self.rig = self.standby_rig()
         self.machine = self.rig.machine
