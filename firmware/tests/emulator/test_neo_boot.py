@@ -356,6 +356,8 @@ class NeoBoot(unittest.TestCase):
         radio = machine.bluetooth
         pins = machine.gpio[2].regs
         route = 1 << 1
+        self.assertTrue(machine.grf.regs.get(0x14, 0) & (1 << 5))
+        self.assertFalse(machine.grf.regs.get(0x54, 0) & (1 << 0))
         self.assertTrue(radio.powered)
         self.assertFalse(pins[GPIO_DATA] & route)
         rig.open_songs()

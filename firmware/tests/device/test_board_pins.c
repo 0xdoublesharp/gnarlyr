@@ -12,6 +12,7 @@ enum {
     EXPECTED_POWER_PAIR = 2,
     EXPECTED_POWER_PIN_B = 0,
     EXPECTED_HAS_BALANCED = 0,
+    EXPECTED_JACK_HAS_PULLS = 1,
     EXPECTED_BALANCED_ACTIVE_LOW = 0
 };
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
@@ -22,6 +23,7 @@ enum {
     EXPECTED_POWER_PAIR = 2,
     EXPECTED_POWER_PIN_B = 1,
     EXPECTED_HAS_BALANCED = 1,
+    EXPECTED_JACK_HAS_PULLS = 0,
     EXPECTED_BALANCED_ACTIVE_LOW = 1
 };
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
@@ -32,6 +34,7 @@ enum {
     EXPECTED_POWER_PAIR = 0,
     EXPECTED_POWER_PIN_B = 0,
     EXPECTED_HAS_BALANCED = 1,
+    EXPECTED_JACK_HAS_PULLS = 0,
     EXPECTED_BALANCED_ACTIVE_LOW = 1
 };
 #else
@@ -42,6 +45,7 @@ enum {
     EXPECTED_POWER_PAIR = 2,
     EXPECTED_POWER_PIN_B = 0,
     EXPECTED_HAS_BALANCED = 1,
+    EXPECTED_JACK_HAS_PULLS = 1,
     EXPECTED_BALANCED_ACTIVE_LOW = 0
 };
 #endif
@@ -90,6 +94,7 @@ static void charge_control_pins_follow_the_board_wiring(void)
 
 static void balanced_jack_polarity_follows_the_board_wiring(void)
 {
+    CHECK_EQUAL(EXPECTED_JACK_HAS_PULLS, BOARD_JACK_HAS_PULLS);
     if (!EXPECTED_HAS_BALANCED) {
         CHECK_EQUAL(JACK_SINGLE_ENDED, board_jack_kind(true, true));
         CHECK_EQUAL(JACK_SINGLE_ENDED, board_jack_kind(true, false));

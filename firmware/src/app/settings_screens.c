@@ -78,6 +78,8 @@ enum {
      .kind = sizeof(((Settings *)0)->member) == 1   ? SETTING_FIELD_U8                             \
              : sizeof(((Settings *)0)->member) == 2 ? SETTING_FIELD_U16                            \
                                                     : SETTING_FIELD_U32}
+#define CHOICE_BOOL(title_id, member, opts)                                                        \
+    {.title = (title_id), .field = SETTING_BOOL(member), .option_count = 2, .options = (opts)}
 
 _Static_assert(sizeof(AccentColor) == 1 || sizeof(AccentColor) == 2 || sizeof(AccentColor) == 4,
                "enum field size supported");
@@ -139,6 +141,8 @@ static const StringId INTENSITY_OPTIONS[] = {STR_OFF, STR_CROSSFEED_LOW, STR_CRO
 static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
                                            STR_STANDBY_HOURS_8};
 static const StringId GENRE_VIEW_OPTIONS[] = {STR_ALBUMS, STR_ARTISTS};
+static const StringId FOLDER_VIEW_OPTIONS[] = {STR_FOLDER_FILE_NAMES, STR_FOLDER_SONG_TITLES};
+static const StringId SONG_LIST_OPTIONS[] = {STR_SONG_LIST_TITLE_ONLY, STR_SONG_LIST_TITLE_ARTIST};
 static const StringId COVER_DIRECTION_OPTIONS[] = {STR_TOP_TO_BOTTOM, STR_LEFT_TO_RIGHT};
 enum {
     VOLUME_STEPS_LARGE,
@@ -1039,14 +1043,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                          .field = SETTING_BIT(power_on_flags, 0x10u),
                          .option_count = 2,
                          .options = POWER_ON_OPTIONS},
-    [CHOICE_SKIP_SILENCE] = {.title = STR_SKIP_SILENCE,
-                             .field = SETTING_BOOL(skip_silence),
-                             .option_count = 2,
-                             .options = OFF_ON_OPTIONS},
-    [CHOICE_SPEECH_BOOST] = {.title = STR_SPEECH_BOOST,
-                             .field = SETTING_BOOL(speech_boost),
-                             .option_count = 2,
-                             .options = OFF_ON_OPTIONS},
+    [CHOICE_SKIP_SILENCE] = CHOICE_BOOL(STR_SKIP_SILENCE, skip_silence, OFF_ON_OPTIONS),
+    [CHOICE_SPEECH_BOOST] = CHOICE_BOOL(STR_SPEECH_BOOST, speech_boost, OFF_ON_OPTIONS),
     [CHOICE_CROSSFEED] = {.title = STR_CROSSFEED,
                           .field = SETTING_U8(crossfeed),
                           .option_count = HAL_AUDIO_CROSSFEED_LEVELS,
@@ -1056,10 +1054,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                       .option_count =
                                           sizeof INTENSITY_OPTIONS / sizeof INTENSITY_OPTIONS[0],
                                       .options = INTENSITY_OPTIONS},
-    [SETTINGS_REVERSE_STEREO_CHOICE] = {.title = STR_REVERSE_STEREO,
-                                        .field = SETTING_BOOL(reverse_stereo),
-                                        .option_count = 2,
-                                        .options = OFF_ON_OPTIONS},
+    [SETTINGS_REVERSE_STEREO_CHOICE] =
+        CHOICE_BOOL(STR_REVERSE_STEREO, reverse_stereo, OFF_ON_OPTIONS),
 #if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     [SETTINGS_BATTERY_CARE_CHOICE] = {.title = STR_PLUG_CARE_80,
                                       .option_count = 2,
@@ -1083,22 +1079,15 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                               .field = SETTING_BIT(status_items, SETTINGS_STATUS_SEGMENTED),
                               .option_count = 2,
                               .options = BATTERY_STYLE_OPTIONS},
-    [CHOICE_STATUS_LAYOUT] = {.title = STR_STATUS_LAYOUT,
-                              .field = SETTING_BOOL(status_bar_compact),
-                              .option_count = 2,
-                              .options = STATUS_LAYOUT_OPTIONS},
-    [CHOICE_STANDBY_ENABLED] = {.title = STR_STANDBY_ENABLED,
-                                .field = SETTING_BOOL(standby_enabled),
-                                .option_count = 2,
-                                .options = OFF_ON_OPTIONS},
+    [CHOICE_STATUS_LAYOUT] =
+        CHOICE_BOOL(STR_STATUS_LAYOUT, status_bar_compact, STATUS_LAYOUT_OPTIONS),
+    [CHOICE_STANDBY_ENABLED] = CHOICE_BOOL(STR_STANDBY_ENABLED, standby_enabled, OFF_ON_OPTIONS),
     [CHOICE_STANDBY_TIMEOUT] = {.title = STR_STANDBY_TIMEOUT,
                                 .field = SETTING_U8(standby_power_off_option),
                                 .option_count = 3,
                                 .options = STANDBY_OPTIONS},
-    [CHOICE_STARTUP_ANIMATION] = {.title = STR_STARTUP_ANIMATION,
-                                  .field = SETTING_BOOL(startup_animation),
-                                  .option_count = 2,
-                                  .options = OFF_ON_OPTIONS},
+    [CHOICE_STARTUP_ANIMATION] =
+        CHOICE_BOOL(STR_STARTUP_ANIMATION, startup_animation, OFF_ON_OPTIONS),
     [SETTINGS_NOW_PLAYING_CHOICE] = {.title = STR_NOW_PLAYING_STYLE,
                                      .option_count = NOW_PLAYING_STYLE_COUNT,
                                      .options = SETTINGS_ACTION_NOW_PLAYING_LABELS,
@@ -1110,23 +1099,21 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                            .current = current_preferred_output,
                                            .choose = choose_preferred_output},
 #if !BOARD_INPUT_HAS_WHEEL
-    [SETTINGS_HOLD_BACK_CHOICE] = {.title = STR_CHIP_HOLD_BACK,
-                                   .field = SETTING_BOOL(hold_back_opens_start),
-                                   .option_count = 2,
-                                   .options = HOLD_BACK_OPTIONS},
+    [SETTINGS_HOLD_BACK_CHOICE] =
+        CHOICE_BOOL(STR_CHIP_HOLD_BACK, hold_back_opens_start, HOLD_BACK_OPTIONS),
 #endif
     [SETTINGS_SCREEN_TRANSITION_CHOICE] = {.title = STR_SCREEN_TRANSITION,
                                            .field = SETTING_U8(screen_transition),
                                            .option_count = SCREEN_TRANSITION_COUNT,
                                            .options = SCREEN_TRANSITION_OPTIONS},
-    [SETTINGS_GENRE_VIEW_CHOICE] = {.title = STR_GENRE_VIEW,
-                                    .field = SETTING_BOOL(genre_view_artists),
-                                    .option_count = 2,
-                                    .options = GENRE_VIEW_OPTIONS},
-    [SETTINGS_COVER_DIRECTION_CHOICE] = {.title = STR_COVER_FLOW_DIRECTION,
-                                         .field = SETTING_BOOL(covers_across),
-                                         .option_count = 2,
-                                         .options = COVER_DIRECTION_OPTIONS},
+    [SETTINGS_GENRE_VIEW_CHOICE] =
+        CHOICE_BOOL(STR_GENRE_VIEW, genre_view_artists, GENRE_VIEW_OPTIONS),
+    [SETTINGS_FOLDER_VIEW_CHOICE] =
+        CHOICE_BOOL(STR_FOLDER_VIEW, folder_titles, FOLDER_VIEW_OPTIONS),
+    [SETTINGS_SONG_LIST_CHOICE] =
+        CHOICE_BOOL(STR_SONG_LIST_VIEW, song_list_artists, SONG_LIST_OPTIONS),
+    [SETTINGS_COVER_DIRECTION_CHOICE] =
+        CHOICE_BOOL(STR_COVER_FLOW_DIRECTION, covers_across, COVER_DIRECTION_OPTIONS),
     [SETTINGS_PREAMP_CHOICE] = {.title = STR_REPLAY_GAIN_PREAMP,
                                 .option_count = REPLAY_GAIN_PREAMP_COUNT,
                                 .options = PREAMP_OPTIONS,
@@ -1147,14 +1134,8 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                    .options = OFF_ON_OPTIONS,
                                    .current = current_auto_scan,
                                    .choose = choose_auto_scan},
-    [SETTINGS_EVERSCROLL_CHOICE] = {.title = STR_EVERSCROLL,
-                                    .field = SETTING_BOOL(everscroll),
-                                    .option_count = 2,
-                                    .options = OFF_ON_OPTIONS},
-    [SETTINGS_BUTTON_HINTS_CHOICE] = {.title = STR_BUTTON_HINTS,
-                                      .field = SETTING_BOOL(button_hints),
-                                      .option_count = 2,
-                                      .options = OFF_ON_OPTIONS},
+    [SETTINGS_EVERSCROLL_CHOICE] = CHOICE_BOOL(STR_EVERSCROLL, everscroll, OFF_ON_OPTIONS),
+    [SETTINGS_BUTTON_HINTS_CHOICE] = CHOICE_BOOL(STR_BUTTON_HINTS, button_hints, OFF_ON_OPTIONS),
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1517,6 +1498,8 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     [SETTINGS_MOUNT_ITEM] = ROW_SPECIAL,
     [SETTINGS_RESTORE_ITEM] = ROW_SPECIAL,
     [SETTINGS_GENRE_VIEW_ITEM] = SETTINGS_GENRE_VIEW_CHOICE,
+    [SETTINGS_FOLDER_VIEW_ITEM] = SETTINGS_FOLDER_VIEW_CHOICE,
+    [SETTINGS_SONG_LIST_ITEM] = SETTINGS_SONG_LIST_CHOICE,
     [SETTINGS_AUTO_SCAN_ITEM] = SETTINGS_AUTO_SCAN_CHOICE,
     [SETTINGS_MUSIC_ITEM] = ROW_SPECIAL,
     [SETTINGS_FORMAT_ITEM] = ROW_SPECIAL,

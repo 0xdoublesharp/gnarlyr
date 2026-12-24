@@ -254,9 +254,9 @@ echo_add_unit_test(NAME test_headphone_editor
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 echo_add_unit_test(NAME test_browse_screen
-    SOURCES app/test_browse_screen.c app/fake_hal.c app/tape_fixture.c
+    SOURCES app/test_browse_screen.c app/fake_hal.c app/tape_fixture.c support/text_spy.c
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
-    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 target_compile_definitions(test_browse_screen PRIVATE ECHO_OFFICIAL_PACKS="${ECHO_OFFICIAL_PACKS}")
 add_dependencies(test_browse_screen echo_test_official_packs)

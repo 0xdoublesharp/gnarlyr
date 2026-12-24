@@ -303,6 +303,8 @@ typedef struct Settings {
     bool dac_screen_timeout;
     uint8_t usb_audio;
     bool genre_view_artists;
+    bool folder_titles;
+    bool song_list_artists;
     bool button_hints;
     bool covers_across;
     bool everscroll;

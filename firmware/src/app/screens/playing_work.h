@@ -15,15 +15,25 @@ enum {
     SCOPE_TRAILS = 3,
     SCOPE_POINTS = 250,
     SCOPE_GROUP = 8,
-    SCOPE_GROUPS = (SCOPE_POINTS + SCOPE_GROUP - 1) / SCOPE_GROUP
+    SCOPE_GROUPS = (SCOPE_POINTS + SCOPE_GROUP - 1) / SCOPE_GROUP,
+    BROWSE_ARTIST_ROWS = 14,
+    BROWSE_ARTIST_CAPACITY = 64
 };
 
 typedef enum PlayingWorkOwner {
     PLAYING_WORK_NONE,
     PLAYING_WORK_STORED,
     PLAYING_WORK_STYLES,
-    PLAYING_WORK_UP_NEXT
+    PLAYING_WORK_UP_NEXT,
+    PLAYING_WORK_BROWSE
 } PlayingWorkOwner;
+
+typedef struct BrowseArtists {
+    const void *owner;
+    int first;
+    int count;
+    char artists[BROWSE_ARTIST_ROWS][BROWSE_ARTIST_CAPACITY];
+} BrowseArtists;
 
 typedef struct UpNextRows {
     const UpNextScreen *owner;
@@ -86,6 +96,7 @@ typedef struct PlayingModuleWork {
         StoredRows stored;
         PlayingStyleWork styles;
         UpNextRows up_next;
+        BrowseArtists browse;
     } as;
 } PlayingModuleWork;
 
@@ -94,3 +105,4 @@ extern PlayingModuleWork playing_module_work;
 StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *blocks);
 PlayingStyleWork *playing_work_styles(void);
 UpNextRows *playing_work_up_next(void);
+BrowseArtists *playing_work_browse(void);

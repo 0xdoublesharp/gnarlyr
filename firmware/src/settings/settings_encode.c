@@ -93,7 +93,9 @@ static void encode_second(const Settings *settings, uint8_t *second, uint8_t shu
                        ? HOME_SHUFFLE_SHOWN_BIT
                        : 0));
     second[LONG_PRESS_BYTE] = (settings->long_press_action & LONG_PRESS_MASK) |
-                              (settings->large_volume ? LARGE_VOLUME_BIT : 0);
+                              (settings->large_volume ? LARGE_VOLUME_BIT : 0) |
+                              (settings->folder_titles ? 0 : FOLDER_FILE_NAMES_BIT) |
+                              (settings->song_list_artists ? 0 : HIDE_SONG_ARTISTS_BIT);
     second[BLUETOOTH_VOLUME_BYTE] = settings->bluetooth_volume < SETTINGS_VOLUME_MAX
                                         ? settings->bluetooth_volume
                                         : (uint8_t)SETTINGS_VOLUME_MAX;
@@ -211,7 +213,8 @@ static const uint8_t PRESERVE_MASKS[][2] = {
     {EXTENSION_FIELD + COMFORT_BYTE, COMFORT_RESERVED},
     {EXTENSION_FIELD + HOME_BOOKS_BYTE, (uint8_t)~(HOME_BOOKS_PLACE_MASK | HOME_BOOKS_HIDDEN_BIT)},
     {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
-    {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~(LONG_PRESS_MASK | LARGE_VOLUME_BIT)},
+    {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~(LONG_PRESS_MASK | LARGE_VOLUME_BIT |
+                                                FOLDER_FILE_NAMES_BIT | HIDE_SONG_ARTISTS_BIT)},
     {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},
 };
 

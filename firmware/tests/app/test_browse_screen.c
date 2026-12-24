@@ -8,8 +8,11 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/display.h"
+#include "screens/playing_work.h"
+#include "settings/settings.h"
 #include "tape_fixture.h"
 #include "test_pack.h"
+#include "text_spy.h"
 
 static FixtureLibrary fixture;
 static BrowsePool pool;
@@ -547,10 +550,108 @@ static void wheel_now_playing_actions_offer_quick_settings_and_lyrics_via_replac
 }
 #endif
 
+static BrowseScreen *open_with_settings(BrowseQuery query, const Theme *theme,
+                                        const Settings *settings)
+{
+    browse_pool_init(&pool, (BrowsePoolConfig){.library = &fixture.library,
+                                               .theme = theme,
+                                               .settings = settings,
+                                               .section = browse_sections_at,
+                                               .sections = browse_sections_range});
+    Screen *screen = browse_pool_open(&pool, 0, query);
+    screen->enter(screen->context, 0);
+    return screen->context;
+}
+
+static void folders_switch_between_song_titles_and_file_names(void)
+{
+    fixture_library_open(&fixture);
+    Settings settings = settings_defaults();
+    BrowseQuery folder = browse_root_query(BROWSE_FOLDER);
+    folder.subject = 2;
+
+    BrowseScreen *titles = open_with_settings(folder, &BOARD_THEME, &settings);
+    CHECK(strcmp("Hells Bells", titles->model.label(titles, 0)) == 0);
+    CHECK_EQUAL(0, browse_sections_range(titles, 0).end);
+
+    settings.folder_titles = false;
+    BrowseScreen *files = open_with_settings(folder, &BOARD_THEME, &settings);
+    CHECK(strcmp("1-01 - Hells Bells.flac", files->model.label(files, 0)) == 0);
+
+    fixture_cue_library_open(&fixture);
+    settings.folder_titles = true;
+    BrowseQuery cue_dir = browse_root_query(BROWSE_FOLDER);
+    cue_dir.subject = 2;
+    BrowseScreen *cue = open_with_settings(cue_dir, &BOARD_THEME, &settings);
+    CHECK(strcmp("Cue Album.flac", cue->model.label(cue, 1)) == 0);
+}
+
+static bool text_spy_saw(const char *text)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        if (strcmp(text_spy_entry(index)->shown, text) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void song_lists_draw_artist_on_second_line_when_enabled(void)
+{
+    static Color pixels[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+    fixture_library_open(&fixture);
+    Settings settings = settings_defaults();
+    BrowseQuery playlist = {
+        .kind = BROWSE_PLAYLIST_TRACKS, .group = LIBRARY_PLAYLISTS, .subject = 0};
+    BrowseQuery queries[] = {browse_root_query(BROWSE_ALL_SONGS), playlist};
+    Orientation orientations[] = {ORIENTATION_LANDSCAPE, ORIENTATION_PORTRAIT};
+
+    for (size_t o = 0; o < sizeof orientations / sizeof orientations[0]; o++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_orientation(&theme, orientations[o]);
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        for (size_t q = 0; q < sizeof queries / sizeof queries[0]; q++) {
+            settings.song_list_artists = true;
+            BrowseScreen *two_line = open_with_settings(queries[q], &theme, &settings);
+            int two_line_rows = two_line->list.visible_rows;
+            text_spy_reset();
+            two_line->screen.draw(two_line, &canvas);
+            CHECK(text_spy_saw("AC/DC"));
+
+            playing_module_work.owner = PLAYING_WORK_STORED;
+            text_spy_reset();
+            two_line->screen.draw(two_line, &canvas);
+            CHECK(text_spy_saw("AC/DC"));
+
+            settings.song_list_artists = false;
+            BrowseScreen *one_line = open_with_settings(queries[q], &theme, &settings);
+            CHECK(one_line->list.visible_rows > two_line_rows);
+            text_spy_reset();
+            one_line->screen.draw(one_line, &canvas);
+            CHECK(!text_spy_saw("AC/DC"));
+        }
+    }
+
+    settings.song_list_artists = true;
+    BrowseQuery album = {.kind = BROWSE_ALBUM_TRACKS,
+                         .group = LIBRARY_ARTISTS,
+                         .subject = 0,
+                         .artist = LIBRARY_NONE};
+    BrowseScreen *album_tracks = open_with_settings(album, &BOARD_THEME, &settings);
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, BOARD_THEME.metrics.screen_width, BOARD_THEME.metrics.screen_height});
+    text_spy_reset();
+    album_tracks->screen.draw(album_tracks, &canvas);
+    CHECK(!text_spy_saw("AC/DC"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(small_portrait_draws_fourteen_cached_song_rows),
+        TEST_CASE(folders_switch_between_song_titles_and_file_names),
+        TEST_CASE(song_lists_draw_artist_on_second_line_when_enabled),
         TEST_CASE(genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row),
         TEST_CASE(albums_are_lettered_by_their_sort_key),
         TEST_CASE(all_songs_sections_follow_stored_initials_and_hidden_positions),

@@ -852,6 +852,8 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_STANDBY_TIMEOUT,
                                     STR_STARTUP_ANIMATION,
                                     STR_NOW_PLAYING_STYLE,
+                                    STR_FOLDER_VIEW,
+                                    STR_SONG_LIST_VIEW,
                                     STR_BACKUPS,
                                     STR_SETTINGS_BUTTONS,
                                     STR_ABOUT};

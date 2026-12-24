@@ -55,6 +55,8 @@ static const Settings DEFAULTS = {
     .button_hints = true,
     .buttons_wake = BOARD_INPUT_HAS_WHEEL,
     .everscroll = true,
+    .folder_titles = true,
+    .song_list_artists = true,
 };
 
 Settings settings_defaults(void)

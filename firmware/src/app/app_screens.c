@@ -326,6 +326,7 @@ static void build_music(AppScreens *screens, AppScreensContext context)
     BrowsePoolConfig browse = {
         .library = &context.store->library,
         .theme = context.theme,
+        .settings = &context.settings->settings,
         .player = context.player,
         .now_playing = &screens->now_playing.screen,
         .favorites = context.favorites,

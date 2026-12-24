@@ -295,6 +295,8 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
     settings->large_volume =
         !settings->fine_volume && (second[LONG_PRESS_BYTE] & LARGE_VOLUME_BIT) != 0;
+    settings->folder_titles = (second[LONG_PRESS_BYTE] & FOLDER_FILE_NAMES_BIT) == 0;
+    settings->song_list_artists = (second[LONG_PRESS_BYTE] & HIDE_SONG_ARTISTS_BIT) == 0;
     settings->bluetooth_volume = pick_range(second[BLUETOOTH_VOLUME_BYTE], 0, SETTINGS_VOLUME_MAX,
                                             settings->bluetooth_volume);
     settings->dac_screen_timeout = (second[SCREEN_TRANSITION_BYTE] & DAC_SCREEN_TIMEOUT_BIT) != 0;

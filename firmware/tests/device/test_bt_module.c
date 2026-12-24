@@ -1203,6 +1203,24 @@ static void a_pause_report_while_the_stream_is_off_is_not_answered(void)
     CHECK(!poll(START_MS + 700 + BT_MODULE_SILENCE_MS, &frame));
 }
 
+static void cyok_stream_reply_is_parsed_as_a_known_frame(void)
+{
+    power_on_ready();
+    uint8_t before = module.status.link.event_count;
+    uint32_t frames_before = module.status.link.frames;
+    receive_text("CYOKCYERCA", START_MS + 400);
+    settle(START_MS + 400);
+    const HalBluetoothLink *link = &module.status.link;
+    CHECK_EQUAL(frames_before + 3u, link->frames);
+    CHECK_EQUAL(before + 3, link->event_count);
+    CHECK_EQUAL('Y', link->events[before][0]);
+    CHECK_EQUAL('O', link->events[before][1]);
+    CHECK_EQUAL('Y', link->events[before + 1][0]);
+    CHECK_EQUAL('E', link->events[before + 1][1]);
+    CHECK_EQUAL('A', link->events[before + 2][0]);
+    CHECK_EQUAL(1, module.status.remote.previouses);
+}
+
 static void unknown_letter_reports_are_logged_without_breaking_following_frames(void)
 {
     power_on_ready();
@@ -1317,6 +1335,7 @@ int main(void)
         TEST_CASE(a_pause_report_after_a_new_stream_start_restarts_it_again),
         TEST_CASE(a_pause_report_once_the_stream_has_settled_is_left_to_the_player),
         TEST_CASE(a_pause_report_while_the_stream_is_off_is_not_answered),
+        TEST_CASE(cyok_stream_reply_is_parsed_as_a_known_frame),
         TEST_CASE(unknown_letter_reports_are_logged_without_breaking_following_frames),
         TEST_CASE(power_off_clears_session_state_without_dropping_known_devices),
     };
