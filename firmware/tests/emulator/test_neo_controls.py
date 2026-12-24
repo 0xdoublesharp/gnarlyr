@@ -76,7 +76,12 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_holding_a_radio_playlist_joins_the_current_track(self):
-        from player_image_harness import MUSIC_PLAYLISTS_ROW
+        for station in ("playlist", "artist"):
+            with self.subTest(station=station):
+                self.check_station_tuning(station)
+
+    def check_station_tuning(self, station):
+        from player_emulator import music_menu
         from player_emulator.devices import RtcBus
         from player_emulator.fat_volume import Fat32Volume
         from player_emulator.playback import Rig
@@ -101,9 +106,17 @@ class PlayerImageTest(PlayerImageHarness):
         offsets = []
         rig.machine.hook_symbol("hal_audio_play", lambda: offsets.append(rig.machine.reg(UC_ARM_REG_R1)))
         rig.press("play")
-        rig.press_many("next", MUSIC_PLAYLISTS_ROW)
-        rig.press("play")
-        rig.press("play", hold=900)
+        if station == "playlist":
+            rig.press_many("next", music_menu.row("STR_PLAYLISTS"))
+            rig.press("play")
+            rig.press("play", hold=900)
+        else:
+            rig.press_many("next", music_menu.row("STR_SMART_LISTS"))
+            rig.press("play")
+            radio_row = 5
+            rig.press_many("next", radio_row)
+            rig.press("play")
+            rig.press("play")
         rig.run_for(500)
         self.assertTrue(rig.audio.running, offsets)
         self.assertTrue(bus.writes)
