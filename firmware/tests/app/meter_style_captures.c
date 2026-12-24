@@ -18,7 +18,7 @@ enum {
 };
 
 typedef struct Capture {
-    int style;
+    NowPlayingStyle style;
     int orientation;
     int size;
     int appearance;
@@ -29,8 +29,12 @@ typedef struct Capture {
 
 static const char *const LEVELS[] = {"quiet", "loud", "peak"};
 static const double GAINS[] = {0.05, 0.42, 1.25};
-static const char *const STYLES[] = {"", "", "vu", "spectrum", "", "scope"};
-static const int STYLE_ORDER[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM, NOW_PLAYING_SCOPE};
+static const char *const STYLES[] = {[NOW_PLAYING_VU] = "vu",
+                                     [NOW_PLAYING_SPECTRUM] = "spectrum",
+                                     [NOW_PLAYING_SCOPE] = "scope",
+                                     [NOW_PLAYING_STEREO_WAVE] = "stereo-wave"};
+static const NowPlayingStyle STYLE_ORDER[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
+                                              NOW_PLAYING_SCOPE, NOW_PLAYING_STEREO_WAVE};
 static const char *const SIZES[] = {"small", "medium", "large"};
 static const char *const ORIENTATIONS[] = {"landscape", "portrait"};
 static const char *const THEMES[] = {"graphite", "neon-noir",  "sunset", "sea-glass",
@@ -74,14 +78,14 @@ static void synthesize(int tick, int level)
         (AudioVisualBuffer){samples, CAPTURE_FRAMES, 0, CAPTURE_FRAMES, 44100});
 }
 
-static void (*drawer_of(int style))(const NowPlayingScreen *, Canvas *)
+static void (*drawer_of(NowPlayingStyle style))(const NowPlayingScreen *, Canvas *)
 {
-    return style == NOW_PLAYING_SCOPE ? scope_now_playing_draw : meter_now_playing_draw;
+    return settings_now_playing_uses_scope(style) ? scope_now_playing_draw : meter_now_playing_draw;
 }
 
-static uint32_t frame_ms_of(int style)
+static uint32_t frame_ms_of(NowPlayingStyle style)
 {
-    return style == NOW_PLAYING_SCOPE ? SCOPE_FRAME_MS : AUDIO_VISUAL_FRAME_MS;
+    return settings_now_playing_uses_scope(style) ? SCOPE_FRAME_MS : AUDIO_VISUAL_FRAME_MS;
 }
 
 static double tones(double t, int tick, int channel)
@@ -125,7 +129,7 @@ static Canvas start(const Capture *capture)
     default_theme_set_text_size(&theme, (TextSize)capture->size);
     default_theme_set_orientation(&theme, (Orientation)capture->orientation);
     settings = settings_defaults();
-    settings_set_now_playing_style(&settings, (NowPlayingStyle)capture->style);
+    settings_set_now_playing_style(&settings, capture->style);
     now_playing_screen_init(&screen,
                             (NowPlayingConfig){.theme = &theme,
                                                .settings = &settings,
@@ -198,7 +202,7 @@ static void save_panel(const char *name, int width, int height)
 static int tick_once(Canvas *canvas, const Capture *capture, int tick)
 {
     FrameDiff diff = {0};
-    if (capture->style == NOW_PLAYING_SCOPE) {
+    if (settings_now_playing_uses_scope(capture->style)) {
         synthesize_wide(tick, capture->level, capture->motion && capture->level == 1);
     } else {
         synthesize(tick, capture->level);
@@ -237,7 +241,7 @@ static void run(const Capture *capture)
     }
 }
 
-static void sizes_and_levels(int style)
+static void sizes_and_levels(NowPlayingStyle style)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
@@ -252,7 +256,7 @@ static void sizes_and_levels(int style)
     }
 }
 
-static void themes_and_motion(int style)
+static void themes_and_motion(NowPlayingStyle style)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
@@ -261,7 +265,7 @@ static void themes_and_motion(int style)
                      ORIENTATIONS[orientation], THEMES[appearance]);
             run(&capture);
         }
-        bool scope = style == NOW_PLAYING_SCOPE;
+        bool scope = settings_now_playing_uses_scope(style);
         Capture motion = {style,
                           orientation,
                           TEXT_SIZE_MEDIUM,
