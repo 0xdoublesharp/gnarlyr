@@ -140,8 +140,25 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(len(writes(clock)), 1, clock.frames)
         self.assertEqual(list(clock.registers[2:9]), [0, 1, 0, 1, 4, 1, 0x26])
         self.assertEqual(struct.unpack_from("<h", rig.session.fat().read(SETTINGS_PATH), 49)[0], 15)
-        self.check_restart(rig.session, 1767224760, 15)
         self.assert_healthy(rig.session)
+        self.power_cut(rig)
+        self.assertEqual(len(writes(clock)), 1)
+        self.assertFalse(rig.session.fat().exists(TIME_PATH))
+        clock.registers[2] = 0x37
+        self.check_restart(rig.session, 1767224760 + 37, 15)
+
+    def power_cut(self, rig):
+        machine = rig.machine
+        self.assertFalse(machine.vbus)
+        self.hold_power(machine)
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 8000),
+                         "firmware reached hal_power_off")
+        machine.continue_past_stop()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
+                         "firmware reached board_power_cut")
+        self.assertEqual(machine.faults, [])
+        self.assertEqual(machine.panics, ["hal_power_off", "board_power_cut"])
+        self.assert_only_the_user_volume_changed(rig.session)
 
 
 if __name__ == "__main__":

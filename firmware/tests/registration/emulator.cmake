@@ -219,6 +219,7 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_bluetooth.py"
         fosi_neo_bluetooth 160 900
         test_failed_pairing_retries_and_reconnects_after_reboot
+        test_streaming_routes_track_pause_link_loss_and_reconnect
     )
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_panel.py"
         fosi_neo_panel 240 900
