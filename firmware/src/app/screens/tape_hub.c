@@ -220,6 +220,17 @@ void tape_hub_row(const TapeHub *hub, Canvas *canvas, int y)
     run_hub(west, right < -1 ? -right : 1, left > -chord ? -left : chord);
 }
 
+// The panel's DMA moves pixels in pairs and falls back to writing them one by one for an odd count.
+Rect tape_even_area(const TapeDeck *deck, Rect area)
+{
+    Rect sent = rect_intersection(deck->window, area);
+    if ((sent.width & 1) != 0) {
+        sent.x -= sent.x + sent.width == deck->window.x + deck->window.width ? 1 : 0;
+        sent.width++;
+    }
+    return sent;
+}
+
 static Rect tooth_piece(Point center, int piece)
 {
     int limit = (art.opening + TOOTH_RIM) / TAPE_UNITS + 1;
@@ -257,5 +268,5 @@ Rect tape_hub_piece(const TapeDeck *deck, Point center, TapeTurn turn, int piece
 {
     Rect area = piece < TOOTH_PIECES ? tooth_piece(center, piece)
                                      : dot_piece(center, turn, piece - TOOTH_PIECES);
-    return rect_intersection(deck->window, area);
+    return tape_even_area(deck, area);
 }

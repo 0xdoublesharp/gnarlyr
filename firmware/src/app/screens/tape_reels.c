@@ -19,6 +19,7 @@ enum {
     TURN_PER_MS = 42,
     GROOVES = 14,
     GROOVE_SHIFT = 3,
+    INVERSE_SHIFT = 24,
     SHEEN_SPAN = 192,
     TICKS = 6,
     WAVE_ONE = 4096,
@@ -160,8 +161,7 @@ Rect tape_edge_area(const TapeDeck *deck, uint32_t place, TapeEdge edge)
     int inner = low > rise ? (int)tape_root((uint32_t)(low * low - rise * rise)) - 3 : 0;
     Point hub = deck->hubs[edge.reel];
     int x = edge.side == 0 ? hub.x - high : hub.x + inner;
-    return rect_intersection(deck->window,
-                             (Rect){x, deck->window.y, high - inner + 1, deck->window.height});
+    return tape_even_area(deck, (Rect){x, deck->window.y, high - inner + 1, deck->window.height});
 }
 
 static Color over(Color below, Color ink, int cover)
@@ -204,6 +204,16 @@ static Color reel_pixel(const ReelPaint *paint, ReelPoint at, Color below)
     return color;
 }
 
+_Static_assert(TAPE_UNITS <= 64, "a ring's numerator times its inverse fits 32 bits");
+
+// Rounded up, so that into * inverse >> INVERSE_SHIFT equals into / (2 * radius + 1) for every
+// distance into the ring, up to a radius of 255. The largest pack is 184.
+static uint32_t ring_inverse(int radius)
+{
+    uint32_t width = 2 * (uint32_t)radius + 1;
+    return ((1u << INVERSE_SHIFT) + width - 1) / width;
+}
+
 static void reel_span(const ReelPaint *paint, Canvas *canvas, Point from, int right)
 {
     int dx = from.x - paint->hub.x;
@@ -213,16 +223,22 @@ static void reel_span(const ReelPaint *paint, Canvas *canvas, Point from, int ri
     }
     int square = dx * dx + dy * dy;
     int radius = (int)tape_root((uint32_t)square);
+    uint32_t inverse = ring_inverse(radius);
     Color *pixel = canvas->pixels + (from.y - canvas->bounds.y) * canvas->bounds.width + from.x -
                    canvas->bounds.x;
     for (; dx <= right; dx++, pixel++) {
+        int ring = radius;
         while ((radius + 1) * (radius + 1) <= square) {
             radius++;
         }
         while (radius * radius > square) {
             radius--;
         }
-        int part = (square - radius * radius) * TAPE_UNITS / (2 * radius + 1);
+        if (radius != ring) {
+            inverse = ring_inverse(radius);
+        }
+        uint32_t into = (uint32_t)(square - radius * radius) * TAPE_UNITS;
+        int part = (int)(into * inverse >> INVERSE_SHIFT);
         *pixel = reel_pixel(paint, (ReelPoint){dx, dy, radius * TAPE_UNITS + part}, *pixel);
         square += 2 * dx + 1;
     }

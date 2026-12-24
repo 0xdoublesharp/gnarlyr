@@ -612,6 +612,33 @@ static void missing_dependencies_and_stale_rows_fail_closed(void)
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
 }
 
+static uint8_t card_log[LISTENING_LOG_FILE_BYTES];
+
+static void the_history_and_keys_are_each_opened_once_per_update(void)
+{
+    start();
+    fake_hal_add_file(LISTENING_LOG_PATH, card_log, sizeof card_log);
+    listening_store_load(&store, &fixture.library);
+    CHECK(store.file.path != NULL);
+    for (int play = 0; play < 100; play++) {
+        add_play((uint16_t)(play % 3));
+    }
+    open_list(SMART_LIST_MOST_PLAYED);
+    int most = 0;
+    int reads = fake_hal_file_read_count();
+    while (working()) {
+        bool ranking = !smart.checking;
+        int before = fake_hal_file_open_count();
+        tick();
+        int opened = fake_hal_file_open_count() - before;
+        most = ranking && opened > most ? opened : most;
+    }
+    CHECK_EQUAL(3, rows());
+    CHECK(fake_hal_file_read_count() - reads > 10);
+    CHECK_EQUAL(2, most);
+    CHECK_EQUAL(0, fake_hal_open_files());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -638,6 +665,7 @@ int main(void)
         TEST_CASE(radio_uses_a_daily_pick_and_excludes_hidden_music),
         TEST_CASE(lists_render_at_every_size_and_orientation),
         TEST_CASE(missing_dependencies_and_stale_rows_fail_closed),
+        TEST_CASE(the_history_and_keys_are_each_opened_once_per_update),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

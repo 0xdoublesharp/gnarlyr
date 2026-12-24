@@ -8,7 +8,7 @@
 #include "ui/icons.h"
 
 enum {
-    ART_BATCH = 64,
+    ART_BATCH = THEME_ART_ROW_BATCH,
     ART_TILE_MAX = 64,
     ART_WINDOW_BYTES = 4608,
     ART_SECTOR_BYTES = 512
@@ -111,6 +111,9 @@ static bool describe(ThemeRuntime *runtime, int index, ThemeArtDesc *art)
     art->table = THEME_PACK_PAYLOAD_HEAD_BYTES + entries * 2 + nibbles;
     art->index = (int8_t)index;
     art->palette_ready = false;
+    if (art == &runtime->art.desc) {
+        runtime->art.row_count = 0;
+    }
     uint32_t size = runtime->file.size;
     return art->offset <= size && art->bytes <= size - art->offset &&
            art->table + 4u * (art->height + 1u) <= art->bytes;
@@ -156,6 +159,34 @@ static bool load_palette(ThemeRuntime *runtime, ThemeArtDesc *asset, ArtPalette 
     return true;
 }
 
+static bool read_offsets(const ArtJob *job, int row, int count, uint32_t *offsets)
+{
+    const ThemeArtDesc *asset = job->asset;
+    return hal_file_read(job->runtime->file, asset->offset + asset->table + (uint32_t)row * 4,
+                         offsets, (uint32_t)(count + 1) * 4);
+}
+
+static bool load_offsets(const ArtJob *job, int row, int count)
+{
+    ThemeArtCache *art = &job->runtime->art;
+    if (job->asset != &art->desc) {
+        return read_offsets(job, row, count, job->window->offsets);
+    }
+    if (row < art->row_first || row + count > art->row_first + art->row_count) {
+        int left = job->asset->height - row;
+        int batch = left < ART_BATCH ? left : ART_BATCH;
+        art->row_count = 0;
+        if (!read_offsets(job, row, batch, art->rows)) {
+            return false;
+        }
+        art->row_first = (uint16_t)row;
+        art->row_count = (uint16_t)batch;
+    }
+    __builtin_memcpy(job->window->offsets, art->rows + (row - art->row_first),
+                     (uint32_t)(count + 1) * 4);
+    return true;
+}
+
 static bool fill(const ArtJob *job, int row, int wanted_rows)
 {
     ArtWindow *window = job->window;
@@ -172,9 +203,7 @@ static bool fill(const ArtJob *job, int row, int wanted_rows)
     if (count > ART_BATCH) {
         count = ART_BATCH;
     }
-    if (!hal_file_read(job->runtime->file, asset->offset + asset->table + (uint32_t)row * 4,
-                       window->offsets, (uint32_t)(count + 1) * 4) ||
-        window->offsets[0] >= asset->bytes) {
+    if (!load_offsets(job, row, count) || window->offsets[0] >= asset->bytes) {
         return false;
     }
     window->base = (asset->offset + window->offsets[0]) / ART_SECTOR_BYTES * ART_SECTOR_BYTES;

@@ -379,7 +379,11 @@ list(APPEND ECHO_SCREEN_MODULE_SOURCES_stage ${ECHO_SCREEN_MODULE_UI_SOURCES})
 list(APPEND ECHO_SCREEN_MODULE_SOURCES_tape ${ECHO_SCREEN_MODULE_UI_SOURCES})
 set(ECHO_SCREEN_MODULE_FAST_SOURCES
     src/gfx/image_tile.c
+    src/gfx/image_quad.c
+    src/gfx/image_blocks.c
     src/app/screens/sunset_art.c
+    src/app/screens/tape_hub.c
+    src/app/screens/tape_reels.c
 )
 set(ECHO_SCREEN_MODULE_FAST_STAGE_SOURCES
     src/app/screens/scope_trace.c
@@ -469,6 +473,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/app/screens/recap_cards.c
     src/app/ink_contrast.c
     src/app/screens/smart_list_screen.c
+    src/app/screens/smart_list_stamp.c
+    src/app/screens/sequential_read.c
     src/app/order_publish.c
     src/app/order_adopt.c
     src/playback/listening_cursor.c

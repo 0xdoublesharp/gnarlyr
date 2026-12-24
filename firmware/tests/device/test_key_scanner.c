@@ -1,4 +1,5 @@
 #include "check.h"
+#include "core/key_chord.h"
 #include "device/key_ladder.h"
 #include "device/key_scanner.h"
 
@@ -35,18 +36,40 @@ static KeyScanner armed_scanner(void)
     return scanner;
 }
 
-static void side_volume_keys_do_not_release_a_held_wheel_center(void)
+typedef struct ChordStep {
+    Key key;
+    bool pressed;
+    uint32_t time_ms;
+    KeyChordAction action;
+} ChordStep;
+
+static void check_chord(KeyScanner *scanner, const ChordStep *steps, size_t count)
+{
+    KeyChord chord = {.allowed = true};
+    for (size_t index = 0; index < count; index++) {
+        const ChordStep *step = &steps[index];
+        check_next(scanner, step->key, step->pressed, step->time_ms);
+        CHECK_EQUAL(step->action, key_chord_take(&chord, step->key, step->pressed, step->time_ms));
+    }
+    check_empty(scanner);
+}
+
+static void a_side_volume_key_replaces_a_held_wheel_center_so_the_pair_is_a_chord(void)
 {
     for (uint16_t reading = 0; reading <= 150; reading += 150) {
         Key side = reading == 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN;
+        CHECK_EQUAL(1u << side, wheel_pressed_keys(true, reading));
         KeyScanner scanner = armed_scanner();
         settle(&scanner, wheel_pressed_keys(true, 1023), 100);
         settle(&scanner, wheel_pressed_keys(true, reading), 200);
         settle(&scanner, wheel_pressed_keys(true, 1023), 300);
-        check_next(&scanner, KEY_PLAY, true, 115);
-        check_next(&scanner, side, true, 215);
-        check_next(&scanner, side, false, 305);
-        check_empty(&scanner);
+        settle(&scanner, wheel_pressed_keys(false, 1023), 400);
+        const ChordStep steps[] = {
+            {KEY_PLAY, true, 115, KEY_CHORD_PASS}, {KEY_PLAY, false, 215, KEY_CHORD_PASS},
+            {side, true, 215, KEY_CHORD_START},    {side, false, 315, KEY_CHORD_PASS},
+            {KEY_PLAY, true, 315, KEY_CHORD_DROP}, {KEY_PLAY, false, 405, KEY_CHORD_PASS},
+        };
+        check_chord(&scanner, steps, sizeof steps / sizeof steps[0]);
     }
 }
 
@@ -484,7 +507,7 @@ int main(void)
         TEST_CASE(a_short_pass_through_another_key_is_not_a_press),
         TEST_CASE(releasing_volume_down_through_the_other_bands_is_not_a_volume_up),
         TEST_CASE(a_held_key_survives_a_reading_between_bands),
-        TEST_CASE(side_volume_keys_do_not_release_a_held_wheel_center),
+        TEST_CASE(a_side_volume_key_replaces_a_held_wheel_center_so_the_pair_is_a_chord),
         TEST_CASE(a_single_sample_is_not_a_press),
         TEST_CASE(matching_samples_are_a_press_at_the_last_needed_sample),
         TEST_CASE(a_bounce_between_samples_is_ignored),

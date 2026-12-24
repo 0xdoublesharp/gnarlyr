@@ -162,6 +162,35 @@ static bool in_pieces(const TapeDeck *deck, TapeMotion from, TapeMotion to, Poin
     return false;
 }
 
+static void check_sent(const TapeDeck *deck, Rect area)
+{
+    CHECK_EQUAL(0, area.width % 2);
+    CHECK(rect_is_empty(area) || (area.x >= deck->window.x && area.y >= deck->window.y &&
+                                  rect_intersection(deck->window, area).width == area.width));
+}
+
+static void every_piece_that_is_sent_has_an_even_width_inside_the_window(void)
+{
+    const TapeLook *look = tape_look(format_of(HAL_AUDIO_CODEC_MP3, 44100, 16));
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        TapeDeck deck = deck_for(orientation);
+        CHECK_EQUAL(0, deck.window.width % 2);
+        tape_hub_prepare(&deck, look);
+        for (uint32_t step = 0; step < 64; step++) {
+            uint32_t place = step * (TAPE_WHOLE / 64);
+            for (int index = 0; index < 4; index++) {
+                TapeEdge edge = {place + 200, index / 2, index % 2};
+                check_sent(&deck, tape_edge_area(&deck, place, edge));
+            }
+            for (int index = 0; index < 2 * TAPE_HUB_PIECES; index++) {
+                Point hub = deck.hubs[index / TAPE_HUB_PIECES];
+                TapeTurn turn = {(uint16_t)(step * 1024), (uint16_t)(step * 1024 + 700)};
+                check_sent(&deck, tape_hub_piece(&deck, hub, turn, index % TAPE_HUB_PIECES));
+            }
+        }
+    }
+}
+
 static int check_change(const TapeDeck *deck, TapeMotion first, TapeMotion second)
 {
     const TapeLook *look = tape_look(format_of(HAL_AUDIO_CODEC_MP3, 44100, 16));
@@ -542,6 +571,7 @@ int main(void)
         TEST_CASE(the_fuller_reel_turns_slower_and_a_stopped_tape_stays_put),
         TEST_CASE(a_jump_winds_the_tape_in_that_direction),
         TEST_CASE(a_turn_and_a_growing_pack_change_only_the_pieces_that_are_sent),
+        TEST_CASE(every_piece_that_is_sent_has_an_even_width_inside_the_window),
 #if !BOARD_OPEN_REEL
         TEST_CASE(the_hubs_sit_where_the_shell_has_them),
         TEST_CASE(the_label_names_the_song_and_its_format_at_every_text_size),

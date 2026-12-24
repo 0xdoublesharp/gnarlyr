@@ -243,6 +243,54 @@ static void full_images_stream_in_both_orientations_and_missing_art_uses_the_bas
     }
 }
 
+static int strip_reads(ThemeRuntime *runtime, ThemeArtRequest request)
+{
+    enum {
+        STRIP_ROWS = 16
+    };
+    static Color strip[HAL_DISPLAY_LONG_SIDE * STRIP_ROWS];
+    int before = fake_hal_file_read_count();
+    for (int top = 0; top + STRIP_ROWS <= request.area.height; top += STRIP_ROWS) {
+        Canvas part = canvas_make(strip, (Rect){0, top, request.area.width, STRIP_ROWS});
+        CHECK(theme_runtime_draw(runtime, &part, request));
+        CHECK_EQUAL(fixture_pixel(130, top + 5, 0), strip[5 * request.area.width + 130]);
+    }
+    return fake_hal_file_read_count() - before;
+}
+
+static void strips_of_a_background_share_the_row_table_until_the_pack_changes(void)
+{
+    static uint8_t image[4096 + 480 * 222 * 2];
+    static const ThemeFixtureArt arts[] = {
+        {THEME_ART_HOME, 0, 255, HAL_DISPLAY_LONG_SIDE, HAL_DISPLAY_SHORT_SIDE, ART_CODEC_INDEXED,
+         0},
+        {THEME_ART_ICON + 1, 2, 255, 20, 20, ART_CODEC_INDEXED, 0},
+    };
+    static const char path[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/shared.gtheme";
+    ThemeArtRequest request = {.area = {0, 0, HAL_DISPLAY_LONG_SIDE, HAL_DISPLAY_SHORT_SIDE},
+                               .slot = THEME_ART_HOME};
+    int strips = HAL_DISPLAY_SHORT_SIDE / 16;
+    int offsets = (strips + 3) / 4;
+    int pixels = 2 * strips;
+    ThemeRuntime runtime = {0};
+    reset();
+    pixel_mode = 3;
+    fake_hal_add_file(path, image, build(image, sizeof image, 3, arts, 2));
+    CHECK(theme_runtime_load(&runtime, "shared.gtheme"));
+    CHECK_EQUAL(2 + offsets + pixels, strip_reads(&runtime, request));
+    CHECK_EQUAL(offsets + pixels, strip_reads(&runtime, request));
+    uint32_t kept = runtime.art.row_count;
+    CHECK(kept > 0);
+    static Color spot[20 * 20];
+    Canvas icon = canvas_make(spot, (Rect){0, 0, 20, 20});
+    CHECK(theme_runtime_draw(
+        &runtime, &icon, (ThemeArtRequest){.area = {0, 0, 20, 20}, .slot = THEME_ART_ICON + 1}));
+    CHECK_EQUAL(kept, runtime.art.row_count);
+    CHECK(theme_runtime_load(&runtime, "shared.gtheme"));
+    CHECK_EQUAL(2 + offsets + pixels, strip_reads(&runtime, request));
+    theme_runtime_close(&runtime);
+}
+
 static void foreign_screen_art_keeps_the_palette_and_shared_art(void)
 {
     static uint8_t image[4096 + 480 * 222 * 2];
@@ -1015,7 +1063,7 @@ static void small_tiles_and_icons_minimize_reads_and_preserve_background_cache(v
     CHECK(theme_runtime_draw(
         &runtime, &port,
         (ThemeArtRequest){.area = {0, 30, 222, 450}, .slot = THEME_ART_LIST, .orientation = 1}));
-    CHECK_EQUAL(2, fake_hal_file_read_count() - before);
+    CHECK_EQUAL(1, fake_hal_file_read_count() - before);
     for (int y = 30; y < 480; y++) {
         for (int x = 0; x < 222; x++) {
             CHECK_EQUAL(fixture_pixel(x % 48, y % 48, 0), portrait[y * 222 + x]);
@@ -1067,6 +1115,7 @@ int main(void)
         TEST_CASE(a_pack_applies_its_style_and_selects_the_cassette_label_orientation),
         TEST_CASE(strips_and_clipped_rectangles_match_a_full_render),
         TEST_CASE(full_images_stream_in_both_orientations_and_missing_art_uses_the_base),
+        TEST_CASE(strips_of_a_background_share_the_row_table_until_the_pack_changes),
         TEST_CASE(foreign_screen_art_keeps_the_palette_and_shared_art),
         TEST_CASE(a_lossless_now_playing_image_is_treated_as_absent_and_the_rest_applies),
         TEST_CASE(art_changed_on_the_card_after_validation_never_reaches_the_screen),

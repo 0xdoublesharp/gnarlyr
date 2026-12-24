@@ -3,7 +3,11 @@
 
 enum {
     AUDIO_VISUAL_OFFSETS_PER_SERVICE = 8,
-    AUDIO_VISUAL_FRAMES_PER_SERVICE = 64
+    AUDIO_VISUAL_FRAMES_PER_SERVICE = 64,
+    NEEDLE_SHIFT = 20,
+    // 576 and 39360 millionths per millisecond step, as fractions of 1 << NEEDLE_SHIFT.
+    NEEDLE_PULL = 604,
+    NEEDLE_DRAG = 41272
 };
 
 static int32_t absolute(int32_t value)
@@ -69,9 +73,9 @@ void audio_visual_fft(AudioVisualWork *work)
     }
 }
 
-static int32_t millionths(int64_t value)
+static int32_t scaled(int64_t value)
 {
-    int32_t size = (int32_t)((uint64_t)(value < 0 ? -value : value) / 1000000U);
+    int32_t size = (int32_t)((uint64_t)(value < 0 ? -value : value) >> NEEDLE_SHIFT);
     return value < 0 ? -size : size;
 }
 
@@ -82,7 +86,7 @@ void audio_visual_needle(AudioVisualNeedle *needle, uint16_t target, uint32_t el
         int32_t step = remaining > 2 ? 2 : (int32_t)remaining;
         int32_t error = (int32_t)target * 256 - needle->position;
         needle->velocity +=
-            millionths(((int64_t)error * 576 - (int64_t)needle->velocity * 39360) * step);
+            scaled(((int64_t)error * NEEDLE_PULL - (int64_t)needle->velocity * NEEDLE_DRAG) * step);
         needle->position += needle->velocity * step;
         if (needle->position < 0) {
             needle->position = 0;

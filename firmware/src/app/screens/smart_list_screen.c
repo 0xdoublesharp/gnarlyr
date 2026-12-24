@@ -1,5 +1,7 @@
 #include "smart_list_screen.h"
 #include "listening_work.h"
+#include "sequential_read.h"
+#include "smart_list_stamp.h"
 
 #include <stddef.h>
 
@@ -80,15 +82,6 @@ static uint16_t shown_count(const SmartListScreen *screen)
     return screen->radio ? RADIO_STATIONS : cache_of(screen)->count;
 }
 
-static uint32_t hidden_stamp(const LibraryHidden *hidden)
-{
-    uint32_t stamp = 0;
-    for (uint16_t index = 0; hidden != NULL && index < hidden->count; index++) {
-        stamp = stamp * 31 + hidden->tracks[index] + 1;
-    }
-    return stamp;
-}
-
 static SmartListStamp current_stamp(const SmartListScreen *screen)
 {
     const LibraryExtraPlaylist *extra = library_of(screen)->extra;
@@ -97,15 +90,8 @@ static SmartListStamp current_stamp(const SmartListScreen *screen)
                             .keys = work->keys.generation,
                             .binding = work->keys.binding,
                             .favorites = favorites != NULL ? favorites->revision : 0,
-                            .hidden = hidden_stamp(library_of(screen)->hidden),
+                            .hidden = smart_list_hidden_stamp(library_of(screen)->hidden),
                             .extra = extra != NULL ? extra->count : 0};
-}
-
-static bool same_stamp(SmartListStamp first, SmartListStamp second)
-{
-    return first.log == second.log && first.keys == second.keys &&
-           first.binding == second.binding && first.favorites == second.favorites &&
-           first.hidden == second.hidden && first.extra == second.extra;
 }
 
 static void fail(SmartListScreen *screen)
@@ -319,7 +305,7 @@ static void start_work(SmartListScreen *screen)
     } else if (!track_keys_current(&work->keys, library_of(screen))) {
         begin_update(screen);
     } else if (cache_of(screen)->valid &&
-               same_stamp(cache_of(screen)->stamp, current_stamp(screen))) {
+               smart_list_same_stamp(cache_of(screen)->stamp, current_stamp(screen))) {
         prepare_rows(screen);
     } else {
         begin_rank(screen);
@@ -371,10 +357,10 @@ static void step_rank(SmartListScreen *screen)
     }
 }
 
-static void run(SmartListScreen *screen)
+static void run_stage(SmartListScreen *screen, uint8_t stage)
 {
     uint32_t started_ms = hal_clock_milliseconds();
-    for (int step = 0; step < STEPS_PER_UPDATE && work->stage != STAGE_NONE &&
+    for (int step = 0; step < STEPS_PER_UPDATE && work->stage == stage &&
                        !deadline_elapsed(hal_clock_milliseconds(), started_ms, STEP_BUDGET_MS);
          step++) {
         if (work->stage == STAGE_UPDATE) {
@@ -386,6 +372,19 @@ static void run(SmartListScreen *screen)
         }
         hal_audio_service();
     }
+}
+
+static void run(SmartListScreen *screen)
+{
+    ListeningStore *store = screen->config.listening;
+    uint8_t stage = work->stage;
+    SequentialRead plays;
+    SequentialRead keys;
+    sequential_read_begin(&plays, &store->log.file, stage == STAGE_RANK ? store->file.path : NULL);
+    sequential_read_begin(&keys, &work->keys.file, stage == STAGE_RANK ? TRACK_KEYS_PATH : NULL);
+    run_stage(screen, stage);
+    sequential_read_end(&keys);
+    sequential_read_end(&plays);
 }
 
 static void describe(const SmartListScreen *screen, uint16_t track, char *label, char *detail)

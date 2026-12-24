@@ -150,6 +150,7 @@ void ape_accel_start(ApeAccel *accel, const AccelBus *bus)
 {
     accel->bus = bus;
     accel->verified = 0;
+    accel->owns_frame = false;
     if (!hifi_accel_clock_available(bus)) {
         return;
     }
@@ -163,27 +164,49 @@ void ape_accel_start(ApeAccel *accel, const AccelBus *bus)
     }
 }
 
-bool ape_accel_filter(void *context, DemacFilterJob filter)
+static bool filter_channels(ApeAccel *accel, DemacFilterJob filter)
 {
-    ApeAccel *accel = context;
-    if (filter.level < 2000 || filter.level > 4000 || filter.level % 1000 != 0 ||
-        filter.count <= 0 || filter.count > APE_CHUNK_SAMPLES) {
-        return false;
-    }
-    uint32_t mask = preset_mask(filter.level, filter.version);
-    if ((accel->verified & mask) == 0) {
-        return false;
-    }
     uint32_t config = preset_config(filter);
     for (uint32_t channel = 0; channel < 2; channel++, config &= ~APE_CLEAR_STATE) {
         ApeDmaJob job = {filter.samples[channel], accel->output[channel], (uint32_t)filter.count,
                          channel, config};
         if (job.input != NULL && !run_job(accel->bus, job)) {
-            accel->verified &= ~mask;
             return false;
         }
     }
-    const int32_t *filtered[] = {accel->output[0], accel->output[1]};
-    demac_filter_observe(filter, filtered);
     return true;
+}
+
+static bool hardware_can_filter(const ApeAccel *accel, DemacFilterJob filter)
+{
+    return filter.level >= 2000 && filter.level <= 4000 && filter.level % 1000 == 0 &&
+           filter.count > 0 && filter.count <= APE_CHUNK_SAMPLES &&
+           (accel->verified & preset_mask(filter.level, filter.version)) != 0;
+}
+
+DemacFilterResult ape_accel_filter(void *context, DemacFilterJob filter)
+{
+    ApeAccel *accel = context;
+    if (filter.frame_start) {
+        accel->owns_frame = hardware_can_filter(accel, filter);
+    }
+    if (!accel->owns_frame) {
+        return DEMAC_FILTER_SOFTWARE;
+    }
+    if (!hardware_can_filter(accel, filter)) {
+        return DEMAC_FILTER_LOST;
+    }
+    if (!filter_channels(accel, filter)) {
+        accel->verified &= ~preset_mask(filter.level, filter.version);
+        // At a frame start the software filter is freshly reset and the input is untouched.
+        accel->owns_frame = !filter.frame_start;
+        return filter.frame_start ? DEMAC_FILTER_SOFTWARE : DEMAC_FILTER_LOST;
+    }
+    for (uint32_t channel = 0; channel < 2; channel++) {
+        if (filter.samples[channel] != NULL) {
+            memcpy(filter.samples[channel], accel->output[channel],
+                   (size_t)filter.count * sizeof(int32_t));
+        }
+    }
+    return DEMAC_FILTER_DONE;
 }

@@ -229,6 +229,7 @@ class BrokenRuleTests(unittest.TestCase):
         from unicorn.arm_const import UC_ARM_REG_R0
 
         def ejected(machine):
+            machine.stub_symbol("msc_finished", lambda machine: int(not machine.vbus))
             machine.hook_symbol("usb_session_close_trial",
                                 lambda: machine.write_register(UC_ARM_REG_R0, EJECTED))
 

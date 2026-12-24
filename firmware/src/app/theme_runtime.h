@@ -24,8 +24,17 @@ typedef struct ThemeArtDesc {
     bool palette_ready;
 } ThemeArtDesc;
 
+enum {
+    THEME_ART_ROW_BATCH = 64
+};
+
+// One batch of the described image's row offsets, so that a full redraw reads the row table once
+// per batch and not once per strip. row_count is 0 until the batch is read.
 typedef struct ThemeArtCache {
     ThemeArtDesc desc;
+    uint32_t rows[THEME_ART_ROW_BATCH + 1];
+    uint16_t row_first;
+    uint16_t row_count;
     Color palette[256];
 } ThemeArtCache;
 

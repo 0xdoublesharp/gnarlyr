@@ -16,6 +16,8 @@ add_library(echo_app STATIC
     screens/recap_cards.c
     ink_contrast.c
     screens/smart_list_screen.c
+    screens/smart_list_stamp.c
+    screens/sequential_read.c
     discovery_screen.c
     discovery_draw.c
     discovery_text.c

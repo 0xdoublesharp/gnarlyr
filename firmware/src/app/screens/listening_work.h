@@ -49,7 +49,6 @@ typedef struct ListeningWork {
 typedef struct RecapWork {
     ListeningRecapJob job;
     ListeningLog log;
-    HalFile handle;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
         ListeningSearch search;

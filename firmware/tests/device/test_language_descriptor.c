@@ -27,6 +27,7 @@ static uint32_t pack_size;
 static uint8_t file[TEST_PACK_CAPACITY];
 static uint32_t file_size;
 static int creates;
+static uint32_t slot_pack_bytes;
 static uint8_t buffer[SECTOR_BYTES];
 
 bool emmc_start(EmmcInfo *info)
@@ -63,6 +64,7 @@ bool board_slot_read(uint32_t slot, uint32_t at, void *out, uint32_t length)
         uint32_t offset = at - PACK_AT;
         CHECK(offset <= pack_size && length <= pack_size - offset);
         memcpy(out, pack + offset, length);
+        slot_pack_bytes += length;
     }
     return true;
 }
@@ -138,6 +140,26 @@ static void a_current_descriptor_is_kept(void)
     CHECK_EQUAL(1, creates);
 }
 
+static void a_current_descriptor_is_checked_without_reading_the_packs_from_the_slot(void)
+{
+    start();
+    slot_pack_bytes = 0;
+    language_descriptor_refresh(&IO, BUILD);
+    CHECK_EQUAL(2 * I18N_INDEX_BYTES, slot_pack_bytes);
+}
+
+static void a_descriptor_with_damage_in_its_last_byte_or_checksum_is_rewritten(void)
+{
+    start();
+    file[file_size - 1] ^= 1;
+    language_descriptor_refresh(&IO, BUILD);
+    CHECK_EQUAL(2, creates);
+    file[CHECKSUM_AT] ^= 1;
+    language_descriptor_refresh(&IO, BUILD);
+    CHECK_EQUAL(3, creates);
+    CHECK_EQUAL(checksum(), hash_load(file + CHECKSUM_AT));
+}
+
 static void a_descriptor_with_a_damaged_body_is_rewritten(void)
 {
     start();
@@ -162,6 +184,8 @@ int main(void)
 {
     const TestCase cases[] = {
         TEST_CASE(a_current_descriptor_is_kept),
+        TEST_CASE(a_current_descriptor_is_checked_without_reading_the_packs_from_the_slot),
+        TEST_CASE(a_descriptor_with_damage_in_its_last_byte_or_checksum_is_rewritten),
         TEST_CASE(a_descriptor_with_a_damaged_body_is_rewritten),
         TEST_CASE(a_descriptor_with_a_valid_checksum_for_different_bytes_is_rewritten),
     };

@@ -13,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import cjk_codec
 import cjk_tables
 import library_index
+from identity import IDENTITY
 
 TOOL = None
 if "--tool" in sys.argv:
@@ -307,7 +308,7 @@ class ReleaseTableTest(unittest.TestCase):
         self.assertEqual("", loaded.syllable(ord("安")))
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            path = root / ".gnarlyr" / "fonts" / "cjk.tbl"
+            path = root / IDENTITY.data_directory / "fonts" / "cjk.tbl"
             path.parent.mkdir(parents=True)
             path.write_bytes(b"x")
             with mock.patch.object(Path, "read_bytes", side_effect=OSError("io error")):

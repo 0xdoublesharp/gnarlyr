@@ -15,6 +15,7 @@
 #include "home_art.h"
 #include "ink_contrast.h"
 #include "listening_work.h"
+#include "sequential_read.h"
 #include "ui/footer_hints.h"
 #include "ui/icons.h"
 #include "ui/label.h"
@@ -197,36 +198,13 @@ static void save(const ListeningScreen *screen)
     }
 }
 
-static bool read_open(void *context, uint32_t offset, void *bytes, uint32_t length)
-{
-    const HalFile *file = context;
-    bool read = offset <= file->size && length <= file->size - offset &&
-                hal_file_read(*file, offset, bytes, length);
-    hal_system_keep_alive();
-    return read;
-}
-
-static bool open_log(const ListeningScreen *screen)
-{
-    const char *path = screen->store->file.path;
-    if (path == NULL || !hal_file_open(&work->handle, path)) {
-        return false;
-    }
-    work->log.file.source = (ByteSource){read_open, &work->handle};
-    return true;
-}
-
-static void close_log(const ListeningScreen *screen)
-{
-    hal_file_close(&work->handle);
-    work->log.file = screen->store->log.file;
-}
-
 static void compute(const ListeningScreen *screen)
 {
     work->log.root = screen->store->log.root;
     work->log.needs_reload = screen->store->log.needs_reload;
-    bool opened = open_log(screen);
+    work->log.file = screen->store->log.file;
+    SequentialRead plays;
+    sequential_read_begin(&plays, &work->log.file, screen->store->file.path);
     uint32_t started_ms = hal_clock_milliseconds();
     for (int step = 0; step < STEPS && work->job.result == STORE_WORKING &&
                        !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS);
@@ -234,9 +212,7 @@ static void compute(const ListeningScreen *screen)
         listening_recap_step(&work->job);
         hal_audio_service();
     }
-    if (opened) {
-        close_log(screen);
-    }
+    sequential_read_end(&plays);
     if (work->job.result == STORE_DONE) {
         save(screen);
         work->stage = STAGE_LOOKUP;

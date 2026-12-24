@@ -40,12 +40,15 @@ static inline bool wheel_side_key(uint16_t reading, Key *key)
     return false;
 }
 
+// A side key replaces a held Center instead of joining it. key_chord_take() starts a chord only
+// when Play is released in the same sample that presses Volume, and drops the Play press that
+// returns with the Volume release, so OR-ing the two keys here would break Center + Volume.
 static inline uint8_t wheel_pressed_keys(bool center, uint16_t reading)
 {
     uint8_t mask = center ? (uint8_t)(1u << KEY_PLAY) : 0;
     Key key;
     if (wheel_side_key(reading, &key)) {
-        mask |= (uint8_t)(1u << key);
+        mask = (uint8_t)(1u << key);
     }
     return mask;
 }
