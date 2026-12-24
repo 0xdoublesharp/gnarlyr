@@ -34,8 +34,7 @@ TAP_COUNT = 12
 TAP_GAP_MS = 160
 HOLD_MS = 3000
 HOME_CYCLE_WAIT_MS = 5600
-RESCAN_ROW_GUESSES = (20, 21, 19, 22)
-HOME_ROWS = 6
+LIBRARY_GROUP_ROW = 7
 DATA = "/" + IDENTITY.data_directory
 LIBRARY_PATH = DATA + "/library.db"
 COVERS_PATH = DATA + "/covers.bin"
@@ -349,15 +348,10 @@ def module_loaded(machine, name):
 
 
 def open_settings(machine):
-    """Home's rows depend on the library (an Audiobooks shelf comes before Settings), so each
-    row down from the top is opened until the settings module is the one loaded."""
-    for _ in range(HOME_ROWS):
-        press(machine, "next")
-        press(machine, "play", settle_ms=800)
-        if module_loaded(machine, "settings"):
-            return True
-        press(machine, "back", settle_ms=600)
-    return False
+    """Settings is Home's last row, one step back from the first."""
+    press(machine, "previous")
+    press(machine, "play", settle_ms=800)
+    return module_loaded(machine, "settings")
 
 
 class Shortcut:
@@ -375,31 +369,29 @@ class Shortcut:
 
 
 def requested_rescan(previous, artifacts, log):
-    """Settings → Rescan library, pressed as a user would; the row is found by trying the
-    likely positions on fresh starts until the settings module's `request_rescan` runs."""
-    for presses in RESCAN_ROW_GUESSES:
-        session = previous.reboot()
-        machine = session.machine
-        settle_home(session)
-        run = ScanRun(session, artifacts, log)
-        machine.note("request_rescan")
-        if not open_settings(machine):
-            raise RuntimeError("Settings did not open from Home")
-        for _ in range(presses):
-            press(machine, "next", settle_ms=120)
-        pressed_us = machine.microseconds()
-        press(machine, "play", settle_ms=50)
-        machine.run(until=lambda: run.started is not None or run.toasts,
-                    until_ms=machine.milliseconds() + STEP_LIMIT_MS)
-        if not machine.reached.get("request_rescan"):
-            continue
-        if run.started is None and run.toasts:
-            return session, Shortcut(run, pressed_us), presses
-        if run.started is None:
-            continue
+    """Settings → Library → Rescan library, the first row, pressed as a user would."""
+    session = previous.reboot()
+    machine = session.machine
+    settle_home(session)
+    run = ScanRun(session, artifacts, log)
+    machine.note("request_rescan")
+    if not open_settings(machine):
+        raise RuntimeError("Settings did not open from Home")
+    for _ in range(LIBRARY_GROUP_ROW):
+        press(machine, "next", settle_ms=120)
+    press(machine, "play", settle_ms=800)
+    pressed_us = machine.microseconds()
+    press(machine, "play", settle_ms=50)
+    machine.run(until=lambda: run.started is not None or run.toasts,
+                until_ms=machine.milliseconds() + STEP_LIMIT_MS)
+    if not machine.reached.get("request_rescan"):
+        raise RuntimeError("Rescan library is not the first row of Settings → Library")
+    if run.started is not None:
         run.run()
-        return session, run, presses
-    raise RuntimeError("Settings → Rescan library was not found in rows %s" % (RESCAN_ROW_GUESSES,))
+        return session, run
+    if run.toasts:
+        return session, Shortcut(run, pressed_us)
+    raise RuntimeError("The requested rescan neither started nor reported a result")
 
 
 def usb_music_check(previous, artifacts, log):

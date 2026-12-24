@@ -214,9 +214,8 @@ def run(arguments):
     if "rescan" in steps:
         log("rescan with nothing changed")
         moment = time.time()
-        _, rescan, row = bench.requested_rescan(after_scan, artifacts, log)
+        _, rescan = bench.requested_rescan(after_scan, artifacts, log)
         report["rescan"] = rescan.result()
-        report["rescan"]["settings_presses"] = row
         report["wall_seconds"]["rescan"] = round(time.time() - moment, 1)
     if "usb" in steps:
         log("music check after a USB session")
