@@ -36,14 +36,3 @@ UpNextRows *playing_work_up_next(void)
     }
     return rows;
 }
-
-BrowseArtists *playing_work_browse(void)
-{
-    BrowseArtists *rows = &playing_module_work.as.browse;
-    if (playing_module_work.owner != PLAYING_WORK_BROWSE) {
-        playing_module_work.owner = PLAYING_WORK_BROWSE;
-        rows->owner = NULL;
-        rows->count = 0;
-    }
-    return rows;
-}
