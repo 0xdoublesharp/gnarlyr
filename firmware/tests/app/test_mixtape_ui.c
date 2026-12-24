@@ -74,18 +74,18 @@ static void save_album(void)
                                          .artist = LIBRARY_NONE},
                            0, 7));
     choose(0);
-    CHECK(strcmp(screen->title, "Mixtape name") == 0);
+    CHECK(strcmp(screen->title, "Mix name") == 0);
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     CHECK(mixtape_ui_api()->busy(&ui));
     finish();
-    CHECK(strcmp(toast.text, "Mixtape saved") == 0);
+    CHECK(strcmp(toast.text, "Mix saved") == 0);
     CHECK_EQUAL(PLAYER_PLAYING, player.state);
     CHECK_EQUAL(1, ui.count);
     CHECK_EQUAL(MIXTAPE_LIST, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
-    CHECK(strcmp(entry.name, "Mixtape 1") == 0);
+    CHECK(strcmp(entry.name, "Mix 1") == 0);
     CHECK_EQUAL(2, entry.count);
 }
 
@@ -120,7 +120,7 @@ static void a_saved_mix_can_create_a_playlist_without_replacing_the_current_queu
     choose(5);
     finish();
     uint32_t size = 0;
-    const uint8_t *bytes = fake_hal_file_bytes("/Mixtape 1.m3u8", &size);
+    const uint8_t *bytes = fake_hal_file_bytes("/Mix 1.m3u8", &size);
     CHECK(bytes != NULL && size > 8 && memcmp(bytes, "#EXTM3U\n", 8) == 0);
     CHECK_EQUAL(PLAYER_PLAYING, player.state);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
@@ -345,14 +345,14 @@ static void cancelling_a_name_edit_restores_the_saved_name_in_parent_screens(voi
     memcpy(ui.name, "Unsaved draft", sizeof "Unsaved draft");
     key(KEY_BACK, KEY_GESTURE_PRESS);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
-    CHECK(strcmp(ui.name, "Mixtape 1") == 0);
-    CHECK(strcmp(screen->title, "Mixtape 1") == 0);
+    CHECK(strcmp(ui.name, "Mix 1") == 0);
+    CHECK(strcmp(screen->title, "Mix 1") == 0);
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
-    CHECK(strcmp(entry.name, "Mixtape 1") == 0);
+    CHECK(strcmp(entry.name, "Mix 1") == 0);
     choose(4);
     CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
-    CHECK(strcmp(screen->title, "Mixtape 1") == 0);
+    CHECK(strcmp(screen->title, "Mix 1") == 0);
 }
 
 static void cancelling_a_save_or_rename_returns_to_the_list(void)
@@ -379,7 +379,7 @@ static void cancelling_a_save_or_rename_returns_to_the_list(void)
     CHECK_EQUAL(MIXTAPE_LIST, ui.mode);
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
-    CHECK(strcmp(entry.name, "Mixtape 1") == 0);
+    CHECK(strcmp(entry.name, "Mix 1") == 0);
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
@@ -434,7 +434,7 @@ static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(v
     choose(0);
     key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
-    CHECK(strcmp(ui.name, "Mixtape 1A") == 0);
+    CHECK(strcmp(ui.name, "Mix 1A") == 0);
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     finish();
     CHECK_EQUAL(1, ui.count);
@@ -455,7 +455,7 @@ static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(v
     choose(2);
     choose(0);
     finish();
-    CHECK(strcmp(toast.text, "Mixtape is empty") == 0);
+    CHECK(strcmp(toast.text, "Mix is empty") == 0);
     CHECK(!player.has_track);
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
     open_ui();
@@ -468,7 +468,7 @@ static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(v
     finish();
     CHECK_EQUAL(0, ui.count);
     CHECK_EQUAL(MIXTAPE_LIST, ui.mode);
-    CHECK(strcmp(toast.text, "Mixtape deleted") == 0);
+    CHECK(strcmp(toast.text, "Mix deleted") == 0);
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
 }
 
@@ -543,7 +543,7 @@ static void completed_empty_or_unpublishable_work_fails_closed(void)
     ui.store.tape.count = 0;
     mixtape_ui_step(&ui, 300);
     CHECK(!mixtape_ui_busy(&ui));
-    CHECK(strcmp(toast.text, "Mixtape is empty") == 0);
+    CHECK(strcmp(toast.text, "Mix is empty") == 0);
 
     reset();
     ui.stage = MIXTAPE_RESOLVE;
@@ -569,10 +569,10 @@ static void store_completion_messages_cover_each_operation(void)
         bool renaming;
         const char *message;
     } cases[] = {
-        {MIXTAPE_CONFIRM_DELETE, false, false, "Mixtape deleted"},
+        {MIXTAPE_CONFIRM_DELETE, false, false, "Mix deleted"},
         {MIXTAPE_LIST, true, false, "Songs added"},
-        {MIXTAPE_LIST, false, true, "Mixtape renamed"},
-        {MIXTAPE_LIST, false, false, "Mixtape saved"},
+        {MIXTAPE_LIST, false, true, "Mix renamed"},
+        {MIXTAPE_LIST, false, false, "Mix saved"},
     };
     for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
         reset();
@@ -690,8 +690,8 @@ static void create_disc(int format, int gaps)
     screen = mixtape_ui_api()->add(&ui, 0);
     screen->enter(screen->context, 100);
     choose(0);
-    CHECK_EQUAL(4, ui.model.count(&ui));
-    choose(format - 1);
+    CHECK_EQUAL(5, ui.model.count(&ui));
+    choose(format);
     CHECK_EQUAL(MIXTAPE_DISC_GAPS, ui.mode);
     choose(gaps);
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
@@ -778,6 +778,61 @@ static void a_cdr80_switches_to_pregaps_and_plays_in_current_disc_mode(void)
     CHECK(ui.destination == &now_playing);
 }
 
+static Screen playlists_screen;
+
+static Screen *open_playlists_stub(void *context)
+{
+    (*(int *)context)++;
+    return &playlists_screen;
+}
+
+static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists(void)
+{
+    reset();
+    int opened = 0;
+    screen = mixtape_ui_api()->init(&ui, (MixtapeUiConfig){.player = &player,
+                                                           .theme = &screen_theme,
+                                                           .toast = &toast,
+                                                           .now_playing = &now_playing,
+                                                           .up_next = &up_next,
+                                                           .motion = &motion,
+                                                           .open_playlists = open_playlists_stub,
+                                                           .playlists_context = &opened});
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(3, ui.model.count(&ui));
+    CHECK(strcmp(ui.model.label(&ui, 2), i18n_text(STR_PLAYLISTS)) == 0);
+    CHECK_EQUAL(ICON_PLAYLIST, ui.model.icon(&ui, 2));
+    ScreenAction push = choose(2);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, push.type);
+    CHECK(push.target == &playlists_screen);
+    CHECK_EQUAL(1, opened);
+
+    screen = mixtape_ui_api()->add(&ui, 0);
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(1, ui.model.count(&ui));
+    choose(0);
+    CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
+    CHECK_EQUAL(5, ui.model.count(&ui));
+    choose(0);
+    CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    finish();
+    MixEntry entry;
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK_EQUAL(0, entry.side_minutes);
+    CHECK_EQUAL(1, entry.count);
+
+    screen = mixtape_ui_api()->add(&ui, 1);
+    screen->enter(screen->context, 100);
+    CHECK_EQUAL(2, ui.model.count(&ui));
+    CHECK(strcmp(ui.model.label(&ui, 0), "Mix 1") == 0);
+    choose(0);
+    finish();
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK_EQUAL(2, entry.count);
+    CHECK_EQUAL(0, entry.side_a_count);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -805,6 +860,7 @@ int main(void)
         TEST_CASE(the_cassette_fits_below_short_lists_in_both_orientations),
         TEST_CASE(a_cdr_can_finalize_and_duplicate_its_original_order),
         TEST_CASE(a_cdr80_switches_to_pregaps_and_plays_in_current_disc_mode),
+        TEST_CASE(adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

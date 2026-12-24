@@ -28,9 +28,9 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("play")
         rig.press("play", hold=1300)
         self.assertEqual("condition met", machine.run(
-            until=lambda: "Mixtape saved" in toasts,
+            until=lambda: "Mix saved" in toasts,
             until_ms=machine.milliseconds() + 6000), toasts)
-        rig.press_many("next", 2)
+        rig.press_many("next", 3)
         rig.press("play")
         rig.press_many("next", 5)
         rig.press("play")
@@ -38,7 +38,7 @@ class PlayerImageTest(PlayerImageHarness):
             until=lambda: "Playlist saved" in toasts,
             until_ms=machine.milliseconds() + 6000), toasts)
         self.assertEqual(b"#EXTM3U\n./A.wav\n./B.wav\n",
-                         rig.session.fat().read("/Mixtape 1.m3u8"))
+                         rig.session.fat().read("/Mix 1.m3u8"))
         self.assertTrue(rig.audio.running)
         self.assert_healthy(rig.session)
 

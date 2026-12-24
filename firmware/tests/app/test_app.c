@@ -1562,12 +1562,12 @@ static void holding_back_from_mixtape_name_reaches_home(void)
     start_app_with_library();
     move_down(1);
     tap(KEY_PLAY);
-    CHECK(title_is("Mixtapes"));
+    CHECK(title_is("My Mixes"));
     move_down(1);
     tap(KEY_PLAY);
     CHECK(title_is("Mix format"));
     tap(KEY_PLAY);
-    CHECK(title_is("Mixtape name"));
+    CHECK(title_is("Mix name"));
     hold_back();
     CHECK(title_is("Home"));
     CHECK_EQUAL(1, app_screen_depth());
@@ -1580,9 +1580,9 @@ static void holding_back_from_a_busy_mixtape_save_reaches_home(void)
     hold_back();
     move_down(2);
     tap(KEY_PLAY);
-    CHECK(title_is("Mixtapes"));
+    CHECK(title_is("My Mixes"));
     tap(KEY_PLAY);
-    CHECK(title_is("Mixtape name"));
+    CHECK(title_is("Mix name"));
     hold(KEY_PLAY);
     hold_back();
     CHECK(title_is("Home"));
@@ -1597,7 +1597,7 @@ static void open_mixtape_name_while_playing(void)
     move_down(2);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
-    CHECK(title_is("Mixtape name"));
+    CHECK(title_is("Mix name"));
 }
 
 static int steps_until_toast(uint32_t interval_ms, int limit)
@@ -1631,7 +1631,7 @@ static void a_slow_mixtape_save_animates_only_its_square_then_the_screen_rests(v
     CHECK_EQUAL(writes.first.width, writes.first.height);
     CHECK(steps_until_toast(100, 100) < 100);
     fake_hal_set_microseconds_per_read(0);
-    CHECK(strcmp("Mixtape saved", app_toast_text()) == 0);
+    CHECK(strcmp("Mix saved", app_toast_text()) == 0);
     for (int count = 0; count < 600 && app_toast_text() != NULL; count++) {
         wait_ms(10);
     }
@@ -5838,7 +5838,7 @@ static void configured_menu_hold_opens_quick_settings(void)
 static void configured_menu_hold_selects_the_other_destinations(void)
 {
     const uint8_t actions[] = {2, 3, 5};
-    const char *titles[] = {"Up Next", "Mixtapes", "Sleep timer"};
+    const char *titles[] = {"Up Next", "My Mixes", "Sleep timer"};
     for (int index = 0; index < 3; index++) {
         start_app_with_library();
         SettingsStore store;
@@ -11491,7 +11491,7 @@ static void an_aborted_script_lets_go_of_the_key_it_holds(void)
     CHECK_EQUAL(pixels, fake_hal_pixels_written());
     CHECK_EQUAL(0, events_of(DEBUG_EVENT_SCREEN, before));
     tap(KEY_PLAY);
-    static const char *const titles[] = {"Music",    "Mixtapes", "Recap",
+    static const char *const titles[] = {"Music",    "My Mixes", "Recap",
                                          "USB mode", "Clock",    "Settings"};
     CHECK(selected < 6 && title_is(titles[selected]));
 }

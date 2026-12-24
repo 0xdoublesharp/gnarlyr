@@ -92,7 +92,8 @@ static bool read_first(void *context, uint16_t index, MixIdentity *identity)
 static bool begin_save(MixtapeUi *ui)
 {
     Player *player = ui->config.player;
-    bool first = mix_is_disc(ui->slot) && !ui->renaming;
+    bool first = !ui->renaming && (mix_is_disc(ui->slot) ||
+                                   (ui->adding && !ui->save_queue && ui->side_minutes == 0));
     MixSource source = first ? (MixSource){read_first, ui, 1}
                        : ui->save_queue
                            ? (MixSource){read_queue, player, player->storage.order.count}

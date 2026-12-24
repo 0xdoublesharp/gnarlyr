@@ -20,6 +20,8 @@ typedef struct MixtapeUiConfig {
     Screen *now_playing;
     Screen *up_next;
     WireMotion *motion;
+    Screen *(*open_playlists)(void *context);
+    void *playlists_context;
 } MixtapeUiConfig;
 
 typedef struct MixtapeUi {

@@ -28,8 +28,9 @@ static bool read_append(void *context, uint16_t index, MixIdentity *identity)
     if (index == 0) {
         mix_tape_cursor(&ui->append_cursor, &ui->append_tape);
     }
-    uint16_t insertion =
-        !mix_is_disc(ui->slot) && ui->selected_side == 0 ? ui->side_a_count : ui->append_tape.count;
+    uint16_t insertion = !mix_is_disc(ui->slot) && ui->side_minutes != 0 && ui->selected_side == 0
+                             ? ui->side_a_count
+                             : ui->append_tape.count;
     if (index == insertion) {
         *identity = ui->add_identity;
         return true;
@@ -77,19 +78,20 @@ static bool tape_fits(const MixtapeUi *ui)
 bool mixtape_ui_append(MixtapeUi *ui)
 {
     bool disc = mix_is_disc(ui->slot);
-    if (!disc && !tape_fits(ui)) {
+    bool plain = !disc && ui->side_minutes == 0;
+    if (plain ? ui->store.tape.count >= TRACK_ORDER_CAPACITY - 1u : !disc && !tape_fits(ui)) {
         return false;
     }
     snapshot_tape(ui);
     MixSource source = {read_append, ui, (uint16_t)(ui->append_tape.count + 1)};
-    MixtapeChange change = {.operation = MIXTAPE_SAVE,
-                            .slot = ui->slot,
-                            .name = ui->name,
-                            .source = source,
-                            .side_minutes = ui->side_minutes,
-                            .side_a_count =
-                                disc ? 0 : (uint16_t)(ui->side_a_count + (ui->selected_side == 0)),
-                            .flags = ui->flags};
+    MixtapeChange change = {
+        .operation = MIXTAPE_SAVE,
+        .slot = ui->slot,
+        .name = ui->name,
+        .source = source,
+        .side_minutes = ui->side_minutes,
+        .side_a_count = disc || plain ? 0 : (uint16_t)(ui->side_a_count + (ui->selected_side == 0)),
+        .flags = ui->flags};
     if (!mixtape_store_change(&ui->store, change)) {
         return false;
     }

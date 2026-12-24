@@ -598,10 +598,10 @@ static void a_hidden_item_offers_show_and_comes_back(void)
     start_app();
     open_editor_row(MIXTAPES);
     tap(KEY_PLAY);
-    CHECK(toast_is("Mixtapes hidden from Home"));
+    CHECK(toast_is("My Mixes hidden from Home"));
     tap(KEY_PLAY);
     CHECK(title_is(STR_HOME_SCREEN));
-    CHECK(toast_is("Mixtapes shown on Home"));
+    CHECK(toast_is("My Mixes shown on Home"));
     CHECK_EQUAL(settings_defaults().home_hidden, saved_settings().home_hidden);
 }
 
