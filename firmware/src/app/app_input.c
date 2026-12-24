@@ -16,7 +16,7 @@
 
 enum {
     LOADER_KEYS = 1u << KEY_POWER | 1u << KEY_VOLUME_UP,
-    SIDE_HOLD_MS = 400
+    SIDE_HOLD_MS = 300
 };
 
 static const KeyConfig KEY_CONFIG = {

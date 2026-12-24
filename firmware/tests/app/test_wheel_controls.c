@@ -597,7 +597,7 @@ static void a_side_hold_skips_once_on_now_playing(void)
     play_a_song();
     int volume = fake_hal_audio_volume();
     uint16_t first = app_player_status().track;
-    hold(KEY_VOLUME_UP, 380);
+    hold(KEY_VOLUME_UP, 280);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     hold(KEY_VOLUME_UP, 2000);
@@ -608,6 +608,22 @@ static void a_side_hold_skips_once_on_now_playing(void)
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     CHECK(title_is("Now Playing"));
+}
+
+static void the_side_key_skip_threshold_is_three_hundred_ms(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    uint16_t first = app_player_status().track;
+    hold(KEY_VOLUME_UP, 300);
+    uint16_t second = app_player_status().track;
+    CHECK(second != first);
+    hold(KEY_VOLUME_DOWN, 280);
+    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
+    CHECK_EQUAL(second, app_player_status().track);
+    hold(KEY_VOLUME_DOWN, 300);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
 }
 
 static void a_side_hold_names_the_skip(void)
@@ -885,6 +901,7 @@ int main(void)
         TEST_CASE(turning_with_center_held_never_scrubs),
         TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
         TEST_CASE(a_side_hold_skips_once_on_now_playing),
+        TEST_CASE(the_side_key_skip_threshold_is_three_hundred_ms),
         TEST_CASE(a_side_hold_names_the_skip),
         TEST_CASE(a_side_tap_on_now_playing_changes_the_volume_one_step),
         TEST_CASE(a_side_hold_skips_with_the_screen_off),

@@ -34,7 +34,7 @@ The player starts in **portrait** (240 × 320) with the wheel below the screen. 
 | **Center tap** | Select, or go back when **Back** is highlighted | Play / Pause (works screen-off) | Charge screen: USB chooser; DAC: play or pause the computer, or select |
 | **Double-click Center** | **Back** | Leave Now Playing | DAC: close settings, or leave the DAC |
 | **Center hold (600 ms)** | Context actions (track actions, queue, favorite, edit Home). Cancels while a value is being edited | Song actions, with **Leave Now Playing** first, then **Next track** and **Previous track**. Turning the wheel while holding only scrubs | Open or close DAC settings |
-| **Side Vol+ / −** | Volume. Holding repeats, and the header shows the level for a moment | Tap for volume. Hold for 400 ms: **Vol+** next track, **Vol−** previous track, once per hold (works screen-off) | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
+| **Side Vol+ / −** | Volume. Holding repeats, and the header shows the level for a moment | Tap for volume. Hold for 300 ms to skip once, even with the screen off. **Vol+** goes forward. **Vol−** goes back on release when the wheel shortcut is available | DAC volume; **Hold Side Vol−** requests safe eject in USB storage |
 | **Vol− + Wheel CW** | **Menu** (jump to Now Playing when loaded) | Open Quick Settings | Charge screen: USB chooser |
 | **Vol− + Wheel CCW** | **Back** shortcut (or jump to Now Playing from Home while playing) | Leave Now Playing | — |
 | **Power + Wheel CW / CCW** | Jump straight to **Home** (ignores Hold Back setting) | Velocity scrub (10 s / 20 s / 40 s) without sleeping | Charge screen: wake only; DAC (≥ 2 detents): return to USB mode chooser |

@@ -204,10 +204,10 @@ class PlayerImageTest(PlayerImageHarness):
         reason = machine.run(until_ms=start + 1200, until=lambda: output() < -100)
         self.assertEqual(reason, "condition met")
         skip = stages["player_skip"][0]
-        self.assertGreaterEqual(skip / 1000 - start, 400)
-        record("side key down to skip request", start, skip, 480)
+        self.assertGreaterEqual(skip / 1000 - start, 300)
+        record("side key down to skip request", start, skip, 380)
         record("skip request to next track PCM", skip / 1000, machine.microseconds(), 180)
-        record("side key down to next track PCM", start, machine.microseconds(), 600)
+        record("side key down to next track PCM", start, machine.microseconds(), 450)
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(rig.session)
 
