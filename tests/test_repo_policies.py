@@ -113,7 +113,7 @@ C_FILE_LINE_CEILINGS = {
     "firmware/src/library/lyrics_embed.c": 1262,
     "firmware/src/library/tags_id3.c": 647,
     "firmware/src/library/tags_vorbis.c": 625,
-    "firmware/src/ui/list_view.c": 694,
+    "firmware/src/ui/list_view.c": 692,
 }
 
 # Shrink-only budget for AppState in firmware/src/app/app_state.h.
