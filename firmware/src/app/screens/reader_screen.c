@@ -19,8 +19,10 @@
 #include "ui/message_screen.h"
 #include "ui/navigation.h"
 
+/* SAVE_AFTER_MS is shorter than the 600 ms a held key takes to leave the page, because this screen
+   is not told of that. Pages turned faster are saved once. */
 enum {
-    SAVE_AFTER_MS = 3000,
+    SAVE_AFTER_MS = 500,
     SAVE_AGAIN_MS = 30000,
     OPEN_AGAIN_MS = 2000,
     BAR_HEIGHT = 3,

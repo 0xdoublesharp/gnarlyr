@@ -21,7 +21,7 @@ enum {
     WORDS_PER_PARAGRAPH = 90,
     TEXT_BYTES = 32768,
     PAGE_LIMIT = 1000,
-    SAVE_MS = 3000,
+    SAVE_MS = 500,
     AGAIN_MS = 30000,
     OPEN_AGAIN_MS = 2000,
     LONG_WORD = 300,
