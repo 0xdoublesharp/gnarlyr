@@ -182,7 +182,7 @@ Remove any `GNRNEO.IMG`, copy official Fosi Audio `DP3_V162.IMG` (`13,631,492` b
 
 ## What to check after an install
 
-- **Start-up:** Splash and Home read `Gnarlyr`, listing **Music**, **Mixtapes**, **Recap**, **USB mode**, **Clock**, and **Settings** (with **Now Playing** above and **Up Next** below Mixtapes once a track is loaded).
+- **Start-up:** Splash and Home read `Gnarlyr`, listing **Music**, **My Mixes**, **Recap**, **USB mode**, **Clock**, and **Settings** (with **Now Playing** above and **Up Next** below My Mixes once a track is loaded).
 - **Version:** **Settings → About → Firmware** matches the built version and commit.
 - **Controls & power:** Buttons match [user-guide.md](user-guide.md#buttons) (or [DAP Neo wheel controls](fosi-dap-neo.md#controls--input)); tapping Power toggles the screen, and holding Power for 2 s shuts down (or enters the charge screen on USB).
 - **USB & storage:** Connecting USB shows **Computer found** and mounts both drives. Internal storage holds `/.gnarlyr/settings.bin` and `eq_slots.bin`; inserting a card creates `/.gnarlyr/` (`library.db`, `covers.bin`, `build.tmp`, and save files).
