@@ -131,13 +131,33 @@ static ScreenAction leave_now_playing(void *context)
     return screen_action_push(context);
 }
 
-void browse_offer_leaving(BrowsePool *pool, Screen *below)
+static ScreenAction replace_now_playing_menu(void *context)
+{
+    return context != NULL ? screen_action_replace(context) : screen_action_none();
+}
+
+static void insert_front(BrowsePool *pool, StringId label, ScreenAction (*select)(void *context),
+                         void *context, IconId icon, bool opens)
 {
     MenuItem *item = repeat_action(pool, 0) - 1;
-    item->label = i18n_text(STR_LEAVE_NOW_PLAYING);
-    item->select = leave_now_playing;
-    item->context = below;
-    item->icon = ICON_TURN_CCW;
+    *item = (MenuItem){.label = i18n_text(label),
+                       .select = select,
+                       .context = context,
+                       .opens = opens,
+                       .role = LIST_ROW_PLAIN,
+                       .icon = (uint8_t)icon};
+}
+
+void browse_offer_leaving(BrowsePool *pool, Screen *below, Screen *quick_settings, Screen *lyrics)
+{
+    if (lyrics != NULL) {
+        insert_front(pool, STR_LYRICS, replace_now_playing_menu, lyrics, ICON_KEY_MENU, true);
+    }
+    if (quick_settings != NULL) {
+        insert_front(pool, STR_QUICK_SETTINGS, replace_now_playing_menu, quick_settings,
+                     ICON_SETTINGS, true);
+    }
+    insert_front(pool, STR_LEAVE_NOW_PLAYING, leave_now_playing, below, ICON_TURN_CCW, false);
 }
 #endif
 

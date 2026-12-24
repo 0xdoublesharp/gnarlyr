@@ -20,7 +20,8 @@ PinRef board_dac_pin(DacPin pin)
 const PinRef *board_power_pair(void)
 {
 #if BOARD_POWER_HAS_POWER_PAIR
-    static const PinRef POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true}, {2, 0, true}};
+    static const PinRef POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true},
+                                                             {2, BOARD_POWER_PAIR_PIN_B, true}};
     return POWER_PAIR;
 #else
     return NULL;

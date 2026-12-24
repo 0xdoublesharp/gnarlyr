@@ -4,7 +4,6 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
-#include "hal/clock.h"
 #include "settings/settings.h"
 #include "ui/header.h"
 #include "ui/message_screen.h"
@@ -214,27 +213,7 @@ static ScreenAction play_track(BrowseScreen *browse, int index, BrowseItem item)
     return browse_start_list(browse, browse->query, (uint32_t)index);
 }
 
-static ScreenAction play_folder(BrowseScreen *browse, BrowseItem item)
-{
-    BrowsePoolConfig *config = &browse->pool->config;
-    BrowseQuery tree;
-    if (!browse_child(browse->query, item, &tree)) {
-        return screen_action_none();
-    }
-    tree.kind = BROWSE_FOLDER_TREE;
-    uint32_t count = browse_count(config->library, tree);
-    if (count == 0) {
-        if (config->toast != NULL) {
-            toast_show(config->toast, i18n_text(STR_NO_SONGS_IN_FOLDER), browse->now_ms);
-        }
-        return screen_action_none();
-    }
-    bool shuffled = player_status(config->player).shuffle == SHUFFLE_SONGS;
-    return browse_start_list(browse, tree, shuffled ? hal_clock_microseconds() % count : 0);
-}
-
 ScreenAction browse_play_item(BrowseScreen *browse, int index, BrowseItem item)
 {
-    return item.kind == BROWSE_ITEM_TRACK ? play_track(browse, index, item)
-                                          : play_folder(browse, item);
+    return item.kind == BROWSE_ITEM_TRACK ? play_track(browse, index, item) : screen_action_none();
 }

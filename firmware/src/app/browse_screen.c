@@ -250,26 +250,6 @@ void browse_collect_favorites(BrowseScreen *browse)
     list_view_select(&browse->list, browse->list.selected, browse->now_ms);
 }
 
-static ScreenAction toggle_favorite(void *context, int index)
-{
-    BrowseScreen *browse = context;
-    BrowsePoolConfig *config = &browse->pool->config;
-    BrowseItem item;
-    if (config->favorites == NULL || !browse_screen_item(browse, index, &item) ||
-        item.kind != BROWSE_ITEM_ALBUM) {
-        return screen_action_none();
-    }
-    FavoriteResult result = favorites_store_toggle_album(config->favorites, item.index);
-    if (config->toast != NULL) {
-        toast_show(config->toast, favorites_store_message(result), browse->now_ms);
-    }
-    browse_forget_rows(browse);
-    if (browse->favorites_only) {
-        browse_collect_favorites(browse);
-    }
-    return screen_action_none();
-}
-
 StringId browse_up_next_message(PlayerUpNextResult result, bool next)
 {
     static const uint16_t MESSAGES[] = {
@@ -385,15 +365,12 @@ static ScreenAction hold_row(void *context, int index)
     if (browse->shelf != SPOKEN_NONE && item.kind == BROWSE_ITEM_FOLDER) {
         return open_child(browse, item);
     }
-    if (browse->pool->config.player != NULL && item.kind == BROWSE_ITEM_FOLDER) {
-        return play_item(browse, index, item);
-    }
-    if (item.kind == BROWSE_ITEM_GROUP && browse->pool->config.play_group != NULL) {
+    if (browse->pool->config.play_group != NULL) {
         Screen *screen =
             browse->pool->config.play_group(browse->pool->config.tools_context, browse);
         return screen != NULL ? screen_action_push(screen) : screen_action_none();
     }
-    return toggle_favorite(context, index);
+    return screen_action_none();
 }
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)

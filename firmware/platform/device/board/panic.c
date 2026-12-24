@@ -37,7 +37,9 @@ enum {
     BLACK = 0x0000
 };
 
-static uint16_t glyph[GLYPH_WIDTH * GLYPH_HEIGHT];
+_Static_assert(GLYPH_WIDTH * GLYPH_HEIGHT * sizeof(uint16_t) <= sizeof board_scratch,
+               "panic glyph fits in board scratch");
+
 static int line;
 static bool panic_active;
 static bool power_down;
@@ -90,6 +92,7 @@ CORE_COLD void board_panic_delay_ms(uint32_t milliseconds)
 
 static void draw_line(const char *text)
 {
+    uint16_t *glyph = (uint16_t *)board_scratch;
     int x = LEFT;
     int y = TOP + line * LINE_HEIGHT;
     for (; *text != '\0' && x + GLYPH_WIDTH <= HAL_DISPLAY_WIDTH; text++, x += GLYPH_WIDTH) {

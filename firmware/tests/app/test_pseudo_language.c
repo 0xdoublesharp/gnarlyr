@@ -507,8 +507,14 @@ static void walk_cover_flow(void)
     CHECK(show("Cover Flow on the random album") >= 2);
     down(1);
     hold(KEY_PLAY, 700);
+    CHECK(show("Cover Flow album actions") >= 2);
+    down(1);
+    tap(KEY_PLAY);
     show_toast("Cover Flow after a favorite", STR_FAVORITE_ADDED);
     hold(KEY_PLAY, 700);
+    CHECK(show("Cover Flow favorite actions") >= 2);
+    down(1);
+    tap(KEY_PLAY);
     show_toast("Cover Flow after a favorite is removed", STR_FAVORITE_REMOVED);
 }
 
@@ -660,8 +666,12 @@ static void walk_settings_choices(void)
         {GROUP_DISPLAY, 6, STR_STATUS_BAR},
         {GROUP_DISPLAY, 8, STR_START_SCREEN},
         {GROUP_DISPLAY, 10, STR_SET_CLOCK},
+#if !BOARD_INPUT_HAS_WHEEL
         {GROUP_DISPLAY, 12, STR_CHIP_HOLD_BACK},
         {GROUP_DISPLAY, 13, STR_SCREEN_TRANSITION},
+#else
+        {GROUP_DISPLAY, 12, STR_SCREEN_TRANSITION},
+#endif
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},

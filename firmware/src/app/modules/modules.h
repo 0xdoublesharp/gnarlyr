@@ -67,13 +67,19 @@ typedef struct SettingsModuleEntry {
 
 extern const SettingsModuleEntry SETTINGS_MODULE_ENTRY;
 
+typedef enum LibraryBrowseMode {
+    LIBRARY_BROWSE_OPTIONS,
+    LIBRARY_BROWSE_HOLD,
+    LIBRARY_BROWSE_STRIP
+} LibraryBrowseMode;
+
 typedef struct LibraryModuleEntry {
     ScreenModuleEntry module;
     Screen *(*open)(AppScreens *screens, BrowseQuery source, bool edit_search);
     Screen *(*options)(AppScreens *screens, BrowseQuery source);
     Screen *(*info)(AppScreens *screens, uint16_t track);
     Screen *(*tags)(AppScreens *screens, uint16_t track);
-    Screen *(*browse)(AppScreens *screens, BrowseScreen *browse, bool play_group);
+    Screen *(*browse)(AppScreens *screens, BrowseScreen *browse, LibraryBrowseMode mode);
     void (*step)(AppScreens *screens, uint32_t now_ms);
     void (*cancel)(AppScreens *screens);
 } LibraryModuleEntry;

@@ -67,11 +67,13 @@ enum {
 
 typedef struct AppState {
     KeyTracker keys;
+#ifdef ECHO_DEBUG_LOOP
     FrameStats frame_stats;
     FrameStats update_stats;
     FrameStats draw_stats;
     FrameStats send_stats;
     uint32_t send_us;
+#endif
     ScreenStack stack;
     LibraryStore library;
     Player player;

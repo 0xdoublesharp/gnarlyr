@@ -412,6 +412,141 @@ static void queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available(void)
     check_queueing_says(tape_fixture_load_disc, STR_DISC_QUEUE_LOCKED);
 }
 
+static Screen group_menu_stub = {.title = "Group"};
+static int play_group_calls;
+
+static Screen *record_play_group(void *context, BrowseScreen *browse)
+{
+    (void)context;
+    (void)browse;
+    play_group_calls++;
+    return &group_menu_stub;
+}
+
+static void holding_an_album_or_folder_routes_to_the_group_menu_without_side_effects(void)
+{
+    static Player player;
+    fake_hal_reset();
+    fake_hal_add_file(FAVORITES_STORE_PATH, NULL, FAVORITES_FILE_CAPACITY);
+    const Library *library = fixture_library_open(&fixture);
+    player_init(&player, library);
+    FavoritesStore favorites = {0};
+    favorites_store_load(&favorites, library);
+    play_group_calls = 0;
+
+    browse_pool_init(&pool, (BrowsePoolConfig){.library = library,
+                                               .theme = &BOARD_THEME,
+                                               .player = &player,
+                                               .favorites = &favorites,
+                                               .play_group = record_play_group});
+    Screen *albums = browse_pool_open(&pool, 0, browse_root_query(BROWSE_ALBUMS));
+    albums->enter(albums->context, 0);
+    KeyEvent hold_play = {.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS};
+    ScreenAction action = albums->handle_key(albums->context, hold_play, 10);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &group_menu_stub);
+    CHECK_EQUAL(1, play_group_calls);
+    CHECK(!favorites_store_contains_album(&favorites, 0));
+
+    pool.config.play_group = NULL;
+    action = albums->handle_key(albums->context, hold_play, 20);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
+    CHECK(!favorites_store_contains_album(&favorites, 0));
+
+    pool.config.play_group = record_play_group;
+    Screen *folders = browse_pool_open(&pool, 0, browse_root_query(BROWSE_FOLDER));
+    folders->enter(folders->context, 0);
+    action = folders->handle_key(folders->context, hold_play, 30);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &group_menu_stub);
+    CHECK_EQUAL(2, play_group_calls);
+    CHECK(!player_status(&player).has_track);
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+static SongManage recorded_manage;
+static int recorded_manage_calls;
+
+static Screen *record_manage(void *context, uint16_t track, SongManage manage)
+{
+    (void)context;
+    (void)track;
+    recorded_manage = manage;
+    recorded_manage_calls++;
+    return NULL;
+}
+
+static Screen *stub_track_screen(void *context, uint16_t track)
+{
+    (void)context;
+    (void)track;
+    return &group_menu_stub;
+}
+
+static void wheel_now_playing_actions_offer_quick_settings_and_lyrics_via_replace(void)
+{
+    Screen below = {.title = "Below"};
+    Screen quick = {.title = "Quick Settings"};
+    Screen lyrics = {.title = "Lyrics"};
+    browse_pool_init(&pool, (BrowsePoolConfig){.library = fixture_library_open(&fixture),
+                                               .theme = &BOARD_THEME,
+                                               .info = stub_track_screen,
+                                               .tags = stub_track_screen,
+                                               .manage = record_manage});
+    CHECK(browse_pool_song_actions(&pool, 0, "Song", 0) != NULL);
+    browse_offer_skipping(&pool);
+    browse_offer_folder(&pool);
+    browse_offer_leaving(&pool, &below, &quick, &lyrics);
+
+    SongActions *actions = &pool.song_actions;
+    CHECK_EQUAL(SONG_ACTION_COUNT, actions->menu.config.item_count);
+    CHECK(strcmp(i18n_text(STR_LEAVE_NOW_PLAYING), actions->items[0].label) == 0);
+    CHECK(strcmp(i18n_text(STR_QUICK_SETTINGS), actions->items[1].label) == 0);
+    CHECK(strcmp(i18n_text(STR_LYRICS), actions->items[2].label) == 0);
+    CHECK(strcmp(i18n_text(STR_BUTTON_NEXT), actions->items[3].label) == 0);
+    CHECK(strcmp(i18n_text(STR_BUTTON_PREVIOUS), actions->items[4].label) == 0);
+    CHECK(!actions->items[0].opens);
+    CHECK(actions->items[1].opens);
+    CHECK(actions->items[2].opens);
+    for (int index = 0; index < actions->menu.config.item_count; index++) {
+        CHECK(actions->items[index].icon != ICON_NONE);
+    }
+
+    ScreenAction leave = actions->items[0].select(actions->items[0].context);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, leave.type);
+    CHECK(leave.target == &below);
+    ScreenAction open_quick = actions->items[1].select(actions->items[1].context);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, open_quick.type);
+    CHECK(open_quick.target == &quick);
+    ScreenAction open_lyrics = actions->items[2].select(actions->items[2].context);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, open_lyrics.type);
+    CHECK(open_lyrics.target == &lyrics);
+
+    recorded_manage_calls = 0;
+    actions->menu.list.selected = SONG_ACTION_FOLDER + SONG_ACTION_WHEEL_ROWS;
+    (void)browse_song_manage(&pool);
+    CHECK_EQUAL(SONG_MANAGE_FOLDER, recorded_manage);
+
+    actions->menu.list.selected = actions->menu.config.item_count - 2;
+    (void)browse_song_manage(&pool);
+    CHECK_EQUAL(SONG_MANAGE_HIDE, recorded_manage);
+
+    actions->menu.list.selected = actions->menu.config.item_count - 1;
+    (void)browse_song_manage(&pool);
+    CHECK_EQUAL(SONG_MANAGE_ASK, recorded_manage);
+    CHECK_EQUAL(3, recorded_manage_calls);
+
+    CHECK(browse_pool_song_actions(&pool, 0, "Song", 0) != NULL);
+    browse_offer_leaving(&pool, &below, NULL, NULL);
+    CHECK_EQUAL(0, song_action_row(STR_LEAVE_NOW_PLAYING));
+    CHECK_EQUAL(-1, song_action_row(STR_QUICK_SETTINGS));
+    CHECK_EQUAL(-1, song_action_row(STR_LYRICS));
+    actions->menu.list.selected = actions->menu.config.item_count - 2;
+    (void)browse_song_manage(&pool);
+    CHECK_EQUAL(SONG_MANAGE_HIDE, recorded_manage);
+}
+#endif
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -433,6 +568,10 @@ int main(void)
         TEST_CASE(every_track_action_has_an_icon_and_the_file_rows_say_what_happens),
         TEST_CASE(queueing_a_song_with_a_two_sided_mixtape_loaded_says_it_is_not_available),
         TEST_CASE(queueing_a_song_with_a_cd_r_loaded_says_it_is_not_available),
+        TEST_CASE(holding_an_album_or_folder_routes_to_the_group_menu_without_side_effects),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(wheel_now_playing_actions_offer_quick_settings_and_lyrics_via_replace),
+#endif
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

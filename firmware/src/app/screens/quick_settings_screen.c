@@ -227,7 +227,7 @@ static const QuickRow ROWS[] = {
     {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
     {STR_DISC_TIME, STR_DISC_TIME, QUICK_CYCLE, 4, 0, 0, DISC_TIME_VALUES, disc_time_count,
      disc_time_current, NULL, disc_time_choose},
-    {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0, 0,
+    {STR_NOW_PLAYING_STYLE, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0, 0,
      SETTINGS_ACTION_NOW_PLAYING_LABELS, NULL, settings_action_current_now_playing, NULL,
      settings_action_choose_now_playing},
 };

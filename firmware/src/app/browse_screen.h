@@ -26,7 +26,8 @@ enum {
     SONG_ACTION_FAVORITE = 2,
     SONG_ACTION_FOLDER = 4,
     SONG_ACTION_ROWS = 9,
-    SONG_ACTION_COUNT = SONG_ACTION_ROWS + BOARD_INPUT_HAS_WHEEL
+    SONG_ACTION_WHEEL_ROWS = 3 * BOARD_INPUT_HAS_WHEEL,
+    SONG_ACTION_COUNT = SONG_ACTION_ROWS + SONG_ACTION_WHEEL_ROWS
 };
 
 typedef enum SongManage {
@@ -132,7 +133,7 @@ Screen *browse_pool_open_shelf(BrowsePool *pool, int level, SpokenKind shelf);
 void browse_offer_favorite_removal(BrowsePool *pool);
 void browse_offer_skipping(BrowsePool *pool);
 void browse_offer_folder(BrowsePool *pool);
-void browse_offer_leaving(BrowsePool *pool, Screen *below);
+void browse_offer_leaving(BrowsePool *pool, Screen *below, Screen *quick_settings, Screen *lyrics);
 Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *name);
 Screen *browse_pool_song_actions(BrowsePool *pool, uint16_t track, const char *name,
                                  uint32_t now_ms);

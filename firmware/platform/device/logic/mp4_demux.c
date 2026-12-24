@@ -289,17 +289,52 @@ static uint32_t asc_read(AscBits *asc, uint32_t count)
     return value;
 }
 
-static bool aac_extension_rate(AscBits *asc)
+typedef struct AacConfig {
+    bool sbr;
+    bool ps;
+    bool promote_ps;
+    uint32_t ext_rate;
+} AacConfig;
+
+static bool aac_extension_rate(AscBits *asc, uint32_t *out_rate)
 {
     uint32_t index = asc_read(asc, 4);
     if (index != AAC_EXPLICIT_RATE) {
-        return index < SAMPLE_RATES;
+        if (index >= SAMPLE_RATES) {
+            return false;
+        }
+        *out_rate = AAC_RATES[index];
+        return true;
     }
     uint32_t rate = asc_read(asc, 24);
-    return rate != 0 && rate != UINT32_MAX;
+    if (rate == 0 || rate == UINT32_MAX) {
+        return false;
+    }
+    *out_rate = rate;
+    return true;
 }
 
-static bool aac_sync_extensions(AscBits *asc)
+static bool aac_ps_tail(AscBits *asc, AacConfig *info)
+{
+    uint32_t left = asc->end - asc->at;
+    if (left < 11) {
+        return true;
+    }
+    uint32_t sync = asc_read(asc, 11);
+    if (sync != PS_SYNC) {
+        return true;
+    }
+    uint32_t present = asc_read(asc, 1);
+    if (present > 1) {
+        return false;
+    }
+    if (present == 1) {
+        info->ps = true;
+    }
+    return true;
+}
+
+static bool aac_sync_extensions(AscBits *asc, AacConfig *info)
 {
     uint32_t left = asc->end - asc->at;
     if (left < 11) {
@@ -308,31 +343,59 @@ static bool aac_sync_extensions(AscBits *asc)
     uint32_t sync = asc_read(asc, 11);
     if (sync == SBR_SYNC) {
         uint32_t type = asc_read(asc, 5);
-        if (type == AAC_PS || type == UINT32_MAX) {
+        if (type == UINT32_MAX) {
             return false;
         }
-        if (type == AAC_SBR) {
-            uint32_t present = asc_read(asc, 1);
-            if (present > 1 || (present == 1 && !aac_extension_rate(asc))) {
+        if (type != AAC_SBR && type != AAC_PS) {
+            return true;
+        }
+        uint32_t present = asc_read(asc, 1);
+        if (present > 1) {
+            return false;
+        }
+        if (present == 1) {
+            info->sbr = true;
+            if (type == AAC_PS) {
+                info->ps = true;
+            }
+            if (!aac_extension_rate(asc, &info->ext_rate)) {
                 return false;
             }
-            sync = asc_read(asc, 11);
+            return aac_ps_tail(asc, info);
         }
+        return aac_ps_tail(asc, info);
     }
     return sync != PS_SYNC || asc_read(asc, 1) == 0;
 }
 
-static bool aac_lc_core(AscBits *asc, uint32_t type)
+static bool aac_lc_core(AscBits *asc, uint32_t type, AacConfig *info)
 {
-    if (type == AAC_SBR) {
-        if (!aac_extension_rate(asc)) {
+    if (type == AAC_SBR || type == AAC_PS) {
+        info->sbr = true;
+        info->ps = type == AAC_PS;
+        if (!aac_extension_rate(asc, &info->ext_rate)) {
             return false;
         }
         type = asc_read(asc, 5);
     }
     uint32_t flags = asc_read(asc, 3);
-    return type == AAC_LC && flags <= 1 && (flags == 0 || asc_read(asc, 1) == 0) &&
-           aac_sync_extensions(asc);
+    if (type != AAC_LC || flags > 1 || (flags == 1 && asc_read(asc, 1) != 0)) {
+        return false;
+    }
+    if (info->sbr) {
+        bool had_ps = info->ps;
+        if (!aac_ps_tail(asc, info)) {
+            return false;
+        }
+        info->promote_ps = !had_ps && info->ps;
+        return true;
+    }
+    return aac_sync_extensions(asc, info);
+}
+
+static bool aac_sbr_rate_valid(uint32_t core_rate, uint32_t ext_rate)
+{
+    return ext_rate <= 96000 && (ext_rate == core_rate || ext_rate == 2u * core_rate);
 }
 
 static bool decode_aac_config(Mp4Track *track)
@@ -344,17 +407,30 @@ static bool decode_aac_config(Mp4Track *track)
     uint32_t index = (uint32_t)(config[0] & 7) << 1 | config[1] >> 7;
     uint32_t channels = (config[1] >> 3) & 15u;
     AscBits asc = {.bytes = config, .at = 13, .end = track->config_size * 8u};
-    track->unsupported =
-        index >= SAMPLE_RATES || channels < 1 || channels > 2 || !aac_lc_core(&asc, config[0] >> 3);
+    AacConfig info = {0};
+    bool ok = index < SAMPLE_RATES && channels >= 1 && channels <= 2 &&
+              aac_lc_core(&asc, config[0] >> 3, &info) && (!info.ps || channels == 1) &&
+              (!info.sbr || aac_sbr_rate_valid(AAC_RATES[index], info.ext_rate));
+    track->unsupported = !ok;
     if (track->unsupported) {
         return false;
     }
-    config[0] = (uint8_t)(AAC_LC << 3 | index >> 1);
-    config[1] = (uint8_t)(index << 7 | channels << 3);
-    track->config_size = AAC_PLAIN_CONFIG;
-    track->sample_rate = AAC_RATES[index];
-    track->frame_samples = 1024;
-    track->channels = (uint8_t)channels;
+    uint32_t core_rate = AAC_RATES[index];
+    if (info.sbr) {
+        if (info.promote_ps) {
+            config[0] = (uint8_t)(AAC_PS << 3 | (config[0] & 7u));
+        }
+        track->sample_rate = info.ext_rate;
+        track->frame_samples = info.ext_rate == 2u * core_rate ? 2048 : 1024;
+        track->channels = (uint8_t)(info.ps ? 2 : channels);
+    } else {
+        config[0] = (uint8_t)(AAC_LC << 3 | index >> 1);
+        config[1] = (uint8_t)(index << 7 | channels << 3);
+        track->config_size = AAC_PLAIN_CONFIG;
+        track->sample_rate = core_rate;
+        track->frame_samples = 1024;
+        track->channels = (uint8_t)channels;
+    }
     track->bits = 0;
     return true;
 }
@@ -613,10 +689,15 @@ static void read_gapless(FlacInput input, const Mp4Box *moov, Mp4Track *track)
             return;
         }
     }
-    if (fields[3] != 0 && fields[1] <= track->total_samples &&
-        fields[3] <= track->total_samples - fields[1]) {
-        track->delay = fields[1];
-        track->valid_samples = fields[3];
+    uint32_t scale = 1;
+    if (track->frame_samples == 2048 &&
+        (uint64_t)fields[1] + fields[2] + fields[3] == (uint64_t)track->sample_count * 1024u) {
+        scale = 2;
+    }
+    if (fields[3] != 0 && fields[1] <= track->total_samples / scale &&
+        fields[3] <= (track->total_samples - fields[1] * scale) / scale) {
+        track->delay = fields[1] * scale;
+        track->valid_samples = fields[3] * scale;
     }
 }
 

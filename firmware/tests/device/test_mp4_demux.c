@@ -560,33 +560,36 @@ static bool probe_asc(const AscConfig *asc, Mp4Track *track)
     return mp4_probe((FlacInput){read_builder, &builder, builder.length}, track);
 }
 
-static void check_aac_core(const AscConfig *asc, uint32_t rate, uint8_t first, uint8_t second)
+static void check_he_aac(const AscConfig *asc, uint32_t rate, uint8_t channels, uint32_t frame,
+                         uint8_t first)
 {
     Mp4Track track;
     CHECK(probe_asc(asc, &track));
     CHECK(!track.unsupported);
     CHECK_EQUAL(MP4_CODEC_AAC, track.codec);
     CHECK_EQUAL(rate, track.sample_rate);
-    CHECK_EQUAL((second >> 3) & 15u, track.channels);
-    CHECK_EQUAL(1024u, track.frame_samples);
-    CHECK_EQUAL(2u, track.config_size);
+    CHECK_EQUAL(channels, track.channels);
+    CHECK_EQUAL(frame, track.frame_samples);
+    CHECK_EQUAL(asc->size, track.config_size);
     CHECK_EQUAL(first, track.config[0]);
-    CHECK_EQUAL(second, track.config[1]);
+    CHECK_EQUAL(0, memcmp(asc->bytes + 1, track.config + 1, asc->size - 1));
 }
 
-static void backward_compatible_sbr_keeps_the_aac_lc_core(void)
+static void backward_compatible_sbr_keeps_the_full_he_aac_config(void)
 {
     static const AscConfig STEREO = {5, {0x13, 0x90, 0x56, 0xE5, 0xA0}};
     static const AscConfig MONO = {5, {0x13, 0x08, 0x56, 0xE5, 0x98}};
     static const AscConfig PS_OFF = {7, {0x13, 0x88, 0x56, 0xE5, 0xA5, 0x48, 0}};
     static const AscConfig EXPLICIT_RATE = {8, {0x13, 0x90, 0x56, 0xE5, 0xF8, 5, 0x62, 0x20}};
-    check_aac_core(&STEREO, 22050, 0x13, 0x90);
-    check_aac_core(&MONO, 24000, 0x13, 0x08);
-    check_aac_core(&PS_OFF, 22050, 0x13, 0x88);
-    check_aac_core(&EXPLICIT_RATE, 22050, 0x13, 0x90);
+    static const AscConfig SINGLE_RATE = {5, {0x12, 0x10, 0x56, 0xE5, 0xA0}};
+    check_he_aac(&STEREO, 44100, 2, 2048, 0x13);
+    check_he_aac(&MONO, 48000, 1, 2048, 0x13);
+    check_he_aac(&PS_OFF, 44100, 1, 2048, 0x13);
+    check_he_aac(&EXPLICIT_RATE, 44100, 2, 2048, 0x13);
+    check_he_aac(&SINGLE_RATE, 44100, 2, 1024, 0x12);
 }
 
-static void afconvert_he_aac_keeps_the_media_clock_and_gapless_trim_in_core_samples(void)
+static void afconvert_he_aac_scales_core_clock_gapless_trim_to_output_samples(void)
 {
     static const AscConfig STEREO = {5, {0x13, 0x90, 0x56, 0xE5, 0xA0}};
     const EditSpec layout = {.asc = &STEREO,
@@ -600,21 +603,21 @@ static void afconvert_he_aac_keeps_the_media_clock_and_gapless_trim_in_core_samp
     Mp4Track track;
     CHECK(mp4_probe((FlacInput){read_builder, &builder, builder.length}, &track));
     CHECK_EQUAL(MP4_CODEC_AAC, track.codec);
-    CHECK_EQUAL(22050u, track.sample_rate);
-    CHECK_EQUAL(1024u, track.frame_samples);
+    CHECK_EQUAL(44100u, track.sample_rate);
+    CHECK_EQUAL(2048u, track.frame_samples);
     CHECK_EQUAL(24u, track.sample_count);
-    CHECK_EQUAL(24576u, track.total_samples);
-    CHECK_EQUAL(2112u, track.delay);
-    CHECK_EQUAL(21000u, track.valid_samples);
-    CHECK_EQUAL(1464u, track.total_samples - track.delay - track.valid_samples);
+    CHECK_EQUAL(49152u, track.total_samples);
+    CHECK_EQUAL(4224u, track.delay);
+    CHECK_EQUAL(42000u, track.valid_samples);
+    CHECK_EQUAL(2928u, track.total_samples - track.delay - track.valid_samples);
 }
 
-static void hierarchical_sbr_builds_an_aac_lc_config(void)
+static void hierarchical_sbr_keeps_the_full_he_aac_config(void)
 {
     static const AscConfig STEREO = {4, {0x2B, 0x92, 8, 0}};
     static const AscConfig EXPLICIT_MONO = {7, {0x2B, 0x0F, 0x80, 0x5D, 0xC0, 8, 0}};
-    check_aac_core(&STEREO, 22050, 0x13, 0x90);
-    check_aac_core(&EXPLICIT_MONO, 24000, 0x13, 0x08);
+    check_he_aac(&STEREO, 44100, 2, 2048, 0x2B);
+    check_he_aac(&EXPLICIT_MONO, 48000, 1, 2048, 0x2B);
 }
 
 static void check_unsupported_asc(const AscConfig *configs, size_t count)
@@ -626,22 +629,30 @@ static void check_unsupported_asc(const AscConfig *configs, size_t count)
     }
 }
 
-static void parametric_stereo_is_rejected_in_all_explicit_forms(void)
+static void parametric_stereo_is_accepted_in_all_explicit_forms(void)
 {
-    static const AscConfig CONFIGS[] = {{4, {0xEB, 0x8A, 8, 0}},
-                                        {4, {0x13, 0x88, 0x56, 0xFD}},
-                                        {7, {0x13, 0x88, 0x56, 0xE5, 0xA5, 0x48, 0x80}},
-                                        {5, {0x2B, 0x8A, 8, 0x54, 0x88}}};
-    check_unsupported_asc(CONFIGS, TEST_CASE_COUNT(CONFIGS));
+    static const AscConfig HIER_PS = {4, {0xEB, 0x8A, 8, 0}};
+    static const AscConfig SYNC_AOT29 = {5, {0x13, 0x88, 0x56, 0xFD, 0xA0}};
+    static const AscConfig SYNC_PS = {7, {0x13, 0x88, 0x56, 0xE5, 0xA5, 0x48, 0x80}};
+    static const AscConfig HIER_SBR_PS = {5, {0x2B, 0x8A, 8, 0x54, 0x88}};
+    check_he_aac(&HIER_PS, 44100, 2, 2048, 0xEB);
+    check_he_aac(&SYNC_AOT29, 44100, 2, 2048, 0x13);
+    check_he_aac(&SYNC_PS, 44100, 2, 2048, 0x13);
+    check_he_aac(&HIER_SBR_PS, 44100, 2, 2048, 0xEB);
 }
 
 static void malformed_sbr_cannot_start_the_aac_core(void)
 {
     static const AscConfig CONFIGS[] = {{3, {0x13, 0x90, 0x56}},
                                         {4, {0x13, 0x90, 0x56, 0xE5}},
+                                        {4, {0x13, 0x88, 0x56, 0xFD}},
                                         {5, {0x13, 0x90, 0x56, 0xE5, 0xF8}},
                                         {5, {0x13, 0x90, 0x56, 0xE5, 0xF0}},
+                                        {5, {0x13, 0x90, 0x56, 0xE5, 0xA8}},
+                                        {5, {0x12, 0x10, 0x56, 0xE5, 0x80}},
                                         {6, {0x13, 0x88, 0x56, 0xE5, 0xA5, 0x48}},
+                                        {7, {0x13, 0x90, 0x56, 0xE5, 0xA5, 0x48, 0x80}},
+                                        {4, {0xEB, 0x92, 8, 0}},
                                         {3, {0x2B, 0x92, 8}},
                                         {4, {0x2F, 0x92, 8, 0}},
                                         {4, {0x2B, 0x96, 0x88, 0}},
@@ -1306,10 +1317,12 @@ static void aac_sync_extensions_are_interpreted_only_within_their_descriptor(voi
         uint8_t extension;
         uint8_t flags;
         bool accepted;
+        uint8_t config_size;
     } cases[] = {
-        {4, 0x55, 0xe5, 0, true},   {4, 0x56, 0xe2, 0, true}, {4, 0x56, 0xe5, 0, false},
-        {4, 0x56, 0xfd, 0, false},  {5, 0x56, 0xe5, 0, true}, {5, 0x56, 0xe5, 0x80, true},
-        {20, 0x56, 0xe5, 0, false},
+        {4, 0x55, 0xe5, 0, true, 2},    {4, 0x56, 0xe2, 0, true, 2},
+        {4, 0x56, 0xe5, 0, false, 0},   {4, 0x56, 0xfd, 0, false, 0},
+        {5, 0x56, 0xe5, 0, true, 2},    {5, 0x56, 0xe5, 0x80, false, 0},
+        {5, 0x56, 0xe5, 0xa0, true, 5}, {20, 0x56, 0xe5, 0, false, 0},
     };
     for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
         static Builder builder;
@@ -1348,7 +1361,7 @@ static void aac_sync_extensions_are_interpreted_only_within_their_descriptor(voi
         if (accepted) {
             CHECK_EQUAL(44100u, track.sample_rate);
             CHECK_EQUAL(2u, track.channels);
-            CHECK_EQUAL(2u, track.config_size);
+            CHECK_EQUAL(cases[index].config_size, track.config_size);
         }
     }
 }
@@ -1602,7 +1615,7 @@ static void a_hierarchical_configuration_without_an_aac_lc_core_is_refused(void)
     m4a_file_free(&file);
 }
 
-static void the_aac_lc_core_is_used_with_or_without_sbr(void)
+static void sbr_sync_extension_keeps_the_full_config_when_enabled(void)
 {
     M4aFile file = m4a_file_load(AAC_ALBUM "01 Lead.m4a");
     Mp4Track track;
@@ -1612,10 +1625,17 @@ static void the_aac_lc_core_is_used_with_or_without_sbr(void)
     }
     CHECK(mp4_probe(m4a_file_input(&file), &track));
     CHECK_EQUAL(0x56, file.bytes[at + 2]);
-    file.bytes[at + 4] = 0x80;
+    CHECK_EQUAL(2, track.config_size);
+    file.bytes[at + 4] = 0xA0;
     CHECK(mp4_probe(m4a_file_input(&file), &track));
     CHECK_EQUAL(44100u, track.sample_rate);
-    CHECK_EQUAL(2, track.config_size);
+    CHECK_EQUAL(1024u, track.frame_samples);
+    CHECK_EQUAL(5, track.config_size);
+    file.bytes[at + 4] = 0x88;
+    CHECK(mp4_probe(m4a_file_input(&file), &track));
+    CHECK_EQUAL(88200u, track.sample_rate);
+    CHECK_EQUAL(2048u, track.frame_samples);
+    CHECK_EQUAL(5, track.config_size);
     m4a_file_free(&file);
 }
 
@@ -1766,10 +1786,10 @@ int main(void)
         TEST_CASE(an_aac_file_with_moov_last_uses_its_edit_list),
         TEST_CASE(a_malformed_gapless_tag_falls_back_to_the_edit_list),
         TEST_CASE(a_mono_aac_file_at_48k_is_recognised),
-        TEST_CASE(backward_compatible_sbr_keeps_the_aac_lc_core),
-        TEST_CASE(afconvert_he_aac_keeps_the_media_clock_and_gapless_trim_in_core_samples),
-        TEST_CASE(hierarchical_sbr_builds_an_aac_lc_config),
-        TEST_CASE(parametric_stereo_is_rejected_in_all_explicit_forms),
+        TEST_CASE(backward_compatible_sbr_keeps_the_full_he_aac_config),
+        TEST_CASE(afconvert_he_aac_scales_core_clock_gapless_trim_to_output_samples),
+        TEST_CASE(hierarchical_sbr_keeps_the_full_he_aac_config),
+        TEST_CASE(parametric_stereo_is_accepted_in_all_explicit_forms),
         TEST_CASE(malformed_sbr_cannot_start_the_aac_core),
         TEST_CASE(alac_files_report_their_cookie_depth_and_channels),
         TEST_CASE(unsupported_alac_cookies_are_rejected_during_probe),
@@ -1816,7 +1836,7 @@ int main(void)
         TEST_CASE(a_chunk_transition_failure_delivers_the_current_packet_then_reports_error),
         TEST_CASE(cursor_read_failures_never_return_a_wrong_sample_and_seek_recovers),
         TEST_CASE(a_hierarchical_configuration_without_an_aac_lc_core_is_refused),
-        TEST_CASE(the_aac_lc_core_is_used_with_or_without_sbr),
+        TEST_CASE(sbr_sync_extension_keeps_the_full_config_when_enabled),
         TEST_CASE(files_that_are_not_mp4_or_are_cut_short_are_refused),
         TEST_CASE(the_signature_is_the_ftyp_box),
         TEST_CASE(cursor_table_addresses_are_checked_before_they_are_read),

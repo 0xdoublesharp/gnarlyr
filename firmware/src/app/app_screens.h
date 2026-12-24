@@ -49,44 +49,25 @@ enum {
     SHELF_COUNT = 2,
     MUSIC_ITEM_COUNT = SETTINGS_MUSIC_CORE_COUNT,
     MUSIC_MENU_ITEM_COUNT = SETTINGS_MUSIC_ITEM_COUNT,
+#ifdef ECHO_DEBUG_LOOP
     DIAGNOSTICS_ITEM_COUNT = 10 + BOARD_AUDIO_HAS_BALANCED + BOARD_INPUT_HAS_HEADSET_REMOTE +
         DEBUG_LOOP_ABOUT_ROWS,
+#else
+    DIAGNOSTICS_ITEM_COUNT = 6 + BOARD_AUDIO_HAS_BALANCED + BOARD_INPUT_HAS_HEADSET_REMOTE,
+#endif
     START_PATH_CAPACITY = 2
 };
-
-typedef struct HighRamOption {
-    bool run;
-    HalHighRamTest test;
-} HighRamOption;
 
 typedef struct AppOptions {
     bool show_frame_time;
     bool ignore_power_taps;
 } AppOptions;
 
+#ifdef ECHO_DEBUG_LOOP
 typedef struct ClockOption {
     bool failed;
 } ClockOption;
-
-typedef struct ToneOption {
-    bool tried;
-    HalToneResult result;
-} ToneOption;
-
-typedef struct LoopOption {
-    bool run;
-    HalLoopCycles cycles;
-} LoopOption;
-
-typedef struct Core1Option {
-    bool run;
-    HalCore1Test test;
-} Core1Option;
-
-typedef struct Core1AccelOption {
-    bool run;
-    HalCore1Accel result;
-} Core1AccelOption;
+#endif
 
 typedef struct BrowseEntry {
     struct AppScreens *screens;
@@ -129,7 +110,9 @@ typedef struct PlayingModuleScreens {
 
 typedef struct AboutScreens {
     MenuScreen diagnostics;
+#ifdef ECHO_DEBUG_LOOP
     ClockOption diagnostic_clock;
+#endif
     MenuItem diagnostics_items[DIAGNOSTICS_ITEM_COUNT];
 #ifdef ECHO_DEBUG_LOOP
     MenuScreen stall_question;
@@ -192,14 +175,9 @@ typedef struct AppScreens {
     NowPlayingScreen now_playing;
     BrowseEntry browse_entries[MUSIC_ITEM_COUNT];
     BrowseEntry shelf_entries[SHELF_COUNT];
-    ToneOption tone;
-    LoopOption loop;
-    Core1Option core1;
-    Core1AccelOption core1_accel;
     MenuItem home_items[HOME_ITEM_COUNT];
     HomeArt home_art;
     MenuItem music_items[MUSIC_MENU_ITEM_COUNT];
-    HighRamOption high_ram;
     AppModuleScreens modules;
     Screen *shortcut_destination;
 } AppScreens;

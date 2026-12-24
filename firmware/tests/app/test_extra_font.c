@@ -390,8 +390,10 @@ static void check_real_rtl_dac_hold(const char *pack_path, uint32_t first, uint3
                                            STR_USB_DAC_LIGHT_HIGH,
 #if BOARD_POWER_HAS_DAC_CHARGE
                                            STR_USB_DAC_CHARGE_FULL,
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
                                            STR_USB_DAC_CHARGE_80,
                                            STR_USB_DAC_CHARGE_HOLD,
+#endif
                                            STR_USB_DAC_CHARGE_OFF,
 #endif
                                            STR_PLUG_COMPUTER,

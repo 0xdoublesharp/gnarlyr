@@ -36,7 +36,8 @@ uint32_t fat_exfat_utc_stamp(uint32_t timestamp, uint8_t utc_offset)
     return local - (uint32_t)utc_offset_half_seconds(utc_offset);
 }
 
-bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
+bool exfat_next_item(FatVolume *volume, FatDirCursor *cursor, FatDirItem *found, char *name,
+                     size_t name_capacity)
 {
     if (cursor->failed) {
         return false;
@@ -66,8 +67,9 @@ bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *foun
                 found->hidden = set.hidden;
                 found->modified = fat_exfat_utc_stamp(set.modified, set.utc_offset);
                 found->listed_size = set.data_low;
-                fat_utf8_from_units(volume->long_name, set.name_length, found->name,
-                                    sizeof found->name);
+                if (name_capacity > 0) {
+                    fat_utf8_from_units(fat_long_name, set.name_length, name, name_capacity);
+                }
                 return true;
             }
         } else if (volume->read_error) {
@@ -76,4 +78,17 @@ bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *foun
         }
     }
     return false;
+}
+
+bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
+{
+    FatDirItem item;
+    if (!exfat_next_item(volume, cursor, &item, found->name, sizeof found->name)) {
+        return false;
+    }
+    found->file = item.file;
+    found->hidden = item.hidden;
+    found->modified = item.modified;
+    found->listed_size = item.listed_size;
+    return true;
 }

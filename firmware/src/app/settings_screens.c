@@ -113,7 +113,9 @@ static const StringId PREFERRED_OUTPUT_OPTIONS[] = {STR_RECAP_WIRED, STR_BLUETOO
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
+#if !BOARD_INPUT_HAS_WHEEL
 static const StringId HOLD_BACK_OPTIONS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
+#endif
 static const StringId SCREEN_TRANSITION_OPTIONS[SCREEN_TRANSITION_COUNT] = {
     STR_SCREEN_SLIDE_HORIZONTAL, STR_SCREEN_SLIDE_VERTICAL, STR_SCREEN_WIPE, STR_SCREEN_FADE,
     STR_OFF};
@@ -1107,10 +1109,12 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                            .options = PREFERRED_OUTPUT_OPTIONS,
                                            .current = current_preferred_output,
                                            .choose = choose_preferred_output},
+#if !BOARD_INPUT_HAS_WHEEL
     [SETTINGS_HOLD_BACK_CHOICE] = {.title = STR_CHIP_HOLD_BACK,
                                    .field = SETTING_BOOL(hold_back_opens_start),
                                    .option_count = 2,
                                    .options = HOLD_BACK_OPTIONS},
+#endif
     [SETTINGS_SCREEN_TRANSITION_CHOICE] = {.title = STR_SCREEN_TRANSITION,
                                            .field = SETTING_U8(screen_transition),
                                            .option_count = SCREEN_TRANSITION_COUNT,
@@ -1488,7 +1492,9 @@ static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
     CHOICE_CLOCK_FORMAT,
     [SETTINGS_DATE_TIME_ITEM] = ROW_SPECIAL,
     CHOICE_STARTUP_ANIMATION,
+#if !BOARD_INPUT_HAS_WHEEL
     SETTINGS_HOLD_BACK_CHOICE,
+#endif
     SETTINGS_SCREEN_TRANSITION_CHOICE,
     SETTINGS_EVERSCROLL_CHOICE,
     SETTINGS_BUTTON_HINTS_CHOICE,
@@ -1680,6 +1686,39 @@ static void bind_special_rows(SettingsScreens *screens)
     bind_status_bar(screens);
 }
 
+static void bind_sleep_choice(SettingsScreens *screens)
+{
+    const SettingChoice *choice = &CHOICES[CHOICE_SLEEP_TIMER];
+    ChoiceConfig config = {
+        .title = i18n_text((StringId)choice->title),
+        .option_ids = choice->options,
+        .option_count = choice->option_count,
+        .current = choice->current,
+        .choose = choice->choose,
+        .context = &screens->context,
+        .theme = screens->theme,
+    };
+    choice_screen_init(&screens->sleep_choice, config);
+}
+
+static void prepare_sleep_choice(SettingsScreens *screens)
+{
+    if (screens->sleep_choice.screen.context != &screens->sleep_choice) {
+        bind_sleep_choice(screens);
+        return;
+    }
+    const char *title = i18n_text(STR_SLEEP_TIMER);
+    screens->sleep_choice.config.title = title;
+    screens->sleep_choice.screen.title = title;
+}
+
+#ifdef ECHO_DEVICE_OVERLAYS
+void settings_screens_restore_sleep(SettingsScreens *screens)
+{
+    prepare_sleep_choice(screens);
+}
+#endif
+
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context, const Theme *theme)
 {
     screens->context = context;
@@ -1695,6 +1734,7 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
     screens->preview_settings = settings_preview_shown;
     bind_choice_rows(screens);
     bind_special_rows(screens);
+    bind_sleep_choice(screens);
     (void)open_buttons(screens);
     bind_groups(screens);
     MenuConfig menu = {.title = i18n_text(STR_SETTINGS),
@@ -1708,5 +1748,6 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
 
 ScreenAction settings_screens_sleep(SettingsScreens *screens)
 {
-    return open_choice(&screens->entries[CHOICE_SLEEP_TIMER]);
+    prepare_sleep_choice(screens);
+    return screen_action_push(&screens->sleep_choice.screen);
 }

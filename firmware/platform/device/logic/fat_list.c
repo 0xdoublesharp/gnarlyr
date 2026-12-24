@@ -14,17 +14,25 @@ static void lower_ascii(char *text, size_t length)
     }
 }
 
-static void short_name_utf8(const uint8_t *entry, char *out)
+static void short_name_utf8(const uint8_t *entry, char *out, size_t capacity)
 {
+    if (capacity == 0) {
+        return;
+    }
+    char short_name[SHORT_NAME_LENGTH + 2];
     size_t base = fat_trimmed_length(entry, SHORT_BASE_LENGTH);
-    size_t length = fat_short_name_text(entry, out);
-    out[length] = '\0';
+    size_t length = fat_short_name_text(entry, short_name);
     if ((entry[CASE_FLAGS] & LOWER_BASE) != 0) {
-        lower_ascii(out, base);
+        lower_ascii(short_name, base);
     }
     if ((entry[CASE_FLAGS] & LOWER_EXTENSION) != 0 && length > base) {
-        lower_ascii(out + base, length - base);
+        lower_ascii(short_name + base, length - base);
     }
+    size_t copy = length < capacity - 1 ? length : capacity - 1;
+    for (size_t index = 0; index < copy; index++) {
+        out[index] = short_name[index];
+    }
+    out[copy] = '\0';
 }
 
 static bool is_dot_entry(const uint8_t *entry)
@@ -33,7 +41,7 @@ static bool is_dot_entry(const uint8_t *entry)
 }
 
 static void fill_entry(FatVolume *volume, const LongName *long_name, const uint8_t *entry,
-                       FatDirEntry *found)
+                       FatDirItem *found, char *name, size_t name_capacity)
 {
     found->file = fat_entry_file(volume, entry);
     found->hidden = (entry[ATTRIBUTES] & ATTRIBUTE_HIDDEN) != 0;
@@ -41,13 +49,16 @@ static void fill_entry(FatVolume *volume, const LongName *long_name, const uint8
     found->listed_size = found->file.size;
     if (fat_long_name_applies(long_name, entry)) {
         size_t limit = (size_t)long_name->entries * CHARACTERS_PER_ENTRY;
-        fat_utf8_from_units(volume->long_name, limit, found->name, sizeof found->name);
+        if (name_capacity > 0) {
+            fat_utf8_from_units(fat_long_name, limit, name, name_capacity);
+        }
     } else {
-        short_name_utf8(entry, found->name);
+        short_name_utf8(entry, name, name_capacity);
     }
 }
 
-static bool next_fat_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
+static bool next_fat_entry(FatVolume *volume, FatDirCursor *cursor, FatDirItem *found, char *name,
+                           size_t name_capacity)
 {
     if (cursor->failed) {
         return false;
@@ -70,17 +81,31 @@ static bool next_fat_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry 
         } else if ((entry[ATTRIBUTES] & ATTRIBUTE_VOLUME_ID) != 0 || is_dot_entry(entry)) {
             long_name.valid = false;
         } else {
-            fill_entry(volume, &long_name, entry, found);
+            fill_entry(volume, &long_name, entry, found, name, name_capacity);
             return true;
         }
     }
     return false;
 }
 
-bool fat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *entry)
+bool fat_next_item(FatVolume *volume, FatDirCursor *cursor, FatDirItem *item, char *name,
+                   size_t name_capacity)
 {
     if (volume->type == FAT_TYPE_EXFAT) {
-        return exfat_next_entry(volume, cursor, entry);
+        return exfat_next_item(volume, cursor, item, name, name_capacity);
     }
-    return next_fat_entry(volume, cursor, entry);
+    return next_fat_entry(volume, cursor, item, name, name_capacity);
+}
+
+bool fat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *entry)
+{
+    FatDirItem item;
+    if (!fat_next_item(volume, cursor, &item, entry->name, sizeof entry->name)) {
+        return false;
+    }
+    entry->file = item.file;
+    entry->hidden = item.hidden;
+    entry->modified = item.modified;
+    entry->listed_size = item.listed_size;
+    return true;
 }

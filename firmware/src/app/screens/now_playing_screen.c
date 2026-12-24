@@ -302,7 +302,8 @@ static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_m
     browse_offer_skipping(&screens->browse);
     browse_offer_folder(&screens->browse);
 #if BOARD_INPUT_HAS_WHEEL
-    browse_offer_leaving(&screens->browse, now_playing->below);
+    browse_offer_leaving(&screens->browse, now_playing->below, now_playing->config.quick_settings,
+                         now_playing->config.lyrics);
 #endif
     return screen_action_push(actions);
 }
@@ -1477,7 +1478,11 @@ typedef struct ShortcutCue {
 #if BOARD_INPUT_HAS_WHEEL
 static unsigned shortcut_flags(const NowPlayingScreen *now_playing)
 {
-    return now_playing->config.quick_settings != NULL ? 1u : 0u;
+    const Settings *settings = now_playing->config.settings;
+    bool quick = now_playing->config.quick_settings != NULL &&
+                 (settings == NULL ||
+                  settings->wheel_buttons[WHEEL_BUTTON_SIDE_RIGHT] == BUTTON_ACTION_DEFAULT);
+    return (unsigned)quick;
 }
 
 static void draw_shortcut_cue(Canvas *canvas, Rect area, ShortcutCue cue)

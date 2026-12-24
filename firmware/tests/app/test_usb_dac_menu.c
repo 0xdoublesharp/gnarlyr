@@ -308,6 +308,7 @@ static void quiet_dims_the_screen_unless_a_brightness_is_chosen(void)
 
 static void each_charging_choice_has_its_own_care_mode(void)
 {
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     static const uint8_t CARE[USB_AUDIO_CHARGE_COUNT] = {0, 0, 3, 2, HAL_POWER_CARE_OFF};
     for (uint8_t player = 0; player <= 3; player++) {
         CHECK_EQUAL(player, usb_dac_menu_care(USB_AUDIO_CHARGE_LIKE_PLAYER, player));
@@ -315,11 +316,20 @@ static void each_charging_choice_has_its_own_care_mode(void)
             CHECK_EQUAL(CARE[choice], usb_dac_menu_care(choice, player));
         }
     }
+#else
+    for (uint8_t player = 0; player <= 3; player++) {
+        for (uint8_t choice = 0; choice < USB_AUDIO_CHARGE_COUNT; choice++) {
+            uint8_t expected = choice == USB_AUDIO_CHARGE_OFF ? HAL_POWER_CARE_OFF : 0;
+            CHECK_EQUAL(expected, usb_dac_menu_care(choice, player));
+        }
+    }
+#endif
 }
 
 #if BOARD_POWER_HAS_DAC_CHARGE
-static void charging_offers_five_choices_and_reports_a_low_battery(void)
+static void charging_offers_its_board_choices_and_reports_a_low_battery(void)
 {
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     static const StringId EXPECTED[USB_AUDIO_CHARGE_COUNT] = {
         STR_USB_DAC_LIKE_PLAYER, STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_80,
         STR_USB_DAC_CHARGE_HOLD, STR_USB_DAC_CHARGE_OFF};
@@ -333,6 +343,22 @@ static void charging_offers_five_choices_and_reports_a_low_battery(void)
         CHECK_EQUAL(choice, menu.settings.usb_audio.charging);
         CHECK(row_shows(USB_DAC_ROW_CHARGING, choice == 0 ? STR_OUTPUT_AUTO : EXPECTED[choice]));
     }
+#else
+    static const StringId EXPECTED[] = {STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_OFF};
+    static const uint8_t STORED[] = {USB_AUDIO_CHARGE_FULL, USB_AUDIO_CHARGE_OFF};
+    open_menu((AppDacSettings){0});
+    CHECK(row_shows(USB_DAC_ROW_CHARGING, STR_USB_DAC_CHARGE_FULL));
+    for (uint8_t index = 0; index < 2; index++) {
+        open_list_at(USB_DAC_ROW_CHARGING, (UsbAudioChoices){0});
+        CHECK_EQUAL(2, menu.model.count(&menu));
+        CHECK(strcmp(menu.model.label(&menu, index), i18n_text(EXPECTED[index])) == 0);
+        select_row(index);
+        CHECK_EQUAL(0, usb_dac_menu_shown(&menu).charging);
+        usb_dac_menu_key(&menu, KEY_PLAY, 0);
+        CHECK_EQUAL(STORED[index], menu.settings.usb_audio.charging);
+        CHECK(row_shows(USB_DAC_ROW_CHARGING, EXPECTED[index]));
+    }
+#endif
     menu.battery_low = true;
     CHECK(row_shows(USB_DAC_ROW_CHARGING, STR_BATTERY_LOW));
 }
@@ -396,7 +422,7 @@ int main(void)
         TEST_CASE(quiet_dims_the_screen_unless_a_brightness_is_chosen),
         TEST_CASE(each_charging_choice_has_its_own_care_mode),
 #if BOARD_POWER_HAS_DAC_CHARGE
-        TEST_CASE(charging_offers_five_choices_and_reports_a_low_battery),
+        TEST_CASE(charging_offers_its_board_choices_and_reports_a_low_battery),
 #endif
         TEST_CASE(the_mode_rows_ask_to_switch),
         TEST_CASE(back_or_menu_closes_and_moving_wraps),

@@ -227,6 +227,7 @@ set(ECHO_OVERLAY_IMPORTS
     hal_file_grow
     fat_mountable
     fat_delete
+    fat_long_name
     hal_file_reserve
     hal_file_publish
     footer_hints_height
@@ -660,6 +661,8 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/extra_font_usb.c
     ${PROJECT_SOURCE_DIR}/src/app/headphone_parameters.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/meter_ballistics.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/neon_art.c
+    ${PROJECT_SOURCE_DIR}/src/app/screens/scope_trace.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_dial.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_looks.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_dac_menu.c
@@ -672,6 +675,7 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_stats.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_terrain.c
     ${PROJECT_SOURCE_DIR}/src/app/screens/usb_screen_traffic.c
+    ${PROJECT_SOURCE_DIR}/src/core/audio_visual.c
     ${PROJECT_SOURCE_DIR}/src/core/headphone_audio_switch.c
     ${PROJECT_SOURCE_DIR}/src/settings/headphone_profile.c
     board/time_file_take.c
@@ -730,7 +734,7 @@ target_link_libraries(echo_usb_overlay PRIVATE echo_device_logic echo_options gc
 set_source_files_properties(board/usb_dac_session.c PROPERTIES
     COMPILE_DEFINITIONS ECHO_VISUAL_SERVICE)
 target_link_options(echo_usb_overlay PRIVATE
-    -Oz -flto -flto-partition=one
+    -Oz -flto -flto-partition=one -fipa-pta
     -T${ECHO_USB_OVERLAY_LINKER_SCRIPT}
     -Wl,--just-symbols=$<TARGET_FILE:echo_device>
     -Wl,--allow-multiple-definition
@@ -1022,13 +1026,13 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     endif()
     target_include_directories(${module_target}_objects PRIVATE ${module_includes})
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
-    if(module MATCHES "^(dsp|ogg|source|dsd|ape_wma|m4a_fragment)$")
+    if(module MATCHES "^(dsp|ogg|source|dsd|ape_wma)$")
         target_compile_options(${module_target}_objects PRIVATE -Os)
     elseif(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
     if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "tape" OR module STREQUAL "equalizer"
-       OR module STREQUAL "listening" OR module STREQUAL "views")
+       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
@@ -1066,6 +1070,9 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "equalizer")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=EQUALIZER_MODULE_ENTRY)
+    elseif(module STREQUAL "m4a_fragment")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -Wl,--require-defined=M4A_FRAGMENT_MODULE_ENTRY)
     elseif(module MATCHES "^(listening|views|stage|tape)$")
         string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE

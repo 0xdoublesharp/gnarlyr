@@ -4,7 +4,7 @@ Core 1 starts at 100 MHz while audio holds the PLL at 200 MHz. Its programs may
 select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
 DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
-above 48 kHz uses 200 MHz. APE
+above 48 kHz and HE-AAC (SBR / Parametric Stereo) use 200 MHz. APE
 Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. WavPack
 selects 100 or 200 MHz from its channel count, rate and decorrelation passes. Other
 programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
@@ -65,7 +65,7 @@ the same program starts at 100 MHz whatever the clock was before. The DSD, M4A, 
 and APE programs also install the request in their decoders' own regions. After
 validating its transport header, [`core1_dsd.c`](../platform/device/logic/core1_dsd.c#L114)
 requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. FLAC above 96 kHz,
-M4A above 48 kHz, and Vorbis and APE where needed request 200 MHz after validating
+M4A above 48 kHz or using HE-AAC, and Vorbis and APE where needed request 200 MHz after validating
 their stream or setup header.
 Requests never depend on untrusted filename extensions.
 

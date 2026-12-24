@@ -226,8 +226,9 @@ static bool value_label_is(int value, const char *expected)
 static void playback_shortcuts_come_before_the_less_used_settings(void)
 {
     static const StringId expected[] = {
-        STR_UP_NEXT,    STR_SHUFFLE, STR_REPEAT, STR_SLEEP_TIMER, STR_BRIGHTNESS, STR_EQUALIZER,
-        STR_HEADPHONES, STR_SPEED,   STR_LYRICS, STR_AB_LOOP,     STR_NOW_PLAYING};
+        STR_UP_NEXT,    STR_SHUFFLE,   STR_REPEAT,           STR_SLEEP_TIMER,
+        STR_BRIGHTNESS, STR_EQUALIZER, STR_HEADPHONES,       STR_SPEED,
+        STR_LYRICS,     STR_AB_LOOP,   STR_NOW_PLAYING_STYLE};
     start();
     static const IconId icons[] = {ICON_QUEUE,    ICON_SHUFFLE_SMALL, ICON_REPEAT,     ICON_TIMEOUT,
                                    ICON_COMPUTER, ICON_SETTINGS,      ICON_AUDIO,      ICON_GAIN,
@@ -555,7 +556,8 @@ static void losing_speed_support_keeps_the_selection_inside_the_panel(void)
     panel.config.settings.player = NULL;
     panel.screen.update(&panel, 200);
     CHECK_EQUAL(STYLE_ROW - 1, panel.list.selected);
-    CHECK(strcmp(panel.model.label(&panel, panel.list.selected), i18n_text(STR_NOW_PLAYING)) == 0);
+    CHECK(strcmp(panel.model.label(&panel, panel.list.selected),
+                 i18n_text(STR_NOW_PLAYING_STYLE)) == 0);
 }
 
 static void brightness_persists_and_updates_the_display(void)
@@ -739,7 +741,7 @@ static NowPlayingStyle saved_style(void)
 static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
 {
     start();
-    CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
+    CHECK(strcmp(i18n_text(STR_NOW_PLAYING_STYLE), panel.model.label(&panel, STYLE_ROW)) == 0);
     CHECK(row_detail_is(STYLE_ROW,
                         BOARD_OPEN_REEL ? STR_NOW_PLAYING_EDGE_TO_EDGE : STR_NOW_PLAYING_CASSETTE));
     static const NowPlayingStyle order[] = {NOW_PLAYING_VU,           NOW_PLAYING_SCOPE,
@@ -925,7 +927,7 @@ static void the_style_row_fits_every_text_size_and_orientation(void)
                 text_spy_reset();
                 panel.screen.draw(&panel, &canvas);
                 bool scrolls = rows_may_scroll();
-                CHECK(scrolls || shown_whole(i18n_text(STR_NOW_PLAYING)));
+                CHECK(scrolls || shown_whole(i18n_text(STR_NOW_PLAYING_STYLE)));
                 CHECK(scrolls ||
                       shown_whole(i18n_text(STYLE_VALUES[style_row_for((NowPlayingStyle)style)])));
                 screen_snapshot_write(

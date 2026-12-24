@@ -19,8 +19,8 @@ static int free_dir_slot(void)
 static FatVolume *open_directory(int slot, const char *path, bool *failed)
 {
     if (path == NULL) {
-        storage_listing.cursors[slot] = (FatDirCursor){.directory = storage_listing.entry.file};
-        return storage_listing.entry.file.directory ? storage_listing.volume : NULL;
+        storage_listing.cursors[slot] = (FatDirCursor){.directory = storage_listing.last_file};
+        return storage_listing.last_file.directory ? storage_listing.volume : NULL;
     }
     FatVolume *target = board_route_volume(&path);
     if (target == NULL) {
@@ -52,16 +52,15 @@ bool hal_dir_open(HalDir *dir, const char *path)
     return true;
 }
 
-FatDirEntry *storage_listing_begin(const HalDir *dir, FatVolume **mounted_volume,
-                                   FatDirCursor **cursor)
+bool storage_listing_begin(const HalDir *dir, FatVolume **mounted_volume, FatDirCursor **cursor)
 {
     if (dir->handle < 0 || dir->handle >= HAL_OPEN_DIRS || !storage_listing.in_use[dir->handle]) {
-        return NULL;
+        return false;
     }
     storage_listing.volume = storage_listing.volumes[dir->handle];
     *mounted_volume = storage_listing.volume;
     *cursor = &storage_listing.cursors[dir->handle];
-    return &storage_listing.entry;
+    return true;
 }
 
 void hal_dir_close(HalDir *dir)
@@ -76,21 +75,20 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
     FatVolume *volume = NULL;
     FatDirCursor *cursor = NULL;
-    FatDirEntry *listed = storage_listing_begin(dir, &volume, &cursor);
-    if (listed == NULL) {
+    if (!storage_listing_begin(dir, &volume, &cursor)) {
         return false;
     }
-    if (!fat_next_entry(volume, cursor, listed)) {
+    FatDirItem item;
+    if (!fat_next_item(volume, cursor, &item, entry->name, sizeof entry->name)) {
+        storage_listing.last_file = (FatFile){0};
         dir->failed = cursor->failed;
         return false;
     }
-    entry->directory = listed->file.directory;
-    entry->hidden = listed->hidden;
-    entry->size = listed->file.directory ? 0 : listed->listed_size;
-    entry->modified = listed->modified;
-    for (size_t index = 0; index < sizeof entry->name; index++) {
-        entry->name[index] = listed->name[index];
-    }
+    storage_listing.last_file = item.file;
+    entry->directory = item.file.directory;
+    entry->hidden = item.hidden;
+    entry->size = item.file.directory ? 0 : item.listed_size;
+    entry->modified = item.modified;
     return true;
 }
 
@@ -103,13 +101,13 @@ HalDirPlace hal_dir_place(const HalDir *dir)
 {
     FatVolume *volume = NULL;
     FatDirCursor *cursor = NULL;
-    const FatDirEntry *listed = storage_listing_begin(dir, &volume, &cursor);
-    if (listed == NULL || !listed->file.directory) {
+    if (!storage_listing_begin(dir, &volume, &cursor) || !storage_listing.last_file.directory) {
         return (HalDirPlace){.flags = 0};
     }
-    return (HalDirPlace){.start = listed->file.first_cluster,
-                         .size = listed->file.size,
-                         .flags = PLACE_KNOWN | (listed->file.contiguous ? PLACE_CONTIGUOUS : 0u)};
+    return (HalDirPlace){.start = storage_listing.last_file.first_cluster,
+                         .size = storage_listing.last_file.size,
+                         .flags = PLACE_KNOWN |
+                                  (storage_listing.last_file.contiguous ? PLACE_CONTIGUOUS : 0u)};
 }
 
 static void remember_folder(FatVolume *volume, const char *path, const FatFile *folder)
@@ -133,7 +131,7 @@ bool hal_dir_open_place(HalDir *dir, const char *path, HalDirPlace place)
     FatDirCursor *cursor = NULL;
     const char *internal = drive_path_internal(path);
     if (!hal_dir_open(dir, internal != NULL ? DRIVE_PATH_INTERNAL_ROOT : "/") ||
-        storage_listing_begin(dir, &volume, &cursor) == NULL) {
+        !storage_listing_begin(dir, &volume, &cursor)) {
         return false;
     }
     FatFile folder = {.first_cluster = place.start,

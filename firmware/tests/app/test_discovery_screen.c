@@ -875,6 +875,7 @@ static void result_actions_expose_the_selected_tracks_information(void)
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     tick();
     CHECK_EQUAL(DISCOVERY_ACTIONS, discovery.mode);
+    CHECK(strcmp(i18n_text(STR_BUTTON_TRACK_ACTIONS), discovery.screen.title) == 0);
     static const StringId actions[] = {STR_PLAY_NEXT, STR_ADD_TO_UP_NEXT, STR_TRACK_INFO,
                                        STR_PERSONAL_TAGS};
     CHECK_EQUAL(4, discovery.model.count(&discovery));
@@ -1654,10 +1655,89 @@ static void cancelling_album_preparation_keeps_the_current_queue(void)
     CHECK_EQUAL(PLAYER_PLAYING, player_status(&playback_player).state);
 }
 
+static int group_options_opened;
+
+static void record_group_options(DiscoveryScreen *screen)
+{
+    (void)screen;
+    group_options_opened++;
+}
+
+static void group_actions_play_toggle_favorite_open_options_and_back_out_safely(void)
+{
+    start();
+    fake_hal_add_file(FAVORITES_STORE_PATH, NULL, FAVORITES_FILE_CAPACITY);
+    player_init(&playback_player, &fixture.library);
+    FavoritesStore favorites = {0};
+    favorites_store_load(&favorites, &fixture.library);
+    Toast toast = {0};
+    Screen now_playing = {.title = "Now Playing"};
+    group_options_opened = 0;
+    discovery.config.player = &playback_player;
+    discovery.config.now_playing = &now_playing;
+    discovery.config.favorites = &favorites;
+    discovery.config.toast = &toast;
+    discovery.config.open_group_options = record_group_options;
+    discovery.config.scope_title = "Back In Black";
+
+    BrowseQuery album_tracks;
+    BrowseItem album = {.kind = BROWSE_ITEM_ALBUM, .group = LIBRARY_ALBUMS, .index = 0};
+    CHECK(browse_child(browse_root_query(BROWSE_ALBUMS), album, &album_tracks));
+    DiscoveryGroupMenu menu = {
+        .query = album_tracks,
+        .album = 0,
+        .actions = {DISCOVERY_GROUP_PLAY_LIST, DISCOVERY_GROUP_FAVORITE, DISCOVERY_GROUP_OPTIONS},
+        .count = 3};
+
+    discovery_screen_group_actions(&discovery, menu);
+    tick();
+    CHECK_EQUAL(DISCOVERY_GROUP_ACTIONS, discovery.mode);
+    CHECK_EQUAL(3, discovery.model.count(&discovery));
+    CHECK(strcmp(i18n_text(STR_PLAY), discovery.model.label(&discovery, 0)) == 0);
+    CHECK(strcmp(i18n_text(STR_ADD_TO_FAVORITE_PLAYLIST), discovery.model.label(&discovery, 1)) ==
+          0);
+    CHECK(strcmp(i18n_text(STR_VIEW_OPTIONS), discovery.model.label(&discovery, 2)) == 0);
+    CHECK(!discovery.model.opens(&discovery, 0));
+    CHECK(!discovery.model.opens(&discovery, 1));
+    CHECK(discovery.model.opens(&discovery, 2));
+
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
+    CHECK(!player_status(&playback_player).has_track);
+    CHECK(!favorites_store_contains_album(&favorites, 0));
+    CHECK_EQUAL(0, group_options_opened);
+
+    discovery_screen_group_actions(&discovery, menu);
+    tick();
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK(favorites_store_contains_album(&favorites, 0));
+    CHECK(strcmp(i18n_text(STR_FAVORITE_ADDED), toast.text) == 0);
+    CHECK(!player_status(&playback_player).has_track);
+
+    discovery_screen_group_actions(&discovery, menu);
+    tick();
+    CHECK(strcmp(i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST),
+                 discovery.model.label(&discovery, 1)) == 0);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(1, group_options_opened);
+    CHECK(!player_status(&playback_player).has_track);
+
+    discovery_screen_group_actions(&discovery, menu);
+    tick();
+    ScreenAction played = key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, played.type);
+    CHECK(played.target == &now_playing);
+    CHECK(player_status(&playback_player).has_track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(&playback_player).state);
+}
+
 int main(void)
 {
     const TestCase cases[] = {
         TEST_CASE(name_sorted_results_and_pickers_offer_sections),
+        TEST_CASE(group_actions_play_toggle_favorite_open_options_and_back_out_safely),
         TEST_CASE(descending_all_songs_reverses_the_index_and_keeps_its_letters),
         TEST_CASE(a_menu_open_when_a_search_ends_keeps_its_highlight),
         TEST_CASE(scrolling_results_reads_each_page_of_rows_once),

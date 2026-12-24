@@ -31,7 +31,6 @@ Gnarlyr builds on [Podium](https://podium-echo.online) 4.5.9, which forks [EchoP
 | [`docs/release-notes.md`](docs/release-notes.md) | Per-release notes used by the release packager |
 | [`docs/architecture.md`](docs/architecture.md) | Layers, HAL boundaries, device platform, and tests |
 | [`docs/library-format.md`](docs/library-format.md) | Library, cover, favorites, and bookmark file formats |
-| [`ROADMAP.md`](ROADMAP.md) | Feature index and validation references |
 | [`../AGENTS.md`](../AGENTS.md) | Repository and device safety rules |
 
 ## Build and test

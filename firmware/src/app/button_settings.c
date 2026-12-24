@@ -53,7 +53,7 @@ static const PlaybackRow ROWS[] = {
     {STR_BUTTON_DOUBLE_CENTER, STR_CHIP_BACK, ICON_PLAY, WHEEL_BUTTON_DOUBLE_CENTER},
 #else
     {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
-    {STR_BUTTON_PLAY_HOLD, STR_BUTTON_NO_ACTION, ICON_PLAY, -1},
+    {STR_BUTTON_PLAY_HOLD, STR_BUTTON_TRACK_ACTIONS, ICON_PLAY, -1},
     {STR_BUTTON_MENU_TAP, STR_QUICK_SETTINGS, ICON_KEY_MENU, -1},
     {STR_BUTTON_MENU_HOLD, STR_LYRICS, ICON_KEY_MENU, -1},
     {STR_BUTTON_HOLD_PLAY_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, -1},
@@ -105,10 +105,15 @@ static int long_current(const void *context)
     return buttons->config.settings->long_press_action;
 }
 
+static int active_long_action(const ButtonSettings *buttons)
+{
+    int action = long_current(buttons);
+    return action > 0 && action < BUTTON_LONG_ACTION_COUNT ? action : 0;
+}
+
 static const char *long_value(const void *context)
 {
-    int action = long_current(context);
-    return i18n_text(SHOWN_LONG_ACTIONS[action < 6 ? action : 0]);
+    return i18n_text(SHOWN_LONG_ACTIONS[active_long_action(context)]);
 }
 
 static ScreenAction long_open(void *context)
@@ -160,6 +165,14 @@ static const StringId *action_labels(int index)
 static const char *value(const void *context)
 {
     int index = row_of(context) - BUTTON_ROW_FIRST;
+#if !BOARD_INPUT_HAS_WHEEL
+    if (index == PLAYBACK_MENU_HOLD) {
+        int global = active_long_action(owner_of(context));
+        if (global != 0) {
+            return i18n_text(SHOWN_LONG_ACTIONS[global]);
+        }
+    }
+#endif
     int action = current(context);
     if (action == 0 || action >= action_count(index)) {
         return i18n_text(ROWS[index].action);
@@ -191,6 +204,11 @@ static ScreenAction open(void *context)
 {
     ButtonSettings *buttons = (ButtonSettings *)(uintptr_t)owner_of(context);
     int index = row_of(context) - BUTTON_ROW_FIRST;
+#if !BOARD_INPUT_HAS_WHEEL
+    if (index == PLAYBACK_MENU_HOLD && active_long_action(buttons) != 0) {
+        return long_open(buttons);
+    }
+#endif
     ChoiceConfig choice = {.title = i18n_text(ROWS[index].label),
                            .option_ids = action_labels(index),
                            .option_count = action_count(index),

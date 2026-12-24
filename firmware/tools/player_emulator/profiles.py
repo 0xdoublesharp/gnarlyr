@@ -31,6 +31,9 @@ class BoardProfile:
     dac_supply_pin: tuple[int, int] | None = None
     has_wheel: bool = False
     has_power_pair: bool = False
+    power_pair_pin_b: int = 0
+    has_usb_supply_control: bool = False
+    has_dac_charge: bool = False
     capacity_mib: int | None = None
     user_gap_mib: int = 0
     partition_sectors: int = 0
@@ -63,7 +66,8 @@ class BoardProfile:
         return None if sectors is None else sectors // SECTORS_PER_MIB
 
 
-ECHO = BoardProfile("echo", 80, has_power_pair=True)
+ECHO = BoardProfile("echo", 80, has_power_pair=True, has_usb_supply_control=True,
+                    has_dac_charge=True)
 MINI_512 = BoardProfile(
     "mini-512",
     68,
@@ -73,6 +77,9 @@ MINI_512 = BoardProfile(
     panel_bus="gpio8",
     storage=STORAGE_SD_NAND,
     balanced_active_low=True,
+    has_power_pair=True,
+    power_pair_pin_b=1,
+    has_dac_charge=True,
     capacity_mib=512,
 )
 MINI_8GB = BoardProfile(
@@ -100,6 +107,8 @@ FOSI_NEO = BoardProfile(
     dac_supply_pin=(2, 2),
     has_wheel=True,
     has_power_pair=True,
+    has_usb_supply_control=True,
+    has_dac_charge=True,
     capacity_mib=240,
     partition_sectors=64,
     cluster_sectors=1,

@@ -32,7 +32,7 @@ static void write_device(const HalBluetoothDevice *device, uint8_t *bytes)
 
 bool bluetooth_store_save(const BluetoothSaved *saved)
 {
-    static uint8_t record[RECORD_SIZE];
+    uint8_t record[RECORD_SIZE];
     for (size_t index = 0; index < RECORD_SIZE; index++) {
         record[index] = 0;
     }

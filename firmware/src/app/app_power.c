@@ -137,12 +137,12 @@ void app_follow_listeners(void)
 
 CORE_COLD void app_explain_lowered_volume(uint32_t now_ms)
 {
-    static char text[APP_TOAST_TEXT_CAPACITY];
     if (!app.volume_lowered || app.toast.visible || !app.display_on || app_fade_running()) {
         return;
     }
     app.volume_lowered = false;
     if (player_volume(&app.player, app.lowered_output) == app.lowered_volume) {
+        char text[APP_TOAST_TEXT_CAPACITY];
         StringBuilder builder = string_builder_make(text, sizeof text);
         i18n_format_counts(&builder, STR_VOLUME_LOWERED, app.lowered_volume, 0);
         toast_show(&app.toast, text, now_ms);

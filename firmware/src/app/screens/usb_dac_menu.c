@@ -62,12 +62,19 @@ static const uint16_t LIGHTS[USB_AUDIO_BRIGHTNESS_COUNT] = {
 static const uint8_t LIGHT_LEVELS[USB_AUDIO_BRIGHTNESS_COUNT] = {0, 3, 6,
                                                                  HAL_DISPLAY_BRIGHTNESS_MAX};
 #if BOARD_POWER_HAS_DAC_CHARGE
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
 static const uint16_t CHARGES[USB_AUDIO_CHARGE_COUNT] = {
     STR_USB_DAC_LIKE_PLAYER, STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_80,
     STR_USB_DAC_CHARGE_HOLD, STR_USB_DAC_CHARGE_OFF};
+#else
+static const uint16_t CHARGES[] = {STR_USB_DAC_CHARGE_FULL, STR_USB_DAC_CHARGE_OFF};
+static const uint8_t CHARGE_CHOICES[] = {USB_AUDIO_CHARGE_FULL, USB_AUDIO_CHARGE_OFF};
 #endif
+#endif
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
 static const uint8_t CARES[USB_AUDIO_CHARGE_COUNT] = {PLUG_CARE_FULL, PLUG_CARE_FULL, PLUG_CARE_80,
                                                       PLUG_CARE_USB, HAL_POWER_CARE_OFF};
+#endif
 
 static OptionList options_of(int row)
 {
@@ -78,7 +85,7 @@ static OptionList options_of(int row)
         return (OptionList){LIGHTS, USB_AUDIO_BRIGHTNESS_COUNT};
 #if BOARD_POWER_HAS_DAC_CHARGE
     case USB_DAC_ROW_CHARGING:
-        return (OptionList){CHARGES, USB_AUDIO_CHARGE_COUNT};
+        return (OptionList){CHARGES, (uint8_t)(sizeof CHARGES / sizeof CHARGES[0])};
 #endif
     default:
         break;
@@ -96,6 +103,11 @@ static uint8_t *field_of(UsbAudioChoices *choices, int row)
 static int chosen_of(const UsbDacMenu *menu, int row)
 {
     UsbAudioChoices choices = menu->settings.usb_audio;
+#if BOARD_POWER_HAS_DAC_CHARGE && !BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+    if (row == USB_DAC_ROW_CHARGING) {
+        return choices.charging == USB_AUDIO_CHARGE_OFF ? 1 : 0;
+    }
+#endif
     return *field_of(&choices, row);
 }
 
@@ -123,7 +135,12 @@ uint8_t usb_dac_menu_light(UsbAudioChoices choices, uint8_t player_level)
 
 uint8_t usb_dac_menu_care(uint8_t charging, uint8_t player_care)
 {
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     return charging == USB_AUDIO_CHARGE_LIKE_PLAYER ? player_care : CARES[charging];
+#else
+    (void)player_care;
+    return charging == USB_AUDIO_CHARGE_OFF ? HAL_POWER_CARE_OFF : PLUG_CARE_FULL;
+#endif
 }
 
 static int option_count(const void *context)
@@ -296,9 +313,16 @@ static UsbDacAction list_key(UsbDacMenu *menu, Key key, uint32_t now_ms)
     case KEY_VOLUME_DOWN:
         list_view_move(&menu->view, key == KEY_VOLUME_UP ? 1 : -1, true, now_ms);
         return USB_DAC_ACTION_PREVIEW;
-    case KEY_PLAY:
-        *field_of(&menu->settings.usb_audio, menu->rows.selected) = (uint8_t)menu->view.selected;
+    case KEY_PLAY: {
+        uint8_t value = (uint8_t)menu->view.selected;
+#if BOARD_POWER_HAS_DAC_CHARGE && !BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+        if (menu->rows.selected == USB_DAC_ROW_CHARGING) {
+            value = CHARGE_CHOICES[menu->view.selected];
+        }
+#endif
+        *field_of(&menu->settings.usb_audio, menu->rows.selected) = value;
         return close_list(menu);
+    }
     case KEY_BACK:
     case KEY_MENU:
         return close_list(menu);

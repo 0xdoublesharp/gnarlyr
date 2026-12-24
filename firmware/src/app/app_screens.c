@@ -137,27 +137,32 @@ static ScreenAction open_smart_lists(void *context)
                                   : &screens->no_library.screen);
 }
 
-static Screen *browse_options(void *context, BrowseScreen *browse)
+static Screen *browse_library(void *context, BrowseScreen *browse, LibraryBrowseMode mode)
 {
     AppScreens *screens = context;
     const LibraryModuleEntry *entry = library_tools(screens);
-    return entry != NULL ? entry->browse(screens, browse, false) : NULL;
+    return entry != NULL ? entry->browse(screens, browse, mode) : NULL;
+}
+
+static Screen *browse_options(void *context, BrowseScreen *browse)
+{
+    return browse_library(context, browse, LIBRARY_BROWSE_OPTIONS);
 }
 
 static Screen *browse_play_group(void *context, BrowseScreen *browse)
 {
-    AppScreens *screens = context;
-    const LibraryModuleEntry *entry = library_tools(screens);
-    return entry != NULL ? entry->browse(screens, browse, true) : NULL;
+    return browse_library(context, browse, LIBRARY_BROWSE_HOLD);
 }
 
 ScreenAction app_screens_artist_keys(void *context, KeyEvent event, uint32_t now_ms)
 {
     CoverFlowScreen *strip = context;
-    if (event.key != KEY_PLAY || event.gesture != KEY_GESTURE_LONG_PRESS) {
+    if (event.key != KEY_PLAY || event.gesture != KEY_GESTURE_LONG_PRESS ||
+        event.chord != KEY_CHORD_NONE) {
         return strip->keys(context, event, now_ms);
     }
-    Screen *screen = browse_play_group(strip->config.browse->config.tools_context, strip->parent);
+    Screen *screen = browse_library(strip->config.browse->config.tools_context, strip->parent,
+                                    LIBRARY_BROWSE_STRIP);
     return screen != NULL ? screen_action_push(screen) : screen_action_none();
 }
 

@@ -421,12 +421,15 @@ static void a_zero_ordinal_after_a_complete_long_name_preserves_the_volume(void)
     fat_collect_long_name(&volume, &name, entry, 0);
     CHECK(name.valid);
     CHECK_EQUAL(0, name.expected);
-    CHECK_EQUAL('A', volume.long_name[0]);
+    CHECK_EQUAL('A', fat_long_name[0]);
+    uint16_t before_name[FAT_LONG_NAME_CAPACITY];
+    memcpy(before_name, fat_long_name, sizeof before_name);
     FatVolume before;
     memcpy(&before, &volume, sizeof before);
     entry[0] = 0x20;
     fat_collect_long_name(&volume, &name, entry, 1);
     CHECK(memcmp(&before, &volume, sizeof volume) == 0);
+    CHECK(memcmp(before_name, fat_long_name, sizeof fat_long_name) == 0);
     CHECK(!name.valid);
 }
 
@@ -1131,8 +1134,7 @@ static void an_incomplete_exfat_name_does_not_reuse_a_prior_name(void)
     root[160] = 0xC2;
     card->volume.cache_count = 0;
     CHECK(!fat_open_directory(&card->volume, "/.fseventsd", &cursor));
-    memcpy(card->volume.long_name,
-           (const uint16_t[]){'.', 'f', 's', 'e', 'v', 'e', 'n', 't', 's', 'd'},
+    memcpy(fat_long_name, (const uint16_t[]){'.', 'f', 's', 'e', 'v', 'e', 'n', 't', 's', 'd'},
            10 * sizeof(uint16_t));
     FatDirEntry found;
     CHECK(fat_open_directory(&card->volume, "/", &cursor));

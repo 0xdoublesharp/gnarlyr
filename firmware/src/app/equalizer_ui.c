@@ -27,13 +27,14 @@ static int active_slot(const EqualizerUi *ui)
 
 static void message(EqualizerUi *ui, bool saved, int slot)
 {
-    StringBuilder builder = string_builder_make(ui->message, sizeof ui->message);
+    char text[64];
+    StringBuilder builder = string_builder_make(text, sizeof text);
     if (saved) {
         i18n_format_counts(&builder, STR_EQ_SAVED, (uint32_t)slot + 1, 0);
     } else {
         string_builder_append(&builder, i18n_text(STR_EQ_SLOT_NOT_SAVED));
     }
-    toast_show(ui->toast, ui->message, hal_clock_milliseconds());
+    toast_show(ui->toast, text, hal_clock_milliseconds());
 }
 
 static bool save(EqualizerUi *ui, Settings *next)

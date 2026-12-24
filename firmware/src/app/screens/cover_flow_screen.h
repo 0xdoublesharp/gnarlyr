@@ -46,6 +46,7 @@ typedef struct CoverFlowScreen {
     int32_t position;
     bool positioned;
     bool hinted;
+    uint16_t target_album;
     uint8_t section;
     uint8_t first;
     uint8_t title_cut;

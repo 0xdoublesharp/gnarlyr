@@ -46,6 +46,7 @@ static void bind(AppScreens *screens)
     artist_albums.artist_keys = app_screens_artist_keys;
     cover_flow_screen_init(&views->artist_albums, artist_albums);
     cover_flow_screen_init(&views->cover_flow, cover_flow);
+    views->cover_flow.screen.handle_key = app_screens_artist_keys;
 }
 
 const PlayingModuleEntry PLAYING_MODULE_ENTRY = {

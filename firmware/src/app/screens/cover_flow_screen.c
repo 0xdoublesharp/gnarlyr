@@ -413,9 +413,15 @@ static int scroll_section(const void *context, int position)
     return list_section_of_key(initial);
 }
 
+static void set_target(CoverFlowScreen *flow, int target)
+{
+    flow->target = target;
+    flow->target_album = flow->count > 0 ? album_of(flow, target) : LIBRARY_NONE;
+}
+
 static void take_scroll(CoverFlowScreen *flow, const ListView *scroll)
 {
-    flow->target = scroll->selected;
+    set_target(flow, scroll->selected);
     flow->fast = flow->now_ms - flow->moved_ms < FAST_MS;
     flow->moved_ms = flow->now_ms;
     flow->scroll_started_ms = scroll->scroll_started_ms;
@@ -465,7 +471,7 @@ static ScreenAction play_random(CoverFlowScreen *flow)
     if (!player_play_from(flow->config.player, start)) {
         return screen_action_none();
     }
-    flow->target = (int)pick + flow->first;
+    set_target(flow, (int)pick + flow->first);
     return screen_action_push(flow->config.browse->config.now_playing);
 }
 
@@ -487,18 +493,6 @@ static ScreenAction open_album(CoverFlowScreen *flow)
     return album != NULL ? screen_action_push(album) : screen_action_none();
 }
 
-static ScreenAction toggle_favorite(CoverFlowScreen *flow)
-{
-    uint16_t album = album_of(flow, flow->target);
-    if (flow->count == 0 || album == LIBRARY_NONE) {
-        return screen_action_none();
-    }
-    FavoriteResult result = favorites_store_toggle_album(flow->config.favorites, album);
-    toast_show(flow->config.toast, favorites_store_message(result), flow->now_ms);
-    refresh_text(flow, true);
-    return screen_action_none();
-}
-
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     CoverFlowScreen *flow = context;
@@ -510,9 +504,6 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     }
     if (navigation.intent == NAVIGATION_SELECT) {
         return open_album(flow);
-    }
-    if (navigation.intent == NAVIGATION_OPTIONS) {
-        return toggle_favorite(flow);
     }
     return navigation_exit_action(event);
 }
@@ -634,7 +625,7 @@ static void choose_start(CoverFlowScreen *flow, uint32_t now_ms)
         choose_all_albums(flow);
     }
     int playing = playing_position(flow);
-    flow->target = playing != NO_POSITION ? playing : min_of(flow->first, flow->count - 1);
+    set_target(flow, playing != NO_POSITION ? playing : min_of(flow->first, flow->count - 1));
     flow->positioned = true;
     flow->screen.fast_list = flow->count > 1;
     show_hint(flow, now_ms);
@@ -1135,8 +1126,10 @@ __attribute__((noinline)) Screen *cover_flow_screen_init(CoverFlowScreen *flow,
     flow->order = (CoverFlowOrder){0};
     flow->first = 0;
     flow->count = 0;
+    flow->parent = NULL;
     flow->keys = handle_key;
     flow->target = 0;
+    flow->target_album = LIBRARY_NONE;
     flow->position = 0;
     flow->positioned = false;
     flow->hinted = false;

@@ -132,7 +132,7 @@ static UsbPort *const port = &usb_session_screen.port;
 static UsbAudio audio;
 static UsbAudioSink sink;
 static UsbEqLink eq_link;
-static HalAudioEqualizer saved_curve;
+static HalAudioEqualizer *saved_curve;
 static const LedgerModuleEntry *live_module;
 static uint32_t live_bytes;
 
@@ -698,7 +698,7 @@ static void open_stream(bool dop)
     HalAudioEqualizer *curve = &AUDIO_PORT.engine->equalizer_curve;
     bool live = audio.live.reply.token != 0;
     if (!live) {
-        *curve = saved_curve;
+        *curve = *saved_curve;
     }
     const DacEqProgram *program = dop || live ? NULL : pcm_equalizer();
     uint32_t rate = audio.rate;
@@ -761,7 +761,7 @@ static void hear_curve(void)
     if (live) {
         live_module->live_curve(&audio.live, curve, serve_audio_usb);
     } else {
-        *curve = saved_curve;
+        *curve = *saved_curve;
     }
     if (!equalizing() && open_rate != 0 && !sink.dop) {
         if (live ? session.dac_filters : !session.dac_filters && pcm_equalizer() != NULL) {
@@ -942,9 +942,15 @@ static void use_charging(uint8_t choice)
 static bool battery_too_low(HalBattery battery)
 {
     uint8_t choice = settings.usb_audio.charging;
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
     if (!battery.known || choice == USB_AUDIO_CHARGE_FULL || choice == USB_AUDIO_CHARGE_80) {
         return false;
     }
+#else
+    if (!battery.known || choice != USB_AUDIO_CHARGE_OFF) {
+        return false;
+    }
+#endif
     bool rescuing = charging.battery_low && choice != USB_AUDIO_CHARGE_LIKE_PLAYER;
     return battery.millivolts <
            (rescuing ? BATTERY_CARE_USB_RESCUE_EXIT_MV : BATTERY_CARE_USB_RESCUE_MV);
@@ -1555,7 +1561,8 @@ static void start_session(void)
     scene->chrome = true;
     usb_dac_stage_start(scene, &sink, serve_look_usb);
     settings = app_dac_settings();
-    saved_curve = AUDIO_PORT.engine->equalizer_curve;
+    HalAudioEqualizer saved_curve_storage = AUDIO_PORT.engine->equalizer_curve;
+    saved_curve = &saved_curve_storage;
 #if BOARD_INPUT_HAS_WHEEL
     scene->double_back = settings.double_back;
 #endif
@@ -1657,7 +1664,8 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
 #endif
     font_pack_hold(FONT_PACK_HOLD_NONE);
     close_stream();
-    AUDIO_PORT.engine->equalizer_curve = saved_curve;
+    AUDIO_PORT.engine->equalizer_curve = *saved_curve;
+    saved_curve = NULL;
     board_audio_dsp_return(lent_from);
     eq_programs = NULL;
     session.menu_open = false;

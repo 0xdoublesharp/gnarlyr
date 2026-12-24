@@ -544,10 +544,12 @@ CORE_COLD static void start_app(bool power_on)
 #endif
     uint32_t now_ms = hal_clock_milliseconds();
     app_init_key_tracker();
+#ifdef ECHO_DEBUG_LOOP
     frame_stats_reset(&app.frame_stats);
     frame_stats_reset(&app.update_stats);
     frame_stats_reset(&app.draw_stats);
     frame_stats_reset(&app.send_stats);
+#endif
     app.pacer = (FramePacer){0};
     app.standby = (Standby){0};
     app.options = (AppOptions){.show_frame_time = false, .ignore_power_taps = false};
@@ -700,11 +702,11 @@ static void explain_missing_font(uint32_t now_ms)
 
 static void explain_refusals(uint32_t now_ms)
 {
-    static char text[APP_TOAST_TEXT_CAPACITY];
     uint32_t count = app.player.refusal_count;
     bool fresh = count > app.shown_refusals;
     app.shown_refusals = count;
     if (fresh) {
+        char text[APP_TOAST_TEXT_CAPACITY];
         player_refusal_text(app.player.refusal, text, sizeof text);
         toast_show(&app.toast, text, now_ms);
     }
@@ -1022,7 +1024,11 @@ CORE_SEAM void app_step(void)
     if (!app.power.standby_active && service_background_jobs()) {
         return;
     }
+#ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();
+#else
+    uint32_t started_us = 0;
+#endif
     uint32_t now_ms = hal_clock_milliseconds();
     app.now_ms = now_ms;
     hal_audio_service();

@@ -110,6 +110,7 @@ class PlayerImageTest(PlayerImageHarness):
             rig.press_many("next", music_menu.row("STR_PLAYLISTS"))
             rig.press("play")
             rig.press("play", hold=900)
+            rig.press("play")
         else:
             rig.press_many("next", music_menu.row("STR_SMART_LISTS"))
             rig.press("play")
@@ -283,7 +284,7 @@ class PlayerImageTest(PlayerImageHarness):
         skips = self.machine.trace("player_skip")
         self.rig.press("play", hold=900)
         self.assertNotEqual(self.title(), "Now Playing")
-        self.rig.press("next")
+        self.rig.press_many("next", 3)
         self.rig.press("play")
         self.assertEqual(len(skips), 1)
         self.assertEqual(self.title(), "Now Playing")

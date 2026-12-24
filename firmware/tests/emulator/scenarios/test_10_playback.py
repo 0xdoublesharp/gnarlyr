@@ -373,7 +373,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.run_for(1000)
         self.assertFalse(dsp.loaded(machine))
         self.assertIn("Couldn't read track", toasts)
-        self.assertNotIn("Only AAC-LC and ALAC M4A play", toasts)
+        self.assertNotIn("Only AAC and ALAC M4A play", toasts)
         self.assertEqual([], rig.audio.audible)
         self.assert_healthy(rig.session)
 

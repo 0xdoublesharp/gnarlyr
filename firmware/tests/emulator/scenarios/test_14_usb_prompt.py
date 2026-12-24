@@ -276,10 +276,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def choose_dac_charging(self, machine, choice):
+        steps = choice if self.board.has_usb_supply_control else (1 if choice == DAC_CHARGE_OFF else 0)
         self.open_dac_settings(machine)
         self.dac_menu_step(machine, DAC_MENU_CHARGING_ROW)
         self.dac_menu_choose(machine)
-        self.dac_menu_step(machine, choice)
+        self.dac_menu_step(machine, steps)
         self.dac_menu_choose(machine)
 
     def test_dac_charging_off_keeps_streaming_and_low_battery_restores_charging(self):

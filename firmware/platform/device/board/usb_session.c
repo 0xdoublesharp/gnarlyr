@@ -275,12 +275,12 @@ static UsbErrors current_errors(void)
     return (UsbErrors){.reads = msc.stats.read_failures, .writes = msc.stats.write_failures};
 }
 
-static HalUsbSetupTrace fallback_setups;
+static HalUsbSetupTrace *fallback_setups;
 
 static void change_speed(bool high)
 {
-    if (!high) {
-        fallback_setups = port->setups;
+    if (!high && fallback_setups != NULL) {
+        *fallback_setups = port->setups;
     }
     shared->high_speed_failed = !high;
     port->link.high_speed_allowed = high;
@@ -1035,7 +1035,7 @@ static void remember_session(UsbSessionEnd end)
         .write_failures = stats->write_failures,
         .speed_fallback = (uint8_t)fallback.cause,
         .fallback_commands = fallback.commands < UINT8_MAX ? (uint8_t)fallback.commands : UINT8_MAX,
-        .fallback_setups = fallback_setups,
+        .fallback_setups = *fallback_setups,
         .writes = write_split(stats),
         .stall = stalls,
         .dac = dac};
@@ -1046,7 +1046,8 @@ static UsbSessionEnd run(uint32_t previous)
     app_show_usb_status(
         (AppUsbStatus){.view = APP_USB_CONNECTING, .detail = i18n_text(STR_PLUG_COMPUTER_LINE)});
     fallback = (UsbFallback){.watching = false};
-    fallback_setups = (HalUsbSetupTrace){0};
+    HalUsbSetupTrace fallback_storage = {0};
+    fallback_setups = &fallback_storage;
     forced = (UsbForced){0};
     stall = (UsbStall){0};
     stalls = (HalUsbStall){0};

@@ -32,7 +32,7 @@ bool exfat_read_names(FatVolume *volume, FatFile *directory, uint32_t first, con
             return false;
         }
         for (uint32_t unit = 0; unit < NAME_UNITS_PER_ENTRY && stored < set->name_length; unit++) {
-            volume->long_name[stored++] = (uint16_t)bytes_le16(entry + 2 + 2 * unit);
+            fat_long_name[stored++] = (uint16_t)bytes_le16(entry + 2 + 2 * unit);
         }
     }
     return stored != 0 && stored == set->name_length;
@@ -95,7 +95,7 @@ CORE_COLD bool exfat_find_entry(FatVolume *volume, FatFile *directory, const cha
             continue;
         }
         if (exfat_read_names(volume, directory, index + 1, &set) &&
-            fat_name_matches(volume->long_name, set.name_length, name, length)) {
+            fat_name_matches(fat_long_name, set.name_length, name, length)) {
             note_location(where, index, &set);
             return exfat_file_from_set(&set, found);
         }

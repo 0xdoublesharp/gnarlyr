@@ -14,6 +14,7 @@ static const uint8_t LONG_NAME_OFFSETS[CHARACTERS_PER_ENTRY] = {1,  3,  5,  7,  
 void fat_collect_long_name(FatVolume *volume, LongName *name, const uint8_t *entry,
                            uint32_t position)
 {
+    (void)volume;
     uint8_t ordinal = entry[0] & LONG_NAME_ORDINAL_MASK;
     if ((entry[0] & LONG_NAME_LAST) != 0) {
         *name = (LongName){true, entry[LONG_NAME_CHECKSUM], ordinal, ordinal, position};
@@ -23,7 +24,7 @@ void fat_collect_long_name(FatVolume *volume, LongName *name, const uint8_t *ent
         name->valid = false;
         return;
     }
-    uint16_t *characters = volume->long_name + (ordinal - 1) * CHARACTERS_PER_ENTRY;
+    uint16_t *characters = fat_long_name + (ordinal - 1) * CHARACTERS_PER_ENTRY;
     for (int index = 0; index < CHARACTERS_PER_ENTRY; index++) {
         characters[index] = fat_le16(entry + LONG_NAME_OFFSETS[index]);
     }
@@ -44,11 +45,10 @@ bool fat_long_name_applies(const LongName *name, const uint8_t *entry)
     return name->valid && name->expected == 0 && name->checksum == fat_short_name_checksum(entry);
 }
 
-static bool matches_long_name(const FatVolume *volume, const LongName *long_name, const char *name,
-                              size_t length)
+static bool matches_long_name(const LongName *long_name, const char *name, size_t length)
 {
     size_t limit = (size_t)long_name->entries * CHARACTERS_PER_ENTRY;
-    return fat_name_matches(volume->long_name, limit, name, length);
+    return fat_name_matches(fat_long_name, limit, name, length);
 }
 
 size_t fat_trimmed_length(const uint8_t *text, size_t length)
@@ -103,11 +103,11 @@ FatFile fat_entry_file(const FatVolume *volume, const uint8_t *entry)
                      .directory = directory};
 }
 
-static bool entry_matches(FatVolume *volume, const LongName *long_name, const uint8_t *entry,
-                          const char *name, size_t length)
+static bool entry_matches(const LongName *long_name, const uint8_t *entry, const char *name,
+                          size_t length)
 {
     if (fat_long_name_applies(long_name, entry)) {
-        return matches_long_name(volume, long_name, name, length);
+        return matches_long_name(long_name, name, length);
     }
     return matches_short_name(entry, name, length);
 }
@@ -143,7 +143,7 @@ static CORE_COLD bool find_fat_entry(FatVolume *volume, FatFile *directory, cons
         } else if (entry[ATTRIBUTES] == ATTRIBUTE_LONG_NAME) {
             fat_collect_long_name(volume, &long_name, entry, index);
         } else if ((entry[ATTRIBUTES] & ATTRIBUTE_VOLUME_ID) == 0 &&
-                   entry_matches(volume, &long_name, entry, name, length)) {
+                   entry_matches(&long_name, entry, name, length)) {
             *found = fat_entry_file(volume, entry);
             note_location(volume, where, &long_name, entry, index);
             return true;

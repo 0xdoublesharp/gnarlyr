@@ -52,18 +52,18 @@ Settings is organized into nine groups:
 
 - **Combined storage:** Format microSD cards as FAT32 or exFAT in any folder layout. With a readable card inserted, Gnarlyr merges the card and internal storage into one library (up to 65,535 tracks). Internal music appears under **Internal storage** at the top of **Music → Folders**. If the same relative path exists on both drives (case-insensitive), the card copy wins. Without a card, Gnarlyr switches to an internal-only library with its own queue, bookmarks, and history; settings always live on internal storage. Check **Settings → About → Music** to see whether `Card + internal` or `Internal` is active.
 - **Genres:** **Music → Genres** opens albums by default. Switch **Settings → Library → Genre view** to **Artists** to browse genre → artist → album → song.
-- **Folders:** Shows directories first, then files by full filename. Hold **▶** on any folder to play everything inside it (including subfolders), respecting your shuffle setting.
+- **Folders:** Shows directories first, then files by full filename. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
 - **Now Playing** and **Home** show the current song’s embedded cover, so you can keep singles together. For a song without artwork, Gnarlyr looks for a cover on the same disc, then on the album. Set the disc number tag on multidisc releases. **Cover Flow** keeps one picture per album. After changing artwork, choose **Settings → Library → Build album covers**.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
-- **Scheduled playlists** use the clock to join a song partway through. Name a playlist `Jazz.radio.m3u` or `Jazz.radio.m3u8`, then hold **Play** (**Center** on Neo) on its name in **Music → Playlists**. The schedule repeats in file order. Tune in again to catch up, or open the list normally to pick a track. Playback follows your repeat setting at the end. With an unset clock, missing durations or more than 128 tracks, holding Play starts ordinary group playback.
+- **Scheduled playlists** use the clock to join a song partway through. Name a playlist `Jazz.radio.m3u` or `Jazz.radio.m3u8`, then hold **Play** (**Center** on DAP Neo) on its name in **Music → Playlists** and choose **Play**. The schedule repeats in file order. Tune in again to catch up, or open the list normally to pick a track. Playback follows your repeat setting at the end. With an unset clock, missing durations or more than 128 tracks, **Play** starts ordinary group playback.
 - **Favorite Tracks:** Hold **▶** on any song and choose **Add to favorites** to append it to `Favorite Tracks.m3u` at the root of that song's drive. With a card inserted, card and internal favorites merge into one **Favorite Tracks** playlist (updated immediately without rescanning). To remove a song, open Track actions from **Favorite Tracks** or **Now Playing** and choose **Remove from favorites**. Playback continues. Edit older or imported playlists on your computer. CUE tracks record a `#GNARLYR-START:` millisecond marker above the album path.
 - **System folders:** Keep the hidden `.gnarlyr` folders on internal storage and your card; they hold settings, queues, bookmarks, and Mixtapes. Refresh changed tags with **Settings → Library → Rescan library**.
 
 ## File formats
 
 - **FLAC, MP3, WAV, AIFF:** Mono or stereo up to 192 kHz (16/24-bit WAV and uncompressed AIFF/AIFF-C `NONE` or `sowt`; FLAC blocks up to 16,384 samples). Speech rates (8, 11.025, 12, 16, 22.05, and 24 kHz) resample cleanly to 32, 44.1, or 48 kHz without changing speed or pitch; 32 kHz plays natively.
-- **AAC & ALAC (`.m4a`, `.m4b`):** AAC-LC and Apple Lossless. Explicitly signaled HE-AACv1 plays its AAC-LC core; HE-AACv2 and xHE-AAC are unsupported.
+- **AAC & ALAC (`.m4a`, `.m4b`):** AAC-LC, HE-AAC v1/v2 (SBR and Parametric Stereo), and Apple Lossless. xHE-AAC is unsupported.
 - **Ogg Vorbis & Opus:** `.ogg` (mono/stereo, 8–192 kHz; first stream in chained files) and `.opus` (mono/stereo, channel mapping family 0).
 - **DSD (`.dsf`, `.dff`):** Mono or stereo DSD64 and DSD128, and mono DSD256 (uncompressed; stereo DSD256, multichannel, and DST are refused). On ECHO and DAP Neo, local DSD64 uses wired DoP64 at 176.4 kHz when digital gain, ReplayGain, trim, and balance are neutral, speed is Normal, and DSP/fades are off; otherwise DSD converts to 88.2 kHz PCM. Reads ID3 tags, embedded art, and DFF `DIIN` metadata.
 - **Monkey's Audio (`.ape`):** 16/24-bit mono or stereo. Fast up to 192 kHz; Normal up to 192 kHz mono / 96 kHz stereo; High up to 96 kHz mono / 48 kHz stereo. Extra High and Insane are refused. Reads APEv2 tags and art.
@@ -214,10 +214,10 @@ Run your player as a USB sound card for a computer or phone (phones require a da
   - **Look:** One of the five looks above.
   - **Brightness:** `Like the player`, `Low`, `Medium` or `High`, for USB audio only. The screen changes as you move. With `Like the player`, **Quiet** uses the lowest brightness.
   - **Screen off:** `Never`, or `Auto` for the player's screen timeout.
-  - **Charging (ECHO and DAP Neo):** see below.
+  - **Charging (ECHO, DAP Neo, and ECHO MINI 512 MB):** see below.
   - **Gain**, **Output** and **Headphones** share state with Settings. **Volume** is a row on ECHO and ECHO MINI; on the DAP Neo the side keys change it.
   - **Connect to computer** and **Charge & play** switch modes.
-- **Charging during USB audio (ECHO and DAP Neo):** This choice is saved, applies only while USB audio is open and never changes **Battery care**. Leaving USB audio or unplugging returns the player to its own setting.
+- **Charging during USB audio (ECHO, DAP Neo, and ECHO MINI 512 MB):** This choice is saved, applies only while USB audio is open and never changes **Battery care**. Leaving USB audio or unplugging returns the player to its own setting. ECHO and DAP Neo offer all five choices below; the 512 MB ECHO MINI offers **Charge fully** and **Don't charge**.
 
   | Choice | What it does |
   |---|---|
@@ -227,7 +227,7 @@ Run your player as a USB sound card for a computer or phone (phones require a da
   | **Hold this level** | Works like [Run from USB power](#run-from-usb-power): keeps the battery near the level it has when you choose it or start USB audio |
   | **Don't charge** | Keeps charging off, so the player's battery runs down |
 
-  With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows a plug or **USB** in place of the battery level. Both ECHO MINI boards always charge.
+  With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows a plug or **USB** in place of the battery level. The 8 GB ECHO MINI always charges.
 - **EQ in USB audio:** Your equalizer also shapes PCM sound from the computer, on every player and at every rate up to 192 kHz, with up to 10 filters and the same headroom protection as local playback. At 176.4 kHz a 10-filter curve can include up to 7 shelves, and at 192 kHz up to 4; when a curve has more, its last filters are left out at that rate. On ECHO and DAP Neo, curves with up to 3 filters run in the DAC up to 176.4 kHz, which uses less battery. DoP64 always plays untouched.
 - **Live EQ from your computer:** Open **Sound** in Gnarlyr Companion while the player is in USB audio and edit the 10-band or parametric EQ. You hear each change as you make it, and the player shows `Live from PC`. The player goes back to its own equalizer when you stop, close Companion or unplug. Choose **Save to player** in Companion to keep the curve.
 
@@ -258,7 +258,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | Button | In lists | On Now Playing |
 |---|---|---|
 | **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Volume; hold to repeat |
-| **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album for Favorites, folder to play recursively, or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
+| **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album/folder/genre/playlist for a short actions menu (**Play**, **Add/Remove favorites** for albums, **View options** on Browse lists), or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
 | **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
@@ -266,7 +266,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 - **Screen-off controls:** Play/pause, volume, skip (**▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
 - **Inline 3.5 mm headset remotes (ECHO & DAP Neo):** Center button plays/pauses (2× next, 3× previous); **+ / −** adjust volume (hold to skip tracks, or repeat volume via **Settings → Buttons → Headset Vol hold**).
 - **Power-saving pause:** After 30 seconds paused, analog audio powers down to save battery and fades back in when you resume (Bluetooth stays connected).
-- **Cover Flow & Artist covers:** Opening a multi-album artist shows covers oldest first (single-album artists open directly). The first tile in **Cover Flow** is **Random album**; hold **Vol±** to jump by artist initial, press **▶** to open, or hold **▶** to favorite.
+- **Cover Flow & Artist covers:** Opening a multi-album artist shows covers oldest first (single-album artists open directly). The first tile in **Cover Flow** is **Random album**; hold **Vol±** to jump by artist initial, press **▶** to open, or hold **▶** (**Center** on DAP Neo) for album actions (**Play**, **Add to favorites** / **Remove from favorites**).
 
 ### DAP Neo wheel controls
 
@@ -275,12 +275,12 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Rotate wheel** | Scroll lists, or change the page in USB storage and USB DAC (two clicks) |
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
-| **Tap / hold Center** | Tap to select or play/pause; hold for context actions or USB DAC settings |
+| **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
 | **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat |
 | **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
-| **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is the first row, then **Next track** and **Previous track** |
+| **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is first, alongside **Quick Settings**, **Lyrics**, **Next track**, and **Previous track** for chord-free playback access |
 | **Hold Vol− + CW** | **Menu** (Quick Settings, jump to Now Playing, or USB chooser on charge screen) |
 | **Hold Vol− + CCW** | **Back** shortcut |
 | **Hold Power + 2 detents** | Return from USB DAC to the USB mode chooser while the screen is lit |
@@ -294,11 +294,11 @@ A side key or **Center** lights a dark screen and still does its job; turn that 
 
 ## Quick Settings
 
-Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (when on), **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Now Playing** style.
+Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Settings**) for **Quick Settings**: **Up Next**, **Bluetooth** (when on), **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Player style**.
 
 - **Toggle rows** (Shuffle, Repeat, A–B repeat, Bluetooth) act immediately on **▶**.
 - **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert. In **Equalizer**, hold **▶** (**Center** on DAP Neo) to [compare two curves](#compare-two-curves).
-- **Navigation options:** Set **Settings → Display & text → Start screen** and **Hold Back → Start screen** to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
+- **Navigation options:** Set **Settings → Display & text → Start screen** (and on ECHO and ECHO MINI, **Hold Back → Start screen**) to jump straight to your favorite view (such as Cover Flow) on a long Back press. **Transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
 
 ## Long lists and whole artists
 
@@ -308,7 +308,7 @@ Tap **Menu** on Now Playing for **Quick Settings**: **Up Next**, **Bluetooth** (
 
 ## Now Playing style
 
-Pick a style in **Settings → Display & text → Player style** or **Quick Settings → Now Playing**. A new ECHO or ECHO MINI starts with **Cassette**, and a new DAP Neo starts with **Cover (Full)**. A player that already has saved settings keeps its style.
+Pick a style in **Settings → Display & text → Player style** or **Quick Settings → Player style**. A new ECHO or ECHO MINI starts with **Cassette**, and a new DAP Neo starts with **Cover (Full)**. A player that already has saved settings keeps its style.
 
 - **Cover & Cover (Full):** Displays album art (bicubic-scaled edge-to-edge in Cover Full — native `222 × 222` on ECHO and full `170 × 170` in both landscape and portrait on ECHO MINI) and extracts two high-contrast accent colors from the artwork, falling back to theme colors when art is missing or monochrome. The Sleeve theme colors the whole text area instead (see [Themes](#themes)).
 - **Cassette:** On ECHO and ECHO MINI the screen becomes a tape: a paper label with the title and artist, two wound reels turning behind a window, and the time below. The tape follows your music: Type I for lossy files such as MP3, Type II for lossless up to 16-bit/48 kHz, and Type IV for higher resolutions and DSD. The label shows side **A** in the first half of an album and side **B** in the second. The album cover sits in the corner of the label, and in the Sleeve theme the label, stripes and progress take the cover's colors. A theme pack gives them its own colors, or brings its own cassette. The reels stop when you pause. DAP Neo shows an open reel-to-reel deck. When you play an album in order, the tape winds from the left reel to the right over the whole album. With shuffle, playlists, folders and other queues, or when a track length is unknown, it winds over each song.
@@ -548,7 +548,7 @@ Place audiobooks in `/Audiobooks` (or `/Audiobook`, plus any `.m4b` anywhere) an
 - **Navigation:** Hold **▶** + tap **Vol+ / Vol−** on Now Playing to jump **+30 s / −15 s**. Hold **▶** on a book to pick chapters.
 - **Skip silence (`Settings → Playback → Skip silence`):** Shortens spoken-word pauses longer than 0.25 s down to 0.25 s with a smooth fade (music unaffected; timestamps stay in recording time).
 - **Speech boost (`Settings → Playback → Speech boost`):** Lifts quiet voices up to +12 dB and tames peaks without raising background noise (music unaffected).
-- **Libation / Audible tip:** Leave "Request xHE-AAC Codec" off in Libation so downloads use supported AAC-LC `.m4b`. See [known-issues.md](known-issues.md#audiobook-chapters-m4b) for fragmented container limits.
+- **Libation / Audible tip:** Leave "Request xHE-AAC Codec" off in Libation so downloads use supported AAC `.m4b`. See [known-issues.md](known-issues.md#audiobook-chapters-m4b) for fragmented container limits.
 
 ## Updating Gnarlyr
 
@@ -593,7 +593,7 @@ On ECHO and DAP Neo, tap 3.5 mm inline **Vol+ / Vol−** for single volume steps
 
 ## Waiting
 
-During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cassette** while saving (Mixtapes, exports, tags), a **disc** while scanning or indexing music, a **solid** while loading tags, and a rotating 3D **icosahedron** on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving this version as the backup`) screens. Progress fills the reels, rim, or edges and stops immediately when done or when the screen sleeps.
+During longer tasks, Gnarlyr animates a lightweight wireframe indicator: a **cassette** while saving (Mixtapes, exports, tags), a **disc** while scanning or indexing music, a **solid** while loading tags, and a rotating 3D **icosahedron** on firmware update (`Checking`, `Installing update`, `Update installed`) and trial backup (`Saving backup`) screens. Progress fills the reels, rim, or edges and stops immediately when done or when the screen sleeps.
 
 ## Customizing Home
 
@@ -649,7 +649,7 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
 - **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
-- **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics** or hold **Menu** on Now Playing; scroll lines with **Vol±**.
+- **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics**, hold **Menu** on Now Playing, or hold **Center** on Now Playing on DAP Neo; scroll lines with **Vol±**.
 
 ## Sleep timer
 

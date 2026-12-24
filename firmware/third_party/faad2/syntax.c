@@ -39,6 +39,7 @@
 #include <stdio.h>
 
 #include "syntax.h"
+#include "faad_scratch.h"
 #include "specrec.h"
 #include "huffman.h"
 #include "bits.h"
@@ -647,13 +648,26 @@ void raw_data_block(NeAACDecStruct *hDecoder, NeAACDecFrameInfo *hInfo,
     return;
 }
 
-/* Podium: the element scratch lives in static storage (one decoder instance, no reentrancy)
-   so that the 24 KB it needs does not sit on the 32 KB core 1 stack. */
-static struct {
-    element item;
-    ALIGN int16_t data1[1024];
-    ALIGN int16_t data2[1024];
-} element_scratch;
+/* Podium/Gnarlyr: the element/SBR/PCM scratch lives in static storage (one decoder instance,
+   no reentrancy) so that the 24 KB it needs does not sit on the 24 KB core 1 stack. */
+FaadScratch faad_scratch;
+#ifdef PS_DEC
+FaadPsScratch *faad_ps_scratch;
+#endif
+
+void faad_set_ps_scratch(void *buffer, size_t bytes)
+{
+#ifdef PS_DEC
+    faad_ps_scratch = (buffer != NULL && bytes >= sizeof(FaadPsScratch))
+        ? (FaadPsScratch *)buffer
+        : NULL;
+#else
+    (void)buffer;
+    (void)bytes;
+#endif
+}
+
+#define element_scratch (faad_scratch.elem)
 
 /* Table 4.4.4 and */
 /* Table 4.4.9 */

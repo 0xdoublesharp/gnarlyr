@@ -4,6 +4,7 @@
 
 #include "browse_screen.h"
 #include "discovery_draw.h"
+#include "discovery_playback.h"
 #include "discovery_preferences.h"
 
 #include "core/deadline.h"
@@ -222,7 +223,7 @@ static StringId mode_title(const DiscoveryScreen *screen)
     case DISCOVERY_TAG_FILTER:
         return STR_PERSONAL_TAGS;
     case DISCOVERY_ACTIONS:
-        return STR_TRACK_INFO;
+        return STR_BUTTON_TRACK_ACTIONS;
     case DISCOVERY_EDITOR:
         if (screen->edit_kind == EDIT_QUERY) {
             return STR_SEARCH;
@@ -348,7 +349,7 @@ static int row_count(const void *context)
     case DISCOVERY_TAG_DELETE:
         return 2;
     case DISCOVERY_GROUP_ACTIONS:
-        return 2;
+        return screen->group_action_count;
     case DISCOVERY_ACTIONS:
         return sizeof ACTIONS / sizeof *ACTIONS;
     default:
@@ -556,6 +557,27 @@ static void describe_tag(const DiscoveryScreen *screen, int index, char *label, 
     }
 }
 
+static StringId group_action_label(const DiscoveryScreen *screen, uint8_t action)
+{
+    switch ((DiscoveryGroupAction)action) {
+    case DISCOVERY_GROUP_PLAY_ALL:
+        return STR_PLAY_ALL_ALBUMS;
+    case DISCOVERY_GROUP_SHUFFLE_ALBUMS:
+        return STR_SHUFFLE_ALL_ALBUMS;
+    case DISCOVERY_GROUP_PLAY_LIST:
+    case DISCOVERY_GROUP_PLAY_SCAN:
+        return STR_PLAY;
+    case DISCOVERY_GROUP_FAVORITE:
+        return screen->config.favorites != NULL &&
+                       favorites_store_contains_album(screen->config.favorites, screen->group_album)
+                   ? STR_REMOVE_FROM_FAVORITE_PLAYLIST
+                   : STR_ADD_TO_FAVORITE_PLAYLIST;
+    case DISCOVERY_GROUP_OPTIONS:
+        return STR_VIEW_OPTIONS;
+    }
+    return STR_PLAY;
+}
+
 static void describe_row(DiscoveryScreen *screen, int index, char *label, char *detail)
 {
     switch (screen->mode) {
@@ -583,7 +605,7 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
         break;
     case DISCOVERY_GROUP_ACTIONS:
         copy_text(label, ROW_BYTES,
-                  i18n_text(index == 0 ? STR_PLAY_ALL_ALBUMS : STR_SHUFFLE_ALL_ALBUMS));
+                  i18n_text(group_action_label(screen, screen->group_actions[index])));
         break;
     case DISCOVERY_ACTIONS:
         copy_text(label, ROW_BYTES, i18n_text(ACTIONS[index]));
@@ -660,7 +682,11 @@ static bool row_opens(const void *context, int index)
 {
     const DiscoveryScreen *screen = context;
     return screen->mode == DISCOVERY_OPTIONS || screen->mode == DISCOVERY_FILTERS ||
-           screen->mode == DISCOVERY_ACTIONS || (screen->mode == DISCOVERY_INFO && index >= 9) ||
+           screen->mode == DISCOVERY_ACTIONS ||
+           (screen->mode == DISCOVERY_GROUP_ACTIONS && index >= 0 &&
+            index < screen->group_action_count &&
+            screen->group_actions[index] == DISCOVERY_GROUP_OPTIONS) ||
+           (screen->mode == DISCOVERY_INFO && index >= 9) ||
            (screen->mode == DISCOVERY_TAGS && (index == 0 || screen->info_track == LIBRARY_NONE));
 }
 
@@ -885,14 +911,92 @@ static void choose_tag(DiscoveryScreen *screen, int index)
     }
 }
 
-static void choose_row(DiscoveryScreen *screen, int index)
+static ScreenAction play_group_list(DiscoveryScreen *screen)
+{
+    Player *player = screen->config.player;
+    if (player == NULL) {
+        return screen_action_pop();
+    }
+    BrowseQuery source = screen->group_query;
+    if (source.kind == BROWSE_PLAYLIST_TRACKS && screen->config.scope_title != NULL &&
+        discovery_tune(player, source, screen->config.scope_title)) {
+        return screen->config.now_playing != NULL
+                   ? screen_action_replace(screen->config.now_playing)
+                   : screen_action_pop();
+    }
+    uint32_t count = browse_count(screen->config.library, source);
+    if (count == 0) {
+        if (screen->config.toast != NULL) {
+            toast_show(screen->config.toast,
+                       i18n_text(source.kind == BROWSE_FOLDER_TREE ? STR_NO_SONGS_IN_FOLDER
+                                                                   : STR_NOTHING_HERE),
+                       screen->now_ms);
+        }
+        return screen_action_pop();
+    }
+    bool shuffled = player_status(player).shuffle == SHUFFLE_SONGS;
+    uint32_t position = shuffled ? hal_clock_microseconds() % count : 0;
+    PlayerListStart start = {.source = source,
+                             .position = position,
+                             .seed = hal_clock_microseconds(),
+                             .in_order = false};
+    if (!player_play_from(player, start)) {
+        return screen_action_pop();
+    }
+    return screen->config.now_playing != NULL ? screen_action_replace(screen->config.now_playing)
+                                              : screen_action_pop();
+}
+
+static ScreenAction toggle_group_favorite(DiscoveryScreen *screen)
+{
+    if (screen->config.favorites != NULL && screen->group_album != LIBRARY_NONE) {
+        FavoriteResult result =
+            favorites_store_toggle_album(screen->config.favorites, screen->group_album);
+        if (screen->config.toast != NULL) {
+            toast_show(screen->config.toast, favorites_store_message(result), screen->now_ms);
+        }
+    }
+    return screen_action_pop();
+}
+
+static ScreenAction choose_group_action(DiscoveryScreen *screen, int index)
+{
+    if (index < 0 || index >= screen->group_action_count) {
+        return screen_action_none();
+    }
+    switch ((DiscoveryGroupAction)screen->group_actions[index]) {
+    case DISCOVERY_GROUP_PLAY_ALL:
+    case DISCOVERY_GROUP_SHUFFLE_ALBUMS:
+        screen->query.source = screen->group_query;
+        screen->shuffle_albums = screen->group_actions[index] == DISCOVERY_GROUP_SHUFFLE_ALBUMS;
+        screen->play_position = 0;
+        screen->request = DISCOVERY_REQUEST_ALBUMS;
+        return screen_action_none();
+    case DISCOVERY_GROUP_PLAY_LIST:
+        return play_group_list(screen);
+    case DISCOVERY_GROUP_PLAY_SCAN:
+        screen->query = library_view_defaults();
+        screen->required_tags = 0;
+        screen->group_play = true;
+        discovery_screen_open(screen, screen->group_query, false);
+        screen->auto_play = true;
+        return screen_action_none();
+    case DISCOVERY_GROUP_FAVORITE:
+        return toggle_group_favorite(screen);
+    case DISCOVERY_GROUP_OPTIONS:
+        if (screen->config.open_group_options != NULL) {
+            screen->config.open_group_options(screen);
+        }
+        return screen_action_none();
+    }
+    return screen_action_none();
+}
+
+static ScreenAction choose_row(DiscoveryScreen *screen, int index)
 {
     switch (screen->mode) {
     case DISCOVERY_GROUP_ACTIONS:
-        screen->shuffle_albums = index != 0;
-        screen->play_position = 0;
-        screen->request = DISCOVERY_REQUEST_ALBUMS;
-        break;
+        return choose_group_action(screen, index);
     case DISCOVERY_RESULTS:
         if (work.view.state == LIBRARY_VIEW_READY && work.view.count != 0 && !busy_view()) {
             remember_selection(screen);
@@ -955,6 +1059,7 @@ static void choose_row(DiscoveryScreen *screen, int index)
     default:
         break;
     }
+    return screen_action_none();
 }
 
 static void finish_editor(DiscoveryScreen *screen)
@@ -1100,7 +1205,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
             list_view_start_scroll(&screen->list, direction, !event.wheel, now_ms);
         }
     } else if (navigation.intent == NAVIGATION_SELECT && row_count(screen) != 0) {
-        choose_row(screen, screen->list.selected);
+        return choose_row(screen, screen->list.selected);
     } else if (navigation.intent == NAVIGATION_OPTIONS) {
         if (screen->mode == DISCOVERY_RESULTS && work.view.state == LIBRARY_VIEW_READY) {
             remember_selection(screen);
@@ -1419,8 +1524,10 @@ static void draw(void *context, Canvas *canvas)
 
 Screen *discovery_screen_init(DiscoveryScreen *screen, DiscoveryScreenConfig config)
 {
-    *screen = (DiscoveryScreen){
-        .config = config, .selected_track = LIBRARY_NONE, .info_track = LIBRARY_NONE};
+    *screen = (DiscoveryScreen){.config = config,
+                                .selected_track = LIBRARY_NONE,
+                                .info_track = LIBRARY_NONE,
+                                .group_album = LIBRARY_NONE};
     screen->query = library_view_defaults();
     if (work.owner == screen) {
         work.owner = NULL;
@@ -1488,12 +1595,35 @@ Screen *discovery_screen_open(DiscoveryScreen *screen, BrowseQuery source, bool 
     return &screen->screen;
 }
 
-Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source)
+Screen *discovery_screen_group_actions(DiscoveryScreen *screen, DiscoveryGroupMenu menu)
 {
     discovery_screen_cancel(screen);
-    open_scope(screen, source);
+    ensure_work(screen);
+    uint8_t count =
+        menu.count <= DISCOVERY_GROUP_ACTION_LIMIT ? menu.count : DISCOVERY_GROUP_ACTION_LIMIT;
+    screen->group_query = menu.query;
+    screen->group_album = menu.album;
+    screen->group_action_count = count;
+    for (uint8_t index = 0; index < count; index++) {
+        screen->group_actions[index] = menu.actions[index];
+    }
+    screen->info_external = false;
+    screen->options_external = false;
+    screen->auto_play = false;
+    screen->request = DISCOVERY_REQUEST_NONE;
+    screen->destination = NULL;
     show_mode(screen, DISCOVERY_GROUP_ACTIONS);
     return &screen->screen;
+}
+
+Screen *discovery_screen_albums(DiscoveryScreen *screen, BrowseQuery source)
+{
+    DiscoveryGroupMenu menu = {
+        .query = source,
+        .album = LIBRARY_NONE,
+        .actions = {DISCOVERY_GROUP_PLAY_ALL, DISCOVERY_GROUP_SHUFFLE_ALBUMS},
+        .count = 2};
+    return discovery_screen_group_actions(screen, menu);
 }
 
 Screen *discovery_screen_options(DiscoveryScreen *screen, BrowseQuery source)

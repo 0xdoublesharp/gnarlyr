@@ -238,7 +238,7 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
         STR_BUTTON_LOWER_VOLUME,
         BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_PREVIOUS : STR_BUTTON_KEEP_LOWERING,
         STR_BUTTON_PLAY_OR_PAUSE,
-        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_TRACK_ACTIONS : STR_BUTTON_NO_ACTION,
+        STR_BUTTON_TRACK_ACTIONS,
         STR_QUICK_SETTINGS,
         BOARD_INPUT_HAS_WHEEL ? STR_CHIP_BACK : STR_LYRICS};
     open_default_buttons(TEXT_SIZE_MEDIUM);
@@ -809,7 +809,9 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_REPLAY_GAIN_PREAMP,
                                     STR_REPLAY_GAIN_UNTAGGED,
                                     STR_START_SCREEN,
+#if !BOARD_INPUT_HAS_WHEEL
                                     STR_CHIP_HOLD_BACK,
+#endif
                                     STR_SCREEN_TRANSITION,
                                     STR_EVERSCROLL,
                                     STR_BUTTON_HINTS,
@@ -866,6 +868,9 @@ static void every_settings_row_is_in_exactly_one_group(void)
             opened.target == &grouped.group_menu.screen ? grouped.group_menu.config.item_count : 1;
     }
     CHECK_EQUAL((int)(sizeof rows / sizeof rows[0]), listed);
+#if BOARD_INPUT_HAS_WHEEL
+    CHECK_EQUAL(0, times_offered(i18n_text(STR_CHIP_HOLD_BACK)));
+#endif
 }
 
 static void dependent_settings_appear_only_when_their_feature_is_enabled(void)

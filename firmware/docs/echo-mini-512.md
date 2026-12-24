@@ -35,10 +35,10 @@ ECHO MINI (512 MB) uses the same five-key SARADC channel 1 resistor ladder (`cor
 
 ## Audio & power
 
-- **Dual DACs & outputs:** Dual Cirrus Logic **CS43131** chips (`BOARD_DAC_FAMILY = 2`, `BOARD_DAC_CHIPS = 2`) with 3.5 mm (`GPIO0.13` high = plugged) and 4.4 mm (`GPIO2.8` active-low = plugged, `BOARD_JACK_BALANCED_ACTIVE_LOW = 1`, `BOARD_JACK_HAS_PULLS = 0`) outputs. DAC mute is `GPIO2.0`, DAC reset is `GPIO2.1` (`BOARD_DAC_HAS_RESET_PIN = 1`), DAC enables are `GPIO2.14` and `GPIO2.2`, and amp enable is `GPIO1.4`. [FiiO specifications](https://www.fiio.com/echomini_parameters) · [EchoPod hardware notes](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md)
+- **Dual DACs & outputs:** Dual Cirrus Logic **CS43131** chips (`BOARD_DAC_FAMILY = 2`, `BOARD_DAC_CHIPS = 2`) with 3.5 mm (`GPIO0.13` high = plugged) and 4.4 mm (`GPIO2.8` active-low = plugged, `BOARD_JACK_BALANCED_ACTIVE_LOW = 1`, `BOARD_JACK_HAS_PULLS = 0`) outputs. DAC mute is `GPIO2.0`, DAC enables are `GPIO2.14` and `GPIO2.2`, and amp enable is `GPIO1.4` (`BOARD_DAC_HAS_RESET_PIN = 0`). [FiiO specifications](https://www.fiio.com/echomini_parameters) · [EchoPod hardware notes](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md)
 - **EQ & DSD path:** Software EQ handles local PCM (`BOARD_AUDIO_HAS_HW_EQ = 0`). USB DAC mode runs PCM only (no hardware EQ, no DoP64; `BOARD_AUDIO_HAS_DOP = 0`, `BOARD_AUDIO_HAS_WIDEBAND_192K = 0`), and local DSD converts to 88.2 kHz PCM.
 - **Bluetooth transmit:** Shares the UART1 SBC transmit path; Bluetooth ceiling follows the same step offsets below (0 dB on Low, −6 dB on High, ~1.0 Vrms full scale, `BOARD_AUDIO_BT_LOW_TOP = 0`).
-- **Charging & shutdown:** No USB supply-cut mode (`BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 0`, `BOARD_POWER_HAS_POWER_PAIR = 0`), so **Run from USB power** and **Battery care (80%)** are omitted. Shutdown (`BOARD_POWER_SD_NAND_SHUTDOWN = 1`) drives `GPIO0.14` and DAC reset (`GPIO2.1`) low and waits 5 ms before releasing power hold (`GPIO2.6`).
+- **Charging & shutdown:** `GPIO0.14` + `GPIO2.1` form the USB charging pair (`BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_POWER_PAIR_PIN_B = 1`, matching FiiO `MINIV500.IMG` V5.0.0 USB DAC charging control). USB DAC mode offers **Charge fully** and **Don't charge** (`BOARD_POWER_HAS_DAC_CHARGE = 1`, with low-battery rescue below 3.60 V), while player-mode **Run from USB power** and **Battery care (80%)** remain omitted (`BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 0`). Shutdown (`BOARD_POWER_SD_NAND_SHUTDOWN = 1`) drives `GPIO0.14` and `GPIO2.1` low and waits 5 ms before releasing power hold (`GPIO2.6`).
 
 ### Sound levels
 
@@ -82,6 +82,6 @@ python3 tools/firmware.py sizes --preset mini-512-release
 - **Memory ceilings:** Shares the RKnanoD Core 0 / High RAM / Core 1 memory map with ECHO (`hardware.md`).
 - **Key differences vs. Snowsky ECHO:**
   - Compact 320 × 170 GPIO 8-bit panel (10 kHz PWM) instead of 480 × 222 VOP panel (25 kHz PWM).
-  - Dual CS43131 DACs (software EQ only, no DoP64, no 192 kHz wideband filter, active-low 4.4 mm detect, mute on `GPIO2.0`, reset on `GPIO2.1`) instead of dual CS43198.
+  - Dual CS43131 DACs (software EQ only, no DoP64, no 192 kHz wideband filter, active-low 4.4 mm detect, mute on `GPIO2.0`) instead of dual CS43198.
   - 512 MB byte-addressed SD NAND with half-area Slot 2 and SD NAND shutdown sequencing instead of 4/8 GB eMMC.
-  - No 3.5 mm inline headset remote and no USB supply-cut charging modes.
+  - No 3.5 mm inline headset remote; battery-only USB DAC charging control on `GPIO0.14` + `GPIO2.1` without player-mode USB supply-cut options.

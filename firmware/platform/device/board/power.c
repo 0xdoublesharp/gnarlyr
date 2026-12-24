@@ -142,7 +142,7 @@ void hal_power_set_battery_care(uint8_t mode)
 
 void hal_power_use_battery_care(uint8_t mode)
 {
-    if (BOARD_POWER_HAS_USB_SUPPLY_CONTROL && mode != supply.care) {
+    if ((BOARD_POWER_HAS_USB_SUPPLY_CONTROL || BOARD_POWER_HAS_DAC_CHARGE) && mode != supply.care) {
         supply.care = mode;
         supply.care_supply = mode == HAL_POWER_CARE_OFF ? BATTERY_CARE_OFF : BATTERY_CARE_FULL;
         supply.care_known = false;
@@ -248,13 +248,19 @@ CORE_SEAM CORE_COLD void board_power_cut(void)
     board_backlight_off();
     board_bluetooth_off();
     if (BOARD_POWER_SD_NAND_SHUTDOWN) {
-        GpioPin serial_out = {0, 14};
-        PinRef reset_pin = board_dac_pin(DAC_PIN_RESET);
-        GpioPin dac_reset = {reset_pin.port, reset_pin.pin};
-        gpio_mux(serial_out, GPIO_FUNCTION_GPIO);
-        gpio_output(serial_out, false);
-        gpio_mux(dac_reset, GPIO_FUNCTION_GPIO);
-        gpio_output(dac_reset, false);
+        if (BOARD_POWER_HAS_POWER_PAIR) {
+            usb_supply_pins_set(0);
+        } else {
+            GpioPin serial_out = {0, 14};
+            PinRef reset_pin = board_dac_pin(DAC_PIN_RESET);
+            GpioPin dac_reset = {reset_pin.port, reset_pin.pin};
+            gpio_mux(serial_out, GPIO_FUNCTION_GPIO);
+            gpio_output(serial_out, false);
+            if (reset_pin.present) {
+                gpio_mux(dac_reset, GPIO_FUNCTION_GPIO);
+                gpio_output(dac_reset, false);
+            }
+        }
         board_delay_us(SD_NAND_RELEASE_SETTLE_US);
     }
     __asm__ volatile("cpsid i" ::: "memory");

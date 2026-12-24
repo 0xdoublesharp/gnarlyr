@@ -4,6 +4,7 @@
 #include "app_internal.h"
 #include "card_files.h"
 #include "check.h"
+#include "core/i18n.h"
 #include "cover_cache.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
@@ -789,6 +790,172 @@ static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(vo
     fake_hal_fail_music_writes(false);
 }
 
+static void open_settings_group(SettingsGroup group)
+{
+    hold(KEY_BACK, 1000);
+    move(-1);
+    tap(KEY_PLAY);
+    CHECK(strcmp(app_screen_title(), "Settings") == 0);
+    for (int index = 0; index < (int)group; index++) {
+        move(1);
+    }
+    tap(KEY_PLAY);
+}
+
+static void menu_hold_sleep_timer_preserves_brightness_preview_and_reentry(void)
+{
+    Settings settings = settings_defaults();
+    settings.long_press_action = 5;
+    start_with(settings);
+    open_settings_group(SETTINGS_GROUP_DISPLAY);
+    CHECK(strcmp(app_screen_title(), "Display & text") == 0);
+    tap(KEY_PLAY);
+    CHECK(strcmp(app_screen_title(), "Brightness") == 0);
+    SettingsScreens *screens = &app.screens.modules.settings.settings;
+    CHECK(app_top_screen() == &screens->choice.screen);
+    CHECK_EQUAL(STR_BRIGHTNESS, screens->choice_preview);
+
+    uint8_t saved = app.settings.settings.brightness;
+    int preview_dir = saved < SETTINGS_BRIGHTNESS_MAX ? 1 : -1;
+    move(preview_dir);
+    CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
+    CHECK_EQUAL(saved, app.settings.settings.brightness);
+
+    int depth = app_screen_depth();
+    hold(KEY_MENU, 1000);
+    CHECK(strcmp(app_screen_title(), "Sleep timer") == 0);
+    CHECK(app_top_screen() == &screens->sleep_choice.screen);
+    CHECK_EQUAL(depth + 1, app_screen_depth());
+    CHECK_EQUAL(saved, fake_hal_display_brightness());
+    CHECK_EQUAL(STR_BRIGHTNESS, screens->choice_preview);
+    CHECK(strcmp(screens->choice.screen.title, "Brightness") == 0);
+
+    move(1);
+    move(1);
+    CHECK_EQUAL(2, screens->sleep_choice.list.selected);
+    hold(KEY_MENU, 1000);
+    CHECK(app_top_screen() == &screens->sleep_choice.screen);
+    CHECK_EQUAL(depth + 1, app_screen_depth());
+    CHECK_EQUAL(2, screens->sleep_choice.list.selected);
+
+    tap(KEY_BACK);
+    CHECK(strcmp(app_screen_title(), "Brightness") == 0);
+    CHECK(app_top_screen() == &screens->choice.screen);
+    CHECK_EQUAL(depth, app_screen_depth());
+    CHECK_EQUAL(STR_BRIGHTNESS, screens->choice_preview);
+    move(preview_dir);
+    CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
+    tap(KEY_PLAY);
+    CHECK(strcmp(app_screen_title(), "Display & text") == 0);
+    CHECK_EQUAL((int)saved + preview_dir, app.settings.settings.brightness);
+    CHECK_EQUAL((int)saved + preview_dir, fake_hal_display_brightness());
+}
+
+static void menu_hold_sleep_timer_preserves_language_picker(void)
+{
+    Settings settings = settings_defaults();
+    settings.long_press_action = 5;
+    start_with(settings);
+    open_settings_group(SETTINGS_GROUP_LANGUAGE);
+    CHECK(strcmp(app_screen_title(), "Language") == 0);
+    SettingsScreens *screens = &app.screens.modules.settings.settings;
+    CHECK(app_top_screen() == &screens->language.screen);
+    const LanguageList *languages = screens->language.config.languages;
+    void (*language_draw)(void *, Canvas *) = screens->language.screen.draw;
+    void (*language_choose)(void *, int) = screens->language.config.choose;
+    CHECK(languages != NULL);
+
+    int depth = app_screen_depth();
+    hold(KEY_MENU, 1000);
+    CHECK(strcmp(app_screen_title(), "Sleep timer") == 0);
+    CHECK(app_top_screen() == &screens->sleep_choice.screen);
+    CHECK_EQUAL(depth + 1, app_screen_depth());
+    CHECK(screens->language.config.languages == languages);
+    CHECK(screens->language.screen.draw == language_draw);
+    CHECK(screens->language.config.choose == language_choose);
+    CHECK(strcmp(screens->language.screen.title, "Language") == 0);
+
+    tap(KEY_BACK);
+    CHECK(strcmp(app_screen_title(), "Language") == 0);
+    CHECK(app_top_screen() == &screens->language.screen);
+    CHECK_EQUAL(depth, app_screen_depth());
+    CHECK(screens->language.config.languages == languages);
+    CHECK(screens->language.screen.draw == language_draw);
+    CHECK_EQUAL(languages->count, screens->language.model.count(&screens->language));
+
+    hold(KEY_MENU, 1000);
+    CHECK(app_top_screen() == &screens->sleep_choice.screen);
+    move(1);
+    tap(KEY_PLAY);
+    CHECK(app.power.sleep_timer_active);
+    CHECK_EQUAL(1, app.power.sleep_option);
+    CHECK(strcmp(app_screen_title(), "Language") == 0);
+    CHECK(app_top_screen() == &screens->language.screen);
+    CHECK_EQUAL(depth, app_screen_depth());
+    tap(KEY_BACK);
+    CHECK(strcmp(app_screen_title(), "Settings") == 0);
+}
+
+#if !BOARD_INPUT_HAS_WHEEL
+static void menu_hold_everywhere_override_shows_on_the_menu_hold_row(void)
+{
+    Settings settings = settings_defaults();
+    settings.long_press_action = 5;
+    settings.button_actions[PLAYBACK_MENU_HOLD] = BUTTON_ACTION_AB_REPEAT;
+    start_with(settings);
+    open_settings_group(SETTINGS_GROUP_BUTTONS);
+    CHECK(strcmp(app_screen_title(), "Buttons") == 0);
+
+    ButtonSettings *buttons = &app.screens.modules.settings.settings.buttons;
+    const MenuItem *play_hold = &buttons->items[BUTTON_ROW_FIRST + PLAYBACK_PLAY_HOLD];
+    const MenuItem *menu_hold = &buttons->items[BUTTON_ROW_FIRST + PLAYBACK_MENU_HOLD];
+    const MenuItem *everywhere = &buttons->items[BUTTON_ROW_LONG];
+    CHECK(strcmp(play_hold->value(play_hold->context), i18n_text(STR_BUTTON_TRACK_ACTIONS)) == 0);
+    CHECK(strcmp(menu_hold->value(menu_hold->context), i18n_text(STR_SLEEP_TIMER)) == 0);
+    CHECK(strcmp(everywhere->value(everywhere->context), i18n_text(STR_SLEEP_TIMER)) == 0);
+
+    ScreenAction opened = menu_hold->select(menu_hold->context);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, opened.type);
+    CHECK(opened.target == &buttons->choice.screen);
+    CHECK(strcmp(buttons->choice.screen.title, i18n_text(STR_BUTTON_MENU_HOLD_EVERYWHERE)) == 0);
+    buttons->choice.config.choose(buttons->choice.config.context, 0);
+    CHECK_EQUAL(0, app.settings.settings.long_press_action);
+    CHECK(strcmp(everywhere->value(everywhere->context), i18n_text(STR_BUTTON_SCREEN_ACTION)) == 0);
+    CHECK(strcmp(menu_hold->value(menu_hold->context), "A-B repeat \xC2\xB7 Custom") == 0);
+
+    opened = menu_hold->select(menu_hold->context);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, opened.type);
+    CHECK(strcmp(buttons->choice.screen.title, i18n_text(STR_BUTTON_MENU_HOLD)) == 0);
+    buttons->choice.config.choose(buttons->choice.config.context, BUTTON_ACTION_DEFAULT);
+    CHECK(strcmp(menu_hold->value(menu_hold->context), i18n_text(STR_LYRICS)) == 0);
+}
+#endif
+
+static void hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_the_bit(void)
+{
+    Settings settings = settings_defaults();
+    settings.hold_back_opens_start = true;
+    start_with(settings);
+    CHECK(app.settings.settings.hold_back_opens_start);
+    open_settings_group(SETTINGS_GROUP_DISPLAY);
+    CHECK(strcmp(app_screen_title(), "Display & text") == 0);
+
+    const MenuScreen *menu = &app.screens.modules.settings.settings.group_menu;
+    bool found_hold_back = false;
+    bool found_transition = false;
+    for (int row = 0; row < menu->model.count(menu); row++) {
+        const char *label = menu->model.label(menu, row);
+        found_hold_back |= strcmp(label, i18n_text(STR_CHIP_HOLD_BACK)) == 0;
+        found_transition |= strcmp(label, i18n_text(STR_SCREEN_TRANSITION)) == 0;
+    }
+    CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, found_hold_back);
+    CHECK(found_transition);
+
+    SettingsStore loaded;
+    settings_store_load(&loaded);
+    CHECK(loaded.settings.hold_back_opens_start);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -821,6 +988,12 @@ int main(void)
         TEST_CASE(a_failed_cycle_keeps_the_previous_gain_and_volumes),
         TEST_CASE(dac_exit_restores_a_fractional_wired_level),
         TEST_CASE(a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so),
+        TEST_CASE(menu_hold_sleep_timer_preserves_brightness_preview_and_reentry),
+        TEST_CASE(menu_hold_sleep_timer_preserves_language_picker),
+#if !BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(menu_hold_everywhere_override_shows_on_the_menu_hold_row),
+#endif
+        TEST_CASE(hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_the_bit),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

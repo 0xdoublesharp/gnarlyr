@@ -271,7 +271,7 @@ static void refusals_explain_themselves(void)
     CHECK(path_is(text, "File type not supported"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_AAC_ONLY}, text,
                         sizeof text);
-    CHECK(path_is(text, "Only AAC-LC and ALAC M4A play"));
+    CHECK(path_is(text, "Only AAC and ALAC M4A play"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_APE}, text, sizeof text);
     CHECK(path_is(text, "APE rate or compression isn't supported"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_WMA}, text, sizeof text);

@@ -6,6 +6,7 @@
 #include "app_state.h"
 #include "card_files.h"
 #include "check.h"
+#include "core/hash.h"
 #include "core/i18n.h"
 #include "core/wheel_turn.h"
 #include "cover_cache.h"
@@ -723,16 +724,77 @@ static void song_actions_on_now_playing_skip_both_ways(void)
 {
     play_a_song();
     uint16_t first = app_player_status().track;
-    for (int row = 1; row <= 2; row++) {
+    for (int row = 3; row <= 4; row++) {
         hold(KEY_PLAY, 900);
         CHECK(!title_is("Now Playing"));
         wait_ms(3000);
-        turn(row);
+        for (int click = 0; click < row; click++) {
+            turn(1);
+        }
         tap(KEY_PLAY);
         CHECK(title_is("Now Playing"));
         CHECK(app_toast_text() != NULL);
-        CHECK_EQUAL(row == 1, app_player_status().track != first);
+        CHECK_EQUAL(row == 3, app_player_status().track != first);
         settle();
+    }
+}
+
+static void hold_center_on_now_playing_replaces_into_quick_settings_and_lyrics(void)
+{
+    play_a_song();
+    int depth = app_screen_depth();
+    static const char *const TARGETS[] = {"Quick Settings", "Lyrics"};
+    for (int target = 0; target < 2; target++) {
+        hold(KEY_PLAY, 900);
+        CHECK(!title_is("Now Playing"));
+        for (int step = 0; step <= target; step++) {
+            turn(1);
+        }
+        tap(KEY_PLAY);
+        settle();
+        CHECK(title_is(TARGETS[target]));
+        CHECK_EQUAL(depth + 1, app_screen_depth());
+        double_click();
+        CHECK(title_is("Now Playing"));
+        CHECK_EQUAL(depth, app_screen_depth());
+    }
+}
+
+static uint32_t cue_hash(void)
+{
+    const Theme *theme = app_theme();
+    Rect cue = now_playing_frame(theme, false).cue;
+    uint32_t hash = HASH_START;
+    for (int y = cue.y; y < cue.y + cue.height; y++) {
+        for (int x = cue.x; x < cue.x + cue.width; x++) {
+            uint16_t pixel = fake_hal_pixel(x, y);
+            hash = hash_update(hash, &pixel, sizeof pixel);
+        }
+    }
+    return hash;
+}
+
+static void remapping_side_right_hides_the_now_playing_quick_settings_cue(void)
+{
+    for (int remapped = 0; remapped < 2; remapped++) {
+        Settings settings = settings_defaults();
+        settings.appearance = APPEARANCE_GRAPHITE;
+        settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
+        if (remapped) {
+            settings.wheel_buttons[WHEEL_BUTTON_SIDE_RIGHT] = BUTTON_ACTION_NONE;
+        }
+        start_with_buttons(&settings);
+        play_first_song();
+        tap(KEY_PLAY);
+        settle();
+        CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+        uint32_t shown = cue_hash();
+        app.screens.now_playing.config.quick_settings = NULL;
+        app.screens.now_playing.screen.redraw = true;
+        app.render_urgent = true;
+        wait_ms(100);
+        uint32_t without = cue_hash();
+        CHECK_EQUAL(remapped != 0, shown == without);
     }
 }
 
@@ -909,6 +971,8 @@ int main(void)
         TEST_CASE(a_side_hold_on_the_clock_screen_never_skips),
         TEST_CASE(side_holds_can_keep_changing_the_volume),
         TEST_CASE(song_actions_on_now_playing_skip_both_ways),
+        TEST_CASE(hold_center_on_now_playing_replaces_into_quick_settings_and_lyrics),
+        TEST_CASE(remapping_side_right_hides_the_now_playing_quick_settings_cue),
         TEST_CASE(a_locked_side_hold_never_skips),
         TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
         TEST_CASE(leaving_now_playing_drops_a_scrub),

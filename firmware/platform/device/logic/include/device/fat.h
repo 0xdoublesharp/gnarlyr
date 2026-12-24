@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "core/file_source.h"
@@ -95,7 +96,6 @@ typedef struct FatVolume {
     bool read_error;
     uint32_t cache[FAT_CACHE_SECTORS * FAT_SECTOR_SIZE / 4];
     uint32_t fat_sector[FAT_SECTOR_SIZE / 4];
-    uint16_t long_name[FAT_LONG_NAME_CAPACITY];
     FatFile parent;
     uint32_t parent_length;
     bool parent_valid;
@@ -110,6 +110,13 @@ typedef struct FatDirCursor {
     bool failed;
 } FatDirCursor;
 
+typedef struct FatDirItem {
+    FatFile file;
+    bool hidden;
+    uint32_t modified;
+    uint32_t listed_size;
+} FatDirItem;
+
 typedef struct FatDirEntry {
     FatFile file;
     bool hidden;
@@ -118,12 +125,18 @@ typedef struct FatDirEntry {
     char name[FAT_NAME_CAPACITY];
 } FatDirEntry;
 
+extern uint16_t fat_long_name[FAT_LONG_NAME_CAPACITY];
+
 bool fat_mount(FatVolume *volume, BlockDevice device);
 bool fat_mountable(BlockDevice device);
 bool fat_mountable_with(BlockDevice device, uint32_t *sector);
 uint32_t fat_exfat_utc_stamp(uint32_t timestamp, uint8_t utc_offset);
 bool fat_open_directory(FatVolume *volume, const char *path, FatDirCursor *cursor);
 void fat_lend_window(FatVolume *volume, uint32_t *window, uint32_t sectors);
+bool fat_next_item(FatVolume *volume, FatDirCursor *cursor, FatDirItem *item, char *name,
+                   size_t name_capacity);
+bool exfat_next_item(FatVolume *volume, FatDirCursor *cursor, FatDirItem *item, char *name,
+                     size_t name_capacity);
 bool fat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *entry);
 bool fat_open(FatVolume *volume, const char *path, FatFile *file);
 void fat_attach_extents(FatFile *file, FatExtents *extents);

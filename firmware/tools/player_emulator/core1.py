@@ -159,9 +159,10 @@ class Core1:
                 return True
         return False
 
-    def start_stream(self, channels, bits, first_sample):
+    def start_stream(self, channels, bits, first_sample, max_block=0):
         self.set_control("channels", channels)
         self.set_control("bits", bits)
+        self.set_control("max_block", max_block)
         self.set_control("first_sample", first_sample)
         self.set_control("start", 0)
         self.set_control("end", VIRTUAL_END)
@@ -208,11 +209,11 @@ class Core1:
         return blocks
 
 
-def decode_stream(program, stream, channels, bits, first_sample, ring_bytes=0x10000):
+def decode_stream(program, stream, channels, bits, first_sample, ring_bytes=0x10000, max_block=0):
     core = Core1(program, ring_bytes)
     if not core.boot():
         raise RuntimeError("core 1 never reported ready")
-    core.start_stream(channels, bits, first_sample)
+    core.start_stream(channels, bits, first_sample, max_block=max_block)
     fed = 0
     blocks = []
     padded = stream + bytes(ring_bytes)

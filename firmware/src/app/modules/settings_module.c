@@ -259,7 +259,8 @@ static void reload(AppScreens *screens)
     for (int index = 0; stack != NULL && index < stack->depth; index++) {
         if (stack->screens[index] == &settings->language.screen) {
             settings_screens_restore_languages(settings);
-            break;
+        } else if (stack->screens[index] == &settings->sleep_choice.screen) {
+            settings_screens_restore_sleep(settings);
         }
     }
 }

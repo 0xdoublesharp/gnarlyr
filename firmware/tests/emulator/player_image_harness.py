@@ -497,14 +497,16 @@ class PlayerImageHarness(unittest.TestCase):
                          PORTRAIT_LAST_ROW)
         self.assert_healthy(session)
 
-    @staticmethod
-    def usb_supply_pins(machine):
-        return (machine.gpio[0].regs[GPIO_DATA] >> 14 & 1, machine.gpio[2].regs[GPIO_DATA] & 1)
+    def usb_supply_pins(self, machine):
+        pin_b = self.board.power_pair_pin_b
+        return (machine.gpio[0].regs[GPIO_DATA] >> 14 & 1,
+                machine.gpio[2].regs[GPIO_DATA] >> pin_b & 1)
 
     def assert_usb_supply_held(self, machine, start):
+        pin_b = 1 << self.board.power_pair_pin_b
         for _, port, _, _, data, direction, _ in machine.gpio_log[start:]:
             if port in (0, 2):
-                pin = 1 << 14 if port == 0 else 1
+                pin = 1 << 14 if port == 0 else pin_b
                 self.assertTrue(data & direction & pin)
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
 
@@ -856,7 +858,7 @@ class PlayerImageHarness(unittest.TestCase):
 
     def choose_dac(self, machine):
         if not self.board.has_wheel:
-            for key in DAC_PROMPT_KEYS[0 if self.board.has_power_pair else 1:]:
+            for key in DAC_PROMPT_KEYS[0 if self.board.has_usb_supply_control else 1:]:
                 self.press(machine, key)
             return
         machine.run(until_ms=machine.milliseconds() + KEY_SETTLE_MS)
@@ -996,7 +998,7 @@ class PlayerImageHarness(unittest.TestCase):
         return millivolts
 
     def dac_row(self, row):
-        if not self.board.has_power_pair and row > DAC_MENU_CHARGING_ROW:
+        if not self.board.has_dac_charge and row > DAC_MENU_CHARGING_ROW:
             row -= 1
         if self.board.has_wheel and row > DAC_MENU_VOLUME_ROW:
             row -= 1
@@ -1037,8 +1039,11 @@ class PlayerImageHarness(unittest.TestCase):
         """Walks the charging list and checks both supply pins above, below and far below its limits."""
         millivolts = self.dac_gauge(machine, 4100)
         full, slow, off = (1, 1), (0, 1), (0, 0)
-        expected = {DAC_CHARGE_FULL: (full, full, full), DAC_CHARGE_80: (off, slow, full),
-                    DAC_CHARGE_HOLD: (off, slow, slow), DAC_CHARGE_OFF: (off, off, off)}
+        if self.board.has_usb_supply_control:
+            expected = {DAC_CHARGE_FULL: (full, full, full), DAC_CHARGE_80: (off, slow, full),
+                        DAC_CHARGE_HOLD: (off, slow, slow), DAC_CHARGE_OFF: (off, off, off)}
+        else:
+            expected = {DAC_CHARGE_OFF: (off, off, off)}
         self.assert_dac_supply(machine, millivolts, 4100, full)
         self.open_dac_settings(machine)
         self.dac_menu_step(machine, DAC_MENU_CHARGING_ROW)

@@ -413,21 +413,31 @@ static void write_to_display(void *context, Rect area, const Color *pixels)
 {
     (void)context;
     Rect changed;
+#ifdef ECHO_DEBUG_LOOP
     uint32_t audio_started_us = hal_clock_microseconds();
+#endif
     hal_audio_service();
     hal_bluetooth_service();
+#ifdef ECHO_DEBUG_LOOP
     uint32_t hash_started_us = hal_clock_microseconds();
     draw_profile_add(DRAW_PART_AUDIO, hash_started_us - audio_started_us);
+#endif
     bool any_changed = frame_diff_changed(&app.frame_diff, area, pixels, &changed);
+#ifdef ECHO_DEBUG_LOOP
     draw_profile_add(DRAW_PART_HASH, hal_clock_microseconds() - hash_started_us);
+#endif
     if (!any_changed) {
         return;
     }
     app.frame_sent = true;
     const Color *first_row = pixels + (size_t)(changed.y - area.y) * (size_t)area.width;
+#ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();
+#endif
     hal_display_write(changed.x, changed.y, changed.width, changed.height, first_row);
+#ifdef ECHO_DEBUG_LOOP
     app.send_us += hal_clock_microseconds() - started_us;
+#endif
 }
 
 static StatusPlayback playback_of(PlayerState state)
@@ -563,14 +573,22 @@ static StripRenderer frame_renderer(Rect area, bool drawer_paints_everything)
 static void write_subrect_to_display(void *context, Rect area, const Color *pixels)
 {
     (void)context;
+#ifdef ECHO_DEBUG_LOOP
     uint32_t audio_started_us = hal_clock_microseconds();
+#endif
     hal_audio_service();
     hal_bluetooth_service();
+#ifdef ECHO_DEBUG_LOOP
     draw_profile_add(DRAW_PART_AUDIO, hal_clock_microseconds() - audio_started_us);
+#endif
     frame_diff_forget_rows(&app.frame_diff, area);
+#ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();
+#endif
     hal_display_write(area.x, area.y, area.width, area.height, pixels);
+#ifdef ECHO_DEBUG_LOOP
     app.send_us += hal_clock_microseconds() - started_us;
+#endif
 }
 
 static void render_part(Rect area, FrameDrawer drawer, bool drawer_paints_everything)
@@ -689,8 +707,10 @@ void app_animate(bool visible)
 
 static void render_frame(void)
 {
+#ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();
     app.send_us = 0;
+#endif
     app.status_bar = current_status_bar();
 #if BOARD_INPUT_HAS_WHEEL
     app.header_over = !app_slide_running() && header_over_screen(app_top_screen(), app.now_ms);
@@ -699,10 +719,12 @@ static void render_frame(void)
     bool screen_paints =
         app_top_screen()->paints_every_pixel && !app_fade_running() && !app_slide_running();
     app_render((FrameDrawer){.draw = app_draw_frame, .context = &app}, screen_paints);
+#ifdef ECHO_DEBUG_LOOP
     uint32_t render_us = hal_clock_microseconds() - started_us;
     frame_stats_record(&app.send_stats, app.send_us);
     frame_stats_record(&app.draw_stats, render_us - app.send_us);
     draw_profile_finish_frame();
+#endif
 }
 
 void app_animate_notice(void)
@@ -879,7 +901,11 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     app.render_wanted = false;
     app.around_wanted = false;
     app.wanted_bands = 0;
+#ifdef ECHO_DEBUG_LOOP
     frame_stats_record(&app.update_stats, hal_clock_microseconds() - started_us);
+#else
+    (void)started_us;
+#endif
     app.frame_sent = false;
     bool owned = app_top_owned(now_ms);
     uint8_t rendered = owned ? mask : 0;
@@ -896,9 +922,11 @@ void app_render_when_due(uint32_t now_ms, uint32_t started_us)
     follow_marquees(now_ms, rendered);
     frame_pacer_done(&app.pacer, now_ms, app.frame_sent, urgent);
     app_light_after_first_frame();
+#ifdef ECHO_DEBUG_LOOP
     frame_stats_record(&app.frame_stats, hal_clock_microseconds() - started_us);
     debug_runner_frame(
         (DebugFrameSources){&app.frame_stats, &app.update_stats, &app.draw_stats, &app.send_stats});
+#endif
 }
 
 bool app_theme_pack_active(void)
@@ -957,20 +985,30 @@ void app_draw_start(void)
         app_light_charge_screen();
         app_charge_step(hal_clock_milliseconds());
     } else {
+#ifdef ECHO_DEBUG_LOOP
         app_render_when_due(hal_clock_milliseconds(), hal_clock_microseconds());
+#else
+        app_render_when_due(hal_clock_milliseconds(), 0);
+#endif
     }
 }
 
 const FrameStats *app_frame_stats(void)
 {
+#ifdef ECHO_DEBUG_LOOP
     return &app.frame_stats;
+#else
+    return NULL;
+#endif
 }
 
+#ifdef ECHO_DEBUG_LOOP
 DebugFrameSources app_debug_frame_sources(void)
 {
     return (DebugFrameSources){&app.frame_stats, &app.update_stats, &app.draw_stats,
                                &app.send_stats};
 }
+#endif
 
 uint16_t app_status_items(void)
 {

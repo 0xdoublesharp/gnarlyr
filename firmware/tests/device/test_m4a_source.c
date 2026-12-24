@@ -13,6 +13,8 @@
 #define AAC_ALBUM "m4a_music/Aac Artist/Aac Album/"
 #define ALAC_ALBUM "m4a_music/Alac Artist/Alac Album/"
 #define HE_AAC_BOOK "he-aac/chaptered.m4b"
+#define HE_AAC_SBR "he-aac/sbr.m4a"
+#define HE_AAC_PS "he-aac/ps.m4a"
 
 enum {
     FULL_RING_BYTES = 128 * 1024,
@@ -344,6 +346,29 @@ static bool start_he_aac_book(bool core_clock)
     return audio_engine_play(&engine, &(AudioEngineTrack){.path = HE_AAC_BOOK, .token = 1}, 0);
 }
 
+static uint64_t high_band_energy(const int32_t (*pcm)[2], uint32_t start, uint32_t count,
+                                 uint32_t channel)
+{
+    uint64_t total = 0;
+    for (uint32_t index = start + 2; index < start + count; index++) {
+        int64_t high = (int64_t)pcm[index][channel] - 2 * (int64_t)pcm[index - 1][channel] +
+                       (int64_t)pcm[index - 2][channel];
+        total += (uint64_t)(high < 0 ? -high : high);
+    }
+    return total / count;
+}
+
+static uint64_t channel_level(const int32_t (*pcm)[2], uint32_t start, uint32_t count,
+                              uint32_t channel)
+{
+    uint64_t total = 0;
+    for (uint32_t index = start; index < start + count; index++) {
+        int64_t value = pcm[index][channel];
+        total += (uint64_t)(value < 0 ? -value : value);
+    }
+    return total / count;
+}
+
 static void he_aac_duration_position_and_chapter_seek_use_the_media_clock(void)
 {
     for (int core_clock = 0; core_clock <= 1; core_clock++) {
@@ -353,9 +378,9 @@ static void he_aac_duration_position_and_chapter_seek_use_the_media_clock(void)
             continue;
         }
         AudioEngineStatus status = audio_engine_status(&engine);
-        CHECK_EQUAL(22050u, status.track.stream.sample_rate);
-        CHECK_EQUAL(15435u, status.track.stream.total_samples);
-        CHECK_EQUAL(2112u, source.lead_trim);
+        CHECK_EQUAL(44100u, status.track.stream.sample_rate);
+        CHECK_EQUAL(30870u, status.track.stream.total_samples);
+        CHECK_EQUAL(4224u, source.lead_trim);
         CHECK_EQUAL(44100u, audio_engine_rate(&engine));
         for (int round = 0; engine.produced < 4410 && round < MAX_ROUNDS; round++) {
             core1_stream_step(&stream);
@@ -365,16 +390,54 @@ static void he_aac_duration_position_and_chapter_seek_use_the_media_clock(void)
         audio_engine_observe(&engine, 4410);
         status = audio_engine_status(&engine);
         CHECK_EQUAL(100u, status.position_ms);
-        CHECK_EQUAL(2205u, status.position_samples);
+        CHECK_EQUAL(4410u, status.position_samples);
         CHECK(audio_engine_seek(&engine, HE_AAC_CHAPTER_MS));
         status = audio_engine_status(&engine);
         CHECK_EQUAL(365u, status.position_ms);
-        CHECK_EQUAL(8048u, status.position_samples);
-        CHECK_EQUAL(8192u, control.first_sample);
-        CHECK_EQUAL(2u * (15435u - 8048u), drain_to_end());
+        CHECK_EQUAL(16096u, status.position_samples);
+        CHECK_EQUAL(14336u, control.first_sample);
+        CHECK_EQUAL(30870u - 16096u, drain_to_end());
         CHECK(!engine.failed);
         CHECK(captured[100][0] != captured[100][1]);
     }
+}
+
+static void he_aac_v1_reconstructs_sbr_high_band_and_seeks(void)
+{
+    uint32_t played = play_to_end(HE_AAC_SBR, NULL, 0);
+    CHECK_EQUAL(30870u, played);
+    CHECK(!engine.failed);
+    CHECK_EQUAL(44100u, audio_engine_rate(&engine));
+    CHECK(high_band_energy(captured, 8000, 8192, 0) > (500u << 8));
+    CHECK(high_band_energy(captured, 8000, 8192, 1) > (500u << 8));
+
+    uint32_t tail = play_to_end(HE_AAC_SBR, NULL, 300);
+    CHECK_EQUAL(30870u - 300u * 44100u / 1000u, tail);
+    CHECK(!engine.failed);
+    CHECK(high_band_energy(captured, 2000, 4096, 0) > (500u << 8));
+}
+
+static void he_aac_v2_reconstructs_parametric_stereo_and_seeks(void)
+{
+    uint32_t played = play_to_end(HE_AAC_PS, NULL, 0);
+    CHECK_EQUAL(30870u, played);
+    CHECK(!engine.failed);
+    CHECK_EQUAL(44100u, audio_engine_rate(&engine));
+    uint64_t left = channel_level(captured, 8000, 8192, 0);
+    uint64_t right = channel_level(captured, 8000, 8192, 1);
+    CHECK(left > 2 * right);
+    CHECK(right > (1000u << 8));
+    CHECK(high_band_energy(captured, 8000, 8192, 0) > (500u << 8));
+
+    uint32_t early = play_to_end(HE_AAC_PS, NULL, 50);
+    CHECK_EQUAL(30870u - 50u * 44100u / 1000u, early);
+    CHECK(!engine.failed);
+    CHECK(channel_level(captured, 4000, 8192, 0) > 2 * channel_level(captured, 4000, 8192, 1));
+
+    uint32_t tail = play_to_end(HE_AAC_PS, NULL, 300);
+    CHECK_EQUAL(30870u - 300u * 44100u / 1000u, tail);
+    CHECK(!engine.failed);
+    CHECK(channel_level(captured, 2000, 4096, 0) > (1000u << 8));
 }
 
 static void the_engine_plays_an_aac_file_to_its_exact_gapless_length(void)
@@ -503,6 +566,16 @@ static void high_rate_m4a_requests_200_mhz_while_48k_keeps_100_mhz(void)
     requested_clock_mhz = 100;
     decoder.start(decoder.context, (FlacInput){0}, (FlacInfo){.sample_rate = 192000}, 0, NULL);
     CHECK_EQUAL(200u, requested_clock_mhz);
+
+    uint8_t sbr_config[] = {6, 0, 0, 0, MP4_CODEC_AAC, 0x13, 0x90, 0x56, 0xE5, 0xA0, 0, 0, 0, 0};
+    M4aFile file = {.bytes = sbr_config, .size = sizeof sbr_config};
+    requested_clock_mhz = 100;
+    decoder.start(decoder.context, m4a_file_input(&file), (FlacInfo){.sample_rate = 44100}, 0,
+                  NULL);
+    CHECK_EQUAL(100u, requested_clock_mhz);
+    Core1Block block = {0};
+    CHECK_EQUAL(CORE1_FINISHED, decoder.decode(decoder.context, &block));
+    CHECK_EQUAL(200u, requested_clock_mhz);
 }
 
 static void m4a_releases_fetched_packet_before_decoding(void)
@@ -540,6 +613,8 @@ int main(void)
         TEST_CASE(files_that_are_not_mp4_do_not_start_core_1),
         TEST_CASE(the_engine_plays_an_aac_file_to_its_exact_gapless_length),
         TEST_CASE(he_aac_duration_position_and_chapter_seek_use_the_media_clock),
+        TEST_CASE(he_aac_v1_reconstructs_sbr_high_band_and_seeks),
+        TEST_CASE(he_aac_v2_reconstructs_parametric_stereo_and_seeks),
         TEST_CASE(the_engine_resumes_an_alac_file_from_a_position),
         TEST_CASE(consecutive_m4a_tracks_play_without_a_gap),
         TEST_CASE(a_closing_packet_without_samples_ends_an_alac_file),

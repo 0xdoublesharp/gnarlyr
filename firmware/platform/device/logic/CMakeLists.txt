@@ -34,6 +34,20 @@ if(CMAKE_CROSSCOMPILING)
 endif()
 
 set(ECHO_FAAD_DIR ${PROJECT_SOURCE_DIR}/third_party/faad2)
+set(ECHO_FAAD_SBR_SOURCES
+    ${ECHO_FAAD_DIR}/ps_dec.c
+    ${ECHO_FAAD_DIR}/ps_syntax.c
+    ${ECHO_FAAD_DIR}/sbr_dct.c
+    ${ECHO_FAAD_DIR}/sbr_dec.c
+    ${ECHO_FAAD_DIR}/sbr_e_nf.c
+    ${ECHO_FAAD_DIR}/sbr_fbt.c
+    ${ECHO_FAAD_DIR}/sbr_hfadj.c
+    ${ECHO_FAAD_DIR}/sbr_hfgen.c
+    ${ECHO_FAAD_DIR}/sbr_huff.c
+    ${ECHO_FAAD_DIR}/sbr_qmf.c
+    ${ECHO_FAAD_DIR}/sbr_syntax.c
+    ${ECHO_FAAD_DIR}/sbr_tf_grid.c
+)
 add_library(echo_faad STATIC
     ${ECHO_FAAD_DIR}/bits.c
     ${ECHO_FAAD_DIR}/cfft.c
@@ -53,10 +67,11 @@ add_library(echo_faad STATIC
     ${ECHO_FAAD_DIR}/specrec.c
     ${ECHO_FAAD_DIR}/syntax.c
     ${ECHO_FAAD_DIR}/tns.c
+    ${ECHO_FAAD_SBR_SOURCES}
 )
 target_include_directories(echo_faad SYSTEM PUBLIC ${ECHO_FAAD_DIR})
 target_compile_definitions(echo_faad PRIVATE
-    FIXED_POINT LC_ONLY_DECODER DISABLE_SBR NDEBUG HAVE_STDINT_H HAVE_STRING_H
+    FIXED_POINT LC_ONLY_DECODER NDEBUG HAVE_STDINT_H HAVE_STRING_H
     PACKAGE_VERSION="2.11.4")
 if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_faad PRIVATE FAAD_NO_ARM_ASM)
@@ -155,6 +170,7 @@ add_library(echo_device_logic STATIC
     exfat_list.c
     exfat_create.c
     fat.c
+    fat_long_name.c
     fat_list.c
     fat_clear.c
     fat_create.c
@@ -361,6 +377,7 @@ if(CMAKE_CROSSCOMPILING)
         PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
     )
 endif()
+set_source_files_properties(aac_decoder.c PROPERTIES COMPILE_DEFINITIONS "FIXED_POINT;HAVE_STDINT_H;HAVE_STRING_H")
 target_include_directories(echo_device_logic PUBLIC include)
 target_include_directories(echo_device_logic PUBLIC ${PROJECT_SOURCE_DIR}/third_party/wavpack)
 set_source_files_properties(${PROJECT_SOURCE_DIR}/third_party/wavpack/wavpack.c PROPERTIES COMPILE_OPTIONS -O3)
@@ -370,7 +387,17 @@ target_link_libraries(echo_device_logic
 )
 if(CMAKE_CROSSCOMPILING)
     target_compile_options(echo_libmad PRIVATE -O3)
-    target_compile_options(echo_faad PRIVATE -O3 -flto -ffat-lto-objects)
+    target_compile_options(echo_faad PRIVATE -Os -flto -ffat-lto-objects)
+    set_source_files_properties(
+        ${ECHO_FAAD_DIR}/cfft.c
+        ${ECHO_FAAD_DIR}/filtbank.c
+        ${ECHO_FAAD_DIR}/huffman.c
+        ${ECHO_FAAD_DIR}/mdct.c
+        ${ECHO_FAAD_DIR}/specrec.c
+        ${ECHO_FAAD_DIR}/sbr_dct.c
+        ${ECHO_FAAD_DIR}/sbr_qmf.c
+        PROPERTIES COMPILE_OPTIONS -O2
+    )
     target_compile_options(echo_opus PRIVATE -flto -ffat-lto-objects)
     target_compile_options(echo_tremor PRIVATE -O3)
     set_source_files_properties(

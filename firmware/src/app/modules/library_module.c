@@ -9,6 +9,8 @@ static DiscoveryScreen *discovery_of(AppScreens *screens)
     return &screens->modules.library.discovery;
 }
 
+static void open_browse_options(DiscoveryScreen *screen);
+
 static void bind(AppScreens *screens)
 {
     const AppScreensContext *context = &screens->context;
@@ -18,7 +20,10 @@ static void bind(AppScreens *screens)
                                                   .player = context->player,
                                                   .theme = context->theme,
                                                   .now_playing = &screens->now_playing.screen,
-                                                  .motion = context->motion});
+                                                  .favorites = context->favorites,
+                                                  .toast = context->toast,
+                                                  .motion = context->motion,
+                                                  .open_group_options = open_browse_options});
 }
 
 static void reload(AppScreens *screens)
@@ -125,13 +130,102 @@ static bool chosen_item(BrowseScreen *browse, BrowseItem *item)
     return browse_screen_item(browse, browse->list.selected, item);
 }
 
-static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_group)
+static void open_browse_options(DiscoveryScreen *screen)
+{
+    BrowseScreen *browse = screen->scope_browse;
+    if (browse == NULL) {
+        return;
+    }
+    clear_scope(screen);
+    screen->scope_browse = browse;
+    screen->scope_favorites = browse->favorites_only;
+    name_scope(screen, browse->title);
+    BrowseQuery source = scope_source(screen, browse->query);
+    (void)discovery_screen_options(screen, source);
+}
+
+static Screen *cover_flow_hold(AppScreens *screens, DiscoveryScreen *screen)
+{
+    CoverFlowScreen *flow = &screens->modules.playing.cover_flow;
+    uint16_t album = flow->target_album;
+    LibraryAlbum record;
+    char title[BROWSE_LABEL_CAPACITY];
+    if (flow->count == 0 || album == LIBRARY_NONE ||
+        !library_read_album(screen->config.library, album, &record) ||
+        !library_read_string(screen->config.library, record.title, title, sizeof title)) {
+        return NULL;
+    }
+    BrowseQuery child;
+    BrowseItem item = {.kind = BROWSE_ITEM_ALBUM, .group = LIBRARY_ALBUMS, .index = album};
+    if (!browse_child(browse_root_query(BROWSE_ALBUMS), item, &child)) {
+        return NULL;
+    }
+    clear_scope(screen);
+    name_scope(screen, title);
+    DiscoveryGroupMenu menu = {.query = child, .album = album};
+    menu.actions[menu.count++] = DISCOVERY_GROUP_PLAY_LIST;
+    if (screen->config.favorites != NULL) {
+        menu.actions[menu.count++] = DISCOVERY_GROUP_FAVORITE;
+    }
+    return discovery_screen_group_actions(screen, menu);
+}
+
+static Screen *browse_hold(DiscoveryScreen *screen, BrowseScreen *browse, bool offer_options)
+{
+    BrowseItem selected;
+    BrowseQuery child;
+    char title[BROWSE_LABEL_CAPACITY];
+    char detail[BROWSE_DETAIL_CAPACITY];
+    if (!chosen_item(browse, &selected) || !browse_child(browse->query, selected, &child) ||
+        !browse_item_text(screen->config.library, browse->query, selected,
+                          (BrowseText){title, sizeof title, detail, sizeof detail})) {
+        return NULL;
+    }
+    if (selected.kind == BROWSE_ITEM_FOLDER) {
+        browse_drive_label(title, sizeof title);
+        child.kind = BROWSE_FOLDER_TREE;
+    }
+    clear_scope(screen);
+    screen->scope_browse = browse;
+    name_scope(screen, title);
+    DiscoveryGroupMenu menu = {.query = child, .album = LIBRARY_NONE};
+    bool artists = child.kind == BROWSE_GROUP_ALBUMS && child.genre_plus_one == 0 &&
+                   (child.group == LIBRARY_ARTISTS || child.group == LIBRARY_ALBUM_ARTISTS);
+    if (artists) {
+        menu.actions[menu.count++] = DISCOVERY_GROUP_PLAY_ALL;
+        menu.actions[menu.count++] = DISCOVERY_GROUP_SHUFFLE_ALBUMS;
+    } else if (selected.kind == BROWSE_ITEM_ALBUM) {
+        menu.album = selected.index;
+        menu.actions[menu.count++] = DISCOVERY_GROUP_PLAY_LIST;
+        if (screen->config.favorites != NULL) {
+            menu.actions[menu.count++] = DISCOVERY_GROUP_FAVORITE;
+        }
+    } else if (selected.kind == BROWSE_ITEM_FOLDER || child.kind == BROWSE_PLAYLIST_TRACKS) {
+        menu.actions[menu.count++] = DISCOVERY_GROUP_PLAY_LIST;
+    } else {
+        menu.query = scope_source(screen, child);
+        menu.actions[menu.count++] = DISCOVERY_GROUP_PLAY_SCAN;
+    }
+    if (offer_options && browse->query.kind != BROWSE_PLAYLISTS &&
+        browse->pool->config.options != NULL) {
+        menu.actions[menu.count++] = DISCOVERY_GROUP_OPTIONS;
+    }
+    return discovery_screen_group_actions(screen, menu);
+}
+
+static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, LibraryBrowseMode mode)
 {
     DiscoveryScreen *screen = discovery_of(screens);
+    if (browse == NULL) {
+        return mode == LIBRARY_BROWSE_STRIP ? cover_flow_hold(screens, screen) : NULL;
+    }
+    if (mode != LIBRARY_BROWSE_OPTIONS) {
+        return browse_hold(screen, browse, mode == LIBRARY_BROWSE_HOLD);
+    }
     BrowseQuery source = browse->query;
     BrowseItem selected;
     bool chosen = chosen_item(browse, &selected);
-    if (!play_group && source.kind == BROWSE_PLAYLISTS) {
+    if (source.kind == BROWSE_PLAYLISTS) {
         if (screens->context.toast != NULL) {
             toast_show(screens->context.toast, i18n_text(STR_OPEN_PLAYLIST_FIRST), browse->now_ms);
         }
@@ -140,39 +234,12 @@ static Screen *browse_view(AppScreens *screens, BrowseScreen *browse, bool play_
     clear_scope(screen);
     screen->scope_browse = browse;
     screen->scope_favorites = browse->favorites_only;
-    if (play_group) {
-        if (!chosen || selected.kind != BROWSE_ITEM_GROUP ||
-            !browse_child(source, selected, &source)) {
-            return NULL;
-        }
-        char title[BROWSE_LABEL_CAPACITY];
-        char detail[BROWSE_DETAIL_CAPACITY];
-        if (!browse_item_text(screen->config.library, browse->query, selected,
-                              (BrowseText){title, sizeof title, detail, sizeof detail})) {
-            return NULL;
-        }
-        if (discovery_tune(screen->config.player, source, title)) {
-            return screen->config.now_playing;
-        }
-        name_scope(screen, title);
-        screen->query = library_view_defaults();
-        screen->required_tags = 0;
-        screen->group_play = true;
-    } else {
-        name_scope(screen, browse->title);
-        if (chosen && selected.kind == BROWSE_ITEM_TRACK) {
-            screen->selected_track = selected.index;
-        }
-    }
-    if (play_group && source.kind == BROWSE_GROUP_ALBUMS && source.genre_plus_one == 0 &&
-        (source.group == LIBRARY_ARTISTS || source.group == LIBRARY_ALBUM_ARTISTS)) {
-        return discovery_screen_albums(screen, source);
+    name_scope(screen, browse->title);
+    if (chosen && selected.kind == BROWSE_ITEM_TRACK) {
+        screen->selected_track = selected.index;
     }
     source = scope_source(screen, source);
-    Screen *result = play_group ? discovery_screen_open(screen, source, false)
-                                : discovery_screen_options(screen, source);
-    screen->auto_play = play_group;
-    return result;
+    return discovery_screen_options(screen, source);
 }
 
 static void step(AppScreens *screens, uint32_t now_ms)

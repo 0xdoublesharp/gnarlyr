@@ -28,7 +28,7 @@ def long_wav():
 
 class PlayerImageTest(PlayerImageHarness):
     def folder_script(self, song):
-        row = FOLDER_ROW + (1 if self.board.has_wheel else 0)
+        row = FOLDER_ROW + (3 if self.board.has_wheel else 0)
         return ["play", music_menu.script_keys("STR_ALL_SONGS"), "wait 700",
                 *[",".join(["down"] * song)] * (song > 0), "play", "wait 2500",
                 "play:long", "wait 700", ",".join(["down"] * row), "wait 300", "screenshot actions",
