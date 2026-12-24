@@ -4,7 +4,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import PlayerImageHarness, IDENTITY, SONG_ADD_TO_MIX_ROW, main
+from player_image_harness import (
+    PlayerImageHarness, FIRST_MIX_ROW, IDENTITY, MIX_FORMAT_CD74_ROW, SONG_ADD_TO_MIX_ROW, main,
+)
 
 
 CATALOG_BANK = 3072
@@ -24,7 +26,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press_many("next", SONG_ADD_TO_MIX_ROW)
         rig.press("play")
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press_many("next", MIX_FORMAT_CD74_ROW)
         rig.press("play")
         rig.press("play")
         rig.press("play", hold=1300)
@@ -38,7 +40,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         animated = machine.trace("discman_now_playing_animate")
         toasts = self.collect_toasts(machine)
-        rig.press_many("next", 2)
+        rig.press_many("next", FIRST_MIX_ROW)
         rig.press("play")
         rig.press_many("next", 2)
         started = rig.press("play")
