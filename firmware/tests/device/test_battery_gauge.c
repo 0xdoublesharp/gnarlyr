@@ -825,9 +825,10 @@ static void an_idle_full_voltage_needs_the_idle_hold(void)
 
 static void a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent(void)
 {
+    uint32_t idle_mv = TOPS_UP_SLOWLY ? 4125 : 4100;
     for (int active_first = 0; active_first < 2; active_first++) {
         ChargeView view;
-        view_start(&view, 4125);
+        view_start(&view, idle_mv);
         battery_display_update(&view.display, 89, false);
         uint32_t now_ms = 0;
         if (active_first) {
@@ -838,7 +839,7 @@ static void a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent(vo
         }
         shown_at(&view, now_ms, true);
         now_ms += CHARGE_ACTIVE_HOLD_MS;
-        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, idle_mv));
         CHECK_EQUAL(89,
                     battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
         now_ms += 250;
@@ -846,11 +847,11 @@ static void a_short_dropout_while_idle_stays_idle_and_holds_the_shown_percent(vo
         CHECK_EQUAL(89,
                     battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
         now_ms += 500;
-        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, idle_mv));
         CHECK_EQUAL(89,
                     battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
         now_ms += 5000;
-        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, 4125));
+        CHECK_EQUAL(CHARGE_IDLE, charge_at(&view.tracker, now_ms, true, idle_mv));
         CHECK_EQUAL(89,
                     battery_shown_percent(&view.display, &view.gauge, &view.tracker, CHARGE_IDLE));
     }
@@ -1138,12 +1139,39 @@ static void a_finished_charge_reads_full_without_waiting_to_settle(void)
     CHECK_EQUAL(BATTERY_FULL_PERCENT, view.display.shown);
 }
 
+static void a_full_battery_without_a_slow_stage_never_drops_to_96_on_usb(void)
+{
+    if (TOPS_UP_SLOWLY) {
+        CHECK_EQUAL(20, BOARD_BATTERY_SLOW_OFFSET_MV);
+        CHECK_EQUAL(120000, BOARD_BATTERY_IDLE_FULL_MS);
+        return;
+    }
+    CHECK_EQUAL(0, BOARD_BATTERY_SLOW_OFFSET_MV);
+    CHECK_EQUAL(10000, BOARD_BATTERY_IDLE_FULL_MS);
+    for (int pre_shown = 0; pre_shown < 2; pre_shown++) {
+        ChargeView view;
+        view_start(&view, BOARD_BATTERY_TOP_MV);
+        if (pre_shown) {
+            CHECK_EQUAL(BATTERY_FULL_PERCENT,
+                        battery_shown_percent(&view.display, &view.gauge, &view.tracker,
+                                              CHARGE_ON_BATTERY));
+        }
+        uint32_t full_ms = BOARD_BATTERY_IDLE_FULL_MS + CHARGE_FULL_HOLD_MS;
+        for (uint32_t ms = 0; ms < full_ms; ms += 1000) {
+            CHECK_EQUAL(BATTERY_CHARGING_MAX_PERCENT, shown_at(&view, ms, true));
+        }
+        CHECK_EQUAL(BATTERY_FULL_PERCENT, shown_at(&view, full_ms, true));
+        CHECK(view.tracker.full);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_finished_charger_resting_below_the_top_reads_full),
         TEST_CASE(a_charger_that_stops_early_is_not_full),
         TEST_CASE(a_finished_charge_reads_full_without_waiting_to_settle),
+        TEST_CASE(a_full_battery_without_a_slow_stage_never_drops_to_96_on_usb),
         TEST_CASE(a_finished_charge_never_restarts_the_bolt_while_ramping_to_100),
         TEST_CASE(care_off_never_charges_except_to_rescue_a_low_or_unknown_battery),
         TEST_CASE(usb_only_keeps_charging_for_unknown_or_low_batteries_and_uses_hysteresis),

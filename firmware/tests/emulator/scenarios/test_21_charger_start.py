@@ -80,7 +80,7 @@ class PlayerImageTest(PlayerImageHarness):
         from unicorn.arm_const import UC_ARM_REG_R0
         session, readings = self.charger()
         machine = session.machine
-        machine.adc_battery_value = 851
+        machine.adc_battery_value = self.percent(851, on_neo=844)
         machine.charge_pin_low = False
         shown = []
 
@@ -93,7 +93,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_charging(session, readings)
         machine.run(until_ms=machine.milliseconds() + 34000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual({self.percent(93, on_neo=95)}, set(shown), shown)
+        self.assertEqual({self.percent(93, on_neo=93)}, set(shown), shown)
         self.assert_settled_idle(readings)
         self.assert_healthy(session)
 
@@ -101,7 +101,7 @@ class PlayerImageTest(PlayerImageHarness):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         session, readings = self.quick_charger()
         machine = session.machine
-        machine.adc_battery_value = 849
+        machine.adc_battery_value = self.percent(849, on_neo=843)
         machine.charge_pin_low = False
         shown = []
         pin_levels = []
@@ -119,7 +119,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_charging(session, readings)
         self.assertEqual("condition met", machine.run(
             until=lambda: shown, until_ms=machine.milliseconds() + 2000))
-        expected = self.percent(92, on_neo=94)
+        expected = self.percent(92, on_neo=92)
         self.assertEqual(expected, shown[-1])
         charging, idle = (1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))
         self.assertEqual("condition met", machine.run(
@@ -160,7 +160,7 @@ class PlayerImageTest(PlayerImageHarness):
         before = len(shown)
         machine.run(until_ms=machine.milliseconds() + 48000)
         self.assertGreater(len(shown) - before, 30)
-        self.assertLessEqual(max(shown), 89)
+        self.assertLessEqual(max(shown), self.percent(89, on_neo=93))
         self.assertTrue(machine.vbus)
         self.assert_settled_idle(readings)
         idle_shown = shown[-1]
@@ -290,7 +290,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
                          "firmware reached hal_power_off")
         machine.continue_past_stop()
-        machine.at_ms(machine.milliseconds() + 500, lambda: setattr(machine, "vbus", True))
+        machine.vbus = True
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 3000),
                          "system reset requested")
         self.assertFalse(machine.faults)

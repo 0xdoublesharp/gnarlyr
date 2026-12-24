@@ -165,7 +165,7 @@ CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReadi
     }
     return reading.status_high && reading.millivolts >= BOARD_BATTERY_DONE_MV &&
            ((cell == 0 && !tracker->pin_low_seen) || cell >= CHARGE_FULL_CELL_MILLIVOLTS) &&
-           deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
+           deadline_elapsed(reading.now_ms, tracker->usb_since_ms, BOARD_BATTERY_IDLE_FULL_MS);
 }
 
 CORE_COLD bool charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
@@ -262,10 +262,11 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
         (tracker->cable_missing || gauge->count < BATTERY_RECENT_READINGS)) {
         return display->shown;
     }
-    uint32_t offset = !charging ? 0
-                      : full || (state == CHARGE_CHARGING && tracker->pin_low_seen)
-                          ? CHARGING_OFFSET_MILLIVOLTS
-                          : BATTERY_SLOW_OFFSET_MILLIVOLTS;
+    uint32_t offset =
+        !charging ? 0
+        : tracker->pin_low_seen && (state == CHARGE_CHARGING || (full && tracker->active_confirmed))
+            ? CHARGING_OFFSET_MILLIVOLTS
+            : BOARD_BATTERY_SLOW_OFFSET_MV;
     uint32_t millivolts = battery_gauge_millivolts(gauge);
     uint32_t percent = battery_percent_for(millivolts > offset ? millivolts - offset : 0);
     if (charging && percent > BATTERY_CHARGING_MAX_PERCENT) {

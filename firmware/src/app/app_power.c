@@ -181,6 +181,10 @@ CORE_COLD void app_shut_down(StringId text)
         app_finish_shut_down();
         return;
     }
+    if (!hal_power_battery().usb_power && app.player.loaded && app.player.state != PLAYER_PLAYING) {
+        app_release_audio();
+        hal_audio_release();
+    }
     ScreenModule module = screen_modules_of(&app.screens, app_top_screen());
     bool shared = module == SCREEN_MODULE_NONE || screen_module_plays(module);
     app_start_goodbye_fade(text == STR_GOODBYE && shared);

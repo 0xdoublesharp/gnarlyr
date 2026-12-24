@@ -23,9 +23,8 @@ static uint8_t gauge_percent(const BatteryGauge *gauge, HalBattery battery, bool
         return battery_gauge_percent(gauge, true);
     }
     uint32_t millivolts = battery_gauge_millivolts(gauge);
-    millivolts = millivolts > BATTERY_SLOW_OFFSET_MILLIVOLTS
-                     ? millivolts - BATTERY_SLOW_OFFSET_MILLIVOLTS
-                     : 0;
+    millivolts =
+        millivolts > BOARD_BATTERY_SLOW_OFFSET_MV ? millivolts - BOARD_BATTERY_SLOW_OFFSET_MV : 0;
     uint8_t percent = battery_percent_for(millivolts);
     return percent < BATTERY_CHARGING_MAX_PERCENT ? percent : BATTERY_CHARGING_MAX_PERCENT;
 }
