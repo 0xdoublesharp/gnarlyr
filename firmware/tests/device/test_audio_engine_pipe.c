@@ -14,7 +14,8 @@ enum {
     TRACK_MS = TRACK_FRAMES / 192,
     FULL_VOLUME = 60,
     BITS_24 = 24,
-    HIGH_RATE = 192000
+    HIGH_RATE = 192000,
+    PIPED_ABOVE_RATE = 96000
 };
 
 typedef enum Core1 {
@@ -58,12 +59,13 @@ static uint32_t stops;
 static uint32_t worked;
 static uint32_t powering;
 static uint32_t stall_after;
+static bool switched_on;
 static bool running;
 static int32_t peak;
 
 static EqPipeStart start_core1(void)
 {
-    if (core1 == CORE1_ABSENT || piped.take.compressed) {
+    if (core1 == CORE1_ABSENT || piped.take.compressed || !switched_on) {
         return EQ_PIPE_FAILED;
     }
     if (powering > 0) {
@@ -80,6 +82,7 @@ static EqPipeStart start_core1(void)
 
 static bool stop_core1(void)
 {
+    switched_on = piped.engine.output_rate > PIPED_ABOVE_RATE;
     running = false;
     stops++;
     return true;
@@ -123,6 +126,14 @@ static uint32_t rate_of(char letter)
     return letter == 'l' ? 48000 : letter == 'n' ? 96000 : letter == 'm' ? 176400 : HIGH_RATE;
 }
 
+/* As on a player, a song that needs the pipe finds core 1 on. */
+static void switch_on_core1(const Take *take)
+{
+    if (take == &piped.take && !take->compressed && take->rate > PIPED_ABOVE_RATE) {
+        switched_on = piped.pipe.running = true;
+    }
+}
+
 /* A path names a rate, a seed and, with a third letter, a codec that core 1 decodes. */
 static bool open_take(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
@@ -139,6 +150,7 @@ static bool open_take(void *context, const char *path, uint32_t start_ms, AudioT
                                          .total_samples = TRACK_FRAMES},
                               .codec = take->compressed ? AUDIO_CODEC_FLAC : AUDIO_CODEC_WAV};
     running = running && !(take == &piped.take && take->compressed);
+    switch_on_core1(take);
     return true;
 }
 
@@ -204,7 +216,7 @@ static void start_player(Player *player, EqPipe *pipe)
 static void start_both(Core1 behaviour, const HalAudioEqualizer *curve)
 {
     core1 = behaviour;
-    running = false;
+    running = switched_on = false;
     now_ms = asked = starts = stops = worked = powering = 0;
     start_player(&direct, NULL);
     start_player(&piped, &piped.pipe);
@@ -495,6 +507,37 @@ static void a_rate_that_core0_can_equalize_does_not_use_core1(void)
     CHECK_EQUAL(0, starts);
 }
 
+static bool plays_up_to_a_new_rate(void)
+{
+    uint32_t rate = 0;
+    for (uint32_t heard = 0; heard < 2 * HEARD_FRAMES; heard += STEP) {
+        if (audio_engine_wants_rate(&direct.engine, &rate) &&
+            audio_engine_wants_rate(&piped.engine, &rate)) {
+            return true;
+        }
+        listen(STEP);
+    }
+    return false;
+}
+
+/* A burned disc opens the next song two seconds before it sounds. */
+static void core1_stays_on_for_a_song_that_waits_behind_a_low_rate(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_QUICK, &curve);
+    play_both("la", 0, 0);
+    queue_both((AudioEngineTrack){.path = "hb", .token = 2, .pregap = true});
+    CHECK(plays_up_to_a_new_rate());
+    CHECK_EQUAL(0, stops);
+    audio_engine_restart(&direct.engine);
+    audio_engine_restart(&piped.engine);
+    direct.consumed = piped.consumed = direct.heard_frames = piped.heard_frames = 0;
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(TRACK_FRAMES, worked);
+}
+
 static void check_piped_curve(const HalAudioEqualizer *curve)
 {
     start_both(CORE1_QUICK, curve);
@@ -658,6 +701,7 @@ int main(void)
         TEST_CASE(frames_core1_left_unfinished_are_equalized_on_core0),
         TEST_CASE(a_finished_queue_leaves_the_pipe_alone_until_the_next_track),
         TEST_CASE(a_rate_that_core0_can_equalize_does_not_use_core1),
+        TEST_CASE(core1_stays_on_for_a_song_that_waits_behind_a_low_rate),
         TEST_CASE(single_band_curves_and_stall_recovery_keep_input_intact),
         TEST_CASE(compressed_songs_keep_the_filters_that_change_the_sound_most),
         TEST_CASE(crossfeed_leaves_time_for_fewer_filters),

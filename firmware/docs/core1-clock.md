@@ -187,12 +187,13 @@ before the curve changes, at the end of a file and before it stops or seeks, so
 joins stay gapless and a curve changes the same way as on core 0.
 
 Powering core 1 up takes 65 ms, close to the 73 ms the output ring holds at
-192 kHz. `board_core1_start_eq_pipe` therefore takes one power step per audio
-service, and core 0 equalizes until core 1 is ready. When a FLAC track is
-followed by a WAV track, core 1 stays powered and only changes program. If core 1
-does not start, or finishes nothing for 100 ms, core 0 equalizes the rest of the
-track. When the equalizer is switched off above 96 kHz, core 1 is held in reset
-instead of powered down, because powering it down takes 35 ms.
+192 kHz, and the first program after switching on also tests the accelerator. A
+WAV or AIFF track above 96 kHz therefore starts core 1 as it opens, before it
+sounds, and holds it in reset, also without an equalizer. Core 1 is then ready for
+the pipe and for a compressed track that follows without a pause. Core 0 equalizes
+until the pipe runs. If core 1 does not start, or finishes nothing for 20 ms,
+core 0 equalizes the rest of the track. Switching the equalizer off above 96 kHz
+also only holds core 1, because powering it down takes 35 ms.
 
 Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
 card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers

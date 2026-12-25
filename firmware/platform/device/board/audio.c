@@ -67,7 +67,6 @@ enum {
     TONE_AMPLITUDE = 9000,
     MILLISECONDS_PER_SECOND = 1000,
     JACK_POLL_MS = 10,
-    SHORT_RING_ABOVE_HZ = 96000,
     LIGHT_CODECS = (1u << AUDIO_CODEC_FLAC) | (1u << AUDIO_CODEC_WAV) | (1u << AUDIO_CODEC_MP3) |
         (1u << AUDIO_CODEC_ALAC) | (1u << AUDIO_CODEC_AIFF)
 };
@@ -175,9 +174,9 @@ static void pump(void)
         }
         board_audio_source_fill(fill_budget);
     }
-    uint32_t pumps = engine.output_rate > SHORT_RING_ABOVE_HZ ? SHORT_RING_PUMPS
-                     : timing.rest_ms != 0 || low             ? RESTING_PUMPS
-                                                              : 1;
+    uint32_t pumps = engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ ? SHORT_RING_PUMPS
+                     : timing.rest_ms != 0 || low                   ? RESTING_PUMPS
+                                                                    : 1;
     for (uint32_t pump_index = 0; pump_index < pumps; pump_index++) {
         if (pump_index > 0) {
             update_consumed();
@@ -268,7 +267,7 @@ static bool stop_eq_pipe(void)
     if (using_core1) {
         return true;
     }
-    if (engine.output_rate > SHORT_RING_ABOVE_HZ) {
+    if (engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ) {
         board_core1_hold();
         return false;
     }
@@ -1141,7 +1140,8 @@ bool board_audio_running_low(void)
 
 static uint32_t full_enough(void)
 {
-    return engine.output_rate > SHORT_RING_ABOVE_HZ ? RING_FRAMES * 31 / 32 : RING_FRAMES * 3 / 4;
+    return engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ ? RING_FRAMES * 31 / 32
+                                                          : RING_FRAMES * 3 / 4;
 }
 
 static int32_t served_level(void)

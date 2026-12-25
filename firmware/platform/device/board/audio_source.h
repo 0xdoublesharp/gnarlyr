@@ -10,6 +10,11 @@
 #include "device/wav_source.h"
 #include "hal/audio.h"
 
+/* The output ring holds less than 80 ms of a song above this rate. */
+enum {
+    AUDIO_SHORT_RING_ABOVE_HZ = 96000
+};
+
 typedef struct AudioSourceBuffers {
     FlacDecoder *flac;
     WavBuffers *wav;

@@ -694,10 +694,11 @@ static void flush_pipe(AudioEngine *engine)
     }
 }
 
+/* While the last song drains, the next one is open but the output still has the old rate. */
 static bool piping(AudioEngine *engine)
 {
     EqPipe *pipe = engine->pipe;
-    if (pipe == NULL || !engine->decoding) {
+    if (pipe == NULL || !engine->decoding || engine->draining) {
         return false;
     }
     bool wanted = equalizes_in_software(engine) && engine->output_rate > PIPED_ABOVE_RATE &&

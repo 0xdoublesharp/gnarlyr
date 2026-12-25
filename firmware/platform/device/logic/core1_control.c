@@ -60,7 +60,7 @@ static void write_all(const Core1Bus *bus, const Write *writes, uint32_t count)
     }
 }
 
-bool core1_powered(const Core1Bus *bus)
+static bool core1_powered(const Core1Bus *bus)
 {
     return (bus->read(bus->context, PMU_STATUS) & PMU_CORE1_DOMAIN) == 0;
 }
@@ -104,15 +104,6 @@ static bool power_write(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider,
     }
     bus->write(bus->context, writes[index].address, writes[index].value);
     return true;
-}
-
-bool core1_power_step(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider, uint32_t step)
-{
-    if (step == 0) {
-        set_domain_power(bus, false);
-        return true;
-    }
-    return power_write(bus, pll_mhz, divider, step - 1);
 }
 
 CORE_SEAM Core1Result core1_power_up(const Core1Bus *bus, uint32_t pll_mhz, uint32_t divider)

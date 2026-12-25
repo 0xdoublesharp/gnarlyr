@@ -36,8 +36,7 @@ bool board_core1_active;
 static bool accel_known;
 static uint32_t accel_classes;
 
-static uint8_t power_steps;
-static uint32_t power_step_ms;
+static uint32_t pipe_started_ms;
 static uint16_t loaded_image_sector;
 Core1Program board_core1_streaming_program;
 
@@ -176,7 +175,7 @@ static void test_accelerator(void)
 
 static Core1Result load_program(Core1Program program)
 {
-    if (program != CORE1_PROGRAM_USB_EQ && program != CORE1_PROGRAM_EQ_PIPE) {
+    if (program != CORE1_PROGRAM_USB_EQ) {
         test_accelerator();
     }
     uint16_t sector = PROGRAM_SECTORS[program];
@@ -248,26 +247,6 @@ void board_core1_park(void)
     }
 }
 
-static EqPipeStart power_for_pipe(uint32_t pll_mhz)
-{
-    uint32_t waited_ms = hal_clock_milliseconds() - power_step_ms;
-    if (power_steps > 0 && waited_ms < CORE1_POWER_STEP_MS) {
-        return EQ_PIPE_WAITING;
-    }
-    if (power_steps == 1 && !core1_powered(&BUS)) {
-        return waited_ms < CORE1_POWER_TIMEOUT_MS ? EQ_PIPE_WAITING : EQ_PIPE_FAILED;
-    }
-    power_step_ms += waited_ms;
-    if (core1_power_step(&BUS, pll_mhz, core1_divider_for(pll_mhz), power_steps)) {
-        power_steps++;
-    } else {
-        power_steps = 0;
-        board_core1_active = true;
-        board_core1_streaming_program = CORE1_PROGRAM_HELD;
-    }
-    return EQ_PIPE_WAITING;
-}
-
 static EqPipeStart load_pipe(uint32_t pll_mhz)
 {
     core1_warm_reset(&BUS, pll_mhz, core1_divider_for(pll_mhz));
@@ -277,7 +256,7 @@ static EqPipeStart load_pipe(uint32_t pll_mhz)
     }
     core1_release(&BUS);
     board_core1_streaming_program = CORE1_PROGRAM_STARTING;
-    power_step_ms = hal_clock_milliseconds();
+    pipe_started_ms = hal_clock_milliseconds();
     return EQ_PIPE_WAITING;
 }
 
@@ -288,7 +267,7 @@ static EqPipeStart await_pipe(void)
         board_core1_streaming_program = CORE1_PROGRAM_EQ_PIPE;
         return EQ_PIPE_READY;
     }
-    if (reply == CORE1_NO_REPLY && hal_clock_milliseconds() - power_step_ms < REPLY_TIMEOUT_MS) {
+    if (reply == CORE1_NO_REPLY && hal_clock_milliseconds() - pipe_started_ms < REPLY_TIMEOUT_MS) {
         return EQ_PIPE_WAITING;
     }
     loaded_image_sector = 0;
@@ -302,11 +281,8 @@ EqPipeStart board_core1_start_eq_pipe(void)
         return EQ_PIPE_READY;
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
-    if (pll_mhz < LOWEST_PLL_MHZ) {
+    if (!board_core1_active || pll_mhz < LOWEST_PLL_MHZ) {
         return EQ_PIPE_FAILED;
-    }
-    if (!board_core1_active) {
-        return power_for_pipe(pll_mhz);
     }
     return board_core1_streaming_program == CORE1_PROGRAM_STARTING ? await_pipe()
                                                                    : load_pipe(pll_mhz);
@@ -322,8 +298,7 @@ void board_core1_hold(void)
 
 void board_core1_stop(void)
 {
-    if (board_core1_active || power_steps > 0) {
-        power_steps = 0;
+    if (board_core1_active) {
         board_start_record_step(HAL_START_STEP_CORE1_STOP);
         (void)stop_core1();
         board_start_record_step_done();
