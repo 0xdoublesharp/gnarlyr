@@ -26,6 +26,8 @@ enum {
     FRAME_MS = 20,
     TAP_MS = 30,
     SETTLE_MS = 1000,
+    SOON_MS = 200,
+    SLOW_WRITE_MS = 20000,
     PAGE_LIT_MS = 120000,
     BOOK_BYTES = 16 * 1024,
     WORDS_PER_PARAGRAPH = 60
@@ -82,9 +84,9 @@ static void add_player_files(void)
 static void run(uint32_t duration_ms)
 {
     for (uint32_t elapsed = 0; elapsed < duration_ms; elapsed += FRAME_MS) {
-        now_ms += FRAME_MS;
-        fake_hal_set_milliseconds(now_ms);
+        fake_hal_set_milliseconds(now_ms + FRAME_MS);
         app_step();
+        now_ms = hal_clock_milliseconds();
     }
 }
 
@@ -105,12 +107,17 @@ static void start(void)
     restart();
 }
 
-static void tap(Key key)
+static void press(Key key)
 {
     if (!wheel_tap(key, &now_ms)) {
         fake_hal_queue_transition(key, true, now_ms);
         fake_hal_queue_transition(key, false, now_ms + TAP_MS);
     }
+}
+
+static void tap(Key key)
+{
+    press(key);
     run(SETTLE_MS);
 }
 
@@ -190,13 +197,34 @@ static void a_page_stays_lit_for_two_minutes_but_the_list_does_not(void)
     CHECK(!fake_hal_display_on());
 }
 
-static void covers_built_in_the_background_leave_the_page_on_the_screen(void)
+/* Opens a book while covers wait to be built as soon as no key is pressed for a while. */
+static void open_book_with_covers_to_build(void)
 {
     start();
     const uint8_t pending[8] = {'D', 'S', 'S', 'G', 0, 1, 0, 1};
     CHECK(hal_file_write_at(MUSIC_CHECK_PATH, 512, pending, sizeof pending));
     restart();
     open_book(BOOK_EMMA);
+}
+
+static void covers_that_take_longer_than_the_screen_timeout_do_not_darken_the_page(void)
+{
+    open_book_with_covers_to_build();
+    uint32_t opened_ms = now_ms;
+    int passes = fake_hal_rescan_loads();
+    fake_hal_slow_writes(SLOW_WRITE_MS);
+    for (uint32_t elapsed = 0; elapsed < 2 * APP_COVERS_IDLE_MS; elapsed += FRAME_MS) {
+        run(FRAME_MS);
+    }
+    CHECK(fake_hal_rescan_loads() > passes);
+    CHECK(now_ms - opened_ms > settings_screen_timeout_ms(&app_settings.settings));
+    CHECK(now_ms - opened_ms < PAGE_LIT_MS);
+    CHECK(fake_hal_display_on());
+}
+
+static void covers_built_in_the_background_leave_the_page_on_the_screen(void)
+{
+    open_book_with_covers_to_build();
     uint32_t page = page_shown();
     int passes = fake_hal_rescan_loads();
     bool kept = true;
@@ -243,6 +271,25 @@ static void a_book_opens_at_its_page_after_a_restart(void)
     CHECK(page_shown() == page);
 }
 
+/* In standby nothing runs that could save the place later. */
+static void a_page_turned_just_before_standby_is_kept(void)
+{
+    start();
+    app_settings.settings.standby_enabled = true;
+    open_book(BOOK_EMMA);
+    tap(KEY_VOLUME_UP);
+    press(KEY_VOLUME_UP);
+    run(SOON_MS);
+    uint32_t page = page_shown();
+    tap(KEY_POWER);
+    CHECK(app_standby()->active);
+    app_reset_for_test();
+    restart();
+    open_book(BOOK_EMMA);
+    CHECK(title_is("Emma"));
+    CHECK(page_shown() == page);
+}
+
 static void a_book_with_missing_characters_points_to_the_music_fonts_once(void)
 {
     start();
@@ -259,9 +306,11 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_book_opens_from_home_and_back_leads_through_the_list_to_home),
         TEST_CASE(a_page_stays_lit_for_two_minutes_but_the_list_does_not),
+        TEST_CASE(covers_that_take_longer_than_the_screen_timeout_do_not_darken_the_page),
         TEST_CASE(covers_built_in_the_background_leave_the_page_on_the_screen),
         TEST_CASE(a_page_survives_the_loss_of_its_module),
         TEST_CASE(a_book_opens_at_its_page_after_a_restart),
+        TEST_CASE(a_page_turned_just_before_standby_is_kept),
         TEST_CASE(a_book_with_missing_characters_points_to_the_music_fonts_once),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

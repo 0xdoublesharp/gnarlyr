@@ -559,7 +559,7 @@ Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into
 - **Open a book:** The list starts on the last book you read and shows how far you are in each one. If you go straight Home from another folder, it starts there next time. Press **▶** (**Center** on DAP Neo) to open it.
 - **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. In **Portrait** and in **Landscape, flipped**, the two trade places, as they do in lists. On DAP Neo, turn the wheel.
 - **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
-- **Screen:** A page stays lit for two minutes after you last pressed a key, or longer if your **Screen timeout** is longer. When it goes dark, tap **Power** to light it again. On ECHO and ECHO MINI, **Vol+** and **Vol−** change the volume while the screen is off.
+- **Screen:** A page stays lit for two minutes after you last pressed a key, or longer if your **Screen timeout** is longer. **Auto off** waits for those two minutes too. When the page goes dark, tap **Power** to light it again. On ECHO and ECHO MINI, **Vol+** and **Vol−** change the volume while the screen is off.
 - **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
 - **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.
 - **Your place:** Gnarlyr keeps your place in the 48 books you read most recently.

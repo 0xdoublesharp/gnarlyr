@@ -80,13 +80,19 @@ size_t reader_fit_line(void *context, const char *text)
 }
 
 /* Counts letters by their first bytes: right-to-left ones in the upper half, those of all other
-   scripts in the lower half. */
+   scripts in the lower half. Hebrew points and Arabic vowel marks are no letters: a text that has
+   them would seem to be written the other way for its most part. */
 static uint32_t count_letters(const char *text)
 {
     uint32_t letters = 0;
     for (; *text != '\0'; text++) {
         uint32_t byte = (uint8_t)*text;
-        if (byte - 0xD6u <= 9u) {
+        uint32_t next = (uint8_t)text[1];
+        if (byte == 0xD6u || (byte == 0xD7u && next < 0x90u) ||
+            (byte == 0xD9u && next - 0x8Bu < 0x15u)) {
+            continue;
+        }
+        if (byte - 0xD7u <= 8u) {
             letters += RTL_LETTER;
         } else if ((byte | 0x20u) - 'a' < 26u || (byte - 0xC3u <= 0x2Au && byte != 0xE2u)) {
             letters++;

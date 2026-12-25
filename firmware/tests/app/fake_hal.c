@@ -2186,6 +2186,7 @@ static uint32_t written_before_cut(const char *path, uint32_t length)
 
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     FakeFile *file = fake_file(path);
     if (fake.fail_write_number > 0 && strcmp(path, fake.fail_write_path) == 0 &&
         --fake.fail_write_number == 0) {

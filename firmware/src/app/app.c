@@ -394,7 +394,7 @@ CORE_SEAM void app_step(void)
         debug_loop_boot(DEBUG_BOOT_INTERACTIVE);
         app_dispatch_key_events(now_ms);
     }
-    if (pw->power.standby_active) {
+    if (pw->power.standby_active && !pw->display_on) {
         if (pw->usb_power) {
             app_continue_covers(now_ms);
         }

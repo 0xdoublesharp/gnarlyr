@@ -206,6 +206,11 @@ static void one_damaged_byte_does_not_turn_a_utf8_book_into_latin1(void)
         text[1] = '\xFF';
         CHECK(open_string(text));
         CHECK_EQUAL(BOOK_UTF8, book.text.encoding);
+        for (size_t word = 0; word < 500; word += 20) {
+            text[word * strlen(words[index]) + 1] = '\xFF';
+        }
+        CHECK(open_string(text));
+        CHECK_EQUAL(BOOK_UTF8, book.text.encoding);
     }
 }
 

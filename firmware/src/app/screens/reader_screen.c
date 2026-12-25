@@ -10,6 +10,7 @@
 #include "core/utf8.h"
 #include "default_theme.h"
 #include "hal/audio.h"
+#include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "screens/format_work.h"
@@ -327,20 +328,30 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 }
 
 /* A page takes longer to read than most screen timeouts last. The time of the last key is moved on
-   only when the screen is about to go dark, because the header also scrolls by it. */
-static void stay_lit(ReaderScreen *reader)
+   only when the screen is about to go dark, because the header also scrolls by it. The clock is
+   read again, because covers may have been built for a minute since this pass began. */
+static void stay_lit(ReaderScreen *reader, PowerPolicy *power)
 {
-    PowerPolicy *power = &app_power_state.power;
+    uint32_t now_ms = hal_clock_milliseconds();
     uint32_t timeout_ms = power->timeout_ms;
     if (power->last_activity_ms != reader->lit_ms) {
         reader->read_ms = power->last_activity_ms;
         reader->lit_ms = reader->read_ms;
     }
     if (timeout_ms != 0 && timeout_ms < LIT_MS &&
-        deadline_reached(reader->now_ms, reader->lit_ms + timeout_ms - DARK_SOON_MS)) {
+        deadline_reached(now_ms, reader->lit_ms + timeout_ms - DARK_SOON_MS)) {
         uint32_t last_ms = reader->read_ms + LIT_MS - timeout_ms;
-        reader->lit_ms = deadline_reached(reader->now_ms, last_ms) ? last_ms : reader->now_ms;
+        reader->lit_ms = deadline_reached(now_ms, last_ms) ? last_ms : now_ms;
         power->last_activity_ms = reader->lit_ms;
+    }
+}
+
+/* The player does not switch itself off while the page is still lit. */
+static void stay_awake(const ReaderScreen *reader, PowerPolicy *power)
+{
+    uint32_t awake_ms = reader->read_ms + LIT_MS - power->auto_off_ms;
+    if (deadline_reached(awake_ms, power->awake_ms)) {
+        power->awake_ms = awake_ms;
     }
 }
 
@@ -350,7 +361,8 @@ static void update(void *context, uint32_t now_ms)
     ReaderScreen *reader = &ui->reader;
     reader->now_ms = now_ms;
     if (!dark(ui)) {
-        stay_lit(reader);
+        stay_lit(reader, &app_power_state.power);
+        stay_awake(reader, &app_power_state.power);
         (void)prepare(ui);
         name_screen(reader);
     }

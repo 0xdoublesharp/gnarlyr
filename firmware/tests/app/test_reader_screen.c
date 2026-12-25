@@ -24,12 +24,14 @@
 
 enum {
     WORDS = 3000,
+    LONG_BOOK_WORDS = 5000,
     WORDS_PER_PARAGRAPH = 90,
     TEXT_BYTES = 32768,
     PAGE_LIMIT = 1000,
     SAVE_MS = 500,
     AGAIN_MS = 30000,
     LIT_MS = 120000,
+    MINUTE_MS = 60000,
     SHORT_TIMEOUT_MS = 30000,
     LONG_READ_MS = 400000,
     PASS_MS = 100,
@@ -56,6 +58,13 @@ enum {
 #define HELLO "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"
 #define HEBREW_ALPHABET                                                                            \
     " " DASH " \xD7\x90 " DASH " \xD7\x91 " DASH " \xD7\x92 " DASH " \xD7\x93 " DASH " \xD7\x94"
+/* "Jerusalem" and "the library" with their points and vowel marks. */
+#define POINTED_JERUSALEM                                                                          \
+    "\xD7\x99\xD6\xB0\xD7\xA8\xD7\x95\xD6\xBC\xD7\xA9\xD6\xB8\xD7\x81"                             \
+    "\xD7\x9C\xD6\xB7\xD7\x99\xD6\xB4\xD7\x9D"
+#define POINTED_LIBRARY                                                                            \
+    "\xD8\xA7\xD9\x8E\xD9\x84\xD9\x92\xD9\x85\xD9\x8E\xD9\x83\xD9\x92"                             \
+    "\xD8\xAA\xD9\x8E\xD8\xA8\xD9\x8E\xD8\xA9\xD9\x8F"
 #define HEBREW_WORDS                                                                               \
     "\xD7\x9C\xD7\x90\xD7\x95\xD7\xA8 " JERUSALEM " \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"
 
@@ -110,6 +119,12 @@ static void reload_module(void)
     book_store_load(books_store());
 }
 
+static void set_time(uint32_t time_ms)
+{
+    now_ms = time_ms;
+    fake_hal_set_milliseconds(time_ms);
+}
+
 static void start_with(const void *bytes, uint32_t size)
 {
     app_reset_for_test();
@@ -119,7 +134,7 @@ static void start_with(const void *bytes, uint32_t size)
     CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, 7));
     theme = BOARD_THEME;
     dark = false;
-    now_ms = 1000;
+    set_time(1000);
     ui = (BooksUi){0};
     reload_module();
     books_ui_init(&ui, (BooksConfig){&player, &theme, &dark});
@@ -145,7 +160,7 @@ static void open_words(void)
 
 static void wait_ms(uint32_t elapsed_ms)
 {
-    now_ms += elapsed_ms;
+    set_time(now_ms + elapsed_ms);
     reader()->update(&ui, now_ms);
 }
 
@@ -706,6 +721,8 @@ static void holding_play_or_back_closes_the_options_and_home_leaves_them(void)
     press(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
     CHECK_EQUAL(SCREEN_ACTION_POP_TO_ROOT, press(KEY_BACK, KEY_GESTURE_LONG_PRESS));
     CHECK_EQUAL(ui.reader.offset, saved_place().offset);
+    enter();
+    CHECK(!ui.reader.choosing);
 }
 
 static void the_place_is_saved_a_while_after_the_last_page_turn(void)
@@ -721,6 +738,23 @@ static void the_place_is_saved_a_while_after_the_last_page_turn(void)
     CHECK_EQUAL(ui.reader.percent, saved_place().percent);
     CHECK(ui.reader.percent > 0);
     CHECK(saved_last());
+}
+
+static void a_turn_within_one_percent_is_saved_too(void)
+{
+    start_with(text, write_words(LONG_BOOK_WORDS));
+    look(TEXT_SIZE_LARGE);
+    enter();
+    uint8_t percent;
+    int pages = 0;
+    do {
+        wait_ms(SAVE_MS);
+        percent = ui.reader.percent;
+        turn(1);
+    } while (ui.reader.percent != percent && ++pages < PAGE_LIMIT);
+    CHECK_EQUAL(percent, ui.reader.percent);
+    wait_ms(SAVE_MS);
+    CHECK_EQUAL(ui.reader.offset, saved_place().offset);
 }
 
 static void an_unchanged_place_is_not_saved_again(void)
@@ -872,7 +906,7 @@ static void a_place_not_saved_yet_outlives_a_screen_opened_over_the_page(void)
     uint32_t offset = ui.reader.offset;
     reload_module();
     books_ui_init(&ui, ui.config);
-    now_ms += 1000;
+    set_time(now_ms + 1000);
     enter();
     CHECK_EQUAL(offset, ui.reader.offset);
     CHECK_EQUAL(offset, page()->start);
@@ -939,7 +973,7 @@ static uint32_t lit_ms(uint32_t most_ms)
     PowerPolicy *power = &app_power_state.power;
     uint32_t start_ms = now_ms;
     do {
-        now_ms += PASS_MS;
+        set_time(now_ms + PASS_MS);
         (void)power_policy_update(power, now_ms);
         dark = !power->display_on;
         reader()->update(&ui, now_ms);
@@ -965,6 +999,30 @@ static void a_page_stays_lit_for_two_minutes_or_a_longer_screen_timeout(void)
         (void)open_with_timeout(timeout_ms);
         CHECK_EQUAL(expected_ms, lit_ms(LONG_READ_MS));
     }
+}
+
+static void auto_off_waits_only_until_the_page_goes_dark(void)
+{
+    PowerPolicy *power = open_with_timeout(SHORT_TIMEOUT_MS);
+    power_policy_set_auto_off(power, MINUTE_MS, now_ms);
+    CHECK_EQUAL(LIT_MS, lit_ms(LONG_READ_MS));
+    power = open_with_timeout(SHORT_TIMEOUT_MS);
+    power_policy_set_auto_off(power, 5 * MINUTE_MS, now_ms);
+    uint32_t key_ms = now_ms;
+    CHECK_EQUAL(LIT_MS, lit_ms(LONG_READ_MS));
+    CHECK_EQUAL(key_ms, power->awake_ms);
+}
+
+/* Covers built between two passes hold up the screen, but the clock goes on. */
+static void a_long_pass_does_not_use_up_the_two_minutes(void)
+{
+    PowerPolicy *power = open_with_timeout(SHORT_TIMEOUT_MS);
+    uint32_t pass_ms = now_ms;
+    set_time(now_ms + MINUTE_MS);
+    reader()->update(&ui, pass_ms);
+    CHECK(!power_policy_update(power, now_ms));
+    CHECK(power->display_on);
+    CHECK_EQUAL(LIT_MS - MINUTE_MS, lit_ms(LONG_READ_MS));
 }
 
 static void a_key_or_waking_the_screen_lights_the_page_for_two_minutes_more(void)
@@ -1122,6 +1180,19 @@ static void reading_laying_out_and_drawing_a_page_feed_the_audio(void)
     draw();
     CHECK(fake_hal_audio_service_count() - services >= letters_on_page() / 2);
     CHECK(!text_service_active());
+}
+
+/* A page of empty lines has no letters that could feed it instead. */
+static void every_read_of_a_book_feeds_the_audio(void)
+{
+    memset(text, '\n', sizeof text);
+    start_with(text, sizeof text);
+    int services = fake_hal_audio_service_count();
+    int reads = fake_hal_file_read_count();
+    enter();
+    reads = fake_hal_file_read_count() - reads;
+    CHECK(reads > 5);
+    CHECK(fake_hal_audio_service_count() - services >= reads);
 }
 
 static void a_shorter_file_is_read_to_its_new_end(void)
@@ -1315,9 +1386,14 @@ static void thai_marks_stay_with_their_letter(void)
     }
 }
 
+static bool right_to_left(char byte)
+{
+    return byte == '\xD7' || byte == '\xD8' || byte == '\xD9';
+}
+
 static bool mixes_directions(const char *line)
 {
-    return strchr(line, '\xD7') != NULL &&
+    return strpbrk(line, "\xD7\xD8\xD9") != NULL &&
            strpbrk(line, "abcdefghijklmnopqrstuvwxyz\xD0\xD1") != NULL;
 }
 
@@ -1334,7 +1410,7 @@ static void check_directions(uint32_t size, bool rtl)
                 const char *shown = shown_line(line);
                 bool mixed = mixes_directions(shown);
                 CHECK(mixed ? line_runs(line, rtl) : *shown == '\0' || saw(shown));
-                foreign_first += mixed && (*shown == '\xD7') != rtl;
+                foreign_first += mixed && right_to_left(*shown) != rtl;
             }
         } while (next_page());
     }
@@ -1352,6 +1428,15 @@ static void a_foreign_word_does_not_turn_its_line_round(void)
         "\xD7\x94\xD7\xA2\xD7\x99\xD7\xA8",
         "\xD7\x9C\xD7\x9E\xD7\x9C\xD7\x95\xD7\x9F",
         "\xD7\xA2\xD7\x9D Ann \xD7\x94\xD7\x99\xD7\x95\xD7\x9D"};
+    static const char *const ARABIC_BOOK[PIECES] = {
+        "\xD9\x81\xD9\x8A",
+        "\xD9\x87\xD8\xB0\xD8\xA7",
+        "\xD9\x83\xD8\xAA\xD8\xA7\xD8\xA8",
+        "\xD9\x85\xD8\xAF\xD9\x8A\xD9\x86\xD8\xA9",
+        "\xD9\x85\xD9\x86",
+        "\xD8\xA8\xD9\x8A\xD8\xAA",
+        "\xD8\xB4\xD8\xA7\xD8\xB1\xD8\xB9",
+        "\xD9\x85\xD8\xB9 Ann \xD8\xA7\xD9\x84\xD9\x8A\xD9\x88\xD9\x85"};
     static const char *const ENGLISH_BOOK[PIECES] = {"of", "the",  "book",  "published",
                                                      "a",  "city", "hotel", "in " CITY " today"};
     static const char *const RUSSIAN_BOOK[PIECES] = {
@@ -1364,15 +1449,16 @@ static void a_foreign_word_does_not_turn_its_line_round(void)
         "\xD0\xB4\xD0\xBE\xD0\xBC",
         "\xD0\xB2 " CITY " \xD1\x81\xD0\xB5\xD0\xB3\xD0\xBE\xD0\xB4\xD0\xBD\xD1\x8F"};
     check_directions(write_pieces(HEBREW_BOOK, " "), true);
+    check_directions(write_pieces(ARABIC_BOOK, " "), true);
     check_directions(write_pieces(ENGLISH_BOOK, " "), false);
     check_directions(write_pieces(RUSSIAN_BOOK, " "), false);
 }
 
-static bool mostly_hebrew(const char *line)
+static bool mostly_right_to_left(const char *line)
 {
     int letters = 0;
     for (; *line != '\0'; line++) {
-        letters += (*line == '\xD7') - (isalpha((uint8_t)*line) != 0);
+        letters += right_to_left(*line) - (isalpha((uint8_t)*line) != 0);
     }
     return letters > 0;
 }
@@ -1412,7 +1498,7 @@ static void check_quotations(const char *plain, const char *quoting, bool rtl)
                 const char *shown = shown_line(line);
                 if (mixes_directions(shown) && whole_paragraph(line) > 1) {
                     CHECK(line_runs(line, rtl));
-                    quotations += mostly_hebrew(shown) != rtl;
+                    quotations += mostly_right_to_left(shown) != rtl;
                 }
             }
         } while (next_page());
@@ -1437,15 +1523,28 @@ static void a_quotation_runs_the_way_of_the_paragraph_around_it(void)
                      "Collins" HEBREW_ALPHABET HEBREW_ALPHABET HEBREW_ALPHABET, true);
 }
 
-static void the_entries_of_a_word_list_stay_on_one_side(void)
+/* Points and vowel marks are no letters: a text runs the same way with them as without them. */
+static void points_do_not_turn_a_line_round(void)
+{
+    check_quotations("They read the words aloud, and then they left the old city together",
+                     "The old name of the city is spelt " POINTED_JERUSALEM " " POINTED_JERUSALEM
+                     " " POINTED_JERUSALEM " " POINTED_JERUSALEM " here",
+                     false);
+    check_quotations("They read the words aloud, and then they left the old city together",
+                     POINTED_JERUSALEM " they read the words aloud " POINTED_JERUSALEM
+                                       " " POINTED_JERUSALEM " " POINTED_JERUSALEM,
+                     true);
+}
+
+static void check_word_list(const char *translation)
 {
     static const char *const LIST[] = {"apple",         "station", "car",
                                        "international", "dog",     "library"};
     uint32_t size = 0;
     int mixed = 0;
     for (int entry = 0; entry < 60; entry++) {
-        size += (uint32_t)snprintf(text + size, sizeof text - size,
-                                   "%s \xE2\x80\x93 " JERUSALEM "\n", LIST[entry % 6]);
+        size += (uint32_t)snprintf(text + size, sizeof text - size, "%s \xE2\x80\x93 %s\n",
+                                   LIST[entry % 6], translation);
     }
     for (int variant = 0; variant < LOOKS; variant++) {
         open_look(variant, size, HEBREW);
@@ -1453,10 +1552,16 @@ static void the_entries_of_a_word_list_stay_on_one_side(void)
         for (int line = 0; line < page()->count; line++) {
             const char *shown = shown_line(line);
             CHECK(!mixes_directions(shown) || line_runs(line, false));
-            mixed += mixes_directions(shown) && mostly_hebrew(shown);
+            mixed += mixes_directions(shown) && mostly_right_to_left(shown);
         }
     }
     CHECK(mixed > 0);
+}
+
+static void the_entries_of_a_word_list_stay_on_one_side(void)
+{
+    check_word_list(JERUSALEM);
+    check_word_list(POINTED_LIBRARY);
 }
 
 /* Shows a page of Hebrew words with the sentence in a line of its own. */
@@ -1588,6 +1693,7 @@ int main(void)
         TEST_CASE(back_to_the_beginning_shows_the_first_page),
         TEST_CASE(holding_play_or_back_closes_the_options_and_home_leaves_them),
         TEST_CASE(the_place_is_saved_a_while_after_the_last_page_turn),
+        TEST_CASE(a_turn_within_one_percent_is_saved_too),
         TEST_CASE(an_unchanged_place_is_not_saved_again),
         TEST_CASE(opening_a_book_makes_it_the_last_one_read),
         TEST_CASE(leaving_saves_the_place_at_once),
@@ -1600,6 +1706,8 @@ int main(void)
         TEST_CASE(drawing_never_takes_the_work_area_back),
         TEST_CASE(missing_unreadable_and_empty_books_say_so),
         TEST_CASE(a_page_stays_lit_for_two_minutes_or_a_longer_screen_timeout),
+        TEST_CASE(auto_off_waits_only_until_the_page_goes_dark),
+        TEST_CASE(a_long_pass_does_not_use_up_the_two_minutes),
         TEST_CASE(a_key_or_waking_the_screen_lights_the_page_for_two_minutes_more),
         TEST_CASE(a_screen_switched_off_is_left_alone),
         TEST_CASE(the_header_is_not_disturbed_before_the_screen_would_go_dark),
@@ -1610,6 +1718,7 @@ int main(void)
 #endif
         TEST_CASE(utf_16_books_are_read_like_the_others),
         TEST_CASE(reading_laying_out_and_drawing_a_page_feed_the_audio),
+        TEST_CASE(every_read_of_a_book_feeds_the_audio),
         TEST_CASE(a_shorter_file_is_read_to_its_new_end),
         TEST_CASE(playing_music_is_paused_and_never_restarted),
         TEST_CASE(words_longer_than_a_line_are_cut_and_never_hidden),
@@ -1619,6 +1728,7 @@ int main(void)
         TEST_CASE(thai_marks_stay_with_their_letter),
         TEST_CASE(a_foreign_word_does_not_turn_its_line_round),
         TEST_CASE(a_quotation_runs_the_way_of_the_paragraph_around_it),
+        TEST_CASE(points_do_not_turn_a_line_round),
         TEST_CASE(the_entries_of_a_word_list_stay_on_one_side),
         TEST_CASE(a_line_of_its_own_runs_with_its_page_unless_it_is_mostly_foreign),
         TEST_CASE(a_page_looks_the_same_in_strips),
