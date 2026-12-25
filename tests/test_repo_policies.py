@@ -88,7 +88,7 @@ C_FILE_LINE_CEILINGS = {
     "firmware/src/app/discovery_screen.c": 1749,
     "firmware/src/app/mixtape_screen.c": 711,
     "firmware/src/app/personal_tags.c": 640,
-    "firmware/src/app/player.c": 1085,
+    "firmware/src/app/player.c": 1064,
     "firmware/src/app/screens/cassette_now_playing.c": 958,
     "firmware/src/app/screens/cover_flow_screen.c": 1167,
     "firmware/src/app/screens/listening_screen.c": 846,

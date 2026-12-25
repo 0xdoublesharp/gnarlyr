@@ -652,41 +652,17 @@ void player_set_repeat(Player *player, RepeatMode repeat)
     }
 }
 
-static void take_next(Player *player)
-{
-    switch (player->pending.source) {
-    case PLAYER_NEXT_FROM_UP_NEXT:
-        up_next_first(&player->up_next, &player->track);
-        up_next_drop(&player->up_next, 1);
-        player->from_up_next = true;
-        return;
-    case PLAYER_NEXT_SAME_SONG:
-        return;
-    case PLAYER_NEXT_FROM_QUEUE:
-        break;
-    }
-    play_queue_move_to(&player->queue, player->pending.cursor);
-    play_queue_current(&player->queue, &player->track);
-    player->from_up_next = false;
-}
-
-static void take_next_and_note(Player *player)
-{
-    take_next(player);
-    player_note_spoken(player, player->track);
-}
-
 static void advance_to_next(Player *player)
 {
     player->up_next_revision++;
     player->ab_repeat = 0;
     player->previous_track = player->track;
-    take_next_and_note(player);
+    player_take_next(player);
     player->current_token = player->pending.token;
     player->start_ms = player->pending.start_ms;
     player->pending.active = false;
     player_requeue(player);
-    player->handoff_save = 2;
+    player->handoff_save = PLAYER_HANDOFF_NEW;
 }
 
 static bool advance_disc(Player *player)
@@ -710,6 +686,9 @@ CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, boo
         return;
     }
     if (!failed && player->disc.minutes != 0 && !player->stop_after_track && advance_disc(player)) {
+        return;
+    }
+    if (!failed && player_start_overdue(player)) {
         return;
     }
     if (player->cassette.active && !player->stop_after_track) {

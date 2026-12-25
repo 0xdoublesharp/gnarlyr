@@ -1,5 +1,6 @@
 #include "player_private.h"
 
+#include "core/seam.h"
 #include "hal/system.h"
 #include "library/library_gain.h"
 #include "playback/spoken.h"
@@ -147,4 +148,41 @@ uint32_t player_policy_transition_ms(const Player *player, uint16_t next, const 
         return 0;
     }
     return track_transition_fade_ms(&request);
+}
+
+static void take_next(Player *player)
+{
+    switch (player->pending.source) {
+    case PLAYER_NEXT_FROM_UP_NEXT:
+        up_next_first(&player->up_next, &player->track);
+        up_next_drop(&player->up_next, 1);
+        player->from_up_next = true;
+        return;
+    case PLAYER_NEXT_SAME_SONG:
+        return;
+    case PLAYER_NEXT_FROM_QUEUE:
+        break;
+    }
+    play_queue_move_to(&player->queue, player->pending.cursor);
+    play_queue_current(&player->queue, &player->track);
+    player->from_up_next = false;
+}
+
+void player_take_next(Player *player)
+{
+    take_next(player);
+    player_note_spoken(player, player->track);
+}
+
+/* A song that began and ended since the last update leaves the next one waiting: start it. An
+   output that stops during a song the player knew of has failed instead. */
+CORE_COLD bool player_start_overdue(Player *player)
+{
+    if (player->handoff_save != PLAYER_HANDOFF_NEW || !player->pending.active) {
+        return false;
+    }
+    player_take_next(player);
+    (void)player_start_playable(player, 0, 1, player->repeat != REPEAT_OFF);
+    player_save(player);
+    return true;
 }

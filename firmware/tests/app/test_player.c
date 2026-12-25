@@ -125,6 +125,34 @@ static void the_end_of_the_queue_stops_playback(void)
     CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
 }
 
+static void a_short_song_that_ends_before_the_player_looks_does_not_stop_the_queue(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    fake_hal_audio_finish_track();
+    fake_hal_audio_finish_track();
+    CHECK_EQUAL(HAL_AUDIO_STOPPED, fake_hal_audio_state());
+    player_update(started, 100);
+    CHECK(path_is(fake_hal_audio_playing_path(), HELLS_BELLS_PATH));
+    CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    CHECK(path_is(fake_hal_audio_queued_path(), SHOOT_TO_THRILL_PATH));
+}
+
+static void an_output_that_stops_by_itself_stops_the_queue(void)
+{
+    Player *started = playing(0);
+    player_update(started, 100);
+    player_update(started, 200);
+    int plays = fake_hal_audio_play_count();
+    hal_audio_release();
+    CHECK_EQUAL(HAL_AUDIO_STOPPED, fake_hal_audio_state());
+    player_update(started, 300);
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+}
+
 static void repeat_one_queues_the_same_track(void)
 {
     Player *started = playing(0);
@@ -2205,6 +2233,8 @@ int main(void)
         TEST_CASE(the_following_track_is_queued_for_gapless_playback),
         TEST_CASE(a_finished_track_moves_the_queue_on),
         TEST_CASE(the_end_of_the_queue_stops_playback),
+        TEST_CASE(a_short_song_that_ends_before_the_player_looks_does_not_stop_the_queue),
+        TEST_CASE(an_output_that_stops_by_itself_stops_the_queue),
         TEST_CASE(repeat_one_queues_the_same_track),
         TEST_CASE(repeat_all_wraps_back_to_the_first_track),
         TEST_CASE(skipping_forward_plays_the_next_track),

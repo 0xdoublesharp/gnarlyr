@@ -2,6 +2,11 @@
 
 #include "player.h"
 
+enum {
+    /* `handoff_save` when the player has moved to a new song since its last update. */
+    PLAYER_HANDOFF_NEW = 2
+};
+
 static inline uint32_t player_position_in_track(const Player *player, const HalAudioStatus *status)
 {
     bool upcoming = player->pending.active && status->token == player->pending.token;
@@ -36,6 +41,8 @@ bool player_policy_upcoming(const Player *player, PlayQueueCursor *cursor, uint1
                             PlayerNextSource *source);
 uint32_t player_policy_transition_ms(const Player *player, uint16_t next, const char *next_path);
 bool player_policy_track_after(const Player *player, PlayQueueCursor *cursor, uint16_t *track);
+void player_take_next(Player *player);
+bool player_start_overdue(Player *player);
 
 static inline bool player_disc_timing(const DiscState *disc, const PlayQueue *queue, uint32_t *ends)
 {
