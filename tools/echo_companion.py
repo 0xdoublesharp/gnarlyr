@@ -235,7 +235,7 @@ class Manager:
         runner = self.api.Tool(host=self.tool.host, volume_name=self.tool.volume_name,
                                sleep=self.tool.sleep, clock=self.tool.clock, wall=self.tool.wall)
         ran = runner.run_text(script, timeout)
-        after = self.read(self.language.recheck(context))
+        after = self.read(self.language.returned(context))
         expected = layout.changed(spec, value, before)
         if after == before:
             self.error("settings_not_applied", "the returned settings do not confirm the requested change")

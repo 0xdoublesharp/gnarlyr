@@ -12,7 +12,7 @@ import echo_companion
 import echo_debug_mcp
 import echo_language
 from test_echo_debug import VolumeCase, SYSTEM_LINES, report_text
-from test_echo_debug_loop import Clock, PlayerHost, script_report
+from test_echo_debug_loop import Clock, LateCardHost, PlayerHost, script_report
 
 BUILD = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=echo_debug.ROOT, text=True).strip()
 EXTENSION = bytes([0x02, 30, 40, 0, 0x01, 0x23, 0x45, 0x67, 0x08, 0x11, 0x01, 0, 0, 0, 0, 0])
@@ -61,7 +61,7 @@ class CompanionSettings(VolumeCase):
         self.write_report(report_text([line.replace("1051212", self.build) for line in SYSTEM_LINES]))
         self.path.write_bytes(saved_settings(flags, language))
 
-    def tool(self, mutate=None):
+    def tool(self, mutate=None, player=PlayerHost):
         self.sent = []
         def act():
             text = (self.debug / "run.txt").read_text()
@@ -69,7 +69,7 @@ class CompanionSettings(VolumeCase):
             if mutate is not None:
                 self.path.write_bytes(checked(mutate(bytearray(self.path.read_bytes()))))
             self.write_report(script_report(text, build=self.build, screenshots=()))
-        host = PlayerHost(self, act=act)
+        host = player(self, act=act)
         clock = Clock()
         return echo_debug.Tool(host, sleep=clock.sleep, clock=clock.time), host
 
@@ -116,6 +116,10 @@ class CompanionSettings(VolumeCase):
         self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertIn("set Text size=Large\n", self.sent[0])
         self.assertEqual(len(self.sent), 1)
+
+    def test_a_card_that_mounts_after_the_internal_drive_is_waited_for(self):
+        tool, _ = self.tool(self.change(24, 2), LateCardHost)
+        self.assertTrue(tool.settings_set("text_size", "large")["verified"])
 
     def test_a_localized_pack_supplies_the_actual_menu_and_option_text(self):
         snapshot = echo_language.Snapshot(echo_debug, self.build)

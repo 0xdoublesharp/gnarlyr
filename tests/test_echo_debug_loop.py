@@ -134,6 +134,21 @@ class CardRepairHost(PlayerHost):
         return usb_tree(player([medium("Internal storage", "ECHO", self.case.root), card]))
 
 
+class LateCardHost(PlayerHost):
+    """A player that comes back with only its internal drive mounted: macOS mounts the card some polls later."""
+
+    def __init__(self, case, act=None, late_polls=4):
+        super().__init__(case, act)
+        self.late_polls = late_polls
+
+    def connected_tree(self):
+        card = medium("SD card", "MUSIC", self.case.card, 32 << 30)
+        if self.ejected and self.late_polls > 0:
+            self.late_polls -= 1
+            card["volumes"][0]["mount_point"] = None
+        return usb_tree(player([medium("Internal storage", "ECHO", self.case.root), card]))
+
+
 class StuckSessionHost(PlayerHost):
     """A player that stays in its USB session after the eject, with the card still mounted."""
 
