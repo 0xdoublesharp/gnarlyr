@@ -5,6 +5,7 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "library/library_names.h"
 #include "settings/settings.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -75,7 +76,7 @@ static void load_artist(const Library *library, uint16_t track_index, char *arti
     artist[0] = '\0';
     if (library_read_track(library, track_index, &track) &&
         library_read_group(library, LIBRARY_ARTISTS, track.artist, &group)) {
-        (void)library_read_string(library, group.name, artist, capacity);
+        (void)library_shown_name(library, group.name, artist, capacity);
     }
 }
 

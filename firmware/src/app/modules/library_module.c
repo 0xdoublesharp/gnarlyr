@@ -3,6 +3,7 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "discovery_playback.h"
+#include "library/library_names.h"
 
 static DiscoveryScreen *discovery_of(AppScreens *screens)
 {
@@ -155,7 +156,7 @@ static Screen *cover_flow_hold(AppScreens *screens, DiscoveryScreen *screen)
     char title[BROWSE_LABEL_CAPACITY];
     if (flow->count == 0 || album == LIBRARY_NONE ||
         !library_read_album(screen->config.library, album, &record) ||
-        !library_read_string(screen->config.library, record.title, title, sizeof title)) {
+        !library_shown_name(screen->config.library, record.title, title, sizeof title)) {
         return NULL;
     }
     BrowseQuery child;

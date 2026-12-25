@@ -30,3 +30,5 @@ void listening_search_add(ListeningSearch *search, const ListeningTrack *track);
 void listening_search_add_album(ListeningSearch *search, const ListeningTrack *track);
 bool listening_search_step(ListeningSearch *search);
 bool listening_search_text(void *context, const ListeningTrack *track, ListeningText *text);
+bool listening_search_shown(ListeningSearch *search, const ListeningTrack *track,
+                            ListeningText *text);

@@ -74,6 +74,12 @@ STR_GENRES = Genres
 STR_FOLDERS = Folders
 # The folder holding the music on the player's own storage, shown at the top of Folders when a card is in
 STR_FOLDER_INTERNAL = Internal storage
+# Shown for the English names a library holds when a tag or a chapter title is missing: library_names.c.
+STR_UNKNOWN_ARTIST = Unknown Artist
+STR_UNKNOWN_ALBUM = Unknown Album
+STR_UNKNOWN_GENRE = Unknown Genre
+STR_CHAPTER_NUMBER = Chapter {0}
+STR_TRACK_NUMBER = Track {0}
 STR_ALL_SONGS = All songs
 STR_PLAYLISTS = Playlists
 STR_FAVORITES = Favorites

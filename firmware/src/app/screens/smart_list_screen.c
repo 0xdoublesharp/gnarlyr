@@ -12,6 +12,7 @@
 #include "core/string_builder.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
+#include "library/library_names.h"
 #include "ui/header.h"
 #include "ui/list_navigation.h"
 #include "ui/message_screen.h"
@@ -396,9 +397,9 @@ static void describe(const SmartListScreen *screen, uint16_t track, char *label,
     if (!library_read_track(library, track, &record)) {
         return;
     }
-    library_read_string(library, record.title, label, SMART_LIST_LABEL_BYTES);
+    library_shown_title(library, &record, label, SMART_LIST_LABEL_BYTES);
     if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
-        library_read_string(library, artist.name, detail, SMART_LIST_DETAIL_BYTES);
+        library_shown_name(library, artist.name, detail, SMART_LIST_DETAIL_BYTES);
     }
 }
 

@@ -145,6 +145,8 @@ The first scan reserves 4 MiB for `/.gnarlyr/library.db` if it is missing. Once 
 | disc and number | `<disc>-<track> - ` or `<track> - ` file-name prefixes, otherwise disc 1, track 0 |
 | year | first four digits of `date`, otherwise 0 |
 
+The library always stores "Unknown Artist", "Unknown Album", "Unknown Genre", "Chapter n" and "Track N" in English, so a library fits every language and its order, groups and letters never change. The player translates them only when it shows them (`library/library_names`), and the two numbered ones only for a part of a file, so a song that is really called "Track 10" keeps its title.
+
 **Albums without an album-artist tag.** Tracks whose album artist came from the artist (no album-artist tag) and that share a folder and an album title (by sort key) are one album: they all get the album artist that most of them have as artist, ties going to the one whose sort key comes first, spelled as the earliest such track spells it. So an album with a featured artist on some tracks ("The Weeknd & Justice" among "The Weeknd") stays one album instead of splitting. Tracks with an album-artist tag keep it, and the same album split over folders (`CD1`, `CD2`) still joins when their artists agree. The PC indexer does this in `guess_album_artists` before building; the device builder does it as a pass over the track rows before ranking (below).
 
 ## Playlists

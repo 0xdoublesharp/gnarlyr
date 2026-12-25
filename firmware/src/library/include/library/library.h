@@ -8,6 +8,9 @@
 
 #define LIBRARY_UNKNOWN_ARTIST "Unknown Artist"
 #define LIBRARY_UNKNOWN_ALBUM "Unknown Album"
+#define LIBRARY_UNKNOWN_GENRE "Unknown Genre"
+#define LIBRARY_CHAPTER_PREFIX "Chapter "
+#define LIBRARY_TRACK_PREFIX "Track "
 
 typedef enum LibrarySection {
     LIBRARY_TRACKS,

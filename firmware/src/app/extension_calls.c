@@ -78,6 +78,14 @@ void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const cha
     (code != NULL ? code->panel_draw : message_draw)(canvas, theme, area, text);
 }
 
+void library_names_translate(char *text, size_t capacity, LibraryNameKind kind)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->names_translate(text, capacity, kind);
+    }
+}
+
 bool hal_file_remove(const char *path)
 {
     const ExtensionModuleEntry *code = extension();

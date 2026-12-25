@@ -122,12 +122,29 @@ ListSections browse_sections_range(const BrowseScreen *browse, int index)
     }
 }
 
+static bool stored_label(const BrowseScreen *browse, BrowseItem item, char *label)
+{
+    const Library *library = browse->pool->config.library;
+    LibraryGroup group;
+    LibraryAlbum album;
+    if (item.kind == BROWSE_ITEM_GROUP) {
+        return library_read_group(library, item.group, item.index, &group) &&
+               library_read_string(library, group.name, label, BROWSE_LABEL_CAPACITY);
+    }
+    if (item.kind == BROWSE_ITEM_ALBUM) {
+        return library_read_album(library, item.index, &album) &&
+               library_read_string(library, album.title, label, BROWSE_LABEL_CAPACITY);
+    }
+    char detail[BROWSE_DETAIL_CAPACITY];
+    return browse_item_text(library, browse->query, item,
+                            (BrowseText){label, BROWSE_LABEL_CAPACITY, detail, sizeof detail});
+}
+
 CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
 {
     const Library *library = browse->pool->config.library;
     BrowseItem item;
     char label[BROWSE_LABEL_CAPACITY];
-    char detail[BROWSE_DETAIL_CAPACITY];
     uint32_t position =
         browse->favorites_only ? browse->pool->favorite_albums[index] : (uint32_t)index;
     bool found = browse->shelf_root
@@ -147,8 +164,7 @@ CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
         if (!library_read_string(library, track.title, label, sizeof label)) {
             return LIST_SECTION_BEFORE_LETTERS;
         }
-    } else if (!browse_item_text(library, browse->query, item,
-                                 (BrowseText){label, sizeof label, detail, sizeof detail})) {
+    } else if (!stored_label(browse, item, label)) {
         return LIST_SECTION_BEFORE_LETTERS;
     }
     char key[SORT_KEY_CAPACITY];

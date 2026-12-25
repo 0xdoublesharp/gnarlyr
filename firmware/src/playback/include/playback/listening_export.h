@@ -20,6 +20,7 @@ typedef struct ListeningText {
     char recording[LISTENING_RECORDING_BYTES];
     uint16_t number;
     uint16_t album_index;
+    bool part;
 } ListeningText;
 
 typedef struct ListeningLookup {

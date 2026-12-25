@@ -954,6 +954,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
+            library_names_translate=extension_library_names_translate
             message_draw_panel=extension_message_draw_panel
             battery_follow=extension_battery_follow
             theme_art_module_draw=extension_theme_art_module_draw

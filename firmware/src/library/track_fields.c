@@ -15,7 +15,7 @@ enum {
 
 static const char UNKNOWN_ARTIST[] = LIBRARY_UNKNOWN_ARTIST;
 static const char UNKNOWN_ALBUM[] = LIBRARY_UNKNOWN_ALBUM;
-static const char UNKNOWN_GENRE[] = "Unknown Genre";
+static const char UNKNOWN_GENRE[] = LIBRARY_UNKNOWN_GENRE;
 
 static bool is_digit(char character)
 {

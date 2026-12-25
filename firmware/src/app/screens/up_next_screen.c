@@ -1,8 +1,7 @@
 #include "up_next_screen.h"
 
-#include <stdbool.h>
-
 #include "core/i18n.h"
+#include "library/library_names.h"
 #include "neon_art.h"
 #include "playing_work.h"
 #include "ui/footer_hints.h"
@@ -153,10 +152,10 @@ static void load_row(UpNextScreen *up_next, UpNextRows *cache, int row, int inde
         !library_read_track(library, track_index, &track)) {
         return;
     }
-    library_read_string(library, track.title, label, UP_NEXT_LABEL_CAPACITY);
+    library_shown_title(library, &track, label, UP_NEXT_LABEL_CAPACITY);
     LibraryGroup artist;
     if (library_read_group(library, LIBRARY_ARTISTS, track.artist, &artist)) {
-        library_read_string(library, artist.name, detail, UP_NEXT_DETAIL_CAPACITY);
+        library_shown_name(library, artist.name, detail, UP_NEXT_DETAIL_CAPACITY);
     }
 }
 

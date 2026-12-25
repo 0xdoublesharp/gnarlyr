@@ -3,6 +3,7 @@
 #include "core/seam.h"
 
 #include "core/i18n.h"
+#include "library/library_names.h"
 #include "ui/header.h"
 #include "ui/label.h"
 
@@ -18,9 +19,9 @@ static void load_text(NowPlayingScreen *now_playing, uint16_t track)
     if (!library_read_track(library, track, &record)) {
         return;
     }
-    library_read_string(library, record.title, now_playing->title, sizeof now_playing->title);
+    library_shown_title(library, &record, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
-        library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
+        library_shown_name(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }
 }
 

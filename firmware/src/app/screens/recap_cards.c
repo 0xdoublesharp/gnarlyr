@@ -236,7 +236,7 @@ static void name_entry(uint8_t group, uint8_t index)
     const ListeningRecapEntry *entry = &recap()->top[group][index];
     ListeningGroup kind = LISTENING_RECAP_ORDER[group];
     ListeningText text;
-    bool found = listening_search_text(&work->search, &entry->track, &text);
+    bool found = listening_search_shown(&work->search, &entry->track, &text);
     const char *name = !found                        ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : kind == LISTENING_BY_ARTIST ? text.artist
                        : kind == LISTENING_BY_ALBUM  ? text.album

@@ -5,6 +5,7 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "core/utf8.h"
+#include "library/library_names.h"
 
 enum {
     PATH_CAPACITY = 256,
@@ -35,7 +36,7 @@ static bool group_text(const Library *library, BrowseItem item, BrowseText text)
 {
     LibraryGroup group;
     return library_read_group(library, item.group, item.index, &group) &&
-           library_read_string(library, group.name, text.label, text.label_capacity);
+           library_shown_name(library, group.name, text.label, text.label_capacity);
 }
 
 static bool album_text(const Library *library, BrowseItem item, BrowseText text)
@@ -48,14 +49,14 @@ static bool album_text(const Library *library, BrowseItem item, BrowseText text)
         StringBuilder builder = string_builder_make(text.detail, text.detail_capacity);
         string_builder_append_unsigned(&builder, album.year);
     }
-    return library_read_string(library, album.title, text.label, text.label_capacity);
+    return library_shown_name(library, album.title, text.label, text.label_capacity);
 }
 
 static bool track_label(const Library *library, BrowseQuery query, LibraryTrack track,
                         BrowseText text)
 {
     if (query.kind != BROWSE_FOLDER || browse_is_sheet(library, query.subject)) {
-        return library_read_string(library, track.title, text.label, text.label_capacity);
+        return library_shown_title(library, &track, text.label, text.label_capacity);
     }
     char path[PATH_CAPACITY];
     if (!library_read_string(library, track.path, path, sizeof path)) {
@@ -149,13 +150,13 @@ static bool subject_title(const Library *library, BrowseQuery query, char *buffe
     case BROWSE_GROUP_ALBUMS:
     case BROWSE_PLAYLIST_TRACKS:
         return library_read_group(library, query.group, query.subject, &group) &&
-               library_read_string(library, group.name, buffer, capacity);
+               library_shown_name(library, group.name, buffer, capacity);
     case BROWSE_ALBUM_TRACKS:
         return library_read_album(library, query.subject, &album) &&
-               library_read_string(library, album.title, buffer, capacity);
+               library_shown_name(library, album.title, buffer, capacity);
     case BROWSE_SINGLE_TRACK:
         return library_read_track(library, query.subject, &track) &&
-               library_read_string(library, track.title, buffer, capacity);
+               library_shown_title(library, &track, buffer, capacity);
     case BROWSE_FOLDER:
         return folder_title(library, query.subject, buffer, capacity);
     case BROWSE_ARTISTS:

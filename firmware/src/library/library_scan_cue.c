@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "core/string_builder.h"
+#include "library/library.h"
 #include "scan_internal.h"
 
 #define NO_TARGET 0xFFFFFFFFu
@@ -193,7 +194,7 @@ static uint32_t duration_between(uint32_t start, uint32_t end, uint32_t file_dur
 static void track_title(const CueEntry *entry, char *text)
 {
     StringBuilder builder = string_builder_make(text, CUE_TRACK_TITLE);
-    string_builder_append(&builder, "Track ");
+    string_builder_append(&builder, LIBRARY_TRACK_PREFIX);
     string_builder_append_unsigned(&builder, entry->number);
 }
 

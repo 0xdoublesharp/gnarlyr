@@ -28,7 +28,7 @@ static void name_row(const ListeningScreen *screen, uint8_t index)
 {
     ListeningText text;
     const ListeningRanked *rank = &work->top.top[index];
-    bool found = listening_search_text(&work->search, &rank->track, &text);
+    bool found = listening_search_shown(&work->search, &rank->track, &text);
     const char *name = !found                                 ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : screen->group == LISTENING_BY_ARTIST ? text.artist
                        : screen->group == LISTENING_BY_ALBUM  ? text.album

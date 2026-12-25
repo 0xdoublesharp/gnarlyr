@@ -2,6 +2,7 @@
 
 #include "hal/audio.h"
 #include "hal/system.h"
+#include "library/library_names.h"
 
 #include "listening_snapshot.h"
 
@@ -178,5 +179,18 @@ bool listening_search_text(void *context, const ListeningTrack *track, Listening
     }
     text->number = record.number;
     text->album_index = record.album;
+    text->part = (record.start_ms | record.end_ms) != 0;
     return read;
+}
+
+bool listening_search_shown(ListeningSearch *search, const ListeningTrack *track,
+                            ListeningText *text)
+{
+    bool found = listening_search_text(search, track, text);
+    library_names_translate(text->artist, sizeof text->artist, LIBRARY_NAME_UNKNOWN);
+    library_names_translate(text->album, sizeof text->album, LIBRARY_NAME_UNKNOWN);
+    if (text->part) {
+        library_names_translate(text->title, sizeof text->title, LIBRARY_NAME_NUMBERED);
+    }
+    return found;
 }

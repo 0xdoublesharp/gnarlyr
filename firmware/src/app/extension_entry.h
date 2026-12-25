@@ -8,6 +8,7 @@
 #include "hal/input.h"
 #include "hal/power.h"
 #include "hal/system.h"
+#include "library/library_names.h"
 #include "standby.h"
 #include "ui/message_screen.h"
 #include "ui/screen.h"
@@ -31,6 +32,7 @@ typedef struct ExtensionModuleEntry {
     Rect (*motion_fit)(Rect space);
     void (*motion_draw)(WireMotion *motion, Canvas *canvas, const Theme *theme, Rect space);
     void (*panel_draw)(Canvas *canvas, const Theme *theme, Rect area, const char *text);
+    void (*names_translate)(char *text, size_t capacity, LibraryNameKind kind);
     void (*figure_draw)(Canvas *canvas, const Theme *theme, Rect area, WireFigureFrame frame);
     bool (*file_remove)(const char *path);
     bool (*theme_draw)(const Theme *theme, Canvas *canvas, int slot, Rect area);
