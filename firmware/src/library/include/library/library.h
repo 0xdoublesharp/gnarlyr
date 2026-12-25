@@ -52,6 +52,7 @@ typedef struct LibrarySectionInfo {
 
 enum {
     LIBRARY_EXTRA_CAPACITY = 256,
+    LIBRARY_EXTRA_NAME_BYTES = 16,
     LIBRARY_HIDDEN_CAPACITY = 12
 };
 
@@ -63,7 +64,7 @@ typedef struct LibraryHidden {
 } LibraryHidden;
 
 typedef struct LibraryExtraPlaylist {
-    const char *name;
+    char name[LIBRARY_EXTRA_NAME_BYTES];
     uint16_t playlist;
     uint16_t count;
     uint16_t tracks[LIBRARY_EXTRA_CAPACITY];

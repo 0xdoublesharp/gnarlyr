@@ -1,4 +1,5 @@
 import json
+import struct
 import sys
 from pathlib import Path
 
@@ -7,8 +8,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import player_image_harness as image_tests
 
-from player_image_harness import DAC_MENU_HEADPHONES_ROW, PlayerImageHarness, main
+from player_image_harness import (DAC_MENU_HEADPHONES_ROW, MUSIC_PLAYLISTS_ROW, PlayerImageHarness,
+                                  main)
 from test_16_extension import headphone_bank
+from test_23_hide_delete import short_wav
 from test_33_combined_library import host_rewrites_internal_entry
 
 START_MODULE = 15
@@ -17,6 +20,9 @@ NOTE_NAME = "NOTE.TXT"
 NOTE_ENTRY = b"NOTE    TXT"
 HEADPHONES = "/" + image_tests.IDENTITY.data_directory + "/headphones.bin"
 SAVED_VOLUME = 5
+FAVORITES = "Favorite Tracks"
+SET_AGAIN_BEFORE_USE = {"app_headphones"}
+WORD = 4
 
 
 def profile_file():
@@ -73,6 +79,50 @@ class PlayerImageTest(PlayerImageHarness):
         left, right, ceiling = applied[-1]
         self.assertTrue(0 < left < right < 65536, applied)
         self.assertEqual(PROFILE_CEILING, ceiling, applied)
+
+    def variables_left_pointing_into_the_start_module(self, machine):
+        """For every time another module replaces the start module: the always loaded variables
+        that point into it at that moment, and so into the other module from then on."""
+        from unicorn.arm_const import UC_ARM_REG_R0
+        from player_emulator.modules import SLOT_FIRST
+        loaded, left = [0], []
+        first, last = (machine.symbols[name] for name in ("device_bss_start", "device_bss_end"))
+
+        def loading():
+            if loaded[-1] == START_MODULE != machine.reg(UC_ARM_REG_R0):
+                size = int.from_bytes(machine.read_memory(SLOT_FIRST + WORD, WORD), "little")
+                words = struct.iter_unpack("<I", machine.read_memory(first, last - first))
+                left.append({machine.symbol_at(first + index * WORD).split("+")[0]
+                             for index, (value,) in enumerate(words)
+                             if SLOT_FIRST <= value < SLOT_FIRST + size})
+            loaded.append(machine.reg(UC_ARM_REG_R0))
+
+        machine.hook_symbol("hal_system_load_module", loading)
+        return left
+
+    def test_no_variable_points_into_the_start_module_when_another_module_replaces_it(self):
+        left = []
+        rig = self.playback_rig(prepare=lambda machine: left.append(
+            self.variables_left_pointing_into_the_start_module(machine)))
+        rig.open_songs()
+        self.assertEqual(SET_AGAIN_BEFORE_USE, set().union(*left[0]))
+        self.assert_healthy(rig.session)
+
+    def test_the_favorites_playlist_keeps_its_name_when_other_modules_replace_the_start_module(self):
+        from player_emulator.modules import ModuleWatch
+        rig = self.playback_rig(files=(("A.wav", short_wav()), ("B.wav", short_wav()),
+                                       (FAVORITES + ".m3u", b"#EXTM3U\nB.wav\n")))
+        watch = ModuleWatch(rig.session)
+        self.open_settings(rig.machine)
+        rig.press("back")
+        self.assertTrue(watch.loads())
+        labels = rig.session.collect_labels()
+        rig.press("next")
+        rig.press("play")
+        rig.press_many("next", MUSIC_PLAYLISTS_ROW)
+        rig.press("play")
+        self.assertIn(FAVORITES, labels)
+        self.assert_healthy(rig.session)
 
     def test_a_cold_start_loads_the_headphone_profile_from_the_start_module_once_per_start(self):
         session = self.session(volume=self.profile_volume())
