@@ -106,11 +106,18 @@ static void build_library(void)
     CHECK_EQUAL(LIBRARY_OK, library_open(&library, memory_source(&memory), length));
 }
 
+/* The first letter differs from every stored name, so a list that takes its letters from the shown
+   names fails. */
+static void translate(const char *english, char *text, size_t capacity)
+{
+    snprintf(text, capacity, "Qq %s", english);
+}
+
 static void use_language(bool translated)
 {
     i18n_detach();
     if (translated) {
-        TestPackLanguage language = {"qq", "Test", test_pack_bracketed};
+        TestPackLanguage language = {"qq", "Test", translate};
         CHECK(i18n_attach(pack, test_pack_build(pack, language)));
     }
 }
@@ -158,21 +165,21 @@ static const char *shown_title(int wanted)
 static void missing_tags_are_named_in_the_language(void)
 {
     use_language(true);
-    CHECK_SAME("[Unknown Artist]", row_in(browse_root_query(BROWSE_ARTISTS), 1));
-    CHECK_SAME("[Unknown Artist]", row_in(browse_root_query(BROWSE_ALBUM_ARTISTS), 1));
-    CHECK_SAME("[Unknown Album]", row_in(browse_root_query(BROWSE_ALBUMS), 0));
-    CHECK_SAME("[Unknown Genre]", row_in(browse_root_query(BROWSE_GENRES), 0));
+    CHECK_SAME("Qq Unknown Artist", row_in(browse_root_query(BROWSE_ARTISTS), 1));
+    CHECK_SAME("Qq Unknown Artist", row_in(browse_root_query(BROWSE_ALBUM_ARTISTS), 1));
+    CHECK_SAME("Qq Unknown Album", row_in(browse_root_query(BROWSE_ALBUMS), 0));
+    CHECK_SAME("Qq Unknown Genre", row_in(browse_root_query(BROWSE_GENRES), 0));
     CHECK_SAME("Abba", row_in(browse_root_query(BROWSE_ARTISTS), 0));
     CHECK_SAME("Zenith", row_in(browse_root_query(BROWSE_ALBUMS), 1));
-    CHECK_SAME("[Unknown Genre]",
+    CHECK_SAME("Qq Unknown Genre",
                title_in((BrowseQuery){.kind = BROWSE_ARTISTS, .genre_plus_one = 1}));
 }
 
 static void unnamed_parts_of_a_file_are_numbered_in_the_language(void)
 {
     use_language(true);
-    CHECK_SAME("[Chapter 12]", shown_title(CHAPTER));
-    CHECK_SAME("[Track 7]", shown_title(CUE_TRACK));
+    CHECK_SAME("Qq Chapter 12", shown_title(CHAPTER));
+    CHECK_SAME("Qq Track 7", shown_title(CUE_TRACK));
 }
 
 static void a_song_keeps_its_own_title(void)
@@ -279,9 +286,9 @@ static void listening_history_is_shown_translated_and_exported_as_stored(void)
     CHECK_SAME("Unknown Artist", text.artist);
     CHECK_SAME("Chapter 12", text.title);
     CHECK(listening_search_shown(&search, &track, &text));
-    CHECK_SAME("[Unknown Artist]", text.artist);
-    CHECK_SAME("[Unknown Album]", text.album);
-    CHECK_SAME("[Chapter 12]", text.title);
+    CHECK_SAME("Qq Unknown Artist", text.artist);
+    CHECK_SAME("Qq Unknown Album", text.album);
+    CHECK_SAME("Qq Chapter 12", text.title);
 }
 
 int main(void)
