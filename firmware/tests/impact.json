@@ -887,6 +887,7 @@
       "test_library_browse",
       "test_library_names",
       "test_library_view",
+      "test_library_view_order",
       "test_favorites",
       "test_covers",
       "test_sort_key",

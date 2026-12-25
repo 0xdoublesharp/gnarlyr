@@ -43,8 +43,9 @@ enum {
     PREVIEW_DELAY_MS = 350,
     PREVIEW_STEPS = 8,
     PREVIEW_TRACKS = 2048,
+    PREVIEW_BUDGET_US = 2000,
     WORK_STEPS = 64,
-    WORK_BUDGET_US = 2000
+    WORK_BUDGET_US = 12000
 };
 
 typedef struct DiscoveryWork {
@@ -1314,10 +1315,7 @@ static bool step_view(DiscoveryScreen *screen)
 {
     work.hold_file = screen->config.scratch.read == NULL;
     uint32_t started = hal_clock_microseconds();
-    for (unsigned step = 0; step < WORK_STEPS; step++) {
-        if (work.view.state != LIBRARY_VIEW_SCANNING && work.view.state != LIBRARY_VIEW_SORTING) {
-            break;
-        }
+    for (unsigned step = 0; step < WORK_STEPS && busy_view(); step++) {
         library_view_step(&work.view);
         hal_audio_service();
         if (deadline_elapsed(hal_clock_microseconds(), started, WORK_BUDGET_US)) {
@@ -1395,8 +1393,8 @@ static bool preview_no_write(void *context, uint32_t offset, const void *bytes, 
 static void step_preview(DiscoveryScreen *screen)
 {
     LibraryView *view = &work.preview.view;
-    if (screen->editor.text[0] == 0 || screen->query.source.kind == BROWSE_FOLDER_TREE ||
-        tags_busy() ||
+    if (screen->editor.text[0] == 0 || tags_busy() ||
+        screen->query.source.kind == BROWSE_FOLDER_TREE ||
         (view->state != LIBRARY_VIEW_IDLE &&
          (view->state != LIBRARY_VIEW_SCANNING || view->count)) ||
         !deadline_elapsed(screen->now_ms, work.preview.edited_ms, PREVIEW_DELAY_MS)) {
@@ -1407,6 +1405,7 @@ static void step_preview(DiscoveryScreen *screen)
         LibraryViewConfig query = screen->query;
         query.accept = preview_match;
         query.context = screen;
+        query.first_match = true;
         copy_text(query.text, sizeof query.text, screen->editor.text);
         BuilderScratch scratch = {file_read, preview_no_write, NULL, LIBRARY_VIEW_WORK_BYTES};
         library_view_begin(view, screen->config.library, &query, scratch);
@@ -1415,7 +1414,7 @@ static void step_preview(DiscoveryScreen *screen)
          step < PREVIEW_STEPS && view->state == LIBRARY_VIEW_SCANNING && view->count == 0; step++) {
         library_view_step(view);
         hal_audio_service();
-        if (deadline_elapsed(hal_clock_microseconds(), started, WORK_BUDGET_US)) {
+        if (deadline_elapsed(hal_clock_microseconds(), started, PREVIEW_BUDGET_US)) {
             break;
         }
     }

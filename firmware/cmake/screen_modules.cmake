@@ -468,6 +468,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/app/order_adopt.c
     src/app/personal_tags.c
     src/library/library_view.c
+    src/library/library_view_text.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/app/modules/listening_module.c

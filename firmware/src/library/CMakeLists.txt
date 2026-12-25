@@ -17,6 +17,7 @@ add_library(echo_library STATIC
     library_names.c
     library_shown.c
     library_view.c
+    library_view_text.c
     music_fingerprint.c
     sort_initial.c
     sort_key.c

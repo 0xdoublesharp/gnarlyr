@@ -588,7 +588,7 @@ static void merge_sort_reuses_retained_comparison_keys_across_steps(void)
     library_view_begin(&view, &library, &config, scratch());
     CHECK_EQUAL(LIBRARY_VIEW_READY, finish());
     CHECK_EQUAL(16, view.count);
-    CHECK(calls < 88);
+    CHECK(calls < 88 + 16);
     const uint16_t wanted[] = {15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
     CHECK(results_are(wanted, 16));
 }

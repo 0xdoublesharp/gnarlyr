@@ -323,7 +323,7 @@ static void search_work_stops_at_the_clock_budget_and_services_audio(void)
 {
     start();
     discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
-    fake_hal_set_microseconds_per_read(3000);
+    fake_hal_set_microseconds_per_read(13000);
     int services = fake_hal_audio_service_count();
     tick();
     CHECK_EQUAL(LIBRARY_VIEW_SCANNING, discovery_screen_state(&discovery));
