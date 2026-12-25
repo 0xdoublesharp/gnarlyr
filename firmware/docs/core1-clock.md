@@ -233,10 +233,14 @@ Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and
 ALAC refill their bit readers a 32-bit word at a time, and ALAC splits its
 predictor adaptation from prediction. Tremor is built with `_ARM_ASSEM_` and
 `-O3`, libopus with `OPUS_FAST_INT64=1` and `-O3` on eight CELT and SILK
-files, and the ALAC decoder and two WMA files with `-O3`. In the M4A program the
-ALAC adaptive predictor can also run on HIFIACC ([hardware](hardware.md),
-Audio). Native and ARM decoder comparisons cover the output; the cycle savings
-on the player have not been measured.
+files, and the ALAC decoder and two WMA files with `-O3`. Native and ARM decoder
+comparisons cover the output; the cycle savings on the player have not been
+measured.
+
+The ALAC adaptive predictor and the APE filters run on HIFIACC
+([hardware](hardware.md), Core 1 accelerators). On a DAP Neo, 3,909 blocks from
+eight ALAC songs all came out of the chip exactly as out of the software, and APE
+songs of every level passed the CRC of each of their blocks.
 
 ## Admission and checks
 
@@ -254,17 +258,23 @@ stereo with 16 KiB packets, costs 478,166 instructions per 20 ms.
 An instruction count is too generous for APE, so its limits come from songs played on a
 DAP Neo. The APE program installs `request_clock` and requests 200 MHz for every stream.
 `ape_track_realtime` in `platform/device/logic/ape_track.c` admits a stream when the PLL
-allows 200 MHz and its rate times channels is at most 192,000 for Fast and Normal and
-96,000 for High. The share of core 1 that 24-bit noise took at 200 MHz (16-bit at 44.1 kHz):
+allows 200 MHz and its rate times channels is at most 192,000. The share of core 1 that
+24-bit noise took at 200 MHz with the filters on HIFIACC (16-bit at 44.1 kHz):
 
-| Level | Stereo | Mono |
-|---|---|---|
-| Fast | 96 kHz: 55%; 192 kHz: over 100% | 192 kHz: 43% |
-| Normal | 48 kHz: 44%; 96 kHz: 87% | 192 kHz: 74% |
-| High | 44.1 kHz: 71%; 48 kHz: 81% | 96 kHz: 74% |
+| Level | 44.1 kHz stereo | 48 kHz stereo | 96 kHz stereo | 96 kHz mono | 192 kHz mono |
+|---|---:|---:|---:|---:|---:|
+| Fast (no filter) | | | 55% | | 43% |
+| Normal | 24% | 30% | 60% | | 48% |
+| High | 26% | 33% | 65% | 26% | |
+| Extra High | 35% | 42% | 83% | | 66% |
+| Insane | 38% | 44% | 89% | 43% | 77% |
 
-Fast stereo at 192 kHz therefore stays refused, with Normal and High above these rates and
-Extra High and Insane at every rate.
+Fast stereo at 192 kHz took over 100%, so it stays refused, and so does every other level
+above these rates. In software, Normal took 44% and High 81% at 48 kHz stereo.
+
+A seek decodes from the start of an APE block, which holds 73,728 samples up to High,
+294,912 in Extra High and 1,179,648 in Insane files from the current encoder. At 44.1 kHz
+the sound returns after at most about 0.5, 2.5 and 10 s, and the position waits for it.
 
 At 200 MHz, Vorbis at its highest quality (`-q 10`) took 70% for music and 90% for white
 noise at 192 kHz, where the noise still had gaps, and 42% and 56% at 96 kHz.

@@ -104,6 +104,9 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 - A damaged Ogg or Opus file no longer holds up a library scan. Its tags could keep the player busy for minutes.
 - With **Repeat all** on, a list in which every song is damaged now stops. The player used to try the songs again several times a second for as long as it was on, which also used up the battery.
 - WAV and AIFF files the player doesn't support, such as 32-bit float or more than two channels, and stereo DSD256 files now say **File type not supported**. They used to say **Couldn't read track**, as if the file were damaged.
+- Monkey's Audio songs play at every level, up to 96 kHz in stereo and 192 kHz in mono. **High** used to stutter, and **Extra High** and **Insane** were refused.
+- Fixed one or two clicks shortly before the end of Opus, Ogg Vorbis, WMA and Monkey's Audio songs with the screen off.
+- When a song needs a moment to continue after a jump, the elapsed time now waits for the sound. It used to run on and stayed ahead for the rest of the song.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
 ## [1.0.2] - 2026-12-20
