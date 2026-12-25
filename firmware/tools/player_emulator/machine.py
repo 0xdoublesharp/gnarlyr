@@ -717,6 +717,16 @@ class Machine:
         except BaseException as error:
             direct.callback_failed(self.uc, error)
 
+    def _address_reached(self, where):
+        header = self._native_header
+        try:
+            for entry in self.entries[where]:
+                entry()
+                if header.halting:
+                    break
+        except BaseException as error:
+            direct.callback_failed(self.uc, error)
+
     def _mark_native_python_exit(self):
         if self._native_header is not None:
             self._native_header.python_exit = 1
@@ -826,6 +836,8 @@ class Machine:
                 self._native_generic_pages = engine.pages
                 self._native = native
                 self._native_header = self._native_lib.emu_core0_header(native).contents
+                self._address_cb = native_accel.ADDRESS_CB(self._address_reached)
+                self._native_lib.emu_core0_on_address(native, self._address_cb)
                 self.uc._native_python_exit = self._mark_native_python_exit
                 ram_ptr = self._native_lib.emu_core0_ram(native)
                 core1_ptr = self._native_lib.emu_core0_core1_ram(native)
@@ -886,8 +898,6 @@ class Machine:
             if data_len:
                 start = data_load - base + offset
                 self.uc.mem_write(data_exec, image[start:start + data_len])
-        if self._native is not None:
-            self._native_lib.emu_core0_clear_block_cache(self._native)
         self.check_elf_matches()
         stack, reset = struct.unpack("<II", self.read_memory(make_image.DATA_BASE, 8))
         self.uc.reg_write(UC_ARM_REG_SP, stack)
@@ -937,8 +947,6 @@ class Machine:
         base = make_image.EXTENSION2_MODULE_BASE
         end = make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY
         self.uc.ctl_remove_cache(base, end)
-        if self._native is not None:
-            self._native_lib.emu_core0_clear_block_cache(self._native)
 
     def override_usb_answer(self):
         """Stand in for the owner's When plugged in setting; None keeps the firmware's own."""
@@ -971,6 +979,8 @@ class Machine:
             callbacks.append(callback)
             return
         callbacks = self.entries[address] = [callback]
+        if self._native is not None and self._native_lib.emu_core0_watch(self._native, address):
+            return
         hdr = self._native_header
 
         def hook(uc, where, size, user):

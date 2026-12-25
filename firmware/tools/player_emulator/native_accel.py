@@ -22,6 +22,7 @@ EXIT_UC_ERROR = 8
 
 GPIO_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32)
 GRF_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32)
+ADDRESS_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32)
 MMC_READ_CB = ctypes.CFUNCTYPE(ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32)
 MMC_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint64)
 SNAPSHOT_REGION_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t)
@@ -248,8 +249,10 @@ def _configure_signatures(lib):
     lib.emu_core0_systick_acknowledge.restype = None
     lib.emu_core0_recompute_budget.argtypes = [vp]
     lib.emu_core0_recompute_budget.restype = None
-    lib.emu_core0_clear_block_cache.argtypes = [vp]
-    lib.emu_core0_clear_block_cache.restype = None
+    lib.emu_core0_on_address.argtypes = [vp, ADDRESS_CB]
+    lib.emu_core0_on_address.restype = None
+    lib.emu_core0_watch.argtypes = [vp, u32]
+    lib.emu_core0_watch.restype = ctypes.c_int
     lib.emu_core0_run.argtypes = [vp, i64, ctypes.c_int, u64, u64]
     lib.emu_core0_run.restype = ctypes.c_int
     lib.emu_core0_step_once.argtypes = [vp, u64]
