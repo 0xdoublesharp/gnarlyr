@@ -1500,6 +1500,37 @@ static bool set_single_chip_clock(const AudioRate *rate)
     return rate->rate == 48000;
 }
 
+static DacBus bus_that_reports_no_power_down(void)
+{
+    DacBus bus = fresh_bus();
+    fake.power_control[1] = 0xA6;
+    fake.done_after[1] = 255;
+    return bus;
+}
+
+static int power_down_polls(void)
+{
+    int polls = 0;
+    for (int index = 0; index < fake.count; index++) {
+        polls += fake.ops[index].kind == OP_DELAY && fake.ops[index].value == 5000 ? 1 : 0;
+    }
+    return polls;
+}
+
+static void single_chip_goes_on_40_ms_after_an_unreported_power_down(void)
+{
+    DacPcmReclock next = {
+        audio_clock_rate(48000), set_single_chip_clock, STOCK_START.filter, false, NULL, false};
+    DacBus bus = bus_that_reports_no_power_down();
+    CHECK(dac_reclock_pcm(&bus, next));
+    CHECK_EQUAL(8, power_down_polls());
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    bus = bus_that_reports_no_power_down();
+    CHECK(dac_sequence_power_down(&bus));
+    CHECK_EQUAL(8, power_down_polls());
+    CHECK_EQUAL(0xF6, fake.power_control[1]);
+}
+
 static void single_chip_pcm_control_keeps_independent_volume_through_reclock(void)
 {
     DacBus bus = fresh_bus();
@@ -1567,6 +1598,7 @@ int main(void)
         TEST_CASE(single_chip_configure_sets_stereo_channels_and_skips_mono_table),
         TEST_CASE(single_chip_stereo_volume_writes_both_channels_on_0x66),
         TEST_CASE(single_chip_pcm_control_keeps_independent_volume_through_reclock),
+        TEST_CASE(single_chip_goes_on_40_ms_after_an_unreported_power_down),
         TEST_CASE(single_chip_dop_volume_writes_both_dsd_channels_on_0x66),
         TEST_CASE(single_chip_output_on_and_mute_control_the_mute_pin),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),

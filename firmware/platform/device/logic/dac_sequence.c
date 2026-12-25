@@ -13,7 +13,7 @@ enum {
     STATUS_NOT_READY = 0x03,
     STATUS_POWER_DOWN_DONE = 0x01,
     POWER_DOWN_POLL_MS = 5,
-    POWER_DOWN_LIMIT_MS = 200,
+    POWER_DOWN_LIMIT_MS = BOARD_DAC_CHIPS == 1 ? 40 : 200, /* The DAP Neo's chip never reports. */
     POWER_CONTROL_MAP = 0x020000,
     SYSTEM_CLOCK_MAP = 0x010006,
     SYSTEM_CLOCK_CRYSTAL = DAC_CRYSTAL_HZ == DAC_MCLK_22_5792_MHZ ? 0x04 : 0x00,
@@ -570,7 +570,7 @@ CORE_COLD static bool wait_for_power_down(const DacBus *bus, bool require_done)
                 break;
             }
             if (waited_ms >= POWER_DOWN_LIMIT_MS) {
-                return !require_done;
+                return CHIP_COUNT == 1 || !require_done;
             }
             wait_ms(bus, POWER_DOWN_POLL_MS);
             waited_ms += POWER_DOWN_POLL_MS;

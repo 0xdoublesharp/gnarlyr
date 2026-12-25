@@ -95,6 +95,8 @@ class RealCs43198Bus(RegisterFile):
         self.pointer = {addr: 0 for addr in addresses}
         self.pending_bits = 0
         self.ready_us = 0
+        # A DAP Neo's chip never set the flag in 900 ms.
+        self.reports_power_down = machine.board.dac_chips > 1
         self.power_down_ready_us = {}
         self.transactions = 0
         self.writes = []
@@ -149,7 +151,7 @@ class RealCs43198Bus(RegisterFile):
             before = self.chips[address].get(reg_map, 0)
             self.chips[address][reg_map] = frame[5]
             self.writes.append((self.machine.microseconds(), address, reg_map, frame[5]))
-            if reg_map == 0x020000 and (frame[5] & 0x10) and not (before & 0x10):
+            if self.reports_power_down and reg_map == 0x020000 and frame[5] & ~before & 0x10:
                 self.power_down_ready_us[address] = self.machine.microseconds() + 10000
                 self.chips[address][0x0F0000] = 0x00
         self.schedule(self.TX_DONE, self.latency_us)
