@@ -258,25 +258,37 @@ static void every_export_status_is_shown_whole(void)
     }
 }
 
-static void check_disc(const Theme *theme, StringId name, uint8_t minutes)
+static void check_texts_on_screen(const Theme *theme)
+{
+    for (int index = 0; index < text_spy_count(); index++) {
+        CHECK(text_spy_entry(index)->baseline <= theme->metrics.screen_height);
+    }
+}
+
+static void check_disc(const Theme *theme, uint8_t minutes, int slot)
 {
     static Player player;
     static NowPlayingScreen screen;
-    player = (Player){.disc = {.count = 1, .minutes = minutes}};
-    snprintf(player.disc.title, sizeof player.disc.title, "%s %d", shown(name), MIX_CATALOG_SLOTS);
+    uint8_t timer = (uint8_t)(slot % (DISC_REMAINING + 1));
+    player = (Player){.disc = {.count = 1, .minutes = minutes, .timer = timer}};
+    const char *name = shown(minutes == 74 ? STR_DISC_CD74 : STR_DISC_CD80);
+    snprintf(player.disc.title, sizeof player.disc.title, "%s %d", name, slot);
     screen = (NowPlayingScreen){.config = {.theme = theme, .player = &player}, .title = "Song"};
     Canvas canvas = fresh_canvas(theme);
     discman_now_playing_draw(&screen, &canvas);
     check_nothing_cut("disc", theme, 0);
+    check_texts_on_screen(theme);
     keep_snapshot(&canvas, minutes == 74 ? "disc74" : "disc80", theme);
 }
 
-static void a_disc_shows_its_whole_default_name(void)
+static void the_disc_screen_is_shown_whole_for_every_slot_and_timer(void)
 {
     for (int variant = 0; variant < VARIANTS; variant++) {
         Theme theme = themed(variant);
-        check_disc(&theme, STR_DISC_CD74, 74);
-        check_disc(&theme, STR_DISC_CD80, 80);
+        for (int slot = 1; slot <= MIX_CATALOG_SLOTS; slot++) {
+            check_disc(&theme, 74, slot);
+            check_disc(&theme, 80, slot);
+        }
     }
 }
 
@@ -296,7 +308,7 @@ int main(int argc, char **argv)
         TEST_CASE(every_toast_is_shown_whole),
         TEST_CASE(the_calendar_and_the_clock_without_a_time_are_shown_whole),
         TEST_CASE(every_export_status_is_shown_whole),
-        TEST_CASE(a_disc_shows_its_whole_default_name),
+        TEST_CASE(the_disc_screen_is_shown_whole_for_every_slot_and_timer),
     };
     fake_hal_reset();
     sim_glyphs_attach();

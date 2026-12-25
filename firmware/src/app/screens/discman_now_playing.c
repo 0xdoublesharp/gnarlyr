@@ -191,6 +191,16 @@ static int draw_timer(Canvas *canvas, const Theme *theme, Rect area, DiscPlaybac
     return line;
 }
 
+static int draw_timer_name(Canvas *canvas, const Theme *theme, Rect row, DiscPlayback disc)
+{
+    const char *name = i18n_text(disc.in_pregap ? STR_DISC_PREGAP : TIMER_LABELS[disc.timer]);
+    row.height *= label_wrap_count(theme->fonts.small, name, row.width);
+    label_draw_paragraph(canvas,
+                         (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                         (Label){row, name});
+    return row.height;
+}
+
 static void draw_buffer(Canvas *canvas, const Theme *theme, Rect area, uint32_t buffered)
 {
     if (!hud_row_fits(theme, area)) {
@@ -236,9 +246,7 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
                        screen->now_ms - screen->text_changed_ms, 0, 0);
     row.y += title + 3;
     row.y += draw_timer(canvas, theme, row, disc);
-    label(canvas, theme->fonts.small, theme->colors.text_secondary, row,
-          i18n_text(disc.in_pregap ? STR_DISC_PREGAP : TIMER_LABELS[disc.timer]));
-    row.y += line + 4;
+    row.y += draw_timer_name(canvas, theme, row, disc) + 4;
     draw_badges(canvas, theme, row, screen, disc);
     row.y += line + 4;
     draw_buffer(canvas, theme, row, hal_audio_stats().buffered_ms);
