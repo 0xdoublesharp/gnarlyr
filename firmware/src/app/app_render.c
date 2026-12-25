@@ -286,7 +286,7 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar)
     }
     int occupied = bar->title_width + theme->metrics.padding;
     room.width = right - room.x - occupied;
-    room.x += i18n_is_rtl() ? 0 : occupied;
+    room.x += occupied;
     return room;
 }
 

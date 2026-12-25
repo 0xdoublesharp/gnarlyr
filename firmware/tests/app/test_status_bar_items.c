@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "gfx/text.h"
 #include "hal/display.h"
@@ -406,6 +407,63 @@ static void a_title_starts_after_the_logo_in_both_orientations(void)
         status_bar_draw(&canvas, &theme, state);
         screen_snapshot_write(&canvas, "header", orientation);
     }
+}
+
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "RTL", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+}
+
+static int items_under_the_title(const Theme *theme, const StatusBarState *state, Rect title)
+{
+    StatusBarLayout layout;
+    status_bar_layout(theme, state, &layout);
+    int covered = !rect_is_empty(rect_intersection(title, status_bar_battery_area(theme)));
+    for (int slot = 0; slot < STATUS_BAR_SLOTS; slot++) {
+        covered += (layout.items & (1u << slot)) != 0 &&
+                   !rect_is_empty(rect_intersection(title, layout.areas[slot]));
+    }
+    return covered;
+}
+
+static void check_title_is_clear(const Theme *theme, const char *title, unsigned hidden)
+{
+    Theme shown = *theme;
+    StatusBarState state = everything();
+    state.logo = true;
+    state.title_width = text_width(theme->fonts.header, title);
+    for (int item = 0; item < 8; item++) {
+        if ((hidden & (1u << item)) != 0) {
+            state = without(state, order_for(theme)[item]);
+        }
+    }
+    publish(&shown, &state);
+    Rect area = header_title_area(&shown, shown.fonts.header, title);
+    CHECK_EQUAL(0, items_under_the_title(&shown, &state, area));
+}
+
+static void check_titles_are_clear_in_every_layout(void)
+{
+    for (int look = 0; look < 2 * ORIENTATION_COUNT * TEXT_SIZE_COUNT; look++) {
+        Theme theme =
+            theme_for(look / 2 % ORIENTATION_COUNT, look / 2 / ORIENTATION_COUNT, look % 2 != 0);
+        for (unsigned hidden = 0; hidden < 1u << 8; hidden++) {
+            check_title_is_clear(&theme, "Home", hidden);
+            check_title_is_clear(&theme, "Sound and playback", hidden);
+        }
+    }
+}
+
+static void a_title_never_covers_a_status_item_in_either_reading_direction(void)
+{
+    check_titles_are_clear_in_every_layout();
+    attach_right_to_left();
+    check_titles_are_clear_in_every_layout();
+    i18n_detach();
 }
 
 static void crowded_status_icons_leave_long_titles_untouched(void)
@@ -849,6 +907,7 @@ int main(void)
         TEST_CASE(the_logo_is_drawn_once_at_the_left_of_the_header),
         TEST_CASE(the_position_sits_left_of_the_clock_in_both_orientations),
         TEST_CASE(a_title_starts_after_the_logo_in_both_orientations),
+        TEST_CASE(a_title_never_covers_a_status_item_in_either_reading_direction),
         TEST_CASE(queue_formatting_accepts_a_future_side_prefix_and_an_empty_queue),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
