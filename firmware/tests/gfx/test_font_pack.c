@@ -567,6 +567,24 @@ static void small_and_large_letters_share_the_cache_without_damage(void)
     }
 }
 
+/* One small letter among large ones shifts where the free slots run out. */
+static void a_slot_taken_by_a_large_letter_never_counts_as_free(void)
+{
+    uint32_t pairs = attach_small_and_large(memory, sizeof memory / 2) / 2;
+    for (uint32_t before = 0; before <= pairs; before++) {
+        font_pack_forget();
+        for (uint32_t large = 0; large < before; large++) {
+            CHECK(glyph_is_whole(1, large));
+        }
+        CHECK(glyph_is_whole(0, 0));
+        for (uint32_t large = before; large < before + pairs; large++) {
+            CHECK(glyph_is_whole(1, large));
+        }
+        CHECK(glyph_is_whole(0, 1));
+        CHECK(glyph_is_whole(1, before + pairs - 1));
+    }
+}
+
 static void the_release_glyph_arena_keeps_room_beside_the_built_in_table(void)
 {
     static uint32_t board_memory[(0x6800 - 1080 - 512 - FONT_PACK_IMAGE_FACES * 8) / 4];
@@ -1278,6 +1296,7 @@ int main(void)
         TEST_CASE(the_debug_glyph_arena_keeps_a_whole_screen_warm),
         TEST_CASE(half_as_many_of_the_largest_letters_stay_warm),
         TEST_CASE(small_and_large_letters_share_the_cache_without_damage),
+        TEST_CASE(a_slot_taken_by_a_large_letter_never_counts_as_free),
         TEST_CASE(the_release_glyph_arena_keeps_room_beside_the_built_in_table),
         TEST_CASE(the_compact_glyph_arena_caches_all_but_two_of_the_slots),
         TEST_CASE(a_font_falls_back_to_its_pack),
