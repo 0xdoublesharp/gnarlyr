@@ -213,7 +213,12 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 ### Stock firmware
 
-FiiO uses `HIFIEC51.IMG` (5.1.0), `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model.
+| Version | File | Exact bytes | Rockchip CRC | Repeated header | SHA-256 |
+|---|---|---|---|---|---|
+| **5.1.0** | [`HIFIEC51.IMG`](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V5.1.0.zip) | `33554436` | `0x931151a9` | `0x01FD4000` | `dca7860a0328ec1c460786c75ddf1856b38161b1bcccb798966ddd61b5bde326` |
+| **5.0.0** | [`HIFIEC50.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0xa99bb536` | `0x01FD4000` | `a3eca66875a069abff9737b10229ce968e7718d76f25bf44209e17cdc7302656` |
+
+FiiO's 4.0.0 file for this model is `HIFIEC40.IMG`.
 
 ### Notes
 
