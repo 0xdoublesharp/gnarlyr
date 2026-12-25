@@ -1,6 +1,24 @@
 include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
 
-function(player_add_image_test scenario name cost base_timeout)
+set(recorded_times_file ${PROJECT_SOURCE_DIR}/../tools/ci_test_seconds.json)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${recorded_times_file})
+file(READ ${recorded_times_file} recorded_times)
+if(ECHO_BOARD STREQUAL "echo")
+    string(JSON recorded_seconds GET "${recorded_times}" dev)
+else()
+    string(JSON recorded_seconds GET "${recorded_times}" ${ECHO_BOARD}-dev)
+endif()
+
+# CTest starts the costliest tests first, so the longest one is never left to run alone at the end.
+function(player_test_cost output name untimed)
+    string(JSON seconds ERROR_VARIABLE unknown GET "${recorded_seconds}" ${name})
+    if(unknown)
+        set(seconds ${untimed})
+    endif()
+    set(${output} ${seconds} PARENT_SCOPE)
+endfunction()
+
+function(player_add_image_test scenario name untimed_cost base_timeout)
     set(scenario_args)
     set(selectors)
     foreach(case_name IN LISTS ARGN)
@@ -14,6 +32,7 @@ function(player_add_image_test scenario name cost base_timeout)
         list(APPEND scenario_args --reuse-boots)
     endif()
     player_emulator_timeout(timeout ${base_timeout})
+    player_test_cost(cost ${name} ${untimed_cost})
     add_test(NAME ${name}
         COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python ${scenario}
             --board ${ECHO_BOARD}
@@ -33,26 +52,24 @@ function(player_add_image_test scenario name cost base_timeout)
     )
 endfunction()
 
-function(player_add_image_batches scenario)
-    list(LENGTH ARGN count)
-    if(count EQUAL 0)
-        return()
-    endif()
-    get_filename_component(scenario_name "${scenario}" NAME_WE)
-    if(count EQUAL 1)
-        player_add_image_test("${scenario}" device_image_boot_${ARGN} 100 900 ${ARGN})
-        if(scenario_name STREQUAL "test_23_timing_kit")
-            set_property(TEST device_image_boot_${ARGN} APPEND PROPERTY LABELS benchmark)
-        endif()
-        return()
-    endif()
-    set(batch_limit 10)
-    if(scenario_name MATCHES "^test_(21_battery|21_gain_filter|36_theme_art_feed|28_usb_audio)$")
-        set(batch_limit 2)
+function(player_batch_limit output scenario_name)
+    set(limit 10)
+    if(scenario_name MATCHES "^test_(21_battery|21_gain_filter|36_theme_art_feed|28_usb_audio|47_dac_looks)$")
+        set(limit 2)
     elseif(scenario_name MATCHES "^test_(19_core_load|21_bluetooth|22_meter_styles|34_gestures|36_stage_module|13_modules|40_motion|44_high_rate_feed|35_small_block_feed|21_charger_start|04_usb|46_audio_scope)$")
-        set(batch_limit 3)
+        set(limit 3)
+    elseif(scenario_name MATCHES "^test_(14_usb_prompt|30_usb_throughput|neo_dac)$")
+        set(limit 5)
     endif()
-    math(EXPR batches "(${count} + ${batch_limit} - 1) / ${batch_limit}")
+    set(${output} ${limit} PARENT_SCOPE)
+endfunction()
+
+function(player_add_batches output scenario name)
+    get_filename_component(scenario_name "${scenario}" NAME_WE)
+    player_batch_limit(limit ${scenario_name})
+    list(LENGTH ARGN count)
+    math(EXPR batches "(${count} + ${limit} - 1) / ${limit}")
+    set(tests)
     foreach(batch RANGE 1 ${batches})
         math(EXPR offset "(${batch} - 1) * ${count} / ${batches}")
         math(EXPR length "${batch} * ${count} / ${batches} - ${offset}")
@@ -62,12 +79,27 @@ function(player_add_image_batches scenario)
         if(cost GREATER_EQUAL 1000)
             set(cost 900)
         endif()
-        set(batch_test device_image_boot_${scenario_name}_batch_${batch})
-        player_add_image_test("${scenario}" ${batch_test} ${cost} ${timeout} ${cases})
-        if(scenario_name STREQUAL "test_23_timing_kit")
-            set_property(TEST ${batch_test} APPEND PROPERTY LABELS benchmark)
-        endif()
+        player_add_image_test("${scenario}" ${name}_batch_${batch} ${cost} ${timeout} ${cases})
+        list(APPEND tests ${name}_batch_${batch})
     endforeach()
+    set(${output} ${tests} PARENT_SCOPE)
+endfunction()
+
+function(player_add_image_batches scenario)
+    list(LENGTH ARGN count)
+    if(count EQUAL 0)
+        return()
+    endif()
+    get_filename_component(scenario_name "${scenario}" NAME_WE)
+    if(count EQUAL 1)
+        set(tests device_image_boot_${ARGN})
+        player_add_image_test("${scenario}" ${tests} 100 900 ${ARGN})
+    else()
+        player_add_batches(tests "${scenario}" device_image_boot_${scenario_name} ${ARGN})
+    endif()
+    if(scenario_name STREQUAL "test_23_timing_kit")
+        set_property(TEST ${tests} APPEND PROPERTY LABELS benchmark)
+    endif()
 endfunction()
 
 function(player_image_cases output scenario)
@@ -86,16 +118,8 @@ function(player_add_boot_test board fixture script)
     endif()
     set(charger_scenario "${CMAKE_CURRENT_SOURCE_DIR}/emulator/scenarios/test_21_charger_start.py")
     player_image_cases(charger_cases ${charger_scenario})
-    list(LENGTH charger_cases count)
-    set(batches 4)
-    foreach(batch RANGE 1 ${batches})
-        math(EXPR offset "(${batch} - 1) * ${count} / ${batches}")
-        math(EXPR length "${batch} * ${count} / ${batches} - ${offset}")
-        list(SUBLIST charger_cases ${offset} ${length} cases)
-        set(batch_test ${prefix}_charger_start_batch_${batch})
-        player_add_image_test("${charger_scenario}" ${batch_test} 600 900 ${cases})
-        set_tests_properties(${batch_test} PROPERTIES FIXTURES_REQUIRED ${fixture})
-    endforeach()
+    player_add_batches(charger_tests "${charger_scenario}" ${prefix}_charger_start ${charger_cases})
+    set_tests_properties(${charger_tests} PROPERTIES FIXTURES_REQUIRED ${fixture})
 
     player_emulator_timeout(timeout 300)
     add_test(NAME ${prefix}_unicorn_boot
@@ -161,10 +185,8 @@ function(player_add_board_cases name file)
             test_usb_audio_real_cs43198_i2c_gain_output_volume_and_rate_switch_while_streaming
             test_dac_charging_choices_drive_the_supply_and_survive_leaving)
     endif()
-    list(LENGTH cases count)
-    math(EXPR timeout "900 * ${count}")
-    player_add_image_test("${script}" ${prefix}_${name} 300 ${timeout} ${cases})
-    set_tests_properties(${prefix}_${name} PROPERTIES FIXTURES_REQUIRED ${fixture})
+    player_add_batches(tests "${script}" ${prefix}_${name} ${cases})
+    set_tests_properties(${tests} PROPERTIES FIXTURES_REQUIRED ${fixture})
 endfunction()
 
 function(player_add_board_audio board fixture)
@@ -189,16 +211,39 @@ function(player_add_board_audio board fixture)
     player_add_board_cases(usb_live_equalizer 50_usb_live_eq)
 endfunction()
 
+# The 8 GB MINI has no host preset of its own, so build a checker with its updater settings here.
+function(player_add_mini_8gb_updater_check)
+    include(${PROJECT_SOURCE_DIR}/boards/mini-8gb/board.cmake)
+    string(JSON image_id GET "${FIRMWARE_IDENTITY}" ${BOARD_IDENTITY_KEY} id)
+    string(JSON image_file GET "${FIRMWARE_IDENTITY}" ${BOARD_IDENTITY_KEY} update_file)
+    set(logic ${PROJECT_SOURCE_DIR}/platform/device/logic)
+    add_executable(check_mini_8gb_image device/check_device_image.c ${logic}/updater.c ${logic}/image_crc.c)
+    target_include_directories(check_mini_8gb_image PRIVATE
+        $<TARGET_PROPERTY:echo_device_logic,INTERFACE_INCLUDE_DIRECTORIES>)
+    target_compile_options(check_mini_8gb_image PRIVATE
+        -UBOARD_UPDATER_PROFILE -DBOARD_UPDATER_PROFILE=${BOARD_UPDATER_PROFILE}
+        -UFIRMWARE_IMAGE_ID "-DFIRMWARE_IMAGE_ID=\"${image_id}\"")
+    target_link_libraries(check_mini_8gb_image PRIVATE echo_options)
+    add_test(NAME mini_8gb_image_passes_the_updater_check
+        COMMAND check_mini_8gb_image ${PROJECT_SOURCE_DIR}/build/mini-8gb-device/${image_file})
+    set_tests_properties(mini_8gb_image_passes_the_updater_check PROPERTIES
+        FIXTURES_REQUIRED mini_8gb_image
+        SKIP_RETURN_CODE 77
+        LABELS device_image
+    )
+endfunction()
+
 if(ECHO_BOARD STREQUAL "mini-512")
     add_test(NAME mini_8gb_emulator_build
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=mini-8gb-device
-            -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
+            -DLAUNCHER=${CMAKE_C_COMPILER_LAUNCHER} -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
     )
     set_tests_properties(mini_8gb_emulator_build PROPERTIES
         FIXTURES_SETUP mini_8gb_image
         RESOURCE_LOCK firmware_images
         LABELS device_image
     )
+    player_add_mini_8gb_updater_check()
     player_add_boot_test(mini-512 device_image test_mini_boot.py --board mini-512)
     player_add_boot_test(mini-8gb mini_8gb_image test_mini_boot.py --board mini-8gb)
     player_add_board_audio(mini-512 device_image)
@@ -235,7 +280,7 @@ elseif(ECHO_BOARD STREQUAL "fosi-neo")
     player_add_image_test("${books_scenario}" fosi_neo_books 160 900 ${books_cases})
     set(neo_dac_scenario ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_dac.py)
     player_image_cases(neo_dac_cases ${neo_dac_scenario})
-    player_add_image_test("${neo_dac_scenario}" fosi_neo_usb_dac 160 900 ${neo_dac_cases})
+    player_add_batches(neo_dac_tests "${neo_dac_scenario}" fosi_neo_usb_dac ${neo_dac_cases})
     player_add_image_test("${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_neo_clock.py"
         fosi_neo_clock 100 900
         test_sync_stores_local_time_and_restores_utc_after_reboot

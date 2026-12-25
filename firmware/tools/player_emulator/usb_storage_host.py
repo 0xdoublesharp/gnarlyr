@@ -40,6 +40,7 @@ TRANSFER_PACKET_LIMIT = 15
 DSTS_FULL_SPEED = 1 << 1
 FULL_SPEED_MB_PER_S = 19 * 64 / 1000
 SET_CONFIGURATION = bytes([0x00, 0x09, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00])
+SILENT_POLL_JUMP_CYCLES = 240
 
 
 def in_control(endpoint):
@@ -137,14 +138,21 @@ class StorageHost:
             0x1000 <= offset < 0x5000
 
     def interrupts(self):
-        self.deliver()
+        if self.tx or self.out_due_us is not None:
+            self.deliver()
         bits = GINT_ENUMERATION_DONE if self.enumerated == "pending" else 0
         if self.rx:
             bits |= GINT_RX_LEVEL
-        if any(endpoint.events for endpoint in self.outputs.values()):
-            bits |= GINT_OUT_ENDPOINT
-        if any(endpoint.events for endpoint in self.inputs.values()):
-            bits |= GINT_IN_ENDPOINT
+        for endpoint in self.outputs.values():
+            if endpoint.events:
+                bits |= GINT_OUT_ENDPOINT
+                break
+        for endpoint in self.inputs.values():
+            if endpoint.events:
+                bits |= GINT_IN_ENDPOINT
+                break
+        if not bits and (self.silent or self.stalled):
+            self.machine.poll_jump(SILENT_POLL_JUMP_CYCLES)
         return bits
 
     def clear(self, value):

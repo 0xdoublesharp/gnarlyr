@@ -93,6 +93,8 @@ class RegisterFile:
         self.masked = masked
 
     def read(self, offset, size):
+        if size == 4 and not offset & 3:
+            return self.read_word(offset) & 0xFFFFFFFF
         word = self.read_word(offset & ~3)
         shift = (offset & 3) * 8
         return (word >> shift) & ((1 << (size * 8)) - 1)
@@ -711,8 +713,11 @@ class UsbCore(RegisterFile):
             self.fifo_faults.append((offset, self.regs[offset]))
 
     def read_word(self, offset):
-        if self.host is not None and self.host.claims(offset):
-            return self.host.read_word(offset)
+        host = self.host
+        if offset == GINTSTS:
+            return self.interrupts if host is None else self.interrupts | host.interrupts()
+        if host is not None and host.claims(offset):
+            return host.read_word(offset)
         if offset == self.GOTGCTL:
             valid = self.GOTGCTL_B_SESSION_VALID if self.machine.vbus else 0
             return self.GOTGCTL_B_DEVICE | valid
@@ -728,8 +733,6 @@ class UsbCore(RegisterFile):
             return self.QUEUE_ENTRIES << 16 | self.regs.get(self.GNPTXFSIZ, 0) >> 16
         if offset == self.DSTS:
             return self.frame_bits(True, high_speed=True)
-        if offset == GINTSTS:
-            return self.interrupts | (self.host.interrupts() if self.host is not None else 0)
         if offset == GRSTCTL:
             return super().read_word(offset) | GRSTCTL_AHB_IDLE
         return super().read_word(offset)

@@ -138,8 +138,8 @@ endif()
 
 set(ECHO_DEBUG_ONLY_APP_SOURCES
     diagnostics_menu.c debug_loop.c debug_runner.c debug_runner_begin.c
-    debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
-    screens/key_test_screen.c
+    debug_requests.c debug_screenshot.c debug_steps.c draw_profile.c frame_overlay.c
+    modules/debug_module.c settings_choose.c screens/key_test_screen.c
 )
 set(ECHO_FONT_BOOT_BYTES 5564)
 set(ECHO_FONT_BOOT_TABLE_BYTES 1080)
@@ -196,7 +196,7 @@ if(ARM_GCC)
     endif()
     add_test(NAME device_build
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=${image_preset}
-            -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
+            -DLAUNCHER=${CMAKE_C_COMPILER_LAUNCHER} -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
     )
     set_tests_properties(device_build PROPERTIES
         FIXTURES_SETUP device_image

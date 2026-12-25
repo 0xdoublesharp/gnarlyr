@@ -48,6 +48,18 @@ class StorageHostTest(unittest.TestCase):
                 self.now = (UsbCore.FRAME_MASK + 3) * period_us
                 self.assertEqual(self.frame(), 2)
 
+    def test_polling_a_silent_computer_lets_time_pass(self):
+        self.connect()
+        jumps = []
+        self.core.machine.poll_jump = jumps.append
+        self.assertEqual(self.core.read_word(usb.GINTSTS), 0)
+        self.assertEqual(jumps, [])
+        for state in ("silent", "stalled"):
+            setattr(self.host, state, True)
+            self.assertEqual(self.core.read_word(usb.GINTSTS), 0)
+            setattr(self.host, state, False)
+        self.assertEqual(jumps, [usb.SILENT_POLL_JUMP_CYCLES] * 2)
+
     def test_high_speed_in_only_completes_after_all_three_packets_cross_the_bus(self):
         self.connect()
         self.arm(1536, 3)

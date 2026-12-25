@@ -99,10 +99,8 @@ add_library(echo_app STATIC
     diagnostics_values.c
     diagnostics_rows.c
     about_layout.c
-    draw_profile.c
     equalizer_presets.c
     equalizer_ui.c
-    frame_overlay.c
     home_art.c
     home_art_init.c
     cover_tint_theme.c
@@ -216,8 +214,8 @@ if(ECHO_RELEASE)
     target_sources(echo_app PRIVATE diagnostics_menu_release.c)
 else()
     target_sources(echo_app PRIVATE diagnostics_menu.c debug_loop.c debug_runner.c debug_runner_begin.c
-        debug_requests.c debug_screenshot.c debug_steps.c modules/debug_module.c settings_choose.c
-        screens/key_test_screen.c)
+        debug_requests.c debug_screenshot.c debug_steps.c draw_profile.c frame_overlay.c
+        modules/debug_module.c settings_choose.c screens/key_test_screen.c)
 endif()
 if(ECHO_BUILD_DEVICE)
     target_sources(echo_app PRIVATE extension_calls.c clock_set_call.c screens/charge_level_text.c)

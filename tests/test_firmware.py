@@ -113,6 +113,7 @@ class SelectionTests(unittest.TestCase):
                 regex = firmware.test_pattern("emulator", preset)
                 self.assertEqual({n for n in names if re.fullmatch(regex, n)}, required)
                 self.assertRegex("sim_headless_smoke", regex)
+                self.assertRegex("device_image_passes_the_updater_check", regex)
 
     def test_simulator_alone_cannot_satisfy_an_emulator_run(self):
         tests = [{"name": "sim_headless_smoke"}, {"name": "mini_512_unicorn_boot"}]
@@ -144,6 +145,17 @@ class SelectionTests(unittest.TestCase):
         for name in scenarios:
             with self.subTest(missing=name), self.assertRaisesRegex(ValueError, name + r"\b"):
                 firmware.check_emulator_tests([t for t in present if t["name"] != name], "fosi-neo-dev")
+
+    def test_a_scenario_split_into_batches_is_selected_whole_and_still_required(self):
+        regex = firmware.test_pattern("emulator", "mini-512-dev")
+        batches = ["mini_512_usb_audio_batch_1", "mini_512_usb_audio_batch_12"]
+        for name in batches:
+            self.assertRegex(name, regex)
+        self.assertNotRegex("mini_512_usb_audio_batch_", regex)
+        others = [{"name": name} for name in firmware.emulator_tests("mini-512-dev") if name != "mini_512_usb_audio"]
+        firmware.check_emulator_tests([*others, *({"name": name} for name in batches)], "mini-512-dev")
+        with self.assertRaisesRegex(ValueError, r"mini_512_usb_audio\b"):
+            firmware.check_emulator_tests(others, "mini-512-dev")
 
     def test_mini_and_neo_emulator_groups_require_the_plug_in_prompt_and_settings_figure(self):
         for preset, name in (("mini-512-dev", "mini_512_usb_prompt"),
@@ -197,6 +209,22 @@ class FuzzCommandTests(unittest.TestCase):
         registered = set(re.findall(r"echo_add_fuzzer\(([a-z0-9_]+)", cmake))
         self.assertEqual(set(fuzz_seeds.TARGETS), registered)
         self.assertEqual(set(fuzz_seeds.SEEDS), registered)
+
+    def test_every_fuzzer_runs_and_only_a_failing_one_prints_its_output(self):
+        ran = []
+
+        def fuzzer(name, runs, seed, env):
+            ran.append((name, runs, seed))
+            return (77, "stack of the crash", 1) if name == "store" else (0, f"progress of {name}", 1)
+
+        with mock.patch.object(firmware, "run_fuzzer", fuzzer), mock.patch("builtins.print") as printed:
+            with self.assertRaises(SystemExit) as error:
+                firmware.run_fuzzers(["art_codec", "store", "cue_sheet"], 1000, 1, {}, jobs=2)
+        self.assertEqual(sorted(ran), [("art_codec", 1000, 1), ("cue_sheet", 1000, 1), ("store", 1000, 1)])
+        self.assertEqual(str(error.exception), "Fuzzers failed: store")
+        text = "\n".join(str(call.args[0]) for call in printed.call_args_list)
+        self.assertIn("stack of the crash", text)
+        self.assertNotIn("progress of", text)
 
     def test_cue_sheet_target_has_boundary_seeds(self):
         self.assertEqual(fuzz_seeds.TARGETS["cue_sheet"], 65536)
@@ -628,6 +656,14 @@ class SmartTestRunnerTests(unittest.TestCase):
         self.assertEqual(doc_only["test_names"], [])
         self.assertEqual(doc_only["format_files"], [])
         self.assertFalse(doc_only["run_sizes"])
+
+    def test_a_cover_change_selects_the_reference_covers(self):
+        tests = [{"name": "cover_build_matches_reference"}, {"name": "target_audit_release"}]
+        for path in ("firmware/src/library/cover_build.c", "firmware/src/image/cover_grid.c"):
+            with self.subTest(path=path):
+                plan = firmware.plan_changed_run([path], tests, firmware.load_impact_rules(), firmware.ROOT)
+                self.assertFalse(plan["full"])
+                self.assertIn("cover_build_matches_reference", plan["test_names"])
 
     def test_impact_json_covers_every_scenario_source_and_device_directory(self):
         rules = firmware.load_impact_rules()

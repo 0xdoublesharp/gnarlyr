@@ -328,15 +328,14 @@ static bool read_serial_page(const TagReader *reader, uint32_t offset, uint32_t 
 static bool stream_seek(OggStream *stream, uint32_t offset)
 {
     while (offset >= stream->page_start + stream->page.body_length) {
-        if ((stream->page.flags & 4) != 0) {
+        OggPage next;
+        if ((stream->page.flags & 4) != 0 ||
+            !read_serial_page(stream->reader, page_end(&stream->page), stream->serial, &next) ||
+            (next.flags & 2) != 0) {
             return false;
         }
-        uint32_t next = page_end(&stream->page);
         stream->page_start += stream->page.body_length;
-        if (!read_serial_page(stream->reader, next, stream->serial, &stream->page) ||
-            (stream->page.flags & 2) != 0) {
-            return false;
-        }
+        stream->page = next;
     }
     return true;
 }

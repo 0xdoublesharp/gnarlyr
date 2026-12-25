@@ -1209,6 +1209,22 @@ static void a_chain_whose_last_page_has_another_serial_keeps_the_first_links_dur
     CHECK_EQUAL(2000u, tags.duration_ms);
 }
 
+static void a_comment_running_past_the_last_ogg_page_ends_the_tags(void)
+{
+    static OggBuild build;
+    static TrackTags tags;
+    const uint8_t head[19] = {'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 2, 0x38, 0x01, 0x80, 0xBB};
+    uint8_t comments[64] = "OpusTags";
+    put_le32(comments + 12, 1000000);
+    put_le32(comments + 16, sizeof comments - 4);
+    memcpy(comments + 20, "TITLE=", 6);
+    ogg_add_page(&build, 2, 0, (OggBody){head, sizeof head, false});
+    ogg_add_page(&build, 0, 0, (OggBody){comments, sizeof comments, false});
+    MemorySource memory = {.bytes = build.bytes, .size = build.size};
+    track_tags_read(memory_source(&memory), build.size, TAG_FORMAT_OGG, &tags);
+    CHECK(memory.reads < 50);
+}
+
 typedef struct Mp4TagFixture {
     uint8_t bytes[2048];
     uint32_t length;
@@ -2757,6 +2773,7 @@ int main(void)
         TEST_CASE(an_opus_duration_comes_from_its_last_page_without_walking_the_art),
         TEST_CASE(an_opus_last_page_starting_across_a_read_boundary_is_still_found),
         TEST_CASE(a_chain_whose_last_page_has_another_serial_keeps_the_first_links_duration),
+        TEST_CASE(a_comment_running_past_the_last_ogg_page_ends_the_tags),
         TEST_CASE(an_untagged_flac_has_empty_fields_and_its_duration),
         TEST_CASE(qoa_duration_comes_from_the_static_sample_count),
         TEST_CASE(formats_come_from_the_extension_in_any_case),

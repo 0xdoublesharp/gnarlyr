@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Build, regenerate and check firmware; install-device explicitly accesses the player; formal runs tools/formal.py."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import contextlib
 import fcntl
 import fnmatch
@@ -11,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 from echo_debug import IDENTITY
 from firmware_tasks import TIGHT_BUDGET_PRESETS
@@ -56,27 +58,24 @@ EMULATOR_BOOT_TESTS = {
     "fosi-neo-dev": ("fosi_neo_unicorn_boot",),
 }
 HOST_PRESETS = tuple(EMULATOR_BOOT_TESTS)
-CHARGER_BATCHES = 4
 
 
-def charger_batches(player):
-    return tuple(f"{player}_charger_start_batch_{batch}" for batch in range(1, CHARGER_BATCHES + 1))
-
-
-def audio_scenarios(player):
+def player_scenarios(player):
     return tuple(f"{player}_{name}" for name in (
-        "usb", "usb_overlay", "usb_prompt", "usb_audio", "usb_storage", "usb_storage_space",
+        "charger_start", "usb", "usb_overlay", "usb_prompt", "usb_audio", "usb_storage", "usb_storage_space",
         "usb_fallback", "usb_edge", "high_rate_feed", "audio_scope", "dac_looks", "usb_equalizer", "usb_live_equalizer"))
 
 
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
-    "mini-512-dev": (*charger_batches("mini_512"), *charger_batches("mini_8gb"),
-                     *audio_scenarios("mini_512"), *audio_scenarios("mini_8gb"), "mini_512_settings_figure"),
-    "fosi-neo-dev": (*charger_batches("fosi_neo"), *audio_scenarios("fosi_neo"),
+    "mini-512-dev": (*player_scenarios("mini_512"), *player_scenarios("mini_8gb"), "mini_512_settings_figure",
+                     "mini_512_equalizer_editing", "mini_512_flipped_landscape",
+                     "mini_8gb_image_passes_the_updater_check"),
+    "fosi-neo-dev": (*player_scenarios("fosi_neo"),
                      "fosi_neo_usb_dac", "fosi_neo_settings_figure", "fosi_neo_bluetooth",
                      "fosi_neo_panel", "fosi_neo_clock", "fosi_neo_controls", "fosi_neo_hardware_probes",
-                     "fosi_neo_control_latency", "fosi_neo_radio"),
+                     "fosi_neo_control_latency", "fosi_neo_radio", "fosi_neo_playback",
+                     "fosi_neo_equalizer_editing", "fosi_neo_flipped_landscape"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")
@@ -320,25 +319,25 @@ def build_targets(tests, artifacts, host_group=()):
 
 
 def emulator_tests(preset):
-    return ("sim_headless_smoke", *EMULATOR_BOOT_TESTS[preset], *PLAYER_SCENARIOS.get(preset, ()))
+    return ("sim_headless_smoke", "device_image_passes_the_updater_check", *EMULATOR_BOOT_TESTS[preset],
+            *PLAYER_SCENARIOS.get(preset, ()))
 
 
 def test_pattern(group, preset):
     if group == "host":
         return "^(test_|cover_decode_matches_pillow$)"
     if group == "emulator":
-        names = emulator_tests(preset)
-    else:
-        names = ["test_player", "test_settings", "test_up_next", "test_session_journal",
-                 "device_image_passes_the_updater_check", *EMULATOR_BOOT_TESTS[preset]]
-        if preset == "dev":
-            names.append("device_image_boot_test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2")
+        return "^(" + "|".join(emulator_tests(preset)) + ")(_batch_[0-9]+)?$"
+    names = ["test_player", "test_settings", "test_up_next", "test_session_journal",
+             "device_image_passes_the_updater_check", *EMULATOR_BOOT_TESTS[preset]]
+    if preset == "dev":
+        names.append("device_image_boot_test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2")
     return "^(" + "|".join(names) + ")$"
 
 
 def check_emulator_tests(tests, preset):
-    required = set(emulator_tests(preset))
-    missing = required.difference(test["name"] for test in tests)
+    registered = {re.sub(r"_batch_[0-9]+$", "", test["name"]) for test in tests}
+    missing = set(emulator_tests(preset)) - registered
     if missing:
         raise ValueError(f"{preset} is missing emulator checks: " + ", ".join(sorted(missing)))
 
@@ -645,11 +644,35 @@ def prepare_fuzz_corpus(name):
 
 
 def run_fuzzer(name, runs, seed, env):
+    """Run one fuzzer. Returns its exit code, its whole output, and the seconds it took."""
     corpus = prepare_fuzz_corpus(name)
     artifacts = SCRATCH / "reports" / BUILD_NAME / "fuzz" / name
     artifacts.mkdir(parents=True, exist_ok=True)
     binary = SOURCE / "build/fuzz/tests/fuzz" / f"fuzz_{name}"
-    run(fuzz_command(binary, corpus, artifacts, runs, seed, fuzz_seeds.TARGETS[name]), env)
+    command = list(map(str, fuzz_command(binary, corpus, artifacts, runs, seed, fuzz_seeds.TARGETS[name])))
+    started = time.monotonic()
+    done = subprocess.run(command, cwd=SOURCE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors="replace", check=False)
+    return done.returncode, f"+ {' '.join(command)}\n{done.stdout}", time.monotonic() - started
+
+
+def run_fuzzers(names, runs, seed, env, jobs):
+    """Run every fuzzer, several at once. The whole output of each one that fails comes last."""
+    failures = {}
+    with ThreadPoolExecutor(max_workers=jobs) as pool:
+        running = {pool.submit(run_fuzzer, name, runs, seed, env): name for name in names}
+        for future in as_completed(running):
+            name = running[future]
+            code, output, seconds = future.result()
+            slowest = re.search(r"slowest_unit_time_sec:\s*(\d+)", output)
+            print(f"{name}: {f'failed with exit code {code}' if code else 'passed'} in {seconds:.0f} s"
+                  f"{f', slowest input {slowest[1]} s' if slowest else ''}", flush=True)
+            if code:
+                failures[name] = output
+    for output in failures.values():
+        print(output, flush=True)
+    if failures:
+        raise SystemExit("Fuzzers failed: " + ", ".join(sorted(failures)))
 
 
 def run_long_fuzz(targets, args, env, python):
@@ -928,8 +951,7 @@ def main(argv=None):
             return
         runs = args.runs if args.runs is not None else 10000
         seed = args.seed if args.seed is not None else 1
-        for name in targets:
-            run_fuzzer(name, runs, seed, env)
+        run_fuzzers(targets, runs, seed, env, args.jobs)
         return
     if args.quick is not None:
         run_quick(args, env, python)

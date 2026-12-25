@@ -396,6 +396,14 @@ class MiniPanel(Panel):
         self.input_levels = 0
         self._set_geometry(portrait=False)
 
+    def attach_native(self, lib, ptr):
+        super().attach_native(lib, ptr)
+        lib.emu_panel_attach_bus(ptr, self.id)
+
+    def _turn(self, width):
+        if width != self.width:
+            self._set_geometry(portrait=width == MINI_HEIGHT)
+
     def _set_geometry(self, portrait):
         self.width, self.height = ((MINI_HEIGHT, MINI_WIDTH) if portrait
                                    else (MINI_WIDTH, MINI_HEIGHT))
@@ -408,7 +416,7 @@ class MiniPanel(Panel):
         self.sweep_next_row = self.visible_row
 
     def write_bus(self, before, value, direction):
-        if value & MINI_CS:
+        if value & MINI_CS or self._native_ptr is not None:
             return
         if direction & MINI_DATA == MINI_DATA and ~before & value & MINI_WR:
             self._write_byte((value & MINI_DATA) >> MINI_DATA_SHIFT, bool(value & MINI_DC))
