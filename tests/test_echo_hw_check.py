@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -456,6 +457,11 @@ class ReportChecks(unittest.TestCase):
             self.assertTrue(ui_res["ok"])
             self.assertTrue(ui_res["rtc_ok"])
             self.assertEqual(ui_res["bad_lines"], [])
+
+    def test_folder_rows_count_every_file_type_the_player_lists(self):
+        table = (Path(__file__).resolve().parents[1] / "firmware/src/library/track_tags.c").read_text()
+        listed = {f".{name}" for name in re.findall(r'\{"(\w+)", TAG_FORMAT_', table)}
+        self.assertEqual(echo_hw_check.AUDIO_EXTENSIONS, listed)
 
     def test_folder_playbooks_follow_the_owners_music_menu(self):
         order = list(echo_hw_check.MUSIC_MENU_ORDER)

@@ -144,8 +144,8 @@ reconnect
 PLAYBOOK_NAMES = ("storage", "codecs", "settings", "ui", "playback", "rescan", "dac", "all", "certify")
 
 AUDIO_EXTENSIONS = {
-    ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".aiff", ".aif",
-    ".wma", ".ape", ".dsf", ".dff", ".qoa", ".wv",
+    ".wav", ".flac", ".mp3", ".m4a", ".m4b", ".ogg", ".opus", ".aiff", ".aif",
+    ".aifc", ".wma", ".ape", ".dsf", ".dff", ".qoa", ".wv",
 }
 
 SETTINGS_LABELS = {
