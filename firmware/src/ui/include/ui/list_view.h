@@ -6,6 +6,7 @@
 #include "core/deadline.h"
 #include "gfx/canvas.h"
 #include "ui/icons.h"
+#include "ui/label.h"
 #include "ui/theme.h"
 
 enum {
@@ -120,6 +121,8 @@ static inline bool list_view_row_selected(const ListView *view, int index)
 
 void list_view_draw_row(const ListView *view, Canvas *canvas, int index, Rect area,
                         uint32_t now_ms);
+void list_view_draw_text(const ListView *view, Canvas *canvas, TextStyle style, Label label,
+                         bool selected, uint32_t now_ms);
 Rect list_view_row_area(const ListView *view, Rect area);
 void list_view_draw_scrollbar(const ListView *view, Canvas *canvas, Rect area, int hidden);
 int list_view_rows_in(const ListView *view, int height);

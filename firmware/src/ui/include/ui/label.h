@@ -26,6 +26,8 @@ typedef struct Marquee {
 LabelFit label_fit(const Font *font, const char *text, int max_width);
 int label_baseline(const Font *font, Rect area);
 Rect label_centered_area(const Font *font, Rect bounds, const char *text);
+/* A right-to-left page lines up every name on the right, also one in Latin letters. */
+void label_line_up(const Font *font, Label *label);
 void label_draw(Canvas *canvas, TextStyle style, Label label);
 void label_draw_serviced(Canvas *canvas, TextStyle style, Label label, void (*service)(void));
 size_t label_wrap_line(const Font *font, const char *text, int max_width);

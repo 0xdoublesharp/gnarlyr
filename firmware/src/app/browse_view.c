@@ -331,13 +331,7 @@ static void draw_artist_row(const BrowseScreen *browse, Canvas *canvas, int inde
     Label label = {
         {row.x + padding, row.y + title.height - TRACK_LIFT, row.width - 2 * padding, line},
         artist};
-    if (selected) {
-        label_draw_marquee(canvas, small, label, &theme->marquee,
-                           browse->now_ms - list->selection_changed_ms, theme_selection_fill(theme),
-                           MARQUEE_DRAW_FADES);
-    } else {
-        label_draw(canvas, small, label);
-    }
+    list_view_draw_text(list, canvas, small, label, selected, browse->now_ms);
 }
 
 static void draw_artist_list(const BrowseScreen *browse, Canvas *canvas, Rect content)

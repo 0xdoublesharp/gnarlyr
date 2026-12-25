@@ -1,5 +1,6 @@
 #include "ui/label.h"
 
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "core/utf8.h"
 #include "gfx/text_bidi.h"
@@ -201,6 +202,17 @@ Rect label_centered_area(const Font *font, Rect bounds, const char *text)
         width = bounds.width;
     }
     return (Rect){bounds.x + (bounds.width - width) / 2, bounds.y, width, bounds.height};
+}
+
+void label_line_up(const Font *font, Label *label)
+{
+    if (i18n_is_rtl()) {
+        int width = text_width(font, label->text);
+        if (width < label->area.width) {
+            label->area.x += label->area.width - width;
+            label->area.width = width;
+        }
+    }
 }
 
 static void serve(void (*service)(void))
