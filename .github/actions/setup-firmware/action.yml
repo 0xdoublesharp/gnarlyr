@@ -2,7 +2,11 @@ name: Firmware toolchain
 description: Prepare isolated Scratch storage and pinned firmware prerequisites
 inputs:
   cache-key-suffix:
-    description: Workload suffix to separate sccache entries across concurrent jobs
+    description: Names this job's compiler cache. Jobs that compile different files need different names
+    required: false
+    default: ''
+  cache-key-fallback:
+    description: Start of the names to try while this job has no compiler cache of its own
     required: false
     default: ''
 runs:
@@ -24,24 +28,41 @@ runs:
         mkdir -p /Volumes/Scratch/SnowskyEcho/{tools,tmp/ci,reports/ci,dist}
         echo 'TMPDIR=/Volumes/Scratch/SnowskyEcho/tmp/ci' >> "$GITHUB_ENV"
         echo 'SCCACHE_DIR=/Volumes/Scratch/sccache' >> "$GITHUB_ENV"
-        echo 'SCCACHE_CACHE_SIZE=2G' >> "$GITHUB_ENV"
+        echo 'SCCACHE_CACHE_SIZE=1G' >> "$GITHUB_ENV"
+        echo 'SCCACHE_IDLE_TIMEOUT=0' >> "$GITHUB_ENV"
         echo 'PYTHONDONTWRITEBYTECODE=1' >> "$GITHUB_ENV"
     - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
       id: python
       with:
         python-version: '3.14'
-    - name: Install native dependencies
+    - name: Name the runner image and its processor
+      id: image
       shell: bash
       run: |
-        set -euo pipefail
-        if [ "${{ runner.os }}" = Linux ]; then
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends cmake libsdl2-dev ffmpeg pkg-config sccache librsvg2-bin fonts-dejavu-core
-        else
-          brew install cmake sdl2 ffmpeg sccache librsvg
-        fi
+        echo "name=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+        if [ "$RUNNER_OS" = Linux ]; then lscpu | sed -n 's/^Model name: *//p'; fi
+    - name: Restore the native packages
+      id: native
+      if: runner.os == 'Linux'
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
+      with:
+        path: /Volumes/Scratch/SnowskyEcho/tools/native.tar
+        key: firmware-native-v1-${{ runner.arch }}-${{ steps.image.outputs.name }}-${{ hashFiles('.github/scripts/install-native.sh') }}
+    - name: Install native packages
+      shell: bash
+      run: bash .github/scripts/install-native.sh
+    - name: Keep the native packages for later jobs
+      if: runner.os == 'Linux' && steps.native.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: /Volumes/Scratch/SnowskyEcho/tools/native.tar
+        key: ${{ steps.native.outputs.cache-primary-key }}
     - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
       id: tools
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
       with:
         path: |
           /Volumes/Scratch/SnowskyEcho/tools/arm
@@ -52,10 +73,18 @@ runs:
       env:
         CLANG_FORMAT_VERSION: '23.1.4'
       run: bash .github/scripts/setup-firmware.sh
-    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+    - name: Restore the compiler cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      env:
+        SEGMENT_DOWNLOAD_TIMEOUT_MINS: '1'
       with:
         path: /Volumes/Scratch/sccache
-        key: firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-suffix || github.job }}-${{ github.sha }}
+        key: firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-suffix || github.job }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
           firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-suffix || github.job }}-
-          firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-
+          firmware-compiler-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-fallback || inputs.cache-key-suffix || github.job }}-
+    - name: Mark which compiled files were restored
+      shell: bash
+      run: |
+        mkdir -p "$SCCACHE_DIR"
+        touch "$RUNNER_TEMP/compiler-cache-start"

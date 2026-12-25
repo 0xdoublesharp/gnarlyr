@@ -79,6 +79,48 @@ class FirmwareShardTests(unittest.TestCase):
             players = {name[:8] for name in ci_firmware.shard_names(names, index, 2, seconds, builds)}
             self.assertEqual(len(players), 1)
 
+    def test_new_times_do_not_move_the_native_tests_to_another_job_number(self):
+        native = [f"test_{index}" for index in range(6)]
+        images = [f"boot_{index}" for index in range(12)]
+        builds = {**dict.fromkeys(native, {ci_firmware.HOST_BUILD}), **dict.fromkeys(images, {"device_build"})}
+        for slowest in (10, 200, 900):
+            seconds = {**dict.fromkeys(native + images, 60), "boot_0": slowest, ci_firmware.HOST_BUILD: 360,
+                       "device_build": 160}
+            first = ci_firmware.shard_names(native + images, 1, 4, seconds, builds)
+            self.assertTrue(set(first) & set(native), slowest)
+
+    def test_a_failed_check_in_the_first_job_does_not_hide_the_next(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        job = workflow.split("  preflight:", 1)[1].split("  player-emulators:", 1)[0]
+        steps = {step.split("\n", 1)[0]: step for step in job.split("      - name: ")[1:]}
+        for name in ("Build the offline tour from this firmware", "Check every firmware size budget"):
+            self.assertIn("if: ${{ !cancelled() && ", steps[name])
+        self.assertNotIn(" if:", steps["Package firmware and source"].split("run:", 1)[0])
+
+    def test_a_newer_push_only_cancels_a_pull_request_run(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        group = re.search(r"^concurrency:\n  group: (.+)$", workflow, re.M)[1]
+        self.assertIn("github.event_name == 'pull_request' && github.ref || github.run_id", group)
+
+    def test_every_job_restores_and_saves_the_same_compiler_cache(self):
+        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+        for job in re.split(r"^  [\w-]+:$", workflow.split("\njobs:\n", 1)[1], flags=re.M)[1:]:
+            if "uses: ./.github/actions/setup-firmware" not in job:
+                continue
+            setup, saved = job.split("uses: ./.github/actions/save-compiler-cache")
+            suffix = r"cache-key-suffix: (.+)"
+            self.assertEqual(re.findall(suffix, setup), re.findall(suffix, saved))
+            if "matrix.shard" in job:
+                self.assertIn("${{ matrix.shard }}", re.findall(suffix, saved)[0])
+
+    def test_a_slightly_more_even_deal_is_not_worth_a_second_image_per_job(self):
+        seconds = {"a_0": 70, "a_1": 80, "a_2": 70, "a_3": 50, "b_0": 70, "b_1": 80, "b_2": 50, "b_3": 40,
+                   "image_a": 10, "image_b": 10}
+        builds = {name: {f"image_{name[0]}"} for name in seconds if not name.startswith("image")}
+        for shard in (1, 2):
+            players = {name[0] for name in ci_firmware.shard_names(list(builds), shard, 2, seconds, builds)}
+            self.assertEqual(len(players), 1)
+
     def test_builds_come_from_fixtures_and_native_tests_share_one_compile(self):
         def properties(**values):
             return [{"name": name, "value": value} for name, value in values.items()]
@@ -93,6 +135,15 @@ class FirmwareShardTests(unittest.TestCase):
         seconds = ci_firmware.test_seconds(tests, {"device_build": 40, "cards": 3}, builds, 4)
         self.assertEqual((seconds["device_build"], seconds["cards"], seconds["fsck"]), (160, 3, 1))
         self.assertEqual(seconds[ci_firmware.HOST_BUILD], ci_firmware.HOST_BUILD_SECONDS * 4)
+        seconds = ci_firmware.test_seconds(tests, {}, builds, 4, ci_firmware.SIMULATOR_BUILD_SECONDS)
+        self.assertEqual(seconds[ci_firmware.HOST_BUILD], ci_firmware.SIMULATOR_BUILD_SECONDS * 4)
+
+    def test_an_emulator_test_outside_its_group_is_found(self):
+        labels = {"fosi_neo_usb": "player_image", "fosi_neo_usb_batch_2": "player_image", "fosi_neo_new": "player_image",
+                  "device_build": "device_image", "test_player": "host"}
+        tests = [{"name": name, "properties": [{"name": "LABELS", "value": [label]}]} for name, label in labels.items()]
+        self.assertEqual(ci_firmware.ungrouped_player_tests(tests, firmware.test_pattern("emulator", "fosi-neo-dev")),
+                         ["fosi_neo_new"])
 
     def test_an_untimed_emulator_test_counts_as_an_average_one(self):
         tests = [{"name": name, "properties": [{"name": "LABELS", "value": ["player_image"]}]}
@@ -126,17 +177,29 @@ class FirmwareShardTests(unittest.TestCase):
             self.assertFalse(regex.fullmatch("prefix-" + next(iter(selected))))
 
 
+def ci_log(preset, *lines):
+    return "\n".join([f"2026-12-24T23:07:18Z + ctest --test-dir /home/runner/firmware/build/{preset} -j 4", *lines])
+
+
 class RecordedTimeTests(unittest.TestCase):
-    def test_the_best_time_of_each_test_is_kept_for_its_player(self):
-        def log(preset, *lines):
-            return "\n".join([f"2026-12-24T23:07:18Z + ctest --test-dir /home/runner/firmware/build/{preset} -j 4", *lines])
-        times = ci_timings.fastest([
-            log("dev", "2026-12-24T23:08:18Z 1/3 Test #353: device_build .......   Passed   42.60 sec",
-                "2/3 Test  #7: test_quick ....   Passed    0.05 sec",
-                "3/3 Test #41: device_image_boot_a ...***Failed   12.00 sec"),
-            log("dev", "1/1 Test #353: device_build ...   Passed   57.10 sec"),
-            log("fosi-neo-dev", "1/1 Test #353: device_build ...   Passed   40.10 sec")])
+    def test_passed_tests_of_a_second_or_more_are_kept_for_their_player(self):
+        times = ci_timings.latest([[
+            ci_log("dev", "2026-12-24T23:08:18Z 1/3 Test #353: device_build .......   Passed   42.60 sec",
+                   "2/3 Test  #7: test_quick ....   Passed    0.05 sec",
+                   "3/3 Test #41: device_image_boot_a ...***Failed   12.00 sec"),
+            ci_log("fosi-neo-dev", "1/1 Test #353: device_build ...   Passed   40.10 sec")]], {})
         self.assertEqual(times, {"dev": {"device_build": 43}, "fosi-neo-dev": {"device_build": 40}})
+
+    def test_a_slow_runner_does_not_make_its_tests_look_longer(self):
+        slow = ci_log("dev", *(f"1/4 Test #1: {name} ...   Passed   {seconds}.00 sec"
+                               for name, seconds in (("a", 40), ("b", 80), ("c", 120), ("new", 100))))
+        self.assertEqual(ci_timings.latest([[slow]], {"dev": {"a": 20, "b": 40, "c": 60}}),
+                         {"dev": {"a": 20, "b": 40, "c": 60, "new": 50}})
+
+    def test_a_test_that_grew_is_recorded_at_its_new_length(self):
+        newest = ci_log("dev", "1/1 Test #1: a ...   Passed   90.00 sec")
+        older = ci_log("dev", "1/1 Test #1: a ...   Passed   20.00 sec")
+        self.assertEqual(ci_timings.latest([[newest], [older]], {}), {"dev": {"a": 90}})
 
 
 if __name__ == "__main__":
