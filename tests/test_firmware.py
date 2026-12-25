@@ -1,5 +1,6 @@
 import json
 import re
+import subprocess
 import sys
 import unittest
 from pathlib import Path
@@ -789,6 +790,68 @@ class SizesTightTests(unittest.TestCase):
         text = output.getvalue()
         self.assertIn("device, fosi-neo-device", text)
         self.assertIn("all 7 presets", text)
+
+    def build_sizes(self, names, jobs, broken=()):
+        """Build the images with a stand-in for CMake. The first builds wait until as many as there should be run."""
+        import contextlib
+        import io
+        import threading
+        import firmware_tasks
+
+        commands, running, most = [], set(), []
+        lock = threading.Lock()
+        together = threading.Barrier(min(jobs, len(names)), timeout=5)
+
+        def cmake(command, *, env, **_options):
+            preset = command[command.index("--preset") + 1]
+            build = "--build" in command
+            with lock:
+                commands.append((preset, "build" if build else "configure", env["CMAKE_BUILD_PARALLEL_LEVEL"]))
+                running.add(preset)
+                most.append(len(running))
+                wait = len(commands) <= together.parties
+                if build:
+                    running.discard(preset)
+            if wait:
+                together.wait()
+            return subprocess.CompletedProcess(command, int(build and preset in broken), f"the output of {preset}\n")
+
+        output = io.StringIO()
+        env = {"PATH": "", "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)}
+        with mock.patch.object(firmware.subprocess, "run", side_effect=cmake), \
+                mock.patch.object(firmware_tasks, "print_sizes") as print_sizes, \
+                contextlib.redirect_stdout(output):
+            try:
+                firmware.run_sizes_check(env, Path("/python"), names)
+                error = None
+            except SystemExit as stopped:
+                error = str(stopped)
+        return commands, max(most), output.getvalue(), error, print_sizes
+
+    def test_sizes_builds_as_many_images_at_once_as_it_has_jobs(self):
+        commands, most, output, error, print_sizes = self.build_sizes(firmware.SIZE_PRESETS, 4)
+        self.assertIsNone(error)
+        self.assertEqual(most, 4)
+        self.assertEqual({share for _, _, share in commands}, {"1"})
+        for preset in firmware.SIZE_PRESETS:
+            self.assertEqual([step for name, step, _ in commands if name == preset], ["configure", "build"])
+            self.assertRegex(output, rf"(?m)^{preset}: built in \d+ s$")
+        self.assertNotIn("the output of", output)
+        print_sizes.assert_called_once_with(firmware.SOURCE, firmware.SIZE_PRESETS)
+
+    def test_a_few_images_share_all_the_jobs(self):
+        commands, most, _, error, _ = self.build_sizes(firmware.TIGHT_BUDGET_PRESETS, 5)
+        self.assertIsNone(error)
+        self.assertEqual(most, 2)
+        self.assertEqual({share for _, _, share in commands}, {"2"})
+
+    def test_an_image_that_fails_to_build_does_not_hide_the_others(self):
+        commands, _, output, error, print_sizes = self.build_sizes(firmware.SIZE_PRESETS, 4, broken=("device",))
+        self.assertEqual(len(commands), 2 * len(firmware.SIZE_PRESETS))
+        self.assertEqual(error, "Builds failed: device")
+        self.assertIn("the output of device", output)
+        self.assertNotIn("the output of release", output)
+        print_sizes.assert_not_called()
 
     def test_run_sizes_check_tight_existing_skips_builds_and_still_reminds_on_failure(self):
         import contextlib

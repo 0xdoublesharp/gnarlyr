@@ -247,12 +247,20 @@ def environment(jobs, *, sync_requirements=False):
     return env, python
 
 
-def run(command, env):
-    print("+", " ".join(map(str, command)), flush=True)
-    subprocess.run(list(map(str, command)), cwd=SOURCE, env=env, check=True)
+def run(command, env, output=None):
+    """Run a command. Its output goes to the terminal, or into the list if there is one."""
+    command = list(map(str, command))
+    if output is None:
+        print("+", " ".join(command), flush=True)
+        subprocess.run(command, cwd=SOURCE, env=env, check=True)
+        return
+    done = subprocess.run(command, cwd=SOURCE, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors="replace", check=False)
+    output.append(f"+ {' '.join(command)}\n{done.stdout}")
+    done.check_returncode()
 
 
-def configure(preset, env, python):
+def configure(preset, env, python, output=None):
     if preset in HOST_PRESETS:
         query = SOURCE / "build" / preset / ".cmake/api/v1/query/codemodel-v2"
         query.parent.mkdir(parents=True, exist_ok=True)
@@ -265,10 +273,10 @@ def configure(preset, env, python):
         command.append(f"-DCMAKE_C_COMPILER={compiler}")
     launcher = shutil.which("sccache", path=env["PATH"]) if env.get("ECHO_COMPILER_CACHE", "1") != "0" else None
     command.append(f"-DCMAKE_C_COMPILER_LAUNCHER={launcher or ''}")
-    run(command, env)
+    run(command, env, output)
 
 
-def compile_targets(preset, env, targets=None):
+def compile_targets(preset, env, targets=None, output=None):
     if targets == []:
         return
     if targets is not None and len(targets) > TARGET_WALK_LIMIT:
@@ -276,7 +284,7 @@ def compile_targets(preset, env, targets=None):
     command = ["cmake", "--build", "--preset", preset]
     if targets is not None:
         command += ["--target", *targets]
-    run(command, env)
+    run(command, env, output)
 
 
 def target_artifacts(preset):
@@ -536,13 +544,46 @@ def size_presets(args):
     return SIZE_PRESETS if args.preset == "dev" else (args.preset,)
 
 
+def build_images(names, env, python):
+    """Build every preset's image, several at once, because linking one keeps only one processor busy.
+
+    The whole output of each build that fails comes last.
+    """
+    jobs = int(env.get("CMAKE_BUILD_PARALLEL_LEVEL", 1))
+    at_once = min(jobs, len(names))
+    if at_once < 2:
+        for name in names:
+            configure(name, env, python)
+            compile_targets(name, env, ["echo_device_image"])
+        return
+    share = {**env, "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs // at_once)}
+    failures = {}
+
+    def build(name):
+        output, started = [], time.monotonic()
+        try:
+            configure(name, share, python, output)
+            compile_targets(name, share, ["echo_device_image"], output)
+        except subprocess.CalledProcessError:
+            failures[name] = "\n".join(output)
+        return time.monotonic() - started
+
+    with ThreadPoolExecutor(max_workers=at_once) as pool:
+        running = {pool.submit(build, name): name for name in names}
+        for future in as_completed(running):
+            name, seconds = running[future], future.result()
+            print(f"{name}: {'failed' if name in failures else 'built'} in {seconds:.0f} s", flush=True)
+    for output in failures.values():
+        print(output, flush=True)
+    if failures:
+        raise SystemExit("Builds failed: " + ", ".join(sorted(failures)))
+
+
 def run_sizes_check(env, python, names, existing=False, tight=False):
     from firmware_tasks import print_sizes
 
     if not existing:
-        for name in names:
-            configure(name, env, python)
-            compile_targets(name, env, ["echo_device_image"])
+        build_images(names, env, python)
     try:
         print_sizes(SOURCE, names)
     finally:
