@@ -243,6 +243,31 @@ static void an_alac_file_streams_through_core_1_bit_exactly(void)
     CHECK(streams_like_reference(&SINGLE, 0, FILL_BUDGET));
 }
 
+static bool refills_with_unread(const Expect *expect, uint32_t unread)
+{
+    start_with_budget(M4A_RING_BYTES);
+    AudioTrackInfo info;
+    CHECK(interface.open(interface.context, expect->path, 0, &info));
+    core1_source_fill(&source);
+    CHECK_EQUAL((uint32_t)M4A_RING_BYTES, control.written);
+    control.acked_generation = control.generation;
+    control.released = control.written - unread;
+    core1_source_fill(&source);
+    bool refilled = control.written > M4A_RING_BYTES;
+    interface.close(interface.context);
+    return refilled;
+}
+
+static void alac_input_is_refilled_while_the_largest_packet_may_not_fit(void)
+{
+    uint32_t header = M4A_RECORD_HEADER_BYTES;
+    CHECK(refills_with_unread(&LOSSLESS, header + ALAC_PACKET_FRAMES * 2 * 2));
+    CHECK(refills_with_unread(&DEEP, header + ALAC_PACKET_FRAMES * 2 * 3));
+    CHECK(refills_with_unread(&SINGLE, header + ALAC_PACKET_FRAMES * 1 * 2));
+    CHECK(!refills_with_unread(&LOSSLESS, M4A_RING_BYTES - 1024));
+    CHECK(!refills_with_unread(&DEEP, M4A_RING_BYTES - 1024));
+}
+
 static void a_slow_feed_starves_core_1_without_losing_samples(void)
 {
     CHECK(streams_like_reference(&LEAD, 0, 200));
@@ -606,6 +631,7 @@ int main(void)
         TEST_CASE(m4a_releases_fetched_packet_before_decoding),
         TEST_CASE(an_aac_file_streams_through_core_1_like_the_reference_decoder),
         TEST_CASE(an_alac_file_streams_through_core_1_bit_exactly),
+        TEST_CASE(alac_input_is_refilled_while_the_largest_packet_may_not_fit),
         TEST_CASE(a_slow_feed_starves_core_1_without_losing_samples),
         TEST_CASE(seeking_starts_decoding_before_the_target_so_the_target_is_exact),
         TEST_CASE(seeking_past_the_end_plays_the_last_samples_only),

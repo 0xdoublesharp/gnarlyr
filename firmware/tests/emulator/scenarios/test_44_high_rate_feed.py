@@ -66,9 +66,12 @@ EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
 STEADY = (192000, SWEEP + "|" + SWEEP)
 UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
+ALAC_NOISE = "if(mod(floor(n/4096),2),0.02,0.0001)*(%s2*random(0)-1)"
+TWO_PACKETS_OVER_THE_INPUT = (48000, ALAC_NOISE % "" + "|" + ALAC_NOISE % "0*random(0)+")
 OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
 WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
 SHORT_WAV = (WAV[0], WAV[1] + ["-t", "8"])
+ALAC = ("05 High rate.m4a", ["-c:a", "alac", "-sample_fmt", "s32p", "-bits_per_raw_sample", "24"])
 
 
 def flac(block_frames):
@@ -150,6 +153,8 @@ class PlayerImageTest(PlayerImageHarness):
     numbers a sample to differ from the left. OVER_THE_WHOLE_INPUT is a 192 kHz 24-bit FLAC with
     16,384-frame blocks whose frames are all larger than the 64 KB input core 1 has for such blocks,
     except the shorter last one, so core 1 reads each frame while core 0 is still writing it.
+    TWO_PACKETS_OVER_THE_INPUT is a 24-bit ALAC song whose packets take about 11 and 19 KB by turns,
+    together more than the 28 KB input core 1 has for M4A.
     """
 
     def parametric_eight_band(self):
@@ -368,6 +373,9 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_flac_frames_that_need_over_half_the_input_ring_keep_playing(self):
         self.measure(self.start(flac(8192), UNDER_THEN_OVER_HALF_THE_INPUT), dark=False)
+
+    def test_alac_packets_that_need_over_half_the_input_ring_keep_playing(self):
+        self.measure(self.start(ALAC, TWO_PACKETS_OVER_THE_INPUT), dark=False)
 
     def frames_over_the_whole_input(self):
         rig = self.start(flac(16384), OVER_THE_WHOLE_INPUT)
