@@ -17,6 +17,7 @@ from player_image_harness import (
 )
 
 CLOCK_TICK_MS = 1
+FIRST_AUDIO_STEP_MS = 10
 EQUALIZER_CUSTOM = 7
 DISPLAY_SET_CLOCK_ROW = 6
 
@@ -209,7 +210,8 @@ class PlayerImageTest(PlayerImageHarness):
             self.assert_healthy(rig.session)
         print("\n[RTC timing] instant-read boot/audio=%s ms; bus-read boot/audio=%s ms" % tuple(results))
         self.assertLessEqual(abs(results[0][0] - results[1][0]), 5)
-        self.assertLessEqual(abs(results[0][1] - results[1][1]), 5)
+        # The first audio falls on a 10 ms step, so two starts that take as long can be one step apart.
+        self.assertLessEqual(abs(results[0][1] - results[1][1]), FIRST_AUDIO_STEP_MS + CLOCK_TICK_MS)
         scheduled = [False]
 
         def delay_restore(machine):
