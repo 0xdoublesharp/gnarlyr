@@ -785,10 +785,8 @@ static bool side_volume(KeyEvent event, uint32_t now_ms)
         return false;
     }
     if (!app_power_state.usb_chooser_charging) {
-        NowPlayingScreen *playing = &app_screens.now_playing;
-        now_playing_player_command(playing, now_playing_command_for(event), now_ms);
-        playing->feedback = NOW_PLAYING_FEEDBACK_VOLUME;
-        playing->feedback_started_ms = now_ms;
+        now_playing_player_command(&app_screens.now_playing, now_playing_command_for(event),
+                                   now_ms);
     }
     return true;
 }

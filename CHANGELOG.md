@@ -30,6 +30,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 - Added **ReplayGain preamp** (`-6 dB` to `+9 dB`) and **Songs without tags** (`0` to `-12 dB`) under **Settings → Sound**, shown while ReplayGain is on. Both change the song you are hearing as you scroll.
 - Added **Next album** and **Previous album** to the actions you can give a button in **Settings → Buttons**.
 - A volume button set to open **Home** or **Up Next** when held now stops there. If you kept holding it, it used to move down the list too, or change the volume on the DAP Neo.
+- A button set to **Volume +** or **Volume -** now shows the volume while it changes, as the volume keys do.
 - Settings are easier to find. **Sound** keeps the three equalizers together and now holds **Safe start volume**. **Hold Back** and **Button hints** are in **Buttons**, and **On/off animation** is in **Power & battery**. **Music menu**, which arranges the Music list, is in **Display & text** beside **Home screen**. **Library** and **Connections** list the rows you use most first, and **Layout** is the first row in **Status bar**.
 - **My Mixes** starts with **Playlists**, then **New mix…** and **Save queue**. **Delete** is the last action on every mix, and **Add to mix** follows **Add to favorites** on every song.
 - A cassette created with **Add to mix → New mix…** asks for **Side A** or **Side B** straight away, so the song goes on the new tape. The list of mixes used to open again with your first mix selected.

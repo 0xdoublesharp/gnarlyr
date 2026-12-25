@@ -225,6 +225,30 @@ static void a_home_mapping_wakes_the_screen_before_showing_home(void)
     CHECK(strcmp(app_screen_title(), "Home") == 0);
 }
 
+static bool volume_is_shown(void)
+{
+    const NowPlayingScreen *playing = &app_screens.now_playing;
+    return playing->feedback == NOW_PLAYING_FEEDBACK_VOLUME &&
+           now_playing_feedback_visible(playing->feedback, playing->feedback_started_ms, now_ms);
+}
+
+static void a_button_set_to_change_the_volume_shows_it(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_UP;
+    settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_VOLUME_DOWN;
+    start_with(settings);
+    static const Key keys[] = {KEY_VOLUME_UP, KEY_PLAY};
+    for (int index = 0; index < 2; index++) {
+        wait_ms(NOW_PLAYING_VOLUME_FEEDBACK_MS);
+        CHECK(!volume_is_shown());
+        int volume = fake_hal_audio_volume();
+        hold(keys[index], 900);
+        CHECK(volume != fake_hal_audio_volume());
+        CHECK(volume_is_shown());
+    }
+}
+
 static void a_held_volume_button_does_nothing_more_on_the_page_it_opens(void)
 {
     static const Key keys[] = {KEY_VOLUME_UP, KEY_VOLUME_DOWN};
@@ -1000,6 +1024,7 @@ int main(void)
         TEST_CASE(an_audio_mapping_works_with_the_screen_off_without_waking_it),
         TEST_CASE(a_navigation_mapping_wakes_the_screen_and_opens_its_destination),
         TEST_CASE(a_home_mapping_wakes_the_screen_before_showing_home),
+        TEST_CASE(a_button_set_to_change_the_volume_shows_it),
         TEST_CASE(a_held_volume_button_does_nothing_more_on_the_page_it_opens),
         TEST_CASE(reset_buttons_restores_the_live_controls_and_saved_defaults),
 #if BOARD_INPUT_HAS_WHEEL
