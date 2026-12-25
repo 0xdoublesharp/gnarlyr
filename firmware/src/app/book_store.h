@@ -5,6 +5,9 @@
 
 #include "player.h"
 
+/* BOOK_STORE_PATH is linked into the module of Books, so code in other modules uses this. */
+#define BOOK_STORE_FILE "/" FIRMWARE_DATA_DIRECTORY "/books.bin"
+
 enum {
     BOOK_STORE_PLACES = 48,
     BOOK_STORE_SECOND_COPY = 4096,

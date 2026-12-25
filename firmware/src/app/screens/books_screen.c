@@ -225,21 +225,35 @@ static void follow_drive(void)
     state.volume = volume;
 }
 
-/* Shows the folder of `path`, or of the book read last while `path` is empty. A book that is not
-   listed leads to the top folder. */
+/* Reads the folder of `path` and returns the row to select, or FOLDER_GONE with an empty `path`.
+   Without a card, a path with the marker of the internal drive still opens there, but the places
+   are kept under paths without it. */
+static int load_path(BooksUi *ui)
+{
+    bool named = *path_name(ui->path) != '\0';
+    bool reachable =
+        ui->path[0] == '/' && (drive_path_internal(ui->path) == NULL || hal_file_combined());
+    int row = reachable ? read_folder(ui) : FOLDER_GONE;
+    if (!named && row != FOLDER_GONE) {
+        return ui->books.list.selected;
+    }
+    if (row < 0 || folder->entries[row].directory) {
+        ui->path[0] = '\0';
+        return FOLDER_GONE;
+    }
+    return row;
+}
+
+/* Shows the folder of `path`. When that is empty or gone, as after a card change, shows the folder
+   of the book read last, and then the top folder. */
 static void load(BooksUi *ui)
 {
     follow_drive();
-    if (ui->path[0] == '\0') {
+    int row = load_path(ui);
+    if (row == FOLDER_GONE) {
         StringBuilder path = string_builder_make(ui->path, sizeof ui->path);
         string_builder_append(&path, books_store()->last);
-    }
-    bool named = *path_name(ui->path) != '\0';
-    int row = ui->path[0] == '/' ? read_folder(ui) : FOLDER_GONE;
-    if (!named && row != FOLDER_GONE) {
-        row = ui->books.list.selected;
-    } else if (row < 0 || folder->entries[row].directory) {
-        row = FOLDER_GONE;
+        row = load_path(ui);
     }
     show(ui, row);
 }

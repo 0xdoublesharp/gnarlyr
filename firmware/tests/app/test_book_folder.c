@@ -21,8 +21,11 @@ static void test_dir_close(HalDir *dir);
 enum {
     MOST_FILES = 200,
     SHORT_NAME = 13,
+    EVEN_NAME = 40,
     LONG_NAME = 200
 };
+
+_Static_assert(BOOK_FOLDER_NAME_BYTES % EVEN_NAME == 0, "these names can fill the folder");
 
 typedef struct TestFile {
     char name[HAL_NAME_CAPACITY];
@@ -246,17 +249,22 @@ static void audio_is_serviced_for_every_directory_entry(void)
     CHECK(fake_hal_keep_alive_count() >= alive + 20);
 }
 
-/* Names of `bytes` bytes with the NUL, in sorted order. */
+/* A name of `bytes` bytes with the NUL. The names sort by `index`. */
+static void add_named(int index, int bytes)
+{
+    char name[HAL_NAME_CAPACITY] = "";
+    int length = snprintf(name, sizeof name, "Book %03d", index);
+    for (; length < bytes - 5; length++) {
+        name[length] = 'x';
+    }
+    memcpy(name + length, ".txt", 5);
+    add_file(name);
+}
+
 static void add_numbered(int count, int bytes)
 {
     for (int index = 0; index < count; index++) {
-        char name[HAL_NAME_CAPACITY] = "";
-        int length = snprintf(name, sizeof name, "Book %03d", index);
-        for (; length < bytes - 5; length++) {
-            name[length] = 'x';
-        }
-        memcpy(name + length, ".txt", 5);
-        add_file(name);
+        add_named(index, bytes);
     }
 }
 
@@ -302,6 +310,42 @@ static void long_names_fill_the_folder_in_any_directory_order(void)
     CHECK_EQUAL(BOOK_FOLDER_NAME_BYTES / LONG_NAME * LONG_NAME, listed.used);
 }
 
+static void short_and_long_names_list_the_first_ones_in_any_directory_order(void)
+{
+    static const int BYTES[] = {LONG_NAME, SHORT_NAME, 90, SHORT_NAME, SHORT_NAME};
+    int fitting = 0;
+    int used = 0;
+    start();
+    for (int index = 0; index < MOST_FILES; index++) {
+        int bytes = BYTES[index % 5];
+        add_named(index, bytes);
+        if (fitting == index && used + bytes <= BOOK_FOLDER_NAME_BYTES) {
+            fitting++;
+            used += bytes;
+        }
+    }
+    check_first_files(fitting, true);
+    CHECK_EQUAL(used, listed.used);
+}
+
+static void names_that_fill_the_folder_to_the_last_byte_fit(void)
+{
+    start();
+    add_numbered(BOOK_FOLDER_NAME_BYTES / EVEN_NAME, EVEN_NAME);
+    check_first_files(BOOK_FOLDER_NAME_BYTES / EVEN_NAME, false);
+    CHECK_EQUAL(BOOK_FOLDER_NAME_BYTES, listed.used);
+}
+
+static void one_byte_too_many_leaves_out_the_last_name(void)
+{
+    int last = BOOK_FOLDER_NAME_BYTES / EVEN_NAME - 1;
+    start();
+    add_numbered(last, EVEN_NAME);
+    add_named(last, EVEN_NAME + 1);
+    check_first_files(last, true);
+    CHECK_EQUAL(last * EVEN_NAME, listed.used);
+}
+
 static void folders_stay_when_books_do_not_fit(void)
 {
     start();
@@ -330,6 +374,9 @@ int main(void)
         TEST_CASE(a_folder_with_too_many_books_lists_the_first_ones_by_name),
         TEST_CASE(as_many_books_as_fit_are_not_full),
         TEST_CASE(long_names_fill_the_folder_in_any_directory_order),
+        TEST_CASE(short_and_long_names_list_the_first_ones_in_any_directory_order),
+        TEST_CASE(names_that_fill_the_folder_to_the_last_byte_fit),
+        TEST_CASE(one_byte_too_many_leaves_out_the_last_name),
         TEST_CASE(folders_stay_when_books_do_not_fit),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

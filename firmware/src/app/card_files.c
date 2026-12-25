@@ -6,6 +6,7 @@
 #include "app_state.h"
 #include "battery_model.h"
 #include "bluetooth_store.h"
+#include "book_store.h"
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
@@ -40,6 +41,8 @@ typedef struct CardFile {
     bool internal : 1;
 } CardFile;
 
+static const char BOOKS_PATH[] = BOOK_STORE_FILE;
+
 static const CardFile CARD_FILES[] = {
     {LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES, false},
     {COVER_CACHE_PATH, COVERS_FILE_BYTES, false},
@@ -63,6 +66,7 @@ static const CardFile CARD_FILES[] = {
     {TRACK_KEYS_PATH, TRACK_KEYS_FILE_BYTES, false},
     {MUSIC_GENERATION_PATH, SMALL_FILE_BYTES, true},
     {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES, false},
+    {BOOKS_PATH, BOOK_STORE_FILE_BYTES, false},
 };
 
 size_t card_files_count(void)
@@ -116,6 +120,17 @@ CORE_COLD static HalReserveResult reserve_covers(const char *path)
     return result;
 }
 
+/* A full card is not reported here, because Books says itself when it cannot save a place. Only the
+   first HAL_RESERVE_CLEARED_BYTES of a new file are cleared: the second copy of a deleted books.bin
+   could still be behind them. */
+static void finish_books(HalReserveResult result)
+{
+    uint32_t nothing = 0;
+    if (result == HAL_RESERVE_CREATED) {
+        (void)hal_file_write_at(BOOKS_PATH, BOOK_STORE_SECOND_COPY, &nothing, sizeof nothing);
+    }
+}
+
 void card_files_reserve(CardFilesReport *report, size_t index)
 {
     if (index >= card_files_count()) {
@@ -126,6 +141,10 @@ void card_files_reserve(CardFilesReport *report, size_t index)
                               : file->path == COVER_CACHE_PATH
                                   ? reserve_covers(file->path)
                                   : hal_file_reserve(file->path, file->size);
+    if (file->path == BOOKS_PATH) {
+        finish_books(result);
+        return;
+    }
     report->card_full |= result == HAL_RESERVE_NO_SPACE && file->path != LISTENING_NAMES_PATH;
     report->library_created |=
         result == HAL_RESERVE_CREATED && CARD_FILES[index].path == LIBRARY_STORE_PATH;

@@ -8,6 +8,12 @@
 #include "fake_hal.h"
 #include "hal/storage.h"
 
+static HalReserveResult reserve_over_old_bytes(const char *path, uint32_t size);
+
+#define hal_file_reserve reserve_over_old_bytes
+#include "card_files.c"
+#undef hal_file_reserve
+
 enum {
     VERSION_AT = 4,
     TEXT_SIZE_AT = 5,
@@ -78,6 +84,55 @@ static void fill_file(void)
     memset(file_bytes, 0, sizeof file_bytes);
     book_store_encode(&store, file_bytes);
     book_store_encode(&store, file_bytes + BOOK_STORE_SECOND_COPY);
+}
+
+/* As on the player, a new file keeps the old bytes of the card after the cleared ones: here those
+   of `file_bytes`. */
+static HalReserveResult reserve_over_old_bytes(const char *path, uint32_t size)
+{
+    HalReserveResult result = hal_file_reserve(path, size);
+    if (result == HAL_RESERVE_CREATED) {
+        CHECK_EQUAL(sizeof file_bytes, size);
+        CHECK(hal_file_write_at(path, HAL_RESERVE_CLEARED_BYTES,
+                                file_bytes + HAL_RESERVE_CLEARED_BYTES,
+                                sizeof file_bytes - HAL_RESERVE_CLEARED_BYTES));
+    }
+    return result;
+}
+
+static size_t start_file(const char *path)
+{
+    size_t index = 0;
+    while (index < card_files_count() && strcmp(path, card_files_path(index)) != 0) {
+        index++;
+    }
+    return index;
+}
+
+static void make_file_at_start(void)
+{
+    CardFilesReport report = {0};
+    size_t index = start_file(BOOK_STORE_PATH);
+    fake_hal_reset();
+    CHECK(card_files_missing(index));
+    card_files_reserve(&report, index);
+    CHECK_EQUAL(BOOK_STORE_FILE_BYTES, fake_hal_reserved_size(BOOK_STORE_PATH));
+}
+
+/* The file is there but holds no books yet. */
+static void check_empty_file_saves(void)
+{
+    int reserved = fake_hal_reserve_count();
+    book_store_load(&store);
+    CHECK(is_default(&store));
+    CHECK(!store.missing);
+    CHECK(!store.unread);
+    put_books(2);
+    CHECK(book_store_save(&store));
+    CHECK_EQUAL(reserved, fake_hal_reserve_count());
+    book_store_load(&loaded);
+    CHECK_EQUAL(2, loaded.count);
+    CHECK(has_book(&loaded, 1));
 }
 
 static bool file_is(const uint8_t *expected, uint32_t expected_size)
@@ -290,6 +345,57 @@ static void a_full_card_refuses_the_save_until_there_is_room(void)
     CHECK(has_book(&loaded, 1));
 }
 
+static void the_file_made_at_start_loads_empty_and_saves(void)
+{
+    memset(file_bytes, 0, sizeof file_bytes);
+    make_file_at_start();
+    check_empty_file_saves();
+}
+
+static void other_bytes_of_the_card_are_not_taken_for_books(void)
+{
+    for (uint32_t index = 0; index < sizeof file_bytes; index++) {
+        file_bytes[index] = (uint8_t)(index * 31 + (index >> 8) + 1);
+    }
+    make_file_at_start();
+    check_empty_file_saves();
+    use_file(sizeof file_bytes);
+    check_empty_file_saves();
+}
+
+static void a_deleted_file_does_not_come_back_in_the_new_one(void)
+{
+    for (uint8_t version = 1; version <= 2; version++) {
+        fill_file();
+        file_bytes[BOOK_STORE_SECOND_COPY + VERSION_AT] = version;
+        make_file_at_start();
+        check_empty_file_saves();
+    }
+}
+
+static void a_file_that_exists_is_not_changed_at_start(void)
+{
+    CardFilesReport report = {0};
+    fill_file();
+    use_file(sizeof file_bytes);
+    fake_hal_fail_file_opens(BOOK_STORE_PATH);
+    card_files_reserve(&report, start_file(BOOK_STORE_PATH));
+    CHECK_EQUAL(1, fake_hal_reserve_count());
+    CHECK(file_is(file_bytes, sizeof file_bytes));
+}
+
+static void a_full_card_is_not_reported_at_start_because_of_books(void)
+{
+    CardFilesReport report = {0};
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
+    card_files_reserve(&report, start_file(BOOK_STORE_PATH));
+    CHECK_EQUAL(1, fake_hal_reserve_count());
+    CHECK(!report.card_full);
+    card_files_reserve(&report, start_file(SPOKEN_STORE_PATH));
+    CHECK(report.card_full);
+}
+
 static void a_damaged_copy_is_replaced_by_the_other_one(void)
 {
     static const uint32_t copies[] = {0, BOOK_STORE_SECOND_COPY};
@@ -403,6 +509,9 @@ static void a_file_that_cannot_be_read_is_never_written(void)
     fill_file();
     memcpy(before, file_bytes, sizeof before);
     use_file(sizeof file_bytes);
+    /* The failed read finds the good record of this load in the buffer. */
+    book_store_load(&store);
+    CHECK_EQUAL(3, store.count);
     fake_hal_fail_file_reads(BOOK_STORE_PATH);
     book_store_load(&store);
     CHECK(store.unread);
@@ -465,6 +574,25 @@ static void a_power_cut_at_any_sector_keeps_the_old_or_the_new_books(void)
         CHECK_EQUAL(sectors > SECTORS_PER_COPY ? 3 : 2, loaded.count);
         CHECK_EQUAL(sectors == SECTORS_PER_COPY + 1, loaded.first_damaged);
         CHECK(book_store_save(&loaded));
+    }
+}
+
+static void a_cut_repair_keeps_the_old_or_the_new_books(void)
+{
+    for (uint32_t sectors = 0; sectors <= 2 * SECTORS_PER_COPY; sectors++) {
+        fill_file();
+        file_bytes[300] ^= 1;
+        use_file(sizeof file_bytes);
+        book_store_load(&store);
+        CHECK(store.first_damaged);
+        put_books(4);
+        fake_hal_cut_file_writes(BOOK_STORE_PATH, sectors);
+        CHECK_EQUAL(sectors >= SECTORS_PER_COPY, book_store_save(&store));
+        fake_hal_cut_file_writes(NULL, 0);
+        book_store_load(&loaded);
+        CHECK_EQUAL(sectors >= SECTORS_PER_COPY ? 4 : 3, loaded.count);
+        CHECK(has_book(&loaded, 0));
+        CHECK(has_book(&loaded, 2));
     }
 }
 
@@ -540,6 +668,11 @@ int main(void)
         TEST_CASE(a_path_that_does_not_fit_leaves_the_last_book_empty),
         TEST_CASE(the_first_save_creates_the_file),
         TEST_CASE(a_full_card_refuses_the_save_until_there_is_room),
+        TEST_CASE(the_file_made_at_start_loads_empty_and_saves),
+        TEST_CASE(other_bytes_of_the_card_are_not_taken_for_books),
+        TEST_CASE(a_deleted_file_does_not_come_back_in_the_new_one),
+        TEST_CASE(a_file_that_exists_is_not_changed_at_start),
+        TEST_CASE(a_full_card_is_not_reported_at_start_because_of_books),
         TEST_CASE(a_damaged_copy_is_replaced_by_the_other_one),
         TEST_CASE(a_store_with_both_copies_damaged_starts_empty_and_saves_again),
         TEST_CASE(a_file_with_another_magic_is_not_a_book_store),
@@ -550,6 +683,7 @@ int main(void)
         TEST_CASE(a_file_that_could_not_be_opened_is_not_taken_for_a_missing_one),
         TEST_CASE(a_failed_write_keeps_the_books_and_can_be_tried_again),
         TEST_CASE(a_power_cut_at_any_sector_keeps_the_old_or_the_new_books),
+        TEST_CASE(a_cut_repair_keeps_the_old_or_the_new_books),
         TEST_CASE(a_refused_save_does_not_bring_back_an_abandoned_second_copy),
         TEST_CASE(spare_bytes_are_ignored_when_read_and_written_as_zero),
     };

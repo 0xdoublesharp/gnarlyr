@@ -31,7 +31,7 @@ enum {
 _Static_assert(CHECKSUM_FIELD + RECORD_SEAL_BYTES == BOOK_STORE_RECORD_BYTES, "encoded size");
 _Static_assert(BOOK_STORE_RECORD_BYTES <= BOOK_STORE_SECOND_COPY, "the copies do not overlap");
 
-const char BOOK_STORE_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/books.bin";
+const char BOOK_STORE_PATH[] = BOOK_STORE_FILE;
 
 static uint8_t record_bytes[BOOK_STORE_RECORD_BYTES];
 

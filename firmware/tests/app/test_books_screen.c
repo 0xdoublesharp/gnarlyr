@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/drive_path.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
@@ -153,6 +154,13 @@ static void reload_module(void)
     format_work_owner = NULL;
 }
 
+/* Only `ui` stays when the app starts again, as after a card change. */
+static void restart(void)
+{
+    reload_module();
+    books_ui_init(&ui, (BooksConfig){NULL, &theme, &dark});
+}
+
 static void start(void)
 {
     fake_hal_reset();
@@ -165,8 +173,7 @@ static void start(void)
     theme = BOARD_THEME;
     ui = (BooksUi){0};
     book_store_defaults(&saved_store);
-    reload_module();
-    books_ui_init(&ui, (BooksConfig){NULL, &theme, &dark});
+    restart();
 }
 
 static void add_library(void)
@@ -183,13 +190,31 @@ static void add_library(void)
     add_file("/Books/Walden.txt");
 }
 
+static void add_internal_books(const char *drive)
+{
+    static const char *const BOOKS[] = {"/Books/", "/Books/Plays/", "/Books/Plays/Hamlet.txt",
+                                        "/Books/Poems.txt"};
+    for (size_t index = 0; index < sizeof BOOKS / sizeof BOOKS[0]; index++) {
+        char path[PATH_BYTES];
+        snprintf(path, sizeof path, "%s%s", drive, BOOKS[index]);
+        add_file(path);
+    }
+}
+
 static void add_internal_library(void)
 {
     fake_hal_set_combined(true);
-    add_file("/\"/Books/");
-    add_file("/\"/Books/Plays/");
-    add_file("/\"/Books/Plays/Hamlet.txt");
-    add_file("/\"/Books/Poems.txt");
+    add_internal_books(DRIVE_PATH_INTERNAL_ROOT);
+}
+
+/* The internal drive is the only one then: a path reaches it with and without the marker. */
+static void pull_card(void)
+{
+    remove_files("/Books/");
+    add_internal_books("");
+    fake_hal_set_combined(false);
+    volume = HAL_VOLUME_INTERNAL;
+    restart();
 }
 
 static void open_books(void)
@@ -242,6 +267,15 @@ static void check_opens(ScreenAction action, const char *path)
     CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
     CHECK(action.target == &ui.reader.screen);
     CHECK_TEXT(path, ui.path);
+}
+
+/* The list shows the folder `path` with the row `name` selected. */
+static void check_starts_at(const char *path, const char *name, const char *percent)
+{
+    const char *detail = row_detail(NULL, ui.books.list.selected);
+    CHECK_TEXT(path, ui.path);
+    CHECK_TEXT(name, selected_name());
+    CHECK_TEXT(percent, detail != NULL ? detail : "");
 }
 
 static Canvas draw_books(void)
@@ -298,6 +332,7 @@ static void one_press_continues_the_last_book(void)
     add_library();
     strcpy(saved_store.last, "/Books/Tales/Dune.TXT");
     open_books();
+    CHECK_EQUAL(1, folder_reads);
     CHECK_TEXT("/Books/Tales/", ui.path);
     CHECK_TEXT("Dune", selected_name());
     check_opens(press(KEY_PLAY), "/Books/Tales/Dune.TXT");
@@ -408,6 +443,7 @@ static void a_book_deleted_while_it_was_open_leads_to_the_books_folder(void)
 {
     start();
     add_library();
+    strcpy(saved_store.last, "/Books/Notes.txt");
     open_books();
     check_opens(choose("Notes"), "/Books/Notes.txt");
     format_work_owner = &ui.reader;
@@ -416,6 +452,67 @@ static void a_book_deleted_while_it_was_open_leads_to_the_books_folder(void)
     CHECK_TEXT("/Books/", ui.path);
     CHECK_EQUAL(2, row_count(NULL));
     CHECK_EQUAL(0, ui.books.list.selected);
+}
+
+static void an_internal_book_open_when_the_card_is_pulled_keeps_its_place(void)
+{
+    start();
+    add_library();
+    add_internal_library();
+    open_books();
+    (void)choose(i18n_text(STR_FOLDER_INTERNAL));
+    check_opens(choose("Poems"), "/\"/Books/Poems.txt");
+    book_store_put(&saved_store, "/Books/Poems.txt", 24000, 60);
+    pull_card();
+    open_books();
+    check_starts_at("/Books/", "Poems", "60%");
+    check_opens(press(KEY_PLAY), "/Books/Poems.txt");
+}
+
+static void a_last_book_with_the_internal_marker_is_not_opened_without_a_card(void)
+{
+    start();
+    book_store_put(&saved_store, "/Books/Poems.txt", 24000, 60);
+    book_store_put(&saved_store, "/\"/Books/Poems.txt", 200, 5);
+    add_internal_library();
+    pull_card();
+    open_books();
+    check_starts_at("/Books/", "Plays", "");
+    CHECK_TEXT("Poems", row_label(NULL, 1));
+    CHECK_TEXT("60%", row_detail(NULL, 1));
+}
+
+static void another_card_starts_at_the_book_read_last_on_it(void)
+{
+    start();
+    add_library();
+    open_books();
+    (void)choose("Tales");
+    check_opens(choose("Emma"), "/Books/Tales/Emma.txt");
+    remove_files("/Books/");
+    add_file("/Books/");
+    add_file("/Books/Dune.txt");
+    add_file("/Books/Persuasion.txt");
+    book_store_put(&saved_store, "/Books/Persuasion.txt", 16000, 40);
+    restart();
+    open_books();
+    check_starts_at("/Books/", "Persuasion", "40%");
+}
+
+static void a_card_put_in_while_an_internal_book_is_open_starts_at_its_own_last_book(void)
+{
+    start();
+    pull_card();
+    open_books();
+    check_opens(choose("Poems"), "/Books/Poems.txt");
+    remove_files("/Books/");
+    add_library();
+    add_internal_library();
+    book_store_put(&saved_store, "/Books/Tales/Emma.txt", 8000, 20);
+    volume = HAL_VOLUME_CARD;
+    restart();
+    open_books();
+    check_starts_at("/Books/Tales/", "Emma", "20%");
 }
 
 static void back_selects_the_folder_it_leaves_and_ends_at_the_top(void)
@@ -556,7 +653,7 @@ static void an_empty_folder_says_where_books_go(void)
     open_books();
     CHECK_EQUAL(0, row_count(NULL));
     draw_books();
-    CHECK(saw_start_of(i18n_text(STR_BOOKS_EMPTY)));
+    CHECK(saw(i18n_text(STR_BOOKS_EMPTY)));
     CHECK(saw_start_of(i18n_text(STR_BOOKS_EMPTY_HINT)));
     CHECK_EQUAL(SCREEN_ACTION_NONE, press(KEY_PLAY).type);
     CHECK_EQUAL(SCREEN_ACTION_NONE, press(KEY_VOLUME_UP).type);
@@ -583,7 +680,7 @@ static void without_a_card_no_folder_is_read_again(void)
     open_books();
     CHECK_TEXT("", ui.path);
     draw_books();
-    CHECK(saw_start_of(i18n_text(STR_USB_NO_CARD)));
+    CHECK(saw(i18n_text(STR_USB_NO_CARD)));
     CHECK(!saw_start_of(i18n_text(STR_BOOKS_EMPTY_HINT)));
     int reads = folder_reads;
     for (int frame = 0; frame < 20; frame++) {
@@ -763,7 +860,7 @@ static void check_look(Orientation orientation)
     ui.path[0] = '\0';
     open_books();
     canvas = draw_books();
-    CHECK(saw_start_of(i18n_text(STR_BOOKS_EMPTY)));
+    CHECK(saw(i18n_text(STR_BOOKS_EMPTY)));
     CHECK(saw_start_of(i18n_text(STR_BOOKS_EMPTY_HINT)));
     CHECK_EQUAL(0, text_spy_cut_count());
     screen_snapshot_write(&canvas, "books-empty", (int)orientation);
@@ -805,6 +902,10 @@ int main(void)
         TEST_CASE(a_list_drawn_beside_the_reader_leaves_the_book_open),
         TEST_CASE(a_reader_drawn_beside_the_list_leaves_the_folder_open),
         TEST_CASE(a_book_deleted_while_it_was_open_leads_to_the_books_folder),
+        TEST_CASE(an_internal_book_open_when_the_card_is_pulled_keeps_its_place),
+        TEST_CASE(a_last_book_with_the_internal_marker_is_not_opened_without_a_card),
+        TEST_CASE(another_card_starts_at_the_book_read_last_on_it),
+        TEST_CASE(a_card_put_in_while_an_internal_book_is_open_starts_at_its_own_last_book),
         TEST_CASE(back_selects_the_folder_it_leaves_and_ends_at_the_top),
         TEST_CASE(books_opened_again_starts_at_the_last_book),
         TEST_CASE(holding_back_goes_home_from_any_folder),

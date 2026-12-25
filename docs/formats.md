@@ -206,7 +206,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 
 ## Books
 
-`/.gnarlyr/books.bin` on the music drive holds the same 852-byte record twice, at byte `0` and byte `4096`. The player makes the 8,192-byte file on its first save. It reads the first copy, or the second when the first is damaged. It writes the second copy, then the first; after finding the first one damaged, it writes the first before the second.
+`/.gnarlyr/books.bin` on the music drive holds the same 852-byte record twice, at byte `0` and byte `4096`. The player makes the 8,192-byte file at start, or with the first save if there was no room at start; before the first save, neither copy is valid. It reads the first copy, or the second when the first is damaged. It writes the second copy, then the first; after finding the first one damaged, it writes the first before the second.
 
 | Bytes | Field | Valid values |
 |---|---|---|
