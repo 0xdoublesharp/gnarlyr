@@ -137,13 +137,22 @@ bool user_state_path(char *path, const char *folder, const char *name)
     return true;
 }
 
+static bool holds_chunk(const UserStateIo *io, const UserStatePlace *place, UserStateChunk chunk)
+{
+    UserStateChunk held = {chunk.offset, io->buffer + io->buffer_bytes / 2, chunk.length};
+    return io->read(io->context, place, held) && same_bytes(chunk.bytes, held.bytes, chunk.length);
+}
+
 static bool copy_chunk(const UserStateIo *io, const UserStatePlace *from, const UserStatePlace *to,
                        UserStateChunk chunk)
 {
-    uint32_t half = io->buffer_bytes / 2;
-    UserStateChunk back = {chunk.offset, io->buffer + half, chunk.length};
-    return io->read(io->context, from, chunk) && io->write(io->context, to, chunk) &&
-           io->read(io->context, to, back) && same_bytes(chunk.bytes, back.bytes, chunk.length);
+    if (!io->read(io->context, from, chunk)) {
+        return false;
+    }
+    /* Most of a file is the same as in the backup it replaces, and reading is much faster than
+     * writing. */
+    return holds_chunk(io, to, chunk) ||
+           (io->write(io->context, to, chunk) && holds_chunk(io, to, chunk));
 }
 
 bool user_state_copy(const UserStateIo *io, const UserStatePlace *from, const UserStatePlace *to)

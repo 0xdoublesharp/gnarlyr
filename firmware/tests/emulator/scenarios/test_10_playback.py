@@ -26,6 +26,11 @@ SOUND_PREVENT_CLIPPING_ROW = 9
 
 
 class PlayerImageTest(PlayerImageHarness):
+    def assert_decoding_with(self, machine, module):
+        """When a song starts, saving it borrows the decoder's memory for a few milliseconds."""
+        self.assertEqual("condition met", machine.run(
+            until=lambda: module.loaded(machine), until_ms=machine.milliseconds() + 20))
+
     def test_analog_seek_clears_old_pcm_and_output_changes_fade(self):
         from player_emulator.audio import RING_BYTES, PRODUCED_OFFSET
         rig = self.standby_rig()
@@ -397,7 +402,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertEqual([CORE1_APE], bridge.started)
         _, ape = self.module(machine, "ape_wma")
-        self.assertTrue(ape.loaded(machine))
+        self.assert_decoding_with(machine, ape)
         control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
         self.assertEqual((8000, 1, 16, 295936, 294912),
                          (control[1], control[2], control[3], control[6], control[7]))
@@ -436,7 +441,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertEqual([CORE1_WAVPACK], bridge.started)
         _, dsd = self.module(machine, "dsd")
-        self.assertTrue(dsd.loaded(machine))
+        self.assert_decoding_with(machine, dsd)
         control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
         self.assertEqual((8000, 1, 16, 12001, 8192),
                          (control[1], control[2], control[3], control[6], control[7]))
@@ -456,7 +461,7 @@ class PlayerImageTest(PlayerImageHarness):
             until_ms=machine.milliseconds() + 3000))
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertEqual([CORE1_OPUS], bridge.started)
-        self.assertTrue(ogg.loaded(machine))
+        self.assert_decoding_with(machine, ogg)
         control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
         self.assertEqual((48000, 2, 24, 96000, 48000), (control[1], control[2], control[3],
                                                          control[6], control[7]))
@@ -510,14 +515,14 @@ class PlayerImageTest(PlayerImageHarness):
                 "core1": struct.unpack("<31I", bridge.core.uc.mem_read(0x01020100, 124))})
         self.assertIsNotNone(rig.first_audio_after(second))
         self.assertGreater(bridge.starts, 0)
-        self.assertTrue(vorbis.loaded(machine))
+        self.assert_decoding_with(machine, vorbis)
         self.assertTrue(rig.session.module_reads("slot_2", number))
         third = rig.skip("previous")
         self.assertEqual("condition met", machine.run(
             until=lambda: rig.audio.rate == 32000 and rig.audio.running,
             until_ms=machine.milliseconds() + 2000))
         self.assertIsNotNone(rig.first_audio_after(third))
-        self.assertTrue(dsp.loaded(machine))
+        self.assert_decoding_with(machine, dsp)
         self.assert_healthy(rig.session)
 
     def test_vorbis_player_opens_at_a_saved_position_and_pauses_without_reconfiguration(self):

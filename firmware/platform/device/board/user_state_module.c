@@ -142,7 +142,7 @@ CORE_SEAM bool user_state_module_settle(UsbShared *shared)
     bool changed = (shared->trial.settle & USB_SETTLE_CHANGED) != 0;
     FatVolume *internal = internal_volume_mount();
     FatVolume *music = hal_file_volume() == HAL_VOLUME_CARD ? board_music_volume() : internal;
-    UserStateDisk disk = {internal, music};
+    UserStateDisk disk = {.internal = internal, .music = music};
     if (internal == NULL || !run_settle(&disk, changed)) {
         return false;
     }
@@ -155,7 +155,7 @@ CORE_SEAM void user_state_module_languages(void)
     const char *root = DRIVE_PATH_INTERNAL_ROOT;
     FatVolume *internal = board_route_volume(&root);
     if (internal != NULL) {
-        UserStateDisk disk = {internal, NULL};
+        UserStateDisk disk = {.internal = internal};
         UserStateIo io = user_state_fat_io(&disk, (uint8_t *)(uintptr_t)USER_STATE_BUFFER_BASE,
                                            LANGUAGE_BUFFER_BYTES);
         const char *build = hal_system_version();
