@@ -249,7 +249,7 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
     row.y += draw_timer_name(canvas, theme, row, disc) + 4;
     draw_badges(canvas, theme, row, screen, disc);
     row.y += line + 4;
-    draw_buffer(canvas, theme, row, hal_audio_stats().buffered_ms);
+    draw_buffer(canvas, theme, row, screen->disc_buffered_ms);
 }
 
 void discman_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
@@ -279,9 +279,14 @@ CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *
     if (!visible) {
         return false;
     }
-    uint32_t hud = (seconds(disc) << 8) | (hal_audio_stats().buffered_ms / BUFFER_STEP_MS & 255u);
-    changed |= screen->disc_hud != hud;
-    screen->disc_hud = hud;
+    uint32_t buffered = hal_audio_stats().buffered_ms;
+    uint32_t bars = buffered / BUFFER_STEP_MS;
+    uint32_t hud = seconds(disc) << 8 | (bars < BUFFER_BARS ? bars : BUFFER_BARS);
+    if (screen->disc_hud != hud) {
+        screen->disc_hud = hud;
+        screen->disc_buffered_ms = (uint16_t)buffered;
+        changed = true;
+    }
     uint32_t frame = screen->now_ms / ROTATION_MS;
     if (playing && frame != screen->reel_frame) {
         screen->reel_frame = frame;

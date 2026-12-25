@@ -272,14 +272,14 @@ static void rtl_discman_buffer_label_never_overlaps_its_bars(void)
     CHECK(i18n_attach(pack, size));
 
     start_disc(false, false, false);
-    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
     Theme theme = BOARD_THEME;
     theme.fonts.small = &RTL_DISC_FONT;
     theme.colors.text_secondary = COLOR_RGB(255, 0, 255);
     theme.colors.accent = COLOR_RGB(0, 255, 255);
     static Color pixels[480 * 480];
     NowPlayingScreen screen = {.config = {.theme = &theme, .player = &player},
-                               .status = player_status(&player)};
+                               .status = player_status(&player),
+                               .disc_buffered_ms = 200};
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     discman_now_playing_draw(&screen, &canvas);
@@ -327,11 +327,50 @@ static void rtl_discman_buffer_label_never_overlaps_its_bars(void)
     i18n_detach();
 }
 
+/* The screen is drawn in strips while the song plays on, so the buffer is never the same twice. */
+static void the_buffer_reading_is_the_same_in_every_strip_of_a_picture(void)
+{
+    start_disc(false, false, false);
+    static Color whole[480 * 480];
+    static Color strips[480 * 480];
+    Theme theme = BOARD_THEME;
+    NowPlayingScreen screen = {.config = {.theme = &theme, .player = &player},
+                               .status = player_status(&player)};
+    Rect bounds = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    FrameDiff diff = {0};
+    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 188});
+    CHECK(discman_now_playing_animate(&screen, &diff, true));
+    Canvas canvas = canvas_make(whole, bounds);
+    discman_now_playing_draw(&screen, &canvas);
+    canvas = canvas_make(strips, bounds);
+    for (int y = 0; y < bounds.height; y += 16) {
+        fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 187 - (uint32_t)y / 16});
+        canvas.clip = (Rect){0, y, bounds.width, 16};
+        discman_now_playing_draw(&screen, &canvas);
+    }
+    CHECK(memcmp(whole, strips, sizeof whole) == 0);
+}
+
+static void a_buffer_beyond_the_last_bar_does_not_ask_for_a_new_picture(void)
+{
+    start_disc(false, false, false);
+    NowPlayingScreen screen = {.config = {.theme = &BOARD_THEME, .player = &player},
+                               .status = player_status(&player)};
+    FrameDiff diff = {0};
+    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 230});
+    CHECK(discman_now_playing_animate(&screen, &diff, true));
+    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 317});
+    CHECK(!discman_now_playing_animate(&screen, &diff, true));
+    fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 150});
+    CHECK(discman_now_playing_animate(&screen, &diff, true));
+}
+
 static void draw_hud_in_every_theme(Theme *theme, int variant)
 {
     static Color pixels[480 * 480];
     NowPlayingScreen screen = {.config = {.theme = theme, .player = &player},
-                               .status = player_status(&player)};
+                               .status = player_status(&player),
+                               .disc_buffered_ms = 200};
     strcpy(screen.title, "Night Shift");
     for (int index = 0; index < theme_sweep_count(); index++) {
         theme_sweep_apply(theme, index);
@@ -354,7 +393,6 @@ static void the_discman_hud_is_readable_in_every_theme(void)
     text_spy_sample_backgrounds(true);
     for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
         start_disc(true, true, false);
-        fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
         default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
@@ -367,7 +405,8 @@ static void every_hud_line_lands_on_screen(Theme *theme)
 {
     static Color pixels[480 * 480];
     NowPlayingScreen screen = {.config = {.theme = theme, .player = &player},
-                               .status = player_status(&player)};
+                               .status = player_status(&player),
+                               .disc_buffered_ms = 200};
     strcpy(screen.title, "Night Shift");
     Canvas canvas = canvas_make(
         pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
@@ -388,7 +427,6 @@ static void the_discman_hud_fits_at_every_text_size(void)
 {
     for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
         start_disc(true, true, false);
-        fake_hal_set_audio_stats((HalAudioStats){.buffered_ms = 200});
         Theme theme = BOARD_THEME;
         default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
         default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
@@ -408,6 +446,8 @@ int main(void)
         TEST_CASE(saving_a_finished_handoff_preserves_the_repeated_track_occurrence),
         TEST_CASE(continuing_intro_adopts_a_finished_handoff_before_queuing),
         TEST_CASE(discman_hud_scrolls_a_long_track_title),
+        TEST_CASE(the_buffer_reading_is_the_same_in_every_strip_of_a_picture),
+        TEST_CASE(a_buffer_beyond_the_last_bar_does_not_ask_for_a_new_picture),
         TEST_CASE(the_discman_hud_is_readable_in_every_theme),
         TEST_CASE(the_discman_hud_fits_at_every_text_size),
     };
