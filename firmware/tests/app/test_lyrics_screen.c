@@ -9,6 +9,7 @@
 #include "fixture_library.h"
 #include "library/lyrics.h"
 #include "screen_snapshot.h"
+#include "screens/format_work.h"
 #include "screens/lyrics_screen.h"
 #include "text_spy.h"
 #include "ui/marquee.h"
@@ -41,16 +42,21 @@ static void start(bool cue)
     lyrics_screen_init(&screen, (LyricsScreenConfig){&player, library, &theme, NULL});
 }
 
-static void add_sidecar_text(bool uppercase, const char *text)
+static const char *sidecar_path(bool uppercase)
 {
-    char path[PLAYER_PATH_CAPACITY];
+    static char path[PLAYER_PATH_CAPACITY];
     snprintf(path, sizeof path, "%s", fake_hal_audio_playing_path());
     char *extension = strrchr(path, '.');
     CHECK(extension != NULL);
     if (extension != NULL) {
         memcpy(extension, uppercase ? ".LRC" : ".lrc", 5);
-        fake_hal_add_file(path, (const uint8_t *)text, (uint32_t)strlen(text));
     }
+    return path;
+}
+
+static void add_sidecar_text(bool uppercase, const char *text)
+{
+    fake_hal_add_file(sidecar_path(uppercase), (const uint8_t *)text, (uint32_t)strlen(text));
 }
 
 static void add_sidecar(bool uppercase)
@@ -230,7 +236,7 @@ static void changing_tracks_clears_the_previous_tracks_lyrics_and_scroll(void)
 static void a_read_failure_after_indexing_does_not_show_blank_cached_lyrics(void)
 {
     start_lyrics();
-    fake_hal_fail_file_reads(screen.path);
+    fake_hal_fail_file_reads(sidecar_path(false));
     fake_hal_audio_set_position(1200);
     screen.screen.update(&screen, 20);
     draw();
@@ -240,13 +246,27 @@ static void a_read_failure_after_indexing_does_not_show_blank_cached_lyrics(void
 static void reentering_the_screen_recovers_from_a_temporary_read_failure(void)
 {
     start_lyrics();
-    fake_hal_fail_file_reads(screen.path);
+    fake_hal_fail_file_reads(sidecar_path(false));
     fake_hal_audio_set_position(1200);
     screen.screen.update(&screen, 20);
     fake_hal_fail_file_reads(NULL);
     screen.screen.enter(&screen, 30);
     draw();
     CHECK(saw("Middle"));
+    CHECK(!saw(i18n_text(STR_NO_LYRICS)));
+}
+
+static void lyrics_are_found_again_after_another_screen_used_the_work_area(void)
+{
+    start_lyrics();
+    memset(&format_work, 0xA5, sizeof format_work);
+    format_work_owner = &theme;
+    draw();
+    CHECK(saw(i18n_text(STR_NO_LYRICS)));
+    fake_hal_audio_set_position(1600);
+    screen.screen.update(&screen, 10);
+    draw();
+    CHECK(saw("After"));
     CHECK(!saw(i18n_text(STR_NO_LYRICS)));
 }
 
@@ -262,7 +282,7 @@ static void loaded_lyrics_and_read_errors_render_at_every_size_and_orientation(v
             Canvas canvas = draw();
             CHECK(saw("Middle"));
             screen_snapshot_write(&canvas, "lyrics", orientation * TEXT_SIZE_COUNT + size);
-            fake_hal_fail_file_reads(screen.path);
+            fake_hal_fail_file_reads(sidecar_path(false));
             fake_hal_audio_set_position(1600);
             screen.screen.update(&screen, 20);
             canvas = draw();
@@ -543,7 +563,7 @@ static void embedded_read_failure_after_indexing_recovers_on_reenter(void)
     start(false);
     fake_hal_add_file(fake_hal_audio_playing_path(), mp3, size);
     screen.screen.enter(&screen, 0);
-    fake_hal_fail_file_reads(screen.path);
+    fake_hal_fail_file_reads(fake_hal_audio_playing_path());
     fake_hal_audio_set_position(1200);
     screen.screen.update(&screen, 20);
     draw();
@@ -569,6 +589,7 @@ int main(void)
         TEST_CASE(changing_tracks_clears_the_previous_tracks_lyrics_and_scroll),
         TEST_CASE(a_read_failure_after_indexing_does_not_show_blank_cached_lyrics),
         TEST_CASE(reentering_the_screen_recovers_from_a_temporary_read_failure),
+        TEST_CASE(lyrics_are_found_again_after_another_screen_used_the_work_area),
         TEST_CASE(loaded_lyrics_and_read_errors_render_at_every_size_and_orientation),
         TEST_CASE(sidecar_lrc_takes_precedence_over_embedded_lyrics),
         TEST_CASE(embedded_lyrics_load_when_sidecar_is_missing_or_untimed),

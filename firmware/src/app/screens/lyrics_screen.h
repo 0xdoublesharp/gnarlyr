@@ -14,7 +14,6 @@ typedef struct LyricsScreenConfig {
 typedef struct LyricsScreen {
     Screen screen;
     LyricsScreenConfig config;
-    char path[PLAYER_PATH_CAPACITY];
     uint32_t cue_start_ms;
     uint32_t token;
     uint16_t track;

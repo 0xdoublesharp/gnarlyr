@@ -33,7 +33,6 @@ typedef struct SetClockScreen {
     uint8_t hour;
     uint8_t minute;
     uint8_t field;
-    char text[SET_CLOCK_TEXT_CAPACITY];
 } SetClockScreen;
 
 Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config);

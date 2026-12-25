@@ -116,9 +116,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return navigation_exit_action(event);
 }
 
-static void value_text(SetClockScreen *editor)
+static void write_value(const SetClockScreen *editor, StringBuilder *text)
 {
-    StringBuilder text = string_builder_make(editor->text, sizeof editor->text);
     uint32_t value = editor->field == SET_CLOCK_YEAR    ? editor->date.year
                      : editor->field == SET_CLOCK_MONTH ? editor->date.month
                      : editor->field == SET_CLOCK_DAY   ? editor->date.day
@@ -126,16 +125,16 @@ static void value_text(SetClockScreen *editor)
                                                         : editor->minute;
     if (editor->field == SET_CLOCK_OFFSET) {
         int offset = editor->offset_minutes;
-        string_builder_append_char(&text, offset < 0 ? '-' : '+');
+        string_builder_append_char(text, offset < 0 ? '-' : '+');
         offset = offset < 0 ? -offset : offset;
-        set_clock_number(&text, (uint32_t)offset / 60, 2);
-        string_builder_append_char(&text, ':');
-        set_clock_number(&text, (uint32_t)offset % 60, 2);
+        set_clock_number(text, (uint32_t)offset / 60, 2);
+        string_builder_append_char(text, ':');
+        set_clock_number(text, (uint32_t)offset % 60, 2);
     } else if (editor->field == SET_CLOCK_HOUR) {
-        clock_face_text(&text, clock_face(editor->hour * 3600u + editor->minute * 60u,
-                                          editor->config.settings->clock_24h));
+        clock_face_text(text, clock_face(editor->hour * 3600u + editor->minute * 60u,
+                                         editor->config.settings->clock_24h));
     } else {
-        set_clock_number(&text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
+        set_clock_number(text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
     }
 }
 
@@ -181,10 +180,12 @@ static void draw(void *context, Canvas *canvas)
     TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
     centered(canvas, style, row, i18n_text(FIELDS[editor->field]));
     row.y += row_height;
-    value_text(editor);
+    char value[SET_CLOCK_TEXT_CAPACITY];
+    StringBuilder text = string_builder_make(value, sizeof value);
+    write_value(editor, &text);
     canvas_fill_rect(canvas, row, theme_selection_fill(theme));
     style.color = theme_selected_ink(theme, true, style.color);
-    centered(canvas, style, row, editor->text);
+    centered(canvas, style, row, value);
     footer_hints_draw(canvas, theme, hint, footer);
 }
 

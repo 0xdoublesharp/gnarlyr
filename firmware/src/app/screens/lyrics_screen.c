@@ -40,76 +40,58 @@ static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t le
 static bool read_track_path(LyricsScreen *screen, uint16_t track)
 {
     LibraryTrack record;
-    work->track_path[0] = '/';
+    work->path[0] = '/';
     if (!library_read_track(screen->config.library, track, &record) ||
-        !library_read_string(screen->config.library, record.path, work->track_path + 1,
-                             sizeof work->track_path - 1)) {
+        !library_read_string(screen->config.library, record.path, work->path + 1,
+                             sizeof work->path - 1)) {
         return false;
     }
     screen->cue_start_ms = record.start_ms;
     return true;
 }
 
-static bool build_sidecar_path(char *path, size_t capacity, const char *track)
+/* Turns the path of the track into the one of the lyrics file beside it. */
+static bool name_sidecar(char *path, size_t capacity)
 {
+    static const char EXTENSION[] = ".lrc";
     size_t end = 0;
     size_t dot = 0;
-    while (track[end] != '\0') {
-        if (end + 1 >= capacity) {
-            return false;
-        }
-        path[end] = track[end];
-        dot = track[end] == '/' ? 0 : track[end] == '.' ? end : dot;
-        end++;
+    for (; path[end] != '\0'; end++) {
+        dot = path[end] == '/' ? 0 : path[end] == '.' ? end : dot;
     }
     end = dot != 0 ? dot : end;
-    if (end + 5 > capacity) {
+    if (end + sizeof EXTENSION > capacity) {
         return false;
     }
-    static const char EXTENSION[] = ".lrc";
     for (size_t index = 0; index < sizeof EXTENSION; index++) {
         path[end + index] = EXTENSION[index];
     }
     return true;
 }
 
-static void copy_path(char *dst, const char *src, size_t capacity)
+static bool open_sidecar(HalFile *file)
 {
-    size_t index = 0;
-    while (index + 1 < capacity && src[index] != '\0') {
-        dst[index] = src[index];
-        index++;
-    }
-    dst[index] = '\0';
-}
-
-static bool open_sidecar(LyricsScreen *screen, HalFile *file)
-{
-    if (hal_file_open(file, screen->path)) {
+    if (hal_file_open(file, work->path)) {
         return true;
     }
 #if defined(ECHO_DEVICE_OVERLAYS)
     return false;
 #else
     size_t length = 0;
-    while (screen->path[length] != '\0') {
+    while (work->path[length] != '\0') {
         length++;
     }
-    if (length < 4) {
-        return false;
-    }
-    screen->path[length - 3] = 'L';
-    screen->path[length - 2] = 'R';
-    screen->path[length - 1] = 'C';
-    return hal_file_open(file, screen->path);
+    work->path[length - 3] = 'L';
+    work->path[length - 2] = 'R';
+    work->path[length - 1] = 'C';
+    return hal_file_open(file, work->path);
 #endif
 }
 
-static bool try_sidecar(LyricsScreen *screen)
+static bool try_sidecar(void)
 {
     HalFile file;
-    if (!build_sidecar_path(screen->path, sizeof screen->path, work->track_path) ||
-        !open_sidecar(screen, &file)) {
+    if (!name_sidecar(work->path, sizeof work->path) || !open_sidecar(&file)) {
         return false;
     }
     bool parsed = lyrics_parse(&work->index, (ByteSource){read_lyrics, &file}, file.size);
@@ -122,11 +104,10 @@ static bool try_sidecar(LyricsScreen *screen)
     return true;
 }
 
-static bool try_embedded(LyricsScreen *screen)
+static bool try_embedded(void)
 {
     HalFile file;
-    copy_path(screen->path, work->track_path, sizeof screen->path);
-    if (!hal_file_open(&file, screen->path)) {
+    if (!hal_file_open(&file, work->path)) {
         return false;
     }
     bool parsed =
@@ -151,7 +132,7 @@ static void load(LyricsScreen *screen, PlayerStatus status)
     if (!status.has_track || !read_track_path(screen, status.track)) {
         return;
     }
-    work->ready = try_sidecar(screen) || try_embedded(screen);
+    work->ready = try_sidecar() || (read_track_path(screen, status.track) && try_embedded());
 }
 
 static void fill_visible_lines(ByteSource source, int center)
@@ -177,7 +158,7 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
     work->timed = timed;
     screen->screen.redraw = true;
     HalFile file;
-    if (!hal_file_open(&file, screen->path)) {
+    if (!hal_file_open(&file, work->path)) {
         work->ready = false;
         return;
     }

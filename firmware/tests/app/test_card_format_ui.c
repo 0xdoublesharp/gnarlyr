@@ -10,6 +10,7 @@
 #include "screens/card_format_screen.h"
 #include "settings_screens.h"
 #include "test_pack.h"
+#include "text_spy.h"
 #include "ui/status_bar.h"
 
 static SettingsScreens screens;
@@ -88,12 +89,53 @@ static ScreenAction press(Key key)
     return confirmation.screen.handle_key(&confirmation, event, 1000);
 }
 
+/* The text under the title, as the screen draws it. A long title takes two lines. */
+static const char *drawn_message(void)
+{
+    static Color pixels[480 * 480];
+    Rect area = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, area);
+    text_spy_reset();
+    confirmation.screen.draw(&confirmation, &canvas);
+    const char *title = confirmation.screen.title;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const char *text = text_spy_entry(index)->rest;
+        size_t length = strlen(text);
+        if (length > strlen(title) || strcmp(title + strlen(title) - length, text) != 0) {
+            return text;
+        }
+    }
+    return "";
+}
+
+static void the_warning_names_the_size_and_the_new_format_until_the_card_is_erased(void)
+{
+    open_format();
+    for (int step = 0; step < 2; step++) {
+        CHECK(strstr(drawn_message(), "everything") != NULL);
+        CHECK(strstr(drawn_message(), "68.7 GB") != NULL);
+        CHECK(strstr(drawn_message(), "exFAT") != NULL);
+        press(KEY_PLAY);
+    }
+    fake_hal_set_card((HalCardInfo){.present = true, .sectors = 15 * 2 * 1024 * 1024}, true);
+    card_format_screen_init(&confirmation, confirmation.config);
+    CHECK(strstr(drawn_message(), "16.1 GB") != NULL);
+    CHECK(strstr(drawn_message(), "FAT32") != NULL);
+}
+
+static void opening_without_a_card_says_what_is_missing(void)
+{
+    open_settings(TEXT_SIZE_MEDIUM, ORIENTATION_LANDSCAPE);
+    fake_hal_set_card((HalCardInfo){0}, true);
+    card_format_screen_init(&confirmation, (CardFormatConfig){.player = &player, .theme = &theme});
+    CHECK_EQUAL(0, strcmp(i18n_text(STR_CARD_FORMAT_INSERT), drawn_message()));
+    CHECK_EQUAL(SCREEN_ACTION_POP, press(KEY_PLAY).type);
+    CHECK_EQUAL(0, fake_hal_card_formats());
+}
+
 static void confirming_twice_with_cancel_selected_does_not_erase(void)
 {
     open_format();
-    CHECK(strstr(confirmation.message, "everything") != NULL);
-    CHECK(strstr(confirmation.message, "GB") != NULL);
-    CHECK(strstr(confirmation.message, "exFAT") != NULL);
     press(KEY_PLAY);
     CHECK(!confirmation.erase);
     CHECK_EQUAL(SCREEN_ACTION_POP, press(KEY_PLAY).type);
@@ -127,6 +169,9 @@ static void back_from_either_confirmation_does_not_erase(void)
 
 static void playback_usb_low_and_unknown_battery_and_a_missing_card_block_erasure(void)
 {
+    static const StringId REASONS[] = {STR_CARD_FORMAT_PLAYING, STR_CARD_FORMAT_USB,
+                                       STR_CARD_FORMAT_BATTERY, STR_CARD_FORMAT_BATTERY,
+                                       STR_CARD_FORMAT_INSERT};
     for (int refusal = 0; refusal < 5; refusal++) {
         open_format();
         if (refusal == 0) {
@@ -139,6 +184,7 @@ static void playback_usb_low_and_unknown_battery_and_a_missing_card_block_erasur
             fake_hal_set_card((HalCardInfo){0}, true);
         }
         press(KEY_PLAY);
+        CHECK_EQUAL(0, strcmp(i18n_text(REASONS[refusal]), drawn_message()));
         press(KEY_VOLUME_UP);
         press(KEY_PLAY);
         CHECK_EQUAL(0, fake_hal_card_formats());
@@ -155,6 +201,7 @@ static void the_final_confirmation_rechecks_card_identity_and_safety(void)
         true);
     press(KEY_PLAY);
     CHECK_EQUAL(0, fake_hal_card_formats());
+    CHECK_EQUAL(0, strcmp(i18n_text(STR_CARD_FORMAT_CHANGED), drawn_message()));
     open_format();
     press(KEY_PLAY);
     press(KEY_VOLUME_UP);
@@ -172,7 +219,7 @@ static void charger_power_allows_formatting_and_failures_are_reported(void)
     press(KEY_VOLUME_UP);
     press(KEY_PLAY);
     CHECK_EQUAL(1, fake_hal_card_formats());
-    CHECK(strstr(confirmation.message, "Format") != NULL);
+    CHECK_EQUAL(0, strcmp(i18n_text(STR_CARD_FORMAT_FAILED), drawn_message()));
 }
 
 static bool fits_in_lines(const Font *font, const char *text, int width, int lines)
@@ -231,7 +278,7 @@ static void the_title_fits_whole(StringId id)
                               font_line_height(theme.fonts.header) +
                           pad + pad / 2
                     : pad;
-    CHECK(label_wrap_count(theme.fonts.small, confirmation.message, width) *
+    CHECK(label_wrap_count(theme.fonts.small, drawn_message(), width) *
                   font_line_height(theme.fonts.small) +
               above <=
           theme_content_area(&theme).height - 2 * theme.metrics.row_height);
@@ -275,7 +322,7 @@ static bool captures(const char *directory)
             Rect area = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
             Canvas canvas = canvas_make(pixels, area);
             int available = theme_content_area(&theme).height - 2 * theme.metrics.row_height;
-            CHECK(label_wrap_count(theme.fonts.small, confirmation.message,
+            CHECK(label_wrap_count(theme.fonts.small, drawn_message(),
                                    area.width - 2 * theme.metrics.padding) *
                           font_line_height(theme.fonts.small) +
                       theme.metrics.padding <=
@@ -376,6 +423,8 @@ int main(int argc, char **argv)
         TEST_CASE(drawing_the_library_page_never_checks_the_card_again),
         TEST_CASE(mounted_card_offers_eject_and_ejected_card_offers_mount),
         TEST_CASE(library_settings_offer_card_formatting_beside_the_other_card_actions),
+        TEST_CASE(the_warning_names_the_size_and_the_new_format_until_the_card_is_erased),
+        TEST_CASE(opening_without_a_card_says_what_is_missing),
         TEST_CASE(confirming_twice_with_cancel_selected_does_not_erase),
         TEST_CASE(formatting_requires_the_second_confirmation_and_an_explicit_erase_choice),
         TEST_CASE(back_from_either_confirmation_does_not_erase),

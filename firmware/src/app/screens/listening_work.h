@@ -66,10 +66,11 @@ typedef struct RecapWork {
     bool flourished;
 } RecapWork;
 
+/* `path` is the file that holds the lyrics: the one beside the track, or the track itself. */
 typedef struct LyricsWork {
     LyricsIndex index;
     LyricsEmbedSource embed;
-    char track_path[PLAYER_PATH_CAPACITY];
+    char path[PLAYER_PATH_CAPACITY];
     char lines[LYRICS_VISIBLE_LINES][LYRICS_LINE_BYTES];
     int center;
     bool timed;
