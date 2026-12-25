@@ -348,15 +348,15 @@ class DefaultsTest(unittest.TestCase):
 
 
 class BuildFolderTest(unittest.TestCase):
-    folder = Path("/home/someone/gnarlyr/firmware")
+    folder = Path("/home/someone/player/firmware")
 
     def test_an_image_that_names_a_build_folder_is_refused(self):
-        image = b"\0" * 64 + b"/home/someone/gnarlyr/firmware/third_party/opus/celt/bands.c\0"
+        image = b"\0" * 64 + b"/home/someone/player/firmware/third_party/opus/celt/bands.c\0"
         with self.assertRaisesRegex(make_image.ImageError, "third_party/opus/celt/bands.c"):
             make_image.check_build_folders(image, [self.folder])
 
     def test_a_folder_that_only_starts_the_same_way_is_accepted(self):
-        make_image.check_build_folders(b"/home/someone/gnarlyr/firmware-1.1.img\0", [self.folder])
+        make_image.check_build_folders(b"/home/someone/player/firmware-1.1.img\0", [self.folder])
 
     def test_the_command_refuses_the_image_before_writing_it(self):
         with tempfile.TemporaryDirectory() as directory:
