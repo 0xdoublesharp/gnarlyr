@@ -1,5 +1,6 @@
 #include "parametric_screen.h"
 
+#include "core/i18n.h"
 #include "core/string_builder.h"
 #include "equalizer_plot.h"
 
@@ -26,7 +27,8 @@ Rect sound_shaping_screen_slider(const ParametricScreen *editor, Canvas *canvas,
         canvas_fill_rect(canvas, (Rect){x, area.y + half / 2, theme->metrics.scrollbar_inset, half},
                          theme->colors.text_tertiary);
     }
-    int step = editor->shaping.positions[editor->list.selected] + SOUND_SHAPING_LIMIT;
+    int position = editor->shaping.positions[editor->list.selected];
+    int step = SOUND_SHAPING_LIMIT + (i18n_is_rtl() ? -position : position);
     int x = left + width * step / (2 * SOUND_SHAPING_LIMIT);
     canvas_fill_rect(canvas, (Rect){x - half / 2, area.y, half, height},
                      editor->adjusting ? theme->colors.accent_alt : theme->colors.accent);

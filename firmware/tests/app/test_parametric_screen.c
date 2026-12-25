@@ -596,6 +596,43 @@ static void sound_shaping_names_the_highlighted_row_once_in_every_layout(void)
     }
 }
 
+/* The middle of the marker on the slider, seen from the middle of the slider. */
+static int marker_offset(const Theme *theme)
+{
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+    canvas_clear(&canvas, theme->colors.background);
+    Rect area = {10, 10, theme->metrics.screen_width - 20, 100};
+    sound_shaping_screen_slider(&editor, &canvas, area);
+    int marked = 0;
+    int sum = 0;
+    for (int x = area.x; x < area.x + area.width; x++) {
+        if (canvas_pixel_at(&canvas, x, area.y + 1) == theme->colors.accent) {
+            marked++;
+            sum += x;
+        }
+    }
+    CHECK(marked > 0);
+    return marked == 0 ? 0 : sum / marked - (area.x + area.width / 2);
+}
+
+static void a_right_to_left_slider_moves_toward_the_word_it_names(void)
+{
+    for (int rtl = 0; rtl < 2; rtl++) {
+        if (rtl) {
+            attach_right_to_left();
+        }
+        Theme theme = BOARD_THEME;
+        open_shaping(&theme, 0);
+        int neutral = marker_offset(&theme);
+        editor.shaping.positions[0] = SOUND_SHAPING_LIMIT;
+        CHECK_EQUAL(rtl, marker_offset(&theme) < neutral);
+        editor.shaping.positions[0] = -SOUND_SHAPING_LIMIT;
+        CHECK_EQUAL(rtl, marker_offset(&theme) > neutral);
+    }
+    i18n_detach();
+}
+
 static void open_low_shelf(Theme *theme, TextSize size)
 {
     start();
@@ -992,6 +1029,7 @@ int main(void)
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
         TEST_CASE(the_highlighted_row_is_named_once_in_every_layout),
         TEST_CASE(sound_shaping_names_the_highlighted_row_once_in_every_layout),
+        TEST_CASE(a_right_to_left_slider_moves_toward_the_word_it_names),
         TEST_CASE(the_landscape_value_wraps_whenever_the_graph_keeps_room),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
