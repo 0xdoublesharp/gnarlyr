@@ -602,7 +602,7 @@ STR_SMART_NONE_LISTENED = Tu pojawią się odtwarzane utwory
 STR_SMART_ALL_PLAYED = Odtworzono każdy utwór
 STR_SMART_NONE_FORGOTTEN = Ulubione dawno nieodtwarzane
 STR_LYRICS = Tekst utworu
-STR_NO_LYRICS = Brak zsynchronizowanego tekstu
+STR_NO_LYRICS = Brak synchronizowanego tekstu
 STR_LYRICS_HINT = Dodaj plik .lrc obok utworu
 
 STR_SEARCH = Szukaj
