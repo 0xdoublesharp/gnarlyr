@@ -11,6 +11,7 @@
 #include "screen_snapshot.h"
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
+#include "test_pack.h"
 #include "text_spy.h"
 #include "theme_sweep.h"
 #include "ui/footer_hints.h"
@@ -934,6 +935,43 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
     }
 }
 
+/* How far the letters of a text on a card of the totals end before the right edge of the card. */
+static int room_right_of(const Canvas *canvas, const char *text)
+{
+    Color card = theme.colors.header_background;
+    int least = theme.metrics.screen_width;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        for (int row = 1; strcmp(entry->shown, text) == 0 && row < 8; row++) {
+            int edge = theme.metrics.screen_width - 1;
+            while (edge > 0 && canvas_pixel_at(canvas, edge, entry->baseline - row) != card) {
+                edge--;
+            }
+            int ink = edge;
+            while (ink > 0 && canvas_pixel_at(canvas, ink, entry->baseline - row) == card) {
+                ink--;
+            }
+            least = edge - ink < least ? edge - ink : least;
+        }
+    }
+    return least;
+}
+
+static void right_to_left_totals_stand_at_the_right_of_their_cards(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    start(true);
+    Canvas canvas = draw();
+    CHECK(room_right_of(&canvas, "2") > 40);
+    CHECK(i18n_attach(pack, size));
+    canvas = draw();
+    CHECK(room_right_of(&canvas, "2") <= theme.metrics.padding);
+    i18n_detach();
+}
+
 static void all_clear_actions_are_visible_at_the_default_size(void)
 {
     start(true);
@@ -1052,6 +1090,7 @@ int main(void)
         TEST_CASE(an_export_restarted_after_its_buffer_was_reused_still_writes_a_whole_file),
         TEST_CASE(a_job_rebuilds_after_another_screen_reuses_the_cold_work_buffer),
         TEST_CASE(the_totals_panel_is_readable_in_every_theme),
+        TEST_CASE(right_to_left_totals_stand_at_the_right_of_their_cards),
         TEST_CASE(totals_and_top_lists_render_at_every_size_and_orientation),
         TEST_CASE(export_states_render_whole_at_every_size_and_orientation),
     };

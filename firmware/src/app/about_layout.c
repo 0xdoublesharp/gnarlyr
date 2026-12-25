@@ -155,8 +155,9 @@ static void draw_value(const ListView *list, Canvas *canvas, int index, Rect are
                   value_lines[index] * font_line_height(theme->fonts.small)};
     bool selected = list_view_row_selected(list, index);
     Color ink = theme_selected_ink(theme, selected, theme->colors.text_secondary);
-    label_draw_paragraph(canvas, (TextStyle){theme->fonts.small, ink, false},
-                         (Label){lines, model->detail(model->context, index)});
+    Label value = {lines, model->detail(model->context, index)};
+    label_line_up(theme->fonts.small, &value);
+    label_draw_paragraph(canvas, (TextStyle){theme->fonts.small, ink, false}, value);
 }
 
 static void draw_row(const MenuScreen *menu, Canvas *canvas, int index, Rect area)

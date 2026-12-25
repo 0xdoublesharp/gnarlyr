@@ -140,10 +140,42 @@ static void the_battery_row_keeps_its_label_and_whole_value_in_every_layout_and_
     i18n_detach();
 }
 
+static void a_right_to_left_value_stands_under_its_label_at_the_right(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    static Color pixels[480 * 480];
+    static MenuScreen menu;
+    static MenuItem items[] = {
+        {.label = "Player"},
+        {.label = "Firmware", .value = about_value, .context = "1.1.0-0123456789abcdef"}};
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+    theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+    Canvas canvas =
+        canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+    text_spy_sample_backgrounds(true);
+    draw_battery_row(&menu, items, 2, &canvas);
+    text_spy_sample_backgrounds(false);
+    int last = 0;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        bool value = strcmp(entry->shown, items[1].context) == 0;
+        for (int x = 0; value && x < theme.metrics.screen_width; x++) {
+            last = canvas_pixel_at(&canvas, x, entry->baseline - 3) == entry->color ? x : last;
+        }
+    }
+    CHECK(last >= theme.metrics.screen_width - 2 * theme.metrics.padding);
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_battery_row_keeps_its_label_and_whole_value_in_every_layout_and_language),
+        TEST_CASE(a_right_to_left_value_stands_under_its_label_at_the_right),
     };
     fake_hal_reset();
     sim_glyphs_attach();

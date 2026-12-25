@@ -10,6 +10,7 @@
 #include "hal/system.h"
 #include "modules/modules.h"
 #include "screens/listening_work.h"
+#include "test_pack.h"
 #include "text_spy.h"
 #include "theme_fixture.h"
 #include "theme_picker.h"
@@ -808,7 +809,8 @@ static int check_visible_swatches(ThemePicker *picker, Theme *theme)
                 theme->metrics.row_height / 2;
         int accent = 0;
         int alternate = 0;
-        for (int x = HAL_DISPLAY_WIDTH / 2; x < HAL_DISPLAY_WIDTH; x++) {
+        int side = i18n_is_rtl() ? 0 : HAL_DISPLAY_WIDTH / 2;
+        for (int x = side; x < side + HAL_DISPLAY_WIDTH / 2; x++) {
             Color pixel = canvas_pixel_at(&canvas, x, y);
             accent += pixel == sample.colors.accent;
             alternate += pixel == sample.colors.accent_alt;
@@ -817,6 +819,31 @@ static int check_visible_swatches(ThemePicker *picker, Theme *theme)
         CHECK(alternate >= 8);
     }
     return end;
+}
+
+static void right_to_left_colour_samples_leave_the_names_on_the_right_free(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+    reset();
+    ThemeRuntime runtime = {0};
+    Theme theme = ECHO_THEME;
+    SettingsStore settings = {.settings = settings_defaults()};
+    Toast toast = {0};
+    static AppScreens screens;
+    screens = (AppScreens){.context = {.theme = &theme,
+                                       .styled_theme = &theme,
+                                       .themes = &runtime,
+                                       .settings = &settings,
+                                       .toast = &toast}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    picker->screen.enter(picker, 0);
+    CHECK(check_visible_swatches(picker, &theme) >= APPEARANCE_THEME_COUNT - 1);
+    i18n_detach();
 }
 
 static void the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack(void)
@@ -1136,6 +1163,7 @@ int main(void)
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
+        TEST_CASE(right_to_left_colour_samples_leave_the_names_on_the_right_free),
         TEST_CASE(the_picker_names_the_website_in_the_header_or_below_the_list),
         TEST_CASE(art_outside_the_clip_reads_nothing),
         TEST_CASE(small_tiles_and_icons_minimize_reads_and_preserve_background_cache),

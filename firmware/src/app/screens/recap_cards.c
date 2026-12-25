@@ -421,10 +421,11 @@ static int line_of(const Font *font)
 
 static void draw_aligned(Pane pane, TextStyle style, Rect area, const char *text, int align)
 {
+    bool rtl = i18n_is_rtl();
     int width = text_width(style.font, text);
     width = width < area.width ? width : area.width;
-    area.x += (area.width - width) * align / 2;
-    area.width = align == 0 ? area.width : width;
+    area.x += (area.width - width) * (rtl ? 2 - align : align) / 2;
+    area.width = align == 0 && !rtl ? area.width : width;
     label_draw(pane.canvas, style, (Label){area, text});
 }
 
@@ -579,12 +580,14 @@ static Color tile_color(const Theme *theme)
 static void draw_tile(Pane pane, Rect area, Tile tile)
 {
     const Theme *theme = pane.theme;
+    bool rtl = i18n_is_rtl();
+    int rule = area.x + (rtl ? area.width - RULE : 0);
     canvas_fill_rect(pane.canvas, area, tile_color(theme));
-    canvas_fill_rect(pane.canvas, (Rect){area.x, area.y, RULE, area.height}, theme->colors.accent);
+    canvas_fill_rect(pane.canvas, (Rect){rule, area.y, RULE, area.height}, theme->colors.accent);
     int small = line_of(theme->fonts.small);
     const Font *font = theme->fonts.title;
     int top = area.y + (area.height - small - line_of(font)) / 2;
-    Rect text = {area.x + GAP + RULE, top, area.width - 2 * GAP - RULE, small};
+    Rect text = {area.x + GAP + (rtl ? 0 : RULE), top, area.width - 2 * GAP - RULE, small};
     draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false}, text,
               i18n_text(tile.label));
     text.y += small;
@@ -616,9 +619,8 @@ static void draw_time_card(Pane pane)
     bool portrait = theme_is_portrait(theme);
     int title = line_of(theme->fonts.title);
     Rect hero = {pane.area.x, pane.area.y, pane.area.width, title + 2 * GAP};
-    draw_aligned(pane,
-                 (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent), false},
-                 hero, values[0], 1);
+    TextStyle time = {theme->fonts.title, on_background(theme, theme->colors.accent), false};
+    draw_aligned(pane, time, hero, values[0], 1);
     Tile tiles[] = {{STR_LISTENING_PLAYS, values[1]},
                     {STR_LISTENING_SKIPS, values[2]},
                     {STR_ARTISTS, values[3]}};
@@ -650,12 +652,9 @@ static int draw_rank_number(Pane pane, Rect area, uint8_t index)
     const Theme *theme = pane.theme;
     char number[4];
     format_count(number, sizeof number, index + 1u);
-    int column = text_width(theme->fonts.title, "5") + GAP;
-    draw_text(
-        pane,
-        (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent_alt), false},
-        (Rect){area.x, area.y, column, area.height}, number);
-    return column;
+    TextStyle style = {theme->fonts.title, on_background(theme, theme->colors.accent_alt), false};
+    draw_text(pane, style, area, number);
+    return text_width(theme->fonts.title, "5") + GAP;
 }
 
 static void draw_rank_words(Pane pane, Rect area, RankRow row, const char *time)
@@ -668,9 +667,10 @@ static void draw_rank_words(Pane pane, Rect area, RankRow row, const char *time)
     int small = line_of(theme->fonts.small);
     if (!row.stacked) {
         int width = text_width(theme->fonts.small, time) + GAP;
-        draw_text(pane, name, (Rect){area.x, area.y, area.width - width, area.height},
-                  work->names[row.group][row.index]);
         draw_aligned(pane, quiet, area, time, 2);
+        area.x += i18n_is_rtl() ? width : 0;
+        area.width -= width;
+        draw_text(pane, name, area, work->names[row.group][row.index]);
         return;
     }
     int lines = artist != NULL ? 2 : 1;
@@ -681,9 +681,8 @@ static void draw_rank_words(Pane pane, Rect area, RankRow row, const char *time)
         draw_text(pane, quiet, line, artist);
         line.y += small;
     }
-    draw_text(pane,
-              (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
-              line, time);
+    quiet.color = on_background(theme, theme->colors.accent);
+    draw_text(pane, quiet, line, time);
 }
 
 static void draw_rank_row(Pane pane, RankRow row)
@@ -693,16 +692,18 @@ static void draw_rank_row(Pane pane, RankRow row)
     listening_screen_format_time(time, sizeof time, recap()->top[row.group][row.index].listened_ms);
     Rect area = {row.area.x + theme->metrics.padding, row.area.y,
                  row.area.width - 2 * theme->metrics.padding, row.area.height};
+    bool rtl = i18n_is_rtl();
     int used = draw_rank_number(pane, area, row.index);
     if (row.group == ALBUM_GROUP) {
         int side = area.height - GAP / 2;
         side = side < COVER_HALF_SIZE ? side : COVER_HALF_SIZE;
         side = side < area.width / 4 ? side : area.width / 4;
-        draw_cover(pane, (Rect){area.x + used, area.y + (area.height - side) / 2, side, side},
-                   row.index);
+        int x = area.x + (rtl ? area.width - used - side : used);
+        draw_cover(pane, (Rect){x, area.y + (area.height - side) / 2, side, side}, row.index);
         used += side + GAP;
     }
-    draw_rank_words(pane, (Rect){area.x + used, area.y, area.width - used, area.height}, row, time);
+    Rect words = {area.x + (rtl ? 0 : used), area.y, area.width - used, area.height};
+    draw_rank_words(pane, words, row, time);
 }
 
 static void draw_ranked(Pane pane, uint8_t group)
@@ -759,14 +760,13 @@ static void draw_share(Pane pane, Rect area, StringId label, uint32_t percent)
     Rect words = {area.x, top, area.width, small};
     draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.text, false}, words,
               i18n_text(label));
-    draw_aligned(pane,
-                 (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
-                 words, value, 2);
+    TextStyle share = {theme->fonts.small, on_background(theme, theme->colors.accent), false};
+    draw_aligned(pane, share, words, value, 2);
     Rect track = {area.x, top + small + GAP / 2, area.width, BAR};
     canvas_fill_rect(pane.canvas, track, theme->colors.divider);
-    canvas_fill_rect(pane.canvas,
-                     (Rect){track.x, track.y, track.width * (int)percent / PERCENT, BAR},
-                     theme->colors.accent);
+    track.width = track.width * (int)percent / PERCENT;
+    track.x += i18n_is_rtl() ? area.width - track.width : 0;
+    canvas_fill_rect(pane.canvas, track, theme->colors.accent);
 }
 
 static void draw_shares(Pane pane, const uint64_t *parts, const StringId *labels)

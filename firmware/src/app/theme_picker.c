@@ -201,14 +201,16 @@ static void draw_swatches(const ThemePicker *picker, Canvas *canvas, Rect area)
     int height = list_view_row_height(list);
     int pad = theme->metrics.padding;
     int width = (area.width >= 300 ? 16 : 8) * 5 + 2;
-    int x = area.x + area.width - width - pad - theme->metrics.scrollbar_width;
+    int edge = pad + theme->metrics.scrollbar_width;
+    int room = area.width - width - edge;
+    int x = area.x + (i18n_is_rtl() ? edge : room);
     int limit = list->top + list->visible_rows;
     for (int i = list->top; i < limit && i < APPEARANCE_THEME_COUNT; i++) {
         int top = area.y + (i - list->top) * height;
         Rect box = {x, top + (theme->metrics.row_height - 14) / 2, width, 14};
         const Font *font = i == list->selected ? theme->fonts.title : theme->fonts.body;
         if (!rect_is_empty(rect_intersection(canvas->clip, box)) &&
-            text_width(font, label(picker, i)) <= x - area.x - 2 * pad) {
+            text_width(font, label(picker, i)) <= room - 2 * pad) {
             draw_chips(canvas, box, i);
         }
     }

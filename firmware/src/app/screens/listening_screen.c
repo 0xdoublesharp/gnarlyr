@@ -566,10 +566,12 @@ static void draw_total(Canvas *canvas, const Theme *theme, Rect card,
                            ink_contrast_pick(fill, colors->text_secondary, colors->header_text),
                            false},
                (Label){{card.x + inset, y, width, line}, total->label});
+    Label figure = {{card.x + inset, y + line, width, font_line_height(value)}, total->value};
+    label_line_up(value, &figure);
     label_draw(
         canvas,
         (TextStyle){value, ink_contrast_pick(fill, colors->text, colors->header_text), false},
-        (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
+        figure);
 }
 
 static void draw_totals(Canvas *canvas, const Theme *theme, Rect area,
