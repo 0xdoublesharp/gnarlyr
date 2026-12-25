@@ -313,23 +313,22 @@ static const ClockGovernorLimits COAST_LIMITS = {.window_us = 500000,
                                                  .deepen_percent = 50,
                                                  .raise_percent = 70};
 static ClockGovernor coast_governor;
-static bool governing_coast;
 
-static void govern_coast(void)
+static void govern_coast(bool afresh)
 {
-    if (board_display_lit() || board_audio_running_low()) {
-        governing_coast = false;
-        board_clock_coast_divider(COAST_LIMITS.lowest_divider);
-        return;
-    }
     ClockGovernorReading reading = {.now_us = hal_clock_microseconds(), .idle = (uint32_t)idle_us};
-    if (!governing_coast) {
-        governing_coast = true;
+    if (afresh) {
         clock_governor_start(&coast_governor, &COAST_LIMITS, reading);
     } else {
         clock_governor_update(&coast_governor, reading);
     }
     board_clock_coast_divider(coast_governor.divider);
+}
+
+void board_clock_restart_coast(void)
+{
+    hal_system_coast(false);
+    govern_coast(true);
 }
 
 static uint32_t pass_interval_ms(void)
@@ -353,7 +352,7 @@ static void sleep_until_next_pass(uint32_t pass_started_ms)
     slow_tick = slow_tick && hal_system_profile_state() != HAL_PROFILE_ON;
 #endif
     board_clock_sleep(slow_tick);
-    govern_coast();
+    govern_coast(board_display_lit() || board_audio_running_low());
     hal_system_coast(interval_ms > 1 && !board_audio_converting());
     uint32_t due_ms = pass_started_ms + interval_ms;
     do {
@@ -441,6 +440,7 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     cru_stop_unused_clocks();
     board_stall_pause(false);
     hal_system_set_clock_mhz(boot_done_clock_mhz);
+    board_clock_restart_coast();
     uint32_t card_generation = sd_generation();
     for (;;) {
         uint32_t pass_started_ms = hal_clock_milliseconds();

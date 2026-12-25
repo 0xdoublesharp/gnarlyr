@@ -15,6 +15,12 @@ from qoa_fixture import FRAME_SAMPLES, SLICE_SAMPLES, qoa_file, qoa_pcm_frame
 
 
 SAMPLE_RATE = 44100
+SPEECH_RATE = 16000
+TELEPHONE_RATE = 8000
+FULL_CLOCK_HZ = 200_000_000
+COASTING_DIVIDER = 2
+DEEPEST_DIVIDER = 8
+GOVERNOR_DIVIDER_OFFSET = 4
 PARTIAL_FRAME = 137
 SEEK_MS = 1230
 SEEK_PROOF_FRAMES = 128
@@ -32,10 +38,12 @@ def output_frame(sample, channels):
 
 
 class PlayerImageTest(PlayerImageHarness):
-    def qoa_rig(self, channels, frames):
+    def qoa_rig(self, channels, frames, following=()):
         volume = Fat32Volume()
         volume.add_directory(ALBUM)
         volume.add_file(TITLE + ".qoa", qoa_file(channels, SAMPLE_RATE, frames), directory=ALBUM)
+        for name, song in following:
+            volume.add_file(name, song, directory=ALBUM)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs)
         offset = make_image.CORE1_FLAC_OFFSET
@@ -131,6 +139,51 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(2, len(dma_starts))
         self.assertEqual(3, len(transfers))
         self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+
+    def test_a_rate_change_with_the_screen_off_runs_at_the_full_clock(self):
+        speech = qoa_file(2, SPEECH_RATE, SPEECH_RATE * 2)
+        rig, bridge = self.qoa_rig(1, SAMPLE_RATE * 5, ((TITLE + " speech.qoa", speech),))
+        machine = rig.machine
+        rig.open_songs()
+        rig.play_song(1)
+        dark_since = machine.milliseconds()
+        machine.power_key_released_at_ms = dark_since + 150
+        clocks = []
+        for step in ("board_core1_start_stream", "dac_path_switch_rate", "dac_path_start_transfer"):
+            machine.hook_symbol(step, lambda step=step: clocks.append((step, machine.core_hz)))
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(clocks) == 3, until_ms=dark_since + 8000), clocks)
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertIn(2, [divider for at, divider in machine.coast_log if at >= dark_since])
+        self.assertEqual([("board_core1_start_stream", FULL_CLOCK_HZ),
+                          ("dac_path_switch_rate", FULL_CLOCK_HZ),
+                          ("dac_path_start_transfer", FULL_CLOCK_HZ)], clocks)
+        self.assertEqual([CORE1_QOA], bridge.started)
+        self.assert_healthy(rig.session)
+
+    def test_a_song_does_not_start_with_the_clock_of_a_lighter_one(self):
+        speech = qoa_file(1, TELEPHONE_RATE, TELEPHONE_RATE * 2)
+        rig, _ = self.qoa_rig(1, SAMPLE_RATE * 3, ((TITLE + " speech.qoa", speech),))
+        machine = rig.machine
+        rig.open_songs()
+        rig.play_song(1)
+        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        divider = machine.symbols["coast_governor"] + GOVERNOR_DIVIDER_OFFSET
+        opened = []
+
+        def open_song():
+            opened.append(machine.milliseconds())
+            machine.uc.mem_write(divider, struct.pack("<I", DEEPEST_DIVIDER))
+
+        machine.hook_symbol("open_chosen", open_song)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: opened and machine.milliseconds() >= opened[0] + 1000,
+            until_ms=machine.milliseconds() + 8000))
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual({COASTING_DIVIDER}, {
+            divider for at, divider in machine.coast_log if at >= opened[0] and divider != 1})
+        self.assertEqual([], rig.audio.underruns(opened[0]))
         self.assert_healthy(rig.session)
 
     def test_qoa_changes_equalizer_without_interrupting_output(self):

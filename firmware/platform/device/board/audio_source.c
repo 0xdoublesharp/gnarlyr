@@ -142,6 +142,7 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
     if (!board_audio_ensure_clock()) {
         return false;
     }
+    board_clock_restart_coast();
     source.kind = kind_of(path);
     source.unknown_format = source.kind == SOURCE_UNKNOWN;
     source.core1.unsupported = false;

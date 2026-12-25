@@ -214,9 +214,6 @@ void hal_system_coast(bool coast)
 void board_clock_coast_divider(uint32_t divider)
 {
     coast_divider = divider;
-    if (extra_divider != 0 && current_mhz == COAST_FROM_MHZ) {
-        use_divider(divider);
-    }
 }
 
 static bool retune(uint32_t mhz, bool keep_audio)
