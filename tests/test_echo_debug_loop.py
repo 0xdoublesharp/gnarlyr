@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import re
 import struct
 import sys
@@ -203,6 +205,28 @@ class StaleEntryHost(PlayerHost):
         ghost = medium("Internal storage", "ECHO", self.case.root)
         ghost["volumes"][0]["mount_point"] = None
         return usb_tree(player([ghost]))
+
+
+class UnopenedHost(PlayerHost):
+    """A player that is back on USB while macOS lists its drives without having opened them. Asking
+    macOS to open them helps only when `opens` is true."""
+
+    def __init__(self, case, act, opens):
+        super().__init__(case, act)
+        self.opens = opens
+        self.asked = []
+
+    def connected_tree(self):
+        media = [medium("Internal storage", "ECHO", self.case.root),
+                 medium("SD card", "MUSIC", self.case.card, 32 << 30)]
+        for entry, disk in zip(media, ("disk8", "disk9")):
+            entry["bsd_name"] = disk
+            if self.ejected and not (self.opens and disk in self.asked):
+                entry["volumes"][0]["mount_point"] = None
+        return usb_tree(player(media))
+
+    def mount(self, disk):
+        self.asked.append(disk)
 
 
 class LoopCase(VolumeCase):
@@ -610,6 +634,22 @@ class EjectingTheCard(LoopCase):
         result = self.tool(host).run(self.script)
         self.assertEqual(result["script"]["state"], "finished")
         self.assertLess(self.clock.now, echo_debug.STILL_CONNECTED_SECONDS)
+
+    def test_drives_macos_left_closed_are_opened_with_a_second_request(self):
+        host = UnopenedHost(self, self.runs(), opens=True)
+        with contextlib.redirect_stderr(io.StringIO()) as note:
+            result = self.tool(host).run(self.script, timeout=60)
+        self.assertEqual(result["script"]["state"], "finished")
+        self.assertEqual(host.asked, ["disk8", "disk9"])
+        self.assertIn("disk8, disk9", note.getvalue())
+
+    def test_drives_macos_cannot_open_are_not_reported_as_a_player_that_stayed_away(self):
+        host = UnopenedHost(self, self.runs(), opens=False)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(echo_debug.DebugError) as raised:
+            self.tool(host).run(self.script, timeout=60)
+        self.assertEqual(raised.exception.code, "drives_not_opened")
+        self.assertIn("disk8, disk9", raised.exception.message)
+        self.assertEqual(host.asked, ["disk8", "disk9"])
 
 
 class Screenshots(LoopCase):

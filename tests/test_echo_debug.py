@@ -108,6 +108,12 @@ class MacHostTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "usb_listing_timeout")
         self.assertGreater(run.call_args.kwargs["timeout"], 0)
 
+    def test_opening_a_disk_again_asks_macos_for_all_its_volumes_and_leaves_the_result_to_the_caller(self):
+        refused = subprocess.CompletedProcess(["diskutil"], 1, stdout="", stderr="One or more volume(s) failed to mount")
+        with patch.object(echo_debug.subprocess, "run", return_value=refused) as run:
+            echo_debug.MacHost().mount("disk8")
+        self.assertEqual(run.call_args.args[0], ["diskutil", "mountDisk", "disk8"])
+
 
 def medium(name, volume_name, mount_point, size=3 * GIB + 512):
     return {"_name": name, "size_in_bytes": size,
