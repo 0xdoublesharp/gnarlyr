@@ -9,11 +9,13 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "gfx/text.h"
+#include "gfx/text_bidi.h"
 #include "player_storage.h"
 #include "screen_snapshot.h"
 #include "settings/settings.h"
 #include "spoken_library.h"
 #include "tape_fixture.h"
+#include "test_pack.h"
 #include "ui/footer_hints.h"
 #include "ui/label.h"
 #include "ui/toast.h"
@@ -485,6 +487,48 @@ static void the_path_of_an_internal_song_is_shown_without_the_drive_marker(void)
     CHECK(strstr(row, SPOKEN_CHAPTER_ONE_PATH) != NULL);
     CHECK(strchr(row, '"') == NULL);
     spoken_library_close(&internal);
+}
+
+static void title_in_hebrew(const char *english, char *text, size_t capacity)
+{
+    bool title = strcmp(english, "Title") == 0;
+    snprintf(text, capacity, "%s", title ? "\xD7\xA9\xD7\x9D" : english);
+}
+
+static void a_title_that_starts_with_a_number_stays_in_order_after_a_right_to_left_label(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", title_in_hebrew});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+    uint32_t segment = test_pack_segment_of(STR_TITLE);
+    CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+    start();
+    uint8_t *name = fixture.bytes;
+    while (memcmp(name, "Hunter", 6) != 0) {
+        name++;
+    }
+    memcpy(name, "09 Hun", 6);
+    for (uint16_t track = 0; track < FIXTURE_TRACKS; track++) {
+        discovery_screen_info(&discovery, track);
+        tick();
+        const char *row = discovery.model.label(&discovery, 0);
+        if (strstr(row, "09 Hun") == NULL) {
+            continue;
+        }
+        uint32_t visual[64];
+        size_t count = text_bidi_visual(row, strlen(row), true, visual, 64);
+        char shown[65] = "";
+        for (size_t index = 0; index < count; index++) {
+            shown[index] = visual[index] < 0x80 ? (char)visual[index] : '*';
+        }
+        CHECK(strstr(shown, "09 Hun") != NULL);
+        CHECK(shown[count - 1] == '*');
+        i18n_detach();
+        return;
+    }
+    CHECK(false);
 }
 
 static void personal_tag_management_does_not_assign_a_nonexistent_track(void)
@@ -1820,6 +1864,7 @@ int main(void)
         TEST_CASE(metadata_rows_expose_fields_and_a_full_width_path),
         TEST_CASE(results_under_track_info_opened_from_elsewhere_come_back_when_it_is_left),
         TEST_CASE(the_path_of_an_internal_song_is_shown_without_the_drive_marker),
+        TEST_CASE(a_title_that_starts_with_a_number_stays_in_order_after_a_right_to_left_label),
         TEST_CASE(personal_tag_management_does_not_assign_a_nonexistent_track),
         TEST_CASE(reinitializing_the_same_screen_discards_the_previous_volume_work),
         TEST_CASE(cancelling_a_search_entry_returns_to_its_caller),

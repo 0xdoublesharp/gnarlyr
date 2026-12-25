@@ -20,7 +20,7 @@ endforeach()
 
 echo_add_unit_test(NAME test_discovery_screen
     SOURCES app/test_discovery_screen.c app/fake_hal.c app/tape_fixture.c support/screen_snapshot.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 

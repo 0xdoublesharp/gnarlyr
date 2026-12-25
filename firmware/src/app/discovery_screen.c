@@ -541,12 +541,13 @@ static void append_info(DiscoveryScreen *screen, int index, StringBuilder *build
     string_builder_append(builder, text);
 }
 
-static void describe_info(DiscoveryScreen *screen, int index, char *label)
+static void describe_info(DiscoveryScreen *screen, int index, char *label, size_t capacity)
 {
-    StringBuilder builder = string_builder_make(label, ROW_BYTES);
+    StringBuilder builder = string_builder_make(label, capacity);
     string_builder_append(&builder, i18n_text(INFO[index]));
     if (index < 9) {
-        string_builder_append(&builder, ": ");
+        /* A left-to-right mark keeps the number of a title in front, also after a Hebrew label. */
+        string_builder_append(&builder, i18n_is_rtl() ? ": \xE2\x80\x8E" : ": ");
         append_info(screen, index, &builder);
     }
 }
@@ -628,7 +629,7 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
         describe_picker(screen, index, label);
         break;
     case DISCOVERY_INFO:
-        describe_info(screen, index, label);
+        describe_info(screen, index, label, ROW_BYTES);
         break;
     case DISCOVERY_FILTERS:
         copy_text(label, ROW_BYTES, i18n_text(FILTERS[index]));
@@ -771,10 +772,7 @@ static void begin_editor(DiscoveryScreen *screen, uint8_t kind, const char *text
 
 static void prepare_info(DiscoveryScreen *screen)
 {
-    StringBuilder builder = string_builder_make(work.path, sizeof work.path);
-    string_builder_append(&builder, i18n_text(STR_FILE_PATH));
-    string_builder_append(&builder, ": ");
-    append_info(screen, 8, &builder);
+    describe_info(screen, 8, work.path, sizeof work.path);
 }
 
 static void open_info(DiscoveryScreen *screen, uint16_t track)
