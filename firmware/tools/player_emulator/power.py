@@ -522,10 +522,9 @@ class PowerMeter:
         machine.stub_symbol("board_profile_wait", self.rest)
         for name, events, invert in (("panel_asleep", self.panel_events, True),
                                      ("backlight_on", self.backlight_events, False)):
-            address = machine.symbols[name]
-            def changed(uc, access, where, size, value, user, events=events, invert=invert):
+            def changed(value, events=events, invert=invert):
                 events.append((machine.microseconds(), bool(value) != invert))
-            direct.hook_add(machine.uc, UC_HOOK_MEM_WRITE, changed, None, address, address)
+            machine.on_byte_change(machine.symbols[name], changed)
 
     def count_pass(self):
         self.passes += 1

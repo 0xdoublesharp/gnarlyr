@@ -87,6 +87,18 @@ class NativeMemoryTest(unittest.TestCase):
             self.run_from(machine, CODE, ADD_1_TO_R2 - 1 + number)
             self.assertEqual(self.run_from(machine, LOADED_CODE, 0), number)
 
+    def test_a_changed_byte_is_reported_once_with_the_time_of_the_store(self):
+        machine, seen = self.machine(struct.pack("<2H", 0x7001, STAY_HERE)), []
+        machine.byte_callbacks = {}
+        machine._byte_cb = native_accel.BYTE_CB(machine._byte_changed)
+        machine._native_lib.emu_core0_on_byte(machine._native, machine._byte_cb)
+        machine.on_byte_change(DATA, lambda value: seen.append((value, machine.cycles())))
+        slices = []
+        for value in (1, 1, 0):
+            slices.append(machine.cycles())
+            self.run_from(machine, CODE, value)
+        self.assertEqual(seen, [(1, slices[0]), (0, slices[2])])
+
 
 if __name__ == "__main__":
     unittest.main()

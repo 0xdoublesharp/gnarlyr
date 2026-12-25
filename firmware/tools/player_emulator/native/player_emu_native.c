@@ -16,6 +16,7 @@
 #define EMU_CORE1_RAM_BASE 0x01000000u
 #define EMU_CORE1_RAM_SIZE 0x60000u
 #define EMU_TLB_PAGE_BITS 10u
+#define EMU_WATCHED_BYTES 4u
 #define EMU_RAM_PAGES (EMU_RAM_SIZE >> EMU_TLB_PAGE_BITS)
 #define EMU_CORE1_RAM_PAGES (EMU_CORE1_RAM_SIZE >> EMU_TLB_PAGE_BITS)
 #define EMU_CORE1_SHARED_BASE 0x01020000u
@@ -137,6 +138,7 @@
 typedef void (*emu_gpio_write_cb_t)(uint32_t port, uint32_t offset, uint32_t value);
 typedef void (*emu_grf_write_cb_t)(uint32_t offset, uint32_t value);
 typedef void (*emu_address_cb_t)(uint32_t address);
+typedef void (*emu_byte_cb_t)(uint32_t address, uint32_t value);
 typedef uint64_t (*emu_mmc_read_cb_t)(uint32_t offset, uint32_t size);
 typedef void (*emu_mmc_write_cb_t)(uint32_t offset, uint32_t size, uint64_t value);
 
@@ -259,7 +261,13 @@ typedef struct {
     uint64_t pending_insns;
     uint64_t slice_insns;
     uint64_t stop_asked;
+    uint64_t extra_cycles_percent;
 } EmuCore0Header;
+
+typedef struct {
+    uint32_t address;
+    uint32_t value;
+} EmuWatchedByte;
 
 typedef struct {
     EmuCore0 *core0;
@@ -303,6 +311,9 @@ struct EmuCore0 {
     uint8_t tlb_stale;
     uint8_t translate_again;
     uint8_t may_hold_code[EMU_RAM_PAGES + EMU_CORE1_RAM_PAGES];
+    emu_byte_cb_t byte_cb;
+    uint32_t watched_byte_count;
+    EmuWatchedByte watched_bytes[EMU_WATCHED_BYTES];
 };
 
 typedef struct {
@@ -394,6 +405,8 @@ void emu_core0_snapshot(EmuCore0 *c, EmuSnapshotRegion visit)
     SNAP_RANGE(EmuCore0, c, budget_cycle, gpio_ctx);
     SNAP_FIELD(c, grf_regs);
     SNAP_FIELD(c, watched);
+    SNAP_FIELD(c, watched_byte_count);
+    SNAP_FIELD(c, watched_bytes);
     SNAP_RANGE(EmuPanel, p, width, groups);
     SNAP_FIELD(p, group_count);
     SNAP_FIELD(p, param_len);
@@ -1930,12 +1943,48 @@ static int core0_is_watched(const EmuCore0 *c, uint32_t address)
     return slot < EMU_CODE_SLOTS && ((c->watched[slot >> 5] >> (slot & 31u)) & 1u) != 0u;
 }
 
+/* A memory hook would report the store itself, but while one exists Unicorn sends every load and
+ * store through its slow helpers. The clock stands still inside a slice, so before the slice is
+ * charged the time is still right. */
+static void core0_report_bytes(EmuCore0 *c)
+{
+    for (uint32_t i = 0u; i < c->watched_byte_count; i++) {
+        EmuWatchedByte *byte = &c->watched_bytes[i];
+        uint32_t value = c->ram_buf[byte->address - EMU_RAM_BASE];
+        if (value != byte->value) {
+            byte->value = value;
+            c->byte_cb(byte->address, value);
+        }
+    }
+}
+
+/* Calls the byte callback when the firmware changes the byte at `address`. 0 when it cannot be
+ * watched this way. */
+int emu_core0_watch_byte(EmuCore0 *c, uint32_t address)
+{
+    uint32_t offset = address - EMU_RAM_BASE;
+    if (c->byte_cb == NULL || offset >= EMU_RAM_SIZE ||
+        c->watched_byte_count == EMU_WATCHED_BYTES) {
+        return 0;
+    }
+    c->watched_bytes[c->watched_byte_count].address = address;
+    c->watched_bytes[c->watched_byte_count].value = c->ram_buf[offset];
+    c->watched_byte_count++;
+    return 1;
+}
+
+void emu_core0_on_byte(EmuCore0 *c, emu_byte_cb_t byte_cb)
+{
+    c->byte_cb = byte_cb;
+}
+
 static void core0_address_reached(EmuCore0 *c, uint32_t where)
 {
     if (c->h.resumed == where) {
         c->h.resumed = 0u;
         return;
     }
+    core0_report_bytes(c);
     c->h.entered = where;
     c->address_cb(where);
     if (c->h.stop_asked != 0ULL) {
@@ -2212,6 +2261,7 @@ static uc_err core0_run_slice(EmuCore0 *c, uint32_t start, uint64_t count)
     c->h.stop_asked = 0ULL;
     c->slice_left = count;
     err = uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, 0u);
+    core0_report_bytes(c);
     c->refused = 0;
     c->h.stop_asked = 0ULL;
     c->slice_left = UINT64_MAX;
@@ -2221,8 +2271,10 @@ static uc_err core0_run_slice(EmuCore0 *c, uint32_t start, uint64_t count)
 static void core0_charge_slice(EmuCore0 *c, uint64_t count)
 {
     if (!c->clocked) {
-        c->h.base_cycles += count + c->overrun;
-        c->h.slice_insns += count + c->overrun;
+        uint64_t ran = count + c->overrun;
+        c->h.base_cycles += ran;
+        c->h.slice_insns += ran;
+        c->h.jump_cycles += ran * c->h.extra_cycles_percent / 100u;
     }
 }
 

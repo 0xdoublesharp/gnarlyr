@@ -7,8 +7,8 @@ from pathlib import Path
 
 from unicorn import (
     UC_ARCH_ARM, UC_HOOK_BLOCK, UC_HOOK_CODE, UC_HOOK_MEM_FETCH_UNMAPPED,
-    UC_HOOK_MEM_READ_UNMAPPED, UC_HOOK_MEM_WRITE_UNMAPPED, UC_MODE_MCLASS, UC_MODE_THUMB, Uc,
-    UC_PROT_ALL, UcError)
+    UC_HOOK_MEM_READ_UNMAPPED, UC_HOOK_MEM_WRITE, UC_HOOK_MEM_WRITE_UNMAPPED, UC_MODE_MCLASS,
+    UC_MODE_THUMB, Uc, UC_PROT_ALL, UcError)
 from unicorn.arm_const import (
     UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0,
     UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_R12, UC_ARM_REG_SP, UC_ARM_REG_XPSR,
@@ -256,6 +256,7 @@ class Machine:
         self._charge_pin_low = False
         self.usb_answer = USB_ANSWER_FILE_TRANSFER
         self.entries = {}
+        self.byte_callbacks = {}
         self._entered = None
         self._parked = None
         self._interrupted_parked = None
@@ -727,6 +728,13 @@ class Machine:
         except BaseException as error:
             direct.callback_failed(self.uc, error)
 
+    def _byte_changed(self, address, value):
+        try:
+            for callback in self.byte_callbacks[address]:
+                callback(value)
+        except BaseException as error:
+            direct.callback_failed(self.uc, error)
+
     def _mark_native_python_exit(self):
         if self._native_header is not None:
             self._native_header.python_exit = 1
@@ -838,6 +846,8 @@ class Machine:
                 self._native_header = self._native_lib.emu_core0_header(native).contents
                 self._address_cb = native_accel.ADDRESS_CB(self._address_reached)
                 self._native_lib.emu_core0_on_address(native, self._address_cb)
+                self._byte_cb = native_accel.BYTE_CB(self._byte_changed)
+                self._native_lib.emu_core0_on_byte(native, self._byte_cb)
                 self.uc._native_python_exit = self._mark_native_python_exit
                 ram_ptr = self._native_lib.emu_core0_ram(native)
                 core1_ptr = self._native_lib.emu_core0_core1_ram(native)
@@ -1011,6 +1021,21 @@ class Machine:
 
         direct.hook_add(self.uc, UC_HOOK_BLOCK, hook, None, address, address)
         self.uc.ctl_remove_cache(address, address + 2)
+
+    def on_byte_change(self, address, callback):
+        """Call `callback` with the new value when the firmware changes a byte of its RAM.
+
+        This costs nothing between changes. With any memory hook installed Unicorn runs every load
+        and store through its slow helpers.
+        """
+        if address in self.byte_callbacks:
+            self.byte_callbacks[address].append(callback)
+        elif self._native is not None and self._native_lib.emu_core0_watch_byte(self._native, address):
+            self.byte_callbacks[address] = [callback]
+        else:
+            direct.hook_add(self.uc, UC_HOOK_MEM_WRITE,
+                            lambda uc, access, where, size, value, user: callback(value & 0xFF),
+                            None, address, address)
 
     def hook_symbol(self, name, callback, optional=False):
         if name in self.symbols:
@@ -1440,6 +1465,13 @@ class Machine:
         return self.stop_reason
 
     started = False
+    extra_cycles_percent = 0
+
+    def price_instructions(self, cycles):
+        """Charge core 0 `cycles` for every instruction instead of one."""
+        self.extra_cycles_percent = round((cycles - 1) * 100)
+        if self._native_header is not None:
+            self._native_header.extra_cycles_percent = self.extra_cycles_percent
 
     def next_slice_length(self):
         systick = self.systick
@@ -1497,6 +1529,7 @@ class Machine:
             return
         if self._clock_hook is None:
             self.base_cycles += count
+            self.jump_cycles += count * self.extra_cycles_percent // 100
             self._slice_insns = count
         if self.entered is not None and not self.halting:
             if self.read_register(UC_ARM_REG_PC) == self.entered:

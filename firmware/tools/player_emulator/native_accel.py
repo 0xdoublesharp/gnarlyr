@@ -23,6 +23,7 @@ EXIT_UC_ERROR = 8
 GPIO_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32)
 GRF_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32)
 ADDRESS_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32)
+BYTE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32)
 MMC_READ_CB = ctypes.CFUNCTYPE(ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32)
 MMC_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint64)
 SNAPSHOT_REGION_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t)
@@ -158,6 +159,7 @@ class EmuCore0Header(ctypes.Structure):
         ("pending_insns", ctypes.c_uint64),
         ("slice_insns", ctypes.c_uint64),
         ("stop_asked", ctypes.c_uint64),
+        ("extra_cycles_percent", ctypes.c_uint64),
     ]
 
 
@@ -273,6 +275,10 @@ def _configure_signatures(lib):
     lib.emu_core0_on_address.restype = None
     lib.emu_core0_watch.argtypes = [vp, u32]
     lib.emu_core0_watch.restype = ctypes.c_int
+    lib.emu_core0_on_byte.argtypes = [vp, BYTE_CB]
+    lib.emu_core0_on_byte.restype = None
+    lib.emu_core0_watch_byte.argtypes = [vp, u32]
+    lib.emu_core0_watch_byte.restype = ctypes.c_int
     lib.emu_core0_watch_writes.argtypes = [vp, u64, u64]
     lib.emu_core0_watch_writes.restype = None
     lib.emu_core0_translate_again.argtypes = [vp]

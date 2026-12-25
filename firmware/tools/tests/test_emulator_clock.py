@@ -88,6 +88,12 @@ class SliceClock:
         self.assertEqual(machine.cycles(), instructions)
         return machine.probe
 
+    def test_a_priced_slice_takes_longer(self):
+        machine = probe_machine(self.native, paced=False)
+        machine.price_instructions(2.66)
+        machine.step_slice()
+        self.assertEqual(machine.cycles(), machine_module.SLICE_INSTRUCTIONS * 266 // 100)
+
     def test_a_paced_device_sees_time_pass_inside_a_slice(self):
         probe = self.sampled(128, 128)
         self.assertEqual(probe.cycles, list(range(1, 129, LOOP_INSTRUCTIONS)))
