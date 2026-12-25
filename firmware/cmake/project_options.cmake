@@ -1,3 +1,8 @@
+if(CMAKE_CROSSCOMPILING)
+    # The names __FILE__ leaves in an image must not depend on where this checkout is.
+    add_compile_options(-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=)
+endif()
+
 add_library(echo_options INTERFACE)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")

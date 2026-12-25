@@ -127,6 +127,7 @@ STT_FUNC = 2
 SHN_UNDEF = 0
 SHN_ABS = 0xFFF1
 FIRMWARE_SECTIONS = (".code", ".data", ".bss")
+BUILD_PATH_SHOWN = 200
 
 
 class ImageError(Exception):
@@ -513,6 +514,15 @@ def validate_image(image):
     return problems
 
 
+def check_build_folders(image, folders):
+    """A path of the build machine would make the same source build a different image elsewhere."""
+    for folder in folders:
+        start = image.find(folder.as_posix().encode() + b"/")
+        if start >= 0:
+            path = image[start:start + BUILD_PATH_SHOWN].split(b"\x00")[0].decode("utf-8", "replace")
+            raise ImageError(f"the image holds a path of the machine that built it: {path}")
+
+
 @dataclass(frozen=True)
 class Section:
     kind: int
@@ -765,6 +775,8 @@ def main(argv=None):
                             core1_flac, arguments.version, glyph_faces, core1_m4a, usb_overlay,
                             language_packs, modules, core1_vorbis, core1_opus, core1_dsd,
                             core1_ape, core1_wma)
+        folders = (Path(__file__).parents[1], arguments.output.parent)
+        check_build_folders(image, {path for folder in folders for path in (folder, folder.resolve())})
     except ImageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

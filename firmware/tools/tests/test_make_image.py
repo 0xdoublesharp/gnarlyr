@@ -347,6 +347,32 @@ class DefaultsTest(unittest.TestCase):
                 make_image.chosen_date(None, {"SOURCE_DATE_EPOCH": epoch})
 
 
+class BuildFolderTest(unittest.TestCase):
+    folder = Path("/home/someone/gnarlyr/firmware")
+
+    def test_an_image_that_names_a_build_folder_is_refused(self):
+        image = b"\0" * 64 + b"/home/someone/gnarlyr/firmware/third_party/opus/celt/bands.c\0"
+        with self.assertRaisesRegex(make_image.ImageError, "third_party/opus/celt/bands.c"):
+            make_image.check_build_folders(image, [self.folder])
+
+    def test_a_folder_that_only_starts_the_same_way_is_accepted(self):
+        make_image.check_build_folders(b"/home/someone/gnarlyr/firmware-1.1.img\0", [self.folder])
+
+    def test_the_command_refuses_the_image_before_writing_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory).resolve()
+            parts = firmware(code_tail=(str(TOOLS_DIRECTORY / "celt.c") + "\0").encode().ljust(256, b"\0"))
+            (folder / "echo.elf").write_bytes(firmware_elf(parts))
+            (folder / "en.pack").write_bytes(b"pack")
+            with patch.object(make_image, "check_language_packs"), patch("sys.stderr") as errors:
+                status = make_image.main(["--elf", str(folder / "echo.elf"), "--build-tag", "test",
+                                          "--language-pack", str(folder / "en.pack"),
+                                          "--output", str(folder / "out.img")])
+            self.assertEqual(1, status)
+            self.assertIn("celt.c", "".join(call.args[0] for call in errors.write.call_args_list))
+            self.assertFalse((folder / "out.img").exists())
+
+
 class ValidatorTest(unittest.TestCase):
     def test_a_missing_magic_is_reported(self):
         image = bytearray(build())
