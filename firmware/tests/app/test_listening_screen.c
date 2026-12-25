@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -11,6 +12,8 @@
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "text_spy.h"
+#include "theme_sweep.h"
+#include "ui/footer_hints.h"
 
 static FixtureLibrary fixture;
 static ListeningDisk disk;
@@ -290,6 +293,27 @@ static void tick_until_writing(void)
     tick();
 }
 
+static void ranking_and_export_close_a_shared_history_handle_every_tick(void)
+{
+    start(false);
+    fake_hal_add_file(LISTENING_LOG_PATH, disk.bytes, sizeof disk.bytes);
+    listening_store_load(&store, &fixture.library);
+    for (int play = 0; play < LISTENING_SEARCH_WINDOW; play++) {
+        add_play((uint16_t)(play % 3), true);
+    }
+    for (int row = 3; row <= 4; row++) {
+        choose(row);
+        int opened = fake_hal_file_open_count();
+        int reads = fake_hal_file_read_count();
+        tick();
+        CHECK_EQUAL(1, fake_hal_file_open_count() - opened);
+        CHECK(fake_hal_file_read_count() - reads > 1);
+        CHECK_EQUAL(0, fake_hal_open_files());
+        key(KEY_BACK, KEY_GESTURE_PRESS);
+    }
+    add_play(0, true);
+}
+
 static void every_top_group_resolves_names_without_starting_playback(void)
 {
     for (int group = 0; group < 3; group++) {
@@ -332,6 +356,19 @@ static void names_from_a_slow_card_never_hold_up_an_update(void)
     CHECK_EQUAL(FIXTURE_TRACKS, screen.model.count(&screen));
     CHECK(screen.model.label(&screen, FIXTURE_TRACKS - 1)[0] != '\0');
     CHECK(longest < 30);
+}
+
+static void empty_recap_explains_how_to_start_before_offering_clear(void)
+{
+    start(false);
+    draw();
+    CHECK(saw_whole(i18n_text(STR_LISTENING_EMPTY)));
+    CHECK(saw_whole(i18n_text(STR_LISTENING_HINT)));
+    CHECK(!saw(i18n_text(STR_CLEAR_HISTORY)));
+    add_play(0, true);
+    draw();
+    CHECK(saw(i18n_text(STR_LISTENING_PLAYS)));
+    CHECK(saw(i18n_text(STR_CLEAR_HISTORY)));
 }
 
 static void empty_history_and_unknown_track_identities_are_distinct(void)
@@ -443,6 +480,20 @@ static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
     CHECK(finish_export() < 160);
     CHECK(saw_whole(saved_text(store.log.root.kept)));
     check_scrobbler_file(store.log.root.kept);
+}
+
+static void both_export_passes_resolve_the_same_songs_across_search_windows(void)
+{
+    start(false);
+    for (uint32_t play = 0; play < LISTENING_SEARCH_WINDOW + 18; play++) {
+        add_play((uint16_t)(play % FIXTURE_TRACKS), play % 2 == 0);
+    }
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK_EQUAL((LISTENING_SEARCH_WINDOW + 18) / 2,
+                listening_module_work.as.listening.export_job.unknown);
+    check_scrobbler_file((LISTENING_SEARCH_WINDOW + 18) / 2);
 }
 
 static void storage_and_write_failures_say_what_went_wrong_without_changing_history(void)
@@ -581,6 +632,11 @@ static void totals_and_top_lists_render_at_every_size_and_orientation(void)
             CHECK(saw(i18n_text(STR_TOTAL_LISTENING)));
             CHECK(saw(i18n_text(STR_LISTENING_PLAYS)));
             CHECK(saw(i18n_text(STR_LISTENING_SKIPS)));
+            char time[32];
+            listening_screen_format_time(time, sizeof time,
+                                         listening_store_totals(&store).listened_ms);
+            CHECK(saw(time));
+            CHECK(!saw_cut());
             screen_snapshot_write(&canvas, "listening-totals",
                                   orientation * TEXT_SIZE_COUNT + size);
             choose(1);
@@ -774,6 +830,48 @@ static void moments_favorites_and_an_existing_export_are_untouched(void)
     CHECK(strcmp(toast.text, i18n_text(STR_HISTORY_CLEARED)) == 0);
 }
 
+static void sharing_storage_blocks_both_clear_choices_until_confirmed_again(void)
+{
+    for (int choice = 1; choice <= 2; choice++) {
+        start(true);
+        open_clear();
+        int writes = disk.writes;
+        fake_hal_set_usb_session(true);
+        confirm_choice(choice);
+        tick();
+        CHECK_EQUAL(writes, disk.writes);
+        CHECK_EQUAL(2, store.log.root.kept);
+        CHECK(!export_file_exists());
+        CHECK(strcmp(toast.text, i18n_text(STR_HISTORY_UNAVAILABLE)) == 0);
+        fake_hal_set_usb_session(false);
+        tick();
+        CHECK_EQUAL(writes, disk.writes);
+        confirm_choice(2);
+        CHECK_EQUAL(0, store.log.root.kept);
+    }
+}
+
+static void usb_delays_a_confirmed_export_and_clear_until_storage_returns(void)
+{
+    start(true);
+    open_clear();
+    confirm_choice(1);
+    fake_hal_set_usb_session(true);
+    int writes = disk.writes;
+    for (int step = 0; step < 100; step++) {
+        tick();
+    }
+    CHECK_EQUAL(writes, disk.writes);
+    CHECK_EQUAL(2, store.log.root.kept);
+    CHECK(!export_file_exists());
+    fake_hal_set_usb_session(false);
+    for (int step = 0; step < 2000 && store.log.root.kept != 0; step++) {
+        tick();
+    }
+    CHECK_EQUAL(0, store.log.root.kept);
+    check_scrobbler_file(2);
+}
+
 static void a_pending_scan_refuses_clear_and_export_first(void)
 {
     for (int choice = 0; choice < 2; choice++) {
@@ -822,8 +920,8 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             string_builder_append(&builder, text_spy_entry(index)->shown);
             string_builder_append_char(&builder, ' ');
         }
-        CHECK(strstr(shown, "export history.") != NULL);
-        CHECK(strstr(shown, "music files.") != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_CLEARS_TEXT)) != NULL);
+        CHECK(strstr(shown, i18n_text(STR_HISTORY_KEEPS_TEXT)) != NULL);
         screen_snapshot_write(&canvas, "clear-listening-confirm", variant);
         static const StringId CHOICES[] = {STR_CANCEL, STR_EXPORT_AND_CLEAR, STR_CLEAR_NOW};
         for (int choice = 0; choice < 3; choice++) {
@@ -834,6 +932,37 @@ static void confirmation_renders_whole_at_every_size_and_orientation(void)
             screen_snapshot_write(&focused, "clear-listening-choice", variant * 3 + choice);
         }
     }
+}
+
+static void all_clear_actions_are_visible_at_the_default_size(void)
+{
+    start(true);
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(saw(i18n_text(STR_CANCEL)));
+    CHECK(saw(i18n_text(STR_EXPORT_AND_CLEAR)));
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL, saw(i18n_text(STR_HINT_CHOOSE)));
+}
+
+static void a_scrolling_clear_dialog_shows_how_to_reach_its_actions(void)
+{
+    start(true);
+    theme.metrics.screen_width = 320;
+    theme.metrics.screen_height = 140;
+    open_clear();
+    draw();
+    CHECK_EQUAL(CONFIRM_CANCEL, screen.confirm.list.selected);
+    CHECK(!saw(i18n_text(STR_CLEAR_NOW)));
+    CHECK(saw(footer_hints_key_name(FOOTER_KEY_VOL)));
+    CHECK(saw(i18n_text(STR_HINT_CHOOSE)));
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
+    draw();
+    CHECK(saw(i18n_text(STR_CLEAR_NOW)));
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(2, listening_store_totals(&store).plays);
 }
 
 static void holding_play_asks_to_clear_history_with_cancel_focused(void)
@@ -853,28 +982,67 @@ static void holding_play_asks_to_clear_history_with_cancel_focused(void)
     CHECK(strcmp(screen.screen.title, i18n_text(STR_LISTENING)) == 0);
 }
 
+static void sweep_themes(const char *screen_name, int variant, bool strict)
+{
+    text_spy_sample_backgrounds(true);
+    for (int index = 0; index < theme_sweep_count(); index++) {
+        theme_sweep_apply(&theme, index);
+        Canvas canvas = draw();
+        char name[96];
+        snprintf(name, sizeof name, "%s-%s", screen_name, theme_sweep_name(index));
+        screen_snapshot_write(&canvas, name, variant);
+        ThemeSweepShot shot = {screen_name, index, variant};
+        if (strict || !theme_sweep_synthetic(index)) {
+            CHECK(theme_sweep_readable(shot));
+        } else {
+            theme_sweep_report(shot);
+        }
+    }
+    text_spy_sample_backgrounds(false);
+}
+
+static void the_totals_panel_is_readable_in_every_theme(void)
+{
+    for (int variant = 0; variant < 2 * TEXT_SIZE_COUNT; variant++) {
+        start(true);
+        default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+        default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+        sweep_themes("listening-menu", variant, true);
+        choose(1);
+        finish_top();
+        sweep_themes("listening-top", variant, false);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(holding_play_asks_to_clear_history_with_cancel_focused),
         TEST_CASE(moments_favorites_and_an_existing_export_are_untouched),
+        TEST_CASE(sharing_storage_blocks_both_clear_choices_until_confirmed_again),
+        TEST_CASE(usb_delays_a_confirmed_export_and_clear_until_storage_returns),
         TEST_CASE(a_pending_scan_refuses_clear_and_export_first),
         TEST_CASE(a_clear_with_unreadable_readback_can_be_retried_safely),
         TEST_CASE(confirmation_renders_whole_at_every_size_and_orientation),
+        TEST_CASE(all_clear_actions_are_visible_at_the_default_size),
+        TEST_CASE(a_scrolling_clear_dialog_shows_how_to_reach_its_actions),
         TEST_CASE(an_interrupted_clear_recovers_old_or_empty_history),
         TEST_CASE(clearing_discards_an_active_play_and_a_pending_retry),
         TEST_CASE(clearing_without_export_empties_totals_and_rankings),
         TEST_CASE(export_first_keeps_a_complete_export_then_clears),
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
+        TEST_CASE(ranking_and_export_close_a_shared_history_handle_every_tick),
         TEST_CASE(every_top_group_resolves_names_without_starting_playback),
         TEST_CASE(names_from_a_slow_card_never_hold_up_an_update),
+        TEST_CASE(empty_recap_explains_how_to_start_before_offering_clear),
         TEST_CASE(empty_history_and_unknown_track_identities_are_distinct),
         TEST_CASE(a_history_read_error_is_visible_and_a_fresh_job_can_recover),
         TEST_CASE(an_empty_history_says_there_is_nothing_to_export_and_writes_no_file),
         TEST_CASE(plays_of_songs_gone_from_the_library_are_explained_instead_of_exported),
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
         TEST_CASE(an_existing_export_file_of_another_size_is_replaced_whole),
+        TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),
         TEST_CASE(backing_out_before_export_measurement_does_not_create_a_file),
@@ -883,6 +1051,7 @@ int main(void)
         TEST_CASE(choosing_export_again_writes_the_current_history),
         TEST_CASE(an_export_restarted_after_its_buffer_was_reused_still_writes_a_whole_file),
         TEST_CASE(a_job_rebuilds_after_another_screen_reuses_the_cold_work_buffer),
+        TEST_CASE(the_totals_panel_is_readable_in_every_theme),
         TEST_CASE(totals_and_top_lists_render_at_every_size_and_orientation),
         TEST_CASE(export_states_render_whole_at_every_size_and_orientation),
     };

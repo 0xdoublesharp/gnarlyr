@@ -23,8 +23,11 @@ WORKSPACE_REGION = "HIGH_RAM"
 WORKSPACE_SECTION = ".high_ram"
 MODULE_REGION = "MODULE_RAM"
 MODULE_WINDOWS = {"dsp": "DSP_RAM", "ogg": "DSP_RAM", "process": "PROCESS_RAM",
-                  "extension": "EXTENSION_RAM", "source": "DSP_RAM", "effects": "EFFECTS_RAM",
-                  "dsd": "DSP_RAM", "ape_wma": "DSP_RAM", "reserve": "DSP_RAM"}
+                  "extension": "EXTENSION_RAM", "extension2": "EXTENSION2_RAM", "source": "DSP_RAM",
+                  "effects": "EFFECTS_RAM", "dsd": "DSP_RAM", "ape_wma": "DSP_RAM",
+                  "reserve": "DSP_RAM", "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM",
+                  "ledger": "DSP_RAM", "debug_report": "DSP_RAM", "debug_records": "DSP_RAM",
+                  "bluetooth": "BLUETOOTH_RAM"}
 USB_IMAGE_REGION = "USB_IMAGE"
 LANGUAGE_REGION = "LANGUAGE_RAM"
 STATE_SECTIONS = (".data", ".bss", ".noinit")
@@ -291,9 +294,10 @@ def module_problems(device_map, modules):
             problems.append(f"module {name} is not linked for the main program's module slot")
             continue
         code, zeroed = module_extent(module_map)
-        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve") and zeroed:
+        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist",
+                    "debug_report", "debug_records") and zeroed:
             problems.append("the audio module must keep all state in its caller")
-        if name == "extension" and zeroed:
+        if name in ("extension", "extension2") and zeroed:
             problems.append("the extension module must keep all state in the main program")
         if code + zeroed > slot[1]:
             problems.append(f"module {name} is {code + zeroed - slot[1]:,} bytes too large for "
@@ -356,7 +360,9 @@ class Budget:
 
 
 BUDGET_PRESETS = ("release", "device")
-RESIDENT_CODE_FLOORS = {"release": 4096, "device": 128}
+# Tightest resident-code / module playing / usb_overlay presets for fast edit->measure checks.
+TIGHT_BUDGET_PRESETS = ("device", "fosi-neo-device")
+RESIDENT_CODE_FLOORS = {"release": 4096, "device": 512}
 BUDGET_FLOORS = {
     "release": {"static": 4096, "workspace": 256, "module": 64, "overlay": 512,
                 "core1": 1024, "language": 1024},
@@ -364,8 +370,10 @@ BUDGET_FLOORS = {
                "core1": 512, "language": 512},
 }
 BUDGET_MODULES = {"views", "settings", "library", "listening", "dsp", "ogg", "process", "extension",
-                  "playing", "effects", "source", "dsd",
-                  "equalizer", "ape_wma", "trial", "stage", "format", "reserve"}
+                  "extension2", "playing", "effects", "source", "dsd",
+                  "equalizer", "ape_wma", "trial", "stage", "format", "reserve", "m4a_fragment",
+                  "persist", "tape"}
+BUDGET_PRESET_MODULES = {"release": set(), "device": {"debug_report", "debug_records"}}
 BUDGET_MAPS = {"echo_usb_overlay.map", "echo_rescan_overlay.map", "echo_core1.map", "echo_core1_mp3.map",
                "echo_core1_dsd.map", "echo_core1_m4a.map", "echo_core1_vorbis.map", "echo_core1_opus.map",
                "echo_core1_ape.map", "echo_core1_wma.map"}
@@ -373,24 +381,33 @@ CORE1_SCRIPTS = Path(__file__).resolve().parents[1] / "platform/device/core1"
 BUDGET_HEADERS = ("Preset", "Region / slot", "Used", "Limit", "Free", "Floor", "Result")
 
 
+def budget_kind(preset):
+    kind = preset.rsplit("-", 1)[-1]
+    if kind not in BUDGET_FLOORS:
+        raise ValueError(f"Unknown budget preset: {preset}")
+    return kind
+
+
 def resident_rows(device, preset):
+    kind = budget_kind(preset)
     regions = memory_regions(device)
     sizes = output_sizes(device)
     symbols = linker_symbols(device)
     origin, capacity = regions[DATA_REGION]
     return [Budget(preset, "resident code", sizes[".code"], regions[CODE_REGION][1],
-                   RESIDENT_CODE_FLOORS[preset]),
+                   RESIDENT_CODE_FLOORS[kind]),
             Budget(preset, "static RAM", symbols[DATA_END_SYMBOL] - origin,
                    symbols.get(DATA_LIMIT_SYMBOL, origin + capacity) - origin,
-                   BUDGET_FLOORS[preset]["static"]),
+                   BUDGET_FLOORS[kind]["static"]),
             Budget(preset, "decoder workspace", sizes[WORKSPACE_SECTION],
-                   regions[WORKSPACE_REGION][1], BUDGET_FLOORS[preset]["workspace"])]
+                   regions[WORKSPACE_REGION][1], BUDGET_FLOORS[kind]["workspace"])]
 
 
 def overlay_rows(path, text, preset):
+    kind = budget_kind(preset)
     memory = memory_regions(text)
     rows = [Budget(preset, path.stem.removeprefix("echo_"), sum(module_extent(text)),
-                   memory[OVERLAY_REGION][1], BUDGET_FLOORS[preset]["overlay"])]
+                   memory[OVERLAY_REGION][1], BUDGET_FLOORS[kind]["overlay"])]
     if USB_IMAGE_REGION in memory:
         rows.append(Budget(preset, "USB image slot", output_sizes(text)[".overlay"],
                            memory[USB_IMAGE_REGION][1]))
@@ -400,6 +417,7 @@ def overlay_rows(path, text, preset):
 def core1_rows(path, text, preset):
     import make_image
 
+    kind = budget_kind(preset)
     name = path.stem.removeprefix("echo_")
     script = CORE1_SCRIPTS / f"{name}.ld"
     match = re.search(r"ASSERT\(core1_bss_end <= (0x[0-9A-Fa-f]+)", script.read_text())
@@ -410,9 +428,9 @@ def core1_rows(path, text, preset):
     code_limit = {"core1_vorbis": make_image.CORE1_VORBIS_CAPACITY,
                   "core1_m4a": make_image.CORE1_M4A_CAPACITY}.get(name, make_image.CORE1_MODULE_CAPACITY)
     rows = [Budget(preset, f"{name} image bank", sections[".text"], code_limit,
-                   BUDGET_FLOORS[preset]["core1"]),
+                   BUDGET_FLOORS[kind]["core1"]),
             Budget(preset, f"{name} static RAM", sections.get(".bss", 0) + sections.get(".data", 0),
-                   static_limit, BUDGET_FLOORS[preset]["core1"])]
+                   static_limit, BUDGET_FLOORS[kind]["core1"])]
     if name == "core1_wma":
         rows += core1_wma_rows(text, sections, preset)
     return rows
@@ -420,16 +438,21 @@ def core1_rows(path, text, preset):
 
 def core1_wma_rows(text, sections, preset):
     regions = memory_regions(text)
-    floor = BUDGET_FLOORS[preset]["core1"]
+    floor = BUDGET_FLOORS[budget_kind(preset)]["core1"]
     code = sections[".text"] + sections.get(".code_ram", 0)
     return [Budget(preset, "core1_wma workspace", sections.get(".workspace", 0),
                    regions["CORE1_WORK"][1], floor),
             Budget(preset, "core1_wma code RAM", code, regions["CORE1_CODE"][1], floor)]
 
 
-def check_budget_inputs(directory, device, modules):
+def check_budget_inputs(directory, preset, device, modules):
     present = {path.name for path in directory.glob("*.map")}
-    if {name for name, _ in modules} != BUDGET_MODULES or not BUDGET_MAPS <= present:
+    required = BUDGET_MODULES | BUDGET_PRESET_MODULES[budget_kind(preset)]
+    if memory_regions(device).get("BLUETOOTH_RAM", (0, 0))[1]:
+        required.add("bluetooth")
+    if re.search(r"\bboard_shared_clock\b", device):
+        required.add("ledger")
+    if {name for name, _ in modules} != required or not BUDGET_MAPS <= present:
         raise ValueError(f"Incomplete size inputs in {directory}; rebuild both presets")
     if any(split_state(device, text) for _, text in modules):
         raise ValueError("Split module state")
@@ -439,6 +462,7 @@ def check_budget_inputs(directory, device, modules):
 
 
 def budget_rows(build, preset):
+    kind = budget_kind(preset)
     directory = build / "platform/device"
     device = (directory / "echo_device.map").read_text()
     rows = resident_rows(device, preset)
@@ -450,18 +474,18 @@ def budget_rows(build, preset):
             modules.append((name, text))
             rows.append(Budget(preset, f"module {name}", sum(module_extent(text)),
                                memory_regions(text)[MODULE_REGION][1],
-                               BUDGET_FLOORS[preset]["module"]))
+                               BUDGET_FLOORS[kind]["module"]))
         elif path.stem in ("echo_rescan_overlay", "echo_usb_overlay"):
             rows += overlay_rows(path, text, preset)
         elif path.stem.startswith("echo_core1"):
             rows += core1_rows(path, text, preset)
-    check_budget_inputs(directory, device, modules)
+    check_budget_inputs(directory, preset, device, modules)
     packs = sorted((build / "lang").glob("*.pack"))
     if not packs:
         raise ValueError(f"Missing language packs in {build}")
     language = memory_regions(device)[LANGUAGE_REGION][1]
     return rows + [Budget(preset, f"language {path.stem}", pack_memory(path), language,
-                          BUDGET_FLOORS[preset]["language"]) for path in packs]
+                          BUDGET_FLOORS[kind]["language"]) for path in packs]
 
 
 def budget_table(rows):
@@ -609,12 +633,15 @@ def main(argv=None):
     packs = [(path.stem, pack_memory(path)) for path in arguments.language_pack]
     modules = read_modules(arguments.module_map)
     problems = module_problems(device_map, modules)
+    budget_failed = False
     if arguments.summary and arguments.preset is not None:
         try:
-            text = "\n".join(budget_table(budget_rows(arguments.build, arguments.preset)))
+            rows = budget_rows(arguments.build, arguments.preset)
         except ValueError as error:
             print("error: " + str(error), file=sys.stderr)
             return 1
+        text = "\n".join(budget_table(rows))
+        budget_failed = any(not row.ok for row in rows)
     elif arguments.summary:
         text = "\n".join(summary(device_map, overlay_map, usb_overlay_map, packs, modules))
     else:
@@ -626,7 +653,7 @@ def main(argv=None):
         arguments.output.write_text(text + "\n", encoding="utf-8")
     for problem in problems:
         print("error: " + problem, file=sys.stderr)
-    return 1 if problems else 0
+    return 1 if problems or budget_failed else 0
 
 
 if __name__ == "__main__":

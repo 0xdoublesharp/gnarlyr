@@ -13,18 +13,18 @@ typedef struct Song {
 } Song;
 
 static const Song SONGS[LISTENING_FIXTURE_SONGS] = {
-    {{0x1001, 0xA1, 0xB1, 10}, 254000, "Björk", "Homogenic", "Hunter", "", 1},
-    {{0x1002, 0xA1, 0xB1, 11}, 305000, "Björk", "Homogenic", "Jóga", "", 2},
-    {{0x1003, 0xA2, 0xB1, 20}, 328000, "Björk", "Vespertine", "Hidden Place", "", 1},
-    {{0x2001, 0xA3, 0xB2, 30},
+    {{0x1001, 0xA1, 0xB1, 10, 0}, 254000, "Björk", "Homogenic", "Hunter", "", 1},
+    {{0x1002, 0xA1, 0xB1, 11, 0}, 305000, "Björk", "Homogenic", "Jóga", "", 2},
+    {{0x1003, 0xA2, 0xB1, 20, 0}, 328000, "Björk", "Vespertine", "Hidden Place", "", 1},
+    {{0x2001, 0xA3, 0xB2, 30, 0},
      305000,
      "Portishead",
      "Dummy",
      "Roads",
      "0f1e2d3c-4b5a-6978-8695-a4b3c2d1e0f9",
      8},
-    {{0x2002, 0xA3, 0xB2, 31}, 208000, "Portishead", "Dummy", "Glory Box", "", 11},
-    {{0x3001, 0, 0xB3, 40}, 0, "Low", "", "Tab\tbed\nroom", "", 0},
+    {{0x2002, 0xA3, 0xB2, 31, 0}, 208000, "Portishead", "Dummy", "Glory Box", "", 11},
+    {{0x3001, 0, 0xB3, 40, 0}, 0, "Low", "", "Tab\tbed\nroom", "", 0},
 };
 
 static bool read_disk(void *context, uint32_t offset, void *bytes, uint32_t length)

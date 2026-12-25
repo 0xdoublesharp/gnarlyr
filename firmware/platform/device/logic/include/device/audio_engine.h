@@ -8,6 +8,7 @@
 #include "device/audio_fade.h"
 #include "device/audio_resample.h"
 #include "device/audio_tempo.h"
+#include "device/eq_pipe.h"
 #include "device/equalizer.h"
 #include "hal/audio.h"
 
@@ -49,7 +50,9 @@ typedef enum AudioCodec {
     AUDIO_CODEC_DSD,
     AUDIO_CODEC_AIFF,
     AUDIO_CODEC_APE,
-    AUDIO_CODEC_WMA
+    AUDIO_CODEC_WMA,
+    AUDIO_CODEC_QOA,
+    AUDIO_CODEC_WAVPACK
 } AudioCodec;
 
 typedef struct AudioTrackInfo {
@@ -95,6 +98,7 @@ typedef struct AudioEngineTrack {
     uint32_t token;
     uint32_t replay_gain;
     uint32_t fade_ms;
+    bool pregap;
 } AudioEngineTrack;
 
 typedef struct AudioSegment {
@@ -116,6 +120,7 @@ typedef struct AudioEngineStatus {
     uint32_t token;
     uint32_t position_ms;
     uint32_t position_samples;
+    uint32_t pregap_ms;
     bool failed;
     AudioTrackInfo track;
 } AudioEngineStatus;
@@ -150,6 +155,9 @@ typedef struct AudioEngine {
     uint32_t output_rate;
     AudioResample resample;
     bool has_next;
+    bool next_pregap;
+    uint32_t pregap_start;
+    uint32_t pregap_end;
     uint32_t next_token;
     uint32_t next_start_ms;
     uint32_t next_end_ms;
@@ -173,6 +181,9 @@ typedef struct AudioEngine {
     HalAudioEqualizer equalizer_curve;
     bool equalizing;
     bool hw_equalizing;
+    bool curve_switched;
+    uint16_t switch_frames;
+    int32_t switch_offset[EQUALIZER_CHANNELS];
     AudioEngineStats stats;
     AudioRefusal refusal;
     HeadphoneAudio headphones;
@@ -183,6 +194,8 @@ typedef struct AudioEngine {
     uint16_t speed;
     bool stretching;
     bool draining;
+    EqPipe *pipe;
+    uint32_t piped;
 } AudioEngine;
 
 void audio_engine_init(AudioEngine *engine, AudioEngineConfig config);

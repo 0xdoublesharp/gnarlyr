@@ -101,9 +101,14 @@ int memcmp(const void *left, const void *right, size_t count)
 {
     const uint8_t *a = left;
     const uint8_t *b = right;
-    for (size_t index = 0; index < count; index++) {
-        if (a[index] != b[index]) {
-            return a[index] < b[index] ? -1 : 1;
+    if ((((uintptr_t)a | (uintptr_t)b) & WORD_MASK) == 0) {
+        for (; count >= WORD_BYTES && *(const Word *)a == *(const Word *)b;
+             a += WORD_BYTES, b += WORD_BYTES, count -= WORD_BYTES) {
+        }
+    }
+    for (; count > 0; a++, b++, count--) {
+        if (*a != *b) {
+            return (int)*a - (int)*b;
         }
     }
     return 0;

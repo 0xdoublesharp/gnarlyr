@@ -16,6 +16,9 @@ def forbidden_words(identity=IDENTITY):
              identity.manufacturer, identity.id,
              identity.data_directory.lstrip("."), Path(identity.update_file).stem,
              identity.playlist_start_directive, *identity.former_ids]
+    for profile in identity.board_profiles():
+        names.extend(profile[field] for field in ("id", "usb_name", "usb_dac_name")
+                     if field in profile)
     return sorted({name.casefold() for name in names})
 
 

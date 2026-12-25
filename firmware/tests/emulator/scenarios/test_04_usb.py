@@ -1,12 +1,13 @@
 import os
 import struct
 import sys
+from functools import partial
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     CABLE_NOTICED_LIMIT_MS,
     CABLE_STEADY_MS,
@@ -15,8 +16,6 @@ from echo_image_harness import (
     CLOCK_SLACK_MS,
     CLOCK_TICK_MS,
     CODE_WINDOW_BYTES,
-    GRF_WORDS,
-    GRF_WORDS_POWERED,
     HOME_USB_MODE_ROW,
     IDENTITY,
     KEY_HOLD_MS,
@@ -24,6 +23,7 @@ from echo_image_harness import (
     PROFILED_MS,
     PROFILE_BUCKET_BYTES,
     REPORT_START_LIMIT_MS,
+    SETTINGS_PATH,
     USB_PHY_ON,
     USB_PHY_TUNING,
     USB_POWER_DOWN,
@@ -33,16 +33,19 @@ from echo_image_harness import (
     LEAVE_FORCE_HOLD_MS,
     LEAVE_HOLD_MS,
     KEY_MENU,
-    KEY_NEXT,
     KEY_PLAY,
-    KEY_PREVIOUS,
     TRAFFIC_MEASURE_MS,
-    lang_pack,
+    string_id,
+    settings_file,
 )
-from echo_emulator.usb_storage_host import (
+from player_emulator.devices import PWM_DUTY, PWM_PERIOD
+from player_emulator.usb_storage_host import (
     EP_ENABLE,
+    PACKET_OUT_DATA,
+    PACKET_OUT_DONE,
     PACKET_SETUP_DATA,
     PACKET_SETUP_DONE,
+    ScsiHost,
     StorageHost,
 )
 
@@ -67,11 +70,11 @@ WARNING_MS = 60000
 SCREEN_TIMEOUT_LIMIT_MS = 35000
 EP_STALL = 1 << 21
 EP_CLEAR_NAK = 1 << 26
-
-
-def string_id(name):
-    segments = lang_pack.read_segments(lang_pack.read_catalogue())
-    return [entry for _, names in segments for entry in names].index(name)
+PREVIEW_GET = (0xA1, 0x01, 0x0300, 1, 4)
+PREVIEW_SET = (0x21, 0x09, 0x0300, 1, 4)
+PREVIEW_BASELINE = 5
+PREVIEW_TOKEN = 27
+PREVIEW_TTL_MS = 5000
 
 
 class ControlProbeHost(StorageHost):
@@ -95,15 +98,17 @@ class ControlProbeHost(StorageHost):
     def probe(self, descriptor, length, language=0):
         self.request(0x80, 6, descriptor, language, length)
 
-    def request(self, *fields):
+    def request(self, *fields, payload=None):
         request = struct.pack("<BBHHH", *fields)
         self.rx.extend(((0, PACKET_SETUP_DATA, request), (0, PACKET_SETUP_DONE, b"")))
+        if payload is not None:
+            self.rx.extend(((0, PACKET_OUT_DATA, payload), (0, PACKET_OUT_DONE, b"")))
 
     def control_stalled(self):
         return bool(self.inputs[0].control & self.outputs[0].control & EP_STALL)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_usb_control_recovers_after_unsupported_descriptor_probes(self):
         session, machine, host = self.control_probe_host()
         for descriptor in (0x0F00, 0x0A00, 0x03EE, 0x0304, 0x0400, 0x0500):
@@ -155,25 +160,210 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual([payload, b""], host.control_replies)
         self.assert_healthy(session)
 
+    def test_storage_usb_preview_applies_brightness_while_serving_mass_storage(self):
+        session, host, saved = self.preview_session()
+        machine = session.machine
+        host.probe(0x0200, 255)
+        self.run_control_probe(machine, lambda: bool(host.control_replies))
+        config = b"".join(host.control_replies)
+        self.assertEqual((len(config), 2), (int.from_bytes(config[2:4], "little"), config[4]))
+        entries = list(self.descriptors(config))
+        interfaces = [entry[2:8] for entry in entries if entry[1] == 4]
+        self.assertEqual([(0, 0x08), (1, 0x03)], [(entry[0], entry[3]) for entry in interfaces])
+        hid = next(entry for entry in entries if entry[1] == 0x21)
+
+        host.control_replies.clear()
+        host.request(0x81, 6, 0x2200, 1, 255)
+        self.run_control_probe(machine, lambda: bool(host.control_replies))
+        descriptor = b"".join(host.control_replies)
+        self.assertEqual((0x22, len(descriptor)), (hid[6], int.from_bytes(hid[7:9], "little")))
+        self.assertTrue(descriptor.startswith(b"\x06\x5a\xff\x09\x01\xa1\x01"))
+        self.assertIn(b"\x75\x08\x95\x04", descriptor)
+        self.assertNotIn(b"\x85", descriptor)
+        self.assertTrue(descriptor.endswith(b"\xb1\x02\xc0"))
+
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        self.assert_brightness(machine, 46)
+        self.send_preview(machine, host, 1, PREVIEW_TOKEN)
+        self.send_preview(machine, host, 2, PREVIEW_TOKEN, 1, 8)
+        self.assert_preview(machine, host, 8, PREVIEW_TOKEN, 1)
+        self.assert_brightness(machine, 76)
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(0))
+        block, status = scsi.read(0, 0, 1)
+        self.assertEqual((0, 0), status)
+        self.assertEqual(session.disk.read(session.layout["user_area"], 1), block)
+        if self.board.partition_sectors:
+            block, status = scsi.read(0, self.board.partition_sectors, 1)
+            self.assertEqual((0, 0), status)
+            self.assertEqual(session.disk.read(session.layout["volume_start"], 1), block)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+
+        rejected = ((1, PREVIEW_TOKEN, 0, 0), (1, PREVIEW_TOKEN + 1, 0, 0),
+                    (2, PREVIEW_TOKEN, 1, 2), (2, PREVIEW_TOKEN + 1, 2, 2))
+        for request in rejected:
+            self.assert_rejected_preview(machine, host, request)
+            self.assert_preview(machine, host, 8, PREVIEW_TOKEN, 1)
+        self.assert_brightness(machine, 76)
+        self.send_preview(machine, host, 3, PREVIEW_TOKEN)
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        self.assert_brightness(machine, 46)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        polls = machine.trace("usb_poll")
+        applications = machine.trace("usb_preview_apply")
+        self.assertEqual("condition met", machine.run(
+            until=lambda: len(polls) >= 32, until_ms=machine.milliseconds() + 500))
+        self.assertEqual(0, len(applications), f"Preview applied during {len(polls)} idle polls")
+        self.assert_healthy(session)
+
+    def test_storage_usb_preview_expires_and_rolls_back_on_unplug(self):
+        session, host, saved = self.preview_session()
+        machine = session.machine
+        self.send_preview(machine, host, 1, PREVIEW_TOKEN)
+        self.send_preview(machine, host, 2, PREVIEW_TOKEN, 1, 1)
+        self.assert_preview(machine, host, 1, PREVIEW_TOKEN, 1)
+        self.assert_brightness(machine, 20)
+
+        machine.run(until_ms=machine.milliseconds() + 3800)
+        self.send_preview(machine, host, 4, PREVIEW_TOKEN)
+        renewed = machine.milliseconds()
+        machine.run(until_ms=renewed + 1600)
+        self.assert_preview(machine, host, 1, PREVIEW_TOKEN, 1)
+        machine.run(until_ms=renewed + PREVIEW_TTL_MS + 200)
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        self.assert_brightness(machine, 46)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+
+        self.send_preview(machine, host, 1, PREVIEW_TOKEN + 1)
+        self.send_preview(machine, host, 2, PREVIEW_TOKEN + 1, 1, 8)
+        self.assert_preview(machine, host, 8, PREVIEW_TOKEN + 1, 1)
+        machine.answer_waits_for_key(1)
+        machine.note("usb_session_storage_changed")
+        machine.vbus = False
+        self.assertEqual(machine.run(until=lambda: not machine.usb_pulled_up,
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assertEqual(machine.run(until=lambda: "usb_session_storage_changed" in machine.reached,
+                                     until_ms=machine.milliseconds() + 4000), "condition met")
+        self.assert_brightness(machine, 46)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        machine.run(until_ms=machine.milliseconds() + CABLE_STEADY_MS)
+        machine.usb_reset_ack = False
+        machine.usb.host = host = ControlProbeHost(machine)
+        machine.vbus = True
+        self.enumerate_control_probe(machine, host, machine.milliseconds() + 8000)
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        self.assert_brightness(machine, 46)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        self.assert_healthy(session)
+
+    def test_storage_usb_preview_rolls_back_when_only_internal_storage_is_ejected(self):
+        from player_emulator.emmc import SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+
+        card = SparseDisk(1024 * 1024)
+        Fat32Volume(fsinfo=True).write_to(card, 0)
+        session, host, saved = self.preview_session(card)
+        machine = session.machine
+        scsi = ScsiHost(machine, host)
+        self.assertTrue(scsi.until_ready(0))
+        self.assertTrue(scsi.until_ready(CARD_LUN))
+        self.send_preview(machine, host, 1, PREVIEW_TOKEN)
+        self.send_preview(machine, host, 2, PREVIEW_TOKEN, 1, 8)
+        self.assert_preview(machine, host, 8, PREVIEW_TOKEN, 1)
+        self.assert_brightness(machine, 76)
+
+        self.assertEqual((0, 0), scsi.eject(0))
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        self.assert_brightness(machine, 46)
+        self.assert_rejected_preview(machine, host, (1, PREVIEW_TOKEN + 1, 0, 0))
+        self.assert_preview(machine, host, PREVIEW_BASELINE)
+        block, status = scsi.read(CARD_LUN, 0, 1)
+        self.assertEqual((0, 0), status)
+        self.assertEqual(card.read(0, 1), block)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        self.assert_healthy(session)
+
+    def descriptors(self, data):
+        at = 0
+        while at < len(data):
+            length = data[at]
+            self.assertGreaterEqual(length, 2)
+            self.assertLessEqual(at + length, len(data))
+            yield data[at:at + length]
+            at += length
+
+    def preview_session(self, card=None):
+        from player_emulator.emmc import SdCard
+        from player_emulator.fat_volume import Fat32Volume
+
+        saved = settings_file(0, b6=PREVIEW_BASELINE)
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", saved, directory=IDENTITY.data_directory)
+        session = self.session(vbus=True, volume=volume)
+        if card is not None:
+            session.machine.card_present = True
+            session.machine.sd_controller.card = SdCard(card, session.machine)
+        _, _, host = self.configure_control_probe(session)
+        self.assertEqual(saved, session.fat().read(SETTINGS_PATH))
+        return session, host, saved
+
+    def send_preview(self, machine, host, operation, token, sequence=0, brightness=0):
+        self.assert_control_reply(machine, host, PREVIEW_SET, b"",
+                                  payload=bytes((operation, token, sequence, brightness)))
+
+    def assert_rejected_preview(self, machine, host, request):
+        host.control_replies.clear()
+        host.request(*PREVIEW_SET, payload=bytes(request))
+        self.run_control_probe(machine, lambda: host.control_stalled() or bool(host.control_replies))
+        self.assertTrue(host.control_stalled())
+        self.assertEqual([], host.control_replies)
+
+    def assert_preview(self, machine, host, level, token=0, sequence=0):
+        expected = [bytes((1, 0x10 | level, token, sequence))]
+        deadline = machine.milliseconds() + 1000
+        reply = self.control_reply(machine, host, PREVIEW_GET)
+        while reply != expected and machine.milliseconds() < deadline:
+            machine.run(until_ms=min(machine.milliseconds() + 20, deadline))
+            reply = self.control_reply(machine, host, PREVIEW_GET)
+        self.assertEqual(expected, reply)
+
+    def assert_brightness(self, machine, percent):
+        self.assertTrue(self.backlight_lit(machine))
+        registers = {offset: value for _, offset, value, _, _ in machine.pwm_log}
+        period = registers[PWM_PERIOD]
+        self.assertEqual(period - period * percent // 100, registers[PWM_DUTY])
+
     def control_probe_host(self):
         session = self.session(vbus=True)
+        session.machine.stub_symbol("msc_finished", lambda machine: 0)
+        return self.configure_control_probe(session)
+
+    def configure_control_probe(self, session):
         machine = session.machine
         machine.host_stays = True
-        machine.stub_symbol("msc_finished", lambda machine: 0)
         host = ControlProbeHost(machine)
         machine.usb.host = host
         session.run_to_first_frame()
-        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
-                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
-        host.enumerate()
-        self.run_control_probe(machine, host.configured)
+        self.enumerate_control_probe(machine, host, self.session_module.FRAME_LIMIT_MS)
         return session, machine, host
 
-    def assert_control_reply(self, machine, host, fields, expected):
+    def enumerate_control_probe(self, machine, host, limit):
+        self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
+                                     until_ms=limit), "condition met")
+        host.enumerate()
+        self.run_control_probe(machine, lambda: host.configured() and host.control_replies)
+        self.assertEqual([b""], host.control_replies)
         host.control_replies.clear()
-        host.request(*fields)
+
+    def assert_control_reply(self, machine, host, fields, expected, *, payload=None):
+        self.assertEqual([expected], self.control_reply(machine, host, fields, payload))
+
+    def control_reply(self, machine, host, fields, payload=None):
+        host.control_replies.clear()
+        host.request(*fields, payload=payload)
         self.run_control_probe(machine, lambda: bool(host.control_replies))
-        self.assertEqual([expected], host.control_replies)
+        return host.control_replies
 
     def run_control_probe(self, machine, complete):
         self.assertEqual(machine.run(until=complete, until_ms=machine.milliseconds() + 250),
@@ -181,7 +371,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_the_usb_session_and_the_update_check_run_from_the_usb_overlay(self):
         from unicorn.arm_const import UC_ARM_REG_R0
-        session = self.session(files=[(IDENTITY.update_file, self.image, None)], vbus=True)
+        session = self.session(files=[(self.update_file, self.image, None)], vbus=True)
         machine = session.machine
         renderers = []
         machine.hook_symbol("app_set_usb_renderer",
@@ -239,9 +429,6 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(values["battery.usb_power"], 1)
         self.assertEqual((values["power.vbus"], values["power.usb_powered"],
                           values["power.charge_pin"]), (1, 1, 1))
-        self.assertEqual([values["usb.grf_%s_start" % word] for word in GRF_WORDS], [0, 0, 0, 0, 0])
-        self.assertEqual([values["usb.grf_%s" % word] for word in GRF_WORDS], GRF_WORDS_POWERED)
-        self.assertEqual((values["usb.gotgctl"], values["usb.b_session"]), (0x00090000, 1))
         self.assertEqual((values["power.adc_raw"], values["power.adc_millivolts"]), (819, 3999))
         self.assertEqual(values["power.gauge_millivolts"], 3999)
         self.assertEqual(values["power.percent_shown"], values["battery.percent"])
@@ -281,15 +468,36 @@ class EchoImageTest(EchoImageHarness):
         print("\n[debug report] %d bytes of text, written in %.1f ms; %.1f ms from the session's "
               "start to serving the host" % (text_bytes, report_ms, delay_ms))
 
+    def test_a_damaged_report_module_only_costs_the_report(self):
+        for number in (22, 23):
+            with self.subTest(module=number):
+                session = self.session(vbus=True)
+                for slot in ("slot_1", "slot_2"):
+                    session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
+                machine = session.machine
+                machine.note("usb_session_storage_changed")
+                machine.answer_waits_for_key(4)
+                session.run_to_first_frame()
+                self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+                self.assertTrue(session.module_reads("slot_1", number))
+                self.assertTrue(session.module_reads("slot_2", number))
+                reports = session.fat().list("/" + IDENTITY.data_directory + "/debug")
+                self.assertEqual([], [name for name in reports if name.startswith("report")])
+                self.assert_healthy(session)
+
     def test_a_second_session_reports_the_first_and_reuses_the_report_file(self):
-        session = self.session(vbus=True)
+        from player_emulator.fat_volume import Fat32Volume
+        session = self.session(vbus=True, volume=Fat32Volume.for_board(self.board, fsinfo=True))
         machine = session.machine
         machine.note("usb_session_storage_changed")
         machine.answer_waits_for_key(4)
         session.run_to_first_frame()
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         first_sectors = session.file_sectors(self.report_path(session))
-        machine.run(until_ms=machine.milliseconds() + 1500)
+        steps = machine.trace("app_step")
+        self.assertEqual(machine.run(until=lambda: len(steps) >= 2,
+                                     until_ms=machine.milliseconds() + self.session_module.FRAME_LIMIT_MS),
+                         "condition met")
         machine.vbus = True
         self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
         report = self.read_report(session)
@@ -324,10 +532,14 @@ class EchoImageTest(EchoImageHarness):
         machine = session.machine
         warned = machine.trace("board_wait_for_key")
         closed = machine.trace("usb_session_storage_changed")
+        clocks = []
+        for name in ("usb_session_stop_listening", "board_wait_for_key"):
+            machine.hook_symbol(name, lambda: clocks.append(machine.core_hz))
         session.run_to_first_frame()
         self.assertEqual(machine.run(until=lambda: closed, until_ms=WARNING_MS + 30000),
                          "condition met")
         self.assertEqual(len(warned), 1)
+        self.assertEqual(clocks, [200_000_000, 96_000_000])
         self.assertGreaterEqual(closed[0] - warned[0], WARNING_MS - CLOCK_SLACK_MS)
         self.assertLess(closed[0] - warned[0], WARNING_MS + 1000)
         asleep = machine.symbols["panel_asleep"]
@@ -340,7 +552,7 @@ class EchoImageTest(EchoImageHarness):
         session = self.session()
         machine = session.machine
         listens = machine.trace("usb_session_listen")
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         machine.run(until_ms=machine.milliseconds() + 700)
@@ -377,13 +589,12 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.usb_connect_count, 1)
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         machine.host_arrives()
-        for _ in range(HOME_USB_MODE_ROW):
-            self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
-        self.press(machine, KEY_PREVIOUS)
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_step(machine, HOME_USB_MODE_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, -1)
+        self.dac_menu_choose(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("charger timeout, then menu connect", machine)
@@ -411,7 +622,8 @@ class EchoImageTest(EchoImageHarness):
     def test_the_profiler_row_fills_a_histogram_the_host_tool_symbolises(self):
         session = self.session()
         machine = session.machine
-        self.assertEqual(make_image.OVERLAY_BASE, machine.symbols["device_profile_overlay_base"])
+        self.assertEqual(make_image.EXTENSION2_MODULE_BASE,
+                         machine.symbols["device_profile_overlay_base"])
         self.assertEqual(make_image.EFFECTS_MODULE_BASE + make_image.EFFECTS_MODULE_CAPACITY,
                          machine.symbols["device_profile_overlay_base"] +
                          machine.symbols["device_profile_overlay_bytes"])
@@ -458,9 +670,9 @@ class EchoImageTest(EchoImageHarness):
     def test_player_eject_times_out_and_retries_until_both_drives_are_ejected(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.usb_storage_host import ScsiHost
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.usb_storage_host import ScsiHost
 
         session = self.session(vbus=True)
         machine = session.machine
@@ -482,9 +694,14 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(scsi.until_ready(0))
         self.assertTrue(scsi.until_ready(CARD_LUN))
 
+        initial = self.control_reply(machine, host, PREVIEW_GET)
+        self.assertEqual(1, len(initial))
+        brightness = initial[0][1]
+        self.assertIn(brightness, range(0x11, 0x1B))
+
         def status(kind, request=0):
-            self.assert_control_reply(machine, host, (0xA1, 1, 0x0300, 1, 4),
-                                      bytes((kind, 0, 0, request)))
+            self.assert_control_reply(machine, host, PREVIEW_GET,
+                                      bytes((kind, brightness, 0, request)))
 
         status(1)
         shown = set()
@@ -544,7 +761,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.run(until=lambda: disconnecting in shown, until_ms=released + 600),
                          "condition met", "Releasing Back should leave the eject attempt on screen")
         machine.run(until_ms=released + 3000)
-        self.assertIn(string_id("STR_USB_WAITING_HINT"), shown)
+        hint = "STR_HINT_RETURN" if self.board.has_wheel else "STR_USB_WAITING_HINT"
+        self.assertIn(string_id(hint), shown)
         self.assertNotIn(string_id("STR_USB_EJECT_FIRST"), shown)
         self.assertNotIn(connected, shown)
         self.assertEqual(removed, [])
@@ -568,6 +786,8 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=requested + LEAVE_HOLD_MS + 300)
         self.assertNotIn("usb_session_storage_changed", machine.reached)
         pressed = self.hold_back(machine, LEAVE_FORCE_HOLD_MS)
+        if self.board.has_wheel:
+            machine.at_ms(pressed + LEAVE_FORCE_HOLD_MS + 500, machine.press_neo_select)
         self.assertEqual(self.session_ended(machine), "condition met")
         self.assertEqual(removed, [])
         self.assertEqual(applied, [0])
@@ -630,7 +850,8 @@ class EchoImageTest(EchoImageHarness):
             if directory:
                 pixels = struct.pack("<%dH" % len(machine.panel.frame), *machine.panel.frame)
                 count = len(machine.panel.frame)
-                png = echo_debug.png_bytes(480, count // 480, echo_debug.rgb888(pixels, count))
+                png = echo_debug.png_bytes(machine.panel.width, machine.panel.height,
+                                           echo_debug.rgb888(pixels, count))
                 Path(directory, "copy-frame-%d.png" % (frame + 1)).write_bytes(png)
 
     def test_menu_shows_the_details_and_a_back_tap_only_reminds_to_hold(self):
@@ -648,7 +869,10 @@ class EchoImageTest(EchoImageHarness):
         machine.run(until_ms=machine.milliseconds() + NUDGE_MS)
         self.assertEqual(len(areas), 2)
         self.assertEqual(statuses, [])
-        machine.press_key(KEY_MENU, delay_ms=20, hold_ms=BACK_TAP_MS)
+        if self.board.has_wheel:
+            machine.rotate_wheel(2, delay_ms=20)
+        else:
+            machine.press_key(KEY_MENU, delay_ms=20, hold_ms=BACK_TAP_MS)
         machine.run(until_ms=machine.milliseconds() + BACK_TAP_MS + 200)
         self.assertEqual(len(statuses), 1)
         self.hold_back(machine, BACK_TAP_MS)
@@ -687,7 +911,10 @@ class EchoImageTest(EchoImageHarness):
                 machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
 
         machine.hook_symbol("app_show_usb_status", drawn)
+        sessions = machine.trace("usb_storage_session")
         session.run_to_first_frame()
+        self.assertEqual(machine.run(until=lambda: sessions,
+                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
         self.assertEqual(
             machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 4000),
             "condition met")
@@ -699,8 +926,8 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_card_not_ready_at_connect_appears_on_the_screen_and_to_the_host_once_it_answers(self):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         machine.card_present = True
@@ -741,8 +968,8 @@ class EchoImageTest(EchoImageHarness):
 
     def card_session(self, answering):
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         disk = SparseDisk(1024 * 1024)
@@ -803,10 +1030,9 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn(string_id("STR_USB_NO_CARD"), [text for _, text in notes])
         self.assert_healthy(session)
 
-    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.usb_storage_host import ScsiHost
+    def storage_session_with_a_card(self):
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
         session = self.session(vbus=True)
         machine = session.machine
         disk = SparseDisk(1024 * 1024)
@@ -818,8 +1044,6 @@ class EchoImageTest(EchoImageHarness):
         machine.usb.host = host
         machine.note("usb_activity_start")
         machine.note("usb_session_storage_changed")
-        keys = machine.trace("usb_leave_key")
-        removed = machine.trace("msc_remove_media")
         session.run_to_first_frame()
         self.assertEqual(machine.run(until=lambda: machine.usb_reset_ack,
                                      until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
@@ -831,6 +1055,13 @@ class EchoImageTest(EchoImageHarness):
         scsi = ScsiHost(machine, host)
         self.assertTrue(scsi.until_ready(0))
         self.assertTrue(scsi.until_ready(CARD_LUN))
+        return session, scsi
+
+    def test_a_session_with_a_card_lasts_until_the_card_is_ejected_too(self):
+        session, scsi = self.storage_session_with_a_card()
+        machine = session.machine
+        keys = machine.trace("usb_leave_key")
+        removed = machine.trace("msc_remove_media")
         self.assertEqual(scsi.eject(0)[0], 0)
         ejected = machine.milliseconds()
         while machine.milliseconds() - ejected < CARD_LEFT_MOUNTED_MS:
@@ -850,6 +1081,24 @@ class EchoImageTest(EchoImageHarness):
                                      until_ms=machine.milliseconds() + 2000), "condition met")
         self.assert_healthy(session)
 
+    def test_only_a_held_play_key_ejects_the_card_during_a_storage_session(self):
+        session, scsi = self.storage_session_with_a_card()
+        machine = session.machine
+        cleared = machine.trace("usb_card_clear_fast")
+        press = partial(machine.press_key, KEY_PLAY)
+        if machine.board.has_wheel:
+            press = machine.press_neo_select
+        press(delay_ms=20, hold_ms=LEAVE_HOLD_MS // 2)
+        machine.run(until_ms=machine.milliseconds() + 2 * LEAVE_HOLD_MS)
+        self.assertEqual(cleared, [])
+        self.assertEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+        press(delay_ms=20, hold_ms=LEAVE_HOLD_MS + 200)
+        machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 500)
+        self.assertNotEqual(cleared, [])
+        self.assertNotEqual(scsi.test_unit_ready(CARD_LUN)[0], 0)
+        self.assertEqual(scsi.test_unit_ready(0)[0], 0)
+        self.assert_healthy(session)
+
     def test_a_charger_that_drops_vbus_at_phy_power_up_backs_off_and_recovers(self):
         session = self.session()
         machine = session.machine
@@ -867,7 +1116,7 @@ class EchoImageTest(EchoImageHarness):
                 machine.at_ms(now + 250, lambda: setattr(machine, "vbus", True))
 
         machine.hook_symbol("usb_session_listen", on_listen)
-        session.run_to_home_screen()
+        self.assertEqual(session.run_to_home_screen(), "condition met")
         machine.run(until_ms=machine.milliseconds() + STARTUP_WORK_MS)
         machine.vbus = True
         machine.run(until_ms=machine.milliseconds() + 15000)
@@ -876,11 +1125,10 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreaterEqual(listens[2] - listens[1], 4 * CABLE_STEADY_MS)
         hiccup[0] = False
         machine.host_arrives()
-        for _ in range(HOME_USB_MODE_ROW):
-            self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
-        self.press(machine, KEY_PREVIOUS)
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_step(machine, HOME_USB_MODE_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, -1)
+        self.dac_menu_choose(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         machine.run(until_ms=machine.milliseconds() + 400)
         replug_ms = machine.milliseconds()
@@ -893,4 +1141,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

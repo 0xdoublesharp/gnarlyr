@@ -38,12 +38,18 @@ EFFECTS_MODULE_NUMBER = 12
 EFFECTS_MODULE_BASE = 0x03092000
 EFFECTS_MODULE_CAPACITY = 0x2000
 AUDIO_MODULE_NUMBER = 5
-AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18)
+AUDIO_MODULE_NUMBERS = (5, 6, 10, 13, 14, 18, 19, 20, 22, 23, 24)
 AUDIO_MODULE_BASE = 0x03048000
 AUDIO_MODULE_CAPACITY = 0x2000
 EXTENSION_MODULE_NUMBER = 8
 EXTENSION_MODULE_BASE = 0x0304A000
 EXTENSION_MODULE_CAPACITY = 0x2000
+EXTENSION2_MODULE_NUMBER = 27
+EXTENSION2_MODULE_BASE = 0x03076800
+EXTENSION2_MODULE_CAPACITY = 0x3800
+BLUETOOTH_MODULE_NUMBER = 21
+BLUETOOTH_MODULE_BASE = 0x03046800
+BLUETOOTH_MODULE_CAPACITY = 0x1800
 MODULE_MAGIC = b"DSM"
 MODULE_TABLE_OFFSET = OVERLAY_OFFSET + OVERLAY_CAPACITY
 MODULE_TABLE_MAGIC = b"DSMT"
@@ -121,6 +127,7 @@ STT_FUNC = 2
 SHN_UNDEF = 0
 SHN_ABS = 0xFFF1
 FIRMWARE_SECTIONS = (".code", ".data", ".bss")
+BUILD_PATH_SHOWN = 200
 
 
 class ImageError(Exception):
@@ -323,6 +330,10 @@ def module_window(number):
         return EFFECTS_MODULE_BASE, EFFECTS_MODULE_CAPACITY
     if number == EXTENSION_MODULE_NUMBER:
         return EXTENSION_MODULE_BASE, EXTENSION_MODULE_CAPACITY
+    if number == EXTENSION2_MODULE_NUMBER:
+        return EXTENSION2_MODULE_BASE, EXTENSION2_MODULE_CAPACITY
+    if number == BLUETOOTH_MODULE_NUMBER:
+        return BLUETOOTH_MODULE_BASE, BLUETOOTH_MODULE_CAPACITY
     return MODULE_BASE, MODULE_CAPACITY
 
 
@@ -503,6 +514,15 @@ def validate_image(image):
     return problems
 
 
+def check_build_folders(image, folders):
+    """A path of the build machine would make the same source build a different image elsewhere."""
+    for folder in folders:
+        start = image.find(folder.as_posix().encode() + b"/")
+        if start >= 0:
+            path = image[start:start + BUILD_PATH_SHOWN].split(b"\x00")[0].decode("utf-8", "replace")
+            raise ImageError(f"the image holds a path of the machine that built it: {path}")
+
+
 @dataclass(frozen=True)
 class Section:
     kind: int
@@ -573,11 +593,11 @@ def overlay_from_elf(elf, zeroed=False, base=OVERLAY_BASE, capacity=OVERLAY_CAPA
 
 
 def module_from_elf(elf, number=0):
-    stateless = number in (*AUDIO_MODULE_NUMBERS, EXTENSION_MODULE_NUMBER)
+    stateless = number in (*AUDIO_MODULE_NUMBERS, EXTENSION_MODULE_NUMBER, EXTENSION2_MODULE_NUMBER)
     bss = elf_sections(elf).get(".bss") if stateless else None
     if bss is not None and bss.size:
         raise ImageError("the extension module must keep all state in the main program"
-                         if number == EXTENSION_MODULE_NUMBER else
+                         if number in (EXTENSION_MODULE_NUMBER, EXTENSION2_MODULE_NUMBER) else
                          "the audio module must keep all state in its caller")
     base, capacity = module_window(number)
     return overlay_from_elf(elf, zeroed=True, base=base, capacity=capacity)
@@ -653,25 +673,32 @@ def chosen_build_tag(given, environment, directory):
     return given or environment.get(BUILD_TAG_VARIABLE) or default_build_tag(directory)
 
 
-def default_date():
+def utc_date(seconds):
+    date = datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc)
+    return date.year, date.month, date.day
+
+
+def default_date(directory):
+    committed = git_output(directory, "show", "-s", "--format=%ct", "HEAD")
+    if committed:
+        return utc_date(int(committed))
     today = datetime.date.today()
     return today.year, today.month, today.day
 
 
-def chosen_date(given, environment):
+def chosen_date(given, environment, directory):
     if given is not None:
         return given
     epoch = environment.get("SOURCE_DATE_EPOCH")
     if epoch is None:
-        return default_date()
+        return default_date(directory)
     try:
         seconds = int(epoch)
         if seconds < 0:
             raise ValueError
-        date = datetime.datetime.fromtimestamp(seconds, datetime.timezone.utc)
+        return utc_date(seconds)
     except (ValueError, OverflowError, OSError):
         raise ImageError("SOURCE_DATE_EPOCH must be a valid non-negative Unix timestamp") from None
-    return date.year, date.month, date.day
 
 
 def parse_date(text):
@@ -694,11 +721,12 @@ def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Pack a device build into a 5 MiB fw1 image")
     parser.add_argument("--version", type=parse_version, default=DEFAULT_VERSION,
                         help="major.minor.patch written to the header")
+    parser.add_argument("--image-id", default=IDENTITY.id, help="target image brand")
     parser.add_argument("--elf", type=Path, required=True,
                         help="device ELF with .code at 0x03050000 and .data at 0x03004000")
     parser.add_argument("--build-tag", help="defaults to ECHO_BUILD_TAG, else the short git commit, + when dirty")
     parser.add_argument("--date", type=parse_date,
-                        help="YYYY-MM-DD; defaults to SOURCE_DATE_EPOCH in UTC or today")
+                        help="YYYY-MM-DD; defaults to SOURCE_DATE_EPOCH, else the git commit's day, in UTC")
     parser.add_argument("--overlay", type=Path, help="rescan overlay ELF linked at 0x0307A000")
     parser.add_argument("--usb-overlay", type=Path,
                         help="USB and update overlay ELF linked at 0x0307A000")
@@ -722,9 +750,10 @@ def parse_arguments(argv):
 
 def main(argv=None):
     arguments = parse_arguments(argv)
-    build_tag = chosen_build_tag(arguments.build_tag, os.environ, Path(__file__).resolve().parents[1])
+    source = Path(__file__).resolve().parents[1]
+    build_tag = chosen_build_tag(arguments.build_tag, os.environ, source)
     try:
-        date = chosen_date(arguments.date, os.environ)
+        date = chosen_date(arguments.date, os.environ, source)
         main_elf = arguments.elf.read_bytes()
         firmware = firmware_from_elf(main_elf)
         overlay = usb_overlay = b""
@@ -750,10 +779,12 @@ def main(argv=None):
         if not language_packs:
             raise ImageError("an image needs at least one language pack (--language-pack)")
         modules = modules_from_elfs(main_elf, arguments.module)
-        image = build_image(firmware, IDENTITY.id, build_tag, date, overlay, core1_mp3,
+        image = build_image(firmware, arguments.image_id, build_tag, date, overlay, core1_mp3,
                             core1_flac, arguments.version, glyph_faces, core1_m4a, usb_overlay,
                             language_packs, modules, core1_vorbis, core1_opus, core1_dsd,
                             core1_ape, core1_wma)
+        folders = (Path(__file__).parents[1], arguments.output.parent)
+        check_build_folders(image, {path for folder in folders for path in (folder, folder.resolve())})
     except ImageError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

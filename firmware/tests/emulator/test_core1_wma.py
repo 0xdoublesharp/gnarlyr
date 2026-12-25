@@ -9,8 +9,8 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from echo_emulator.core1 import decode_stream, RESULT_READY, RESULT_END
-from echo_emulator.core1_bridge import CORE1_WMA, RING_BYTES
+from player_emulator.core1 import decode_stream, RESULT_READY, RESULT_END
+from player_emulator.core1_bridge import CORE1_WMA, RING_BYTES
 
 TRACKS = (("v1mono", 16000, 1, 12), ("v2stereo", 48000, 2, 2), ("v2seek", 44100, 2, 2),
           ("v2fragment", 44100, 2, 2), ("v1compressed", 16000, 1, 12), ("v2ms128", 44100, 2, 2),

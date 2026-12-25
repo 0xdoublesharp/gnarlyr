@@ -1,4 +1,4 @@
-foreach(library_test album_order block_cache library library_content library_browse library_view favorites covers sort_key track_fields playlist_reader cue_sheet music_fingerprint lyrics)
+foreach(library_test album_order block_cache library library_content library_browse library_view favorites covers sort_key track_fields playlist_reader cue_sheet music_fingerprint lyrics lyrics_embed book_text)
     echo_add_unit_test(NAME test_${library_test}
         SOURCES library/test_${library_test}.c
         LIBRARIES echo_library_fixtures
@@ -64,3 +64,14 @@ echo_add_unit_test(NAME test_cover_build
 )
 target_compile_definitions(test_cover_build PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 add_subdirectory(library)
+echo_add_unit_test(NAME test_cjk_encoding_pinyin
+    SOURCES library/test_cjk_encoding_pinyin.c
+    LIBRARIES echo_library_fixtures echo_library_scan
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/library
+)
+add_executable(cjk_codec_tool library/cjk_codec_tool.c)
+target_link_libraries(cjk_codec_tool PRIVATE echo_library_fixtures echo_library_scan echo_options)
+target_include_directories(cjk_codec_tool PRIVATE ${PROJECT_SOURCE_DIR}/src/library)
+add_test(NAME cjk_codec_parity
+    COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/tests/test_cjk_codec.py
+        --tool $<TARGET_FILE:cjk_codec_tool>)

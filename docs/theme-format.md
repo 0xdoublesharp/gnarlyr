@@ -55,7 +55,7 @@ The complete examples are in [`../examples/themes`](../examples/themes). A JSON 
 }
 ```
 
-The palette object must supply all 20 roles below as `#RRGGBB`; `{}` above is an abbreviation. Base is `graphite`, `neon`, `sunset`, `glass` or `classic`. Name, author, version and licence are required; homepage and gallery may be empty or omitted. Licence may be an SPDX identifier/expression or a short free-text licence identifier. Include fuller licence terms with the source distribution. URLs are informational metadata, must start with `https://`, and are never opened or fetched by the player. The gallery URL is optional and grants no access control.
+The palette object must supply all 20 roles below as `#RRGGBB`; `{}` above is an abbreviation. Base is `graphite`, `neon`, `sunset`, `glass`, `classic`, `instrument` or `sleeve`. Name, author, version and licence are required; homepage and gallery may be empty or omitted. Licence may be an SPDX identifier/expression or a short free-text licence identifier. Include fuller licence terms with the source distribution. URLs are informational metadata, must start with `https://`, and are never opened or fetched by the player. The gallery URL is optional and grants no access control.
 
 PNG paths must remain inside the source folder, including after resolving symlinks. The builder and Theme Studio fit backgrounds and cassette labels to the slot's native dimensions before RGB565 encoding. Source images up to 4,096 px per side and 8 Mi pixels are accepted. Artwork is center-cropped to the target aspect ratio and filtered with Lanczos for reduction or bilinear sampling for enlargement. A source already at the target size skips resampling. Icons and repeating tiles use the source pixels at their authored size. Only icons may be transparent. Composite other images onto a solid background first. A missing orientation, size or slot uses the base drawing, without scaling another orientation's background.
 
@@ -66,7 +66,9 @@ Each image chooses its encoding with `codec`, falling back to the manifest's `co
 
 Now Playing redraws its title, time and progress while music plays, so its background costs processor time for as long as the screen is on. The builder refuses a lossless `now_playing` image, names the slot and suggests `indexed`; `--check` refuses a pack that has one. It builds an indexed `now_playing` image with a warning in the JSON `warnings` list that the image raises processor load and shortens battery life while the screen is on. The player treats a lossless `now_playing` image in an installed pack as absent: Now Playing uses the theme's colours and the rest of the pack still applies.
 
-`dither` (per image or for the whole manifest) is `none`, `ordered` (the 4×4 ordered dither before RGB565 conversion) or `fs` (Floyd–Steinberg during quantisation, indexed only). RGB565 conversion truncates red and blue to five bits and green to six; alpha is rounded to four bits (0 transparent, 15 opaque).
+`dither` (per image or for the whole manifest) is `none` (the default), `ordered` or `fs` (Floyd–Steinberg during quantisation, indexed only). RGB565 conversion truncates red and blue to five bits and green to six; alpha is rounded to four bits (0 transparent, 15 opaque).
+
+`ordered` applies a 4×4 Bayer pattern before RGB565 conversion. A colour that already sits on an RGB565 level is unchanged; any other colour mixes its two nearest levels in proportion, so a slow gradient keeps its average colour instead of breaking into bands, and dark tones keep their hue. The pattern breaks up the repeat runs that make flat art small: Hi-Fi Receiver's 480 × 222 Home gradient grows from 5,459 to 97,217 bytes, and its rows decode at photograph cost. Use it for full-screen gradients and photographs. Avoid it for flat art, for images whose edges meet palette-coloured surfaces such as the centred startup frames, and for `now_playing`. If an indexed image needs more than 256 colours after dithering, the builder stores it without the dither and warns; use `lossless` to keep it.
 
 `style` lists optional scene and screen parameters (Style table, below). Each entry names a kind, a target and a value.
 
@@ -146,22 +148,52 @@ The directory starts at offset 512, with 24 bytes per asset:
 | 22 | 1 | Vertical offset; 0 for every slot in this version |
 | 23 | 1 | Frames; 1 for every slot in this version |
 
-The first payload starts right after the style table, the next one right after it, and the last one ends exactly before the signature, or at the end of the file when unsigned. Duplicate `(slot, orientation, text_size)` tuples, overlaps, gaps, trailing payload, integer-overflow attempts and truncated reads are rejected. An exact orientation takes priority over either; then an exact text size takes priority over all.
+The first payload starts right after the style table, the next one right after it, and the last one ends exactly before the signature, or at the end of the file when unsigned. Duplicate `(slot, orientation, text_size)` tuples, overlaps, gaps, trailing payload, integer-overflow attempts and truncated reads are rejected. In 1.1 each native panel can have its own full-screen image for a tuple. A tile still occupies that tuple for all panels. An exact orientation takes priority over either, then an exact text size takes priority over all.
 
 | Slot | Manifest name | Dimensions and variants | Transparency |
 | --- | --- | --- | --- |
-| 1 | `home` | 480×222 landscape or 222×480 portrait; text size all | No |
+| 1 | `home` | ECHO 480×222, ECHO MINI 320×170 or DAP Neo 320×240 in landscape, with the dimensions swapped in portrait. Text size all | No |
 | 2 | `now_playing` | Same full-screen dimensions and variants; indexed only | No |
 | 3 | `list` | Same full-screen dimensions, or a repeating tile of 1–64 pixels on each side with the tile flag; text size all; tiles may use either orientation | No |
 | 4 | `splash` | Same full-screen dimensions and variants; drawn after `board_power_hold`, in the app splash only | No |
 | 5 | `cassette_label` | 160×48; cassette label, with orientation variants; text size all | No |
+| 32–39 | `power_on_00` through `power_on_07` | 160×96, indexed, orientation and text size `any` | No |
+| 40–47 | `power_off_00` through `power_off_07` | Same as startup | No |
 | 256 + icon ID | `icon_<name>` | Native icon grid: large 20×20, small 14×14, narrow 9×14; all three text sizes use these fixed boxes; exact size variants may be supplied | Yes |
 
-Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icons.h`](../firmware/src/ui/include/ui/icons.h), beginning with Music at 1. Existing IDs must never be reordered or reused. Large icons run Music through Computer, then Info through Delete after the logo. Small icons run Play through Shuffle Small. Bolt, Bluetooth Small, Lock, Song Small and Plug are narrow. Shuffle, Display, Theme, Power, Sleep, Controls, Start, Rescan, Bluetooth, Key Plus, Key Minus, Key Play, Key Menu and Seek keep their IDs and boxes but have no built-in drawing, because no screen shows them; a pack may still carry art for them. `NONE` and `COUNT` are not assets. The builder accepts the corresponding lowercase names, such as `icon_music`, `icon_now_playing`, `icon_play` and `icon_bluetooth_small`.
+Packs keep their palette and compatible tiles, icons, and cassette labels across players. Full-screen artwork appears at its native panel dimensions. The renderer uses the base artwork for layers authored for another player.
+
+Gnarlyr 1.1 accepts all 16 power frames together or none. With startup animation enabled, the player centers the frames and uses the normal startup and shutdown timings. For a 1.0 classic edition, omit the frames and include only one panel per tuple.
+
+Source folders that ship both a 1.0 classic pack and a 1.1 multi-display animated pack (such as [`examples/themes/gnaramp`](../examples/themes/gnaramp)) keep the classic ECHO manifest in `theme.json` and place the optional 1.1 additions—native ECHO MINI (`320×170`) and DAP Neo (`320×240`) backgrounds plus the 16 `power_on_*`/`power_off_*` frames—in a sibling `motion.json`. Running `firmware/tools/theme_pack.py` on the folder builds the classic pack from `theme.json`, while the gallery pack builder in [`gnarlyr-website`](https://github.com/0xdoublesharp/gnarlyr-website) merges `motion.json` to emit the 1.1 edition alongside it. The 1.1 edition leaves out the `cassette_label` from `theme.json`, so the ECHO and ECHO MINI show the 1.1 tape in the theme's colors. List a `cassette_label` in `motion.json` to keep the label instead.
+
+Icon IDs are the explicit ordinal values of [`../firmware/src/ui/include/ui/icons.h`](../firmware/src/ui/include/ui/icons.h), beginning with Music at 1. Existing IDs must never be reordered or reused. Large icons run Music through Computer, then Info through Turn CCW after the logo. Small icons run Play through Shuffle Small. Bolt, Bluetooth Small, Lock, Song Small and Plug are narrow. Display, Theme, Sleep, Rescan, Bluetooth, Key Plus, Key Minus and Key Play keep their IDs and boxes but have no built-in drawing, because no screen shows them; a pack may still carry art for them. `NONE` and `COUNT` are not assets. Book (slot 317), Turn CW (318) and Turn CCW (319) need Gnarlyr 1.1; 1.0 rejects a pack that contains them. The Turn icons appear only on the DAP Neo. The builder accepts the corresponding lowercase names, such as `icon_music`, `icon_now_playing`, `icon_play` and `icon_bluetooth_small`.
 
 Home item icons and status icons use these replacements when their destination box fits the native image. A larger box places the image at its top left; a smaller box retains the vector icon. A transparent icon is drawn over what is already there. Other screen icons keep their built-in drawing. Status battery outline/fill and the bolt's charging halo remain palette-driven.
 
-Landscape Cassette fills the screen above the playback controls. The label appears at its native size above the reels, beside the track text. In portrait it is centred on the cassette, with track text below the shell. Transparent parts of the artwork show the theme's `backdrop_top` colour. When the image is absent or unreadable, the player draws a ruled label with an accent stripe.
+On 1.1, a pack without a `cassette_label` or full-screen cassette shows a tape on the ECHO and ECHO MINI: the paper label uses `background` and `text`, and the stripes, hub dots and progress use `accent`.
+
+With a `cassette_label`, landscape Cassette fills the screen above the playback controls. The label appears at its native size above the reels, beside the track text. In portrait it is centred on the cassette, with track text below the shell. Transparent parts of the artwork show the theme's `backdrop_top` colour. On 1.0, a pack without the image shows a ruled label with an accent stripe.
+
+### Experimental full-screen cassette artwork
+
+Gnarlyr supports a landscape-only cassette shell and two interchangeable reel sequences.
+A source manifest opts in with the style entry
+`{"kind":"now_playing","target":"fullscreen_cassette","value":1}`.
+Supply these opaque indexed assets with the landscape orientation and any text size.
+
+| Slots | Name | Native size | Position |
+|---|---|---|---|
+| 6 | `cassette_shell` | 480×222 | Full screen |
+| 7–18 | `cassette_reel_0_00` through `cassette_reel_0_11` | 124×124 | x76, y28 |
+| 19–30 | `cassette_reel_1_00` through `cassette_reel_1_11` | 124×124 | x282, y28 |
+
+Include all 25 assets and keep the complete pack within 2 MiB. Leave the top 28 rows legible for the
+track caption and the area below both reels for playback controls. The left reel advances every
+160 ms of playback and the right every 240 ms. Portrait and displays with other panel dimensions
+use the built-in cassette renderer with the active theme palette.
+Build this pack with `firmware/tools/theme_pack.py`.
+
 
 Background coordinates are screen coordinates, including during clipped redraws and slides. Home paints the list portion with its Home background; the cover-art side panel retains its cover, caption and base drawing. Now Playing paints its content behind album art, labels and progress. Lists paint their content behind selection and text. The title/status band keeps its solid palette background. Splash art appears beneath the normal splash text. Keep imagery under text quiet: the tool warns about palette contrast, but does not assess arbitrary artwork.
 
@@ -196,7 +228,7 @@ The style table follows the directory. Each 4-byte entry is `u8 kind, u8 target,
 | --- | --- | --- |
 | 1 | `scene` | 0 `horizon` 40–75% of stage height from the top, 1 `sun_radius` 15–35% of stage width, 2 `slats` 0–8, 3 `floor_lines` 3–10, 4 `rays` 0–16, 5 `pulse` 0 off or 1 on |
 | 3 | `wait_frame_ms` | 0 `time` 40–500 ms between visualizer updates |
-| 4 | `now_playing` | Reserved. 0 `align` 0 left or 1 centre, 1 `progress_height` 4, 6 or 8 pixels |
+| 4 | `now_playing` | 0 `align` (reserved; 0 left or 1 centre), 1 `progress_height` (reserved; 4, 6 or 8 pixels), 2 `fullscreen_cassette` (1 to enable full-screen cassette artwork) |
 
 The VU meters and Spectrum apply each scene setting independently. The sun radius is capped to fit above the horizon. Omitted settings use the built-in geometry and 100 ms update cadence. A `slats` value of zero gives a solid sun, and `rays` set to zero removes the perspective rays. Setting `pulse` to zero keeps the floor lines at a steady brightness while the meters continue to move.
 
@@ -209,7 +241,7 @@ The player checks a pack at two depths:
 - **Structure**, when the catalogue is scanned: the header, every descriptor bound, the style table and the payload layout. A file that fails is listed as Damaged.
 - **Complete**, when a pack is highlighted (preview), selected, and at start-up for the selected pack only: also the CRC, the signature envelope, every payload header and alpha nibble, the row table and every row's packets, decoded without output. The CRC pass and the row pass each read the file in pieces of at most 1,024 bytes and service audio between them.
 
-A failed candidate never partially replaces an active pack. A file that fails its complete check is remembered as Damaged while the views module stays loaded (until the next start or USB session), listed as Damaged, and the next intact version with the same UUID is tried; at start-up up to four versions are tried, highest first. If none is intact the player starts with Neon Noir, the built-in default. Low palette contrast is a warning, not a rejection: text/background, secondary text/background, selection text/selection and header text/header are tested against 4.5:1 using the same integer quadratic luminance approximation in tool and firmware. This is a readability warning rather than a WCAG conformance claim.
+A failed candidate never partially replaces an active pack. A file that fails its complete check is remembered as Damaged while the views module stays loaded (until the next start or USB session), listed as Damaged, and the next intact version with the same UUID is tried; at start-up up to four versions are tried, highest first. If none is intact the player starts with Neon Noir, the built-in default. Low palette contrast is a warning, not a rejection: text/background, secondary text/background, selection text/selection and header text/header are tested against 4.5:1 using the same integer quadratic luminance approximation in tool and firmware. The tool also checks three more pairs the player draws against 4.5:1 with the WCAG 2 formula, and the player does not repeat these checks: the dimmed header text of footer hints, which the firmware blends from header text over the header background; secondary text on the selection fill, which lists use for details on the selected row (the fill is one tenth of the way from selection background to selection top); and accent and accent_alt on the background, which the Discman screen uses for its timer and track labels. This is a readability warning rather than a WCAG conformance claim. Listening and Recap measure contrast as they draw: when an accent, or a card tinted from the background and divider, is too faint for its fill, they use the paired text colour or the plain background instead.
 
 The loader, parser, catalogue, selection writer and Theme screen live in the views module (module 1), which keeps the catalogue's work buffer in its own BSS; the catalogue rebuilds after the module is evicted. Drawing lives in the extension module (module 8), which stays loaded beside every UI module, so art also draws when no UI module is loaded. Only palette application and the drawing hook stay resident. Active metadata and the asset keys (slot, orientation, text size) are copied into resident caller-owned state; no pointers into evictable BSS survive.
 
@@ -255,23 +287,10 @@ A Studio share link uses `#p=<token>`. The Companion handoff URI uses `gnarlyr:/
 
 1. Start with `base × 4 + (horizon ? 1 : 0) + (header_rule ? 2 : 0)`.
 2. Visit the nine style targets in ascending `(kind, target)` order. Multiply the integer by one plus the number of legal values for that target. Then add zero if there is no override, or the one-based index of its value in ascending order.
-3. To decode, reverse step 2 with division and remainder. The remaining integer must be in 0–19.
+3. To decode, reverse step 2 with division and remainder. The remaining integer must be in 0–27.
 
 Links carry colors and styling. Artwork, icons and metadata such as author and licence travel with the pack. An optional `ref` URL parameter credits the creator for the current site visit.
 
 ## Studio browser tests
 
-With the Companion development dependencies available in an adjacent checkout,
-install Chromium with `pnpm exec playwright install chromium` from that
-checkout. Run the browser suite from this repository with:
-
-```sh
-THEME_STUDIO_PYTHON=/path/to/python node tools/test_studio_e2e.mjs
-```
-
-Use Python with Pillow installed. Set `STUDIO_COMPANION_DIR` if Companion is
-checked out elsewhere. The suite serves the site and the firmware bitmap
-fonts over loopback, runs Chromium headlessly, and removes its disposable
-downloads when it exits. On macOS it uses `/Volumes/Scratch/SnowskyEcho/tmp`.
-It checks the live canvas and audio controls, share links, all three export
-formats, and the draft Gallery issue without contacting GitHub.
+Theme Studio, its gallery catalog, and its browser end-to-end test suite live in the separate [`gnarlyr-website`](https://github.com/0xdoublesharp/gnarlyr-website) repository. Run and maintain Studio codec and browser checks from that checkout.

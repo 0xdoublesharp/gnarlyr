@@ -13,8 +13,25 @@ enum {
     BASE_FACES = 7,
     CHINESE_FACES = 7,
     JAPANESE_FACES = 14,
-    EXTRA_FACES = FONT_PACK_IMAGE_FACES
+    SYMBOL_FACE = 21,
+    EXTRA_FACES = FONT_PACK_IMAGE_FACES,
+    CJK_FIRST = 0x2E80,
+    ALPHABET = 26,
+    MATH_LETTERS = 13 * 2 * ALPHABET,
+    MATH_DIGITS_FIRST = 0x3CE,
+    MATH_DIGITS = 5 * 10
 };
+
+uint32_t font_glyph_codepoint(uint32_t codepoint)
+{
+    uint32_t emoji = codepoint - FONT_EMOJI_FIRST;
+    if (emoji < FONT_EMOJI_COUNT) {
+        return codepoint == FONT_SPEAKER_CODEPOINT ? FONT_SPEAKER_ALIAS : emoji + FONT_EMOJI_ALIAS;
+    }
+    return codepoint / FONT_MATH_COUNT == FONT_MATH_FIRST / FONT_MATH_COUNT
+               ? codepoint - FONT_MATH_FIRST + FONT_MATH_ALIAS
+               : codepoint;
+}
 
 static const Glyph *search(const Font *font, uint32_t codepoint)
 {
@@ -48,20 +65,52 @@ static const Glyph *language_face_glyph(uint32_t face, uint32_t codepoint)
     return glyph;
 }
 
+static bool only_in_fallback_faces(uint32_t face, uint32_t codepoint)
+{
+    return face < BASE_FACES && codepoint >= CJK_FIRST && codepoint < FONT_SPEAKER_ALIAS;
+}
+
+/* No built-in face has letters from Armenian to Greek Extended, of Korean, or of Arabic as it is
+   joined, so without the Music fonts each one would read the built-in faces in vain. */
+static bool only_in_music_fonts(uint32_t codepoint)
+{
+    return codepoint - 0x0530u < 0x1AD0u ||
+           (codepoint - 0xA000u < 0x5EFFu && codepoint >> 12 != 0xEu && codepoint >> 4 != 0xFE0u);
+}
+
 static const Glyph *pack_glyph(uint32_t face, uint32_t codepoint)
 {
-    const Glyph *glyph = font_pack_find(face, codepoint);
+    const Glyph *glyph =
+        only_in_fallback_faces(face, codepoint) ? NULL : font_pack_find(face, codepoint);
     if (glyph == NULL && face < BASE_FACES) {
         glyph = font_pack_find(face + EXTRA_FACES, codepoint);
+        if (glyph == NULL && only_in_music_fonts(codepoint)) {
+            return NULL;
+        }
         if (glyph == NULL) {
             glyph = language_face_glyph(face, codepoint);
+        }
+        if (glyph == NULL) {
+            glyph = font_pack_find(SYMBOL_FACE, codepoint);
         }
     }
     return glyph;
 }
 
+static uint32_t plain_letter(uint32_t code)
+{
+    uint32_t index = code - FONT_MATH_ALIAS;
+    if (index < MATH_LETTERS) {
+        index %= 2 * ALPHABET;
+        return index < ALPHABET ? 'A' + index : 'a' + index - ALPHABET;
+    }
+    index -= MATH_DIGITS_FIRST;
+    return index < MATH_DIGITS ? '0' + index % 10 : FONT_FALLBACK_CODEPOINT;
+}
+
 const Glyph *font_find_glyph(const Font *font, uint32_t codepoint)
 {
+    codepoint = font_glyph_codepoint(codepoint);
     if (font->glyph_count != 0) {
         uint32_t index = codepoint - font->glyphs[0].codepoint;
         if (index < font->glyph_count && font->glyphs[index].codepoint == codepoint) {
@@ -72,7 +121,10 @@ const Glyph *font_find_glyph(const Font *font, uint32_t codepoint)
     if (glyph == NULL && font->pack_face != 0) {
         glyph = pack_glyph(font->pack_face - 1u, codepoint);
     }
-    return glyph != NULL ? glyph : search(font, FONT_FALLBACK_CODEPOINT);
+    if (glyph != NULL || codepoint == FONT_FALLBACK_CODEPOINT) {
+        return glyph;
+    }
+    return font_find_glyph(font, plain_letter(codepoint));
 }
 
 const uint8_t *font_glyph_bitmap(const Font *font, const Glyph *glyph)

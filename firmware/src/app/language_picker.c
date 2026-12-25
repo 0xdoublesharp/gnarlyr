@@ -4,6 +4,8 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "extra_font.h"
+#include "gfx/font_pack.h"
 #include "notice_band.h"
 #include "ui/header.h"
 #include "ui/list_navigation.h"
@@ -121,6 +123,15 @@ const char *language_picker_notice(const LanguagePicker *picker, char *text, uin
                          exonym != NULL ? exonym : picker->config.languages->codes[index]);
         return text;
     }
+    const LanguageList *list = picker->config.languages;
+    index = picker->list.selected;
+    if (index >= 0 && index < list->count && !list->from_file[index] &&
+        (same_text(list->codes[index], "zh") || same_text(list->codes[index], "ja")) &&
+        !font_pack_extra_attached()) {
+        StringBuilder notice = string_builder_make(text, capacity);
+        i18n_format_text(&notice, STR_CJK_NEEDS_FONT, MUSIC_FONT_URL);
+        return text;
+    }
     if (picker->config.languages->count <= 1) {
         return i18n_text(STR_LANGUAGE_ADD_PACKS);
     }
@@ -175,10 +186,9 @@ static void enter(void *context, uint32_t now_ms)
     for (int index = 0; index < picker->config.languages->count; index++) {
         build_label(picker, index);
     }
-    list_view_measure(&picker->list, theme_content_area(picker->config.theme).width);
-    fit(picker);
     int current = language_list_find(picker->config.languages, i18n_code());
     list_view_select(&picker->list, current < 0 ? 0 : current, now_ms);
+    fit(picker);
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -211,8 +221,7 @@ Screen *language_picker_init(LanguagePicker *picker, LanguagePickerConfig config
                                 .count = language_count,
                                 .label = language_label,
                                 .detail = language_detail,
-                                .role = language_role,
-                                .wraps = true};
+                                .role = language_role};
     list_view_init(&picker->list, &picker->model, config.theme, 0);
     picker->screen = (Screen){
         .title = i18n_text(STR_LANGUAGE),

@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     PROJECT,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     struct,
 )
@@ -18,6 +18,8 @@ OUTPUT_STARTS = 6
 PLAYED_FRAMES = 176000
 OPENING_FRAMES = 2048
 MP3_PEAK = 3000
+LEAD_DIVISOR = 64
+LONGEST_RATE_GAP_MS = 235
 
 
 def wav_pcm(rate, channels):
@@ -50,7 +52,7 @@ def aiff_file(rate):
 
 class PlayedOutput:
     def __init__(self):
-        from echo_emulator.audio import RING_BYTES
+        from player_emulator.audio import RING_BYTES
         self.slots = RING_BYTES // 8
         self.audio = None
         self.last = 0
@@ -67,7 +69,7 @@ class PlayedOutput:
         self.openings.append([])
 
     def attach(self, rig):
-        from echo_emulator.audio import PRODUCED_OFFSET
+        from player_emulator.audio import PRODUCED_OFFSET
         from unicorn import UC_HOOK_MEM_WRITE
         self.audio = rig.audio
         machine, ring, engine = rig.machine, rig.audio.ring, rig.audio.engine
@@ -104,17 +106,19 @@ class PlayedOutput:
         self.last = now
 
 
-class EchoImageTest(EchoImageHarness):
-    def assert_opening(self, played, expected):
+class PlayerImageTest(PlayerImageHarness):
+    def assert_opening(self, played, expected, rate=0):
         self.assertEqual(OPENING_FRAMES, len(played))
         got = [(left >> 8, right >> 8) for left, right in played]
-        self.assertEqual(list(expected[:OPENING_FRAMES]), got)
+        lead = rate // LEAD_DIVISOR
+        self.assertEqual([(0, 0)] * lead, got[:lead])
+        self.assertEqual(list(expected[:OPENING_FRAMES - lead]), got[lead:])
 
     def test_each_format_starts_with_its_own_first_samples_and_ends_in_silence(self):
-        from echo_emulator.core1_bridge import (CORE1_M4A, CORE1_MP3, CORE1_VORBIS,
+        from player_emulator.core1_bridge import (CORE1_M4A, CORE1_MP3, CORE1_VORBIS,
                                                 Core1Bridge)
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         fixtures = PROJECT / "tests/fixtures"
         volume = Fat32Volume()
         volume.add_file("01 AIFF 44k.aiff", aiff_file(44100))
@@ -152,16 +156,48 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(output.played, PLAYED_FRAMES)
         aiff = [(value << 8, -value << 8) for value in PATTERN] * (OPENING_FRAMES // len(PATTERN))
         self.assert_opening(output.openings[0], aiff)
-        self.assert_opening(output.openings[3], aiff)
+        self.assert_opening(output.openings[3], aiff, 44100)
         speech = [value << 8 for value in wav_pcm(8000, 1)]
         self.assert_opening(output.openings[1],
-                            self.converted_reference((speech, speech), 4, OPENING_FRAMES))
+                            self.converted_reference((speech, speech), 4, OPENING_FRAMES), 32000)
         mp3 = output.openings[2]
         self.assertEqual(OPENING_FRAMES, len(mp3))
         self.assertLessEqual(max(abs(value) >> 16 for pair in mp3 for value in pair), MP3_PEAK)
         self.assertGreater(max(abs(value) >> 16 for pair in mp3 for value in pair), MP3_PEAK // 2)
         self.assert_healthy(rig.session)
 
+    def test_a_rate_change_is_silent_only_while_the_dac_switches(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        volume = Fat32Volume()
+        volume.add_file("01 WAV 44k.wav", wav_file(44100, 2))
+        volume.add_file("02 WAV 48k.wav", wav_file(48000, 2))
+        output = PlayedOutput()
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        output.attach(rig)
+        starts = []
+        rig.audio.real_dmac.observer = (
+            lambda stamp, event: starts.append(stamp) if event == "start" else None)
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(1500)
+        self.assertEqual(2, len(starts))
+        first_end = starts[0] + LOUD_TENTHS * 100000
+        second_start = starts[1] + 1000000 // LEAD_DIVISOR
+        gap_ms = (second_start - first_end) / 1000
+        print("\n[rate change] %.1f ms between the last and the first sample" % gap_ms)
+        self.assertLess(gap_ms, LONGEST_RATE_GAP_MS)
+        opening = [(value << 8, -value << 8) for value in PATTERN] * (OPENING_FRAMES // len(PATTERN))
+        self.assert_opening(output.openings[1], opening, 48000)
+        levels = [(stamp, value) for stamp, address, register, value in rig.audio.dac_bus.writes
+                  if register == 0x090002]
+        before = [value for stamp, value in levels if stamp < second_start]
+        self.assertLess(before[-1], 255)
+        self.assertEqual([], [stamp for stamp, value in levels
+                              if second_start <= stamp < second_start + 100000])
+        self.assert_healthy(rig.session)
+
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

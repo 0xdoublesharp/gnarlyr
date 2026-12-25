@@ -3,14 +3,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     HEIGHT,
     HOME_LISTENING_WITH_TRACK_ROW,
-    HOME_MIXTAPES_BEFORE_SETTINGS_WITH_TRACK,
     IDENTITY,
     KEY_BACK,
     KEY_MENU,
@@ -34,14 +33,16 @@ from echo_image_harness import (
 )
 
 START_MODULE = 15
+HOME_AFTER_FIRST_FRAME_MS = 2300
+HOME_MIXTAPES_BEFORE_SETTINGS_WITH_TRACK = 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def assert_fast_module_reuse(self, machine, number):
         from unicorn import Uc, UC_ARCH_ARM, UC_MODE_MCLASS, UC_MODE_THUMB
         from unicorn.arm_const import (UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_R0,
                                        UC_ARM_REG_SP, UC_ARM_REG_XPSR, UC_CPU_ARM_CORTEX_M3)
-        from echo_emulator.machine import CRYSTAL_HZ, PAGE, RAM_BASE, RAM_SIZE, STUB_RETURN, TRAMPOLINE
+        from player_emulator.machine import CRYSTAL_HZ, PAGE, RAM_BASE, RAM_SIZE, STUB_RETURN, TRAMPOLINE
         core = Uc(UC_ARCH_ARM, UC_MODE_THUMB | UC_MODE_MCLASS)
         core.ctl_set_cpu_model(UC_CPU_ARM_CORTEX_M3)
         core.mem_map(RAM_BASE, RAM_SIZE)
@@ -67,7 +68,7 @@ class EchoImageTest(EchoImageHarness):
         return rig
 
     def test_settings_load_from_slot_1_when_first_opened_and_are_reused_from_the_slot(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         session, machine = self.started_session()
         watch = ModuleWatch(session)
         number, settings = self.module(machine, "settings")
@@ -97,12 +98,13 @@ class EchoImageTest(EchoImageHarness):
         print("\n[module load after a rescan] " + watch.describe(loads[0]))
         restarted = session.reboot()
         again = ModuleWatch(restarted)
-        restarted.run_to_home_screen()
-        restarted.machine.run(until_ms=restarted.machine.milliseconds() + 1500)
+        self.assertEqual(restarted.run_to_first_frame(), "condition met")
+        restarted.machine.run(until_ms=restarted.machine.milliseconds() + HOME_AFTER_FIRST_FRAME_MS)
         self.open_settings(restarted.machine)
         cold = again.loads()
+        tape, _ = self.module(restarted.machine, "tape")
         self.assertEqual([(call["module"], call["loaded"]) for call in cold],
-                         [(START_MODULE, True), (11, True), (START_MODULE, True), (11, True),
+                         [(START_MODULE, True), (tape, True), (START_MODULE, True), (tape, True),
                           (number, True)])
         self.assertLess(max(call["us"] for call in cold), MODULE_LOAD_LIMIT_MS * 1000)
         self.assert_healthy(restarted)
@@ -111,7 +113,7 @@ class EchoImageTest(EchoImageHarness):
               % (resident_ms, module_ms))
 
     def test_a_damaged_module_in_slot_1_is_replaced_by_the_copy_in_slot_2(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         session, machine = self.started_session()
         number, settings = self.module(machine, "settings")
         session.change_module("slot_1", number, 600, lambda byte: byte ^ 0xFF)
@@ -131,7 +133,7 @@ class EchoImageTest(EchoImageHarness):
         print("\n[module load from slot 2] " + watch.describe(watch.loads()[0]))
 
     def test_without_an_intact_copy_a_module_screen_stays_shut_and_none_of_it_runs(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         session, machine = self.started_session()
         number, _ = self.module(machine, "settings")
         for slot in ("slot_1", "slot_2"):
@@ -147,7 +149,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_module_built_for_other_code_is_refused_in_slot_1_and_in_both_slots(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         code_crc_at = 12
         session, machine = self.started_session()
         number, settings = self.module(machine, "settings")
@@ -173,7 +175,7 @@ class EchoImageTest(EchoImageHarness):
                              [(other.module_span(slot, number)[0], 1)])
 
     def test_a_usb_session_takes_the_slot_and_the_screen_under_it_gets_its_module_back(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         session, machine = self.started_session()
         watch = ModuleWatch(session)
         number, settings = self.module(machine, "settings")
@@ -201,7 +203,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_usb_session_restores_about_from_format_then_back_restores_settings(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         session, machine = self.started_session()
         watch = ModuleWatch(session)
         settings_number, settings = self.module(machine, "settings")
@@ -231,11 +233,11 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_now_playing_and_quick_settings_cross_the_module_seam_without_stalling(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.cold_playing_rig()
         machine = rig.machine
         watch = ModuleWatch(rig.session)
-        number, playing = self.module(machine, "playing")
+        number, playing = self.module(machine, "tape")
         equalizer_number, _ = self.module(machine, "equalizer")
         rig.open_songs()
         started = rig.play_song(1)
@@ -254,7 +256,7 @@ class EchoImageTest(EchoImageHarness):
         print("[first list load] " + watch.describe(watch.loads()[0]))
 
     def test_modules_change_places_and_a_setting_is_saved_while_a_track_keeps_playing(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.playback_rig()
         self.wait_for_initial_music_scan(rig)
         machine, session = rig.machine, rig.session
@@ -305,9 +307,9 @@ class EchoImageTest(EchoImageHarness):
         print("\n[main loop] longest gap %d ms" % rig.longest_gap(opened))
 
     def test_a_script_drives_module_screens_takes_their_pictures_and_changes_a_setting(self):
-        from echo_emulator.modules import ModuleWatch
-        from echo_emulator.playback import ALBUM_COUNT
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.modules import ModuleWatch
+        from player_emulator.playback import ALBUM_COUNT
+        from player_emulator.real_volume import real_volume
         open_cover_flow = ",".join(["down"] * MUSIC_COVER_FLOW_ROW + ["play"])
         script = "\n".join(["build " + self.build_tag(), "play", open_cover_flow, "wait 600",
                             "screenshot coverflow", "set Repeat=All", "down", "wait 300",
@@ -318,8 +320,8 @@ class EchoImageTest(EchoImageHarness):
         session, machine = self.ejecting_session(volume)
         watch = ModuleWatch(session)
         settings_number, settings = self.module(machine, "settings")
-        playing_number, _ = self.module(machine, "playing")
-        equalizer_number, _ = self.module(machine, "equalizer")
+        tape, _ = self.module(machine, "tape")
+        covers, _ = self.module(machine, "playing")
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
         self.assertEqual(self.run_until_reconnect_request(machine), "condition met")
         self.assertTrue(settings.loaded(machine))
@@ -332,12 +334,10 @@ class EchoImageTest(EchoImageHarness):
                                               {"slot": 1, "name": "settings"}])
         loads = watch.loads()
         self.assertEqual([(call["module"], call["loaded"]) for call in loads],
-                         [(START_MODULE, True), (equalizer_number, True), (START_MODULE, True),
-                          (playing_number, True), (START_MODULE, True), (playing_number, True),
-                          (START_MODULE, True), (playing_number, True), (START_MODULE, True),
-                          (equalizer_number, True), (START_MODULE, True), (equalizer_number, True),
-                          (playing_number, True), (settings_number, True),
-                          (playing_number, True), (settings_number, True)])
+                         [(START_MODULE, True), (START_MODULE, True), (tape, True),
+                          (START_MODULE, True), (tape, True), (START_MODULE, True),
+                          (tape, True), (START_MODULE, True), (tape, True), (covers, True),
+                          (settings_number, True), (covers, True), (settings_number, True)])
         self.assertLess(max(call["us"] for call in loads), MODULE_LOAD_LIMIT_MS * 1000)
         screens = [event["detail"] for event in report["events"] if event["kind"] == "screen"]
         self.assertIn("3 " + english("STR_COVER_FLOW")[:7], screens)
@@ -353,11 +353,12 @@ class EchoImageTest(EchoImageHarness):
         print("\n[script on module screens] measure: %s" % ran["measures"][0])
 
     def test_cover_flow_runs_from_its_module_while_a_track_keeps_playing(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         rig = self.cold_playing_rig()
         machine, session = rig.machine, rig.session
         watch = ModuleWatch(session)
         number, playing = self.module(machine, "playing")
+        tape, _ = self.module(machine, "tape")
         pack = make_image.language_packs_in(self.image)[0]
         rig.open_songs()
         mark = rig.play_song(1)
@@ -365,18 +366,19 @@ class EchoImageTest(EchoImageHarness):
         audible = rig.first_audio_after(mark)
         self.assertIsNotNone(audible)
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()],
-                         [(number, True)])
-        resident_writes = watch.other_writes
+                         [(tape, True)])
         rig.run_for(1500)
         rig.press("back")
+        resident_writes = watch.other_writes
         rig.press("back")
         rig.press_many("previous", MUSIC_ROWS_BETWEEN_SONGS_AND_COVER_FLOW)
         self.assertEqual(watch.other_writes, resident_writes)
         opened = rig.press("play")
         rig.run_for(800)
         first = watch.loads()
-        self.assertEqual([(call["module"], call["loaded"]) for call in first], [(number, True)])
-        self.assertLess(first[0]["us"], MODULE_LOAD_LIMIT_MS * 1000)
+        self.assertEqual([(call["module"], call["loaded"]) for call in first],
+                         [(tape, True), (number, True)])
+        self.assertLess(first[1]["us"], MODULE_LOAD_LIMIT_MS * 1000)
         self.assertTrue(session.module_reads("slot_1", number))
         self.assertEqual(session.module_reads("slot_2", number), [])
         self.assertTrue(playing.loaded(machine))
@@ -397,7 +399,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertLess(rig.longest_gap(opened), STEP_GAP_WITH_A_MODULE_MS)
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
-        print("\n[module load, track playing] " + watch.describe(first[0]))
+        print("\n[module load, track playing] " + watch.describe(first[1]))
         print("[module reuse] %d calls" % reuses)
 
     def test_about_uses_the_second_format_copy_when_the_first_is_damaged(self):
@@ -441,7 +443,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_reserve_during_playback_restores_the_loaded_audio_dsp_module(self):
-        from echo_emulator.fat_reader import FatReader
+        from player_emulator.fat_reader import FatReader
         rig = self.playback_rig()
         self.wait_for_initial_music_scan(rig)
         machine, session = rig.machine, rig.session
@@ -475,4 +477,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

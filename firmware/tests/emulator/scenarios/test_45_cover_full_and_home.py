@@ -5,14 +5,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main, settings_file
+from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, IDENTITY, main, settings_file
 
 import cover_export
 import echo_sync
 import library_index
-from echo_emulator.fat_volume import FIXED_DATE, FIXED_TIME, Fat32Volume
-from echo_emulator.playback import Rig
-from echo_emulator.power import DecoderLoad
+from player_emulator.fat_volume import FIXED_DATE, FIXED_TIME, Fat32Volume
+from player_emulator.playback import Rig
+from player_emulator.power import DecoderLoad
 from test_44_high_rate_feed import EASY_THEN_BUSY, encode, flac, price_core_0
 
 ARTIST = "SkiiTour"
@@ -29,6 +29,9 @@ CHECK_A = 0xF800
 CHECK_B = 0x07E0
 LEGACY_COLOR = 0x07E0
 HOME_ART_LEFT = 340
+BUTTON_HINT_MS = 3200
+# In portrait the title scrolls past once before the screen settles.
+TITLE_PASS_MS = 6200
 HOME_CAPTION_TOP = 152
 HOME_CAPTION_BOTTOM = 218
 
@@ -160,7 +163,7 @@ def caption_bands(frame):
     return bands
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def tag(self):
         return self.image[0x30:0x38].rstrip(b"\0").decode("ascii", "replace")
 
@@ -195,6 +198,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(ratio, 0.99, (ratio, colors))
         self.assertEqual(len(colors), 2, colors)
 
+        rig.run_for(BUTTON_HINT_MS)
         settled_at = rig.machine.milliseconds()
         rig.run_for(2500)
         reads_during_ticks = [stamp for stamp in row_reads if stamp >= settled_at]
@@ -232,7 +236,7 @@ class EchoImageTest(EchoImageHarness):
             prepare=prepare,
         )
         rig.press("play")
-        rig.press_many("previous", 7)
+        rig.press_many("previous", MUSIC_ALL_SONGS_ROW)
         rig.press("play")
         rig.press("play")
         rig.run_for(2500)
@@ -247,6 +251,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(ratio, 0.99, (ratio, colors))
         self.assertEqual(len(colors), 2, colors)
 
+        rig.run_for(TITLE_PASS_MS)
         settled_at = rig.machine.milliseconds()
         rig.run_for(2500)
         reads_during_ticks = [stamp for stamp in row_reads if stamp >= settled_at]
@@ -306,4 +311,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

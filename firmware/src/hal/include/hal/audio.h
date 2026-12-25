@@ -28,8 +28,8 @@ typedef enum HalAudioGain {
 } HalAudioGain;
 
 enum {
-    HAL_AUDIO_MEDIUM_ABOVE_LOW_DB = 2,
-    HAL_AUDIO_HIGH_ABOVE_LOW_DB = 3
+    HAL_AUDIO_MEDIUM_ABOVE_LOW_DB = BOARD_AUDIO_MEDIUM_ABOVE_LOW_DB,
+    HAL_AUDIO_HIGH_ABOVE_LOW_DB = BOARD_AUDIO_HIGH_ABOVE_LOW_DB
 };
 
 static inline int hal_audio_gain_change_db(HalAudioGain before, HalAudioGain after)
@@ -87,7 +87,9 @@ typedef enum HalAudioCodec {
     HAL_AUDIO_CODEC_DSD,
     HAL_AUDIO_CODEC_AIFF,
     HAL_AUDIO_CODEC_APE,
-    HAL_AUDIO_CODEC_WMA
+    HAL_AUDIO_CODEC_WMA,
+    HAL_AUDIO_CODEC_QOA,
+    HAL_AUDIO_CODEC_WAVPACK
 } HalAudioCodec;
 
 typedef struct HalAudioFormat {
@@ -102,6 +104,7 @@ typedef struct HalAudioStatus {
     HalAudioState state;
     uint32_t token;
     uint32_t position_ms;
+    uint16_t pregap_ms;
     bool failed;
     bool idle;
     HalAudioFormat format;
@@ -160,6 +163,7 @@ typedef struct HalAudioTrack {
     uint32_t token;
     uint32_t replay_gain;
     uint32_t fade_ms;
+    bool pregap;
 } HalAudioTrack;
 
 typedef struct HalAudioEqualizer {
@@ -176,7 +180,11 @@ typedef struct HalAudioEffects {
     uint8_t crossfeed;
     bool skip_silence;
     bool speech_boost;
+    uint8_t stereo_width : 2;
+    uint8_t reverse_stereo : 1;
 } HalAudioEffects;
+
+_Static_assert(sizeof(HalAudioEffects) == 4, "audio effects fit one word");
 
 bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAudioTrack *next,
                     bool paused);
@@ -186,6 +194,7 @@ void hal_audio_resume(void);
 void hal_audio_release(void);
 void hal_audio_seek(uint32_t position_ms);
 void hal_audio_set_volume(uint8_t level);
+void hal_audio_set_wired_level(uint8_t level, bool half);
 void hal_audio_set_bluetooth_volume(uint8_t level);
 void hal_audio_set_headphones(HeadphoneAudio profile);
 HeadphoneAudio hal_audio_headphones(void);

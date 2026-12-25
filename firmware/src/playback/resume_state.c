@@ -22,6 +22,7 @@ enum {
     VOLUME_FIELD = 30,
     POSITION_FIELD = 32,
     FROM_UP_NEXT_FIELD = 36,
+    SOURCE_GENRE_FIELD = 37,
     CHECKSUM_FIELD = 40,
     MAGIC_SIZE = 4,
     BITS_PER_BYTE = 8
@@ -37,6 +38,7 @@ static void encode_plan(const PlayQueuePlan *plan, uint8_t *bytes)
     bytes[SOURCE_GROUP_FIELD] = (uint8_t)plan->source.group;
     bytes_put_le16(bytes + SOURCE_SUBJECT_FIELD, plan->source.subject);
     bytes_put_le16(bytes + SOURCE_ARTIST_FIELD, plan->source.artist);
+    bytes_put_le16(bytes + SOURCE_GENRE_FIELD, plan->source.genre_plus_one);
     bytes_put_le16(bytes + ANCHOR_FIELD, plan->anchor_track);
 }
 
@@ -81,9 +83,10 @@ static PlayQueuePlan decode_plan(const uint8_t *bytes)
         .source =
             {
                 .kind = (BrowseKind)bytes[SOURCE_KIND_FIELD],
-                .group = (LibrarySection)bytes[SOURCE_GROUP_FIELD],
+                .group = bytes[SOURCE_GROUP_FIELD],
                 .subject = (uint16_t)bytes_le16(bytes + SOURCE_SUBJECT_FIELD),
                 .artist = (uint16_t)bytes_le16(bytes + SOURCE_ARTIST_FIELD),
+                .genre_plus_one = (uint16_t)bytes_le16(bytes + SOURCE_GENRE_FIELD),
             },
         .anchor_track = (uint16_t)bytes_le16(bytes + ANCHOR_FIELD),
         .shuffle = (ShuffleMode)bytes[SHUFFLE_FIELD],

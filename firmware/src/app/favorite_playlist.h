@@ -10,7 +10,7 @@
 #define FAVORITE_PLAYLIST_INTERNAL DRIVE_PATH_INTERNAL_ROOT "/Favorite Tracks.m3u"
 
 extern const char FAVORITE_PLAYLIST_PATH[];
-extern const char FAVORITE_ADDED_PATH[];
+static const char FAVORITE_ADDED_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/favorite_added.bin";
 
 typedef enum FavoritePlaylistResult {
     FAVORITE_PLAYLIST_ADDED,

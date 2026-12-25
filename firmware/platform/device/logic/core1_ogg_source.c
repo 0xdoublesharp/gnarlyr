@@ -4,6 +4,7 @@
 
 #include "device/opus_track.h"
 #include "device/vorbis_track.h"
+#include "ogg_internal.h"
 
 static uint16_t pcm_frames(const OggTrack *track, uint16_t block)
 {
@@ -43,9 +44,46 @@ void core1_ogg_begin(Core1Source *source, const OggTrack *track, Core1OggStart s
     source->streaming = true;
 }
 
+typedef enum OggHint {
+    OGG_HINT_INVALID,
+    OGG_HINT_UNKNOWN,
+    OGG_HINT_OPUS,
+    OGG_HINT_VORBIS
+} OggHint;
+
+/* Peek page 0's BOS packet magic so Vorbis opens skip opus_track_probe's page read and CRC. */
+static OggHint sniff_codec(FlacInput input)
+{
+    uint8_t head[64];
+    uint32_t count = input.size < sizeof head ? input.size : (uint32_t)sizeof head;
+    if (count < 35 || input.read == NULL || !input.read(input.context, 0, head, count) ||
+        !ogg_signed_as(head, "OggS") || head[4] != 0) {
+        return OGG_HINT_INVALID;
+    }
+    uint32_t segments = head[26];
+    uint32_t body = 27u + segments;
+    if (segments == 0 || body > count || count - body < 8 || head[27] < 8) {
+        return OGG_HINT_UNKNOWN;
+    }
+    if (ogg_signed_as(head + body, "OpusHead")) {
+        return OGG_HINT_OPUS;
+    }
+    if (head[body] == 1 && ogg_signed_as(head + body + 1, "vorbis")) {
+        return OGG_HINT_VORBIS;
+    }
+    return OGG_HINT_INVALID;
+}
+
 static bool open_codec(Core1Source *source, uint32_t start_ms, OggTrack *track)
 {
-    if (opus_track_probe(source->input, track)) {
+    OggHint hint = sniff_codec(source->input);
+    if (hint == OGG_HINT_INVALID) {
+        return false;
+    }
+    if (hint == OGG_HINT_OPUS) {
+        return opus_track_probe(source->input, track) && core1_open_opus(source, track, start_ms);
+    }
+    if (hint != OGG_HINT_VORBIS && opus_track_probe(source->input, track)) {
         return core1_open_opus(source, track, start_ms);
     }
     return vorbis_track_probe(source->input, track) && core1_open_vorbis(source, track, start_ms);

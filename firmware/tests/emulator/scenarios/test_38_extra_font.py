@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     IDENTITY,
-    EchoImageHarness,
+    PlayerImageHarness,
     lang_pack,
     main,
     make_image,
@@ -17,12 +17,15 @@ import font_build
 import glyph_pack
 
 HANGUL = 0xAC00
-HANGUL_GLYPHS = 64
+HAN = 0x4E00
+LETTERS = 64
 MP3_FRAME = bytes.fromhex("fffb9064") + bytes(413)
-MISSING_FILE_BYTES = 16384
-IMAGE_FACES = 21
-SLOT_BYTES = 368
-INDEX_BYTES_PER_SLOT = 4
+MISSING_FILE_BYTES = 49152
+IMAGE_FACES = 22
+DAMAGED_FACE = 1
+CHINESE_SEMIBOLD_22 = 9
+SLOT_BYTES = 184
+INDEX_BYTES_PER_SLOT = 2
 HOLD_NONE = 0
 HOLD_FREEZE = 2
 SETTINGS_LANGUAGE = slice(19, 24)
@@ -34,15 +37,15 @@ CHINESE_FACES = ["inter_regular_16_latin1_sc", "inter_regular_22_sc", "inter_sem
                  "inter_semibold_26_sc"]
 
 
-def hangul_face(level):
-    glyphs = [font_build.GlyphImage(HANGUL + index, 10, 12, 1, 11, 12,
+def letter_face(first, level):
+    glyphs = [font_build.GlyphImage(first + index, 10, 12, 1, 11, 12,
                                     [(level + index) % 16] * 120)
-              for index in range(HANGUL_GLYPHS)]
+              for index in range(LETTERS)]
     return glyph_pack.pack_glyphs(glyphs)
 
 
 def hangul_font(level=7):
-    return glyph_pack.pack_extra_font([hangul_face(level)] * glyph_pack.EXTRA_FACES, ["ko"])
+    return glyph_pack.pack_extra_font([letter_face(HANGUL, level)] * glyph_pack.EXTRA_FACES, ["ko"])
 
 
 def chinese_font():
@@ -50,15 +53,14 @@ def chinese_font():
     return glyph_pack.pack_extra_font(faces, ["zh-CN"])
 
 
-def hangul_word(match):
-    return chr(HANGUL + sum(map(ord, match.group(0))) % HANGUL_GLYPHS)
+def letter_translations(catalogue, first):
+    def letter(match):
+        return chr(first + sum(map(ord, match.group(0))) % LETTERS)
 
-
-def korean_translations(catalogue):
     translations = {}
     for name, text in catalogue:
         pieces = [piece if lang_pack.PLACEHOLDER.fullmatch(piece)
-                  else re.sub(r"[A-Za-z]+", hangul_word, piece)
+                  else re.sub(r"[A-Za-z]+", letter, piece)
                   for piece in lang_pack.PIECE.findall(text)]
         translations[name] = "".join(pieces)
     return translations
@@ -79,7 +81,7 @@ def chinese_translations(catalogue):
             for name, text in catalogue}
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_an_invalid_slot_1_glyph_table_uses_slot_2_glyphs(self):
         expected = self.render_image_face(None)
         for damage in ("table magic", "table count"):
@@ -93,11 +95,11 @@ class EchoImageTest(EchoImageHarness):
                 self.assertEqual(expected, self.render_image_face(damage))
 
     def render_image_face(self, damage):
-        face = 2
+        face = CHINESE_SEMIBOLD_22
         row = 8 + face * 8
         at = make_image.GLYPH_TABLE_OFFSET
         offset, size = struct.unpack_from("<II", self.image, at + row)
-        glyphs = hangul_face(9)
+        glyphs = letter_face(HAN, 9)
         self.assertLessEqual(len(glyphs), size)
 
         def prepare(session):
@@ -120,9 +122,9 @@ class EchoImageTest(EchoImageHarness):
                 session.disk.write(first, bytes(payload))
                 session.disk.write(table_lba, bytes(table))
 
-        session, machine = self.started_session(prepare=prepare, volume=self.korean_volume(None))
+        session, machine = self.started_session(prepare=prepare, volume=self.letter_volume(HAN, None))
         self.assertTrue(any(index == face and present
-                            for (index, _), present in self.hangul_lookups(machine).items()))
+                            for (index, _), present in self.lookups(machine, HAN).items()))
         if damage is not None:
             backup = session.layout["slot_2"] + offset // 512
             self.assertTrue(any(lba == backup for _, lba, _ in session.card.reads))
@@ -130,7 +132,7 @@ class EchoImageTest(EchoImageHarness):
         return machine.panel.frame
 
     def player_volume(self, code, translations, font, text_size=None):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         catalogue = lang_pack.read_catalogue()
         pack = lang_pack.build_pack(code, catalogue, translations, lang_pack.read_segments(catalogue))
         volume = Fat32Volume()
@@ -149,8 +151,11 @@ class EchoImageTest(EchoImageHarness):
             volume.add_file("extra.font", font, directory=folder + "/fonts")
         return volume
 
+    def letter_volume(self, first, font):
+        return self.player_volume("ko", letter_translations(lang_pack.read_catalogue(), first), font)
+
     def korean_volume(self, font):
-        return self.player_volume("ko", korean_translations(lang_pack.read_catalogue()), font)
+        return self.letter_volume(HANGUL, font)
 
     def font_sectors(self, session, volume):
         node = next(child for child in volume.directory(IDENTITY.data_directory + "/fonts").children
@@ -164,23 +169,32 @@ class EchoImageTest(EchoImageHarness):
     def attached(self, machine):
         return self.word(machine, "extra_source") != 0
 
-    def cached(self, machine):
+    def slot_letters(self, machine):
         slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
         memory = machine.read_memory(slots, count * SLOT_BYTES)
-        entries = {}
-        for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
+        slot = 0
+        while slot < count:
+            key, wide, code = struct.unpack_from("<IxBH", memory, slot * SLOT_BYTES)
             if key:
-                entries[(key >> 16) - 1, key & 0xFFFF] = bool(present)
+                self.assertEqual(code, key & 0xFFFF)
+                yield (key >> 16) - 1, code, memory[slot * SLOT_BYTES + 16]
+            slot += 2 if wide else 1
+
+    def cached(self, machine):
+        slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
+        entries = {(face, code): True for face, code, _ in self.slot_letters(machine)}
         misses = slots + count * (SLOT_BYTES + INDEX_BYTES_PER_SLOT)
-        for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 4)):
+        for key, in struct.iter_unpack("<I", machine.read_memory(misses, count * 2)):
             if key:
                 entries[(key >> 16) - 1, key & 0xFFFF] = False
         return entries
 
-    def hangul_lookups(self, machine):
+    def lookups(self, machine, first):
         return {(face, codepoint): present for (face, codepoint), present in
-                self.cached(machine).items() if HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS}
+                self.cached(machine).items() if first <= codepoint < first + LETTERS}
+
+    def hangul_lookups(self, machine):
+        return self.lookups(machine, HANGUL)
 
     def assert_hangul_falls_back(self, session):
         machine = session.machine
@@ -197,6 +211,22 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(lookups)
         self.assertTrue(all(face >= IMAGE_FACES for face, _ in lookups))
         self.assertTrue(all(lookups.values()))
+        self.assert_healthy(session)
+
+    def test_a_root_font_draws_korean_text_without_an_extra_font_in_the_fonts_folder(self):
+        volume = self.korean_volume(None)
+        volume.add_file(IDENTITY.id + ".FNT", hangul_font())
+        session, machine = self.started_session(volume=volume)
+        self.assertTrue(self.attached(machine))
+        self.assertTrue(any(self.hangul_lookups(machine).values()))
+        self.assert_healthy(session)
+
+    def test_a_card_root_font_draws_korean_text_when_the_internal_font_is_invalid(self):
+        card = self.with_card([(IDENTITY.id + ".FNT", hangul_font(), None)])
+        session, machine = self.started_session(prepare=lambda session: card.insert(session.machine),
+                                                volume=self.korean_volume(hangul_font()[:512]))
+        self.assertTrue(self.attached(machine))
+        self.assertTrue(any(self.hangul_lookups(machine).values()))
         self.assert_healthy(session)
 
     def test_without_an_extra_font_korean_text_falls_back(self):
@@ -216,22 +246,22 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_damaged_extra_face_sector_loses_only_its_glyphs(self):
         font = bytearray(hangul_font())
-        start, size = struct.unpack_from("<II", font, 12 + 8 * 2)
+        start, size = struct.unpack_from("<II", font, 12 + 8 * DAMAGED_FACE)
         font[start + 2 * 512 + 3] ^= 0xFF
         session, machine = self.started_session(volume=self.korean_volume(bytes(font)))
         self.assertTrue(self.attached(machine))
         lookups = self.hangul_lookups(machine)
         damaged_codes = range(HANGUL, HANGUL + glyph_pack.ENTRIES_PER_SECTOR)
         self.assertFalse(any(present for (face, code), present in lookups.items()
-                             if face == IMAGE_FACES + 2 and code in damaged_codes))
+                             if face == IMAGE_FACES + DAMAGED_FACE and code in damaged_codes))
         self.assertTrue(any(present for (face, code), present in lookups.items()
-                            if face == IMAGE_FACES + 2 and code not in damaged_codes))
+                            if face == IMAGE_FACES + DAMAGED_FACE and code not in damaged_codes))
         self.assertTrue(all(present for (face, _), present in lookups.items()
-                            if face >= IMAGE_FACES and face != IMAGE_FACES + 2))
+                            if face >= IMAGE_FACES and face != IMAGE_FACES + DAMAGED_FACE))
         self.assert_healthy(session)
 
-    def song_volume(self, font):
-        from echo_emulator.fat_volume import Fat32Volume
+    def song_volume(self, font, lyrics=None):
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume()
         folder = IDENTITY.data_directory
         volume.add_directory(folder)
@@ -240,6 +270,9 @@ class EchoImageTest(EchoImageHarness):
             volume.add_file("extra.font", font, directory=folder + "/fonts")
         volume.add_file(chr(HANGUL) + chr(HANGUL + 1) + " Song.mp3", MP3_FRAME * 40, None,
                         long_name=True)
+        if lyrics is not None:
+            volume.add_file(chr(HANGUL) + chr(HANGUL + 1) + " Song.lrc", lyrics.encode("utf-8"),
+                            None, long_name=True)
         return volume
 
     def test_a_scan_records_the_characters_the_fonts_cannot_draw(self):
@@ -250,6 +283,19 @@ class EchoImageTest(EchoImageHarness):
         self.assertIsNotNone(text)
         self.assertEqual(MISSING_FILE_BYTES, len(text))
         self.assertEqual((chr(HANGUL) + chr(HANGUL + 1)).encode("utf-8"), text.rstrip(b"\0"))
+        self.assertGreaterEqual(struct.unpack_from("<I", count)[0], 1)
+        self.assert_healthy(session)
+
+    def test_a_scan_records_lyric_characters_after_the_name_characters(self):
+        lyrics = "\ufeff[00:01.00]" + chr(HANGUL + 2) + chr(HANGUL) + chr(HANGUL + 3) + "\n"
+        session, _ = self.started_session(volume=self.song_volume(None, lyrics))
+        reader = session.fat()
+        text = reader.read("/" + IDENTITY.data_directory + "/fonts/missing.txt")
+        count = reader.read("/" + IDENTITY.data_directory + "/fonts/missing.count")
+        self.assertIsNotNone(text)
+        names = (chr(HANGUL) + chr(HANGUL + 1)).encode("utf-8")
+        sung = (chr(HANGUL + 2) + chr(HANGUL + 3)).encode("utf-8")
+        self.assertEqual(names + b"\0" + sung, text.rstrip(b"\0"))
         self.assertGreaterEqual(struct.unpack_from("<I", count)[0], 1)
         self.assert_healthy(session)
 
@@ -284,25 +330,14 @@ class EchoImageTest(EchoImageHarness):
         translations = chinese_translations(lang_pack.read_catalogue())
         return self.player_volume("zh-CN", translations, chinese_font(), TEXT_SIZE_LARGE)
 
-    def held_glyphs(self, machine):
-        base, held = self.word(machine, "slots"), self.word(machine, "held_bytes")
-        memory = machine.read_memory(base, held)
-        glyphs, at = {}, 0
-        while at < held:
-            key, present = struct.unpack_from("<IB", memory, at)
-            width, height = memory[at + 10], memory[at + 11]
-            glyphs[(key >> 16) - 1, key & 0xFFFF] = bool(present)
-            at += (16 + (width * height + 1) // 2 + 3) & ~3
-        return glyphs
-
     def test_a_storage_session_with_a_chinese_menu_reads_no_extra_font_and_draws_held_glyphs(self):
         volume = self.chinese_volume()
         session, machine, _ = self.usb_session(volume, changed=False)
         self.assertEqual(HOLD_FREEZE, self.word(machine, "hold"))
         held = self.word(machine, "held_bytes")
         glyphs = self.held_glyphs(machine)
-        chinese = [codepoint for (face, codepoint), present in glyphs.items()
-                   if present and face >= IMAGE_FACES and codepoint >= 0x4E00]
+        chinese = [codepoint for face, codepoint in glyphs
+                   if face >= IMAGE_FACES and codepoint >= 0x4E00]
         sectors = self.font_sectors(session, volume)
         reads = len(session.card.read_log)
         frozen = []
@@ -318,12 +353,9 @@ class EchoImageTest(EchoImageHarness):
               % (held, len(chinese), len(during)))
         self.assertGreater(len(chinese), 10)
         self.assertEqual([], during)
-        added = {key: present for key, present in frozen[0][2].items() if key not in glyphs}
-        print("[extra font] looked up while frozen: %s" % sorted(
-            ("%d U+%04X %s" % (face, codepoint, chr(codepoint)), present)
-            for (face, codepoint), present in added.items()))
+        added = frozen[0][2] - glyphs
         self.assertEqual(HOLD_FREEZE, frozen[0][0])
-        self.assertEqual({}, added)
+        self.assertEqual(set(), added)
         machine.run(until_ms=machine.milliseconds() + 1500)
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
         self.assertTrue(self.attached(machine))
@@ -344,14 +376,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(len(attaches), before)
         self.assertTrue(self.attached(machine))
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
-        slots, count = self.word(machine, "slots"), self.word(machine, "slot_count")
-        memory = machine.read_memory(slots, count * SLOT_BYTES)
-        levels = {}
-        for slot in range(count):
-            key, present = struct.unpack_from("<IB", memory, slot * SLOT_BYTES)
-            codepoint = key & 0xFFFF
-            if present and (key >> 16) - 1 >= IMAGE_FACES and HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS:
-                levels[codepoint] = memory[slot * SLOT_BYTES + 16] >> 4
+        levels = {code: first >> 4 for face, code, first in self.slot_letters(machine)
+                  if face >= IMAGE_FACES and HANGUL <= code < HANGUL + LETTERS}
         print("\n[extra font] Hangul glyphs drawn after the session: %d" % len(levels))
         self.assertTrue(levels)
         self.assertEqual({codepoint: (3 + codepoint - HANGUL) % 16 for codepoint in levels}, levels)
@@ -359,4 +385,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

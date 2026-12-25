@@ -86,6 +86,16 @@ static bool write_output(void *context, uint32_t offset, const void *bytes, uint
     return true;
 }
 
+static bool output_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    const Output *output = context;
+    if (offset > output->length || length > output->length - offset) {
+        return false;
+    }
+    memcpy(buffer, output->bytes + offset, length);
+    return true;
+}
+
 static uint8_t *scratch_bytes(void)
 {
     static uint8_t *bytes;
@@ -168,7 +178,7 @@ static ScanResult scan_folder(const char *folder, Output *output, Progress *prog
     sim_storage_configure(folder, NULL);
     output->length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -184,8 +194,8 @@ static void scanning_the_tag_fixtures_matches_the_pc_indexer(void)
     Progress progress = {.calls = 0};
     ScanStats stats;
     CHECK_EQUAL(SCAN_OK, scan_folder(ECHO_FIXTURE_DIR "/tags", &output, &progress, &stats));
-    CHECK_EQUAL(14u, stats.tracks);
-    CHECK_EQUAL(14u, progress.last_tracks);
+    CHECK_EQUAL(15u, stats.tracks);
+    CHECK_EQUAL(15u, progress.last_tracks);
     CHECK(progress.calls >= 14);
     uint32_t expected_size = 0;
     uint8_t *expected = read_fixture("tags_library.db", &expected_size);
@@ -254,7 +264,7 @@ static void scanning_both_drives_matches_the_pc_indexer(void)
     sim_storage_configure_internal(ECHO_FIXTURE_DIR "/combined_music/internal");
     output.length = 0;
     ScanJob job = {
-        .files = {open_drive_dir, next_drive_entry, close_dir, open_file, close_file, &files},
+        .files = {open_drive_dir, next_drive_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -294,7 +304,7 @@ static void each_build_phase_after_the_walk_reports_its_progress(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -325,7 +335,7 @@ static void a_separate_listing_leaves_the_memory_to_the_builder(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -350,7 +360,7 @@ static void a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = (uint8_t *)words + 1,
@@ -399,7 +409,13 @@ typedef struct Tree {
     uint32_t misplaced_opens;
     char open_path[TREE_PATH];
     const char *unreadable;
+    const char *open_fail_dir;
+    const char *fail_dir;
+    uint32_t fail_after;
+    bool dir_read_failed;
     bool files_open;
+    uint8_t *pinyin;
+    bool fail_pinyin;
     uint32_t file_opens;
     uint32_t file_reads;
     char file_name[TREE_PATH];
@@ -407,6 +423,7 @@ typedef struct Tree {
     uint32_t edit_stamp;
     const uint8_t *tagged_media;
     uint32_t tagged_size;
+    const char *cue_text;
     uint8_t blob[FRAMES * FRAME_BYTES];
 } Tree;
 
@@ -450,8 +467,13 @@ static bool tree_open_dir(void *context, const char *path, const ScanPlace *plac
     size_t prefix = strlen(path);
     tree.listed = 0;
     tree.cursor = 0;
+    tree.dir_read_failed = false;
     tree.opens++;
     note_place(path, place);
+    if (tree.open_fail_dir != NULL && strcmp(path, tree.open_fail_dir) == 0) {
+        tree.dir_read_failed = true;
+        return false;
+    }
     if (tree.unreadable != NULL && strcmp(path, tree.unreadable) == 0) {
         return false;
     }
@@ -481,6 +503,14 @@ static bool tree_open_dir(void *context, const char *path, const ScanPlace *plac
 static bool tree_next_entry(void *context, ScanEntry *entry)
 {
     (void)context;
+    if (tree.dir_read_failed) {
+        return false;
+    }
+    if (tree.fail_dir != NULL && strcmp(tree.open_path, tree.fail_dir) == 0 &&
+        tree.cursor >= tree.fail_after) {
+        tree.dir_read_failed = true;
+        return false;
+    }
     if (tree.cursor >= tree.listed) {
         return false;
     }
@@ -488,7 +518,8 @@ static bool tree_next_entry(void *context, ScanEntry *entry)
     entry->directory = next->directory;
     entry->modified =
         1 + (tree.edited != NULL && strcmp(next->name, tree.edited) == 0 ? tree.edit_stamp : 0);
-    bool tagged = strstr(next->name, ".opus") != NULL || strstr(next->name, ".m4b") != NULL;
+    bool tagged = strstr(next->name, ".opus") != NULL || strstr(next->name, ".m4b") != NULL ||
+                  strstr(next->name, ".ape") != NULL || strstr(next->name, ".wv") != NULL;
     entry->size = tagged ? tree.tagged_size : sizeof tree.blob;
     entry->cluster = 2;
     snprintf(entry->name, sizeof entry->name, "%s", next->name);
@@ -504,6 +535,12 @@ static bool tree_next_entry(void *context, ScanEntry *entry)
 static void tree_close_dir(void *context)
 {
     (void)context;
+}
+
+static bool tree_dir_failed(void *context)
+{
+    (void)context;
+    return tree.dir_read_failed;
 }
 
 static bool tree_read(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -543,16 +580,34 @@ static const char TREE_CUE[] = "FILE \"Z.mp3\" MP3\r\n"
 static bool tree_read_cue(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     (void)context;
-    if (offset > sizeof TREE_CUE - 1 || length > sizeof TREE_CUE - 1 - offset) {
+    const char *text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
+    uint32_t total = (uint32_t)strlen(text);
+    if (offset > total || length > total - offset) {
         return false;
     }
-    memcpy(buffer, TREE_CUE + offset, length);
+    memcpy(buffer, text + offset, length);
+    return true;
+}
+
+static bool tree_read_pinyin(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    CHECK_EQUAL(0, offset);
+    CHECK_EQUAL(PINYIN_FILE_SIZE, length);
+    if (tree.fail_pinyin) {
+        return false;
+    }
+    memcpy(buffer, context, length);
     return true;
 }
 
 static bool tree_open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     (void)context;
+    if (strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin") == 0) {
+        *source = (ByteSource){tree_read_pinyin, tree.pinyin};
+        *size = PINYIN_FILE_SIZE;
+        return tree.pinyin != NULL;
+    }
     if (!tree.files_open) {
         return false;
     }
@@ -560,13 +615,15 @@ static bool tree_open_file(void *context, const char *path, ByteSource *source, 
     snprintf(tree.file_name, sizeof tree.file_name, "%s", strrchr(path, '/') + 1);
     size_t length = strlen(path);
     bool cue = length > 4 && strcmp(path + length - 4, ".cue") == 0;
-    if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL) {
+    if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL ||
+        strstr(tree.file_name, ".ape") != NULL || strstr(tree.file_name, ".wv") != NULL) {
         *source = (ByteSource){tree_read_tagged, NULL};
         *size = tree.tagged_size;
         return true;
     }
+    const char *cue_text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
     *source = (ByteSource){.read = cue ? tree_read_cue : tree_read, .context = NULL};
-    *size = cue ? (uint32_t)(sizeof TREE_CUE - 1) : (uint32_t)sizeof tree.blob;
+    *size = cue ? (uint32_t)strlen(cue_text) : (uint32_t)sizeof tree.blob;
     return true;
 }
 
@@ -582,13 +639,19 @@ static void start_tree(void)
     tree.placed_opens = 0;
     tree.misplaced_opens = 0;
     tree.unreadable = NULL;
+    tree.open_fail_dir = NULL;
+    tree.fail_dir = NULL;
+    tree.fail_after = 0;
+    tree.dir_read_failed = false;
     tree.files_open = true;
+    tree.pinyin = NULL;
     tree.file_opens = 0;
     tree.file_reads = 0;
     tree.edited = NULL;
     tree.edit_stamp = 0;
     tree.tagged_media = NULL;
     tree.tagged_size = 0;
+    tree.cue_text = NULL;
     memset(tree.blob, 0, sizeof tree.blob);
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
         uint8_t *header = tree.blob + frame * FRAME_BYTES;
@@ -607,7 +670,7 @@ static ScanResult scan_tree_job(uint32_t listing_size, Output *output, ScanStats
     output->length = 0;
     ScanJob job = {
         .files = {tree_open_dir, tree_next_entry, tree_close_dir, tree_open_file, tree_close_file,
-                  NULL},
+                  NULL, tree_dir_failed},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -830,6 +893,139 @@ static void an_unreadable_folder_leaves_its_siblings_scannable(void)
     CHECK_EQUAL(0u, tree.misplaced_opens);
 }
 
+static void a_directory_read_error_aborts_the_scan_without_writing_output(void)
+{
+    static Output output;
+    ScanStats stats;
+    start_tree();
+    tree_add("/A/First.mp3");
+    tree_add("/A/Second.mp3");
+    tree_add("/B/Third.mp3");
+    tree.fail_dir = "/A/";
+    tree.fail_after = 1;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+
+    start_tree();
+    tree_add("/A/First.mp3");
+    tree_add("/B/Second.mp3");
+    tree.open_fail_dir = "/A/";
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+
+    start_tree();
+    for (uint32_t index = 0; index < 1200; index++) {
+        char path[TREE_PATH];
+        snprintf(path, sizeof path, "/Big/Track_%04u_long_name_for_batching.mp3", index);
+        tree_add(path);
+    }
+    tree.fail_dir = "/Big/";
+    tree.fail_after = 600;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+}
+
+static void be32_put(uint8_t *out, uint32_t value)
+{
+    out[0] = (uint8_t)(value >> 24);
+    out[1] = (uint8_t)(value >> 16);
+    out[2] = (uint8_t)(value >> 8);
+    out[3] = (uint8_t)value;
+}
+
+static void fragmented_m4b_chapters_get_final_duration_from_mehd(void)
+{
+    static uint8_t m4b[512];
+    memset(m4b, 0, sizeof m4b);
+    uint32_t length = 0;
+    uint32_t moov = length;
+    memcpy(m4b + length + 4, "moov", 4);
+    length += 8;
+
+    uint32_t mvhd = length;
+    memcpy(m4b + length + 4, "mvhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 1000);
+    length += 20;
+    be32_put(m4b + mvhd, length - mvhd);
+
+    uint32_t trak = length;
+    memcpy(m4b + length + 4, "trak", 4);
+    length += 8;
+    uint32_t tkhd = length;
+    memcpy(m4b + length + 4, "tkhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 1);
+    length += 20;
+    be32_put(m4b + tkhd, length - tkhd);
+    uint32_t mdia = length;
+    memcpy(m4b + length + 4, "mdia", 4);
+    length += 8;
+    uint32_t mdhd = length;
+    memcpy(m4b + length + 4, "mdhd", 4);
+    length += 8;
+    be32_put(m4b + length + 12, 48000);
+    length += 20;
+    be32_put(m4b + mdhd, length - mdhd);
+    uint32_t hdlr = length;
+    memcpy(m4b + length + 4, "hdlr", 4);
+    length += 8;
+    memcpy(m4b + length + 8, "soun", 4);
+    length += 12;
+    be32_put(m4b + hdlr, length - hdlr);
+    be32_put(m4b + mdia, length - mdia);
+    be32_put(m4b + trak, length - trak);
+
+    uint32_t mvex = length;
+    memcpy(m4b + length + 4, "mvex", 4);
+    length += 8;
+    uint32_t mehd = length;
+    memcpy(m4b + length + 4, "mehd", 4);
+    length += 8;
+    be32_put(m4b + length + 4, 3000);
+    length += 8;
+    be32_put(m4b + mehd, length - mehd);
+    be32_put(m4b + mvex, length - mvex);
+
+    uint32_t udta = length;
+    memcpy(m4b + length + 4, "udta", 4);
+    length += 8;
+    uint32_t chpl = length;
+    memcpy(m4b + length + 4, "chpl", 4);
+    length += 8 + 8;
+    m4b[length++] = 2;
+    length += 8;
+    m4b[length++] = 3;
+    memcpy(m4b + length, "One", 3);
+    length += 3;
+    be32_put(m4b + length + 4, 10000000);
+    length += 8;
+    m4b[length++] = 3;
+    memcpy(m4b + length, "Two", 3);
+    length += 3;
+    be32_put(m4b + chpl, length - chpl);
+    be32_put(m4b + udta, length - udta);
+    be32_put(m4b + moov, length - moov);
+
+    static Output output;
+    ScanStats stats;
+    start_tree();
+    tree.tagged_media = m4b;
+    tree.tagged_size = length;
+    tree_add("/Books/Frag.m4b");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    Library library;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, &output}, output.length));
+    LibraryTrack first;
+    LibraryTrack second;
+    CHECK(library_read_track(&library, 0, &first));
+    CHECK(library_read_track(&library, 1, &second));
+    CHECK_EQUAL(1000u, first.duration_ms);
+    CHECK_EQUAL(2000u, second.duration_ms);
+}
+
 static void an_unreadable_audio_header_is_skipped(void)
 {
     static Output output;
@@ -843,14 +1039,61 @@ static void an_unreadable_audio_header_is_skipped(void)
     CHECK_EQUAL(1u, stats.skipped);
 }
 
-static bool output_read(void *context, uint32_t offset, void *buffer, uint32_t length)
+static void pinyin_order_can_be_toggled_without_retagging_tracks(void)
 {
-    const Output *output = context;
-    if (offset > output->length || length > output->length - offset) {
-        return false;
+    start_tree();
+    tree_add("/Music/李.mp3");
+    tree_add("/Music/Lion.mp3");
+    static Output output;
+    ScanStats stats;
+    for (int pass = 0; pass < 3; pass++) {
+        if (pass == 1) {
+            tree.pinyin = calloc(PINYIN_FILE_SIZE, 1);
+            CHECK(tree.pinyin != NULL);
+            memcpy(tree.pinyin, "PY01", 4);
+            memcpy(tree.pinyin + 4 + (0x674E - PINYIN_FIRST) * PINYIN_BYTES, "li", 2);
+        }
+        CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+        Library library;
+        CHECK_EQUAL(LIBRARY_OK,
+                    library_open(&library, (ByteSource){output_read, &output}, output.length));
+        uint16_t id;
+        LibraryTrack first;
+        char name[32];
+        CHECK(library_read_index(&library, LIBRARY_TITLE_ORDER, 0, &id));
+        CHECK(library_read_track(&library, id, &first));
+        CHECK(library_read_string(&library, first.title, name, sizeof name));
+        CHECK(strcmp(name, pass == 1 ? "李" : "Lion") == 0);
+        free(tree.pinyin);
+        tree.pinyin = NULL;
     }
-    memcpy(buffer, output->bytes + offset, length);
-    return true;
+}
+
+static void a_failed_pinyin_read_falls_back_without_aborting_the_scan(void)
+{
+    start_tree();
+    tree_add("/Music/李.mp3");
+    tree_add("/Music/Lion.mp3");
+    tree.pinyin = calloc(PINYIN_FILE_SIZE, 1);
+    CHECK(tree.pinyin != NULL);
+    memcpy(tree.pinyin, "PY01", 4);
+    tree.fail_pinyin = true;
+    static Output output;
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    Library library;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, &output}, output.length));
+    uint16_t id;
+    LibraryTrack first;
+    char name[32];
+    CHECK(library_read_index(&library, LIBRARY_TITLE_ORDER, 0, &id));
+    CHECK(library_read_track(&library, id, &first));
+    CHECK(library_read_string(&library, first.title, name, sizeof name));
+    CHECK(strcmp(name, "Lion") == 0);
+    free(tree.pinyin);
+    tree.pinyin = NULL;
 }
 
 static const char HIDDEN_SONG[] = "Artist A/Album One/02 - Second.ogg";
@@ -888,7 +1131,7 @@ static void a_hidden_track_is_left_out_of_the_library(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -1291,6 +1534,84 @@ static void indexing_m4b_chapters_matches_the_device_scanner(void)
     }
 }
 
+static void an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback(void)
+{
+    static const char EXPLICIT_CUE[] =
+        "TITLE \"Ape Record\"\r\nFILE \"album.ape\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Part A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Part B\"\r\n    INDEX 01 00:01:00\r\n";
+    static const char FALLBACK_CUE[] =
+        "TITLE \"Fallback Record\"\r\nFILE \"album.wav\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Side A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Side B\"\r\n    INDEX 01 00:02:00\r\n";
+    uint32_t ape_size = 0;
+    uint8_t *ape = read_fixture("tags/tagged.ape", &ape_size);
+    static Output output;
+    ScanStats stats;
+    CueCheck check;
+
+    start_tree();
+    tree.tagged_media = ape;
+    tree.tagged_size = ape_size;
+    tree.cue_text = EXPLICIT_CUE;
+    tree_add("/Music/album.ape");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.ape", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(0u, check.starts[0]);
+    CHECK_EQUAL(1000u, check.ends[0]);
+    CHECK_EQUAL(1000u, check.starts[1]);
+    CHECK_EQUAL(0u, check.ends[1]);
+    CHECK_EQUAL(2442u, check.durations[1]);
+    CHECK(strcmp(check.titles[0], "Part A") == 0);
+    CHECK(strcmp(check.titles[1], "Part B") == 0);
+
+    start_tree();
+    tree.tagged_media = ape;
+    tree.tagged_size = ape_size;
+    tree.cue_text = FALLBACK_CUE;
+    tree_add("/Music/album.ape");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.ape", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(2000u, check.starts[1]);
+    CHECK_EQUAL(1442u, check.durations[1]);
+    CHECK(strcmp(check.titles[0], "Side A") == 0);
+    CHECK(strcmp(check.titles[1], "Side B") == 0);
+    free(ape);
+}
+
+static void a_wavpack_cue_sheet_splits_its_tracks(void)
+{
+    static const char CUE[] =
+        "TITLE \"WavPack Record\"\r\nFILE \"album.wav\" WAVE\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Part A\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Part B\"\r\n    INDEX 01 00:00:30\r\n";
+    uint32_t size = 0;
+    uint8_t *audio = read_fixture("tags/tagged.wv", &size);
+    static Output output;
+    ScanStats stats;
+    CueCheck check;
+    start_tree();
+    tree.tagged_media = audio;
+    tree.tagged_size = size;
+    tree.cue_text = CUE;
+    tree_add("/Music/album.wv");
+    tree_add("/Music/album.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    collect_cue_tracks(&output, "Music/album.wv", &check);
+    CHECK_EQUAL(2u, check.count);
+    CHECK_EQUAL(400u, check.starts[1]);
+    CHECK_EQUAL(600u, check.durations[1]);
+    CHECK(strcmp(check.titles[1], "Part B") == 0);
+    free(audio);
+}
+
 static void a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio(void)
 {
     static Output output;
@@ -1510,6 +1831,8 @@ int main(int argc, char **argv)
     }
     static const TestCase cases[] = {
         TEST_CASE(scanning_the_tag_fixtures_matches_the_pc_indexer),
+        TEST_CASE(pinyin_order_can_be_toggled_without_retagging_tracks),
+        TEST_CASE(a_failed_pinyin_read_falls_back_without_aborting_the_scan),
         TEST_CASE(a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte),
         TEST_CASE(scanning_folders_and_playlists_matches_the_pc_indexer),
         TEST_CASE(scanning_both_drives_matches_the_pc_indexer),
@@ -1517,6 +1840,8 @@ int main(int argc, char **argv)
         TEST_CASE(scanning_cue_sheets_matches_the_pc_indexer),
         TEST_CASE(scanning_m4a_files_matches_the_pc_indexer),
         TEST_CASE(indexing_m4b_chapters_matches_the_device_scanner),
+        TEST_CASE(an_ape_cue_sheet_splits_tracks_for_explicit_file_and_stem_fallback),
+        TEST_CASE(a_wavpack_cue_sheet_splits_its_tracks),
         TEST_CASE(a_cue_sheet_makes_a_track_per_cue_track_and_hides_its_audio),
         TEST_CASE(a_favorites_file_in_the_music_root_resolves_each_cue_part),
         TEST_CASE(a_padded_favorites_file_without_directives_resolves_to_the_last_part),
@@ -1538,6 +1863,8 @@ int main(int argc, char **argv)
         TEST_CASE(unreadable_tag_caches_fall_back_to_a_full_scan),
         TEST_CASE(mixed_opus_benchmark_reads_only_the_added_track),
         TEST_CASE(an_unreadable_folder_leaves_its_siblings_scannable),
+        TEST_CASE(a_directory_read_error_aborts_the_scan_without_writing_output),
+        TEST_CASE(fragmented_m4b_chapters_get_final_duration_from_mehd),
         TEST_CASE(an_unreadable_audio_header_is_skipped),
         TEST_CASE(each_build_phase_after_the_walk_reports_its_progress),
         TEST_CASE(a_separate_listing_leaves_the_memory_to_the_builder),

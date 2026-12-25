@@ -1,10 +1,13 @@
 #include <stdbool.h>
 #include <string.h>
 
+#include "app_state.h"
+#include "board_layout.h"
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
+#include "gfx/gradient.h"
 #include "hal/display.h"
 #include "screen_snapshot.h"
 #include "screens/wire_boot.h"
@@ -16,6 +19,7 @@ enum {
     THEMES = APPEARANCE_THEME_COUNT,
     FRAMES = 8,
     MARGIN = 6,
+    DITHER_PERIOD_MASK = 3,
     PIXELS = HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT
 };
 
@@ -48,14 +52,15 @@ static Canvas draw(const Theme *theme, WireBootFrame frame)
 static Canvas plain_backdrop(const Theme *theme)
 {
     Canvas canvas = canvas_make(backdrop, screen_of(theme));
-    canvas_fill_gradient(&canvas, screen_of(theme), theme->colors.backdrop_top,
-                         theme->colors.backdrop_bottom);
+    gradient_backdrop(&canvas, screen_of(theme), theme->colors.backdrop_top,
+                      theme->colors.backdrop_bottom);
     return canvas;
 }
 
 static int horizon_of(const Theme *theme)
 {
-    return theme->metrics.screen_height * 9 / 16;
+    SplashStack stack = board_splash_stack(theme, screen_of(theme));
+    return stack.label.y + stack.label.height + theme->metrics.padding;
 }
 
 static int differing_pixels(Rect area, const Theme *theme)
@@ -92,18 +97,20 @@ static void the_opening_starts_as_the_plain_backdrop(void)
     }
 }
 
-static void the_opening_ends_with_the_grid_below_and_the_mark_above_the_horizon(void)
+static void the_opening_ends_with_a_hairline_under_the_mark_and_a_plain_floor(void)
 {
     for (int appearance = 0; appearance < THEMES; appearance++) {
         for (int orientation = 0; orientation < 2; orientation++) {
             Theme theme = theme_for(appearance, orientation);
             draw(&theme, (WireBootFrame){MARK, WIRE_BOOT_ONE, false});
             plain_backdrop(&theme);
-            CHECK(differing_pixels(below_horizon(&theme), &theme) > 0);
+            CHECK_EQUAL(0, differing_pixels(below_horizon(&theme), &theme));
             CHECK(differing_pixels(above_horizon(&theme), &theme) > 0);
             Canvas canvas = canvas_make(pixels, screen_of(&theme));
             int middle = theme.metrics.screen_width / 2;
-            CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle, horizon_of(&theme)));
+            Color rule = color_between(theme.colors.backdrop_bottom, theme.colors.accent, 1, 2);
+            CHECK_EQUAL(rule, canvas_pixel_at(&canvas, middle, horizon_of(&theme)));
+            CHECK(canvas_pixel_at(&canvas, 1, horizon_of(&theme)) != rule);
         }
     }
 }
@@ -132,18 +139,15 @@ static void the_mark_rises_from_behind_the_horizon(void)
     }
 }
 
-static void the_closing_folds_the_grid_into_the_horizon_line(void)
+static void the_closing_leaves_the_floor_plain(void)
 {
     Theme theme = theme_for(APPEARANCE_SUNSET, ORIENTATION_LANDSCAPE);
-    draw(&theme, (WireBootFrame){MARK, 0, true});
-    plain_backdrop(&theme);
-    CHECK(differing_pixels(below_horizon(&theme), &theme) > 0);
     draw(&theme, (WireBootFrame){MARK, WIRE_BOOT_ONE * 5 / 8, true});
     Canvas canvas = canvas_make(pixels, screen_of(&theme));
     Rect floor = below_horizon(&theme);
+    int column = theme.metrics.screen_width / 3 & ~DITHER_PERIOD_MASK;
     for (int y = floor.y; y < floor.y + floor.height; y++) {
-        CHECK_EQUAL(canvas_pixel_at(&canvas, 0, y),
-                    canvas_pixel_at(&canvas, theme.metrics.screen_width / 3, y));
+        CHECK_EQUAL(canvas_pixel_at(&canvas, 0, y), canvas_pixel_at(&canvas, column, y));
     }
 }
 
@@ -203,13 +207,45 @@ static void the_fade_follows_the_clock_and_its_direction(void)
         uint32_t steps[] = {0, TIMINGS[closing].fade_ms / 2, TIMINGS[closing].fade_ms * 2};
         uint16_t expected[] = {0, WIRE_BOOT_ONE / 2, WIRE_BOOT_ONE};
         for (int step = 0; step < 3; step++) {
-            fake_hal_set_milliseconds(1000 + steps[step]);
+            app.now_ms = 1000 + steps[step];
             Canvas canvas = canvas_make(backdrop, screen_of(&theme));
             wire_boot_draw(&canvas, &theme, screen_of(&theme),
                            (WireBootFrame){MARK, expected[step], closing != 0});
             canvas = canvas_make(pixels, screen_of(&theme));
             wire_boot_fade(&canvas, &theme, &fade, MARK);
             same_pixels(&theme);
+        }
+    }
+}
+
+static int power_slot;
+
+static bool draw_power(const Theme *theme, Canvas *canvas, int slot, Rect area)
+{
+    CHECK_EQUAL(THEME_POWER_WIDTH, area.width);
+    CHECK_EQUAL(THEME_POWER_HEIGHT, area.height);
+    CHECK_EQUAL((theme->metrics.screen_width - THEME_POWER_WIDTH) / 2, area.x);
+    CHECK_EQUAL((theme->metrics.screen_height - THEME_POWER_HEIGHT) / 2, area.y);
+    power_slot = slot;
+    canvas_fill_rect(canvas, area, (Color)slot);
+    return true;
+}
+
+static void power_frames_follow_the_opening_and_closing_clocks(void)
+{
+    ThemeVisualStyle style = {.scene_mask = THEME_STYLE_POWER};
+    for (int closing = 0; closing < 2; closing++) {
+        Theme theme = theme_for(APPEARANCE_CLASSIC, closing);
+        theme.visual_style = &style;
+        theme.draw_art = draw_power;
+        for (int i = 0; i <= FRAMES; i++) {
+            uint16_t at = (uint16_t)(i * WIRE_BOOT_ONE / FRAMES);
+            Canvas canvas = draw(&theme, (WireBootFrame){MARK, at, closing != 0});
+            int expected = THEME_ART_POWER_FIRST + closing * FRAMES + (i < FRAMES ? i : FRAMES - 1);
+            CHECK_EQUAL(expected, power_slot);
+            CHECK_EQUAL(expected, canvas_pixel_at(&canvas, canvas.bounds.width / 2,
+                                                  canvas.bounds.height / 2));
+            CHECK_EQUAL(theme.colors.background, canvas_pixel_at(&canvas, 0, 0));
         }
     }
 }
@@ -238,12 +274,13 @@ int main(void)
 #endif
     static const TestCase cases[] = {
         TEST_CASE(the_opening_starts_as_the_plain_backdrop),
-        TEST_CASE(the_opening_ends_with_the_grid_below_and_the_mark_above_the_horizon),
+        TEST_CASE(the_opening_ends_with_a_hairline_under_the_mark_and_a_plain_floor),
         TEST_CASE(the_mark_rises_from_behind_the_horizon),
-        TEST_CASE(the_closing_folds_the_grid_into_the_horizon_line),
+        TEST_CASE(the_closing_leaves_the_floor_plain),
         TEST_CASE(the_closing_ends_dark),
         TEST_CASE(every_frame_stays_inside_its_area),
         TEST_CASE(the_fade_follows_the_clock_and_its_direction),
+        TEST_CASE(power_frames_follow_the_opening_and_closing_clocks),
         TEST_CASE(every_theme_and_orientation_draws_both_sequences),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

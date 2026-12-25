@@ -39,7 +39,7 @@ CORE_SEAM bool usb_session_listen(bool storage)
         shared.report = (UsbReport){.internal_ready = emmc_start(&shared.internal)};
         shared.high_speed_failed = false;
     }
-    shared.link = (UsbLink){.high_speed_allowed = true, .eject_status = storage};
+    shared.link = (UsbLink){.high_speed_allowed = true, .preview = storage};
     usb_power_up();
     if (storage) {
         shared.report.after_power_up = usb_probe();
@@ -59,12 +59,12 @@ CORE_SEAM bool usb_session_listen(bool storage)
 
 bool usb_session_host_seen(void)
 {
-    bool seen = usb_host_reset_pending();
+    bool seen = usb_hang_up_on_host();
     charging_host |= seen;
     return seen;
 }
 
-void usb_session_stop_listening(void)
+CORE_SEAM void usb_session_stop_listening(void)
 {
     shared.report.after_wait = usb_probe();
     usb_power_down();
@@ -80,7 +80,7 @@ HalUsbLast hal_system_usb_last(void)
     return shared.last_session;
 }
 
-bool hal_system_restart_pending(void)
+__attribute__((noinline)) bool hal_system_restart_pending(void)
 {
     return shared.flash_rewritten;
 }

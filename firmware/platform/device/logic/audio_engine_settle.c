@@ -2,6 +2,21 @@
 
 #include "core/seam.h"
 
+CORE_SEAM void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample)
+{
+    bool dop = engine->output_dop;
+    if (was_dop != dop) {
+        sample = dop ? sample * 2 : sample / 2;
+        engine->repeat_a = dop ? engine->repeat_a * 2 : engine->repeat_a / 2;
+        engine->repeat_b = dop ? engine->repeat_b * 2 : (engine->repeat_b + 1) / 2;
+    }
+    if (engine->repeat_state == 2) {
+        engine->skip_frames = sample;
+        engine->decode_limit = engine->repeat_b;
+        engine->segments[0].base_sample = sample;
+    }
+}
+
 CORE_SEAM void audio_engine_settle(AudioEngine *engine, uint32_t previous)
 {
     audio_skip_settle(&engine->effects.skip, engine->segments, engine->segment_count,

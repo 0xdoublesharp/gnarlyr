@@ -35,23 +35,20 @@ typedef struct DemacFilterJob {
     int32_t *samples[2];
 } DemacFilterJob;
 
-typedef bool (*DemacFilterHook)(void *context, DemacFilterJob job);
+typedef enum DemacFilterResult {
+    DEMAC_FILTER_SOFTWARE,
+    DEMAC_FILTER_DONE,
+    DEMAC_FILTER_LOST
+} DemacFilterResult;
 
-typedef struct DemacFilterHistory {
-    const int32_t *residuals;
-    const int32_t *filtered;
-    int count;
-} DemacFilterHistory;
-
-void observe_filter_16_11(int version, int channel, DemacFilterHistory history);
-void observe_filter_64_11(int version, int channel, DemacFilterHistory history);
-void observe_filter_256_13(int version, int channel, DemacFilterHistory history);
+/* A hook that filtered the start of a frame owns the filter state until the next frame start:
+   the software filter does not follow it, so a later failure is DEMAC_FILTER_LOST. */
+typedef DemacFilterResult (*DemacFilterHook)(void *context, DemacFilterJob job);
 
 void demac_filter_init(int level);
 void demac_filter_apply(DemacFilterJob job);
-void demac_filter_observe(DemacFilterJob job, const int32_t *const filtered[2]);
 void demac_filter_set_hook(DemacFilterHook hook, void *context);
-void demac_filter_decode(DemacFilterJob job);
+bool demac_filter_decode(DemacFilterJob job);
 
 void init_filter_16_11(filter_int* buf);
 void apply_filter_16_11(int fileversion, int channel,

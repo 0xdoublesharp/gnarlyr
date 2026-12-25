@@ -5,7 +5,9 @@
 #include "hal/audio.h"
 #include "hal/storage.h"
 #include "hal/system.h"
+#include "screen_modules.h"
 #include "theme_runtime.h"
+#include "wheel_control.h"
 
 static const ExtensionModuleEntry *extension(void)
 {
@@ -109,3 +111,52 @@ void standby_frame(Standby *standby)
         code->standby_frame(standby);
     }
 }
+
+void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
+                    bool display_on)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->battery_follow(screens, battery, now_ms, display_on);
+    }
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+void wheel_header_draw(Canvas *canvas, const Theme *theme, const StatusBarState *state, Rect logo)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->wheel_header_draw(canvas, theme, state, logo);
+    }
+}
+
+bool wheel_control_event(HalWheelEvent wheel, KeyEvent *event)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        return code->wheel_event(wheel, event);
+    }
+    *event = (KeyEvent){.key = wheel.detents > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, .repeats = 1};
+    return true;
+}
+
+bool wheel_control_before(KeyEvent *event, uint32_t now_ms)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code == NULL || code->wheel_before(event, now_ms);
+}
+
+bool wheel_control_after(KeyEvent event)
+{
+    const ExtensionModuleEntry *code = extension();
+    return code != NULL && code->wheel_after(event);
+}
+
+void wheel_control_header(StatusBarState *bar)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->wheel_header(bar);
+    }
+}
+#endif

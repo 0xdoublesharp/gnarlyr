@@ -6,6 +6,8 @@
 #include "core/headphone_audio.h"
 #include "device/stream_drift.h"
 
+#define USB_DAC_RING_FRAMES 4096u
+
 typedef struct UsbAudioSinkStats {
     uint32_t packets;
     uint32_t dropped;
@@ -39,6 +41,9 @@ typedef struct UsbAudioSink {
     uint16_t peaks[2];
     StreamDrift drift;
     HeadphoneAudio headphones;
+    uint32_t *input;
+    uint32_t first;
+    uint32_t epoch;
 } UsbAudioSink;
 
 void usb_audio_sink_init(UsbAudioSink *sink, uint32_t *ring, uint32_t ring_frames);

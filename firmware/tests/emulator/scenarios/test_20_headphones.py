@@ -1,11 +1,10 @@
-import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
     KEY_NEXT,
@@ -50,7 +49,7 @@ def delete_entry(session, folder, name):
     raise AssertionError(name + " not found")
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_headphone_profiles_switch_during_playback_without_a_volume_rise(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
         rig = self.playback_rig()
@@ -137,4 +136,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

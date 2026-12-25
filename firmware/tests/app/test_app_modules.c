@@ -12,11 +12,13 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/audio.h"
+#include "hal/board_caps.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "library_store.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "music_walk.h"
 #include "screen_modules.h"
@@ -24,6 +26,7 @@
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "ui/slide.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
@@ -33,15 +36,9 @@ enum {
     SETTINGS_DEPTH = 2,
     COVER_FLOW_DEPTH = 3,
     ALBUM_DEPTH = 4,
-    HOME_SETTINGS_ROW = 5,
+    HOME_SETTINGS_ROW = 6,
     SETTINGS_PLAYBACK_ROW = 1,
     SETTINGS_CONNECTIONS_ROW = 5,
-    MUSIC_ALBUMS_ROW = 0,
-    MUSIC_ARTISTS_ROW = 1,
-    MUSIC_COVER_FLOW_ROW = 5,
-    MUSIC_SMART_LISTS_ROW = 6,
-    MUSIC_ALL_SONGS_ROW = 7,
-    MUSIC_GENRES_ROW = 9,
     SETTINGS_LIBRARY_ROWS_UP = 2,
     LIBRARY_FORMAT_ROWS_UP = 1,
     SCRIPT_STEP_MS = 8,
@@ -69,7 +66,8 @@ static void add_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void start_app(void)
@@ -89,6 +87,9 @@ static void step(void)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
@@ -132,16 +133,16 @@ static void move_down(int times)
     }
 }
 
-static void select_music_row(int row)
+static void select_music_row(int item)
 {
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
-    move_down(row);
+    move_down(music_row(item));
 }
 
 static void open_cover_flow(void)
 {
-    select_music_row(MUSIC_COVER_FLOW_ROW);
+    select_music_row(MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
 }
 
@@ -184,12 +185,10 @@ static void delete_and_clear_questions_belong_to_the_modules_that_draw_them(void
                 screen_modules_of(&isolated, &isolated.modules.listening.moments.screen));
 }
 
-static void search_is_the_last_music_entry_and_loads_the_library_module(void)
+static void search_loads_the_library_module(void)
 {
     start_app();
-    tap(KEY_PLAY);
-    wait_ms(SLIDE_DURATION_MS);
-    tap(KEY_VOLUME_DOWN);
+    select_music_row(MUSIC_SEARCH);
     tap(KEY_PLAY);
     CHECK(title_is("Search"));
     CHECK_EQUAL(SCREEN_MODULE_LIBRARY, (int)fake_hal_loaded_module());
@@ -198,13 +197,10 @@ static void search_is_the_last_music_entry_and_loads_the_library_module(void)
     CHECK(title_is("Music"));
 }
 
-static void the_personal_tag_manager_opens_before_search(void)
+static void the_personal_tag_manager_loads_the_library_module(void)
 {
     start_app();
-    tap(KEY_PLAY);
-    wait_ms(SLIDE_DURATION_MS);
-    tap(KEY_VOLUME_DOWN);
-    tap(KEY_VOLUME_DOWN);
+    select_music_row(MUSIC_PERSONAL_TAGS);
     tap(KEY_PLAY);
     CHECK(title_is("My tags"));
     CHECK_EQUAL(SCREEN_MODULE_LIBRARY, (int)fake_hal_loaded_module());
@@ -215,7 +211,7 @@ static void the_personal_tag_manager_opens_before_search(void)
 static void smart_lists_open_from_music_and_play_through_the_listening_module(void)
 {
     start_app();
-    select_music_row(MUSIC_SMART_LISTS_ROW);
+    select_music_row(MUSIC_SMART_LISTS);
     tap(KEY_PLAY);
     CHECK(title_is("Smart Lists"));
     CHECK_EQUAL(SCREEN_MODULE_LISTENING, (int)fake_hal_loaded_module());
@@ -264,7 +260,7 @@ static void add_track_files(void)
 
 static void open_never_played_track_actions(void)
 {
-    select_music_row(MUSIC_SMART_LISTS_ROW);
+    select_music_row(MUSIC_SMART_LISTS);
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     move_down(3);
@@ -312,8 +308,17 @@ static void a_smart_list_delete_question_swaps_to_views_and_back_on_cancel_or_de
 
 static void home_art_loads_playing_and_cover_flow_reuses_it(void)
 {
-    start_app();
-    select_music_row(MUSIC_COVER_FLOW_ROW);
+    fake_hal_reset();
+    add_player_files();
+    Settings settings = settings_defaults();
+    settings_set_now_playing_style(&settings, NOW_PLAYING_COVER);
+    uint8_t bytes[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, bytes);
+    hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes);
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+    select_music_row(MUSIC_COVER_FLOW);
     CHECK_EQUAL(1, fake_hal_module_loads());
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
     tap(KEY_PLAY);
@@ -326,7 +331,7 @@ static void home_art_loads_playing_and_cover_flow_reuses_it(void)
 static void a_meter_style_keeps_home_lists_and_now_playing_in_the_stage_module(void)
 {
     start_app_with_style(NOW_PLAYING_VU);
-    select_music_row(MUSIC_ALL_SONGS_ROW);
+    select_music_row(MUSIC_ALL_SONGS);
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     CHECK_EQUAL(1, fake_hal_module_loads());
     tap(KEY_PLAY);
@@ -343,10 +348,10 @@ static void a_meter_style_keeps_home_lists_and_now_playing_in_the_stage_module(v
 
 static void opening_albums_and_genres_under_a_meter_style_needs_no_module_load(void)
 {
-    static const int rows[] = {MUSIC_ALBUMS_ROW, MUSIC_GENRES_ROW};
-    for (int index = 0; index < (int)(sizeof rows / sizeof rows[0]); index++) {
+    static const int items[] = {MUSIC_ALBUMS, MUSIC_GENRES};
+    for (int index = 0; index < (int)(sizeof items / sizeof items[0]); index++) {
         start_app_with_style(NOW_PLAYING_VU);
-        select_music_row(rows[index]);
+        select_music_row(items[index]);
         tap(KEY_PLAY);
         wait_ms(SLIDE_DURATION_MS);
         tap(KEY_PLAY);
@@ -360,7 +365,7 @@ static void opening_albums_and_genres_under_a_meter_style_needs_no_module_load(v
 static int artist_loads(int row)
 {
     start_app_with_style(NOW_PLAYING_VU);
-    select_music_row(MUSIC_ARTISTS_ROW);
+    select_music_row(MUSIC_ARTISTS);
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     move_down(row);
@@ -413,11 +418,27 @@ static void cover_flow_under_a_meter_style_swaps_modules_and_comes_back_intact(v
     CHECK_EQUAL(6, fake_hal_module_loads());
 }
 
-static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(void)
+static void the_cassette_style_keeps_home_lists_and_now_playing_in_the_tape_module(void)
 {
-    start_app_with_style(NOW_PLAYING_VU);
+    start_app_with_style(NOW_PLAYING_CASSETTE);
+    select_music_row(MUSIC_ALL_SONGS);
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    tap(KEY_PLAY);
+    wait_ms(SLIDE_DURATION_MS);
+    CHECK(title_is("Now Playing"));
+    tap(KEY_BACK);
+    CHECK(title_is("All songs"));
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(1, fake_hal_module_loads());
+}
+
+static void check_damaged_module(NowPlayingStyle style, ScreenModule module)
+{
+    start_app_with_style(style);
     fake_hal_evict_module();
-    fake_hal_break_module(SCREEN_MODULE_STAGE, true);
+    fake_hal_break_module(module, true);
     open_cover_flow();
     CHECK(title_is("Cover Flow"));
     tap(KEY_PLAY);
@@ -428,6 +449,16 @@ static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(voi
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
     CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
     CHECK(fake_hal_module_refusals() <= 1);
+}
+
+static void a_damaged_stage_module_leaves_meter_styles_on_the_playing_module(void)
+{
+    check_damaged_module(NOW_PLAYING_VU, SCREEN_MODULE_STAGE);
+}
+
+static void a_damaged_tape_module_leaves_the_cassette_style_on_the_playing_module(void)
+{
+    check_damaged_module(NOW_PLAYING_CASSETTE, SCREEN_MODULE_TAPE);
 }
 
 static void play_from_cover_flow(void)
@@ -455,7 +486,7 @@ static void cycle_style_in_quick_settings(int presses, bool first)
         tap(KEY_VOLUME_DOWN);
     }
     tap(KEY_PLAY);
-    CHECK(title_is("Now Playing style"));
+    CHECK(title_is("Player style"));
     for (int count = 0; count < presses; count++) {
         tap(KEY_VOLUME_UP);
     }
@@ -467,27 +498,28 @@ static void cycle_style_in_quick_settings(int presses, bool first)
     CHECK(title_is("Now Playing"));
 }
 
+static void check_style_cycle(int presses, NowPlayingStyle style, int loads)
+{
+    cycle_style_in_quick_settings(presses, style == NOW_PLAYING_VU);
+    CHECK_EQUAL(style, saved_style());
+    CHECK_EQUAL(style == NOW_PLAYING_CASSETTE            ? SCREEN_MODULE_TAPE
+                : settings_now_playing_uses_stage(style) ? SCREEN_MODULE_STAGE
+                                                         : SCREEN_MODULE_PLAYING,
+                (int)fake_hal_loaded_module());
+    CHECK_EQUAL(loads, fake_hal_module_loads());
+}
+
 static void quick_settings_swaps_the_now_playing_module_once_per_close(void)
 {
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
     int loads = fake_hal_module_loads();
-    cycle_style_in_quick_settings(3, true);
-    CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 2, fake_hal_module_loads());
-    cycle_style_in_quick_settings(1, false);
-    CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 4, fake_hal_module_loads());
-    cycle_style_in_quick_settings(2, false);
-    CHECK_EQUAL(NOW_PLAYING_EDGE_TO_EDGE, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_PLAYING, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 6, fake_hal_module_loads());
-    cycle_style_in_quick_settings(1, false);
-    CHECK_EQUAL(NOW_PLAYING_CASSETTE, saved_style());
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
-    CHECK_EQUAL(loads + 8, fake_hal_module_loads());
+    check_style_cycle(3, NOW_PLAYING_VU, loads + 2);
+    check_style_cycle(1, NOW_PLAYING_SPECTRUM, loads + 4);
+    check_style_cycle(1, NOW_PLAYING_SCOPE, loads + 6);
+    check_style_cycle(1, NOW_PLAYING_STEREO_WAVE, loads + 8);
+    check_style_cycle(2, NOW_PLAYING_EDGE_TO_EDGE, loads + 10);
+    check_style_cycle(1, NOW_PLAYING_CASSETTE, loads + 12);
     CHECK(app_toast_text() == NULL || !toast_is(MISSING));
 }
 
@@ -514,15 +546,16 @@ static void quick_settings_cycles_from_the_style_settings_chose(void)
 {
     start_app_with_style(NOW_PLAYING_COVER);
     play_from_cover_flow();
-    run_script("build any\nset Now Playing style=VU meters\n");
+    run_script("build any\nset Player style=VU meters\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
     CHECK(title_is("Now Playing"));
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, true);
     CHECK_EQUAL(NOW_PLAYING_SPECTRUM, saved_style());
-    run_script("build any\nset Now Playing style=Cassette\n");
+    run_script(BOARD_OPEN_REEL ? "build any\nset Player style=Reel-to-reel\n"
+                               : "build any\nset Player style=Cassette\n");
     CHECK_EQUAL(DEBUG_LINE_OK, debug_runner_script()->status[1]);
-    CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
+    CHECK_EQUAL(SCREEN_MODULE_TAPE, (int)fake_hal_loaded_module());
     cycle_style_in_quick_settings(1, false);
     CHECK_EQUAL(NOW_PLAYING_VU, saved_style());
     CHECK_EQUAL(SCREEN_MODULE_STAGE, (int)fake_hal_loaded_module());
@@ -588,7 +621,7 @@ static void a_dac_headphone_change_over_a_value_list_gives_the_slot_back_before_
     int loads = fake_hal_module_loads();
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 0;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     wait_ms(20);
     CHECK(title_is("Sleep timer"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
@@ -628,7 +661,7 @@ static void a_dac_headphone_change_restores_the_saved_ceiling_when_settings_cann
 
     AppDacSettings dac = app_dac_settings();
     dac.headphones = 2;
-    app_remember_dac(dac);
+    app_remember_dac(&dac);
     CHECK_EQUAL(24, hal_audio_headphones().ceiling);
     wait_ms(20);
     CHECK_EQUAL(1, app_headphone_profiles()->current);
@@ -643,7 +676,7 @@ static void a_dac_headphone_change_restores_the_saved_ceiling_when_settings_cann
 
 static void open_now_playing_from_all_songs(void)
 {
-    select_music_row(MUSIC_ALL_SONGS_ROW);
+    select_music_row(MUSIC_ALL_SONGS);
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     tap(KEY_PLAY);
@@ -702,7 +735,7 @@ static void a_resident_screen_opened_from_a_module_screen_needs_no_load(void)
 static void a_module_that_cannot_load_keeps_the_screen_before_it_and_says_so(void)
 {
     start_app();
-    select_music_row(MUSIC_COVER_FLOW_ROW);
+    select_music_row(MUSIC_COVER_FLOW);
     fake_hal_evict_module();
     fake_hal_break_module(SCREEN_MODULE_PLAYING, true);
     tap(KEY_PLAY);
@@ -718,7 +751,7 @@ static void a_module_that_cannot_load_keeps_the_screen_before_it_and_says_so(voi
 static void after_an_installed_update_a_module_screen_asks_for_a_restart(void)
 {
     start_app();
-    select_music_row(MUSIC_COVER_FLOW_ROW);
+    select_music_row(MUSIC_COVER_FLOW);
     fake_hal_evict_module();
     fake_hal_set_restart_pending(true);
     tap(KEY_PLAY);
@@ -901,7 +934,7 @@ static void open_card_format(void)
 {
     fake_hal_set_card(
         (HalCardInfo){.present = true, .sectors = 64u * 2 * 1024 * 1024, .generation = 1}, true);
-    fake_hal_set_battery((HalBattery){.known = true, .percent = 80});
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 80, .millivolts = 3900});
     open_settings();
     for (int count = 0; count < SETTINGS_LIBRARY_ROWS_UP; count++) {
         tap(KEY_VOLUME_DOWN);
@@ -1033,18 +1066,24 @@ static void start_on_a_fresh_card(void)
     step();
 }
 
-static void the_music_check_walks_the_card_from_its_module(void)
+static bool walk_module_missing;
+
+bool music_walk_start(uint32_t files, bool *unchecked)
+{
+    *unchecked = walk_module_missing;
+    return !walk_module_missing && music_walk_run(files);
+}
+
+static void the_music_check_walks_the_card_without_a_screen_module(void)
 {
     start_on_a_fresh_card();
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
     fake_hal_evict_module();
-    int loads = fake_hal_module_loads();
     int walks = fake_hal_dir_open_count();
     app_request_rescan_if_music_changed();
     step();
     CHECK(fake_hal_dir_open_count() > walks);
-    CHECK_EQUAL(loads + 1, fake_hal_module_loads());
-    CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
+    CHECK(fake_hal_loaded_module() != SCREEN_MODULE_EQUALIZER);
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
 }
 
@@ -1067,13 +1106,13 @@ static void a_music_check_without_its_module_neither_rebuilds_nor_repeats(void)
     start_on_a_fresh_card();
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
     fake_hal_evict_module();
-    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, true);
+    walk_module_missing = true;
     app_request_rescan_if_music_changed();
     step();
     step();
     step();
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
-    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, false);
+    walk_module_missing = false;
     int walks = fake_hal_dir_open_count();
     app_request_rescan_if_music_changed();
     step();
@@ -1085,10 +1124,10 @@ static void a_manual_rescan_without_the_check_module_says_so_instead_of_rebuildi
 {
     start_on_a_fresh_card();
     fake_hal_evict_module();
-    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, true);
+    walk_module_missing = true;
     app_request_rescan();
     step();
-    fake_hal_break_module(SCREEN_MODULE_EQUALIZER, false);
+    walk_module_missing = false;
     CHECK_EQUAL(1, fake_hal_scratch_borrow_count());
     CHECK(toast_is("Screen missing: reinstall update"));
 }
@@ -1130,11 +1169,30 @@ static void an_unknown_internal_half_asks_for_one_music_check_at_start(void)
     CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
     fake_hal_set_empty_card(true);
     music_record_write(&(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET),
-                                      .internal_state = MUSIC_DRIVE_UNKNOWN});
+                                      .internal_state = MUSIC_DRIVE_UNKNOWN,
+                                      .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     CHECK(walks_after_restart() > 0);
     CHECK_EQUAL(0, walks_after_restart());
+}
+
+static void an_outdated_folder_order_asks_for_a_music_check_at_start(void)
+{
+    static const uint32_t OLDER[] = {0, 1};
+    for (size_t index = 0; index < sizeof OLDER / sizeof OLDER[0]; index++) {
+        fake_hal_reset();
+        add_player_files();
+        CHECK(hal_internal_file_reserve(MUSIC_GENERATION_PATH, 4096) == HAL_RESERVE_CREATED);
+        fake_hal_set_empty_card(true);
+        music_record_write(&(MusicRecord){.card = music_walk_fingerprint(MUSIC_WALK_QUIET),
+                                          .folder_order = OLDER[index]});
+        CHECK(!music_check_firmware_is_new());
+        CHECK(music_check_generation_moved());
+        now_ms = START_MS;
+        fake_hal_set_milliseconds(now_ms);
+        CHECK(walks_after_restart() > 0);
+    }
 }
 
 static void a_moved_internal_music_generation_asks_for_a_music_check_at_start(void)
@@ -1162,7 +1220,7 @@ static void about_omits_the_old_usb_controls_and_raw_dac_rows(void)
     AppOptions options = {0};
     diagnostics_menu_build(&screens, &options, &BOARD_THEME);
     const MenuConfig *menu = &app_screens_about(&screens)->diagnostics.config;
-    CHECK_EQUAL(15, menu->item_count);
+    CHECK_EQUAL(DIAGNOSTICS_ITEM_COUNT, menu->item_count);
     for (int index = 0; index < menu->item_count; index++) {
         const char *label = menu->items[index].label;
         CHECK(strcmp(label, "Connect USB") != 0);
@@ -1180,17 +1238,20 @@ int main(void)
         TEST_CASE(a_smart_list_delete_question_swaps_to_views_and_back_on_cancel_or_delete),
         TEST_CASE(a_moved_internal_music_generation_asks_for_a_music_check_at_start),
         TEST_CASE(an_unknown_internal_half_asks_for_one_music_check_at_start),
+        TEST_CASE(an_outdated_folder_order_asks_for_a_music_check_at_start),
         TEST_CASE(a_matching_internal_music_generation_asks_for_nothing_at_start),
         TEST_CASE(about_omits_the_old_usb_controls_and_raw_dac_rows),
         TEST_CASE(discovery_screen_memory_belongs_to_the_library_module),
-        TEST_CASE(search_is_the_last_music_entry_and_loads_the_library_module),
-        TEST_CASE(the_personal_tag_manager_opens_before_search),
+        TEST_CASE(search_loads_the_library_module),
+        TEST_CASE(the_personal_tag_manager_loads_the_library_module),
         TEST_CASE(smart_lists_open_from_music_and_play_through_the_listening_module),
         TEST_CASE(home_art_loads_playing_and_cover_flow_reuses_it),
         TEST_CASE(a_meter_style_keeps_home_lists_and_now_playing_in_the_stage_module),
         TEST_CASE(opening_albums_and_genres_under_a_meter_style_needs_no_module_load),
         TEST_CASE(artists_load_playing_only_for_an_album_strip),
         TEST_CASE(cover_flow_under_a_meter_style_swaps_modules_and_comes_back_intact),
+        TEST_CASE(the_cassette_style_keeps_home_lists_and_now_playing_in_the_tape_module),
+        TEST_CASE(a_damaged_tape_module_leaves_the_cassette_style_on_the_playing_module),
         TEST_CASE(a_damaged_stage_module_leaves_meter_styles_on_the_playing_module),
         TEST_CASE(quick_settings_swaps_the_now_playing_module_once_per_close),
         TEST_CASE(a_meter_style_chosen_in_quick_settings_without_an_intact_stage_shows_cover),
@@ -1221,7 +1282,7 @@ int main(void)
         TEST_CASE(a_setting_changed_by_a_script_gives_the_slot_back_to_the_screen_on_top),
         TEST_CASE(an_about_value_is_read_through_its_module),
         TEST_CASE(settings_that_cannot_load_leave_home_usable),
-        TEST_CASE(the_music_check_walks_the_card_from_its_module),
+        TEST_CASE(the_music_check_walks_the_card_without_a_screen_module),
         TEST_CASE(after_a_music_check_the_screen_on_top_gets_its_module_back),
         TEST_CASE(a_music_check_without_its_module_neither_rebuilds_nor_repeats),
         TEST_CASE(a_manual_rescan_without_the_check_module_says_so_instead_of_rebuilding),

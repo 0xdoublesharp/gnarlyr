@@ -956,44 +956,16 @@ static void a_warm_start_reports_the_previous_run_and_its_fault(void)
     CHECK(has_line("fault.pc: 0x0305a1b2"));
 }
 
-static void the_usb_words_read_at_start_up_and_at_the_report_are_printed_whole(void)
-{
-    static const uint32_t AT_START[DEBUG_REPORT_GRF_WORDS] = {0x00000002, 0x0000001C, 0x00000001,
-                                                              0x00000001, 0x00000000};
-    DebugReportInput input = plain_input();
-    format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line("usb.grf_e8_start: unknown"));
-    CHECK(has_line("usb.grf_98_start: unknown"));
-    input.usb_words = (DebugReportUsbWords){
-        .grf_start = AT_START, .grf = {0x00000000, 0x00000003, 0x00000002, 0x00000000, 0x00000004}};
-    format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line("usb.grf_e8_start: 0x00000002"));
-    CHECK(has_line("usb.grf_84_start: 0x0000001c"));
-    CHECK(has_line("usb.grf_b4_start: 0x00000001"));
-    CHECK(has_line("usb.grf_b8_start: 0x00000001"));
-    CHECK(has_line("usb.grf_98_start: 0x00000000"));
-    CHECK(has_line("usb.grf_e8: 0x00000000"));
-    CHECK(has_line("usb.grf_84: 0x00000003"));
-    CHECK(has_line("usb.grf_b4: 0x00000002"));
-    CHECK(has_line("usb.grf_b8: 0x00000000"));
-    CHECK(has_line("usb.grf_98: 0x00000004"));
-}
-
-static void the_cores_session_bit_is_reported_only_while_the_controller_can_be_read(void)
+static void a_link_that_stopped_answering_is_reported_with_the_controllers_state(void)
 {
     DebugReportInput input = plain_input();
-    input.usb_words.gotgctl = 0x000D0000;
     format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line("usb.gotgctl: unknown"));
-    CHECK(has_line("usb.b_session: unknown"));
-    input.usb_words.core_known = true;
+    CHECK(strstr(text, "usb.stall") == NULL);
+    input.usb.stall = (HalUsbStall){
+        .count = 2, .phase = 1, .words = {0x00012300, 0x04000020, 0x00000001, 0x00000003}};
     format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line("usb.gotgctl: 0x000d0000"));
-    CHECK(has_line("usb.b_session: 1"));
-    input.usb_words.gotgctl = 0x00010000;
-    format(&input, DEBUG_REPORT_BYTES);
-    CHECK(has_line("usb.gotgctl: 0x00010000"));
-    CHECK(has_line("usb.b_session: 0"));
+    CHECK(has_line("usb.stall: 2 phase=1 dsts=0x00012300 gintsts=0x04000020 dctl=0x00000001 "
+                   "pcgcctl=0x00000003"));
 }
 
 static void the_last_usb_session_is_reported_once_there_was_one(void)
@@ -1056,12 +1028,18 @@ static void the_last_usb_session_splits_its_write_time(void)
                                         .fallbacks = 1,
                                         .fifo_words = {256, 128},
                                         .hcon = {0x04C42C80, 0},
-                                        .ui_ms = 1200}};
+                                        .ui_ms = 1200,
+                                        .ui_max_us = 64000,
+                                        .failures = 5,
+                                        .resets = 2,
+                                        .sense_key = 3,
+                                        .sense_code = 12}};
     format(&input, DEBUG_REPORT_BYTES);
-    CHECK(
-        has_line("usb.timing: writes=812 receive_ms=9400 card_ms=2100 idle_ms=350 fast=3 "
-                 "fallbacks=1 fifo_internal=256 fifo_card=128 ui_ms=1200 hcon_internal=0x04c42c80 "
-                 "hcon_card=0x00000000"));
+    CHECK(has_line("usb.timing: writes=812 receive_ms=9400 card_ms=2100 idle_ms=350 fast=3 "
+                   "fallbacks=1 fifo_internal=256 fifo_card=128 ui_ms=1200 "
+                   "ui_max_us=64000 failures=5 resets=2 sense=3 code=12 "
+                   "hcon_internal=0x04c42c80 "
+                   "hcon_card=0x00000000"));
 }
 
 static void the_card_start_reports_detection_power_and_the_failing_command(void)
@@ -1465,11 +1443,17 @@ static void bluetooth_timeline_is_reported_in_milliseconds(void)
                                           .connect_ms = 403,
                                           .connected_ms = 1903,
                                           .stream_ms = 1905,
-                                          .first_audio_ms = 1906}};
+                                          .first_audio_ms = 1906},
+                             .received = 42,
+                             .frames = 7,
+                             .overruns = 1,
+                             .recent_length = 4,
+                             .recent = {'C', 'Q', 'o', '0'}};
     input.bluetooth = &link;
     debug_report_format(&input, text, sizeof text);
     CHECK(strstr(text, "bluetooth.module_on_ms: 100\n") != NULL);
     CHECK(strstr(text, "bluetooth.first_audio_ms: 1906\n") != NULL);
+    CHECK(strstr(text, "bluetooth.recent: 43516f30 rx=42 frames=7 oe=1\n") != NULL);
 }
 
 static void standby_reports_the_drain_window_and_wake_latency(void)
@@ -1591,8 +1575,7 @@ int main(void)
         TEST_CASE(emmc_starts_and_a_lost_start_flag_name_their_phase),
         TEST_CASE(a_cold_start_has_no_previous_run_to_report),
         TEST_CASE(a_warm_start_reports_the_previous_run_and_its_fault),
-        TEST_CASE(the_usb_words_read_at_start_up_and_at_the_report_are_printed_whole),
-        TEST_CASE(the_cores_session_bit_is_reported_only_while_the_controller_can_be_read),
+        TEST_CASE(a_link_that_stopped_answering_is_reported_with_the_controllers_state),
         TEST_CASE(the_last_usb_session_is_reported_once_there_was_one),
         TEST_CASE(the_last_usb_dac_session_reports_its_counters),
         TEST_CASE(the_last_usb_session_splits_its_write_time),

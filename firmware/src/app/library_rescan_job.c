@@ -13,6 +13,7 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "hidden_scan.h"
+#include "library/cjk_tables.h"
 #include "library_store.h"
 #include "missing_fonts.h"
 #include "music_check.h"
@@ -122,7 +123,16 @@ static bool next_entry(void *context, ScanEntry *entry)
     uint32_t since = hal_clock_microseconds();
     bool listed = rescan_overlay_next_entry(&files->dir, entry);
     spend(TIME_LIST, since);
-    return listed || list_internal_root(files, entry);
+    if (listed || files->dir.failed) {
+        return listed;
+    }
+    return list_internal_root(files, entry);
+}
+
+static bool dir_failed(void *context)
+{
+    const RescanFiles *files = context;
+    return files->dir.failed;
 }
 
 static void close_dir(void *context)
@@ -266,6 +276,20 @@ static void report_phase(void *context, uint32_t phase, uint32_t percent)
     rescan->progress.phase(phase, percent);
 }
 
+static void report_font_progress(void *context, uint32_t done, uint32_t total)
+{
+    RescanFiles *rescan = context;
+    hal_system_keep_alive();
+    if (rescan->progress.phase == NULL || total == 0) {
+        return;
+    }
+    uint32_t percent = done == 0 ? 0u : done * 99u / total;
+    if (done > 0 && percent == 0) {
+        percent = 1u;
+    }
+    rescan->progress.phase(3u, percent);
+}
+
 static bool cable_at_start;
 
 static bool covers_interrupted(void *context)
@@ -283,22 +307,19 @@ static void report_cover(void *context, uint32_t done, uint32_t total)
     }
 }
 
-static void ensure_covers_room(RescanFiles *files)
+static bool ensure_covers_room(HalFile *covers, uint32_t entries)
 {
-    uint8_t header[32];
-    if (!hal_file_read(files->library, 0, header, sizeof header) || header[0] != 'D' ||
-        header[1] != 'S' || header[2] != 'D' || header[3] != 'B') {
-        return;
-    }
-    uint32_t albums = bytes_le32(header + 24);
     uint64_t slot = (uint64_t)COVERS_ENTRY_SIZE + 4u + COVER_BUILD_RECORD_BYTES;
-    uint64_t needed = COVERS_HEADER_SIZE + (uint64_t)albums * slot;
-    if (needed <= files->covers.size || needed > 512ull * 1024ull * 1024ull) {
-        return;
+    uint64_t needed = COVERS_HEADER_SIZE + (uint64_t)entries * slot;
+    if (needed <= covers->size) {
+        return true;
     }
-    hal_file_close(&files->covers);
+    if (needed > 512ull * 1024ull * 1024ull) {
+        return false;
+    }
+    hal_file_close(covers);
     (void)hal_file_grow(COVER_CACHE_PATH, (uint32_t)needed);
-    (void)hal_file_open(&files->covers, COVER_CACHE_PATH);
+    return hal_file_open(covers, COVER_CACHE_PATH) && covers->size >= needed;
 }
 
 static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats *stats)
@@ -306,7 +327,12 @@ static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats
     if (!hal_file_open(&files->library, LIBRARY_STORE_PATH)) {
         return SCAN_WRITE_FAILED;
     }
-    ensure_covers_room(files);
+    uint8_t header[32];
+    if (hal_file_read(files->library, 0, header, sizeof header) && header[0] == 'D' &&
+        header[1] == 'S' && header[2] == 'D' && header[3] == 'B') {
+        (void)ensure_covers_room(&files->covers, bytes_le32(header + 24));
+    }
+    uint32_t shortage = 0;
     CoverJob job = {
         .files = scan->files,
         .library = {read_handle, &files->library},
@@ -319,8 +345,15 @@ static ScanResult build_into(const ScanJob *scan, RescanFiles *files, CoverStats
         .progress = {report_cover, files},
         .stop = {covers_interrupted, NULL},
         .first_album = files->first_album,
+        .shortage = &shortage,
     };
     ScanResult result = cover_build(&job, stats);
+    if (result == SCAN_OK && shortage && !covers_interrupted(NULL) &&
+        ensure_covers_room(&files->covers, stats->covers + shortage)) {
+        job.capacity = files->covers.size;
+        job.first_album = 0;
+        result = cover_build(&job, stats);
+    }
     hal_file_close(&files->library);
     return result;
 }
@@ -346,7 +379,9 @@ static void run_passes(const ScanJob *job, RescanOutcome *outcome)
     uint32_t since = hal_clock_microseconds();
     outcome->result = job->memory != NULL ? library_scan(job, &outcome->stats) : SCAN_NO_SCRATCH;
     spend(TIME_TOTAL, since);
-    guard.covers_pending = outcome->result == SCAN_OK ? 1 : guard.covers_pending;
+    guard.covers_pending = outcome->result == SCAN_OK
+                               ? (uint8_t)(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS)
+                               : guard.covers_pending;
     (void)hal_file_write(RESCAN_TIMES_PATH, spent, sizeof spent);
 }
 
@@ -358,6 +393,32 @@ static BuilderScratch open_tag_cache(HalFile *file)
     }
     return (BuilderScratch){read_handle, write_handle, file, file->size};
 }
+
+#ifdef ECHO_CJK_LEGACY
+static void attach_legacy(HalFile *file)
+{
+    static const char PATH[] = CJK_TABLE_PATH;
+    if (hal_file_open(file, PATH) || hal_file_open(file, PATH + CJK_TABLE_CARD_PATH_SKIP)) {
+        (void)cjk_table_attach((ByteSource){read_handle, file}, file->size);
+    }
+}
+
+static void detach_legacy(HalFile *file)
+{
+    cjk_table_detach();
+    hal_file_close(file);
+}
+#else
+static void attach_legacy(HalFile *file)
+{
+    *file = (HalFile){.handle = -1, .size = 0};
+}
+
+static void detach_legacy(HalFile *file)
+{
+    (void)file;
+}
+#endif
 
 static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgress progress,
                                 uint32_t stops)
@@ -376,7 +437,8 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
     HalFile cache;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
+                  dir_failed},
         .memory = memory,
         .size = size,
         .listing = listing,
@@ -390,18 +452,27 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
         .tag_cache = open_tag_cache(&cache),
         .full = full || stops != 0 || guard.next_skip != 0,
     };
+    HalFile legacy;
+    attach_legacy(&legacy);
     if (hidden_scan_load(&rescan_files.hidden)) {
         run_passes(&job, &outcome);
     } else {
         outcome.result = SCAN_WRITE_FAILED;
     }
+    detach_legacy(&legacy);
     hal_file_close(&rescan_files.library);
     hal_file_close(&cache);
     if (outcome.result == SCAN_OK) {
         hidden_scan_forget_runtime();
-        missing_fonts_record(memory, size, app_theme()->fonts.body);
+        MissingFontsOptions options = {
+            .progress = report_font_progress,
+            .progress_context = &rescan_files,
+            .include_embedded = false,
+        };
+        outcome.missing_names = missing_fonts_record_with(memory, size, app_theme()->fonts.body,
+                                                          &job.files, &options, NULL);
     }
-    end_guard(outcome.result == SCAN_WRITE_FAILED);
+    end_guard(outcome.result == SCAN_WRITE_FAILED || outcome.result == SCAN_READ_FAILED);
     hal_file_close(&rescan_files.scratch);
     return outcome;
 }
@@ -438,16 +509,45 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     cable_at_start = hal_power_cable();
     uint32_t size = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
+                  dir_failed},
         .memory = hal_system_borrow_scratch(&size),
     };
     job.size = size;
     pass = 1;
+    bool need_covers = (guard.covers_pending & SCAN_GUARD_COVERS_PENDING) != 0 ||
+                       guard.covers_pending == 0 || progress != NULL;
+    bool refresh_fonts = (guard.covers_pending & SCAN_GUARD_REFRESH_FONTS) != 0;
     if (job.memory != NULL) {
-        outcome.cover_result =
-            scan_guard_covers_allowed(&guard) ? build_covers(&job, &outcome.covers) : SCAN_NO_ROOM;
+        if (!scan_guard_covers_allowed(&guard)) {
+            outcome.cover_result = SCAN_NO_ROOM;
+            need_covers = false;
+            refresh_fonts = false;
+        } else {
+            outcome.cover_result = need_covers ? build_covers(&job, &outcome.covers) : SCAN_OK;
+            if (outcome.cover_result != SCAN_STOPPED) {
+                need_covers = false;
+                if (refresh_fonts) {
+                    bool fonts_stopped = false;
+                    MissingFontsOptions options = {
+                        .stop = covers_interrupted,
+                        .include_embedded = true,
+                    };
+                    outcome.missing_names =
+                        missing_fonts_record_with(job.memory, job.size, app_theme()->fonts.body,
+                                                  &job.files, &options, &fonts_stopped);
+                    refresh_fonts = fonts_stopped;
+                    if (fonts_stopped) {
+                        outcome.cover_result = SCAN_STOPPED;
+                    }
+                }
+            }
+        }
     }
-    guard.covers_pending = outcome.cover_result == SCAN_STOPPED ? 1 : 0;
+    guard.covers_pending = outcome.cover_result == SCAN_STOPPED
+                               ? (uint8_t)((need_covers ? SCAN_GUARD_COVERS_PENDING : 0u) |
+                                           (refresh_fonts ? SCAN_GUARD_REFRESH_FONTS : 0u))
+                               : 0;
     end_guard(false);
     note_firmware();
     return outcome;
@@ -457,4 +557,5 @@ const RescanModuleEntry RESCAN_MODULE_ENTRY = {
     .magic = RESCAN_MODULE_MAGIC,
     .run = rescan_run,
     .covers = covers_run,
+    .format = library_rescan_text,
 };

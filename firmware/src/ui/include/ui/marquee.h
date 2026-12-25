@@ -1,11 +1,12 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "gfx/rect.h"
 
 enum {
-    MARQUEE_STEP_MS = 100
+    MARQUEE_STEP_MS = 20
 };
 
 #define MARQUEE_STILL UINT32_MAX
@@ -21,6 +22,7 @@ typedef struct MarqueeTiming {
     uint32_t pause_ms;
     uint32_t speed_px_per_s;
     int gap_px;
+    bool once;
 } MarqueeTiming;
 
 int marquee_offset(MarqueeTiming timing, int text_width, int view_width, uint32_t elapsed_ms);

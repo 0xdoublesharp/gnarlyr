@@ -386,7 +386,8 @@ class OnDemandOnlyTests(unittest.TestCase):
         delegated.assert_called_once_with(["--tla"])
 
     def test_formal_checks_are_not_in_any_test_group(self):
-        for pattern in firmware.GROUPS.values():
+        for pattern in (firmware.test_pattern(group, preset)
+                        for preset in firmware.HOST_PRESETS for group in firmware.GROUPS):
             for name in [*manifest()["cbmc"]["harnesses"], *manifest()["tla"]["models"], "formal"]:
                 self.assertIsNone(re.search(pattern, name), (pattern, name))
 

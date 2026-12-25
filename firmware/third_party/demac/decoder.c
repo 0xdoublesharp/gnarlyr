@@ -114,54 +114,30 @@ void demac_filter_apply(DemacFilterJob job)
     }
 }
 
-static void observe_channel(DemacFilterJob job, int channel, const int32_t *filtered)
-{
-    DemacFilterHistory history = {job.samples[channel], filtered, job.count};
-    switch (job.level) {
-    case 2000:
-        observe_filter_16_11(job.version, channel, history);
-        break;
-    case 3000:
-        observe_filter_64_11(job.version, channel, history);
-        break;
-    case 4000:
-        apply_filter_32_10(job.version, channel, job.samples[channel], job.count);
-        observe_filter_256_13(job.version, channel, history);
-        break;
-    }
-    memcpy(job.samples[channel], filtered, (size_t)job.count * sizeof(*filtered));
-}
-
-void demac_filter_observe(DemacFilterJob job, const int32_t *const filtered[2])
-{
-    for (int channel = 0; channel < 2; channel++) {
-        if (job.samples[channel] != NULL) {
-            observe_channel(job, channel, filtered[channel]);
-        }
-    }
-}
-
 void demac_filter_set_hook(DemacFilterHook hook, void *context)
 {
     filter_hook = hook;
     filter_context = context;
 }
 
-void demac_filter_decode(DemacFilterJob job)
+bool demac_filter_decode(DemacFilterJob job)
 {
-    if (filter_hook == NULL || !filter_hook(filter_context, job)) {
+    DemacFilterResult result =
+        filter_hook != NULL ? filter_hook(filter_context, job) : DEMAC_FILTER_SOFTWARE;
+    if (result == DEMAC_FILTER_SOFTWARE) {
         demac_filter_apply(job);
     }
+    return result != DEMAC_FILTER_LOST;
 }
 
-static void decode_filters(const struct ape_ctx_t *ape_ctx, int32_t *decoded0, int32_t *decoded1,
+static bool decode_filters(const struct ape_ctx_t *ape_ctx, int32_t *decoded0, int32_t *decoded1,
                            int count)
 {
-    demac_filter_decode((DemacFilterJob){.version = ape_ctx->fileversion,
-                                        .level = ape_ctx->compressiontype,
-                                        .count = count,
-                                        .frame_start = ape_ctx->blocksdecoded == count,
-                                        .samples = {decoded0, decoded1}});
+    return demac_filter_decode((DemacFilterJob){.version = ape_ctx->fileversion,
+                                               .level = ape_ctx->compressiontype,
+                                               .count = count,
+                                               .frame_start = ape_ctx->blocksdecoded == count,
+                                               .samples = {decoded0, decoded1}});
 }
 
 void init_frame_decoder(struct ape_ctx_t* ape_ctx,
@@ -199,7 +175,9 @@ int ICODE_ATTR_DEMAC decode_chunk(struct ape_ctx_t* ape_ctx,
             return 0;
         }
 
-        decode_filters(ape_ctx, decoded0, NULL, count);
+        if (!decode_filters(ape_ctx, decoded0, NULL, count)) {
+            return -1;
+        }
 
         /* Now apply the predictor decoding */
         predictor_decode_mono(&ape_ctx->predictor,decoded0,count);
@@ -232,7 +210,9 @@ int ICODE_ATTR_DEMAC decode_chunk(struct ape_ctx_t* ape_ctx,
             return 0;
         }
 
-        decode_filters(ape_ctx, decoded0, decoded1, count);
+        if (!decode_filters(ape_ctx, decoded0, decoded1, count)) {
+            return -1;
+        }
 
         /* Now apply the predictor decoding */
         predictor_decode_stereo(&ape_ctx->predictor,decoded0,decoded1,count);

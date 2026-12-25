@@ -27,6 +27,7 @@ enum {
     BUILDER_MAX_DEPTH = 64,
     BUILDER_TEXT_CAPACITY = 1024,
     BUILDER_MAX_RECORD = 2 * BUILDER_TEXT_CAPACITY + 64,
+    BUILDER_STREAM_BUFFER = 4096,
     BUILDER_ALIGNMENT = 8
 };
 
@@ -88,6 +89,17 @@ typedef struct Region {
     uint32_t offset;
     uint32_t size;
 } Region;
+
+typedef struct Tail {
+    Out out;
+    uint32_t start;
+} Tail;
+
+typedef struct Stream {
+    In in;
+    uint8_t *record;
+    bool live;
+} Stream;
 
 typedef struct TrackRow {
     uint32_t text[BUILDER_FIELDS];
@@ -164,6 +176,8 @@ typedef struct Prepared {
     uint32_t music_albums;
     uint32_t music_tracks;
     Region genre_spelling;
+    Region album_titles;
+    Region initials;
     Region folder_order;
     Region final_tracks;
     Region track_album;
@@ -256,6 +270,11 @@ bool in_get(In *in, void *bytes, uint32_t length);
 bool in_record(In *in, uint8_t *record);
 bool in_done(const In *in);
 
+bool tail_open(BuilderState *state, Tail *tail, uint8_t *buffer);
+bool tail_close(BuilderState *state, Tail *tail, Region *written);
+bool stream_open(BuilderState *state, Stream *stream, Region region);
+bool stream_pull(Stream *stream);
+
 bool cache_init(Cache *cache, Store *store, Arena *arena, uint32_t block_size, uint32_t count);
 bool cache_read(Cache *cache, uint32_t offset, void *bytes, uint32_t length);
 void cache_forget(Cache *cache);
@@ -268,7 +287,7 @@ void builder_folder_decode(const uint8_t *bytes, FolderRow *row);
 void builder_folder_encode(const FolderRow *row, uint8_t *bytes);
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared);
-bool builder_rank(BuilderState *state, Prepared *prepared);
+bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin);
 bool builder_model(BuilderState *state, Prepared *prepared);
 bool builder_index_paths(BuilderState *state, Prepared *prepared);
 uint32_t builder_resolve_entry(BuilderState *state, Prepared *prepared, const char *folder,

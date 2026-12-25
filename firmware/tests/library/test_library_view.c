@@ -502,12 +502,64 @@ static void cancelling_a_sort_cannot_publish_partial_rows(void)
 }
 
 enum {
-    LARGE_TITLES_OFFSET = 3000000
+    LARGE_TITLES_OFFSET = 3000000,
+    TREE_TEST_TRACKS = 4102,
+    TREE_FOLDERS_OFFSET = 200000,
+    TREE_LINKS_OFFSET = 201000
 };
+
+static bool read_tree_fixture(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    (void)context;
+    static const uint16_t LINKS[] = {1, 2, 0, 1, 4100, 4101, 0, 4100};
+    uint8_t *out = bytes;
+    if (offset < TREE_TEST_TRACKS * 32u && offset % 32u == 0 && length == 32) {
+        memset(out, 0, length);
+        return true;
+    }
+    if (offset >= TREE_FOLDERS_OFFSET && offset < TREE_FOLDERS_OFFSET + 3u * 16u &&
+        (offset - TREE_FOLDERS_OFFSET) % 16u == 0 && length == 16) {
+        uint32_t index = (offset - TREE_FOLDERS_OFFSET) / 16u;
+        memset(out, 0, length);
+        bytes_put_le16(out + 4, index == 0 ? (uint32_t)LIBRARY_NONE : 0u);
+        bytes_put_le16(out + 6, index == 0 ? 2u : 0u);
+        bytes_put_le32(out + 8, index == 0 ? 0u : index == 1 ? 6u : 7u);
+        bytes_put_le16(out + 12, index == 0 ? 4u : 1u);
+        bytes_put_le16(out + 14, index == 0 ? 0u : (uint32_t)LIBRARY_FOLDER_SHEET);
+        return true;
+    }
+    if (offset >= TREE_LINKS_OFFSET && offset < TREE_LINKS_OFFSET + sizeof LINKS &&
+        (offset - TREE_LINKS_OFFSET) % 2u == 0 && length == 2) {
+        bytes_put_le16(out, LINKS[(offset - TREE_LINKS_OFFSET) / 2u]);
+        return true;
+    }
+    return false;
+}
+
+static void folder_tree_bitmap_cache_flushes_dirty_pages_across_page_switches(void)
+{
+    memset(&work, 0, sizeof work);
+    Library library = {
+        .source = {read_tree_fixture, NULL}, .content_known = true, .content_fingerprint = 4321};
+    library.sections[LIBRARY_TRACKS] =
+        (LibrarySectionInfo){0, TREE_TEST_TRACKS, 32, TREE_TEST_TRACKS};
+    library.sections[LIBRARY_FOLDERS] = (LibrarySectionInfo){TREE_FOLDERS_OFFSET, 3, 16, 3};
+    library.sections[LIBRARY_LINKS] = (LibrarySectionInfo){TREE_LINKS_OFFSET, 8, 2, 8};
+    LibraryViewConfig config = library_view_defaults();
+    config.source = browse_root_query(BROWSE_FOLDER_TREE);
+    library_view_begin(&view, &library, &config, scratch());
+    CHECK_EQUAL(LIBRARY_VIEW_READY, finish());
+    CHECK_EQUAL(4, work.reads);
+    CHECK_EQUAL(19, work.writes);
+    const uint16_t wanted[] = {0, 4100, 1, 4101};
+    CHECK(results_are(wanted, 4));
+}
 
 static bool read_large(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
-    (void)context;
+    if (context != NULL) {
+        (*(uint32_t *)context)++;
+    }
     uint8_t *out = bytes;
     if (offset < UINT16_MAX * 32u && offset % 32u == 0 && length == 32) {
         memset(out, 0, length);
@@ -520,6 +572,25 @@ static bool read_large(void *context, uint32_t offset, void *bytes, uint32_t len
         return true;
     }
     return false;
+}
+
+static void merge_sort_reuses_retained_comparison_keys_across_steps(void)
+{
+    memset(&work, 0, sizeof work);
+    uint32_t calls = 0;
+    Library library = {
+        .source = {read_large, &calls}, .content_known = true, .content_fingerprint = 5678};
+    library.sections[LIBRARY_TRACKS] = (LibrarySectionInfo){0, 16, 32, 16};
+    library.sections[LIBRARY_TITLE_ORDER] = (LibrarySectionInfo){LARGE_TITLES_OFFSET, 16, 2, 16};
+    LibraryViewConfig config = library_view_defaults();
+    config.sort = LIBRARY_VIEW_SORT_DURATION;
+    config.descending = true;
+    library_view_begin(&view, &library, &config, scratch());
+    CHECK_EQUAL(LIBRARY_VIEW_READY, finish());
+    CHECK_EQUAL(16, view.count);
+    CHECK(calls < 88);
+    const uint16_t wanted[] = {15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0};
+    CHECK(results_are(wanted, 16));
 }
 
 static void a_full_65535_track_catalogue_sorts_without_a_resident_result_array(void)
@@ -625,6 +696,8 @@ int main(void)
         TEST_CASE(personal_tag_predicates_combine_with_metadata_and_propagate_errors),
         TEST_CASE(album_and_playlist_scopes_keep_only_their_original_ids_and_duplicates),
         TEST_CASE(folder_tree_traversal_keeps_cue_parts_without_parent_duplicates),
+        TEST_CASE(folder_tree_bitmap_cache_flushes_dirty_pages_across_page_switches),
+        TEST_CASE(merge_sort_reuses_retained_comparison_keys_across_steps),
         TEST_CASE(cancelling_a_sort_cannot_publish_partial_rows),
         TEST_CASE(a_full_65535_track_catalogue_sorts_without_a_resident_result_array),
         TEST_CASE(folded_substring_search_preserves_original_track_identity),

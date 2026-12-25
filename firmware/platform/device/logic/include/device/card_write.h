@@ -45,6 +45,7 @@ typedef struct CardStream {
     uint32_t count;
     bool closed_ended;
     bool failed;
+    bool read;
 } CardStream;
 
 bool card_stream_open(CardStream *stream, const CardStreamOps *ops, CardStreamStart start);

@@ -1,0 +1,83 @@
+{
+  "id": "a335a12e-e8cb-42e6-b73e-fbab71456016",
+  "name": "Hi-Fi Receiver",
+  "author": "Doublesharp",
+  "version": "1.2.0",
+  "licence": "CC0-1.0",
+  "homepage": "",
+  "gallery": "",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#0b0f14",
+    "text": "#f1e6cf",
+    "text_secondary": "#cdb991",
+    "text_tertiary": "#a8987c",
+    "selection_background": "#163a56",
+    "selection_top": "#7fc4ff",
+    "selection_shine": "#ffb54a",
+    "selection_text": "#ffffff",
+    "header_background": "#c8b58e",
+    "header_top": "#efe2c2",
+    "header_text": "#1a1610",
+    "divider": "#3a3326",
+    "scrollbar_thumb": "#cdb991",
+    "danger": "#ff6b5a",
+    "success": "#7ee08f",
+    "chevron": "#cdb991",
+    "accent": "#6dffa8",
+    "accent_alt": "#ffb54a",
+    "backdrop_top": "#3a2315",
+    "backdrop_bottom": "#1c110a"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

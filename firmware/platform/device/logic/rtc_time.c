@@ -21,22 +21,26 @@ bool rtc_time_registers(uint32_t utc_s, uint8_t registers[RTC_TIME_REGISTERS])
     return rtc_registers_encode(&time, registers);
 }
 
+static bool utc_of(const RtcTime *time, uint32_t *utc_s)
+{
+    if (time->day > calendar_month_days((CalendarMonth){time->year, time->month})) {
+        return false;
+    }
+    uint32_t days = calendar_days((CalendarDate){time->year, time->month, time->day, 0});
+    *utc_s = days * CALENDAR_DAY_SECONDS + time->hour * HOUR_SECONDS +
+             time->minute * MINUTE_SECONDS + time->second;
+    return true;
+}
+
 bool rtc_time_utc(const uint8_t registers[RTC_TIME_REGISTERS], uint32_t *utc_s)
 {
     RtcTime time;
-    if (!rtc_registers_decode(registers, &time) ||
-        time.day > calendar_month_days((CalendarMonth){time.year, time.month})) {
-        return false;
-    }
-    uint32_t days = calendar_days((CalendarDate){time.year, time.month, time.day, 0});
-    *utc_s = days * CALENDAR_DAY_SECONDS + time.hour * HOUR_SECONDS + time.minute * MINUTE_SECONDS +
-             time.second;
-    return true;
+    return rtc_registers_decode(registers, &time) && utc_of(&time, utc_s);
 }
 
 bool rtc_time_trusted(const uint8_t registers[RTC_TIME_REGISTERS], uint32_t *utc_s)
 {
     RtcTime time;
     return rtc_registers_decode(registers, &time) && !time.voltage_low && time.year >= 2024 &&
-           time.year <= 2099 && time.weekday < CALENDAR_WEEK_DAYS && rtc_time_utc(registers, utc_s);
+           time.year <= 2099 && time.weekday < CALENDAR_WEEK_DAYS && utc_of(&time, utc_s);
 }

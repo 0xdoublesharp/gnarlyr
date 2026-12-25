@@ -10,21 +10,28 @@ import subprocess
 import sys
 import tempfile
 
+from common import parse_players_config
 import firmware
 import release_package as package
 
 
 ROOT = firmware.ROOT
 PROJECT = package.IDENTITY["short_name"].lower()
+LOCAL_WEBSITE = ROOT / ".local/website"
+WEBSITE = Path(os.environ.get(f"{PROJECT.upper()}_WEBSITE_ROOT",
+                              LOCAL_WEBSITE if LOCAL_WEBSITE.exists() else ROOT.parent / f"{PROJECT}-website")).resolve()
 REPO = f"0x{package.IDENTITY['manufacturer'].lower()}/{PROJECT}"
 RELEASES = f"https://github.com/{REPO}/releases"
 API = f"repos/{REPO}/releases"
 THEMES = package.THEMES
+GALLERY_PACKS = f"https://{package.IDENTITY['name'].lower()}.com/studio/packs/"
 PRESETS = ("device", "release")
 PYTHON = Path(os.environ.get("ECHO_VENV", firmware.VENV_DEFAULT)).resolve() / "bin/python"
 CHANGELOG_HEADING = re.compile(r"^## \[([^\]]+)\] - (Unreleased|\d{4}-\d{2}-\d{2})$", re.M)
 COMMIT = re.compile(r"[0-9a-f]{40}")
 SHA256 = re.compile(r"[0-9a-f]{64}")
+GH_SECONDS = 2 * 60
+TRANSFER_SECONDS = 20 * 60
 
 
 def run(*args, **kwargs):
@@ -48,51 +55,67 @@ def changelog(version, path):
     raise ValueError(f"{path.name}: missing changelog entry for {version}")
 
 
+def players_config(site):
+    name = f"{PROJECT.upper()}_PLAYERS_CONFIG"
+    return parse_players_config((site / "players-config.js").read_bytes(), name)
+
+
 def check_site(version, site, published):
-    version_name = version[1:]
-    comparison = (site / "comparison.html").read_text()
-    headings = re.findall(rf'data-player="{re.escape(PROJECT)}">[^<]+<small>ECHO · ([^<]+)</small>', comparison)
-    intro = re.findall(r'class="intro">[^\n]+?' + re.escape(RELEASES) + r'/tag/(v[^"]+)">([^ <]+)',
-                       comparison)
-    if headings != [version_name, version_name] or intro != [(version, version_name)]:
-        raise ValueError(f"comparison.html: the intro and both firmware headings must name {version}")
+    """Check the site's release pins against the known tags; return the theme hashes pinned to `version`."""
+    known = published | {version}
 
     install = (site / "install.html").read_text()
     direct = re.findall(re.escape(RELEASES) + r'/download/(v[^"/]+)/([^"?#]+)', install)
     download_names = {package.STOCK_IMAGE, package.SUMS}
     pins = {tag for tag, _ in direct}
     if (len(direct) != len(download_names) or {name for _, name in direct} != download_names
-            or len(pins) != 1 or not pins <= published | {version}):
+            or len(pins) != 1 or not pins <= known):
         raise ValueError("install.html: direct firmware links must share a known release tag")
     installed = pins.pop()
+    config = players_config(site)
+    for target, entry in config["targets"].items():
+        for channel, pin in entry["releases"].items():
+            if pin and pin.get("tag") not in known:
+                raise ValueError(f"players-config.js: {target} {channel} pin {pin.get('tag')} is not a known release tag")
+    echo = config["targets"][package.PRIMARY_TARGET]["releases"]
+    if echo["stable"] and echo["stable"]["tag"] != installed:
+        raise ValueError(f"install.html: direct firmware links name {installed}, not the stable pin "
+                         f"{echo['stable']['tag']} in players-config.js")
     release_links = re.escape(RELEASES) + r'/tag/(v[^"?#]+)'
-    if set(re.findall(release_links, install)) != {installed} or f"Download Firmware {installed} directly" not in install:
+    if set(re.findall(release_links, install)) != {installed}:
         raise ValueError(f"install.html: the firmware download and release links must name {installed}")
 
     languages = (site / "languages.html").read_text()
-    if not set(re.findall(release_links, languages)) <= published | {version}:
+    if not set(re.findall(release_links, languages)) <= known:
         raise ValueError("languages.html: language pack links must point to known release tags")
 
     catalog = json.loads((site / "themes-catalog.json").read_text())
     official = {item["id"]: item for item in catalog["themes"] if item["id"] + ".gtheme" in THEMES}
+    hashes = {}
     for name in THEMES:
         item = official.get(Path(name).stem, {})
-        if item.get("downloadUrl") != f"{RELEASES}/download/{version}/{name}":
-            raise ValueError(f"themes-catalog.json: {name} must link to {version}")
+        url = item.get("downloadUrl", "")
+        link = re.fullmatch(re.escape(RELEASES) + r"/download/(v[^/]+)/" + re.escape(name), url)
+        # The website builds and hash-checks the packs it hosts itself.
+        hosted = url == f"{GALLERY_PACKS}{Path(name).stem}-{item.get('version')}.gtheme"
+        if not hosted and (not link or link[1] not in known):
+            raise ValueError(f"themes-catalog.json: {name} must link to a known release tag or its gallery pack")
         if not SHA256.fullmatch(item.get("sha256", "")):
             raise ValueError(f"themes-catalog.json: {name} needs a SHA-256")
-    return {f"{slug}.gtheme": item["sha256"] for slug, item in official.items()}
+        if link and link[1] == version:
+            hashes[name] = item["sha256"]
+    return hashes
 
 
 def check_candidate(version):
     notes, published = changelog(version, ROOT / "CHANGELOG.md")
-    return notes, check_site(version, ROOT / "site", published)
+    return notes, check_site(version, WEBSITE / "site", published)
 
 
-def asset_names():
+def asset_names(targets=(), build_label=""):
     return {package.IMAGE, package.STOCK_IMAGE, package.source_name(), package.MANIFEST, package.SUMS,
-            package.ENGLISH_PACK, package.LANGUAGE_CATALOG,
-            *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
+            package.ENGLISH_PACK, package.LANGUAGE_CATALOG, *package.target_names(targets, build_label),
+            package.TOUR, *THEMES, *(f"{code}.pack" for code in package.language_codes(package.LANGUAGES))}
 
 
 def check_theme(path):
@@ -100,7 +123,7 @@ def check_theme(path):
 
 
 def verify_assets(directory, version, commit, theme_hashes):
-    manifest = package.verify(directory, version, commit, extra_assets=THEMES)
+    manifest = package.verify(directory, version, commit, extra_assets=(*THEMES, package.TOUR))
     build = package.label(version) or commit[:7]
     if manifest.get("version") != package.IDENTITY["version"] or manifest.get("model") != package.MODEL:
         raise ValueError(f"{package.MANIFEST}: wrong firmware version or model")
@@ -108,9 +131,17 @@ def verify_assets(directory, version, commit, theme_hashes):
         raise ValueError(f"{package.IMAGE}: expected build {build!r}")
     for name in THEMES:
         check_theme(directory / name)
-        if theme_hashes and manifest["files"][name]["sha256"] != theme_hashes[name]:
+        if name in theme_hashes and manifest["files"][name]["sha256"] != theme_hashes[name]:
             raise ValueError(f"{name}: SHA-256 differs from themes-catalog.json")
     return manifest
+
+
+def check_website_revision():
+    expected = (ROOT / "tools/website-revision").read_text().strip()
+    if not COMMIT.fullmatch(expected) or git("-C", WEBSITE, "rev-parse", "HEAD") != expected:
+        raise ValueError(f"Check out {PROJECT}-website at {expected} before preparing or publishing this release")
+    if git("-C", WEBSITE, "status", "--porcelain"):
+        raise ValueError("The website checkout must be clean")
 
 
 def clean_head():
@@ -134,19 +165,36 @@ def staging_directory(version, commit, directory):
     return path
 
 
-def prepare(version, build_label, directory, jobs, theme_hashes):
+def target_presets(targets, build_label):
+    """Map each extra target to the firmware preset that builds its image for this release."""
+    presets = {}
+    for target in targets:
+        preset = f"{package.target_id(target)}-{package.preset(build_label)}"
+        if preset not in firmware.DEVICE_PRESETS:
+            raise ValueError(f"{target}: there is no {preset} firmware preset to build this release")
+        presets[package.target_id(target)] = preset
+    return presets
+
+
+def prepare(version, build_label, directory, jobs, theme_hashes, targets=()):
+    presets = target_presets(targets, build_label)
     commit = clean_head()
+    check_website_revision()
     temporary = scratch_tmp()
     output = staging_directory(version, commit, directory)
     if output.exists():
         raise ValueError(f"{output} already exists. Choose a new --directory for a fresh package")
-    env = {**os.environ, "TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1",
+    env = {**os.environ, "SITE_SOURCE_ROOT": str(ROOT), "TMPDIR": str(temporary), "PYTHONDONTWRITEBYTECODE": "1",
            "ECHO_BUILD_TAG": build_label, "SOURCE_DATE_EPOCH": git("show", "-s", "--format=%ct", commit)}
-    run(sys.executable, ROOT / "tools/publish_site.py", "--check", env=env, stdout=subprocess.DEVNULL)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".prepare-", dir=output.parent) as work:
         work = Path(work)
+        run(sys.executable, WEBSITE / "tools/publish_site.py", "--check", "--tour-output", work / package.TOUR,
+            env=env, stdout=subprocess.DEVNULL)
         run(sys.executable, ROOT / "tools/firmware.py", "sizes", "--jobs", str(jobs), env=env)
+        for preset in presets.values():
+            if preset not in firmware.SIZE_PRESETS:
+                run(sys.executable, ROOT / "tools/firmware.py", "build", "--preset", preset, "--jobs", str(jobs), env=env)
         candidate = work / "candidate"
         for preset in PRESETS:
             (candidate / preset).mkdir(parents=True)
@@ -157,20 +205,28 @@ def prepare(version, build_label, directory, jobs, theme_hashes):
             "--output", source, commit)
         if clean_head() != commit:
             raise ValueError("The checkout changed during preparation")
+        extra_targets = {}
+        for target, preset in presets.items():
+            (candidate / preset).mkdir(parents=True)
+            built = package.targets()[target]["image"]
+            shutil.copyfile(ROOT / "firmware/build" / preset / built, candidate / preset / built)
+            extra_targets[target] = candidate / preset / built
         assets = candidate / "assets"
         image = candidate / package.preset(build_label) / package.IMAGE
-        package.package_release(image, source, assets, commit, version, python=PYTHON, env=env)
+        package.package_release(image, source, assets, commit, version, python=PYTHON, env=env,
+                                extra_assets=(work / package.TOUR,), extra_targets=extra_targets)
         verify_assets(assets, version, commit, theme_hashes)
         candidate.rename(output)
     print(output)
 
 
 def gh_json(*args):
-    return json.loads(run("gh", "api", "--hostname", "github.com", *args, stdout=subprocess.PIPE).stdout)
+    return json.loads(run("gh", "api", "--hostname", "github.com", *args, stdout=subprocess.PIPE,
+                          timeout=GH_SECONDS).stdout)
 
 
 def gh_release(*args):
-    run("gh", "release", *args, "--repo", "github.com/" + REPO)
+    run("gh", "release", *args, "--repo", "github.com/" + REPO, timeout=TRANSFER_SECONDS)
 
 
 def find_release(version):
@@ -197,7 +253,7 @@ def stage(version, prerelease, directory, notes, theme_hashes):
     commit = clean_head()
     scratch_tmp()
     assets = staging_directory(version, commit, directory) / "assets"
-    verify_assets(assets, version, commit, theme_hashes)
+    package.check_publishable(verify_assets(assets, version, commit, theme_hashes))
     release = find_release(version)
     if release is not None and not release["draft"]:
         raise ValueError(f"{version} is already published")
@@ -213,10 +269,10 @@ def stage(version, prerelease, directory, notes, theme_hashes):
         gh_release("upload", version, "--clobber", *files)
 
 
-def remote_assets(release):
+def remote_assets(release, build_label):
     pages = gh_json(f"{API}/{release['id']}/assets?per_page=100", "--paginate", "--slurp")
     assets = {asset["name"]: asset for page in pages for asset in page}
-    package.check_names("GitHub release assets", assets.keys(), asset_names())
+    package.check_names("GitHub release assets", assets.keys(), asset_names(package.targets_in(assets.keys()), build_label))
     for name, asset in assets.items():
         if asset["state"] != "uploaded" or type(asset["id"]) is not int:
             raise ValueError(f"{name}: GitHub asset is not uploaded")
@@ -228,33 +284,36 @@ def smoke(version, release, theme_hashes):
     if not COMMIT.fullmatch(commit):
         raise ValueError(f"{version}: GitHub release must target a full source commit SHA")
     check_remote_tag(version, commit)
-    assets = remote_assets(release)
+    assets = remote_assets(release, package.label(version))
     with tempfile.TemporaryDirectory(prefix="release-smoke-", dir=scratch_tmp()) as work:
         directory = Path(work)
         for name, asset in assets.items():
             with (directory / name).open("wb") as stream:
                 run("gh", "api", "--hostname", "github.com", f"{API}/assets/{asset['id']}",
-                    "-H", "Accept: application/octet-stream", stdout=stream)
+                    "-H", "Accept: application/octet-stream", stdout=stream, timeout=TRANSFER_SECONDS)
             if (directory / name).stat().st_size != asset["size"]:
                 raise ValueError(f"{name}: downloaded size differs from GitHub")
-        verify_assets(directory, version, commit, theme_hashes)
+        package.check_publishable(verify_assets(directory, version, commit, theme_hashes))
     print(f"Verified {len(assets)} assets for {version} at {commit}")
 
 
 def promote(version, release, prerelease, deploy_site, theme_hashes):
     if not release["draft"] and (not deploy_site or release["prerelease"] != prerelease):
         raise ValueError(f"{version} is already published")
-    publisher = (sys.executable, ROOT / "tools/publish_site.py")
+    publisher = (sys.executable, WEBSITE / "tools/publish_site.py")
+    env = {**os.environ, "SITE_SOURCE_ROOT": str(ROOT), "ECHO_BUILD_TAG": package.label(version)}
     if deploy_site:
         if clean_head() != release["target_commitish"]:
             raise ValueError("Check out the release commit before deploying its site")
-        run(*publisher, "--check", stdout=subprocess.DEVNULL)
+        check_website_revision()
+        run(*publisher, "--check", env=env, stdout=subprocess.DEVNULL)
     smoke(version, release, theme_hashes)
     if release["draft"]:
         gh_release("edit", version, "--draft=false", *channel_flags(prerelease),
                    *(() if prerelease else ("--latest",)))
     if deploy_site:
-        run(*publisher)
+        check_website_revision()
+        run(*publisher, env=env)
 
 
 def arguments(argv):
@@ -267,6 +326,10 @@ def arguments(argv):
         if action in ("prepare", "stage"):
             command.add_argument("--directory", type=Path, help="Override the staging directory on Scratch")
         if action == "prepare":
+            command.add_argument("--target", action="append", default=[], dest="targets",
+                                 type=package.target_id, choices=[name for name in package.targets()
+                                                                  if name != package.PRIMARY_TARGET],
+                                 help="Select extra players. Defaults to all on alpha releases and none otherwise")
             command.add_argument("--jobs", type=int, choices=range(1, 17),
                                  default=int(os.environ.get("COMPUTE_JOBS", "4")))
         if action == "promote":
@@ -282,12 +345,18 @@ def main(argv=None):
         build_label = package.label(version)
         notes, theme_hashes = check_candidate(version)
         channel = getattr(args, "channel", None) or ("nightly" if build_label else "stable")
+        if package.is_alpha(build_label) and channel == "stable":
+            raise ValueError(f"{version} is an alpha release and cannot use the stable channel")
         deploy_site = getattr(args, "deploy_site", False)
+        targets = tuple(dict.fromkeys(getattr(args, "targets", ())))
+        if not targets and package.is_alpha(build_label):
+            targets = tuple(name for name in package.targets(build_label) if name != package.PRIMARY_TARGET)
+        target_presets(targets, build_label)
         if args.dry_run:
             print(json.dumps({"action": args.command, "version": version, "channel": channel,
-                              "deploy_site": deploy_site, "assets": sorted(asset_names())}))
+                              "deploy_site": deploy_site, "assets": sorted(asset_names(targets, build_label))}))
         elif args.command == "prepare":
-            prepare(version, build_label, args.directory, args.jobs, theme_hashes)
+            prepare(version, build_label, args.directory, args.jobs, theme_hashes, targets)
         elif args.command == "stage":
             stage(version, channel == "nightly", args.directory, notes, theme_hashes)
         else:
@@ -298,7 +367,7 @@ def main(argv=None):
                 smoke(version, release, theme_hashes)
             else:
                 promote(version, release, channel == "nightly", deploy_site, theme_hashes)
-    except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as error:
+    except (ValueError, KeyError, OSError, subprocess.SubprocessError) as error:
         print(error, file=sys.stderr)
         return 1
     return 0

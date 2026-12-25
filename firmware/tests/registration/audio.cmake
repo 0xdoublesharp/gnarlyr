@@ -2,6 +2,13 @@ echo_add_unit_test(NAME test_equalizer
     SOURCES device/test_equalizer.c
     LIBRARIES echo_device_logic echo_settings
 )
+echo_add_unit_test(NAME test_usb_eq
+    SOURCES device/test_usb_eq.c
+    LIBRARIES echo_device_logic echo_settings
+)
+if(UNIX)
+    target_link_libraries(test_usb_eq PRIVATE m)
+endif()
 echo_add_unit_test(NAME test_audio_resample
     SOURCES device/test_audio_resample.c
     LIBRARIES echo_device_logic
@@ -9,6 +16,14 @@ echo_add_unit_test(NAME test_audio_resample
 if(UNIX)
     target_link_libraries(test_audio_resample PRIVATE m)
 endif()
+echo_add_unit_test(NAME test_gapless
+    SOURCES device/test_gapless.c device/gapless_player.c
+    LIBRARIES echo_device_logic
+)
+target_compile_definitions(test_gapless PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+add_executable(gapless_tool device/gapless_tool.c device/gapless_player.c)
+target_link_libraries(gapless_tool PRIVATE echo_device_logic echo_options)
+target_include_directories(gapless_tool PRIVATE device)
 add_executable(audio_tempo_tool device/audio_tempo_tool.c)
 target_link_libraries(audio_tempo_tool PRIVATE echo_device_logic echo_options)
 echo_add_unit_test(NAME test_audio_tempo
@@ -31,6 +46,14 @@ echo_add_unit_test(NAME test_audio_engine
 target_compile_definitions(test_audio_engine PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 echo_add_unit_test(NAME test_audio_engine_settle
     SOURCES device/test_audio_engine_settle.c
+    LIBRARIES echo_device_logic
+)
+echo_add_unit_test(NAME test_audio_engine_pipe
+    SOURCES device/test_audio_engine_pipe.c
+    LIBRARIES echo_device_logic
+)
+echo_add_unit_test(NAME test_audio_sniff
+    SOURCES device/test_audio_sniff.c
     LIBRARIES echo_device_logic
 )
 echo_add_unit_test(NAME test_audio_fade
@@ -129,6 +152,11 @@ echo_add_unit_test(NAME test_core1_stream
 )
 target_compile_definitions(test_core1_stream PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 
+echo_add_unit_test(NAME test_qoa
+    SOURCES device/test_qoa.c
+    LIBRARIES echo_device_logic
+)
+
 echo_add_unit_test(NAME test_dsd_source
     SOURCES device/test_dsd_source.c
     LIBRARIES echo_device_logic
@@ -195,3 +223,9 @@ add_test(NAME wma_windows_up_to_date
         --output ${PROJECT_SOURCE_DIR}/third_party/rockbox_wma/port/wma_windows.h
         --style ${PROJECT_SOURCE_DIR}/.clang-format --check
 )
+echo_add_unit_test(NAME test_wavpack_decode
+    SOURCES device/test_wavpack_decode.c device/m4a_fixture_files.c
+    LIBRARIES echo_device_logic
+)
+target_compile_definitions(test_wavpack_decode PRIVATE ECHO_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+target_include_directories(test_wavpack_decode PRIVATE device)

@@ -3,6 +3,7 @@ import contextlib
 import importlib.util
 import json
 import os
+import plistlib
 import re
 import string
 import stat
@@ -19,12 +20,15 @@ import cover_export
 from fnv import FNV_OFFSET, fnv1a
 import library_index
 from identity import IDENTITY
+import mac_usb
 
 DATA_FOLDER = IDENTITY.data_directory
 MEBIBYTE = 1024 * 1024
 WRITE_CHUNK_BYTES = MEBIBYTE
 SCAN_MAGIC = b"DSS2"
 SCAN_RECORD = struct.Struct("<4sIII16sIIIII")
+SCAN_ORDER = struct.Struct("<I")
+FOLDER_ORDER_REVISION = 2
 SCAN_PRINT_BYTES = 16
 SCAN_VERSION_BYTES = 16
 SCAN_INTERNAL_KNOWN = 1
@@ -77,7 +81,7 @@ class CardFile:
 LIBRARY_FILE = CardFile("library.db", 4 * MEBIBYTE, library_index.HEADER_SIZE)
 MAX_LIBRARY_BYTES = 128 * MEBIBYTE
 COVERS_FILE = CardFile("covers.bin", 80 * MEBIBYTE, cover_export.HEADER.size)
-SCAN_FILE = CardFile("scan.bin", 4096, SCAN_RECORD.size)
+SCAN_FILE = CardFile("scan.bin", 4096, SCAN_RECORD.size + SCAN_ORDER.size)
 
 
 @dataclass(frozen=True)
@@ -256,13 +260,19 @@ def card_fingerprint(card, volume):
     return music_fingerprint(host_lister(volume), str(card))
 
 
-def scan_record(snapshot, version):
+def scan_record(snapshot, version, *, folder_order=FOLDER_ORDER_REVISION):
     card = snapshot.card
     internal = snapshot.internal
     tail = ((0, 0, 0, SCAN_INTERNAL_UNKNOWN, 0) if internal is None else
             (internal.first, internal.second, internal.entries, SCAN_INTERNAL_KNOWN,
              snapshot.generation))
-    return SCAN_RECORD.pack(SCAN_MAGIC, card.first, card.second, card.entries, version, *tail)
+    return (SCAN_RECORD.pack(SCAN_MAGIC, card.first, card.second, card.entries, version, *tail) +
+            SCAN_ORDER.pack(folder_order))
+
+
+def current_folder_order(data):
+    return (len(data) >= SCAN_FILE.header_size and
+            SCAN_ORDER.unpack_from(data, SCAN_RECORD.size)[0] == FOLDER_ORDER_REVISION)
 
 
 def stored_snapshot(data):
@@ -589,7 +599,7 @@ def mac_usb_devices(tree):
         for node in tree:
             yield from mac_usb_devices(node)
     elif isinstance(tree, dict):
-        if tree.get("_name") == IDENTITY.name:
+        if tree.get("_name") in mac_usb.player_usb_names():
             vendor, product = (str(tree.get(key, "")).partition(" ")[0].lower().removeprefix("0x")
                                for key in ("vendor_id", "product_id"))
             if (vendor, product) == (USB_VENDOR, USB_PRODUCT):
@@ -610,7 +620,10 @@ def mac_media_lun(medium):
 
 
 def mac_player_mounts():
-    tree = command_json(["system_profiler", "SPUSBDataType", "-json"])
+    try:
+        tree = mac_usb.player_tree(command_json(mac_usb.PROFILER), 15)
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, plistlib.InvalidFileException):
+        return
     for device, player in enumerate(mac_usb_devices(tree)):
         for medium in player.get("Media", ()):
             lun = mac_media_lun(medium)
@@ -624,8 +637,8 @@ def mac_player_mounts():
 
 def linux_is_player(device):
     fields = ("idVendor", "idProduct", "product")
-    actual = tuple((device / field).read_text().strip() for field in fields)
-    return actual == (USB_VENDOR, USB_PRODUCT, IDENTITY.name)
+    vendor, product, name = ((device / field).read_text().strip() for field in fields)
+    return (vendor, product) == (USB_VENDOR, USB_PRODUCT) and name in mac_usb.player_usb_names()
 
 
 def linux_player_lun(source, block_class):
@@ -790,7 +803,7 @@ def build_library(card, internal=None):
     print(f"{plural(len(model.tracks), 'track')}, {plural(len(model.albums), 'album')}, "
           f"{plural(len(model.playlists), 'playlist')}")
     for failure in failures:
-        print(f"  skipped (tags unreadable) {failure}")
+        print(f"  skipped {failure}")
     for playlist in model.playlists:
         if playlist.unresolved:
             missing = plural(playlist.unresolved, "entry", "entries")
@@ -1013,7 +1026,7 @@ def sync(drives, options):
         clear_scan_guard(scan_path, options)
     if library_data is not None:
         version = stored_version(read_prefix(scan_path, SCAN_RECORD.size))
-        fallback = scan_record(ScanSnapshot(Fingerprint(False, 0, 0, 0)), version)
+        fallback = scan_record(ScanSnapshot(Fingerprint(False, 0, 0, 0)), version, folder_order=0)
         write_or_report(scan_path, fallback, SCAN_FILE, options)
         write_or_report(library_path, library_data, LIBRARY_FILE, options)
     if covers_data is not None:
@@ -1078,7 +1091,8 @@ def run_check(drives):
     card, internal = drives.card.root, drives.internal
     print(f"Checking {card} ({drives.card.volume.file_system})")
     computed = take_snapshot(drives)
-    stored = stored_snapshot(read_prefix(card / DATA_FOLDER / SCAN_FILE.name, SCAN_RECORD.size))
+    record = read_prefix(card / DATA_FOLDER / SCAN_FILE.name, SCAN_FILE.header_size)
+    stored = stored_snapshot(record)
     print(f"  this computer: {describe(computed.card)}")
     print(f"  the player's record: {describe(stored.card if stored else None)}")
     if internal is not None:
@@ -1089,7 +1103,7 @@ def run_check(drives):
     library = read_prefix(card / DATA_FOLDER / LIBRARY_FILE.name, library_index.HEADER_PREFIX.size)
     if (stored is not None and computed.complete and computed.card == stored.card and
             (internal is None or computed == stored)):
-        if not current_library(library):
+        if not current_folder_order(record) or not current_library(library):
             print("They match, but the card's library is missing, damaged or from another version: "
                   "the player will rebuild it after USB.")
             return 1

@@ -4,8 +4,9 @@ Core 1 starts at 100 MHz while audio holds the PLL at 200 MHz. Its programs may
 select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
 DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
-above 48 kHz uses 200 MHz. APE
-Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. Other
+above 48 kHz and HE-AAC (SBR / Parametric Stereo) use 200 MHz. APE
+Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. WavPack
+selects 100 or 200 MHz from its channel count, rate and decorrelation passes. Other
 programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
 are one, two, and four million cycles, respectively. During light screen-off playback core 0 lowers the PLL to
 96 MHz, and core 1 then runs at 96 MHz at most (below). Instructions are not cycles: the emulator does not model
@@ -64,7 +65,7 @@ the same program starts at 100 MHz whatever the clock was before. The DSD, M4A, 
 and APE programs also install the request in their decoders' own regions. After
 validating its transport header, [`core1_dsd.c`](../platform/device/logic/core1_dsd.c#L114)
 requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. FLAC above 96 kHz,
-M4A above 48 kHz, and Vorbis and APE where needed request 200 MHz after validating
+M4A above 48 kHz or using HE-AAC, and Vorbis and APE where needed request 200 MHz after validating
 their stream or setup header.
 Requests never depend on untrusted filename extensions.
 
@@ -118,6 +119,84 @@ the same way. The emulator models the shared word and the retune; host tests
 cover the divider and limit arithmetic. Playback quality, core 1 margin at
 96 MHz and power saved have not been measured on the player.
 
+## Equalizer in USB audio
+
+Core 1 filters USB audio when the DAC's own filters cannot carry the curve: more
+than three filters, 192 kHz, or either ECHO MINI board. The filter is a second
+command in the DSD program (`CORE1_PROGRAM_USB_EQ`, `core1/usb_eq_main.c`). With
+the equalizer off, on DoP, or when the DAC carries the curve, core 1 stays off
+and the received samples go straight to the output ring.
+
+Core 0 writes received frames to a 4,096-frame ring at `0x01040000` and publishes
+how many there are in `UsbEqControl`. A 500 us SysTick interrupt on core 1 filters
+them in place and publishes how many are done. Core 0 copies at most 96 finished
+frames per USB service to the output ring, at the same frame index, so the
+equalizer adds no delay beyond the usual 5 ms buffer target. Playback starts once
+half the target is filtered. Core 1 is stopped each time the stream closes: on a
+rate change, after 1.5 s without packets, on a switch to DoP and on leaving USB
+audio.
+
+Core 0 publishes the curve, not its coefficients. `UsbEqControl.curves` holds two
+curves and `sequence` selects one; core 1 designs the coefficients for the current
+rate and answers in `planned` and `reply`. A new curve takes effect on a frame
+boundary and ramps over 2,048 frames (46 ms at 44.1 kHz, 11 ms at 192 kHz).
+Filters that keep their type glide to the new values; added, removed and retyped
+filters fade.
+
+[Live EQ over USB](../../docs/formats.md#live-eq-over-usb) always runs on core 1, so
+every edit takes the same ramp. When a session opens, core 0 reads and checks the
+core 1 program and keeps it in the free part of the music ring, so no storage read
+falls inside the stream. If the first live curve arrives while core 1 is off,
+`usb_live_start.c` starts it with a flat curve as USB service continues, moves the
+stream to it at the current frame, then publishes the live curve. A curve that was
+running in the DAC's own filters moves over by reopening the stream once.
+
+The figures below are Cortex-M3 cycle estimates per stereo frame for the compiled
+filter, with sample conversion and pre-gain, taking the slowest multiply timing.
+The percentage is the share of 200 MHz.
+
+| Curve | 44.1 kHz | 96 kHz | 176.4 kHz | 192 kHz |
+|---|---|---|---|---|
+| 10 peaks | 716 (16%) | 668 (32%) | 653 (58%) | 651 (62%) |
+| 8 peaks, 2 shelves | 753 (17%) | 704 (34%) | 688 (61%) | 687 (66%) |
+| 10 shelves | 900 (20%) | 847 (41%) | 9 kept: 752 (66%) | 8 kept: 674 (65%) |
+
+`usb_eq_design` admits filters in order while the curve stays within 70% of
+200 MHz. Every curve of ten filters fits up to 96 kHz. At 176.4 kHz ten filters fit
+with up to seven shelves, and at 192 kHz with up to four; later filters that do not
+fit are left out. Core 1 runs at 200 MHz while it designs or ramps, then at the
+lowest of 200, 100 and 50 MHz that keeps the load within 70%.
+
+## Equalizer for WAV and AIFF above 96 kHz
+
+Core 0 decodes WAV and AIFF, which leaves core 1 free. At 176.4 and 192 kHz core 1
+runs the software equalizer for them (`CORE1_PROGRAM_EQ_PIPE`,
+`core1/eq_pipe_main.c`, a third command in the DSD program). Ten filters take
+about 63% of core 1 at 192 kHz, ten shelves about 81%. Core 0 is then about
+as busy as without an equalizer, plus crossfeed or stereo width when they are on.
+
+Both cores run the same `equalizer_run`, so the samples are identical. Core 0
+owns the equalizer state. `EqPipe` (`logic/eq_pipe.c`) copies it to
+`EqPipeControl` before the first block it sends and copies it back when it flushes.
+Core 0 writes converted frames to a 4,096-frame ring at `0x01040000`, core 1
+filters them in place in blocks of up to 512, and core 0 moves finished frames to
+the output ring, where fades and Sound shaping follow. Core 0 only sends frames
+the output ring already has room for, so a flush always completes. It flushes
+before the curve changes, at the end of a file and before it stops or seeks, so
+joins stay gapless and a curve changes the same way as on core 0.
+
+Powering core 1 up takes 65 ms, close to the 73 ms the output ring holds at
+192 kHz. `board_core1_start_eq_pipe` therefore takes one power step per audio
+service, and core 0 equalizes until core 1 is ready. When a FLAC track is
+followed by a WAV track, core 1 stays powered and only changes program. If core 1
+does not start, or finishes nothing for 100 ms, core 0 equalizes the rest of the
+track. When the equalizer is switched off above 96 kHz, core 1 is held in reset
+instead of powered down, because powering it down takes 35 ms.
+
+Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
+card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers
+quickly after a write.
+
 ## Decoder speed-ups
 
 Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and
@@ -137,9 +216,8 @@ budget. This reserves at least 20% for costs absent from instruction counting;
 it does not establish physical real-time support. Stereo DSD256 peaks at about
 2.46 million instructions per 20 ms, inside that screen, but the file opener
 still refuses it before publishing a stream generation until it is checked on
-the player. DSD and Vorbis measurements are recorded in
-[DSD](dsd.md) and [Vorbis](ogg-vorbis.md); Opus retains its normal clock and its
-[budget](opus.md) is two million cycles per 20 ms.
+the player. Vorbis uses the same 200 MHz ceiling above 96 kHz, while Opus retains
+its 100 MHz clock with an ideal budget of two million cycles per 20 ms.
 
 APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
 measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
@@ -151,7 +229,17 @@ streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
 (3,218,750) exceed 3.2 million and stay refused; Fast stereo at 192 kHz
 (2,307,500) and Normal stereo at 96 kHz (1,835,938) fit the 200 MHz screen.
 Extra High/Insane stereo at 48 kHz exceed even the full 200 MHz ideal budget.
-The table is in [APE playback](ape.md).
+The table is defined by `ape_track_clock` in `platform/device/logic/include/device/ape_track.h`.
+
+WavPack shares the APE image. Its opener estimates instructions per second
+as rate × channels × (210 + 23 × passes), adding 150 per channel and frame
+for hybrid coding. The first block's encoder mode sets a lower bound on the
+pass count for admission, so leading silence cannot hide a high-cost mode.
+The decoder uses the actual passes in each block. Up to 62.5 million requests
+100 MHz, up to 125 million requests 200 MHz, and higher estimates are refused.
+For stereo lossless at 96 kHz this selects 100 MHz for Normal (5 passes) and
+200 MHz for High (10) and Very High (16). At 192 kHz stereo High and Very
+High exceed the limit.
 
 Native tests cover accepted/refused DSD opens, reference PCM, seeks and endpoints.
 ARM tests observe the actual masked clock writes for rate/channel changes,

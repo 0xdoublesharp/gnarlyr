@@ -71,6 +71,11 @@ typedef struct HalUsbWrites {
     uint8_t fallbacks;
     uint16_t fifo_words[2];
     uint32_t ui_ms;
+    uint32_t ui_max_us;
+    uint32_t failures;
+    uint8_t resets;
+    uint8_t sense_key;
+    uint8_t sense_code;
     uint32_t hcon[2];
 } HalUsbWrites;
 
@@ -87,6 +92,16 @@ typedef struct HalUsbDacStats {
     bool active;
 } HalUsbDacStats;
 
+enum {
+    HAL_USB_STALL_WORDS = 4
+};
+
+typedef struct HalUsbStall {
+    uint32_t count;
+    uint32_t phase;
+    uint32_t words[HAL_USB_STALL_WORDS];
+} HalUsbStall;
+
 typedef struct HalUsbLast {
     HalUsbEnd end;
     uint8_t left_mounted;
@@ -96,8 +111,10 @@ typedef struct HalUsbLast {
     uint32_t internal_written;
     uint32_t card_written;
     uint32_t writes_after_eject;
+    uint32_t write_failures;
     HalUsbSetupTrace fallback_setups;
     HalUsbWrites writes;
+    HalUsbStall stall;
     HalUsbDacStats dac;
 } HalUsbLast;
 
@@ -236,6 +253,7 @@ const void *hal_system_load_module(uint32_t module);
 const void *hal_system_loaded_module(void);
 const void *hal_system_load_debug_code(void);
 const void *hal_system_extension_code(void);
+const void *hal_system_extension2_code(void);
 void *hal_system_borrow_scratch(uint32_t *size);
 void *hal_system_borrow_listing(uint32_t *size);
 void hal_system_return_scratch(void);

@@ -252,9 +252,61 @@ static void the_exonym_matches_the_primary_language_code(void)
     CHECK(language_exonym("") == NULL);
 }
 
+static void built_in_chinese_and_japanese_explain_music_fonts_without_blocking_play(void)
+{
+    static const char *const codes[] = {"zh", "ja"};
+    for (int i = 0; i < 2; i++) {
+        open_picker(false);
+        strcpy(languages.codes[GERMAN_ROW], codes[i]);
+        languages.from_file[GERMAN_ROW] = false;
+        list_view_select(&picker.list, GERMAN_ROW, 0);
+        char notice[LANGUAGE_NOTICE_BYTES];
+        const char *text = language_picker_notice(&picker, notice, sizeof notice);
+        CHECK(text != NULL && strstr(text, MUSIC_FONT_URL) != NULL);
+        CHECK_EQUAL(SCREEN_ACTION_POP, press(KEY_PLAY).type);
+        CHECK_EQUAL(GERMAN_ROW, chosen);
+        add_extra_font(1, true);
+        CHECK(language_picker_notice(&picker, notice, sizeof notice) == NULL);
+        extra_font_close(&handle);
+    }
+}
+
+static void translate_speaker_label(const char *original, char *text, size_t capacity)
+{
+    if (strcmp(original, i18n_text(STR_ABOUT_FRAME_TIME)) == 0) {
+        static const char label[] = "\xF0\x9F\x94\x88";
+        CHECK(capacity >= sizeof label);
+        memcpy(text, label, sizeof label);
+    } else {
+        text[0] = 'A';
+        text[1] = '\0';
+    }
+}
+
+static void a_pack_using_the_speaker_glyph_clears_when_its_alias_is_available(void)
+{
+    open_picker(false);
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    TestPackLanguage language = {"sp", "Speaker", translate_speaker_label};
+    fake_hal_add_language_file("sp.pack", pack, flagged(pack, language));
+    CHECK(language_load("en"));
+    TestExtraFont font = {0};
+    for (uint32_t face = 0; face < FONT_PACK_EXTRA_FACES; face++) {
+        font.faces[face] = (TestGlyphFace){1, FONT_SPEAKER_ALIAS, 1, 0, 0};
+    }
+    fake_hal_add_file(PATH, extra, test_extra_font_build(extra, FILE_CAPACITY, &font));
+    extra_font_open(&handle);
+    language_list_for_picker(&languages, &theme);
+    int index = language_list_find(&languages, "sp");
+    CHECK(index >= 0 && !language_list_needs_fonts(&languages, index));
+    extra_font_close(&handle);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_pack_using_the_speaker_glyph_clears_when_its_alias_is_available),
+        TEST_CASE(built_in_chinese_and_japanese_explain_music_fonts_without_blocking_play),
         TEST_CASE(a_language_shows_its_own_name_and_its_name_in_the_menu_language),
         TEST_CASE(a_language_that_needs_fonts_shows_a_drawable_name_and_a_note),
         TEST_CASE(play_on_a_language_that_needs_fonts_explains_and_chooses_nothing),

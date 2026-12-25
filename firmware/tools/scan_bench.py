@@ -13,7 +13,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
 
-from echo_emulator import bench, music_library
+from player_emulator import bench, music_library
 
 DEFAULT_BUILD = TOOLS.parent / "build" / "device"
 DEFAULT_REPORTS = Path("/Volumes/Scratch/SnowskyEcho/reports/scan-bench")
@@ -214,9 +214,8 @@ def run(arguments):
     if "rescan" in steps:
         log("rescan with nothing changed")
         moment = time.time()
-        _, rescan, row = bench.requested_rescan(after_scan, artifacts, log)
+        _, rescan = bench.requested_rescan(after_scan, artifacts, log)
         report["rescan"] = rescan.result()
-        report["rescan"]["settings_presses"] = row
         report["wall_seconds"]["rescan"] = round(time.time() - moment, 1)
     if "usb" in steps:
         log("music check after a USB session")
@@ -227,7 +226,7 @@ def run(arguments):
         if step in steps:
             log("album art display%s" % ("" if covers else " without covers.bin"))
             moment = time.time()
-            _, result = bench.display(after_scan, artifacts, log, covers)
+            _, result = bench.display(after_scan, log, covers)
             report["display" if covers else "display_without_covers"] = result
             report["wall_seconds"][step] = round(time.time() - moment, 1)
     report["wall_seconds"]["total"] = round(time.time() - started, 1)

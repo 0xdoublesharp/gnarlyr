@@ -30,7 +30,7 @@ void __sanitizer_print_stack_trace(void);
 #endif
 
 enum {
-    GUARD_CAPACITY = 24,
+    GUARD_CAPACITY = 25,
     GUARD_POISON = 0xA5,
     PRISTINE_BYTES = 8 * 1024 * 1024,
     SHADOW_BYTES = 2 * 1024 * 1024,
@@ -91,7 +91,8 @@ typedef struct GuardSet {
     X(20)                                                                                          \
     X(21)                                                                                          \
     X(22)                                                                                          \
-    X(23)
+    X(23)                                                                                          \
+    X(24)
 
 #if defined(__APPLE__)
 #define GUARD_BOUND(n, segment, kind)                                                              \
@@ -347,6 +348,8 @@ const char *module_guard_module_name(uint32_t module)
         return "stage";
     case 17:
         return "format";
+    case 26:
+        return "tape";
     default:
         return "unknown";
     }

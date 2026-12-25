@@ -310,6 +310,20 @@ static void aliases_comments_and_line_limits_are_explicit(void)
     CHECK(!parametric_import_finish(&parser, &eq));
 }
 
+static void a_byte_order_mark_does_not_hide_the_preamp(void)
+{
+    ParametricImport parser;
+    ParametricEq eq;
+    CHECK(parse("\xEF\xBB\xBFPreamp: -6.2 dB\nFilter 1: ON PK Fc 100 Hz Gain 6 dB Q 0.7\n", &eq,
+                &parser));
+    CHECK_EQUAL(-62, eq.preamp);
+    CHECK_EQUAL(1, eq.count);
+    CHECK(parse("\xEF\xBB\xBF"
+                "Filter 1: ON PK Fc 100 Hz Gain 6 dB Q 0.7\n",
+                &eq, &parser));
+    CHECK_EQUAL(1, eq.count);
+}
+
 static void a_requested_preamp_above_zero_db_is_refused(void)
 {
     ParametricEq eq = {.preamp = 0};
@@ -400,6 +414,7 @@ int main(void)
         TEST_CASE(a_curve_that_only_cuts_gives_up_no_level_it_could_keep),
         TEST_CASE(malformed_filters_never_publish_a_partial_curve),
         TEST_CASE(aliases_comments_and_line_limits_are_explicit),
+        TEST_CASE(a_byte_order_mark_does_not_hide_the_preamp),
         TEST_CASE(a_requested_preamp_above_zero_db_is_refused),
         TEST_CASE(the_ten_strongest_filters_are_kept_and_reported),
         TEST_CASE(cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit),

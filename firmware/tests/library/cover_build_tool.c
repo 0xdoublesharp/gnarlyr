@@ -133,7 +133,7 @@ int main(int argc, char **argv)
     Output covers = {calloc(COVERS_CAPACITY, 1), COVERS_CAPACITY, 0};
     Output scratch = {calloc(SCRATCH_CAPACITY, 1), SCRATCH_CAPACITY, 0};
     sim_storage_configure(argv[1], NULL);
-    ScanFileSystem system = {open_dir, next_entry, close_dir, open_file, close_file, &files};
+    ScanFileSystem system = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL};
     ScanStats scan_stats;
     ScanJob scan = {.files = system,
                     .memory = memory,

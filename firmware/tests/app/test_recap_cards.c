@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -12,6 +13,12 @@
 #include "screens/listening_work.h"
 #include "screens/recap_cards.h"
 #include "text_spy.h"
+#include "theme_sweep.h"
+
+_Static_assert(STR_RECAP_SUNDAY - STR_RECAP_MONDAY == CALENDAR_WEEK_DAYS - 1,
+               "weekdays are in order");
+_Static_assert(STR_RECAP_DECEMBER - STR_RECAP_JANUARY == CALENDAR_MONTHS - 1,
+               "months are in order");
 
 enum {
     DAY = 86400,
@@ -332,6 +339,46 @@ static void top_albums_keep_their_covers_after_a_rescan_moved_their_songs(void)
     }
 }
 
+static void top_albums_keep_their_covers_after_a_rescan_when_names_are_saved_on_card(void)
+{
+    start(false, now_utc(), 60);
+    fake_hal_add_file(LISTENING_LOG_PATH, NULL, LISTENING_LOG_FILE_BYTES);
+    fake_hal_add_file(LISTENING_NAMES_PATH, NULL, LISTENING_NAMES_BYTES);
+    store = (ListeningStore){0};
+    listening_store_load(&store, &fixture.library);
+    LibraryTrack record;
+    CHECK(library_read_track(&fixture.library, 0, &record));
+    uint16_t expected_album = record.album;
+    ListeningObservation start_play = {.status = {.state = PLAYER_PLAYING,
+                                                  .has_track = true,
+                                                  .track = 0,
+                                                  .position_ms = 0,
+                                                  .duration_ms = 240000,
+                                                  .format = {.codec = HAL_AUDIO_CODEC_FLAC,
+                                                             .sample_rate = 44100,
+                                                             .bits_per_sample = 16}},
+                                       .token = 1,
+                                       .output = LISTENING_OUTPUT_SINGLE_ENDED};
+    ListeningObservation end_play = start_play;
+    end_play.status.position_ms = 180000;
+    listening_store_follow(&store, start_play, 1000);
+    listening_store_flush(&store, end_play, 181000);
+    LibrarySectionInfo tracks = fixture.library.sections[LIBRARY_TRACKS];
+    uint8_t swapped[32];
+    CHECK_EQUAL(sizeof swapped, tracks.record_size);
+    memcpy(swapped, fixture.bytes + tracks.offset, sizeof swapped);
+    memcpy(fixture.bytes + tracks.offset, fixture.bytes + tracks.offset + tracks.record_size,
+           sizeof swapped);
+    memcpy(fixture.bytes + tracks.offset + tracks.record_size, swapped, sizeof swapped);
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&fixture.library, memory_source(&fixture.memory), fixture.size));
+    store = (ListeningStore){0};
+    listening_store_load(&store, &fixture.library);
+    open_period(LISTENING_ALL_TIME);
+    CHECK_EQUAL(1, recap_work()->job.recap.counts[1]);
+    CHECK_EQUAL(expected_album, recap_work()->albums[0]);
+}
+
 static void a_second_opening_reads_the_saved_recap_until_a_play_is_logged(void)
 {
     start(true, now_utc(), 60);
@@ -489,7 +536,7 @@ static void check_card(int card)
     CHECK((card >= 2 && card <= 4) || card == FULL_DECK - 1 || !saw("\xE2\x80\xA6"));
     if (card == 0) {
         CHECK(saw_whole(STR_RECAP_YOUR_MONTH));
-        CHECK(saw_whole(STR_HINT_NEXT) && saw_whole(STR_DONE));
+        CHECK(saw_whole(STR_HINT_NEXT) && (BOARD_INPUT_HAS_WHEEL || saw_whole(STR_DONE)));
     } else if (card == 1) {
         CHECK(saw_whole(STR_LISTENING_PLAYS) && saw_whole(STR_ARTISTS));
     } else if (card == 5) {
@@ -544,6 +591,51 @@ static void the_empty_and_unset_clock_states_render_at_every_size_and_orientatio
     }
 }
 
+static void check_every_theme(const char *screen_name, int variant)
+{
+    text_spy_sample_backgrounds(true);
+    for (int index = 0; index < theme_sweep_count(); index++) {
+        theme_sweep_apply(&theme, index);
+        Canvas canvas = draw();
+        char name[96];
+        snprintf(name, sizeof name, "%s-%s", screen_name, theme_sweep_name(index));
+        screen_snapshot_write(&canvas, name, variant);
+        CHECK(theme_sweep_readable((ThemeSweepShot){screen_name, index, variant}));
+    }
+    text_spy_sample_backgrounds(false);
+}
+
+static void start_variant(bool sample, uint32_t utc_s, int variant)
+{
+    start(sample, utc_s, 60);
+    default_theme_set_text_size(&theme, (TextSize)(variant % TEXT_SIZE_COUNT));
+    default_theme_set_orientation(&theme, (Orientation)(variant / TEXT_SIZE_COUNT));
+}
+
+static void every_card_and_state_is_readable_in_every_theme(void)
+{
+    for (int variant = 0; variant < LIGHT; variant++) {
+        start_variant(true, now_utc(), variant);
+        select_row(RECAP_ROW);
+        check_every_theme("recap-periods", variant);
+        key(KEY_BACK);
+        open_period(LISTENING_THIS_MONTH);
+        settle();
+        for (int card = 0; card < FULL_DECK; card++) {
+            char name[32];
+            snprintf(name, sizeof name, "recap-card%d", card);
+            check_every_theme(name, variant);
+            key(KEY_VOLUME_UP);
+        }
+        start_variant(false, now_utc(), variant);
+        open_period(LISTENING_THIS_MONTH);
+        check_every_theme("recap-empty", variant);
+        start_variant(true, 0, variant);
+        open_period(LISTENING_THIS_MONTH);
+        check_every_theme("recap-no-clock", variant);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -554,6 +646,7 @@ int main(void)
         TEST_CASE(the_clock_offset_puts_a_late_play_and_now_in_the_next_month),
         TEST_CASE(a_period_without_plays_and_an_unset_clock_explain_themselves),
         TEST_CASE(top_albums_keep_their_covers_after_a_rescan_moved_their_songs),
+        TEST_CASE(top_albums_keep_their_covers_after_a_rescan_when_names_are_saved_on_card),
         TEST_CASE(a_second_opening_reads_the_saved_recap_until_a_play_is_logged),
         TEST_CASE(a_recap_rebuilds_after_another_screen_reuses_the_work_buffer),
         TEST_CASE(sparse_recap_data_hides_only_the_empty_cards),
@@ -563,6 +656,7 @@ int main(void)
         TEST_CASE(a_log_on_the_card_is_read_through_one_open_file_per_update),
         TEST_CASE(every_card_renders_whole_at_every_size_and_orientation),
         TEST_CASE(the_empty_and_unset_clock_states_render_at_every_size_and_orientation),
+        TEST_CASE(every_card_and_state_is_readable_in_every_theme),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

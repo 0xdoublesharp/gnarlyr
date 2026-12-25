@@ -89,6 +89,20 @@ class OverlayUses(unittest.TestCase):
         addresses = check.main_addresses(main, {"backlight_percent"})
         self.assertEqual([], check.overlay_uses(overlay, addresses))
 
+    def test_mapped_thumb_instructions_are_not_read_as_literal_addresses(self):
+        coincidental = 0x0305EBA3
+        literal = MAIN_FUNCTION + 4
+        code = (struct.pack("<I", coincidental)
+                + branch_link(OVERLAY_BASE + 4, MAIN_FUNCTION & ~1)
+                + struct.pack("<I", literal))
+        overlay = check.Elf(
+            (section(""), section(".overlay", code, address=OVERLAY_BASE)),
+            (symbol("$t", 1, kind=0, binding=0, value=OVERLAY_BASE, size=0),
+             symbol("$d.1", 1, kind=0, binding=0, value=OVERLAY_BASE + 8, size=0)))
+        addresses = {coincidental: "fat_name_matches", MAIN_FUNCTION: "fat_le16",
+                     literal: "fat_le32"}
+        self.assertEqual(["fat_le16", "fat_le32"], check.overlay_uses(overlay, addresses))
+
     def test_a_use_of_an_exported_symbol_is_allowed(self):
         code = branch_link(OVERLAY_BASE, MAIN_FUNCTION & ~1)
         overlay = check.Elf((section(".overlay", code, address=OVERLAY_BASE),), ())

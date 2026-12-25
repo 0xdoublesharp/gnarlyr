@@ -2,6 +2,7 @@
 
 #include "check.h"
 #include "core/hash.h"
+#include "discovery_playback.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "hal/storage.h"
@@ -270,7 +271,7 @@ static void refusals_explain_themselves(void)
     CHECK(path_is(text, "File type not supported"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_AAC_ONLY}, text,
                         sizeof text);
-    CHECK(path_is(text, "Only AAC-LC and ALAC M4A play"));
+    CHECK(path_is(text, "Only AAC and ALAC M4A play"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_APE}, text, sizeof text);
     CHECK(path_is(text, "APE rate or compression isn't supported"));
     player_refusal_text((HalAudioRefusal){.problem = HAL_AUDIO_PROBLEM_WMA}, text, sizeof text);
@@ -287,6 +288,37 @@ static void pulling_the_headphones_out_pauses_playback(void)
     player_update(started, 100);
     CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state());
+}
+
+static void unplugging_idle_headphones_keeps_preferred_bluetooth_playing(void)
+{
+    Player *started = playing(0);
+    started->prefer_bluetooth = true;
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+}
+
+static void unplugging_wired_output_pauses_even_with_bluetooth_connected(void)
+{
+    Player *started = playing(0);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
+static void unplugging_pauses_when_preferred_bluetooth_is_not_connected(void)
+{
+    Player *started = playing(0);
+    started->prefer_bluetooth = true;
+    player_update(started, 100);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    player_update(started, 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
 }
 
 static void plugging_the_headphones_back_in_does_not_resume(void)
@@ -328,6 +360,78 @@ static void volume_changes_are_clamped_and_sent(void)
     CHECK_EQUAL(0, fake_hal_audio_volume());
 }
 
+static void half_steps_respect_mute_the_wired_ceiling_and_bluetooth(void)
+{
+    Player *started = playing(0);
+    HeadphoneAudio profile = headphone_audio_defaults();
+    profile.ceiling = 30;
+    hal_audio_set_headphones(profile);
+    player_set_volume(started, PLAYER_OUTPUT_WIRED, 30);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(30, player_status(started).wired_volume);
+    CHECK(!fake_hal_volume_half());
+    player_step_volume(started, -1, true);
+    CHECK_EQUAL(29, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half() && (player_status(started).volume_steps & 1) != 0);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(30, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+    player_set_volume(started, PLAYER_OUTPUT_WIRED, 0);
+    player_step_volume(started, 1, true);
+    CHECK_EQUAL(1, fake_hal_audio_volume());
+    player_step_volume(started, -1, true);
+    CHECK_EQUAL(0, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
+static void whole_steps_from_a_half_step_land_on_the_nearest_whole_level(void)
+{
+    Player *started = playing(0);
+    player_set_wired_steps(started, 21);
+    player_step_volume(started, -1, false);
+    CHECK_EQUAL(10, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+    player_set_wired_steps(started, 21);
+    player_step_volume(started, 1, false);
+    CHECK_EQUAL(11, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+}
+
+static void large_steps_land_on_whole_levels_and_stop_at_both_ends(void)
+{
+    static const struct {
+        uint8_t from;
+        int8_t delta;
+        uint8_t level;
+    } STEPS[] = {{20, 2, 12}, {20, -2, 8}, {21, 2, 12}, {21, -2, 9}, {2, -2, 0},  {3, -2, 0},
+                 {0, 2, 2},   {0, -2, 0},  {58, 2, 30}, {59, 2, 30}, {60, 2, 30}, {60, -2, 28}};
+    Player *started = playing(0);
+    HeadphoneAudio profile = headphone_audio_defaults();
+    profile.ceiling = 30;
+    hal_audio_set_headphones(profile);
+    for (size_t index = 0; index < sizeof STEPS / sizeof STEPS[0]; index++) {
+        player_set_wired_steps(started, STEPS[index].from);
+        player_step_volume(started, STEPS[index].delta, false);
+        CHECK_EQUAL(STEPS[index].level, fake_hal_audio_volume());
+        CHECK(!fake_hal_volume_half());
+    }
+}
+
+static void large_steps_reach_both_ends_over_bluetooth(void)
+{
+    Player *started = playing(0);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    player_set_volume(started, PLAYER_OUTPUT_BLUETOOTH, HAL_AUDIO_VOLUME_MAX - 1);
+    player_step_volume(started, 2, false);
+    CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX, fake_hal_audio_bluetooth_volume());
+    player_step_volume(started, -2, false);
+    CHECK_EQUAL(HAL_AUDIO_VOLUME_MAX - 2, fake_hal_audio_bluetooth_volume());
+    player_set_volume(started, PLAYER_OUTPUT_BLUETOOTH, 1);
+    player_step_volume(started, -2, false);
+    CHECK_EQUAL(0, fake_hal_audio_bluetooth_volume());
+}
+
 static void bluetooth_and_wired_keep_separate_volume_levels(void)
 {
     Player *started = playing(0);
@@ -336,20 +440,21 @@ static void bluetooth_and_wired_keep_separate_volume_levels(void)
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
-    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME, player_status(started).volume);
-    player_change_volume(started, 2);
+    player_step_volume(started, 1, true);
+    player_step_volume(started, 1, true);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME + 2, player_status(started).volume);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME + 2, fake_hal_audio_bluetooth_volume());
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).wired_volume);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).volume);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
-    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_BLUETOOTH, player_output(started));
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
-    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output());
+    CHECK_EQUAL(PLAYER_OUTPUT_WIRED, player_output(started));
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, player_status(started).volume);
     player_change_volume(started, -1);
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 2, fake_hal_audio_volume());
@@ -392,6 +497,29 @@ static void a_pause_longer_than_thirty_seconds_releases_the_audio(void)
     CHECK_EQUAL(1, fake_hal_audio_release_count());
     CHECK(hal_audio_status().idle);
     CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
+static void a_pause_with_only_the_a_mark_still_releases_the_audio(void)
+{
+    Player *started = playing(1);
+    CHECK_EQUAL(PLAYER_MARK_A, player_repeat_mark(started));
+    player_toggle_pause(started);
+    player_update(started, 1000);
+    player_update(started, 1000 + PLAYER_PAUSE_RELEASE_MS);
+    CHECK_EQUAL(1, fake_hal_audio_release_count());
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+}
+
+static void a_paused_ab_loop_keeps_the_audio(void)
+{
+    Player *started = playing(1);
+    player_repeat_mark(started);
+    CHECK_EQUAL(PLAYER_MARK_B, player_repeat_mark(started));
+    player_toggle_pause(started);
+    player_update(started, 1000);
+    player_update(started, 1000 + PLAYER_PAUSE_RELEASE_MS);
+    CHECK_EQUAL(0, fake_hal_audio_release_count());
+    CHECK_EQUAL(2, player_status(started).ab_repeat);
 }
 
 static void playing_again_after_a_released_pause_resumes_in_place(void)
@@ -454,6 +582,29 @@ static void the_session_is_saved_regularly_while_playing(void)
     CHECK_EQUAL(12345, player_status(&resumed).position_ms);
 }
 
+static uint16_t saved_track(void)
+{
+    static Player resumed;
+    player_init(&resumed, &fixture.library);
+    return player_restore(&resumed, true) ? player_status(&resumed).track : LIBRARY_NONE;
+}
+
+static void a_track_handoff_saves_the_session_on_the_next_pass(void)
+{
+    Player *started = playing(0);
+    player_update(started, 1000);
+    CHECK_EQUAL(HELLS_BELLS, saved_track());
+    fake_hal_audio_finish_track();
+    player_update(started, 1100);
+    CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+    CHECK_EQUAL(HELLS_BELLS, saved_track());
+    player_update(started, 1116);
+    CHECK_EQUAL(SHOOT_TO_THRILL, saved_track());
+    CHECK_EQUAL(1116, started->last_save_ms);
+    player_update(started, 1116 + PLAYER_SAVE_INTERVAL_MS - 1);
+    CHECK_EQUAL(1116, started->last_save_ms);
+}
+
 static void finish_playing(Player *started)
 {
     fake_hal_audio_finish_track();
@@ -488,10 +639,13 @@ static void skipping_forward_takes_the_next_added_song(void)
 {
     Player *started = playing(0);
     player_add_to_up_next(started, HELP);
+    CHECK_EQUAL(1, player_status(started).place.number);
     player_skip(started, 1);
     CHECK(path_is(fake_hal_audio_playing_path(), HELP_PATH));
+    CHECK_EQUAL(0, player_status(started).place.total);
     player_skip(started, 1);
     CHECK(path_is(fake_hal_audio_playing_path(), SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(2, player_status(started).place.number);
 }
 
 static void skipping_back_from_an_added_song_returns_to_the_list(void)
@@ -688,7 +842,7 @@ static void an_up_next_handoff_saves_the_new_track_and_remaining_queue_once(void
     fake_hal_audio_finish_track();
     player_catch_up(started);
     player_update(started, PLAYER_SAVE_INTERVAL_MS);
-    CHECK_EQUAL(generation + 1, started->storage.journal.generation);
+    CHECK_EQUAL(generation, started->storage.journal.generation);
     player_update(started, PLAYER_SAVE_INTERVAL_MS + 1);
     CHECK_EQUAL(generation + 1, started->storage.journal.generation);
     Player resumed;
@@ -845,13 +999,13 @@ static void a_failed_queue_save_leaves_ram_disk_and_playback_unchanged(void)
     player_add_to_up_next(started, HELP);
     player_add_to_up_next(started, ARMY_OF_ME);
     uint32_t revision = started->up_next_revision;
-    uint32_t next_token = started->next_token;
+    uint32_t next_token = started->pending.token;
     int writes = fake_hal_write_count();
     fake_hal_audio_set_position(5000);
     fake_hal_fail_music_writes(true);
     CHECK_EQUAL(PLAYER_QUEUE_EDIT_SAVE_FAILED, edit_up_next(started, 0, UP_NEXT_REMOVE));
     CHECK_EQUAL(revision, started->up_next_revision);
-    CHECK_EQUAL(next_token, started->next_token);
+    CHECK_EQUAL(next_token, started->pending.token);
     CHECK_EQUAL(2, started->up_next.count);
     CHECK_EQUAL(HELP, started->up_next.tracks[0]);
     CHECK_EQUAL(writes, fake_hal_write_count());
@@ -1420,7 +1574,8 @@ static void normalization_defaults_off_and_applies_to_both_initial_tracks_when_e
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(65536, fake_hal_audio_queued_replay_gain());
     player_release_output(started);
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = true});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(32768, fake_hal_audio_replay_gain());
     CHECK_EQUAL(32769, fake_hal_audio_queued_replay_gain());
@@ -1432,24 +1587,28 @@ static void live_normalization_updates_current_and_prefetched_tracks_without_res
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     int plays = fake_hal_audio_play_count();
     int seeks = fake_hal_audio_seek_count();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     CHECK_EQUAL(75536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(85536, fake_hal_audio_queued_replay_gain());
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
     CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
     fake_hal_audio_finish_track();
-    player_set_replay_gain(started, REPLAY_GAIN_ALBUM, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = false});
     CHECK_EQUAL(64536, fake_hal_audio_replay_gain());
     player_update(started, 1);
     CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
-    player_set_replay_gain(started, REPLAY_GAIN_OFF, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_OFF, .prevent_clipping = true});
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
 }
 
 static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_unity(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     uint32_t base = fixture.size - 20 - FIXTURE_TRACKS * 20;
     fixture.bytes[base + 20 + 16] ^= 1;
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
@@ -1457,7 +1616,8 @@ static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_u
     CHECK_EQUAL(85536, fake_hal_audio_queued_replay_gain());
     player_toggle_pause(started);
     int plays = fake_hal_audio_play_count();
-    player_set_replay_gain(started, REPLAY_GAIN_ALBUM, true);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_ALBUM, .prevent_clipping = true});
     CHECK_EQUAL(HAL_AUDIO_PAUSED, fake_hal_audio_state());
     CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
     CHECK_EQUAL(plays, fake_hal_audio_play_count());
@@ -1466,7 +1626,8 @@ static void normalization_keeps_pause_state_and_damaged_metadata_falls_back_to_u
 static void auto_gain_uses_album_neighbors_and_track_gain_for_song_shuffle(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, (ReplayGainMode)3, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(65536, fake_hal_audio_replay_gain());
     CHECK_EQUAL(64536, fake_hal_audio_queued_replay_gain());
@@ -1482,7 +1643,8 @@ static void auto_gain_uses_album_neighbors_and_track_gain_for_song_shuffle(void)
 static void auto_gain_does_not_treat_a_foreign_up_next_track_as_an_album_neighbor(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, (ReplayGainMode)3, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_play_next(started, HELP));
     CHECK_EQUAL(95536, fake_hal_audio_queued_replay_gain());
@@ -1493,7 +1655,8 @@ static void auto_gain_keeps_separated_album_tracks_at_track_gain(void)
     Player *started = tagged_player();
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     TrackOrder order = imported_order(started);
-    player_set_replay_gain(started, REPLAY_GAIN_AUTO, false);
+    player_set_replay_gain(started,
+                           (ReplayGainChoice){.mode = REPLAY_GAIN_AUTO, .prevent_clipping = false});
     CHECK(player_use_order(started, &order, 0));
     player_toggle_pause(started);
     CHECK_EQUAL(95536, fake_hal_audio_replay_gain());
@@ -1727,7 +1890,8 @@ static void an_output_handed_to_a_usb_session_is_never_released_by_a_long_pause(
 static void resuming_from_standby_keeps_the_replay_gain_and_the_following_track(void)
 {
     Player *started = tagged_player();
-    player_set_replay_gain(started, REPLAY_GAIN_TRACK, false);
+    player_set_replay_gain(
+        started, (ReplayGainChoice){.mode = REPLAY_GAIN_TRACK, .prevent_clipping = false});
     CHECK(player_play_list(started, back_in_black(), 0, SEED));
     uint32_t gain = fake_hal_audio_replay_gain();
     uint32_t queued_gain = fake_hal_audio_queued_replay_gain();
@@ -1819,6 +1983,95 @@ static void an_end_sleep_timer_clears_the_ab_loop_and_can_finish(void)
     CHECK(fake_hal_audio_queued_path() == NULL);
 }
 
+static Player *playing_two_albums(uint32_t position)
+{
+    static const LibraryExtraPlaylist ALBUMS = {
+        .name = "Albums", .count = 4, .tracks = {HELLS_BELLS, SHOOT_TO_THRILL, HELP, ARMY_OF_ME}};
+    Player *started = fresh_player();
+    fixture.library.extra = &ALBUMS;
+    BrowseQuery list = browse_root_query(BROWSE_PLAYLIST_TRACKS);
+    list.subject = (uint16_t)(library_count(&fixture.library, LIBRARY_PLAYLISTS) - 1);
+    CHECK(player_play_list(started, list, position, SEED));
+    fake_hal_audio_set_position(EARLY_IN_TRACK_MS);
+    return started;
+}
+
+static void check_album_skip(uint32_t from, int direction, uint16_t track)
+{
+    Player *started = playing_two_albums(from);
+    player_skip_album(started, direction);
+    CHECK_EQUAL(track, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_lands_on_the_first_song_of_an_album(void)
+{
+    check_album_skip(0, 1, HELP);
+    check_album_skip(1, 1, HELP);
+    check_album_skip(3, -1, HELP);
+    check_album_skip(2, -1, HELLS_BELLS);
+    check_album_skip(1, -1, HELLS_BELLS);
+}
+
+static void an_album_skip_back_late_in_the_first_song_restarts_that_album(void)
+{
+    Player *started = playing_two_albums(2);
+    fake_hal_audio_set_position(LATE_IN_TRACK_MS);
+    player_skip_album(started, -1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(0, player_status(started).position_ms);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_stops_at_the_ends_unless_the_list_repeats(void)
+{
+    check_album_skip(2, 1, HELP);
+    check_album_skip(0, -1, HELLS_BELLS);
+    Player *started = playing_two_albums(3);
+    player_set_repeat(started, REPEAT_ALL);
+    player_skip_album(started, 1);
+    CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+    player_skip_album(started, -1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    fixture.library.extra = NULL;
+}
+
+static void an_album_skip_while_paused_waits_at_the_new_album(void)
+{
+    Player *started = playing_two_albums(0);
+    player_toggle_pause(started);
+    player_skip_album(started, 1);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PAUSED, player_status(started).state);
+    fixture.library.extra = NULL;
+}
+
+static void radio_tunes_to_playlist_time_without_changing_shuffle_preferences(void)
+{
+    Player *started = fresh_player();
+    LibraryExtraPlaylist extra = {.name = "Jazz.radio", .count = 2, .tracks = {0, 0}};
+    fixture.library.extra = &extra;
+    BrowseQuery list = browse_root_query(BROWSE_PLAYLIST_TRACKS);
+    list.subject = (uint16_t)(library_count(&fixture.library, LIBRARY_PLAYLISTS) - 1);
+    CHECK(!discovery_tune(started, list, "Jazz.radio"));
+    started->shuffle = SHUFFLE_SONGS;
+    fake_hal_set_wall(1800000075, -480);
+    CHECK(!discovery_tune(started, list, "Jazz"));
+    CHECK(!discovery_tune(started, back_in_black(), "Jazz.radio"));
+    CHECK_EQUAL(0, fake_hal_audio_play_count());
+    CHECK(discovery_tune(started, list, "Jazz.radio"));
+    CHECK_EQUAL(1, started->queue.cursor.position);
+    CHECK_EQUAL(15000, fake_hal_audio_play_start());
+    CHECK_EQUAL(SHUFFLE_OFF, started->queue.plan.shuffle);
+    CHECK_EQUAL(SHUFFLE_SONGS, started->shuffle);
+    fake_hal_set_wall(1800000120, 120);
+    CHECK(discovery_tune(started, list, "Jazz.radio"));
+    CHECK_EQUAL(0, started->queue.cursor.position);
+    CHECK_EQUAL(0, fake_hal_audio_play_start());
+    fixture.library.extra = NULL;
+}
+
 static void a_repeated_song_starts_at_the_selected_playlist_row(void)
 {
     Player *started = fresh_player();
@@ -1884,11 +2137,19 @@ static void hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budg
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(radio_tunes_to_playlist_time_without_changing_shuffle_preferences),
         TEST_CASE(a_repeated_song_starts_at_the_selected_playlist_row),
         TEST_CASE(an_unreadable_library_stops_playback_without_walking_the_queue),
         TEST_CASE(an_unreadable_library_stops_up_next_without_draining_remaining_tracks),
         TEST_CASE(hidden_tracks_still_skip_while_refused_tracks_stop_at_the_start_budget),
         TEST_CASE(ab_marks_suppress_the_next_track_and_clear_on_skip),
+        TEST_CASE(an_album_skip_lands_on_the_first_song_of_an_album),
+        TEST_CASE(an_album_skip_back_late_in_the_first_song_restarts_that_album),
+        TEST_CASE(an_album_skip_stops_at_the_ends_unless_the_list_repeats),
+        TEST_CASE(an_album_skip_while_paused_waits_at_the_new_album),
+        TEST_CASE(a_pause_with_only_the_a_mark_still_releases_the_audio),
+        TEST_CASE(a_paused_ab_loop_keeps_the_audio),
+        TEST_CASE(a_track_handoff_saves_the_session_on_the_next_pass),
         TEST_CASE(an_end_sleep_timer_clears_the_ab_loop_and_can_finish),
         TEST_CASE(finishing_the_last_track_clears_the_ab_marks),
         TEST_CASE(each_mark_says_what_it_did),
@@ -1962,8 +2223,15 @@ int main(void)
         TEST_CASE(pulling_the_headphones_out_pauses_playback),
         TEST_CASE(plugging_the_headphones_back_in_does_not_resume),
         TEST_CASE(switching_from_one_jack_to_the_other_keeps_playing),
+        TEST_CASE(unplugging_idle_headphones_keeps_preferred_bluetooth_playing),
+        TEST_CASE(unplugging_wired_output_pauses_even_with_bluetooth_connected),
+        TEST_CASE(unplugging_pauses_when_preferred_bluetooth_is_not_connected),
         TEST_CASE(starting_with_nothing_plugged_in_still_plays),
         TEST_CASE(volume_changes_are_clamped_and_sent),
+        TEST_CASE(half_steps_respect_mute_the_wired_ceiling_and_bluetooth),
+        TEST_CASE(whole_steps_from_a_half_step_land_on_the_nearest_whole_level),
+        TEST_CASE(large_steps_land_on_whole_levels_and_stop_at_both_ends),
+        TEST_CASE(large_steps_reach_both_ends_over_bluetooth),
         TEST_CASE(bluetooth_and_wired_keep_separate_volume_levels),
         TEST_CASE(the_headphone_ceiling_limits_only_the_wired_level),
         TEST_CASE(changing_shuffle_keeps_the_current_track_playing),

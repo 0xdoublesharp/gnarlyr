@@ -134,7 +134,7 @@ void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,
     Arena arena;
     arena_init(&arena, memory, size);
     BuilderState *state = arena_take(&arena, (uint32_t)sizeof(BuilderState));
-    builder->state = state;
+    *builder = (LibraryBuilder){.state = state};
     if (state == NULL) {
         return;
     }
@@ -460,8 +460,9 @@ BuilderResult library_builder_prepare(LibraryBuilder *builder)
     Prepared *prepared = arena_take(&state->arena, (uint32_t)sizeof(Prepared));
     state->prepared = prepared;
     ready = ready && prepared != NULL && open_caches(state, prepared) &&
-            builder_guess_album_artists(state, prepared) && builder_rank(state, prepared) &&
-            builder_model(state, prepared) && open_playlists(state, prepared);
+            builder_guess_album_artists(state, prepared) &&
+            builder_rank(state, prepared, builder->pinyin) && builder_model(state, prepared) &&
+            open_playlists(state, prepared);
     if (prepared != NULL) {
         prepared->index_mark = state->arena.used;
         prepared->indexed = false;

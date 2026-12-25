@@ -18,6 +18,7 @@ from PIL import Image, ImageDraw, ImageOps
 
 import check_cover_decode
 import cover_export
+from make_test_library import syncsafe
 
 FULL = 222
 HALF = 56
@@ -91,14 +92,14 @@ def with_orientation(image, orientation, **options):
 
 def interlaced_png(image):
     width, height = image.size
-    pixels = list(image.convert("RGB").getdata())
+    pixels = list(struct.iter_unpack("3B", image.convert("RGB").tobytes()))
     samples = [[pixels[y * width + x] for x in range(width)] for y in range(height)]
     return check_cover_decode.png_bytes(samples, width, height, 8, 2, 3, interlace=True)
 
 
 def sixteen_bit_png(image):
     width, height = image.size
-    pixels = list(image.convert("RGB").getdata())
+    pixels = list(struct.iter_unpack("3B", image.convert("RGB").tobytes()))
     samples = [[pixels[y * width + x] for x in range(width)] for y in range(height)]
     return check_cover_decode.png_bytes(samples, width, height, 16, 2, 3)
 
@@ -159,10 +160,6 @@ def unsynchronised(data):
         if byte == 0xFF and (following is None or following == 0 or following >= 0xE0):
             out.append(0)
     return bytes(out)
-
-
-def syncsafe(value):
-    return bytes([(value >> 21) & 0x7F, (value >> 14) & 0x7F, (value >> 7) & 0x7F, value & 0x7F])
 
 
 def text_body(text):
@@ -445,7 +442,7 @@ def box_record(image):
     square = cover_export.square_crop(image.convert("RGB"))
     full = square.resize((FULL, FULL), Image.Resampling.BOX)
     half = square.resize((HALF, HALF), Image.Resampling.BOX)
-    pixels = [cover_export.rgb565(*pixel) for pixel in list(full.getdata()) + list(half.getdata())]
+    pixels = [cover_export.rgb565(*pixel) for pixel in struct.iter_unpack("3B", full.tobytes() + half.tobytes())]
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 

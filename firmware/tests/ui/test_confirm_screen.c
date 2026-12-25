@@ -4,6 +4,7 @@
 #include "check.h"
 #include "fonts/fonts.h"
 #include "ui/confirm_screen.h"
+#include "ui/footer_hints.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
 
@@ -125,9 +126,12 @@ static void the_footer_band_closes_the_screen(void)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, WIDE, TALL});
     canvas_clear(&canvas, 0x0821);
     screen->draw(screen->context, &canvas);
-    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - 24, WIDE, 1}, theme.colors.divider));
-    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - 23, WIDE / 2, 22},
-                                 theme.colors.header_text));
+    int height = font_line_height(theme.fonts.small) + FOOTER_LINE_SPACE;
+    Color words =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
+    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - height, WIDE, 1}, theme.colors.divider));
+    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - height + 1, WIDE / 2, height - 1},
+                                 words));
 }
 
 static void choices_sit_above_the_footer_under_the_consequences(void)

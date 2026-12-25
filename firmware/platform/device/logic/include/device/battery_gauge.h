@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "hal/board_caps.h"
+
 enum {
     BATTERY_GAUGE_READINGS = 64,
     BATTERY_DISPLAY_STEP = 2,
@@ -13,7 +15,7 @@ enum {
     BATTERY_CHARGING_MAX_PERCENT = 99,
     BATTERY_FULL_PERCENT = 100,
     BATTERY_RECENT_READINGS = 8,
-    BATTERY_SLOW_OFFSET_MILLIVOLTS = 20,
+    BATTERY_SLOW_OFFSET_MILLIVOLTS = BOARD_BATTERY_SLOW_OFFSET_MV,
     CHARGE_SETTLE_MS = 5000,
     CHARGE_CABLE_HOLD_MS = 2000,
     CHARGE_ACTIVE_HOLD_MS = 2000,
@@ -21,7 +23,8 @@ enum {
     CHARGE_FULL_MIN_MILLIVOLTS = 4050,
     CHARGE_FULL_RAIL_MILLIVOLTS = 4300,
     CHARGE_FULL_CELL_MILLIVOLTS = 4100,
-    CHARGE_IDLE_MS = 120000,
+    CHARGE_IDLE_MS = BOARD_BATTERY_IDLE_FULL_MS,
+    CHARGE_ATTACH_SETTLE_MS = 60000,
     CHARGE_SETTLE_STEP_MS = 80000,
     BATTERY_FULL_STEP_MS = 3000
 };
@@ -47,6 +50,7 @@ typedef struct BatteryDisplay {
     bool shown_known;
     uint8_t shown;
     bool settling;
+    uint8_t settle_target;
     uint32_t settled_ms;
 } BatteryDisplay;
 
@@ -121,6 +125,11 @@ typedef enum BatteryCareSupply {
     BATTERY_CARE_SLOW = 2,
     BATTERY_CARE_FULL = 3
 } BatteryCareSupply;
+
+static inline bool battery_care_changes_lookup(uint8_t before, uint8_t after)
+{
+    return (before == BATTERY_CARE_FULL) != (after == BATTERY_CARE_FULL);
+}
 
 typedef struct BatteryCareReading {
     bool usb_power;

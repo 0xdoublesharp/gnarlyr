@@ -1,10 +1,11 @@
+import itertools
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, USB_POWER_DOWN, main
-from echo_emulator.devices import GPIO_DATA, GPIO_DIRECTION
+from player_image_harness import PlayerImageHarness, USB_POWER_DOWN, main, pin_high_index
+from player_emulator.devices import GPIO_DATA, GPIO_DIRECTION
 
 
 GPIO2_BASE = 0x50030000
@@ -12,15 +13,23 @@ POWER_HOLD = 1 << 6
 DEBUG_EVENT_POWER = 10
 DEBUG_EVENT_SUPPLY = 16
 POWER_EVENT_CHARGE_PIN = 2
-CHARGING = (1, 1, 0, (1, 1))
-USB_IDLE = (0, 1, 1, (1, 1))
 
 
-class EchoImageTest(EchoImageHarness):
+
+class PlayerImageTest(PlayerImageHarness):
     def latch_power(self, machine):
         for offset in (GPIO_DATA, GPIO_DIRECTION):
             machine.uc.mem_write(GPIO2_BASE + offset, POWER_HOLD.to_bytes(4, "little"))
             self.assertEqual(machine.gpio[2].regs[offset] & POWER_HOLD, POWER_HOLD)
+
+    def charge_pins(self, machine):
+        if self.board.has_power_pair:
+            return self.usb_supply_pins(machine)
+        self.assertIsNone(pin_high_index(machine, 0, 14))
+        return None
+
+    def expected_pins(self, on):
+        return (int(on), int(on)) if self.board.has_power_pair else None
 
     def charger(self, session=None):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
@@ -36,32 +45,42 @@ class EchoImageTest(EchoImageHarness):
         def observe():
             value = machine.reg(UC_ARM_REG_R0)
             idle = machine.reg(UC_ARM_REG_R1) >> 8 & 1
-            readings.append((value >> 16 & 1, value >> 24 & 1, idle, self.usb_supply_pins(machine)))
+            readings.append((value >> 16 & 1, value >> 24 & 1, idle, self.charge_pins(machine)))
 
         machine.hook_symbol("charge_art_observe", observe)
         machine.note("charge_art_draw")
         return session, readings
+
+    def quick_charger(self):
+        """A charger start whose first-boot file work is short on every board. The Neo's own
+        512-byte clusters add about three seconds to it, which these tests do not measure."""
+        from player_emulator.fat_volume import Fat32Volume
+        return self.charger(self.session(vbus_at_start=True, usb_answer=None, volume=Fat32Volume()))
+
+    def percent(self, percent, on_neo):
+        """The Neo's scale ends lower, where its battery settles after a full charge."""
+        return on_neo if self.board.name == "fosi-neo" else percent
 
     def assert_charging(self, session, readings):
         machine = session.machine
         self.assertEqual("condition met", machine.run(
             until=lambda: readings and machine.reached.get("charge_art_draw"),
             until_ms=machine.milliseconds() + 5000))
-        self.assertEqual(set(readings), {CHARGING})
-        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assertEqual(set(readings), {(1, 1, 0, self.expected_pins(True))})
+        self.assertEqual(self.charge_pins(machine), self.expected_pins(True))
         self.assert_healthy(session)
 
     def assert_settled_idle(self, readings):
-        self.assertEqual({CHARGING, USB_IDLE}, set(readings))
-        first = readings.index(USB_IDLE)
-        self.assertEqual({CHARGING}, set(readings[:first]))
-        self.assertEqual({USB_IDLE}, set(readings[first:]))
+        self.assertEqual({(1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))}, set(readings))
+        first = readings.index((0, 1, 1, self.expected_pins(True)))
+        self.assertEqual({(1, 1, 0, self.expected_pins(True))}, set(readings[:first]))
+        self.assertEqual({(0, 1, 1, self.expected_pins(True))}, set(readings[first:]))
 
     def test_charger_idle_pin_on_a_nearly_full_battery_does_not_jump_to_full(self):
         from unicorn.arm_const import UC_ARM_REG_R0
         session, readings = self.charger()
         machine = session.machine
-        machine.adc_battery_value = 851
+        machine.adc_battery_value = self.percent(851, on_neo=844)
         machine.charge_pin_low = False
         shown = []
 
@@ -74,15 +93,15 @@ class EchoImageTest(EchoImageHarness):
         self.assert_charging(session, readings)
         machine.run(until_ms=machine.milliseconds() + 34000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual({93}, set(shown), shown)
+        self.assertEqual({self.percent(93, on_neo=93)}, set(shown), shown)
         self.assert_settled_idle(readings)
         self.assert_healthy(session)
 
     def test_charger_one_active_reading_does_not_start_a_rise_to_full(self):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
-        session, readings = self.charger()
+        session, readings = self.quick_charger()
         machine = session.machine
-        machine.adc_battery_value = 849
+        machine.adc_battery_value = self.percent(849, on_neo=843)
         machine.charge_pin_low = False
         shown = []
         pin_levels = []
@@ -100,7 +119,11 @@ class EchoImageTest(EchoImageHarness):
         self.assert_charging(session, readings)
         self.assertEqual("condition met", machine.run(
             until=lambda: shown, until_ms=machine.milliseconds() + 2000))
-        self.assertEqual(92, shown[-1])
+        expected = self.percent(92, on_neo=92)
+        self.assertEqual(expected, shown[-1])
+        charging, idle = (1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))
+        self.assertEqual("condition met", machine.run(
+            until=lambda: readings[-1] == idle, until_ms=machine.milliseconds() + 5000))
         machine.hook_symbol("debug_loop_event", power_event)
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
@@ -108,8 +131,9 @@ class EchoImageTest(EchoImageHarness):
         machine.charge_pin_low = False
         machine.run(until_ms=machine.milliseconds() + 41000)
         self.assertGreater(len(shown), 30)
-        self.assertEqual(set(shown), {92})
-        self.assert_settled_idle(readings)
+        self.assertEqual(set(shown), {expected})
+        self.assertEqual([charging, idle, charging, idle],
+                         [state for state, _ in itertools.groupby(readings)])
         self.assertEqual(pin_levels, [False, True])
         self.assert_healthy(session)
 
@@ -136,13 +160,13 @@ class EchoImageTest(EchoImageHarness):
         before = len(shown)
         machine.run(until_ms=machine.milliseconds() + 48000)
         self.assertGreater(len(shown) - before, 30)
-        self.assertLessEqual(max(shown), 89)
+        self.assertLessEqual(max(shown), self.percent(89, on_neo=93))
         self.assertTrue(machine.vbus)
         self.assert_settled_idle(readings)
         idle_shown = shown[-1]
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(
-            until=lambda: readings[-1] == CHARGING, until_ms=machine.milliseconds() + 750))
+            until=lambda: readings[-1] == (1, 1, 0, self.expected_pins(True)), until_ms=machine.milliseconds() + 750))
         self.assertEqual(idle_shown, shown[-1])
         self.assert_healthy(session)
 
@@ -153,22 +177,25 @@ class EchoImageTest(EchoImageHarness):
 
         def dip():
             if not samples:
-                samples.append(self.usb_supply_pins(machine))
+                samples.append(self.charge_pins(machine))
                 machine.vbus = False
                 machine.at_ms(machine.milliseconds() + 100, lambda: setattr(machine, "vbus", True))
 
         machine.hook_symbol("app_start", dip)
         self.assert_charging(session, readings)
-        self.assertEqual(samples, [(1, 1)])
+        self.assertEqual(samples, [self.expected_pins(True)])
         machine.run(until_ms=machine.milliseconds() + 3000)
         self.assert_charging(session, readings)
 
     def test_playback_keeps_both_outputs_enabled_through_a_dark_screen_and_idle_pin(self):
+        if not self.board.has_power_pair:
+            self.skipTest("This board has no USB supply pair")
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
         rig = self.speech_rig()
         machine = rig.machine
         rig.open_songs()
-        rig.play_song(1)
+        started = rig.play_song(1)
+        self.assertIsNotNone(rig.first_audio_after(started))
         machine.adc_battery_value = 845
         machine.host_absent = True
         machine.charge_pin_low = True
@@ -184,7 +211,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
         self.assertEqual(7, supplies[-1])
         start = len(machine.gpio_log)
-        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        machine.hold_power(machine.milliseconds() + 20, 150)
         rig.run_for(1000)
         self.assertEqual(3, supplies[-1])
         previous = supplies.copy()
@@ -192,7 +219,7 @@ class EchoImageTest(EchoImageHarness):
         rig.run_for(3000)
         self.assertEqual(previous, supplies)
         self.assertEqual((1, 1), self.usb_supply_pins(machine))
-        machine.power_key_released_at_ms = machine.milliseconds() + 150
+        machine.hold_power(machine.milliseconds() + 20, 150)
         rig.run_for(1000)
         self.assertEqual(7, supplies[-1])
         self.assert_usb_supply_held(machine, start)
@@ -204,7 +231,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_charger_dip_during_host_detection(self):
-        session, readings = self.charger()
+        session, readings = self.quick_charger()
         machine = session.machine
         machine.cable_bit_dies_with_usb = True
         self.assert_charging(session, readings)
@@ -244,7 +271,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
                          "firmware reached hal_power_off")
         machine.continue_past_stop()
-        self.assertEqual(self.usb_supply_pins(machine), (0, 0))
+        self.assertEqual(self.charge_pins(machine), self.expected_pins(False))
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 3000),
                          "firmware reached board_power_cut")
         self.assertFalse(machine.faults)
@@ -263,7 +290,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 5000),
                          "firmware reached hal_power_off")
         machine.continue_past_stop()
-        machine.at_ms(machine.milliseconds() + 500, lambda: setattr(machine, "vbus", True))
+        machine.vbus = True
         self.assertEqual(machine.run(until_ms=machine.milliseconds() + 3000),
                          "system reset requested")
         self.assertFalse(machine.faults)
@@ -287,10 +314,10 @@ class EchoImageTest(EchoImageHarness):
         machine = session.machine
         machine.power_key_released_at_ms = 300
         self.assertEqual(session.run_to_home_screen(), "condition met")
-        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assertEqual(self.charge_pins(machine), self.expected_pins(True))
         self.assertFalse(readings)
         self.assert_healthy(session)
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

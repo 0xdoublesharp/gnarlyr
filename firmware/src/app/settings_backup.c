@@ -47,6 +47,7 @@ static void read_backups(SettingsScreens *screens)
     uint8_t bytes[USER_STATE_LIST_BYTES] = {0};
     (void)hal_internal_file_read(USER_STATE_LIST_PATH, bytes, sizeof bytes);
     screens->backups = user_state_list_decode(bytes);
+    screens->has_backups = user_state_list_order(&screens->backups, 0) >= 0;
 }
 
 static ScreenAction open_backups(void *context)
@@ -64,13 +65,13 @@ static ScreenAction open_backups(void *context)
                          .items = screens->backup_items,
                          .item_count = count,
                          .theme = screens->theme,
-                         .detail_below = true};
+                         .small_detail = true};
     return screen_action_push(menu_screen_init(&screens->backup_menu, config));
 }
 
 static bool backups_shown(const void *context)
 {
-    return user_state_list_order(&((const SettingsScreens *)context)->backups, 0) >= 0;
+    return ((const SettingsScreens *)context)->has_backups;
 }
 
 MenuItem settings_backup_item(SettingsScreens *screens)

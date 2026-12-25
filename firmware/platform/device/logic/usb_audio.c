@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/seam.h"
+
 enum {
     TYPE_STANDARD_DEVICE_IN = 0x80,
     TYPE_STANDARD_INTERFACE_IN = 0x81,
@@ -16,6 +18,12 @@ enum {
     REQUEST_GET_DESCRIPTOR = 6,
     REQUEST_GET_INTERFACE = 10,
     REQUEST_SET_INTERFACE = 11,
+    REQUEST_GET_REPORT = 1,
+    REQUEST_GET_IDLE = 2,
+    REQUEST_SET_REPORT = 9,
+    REQUEST_SET_IDLE = 10,
+    KEYS_REPORT = 0x0100 | USB_AUDIO_KEYS_REPORT_ID,
+    LIVE_EQ_REPORT = 0x0300 | USB_LIVE_EQ_REPORT_ID,
     REQUEST_SET_CUR = 0x01,
     REQUEST_GET_CUR = 0x81,
     REQUEST_GET_MIN = 0x82,
@@ -67,6 +75,7 @@ void usb_audio_reset(UsbAudio *audio)
     audio->rate = USB_AUDIO_DEFAULT_RATE;
     audio->hid_idle = 0;
     audio->hid_usage = 0;
+    usb_live_eq_end(&audio->live);
     audio->changes |= USB_AUDIO_CHANGED_FORMAT;
 }
 
@@ -274,33 +283,53 @@ static UsbReply uac2_in(UsbAudio *audio, UsbSetup setup)
     return class_in(audio, setup);
 }
 
-static UsbReply hid_setup(UsbAudio *audio, UsbSetup setup)
+static UsbReply report_reply(UsbAudio *audio, UsbSetup setup)
 {
-    if (setup.request_type == TYPE_CLASS_INTERFACE_IN && setup.request == 1 &&
-        setup.value == 0x0100) {
-        return little_endian(audio, audio->hid_usage, 2, setup.length);
+    if (setup.value == KEYS_REPORT) {
+        return little_endian(audio, USB_AUDIO_KEYS_REPORT_ID | (uint32_t)audio->hid_usage << 8,
+                             USB_AUDIO_KEYS_REPORT_BYTES, setup.length);
     }
-    if (setup.request_type == TYPE_CLASS_INTERFACE_IN && setup.request == 2 && setup.value == 0) {
-        return little_endian(audio, audio->hid_idle, 1, setup.length);
+    if (setup.value != LIVE_EQ_REPORT || audio->receive_live == NULL) {
+        return stall();
     }
-    if (setup.request_type == TYPE_CLASS_INTERFACE_OUT && setup.request == 10 &&
-        (setup.value & 0xFF) == 0 && setup.length == 0) {
-        audio->hid_idle = (uint8_t)(setup.value >> 8);
-        return status(USB_ACTION_NONE, 0);
-    }
-    return stall();
+    audio->live.reply.rate = audio->rate;
+    return data_reply(&audio->live.reply.id, USB_LIVE_EQ_REPORT_BYTES, setup.length);
 }
 
-UsbReply usb_audio_setup(UsbAudio *audio, UsbSetup setup)
+static UsbReply hid_in(UsbAudio *audio, UsbSetup setup)
+{
+    if (setup.request == REQUEST_GET_REPORT) {
+        return report_reply(audio, setup);
+    }
+    return setup.request == REQUEST_GET_IDLE && setup.value == 0
+               ? little_endian(audio, audio->hid_idle, 1, setup.length)
+               : stall();
+}
+
+static UsbReply hid_out(UsbAudio *audio, UsbSetup setup)
+{
+    if (setup.request == REQUEST_SET_REPORT && setup.value == LIVE_EQ_REPORT &&
+        setup.length == USB_LIVE_EQ_REPORT_BYTES && audio->receive_live != NULL) {
+        return (UsbReply){USB_REPLY_RECEIVE, NULL, USB_LIVE_EQ_REPORT_BYTES, USB_ACTION_NONE, 0};
+    }
+    if (setup.request != REQUEST_SET_IDLE || (setup.value & 0xFF) != 0 || setup.length != 0) {
+        return stall();
+    }
+    audio->hid_idle = (uint8_t)(setup.value >> 8);
+    return status(USB_ACTION_NONE, 0);
+}
+
+__attribute__((noinline)) UsbReply usb_audio_setup(UsbAudio *audio, UsbSetup setup)
 {
     if (setup.request_type == TYPE_STANDARD_INTERFACE_IN &&
         setup.request == REQUEST_GET_DESCRIPTOR) {
         return usb_audio_descriptor(audio, setup);
     }
-    if (setup.index == USB_AUDIO_HID_INTERFACE &&
-        (setup.request_type == TYPE_CLASS_INTERFACE_IN ||
-         setup.request_type == TYPE_CLASS_INTERFACE_OUT)) {
-        return hid_setup(audio, setup);
+    if (setup.index == USB_AUDIO_HID_INTERFACE && setup.request_type == TYPE_CLASS_INTERFACE_IN) {
+        return hid_in(audio, setup);
+    }
+    if (setup.index == USB_AUDIO_HID_INTERFACE && setup.request_type == TYPE_CLASS_INTERFACE_OUT) {
+        return hid_out(audio, setup);
     }
     if (own_descriptor(setup)) {
         return usb_audio_descriptor(audio, setup);
@@ -349,8 +378,14 @@ static uint32_t read_little_endian(const uint8_t *data, uint16_t length)
     return value;
 }
 
-UsbReply usb_audio_receive(UsbAudio *audio, UsbSetup setup, const uint8_t *data, uint16_t length)
+CORE_SEAM UsbReply usb_audio_receive(UsbAudio *audio, UsbSetup setup, const uint8_t *data,
+                                     uint16_t length)
 {
+    if (setup.index == USB_AUDIO_HID_INTERFACE) {
+        return length == USB_LIVE_EQ_REPORT_BYTES && audio->receive_live(&audio->live, data)
+                   ? status(USB_ACTION_NONE, 0)
+                   : stall();
+    }
     AudioControl control = control_of(audio, setup);
     if (!accepts_write(setup, write_size(audio, control)) || length != setup.length) {
         return stall();

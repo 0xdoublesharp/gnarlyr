@@ -1,9 +1,12 @@
 #pragma once
 
+#include "equalizer_compare.h"
+#include "equalizer_plot.h"
 #include "equalizer_screen.h"
 #include "settings/parametric_file.h"
 #include "ui/footer_hints.h"
 #include "ui/navigation.h"
+#include "value_entry.h"
 
 typedef struct ParametricScreenConfig {
     Settings *settings;
@@ -15,7 +18,17 @@ typedef struct ParametricScreenConfig {
     const ParametricBank *bank;
     bool (*shape_commit)(void *context, const ParametricEq *eq, const SoundShaping *shape,
                          int slot);
+    EqualizerCompare *compare;
 } ParametricScreenConfig;
+
+typedef enum EditorHints {
+    EDITOR_HINTS_BROWSE,
+    EDITOR_HINTS_CHANGE,
+    EDITOR_HINTS_VALUE,
+    EDITOR_HINTS_TURNED,
+    EDITOR_HINTS_DIGIT,
+    EDITOR_HINTS_LAST_DIGIT
+} EditorHints;
 
 typedef struct ParametricScreen {
     Screen screen;
@@ -41,11 +54,13 @@ typedef struct ParametricScreen {
     StringId base_error;
     bool shaping_mode;
     bool shaping_requested;
+    bool new_requested;
+    ValueEntry entry;
 } ParametricScreen;
 
 Screen *parametric_screen_init(ParametricScreen *editor, ParametricScreenConfig config);
-FooterHints parametric_screen_hints(bool adjusting);
-void parametric_screen_refit(ParametricScreen *editor);
+FooterHints parametric_screen_hints(const Theme *theme, EditorHints mode);
+EqualizerPlotLayout parametric_screen_layout(const ParametricScreen *editor);
 void sound_shaping_screen_enter(ParametricScreen *editor);
 ScreenAction sound_shaping_screen_key(ParametricScreen *editor, NavigationIntent intent);
 void sound_shaping_screen_texts(ParametricScreen *editor);

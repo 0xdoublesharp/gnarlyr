@@ -85,6 +85,23 @@ static void a_gain_change_stays_between_mute_and_the_ceiling(void)
     CHECK_EQUAL(20, headphone_audio_follow_gain(capped_at(20), 40, -3));
 }
 
+static void the_quiet_end_drops_faster_without_ever_reversing(void)
+{
+    CHECK_EQUAL(HEADPHONE_AUDIO_MUTED, headphone_audio_attenuation(0));
+    CHECK_EQUAL(0, headphone_audio_attenuation(HEADPHONE_AUDIO_VOLUME_MAX));
+    CHECK_EQUAL(0, headphone_audio_attenuation(UINT8_MAX));
+    int before = 1;
+    for (int level = HEADPHONE_AUDIO_VOLUME_MAX - 1; level > 0; level--) {
+        int step = headphone_audio_attenuation((uint8_t)level) -
+                   headphone_audio_attenuation((uint8_t)(level + 1));
+        CHECK(step >= (level >= 12 ? 2 : before));
+        CHECK(level < 12 || step == 2);
+        CHECK(step <= 14);
+        before = step;
+    }
+    CHECK(headphone_audio_attenuation(1) >= 176);
+}
+
 static void a_gain_round_trip_ends_where_it_began_unless_it_hit_a_limit(void)
 {
     HeadphoneAudio open = headphone_audio_defaults();
@@ -96,6 +113,18 @@ static void a_gain_round_trip_ends_where_it_began_unless_it_hit_a_limit(void)
             CHECK_EQUAL(level > step ? level : 0,
                         headphone_audio_follow_gain(open, lowered, -step));
             CHECK_EQUAL(level < top ? level : top, headphone_audio_follow_gain(open, raised, step));
+        }
+    }
+}
+
+static void a_higher_gain_never_plays_louder_than_before(void)
+{
+    HeadphoneAudio open = headphone_audio_defaults();
+    for (int change = 1; change <= 6; change++) {
+        for (int level = 1; level <= HEADPHONE_AUDIO_VOLUME_MAX; level++) {
+            uint8_t next = headphone_audio_follow_gain(open, (uint8_t)level, change);
+            CHECK(headphone_audio_attenuation(next) >=
+                  headphone_audio_attenuation((uint8_t)level) + 2 * change);
         }
     }
 }
@@ -150,7 +179,9 @@ int main(void)
         TEST_CASE(two_gains_with_the_same_output_keep_the_audible_volume),
         TEST_CASE(a_muted_volume_stays_muted_when_the_gain_changes),
         TEST_CASE(a_gain_change_stays_between_mute_and_the_ceiling),
+        TEST_CASE(the_quiet_end_drops_faster_without_ever_reversing),
         TEST_CASE(a_gain_round_trip_ends_where_it_began_unless_it_hit_a_limit),
+        TEST_CASE(a_higher_gain_never_plays_louder_than_before),
         TEST_CASE(clipping_never_occurs_before_combined_attenuation),
         TEST_CASE(low_bit_scaling_matches_wide_division_at_both_clipping_boundaries),
         TEST_CASE(a_right_channel_increase_alone_requires_attenuation),

@@ -5,6 +5,7 @@
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "gfx/text.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/toast.h"
@@ -67,6 +68,7 @@ static const StringId SCREEN_TITLES[] = {
     STR_SHUFFLE,
     STR_REPEAT,
     STR_BLUETOOTH,
+    STR_PREFERRED_OUTPUT,
     STR_SLEEP_TIMER,
     STR_AUTO_OFF,
     STR_BRIGHTNESS,
@@ -85,7 +87,6 @@ static const StringId SCREEN_TITLES[] = {
     STR_USB_MODE,
     STR_ABOUT,
     STR_THEME,
-    STR_CONTROLS,
     STR_MIXTAPES,
     STR_MIXTAPE_NAME,
     STR_LISTENING,
@@ -123,6 +124,8 @@ static const StringId SCREEN_TITLES[] = {
     STR_CROSSFEED,
     STR_SKIP_SILENCE,
     STR_SPEECH_BOOST,
+    STR_BOOKS,
+    STR_BOOK_OPTIONS,
 };
 
 static const StringId EMPTY_STATES[] = {
@@ -166,6 +169,7 @@ static const StringId TOASTS[] = {
     STR_FILE_DELETED,        STR_DELETE_FILE_FAILED,
     STR_DELETE_PART_REFUSED, STR_RESCAN_FIRST,
     STR_SHOW_FAILED,         STR_TAPE_QUEUE_LOCKED,
+    STR_DISC_QUEUE_LOCKED,   STR_BOOK_NOT_SAVED,
 };
 
 static const Pattern TOAST_PATTERNS[] = {
@@ -174,7 +178,9 @@ static const Pattern TOAST_PATTERNS[] = {
     {STR_RATE_UNSUPPORTED, {"352.8 kHz"}},
     {STR_VOLUME_LOWERED, {"60"}},
     {STR_BT_RECONNECTING, {"A device name of 31 characters!"}},
-    {STR_BT_NOT_BACK, {"A device name of 31 characters!"}},
+    {STR_BT_NOT_BACK,
+     {"A device name of 31 characters!", BOARD_INPUT_HAS_WHEEL ? "Center" : "Play"}},
+    {STR_BT_FORGOT, {"A device name of 31 characters!"}},
     {STR_PLUG_ALWAYS, {"Connect to computer"}},
 };
 
@@ -220,7 +226,8 @@ static Theme themed(int size, int orientation)
 
 static Theme notice_theme(int orientation)
 {
-    Theme theme = NOTICE_THEME;
+    Theme theme;
+    default_theme_notice(&theme);
     default_theme_set_orientation(&theme, (Orientation)orientation);
     return theme;
 }
@@ -325,7 +332,6 @@ static void every_month_title_and_clock_hint_fits_at_every_size_and_orientation(
                 i18n_format(&builder, STR_CALENDAR_MONTH, arguments, 2);
                 CHECK(text_width(theme.fonts.header, title) <= room);
             }
-            CHECK(text_width(theme.fonts.small, i18n_text(STR_CLOCK_HINT)) <= line);
             CHECK(text_width(theme.fonts.small, i18n_text(STR_CALENDAR_HINT)) <= line);
             CHECK(text_width(theme.fonts.title, i18n_text(STR_TIME_UNKNOWN)) <= line);
         }
@@ -335,8 +341,14 @@ static void every_month_title_and_clock_hint_fits_at_every_size_and_orientation(
 static bool toast_fits(const Theme *theme, const char *text)
 {
     int room = theme->metrics.screen_width - 2 * theme->metrics.padding;
-    return text_width(theme->fonts.body, text) <= room ||
-           wraps_whole(theme->fonts.small, text, room, TOAST_MAX_LINES);
+    if (text_width(theme->fonts.body, text) <= room) {
+        return true;
+    }
+    Toast toast;
+    toast_show(&toast, text, 0);
+    int lines = label_wrap_count(theme->fonts.small, text, room);
+    return wraps_whole(theme->fonts.small, text, room, TOAST_MAX_LINES) &&
+           lines * font_line_height(theme->fonts.small) <= toast_area(&toast, theme).height;
 }
 
 static void every_toast_is_shown_whole_at_every_size_and_orientation(void)
@@ -423,7 +435,11 @@ static void every_bluetooth_hint_fits_three_lines_in_portrait_and_one_in_landsca
         int room = theme.metrics.screen_width - 2 * theme.metrics.padding;
         for (size_t index = 0; index < sizeof BLUETOOTH_HINTS / sizeof BLUETOOTH_HINTS[0];
              index++) {
-            const char *text = i18n_text(BLUETOOTH_HINTS[index]);
+            char text[TEXT_CAPACITY];
+            StringBuilder builder = string_builder_make(text, sizeof text);
+            i18n_format_text(&builder, BLUETOOTH_HINTS[index],
+                             footer_hints_key_name(FOOTER_KEY_PLAY));
+            CHECK(!builder.overflowed);
             CHECK(wraps_whole(theme.fonts.small, text, room, orientation == 0 ? 1 : HINT_LINES));
         }
     }

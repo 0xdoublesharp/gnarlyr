@@ -4,6 +4,7 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "gfx/text.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/navigation.h"
@@ -12,7 +13,9 @@
 enum {
     TITLE_CAPACITY = 48,
     NUMBER_CAPACITY = 4,
-    MONTH_ARGUMENTS = 2
+    MONTH_ARGUMENTS = 2,
+    COMPACT_DAY_ASCENT = 14,
+    COMPACT_DAY_DESCENT = 3
 };
 
 _Static_assert(STR_SUNDAY_SHORT - STR_MONDAY_SHORT == CALENDAR_WEEK_DAYS - 1,
@@ -29,9 +32,15 @@ static int fitting_cell(const Theme *theme, Rect room, uint8_t weeks, const Font
     bool roomy =
         height >= body && room.width >= text_width(theme->fonts.body, WIDEST_DAY) + pad / 2;
     *font = roomy ? theme->fonts.body : theme->fonts.small;
+    if (BOARD_COMPACT_DISPLAY && height < small) {
+        static Font day_font;
+        day_font = *theme->fonts.small;
+        day_font.ascent = COMPACT_DAY_ASCENT;
+        day_font.descent = COMPACT_DAY_DESCENT;
+        *font = &day_font;
+    }
     int line = font_line_height(*font) + pad;
-    height = height < line ? height : line;
-    return height > small ? height : small;
+    return height < line ? height : line;
 }
 
 CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
@@ -40,11 +49,14 @@ CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
     int pad = theme->metrics.padding;
     int small = font_line_height(theme->fonts.small);
     int width = content.width - 2 * pad;
-    int cell_width = width / CALENDAR_WEEK_DAYS;
-    int left = pad + (width - cell_width * CALENDAR_WEEK_DAYS) / 2;
-    Rect hint = {pad, content.y + content.height - small - pad / 2, width, small};
-    Rect names = {left, content.y + pad / 2, cell_width * CALENDAR_WEEK_DAYS, small};
-    int room = hint.y - names.y - names.height - pad / 2;
+    int inset = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1 : pad;
+    int cell_width = (content.width - 2 * inset) / CALENDAR_WEEK_DAYS;
+    int left = (content.width - cell_width * CALENDAR_WEEK_DAYS) / 2;
+    int gap = (content.height - (weeks + 2) * small) / 3;
+    gap = gap < 1 ? 1 : gap > pad / 2 ? pad / 2 : gap;
+    Rect hint = {pad, content.y + content.height - small - gap, width, small};
+    Rect names = {left, content.y + gap, cell_width * CALENDAR_WEEK_DAYS, small};
+    int room = hint.y - names.y - names.height - gap;
     const Font *font = theme->fonts.body;
     int cell_height = fitting_cell(theme, (Rect){0, 0, cell_width, room}, weeks, &font);
     Rect grid = {left, names.y + names.height + (room - cell_height * weeks) / 2, names.width,
@@ -125,8 +137,17 @@ static void draw_month(Canvas *canvas, const CalendarScreen *calendar)
         Rect cell = calendar_screen_cell(&layout, grid.first_column + day - 1);
         draw_day(canvas, theme, cell, &layout, day, day == today);
     }
+#if BOARD_INPUT_HAS_WHEEL
+    static const FooterHint HINTS[] = {{FOOTER_KEY_VOL, STR_SET_CLOCK_MONTH},
+                                       {FOOTER_KEY_PLAY, STR_RECAP_THIS_MONTH}};
+    footer_hints_draw_inline(canvas, theme, layout.hint,
+                             (FooterHints){.items = HINTS + !calendar->screen.center_back,
+                                           .count = 1,
+                                           .align = FOOTER_ALIGN_CENTER});
+#else
     draw_centered(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
                   layout.hint, i18n_text(STR_CALENDAR_HINT));
+#endif
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -154,11 +175,19 @@ static CalendarMonth this_month(void)
     return (CalendarMonth){today.year, today.month};
 }
 
+static void show(CalendarScreen *calendar, CalendarMonth month)
+{
+    calendar->shown = month;
+#if BOARD_INPUT_HAS_WHEEL
+    CalendarMonth now = this_month();
+    calendar->screen.center_back = month.year == now.year && month.month == now.month;
+#endif
+}
+
 static void enter(void *context, uint32_t now_ms)
 {
-    CalendarScreen *calendar = context;
     (void)now_ms;
-    calendar->shown = this_month();
+    show(context, this_month());
 }
 
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
@@ -167,13 +196,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     (void)now_ms;
     switch (navigation_from_key(event).intent) {
     case NAVIGATION_PREVIOUS:
-        calendar->shown = calendar_step(calendar->shown, -1);
+        show(calendar, calendar_step(calendar->shown, -1));
         return screen_action_none();
     case NAVIGATION_NEXT:
-        calendar->shown = calendar_step(calendar->shown, 1);
+        show(calendar, calendar_step(calendar->shown, 1));
         return screen_action_none();
     case NAVIGATION_SELECT:
-        calendar->shown = this_month();
+        show(calendar, this_month());
         return screen_action_none();
     default:
         return navigation_exit_action(event);
@@ -185,6 +214,9 @@ Screen *calendar_screen_init(CalendarScreen *calendar, CalendarScreenConfig conf
     *calendar = (CalendarScreen){.config = config, .shown = this_month()};
     calendar->screen = (Screen){.title = i18n_text(STR_CALENDAR),
                                 .context = calendar,
+#if BOARD_INPUT_HAS_WHEEL
+                                .wheel_pages = true,
+#endif
                                 .enter = enter,
                                 .handle_key = handle_key,
                                 .draw = draw};

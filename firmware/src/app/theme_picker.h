@@ -23,7 +23,8 @@ typedef struct ThemeCatalog {
 } ThemeCatalog;
 
 enum {
-    THEME_DAMAGED_REMEMBERED = 4
+    THEME_DAMAGED_REMEMBERED = 4,
+    THEME_PICKER_CHECK_MS = 250
 };
 
 typedef struct ThemeWork {
@@ -44,6 +45,8 @@ typedef struct ThemePicker {
     ListModel model;
     struct AppScreens *screens;
     int preview;
+    bool checked;
+    uint32_t moved_ms;
     uint32_t now_ms;
 } ThemePicker;
 

@@ -1,6 +1,5 @@
 import argparse
 import math
-import struct
 import subprocess
 import sys
 import tempfile

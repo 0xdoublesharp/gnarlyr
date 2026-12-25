@@ -13,7 +13,9 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "home_art.h"
+#include "ink_contrast.h"
 #include "listening_work.h"
+#include "sequential_read.h"
 #include "ui/footer_hints.h"
 #include "ui/icons.h"
 #include "ui/label.h"
@@ -22,7 +24,7 @@
 
 enum {
     STAGE_WORKING,
-    STAGE_MATCHING,
+    STAGE_LOOKUP,
     STAGE_NAMING,
     STAGE_COVERS,
     STAGE_READY,
@@ -44,7 +46,7 @@ enum {
 
 enum {
     STEPS = 64,
-    BUDGET_MS = LISTENING_NAME_BUDGET_MS,
+    BUDGET_MS = 12,
     GAP = 8,
     BAR = 3,
     RULE = 2,
@@ -56,7 +58,8 @@ enum {
     NO_ALBUM = 0xFFFF,
     PERCENT = 100,
     HALF_DAY_HOURS = 12,
-    TEN = 10
+    TEN = 10,
+    TILE_TINTS = 4
 };
 
 typedef struct Pane {
@@ -163,23 +166,6 @@ static StoreFile cache_file(void)
     return listening_store_file(&work->cache, LISTENING_RECAP_PATH, LISTENING_RECAP_FILE_BYTES);
 }
 
-static unsigned name_slot(unsigned group, unsigned index)
-{
-    return group * LISTENING_RECAP_TOP + index;
-}
-
-static void begin_matching(void)
-{
-    work->lookup = (ListeningNames){0};
-    for (unsigned group = 0; group < LISTENING_RECAP_GROUPS; ++group) {
-        for (unsigned i = 0; i < recap()->counts[group]; ++i) {
-            listening_names_request(&work->lookup, name_slot(group, i),
-                                    &recap()->top[group][i].track);
-        }
-    }
-    work->stage = STAGE_MATCHING;
-}
-
 void recap_cards_open(ListeningScreen *screen, uint32_t now_ms)
 {
     (void)now_ms;
@@ -195,7 +181,7 @@ void recap_cards_open(ListeningScreen *screen, uint32_t now_ms)
     StoreFile file = cache_file();
     work->job.recap.span = span;
     if (listening_recap_load(&file, &screen->store->log, period, &work->job.recap)) {
-        begin_matching();
+        work->stage = STAGE_LOOKUP;
         return;
     }
     work->log = screen->store->log;
@@ -212,36 +198,13 @@ static void save(const ListeningScreen *screen)
     }
 }
 
-static bool read_open(void *context, uint32_t offset, void *bytes, uint32_t length)
-{
-    const HalFile *file = context;
-    bool read = offset <= file->size && length <= file->size - offset &&
-                hal_file_read(*file, offset, bytes, length);
-    hal_system_keep_alive();
-    return read;
-}
-
-static bool open_log(const ListeningScreen *screen)
-{
-    const char *path = screen->store->file.path;
-    if (path == NULL || !hal_file_open(&work->handle, path)) {
-        return false;
-    }
-    work->log.file.source = (ByteSource){read_open, &work->handle};
-    return true;
-}
-
-static void close_log(const ListeningScreen *screen)
-{
-    hal_file_close(&work->handle);
-    work->log.file = screen->store->log.file;
-}
-
 static void compute(const ListeningScreen *screen)
 {
     work->log.root = screen->store->log.root;
     work->log.needs_reload = screen->store->log.needs_reload;
-    bool opened = open_log(screen);
+    work->log.file = screen->store->log.file;
+    SequentialRead plays;
+    sequential_read_begin(&plays, &work->log.file, screen->store->file.path);
     uint32_t started_ms = hal_clock_milliseconds();
     for (int step = 0; step < STEPS && work->job.result == STORE_WORKING &&
                        !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS);
@@ -249,12 +212,10 @@ static void compute(const ListeningScreen *screen)
         listening_recap_step(&work->job);
         hal_audio_service();
     }
-    if (opened) {
-        close_log(screen);
-    }
+    sequential_read_end(&plays);
     if (work->job.result == STORE_DONE) {
         save(screen);
-        begin_matching();
+        work->stage = STAGE_LOOKUP;
     } else if (work->job.result != STORE_WORKING) {
         work->stage = STAGE_FAILED;
     }
@@ -270,12 +231,12 @@ static void copy_text(char *target, const char *source)
     target[utf8_complete_length(target, index)] = '\0';
 }
 
-static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t index)
+static void name_entry(uint8_t group, uint8_t index)
 {
+    const ListeningRecapEntry *entry = &recap()->top[group][index];
     ListeningGroup kind = LISTENING_RECAP_ORDER[group];
     ListeningText text;
-    bool found =
-        listening_names_text(&work->lookup, name_slot(group, index), screen->store->library, &text);
+    bool found = listening_search_text(&work->search, &entry->track, &text);
     const char *name = !found                        ? i18n_text(STR_HISTORY_UNAVAILABLE)
                        : kind == LISTENING_BY_ARTIST ? text.artist
                        : kind == LISTENING_BY_ALBUM  ? text.album
@@ -291,27 +252,36 @@ static void name_entry(const ListeningScreen *screen, uint8_t group, uint8_t ind
 
 static void name_next(const ListeningScreen *screen)
 {
+    bool adding = work->stage == STAGE_LOOKUP;
+    if (adding && work->group == 0 && work->entry == 0) {
+        listening_search_begin(&work->search, screen->store);
+    }
     if (work->entry < recap()->counts[work->group]) {
-        name_entry(screen, work->group, work->entry++);
+        if (adding) {
+            const ListeningTrack *track = &recap()->top[work->group][work->entry++].track;
+            if (LISTENING_RECAP_ORDER[work->group] == LISTENING_BY_ALBUM) {
+                listening_search_add_album(&work->search, track);
+            } else {
+                listening_search_add(&work->search, track);
+            }
+        } else if (listening_search_step(&work->search)) {
+            name_entry(work->group, work->entry++);
+        }
         return;
     }
     work->entry = 0;
     if (++work->group == LISTENING_RECAP_GROUPS) {
-        work->stage = STAGE_COVERS;
+        work->group = 0;
+        work->stage = adding ? STAGE_NAMING : STAGE_COVERS;
     }
 }
 
 static void name_entries(const ListeningScreen *screen)
 {
     uint32_t started_ms = hal_clock_milliseconds();
-    if (work->stage == STAGE_MATCHING) {
-        if (!listening_names_step(&work->lookup, screen->store->library, started_ms)) {
-            return;
-        }
-        work->stage = STAGE_NAMING;
-    }
-    while (work->stage == STAGE_NAMING &&
-           !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS)) {
+    for (int step = 0; step < STEPS && work->stage <= STAGE_NAMING &&
+                       !deadline_elapsed(hal_clock_milliseconds(), started_ms, BUDGET_MS);
+         step++) {
         name_next(screen);
     }
 }
@@ -336,7 +306,7 @@ void recap_cards_update(ListeningScreen *screen, uint32_t now_ms)
     }
     if (work->stage == STAGE_WORKING) {
         compute(screen);
-    } else if (work->stage == STAGE_MATCHING || work->stage == STAGE_NAMING) {
+    } else if (work->stage <= STAGE_NAMING) {
         name_entries(screen);
     } else if (work->stage == STAGE_COVERS) {
         load_cover();
@@ -440,18 +410,13 @@ static void format_period(char *text, size_t capacity, uint8_t period)
         string_builder_append(&builder, year);
         return;
     }
-    const char *arguments[] = {i18n_text((StringId)(STR_JANUARY + date.month - 1)), year};
+    const char *arguments[] = {i18n_text((StringId)(STR_RECAP_JANUARY + date.month - 1)), year};
     i18n_format(&builder, STR_CALENDAR_MONTH, arguments, 2);
 }
 
 static int line_of(const Font *font)
 {
     return font_line_height(font);
-}
-
-static Rect inset(Rect area, int by)
-{
-    return (Rect){area.x + by, area.y + by, area.width - 2 * by, area.height - 2 * by};
 }
 
 static void draw_aligned(Pane pane, TextStyle style, Rect area, const char *text, int align)
@@ -474,6 +439,11 @@ static const Font *narrowest(const Theme *theme, const Font *font, const char *t
         return font;
     }
     return text_width(theme->fonts.body, text) <= width ? theme->fonts.body : theme->fonts.small;
+}
+
+static Color on_background(const Theme *theme, Color preferred)
+{
+    return ink_contrast_pick(theme->colors.background, preferred, theme->colors.text);
 }
 
 static void draw_page_bar(Pane pane, uint8_t place, uint8_t count)
@@ -499,35 +469,84 @@ static void draw_figure(ListeningScreen *screen, Pane pane, Rect space)
     }
 }
 
+typedef struct TitleLine {
+    TextStyle style;
+    Rect area;
+    const char *text;
+} TitleLine;
+
+static Rect card_body(Rect whole)
+{
+    return (Rect){whole.x, whole.y + GAP + BAR, whole.width, whole.height - GAP - BAR};
+}
+
+static Rect card_whole(Rect body)
+{
+    return (Rect){body.x, body.y - GAP - BAR, body.width, body.height + GAP + BAR};
+}
+
+static Color backdrop_ink(const Theme *theme, Color preferred, Color fallback)
+{
+    const ThemeColors *colors = &theme->colors;
+    Color behind = color_between(colors->backdrop_top, colors->backdrop_bottom, 1, 2);
+    return ink_contrast_pick(behind, preferred, fallback);
+}
+
+static void clear_behind(Pane pane, const TitleLine *first, const TitleLine *second)
+{
+    int width = text_width(first->style.font, first->text);
+    int other = text_width(second->style.font, second->text);
+    width = width > other ? width : other;
+    Rect area = {first->area.x, first->area.y, first->area.width,
+                 second->area.y + second->area.height - first->area.y};
+    width = width < area.width ? width : area.width;
+    area.x += theme_is_portrait(pane.theme) ? (area.width - width) / 2 : 0;
+    area.width = width;
+    Canvas clipped = canvas_clipped(pane.canvas, area);
+    const ThemeColors *colors = &pane.theme->colors;
+    canvas_fill_gradient(&clipped, card_whole(pane.area), colors->backdrop_top,
+                         colors->backdrop_bottom);
+}
+
+static void draw_title_lines(Pane pane, const TitleLine *first, const TitleLine *second)
+{
+    const Theme *theme = pane.theme;
+    int align = theme_is_portrait(theme) ? 1 : 0;
+    clear_behind(pane, first, second);
+    draw_aligned(pane, first->style, first->area, first->text, align);
+    draw_aligned(pane, second->style, second->area, second->text, align);
+    int rule = theme_is_portrait(theme) ? second->area.width : second->area.width / 3;
+    canvas_fill_rect(
+        pane.canvas,
+        (Rect){second->area.x, first->area.y + first->area.height + GAP / 2 - 1, rule, 1},
+        theme->colors.accent_alt);
+}
+
 static void draw_title_words(ListeningScreen *screen, Pane pane, Rect area)
 {
     const Theme *theme = pane.theme;
     char period[VALUE_BYTES];
     format_period(period, sizeof period, screen->period);
+    const char *name = i18n_text(PERIOD_TITLES[screen->period]);
     int title = line_of(theme->fonts.title);
     int body = line_of(theme->fonts.body);
     int top = area.y + (area.height - title - body - GAP) / 2;
-    Rect heading = {area.x, top, area.width, title};
-    Rect detail = {area.x, top + title + GAP, area.width, body};
-    const char *name = i18n_text(PERIOD_TITLES[screen->period]);
-    TextStyle strong = {narrowest(theme, theme->fonts.title, name, area.width), theme->colors.text,
-                        false};
-    TextStyle accent = {narrowest(theme, theme->fonts.body, period, area.width),
-                        theme->colors.accent, false};
-    int align = theme_is_portrait(theme) ? 1 : 0;
-    draw_aligned(pane, strong, heading, name, align);
-    draw_aligned(pane, accent, detail, period, align);
-    canvas_fill_rect(pane.canvas,
-                     (Rect){detail.x, heading.y + title + GAP / 2 - 1,
-                            theme_is_portrait(theme) ? detail.width : area.width / 3, 1},
-                     theme->colors.accent_alt);
+    Color ink = backdrop_ink(theme, theme->colors.text, theme->colors.background);
+    TitleLine heading = {{narrowest(theme, theme->fonts.title, name, area.width), ink, false},
+                         {area.x, top, area.width, title},
+                         name};
+    TitleLine detail = {{narrowest(theme, theme->fonts.body, period, area.width),
+                         backdrop_ink(theme, theme->colors.accent, ink), false},
+                        {area.x, top + title + GAP, area.width, body},
+                        period};
+    draw_title_lines(pane, &heading, &detail);
 }
 
 static void draw_title_card(ListeningScreen *screen, Pane pane)
 {
     const Theme *theme = pane.theme;
     int hint = line_of(theme->fonts.small);
-    Rect inner = inset(pane.area, theme->metrics.padding);
+    Rect inner = rect_inset(pane.area, theme->metrics.padding);
     inner.height -= hint;
     bool portrait = theme_is_portrait(theme);
     Rect figure = portrait ? (Rect){inner.x, inner.y, inner.width, inner.height / 2}
@@ -539,13 +558,22 @@ static void draw_title_card(ListeningScreen *screen, Pane pane)
     draw_figure(screen, pane, figure);
     draw_title_words(screen, pane, words);
     const FooterHint hints[] = {{FOOTER_KEY_VOL, STR_HINT_NEXT}, {FOOTER_KEY_BACK, STR_DONE}};
-    FooterHints footer = {.items = hints, .count = 2, .align = FOOTER_ALIGN_START};
+    FooterHints footer = {
+        .items = hints, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
     footer_hints_draw(pane.canvas, theme, footer_hints_area(theme, pane.area, footer), footer);
 }
 
 static Color tile_color(const Theme *theme)
 {
-    return color_between(theme->colors.background, theme->colors.divider, 1, 2);
+    const ThemeColors *colors = &theme->colors;
+    for (int steps = 2; steps <= TILE_TINTS; steps += 2) {
+        Color tile = color_between(colors->background, colors->divider, 1, steps);
+        if (ink_contrast_readable(colors->text, tile) &&
+            ink_contrast_readable(colors->text_secondary, tile)) {
+            return tile;
+        }
+    }
+    return colors->background;
 }
 
 static void draw_tile(Pane pane, Rect area, Tile tile)
@@ -588,8 +616,9 @@ static void draw_time_card(Pane pane)
     bool portrait = theme_is_portrait(theme);
     int title = line_of(theme->fonts.title);
     Rect hero = {pane.area.x, pane.area.y, pane.area.width, title + 2 * GAP};
-    draw_aligned(pane, (TextStyle){theme->fonts.title, theme->colors.accent, false}, hero,
-                 values[0], 1);
+    draw_aligned(pane,
+                 (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent), false},
+                 hero, values[0], 1);
     Tile tiles[] = {{STR_LISTENING_PLAYS, values[1]},
                     {STR_LISTENING_SKIPS, values[2]},
                     {STR_ARTISTS, values[3]}};
@@ -612,7 +641,7 @@ static void draw_cover(Pane pane, Rect area, uint8_t index)
         return;
     }
     canvas_fill_rect(pane.canvas, area, tile_color(theme));
-    icon_draw(pane.canvas, ICON_ALBUM, inset(area, area.width / 4),
+    icon_draw(pane.canvas, ICON_ALBUM, rect_inset(area, area.width / 4),
               (IconInk){theme->colors.text_secondary, theme->colors.accent});
 }
 
@@ -622,8 +651,10 @@ static int draw_rank_number(Pane pane, Rect area, uint8_t index)
     char number[4];
     format_count(number, sizeof number, index + 1u);
     int column = text_width(theme->fonts.title, "5") + GAP;
-    draw_text(pane, (TextStyle){theme->fonts.title, theme->colors.accent_alt, false},
-              (Rect){area.x, area.y, column, area.height}, number);
+    draw_text(
+        pane,
+        (TextStyle){theme->fonts.title, on_background(theme, theme->colors.accent_alt), false},
+        (Rect){area.x, area.y, column, area.height}, number);
     return column;
 }
 
@@ -650,7 +681,9 @@ static void draw_rank_words(Pane pane, Rect area, RankRow row, const char *time)
         draw_text(pane, quiet, line, artist);
         line.y += small;
     }
-    draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.accent, false}, line, time);
+    draw_text(pane,
+              (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
+              line, time);
 }
 
 static void draw_rank_row(Pane pane, RankRow row)
@@ -702,8 +735,8 @@ static void draw_rhythm_card(Pane pane)
     Tile tiles[TILE_LIMIT];
     int count = 0;
     if (found->weekday != LISTENING_RECAP_NONE) {
-        count = add_tile(tiles, count,
-                         (Tile){STR_RECAP_DAY, i18n_text((StringId)(STR_MONDAY + found->weekday))});
+        const char *day = i18n_text((StringId)(STR_RECAP_MONDAY + found->weekday));
+        count = add_tile(tiles, count, (Tile){STR_RECAP_DAY, day});
         format_hour(values[1], VALUE_BYTES, found->hour);
         count = add_tile(tiles, count, (Tile){STR_RECAP_HOUR, values[1]});
         format_days(values[2], VALUE_BYTES, found->streak_days);
@@ -726,8 +759,9 @@ static void draw_share(Pane pane, Rect area, StringId label, uint32_t percent)
     Rect words = {area.x, top, area.width, small};
     draw_text(pane, (TextStyle){theme->fonts.small, theme->colors.text, false}, words,
               i18n_text(label));
-    draw_aligned(pane, (TextStyle){theme->fonts.small, theme->colors.accent, false}, words, value,
-                 2);
+    draw_aligned(pane,
+                 (TextStyle){theme->fonts.small, on_background(theme, theme->colors.accent), false},
+                 words, value, 2);
     Rect track = {area.x, top + small + GAP / 2, area.width, BAR};
     canvas_fill_rect(pane.canvas, track, theme->colors.divider);
     canvas_fill_rect(pane.canvas,
@@ -756,7 +790,7 @@ static void draw_sound_card(Pane pane)
                                     found->output_ms[LISTENING_OUTPUT_BALANCED],
                                 found->output_ms[LISTENING_OUTPUT_BLUETOOTH],
                                 found->output_ms[LISTENING_OUTPUT_USB_DAC]};
-    Rect area = inset(pane.area, pane.theme->metrics.padding);
+    Rect area = rect_inset(pane.area, pane.theme->metrics.padding);
     bool portrait = theme_is_portrait(pane.theme);
     Rect first = portrait ? (Rect){area.x, area.y, area.width, (area.height - GAP) / 2}
                           : (Rect){area.x, area.y, (area.width - 2 * GAP) / 2, area.height};
@@ -798,10 +832,9 @@ static void draw_notice(Pane pane, StringId headline, StringId detail)
 
 static void draw_card(ListeningScreen *screen, Pane pane, uint8_t card)
 {
-    Rect body = {pane.area.x, pane.area.y + GAP + BAR, pane.area.width,
-                 pane.area.height - GAP - BAR};
+    Rect body = card_body(pane.area);
     Pane inner = {pane.canvas, pane.theme, body};
-    Pane padded = {pane.canvas, pane.theme, inset(body, pane.theme->metrics.padding)};
+    Pane padded = {pane.canvas, pane.theme, rect_inset(body, pane.theme->metrics.padding)};
     padded.area.y -= pane.theme->metrics.padding / 2;
     padded.area.height += pane.theme->metrics.padding / 2;
     if (card == CARD_TITLE) {

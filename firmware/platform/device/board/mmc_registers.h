@@ -1,5 +1,7 @@
 #pragma once
 
+#define CRU_MMC_DIVIDERS 0x30u
+
 #define MMC_CTRL 0x00u
 #define MMC_PWREN 0x04u
 #define MMC_CLKDIV 0x08u

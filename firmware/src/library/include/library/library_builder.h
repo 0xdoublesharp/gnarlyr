@@ -4,9 +4,14 @@
 #include <stdint.h>
 
 #include "core/replay_gain.h"
+#include "library/byte_source.h"
 
 enum {
-    BUILDER_MAX_PLAYLISTS = 1024
+    BUILDER_MAX_PLAYLISTS = 1024,
+    PINYIN_FIRST = 0x4E00,
+    PINYIN_END = 0xA000,
+    PINYIN_BYTES = 6,
+    PINYIN_FILE_SIZE = 4 + (PINYIN_END - PINYIN_FIRST) * PINYIN_BYTES
 };
 
 typedef struct BuilderTrack {
@@ -66,6 +71,7 @@ typedef struct BuilderProgress {
 
 typedef struct LibraryBuilder {
     void *state;
+    ByteSource pinyin;
 } LibraryBuilder;
 
 void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,

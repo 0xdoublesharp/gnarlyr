@@ -92,6 +92,9 @@ __attribute__((used)) void board_systick_handler(const uint32_t *frame)
     tick_clock_reload(&clock);
     board_profile_sample(frame[STACKED_PC_WORD]);
     board_bluetooth_drain();
+#if BOARD_INPUT_HAS_WHEEL
+    board_wheel_sample(clock.milliseconds);
+#endif
     periods_since_scan += sleeping ? SLEEP_MICROSECONDS_PER_PERIOD / MICROSECONDS_PER_PERIOD : 1;
     if (periods_since_scan < PERIODS_PER_KEY_SCAN) {
         return;
@@ -113,7 +116,9 @@ __attribute__((used)) void board_systick_handler(const uint32_t *frame)
 
 void board_stall_beat(void)
 {
-    stall_watch_beat(&stall_watch, hal_clock_milliseconds());
+    uint32_t primask = irq_save();
+    stall_watch_beat(&stall_watch, tick_clock_milliseconds(&clock, read_counter()));
+    irq_restore(primask);
 }
 
 void hal_system_keep_alive(void)

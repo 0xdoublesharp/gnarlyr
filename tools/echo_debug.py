@@ -37,9 +37,12 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "firmware" / "tools"))
 from fnv import fnv1a
 from identity import parse as parse_identity, read as read_identity
+import mac_usb
 import nm_symbols
 
 IDENTITY = read_identity()
+PLAYERS = (IDENTITY, *(section for section in IDENTITY.values()
+                       if isinstance(section, dict) and "usb_name" in section))
 DATA_DIRECTORY = IDENTITY["data_directory"]
 IDENTITY_NOTE = (f"This checkout's firmware is {IDENTITY['name']} {IDENTITY['version']}: the player is the USB "
                  f"device of that name, its folder is {IDENTITY['data_directory']}, and an image must carry "
@@ -94,6 +97,7 @@ INTERNAL_MEDIUM = "Internal storage"
 CARD_MEDIUM = "SD card"
 DEFAULT_VOLUME_NAME = None
 INTERNAL_BYTES = range(1 << 30, (8 << 30) + 1)
+SMALL_INTERNAL_BYTES = range(64 << 20, (8 << 30) + 1)
 SAMPLE_MS = 1
 DEFAULT_TOP = 25
 ARM_NM = nm_symbols.DEFAULT_NM
@@ -133,31 +137,17 @@ class DebugError(Exception):
 class MacHost:
     """What the tool needs from macOS: the USB device tree and ejecting a mounted drive."""
 
-    def inventory(self, *command):
+    def usb_tree(self):
         try:
-            result = subprocess.run(command, check=False, capture_output=True, timeout=USB_LISTING_TIMEOUT)
+            result = subprocess.run(mac_usb.PROFILER, check=False, capture_output=True,
+                                    text=True, timeout=USB_LISTING_TIMEOUT)
+            if result.returncode != 0:
+                raise DebugError("usb_listing_failed", result.stderr.strip() or "system_profiler failed")
+            return mac_usb.player_tree(json.loads(result.stdout), USB_LISTING_TIMEOUT)
         except subprocess.TimeoutExpired:
             raise DebugError("usb_listing_timeout", "System Information did not return the USB list") from None
-        if result.returncode != 0:
-            raise DebugError("usb_listing_failed", result.stderr.decode(errors="replace").strip()
-                             or f"{command[0]} failed")
-        try:
-            return json.loads(result.stdout) if command[0] == "system_profiler" else plistlib.loads(result.stdout)
-        except (ValueError, plistlib.InvalidFileException):
-            raise DebugError("usb_listing_failed", f"{command[0]} returned an invalid listing") from None
-
-    def usb_tree(self):
-        report = self.inventory("system_profiler", "SPUSBDataType", "SPUSBHostDataType", "-json")
-        if not report.get("SPUSBHostDataType"):
-            return report
-        players = profiler_players(report)
-        missing = [player for player in players if not player.get("Media")]
-        if missing:
-            registry = self.inventory("ioreg", "-a", "-r", "-l", "-c", "IOUSBHostDevice")
-            disks = self.inventory("diskutil", "list", "-plist", "external", "physical")
-            for player in missing:
-                player["Media"] = host_media(player, registry, disks.get("AllDisksAndPartitions", []), self.inventory)
-        return players
+        except (OSError, subprocess.CalledProcessError, ValueError, KeyError, plistlib.InvalidFileException) as error:
+            raise DebugError("usb_listing_failed", str(error)) from error
 
     def first_install_io(self):
         import echo_first_install
@@ -242,125 +232,8 @@ def number(text):
     return int(text, 0) if isinstance(text, str) else int(text or 0)
 
 
-def usb_entries(node):
-    if isinstance(node, list):
-        for item in node:
-            yield from usb_entries(item)
-    elif isinstance(node, dict):
-        if "vendor_id" in node or "product_id" in node:
-            yield node
-        elif "USBDeviceKeyVendorID" in node or "USB Vendor ID" in node:
-            serial = node.get("USBDeviceKeySerialNumber", node.get("Serial Number"))
-            yield dict(node, vendor_id=node.get("USBDeviceKeyVendorID", node.get("USB Vendor ID")),
-                       product_id=node.get("USBDeviceKeyProductID", node.get("USB Product ID")),
-                       location_id=node.get("USBKeyLocationID", node.get("Location ID")),
-                       serial_num=None if serial == "Not Provided" else serial)
-        for value in node.values():
-            if isinstance(value, (list, dict)):
-                yield from usb_entries(value)
-
-
-def usb_number(value):
-    try:
-        return number(str(value).split()[0])
-    except (ValueError, IndexError):
-        return 0
-
-
-def usb_ids(entry):
-    return usb_number(entry.get("vendor_id")), usb_number(entry.get("product_id"))
-
-
-def is_stock_player(entry):
-    return entry.get("_name") == "ECHO" and usb_ids(entry) == (0x071b, 0x3203)
-
-
-def is_player(entry):
-    return usb_ids(entry) == (USB_VENDOR_ID, USB_PRODUCT_ID) and entry.get("_name") in {
-        IDENTITY["name"],
-        IDENTITY["usb_name"],
-    }
-
-
-def profiler_players(report):
-    def devices(key):
-        return [item for item in usb_entries(report.get(key)) if is_player(item) or is_stock_player(item)]
-
-    legacy = devices("SPUSBDataType")
-    players = devices("SPUSBHostDataType")
-    for player in players:
-        location = usb_number(player.get("location_id"))
-        for other in legacy:
-            if (location and location == usb_number(other.get("location_id"))
-                    and player["_name"] == other["_name"] and player.get("serial_num") == other.get("serial_num")
-                    and usb_ids(player) == usb_ids(other)):
-                if has_mounted_volume(other):
-                    player["Media"] = other["Media"]
-                legacy.remove(other)
-                break
-    return legacy + players
-
-
-def storage_changed():
-    raise DebugError("internal_drive_not_identified", "The USB storage identity changed or is incomplete")
-
-
-def host_volumes(disk, inventory):
-    volumes = []
-    for part in (disk, *disk.get("Partitions", [])):
-        mount = part.get("MountPoint")
-        if not mount:
-            continue
-        device = part.get("DeviceIdentifier", "")
-        if (not re.fullmatch(r"/Volumes/(?!\.{1,2}$)[^/]+", mount)
-                or part is not disk and not re.fullmatch(disk["DeviceIdentifier"] + r"s[0-9]+", device)):
-            storage_changed()
-        info = inventory("diskutil", "info", "-plist", mount)
-        if info.get("DeviceIdentifier") != device or info.get("MountPoint") != mount:
-            storage_changed()
-        volumes.append({"_name": part.get("VolumeName", ""), "mount_point": mount,
-                        "size_in_bytes": part.get("Size", 0)})
-    return volumes
-
-
-def host_media(player, registry, disks, inventory):
-    """Resolve the physical disk under the matching USB port and its SCSI logical unit."""
-    vendor, product = usb_ids(player)
-    location = usb_number(player.get("location_id"))
-    if not location:
-        storage_changed()
-    media = {}
-
-    def visit(node, matches=False, lun=None):
-        if "idVendor" in node and "bInterfaceNumber" not in node:
-            matches = (node.get("locationID") == location and node["idVendor"] == vendor
-                       and node.get("idProduct") == product and node.get("USB Product Name") == player["_name"]
-                       and (not player.get("serial_num") or node.get("USB Serial Number") == player["serial_num"]))
-            lun = None
-        if matches:
-            for value in (node.get("Protocol Characteristics", {}).get("SCSI Logical Unit Number"),
-                          node.get("SCSI Logical Unit Number"), node.get("Logical Unit Number"), node.get("Logical Unit")):
-                if value is not None:
-                    if lun is not None and value != lun:
-                        storage_changed()
-                    lun = value
-            if node.get("Whole") is True:
-                name = node.get("BSD Name", "")
-                disk = next((item for item in disks if item.get("DeviceIdentifier") == name), None)
-                if (not disk or not re.fullmatch(r"disk\d+", name) or not disk.get("Size")
-                        or disk["Size"] != node.get("Size") or type(lun) is not int or lun not in (0, 1)
-                        or (lun in media and media[lun]["bsd_name"] != name)
-                        or media.get(1 - lun, {}).get("bsd_name") == name):
-                    storage_changed()
-                media[lun] = {"_name": INTERNAL_MEDIUM if lun == 0 else CARD_MEDIUM,
-                              "Logical Unit": lun, "bsd_name": name, "size_in_bytes": disk["Size"],
-                              "volumes": host_volumes(disk, inventory)}
-        for child in node.get("IORegistryEntryChildren", []):
-            visit(child, matches, lun)
-
-    for device in registry:
-        visit(device)
-    return list(media.values())
+usb_entries = mac_usb.usb_entries
+is_player = mac_usb.is_player
 
 
 def medium_volumes(medium):
@@ -397,6 +270,11 @@ def find_players(tree):
             if entry.get("Media") or entry.get("serial_num") not in with_media]
 
 
+def player_identity(usb_name):
+    """The identity section of the player that uses this USB name; the full-size ECHO's when none does."""
+    return next((section for section in PLAYERS if section["usb_name"] == usb_name), IDENTITY)
+
+
 def internal_volume(player, volume_name):
     """The mounted internal drive of one player entry, or a DebugError saying what is wrong."""
     media = player.get("Media", [])
@@ -413,11 +291,13 @@ def internal_volume(player, volume_name):
         raise DebugError("internal_drive_not_mounted",
                          f"the internal drive has {len(volumes)} mounted volumes, expected 1")
     volume = volumes[0]
-    accepted_names = (IDENTITY["name"].casefold(), "echo") if volume_name is None else (volume_name.casefold(),)
+    identity = player_identity(player.get("_name"))
+    expected = (identity["volume_label"],) if identity is not IDENTITY else (IDENTITY["name"], "echo")
+    accepted_names = [name.casefold() for name in (expected if volume_name is None else (volume_name,))]
     if volume["name"].casefold() not in accepted_names:
         raise DebugError("wrong_volume_name",
-                         f"the internal drive's volume is named {volume['name']!r}, expected {volume_name!r}")
-    if volume["bytes"] not in INTERNAL_BYTES:
+                         f"the internal drive's volume is named {volume['name']!r}, expected {volume_name or expected[0]!r}")
+    if volume["bytes"] not in (INTERNAL_BYTES if identity is IDENTITY else SMALL_INTERNAL_BYTES):
         raise DebugError("wrong_volume_size",
                          f"the internal drive's volume is {volume['bytes']} bytes, outside the expected range")
     return volume
@@ -631,7 +511,6 @@ def source_name(path):
 
 def map_objects(map_text):
     """Function address -> object, for the functions the linker map names an object for."""
-    sys.path.insert(0, str(ROOT / "firmware" / "tools"))
     import size_report
     return {piece.address & ~1: size_report.object_name(piece.origin)
             for piece in size_report.parse_map(map_text)
@@ -815,13 +694,13 @@ def read_screenshot(data):
     return fields, png_bytes(width, height, rgb888(data[header:], width * height))
 
 
-def image_build(data):
+def image_build(data, identity=IDENTITY):
     """The build tag of a firmware image for this player; DebugError for any other file."""
     if len(data) not in IMAGE_BYTES:
         raise DebugError("not_an_image", f"{len(data)} bytes is not the size of a firmware image")
     brand = data[IMAGE_BRAND].rstrip(b"\0 ").decode("ascii", "replace")
-    if brand != IDENTITY["id"]:
-        raise DebugError("not_an_image", f"the file's brand is {brand!r}, not {IDENTITY['id']!r}")
+    if brand != identity["id"]:
+        raise DebugError("not_an_image", f"the file's brand is {brand!r}, not {identity['id']!r}")
     return data[IMAGE_BUILD].rstrip(b"\0 ").decode("ascii", "replace")
 
 
@@ -942,7 +821,7 @@ class Tool:
         root = root.resolve()
         debug = root / DATA_DIRECTORY / DEBUG_DIRECTORY
         resolved = (path.parent.resolve() / path.name)
-        named = (root / UPDATE_FILE, root / DATA_DIRECTORY / TIME_FILE, root / DATA_DIRECTORY / CONTINUITY_FILE)
+        named = (*(root / section["update_file"] for section in PLAYERS), root / DATA_DIRECTORY / TIME_FILE, root / DATA_DIRECTORY / CONTINUITY_FILE)
         allowed = resolved in named or resolved.parent == debug
         if not allowed or resolved.is_symlink() or resolved.is_dir():
             raise DebugError("write_refused", f"{path} is not the update file, the time file, the continuity "
@@ -1075,9 +954,10 @@ class Tool:
         data = Path(image).read_bytes() if Path(image).is_file() else None
         if data is None:
             raise DebugError("image_missing", f"{image} is not a file")
-        build = image_build(data)
+        identity = player_identity(found["usb"]["name"]) if found["usb"] else IDENTITY
+        build = image_build(data, identity)
         digest = hashlib.sha256(data).hexdigest()
-        target = self.write(root, root / UPDATE_FILE, data)
+        target = self.write(root, root / identity["update_file"], data)
         if hashlib.sha256(target.read_bytes()).hexdigest() != digest:
             raise DebugError("copy_mismatch", f"{target} does not read back as it was written")
         if restart:

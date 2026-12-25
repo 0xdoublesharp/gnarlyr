@@ -36,7 +36,8 @@ bool tags_read_wav(TagReader *reader)
             rate = tag_le32(format + 4);
             block_align = tag_le16(format + 12);
         } else if (same(header, "data")) {
-            data_size = size;
+            uint32_t available = body <= reader->size ? reader->size - body : 0;
+            data_size = size < available ? size : available;
             has_data = true;
         } else if (same(header, "id3 ") || same(header, "ID3 ")) {
             uint32_t tag_size = 0;

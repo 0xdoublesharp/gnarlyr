@@ -4,8 +4,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     BACKLIGHT_PIN,
     CHUNK_SECTORS,
@@ -24,8 +24,8 @@ from echo_image_harness import (
     struct,
     summary,
 )
-from echo_emulator.emmc import SLOT_2_AT_HALF_MIB
-from echo_emulator.machine import ADC_NO_KEY, VOLUME_UP_KEY_ADC
+from player_emulator.emmc import SLOT_2_AT_HALF_MIB
+from player_emulator.machine import ADC_NO_KEY, VOLUME_UP_KEY_ADC
 import make_image
 import prove_upgrade
 
@@ -64,7 +64,7 @@ BLUETOOTH_ON_RECORD = (b"BT\x01\x01\x01" + bytes(range(1, 7)) + b"Radio" + bytes
                        bytes(38 * 5 + 1))
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def slot_bytes(self, image):
         return image[:self.session_module.SLOT_BYTES]
 
@@ -189,19 +189,22 @@ class EchoImageTest(EchoImageHarness):
     def test_holding_back_to_confirm_a_trial_leaves_usb_disconnected(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
+        from player_emulator.usb_storage_host import StorageHost
+
         newer = self.newer_image()
         trial = self.start(self.install_on_trial(newer), newer, vbus=True)
         machine = trial.machine
         ejected = False
         machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
         machine.stub_symbol("msc_finished", lambda machine: int(ejected))
         self.host_writes(machine)
         storage = machine.trace("usb_storage_session")
         started = machine.trace("usb_activity_start")
         modes = machine.trace("app_open_usb_modes")
         self.assertEqual(trial.run_to_first_frame(), "condition met")
-        self.assertEqual(machine.run(until=lambda: started,
-                                     until_ms=self.session_module.FRAME_LIMIT_MS), "condition met")
+        self.mount_drives(machine, host, lambda: started)
         machine.run(until_ms=machine.milliseconds() + BRUSH_MS * 2)
         catalogue = lang_pack.read_segments(lang_pack.read_catalogue())
         strings = [entry for _, entries in catalogue for entry in entries]
@@ -410,7 +413,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
 
     def test_a_failed_install_in_an_ejected_trial_session_leaves_its_new_record_alone(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         newer = self.newer_image()
         volume = Fat32Volume()
         volume.add_file(IDENTITY.update_file, newer)
@@ -501,6 +504,30 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreaterEqual(listen[1] & 0xFFFF, 24)
         self.assertEqual(listen[2] & 0xFF, 1)
         self.assertEqual(listen[6] & 0x100, 0x100)
+
+    def test_lost_usb_frames_after_a_write_do_not_confirm_a_trial(self):
+        from player_emulator.usb_storage_host import StorageHost
+
+        newer = self.newer_image()
+        trial = self.start(self.install_on_trial(newer), newer, vbus=True)
+        machine = trial.machine
+        machine.host_stays = True
+        host = StorageHost(machine)
+        machine.usb.host = host
+        self.host_writes(machine)
+        started = machine.trace("usb_activity_start")
+        machine.note("trial_boot_module_session_end")
+        self.assertEqual(trial.run_to_first_frame(), "condition met")
+        self.mount_drives(machine, host, lambda: started)
+        host.silent = True
+        machine.run(until_ms=machine.milliseconds() + 4000)
+        self.hold_back(machine, LEAVE_HOLD_MS + BRUSH_MS)
+        self.assertEqual(trial.run_through_update_check(machine.milliseconds() + LIMIT_MS),
+                         "reached usb_session_storage_changed")
+        self.run_past_session(trial)
+        self.assertNotIn("trial_boot_module_session_end", machine.reached)
+        self.assertEqual(self.trial_record(trial), (TRIAL_RUNNING, 2))
+        self.assertEqual(trial.slot_image("slot_2"), self.slot_bytes(self.image))
 
     def test_switching_off_after_an_unconfirmed_session_keeps_its_count(self):
         newer = self.newer_image()
@@ -669,7 +696,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(self.trial_record(session), (TRIAL_RUNNING, 1))
 
     def continuity_mark(self, build):
-        from echo_image_harness import fnv1a
+        from player_image_harness import fnv1a
         mark = bytearray(24)
         mark[0:4] = fnv1a(build).to_bytes(4, "little")
         mark[4] = 1
@@ -677,7 +704,7 @@ class EchoImageTest(EchoImageHarness):
         return bytes(mark)
 
     def test_a_trial_start_that_saves_another_builds_state_lights_a_frame_first(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         newer = self.newer_image()
         volume = Fat32Volume()
         volume.add_file(IDENTITY.update_file, newer)
@@ -703,8 +730,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(trial)
 
     def test_a_trial_start_whose_screen_timed_out_still_settles(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_image_harness import settings_file
+        from player_emulator.fat_volume import Fat32Volume
+        from player_image_harness import settings_file
         newer = self.newer_image()
         volume = Fat32Volume()
         volume.add_file(IDENTITY.update_file, newer)
@@ -818,7 +845,7 @@ class EchoImageTest(EchoImageHarness):
 
     def themed_trial_volume(self, update):
         import theme_pack
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         from test_21_theme_packs import ROOT, selection
         data = theme_pack.build(ROOT / "examples/themes/pocket-scope")
         volume = Fat32Volume()
@@ -897,8 +924,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertNotIn("trial_boot_module_start", restored_again.machine.reached)
 
     def test_a_rollback_after_a_cut_trial_pass_sets_a_later_format_settings_file_aside(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_image_harness import SETTINGS_VERSION, settings_file
+        from player_emulator.fat_volume import Fat32Volume
+        from player_image_harness import SETTINGS_VERSION, settings_file
         folder = "/" + IDENTITY.data_directory
         volume = Fat32Volume()
         volume.add_directory(IDENTITY.data_directory)
@@ -1175,7 +1202,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_the_escape_keys_on_now_playing_neither_switch_off_nor_skip(self):
-        from echo_emulator.playback import PlaybackSnapshot, Rig
+        from player_emulator.playback import PlaybackSnapshot, Rig
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   module_elfs=self.module_elfs,
                   prepare=lambda machine: setattr(machine, "usb_answer", CHARGE_ANSWER))
@@ -1240,4 +1267,4 @@ class EchoImageTest(EchoImageHarness):
             self.assert_healthy(session)
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

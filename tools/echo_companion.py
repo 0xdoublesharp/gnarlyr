@@ -7,6 +7,7 @@ ASCII_LOWER = echo_language.ASCII_LOWER
 DEFAULTS = {
     "text_size": "medium",
     "orientation": "landscape",
+    "cover_flow_direction": "top_to_bottom",
     "brightness": "7",
     "screen_timeout": "30s",
     "replay_gain": "off",
@@ -37,6 +38,11 @@ SPECS = (
     ("prevent_clipping", "STR_PREVENT_CLIPPING", "OFF_ON_OPTIONS", ("off", "on"),
      ("STR_OFF", "STR_ON"), 5, 4, 2, 0),
 )
+ORIENTATION_SPEC_FOUR = ("orientation", "STR_ORIENTATION", "ORIENTATION_OPTIONS",
+                         ("landscape", "portrait", "portrait_flipped", "landscape_flipped"),
+                         ("STR_LANDSCAPE", "STR_PORTRAIT", "STR_PORTRAIT_FLIPPED", "STR_LANDSCAPE_FLIPPED"),
+                         26, 255, 0, 0)
+ORIENTATION_MENU = ("STR_LANDSCAPE", "STR_LANDSCAPE_FLIPPED", "STR_PORTRAIT", "STR_PORTRAIT_FLIPPED")
 BATTERY_CARE_SPEC = ("battery_care", "STR_BATTERY_CARE", "BATTERY_CARE_OPTIONS",
                      ("charge_to_full", "run_from_usb"), ("STR_CHARGE_FULL", "STR_RUN_USB"),
                      52, 24, 4, 0)
@@ -57,6 +63,9 @@ PLUG_CARE_USB = 2
 PLUG_CARE_80 = 3
 CLOCK_SPEC = ("clock_24h", "STR_CLOCK_FORMAT", "CLOCK_FORMAT_OPTIONS", ("12h", "24h"),
               ("STR_CLOCK_12H", "STR_CLOCK_24H"), 38, 4, 2, 0)
+COVER_DIRECTION_SPEC = ("cover_flow_direction", "STR_COVER_FLOW_DIRECTION", "COVER_DIRECTION_OPTIONS",
+                        ("top_to_bottom", "left_to_right"), ("STR_TOP_TO_BOTTOM", "STR_LEFT_TO_RIGHT"),
+                        61, 0x80, 7, 0)
 
 STATUS_SPECS = (
     ("status_volume", "STR_STATUS_VOLUME", "OFF_ON_OPTIONS", ("off", "on"),
@@ -92,21 +101,29 @@ class Layout:
                                ("Orientation", ["ORIENTATION_LANDSCAPE", "ORIENTATION_PORTRAIT", "ORIENTATION_PORTRAIT_FLIPPED"])):
             declaration = re.search(r"typedef\s+enum\s+" + name + r"\s*\{([^}]+)\}", header)
             members = [value.strip() for value in declaration.group(1).split(",")] if declaration else []
-            if members != expected:
+            if members not in (expected, expected + ["ORIENTATION_LANDSCAPE_FLIPPED"]):
                 raise ValueError("the installed display setting encoding has changed")
         titles = self.title_ids()
         plug_spec = PLUG_SPEC
         if PLUG_SPEC[1] in titles and "STR_PLUG_CARE_80" in array_source(self.ui, PLUG_SPEC[2]):
             plug_spec = PLUG_SPEC_CARE_80
-        self.specs = SPECS + tuple(spec for spec in (CLOCK_SPEC, *STATUS_SPECS, BATTERY_READOUT_SPEC, BATTERY_CARE_SPEC, plug_spec)
+        turns = "STR_LANDSCAPE_FLIPPED" in array_source(self.ui, ORIENTATION_SPEC_FOUR[2])
+        specs = tuple(ORIENTATION_SPEC_FOUR if turns and spec[0] == "orientation" else spec for spec in SPECS)
+        self.specs = specs + tuple(spec for spec in (COVER_DIRECTION_SPEC, CLOCK_SPEC, *STATUS_SPECS, BATTERY_READOUT_SPEC, BATTERY_CARE_SPEC, plug_spec)
                                    if spec[1] in titles)
         for spec in self.specs:
-            body = array_source(self.ui, spec[2])
+            if spec[2] == "BRIGHTNESS_OPTIONS" and "SETTINGS_ACTION_BRIGHTNESS_LABELS" in self.ui:
+                actions = snapshot.show("firmware/src/app/settings_actions.c")
+                body = array_source(actions, "SETTINGS_ACTION_BRIGHTNESS_LABELS")
+            else:
+                body = array_source(self.ui, spec[2])
             actual = tuple(re.findall(r"\bSTR_[A-Z0-9_]+\b", body)) if spec[4] else tuple(re.findall(r'"([0-9]+)"', body))
             expected = spec[4] or spec[3]
+            if spec is ORIENTATION_SPEC_FOUR:
+                expected = ORIENTATION_MENU
             if spec is BATTERY_READOUT_SPEC:
                 expected += ("STR_BATTERY_READOUT_TIME",)
-            if actual != expected or not re.search(r"\{\s*" + spec[1] + r"\s*,", self.ui):
+            if actual != expected or spec[1] not in titles:
                 raise ValueError("the installed settings choices have changed")
 
     def title_ids(self):

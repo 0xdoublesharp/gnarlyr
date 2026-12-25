@@ -9,36 +9,18 @@
 #define FAT32_CLUSTER_MASK 0x0FFFFFFFu
 
 enum {
-    BOOT_SIGNATURE = 0xAA55,
-    SIGNATURE_OFFSET = 510,
-    PARTITION_ENTRY = 0x1BE,
-    MBR_ENTRY_BYTES = 16,
-    MBR_ENTRIES = 4,
-    MBR_PROTECTIVE_GPT = 0xEE,
-    MBR_EFI_SYSTEM = 0xEF,
     FIRST_CLUSTER = 2,
-    FAT16_MINIMUM_CLUSTERS = 4085,
-    FAT32_MINIMUM_CLUSTERS = 65525,
-    DIRECTORY_ENTRY_SIZE = 32,
-    EXFAT_SECTOR_SHIFT = 9,
-    EXFAT_MAXIMUM_CLUSTER_SHIFT = 16,
-    INFO_STRUCT_OFFSET = 484,
-    INFO_FREE_OFFSET = 488,
-    INFO_NEXT_OFFSET = 492
+    DIRECTORY_ENTRY_SIZE = 32
 };
-
-#define INFO_UNKNOWN 0xFFFFFFFFu
-#define INFO_LEAD_SIGNATURE 0x41615252u
-#define INFO_STRUCT_SIGNATURE 0x61417272u
 
 uint16_t fat_le16(const uint8_t *bytes)
 {
-    return (uint16_t)(bytes[0] | bytes[1] << 8);
+    return (uint16_t)bytes_le16(bytes);
 }
 
 uint32_t fat_le32(const uint8_t *bytes)
 {
-    return (uint32_t)fat_le16(bytes) | (uint32_t)fat_le16(bytes + 2) << 16;
+    return bytes_le32(bytes);
 }
 
 const uint8_t *fat_cached_sector(const FatVolume *volume)
@@ -74,6 +56,7 @@ bool fat_read_run(FatVolume *volume, uint32_t lba, uint32_t count)
     volume->cache_index = 0;
     if (!volume->device.read(volume->device.context, lba, count,
                              lent ? volume->lent : volume->cache)) {
+        volume->read_error = true;
         return false;
     }
     *filled = count;
@@ -146,156 +129,9 @@ bool fat_update_bytes(FatVolume *volume, uint32_t lba, uint32_t within, const ui
     return fat_commit_sector(volume, lba);
 }
 
-bool fat_clear_sectors(FatVolume *volume, uint32_t lba, uint32_t count)
-{
-    fat_lend_window(volume, NULL, 0);
-    volume->cache_count = 0;
-    volume->fat_sector_valid = false;
-    uint8_t *zero = (uint8_t *)volume->cache;
-    for (uint32_t index = 0; index < FAT_SECTOR_SIZE; index++) {
-        zero[index] = 0;
-    }
-    for (uint32_t index = 0; index < count; index++) {
-        if (!volume->device.write(volume->device.context, lba + index, 1, zero)) {
-            return false;
-        }
-    }
-    return true;
-}
-
 uint32_t fat_cluster_lba(const FatVolume *volume, uint32_t cluster)
 {
     return volume->data_start + ((cluster - FIRST_CLUSTER) << volume->cluster_shift);
-}
-
-static bool is_exfat_boot_sector(const uint8_t *sector)
-{
-    static const char NAME[] = "EXFAT   ";
-    for (int index = 0; index < 8; index++) {
-        if (sector[3 + index] != (uint8_t)NAME[index]) {
-            return false;
-        }
-    }
-    return fat_le16(sector + SIGNATURE_OFFSET) == BOOT_SIGNATURE;
-}
-
-static bool is_boot_sector(const uint8_t *sector)
-{
-    uint8_t per_cluster = sector[13];
-    return fat_le16(sector + SIGNATURE_OFFSET) == BOOT_SIGNATURE &&
-           (sector[0] == 0xEB || sector[0] == 0xE9) && fat_le16(sector + 11) == FAT_SECTOR_SIZE &&
-           per_cluster != 0 && (per_cluster & (per_cluster - 1)) == 0 && sector[16] != 0;
-}
-
-static uint32_t log2_of(uint32_t value)
-{
-    uint32_t shift = 0;
-    while ((1u << shift) < value) {
-        shift++;
-    }
-    return shift;
-}
-
-static bool read_layout(FatVolume *volume, const uint8_t *boot)
-{
-    uint32_t total = fat_le16(boot + 19) != 0 ? fat_le16(boot + 19) : fat_le32(boot + 32);
-    uint32_t fat_size = fat_le16(boot + 22) != 0 ? fat_le16(boot + 22) : fat_le32(boot + 36);
-    uint32_t root_entries = fat_le16(boot + 17);
-    volume->root_sectors =
-        (root_entries * DIRECTORY_ENTRY_SIZE + FAT_SECTOR_SIZE - 1) / FAT_SECTOR_SIZE;
-    volume->fat_start = volume->volume_start + fat_le16(boot + 14);
-    volume->fat_sectors = fat_size;
-    volume->fat_count = boot[16];
-    volume->root_start = volume->fat_start + boot[16] * fat_size;
-    volume->data_start = volume->root_start + volume->root_sectors;
-    volume->cluster_shift = log2_of(boot[13]);
-    uint32_t used = volume->data_start - volume->volume_start;
-    if (total <= used) {
-        return false;
-    }
-    volume->cluster_count = (total - used) >> volume->cluster_shift;
-    volume->root_cluster = fat_le32(boot + 44);
-    volume->type = volume->cluster_count < FAT32_MINIMUM_CLUSTERS ? FAT_TYPE_16 : FAT_TYPE_32;
-    uint32_t info = fat_le16(boot + 48);
-    bool has_info = volume->type == FAT_TYPE_32 && info != 0 && info != 0xFFFF;
-    volume->info_sector = has_info ? volume->volume_start + info : 0;
-    return volume->cluster_count >= FAT16_MINIMUM_CLUSTERS &&
-           (volume->type == FAT_TYPE_32 || root_entries != 0);
-}
-
-static bool read_exfat_layout(FatVolume *volume, const uint8_t *boot)
-{
-    volume->type = FAT_TYPE_EXFAT;
-    volume->fat_start = volume->volume_start + fat_le32(boot + 80);
-    volume->fat_sectors = fat_le32(boot + 84);
-    volume->fat_count = boot[110];
-    volume->data_start = volume->volume_start + fat_le32(boot + 88);
-    volume->cluster_count = fat_le32(boot + 92);
-    volume->root_cluster = fat_le32(boot + 96);
-    volume->cluster_shift = boot[109];
-    return boot[108] == EXFAT_SECTOR_SHIFT &&
-           volume->cluster_shift <= EXFAT_MAXIMUM_CLUSTER_SHIFT && volume->cluster_count >= 1 &&
-           volume->root_cluster >= FIRST_CLUSTER;
-}
-
-static bool is_volume(const uint8_t *sector)
-{
-    return is_boot_sector(sector) || is_exfat_boot_sector(sector);
-}
-
-static bool read_any_layout(FatVolume *volume)
-{
-    const uint8_t *boot = fat_cached_sector(volume);
-    return is_exfat_boot_sector(boot) ? read_exfat_layout(volume, boot) : read_layout(volume, boot);
-}
-
-static bool partition_starts(const uint8_t *sector, uint32_t *starts)
-{
-    const uint8_t *entry = sector + PARTITION_ENTRY;
-    for (uint32_t index = 0; index < MBR_ENTRIES; index++, entry += MBR_ENTRY_BYTES) {
-        uint8_t type = entry[4];
-        if (type == MBR_PROTECTIVE_GPT) {
-            return false;
-        }
-        bool data = type != 0 && type != MBR_EFI_SYSTEM;
-        starts[index] = (entry[0] & 0x7Fu) == 0 && data ? fat_le32(entry + 8) : 0;
-    }
-    return true;
-}
-
-static bool mount_partitions(FatVolume *volume, const uint8_t *sector)
-{
-    uint32_t starts[MBR_ENTRIES];
-    if (!partition_starts(sector, starts)) {
-        return false;
-    }
-    for (uint32_t index = 0; index < MBR_ENTRIES; index++) {
-        if (starts[index] == 0) {
-            continue;
-        }
-        if (!fat_read_sector(volume, starts[index])) {
-            return false;
-        }
-        if (is_volume(fat_cached_sector(volume))) {
-            volume->volume_start = starts[index];
-            return read_any_layout(volume);
-        }
-    }
-    return false;
-}
-
-bool fat_mount(FatVolume *volume, BlockDevice device)
-{
-    *volume = (FatVolume){.device = device};
-    if (!fat_read_sector(volume, 0)) {
-        return false;
-    }
-    const uint8_t *sector = fat_cached_sector(volume);
-    if (is_volume(sector)) {
-        return read_any_layout(volume);
-    }
-    return fat_le16(sector + SIGNATURE_OFFSET) == BOOT_SIGNATURE &&
-           mount_partitions(volume, sector);
 }
 
 static bool read_fat_sector(FatVolume *volume, uint32_t lba)
@@ -306,6 +142,9 @@ static bool read_fat_sector(FatVolume *volume, uint32_t lba)
     volume->fat_sector_lba = lba;
     volume->fat_sector_valid =
         volume->device.read(volume->device.context, lba, 1, volume->fat_sector);
+    if (!volume->fat_sector_valid) {
+        volume->read_error = true;
+    }
     return volume->fat_sector_valid;
 }
 
@@ -410,6 +249,23 @@ FatFile fat_root_directory(const FatVolume *volume)
     return (FatFile){.first_cluster = first, .size = UINT32_MAX, .directory = true};
 }
 
+uint32_t fat_run_from(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t first,
+                      uint32_t limit)
+{
+    if (is_fixed_root(file)) {
+        uint32_t left = volume->root_sectors - sector_index;
+        return left < limit ? left : limit;
+    }
+    uint32_t stride = 1u << volume->cluster_shift;
+    uint32_t length = stride - (sector_index & (stride - 1u));
+    uint32_t lba = first;
+    while (length < limit && fat_file_sector(volume, file, sector_index + length, &lba) &&
+           lba == first + length) {
+        length += stride;
+    }
+    return length < limit ? length : limit;
+}
+
 uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t limit)
 {
     FatFile ahead = *file;
@@ -417,17 +273,12 @@ uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index,
     if (!fat_file_sector(volume, &ahead, sector_index, &first)) {
         return 0;
     }
-    uint32_t length = 1;
-    uint32_t lba = first;
-    while (length < limit && fat_file_sector(volume, &ahead, sector_index + length, &lba) &&
-           lba == first + length) {
-        length++;
-    }
-    return length;
+    return fat_run_from(volume, &ahead, sector_index, first, limit);
 }
 
 const uint8_t *fat_read_entry(FatVolume *volume, FatFile *directory, uint32_t index)
 {
+    volume->read_error = false;
     uint32_t offset = index * DIRECTORY_ENTRY_SIZE;
     uint32_t sector = offset / FAT_SECTOR_SIZE;
     uint32_t lba = 0;
@@ -438,55 +289,13 @@ const uint8_t *fat_read_entry(FatVolume *volume, FatFile *directory, uint32_t in
         uint32_t left = (directory->size - 1) / FAT_SECTOR_SIZE - sector + 1;
         uint32_t run = fat_run_length(volume, directory, sector,
                                       left < FAT_CACHE_SECTORS ? left : FAT_CACHE_SECTORS);
-        if (run == 0 || !fat_read_run(volume, lba, run)) {
+        if (run == 0) {
+            return NULL;
+        }
+        volume->read_error = false;
+        if (!fat_read_run(volume, lba, run)) {
             return NULL;
         }
     }
     return fat_cached_sector(volume) + offset % FAT_SECTOR_SIZE;
-}
-
-static bool info_valid(const uint8_t *sector)
-{
-    return fat_le32(sector) == INFO_LEAD_SIGNATURE &&
-           fat_le32(sector + INFO_STRUCT_OFFSET) == INFO_STRUCT_SIGNATURE;
-}
-
-uint32_t fat_info_next_free(FatVolume *volume)
-{
-    if (volume->info_sector == 0 || !fat_read_sector(volume, volume->info_sector) ||
-        !info_valid(fat_cached_sector(volume))) {
-        return FIRST_CLUSTER;
-    }
-    uint32_t next = fat_le32(fat_cached_sector(volume) + INFO_NEXT_OFFSET);
-    return next >= FIRST_CLUSTER && next < volume->cluster_count + FIRST_CLUSTER ? next
-                                                                                 : FIRST_CLUSTER;
-}
-
-static uint32_t adjusted_free_count(uint32_t free_count, uint32_t count, bool released)
-{
-    if (free_count == INFO_UNKNOWN) {
-        return free_count;
-    }
-    if (released) {
-        return free_count + count;
-    }
-    return free_count >= count ? free_count - count : 0;
-}
-
-bool fat_info_record(FatVolume *volume, uint32_t next_free, uint32_t count, bool released)
-{
-    if (volume->info_sector == 0) {
-        return true;
-    }
-    uint8_t *sector = fat_sector_for_update(volume, volume->info_sector);
-    if (sector == NULL) {
-        return false;
-    }
-    if (!info_valid(sector)) {
-        return true;
-    }
-    uint32_t free_count = fat_le32(sector + INFO_FREE_OFFSET);
-    bytes_put_le32(sector + INFO_FREE_OFFSET, adjusted_free_count(free_count, count, released));
-    bytes_put_le32(sector + INFO_NEXT_OFFSET, next_free);
-    return fat_commit_sector(volume, volume->info_sector);
 }

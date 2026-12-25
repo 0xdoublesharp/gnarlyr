@@ -6,11 +6,14 @@
 #include "core/i18n.h"
 #include "hal/storage.h"
 #include "library/lyrics.h"
-#include "listening_store.h"
+#include "library/lyrics_embed.h"
+#include "listening_screen.h"
+#include "listening_search.h"
 #include "playback/listening_export.h"
 #include "playback/listening_recap.h"
 #include "playback/listening_stats.h"
 #include "playback/moments.h"
+#include "player.h"
 #include "screens/smart_list_work.h"
 #include "theme_picker.h"
 #include "ui/wire_motion.h"
@@ -25,35 +28,31 @@ enum {
     RECAP_NAMED_GROUPS = 2
 };
 
-_Static_assert(sizeof(ListeningNames) <= sizeof(ListeningTally) * LISTENING_TALLY_CAPACITY,
-               "Name searches reuse the ranking workspace");
-_Static_assert((int)LISTENING_TOP_COUNT <= (int)LISTENING_NAME_LIMIT && LISTENING_NAME_LIMIT <= 32,
-               "All ranked rows fit in one search");
-
 typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
     PathFile export_file;
+    ListeningCursor ahead;
+    uint16_t window;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
-        ListeningNames lookup;
+        ListeningSearch search;
     };
     char names[LISTENING_TOP_COUNT][LISTENING_NAME_BYTES];
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
     StringId export_reason;
     uint8_t export_stage;
     uint8_t rows_named;
-    bool naming;
+    uint8_t rows_added;
     bool named;
 } ListeningWork;
 
 typedef struct RecapWork {
     ListeningRecapJob job;
     ListeningLog log;
-    HalFile handle;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
-        ListeningNames lookup;
+        ListeningSearch search;
     };
     PathFile cache;
     WireMotion still;
@@ -67,8 +66,11 @@ typedef struct RecapWork {
     bool flourished;
 } RecapWork;
 
+/* `path` is the file that holds the lyrics: the one beside the track, or the track itself. */
 typedef struct LyricsWork {
     LyricsIndex index;
+    LyricsEmbedSource embed;
+    char path[PLAYER_PATH_CAPACITY];
     char lines[LYRICS_VISIBLE_LINES][LYRICS_LINE_BYTES];
     int center;
     bool timed;
@@ -95,7 +97,11 @@ typedef struct ListeningModuleWork {
     } as;
 } ListeningModuleWork;
 
+_Static_assert(sizeof(ListeningSearch) <= sizeof(ListeningTally) * LISTENING_TALLY_CAPACITY,
+               "lookup reuses the ranking scratch space");
 _Static_assert(sizeof(SmartListWork) <= sizeof(RecapWork),
                "Smart Lists work fits beside the Recap work");
 
 extern ListeningModuleWork listening_module_work;
+
+void listening_work_rank(ListeningScreen *screen);

@@ -6,6 +6,7 @@
 #include "core/deadline.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "device/clock_regs.h"
 #include "device/panic_text.h"
 #include "hal/display.h"
 #include "hal/system.h"
@@ -13,8 +14,6 @@
 #include "registers.h"
 #include "usb.h"
 #include "usb_report.h"
-
-#define CRU_CLOCK_SELECT (CRU_BASE + 0x14u)
 
 enum {
     SCALE = 2,
@@ -38,7 +37,9 @@ enum {
     BLACK = 0x0000
 };
 
-static uint16_t glyph[GLYPH_WIDTH * GLYPH_HEIGHT];
+_Static_assert(GLYPH_WIDTH * GLYPH_HEIGHT * sizeof(uint16_t) <= sizeof board_scratch,
+               "panic glyph fits in board scratch");
+
 static int line;
 static bool panic_active;
 static bool power_down;
@@ -91,6 +92,7 @@ CORE_COLD void board_panic_delay_ms(uint32_t milliseconds)
 
 static void draw_line(const char *text)
 {
+    uint16_t *glyph = (uint16_t *)board_scratch;
     int x = LEFT;
     int y = TOP + line * LINE_HEIGHT;
     for (; *text != '\0' && x + GLYPH_WIDTH <= HAL_DISPLAY_WIDTH; text++, x += GLYPH_WIDTH) {
@@ -142,7 +144,7 @@ static void start_screen(const char *title)
     draw_line(title);
 }
 
-CORE_SEAM void board_panic_stall(uint32_t pc, uint32_t lr)
+PROOF_SEAM void board_panic_stall(uint32_t pc, uint32_t lr)
 {
     start_screen("STALL");
     draw_pair_line("PC ", pc, NULL, 0);
@@ -163,7 +165,7 @@ static void draw_words_line(const uint32_t *words)
     draw_line(text);
 }
 
-CORE_SEAM void board_panic_fault(const uint32_t *frame, uint32_t status)
+PROOF_SEAM void board_panic_fault(const uint32_t *frame, uint32_t status)
 {
     start_screen("FAULT");
     draw_pair_line("PC ", frame[STACKED_PC_WORD], "LR ", frame[STACKED_LR_WORD]);

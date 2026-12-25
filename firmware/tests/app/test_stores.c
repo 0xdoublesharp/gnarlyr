@@ -26,7 +26,10 @@
 enum {
     BRIGHT = 9,
     CHOSEN_ALBUM = 2,
-    OTHER_ALBUM = 1
+    OTHER_ALBUM = 1,
+    MADE_UP_KEY = 0x40000000,
+    FAVORITES_FILE_BYTES = 4096,
+    FAVORITES_SAVE_SECTORS = 6
 };
 
 static FixtureLibrary fixture;
@@ -100,7 +103,8 @@ static MusicRecord combined_record(uint32_t internal_entries, MusicDriveState st
     return (MusicRecord){
         .card = {.complete = true, .first = 1, .second = 2, .entries = 3},
         .internal = {.complete = true, .first = 4, .second = 5, .entries = internal_entries},
-        .internal_state = state};
+        .internal_state = state,
+        .folder_order = MUSIC_FOLDER_ORDER_REVISION};
 }
 
 static void a_record_matches_only_when_both_drives_match(void)
@@ -341,7 +345,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     bytes[38] |= 0xE0;
     bytes[53] = 0xA5;
     bytes[58] |= 0xE0;
-    bytes[59] |= 0xF8;
+    bytes[59] |= 0xF0;
     bytes[61] = 0x77;
     bytes[73] = 0x99;
     hash_store(bytes + 54, hash_update(HASH_START, bytes, 54));
@@ -358,10 +362,11 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, buttons, sizeof buttons));
     settings_store_load(&settings);
     CHECK_EQUAL(31, settings.settings.volume);
-    CHECK_EQUAL(APPEARANCE_NEON_NOIR, settings.settings.appearance);
+    CHECK_EQUAL(APPEARANCE_DEFAULT, settings.settings.appearance);
     settings.settings.brightness = BRIGHT;
     settings.settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     uint32_t size = 0;
     const uint8_t *saved = fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size);
     CHECK_EQUAL(SETTINGS_FILE_SIZE, size);
@@ -372,7 +377,7 @@ static void reserved_future_bits_and_bytes_survive_store_load_edit_and_save(void
     CHECK_EQUAL(0xE0, saved[38] & 0xE0);
     CHECK_EQUAL(0xA5, saved[53]);
     CHECK_EQUAL(0xE0, saved[58] & 0xE0);
-    CHECK_EQUAL(0xF8, saved[59] & 0xF8);
+    CHECK_EQUAL(0xF0, saved[59] & 0xF8);
     CHECK_EQUAL(0x77, saved[61]);
     CHECK_EQUAL(0x99, saved[73]);
     const uint8_t *saved_buttons = fake_hal_internal_file_bytes(SETTINGS_BUTTONS_PATH, &size);
@@ -537,6 +542,96 @@ static void favorites_are_loaded_again(void)
     CHECK(!favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
 }
 
+static void open_full_favorites(void)
+{
+    fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(FAVORITES_STORE_PATH, FAVORITES_FILE_BYTES));
+    favorites_store_load(&favorites, fixture_library_open(&fixture));
+    for (uint32_t index = 0; index < FAVORITES_CAPACITY - 1; index++) {
+        favorites.favorites.keys[index] = MADE_UP_KEY + index;
+    }
+    favorites.favorites.count = FAVORITES_CAPACITY - 1;
+    CHECK(favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+}
+
+static void write_first_copy(const Favorites *list)
+{
+    uint8_t bytes[FAVORITES_FILE_CAPACITY];
+    CHECK(hal_file_write_at(FAVORITES_STORE_PATH, 0, bytes, favorites_encode(list, bytes)));
+}
+
+static void damage_favorites(uint32_t offset)
+{
+    static const uint8_t DAMAGE[] = {0xFF, 0xFF, 0xFF, 0xFF};
+    CHECK(hal_file_write_at(FAVORITES_STORE_PATH, offset, DAMAGE, sizeof DAMAGE));
+}
+
+static void a_reset_at_any_sector_of_a_favorites_save_keeps_the_old_or_new_list(void)
+{
+    for (uint32_t sectors = 0; sectors <= FAVORITES_SAVE_SECTORS; sectors++) {
+        open_full_favorites();
+        fake_hal_cut_file_writes(FAVORITES_STORE_PATH, sectors);
+        bool saved = favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved;
+        CHECK_EQUAL(sectors == FAVORITES_SAVE_SECTORS, saved);
+        fake_hal_cut_file_writes(NULL, 0);
+        favorites_store_load(&favorites, favorites.library);
+        CHECK(favorites.favorites.count >= FAVORITES_CAPACITY - 1);
+        CHECK_EQUAL(MADE_UP_KEY, favorites.favorites.keys[0]);
+        CHECK(favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+    }
+}
+
+static void a_damaged_first_copy_is_put_right_from_the_second(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(!favorites.first_damaged);
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes(FAVORITES_STORE_PATH, &size);
+    Favorites first;
+    CHECK(favorites_decode(bytes, FAVORITES_FILE_CAPACITY, &first));
+    CHECK_EQUAL(FAVORITES_CAPACITY, first.count);
+}
+
+static void while_the_first_copy_stays_damaged_a_save_leaves_the_second_until_last(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    fake_hal_fail_file_write_number(FAVORITES_STORE_PATH, 1);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(favorites.first_damaged);
+    fake_hal_cut_file_writes(FAVORITES_STORE_PATH, 1);
+    CHECK(!favorites_store_toggle_album(&favorites, CHOSEN_ALBUM).saved);
+    fake_hal_cut_file_writes(NULL, 0);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(FAVORITES_CAPACITY, favorites.favorites.count);
+    CHECK(!favorites.first_damaged);
+}
+
+static void a_list_written_by_other_software_wins_over_the_older_second_copy(void)
+{
+    open_full_favorites();
+    Favorites edited = {.keys = {MADE_UP_KEY}, .count = 1};
+    write_first_copy(&edited);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(1, favorites.favorites.count);
+}
+
+static void favorites_with_both_copies_damaged_start_empty_and_save_again(void)
+{
+    open_full_favorites();
+    damage_favorites(8);
+    damage_favorites(FAVORITES_SECOND_COPY + 8);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK_EQUAL(0, favorites.favorites.count);
+    CHECK(favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    favorites_store_load(&favorites, favorites.library);
+    CHECK(favorites_store_contains_album(&favorites, OTHER_ALBUM));
+}
+
 static void track_path_of(const Library *library, uint16_t track, char *path)
 {
     LibraryTrack record;
@@ -632,6 +727,93 @@ static void adding_more_songs_appends_one_line_each(void)
     CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
     snprintf(expected, sizeof expected, "#EXTM3U\n%s\n%s\n", first, second);
     expect_playlist(expected);
+}
+
+static void a_song_already_in_the_playlist_is_not_added_again(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    Library *library = fixture_library_open(&fixture);
+    char first[260];
+    char expected[300];
+    track_path_of(library, 0, first);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, 0));
+    snprintf(expected, sizeof expected, "#EXTM3U\n%s\n", first);
+    expect_playlist(expected);
+}
+
+static void a_hand_edited_playlist_is_read_and_extended(void)
+{
+    fake_hal_reset();
+    Library *library = fixture_library_open(&fixture);
+    char first[260];
+    char second[260];
+    char text[1100] = "#EXTM3U\r\n#EXTINF:1,x\r\n";
+    char expected[1100];
+    track_path_of(library, 0, first);
+    track_path_of(library, 1, second);
+    strcat(text, first);
+    strcat(text, "\r\n");
+    size_t length = strlen(text);
+    memset(text + length, ' ', 200);
+    fake_hal_add_file(FAVORITE_PLAYLIST_PATH, (const uint8_t *)text, (uint32_t)length + 200);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, 0));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
+    memcpy(expected, text, length - 2);
+    snprintf(expected + length - 2, sizeof expected - length, "\n%s\n", second);
+    CHECK(strncmp(playlist_text(), expected, strlen(expected)) == 0);
+}
+
+static void a_full_playlist_file_reports_failure(void)
+{
+    fake_hal_reset();
+    Library *library = fixture_library_open(&fixture);
+    fake_hal_add_file(FAVORITE_PLAYLIST_PATH, (const uint8_t *)"#EXTM3U\n", 8);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_FAILED, favorite_playlist_add(library, 0));
+}
+
+static void a_card_without_room_reports_failure(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
+    Library *library = fixture_library_open(&fixture);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_FAILED, favorite_playlist_add(library, 0));
+}
+
+static void adding_a_cue_part_writes_its_start(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    SpokenLibrary spoken;
+    Library *library = spoken_library_open(&spoken);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED,
+                favorite_playlist_add(library, spoken_library_chapter(library, 2)));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED,
+                favorite_playlist_add(library, spoken_library_chapter(library, 1)));
+    expect_playlist("#EXTM3U\n" PLAYLIST_START_DIRECTIVE
+                    "300000\nAudiobooks/Zebra Tale.m4b\n" PLAYLIST_START_DIRECTIVE
+                    "0\nAudiobooks/Zebra Tale.m4b\n");
+    spoken_library_close(&spoken);
+}
+
+static void each_cue_part_is_present_only_once(void)
+{
+    fake_hal_reset();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    SpokenLibrary spoken;
+    Library *library = spoken_library_open(&spoken);
+    uint16_t first = spoken_library_chapter(library, 1);
+    uint16_t last = spoken_library_chapter(library, 3);
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, first));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, first));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, last));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, last));
+    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, first));
+    expect_playlist("#EXTM3U\n" PLAYLIST_START_DIRECTIVE
+                    "0\nAudiobooks/Zebra Tale.m4b\n" PLAYLIST_START_DIRECTIVE
+                    "900000\nAudiobooks/Zebra Tale.m4b\n");
+    spoken_library_close(&spoken);
 }
 
 static void removing_a_cue_part_keeps_the_other_part_through_remount_and_rescan(void)
@@ -791,93 +973,6 @@ static void adding_a_favorite_reuses_the_blank_gap_left_by_a_removal(void)
     CHECK(!playlist_reader_next(&reader, path, sizeof path));
 }
 
-static void a_song_already_in_the_playlist_is_not_added_again(void)
-{
-    fake_hal_reset();
-    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    Library *library = fixture_library_open(&fixture);
-    char first[260];
-    char expected[300];
-    track_path_of(library, 0, first);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 0));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, 0));
-    snprintf(expected, sizeof expected, "#EXTM3U\n%s\n", first);
-    expect_playlist(expected);
-}
-
-static void a_hand_edited_playlist_is_read_and_extended(void)
-{
-    fake_hal_reset();
-    Library *library = fixture_library_open(&fixture);
-    char first[260];
-    char second[260];
-    char text[1100] = "#EXTM3U\r\n#EXTINF:1,x\r\n";
-    char expected[1100];
-    track_path_of(library, 0, first);
-    track_path_of(library, 1, second);
-    strcat(text, first);
-    strcat(text, "\r\n");
-    size_t length = strlen(text);
-    memset(text + length, ' ', 200);
-    fake_hal_add_file(FAVORITE_PLAYLIST_PATH, (const uint8_t *)text, (uint32_t)length + 200);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, 0));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, 1));
-    memcpy(expected, text, length - 2);
-    snprintf(expected + length - 2, sizeof expected - length, "\n%s\n", second);
-    CHECK(strncmp(playlist_text(), expected, strlen(expected)) == 0);
-}
-
-static void a_full_playlist_file_reports_failure(void)
-{
-    fake_hal_reset();
-    Library *library = fixture_library_open(&fixture);
-    fake_hal_add_file(FAVORITE_PLAYLIST_PATH, (const uint8_t *)"#EXTM3U\n", 8);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_FAILED, favorite_playlist_add(library, 0));
-}
-
-static void a_card_without_room_reports_failure(void)
-{
-    fake_hal_reset();
-    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
-    Library *library = fixture_library_open(&fixture);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_FAILED, favorite_playlist_add(library, 0));
-}
-
-static void adding_a_cue_part_writes_its_start(void)
-{
-    fake_hal_reset();
-    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    SpokenLibrary spoken;
-    Library *library = spoken_library_open(&spoken);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED,
-                favorite_playlist_add(library, spoken_library_chapter(library, 2)));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED,
-                favorite_playlist_add(library, spoken_library_chapter(library, 1)));
-    expect_playlist("#EXTM3U\n" PLAYLIST_START_DIRECTIVE
-                    "300000\nAudiobooks/Zebra Tale.m4b\n" PLAYLIST_START_DIRECTIVE
-                    "0\nAudiobooks/Zebra Tale.m4b\n");
-    spoken_library_close(&spoken);
-}
-
-static void each_cue_part_is_present_only_once(void)
-{
-    fake_hal_reset();
-    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    SpokenLibrary spoken;
-    Library *library = spoken_library_open(&spoken);
-    uint16_t first = spoken_library_chapter(library, 1);
-    uint16_t last = spoken_library_chapter(library, 3);
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, first));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, first));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_ADDED, favorite_playlist_add(library, last));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, last));
-    CHECK_EQUAL(FAVORITE_PLAYLIST_PRESENT, favorite_playlist_add(library, first));
-    expect_playlist("#EXTM3U\n" PLAYLIST_START_DIRECTIVE
-                    "0\nAudiobooks/Zebra Tale.m4b\n" PLAYLIST_START_DIRECTIVE
-                    "900000\nAudiobooks/Zebra Tale.m4b\n");
-    spoken_library_close(&spoken);
-}
-
 static void a_plain_line_for_the_file_does_not_stand_for_a_cue_part(void)
 {
     fake_hal_reset();
@@ -920,6 +1015,7 @@ static void theme_and_button_choices_survive_a_restart_and_card_change(void)
     settings.settings.appearance = APPEARANCE_SEA_GLASS;
     settings.settings.button_actions[PLAYBACK_MENU_TAP] = BUTTON_ACTION_UP_NEXT;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     fake_hal_replace_music_volume();
     settings_store_load(&settings);
     CHECK_EQUAL(APPEARANCE_SEA_GLASS, settings.settings.appearance);
@@ -929,6 +1025,7 @@ static void theme_and_button_choices_survive_a_restart_and_card_change(void)
                 settings_button_action(&settings.settings, PLAYBACK_PLAY_HOLD));
     int writes = fake_hal_write_count();
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     CHECK_EQUAL(writes, fake_hal_write_count());
 }
 
@@ -939,6 +1036,7 @@ static void a_corrupt_button_map_keeps_other_settings_and_safe_controls(void)
     settings.settings.brightness = BRIGHT;
     settings.settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_NONE;
     CHECK(settings_store_save(&settings));
+    CHECK(settings_store_save_buttons(&settings, &settings.settings));
     uint8_t damaged[SETTINGS_BUTTONS_FILE_SIZE] = {0};
     CHECK(hal_internal_file_write(SETTINGS_BUTTONS_PATH, damaged, sizeof damaged));
     settings_store_load(&settings);
@@ -951,15 +1049,15 @@ static void normalization_settings_restore_to_the_player_from_a_full_record(void
 {
     fake_hal_reset();
     settings_store_load(&settings);
-    settings.settings.replay_gain_mode = REPLAY_GAIN_ALBUM;
-    settings.settings.prevent_clipping = false;
+    settings.settings.replay_gain.mode = REPLAY_GAIN_ALBUM;
+    settings.settings.replay_gain.prevent_clipping = false;
     CHECK(settings_store_save(&settings));
     settings_store_load(&settings);
     Player player;
     player_init(&player, fixture_library_open(&fixture));
     settings_store_restore_playback(&settings, &player, 1);
-    CHECK_EQUAL(REPLAY_GAIN_ALBUM, player.replay_gain_mode);
-    CHECK(!player.prevent_clipping);
+    CHECK_EQUAL(REPLAY_GAIN_ALBUM, player.replay_gain.mode);
+    CHECK(!player.replay_gain.prevent_clipping);
     uint32_t size = 0;
     CHECK(fake_hal_internal_file_bytes(SETTINGS_STORE_PATH, &size) != NULL);
     CHECK_EQUAL(SETTINGS_FILE_SIZE, size);
@@ -1143,15 +1241,20 @@ int main(void)
         TEST_CASE(favorites_that_cannot_be_read_stay_on_the_card),
         TEST_CASE(favorites_that_cannot_be_opened_stay_on_the_card),
         TEST_CASE(favorites_are_loaded_again),
+        TEST_CASE(a_reset_at_any_sector_of_a_favorites_save_keeps_the_old_or_new_list),
+        TEST_CASE(a_damaged_first_copy_is_put_right_from_the_second),
+        TEST_CASE(while_the_first_copy_stays_damaged_a_save_leaves_the_second_until_last),
+        TEST_CASE(a_list_written_by_other_software_wins_over_the_older_second_copy),
+        TEST_CASE(favorites_with_both_copies_damaged_start_empty_and_save_again),
         TEST_CASE(adding_a_song_creates_the_playlist_with_a_header),
-        TEST_CASE(an_internal_song_goes_to_the_favorite_tracks_file_of_internal_storage),
-        TEST_CASE(a_favorite_written_to_internal_storage_moves_the_internal_music_generation),
-        TEST_CASE(adding_more_songs_appends_one_line_each),
         TEST_CASE(removing_a_cue_part_keeps_the_other_part_through_remount_and_rescan),
         TEST_CASE(removing_the_only_indexed_favorite_overrides_the_index_until_rescan),
         TEST_CASE(failed_favorite_removals_leave_the_file_and_membership_intact),
         TEST_CASE(removing_favorites_never_rewrites_an_imported_playlist),
         TEST_CASE(adding_a_favorite_reuses_the_blank_gap_left_by_a_removal),
+        TEST_CASE(an_internal_song_goes_to_the_favorite_tracks_file_of_internal_storage),
+        TEST_CASE(a_favorite_written_to_internal_storage_moves_the_internal_music_generation),
+        TEST_CASE(adding_more_songs_appends_one_line_each),
         TEST_CASE(a_song_already_in_the_playlist_is_not_added_again),
         TEST_CASE(a_hand_edited_playlist_is_read_and_extended),
         TEST_CASE(a_full_playlist_file_reports_failure),

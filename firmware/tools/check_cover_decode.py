@@ -10,6 +10,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageOps
 
+from art_codec import rgb565
+from cover_export import square_crop
+
 FULL = 222
 HALF = 56
 RECORD_BYTES = (FULL * FULL + HALF * HALF) * 2
@@ -54,18 +57,6 @@ def synthetic(width, height, seed, sawtooth=True):
     return image
 
 
-def square_crop(image):
-    width, height = image.size
-    side = min(width, height)
-    left, top = (width - side) // 2, (height - side) // 2
-    return image.crop((left, top, left + side, top + side))
-
-
-def rgb565(pixel):
-    red, green, blue = pixel
-    return ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
-
-
 def axis_weights(span, cells):
     weights = []
     for cell in range(cells):
@@ -78,7 +69,7 @@ def axis_weights(span, cells):
 
 def area_average(image, cells):
     span = image.size[0]
-    pixels = list(image.getdata())
+    pixels = list(struct.iter_unpack("3B", image.tobytes()))
     weights = axis_weights(span, cells)
     rows = []
     for y in range(span):
@@ -99,8 +90,8 @@ def reference_record(image):
     full = area_average(cropped, FULL)
     full_image = Image.new("RGB", (FULL, FULL))
     full_image.putdata(full)
-    pixels = [rgb565(pixel) for pixel in full]
-    pixels += [rgb565(pixel) for pixel in area_average(full_image, HALF)]
+    pixels = [rgb565(*pixel) for pixel in full]
+    pixels += [rgb565(*pixel) for pixel in area_average(full_image, HALF)]
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 
@@ -237,7 +228,7 @@ def gray_case(name, width, height, depth, interlace=False, alpha=False):
 
 def rgb_case(name, width, height, depth=8, interlace=False, alpha=False):
     image = synthetic(width, height, width * 3 + depth)
-    pixels = list(image.getdata())
+    pixels = list(struct.iter_unpack("3B", image.tobytes()))
     samples = [[pixels[y * width + x] + ((x * y) % 256,) if alpha else pixels[y * width + x]
                 for x in range(width)] for y in range(height)]
     channels = 4 if alpha else 3

@@ -7,7 +7,6 @@ enum {
     FRACTION_BITS = 30,
     HISTORY_MASK = AUDIO_RESAMPLE_HISTORY - 1,
     TAPS = AUDIO_RESAMPLE_LEFT + AUDIO_RESAMPLE_RIGHT + 1,
-    HALF_TAPS = TAPS / 2,
     QUARTERS = 4,
     SAMPLE_SHIFT = 8
 };
@@ -22,7 +21,7 @@ static inline int32_t round_sample(int64_t value, int shift)
 }
 
 __attribute__((noinline)) static int64_t fold_mono(const int32_t *first, const int32_t *last,
-                                                   const int32_t *coefficients, uint32_t count)
+                                                   const int32_t *coefficients)
 {
     int64_t total = 0;
     do {
@@ -31,107 +30,78 @@ __attribute__((noinline)) static int64_t fold_mono(const int32_t *first, const i
         first += 2;
         last -= 2;
         total += (int64_t)*coefficients++ * (a + b);
-    } while (--count != 0);
+    } while (first < last);
     return total;
 }
 
+/* Keep coefficient 32-bit and stop on first < last so M3 uses SMLAL with zero stack arguments. */
 __attribute__((noinline)) static Totals fold_stereo(const int32_t *first, const int32_t *last,
-                                                    const int32_t *coefficients, uint32_t count)
+                                                    const int32_t *coefficients)
 {
     int64_t left = 0;
     int64_t right = 0;
     do {
-        int64_t coefficient = *coefficients++;
-        left += coefficient * (first[0] + last[0]);
-        right += coefficient * (first[1] + last[1]);
+        int32_t coefficient = *coefficients++;
+        int32_t sum_left = first[0] + last[0];
+        int32_t sum_right = first[1] + last[1];
         first += 2;
         last -= 2;
-    } while (--count != 0);
+        left += (int64_t)coefficient * sum_left;
+        right += (int64_t)coefficient * sum_right;
+    } while (first < last);
     return (Totals){{left, right}};
 }
 
-__attribute__((noinline)) static void quarters_and_half_mono(int32_t (*window)[2],
-                                                             int32_t (*output)[2])
+/* Compute Q1/Q2/Q3 for one channel in a single 24-tap pass so 3 accumulators stay in registers. */
+__attribute__((noinline)) static void quarters_and_half_channel(const int32_t *first,
+                                                                const int32_t *last,
+                                                                int32_t (*output)[2], int channel)
 {
-    const int32_t *first = window[0];
-    const int32_t *last = window[TAPS - 1];
     const int32_t *half_coeff = RESAMPLE_HALF;
     const int32_t *sum_coeff = RESAMPLE_QUARTER_SUM;
     const int32_t *diff_coeff = RESAMPLE_QUARTER_DIFFERENCE;
     int64_t half_total = 0;
     int64_t sum_total = 0;
     int64_t diff_total = 0;
-    for (uint32_t index = 0; index < HALF_TAPS; index++) {
+    do {
         int32_t a = *first;
         int32_t b = *last;
         first += 2;
         last -= 2;
         int32_t s = a + b;
         int32_t d = a - b;
-        half_total += (int64_t)half_coeff[index] * s;
-        sum_total += (int64_t)sum_coeff[index] * s;
-        diff_total += (int64_t)diff_coeff[index] * d;
-    }
-    int32_t q1 = round_sample(sum_total + diff_total, FRACTION_BITS + 1);
-    int32_t q2 = round_sample(half_total, FRACTION_BITS);
-    int32_t q3 = round_sample(sum_total - diff_total, FRACTION_BITS + 1);
-    output[1][0] = q1;
-    output[1][1] = q1;
-    output[2][0] = q2;
-    output[2][1] = q2;
-    output[3][0] = q3;
-    output[3][1] = q3;
+        half_total += (int64_t)*half_coeff++ * s;
+        sum_total += (int64_t)*sum_coeff++ * s;
+        diff_total += (int64_t)*diff_coeff++ * d;
+    } while (first < last);
+    output[1][channel] = round_sample(sum_total + diff_total, FRACTION_BITS + 1);
+    output[2][channel] = round_sample(half_total, FRACTION_BITS);
+    output[3][channel] = round_sample(sum_total - diff_total, FRACTION_BITS + 1);
 }
 
-__attribute__((noinline)) static void quarters_stereo(int32_t (*window)[2], int32_t (*output)[2])
+static void interpolate_mono(int32_t (*window)[2], uint32_t factor, int32_t (*output)[2])
 {
-    const int32_t *first = window[0];
-    const int32_t *last = window[TAPS - 1];
-    int64_t sum_l = 0;
-    int64_t sum_r = 0;
-    int64_t diff_l = 0;
-    int64_t diff_r = 0;
-    for (uint32_t index = 0; index < HALF_TAPS; index++) {
-        int32_t fl = first[0];
-        int32_t fr = first[1];
-        int32_t ll = last[0];
-        int32_t lr = last[1];
-        first += 2;
-        last -= 2;
-        int64_t cs = RESAMPLE_QUARTER_SUM[index];
-        int64_t cd = RESAMPLE_QUARTER_DIFFERENCE[index];
-        sum_l += cs * (fl + ll);
-        sum_r += cs * (fr + lr);
-        diff_l += cd * (fl - ll);
-        diff_r += cd * (fr - lr);
-    }
-    output[1][0] = round_sample(sum_l + diff_l, FRACTION_BITS + 1);
-    output[1][1] = round_sample(sum_r + diff_r, FRACTION_BITS + 1);
-    output[3][0] = round_sample(sum_l - diff_l, FRACTION_BITS + 1);
-    output[3][1] = round_sample(sum_r - diff_r, FRACTION_BITS + 1);
-}
-
-static void interpolate_window(int32_t (*window)[2], uint32_t factor, bool stereo,
-                               int32_t (*output)[2])
-{
-    if (!stereo) {
-        int64_t c = fold_mono(window[0], window[TAPS - 2], RESAMPLE_CENTRE, AUDIO_RESAMPLE_LEFT);
-        c += (int64_t)RESAMPLE_CENTRE[AUDIO_RESAMPLE_LEFT] * window[AUDIO_RESAMPLE_LEFT][0] +
-             (int64_t)RESAMPLE_CENTRE[AUDIO_RESAMPLE_LEFT + 1] * window[TAPS - 1][0];
-        int32_t c0 = round_sample(c, FRACTION_BITS);
-        output[0][0] = c0;
-        output[0][1] = c0;
-        if (factor == QUARTERS) {
-            quarters_and_half_mono(window, output);
-            return;
-        }
-        int32_t h0 = round_sample(fold_mono(window[0], window[TAPS - 1], RESAMPLE_HALF, HALF_TAPS),
-                                  FRACTION_BITS);
-        output[1][0] = h0;
-        output[1][1] = h0;
+    int64_t c = fold_mono(window[0], window[TAPS - 2], RESAMPLE_CENTRE);
+    c += (int64_t)RESAMPLE_CENTRE[AUDIO_RESAMPLE_LEFT] * window[AUDIO_RESAMPLE_LEFT][0] +
+         (int64_t)RESAMPLE_CENTRE[AUDIO_RESAMPLE_LEFT + 1] * window[TAPS - 1][0];
+    int32_t c0 = round_sample(c, FRACTION_BITS);
+    output[0][0] = c0;
+    output[0][1] = c0;
+    if (factor == QUARTERS) {
+        quarters_and_half_channel(window[0], window[TAPS - 1], output, 0);
+        output[1][1] = output[1][0];
+        output[2][1] = output[2][0];
+        output[3][1] = output[3][0];
         return;
     }
-    Totals centre = fold_stereo(window[0], window[TAPS - 2], RESAMPLE_CENTRE, AUDIO_RESAMPLE_LEFT);
+    int32_t h0 = round_sample(fold_mono(window[0], window[TAPS - 1], RESAMPLE_HALF), FRACTION_BITS);
+    output[1][0] = h0;
+    output[1][1] = h0;
+}
+
+static void interpolate_stereo(int32_t (*window)[2], uint32_t factor, int32_t (*output)[2])
+{
+    Totals centre = fold_stereo(window[0], window[TAPS - 2], RESAMPLE_CENTRE);
     for (int channel = 0; channel < 2; channel++) {
         int64_t total =
             centre.sample[channel] +
@@ -140,11 +110,23 @@ static void interpolate_window(int32_t (*window)[2], uint32_t factor, bool stere
         output[0][channel] = round_sample(total, FRACTION_BITS);
     }
     if (factor == QUARTERS) {
-        quarters_stereo(window, output);
+        quarters_and_half_channel(window[0], window[TAPS - 1], output, 0);
+        quarters_and_half_channel(window[0] + 1, window[TAPS - 1] + 1, output, 1);
+        return;
     }
-    Totals half = fold_stereo(window[0], window[TAPS - 1], RESAMPLE_HALF, HALF_TAPS);
-    output[factor / 2][0] = round_sample(half.sample[0], FRACTION_BITS);
-    output[factor / 2][1] = round_sample(half.sample[1], FRACTION_BITS);
+    Totals half = fold_stereo(window[0], window[TAPS - 1], RESAMPLE_HALF);
+    output[1][0] = round_sample(half.sample[0], FRACTION_BITS);
+    output[1][1] = round_sample(half.sample[1], FRACTION_BITS);
+}
+
+static void interpolate_window(int32_t (*window)[2], uint32_t factor, bool stereo,
+                               int32_t (*output)[2])
+{
+    if (!stereo) {
+        interpolate_mono(window, factor, output);
+    } else {
+        interpolate_stereo(window, factor, output);
+    }
 }
 
 __attribute__((noinline)) static void interpolate_tail(AudioResample *resample, uint32_t start,

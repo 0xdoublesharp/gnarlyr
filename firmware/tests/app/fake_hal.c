@@ -19,6 +19,7 @@
 #include "hal/power.h"
 #include "hal/storage.h"
 #include "module_guard.h"
+#include "playback/disc.h"
 #include "playback/track_keys.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -53,6 +54,7 @@ typedef struct FakeAudio {
     uint32_t queued_replay_gain;
     uint16_t speed;
     uint32_t queued_fade_ms;
+    bool queued_pregap;
     uint32_t play_fade_ms;
     uint32_t sleep_remaining_ms;
     uint8_t repeat_state;
@@ -62,6 +64,7 @@ typedef struct FakeAudio {
     uint32_t last_seek_token;
     int finish_after_reads;
     uint8_t volume;
+    bool volume_half;
     uint8_t bluetooth_volume;
     HalAudioGain gain;
     HalAudioFilter filter;
@@ -100,6 +103,7 @@ typedef struct FakeFile {
 } FakeFile;
 
 enum {
+    CUT_SECTOR_BYTES = 512,
     STORE_SLOTS = 12,
     STORE_CAPACITY = 512 * 1024
 };
@@ -140,6 +144,12 @@ typedef struct FakeHal {
     HalKeyTransition transitions[TRANSITION_CAPACITY];
     int transition_count;
     int next_transition;
+    uint16_t key_sequence;
+#if BOARD_INPUT_HAS_WHEEL
+    HalWheelEvent wheel_events[TRANSITION_CAPACITY];
+    int wheel_count;
+    int next_wheel;
+#endif
     HalHeadsetCommand headset_commands[TRANSITION_CAPACITY];
     int headset_count;
     int next_headset;
@@ -147,11 +157,15 @@ typedef struct FakeHal {
     FakeFile files[FILE_CAPACITY];
     int file_count;
     int open_files;
+    int file_opens;
+    int file_lookups;
     int file_reads;
     bool fail_music_writes;
     const char *fail_file_writes;
     const char *fail_write_path;
     int fail_write_number;
+    const char *cut_path;
+    uint32_t cut_bytes;
     const char *damaged_writes;
     uint32_t damaged_offset;
     uint8_t damaged_value;
@@ -222,6 +236,7 @@ typedef struct FakeHal {
     int scratch_outstanding;
     int presents_at_power_on;
     bool refuse_clock_switch;
+    uint32_t write_ms;
     bool coasting;
     bool drew_coasting;
     int test_tone_count;
@@ -251,12 +266,16 @@ static FakeHal fake;
 static HalCardInfo card_info;
 static bool card_format_result;
 static int card_format_calls;
+static bool card_unreadable;
+static int card_checks;
 
 void fake_hal_set_card(HalCardInfo info, bool result)
 {
     card_info = info;
     card_format_result = result;
     card_format_calls = 0;
+    card_unreadable = false;
+    card_checks = 0;
 }
 
 int fake_hal_card_formats(void)
@@ -264,11 +283,32 @@ int fake_hal_card_formats(void)
     return card_format_calls;
 }
 
+bool hal_storage_usb_busy(void)
+{
+    return fake.usb_connect_pending || fake.usb_sense.session || fake.usb_sense.connecting;
+}
+
 HalCardInfo hal_card_info(void)
 {
     HalCardInfo info = card_info;
-    info.usb_busy |= fake.usb_sense.session || fake.usb_sense.connecting;
+    info.usb_busy |= hal_storage_usb_busy();
     return info;
+}
+
+void fake_hal_set_card_unreadable(bool unreadable)
+{
+    card_unreadable = unreadable;
+}
+
+int fake_hal_card_checks(void)
+{
+    return card_checks;
+}
+
+bool hal_card_needs_format(void)
+{
+    card_checks++;
+    return card_unreadable;
 }
 
 bool hal_card_eject(bool eject)
@@ -367,6 +407,11 @@ const char *hal_system_version(void)
     return fake.version != NULL ? fake.version : "test";
 }
 
+void fake_hal_slow_writes(uint32_t milliseconds)
+{
+    fake.write_ms = milliseconds;
+}
+
 void fake_hal_refuse_clock_switch(void)
 {
     fake.refuse_clock_switch = true;
@@ -420,6 +465,7 @@ static void take_ladder_transitions(void)
     HalKeyTransition transition;
     while (key_ladder_model_next(&fake.ladder, &transition)) {
         if (fake.transition_count < TRANSITION_CAPACITY) {
+            transition.sequence = fake.key_sequence++;
             fake.transitions[fake.transition_count++] = transition;
         }
     }
@@ -441,17 +487,14 @@ void fake_hal_queue_transition(Key key, bool pressed, uint32_t time_ms)
 {
     key_ladder_model_set(&fake.ladder, key, pressed, time_ms);
     fake.key_adc = fake.ladder.reading;
-    HalKeyTransition transition;
-    while (key_ladder_model_next(&fake.ladder, &transition)) {
-        if (fake.transition_count < TRANSITION_CAPACITY) {
-            fake.transitions[fake.transition_count++] = transition;
-        }
-    }
+    take_ladder_transitions();
 }
 
 static int panel_width(void)
 {
-    return fake.rotation == HAL_DISPLAY_LANDSCAPE ? HAL_DISPLAY_LONG_SIDE : HAL_DISPLAY_SHORT_SIDE;
+    bool portrait =
+        fake.rotation == HAL_DISPLAY_PORTRAIT || fake.rotation == HAL_DISPLAY_PORTRAIT_FLIPPED;
+    return portrait ? HAL_DISPLAY_SHORT_SIDE : HAL_DISPLAY_LONG_SIDE;
 }
 
 uint16_t fake_hal_pixel(int x, int y)
@@ -631,7 +674,11 @@ bool fake_hal_headset_hold_volume(void)
 
 bool hal_input_waiting(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    return fake.next_transition != fake.transition_count || fake.next_wheel != fake.wheel_count;
+#else
     return fake.next_transition != fake.transition_count;
+#endif
 }
 
 bool hal_input_loader_keys_held(void)
@@ -653,6 +700,70 @@ bool hal_input_next_transition(HalKeyTransition *transition)
     }
     *transition = fake.transitions[fake.next_transition++];
     return true;
+}
+
+#if BOARD_INPUT_HAS_WHEEL
+void fake_hal_queue_wheel(int8_t detents, uint16_t dt_ms, uint32_t time_ms)
+{
+    if (fake.next_wheel == fake.wheel_count) {
+        hal_input_drop_wheel();
+    }
+    if (fake.wheel_count == TRANSITION_CAPACITY) {
+        return;
+    }
+    fake.wheel_events[fake.wheel_count++] =
+        (HalWheelEvent){.detents = detents,
+                        .held = (uint8_t)(fake.ladder.held & HAL_WHEEL_MODIFIERS),
+                        .dt_ms = dt_ms,
+                        .time_ms = time_ms,
+                        .sequence = fake.key_sequence};
+}
+
+bool hal_input_next_wheel(HalWheelEvent *event)
+{
+    if (fake.next_wheel == fake.wheel_count) {
+        fake.next_wheel = 0;
+        fake.wheel_count = 0;
+        return false;
+    }
+    const HalKeyTransition *pending = fake.next_transition != fake.transition_count
+                                          ? &fake.transitions[fake.next_transition]
+                                          : NULL;
+    if (!hal_input_wheel_precedes(&fake.wheel_events[fake.next_wheel], pending)) {
+        return false;
+    }
+    if (event != NULL) {
+        *event = fake.wheel_events[fake.next_wheel];
+    }
+    fake.next_wheel++;
+    return true;
+}
+
+void hal_input_drop_wheel(void)
+{
+    fake.next_wheel = 0;
+    fake.wheel_count = 0;
+}
+#endif
+
+HalInputKind hal_input_next_event(HalInputEvent *event)
+{
+    HalInputKind kind = HAL_INPUT_NONE;
+#if BOARD_INPUT_HAS_WHEEL
+    if (hal_input_next_wheel(event != NULL ? &event->wheel : NULL)) {
+        kind = HAL_INPUT_WHEEL;
+    } else
+#endif
+    {
+        HalKeyTransition transition;
+        if (hal_input_next_transition(event != NULL ? &event->key : &transition)) {
+            kind = HAL_INPUT_KEY;
+        }
+    }
+    if (event != NULL) {
+        event->kind = kind;
+    }
+    return kind;
 }
 
 void fake_hal_set_wall(uint32_t utc_s, int16_t offset_minutes)
@@ -696,6 +807,7 @@ uint32_t hal_clock_microseconds(void)
 
 bool hal_file_open(HalFile *file, const char *path)
 {
+    fake.file_lookups++;
     if (fake.fail_file_opens != NULL && strcmp(fake.fail_file_opens, path) == 0) {
         *file = (HalFile){.handle = -1, .size = 0};
         return false;
@@ -704,6 +816,7 @@ bool hal_file_open(HalFile *file, const char *path)
         if (strcmp(fake.files[index].path, path) == 0) {
             *file = (HalFile){.handle = index, .size = fake.files[index].size};
             fake.open_files++;
+            fake.file_opens++;
             return true;
         }
     }
@@ -738,6 +851,16 @@ void hal_file_close(HalFile *file)
         fake.open_files--;
     }
     file->handle = -1;
+}
+
+int fake_hal_file_lookup_count(void)
+{
+    return fake.file_lookups;
+}
+
+int fake_hal_file_open_count(void)
+{
+    return fake.file_opens;
 }
 
 int fake_hal_open_files(void)
@@ -802,12 +925,23 @@ void fake_hal_audio_finish_track(void)
         fake.audio.status.state = HAL_AUDIO_STOPPED;
         return;
     }
+    if (fake.audio.queued_pregap) {
+        fake.audio.queued_pregap = false;
+        fake.audio.status.pregap_ms = DISC_PREGAP_MS;
+        return;
+    }
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.token = fake.audio.queued_token;
     fake.audio.replay_gain = fake.audio.queued_replay_gain;
     fake.audio.status.position_ms = fake.audio.queued_start_ms;
     fake.audio.play_end_ms = fake.audio.queued_end_ms;
     copy_path(fake.audio.playing_path, fake.audio.queued_path);
     fake.audio.has_queued = false;
+}
+
+void fake_hal_audio_set_pregap_ms(uint16_t remaining_ms)
+{
+    fake.audio.status.pregap_ms = remaining_ms;
 }
 
 void fake_hal_audio_refuse_repeat_b(bool refuse)
@@ -913,6 +1047,8 @@ bool hal_audio_play(const HalAudioTrack *track, uint32_t offset_ms, const HalAud
 void hal_audio_queue_next(const HalAudioTrack *track)
 {
     fake.audio.has_queued = track != NULL;
+    fake.audio.queued_pregap = track != NULL && track->pregap;
+    fake.audio.status.pregap_ms = 0;
     if (track != NULL) {
         copy_path(fake.audio.queued_path, track->path);
         fake.audio.queued_token = track->token;
@@ -932,6 +1068,7 @@ void hal_audio_release(void)
 {
     fake.audio.release_count++;
     fake.audio.status.state = HAL_AUDIO_STOPPED;
+    fake.audio.status.pregap_ms = 0;
     fake.audio.status.idle = true;
 }
 
@@ -946,6 +1083,7 @@ void hal_audio_seek(uint32_t position_ms)
     fake.audio.last_seek_ms = position_ms;
     fake.audio.last_seek_token = fake.audio.status.token;
     fake.audio.status.position_ms = position_ms;
+    fake.audio.status.pregap_ms = 0;
 }
 
 static void record_level(FakeLevelCall call, int value)
@@ -973,6 +1111,17 @@ FakeLevelEvent fake_hal_level_event(int index)
 
 void hal_audio_set_volume(uint8_t level)
 {
+    hal_audio_set_wired_level(level, false);
+}
+
+bool fake_hal_volume_half(void)
+{
+    return fake.audio.volume_half;
+}
+
+void hal_audio_set_wired_level(uint8_t level, bool half)
+{
+    fake.audio.volume_half = half;
     fake.audio.volume = headphone_audio_limit(fake.audio.headphones, level);
     record_level(FAKE_LEVEL_MUSIC, fake.audio.volume);
 }
@@ -1429,6 +1578,7 @@ static void register_written(const char *path, uint32_t length)
 
 bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     WrittenFile *slot = written_slot(path);
     if (fake.fail_music_writes ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0) ||
@@ -1673,6 +1823,11 @@ void hal_bluetooth_connect(const HalBluetoothDevice *device)
     fake.bluetooth_connected_to = *device;
 }
 
+void hal_bluetooth_forget_found(void)
+{
+    fake.bluetooth.device_count = 0;
+}
+
 void hal_bluetooth_disconnect(void)
 {
     fake.bluetooth_disconnect_count++;
@@ -1751,8 +1906,40 @@ bool hal_language_read(HalLanguagePack pack, uint32_t offset, void *buffer, uint
     return true;
 }
 
-static int theme_next;
+enum {
+    FILE_LISTING_HANDLE = 901
+};
+
 static const char THEME_FOLDER[] = "/" FIRMWARE_DATA_DIRECTORY "/themes";
+static const char THEME_FILES[] = "/" FIRMWARE_DATA_DIRECTORY "/themes/";
+static const char BOOK_FILES[] = "/Books/";
+static const char *listed_files;
+static int listed_next;
+
+static bool lists_next_file(const char **name, uint32_t *size)
+{
+    size_t prefix = strlen(listed_files);
+    while (listed_next < fake.file_count) {
+        const FakeFile *file = &fake.files[listed_next++];
+        if (strncmp(file->path, listed_files, prefix) == 0) {
+            *name = file->path + prefix;
+            *size = file->size;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool list_files(const char *files)
+{
+    const char *name;
+    uint32_t size;
+    listed_files = files;
+    listed_next = 0;
+    bool any = lists_next_file(&name, &size);
+    listed_next = 0;
+    return any;
+}
 
 void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 {
@@ -1762,13 +1949,17 @@ void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
+    *dir = (HalDir){.handle = -1};
     if (path == NULL) {
-        dir->handle = -1;
         return false;
     }
     if (strcmp(path, THEME_FOLDER) == 0) {
-        dir->handle = 901;
-        theme_next = 0;
+        dir->handle = FILE_LISTING_HANDLE;
+        (void)list_files(THEME_FILES);
+        return true;
+    }
+    if (strcmp(path, BOOK_FILES) == 0 && list_files(BOOK_FILES)) {
+        dir->handle = FILE_LISTING_HANDLE;
         return true;
     }
     if (strcmp(path, "/EQ") == 0) {
@@ -1831,17 +2022,15 @@ int fake_hal_library_writes(void)
 
 bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
 {
-    if (dir->handle == 901) {
-        while (theme_next < fake.file_count) {
-            const FakeFile *file = &fake.files[theme_next++];
-            size_t prefix = sizeof THEME_FOLDER - 1;
-            if (strncmp(file->path, THEME_FOLDER, prefix) == 0 && file->path[prefix] == '/') {
-                *entry = (HalDirEntry){.size = file->size};
-                snprintf(entry->name, sizeof entry->name, "%s", file->path + prefix + 1);
-                return true;
-            }
+    if (dir->handle == FILE_LISTING_HANDLE) {
+        const char *name;
+        uint32_t size;
+        if (!lists_next_file(&name, &size)) {
+            return false;
         }
-        return false;
+        *entry = (HalDirEntry){.size = size};
+        snprintf(entry->name, sizeof entry->name, "%s", name);
+        return true;
     }
     if (dir->handle == LANGUAGE_LISTING_HANDLE && language_next < language_file_count) {
         *entry = (HalDirEntry){.directory = false, .hidden = false};
@@ -1945,12 +2134,20 @@ static uint8_t *large_store_for(FakeFile *file, LargeStore *large)
     return large->bytes;
 }
 
-static uint8_t *store_for(FakeFile *file)
+static bool in_store(const FakeFile *file)
 {
     for (int slot = 0; slot < STORE_SLOTS; slot++) {
         if (file->bytes == stores[slot]) {
-            return stores[slot];
+            return true;
         }
+    }
+    return false;
+}
+
+static uint8_t *store_for(FakeFile *file)
+{
+    if (in_store(file)) {
+        return (uint8_t *)(uintptr_t)file->bytes;
     }
     if (file->size > STORE_CAPACITY &&
         strcmp(file->path, "/" FIRMWARE_DATA_DIRECTORY "/build.tmp") == 0) {
@@ -1976,8 +2173,20 @@ static uint8_t *store_for(FakeFile *file)
     return NULL;
 }
 
+static uint32_t written_before_cut(const char *path, uint32_t length)
+{
+    if (fake.cut_path == NULL || strcmp(path, fake.cut_path) != 0) {
+        return length;
+    }
+    uint32_t written = length < fake.cut_bytes ? length : fake.cut_bytes;
+    uint32_t sectors = (written + CUT_SECTOR_BYTES - 1) / CUT_SECTOR_BYTES * CUT_SECTOR_BYTES;
+    fake.cut_bytes -= sectors < fake.cut_bytes ? sectors : fake.cut_bytes;
+    return written;
+}
+
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     FakeFile *file = fake_file(path);
     if (fake.fail_write_number > 0 && strcmp(path, fake.fail_write_path) == 0 &&
         --fake.fail_write_number == 0) {
@@ -1989,8 +2198,9 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
         return false;
     }
     uint8_t *store = store_for(file);
+    uint32_t written = written_before_cut(path, length);
     if (store != NULL && offset + length <= file->stored) {
-        memcpy(store + offset, bytes, length);
+        memcpy(store + offset, bytes, written);
     }
     if (store != NULL && fake.damaged_writes != NULL && strcmp(path, fake.damaged_writes) == 0 &&
         fake.damaged_offset < file->stored) {
@@ -1998,7 +2208,7 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
     }
     fake.library_writes += strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/library.db") == 0;
     fake.covers_writes += strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/covers.bin") == 0;
-    return true;
+    return written == length;
 }
 
 bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint32_t length)
@@ -2055,6 +2265,31 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     return fake.reserve_result;
 }
 
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    static uint8_t contents[STORE_CAPACITY];
+    if (fake_file(path) != NULL) {
+        return HAL_RESERVE_EXISTS;
+    }
+    if (fake.reserve_result != HAL_RESERVE_CREATED) {
+        return fake.reserve_result;
+    }
+    if (fake.fail_music_writes || size > sizeof contents ||
+        (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    for (uint32_t offset = 0; offset < size;) {
+        uint32_t count = size - offset;
+        count = count < 512u ? count : 512u;
+        if (!source->read(source->context, contents + offset, count)) {
+            return HAL_RESERVE_FAILED;
+        }
+        offset += count;
+    }
+    fake_hal_add_file(path, contents, size);
+    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
 int fake_hal_reserve_count(void)
 {
     return fake.reserve_count;
@@ -2071,6 +2306,7 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
     }
     if (fake.reserve_result == HAL_RESERVE_CREATED) {
         file->size = size;
+        file->stored = in_store(file) && size <= STORE_CAPACITY ? size : file->stored;
     }
     return fake.reserve_result;
 }
@@ -2138,6 +2374,7 @@ const void *hal_system_load_rescan_code(void)
     static const RescanModuleEntry unchanged = {
         .magic = RESCAN_MODULE_MAGIC,
         .run = rescan_existing_library,
+        .format = library_rescan_text,
     };
     return fake.preserve_library_on_rescan ? &unchanged : &RESCAN_MODULE_ENTRY;
 }
@@ -2187,6 +2424,15 @@ const void *hal_system_load_debug_code(void)
         return NULL;
     }
     return app_linked_debug_code();
+}
+
+const void *hal_system_extension2_code(void)
+{
+    static const uint8_t present = 1;
+    if ((fake.broken_modules & 1u << EXTENSION2_MODULE_NUMBER) != 0) {
+        return NULL;
+    }
+    return &present;
 }
 
 void fake_hal_break_module(uint32_t module, bool broken)
@@ -2284,6 +2530,7 @@ bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
 
 bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     InternalFile *file = internal_slot(path);
     if (file == NULL || length > WRITTEN_CAPACITY ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0) ||
@@ -2320,6 +2567,7 @@ static HalReserveResult reserve_screenshot(const char *path, uint32_t size)
 bool hal_internal_file_write_at(const char *path, uint32_t offset, const void *bytes,
                                 uint32_t length)
 {
+    fake.now_ms += fake.write_ms;
     InternalFile *file = internal_file(path);
     if (internal_write_fails(path)) {
         return false;
@@ -2405,6 +2653,12 @@ void fake_hal_fail_file_write_number(const char *path, int number)
 void fake_hal_fail_file_writes(const char *path)
 {
     fake.fail_file_writes = path;
+}
+
+void fake_hal_cut_file_writes(const char *path, uint32_t sectors)
+{
+    fake.cut_path = path;
+    fake.cut_bytes = sectors * CUT_SECTOR_BYTES;
 }
 
 void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t value)

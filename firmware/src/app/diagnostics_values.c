@@ -82,7 +82,7 @@ void diagnostics_battery_text(HalBattery battery, char *text, size_t capacity)
         if (battery.known) {
             string_builder_append_unsigned(&builder, battery.millivolts);
             string_builder_append(&builder, " mV");
-            string_builder_append(&builder, " · ");
+            string_builder_append(&builder, " • ");
         }
         string_builder_append(&builder, i18n_text(battery.charge_disabled ? STR_CHARGE_DISABLED
                                                                           : STR_CHARGING_SLOWLY));

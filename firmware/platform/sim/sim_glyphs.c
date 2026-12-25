@@ -19,6 +19,7 @@ static const char FACE_PATHS[] = ECHO_GLYPH_FACE_PATHS;
 static FaceFile faces[FONT_PACK_FACES];
 static uint32_t cache[SIM_GLYPHS_CACHE_BYTES / 4];
 static uint32_t loaded;
+static uint32_t face_reads;
 
 static bool load(const char *path, FaceFile *face)
 {
@@ -46,6 +47,7 @@ static bool read_face(void *context, uint32_t face, uint32_t offset, void *buffe
         length > faces[face].size - offset) {
         return false;
     }
+    face_reads++;
     memcpy(buffer, faces[face].bytes + offset, length);
     return true;
 }
@@ -76,4 +78,9 @@ uint32_t sim_glyphs_attach(void)
 uint32_t sim_glyphs_face_count(void)
 {
     return loaded;
+}
+
+uint32_t sim_glyphs_read_count(void)
+{
+    return face_reads;
 }

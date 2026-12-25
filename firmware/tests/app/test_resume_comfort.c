@@ -2,6 +2,7 @@
 
 #include "app/app.h"
 #include "app_internal.h"
+#include "app_state.h"
 #include "bluetooth_store.h"
 #include "card_files.h"
 #include "check.h"
@@ -11,12 +12,13 @@
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "library_store.h"
+#include "music_menu.h"
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "ui/toast.h"
+#include "wheel_tap.h"
 
 enum {
-    MUSIC_ALBUMS_INDEX = 0,
     LOUD = 50,
     QUIET = 10,
     BELOW_SAFE = 20,
@@ -43,6 +45,9 @@ static void wait_ms(uint32_t duration)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
@@ -106,7 +111,7 @@ static void start_playing(void)
 {
     wait_ms(1200);
     tap(KEY_PLAY);
-    for (int row = 0; row < MUSIC_ALBUMS_INDEX; row++) {
+    for (int row = 0; row < music_row(MUSIC_ALBUMS); row++) {
         tap(KEY_VOLUME_UP);
     }
     tap(KEY_PLAY);
@@ -234,6 +239,121 @@ static void plugging_in_the_other_jack_lowers_the_volume_again(void)
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_BALANCED);
     step();
     CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_volume());
+}
+
+static void playing_at_a_half_step(uint8_t volume, uint8_t level)
+{
+    Settings settings = with_volume(volume);
+    settings.fine_volume = true;
+    settings.safe_start_volume_level = level;
+    boot_with(settings, false);
+    start_playing();
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+}
+
+static void plugging_in_headphones_keeps_a_half_step_below_the_safe_level(void)
+{
+    playing_at_a_half_step(QUIET, BELOW_SAFE);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    step();
+    CHECK_EQUAL(QUIET, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+    CHECK(!toast_shown_within("Volume lowered to 10", 2 * TOAST_DURATION_MS));
+}
+
+static void plugging_in_headphones_drops_a_half_step_above_the_safe_level(void)
+{
+    playing_at_a_half_step(BELOW_SAFE, BELOW_SAFE);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    step();
+    CHECK_EQUAL(BELOW_SAFE, fake_hal_audio_volume());
+    CHECK(!fake_hal_volume_half());
+    CHECK(toast_shown_within("Volume lowered to 20", 2 * TOAST_DURATION_MS));
+}
+
+static void a_half_step_survives_charging_and_a_reload(void)
+{
+    playing_at_a_half_step(QUIET, BELOW_SAFE);
+    app_start_charging();
+    app_stop_charging(now_ms);
+    CHECK_EQUAL(QUIET, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+    app_reload(STR_SETTINGS_RESTORED);
+    wait_ms(10);
+    CHECK_EQUAL(QUIET, fake_hal_audio_volume());
+    CHECK(fake_hal_volume_half());
+}
+
+#if !BOARD_INPUT_HAS_WHEEL
+static void a_letter_shown_while_jumping_leaves_a_resting_list(void)
+{
+    boot_with(with_volume(QUIET), false);
+    wait_ms(1200);
+    tap(KEY_PLAY);
+    for (int row = 0; row < music_row(MUSIC_ALL_SONGS); row++) {
+        tap(KEY_VOLUME_UP);
+    }
+    tap(KEY_PLAY);
+    CHECK(strcmp(app_screen_title(), i18n_text(STR_ALL_SONGS)) == 0);
+    BrowseScreen *browse = app_top_screen()->context;
+    browse->list.visible_rows = 3;
+    hold(KEY_VOLUME_UP, 4000);
+    uint32_t until_ms = browse->list.section_shown_until_ms;
+    CHECK(until_ms != 0);
+    while (now_ms < until_ms + 50) {
+        wait_ms(16);
+    }
+    CHECK((int32_t)(app_render_state.pacer.last_ms - until_ms) >= 0);
+}
+#endif
+
+static int library_reads;
+static ByteSource counted_source;
+
+static bool count_library_read(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    library_reads++;
+    return counted_source.read(context, offset, bytes, length);
+}
+
+static void playing_in_the_dark_leaves_the_library_alone_between_tracks(void)
+{
+    boot_with(with_volume(QUIET), false);
+    start_playing();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    wait_ms(3000);
+    uint32_t duration = app_player_status().duration_ms;
+    CHECK(duration > 0);
+    counted_source = app_library.library.source;
+    app_library.library.source.read = count_library_read;
+    library_reads = 0;
+    for (int pass = 0; pass < 100; pass++) {
+        wait_ms(10);
+    }
+    CHECK_EQUAL(0, library_reads);
+    app_library.library.source = counted_source;
+    CHECK_EQUAL(duration, app_player_status().duration_ms);
+}
+
+static void a_dark_screen_takes_a_new_accent_when_it_wakes(void)
+{
+    Settings settings = with_volume(QUIET);
+    settings.appearance = APPEARANCE_GRAPHITE;
+    settings.accent = ACCENT_BLUE;
+    boot_with(settings, false);
+    start_playing();
+    tap(KEY_POWER);
+    wait_ms(100);
+    Color before = app.theme.colors.accent;
+    app_settings.settings.accent = ACCENT_RED;
+    wait_ms(10);
+    CHECK_EQUAL(before, app.theme.colors.accent);
+    tap(KEY_POWER);
+    CHECK(fake_hal_display_on());
+    CHECK(app.theme.colors.accent != before);
 }
 
 static void unplugging_headphones_leaves_the_volume(void)
@@ -436,7 +556,7 @@ static void a_resume_after_power_off_starts_twenty_seconds_back(void)
     CHECK_EQUAL(42000 - RESUME_REWIND_COLD_MUSIC_MS, fake_hal_audio_play_start());
 }
 
-static void open_playback_row(int row, const char *title)
+static void open_settings_row(int group, int row, const char *title)
 {
     boot_with(settings_defaults(), false);
     start_playing();
@@ -444,9 +564,10 @@ static void open_playback_row(int row, const char *title)
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Settings") == 0);
-    tap(KEY_VOLUME_UP);
+    for (int step = 0; step < group; step++) {
+        tap(KEY_VOLUME_UP);
+    }
     tap(KEY_PLAY);
-    CHECK(strcmp(app_screen_title(), "Playback") == 0);
     for (int step = 0; step < row; step++) {
         tap(KEY_VOLUME_UP);
     }
@@ -463,7 +584,7 @@ static Settings saved_settings(void)
 
 static void the_rewind_row_turns_rewinding_off(void)
 {
-    open_playback_row(6, "Playback");
+    open_settings_row(1, 5, "Playback");
     CHECK(!saved_settings().rewind_on_resume);
     tap(KEY_POWER);
     fake_hal_audio_set_position(42000);
@@ -477,7 +598,7 @@ static void the_rewind_row_turns_rewinding_off(void)
 
 static void the_safe_volume_row_turns_the_cap_off(void)
 {
-    open_playback_row(3, "Safe start volume");
+    open_settings_row(0, 7, "Safe start volume");
     for (int option = 0; option < 3; option++) {
         tap(KEY_VOLUME_DOWN);
     }
@@ -489,7 +610,7 @@ static void the_safe_volume_row_turns_the_cap_off(void)
 
 static void the_safe_volume_row_picks_a_level(void)
 {
-    open_playback_row(3, "Safe start volume");
+    open_settings_row(0, 7, "Safe start volume");
     tap(KEY_VOLUME_UP);
     tap(KEY_VOLUME_UP);
     tap(KEY_PLAY);
@@ -500,7 +621,7 @@ static void the_safe_volume_row_picks_a_level(void)
 
 static void the_speed_row_saves_and_applies_a_faster_speed(void)
 {
-    open_playback_row(5, "Playback speed");
+    open_settings_row(1, 4, "Playback speed");
     for (int option = 0; option < 2; option++) {
         tap(KEY_VOLUME_UP);
     }
@@ -540,6 +661,14 @@ int main(void)
         TEST_CASE(a_quiet_bluetooth_level_is_kept_on_connect),
         TEST_CASE(safe_start_off_keeps_a_loud_bluetooth_level),
         TEST_CASE(plugging_in_headphones_while_on_bluetooth_lowers_only_the_wired_level),
+        TEST_CASE(plugging_in_headphones_keeps_a_half_step_below_the_safe_level),
+        TEST_CASE(plugging_in_headphones_drops_a_half_step_above_the_safe_level),
+        TEST_CASE(a_half_step_survives_charging_and_a_reload),
+#if !BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(a_letter_shown_while_jumping_leaves_a_resting_list),
+#endif
+        TEST_CASE(playing_in_the_dark_leaves_the_library_alone_between_tracks),
+        TEST_CASE(a_dark_screen_takes_a_new_accent_when_it_wakes),
         TEST_CASE(the_volume_toast_follows_the_bluetooth_toast),
         TEST_CASE(the_volume_toast_is_dropped_once_the_volume_changed),
         TEST_CASE(turning_on_from_the_charging_screen_lowers_a_loud_volume),

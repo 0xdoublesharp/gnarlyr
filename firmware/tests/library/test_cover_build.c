@@ -390,8 +390,9 @@ static void reset(void)
 static ScanResult rescan(bool keep, CoverStats *stats)
 {
     static uint8_t memory[MEMORY_SIZE];
-    ScanFileSystem files = {card_open_dir,  card_next_entry, card_close_dir,
-                            card_open_file, card_close_file, NULL};
+    ScanFileSystem files = {
+        card_open_dir, card_next_entry, card_close_dir, card_open_file, card_close_file, NULL,
+        NULL};
     ScanStats scan_stats;
     memset(library_file.bytes, 0, LIBRARY_CAPACITY);
     ScanJob scan = {.files = files,
@@ -469,12 +470,9 @@ static void the_first_build_decodes_every_album(void)
     CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
 }
 
-static void a_later_track_supplies_embedded_art(void)
+static const uint8_t *add_song_with_picture(const char *path, uint32_t *picture_size)
 {
     static uint8_t tagged[PNG_CAPACITY + 64 * 1024];
-    CoverStats stats;
-    reset();
-    add_file("/Album/01.flac", card.flac, card.flac_size);
     uint32_t size = make_png(tagged + 78, RED);
     memcpy(tagged, card.flac, 42);
     put_be32(tagged + 42, (6u << 24) | (32 + size));
@@ -485,13 +483,50 @@ static void a_later_track_supplies_embedded_art(void)
     put_be32(at, size);
     CHECK(36 + size + card.flac_size <= sizeof tagged);
     memcpy(tagged + 78 + size, card.flac + 42, card.flac_size - 42);
-    add_file("/Album/02.flac", tagged, 36 + size + card.flac_size);
+    add_file(path, tagged, 36 + size + card.flac_size);
+    *picture_size = size;
+    return tagged + 78;
+}
+
+static void a_later_track_supplies_embedded_art(void)
+{
+    CoverStats stats;
+    uint32_t size = 0;
+    reset();
+    add_file("/Album/01.flac", card.flac, card.flac_size);
+    add_song_with_picture("/Album/02.flac", &size);
     CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
     CHECK_EQUAL(1u, stats.albums);
     CHECK_EQUAL(1u, stats.covers);
     CHECK_EQUAL(RED.pixel, cover_pixel("Album"));
     CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
     CHECK_EQUAL(1u, stats.reused);
+}
+
+static uint32_t crc32_of(const uint8_t *bytes, uint32_t size)
+{
+    uint32_t crc = UINT32_MAX;
+    for (uint32_t index = 0; index < size; index++) {
+        crc ^= bytes[index];
+        for (int bit = 0; bit < 8; bit++) {
+            crc = (crc >> 1) ^ (crc & 1u ? 0xEDB88320u : 0u);
+        }
+    }
+    return ~crc;
+}
+
+// Companion and echo-sync stamp a picture with the CRC-32 of all its bytes. A player that stamps it
+// any other way decodes every cover they prepared again.
+static void an_embedded_picture_has_the_stamp_the_desktop_tools_write(void)
+{
+    CoverStats stats;
+    uint32_t size = 0;
+    reset();
+    const uint8_t *picture = add_song_with_picture("/Album/01.flac", &size);
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(1u, stats.covers);
+    uint32_t stamps_start = bytes_le32(covers_file.bytes + 12);
+    CHECK_EQUAL(crc32_of(picture, size), bytes_le32(covers_file.bytes + stamps_start));
 }
 
 static void an_unchanged_card_reuses_every_cover(void)
@@ -1149,6 +1184,7 @@ int main(void)
         TEST_CASE(the_first_build_decodes_every_album),
         TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_222),
         TEST_CASE(a_later_track_supplies_embedded_art),
+        TEST_CASE(an_embedded_picture_has_the_stamp_the_desktop_tools_write),
         TEST_CASE(an_unchanged_card_reuses_every_cover),
         TEST_CASE(a_new_album_is_the_only_one_decoded),
         TEST_CASE(replaced_art_is_decoded_again),

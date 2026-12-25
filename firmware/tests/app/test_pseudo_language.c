@@ -10,10 +10,12 @@
 #include "fixture_library.h"
 #include "hal/storage.h"
 #include "home_editor.h"
+#include "music_menu.h"
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "test_pack.h"
 #include "text_spy.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
@@ -28,15 +30,10 @@ enum {
     HOME_LISTENING_ROW = 2,
     HOME_USB_ROW = 3,
     HOME_CLOCK_ROW = 4,
-    HOME_SETTINGS_ROW = 5,
+    HOME_SETTINGS_ROW = 6,
     HOME_UP_NEXT_WITH_TRACK_ROW = 3,
 
-    MUSIC_ALBUMS_ROW = 0,
-    MUSIC_ARTISTS_ROW = 1,
-    MUSIC_COVER_FLOW_ROW = 5,
-    MUSIC_SMART_LISTS_ROW = 6,
     BJORK_ROW = 3,
-    MUSIC_ALL_SONGS_ROW = 7,
     GROUP_SOUND = 0,
     GROUP_PLAYBACK = 1,
     GROUP_DISPLAY = 2,
@@ -48,23 +45,26 @@ enum {
     GROUP_ABOUT = 8,
     SETTINGS_GROUPS = 9,
     SOUND_EQUALIZER_ROW = 0,
-    SOUND_HEADPHONES_ROW = 1,
-    SOUND_OUTPUT_ROW = 3,
-    SOUND_CUSTOM_EQ_ROW = 4,
-    SOUND_PARAMETRIC_ROW = 5,
-    SOUND_REPLAY_GAIN_ROW = 6,
+    SOUND_HEADPHONES_ROW = 3,
+    SOUND_OUTPUT_ROW = 5,
+    SOUND_CUSTOM_EQ_ROW = 1,
+    SOUND_PARAMETRIC_ROW = 2,
+    SOUND_REPLAY_GAIN_ROW = 8,
     PLAYBACK_SLEEP_ROW = 2,
-    PLAYBACK_TRANSITIONS_ROW = 4,
+    PLAYBACK_TRANSITIONS_ROW = 3,
     DISPLAY_THEME_ROW = 2,
-    DISPLAY_HOME_ROW = 7,
+    DISPLAY_HOME_ROW = 9,
     POWER_STANDBY_ROW = 1,
-    POWER_BATTERY_TIME_ROW = 3,
+    POWER_BATTERY_TIME_ROW = 4,
     CONNECTIONS_BLUETOOTH_ROW = 0,
     LIBRARY_RESCAN_ROW = 0,
-    LIBRARY_CARD_ACTION_ROW = 2,
-    LIBRARY_FORMAT_ROW = 3,
+    LIBRARY_AUTO_SCAN_ROW = 1,
+    LIBRARY_CARD_ACTION_ROW = 6,
+    LIBRARY_FORMAT_ROW = 7,
+    DISPLAY_ORIENTATION_ROW = 4,
+    LIBRARY_GENRE_VIEW_ROW = 3,
     QUICK_BRIGHTNESS_ROW = 4,
-    ABOUT_ROWS = 14,
+    ABOUT_ROWS = 15,
     HOME_EDITOR_PODCASTS_ROW = 7,
     EQUALIZER_SAVE_ROW = 10,
     EQUALIZER_SLOT_OPTION = 9,
@@ -73,7 +73,7 @@ enum {
 };
 
 static const char *const KNOWN_WORDS[] = {
-    "kHz", "kbps", "mV", "MHz", "dB", "Hz", "ms", "FLAC", "MP3", "WAV", "AAC", "ALAC",
+    "kHz", "kbps", "mV", "MHz", "dB", "Hz", "ms", "FLAC", "MP3", "WAV", "AAC", "ALAC", "WavPack",
 };
 
 static const char *const ABOUT_WORDS[] = {
@@ -82,8 +82,17 @@ static const char *const ABOUT_WORDS[] = {
 };
 
 static const char *const KNOWN_TEXTS[] = {
-    FIRMWARE_NAME,    FIRMWARE_SHORT_NAME, FIRMWARE_USB_DAC_NAME, "English", "test",
-    "OnePlus Buds 3", "Kitchen",
+    FIRMWARE_NAME,
+    FIRMWARE_SHORT_NAME,
+    FIRMWARE_PLAYER_NAME,
+    FIRMWARE_USB_NAME,
+    FIRMWARE_USB_DAC_NAME,
+    FIRMWARE_WEBSITE,
+    "English",
+    "test",
+    "OnePlus Buds 3",
+    "Kitchen",
+    "Björk · The Best of Something",
 };
 
 static const char STAR[] = "\xE2\x98\x85 ";
@@ -139,7 +148,7 @@ static void start(TextSize size, Orientation orientation, bool with_library)
         bluetooth_store_save(&(BluetoothSaved){.enabled = true});
     }
     now_ms = START_MS;
-    portrait = orientation != ORIENTATION_LANDSCAPE;
+    portrait = !BOARD_DISPLAY_PORTRAIT && orientation != ORIENTATION_LANDSCAPE;
     fake_hal_set_milliseconds(now_ms);
     app_start();
     text_spy_reset();
@@ -156,6 +165,9 @@ static void frames(int count)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
@@ -425,11 +437,11 @@ static void begin(void)
     text_spy_reset();
 }
 
-static void open_music_row(int row)
+static void open_music_row(int item)
 {
     begin();
     tap(KEY_PLAY);
-    down(row);
+    down(music_row(item));
 }
 
 static void open_home_row(int row)
@@ -459,13 +471,13 @@ static void up(int times)
     }
 }
 
-static void walk_music(void)
+static void walk_music_pages(void)
 {
     static const StringId TITLES[] = {STR_ALBUMS,      STR_ARTISTS,       STR_FAVORITES,
                                       STR_PLAYLISTS,   STR_FOLDERS,       STR_COVER_FLOW,
                                       STR_SMART_LISTS, STR_ALL_SONGS,     STR_ALBUM_ARTISTS,
                                       STR_GENRES,      STR_PERSONAL_TAGS, STR_SEARCH};
-    open_music_row(0);
+    open_music_row(MUSIC_COVER_FLOW);
     show_titled("Music", STR_MUSIC);
     for (int entry = 0; entry < (int)(sizeof TITLES / sizeof TITLES[0]); entry++) {
         open_music_row(entry);
@@ -479,7 +491,7 @@ static void walk_smart_lists(void)
     static const StringId LISTS[] = {STR_RECENTLY_ADDED, STR_RECENTLY_PLAYED, STR_MOST_PLAYED,
                                      STR_NEVER_PLAYED, STR_FORGOTTEN_FAVORITES};
     for (int list = 0; list < 5; list++) {
-        open_music_row(MUSIC_SMART_LISTS_ROW);
+        open_music_row(MUSIC_SMART_LISTS);
         tap(KEY_PLAY);
         down(list);
         tap(KEY_PLAY);
@@ -489,7 +501,7 @@ static void walk_smart_lists(void)
 
 static void walk_cover_flow(void)
 {
-    open_music_row(MUSIC_COVER_FLOW_ROW);
+    open_music_row(MUSIC_COVER_FLOW);
     tap(KEY_PLAY);
     CHECK(strcmp(i18n_text(STR_COVER_FLOW), app_screen_title()) == 0);
     show("Cover Flow");
@@ -497,18 +509,25 @@ static void walk_cover_flow(void)
     CHECK(show("Cover Flow on the random album") >= 2);
     down(1);
     hold(KEY_PLAY, 700);
+    CHECK(show("Cover Flow album actions") >= 2);
+    down(1);
+    tap(KEY_PLAY);
     show_toast("Cover Flow after a favorite", STR_FAVORITE_ADDED);
     hold(KEY_PLAY, 700);
+    CHECK(show("Cover Flow favorite actions") >= 2);
+    down(1);
+    tap(KEY_PLAY);
     show_toast("Cover Flow after a favorite is removed", STR_FAVORITE_REMOVED);
 }
 
 static void walk_artist_albums(void)
 {
-    open_music_row(MUSIC_ARTISTS_ROW);
+    open_music_row(MUSIC_ARTISTS);
     tap(KEY_PLAY);
     down(BJORK_ROW);
     tap(KEY_PLAY);
-    show_toast("an artist's albums", STR_ARTIST_ALBUMS_HINT);
+    show_toast("an artist's albums",
+               BOARD_INPUT_HAS_WHEEL ? STR_ARTIST_ALBUMS_CENTER_HINT : STR_ARTIST_ALBUMS_HINT);
     down(1);
     show("an artist's second album");
 }
@@ -517,7 +536,7 @@ static void walk_song_actions(void)
 {
     static const StringId TOASTS[3] = {STR_PLAYING_NEXT, STR_ADDED_TO_UP_NEXT, STRING_COUNT};
     for (int action = 0; action < 3; action++) {
-        open_music_row(MUSIC_ALL_SONGS_ROW);
+        open_music_row(MUSIC_ALL_SONGS);
         tap(KEY_PLAY);
         tap(KEY_PLAY);
         back(1);
@@ -548,7 +567,7 @@ static void walk_home_with_a_track(void)
 
 static void walk_now_playing(void)
 {
-    open_music_row(MUSIC_ALL_SONGS_ROW);
+    open_music_row(MUSIC_ALL_SONGS);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), app_screen_title()) == 0);
@@ -559,16 +578,17 @@ static void walk_now_playing(void)
     frames(20);
     hold(KEY_PLAY, 700);
     CHECK(show("Now Playing while seeking") > 0);
-    tap(KEY_PLAY);
+    tap(BOARD_INPUT_HAS_WHEEL ? KEY_BACK : KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    down(QUICK_BRIGHTNESS_ROW);
+    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
+    down(brightness_row);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(QUICK_BRIGHTNESS_ROW);
+    up(brightness_row);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }
@@ -577,7 +597,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
     STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {9, 9, 12, 0, 4, 3, 0, 2, 0};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {13, 8, 14, 0, 5, 4, 0, 6, 0};
 
 static void walk_settings_rows(void)
 {
@@ -606,12 +626,18 @@ typedef struct SettingPlace {
     StringId title;
 } SettingPlace;
 
+static int display_row(int row)
+{
+    return row + (orientation_is_portrait(variant_orientation) && row > DISPLAY_ORIENTATION_ROW);
+}
+
 static void open_place(SettingPlace place)
 {
     if (GROUP_ROWS[place.group] == 0) {
         open_settings_row(place.group);
     } else {
-        open_setting(place.group, place.row);
+        open_setting(place.group,
+                     place.group == GROUP_DISPLAY ? display_row(place.row) : place.row);
     }
     tap(KEY_PLAY);
 }
@@ -620,32 +646,37 @@ static void walk_settings_choices(void)
 {
     static const SettingPlace PLACES[] = {
         {GROUP_SOUND, SOUND_EQUALIZER_ROW, STR_EQUALIZER},
-        {GROUP_SOUND, 2, STR_GAIN},
+        {GROUP_SOUND, 4, STR_GAIN},
         {GROUP_SOUND, SOUND_OUTPUT_ROW, STR_OUTPUT},
         {GROUP_SOUND, SOUND_CUSTOM_EQ_ROW, STR_CUSTOM_EQ},
         {GROUP_SOUND, SOUND_REPLAY_GAIN_ROW, STR_REPLAY_GAIN},
-        {GROUP_SOUND, 7, STR_DAC_FILTER},
-        {GROUP_SOUND, 8, STR_CROSSFEED},
+        {GROUP_SOUND, 6, STR_VOLUME_STEPS},
+        {GROUP_SOUND, 7, STR_SAFE_START_VOLUME},
+        {GROUP_SOUND, 9, STR_CROSSFEED},
+        {GROUP_SOUND, 10, STR_STEREO_WIDTH},
+        {GROUP_SOUND, 11, STR_DAC_FILTER},
         {GROUP_PLAYBACK, 0, STR_SHUFFLE},
         {GROUP_PLAYBACK, 1, STR_REPEAT},
         {GROUP_PLAYBACK, PLAYBACK_SLEEP_ROW, STR_SLEEP_TIMER},
-        {GROUP_PLAYBACK, 3, STR_SAFE_START_VOLUME},
-        {GROUP_PLAYBACK, 5, STR_PLAYBACK_SPEED},
+        {GROUP_PLAYBACK, 4, STR_PLAYBACK_SPEED},
         {GROUP_DISPLAY, 0, STR_BRIGHTNESS},
         {GROUP_DISPLAY, 1, STR_SCREEN_TIMEOUT},
         {GROUP_DISPLAY, DISPLAY_THEME_ROW, STR_THEME},
         {GROUP_DISPLAY, 3, STR_TEXT_SIZE},
-        {GROUP_DISPLAY, 4, STR_ORIENTATION},
+        {GROUP_DISPLAY, DISPLAY_ORIENTATION_ROW, STR_ORIENTATION},
         {GROUP_DISPLAY, 5, STR_NOW_PLAYING_STYLE},
-        {GROUP_DISPLAY, 6, STR_STATUS_BAR},
-        {GROUP_DISPLAY, 8, STR_START_SCREEN},
-        {GROUP_DISPLAY, 10, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 6, STR_SET_CLOCK},
+        {GROUP_DISPLAY, 8, STR_STATUS_BAR},
+        {GROUP_DISPLAY, 10, STR_MUSIC_MENU},
+        {GROUP_DISPLAY, 11, STR_START_SCREEN},
+        {GROUP_DISPLAY, 12, STR_SCREEN_TRANSITION},
         {GROUP_LANGUAGE, 0, STR_LANGUAGE},
         {GROUP_POWER, 0, STR_AUTO_OFF},
         {GROUP_POWER, POWER_BATTERY_TIME_ROW, STR_BATTERY_TIME},
         {GROUP_CONNECTIONS, CONNECTIONS_BLUETOOTH_ROW, STR_BLUETOOTH},
-        {GROUP_CONNECTIONS, 1, STR_USB_MODE},
-        {GROUP_CONNECTIONS, 2, STR_USB_ANSWER},
+        {GROUP_CONNECTIONS, 1, STR_PREFERRED_OUTPUT},
+        {GROUP_CONNECTIONS, 2, STR_USB_MODE},
+        {GROUP_CONNECTIONS, 3, STR_USB_ANSWER},
         {GROUP_BUTTONS, 0, STR_SETTINGS_BUTTONS},
     };
     for (size_t index = 0; index < sizeof PLACES / sizeof PLACES[0]; index++) {
@@ -677,7 +708,11 @@ static Settings saved_settings(void)
 
 static void walk_inline_settings(void)
 {
-    open_setting(GROUP_PLAYBACK, 6);
+    open_setting(GROUP_SOUND, 12);
+    toggle_on_menu(STR_SETTINGS_SOUND);
+    CHECK(saved_settings().reverse_stereo);
+
+    open_setting(GROUP_PLAYBACK, 5);
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(!saved_settings().rewind_on_resume);
     down(1);
@@ -687,16 +722,16 @@ static void walk_inline_settings(void)
     toggle_on_menu(STR_SETTINGS_PLAYBACK);
     CHECK(saved_settings().speech_boost);
 
-    open_setting(GROUP_DISPLAY, 9);
+    open_setting(GROUP_DISPLAY, display_row(7));
     toggle_on_menu(STR_SETTINGS_DISPLAY_TEXT);
     CHECK_EQUAL(!variant_clock_24h, saved_settings().clock_24h);
-    down(2);
-    toggle_on_menu(STR_SETTINGS_DISPLAY_TEXT);
-    CHECK(!saved_settings().startup_animation);
 
     open_setting(GROUP_POWER, 2);
     toggle_on_menu(STR_SETTINGS_POWER_BATTERY);
     CHECK(saved_settings().power_on_flags != settings_defaults().power_on_flags);
+    down(1);
+    toggle_on_menu(STR_SETTINGS_POWER_BATTERY);
+    CHECK(!saved_settings().startup_animation);
 }
 
 static void walk_conditional_settings(void)
@@ -707,14 +742,24 @@ static void walk_conditional_settings(void)
     tap(KEY_PLAY);
     down(1);
     toggle_on_menu(STR_SETTINGS_SOUND);
-    CHECK(!saved_settings().prevent_clipping);
+    CHECK(!saved_settings().replay_gain.prevent_clipping);
     down(1);
     tap(KEY_PLAY);
-    show_titled("DAC filter after enabling ReplayGain", STR_DAC_FILTER);
+    show_titled("the ReplayGain preamp", STR_REPLAY_GAIN_PREAMP);
+
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("the level for songs without tags", STR_REPLAY_GAIN_UNTAGGED);
+
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("Crossfeed after enabling ReplayGain", STR_CROSSFEED);
 
     open_setting(GROUP_DISPLAY, DISPLAY_THEME_ROW);
     tap(KEY_PLAY);
-    up(1);
+    down(1);
     tap(KEY_PLAY);
     down(1);
     tap(KEY_PLAY);
@@ -790,7 +835,9 @@ static void walk_parametric(void)
     tap(KEY_PLAY);
     show_titled("a parametric filter", STR_PEQ);
     for (int field = 0; field < 5; field++) {
-        show("a parametric field");
+        if (field > 0 || headers_only) {
+            show("a parametric field");
+        }
         tap(KEY_PLAY);
         down(1);
         show("a parametric adjustment");
@@ -880,7 +927,22 @@ static void walk_card_format(void)
     frames(SETTLE_FRAMES);
     CHECK(drew_text(STR_CARD_EJECT));
     show_titled("Library with a mounted card", STR_SETTINGS_LIBRARY);
-    down(LIBRARY_FORMAT_ROW - LIBRARY_CARD_ACTION_ROW);
+    up(LIBRARY_CARD_ACTION_ROW - LIBRARY_GENRE_VIEW_ROW);
+    tap(KEY_PLAY);
+    show_titled("Genre view", STR_GENRE_VIEW);
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("Folder view", STR_FOLDER_VIEW);
+    tap(KEY_BACK);
+    down(1);
+    tap(KEY_PLAY);
+    show_titled("Song lists", STR_SONG_LIST_VIEW);
+    tap(KEY_BACK);
+    up(LIBRARY_GENRE_VIEW_ROW + 2 - LIBRARY_AUTO_SCAN_ROW);
+    toggle_on_menu(STR_SETTINGS_LIBRARY);
+    CHECK(saved_settings().manual_scan);
+    down(LIBRARY_FORMAT_ROW - LIBRARY_AUTO_SCAN_ROW);
     tap(KEY_PLAY);
     show_titled("the card format warning", STR_CARD_FORMAT);
     tap(KEY_PLAY);
@@ -892,7 +954,7 @@ static void walk_card_format(void)
 
 static void open_home_editor(void)
 {
-    open_setting(GROUP_DISPLAY, DISPLAY_HOME_ROW);
+    open_setting(GROUP_DISPLAY, display_row(DISPLAY_HOME_ROW));
     tap(KEY_PLAY);
 }
 
@@ -1012,9 +1074,9 @@ static void walk_listening(void)
     static const StringId TOP_LISTS[] = {STR_TOP_ARTISTS, STR_TOP_ALBUMS, STR_TOP_SONGS};
     open_home_row(HOME_LISTENING_ROW);
     frames(SETTLE_FRAMES);
-    CHECK(drew_text(STR_LISTENING_PLAYS));
-    CHECK(drew_text(STR_LISTENING_SKIPS));
-    show_titled("Listening with totals", STR_LISTENING);
+    CHECK(drew_text(STR_LISTENING_EMPTY));
+    CHECK(!drew_text(STR_CLEAR_HISTORY));
+    show_titled("Listening without history", STR_LISTENING);
     walk_recap();
     for (size_t row = 0; row < sizeof TOP_LISTS / sizeof TOP_LISTS[0]; row++) {
         down(1);
@@ -1083,7 +1145,7 @@ static void walk_everything(void)
     CHECK(show("Home") >= 2);
     open_home_row(HOME_MIXTAPES_ROW);
     show_titled("Mixtapes opened from Home", STR_MIXTAPES);
-    walk_music();
+    walk_music_pages();
     walk_smart_lists();
     walk_cover_flow();
     walk_artist_albums();
@@ -1115,7 +1177,7 @@ static void walk_without_a_library(void)
     frames(SETTLE_FRAMES);
     text_spy_reset();
     tap(KEY_PLAY);
-    down(MUSIC_ALBUMS_ROW);
+    down(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     show_titled("No library", STR_NO_LIBRARY);
     back(2);
@@ -1232,6 +1294,9 @@ static void a_locked_long_title_still_scrolls(void)
     frames(LOCK_TOAST_MS / FRAME_MS);
     TitleState title = {.drawn = false};
     title_frames(&title, SCROLL_START_MS / FRAME_MS + 1);
+    if (!title.drawn) {
+        repaint_and_wait(&title);
+    }
     bool scrolls = !title.drawn || title.whole;
     if (!scrolls) {
         printf("  %s, %s: the title is cut and does not scroll\n", language, variant);
@@ -1265,7 +1330,7 @@ static void long_titles_scroll_in_every_built_in_language(void)
         }
         bluetooth_on = false;
         bool in_english = strcmp(language, "en") == 0;
-        CHECK(!in_english || scrolled_titles > 0);
+        CHECK(!in_english || scrolled_titles > 0 || BOARD_COMPACT_DISPLAY);
         scrolled_titles = 0;
         a_locked_long_title_still_scrolls();
         CHECK(!in_english || scrolled_titles == 1);

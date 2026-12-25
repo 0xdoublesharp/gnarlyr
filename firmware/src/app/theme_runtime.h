@@ -24,8 +24,17 @@ typedef struct ThemeArtDesc {
     bool palette_ready;
 } ThemeArtDesc;
 
+enum {
+    THEME_ART_ROW_BATCH = 64
+};
+
+// One batch of the described image's row offsets, so that a full redraw reads the row table once
+// per batch and not once per strip. row_count is 0 until the batch is read.
 typedef struct ThemeArtCache {
     ThemeArtDesc desc;
+    uint32_t rows[THEME_ART_ROW_BATCH + 1];
+    uint16_t row_first;
+    uint16_t row_count;
     Color palette[256];
 } ThemeArtCache;
 
@@ -42,6 +51,7 @@ typedef struct ThemeRuntime {
     bool blocked;
     bool previewing;
     bool active;
+    char name[THEME_PACK_NAME_BYTES];
 } ThemeRuntime;
 
 void theme_runtime_apply(ThemeRuntime *runtime, Theme *theme);
@@ -49,6 +59,7 @@ bool theme_runtime_draw(void *context, Canvas *canvas, ThemeArtRequest request);
 bool theme_art_module_draw(const Theme *theme, Canvas *canvas, int slot, Rect area);
 void theme_runtime_boot(ThemeRuntime *runtime);
 void theme_runtime_restore(ThemeRuntime *runtime);
+bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck check);
 bool theme_runtime_load(ThemeRuntime *runtime, const char *name);
 bool theme_runtime_save(ThemeRuntime *runtime, int builtin);
 void theme_runtime_close(ThemeRuntime *runtime);

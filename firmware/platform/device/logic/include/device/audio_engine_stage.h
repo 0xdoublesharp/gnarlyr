@@ -13,6 +13,7 @@ void audio_engine_stage_shape(AudioEngine *engine, uint32_t first, bool tail);
 uint32_t audio_engine_stage_stretch(AudioEngine *engine, const int32_t *stage, uint32_t frames);
 void audio_engine_render_resampled(AudioEngine *engine);
 void audio_engine_settle(AudioEngine *engine, uint32_t previous);
+void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample);
 
 static inline uint32_t audio_engine_frame_limit(uint32_t end_ms, uint32_t rate)
 {
@@ -29,6 +30,11 @@ static inline uint32_t audio_engine_free_space(const AudioEngine *engine)
     return audio_engine_ring_frames(engine) - (engine->produced - engine->consumed);
 }
 
+static inline uint32_t audio_engine_input_space(const AudioEngine *engine)
+{
+    return audio_engine_free_space(engine) - engine->piped;
+}
+
 static inline uint32_t audio_engine_ring_span(const AudioEngine *engine, uint32_t **words)
 {
     uint32_t start = engine->produced % audio_engine_ring_frames(engine);
@@ -37,6 +43,12 @@ static inline uint32_t audio_engine_ring_span(const AudioEngine *engine, uint32_
     *words = &engine->config.ring[AUDIO_ENGINE_WORDS_PER_FRAME * start];
     return contiguous < space ? contiguous : space;
 }
+
+enum {
+    AUDIO_ENGINE_REBASE_AT = 0x70000000u
+};
+
+void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed);
 
 static inline bool audio_engine_same_text(const char *left, const char *right)
 {
@@ -66,5 +78,5 @@ static inline int64_t audio_engine_pending_output(const AudioEngine *engine)
 {
     uint32_t staged = engine->stretching ? audio_tempo_stage_pending(0) : 0;
     return (int64_t)staged * audio_engine_output_factor(engine) +
-           audio_resample_pending(&engine->resample);
+           (audio_resample_pending(&engine->resample) + engine->piped);
 }

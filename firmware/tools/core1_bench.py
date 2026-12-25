@@ -21,7 +21,7 @@ ROOT = TOOLS.parent
 sys.path.insert(0, str(TOOLS))
 
 from dsd_fixture import dff, dsf, signal
-from echo_emulator import core1
+from player_emulator import core1
 
 FIXTURES = ROOT / "tests" / "fixtures"
 DEFAULT_DEVICE = ROOT / "build" / "device" / "platform" / "device"
@@ -85,11 +85,16 @@ def steady_rate(blocks, rate):
     return instructions * rate / frames, frames / rate
 
 
-def stream_decode(program, stream, channels, bits, first=0, end=None, tail=0, ring=65536):
+def stream_decode(program, stream, channels, bits, first=0, end=None, tail=0, ring=65536,
+                  command=core1.COMMAND_STREAM, rate=0, total=0, max_block=0):
     machine = core1.Core1(program, ring)
-    if not machine.boot():
+    if not machine.boot(command):
         raise RuntimeError("core 1 did not report ready")
-    machine.start_stream(channels, bits, first)
+    machine.start_stream(channels, bits, first, max_block=max_block)
+    if rate:
+        machine.set_control("rate", rate)
+        machine.set_control("total", total)
+        machine.set_control("max_block", 256)
     if end is not None:
         machine.set_control("end", end)
         machine.set_control("tail_trim", tail)
@@ -120,9 +125,11 @@ def bench_mp3(paths, path, _):
 
 def bench_m4a(paths, path, _):
     stdout, stream = run_tool(paths.tools / "m4a_stream_tool", fixture_relative(path), "0")
-    codec, channels, rate, _frame, _delay, _valid = (int(item) for item in stdout.split())
+    codec, channels, rate, frame, _delay, _valid = (int(item) for item in stdout.split())
     bits = 24 if codec == 1 else 16
-    blocks = stream_decode(paths.program("core1_m4a"), stream + bytes(65536), channels, bits)
+    max_block = core1.BLOCK if codec == 1 and frame > 1024 else 0
+    blocks = stream_decode(paths.program("core1_m4a"), stream + bytes(0x7000), channels, bits,
+                           ring=0x7000, max_block=max_block)
     return steady_rate(blocks, rate)
 
 

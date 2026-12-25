@@ -27,13 +27,14 @@ static int active_slot(const EqualizerUi *ui)
 
 static void message(EqualizerUi *ui, bool saved, int slot)
 {
-    StringBuilder builder = string_builder_make(ui->message, sizeof ui->message);
+    char text[64];
+    StringBuilder builder = string_builder_make(text, sizeof text);
     if (saved) {
         i18n_format_counts(&builder, STR_EQ_SAVED, (uint32_t)slot + 1, 0);
     } else {
         string_builder_append(&builder, i18n_text(STR_EQ_SLOT_NOT_SAVED));
     }
-    toast_show(ui->toast, ui->message, hal_clock_milliseconds());
+    toast_show(ui->toast, text, hal_clock_milliseconds());
 }
 
 static bool save(EqualizerUi *ui, Settings *next)
@@ -140,7 +141,7 @@ static int current(const void *context)
 static void choose(void *context, int option)
 {
     EqualizerUi *ui = context;
-    if (option == ui->presets->option_count - 1) {
+    if (option >= equalizer_presets_new_option(ui->presets)) {
         settings_store_apply_equalizer(&ui->store->settings);
         return;
     }
@@ -169,6 +170,17 @@ static Screen *open(void *context, int option)
 {
     EqualizerUi *ui = context;
     int slot = equalizer_presets_option_slot(ui->presets, option);
+    if (option == equalizer_presets_new_option(ui->presets)) {
+        ui->parametric.new_requested = true;
+        ui->parametric.slot = 0;
+        for (int index = 0; index < EQUALIZER_SLOT_COUNT; index++) {
+            if (!slot_used(ui, index)) {
+                ui->parametric.slot = index;
+                break;
+            }
+        }
+        return &ui->parametric.screen;
+    }
     bool shaping = option == ui->presets->option_count - 1 ||
                    (slot >= 0 && parametric_store_bank()->shaping[slot + 1].active);
     if (shaping) {
@@ -200,7 +212,6 @@ static void enter_browser(void *context, uint32_t now_ms)
     }
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
-    equalizer_presets_read_slots(ui->presets);
     equalizer_presets_scan(ui->presets);
     browser->choice.config.option_count = ui->presets->option_count;
     ui->enter_browser(context, now_ms);
@@ -233,7 +244,6 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
         .store = store, .player = player, .toast = toast, .theme = theme, .presets = &presets};
     ui->presets->parametric = &store->parametric;
     parametric_store_read(&store->parametric, &store->settings.parametric);
-    equalizer_presets_read_slots(ui->presets);
     equalizer_presets_scan(ui->presets);
     ChoiceConfig choice = {.title = i18n_text(STR_EQUALIZER),
                            .options = ui->presets->options,
@@ -255,6 +265,7 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
                                      .save_slot = save_graphic,
                                      .context = ui,
                                      .theme = theme};
+    graphic.compare = &ui->browser.compare;
     screen = equalizer_screen_init(&ui->graphic, graphic);
     ui->enter_graphic = screen->enter;
     screen->enter = enter_graphic;
@@ -265,6 +276,7 @@ void equalizer_ui_init(EqualizerUi *ui, SettingsStore *store, Player *player, To
                                          .preview = preview,
                                          .context = ui,
                                          .theme = theme};
+    parametric.compare = &ui->browser.compare;
     screen = parametric_screen_init(&ui->parametric, parametric);
     ui->enter_parametric = screen->enter;
     screen->enter = enter_parametric;
@@ -278,9 +290,9 @@ void equalizer_ui_reload(EqualizerUi *ui)
     parametric_store_read(&ui->store->parametric, NULL);
     ui->presets->parametric = &ui->store->parametric;
     equalizer_presets_scan(ui->presets);
+    ui->graphic.response = NULL;
+    ui->parametric.response = NULL;
     equalizer_browser_refit(&ui->browser);
-    equalizer_screen_refit(&ui->graphic);
-    parametric_screen_refit(&ui->parametric);
     quick_settings_screen_refit(&ui->quick_settings);
 }
 

@@ -1,8 +1,10 @@
 #include "equalizer_presets.h"
 
+#include "core/hash.h"
 #include "core/string_builder.h"
 #include "hal/storage.h"
 #include "settings/equalizer_fit.h"
+#include "settings/headphone_profile.h"
 #include "settings/parametric_import.h"
 
 enum {
@@ -16,8 +18,34 @@ static const StringId SLOT_LABELS[EQUALIZER_SLOT_COUNT] = {
     STR_EQ_SLOT_1, STR_EQ_SLOT_2, STR_EQ_SLOT_3, STR_EQ_SLOT_4,
     STR_EQ_SLOT_5, STR_EQ_SLOT_6, STR_EQ_SLOT_7, STR_EQ_SLOT_8};
 
+enum {
+    SOUND_NAME = HEADPHONE_PROFILE_NAME_BYTES,
+    SOUND_CHECK = 8 + EQUALIZER_SLOT_COUNT * SOUND_NAME
+};
+static uint8_t sound[SOUND_CHECK + 4];
+
+static void read_sound(void)
+{
+    if (!hal_internal_file_read("/" FIRMWARE_DATA_DIRECTORY "/sound.bin", sound, sizeof sound) ||
+        hash_load(sound) != 0x31315145u ||
+        hash_load(sound + SOUND_CHECK) != hash_update(HASH_START, sound, SOUND_CHECK)) {
+        for (int i = 0; i < SOUND_CHECK; i++) {
+            sound[i] = 0;
+        }
+    }
+}
+
+int equalizer_presets_headphone_slot(int profile)
+{
+    return profile >= 0 && profile < 4 ? sound[4 + profile] - 1 : -1;
+}
+
 const char *equalizer_presets_slot_label(int slot)
 {
+    const char *name = (const char *)sound + 8 + SOUND_NAME * slot;
+    if (headphone_name_valid(name)) {
+        return name;
+    }
     return i18n_text(SLOT_LABELS[slot]);
 }
 
@@ -33,12 +61,19 @@ void equalizer_presets_read_slots(EqualizerPresets *presets)
 bool equalizer_presets_save_slot(EqualizerPresets *presets, int slot, const int8_t *gains)
 {
     uint8_t bytes[EQUALIZER_SLOTS_FILE_SIZE];
-    equalizer_presets_read_slots(presets);
-    equalizer_slots_put(&presets->slots, slot, gains);
-    equalizer_slots_encode(&presets->slots, bytes);
+    EqualizerSlots next = {0};
+    if (hal_internal_file_read(EQUALIZER_SLOTS_PATH, bytes, sizeof bytes)) {
+        (void)equalizer_slots_decode(bytes, sizeof bytes, &next);
+    } else if (hal_internal_file_reserve(EQUALIZER_SLOTS_PATH, EQUALIZER_SLOTS_FILE_SIZE) !=
+               HAL_RESERVE_CREATED) {
+        return false;
+    }
+    equalizer_slots_put(&next, slot, gains);
+    equalizer_slots_encode(&next, bytes);
     if (!hal_internal_file_write(EQUALIZER_SLOTS_PATH, bytes, sizeof bytes)) {
         return false;
     }
+    presets->slots = next;
     if (presets->parametric != NULL && (parametric_store_bank()->used >> slot & 1) != 0) {
         ParametricBank bank = *parametric_store_bank();
         bank.used &= (uint8_t)~(1u << slot);
@@ -87,6 +122,7 @@ void equalizer_presets_scan(EqualizerPresets *presets)
     presets->option_count = 0;
     presets->slot_count = 0;
     presets->file_count = 0;
+    read_sound();
     equalizer_presets_read_slots(presets);
     for (int index = 0; index < EQUALIZER_PRESET_COUNT; index++) {
         presets->options[presets->option_count++] = i18n_text(EQUALIZER_PRESET_NAMES[index]);
@@ -98,6 +134,12 @@ void equalizer_presets_scan(EqualizerPresets *presets)
         }
     }
     scan_files(presets);
+    static char create[64];
+    StringBuilder label = string_builder_make(create, sizeof create);
+    string_builder_append_char(&label, '+');
+    string_builder_append_char(&label, ' ');
+    string_builder_append(&label, i18n_text(STR_PEQ_CUSTOM));
+    presets->options[presets->option_count++] = create;
     presets->options[presets->option_count++] = i18n_text(STR_SOUND_SHAPING);
 }
 
@@ -154,7 +196,7 @@ bool equalizer_presets_slot_used(const EqualizerPresets *presets, int slot)
 bool equalizer_presets_choose(EqualizerPresets *presets, int option, Settings *settings)
 {
     presets->trimmed = false;
-    if (option == presets->option_count - 1) {
+    if (option == equalizer_presets_new_option(presets) || option == presets->option_count - 1) {
         return true;
     }
     if (option < EQUALIZER_PRESET_COUNT) {

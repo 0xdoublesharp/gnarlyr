@@ -44,3 +44,5 @@ typedef struct EqualizerChange {
 bool equalizer_design(Equalizer *equalizer, const HalAudioEqualizer *curve, uint32_t rate);
 bool equalizer_retune(Equalizer *equalizer, EqualizerChange change, uint32_t rate);
 void equalizer_run(Equalizer *equalizer, uint32_t *words, uint32_t frames);
+void equalizer_run_copy(Equalizer *equalizer, const uint32_t *given, uint32_t *made,
+                        uint32_t frames);

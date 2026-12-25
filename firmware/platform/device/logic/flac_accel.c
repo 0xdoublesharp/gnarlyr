@@ -2,7 +2,8 @@
 
 #include <stddef.h>
 
-#define CRU_GATES_3 0x4018008Cu
+#include "hifi_accel_regs.h"
+
 #define CRU_GATES_4 0x40180090u
 #define CRU_RESETS_2 0x401800C8u
 #define CRU_RESETS_3 0x401800CCu
@@ -12,57 +13,17 @@
 #define RESET_55_RELEASE 0x00800000u
 #define RESET_35_ASSERT 0x00080008u
 #define RESET_35_RELEASE 0x00080000u
-#define ACCEL_CONFIG (FLAC_ACCEL_BASE + 0x00u)
-#define ACCEL_CONTROL (FLAC_ACCEL_BASE + 0x04u)
-#define ACCEL_STATUS (FLAC_ACCEL_BASE + 0x08u)
-#define ACCEL_JOB (FLAC_ACCEL_BASE + 0x0Cu)
-#define ACCEL_MODE (FLAC_ACCEL_BASE + 0x10u)
 #define ACCEL_LPC (FLAC_ACCEL_BASE + 0x2Cu)
-#define ACCEL_INPUT (FLAC_ACCEL_BASE + 0x40u)
-#define ACCEL_OUTPUT (FLAC_ACCEL_BASE + 0xA0u)
 #define CONFIG_VALUE 0x01080108u
 #define CONTROL_VALUE 0x00830083u
-#define CONTROL_RUN 0x00008000u
-#define STATUS_DONE 0x00008000u
 #define MODE_VALUE 3u
 #define JOB_FLAC 0xA0000000u
-#define JOB_START 3u
-#define CHANNEL_STRIDE 0x58u
-#define CHANNEL_SAR 0x00u
-#define CHANNEL_DAR 0x08u
-#define CHANNEL_LLP 0x10u
-#define CHANNEL_CTL_LOW 0x18u
-#define CHANNEL_CTL_HIGH 0x1Cu
-#define CHANNEL_CFG_LOW 0x40u
-#define CHANNEL_CFG_HIGH 0x44u
-#define DMAC_RAW_TFR (FLAC_ACCEL_DMAC + 0x2C0u)
-#define DMAC_CLEAR_TFR (FLAC_ACCEL_DMAC + 0x338u)
-#define DMAC_CLEAR_BLOCK (FLAC_ACCEL_DMAC + 0x340u)
-#define DMAC_CLEAR_SOURCE (FLAC_ACCEL_DMAC + 0x348u)
-#define DMAC_CLEAR_DESTINATION (FLAC_ACCEL_DMAC + 0x350u)
-#define DMAC_CLEAR_ERROR (FLAC_ACCEL_DMAC + 0x358u)
-#define DMAC_CONFIG (FLAC_ACCEL_DMAC + 0x398u)
-#define DMAC_ENABLE (FLAC_ACCEL_DMAC + 0x3A0u)
-#define INPUT_CTL_LOW 0x02109125u
-#define OUTPUT_CTL_LOW 0x00A09425u
-#define INPUT_CFG_LOW 0x00000800u
-#define INPUT_CFG_HIGH 0x00000807u
-#define OUTPUT_CFG_LOW 0x00000400u
-#define OUTPUT_CFG_HIGH 0x00000007u
-#define BOTH_CHANNELS 3u
-#define INPUT_ON 0x202u
-#define OUTPUT_ON 0x101u
-#define BOTH_OFF 0x300u
 #define CORE1_BUS_OFFSET 0x01000000u
 
 enum {
-    INPUT_CHANNEL = 1,
-    OUTPUT_CHANNEL = 0,
-    JOB_LENGTH_SHIFT = 15,
     ORDER_SHIFT = 16,
     SHIFT_SHIFT = 8,
     SETTLE_READS = 4000,
-    POLL_LIMIT = 400000,
     WIDE_LIMIT = 32,
     SMALLEST_HARDWARE_ORDER = 3,
     TIMING_VECTOR = 9,
@@ -99,7 +60,7 @@ static uint32_t read(const AccelBus *bus, uint32_t address)
 static void settle(const AccelBus *bus)
 {
     for (int index = 0; index < SETTLE_READS; index++) {
-        (void)read(bus, ACCEL_STATUS);
+        (void)read(bus, HIFI_ACCEL_STATUS);
     }
 }
 
@@ -110,58 +71,58 @@ static void reset_and_init(const AccelBus *bus)
     settle(bus);
     write(bus, CRU_RESETS_3, RESET_55_RELEASE);
     write(bus, CRU_RESETS_2, RESET_35_RELEASE);
-    write(bus, ACCEL_JOB, JOB_FLAC);
-    write(bus, ACCEL_MODE, MODE_VALUE);
-    write(bus, ACCEL_CONFIG, CONFIG_VALUE);
-    write(bus, ACCEL_CONTROL, CONTROL_VALUE);
+    write(bus, HIFI_ACCEL_JOB, JOB_FLAC);
+    write(bus, HIFI_ACCEL_MODE, MODE_VALUE);
+    write(bus, HIFI_ACCEL_CONFIG, CONFIG_VALUE);
+    write(bus, HIFI_ACCEL_CONTROL, CONTROL_VALUE);
 }
 
 void flac_accel_start(const AccelBus *bus)
 {
-    write(bus, CRU_GATES_3, ACCEL_GATE_ON);
+    write(bus, HIFI_CRU_GATES_3, ACCEL_GATE_ON);
     write(bus, CRU_GATES_4, DMAC_GATE_ON);
     reset_and_init(bus);
 }
 
 static uint32_t channel(int number, uint32_t offset)
 {
-    return FLAC_ACCEL_DMAC + CHANNEL_STRIDE * (uint32_t)number + offset;
+    return FLAC_ACCEL_DMAC + HIFI_DMAC_CHANNEL_STRIDE * (uint32_t)number + offset;
 }
 
 static void clear_channels(const AccelBus *bus)
 {
-    write(bus, DMAC_CLEAR_TFR, BOTH_CHANNELS);
-    write(bus, DMAC_CLEAR_BLOCK, BOTH_CHANNELS);
-    write(bus, DMAC_CLEAR_SOURCE, BOTH_CHANNELS);
-    write(bus, DMAC_CLEAR_DESTINATION, BOTH_CHANNELS);
-    write(bus, DMAC_CLEAR_ERROR, BOTH_CHANNELS);
+    write(bus, HIFI_DMAC_CLEAR_TFR, HIFI_DMAC_BOTH_CHANNELS);
+    write(bus, HIFI_DMAC_CLEAR_BLOCK, HIFI_DMAC_BOTH_CHANNELS);
+    write(bus, HIFI_DMAC_CLEAR_SOURCE, HIFI_DMAC_BOTH_CHANNELS);
+    write(bus, HIFI_DMAC_CLEAR_DESTINATION, HIFI_DMAC_BOTH_CHANNELS);
+    write(bus, HIFI_DMAC_CLEAR_ERROR, HIFI_DMAC_BOTH_CHANNELS);
 }
 
 static void start_dma(const AccelBus *bus, uint32_t address, uint32_t length)
 {
     clear_channels(bus);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_SAR), address);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_DAR), ACCEL_INPUT);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_LLP), 0);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_CTL_LOW), INPUT_CTL_LOW);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_CTL_HIGH), length);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_CFG_LOW), INPUT_CFG_LOW);
-    write(bus, channel(INPUT_CHANNEL, CHANNEL_CFG_HIGH), INPUT_CFG_HIGH);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_SAR), ACCEL_OUTPUT);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_DAR), address);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_LLP), 0);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_CTL_LOW), OUTPUT_CTL_LOW);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_CTL_HIGH), length);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_CFG_LOW), OUTPUT_CFG_LOW);
-    write(bus, channel(OUTPUT_CHANNEL, CHANNEL_CFG_HIGH), OUTPUT_CFG_HIGH);
-    write(bus, DMAC_CONFIG, 1);
-    write(bus, DMAC_ENABLE, INPUT_ON);
-    write(bus, DMAC_ENABLE, OUTPUT_ON);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_SAR), address);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_DAR), HIFI_ACCEL_INPUT);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_LLP), 0);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_CTL_LOW), HIFI_DMAC_INPUT_CTL_LOW);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_CTL_HIGH), length);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_CFG_LOW), HIFI_DMAC_INPUT_CFG_LOW);
+    write(bus, channel(HIFI_DMAC_INPUT_CHANNEL, HIFI_DMAC_CFG_HIGH), HIFI_DMAC_INPUT_CFG_HIGH);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_SAR), HIFI_ACCEL_OUTPUT);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_DAR), address);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_LLP), 0);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_CTL_LOW), HIFI_DMAC_OUTPUT_CTL_LOW);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_CTL_HIGH), length);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_CFG_LOW), HIFI_DMAC_OUTPUT_CFG_LOW);
+    write(bus, channel(HIFI_DMAC_OUTPUT_CHANNEL, HIFI_DMAC_CFG_HIGH), HIFI_DMAC_OUTPUT_CFG_HIGH);
+    write(bus, HIFI_DMAC_CONFIG, 1);
+    write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_INPUT_ON);
+    write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_OUTPUT_ON);
 }
 
 static bool wait_for(const AccelBus *bus, uint32_t address, uint32_t bit)
 {
-    for (int poll = 0; poll < POLL_LIMIT; poll++) {
+    for (int poll = 0; poll < HIFI_POLL_LIMIT; poll++) {
         if ((read(bus, address) & bit) != 0) {
             return true;
         }
@@ -172,21 +133,22 @@ static bool wait_for(const AccelBus *bus, uint32_t address, uint32_t bit)
 static bool run_job(const AccelBus *bus, uint32_t address, uint32_t length,
                     const int32_t *coefficients, int order, int shift)
 {
-    uint32_t job = JOB_FLAC + (length << JOB_LENGTH_SHIFT);
-    write(bus, ACCEL_JOB, job);
-    write(bus, ACCEL_CONTROL, read(bus, ACCEL_CONTROL) | CONTROL_RUN);
+    uint32_t job = JOB_FLAC + (length << HIFI_JOB_LENGTH_SHIFT);
+    write(bus, HIFI_ACCEL_JOB, job);
+    write(bus, HIFI_ACCEL_CONTROL, read(bus, HIFI_ACCEL_CONTROL) | HIFI_CONTROL_RUN);
     write(bus, ACCEL_LPC, (uint32_t)order << ORDER_SHIFT | (uint32_t)shift << SHIFT_SHIFT);
     for (int word = 0; word < order; word++) {
         write(bus, FLAC_ACCEL_COEFFICIENTS + 4u * (uint32_t)word,
               (uint32_t)coefficients[order - 1 - word]);
     }
-    write(bus, ACCEL_JOB, job + JOB_START);
+    write(bus, HIFI_ACCEL_JOB, job + HIFI_JOB_START);
     start_dma(bus, address, length);
-    bool done = wait_for(bus, DMAC_RAW_TFR, 1u) && wait_for(bus, ACCEL_STATUS, STATUS_DONE);
-    write(bus, ACCEL_CONTROL, read(bus, ACCEL_CONTROL) & ~CONTROL_RUN);
-    write(bus, DMAC_CLEAR_TFR, BOTH_CHANNELS);
+    bool done =
+        wait_for(bus, HIFI_DMAC_RAW_TFR, 1u) && wait_for(bus, HIFI_ACCEL_STATUS, HIFI_STATUS_DONE);
+    write(bus, HIFI_ACCEL_CONTROL, read(bus, HIFI_ACCEL_CONTROL) & ~HIFI_CONTROL_RUN);
+    write(bus, HIFI_DMAC_CLEAR_TFR, HIFI_DMAC_BOTH_CHANNELS);
     if (!done) {
-        write(bus, DMAC_ENABLE, BOTH_OFF);
+        write(bus, HIFI_DMAC_ENABLE, HIFI_DMAC_BOTH_OFF);
         reset_and_init(bus);
     }
     return done;
@@ -326,15 +288,15 @@ AccelTest flac_accel_self_test(const AccelBus *bus, int32_t *scratch, uint32_t s
     return test;
 }
 
-static bool restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob job)
+static FlacLpcStatus restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob job)
 {
     AccelHook *hook = context;
     if (job.order < SMALLEST_HARDWARE_ORDER) {
-        return false;
+        return FLAC_LPC_DECLINED;
     }
     bool wide = flac_lpc_is_wide((int)job.width, (int)job.precision, (int)job.order);
     if (wide ? !hook->wide : !hook->narrow) {
-        return false;
+        return FLAC_LPC_DECLINED;
     }
     uint32_t address = hook->window == NULL
                            ? (uint32_t)(uintptr_t)samples
@@ -344,10 +306,10 @@ static bool restore_with_accelerator(void *context, int32_t *samples, FlacLpcJob
         hook->narrow = false;
         hook->wide = false;
         hook->timeouts++;
-        return false;
+        return FLAC_LPC_FAILED;
     }
     hook->restored++;
-    return true;
+    return FLAC_LPC_RESTORED;
 }
 
 FlacLpcHook flac_accel_hook(AccelHook *hook)

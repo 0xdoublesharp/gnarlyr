@@ -10,9 +10,13 @@ enum {
 };
 
 extern const char LIBRARY_SCRATCH_PATH[];
-extern const char RESCAN_TIMES_PATH[];
+static const char RESCAN_TIMES_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/rescan_times.bin";
 
-RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops);
+const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
+                                  uint32_t capacity);
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch);
+RescanOutcome library_rescan_run(RescanProgress progress, uint32_t stops, char *text,
+                                 uint32_t capacity);
 RescanOutcome library_rescan_covers(uint32_t first_album,
-                                    void (*progress)(uint32_t done, uint32_t total));
-const char *library_rescan_message(RescanOutcome outcome, char *text, uint32_t capacity);
+                                    void (*progress)(uint32_t done, uint32_t total), char *text,
+                                    uint32_t capacity);

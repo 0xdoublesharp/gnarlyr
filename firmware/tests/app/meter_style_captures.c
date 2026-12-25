@@ -7,6 +7,7 @@
 #include "hal/display.h"
 #include "screens/meter_now_playing.h"
 #include "screens/playing_work.h"
+#include "screens/scope_now_playing.h"
 #include "sim_glyphs.h"
 
 enum {
@@ -17,7 +18,7 @@ enum {
 };
 
 typedef struct Capture {
-    int style;
+    NowPlayingStyle style;
     int orientation;
     int size;
     int appearance;
@@ -28,10 +29,16 @@ typedef struct Capture {
 
 static const char *const LEVELS[] = {"quiet", "loud", "peak"};
 static const double GAINS[] = {0.05, 0.42, 1.25};
-static const char *const STYLES[] = {"", "", "vu", "spectrum"};
+static const char *const STYLES[] = {[NOW_PLAYING_VU] = "vu",
+                                     [NOW_PLAYING_SPECTRUM] = "spectrum",
+                                     [NOW_PLAYING_SCOPE] = "scope",
+                                     [NOW_PLAYING_STEREO_WAVE] = "stereo-wave"};
+static const NowPlayingStyle STYLE_ORDER[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
+                                              NOW_PLAYING_SCOPE, NOW_PLAYING_STEREO_WAVE};
 static const char *const SIZES[] = {"small", "medium", "large"};
 static const char *const ORIENTATIONS[] = {"landscape", "portrait"};
-static const char *const THEMES[] = {"graphite", "neon-noir", "sunset", "sea-glass", "classic"};
+static const char *const THEMES[] = {"graphite", "neon-noir",  "sunset", "sea-glass",
+                                     "classic",  "instrument", "sleeve"};
 
 static Theme theme;
 static Settings settings;
@@ -71,6 +78,47 @@ static void synthesize(int tick, int level)
         (AudioVisualBuffer){samples, CAPTURE_FRAMES, 0, CAPTURE_FRAMES, 44100});
 }
 
+static void (*drawer_of(NowPlayingStyle style))(const NowPlayingScreen *, Canvas *)
+{
+    return settings_now_playing_uses_scope(style) ? scope_now_playing_draw : meter_now_playing_draw;
+}
+
+static uint32_t frame_ms_of(NowPlayingStyle style)
+{
+    return settings_now_playing_uses_scope(style) ? SCOPE_FRAME_MS : AUDIO_VISUAL_FRAME_MS;
+}
+
+static double tones(double t, int tick, int channel)
+{
+    (void)channel;
+    double swell = 0.8 + 0.2 * sin(tick * 0.3);
+    return swell * (0.62 * sin(2 * M_PI * 440 * t) + 0.12 * sin(2 * M_PI * 1320 * t));
+}
+
+static double wide_mix(double t, int tick, int channel, unsigned *state)
+{
+    static const double NOTES[] = {220, 247, 262, 294, 262, 247};
+    double beat = tick % 6 < 2 ? 1.0 : 0.5;
+    double bass = beat * 0.42 * sin(2 * M_PI * 55 * t) + 0.12 * sin(2 * M_PI * 110 * t);
+    double voice = 0.26 * sin(2 * M_PI * NOTES[tick / 3 % 6] * t + 0.4 * sin(2 * M_PI * 5 * t));
+    double pad = 0.1 * sin(2 * M_PI * 330 * t + channel * 1.3) + 0.06 * sin(2 * M_PI * 660 * t);
+    return bass + voice + pad + 0.04 * noise(state);
+}
+
+static void synthesize_wide(int tick, int level, bool motion)
+{
+    unsigned state = 99u + (unsigned)tick * 31u;
+    for (int frame = 0; frame < CAPTURE_FRAMES; frame++) {
+        double t = (tick * 2205 + frame) / 44100.0;
+        for (int channel = 0; channel < 2; channel++) {
+            double value = motion ? tones(t, tick, channel) : wide_mix(t, tick, channel, &state);
+            samples[frame * 2 + channel] = sample_word(value * GAINS[level]);
+        }
+    }
+    fake_hal_set_visual_buffer(
+        (AudioVisualBuffer){samples, CAPTURE_FRAMES, 0, CAPTURE_FRAMES, 44100});
+}
+
 static Canvas start(const Capture *capture)
 {
     fake_hal_reset();
@@ -81,11 +129,11 @@ static Canvas start(const Capture *capture)
     default_theme_set_text_size(&theme, (TextSize)capture->size);
     default_theme_set_orientation(&theme, (Orientation)capture->orientation);
     settings = settings_defaults();
-    settings_set_now_playing_style(&settings, (NowPlayingStyle)capture->style);
+    settings_set_now_playing_style(&settings, capture->style);
     now_playing_screen_init(&screen,
                             (NowPlayingConfig){.theme = &theme,
                                                .settings = &settings,
-                                               .cassette_draw = meter_now_playing_draw,
+                                               .cassette_draw = drawer_of(capture->style),
                                                .cassette_animate = meter_now_playing_animate});
     playing_module_work.owner = PLAYING_WORK_NONE;
     screen.status = (PlayerStatus){.has_track = true,
@@ -154,9 +202,13 @@ static void save_panel(const char *name, int width, int height)
 static int tick_once(Canvas *canvas, const Capture *capture, int tick)
 {
     FrameDiff diff = {0};
-    synthesize(tick, capture->level);
-    screen.now_ms += AUDIO_VISUAL_FRAME_MS;
-    screen.status.position_ms += AUDIO_VISUAL_FRAME_MS;
+    if (settings_now_playing_uses_scope(capture->style)) {
+        synthesize_wide(tick, capture->level, capture->motion && capture->level == 1);
+    } else {
+        synthesize(tick, capture->level);
+    }
+    screen.now_ms += frame_ms_of(capture->style);
+    screen.status.position_ms += frame_ms_of(capture->style);
     meter_now_playing_animate(&screen, &diff, true);
     if (!capture->motion) {
         return 0;
@@ -189,7 +241,7 @@ static void run(const Capture *capture)
     }
 }
 
-static void sizes_and_levels(int style)
+static void sizes_and_levels(NowPlayingStyle style)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
@@ -204,7 +256,7 @@ static void sizes_and_levels(int style)
     }
 }
 
-static void themes_and_motion(int style)
+static void themes_and_motion(NowPlayingStyle style)
 {
     for (int orientation = 0; orientation < 2; orientation++) {
         for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
@@ -213,10 +265,23 @@ static void themes_and_motion(int style)
                      ORIENTATIONS[orientation], THEMES[appearance]);
             run(&capture);
         }
-        Capture motion = {style, orientation, TEXT_SIZE_MEDIUM, APPEARANCE_NEON_NOIR, 1, true, ""};
+        bool scope = settings_now_playing_uses_scope(style);
+        Capture motion = {style,
+                          orientation,
+                          TEXT_SIZE_MEDIUM,
+                          scope ? APPEARANCE_GRAPHITE : APPEARANCE_NEON_NOIR,
+                          1,
+                          true,
+                          ""};
         snprintf(motion.name, sizeof motion.name, "motion-%s-%s", STYLES[style],
                  ORIENTATIONS[orientation]);
         run(&motion);
+        if (scope) {
+            motion.level = 2;
+            snprintf(motion.name, sizeof motion.name, "motion-music-%s-%s", STYLES[style],
+                     ORIENTATIONS[orientation]);
+            run(&motion);
+        }
     }
 }
 
@@ -227,9 +292,9 @@ int main(int argc, char **argv)
         return 2;
     }
     directory = argv[1];
-    for (int style = NOW_PLAYING_VU; style <= NOW_PLAYING_SPECTRUM; style++) {
-        sizes_and_levels(style);
-        themes_and_motion(style);
+    for (size_t index = 0; index < sizeof STYLE_ORDER / sizeof STYLE_ORDER[0]; index++) {
+        sizes_and_levels(STYLE_ORDER[index]);
+        themes_and_motion(STYLE_ORDER[index]);
     }
     if (sim_glyphs_face_count() == 0) {
         fprintf(stderr, "no glyph faces: captures use the built-in fonts only\n");

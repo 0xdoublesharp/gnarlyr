@@ -10,7 +10,7 @@ enum {
     KEY_SCRIPT_TAP_MS = 32,
     KEY_SCRIPT_LONG_MS = 1120,
     KEY_SCRIPT_HELD_MS = 4800,
-    KEY_SCRIPT_GAP_MS = 128
+    KEY_SCRIPT_GAP_MS = BOARD_INPUT_HAS_WHEEL ? 320 : 128
 };
 
 typedef enum KeyScriptHold {

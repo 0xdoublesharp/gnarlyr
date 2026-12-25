@@ -1,5 +1,6 @@
 #include "ui/header.h"
 
+#include "core/i18n.h"
 #include "ui/label.h"
 
 enum {
@@ -28,7 +29,7 @@ Rect header_title_area(const Theme *theme, const Font *font, const char *title)
     Rect bounds = header_title_bounds(theme);
     Rect area = label_centered_area(font, bounds, title);
     if (has_room(theme)) {
-        area.x = bounds.x;
+        area.x = i18n_is_rtl() ? bounds.x + bounds.width - area.width : bounds.x;
     }
     return area;
 }
@@ -39,7 +40,11 @@ static void draw_title(Canvas *canvas, const Theme *theme, TextStyle style, cons
     int shift = theme->header_room.shift;
     if (shift > 0) {
         Rect bounds = header_title_bounds(theme);
-        area.width = bounds.x + bounds.width - area.x;
+        if (i18n_is_rtl()) {
+            area = bounds;
+        } else {
+            area.width = bounds.x + bounds.width - area.x;
+        }
         label_draw_scrolling(canvas, style, (Label){area, title},
                              (Marquee){.offset = shift, .gap = theme->marquee.gap_px});
         return;
@@ -50,13 +55,16 @@ static void draw_title(Canvas *canvas, const Theme *theme, TextStyle style, cons
 void header_draw(Canvas *canvas, const Theme *theme, const char *title)
 {
     Rect area = theme_header_area(theme);
+    if (canvas->clip.y >= area.height) {
+        return;
+    }
     Rect divider = {area.x, area.y + area.height - DIVIDER_HEIGHT, area.width, DIVIDER_HEIGHT};
     TextStyle style = {.font = theme->fonts.header, .color = theme->colors.header_text};
     Rect body = {area.x, area.y, area.width, area.height - DIVIDER_HEIGHT};
     canvas_fill_rect(canvas, body, theme->colors.header_background);
     canvas_fill_rect(canvas, divider,
                      theme->header_rule ? theme->colors.accent : theme->colors.divider);
-    if (body.height > 0 && title != NULL) {
+    if (body.height > 0 && title != NULL && canvas->clip.y < body.height) {
         draw_title(canvas, theme, style, title);
     }
 }

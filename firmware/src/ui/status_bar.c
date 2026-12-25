@@ -6,9 +6,9 @@
 #include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
+#include "ui/wheel_header.h"
 
 enum {
-    FRAME = 1,
     COMPACT_BATTERY_TEXT_WIDTH = 47,
     BORDER_DIVISOR = 8,
     FILL_GAP = 1,
@@ -58,15 +58,9 @@ static int border_of(Rect body)
     return body.height / BORDER_DIVISOR > 0 ? body.height / BORDER_DIVISOR : 1;
 }
 
-static Rect inset(Rect area, int amount)
-{
-    return (Rect){area.x + amount, area.y + amount, area.width - 2 * amount,
-                  area.height - 2 * amount};
-}
-
 Rect status_bar_battery_body(const Theme *theme)
 {
-    int height = theme->status_bar_compact ? 20 : theme->metrics.status_icon_size + 2 * FRAME;
+    int height = status_bar_battery_height(theme);
     int width = theme->status_bar_compact ? 68 : height * BODY_EIGHTHS / EIGHTHS;
     int right = theme->metrics.screen_width - theme->metrics.padding - nub_width(height);
     return (Rect){right - width, band_top(theme, height), width, height};
@@ -118,7 +112,7 @@ StatusBatteryLook status_bar_battery_look(const Theme *theme, StatusBarState sta
 static void draw_outline(Canvas *canvas, Rect body, Color color)
 {
     for (int ring = 0; ring < border_of(body); ring++) {
-        canvas_outline_rect(canvas, inset(body, ring), color);
+        canvas_outline_rect(canvas, rect_inset(body, ring), color);
     }
 }
 
@@ -137,7 +131,7 @@ static void draw_icon(Canvas *canvas, const Theme *theme, StatusIcon item)
 
 static void draw_bolt(Canvas *canvas, const Theme *theme, Rect body, StatusBatteryLook look)
 {
-    Rect bolt = inset(body, border_of(body));
+    Rect bolt = rect_inset(body, border_of(body));
     Canvas inside = canvas_clipped(canvas, bolt);
     for (int dy = -HALO; look.bolt_halo && dy <= HALO; dy++) {
         for (int dx = -HALO; dx <= HALO; dx++) {
@@ -177,7 +171,7 @@ static void draw_battery(Canvas *canvas, const Theme *theme, const StatusBarStat
         }
         return;
     }
-    Rect fill = inset(body, border_of(body) + FILL_GAP);
+    Rect fill = rect_inset(body, border_of(body) + FILL_GAP);
     if (theme->status_bar_compact) {
         fill.y = body.y + body.height - 3;
         fill.height = 2;
@@ -239,6 +233,11 @@ static int slot_width(const Theme *theme, const StatusBarState *state, int slot)
                    : icon +
                          (state->repeat == 1 ? BADGE_GAP + icon_width(ICON_SONG_SMALL, icon) : 0);
     case LOGO_SLOT:
+#if BOARD_INPUT_HAS_WHEEL
+        if (state->back != NULL) {
+            return state->back_width;
+        }
+#endif
         return state->logo ? icon : 0;
     case PLAYBACK_SLOT:
         return state->playback == STATUS_PLAYBACK_PLAYING ? icon : 0;
@@ -297,9 +296,8 @@ typedef struct StatusFit {
     const Theme *theme;
     int start;
     int end;
-    int icons;
-    int leading;
-    int trailing;
+    int remaining;
+    bool level;
 } StatusFit;
 
 typedef struct TitleRoom {
@@ -319,8 +317,16 @@ static TitleRoom title_room(const Theme *theme, const StatusBarState *state)
     int pad = theme->metrics.padding;
     int icon = theme->metrics.status_icon_size;
     int narrow = narrow_icon_width(icon);
+#if BOARD_INPUT_HAS_WHEEL
+    int left = pad + (state->logo ? slot_width(theme, state, LOGO_SLOT) + pad : 0);
+    int right = right_end(theme, state) - pad;
+    if (state->level > 0) {
+        right -= slot_width(theme, state, VOLUME_SLOT) + pad;
+    }
+#else
     int left = pad + (state->logo ? icon + pad : 0);
     int right = right_end(theme, state) - pad;
+#endif
     if (state->locked) {
         right -= narrow + pad;
     }
@@ -337,96 +343,52 @@ Rect status_bar_title_area(const Theme *theme, const StatusBarState *state)
     return (Rect){room.left, 0, room.right - room.left, theme->metrics.header_height};
 }
 
-static bool fit_room(const StatusFit *fit)
-{
-    int pad = fit->theme->metrics.padding;
-    int used = fit->icons + fit->leading;
-    return fit->start + used + (used > 0 ? pad : 0) <= fit->end - fit->trailing;
-}
-
-static bool trailing_slot(int slot)
-{
-    return slot == CLOCK_SLOT || slot == PERCENT_SLOT || slot == POSITION_SLOT ||
-           slot == PLAYBACK_SLOT || slot == BLUETOOTH_SLOT;
-}
-
-static bool fit_add(StatusFit *fit, int slot, int width, bool forced)
-{
-    StatusFit next = *fit;
-    int pad = fit->theme->metrics.padding;
-    if (trailing_slot(slot)) {
-        next.trailing += width + (slot < LOGO_SLOT ? pad : pad >> 1);
-    } else if (slot > LOGO_SLOT) {
-        next.icons += width + pad;
-    } else {
-        next.leading += width + (pad >> 1);
-    }
-    if (!forced && !fit_room(&next)) {
-        return false;
-    }
-    *fit = next;
-    return true;
-}
-
-static void place_slot(const Theme *theme, StatusBarLayout *layout, int slot, int x)
-{
-    Rect body = status_bar_battery_body(theme);
-    int icon = theme->metrics.status_icon_size;
-    Rect *area = &layout->areas[slot];
-    *area = slot >= LOGO_SLOT ? (Rect){x, icon_top(theme), area->width, icon}
-                              : (Rect){x, body.y, area->width, body.height};
-}
-
-static int place_left(const StatusFit *fit, StatusBarLayout *layout)
-{
-    static const uint8_t LEADING[] = {REPEAT_SLOT, VOLUME_SLOT};
-    const Theme *theme = fit->theme;
-    int pad = theme->metrics.padding;
-    int left = fit->start;
-    for (int slot = LOCK_SLOT; slot < STATUS_BAR_SLOTS; slot++) {
-        if ((layout->items & (1u << slot)) != 0) {
-            place_slot(theme, layout, slot, left);
-            left += layout->areas[slot].width + pad;
-        }
-    }
-    left -= left > fit->start ? pad >> 1 : 0;
-    for (int index = 0; index < 2; index++) {
-        int slot = LEADING[index];
-        if ((layout->items & (1u << slot)) != 0) {
-            place_slot(theme, layout, slot, left);
-            left += (pad >> 1) + layout->areas[slot].width;
-        }
-    }
-    return left;
-}
-
-static void place(const StatusFit *fit, StatusBarLayout *layout)
-{
-    static const uint8_t TRAILING[] = {PERCENT_SLOT, BLUETOOTH_SLOT, PLAYBACK_SLOT, CLOCK_SLOT,
-                                       POSITION_SLOT};
-    const Theme *theme = fit->theme;
-    int pad = theme->metrics.padding;
-    if ((layout->items & (1u << LOGO_SLOT)) != 0) {
-        place_slot(theme, layout, LOGO_SLOT, pad);
-    }
-    place_left(fit, layout);
-    int right = fit->end;
-    int gap = pad >> 1;
-    for (int index = 0; index < (int)sizeof TRAILING; index++) {
-        int slot = TRAILING[index];
-        if ((layout->items & (1u << slot)) != 0) {
-            right -= gap + layout->areas[slot].width;
-            place_slot(theme, layout, slot, right);
-            gap = slot < LOGO_SLOT ? pad : pad >> 1;
-        }
-    }
-}
-
 static void fit_slot(StatusFit *fit, StatusBarLayout *layout, int slot, bool forced)
 {
     int width = layout->areas[slot].width;
-    if (width > 0 && (layout->items & (1u << slot)) == 0 && fit_add(fit, slot, width, forced)) {
-        layout->items |= (uint16_t)(1u << slot);
+    if (width == 0) {
+        return;
+    }
+    int pad = fit->theme->metrics.padding;
+    unsigned left = STATUS_BAR_LOCK | STATUS_BAR_SHUFFLE | STATUS_BAR_REPEAT | STATUS_BAR_VOLUME;
+    unsigned wide = STATUS_BAR_LOCK | STATUS_BAR_SHUFFLE | STATUS_BAR_POSITION | STATUS_BAR_CLOCK |
+                    STATUS_BAR_PERCENT;
+    uint16_t bit = (uint16_t)(1u << slot);
+    int cost = width + (bit & wide ? pad : pad >> 1);
+    if ((bit & left) && !(layout->items & left)) {
+        cost += pad;
+    }
+    if (forced || cost <= fit->remaining) {
+        layout->items |= bit;
+        fit->remaining -= cost;
+    }
+}
+
+static const uint8_t PLACEMENT_ORDER[] = {LOGO_SLOT,   LOCK_SLOT,    SHUFFLE_SLOT,   REPEAT_SLOT,
+                                          VOLUME_SLOT, PERCENT_SLOT, BLUETOOTH_SLOT, PLAYBACK_SLOT,
+                                          CLOCK_SLOT,  POSITION_SLOT};
+
+static void place(const StatusFit *fit, StatusBarLayout *layout)
+{
+    int pad = fit->theme->metrics.padding;
+    int left = fit->start, right = fit->end, gap = pad >> 1;
+    for (int index = 0; index < STATUS_BAR_SLOTS; index++) {
+        int slot = PLACEMENT_ORDER[index];
+        if ((layout->items & (1u << slot)) == 0) {
+            continue;
+        }
+        Rect *area = &layout->areas[slot];
+        if (index >= 5 || (BOARD_INPUT_HAS_WHEEL && fit->level && slot == VOLUME_SLOT)) {
+            right -= gap + area->width;
+            area->x = right;
+            gap = slot < LOGO_SLOT ? pad : pad >> 1;
+        } else if (slot == LOGO_SLOT) {
+            area->x = pad;
+        } else {
+            area->x = left;
+            left += area->width +
+                    (slot == LOCK_SLOT && (layout->items & STATUS_BAR_SHUFFLE) ? pad : pad >> 1);
+        }
     }
 }
 
@@ -441,13 +403,17 @@ CORE_SEAM void status_bar_layout(const Theme *theme, const StatusBarState *state
 {
     StatusFit fit = {
         .theme = theme, .start = cluster_start(theme, state), .end = right_end(theme, state)};
-    layout->items = 0;
+#if BOARD_INPUT_HAS_WHEEL
+    fit.level = state->level > 0;
+#endif
+    layout->items = state->logo ? STATUS_BAR_LOGO : 0;
     for (int slot = 0; slot < STATUS_BAR_SLOTS; slot++) {
-        layout->areas[slot] = (Rect){0, 0, slot_width(theme, state, slot), 0};
+        int height =
+            slot >= LOGO_SLOT ? theme->metrics.status_icon_size : status_bar_battery_height(theme);
+        layout->areas[slot] =
+            (Rect){0, band_top(theme, height), slot_width(theme, state, slot), height};
     }
-    if (layout->areas[LOGO_SLOT].width > 0) {
-        layout->items |= STATUS_BAR_LOGO;
-    }
+    fit.remaining = fit.end - fit.start;
     fit_slot(&fit, layout, LOCK_SLOT, true);
     fit_slot(&fit, layout, BLUETOOTH_SLOT, true);
     const uint8_t *order = theme_is_portrait(theme) ? PORTRAIT_ORDER : LANDSCAPE_ORDER;
@@ -493,6 +459,11 @@ static void draw_status_icon(Canvas *canvas, const Theme *theme, const StatusBar
                              int slot, Rect area)
 {
     Color color = theme->colors.header_text;
+#if BOARD_INPUT_HAS_WHEEL
+    if (slot == LOGO_SLOT && (state->back != NULL || state->dial_direction != 0)) {
+        return;
+    }
+#endif
     if (slot == SHUFFLE_SLOT) {
         draw_shuffle(canvas, theme, state->shuffle, area);
         return;
@@ -532,7 +503,9 @@ static void draw_text_slot(Canvas *canvas, const Theme *theme, const StatusBarSt
                        false};
     if (slot == PERCENT_SLOT && !state->usb_power &&
         state->battery_percent <= STATUS_BAR_LOW_BATTERY_PERCENT) {
-        style.color = tint(theme, theme->colors.danger);
+        bool critical = state->battery_percent <= STATUS_BAR_CRITICAL_BATTERY_PERCENT;
+        style.color = color_between(theme->colors.danger, theme->colors.header_text,
+                                    critical ? 2 : 1, TINT_STEPS);
     }
     const char *text = slot == VOLUME_SLOT     ? state->volume
                        : slot == POSITION_SLOT ? state->position
@@ -562,6 +535,9 @@ CORE_SEAM void status_bar_draw(Canvas *canvas, const Theme *theme, StatusBarStat
             draw_text_slot(canvas, theme, &state, slot, layout.areas[slot]);
         }
     }
+#if BOARD_INPUT_HAS_WHEEL
+    wheel_header_draw(canvas, theme, &state, layout.areas[LOGO_SLOT]);
+#endif
 }
 
 void status_bar_position_text(StringBuilder *builder, StatusQueuePosition position)

@@ -32,13 +32,14 @@ def encoded(picture, kind):
     return buffer.getvalue()
 
 
-def flac_track(path, source, album, number, picture=None):
+def flac_track(path, source, album, number, picture=None, disc=1):
     shutil.copyfile(source / "tagged.flac", path)
     audio = FLAC(path)
     audio.delete()
     audio.clear_pictures()
     audio["album"], audio["albumartist"], audio["artist"] = album, "Tester", "Tester"
     audio["title"], audio["tracknumber"] = f"{album} {number}", str(number)
+    audio["discnumber"] = str(disc)
     if picture is not None:
         block = Picture()
         block.type, block.mime, block.data = 3, "image/jpeg", picture
@@ -74,7 +75,18 @@ def build_music(root, source):
     (root / "Front").mkdir(parents=True)
     flac_track(root / "Front" / "01.flac", source, "Front", 1, encoded(front, "JPEG"))
     flac_track(root / "Front" / "02.flac", source, "Front", 2, encoded(other, "JPEG"))
+    flac_track(root / "Front" / "03.flac", source, "Front", 3, encoded(front, "JPEG"))
+    flac_track(root / "Front" / "04.flac", source, "Front", 4, encoded(other, "JPEG"))
     expected["Front"] = encoded(front, "JPEG")
+    expected[cover_export.track_key("Front/02.flac")] = encoded(other, "JPEG")
+    expected[cover_export.track_key("Front/04.flac")] = encoded(other, "JPEG")
+    (root / "Live").mkdir()
+    for number, picture in enumerate((front, None, disc_two, disc_two, front), 1):
+        flac_track(root / "Live" / f"{number}.flac", source, "Live", number,
+                   encoded(picture, "JPEG") if picture else None, 1 if number == 1 else 2)
+    expected["Live"] = encoded(front, "JPEG")
+    expected[cover_export.disc_key(cover_export.album_key("Tester", "Live"), 2)] = encoded(disc_two, "JPEG")
+    expected[cover_export.track_key("Live/5.flac")] = encoded(front, "JPEG")
     (root / "Other").mkdir()
     mp3_track(root / "Other" / "01.mp3", source, "Other", [(0, "image/png", encoded(other, "PNG"))])
     expected["Other"] = encoded(other, "PNG")
@@ -101,22 +113,30 @@ def build_music(root, source):
     return expected
 
 
-def read_covers(data):
+def cover_offsets(data):
     magic, version, count, full, half, _ = HEADER.unpack_from(data, 0)
     if magic != b"DSCV" or version != 1 or (full, half) != (cover_export.FULL_SIZE, cover_export.HALF_SIZE):
         raise ValueError("bad covers header")
     entries = [ENTRY.unpack_from(data, HEADER.size + index * ENTRY.size) for index in range(count)]
     if [key for key, _ in entries] != sorted(key for key, _ in entries):
         raise ValueError("index not sorted")
-    return {key: data[offset:offset + RECORD_BYTES] for key, offset in entries}
+    return dict(entries)
+
+
+def read_covers(data):
+    return {key: data[offset:offset + RECORD_BYTES] for key, offset in cover_offsets(data).items()}
 
 
 def check(covers, expected):
     failures = []
-    if set(covers) != {cover_export.album_key("Tester", album) for album in expected}:
-        failures.append(f"covers for {len(covers)} albums, expected {len(expected)}")
+
+    def key(album):
+        return album if isinstance(album, int) else cover_export.album_key("Tester", album)
+
+    if set(covers) != {key(album) for album in expected}:
+        failures.append(f"{len(covers)} covers, expected {len(expected)}")
     for album, data in expected.items():
-        record = covers.get(cover_export.album_key("Tester", album))
+        record = covers.get(key(album))
         if record is None:
             failures.append(f"{album}: no cover")
             continue
@@ -161,6 +181,49 @@ def reuse_failures(tool, music, output):
     return []
 
 
+def changed_art_failures(tool, music, output):
+    failures = []
+    previous = cover_offsets((output / "covers.bin").read_bytes())
+    second, fourth = (cover_export.track_key(f"Front/0{i}.flac") for i in (2, 4))
+    if second not in previous or previous[second] != previous.get(fourth):
+        failures.append("matching track covers did not share one record")
+    path = music / "Front/02.flac"
+    original = FLAC(path)
+    original.clear_pictures()
+    original.save()
+    if run_tool(tool, music, output).returncode != 0:
+        return ["couldn't remove a track override"]
+    current = cover_offsets((output / "covers.bin").read_bytes())
+    if second in current or fourth not in current or current[fourth] != previous.get(fourth):
+        failures.append("removing a track override changed its sibling")
+    return failures
+
+
+def singles_failures(tool, source, work):
+    music, output = work / "singles", work / "singles-output"
+    folder = music / "Singles"
+    folder.mkdir(parents=True)
+    output.mkdir()
+    pictures = [encoded(image(48, 48, seed), "JPEG") for seed in range(71)]
+    size = max(map(len, pictures))
+    for i, picture in enumerate(pictures[:70], 1):
+        flac_track(folder / f"{i:02}.flac", source, "Singles", i, picture.ljust(size, b"\0"))
+    if run_tool(tool, music, output).returncode:
+        return ["couldn't build the singles collection"]
+    records = read_covers((output / "covers.bin").read_bytes())
+    keys = {cover_export.track_key(f"Singles/{i:02}.flac") for i in range(2, 71)}
+    keys.add(cover_export.album_key("Tester", "Singles"))
+    if records.keys() != keys or len(set(records.values())) != 70:
+        return ["70 singles in one album did not retain 70 distinct covers"]
+    flac_track(folder / "02.flac", source, "Singles", 2, pictures[-1].ljust(size, b"\0"))
+    result = run_tool(tool, music, output)
+    after = read_covers((output / "covers.bin").read_bytes())
+    if (result.returncode or "70 covers, 69 reused" not in result.stdout or after.keys() != keys
+            or {key for key in keys if records[key] != after[key]} != {cover_export.track_key("Singles/02.flac")}):
+        return ["replacing a same-size picture did not update exactly one single"]
+    return reuse_failures(tool, music, output)
+
+
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Check covers built on the device side")
     parser.add_argument("--tool", type=Path, required=True)
@@ -180,6 +243,8 @@ def main(argv=None):
         return 1
     failures = check(read_covers((output / "covers.bin").read_bytes()), expected)
     failures += reuse_failures(arguments.tool, music, output)
+    failures += changed_art_failures(arguments.tool, music, output)
+    failures += singles_failures(arguments.tool, arguments.fixtures / "tags", arguments.work)
     for failure in failures:
         print(f"FAIL {failure}", file=sys.stderr)
     return 1 if failures else 0

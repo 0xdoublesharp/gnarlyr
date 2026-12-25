@@ -9,6 +9,7 @@
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -81,6 +82,7 @@ static void show_progress(MusicWalk *state)
 static bool open_dir(void *context, uint32_t level, const char *path)
 {
     MusicWalk *state = context;
+    hal_audio_service();
     hal_system_keep_alive();
     state->folders++;
     show_progress(state);
@@ -91,17 +93,28 @@ static bool open_dir(void *context, uint32_t level, const char *path)
     if (level > 0 && hal_dir_open(&state->dirs[level], NULL)) {
         return true;
     }
-    if (state->internal) {
-        return level == 0 && hal_dir_open(&state->dirs[level], DRIVE_PATH_INTERNAL_ROOT);
+    if (level > 0 && state->dirs[level].failed) {
+        state->overflowed = true;
+        return false;
     }
-    return hal_dir_open(&state->dirs[level], path);
+    bool opened = state->internal
+                      ? level == 0 && hal_dir_open(&state->dirs[level], DRIVE_PATH_INTERNAL_ROOT)
+                      : hal_dir_open(&state->dirs[level], path);
+    if (!opened && state->dirs[level].failed) {
+        state->overflowed = true;
+    }
+    return opened;
 }
 
 static bool next_entry(void *context, uint32_t level, FingerprintEntry *entry)
 {
     MusicWalk *state = context;
+    hal_audio_service();
     hal_system_keep_alive();
     if (!hal_dir_next(&state->dirs[level], &state->entry)) {
+        if (state->dirs[level].failed) {
+            state->overflowed = true;
+        }
         return false;
     }
     if (!state->entry.directory) {
@@ -187,7 +200,7 @@ static void remember(const MusicRecord *current)
 
 static bool keep_covers_pending(void)
 {
-    static const uint8_t PENDING = 1;
+    static const uint8_t PENDING = SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS;
     uint8_t magic[sizeof(uint32_t)];
     return music_check_read_at(SCAN_GUARD_OFFSET, magic, sizeof magic) &&
            bytes_le32(magic) == SCAN_GUARD_MAGIC &&
@@ -205,7 +218,9 @@ CORE_SEAM bool music_walk_run(uint32_t files)
     bool check = files == MUSIC_WALK_CHECK;
     MusicRecord current =
         walk_drives(check ? MUSIC_WALK_CHECK : expected_entries(known, &stored, files));
-    bool same = check && known && music_record_same_music(&stored, &current, walk.songs);
+    current.folder_order = MUSIC_FOLDER_ORDER_REVISION;
+    bool same = check && known && stored.folder_order == current.folder_order &&
+                music_record_same_music(&stored, &current, walk.songs);
     bool upgraded = same && music_check_firmware_is_new() && keep_covers_pending();
     if (!check || upgraded ||
         (same && (stored.generation != current.generation ||

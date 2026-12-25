@@ -302,17 +302,24 @@ static void start_runtime(int preset)
     demac_filter_set_hook(ape_accel_filter, &accel);
 }
 
-static void check_stereo_chunk(int preset, unsigned chunk)
+static bool decode_stereo_chunk(int preset, unsigned chunk)
 {
     const ExpectedJob *left = &oracle[preset][2 * chunk];
     const ExpectedJob *right = left + 1;
     memcpy(samples[0], left->input, left->count * sizeof(*left->input));
     memcpy(samples[1], right->input, right->count * sizeof(*right->input));
-    demac_filter_decode((DemacFilterJob){.level = (preset % 3 + 2) * 1000,
-                                         .version = preset >= MODERN_NORMAL ? 3980 : 3970,
-                                         .count = (int)left->count,
-                                         .frame_start = chunk == 0 || chunk == 3,
-                                         .samples = {samples[0], samples[1]}});
+    return demac_filter_decode((DemacFilterJob){.level = (preset % 3 + 2) * 1000,
+                                                .version = preset >= MODERN_NORMAL ? 3980 : 3970,
+                                                .count = (int)left->count,
+                                                .frame_start = chunk == 0 || chunk == 3,
+                                                .samples = {samples[0], samples[1]}});
+}
+
+static void check_stereo_chunk(int preset, unsigned chunk)
+{
+    const ExpectedJob *left = &oracle[preset][2 * chunk];
+    const ExpectedJob *right = left + 1;
+    CHECK(decode_stereo_chunk(preset, chunk));
     CHECK(memcmp(samples[0], left->output, left->count * sizeof(*left->output)) == 0);
     CHECK(memcmp(samples[1], right->output, right->count * sizeof(*right->output)) == 0);
 }
@@ -343,7 +350,7 @@ static void self_test_timeout_recovers_and_tests_the_other_presets(void)
     CHECK_EQUAL(400000u + fake.jobs - 1u, fake.polls);
 }
 
-static void stereo_timeout_after_split_jobs_uses_current_software_state(void)
+static void a_timeout_after_the_frame_start_fails_the_frame_and_the_next_one_is_software(void)
 {
     prepare();
     ape_accel_start(&accel, &BUS);
@@ -353,13 +360,32 @@ static void stereo_timeout_after_split_jobs_uses_current_software_state(void)
         check_stereo_chunk(preset, 1);
         fake.timeout_preset = preset;
         fake.timeout_channel = 1;
-        check_stereo_chunk(preset, 2);
+        CHECK(!decode_stereo_chunk(preset, 2));
         CHECK_EQUAL(ALL_PRESETS & ~((1u << (unsigned)(preset + 1)) - 1u), accel.verified);
+        CHECK_EQUAL(6, fake.next[preset]);
+        CHECK(!decode_stereo_chunk(preset, 2));
         CHECK_EQUAL(6, fake.next[preset]);
         demac_filter_init((preset % 3 + 2) * 1000);
         check_stereo_chunk(preset, 3);
         CHECK_EQUAL(6, fake.next[preset]);
     }
+    CHECK_EQUAL(PRESET_COUNT, fake.stops);
+}
+
+static void a_timeout_at_the_frame_start_decodes_the_whole_frame_in_software(void)
+{
+    prepare();
+    ape_accel_start(&accel, &BUS);
+    for (int preset = 0; preset < PRESET_COUNT; preset++) {
+        start_runtime(preset);
+        fake.timeout_preset = preset;
+        fake.timeout_channel = 1;
+        for (unsigned chunk = 0; chunk < 3; chunk++) {
+            check_stereo_chunk(preset, chunk);
+            CHECK_EQUAL(2, fake.next[preset]);
+        }
+    }
+    CHECK_EQUAL(0, accel.verified);
     CHECK_EQUAL(PRESET_COUNT, fake.stops);
 }
 
@@ -370,7 +396,8 @@ int main(void)
         TEST_CASE(missing_hardware_leaves_all_presets_in_software),
         TEST_CASE(one_lsb_mismatch_disables_only_that_preset_and_version),
         TEST_CASE(self_test_timeout_recovers_and_tests_the_other_presets),
-        TEST_CASE(stereo_timeout_after_split_jobs_uses_current_software_state),
+        TEST_CASE(a_timeout_after_the_frame_start_fails_the_frame_and_the_next_one_is_software),
+        TEST_CASE(a_timeout_at_the_frame_start_decodes_the_whole_frame_in_software),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

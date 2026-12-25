@@ -2,7 +2,10 @@
 
 #include <stddef.h>
 
+#include "codec/qoa.h"
 #include "core/seam.h"
+#include "core/utf8.h"
+#include "library/cjk_tables.h"
 #include "tags_internal.h"
 
 typedef struct FormatName {
@@ -11,11 +14,12 @@ typedef struct FormatName {
 } FormatName;
 
 static const FormatName FORMATS[] = {
-    {"flac", TAG_FORMAT_FLAC}, {"ogg", TAG_FORMAT_OGG},   {"mp3", TAG_FORMAT_MP3},
-    {"m4a", TAG_FORMAT_MP4},   {"m4b", TAG_FORMAT_MP4},   {"wav", TAG_FORMAT_WAV},
-    {"wma", TAG_FORMAT_WMA},   {"ape", TAG_FORMAT_APE},   {"dsf", TAG_FORMAT_DSF},
-    {"dff", TAG_FORMAT_DFF},   {"opus", TAG_FORMAT_OGG},  {"aiff", TAG_FORMAT_AIFF},
-    {"aif", TAG_FORMAT_AIFF},  {"aifc", TAG_FORMAT_AIFF},
+    {"flac", TAG_FORMAT_FLAC},  {"ogg", TAG_FORMAT_OGG},   {"mp3", TAG_FORMAT_MP3},
+    {"m4a", TAG_FORMAT_MP4},    {"m4b", TAG_FORMAT_MP4},   {"wav", TAG_FORMAT_WAV},
+    {"wma", TAG_FORMAT_WMA},    {"ape", TAG_FORMAT_APE},   {"dsf", TAG_FORMAT_DSF},
+    {"dff", TAG_FORMAT_DFF},    {"opus", TAG_FORMAT_OGG},  {"aiff", TAG_FORMAT_AIFF},
+    {"aif", TAG_FORMAT_AIFF},   {"aifc", TAG_FORMAT_AIFF}, {"qoa", TAG_FORMAT_QOA},
+    {"wv", TAG_FORMAT_WAVPACK},
 };
 
 static char lower(char character)
@@ -60,13 +64,12 @@ bool tag_read(const TagReader *reader, uint32_t offset, void *buffer, uint32_t l
 
 uint16_t tag_le16(const uint8_t *bytes)
 {
-    return (uint16_t)(bytes[0] | bytes[1] << 8);
+    return (uint16_t)bytes_le16(bytes);
 }
 
 uint32_t tag_le32(const uint8_t *bytes)
 {
-    return (uint32_t)bytes[0] | (uint32_t)bytes[1] << 8 | (uint32_t)bytes[2] << 16 |
-           (uint32_t)bytes[3] << 24;
+    return bytes_le32(bytes);
 }
 
 uint64_t tag_le64(const uint8_t *bytes)
@@ -106,15 +109,6 @@ void tag_mark_present(TagReader *reader, TagField field)
     reader->present[field] = true;
 }
 
-static bool is_space(uint32_t code_point)
-{
-    return code_point == ' ' || (code_point >= 0x09 && code_point <= 0x0D) ||
-           (code_point >= 0x1C && code_point <= 0x1F) || code_point == 0x85 || code_point == 0xA0 ||
-           code_point == 0x1680 || (code_point >= 0x2000 && code_point <= 0x200A) ||
-           code_point == 0x2028 || code_point == 0x2029 || code_point == 0x202F ||
-           code_point == 0x205F || code_point == 0x3000;
-}
-
 typedef struct TextBuilder {
     char *text;
     uint32_t length;
@@ -122,25 +116,14 @@ typedef struct TextBuilder {
     bool started;
 } TextBuilder;
 
-static uint32_t utf8_size(uint32_t code_point)
-{
-    if (code_point < 0x80) {
-        return 1;
-    }
-    if (code_point < 0x800) {
-        return 2;
-    }
-    return code_point < 0x10000 ? 3 : 4;
-}
-
 static void put_code_point(TextBuilder *builder, uint32_t code_point)
 {
     static const uint8_t LEADS[5] = {0, 0x00, 0xC0, 0xE0, 0xF0};
-    if (code_point == 0 || (!builder->started && is_space(code_point))) {
+    if (code_point == 0 || (!builder->started && utf8_is_space(code_point))) {
         return;
     }
-    bool space = is_space(code_point);
-    uint32_t size = utf8_size(code_point);
+    bool space = utf8_is_space(code_point);
+    uint32_t size = utf8_code_point_length(code_point);
     if (builder->length + size >= TRACK_TAG_TEXT_CAPACITY) {
         return;
     }
@@ -203,11 +186,26 @@ static uint32_t next_code_point(const uint8_t *text, uint32_t length, uint32_t *
     return 0;
 }
 
+static uint32_t next_legacy(const uint8_t *text, uint32_t length, uint32_t *index,
+                            CjkCharset charset)
+{
+    uint8_t lead = text[(*index)++];
+    if (lead < 0x80) {
+        return lead;
+    }
+    uint32_t code_point = *index < length ? cjk_pair(charset, lead, text[(*index)++]) : 0;
+    return code_point != 0 ? code_point : 0xFFFD;
+}
+
 void tag_decode(char *out, const uint8_t *text, uint32_t length, TagEncoding encoding)
 {
     TextBuilder builder = {.text = out, .length = 0, .content_end = 0, .started = false};
+    CjkCharset charset = encoding == TAG_LATIN1 ? cjk_detect(text, length) : CJK_LATIN;
+    encoding = charset == CJK_UTF8 ? TAG_UTF8 : encoding;
     for (uint32_t index = 0; index < length;) {
-        put_code_point(&builder, next_code_point(text, length, &index, encoding));
+        put_code_point(&builder, charset >= CJK_GBK
+                                     ? next_legacy(text, length, &index, charset)
+                                     : next_code_point(text, length, &index, encoding));
     }
     out[builder.content_end] = '\0';
 }
@@ -263,6 +261,28 @@ void tag_offer_picture(TagReader *reader, TagPicture picture)
     }
 }
 
+static bool tags_read_qoa(TagReader *reader)
+{
+    uint8_t header[QOA_HEADER_BYTES];
+    QoaInfo info;
+    if (!tag_read(reader, 0, header, sizeof header) ||
+        !qoa_probe(header, sizeof header, reader->size, &info)) {
+        return false;
+    }
+    if (info.total_samples > QOA_FRAME_SAMPLES) {
+        uint8_t tail[QOA_FRAME_HEADER_BYTES];
+        uint32_t samples = (info.total_samples - 1) % QOA_FRAME_SAMPLES + 1;
+        uint32_t bytes = qoa_frame_bytes(info.channels, samples);
+        if (!tag_read(reader, reader->size - bytes, tail, sizeof tail) ||
+            bytes_be32(tail) != bytes_be32(header + QOA_FILE_HEADER_BYTES) ||
+            bytes_be16(tail + 4) != samples || bytes_be16(tail + 6) != bytes) {
+            return false;
+        }
+    }
+    tag_set_duration(reader, info.total_samples, info.sample_rate);
+    return true;
+}
+
 static bool read_format(TagReader *reader, TagFormat format)
 {
     switch (format) {
@@ -282,10 +302,14 @@ static bool read_format(TagReader *reader, TagFormat format)
         return tags_read_wma(reader);
     case TAG_FORMAT_APE:
         return tags_read_ape(reader);
+    case TAG_FORMAT_WAVPACK:
+        return tags_read_wavpack(reader);
     case TAG_FORMAT_DSF:
         return tags_read_dsf(reader);
     case TAG_FORMAT_DFF:
         return tags_read_dff(reader);
+    case TAG_FORMAT_QOA:
+        return tags_read_qoa(reader);
     case TAG_FORMAT_UNKNOWN:
         return false;
     }

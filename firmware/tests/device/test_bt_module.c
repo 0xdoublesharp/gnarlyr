@@ -182,7 +182,7 @@ static void csen_ends_the_scan(void)
     CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
 }
 
-static void repeated_and_unnamed_devices_are_dropped(void)
+static void repeated_devices_are_dropped_and_unnamed_ones_kept(void)
 {
     BtModuleFrame frame;
     power_on_ready();
@@ -191,7 +191,40 @@ static void repeated_and_unnamed_devices_are_dropped(void)
     receive_device(PHONES, "WH-1000XM4", START_MS + 1500);
     receive_device(SPEAKER, "", START_MS + 1500);
     settle(START_MS + 1500);
+    CHECK_EQUAL(2u, module.status.device_count);
+    CHECK(memcmp(SPEAKER, module.status.devices[1].address, 6) == 0);
+    CHECK_EQUAL('\0', module.status.devices[1].name[0]);
+    CHECK_EQUAL(3, module.status.found_now);
+}
+
+static void a_later_result_names_a_device_found_without_one(void)
+{
+    BtModuleFrame frame;
+    power_on_ready();
+    bt_module_scan(&module, START_MS + 500, &frame);
+    receive_device(SPEAKER, "", START_MS + 1500);
+    receive_device(SPEAKER, "Kitchen", START_MS + 1500);
+    receive_device(SPEAKER, "", START_MS + 1500);
+    settle(START_MS + 1500);
     CHECK_EQUAL(1u, module.status.device_count);
+    CHECK(strcmp("Kitchen", module.status.devices[0].name) == 0);
+}
+
+static void a_list_emptied_by_the_board_fills_again_from_the_start(void)
+{
+    BtModuleFrame frame;
+    power_on_ready();
+    bt_module_scan(&module, START_MS + 500, &frame);
+    receive_device(PHONES, "WH-1000XM4", START_MS + 1500);
+    receive_device(SPEAKER, "Kitchen", START_MS + 1500);
+    settle(START_MS + 1500);
+    module.status.device_count = 0;
+    receive_device(SPEAKER, "Kitchen", START_MS + 1600);
+    settle(START_MS + 1600);
+    CHECK_EQUAL(1u, module.status.device_count);
+    CHECK(strcmp("Kitchen", module.status.devices[0].name) == 0);
+    CHECK_EQUAL(1u, module.status.found_now & 1u);
+    CHECK_EQUAL(HAL_BLUETOOTH_SCANNING, module.status.state);
 }
 
 static void the_list_holds_six_devices(void)
@@ -532,15 +565,80 @@ static void a_connect_without_a_result_is_cancelled_after_thirty_seconds(void)
     CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
 }
 
-static void receive_connected(const uint8_t address[6], const char *name, uint32_t now_ms)
+static void receive_connected_with(char letter, const uint8_t address[6], const char *name,
+                                   uint32_t now_ms)
 {
     size_t name_length = strlen(name);
     size_t payload = 6 + name_length;
-    uint8_t bytes[128] = {'C', 'Q', 'O', (uint8_t)('0' + payload / 10),
+    uint8_t bytes[128] = {'C', 'Q', (uint8_t)letter, (uint8_t)('0' + payload / 10),
                           (uint8_t)('0' + payload % 10)};
     memcpy(bytes + 5, address, 6);
     memcpy(bytes + 11, name, name_length);
     receive_bytes(bytes, 5 + payload, now_ms);
+}
+
+static void receive_connected(const uint8_t address[6], const char *name, uint32_t now_ms)
+{
+    receive_connected_with('O', address, name, now_ms);
+}
+
+static void lowercase_cqo_connects_like_uppercase_cqo_and_logs_qo(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    uint8_t before = module.status.link.event_count;
+    receive_text("CQo16", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1505, &frame);
+    receive_bytes(PHONES, 6, CONNECT_MS + 1505);
+    receive_text("WH-1000XM4", CONNECT_MS + 1510);
+    settle(CONNECT_MS + 1510);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK_EQUAL('o', module.status.link_status);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("WH-1000XM4", module.status.connected.name) == 0);
+    CHECK(module.status.link.event_count > before);
+    CHECK_EQUAL('Q', module.status.link.events[before][0]);
+    CHECK_EQUAL('o', module.status.link.events[before][1]);
+}
+
+static void short_or_bare_connected_status_keeps_the_target_and_following_frames(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    receive_text("CQo", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1500 + BT_MODULE_SILENCE_MS, &frame);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("WH-1000XM4", module.status.connected.name) == 0);
+
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[1], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    uint32_t frames_before = module.status.link.frames;
+    receive_text("CQoCKKK", CONNECT_MS + 1500);
+    settle(CONNECT_MS + 1500);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(SPEAKER, module.status.connected.address, 6) == 0);
+    CHECK_EQUAL(frames_before + 2u, module.status.link.frames);
+
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CLOK", CONNECT_MS + 1000);
+    settle(CONNECT_MS + 1000);
+    receive_text("CQo20", CONNECT_MS + 1500);
+    receive_bytes(PHONES, 6, CONNECT_MS + 1500);
+    receive_text("sound", CONNECT_MS + 1500);
+    poll(CONNECT_MS + 1500 + BT_MODULE_SILENCE_MS, &frame);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(PHONES, module.status.connected.address, 6) == 0);
+    CHECK(strcmp("sound", module.status.connected.name) == 0);
 }
 
 static void cqo_reports_the_connected_device(void)
@@ -581,6 +679,42 @@ static void a_long_connected_name_is_cut(void)
     settle(START_MS + 400);
     CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
     CHECK(strcmp("A device name that is longer th", module.status.connected.name) == 0);
+}
+
+static void a_numbered_retry_followed_by_errors_never_connects(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    uint32_t retry = CONNECT_MS + BT_MODULE_CONNECT_RETRY_MS;
+    CHECK(poll(retry, &frame));
+    CHECK(frame_is_connect(&frame, "CH06", PHONES));
+    receive_text("CH36", retry + 20);
+    receive_bytes(PHONES, 6, retry + 20);
+    receive_text("Earbuds CHOK 12345678901234567", retry + 20);
+    settle(retry + 20);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTING, module.status.state);
+    receive_text("CHERCLER", retry + 90);
+    settle(retry + 90);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+}
+
+static void a_numbered_retry_waits_for_a_confirmed_link(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    receive_text("CH06", CONNECT_MS + 4100);
+    receive_bytes(PHONES, 6, CONNECT_MS + 4100);
+    CHECK(poll(CONNECT_MS + 4102, &frame));
+    CHECK(frame_is(&frame, "CQ00"));
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTING, module.status.state);
+    receive_connected(PHONES, "Headphones", CONNECT_MS + 4212);
+    settle(CONNECT_MS + 4212);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRED, module.status.pairing);
 }
 
 static void chok_connects_the_picked_device(void)
@@ -636,6 +770,40 @@ static void disconnecting_needs_a_link(void)
     BtModuleFrame frame;
     power_on_ready();
     CHECK(!bt_module_disconnect(&module, START_MS + 500, &frame));
+}
+
+static void late_replies_do_not_revive_a_cancelled_connection(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    CHECK(bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame));
+    CHECK(bt_module_disconnect(&module, CONNECT_MS + 100, &frame));
+    receive_text("CTOKCLOKCHOKCC", CONNECT_MS + 200);
+    settle(CONNECT_MS + 200);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_NONE, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+}
+
+static void a_failed_retry_needs_a_new_attempt_or_a_live_status(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    CHECK(bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame));
+    uint32_t retry = CONNECT_MS + BT_MODULE_CONNECT_RETRY_MS;
+    CHECK(poll(retry, &frame));
+    CHECK(frame_is_connect(&frame, "CH06", PHONES));
+    receive_text("CHERCLER", retry + 100);
+    settle(retry + 100);
+    receive_text("CHOK", retry + 200);
+    settle(retry + 200);
+    CHECK_EQUAL(HAL_BLUETOOTH_READY, module.status.state);
+    CHECK_EQUAL(HAL_BLUETOOTH_PAIRING_FAILED, module.status.pairing);
+    CHECK_EQUAL(0, module.status.link.timeline.connected_ms);
+    receive_connected(SPEAKER, "Kitchen", retry + 300);
+    settle(retry + 300);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+    CHECK(memcmp(module.status.connected.address, SPEAKER, sizeof SPEAKER) == 0);
 }
 
 static void a_disconnect_cancels_a_pending_connect(void)
@@ -959,7 +1127,7 @@ static void a_new_link_is_told_the_stream_is_off(void)
     receive_connected(PHONES, "WH-1000XM4", START_MS + 400);
     CHECK(poll(START_MS + 400 + BT_MODULE_SILENCE_MS, &frame));
     CHECK(frame_bytes_are(&frame, STREAM_OFF, sizeof STREAM_OFF));
-    CHECK(!poll(START_MS + 410, &frame));
+    CHECK(!poll(START_MS + 400 + BT_MODULE_SILENCE_MS + 10, &frame));
 }
 
 static void streaming_needs_a_connection(void)
@@ -1035,6 +1203,54 @@ static void a_pause_report_while_the_stream_is_off_is_not_answered(void)
     CHECK(!poll(START_MS + 700 + BT_MODULE_SILENCE_MS, &frame));
 }
 
+static void cyok_stream_reply_is_parsed_as_a_known_frame(void)
+{
+    power_on_ready();
+    uint8_t before = module.status.link.event_count;
+    uint32_t frames_before = module.status.link.frames;
+    receive_text("CYOKCYERCA", START_MS + 400);
+    settle(START_MS + 400);
+    const HalBluetoothLink *link = &module.status.link;
+    CHECK_EQUAL(frames_before + 3u, link->frames);
+    CHECK_EQUAL(before + 3, link->event_count);
+    CHECK_EQUAL('Y', link->events[before][0]);
+    CHECK_EQUAL('O', link->events[before][1]);
+    CHECK_EQUAL('Y', link->events[before + 1][0]);
+    CHECK_EQUAL('E', link->events[before + 1][1]);
+    CHECK_EQUAL('A', link->events[before + 2][0]);
+    CHECK_EQUAL(1, module.status.remote.previouses);
+}
+
+static void unknown_letter_reports_are_logged_without_breaking_following_frames(void)
+{
+    power_on_ready();
+    uint8_t before = module.status.link.event_count;
+    receive_text("CUCA", START_MS + 400);
+    settle(START_MS + 400);
+    const HalBluetoothLink *link = &module.status.link;
+    CHECK_EQUAL(before + 2, link->event_count);
+    CHECK_EQUAL('?', link->events[before][0]);
+    CHECK_EQUAL('U', link->events[before][1]);
+    CHECK_EQUAL('A', link->events[before + 1][0]);
+    CHECK_EQUAL('.', link->events[before + 1][1]);
+    CHECK_EQUAL(1, module.status.remote.previouses);
+}
+
+static void power_off_clears_session_state_without_dropping_known_devices(void)
+{
+    BtModuleFrame frame;
+    found_phones();
+    bt_module_connect(&module, &module.status.devices[0], CONNECT_MS, &frame);
+    bt_module_receive(&module, 'C', CONNECT_MS + 10);
+    uint32_t saved_event_ms = module.last_event_ms;
+    bt_module_power_off(&module);
+    CHECK_EQUAL(HAL_BLUETOOTH_OFF, module.status.state);
+    CHECK_EQUAL(2u, module.status.device_count);
+    CHECK_EQUAL(0u, module.session.chunk_length);
+    CHECK(!module.session.answered);
+    CHECK_EQUAL(saved_event_ms, module.last_event_ms);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1048,7 +1264,9 @@ int main(void)
         TEST_CASE(a_scan_needs_a_ready_module),
         TEST_CASE(scan_results_fill_the_device_list),
         TEST_CASE(csen_ends_the_scan),
-        TEST_CASE(repeated_and_unnamed_devices_are_dropped),
+        TEST_CASE(repeated_devices_are_dropped_and_unnamed_ones_kept),
+        TEST_CASE(a_later_result_names_a_device_found_without_one),
+        TEST_CASE(a_list_emptied_by_the_board_fills_again_from_the_start),
         TEST_CASE(the_list_holds_six_devices),
         TEST_CASE(names_up_to_31_bytes_fit),
         TEST_CASE(an_oversized_scan_frame_ends_the_scan),
@@ -1076,13 +1294,19 @@ int main(void)
         TEST_CASE(a_connected_status_while_connecting_means_connected),
         TEST_CASE(a_connect_without_a_result_is_cancelled_after_thirty_seconds),
         TEST_CASE(cqo_reports_the_connected_device),
+        TEST_CASE(lowercase_cqo_connects_like_uppercase_cqo_and_logs_qo),
+        TEST_CASE(short_or_bare_connected_status_keeps_the_target_and_following_frames),
         TEST_CASE(a_long_connected_name_is_cut),
+        TEST_CASE(a_numbered_retry_followed_by_errors_never_connects),
+        TEST_CASE(a_numbered_retry_waits_for_a_confirmed_link),
         TEST_CASE(chok_connects_the_picked_device),
         TEST_CASE(a_connected_module_is_still_asked_for_its_status),
         TEST_CASE(another_status_letter_means_the_link_dropped),
         TEST_CASE(disconnecting_sends_ct00_and_ctok_confirms_it),
         TEST_CASE(disconnecting_needs_a_link),
         TEST_CASE(a_disconnect_cancels_a_pending_connect),
+        TEST_CASE(late_replies_do_not_revive_a_cancelled_connection),
+        TEST_CASE(a_failed_retry_needs_a_new_attempt_or_a_live_status),
         TEST_CASE(module_messages_are_kept_without_status_or_scan_replies),
         TEST_CASE(status_changes_and_sent_links_are_kept),
         TEST_CASE(scan_and_stop_commands_are_kept_but_status_polls_are_not),
@@ -1111,6 +1335,9 @@ int main(void)
         TEST_CASE(a_pause_report_after_a_new_stream_start_restarts_it_again),
         TEST_CASE(a_pause_report_once_the_stream_has_settled_is_left_to_the_player),
         TEST_CASE(a_pause_report_while_the_stream_is_off_is_not_answered),
+        TEST_CASE(cyok_stream_reply_is_parsed_as_a_known_frame),
+        TEST_CASE(unknown_letter_reports_are_logged_without_breaking_following_frames),
+        TEST_CASE(power_off_clears_session_state_without_dropping_known_devices),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -1,13 +1,19 @@
 #include "theme_picker.h"
 
 #include "app_screens.h"
+#include "core/deadline.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "gfx/text.h"
 #include "ui/header.h"
+#include "ui/label.h"
 #include "ui/list_navigation.h"
 
-static const StringId BUILTINS[] = {STR_THEME_GRAPHITE, STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
-                                    STR_THEME_SEA_GLASS, STR_THEME_CLASSIC};
+static const StringId BUILTINS[] = {STR_THEME_GRAPHITE,  STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
+                                    STR_THEME_SEA_GLASS, STR_THEME_CLASSIC,   STR_THEME_INSTRUMENT,
+                                    STR_THEME_SLEEVE};
+_Static_assert(sizeof BUILTINS / sizeof BUILTINS[0] == APPEARANCE_THEME_COUNT,
+               "every built-in theme has a name");
 
 static int count(const void *context)
 {
@@ -50,11 +56,11 @@ static ThemeRuntime *runtime_of(ThemePicker *picker)
     return picker->screens->context.themes;
 }
 
-static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at)
+static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at, ThemePackCheck check)
 {
     ThemeCatalog *catalog = theme_picker_catalog();
     ThemeCatalogEntry *entry = &catalog->entries[at];
-    if (!entry->valid || theme_runtime_load(runtime, entry->filename)) {
+    if (!entry->valid || theme_runtime_open(runtime, entry->filename, check)) {
         return;
     }
     uint8_t id[16];
@@ -70,21 +76,23 @@ static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at)
     }
 }
 
-static void preview(ThemePicker *picker)
+static void preview(ThemePicker *picker, ThemePackCheck check)
 {
-    if (picker->preview == picker->list.selected) {
+    bool complete = check == THEME_PACK_COMPLETE;
+    if (picker->preview == picker->list.selected && (picker->checked || !complete)) {
         return;
     }
     picker->preview = picker->list.selected;
     ThemeRuntime *runtime = runtime_of(picker);
     int index = picker->preview;
+    picker->checked = complete || index < APPEARANCE_THEME_COUNT;
     runtime->previewing = true;
     runtime->shown_base = runtime->saved_base;
     theme_runtime_close(runtime);
     if (index < APPEARANCE_THEME_COUNT) {
         runtime->shown_base = (uint8_t)index;
     } else {
-        preview_pack(picker, runtime, index - APPEARANCE_THEME_COUNT);
+        preview_pack(picker, runtime, index - APPEARANCE_THEME_COUNT, check);
     }
     default_theme_invalidate(picker->screens->context.styled_theme);
 }
@@ -133,7 +141,8 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     ListSelection selection = {.select = select_theme, .context = picker};
     ScreenAction action = list_navigation_handle(&picker->list, event, now_ms, selection);
     if (action.type == SCREEN_ACTION_NONE) {
-        preview(picker);
+        picker->moved_ms = now_ms;
+        preview(picker, THEME_PACK_STRUCTURE);
     }
     return action;
 }
@@ -154,9 +163,10 @@ static void enter(void *context, uint32_t now_ms)
         }
     }
     picker->now_ms = now_ms;
+    picker->moved_ms = now_ms;
     picker->preview = -1;
     list_view_select(&picker->list, selected, now_ms);
-    preview(picker);
+    preview(picker, THEME_PACK_STRUCTURE);
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -164,7 +174,60 @@ static void update(void *context, uint32_t now_ms)
     ThemePicker *picker = context;
     picker->now_ms = now_ms;
     list_view_fit(&picker->list);
-    preview(picker);
+    picker->screen.status_in_body = theme_is_portrait(picker->screens->context.theme);
+    bool rested = deadline_elapsed(now_ms, picker->moved_ms, THEME_PICKER_CHECK_MS);
+    preview(picker, rested ? THEME_PACK_COMPLETE : THEME_PACK_STRUCTURE);
+}
+
+static void draw_chips(Canvas *canvas, Rect box, int index)
+{
+    Theme sample = {.appearance = APPEARANCE_THEME_COUNT};
+    default_theme_set_appearance(&sample, (AppearanceTheme)index);
+    const ThemeColors *colors = &sample.colors;
+    const Color chips[] = {colors->background, colors->backdrop_top, colors->accent_alt,
+                           colors->accent, colors->text};
+    canvas_fill_rect(canvas, box, colors->divider);
+    int width = (box.width - 2) / 5;
+    for (int i = 0; i < 5; i++) {
+        Rect chip = {box.x + 1 + i * width, box.y + 1, width, box.height - 2};
+        canvas_fill_rect(canvas, chip, chips[i]);
+    }
+}
+
+static void draw_swatches(const ThemePicker *picker, Canvas *canvas, Rect area)
+{
+    const ListView *list = &picker->list;
+    const Theme *theme = list->theme;
+    int height = list_view_row_height(list);
+    int pad = theme->metrics.padding;
+    int width = (area.width >= 300 ? 16 : 8) * 5 + 2;
+    int x = area.x + area.width - width - pad - theme->metrics.scrollbar_width;
+    int limit = list->top + list->visible_rows;
+    for (int i = list->top; i < limit && i < APPEARANCE_THEME_COUNT; i++) {
+        int top = area.y + (i - list->top) * height;
+        Rect box = {x, top + (theme->metrics.row_height - 14) / 2, width, 14};
+        const Font *font = i == list->selected ? theme->fonts.title : theme->fonts.body;
+        if (!rect_is_empty(rect_intersection(canvas->clip, box)) &&
+            text_width(font, label(picker, i)) <= x - area.x - 2 * pad) {
+            draw_chips(canvas, box, i);
+        }
+    }
+}
+
+static void draw_website(const ThemePicker *picker, Canvas *canvas, Rect area)
+{
+    const ListView *list = &picker->list;
+    const Theme *theme = list->theme;
+    int line = font_line_height(theme->fonts.small);
+    int pad = theme->metrics.padding;
+    int used = count(picker) * list_view_row_height(list);
+    if (!picker->screen.status_in_body || used + line + 2 * pad > area.height) {
+        return;
+    }
+    Rect row = {area.x, area.y + area.height - line - pad, area.width, line};
+    label_draw(
+        canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+        (Label){label_centered_area(theme->fonts.small, row, FIRMWARE_WEBSITE), FIRMWARE_WEBSITE});
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -172,17 +235,21 @@ static void draw(void *context, Canvas *canvas)
     ThemePicker *picker = context;
     const Theme *theme = picker->screens->context.theme;
     header_draw(canvas, theme, picker->screen.title);
-    list_view_draw(&picker->list, canvas, theme_content_area(theme), picker->now_ms);
+    Rect area = theme_content_area(theme);
+    list_view_draw(&picker->list, canvas, area, picker->now_ms);
+    draw_swatches(picker, canvas, area);
+    draw_website(picker, canvas, area);
 }
 
 void theme_picker_init(ThemePicker *picker, AppScreens *screens)
 {
     *picker = (ThemePicker){.screens = screens, .preview = -1};
     picker->model = (ListModel){
-        .context = picker, .count = count, .label = label, .detail = detail, .detail_below = true};
+        .context = picker, .count = count, .label = label, .detail = detail, .small_detail = true};
     list_view_init(&picker->list, &picker->model, screens->context.theme, 0);
     picker->list.background = THEME_ART_HOME;
     picker->screen = (Screen){.title = i18n_text(STR_THEME),
+                              .header_status = FIRMWARE_WEBSITE,
                               .context = picker,
                               .enter = enter,
                               .handle_key = key,

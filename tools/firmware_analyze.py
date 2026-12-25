@@ -33,6 +33,7 @@ CORE0_MEASURED = 8100
 CORE0_ENTRIES = {"main": "device_reset", "systick": "board_systick_handler", "fault": "device_fault_handler"}
 ENTRY_STUBS = {"device_systick_entry", "device_fault_entry", "device_default_handler", "core1_default_handler"}
 CORE1_ENTRIES = {"main": "core1_reset", "systick": "core1_tick"}
+CORE1_PROGRAM_ENTRIES = {"echo_core1_dsd": {**CORE1_ENTRIES, "systick": "core1_dsd_tick"}}
 CORE1_STACK_TOP = 0x0102E000
 CORE1_RESERVES = {"echo_core1": 4096, "echo_core1_mp3": 12288, "echo_core1_m4a": 24576,
                   "echo_core1_vorbis": 16384, "echo_core1_opus": 16384, "echo_core1_wma": 12288,
@@ -166,16 +167,6 @@ def compare(findings, baseline, tool=None):
     stale = sorted(key for key, entry in baseline.items()
                    if key not in present and (tool is None or entry["tool"] == tool))
     return new, stale
-
-
-def baseline_lines(findings, reasons):
-    lines = ["fingerprint\ttool\tcheck\tpath\treason"]
-    for finding in sorted(findings, key=lambda item: (item["path"], item["check"], item["fingerprint"])):
-        reason = reasons.get(finding["fingerprint"])
-        if reason:
-            lines.append("\t".join((finding["fingerprint"], finding["tool"], finding["check"], finding["path"],
-                                    reason)))
-    return lines
 
 
 def run_units(units, worker, jobs):
@@ -605,7 +596,7 @@ def stack_programs(build):
     device = build / "platform/device"
     programs = {"echo_device": (CORE0_ENTRIES, CORE0_STACK)}
     for name, reserve in CORE1_RESERVES.items():
-        programs[name] = (CORE1_ENTRIES, reserve)
+        programs[name] = (CORE1_PROGRAM_ENTRIES.get(name, CORE1_ENTRIES), reserve)
     return {name: value for name, value in programs.items() if (device / f"{name}.elf").is_file()}
 
 

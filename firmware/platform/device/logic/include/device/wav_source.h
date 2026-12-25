@@ -38,7 +38,17 @@ typedef struct WavSource {
     bool open;
 } WavSource;
 
+static inline void wav_source_close(WavSource *source)
+{
+    if (source->open) {
+        source->files.close(source->files.context);
+        source->open = false;
+    }
+}
+
 void wav_source_init(WavSource *source, FlacFileOpener files, WavBuffers *buffers);
 AudioSource wav_source_interface(WavSource *source);
+
+bool wav_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track);
 
 bool aiff_probe(FlacInput input, WavFormat *format);

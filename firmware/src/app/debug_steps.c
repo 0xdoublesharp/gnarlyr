@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "app_state.h"
 #include "core/deadline.h"
 #include "core/key_script.h"
 #include "debug_runner_state.h"
@@ -12,6 +13,7 @@
 
 enum {
     SOAK_CHECK_MS = 10000,
+    WHEEL_TURN_GAP_MS = 160,
     MILLISECONDS_PER_MINUTE = 60000,
     MICROSECONDS_PER_MILLISECOND = 1000
 };
@@ -25,7 +27,8 @@ void debug_runner_set_status(DebugLineStatus status)
 static void send_key(bool pressed, uint32_t now_ms)
 {
     debug_runner.key_down = pressed;
-    debug_runner.transition = (HalKeyTransition){debug_runner.key, pressed, now_ms};
+    debug_runner.transition =
+        (HalKeyTransition){.key = debug_runner.key, .pressed = pressed, .time_ms = now_ms};
     debug_runner.transition_ready = true;
 }
 
@@ -204,8 +207,28 @@ static DebugRequest ask_app(DebugRequestKind kind, uint32_t slot)
     return (DebugRequest){.kind = kind, .slot = slot};
 }
 
+static bool turn_wheel(const DebugOp *op, uint32_t now_ms)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    if (op->first == KEY_SCRIPT_TAP_MS && op->first_length <= KEY_VOLUME_DOWN) {
+        app_take_wheel((HalWheelEvent){.detents = op->first_length == KEY_VOLUME_UP ? 1 : -1,
+                                       .dt_ms = WHEEL_TURN_GAP_MS,
+                                       .time_ms = now_ms});
+        debug_runner.until_ms = now_ms + WHEEL_TURN_GAP_MS;
+        debug_runner.phase = DEBUG_PHASE_KEY_GAP;
+        return true;
+    }
+#endif
+    (void)op;
+    (void)now_ms;
+    return false;
+}
+
 static void press_key(const DebugOp *op, uint32_t now_ms)
 {
+    if (turn_wheel(op, now_ms)) {
+        return;
+    }
     debug_runner.key = (Key)op->first_length;
     debug_runner.until_ms = now_ms + op->first;
     debug_runner.phase = DEBUG_PHASE_KEY_HELD;

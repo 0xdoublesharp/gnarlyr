@@ -1,5 +1,6 @@
 #include "ui/icons.h"
 
+#include "core/i18n.h"
 #include "ui/brand_mark.h"
 
 #include <stdbool.h>
@@ -66,9 +67,9 @@ enum {
 #define LAST(op) ((op) | ICON_LAST_BIT)
 #define UNDRAWN(icon) (1u << ((icon) - FIRST_UNDRAWN))
 #define UNDRAWN_ICONS                                                                              \
-    (UNDRAWN(ICON_SHUFFLE) | UNDRAWN(ICON_DISPLAY) | UNDRAWN(ICON_THEME) | UNDRAWN(ICON_SLEEP) |   \
-     UNDRAWN(ICON_START) | UNDRAWN(ICON_RESCAN) | UNDRAWN(ICON_BLUETOOTH) |                        \
-     UNDRAWN(ICON_KEY_PLUS) | UNDRAWN(ICON_KEY_MINUS) | UNDRAWN(ICON_KEY_PLAY))
+    (UNDRAWN(ICON_DISPLAY) | UNDRAWN(ICON_THEME) | UNDRAWN(ICON_SLEEP) | UNDRAWN(ICON_RESCAN) |    \
+     UNDRAWN(ICON_BLUETOOTH) | UNDRAWN(ICON_KEY_PLUS) | UNDRAWN(ICON_KEY_MINUS) |                  \
+     UNDRAWN(ICON_KEY_PLAY))
 
 _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
                "UNDRAWN_ICONS holds one bit per icon");
@@ -111,6 +112,9 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
         ACCENT(FILL(1, 7, 18, 8)), ACCENT(FILL(3, 9, 16, 10)), ACCENT(FILL(5, 11, 14, 12)),        \
         ACCENT(FILL(5, 13, 14, 13)), ACCENT(FILL(4, 14, 8, 15)), ACCENT(FILL(11, 14, 15, 15)),     \
         ACCENT(FILL(4, 16, 6, 16)), LAST(ACCENT(FILL(13, 16, 15, 16)))
+#define SHUFFLE_GLYPH                                                                              \
+    LINE(1, 4, 5, 4), LINE(5, 4, 13, 14), ACCENT(TRIANGLE(14, 12, 18, 17, POINT_RIGHT)),           \
+        LINE(1, 14, 5, 14), LINE(5, 14, 13, 4), LAST(ACCENT(TRIANGLE(14, 2, 18, 7, POINT_RIGHT)))
 #define REPEAT_GLYPH                                                                               \
     LINE(2, 9, 2, 5), LINE(2, 5, 4, 3), LINE(4, 3, 16, 3), ACCENT(LINE(13, 0, 16, 3)),             \
         ACCENT(LINE(16, 3, 13, 6)), LINE(16, 9, 16, 13), LINE(16, 13, 14, 15),                     \
@@ -166,6 +170,7 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
         LAST(BLOCK(0, 15, 19, 17))
 #define PLUG_GLYPH                                                                                 \
     FILL(2, 0, 2, 3), FILL(6, 0, 6, 3), ACCENT(BLOCK(0, 4, 8, 9)), LAST(FILL(4, 10, 4, 13))
+#define START_GLYPH LINE(2, 9, 18, 9), ACCENT(LINE(8, 3, 2, 9)), LAST(ACCENT(LINE(2, 9, 8, 15)))
 #define KEY_MENU_GLYPH LINE(1, 4, 18, 4), ACCENT(LINE(1, 9, 18, 9)), LAST(LINE(1, 14, 18, 14))
 #define CHEVRON_GLYPH THICK(0, 0, 5, 6), LAST(THICK(5, 7, 0, 13))
 #define GLOBE_GLYPH                                                                                \
@@ -182,20 +187,33 @@ _Static_assert(ICON_KEY_MENU - FIRST_UNDRAWN < UNDRAWN_SPAN,
     LINE(1, 4, 17, 4), FILL(7, 1, 12, 2), BOX(4, 6, 15, 18), ACCENT(LINE(7, 9, 7, 15)),            \
         LAST(ACCENT(LINE(11, 9, 11, 15)))
 
+#define BOOK_GLYPH                                                                                 \
+    LINE(1, 3, 9, 6), LINE(17, 3, 9, 6), LINE(1, 3, 1, 14), LINE(17, 3, 17, 14),                   \
+        LINE(1, 14, 9, 17), LINE(17, 14, 9, 17), LAST(ACCENT(LINE(9, 6, 9, 17)))
+#define TURN_GLYPH LAST(ICON_OP(OP_LINE, 0, 0, 0, 0, 0))
+
 static const uint32_t GLYPHS[] = {
-    MUSIC_GLYPH,       AUDIOBOOK_GLYPH,     PODCAST_GLYPH,  NOW_PLAYING_GLYPH,
-    MIXTAPE_GLYPH,     AUDIO_GLYPH,         SETTINGS_GLYPH, COVER_FLOW_GLYPH,
-    ARTIST_GLYPH,      ALBUM_ARTIST_GLYPH,  ALBUM_GLYPH,    GENRE_GLYPH,
-    FOLDER_GLYPH,      SONG_GLYPH,          PLAYLIST_GLYPH, FAVORITE_GLYPH,
-    REPEAT_GLYPH,      POWER_GLYPH,         TIMEOUT_GLYPH,  CONTROLS_GLYPH,
-    DIAGNOSTICS_GLYPH, GAIN_GLYPH,          JACK_GLYPH,     USB_GLYPH,
-    KEY_MENU_GLYPH,    DISC_GLYPH,          HUB_GLYPH,      SEARCH_GLYPH,
-    COMPUTER_GLYPH,    PLAY_GLYPH,          PAUSE_GLYPH,    NEXT_GLYPH,
-    PREVIOUS_GLYPH,    PLAYING_GLYPH,       QUEUE_GLYPH,    SPEAKER_GLYPH,
-    ALBUM_SMALL_GLYPH, SHUFFLE_SMALL_GLYPH, BOLT_GLYPH,     BLUETOOTH_SMALL_GLYPH,
-    LOCK_GLYPH,        SONG_SMALL_GLYPH,    PLUG_GLYPH,     CHEVRON_GLYPH,
-    INFO_GLYPH,        TAG_GLYPH,           HIDE_GLYPH,     DELETE_GLYPH,
-    GLOBE_GLYPH,
+    MUSIC_GLYPH,         AUDIOBOOK_GLYPH,   PODCAST_GLYPH,
+    NOW_PLAYING_GLYPH,   MIXTAPE_GLYPH,     AUDIO_GLYPH,
+    SETTINGS_GLYPH,      COVER_FLOW_GLYPH,  ARTIST_GLYPH,
+    ALBUM_ARTIST_GLYPH,  ALBUM_GLYPH,       GENRE_GLYPH,
+    FOLDER_GLYPH,        SONG_GLYPH,        PLAYLIST_GLYPH,
+    FAVORITE_GLYPH,      SHUFFLE_GLYPH,     REPEAT_GLYPH,
+    POWER_GLYPH,         TIMEOUT_GLYPH,     CONTROLS_GLYPH,
+    START_GLYPH,         DIAGNOSTICS_GLYPH, GAIN_GLYPH,
+    JACK_GLYPH,          USB_GLYPH,         KEY_MENU_GLYPH,
+    DISC_GLYPH,          HUB_GLYPH,         SEARCH_GLYPH,
+    COMPUTER_GLYPH,      PLAY_GLYPH,        PAUSE_GLYPH,
+    NEXT_GLYPH,          PREVIOUS_GLYPH,    PLAYING_GLYPH,
+    QUEUE_GLYPH,         SPEAKER_GLYPH,     ALBUM_SMALL_GLYPH,
+    SHUFFLE_SMALL_GLYPH, BOLT_GLYPH,        BLUETOOTH_SMALL_GLYPH,
+    LOCK_GLYPH,          SONG_SMALL_GLYPH,  PLUG_GLYPH,
+    CHEVRON_GLYPH,       INFO_GLYPH,        TAG_GLYPH,
+    HIDE_GLYPH,          DELETE_GLYPH,      GLOBE_GLYPH,
+    BOOK_GLYPH,
+#if !BOARD_INPUT_HAS_WHEEL
+    TURN_GLYPH,          TURN_GLYPH,
+#endif
 };
 
 typedef struct Pen {
@@ -437,8 +455,13 @@ static bool drawn(int icon)
     return offset >= UNDRAWN_SPAN || ((UNDRAWN_ICONS >> offset) & 1u) == 0;
 }
 
+static const uint32_t CHEVRON_LEFT[2] = {THICK(5, 0, 0, 6), LAST(THICK(0, 7, 5, 13))};
+
 static const uint32_t *glyph(IconId icon)
 {
+    if (icon == ICON_CHEVRON && i18n_is_rtl()) {
+        return CHEVRON_LEFT;
+    }
     const uint32_t *word = GLYPHS;
     for (int index = ICON_NONE + 1; index < (int)icon; index++) {
         while (index != ICON_LOGO && drawn(index) && (*word++ & ICON_LAST_BIT) == 0) {
@@ -470,6 +493,30 @@ static Pen pen_for(Canvas *canvas, IconId icon, Rect area)
                  .grid = rows};
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+void icon_draw_mask(Canvas *canvas, IconMask mask, const uint16_t *rows, Color ink)
+{
+    for (int row = 0; row < 13; row++) {
+        for (int bit = 0; bit < 13; bit++) {
+            if (rows[row] & (1u << bit)) {
+                int dx = mask.mirror ? 12 - bit : bit;
+                canvas_blend_pixel(canvas, (Point){mask.x + dx, mask.y + row}, ink,
+                                   COLOR_ALPHA_OPAQUE);
+            }
+        }
+    }
+}
+
+static void draw_turn(Canvas *canvas, IconId icon, Rect box, Color ink)
+{
+    static const uint16_t arrow[] = {0x0000, 0x10f8, 0x13fe, 0x1f0e, 0x1e07, 0x1f83, 0x0003,
+                                     0x0003, 0x1807, 0x0e0e, 0x07fc, 0x01f0, 0x0000};
+    int x = box.x + (box.width - 13) / 2;
+    int y = box.y + (box.height - 13) / 2;
+    icon_draw_mask(canvas, (IconMask){x, y, icon == ICON_TURN_CCW}, arrow, ink);
+}
+#endif
+
 void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink)
 {
     Canvas clipped = canvas_clipped(canvas, area);
@@ -478,9 +525,15 @@ void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink)
         return;
     }
     if (icon == ICON_LOGO) {
-        brand_mark_draw(&clipped, (BrandMark){.area = area, .alpha = UINT8_MAX});
+        brand_mark_draw(&clipped, (BrandMark){.area = area, .alpha = UINT8_MAX, .ink = ink.accent});
         return;
     }
+#if BOARD_INPUT_HAS_WHEEL
+    if (icon == ICON_TURN_CW || icon == ICON_TURN_CCW) {
+        draw_turn(&clipped, icon, area, ink.main);
+        return;
+    }
+#endif
     Pen pen = pen_for(&clipped, icon, area);
     const uint32_t *word = glyph(icon);
     do {

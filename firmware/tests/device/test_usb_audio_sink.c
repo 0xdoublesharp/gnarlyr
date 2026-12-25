@@ -545,9 +545,48 @@ static void restarting_the_sink_discards_a_partial_dop64_lock(void)
     CHECK(sink.dop_pending);
 }
 
+static void packets_stay_contiguous_across_the_frame_counter_wrap(void)
+{
+    static uint32_t samples[2 * USB_DAC_RING_FRAMES];
+    UsbAudioSink sink;
+    usb_audio_sink_init(&sink, samples, USB_DAC_RING_FRAMES);
+    usb_audio_sink_start(&sink, RATE, 2, false);
+    sink.written = UINT32_MAX;
+    sink.cleared = UINT32_MAX;
+    uint32_t last = UINT32_MAX % USB_DAC_RING_FRAMES;
+    uint32_t next = (last + 1) % USB_DAC_RING_FRAMES;
+    uint8_t packet[4];
+    packet_16(packet, 1, 1);
+    usb_audio_sink_write(&sink, packet, sizeof packet, UINT32_MAX);
+    packet_16(packet, 1, 2);
+    usb_audio_sink_write(&sink, packet, sizeof packet, UINT32_MAX);
+    CHECK_EQUAL(0x01010000u, samples[2 * last]);
+    CHECK_EQUAL(0x02020000u, samples[2 * next]);
+    CHECK_EQUAL(1, sink.written);
+}
+
+static void filtered_input_goes_to_its_own_ring_and_the_output_stays_silent_until_it_arrives(void)
+{
+    static uint32_t held[RING_FRAMES * 2];
+    static const uint8_t LOUD[PACKET_FRAMES * 4] = {0x7F, 0x7F, 0x7F, 0x7F};
+    UsbAudioSink sink = started_sink(2);
+    sink.input = held;
+    usb_audio_sink_start(&sink, RATE, 2, false);
+    CHECK_EQUAL(2, sink.epoch);
+    usb_audio_sink_write(&sink, LOUD, sizeof LOUD, 0);
+    CHECK_EQUAL(0x7F7F0000u, held[0]);
+    CHECK_EQUAL(0xDEADBEEFu, ring[0]);
+    CHECK_EQUAL(0, ring[2 * PACKET_FRAMES]);
+    usb_audio_sink_write(&sink, LOUD, sizeof LOUD, 1000);
+    CHECK_EQUAL(3, sink.epoch);
+    CHECK_EQUAL(1000 + TARGET, sink.first);
+    CHECK_EQUAL(0, ring[2 * sink.first]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(packets_stay_contiguous_across_the_frame_counter_wrap),
         TEST_CASE(dop64_requires_thirty_two_stereo_frames_before_switching),
         TEST_CASE(partial_or_repeated_markers_do_not_lock),
         TEST_CASE(dop64_requires_high_speed_wide_samples_and_unity_gain),
@@ -577,6 +616,7 @@ int main(void)
         TEST_CASE(an_underrun_restarts_twenty_milliseconds_ahead_of_the_output),
         TEST_CASE(an_overflow_also_restarts_near_the_output),
         TEST_CASE(writing_wraps_around_the_end_of_the_ring),
+        TEST_CASE(filtered_input_goes_to_its_own_ring_and_the_output_stays_silent_until_it_arrives),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

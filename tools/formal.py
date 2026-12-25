@@ -687,7 +687,7 @@ def work_directory(stamp=None):
     return folder
 
 
-def environment(work):
+def environment():
     env = dict(os.environ)
     temporary = SCRATCH / "tmp" / "formal" / BUILD_NAME
     temporary.mkdir(parents=True, exist_ok=True)
@@ -837,7 +837,7 @@ def main(argv=None, runner=run_tool, which=shutil.which, tla_check=tla_problem):
         return EXIT_MISSING_TOOLS
     work = work_directory()
     work.mkdir(parents=True, exist_ok=True)
-    env = environment(work)
+    env = environment()
     outcomes = run_all(chosen, manifest, work, env, runner, args)
     if not args.cover:
         dependency_notes(manifest, outcomes)

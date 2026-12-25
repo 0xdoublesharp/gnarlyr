@@ -2,8 +2,11 @@
 
 #include "app/app.h"
 #include "app/debug_loop.h"
+#include "app_render.h"
+#include "app_state.h"
 #include "bluetooth_store.h"
 #include "board.h"
+#include "button_caps.h"
 #include "card_files.h"
 #include "check.h"
 #include "debug_probe.h"
@@ -16,7 +19,9 @@
 #include "internal_volume.h"
 #include "language.h"
 #include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -59,8 +64,18 @@ static struct {
     uint32_t copies;
     uint32_t restarts;
     uint32_t settles;
+    uint32_t extension_starts;
+    uint32_t animations;
+    uint32_t notices;
+    bool motion_on_last_notice;
+    uint8_t seen_percents[8];
+    uint32_t seen_percent_count;
+    bool report_progress;
     bool settled_change;
     bool unplugged;
+    bool read_through;
+    uint32_t reads;
+    BlockDevice watched;
     uint8_t bytes[UPDATE_TRIAL_FILE_BYTES];
 } card;
 
@@ -159,8 +174,16 @@ bool trial_record_copy(const TrialDisk *disk, uint32_t from, uint32_t to, uint32
 {
     (void)disk;
     (void)words;
-    (void)progress;
     CHECK(from != to);
+    if (card.report_progress && progress.report != NULL) {
+        static const uint32_t STEPS[] = {0, 2, 5, 50, 100};
+        for (size_t index = 0; index < TEST_CASE_COUNT(STEPS); index++) {
+            progress.report(progress.context, STEPS[index], 100);
+            if (card.seen_percent_count < TEST_CASE_COUNT(card.seen_percents)) {
+                card.seen_percents[card.seen_percent_count++] = app_notice.motion.percent;
+            }
+        }
+    }
     if (fails(COPY_SLOT)) {
         card.valid[to == SLOT_2] = false;
         return false;
@@ -233,6 +256,11 @@ bool user_state_run(const UserStateIo *io, const char *build, bool changed)
     (void)io;
     (void)build;
     card.settles++;
+    card.watched = volume.device;
+    if (card.read_through) {
+        uint8_t sector[FAT_SECTOR_SIZE];
+        CHECK(card.watched.read(card.watched.context, 0, 1, sector));
+    }
     if (fails(SETTLE_USER)) {
         return false;
     }
@@ -260,6 +288,24 @@ void language_descriptor_refresh(const UserStateIo *io, const char *build)
     (void)build;
 }
 
+void button_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void disc_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
+void player_caps_refresh(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    (void)build;
+}
+
 const char *hal_system_version(void)
 {
     return "test";
@@ -279,10 +325,46 @@ void app_show_notice(const char *title, const char *message)
 {
     (void)title;
     (void)message;
+    card.notices++;
+    card.motion_on_last_notice =
+        app_notice.motion.running && app_notice.motion.owner == &app_notice.notice;
+}
+
+void app_animate_notice(void)
+{
+    card.animations++;
+}
+
+void app_show_progress(const char *title, const char *message)
+{
+    app_show_notice(title, message);
 }
 
 void board_display_service(void)
 {
+}
+
+AppNoticeState app_notice;
+
+void app_render_area(Rect area, FrameDrawer drawer)
+{
+    (void)area;
+    (void)drawer;
+}
+
+void board_extension_start(void)
+{
+    card.extension_starts++;
+}
+
+uint32_t hal_clock_milliseconds(void)
+{
+    return 0;
+}
+
+const void *hal_system_extension_code(void)
+{
+    return NULL;
 }
 
 const char SETTINGS_STORE_PATH[] = "/settings.bin";
@@ -337,6 +419,13 @@ void settings_store_read(SettingsStore *store)
     (void)store;
 }
 
+void settings_store_restore_playback(const SettingsStore *store, Player *player, uint32_t seed)
+{
+    (void)store;
+    (void)player;
+    (void)seed;
+}
+
 bool player_restore(Player *player, bool cold_start)
 {
     (void)player;
@@ -385,17 +474,56 @@ bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *report, boo
     return false;
 }
 
-CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
+void card_files_report(CardFilesReport files, uint32_t now_ms)
 {
-    (void)created;
-    (void)available;
-    (void)rebuilt;
-    return (CardStartScan){0};
+    (void)files;
+    (void)now_ms;
 }
 
-static void trial_exposes_library_open(void)
+void empty_notice_show(void)
+{
+}
+
+bool music_walk_start(uint32_t files, bool *unchecked)
+{
+    (void)files;
+    (void)unchecked;
+    return false;
+}
+
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    (void)capacity;
+    (void)scratch;
+    return SCAN_NO_CODE;
+}
+
+const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
+                                  uint32_t capacity)
+{
+    (void)outcome;
+    (void)covers;
+    (void)capacity;
+    return text;
+}
+
+bool language_attach(const char *code, const LanguageSource *custom)
+{
+    (void)code;
+    (void)custom;
+    return false;
+}
+
+static void trial_exposes_storage_and_font_operations(void)
 {
     CHECK(TRIAL_BOOT_MODULE_ENTRY.library_open == library_store_open);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.rescan_prepare == library_rescan_prepare);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.rescan_format == library_rescan_format);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.attach_language == language_attach);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.decode_extra == font_pack_decode_extra);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.card_files_report == card_files_report);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.empty_notice == empty_notice_show);
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.music_walk == music_walk_start);
 }
 
 static void boot_retries_a_transient_storage_failure(void)
@@ -502,6 +630,36 @@ static void promotion_can_resume_after_its_final_record_write_fails(void)
     expect_record(UPDATE_TRIAL_NONE, 0);
 }
 
+static void promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, NO_FAULT);
+    app_notice.motion = (WireMotion){0};
+    card.report_progress = true;
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK_EQUAL(1, card.extension_starts);
+    CHECK_EQUAL(WIRE_SHAPE_ICOSAHEDRON, app_notice.motion.shape);
+    CHECK_EQUAL(5, card.seen_percent_count);
+    CHECK_EQUAL(0, card.seen_percents[0]);
+    CHECK_EQUAL(2, card.seen_percents[1]);
+    CHECK_EQUAL(5, card.seen_percents[2]);
+    CHECK_EQUAL(50, card.seen_percents[3]);
+    CHECK_EQUAL(100, card.seen_percents[4]);
+    CHECK_EQUAL(2, card.animations);
+    CHECK(!app_notice.motion.running);
+
+    start((UpdateTrial){UPDATE_TRIAL_RUNNING, 1}, COPY_SLOT);
+    app_notice.motion = (WireMotion){0};
+    shared.trial.running = true;
+    shared.last_session.end = HAL_USB_END_EJECTED;
+    shared.last_session.internal_write_ok = true;
+    TRIAL_BOOT_MODULE_ENTRY.session_end(&shared, buffer, RUNNING_HEADER_WORDS);
+    CHECK(!app_notice.motion.running);
+    CHECK(!card.motion_on_last_notice);
+}
+
 static void failed_cleanup_keeps_a_terminal_record(void)
 {
     start((UpdateTrial){UPDATE_TRIAL_ROLLED_BACK, 0}, DELETE_RECORD);
@@ -528,6 +686,35 @@ static void failed_settle_keeps_work_pending(void)
         CHECK_EQUAL(0, shared.trial.settle);
         expect_record(UPDATE_TRIAL_NONE, 0);
     }
+}
+
+static bool count_read(void *context, uint32_t lba, uint32_t count, void *out)
+{
+    (void)lba;
+    (void)count;
+    (void)out;
+    CHECK(context == &card);
+    card.reads++;
+    return true;
+}
+
+static void settling_watches_the_volume_and_puts_it_back(void)
+{
+    static const Fault FAULTS[] = {NO_FAULT, SETTLE_USER};
+    for (size_t index = 0; index < TEST_CASE_COUNT(FAULTS); index++) {
+        start((UpdateTrial){UPDATE_TRIAL_NONE, 0}, FAULTS[index]);
+        card.read_through = true;
+        volume.device = (BlockDevice){count_read, &card, NULL};
+        shared.trial.settle = USB_SETTLE_CHANGED;
+        CHECK_EQUAL(FAULTS[index] == NO_FAULT, TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
+        CHECK(card.watched.read != count_read);
+        CHECK(card.watched.write == NULL);
+        CHECK_EQUAL(1, card.reads);
+        CHECK(volume.device.read == count_read);
+        CHECK(volume.device.context == &card);
+        CHECK(volume.device.write == NULL);
+    }
+    volume.device = (BlockDevice){0};
 }
 
 #ifdef ECHO_DEBUG_LOOP
@@ -612,7 +799,7 @@ static void failed_script_handoff_reports_the_reason_and_only_reconnects_if_safe
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(trial_exposes_library_open),
+        TEST_CASE(trial_exposes_storage_and_font_operations),
         TEST_CASE(boot_retries_a_transient_storage_failure),
 #ifdef ECHO_DEBUG_LOOP
         TEST_CASE(staged_script_is_compiled_before_it_starts),
@@ -623,7 +810,9 @@ int main(void)
         TEST_CASE(promotion_retries_a_transient_storage_failure),
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
         TEST_CASE(promotion_waits_for_a_cable),
+        TEST_CASE(promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure),
         TEST_CASE(failed_settle_keeps_work_pending),
+        TEST_CASE(settling_watches_the_volume_and_puts_it_back),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

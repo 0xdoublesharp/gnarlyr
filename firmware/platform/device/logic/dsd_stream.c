@@ -29,7 +29,8 @@ bool dsd_stream_start_mode(DsdStream *stream, FlacInput input, uint32_t start_ms
                           .track = track,
                           .first = track.data_offset + skip,
                           .bytes = track.data_bytes - skip,
-                          .request_dop = dop};
+                          .request_dop = dop,
+                          .output = stream->output};
     uint64_t remaining = track.samples - first_byte * 8;
     number(stream->header, 0x50445344u, 4);
     number(stream->header + 4, track.rate, 4);

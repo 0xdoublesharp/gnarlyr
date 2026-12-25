@@ -274,7 +274,7 @@ static void a_landscape_panel_sits_beside_the_list(void)
     CHECK_EQUAL(TEST_SCREEN_HEIGHT - TEST_HEADER_HEIGHT, panel_area.height);
 }
 
-static void a_portrait_panel_sits_below_the_list_across_the_screen(void)
+static void a_portrait_panel_sits_above_the_list_across_the_screen(void)
 {
     static Theme theme;
     theme = portrait_menu_theme();
@@ -282,7 +282,7 @@ static void a_portrait_panel_sits_below_the_list_across_the_screen(void)
     CHECK_EQUAL(1, panel_draws);
     CHECK_EQUAL(0, panel_area.x);
     CHECK_EQUAL(theme.metrics.screen_width, panel_area.width);
-    CHECK_EQUAL(theme.metrics.screen_height - panel_area.y, panel_area.height);
+    CHECK_EQUAL(theme.metrics.header_height, panel_area.y);
     CHECK(panel_area.height >= PANEL_MIN_HEIGHT);
 }
 
@@ -294,21 +294,25 @@ static void a_short_portrait_list_leaves_the_panel_the_rest(void)
     int crowded = panel_area.height;
     open_menu_with_panel(&theme, 2, 10);
     CHECK(panel_area.height > crowded);
-    CHECK_EQUAL(theme.metrics.header_height + 2 * theme.metrics.row_height, panel_area.y);
+    CHECK_EQUAL(theme.metrics.screen_height - 2 * theme.metrics.row_height,
+                panel_area.y + panel_area.height);
 }
 
-static void a_portrait_list_keeps_the_selection_visible_above_the_panel(void)
+static void a_portrait_list_keeps_the_selection_visible_below_the_panel(void)
 {
     static Theme theme;
     theme = portrait_menu_theme();
     Screen *screen = open_menu_with_panel(&theme, 5, 10);
     next(screen, 4);
-    Canvas canvas = ui_test_canvas();
+    static Color pixels[TEST_SCREEN_WIDTH * TEST_SCREEN_HEIGHT];
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, TEST_SCREEN_HEIGHT, TEST_SCREEN_WIDTH});
+    canvas_clear(&canvas, 0x0821);
     screen->update(screen->context, 200);
     screen->draw(screen->context, &canvas);
-    Rect above_panel = {theme.metrics.screen_width / 2, theme.metrics.header_height, 1,
-                        panel_area.y - theme.metrics.header_height};
-    CHECK(ui_test_area_has_color(&canvas, above_panel, theme.colors.selection_background));
+    int list_top = panel_area.y + panel_area.height;
+    Rect below_panel = {theme.metrics.screen_width / 2, list_top, 1,
+                        theme.metrics.screen_height - list_top};
+    CHECK(ui_test_area_has_color(&canvas, below_panel, theme.colors.selection_background));
 }
 
 static bool hidden_icon(const void *context)
@@ -343,9 +347,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_landscape_panel_sits_beside_the_list),
-        TEST_CASE(a_portrait_panel_sits_below_the_list_across_the_screen),
+        TEST_CASE(a_portrait_panel_sits_above_the_list_across_the_screen),
         TEST_CASE(a_short_portrait_list_leaves_the_panel_the_rest),
-        TEST_CASE(a_portrait_list_keeps_the_selection_visible_above_the_panel),
+        TEST_CASE(a_portrait_list_keeps_the_selection_visible_below_the_panel),
         TEST_CASE(the_menu_title_is_the_screen_title),
         TEST_CASE(an_unconfigured_menu_keeps_the_plain_list_layout),
         TEST_CASE(menu_icons_follow_the_visible_item_mapping),

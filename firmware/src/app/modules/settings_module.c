@@ -1,13 +1,38 @@
 #include "app/app.h"
+#include "audio_settings.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
 #include <stddef.h>
 
 #include "core/i18n.h"
+#include "core/random.h"
 #include "core/string_builder.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
+#include "hal/system.h"
 #include "language_source.h"
+#include "library/library_browse.h"
+#include "library/spoken_path.h"
+
+static int music_position(const AppScreens *screens, int row, bool editing)
+{
+    const Settings *settings = &screens->context.settings->settings;
+    int visible = 0;
+    for (int index = 0; index < MUSIC_MENU_ITEM_COUNT; index++) {
+        int item = settings->music_order[index];
+        if (((settings->music_hidden >> item) & 1u) != 0 ||
+            (item >= MUSIC_ITEM_COUNT &&
+             !screens->shelf_entries[item - MUSIC_ITEM_COUNT].present)) {
+            continue;
+        }
+        if (editing ? row == visible : row == index) {
+            return editing ? index : visible;
+        }
+        visible++;
+    }
+    return 0;
+}
 
 static bool home_changed(void *context, Settings *next)
 {
@@ -17,22 +42,71 @@ static bool home_changed(void *context, Settings *next)
     if (!settings_action_publish(settings, next)) {
         return false;
     }
-    app_screens_arrange_home(screens);
+    const HomeEditor *editor = &screens->modules.settings.settings.home_editor;
+    if (editor->config.music) {
+        screens->music.config.item_count = app_screens_arrange_music_items(screens);
+        int position = music_position(screens, editor->list.selected, false);
+        list_view_select(&screens->music.list, position, 0);
+    } else {
+        app_screens_arrange_home(screens);
+    }
     return true;
+}
+
+static ScreenAction open_editor(void *context, bool music)
+{
+    AppScreens *screens = context;
+    SettingsScreens *settings = &screens->modules.settings.settings;
+    HomeEditorConfig config = {.settings = &screens->context.settings->settings,
+                               .items = music ? APP_MUSIC_ITEMS : APP_HOME_ITEMS,
+                               .music = music,
+                               .theme = screens->context.theme,
+                               .toast = screens->context.toast,
+                               .changed = home_changed,
+                               .context = screens};
+    Screen *screen = home_editor_init(&settings->home_editor, config);
+    if (music) {
+        int position = music_position(screens, screens->music.list.selected, true);
+        list_view_select(&settings->home_editor.list, position, 0);
+    }
+    return screen_action_push(screen);
+}
+
+static ScreenAction open_home_editor(void *context)
+{
+    return open_editor(context, false);
+}
+
+static ScreenAction open_music_editor(void *context)
+{
+    return open_editor(context, true);
 }
 
 static void bind_home_editor(AppScreens *screens)
 {
     SettingsModuleScreens *own = &screens->modules.settings;
-    HomeEditorConfig config = {.settings = &screens->context.settings->settings,
-                               .items = APP_HOME_ITEMS,
-                               .theme = screens->context.theme,
-                               .toast = screens->context.toast,
-                               .changed = home_changed,
-                               .context = screens};
-    Screen *editor = home_editor_init(&own->home_editor, config);
-    own->settings.items[SETTINGS_HOME_ITEM].select = menu_open_screen;
-    own->settings.items[SETTINGS_HOME_ITEM].context = editor;
+    own->settings.items[SETTINGS_HOME_ITEM].select = open_home_editor;
+    own->settings.items[SETTINGS_HOME_ITEM].context = screens;
+    own->settings.items[SETTINGS_MUSIC_ITEM].select = open_music_editor;
+    own->settings.items[SETTINGS_MUSIC_ITEM].context = screens;
+}
+
+_Static_assert(STR_THEME_SLEEVE - STR_THEME_GRAPHITE == APPEARANCE_SLEEVE - APPEARANCE_GRAPHITE,
+               "theme names follow the appearance order");
+
+static const char *theme_value(const void *context)
+{
+    const AppScreens *screens =
+        (const AppScreens *)(const void *)((const char *)context -
+                                           offsetof(AppScreens, modules.views.themes.screen));
+    const ThemeRuntime *runtime = screens->context.themes;
+    if (runtime != NULL && runtime->active) {
+        return runtime->name;
+    }
+    int base = runtime != NULL && runtime->stored
+                   ? runtime->saved_base
+                   : (int)screens->context.settings->settings.appearance;
+    return i18n_text((StringId)(STR_THEME_GRAPHITE + base));
 }
 
 static void bind(AppScreens *screens)
@@ -45,6 +119,7 @@ static void bind(AppScreens *screens)
         .graphic = &screens->modules.equalizer.graphic.screen,
         .parametric = &screens->modules.equalizer.parametric.screen,
         .card_format = &screens->modules.format.card.screen,
+        .set_clock = &screens->modules.format.set_clock.screen,
         .format_prepare = app_release_audio,
         .reload = app_reload,
         .headphones = context->headphones,
@@ -66,6 +141,7 @@ static void bind(AppScreens *screens)
         if (own->settings.items[at].label == i18n_text(STR_THEME)) {
             own->settings.items[at] =
                 app_screens_open_item(STR_THEME, &screens->modules.views.themes.screen);
+            own->settings.items[at].value = theme_value;
         }
     }
     bind_home_editor(screens);
@@ -81,6 +157,71 @@ static Screen *language_row(AppScreens *screens)
 static Screen *usb_modes(AppScreens *screens, bool prompt)
 {
     return settings_screens_usb_modes(&screens->modules.settings.settings, prompt);
+}
+
+static bool is_music_song(const Library *library, BrowseQuery query, uint32_t position)
+{
+    BrowseItem item;
+    LibraryTrack record;
+    char path[PLAYER_PATH_CAPACITY];
+    return browse_item(library, query, position, &item) && item.kind == BROWSE_ITEM_TRACK &&
+           !library_hidden(library, item.index) &&
+           library_read_track(library, item.index, &record) &&
+           library_read_string(library, record.path, path, sizeof path) &&
+           spoken_kind_of(path) == SPOKEN_NONE;
+}
+
+static Screen *shuffle_all(AppScreens *screens)
+{
+    const LibraryStore *store = screens->context.store;
+    if (!store->available) {
+        return &screens->no_library.screen;
+    }
+    BrowseQuery query = browse_root_query(BROWSE_ALL_SONGS);
+    uint32_t count = browse_count(&store->library, query);
+    if (count == 0) {
+        return &screens->no_library.screen;
+    }
+    Player *player = screens->context.player;
+    uint32_t seed = hal_clock_microseconds() ^ (hal_clock_milliseconds() * UINT32_C(2654435761)) ^
+                    (player->token_counter * UINT32_C(2246822519));
+    Random random = random_seeded(seed);
+    uint32_t start = random_below_inline(&random, count);
+    uint32_t pick = count;
+    for (uint32_t step = 0; step < count; step++) {
+        if ((step & 15u) == 0) {
+            hal_audio_service();
+            hal_system_keep_alive();
+        }
+        uint32_t candidate = (start + step) % count;
+        if (is_music_song(&store->library, query, candidate)) {
+            pick = candidate;
+            break;
+        }
+    }
+    if (pick == count) {
+        return &screens->no_library.screen;
+    }
+    uint32_t queue_seed = random_next(&random);
+    ShuffleMode previous = player->shuffle;
+    player->shuffle = SHUFFLE_SONGS;
+    PlayerListStart request = {.source = query, .position = pick, .seed = queue_seed};
+    if (!player_play_from(player, request)) {
+        player->shuffle = previous;
+        if (screens->context.toast != NULL) {
+            toast_show(screens->context.toast, i18n_text(STR_SONG_FAILED),
+                       hal_clock_milliseconds());
+        }
+        return NULL;
+    }
+    if (screens->context.settings->settings.shuffle != SHUFFLE_SONGS) {
+        Settings next;
+        SettingsContext *context = &screens->modules.settings.settings.context;
+        settings_action_candidate(context, &next);
+        next.shuffle = SHUFFLE_SONGS;
+        (void)settings_action_publish(context, &next);
+    }
+    return &screens->now_playing.screen;
 }
 
 static ScreenAction menu_hold(AppScreens *screens, uint8_t action)
@@ -118,7 +259,8 @@ static void reload(AppScreens *screens)
     for (int index = 0; stack != NULL && index < stack->depth; index++) {
         if (stack->screens[index] == &settings->language.screen) {
             settings_screens_restore_languages(settings);
-            break;
+        } else if (stack->screens[index] == &settings->sleep_choice.screen) {
+            settings_screens_restore_sleep(settings);
         }
     }
 }
@@ -133,9 +275,12 @@ const SettingsModuleEntry SETTINGS_MODULE_ENTRY = {
     .menu_hold = menu_hold,
     .language_row = language_row,
     .usb_modes = usb_modes,
+    .shuffle_all = shuffle_all,
 #ifdef ECHO_DEBUG_LOOP
     .choose_tables = &SETTINGS_CHOOSE_TABLES,
 #endif
     .dac_headphones = headphone_store_choose_for_dac,
     .file_sound = language_source_file_sound,
+    .cycle_gain = audio_settings_cycle_gain,
+    .attach_language = language_attach,
 };

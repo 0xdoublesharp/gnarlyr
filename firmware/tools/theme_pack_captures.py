@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "firmware/tools"))
 from identity import IDENTITY
 from library_index import TrackInfo, build_library, encode_library
+from player_emulator import music_menu
 import theme_pack
 
 
@@ -80,7 +81,7 @@ def main():
     views = {
         "home": ("Home", ""),
         "list": ("Music", "play"),
-        "now-playing": ("Now Playing", ",".join(["play"] + ["down"] * 7 + ["play", "play"])),
+        "now-playing": ("Now Playing", "play," + music_menu.script_keys("STR_ALL_SONGS") + ",play"),
         "settings": ("Settings", "up,play"),
         "theme-picker": ("Theme", "up,play,down,down,play,down,down,play"),
     }

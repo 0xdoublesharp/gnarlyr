@@ -31,6 +31,7 @@ static const Expected TAGGED[] = {
     {"tagged.wav", TAG_FORMAT_WAV, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.wma", TAG_FORMAT_WMA, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.ape", TAG_FORMAT_APE, "Post-Rock", 3442, TAG_PICTURE_RAW},
+    {"tagged.wv", TAG_FORMAT_WAVPACK, "Post-Rock", 1000, TAG_PICTURE_RAW},
     {"tagged.dsf", TAG_FORMAT_DSF, "Post-Rock", 100, TAG_PICTURE_RAW},
     {"tagged.dff", TAG_FORMAT_DFF, "Post-Rock", 100, TAG_PICTURE_RAW},
 };
@@ -190,7 +191,7 @@ static void a_truncated_file_fails_cleanly(void)
 static const char *const ALL_FIXTURES[] = {
     "tagged.flac",       "tagged.ogg", "tagged.opus", "id3v24.mp3",    "id3v23_vbr.mp3",
     "id3v1_no_xing.mp3", "aac.m4a",    "alac.m4a",    "tagged.wav",    "tagged.wma",
-    "tagged.ape",        "tagged.dsf", "tagged.dff",  "untagged.flac",
+    "tagged.ape",        "tagged.dsf", "tagged.dff",  "untagged.flac", "tagged.wv",
 };
 
 static void damaged_files_never_read_outside_the_file(void)
@@ -648,7 +649,7 @@ static void metadata_read_failures_leave_terminated_fields_and_bounded_pictures(
 {
     static const char *const names[] = {
         "id3v24.mp3", "tagged.wma", "tagged.flac", "tagged.ogg", "aac.m4a",
-        "tagged.wav", "tagged.ape", "tagged.dsf",  "tagged.dff",
+        "tagged.wav", "tagged.ape", "tagged.dsf",  "tagged.dff", "tagged.wv",
     };
     for (size_t format = 0; format < sizeof names / sizeof names[0]; format++) {
         Fixture fixture;
@@ -1206,6 +1207,22 @@ static void a_chain_whose_last_page_has_another_serial_keeps_the_first_links_dur
     add_opus_link(&build, 0x5B, 6000, 100);
     read_built_opus(&build, &tags);
     CHECK_EQUAL(2000u, tags.duration_ms);
+}
+
+static void a_comment_running_past_the_last_ogg_page_ends_the_tags(void)
+{
+    static OggBuild build;
+    static TrackTags tags;
+    const uint8_t head[19] = {'O', 'p', 'u', 's', 'H', 'e', 'a', 'd', 1, 2, 0x38, 0x01, 0x80, 0xBB};
+    uint8_t comments[64] = "OpusTags";
+    put_le32(comments + 12, 1000000);
+    put_le32(comments + 16, sizeof comments - 4);
+    memcpy(comments + 20, "TITLE=", 6);
+    ogg_add_page(&build, 2, 0, (OggBody){head, sizeof head, false});
+    ogg_add_page(&build, 0, 0, (OggBody){comments, sizeof comments, false});
+    MemorySource memory = {.bytes = build.bytes, .size = build.size};
+    track_tags_read(memory_source(&memory), build.size, TAG_FORMAT_OGG, &tags);
+    CHECK(memory.reads < 50);
 }
 
 typedef struct Mp4TagFixture {
@@ -2082,6 +2099,28 @@ static void id3_skip_stops_at_the_file_end_and_on_empty_mp3_headers(void)
     CHECK_EQUAL(0u, skip_in(bytes, 9, false));
 }
 
+static void qoa_duration_comes_from_the_static_sample_count(void)
+{
+    enum {
+        TAIL = 8 + 4136,
+        FILE_BYTES = TAIL + 72
+    };
+    uint8_t bytes[FILE_BYTES] = {'q',        'o', 'a',  'f',  0,    0,  0x14, 0x1F,
+                                 2,          0,   0xAC, 0x44, 0x14, 0,  0x10, 0x28,
+                                 [TAIL] = 2, 0,   0xAC, 0x44, 0,    31, 0,    72};
+    MemorySource memory = {.bytes = bytes, .size = sizeof bytes};
+    ByteSource input = memory_source(&memory);
+    TrackTags tags;
+    CHECK_EQUAL(TAG_FORMAT_QOA, track_tags_format_for_name("track.QOA"));
+    CHECK(track_tags_read_index(input, sizeof bytes, TAG_FORMAT_QOA, &tags));
+    CHECK_EQUAL(117u, tags.duration_ms);
+    CHECK_EQUAL('\0', tags.text[TAG_TITLE][0]);
+    CHECK_EQUAL(TAG_PICTURE_NONE, tags.picture.kind);
+    CHECK(!track_tags_read(input, sizeof bytes - 1, TAG_FORMAT_QOA, &tags));
+    bytes[TAIL + 3] ^= 1;
+    CHECK(!track_tags_read(input, sizeof bytes, TAG_FORMAT_QOA, &tags));
+}
+
 static void put_be32_at(uint8_t *bytes, uint32_t value)
 {
     bytes[0] = (uint8_t)(value >> 24);
@@ -2209,9 +2248,510 @@ static void id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover(vo
     free(flac.bytes);
 }
 
+static void mp4_put64(uint8_t *bytes, uint64_t value)
+{
+    mp4_put32(bytes, (uint32_t)(value >> 32));
+    mp4_put32(bytes + 4, (uint32_t)value);
+}
+
+static uint32_t build_fragmented_moov(Mp4TagFixture *file, uint32_t movie_scale,
+                                      uint32_t media_scale, uint32_t track_id, uint32_t mehd_ver,
+                                      uint64_t mehd_duration, uint32_t trex_duration,
+                                      bool with_chpl)
+{
+    uint32_t moov = mp4_open_atom(file, "moov");
+    uint32_t mvhd = mp4_open_atom(file, "mvhd");
+    mp4_put32(file->bytes + file->length + 12, movie_scale);
+    file->length += 20;
+    mp4_close_atom(file, mvhd);
+
+    uint32_t trak = mp4_open_atom(file, "trak");
+    uint32_t tkhd = mp4_open_atom(file, "tkhd");
+    mp4_put32(file->bytes + file->length + 12, track_id);
+    file->length += 20;
+    mp4_close_atom(file, tkhd);
+
+    uint32_t mdia = mp4_open_atom(file, "mdia");
+    uint32_t mdhd = mp4_open_atom(file, "mdhd");
+    mp4_put32(file->bytes + file->length + 12, media_scale);
+    mp4_put32(file->bytes + file->length + 16, 0);
+    file->length += 20;
+    mp4_close_atom(file, mdhd);
+    uint32_t hdlr = mp4_open_atom(file, "hdlr");
+    memcpy(file->bytes + file->length + 8, "soun", 4);
+    file->length += 12;
+    mp4_close_atom(file, hdlr);
+    mp4_close_atom(file, mdia);
+    mp4_close_atom(file, trak);
+
+    uint32_t mvex = mp4_open_atom(file, "mvex");
+    if (mehd_duration > 0) {
+        uint32_t mehd = mp4_open_atom(file, "mehd");
+        file->bytes[file->length] = (uint8_t)mehd_ver;
+        if (mehd_ver == 0) {
+            mp4_put32(file->bytes + file->length + 4, (uint32_t)mehd_duration);
+            file->length += 8;
+        } else {
+            mp4_put64(file->bytes + file->length + 4, mehd_duration);
+            file->length += 12;
+        }
+        mp4_close_atom(file, mehd);
+    }
+    uint32_t trex = mp4_open_atom(file, "trex");
+    mp4_put32(file->bytes + file->length + 4, track_id);
+    mp4_put32(file->bytes + file->length + 8, 1);
+    mp4_put32(file->bytes + file->length + 12, trex_duration);
+    file->length += 24;
+    mp4_close_atom(file, trex);
+    mp4_close_atom(file, mvex);
+
+    if (with_chpl) {
+        uint32_t udta = mp4_open_atom(file, "udta");
+        uint32_t chpl = mp4_open_atom(file, "chpl");
+        file->length += 8;
+        file->bytes[file->length++] = 2;
+        mp4_put64(file->bytes + file->length, 0);
+        file->length += 8;
+        file->bytes[file->length++] = 3;
+        memcpy(file->bytes + file->length, "One", 3);
+        file->length += 3;
+        mp4_put64(file->bytes + file->length, 15000000);
+        file->length += 8;
+        file->bytes[file->length++] = 3;
+        memcpy(file->bytes + file->length, "Two", 3);
+        file->length += 3;
+        mp4_close_atom(file, chpl);
+        mp4_close_atom(file, udta);
+    }
+    mp4_close_atom(file, moov);
+    return moov;
+}
+
+static void fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations(void)
+{
+    TrackTags tags;
+    Mp4TagFixture file = {0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 0, 4250, 1024, false);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(4250u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 1, 9100, 1024, false);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(9100u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 2, 0, 0, 1024, false);
+    uint32_t sidx = mp4_open_atom(&file, "sidx");
+    mp4_put32(file.bytes + file.length + 4, 2);
+    mp4_put32(file.bytes + file.length + 8, 48000);
+    file.bytes[file.length + 23] = 2;
+    file.length += 24;
+    mp4_put32(file.bytes + file.length + 4, 96000);
+    file.length += 12;
+    mp4_put32(file.bytes + file.length + 4, 48000);
+    file.length += 12;
+    mp4_close_atom(&file, sidx);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+
+    file = (Mp4TagFixture){0};
+    build_fragmented_moov(&file, 1000, 48000, 1, 0, 0, 1024, true);
+    uint32_t moof1 = mp4_open_atom(&file, "moof");
+    uint32_t traf1 = mp4_open_atom(&file, "traf");
+    uint32_t tfhd1 = mp4_open_atom(&file, "tfhd");
+    mp4_put32(file.bytes + file.length + 4, 1);
+    file.length += 8;
+    mp4_close_atom(&file, tfhd1);
+    uint32_t trun1 = mp4_open_atom(&file, "trun");
+    mp4_put32(file.bytes + file.length + 4, 50);
+    file.length += 8;
+    mp4_close_atom(&file, trun1);
+    mp4_close_atom(&file, traf1);
+    mp4_close_atom(&file, moof1);
+
+    uint32_t moof2 = mp4_open_atom(&file, "moof");
+    uint32_t traf2 = mp4_open_atom(&file, "traf");
+    uint32_t tfhd2 = mp4_open_atom(&file, "tfhd");
+    mp4_put32(file.bytes + file.length, 0x000008);
+    mp4_put32(file.bytes + file.length + 4, 1);
+    mp4_put32(file.bytes + file.length + 8, 960);
+    file.length += 12;
+    mp4_close_atom(&file, tfhd2);
+    uint32_t trun2 = mp4_open_atom(&file, "trun");
+    mp4_put32(file.bytes + file.length, 0x000101);
+    mp4_put32(file.bytes + file.length + 4, 2);
+    mp4_put32(file.bytes + file.length + 8, 128);
+    mp4_put32(file.bytes + file.length + 12, 48000);
+    mp4_put32(file.bytes + file.length + 16, 44800);
+    file.length += 20;
+    mp4_close_atom(&file, trun2);
+    mp4_close_atom(&file, traf2);
+    mp4_close_atom(&file, moof2);
+    CHECK(mp4_tags(&file, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+}
+
+static void a_zero_frame_xing_header_falls_back_to_bitrate_duration(void)
+{
+    Fixture fixture;
+    TrackTags tags;
+    CHECK(load(&fixture, "id3v23_vbr.mp3"));
+    uint32_t found = 0;
+    for (uint32_t offset = 0; offset + 12 <= fixture.size; offset++) {
+        if (memcmp(fixture.bytes + offset, "Xing", 4) == 0 ||
+            memcmp(fixture.bytes + offset, "Info", 4) == 0) {
+            memset(fixture.bytes + offset + 8, 0, 4);
+            found = 1;
+            break;
+        }
+    }
+    CHECK_EQUAL(1u, found);
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.size, TAG_FORMAT_MP3, &tags));
+    CHECK(tags.duration_ms > 0);
+    free(fixture.bytes);
+}
+
+static void oversized_wav_data_chunks_clamp_duration_to_file_size(void)
+{
+    Fixture fixture;
+    TrackTags normal;
+    TrackTags clamped;
+    CHECK(load(&fixture, "tagged.wav"));
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.size, TAG_FORMAT_WAV, &normal));
+    CHECK(normal.duration_ms > 0);
+    uint32_t data_offset = 0;
+    for (uint32_t offset = 12; offset + 8 <= fixture.size; offset++) {
+        if (memcmp(fixture.bytes + offset, "data", 4) == 0) {
+            data_offset = offset;
+            break;
+        }
+    }
+    CHECK(data_offset >= 12);
+    uint32_t data_size = (uint32_t)fixture.bytes[data_offset + 4] |
+                         (uint32_t)fixture.bytes[data_offset + 5] << 8 |
+                         (uint32_t)fixture.bytes[data_offset + 6] << 16 |
+                         (uint32_t)fixture.bytes[data_offset + 7] << 24;
+    fixture.memory.size = data_offset + 8 + data_size;
+    memset(fixture.bytes + data_offset + 4, 0xFF, 4);
+    CHECK(track_tags_read(memory_source(&fixture.memory), fixture.memory.size, TAG_FORMAT_WAV,
+                          &clamped));
+    CHECK_EQUAL(normal.duration_ms, clamped.duration_ms);
+    free(fixture.bytes);
+}
+
+static void ogg_and_opus_durations_subtract_starting_granule_origin(void)
+{
+    Fixture stereo;
+    Fixture origin;
+    TrackTags stereo_tags;
+    TrackTags origin_tags;
+    CHECK(load(&stereo, "../opus/stereo48.opus"));
+    CHECK(load(&origin, "../opus/origin48.opus"));
+    CHECK(
+        track_tags_read(memory_source(&stereo.memory), stereo.size, TAG_FORMAT_OGG, &stereo_tags));
+    CHECK(
+        track_tags_read(memory_source(&origin.memory), origin.size, TAG_FORMAT_OGG, &origin_tags));
+    CHECK_EQUAL(2000u, stereo_tags.duration_ms);
+    CHECK_EQUAL(2000u, origin_tags.duration_ms);
+    free(stereo.bytes);
+    free(origin.bytes);
+
+    Fixture vorbis;
+    TrackTags vorbis_tags;
+    CHECK(load(&vorbis, "../vorbis/seek44.ogg"));
+    for (uint32_t offset = 0; offset < vorbis.size; offset = ogg_page_end(&vorbis, offset)) {
+        uint64_t granule = 0;
+        for (uint32_t index = 0; index < 8; index++) {
+            granule |= (uint64_t)vorbis.bytes[offset + 6 + index] << (8u * index);
+        }
+        if (granule > 0 && granule != UINT64_MAX) {
+            asf_put_le(vorbis.bytes + offset + 6, granule + 441000, 8);
+            ogg_repair_page(&vorbis, offset);
+        }
+    }
+    CHECK(
+        track_tags_read(memory_source(&vorbis.memory), vorbis.size, TAG_FORMAT_OGG, &vorbis_tags));
+    CHECK(vorbis_tags.duration_ms >= 3200u && vorbis_tags.duration_ms <= 3350u);
+    free(vorbis.bytes);
+}
+
+static uint32_t build_id3_text_tag(uint8_t *out, const char *frame_id, const char *text,
+                                   bool with_footer)
+{
+    uint32_t value_len = (uint32_t)strlen(text);
+    uint32_t frame_body = 1 + value_len;
+    uint32_t body_len = 10 + frame_body;
+    memcpy(out, "ID3\x04\x00", 5);
+    out[5] = with_footer ? 0x10 : 0;
+    put_synchsafe(out + 6, body_len);
+    memcpy(out + 10, frame_id, 4);
+    put_synchsafe(out + 14, frame_body);
+    out[18] = 0;
+    out[19] = 0;
+    out[20] = 3;
+    memcpy(out + 21, text, value_len);
+    uint32_t total = 10 + body_len;
+    if (with_footer) {
+        memcpy(out + total, "3DI\x04\x00\x10", 6);
+        put_synchsafe(out + total + 6, body_len);
+        total += 10;
+    }
+    return total;
+}
+
+static uint32_t build_minimal_ape(uint8_t *out, uint32_t descriptor_bytes, uint32_t frames,
+                                  uint32_t blocks_per_frame, uint32_t final_blocks, uint32_t rate)
+{
+    memset(out, 0, descriptor_bytes + 24);
+    memcpy(out, "MAC ", 4);
+    asf_put_le(out + 4, 3990, 2);
+    asf_put_le(out + 8, descriptor_bytes, 4);
+    asf_put_le(out + 12, 24, 4);
+    uint8_t *info = out + descriptor_bytes;
+    asf_put_le(info, 2000, 2);
+    asf_put_le(info + 4, blocks_per_frame, 4);
+    asf_put_le(info + 8, final_blocks, 4);
+    asf_put_le(info + 12, frames, 4);
+    asf_put_le(info + 16, 16, 2);
+    asf_put_le(info + 18, 2, 2);
+    asf_put_le(info + 20, rate, 4);
+    return descriptor_bytes + 24;
+}
+
+static uint32_t build_leading_apev2(uint8_t *out, const char *key, const char *value,
+                                    bool with_footer)
+{
+    uint32_t key_len = (uint32_t)strlen(key);
+    uint32_t val_len = (uint32_t)strlen(value);
+    uint32_t item_len = 8 + key_len + 1 + val_len;
+    uint32_t tag_size = item_len + (with_footer ? 32u : 0u);
+    uint32_t head_flags = 0xA0000000u | (with_footer ? 0u : 0x40000000u);
+    memset(out, 0, 32 + tag_size);
+    memcpy(out, "APETAGEX", 8);
+    asf_put_le(out + 8, 2000, 4);
+    asf_put_le(out + 12, tag_size, 4);
+    asf_put_le(out + 16, 1, 4);
+    asf_put_le(out + 20, head_flags, 4);
+    asf_put_le(out + 32, val_len, 4);
+    asf_put_le(out + 36, 0, 4);
+    memcpy(out + 40, key, key_len + 1);
+    memcpy(out + 40 + key_len + 1, value, val_len);
+    if (with_footer) {
+        uint8_t *foot = out + 32 + item_len;
+        memcpy(foot, "APETAGEX", 8);
+        asf_put_le(foot + 8, 2000, 4);
+        asf_put_le(foot + 12, tag_size, 4);
+        asf_put_le(foot + 16, 1, 4);
+        asf_put_le(foot + 20, 0x80000000u, 4);
+    }
+    return 32 + tag_size;
+}
+
+static void ape_extended_descriptor_computes_exact_duration(void)
+{
+    uint8_t bytes[128];
+    uint32_t size = build_minimal_ape(bytes, 64, 3, 73728, 30000, 44100);
+    MemorySource memory = {.bytes = bytes, .size = size};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(4024u, tags.duration_ms);
+}
+
+static void ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback(void)
+{
+    Fixture ape;
+    CHECK(load(&ape, "tagged.ape"));
+    uint8_t prefix[128];
+    uint32_t id3_len = build_id3_text_tag(prefix, "TIT2", "From ID3", false);
+    uint8_t *joined = malloc(id3_len + ape.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, id3_len);
+    memcpy(joined + id3_len, ape.bytes, ape.size);
+    MemorySource memory = {.bytes = joined, .size = id3_len + ape.size};
+    TrackTags tags;
+    CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
+    CHECK_EQUAL(3442u, tags.duration_ms);
+    CHECK_EQUAL(TAG_PICTURE_RAW, tags.picture.kind);
+    free(joined);
+    free(ape.bytes);
+
+    uint8_t id3_only[256];
+    uint32_t first = build_id3_text_tag(id3_only, "TIT2", "Footer Title", true);
+    uint32_t second = build_id3_text_tag(id3_only + first, "TPE1", "Stacked Artist", false);
+    uint32_t mac = build_minimal_ape(id3_only + first + second, 52, 2, 44100, 44100, 44100);
+    MemorySource stacked = {.bytes = id3_only, .size = first + second + mac};
+    CHECK(track_tags_read(memory_source(&stacked), stacked.size, TAG_FORMAT_APE, &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK_EQUAL(0, strcmp("Footer Title", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(0, strcmp("Stacked Artist", tags.text[TAG_ARTIST]));
+}
+
+typedef struct WavpackBlock {
+    uint32_t total;
+    uint32_t index;
+    uint32_t samples;
+    uint32_t rate_kind;
+} WavpackBlock;
+
+static uint32_t build_wavpack_block(uint8_t *out, WavpackBlock block, const uint8_t *metadata,
+                                    uint32_t metadata_bytes)
+{
+    memset(out, 0, 32);
+    memcpy(out, "wvpk", 4);
+    asf_put_le(out + 4, 24 + metadata_bytes, 4);
+    asf_put_le(out + 8, 0x410, 2);
+    asf_put_le(out + 12, block.total, 4);
+    asf_put_le(out + 16, block.index, 4);
+    asf_put_le(out + 20, block.samples, 4);
+    asf_put_le(out + 24, block.rate_kind << 23 | 1, 4);
+    if (metadata_bytes > 0) {
+        memcpy(out + 32, metadata, metadata_bytes);
+    }
+    return 32 + metadata_bytes;
+}
+
+static bool read_wavpack(uint8_t *bytes, uint32_t size, TrackTags *tags)
+{
+    MemorySource memory = {.bytes = bytes, .size = size};
+    return track_tags_read(memory_source(&memory), size, TAG_FORMAT_WAVPACK, tags);
+}
+
+static void wavpack_durations_cover_every_listed_and_custom_rate(void)
+{
+    static const uint32_t rates[] = {6000,  8000,  9600,  11025, 12000, 16000, 22050, 24000,
+                                     32000, 44100, 48000, 64000, 88200, 96000, 192000};
+    static const uint8_t custom[] = {0x02, 1, 0, 0, 0x67, 2, 0x10, 0xB1, 0x02, 0};
+    static const uint8_t large[] = {0x82, 1, 0, 0, 1, 2, 0x27, 2, 0x10, 0xB1, 0x02, 0};
+    uint8_t bytes[64];
+    TrackTags tags;
+    for (uint32_t kind = 0; kind < 15; kind++) {
+        WavpackBlock block = {.total = rates[kind] * 3, .samples = 1, .rate_kind = kind};
+        CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, NULL, 0), &tags));
+        CHECK_EQUAL(3000u, tags.duration_ms);
+    }
+    WavpackBlock block = {.total = 176400 * 2, .samples = 1, .rate_kind = 15};
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, custom, sizeof custom), &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, large, sizeof large), &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    CHECK(read_wavpack(bytes, build_wavpack_block(bytes, block, custom, 4), &tags));
+    CHECK_EQUAL(0u, tags.duration_ms);
+}
+
+static void wavpack_without_a_total_counts_its_blocks(void)
+{
+    uint8_t bytes[128];
+    uint32_t size = 0;
+    TrackTags tags;
+    for (uint32_t index = 0; index < 3; index++) {
+        WavpackBlock block = {
+            .total = 0xFFFFFFFF, .index = index * 44100, .samples = 44100, .rate_kind = 9};
+        size += build_wavpack_block(bytes + size, block, NULL, 0);
+    }
+    CHECK(read_wavpack(bytes, size, &tags));
+    CHECK_EQUAL(3000u, tags.duration_ms);
+    asf_put_le(bytes + 36, 0xFFFFFFF8, 4);
+    CHECK(read_wavpack(bytes, size, &tags));
+    CHECK_EQUAL(1000u, tags.duration_ms);
+    asf_put_le(bytes + 4, 0xFFFFFFF8, 4);
+    CHECK(!read_wavpack(bytes, size, &tags));
+}
+
+static void wavpack_with_an_id3v2_prefix_keeps_apev2_first(void)
+{
+    Fixture wavpack;
+    CHECK(load(&wavpack, "tagged.wv"));
+    uint8_t prefix[256];
+    uint32_t first = build_id3_text_tag(prefix, "TIT2", "From ID3", false);
+    uint8_t *joined = malloc(first + wavpack.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, first);
+    memcpy(joined + first, wavpack.bytes, wavpack.size);
+    TrackTags tags;
+    CHECK(read_wavpack(joined, first + wavpack.size, &tags));
+    CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
+    CHECK_EQUAL(1000u, tags.duration_ms);
+    WavpackBlock block = {.total = 88200, .samples = 1, .rate_kind = 9};
+    CHECK(read_wavpack(prefix, first + build_wavpack_block(prefix + first, block, NULL, 0), &tags));
+    CHECK_EQUAL(0, strcmp("From ID3", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+    free(joined);
+    free(wavpack.bytes);
+}
+
+static void ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration(void)
+{
+    for (uint32_t with_footer = 0; with_footer < 2; with_footer++) {
+        uint8_t bytes[512];
+        uint32_t head = build_leading_apev2(bytes, "Title", "Leading Title", with_footer != 0);
+        uint32_t mac = build_minimal_ape(bytes + head, 52, 1, 44100, 44100, 44100);
+        uint8_t *v1 = bytes + head + mac;
+        memset(v1, 0, 128);
+        memcpy(v1, "TAG", 3);
+        memcpy(v1 + 3, "V1 Title", 8);
+        memcpy(v1 + 33, "V1 Artist", 9);
+        memcpy(v1 + 63, "V1 Album", 8);
+        memcpy(v1 + 93, "1995", 4);
+        v1[126] = 5;
+        v1[127] = 17;
+        MemorySource memory = {.bytes = bytes, .size = head + mac + 128};
+        TrackTags tags;
+        CHECK(track_tags_read(memory_source(&memory), memory.size, TAG_FORMAT_APE, &tags));
+        CHECK_EQUAL(1000u, tags.duration_ms);
+        CHECK_EQUAL(0, strcmp("Leading Title", tags.text[TAG_TITLE]));
+        CHECK_EQUAL(0, strcmp("V1 Artist", tags.text[TAG_ARTIST]));
+        CHECK_EQUAL(0, strcmp("V1 Album", tags.text[TAG_ALBUM]));
+        CHECK_EQUAL(0, strcmp("1995", tags.text[TAG_DATE]));
+        CHECK_EQUAL(0, strcmp("5", tags.text[TAG_TRACK]));
+        CHECK_EQUAL(0, strcmp("Rock", tags.text[TAG_GENRE]));
+    }
+}
+
+static void wavpack_leading_apev2_truncated_and_zero_frame_blocks(void)
+{
+    for (uint32_t with_footer = 0; with_footer < 2; with_footer++) {
+        uint8_t bytes[512];
+        uint32_t head = build_leading_apev2(bytes, "Title", "Leading WV", with_footer != 0);
+        WavpackBlock block = {.total = 88200, .samples = 44100, .rate_kind = 9};
+        uint32_t wv = build_wavpack_block(bytes + head, block, NULL, 0);
+        TrackTags tags;
+        CHECK(read_wavpack(bytes, head + wv, &tags));
+        CHECK_EQUAL(0, strcmp("Leading WV", tags.text[TAG_TITLE]));
+        CHECK_EQUAL(2000u, tags.duration_ms);
+    }
+    uint8_t truncated[64];
+    WavpackBlock full = {.total = 88200, .samples = 44100, .rate_kind = 9};
+    uint8_t meta[8] = {0};
+    (void)build_wavpack_block(truncated, full, meta, sizeof meta);
+    TrackTags tags;
+    CHECK(!read_wavpack(truncated, 32, &tags));
+    uint8_t prefixed[128];
+    WavpackBlock empty = {.total = 0, .samples = 0, .rate_kind = 9};
+    uint32_t size = build_wavpack_block(prefixed, empty, NULL, 0);
+    WavpackBlock piped = {.total = 0, .samples = 44100, .rate_kind = 9};
+    size += build_wavpack_block(prefixed + size, piped, NULL, 0);
+    WavpackBlock next = {.total = 0, .index = 44100, .samples = 44100, .rate_kind = 9};
+    size += build_wavpack_block(prefixed + size, next, NULL, 0);
+    CHECK(read_wavpack(prefixed, size, &tags));
+    CHECK_EQUAL(2000u, tags.duration_ms);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(ape_extended_descriptor_computes_exact_duration),
+        TEST_CASE(ape_with_id3v2_prefix_keeps_apev2_precedence_and_id3_fallback),
+        TEST_CASE(ape_with_leading_apev2_and_id3v1_fallback_reads_tags_and_duration),
+        TEST_CASE(wavpack_durations_cover_every_listed_and_custom_rate),
+        TEST_CASE(wavpack_without_a_total_counts_its_blocks),
+        TEST_CASE(wavpack_with_an_id3v2_prefix_keeps_apev2_first),
+        TEST_CASE(wavpack_leading_apev2_truncated_and_zero_frame_blocks),
+        TEST_CASE(fragmented_mp4_falls_back_to_mehd_sidx_and_trun_durations),
+        TEST_CASE(a_zero_frame_xing_header_falls_back_to_bitrate_duration),
+        TEST_CASE(oversized_wav_data_chunks_clamp_duration_to_file_size),
+        TEST_CASE(ogg_and_opus_durations_subtract_starting_granule_origin),
         TEST_CASE(aiff_id3_metadata_and_art_are_read),
         TEST_CASE(aiff_id3_preserves_replay_gain_and_picture_rank_across_chunks),
         TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),
@@ -2233,7 +2773,9 @@ int main(void)
         TEST_CASE(an_opus_duration_comes_from_its_last_page_without_walking_the_art),
         TEST_CASE(an_opus_last_page_starting_across_a_read_boundary_is_still_found),
         TEST_CASE(a_chain_whose_last_page_has_another_serial_keeps_the_first_links_duration),
+        TEST_CASE(a_comment_running_past_the_last_ogg_page_ends_the_tags),
         TEST_CASE(an_untagged_flac_has_empty_fields_and_its_duration),
+        TEST_CASE(qoa_duration_comes_from_the_static_sample_count),
         TEST_CASE(formats_come_from_the_extension_in_any_case),
         TEST_CASE(a_truncated_file_fails_cleanly),
         TEST_CASE(damaged_files_never_read_outside_the_file),

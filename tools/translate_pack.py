@@ -14,7 +14,7 @@ LINE = re.compile(r'^(STR_[A-Z0-9_]+)\s*=\s*(.*)$')
 PLACEHOLDER = re.compile(r'\{\d+\}')
 
 
-def read_catalogue(path):
+def read_catalogue(path, allow_empty=False):
     result = []
     seen = set()
     for number, line in enumerate(path.read_text(encoding='utf-8').splitlines(), 1):
@@ -25,7 +25,7 @@ def read_catalogue(path):
             raise ValueError(f'{path}:{number}: invalid, duplicate, or empty entry')
         seen.add(match[1])
         result.append((match[1], match[2].strip()))
-    if not result:
+    if not result and not allow_empty:
         raise ValueError('empty catalogue')
     return result
 
@@ -92,7 +92,7 @@ def checkpoint_token(source, language, model):
     return hashlib.sha256(data.encode('utf-8')).hexdigest()
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--input', type=Path, default=Path('firmware/assets/lang/en.txt'))
     parser.add_argument('--output', type=Path, required=True)
@@ -100,14 +100,18 @@ def main():
     parser.add_argument('--language', default='Spanish')
     parser.add_argument('--model', default='translategemma:27b')
     parser.add_argument('--url', default='http://127.0.0.1:11434')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         source = read_catalogue(args.input)
         context = read_context(args.input)
         token = checkpoint_token(source, args.language, args.model)
-        if args.resume and args.output.read_text(encoding='utf-8').splitlines()[0] != f'# checkpoint: {token}':
-            raise ValueError('checkpoint does not match source, language, or model')
-        completed = read_catalogue(args.output) if args.resume else []
+        if args.resume:
+            lines = args.output.read_text(encoding='utf-8').splitlines()
+            if not lines or lines[0] != f'# checkpoint: {token}':
+                raise ValueError('checkpoint does not match source, language, or model')
+            completed = read_catalogue(args.output, allow_empty=True)
+        else:
+            completed = []
         if completed and [key for key, _ in completed] != [key for key, _ in source[:len(completed)]]:
             raise ValueError('partial catalog keys do not match input')
         if not args.resume and args.output.exists():

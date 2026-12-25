@@ -66,7 +66,7 @@ void debug_loop_key(KeyEvent event)
 {
     if (event.gesture != KEY_GESTURE_REPEAT) {
         uint32_t value = (uint32_t)event.key | (uint32_t)event.gesture << GESTURE_SHIFT;
-        record(DEBUG_EVENT_KEY, value | (uint32_t)hal_input_key_adc() << 16, NULL);
+        debug_loop_event(DEBUG_EVENT_KEY, value | (uint32_t)hal_input_key_adc() << 16);
     }
 }
 
@@ -74,7 +74,7 @@ void debug_loop_ladder(HalKeyTransition transition, bool chord)
 {
     uint32_t value = (uint32_t)transition.key | (transition.pressed ? LADDER_PRESSED : 0u) |
                      (chord ? LADDER_CHORD : 0u);
-    record(DEBUG_EVENT_LADDER, value | (uint32_t)hal_input_key_adc() << 16, NULL);
+    debug_loop_event(DEBUG_EVENT_LADDER, value | (uint32_t)hal_input_key_adc() << 16);
 }
 
 void debug_loop_screen(const char *title, int depth)
@@ -88,12 +88,12 @@ static void follow_player(const Player *player)
     uint32_t shown = player_in_standby(player) ? DEBUG_PLAYER_STANDBY : (uint32_t)player->state;
     uint32_t state = shown | track << TRACK_SHIFT;
     if (state != loop.player_state) {
-        record(DEBUG_EVENT_PLAYER, state, NULL);
+        debug_loop_event(DEBUG_EVENT_PLAYER, state);
     }
     if (player->refusal_count > loop.refusals) {
         uint32_t value = (uint32_t)player->refusal.problem | (uint32_t)player->refused_track
                                                                  << TRACK_SHIFT;
-        record(DEBUG_EVENT_REFUSAL, value, NULL);
+        debug_loop_event(DEBUG_EVENT_REFUSAL, value);
         loop.refused =
             (DebugRefusals){.count = loop.refused.count + player->refusal_count - loop.refusals,
                             .time_ms = hal_clock_milliseconds(),
@@ -103,22 +103,21 @@ static void follow_player(const Player *player)
     loop.refusals = player->refusal_count;
 }
 
+static void follow_counter(uint32_t *seen, uint32_t value, DebugEventKind kind)
+{
+    if (value > *seen) {
+        debug_loop_event(kind, value);
+    }
+    *seen = value;
+}
+
 static void follow_audio(void)
 {
     HalAudioStats stats = hal_audio_stats();
-    if (stats.underruns > loop.underruns) {
-        record(DEBUG_EVENT_UNDERRUN, stats.underruns, NULL);
-    }
-    if (stats.output_underruns > loop.output_underruns) {
-        record(DEBUG_EVENT_OUTPUT_UNDERRUN, stats.output_underruns, NULL);
-    }
-    loop.underruns = stats.underruns;
-    loop.output_underruns = stats.output_underruns;
-    uint32_t fallbacks = hal_display_push_fallbacks();
-    if (fallbacks > loop.display_fallbacks) {
-        record(DEBUG_EVENT_DISPLAY_FALLBACK, fallbacks, NULL);
-    }
-    loop.display_fallbacks = fallbacks;
+    follow_counter(&loop.underruns, stats.underruns, DEBUG_EVENT_UNDERRUN);
+    follow_counter(&loop.output_underruns, stats.output_underruns, DEBUG_EVENT_OUTPUT_UNDERRUN);
+    follow_counter(&loop.display_fallbacks, hal_display_push_fallbacks(),
+                   DEBUG_EVENT_DISPLAY_FALLBACK);
 }
 
 void debug_loop_follow(uint32_t now_ms, const Player *player)

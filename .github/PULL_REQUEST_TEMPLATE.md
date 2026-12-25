@@ -8,4 +8,4 @@ List the focused checks that ran and their results. Include memory/slot measurem
 
 ## Device checks
 
-State any checks completed on the full-size ECHO. Keep simulator and emulator results distinct from player results.
+State any checks completed on physical players (Snowsky ECHO, ECHO MINI 512 MB / 8 GB, or Fosi Audio DAP Neo). Keep simulator and emulator results distinct from player results.

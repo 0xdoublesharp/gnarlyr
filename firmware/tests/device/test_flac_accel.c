@@ -293,10 +293,13 @@ static void the_hook_takes_only_classes_that_passed(void)
     AccelHook hook = {
         .bus = &BUS, .window = fake.memory, .window_address = MEMORY_BASE, .narrow = true};
     FlacLpcHook lpc = flac_accel_hook(&hook);
-    CHECK(lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 8, 16, 12)));
+    CHECK_EQUAL(FLAC_LPC_RESTORED,
+                lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 8, 16, 12)));
     CHECK_EQUAL(1, fake.jobs);
-    CHECK(!lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 12, 24, 15)));
-    CHECK(!lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 2, 16, 12)));
+    CHECK_EQUAL(FLAC_LPC_DECLINED,
+                lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 12, 24, 15)));
+    CHECK_EQUAL(FLAC_LPC_DECLINED,
+                lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 2, 16, 12)));
     CHECK_EQUAL(1, fake.jobs);
     CHECK_EQUAL(1u, hook.restored);
 }
@@ -312,10 +315,13 @@ static void a_timeout_turns_the_hook_off(void)
                       .narrow = true,
                       .wide = true};
     FlacLpcHook lpc = flac_accel_hook(&hook);
-    CHECK(!lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 4, 16, 12)));
+    CHECK_EQUAL(FLAC_LPC_FAILED,
+                lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 4, 16, 12)));
     CHECK(!hook.narrow);
     CHECK(!hook.wide);
     CHECK_EQUAL(1u, hook.timeouts);
+    CHECK_EQUAL(FLAC_LPC_DECLINED,
+                lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 4, 16, 12)));
 }
 
 static void the_timing_block_is_a_full_24_bit_order_12_block(void)

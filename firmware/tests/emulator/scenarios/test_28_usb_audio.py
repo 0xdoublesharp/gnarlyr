@@ -4,16 +4,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    CABLE_STEADY_MS, DAC_MENU_GAIN_ROW, DAC_MENU_VOLUME_ROW, EchoImageHarness, IDENTITY, KEY_NEXT,
-    KEY_PLAY, lang_pack, main, settings_file,
+from player_image_harness import (
+    CABLE_STEADY_MS, DAC_MENU_BRIGHTNESS_ROW, DAC_MENU_GAIN_ROW, DAC_MENU_SCREEN_OFF_ROW,
+    DAC_MENU_VOLUME_ROW, PlayerImageHarness, IDENTITY, KEY_NEXT,
+    KEY_PLAY, LEAVE_HOLD_MS, fnv1a, lang_pack, main, make_image, seal_settings, settings_file,
 )
-import font_build
-import font_recipe
-import glyph_pack
 from usb_audio_host import UsbAudioHost
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.dac_hardware import (
+from player_emulator.devices import GINT_USB_RESET
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.dac_hardware import (
     DAC_GAIN_HIGH_VALUE,
     DAC_GAIN_LOW_VALUE,
     DAC_GAIN_REGISTER,
@@ -26,19 +25,30 @@ from echo_emulator.dac_hardware import (
 SCENE_BYTES = 96
 SCENE_SEARCH_BYTES = 64
 DAC_BITS = (16, 24, 32)
+USB_DAC_RING_FRAMES = 4096
 KEY_VOLUME_UP = 120
 KEY_VOLUME_DOWN = 35
 KEY_MENU = 350
 KEY_BACK = 500
-OVERVIEW_COLUMN_X = 192
-OVERVIEW_ROWS_MIN_Y = 65
-MAX_OVERVIEW_ROW_BANDS = 240
+OVERVIEW_ROWS_MIN_Y = 40
+DAC_HEADER_HEIGHT = {"echo": 30, "mini-512": 22, "mini-8gb": 22, "fosi-neo": 42}
+MAX_OVERVIEW_ROW_BANDS = 120
 MAX_METER_BAND_WIDTH = 120
 MAX_USB_POLL_GAP_US = 100
+LONGEST_RATE_GAP_MS = 235
 HIGH_GAIN_STEPS = 3
 BATTERY_CHANGED_RAW = 860
 BATTERY_POKE_POINTS = 5
 HOST_SILENT_US = 1 << 62
+MENU_DRAWN_MS = 300
+DAC_TIMEOUT_MS = 10000
+DAC_TIMEOUT_FIELD = 61
+DAC_TIMEOUT_BIT = 1 << 3
+FEEDBACK_ENDPOINT_CONTROL = 0x920
+FEEDBACK_ENDPOINT_FIFO = 0x2000
+ENDPOINT_ENABLED = 1 << 31
+DAC_VOLUME_MAX = 60
+FONT_PACK_FACE_OFFSET = 14
 
 
 def dac_fields(data, rate):
@@ -52,7 +62,7 @@ def dac_fields(data, rate):
     return None
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def dac_session(self, rate, width=4, high=True, volume=None, *, feedback_phase_us=0,
                     charging=False):
         session, machine, asked = self.asked_session(volume=volume, checkpoint=self.install_audio_path)
@@ -64,21 +74,24 @@ class EchoImageTest(EchoImageHarness):
         host.vary_levels = True
         host.enumerate()
         self.serviced = machine.trace("usb_audio_hid_tick")
-        self.meter_draws = machine.trace("app_show_usb_area")
-        from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R3
+        self.meter_draws = machine.trace("app_render_area")
+        from unicorn.arm_const import UC_ARM_REG_LR
         self.scene_updates = []
+        stage = machine.overlays[0].symbols["dac_stage"]
         def scene_updated():
-            pointer = machine.reg(UC_ARM_REG_R3)
-            if machine.reg(UC_ARM_REG_R0) == 2 and pointer:
+            pointer, = struct.unpack("<I", machine.read_memory(stage, 4))
+            if pointer:
                 fields = dac_fields(machine.read_memory(pointer, SCENE_BYTES), rate)
                 if fields is not None:
                     self.scene_updates.append(fields)
-        machine.hook_symbol("app_show_usb_area", scene_updated)
+        machine.hook_symbol("app_render_area", scene_updated)
         completed = set()
         self.write_complete = True
+        self.packet_written = lambda: None
         self.sink_instructions = 0
         def leave_packet():
             self.write_complete = True
+            self.packet_written()
         def enter_packet():
             self.write_complete = False
             address = machine.reg(UC_ARM_REG_LR) & ~1
@@ -86,15 +99,7 @@ class EchoImageTest(EchoImageHarness):
                 completed.add(address)
                 machine.add_address_hook(address, leave_packet)
         machine.hook_symbol("usb_audio_sink_write", enter_packet)
-        session.run_to_home_screen()
-        machine.vbus = True
-        self.assertEqual(machine.run(until=lambda: asked,
-                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
-                         "condition met")
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 3000), "condition met")
         self.assertEqual(machine.run(until=lambda: self.serviced and self.serviced[-1] >= audio.started_us / 1000,
@@ -140,7 +145,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assertGreater(written, rate // 3)
         ring, frames = struct.unpack("<2I", machine.read_memory(sink, 8))
-        self.assertEqual(frames, 3000)
+        self.assertEqual(frames, USB_DAC_RING_FRAMES)
         self.assertIn(ring, range(0x03004000, 0x0304C000))
         self.assertEqual(audio.dma_ring, ring)
         self.assertEqual(audio.ring_words(), frames * 2)
@@ -220,14 +225,19 @@ class EchoImageTest(EchoImageHarness):
             status = ([regs.get(0x070004) for regs in chips.values()], dmac.starts, host.missed)
             self.assertEqual(result, "condition met", status)
             eq = 0xC0 if value == 0x02 else 0
-            self.assertEqual([regs.get(0x09000A) for regs in chips.values()], [eq, eq])
+            self.assertEqual(len(chips), self.board.dac_chips)
+            self.assertEqual([regs.get(0x09000A) for regs in chips.values()], [eq] * self.board.dac_chips)
 
         def change_format(rate, width):
             host.enabled = False
             host.format(rate, width)
 
         await_mode(0x02)
-        coeffs_at_176400 = tuple(chips[DAC_LEFT_ADDRESS][0x09000C + offset] for offset in range(15))
+        def coefficients():
+            return {chip: tuple(regs[0x09000C + offset] for offset in range(15))
+                    for chip, regs in chips.items()}
+
+        coeffs_at_176400 = coefficients()
         host.push = push
         await_mode(0x52)
         words = struct.unpack("<8I", machine.read_memory(audio.dma_ring, 32))
@@ -244,8 +254,8 @@ class EchoImageTest(EchoImageHarness):
         change_format(96000, 4)
         await_mode(0x02)
         self.assertEqual(audio.rate, 96000)
-        coeffs_at_96000 = tuple(chips[DAC_LEFT_ADDRESS][0x09000C + offset] for offset in range(15))
-        self.assertNotEqual(coeffs_at_176400, coeffs_at_96000)
+        for chip, values in coefficients().items():
+            self.assertNotEqual(coeffs_at_176400[chip], values)
         self.assertGreaterEqual(dmac.starts, 7)
         self.assertEqual(host.missed, 0)
         machine.vbus = False
@@ -290,6 +300,53 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(session)
 
+    def test_ep0_multi_packet_reply_keeps_servicing_isochronous_out(self):
+        session, audio, host = self.dac_session(96000)
+        machine = session.machine
+        responses = len(host.responses)
+        missed = host.missed
+        delays = []
+
+        def delay_first_control_packet(offset, value):
+            host.write_word(offset, value)
+            if offset == 0x1000 and len(host.tx.get(0, ())) == 64 and not delays:
+                delays.append(machine.microseconds() + 2000)
+                host.core.regs[0x900] |= ENDPOINT_ENABLED
+
+        def finish_control_packet_after_delay(offset):
+            if offset == 0x900 and delays:
+                host.transactions()
+                if machine.microseconds() >= delays[0]:
+                    host.core.regs[0x900] &= ~ENDPOINT_ENABLED
+                    host.core.read_word = host.read_word
+            return host.read_word(offset)
+
+        host.core.write_word = delay_first_control_packet
+        host.core.read_word = finish_control_packet_after_delay
+        host.setup(0xA1, 2, 0x0100, 0x0400, 74)
+        self.assertEqual(machine.run(until=lambda: len(host.responses) > responses,
+                                     until_ms=machine.milliseconds() + 150), "condition met")
+        self.assertEqual(len(delays), 1)
+        self.assertEqual(len(host.responses[-1][1]), 74)
+        self.assertEqual(host.missed, missed)
+        self.assertTrue(audio.running)
+        self.assert_healthy(session)
+
+    def test_sustained_dac_packet_idle_powers_down_and_resumes_without_usb_reset(self):
+        session, audio, host = self.dac_session(96000)
+        machine = session.machine
+        stops = machine.trace("dac_path_stop")
+        host.pause_until = machine.microseconds() + 2500000
+        self.assertEqual(machine.run(until=lambda: bool(stops),
+                                     until_ms=machine.milliseconds() + 2000), "condition met")
+        self.assertFalse(audio.running)
+        self.assertTrue(host.registered)
+        self.assertEqual(machine.run(until=lambda: audio.running,
+                                     until_ms=machine.milliseconds() + 1500), "condition met")
+        self.assertEqual(len(stops), 1)
+        self.assertTrue(host.registered)
+        self.assert_healthy(session)
+
     def assert_stream_clean(self, audio, host):
         machine = audio.machine
         sink = machine.overlays[0].symbols["sink"]
@@ -325,7 +382,7 @@ class EchoImageTest(EchoImageHarness):
             machine.add_address_hook(address, drawn)
 
         machine.hook_symbol(symbol, applied)
-        machine.hook_symbol("usb_screen_show_in_bands", drawing)
+        machine.hook_symbol("usb_dac_stage_show", drawing)
         return redraw
 
     def assert_volume_redraw(self, machine, redraw):
@@ -335,7 +392,9 @@ class EchoImageTest(EchoImageHarness):
         return len(redraw[0])
 
     def watch_overview(self, machine):
-        from unicorn.arm_const import UC_ARM_REG_SP
+        from unicorn.arm_const import (
+            UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
+        registers = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
         bands = []
         last_poll_us = None
         self.max_poll_gap_us = 0
@@ -348,33 +407,46 @@ class EchoImageTest(EchoImageHarness):
             last_poll_us = now
 
         def record_band():
-            stack = machine.reg(UC_ARM_REG_SP)
-            bands.append(struct.unpack("<4i", machine.read_memory(stack, 16)))
+            bands.append(tuple(struct.unpack("<i", struct.pack("<I", machine.reg(register)))[0]
+                               for register in registers))
 
+        self.meter_faces = ()
+
+        def read_faces():
+            tick = machine.reg(UC_ARM_REG_R1)
+            plan, = struct.unpack("<I", machine.read_memory(tick, 4))
+            self.meter_faces = tuple(struct.iter_unpack("<4i", machine.read_memory(plan, 32)))
+
+        machine.hook_symbol("usb_dac_motion_step", read_faces)
         machine.hook_symbol("usb_poll", record_poll)
-        machine.hook_symbol("app_show_usb_area", record_band)
+        machine.hook_symbol("app_render_area", record_band)
         return bands
 
     def assert_overview_rows(self, bands):
         self.assertGreater(len(bands), 0)
         self.assertLessEqual(len(bands), MAX_OVERVIEW_ROW_BANDS)
-        self.assertTrue(all(x >= OVERVIEW_COLUMN_X and y >= OVERVIEW_ROWS_MIN_Y
-                            for x, y, _, _ in bands), min(bands))
+        self.assertTrue(all(band[1] >= OVERVIEW_ROWS_MIN_Y for band in bands), min(bands))
+
+    def assert_meter_bands(self, bands):
+        self.assertEqual(len(self.meter_faces), 2)
+        self.assertTrue(bands)
+        for x, y, width, height in bands:
+            self.assertTrue(any(left <= x and top <= y and x + width <= left + w and
+                                y + height <= top + h for left, top, w, h in self.meter_faces),
+                            ((x, y, width, height), self.meter_faces))
 
     def assert_overview_refresh(self, machine, bands):
-        start = machine.milliseconds()
-        self.assertEqual(machine.run(until_ms=start + 1100), "time limit")
-        meter = [band for band in bands if band[0] < OVERVIEW_COLUMN_X]
-        rows = [band for band in bands if band[0] >= OVERVIEW_COLUMN_X]
-        self.assertGreater(len(meter), 0)
-        widest = max(band[2] for band in meter)
+        machine.run(until_ms=machine.milliseconds() + 100)
+        bands.clear()
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 1100), "time limit")
+        self.assert_meter_bands(bands)
+        widest = max(band[2] for band in bands)
         self.assertLessEqual(widest, MAX_METER_BAND_WIDTH)
-        self.assert_overview_rows(rows)
-        print(f"\n[USB DAC Overview] widest meter band {widest} px, refresh {len(rows)} bands")
+        print(f"\n[USB DAC Overview] widest meter band {widest} px, {len(bands)} bands")
 
     def assert_player_volume_redraw(self, machine, bands):
         redraw = self.watch_volume_redraw(machine, "hal_audio_set_volume", bands)
-        machine.press_key(KEY_VOLUME_UP, delay_ms=20, hold_ms=150)
+        machine.press_key(25 if self.board.has_wheel else KEY_VOLUME_UP, delay_ms=20, hold_ms=150)
         count = self.assert_volume_redraw(machine, redraw)
         print(f"[USB DAC Overview] Vol+ {count} bands, maximum USB poll gap {self.max_poll_gap_us} us")
         self.assertGreater(self.max_poll_gap_us, 0)
@@ -388,9 +460,11 @@ class EchoImageTest(EchoImageHarness):
         self.assert_overview_refresh(machine, bands)
         self.assert_player_volume_redraw(machine, bands)
         self.assert_stream_clean(audio, host)
-        redraw = self.watch_volume_redraw(machine, "board_audio_set_attenuation", bands)
+        attenuated = machine.trace("board_audio_set_attenuation")
         host.setup(0x21, 1, 0x0200, 0x0200, 2, struct.pack("<h", -2560))
-        self.assert_volume_redraw(machine, redraw)
+        self.assertEqual(machine.run(until=lambda: bool(attenuated),
+                                     until_ms=machine.milliseconds() + 1000), "condition met")
+        self.assert_overview_refresh(machine, bands)
         self.assert_stream_clean(audio, host)
         self.assertTrue(audio.running)
         self.assertEqual(audio.started_us, started)
@@ -408,7 +482,7 @@ class EchoImageTest(EchoImageHarness):
                 machine.run(until_ms=machine.milliseconds() + 120)
             return {y for _, y, _, _ in bands[first:]}
 
-        rows_drawn(KEY_MENU, *(KEY_VOLUME_UP,) * DAC_MENU_VOLUME_ROW, KEY_PLAY)
+        rows_drawn(KEY_MENU, *(KEY_VOLUME_UP,) * self.dac_row(DAC_MENU_VOLUME_ROW), KEY_PLAY)
         volume_row = rows_drawn(KEY_VOLUME_DOWN)
         rows_drawn(KEY_PLAY, *(KEY_VOLUME_DOWN,) * (DAC_MENU_VOLUME_ROW - DAC_MENU_GAIN_ROW))
         self.assertTrue(volume_row)
@@ -416,13 +490,44 @@ class EchoImageTest(EchoImageHarness):
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
 
-    def test_usb_audio_samples_charging_while_the_menu_suppresses_battery_reads(self):
+    def menu_detail_face(self, machine, theme):
+        fonts = {address for name, address in machine.symbols.items() if name.startswith("FONT_")}
+        words = struct.unpack("<64I", machine.read_memory(theme, 256))
+        start = next(index for index in range(len(words) - 3)
+                     if all(word in fonts for word in words[index:index + 4]))
+        body = words[start + 1]
+        return machine.read_memory(body + FONT_PACK_FACE_OFFSET, 1)[0] - 1
+
+    def test_usb_audio_menu_detail_column_holds_every_volume_figure_while_streaming(self):
+        from unicorn.arm_const import UC_ARM_REG_R1
+
         session, audio, host = self.dac_session(48000)
         machine = session.machine
-        self.press(machine, KEY_MENU)
+        themes = []
+        machine.hook_symbol("usb_dac_menu_open", lambda: themes.append(machine.reg(UC_ARM_REG_R1)))
+        self.open_dac_settings(machine)
+        self.assertTrue(themes)
+        face = self.menu_detail_face(machine, themes[-1])
+        held = {code for held_face, code in self.held_glyphs(machine) if held_face == face}
+        for volume in range(DAC_VOLUME_MAX + 1):
+            text = f"{volume}/{DAC_VOLUME_MAX}"
+            self.assertLessEqual(set(map(ord, text)), held, text)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_samples_charging_without_repainting_the_open_dac_menu(self):
+        session, audio, host = self.dac_session(48000)
+        machine = session.machine
+        self.open_dac_settings(machine)
+        machine.run(until_ms=machine.milliseconds() + MENU_DRAWN_MS)
+        bands = self.watch_overview(machine)
         reads = machine.trace("hal_power_battery")
         self.assert_usb_charge_sampling(machine)
-        self.assertEqual([], reads)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        self.assertTrue(all(0 <= y < y + height <= bottom for _, y, _, height in bands), bands)
+        rounds = [b for a, b in zip([-1000] + reads, reads) if b - a >= 50]
+        self.assertGreater(len(rounds), 1)
+        self.assertTrue(all(b - a >= 990 for a, b in zip(rounds, rounds[1:])), reads)
         self.assertTrue(audio.running)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
@@ -440,14 +545,50 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[drawn:]),
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         machine.run(until_ms=machine.milliseconds() + 200)
-        header = [band for band in bands[drawn:] if band[1] < OVERVIEW_ROWS_MIN_Y]
-        self.assertTrue(all(y + height <= OVERVIEW_ROWS_MIN_Y for _, y, _, height in header), header)
+        bottom = DAC_HEADER_HEIGHT[self.board.name]
+        header = [band for band in bands[drawn:] if band[1] < bottom]
+        self.assert_meter_bands([band for band in bands[drawn:] if band[1] >= bottom])
+        self.assertEqual(max(y + height for _, y, _, height in header), bottom)
         self.assertEqual(len(full_redraws), redrawn)
         print(f"\n[USB DAC battery] header {len(header)} bands, "
               f"maximum USB poll gap {self.max_poll_gap_us} us")
         self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
+
+    def test_usb_audio_brightness_previews_keeps_and_restores_while_streaming(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session, audio, host = self.dac_session(192000)
+        machine = session.machine
+        self.watch_overview(machine)
+        levels = []
+        machine.hook_symbol("hal_display_set_brightness",
+                            lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
+        for key in (KEY_MENU,) + (KEY_VOLUME_UP,) * DAC_MENU_BRIGHTNESS_ROW + (KEY_PLAY,):
+            self.press(machine, key)
+        player = levels[-1]
+        for key, level in ((KEY_VOLUME_UP, 3), (KEY_VOLUME_UP, 6), (KEY_VOLUME_UP, 10),
+                           (KEY_BACK, player), (KEY_PLAY, player), (KEY_VOLUME_UP, 3), (KEY_PLAY, 3)):
+            self.press(machine, key)
+            self.assertEqual(levels[-1], level)
+        self.press(machine, KEY_BACK)
+        self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
+        self.assert_stream_clean(audio, host)
+        self.press(machine, KEY_BACK)
+        self.hold_back(machine, LEAVE_HOLD_MS)
+        machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 1000)
+        self.assertEqual(levels[-1], player)
+        self.assert_dac_choices_saved(session, 1 << 6, 0)
+        self.assert_healthy(session)
+
+    def test_dac_charging_choices_drive_the_supply_and_survive_leaving(self):
+        def leave(machine):
+            self.press(machine, KEY_BACK)
+            self.hold_back(machine, LEAVE_HOLD_MS)
+            machine.run(until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 500)
+
+        self.check_dac_charging_survives_leaving(leave)
 
     def test_usb_audio_header_catches_a_battery_change_made_as_the_session_starts(self):
         from unicorn.arm_const import UC_ARM_REG_LR
@@ -472,18 +613,24 @@ class EchoImageTest(EchoImageHarness):
                 machine.add_address_hook(machine.reg(UC_ARM_REG_LR) & ~1, poke)
 
         machine.hook_symbol("app_show_usb_status", drawn)
-        session.run_to_home_screen()
-        machine.vbus = True
-        self.assertEqual(machine.run(until=lambda: asked,
-                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
-                         "condition met")
-        for key in (KEY_NEXT, KEY_NEXT, KEY_NEXT, KEY_PLAY):
-            self.press(machine, key)
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: poked, until_ms=machine.milliseconds() + 3000),
                          "condition met")
         self.assertEqual(machine.run(until=lambda: any(band[1] == 0 for band in bands[poked[0]:]),
                                      until_ms=machine.milliseconds() + 2500), "condition met")
         self.assert_healthy(session)
+
+    def menu_key(self, machine, key):
+        if key == KEY_MENU:
+            self.open_dac_settings(machine)
+        elif key == KEY_BACK:
+            self.dac_menu_back(machine)
+        elif key == KEY_PLAY:
+            self.dac_menu_choose(machine)
+        elif self.board.has_wheel:
+            self.turn(machine, 1)
+        else:
+            self.press(machine, key)
 
     def test_usb_audio_control_payloads_and_menu_keys_survive_live_meter_rendering(self):
         session, audio, host = self.dac_session(96000)
@@ -498,18 +645,94 @@ class EchoImageTest(EchoImageHarness):
                   if setup[:2] == (0xA1, 1)]
         self.assertEqual(values, [-2560, -5120, 0])
         bands = self.watch_overview(machine)
-        for key in (350, KEY_NEXT, KEY_PLAY, 500, 500):
+        for key in (KEY_MENU, KEY_NEXT, KEY_PLAY, KEY_BACK, KEY_BACK):
             before_bands = len(bands)
-            self.press(machine, key)
+            self.menu_key(machine, key)
+            machine.run(until_ms=machine.milliseconds() + MENU_DRAWN_MS)
             if key == KEY_NEXT:
                 step_bands = bands[before_bands:]
                 self.assertGreater(len(step_bands), 0)
                 self.assertLessEqual(len(step_bands), 315)
         self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
         self.assertEqual(host.hid, [])
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_choose(machine)
         self.assertEqual(host.hid, [0xCD, 0])
         self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def dac_timeout_volume(self, timeout, enabled=False):
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin",
+                        settings_file(0, b7=timeout, b61=DAC_TIMEOUT_BIT if enabled else 0),
+                        directory=IDENTITY.data_directory)
+        return volume
+
+    def tap_dac_power(self, machine, hold_ms=150):
+        start = machine.milliseconds()
+        machine.hold_power(start + 20, hold_ms)
+        machine.run(until_ms=start + hold_ms + 370)
+
+    def test_usb_audio_power_blanks_and_restores_the_dac_menu_during_playback(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        session, audio, host = self.dac_session(192000, volume=self.dac_timeout_volume(6, True))
+        machine = session.machine
+        started = audio.started_us
+        self.open_dac_settings(machine)
+        self.assertTrue(self.backlight_lit(machine))
+        self.tap_dac_power(machine)
+        self.assertFalse(self.backlight_lit(machine))
+        draws = len(self.meter_draws)
+        set_volume = []
+        machine.hook_symbol("hal_audio_set_volume",
+                            lambda: set_volume.append(machine.reg(UC_ARM_REG_R0)))
+        self.press(machine, KEY_VOLUME_UP)
+        self.press(machine, KEY_PLAY)
+        self.assertEqual(set_volume, [36])
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertEqual(len(self.meter_draws), draws)
+        self.assertFalse(self.backlight_lit(machine))
+        self.tap_dac_power(machine, hold_ms=1100)
+        self.assertFalse(self.backlight_lit(machine))
+        self.tap_dac_power(machine)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertGreater(len(self.meter_draws), draws)
+        self.dac_menu_choose(machine)
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertTrue(audio.running)
+        self.assertEqual(audio.started_us, started)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_screen_timeout_is_opt_in_and_follows_button_activity(self):
+        session, audio, host = self.dac_session(48000, volume=self.dac_timeout_volume(0))
+        machine = session.machine
+        started = audio.started_us
+        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS + 250)
+        self.assertTrue(self.backlight_lit(machine))
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, DAC_MENU_SCREEN_OFF_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_back(machine)
+        self.assertEqual(host.hid, [])
+        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS - 7500)
+        self.dac_menu_choose(machine)
+        pressed = machine.milliseconds()
+        machine.run(until_ms=pressed + DAC_TIMEOUT_MS - 1000)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertEqual(machine.run(until=lambda: not self.backlight_lit(machine),
+                                     until_ms=pressed + DAC_TIMEOUT_MS + 500), "condition met")
+        self.assertEqual(host.hid, [0xCD, 0])
+        self.assertTrue(audio.running)
+        self.assertEqual(audio.started_us, started)
+        self.assert_stream_clean(audio, host)
+        machine.vbus = False
+        self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine) and not audio.running,
+                                     until_ms=machine.milliseconds() + 3000), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 350)
+        path = "/" + IDENTITY.data_directory + "/settings.bin"
+        self.assertTrue(session.fat().read(path)[DAC_TIMEOUT_FIELD] & DAC_TIMEOUT_BIT)
         self.assert_healthy(session)
 
     def assert_volume_hold(self, machine, volumes, key, step):
@@ -532,15 +755,16 @@ class EchoImageTest(EchoImageHarness):
         machine = session.machine
         volumes = []
         machine.hook_symbol("hal_audio_set_volume", lambda: volumes.append(machine.reg(UC_ARM_REG_R0)))
-        self.press(machine, KEY_PLAY)
-        self.assert_volume_hold(machine, volumes, KEY_VOLUME_UP, 1)
-        self.assert_volume_hold(machine, volumes, KEY_VOLUME_DOWN, -1)
-        self.press(machine, KEY_MENU)
-        for _ in range(DAC_MENU_VOLUME_ROW):
-            self.press(machine, KEY_VOLUME_UP)
-        self.press(machine, KEY_PLAY)
-        self.assert_volume_hold(machine, volumes, KEY_VOLUME_UP, 1)
-        self.assert_volume_hold(machine, volumes, KEY_VOLUME_DOWN, -1)
+        up, down = (25, 150) if self.board.has_wheel else (KEY_VOLUME_UP, KEY_VOLUME_DOWN)
+        self.dac_menu_choose(machine)
+        self.assert_volume_hold(machine, volumes, up, 1)
+        self.assert_volume_hold(machine, volumes, down, -1)
+        self.open_dac_settings(machine)
+        if not self.board.has_wheel:
+            self.dac_menu_step(machine, self.dac_row(DAC_MENU_VOLUME_ROW))
+            self.dac_menu_choose(machine)
+        self.assert_volume_hold(machine, volumes, up, 1)
+        self.assert_volume_hold(machine, volumes, down, -1)
         self.assertEqual(host.hid, [0xCD, 0])
         self.assert_healthy(session)
 
@@ -607,24 +831,28 @@ class EchoImageTest(EchoImageHarness):
         machine = session.machine
         machine.run(until_ms=machine.milliseconds() + 80)
         self.assertEqual(audio.rate, 48000)
+        reclocks = machine.trace("dac_path_switch_rate")
+        stops = machine.trace("dac_path_stop")
         host.format(96000, 4)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 96000,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_96 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_96 + 12000)
         host.direct_rate(192000)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 192000,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_192 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_192 + 24000)
         host.format(44100, 2)
         self.assertEqual(machine.run(until=lambda: audio.running and audio.rate == 44100,
-                                     until_ms=machine.milliseconds() + 1000), "condition met")
+                                     until_ms=machine.milliseconds() + LONGEST_RATE_GAP_MS), "condition met")
         expected_44 = len(host.expected)
         machine.run(until_ms=machine.milliseconds() + 100)
         self.assertGreater(len(host.expected), expected_44 + 6000)
+        self.assertEqual(len(reclocks), 3)
+        self.assertEqual(stops, [])
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
@@ -632,7 +860,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_usb_audio_recovers_from_bus_reset_and_repeated_pause_resume(self):
-        from echo_emulator.dac_hardware import RealI2sRegs
+        from player_emulator.dac_hardware import RealI2sRegs
         session, audio, host = self.dac_session(48000, 3, True)
         machine = session.machine
         events = []
@@ -659,50 +887,214 @@ class EchoImageTest(EchoImageHarness):
             tags.index(("i2s", RealI2sRegs.XFER, 1), dmacr_on + 1)
             self.assertGreaterEqual(events[clr_idx][0] - events[xfer_off][0], 150)
             machine.run(until_ms=machine.milliseconds() + 80)
-        self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
-                                     until_ms=machine.milliseconds() + 5), "condition met")
-        reset_during_feedback = False
-
-        def reset_once():
-            nonlocal reset_during_feedback
-            if not reset_during_feedback:
-                reset_during_feedback = True
-                host.trigger_bus_reset(leave_endpoints_enabled=True)
-                host.enumerate()
-
-        machine.hook_symbol("usb_audio_sink_feedback", reset_once)
-        self.assertEqual(machine.run(until=lambda: not audio.running,
-                                     until_ms=machine.milliseconds() + 200), "condition met")
-        self.assertTrue(reset_during_feedback)
-        self.assertEqual(machine.run(until=lambda: audio.running,
-                                     until_ms=machine.milliseconds() + 1500), "condition met")
-        expected_after_reset = len(host.expected)
-        machine.run(until_ms=machine.milliseconds() + 100)
-        self.assertGreater(len(host.expected), expected_after_reset + 6000)
+        for packet_under_way in (False, True):
+            self.reset_bus_during_feedback(machine, audio, host, packet_under_way)
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(session)
 
+    def reset_bus_during_feedback(self, machine, audio, host, packet_under_way):
+        """Reset the bus as the firmware prepares its feedback, or once it has found no reset and starts the packet."""
+        prepared, reset, queued = False, False, False
+
+        def reset_bus():
+            nonlocal reset
+            reset = True
+            host.trigger_bus_reset(leave_endpoints_enabled=True)
+            host.enumerate()
+
+        def prepare_feedback():
+            nonlocal prepared
+            if not prepared and not packet_under_way:
+                reset_bus()
+            prepared = True
+
+        def read_word(offset):
+            value = host.read_word(offset)
+            if offset == FEEDBACK_ENDPOINT_CONTROL and prepared and not reset:
+                reset_bus()
+            return value
+
+        def write_word(offset, value):
+            nonlocal queued
+            if offset == FEEDBACK_ENDPOINT_FIFO and host.core.interrupts & GINT_USB_RESET:
+                queued = True
+            else:
+                host.write_word(offset, value)
+
+        machine.hook_symbol("feedback", prepare_feedback)
+        host.core.read_word, host.core.write_word = read_word, write_word
+        self.assertEqual(machine.run(until=lambda: not audio.running,
+                                     until_ms=machine.milliseconds() + 200), "condition met")
+        host.core.read_word, host.core.write_word = host.read_word, host.write_word
+        self.assertTrue(reset)
+        self.assertEqual(queued, packet_under_way, "feedback queued while a bus reset was pending")
+        self.assertEqual(machine.run(until=lambda: audio.running,
+                                     until_ms=machine.milliseconds() + 1500), "condition met")
+        expected_after_reset = len(host.expected)
+        machine.run(until_ms=machine.milliseconds() + 100)
+        self.assertGreater(len(host.expected), expected_after_reset + 6000)
+
+    def cycle_pages(self, machine):
+        for direction in (1, 1, -1, -1):
+            if self.board.has_wheel:
+                self.turn(machine, 2 * direction)
+            else:
+                self.press(machine, KEY_BACK)
+            machine.run(until_ms=machine.milliseconds() + 120)
+
     def test_usb_audio_page_cycling_keeps_usb_polling_within_budget(self):
         session, audio, host = self.dac_session(192000)
         machine = session.machine
         self.watch_overview(machine)
-        for _ in range(4):
-            self.press(machine, KEY_BACK)
-            machine.run(until_ms=machine.milliseconds() + 120)
+        self.cycle_pages(machine)
         self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
         self.assert_stream_clean(audio, host)
         self.assert_healthy(session)
+
+    def test_a_wall_charger_keeps_local_192000_audio_running(self):
+        rate = 192000
+        pcm = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828) * rate
+        wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
+                          16, 1, 1, rate, rate * 2, 2, 16, b"data", len(pcm)) + pcm
+
+        def no_usb_host(machine):
+            machine.usb_answer = None
+            machine.host_absent = True
+
+        rig = self.playback_rig(prepare=no_usb_host, files=(("Local.wav", wav),))
+        machine = rig.machine
+        rig.open_songs()
+        rig.play_song(1)
+        self.assertEqual(rig.audio.rate, rate)
+        self.assertTrue(rig.audio.running)
+        started = machine.milliseconds()
+        power_down = machine.trace("usb_power_down")
+        connections = machine.usb_connect_count
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: machine.usb_connect_count > connections,
+                                     until_ms=started + CABLE_STEADY_MS + 1000), "condition met")
+        machine.vbus = False
+        rig.run_for(400)
+        self.assertTrue(power_down)
+        self.assertTrue(rig.audio.running)
+        self.assertEqual(rig.audio.underruns(started), [])
+        self.assert_healthy(rig.session)
+
+    def localized_dac_volume(self, language, extra):
+        import font_build
+        import glyph_pack
+
+        folder = IDENTITY.data_directory
+        volume = Fat32Volume()
+        volume.add_directory(folder)
+        volume.add_directory("lang", directory=folder)
+        pack = lang_pack.language_pack(language)
+        volume.add_file(f"{language}.pack", pack, directory=folder + "/lang")
+        settings = bytearray(self.saved_settings(0, 15, 0))
+        settings[19:24] = language.encode("ascii").ljust(5, b"\0")
+        volume.add_file("settings.bin", seal_settings(settings), directory=folder)
+        if not extra:
+            return volume
+
+        if language == "pl":
+            import font_recipe
+
+            code, texts = font_recipe.pack_strings(pack)
+            packed, plan = font_recipe.build(font_recipe.default_setup(), {code: texts}, [], language,
+                                             font_recipe.Options(fonts_dir=font_recipe.FONTS))
+            self.assertEqual(plan.languages, [language])
+        else:
+            profiles = ("音響龘", "密閉麤")
+            face = glyph_pack.pack_glyphs([
+                font_build.GlyphImage(ord(char), 14, 14, 0, 13, 15, [7] * 196)
+                for char in sorted(set("再生中バッファ時" + "".join(profiles)))
+            ])
+            packed = glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, [language])
+            volume.add_file("headphones.bin", self.dac_profiles(profiles), directory=folder)
+        fonts = folder + "/fonts"
+        volume.add_directory("fonts", directory=folder)
+        volume.add_file("extra.font", packed, directory=fonts)
+        return volume
+
+    def dac_profiles(self, names):
+        profiles = bytearray(148)
+        struct.pack_into("<4s4B", profiles, 0, b"DSHP", 1, 0, len(names), 4)
+        for index, name in enumerate(names):
+            struct.pack_into("<24s4B", profiles, 16 + 32 * index, name.encode(), 0, 60, 0, 0)
+        struct.pack_into("<I", profiles, 144, fnv1a(profiles[:144]))
+        bank = bytearray(1024)
+        struct.pack_into("<4sHHIIII", bank, 0, b"DSHF", 1, 0, 1, len(profiles), fnv1a(profiles), 0)
+        struct.pack_into("<I", bank, 24, fnv1a(bank[:24]))
+        bank[28:28 + len(profiles)] = profiles
+        return bytes(bank)
+
+    def builtin_font_spans(self, session):
+        offset = make_image.GLYPH_TABLE_OFFSET
+        faces = make_image.table_rows(self.image, offset, make_image.GLYPH_TABLE_MAGIC)
+        return [(session.layout[slot] + start // 512, (size + 511) // 512)
+                for slot in ("slot_1", "slot_2") for start, size in [(offset, 512), *faces]
+                if size]
+
+    def font_reads(self, session, spans, since_ms=0):
+        return [(lba, size) for ms, lba, size in session.card.read_log if ms >= since_ms
+                and any(lba < first + count and first < lba + size for first, count in spans)]
+
+    def localized_dac_playback(self, language, extra=False):
+        volume = self.localized_dac_volume(language, extra)
+        session, audio, host = self.dac_session(192000, volume=volume)
+        machine = session.machine
+        overlay = machine.overlays[0].symbols
+        stats = machine.trace("usb_screen_draw_stats")
+        stream_started = audio.started_us // 1000
+        extra_spans = []
+        if extra:
+            sectors = session.file_sectors("/" + IDENTITY.data_directory + "/fonts/extra.font")
+            extra_spans = [(sectors.start, len(sectors))]
+            self.assertTrue(self.font_reads(session, extra_spans), "the DAC fixture must load extra.font")
+
+        self.cycle_pages(machine)
+        for key in (KEY_MENU, KEY_PLAY, KEY_VOLUME_UP, KEY_BACK,
+                    KEY_VOLUME_UP, KEY_PLAY, KEY_VOLUME_UP, KEY_PLAY, KEY_BACK):
+            self.menu_key(machine, key)
+        live_extra = self.font_reads(session, extra_spans, stream_started)
+        live_builtin = self.font_reads(session, self.builtin_font_spans(session), stream_started)
+        gap, = struct.unpack("<I", machine.read_memory(overlay["max_poll_gap_us"], 4))
+        gap_pc, = struct.unpack("<I", machine.read_memory(overlay["max_poll_gap_pc"], 4))
+        print(f"\n[USB DAC {language}] max_poll_gap_us={gap} missed={host.missed} "
+              f"live_extra_font_reads={len(live_extra)} live_builtin_font_reads={len(live_builtin)} "
+              f"max_gap_pc={gap_pc:#x}")
+        self.assertTrue(stats)
+        self.assertEqual(live_extra, [])
+        self.assertEqual(live_builtin, [])
+        self.assertLessEqual(gap, 130)
+        if extra and language == "ja":
+            held = {code for face, code in self.held_glyphs(machine) if face >= 21}
+            self.assertTrue(set(map(ord, "龘麤")) <= held)
+        self.assert_stream_clean(audio, host)
+        self.assert_healthy(session)
+
+    def test_usb_audio_japanese_with_extra_font_at_192000(self):
+        self.localized_dac_playback("ja", extra=True)
+
+    def test_usb_audio_polish_with_generated_extra_font_at_192000(self):
+        self.localized_dac_playback("pl", extra=True)
+
+    def test_usb_audio_russian_stats_at_192000(self):
+        self.localized_dac_playback("ru")
+
+    def test_usb_audio_french_at_192000(self):
+        self.localized_dac_playback("fr")
 
     def test_usb_audio_menu_with_active_list_theme_art_stays_within_budget(self):
         import json
         import tempfile
         from PIL import Image
         import theme_pack
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_image_harness import IDENTITY, fnv1a
+        from player_emulator.fat_volume import Fat32Volume
+        from player_image_harness import IDENTITY, fnv1a
 
         root = Path(__file__).resolve().parents[4]
         manifest = json.loads((root / "examples/themes/pocket-scope/theme.json").read_text())
@@ -710,9 +1102,10 @@ class EchoImageTest(EchoImageHarness):
                                "codec": "indexed"}]
         with tempfile.TemporaryDirectory() as directory:
             folder = Path(directory)
-            image = Image.new("RGB", (480, 222))
+            width, height = self.board.display_width, self.board.display_height
+            image = Image.new("RGB", (width, height))
             image.putdata([((x * 7) & 255, (y * 5) & 255, ((x + y) * 3) & 255)
-                           for y in range(222) for x in range(480)])
+                           for y in range(height) for x in range(width)])
             image.save(folder / "art.png")
             (folder / "theme.json").write_text(json.dumps(manifest))
             pack_bytes = theme_pack.build(folder)
@@ -737,7 +1130,7 @@ class EchoImageTest(EchoImageHarness):
             if symbol in machine.symbols:
                 machine.hook_symbol(symbol, lambda: art_draws.append(machine.microseconds()))
         for key in (KEY_MENU, KEY_VOLUME_UP, KEY_VOLUME_UP, KEY_PLAY, KEY_PLAY, KEY_BACK):
-            self.press(machine, key)
+            self.menu_key(machine, key)
             machine.run(until_ms=machine.milliseconds() + 120)
         print(f"\n[USB DAC Menu + Theme Art] max USB poll gap {self.max_poll_gap_us} us, "
               f"emmc_reads={len(emmc_reads)}, art_draws={len(art_draws)}")
@@ -755,15 +1148,7 @@ class EchoImageTest(EchoImageHarness):
         host = UsbAudioHost(machine, 48000, 3, True)
         host.vary_levels = True
         host.enumerate()
-        session.run_to_home_screen()
-        machine.vbus = True
-        self.assertEqual(machine.run(until=lambda: asked,
-                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
-                         "condition met")
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_NEXT)
-        self.press(machine, KEY_PLAY)
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: real_dmac.running,
                                      until_ms=machine.milliseconds() + 4000), "condition met")
         polls_during_ops = [0]
@@ -782,11 +1167,14 @@ class EchoImageTest(EchoImageHarness):
 
         machine.hook_symbol("usb_poll", track_poll)
         machine.run(until_ms=machine.milliseconds() + 80)
+        low_gain = DAC_GAIN_LOW_VALUE if self.board.name == "echo" else 0x10
+        medium_gain = 0x30 if self.board.name == "echo" else 0x10
+        high_steps = HIGH_GAIN_STEPS if self.board.name == "echo" else 6
         low_volume = volume_registers()
-        self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
-        self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
-        self.press(machine, KEY_MENU)
-        for _ in range(DAC_MENU_VOLUME_ROW):
+        self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), low_gain)
+        self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), low_gain)
+        self.open_dac_settings(machine)
+        for _ in range(self.dac_row(DAC_MENU_VOLUME_ROW)):
             self.press(machine, KEY_VOLUME_UP)
         self.press(machine, KEY_PLAY)
         self.press(machine, KEY_VOLUME_UP)
@@ -795,16 +1183,16 @@ class EchoImageTest(EchoImageHarness):
         for _ in range(DAC_MENU_VOLUME_ROW - DAC_MENU_GAIN_ROW):
             self.press(machine, KEY_VOLUME_DOWN)
         self.press(machine, KEY_PLAY)
-        self.assertTrue(all(regs.get(DAC_GAIN_REGISTER) == 0x30 for regs in dac_bus.chips.values()))
+        self.assertTrue(all(regs.get(DAC_GAIN_REGISTER) == medium_gain for regs in dac_bus.chips.values()))
         self.press(machine, KEY_PLAY)
         self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_HIGH_VALUE)
         self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_HIGH_VALUE)
         self.assertEqual(machine.read_memory(machine.overlays[0].symbols["gain_refused"], 1)[0], 0)
         self.assertTrue(real_dmac.running)
-        self.assertEqual([value + 2 * HIGH_GAIN_STEPS for value in low_volume], volume_registers())
+        self.assertEqual([value + 2 * high_steps for value in low_volume], volume_registers())
         self.press(machine, KEY_PLAY)
-        self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
-        self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), DAC_GAIN_LOW_VALUE)
+        self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), low_gain)
+        self.assertEqual(dac_bus.chips[DAC_RIGHT_ADDRESS].get(DAC_GAIN_REGISTER), low_gain)
         self.assertEqual(low_volume, volume_registers())
         self.press(machine, KEY_VOLUME_UP)
         self.press(machine, KEY_PLAY)
@@ -838,67 +1226,6 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assert_healthy(session)
 
-    def test_usb_audio_non_ascii_language_with_extra_font_keeps_clean_timing(self):
-        lang_dir = Path(__file__).resolve().parents[3] / "assets" / "lang"
-        settings_language = slice(19, 24)
-
-        def build_extra(codepoints, codes):
-            glyphs = [font_build.GlyphImage(cp, 12, 16, 1, 14, 13,
-                                            [(cp + index) % 16 for index in range(12 * 16)])
-                      for cp in sorted(codepoints)]
-            face = glyph_pack.pack_glyphs(glyphs)
-            return glyph_pack.pack_extra_font([face] * glyph_pack.EXTRA_FACES, codes)
-
-        ko_cps = {ord(ch) for ch in (lang_dir / "ko.txt").read_text(encoding="utf-8") if ord(ch) >= 0x100}
-        extra_bytes = build_extra(set(range(0x0400, 0x0500)) | set(range(0x3040, 0x3100)) | ko_cps,
-                                  ["ru", "ja", "ko"])
-
-        for code in ("ja", "ru", "ko", "pl"):
-            with self.subTest(language=code):
-                volume = Fat32Volume()
-                folder = IDENTITY.data_directory
-                volume.add_directory(folder)
-                volume.add_directory("lang", directory=folder)
-                volume.add_directory("fonts", directory=folder)
-                font = extra_bytes
-                if code != "ja":
-                    pack = lang_pack.language_pack(code, lang_dir, layout=lang_pack.LAYOUT_HEADER)
-                    volume.add_file(f"{code}.pack", pack, directory=folder + "/lang")
-                    if code == "pl":
-                        language, texts = font_recipe.pack_strings(pack)
-                        font, plan = font_recipe.build(font_recipe.default_setup(), {language: texts}, [], code,
-                                                       font_recipe.Options(fonts_dir=font_recipe.FONTS))
-                        self.assertEqual(plan.languages, [code])
-                volume.add_file("extra.font", font, directory=folder + "/fonts")
-                settings = bytearray(self.saved_settings(0, 15, 0))
-                settings[settings_language] = code.encode("ascii").ljust(5, b"\0")
-                struct.pack_into("<I", settings, 54, lang_pack.fnv(settings[:54]))
-                volume.add_file("settings.bin", bytes(settings), directory=folder)
-
-                session, audio, host = self.dac_session(192000, volume=volume)
-                machine = session.machine
-                self.watch_overview(machine)
-                emmc_reads = [0]
-                machine.hook_symbol("emmc_read", lambda: emmc_reads.__setitem__(0, emmc_reads[0] + 1))
-
-                machine.run(until_ms=machine.milliseconds() + 1200)
-                self.press(machine, KEY_BACK)
-                machine.run(until_ms=machine.milliseconds() + 1200)
-                self.press(machine, KEY_MENU)
-                self.press(machine, KEY_VOLUME_UP)
-                self.press(machine, KEY_BACK)
-                machine.run(until_ms=machine.milliseconds() + 300)
-
-                gap_addr = machine.overlays[0].symbols["max_poll_gap_us"]
-                max_gap, = struct.unpack("<I", machine.read_memory(gap_addr, 4))
-                print(f"\n[USB DAC {code}+extra] emmc_reads={emmc_reads[0]} max_gap={max_gap} us "
-                      f"usb_poll_gap={self.max_poll_gap_us} us")
-                self.assertEqual(emmc_reads[0], 0)
-                self.assertLessEqual(max_gap, 130)
-                self.assertLessEqual(self.max_poll_gap_us, MAX_USB_POLL_GAP_US)
-                self.assert_stream_clean(audio, host)
-                self.assert_healthy(session)
-
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

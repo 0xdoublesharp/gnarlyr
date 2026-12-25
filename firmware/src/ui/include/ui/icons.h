@@ -64,6 +64,9 @@ typedef enum IconId {
     ICON_HIDE,
     ICON_DELETE,
     ICON_GLOBE,
+    ICON_BOOK,
+    ICON_TURN_CW,
+    ICON_TURN_CCW,
     ICON_COUNT
 } IconId;
 
@@ -81,3 +84,12 @@ typedef struct IconInk {
 int icon_rows(IconId icon);
 int icon_width(IconId icon, int height);
 void icon_draw(Canvas *canvas, IconId icon, Rect area, IconInk ink);
+
+#if BOARD_INPUT_HAS_WHEEL
+typedef struct IconMask {
+    int x;
+    int y;
+    bool mirror;
+} IconMask;
+void icon_draw_mask(Canvas *canvas, IconMask mask, const uint16_t *rows, Color ink);
+#endif

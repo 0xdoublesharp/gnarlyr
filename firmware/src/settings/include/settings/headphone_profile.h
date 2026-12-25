@@ -30,6 +30,7 @@ typedef struct HeadphoneProfiles {
     HeadphoneProfile slots[HEADPHONE_PROFILE_LIMIT];
 } HeadphoneProfiles;
 
+bool headphone_name_valid(const char *name);
 HeadphoneProfile headphone_profile_defaults(void);
 HeadphoneProfiles headphone_profiles_defaults(void);
 bool headphone_profiles_valid(const HeadphoneProfiles *profiles);

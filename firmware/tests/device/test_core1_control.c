@@ -165,6 +165,27 @@ static void power_up_follows_the_recorded_sequence(void)
     CHECK(writes_in_order(expected, (int)(sizeof expected / sizeof expected[0])));
 }
 
+static void power_steps_write_what_power_up_writes(void)
+{
+    reset_fake();
+    CHECK_EQUAL(CORE1_OK, core1_power_up(&BUS, 200, 2));
+    FakeBus whole = fake;
+    reset_fake();
+    uint32_t steps = 0;
+    while (core1_power_step(&BUS, 200, 2, steps)) {
+        steps++;
+    }
+    CHECK_EQUAL(13u, steps);
+    CHECK(fake.now_ms < CORE1_POWER_STEP_MS);
+    int from = 0;
+    for (int index = 0; index < whole.count; index++) {
+        if (whole.ops[index].write) {
+            from = index_of_write(whole.ops[index].address, whole.ops[index].value, from) + 1;
+            CHECK(from > 0);
+        }
+    }
+}
+
 static void power_up_uses_the_fast_bus_bits_at_200_mhz_and_above(void)
 {
     reset_fake();
@@ -243,6 +264,19 @@ static void a_program_placed_in_core_1_ram_runs_after_hold_and_prepare(void)
     CHECK(fake.core1_running);
 }
 
+static void a_released_program_is_asked_for_its_reply_without_waiting(void)
+{
+    reset_fake();
+    fake.core1_replies = false;
+    CHECK_EQUAL(CORE1_OK, core1_load(&BUS, IMAGE, sizeof IMAGE));
+    uint32_t before = fake.now_ms;
+    core1_release(&BUS);
+    CHECK_EQUAL(CORE1_NO_REPLY, core1_reply(&BUS));
+    CHECK_EQUAL(before + 1, fake.now_ms);
+    fake.core1_replies = true;
+    CHECK_EQUAL(CORE1_OK, core1_reply(&BUS));
+}
+
 static void run_waits_as_long_as_asked(void)
 {
     reset_fake();
@@ -303,11 +337,29 @@ static void stop_reports_a_domain_that_stays_on(void)
     CHECK_EQUAL(CORE1_NO_STOP, core1_stop(&BUS));
 }
 
+static void warm_reset_resets_clocks_and_peripherals_without_delays_or_power_cycling(void)
+{
+    reset_fake();
+    fake.pmu_power = 0;
+    core1_warm_reset(&BUS, 200, 2);
+    CHECK_EQUAL(0u, fake.pmu_power);
+    CHECK_EQUAL(1u, fake.now_ms);
+    static const Op expected[] = {
+        {true, CORE1_RUN_RESET, 0x00040004u}, {true, 0x401800C8u, 0x00070007u},
+        {true, 0x401800C4u, 0x40004000u},     {true, GRF_SPEED, 0xC0000000u},
+        {true, 0x40180014u, 0xF7001000u},     {true, 0x401800C4u, 0x40000000u},
+        {true, 0x401800C8u, 0x00070000u},     {true, MAILBOX_B2A_STATUS, 0xFu},
+        {true, MAILBOX_B2A_ENABLE, 0xFu},
+    };
+    CHECK(writes_in_order(expected, (int)(sizeof expected / sizeof expected[0])));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(the_divider_keeps_core_1_at_or_under_100_mhz),
         TEST_CASE(power_up_follows_the_recorded_sequence),
+        TEST_CASE(power_steps_write_what_power_up_writes),
         TEST_CASE(power_up_uses_the_fast_bus_bits_at_200_mhz_and_above),
         TEST_CASE(power_up_gives_up_when_the_domain_stays_off),
         TEST_CASE(start_copies_the_image_while_core_1_is_held),
@@ -315,11 +367,13 @@ int main(void)
         TEST_CASE(start_checks_the_command_and_the_ready_word),
         TEST_CASE(load_leaves_core_1_held_until_run),
         TEST_CASE(a_program_placed_in_core_1_ram_runs_after_hold_and_prepare),
+        TEST_CASE(a_released_program_is_asked_for_its_reply_without_waiting),
         TEST_CASE(run_waits_as_long_as_asked),
         TEST_CASE(an_image_larger_than_core_1_code_ram_is_refused),
         TEST_CASE(stop_holds_core_1_and_powers_the_domain_down),
         TEST_CASE(park_holds_core_1_and_stops_its_clocks_without_touching_the_domain_power),
         TEST_CASE(stop_reports_a_domain_that_stays_on),
+        TEST_CASE(warm_reset_resets_clocks_and_peripherals_without_delays_or_power_cycling),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

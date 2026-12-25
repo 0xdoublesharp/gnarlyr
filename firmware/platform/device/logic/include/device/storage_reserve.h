@@ -9,8 +9,8 @@
 
 typedef struct StorageReserveEntry {
     uint32_t magic;
-    FatReserveResult (*reserve)(FatVolume *volume, const char *path, uint32_t size);
-    FatReserveResult (*grow)(FatVolume *volume, const char *path, uint32_t size);
+    FatReserveResult (*reserve)(FatVolume *volume, const char *path,
+                                const FatReserveRequest *request);
 } StorageReserveEntry;
 
 extern const StorageReserveEntry RESERVE_MODULE_ENTRY;

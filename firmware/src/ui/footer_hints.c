@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "gfx/text.h"
+#include "ui/icons.h"
 #include "ui/label.h"
 
 _Static_assert(STR_CHIP_HOLD_BACK - STR_CHIP_VOL == FOOTER_KEY_HOLD_BACK - FOOTER_KEY_VOL,
@@ -11,15 +12,20 @@ _Static_assert(STR_CHIP_HOLD_BACK - STR_CHIP_VOL == FOOTER_KEY_HOLD_BACK - FOOTE
 static const char SEPARATOR[] = "\xC2\xB7";
 
 enum {
-    FOOTER_MEASURED = 8
+    FOOTER_MEASURED = 8,
+    FOOTER_GRID = BOARD_COMPACT_DISPLAY && BOARD_DISPLAY_HEIGHT < 200
 };
 
 typedef struct FooterInk {
-    Color key;
+    Color text;
     Color verb;
+    Color border;
 } FooterInk;
 
 typedef struct FooterCell {
+#if BOARD_INPUT_HAS_WHEEL
+    const char *key;
+#endif
     int16_t chip;
     int16_t verb;
     int width;
@@ -45,6 +51,8 @@ typedef struct FooterDraw {
     const FooterRun *run;
     const FooterPlan *plan;
     FooterHints hints;
+    int spread;
+    bool grid;
 } FooterDraw;
 
 static int min_of(int first, int second)
@@ -59,29 +67,71 @@ static int max_of(int first, int second)
 
 const char *footer_hints_key_name(FooterKey key)
 {
+    if (key == FOOTER_KEY_HOLD_POWER) {
+        return i18n_text(STR_CHIP_HOLD_POWER);
+    }
+#if BOARD_INPUT_HAS_WHEEL
+    static const uint16_t chips[] = {
+        [FOOTER_KEY_VOL] = STR_CHIP_WHEEL,
+        [FOOTER_KEY_PLAY] = STR_CHIP_CENTER,
+        [FOOTER_KEY_MENU] = STR_SIDE_CW,
+        [FOOTER_KEY_BACK] = STR_SIDE_CCW,
+        [FOOTER_KEY_HOLD_PLAY] = STR_CHIP_HOLD_CENTER,
+        [FOOTER_KEY_HOLD_BACK] = STR_CHIP_POWER_WHEEL,
+        [FOOTER_KEY_VOL_DOWN] = STR_BUTTON_VOL_DOWN_TAP,
+        [FOOTER_KEY_HOLD_VOL_DOWN] = STR_BUTTON_VOL_DOWN_HOLD,
+    };
+    return key == FOOTER_KEY_HOLD_MENU ? "" : i18n_text((StringId)chips[key]);
+#else
     return i18n_text((StringId)((int)STR_CHIP_VOL + (int)key));
+#endif
 }
 
-static void footer_service(void (*service)(void))
+#if BOARD_INPUT_HAS_WHEEL
+static bool wheel_turn(FooterKey key)
 {
-    if (service != NULL) {
-        service();
+    return key == FOOTER_KEY_BACK || key == FOOTER_KEY_MENU;
+}
+
+static void draw_turn(Canvas *canvas, Rect box, FooterKey key, Color ink)
+{
+    static const uint16_t glyphs[][13] = {
+        {0, 0, 0, 64, 64, 64, 1016, 64, 64, 64, 0, 0, 0},
+        {0x200, 0x4f0, 0xf0c, 0xe06, 0x8f2, 0x199, 0x309, 0x34c, 0x32c, 0x30c, 0x198, 0xf0, 0x0}};
+    static const int8_t offsets[] = {3, FOOTER_TURN_WIDTH - 13};
+    int x = box.x + box.width - FOOTER_TURN_WIDTH;
+    int y = box.y + (box.height - 12) / 2;
+    for (int index = 0; index < 2; index++) {
+        icon_draw_mask(canvas, (IconMask){x + offsets[index], y, key == FOOTER_KEY_BACK},
+                       glyphs[index], ink);
     }
 }
+#endif
 
-static void measure(const Font *font, const FooterHints *hints, int padding, FooterPlan *plan)
+static void measure_key(const Font *font, FooterKey key, FooterCell *cell)
+{
+    int extra = 2 * FOOTER_CHIP_PADDING;
+    const char *name = footer_hints_key_name(key);
+#if BOARD_INPUT_HAS_WHEEL
+    if (wheel_turn(key)) {
+        name = i18n_text(STR_SIDE_KEY);
+        extra += FOOTER_TURN_WIDTH;
+    }
+    cell->key = name;
+#endif
+    cell->chip = (int16_t)(text_width(font, name) + extra);
+}
+
+static void measure(const Font *font, const FooterHint *items, int padding, FooterPlan *plan)
 {
     plan->gap = plan->stacked ? padding : 2 * FOOTER_HINT_GAP + text_width(font, SEPARATOR);
     for (int index = 0; index < plan->count; index++) {
-        const FooterHint *hint = &hints->items[index];
-        plan->cells[index].chip =
-            (int16_t)(text_width(font, footer_hints_key_name((FooterKey)hint->key)) +
-                      2 * FOOTER_CHIP_PADDING);
+        const FooterHint *hint = &items[index];
+        measure_key(font, (FooterKey)hint->key, &plan->cells[index]);
         plan->cells[index].verb = (int16_t)text_width(font, i18n_text((StringId)hint->verb));
         FooterCell *cell = &plan->cells[index];
         cell->width = plan->stacked ? max_of(cell->chip, cell->verb)
                                     : cell->chip + FOOTER_CHIP_GAP + cell->verb;
-        footer_service(hints->service);
     }
 }
 
@@ -115,10 +165,13 @@ static int line_height(const Theme *theme, bool stacked)
 
 int footer_hints_lines(const Theme *theme, FooterHints hints, int width)
 {
-    FooterPlan plan = {0};
+    if (theme->hide_hints) {
+        return 0;
+    }
+    FooterPlan plan;
     plan.count = min_of(hints.count, FOOTER_MEASURED);
     plan.stacked = theme_is_portrait(theme);
-    measure(theme->fonts.small, &hints, theme->metrics.padding, &plan);
+    measure(theme->fonts.small, hints.items, theme->metrics.padding, &plan);
     return count_lines(&plan, width);
 }
 
@@ -134,12 +187,27 @@ Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints)
     return (Rect){content.x, content.y + content.height - height, content.width, height};
 }
 
+static void draw_chip(const FooterDraw *draw, Rect box)
+{
+    if (!BOARD_INPUT_HAS_WHEEL) {
+        box.y += 1;
+        box.height -= 1;
+    }
+    Color ink = draw->run->ink.border;
+    int right = box.x + box.width - 1;
+    int bottom = box.y + box.height - 1;
+    canvas_fill_rect(draw->canvas, (Rect){box.x + 1, box.y, box.width - 2, 1}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){box.x + 1, bottom, box.width - 2, 1}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){box.x, box.y + 1, 1, box.height - 2}, ink);
+    canvas_fill_rect(draw->canvas, (Rect){right, box.y + 1, 1, box.height - 2}, ink);
+}
+
 __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cell, int index)
 {
     const FooterRun *run = draw->run;
     const FooterHint *hint = &draw->hints.items[index];
     FooterCell size = draw->plan->cells[index];
-    TextStyle style = {run->font, run->ink.verb, false};
+    TextStyle style = {run->font, run->ink.text, false};
     int high = font_line_height(style.font);
     int chip = min_of(size.chip, cell.width);
     Rect box = {cell.x, cell.y, chip, high};
@@ -150,18 +218,32 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
         words = (Rect){cell.x + max_of(0, (cell.width - size.verb) / 2), cell.y + high, cell.width,
                        high};
     }
-    canvas_outline_rect(draw->canvas, box, run->ink.verb);
-    label_draw_serviced(draw->canvas, style, (Label){words, i18n_text((StringId)hint->verb)},
+    draw_chip(draw, box);
+    TextStyle verb_style = {run->font, run->ink.verb, false};
+    label_draw_serviced(draw->canvas, verb_style, (Label){words, i18n_text((StringId)hint->verb)},
                         draw->hints.service);
     if (draw->hints.service != NULL) {
         draw->hints.service();
     }
-    style.color = run->ink.key;
     box.x += FOOTER_CHIP_PADDING;
     box.width -= 2 * FOOTER_CHIP_PADDING;
-    label_draw_serviced(draw->canvas, style,
-                        (Label){box, footer_hints_key_name((FooterKey)hint->key)},
-                        draw->hints.service);
+#if BOARD_INPUT_HAS_WHEEL
+    const char *key = size.key;
+    if (wheel_turn((FooterKey)hint->key) && box.width >= FOOTER_TURN_WIDTH) {
+        draw_turn(draw->canvas, box, (FooterKey)hint->key, style.color);
+        box.width -= FOOTER_TURN_WIDTH;
+    }
+#else
+    const char *key = footer_hints_key_name((FooterKey)hint->key);
+#endif
+    label_draw_serviced(draw->canvas, style, (Label){box, key}, draw->hints.service);
+}
+
+static void footer_service(void (*service)(void))
+{
+    if (service != NULL) {
+        service();
+    }
 }
 
 static void draw_hint_row(const FooterDraw *draw, Rect row, int first, int end)
@@ -179,16 +261,16 @@ static void draw_hint_row(const FooterDraw *draw, Rect row, int first, int end)
             footer_service(draw->hints.service);
         }
         row.x += cell.width;
-        if (index + 1 < end && !plan->stacked) {
+        if (index + 1 < end && !plan->stacked && !draw->grid) {
             Rect mark = {row.x + FOOTER_HINT_GAP, row.y, plan->gap - 2 * FOOTER_HINT_GAP,
                          row.height};
             if (mark.x < right && mark.x + mark.width > clip.x) {
-                TextStyle dot = {draw->run->font, draw->run->ink.verb, false};
-                label_draw(draw->canvas, dot, (Label){mark, SEPARATOR});
+                Rect dot = {mark.x + mark.width / 2 - 1, mark.y + mark.height / 2 - 1, 2, 2};
+                canvas_fill_rect(draw->canvas, dot, draw->run->ink.text);
                 footer_service(draw->hints.service);
             }
         }
-        row.x += plan->gap;
+        row.x += plan->gap + draw->spread;
     }
 }
 
@@ -199,20 +281,26 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
         return;
     }
     int font_height = font_line_height(run->font);
-    FooterPlan plan = {0};
+    FooterPlan plan;
     plan.count = min_of(hints.count, FOOTER_MEASURED);
     plan.stacked = run->line > 2 * font_height;
-    measure(run->font, &hints, padding, &plan);
-    FooterDraw draw = {&clipped, run, &plan, hints};
+    measure(run->font, hints.items, padding, &plan);
+    footer_service(hints.service);
+    FooterDraw draw = {&clipped, run, &plan, hints, 0, false};
     int width = run->area.width - 2 * run->inset;
+    draw.grid = FOOTER_GRID && !plan.stacked && hints.align == FOOTER_ALIGN_START &&
+                count_lines(&plan, width) > 1;
     int high = (plan.stacked ? 2 : 1) * font_height;
     int left = run->area.x + run->inset;
     for (int first = 0, y = run->area.y; first < plan.count; y += run->line) {
         int used;
         int end = line_end(&plan, first, width, &used);
         int spare = width - min_of(used, width);
-        int shift = plan.stacked ? spare / 2 : hints.align == FOOTER_ALIGN_END ? spare : 0;
+        int shift = plan.stacked || hints.align == FOOTER_ALIGN_CENTER ? spare / 2
+                    : hints.align != FOOTER_ALIGN_START                ? spare
+                                                                       : 0;
         Rect row = {left + shift, y + (run->line - high) / 2, width - shift, high};
+        draw.spread = draw.grid && end - first > 1 ? spare / (end - first - 1) : 0;
         draw_hint_row(&draw, row, first, end);
         first = end;
     }
@@ -220,14 +308,15 @@ static void draw_lines(Canvas *canvas, const FooterRun *run, FooterHints hints, 
 
 void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
 {
-    if (hints.count == 0 || rect_is_empty(area)) {
+    if (theme->hide_hints || hints.count == 0 || rect_is_empty(area)) {
         return;
     }
     const ThemeColors *colors = &theme->colors;
     canvas_fill_rect(canvas, area, colors->header_background);
     canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, 1}, colors->divider);
-    FooterInk ink = {colors->header_text, color_blend(colors->header_background,
-                                                      colors->header_text, FOOTER_VERB_ALPHA)};
+    Color text = color_blend(colors->header_background, colors->header_text, FOOTER_VERB_ALPHA);
+    Color border = color_blend(colors->header_background, colors->header_text, FOOTER_BORDER_ALPHA);
+    FooterInk ink = {text, text, border};
     FooterRun run = {theme->fonts.small, area, theme->metrics.padding,
                      line_height(theme, theme_is_portrait(theme)), ink};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
@@ -235,10 +324,15 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
 
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
 {
-    FooterRun run = {theme->fonts.small,
-                     area,
-                     0,
-                     area.height,
-                     {theme->colors.text, theme->colors.text_secondary}};
+    if (theme->hide_hints) {
+        return;
+    }
+    FooterRun run = {
+        theme->fonts.small,
+        area,
+        0,
+        area.height,
+        {theme->colors.text, theme->colors.text_secondary,
+         BOARD_INPUT_HAS_WHEEL ? theme->colors.text_tertiary : theme->colors.text_secondary}};
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }

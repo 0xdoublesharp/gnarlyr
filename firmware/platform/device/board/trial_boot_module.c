@@ -2,6 +2,7 @@
 
 #include "app/app.h"
 #include "app/debug_loop.h"
+#include "app_state.h"
 #include "bluetooth_store.h"
 #include "board.h"
 #include "card_files.h"
@@ -13,10 +14,14 @@
 #include "device/slot_copy.h"
 #include "favorite_playlist.h"
 #include "favorites_store.h"
+#include "hal/clock.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "screen_modules.h"
@@ -25,8 +30,6 @@
 #include "trial_module.h"
 #include "trial_record.h"
 #include "usb_session.h"
-
-#define STOCK_LABEL "ECHO"
 
 enum {
     MESSAGE_CAPACITY = 96,
@@ -172,7 +175,8 @@ static void show_backup(uint32_t percent)
     char text[MESSAGE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_counts(&builder, STR_UPDATE_PROGRESS, percent, 0);
-    app_show_notice(i18n_text(STR_UPDATE_BACKUP), text);
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
+    app_show_progress(i18n_text(STR_UPDATE_BACKUP), text);
     board_display_service();
 }
 
@@ -183,7 +187,10 @@ static void report_backup(void *context, uint32_t done, uint32_t total)
     if (percent >= *shown + PERCENT_STEP) {
         *shown = percent;
         show_backup(percent);
+        return;
     }
+    wire_motion_progress(&app_notice.motion, percent, PERCENT);
+    app_animate_notice();
 }
 
 static UpdateTrialPromotion promotion(const TrialDisk *disk, const UsbShared *shared,
@@ -198,6 +205,7 @@ static UpdateTrialPromotion promotion(const TrialDisk *disk, const UsbShared *sh
         return UPDATE_TRIAL_KEEP;
     }
     UpdateTrialCheck check = {.confirmed = shared->last_session.end == HAL_USB_END_EJECTED &&
+                                           shared->last_session.left_mounted == 0 &&
                                            shared->last_session.internal_write_ok,
                               .slot_1_valid = validity == SLOT_VALID,
                               .running_slot_1 =
@@ -221,14 +229,19 @@ static bool end_trial(FatVolume *volume, UsbShared *shared)
 static bool promote(const TrialDisk *disk, UsbShared *shared, uint32_t *buffer)
 {
     uint32_t shown = 0;
+    board_extension_start();
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_ICOSAHEDRON,
+                    hal_clock_milliseconds());
     show_backup(shown);
-    if (!record_write(disk->volume, (UpdateTrial){UPDATE_TRIAL_PROMOTING, 0})) {
-        return false;
+    bool promoted = record_write(disk->volume, (UpdateTrial){UPDATE_TRIAL_PROMOTING, 0});
+    if (promoted) {
+        shared->trial.promoting = true;
+        promoted = trial_record_copy(disk, disk->storage.slot_1, disk->storage.slot_2, buffer,
+                                     (UpdateProgress){report_backup, &shown}) &&
+                   end_trial(disk->volume, shared);
     }
-    shared->trial.promoting = true;
-    return trial_record_copy(disk, disk->storage.slot_1, disk->storage.slot_2, buffer,
-                             (UpdateProgress){report_backup, &shown}) &&
-           end_trial(disk->volume, shared);
+    wire_motion_end(&app_notice.motion, &app_notice.notice);
+    return promoted;
 }
 
 CORE_SEAM bool trial_boot_module_unpowered(void)
@@ -256,7 +269,7 @@ void trial_boot_module_session_end(UsbShared *shared, uint32_t *buffer, const ui
 static void rename_stock_label(FatVolume *volume)
 {
     if (volume != NULL && !usb_session_shared()->reconnect.in_session) {
-        fat_fix_label(volume, FIRMWARE_NAME, STOCK_LABEL);
+        fat_fix_label(volume, FIRMWARE_VOLUME_LABEL, FIRMWARE_STOCK_VOLUME_LABEL);
     }
 }
 
@@ -277,8 +290,9 @@ static void check_debug_restart(FatVolume *volume)
         }
         text[index] = 0;
     }
-    fat_write(volume, &file, 0, text, sizeof text);
-    board_debug_note_restarted();
+    if (fat_write(volume, &file, 0, text, sizeof text)) {
+        board_debug_note_restarted();
+    }
 }
 #endif
 
@@ -319,11 +333,19 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
                                                       settle,
                                                       start_with_headphones,
                                                       settings_store_read,
+                                                      settings_store_restore_playback,
                                                       player_restore,
                                                       favorites_store_read,
                                                       favorite_playlist_read,
                                                       spoken_store_read,
+                                                      listening_log_open,
                                                       library_store_open,
                                                       bluetooth_store_load,
                                                       prepare_storage,
-                                                      card_files_start_scan};
+                                                      card_files_report,
+                                                      empty_notice_show,
+                                                      library_rescan_prepare,
+                                                      library_rescan_format,
+                                                      language_attach,
+                                                      font_pack_decode_extra,
+                                                      music_walk_start};

@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "device/clock_governor.h"
+#include "device/clock_regs.h"
 #include "device/core1_control.h"
 #include "device/core1_pace.h"
 #include "idle.h"
@@ -12,9 +13,12 @@
 #define IDLE_LIMIT 0x80000000u
 #define SYSTICK_ENABLE_INTERRUPT_CORE_CLOCK 0x7u
 #define SYSTICK_COUNTED (1u << 16)
-#define CRU_CLOCK_SELECT 0x40180014u
 #define CORE1_DIVIDER_WRITE 0x70000000u
 #define CORE1_DIVIDER_SHIFT 12
+
+#ifndef CORE1_TICK_HANDLER
+#define CORE1_TICK_HANDLER core1_tick
+#endif
 
 typedef void (*Handler)(void);
 
@@ -33,6 +37,7 @@ void core1_reset(void);
 void core1_default_handler(void);
 void core1_main(void);
 void core1_tick(void);
+void CORE1_TICK_HANDLER(void);
 
 __attribute__((section(".core1_vectors"), used)) static const Handler CORE1_VECTORS[16] = {
     (Handler)CORE1_STACK_TOP,
@@ -50,7 +55,7 @@ __attribute__((section(".core1_vectors"), used)) static const Handler CORE1_VECT
     core1_default_handler,
     0,
     core1_default_handler,
-    core1_tick,
+    CORE1_TICK_HANDLER,
 };
 
 void core1_default_handler(void)
@@ -206,6 +211,13 @@ static void zero_bss(void)
     for (uint32_t *word = &core1_bss_start; word < &core1_bss_end; word++) {
         *word = 0;
     }
+}
+
+int abs(int value);
+
+int abs(int value)
+{
+    return value < 0 ? -value : value;
 }
 
 void core1_reset(void)

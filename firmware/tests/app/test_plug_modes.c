@@ -16,11 +16,42 @@ static PlugChoices choices_at(PlugPlace place, PlugMode saved, HalBattery batter
         (PlugState){.place = place, .saved = saved, .care = 0, .battery = battery});
 }
 
+static bool player_offers(PlugMode mode)
+{
+    bool charge_control =
+        mode == PLUG_MODE_USB_POWER || mode == PLUG_MODE_CHARGE_80 || mode == PLUG_MODE_FULL_ONCE;
+    return BOARD_POWER_HAS_USB_SUPPLY_CONTROL || !charge_control;
+}
+
+static int offered_only(const PlugMode *modes, int count, uint8_t *kept)
+{
+    int total = 0;
+    for (int index = 0; index < count; index++) {
+        if (player_offers(modes[index])) {
+            kept[total++] = (uint8_t)modes[index];
+        }
+    }
+    return total;
+}
+
 static void check_modes(PlugChoices choices, const PlugMode *expected, int count)
 {
-    CHECK_EQUAL(count, choices.count);
-    for (int index = 0; index < count && index < choices.count; index++) {
-        CHECK_EQUAL(expected[index], choices.modes[index]);
+    uint8_t kept[PLUG_MODE_COUNT];
+    int total = offered_only(expected, count, kept);
+    CHECK_EQUAL(total, choices.count);
+    for (int index = 0; index < total && index < choices.count; index++) {
+        CHECK_EQUAL(kept[index], choices.modes[index]);
+    }
+}
+
+static void no_place_offers_a_mode_the_player_lacks(PlugMode saved)
+{
+    for (int place = PLUG_PLACE_PROMPT; place <= PLUG_PLACE_SETTINGS; place++) {
+        PlugChoices choices = choices_at((PlugPlace)place, saved, CHARGED);
+        CHECK(choices.count > 0);
+        for (int row = 0; row < choices.count; row++) {
+            CHECK(player_offers((PlugMode)choices.modes[row]));
+        }
     }
 }
 
@@ -36,12 +67,16 @@ static void the_prompt_puts_connect_to_computer_first_and_highlights_it(void)
 
 static void switching_later_highlights_and_marks_the_mode_in_use(void)
 {
-    PlugChoices choices = plug_modes_choices((PlugState){.place = PLUG_PLACE_SWITCH,
-                                                         .saved = PLUG_MODE_CHARGE,
-                                                         .care = PLUG_CARE_USB,
-                                                         .battery = CHARGED});
-    CHECK_EQUAL(5, choices.count);
-    CHECK_EQUAL(PLUG_MODE_USB_POWER, choices.modes[choices.cursor]);
+    static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER, PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
+                                        PLUG_MODE_DAC, PLUG_MODE_ASK};
+    bool usb_power = player_offers(PLUG_MODE_USB_POWER);
+    PlugChoices choices =
+        plug_modes_choices((PlugState){.place = PLUG_PLACE_SWITCH,
+                                       .saved = usb_power ? PLUG_MODE_CHARGE : PLUG_MODE_COMPUTER,
+                                       .care = usb_power ? PLUG_CARE_USB : PLUG_CARE_FULL,
+                                       .battery = CHARGED});
+    check_modes(choices, EXPECTED, 5);
+    CHECK_EQUAL(usb_power ? PLUG_MODE_USB_POWER : PLUG_MODE_CHARGE, choices.modes[choices.cursor]);
     CHECK_EQUAL(choices.cursor, choices.marked);
 }
 
@@ -64,7 +99,8 @@ static void an_always_answer_adds_ask_every_time_last_without_taking_focus(void)
             PlugChoices choices = choices_at((PlugPlace)place, (PlugMode)saved, CHARGED);
             check_modes(choices, EXPECTED, 5);
             CHECK(choices.modes[choices.cursor] != PLUG_MODE_ASK);
-            CHECK(choices.marked != 4);
+            CHECK(choices.marked == PLUG_NOT_MARKED ||
+                  choices.modes[choices.marked] != PLUG_MODE_ASK);
         }
     }
     PlugChoices asking = choices_at(PLUG_PLACE_SWITCH, PLUG_MODE_ASK, CHARGED);
@@ -73,6 +109,10 @@ static void an_always_answer_adds_ask_every_time_last_without_taking_focus(void)
 
 static void battery_care_offers_a_full_charge_this_time_while_a_cable_is_in(void)
 {
+    if (!player_offers(PLUG_MODE_CHARGE_80)) {
+        no_place_offers_a_mode_the_player_lacks(PLUG_MODE_CHARGE);
+        return;
+    }
     static const PlugMode EXPECTED[] = {PLUG_MODE_COMPUTER,  PLUG_MODE_CHARGE, PLUG_MODE_FULL_ONCE,
                                         PLUG_MODE_USB_POWER, PLUG_MODE_DAC,    PLUG_MODE_ASK};
     PlugState state = {.place = PLUG_PLACE_SWITCH,
@@ -99,10 +139,11 @@ static void settings_offer_ask_and_every_mode_with_the_saved_one_marked(void)
     static const PlugMode EXPECTED[] = {PLUG_MODE_ASK,    PLUG_MODE_COMPUTER,
                                         PLUG_MODE_CHARGE, PLUG_MODE_USB_POWER,
                                         PLUG_MODE_DAC,    PLUG_MODE_CHARGE_80};
-    PlugChoices choices = choices_at(PLUG_PLACE_SETTINGS, PLUG_MODE_CHARGE_80, UNPLUGGED);
+    PlugMode saved = player_offers(PLUG_MODE_CHARGE_80) ? PLUG_MODE_CHARGE_80 : PLUG_MODE_DAC;
+    PlugChoices choices = choices_at(PLUG_PLACE_SETTINGS, saved, UNPLUGGED);
     check_modes(choices, EXPECTED, 6);
-    CHECK_EQUAL(5, choices.cursor);
-    CHECK_EQUAL(5, choices.marked);
+    CHECK_EQUAL(choices.count - 1, choices.cursor);
+    CHECK_EQUAL(choices.count - 1, choices.marked);
 }
 
 static void a_low_battery_explains_that_usb_power_charges_first(void)
@@ -145,7 +186,8 @@ static void the_saved_mode_round_trips_through_the_settings(void)
         settings_encode(&settings, bytes);
         Settings loaded = settings_defaults();
         CHECK(settings_decode(bytes, sizeof bytes, &loaded));
-        CHECK_EQUAL(mode, plug_mode_saved(&loaded));
+        PlugMode expected = player_offers((PlugMode)mode) ? (PlugMode)mode : PLUG_MODE_CHARGE;
+        CHECK_EQUAL(expected, plug_mode_saved(&loaded));
     }
 }
 

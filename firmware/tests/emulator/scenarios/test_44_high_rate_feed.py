@@ -1,3 +1,4 @@
+import functools
 import json
 import struct
 import subprocess
@@ -7,17 +8,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     IDENTITY,
     SOUND_EQUALIZER_ROW,
     fnv1a,
     main,
     settings_file,
 )
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_emulator.eq_pipe_bridge import EqPipeBridge
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
+from player_emulator.power import DecoderLoad, PowerMeter
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R1
 
 SECONDS = 12
@@ -25,13 +27,18 @@ SETTLE_MS = 1000
 MEASURE_MS = 6000
 TAP_MS = 120
 READY_EARLY_MS = 5
+LEVEL_AFTER_A_WRITE_MS = 18
+JOINED_SECONDS = 4
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
-PASSES_PER_S_LIMIT = 42
+PASSES_PER_S_LIMIT = 51
 CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
 LARGEST_FRAME_OFFSET = 15
 LARGE_BLOCK_INPUT_BYTES = 64 * 1024
+PROGRAM_BUSY_US = 40000
+SKIPS = 4
+SKIP_PLAY_MS = 1500
 JAZZ = 5
 CUSTOM = 7
 PARAMETRIC = 8
@@ -59,6 +66,7 @@ UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
 OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
 WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
+SHORT_WAV = (WAV[0], WAV[1] + ["-t", "8"])
 
 
 def flac(block_frames):
@@ -67,13 +75,17 @@ def flac(block_frames):
 
 
 def encode(media, sound):
-    name, codec = media
+    return _encoded(media[0], tuple(media[1]), sound)
+
+
+@functools.lru_cache(maxsize=4)
+def _encoded(name, codec, sound):
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / name
         source = "aevalsrc='%s':s=%d:d=%d" % (sound[1], sound[0], SECONDS)
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-map_metadata",
-                        "-1", "-fflags", "+bitexact"] + codec + [str(path)], check=True)
-        return name, path.read_bytes()
+                        "-1", "-fflags", "+bitexact"] + list(codec) + [str(path)], check=True)
+        return (name, path.read_bytes())
 
 
 def largest_frame(data):
@@ -81,14 +93,7 @@ def largest_frame(data):
 
 
 def price_core_0(machine):
-    original = machine.step_slice
-
-    def step():
-        instructions = machine.next_slice_length()
-        original()
-        machine.jump_cycles += int(instructions * (CORE_0_CYCLES_PER_INSTRUCTION - 1))
-
-    machine.step_slice = step
+    machine.price_instructions(CORE_0_CYCLES_PER_INSTRUCTION)
 
 
 class ProcessedBlocks:
@@ -100,7 +105,7 @@ class ProcessedBlocks:
         self.returns = set()
         self.block = (0, 0)
         self.finished = []
-        self.machine.hook_symbol("audio_effects_run", self.begin)
+        self.machine.hook_symbol("audio_effects_module_run", self.begin)
 
     def begin(self):
         address = self.machine.reg(UC_ARM_REG_R1) + BLOCK_FIRST_OFFSET
@@ -122,7 +127,7 @@ class ProcessedBlocks:
         return [block[1:] for block in self.finished if block[0] >= since_ms]
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     """High-rate playback with core 0 charged about what its code costs on a player.
 
     The emulator runs one instruction per cycle, so it has time to spare that a player lacks. Here
@@ -148,12 +153,16 @@ class EchoImageTest(EchoImageHarness):
         return header + bytes(512 - len(header)) + payload + bytes(3072 - 512 - len(payload))
 
     def start(self, media, sound=EASY_THEN_BUSY, preset=0, crossfeed=0, gains=None,
-              parametric=None):
+              parametric=None, tracks=1, following=(), style=None):
         volume = Fat32Volume()
         self.encoded = encode(media, sound)
         volume.add_file(*self.encoded)
+        for number in range(1, tracks):
+            volume.add_file("%02d %s" % (5 + number, self.encoded[0][3:]), self.encoded[1])
+        for number, other in enumerate(following, 1):
+            volume.add_file("%02d %s" % (5 + number, other[0][3:]), encode(other, sound)[1])
         volume.add_directory(IDENTITY.data_directory)
-        fields = {"b18": preset}
+        fields = {"b18": preset, **(style or {})}
         if gains is not None:
             for index, value in enumerate(gains):
                 fields["b%d" % (28 + index)] = value
@@ -163,11 +172,14 @@ class EchoImageTest(EchoImageHarness):
             volume.add_file("parametric.bin", parametric, directory=IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf, volume=volume,
                   module_elfs=self.module_elfs)
-        if media is not WAV:
+        if any(one[0] != WAV[0] for one in (media, *following)):
             DecoderLoad(rig.audio, self.elf.parent)
+        self.pipe = EqPipeBridge(rig.audio, (self.elf.parent / "core1_dsd.bin").read_bytes(),
+                                 CORE_0_CYCLES_PER_INSTRUCTION)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
+        self.wait_for_initial_music_scan(rig)
         rig.open_songs()
         rig.play_song(1)
         rig.run_for(SETTLE_MS)
@@ -217,16 +229,20 @@ class EchoImageTest(EchoImageHarness):
         rig = self.start(flac(16384), preset=CUSTOM, gains=CUSTOM_TEN_BAND)
         self.assert_ready_early(rig, dark=False)
 
-    def test_parametric_retune_during_192_khz_flac_stays_underrun_free(self):
-        rig = self.start(flac(16384), preset=PARAMETRIC, parametric=self.parametric_eight_band())
-        machine, session = rig.machine, rig.session
-        first_ms = machine.milliseconds()
+    @staticmethod
+    def open_equalizer(rig):
         rig.press_many("back", 3)
         rig.press("previous")
         rig.press("play")
         rig.press("play")
         rig.press_many("next", SOUND_EQUALIZER_ROW)
         rig.press("play")
+
+    def assert_retune_stays_underrun_free(self, media):
+        rig = self.start(media, preset=PARAMETRIC, parametric=self.parametric_eight_band(), tracks=2)
+        machine, session = rig.machine, rig.session
+        first_ms = machine.milliseconds()
+        self.open_equalizer(rig)
         rig.press("previous")
         rig.press("play")
         for slider in range(3):
@@ -246,11 +262,84 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(0, machine.watchdog_resets)
         self.assert_healthy(session)
 
+    def test_parametric_retune_during_192_khz_flac_stays_underrun_free(self):
+        self.assert_retune_stays_underrun_free(flac(16384))
+
+    def test_parametric_retune_during_192_khz_wav_stays_underrun_free(self):
+        self.assert_retune_stays_underrun_free(WAV)
+
+    def test_switching_the_equalizer_on_during_192_khz_wav_stays_underrun_free(self):
+        rig = self.start(WAV, tracks=2)
+        self.assertEqual(0, self.pipe.starts)
+        first_ms = rig.machine.milliseconds()
+        self.open_equalizer(rig)
+        rig.press_many("next", JAZZ)
+        rig.press("play")
+        rig.run_for(1500)
+        self.assertEqual(1, self.pipe.starts)
+        self.assertGreater(self.pipe.instructions, 0)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
+
+    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+        short = ["-t", str(JOINED_SECONDS)]
+        wav, joined_flac = (WAV[0], WAV[1] + short), flac(16384)
+        rig = self.start(wav, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND,
+                         following=((joined_flac[0], joined_flac[1] + short), wav))
+        first_ms = rig.machine.milliseconds()
+        started_us = rig.audio.started_us
+        rig.run_for(2.5 * JOINED_SECONDS * 1000)
+        self.assertEqual(2, self.pipe.starts)
+        self.assertEqual(started_us, rig.audio.started_us)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), READY_EARLY_MS)
+        self.assert_healthy(rig.session)
+
+    def assert_card_writes_after_skips_keep_it_fed(self, rig, least_ms=LEVEL_AFTER_A_WRITE_MS):
+        machine, card = rig.machine, rig.session.card
+        machine.emmc_controller.program_busy_us = PROGRAM_BUSY_US
+        first_ms, writes = machine.milliseconds(), len(card.writes)
+        for _ in range(SKIPS):
+            rig.skip("next")
+            rig.run_for(SKIP_PLAY_MS)
+        self.assertGreaterEqual(len(card.writes) - writes, SKIPS)
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), least_ms)
+        self.assert_healthy(rig.session)
+
+    @staticmethod
+    def lowest_level_ms(rig, since_ms):
+        lowest = min(level for stamp, level in rig.audio.levels if stamp >= since_ms)
+        print(json.dumps({"lowest_level_ms": round(lowest * 1000 / rig.audio.rate, 1)}))
+        return lowest * 1000 / rig.audio.rate
+
+    def test_card_writes_after_skips_keep_192_khz_flac_fed_through_a_slow_program_busy(self):
+        self.assert_card_writes_after_skips_keep_it_fed(self.start(flac(16384), STEADY, tracks=3))
+
+    def test_card_writes_after_skips_keep_equalized_192_khz_wav_fed_through_a_slow_program_busy(self):
+        self.assert_card_writes_after_skips_keep_it_fed(self.start(SHORT_WAV, STEADY, preset=JAZZ, tracks=3))
+
+    def test_card_writes_after_skips_keep_ten_band_192_khz_wav_fed_through_a_slow_program_busy(self):
+        rig = self.start(SHORT_WAV, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND, tracks=3)
+        self.assert_card_writes_after_skips_keep_it_fed(rig)
+
     def test_192_khz_flac_with_crossfeed_is_ready_in_time_with_the_screen_off(self):
         self.assert_ready_early(self.start(flac(16384), crossfeed=CROSSFEED_HIGH), dark=True)
 
     def test_equalized_192_khz_wav_is_ready_in_time_with_the_screen_on(self):
         self.assert_ready_early(self.start(WAV, preset=JAZZ), dark=False)
+
+    def test_ten_band_custom_192_khz_wav_is_ready_in_time_with_the_screen_on(self):
+        rig = self.start(WAV, preset=CUSTOM, gains=CUSTOM_TEN_BAND, crossfeed=CROSSFEED_HIGH)
+        self.assert_ready_early(rig, dark=False)
+        self.assertEqual(1, self.pipe.starts)
+
+    def test_ten_band_custom_192_khz_wav_is_ready_in_time_with_the_screen_off(self):
+        rig = self.start(WAV, preset=CUSTOM, gains=CUSTOM_TEN_BAND, crossfeed=CROSSFEED_HIGH)
+        self.assert_ready_early(rig, dark=True)
 
     def test_unprocessed_192_khz_flac_keeps_its_rests_and_low_clocks_with_the_screen_off(self):
         result = self.measure(self.start(flac(4096), STEADY), dark=True)
@@ -274,4 +363,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

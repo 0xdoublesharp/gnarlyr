@@ -13,7 +13,7 @@
 
 enum {
     SMART_LIST_WORK_ENTRIES = 1024,
-    SMART_LIST_TALLIES = 419,
+    SMART_LIST_TALLIES = 418,
     SMART_LIST_LABEL_BYTES = 128,
     SMART_LIST_DETAIL_BYTES = 48
 };
@@ -34,6 +34,33 @@ typedef struct SmartListRows {
     char details[THEME_MAX_ROWS][SMART_LIST_DETAIL_BYTES];
 } SmartListRows;
 
+enum {
+    RADIO_ARTIST,
+    RADIO_GENRE,
+    RADIO_FAVORITES,
+    RADIO_HISTORY,
+    RADIO_STATIONS
+};
+
+typedef struct RadioStation {
+    SmartListCache songs;
+    uint32_t ends[SMART_LIST_CAPACITY];
+    uint32_t offset;
+    uint16_t position;
+} RadioStation;
+
+typedef struct RadioScan {
+    RadioStation stations[RADIO_STATIONS];
+    uint32_t seed;
+    uint32_t next;
+    uint32_t total;
+    uint32_t second;
+    uint16_t artist;
+    uint16_t genre;
+    uint16_t album;
+    bool favorite;
+} RadioScan;
+
 typedef struct SmartListWork {
     TrackKeys keys;
     PathFile file;
@@ -52,6 +79,7 @@ typedef struct SmartListWork {
         struct {
             OrderPublish publish;
             SmartListRows rows;
+            RadioScan radio;
         } ready;
     } phase;
     int first;

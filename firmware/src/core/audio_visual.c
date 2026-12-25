@@ -1,24 +1,46 @@
 #include "core/audio_visual.h"
+#include "core/seam.h"
+
+enum {
+    AUDIO_VISUAL_OFFSETS_PER_SERVICE = 8,
+    AUDIO_VISUAL_FRAMES_PER_SERVICE = 64,
+    NEEDLE_SHIFT = 20,
+    // 576 and 39360 millionths per millisecond step, as fractions of 1 << NEEDLE_SHIFT.
+    NEEDLE_PULL = 604,
+    NEEDLE_DRAG = 41272
+};
 
 static int32_t absolute(int32_t value)
 {
     return value < 0 ? -value : value;
 }
 
+static unsigned reverse_bin(unsigned index)
+{
+    _Static_assert(AUDIO_VISUAL_FFT == 256, "eight-bit FFT indices");
+#if defined(__ARM_ARCH_7M__) && defined(__GNUC__) && __GNUC__ >= 15
+    return __builtin_arm_rbit(index) >> 24;
+#else
+    index = ((index & 0x55u) << 1) | ((index & 0xaau) >> 1);
+    index = ((index & 0x33u) << 2) | ((index & 0xccu) >> 2);
+    return ((index & 0x0fu) << 4) | (index >> 4);
+#endif
+}
+
+static void swap(int32_t *first, int32_t *second)
+{
+    int32_t value = *first;
+    *first = *second;
+    *second = value;
+}
+
 static void reverse(AudioVisualWork *work)
 {
-    unsigned reversed = 0;
     for (unsigned index = 1; index < AUDIO_VISUAL_FFT; index++) {
-        unsigned bit = AUDIO_VISUAL_FFT / 2;
-        while ((reversed & bit) != 0) {
-            reversed ^= bit;
-            bit >>= 1;
-        }
-        reversed ^= bit;
+        unsigned reversed = reverse_bin(index);
         if (index < reversed) {
-            int32_t value = work->real[index];
-            work->real[index] = work->real[reversed];
-            work->real[reversed] = value;
+            swap(&work->real[index], &work->real[reversed]);
+            swap(&work->imag[index], &work->imag[reversed]);
         }
     }
 }
@@ -32,6 +54,9 @@ void audio_visual_fft(AudioVisualWork *work)
         int32_t real = 32768;
         int32_t imag = 0;
         for (int offset = 0; offset < span / 2; offset++) {
+            if (offset % AUDIO_VISUAL_OFFSETS_PER_SERVICE == 0) {
+                audio_visual_service();
+            }
             for (int first = offset; first < AUDIO_VISUAL_FFT; first += span) {
                 int second = first + span / 2;
                 int32_t re = (real * work->real[second] - imag * work->imag[second]) / 32768;
@@ -48,6 +73,12 @@ void audio_visual_fft(AudioVisualWork *work)
     }
 }
 
+static int32_t scaled(int64_t value)
+{
+    int32_t size = (int32_t)((uint64_t)(value < 0 ? -value : value) >> NEEDLE_SHIFT);
+    return value < 0 ? -size : size;
+}
+
 void audio_visual_needle(AudioVisualNeedle *needle, uint16_t target, uint32_t elapsed_ms)
 {
     uint32_t remaining = elapsed_ms > 1000 ? 1000 : elapsed_ms;
@@ -55,13 +86,16 @@ void audio_visual_needle(AudioVisualNeedle *needle, uint16_t target, uint32_t el
         int32_t step = remaining > 2 ? 2 : (int32_t)remaining;
         int32_t error = (int32_t)target * 256 - needle->position;
         needle->velocity +=
-            (int32_t)(((int64_t)error * 576 - (int64_t)needle->velocity * 39360) * step / 1000000);
+            scaled(((int64_t)error * NEEDLE_PULL - (int64_t)needle->velocity * NEEDLE_DRAG) * step);
         needle->position += needle->velocity * step;
         if (needle->position < 0) {
             needle->position = 0;
             needle->velocity = 0;
         }
         remaining -= (uint32_t)step;
+        if ((remaining & AUDIO_VISUAL_NEEDLE_REST) == 0) {
+            audio_visual_service();
+        }
     }
 }
 
@@ -87,6 +121,25 @@ uint8_t audio_visual_db(uint32_t magnitude)
     return (uint8_t)(level > 255 ? 255 : level);
 }
 
+static uint32_t magnitude_of(int32_t real, int32_t imag)
+{
+    uint32_t re = (uint32_t)absolute(real);
+    uint32_t im = (uint32_t)absolute(imag);
+    return re > im ? re + im / 2 : im + re / 2;
+}
+
+static uint32_t stereo_magnitude(const AudioVisualWork *work, int bin)
+{
+    int mirror = AUDIO_VISUAL_FFT - bin;
+    int32_t left_real = work->real[bin] + work->real[mirror];
+    int32_t left_imag = work->imag[bin] - work->imag[mirror];
+    int32_t right_real = work->imag[bin] + work->imag[mirror];
+    int32_t right_imag = work->real[mirror] - work->real[bin];
+    uint32_t together = magnitude_of(left_real + right_real, left_imag + right_imag);
+    uint32_t opposite = magnitude_of(left_real - right_real, left_imag - right_imag);
+    return together > opposite ? together : opposite;
+}
+
 static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
 {
     audio_visual_fft(work);
@@ -94,17 +147,23 @@ static void bands(AudioVisualWork *work, AudioVisualLevels *levels)
         uint32_t peak = 0;
         for (int bin = audio_visual_band_edge(band); bin < audio_visual_band_edge(band + 1);
              bin++) {
-            uint32_t re = (uint32_t)absolute(work->real[bin]);
-            uint32_t im = (uint32_t)absolute(work->imag[bin]);
-            uint32_t magnitude = re > im ? re + im / 2 : im + re / 2;
+            uint32_t magnitude = stereo_magnitude(work, bin);
             peak = magnitude > peak ? magnitude : peak;
         }
-        levels->band[band] = audio_visual_db(peak * 4);
+        levels->band[band] = audio_visual_db(peak);
+        audio_visual_service();
     }
 }
 
-AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer buffer,
-                                       bool spectrum)
+static void window_group(AudioVisualWork *work, int bin, const int32_t *group, int32_t stride)
+{
+    int32_t window = AUDIO_VISUAL_FFT / 2 - absolute(bin - AUDIO_VISUAL_FFT / 2);
+    work->real[bin] = group[0] / stride * window / (AUDIO_VISUAL_FFT / 2);
+    work->imag[bin] = group[1] / stride * window / (AUDIO_VISUAL_FFT / 2);
+}
+
+CORE_SEAM AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer buffer,
+                                                 bool spectrum)
 {
     AudioVisualLevels levels = {0};
     if (buffer.words == 0 || buffer.frames == 0 || buffer.count == 0) {
@@ -117,7 +176,7 @@ AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer 
     count = count < buffer.frames ? count : buffer.frames;
     uint32_t cursor = buffer.first % buffer.frames;
     uint32_t sum[2] = {0};
-    int32_t mono = 0;
+    int32_t group[2] = {0};
     int32_t low = 0;
     uint32_t bass = 0;
     uint32_t grouped = 0;
@@ -126,6 +185,9 @@ AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer 
         work->imag[bin] = 0;
     }
     for (uint32_t frame = 0; frame < count; frame++) {
+        if (frame % AUDIO_VISUAL_FRAMES_PER_SERVICE == 0) {
+            audio_visual_service();
+        }
         for (int channel = 0; channel < 2; channel++) {
             int32_t sample = (int32_t)buffer.words[cursor * 2 + (unsigned)channel] >> 16;
             uint16_t magnitude = (uint16_t)absolute(sample);
@@ -133,20 +195,19 @@ AudioVisualLevels audio_visual_measure(AudioVisualWork *work, AudioVisualBuffer 
             if (magnitude > levels.peak[channel]) {
                 levels.peak[channel] = magnitude;
             }
-            mono += sample;
+            group[channel] += sample;
         }
         if (++grouped == stride) {
-            int32_t group = mono / (int32_t)(stride * 2);
             if (spectrum) {
-                int bin = (int)(frame / stride);
-                int window = AUDIO_VISUAL_FFT / 2 - absolute(bin - AUDIO_VISUAL_FFT / 2);
-                work->real[bin] = group * window / (AUDIO_VISUAL_FFT / 2);
+                window_group(work, (int)(frame / stride), group, (int32_t)stride);
             } else {
-                low += (group - low) / AUDIO_VISUAL_BASS_SMOOTHING;
+                int32_t mono = (group[0] + group[1]) / (int32_t)(stride * 2);
+                low += (mono - low) / AUDIO_VISUAL_BASS_SMOOTHING;
                 bass += (uint32_t)absolute(low);
             }
             grouped = 0;
-            mono = 0;
+            group[0] = 0;
+            group[1] = 0;
         }
         if (++cursor == buffer.frames) {
             cursor = 0;

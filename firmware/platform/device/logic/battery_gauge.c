@@ -9,13 +9,12 @@ enum {
     FULL_SCALE_MILLIVOLTS = 5000,
     ADC_STEPS = 1024,
     PERCENT_PER_POINT = 10,
-    CURVE_FULL_MILLIVOLTS = 4200,
     CHARGING_OFFSET_MILLIVOLTS = 50,
     SETTLE_NEAR_TOP_MILLIVOLTS = CHARGE_FULL_MIN_MILLIVOLTS - CHARGING_OFFSET_MILLIVOLTS
 };
 
 static const uint16_t CURVE_MILLIVOLTS[] = {
-    3450, 3580, 3660, 3710, 3750, 3800, 3850, 3920, 4000, 4100, CURVE_FULL_MILLIVOLTS};
+    3450, 3580, 3660, 3710, 3750, 3800, 3850, 3920, 4000, 4100, BOARD_BATTERY_TOP_MV};
 
 uint32_t battery_millivolts(uint16_t raw)
 {
@@ -101,20 +100,16 @@ uint32_t battery_gauge_recent_millivolts(const BatteryGauge *gauge)
     return total / count;
 }
 
-CORE_COLD static uint8_t gauge_percent_below(const BatteryGauge *gauge, uint32_t offset)
-{
-    uint32_t millivolts = battery_gauge_millivolts(gauge);
-    millivolts = millivolts > offset ? millivolts - offset : 0;
-    uint8_t percent = battery_percent_for(millivolts);
-    return percent < BATTERY_CHARGING_MAX_PERCENT ? percent : BATTERY_CHARGING_MAX_PERCENT;
-}
-
 CORE_COLD uint8_t battery_gauge_percent(const BatteryGauge *gauge, bool charging)
 {
+    uint32_t millivolts = battery_gauge_millivolts(gauge);
     if (!charging) {
-        return battery_percent_for(battery_gauge_millivolts(gauge));
+        return battery_percent_for(millivolts);
     }
-    return gauge_percent_below(gauge, CHARGING_OFFSET_MILLIVOLTS);
+    millivolts =
+        millivolts > CHARGING_OFFSET_MILLIVOLTS ? millivolts - CHARGING_OFFSET_MILLIVOLTS : 0;
+    uint8_t percent = battery_percent_for(millivolts);
+    return percent < BATTERY_CHARGING_MAX_PERCENT ? percent : BATTERY_CHARGING_MAX_PERCENT;
 }
 
 void battery_display_init(BatteryDisplay *display)
@@ -125,7 +120,8 @@ void battery_display_init(BatteryDisplay *display)
 CORE_COLD uint8_t battery_display_update(BatteryDisplay *display, uint8_t percent, bool usb_power)
 {
     if (!display->shown_known) {
-        *display = (BatteryDisplay){.shown_known = true, .shown = percent};
+        display->shown_known = true;
+        display->shown = percent;
         return percent;
     }
     int change = (int)percent - display->shown;
@@ -165,11 +161,11 @@ CORE_COLD static bool charge_near_full(const ChargeTracker *tracker, ChargeReadi
 {
     uint32_t cell = tracker->cell_millivolts;
     if (tracker->active_confirmed) {
-        return cell >= CHARGE_FULL_CELL_MILLIVOLTS && reading.millivolts >= CURVE_FULL_MILLIVOLTS;
+        return cell >= CHARGE_FULL_CELL_MILLIVOLTS && reading.millivolts >= BOARD_BATTERY_DONE_MV;
     }
-    return reading.status_high && reading.millivolts >= CURVE_FULL_MILLIVOLTS &&
+    return reading.status_high && reading.millivolts >= BOARD_BATTERY_DONE_MV &&
            ((cell == 0 && !tracker->pin_low_seen) || cell >= CHARGE_FULL_CELL_MILLIVOLTS) &&
-           deadline_elapsed(reading.now_ms, tracker->usb_since_ms, CHARGE_IDLE_MS);
+           deadline_elapsed(reading.now_ms, tracker->usb_since_ms, BOARD_BATTERY_IDLE_FULL_MS);
 }
 
 CORE_COLD bool charge_tracker_cable(ChargeTracker *tracker, bool cable, uint32_t now_ms)
@@ -244,7 +240,13 @@ CORE_COLD static bool should_settle_down(const BatteryDisplay *display,
     if (percent >= display->shown) {
         return false;
     }
-    bool near_top = tracker->cell_millivolts >= SETTLE_NEAR_TOP_MILLIVOLTS;
+    // Finish a correction begun at attach, but respond promptly to a new large sag.
+    if (display->settling && percent + BATTERY_DISPLAY_REVERSE_STEP > display->settle_target) {
+        return true;
+    }
+    bool near_top =
+        tracker->cell_millivolts >= SETTLE_NEAR_TOP_MILLIVOLTS ||
+        !deadline_elapsed(tracker->checked_ms, tracker->usb_since_ms, CHARGE_ATTACH_SETTLE_MS);
     if (!near_top && (!idle || display->shown >= percent + BATTERY_DISPLAY_REVERSE_STEP)) {
         return false;
     }
@@ -256,35 +258,40 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
                                         const ChargeTracker *tracker, ChargeState state)
 {
     bool full = state == CHARGE_FULL;
-    bool on_usb = state != CHARGE_ON_BATTERY;
-    bool idle = state == CHARGE_IDLE;
+    bool charging = state != CHARGE_ON_BATTERY;
+    bool on_usb = charging || tracker->usb_power;
+    bool idle = state == CHARGE_IDLE || !charging;
     uint32_t now_ms = tracker->checked_ms;
     if (display->shown_known && !full &&
         (tracker->cable_missing || gauge->count < BATTERY_RECENT_READINGS)) {
         return display->shown;
     }
-    uint32_t percent = !on_usb ? battery_gauge_percent(gauge, false)
-                       : full || (state == CHARGE_CHARGING && tracker->pin_low_seen)
-                           ? battery_gauge_percent(gauge, true)
-                           : gauge_percent_below(gauge, BATTERY_SLOW_OFFSET_MILLIVOLTS);
+    uint32_t offset =
+        !charging ? 0
+        : tracker->pin_low_seen && (state == CHARGE_CHARGING || (full && tracker->active_confirmed))
+            ? CHARGING_OFFSET_MILLIVOLTS
+            : BOARD_BATTERY_SLOW_OFFSET_MV;
+    uint32_t millivolts = battery_gauge_millivolts(gauge);
+    uint32_t percent = battery_percent_for(millivolts > offset ? millivolts - offset : 0);
+    if (charging && percent > BATTERY_CHARGING_MAX_PERCENT) {
+        percent = BATTERY_CHARGING_MAX_PERCENT;
+    }
     if (!full) {
         if (on_usb) {
-            bool finished = display->shown == BATTERY_FULL_PERCENT;
+            bool finished = charging && display->shown == BATTERY_FULL_PERCENT;
             if (finished) {
                 display->shown = BATTERY_CHARGING_MAX_PERCENT;
             }
             if (should_settle_down(display, tracker, percent, idle, finished)) {
                 if (!display->settling) {
                     display->settling = true;
+                    display->settle_target = (uint8_t)percent;
                     display->settled_ms = now_ms;
                 } else if (deadline_elapsed(now_ms, display->settled_ms, CHARGE_SETTLE_STEP_MS)) {
                     display->settled_ms = now_ms;
                     display->shown--;
                 }
                 return display->shown;
-            }
-            if (percent > BATTERY_CHARGING_MAX_PERCENT) {
-                percent = BATTERY_CHARGING_MAX_PERCENT;
             }
         }
         display->settling = false;
@@ -293,7 +300,9 @@ CORE_COLD uint8_t battery_shown_percent(BatteryDisplay *display, const BatteryGa
     percent += 1 + (now_ms - tracker->full_since_ms) / BATTERY_FULL_STEP_MS;
     percent = percent < BATTERY_FULL_PERCENT ? percent : BATTERY_FULL_PERCENT;
     if (!display->shown_known || percent > display->shown) {
-        *display = (BatteryDisplay){.shown_known = true, .shown = (uint8_t)percent};
+        display->shown_known = true;
+        display->shown = (uint8_t)percent;
+        display->settling = false;
     }
     return display->shown;
 }
@@ -326,7 +335,7 @@ CORE_COLD BatteryCareSupply battery_care_supply(BatteryCareSupply current,
         return BATTERY_CARE_OFF;
     }
     uint8_t mode = reading.mode;
-    if (mode != 2 && mode != 3) {
+    if (mode < 2) {
         return BATTERY_CARE_FULL;
     }
     bool care80 = mode == 3;

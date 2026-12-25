@@ -147,6 +147,39 @@ static void quiet_frame_count_saturates_without_returning_to_idle_pacing(void)
     CHECK(!frame_pacer_due(&pacer, 1000 + FRAME_PACER_IDLE_MS, false));
 }
 
+static void a_resting_pacer_allows_one_immediate_urgent_frame_then_paces_the_next(void)
+{
+    FramePacer pacer = {0};
+    CHECK(frame_pacer_immediate(&pacer));
+    quiet(&pacer, 1000, 20);
+    CHECK(frame_pacer_immediate(&pacer));
+    frame_pacer_done(&pacer, 1005, true, true);
+    CHECK(!frame_pacer_immediate(&pacer));
+    CHECK(!frame_pacer_due(&pacer, 1005 + FRAME_PACER_ACTIVE_MS - 1, true));
+    CHECK(frame_pacer_due(&pacer, 1005 + FRAME_PACER_ACTIVE_MS, true));
+    quiet(&pacer, 1200, FRAME_PACER_FAST_FRAMES);
+    CHECK(frame_pacer_immediate(&pacer));
+}
+
+static void zeroing_fast_frames_after_an_urgent_frame_still_blocks_a_second_immediate_frame(void)
+{
+    FramePacer pacer = {0};
+    quiet(&pacer, 1000, 20);
+    frame_pacer_done(&pacer, 1005, true, true);
+    pacer.fast_frames = 0;
+    CHECK(!frame_pacer_immediate(&pacer));
+    frame_pacer_done(&pacer, 1105, false, false);
+    CHECK(frame_pacer_immediate(&pacer));
+}
+
+static void a_passive_change_keeps_the_pacer_ready_for_an_immediate_urgent_frame(void)
+{
+    FramePacer pacer = {0};
+    quiet(&pacer, 1000, 20);
+    frame_pacer_done(&pacer, 2000, true, false);
+    CHECK(frame_pacer_immediate(&pacer));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -164,6 +197,9 @@ int main(void)
         TEST_CASE(an_urgent_request_cuts_the_rest_short),
         TEST_CASE(clock_wrap_does_not_stall_frames),
         TEST_CASE(quiet_frame_count_saturates_without_returning_to_idle_pacing),
+        TEST_CASE(a_resting_pacer_allows_one_immediate_urgent_frame_then_paces_the_next),
+        TEST_CASE(zeroing_fast_frames_after_an_urgent_frame_still_blocks_a_second_immediate_frame),
+        TEST_CASE(a_passive_change_keeps_the_pacer_ready_for_an_immediate_urgent_frame),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

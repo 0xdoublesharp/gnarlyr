@@ -74,6 +74,7 @@ typedef struct MscStats {
     uint32_t failed_writes;
     uint8_t last_sense_key;
     uint8_t last_sense_code;
+    uint8_t dirty_luns;
 } MscStats;
 
 typedef struct MscHistoryEntry {
@@ -109,6 +110,8 @@ typedef struct Msc {
     uint8_t removed;
     uint8_t present_at_start;
     bool data_out;
+    bool host_in;
+    bool cut_short;
     MscStats stats;
     uint8_t opcode;
     uint8_t history_next;
@@ -122,6 +125,8 @@ typedef struct Msc {
     uint32_t batch_bytes;
     uint32_t ring_in;
     uint32_t ring_out;
+    uint32_t ring_in_pos;
+    uint32_t ring_out_pos;
     uint32_t stream_bytes;
     bool streaming;
     bool stream_failed;
@@ -140,13 +145,19 @@ uint8_t *msc_out_slot(Msc *msc, uint32_t length);
 MscWait msc_write_wait(const Msc *msc, uint32_t packet);
 bool msc_in_streaming(const Msc *msc);
 uint32_t msc_in_ready(const Msc *msc, uint32_t packet, uint32_t packets);
+uint32_t msc_in_arm(const Msc *msc, uint32_t packet, uint32_t packets);
+uint32_t msc_in_packet_ready(const Msc *msc, uint32_t packet);
 const uint32_t *msc_in_data(Msc *msc);
 void msc_in_sent(Msc *msc, uint32_t bytes);
+void msc_in_pad(Msc *msc, uint32_t bytes);
+bool msc_in_cut_off(Msc *msc);
 bool msc_ejected(const Msc *msc, uint8_t lun);
 void msc_remove_media(Msc *msc);
 bool msc_finished(const Msc *msc);
 uint8_t msc_left_mounted(const Msc *msc);
 MscStats msc_stats(const Msc *msc);
+bool msc_write_open(const Msc *msc);
+bool msc_write_seen(const Msc *msc);
 bool msc_write_proven(const MscStats *stats, uint8_t lun);
 uint32_t msc_sectors_moved(const Msc *msc, bool written);
 uint32_t msc_lun_commands(const Msc *msc, uint8_t lun, bool written);

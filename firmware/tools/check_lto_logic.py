@@ -29,10 +29,12 @@ SHN_COMMON = 0xFFF2
 SHN_LORESERVE = 0xFF00
 STB_GLOBAL = 1
 STB_WEAK = 2
+STT_NOTYPE = 0
 STT_OBJECT = 1
 STT_FUNC = 2
 BRANCH_LINK = 0xD000
 BRANCH_WIDE = 0x9000
+THUMB_WIDE_PREFIX = 0xE800
 STATE_PREFIXES = (".data", ".bss", ".noinit", ".tdata", ".tbss")
 ARCHIVE = "libecho_device_logic.a"
 
@@ -78,7 +80,7 @@ def read_sections(data):
     return sections
 
 
-def read_symbols(data, sections):
+def read_symbols(sections):
     for section, raw in sections:
         if section.kind == SHT_SYMTAB:
             strings = sections[raw[6]][0].content
@@ -98,7 +100,7 @@ def read_elf(path):
     if data[:len(ELF_IDENT)] != ELF_IDENT or len(data) < ELF_HEADER.size:
         raise ValueError(f"{path} is not a 32-bit little-endian ELF file")
     sections = read_sections(data)
-    return Elf(tuple(section for section, _ in sections), read_symbols(data, sections))
+    return Elf(tuple(section for section, _ in sections), read_symbols(sections))
 
 
 def core1_links(member, maps):
@@ -141,23 +143,44 @@ def branch_target(address, first, second):
     return (address + 4 + offset) & 0xFFFFFFFF
 
 
-def references(section):
+def mapping_ranges(elf, index):
+    section = elf.sections[index]
+    markers = []
+    for symbol in elf.symbols:
+        if symbol.section == index and symbol.kind == STT_NOTYPE:
+            mapping = symbol.name.partition(".")[0]
+            offset = symbol.value - section.address
+            if mapping in ("$t", "$d") and 0 <= offset < len(section.content):
+                markers.append((offset, mapping))
+    start, kind = 0, None
+    for end, mapping in [*sorted(markers), (len(section.content), None)]:
+        if start < end:
+            yield start, end, kind
+        start, kind = end, mapping
+
+
+def references(elf, index):
+    section = elf.sections[index]
     found = set()
-    content = section.content
-    for offset in range(0, len(content) - 3, 2):
-        found.add(struct.unpack_from("<I", content, offset)[0])
-        first, second = struct.unpack_from("<HH", content, offset)
-        target = branch_target(section.address + offset, first, second)
-        if target is not None:
-            found.add(target | 1)
+    for start, end, mapping in mapping_ranges(elf, index):
+        offset = start
+        while offset + 4 <= end:
+            first, second = struct.unpack_from("<HH", section.content, offset)
+            if mapping != "$t":
+                found.add((second << 16) | first)
+            if mapping != "$d":
+                target = branch_target(section.address + offset, first, second)
+                if target is not None:
+                    found.add(target | 1)
+            offset += 4 if mapping == "$t" and (first & 0xF800) >= THUMB_WIDE_PREFIX else 2
     return found
 
 
 def overlay_uses(overlay, addresses):
     used = set()
-    for section in overlay.sections:
+    for index, section in enumerate(overlay.sections):
         if section.flags & SHF_ALLOC and section.kind != SHT_NOBITS and section.content:
-            used |= {addresses[target] for target in references(section) if target in addresses}
+            used |= {addresses[target] for target in references(overlay, index) if target in addresses}
     return sorted(used)
 
 

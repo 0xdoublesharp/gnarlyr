@@ -5,6 +5,7 @@ enum {
     TAG_HEADER_BYTES = 10,
     TAG_FOOTER_FLAG = 0x10,
     TAG_FOOTER_BYTES = 10,
+    MAX_ID3V2_TAGS = 8,
     ID3V1_BYTES = 128,
     APE_FOOTER_BYTES = 32,
     APE_HEADER_FLAG = 0x80,
@@ -101,13 +102,20 @@ static bool parse_header(const uint8_t *bytes, Header *header)
 
 static uint32_t audio_start(FlacInput input)
 {
+    uint32_t offset = 0;
     uint8_t bytes[TAG_HEADER_BYTES];
-    if (input.size < TAG_HEADER_BYTES || !input.read(input.context, 0, bytes, sizeof bytes) ||
-        !same_tag(bytes, "ID3", 3)) {
-        return 0;
+    for (int tags = 0;
+         tags < MAX_ID3V2_TAGS && input.size - offset >= TAG_HEADER_BYTES &&
+         input.read(input.context, offset, bytes, sizeof bytes) && same_tag(bytes, "ID3", 3);
+         tags++) {
+        uint32_t footer = (bytes[5] & TAG_FOOTER_FLAG) != 0 ? TAG_FOOTER_BYTES : 0;
+        uint32_t step = TAG_HEADER_BYTES + bytes_synchsafe(bytes + 6) + footer;
+        if (step > input.size - offset) {
+            return input.size;
+        }
+        offset += step;
     }
-    uint32_t footer = (bytes[5] & TAG_FOOTER_FLAG) != 0 ? TAG_FOOTER_BYTES : 0;
-    return TAG_HEADER_BYTES + bytes_synchsafe(bytes + 6) + footer;
+    return offset;
 }
 
 static uint32_t audio_end(FlacInput input, uint32_t start)
@@ -248,7 +256,11 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         if ((flags & XING_FRAMES_FLAG) == 0) {
             return false;
         }
-        stream->total_samples = saturated((uint64_t)bytes_be32(bytes + field) * header->samples);
+        uint32_t frames = bytes_be32(bytes + field);
+        if (frames == 0) {
+            return false;
+        }
+        stream->total_samples = saturated((uint64_t)frames * header->samples);
         field += 4;
         uint32_t counted = 0;
         if ((flags & XING_BYTES_FLAG) != 0 && field + 4 <= length) {
@@ -276,8 +288,11 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
         return true;
     }
     if (same_tag(bytes + VBRI_OFFSET, "VBRI", 4)) {
-        stream->total_samples =
-            saturated((uint64_t)bytes_be32(bytes + VBRI_OFFSET + 14) * header->samples);
+        uint32_t frames = bytes_be32(bytes + VBRI_OFFSET + 14);
+        if (frames == 0) {
+            return false;
+        }
+        stream->total_samples = saturated((uint64_t)frames * header->samples);
         return true;
     }
     return false;
@@ -286,7 +301,7 @@ static bool read_info(FlacInput input, uint32_t frame, const Header *header, uin
 bool mp3_probe(FlacInput input, Mp3Stream *stream)
 {
     uint32_t start = audio_start(input);
-    if (start + HEADER_BYTES > input.size) {
+    if (start > input.size || input.size - start < HEADER_BYTES) {
         return false;
     }
     uint32_t end = audio_end(input, start);

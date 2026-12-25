@@ -7,8 +7,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, struct, IDENTITY, fnv1a
-from echo_emulator.flac_image import FlacImage, BLOCK_SAMPLES
+from player_image_harness import PlayerImageHarness, main, struct, IDENTITY, fnv1a
+from player_emulator.flac_image import FlacImage, BLOCK_SAMPLES
 
 VU, SPECTRUM = 2, 3
 VU_CONVERTED_BUDGET_AFTER_USB_DAC_STATS = 3.5
@@ -19,6 +19,8 @@ CORE0_TOTAL_BUDGETS = {(VU, "flac44"): 9.49, (SPECTRUM, "flac44"): 11.81,
 CORE0_TOLERANCE = {"flac44": 0.4, "flac96_512": 0.6}
 MUSIC_SECONDS = 16
 METER_MOVING_PIXELS = 300
+METER_SAMPLE_MS = 250
+METER_SAMPLES = 7
 METER_LIT_PIXELS = 1000
 MUSIC = ("0.35*sin(2*PI*55*t)*(0.55+0.45*sin(2*PI*t/0.75))"
          "+0.18*sin(2*PI*110*t)*(0.5+0.5*sin(2*PI*t/1.2))"
@@ -62,7 +64,7 @@ class MovingFlac(FlacImage):
         return super().frame(number)
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def styled_volume(self, volume, style, speed_step=0):
         settings = bytearray(self.saved_settings(4, 15, shuffle=0, speed_step=speed_step))
         settings[7] = 6
@@ -104,8 +106,8 @@ class EchoImageTest(EchoImageHarness):
                 handle.write(json.dumps(result) + "\n")
 
     def visual_rig(self, style, converted, speed_step=0):
-        from echo_emulator.playback import Rig
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
         if converted:
             rate = 16000
             pattern = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828)
@@ -147,8 +149,8 @@ class EchoImageTest(EchoImageHarness):
                animated, still, animated - still))
 
     def flac44_window(self, style, stubbed):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         name, data = music_flac(44100, 16, 4096)
         volume = Fat32Volume()
         volume.add_file(name, data)
@@ -177,9 +179,9 @@ class EchoImageTest(EchoImageHarness):
                 "frames": frames}
 
     def flac96_window(self, style, stubbed):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
-        from echo_emulator.power import DecoderLoad, PowerMeter
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.power import DecoderLoad, PowerMeter
         name, data = music_flac_96k()
         volume = Fat32Volume()
         volume.add_file(name, data)
@@ -229,8 +231,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         rig.run_for(1500)
         frames = []
-        for _ in range(4):
-            rig.run_for(250)
+        for _ in range(METER_SAMPLES):
+            rig.run_for(METER_SAMPLE_MS)
             frames.append(list(machine.panel.frame))
         moves = [sum(1 for a, b in zip(first, second) if a != b)
                  for first, second in zip(frames, frames[1:])]
@@ -245,7 +247,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_meters_follow_the_shorter_audio_ring_at_faster_speeds(self):
-        from echo_emulator.audio import PRODUCED_OFFSET, RING_BYTES, WORD_BYTES, WORDS_PER_FRAME
+        from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES, WORD_BYTES, WORDS_PER_FRAME
         from unicorn.arm_const import UC_ARM_REG_R2, UC_ARM_REG_R3, UC_ARM_REG_SP
         rig = self.visual_rig(VU, False, speed_step=2)
         machine = rig.machine
@@ -301,4 +303,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

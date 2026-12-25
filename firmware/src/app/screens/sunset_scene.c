@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "settings/settings.h"
+
 enum {
     SUNSET_ARC_STEPS = 32,
     SUNSET_SLAT_PITCH = 9,
@@ -16,7 +18,9 @@ enum {
     SUNSET_ROW_HEIGHT = 18,
     SUNSET_LABEL_WIDTH = 16,
     SUNSET_SEGMENT_GAP = 2,
-    SUNSET_SEGMENT_HEIGHT = 8
+    SUNSET_SEGMENT_HEIGHT = 8,
+    SUNSET_FLOOR_START = 3,
+    SUNSET_FLOOR_GAP = BOARD_COMPACT_DISPLAY ? SUNSET_FLOOR_START : 1
 };
 
 static const uint8_t ARC[SUNSET_ARC_STEPS + 1] = {
@@ -41,6 +45,33 @@ static int scene_value(const Theme *theme, ThemeSceneTarget target, int fallback
                                                                       : fallback;
 }
 
+static int sun_radius(const Theme *theme, Rect stage, int above, bool portrait)
+{
+    int room = (above - SUNSET_STAR_TOP - SUNSET_STAR_GAP - 2) * 10 / 13;
+    int radius = scene_value(theme, THEME_SCENE_SUN_RADIUS, 0);
+    if (radius != 0) {
+        return smaller(stage.width * radius / 100, room);
+    }
+    bool built_in = theme->visual_style == NULL && theme->appearance < APPEARANCE_THEME_COUNT;
+    int wide = stage.width * (built_in ? 34 : 22) / 100;
+    radius = portrait ? smaller(stage.width / 2 - SUNSET_MARK_ROOM, above * 72 / 100)
+                      : smaller(wide, above * 80 / 100);
+    return BOARD_COMPACT_DISPLAY || built_in ? smaller(radius, room) : radius;
+}
+
+static void scene_finish(SunsetScene *scene, const Theme *theme)
+{
+    if (theme->visual_style != NULL || theme->appearance >= APPEARANCE_THEME_COUNT ||
+        theme->appearance == APPEARANCE_NEON_NOIR) {
+        return;
+    }
+    scene->rays = 0;
+    scene->slats = theme->appearance == APPEARANCE_SUNSET   ? 3
+                   : theme->appearance == APPEARANCE_SLEEVE ? 2
+                                                            : 0;
+    scene->floor_lines = theme->appearance == APPEARANCE_SEA_GLASS ? 7 : 4;
+}
+
 SunsetScene sunset_scene_of(const Theme *theme, Rect stage)
 {
     bool portrait = theme_is_portrait(theme);
@@ -48,13 +79,7 @@ SunsetScene sunset_scene_of(const Theme *theme, Rect stage)
     int horizon = scene_value(theme, THEME_SCENE_HORIZON, portrait ? 64 : 66);
     scene.horizon = stage.y + stage.height * horizon / 100;
     int above = scene.horizon - stage.y;
-    int radius = scene_value(theme, THEME_SCENE_SUN_RADIUS, 0);
-    scene.radius = portrait ? smaller(stage.width / 2 - SUNSET_MARK_ROOM, above * 72 / 100)
-                            : smaller(stage.width * 22 / 100, above * 80 / 100);
-    if (radius != 0) {
-        int room = above - SUNSET_STAR_TOP - SUNSET_STAR_GAP - 2;
-        scene.radius = smaller(stage.width * radius / 100, room * 10 / 13);
-    }
+    scene.radius = sun_radius(theme, stage, above, portrait);
     scene.slats = (uint8_t)scene_value(theme, THEME_SCENE_SLATS, SUNSET_SLATS_AUTO);
     scene.floor_lines = (uint8_t)scene_value(theme, THEME_SCENE_FLOOR_LINES, SUNSET_FLOOR_LINES);
     scene.rays = (uint8_t)scene_value(theme, THEME_SCENE_RAYS, SUNSET_RAYS);
@@ -65,6 +90,7 @@ SunsetScene sunset_scene_of(const Theme *theme, Rect stage)
     int bed = 2 * SUNSET_ROW_HEIGHT + SUNSET_BED_PAD;
     scene.bed = (Rect){stage.x + SUNSET_BED_INSET, stage.y + stage.height - SUNSET_BED_LIFT - bed,
                        stage.width - 2 * SUNSET_BED_INSET, bed};
+    scene_finish(&scene, theme);
     return scene;
 }
 
@@ -134,12 +160,18 @@ Rect sunset_scene_floor(const SunsetScene *scene)
                   scene->stage.y + scene->stage.height - scene->horizon};
 }
 
+static int floor_gap(const SunsetScene *scene, int span)
+{
+    return span >= SUNSET_FLOOR_GAP * (scene->floor_lines - 1) ? SUNSET_FLOOR_GAP : 1;
+}
+
 int sunset_scene_floor_line(const SunsetScene *scene, int line)
 {
     int span = sunset_scene_floor(scene).height - 4;
     int steps = (scene->floor_lines + 1) * (scene->floor_lines + 1);
     int offset = (line + 1) * (line + 1) * span / steps;
-    return scene->horizon + 3 + (offset > line ? offset : line);
+    int least = line * floor_gap(scene, span);
+    return scene->horizon + SUNSET_FLOOR_START + (offset > least ? offset : least);
 }
 
 Rect sunset_scene_bar(const SunsetScene *scene, int band)

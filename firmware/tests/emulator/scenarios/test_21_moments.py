@@ -4,17 +4,18 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness, HOME_LISTENING_WITH_TRACK_ROW, STATS_MOMENTS_ROW, IDENTITY, main,
+from player_image_harness import (
+    PlayerImageHarness, FIRST_MIX_ROW, HOME_LISTENING_WITH_TRACK_ROW, MUSIC_ALL_SONGS_ROW,
+    SONG_ADD_TO_MIX_ROW, STATS_MOMENTS_ROW, IDENTITY, main,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_two_sided_tape_stops_flips_and_resumes_side_b_after_restart(self):
-        from echo_emulator.audio import AudioPath
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.audio import AudioPath
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1, UC_ARM_REG_R2
         volume = Fat32Volume()
         volume.add_file("A.wav", self.tagged_wav("A", "Tape", 44100, 40, 12000))
@@ -38,8 +39,9 @@ class EchoImageTest(EchoImageHarness):
 
         rig.press_many("next", 1)
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press("next")
         rig.press("play")
+        rig.press("next")
         rig.press("play")
         rig.press("play", hold=1300)
         rig.settle()
@@ -52,11 +54,11 @@ class EchoImageTest(EchoImageHarness):
                 rig.press_many("previous", 1)
             rig.press("play")
             if track == 0:
-                rig.press_many("next", 7)
+                rig.press_many("next", MUSIC_ALL_SONGS_ROW)
             rig.press("play")
             rig.press_many("next", track)
             rig.press("play", hold=1300)
-            rig.press_many("next", 5)
+            rig.press_many("next", SONG_ADD_TO_MIX_ROW)
             rig.press("play")
             rig.press("play")
             rig.press_many("next", side)
@@ -67,7 +69,7 @@ class EchoImageTest(EchoImageHarness):
         rig.press("back", hold=1300)
         rig.press_many("next", 1)
         rig.press("play")
-        rig.press_many("next", 2)
+        rig.press_many("next", FIRST_MIX_ROW)
         rig.press("play")
         starts, flips = [], []
         machine = rig.machine
@@ -106,10 +108,10 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(again)
 
     def test_a_saved_moment_replays_from_its_position_after_restart(self):
-        from echo_emulator.audio import AudioPath
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.audio import AudioPath
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         volume = Fat32Volume()
         volume.add_file("Moment.wav", self.tagged_wav("Moment", "Saved", 44100, 600, 12000))
@@ -154,4 +156,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

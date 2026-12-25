@@ -1,11 +1,12 @@
+import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     STARTUP_WORK_MS,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     BACKLIGHT_HZ,
     GPIO_DATA,
@@ -32,20 +33,25 @@ from echo_image_harness import (
 )
 
 
-from echo_emulator.devices import CMD_UPDATE_CLOCK_ONLY, MMC_CMD
-from echo_emulator.emmc import CRU_MMC_DIVIDERS, CRYSTAL_SOURCE
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.real_volume import real_volume
+from player_emulator.devices import CMD_UPDATE_CLOCK_ONLY, MMC_CMD
+from player_emulator.emmc import CRU_MMC_DIVIDERS, CRYSTAL_SOURCE
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.real_volume import real_volume
 
 
 CLOCK_PROGRAM_REGISTERS = (0x00, 0x04, 0x08, 0x10)
 CABLE_HOLD_MS = 2000
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_normal_boot_initialises_the_panel_and_draws_the_first_frame(self):
         session = self.session()
         self.assertEqual(session.run_to_first_frame(), "condition met")
+        fonts = Path(__file__).resolve().parents[3] / "src/fonts/fonts.c"
+        bitmap = fonts.read_text().split("static const uint8_t INTER_REGULAR_16_BITMAP[] = {", 1)[1]
+        expected = bytes.fromhex(" ".join(re.findall(r"0x(..)", bitmap.split("};", 1)[0])))
+        address = session.machine.symbols["INTER_REGULAR_16_BITMAP"]
+        self.assertEqual(bytes(session.machine.uc.mem_read(address, len(expected))), expected)
         panel = session.panel
         init = panel.init_commands()
         madctl = dict(init)[0x36][0]
@@ -53,7 +59,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(init, expected_init(madctl))
         self.assertEqual(len(panel.sweeps), 2)
         clear, first = panel.sweeps
-        self.assertEqual((clear.windows, clear.nonzero), (HEIGHT, 0))
+        self.assertEqual((clear.windows, clear.nonzero), ((HEIGHT + 3) // 4, 0))
         self.assertEqual(first.windows, 10)
         self.assertEqual(first.nonzero, WIDTH * HEIGHT)
         self.assertEqual(panel.painted_pixels(), WIDTH * HEIGHT)
@@ -72,12 +78,28 @@ class EchoImageTest(EchoImageHarness):
         self.assert_turned_before_the_first_portrait_frame(
             session, lambda upright: upright ^ MADCTL_MIRROR_COLUMNS)
 
+    def test_a_saved_flipped_landscape_turns_before_anything_is_lit(self):
+        volume = Fat32Volume()
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(3), directory=IDENTITY.data_directory)
+        session = self.session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        panel = session.panel
+        landscape = dict(panel.init_commands())[0x36][0]
+        turned = max(index for index, (command, _) in enumerate(panel.groups) if command == 0x36)
+        self.assertEqual(panel.groups[turned][1], [landscape ^ MADCTL_MIRROR_ROWS ^ MADCTL_MIRROR_COLUMNS])
+        drawn = sum(command == 0x2C for command, _ in panel.groups[:turned])
+        self.assertEqual(sum(window.nonzero for window in panel.windows[:drawn]), 0)
+        self.assertEqual(panel.out_of_range, 0)
+        self.assert_healthy(session)
+
     def test_normal_boot_reaches_the_home_screen_using_only_the_user_volume(self):
         session = self.session()
         self.assertEqual(session.run_to_home_screen(), "condition met")
         machine = session.machine
         panel = session.panel
         self.assertEqual(len(panel.lit_sweeps()), 2)
+        self.assertEqual(panel.painted_pixels(), WIDTH * HEIGHT)
         self.assertGreater(panel.colors(), 8)
         self.assert_windows_inside_panel(panel)
         self.assert_only_the_user_volume_changed(session)
@@ -262,8 +284,8 @@ class EchoImageTest(EchoImageHarness):
         session.run_to_home_screen()
         parked = [("cru", 0xCC, 0x00040004), ("cru", 0xC8, 0x00070007), ("cru", 0xC4, 0x40004000),
                   ("cru", 0x8C, 0x03FF03FF), ("cru", 0x90, 0x1F0F1F0F), ("cru", 0x80, 0x00040004),
-                  ("cru", 0xA4, 0x00040004), ("cru", 0x88, 0x00070007), ("cru", 0x84, 0xDCD0DCD0),
-                  ("cru", 0xA0, 0x7DF27DF2), ("cru", 0xA4, 0x00020002), ("cru", 0x80, 0x1B201B20)]
+                  ("cru", 0xA4, 0x00040004), ("cru", 0x88, 0x00070007), ("cru", 0x84, 0xFCD0FCD0),
+                  ("cru", 0xA0, 0x7FF27FF2), ("cru", 0xA4, 0x00020002), ("cru", 0x80, 0x1B201B20)]
         written = [entry for entry in machine.register_log if entry in parked]
         self.assertEqual(written[:len(parked)], parked)
         self.assert_healthy(session)
@@ -328,7 +350,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreaterEqual(machine.gpio_log[backlight][6], first_frame_marker)
 
     def test_starting_playback_at_brightness_one_keeps_the_backlight_pwm_running(self):
-        from echo_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.playback import ALBUM_COUNT, Rig
         volume = real_volume(playable=True, album_count=ALBUM_COUNT)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b6=1), directory=IDENTITY.data_directory)
@@ -376,7 +398,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_only_the_user_volume_changed(session)
 
     def test_systick_pends_its_interrupt_when_the_counter_reaches_zero(self):
-        from echo_emulator import devices
+        from player_emulator import devices
 
         class Clock:
             now = 0
@@ -401,7 +423,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_masked_clock_read_never_lets_a_second_tick_pass_undelivered(self):
         from unicorn.arm_const import UC_ARM_REG_PRIMASK
-        from echo_emulator import devices
+        from player_emulator import devices
 
         machine = self.session().machine
         systick = machine.systick
@@ -414,4 +436,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -1,4 +1,4 @@
-import importlib.util
+import importlib
 import json
 import math
 import os
@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from functools import lru_cache
 from pathlib import Path
 
+from common import setting_titles
 from firmware_build import resolve
 
 CODE = re.compile(r"[A-Za-z0-9-]{1,5}")
@@ -24,32 +25,37 @@ SETTINGS_SOURCE = {"VERSION_FIELD": 4, "BRIGHTNESS_FIELD": 6, "TIMEOUT_FIELD": 7
                    "STATUS_ITEMS_BYTE": 13, "SPEED_BYTE": 3, "STYLE_FLAGS_BYTE": 14, "DAC_FILTER_BYTE": 14,
                    "CROSSFEED_BYTE": 14, "CROSSFEED_SHIFT": 5, "CROSSFEED_MASK": 3, "BATTERY_CARE_BYTE": 14,
                    "BATTERY_CARE_SHIFT": 3, "BATTERY_CARE_MASK": 24, "RESERVED_COUNT": 2,
-                   "CLOCK_24H_BIT": 4, "BLUETOOTH_VOLUME_BYTE": 2, "SECOND_RESERVED_BYTE": 3}
+                   "CLOCK_24H_BIT": 4, "BLUETOOTH_VOLUME_BYTE": 2}
 SETTINGS_HEADER = {"SETTINGS_FILE_SIZE": SETTINGS_SIZE, "SETTINGS_VOLUME_MAX": 60,
                    "SETTINGS_TRANSITION_TENTHS_MIN": 5, "SETTINGS_TRANSITION_TENTHS_MAX": 60,
                    "SETTINGS_SPEED_COUNT": 9, "SETTINGS_SPEED_NORMAL": 2, "SETTINGS_HOME_FIRST_ITEM_COUNT": 9,
                    "SETTINGS_HOME_ORDER_SLOTS": 10, "SETTINGS_HOME_SETTINGS_ITEM": 3,
                    "SETTINGS_BRIGHTNESS_MIN": 1, "SETTINGS_BRIGHTNESS_MAX": 10}
-FLAGS_ENCODING = ("bytes[VERSION_FIELD+1]=settings->replay_gain_mode|(settings->prevent_clipping?4u:0u)|"
-                  "(settings->battery_percent?8u:0u)|(uint8_t)(settings->usb_connect<<4u);")
+FLAGS_ENCODINGS = tuple(
+    f"bytes[VERSION_FIELD+1]=settings->{mode}|(settings->{clipping}?4u:0u)|"
+    "(settings->battery_percent?8u:0u)|(uint8_t)(settings->usb_connect<<4u);"
+    for mode, clipping in (("replay_gain_mode", "prevent_clipping"),
+                           ("replay_gain.mode", "replay_gain.prevent_clipping")))
 DAC_FILTERS = 5
 DIRECTORY_LIMIT = 256
 ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
 
 
+def _firmware_tools(root):
+    tools = str(Path(root) / "firmware/tools")
+    if tools not in sys.path:
+        sys.path.append(tools)
+
+
 @lru_cache(maxsize=1)
 def pack_tools(root):
-    spec = importlib.util.spec_from_file_location("echo_language_format", root / "firmware/tools/lang_pack.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    _firmware_tools(root)
+    return importlib.import_module("lang_pack")
 
 
 @lru_cache(maxsize=1)
 def recipe_tools(root):
-    tools = str(root / "firmware/tools")
-    if tools not in sys.path:
-        sys.path.append(tools)
+    _firmware_tools(root)
     return importlib.import_module("font_recipe")
 
 
@@ -62,6 +68,7 @@ def git(root, *arguments):
 
 HOME_FIRST_ITEMS = 9
 HOME_SLOTS = 10
+HOME_MAX_ITEMS = 12
 HOME_SETTINGS_ITEM = 3
 
 
@@ -118,16 +125,23 @@ class Snapshot:
         except (ValueError, OSError):
             return source
 
+    def settings_encoder(self, source):
+        try:
+            return self.show("firmware/src/settings/settings_encode.c")
+        except (ValueError, OSError):
+            return source
+
     def check_settings_layout(self):
         source = self.show("firmware/src/settings/settings.c")
         fields = self.settings_fields(source)
+        encoder = self.settings_encoder(source)
         header = self.show("firmware/src/settings/include/settings/settings.h")
         version = constant(header, "SETTINGS_FORMAT_VERSION") if re.search(
             r"\bVERSION\s*=\s*SETTINGS_FORMAT_VERSION\b", fields) else constant(fields, "VERSION")
         if (version != SETTINGS_VERSION or
                 any(constant(fields, name) != value for name, value in SETTINGS_SOURCE.items()) or
                 any(constant(header, name) != value for name, value in SETTINGS_HEADER.items()) or
-                FLAGS_ENCODING not in re.sub(r"\s+", "", source)):
+                not any(known in re.sub(r"\s+", "", encoder) for known in FLAGS_ENCODINGS)):
             raise ValueError(f"the installed build does not use the version {SETTINGS_VERSION} settings layout")
         modes = self.show("firmware/src/core/include/core/replay_gain.h")
         declaration = re.search(r"typedef\s+enum\s+ReplayGainMode\s*\{([^}]+)\}", modes)
@@ -138,7 +152,7 @@ class Snapshot:
                 filters is None or len([name for name in filters.group(1).split(",") if name.strip()]) != DAC_FILTERS):
             raise ValueError(f"the installed build does not use the version {SETTINGS_VERSION} settings values")
         self.home_items = constant(header, "SETTINGS_HOME_ITEM_COUNT")
-        if not HOME_FIRST_ITEMS <= self.home_items <= HOME_SLOTS:
+        if not HOME_FIRST_ITEMS <= self.home_items <= HOME_MAX_ITEMS:
             raise ValueError("the installed Home layout is unsupported")
 
     @staticmethod
@@ -218,7 +232,7 @@ class Snapshot:
         except ValueError as error:
             raise self.api.DebugError("language_build_unknown", str(error)) from error
         match = re.search(r"\bCHOICES\s*\[[^]]+\]\s*=\s*\{(.*?)\n\};", source, re.DOTALL)
-        names = re.findall(r"\{\s*(STR_[A-Z0-9_]+)\s*,", match.group(1)) if match else []
+        names = setting_titles(match.group(1)) if match else []
         known = {name for name, _ in self.catalogue}
         if not names or any(name not in known for name in names):
             raise self.api.DebugError("language_build_unknown", "the installed setting titles are unknown")

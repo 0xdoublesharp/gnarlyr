@@ -184,9 +184,12 @@ static void the_catalogue_names_every_user_file_once(void)
         }
         CHECK(strcmp(names[index], "library.db") != 0);
         CHECK(strcmp(names[index], "covers.bin") != 0);
+        CHECK(strcmp(names[index], "disc_caps.bin") != 0);
     }
-    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "mix00a.bin"));
-    CHECK_EQUAL(0, strcmp(names[count - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 4 * USER_STATE_TAPES], "mix00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES - 1], "mix31b.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 2 * USER_STATE_TAPES], "cd00a.bin"));
+    CHECK_EQUAL(0, strcmp(names[count - 1], "cd31b.bin"));
     char path[USER_STATE_PATH_CAPACITY];
     CHECK(user_state_path(path, "backup/2/", "favorite_added.bin"));
     CHECK_EQUAL(0, strcmp(path, "/" FIRMWARE_DATA_DIRECTORY "/backup/2/favorite_added.bin"));
@@ -316,6 +319,23 @@ static void a_backup_copies_the_small_user_files_and_lists_the_old_build(void)
     CHECK_EQUAL(-1, user_state_list_order(&list, 1));
 }
 
+static void listening_names_follow_the_log_when_there_is_space(void)
+{
+    reset();
+    FakeFile *log = put_data(USER_STATE_MUSIC, "", "listens.bin", 48);
+    FakeFile *names = put_data(USER_STATE_MUSIC, "", "listen-names.bin", 512);
+    CHECK(user_state_backup(&IO, "build-one"));
+    CHECK(same_file(names, find_data(USER_STATE_INTERNAL, "backup/1/", "listen-names.bin")));
+    names->bytes[100] ^= 1;
+    CHECK(user_state_restore(&IO, 0));
+    CHECK(same_file(names, find_data(USER_STATE_INTERNAL, "backup/1/", "listen-names.bin")));
+    refused = "listen-names.bin";
+    CHECK(user_state_backup(&IO, "build-two"));
+    CHECK(same_file(log, find_data(USER_STATE_INTERNAL, "backup/2/", "listens.bin")));
+    CHECK(find_data(USER_STATE_INTERNAL, "backup/2/", "listen-names.bin") == NULL);
+    CHECK(user_state_restore(&IO, 0));
+}
+
 static void the_last_two_backups_are_kept_and_the_oldest_is_replaced(void)
 {
     reset();
@@ -430,6 +450,20 @@ static void a_newer_file_is_set_aside_so_the_older_build_starts_fresh(void)
     CHECK(find_data(USER_STATE_INTERNAL, "newer/", "order.bin") == NULL);
     CHECK(find_data(USER_STATE_INTERNAL, "", "eq_slots.bin") != NULL);
     CHECK(find_data(USER_STATE_INTERNAL, "newer/", "eq_slots.bin") == NULL);
+}
+
+static void a_books_file_with_any_text_size_is_current(void)
+{
+    reset();
+    FakeFile *books = put_data(USER_STATE_MUSIC, "", "books.bin", 520);
+    static const uint8_t head[] = {'D', 'S', 'B', 'P', 1, 0, 0, 1};
+    for (uint8_t text_size = 0; text_size <= 2; text_size++) {
+        memcpy(books->bytes, head, sizeof head);
+        books->bytes[5] = text_size;
+        user_state_settle(&IO);
+        CHECK(find_data(USER_STATE_MUSIC, "", "books.bin") == books);
+        CHECK(find_data(USER_STATE_INTERNAL, "newer/", "books.bin") == NULL);
+    }
 }
 
 static void a_newer_file_that_cannot_be_set_aside_stays_where_it_is(void)
@@ -694,6 +728,7 @@ int main(void)
         TEST_CASE(a_copy_refuses_an_unusable_buffer_before_creating_the_target),
         TEST_CASE(a_copy_detects_corruption_in_the_written_target),
         TEST_CASE(a_backup_copies_the_small_user_files_and_lists_the_old_build),
+        TEST_CASE(listening_names_follow_the_log_when_there_is_space),
         TEST_CASE(the_last_two_backups_are_kept_and_the_oldest_is_replaced),
         TEST_CASE(a_second_backup_of_the_same_build_reuses_its_slot),
         TEST_CASE(an_unfinished_backup_is_not_listed),
@@ -701,6 +736,7 @@ int main(void)
         TEST_CASE(a_restore_puts_the_backed_up_files_back_and_leaves_the_rest),
         TEST_CASE(a_restore_reports_one_failed_file_but_continues_with_the_rest),
         TEST_CASE(a_newer_file_is_set_aside_so_the_older_build_starts_fresh),
+        TEST_CASE(a_books_file_with_any_text_size_is_current),
         TEST_CASE(a_newer_file_that_cannot_be_set_aside_stays_where_it_is),
         TEST_CASE(a_set_aside_file_returns_when_a_build_can_read_it_again),
         TEST_CASE(a_downgrade_and_return_loses_nothing),

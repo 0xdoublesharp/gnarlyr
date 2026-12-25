@@ -40,6 +40,7 @@ static void the_32_khz_clock_uses_an_exact_divider_and_the_documented_dac_rate(v
     CHECK_EQUAL(12288000, rate->mclk);
     CHECK_EQUAL(0, rate->dac_byte);
     uint32_t divider = i2s_divider_rounded(rate->mclk, rate->rate);
+    CHECK_EQUAL(divider, rate->i2s_divider);
     CHECK_EQUAL(5, divider);
     CHECK_EQUAL(32000, rate->mclk / (64 * (divider + 1)));
     CHECK_EQUAL(0x00053F3F, i2s_clock_register(divider));
@@ -77,6 +78,7 @@ static void usb_rates_have_documented_dac_codes_and_bounded_clock_error(void)
         CHECK(rate != NULL);
         CHECK_EQUAL(index + 1, rate->dac_byte);
         uint32_t divisor = i2s_divider_rounded(rate->mclk, rate->rate) + 1;
+        CHECK_EQUAL(divisor - 1, rate->i2s_divider);
         CHECK_EQUAL(divisors[index], divisor);
         uint32_t nominal = rate->rate * 64 * divisor;
         CHECK(rate->mclk <= nominal);
@@ -85,6 +87,18 @@ static void usb_rates_have_documented_dac_codes_and_bounded_clock_error(void)
             CHECK_EQUAL(nominal, rate->mclk);
         }
     }
+}
+
+static void double_rates_would_need_an_unverified_one_to_one_bit_clock(void)
+{
+    const AudioRate *family_44 = audio_clock_rate(176400);
+    const AudioRate *family_48 = audio_clock_rate(192000);
+    CHECK_EQUAL(0, i2s_divider_rounded(family_44->mclk, 352800));
+    CHECK_EQUAL(0, i2s_divider_rounded(family_48->mclk, 384000));
+    CHECK_EQUAL(352776, family_44->mclk / 64);
+    CHECK_EQUAL(384000, family_48->mclk / 64);
+    CHECK(audio_clock_rate(352800) == NULL);
+    CHECK(audio_clock_rate(384000) == NULL);
 }
 
 static void samples_clamp_to_24_bits(void)
@@ -104,6 +118,7 @@ int main(void)
         TEST_CASE(the_i2c_divider_matches_the_boot_clock_value),
         TEST_CASE(the_i2c_divider_follows_pclk),
         TEST_CASE(the_dac_bus_runs_at_stock_300_khz),
+        TEST_CASE(double_rates_would_need_an_unverified_one_to_one_bit_clock),
         TEST_CASE(samples_clamp_to_24_bits),
         TEST_CASE(the_i2s_divider_truncates_or_rounds),
         TEST_CASE(the_i2s_clock_register_holds_the_divider),

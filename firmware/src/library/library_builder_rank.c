@@ -2,43 +2,17 @@
 
 #include "builder_internal.h"
 #include "core/drive_path.h"
+#include "core/utf8.h"
+#include "library/cjk_tables.h"
 #include "library/sort_key.h"
 
 enum {
-    STREAM_BUFFER = 4096,
+    STREAM_BUFFER = BUILDER_STREAM_BUFFER,
     RUN_BUFFER = 1024,
     RECORD_HEADER = 12,
     FOLDER_HEADER = 6,
     DISPLAY_SIZE = 8
 };
-
-typedef struct Tail {
-    Out out;
-    uint32_t start;
-} Tail;
-
-static bool open_tail(BuilderState *state, Tail *tail, uint8_t *buffer)
-{
-    Store *store = &state->store;
-    if (store->end > store->io.size) {
-        store->failed = true;
-        return false;
-    }
-    tail->start = store->end;
-    out_open(&tail->out, store, (Region){.offset = store->end, .size = store->io.size - store->end},
-             buffer, STREAM_BUFFER);
-    return true;
-}
-
-static bool close_tail(BuilderState *state, Tail *tail, Region *written)
-{
-    if (!out_close(&tail->out)) {
-        return false;
-    }
-    *written = (Region){.offset = tail->start, .size = tail->out.written};
-    state->store.end = (tail->start + tail->out.written + 3) & ~3u;
-    return true;
-}
 
 static int compare_bytes(const uint8_t *left, uint32_t left_length, const uint8_t *right,
                          uint32_t right_length)
@@ -80,8 +54,65 @@ static int compare_field_keys(const uint8_t *left, const uint8_t *right, const v
     return key != 0 ? key : compare_raw_only(left, right);
 }
 
+static int compare_file_keys(const uint8_t *left, const uint8_t *right, const void *context)
+{
+    (void)context;
+    int key = sort_path_key_compare(left + RECORD_HEADER, key_length_of(left),
+                                    right + RECORD_HEADER, key_length_of(right));
+    return key != 0 ? key : compare_raw_only(left, right);
+}
+
+static uint32_t prepend_reading(const uint8_t *table, char *key, uint32_t length)
+{
+    const char *cursor = key;
+    uint32_t code = utf8_next(&cursor);
+    if (code < PINYIN_FIRST || code >= PINYIN_END) {
+        return length;
+    }
+    const uint8_t *cell = table + 4 + (code - PINYIN_FIRST) * PINYIN_BYTES;
+    uint32_t count = 0;
+    while (count < PINYIN_BYTES && cell[count] != 0) {
+        if (cell[count] < 'a' || cell[count] > 'z') {
+            return length;
+        }
+        count++;
+    }
+    if (count == 0) {
+        return length;
+    }
+    uint32_t limit = SORT_KEY_CAPACITY - 2u - count;
+    length = length > limit ? limit : length;
+    for (uint32_t i = length; i > 0; i--) {
+        key[i + count] = key[i - 1];
+    }
+    key[count] = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        key[i] = (char)cell[i];
+    }
+    return length + count + 1;
+}
+
+typedef struct Collected {
+    Region input;
+    uint32_t runs;
+    Region run_column;
+    const uint8_t *pinyin;
+    uint8_t *initials;
+    char *scratch;
+} Collected;
+
+static uint32_t make_title_key(const Collected *collected, const char *text, char *key)
+{
+    if (cjk_table_ready() && collected->scratch != NULL) {
+        return (uint32_t)cjk_reading_key(text, key, SORT_KEY_CAPACITY - 1, collected->scratch);
+    }
+    uint32_t key_length = (uint32_t)sort_key_make(text, key, SORT_KEY_CAPACITY - 1);
+    return collected->pinyin != NULL ? prepend_reading(collected->pinyin, key, key_length)
+                                     : key_length;
+}
+
 static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRow *row, int field,
-                     char *text, char *key)
+                     char *text, char *key, const Collected *collected)
 {
     uint32_t length = row->length[field];
     if (length > 0 && !builder_read_text(&prepared->heap, row->text[field], length, text)) {
@@ -89,7 +120,7 @@ static bool emit_run(Prepared *prepared, Tail *tail, uint32_t run, const TrackRo
     }
     text[length] = '\0';
     key[0] = (char)row->spoken;
-    uint32_t key_length = 1u + (uint32_t)sort_key_make(text, key + 1, SORT_KEY_CAPACITY - 1);
+    uint32_t key_length = make_title_key(collected, text, key + 1) + 1;
     uint8_t header[RECORD_HEADER];
     builder_put16(header, RECORD_HEADER + key_length + length);
     builder_put16(header + 2, run);
@@ -135,12 +166,6 @@ static void open_rows(BuilderState *state, RunReader *reader, uint8_t *buffer)
             state->rows.offset + state->track_count * BUILDER_ROW_SIZE, buffer, STREAM_BUFFER);
 }
 
-typedef struct Collected {
-    Region input;
-    uint32_t runs;
-    Region run_column;
-} Collected;
-
 static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Collected *collected)
 {
     Arena *arena = &state->arena;
@@ -150,7 +175,7 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Col
     char *text = arena_take(arena, BUILDER_TEXT_CAPACITY);
     char *key = arena_take(arena, SORT_KEY_CAPACITY);
     Tail tail;
-    if (arena->failed || !open_tail(state, &tail, tail_buffer)) {
+    if (arena->failed || !tail_open(state, &tail, tail_buffer)) {
         return false;
     }
     Out run_out;
@@ -162,8 +187,12 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Col
         bool new_run = false;
         uint8_t run[2];
         if (!next_row(&reader, field, &row, &new_run) ||
-            (new_run && !emit_run(prepared, &tail, reader.run, &row, field, text, key))) {
+            (new_run &&
+             !emit_run(prepared, &tail, reader.run, &row, field, text, key, collected))) {
             return false;
+        }
+        if (collected->initials != NULL) {
+            collected->initials[track] = (uint8_t)key[1];
         }
         builder_put16(run, reader.run);
         if (!out_put(&run_out, run, sizeof run)) {
@@ -171,7 +200,7 @@ static bool collect_runs(BuilderState *state, Prepared *prepared, int field, Col
         }
     }
     collected->runs = reader.started ? reader.run + 1 : 0;
-    return out_close(&run_out) && close_tail(state, &tail, &collected->input);
+    return out_close(&run_out) && tail_close(state, &tail, &collected->input);
 }
 
 typedef struct RankTarget {
@@ -283,7 +312,39 @@ static GroupTable *group_of_field(Prepared *prepared, int field)
     }
 }
 
-static bool rank_field(BuilderState *state, Prepared *prepared, int field)
+static bool load_pinyin(BuilderState *state, ByteSource pinyin, Collected *collected)
+{
+    uint32_t mark = state->arena.used;
+    uint8_t *table = arena_take(&state->arena, PINYIN_FILE_SIZE);
+    if (table == NULL) {
+        return false;
+    }
+    if (pinyin.read(pinyin.context, 0, table, PINYIN_FILE_SIZE) &&
+        builder_get32(table) == 0x31305950) {
+        collected->pinyin = table;
+    } else {
+        state->arena.used = mark;
+    }
+    return true;
+}
+
+static bool take_readings(BuilderState *state, Prepared *prepared, ByteSource pinyin,
+                          Collected *collected)
+{
+    if (cjk_table_ready()) {
+        collected->scratch = arena_take(&state->arena, SORT_KEY_CAPACITY);
+    } else if (!load_pinyin(state, pinyin, collected)) {
+        return false;
+    }
+    if (collected->scratch != NULL || collected->pinyin != NULL) {
+        collected->initials = arena_take(&state->arena, state->track_count);
+        prepared->initials = store_take(&state->store, state->track_count);
+    }
+    return true;
+}
+
+static bool rank_field(BuilderState *state, Prepared *prepared, int field,
+                       const ByteSource *readings)
 {
     uint32_t count = state->track_count;
     GroupTable *group = group_of_field(prepared, field);
@@ -300,10 +361,16 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
         return false;
     }
     uint32_t arena_mark = state->arena.used;
+    Collected collected = {0};
+    if (readings != NULL && !take_readings(state, prepared, *readings, &collected)) {
+        return false;
+    }
     uint32_t store_mark = state->store.end;
-    Collected collected = {.runs = 0, .run_column = store_take(&state->store, count * 2 + 2)};
+    collected.run_column = store_take(&state->store, count * 2 + 2);
     Region sorted;
-    if (state->store.failed || !collect_runs(state, prepared, field, &collected)) {
+    if (state->store.failed || !collect_runs(state, prepared, field, &collected) ||
+        (collected.initials != NULL &&
+         !store_write(&state->store, prepared->initials.offset, collected.initials, count))) {
         return false;
     }
     uint32_t runs = collected.runs;
@@ -311,7 +378,7 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field)
     SortJob job = {.store = &state->store,
                    .arena = &state->arena,
                    .input = collected.input,
-                   .compare = compare_field_keys,
+                   .compare = field == BUILDER_FILE ? compare_file_keys : compare_field_keys,
                    .context = NULL};
     if (!sort_records(&job, &sorted)) {
         return false;
@@ -353,7 +420,8 @@ static int compare_folder_names(const uint8_t *left, const uint8_t *right, const
     (void)context;
     uint32_t left_key = builder_get16(left + 4);
     uint32_t right_key = builder_get16(right + 4);
-    int key = compare_bytes(left + FOLDER_HEADER, left_key, right + FOLDER_HEADER, right_key);
+    int key =
+        sort_path_key_compare(left + FOLDER_HEADER, left_key, right + FOLDER_HEADER, right_key);
     if (key != 0) {
         return key;
     }
@@ -371,7 +439,7 @@ static bool collect_folders(BuilderState *state, Prepared *prepared, Region *inp
     char *text = arena_take(arena, BUILDER_TEXT_CAPACITY);
     char *key = arena_take(arena, SORT_KEY_CAPACITY);
     Tail tail;
-    if (arena->failed || !open_tail(state, &tail, tail_buffer)) {
+    if (arena->failed || !tail_open(state, &tail, tail_buffer)) {
         return false;
     }
     In in;
@@ -402,7 +470,7 @@ static bool collect_folders(BuilderState *state, Prepared *prepared, Region *inp
             return false;
         }
     }
-    return close_tail(state, &tail, input);
+    return tail_close(state, &tail, input);
 }
 
 static bool rank_folders(BuilderState *state, Prepared *prepared)
@@ -460,12 +528,18 @@ static bool rank_folders(BuilderState *state, Prepared *prepared)
     return written;
 }
 
-bool builder_rank(BuilderState *state, Prepared *prepared)
+bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin)
 {
+    prepared->initials = (Region){0};
     for (int field = 0; field < BUILDER_FIELDS; field++) {
-        if (!rank_field(state, prepared, field)) {
+        if (!rank_field(state, prepared, field, NULL)) {
             return false;
         }
+    }
+    prepared->album_titles = prepared->columns[BUILDER_TITLE];
+    if ((pinyin.read != NULL || cjk_table_ready()) && state->track_count != 0 &&
+        !rank_field(state, prepared, BUILDER_TITLE, &pinyin)) {
+        return false;
     }
     return rank_folders(state, prepared);
 }

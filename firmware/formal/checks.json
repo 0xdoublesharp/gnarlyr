@@ -27,6 +27,20 @@
           "count_marks.uninitialized_local.1"
         ]
       },
+      "fat32_mbr": {
+        "entry": "fat32_mbr",
+        "sources": [
+          "platform/device/logic/fat_mount.c",
+          "platform/device/logic/fat_layout.c"
+        ],
+        "unwind": 10,
+        "unwinding_assertions": true,
+        "timeout": 80,
+        "checks": [
+          "--slice-formula",
+          "--unsigned-overflow-check"
+        ]
+      },
       "library_database": {
         "entry": "library_database",
         "sources": [
@@ -53,6 +67,7 @@
         "entry": "scan_record",
         "sources": [
           "src/app/music_check.c",
+          "src/app/music_check_file.c",
           "src/app/music_check_boot.c",
           "src/app/music_check_version.c",
           "src/app/music_record.c",
@@ -76,6 +91,7 @@
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -109,6 +125,7 @@
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -138,10 +155,48 @@
         ],
         "default": false
       },
+      "tags_qoa": {
+        "entry": "track_tags",
+        "sources": [
+          "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
+          "src/library/tags_ape.c",
+          "src/library/tags_asf.c",
+          "src/library/tags_genres.c",
+          "src/library/tags_id3.c",
+          "src/library/tags_mp4.c",
+          "src/library/tags_mpeg.c",
+          "src/library/tags_riff.c",
+          "src/library/tags_picture.c",
+          "src/library/tags_vorbis.c",
+          "src/library/replay_gain.c",
+          "src/library/tag_duration.c"
+        ],
+        "stubs": [
+          "card.c"
+        ],
+        "defines": {
+          "FORMAL_CARD_BYTES": 96,
+          "FORMAL_TAG_FORMAT": "TAG_FORMAT_QOA",
+          "FORMAL_CARD_FRESH": 1
+        },
+        "unwind": 66,
+        "timeout": 120,
+        "unwinding_assertions": true,
+        "checks": [
+          "--object-bits",
+          "12"
+        ],
+        "default": false,
+        "targets": [
+          "tags_read_qoa"
+        ]
+      },
       "tags_mp4": {
         "entry": "track_tags",
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -178,6 +233,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_ape.c",
           "src/library/tags_asf.c",
           "src/library/tags_genres.c",
@@ -391,6 +447,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -440,6 +497,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -493,6 +551,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -542,6 +601,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -590,6 +650,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -641,6 +702,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -693,6 +755,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -742,6 +805,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -791,6 +855,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/tag_duration.c"
@@ -839,6 +904,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
           "src/library/tag_duration.c"
@@ -893,6 +959,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -942,6 +1009,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -991,6 +1059,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1048,6 +1117,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1112,6 +1182,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1163,6 +1234,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1222,6 +1294,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1280,6 +1353,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1335,6 +1409,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1392,6 +1467,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1446,6 +1522,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1502,6 +1579,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1554,6 +1632,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1620,6 +1699,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1673,6 +1753,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1726,6 +1807,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1778,6 +1860,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1840,6 +1923,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1893,6 +1977,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1945,6 +2030,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -1999,6 +2085,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2052,6 +2139,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2109,6 +2197,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2171,6 +2260,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2223,6 +2313,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -2275,6 +2366,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3109,6 +3201,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3172,6 +3265,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3231,6 +3325,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3292,6 +3387,7 @@
         ],
         "sources": [
           "src/library/track_tags.c",
+          "src/codec/qoa_header.c",
           "src/library/tags_picture.c",
           "src/library/tags_genres.c",
           "src/library/replay_gain.c",
@@ -3527,6 +3623,9 @@
           "page_ending_file",
           "last_page",
           "stream_granule",
+          "opus_packet_frames",
+          "opus_origin",
+          "vorbis_origin",
           "ogg_codec",
           "tags_read_ogg"
         ]
@@ -3534,6 +3633,16 @@
       "mp4": {
         "files": [
           "src/library/tags_mp4.c"
+        ],
+        "pending": [
+          "read_versioned_u32",
+          "read_mehd_duration",
+          "read_sidx_duration",
+          "read_trex_duration",
+          "sum_trun_duration",
+          "sum_traf_duration",
+          "read_trun_duration",
+          "read_fragment_duration"
         ]
       },
       "tag_helpers": {
@@ -3558,11 +3667,17 @@
           "block_word",
           "open_base64",
           "tag_picture_open"
+        ],
+        "pending": [
+          "next_legacy"
         ]
       },
       "playlist": {
         "files": [
           "src/library/playlist_reader.c"
+        ],
+        "pending": [
+          "reader_byte"
         ]
       },
       "cue": {
@@ -3584,6 +3699,7 @@
           "descriptor_valid",
           "read_asset",
           "key_taken",
+          "board_art_available",
           "assets_valid",
           "style_entry_valid",
           "read_style",

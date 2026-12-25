@@ -8,7 +8,7 @@ static AlbumOrder order;
 static bool prepare(Library *library, LibrarySection section, uint16_t artist, uint32_t seed)
 {
     BrowseQuery query = browse_root_query(BROWSE_GROUP_ALBUMS);
-    query.group = section;
+    query.group = (uint8_t)section;
     query.subject = artist;
     if (!album_order_begin(&order, library, query, seed)) {
         return false;

@@ -4,28 +4,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     GPIO_DATA,
     IDENTITY,
-    KEY_PLAY,
+    LIBRARY_EJECT_ROWS_UP,
     main,
     pin_high_index,
 )
-from echo_emulator.bluetooth import Headphones
-from echo_emulator.emmc import SdCard, SparseDisk
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import ALBUM_COUNT, Rig
-from echo_emulator.real_volume import real_volume
-from echo_emulator.usb_storage_host import ScsiHost, StorageHost, command_block
+from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
+from player_emulator.bluetooth import Headphones
+from player_emulator.emmc import SdCard, SparseDisk
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
+from player_emulator.usb_storage_host import ScsiHost, StorageHost, command_block
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_MSP, UC_ARM_REG_PC, UC_ARM_REG_R0
 from usb_audio_host import UsbAudioHost
 
-BUDS_ADDRESS = bytes([0x5C, 0x17, 0xCF, 1, 2, 3])
-BUDS = "Buds"
-DEVICE_BYTES = 6 + 32
-DEVICE_COUNT = 6
-STORE_BYTES = 4096
 USB_ANSWER_DAC = 3
 CARD_LUN = 1
 SECTOR = 512
@@ -39,14 +34,7 @@ FSINFO_FREE_OFFSET = 488
 FSINFO_DROP_CLUSTERS = 256
 
 
-def bluetooth_store(on_bluetooth):
-    device = BUDS_ADDRESS + BUDS.encode("ascii").ljust(32, b"\0")
-    record = b"BT\x01\x01\x01" + device + bytes(DEVICE_BYTES * (DEVICE_COUNT - 1))
-    record += b"\x01" if on_bluetooth else b"\x00"
-    return record.ljust(STORE_BYTES, b"\0")
-
-
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def sleep_screen(self, session):
         machine = session.machine
         now = machine.milliseconds()
@@ -93,7 +81,7 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", LIBRARY_EJECT_ROWS_UP)
         rig.press("play")
         self.assertTrue(waiting[0])
         self.assertIn(("Eject card", "Safe to remove card"), notices)
@@ -168,12 +156,13 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.faults, [])
 
     def test_usb_dac_unroutes_active_bluetooth_before_streaming(self):
-        volume = real_volume(playable=True, album_count=ALBUM_COUNT)
+        volume = self.usb_music_volume()
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("bluetooth.bin", bluetooth_store(True), None, IDENTITY.data_directory)
 
         def prepare(machine):
             machine.balanced_plugged = False
+            machine.single_ended_plugged = False
             machine.bluetooth.headphones = Headphones(BUDS_ADDRESS, BUDS)
             machine.usb_answer = USB_ANSWER_DAC
 
@@ -185,8 +174,9 @@ class EchoImageTest(EchoImageHarness):
         rig.play_song(1)
         reason = machine.run(until=lambda: module.streaming, until_ms=machine.milliseconds() + 10000)
         self.assertEqual(reason, "condition met")
-        routed_addr = machine.symbols["routed"]
-        powered_addr = machine.symbols["powered"]
+        symbols = self.module(machine, "bluetooth")[1].symbols if self.board.has_wheel else machine.symbols
+        routed_addr = symbols["routed"]
+        powered_addr = symbols["powered"]
         self.assertEqual(machine.read_memory(routed_addr, 1)[0], 1)
         self.assertEqual(machine.read_memory(powered_addr, 1)[0], 1)
         machine.host_stays = True
@@ -261,7 +251,10 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(in_speed_down[0])
         machine.run(until_ms=machine.milliseconds() + 200)
         self.assertEqual(sd_clocks_on_exit, [])
-        self.assertGreaterEqual(len(emmc_clocks_on_exit), 1)
+        if self.board.sd_nand:
+            self.assertEqual(emmc_clocks_on_exit, [])
+        else:
+            self.assertGreaterEqual(len(emmc_clocks_on_exit), 1)
         self.assert_healthy(session)
 
     def test_usb_storage_refreshes_free_space_after_host_writes(self):
@@ -348,12 +341,7 @@ class EchoImageTest(EchoImageHarness):
         host.enumerate()
         receives = []
         machine.hook_symbol("usb_audio_receive", lambda: receives.append(machine.milliseconds()))
-        session.run_to_home_screen()
-        machine.vbus = True
-        self.assertEqual(machine.run(until=lambda: asked,
-                                     until_ms=machine.milliseconds() + 3000), "condition met")
-        for key in (100, 100, 100, KEY_PLAY):
-            self.press(machine, key)
+        self.plug_in_dac(session, asked)
         self.assertEqual(machine.run(until=lambda: audio.running,
                                      until_ms=machine.milliseconds() + 3000), "condition met")
         before = len(receives)
@@ -365,4 +353,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

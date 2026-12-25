@@ -216,9 +216,84 @@ static void playback_limits_keep_a_fifth_of_the_requested_core_clock_in_reserve(
     CHECK(!ape_track_realtime(&extra, 200));
 }
 
+static uint8_t prefixed[2048];
+static uint32_t prefixed_size;
+
+static bool read_prefixed(void *context, uint32_t offset, void *out, uint32_t length)
+{
+    (void)context;
+    if (offset > prefixed_size || length > prefixed_size - offset) {
+        return false;
+    }
+    memcpy(out, prefixed + offset, length);
+    return true;
+}
+
+static FlacInput with_prefix(const uint8_t *prefix, uint32_t prefix_len, bool absolute_seeks)
+{
+    FlacInput base = fixture();
+    if (absolute_seeks) {
+        put(76, 132 + prefix_len);
+        put(80, 401 + prefix_len);
+        put(84, 700 + prefix_len);
+    }
+    memcpy(prefixed, prefix, prefix_len);
+    memcpy(prefixed + prefix_len, bytes, base.size);
+    prefixed_size = prefix_len + base.size;
+    return (FlacInput){read_prefixed, NULL, prefixed_size};
+}
+
+static void probes_prefixed_ape_with_id3v2_footer_and_leading_apev2(void)
+{
+    uint8_t id3[23] = {'I', 'D', '3', 3, 0, 0, 0, 0, 0, 13};
+    for (uint32_t absolute = 0; absolute < 2; absolute++) {
+        ApeTrack track;
+        ApeFrame frame;
+        FlacInput input = with_prefix(id3, sizeof id3, absolute != 0);
+        CHECK(ape_track_probe(input, &track));
+        CHECK_EQUAL(132u + sizeof id3, track.audio_start);
+        CHECK_EQUAL(944u + sizeof id3, track.audio_end);
+        CHECK(ape_track_frame(input, &track, 1, &frame));
+        CHECK_EQUAL(400u + sizeof id3, frame.offset);
+        CHECK_EQUAL(1u, frame.skip);
+        CHECK_EQUAL(304u, frame.bytes);
+    }
+
+    uint8_t stacked[43] = {'I',        'D', '3', 4, 0, 0x10, 0, 0, 0, 5,
+                           [15] = '3', 'D', 'I', 4, 0, 0x10, 0, 0, 0, 5,
+                           [25] = 'I', 'D', '3', 4, 0, 0,    0, 0, 0, 8};
+    ApeTrack track;
+    FlacInput stacked_in = with_prefix(stacked, sizeof stacked, false);
+    CHECK(ape_track_probe(stacked_in, &track));
+    CHECK_EQUAL(132u + sizeof stacked, track.audio_start);
+
+    uint8_t ape_head[48] = {'A', 'P', 'E', 'T', 'A', 'G', 'E', 'X', 0xD0, 0x07, 0, 0,
+                            16,  0,   0,   0,   0,   0,   0,   0,   0,    0,    0, 0x20};
+    FlacInput ape_in = with_prefix(ape_head, sizeof ape_head, false);
+    CHECK(ape_track_probe(ape_in, &track));
+    CHECK_EQUAL(132u + sizeof ape_head, track.audio_start);
+
+    FlacInput bad = with_prefix(id3, sizeof id3, false);
+    prefixed[sizeof id3 + 76] += 2;
+    CHECK(!ape_track_probe(bad, &track));
+
+    FlacInput legacy_base = legacy_fixture(4 | 8 | 16, 2);
+    memcpy(prefixed, id3, sizeof id3);
+    memcpy(prefixed + sizeof id3, bytes, legacy_base.size);
+    prefixed_size = sizeof id3 + legacy_base.size;
+    FlacInput legacy_in = {read_prefixed, NULL, prefixed_size};
+    CHECK(ape_track_probe(legacy_in, &track));
+    CHECK_EQUAL(3970u, track.version);
+    CHECK_EQUAL(sizeof id3, track.seek_base);
+    ApeFrame legacy_frame;
+    CHECK(ape_track_frame(legacy_in, &track, 0, &legacy_frame));
+    CHECK_EQUAL(track.audio_start, legacy_frame.offset);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(probes_prefixed_ape_with_id3v2_footer_and_leading_apev2),
         TEST_CASE(playback_limits_keep_a_fifth_of_the_requested_core_clock_in_reserve),
         TEST_CASE(probes_modern_headers_and_uses_word_aligned_seek_entries),
         TEST_CASE(probes_legacy_headers_with_optional_fields_and_depths),

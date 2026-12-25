@@ -15,8 +15,7 @@
 
 enum {
     OPEN_FILE_CAPACITY = 9,
-    FILE_EPOCH_STEP = 16,
-    OPEN_DIR_CAPACITY = HAL_OPEN_DIRS
+    FILE_EPOCH_STEP = 16
 };
 
 _Static_assert((int)HAL_NAME_CAPACITY == (int)FAT_NAME_CAPACITY, "listed names fit the HAL entry");
@@ -29,11 +28,7 @@ static FatFile files[OPEN_FILE_CAPACITY];
 static FatExtents extents[OPEN_FILE_CAPACITY];
 static FatVolume *file_volumes[OPEN_FILE_CAPACITY];
 static uint32_t file_epoch;
-static FatDirCursor dirs[OPEN_DIR_CAPACITY];
-static FatVolume *dir_volumes[OPEN_DIR_CAPACITY];
-static bool dir_in_use[OPEN_DIR_CAPACITY];
-static FatDirEntry listed;
-static FatVolume *listed_volume;
+StorageListing storage_listing;
 
 static bool mounted(void)
 {
@@ -125,6 +120,7 @@ __attribute__((noinline)) static bool write_open_file(FatVolume *target, FatFile
                                                       uint32_t offset, const void *bytes,
                                                       uint32_t length)
 {
+    board_audio_top_up();
     board_start_record_step(HAL_START_STEP_CARD_WRITE);
     bool written = fat_write(target, file, offset, bytes, length);
     board_start_record_step_done();
@@ -182,31 +178,38 @@ static HalReserveResult reserve_result(FatReserveResult result)
     return HAL_RESERVE_FAILED;
 }
 
-CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path, uint32_t size,
-                                             bool grow)
+CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path,
+                                             const FatReserveRequest *request)
 {
     if (target == NULL) {
         return HAL_RESERVE_FAILED;
     }
+    board_audio_top_up();
     card_device = target->device;
     target->device.read = read_and_beat;
     board_start_record_step(HAL_START_STEP_CARD_WRITE);
-    FatReserveResult result = grow ? fat_grow(target, path, size) : fat_reserve(target, path, size);
+    FatReserveResult result = fat_reserve_request(target, path, request);
     board_start_record_step_done();
     target->device = card_device;
     return reserve_result(result);
 }
 
-CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+CORE_COLD HalReserveResult hal_file_publish(const char *path, uint32_t size,
+                                            const FileSource *source)
 {
     FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, size, false);
+    return reserve_in(target, path, &(FatReserveRequest){.size = size, .source = source});
 }
 
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
     FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, size, true);
+    return reserve_in(target, path, &(FatReserveRequest){.size = size, .grow = true});
+}
+
+CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+{
+    return hal_file_publish(path, size, NULL);
 }
 
 CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
@@ -230,7 +233,7 @@ CORE_COLD bool hal_internal_file_write_at(const char *path, uint32_t offset, con
 
 CORE_COLD HalReserveResult hal_internal_file_reserve(const char *path, uint32_t size)
 {
-    return reserve_in(player_volume(), path, size, false);
+    return reserve_in(player_volume(), path, &(FatReserveRequest){.size = size});
 }
 
 CORE_SEAM CORE_COLD void storage_reset(void)
@@ -242,70 +245,14 @@ CORE_SEAM CORE_COLD void storage_reset(void)
     for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
         file_volumes[slot] = NULL;
     }
-    for (int slot = 0; slot < OPEN_DIR_CAPACITY; slot++) {
-        dir_in_use[slot] = false;
+    for (int slot = 0; slot < HAL_OPEN_DIRS; slot++) {
+        storage_listing.in_use[slot] = false;
     }
-}
-
-static int free_dir_slot(void)
-{
-    for (int slot = 0; slot < OPEN_DIR_CAPACITY; slot++) {
-        if (!dir_in_use[slot]) {
-            return slot;
-        }
-    }
-    return -1;
-}
-
-static FatVolume *open_directory(int slot, const char *path)
-{
-    if (path == NULL) {
-        dirs[slot] = (FatDirCursor){.directory = listed.file};
-        return listed.file.directory ? listed_volume : NULL;
-    }
-    FatVolume *target = board_route_volume(&path);
-    return target != NULL && fat_open_directory(target, path, &dirs[slot]) ? target : NULL;
-}
-
-CORE_COLD bool hal_dir_open(HalDir *dir, const char *path)
-{
-    dir->handle = -1;
-    int slot = free_dir_slot();
-    if (slot < 0 || !mounted()) {
-        return false;
-    }
-    dir_volumes[slot] = open_directory(slot, path);
-    if (dir_volumes[slot] == NULL) {
-        return false;
-    }
-    dir_in_use[slot] = true;
-    dir->handle = slot;
-    return true;
 }
 
 void hal_storage_lend_cache(uint32_t *window, uint32_t sectors)
 {
     fat_lend_window(&volume, window, sectors);
-}
-
-FatDirEntry *storage_listing_begin(const HalDir *dir, FatVolume **mounted_volume,
-                                   FatDirCursor **cursor)
-{
-    if (dir->handle < 0 || dir->handle >= OPEN_DIR_CAPACITY || !dir_in_use[dir->handle]) {
-        return NULL;
-    }
-    listed_volume = dir_volumes[dir->handle];
-    *mounted_volume = listed_volume;
-    *cursor = &dirs[dir->handle];
-    return &listed;
-}
-
-void hal_dir_close(HalDir *dir)
-{
-    if (dir->handle >= 0 && dir->handle < OPEN_DIR_CAPACITY) {
-        dir_in_use[dir->handle] = false;
-    }
-    dir->handle = -1;
 }
 
 CORE_COLD FatVolume *board_music_volume(void)

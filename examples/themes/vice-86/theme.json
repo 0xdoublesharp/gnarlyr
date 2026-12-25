@@ -1,8 +1,8 @@
 {
   "id": "a9901179-8a1b-4b2a-8203-32be059233f1",
   "name": "Vice 86",
-  "author": "Doublesharp originals",
-  "version": "1.0.1",
+  "author": "Doublesharp",
+  "version": "1.1.0",
   "licence": "CC0-1.0",
   "homepage": "",
   "gallery": "",
@@ -39,7 +39,7 @@
     },
     {
       "slot": "now_playing",
-      "file": "now_playing-landscape.png",
+      "file": "now-playing-landscape.png",
       "orientation": "landscape"
     },
     {
@@ -54,7 +54,7 @@
     },
     {
       "slot": "now_playing",
-      "file": "now_playing-portrait.png",
+      "file": "now-playing-portrait.png",
       "orientation": "portrait"
     },
     {
@@ -73,23 +73,77 @@
       "orientation": "any"
     },
     {
-      "slot": "cassette_label",
-      "file": "cassette-label-portrait.png",
-      "orientation": "portrait"
-    },
-    {
       "slot": "icon_music",
       "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
       "orientation": "any"
     }
   ],
   "style": [
-    {"kind": "scene", "target": "horizon", "value": 59},
-    {"kind": "scene", "target": "sun_radius", "value": 27},
-    {"kind": "scene", "target": "slats", "value": 4},
-    {"kind": "scene", "target": "floor_lines", "value": 8},
-    {"kind": "scene", "target": "rays", "value": 9},
-    {"kind": "wait_frame_ms", "target": "time", "value": 120}
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 59
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 27
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 8
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 9
+    },
+    {
+      "kind": "wait_frame_ms",
+      "target": "time",
+      "value": 120
+    }
   ],
   "codec": "indexed",
   "dither": "none"

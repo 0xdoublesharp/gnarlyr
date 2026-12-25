@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -21,10 +22,17 @@ typedef enum ScreenModule {
     SCREEN_MODULE_COUNT,
     SCREEN_MODULE_TRIAL = 15,
     SCREEN_MODULE_STAGE = 16,
-    SCREEN_MODULE_FORMAT = 17
+    SCREEN_MODULE_FORMAT = 17,
+    SCREEN_MODULE_TAPE = 26,
 } ScreenModule;
 
 #define SCREEN_MODULE_MAGIC(module) (0x004D5344u | (uint32_t)(module) << 24)
+
+static inline bool screen_module_plays(uint32_t module)
+{
+    return module == SCREEN_MODULE_PLAYING || module == SCREEN_MODULE_STAGE ||
+           module == SCREEN_MODULE_TAPE;
+}
 
 typedef struct ScreenModuleEntry {
     uint32_t magic;
@@ -33,8 +41,6 @@ typedef struct ScreenModuleEntry {
     void (*art_draw)(void *context, Canvas *canvas, Rect area);
     bool (*use_language)(uint32_t module);
     void (*reload)(struct AppScreens *screens);
-    void (*battery_follow)(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
-                           bool display_on);
 } ScreenModuleEntry;
 
 void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now_ms,
@@ -42,11 +48,15 @@ void battery_follow(struct AppScreens *screens, HalBattery battery, uint32_t now
 
 #define SCREEN_MODULE_ENTRY(number, bind_fn)                                                       \
     {SCREEN_MODULE_MAGIC(number), (bind_fn), home_art_update, home_art_draw,                       \
-     language_use_module,         NULL,      battery_follow}
+     language_use_module,         NULL}
+
+#define SCREEN_MODULE_TINTING_ENTRY(number, bind_fn)                                               \
+    {SCREEN_MODULE_MAGIC(number), (bind_fn), cover_tint_art_update, home_art_draw,                 \
+     language_use_module,         NULL}
 
 #define SCREEN_MODULE_RELOADING_ENTRY(number, bind_fn, reload_fn)                                  \
-    {SCREEN_MODULE_MAGIC(number), (bind_fn),   home_art_update, home_art_draw,                     \
-     language_use_module,         (reload_fn), battery_follow}
+    {SCREEN_MODULE_MAGIC(number), (bind_fn),  home_art_update, home_art_draw,                      \
+     language_use_module,         (reload_fn)}
 
 void screen_modules_prepare_home(struct AppScreens *screens);
 void screen_modules_cancel_previews(struct AppScreens *screens);

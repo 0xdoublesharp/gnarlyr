@@ -1,20 +1,22 @@
-# Gnarlyr development
+# Gnarlyr
 
-- The firmware source is under firmware/ with its GPL license and credits; read firmware/CLAUDE.md before changing that tree. Use tools/firmware.py for builds and tests; it routes output to Scratch. Python 3.14 reproduces the firmware Unicode tables.
-- Never write to the player, start a maskrom session or read it raw without the owner's approval for that action; an earlier approval does not carry over. The one exception is a standing approval the owner has granted in writing: its scope and every install made under it are recorded in notes/approvals.md. If that file is absent or does not cover the action, ask. Before any install, have a concrete, reviewable image and a recovery route for this exact model. Never use Echo Mini loaders or flash offsets.
-- Install order is slot 2 first, every write read back and compared, then slot 1. Writes go only to the two firmware slots and the user volume. Never overwrite the verified stock image or the private backup of the owner's unit under .local/device-backups.
-- Simulator, emulator and packaging results establish software behaviour only. Describe a feature as working after it has been seen on the player. A release needs, on the player: power cycles, playback on both outputs, state kept across restarts, charging and normal file transfers.
-- Generated firmware images, derived ELF files, Ghidra databases, logs and pseudocode belong under /Volumes/Scratch/SnowskyEcho, never in Git.
-- Commit reference documentation only. Plans, status logs, investigation narratives and session handoffs go in notes/, which Git ignores.
-- Stock firmware analysis: validate container CRC, bounds, selected memory overlaps and exported byte identity before analysis. Module execution addresses can overlap because code is overlaid at runtime. A derived ELF is an analysis representation, never a flashable image. Recovered names and decompiled types are hypotheses unless independently established. Use Python's standard library for the root tools, and run PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests after changing the parser or exporter.
+Thin instruction router. Mechanically enforced rules (layers, modular code hygiene, ceilings, and size floors) live in `tests/test_repo_policies.py`, `firmware/tools/check_*.py`, `firmware/tools/size_report.py`, and CI (`.github/workflows/ci.yml`).
 
-## Website deployment
+## Firmware
+- Read [firmware/CLAUDE.md](firmware/CLAUDE.md) before editing `firmware/`.
+- Run all firmware builds/tests via `python3 tools/firmware.py` (routes output to `/Volumes/Scratch/SnowskyEcho`; never commit binaries/ELFs/logs).
+- Python 3.14 reproduces generated Unicode tables (`python3 tools/firmware.py regen --check`).
 
-Gnarlyr.com is hosted on DoublePaaS. Use the `deploy-doublepaas` skill and read
-[the deployment contract](docs/deployment.md) before changing hosting or publishing
-the static site. Firmware builds and device installation remain separate from
-website publication.
+## Hardware & Player Safety (Non-Negotiable)
+- Never access, install to, or enter MaskROM on a physical player without explicit per-session owner approval (or written standing scope in ignored `notes/approvals.md`).
+- Install order: **slot 2 first**, read back & compare, then slot 1. Writes stay inside the two firmware slots and user volume; never overwrite `.local/device-backups` or verified stock images.
+- Never apply ECHO MINI loaders/offsets to a full-size ECHO or vice versa; verify the exact model route in [firmware/docs/device-recovery.md](firmware/docs/device-recovery.md) before any flash.
+- Emulator/simulator passes establish software behavior only; claim hardware support only after physical checks ([docs/hardware-playbooks.md](docs/hardware-playbooks.md)).
+- Stock firmware RE notes and silicon findings: [docs/stock-hardware-notes.md](docs/stock-hardware-notes.md). Derived ELFs are analysis-only, never flashable.
 
-## Translation checks
-
-- When language-pack translation checks fail, local Ollama with `translategemma:27b` can suggest revised text. Preserve placeholders and pack validation, and review translations and display fit before release. Keep generated drafts on Scratch.
+## Website, Copy & Releases
+- [Brand voice](docs/brand-voice.md) and [release checks](docs/downloads.md). Website source, player specs, browser language catalog and publishing live in [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website). Follow its [deployment guide](https://github.com/0xdoublesharp/gnarlyr-website/blob/main/docs/deployment.md) after public firmware or Companion releases.
+- Release scope lives in the [firmware milestones](https://github.com/0xdoublesharp/gnarlyr/milestones), with one checklist issue per version. When a change affects scope, blockers or validation, update its issue, milestone and checklist before handoff. Close them only once the release and its website updates are live and verified.
+- Developer workflow & fuzz/formal commands: [docs/development.md](docs/development.md).
+- Language pack fixes: local Ollama `translategemma:27b` may draft revisions (keep drafts on Scratch; verify placeholders and display fit).
+- Keep ephemeral plans/handoffs in Git-ignored `notes/`; never commit living plan files or per-PR feature narratives to docs.

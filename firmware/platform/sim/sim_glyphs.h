@@ -8,3 +8,4 @@ enum {
 
 uint32_t sim_glyphs_attach(void);
 uint32_t sim_glyphs_face_count(void);
+uint32_t sim_glyphs_read_count(void);

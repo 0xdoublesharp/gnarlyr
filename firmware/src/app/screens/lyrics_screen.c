@@ -1,5 +1,5 @@
 #include "lyrics_screen.h"
-#include "listening_work.h"
+#include "screens/format_work.h"
 
 #include <stddef.h>
 
@@ -8,8 +8,10 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 #include "library/lyrics.h"
+#include "library/lyrics_embed.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/list_view.h"
 #include "ui/marquee.h"
 #include "ui/message_screen.h"
 #include "ui/navigation.h"
@@ -19,9 +21,12 @@ enum {
     LINE_GAP = 6
 };
 
-static LyricsWork lyrics_work;
-static const void *lyrics_owner;
-static LyricsWork *const work = &lyrics_work;
+static LyricsWork *const work = &format_work.lyrics;
+
+static bool has_lines(const LyricsScreen *screen)
+{
+    return format_work_owner == screen && work->ready && work->index.count > 0;
+}
 
 static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
@@ -32,65 +37,116 @@ static bool read_lyrics(void *context, uint32_t offset, void *bytes, uint32_t le
     return read;
 }
 
-static bool sidecar_path(LyricsScreen *screen, uint16_t track)
+static bool read_track_path(LyricsScreen *screen, uint16_t track)
 {
     LibraryTrack record;
-    screen->path[0] = '/';
+    work->path[0] = '/';
     if (!library_read_track(screen->config.library, track, &record) ||
-        !library_read_string(screen->config.library, record.path, screen->path + 1,
-                             sizeof screen->path - 1)) {
+        !library_read_string(screen->config.library, record.path, work->path + 1,
+                             sizeof work->path - 1)) {
         return false;
-    }
-    size_t end = 0;
-    size_t dot = 0;
-    while (screen->path[end] != '\0') {
-        dot = screen->path[end] == '/' ? 0 : screen->path[end] == '.' ? end : dot;
-        end++;
-    }
-    end = dot != 0 ? dot : end;
-    if (end + 5 > sizeof screen->path) {
-        return false;
-    }
-    static const char EXTENSION[] = ".lrc";
-    for (size_t index = 0; index < sizeof EXTENSION; index++) {
-        screen->path[end + index] = EXTENSION[index];
     }
     screen->cue_start_ms = record.start_ms;
     return true;
 }
 
-static bool open_sidecar(LyricsScreen *screen, HalFile *file)
+/* Turns the path of the track into the one of the lyrics file beside it. */
+static bool name_sidecar(char *path, size_t capacity)
 {
-    if (hal_file_open(file, screen->path)) {
-        return true;
+    static const char EXTENSION[] = ".lrc";
+    size_t end = 0;
+    size_t dot = 0;
+    for (; path[end] != '\0'; end++) {
+        dot = path[end] == '/' ? 0 : path[end] == '.' ? end : dot;
     }
-    size_t length = 0;
-    while (screen->path[length] != '\0') {
-        length++;
-    }
-    if (length < 4) {
+    end = dot != 0 ? dot : end;
+    if (end + sizeof EXTENSION > capacity) {
         return false;
     }
-    screen->path[length - 3] = 'L';
-    screen->path[length - 2] = 'R';
-    screen->path[length - 1] = 'C';
-    return hal_file_open(file, screen->path);
+    for (size_t index = 0; index < sizeof EXTENSION; index++) {
+        path[end + index] = EXTENSION[index];
+    }
+    return true;
+}
+
+static bool open_sidecar(HalFile *file)
+{
+    if (hal_file_open(file, work->path)) {
+        return true;
+    }
+#if defined(ECHO_DEVICE_OVERLAYS)
+    return false;
+#else
+    size_t length = 0;
+    while (work->path[length] != '\0') {
+        length++;
+    }
+    work->path[length - 3] = 'L';
+    work->path[length - 2] = 'R';
+    work->path[length - 1] = 'C';
+    return hal_file_open(file, work->path);
+#endif
+}
+
+static bool try_sidecar(void)
+{
+    HalFile file;
+    if (!name_sidecar(work->path, sizeof work->path) || !open_sidecar(&file)) {
+        return false;
+    }
+    bool parsed = lyrics_parse(&work->index, (ByteSource){read_lyrics, &file}, file.size);
+    hal_file_close(&file);
+    if (!parsed || work->index.count == 0) {
+        work->index = (LyricsIndex){0};
+        return false;
+    }
+    work->embed = (LyricsEmbedSource){.kind = LYRICS_SOURCE_SIDECAR};
+    return true;
+}
+
+static bool try_embedded(void)
+{
+    HalFile file;
+    if (!hal_file_open(&file, work->path)) {
+        return false;
+    }
+    bool parsed =
+        lyrics_embed_parse(&work->index, &work->embed, (ByteSource){read_lyrics, &file}, file.size);
+    hal_file_close(&file);
+    if (!parsed || work->index.count == 0) {
+        work->index = (LyricsIndex){0};
+        return false;
+    }
+    return true;
 }
 
 static void load(LyricsScreen *screen, PlayerStatus status)
 {
     *work = (LyricsWork){.center = -2};
-    lyrics_owner = screen;
+    format_work_owner = screen;
     screen->known = true;
     screen->track = status.track;
     screen->token = screen->config.player->current_token;
     screen->scroll = 0;
-    HalFile file;
-    if (!status.has_track || !sidecar_path(screen, status.track) || !open_sidecar(screen, &file)) {
+    screen->screen.redraw = true;
+    if (!status.has_track || !read_track_path(screen, status.track)) {
         return;
     }
-    work->ready = lyrics_parse(&work->index, (ByteSource){read_lyrics, &file}, file.size);
-    hal_file_close(&file);
+    work->ready = try_sidecar() || (read_track_path(screen, status.track) && try_embedded());
+}
+
+static void fill_visible_lines(ByteSource source, int center)
+{
+    for (int index = 0; index < LYRICS_VISIBLE_LINES; index++) {
+        int line = center + index - 1;
+        if (line >= 0 && line < work->index.count) {
+            if (!lyrics_text(source, &work->index.lines[line], work->lines[index],
+                             LYRICS_LINE_BYTES)) {
+                work->ready = false;
+                break;
+            }
+        }
+    }
 }
 
 static void cache_lines(LyricsScreen *screen, int center, bool timed)
@@ -100,42 +156,42 @@ static void cache_lines(LyricsScreen *screen, int center, bool timed)
     }
     work->center = center;
     work->timed = timed;
+    screen->screen.redraw = true;
     HalFile file;
-    if (!open_sidecar(screen, &file)) {
+    if (!hal_file_open(&file, work->path)) {
         work->ready = false;
         return;
     }
-    for (int index = 0; index < LYRICS_VISIBLE_LINES; index++) {
-        int line = center + index - 1;
-        if (line >= 0 && line < work->index.count) {
-            if (!lyrics_text((ByteSource){read_lyrics, &file}, &work->index.lines[line],
-                             work->lines[index], LYRICS_LINE_BYTES)) {
-                work->ready = false;
-                break;
-            }
-        }
-    }
+    LyricsEmbedReader reader;
+    ByteSource source =
+        lyrics_embed_open(&reader, &work->embed, (ByteSource){read_lyrics, &file}, file.size);
+    fill_visible_lines(source, center);
     hal_file_close(&file);
 }
 
 static void update(void *context, uint32_t now_ms)
 {
     LyricsScreen *screen = context;
-    PlayerStatus status = player_status(screen->config.player);
     (void)now_ms;
-    if (lyrics_owner != screen || !screen->known || screen->track != status.track ||
+    if (screen->config.dark != NULL && *screen->config.dark) {
+        return;
+    }
+    PlayerStatus status = player_status(screen->config.player);
+    if (format_work_owner != screen || !screen->known || screen->track != status.track ||
         screen->token != screen->config.player->current_token) {
         load(screen, status);
     }
-    if (!work->ready || work->index.count == 0) {
+    if (!has_lines(screen)) {
         return;
     }
     uint32_t position = status.position_ms;
     position =
         UINT32_MAX - position < screen->cue_start_ms ? UINT32_MAX : position + screen->cue_start_ms;
     int current = lyrics_current(&work->index, position);
-    int center = (current < 0 ? 0 : current) + screen->scroll;
+    int base = current < 0 ? 0 : current;
+    int center = base + screen->scroll;
     center = center < 0 ? 0 : center >= work->index.count ? work->index.count - 1 : center;
+    screen->scroll = (int16_t)(center - base);
     if (center != work->center || work->timed != (current == center)) {
         cache_lines(screen, center, current == center);
     }
@@ -145,6 +201,9 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     LyricsScreen *screen = context;
     Navigation navigation = navigation_from_key(event);
+#if BOARD_INPUT_HAS_WHEEL
+    int before = screen->scroll;
+#endif
     if (navigation.intent == NAVIGATION_HOME) {
         return screen_action_pop_to_root();
     }
@@ -152,9 +211,11 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen_action_pop();
     }
     if (navigation.intent == NAVIGATION_PREVIOUS || navigation.intent == NAVIGATION_NEXT) {
-        int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
-        if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
-            screen->scroll = (int16_t)scroll;
+        if (has_lines(screen)) {
+            int scroll = screen->scroll + (navigation.intent == NAVIGATION_NEXT ? 1 : -1);
+            if (scroll > -LYRICS_LINE_CAPACITY && scroll < LYRICS_LINE_CAPACITY) {
+                screen->scroll = (int16_t)scroll;
+            }
         }
     } else if (navigation.intent == NAVIGATION_OPTIONS) {
         screen->scroll = 0;
@@ -162,6 +223,9 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         player_toggle_pause(screen->config.player);
     }
     update(screen, now_ms);
+#if BOARD_INPUT_HAS_WHEEL
+    list_view_at_edge = screen->scroll == before;
+#endif
     return screen_action_none();
 }
 
@@ -172,6 +236,7 @@ static void draw_footer(LyricsScreen *screen, Canvas *canvas, Rect content)
     int padding = theme->metrics.padding;
     int top = content.y + content.height - FOOTER_HEIGHT;
     int width = content.width - 2 * padding;
+    marquee_watch_area(MARQUEE_BAND_TIME, (Rect){content.x + padding, top, width, FOOTER_HEIGHT});
     canvas_fill_rect(canvas, (Rect){content.x + padding, top, width, 3}, theme->colors.divider);
     uint32_t fill =
         status.duration_ms == 0
@@ -193,7 +258,7 @@ static void draw(void *context, Canvas *canvas)
     Rect content = theme_content_area(theme);
     canvas_fill_rect(canvas, content, theme->colors.background);
     header_draw(canvas, theme, screen->screen.title);
-    if (!work->ready || work->index.count == 0) {
+    if (!has_lines(screen)) {
         Rect message = content;
         message.height = content.height * 2 / 3;
         message_draw(canvas, theme, message, i18n_text(STR_NO_LYRICS));
@@ -203,7 +268,6 @@ static void draw(void *context, Canvas *canvas)
         label_draw_wrapped(canvas, style, (Label){hint, i18n_text(STR_LYRICS_HINT)});
         return;
     }
-    marquee_watch_area(MARQUEE_BAND_TIME, content);
     Rect area = content;
     area.x += theme->metrics.padding;
     area.width -= 2 * theme->metrics.padding;
@@ -236,6 +300,7 @@ Screen *lyrics_screen_init(LyricsScreen *screen, LyricsScreenConfig config)
     *screen = (LyricsScreen){.config = config};
     screen->screen = (Screen){.title = i18n_text(STR_LYRICS),
                               .context = screen,
+                              .rests = true,
                               .enter = enter,
                               .handle_key = handle_key,
                               .update = update,

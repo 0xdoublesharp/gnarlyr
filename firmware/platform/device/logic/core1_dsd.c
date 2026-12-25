@@ -22,7 +22,7 @@ static void start(void *context, FlacInput input, FlacInfo info, uint32_t first,
                       .work = (DsdWorkspace *)(uintptr_t)(region.ring + DSD_RING_BYTES),
                       .input = input,
                       .generation = region.control->generation,
-                      .warmup = 16};
+                      .warmup = DSD_JOIN_FRAMES};
 }
 
 static int32_t coefficient(const Core1Dsd *dsd, uint32_t index)
@@ -58,9 +58,73 @@ static int32_t weighted(const Core1Dsd *dsd, uint32_t group, uint8_t bits, uint3
     return sum;
 }
 
+static void copy_tail(DsdWorkspace *work, bool keep)
+{
+    int32_t *history = &work->history[0][0];
+    int32_t *kept = &work->tail.history[0][0];
+    for (uint32_t index = 0; index < sizeof work->history / sizeof *history; index++) {
+        if (keep) {
+            kept[index] = history[index];
+        } else {
+            history[index] = kept[index];
+        }
+    }
+}
+
+static void keep_tail(Core1Dsd *dsd)
+{
+    DsdTail *tail = &dsd->work->tail;
+    copy_tail(dsd->work, true);
+    for (uint32_t channel = 0; channel < dsd->channels; channel++) {
+        const uint8_t *newest =
+            dsd->work->lanes[dsd->lane][channel] + (dsd->byte_count - dsd->lane_start);
+        for (uint32_t at = 0; at < DSD_LANE_HISTORY; at++) {
+            tail->lanes[channel][at] = newest[(int32_t)at - DSD_LANE_HISTORY];
+        }
+    }
+    tail->stage_position = dsd->stage_position;
+    tail->ratio = dsd->ratio;
+    tail->channels = dsd->channels;
+    tail->layout = dsd->layout;
+    tail->ready = dsd->stage_count % 2 == 0;
+}
+
+static void take_tail(Core1Dsd *dsd)
+{
+    DsdTail *tail = &dsd->work->tail;
+    dsd->warmup = 0;
+    dsd->remaining += DSD_JOIN_FRAMES;
+    bool matches = tail->ready && tail->ratio == dsd->ratio && tail->channels == dsd->channels &&
+                   tail->layout == dsd->layout;
+    tail->ready = false;
+    if (!matches) {
+        return;
+    }
+    copy_tail(dsd->work, false);
+    for (uint32_t channel = 0; channel < dsd->channels; channel++) {
+        for (uint32_t at = 0; at < DSD_LANE_HISTORY; at++) {
+            dsd->work->lanes[0][channel][at] = tail->lanes[channel][at];
+        }
+    }
+    dsd->stage_position = tail->stage_position;
+    dsd->known = dsd->rows;
+}
+
+static void clear_workspace(DsdWorkspace *work)
+{
+    int32_t *history = &work->history[0][0];
+    for (uint32_t index = 0; index < sizeof work->history / sizeof *history; index++) {
+        history[index] = 0;
+    }
+    uint8_t *lanes = &work->lanes[0][0][0];
+    for (uint32_t index = 0; index < sizeof work->lanes; index++) {
+        lanes[index] = 0;
+    }
+}
+
 static void tables(Core1Dsd *dsd)
 {
-    *dsd->work = (DsdWorkspace){0};
+    clear_workspace(dsd->work);
     for (uint32_t group = 0; group < dsd->rows; group++) {
         for (uint32_t byte = 0; byte < 256; byte++) {
             dsd->work->table[group][byte] = weighted(dsd, group, ordered(dsd, (uint8_t)byte), 8);
@@ -81,11 +145,12 @@ static Core1DecodeResult configure(Core1Dsd *dsd)
     dsd->first = bytes_le32(header + 24);
     uint32_t size_flags = bytes_le32(header + 28);
     dsd->dop = (size_flags & DSD_HEADER_DOP) != 0;
+    dsd->join = (size_flags & DSD_HEADER_JOIN) != 0;
+    size_flags &= ~(DSD_HEADER_DOP | DSD_HEADER_JOIN);
     if (bytes_le32(header) != 0x50445344u ||
         (rate != DSD64_RATE && rate != 5644800 && rate != 11289600) ||
         (dsd->dop && rate != DSD64_RATE) || dsd->channels < 1 || dsd->channels > 2 ||
-        dsd->layout > 2 ||
-        (size_flags & ~DSD_HEADER_DOP) != (dsd->layout == 0 ? 0u : DSD_BLOCK_BYTES)) {
+        dsd->layout > 2 || size_flags != (dsd->layout == 0 ? 0u : DSD_BLOCK_BYTES)) {
         return CORE1_FAILED;
     }
     dsd->ratio = rate / DSD64_RATE;
@@ -123,6 +188,10 @@ static Core1DecodeResult configure(Core1Dsd *dsd)
     dsd->rows = 10 * dsd->ratio;
     core1_stream_clock(dsd->region, dsd->ratio == 1 && dsd->channels == 1 ? 100 : 200);
     tables(dsd);
+    if (dsd->join) {
+        take_tail(dsd);
+    }
+    dsd->work->tail.ready = false;
     return CORE1_DECODED;
 }
 
@@ -201,7 +270,7 @@ static Core1DecodeResult packet(Core1Dsd *dsd)
 static int32_t first_stage(const Core1Dsd *dsd, uint32_t channel)
 {
     int32_t sum = 0;
-    uint32_t count = core1_smaller(dsd->byte_position, dsd->rows);
+    uint32_t count = core1_smaller(dsd->byte_position + dsd->known, dsd->rows);
     uint32_t skip = dsd->byte_position > dsd->byte_count ? dsd->byte_position - dsd->byte_count : 0;
     const uint8_t *bytes = lane(dsd, channel);
     uint32_t at = dsd->byte_position - 1 - skip - dsd->lane_start;
@@ -221,7 +290,7 @@ static int32_t first_stage(const Core1Dsd *dsd, uint32_t channel)
 
 static bool steady(const Core1Dsd *dsd)
 {
-    return dsd->byte_position >= dsd->rows && dsd->byte_position <= dsd->steady_end;
+    return dsd->byte_position + dsd->known >= dsd->rows && dsd->byte_position <= dsd->steady_end;
 }
 
 static void first_pair(const Core1Dsd *dsd, int32_t *values)
@@ -376,7 +445,11 @@ static Core1DecodeResult advance(Core1Dsd *dsd)
     if (dsd->stage_position == DSD_SECOND_TAPS) {
         dsd->stage_position = 0;
     }
-    if (++dsd->stage_count % 2 != 0) {
+    dsd->stage_count++;
+    if (dsd->byte_position == dsd->byte_count && dsd->partial_bits == 0) {
+        keep_tail(dsd);
+    }
+    if (dsd->stage_count % 2 != 0) {
         return CORE1_DECODED;
     }
     if (dsd->warmup != 0) {
@@ -506,5 +579,6 @@ static Core1DecodeResult decode(void *context, Core1Block *block)
 Core1Decoder core1_dsd_decoder(Core1Dsd *dsd, StreamRegion region)
 {
     *dsd = (Core1Dsd){.region = region};
+    ((DsdWorkspace *)(uintptr_t)(region.ring + DSD_RING_BYTES))->tail.ready = false;
     return (Core1Decoder){start, decode, dsd, false};
 }

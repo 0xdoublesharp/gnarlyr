@@ -16,6 +16,8 @@ typedef struct LyricsParse {
     uint32_t bytes;
     uint16_t kept;
     int32_t offset_ms;
+    uint8_t encoding;
+    uint8_t width;
 } LyricsParse;
 
 static bool digit(char value)
@@ -95,7 +97,7 @@ static bool offset_tag(LyricsParse *parse)
     return true;
 }
 
-static void add_line(LyricsIndex *index, LyricsLine line)
+void lyrics_add_line(LyricsIndex *index, LyricsLine line)
 {
     if (index->count == LYRICS_LINE_CAPACITY) {
         index->truncated = true;
@@ -111,8 +113,9 @@ static void add_line(LyricsIndex *index, LyricsLine line)
 
 static void parse_line(LyricsParse *parse)
 {
-    bool bom = parse->start == 0 && parse->kept >= 3 && (uint8_t)parse->prefix[0] == 0xef &&
-               (uint8_t)parse->prefix[1] == 0xbb && (uint8_t)parse->prefix[2] == 0xbf;
+    bool bom = parse->encoding == LYRICS_UTF8 && parse->start == 0 && parse->kept >= 3 &&
+               (uint8_t)parse->prefix[0] == 0xef && (uint8_t)parse->prefix[1] == 0xbb &&
+               (uint8_t)parse->prefix[2] == 0xbf;
     if (bom) {
         for (uint16_t at = 0; at + 3 < parse->kept; at++) {
             parse->prefix[at] = parse->prefix[at + 3];
@@ -130,10 +133,13 @@ static void parse_line(LyricsParse *parse)
     while (count < TAGS_PER_LINE && timestamp(parse->prefix, parse->kept, &at, &times[count])) {
         count++;
     }
-    uint32_t bytes = parse->bytes - at;
+    uint32_t skipped = (uint32_t)at * parse->width;
+    uint32_t bytes = parse->bytes - skipped;
     for (uint16_t index = 0; index < count; index++) {
-        add_line(parse->index, (LyricsLine){times[index], parse->start + at,
-                                            (uint16_t)(bytes > UINT16_MAX ? UINT16_MAX : bytes)});
+        lyrics_add_line(parse->index,
+                        (LyricsLine){times[index], parse->start + skipped,
+                                     (uint16_t)(bytes > UINT16_MAX ? UINT16_MAX : bytes),
+                                     parse->encoding});
     }
 }
 
@@ -141,7 +147,7 @@ static void feed(LyricsParse *parse, char byte, uint32_t position)
 {
     if (byte == '\n' || byte == '\r') {
         parse_line(parse);
-        parse->start = position + 1;
+        parse->start = position + parse->width;
         parse->bytes = 0;
         parse->kept = 0;
         return;
@@ -149,44 +155,86 @@ static void feed(LyricsParse *parse, char byte, uint32_t position)
     if (parse->kept < PREFIX_BYTES) {
         parse->prefix[parse->kept++] = byte;
     }
-    parse->bytes++;
+    parse->bytes += parse->width;
+}
+
+static uint32_t unit_of(const uint8_t *bytes, uint8_t encoding)
+{
+    return encoding == LYRICS_UTF16BE ? (uint32_t)bytes[0] << 8 | bytes[1]
+                                      : (uint32_t)bytes[1] << 8 | bytes[0];
+}
+
+static uint8_t encoding_of(ByteSource source, uint32_t bytes)
+{
+    uint8_t mark[2];
+    if (bytes < 2 || !source.read(source.context, 0, mark, 2)) {
+        return LYRICS_UTF8;
+    }
+    uint32_t unit = unit_of(mark, LYRICS_UTF16LE);
+    return unit == 0xFEFF ? LYRICS_UTF16LE : unit == 0xFFFE ? LYRICS_UTF16BE : LYRICS_UTF8;
+}
+
+static void feed_chunk(LyricsParse *parse, const char *chunk, uint32_t count, uint32_t offset)
+{
+    for (uint32_t byte = 0; byte + parse->width <= count; byte += parse->width) {
+        uint32_t unit =
+            parse->width == 1 ? 0 : unit_of((const uint8_t *)chunk + byte, parse->encoding);
+        char value = parse->width == 1 ? chunk[byte] : unit < 0x80 ? (char)unit : (char)0x80;
+        feed(parse, value, offset + byte);
+    }
 }
 
 static void apply_offset(LyricsParse *parse)
 {
     for (uint16_t index = 0; index < parse->index->count; index++) {
         uint32_t *time = &parse->index->lines[index].time_ms;
-        if (parse->offset_ms < 0) {
-            uint32_t offset = (uint32_t)-parse->offset_ms;
+        if (parse->offset_ms > 0) {
+            uint32_t offset = (uint32_t)parse->offset_ms;
             *time = *time > offset ? *time - offset : 0;
         } else {
-            uint32_t offset = (uint32_t)parse->offset_ms;
+            uint32_t offset = (uint32_t)-parse->offset_ms;
             *time = UINT32_MAX - *time < offset ? UINT32_MAX : *time + offset;
         }
     }
 }
 
-bool lyrics_parse(LyricsIndex *index, ByteSource source, uint32_t bytes)
+static bool has_utf16_bom(ByteSource source, uint32_t bytes, uint8_t encoding)
+{
+    uint8_t mark[2];
+    return bytes >= 2 && source.read(source.context, 0, mark, 2) &&
+           unit_of(mark, encoding) == 0xFEFF;
+}
+
+bool lyrics_parse_encoded(LyricsIndex *index, ByteSource source, uint32_t bytes, uint8_t encoding)
 {
     *index = (LyricsIndex){0};
-    if (source.read == NULL || bytes > LYRICS_FILE_BYTES) {
+    if (source.read == NULL || bytes > LYRICS_FILE_BYTES || encoding > LYRICS_LATIN1) {
         return false;
     }
-    LyricsParse parse = {.index = index};
+    LyricsParse parse = {.index = index, .encoding = encoding};
+    parse.width = encoding == LYRICS_UTF8 || encoding == LYRICS_LATIN1 ? 1 : 2;
+    parse.start = parse.width == 2 && has_utf16_bom(source, bytes, encoding) ? 2 : 0;
     char chunk[READ_BYTES];
-    for (uint32_t offset = 0; offset < bytes; offset += READ_BYTES) {
+    for (uint32_t offset = parse.start; offset < bytes; offset += READ_BYTES) {
         uint32_t count = bytes - offset < READ_BYTES ? bytes - offset : READ_BYTES;
         if (!source.read(source.context, offset, chunk, count)) {
             *index = (LyricsIndex){0};
             return false;
         }
-        for (uint32_t byte = 0; byte < count; byte++) {
-            feed(&parse, chunk[byte], offset + byte);
-        }
+        feed_chunk(&parse, chunk, count, offset);
     }
     parse_line(&parse);
     apply_offset(&parse);
     return true;
+}
+
+bool lyrics_parse(LyricsIndex *index, ByteSource source, uint32_t bytes)
+{
+    if (source.read == NULL || bytes > LYRICS_FILE_BYTES) {
+        *index = (LyricsIndex){0};
+        return false;
+    }
+    return lyrics_parse_encoded(index, source, bytes, encoding_of(source, bytes));
 }
 
 int lyrics_current(const LyricsIndex *index, uint32_t position_ms)
@@ -204,12 +252,97 @@ int lyrics_current(const LyricsIndex *index, uint32_t position_ms)
     return low - 1;
 }
 
+static bool read_unit(ByteSource source, const LyricsLine *line, uint32_t at, uint32_t *unit)
+{
+    uint8_t bytes[2];
+    if (at + 1 >= line->bytes || !source.read(source.context, line->offset + at, bytes, 2)) {
+        return false;
+    }
+    *unit = unit_of(bytes, line->encoding);
+    return true;
+}
+
+static size_t put_utf8(char *text, size_t at, size_t capacity, uint32_t code_point)
+{
+    static const uint8_t LEADS[5] = {0, 0x00, 0xC0, 0xE0, 0xF0};
+    size_t size = code_point < 0x80 ? 1 : code_point < 0x800 ? 2 : code_point < 0x10000 ? 3 : 4;
+    if (at + size >= capacity) {
+        return at;
+    }
+    for (size_t index = size - 1; index > 0; index--) {
+        text[at + index] = (char)(0x80 | (code_point & 0x3F));
+        code_point >>= 6;
+    }
+    text[at] = (char)(LEADS[size] | code_point);
+    return at + size;
+}
+
+static uint32_t paired(ByteSource source, const LyricsLine *line, uint32_t *at, uint32_t unit)
+{
+    uint32_t low = 0;
+    if (unit >= 0xD800 && unit < 0xDC00 && read_unit(source, line, *at + 2, &low) &&
+        low >= 0xDC00 && low < 0xE000) {
+        *at += 2;
+        return 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
+    }
+    return unit >= 0xD800 && unit < 0xE000 ? 0xFFFD : unit;
+}
+
+static bool wide_text(ByteSource source, const LyricsLine *line, char *text, size_t capacity)
+{
+    size_t length = 0;
+    uint32_t unit = 0;
+    for (uint32_t at = 0; at + 1 < line->bytes; at += 2) {
+        if (!read_unit(source, line, at, &unit)) {
+            text[0] = '\0';
+            return false;
+        }
+        size_t next = put_utf8(text, length, capacity, paired(source, line, &at, unit));
+        if (next == length) {
+            break;
+        }
+        length = next;
+    }
+    text[length] = '\0';
+    return true;
+}
+
+static bool latin1_text(ByteSource source, const LyricsLine *line, char *text, size_t capacity)
+{
+    size_t length = 0;
+    uint8_t chunk[32];
+    for (uint32_t at = 0; at < line->bytes;) {
+        uint32_t take = line->bytes - at < sizeof chunk ? line->bytes - at : sizeof chunk;
+        if (!source.read(source.context, line->offset + at, chunk, take)) {
+            text[0] = '\0';
+            return false;
+        }
+        for (uint32_t index = 0; index < take; index++) {
+            size_t next = put_utf8(text, length, capacity, chunk[index]);
+            if (next == length) {
+                text[length] = '\0';
+                return true;
+            }
+            length = next;
+        }
+        at += take;
+    }
+    text[length] = '\0';
+    return true;
+}
+
 bool lyrics_text(ByteSource source, const LyricsLine *line, char *text, size_t capacity)
 {
     if (capacity == 0) {
         return false;
     }
     text[0] = '\0';
+    if (line->encoding == LYRICS_LATIN1) {
+        return source.read != NULL && latin1_text(source, line, text, capacity);
+    }
+    if (line->encoding != LYRICS_UTF8) {
+        return source.read != NULL && wide_text(source, line, text, capacity);
+    }
     uint32_t count = line->bytes < capacity - 1 ? line->bytes : (uint32_t)(capacity - 1);
     if (source.read == NULL || !source.read(source.context, line->offset, text, count)) {
         text[0] = '\0';

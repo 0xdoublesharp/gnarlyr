@@ -5,12 +5,12 @@
 #include "cru.h"
 #include "device/mmc_clock.h"
 #include "emmc.h"
+#include "fifo_words.h"
 #include "hal/clock.h"
 #include "mmc_registers.h"
 #include "registers.h"
 #include "sd.h"
 
-#define CRU_MMC_DIVIDERS 0x30u
 #define CRU_MMC_BUS_GATES 0x84u
 
 enum {
@@ -22,6 +22,7 @@ enum {
     COMMAND_TIMEOUT_MS = 100,
     BUSY_TIMEOUT_MS = 1000,
     DATA_TIMEOUT_MS = 500,
+    IDLE_CLOCK_MASK = 63,
     IDENTIFY_DIVIDER_REGISTER = 1,
     IDENTIFY_CLOCK_FIELD = MMC_CRYSTAL_SOURCE | MMC_CRU_DIVIDER_MASK,
     CLOCK_UPDATE_POLLS = 50000,
@@ -345,23 +346,70 @@ static bool prepare_data(const MmcHost *host)
     return true;
 }
 
+typedef struct FifoIdle {
+    uint32_t start;
+    uint8_t polls;
+    bool stalled;
+} FifoIdle;
+
+__attribute__((optimize("O2"))) static uint32_t fifo_level(const MmcHost *host)
+{
+    return (read_register(host, MMC_STATUS) >> STATUS_FIFO_COUNT_SHIFT) & STATUS_FIFO_COUNT_MASK;
+}
+
+__attribute__((optimize("O2"))) static uint32_t fifo_space(const MmcHost *host, uint32_t depth)
+{
+    uint32_t count = fifo_level(host);
+    return count < depth ? depth - count : 0;
+}
+
+__attribute__((optimize("O2"))) static uint32_t fifo_take(uint32_t available, uint32_t left)
+{
+    return available < left ? available : left;
+}
+
+__attribute__((optimize("O2"))) static bool fifo_timed_out(FifoIdle *idle)
+{
+    if (!idle->stalled) {
+        idle->stalled = true;
+        idle->start = hal_clock_milliseconds();
+        idle->polls = 0;
+        return false;
+    }
+    return (++idle->polls & IDLE_CLOCK_MASK) == 0 &&
+           hal_clock_milliseconds() - idle->start > DATA_TIMEOUT_MS;
+}
+
+__attribute__((optimize("O2"))) static void drain_chunk(uint32_t *words, uint32_t fifo,
+                                                        uint32_t count, bool aligned)
+{
+    if (aligned) {
+        fifo_words_read(words, fifo, count);
+        return;
+    }
+    for (uint32_t index = 0; index < count; index++) {
+        words[index] = register_read(fifo);
+    }
+}
+
 __attribute__((optimize("O2"))) static bool drain_fifo(const MmcHost *host, uint32_t *words,
                                                        uint32_t total)
 {
     uint32_t fifo = host->base + MMC_FIFO;
-    uint32_t received = 0;
-    uint32_t start = hal_clock_milliseconds();
-    while (received < total) {
-        if ((read_register(host, MMC_RINTSTS) & INT_DATA_ABORT) != 0 ||
-            hal_clock_milliseconds() - start > DATA_TIMEOUT_MS) {
+    bool aligned = ((uintptr_t)words & 3u) == 0;
+    FifoIdle idle = {0};
+    for (uint32_t received = 0; received < total;) {
+        if ((read_register(host, MMC_RINTSTS) & INT_DATA_ABORT) != 0) {
             return false;
         }
-        uint32_t status = read_register(host, MMC_STATUS);
-        uint32_t count = (status >> STATUS_FIFO_COUNT_SHIFT) & STATUS_FIFO_COUNT_MASK;
-        uint32_t left = total - received;
-        uint32_t end = received + (count < left ? count : left);
-        for (; received < end; received++) {
-            words[received] = register_read(fifo);
+        uint32_t chunk = fifo_take(fifo_level(host), total - received);
+        if (chunk > 0) {
+            idle.stalled = false;
+            idle.polls = 0;
+            drain_chunk(words + received, fifo, chunk, aligned);
+            received += chunk;
+        } else if (fifo_timed_out(&idle)) {
+            return false;
         }
         board_audio_stream_service();
     }
@@ -445,27 +493,37 @@ bool mmc_read_blocks(const MmcHost *host, uint32_t address, uint32_t count, uint
     return stop_transmission(host, stop_argument) && read;
 }
 
-static bool fill_fifo(const MmcHost *host, const uint32_t *words, uint32_t total)
+__attribute__((optimize("O2"))) static void fill_chunk(uint32_t fifo, const uint32_t *words,
+                                                       uint32_t count, bool aligned)
+{
+    if (aligned) {
+        fifo_words_write(fifo, words, count);
+        return;
+    }
+    for (uint32_t index = 0; index < count; index++) {
+        register_write(fifo, words[index]);
+    }
+}
+
+__attribute__((optimize("O2"))) static bool fill_fifo(const MmcHost *host, const uint32_t *words,
+                                                      uint32_t total)
 {
     uint32_t fifo = host->base + MMC_FIFO;
-    uint32_t sent = 0;
-    uint32_t start = hal_clock_milliseconds();
-    while (sent < total) {
-        if ((read_register(host, MMC_RINTSTS) & INT_DATA_ABORT) != 0 ||
-            hal_clock_milliseconds() - start > DATA_TIMEOUT_MS) {
+    uint32_t depth = *host->fifo_depth;
+    bool aligned = ((uintptr_t)words & 3u) == 0;
+    FifoIdle idle = {0};
+    for (uint32_t sent = 0; sent < total;) {
+        if ((read_register(host, MMC_RINTSTS) & INT_DATA_ABORT) != 0) {
             return false;
         }
-        uint32_t status = read_register(host, MMC_STATUS);
-        uint32_t count = (status >> STATUS_FIFO_COUNT_SHIFT) & STATUS_FIFO_COUNT_MASK;
-        uint32_t depth = *host->fifo_depth;
-        uint32_t space = count < depth ? depth - count : 0;
-        if (space > 0) {
-            start = hal_clock_milliseconds();
-        }
-        uint32_t left = total - sent;
-        uint32_t end = sent + (space < left ? space : left);
-        for (; sent < end; sent++) {
-            register_write(fifo, words[sent]);
+        uint32_t chunk = fifo_take(fifo_space(host, depth), total - sent);
+        if (chunk > 0) {
+            idle.stalled = false;
+            idle.polls = 0;
+            fill_chunk(fifo, words + sent, chunk, aligned);
+            sent += chunk;
+        } else if (fifo_timed_out(&idle)) {
+            return false;
         }
         board_audio_stream_service();
     }

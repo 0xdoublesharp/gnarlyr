@@ -1,10 +1,11 @@
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     IDENTITY,
     english,
     main,
@@ -16,33 +17,37 @@ from echo_image_harness import (
     PROMPT_NOTICED_MS,
     USB_PROMPT_MS,
     DAC_MEASURE_MS,
+    DAC_MENU_CHARGING_ROW,
     DAC_MENU_COMPUTER_ROW,
+    DAC_MENU_GAIN_ROW,
+    DAC_CHARGE_OFF,
     DAC_RATE,
-    KEY_MENU,
-    KEY_NEXT,
-    KEY_PLAY,
     LEAVE_HOLD_MS,
     SETTINGS_PATH,
+    TRIAL_RUNNING,
 )
-from echo_emulator.real_volume import real_volume
+from player_emulator.fat_volume import Fat32Volume
 
 GAIN_LOW, GAIN_HIGH, GAIN_MEDIUM = range(3)
-MEDIUM_GAIN_STEPS = 2
-HIGH_GAIN_STEPS = 3
-DAC_MENU_GAIN_ROW = 1
+GAIN_STEPS = {"echo": (2, 3), "mini-512": (0, 6), "mini-8gb": (0, 6), "fosi-neo": (3, 6)}
 SETTINGS_GAIN_FIELD = 8
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_DAC_VOLUME_FIELD = 16
 CABLE_HOLD_MS = 2000
+SETTINGS_TIMEOUT_FIELD = 7
+SHORTEST_SCREEN_TIMEOUT = 0
+SCREEN_DARK_MS = 15000
+SESSION_START_MS = 6000
+TRIAL_STARTED = bytes((0x44, 0x53, 0x55, 0x54, TRIAL_RUNNING, 0, 0x5B, 1)).ljust(512, b"\0")
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_the_core_clock_stays_undivided_while_the_usb_core_is_powered(self):
         session, machine, asked = self.asked_session()
         powered = []
         machine.hook_symbol("usb_power_up", lambda: powered.append(["up", machine.milliseconds()]))
         machine.hook_symbol("usb_power_down", lambda: powered.append(["down", machine.milliseconds()]))
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.run(until_ms=machine.milliseconds() + 2000)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
@@ -69,7 +74,7 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_cable_plugged_in_while_the_player_runs_asks_before_it_connects(self):
         session, machine, asked = self.asked_session()
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
@@ -83,18 +88,47 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.usb_connect_count, 1)
         self.choose_connect(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assertEqual(len(asked), 1)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
         self.print_usb_log("asked, then connect to computer", machine)
 
+    def test_a_cable_plugged_into_a_dark_player_on_trial_asks_and_connect_starts_the_session(self):
+        megabytes = self.board.volume_mib(self.board.system_mib)
+        volume = Fat32Volume() if megabytes is None else Fat32Volume(megabytes=megabytes)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b7=SHORTEST_SCREEN_TIMEOUT),
+                        directory=IDENTITY.data_directory)
+        volume.add_file("trial.bin", TRIAL_STARTED, directory=IDENTITY.data_directory)
+        session, machine, asked = self.asked_session(volume=volume)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertEqual(self.trial_record(session)[0], TRIAL_RUNNING)
+        self.assertEqual(machine.run(until=lambda: not self.backlight_lit(machine),
+                                     until_ms=machine.milliseconds() + SCREEN_DARK_MS),
+                         "condition met")
+        frames = len(machine.panel.groups)
+        machine.vbus = True
+        self.assertEqual(machine.run(until=lambda: asked,
+                                     until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
+                         "condition met")
+        machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertGreater(len(machine.panel.groups), frames)
+        self.assert_asked_without_enumerating(session, asked, 1)
+        self.choose_connect(machine)
+        self.assertEqual(machine.run(until=lambda: "usb_storage_session" in machine.reached,
+                                     until_ms=machine.milliseconds() + SESSION_START_MS),
+                         "condition met")
+        self.assertEqual(len(asked), 1)
+        self.assert_healthy(session)
+
     def test_scrolling_the_plug_in_chooser_keeps_the_backlight_clock_steady(self):
-        volume = real_volume()
+        volume = Fat32Volume.for_board(self.board, fsinfo=True)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b6=3), directory=IDENTITY.data_directory)
         session, machine, asked = self.asked_session(volume=volume)
-        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(machine.run(until=lambda: asked,
                                      until_ms=machine.milliseconds() + CABLE_STEADY_MS + 2000),
@@ -103,8 +137,7 @@ class EchoImageTest(EchoImageHarness):
         clock = machine.pclk_hz()
         coast = len(machine.coast_log)
         frames = len(machine.panel.groups)
-        for _ in range(3):
-            self.press(machine, KEY_NEXT)
+        self.dac_menu_step(machine, 3)
         self.assertGreater(len(machine.panel.groups), frames)
         self.assertEqual(machine.coast_log[coast:], [])
         self.assertEqual(clock, 48_000_000)
@@ -152,7 +185,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_listening_for_a_host_while_playing_keeps_the_usb_overlay_unloaded(self):
-        rig = self.playback_rig()
+        from player_emulator.playback import Rig
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=self.usb_music_volume(), module_elfs=self.module_elfs)
         machine = rig.machine
         rig.open_songs()
         rig.play_song(1)
@@ -199,11 +234,11 @@ class EchoImageTest(EchoImageHarness):
                          "condition met")
         machine.run(until_ms=machine.milliseconds() + PROMPT_NOTICED_MS)
         darkened = len(dark)
-        self.press(machine, KEY_NEXT)
+        self.dac_menu_step(machine, 1)
         machine.run(until_ms=asked[0] + USB_PROMPT_MS + PROMPT_NOTICED_MS)
         self.assertEqual(len(dark), darkened)
         self.assertEqual(machine.gpio[2].regs[GPIO_DATA] >> BACKLIGHT_PIN & 1, 1)
-        self.press(machine, KEY_PLAY)
+        self.dac_menu_choose(machine)
         self.assertEqual(machine.run(until=lambda: len(dark) > darkened,
                                      until_ms=machine.milliseconds() + CHARGER_MS),
                          "condition met")
@@ -221,7 +256,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_asked_without_enumerating(session, asked, 1)
         self.choose_connect(machine)
         self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
-        self.assertEqual(machine.usb_connect_count, 2)
+        self.assertEqual(machine.usb_connect_count, 3)
         self.assertEqual(len(asked), 1)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
@@ -240,17 +275,60 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(machine.reached.get("usb_modes"), 1)
         self.assert_healthy(session)
 
+    def choose_dac_charging(self, machine, choice):
+        steps = choice if self.board.has_usb_supply_control else (1 if choice == DAC_CHARGE_OFF else 0)
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, DAC_MENU_CHARGING_ROW)
+        self.dac_menu_choose(machine)
+        self.dac_menu_step(machine, steps)
+        self.dac_menu_choose(machine)
+
+    def test_dac_charging_off_keeps_streaming_and_low_battery_restores_charging(self):
+        session, machine, path = self.dac_session()
+        millivolts = self.dac_gauge(machine, 3999)
+        stream = self.stream_into_dac(machine)
+        machine.run(until_ms=machine.milliseconds() + 500)
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        stream["late_us"] = 0
+        self.choose_dac_charging(machine, DAC_CHARGE_OFF)
+        self.assertEqual(self.run_until_supply(machine, (0, 0), 1500), "condition met")
+        self.assertLess(stream["late_us"], 2000)
+        millivolts[0] = 3500
+        self.assertEqual(self.run_until_supply(machine, (1, 1), 2000), "condition met")
+        millivolts[0] = 3999
+        self.assertEqual(self.run_until_supply(machine, (0, 0), 2000), "condition met")
+        self.assertTrue(path.running)
+        self.assertEqual(machine.reached["board_audio_stream_open"], 1)
+        self.assert_healthy(session)
+
+    def test_dac_charging_off_ends_when_switching_to_storage(self):
+        session, machine, _ = self.dac_session()
+        millivolts = self.dac_gauge(machine, 0)
+        self.choose_dac_charging(machine, DAC_CHARGE_OFF)
+        self.assertEqual(self.run_until_supply(machine, (1, 1), 1500), "condition met")
+        millivolts[0] = 3999
+        self.assertEqual(self.run_until_supply(machine, (0, 0), 1500), "condition met")
+        self.dac_menu_step(machine, self.dac_row(DAC_MENU_COMPUTER_ROW) - DAC_MENU_CHARGING_ROW)
+        self.dac_menu_choose(machine)
+        machine.answer_waits_for_key(4)
+        self.assertEqual(machine.run(until=lambda: "usb_storage_session" in machine.reached,
+                                     until_ms=machine.milliseconds() + 6000), "condition met")
+        self.assertEqual(self.usb_supply_pins(machine), (1, 1))
+        self.assert_healthy(session)
+
     def test_the_dac_menu_switches_to_connect_to_computer_without_unplugging(self):
         session, machine, _ = self.dac_session()
-        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_COMPUTER_ROW + (KEY_PLAY,):
-            self.press(machine, key)
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, self.dac_row(DAC_MENU_COMPUTER_ROW))
+        self.dac_menu_choose(machine)
         machine.answer_waits_for_key(4)
         self.assertEqual(machine.run(until=lambda: "usb_storage_session" in machine.reached,
                                      until_ms=machine.milliseconds() + 6000), "condition met")
         self.assert_healthy(session)
 
     def gain_session(self, gain):
-        volume = real_volume()
+        self.medium, self.high = GAIN_STEPS[self.board.name]
+        volume = Fat32Volume.for_board(self.board, fsinfo=True)
         volume.add_directory(IDENTITY.data_directory)
         volume.add_file("settings.bin", settings_file(0, b8=gain), directory=IDENTITY.data_directory)
         session, machine, _ = self.dac_session(volume)
@@ -277,13 +355,19 @@ class EchoImageTest(EchoImageHarness):
         return calls
 
     def choose_next_gain(self, machine, times):
-        for key in (KEY_MENU,) + (KEY_NEXT,) * DAC_MENU_GAIN_ROW + (KEY_PLAY,) * times:
-            self.press(machine, key)
+        self.open_dac_settings(machine)
+        self.dac_menu_step(machine, self.dac_row(DAC_MENU_GAIN_ROW))
+        for _ in range(times):
+            self.dac_menu_choose(machine)
 
     def leave_dac_session(self, session, machine):
-        self.press(machine, KEY_MENU)
-        self.hold_back(machine, LEAVE_HOLD_MS)
+        self.dac_menu_back(machine)
         machine.note("usb_modes")
+        if self.board.has_wheel:
+            self.turn(machine, -1)
+            self.press_center(machine)
+        else:
+            self.hold_back(machine, LEAVE_HOLD_MS)
         self.assertEqual(machine.run(until=lambda: "usb_modes" in machine.reached,
                                      until_ms=machine.milliseconds() + LEAVE_HOLD_MS + 2000),
                          "condition met")
@@ -291,30 +375,31 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
         return self.saved_levels(session)
 
+    def raise_gain_calls(self, dac):
+        first = [("volume", dac - self.medium)] if self.medium else []
+        return first + [("gain", GAIN_MEDIUM), ("volume", dac - self.high), ("gain", GAIN_HIGH)]
+
     def test_high_gain_chosen_in_the_dac_menu_lowers_both_volumes_before_the_gain_rises(self):
         session, machine, dac, music = self.gain_session(GAIN_LOW)
         calls = self.level_calls(machine)
         self.choose_next_gain(machine, 2)
-        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("gain", GAIN_MEDIUM),
-                          ("volume", dac - HIGH_GAIN_STEPS), ("gain", GAIN_HIGH)], calls)
-        self.assertEqual((GAIN_HIGH, dac - HIGH_GAIN_STEPS, music - HIGH_GAIN_STEPS),
+        self.assertEqual(self.raise_gain_calls(dac), calls)
+        self.assertEqual((GAIN_HIGH, dac - self.high, music - self.high),
                          self.leave_dac_session(session, machine))
 
     def test_low_gain_chosen_in_the_dac_menu_raises_both_volumes_after_the_gain_falls(self):
         session, machine, dac, music = self.gain_session(GAIN_HIGH)
         calls = self.level_calls(machine)
         self.choose_next_gain(machine, 1)
-        self.assertEqual([("gain", GAIN_LOW), ("volume", dac + HIGH_GAIN_STEPS)], calls)
-        self.assertEqual((GAIN_LOW, dac + HIGH_GAIN_STEPS, music + HIGH_GAIN_STEPS),
+        self.assertEqual([("gain", GAIN_LOW), ("volume", dac + self.high)], calls)
+        self.assertEqual((GAIN_LOW, dac + self.high, music + self.high),
                          self.leave_dac_session(session, machine))
 
     def test_every_gain_in_the_dac_menu_and_back_to_low_changes_neither_volume(self):
         session, machine, dac, music = self.gain_session(GAIN_LOW)
         calls = self.level_calls(machine)
         self.choose_next_gain(machine, 3)
-        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("gain", GAIN_MEDIUM),
-                          ("volume", dac - HIGH_GAIN_STEPS), ("gain", GAIN_HIGH),
-                          ("gain", GAIN_LOW), ("volume", dac)], calls)
+        self.assertEqual(self.raise_gain_calls(dac) + [("gain", GAIN_LOW), ("volume", dac)], calls)
         self.assertEqual((GAIN_LOW, dac, music), self.leave_dac_session(session, machine))
 
     def refuse_next_gain(self, machine):
@@ -331,8 +416,9 @@ class EchoImageTest(EchoImageHarness):
 
     def test_a_higher_gain_the_dac_menu_cannot_apply_puts_the_volume_back_and_is_not_saved(self):
         session, machine, dac, music = self.gain_session(GAIN_LOW)
-        self.assertEqual([("volume", dac - MEDIUM_GAIN_STEPS), ("refused", GAIN_MEDIUM),
-                          ("volume", dac)], self.refuse_next_gain(machine))
+        expected = ([("volume", dac - self.medium), ("refused", GAIN_MEDIUM), ("volume", dac)]
+                    if self.medium else [("refused", GAIN_MEDIUM)])
+        self.assertEqual(expected, self.refuse_next_gain(machine))
         self.assertEqual((GAIN_LOW, dac, music), self.leave_dac_session(session, machine))
 
     def test_a_lower_gain_the_dac_menu_cannot_apply_never_raises_the_volume_and_is_not_saved(self):
@@ -362,4 +448,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

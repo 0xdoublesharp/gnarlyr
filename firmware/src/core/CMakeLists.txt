@@ -36,20 +36,20 @@ add_library(echo_core STATIC
     record.c
     string_builder.c
     utf8.c
+    wheel_turn.c
 )
 target_include_directories(echo_core PUBLIC include)
 target_link_libraries(echo_core PRIVATE echo_options echo_compact)
-if(CMAKE_CROSSCOMPILING)
+if(CMAKE_CROSSCOMPILING AND CMAKE_C_COMPILER_ID STREQUAL "GNU")
     set_source_files_properties(
         battery_estimate.c
         clock_face.c
-        debug_log.c
         drive_path.c
         format.c
         frame_pacer.c
         frame_stats.c
-        hash.c
         headphone_audio.c
+        i18n.c
         key_chord.c
         key_crossing.c
         key_lock.c
@@ -58,12 +58,13 @@ if(CMAKE_CROSSCOMPILING)
         parametric_model.c
         permutation.c
         power_policy.c
-        random.c
         record.c
-        string_builder.c
-        utf8.c
-        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects;-g"
+        wheel_turn.c
+        PROPERTIES COMPILE_OPTIONS "-Os;-flto;-ffat-lto-objects"
     )
+    if(NOT ECHO_RELEASE)
+        set_source_files_properties(debug_log.c PROPERTIES COMPILE_OPTIONS "-Oz;-flto;-ffat-lto-objects")
+    endif()
 endif()
 if(NOT CMAKE_CROSSCOMPILING)
     target_compile_definitions(echo_core PRIVATE ECHO_BUILTIN_ENGLISH)

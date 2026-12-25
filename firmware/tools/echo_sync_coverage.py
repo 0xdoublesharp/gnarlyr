@@ -7,9 +7,11 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 MODULES = ("echo_sync", "library_index", "cover_export", "cue_sheet", "replay_gain", "fnv",
-           "identity", "tag_skim", "mp4_chapters", "dsd_metadata")
+           "identity", "tag_skim", "mp4_chapters", "dsd_metadata", "art_codec", "cjk_codec",
+           "mac_usb")
 PATTERNS = ("test_echo_sync*.py", "test_library_index.py", "test_cover_export.py",
-            "test_cue_sheet.py", "test_replay_gain.py", "test_tag_skim.py", "test_mp4_chapters.py")
+            "test_cue_sheet.py", "test_replay_gain.py", "test_tag_skim.py", "test_mp4_chapters.py",
+            "test_art_codec.py", "test_cjk_codec.py")
 
 
 def main(argv=None):

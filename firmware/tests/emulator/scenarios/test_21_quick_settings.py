@@ -3,12 +3,12 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, SETTINGS_PATH, main
+from player_image_harness import PlayerImageHarness, SETTINGS_PATH, main
 
 PWM_DUTY = 0x08
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_quick_settings_changes_shuffle_and_eq_without_interrupting_playback(self):
         rig = self.speech_rig()
         machine = rig.machine
@@ -81,4 +81,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

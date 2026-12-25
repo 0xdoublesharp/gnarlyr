@@ -14,6 +14,8 @@ enum {
     FOLD_CHUNK_BYTES = 32,
     TREE_DEPTH = 64,
     TREE_BITMAP_BYTES = 8192,
+    TREE_CACHE_BYTES = 512,
+    TREE_NO_PAGE = 0xFF,
     TREE_ZERO = 0,
     TREE_MARK,
     TREE_WALK
@@ -25,27 +27,44 @@ typedef struct FolderFrame {
     uint8_t phase;
 } FolderFrame;
 
+typedef struct SortKeyCache {
+    uint32_t number;
+    uint16_t track;
+    bool valid;
+    char key[SORT_KEY_CAPACITY];
+} SortKeyCache;
+
 typedef struct ViewPrivate {
-    char needle[SORT_KEY_CAPACITY];
-    uint16_t input[2][INPUT_TRACKS];
+    union {
+        struct {
+            char needle[SORT_KEY_CAPACITY];
+            uint8_t tree_cache[TREE_CACHE_BYTES];
+            FolderFrame folders[TREE_DEPTH];
+            uint8_t tree_phase;
+            uint8_t tree_page;
+            uint8_t depth;
+            bool tree_dirty;
+        } scan;
+        struct {
+            uint16_t input[2][INPUT_TRACKS];
+            SortKeyCache cache;
+            uint32_t page[2];
+            uint32_t width;
+            uint32_t base;
+            uint32_t left;
+            uint32_t middle;
+            uint32_t right;
+            uint32_t end;
+            uint32_t output_position;
+            bool merging;
+        } sort;
+    };
     uint16_t output[LIBRARY_VIEW_PAGE_TRACKS];
-    uint32_t page[2];
     uint32_t source_position;
     uint32_t first;
-    uint32_t width;
-    uint32_t base;
-    uint32_t left;
-    uint32_t middle;
-    uint32_t right;
-    uint32_t end;
-    uint32_t output_position;
     uint32_t output_first;
     uint16_t output_count;
     uint8_t bank;
-    bool merging;
-    uint8_t tree_phase;
-    uint8_t depth;
-    FolderFrame folders[TREE_DEPTH];
 } ViewPrivate;
 
 typedef enum NextTrack {
@@ -55,6 +74,8 @@ typedef enum NextTrack {
     NEXT_FAILED
 } NextTrack;
 
+_Static_assert(TREE_BITMAP_BYTES % TREE_CACHE_BYTES == 0, "bitmap divides into cache pages");
+_Static_assert(TREE_BITMAP_BYTES / TREE_CACHE_BYTES < TREE_NO_PAGE, "bitmap page fits");
 _Static_assert(sizeof(ViewPrivate) <= LIBRARY_VIEW_PRIVATE_BYTES, "view state fits its storage");
 _Static_assert(sizeof(LibraryView) <= 4096, "view state stays bounded");
 
@@ -68,8 +89,18 @@ static const ViewPrivate *const_details(const LibraryView *view)
     return (const ViewPrivate *)(const void *)view->private.bytes;
 }
 
+static void tree_discard(LibraryView *view)
+{
+    if (view->state == LIBRARY_VIEW_SCANNING) {
+        ViewPrivate *job = details(view);
+        job->scan.tree_dirty = false;
+        job->scan.tree_page = TREE_NO_PAGE;
+    }
+}
+
 static bool fail(LibraryView *view, LibraryViewState state)
 {
+    tree_discard(view);
     view->state = state;
     return false;
 }
@@ -185,7 +216,8 @@ static bool source_begin(LibraryView *view)
             return fail(view, LIBRARY_VIEW_INVALID);
         }
         view->total = library_count(view->library, LIBRARY_TRACKS);
-        job->tree_phase = TREE_ZERO;
+        job->scan.tree_phase = TREE_ZERO;
+        job->scan.tree_page = TREE_NO_PAGE;
         return true;
     default:
         return fail(view, LIBRARY_VIEW_INVALID);
@@ -202,10 +234,42 @@ LibraryViewState library_view_begin(LibraryView *view, const Library *library,
         !library_content_fingerprint(library, &view->fingerprint)) {
         view->state = LIBRARY_VIEW_INVALID;
     } else {
-        folded_text(config->text, details(view)->needle);
+        folded_text(config->text, details(view)->scan.needle);
         source_begin(view);
     }
     return view->state;
+}
+
+static bool tree_flush(LibraryView *view)
+{
+    ViewPrivate *job = details(view);
+    if (!job->scan.tree_dirty) {
+        return true;
+    }
+    uint32_t offset = BANK_BYTES + (uint32_t)job->scan.tree_page * TREE_CACHE_BYTES;
+    if (!work_write(view, offset, job->scan.tree_cache, TREE_CACHE_BYTES)) {
+        return false;
+    }
+    job->scan.tree_dirty = false;
+    return true;
+}
+
+static bool tree_load_page(LibraryView *view, uint8_t page)
+{
+    ViewPrivate *job = details(view);
+    if (job->scan.tree_page == page) {
+        return true;
+    }
+    if (!tree_flush(view)) {
+        return false;
+    }
+    uint32_t offset = BANK_BYTES + (uint32_t)page * TREE_CACHE_BYTES;
+    if (!work_read(view, offset, job->scan.tree_cache, TREE_CACHE_BYTES)) {
+        job->scan.tree_page = TREE_NO_PAGE;
+        return false;
+    }
+    job->scan.tree_page = page;
+    return true;
 }
 
 static bool tree_bit(LibraryView *view, uint16_t track, bool set, bool *marked)
@@ -213,15 +277,20 @@ static bool tree_bit(LibraryView *view, uint16_t track, bool set, bool *marked)
     if (track >= library_count(view->library, LIBRARY_TRACKS)) {
         return fail(view, LIBRARY_VIEW_READ_FAILED);
     }
-    uint8_t byte;
-    uint32_t offset = BANK_BYTES + track / 8u;
-    uint8_t bit = (uint8_t)(1u << (track % 8u));
-    if (!work_read(view, offset, &byte, 1)) {
+    uint32_t byte_index = track / 8u;
+    uint8_t page = (uint8_t)(byte_index / TREE_CACHE_BYTES);
+    if (!tree_load_page(view, page)) {
         return false;
     }
-    *marked = (byte & bit) != 0;
-    byte |= bit;
-    return !set || work_write(view, offset, &byte, 1);
+    ViewPrivate *job = details(view);
+    uint8_t *slot = &job->scan.tree_cache[byte_index % TREE_CACHE_BYTES];
+    uint8_t bit = (uint8_t)(1u << (track % 8u));
+    *marked = (*slot & bit) != 0;
+    if (set && !*marked) {
+        *slot = (uint8_t)(*slot | bit);
+        job->scan.tree_dirty = true;
+    }
+    return true;
 }
 
 static bool read_folder(LibraryView *view, uint32_t index, LibraryFolder *folder)
@@ -235,22 +304,25 @@ static bool read_folder(LibraryView *view, uint32_t index, LibraryFolder *folder
 static NextTrack tree_prepare(LibraryView *view)
 {
     ViewPrivate *job = details(view);
-    if (job->tree_phase == TREE_ZERO) {
+    if (job->scan.tree_phase == TREE_ZERO) {
         uint8_t zeros[512] = {0};
         if (!work_write(view, BANK_BYTES + job->source_position, zeros, sizeof zeros)) {
             return NEXT_FAILED;
         }
         job->source_position += sizeof zeros;
         if (job->source_position == TREE_BITMAP_BYTES) {
-            job->tree_phase = TREE_MARK;
+            job->scan.tree_phase = TREE_MARK;
             job->source_position = 0;
         }
         return NEXT_AGAIN;
     }
     if (job->source_position >= library_count(view->library, LIBRARY_FOLDERS)) {
-        job->tree_phase = TREE_WALK;
-        job->depth = 1;
-        job->folders[0] = (FolderFrame){.folder = view->config.source.subject};
+        if (!tree_flush(view)) {
+            return NEXT_FAILED;
+        }
+        job->scan.tree_phase = TREE_WALK;
+        job->scan.depth = 1;
+        job->scan.folders[0] = (FolderFrame){.folder = view->config.source.subject};
         return NEXT_AGAIN;
     }
     LibraryFolder folder;
@@ -271,13 +343,13 @@ static NextTrack tree_prepare(LibraryView *view)
 static NextTrack tree_next(LibraryView *view, uint16_t *track)
 {
     ViewPrivate *job = details(view);
-    if (job->tree_phase != TREE_WALK) {
+    if (job->scan.tree_phase != TREE_WALK) {
         return tree_prepare(view);
     }
-    if (job->depth == 0) {
+    if (job->scan.depth == 0) {
         return NEXT_END;
     }
-    FolderFrame *frame = &job->folders[job->depth - 1];
+    FolderFrame *frame = &job->scan.folders[job->scan.depth - 1];
     LibraryFolder folder;
     if (!read_folder(view, frame->folder, &folder)) {
         return NEXT_FAILED;
@@ -286,15 +358,15 @@ static NextTrack tree_next(LibraryView *view, uint16_t *track)
         uint16_t child;
         if (!library_read_index(view->library, LIBRARY_LINKS, folder.first_link + frame->next++,
                                 &child) ||
-            job->depth == TREE_DEPTH) {
+            job->scan.depth == TREE_DEPTH) {
             return NEXT_FAILED;
         }
-        for (uint8_t depth = 0; depth < job->depth; depth++) {
-            if (job->folders[depth].folder == child) {
+        for (uint8_t depth = 0; depth < job->scan.depth; depth++) {
+            if (job->scan.folders[depth].folder == child) {
                 return NEXT_FAILED;
             }
         }
-        job->folders[job->depth++] = (FolderFrame){.folder = child};
+        job->scan.folders[job->scan.depth++] = (FolderFrame){.folder = child};
         return NEXT_AGAIN;
     }
     if (frame->phase == 0) {
@@ -303,7 +375,7 @@ static NextTrack tree_next(LibraryView *view, uint16_t *track)
         return NEXT_AGAIN;
     }
     if (frame->next >= folder.track_count) {
-        job->depth--;
+        job->scan.depth--;
         return NEXT_AGAIN;
     }
     if (!library_read_index(view->library, LIBRARY_LINKS,
@@ -350,6 +422,8 @@ static bool filters_match(LibraryView *view, uint16_t id, const LibraryTrack *tr
         (config->genre != LIBRARY_NONE && config->genre != track->genre) ||
         (config->album != LIBRARY_NONE && config->album != track->album) ||
         (config->source.artist != LIBRARY_NONE && config->source.artist != track->artist) ||
+        (config->source.genre_plus_one != 0 &&
+         config->source.genre_plus_one != track->genre + 1u) ||
         track->duration_ms < config->duration_min_ms ||
         (config->duration_max_ms != 0 && track->duration_ms > config->duration_max_ms)) {
         return false;
@@ -516,7 +590,7 @@ static bool path_text_matches(LibraryView *view, const LibraryTrack *track, cons
 
 static bool text_matches(LibraryView *view, const LibraryTrack *track)
 {
-    const char *needle = details(view)->needle;
+    const char *needle = details(view)->scan.needle;
     if (*needle == '\0') {
         return true;
     }
@@ -566,7 +640,8 @@ static bool append_track(LibraryView *view, uint16_t track, uint32_t position, u
 static void finish_scan(LibraryView *view)
 {
     ViewPrivate *job = details(view);
-    if (!flush_output(view, 0)) {
+    if ((view->config.source.kind == BROWSE_FOLDER_TREE && !tree_flush(view)) ||
+        !flush_output(view, 0)) {
         return;
     }
     job->bank = 0;
@@ -576,8 +651,11 @@ static void finish_scan(LibraryView *view)
         view->state = LIBRARY_VIEW_READY;
         return;
     }
-    job->width = 1;
-    job->page[0] = job->page[1] = UINT32_MAX;
+    job->sort.width = 1;
+    job->sort.base = 0;
+    job->sort.merging = false;
+    job->sort.page[0] = job->sort.page[1] = UINT32_MAX;
+    job->sort.cache.valid = false;
     view->state = LIBRARY_VIEW_SORTING;
 }
 
@@ -598,6 +676,10 @@ static void scan_step(LibraryView *view)
             fail(view, LIBRARY_VIEW_READ_FAILED);
         } else if (filters_match(view, track, &record) && text_matches(view, &record) &&
                    predicate_matches(view, track, &record)) {
+            if (record.title_initial != 0 && view->config.source.kind == BROWSE_ALL_SONGS &&
+                view->config.sort == LIBRARY_VIEW_SORT_TITLE) {
+                view->config.sort = LIBRARY_VIEW_SORT_ORIGINAL;
+            }
             if (view->count == UINT16_MAX) {
                 fail(view, LIBRARY_VIEW_INVALID);
             } else if (append_track(view, track, view->count, 0)) {
@@ -611,16 +693,17 @@ static bool input_track(LibraryView *view, uint32_t position, int slot, uint16_t
 {
     ViewPrivate *job = details(view);
     uint32_t page = position / INPUT_TRACKS;
-    if (job->page[slot] != page) {
+    if (job->sort.page[slot] != page) {
         uint32_t first = page * INPUT_TRACKS;
         uint32_t count = view->count - first;
         count = count < INPUT_TRACKS ? count : INPUT_TRACKS;
-        if (!work_read(view, job->bank * BANK_BYTES + first * 2, job->input[slot], count * 2)) {
+        if (!work_read(view, job->bank * BANK_BYTES + first * 2, job->sort.input[slot],
+                       count * 2)) {
             return false;
         }
-        job->page[slot] = page;
+        job->sort.page[slot] = page;
     }
-    *track = job->input[slot][position % INPUT_TRACKS];
+    *track = job->sort.input[slot][position % INPUT_TRACKS];
     return true;
 }
 
@@ -640,50 +723,113 @@ static int compare_keys(const char *left, const char *right)
     return (int)*a - (int)*b;
 }
 
-static int compare_tracks(LibraryView *view, uint16_t left, uint16_t right)
+static bool numeric_sort(LibraryViewSort sort)
 {
-    LibraryTrack a;
-    LibraryTrack b;
-    if (!library_read_track(view->library, left, &a) ||
-        !library_read_track(view->library, right, &b)) {
-        fail(view, LIBRARY_VIEW_READ_FAILED);
-        return 0;
+    return sort == LIBRARY_VIEW_SORT_DURATION || sort == LIBRARY_VIEW_SORT_YEAR;
+}
+
+static bool load_sort_key(LibraryView *view, uint16_t id, uint32_t *number, char *key)
+{
+    LibraryTrack track;
+    if (!library_read_track(view->library, id, &track)) {
+        return fail(view, LIBRARY_VIEW_READ_FAILED);
     }
     if (view->config.sort == LIBRARY_VIEW_SORT_DURATION) {
-        return compare_number(a.duration_ms, b.duration_ms);
+        *number = track.duration_ms;
+        return true;
     }
     if (view->config.sort == LIBRARY_VIEW_SORT_YEAR) {
-        LibraryAlbum a_album;
-        LibraryAlbum b_album;
-        return album_of(view, &a, &a_album) && album_of(view, &b, &b_album)
-                   ? compare_number(a_album.year, b_album.year)
-                   : 0;
+        LibraryAlbum album;
+        if (!album_of(view, &track, &album)) {
+            return false;
+        }
+        *number = album.year;
+        return true;
     }
     uint32_t field = view->config.sort == LIBRARY_VIEW_SORT_TITLE   ? LIBRARY_VIEW_FIELD_TITLE
                      : view->config.sort == LIBRARY_VIEW_SORT_ALBUM ? LIBRARY_VIEW_FIELD_ALBUM
                                                                     : LIBRARY_VIEW_FIELD_ARTIST;
-    char a_key[SORT_KEY_CAPACITY];
-    char b_key[SORT_KEY_CAPACITY];
-    return field_key(view, &a, field, a_key) && field_key(view, &b, field, b_key)
-               ? compare_keys(a_key, b_key)
-               : 0;
+    return field_key(view, &track, field, key);
+}
+
+static void copy_sort_key(char *to, const char *from)
+{
+    for (size_t index = 0;; index++) {
+        to[index] = from[index];
+        if (from[index] == '\0') {
+            return;
+        }
+    }
+}
+
+static void store_sort_cache(SortKeyCache *cache, uint16_t track, uint32_t number, const char *key)
+{
+    cache->track = track;
+    cache->number = number;
+    cache->valid = true;
+    if (key != NULL) {
+        copy_sort_key(cache->key, key);
+    }
+}
+
+static bool prime_sort_cache(LibraryView *view, uint16_t left, uint16_t right)
+{
+    SortKeyCache *cache = &details(view)->sort.cache;
+    if (cache->valid && (cache->track == left || cache->track == right)) {
+        return true;
+    }
+    cache->valid = false;
+    if (!load_sort_key(view, left, &cache->number, cache->key)) {
+        return false;
+    }
+    cache->track = left;
+    cache->valid = true;
+    return true;
+}
+
+static bool choose_left(LibraryView *view, uint16_t left, uint16_t right)
+{
+    if (!prime_sort_cache(view, left, right)) {
+        return false;
+    }
+    if (left == right) {
+        return true;
+    }
+    SortKeyCache *cache = &details(view)->sort.cache;
+    bool left_cached = cache->track == left;
+    uint16_t other = left_cached ? right : left;
+    uint32_t other_number = 0;
+    char other_key[SORT_KEY_CAPACITY];
+    if (!load_sort_key(view, other, &other_number, other_key)) {
+        return false;
+    }
+    bool numeric = numeric_sort(view->config.sort);
+    int compared =
+        numeric ? compare_number(cache->number, other_number) : compare_keys(cache->key, other_key);
+    compared = left_cached ? compared : -compared;
+    compared = view->config.descending ? -compared : compared;
+    bool take_left = compared <= 0;
+    if (take_left == left_cached) {
+        store_sort_cache(cache, other, other_number, numeric ? NULL : other_key);
+    }
+    return take_left;
 }
 
 static void merge_begin(LibraryView *view)
 {
     ViewPrivate *job = details(view);
-    job->left = job->base;
-    job->middle = job->base + job->width;
-    if (job->middle > view->count) {
-        job->middle = view->count;
+    job->sort.left = job->sort.base;
+    job->sort.middle = job->sort.base + job->sort.width;
+    if (job->sort.middle > view->count) {
+        job->sort.middle = view->count;
     }
-    job->right = job->middle;
-    job->end = job->middle + job->width;
-    if (job->end > view->count) {
-        job->end = view->count;
+    job->sort.right = job->sort.middle;
+    job->sort.end = job->sort.middle + job->sort.width;
+    if (job->sort.end > view->count) {
+        job->sort.end = view->count;
     }
-    job->output_position = job->base;
-    job->merging = true;
+    job->sort.output_position = job->sort.base;
+    job->sort.merging = true;
 }
 
 static void merge_pass_done(LibraryView *view)
@@ -693,10 +839,10 @@ static void merge_pass_done(LibraryView *view)
         return;
     }
     job->bank ^= 1u;
-    job->width *= 2;
-    job->base = 0;
-    job->page[0] = job->page[1] = UINT32_MAX;
-    if (job->width >= view->count) {
+    job->sort.width *= 2;
+    job->sort.base = 0;
+    job->sort.page[0] = job->sort.page[1] = UINT32_MAX;
+    if (job->sort.width >= view->count) {
         view->state = LIBRARY_VIEW_READY;
     }
 }
@@ -704,40 +850,38 @@ static void merge_pass_done(LibraryView *view)
 static void sort_step(LibraryView *view)
 {
     ViewPrivate *job = details(view);
-    if (!job->merging) {
-        if (job->base >= view->count) {
+    if (!job->sort.merging) {
+        if (job->sort.base >= view->count) {
             merge_pass_done(view);
         } else {
             merge_begin(view);
         }
         return;
     }
-    if (job->left == job->middle && job->right == job->end) {
-        job->base = job->end;
-        job->merging = false;
+    if (job->sort.left == job->sort.middle && job->sort.right == job->sort.end) {
+        job->sort.base = job->sort.end;
+        job->sort.merging = false;
         return;
     }
     uint16_t left = 0;
     uint16_t right = 0;
-    bool have_left = job->left < job->middle;
-    bool have_right = job->right < job->end;
-    if ((have_left && !input_track(view, job->left, 0, &left)) ||
-        (have_right && !input_track(view, job->right, 1, &right))) {
+    bool have_left = job->sort.left < job->sort.middle;
+    bool have_right = job->sort.right < job->sort.end;
+    if ((have_left && !input_track(view, job->sort.left, 0, &left)) ||
+        (have_right && !input_track(view, job->sort.right, 1, &right))) {
         return;
     }
-    int compared = have_left && have_right ? compare_tracks(view, left, right) : 0;
-    compared = view->config.descending ? -compared : compared;
+    bool take_left = have_left && (!have_right || choose_left(view, left, right));
     if (view->state != LIBRARY_VIEW_SORTING) {
         return;
     }
-    bool take_left = have_left && (!have_right || compared <= 0);
     uint16_t chosen = take_left ? left : right;
-    if (append_track(view, chosen, job->output_position, (uint8_t)(job->bank ^ 1u))) {
-        job->output_position++;
+    if (append_track(view, chosen, job->sort.output_position, (uint8_t)(job->bank ^ 1u))) {
+        job->sort.output_position++;
         if (take_left) {
-            job->left++;
+            job->sort.left++;
         } else {
-            job->right++;
+            job->sort.right++;
         }
     }
 }
@@ -749,6 +893,7 @@ LibraryViewState library_view_step(LibraryView *view)
         return view->state;
     }
     if (!current(view)) {
+        tree_discard(view);
         view->state = LIBRARY_VIEW_CHANGED;
     } else if (view->state == LIBRARY_VIEW_SCANNING) {
         scan_step(view);
@@ -760,6 +905,7 @@ LibraryViewState library_view_step(LibraryView *view)
 
 void library_view_cancel(LibraryView *view)
 {
+    tree_discard(view);
     view->state = LIBRARY_VIEW_CANCELLED;
 }
 

@@ -522,7 +522,7 @@ class LanguageCommands(VolumeCase):
                                 "SETTINGS_FORMAT_VERSION = 1", "SETTINGS_FORMAT_VERSION = 2"),
                                ("firmware/src/settings/settings_format.h", "EXTENSION_CHECKSUM_FIELD = 54",
                                 "EXTENSION_CHECKSUM_FIELD = 38"),
-                               ("firmware/src/settings/settings.c", "(settings->battery_percent ? 8u : 0u)",
+                               ("firmware/src/settings/settings_encode.c", "(settings->battery_percent ? 8u : 0u)",
                                 "(settings->battery_percent ? 16u : 0u)")):
             with self.subTest(path=path, new=new), self.with_source(path, old, new):
                 status, result = self.run_cli("language-install", str(self.pack), host=self.host())
@@ -537,16 +537,29 @@ class LanguageCommands(VolumeCase):
             self.assertTrue(tool.language_list()["ok"])
             self.assertEqual(host.ejected, [])
 
+    def test_installed_builds_before_and_after_allocating_the_transition_byte_are_supported(self):
+        fields = "firmware/src/settings/settings_format.h"
+        usb_audio = re.search(r"\bUSB_AUDIO_BYTE\s*=\s*[^,\n]+", (ROOT / fields).read_text())
+        self.assertIsNotNone(usb_audio)
+        for reserved_byte in (3, 4, 5):
+            with self.subTest(reserved_byte=reserved_byte), self.with_source(
+                    fields, usb_audio[0], f"SECOND_RESERVED_BYTE = {reserved_byte}"):
+                tool, host = self.live_tool()
+                self.assertTrue(tool.language_list()["ok"])
+                self.assertEqual(host.ejected, [])
+
     def older_layout(self, numbered):
         fields = (ROOT / "firmware/src/settings/settings_format.h").read_text()
         if numbered:
             fields = fields.replace("VERSION = SETTINGS_FORMAT_VERSION", "VERSION = 1")
 
+        encoder = (ROOT / "firmware/src/settings/settings_encode.c").read_text()
+
         def show(snapshot, name):
-            if name == "firmware/src/settings/settings_format.h":
+            if name in ("firmware/src/settings/settings_format.h", "firmware/src/settings/settings_encode.c"):
                 raise ValueError("the installed build cannot be resolved in this repository")
             text = working_tree_show(snapshot, name)
-            return fields + text if name == "firmware/src/settings/settings.c" else text
+            return fields + text + encoder if name == "firmware/src/settings/settings.c" else text
         return mock.patch.object(echo_language.Snapshot, "show", show)
 
     def test_installed_builds_with_the_fields_in_the_settings_source_remain_supported(self):
@@ -560,7 +573,7 @@ class LanguageCommands(VolumeCase):
         for path, old, new in (("firmware/src/core/include/core/replay_gain.h", "    REPLAY_GAIN_MODE_COUNT",
                                 "    REPLAY_GAIN_EXTRA,\n    REPLAY_GAIN_MODE_COUNT"),
                                ("firmware/src/settings/include/settings/settings.h",
-                                "SETTINGS_HOME_ITEM_COUNT = 10", "SETTINGS_HOME_ITEM_COUNT = 11")):
+                                "SETTINGS_HOME_ITEM_COUNT = 12", "SETTINGS_HOME_ITEM_COUNT = 13")):
             with self.subTest(path=path), self.with_source(path, old, new):
                 tool, host = self.live_tool()
                 with self.assertRaises(echo_debug.DebugError) as raised:
@@ -587,14 +600,17 @@ class LanguageCommands(VolumeCase):
         path = self.root / echo_debug.DATA_DIRECTORY / "settings.bin"
         extension = bytearray(EXTENSION)
         struct.pack_into("<h", extension, 11, -480)
-        path.write_bytes(settings("fr", 5, bytes(extension)))
+        second = bytes([F_BLOCK[0] | 0x20, *F_BLOCK[1:3], 0x83, *F_BLOCK[4:]])
+        before = settings("fr", 5, bytes(extension), second)
+        path.write_bytes(before)
         tool, host = self.live_tool("en", flags=5)
         self.assertEqual(tool.language_list()["selected"], "fr")
         self.assertEqual(tool.language_select("en")["selected"], "en")
         self.assertIn("set Langue=English\n", self.sent[0])
         self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         data = path.read_bytes()
-        self.assertEqual((data[4], data[5], data[53], data[58:74]), (1, 5, 0, F_BLOCK))
+        self.assertEqual((data[4], data[5], data[53]), (1, 5, 0))
+        self.assertEqual(data[58:78], before[58:78])
         self.assertEqual(struct.unpack_from("<h", data, 49)[0], -480)
 
     def test_a_settings_file_of_another_version_cannot_be_verified(self):
@@ -674,6 +690,15 @@ class LanguageCommands(VolumeCase):
         for length in (42, 58, 77):
             with self.subTest(length=length):
                 self.refused(settings()[:length])
+
+    def test_pack_tools_and_recipe_tools_share_a_single_lang_pack_module(self):
+        pack_mod = echo_language.pack_tools(ROOT)
+        try:
+            recipe_mod = echo_language.recipe_tools(ROOT)
+        except ImportError:
+            self.skipTest("font_recipe dependencies unavailable")
+        self.assertIs(pack_mod, recipe_mod.lang_pack)
+        self.assertIs(pack_mod.PackError, recipe_mod.lang_pack.PackError)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@
 #include "fixture_library.h"
 #include "hal/clock.h"
 #include "listening_fixture.h"
-#include "listening_store.h"
+#include "listening_search.h"
 
 enum {
     BIG_SONGS = 33000,
@@ -23,7 +23,7 @@ typedef struct BigLibrary {
     uint32_t window;
     int card_reads;
     int track_reads;
-    bool slow;
+    int reads;
 } BigLibrary;
 
 static FixtureLibrary fixture;
@@ -190,6 +190,26 @@ static void short_plays_survive_a_retry_before_the_normal_deadline(void)
     }
 }
 
+static void clearing_history_cannot_write_to_a_busy_or_detached_volume(void)
+{
+    fake_hal_reset();
+    reset();
+    int writes = disk.writes;
+    fake_hal_set_usb_connect_pending(true);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    fake_hal_set_usb_connect_pending(false);
+    fake_hal_set_usb_session(true);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    fake_hal_set_usb_session(false);
+    CHECK_EQUAL(writes, disk.writes);
+    CHECK_EQUAL(STORE_DONE, listening_store_clear(&store));
+    CHECK(disk.writes > writes);
+    writes = disk.writes;
+    listening_store_detach(&store);
+    CHECK_EQUAL(STORE_FAILED, listening_store_clear(&store));
+    CHECK_EQUAL(writes, disk.writes);
+}
+
 static void a_detached_store_never_writes_its_waiting_play_to_the_next_drive(void)
 {
     reset();
@@ -244,15 +264,25 @@ static void an_uncertain_commit_is_reloaded_before_a_retry(void)
     CHECK_EQUAL(1, store.log.session.plays);
 }
 
+static bool find_text(const ListeningTrack *track, ListeningText *text)
+{
+    ListeningSearch search;
+    listening_search_begin(&search, &store);
+    listening_search_add(&search, track);
+    while (!listening_search_step(&search)) {
+    }
+    return listening_search_text(&search, track, text);
+}
+
 static void export_lookup_rejects_an_identity_that_now_names_another_track(void)
 {
     reset();
     ListeningTrack identity;
     CHECK_EQUAL(STORE_READY, listening_track_read(store.library, 0, &identity));
     ListeningText text;
-    CHECK(listening_store_text(&store, &identity, &text));
+    CHECK(find_text(&identity, &text));
     identity.key ^= 1;
-    CHECK(!listening_store_text(&store, &identity, &text));
+    CHECK(!find_text(&identity, &text));
 }
 
 static void export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it(void)
@@ -261,10 +291,10 @@ static void export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it(void)
     ListeningTrack identity;
     CHECK_EQUAL(STORE_READY, listening_track_read(store.library, 0, &identity));
     ListeningText expected;
-    CHECK(listening_store_text(&store, &identity, &expected));
+    CHECK(find_text(&identity, &expected));
     identity.index = 1;
     ListeningText text;
-    CHECK(listening_store_text(&store, &identity, &text));
+    CHECK(find_text(&identity, &text));
     CHECK(strcmp(expected.title, text.title) == 0);
 }
 
@@ -274,12 +304,8 @@ static bool read_big(void *context, uint32_t offset, void *buffer, uint32_t leng
     if (offset > sizeof source->bytes || length > sizeof source->bytes - offset) {
         return false;
     }
-    if (offset < BIG_STRINGS) {
-        source->track_reads++;
-    }
-    if (source->slow) {
-        fake_hal_set_milliseconds(hal_clock_milliseconds() + 1);
-    }
+    source->reads++;
+    source->track_reads += offset < BIG_STRINGS;
     if (offset < source->window || offset + length > source->window + CARD_WINDOW_BYTES) {
         source->window = offset;
         source->card_reads++;
@@ -312,7 +338,7 @@ static int card_reads_to_find(ListeningTrack track, bool found)
 {
     ListeningText text;
     big.card_reads = 0;
-    CHECK(listening_store_text(&store, &track, &text) == found);
+    CHECK(find_text(&track, &text) == found);
     return big.card_reads;
 }
 
@@ -339,94 +365,144 @@ static void a_search_for_a_deleted_song_reads_in_order_and_keeps_the_player_aliv
     CHECK(fake_hal_audio_service_count() > BIG_SONGS / 64);
 }
 
-static void a_missing_ranked_song_never_scans_the_whole_library_in_one_update(void)
+static void missing_and_distant_songs_share_one_resumable_search(void)
 {
-    fake_hal_reset();
     open_big_library();
-    ListeningNames names = {0};
-    ListeningTrack track;
-    CHECK_EQUAL(STORE_READY, listening_track_read(store.library, 500, &track));
+    ListeningSearch search;
+    listening_search_begin(&search, &store);
+    ListeningTrack first;
+    ListeningTrack last;
+    CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, 0, &first));
+    CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, BIG_SONGS - 1, &last));
+    first.index = last.index = BIG_SONGS / 2;
     big.track_reads = 0;
-    listening_names_request(&names, 0, &track);
-    CHECK(listening_names_step(&names, store.library, hal_clock_milliseconds()));
-    CHECK_EQUAL(1, big.track_reads);
-    names = (ListeningNames){0};
-    track.key = 1;
-    big.track_reads = 0;
-    listening_names_request(&names, 0, &track);
-    int peak = 0;
-    bool done = false;
-    for (int i = 0; !done && i < BIG_SONGS; i++) {
-        int before = big.track_reads;
-        done = listening_names_step(&names, store.library, hal_clock_milliseconds());
-        int reads = big.track_reads - before;
-        peak = reads > peak ? reads : peak;
+    listening_search_add(&search, &first);
+    listening_search_add(&search, &last);
+    ListeningTrack gone = {.index = first.index};
+    for (uint32_t key = 0; key < 15; ++key) {
+        gone.key = key * LISTENING_SEARCH_SLOTS;
+        listening_search_add(&search, &gone);
+        listening_search_add(&search, &gone);
     }
-    CHECK(done);
-    CHECK_EQUAL(BIG_SONGS + 1, big.track_reads);
-    CHECK(peak <= 64);
-    printf("ranked song: records=%d total_reads=%d max_reads_per_update=%d\n", BIG_SONGS,
-           big.track_reads, peak);
-}
-
-static void missing_ranked_songs_share_one_scan_and_yield_between_batches(void)
-{
-    fake_hal_reset();
-    open_big_library();
-    ListeningNames names = {0};
-    ListeningTrack tracks[] = {
-        {.key = 1, .index = BIG_SONGS / 2}, {.key = 2, .index = BIG_SONGS - 2}, {0}, {0}};
-    CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, 0, &tracks[2]));
-    CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, BIG_SONGS - 1, &tracks[3]));
-    tracks[2].index = 9;
-    tracks[3].index = 8;
-    for (unsigned i = 0; i < 4; ++i) {
-        listening_names_request(&names, i, &tracks[i]);
-    }
-    big.track_reads = 0;
-    int steps = 0;
+    CHECK_EQUAL(17, big.track_reads);
+    int before;
     bool done;
     do {
-        int before = big.track_reads;
-        done = listening_names_step(&names, &big.library, hal_clock_milliseconds());
-        CHECK(big.track_reads - before <= 64);
-        CHECK(++steps < BIG_SONGS);
-    } while (!done && steps < BIG_SONGS);
-    CHECK(steps > 1);
-    CHECK_EQUAL(BIG_SONGS + 4, big.track_reads);
+        before = big.reads;
+        done = listening_search_step(&search);
+        CHECK(big.reads - before <= 16);
+    } while (!done);
+    CHECK_EQUAL(BIG_SONGS + 17, big.track_reads);
     ListeningText text;
-    CHECK(!listening_names_text(&names, 0, &big.library, &text));
-    CHECK(!listening_names_text(&names, 1, &big.library, &text));
-    CHECK(listening_names_text(&names, 2, &big.library, &text));
-    CHECK(strcmp(text.title, "Music/Artist/Album/00000.flac") == 0);
-    CHECK(listening_names_text(&names, 3, &big.library, &text));
-    CHECK(strcmp(text.title, "Music/Artist/Album/32999.flac") == 0);
-    CHECK(fake_hal_keep_alive_count() > 0);
-    CHECK(fake_hal_audio_service_count() > 0);
+    CHECK(listening_search_text(&search, &first, &text));
+    CHECK(strcmp("Music/Artist/Album/00000.flac", text.title) == 0);
+    CHECK(listening_search_text(&search, &last, &text));
+    CHECK(strcmp("Music/Artist/Album/32999.flac", text.title) == 0);
+    CHECK(!listening_search_text(&search, &gone, &text));
 }
 
-static void ranking_a_slow_card_resumes_a_partial_batch_without_rereading_it(void)
+static ListeningTrack log_one_play(void)
+{
+    listening_store_follow(&store, observed(1, 0, PLAYER_PLAYING), 0);
+    listening_store_flush(&store, observed(1, 40000, PLAYER_PLAYING), 40000);
+    ListeningSeen seen;
+    CHECK_EQUAL(0, listening_fixture_read_all(&store.log, &seen));
+    CHECK_EQUAL(1, seen.count);
+    return seen.first.play.track;
+}
+
+static void open_card_history(void)
 {
     fake_hal_reset();
+    fake_hal_add_file(LISTENING_LOG_PATH, NULL, LISTENING_LOG_FILE_BYTES);
+    fake_hal_add_file(LISTENING_NAMES_PATH, NULL, LISTENING_NAMES_BYTES);
+    store = (ListeningStore){0};
+    listening_store_load(&store, fixture_library_open(&fixture));
+}
+
+static void removed_songs_keep_their_names_across_a_restart_without_searching_the_card(void)
+{
+    open_card_history();
+    ListeningTrack track = log_one_play();
+    ListeningText original;
+    CHECK(find_text(&track, &original));
     open_big_library();
-    ListeningNames names = {0};
-    ListeningTrack track;
-    CHECK_EQUAL(STORE_READY, listening_track_read(&big.library, 12, &track));
-    track.index = 0;
-    big.track_reads = 0;
-    big.slow = true;
-    listening_names_request(&names, 0, &track);
-    bool done = false;
-    for (int step = 0; !done && step < 20; ++step) {
-        uint32_t start = hal_clock_milliseconds();
-        done = listening_names_step(&names, &big.library, start);
-        CHECK(hal_clock_milliseconds() - start < LISTENING_NAME_BUDGET_MS + 3);
-        if (step == 0) {
-            CHECK(!done);
-        }
+    listening_store_load(&store, &big.library);
+    ListeningSeen seen;
+    CHECK_EQUAL(0, listening_fixture_read_all(&store.log, &seen));
+    CHECK_EQUAL(1, seen.count);
+    ListeningText saved;
+    CHECK(find_text(&seen.first.play.track, &saved));
+    CHECK_EQUAL(1, big.track_reads);
+    CHECK_EQUAL(0, strcmp(original.artist, saved.artist));
+    CHECK_EQUAL(0, strcmp(original.album, saved.album));
+    CHECK_EQUAL(0, strcmp(original.title, saved.title));
+    CHECK_EQUAL(original.number, saved.number);
+    CHECK_EQUAL(LIBRARY_NONE, saved.album_index);
+    CHECK_EQUAL(STORE_DONE, listening_store_clear(&store));
+    CHECK(!find_text(&track, &saved));
+}
+
+static void album_lookup_recovers_the_album_index_after_a_rescan_even_with_a_saved_name(void)
+{
+    open_card_history();
+    ListeningTrack track = log_one_play();
+    ListeningText original;
+    CHECK(find_text(&track, &original));
+    CHECK(original.album_index != LIBRARY_NONE);
+    ListeningTrack moved = track;
+    moved.index = (uint16_t)(track.index + 1);
+    ListeningText saved;
+    CHECK(find_text(&moved, &saved));
+    CHECK_EQUAL(LIBRARY_NONE, saved.album_index);
+    ListeningSearch search;
+    listening_search_begin(&search, &store);
+    listening_search_add(&search, &moved);
+    listening_search_add_album(&search, &moved);
+    while (!listening_search_step(&search)) {
     }
-    CHECK(done);
-    CHECK_EQUAL(1 + LISTENING_NAME_BATCH, big.track_reads);
+    ListeningText recovered;
+    CHECK(listening_search_text(&search, &moved, &recovered));
+    CHECK_EQUAL(original.album_index, recovered.album_index);
+    CHECK_EQUAL(0, strcmp(original.album, recovered.album));
+    open_big_library();
+    listening_store_load(&store, &big.library);
+    listening_search_begin(&search, &store);
+    listening_search_add_album(&search, &moved);
+    while (!listening_search_step(&search)) {
+    }
+    ListeningText removed;
+    CHECK(listening_search_text(&search, &moved, &removed));
+    CHECK_EQUAL(LIBRARY_NONE, removed.album_index);
+    CHECK_EQUAL(0, strcmp(original.album, removed.album));
+}
+
+static void a_missing_or_damaged_name_does_not_lose_the_play_or_name_another_song(void)
+{
+    Library empty = {0};
+    ListeningText text;
+    open_card_history();
+    fake_hal_fail_file_writes(LISTENING_NAMES_PATH);
+    ListeningTrack track = log_one_play();
+    CHECK(!store.failed);
+    store.library = &empty;
+    CHECK(!find_text(&track, &text));
+    open_card_history();
+    uint32_t offset = store.log.root.next % LISTENING_LOG_CAPACITY * STORE_BLOCK_BYTES;
+    fake_hal_damage_file_writes(LISTENING_NAMES_PATH, offset + STORE_FIELD_BYTES, 0);
+    track = log_one_play();
+    CHECK(!store.failed);
+    store.library = &empty;
+    CHECK(!find_text(&track, &text));
+    open_card_history();
+    track = log_one_play();
+    store.library = &empty;
+    CHECK(find_text(&track, &text));
+    track.key ^= 1;
+    CHECK(!find_text(&track, &text));
+    track.key ^= 1;
+    store.log.root.next += LISTENING_LOG_CAPACITY;
+    CHECK(!find_text(&track, &text));
 }
 
 static void start_real_playback(void)
@@ -733,15 +809,20 @@ static void incomplete_or_idle_observations_do_not_start_history(void)
 
 static void every_lossless_codec_is_classified_as_lossless(void)
 {
-    static const HalAudioCodec codecs[] = {HAL_AUDIO_CODEC_FLAC, HAL_AUDIO_CODEC_WAV,
-                                           HAL_AUDIO_CODEC_ALAC, HAL_AUDIO_CODEC_AAC};
+    enum {
+        LOSSLESS = 6
+    };
+    static const HalAudioCodec codecs[] = {
+        HAL_AUDIO_CODEC_FLAC, HAL_AUDIO_CODEC_WAV,    HAL_AUDIO_CODEC_ALAC, HAL_AUDIO_CODEC_AIFF,
+        HAL_AUDIO_CODEC_APE,  HAL_AUDIO_CODEC_DSD,    HAL_AUDIO_CODEC_AAC,  HAL_AUDIO_CODEC_MP3,
+        HAL_AUDIO_CODEC_OPUS, HAL_AUDIO_CODEC_VORBIS, HAL_AUDIO_CODEC_WMA,  HAL_AUDIO_CODEC_QOA};
     for (uint32_t index = 0; index < sizeof codecs / sizeof codecs[0]; index++) {
         reset();
         ListeningObservation observation = observed(index + 1, 0, PLAYER_PLAYING);
         observation.status.format.codec = codecs[index];
         listening_store_follow(&store, observation, 0);
         CHECK(store.following);
-        CHECK_EQUAL(listening_format_class(index < 3, 44100, 16), store.active.format);
+        CHECK_EQUAL(listening_format_class(index < LOSSLESS, 44100, 16), store.active.format);
     }
 }
 
@@ -769,14 +850,16 @@ int main(void)
         TEST_CASE(the_last_song_finishing_is_not_reported_as_stopped),
         TEST_CASE(a_failed_write_is_retried_once_without_duplicate_counts),
         TEST_CASE(short_plays_survive_a_retry_before_the_normal_deadline),
+        TEST_CASE(clearing_history_cannot_write_to_a_busy_or_detached_volume),
         TEST_CASE(a_detached_store_never_writes_its_waiting_play_to_the_next_drive),
         TEST_CASE(an_uncertain_boot_write_is_resolved_before_the_first_play_is_logged),
         TEST_CASE(an_uncertain_commit_is_reloaded_before_a_retry),
         TEST_CASE(export_lookup_rejects_an_identity_that_now_names_another_track),
         TEST_CASE(export_lookup_finds_a_track_by_key_when_a_rebuild_moved_it),
-        TEST_CASE(a_missing_ranked_song_never_scans_the_whole_library_in_one_update),
-        TEST_CASE(missing_ranked_songs_share_one_scan_and_yield_between_batches),
-        TEST_CASE(ranking_a_slow_card_resumes_a_partial_batch_without_rereading_it),
+        TEST_CASE(missing_and_distant_songs_share_one_resumable_search),
+        TEST_CASE(removed_songs_keep_their_names_across_a_restart_without_searching_the_card),
+        TEST_CASE(album_lookup_recovers_the_album_index_after_a_rescan_even_with_a_saved_name),
+        TEST_CASE(a_missing_or_damaged_name_does_not_lose_the_play_or_name_another_song),
         TEST_CASE(songs_moved_by_added_music_are_found_near_their_old_place),
         TEST_CASE(a_search_for_a_deleted_song_reads_in_order_and_keeps_the_player_alive),
         TEST_CASE(incomplete_or_idle_observations_do_not_start_history),

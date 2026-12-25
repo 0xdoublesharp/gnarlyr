@@ -1,44 +1,25 @@
 #include "device/storage_reserve.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include "audio_dsp.h"
+#include "board.h"
 #include "core/seam.h"
-#include "device/audio_dsp.h"
-#include "overlay.h"
 
-static CORE_COLD bool load_dsp_window(uint32_t module)
+CORE_COLD FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
+                                               const FatReserveRequest *request)
 {
-    const BoardOverlay overlay = {.image_offset = 0,
-                                  .magic = AUDIO_MODULE_MAGIC(module),
-                                  .base = (uint8_t *)(uintptr_t)AUDIO_DSP_BASE,
-                                  .capacity = AUDIO_DSP_BYTES,
-                                  .module = module};
-    return board_overlay_load(&overlay);
-}
-
-static CORE_COLD FatReserveResult run(FatVolume *volume, const char *path, uint32_t size, bool grow)
-{
-    uint8_t previous = board_overlay_dsp_module();
-    FatReserveResult result = FAT_RESERVE_FAILED;
-    if (load_dsp_window(STORAGE_RESERVE_MODULE_NUMBER)) {
-        const StorageReserveEntry *entry =
-            (const StorageReserveEntry *)(uintptr_t)(AUDIO_DSP_BASE + OVERLAY_HEADER_BYTES);
-        if (entry->magic == STORAGE_RESERVE_MODULE_MAGIC) {
-            result = grow ? entry->grow(volume, path, size) : entry->reserve(volume, path, size);
-        }
-    }
-    if (previous != 0 && previous != STORAGE_RESERVE_MODULE_NUMBER) {
-        (void)load_dsp_window(previous);
-    }
+    uint8_t previous;
+    const StorageReserveEntry *entry =
+        board_audio_dsp_borrow(STORAGE_RESERVE_MODULE_NUMBER, &previous);
+    FatReserveResult result =
+        entry != NULL ? entry->reserve(volume, path, request) : FAT_RESERVE_FAILED;
+    board_audio_dsp_return(previous);
     return result;
 }
 
 CORE_COLD FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
 {
-    return run(volume, path, size, false);
-}
-
-CORE_COLD FatReserveResult fat_grow(FatVolume *volume, const char *path, uint32_t size)
-{
-    return run(volume, path, size, true);
+    return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size});
 }

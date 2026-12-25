@@ -116,6 +116,7 @@ typedef struct ScriptedSource {
     uint32_t rate;
     uint32_t next_rate;
     uint8_t bits;
+    uint8_t channels;
     bool dop;
 } ScriptedSource;
 
@@ -134,7 +135,7 @@ static bool scripted_open(void *context, const char *path, uint32_t start_ms, Au
     }
     *track = (AudioTrackInfo){
         .stream = {.sample_rate = rate,
-                   .channels = 2,
+                   .channels = source_state->channels == 0 ? 2 : source_state->channels,
                    .bits_per_sample = source_state->bits == 0 ? 16 : source_state->bits,
                    .max_block = 16},
         .dop = source_state->dop && strcmp(path, "second") != 0};
@@ -151,9 +152,13 @@ static AudioFrameResult scripted_next(void *context, AudioFrame *frame)
     if (source_state->frames_left == 0) {
         return AUDIO_FRAME_END;
     }
+    if (source_state->frames_left < 0) {
+        return AUDIO_FRAME_ERROR;
+    }
     source_state->frames_left--;
     *frame = (AudioFrame){.left = source_state->left,
-                          .right = source_state->right,
+                          .right = source_state->channels == 1 ? source_state->left
+                                                               : source_state->right,
                           .first_sample = 0,
                           .samples = 16,
                           .bits = source_state->bits == 0 ? 16 : source_state->bits};
@@ -207,7 +212,11 @@ static void dop_requires_wired_output_and_unity_processing(void)
     CHECK(!audio_engine_dop_allowed(&engine, true, 0));
     curve.band_count = 0;
     audio_engine_set_equalizer(&engine, &curve);
-    HalAudioEffects effects[] = {{.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}};
+    HalAudioEffects effects[] = {{.crossfeed = 1},
+                                 {.skip_silence = true},
+                                 {.speech_boost = true},
+                                 {.stereo_width = 1},
+                                 {.reverse_stereo = 1}};
     for (size_t index = 0; index < sizeof effects / sizeof effects[0]; index++) {
         audio_engine_set_effects(&engine, effects[index]);
         CHECK(!audio_engine_dop_allowed(&engine, true, 0));
@@ -359,6 +368,114 @@ static void a_queued_track_follows_without_a_gap(void)
     CHECK_EQUAL(10u, status.position_ms);
 }
 
+static void queue_pregap(void)
+{
+    AudioEngineTrack queued = {.path = "second", .token = 2, .pregap = true};
+    audio_engine_queue_next(&engine, &queued);
+    pump_until_full(0);
+}
+
+static void check_pregap(uint32_t rate, bool dop)
+{
+    uint32_t end = 16 + 2 * rate;
+    for (uint32_t consumed = 16; consumed < end;) {
+        pump_until_full(consumed);
+        AudioEngineStatus status = audio_engine_status(&engine);
+        CHECK_EQUAL(1u, status.token);
+        CHECK_EQUAL(16u, status.position_samples);
+        CHECK_EQUAL(((end - consumed) * 1000 + rate - 1) / rate, status.pregap_ms);
+        uint32_t next = end - consumed > 1024 ? consumed + 1024 : end;
+        bool quiet = true;
+        for (uint32_t frame = consumed; frame < next; frame++) {
+            uint32_t word = dop ? (frame & 1u ? 0xFA696900u : 0x05696900u) : 0;
+            uint32_t index = (frame % RING_FRAMES) * 2;
+            quiet = quiet && ring[index] == word && ring[index + 1] == word;
+        }
+        CHECK(quiet);
+        consumed = next;
+    }
+    audio_engine_observe(&engine, end - 1);
+    CHECK_EQUAL(1u, audio_engine_status(&engine).pregap_ms);
+    audio_engine_observe(&engine, end);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    CHECK_EQUAL(0u, audio_engine_stats(&engine).underruns);
+}
+
+static void stereo_pregap_is_exact_and_keeps_the_old_token_until_following_pcm(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    CHECK(frame_is(15, 16, -16, 16));
+    audio_engine_observe(&engine, 15);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    check_pregap(44100, false);
+    CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).position_ms);
+    CHECK(frame_is((16 + 2 * 44100) % RING_FRAMES, 1, -1, 16));
+}
+
+static void dop_pregap_keeps_markers_until_the_output_format_changes(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.rate = 176400;
+    scripted.next_rate = 44100;
+    scripted.bits = 24;
+    scripted.dop = true;
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    uint32_t next_rate;
+    CHECK(!audio_engine_wants_rate(&engine, &next_rate));
+    check_pregap(176400, true);
+    CHECK_EQUAL(1u, audio_engine_status(&engine).token);
+    CHECK(audio_engine_wants_rate(&engine, &next_rate));
+    CHECK_EQUAL(44100u, next_rate);
+    audio_engine_restart(&engine);
+    CHECK(!engine.output_dop);
+    CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+}
+
+static void replacing_or_seeking_a_pregap_discards_the_buffered_silence(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_pregap();
+    audio_engine_observe(&engine, 64);
+    CHECK(audio_engine_status(&engine).pregap_ms != 0);
+    CHECK(audio_engine_seek(&engine, 0));
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+    queue_pregap();
+    audio_engine_observe(&engine, 64);
+    CHECK(audio_engine_status(&engine).pregap_ms != 0);
+    queue_file("second", 3);
+    pump_until_full(0);
+    audio_engine_observe(&engine, 16);
+    CHECK_EQUAL(3u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).pregap_ms);
+}
+
+static void a_decoder_error_clears_the_ring_when_a_pregap_was_queued(void)
+{
+    start_scripted_engine(0, 1);
+    CHECK(play_file("first", 0, 1));
+    AudioEngineTrack queued = {.path = "second", .token = 2, .pregap = true};
+    audio_engine_queue_next(&engine, &queued);
+    audio_engine_pump(&engine, 0);
+    ring[32] = ring[33] = UINT32_MAX;
+    scripted.frames_left = -1;
+    audio_engine_pump(&engine, 0);
+    CHECK(frame_is(16, 0, 0, 16));
+    audio_engine_observe(&engine, 16);
+    AudioEngineStatus status = audio_engine_status(&engine);
+    CHECK(status.failed);
+    CHECK_EQUAL(AUDIO_ENGINE_STOPPED, status.state);
+    CHECK_EQUAL(0u, status.pregap_ms);
+}
+
 static void a_range_ends_at_its_end_and_goes_silent(void)
 {
     start_engine();
@@ -493,6 +610,10 @@ static void the_stream_description_follows_the_audio_into_the_next_track(void)
     CHECK_EQUAL(18719u, audio_engine_status(&engine).track.audio_bytes);
 }
 
+enum {
+    LEAD_96K = 96000 / 64
+};
+
 static void a_next_track_at_another_rate_waits_for_the_ring_to_drain(void)
 {
     start_engine();
@@ -506,8 +627,12 @@ static void a_next_track_at_another_rate_waits_for_the_ring_to_drain(void)
     CHECK_EQUAL(96000u, rate);
     audio_engine_restart(&engine);
     pump_until_full(0);
-    CHECK(ring_holds("lpc_24_96k_stereo", 0, 0, 5000, 24));
+    CHECK(frame_is(LEAD_96K - 1, 0, 0, 24));
+    CHECK(ring_holds("lpc_24_96k_stereo", 0, LEAD_96K, 5000, 24));
     CHECK_EQUAL(4u, audio_engine_status(&engine).token);
+    CHECK_EQUAL(0u, audio_engine_status(&engine).position_ms);
+    audio_engine_observe(&engine, LEAD_96K + 960);
+    CHECK_EQUAL(10u, audio_engine_status(&engine).position_ms);
     CHECK_EQUAL(96000u, audio_engine_rate(&engine));
 }
 
@@ -543,6 +668,7 @@ static void a_rate_change_plays_silence_while_the_output_runs_past_the_last_samp
         CHECK(audio_engine_wants_rate(&engine, &rate));
         CHECK_EQUAL(96000u, rate);
     }
+    CHECK_EQUAL(64u, engine.end_at);
     CHECK_EQUAL(0u, audio_engine_stats(&engine).underruns);
 }
 
@@ -1020,6 +1146,8 @@ static void low_rate_filter_tail_drains_before_the_next_output_clock_is_requeste
     CHECK(audio_engine_wants_rate(&engine, &rate));
     CHECK_EQUAL(96000, rate);
     CHECK_EQUAL(reference.frames, engine.end_at);
+    CHECK(engine.produced > engine.end_at);
+    CHECK(output_reads_silence(engine.end_at, engine.produced - engine.end_at));
     CHECK_EQUAL(44100, audio_engine_rate(&engine));
     audio_engine_restart(&engine);
     CHECK_EQUAL(96000, audio_engine_rate(&engine));
@@ -1112,6 +1240,9 @@ static void rates_up_to_192_khz_play_and_higher_ones_are_refused(void)
     CHECK(scripted_rate_plays(176400));
     CHECK_EQUAL(176400u, audio_engine_rate(&engine));
     CHECK(scripted_rate_plays(96000));
+    CHECK(!scripted_rate_plays(352800));
+    CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
+    CHECK_EQUAL(352800u, audio_engine_refusal(&engine).sample_rate);
     CHECK(!scripted_rate_plays(384000));
     CHECK_EQUAL(AUDIO_REFUSAL_RATE, audio_engine_refusal(&engine).problem);
     CHECK_EQUAL(384000u, audio_engine_refusal(&engine).sample_rate);
@@ -1284,8 +1415,11 @@ static bool processes_high_rate(uint32_t rate, const HalAudioEqualizer *curve,
 static void only_software_processing_above_48_khz_is_high_rate_processing(void)
 {
     static const HalAudioEffects NONE = {0};
-    static const HalAudioEffects EACH[] = {
-        {.crossfeed = 1}, {.skip_silence = true}, {.speech_boost = true}};
+    static const HalAudioEffects EACH[] = {{.crossfeed = 1},
+                                           {.skip_silence = true},
+                                           {.speech_boost = true},
+                                           {.stereo_width = 1},
+                                           {.reverse_stereo = 1}};
     CHECK(processes_high_rate(192000, &POP, NONE));
     CHECK(processes_high_rate(88200, &POP, NONE));
     CHECK(!processes_high_rate(192000, &FLAT, NONE));
@@ -1309,6 +1443,10 @@ static void audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing(vo
     CHECK(!audio_engine_processes_high_rate(&engine));
     CHECK(processes_high_rate(192000, &FLAT, (HalAudioEffects){.crossfeed = 1}));
     engine.decode_track.stream.channels = 1;
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    audio_engine_set_effects(&engine, (HalAudioEffects){.stereo_width = 2});
+    CHECK(!audio_engine_processes_high_rate(&engine));
+    audio_engine_set_effects(&engine, (HalAudioEffects){.reverse_stereo = 1});
     CHECK(!audio_engine_processes_high_rate(&engine));
 }
 
@@ -1356,6 +1494,63 @@ static void ending_preview_on_the_same_curve_requests_apply_without_clearing_his
     CHECK_EQUAL(before.x1, equalizer.history[0][1].x1);
     CHECK_EQUAL(before.y2, equalizer.history[0][1].y2);
     CHECK(!audio_engine_set_equalizer(&engine, &POP));
+}
+
+static uint32_t largest_step(uint32_t first, uint32_t frames)
+{
+    const int32_t *ring_words = (const int32_t *)engine.config.ring;
+    uint32_t limit = engine.config.ring_words / 2;
+    uint32_t largest = 0;
+    for (uint32_t frame = first; frame != first + frames; frame++) {
+        int32_t before = ring_words[2 * ((frame - 1) % limit)] >> 8;
+        int32_t after = ring_words[2 * (frame % limit)] >> 8;
+        uint32_t step = (uint32_t)(after > before ? after - before : before - after);
+        largest = step > largest ? step : largest;
+    }
+    return largest;
+}
+
+static void switching_curves_while_playing_leaves_no_step_in_the_samples(void)
+{
+    static const HalAudioEqualizer QUIET = {.band_hz = {100},
+                                            .gain_half_db = {-24},
+                                            .band_count = 1,
+                                            .pre_gain = 4096,
+                                            .preview = true};
+    const HalAudioEqualizer *const curves[] = {&FLAT, &QUIET, &FLAT, &POP, &QUIET, &POP};
+    for (int turn = 1; turn < 6; turn++) {
+        start_equalized_engine(curves[turn - 1]);
+        CHECK(play_file("lpc_16_44k_stereo", 0, 1));
+        audio_engine_pump(&engine, 0);
+        uint32_t switched = engine.produced;
+        CHECK(switched > 1024);
+        uint32_t natural = largest_step(switched - 1024, 1024);
+        CHECK(audio_engine_set_equalizer(&engine, curves[turn]));
+        CHECK(engine.curve_switched);
+        pump_until_full(0);
+        CHECK(!engine.curve_switched);
+        CHECK(engine.produced > switched + 256);
+        CHECK(largest_step(switched, 1) <= natural);
+    }
+}
+
+static void a_curve_switch_stays_smooth_when_the_ring_takes_a_few_frames_at_a_time(void)
+{
+    static const HalAudioEqualizer QUIET = {
+        .band_hz = {100}, .gain_half_db = {-24}, .band_count = 1, .pre_gain = 4096};
+    start_equalized_engine(&FLAT);
+    engine.config.ring_words = engine.ring_capacity = 2 * 3000;
+    CHECK(play_file("lpc_16_44k_stereo", 0, 1));
+    pump_until_full(0);
+    uint32_t switched = engine.produced;
+    uint32_t natural = largest_step(switched - 1024, 1024);
+    CHECK(audio_engine_set_equalizer(&engine, &QUIET));
+    for (uint32_t heard = 3; heard <= 300; heard += 3) {
+        audio_engine_pump(&engine, heard);
+        CHECK_EQUAL(switched + heard, engine.produced);
+    }
+    CHECK_EQUAL(0, engine.switch_frames);
+    CHECK(largest_step(switched, 256) <= natural);
 }
 
 static void replacing_a_buffered_next_song_keeps_the_current_position(void)
@@ -1438,8 +1633,8 @@ static void adding_after_the_decoder_ended_replaces_buffered_silence(void)
     audio_engine_observe(&engine, 441);
     queue_file("odd_blocks_16", 5);
     pump_until_full(0);
-    CHECK(ring_holds("odd_blocks_16", 0, 1764, 3001, 16));
-    audio_engine_observe(&engine, 1764);
+    CHECK(ring_holds("odd_blocks_16", 0, 2205, 3001, 16));
+    audio_engine_observe(&engine, 2205);
     CHECK_EQUAL(5u, audio_engine_status(&engine).token);
 }
 
@@ -1632,8 +1827,8 @@ static void live_normalization_targets_the_decoder_while_a_new_output_clock_wait
     Fixture pcm = load("lpc_24_96k_stereo", "pcm");
     for (uint32_t sample = 0; sample < 200; sample++) {
         uint32_t expected = gained_word(word_of(expected_at(&pcm, sample), 24), 16384);
-        CHECK_EQUAL(expected, ring[sample]);
-        if (expected != ring[sample]) {
+        CHECK_EQUAL(expected, ring[2 * LEAD_96K + sample]);
+        if (expected != ring[2 * LEAD_96K + sample]) {
             break;
         }
     }
@@ -1810,12 +2005,74 @@ static void hardware_balance_keeps_unity_and_software_fallback_scales_samples(vo
     CHECK(frame_is(1, 1, -2, 16));
 }
 
+static void reverse_stereo_and_balance_agree_between_mono_and_stereo_tracks(void)
+{
+    HeadphoneAudio favor_left = {.left = 65536, .right = 32768, .ceiling = 60};
+    for (int reversed = 0; reversed <= 1; reversed++) {
+        start_scripted_engine(0, 1);
+        for (int index = 0; index < 16; index++) {
+            scripted.left[index] = 400;
+            scripted.right[index] = 200;
+        }
+        audio_engine_set_headphones(&engine, favor_left);
+        audio_engine_set_effects(&engine, (HalAudioEffects){.reverse_stereo = (uint8_t)reversed});
+        CHECK(play_file("stereo", 0, 1));
+        pump_until_full(0);
+        if (reversed) {
+            CHECK(frame_is(0, 100, 400, 16));
+        } else {
+            CHECK(frame_is(0, 400, 100, 16));
+        }
+
+        start_scripted_engine(0, 1);
+        scripted.channels = 1;
+        for (int index = 0; index < 16; index++) {
+            scripted.left[index] = 400;
+        }
+        audio_engine_set_headphones(&engine, favor_left);
+        audio_engine_set_effects(&engine, (HalAudioEffects){.reverse_stereo = (uint8_t)reversed});
+        CHECK(play_file("mono", 0, 1));
+        pump_until_full(0);
+        if (reversed) {
+            CHECK(frame_is(0, 200, 400, 16));
+        } else {
+            CHECK(frame_is(0, 400, 200, 16));
+        }
+    }
+}
+
+static void clear_words_zeroes_pcm_and_preserves_alternating_dop_markers(void)
+{
+    uint32_t words[8] = {1, 2, 3, 4, 5, 6, 7, 8};
+    audio_engine_clear_words(NULL, 0, 0, false);
+    audio_engine_clear_words(NULL, 0, 1, true);
+    audio_engine_clear_words(words + 2, 2, 0, false);
+    CHECK_EQUAL(1u, words[0]);
+    CHECK_EQUAL(2u, words[1]);
+    CHECK_EQUAL(0u, words[2]);
+    CHECK_EQUAL(0u, words[3]);
+    CHECK_EQUAL(0u, words[4]);
+    CHECK_EQUAL(0u, words[5]);
+    CHECK_EQUAL(7u, words[6]);
+    CHECK_EQUAL(8u, words[7]);
+    audio_engine_clear_words(words, 3, 1, true);
+    CHECK_EQUAL(0xFA696900u, words[0]);
+    CHECK_EQUAL(0xFA696900u, words[1]);
+    CHECK_EQUAL(0x05696900u, words[2]);
+    CHECK_EQUAL(0x05696900u, words[3]);
+    CHECK_EQUAL(0xFA696900u, words[4]);
+    CHECK_EQUAL(0xFA696900u, words[5]);
+    CHECK_EQUAL(7u, words[6]);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(clear_words_zeroes_pcm_and_preserves_alternating_dop_markers),
         TEST_CASE(dop_requires_wired_output_and_unity_processing),
         TEST_CASE(dop_ring_preserves_payload_and_switches_to_same_rate_pcm),
         TEST_CASE(hardware_balance_keeps_unity_and_software_fallback_scales_samples),
+        TEST_CASE(reverse_stereo_and_balance_agree_between_mono_and_stereo_tracks),
         TEST_CASE(a_zero_sleep_deadline_and_rearming_stay_bounded),
         TEST_CASE(arming_sleep_near_the_end_starts_the_shorter_fade_at_full_level),
         TEST_CASE(ab_repeat_keeps_exact_submillisecond_samples_and_loops_without_advancing),
@@ -1838,6 +2095,8 @@ int main(void)
         TEST_CASE(only_software_processing_above_48_khz_is_high_rate_processing),
         TEST_CASE(audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing),
         TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
+        TEST_CASE(switching_curves_while_playing_leaves_no_step_in_the_samples),
+        TEST_CASE(a_curve_switch_stays_smooth_when_the_ring_takes_a_few_frames_at_a_time),
         TEST_CASE(the_current_path_is_the_track_being_played),
         TEST_CASE(pumping_before_the_first_track_leaves_the_engine_stopped),
         TEST_CASE(a_source_that_is_not_ready_leaves_the_ring_alone),
@@ -1850,6 +2109,10 @@ int main(void)
         TEST_CASE(twenty_four_bit_audio_reaches_the_ring_exactly),
         TEST_CASE(the_end_of_a_track_without_a_next_one_stops_and_goes_silent),
         TEST_CASE(a_queued_track_follows_without_a_gap),
+        TEST_CASE(stereo_pregap_is_exact_and_keeps_the_old_token_until_following_pcm),
+        TEST_CASE(dop_pregap_keeps_markers_until_the_output_format_changes),
+        TEST_CASE(replacing_or_seeking_a_pregap_discards_the_buffered_silence),
+        TEST_CASE(a_decoder_error_clears_the_ring_when_a_pregap_was_queued),
         TEST_CASE(a_range_ends_at_its_end_and_goes_silent),
         TEST_CASE(a_range_starts_at_its_start_and_reports_file_positions),
         TEST_CASE(a_range_starting_in_a_later_frame_starts_at_its_exact_sample),

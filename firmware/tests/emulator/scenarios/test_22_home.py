@@ -4,10 +4,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, SETTINGS_DISPLAY_GROUP, english, main
+from player_image_harness import (DISPLAY_HOME_SCREEN_ROW, PlayerImageHarness, SETTINGS_DISPLAY_GROUP,
+                                  english, main)
+
+SCREEN_OPEN_LIMIT_MS = 1000
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def screen_prefix(self, machine):
         log = machine.read_memory(machine.symbols["loop"], 776)
         recorded, next_slot = struct.unpack_from("<II", log, 768)
@@ -18,13 +21,16 @@ class EchoImageTest(EchoImageHarness):
         self.fail("no screen transition recorded")
 
     def assert_screen(self, rig, string_id):
-        self.assertEqual(self.screen_prefix(rig.machine), english(string_id)[:7])
+        machine, expected = rig.machine, english(string_id)[:7]
+        machine.run(until=lambda: self.screen_prefix(machine) == expected,
+                    until_ms=machine.milliseconds() + SCREEN_OPEN_LIMIT_MS)
+        self.assertEqual(self.screen_prefix(machine), expected)
 
     def test_home_defaults_automatic_now_playing_and_hidden_editor_items(self):
         rig = self.playback_rig()
         self.wait_for_initial_music_scan(rig)
         for string_id in ("STR_MUSIC", "STR_MIXTAPES", "STR_LISTENING", "STR_USB_MODE",
-                          "STR_CLOCK", "STR_SETTINGS"):
+                          "STR_CLOCK", "STR_BOOKS", "STR_SETTINGS"):
             rig.press("play")
             self.assert_screen(rig, string_id)
             rig.press("back")
@@ -48,12 +54,12 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         self.assert_screen(rig, "STR_UP_NEXT")
         rig.press("back")
-        rig.press_many("next", 4)
+        rig.press_many("next", 5)
         rig.press("play")
         self.assert_screen(rig, "STR_SETTINGS")
         rig.press_many("next", SETTINGS_DISPLAY_GROUP)
         rig.press("play")
-        rig.press_many("next", 7)
+        rig.press_many("next", DISPLAY_HOME_SCREEN_ROW)
         rig.press("play")
         self.assert_screen(rig, "STR_HOME_SCREEN")
         rig.press_many("next", 6)
@@ -66,4 +72,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -19,6 +19,9 @@ TARGETS = {
     "mix_catalog": 256,
     "settings_codec": 128,
     "cue_sheet": 65536,
+    "book_text": 16384,
+    "book_store": 8192,
+    "books_ui": 256,
     "discovery_screen": 256,
     "personal_tags": 320,
     "browse_screen": 256,
@@ -38,7 +41,9 @@ TARGETS = {
     "audio_engine": 256,
     "asf_track": 262144,
     "ape_track": 262144,
+    "wavpack_track": 262144,
     "dsd_track": 262144,
+    "qoa": 16384,
     "card_format": 64,
     "playback_views": 256,
     "cover_flow": 256,
@@ -83,6 +88,11 @@ def nested_asf_seed(levels):
 
 
 SEEDS = {
+    "qoa": [
+        b"qoaf" + struct.pack(">IIHH", 31, (1 << 24) | 44100, 31, 40) + bytes(32),
+        struct.pack(">IHH", (2 << 24) | 48000, 20, 56) + b"\x7f\xff" * 24,
+        b"qoaf" + bytes(12),
+    ],
     "track_tags": [
         b"\0",
         nested_asf_seed(2),
@@ -125,6 +135,19 @@ SEEDS = {
         b"TRACK 02 AUDIO\nINDEX 01 00:00:75\nTRACK 03 AUDIO\nINDEX 01 00:00:00 trailing\n",
         b"FILE a.flac WAVE\nTRACK 01 AUDIO\nINDEX 01 00:10:00\n"
         b"TRACK 02 AUDIO\nINDEX 01 00:05:00\nTRACK 03 AUDIO\nINDEX 01 00:10:00\n",
+    ],
+    "book_text": [
+        b"\x14A short book.\n\nIts second paragraph wraps over several lines on the player.\r\n",
+        b"\x03" + "\ufefFor\u00eat \u6771\u4eac\n".encode(),
+        b"\x14\xff\xfe" + "UTF-16 \u6771\u4eac \U0001f4d6\n".encode("utf-16-le") * 8,
+        b"\x14\xfe\xff" + "UTF-16 \u6771\u4eac \U0001f4d6\n".encode("utf-16-be") * 8,
+        b"\x0b" + b"caf\xe9 " * 40 + b"x" * 600,
+    ],
+    "book_store": [b"\0" * 64, bytes(range(256)) * 4, b"\xff" * 128],
+    "books_ui": [
+        bytes(range(96)),
+        bytes([0, 1, 2, 3, 4, 5, 8, 9, 10, 11, 12, 13]) * 8,
+        bytes([0x20, 0x41, 0x62, 0x83, 0xa4, 0xc5, 0xe0, 0xff]) * 12,
     ],
     "discovery_screen": [
         bytes(range(96)),
@@ -182,6 +205,7 @@ SEEDS = {
     "audio_engine": [bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32],
     "asf_track": [b"\0", bytes(range(128))],
     "ape_track": [b"\0", b"MAC " + bytes(124)],
+    "wavpack_track": [b"wvpk" + bytes(28)],
     "dsd_track": [b"\0", b"DSD " + bytes(124), b"FRM8" + bytes(124)],
     "card_format": [b"\0" * 16, bytes(range(16)), b"\xff\0\0\0" * 4],
     "playback_views": [bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32, b"\x19\x04"],
@@ -210,9 +234,9 @@ FIXTURES = {
         *sorted((SOURCE / "tests/fixtures/m4b_real/Audiobooks").glob("*.m4b")),
     ],
     "cover_image": [
-        ROOT / "site/assets/screens/home.png",
-        ROOT / "site/assets/screens/cover-flow.png",
-        *sorted((ROOT / "site/assets/social").glob("home-*.png")),
+        ROOT / "examples/themes/basement-copy/home-landscape.png",
+        ROOT / "examples/themes/basement-copy/list.png",
+        ROOT / "examples/themes/desktop-98/home-portrait.png",
     ],
     "mp3_probe": [
         SOURCE / "tests/fixtures/tags/id3v24.mp3",
@@ -231,6 +255,7 @@ FIXTURES = {
         *sorted((SOURCE / "tests/fixtures/wma").glob("*.wma")),
         SOURCE / "tests/fixtures/tags/tagged.wma",
     ],
+    "wavpack_track": sorted((SOURCE / "tests/fixtures/wavpack").glob("*.wv")),
     "ape_track": [
         *sorted((SOURCE / "tests/fixtures/ape").glob("*.ape")),
         SOURCE / "tests/fixtures/tags/tagged.ape",
@@ -367,7 +392,7 @@ def ffmpeg_jobs(directory, tone_rate=8000):
                          *codec, "-c:v", "copy", "-disposition:v", "attached_pic",
                          directory / f"{name}-art-{cover.split('.')[0]}{suffix}"])
     chapters = directory / "chapters.ffmeta"
-    jobs.append(["-f", "lavfi", "-i", TONE.format(rate=8000, seconds=1), "-i", chapters, "-map_metadata", "1",
+    jobs.append(["-f", "lavfi", "-i", TONE.format(rate=tone_rate, seconds=1), "-i", chapters, "-map_metadata", "1",
                  "-map_chapters", "1", "-c:a", "aac", "-b:a", "16k", directory / "chapters.m4b"])
     return jobs
 

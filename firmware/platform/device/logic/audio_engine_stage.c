@@ -6,6 +6,12 @@ enum {
     WORD_SHIFT = 8
 };
 
+static __attribute__((noinline)) AudioFadeRamp fade_down(const AudioEngine *engine,
+                                                         uint32_t fade_ms)
+{
+    return audio_engine_fade_ramp(engine, fade_ms, 0);
+}
+
 static bool fading_out(AudioEngine *engine)
 {
     if (engine->fade_out.begun) {
@@ -14,8 +20,8 @@ static bool fading_out(AudioEngine *engine)
     bool wanted = engine->has_next && engine->next_fade_ms != 0 && engine->segment_count > 0 &&
                   !audio_engine_same_text(engine->segments[engine->segment_count - 1].path,
                                           engine->next_path);
-    engine->fade_out = wanted ? audio_engine_fade_ramp(engine, engine->next_fade_ms, 0)
-                              : (AudioFadeRamp){.active = false};
+    engine->fade_out =
+        wanted ? fade_down(engine, engine->next_fade_ms) : (AudioFadeRamp){.active = false};
     return engine->fade_out.active;
 }
 
@@ -30,8 +36,8 @@ static bool remaining_output(const AudioEngine *engine, int64_t *remaining)
     if (engine->stretching) {
         input = audio_tempo_stage_pending(input > 0 ? (uint32_t)input : 0);
     }
-    *remaining =
-        input * audio_engine_output_factor(engine) + audio_resample_pending(&engine->resample);
+    input *= audio_engine_output_factor(engine);
+    *remaining = input + (audio_resample_pending(&engine->resample) + engine->piped);
     return true;
 }
 
@@ -54,7 +60,7 @@ CORE_SEAM void audio_engine_stage_shape(AudioEngine *engine, uint32_t first, boo
         audio_fade_out(block, &engine->fade_out, remaining);
     }
     if (engine->sleep_fading) {
-        AudioFadeRamp sleep = audio_engine_fade_ramp(engine, engine->sleep_fade_ms, 0);
+        AudioFadeRamp sleep = fade_down(engine, engine->sleep_fade_ms);
         audio_fade_out(block, &sleep, (int32_t)(engine->sleep_end_at - engine->produced));
     }
 }
@@ -85,6 +91,27 @@ static void pull_through_resampler(AudioEngine *engine)
         }
         audio_resample_push(&engine->resample, stage, made);
         audio_engine_render_resampled(engine);
+    }
+}
+
+CORE_SEAM void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    uint32_t frames = audio_engine_ring_frames(engine);
+    uint32_t shift = AUDIO_ENGINE_REBASE_AT - AUDIO_ENGINE_REBASE_AT % (2 * frames);
+    *consumed -= shift;
+    engine->consumed -= shift;
+    engine->produced -= shift;
+    engine->end_at -= shift;
+    engine->pregap_start -= shift;
+    engine->pregap_end -= shift;
+    engine->sleep_end_at -= shift;
+    engine->fade_in.start -= shift;
+    for (int index = 0; index < engine->segment_count; index++) {
+        engine->segments[index].start -= shift;
+    }
+    AudioSkip *skip = &engine->effects.skip;
+    for (uint32_t index = 0; index < skip->marks; index++) {
+        skip->mark[index].at -= shift;
     }
 }
 

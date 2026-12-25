@@ -5,11 +5,14 @@
 
 #include "device/battery_gauge.h"
 #include "device/board_pins.h"
+#include "device/eq_pipe.h"
 #include "hal/clock.h"
 #include "hal/system.h"
 
 enum {
-    BOARD_SCRATCH_WORDS = 1024
+    BOARD_SCRATCH_WORDS = 1024,
+    BOARD_DAC_RING_FRAMES = 4096,
+    BOARD_DAC_SPARE_BYTES = 0x8000
 };
 
 extern uint32_t board_scratch[BOARD_SCRATCH_WORDS];
@@ -41,6 +44,7 @@ void board_input_start(void);
 uint8_t board_input_held(void);
 void board_glyphs_start(void);
 void board_extension_start(void);
+void board_extension2_start(void);
 void board_wall_time_delete_file(void);
 #define BOARD_LANGUAGE_TABLE_OFFSET 0x2C0100u
 #define BOARD_LANGUAGE_TABLE_MAGIC 0x544C5344u
@@ -56,6 +60,7 @@ typedef struct BoardImageTable {
 bool board_slot_table_row(uint32_t slot, const BoardImageTable *listing, uint32_t index,
                           uint32_t *row);
 void board_input_sample(uint32_t now_ms);
+void board_wheel_sample(uint32_t now_ms);
 bool board_input_pending(void);
 BatteryGauge board_battery_gauge(void);
 void board_battery_restart(void);
@@ -92,20 +97,31 @@ typedef enum Core1Program {
     CORE1_PROGRAM_OPUS,
     CORE1_PROGRAM_DSD,
     CORE1_PROGRAM_APE,
-    CORE1_PROGRAM_WMA
+    CORE1_PROGRAM_WMA,
+    CORE1_PROGRAM_QOA,
+    CORE1_PROGRAM_USB_EQ,
+    CORE1_PROGRAM_EQ_PIPE,
+    CORE1_PROGRAM_HELD,
+    CORE1_PROGRAM_STARTING,
+    CORE1_PROGRAM_WAVPACK
 } Core1Program;
 
 bool board_core1_start_stream(Core1Program program);
+extern bool board_core1_active;
+extern Core1Program board_core1_streaming_program;
 void board_core1_park(void);
+EqPipeStart board_core1_start_eq_pipe(void);
+void board_core1_hold(void);
 void board_core1_stop(void);
 bool board_core1_streaming(void);
 uint32_t board_core1_program(void);
 void board_audio_before_clock_change(void);
 void board_audio_after_clock_change(void);
 void board_audio_shut_down(void);
-uint8_t board_audio_volume_level(void);
 bool board_audio_converting(void);
+bool board_audio_output_idle(void);
 bool board_audio_running_low(void);
+void board_audio_top_up(void);
 uint32_t board_audio_plan_rest(bool dark);
 void board_audio_set_attenuation(uint8_t steps);
 struct DacEqProgram;

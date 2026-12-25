@@ -3,17 +3,17 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, struct
+from player_image_harness import PlayerImageHarness, main, struct
 
 ALL_EFFECTS = 3 | 1 << 8 | 1 << 16
 MEASURE_MS = 2000
 EFFECTS_LOAD_LIMIT_PERCENT = 15
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def paused_speech_rig(self, rate):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         frames = bytearray()
         for index in range(rate * 12):
             spoken = index % (3 * rate) < rate
@@ -75,4 +75,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

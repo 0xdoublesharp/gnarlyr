@@ -207,18 +207,44 @@ static void a_streamed_read_is_one_cmd18_without_a_count_unless_counted(void)
     start();
     CHECK(card_stream_open(&stream, &ops, (CardStreamStart){0x40, 4, true}));
     CHECK(card_stream_close(&stream, true));
-    static const CallKind open_ended[] = {CALL_BEGIN, CALL_END, CALL_STOP, CALL_READY};
-    check_kinds(open_ended, 4);
+    static const CallKind open_ended[] = {CALL_BEGIN, CALL_END, CALL_STOP};
+    check_kinds(open_ended, 3);
     CHECK_EQUAL(CARD_READ_MULTIPLE_BLOCK, card.calls[0].command);
     start();
     ops.counted = true;
     CHECK(card_stream_open(&stream, &ops, (CardStreamStart){0x40, 4, true}));
     CHECK(card_stream_close(&stream, true));
-    static const CallKind counted[] = {CALL_ERASE, CALL_BEGIN, CALL_END, CALL_READY};
-    check_kinds(counted, 4);
+    static const CallKind counted[] = {CALL_ERASE, CALL_BEGIN, CALL_END};
+    check_kinds(counted, 3);
     start();
     CHECK(card_stream_open(&stream, &ops, (CardStreamStart){0x40, 1, true}));
     CHECK_EQUAL(CARD_READ_SINGLE_BLOCK, card.calls[0].command);
+}
+
+static void open_read(void)
+{
+    start();
+    CHECK(card_stream_open(&stream, &ops, (CardStreamStart){0x40, 4, true}));
+}
+
+static void a_failed_streamed_read_still_waits_for_the_card(void)
+{
+    static const CallKind incomplete[] = {CALL_BEGIN, CALL_STOP, CALL_READY};
+    static const CallKind bad_end[] = {CALL_BEGIN, CALL_END, CALL_STOP, CALL_READY};
+    static const CallKind bad_feed[] = {CALL_BEGIN, CALL_MORE, CALL_STOP, CALL_READY};
+    uint32_t accepted = 0;
+    open_read();
+    CHECK(!card_stream_close(&stream, false));
+    check_kinds(incomplete, 3);
+    open_read();
+    card.end_fails = true;
+    CHECK(!card_stream_close(&stream, true));
+    check_kinds(bad_end, 4);
+    open_read();
+    card.more_fails = true;
+    CHECK(!card_stream_feed(&stream, words, 128, &accepted));
+    CHECK(!card_stream_close(&stream, true));
+    check_kinds(bad_feed, 4);
 }
 
 static void a_refused_open_fails_and_is_stopped_on_close(void)
@@ -352,6 +378,7 @@ int main(void)
         TEST_CASE(a_feed_failure_stops_further_feeding_and_fails_the_close),
         TEST_CASE(a_refused_open_fails_and_is_stopped_on_close),
         TEST_CASE(a_streamed_read_is_one_cmd18_without_a_count_unless_counted),
+        TEST_CASE(a_failed_streamed_read_still_waits_for_the_card),
         TEST_CASE(one_block_is_a_single_write_then_a_ready_wait),
         TEST_CASE(several_blocks_are_one_multiple_write_a_stop_and_a_ready_wait),
         TEST_CASE(a_failed_multiple_write_still_stops_and_waits_but_fails),

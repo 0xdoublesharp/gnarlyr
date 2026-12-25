@@ -23,14 +23,12 @@ void board_profile_wait(void);
 uint64_t board_idle_microseconds(void);
 extern PcProfile board_pc_profile;
 extern bool board_profile_held;
-extern uint32_t board_debug_grf[DEBUG_REPORT_GRF_WORDS];
 extern PowerHistory board_debug_history;
 extern StartInfo board_start_info;
 extern BatteryDisplay board_power_display;
 extern DacDiagnostics board_dac_diagnostics;
 
 PcProfile *board_profile(void);
-void board_profile_hold(bool hold);
 typedef struct BoardBatteryReading {
     bool known;
     uint16_t raw;
@@ -42,13 +40,10 @@ void board_debug_battery_reading(uint16_t raw);
 BoardBatteryReading board_debug_battery_raw(void);
 bool board_debug_usb_kept_on(void);
 void board_debug_keep_usb_on(bool kept_on);
-void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms);
-const PowerHistory *board_debug_power_history(void);
+void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms, const BatteryGauge *gauge);
 void board_debug_boot(void);
 void board_debug_note_restarted(void);
 uint32_t board_debug_interrupted_line(void);
-void board_debug_read_grf(uint32_t *words);
-const uint32_t *board_debug_grf_start(void);
 bool board_debug_usb_supply_held_off(void);
 bool board_debug_take_reconnect(void);
 bool board_debug_usb_forced(void);
@@ -89,10 +84,12 @@ static inline bool board_debug_usb_kept_on(void)
     return false;
 }
 
-static inline void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms)
+static inline void board_debug_power_levels(bool vbus, bool pin_high, uint32_t now_ms,
+                                            const BatteryGauge *gauge)
 {
     (void)vbus;
     (void)pin_high;
+    (void)gauge;
     (void)now_ms;
 }
 

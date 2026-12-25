@@ -60,6 +60,7 @@ static void the_device_is_a_full_speed_composite_of_audio_interfaces(void)
     CHECK_EQUAL(18, reply.length);
     CHECK_EQUAL(0x00, reply.data[2]);
     CHECK_EQUAL(0x02, reply.data[3]);
+    CHECK_EQUAL(0x10, reply.data[12]);
     CHECK_EQUAL(0, reply.data[4]);
     CHECK_EQUAL(0x02, reply.data[10]);
     CHECK_EQUAL(0, reply.data[16]);
@@ -327,6 +328,21 @@ static void high_speed_offers_three_asynchronous_formats_and_a_clock_source(void
     check_high_speed_configuration(usb_audio_setup(&audio, setup(0x80, 6, 0x0200, 0, 1024)), 2);
 }
 
+static void high_speed_refuses_double_rates_and_preserves_the_active_clock(void)
+{
+    UsbAudio audio = ready_audio();
+    usb_device_set_speed(&device, USB_SPEED_HIGH);
+    uint32_t previous = audio.rate;
+    static const uint32_t rates[] = {352800, 384000};
+    for (size_t i = 0; i < sizeof rates / sizeof rates[0]; i++) {
+        uint8_t bytes[] = {(uint8_t)rates[i], (uint8_t)(rates[i] >> 8), (uint8_t)(rates[i] >> 16),
+                           0};
+        UsbReply reply = usb_audio_receive(&audio, setup(0x21, 1, 0x0100, 0x0400, 4), bytes, 4);
+        CHECK_EQUAL(USB_REPLY_STALL, reply.kind);
+        CHECK_EQUAL(previous, audio.rate);
+    }
+}
+
 static void the_high_speed_clock_lists_and_accepts_all_six_rates(void)
 {
     static const uint32_t rates[] = {44100, 48000, 88200, 96000, 176400, 192000};
@@ -389,7 +405,7 @@ static void hid_enumeration_and_idle_requests_use_the_consumer_interface(void)
     UsbAudio audio = ready_audio();
     UsbReply reply = usb_audio_setup(&audio, setup(0x81, 6, 0x2200, 2, 255));
     CHECK_EQUAL(USB_REPLY_DATA, reply.kind);
-    CHECK_EQUAL(23, reply.length);
+    CHECK_EQUAL(48, reply.length);
     CHECK_EQUAL(0x0C, reply.data[1]);
     CHECK_EQUAL(USB_REPLY_STATUS, usb_audio_setup(&audio, setup(0x21, 10, 0x0500, 2, 0)).kind);
     reply = usb_audio_setup(&audio, setup(0xA1, 2, 0, 2, 1));
@@ -456,6 +472,7 @@ int main(void)
         TEST_CASE(other_speed_descriptors_and_clock_controls_do_not_cross_protocols),
         TEST_CASE(hid_enumeration_and_idle_requests_use_the_consumer_interface),
         TEST_CASE(high_speed_offers_three_asynchronous_formats_and_a_clock_source),
+        TEST_CASE(high_speed_refuses_double_rates_and_preserves_the_active_clock),
         TEST_CASE(the_high_speed_clock_lists_and_accepts_all_six_rates),
         TEST_CASE(the_device_is_a_full_speed_composite_of_audio_interfaces),
         TEST_CASE(the_configuration_walks_to_its_declared_length),

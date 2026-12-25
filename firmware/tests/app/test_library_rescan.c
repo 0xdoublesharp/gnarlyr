@@ -1,10 +1,16 @@
 #include <string.h>
 
+#include "app/extension.h"
+#include "app_state.h"
 #include "check.h"
+#include "cover_cache.h"
+#include "default_theme.h"
 #include "fake_hal.h"
 #include "library_rescan.h"
 #include "library_store.h"
+#include "missing_fonts.h"
 #include "music_check.h"
+#include "scan_guard.h"
 
 static void ignore_tracks(uint32_t files, uint32_t tracks)
 {
@@ -23,10 +29,17 @@ static RescanProgress empty_progress(void)
     return (RescanProgress){.tracks = ignore_tracks, .phase = ignore_phase};
 }
 
+static RescanOutcome rescan(uint32_t stops)
+{
+    static char text[64];
+    return library_rescan_run(empty_progress(), stops, text, sizeof text);
+}
+
 static void check_message(RescanOutcome outcome, const char *expected)
 {
     char text[64];
-    CHECK(strcmp(expected, library_rescan_message(outcome, text, sizeof text)) == 0);
+    CHECK(strcmp(expected, library_rescan_format(&outcome, false, text, sizeof text)) == 0);
+    CHECK(outcome.message == NULL || strcmp(expected, outcome.message) == 0);
 }
 
 static void missing_library_file_is_reserved_on_demand_and_scan_succeeds(void)
@@ -35,7 +48,7 @@ static void missing_library_file_is_reserved_on_demand_and_scan_succeeds(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -48,7 +61,7 @@ static void missing_scratch_file_is_reserved_on_demand_and_scan_succeeds(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(0u, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -60,7 +73,7 @@ static void missing_library_and_scratch_files_are_both_reserved_on_demand(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_OK, outcome.result);
     CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
@@ -72,7 +85,7 @@ static void no_space_distinguishes_the_library_from_the_scratch_file(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_NO_ROOM, outcome.result);
     check_message(outcome, "No room for library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -81,7 +94,7 @@ static void no_space_distinguishes_the_library_from_the_scratch_file(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_SCRATCH_NO_ROOM, outcome.result);
     check_message(outcome, "No room for scan files");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -92,7 +105,7 @@ static void write_failure_when_reserving_library_or_scratch_reports_write_failed
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -101,7 +114,7 @@ static void write_failure_when_reserving_library_or_scratch_reports_write_failed
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
     CHECK_EQUAL(0, fake_hal_rescan_loads());
@@ -112,7 +125,7 @@ static void unreadable_file_after_reserve_reports_write_failed(void)
     fake_hal_reset();
     fake_hal_set_empty_card(true);
     fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
-    RescanOutcome outcome = library_rescan_run(empty_progress(), 0);
+    RescanOutcome outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
 
@@ -120,7 +133,7 @@ static void unreadable_file_after_reserve_reports_write_failed(void)
     fake_hal_set_empty_card(true);
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_set_reserve_result(HAL_RESERVE_EXISTS);
-    outcome = library_rescan_run(empty_progress(), 0);
+    outcome = rescan(0);
     CHECK_EQUAL(SCAN_WRITE_FAILED, outcome.result);
     check_message(outcome, "Couldn't write library");
 }
@@ -133,10 +146,10 @@ static void a_scan_that_could_not_write_the_library_runs_again_at_the_next_start
     fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
     fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
     fake_hal_fail_file_writes(LIBRARY_STORE_PATH);
-    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
     CHECK_EQUAL(1u, music_check_interrupted_scans());
     fake_hal_fail_file_writes(NULL);
-    CHECK_EQUAL(SCAN_OK, library_rescan_run(empty_progress(), 1).result);
+    CHECK_EQUAL(SCAN_OK, rescan(1).result);
     CHECK_EQUAL(0u, music_check_interrupted_scans());
 }
 
@@ -149,13 +162,127 @@ static void unreadable_hidden_records_do_not_replace_the_library(void)
     fake_hal_add_file(HIDDEN_TRACKS_PATH, NULL, HIDDEN_TRACKS_FILE_BYTES);
     HiddenTracksHead head = {.magic = HIDDEN_TRACKS_MAGIC, .records = 1};
     CHECK(hal_file_write_at(HIDDEN_TRACKS_PATH, 0, &head, sizeof head));
-    CHECK_EQUAL(SCAN_WRITE_FAILED, library_rescan_run(empty_progress(), 0).result);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
     CHECK_EQUAL(0, fake_hal_library_writes());
+}
+
+static void read_failure_reports_card_read_message_rather_than_write_failed(void)
+{
+    RescanOutcome outcome = {.result = SCAN_READ_FAILED};
+    check_message(outcome, "Couldn't read music");
+}
+
+static void missing_extension2_refuses_rescan_without_writing_library(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_break_module(EXTENSION2_MODULE_NUMBER, true);
+    RescanOutcome outcome = rescan(0);
+    CHECK_EQUAL(SCAN_NO_CODE, outcome.result);
+    CHECK_EQUAL(0, fake_hal_rescan_loads());
+    CHECK_EQUAL(0, fake_hal_library_writes());
+}
+
+static void write_guard_record(const ScanGuard *guard)
+{
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, guard, SCAN_GUARD_BYTES));
+}
+
+static ScanGuard read_guard_record(void)
+{
+    ScanGuard guard = {0};
+    CHECK(music_check_read_at(SCAN_GUARD_OFFSET, (uint8_t *)&guard, SCAN_GUARD_BYTES));
+    return guard;
+}
+
+static void interrupted_font_refresh_during_covers_keeps_flag_and_resumes(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    CHECK_EQUAL(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS,
+                read_guard_record().covers_pending);
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome stopped = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_STOPPED, stopped.cover_result);
+    CHECK_EQUAL(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS,
+                read_guard_record().covers_pending);
+    HalKeyTransition ignored;
+    CHECK(hal_input_next_transition(&ignored));
+    RescanOutcome resumed = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_OK, resumed.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+}
+
+static void font_only_refresh_skips_rewriting_covers_and_survives_interruption(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    ScanGuard fonts_only = {.magic = SCAN_GUARD_MAGIC, .covers_pending = SCAN_GUARD_REFRESH_FONTS};
+    write_guard_record(&fonts_only);
+    int writes = fake_hal_covers_writes();
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome stopped = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_STOPPED, stopped.cover_result);
+    CHECK_EQUAL(SCAN_GUARD_REFRESH_FONTS, read_guard_record().covers_pending);
+    CHECK_EQUAL(writes, fake_hal_covers_writes());
+    HalKeyTransition ignored;
+    CHECK(hal_input_next_transition(&ignored));
+    RescanOutcome resumed = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_OK, resumed.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+    CHECK_EQUAL(writes, fake_hal_covers_writes());
+}
+
+static void exhausted_cover_retries_skip_font_refresh(void)
+{
+    fake_hal_reset();
+    app.theme = ECHO_THEME;
+    fake_hal_set_empty_card(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(COVER_CACHE_PATH, NULL, 65536);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    ScanGuard exhausted = {.magic = SCAN_GUARD_MAGIC,
+                           .attempts = SCAN_GUARD_RETRIES + 1,
+                           .covers_pending = 1 | SCAN_GUARD_REFRESH_FONTS};
+    write_guard_record(&exhausted);
+    fake_hal_queue_transition(KEY_PLAY, true, 10);
+    char text[64];
+    RescanOutcome outcome = library_rescan_covers(0, NULL, text, sizeof text);
+    CHECK_EQUAL(SCAN_NO_ROOM, outcome.cover_result);
+    CHECK_EQUAL(0, read_guard_record().covers_pending);
+}
+
+static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
+{
+    RescanOutcome result = {.result = SCAN_OK, .stats = {.tracks = 4}, .missing_names = 2};
+    check_message(result, "Tracks 4 · Names needing fonts 2");
+    result.missing_names = 0;
+    check_message(result, "Library: 4 tracks");
 }
 
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_scan_reports_both_tracks_and_names_missing_fonts),
+        TEST_CASE(read_failure_reports_card_read_message_rather_than_write_failed),
         TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),
@@ -164,6 +291,10 @@ int main(void)
         TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),
         TEST_CASE(a_scan_that_could_not_write_the_library_runs_again_at_the_next_start),
+        TEST_CASE(missing_extension2_refuses_rescan_without_writing_library),
+        TEST_CASE(interrupted_font_refresh_during_covers_keeps_flag_and_resumes),
+        TEST_CASE(font_only_refresh_skips_rewriting_covers_and_survives_interruption),
+        TEST_CASE(exhausted_cover_retries_skip_font_refresh),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -22,11 +22,17 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/input.h"
+#include "hal/power.h"
 #include "hal/system.h"
 #include "headphone_store.h"
 #include "internal_volume.h"
+#include "irq.h"
+#include "language_source.h"
+#include "library_rescan.h"
 #include "library_store.h"
 #include "mmc.h"
+#include "modules/modules.h"
+#include "music_walk.h"
 #include "overlay.h"
 #include "player.h"
 #include "settings_store.h"
@@ -194,6 +200,15 @@ CORE_SEAM void settings_store_read(SettingsStore *store)
     store->unread = true;
 }
 
+CORE_SEAM void settings_store_restore_playback(const SettingsStore *store, Player *player,
+                                               uint32_t seed)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->restore_playback(store, player, seed);
+    }
+}
+
 CORE_SEAM bool player_restore(Player *player, bool cold_start)
 {
     const TrialBootModuleEntry *entry = boot_module();
@@ -218,6 +233,17 @@ CORE_SEAM StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     const TrialBootModuleEntry *entry = boot_module();
     return entry != NULL ? entry->spoken_read(bookmarks) : STORE_UNSUPPORTED;
+}
+
+CORE_SEAM StoreLoad listening_log_open(ListeningLog *log, ListeningLogConfig config)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        return entry->listening_open(log, config);
+    }
+    *log = (ListeningLog){
+        .file = config.file, .root = {.next = 1}, .enabled = config.enabled, .needs_reload = true};
+    return STORE_UNREADABLE;
 }
 
 CORE_SEAM bool library_store_open(LibraryStore *store)
@@ -255,10 +281,62 @@ CORE_SEAM bool card_files_prepare_step(size_t *prepare_index, CardFilesReport *r
     return false;
 }
 
-CardStartScan card_files_start_scan(bool created, bool available, bool rebuilt)
+void card_files_report(CardFilesReport files, uint32_t now_ms)
 {
     const TrialBootModuleEntry *entry = boot_module();
-    return entry != NULL ? entry->card_start_scan(created, available, rebuilt) : (CardStartScan){0};
+    if (entry != NULL) {
+        entry->card_files_report(files, now_ms);
+    }
+}
+
+CORE_COLD void board_trial_switch_off_empty(void)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        entry->empty_notice();
+    }
+    hal_power_off(true);
+}
+
+bool language_attach(const char *code, const LanguageSource *custom)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    if (entry != NULL) {
+        return entry->attach_language(code, custom);
+    }
+    const SettingsModuleEntry *settings = hal_system_load_module(SCREEN_MODULE_SETTINGS);
+    return settings != NULL && settings->attach_language(code, custom);
+}
+
+bool font_pack_decode_extra(FontPackExtra *extra, const uint8_t *header, uint32_t size)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL && entry->decode_extra(extra, header, size);
+}
+
+bool music_walk_start(uint32_t files, bool *unchecked)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    *unchecked = entry == NULL;
+    return entry != NULL && entry->music_walk(files, unchecked);
+}
+
+const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
+                                  uint32_t capacity)
+{
+    ScanResult result = covers ? outcome->cover_result : outcome->result;
+    bool refused = result == SCAN_NO_CODE || result == SCAN_RESTART_NEEDED;
+    const TrialBootModuleEntry *entry = refused ? NULL : boot_module();
+    if (entry == NULL) {
+        return i18n_text(result == SCAN_RESTART_NEEDED ? STR_RESTART_TO_FINISH : STR_SCAN_NO_CODE);
+    }
+    return entry->rescan_format(outcome, covers, text, capacity);
+}
+
+ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
+{
+    const TrialBootModuleEntry *entry = boot_module();
+    return entry != NULL ? entry->rescan_prepare(capacity, scratch) : SCAN_NO_CODE;
 }
 
 bool hal_system_settle_user_state(bool requested)
@@ -382,6 +460,7 @@ bool board_trial_session_ended(void)
     trial_start_script(shared);
 #endif
     bool confirmed = shared->trial.running && shared->last_session.end == HAL_USB_END_EJECTED &&
+                     shared->last_session.left_mounted == 0 &&
                      shared->last_session.internal_write_ok;
     const TrialBootModuleEntry *entry = confirmed || shared->trial.promoting ? boot_module() : NULL;
     if (entry == NULL) {
@@ -395,8 +474,11 @@ bool board_trial_session_ended(void)
 static bool escape_held(void)
 {
     bool power = board_power_key_down();
+    uint32_t primask = irq_save();
     power_released |= !power;
-    return power && (power_released || !board_start_after_loader()) && usb_vbus_present() &&
+    bool released = power_released;
+    irq_restore(primask);
+    return power && (released || !board_start_after_loader()) && usb_vbus_present() &&
            (board_input_held() & ~(1u << KEY_POWER)) == ESCAPE_LADDER_KEY;
 }
 

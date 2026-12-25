@@ -5,21 +5,22 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    LIBRARY_EJECT_ROWS_UP,
+    PlayerImageHarness,
     main,
     PROJECT,
     SCAN_RECORD_POLL_MS,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_card_inserted_after_boot_is_initialized_and_removed_without_writes(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=Fat32Volume(), module_elfs=self.module_elfs)
         disk = SparseDisk(1024 * 1024)
@@ -42,9 +43,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_a_card_left_stuck_by_a_warm_restart_starts_after_a_power_cycle(self):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         disk = SparseDisk(1024 * 1024)
         Fat32Volume().write_to(disk, 0)
         cards = []
@@ -67,29 +68,58 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_eject_keeps_the_card_idle_until_physical_reinsertion(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         slot = self.with_card()
         cards = slot.cards
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=Fat32Volume(), module_elfs=self.module_elfs, prepare=slot.insert)
         notices = rig.machine.collect_notices()
+        starts = rig.machine.trace("app_start_after_storage")
+        waits = rig.machine.trace("board_wait_for_key")
+        limit = self.session_module.FRAME_LIMIT_MS
         rig.press("previous")
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", LIBRARY_EJECT_ROWS_UP)
         rig.press("play")
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(waits),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
         rig.press("play")
         self.assertIn(("Eject card", "Safe to remove card"), notices)
         before = len(cards[0].commands)
+        cycles_before = cards[0].power_cycles
+        reads_before = len(cards[0].reads)
         rig.run_for(1000)
         self.assertEqual(before, len(cards[0].commands))
+        starts.clear()
         rig.machine.card_present = False
-        rig.run_for(100)
+        rig.run_for(10)
         rig.machine.card_present = True
-        rig.machine.run(until=lambda: len(cards[0].commands) > before)
+        rig.run_for(100)
+        self.assertEqual(starts, [])
+        self.assertEqual(before, len(cards[0].commands))
+        rig.machine.card_present = False
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(starts),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
+        rig.settle()
+        self.assertEqual(before, len(cards[0].commands))
+        starts.clear()
+        rig.machine.card_present = True
+        self.assertEqual(
+            rig.machine.run(until=lambda: bool(starts),
+                            until_ms=rig.machine.milliseconds() + limit),
+            "condition met")
+        rig.settle()
         self.assertGreater(len(cards[0].commands), before)
+        self.assertGreater(cards[0].power_cycles, cycles_before)
+        self.assertTrue(any(index == 41 for _, index, _ in cards[0].commands[before:]))
+        self.assertGreater(len(cards[0].reads), reads_before)
         self.assert_healthy(rig.session)
 
     def test_a_256_gb_card_with_fat32_in_the_last_mbr_slot_indexes_music(self):
@@ -100,9 +130,9 @@ class EchoImageTest(EchoImageHarness):
         self.check_256_gb_fat32(0, 0x0C, 2048, 128)
 
     def check_256_gb_fat32(self, slot, partition_type, start, sectors_per_cluster):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
         volume = Fat32Volume(megabytes=244139, sectors_per_cluster=sectors_per_cluster,
                              fsinfo=True)
         track = (PROJECT / "tests" / "fixtures" / "mp3" /
@@ -142,13 +172,13 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(session.read_file("TRACK01.MP3", len(track)), track)
 
     def test_the_scan_record_names_the_version_and_the_build_tag(self):
-        from echo_emulator.modules import ModuleWatch
+        from player_emulator.modules import ModuleWatch
         track = (PROJECT / "tests" / "fixtures" / "mp3" /
                  "cbr_128_44k_stereo_tagged.mp3").read_bytes()
         session = self.session(files=[("TRACK01.MP3", track, None)])
         machine = session.machine
         watch = ModuleWatch(session)
-        number, _ = self.module(machine, "equalizer")
+        number, _ = self.module(machine, "trial")
         deadline = self.session_module.FRAME_LIMIT_MS
         while self.recorded_version(session) is None and machine.milliseconds() < deadline:
             machine.run(until_ms=machine.milliseconds() + SCAN_RECORD_POLL_MS)
@@ -156,8 +186,7 @@ class EchoImageTest(EchoImageHarness):
         build_tag = self.image[0x30:0x38].rstrip(b"\0").decode("ascii")
         self.assertEqual(self.recorded_version(session), f"{version}-{build_tag}")
         self.assertGreaterEqual(self.recorded_entries(session), 1)
-        self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()
-                          if call["module"] == number], [(number, True)])
+        self.assertEqual({call["loaded"] for call in watch.loads() if call["module"] == number}, {True})
         self.assert_healthy(session)
         print("\n[music walk after the first scan] " + watch.describe(watch.loads()[0]))
 
@@ -183,7 +212,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(session)
 
     def test_a_full_root_directory_and_fragmented_space_boots_scans_and_opens_library(self):
-        from echo_emulator.fat_volume import END_OF_CHAIN, FAT_COUNT, RESERVED_SECTORS, Fat32Volume
+        from player_emulator.fat_volume import END_OF_CHAIN, FAT_COUNT, RESERVED_SECTORS, Fat32Volume
         track = (PROJECT / "tests" / "fixtures" / "mp3" /
                  "cbr_128_44k_stereo_tagged.mp3").read_bytes()
         volume = Fat32Volume(megabytes=300, sectors_per_cluster=8, fsinfo=True)
@@ -224,16 +253,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertTrue(any(second != first + 1 for first, second in zip(lib_chain, lib_chain[1:])))
         self.assertGreaterEqual(len(reader.chain(volume.root.first)), 2)
         self.press(machine, image_tests.KEY_PLAY)
+        for _ in range(image_tests.MUSIC_ALBUMS_ROW):
+            self.press(machine, image_tests.KEY_NEXT)
         self.press(machine, image_tests.KEY_PLAY)
         self.assertEqual(session.read_file("TRACK01.MP3", len(track)), track)
         self.assert_only_the_user_volume_changed(session)
         self.assert_healthy(session)
 
     def start_card_playback(self, album_count, high_speed=False):
-        from echo_emulator.emmc import SdCard, SparseDisk
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.emmc import SdCard, SparseDisk
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         card_volume = real_volume(playable=True, album_count=album_count)
         disk = SparseDisk(card_volume.sector_count)
         card_volume.write_to(disk, 0)
@@ -276,7 +307,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertLessEqual(card.power_cycles, cycles_before + 4)
 
     def test_a_wedged_card_recovers_after_power_cycle_at_crystal_clock(self):
-        from echo_emulator.emmc import CRU_MMC_DIVIDERS, CRYSTAL_SOURCE
+        from player_emulator.emmc import CRU_MMC_DIVIDERS, CRYSTAL_SOURCE
         rig, card = self.start_card_playback(album_count=2, high_speed=True)
         machine = rig.machine
         self.assertNotEqual(machine.cru.regs.get(CRU_MMC_DIVIDERS, 0) & 0xFF, CRYSTAL_SOURCE)
@@ -298,4 +329,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

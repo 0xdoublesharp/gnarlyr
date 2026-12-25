@@ -18,7 +18,7 @@ static void load_text(NowPlayingScreen *now_playing, uint16_t track)
     if (!library_read_track(library, track, &record)) {
         return;
     }
-    library_read_string(library, record.title, now_playing->title, NOW_PLAYING_TEXT_CAPACITY);
+    library_read_string(library, record.title, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
         library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }
@@ -80,6 +80,7 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
     now_playing->destination = NULL;
     now_playing->flip_prompted = false;
     now_playing->has_text = false;
+    now_playing->has_accent_cover = false;
     now_playing->reel_frame = UINT32_MAX;
     now_playing->reel_position_ms = 0;
     now_playing->repeat_feedback_ms = 0;

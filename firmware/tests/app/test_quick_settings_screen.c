@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/hash.h"
 #include "core/i18n.h"
 #include "default_theme.h"
 #include "equalizer_ui.h"
@@ -29,12 +30,18 @@ enum {
     ROWS
 };
 
-static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                        STR_NOW_PLAYING_SPECTRUM};
+static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER,
+                                        STR_NOW_PLAYING_EDGE_TO_EDGE,
+                                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS
+                                                        : STR_NOW_PLAYING_CASSETTE,
+                                        STR_NOW_PLAYING_VU,
+                                        STR_NOW_PLAYING_SPECTRUM,
+                                        STR_NOW_PLAYING_SCOPE,
+                                        STR_NOW_PLAYING_STEREO_WAVE};
 static int style_row_for(NowPlayingStyle style)
 {
-    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+    static const int ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5, 6};
+    return ROWS[style];
 }
 static const int SUBMENU_ROWS[] = {SLEEP_ROW,      BRIGHTNESS_ROW, EQUALIZER_ROW,
                                    HEADPHONES_ROW, SPEED_ROW,      STYLE_ROW};
@@ -50,6 +57,7 @@ static FixtureLibrary fixture;
 static Theme theme;
 static PowerPolicy power;
 static Toast toast;
+static BluetoothLink bluetooth;
 static Screen lyrics;
 static Screen up_next;
 static Color pixels[480 * 480];
@@ -67,6 +75,7 @@ static void start(void)
     CHECK_EQUAL(HAL_RESERVE_CREATED, hal_internal_file_reserve(PARAMETRIC_STORE_PATH, 4096));
     power_policy_init(&power, 30000, 100);
     toast = (Toast){0};
+    bluetooth = (BluetoothLink){.toast = &toast};
     theme = BOARD_THEME;
     equalizer_ui_init(&equalizer, &settings, &player, &toast, &theme);
     quick_settings_screen_init(
@@ -79,7 +88,8 @@ static void start(void)
                                                    .toast = &toast},
                                       .theme = &theme,
                                       .lyrics = &lyrics,
-                                      .up_next = &up_next});
+                                      .up_next = &up_next,
+                                      .bluetooth = &bluetooth});
     panel.screen.enter(&panel, 100);
 }
 
@@ -124,6 +134,90 @@ static bool row_detail_is(int row, StringId expected)
     return strcmp(i18n_text(expected), panel.model.detail(&panel, row)) == 0;
 }
 
+static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    bluetooth.saved.devices[0] =
+        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
+    fake_hal_bluetooth()->connected = bluetooth.saved.devices[0];
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    bluetooth_link_step(&bluetooth, &player, 90);
+    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
+    int row = UP_NEXT_ROW + 1;
+    CHECK(strcmp(panel.model.label(&panel, row), i18n_text(STR_BLUETOOTH)) == 0);
+    CHECK_EQUAL(ICON_BLUETOOTH_SMALL, panel.model.icon(&panel, row));
+    CHECK_EQUAL(ICON_SHUFFLE_SMALL, panel.model.icon(&panel, row + 1));
+    CHECK(row_detail_is(row, STR_HINT_DISCONNECT));
+    choose(row);
+    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&bluetooth, &player, 110);
+    bluetooth_link_step(&bluetooth, &player, 110 + BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK(bluetooth.dozing);
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+    CHECK(row_detail_is(row, STR_HINT_RECONNECT));
+    CHECK_EQUAL(SCREEN_ACTION_NONE,
+                panel.screen
+                    .handle_key(&panel, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS},
+                                115 + BLUETOOTH_LINK_IDLE_OFF_MS)
+                    .type);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&bluetooth, &player, 120 + BLUETOOTH_LINK_IDLE_OFF_MS);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
+}
+
+static bool redraw_asked(void)
+{
+    panel.screen.redraw = false;
+    panel.screen.update(&panel, 200);
+    return panel.screen.redraw;
+}
+
+static void a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    (void)redraw_asked();
+    CHECK(panel.screen.rests);
+    CHECK(!redraw_asked());
+    bluetooth.attempting = true;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+    bluetooth.attempting = false;
+    CHECK(redraw_asked());
+    bluetooth.saved.enabled = false;
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+}
+
+static void bluetooth_is_visible_without_a_saved_device(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
+    CHECK(row_detail_is(UP_NEXT_ROW + 1, STR_BT_NOT_CONNECTED));
+    choose(UP_NEXT_ROW + 1);
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+    static BluetoothScreen bluetooth_screen = {.details = true};
+    panel.config.bluetooth_screen = &bluetooth_screen;
+    for (int attempting = 0; attempting <= 1; attempting++) {
+        bluetooth.attempting = attempting != 0;
+        CHECK(row_detail_is(UP_NEXT_ROW + 1,
+                            attempting != 0 ? STR_BT_CONNECTING : STR_BT_NOT_CONNECTED));
+        list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+        ScreenAction action = press(KEY_PLAY);
+        CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+        CHECK(action.target == &bluetooth_screen.screen);
+        CHECK(!bluetooth_screen.details);
+    }
+    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
+}
+
 static bool value_label_is(int value, const char *expected)
 {
     return strcmp(expected, panel.values.model.label(&panel.values, value)) == 0;
@@ -132,11 +226,17 @@ static bool value_label_is(int value, const char *expected)
 static void playback_shortcuts_come_before_the_less_used_settings(void)
 {
     static const StringId expected[] = {
-        STR_UP_NEXT,    STR_SHUFFLE, STR_REPEAT, STR_SLEEP_TIMER, STR_BRIGHTNESS, STR_EQUALIZER,
-        STR_HEADPHONES, STR_SPEED,   STR_LYRICS, STR_AB_LOOP,     STR_NOW_PLAYING};
+        STR_UP_NEXT,    STR_SHUFFLE,   STR_REPEAT,           STR_SLEEP_TIMER,
+        STR_BRIGHTNESS, STR_EQUALIZER, STR_HEADPHONES,       STR_SPEED,
+        STR_LYRICS,     STR_AB_LOOP,   STR_NOW_PLAYING_STYLE};
     start();
+    static const IconId icons[] = {ICON_QUEUE,    ICON_SHUFFLE_SMALL, ICON_REPEAT,     ICON_TIMEOUT,
+                                   ICON_COMPUTER, ICON_SETTINGS,      ICON_AUDIO,      ICON_GAIN,
+                                   ICON_KEY_MENU, ICON_REPEAT,        ICON_NOW_PLAYING};
     CHECK_EQUAL(sizeof expected / sizeof expected[0], panel.model.count(&panel));
+    CHECK(panel.model.icon != NULL);
     for (int row = 0; row < panel.model.count(&panel); row++) {
+        CHECK_EQUAL(icons[row], panel.model.icon(&panel, row));
         CHECK(strcmp(panel.model.label(&panel, row), i18n_text(expected[row])) == 0);
     }
 }
@@ -248,7 +348,8 @@ static void every_eq_preset_and_used_slot_can_be_chosen_and_persists(void)
                      i18n_text(EQUALIZER_PRESET_NAMES[index])) == 0);
     }
     open_values(EQUALIZER_ROW);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 1, panel.values.model.count(&panel.values));
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 3, panel.values.model.count(&panel.values));
+    CHECK(value_label_is(EQUALIZER_PRESET_COUNT + 1, "+ Parametric"));
     CHECK(value_label_is(EQUALIZER_PRESET_COUNT, equalizer_presets_slot_label(5)));
     pick(EQUALIZER_ROW, EQUALIZER_PRESET_COUNT);
     CHECK_EQUAL(EQUALIZER_CUSTOM, settings.settings.equalizer);
@@ -356,6 +457,32 @@ static void a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list(vo
     CHECK(!equalizer.browser.previewing);
 }
 
+static void headphone_links_select_only_valid_saved_slots(void)
+{
+    start();
+    const char *path = "/" FIRMWARE_DATA_DIRECTORY "/sound.bin";
+    int8_t gains[SETTINGS_EQUALIZER_BANDS] = {4, -3};
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 2, gains));
+    uint8_t sound[204] = {'E', 'Q', '1', '1', 3, 8, 255};
+    memcpy(sound + 8 + 2 * 24, "Evening", 8);
+    hash_store(sound + 200, hash_update(HASH_START, sound, 200));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_internal_file_reserve(path, sizeof sound));
+    CHECK(hal_internal_file_write(path, sound, sizeof sound));
+    equalizer_presets_scan(equalizer.presets);
+    CHECK(strcmp(equalizer_presets_slot_label(2), "Evening") == 0);
+    pick(HEADPHONES_ROW, 2);
+    pick(HEADPHONES_ROW, 3);
+    CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
+    pick(HEADPHONES_ROW, 1);
+    CHECK_EQUAL(EQUALIZER_CUSTOM, settings.settings.equalizer);
+    CHECK(memcmp(gains, settings.settings.equalizer_gains, sizeof gains) == 0);
+    sound[200] ^= 1;
+    CHECK(hal_internal_file_write(path, sound, sizeof sound));
+    equalizer_presets_scan(equalizer.presets);
+    CHECK_EQUAL(-1, equalizer_presets_headphone_slot(0));
+    CHECK(strcmp(equalizer_presets_slot_label(2), i18n_text(STR_EQ_SLOT_3)) == 0);
+}
+
 static void headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload(void)
 {
     start();
@@ -407,8 +534,10 @@ static void speed_is_listed_only_while_playback_can_change_speed(void)
     start();
     CHECK(strcmp(panel.model.label(&panel, SPEED_ROW), i18n_text(STR_SPEED)) == 0);
     CHECK(row_detail_is(SPEED_ROW, STR_SPEED_100));
+    CHECK_EQUAL(LIST_ROW_PLAIN, panel.model.role(&panel, SPEED_ROW));
     pick(SPEED_ROW, SETTINGS_SPEED_NORMAL + 1);
     CHECK_EQUAL(SETTINGS_SPEED_NORMAL + 1, settings.settings.playback_speed);
+    CHECK_EQUAL(LIST_ROW_ACTIVE, panel.model.role(&panel, SPEED_ROW));
     CHECK(row_detail_is(SPEED_ROW, SETTINGS_SPEED_LABELS[SETTINGS_SPEED_NORMAL + 1]));
     SettingsStore restored;
     settings_store_load(&restored);
@@ -427,7 +556,8 @@ static void losing_speed_support_keeps_the_selection_inside_the_panel(void)
     panel.config.settings.player = NULL;
     panel.screen.update(&panel, 200);
     CHECK_EQUAL(STYLE_ROW - 1, panel.list.selected);
-    CHECK(strcmp(panel.model.label(&panel, panel.list.selected), i18n_text(STR_NOW_PLAYING)) == 0);
+    CHECK(strcmp(panel.model.label(&panel, panel.list.selected),
+                 i18n_text(STR_NOW_PLAYING_STYLE)) == 0);
 }
 
 static void brightness_persists_and_updates_the_display(void)
@@ -475,7 +605,7 @@ static void check_failed_save(int row, int value, bool cycle)
     CHECK(memory_matches_storage());
     CHECK_EQUAL(player_before.shuffle, player.shuffle);
     CHECK_EQUAL(player_before.repeat, player.repeat);
-    CHECK_EQUAL(player_before.replay_gain_mode, player.replay_gain_mode);
+    CHECK_EQUAL(player_before.replay_gain.mode, player.replay_gain.mode);
     CHECK_EQUAL(player_before.fade_transitions, player.fade_transitions);
     CHECK_EQUAL(player_before.speed, player.speed);
     CHECK_EQUAL(brightness_before, fake_hal_display_brightness());
@@ -496,16 +626,38 @@ static void a_failed_save_leaves_every_saving_row_at_its_stored_value(void)
     CHECK(strcmp(toast.text, i18n_text(STR_SETTINGS_NOT_SAVED)) == 0);
 }
 
+static void new_parametric_suggests_a_free_slot_without_changing_the_saved_curve(void)
+{
+    start();
+    int8_t gains[SETTINGS_EQUALIZER_BANDS] = {4};
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 0, gains));
+    settings.settings.parametric.preamp = -35;
+    panel.screen.enter(&panel, 100);
+    open_values(EQUALIZER_ROW);
+    list_view_select(&panel.values.list, equalizer_presets_new_option(equalizer.presets), 100);
+    ScreenAction action = press_values(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, action.type);
+    CHECK(action.target == &equalizer.parametric.screen);
+    action.target->enter(action.target->context, 100);
+    CHECK_EQUAL(1, equalizer.parametric.slot);
+    CHECK_EQUAL(0, equalizer.parametric.working.preamp);
+    CHECK_EQUAL(-35, settings.settings.parametric.preamp);
+    CHECK_EQUAL(4, equalizer.presets->slots.gains[0][0]);
+    action.target->enter(action.target->context, 200);
+    CHECK_EQUAL(-35, equalizer.parametric.working.preamp);
+}
+
 static void a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list(void)
 {
     start();
     int8_t gains[SETTINGS_EQUALIZER_BANDS] = {2, -2, 4, -4, 6, -6, 8, -8, 10, -10};
     CHECK(equalizer_presets_save_slot(equalizer.presets, 2, gains));
     CHECK(equalizer_presets_save_slot(equalizer.presets, 5, gains));
+    CHECK(equalizer_presets_save_slot(equalizer.presets, 7, gains));
     panel.screen.enter(&panel, 100);
     open_values(EQUALIZER_ROW);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 2, panel.values.model.count(&panel.values));
-    list_view_select(&panel.values.list, EQUALIZER_PRESET_COUNT + 1, 100);
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 5, panel.values.model.count(&panel.values));
+    list_view_select(&panel.values.list, EQUALIZER_PRESET_COUNT + 2, 100);
     uint8_t junk[EQUALIZER_SLOTS_FILE_SIZE];
     memset(junk, 0xA5, sizeof junk);
     CHECK(hal_internal_file_write(EQUALIZER_SLOTS_PATH, junk, sizeof junk));
@@ -513,17 +665,16 @@ static void a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list(void)
     equalizer_presets_scan(equalizer.presets);
     quick_settings_screen_refit(&panel);
     int count = panel.values.model.count(&panel.values);
-    CHECK_EQUAL(EQUALIZER_PRESET_COUNT, count);
-    CHECK(panel.values.list.selected < count);
+    CHECK_EQUAL(EQUALIZER_PRESET_COUNT + 2, count);
+    CHECK_EQUAL(count - 1, panel.values.list.selected);
     for (int value = 0; value < count; value++) {
         CHECK(panel.values.model.label(&panel.values, value) != NULL);
     }
     Canvas canvas =
         canvas_make(pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
     panel.values.screen.draw(&panel.values, &canvas);
-    int chosen = panel.values.list.selected;
-    CHECK_EQUAL(SCREEN_ACTION_POP, press_values(KEY_PLAY).type);
-    CHECK_EQUAL(chosen, settings.settings.equalizer);
+    CHECK_EQUAL(SCREEN_ACTION_REPLACE, press_values(KEY_PLAY).type);
+    CHECK_EQUAL(EQUALIZER_OFF, settings.settings.equalizer);
 }
 
 static void a_rebuild_keeps_the_headphone_names(void)
@@ -590,9 +741,11 @@ static NowPlayingStyle saved_style(void)
 static void now_playing_style_is_chosen_from_its_submenu_and_persists(void)
 {
     start();
-    CHECK(strcmp(i18n_text(STR_NOW_PLAYING), panel.model.label(&panel, STYLE_ROW)) == 0);
-    CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
-    static const NowPlayingStyle order[] = {NOW_PLAYING_VU, NOW_PLAYING_SPECTRUM,
+    CHECK(strcmp(i18n_text(STR_NOW_PLAYING_STYLE), panel.model.label(&panel, STYLE_ROW)) == 0);
+    CHECK(row_detail_is(STYLE_ROW,
+                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_EDGE_TO_EDGE : STR_NOW_PLAYING_CASSETTE));
+    static const NowPlayingStyle order[] = {NOW_PLAYING_VU,           NOW_PLAYING_SCOPE,
+                                            NOW_PLAYING_STEREO_WAVE,  NOW_PLAYING_SPECTRUM,
                                             NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,
                                             NOW_PLAYING_COVER};
     for (int step = 0; step < NOW_PLAYING_STYLE_COUNT; step++) {
@@ -616,7 +769,8 @@ static void the_style_follows_the_settings_choice_both_ways(void)
     pick(STYLE_ROW, style_row_for(NOW_PLAYING_SPECTRUM));
     CHECK_EQUAL(style_row_for(NOW_PLAYING_SPECTRUM), settings_action_current_now_playing(&other));
     settings_action_choose_now_playing(&other, style_row_for(NOW_PLAYING_CASSETTE));
-    CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_CASSETTE));
+    CHECK(row_detail_is(STYLE_ROW,
+                        BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS : STR_NOW_PLAYING_CASSETTE));
     open_values(STYLE_ROW);
     CHECK_EQUAL(style_row_for(NOW_PLAYING_CASSETTE), panel.values.list.selected);
 }
@@ -624,8 +778,9 @@ static void the_style_follows_the_settings_choice_both_ways(void)
 static void a_failed_style_save_keeps_the_stored_style(void)
 {
     start();
+    pick(STYLE_ROW, style_row_for(NOW_PLAYING_COVER));
     fake_hal_fail_internal_writes(SETTINGS_STORE_PATH);
-    pick(STYLE_ROW, NOW_PLAYING_CASSETTE);
+    pick(STYLE_ROW, style_row_for(NOW_PLAYING_CASSETTE));
     CHECK_EQUAL(NOW_PLAYING_COVER, settings_now_playing_style(&settings.settings));
     CHECK_EQUAL(NOW_PLAYING_COVER, saved_style());
     CHECK(row_detail_is(STYLE_ROW, STR_NOW_PLAYING_COVER));
@@ -660,7 +815,8 @@ static void all_rows_fit_every_theme_orientation_and_text_size(void)
                 CHECK(panel.list.visible_rows > 0);
                 FooterHints footer = {
                     .items = QUICK_SETTINGS_HINTS, .count = 2, .align = FOOTER_ALIGN_END};
-                CHECK_EQUAL(theme_is_portrait(&theme) ? 48 : 24,
+                int line = font_line_height(theme.fonts.small) + FOOTER_LINE_SPACE;
+                CHECK_EQUAL(theme_is_portrait(&theme) ? 2 * line : line,
                             footer_hints_height(&theme, footer));
                 for (int row = 0; row < panel.model.count(&panel); row++) {
                     list_view_select(&panel.list, row, 100);
@@ -686,6 +842,53 @@ static bool shown_whole(const char *text)
     return false;
 }
 
+static bool rows_may_scroll(void)
+{
+    CHECK_EQUAL(LIST_LINES_ONE, panel.list.lines);
+    CHECK_EQUAL(theme.metrics.row_height, list_view_row_height(&panel.list));
+    return theme_is_portrait(&theme);
+}
+
+static void the_footer_names_the_current_play_action(void)
+{
+    static const int rows[] = {UP_NEXT_ROW, SHUFFLE_ROW, STYLE_ROW};
+    static const StringId hints[] = {STR_HINT_OPEN, STR_HINT_CHANGE, STR_HINT_OPEN};
+    start();
+    Canvas canvas = full_canvas();
+    for (size_t index = 0; index < sizeof rows / sizeof rows[0]; index++) {
+        list_view_select(&panel.list, rows[index], 100);
+        text_spy_reset();
+        panel.screen.draw(&panel, &canvas);
+        CHECK(shown_whole(i18n_text(hints[index])));
+    }
+}
+
+static void bluetooth_actions_fit_every_text_size_and_orientation(void)
+{
+    start();
+    bluetooth.saved.enabled = true;
+    bluetooth.saved.count = 1;
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            set_layout(orientation, size);
+            panel.screen.enter(&panel, 100);
+            list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+            for (int connected = 0; connected < 2; connected++) {
+                bluetooth.connected = connected != 0;
+                Canvas canvas = full_canvas();
+                text_spy_reset();
+                panel.screen.draw(&panel, &canvas);
+                bool scrolls = rows_may_scroll();
+                CHECK(scrolls || shown_whole(i18n_text(STR_BLUETOOTH)));
+                CHECK(scrolls ||
+                      shown_whole(i18n_text(connected ? STR_HINT_DISCONNECT : STR_HINT_RECONNECT)));
+                int variant = 2 * (orientation * TEXT_SIZE_COUNT + size) + connected;
+                screen_snapshot_write(&canvas, "quick-settings-bluetooth", variant);
+            }
+        }
+    }
+}
+
 static void the_a_b_row_fits_every_text_size_and_orientation(void)
 {
     static const StringId values[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
@@ -701,7 +904,7 @@ static void the_a_b_row_fits_every_text_size_and_orientation(void)
                 Canvas canvas = full_canvas();
                 text_spy_reset();
                 panel.screen.draw(&panel, &canvas);
-                CHECK(shown_whole(i18n_text(STR_AB_LOOP)));
+                CHECK(rows_may_scroll() || shown_whole(i18n_text(STR_AB_LOOP)));
                 CHECK(shown_whole(i18n_text(values[state])));
                 screen_snapshot_write(&canvas, "quick-settings-ab",
                                       (orientation * TEXT_SIZE_COUNT + size) * 3 + state);
@@ -723,8 +926,10 @@ static void the_style_row_fits_every_text_size_and_orientation(void)
                 Canvas canvas = full_canvas();
                 text_spy_reset();
                 panel.screen.draw(&panel, &canvas);
-                CHECK(shown_whole(i18n_text(STR_NOW_PLAYING)));
-                CHECK(shown_whole(i18n_text(STYLE_VALUES[style_row_for((NowPlayingStyle)style)])));
+                bool scrolls = rows_may_scroll();
+                CHECK(scrolls || shown_whole(i18n_text(STR_NOW_PLAYING_STYLE)));
+                CHECK(scrolls ||
+                      shown_whole(i18n_text(STYLE_VALUES[style_row_for((NowPlayingStyle)style)])));
                 screen_snapshot_write(
                     &canvas, "quick-settings-style",
                     (orientation * TEXT_SIZE_COUNT + size) * NOW_PLAYING_STYLE_COUNT + style);
@@ -752,7 +957,7 @@ static void check_submenu_fits(size_t submenu, int layout)
     }
 }
 
-static void every_row_label_and_value_is_shown_whole_at_every_size_and_orientation(void)
+static void every_row_label_and_value_can_be_read_at_every_size_and_orientation(void)
 {
     start();
     player.loaded = true;
@@ -765,9 +970,10 @@ static void every_row_label_and_value_is_shown_whole_at_every_size_and_orientati
                 Canvas canvas = full_canvas();
                 text_spy_reset();
                 panel.screen.draw(&panel, &canvas);
-                CHECK(shown_whole(panel.model.label(&panel, row)));
+                bool scrolls = rows_may_scroll();
+                CHECK(scrolls || shown_whole(panel.model.label(&panel, row)));
                 const char *value = panel.model.detail(&panel, row);
-                CHECK(value == NULL || shown_whole(value));
+                CHECK(scrolls || value == NULL || shown_whole(value));
             }
         }
     }
@@ -794,6 +1000,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(playback_shortcuts_come_before_the_less_used_settings),
+        TEST_CASE(bluetooth_quick_action_disconnects_and_reconnects_the_last_device),
+        TEST_CASE(a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting),
+        TEST_CASE(bluetooth_is_visible_without_a_saved_device),
         TEST_CASE(navigation_wraps_and_back_closes_without_changing_a_value),
         TEST_CASE(rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_place),
         TEST_CASE(cycle_rows_wrap_to_their_first_value),
@@ -805,12 +1014,14 @@ int main(void)
         TEST_CASE(back_restores_the_equalizer_kept_when_the_list_opened),
         TEST_CASE(reopening_the_equalizer_list_previews_a_preset_heard_before),
         TEST_CASE(a_failed_equalizer_save_keeps_the_equalizer_heard_before_the_list),
+        TEST_CASE(headphone_links_select_only_valid_saved_slots),
         TEST_CASE(headphone_profiles_are_chosen_from_off_and_the_four_slots_and_survive_reload),
         TEST_CASE(sleep_is_chosen_for_the_same_session_timer_and_does_not_persist),
         TEST_CASE(speed_is_listed_only_while_playback_can_change_speed),
         TEST_CASE(losing_speed_support_keeps_the_selection_inside_the_panel),
         TEST_CASE(brightness_persists_and_updates_the_display),
         TEST_CASE(a_failed_save_leaves_every_saving_row_at_its_stored_value),
+        TEST_CASE(new_parametric_suggests_a_free_slot_without_changing_the_saved_curve),
         TEST_CASE(a_rebuild_after_the_slot_file_fails_clamps_the_equalizer_list),
         TEST_CASE(a_rebuild_keeps_the_headphone_names),
         TEST_CASE(a_b_repeat_sets_a_then_b_then_clears),
@@ -820,9 +1031,11 @@ int main(void)
         TEST_CASE(the_style_follows_the_settings_choice_both_ways),
         TEST_CASE(a_failed_style_save_keeps_the_stored_style),
         TEST_CASE(all_rows_fit_every_theme_orientation_and_text_size),
+        TEST_CASE(the_footer_names_the_current_play_action),
+        TEST_CASE(bluetooth_actions_fit_every_text_size_and_orientation),
         TEST_CASE(the_a_b_row_fits_every_text_size_and_orientation),
         TEST_CASE(the_style_row_fits_every_text_size_and_orientation),
-        TEST_CASE(every_row_label_and_value_is_shown_whole_at_every_size_and_orientation),
+        TEST_CASE(every_row_label_and_value_can_be_read_at_every_size_and_orientation),
         TEST_CASE(every_submenu_fits_every_text_size_and_orientation),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

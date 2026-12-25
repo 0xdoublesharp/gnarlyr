@@ -78,32 +78,17 @@ static ScreenAction select_item(void *context, int index)
     return item->select != NULL ? item->select(item->context) : screen_action_none();
 }
 
-static bool panel_below(const MenuScreen *menu)
+static bool panel_above(const MenuScreen *menu)
 {
     const MenuPanel *panel = &menu->config.panel;
     return panel->width > 0 && panel->draw != NULL && theme_is_portrait(menu->config.theme);
-}
-
-static void measure_list(MenuScreen *menu)
-{
-    const MenuPanel *panel = &menu->config.panel;
-    int width = theme_content_area(menu->config.theme).width;
-    bool beside = panel->width > 0 && panel->draw != NULL && !panel_below(menu);
-    list_view_measure(&menu->list, beside ? width - panel->width : width);
-}
-
-static ScreenAction select_and_measure(void *context, int index)
-{
-    ScreenAction action = select_item(context, index);
-    measure_list(context);
-    return action;
 }
 
 static void fit_list(MenuScreen *menu)
 {
     const Theme *theme = menu->config.theme;
     int rows = list_view_rows_in(&menu->list, theme_content_area(theme).height);
-    if (panel_below(menu)) {
+    if (panel_above(menu)) {
         int room = list_view_rows_in(&menu->list, theme_content_area(theme).height -
                                                       menu->config.panel.min_height);
         int count = item_count(menu);
@@ -112,10 +97,10 @@ static void fit_list(MenuScreen *menu)
     list_view_fit_rows(&menu->list, rows > 0 ? rows : 1);
 }
 
-static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+ScreenAction menu_screen_handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     MenuScreen *menu = context;
-    ListSelection selection = {.select = select_and_measure, .hold = NULL, .context = menu};
+    ListSelection selection = {.select = select_item, .hold = NULL, .context = menu};
     return list_navigation_handle(&menu->list, event, now_ms, selection);
 }
 
@@ -123,7 +108,6 @@ static void enter(void *context, uint32_t now_ms)
 {
     MenuScreen *menu = context;
     menu->now_ms = now_ms;
-    measure_list(menu);
     fit_list(menu);
     list_view_restart_marquee(&menu->list, now_ms);
 }
@@ -152,10 +136,10 @@ void menu_screen_draw(void *context, Canvas *canvas)
     }
     Rect list = {content.x, content.y, content.width - panel->width, content.height};
     Rect side = {list.x + list.width, content.y, panel->width, content.height};
-    if (panel_below(menu)) {
-        list = (Rect){content.x, content.y, content.width,
-                      menu->list.visible_rows * list_view_row_height(&menu->list)};
-        side = (Rect){content.x, list.y + list.height, content.width, content.height - list.height};
+    if (panel_above(menu)) {
+        int rows = menu->list.visible_rows * list_view_row_height(&menu->list);
+        side = (Rect){content.x, content.y, content.width, content.height - rows};
+        list = (Rect){content.x, side.y + side.height, content.width, rows};
     }
     list_view_draw(&menu->list, canvas, list, menu->now_ms);
     panel->draw(panel->context, canvas, side);
@@ -170,15 +154,14 @@ Screen *menu_screen_init(MenuScreen *menu, MenuConfig config)
                               .detail = item_value,
                               .opens = item_opens,
                               .icon = has_icons(menu) ? item_icon : NULL,
-                              .detail_below = config.detail_below,
-                              .role = item_role,
-                              .wraps = true};
+                              .small_detail = config.small_detail,
+                              .role = item_role};
     list_view_init(&menu->list, &menu->model, config.theme, 0);
     menu->screen = (Screen){
         .title = config.title,
         .context = menu,
         .enter = enter,
-        .handle_key = handle_key,
+        .handle_key = menu_screen_handle_key,
         .update = update,
         .draw = menu_screen_draw,
     };

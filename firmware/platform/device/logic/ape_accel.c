@@ -2,33 +2,14 @@
 
 #include <string.h>
 
-#define CRU_GATES_3 0x4018008Cu
-#define HIFIACC_GATE (1u << 9)
-#define ACCEL_JOB (FLAC_ACCEL_BASE + 0x0Cu)
+#include "hifi_accel_regs.h"
+
 #define ACCEL_APE_CFG (FLAC_ACCEL_BASE + 0x20u)
-#define ACCEL_INPUT (FLAC_ACCEL_BASE + 0x40u)
-#define ACCEL_OUTPUT (FLAC_ACCEL_BASE + 0xA0u)
 #define APE_NEW_ADAPTATION (1u << 31)
 #define APE_CLEAR_STATE (1u << 21)
-#define DMAC_RAW_TFR (FLAC_ACCEL_DMAC + 0x2C0u)
-#define DMAC_RAW_ERROR (FLAC_ACCEL_DMAC + 0x2E0u)
-#define DMAC_CLEAR_TFR (FLAC_ACCEL_DMAC + 0x338u)
-#define DMAC_CLEAR_ERROR (FLAC_ACCEL_DMAC + 0x358u)
-#define DMAC_CONFIG (FLAC_ACCEL_DMAC + 0x398u)
-#define DMAC_ENABLE (FLAC_ACCEL_DMAC + 0x3A0u)
 
 enum {
-    POLL_LIMIT = 400000,
-    OUTPUT_CHANNEL = 0,
-    INPUT_CHANNEL = 1,
-    BOTH_CHANNELS = 3,
-    INPUT_ON = 0x202,
-    OUTPUT_ON = 0x101,
-    BOTH_OFF = 0x300,
-    CHANNEL_STRIDE = 0x58,
-    JOB_LENGTH_SHIFT = 15,
     JOB_CHANNEL_SHIFT = 29,
-    JOB_START = 3,
     TEST_TAIL = 17
 };
 
@@ -41,13 +22,6 @@ typedef struct ApeDmaJob {
     uint32_t channel;
     uint32_t config;
 } ApeDmaJob;
-
-static bool clock_available(const AccelBus *bus)
-{
-    bus->write(bus->context, CRU_GATES_3, HIFIACC_GATE << 16);
-    bus->write(bus->context, CRU_GATES_3, HIFIACC_GATE);
-    return (bus->read(bus->context, CRU_GATES_3) & HIFIACC_GATE) == 0;
-}
 
 static uint32_t preset_mask(int level, int version)
 {
@@ -62,24 +36,30 @@ static uint32_t preset_config(DemacFilterJob job)
 
 static void program_dma(const AccelBus *bus, uint32_t channel, ApeDmaJob job)
 {
-    uint32_t base = FLAC_ACCEL_DMAC + channel * CHANNEL_STRIDE;
-    bool input = channel == INPUT_CHANNEL;
-    bus->write(bus->context, base + 0x00u, input ? (uint32_t)(uintptr_t)job.input : ACCEL_OUTPUT);
-    bus->write(bus->context, base + 0x08u, input ? ACCEL_INPUT : (uint32_t)(uintptr_t)job.output);
-    bus->write(bus->context, base + 0x10u, 0);
-    bus->write(bus->context, base + 0x18u, input ? 0x02109125u : 0x00A09425u);
-    bus->write(bus->context, base + 0x1Cu, job.count);
-    bus->write(bus->context, base + 0x40u, input ? 0x800u : 0x400u);
-    bus->write(bus->context, base + 0x44u, input ? 0x807u : 7u);
+    uint32_t base = FLAC_ACCEL_DMAC + channel * HIFI_DMAC_CHANNEL_STRIDE;
+    bool input = channel == HIFI_DMAC_INPUT_CHANNEL;
+    bus->write(bus->context, base + HIFI_DMAC_SAR,
+               input ? (uint32_t)(uintptr_t)job.input : HIFI_ACCEL_OUTPUT);
+    bus->write(bus->context, base + HIFI_DMAC_DAR,
+               input ? HIFI_ACCEL_INPUT : (uint32_t)(uintptr_t)job.output);
+    bus->write(bus->context, base + HIFI_DMAC_LLP, 0);
+    bus->write(bus->context, base + HIFI_DMAC_CTL_LOW,
+               input ? HIFI_DMAC_INPUT_CTL_LOW : HIFI_DMAC_OUTPUT_CTL_LOW);
+    bus->write(bus->context, base + HIFI_DMAC_CTL_HIGH, job.count);
+    bus->write(bus->context, base + HIFI_DMAC_CFG_LOW,
+               input ? HIFI_DMAC_INPUT_CFG_LOW : HIFI_DMAC_OUTPUT_CFG_LOW);
+    bus->write(bus->context, base + HIFI_DMAC_CFG_HIGH,
+               input ? HIFI_DMAC_INPUT_CFG_HIGH : HIFI_DMAC_OUTPUT_CFG_HIGH);
 }
 
 static bool wait_for_dma(const AccelBus *bus)
 {
-    for (uint32_t poll = 0; poll < POLL_LIMIT; poll++) {
-        if ((bus->read(bus->context, DMAC_RAW_ERROR) & BOTH_CHANNELS) != 0) {
+    for (uint32_t poll = 0; poll < HIFI_POLL_LIMIT; poll++) {
+        if ((bus->read(bus->context, HIFI_DMAC_RAW_ERROR) & HIFI_DMAC_BOTH_CHANNELS) != 0) {
             return false;
         }
-        if ((bus->read(bus->context, DMAC_RAW_TFR) & BOTH_CHANNELS) == BOTH_CHANNELS) {
+        if ((bus->read(bus->context, HIFI_DMAC_RAW_TFR) & HIFI_DMAC_BOTH_CHANNELS) ==
+            HIFI_DMAC_BOTH_CHANNELS) {
             return true;
         }
     }
@@ -88,30 +68,30 @@ static bool wait_for_dma(const AccelBus *bus)
 
 static void prepare_job(const AccelBus *bus, ApeDmaJob job, uint32_t command)
 {
-    for (uint32_t reg = DMAC_CLEAR_TFR; reg <= DMAC_CLEAR_ERROR; reg += 8) {
-        bus->write(bus->context, reg, BOTH_CHANNELS);
+    for (uint32_t reg = HIFI_DMAC_CLEAR_TFR; reg <= HIFI_DMAC_CLEAR_ERROR; reg += 8) {
+        bus->write(bus->context, reg, HIFI_DMAC_BOTH_CHANNELS);
     }
-    bus->write(bus->context, ACCEL_JOB, command);
+    bus->write(bus->context, HIFI_ACCEL_JOB, command);
     bus->write(bus->context, ACCEL_APE_CFG, job.config);
-    program_dma(bus, INPUT_CHANNEL, job);
-    program_dma(bus, OUTPUT_CHANNEL, job);
-    bus->write(bus->context, DMAC_CONFIG, 1);
+    program_dma(bus, HIFI_DMAC_INPUT_CHANNEL, job);
+    program_dma(bus, HIFI_DMAC_OUTPUT_CHANNEL, job);
+    bus->write(bus->context, HIFI_DMAC_CONFIG, 1);
     __atomic_thread_fence(__ATOMIC_RELEASE);
 }
 
 static bool run_job(const AccelBus *bus, ApeDmaJob job)
 {
-    uint32_t command = (job.count << JOB_LENGTH_SHIFT) | (job.channel << JOB_CHANNEL_SHIFT);
+    uint32_t command = (job.count << HIFI_JOB_LENGTH_SHIFT) | (job.channel << JOB_CHANNEL_SHIFT);
     prepare_job(bus, job, command);
-    bus->write(bus->context, ACCEL_JOB, command | JOB_START);
-    bus->write(bus->context, DMAC_ENABLE, INPUT_ON);
-    bus->write(bus->context, DMAC_ENABLE, OUTPUT_ON);
+    bus->write(bus->context, HIFI_ACCEL_JOB, command | HIFI_JOB_START);
+    bus->write(bus->context, HIFI_DMAC_ENABLE, HIFI_DMAC_INPUT_ON);
+    bus->write(bus->context, HIFI_DMAC_ENABLE, HIFI_DMAC_OUTPUT_ON);
     bool done = wait_for_dma(bus);
     if (!done) {
-        bus->write(bus->context, DMAC_ENABLE, BOTH_OFF);
+        bus->write(bus->context, HIFI_DMAC_ENABLE, HIFI_DMAC_BOTH_OFF);
         flac_accel_start(bus);
     }
-    bus->write(bus->context, ACCEL_JOB, 0);
+    bus->write(bus->context, HIFI_ACCEL_JOB, 0);
     __atomic_thread_fence(__ATOMIC_ACQUIRE);
     return done;
 }
@@ -170,7 +150,8 @@ void ape_accel_start(ApeAccel *accel, const AccelBus *bus)
 {
     accel->bus = bus;
     accel->verified = 0;
-    if (!clock_available(bus)) {
+    accel->owns_frame = false;
+    if (!hifi_accel_clock_available(bus)) {
         return;
     }
     flac_accel_start(bus);
@@ -183,27 +164,49 @@ void ape_accel_start(ApeAccel *accel, const AccelBus *bus)
     }
 }
 
-bool ape_accel_filter(void *context, DemacFilterJob filter)
+static bool filter_channels(ApeAccel *accel, DemacFilterJob filter)
 {
-    ApeAccel *accel = context;
-    if (filter.level < 2000 || filter.level > 4000 || filter.level % 1000 != 0 ||
-        filter.count <= 0 || filter.count > APE_CHUNK_SAMPLES) {
-        return false;
-    }
-    uint32_t mask = preset_mask(filter.level, filter.version);
-    if ((accel->verified & mask) == 0) {
-        return false;
-    }
     uint32_t config = preset_config(filter);
     for (uint32_t channel = 0; channel < 2; channel++, config &= ~APE_CLEAR_STATE) {
         ApeDmaJob job = {filter.samples[channel], accel->output[channel], (uint32_t)filter.count,
                          channel, config};
         if (job.input != NULL && !run_job(accel->bus, job)) {
-            accel->verified &= ~mask;
             return false;
         }
     }
-    const int32_t *filtered[] = {accel->output[0], accel->output[1]};
-    demac_filter_observe(filter, filtered);
     return true;
+}
+
+static bool hardware_can_filter(const ApeAccel *accel, DemacFilterJob filter)
+{
+    return filter.level >= 2000 && filter.level <= 4000 && filter.level % 1000 == 0 &&
+           filter.count > 0 && filter.count <= APE_CHUNK_SAMPLES &&
+           (accel->verified & preset_mask(filter.level, filter.version)) != 0;
+}
+
+DemacFilterResult ape_accel_filter(void *context, DemacFilterJob filter)
+{
+    ApeAccel *accel = context;
+    if (filter.frame_start) {
+        accel->owns_frame = hardware_can_filter(accel, filter);
+    }
+    if (!accel->owns_frame) {
+        return DEMAC_FILTER_SOFTWARE;
+    }
+    if (!hardware_can_filter(accel, filter)) {
+        return DEMAC_FILTER_LOST;
+    }
+    if (!filter_channels(accel, filter)) {
+        accel->verified &= ~preset_mask(filter.level, filter.version);
+        // At a frame start the software filter is freshly reset and the input is untouched.
+        accel->owns_frame = !filter.frame_start;
+        return filter.frame_start ? DEMAC_FILTER_SOFTWARE : DEMAC_FILTER_LOST;
+    }
+    for (uint32_t channel = 0; channel < 2; channel++) {
+        if (filter.samples[channel] != NULL) {
+            memcpy(filter.samples[channel], accel->output[channel],
+                   (size_t)filter.count * sizeof(int32_t));
+        }
+    }
+    return DEMAC_FILTER_DONE;
 }

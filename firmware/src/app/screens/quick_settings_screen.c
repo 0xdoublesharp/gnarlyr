@@ -18,7 +18,8 @@ typedef enum QuickRowKind {
     QUICK_CYCLE,
     QUICK_SUBMENU,
     QUICK_PUSH,
-    QUICK_ACTION
+    QUICK_ACTION,
+    QUICK_BLUETOOTH
 } QuickRowKind;
 
 typedef struct QuickRow {
@@ -27,6 +28,7 @@ typedef struct QuickRow {
     uint8_t kind;
     uint8_t count;
     uint8_t target;
+    uint8_t plain;
     const StringId *values;
     int (*count_of)(const void *settings);
     int (*current)(const void *settings);
@@ -37,13 +39,9 @@ typedef struct QuickRow {
 static const char *headphone_names[HEADPHONE_PROFILE_LIMIT + 1];
 static char slot_names[HEADPHONE_PROFILE_LIMIT][HEADPHONE_PROFILE_NAME_BYTES];
 
-static const StringId SHUFFLE_VALUES[] = {STR_OFF, STR_SHUFFLE_SONGS, STR_SHUFFLE_ALBUMS};
-static const StringId REPEAT_VALUES[] = {STR_OFF, STR_REPEAT_MODE_ONE, STR_REPEAT_MODE_ALL};
-static const char *const BRIGHTNESS_OPTIONS[] = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 static const StringId AB_VALUES[] = {STR_OFF, STR_AB_ROW_A, STR_AB_ROW_LOOP};
-static const StringId STYLE_VALUES[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                        STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                        STR_NOW_PLAYING_SPECTRUM};
+static const StringId DISC_TIME_VALUES[] = {STR_DISC_TRACK_ELAPSED, STR_DISC_TRACK_REMAINING,
+                                            STR_DISC_ELAPSED, STR_DISC_REMAINING};
 
 static EqualizerBrowser *browser_of(const void *settings)
 {
@@ -61,6 +59,13 @@ static ScreenAction equalizer_key(void *context, KeyEvent event, uint32_t now_ms
     return equalizer_browser_key(browser_of(values->config.context), values, event, now_ms);
 }
 
+static void equalizer_update(void *context, uint32_t now_ms)
+{
+    ChoiceScreen *values = context;
+    values->now_ms = now_ms;
+    equalizer_browser_follow(browser_of(values->config.context), values);
+}
+
 static int equalizer_current(const void *settings)
 {
     const ChoiceConfig *choice = browser_choice(settings);
@@ -75,7 +80,17 @@ static void equalizer_choose(void *settings, int index)
 
 static int equalizer_count(const void *settings)
 {
-    return EQUALIZER_PRESET_COUNT + ((const SettingsContext *)settings)->presets->slot_count;
+    return ((const SettingsContext *)settings)->presets->option_count;
+}
+
+static Screen *equalizer_open(void *settings, int index)
+{
+    const SettingsContext *context = settings;
+    if (index < equalizer_presets_new_option(context->presets)) {
+        return NULL;
+    }
+    const ChoiceConfig *choice = browser_choice(settings);
+    return choice->open(choice->context, index);
 }
 
 static const char *const *equalizer_labels(const SettingsContext *settings)
@@ -86,6 +101,28 @@ static const char *const *equalizer_labels(const SettingsContext *settings)
 static int speed_count(const void *settings)
 {
     return settings_action_speed_available(settings) ? SETTINGS_SPEED_COUNT : 0;
+}
+
+static int disc_time_count(const void *settings)
+{
+    const Player *player = ((const SettingsContext *)settings)->player;
+    return player != NULL && player->disc.minutes != 0 ? 4 : 0;
+}
+
+static int disc_time_current(const void *settings)
+{
+    return ((const SettingsContext *)settings)->player->disc.timer;
+}
+
+static void disc_time_choose(void *settings, int index)
+{
+    (void)index;
+    player_disc_cycle_time(((SettingsContext *)settings)->player);
+}
+
+static int shuffle_count(const void *settings)
+{
+    return disc_time_count(settings) == 0 ? SHUFFLE_MODE_COUNT : 0;
 }
 
 static int headphone_current(const void *settings)
@@ -119,12 +156,19 @@ static void headphone_choose(void *context, int index)
     if (!headphone_store_commit(settings->headphones, &profiles, settings->player,
                                 settings->store)) {
         toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+        return;
+    }
+    int slot = equalizer_presets_headphone_slot(profiles.current);
+    if (slot >= 0 && slot < EQUALIZER_SLOT_COUNT &&
+        equalizer_presets_slot_used(settings->presets, slot)) {
+        equalizer_choose(settings, equalizer_presets_slot_option(settings->presets, slot));
     }
 }
 
 static int ab_current(const void *settings)
 {
-    return ((const SettingsContext *)settings)->player->ab_repeat % 3u;
+    const Player *player = ((const SettingsContext *)settings)->player;
+    return player != NULL ? (int)(player->ab_repeat % 3u) : 0;
 }
 
 static void ab_step(void *context, int index)
@@ -143,7 +187,7 @@ static int brightness_current(const void *context)
 static const char *const *brightness_options(const SettingsContext *settings)
 {
     (void)settings;
-    return BRIGHTNESS_OPTIONS;
+    return SETTINGS_ACTION_BRIGHTNESS_LABELS;
 }
 
 static void brightness_choose(void *context, int index)
@@ -158,29 +202,33 @@ static void brightness_choose(void *context, int index)
 }
 
 static const QuickRow ROWS[] = {
-    {STR_UP_NEXT, STR_UP_NEXT, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, up_next), NULL, NULL,
+    {STR_UP_NEXT, STR_UP_NEXT, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, up_next), 0, NULL, NULL,
      NULL, NULL, NULL},
-    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, SHUFFLE_VALUES, NULL,
-     settings_action_current_shuffle, NULL, settings_action_choose_shuffle},
-    {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, REPEAT_VALUES, NULL,
-     settings_action_current_repeat, NULL, settings_action_choose_repeat},
-    {STR_SLEEP_TIMER, STR_SLEEP_TIMER, QUICK_SUBMENU, SLEEP_TIMER_OPTION_COUNT, 0,
+    {.label = STR_BLUETOOTH, .kind = QUICK_BLUETOOTH},
+    {STR_SHUFFLE, STR_SHUFFLE, QUICK_CYCLE, SHUFFLE_MODE_COUNT, 0, 0,
+     SETTINGS_ACTION_SHUFFLE_LABELS, shuffle_count, settings_action_current_shuffle, NULL,
+     settings_action_choose_shuffle},
+    {STR_REPEAT, STR_REPEAT, QUICK_CYCLE, REPEAT_MODE_COUNT, 0, 0, SETTINGS_ACTION_REPEAT_LABELS,
+     NULL, settings_action_current_repeat, NULL, settings_action_choose_repeat},
+    {STR_SLEEP_TIMER, STR_SLEEP_TIMER, QUICK_SUBMENU, SLEEP_TIMER_OPTION_COUNT, 0, 0,
      SETTINGS_ACTION_SLEEP_LABELS, NULL, settings_action_current_sleep, NULL,
      settings_action_choose_sleep},
-    {STR_BRIGHTNESS, STR_BRIGHTNESS, QUICK_SUBMENU,
-     sizeof BRIGHTNESS_OPTIONS / sizeof BRIGHTNESS_OPTIONS[0], 0, NULL, NULL, brightness_current,
-     brightness_options, brightness_choose},
-    {STR_EQUALIZER, STR_EQUALIZER, QUICK_SUBMENU, 0, 0, NULL, equalizer_count, equalizer_current,
+    {STR_BRIGHTNESS, STR_BRIGHTNESS, QUICK_SUBMENU, SETTINGS_BRIGHTNESS_OPTIONS, 0, 0, NULL, NULL,
+     brightness_current, brightness_options, brightness_choose},
+    {STR_EQUALIZER, STR_EQUALIZER, QUICK_SUBMENU, 0, 0, 0, NULL, equalizer_count, equalizer_current,
      equalizer_labels, equalizer_choose},
-    {STR_HEADPHONES, STR_HEADPHONES, QUICK_SUBMENU, HEADPHONE_PROFILE_LIMIT + 1, 0, NULL, NULL,
+    {STR_HEADPHONES, STR_HEADPHONES, QUICK_SUBMENU, HEADPHONE_PROFILE_LIMIT + 1, 0, 0, NULL, NULL,
      headphone_current, headphone_labels, headphone_choose},
-    {STR_SPEED, STR_PLAYBACK_SPEED, QUICK_SUBMENU, 0, 0, SETTINGS_SPEED_LABELS, speed_count,
-     settings_action_current_speed, NULL, settings_action_choose_speed},
-    {STR_LYRICS, STR_LYRICS, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, lyrics), NULL, NULL, NULL,
-     NULL, NULL},
-    {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
-    {STR_NOW_PLAYING, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0,
-     STYLE_VALUES, NULL, settings_action_current_now_playing, NULL,
+    {STR_SPEED, STR_PLAYBACK_SPEED, QUICK_SUBMENU, 0, 0, SETTINGS_SPEED_NORMAL,
+     SETTINGS_SPEED_LABELS, speed_count, settings_action_current_speed, NULL,
+     settings_action_choose_speed},
+    {STR_LYRICS, STR_LYRICS, QUICK_PUSH, 1, offsetof(QuickSettingsConfig, lyrics), 0, NULL, NULL,
+     NULL, NULL, NULL},
+    {STR_AB_LOOP, STR_AB_LOOP, QUICK_ACTION, 3, 0, 0, AB_VALUES, NULL, ab_current, NULL, ab_step},
+    {STR_DISC_TIME, STR_DISC_TIME, QUICK_CYCLE, 4, 0, 0, DISC_TIME_VALUES, disc_time_count,
+     disc_time_current, NULL, disc_time_choose},
+    {STR_NOW_PLAYING_STYLE, STR_NOW_PLAYING_STYLE, QUICK_SUBMENU, NOW_PLAYING_STYLE_COUNT, 0, 0,
+     SETTINGS_ACTION_NOW_PLAYING_LABELS, NULL, settings_action_current_now_playing, NULL,
      settings_action_choose_now_playing},
 };
 
@@ -188,8 +236,16 @@ enum {
     ROW_COUNT = sizeof ROWS / sizeof ROWS[0]
 };
 
+static bool bluetooth_shown(const BluetoothLink *link)
+{
+    return link != NULL && (link->saved.enabled || link->connected);
+}
+
 static int value_count(const QuickSettingsScreen *panel, const QuickRow *row)
 {
+    if (row->kind == QUICK_BLUETOOTH) {
+        return bluetooth_shown(panel->config.bluetooth);
+    }
     return row->count_of != NULL ? row->count_of(&panel->config.settings) : row->count;
 }
 
@@ -216,10 +272,34 @@ static const char *label(const void *context, int index)
     return i18n_text(row_at(context, index)->label);
 }
 
+static StringId bluetooth_detail(const BluetoothLink *link)
+{
+    if (link->connected) {
+        return STR_HINT_DISCONNECT;
+    }
+    if (!link->dozing && (link->has_target || link->attempting)) {
+        return STR_BT_CONNECTING;
+    }
+    return link->saved.count > 0 ? STR_HINT_RECONNECT : STR_BT_NOT_CONNECTED;
+}
+
+static bool quick_bluetooth_choose(BluetoothLink *link, uint32_t now_ms)
+{
+    StringId action = bluetooth_detail(link);
+    if (action == STR_HINT_DISCONNECT ||
+        (action == STR_HINT_RECONNECT && !bluetooth_link_reconnect(link, now_ms))) {
+        bluetooth_link_choose(link, 0, now_ms);
+    }
+    return action == STR_BT_CONNECTING || action == STR_BT_NOT_CONNECTED;
+}
+
 static const char *detail(const void *context, int index)
 {
     const QuickSettingsScreen *panel = context;
     const QuickRow *row = row_at(panel, index);
+    if (row->kind == QUICK_BLUETOOTH) {
+        return i18n_text(bluetooth_detail(panel->config.bluetooth));
+    }
     if (row->current == NULL) {
         return NULL;
     }
@@ -232,6 +312,27 @@ static bool opens(const void *context, int index)
 {
     uint8_t kind = row_at(context, index)->kind;
     return kind == QUICK_SUBMENU || kind == QUICK_PUSH;
+}
+
+static IconId row_icon(const void *context, int index)
+{
+    static const uint8_t icons[] = {ICON_QUEUE,      ICON_BLUETOOTH_SMALL, ICON_SHUFFLE_SMALL,
+                                    ICON_REPEAT,     ICON_TIMEOUT,         ICON_COMPUTER,
+                                    ICON_SETTINGS,   ICON_AUDIO,           ICON_GAIN,
+                                    ICON_KEY_MENU,   ICON_REPEAT,          ICON_DISC,
+                                    ICON_NOW_PLAYING};
+    _Static_assert(sizeof icons == ROW_COUNT, "Every quick setting needs an icon");
+    return (IconId)icons[row_at(context, index) - ROWS];
+}
+
+static ListRowRole role(const void *context, int index)
+{
+    const QuickSettingsScreen *panel = context;
+    const QuickRow *row = row_at(panel, index);
+    if (row->current != NULL && row->current(&panel->config.settings) != row->plain) {
+        return LIST_ROW_ACTIVE;
+    }
+    return LIST_ROW_PLAIN;
 }
 
 static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
@@ -249,8 +350,10 @@ static Screen *open_values(QuickSettingsScreen *panel, const QuickRow *row)
                            .theme = panel->config.theme};
     Screen *screen = choice_screen_init(&panel->values, config);
     if (row->choose == equalizer_choose) {
+        panel->values.config.open = equalizer_open;
         equalizer_browser_begin(browser_of(config.context));
         screen->handle_key = equalizer_key;
+        screen->update = equalizer_update;
     }
     return screen;
 }
@@ -283,6 +386,12 @@ static ScreenAction select_row(void *context, int index)
     case QUICK_CYCLE:
         row->choose(settings, (row->current(settings) + 1) % row->count);
         break;
+    case QUICK_BLUETOOTH:
+        if (quick_bluetooth_choose(panel->config.bluetooth, panel->now_ms) &&
+            panel->config.bluetooth_screen != NULL) {
+            return bluetooth_screen_open(panel->config.bluetooth_screen);
+        }
+        break;
     default:
         row->choose(settings, 0);
     }
@@ -293,12 +402,18 @@ static ScreenAction select_row(void *context, int index)
 static const FooterHint PANEL_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHANGE},
                                          {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
 static const FooterHints PANEL_FOOTER = {
-    .items = PANEL_HINTS, .count = 2, .align = FOOTER_ALIGN_END};
+    .items = PANEL_HINTS, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
+static const FooterHint OPEN_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_OPEN},
+                                        {FOOTER_KEY_BACK, STR_HINT_CLOSE}};
+static const FooterHints OPEN_FOOTER = {
+    .items = OPEN_HINTS, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_START};
 
 static Rect rows_area(const Theme *theme)
 {
     Rect area = theme_content_area(theme);
-    area.height -= footer_hints_height(theme, PANEL_FOOTER);
+    int change = footer_hints_height(theme, PANEL_FOOTER);
+    int open = footer_hints_height(theme, OPEN_FOOTER);
+    area.height -= change > open ? change : open;
     return area;
 }
 
@@ -329,7 +444,12 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 
 static void update(void *context, uint32_t now_ms)
 {
-    refresh_selection(context, now_ms);
+    QuickSettingsScreen *panel = context;
+    refresh_selection(panel, now_ms);
+    const BluetoothLink *link = panel->config.bluetooth;
+    uint16_t text = bluetooth_shown(link) ? (uint16_t)bluetooth_detail(link) : STRING_COUNT;
+    panel->screen.redraw |= text != panel->link_text;
+    panel->link_text = text;
 }
 
 static void draw(void *context, Canvas *canvas)
@@ -341,7 +461,8 @@ static void draw(void *context, Canvas *canvas)
     Rect area = rows_area(theme);
     list_view_draw(&panel->list, canvas, area, panel->now_ms);
     Rect content = theme_content_area(theme);
-    footer_hints_draw(canvas, theme, footer_hints_area(theme, content, PANEL_FOOTER), PANEL_FOOTER);
+    FooterHints footer = opens(panel, panel->list.selected) ? OPEN_FOOTER : PANEL_FOOTER;
+    footer_hints_draw(canvas, theme, footer_hints_area(theme, content, footer), footer);
 }
 
 Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConfig config)
@@ -352,9 +473,12 @@ Screen *quick_settings_screen_init(QuickSettingsScreen *panel, QuickSettingsConf
                                .label = label,
                                .detail = detail,
                                .opens = opens,
-                               .detail_below = true};
+                               .role = role,
+                               .icon = row_icon,
+                               .small_detail = true};
     panel->screen = (Screen){.title = i18n_text(STR_QUICK_SETTINGS),
                              .context = panel,
+                             .rests = true,
                              .enter = enter,
                              .handle_key = handle_key,
                              .update = update,

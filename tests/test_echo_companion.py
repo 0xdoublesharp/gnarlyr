@@ -18,7 +18,7 @@ BUILD = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=e
 EXTENSION = bytes([0x02, 30, 40, 0, 0x01, 0x23, 0x45, 0x67, 0x08, 0x11, 0x01, 0, 0, 0, 0, 0])
 F_BLOCK = bytes([0x07, 0x05, 50]) + bytes(13)
 KEYS = ["text_size", "orientation", "brightness", "screen_timeout", "replay_gain", "prevent_clipping",
-        "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
+        "cover_flow_direction", "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
         "when_plugged_in"]
 
 
@@ -354,18 +354,18 @@ class CompanionSettings(VolumeCase):
         self.assert_no_write(host)
 
     def test_changed_option_metadata_is_refused_before_writes(self):
-        original = echo_language.Snapshot.show
-        def show(snapshot, path):
-            text = original(snapshot, path)
-            if path.endswith("settings_screens.c"):
-                return text.replace("{STR_SIZE_SMALL, STR_SIZE_MEDIUM,", "{STR_SIZE_LARGE, STR_SIZE_MEDIUM,")
-            return text
-        tool, host = self.tool()
-        with mock.patch.object(echo_language.Snapshot, "show", show):
-            with self.assertRaises(echo_debug.DebugError) as refused:
-                tool.settings_set("text_size", "large")
-        self.assertEqual(refused.exception.code, "settings_layout_unknown")
-        self.assert_no_write(host)
+        for filename, old, new in (
+                ("settings_screens.c", "{STR_SIZE_SMALL, STR_SIZE_MEDIUM,", "{STR_SIZE_LARGE, STR_SIZE_MEDIUM,"),
+                ("settings_actions.c", '"1", "2", "3"', '"2", "1", "3"')):
+            def show(snapshot, path):
+                text = working_tree_show(snapshot, path)
+                return text.replace(old, new) if path.endswith(filename) else text
+            tool, host = self.tool()
+            with self.subTest(filename=filename), mock.patch.object(echo_language.Snapshot, "show", show):
+                with self.assertRaises(echo_debug.DebugError) as refused:
+                    tool.settings_set("text_size", "large")
+                self.assertEqual(refused.exception.code, "settings_layout_unknown")
+                self.assert_no_write(host)
 
     def test_a_concurrent_preferences_change_is_detected_before_sending(self):
         original = echo_language.Manager.recheck
@@ -477,8 +477,8 @@ class CompanionSettings(VolumeCase):
                 self.refused_before_writes(bytes(data))
 
     def test_reserved_second_block_bits_and_future_values_are_accepted_and_preserved(self):
-        for offset, value in ((58, 0x10), (58, 0x80), (58, 0x0C), (58, 0x0F), (59, 0x08), (59, 0x80),
-                              (60, 61), (60, 255), (66, 0x40), (73, 0x80)):
+        for offset, value in ((58, 0x10), (58, 0x27), (58, 0x80), (58, 0x0C), (58, 0x0F), (59, 0x08),
+                              (59, 0x80), (60, 61), (60, 255), (61, 3), (61, 0x83), (66, 0x40), (73, 0x80)):
             with self.subTest(offset=offset, value=value):
                 data = bytearray(saved_settings())
                 data[offset] = value

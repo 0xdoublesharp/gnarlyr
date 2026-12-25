@@ -1,0 +1,117 @@
+{
+  "id": "c6a1f7d3-27b8-4a9f-b1e4-92d5c80e3b76",
+  "name": "Encore",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "classic",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#ffcde8",
+    "text": "#3b1438",
+    "text_secondary": "#52214e",
+    "text_tertiary": "#612955",
+    "selection_background": "#a9e4d1",
+    "selection_top": "#5b2157",
+    "selection_shine": "#ffffff",
+    "selection_text": "#3b1438",
+    "header_background": "#3b1438",
+    "header_top": "#a9e4d1",
+    "header_text": "#ffe6f4",
+    "divider": "#eaa8cf",
+    "scrollbar_thumb": "#8d2f74",
+    "danger": "#a3143f",
+    "success": "#14594a",
+    "chevron": "#5b2157",
+    "accent": "#811455",
+    "accent_alt": "#4a3a8c",
+    "backdrop_top": "#e2d3ff",
+    "backdrop_bottom": "#ffcde8"
+  },
+  "style": [],
+  "codec": "indexed",
+  "dither": "none",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-landscape.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-portrait.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_music",
+      "file": "music.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "mixtape.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "diagnostics.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "usb.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "timeout.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "settings.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "now-playing-icon.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "logo.png",
+      "orientation": "any"
+    }
+  ]
+}

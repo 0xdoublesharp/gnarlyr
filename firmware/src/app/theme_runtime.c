@@ -82,7 +82,7 @@ static bool read_pack(void *context, uint32_t offset, void *bytes, uint32_t leng
     return hal_file_read(*(HalFile *)context, offset, bytes, length);
 }
 
-bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
+bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck check)
 {
     char path[128];
     StringBuilder builder = string_builder_make(path, sizeof path);
@@ -94,7 +94,7 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
         return false;
     }
     ThemePack *pack = theme_catalog_work();
-    if (!theme_pack_open(pack, (ByteSource){read_pack, &file}, file.size, THEME_PACK_COMPLETE)) {
+    if (!theme_pack_open(pack, (ByteSource){read_pack, &file}, file.size, check)) {
         hal_file_close(&file);
         return false;
     }
@@ -106,6 +106,9 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
     for (int at = 0; at < 16; at++) {
         runtime->pack.id[at] = pack->id[at];
     }
+    for (int at = 0; at < THEME_PACK_NAME_BYTES; at++) {
+        runtime->name[at] = pack->name[at];
+    }
     for (unsigned at = 0; at < pack->asset_count; at++) {
         runtime->pack.assets[at] = pack->assets[at];
     }
@@ -115,13 +118,18 @@ bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
     return true;
 }
 
+bool theme_runtime_load(ThemeRuntime *runtime, const char *name)
+{
+    return theme_runtime_open(runtime, name, THEME_PACK_COMPLETE);
+}
+
 void theme_runtime_restore(ThemeRuntime *runtime)
 {
     theme_runtime_close(runtime);
     runtime->previewing = false;
     static const uint8_t none[16] = {0};
     runtime->shown_base =
-        theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base : APPEARANCE_NEON_NOIR;
+        theme_catalog_same_id(runtime->saved_id, none) ? runtime->saved_base : APPEARANCE_DEFAULT;
     ThemeCatalog *catalog = theme_picker_catalog();
     for (int attempt = 0; attempt < THEME_DAMAGED_REMEMBERED; attempt++) {
         theme_catalog_scan(catalog);
@@ -140,7 +148,7 @@ void theme_runtime_restore(ThemeRuntime *runtime)
 void theme_runtime_boot(ThemeRuntime *runtime)
 {
     theme_runtime_close(runtime);
-    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_NEON_NOIR};
+    *runtime = (ThemeRuntime){.file = {.handle = -1}, .saved_base = APPEARANCE_DEFAULT};
     theme_catalog_forget_damaged();
     load_selection(runtime);
     theme_runtime_restore(runtime);

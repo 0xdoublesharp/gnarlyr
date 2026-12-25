@@ -25,8 +25,8 @@ static void pass_report(void *context, uint32_t done, uint32_t total)
 
 static bool slot_1_first(const UpdateStorage *storage, uint32_t *buffer)
 {
-    return !slot_copy_is_valid(storage, storage->slot_1, buffer) &&
-           slot_copy_is_valid(storage, storage->slot_2, buffer);
+    return slot_copy_check(storage, storage->slot_1, buffer) != SLOT_VALID &&
+           slot_copy_check(storage, storage->slot_2, buffer) != SLOT_INVALID;
 }
 
 CORE_SEAM bool updater_install(const UpdateFile *file, const UpdateStorage *storage,

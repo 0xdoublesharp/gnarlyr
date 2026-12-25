@@ -25,7 +25,9 @@ static bool repeats_after_hold(const KeyTracker *tracker, Key key)
 static uint32_t long_press_ms(const KeyTracker *tracker, Key key)
 {
     uint32_t own = tracker->config.long_press_ms[key];
-    return own != 0 ? own : tracker->config.timing.long_press_ms;
+    return own != 0 && tracker->states[key].chord == KEY_CHORD_NONE
+               ? own
+               : tracker->config.timing.long_press_ms;
 }
 
 static bool long_press_due(const KeyTracker *tracker, Key key, uint32_t now_ms)
@@ -34,18 +36,18 @@ static bool long_press_due(const KeyTracker *tracker, Key key, uint32_t now_ms)
                             tracker->states[key].pressed_at_ms + long_press_ms(tracker, key));
 }
 
-static void push_event(KeyTracker *tracker, Key key, KeyGesture gesture)
+static bool push_event(KeyTracker *tracker, Key key, KeyGesture gesture)
 {
     if (gesture == KEY_GESTURE_REPEAT && repeats(tracker, key) && tracker->queue_length > 0) {
         uint32_t last =
             (tracker->queue_start + tracker->queue_length - 1) % KEY_TRACKER_QUEUE_CAPACITY;
         if (tracker->queue[last].key == key && tracker->queue[last].gesture == KEY_GESTURE_REPEAT) {
             tracker->queue[last].repeats = tracker->states[key].repeats;
-            return;
+            return true;
         }
     }
     if (tracker->queue_length == KEY_TRACKER_QUEUE_CAPACITY) {
-        return;
+        return false;
     }
     uint32_t slot = (tracker->queue_start + tracker->queue_length) % KEY_TRACKER_QUEUE_CAPACITY;
     tracker->queue[slot] = (KeyEvent){.key = key,
@@ -53,6 +55,7 @@ static void push_event(KeyTracker *tracker, Key key, KeyGesture gesture)
                                       .repeats = tracker->states[key].repeats,
                                       .chord = tracker->states[key].chord};
     tracker->queue_length++;
+    return true;
 }
 
 void key_tracker_init(KeyTracker *tracker, const KeyConfig *config)
@@ -80,8 +83,9 @@ static void press(KeyTracker *tracker, Key key, uint32_t now_ms, uint8_t chord)
     *state = (KeyState){
         .held = true,
         .chord = chord,
-        .behavior = (uint8_t)(chord != KEY_CHORD_NONE ? KEY_BEHAVIOR_TAP_HOLD_REPEAT
-                                                      : tracker->config.behaviors[key]),
+        .behavior = (uint8_t)(chord == KEY_CHORD_NONE     ? tracker->config.behaviors[key]
+                              : chord == KEY_CHORD_VOLUME ? KEY_BEHAVIOR_REPEAT
+                                                          : KEY_BEHAVIOR_TAP_HOLD_REPEAT),
         .pressed_at_ms = now_ms,
         .next_repeat_at_ms = now_ms + tracker->config.timing.repeat_delay_ms,
     };
@@ -115,9 +119,8 @@ void key_tracker_key_up(KeyTracker *tracker, Key key, uint32_t now_ms)
     bool due = long_press_due(tracker, key, now_ms);
     bool early = state->long_press_sent && repeats_after_hold(tracker, key) && !due;
     if (early || (!repeats(tracker, key) && !state->long_press_sent && !state->hold_only)) {
-        uint32_t queued = tracker->queue_length;
-        push_event(tracker, key, due ? KEY_GESTURE_LONG_PRESS : KEY_GESTURE_PRESS);
-        state->release_queued = tracker->queue_length != queued;
+        state->release_queued =
+            push_event(tracker, key, due ? KEY_GESTURE_LONG_PRESS : KEY_GESTURE_PRESS);
     }
     state->held = false;
 }
@@ -133,7 +136,7 @@ void key_tracker_forget(KeyTracker *tracker, Key key)
         (tracker->queue_start + tracker->queue_length + KEY_TRACKER_QUEUE_CAPACITY - 1) %
         KEY_TRACKER_QUEUE_CAPACITY;
     if (tracker->states[key].release_queued && tracker->queue_length > 0 &&
-        tracker->queue[last].key == key) {
+        !tracker->queue[last].wheel && tracker->queue[last].key == key) {
         tracker->queue_length--;
     }
     key_tracker_cancel(tracker, key);
@@ -161,10 +164,13 @@ static void update_repeat(KeyTracker *tracker, Key key, uint32_t now_ms)
     if (!deadline_reached(now_ms, state->next_repeat_at_ms)) {
         return;
     }
-    if (state->repeats < UINT8_MAX) {
-        state->repeats++;
+    uint8_t next_repeats = state->repeats < UINT8_MAX ? (uint8_t)(state->repeats + 1) : UINT8_MAX;
+    uint8_t previous = state->repeats;
+    state->repeats = next_repeats;
+    if (!push_event(tracker, key, KEY_GESTURE_REPEAT)) {
+        state->repeats = previous;
+        return;
     }
-    push_event(tracker, key, KEY_GESTURE_REPEAT);
     state->next_repeat_at_ms = now_ms + tracker->config.timing.repeat_interval_ms;
 }
 
@@ -174,7 +180,9 @@ static void update_long_press(KeyTracker *tracker, Key key, uint32_t now_ms)
     if (state->long_press_sent || !long_press_due(tracker, key, now_ms)) {
         return;
     }
-    push_event(tracker, key, KEY_GESTURE_LONG_PRESS);
+    if (!push_event(tracker, key, KEY_GESTURE_LONG_PRESS)) {
+        return;
+    }
     state->long_press_sent = true;
     state->next_repeat_at_ms = now_ms + tracker->config.timing.repeat_interval_ms;
 }
@@ -208,4 +216,30 @@ bool key_tracker_next_event(KeyTracker *tracker, KeyEvent *event)
         }
     }
     return false;
+}
+
+bool key_tracker_push_wheel(KeyTracker *tracker, KeyEvent event)
+{
+    if (tracker->queue_length == KEY_TRACKER_QUEUE_CAPACITY) {
+        return false;
+    }
+    event.wheel = true;
+    uint32_t slot = (tracker->queue_start + tracker->queue_length) % KEY_TRACKER_QUEUE_CAPACITY;
+    tracker->queue[slot] = event;
+    tracker->queue_length++;
+    return true;
+}
+
+void key_tracker_drop_wheel(KeyTracker *tracker)
+{
+    uint32_t kept = 0;
+    for (uint32_t index = 0; index < tracker->queue_length; index++) {
+        uint32_t from = (tracker->queue_start + index) % KEY_TRACKER_QUEUE_CAPACITY;
+        if (!tracker->queue[from].wheel) {
+            uint32_t to = (tracker->queue_start + kept) % KEY_TRACKER_QUEUE_CAPACITY;
+            tracker->queue[to] = tracker->queue[from];
+            kept++;
+        }
+    }
+    tracker->queue_length = kept;
 }

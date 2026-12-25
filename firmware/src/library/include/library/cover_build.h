@@ -34,6 +34,7 @@ typedef struct CoverJob {
     CoverProgress progress;
     CoverStop stop;
     uint32_t first_album;
+    uint32_t *shortage;
 } CoverJob;
 
 typedef struct CoverStats {

@@ -6,6 +6,7 @@
 #include "settings_actions.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/deadline.h"
 #include "core/i18n.h"
@@ -18,7 +19,6 @@
 #include "hal/system.h"
 
 enum {
-    BRIGHTNESS_LEVEL_COUNT = SETTINGS_BRIGHTNESS_MAX - SETTINGS_BRIGHTNESS_MIN + 1,
     MILLISECONDS_PER_MINUTE = 60000,
     SAFE_VOLUME_OPTION_COUNT = SETTINGS_SAFE_VOLUME_OPTIONS,
     SAFE_VOLUME_STEP = 6,
@@ -28,10 +28,62 @@ enum {
     ALWAYS_CAPACITY = 64
 };
 
-static const StringId SHUFFLE_OPTIONS[SHUFFLE_MODE_COUNT] = {STR_OFF, STR_SHUFFLE_SONGS,
-                                                             STR_SHUFFLE_ALBUMS};
-static const StringId REPEAT_OPTIONS[REPEAT_MODE_COUNT] = {STR_OFF, STR_REPEAT_MODE_ONE,
-                                                           STR_REPEAT_MODE_ALL};
+enum {
+    CHOICE_SHUFFLE = 0,
+    CHOICE_REPEAT = 1,
+    CHOICE_SLEEP_TIMER = 2,
+    CHOICE_AUTO_OFF = 3,
+    CHOICE_SCREEN_TIMEOUT = 4,
+    CHOICE_CLOCK_FORMAT = 5,
+    CHOICE_BRIGHTNESS = 6,
+    CHOICE_ACCENT = 7,
+    CHOICE_TEXT_SIZE = 8,
+    CHOICE_ORIENTATION = 9,
+    CHOICE_GAIN = 11,
+    CHOICE_DAC_FILTER = 12,
+    CHOICE_OUTPUT = 13,
+    CHOICE_EQUALIZER = 14,
+    CHOICE_REPLAY_GAIN = 15,
+    CHOICE_PREVENT_CLIPPING = 16,
+    CHOICE_START_SCREEN = 17,
+    CHOICE_THEME = 19,
+    CHOICE_PLAYBACK_SPEED = 21,
+    CHOICE_REWIND_ON_RESUME = 22,
+    CHOICE_SAFE_START_VOLUME = 23,
+    CHOICE_TRANSITIONS = 24,
+    CHOICE_TRANSITION_LENGTH = 25,
+    CHOICE_USB_ANSWER = 26,
+    CHOICE_POWER_ON = 27,
+    CHOICE_SKIP_SILENCE = 28,
+    CHOICE_SPEECH_BOOST = 29,
+    CHOICE_CROSSFEED = 30,
+    CHOICE_STATUS_VOLUME = SETTINGS_MAIN_CHOICE_COUNT,
+    CHOICE_STATUS_REPEAT = SETTINGS_MAIN_CHOICE_COUNT + 1,
+    CHOICE_STATUS_POSITION = SETTINGS_MAIN_CHOICE_COUNT + 2,
+    CHOICE_BATTERY_STYLE = SETTINGS_MAIN_CHOICE_COUNT + 3,
+    CHOICE_STATUS_LAYOUT = SETTINGS_MAIN_CHOICE_COUNT + 4,
+    CHOICE_STANDBY_ENABLED = SETTINGS_STANDBY_CHOICE,
+    CHOICE_STANDBY_TIMEOUT = SETTINGS_STANDBY_CHOICE + 1,
+    CHOICE_STARTUP_ANIMATION = SETTINGS_STANDBY_CHOICE + 2
+};
+
+#define SETTING_BOOL(member)                                                                       \
+    {.offset = (uint16_t)offsetof(Settings, member), .kind = SETTING_FIELD_BOOL}
+#define SETTING_U8(member)                                                                         \
+    {.offset = (uint16_t)offsetof(Settings, member), .kind = SETTING_FIELD_U8}
+#define SETTING_BIT(member, bit)                                                                   \
+    {.offset = (uint16_t)offsetof(Settings, member), .kind = SETTING_FIELD_BIT, .mask = (bit)}
+#define SETTING_ENUM(member)                                                                       \
+    {.offset = (uint16_t)offsetof(Settings, member),                                               \
+     .kind = sizeof(((Settings *)0)->member) == 1   ? SETTING_FIELD_U8                             \
+             : sizeof(((Settings *)0)->member) == 2 ? SETTING_FIELD_U16                            \
+                                                    : SETTING_FIELD_U32}
+#define CHOICE_BOOL(title_id, member, opts)                                                        \
+    {.title = (title_id), .field = SETTING_BOOL(member), .option_count = 2, .options = (opts)}
+
+_Static_assert(sizeof(AccentColor) == 1 || sizeof(AccentColor) == 2 || sizeof(AccentColor) == 4,
+               "enum field size supported");
+
 static const StringId AUTO_OFF_OPTIONS[AUTO_OFF_OPTION_COUNT] = {STR_OFF, STR_MINUTES_1,
                                                                  STR_MINUTES_5, STR_MINUTES_10};
 static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
@@ -39,22 +91,17 @@ static const StringId TIMEOUT_OPTIONS[SCREEN_TIMEOUT_OPTION_COUNT] = {
     STR_MINUTES_2,  STR_MINUTES_5,  STR_NEVER};
 static const StringId CLOCK_FORMAT_OPTIONS[] = {STR_CLOCK_12H, STR_CLOCK_24H};
 static const StringId POWER_ON_OPTIONS[] = {STR_POWER_ON_HOLD, STR_POWER_ON_PRESS};
-static const char *const BRIGHTNESS_OPTIONS[BRIGHTNESS_LEVEL_COUNT] = {"1", "2", "3", "4", "5",
-                                                                       "6", "7", "8", "9", "10"};
 static const StringId ACCENT_OPTIONS[ACCENT_COLOR_COUNT] = {
     STR_COLOR_BLUE, STR_COLOR_RED,    STR_COLOR_ORANGE, STR_COLOR_GREEN,
     STR_COLOR_TEAL, STR_COLOR_PURPLE, STR_COLOR_PINK,   STR_COLOR_GRAPHITE};
-static const StringId NOW_PLAYING_OPTIONS[] = {STR_NOW_PLAYING_COVER, STR_NOW_PLAYING_EDGE_TO_EDGE,
-                                               STR_NOW_PLAYING_CASSETTE, STR_NOW_PLAYING_VU,
-                                               STR_NOW_PLAYING_SPECTRUM};
 static const StringId THEME_OPTIONS[APPEARANCE_THEME_COUNT] = {
-    STR_THEME_GRAPHITE,  STR_THEME_NEON_NOIR, STR_THEME_SUNSET,
-    STR_THEME_SEA_GLASS, STR_THEME_CLASSIC,
+    STR_THEME_GRAPHITE, STR_THEME_NEON_NOIR,  STR_THEME_SUNSET, STR_THEME_SEA_GLASS,
+    STR_THEME_CLASSIC,  STR_THEME_INSTRUMENT, STR_THEME_SLEEVE,
 };
 static const StringId TEXT_SIZE_OPTIONS[TEXT_SIZE_COUNT] = {STR_SIZE_SMALL, STR_SIZE_MEDIUM,
                                                             STR_SIZE_LARGE};
-static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {STR_LANDSCAPE, STR_PORTRAIT,
-                                                                STR_PORTRAIT_FLIPPED};
+static const StringId ORIENTATION_OPTIONS[ORIENTATION_COUNT] = {
+    STR_LANDSCAPE, STR_LANDSCAPE_FLIPPED, STR_PORTRAIT, STR_PORTRAIT_FLIPPED};
 static const StringId GAIN_OPTIONS[GAIN_LEVEL_COUNT] = {STR_GAIN_LOW, STR_GAIN_MEDIUM,
                                                         STR_GAIN_HIGH};
 static const StringId FILTER_OPTIONS[DAC_FILTER_COUNT] = {
@@ -64,27 +111,191 @@ static const StringId OUTPUT_OPTIONS[OUTPUT_JACK_COUNT] = {STR_OUTPUT_AUTO, STR_
                                                            STR_JACK_44};
 static const StringId OUTPUT_MESSAGES[OUTPUT_JACK_COUNT] = {STR_OUTPUT_FOLLOWS, STR_OUTPUT_USING_35,
                                                             STR_OUTPUT_USING_44};
+static const StringId PREFERRED_OUTPUT_OPTIONS[] = {STR_RECAP_WIRED, STR_BLUETOOTH};
 static const StringId START_OPTIONS[START_SCREEN_COUNT] = {
     STR_START_MAIN_MENU, STR_NOW_PLAYING, STR_ALBUMS,    STR_ARTISTS,
     STR_FAVORITES,       STR_PLAYLISTS,   STR_COVER_FLOW};
+#if !BOARD_INPUT_HAS_WHEEL
+static const StringId HOLD_BACK_OPTIONS[] = {STR_START_MAIN_MENU, STR_START_SCREEN};
+#endif
+static const StringId SCREEN_TRANSITION_OPTIONS[SCREEN_TRANSITION_COUNT] = {
+    STR_SCREEN_SLIDE_HORIZONTAL, STR_SCREEN_SLIDE_VERTICAL, STR_SCREEN_WIPE, STR_SCREEN_FADE,
+    STR_OFF};
 static const StringId USB_ANSWER_OPTIONS[PLUG_SAVED_MODE_COUNT] = {
     STR_PLUG_ASK,     STR_PLUG_COMPUTER, STR_PLUG_CHARGE_PLAY,
     STR_PLUG_RUN_USB, STR_PLUG_DAC,      STR_PLUG_CARE_80};
 static const StringId *const USB_MODE_OPTIONS = USB_ANSWER_OPTIONS + MODE_ROW_FIRST;
-
+static const StringId PREAMP_OPTIONS[REPLAY_GAIN_PREAMP_COUNT] = {
+    STR_DB_MINUS_6, STR_DB_MINUS_3, STR_DB_0, STR_DB_PLUS_3, STR_DB_PLUS_6, STR_DB_PLUS_9};
+static const StringId UNTAGGED_OPTIONS[REPLAY_GAIN_UNTAGGED_COUNT] = {
+    STR_DB_0, STR_DB_MINUS_3, STR_DB_MINUS_6, STR_DB_MINUS_9, STR_DB_MINUS_12};
 static const StringId REPLAY_GAIN_OPTIONS[REPLAY_GAIN_MODE_COUNT] = {
     STR_OFF, STR_REPLAY_GAIN_TRACK, STR_REPLAY_GAIN_ALBUM, STR_REPLAY_GAIN_AUTO};
 static const StringId OFF_ON_OPTIONS[] = {STR_OFF, STR_ON};
 static const StringId BATTERY_READOUT_OPTIONS[] = {STR_OFF, STR_BATTERY_READOUT_PERCENT,
                                                    STR_BATTERY_READOUT_TIME};
 static const StringId STATUS_LAYOUT_OPTIONS[] = {STR_STATUS_STANDARD, STR_STATUS_COMPACT};
-
 static const StringId BATTERY_STYLE_OPTIONS[] = {STR_BATTERY_SOLID, STR_BATTERY_SEGMENTED};
+static const StringId INTENSITY_OPTIONS[] = {STR_OFF, STR_CROSSFEED_LOW, STR_CROSSFEED_MEDIUM,
+                                             STR_CROSSFEED_HIGH};
+static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
+                                           STR_STANDBY_HOURS_8};
+static const StringId GENRE_VIEW_OPTIONS[] = {STR_ALBUMS, STR_ARTISTS};
+static const StringId FOLDER_VIEW_OPTIONS[] = {STR_FOLDER_FILE_NAMES, STR_FOLDER_SONG_TITLES};
+static const StringId SONG_LIST_OPTIONS[] = {STR_SONG_LIST_TITLE_ONLY, STR_SONG_LIST_TITLE_ARTIST};
+static const StringId COVER_DIRECTION_OPTIONS[] = {STR_TOP_TO_BOTTOM, STR_LEFT_TO_RIGHT};
+enum {
+    VOLUME_STEPS_LARGE,
+    VOLUME_STEPS_NORMAL,
+    VOLUME_STEPS_FINE,
+    VOLUME_STEPS_COUNT
+};
+static const StringId VOLUME_STEPS_OPTIONS[VOLUME_STEPS_COUNT] = {
+    STR_SIZE_LARGE, STR_ABOUT_TAPS_NORMAL, STR_VOLUME_FINE};
+static const StringId TRANSITION_OPTIONS[] = {STR_OFF, STR_TRANSITION_FADE};
+static const StringId TRANSITION_LENGTH_OPTIONS[] = {
+    STR_SECONDS_0_5, STR_SECONDS_1, STR_SECONDS_1_5, STR_SECONDS_2,
+    STR_SECONDS_3,   STR_SECONDS_4, STR_SECONDS_6};
+static const uint8_t TRANSITION_TENTHS[] = {5, 10, 15, 20, 30, 40, 60};
+static const char *const SAFE_VOLUME_LEVELS[SAFE_VOLUME_OPTION_COUNT] = {"",   "12", "18",
+                                                                         "24", "30", "36"};
 
 static const Settings *settings_of(const void *context)
 {
     const SettingsContext *settings = context;
     return &settings->store->settings;
+}
+
+static int read_setting_field(const Settings *settings, SettingField field)
+{
+    const uint8_t *bytes = (const uint8_t *)settings + field.offset;
+    switch (field.kind) {
+    case SETTING_FIELD_BOOL: {
+        bool value;
+        memcpy(&value, bytes, sizeof value);
+        return value ? 1 : 0;
+    }
+    case SETTING_FIELD_U8:
+        return *bytes;
+    case SETTING_FIELD_U16: {
+        uint16_t value;
+        memcpy(&value, bytes, sizeof value);
+        return value;
+    }
+    case SETTING_FIELD_U32: {
+        uint32_t value;
+        memcpy(&value, bytes, sizeof value);
+        return (int)value;
+    }
+    case SETTING_FIELD_BIT:
+        return (*bytes & field.mask) != 0 ? 1 : 0;
+    default:
+        return 0;
+    }
+}
+
+static void write_setting_field(Settings *settings, SettingField field, int index)
+{
+    uint8_t *bytes = (uint8_t *)settings + field.offset;
+    switch (field.kind) {
+    case SETTING_FIELD_BOOL: {
+        bool value = index != 0;
+        memcpy(bytes, &value, sizeof value);
+        break;
+    }
+    case SETTING_FIELD_U8:
+        *bytes = (uint8_t)index;
+        break;
+    case SETTING_FIELD_U16: {
+        uint16_t value = (uint16_t)index;
+        memcpy(bytes, &value, sizeof value);
+        break;
+    }
+    case SETTING_FIELD_U32: {
+        uint32_t value = (uint32_t)index;
+        memcpy(bytes, &value, sizeof value);
+        break;
+    }
+    case SETTING_FIELD_BIT:
+        *bytes = (uint8_t)((*bytes & ~field.mask) | (index != 0 ? field.mask : 0));
+        break;
+    default:
+        break;
+    }
+}
+
+static int choice_current(const SettingChoice *choice, const SettingsContext *context)
+{
+    if (choice->current != NULL) {
+        return choice->current(context);
+    }
+    return read_setting_field(settings_of(context), choice->field);
+}
+
+__attribute__((noinline)) static bool publish_setting(SettingsContext *context, SettingField field,
+                                                      int index)
+{
+    Settings next;
+    settings_action_candidate(context, &next);
+    write_setting_field(&next, field, index);
+    return settings_action_publish(context, &next);
+}
+
+static void choice_choose(const SettingChoice *choice, SettingsContext *context, int index)
+{
+    if (choice->choose != NULL) {
+        choice->choose(context, index);
+        return;
+    }
+    publish_setting(context, choice->field, index);
+}
+
+static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT];
+
+static const SettingChoice *choice_of(const void *entry)
+{
+    return &CHOICES[*(const uint8_t *)entry];
+}
+
+static SettingsScreens *owner_of(const void *entry)
+{
+    uintptr_t first = (uintptr_t)entry - *(const uint8_t *)entry;
+    return (SettingsScreens *)(first - offsetof(SettingsScreens, entries));
+}
+
+static int entry_current(const void *context)
+{
+    return choice_current(choice_of(context), &owner_of(context)->context);
+}
+
+static void entry_choose(void *context, int index)
+{
+    choice_choose(choice_of(context), &owner_of(context)->context, index);
+}
+
+static int current_preferred_output(const void *context)
+{
+    const SettingsContext *settings = context;
+    return settings->bluetooth != NULL && settings->bluetooth->link->saved.prefer_bluetooth;
+}
+
+static void choose_preferred_output(void *context, int index)
+{
+    SettingsContext *settings = context;
+    if (settings->bluetooth == NULL) {
+        return;
+    }
+    BluetoothLink *link = settings->bluetooth->link;
+    BluetoothSaved next = link->saved;
+    next.prefer_bluetooth = index != 0;
+    if (next.prefer_bluetooth == link->saved.prefer_bluetooth) {
+        return;
+    }
+    if (bluetooth_store_save(&next)) {
+        link->saved.prefer_bluetooth = next.prefer_bluetooth;
+    } else {
+        toast_show(settings->toast, i18n_text(STR_SETTINGS_NOT_SAVED), hal_clock_milliseconds());
+    }
 }
 
 static bool publish_hardware(SettingsContext *context, const Settings *next)
@@ -106,61 +317,20 @@ static void report(SettingsContext *context, AudioSettingsResult result, StringI
     }
 }
 
-static int current_power_on(const void *context)
-{
-    return (settings_of(context)->power_on_flags >> 4) & 1;
-}
-
-static void choose_power_on(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.power_on_flags = (uint8_t)((next.power_on_flags & ~0x10u) | (index ? 0x10u : 0));
-    settings_action_publish(context, &next);
-}
-
-static int current_timeout(const void *context)
-{
-    return settings_of(context)->screen_timeout;
-}
-
 static void choose_timeout(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.screen_timeout = (uint8_t)index;
-    if (settings_action_publish(settings, &next)) {
-        power_policy_set_timeout(settings->power, settings_screen_timeout_ms(&next));
+    if (publish_setting(settings, (SettingField)SETTING_U8(screen_timeout), index)) {
+        power_policy_set_timeout(settings->power,
+                                 settings_screen_timeout_ms(settings_of(settings)));
     }
-}
-
-static int current_auto_off(const void *context)
-{
-    return settings_of(context)->auto_off;
-}
-
-static int current_clock_format(const void *context)
-{
-    return settings_of(context)->clock_24h ? 1 : 0;
-}
-
-static void choose_clock_format(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.clock_24h = index != 0;
-    settings_action_publish(context, &next);
 }
 
 static void choose_auto_off(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.auto_off = (uint8_t)index;
-    if (settings_action_publish(settings, &next)) {
-        power_policy_set_auto_off(settings->power, settings_auto_off_ms(&next),
+    if (publish_setting(settings, (SettingField)SETTING_U8(auto_off), index)) {
+        power_policy_set_auto_off(settings->power, settings_auto_off_ms(settings_of(settings)),
                                   hal_clock_milliseconds());
     }
 }
@@ -181,75 +351,28 @@ static void choose_brightness(void *context, int index)
 static const char *describe_brightness(const void *context, int current)
 {
     (void)context;
-    return BRIGHTNESS_OPTIONS[current];
+    return SETTINGS_ACTION_BRIGHTNESS_LABELS[current];
 }
 
 static void extend_brightness(SettingsScreens *screens, ChoiceConfig *config)
 {
     (void)screens;
-    config->options = BRIGHTNESS_OPTIONS;
+    config->options = SETTINGS_ACTION_BRIGHTNESS_LABELS;
     config->option_ids = NULL;
-}
-
-static int current_accent(const void *context)
-{
-    return (int)settings_of(context)->accent;
-}
-
-static void choose_accent(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.accent = (AccentColor)index;
-    settings_action_publish(context, &next);
-}
-
-static int current_appearance(const void *context)
-{
-    return (int)settings_of(context)->appearance;
-}
-
-static void choose_appearance(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    SettingsContext *settings = context;
-    next.appearance = (AppearanceTheme)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_appearance(settings->theme, next.appearance);
-        default_theme_set_accent(settings->theme, next.accent);
-    }
-}
-
-static int current_text_size(const void *context)
-{
-    return (int)settings_of(context)->text_size;
-}
-
-static void choose_text_size(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    SettingsContext *settings = context;
-    next.text_size = (TextSize)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_text_size(settings->theme, next.text_size);
-    }
 }
 
 static int current_orientation(const void *context)
 {
-    return (int)settings_of(context)->orientation;
+    const SettingsContext *settings = context;
+    return orientation_row(settings_of(settings)->orientation);
 }
 
 static void choose_orientation(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.orientation = (Orientation)index;
-    if (settings_action_publish(settings, &next)) {
-        default_theme_set_orientation(settings->theme, next.orientation);
+    Orientation orientation = orientation_at(index);
+    if (publish_setting(settings, (SettingField)SETTING_ENUM(orientation), (int)orientation)) {
+        default_theme_set_orientation(settings->theme, orientation);
     }
 }
 
@@ -333,21 +456,11 @@ static void choose_gain(void *context, int index)
            STR_GAIN_NOT_CHANGED);
 }
 
-static int current_filter(const void *context)
-{
-    return (int)settings_of(context)->dac_filter;
-}
-
 static void choose_filter(void *context, int index)
 {
     SettingsContext *settings = context;
     report(settings, audio_settings_set_filter(settings->store, settings->player, (DacFilter)index),
            STR_FILTER_NOT_CHANGED);
-}
-
-static int current_output(const void *context)
-{
-    return (int)settings_of(context)->output;
 }
 
 static void choose_output(void *context, int index)
@@ -393,24 +506,6 @@ static const char *describe_equalizer(const void *context, int current)
     }
     return slot >= 0 && slot < EQUALIZER_SLOT_COUNT ? i18n_text(slots[slot])
                                                     : i18n_text(EQUALIZER_PRESET_NAMES[current]);
-}
-
-static int current_equalizer(const void *context)
-{
-    return (int)settings_of(context)->equalizer;
-}
-
-static int current_start(const void *context)
-{
-    return (int)settings_of(context)->start_screen;
-}
-
-static void choose_start(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.start_screen = (StartScreen)index;
-    settings_action_publish(context, &next);
 }
 
 static void plug_settings(Settings *saved, PlugMode mode, bool always)
@@ -542,20 +637,52 @@ static void choose_usb_answer(void *context, int index)
     choose_saved_plug_mode(context, (PlugMode)index, false);
 }
 
-static int current_prevent_clipping(const void *context)
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+static int current_battery_care(const void *context)
 {
-    return settings_of(context)->prevent_clipping ? 1 : 0;
+    return settings_of(context)->battery_care == PLUG_CARE_80;
 }
+
+static void choose_battery_care(void *context, int index)
+{
+    if (index == 0 && settings_of(context)->battery_care != PLUG_CARE_80) {
+        return;
+    }
+    choose_saved_plug_mode(context, index != 0 ? PLUG_MODE_CHARGE_80 : PLUG_MODE_CHARGE, false);
+}
+#endif
 
 static void choose_prevent_clipping(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.prevent_clipping = index != 0;
+    if (publish_setting(settings, (SettingField)SETTING_BOOL(replay_gain.prevent_clipping),
+                        index)) {
+        const Settings *saved = settings_of(settings);
+        player_set_replay_gain(settings->player, saved->replay_gain);
+    }
+}
+
+static int current_preamp(const void *context)
+{
+    return settings_of(context)->replay_gain.preamp - REPLAY_GAIN_PREAMP_MIN;
+}
+
+static void choose_preamp(void *context, int index)
+{
+    SettingsContext *settings = context;
+    Settings next;
+    settings_action_candidate(settings, &next);
+    next.replay_gain.preamp = (int8_t)(index + REPLAY_GAIN_PREAMP_MIN);
     if (settings_action_publish(settings, &next)) {
-        player_set_replay_gain(settings->player, (ReplayGainMode)next.replay_gain_mode,
-                               next.prevent_clipping);
+        player_set_replay_gain(settings->player, next.replay_gain);
+    }
+}
+
+static void choose_untagged(void *context, int index)
+{
+    SettingsContext *settings = context;
+    if (publish_setting(settings, (SettingField)SETTING_U8(replay_gain.untagged), index)) {
+        player_set_replay_gain(settings->player, settings_of(settings)->replay_gain);
     }
 }
 
@@ -652,24 +779,13 @@ static ScreenAction choose_battery_time(void *context)
     return screen_action_push(choice_screen_init(&screens->choice, config));
 }
 
-static int current_rewind(const void *context)
-{
-    return settings_of(context)->rewind_on_resume ? 1 : 0;
-}
-
 static void choose_rewind(void *context, int index)
 {
-    Settings next;
-    settings_action_candidate(context, &next);
     SettingsContext *settings = context;
-    next.rewind_on_resume = index != 0;
-    if (settings_action_publish(settings, &next)) {
-        player_set_rewind(settings->player, next.rewind_on_resume);
+    if (publish_setting(settings, (SettingField)SETTING_BOOL(rewind_on_resume), index)) {
+        player_set_rewind(settings->player, index != 0);
     }
 }
-
-static const char *const SAFE_VOLUME_LEVELS[SAFE_VOLUME_OPTION_COUNT] = {"",   "12", "18",
-                                                                         "24", "30", "36"};
 
 static int current_safe_volume(const void *context)
 {
@@ -712,12 +828,6 @@ static void extend_safe_volume(SettingsScreens *screens, ChoiceConfig *config)
     config->option_ids = NULL;
 }
 
-static const StringId TRANSITION_OPTIONS[] = {STR_OFF, STR_TRANSITION_FADE};
-static const StringId TRANSITION_LENGTH_OPTIONS[] = {
-    STR_SECONDS_0_5, STR_SECONDS_1, STR_SECONDS_1_5, STR_SECONDS_2,
-    STR_SECONDS_3,   STR_SECONDS_4, STR_SECONDS_6};
-static const uint8_t TRANSITION_TENTHS[] = {5, 10, 15, 20, 30, 40, 60};
-
 static int current_transition_length(const void *context)
 {
     uint8_t tenths = settings_of(context)->transition_tenths;
@@ -740,16 +850,21 @@ static void choose_transition_length(void *context, int index)
     }
 }
 
-static bool clipping_shown(const void *context)
+static bool replay_gain_on(const void *context)
 {
-    return settings_of(context)->replay_gain_mode != REPLAY_GAIN_OFF;
+    return settings_of(context)->replay_gain.mode != REPLAY_GAIN_OFF;
 }
 
 static bool accent_shown(const void *context)
 {
     const SettingsContext *settings = context;
     return settings->theme != NULL ? settings->theme->appearance == APPEARANCE_GRAPHITE
-                                   : current_appearance(context) == APPEARANCE_GRAPHITE;
+                                   : settings_of(context)->appearance == APPEARANCE_GRAPHITE;
+}
+
+static bool cover_direction_shown(const void *context)
+{
+    return orientation_is_portrait(settings_of(context)->orientation);
 }
 
 static bool transition_length_shown(const void *context)
@@ -757,231 +872,270 @@ static bool transition_length_shown(const void *context)
     return settings_action_current_transition(context) != 0;
 }
 
-static int current_status_layout(const void *context)
-{
-    return settings_of(context)->status_bar_compact;
-}
-
-static void choose_status_layout(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.status_bar_compact = index != 0;
-    settings_action_publish(context, &next);
-}
-
-static int current_status_item(const void *context, uint8_t item)
-{
-    return (settings_of(context)->status_items & item) != 0;
-}
-
-static void choose_status_item(void *context, int index, uint8_t item)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.status_items = (uint8_t)((next.status_items & ~item) | (index != 0 ? item : 0));
-    settings_action_publish(context, &next);
-}
-
-static int current_status_volume(const void *context)
-{
-    return current_status_item(context, SETTINGS_STATUS_VOLUME);
-}
-
-static void choose_status_volume(void *context, int index)
-{
-    choose_status_item(context, index, SETTINGS_STATUS_VOLUME);
-}
-
-static int current_status_repeat(const void *context)
-{
-    return current_status_item(context, SETTINGS_STATUS_REPEAT);
-}
-
-static void choose_status_repeat(void *context, int index)
-{
-    choose_status_item(context, index, SETTINGS_STATUS_REPEAT);
-}
-
-static int current_status_position(const void *context)
-{
-    return current_status_item(context, SETTINGS_STATUS_POSITION);
-}
-
-static void choose_status_position(void *context, int index)
-{
-    choose_status_item(context, index, SETTINGS_STATUS_POSITION);
-}
-
-static int current_status_style(const void *context)
-{
-    return current_status_item(context, SETTINGS_STATUS_SEGMENTED);
-}
-
-static void choose_status_style(void *context, int index)
-{
-    choose_status_item(context, index, SETTINGS_STATUS_SEGMENTED);
-}
-
-static const StringId CROSSFEED_OPTIONS[] = {STR_OFF, STR_CROSSFEED_LOW, STR_CROSSFEED_MEDIUM,
-                                             STR_CROSSFEED_HIGH};
-
-static int current_skip_silence(const void *context)
-{
-    return settings_of(context)->skip_silence ? 1 : 0;
-}
-
-static void choose_skip_silence(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.skip_silence = index != 0;
-    settings_action_publish(context, &next);
-}
-
-static int current_speech_boost(const void *context)
-{
-    return settings_of(context)->speech_boost ? 1 : 0;
-}
-
-static void choose_speech_boost(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.speech_boost = index != 0;
-    settings_action_publish(context, &next);
-}
-
-static int current_crossfeed(const void *context)
-{
-    return settings_of(context)->crossfeed;
-}
-
-static void choose_crossfeed(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.crossfeed = (uint8_t)index;
-    settings_action_publish(context, &next);
-}
-
-static int current_standby(const void *context)
+static bool standby_timeout_shown(const void *context)
 {
     return settings_of(context)->standby_enabled;
 }
 
-static bool standby_timeout_shown(const void *context)
+static int current_volume_steps(const void *context)
 {
-    return current_standby(context) != 0;
+    const Settings *settings = settings_of(context);
+    return settings->large_volume  ? VOLUME_STEPS_LARGE
+           : settings->fine_volume ? VOLUME_STEPS_FINE
+                                   : VOLUME_STEPS_NORMAL;
 }
 
-static void choose_standby(void *context, int index)
+static void choose_volume_steps(void *context, int index)
 {
+    SettingsContext *settings = context;
     Settings next;
-    settings_action_candidate(context, &next);
-    next.standby_enabled = index != 0;
-    settings_action_publish(context, &next);
+    settings_action_candidate(settings, &next);
+    next.fine_volume = index == VOLUME_STEPS_FINE;
+    next.large_volume = index == VOLUME_STEPS_LARGE;
+    if (settings_action_publish(settings, &next) && !next.fine_volume) {
+        player_set_volume(settings->player, PLAYER_OUTPUT_WIRED, next.volume);
+    }
 }
 
-static int current_startup_animation(const void *context)
+static int current_auto_scan(const void *context)
 {
-    return settings_of(context)->startup_animation;
+    return !settings_of(context)->manual_scan;
 }
 
-static void choose_startup_animation(void *context, int index)
+static void choose_auto_scan(void *context, int index)
 {
+    SettingsContext *settings = context;
     Settings next;
-    settings_action_candidate(context, &next);
-    next.startup_animation = index != 0;
-    settings_action_publish(context, &next);
+    settings_action_candidate(settings, &next);
+    next.manual_scan = index == 0;
+    settings_action_publish(settings, &next);
 }
-
-static int current_standby_timeout(const void *context)
-{
-    return settings_of(context)->standby_power_off_option;
-}
-
-static void choose_standby_timeout(void *context, int index)
-{
-    Settings next;
-    settings_action_candidate(context, &next);
-    next.standby_power_off_option = (uint8_t)index;
-    settings_action_publish(context, &next);
-}
-
-static const StringId STANDBY_OPTIONS[] = {STR_MINUTES_30, STR_STANDBY_HOURS_2,
-                                           STR_STANDBY_HOURS_8};
 
 static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
-    {STR_SHUFFLE, SHUFFLE_OPTIONS, SHUFFLE_MODE_COUNT, settings_action_current_shuffle,
-     settings_action_choose_shuffle, NULL, NULL},
-    {STR_REPEAT, REPEAT_OPTIONS, REPEAT_MODE_COUNT, settings_action_current_repeat,
-     settings_action_choose_repeat, NULL, NULL},
-    {STR_SLEEP_TIMER, SETTINGS_ACTION_SLEEP_LABELS, SLEEP_TIMER_OPTION_COUNT,
-     settings_action_current_sleep, settings_action_choose_sleep, NULL, NULL},
-    {STR_AUTO_OFF, AUTO_OFF_OPTIONS, AUTO_OFF_OPTION_COUNT, current_auto_off, choose_auto_off, NULL,
-     NULL},
-    {STR_SCREEN_TIMEOUT, TIMEOUT_OPTIONS, SCREEN_TIMEOUT_OPTION_COUNT, current_timeout,
-     choose_timeout, NULL, NULL},
-    {STR_CLOCK_FORMAT, CLOCK_FORMAT_OPTIONS, 2, current_clock_format, choose_clock_format, NULL,
-     NULL},
-    {STR_BRIGHTNESS, NULL, BRIGHTNESS_LEVEL_COUNT, current_brightness, choose_brightness,
-     describe_brightness, extend_brightness},
-    {STR_COLOR, ACCENT_OPTIONS, ACCENT_COLOR_COUNT, current_accent, choose_accent, NULL, NULL},
-    {STR_TEXT_SIZE, TEXT_SIZE_OPTIONS, TEXT_SIZE_COUNT, current_text_size, choose_text_size, NULL,
-     NULL},
-    {STR_ORIENTATION, ORIENTATION_OPTIONS, ORIENTATION_COUNT, current_orientation,
-     choose_orientation, NULL, NULL},
-    [SETTINGS_LANGUAGE_CHOICE] = {STR_LANGUAGE, NULL, 0, current_language, choose_language,
-                                  describe_language, extend_language},
-    {STR_GAIN, GAIN_OPTIONS, GAIN_LEVEL_COUNT, current_gain, choose_gain, NULL, NULL},
-    {STR_DAC_FILTER, FILTER_OPTIONS, DAC_FILTER_COUNT, current_filter, choose_filter, NULL, NULL},
-    {STR_OUTPUT, OUTPUT_OPTIONS, OUTPUT_JACK_COUNT, current_output, choose_output, describe_output,
-     NULL},
-    {STR_EQUALIZER, EQUALIZER_PRESET_NAMES, EQUALIZER_PRESET_COUNT, current_equalizer,
-     choose_equalizer, describe_equalizer, NULL},
-    {STR_REPLAY_GAIN, REPLAY_GAIN_OPTIONS, REPLAY_GAIN_MODE_COUNT,
-     settings_action_current_replay_gain, settings_action_choose_replay_gain, NULL, NULL},
-    {STR_PREVENT_CLIPPING, OFF_ON_OPTIONS, 2, current_prevent_clipping, choose_prevent_clipping,
-     NULL, NULL},
-    {STR_START_SCREEN, START_OPTIONS, START_SCREEN_COUNT, current_start, choose_start, NULL, NULL},
-    {STR_USB_MODE, USB_MODE_OPTIONS, MODE_ROW_COUNT, current_usb_mode, choose_usb_mode, NULL, NULL},
-    {STR_THEME, THEME_OPTIONS, APPEARANCE_THEME_COUNT, current_appearance, choose_appearance, NULL,
-     NULL},
-    {STR_BATTERY_READOUT, BATTERY_READOUT_OPTIONS, 3, current_battery_readout,
-     choose_battery_readout, NULL, NULL},
-    {STR_PLAYBACK_SPEED, SETTINGS_SPEED_LABELS, SETTINGS_SPEED_COUNT, settings_action_current_speed,
-     settings_action_choose_speed, NULL, NULL},
-    {STR_REWIND_ON_RESUME, OFF_ON_OPTIONS, 2, current_rewind, choose_rewind, NULL, NULL},
-    {STR_SAFE_START_VOLUME, NULL, SAFE_VOLUME_OPTION_COUNT, current_safe_volume, choose_safe_volume,
-     describe_safe_volume, extend_safe_volume},
-    {STR_TRANSITIONS, TRANSITION_OPTIONS, 2, settings_action_current_transition,
-     settings_action_choose_transition, NULL, NULL},
-    {STR_TRANSITION_LENGTH, TRANSITION_LENGTH_OPTIONS, (int)sizeof TRANSITION_TENTHS,
-     current_transition_length, choose_transition_length, NULL, NULL},
-    {STR_USB_ANSWER, USB_ANSWER_OPTIONS, PLUG_SAVED_MODE_COUNT, current_usb_answer,
-     choose_usb_answer, NULL, NULL},
-    {STR_POWER_ON, POWER_ON_OPTIONS, 2, current_power_on, choose_power_on, NULL, NULL},
-    {STR_SKIP_SILENCE, OFF_ON_OPTIONS, 2, current_skip_silence, choose_skip_silence, NULL, NULL},
-    {STR_SPEECH_BOOST, OFF_ON_OPTIONS, 2, current_speech_boost, choose_speech_boost, NULL, NULL},
-    {STR_CROSSFEED, CROSSFEED_OPTIONS, HAL_AUDIO_CROSSFEED_LEVELS, current_crossfeed,
-     choose_crossfeed, NULL, NULL},
-    {STR_STATUS_VOLUME, OFF_ON_OPTIONS, 2, current_status_volume, choose_status_volume, NULL, NULL},
-    {STR_STATUS_REPEAT, OFF_ON_OPTIONS, 2, current_status_repeat, choose_status_repeat, NULL, NULL},
-    {STR_STATUS_POSITION, OFF_ON_OPTIONS, 2, current_status_position, choose_status_position, NULL,
-     NULL},
-    {STR_BATTERY_STYLE, BATTERY_STYLE_OPTIONS, 2, current_status_style, choose_status_style, NULL,
-     NULL},
-    {STR_STATUS_LAYOUT, STATUS_LAYOUT_OPTIONS, 2, current_status_layout, choose_status_layout, NULL,
-     NULL},
-    {STR_STANDBY_ENABLED, OFF_ON_OPTIONS, 2, current_standby, choose_standby, NULL, NULL},
-    {STR_STANDBY_TIMEOUT, STANDBY_OPTIONS, 3, current_standby_timeout, choose_standby_timeout, NULL,
-     NULL},
-    {STR_STARTUP_ANIMATION, OFF_ON_OPTIONS, 2, current_startup_animation, choose_startup_animation,
-     NULL, NULL},
-    [SETTINGS_NOW_PLAYING_CHOICE] = {STR_NOW_PLAYING_STYLE, NOW_PLAYING_OPTIONS,
-                                     NOW_PLAYING_STYLE_COUNT, settings_action_current_now_playing,
-                                     settings_action_choose_now_playing, NULL, NULL},
+    [CHOICE_SHUFFLE] = {.title = STR_SHUFFLE,
+                        .option_count = SHUFFLE_MODE_COUNT,
+                        .options = SETTINGS_ACTION_SHUFFLE_LABELS,
+                        .current = settings_action_current_shuffle,
+                        .choose = settings_action_choose_shuffle},
+    [CHOICE_REPEAT] = {.title = STR_REPEAT,
+                       .option_count = REPEAT_MODE_COUNT,
+                       .options = SETTINGS_ACTION_REPEAT_LABELS,
+                       .current = settings_action_current_repeat,
+                       .choose = settings_action_choose_repeat},
+    [CHOICE_SLEEP_TIMER] = {.title = STR_SLEEP_TIMER,
+                            .option_count = SLEEP_TIMER_OPTION_COUNT,
+                            .options = SETTINGS_ACTION_SLEEP_LABELS,
+                            .current = settings_action_current_sleep,
+                            .choose = settings_action_choose_sleep},
+    [CHOICE_AUTO_OFF] = {.title = STR_AUTO_OFF,
+                         .field = SETTING_U8(auto_off),
+                         .option_count = AUTO_OFF_OPTION_COUNT,
+                         .options = AUTO_OFF_OPTIONS,
+                         .choose = choose_auto_off},
+    [CHOICE_SCREEN_TIMEOUT] = {.title = STR_SCREEN_TIMEOUT,
+                               .field = SETTING_U8(screen_timeout),
+                               .option_count = SCREEN_TIMEOUT_OPTION_COUNT,
+                               .options = TIMEOUT_OPTIONS,
+                               .choose = choose_timeout},
+    [CHOICE_CLOCK_FORMAT] = {.title = STR_CLOCK_FORMAT,
+                             .field = SETTING_BOOL(clock_24h),
+                             .option_count = 2,
+                             .options = CLOCK_FORMAT_OPTIONS},
+    [CHOICE_BRIGHTNESS] = {.title = STR_BRIGHTNESS,
+                           .option_count = SETTINGS_BRIGHTNESS_OPTIONS,
+                           .current = current_brightness,
+                           .choose = choose_brightness},
+    [CHOICE_ACCENT] = {.title = STR_COLOR,
+                       .field = SETTING_ENUM(accent),
+                       .option_count = ACCENT_COLOR_COUNT,
+                       .options = ACCENT_OPTIONS},
+    [CHOICE_TEXT_SIZE] = {.title = STR_TEXT_SIZE,
+                          .field = SETTING_ENUM(text_size),
+                          .option_count = TEXT_SIZE_COUNT,
+                          .options = TEXT_SIZE_OPTIONS},
+    [CHOICE_ORIENTATION] = {.title = STR_ORIENTATION,
+                            .field = SETTING_ENUM(orientation),
+                            .option_count = ORIENTATION_COUNT,
+                            .options = ORIENTATION_OPTIONS,
+                            .current = current_orientation,
+                            .choose = choose_orientation},
+    [SETTINGS_LANGUAGE_CHOICE] = {.title = STR_LANGUAGE,
+                                  .current = current_language,
+                                  .choose = choose_language},
+    [CHOICE_GAIN] = {.title = STR_GAIN,
+                     .option_count = GAIN_LEVEL_COUNT,
+                     .options = GAIN_OPTIONS,
+                     .current = current_gain,
+                     .choose = choose_gain},
+    [CHOICE_DAC_FILTER] = {.title = STR_DAC_FILTER,
+                           .field = SETTING_U8(dac_filter),
+                           .option_count = DAC_FILTER_COUNT,
+                           .options = FILTER_OPTIONS,
+                           .choose = choose_filter},
+    [CHOICE_OUTPUT] = {.title = STR_OUTPUT,
+                       .field = SETTING_ENUM(output),
+                       .option_count = OUTPUT_CHOICE_COUNT,
+                       .options = OUTPUT_OPTIONS,
+                       .choose = choose_output},
+    [CHOICE_EQUALIZER] = {.title = STR_EQUALIZER,
+                          .field = SETTING_ENUM(equalizer),
+                          .option_count = EQUALIZER_PRESET_COUNT,
+                          .options = EQUALIZER_PRESET_NAMES,
+                          .choose = choose_equalizer},
+    [CHOICE_REPLAY_GAIN] = {.title = STR_REPLAY_GAIN,
+                            .option_count = REPLAY_GAIN_MODE_COUNT,
+                            .options = REPLAY_GAIN_OPTIONS,
+                            .current = settings_action_current_replay_gain,
+                            .choose = settings_action_choose_replay_gain},
+    [CHOICE_PREVENT_CLIPPING] = {.title = STR_PREVENT_CLIPPING,
+                                 .field = SETTING_BOOL(replay_gain.prevent_clipping),
+                                 .option_count = 2,
+                                 .options = OFF_ON_OPTIONS,
+                                 .choose = choose_prevent_clipping},
+    [CHOICE_START_SCREEN] = {.title = STR_START_SCREEN,
+                             .field = SETTING_ENUM(start_screen),
+                             .option_count = START_SCREEN_COUNT,
+                             .options = START_OPTIONS},
+    [SETTINGS_USB_MODE_CHOICE] = {.title = STR_USB_MODE,
+                                  .option_count = MODE_ROW_COUNT,
+                                  .options = USB_MODE_OPTIONS,
+                                  .current = current_usb_mode,
+                                  .choose = choose_usb_mode},
+    [CHOICE_THEME] = {.title = STR_THEME,
+                      .field = SETTING_ENUM(appearance),
+                      .option_count = APPEARANCE_THEME_COUNT,
+                      .options = THEME_OPTIONS},
+    [SETTINGS_STATUS_CHOICE] = {.title = STR_BATTERY_READOUT,
+                                .option_count = 3,
+                                .options = BATTERY_READOUT_OPTIONS,
+                                .current = current_battery_readout,
+                                .choose = choose_battery_readout},
+    [CHOICE_PLAYBACK_SPEED] = {.title = STR_PLAYBACK_SPEED,
+                               .option_count = SETTINGS_SPEED_COUNT,
+                               .options = SETTINGS_SPEED_LABELS,
+                               .current = settings_action_current_speed,
+                               .choose = settings_action_choose_speed},
+    [CHOICE_REWIND_ON_RESUME] = {.title = STR_REWIND_ON_RESUME,
+                                 .field = SETTING_BOOL(rewind_on_resume),
+                                 .option_count = 2,
+                                 .options = OFF_ON_OPTIONS,
+                                 .choose = choose_rewind},
+    [CHOICE_SAFE_START_VOLUME] = {.title = STR_SAFE_START_VOLUME,
+                                  .option_count = SAFE_VOLUME_OPTION_COUNT,
+                                  .current = current_safe_volume,
+                                  .choose = choose_safe_volume},
+    [CHOICE_TRANSITIONS] = {.title = STR_TRANSITIONS,
+                            .option_count = 2,
+                            .options = TRANSITION_OPTIONS,
+                            .current = settings_action_current_transition,
+                            .choose = settings_action_choose_transition},
+    [CHOICE_TRANSITION_LENGTH] = {.title = STR_TRANSITION_LENGTH,
+                                  .option_count = (uint8_t)sizeof TRANSITION_TENTHS,
+                                  .options = TRANSITION_LENGTH_OPTIONS,
+                                  .current = current_transition_length,
+                                  .choose = choose_transition_length},
+    [CHOICE_USB_ANSWER] = {.title = STR_USB_ANSWER,
+                           .option_count = PLUG_SAVED_MODE_COUNT,
+                           .options = USB_ANSWER_OPTIONS,
+                           .current = current_usb_answer,
+                           .choose = choose_usb_answer},
+    [CHOICE_POWER_ON] = {.title = STR_POWER_ON,
+                         .field = SETTING_BIT(power_on_flags, 0x10u),
+                         .option_count = 2,
+                         .options = POWER_ON_OPTIONS},
+    [CHOICE_SKIP_SILENCE] = CHOICE_BOOL(STR_SKIP_SILENCE, skip_silence, OFF_ON_OPTIONS),
+    [CHOICE_SPEECH_BOOST] = CHOICE_BOOL(STR_SPEECH_BOOST, speech_boost, OFF_ON_OPTIONS),
+    [CHOICE_CROSSFEED] = {.title = STR_CROSSFEED,
+                          .field = SETTING_U8(crossfeed),
+                          .option_count = HAL_AUDIO_CROSSFEED_LEVELS,
+                          .options = INTENSITY_OPTIONS},
+    [SETTINGS_STEREO_WIDTH_CHOICE] = {.title = STR_STEREO_WIDTH,
+                                      .field = SETTING_U8(stereo_width),
+                                      .option_count =
+                                          sizeof INTENSITY_OPTIONS / sizeof INTENSITY_OPTIONS[0],
+                                      .options = INTENSITY_OPTIONS},
+    [SETTINGS_REVERSE_STEREO_CHOICE] =
+        CHOICE_BOOL(STR_REVERSE_STEREO, reverse_stereo, OFF_ON_OPTIONS),
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+    [SETTINGS_BATTERY_CARE_CHOICE] = {.title = STR_PLUG_CARE_80,
+                                      .option_count = 2,
+                                      .options = OFF_ON_OPTIONS,
+                                      .current = current_battery_care,
+                                      .choose = choose_battery_care},
+#endif
+    [CHOICE_STATUS_VOLUME] = {.title = STR_STATUS_VOLUME,
+                              .field = SETTING_BIT(status_items, SETTINGS_STATUS_VOLUME),
+                              .option_count = 2,
+                              .options = OFF_ON_OPTIONS},
+    [CHOICE_STATUS_REPEAT] = {.title = STR_STATUS_REPEAT,
+                              .field = SETTING_BIT(status_items, SETTINGS_STATUS_REPEAT),
+                              .option_count = 2,
+                              .options = OFF_ON_OPTIONS},
+    [CHOICE_STATUS_POSITION] = {.title = STR_STATUS_POSITION,
+                                .field = SETTING_BIT(status_items, SETTINGS_STATUS_POSITION),
+                                .option_count = 2,
+                                .options = OFF_ON_OPTIONS},
+    [CHOICE_BATTERY_STYLE] = {.title = STR_BATTERY_STYLE,
+                              .field = SETTING_BIT(status_items, SETTINGS_STATUS_SEGMENTED),
+                              .option_count = 2,
+                              .options = BATTERY_STYLE_OPTIONS},
+    [CHOICE_STATUS_LAYOUT] =
+        CHOICE_BOOL(STR_STATUS_LAYOUT, status_bar_compact, STATUS_LAYOUT_OPTIONS),
+    [CHOICE_STANDBY_ENABLED] = CHOICE_BOOL(STR_STANDBY_ENABLED, standby_enabled, OFF_ON_OPTIONS),
+    [CHOICE_STANDBY_TIMEOUT] = {.title = STR_STANDBY_TIMEOUT,
+                                .field = SETTING_U8(standby_power_off_option),
+                                .option_count = 3,
+                                .options = STANDBY_OPTIONS},
+    [CHOICE_STARTUP_ANIMATION] =
+        CHOICE_BOOL(STR_STARTUP_ANIMATION, startup_animation, OFF_ON_OPTIONS),
+    [SETTINGS_NOW_PLAYING_CHOICE] = {.title = STR_NOW_PLAYING_STYLE,
+                                     .option_count = NOW_PLAYING_STYLE_COUNT,
+                                     .options = SETTINGS_ACTION_NOW_PLAYING_LABELS,
+                                     .current = settings_action_current_now_playing,
+                                     .choose = settings_action_choose_now_playing},
+    [SETTINGS_OUTPUT_PREFERENCE_CHOICE] = {.title = STR_PREFERRED_OUTPUT,
+                                           .option_count = 2,
+                                           .options = PREFERRED_OUTPUT_OPTIONS,
+                                           .current = current_preferred_output,
+                                           .choose = choose_preferred_output},
+#if !BOARD_INPUT_HAS_WHEEL
+    [SETTINGS_HOLD_BACK_CHOICE] =
+        CHOICE_BOOL(STR_CHIP_HOLD_BACK, hold_back_opens_start, HOLD_BACK_OPTIONS),
+#endif
+    [SETTINGS_SCREEN_TRANSITION_CHOICE] = {.title = STR_SCREEN_TRANSITION,
+                                           .field = SETTING_U8(screen_transition),
+                                           .option_count = SCREEN_TRANSITION_COUNT,
+                                           .options = SCREEN_TRANSITION_OPTIONS},
+    [SETTINGS_GENRE_VIEW_CHOICE] =
+        CHOICE_BOOL(STR_GENRE_VIEW, genre_view_artists, GENRE_VIEW_OPTIONS),
+    [SETTINGS_FOLDER_VIEW_CHOICE] =
+        CHOICE_BOOL(STR_FOLDER_VIEW, folder_titles, FOLDER_VIEW_OPTIONS),
+    [SETTINGS_SONG_LIST_CHOICE] =
+        CHOICE_BOOL(STR_SONG_LIST_VIEW, song_list_artists, SONG_LIST_OPTIONS),
+    [SETTINGS_COVER_DIRECTION_CHOICE] =
+        CHOICE_BOOL(STR_COVER_FLOW_DIRECTION, covers_across, COVER_DIRECTION_OPTIONS),
+    [SETTINGS_PREAMP_CHOICE] = {.title = STR_REPLAY_GAIN_PREAMP,
+                                .option_count = REPLAY_GAIN_PREAMP_COUNT,
+                                .options = PREAMP_OPTIONS,
+                                .current = current_preamp,
+                                .choose = choose_preamp},
+    [SETTINGS_UNTAGGED_CHOICE] = {.title = STR_REPLAY_GAIN_UNTAGGED,
+                                  .field = SETTING_U8(replay_gain.untagged),
+                                  .option_count = REPLAY_GAIN_UNTAGGED_COUNT,
+                                  .options = UNTAGGED_OPTIONS,
+                                  .choose = choose_untagged},
+    [SETTINGS_VOLUME_STEPS_CHOICE] = {.title = STR_VOLUME_STEPS,
+                                      .option_count = VOLUME_STEPS_COUNT,
+                                      .options = VOLUME_STEPS_OPTIONS,
+                                      .current = current_volume_steps,
+                                      .choose = choose_volume_steps},
+    [SETTINGS_AUTO_SCAN_CHOICE] = {.title = STR_AUTO_SCAN,
+                                   .option_count = 2,
+                                   .options = OFF_ON_OPTIONS,
+                                   .current = current_auto_scan,
+                                   .choose = choose_auto_scan},
+    [SETTINGS_EVERSCROLL_CHOICE] = CHOICE_BOOL(STR_EVERSCROLL, everscroll, OFF_ON_OPTIONS),
+    [SETTINGS_BUTTON_HINTS_CHOICE] = CHOICE_BOOL(STR_BUTTON_HINTS, button_hints, OFF_ON_OPTIONS),
 };
 
 static PlugState plug_state(const SettingsScreens *screens, PlugPlace place)
@@ -1014,6 +1168,18 @@ static Screen *choice_view(SettingsScreens *screens, const SettingChoice *choice
     return choice_screen_init(&screens->choice, config);
 }
 
+static void extend_choice(SettingsScreens *screens, const SettingChoice *choice,
+                          ChoiceConfig *config)
+{
+    if (choice->title == STR_BRIGHTNESS) {
+        extend_brightness(screens, config);
+    } else if (choice->title == STR_LANGUAGE) {
+        extend_language(screens, config);
+    } else if (choice->title == STR_SAFE_START_VOLUME) {
+        extend_safe_volume(screens, config);
+    }
+}
+
 static bool inline_choice(const SettingChoice *choice)
 {
     return choice->options == OFF_ON_OPTIONS || choice->title == STR_TRANSITIONS ||
@@ -1022,33 +1188,28 @@ static bool inline_choice(const SettingChoice *choice)
 
 static ScreenAction open_choice(void *context)
 {
-    SettingsEntry *entry = context;
-    SettingsScreens *screens = entry->owner;
-    const SettingChoice *choice = entry->choice;
+    SettingsScreens *screens = owner_of(context);
+    const SettingChoice *choice = choice_of(context);
     if (inline_choice(choice)) {
-        choice->choose(&screens->context, 1 - choice->current(&screens->context));
+        choice_choose(choice, &screens->context, 1 - choice_current(choice, &screens->context));
         return screen_action_none();
     }
     if (choice->title == STR_EQUALIZER) {
         return screen_action_push(screens->context.equalizer);
     }
-    screens->choice_preview = choice->title;
+    screens->choice_preview = (StringId)choice->title;
     ChoiceConfig config = {
-        .title = i18n_text(choice->title),
+        .title = i18n_text((StringId)choice->title),
         .option_ids = choice->options,
         .option_count = choice->option_count,
-        .current = choice->current,
-        .choose = choice->choose,
-        .context = &screens->context,
+        .current = entry_current,
+        .choose = entry_choose,
+        .context = context,
         .theme = screens->theme,
     };
-    if (choice->extend != NULL) {
-        choice->extend(screens, &config);
-    }
+    extend_choice(screens, choice, &config);
     return screen_action_push(choice_view(screens, choice, config));
 }
-
-static const char *choice_value(const void *context);
 
 Screen *settings_screens_usb_modes(SettingsScreens *screens, bool prompt)
 {
@@ -1061,24 +1222,45 @@ Screen *settings_screens_usb_modes(SettingsScreens *screens, bool prompt)
     return plug_chooser_init(&screens->usb, config);
 }
 
+static const char *describe_special(const SettingsContext *context, uint16_t title, int current)
+{
+    switch (title) {
+    case STR_BRIGHTNESS:
+        return describe_brightness(context, current);
+    case STR_LANGUAGE:
+        return describe_language(context, current);
+    case STR_OUTPUT:
+        return describe_output(context, current);
+    case STR_EQUALIZER:
+        return describe_equalizer(context, current);
+    case STR_SAFE_START_VOLUME:
+        return describe_safe_volume(context, current);
+    default:
+        return NULL;
+    }
+}
+
 static const char *choice_value(const void *context)
 {
-    const SettingsEntry *entry = context;
-    int current = entry->choice->current(&entry->owner->context);
+    const SettingChoice *choice = choice_of(context);
+    const SettingsContext *settings = &owner_of(context)->context;
+    int current = choice_current(choice, settings);
     if (current < 0) {
         return "";
     }
-    if (entry->choice->describe != NULL) {
-        return entry->choice->describe(&entry->owner->context, current);
+    const char *special = describe_special(settings, choice->title, current);
+    if (special != NULL) {
+        return special;
     }
-    if (current >= entry->choice->option_count) {
+    if (current >= choice->option_count) {
         return "";
     }
-    return i18n_text(entry->choice->options[current]);
+    return i18n_text(choice->options[current]);
 }
 
 #ifdef ECHO_DEBUG_LOOP
-const SettingsChooseTables SETTINGS_CHOOSE_TABLES = {CHOICES, &BUTTON_CHOICES};
+const SettingsChooseTables SETTINGS_CHOOSE_TABLES = {CHOICES, &BUTTON_CHOICES, extend_choice,
+                                                     choice_current, choice_choose};
 #endif
 
 static ScreenAction request_rescan(void *context)
@@ -1103,9 +1285,7 @@ static ScreenAction open_clock(void *context)
 {
     SettingsScreens *screens = context;
     screens->choice_preview = STRING_COUNT;
-    SetClockConfig config = {screens->theme, &screens->context.store->settings,
-                             screens->context.toast};
-    return screen_action_push(set_clock_screen_init(&screens->clock, config));
+    return screen_action_push(screens->context.set_clock);
 }
 
 static const char *clock_summary(const void *context)
@@ -1180,18 +1360,33 @@ static bool headphones_shown(const void *context)
     return screens->context.headphones != NULL;
 }
 
+static ScreenAction open_headphones(void *context)
+{
+    SettingsScreens *screens = context;
+    SettingsContext *settings = &screens->context;
+    if (settings->headphones == NULL) {
+        return screen_action_none();
+    }
+    HeadphoneEditorConfig config = {settings->headphones, settings->player, settings->store,
+                                    screens->theme, settings->toast};
+    return screen_action_push(headphone_editor_init(&screens->headphones, config));
+}
+
+static ScreenAction open_buttons(void *context)
+{
+    SettingsScreens *screens = context;
+    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
+                                    .theme = screens->theme,
+                                    .changed = buttons_changed,
+                                    .context = &screens->context};
+    return screen_action_push(button_settings_init(&screens->buttons, buttons));
+}
+
 static void bind_headphones(SettingsScreens *screens)
 {
-    SettingsContext *context = &screens->context;
-    Screen *target = NULL;
-    if (context->headphones != NULL) {
-        HeadphoneEditorConfig config = {context->headphones, context->player, context->store,
-                                        screens->theme, context->toast};
-        target = headphone_editor_init(&screens->headphones, config);
-    }
     screens->items[SETTINGS_HEADPHONES_ITEM] = (MenuItem){.label = i18n_text(STR_HEADPHONES),
-                                                          .select = menu_open_screen,
-                                                          .context = target,
+                                                          .select = open_headphones,
+                                                          .context = screens,
                                                           .opens = true,
                                                           .shown = headphones_shown,
                                                           .shown_context = screens};
@@ -1199,23 +1394,26 @@ static void bind_headphones(SettingsScreens *screens)
 
 static ScreenAction open_status_bar(void *context);
 
+static const uint8_t STATUS_CHOICES[SETTINGS_STATUS_COUNT] = {
+    CHOICE_STATUS_LAYOUT,   CHOICE_STATUS_VOLUME,   CHOICE_STATUS_REPEAT,
+    CHOICE_STATUS_POSITION, SETTINGS_STATUS_CHOICE, CHOICE_BATTERY_STYLE};
+
 static void bind_status_bar(SettingsScreens *screens)
 {
     for (int index = 0; index < SETTINGS_STATUS_COUNT; index++) {
-        int choice = index == 3   ? SETTINGS_STATUS_CHOICE
-                     : index >= 4 ? SETTINGS_MAIN_CHOICE_COUNT + 3 + index - 4
-                                  : SETTINGS_MAIN_CHOICE_COUNT + index;
-        screens->status_items[index] = (MenuItem){.label = i18n_text(CHOICES[choice].title),
-                                                  .select = open_choice,
-                                                  .context = &screens->entries[choice],
-                                                  .value = choice_value,
-                                                  .opens = !inline_choice(&CHOICES[choice])};
+        int choice = STATUS_CHOICES[index];
+        screens->status_items[index] =
+            (MenuItem){.label = i18n_text((StringId)CHOICES[choice].title),
+                       .select = open_choice,
+                       .context = &screens->entries[choice],
+                       .value = choice_value,
+                       .opens = !inline_choice(&CHOICES[choice])};
     }
     MenuConfig config = {.title = i18n_text(STR_STATUS_BAR),
                          .items = screens->status_items,
                          .item_count = SETTINGS_STATUS_COUNT,
                          .theme = screens->theme,
-                         .detail_below = true};
+                         .small_detail = true};
     menu_screen_init(&screens->status_menu, config);
     screens->items[SETTINGS_STATUS_BAR_ITEM] = (MenuItem){.label = i18n_text(STR_STATUS_BAR),
                                                           .select = open_status_bar,
@@ -1236,54 +1434,71 @@ enum {
 };
 
 static const uint8_t ROW_CHOICES[SETTINGS_ITEM_COUNT] = {
-    14,
-    ROW_SPECIAL,
-    11,
-    13,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    15,
-    16,
-    12,
-    30,
-    0,
-    1,
-    2,
-    23,
-    24,
-    25,
-    21,
-    22,
-    28,
-    29,
-    6,
-    4,
-    19,
-    7,
-    8,
-    9,
+    CHOICE_EQUALIZER,
+    [SETTINGS_CUSTOM_EQ_ITEM] = ROW_SPECIAL,
+    [SETTINGS_PARAMETRIC_ITEM] = ROW_SPECIAL,
+    [SETTINGS_HEADPHONES_ITEM] = ROW_SPECIAL,
+    CHOICE_GAIN,
+    CHOICE_OUTPUT,
+    SETTINGS_VOLUME_STEPS_CHOICE,
+    CHOICE_SAFE_START_VOLUME,
+    CHOICE_REPLAY_GAIN,
+    [SETTINGS_CLIPPING_ITEM] = CHOICE_PREVENT_CLIPPING,
+    [SETTINGS_PREAMP_ITEM] = SETTINGS_PREAMP_CHOICE,
+    [SETTINGS_UNTAGGED_ITEM] = SETTINGS_UNTAGGED_CHOICE,
+    CHOICE_CROSSFEED,
+    SETTINGS_STEREO_WIDTH_CHOICE,
+    CHOICE_DAC_FILTER,
+    [SETTINGS_REVERSE_STEREO_ITEM] = SETTINGS_REVERSE_STEREO_CHOICE,
+    [SETTINGS_PLAYBACK_FIRST] = CHOICE_SHUFFLE,
+    CHOICE_REPEAT,
+    CHOICE_SLEEP_TIMER,
+    CHOICE_TRANSITIONS,
+    [SETTINGS_TRANSITION_LENGTH_ITEM] = CHOICE_TRANSITION_LENGTH,
+    CHOICE_PLAYBACK_SPEED,
+    CHOICE_REWIND_ON_RESUME,
+    CHOICE_SKIP_SILENCE,
+    CHOICE_SPEECH_BOOST,
+    [SETTINGS_DISPLAY_FIRST] = CHOICE_BRIGHTNESS,
+    CHOICE_SCREEN_TIMEOUT,
+    CHOICE_THEME,
+    [SETTINGS_ACCENT_ITEM] = CHOICE_ACCENT,
+    CHOICE_TEXT_SIZE,
+    CHOICE_ORIENTATION,
+    [SETTINGS_COVER_DIRECTION_ITEM] = SETTINGS_COVER_DIRECTION_CHOICE,
     SETTINGS_NOW_PLAYING_CHOICE,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    17,
-    5,
-    ROW_SPECIAL,
-    SETTINGS_STANDBY_CHOICE + 2,
-    3,
-    SETTINGS_STANDBY_CHOICE,
-    SETTINGS_STANDBY_CHOICE + 1,
-    27,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    18,
-    26,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
-    ROW_SPECIAL,
+    [SETTINGS_DATE_TIME_ITEM] = ROW_SPECIAL,
+    CHOICE_CLOCK_FORMAT,
+    [SETTINGS_STATUS_BAR_ITEM] = ROW_SPECIAL,
+    [SETTINGS_HOME_ITEM] = ROW_SPECIAL,
+    [SETTINGS_MUSIC_ITEM] = ROW_SPECIAL,
+    CHOICE_START_SCREEN,
+    SETTINGS_SCREEN_TRANSITION_CHOICE,
+    SETTINGS_EVERSCROLL_CHOICE,
+    [SETTINGS_POWER_FIRST] = CHOICE_AUTO_OFF,
+    CHOICE_STANDBY_ENABLED,
+    [SETTINGS_STANDBY_TIMEOUT_ITEM] = CHOICE_STANDBY_TIMEOUT,
+    CHOICE_POWER_ON,
+    CHOICE_STARTUP_ANIMATION,
+    [SETTINGS_BATTERY_TIME_ITEM] = ROW_SPECIAL,
+#if BOARD_POWER_HAS_USB_SUPPLY_CONTROL
+    [SETTINGS_BATTERY_CARE_ITEM] = SETTINGS_BATTERY_CARE_CHOICE,
+#endif
+    [SETTINGS_BLUETOOTH_ITEM] = ROW_SPECIAL,
+    SETTINGS_OUTPUT_PREFERENCE_CHOICE,
+    SETTINGS_USB_MODE_CHOICE,
+    CHOICE_USB_ANSWER,
+    [SETTINGS_RESCAN_ITEM] = ROW_SPECIAL,
+    [SETTINGS_AUTO_SCAN_ITEM] = SETTINGS_AUTO_SCAN_CHOICE,
+    [SETTINGS_BUILD_COVERS_ITEM] = ROW_SPECIAL,
+    [SETTINGS_GENRE_VIEW_ITEM] = SETTINGS_GENRE_VIEW_CHOICE,
+    [SETTINGS_FOLDER_VIEW_ITEM] = SETTINGS_FOLDER_VIEW_CHOICE,
+    [SETTINGS_SONG_LIST_ITEM] = SETTINGS_SONG_LIST_CHOICE,
+    [SETTINGS_HIDDEN_ITEM] = ROW_SPECIAL,
+    [SETTINGS_RESTORE_ITEM] = ROW_SPECIAL,
+    [SETTINGS_EJECT_ITEM] = ROW_SPECIAL,
+    [SETTINGS_MOUNT_ITEM] = ROW_SPECIAL,
+    [SETTINGS_FORMAT_ITEM] = ROW_SPECIAL,
 };
 
 static const uint8_t GROUP_FIRST[LIST_GROUPS + 1] = {
@@ -1298,7 +1513,7 @@ static const StringId GROUP_TITLES[SETTINGS_GROUP_COUNT] = {
 
 static const IconId GROUP_ICONS[SETTINGS_GROUP_COUNT] = {
     ICON_AUDIO, ICON_NOW_PLAYING, ICON_COMPUTER, ICON_GLOBE, ICON_POWER,
-    ICON_USB,   ICON_CONTROLS,    ICON_ALBUM,    ICON_LOGO};
+    ICON_USB,   ICON_CONTROLS,    ICON_ALBUM,    ICON_INFO};
 
 static int group_of(const MenuItem *row)
 {
@@ -1325,8 +1540,10 @@ static ScreenAction open_group(void *context)
                          .items = screens->items + first,
                          .item_count = GROUP_FIRST[group + 1] - first,
                          .theme = screens->theme,
-                         .detail_below = true};
-    return screen_action_push(menu_screen_init(&screens->group_menu, config));
+                         .small_detail = true};
+    Screen *menu = menu_screen_init(&screens->group_menu, config);
+    menu->rests = true;
+    return screen_action_push(menu);
 }
 
 static ScreenAction open_language(void *context)
@@ -1351,12 +1568,12 @@ static ScreenAction open_about(void *context)
 static void bind_choice_rows(SettingsScreens *screens)
 {
     for (int index = 0; index < SETTINGS_CHOICE_COUNT; index++) {
-        screens->entries[index] = (SettingsEntry){.choice = &CHOICES[index], .owner = screens};
+        screens->entries[index] = (uint8_t)index;
     }
     for (int item = 0; item < SETTINGS_ITEM_COUNT; item++) {
         uint8_t choice = ROW_CHOICES[item];
         if (choice != ROW_SPECIAL) {
-            screens->items[item] = (MenuItem){.label = i18n_text(CHOICES[choice].title),
+            screens->items[item] = (MenuItem){.label = i18n_text((StringId)CHOICES[choice].title),
                                               .select = open_choice,
                                               .context = &screens->entries[choice],
                                               .value = choice_value,
@@ -1365,12 +1582,15 @@ static void bind_choice_rows(SettingsScreens *screens)
         }
     }
     screens->items[SETTINGS_ACCENT_ITEM].shown = accent_shown;
-    screens->items[SETTINGS_CLIPPING_ITEM].shown = clipping_shown;
+    screens->items[SETTINGS_COVER_DIRECTION_ITEM].shown = cover_direction_shown;
+    screens->items[SETTINGS_CLIPPING_ITEM].shown = replay_gain_on;
+    screens->items[SETTINGS_PREAMP_ITEM].shown = replay_gain_on;
+    screens->items[SETTINGS_UNTAGGED_ITEM].shown = replay_gain_on;
     screens->items[SETTINGS_TRANSITION_LENGTH_ITEM].shown = transition_length_shown;
     screens->items[SETTINGS_STANDBY_TIMEOUT_ITEM].shown = standby_timeout_shown;
 }
 
-static void bind_groups(SettingsScreens *screens, Screen *buttons)
+static void bind_groups(SettingsScreens *screens)
 {
     for (int group = 0; group < SETTINGS_GROUP_COUNT; group++) {
         screens->groups[group] = (MenuItem){.label = i18n_text(GROUP_TITLES[group]),
@@ -1382,8 +1602,8 @@ static void bind_groups(SettingsScreens *screens, Screen *buttons)
     screens->groups[SETTINGS_GROUP_LANGUAGE].select = open_language;
     screens->groups[SETTINGS_GROUP_LANGUAGE].context = screens;
     screens->groups[SETTINGS_GROUP_LANGUAGE].value = describe_current_language;
-    screens->groups[SETTINGS_GROUP_BUTTONS].select = menu_open_screen;
-    screens->groups[SETTINGS_GROUP_BUTTONS].context = buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].select = open_buttons;
+    screens->groups[SETTINGS_GROUP_BUTTONS].context = screens;
     screens->groups[SETTINGS_GROUP_ABOUT].select = open_about;
     screens->groups[SETTINGS_GROUP_ABOUT].context = screens;
 }
@@ -1398,7 +1618,7 @@ static void bind_card_rows(SettingsScreens *screens)
                                                      .select = change_card,
                                                      .context = screens,
                                                      .shown = card_ejected};
-    screens->card_needs_format = hal_card_info().needs_format;
+    screens->card_needs_format = hal_card_needs_format();
     screens->items[SETTINGS_FORMAT_ITEM] = (MenuItem){.label = i18n_text(STR_CARD_FORMAT),
                                                       .select = open_format,
                                                       .value = format_status,
@@ -1441,8 +1661,42 @@ static void bind_special_rows(SettingsScreens *screens)
     screens->items[SETTINGS_PARAMETRIC_ITEM] =
         opening(STR_PEQ, menu_open_screen, context->parametric);
     screens->items[SETTINGS_HOME_ITEM] = opening(STR_HOME_SCREEN, NULL, NULL);
+    screens->items[SETTINGS_MUSIC_ITEM] = opening(STR_MUSIC_MENU, NULL, NULL);
     bind_status_bar(screens);
 }
+
+static void bind_sleep_choice(SettingsScreens *screens)
+{
+    const SettingChoice *choice = &CHOICES[CHOICE_SLEEP_TIMER];
+    ChoiceConfig config = {
+        .title = i18n_text((StringId)choice->title),
+        .option_ids = choice->options,
+        .option_count = choice->option_count,
+        .current = choice->current,
+        .choose = choice->choose,
+        .context = &screens->context,
+        .theme = screens->theme,
+    };
+    choice_screen_init(&screens->sleep_choice, config);
+}
+
+static void prepare_sleep_choice(SettingsScreens *screens)
+{
+    if (screens->sleep_choice.screen.context != &screens->sleep_choice) {
+        bind_sleep_choice(screens);
+        return;
+    }
+    const char *title = i18n_text(STR_SLEEP_TIMER);
+    screens->sleep_choice.config.title = title;
+    screens->sleep_choice.screen.title = title;
+}
+
+#ifdef ECHO_DEVICE_OVERLAYS
+void settings_screens_restore_sleep(SettingsScreens *screens)
+{
+    prepare_sleep_choice(screens);
+}
+#endif
 
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context, const Theme *theme)
 {
@@ -1457,22 +1711,22 @@ Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
     screens->choice_preview = STRING_COUNT;
     screens->preview = (SettingsPreview){.choice = STRING_COUNT};
     screens->preview_settings = settings_preview_shown;
-    ButtonSettingsConfig buttons = {.settings = &screens->context.store->settings,
-                                    .theme = theme,
-                                    .changed = buttons_changed,
-                                    .context = &screens->context};
-    Screen *controls = button_settings_init(&screens->buttons, buttons);
     bind_choice_rows(screens);
     bind_special_rows(screens);
-    bind_groups(screens, controls);
+    bind_sleep_choice(screens);
+    (void)open_buttons(screens);
+    bind_groups(screens);
     MenuConfig menu = {.title = i18n_text(STR_SETTINGS),
                        .items = screens->groups,
                        .item_count = SETTINGS_GROUP_COUNT,
                        .theme = theme};
-    return menu_screen_init(&screens->menu, menu);
+    Screen *screen = menu_screen_init(&screens->menu, menu);
+    screen->rests = true;
+    return screen;
 }
 
 ScreenAction settings_screens_sleep(SettingsScreens *screens)
 {
-    return open_choice(&screens->entries[2]);
+    prepare_sleep_choice(screens);
+    return screen_action_push(&screens->sleep_choice.screen);
 }

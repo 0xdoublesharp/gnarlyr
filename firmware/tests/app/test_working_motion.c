@@ -31,6 +31,7 @@ static const WorkingCase CASES[] = {
     {"searching", STR_SEARCH_RESULTS, STR_SEARCHING_MUSIC, WIRE_SHAPE_DISC, 40, 100},
     {"tags", STR_SEARCH_RESULTS, STR_LOADING_TAGS, WIRE_SHAPE_ICOSAHEDRON, 0, 0},
     {"saving-tags", STR_SEARCH_RESULTS, STR_SAVING_TAGS, WIRE_SHAPE_CASSETTE, 0, 0},
+    {"update-installed", STR_UPDATE_INSTALLED, STR_UPDATE_UNPLUG, WIRE_SHAPE_ICOSAHEDRON, 100, 100},
 };
 
 static const AppearanceTheme APPEARANCES[] = {APPEARANCE_GRAPHITE, APPEARANCE_SUNSET,
@@ -173,12 +174,62 @@ static void a_working_sequence_moves_on_every_tick(void)
     }
 }
 
+static void storage_progress_fills_the_track_below_the_cassette(void)
+{
+    WorkingCase storage = {
+        "storage", STR_PREPARING_STORAGE, STR_PREPARING_STORAGE, WIRE_SHAPE_CASSETTE, 1, 2};
+    use_theme(0, APPEARANCE_GRAPHITE);
+    start(&storage);
+    wire_motion_tick(&motion, START_MS + WIRE_MOTION_DELAY_MS);
+    Canvas canvas = draw(&storage);
+    int y = motion.area.y + motion.area.height - 2;
+    int middle = motion.area.x + motion.area.width / 2;
+    CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle - 1, y));
+    CHECK_EQUAL(theme.colors.divider, canvas_pixel_at(&canvas, middle, y));
+    wire_motion_progress(&motion, 2, 2);
+    draw(&storage);
+    CHECK_EQUAL(theme.colors.accent, canvas_pixel_at(&canvas, middle, y));
+}
+
+static int first_baseline(void)
+{
+    int baseline = theme.metrics.screen_height;
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        bool body = entry->baseline > motion.area.y;
+        baseline = body && entry->baseline < baseline ? entry->baseline : baseline;
+    }
+    return baseline;
+}
+
+static void the_figure_stays_put_when_the_update_text_changes(void)
+{
+    static const StringId TEXTS[] = {STR_UPDATE_PROGRESS,        STR_UPDATE_UNPLUG,
+                                     STR_UPDATE_UNPLUG_FIRST,    STR_UPDATE_TURNING_OFF,
+                                     STR_UPDATE_SAVING_SETTINGS, STR_RESTORING_SETTINGS};
+    for (int variant = 0; variant < VARIANTS; variant++) {
+        Rect first = {0};
+        use_theme(variant, APPEARANCE_GRAPHITE);
+        for (size_t index = 0; index < sizeof TEXTS / sizeof *TEXTS; index++) {
+            WorkingCase update = {
+                "update", STR_UPDATE_INSTALLING, TEXTS[index], WIRE_SHAPE_ICOSAHEDRON, 1, 2};
+            start(&update);
+            draw(&update);
+            first = index == 0 ? motion.area : first;
+            CHECK(memcmp(&first, &motion.area, sizeof first) == 0);
+            CHECK(first_baseline() > first.y + first.height);
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_working_message_keeps_its_text_whole_and_draws_only_inside_its_square),
         TEST_CASE(working_messages_render_at_every_size_orientation_and_theme),
         TEST_CASE(a_working_sequence_moves_on_every_tick),
+        TEST_CASE(storage_progress_fills_the_track_below_the_cassette),
+        TEST_CASE(the_figure_stays_put_when_the_update_text_changes),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

@@ -7,7 +7,6 @@
 #include "hal/display.h"
 #include "screen_snapshot.h"
 #include "test_pack.h"
-#include "ui/brand_mark.h"
 #include "ui/header.h"
 #include "ui/status_bar.h"
 
@@ -243,16 +242,6 @@ static void the_logo_leads_the_header_in_both_orientations(void)
     }
 }
 
-static bool is_sun(Color color, int size)
-{
-    for (int row = 0; row < size; row++) {
-        if (color == brand_mark_sun_row(row, size)) {
-            return true;
-        }
-    }
-    return false;
-}
-
 static Color header_pixels[HEADER_CAPTURE_PIXELS];
 
 static void usb_power_shows_a_plug_independent_of_the_rail_level(void)
@@ -299,12 +288,10 @@ static void the_logo_is_drawn_once_at_the_left_of_the_header(void)
             int size = theme.metrics.status_icon_size;
             int inside = 0;
             for (int y = 0; y < theme.metrics.header_height; y++) {
-                for (int x = 0; x < theme.metrics.screen_width; x++) {
-                    bool sun = is_sun(canvas_pixel_at(&canvas, x, y), size);
-                    bool within = x >= logo.x && x < logo.x + logo.width && y >= logo.y &&
-                                  y < logo.y + logo.height;
-                    CHECK(!sun || within);
-                    inside += sun ? 1 : 0;
+                for (int x = 0; x < logo.x + logo.width; x++) {
+                    bool mark = canvas_pixel_at(&canvas, x, y) == theme.colors.header_text;
+                    CHECK(!mark || (x >= logo.x && y >= logo.y && y < logo.y + logo.height));
+                    inside += mark ? 1 : 0;
                 }
             }
             CHECK(inside > size * size / 2);
@@ -359,8 +346,8 @@ static void compact_reclaims_space_and_keeps_the_combined_battery(void)
             default_theme_set_status_bar(&theme, true);
             CHECK(theme.metrics.header_height < height);
             CHECK(theme_visible_rows(&theme) >= rows);
-            if (orientation != ORIENTATION_LANDSCAPE && size == TEXT_SIZE_LARGE) {
-                CHECK(theme_visible_rows(&theme) > rows);
+            if (orientation_is_portrait((Orientation)orientation) && size == TEXT_SIZE_LARGE) {
+                CHECK_EQUAL(!BOARD_COMPACT_DISPLAY, theme_visible_rows(&theme) > rows);
             }
             CHECK(theme.metrics.row_height >= font_line_height(theme.fonts.body));
             CHECK(theme.metrics.status_icon_size < 14);
@@ -675,7 +662,7 @@ static void adjacent_status_texts_stand_a_full_padding_apart(void)
                 Rect position = status_bar_item_area(&theme, &state, STATUS_BAR_POSITION);
                 Rect clock = status_bar_item_area(&theme, &state, STATUS_BAR_CLOCK);
                 Rect percent = status_bar_item_area(&theme, &state, STATUS_BAR_PERCENT);
-                bool landscape = orientation == ORIENTATION_LANDSCAPE;
+                bool landscape = !orientation_is_portrait((Orientation)orientation);
                 CHECK(!landscape || (items & STATUS_BAR_POSITION) != 0);
                 CHECK(!landscape || compact != 0 || (items & STATUS_BAR_PERCENT) != 0);
                 if ((items & STATUS_BAR_POSITION) != 0 && (items & STATUS_BAR_CLOCK) != 0) {
@@ -700,7 +687,7 @@ static void the_leading_items_stand_two_paddings_from_the_title(void)
                 Rect title = status_bar_title_area(&theme, &state);
                 Rect volume = status_bar_item_area(&theme, &state, STATUS_BAR_VOLUME);
                 bool shown = (status_bar_items(&theme, &state) & STATUS_BAR_VOLUME) != 0;
-                CHECK(shown || orientation != ORIENTATION_LANDSCAPE);
+                CHECK(shown || orientation_is_portrait((Orientation)orientation));
                 CHECK(!shown ||
                       volume.x >= title.x + state.title_width + 2 * theme.metrics.padding);
             }

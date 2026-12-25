@@ -71,6 +71,7 @@ void cover_placeholders_paint(CoverCache *cache, const Theme *theme, CoverState 
         if (slot->position >= 0 && slot->state == from) {
             paint(cache, theme, slot->album, tile(slot->pixels, COVER_HALF_SIZE));
             slot->state = COVER_PLACEHOLDER;
+            slot->packed = 0;
         }
     }
     if (cache->full_state == from) {

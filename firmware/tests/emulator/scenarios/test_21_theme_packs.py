@@ -5,9 +5,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, IDENTITY, fnv1a
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
+from player_image_harness import PlayerImageHarness, main, IDENTITY, fnv1a
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
 from unicorn.arm_const import UC_ARM_REG_R0
 import theme_pack
 
@@ -68,7 +68,7 @@ def volume(data, active=False):
     return result
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def palette_watch(self, machine):
         address = []
         machine.hook_symbol("default_theme_set_appearance", lambda: address.append(machine.reg(UC_ARM_REG_R0)))
@@ -84,7 +84,7 @@ class EchoImageTest(EchoImageHarness):
         rig.press("play")
         rig.press_many("next", 2)
         rig.press("play")
-        rig.press_many("next", 4)
+        rig.press("next")
         rig.press("play")
         saved = rig.session.fat().read(SELECTION)
         self.assertIsNotNone(saved)
@@ -98,17 +98,21 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
         self.assert_healthy(reboot)
 
-    def test_a_damaged_active_theme_pack_at_boot_falls_back_to_the_default(self):
-        data = bytearray(pack())
-        data[452] ^= 1
-        session = self.session(volume=volume(bytes(data), active=True))
+    def home_palette(self, card):
+        session = self.session(volume=card)
         address = self.palette_watch(session.machine)
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertTrue(address)
-        background, = struct.unpack("<H", session.machine.read_memory(address[-1], 2))
-        self.assertEqual(background, ((18 >> 3) << 11) | ((16 >> 2) << 5) | (34 >> 3))
         self.assertEqual(session.machine.watchdog_resets, 0)
         self.assert_healthy(session)
+        return session.machine.read_memory(address[-1], 40)
+
+    def test_a_damaged_active_theme_pack_at_boot_falls_back_to_the_default(self):
+        default = self.home_palette(Fat32Volume())
+        data = bytearray(pack())
+        self.assertNotEqual(default, data[452:492])
+        data[452] ^= 1
+        self.assertEqual(default, self.home_palette(volume(bytes(data), active=True)))
 
     def test_the_first_frame_of_the_splash_shows_the_pack_splash_art(self):
         rows = stripes()
@@ -140,4 +144,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

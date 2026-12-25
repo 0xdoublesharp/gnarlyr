@@ -7,6 +7,7 @@ import json
 import random
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -218,10 +219,11 @@ def album_folder(root, album):
 
 
 def readable(path):
+    from mutagen import MutagenError
     from mutagen.mp3 import MP3
     try:
         MP3(path)
-    except Exception:
+    except (MutagenError, OSError, EOFError, ValueError, struct.error):
         return False
     return True
 
@@ -230,7 +232,7 @@ def finished(path):
     import mutagen
     try:
         audio = mutagen.File(path, easy=True)
-    except Exception:
+    except (mutagen.MutagenError, OSError, EOFError, ValueError, struct.error):
         return False
     return audio is not None and bool(audio.get("title"))
 

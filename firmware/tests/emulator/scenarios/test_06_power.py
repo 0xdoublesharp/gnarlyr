@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     CABLE_STEADY_MS,
     COLD_REPORT_MS,
@@ -17,11 +17,11 @@ from echo_image_harness import (
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_paused_volume_change_is_saved_before_power_cut(self):
-        from echo_image_harness import settings_file, KEY_PLAY, KEY_NEXT
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_image_harness import settings_file, KEY_PLAY, KEY_NEXT
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         from unicorn.arm_const import UC_ARM_REG_R0
         volume = real_volume(playable=True, album_count=1)
         volume.add_directory(IDENTITY.data_directory)
@@ -31,7 +31,7 @@ class EchoImageTest(EchoImageHarness):
                   volume=volume, module_elfs=self.module_elfs)
         session, machine = rig.session, rig.machine
         levels = []
-        machine.hook_symbol("hal_audio_set_volume", lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
+        machine.hook_symbol("hal_audio_set_wired_level", lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
         rig.open_songs()
         rig.play_song(1)
         rig.press("play")
@@ -47,7 +47,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(session.fat().read("/" + IDENTITY.data_directory + "/settings.bin")[13], 3)
         cold = session.reboot()
         levels = []
-        cold.machine.hook_symbol("hal_audio_set_volume",
+        cold.machine.hook_symbol("hal_audio_set_wired_level",
                                  lambda: levels.append(cold.machine.reg(UC_ARM_REG_R0)))
         cold.run_to_home_screen()
         self.assertEqual(levels[-1], 3)
@@ -77,9 +77,6 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(values["uptime_ms"], COLD_REPORT_MS)
         self.assertEqual(values["battery.source"], "gauge")
         self.assertEqual((values["power.vbus"], values["power.usb_powered"]), (0, 0))
-        self.assertEqual(values["usb.grf_e8"], 0)
-        self.assertIsNone(values["usb.gotgctl"])
-        self.assertIsNone(values["usb.b_session"])
         details = [event["kind"] + " " + event["detail"] for event in self.read_report(session)["events"]]
         self.assertIn("key power long 1023", details)
         self.assertEqual(machine.faults, [])
@@ -124,7 +121,6 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreaterEqual(values["uptime_ms"], CABLE_STEADY_MS)
         self.assertLess(values["uptime_ms"], 2000)
         self.assertEqual(values["start.warm"], 0)
-        self.assertEqual((values["usb.grf_e8_start"], values["usb.grf_e8"]), (2, 2))
         self.assertEqual(values["battery.source"], "gauge")
         self.assertEqual((values["battery.millivolts"], values["battery.usb_power"]), (3999, 1))
         self.assertEqual((values["power.adc_source"], values["power.adc_raw"]), ("gauge", 819))
@@ -160,4 +156,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

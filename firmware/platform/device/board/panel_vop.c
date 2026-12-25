@@ -2,6 +2,7 @@
 
 #include "board.h"
 #include "core/deadline.h"
+#include "core/debug_script.h"
 #include "core/seam.h"
 #include "cru.h"
 #include "device/panel.h"
@@ -9,6 +10,7 @@
 #include "dmac.h"
 #include "gpio.h"
 #include "hal/audio.h"
+#include "hal/board_caps.h"
 #include "hal/clock.h"
 #include "hal/system.h"
 #include "panel_port.h"
@@ -26,7 +28,7 @@ enum {
     RESET_HIGH_MS = 50,
     RESET_LOW_MS = 150,
     RESET_SETTLE_MS = 30,
-    PUSH_MIN_PIXELS = 256,
+    PUSH_MIN_PIXELS = 192,
     PUSH_BLOCK_WORDS = 2048,
     PUSH_TIMEOUT_US = 8000,
     PUSH_DRAIN_US = 20,
@@ -34,6 +36,9 @@ enum {
 };
 
 static const GpioPin PANEL_RESET = {2, 15};
+#if BOARD_PANEL_HAS_RD_PIN
+static const GpioPin PANEL_RD = {0, 12};
+#endif
 static bool controller_running;
 static bool push_failed;
 static uint32_t push_fallbacks;
@@ -97,6 +102,10 @@ CORE_COLD static void power_controller(void)
 
 CORE_COLD static void mux_panel_pins(void)
 {
+#if BOARD_PANEL_HAS_RD_PIN
+    gpio_mux(PANEL_RD, GPIO_FUNCTION_GPIO);
+    gpio_output(PANEL_RD, true);
+#endif
     for (uint8_t pin = PANEL_FIRST_PIN; pin <= PANEL_LAST_PIN; pin++) {
         gpio_mux((GpioPin){0, pin}, GPIO_FUNCTION_ALTERNATE);
     }
@@ -118,7 +127,11 @@ CORE_COLD void board_panel_start(void)
     power_controller();
     mux_panel_pins();
     pulse_reset();
+#if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
+    panel_neo_send_init(&BUS);
+#else
     panel_send_init(&BUS);
+#endif
 }
 
 CORE_COLD void board_panel_sleep(void)
@@ -131,14 +144,30 @@ CORE_COLD void board_panel_wake(void)
     panel_wake(&SERVICED_BUS);
 }
 
-CORE_COLD void board_panel_command(uint32_t command, uint32_t parameters)
+CORE_COLD bool board_panel_command(uint32_t command, uint32_t parameters)
 {
+#if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
+    if (command == DEBUG_PANEL_FRAME_RATE) {
+        if (parameters != (0x11u << DEBUG_PANEL_PARAMETER_SHIFT) &&
+            parameters != (0x1Au << DEBUG_PANEL_PARAMETER_SHIFT)) {
+            return false;
+        }
+        bus_command(NULL, 0xC6);
+        bus_data(NULL, (uint8_t)(parameters >> DEBUG_PANEL_PARAMETER_SHIFT));
+        return true;
+    }
+#endif
     panel_send_command(&BUS, command, parameters);
+    return true;
 }
 
 CORE_COLD void board_panel_set_rotation(PanelRotation rotation)
 {
+#if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
+    panel_neo_set_rotation(&BUS, rotation);
+#else
     panel_set_rotation(&BUS, rotation);
+#endif
 }
 
 static bool wait_for_push(void)
@@ -195,13 +224,22 @@ static void drain_push(void)
     }
 }
 
+static void begin_write_window(PanelWindow window)
+{
+#if BOARD_PANEL_CONTROLLER == BOARD_PANEL_NEO_ST7789V
+    panel_neo_begin_write(&BUS, window);
+#else
+    panel_begin_write(&BUS, window);
+#endif
+}
+
 static bool push_by_dma(PanelWindow window, const uint16_t *pixels, uint32_t count)
 {
-    if (board_panic_active() || push_failed || count < PUSH_MIN_PIXELS ||
+    if (board_panic_active() || push_failed || count < PUSH_MIN_PIXELS || (count & 1u) != 0 ||
         ((uintptr_t)pixels & 3u) != 0 || !dmac_present()) {
         return false;
     }
-    panel_begin_write(&BUS, window);
+    begin_write_window(window);
     if (!vop_begin_fifo(vop(), (uint32_t)window.width, (uint32_t)window.height)) {
         return false;
     }
@@ -221,7 +259,7 @@ void board_panel_write(PanelWindow window, const uint16_t *pixels)
 {
     uint32_t count = (uint32_t)(window.width * window.height);
     if (!push_by_dma(window, pixels, count)) {
-        panel_begin_write(&BUS, window);
+        begin_write_window(window);
         while (count > 0) {
             uint32_t chunk = count < PIO_BURST_PIXELS ? count : PIO_BURST_PIXELS;
             vop_pixels(vop(), pixels, chunk);

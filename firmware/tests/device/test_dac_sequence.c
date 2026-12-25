@@ -2,7 +2,10 @@
 #include <stddef.h>
 
 #include "check.h"
+#include "dac_live.h"
 #include "device/dac_eq.h"
+#include "hal/board_caps.h"
+#include "hal/clock.h"
 
 enum {
     LEFT = 0x60,
@@ -14,7 +17,9 @@ enum {
 };
 
 static const DacAnalog STOCK_START = {.gain = HAL_AUDIO_GAIN_LOW, .filter = 0};
+#if BOARD_DAC_CHIPS > 1
 static const uint8_t FILTER_VALUES[DAC_ANALOG_FILTERS] = {0x02, 0x42, 0x82, 0xC2, 0x22};
+#endif
 
 static const uint32_t IDENTITY_MAPS[IDENTITY_REGISTERS] = {0x010000, 0x010001, 0x010002, 0x010004,
                                                            0x010005};
@@ -25,7 +30,8 @@ typedef enum OpKind {
     OP_WRITE,
     OP_READ,
     OP_PIN,
-    OP_DELAY
+    OP_DELAY,
+    OP_CLOCK
 } OpKind;
 
 typedef struct Op {
@@ -47,6 +53,7 @@ typedef struct FakeBus {
     int transfers;
     int fail_transfer;
     bool silent;
+    bool clock_stalled;
 } FakeBus;
 
 static FakeBus fake;
@@ -137,6 +144,20 @@ static void fake_delay(void *context, uint32_t microseconds)
     fake.elapsed_us += microseconds;
 }
 
+const DacBus DAC_BUS = {fake_write, fake_read, fake_pin, fake_delay, NULL, NULL, NULL};
+const DacBus DAC_SERVING_BUS = {fake_write, fake_read, fake_pin, fake_delay, NULL, NULL, NULL};
+
+uint32_t hal_clock_milliseconds(void)
+{
+    return fake.elapsed_us / 1000;
+}
+
+uint32_t hal_clock_microseconds(void)
+{
+    fake.elapsed_us += 100;
+    return fake.elapsed_us;
+}
+
 static DacBus fresh_bus(void)
 {
     fake = (FakeBus){.count = 0};
@@ -165,21 +186,38 @@ static bool next_delay_ms(uint32_t milliseconds)
     return next_is((Op){OP_DELAY, 0, 0, milliseconds * 1000u});
 }
 
+#if BOARD_DAC_CHIPS > 1
 static bool next_both(uint32_t map, uint8_t value)
 {
     return next_is((Op){OP_WRITE, LEFT, map, value}) && next_is((Op){OP_WRITE, RIGHT, map, value});
 }
+#endif
 
 static bool next_one(uint8_t address, uint32_t map, uint8_t value)
 {
     return next_is((Op){OP_WRITE, address, map, value});
 }
 
+#if BOARD_DAC_CHIPS > 1
 static bool next_release(uint8_t address, uint8_t before, uint8_t bit)
 {
     return next_is((Op){OP_DELAY, 0, 0, 100}) && next_is((Op){OP_READ, address, 0x020000, 0}) &&
            next_one(address, 0x020000, (uint8_t)(before & ~bit));
 }
+
+static void check_pcm_power_up(void)
+{
+    CHECK(next_both(0x010010, 0x99));
+    CHECK(next_both(0x080032, 0x20));
+    CHECK(next_release(LEFT, 0xF6, 0x40));
+    CHECK(next_release(RIGHT, 0xF6, 0x40));
+    CHECK(next_release(LEFT, 0xB6, 0x10));
+    CHECK(next_release(RIGHT, 0xB6, 0x10));
+    CHECK(next_delay_ms(12));
+    CHECK(next_both(0x080032, 0x00));
+    CHECK(next_both(0x010010, 0x00));
+}
+#endif
 
 static void the_power_pins_pulse_reset_as_in_the_facts(void)
 {
@@ -199,6 +237,7 @@ static void the_power_pins_pulse_reset_as_in_the_facts(void)
     CHECK_EQUAL(cursor, fake.count);
 }
 
+#if BOARD_DAC_CHIPS > 1
 static void the_probe_writes_map_zero_to_both_chips(void)
 {
     DacBus bus = fresh_bus();
@@ -207,6 +246,7 @@ static void the_probe_writes_map_zero_to_both_chips(void)
     CHECK(next_both(0x000000, 0x00));
     CHECK_EQUAL(cursor, fake.count);
 }
+#endif
 
 static void a_silent_bus_fails_the_probe(void)
 {
@@ -236,6 +276,7 @@ static bool holds(const DacIdentity *chip, uint8_t mask, const uint8_t *values)
     return chip->source == DAC_IDENTITY_READ && chip->read_mask == mask;
 }
 
+#if BOARD_DAC_CHIPS > 1
 static void identification_only_reads_the_five_identity_registers_of_each_chip(void)
 {
     DacIdentity chips[DAC_IDENTITY_CHIPS];
@@ -351,10 +392,17 @@ static bool next_mono_table(void)
 {
     static const uint8_t OFFSETS[6] = {0x09, 0x0A, 0x0B, 0x0C, 0x0F, 0x10};
     static const uint8_t VALUES[4][6] = {
+#if BOARD_DAC_FAMILY == BOARD_DAC_CS43131
+        {0x2F, 0xB4, 0x25, 0x80, 0x55, 0xFA},
+        {0x2F, 0xB4, 0x25, 0x80, 0x4E, 0xFD},
+        {0x2F, 0xB4, 0x25, 0x80, 0x7C, 0xFD},
+        {0x2F, 0xB4, 0x25, 0x80, 0x52, 0xFE},
+#else
         {0x2F, 0xB4, 0x25, 0x80, 0x09, 0xFB},
         {0x2F, 0xB4, 0x25, 0x80, 0x93, 0xFD},
         {0x2F, 0xB4, 0x25, 0x80, 0x7C, 0xFD},
         {0x2F, 0xB4, 0x25, 0x80, 0x41, 0xFE},
+#endif
     };
     for (int group = 0; group < 4; group++) {
         for (int item = 0; item < 6; item++) {
@@ -397,7 +445,7 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK(next_mono_table());
     CHECK(next_both(0x0B0000, 0x1F));
     CHECK(next_delay_ms(80));
-    CHECK(next_both(0x080000, 0x20));
+    CHECK(next_both(0x080000, BOARD_AUDIO_GAIN_LOW_REG));
     CHECK(next_both(0x0D0000, 0x04));
     CHECK(next_both(0x0D0001, 0x00));
     CHECK(next_both(0x0F0010, 0x87));
@@ -410,15 +458,7 @@ static void the_register_sequence_follows_the_facts(void)
     CHECK(next_both(0x01000B, 0x01));
     CHECK(next_both(0x070004, 0x02));
     CHECK(next_both(0x070006, 0x00));
-    CHECK(next_both(0x010010, 0x99));
-    CHECK(next_both(0x080032, 0x20));
-    CHECK(next_release(LEFT, 0xF6, 0x40));
-    CHECK(next_release(RIGHT, 0xF6, 0x40));
-    CHECK(next_release(LEFT, 0xB6, 0x10));
-    CHECK(next_release(RIGHT, 0xB6, 0x10));
-    CHECK(next_delay_ms(12));
-    CHECK(next_both(0x080032, 0x00));
-    CHECK(next_both(0x010010, 0x00));
+    check_pcm_power_up();
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
@@ -428,7 +468,13 @@ static uint8_t last_write(uint8_t address, uint32_t map);
 
 static void mono_mode_negates_the_chips_own_channel_b_calibration(void)
 {
-    static const uint16_t FACTORY_THIRD_ORDER[4] = {0x04F7, 0x026D, 0x0284, 0x01BF};
+    static const uint16_t FACTORY_THIRD_ORDER[4] = {
+#if BOARD_DAC_FAMILY == BOARD_DAC_CS43131
+        0x05AB, 0x02B2, 0x0284, 0x01AE
+#else
+        0x04F7, 0x026D, 0x0284, 0x01BF
+#endif
+    };
     static const uint8_t CHIPS[2] = {LEFT, RIGHT};
     DacBus bus = fresh_bus();
     CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
@@ -555,11 +601,8 @@ static bool next_supplies_off(void)
            next_pin(DAC_PIN_RESET, true) && next_pin(DAC_PIN_ENABLE_B, false);
 }
 
-static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port(void)
+static void check_pcm_power_down(void)
 {
-    DacBus bus = playing_bus(0, 0);
-    dac_output_off(&bus, false);
-    CHECK(next_muted_output());
     CHECK(next_both(0x010010, 0x99));
     CHECK(next_both(0x080046, 0x21));
     CHECK(next_both(0x010010, 0x00));
@@ -575,6 +618,14 @@ static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port
     CHECK(next_both(0x010010, 0x99));
     CHECK(next_both(0x080046, 0x20));
     CHECK(next_both(0x010010, 0x00));
+}
+
+static void output_off_mutes_then_powers_the_outputs_down_before_the_serial_port(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    dac_output_off(&bus, false);
+    CHECK(next_muted_output());
+    check_pcm_power_down();
     CHECK(next_supplies_off());
     CHECK_EQUAL(cursor, fake.count);
     CHECK_EQUAL(0xF6, fake.power_control[0]);
@@ -757,7 +808,8 @@ static uint8_t last_write(uint8_t address, uint32_t map)
 static void start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down(void)
 {
     for (uint8_t filter = 0; filter < DAC_ANALOG_FILTERS; filter++) {
-        static const uint8_t GAINS[] = {0x20, 0x31, 0x30};
+        static const uint8_t GAINS[] = {BOARD_AUDIO_GAIN_LOW_REG, 0x31,
+                                        BOARD_AUDIO_GAIN_MEDIUM_REG};
         for (uint8_t gain = 0; gain < sizeof GAINS; gain++) {
             DacBus bus = counting_bus();
             DacAnalog analog = {.gain = gain, .filter = filter};
@@ -788,13 +840,77 @@ static void start_up_selects_the_wideband_filter_at_192_khz(void)
     for (uint8_t rate = 0; rate <= 6; rate++) {
         DacBus bus = fresh_bus();
         CHECK_EQUAL(DAC_READY, dac_configure(&bus, rate, STOCK_START));
-        CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(LEFT, 0x090000));
-        CHECK_EQUAL(rate == 6 ? 0x06 : 0x02, last_write(RIGHT, 0x090000));
+        uint8_t filter = BOARD_AUDIO_HAS_WIDEBAND_192K && rate == 6 ? 0x06 : 0x02;
+        CHECK_EQUAL(filter, last_write(LEFT, 0x090000));
+        CHECK_EQUAL(filter, last_write(RIGHT, 0x090000));
     }
     DacBus bus = fresh_bus();
     CHECK_EQUAL(DAC_READY, dac_configure(&bus, 6, (DacAnalog){.filter = 4}));
     CHECK_EQUAL(0x22, last_write(LEFT, 0x090000));
     CHECK_EQUAL(0x22, last_write(RIGHT, 0x090000));
+}
+
+static bool set_fake_clock(const AudioRate *rate)
+{
+    record((Op){OP_CLOCK, 0, 0, rate->rate});
+    return !fake.clock_stalled;
+}
+
+static DacPcmReclock pcm_rate(uint32_t rate, bool wideband)
+{
+    return (DacPcmReclock){
+        audio_clock_rate(rate), set_fake_clock, STOCK_START.filter, wideband, NULL, false};
+}
+
+static void check_rco_clock_change(void)
+{
+    CHECK(next_both(0x010006, 0x06));
+    CHECK(next_is((Op){OP_DELAY, 0, 0, 150}));
+    CHECK(next_is((Op){OP_CLOCK, 0, 0, 48000}));
+}
+
+static void reclocking_pcm_uses_rco_between_power_down_and_power_up(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    check_pcm_power_down();
+    check_rco_clock_change();
+    CHECK(next_both(0x01000B, 2));
+    CHECK(next_both(0x0F0010, 0x87));
+    CHECK(next_both(0x090003, 0xEC));
+    CHECK(next_both(0x010006, 0x04));
+    CHECK(next_is((Op){OP_DELAY, 0, 0, 150}));
+    check_pcm_power_up();
+    CHECK_EQUAL(cursor, fake.count);
+    int transfers = fake.transfers;
+    for (int failure = 1; failure <= transfers; failure++) {
+        bus = playing_bus(0, 0);
+        fake.fail_transfer = failure;
+        CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+        CHECK_EQUAL(failure, fake.transfers);
+    }
+}
+
+static void reclocking_pcm_stops_before_rco_if_a_chip_does_not_finish_powering_down(void)
+{
+    DacBus bus = playing_bus(0, 255);
+    CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        CHECK(op.kind != OP_CLOCK && op.kind != OP_PIN && op.map != 0x010006);
+    }
+    CHECK_EQUAL(0xB6, fake.power_control[0]);
+    CHECK_EQUAL(0xB6, fake.power_control[1]);
+}
+
+static void reclocking_pcm_stays_on_rco_if_i2s_cannot_change_clocks(void)
+{
+    DacBus bus = playing_bus(0, 0);
+    fake.clock_stalled = true;
+    CHECK(!dac_reclock_pcm(&bus, pcm_rate(48000, false)));
+    check_pcm_power_down();
+    check_rco_clock_change();
+    CHECK_EQUAL(cursor, fake.count);
 }
 
 static void an_unknown_filter_starts_with_stock_default_filter(void)
@@ -857,6 +973,65 @@ static void wideband_filter_switching_via_nos_powers_the_outputs_down(void)
     CHECK(dac_apply_analog(&bus, nos, STOCK_START));
     CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
     CHECK_EQUAL(0, analog_writes_while_powered_up);
+}
+
+static void reclocking_across_192k_switches_the_wideband_filter_without_power_pins(void)
+{
+    DacBus bus = counting_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 4, STOCK_START));
+    bool wideband = false;
+    bus.wideband = &wideband;
+    int first = fake.count;
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(192000, true)));
+    CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0x06, last_write(RIGHT, 0x090000));
+    wideband = true;
+    CHECK(dac_reclock_pcm(&bus, pcm_rate(88200, false)));
+    CHECK_EQUAL(4, last_write(LEFT, 0x010006));
+    CHECK_EQUAL(4, last_write(RIGHT, 0x010006));
+    CHECK_EQUAL(0x02, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
+    CHECK_EQUAL(0x02, last_write(RIGHT, 0x090000));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    CHECK_EQUAL(0xA6, fake.power_control[0]);
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
+}
+
+static void reclocking_pcm_updates_and_disables_hardware_eq_in_one_power_cycle(void)
+{
+    DacBus bus = counting_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    bool wideband = false;
+    bus.wideband = &wideband;
+    const DacEqProgram eq = {.enabled = true, .control1 = 0xC0, .control2 = 8};
+    DacPcmReclock to_96k = {
+        audio_clock_rate(96000), set_fake_clock, STOCK_START.filter, false, &eq, false};
+    int first = fake.count;
+    CHECK(dac_reclock_pcm(&bus, to_96k));
+    CHECK_EQUAL(4, last_write(LEFT, 0x01000B));
+    CHECK_EQUAL(0xC0, last_write(LEFT, 0x09000A));
+    CHECK_EQUAL(0xC0, last_write(RIGHT, 0x09000A));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    DacPcmReclock to_192k = {
+        audio_clock_rate(192000), set_fake_clock, STOCK_START.filter, true, NULL, true};
+    CHECK(dac_reclock_pcm(&bus, to_192k));
+    CHECK_EQUAL(6, last_write(LEFT, 0x01000B));
+    CHECK_EQUAL(0x06, last_write(LEFT, 0x090000));
+    CHECK_EQUAL(0x06, last_write(RIGHT, 0x090000));
+    CHECK_EQUAL(0, last_write(LEFT, 0x09000A));
+    CHECK_EQUAL(0, last_write(RIGHT, 0x09000A));
+    CHECK_EQUAL(0, analog_writes_while_powered_up);
+    CHECK_EQUAL(0xA6, fake.power_control[0]);
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    for (int index = first; index < fake.count; index++) {
+        CHECK(fake.ops[index].kind != OP_PIN);
+    }
 }
 
 static bool next_read_modify_write(uint8_t address, uint8_t after)
@@ -937,7 +1112,7 @@ static void the_gain_setting_writes_the_headphone_gain_register(void)
     for (int index = 0; index < fake.count; index++) {
         Op op = fake.ops[index];
         if (op.kind == OP_WRITE && op.map == 0x080000) {
-            CHECK_EQUAL(0x20, op.value);
+            CHECK_EQUAL(BOARD_AUDIO_GAIN_LOW_REG, op.value);
             gain_writes++;
         }
     }
@@ -966,8 +1141,8 @@ static void gain_registers_are_written_only_after_both_chips_report_power_down_d
     }
     CHECK(gain_at > 0);
     CHECK_EQUAL(2, waits);
-    CHECK_EQUAL(0x20, last_write(LEFT, 0x080000));
-    CHECK_EQUAL(0x20, last_write(RIGHT, 0x080000));
+    CHECK_EQUAL(BOARD_AUDIO_GAIN_LOW_REG, last_write(LEFT, 0x080000));
+    CHECK_EQUAL(BOARD_AUDIO_GAIN_LOW_REG, last_write(RIGHT, 0x080000));
 }
 
 static void a_filter_change_mutes_the_pcm_path_without_powering_down(void)
@@ -1031,11 +1206,52 @@ static void a_gain_timeout_never_writes_gain_or_releases_the_outputs(void)
     CHECK_EQUAL(0xA6, fake.power_control[0]);
     CHECK_EQUAL(0xA6, fake.power_control[1]);
 }
+#endif
+
+static void a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers(void)
+{
+    for (int filter = 0; filter < 2; filter++) {
+        fresh_bus();
+        dac_up = true;
+        dac = (DacControlState){.analog = STOCK_START, .chip_analog = STOCK_START};
+        dac_live_reset();
+        dac_path_set_volume(START_VOLUME, 0, 0);
+        dac_path_set_muted(false);
+        fake.silent = true;
+        CHECK(!(filter ? dac_path_set_filter(1) : dac_path_set_gain(HAL_AUDIO_GAIN_HIGH, NULL)));
+        CHECK(chip_volume.stale);
+        CHECK_EQUAL(DAC_ANALOG_UNKNOWN, dac.chip_analog.filter);
+        fake.elapsed_us += 250000;
+        dac_path_service();
+        CHECK(chip_volume.stale);
+        fake.silent = false;
+        int before = fake.transfers;
+        dac_path_service();
+        CHECK_EQUAL(before, fake.transfers);
+        fake.elapsed_us += 250000;
+        dac_path_service();
+        CHECK_EQUAL(STOCK_START.filter, dac.chip_analog.filter);
+        CHECK_EQUAL(STOCK_START.gain, dac.chip_analog.gain);
+        CHECK(!chip_volume.stale && !dac.output_blocked);
+        CHECK_EQUAL(START_VOLUME, chip_volume.left);
+        bool muted_pin = true;
+        for (int index = 0; index < fake.count && index < OP_CAPACITY; index++) {
+            Op op = fake.ops[index];
+            if (op.kind == OP_PIN && op.map == DAC_PIN_MUTE) {
+                muted_pin = op.value != 0;
+            }
+        }
+        CHECK(!muted_pin);
+        dac_up = false;
+    }
+}
 
 static void volume_levels_map_onto_the_pcm_volume_scale(void)
 {
     CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
-    CHECK_EQUAL(0x76, dac_volume_value(1, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0xB3, dac_volume_value(1, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0x7F, dac_volume_value(6, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
+    CHECK_EQUAL(0x62, dac_volume_value(11, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x60, dac_volume_value(12, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x3C, dac_volume_value(30, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
     CHECK_EQUAL(0x02, dac_volume_value(59, DAC_CURVE_SINGLE_ENDED, HAL_AUDIO_GAIN_HIGH));
@@ -1055,16 +1271,43 @@ static void the_balanced_curve_matches_the_single_ended_one(void)
     }
 }
 
-static void the_echo_plays_medium_two_and_high_three_decibels_above_low(void)
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+enum {
+    EXPECTED_MEDIUM_DB = 3,
+    EXPECTED_HIGH_DB = 6,
+    EXPECTED_BT_LOW_TOP = 0,
+    EXPECTED_BT_MEDIUM_TOP = 6,
+    EXPECTED_BT_HIGH_TOP = 12
+};
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                           \
+    BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
+enum {
+    EXPECTED_MEDIUM_DB = 0,
+    EXPECTED_HIGH_DB = 6,
+    EXPECTED_BT_LOW_TOP = 0,
+    EXPECTED_BT_MEDIUM_TOP = 0,
+    EXPECTED_BT_HIGH_TOP = 12
+};
+#else
+enum {
+    EXPECTED_MEDIUM_DB = 2,
+    EXPECTED_HIGH_DB = 3,
+    EXPECTED_BT_LOW_TOP = 4,
+    EXPECTED_BT_MEDIUM_TOP = 8,
+    EXPECTED_BT_HIGH_TOP = 10
+};
+#endif
+
+static void each_board_plays_medium_and_high_its_own_decibels_above_low(void)
 {
     static const struct {
         HalAudioGain gain;
         uint8_t value;
         int above_low;
     } LEVELS[] = {
-        {HAL_AUDIO_GAIN_LOW, 0x20, 0},
-        {HAL_AUDIO_GAIN_MEDIUM, 0x30, 2},
-        {HAL_AUDIO_GAIN_HIGH, 0x31, 3},
+        {HAL_AUDIO_GAIN_LOW, BOARD_AUDIO_GAIN_LOW_REG, 0},
+        {HAL_AUDIO_GAIN_MEDIUM, BOARD_AUDIO_GAIN_MEDIUM_REG, EXPECTED_MEDIUM_DB},
+        {HAL_AUDIO_GAIN_HIGH, 0x31, EXPECTED_HIGH_DB},
     };
     for (size_t from = 0; from < sizeof LEVELS / sizeof LEVELS[0]; from++) {
         CHECK_EQUAL(LEVELS[from].value, dac_gain_register((uint8_t)LEVELS[from].gain));
@@ -1084,9 +1327,12 @@ static void the_bluetooth_curve_compensates_for_each_dac_gain(void)
         uint8_t midpoint;
         uint8_t first;
     } CASES[] = {
-        {HAL_AUDIO_GAIN_LOW, 4, 12, 64, 122},
-        {HAL_AUDIO_GAIN_MEDIUM, 8, 16, 68, 126},
-        {HAL_AUDIO_GAIN_HIGH, 10, 18, 70, 128},
+        {HAL_AUDIO_GAIN_LOW, EXPECTED_BT_LOW_TOP, EXPECTED_BT_LOW_TOP + 8, EXPECTED_BT_LOW_TOP + 60,
+         EXPECTED_BT_LOW_TOP + 118},
+        {HAL_AUDIO_GAIN_MEDIUM, EXPECTED_BT_MEDIUM_TOP, EXPECTED_BT_MEDIUM_TOP + 8,
+         EXPECTED_BT_MEDIUM_TOP + 60, EXPECTED_BT_MEDIUM_TOP + 118},
+        {HAL_AUDIO_GAIN_HIGH, EXPECTED_BT_HIGH_TOP, EXPECTED_BT_HIGH_TOP + 8,
+         EXPECTED_BT_HIGH_TOP + 60, EXPECTED_BT_HIGH_TOP + 118},
     };
     for (uint32_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
         HalAudioGain gain = CASES[i].gain;
@@ -1189,9 +1435,153 @@ static void stereo_ramps_preserve_targets_and_retry_partial_writes(void)
     CHECK_EQUAL(150, fake.elapsed_us);
 }
 
+#if BOARD_DAC_CHIPS == 1
+static void single_chip_probe_writes_only_address_0x66(void)
+{
+    DacBus bus = fresh_bus();
+    cursor = 0;
+    CHECK(dac_probe(&bus));
+    CHECK(next_one(RIGHT, 0x000000, 0x00));
+    CHECK_EQUAL(cursor, fake.count);
+}
+
+static void single_chip_identity_reads_0x66_and_zeroes_second_slot(void)
+{
+    DacIdentity chips[DAC_IDENTITY_CHIPS];
+    DacBus bus = fresh_bus();
+    cursor = 0;
+    dac_read_identity(&bus, chips);
+    CHECK(next_identity_reads(RIGHT, IDENTITY_REGISTERS));
+    CHECK_EQUAL(cursor, fake.count);
+    CHECK(holds(&chips[0], DAC_IDENTITY_ALL_READ, IDENTITY_VALUES[1]));
+    CHECK_EQUAL(0, chips[1].read_mask);
+    CHECK_EQUAL(0, chips[1].source);
+}
+
+static void single_chip_configure_sets_stereo_channels_and_skips_mono_table(void)
+{
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    bool saw_left_chip = false;
+    bool saw_ch_a = false;
+    bool saw_ch_b = false;
+    bool saw_mono_reg = false;
+    bool saw_gain = false;
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        if (op.kind == OP_WRITE) {
+            saw_left_chip |= op.address == LEFT;
+            saw_ch_a |= op.address == RIGHT && op.map == 0x05000A && op.value == 0x07;
+            saw_ch_b |= op.address == RIGHT && op.map == 0x05000B && op.value == 0x0F;
+            saw_mono_reg |= (op.map & 0xFFFF00u) == 0x180000u && op.map != 0x180000u;
+            saw_gain |=
+                op.address == RIGHT && op.map == 0x080000u && op.value == BOARD_AUDIO_GAIN_LOW_REG;
+        }
+    }
+    CHECK(!saw_left_chip);
+    CHECK(saw_ch_a);
+    CHECK(saw_ch_b);
+    CHECK(!saw_mono_reg);
+    CHECK(saw_gain);
+}
+
+static void single_chip_stereo_volume_writes_both_channels_on_0x66(void)
+{
+    DacBus bus = fresh_bus();
+    cursor = 0;
+    CHECK(dac_set_volume_lr(&bus, 0x42, 0x58));
+    CHECK(next_one(RIGHT, 0x090002, 0x42));
+    CHECK(next_one(RIGHT, 0x090001, 0x58));
+    CHECK_EQUAL(cursor, fake.count);
+}
+
+static bool set_single_chip_clock(const AudioRate *rate)
+{
+    return rate->rate == 48000;
+}
+
+static void single_chip_pcm_control_keeps_independent_volume_through_reclock(void)
+{
+    DacBus bus = fresh_bus();
+    CHECK_EQUAL(DAC_READY, dac_configure(&bus, 1, STOCK_START));
+    CHECK(dac_reclock_pcm(&bus, (DacPcmReclock){audio_clock_rate(48000), set_single_chip_clock,
+                                                STOCK_START.filter, false, NULL, false}));
+    const uint8_t expected[] = {0xAC, 0xAF, 0xAC};
+    size_t writes = 0;
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        if (op.kind == OP_WRITE && op.map == 0x090003) {
+            if (writes < sizeof expected) {
+                CHECK_EQUAL(expected[writes], op.value);
+            }
+            writes++;
+        }
+    }
+    CHECK_EQUAL(sizeof expected, writes);
+}
+
+static void single_chip_dop_volume_writes_both_dsd_channels_on_0x66(void)
+{
+    bool dop = true;
+    DacBus bus = fresh_bus();
+    bus.dop = &dop;
+    cursor = 0;
+    CHECK(dac_set_volume_lr(&bus, 0x24, 0x36));
+    CHECK(next_one(RIGHT, 0x070001, 0x24));
+    CHECK(next_one(RIGHT, 0x070000, 0x36));
+    CHECK_EQUAL(cursor, fake.count);
+}
+
+static void single_chip_output_on_and_mute_control_the_mute_pin(void)
+{
+    DacBus bus = fresh_bus();
+    dac_output_on(&bus, START_VOLUME);
+    bool unmuted = false;
+    for (int index = 0; index < fake.count; index++) {
+        Op op = fake.ops[index];
+        if (op.kind == OP_PIN && op.map == DAC_PIN_MUTE && op.value == 0) {
+            unmuted = true;
+        }
+    }
+    CHECK(unmuted);
+    bus = fresh_bus();
+    dac_set_muted(&bus, true, START_VOLUME);
+    CHECK_EQUAL(OP_PIN, fake.ops[0].kind);
+    CHECK_EQUAL(DAC_PIN_MUTE, fake.ops[0].map);
+    CHECK_EQUAL(1u, fake.ops[0].value);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers),
+        TEST_CASE(balance_quantizes_and_preserves_the_mute_code),
+        TEST_CASE(stereo_ramps_preserve_targets_and_retry_partial_writes),
+        TEST_CASE(the_power_pins_pulse_reset_as_in_the_facts),
+        TEST_CASE(single_chip_probe_writes_only_address_0x66),
+        TEST_CASE(a_silent_bus_fails_the_probe),
+        TEST_CASE(a_volume_fade_records_each_level_the_chips_took),
+        TEST_CASE(a_dropped_final_volume_write_keeps_the_last_level_and_rewrites_it),
+        TEST_CASE(a_silent_bus_leaves_the_level_stale_until_a_request_gets_through),
+        TEST_CASE(single_chip_identity_reads_0x66_and_zeroes_second_slot),
+        TEST_CASE(single_chip_configure_sets_stereo_channels_and_skips_mono_table),
+        TEST_CASE(single_chip_stereo_volume_writes_both_channels_on_0x66),
+        TEST_CASE(single_chip_pcm_control_keeps_independent_volume_through_reclock),
+        TEST_CASE(single_chip_dop_volume_writes_both_dsd_channels_on_0x66),
+        TEST_CASE(single_chip_output_on_and_mute_control_the_mute_pin),
+        TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),
+        TEST_CASE(the_balanced_curve_matches_the_single_ended_one),
+        TEST_CASE(each_board_plays_medium_and_high_its_own_decibels_above_low),
+        TEST_CASE(the_bluetooth_curve_compensates_for_each_dac_gain),
+        TEST_CASE(a_volume_ramp_moves_six_units_a_step_and_lands_on_the_target),
+    };
+    return test_run_all(cases, TEST_CASE_COUNT(cases));
+}
+#else
+int main(void)
+{
+    static const TestCase cases[] = {
+        TEST_CASE(a_failed_live_switch_restores_the_previous_output_when_the_bus_recovers),
         TEST_CASE(balance_quantizes_and_preserves_the_mute_code),
         TEST_CASE(stereo_ramps_preserve_targets_and_retry_partial_writes),
         TEST_CASE(the_power_pins_pulse_reset_as_in_the_facts),
@@ -1223,6 +1613,11 @@ int main(void)
         TEST_CASE(start_up_writes_the_chosen_gain_and_filter_with_the_outputs_powered_down),
         TEST_CASE(start_up_sets_the_crystal_clock_at_every_rate),
         TEST_CASE(start_up_selects_the_wideband_filter_at_192_khz),
+        TEST_CASE(reclocking_pcm_uses_rco_between_power_down_and_power_up),
+        TEST_CASE(reclocking_pcm_stops_before_rco_if_a_chip_does_not_finish_powering_down),
+        TEST_CASE(reclocking_pcm_stays_on_rco_if_i2s_cannot_change_clocks),
+        TEST_CASE(reclocking_across_192k_switches_the_wideband_filter_without_power_pins),
+        TEST_CASE(reclocking_pcm_updates_and_disables_hardware_eq_in_one_power_cycle),
         TEST_CASE(hardware_eq_and_wideband_switch_with_both_outputs_powered_down),
         TEST_CASE(failed_hardware_eq_restores_both_chips_to_wideband_pcm),
         TEST_CASE(wideband_filter_switching_via_nos_powers_the_outputs_down),
@@ -1239,9 +1634,10 @@ int main(void)
         TEST_CASE(the_gain_setting_writes_the_headphone_gain_register),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),
         TEST_CASE(the_balanced_curve_matches_the_single_ended_one),
-        TEST_CASE(the_echo_plays_medium_two_and_high_three_decibels_above_low),
+        TEST_CASE(each_board_plays_medium_and_high_its_own_decibels_above_low),
         TEST_CASE(the_bluetooth_curve_compensates_for_each_dac_gain),
         TEST_CASE(a_volume_ramp_moves_six_units_a_step_and_lands_on_the_target),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
+#endif

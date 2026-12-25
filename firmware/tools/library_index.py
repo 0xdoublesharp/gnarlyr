@@ -1,14 +1,18 @@
 import argparse
+import io
 import posixpath
 import re
+import stat
 import struct
 import sys
 import unicodedata
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import NamedTuple, Optional
 
+import cjk_codec
 from cue_sheet import ascii_fold, parse_cue
 from identity import IDENTITY
 from replay_gain import encode_extension as encode_gain_extension
@@ -24,13 +28,20 @@ NONE = 0xFFFF
 MAX_U8 = 0xFF
 MAX_U16 = 0xFFFF
 MAX_U32 = 0xFFFFFFFF
+PINYIN_MAGIC = b"PY01"
+PINYIN_FIRST = 0x4E00
+PINYIN_END = 0xA000
+PINYIN_BYTES = 6
+PINYIN_FILE_SIZE = len(PINYIN_MAGIC) + (PINYIN_END - PINYIN_FIRST) * PINYIN_BYTES
 UNKNOWN_ARTIST = "Unknown Artist"
 UNKNOWN_ALBUM = "Unknown Album"
 UNKNOWN_GENRE = "Unknown Genre"
-AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc"}
+AUDIO_SUFFIXES = {".flac", ".ogg", ".opus", ".mp3", ".m4a", ".m4b", ".wav", ".wma", ".ape", ".dsf", ".dff", ".aiff", ".aif", ".aifc", ".qoa", ".wv"}
 PLAYLIST_SUFFIXES = {".m3u", ".m3u8"}
 CUE_SUFFIX = ".cue"
-CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3"}
+APE_TAGGED_SUFFIXES = {".ape", ".wv"}
+WAVPACK_RATES = (6000, 8000, 9600, 11025, 12000, 16000, 22050, 24000, 32000, 44100, 48000, 64000, 88200, 96000, 192000)
+CUE_AUDIO_SUFFIXES = {".flac", ".wav", ".mp3", ".ape", ".wv"}
 PATH_SEPARATOR = re.compile(r"[\\/]")
 URL_MARKER = "://"
 SPOKEN_FOLDERS = {b"audiobooks", b"audiobook", b"podcasts", b"podcast"}
@@ -53,8 +64,13 @@ NO_START = 0xFFFFFFFF
 LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
 DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
 TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
+PATH_NUMBER = re.compile(r"[0-9]+")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
+DISC_FOLDER = re.compile(r"(?:cd|disc|disk)[ _.-]*[0-9]+", re.IGNORECASE | re.ASCII)
+DSD_SKIPPED_FOLDERS = frozenset(
+    {"music", "dsd", "audio", "dsd64", "dsd128", "dsd256", "dsd512", "sacd", "dsf", "dff"}
+)
 
 
 @dataclass
@@ -76,6 +92,7 @@ class TrackInfo:
     part: int = 0
     chapters: bool = False
     replay_gain: tuple = (0, 0, 0, 0)
+    title_reading: Optional[str] = None
 
 
 @dataclass
@@ -144,10 +161,20 @@ class LibraryModel:
     music_genres: int = 0
 
 
+@lru_cache(maxsize=32768)
 def sort_key(text):
     decomposed = unicodedata.normalize("NFKD", text)
     stripped = "".join(character for character in decomposed if not unicodedata.combining(character))
     return LEADING_ARTICLE.sub("", stripped.casefold().strip())
+
+
+def path_sort_key(text):
+    def number_key(match):
+        raw = match.group()
+        digits = raw.lstrip("0")
+        return "0" + chr(len(digits)) + digits + chr(len(raw))
+
+    return PATH_NUMBER.sub(number_key, sort_key(text))
 
 
 def parse_number(text):
@@ -183,17 +210,43 @@ def first_tag(tags, key):
     return ""
 
 
+def is_dsd_ignored_folder(name):
+    return bool(name and name.isascii() and (
+        name.lower() in DSD_SKIPPED_FOLDERS or DISC_FOLDER.fullmatch(name)
+    ))
+
+
+def dsd_folder_credits(path):
+    if path.suffix.lower() not in (".dsf", ".dff"):
+        return "", ""
+    parent = path.parent
+    while parent.name and is_dsd_ignored_folder(parent.name):
+        parent = parent.parent
+    album = "" if parent.name in ("", INTERNAL_MARKER) else parent.name
+    artist = parent.parent.name if album else ""
+    if (not artist or artist.startswith((INTERNAL_MARKER, ".")) or
+            is_dsd_ignored_folder(artist) or len(artist.encode("utf-8")) >= 256):
+        artist = ""
+    return album, artist
+
+
 def track_from_tags(relative_path, tags, duration_seconds):
     path = PurePosixPath(relative_path)
     file_disc, file_number = numbers_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
+    dsd_album, dsd_artist = dsd_folder_credits(path)
+    if not artist and not album_artist:
+        artist = dsd_artist
+    default_album = dsd_album if path.suffix.lower() in (".dsf", ".dff") else (
+        "" if path.parent.name == INTERNAL_MARKER else path.parent.name
+    )
     return TrackInfo(
         path=relative_path,
         title=first_tag(tags, "title") or title_from_filename(path.stem),
         artist=artist or album_artist or UNKNOWN_ARTIST,
         album_artist=album_artist or artist or UNKNOWN_ARTIST,
-        album=first_tag(tags, "album") or path.parent.name or UNKNOWN_ALBUM,
+        album=first_tag(tags, "album") or default_album or UNKNOWN_ALBUM,
         genre=first_tag(tags, "genre") or UNKNOWN_GENRE,
         year=parse_year(first_tag(tags, "date")),
         disc=min(parse_number(first_tag(tags, "discnumber")) or file_disc or 1, MAX_U8),
@@ -216,12 +269,28 @@ ASF_KEYS = ("Title", "Author", "WM/AlbumArtist", "WM/AlbumTitle", "WM/Genre", "W
             "WM/PartOfSet", "WM/TrackNumber")
 
 
-def id3_values(tags):
+def latin1_text(text, table):
+    try:
+        raw = text.encode("latin-1")
+    except UnicodeEncodeError:
+        return text
+    return cjk_codec.decode_tag(raw, table)
+
+
+def id3_texts(frame, table):
+    texts = [str(text) for text in frame.text]
+    return texts if frame.encoding != 0 else [latin1_text(text, table) for text in texts]
+
+
+def id3_values(tags, table=None):
     values = {}
     for field_name, frame_id in zip(FIELDS, ID3_FRAMES):
         frame = tags.get(frame_id)
-        if frame is not None:
-            values[field_name] = frame.genres if frame_id == "TCON" else [str(text) for text in frame.text]
+        if frame is None:
+            continue
+        texts = id3_texts(frame, table)
+        plain = frame_id == "TCON" and texts == [str(text) for text in frame.text]
+        values[field_name] = frame.genres if plain else texts
     return values
 
 
@@ -262,13 +331,13 @@ def vorbis_values(tags):
     return {field_name: values[field_name] for field_name in FIELDS if field_name in values}
 
 
-def raw_tag_values(tags):
+def raw_tag_values(tags, table=None):
     from mutagen.apev2 import APEv2
     from mutagen.asf import ASFTags
     from mutagen.id3 import ID3
     from mutagen.mp4 import MP4Tags
     if isinstance(tags, ID3):
-        return id3_values(tags)
+        return id3_values(tags, table)
     if isinstance(tags, MP4Tags):
         return mp4_values(tags)
     if isinstance(tags, APEv2):
@@ -278,10 +347,10 @@ def raw_tag_values(tags):
     return vorbis_values(tags)
 
 
-def normalized_tags(audio):
+def normalized_tags(audio, table=None):
     if audio is None or audio.tags is None:
         return {}
-    values = raw_tag_values(audio.tags)
+    values = raw_tag_values(audio.tags, table)
     values.update(replay_gain_tag_values(audio.tags))
     return {key: [nfc(value) for value in data] for key, data in values.items()}
 
@@ -295,12 +364,262 @@ def mp4_metadata(handle):
     return MetadataMP4(handle)
 
 
-def read_track(root, path):
+def qoa_duration(path):
+    with path.open("rb", buffering=0) as handle:
+        header = handle.read(16)
+        if len(header) != 16:
+            return 0.0
+        magic, total, shape, first_samples, first_bytes = struct.unpack(">4sIIHH", header)
+        channels, rate = shape >> 24, shape & 0xFFFFFF
+        if magic != b"qoaf" or not total or channels not in (1, 2) or not rate:
+            return 0.0
+
+        def frame_bytes(samples):
+            return 8 + channels * (16 + 8 * ((samples + 19) // 20))
+
+        full_frames, tail_samples = divmod(total - 1, 5120)
+        tail_samples += 1
+        tail_offset = 8 + full_frames * frame_bytes(5120)
+        tail_bytes = frame_bytes(tail_samples)
+        if first_samples != min(total, 5120) or first_bytes != frame_bytes(first_samples):
+            return 0.0
+        if handle.seek(0, 2) != tail_offset + tail_bytes:
+            return 0.0
+        if full_frames:
+            handle.seek(tail_offset)
+            tail = handle.read(8)
+            if tail != struct.pack(">IHH", shape, tail_samples, tail_bytes):
+                return 0.0
+        return total / rate
+
+
+def read_handle_at(handle, offset, length):
+    handle.seek(offset)
+    return handle.read(length)
+
+
+def id3v2_prefix_spans(handle, size):
+    spans = []
+    offset = 0
+    empty = 0
+    while offset + 10 <= size:
+        header = read_handle_at(handle, offset, 10)
+        if len(header) != 10 or header[:3] != b"ID3":
+            break
+        footer = 10 if header[3] == 4 and (header[5] & 0x10) else 0
+        body = ((header[6] & 0x7F) << 21 | (header[7] & 0x7F) << 14 |
+                (header[8] & 0x7F) << 7 | (header[9] & 0x7F))
+        empty = empty + 1 if body == 0 else 0
+        if empty > 8 or body > size - offset - 10 or footer > size - offset - 10 - body:
+            break
+        end = offset + 10 + body + footer
+        spans.append((offset, end))
+        offset = end
+    return spans, offset
+
+
+def leading_ape_span(handle, offset, size):
+    if offset + 32 > size:
+        return None
+    header = read_handle_at(handle, offset, 32)
+    if len(header) != 32 or header[:8] != b"APETAGEX":
+        return None
+    version, tag_size, _, flags = struct.unpack_from("<IIII", header, 8)
+    if version != 2000 or not (flags & 0x20000000) or tag_size > size - offset - 32:
+        return None
+    return offset, offset + 32 + tag_size
+
+
+def trailing_ape_blob(handle, size):
+    end = size
+    footer = read_handle_at(handle, end - 32, 32) if end >= 32 else b""
+    if len(footer) != 32 or footer[:8] != b"APETAGEX":
+        if end < 160:
+            return None
+        end -= 128
+        footer = read_handle_at(handle, end - 32, 32)
+        if len(footer) != 32 or footer[:8] != b"APETAGEX":
+            return None
+    tag_size, _, flags = struct.unpack_from("<III", footer, 12)
+    if tag_size < 32 or tag_size > end:
+        return None
+    start = end - tag_size
+    if flags & 0x80000000:
+        if start >= 32:
+            return read_handle_at(handle, start - 32, tag_size + 32)
+        return bytes(32) + read_handle_at(handle, start, tag_size)
+    return read_handle_at(handle, start, tag_size)
+
+
+def ape_duration_at(handle, mac_offset, size):
+    if mac_offset + 32 > size:
+        return None
+    header = read_handle_at(handle, mac_offset, 32)
+    if len(header) != 32 or header[:4] != b"MAC ":
+        return None
+    version = struct.unpack_from("<H", header, 4)[0]
+    if version >= 3980:
+        descriptor = struct.unpack_from("<I", header, 8)[0]
+        if descriptor < 52 or descriptor > size - mac_offset or mac_offset + descriptor + 24 > size:
+            return None
+        info = read_handle_at(handle, mac_offset + descriptor, 24)
+        if len(info) != 24:
+            return None
+        blocks_per_frame, final_frame_blocks, total_frames, _, _, rate = struct.unpack_from("<IIIHHI", info, 4)
+    else:
+        compression = struct.unpack_from("<H", header, 6)[0]
+        rate = struct.unpack_from("<I", header, 12)[0]
+        total_frames, final_frame_blocks = struct.unpack_from("<II", header, 24)
+        blocks_per_frame = (73728 * 4 if version >= 3950
+                            else 73728 if version >= 3900 or (version >= 3800 and compression == 4)
+                            else 9216)
+    if rate > 0 and total_frames > 0:
+        return ((total_frames - 1) * blocks_per_frame + final_frame_blocks) / rate
+    return 0.0
+
+
+def wavpack_block(handle, offset, size):
+    header = read_handle_at(handle, offset, 32) if offset + 32 <= size else b""
+    if len(header) != 32 or header[:4] != b"wvpk":
+        return None
+    length = struct.unpack_from("<I", header, 4)[0]
+    if not 24 <= length <= 1 << 24 or offset + 8 + length > size:
+        return None
+    return header, offset + 8 + length
+
+
+def wavpack_custom_rate(handle, offset, end, size):
+    limit = min(end, size)
+    for _ in range(32):
+        if offset + 2 > limit:
+            return 0
+        head = read_handle_at(handle, offset, min(4, limit - offset))
+        header_bytes = 4 if head[0] & 0x80 else 2
+        if len(head) < header_bytes:
+            return 0
+        length = 2 * int.from_bytes(head[1:header_bytes], "little")
+        body = offset + header_bytes
+        if body + length > limit:
+            return 0
+        if head[0] & 0x3F == 0x27:
+            odd = 1 if head[0] & 0x40 else 0
+            used = length - odd
+            data = read_handle_at(handle, body, used) if used in (3, 4) else b""
+            return int.from_bytes(data, "little") if len(data) == used else 0
+        offset = body + length
+    return 0
+
+
+def wavpack_duration_at(handle, offset, size):
+    header = None
+    following = offset
+    for _ in range(1 << 16):
+        block = wavpack_block(handle, offset, size)
+        if block is None:
+            return None
+        header, following = block
+        if struct.unpack_from("<I", header, 20)[0] > 0:
+            break
+        offset = following
+    else:
+        return None
+    total, flags = struct.unpack_from("<I8xI", header, 12)
+    kind = flags >> 23 & 0xF
+    rate = (WAVPACK_RATES[kind] if kind < len(WAVPACK_RATES)
+            else wavpack_custom_rate(handle, offset + 32, following, size))
+    if total in (0, 0xFFFFFFFF):
+        total = 0
+        for _ in range(1 << 16):
+            block = wavpack_block(handle, offset, size)
+            if block is None:
+                break
+            header, offset = block
+            first, frames = struct.unpack_from("<II", header, 16)
+            if frames > 0:
+                total = max(total, first + frames)
+        else:
+            if wavpack_block(handle, offset, size) is not None:
+                total = 0
+    return total / rate if rate else 0.0
+
+
+def parse_apev2_blob(blob):
+    from mutagen.apev2 import APEv2, error
+    if not blob:
+        return None
+    try:
+        return APEv2(io.BytesIO(blob))
+    except (error, OSError, ValueError):
+        return None
+
+
+def parse_id3_blob(blob, *, load_v1=False):
+    from mutagen.id3 import ID3, ID3NoHeaderError, error
+    if not blob:
+        return None
+    try:
+        return ID3(io.BytesIO(blob), load_v1=load_v1)
+    except (ID3NoHeaderError, error, OSError, ValueError):
+        return None
+
+
+def ape_tag_objects(handle, *, include_v1=True):
+    size = handle.seek(0, 2)
+    id3_spans, id3_end = id3v2_prefix_spans(handle, size)
+    leading_ape = leading_ape_span(handle, id3_end, size)
+    audio_start = leading_ape[1] if leading_ape else id3_end
+    duration = wavpack_duration_at(handle, audio_start, size)
+    if duration is None:
+        duration = ape_duration_at(handle, audio_start, size)
+    if duration is None:
+        raise ValueError("not a Monkey's Audio or WavPack file")
+    tag_sets = []
+    trailing = parse_apev2_blob(trailing_ape_blob(handle, size))
+    if trailing is not None:
+        tag_sets.append(trailing)
+    if leading_ape is not None:
+        leading = parse_apev2_blob(read_handle_at(handle, leading_ape[0], leading_ape[1] - leading_ape[0]))
+        if leading is not None:
+            tag_sets.append(leading)
+    for start, end in id3_spans:
+        id3 = parse_id3_blob(read_handle_at(handle, start, end - start))
+        if id3 is not None:
+            tag_sets.append(id3)
+    if include_v1 and size >= 128:
+        tail = read_handle_at(handle, size - 128, 128)
+        prefix = read_handle_at(handle, size - 131, 3) if size >= 131 else b""
+        if len(tail) == 128 and tail[:3] == b"TAG" and prefix != b"APE":
+            id3v1 = parse_id3_blob(tail, load_v1=True)
+            if id3v1 is not None:
+                tag_sets.append(id3v1)
+    return duration, tag_sets
+
+
+def merge_tag_objects(tag_sets, table=None):
+    merged = {}
+    for tag_obj in tag_sets:
+        values = raw_tag_values(tag_obj, table)
+        values.update(replay_gain_tag_values(tag_obj))
+        for key, data in values.items():
+            cleaned = [nfc(value) for value in data if str(value).strip()]
+            if cleaned and key not in merged:
+                merged[key] = cleaned
+    return merged
+
+
+def read_track(root, path, table=None):
+    relative_path = nfc(path.relative_to(root).as_posix())
+    if path.suffix.lower() == ".qoa":
+        return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
+    if path.suffix.lower() in APE_TAGGED_SUFFIXES:
+        with open_skimming(path) as handle:
+            duration, tag_sets = ape_tag_objects(handle)
+        return track_from_tags(relative_path, merge_tag_objects(tag_sets, table), duration)
     with open_skimming(path) as handle:
         audio = mp4_metadata(handle) if path.suffix.lower() == ".m4b" else File(handle)
-        tags = normalized_tags(audio)
+        tags = normalized_tags(audio, table)
         if path.suffix.lower() == ".dff":
             from dsd_metadata import diin_tags
             for field, value in diin_tags(handle).items():
@@ -316,7 +635,7 @@ def read_track(root, path):
             for key, values in extra.items():
                 tags.setdefault(key, []).extend(nfc(value) for value in values)
     duration = audio.info.length if audio is not None else 0.0
-    return track_from_tags(nfc(path.relative_to(root).as_posix()), tags, duration)
+    return track_from_tags(relative_path, tags, duration)
 
 
 def parse_m3u(text):
@@ -332,11 +651,8 @@ def parse_m3u(text):
     return entries
 
 
-def decode_playlist(data):
-    try:
-        return data.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        return data.decode("cp1252", errors="replace")
+def decode_playlist(data, table=None):
+    return cjk_codec.decode_text_file(data, table)
 
 
 def path_parts(path):
@@ -470,7 +786,9 @@ def album_key(track):
 
 
 def track_order_key(track):
-    return track.disc, track.number, sort_key(track.title)
+    tie = (path_sort_key(PurePosixPath(track.path).name) if track.number == MAX_U8
+           else sort_key(track.title))
+    return track.disc, track.number, tie
 
 
 def build_albums(tracks, album_artists, genres):
@@ -538,13 +856,14 @@ def folder_tracks(node, tracks):
         return sorted(node["tracks"], key=lambda index: tracks[index].part)
     if node["flags"] & FOLDER_NAMED:
         return sorted(node["tracks"],
-                      key=lambda index: sort_key(PurePosixPath(tracks[index].path).name))
+                      key=lambda index: path_sort_key(PurePosixPath(tracks[index].path).name))
     return sorted(node["tracks"], key=lambda index: (
-        tracks[index].disc, tracks[index].number, sort_key(PurePosixPath(tracks[index].path).name)))
+        tracks[index].disc, tracks[index].number,
+        path_sort_key(PurePosixPath(tracks[index].path).name)))
 
 
 def folder_order(name):
-    return name != INTERNAL_MARKER, sort_key(name), name
+    return name != INTERNAL_MARKER, path_sort_key(name), name
 
 
 def add_folder(folders, node, name, parent, tracks):
@@ -580,9 +899,50 @@ def order_tracks(album_pairs):
     return tracks, track_albums
 
 
+def pinyin_table(root):
+    path = root / IDENTITY.data_directory / "pinyin.bin"
+    try:
+        if not stat.S_ISDIR(path.parent.lstat().st_mode):
+            return None
+        info = path.lstat()
+        if info.st_size != PINYIN_FILE_SIZE or not stat.S_ISREG(info.st_mode):
+            return None
+        with path.open("rb") as source:
+            data = source.read(PINYIN_FILE_SIZE + 1)
+    except OSError:
+        return None
+    return data if len(data) == PINYIN_FILE_SIZE and data.startswith(PINYIN_MAGIC) else None
+
+
+def title_reading(table, title):
+    key = sort_key(title)
+    if not key or not PINYIN_FIRST <= ord(key[0]) < PINYIN_END:
+        return ""
+    offset = len(PINYIN_MAGIC) + (ord(key[0]) - PINYIN_FIRST) * PINYIN_BYTES
+    reading = table[offset:offset + PINYIN_BYTES].split(b"\0", 1)[0]
+    return reading.decode("ascii") if reading.isalpha() and reading.islower() else ""
+
+
+def full_reading(table, title):
+    if not cjk_codec.has_reading(title, table):
+        return ""
+    return sort_key(cjk_codec.romanize(title, table))
+
+
+def title_key(track):
+    key = sort_key(track.title)
+    return track.title_reading + "\0" + key if track.title_reading else key
+
+
+def title_initial(track):
+    if track.title_reading is None:
+        return 0
+    return (title_key(track).encode("utf-8") or b"\0")[0]
+
+
 def title_order(tracks):
     return sorted(range(len(tracks)), key=lambda index: (
-        spoken_of(tracks[index]), sort_key(tracks[index].title), sort_key(tracks[index].artist),
+        spoken_of(tracks[index]), title_key(tracks[index]), sort_key(tracks[index].artist),
         index))
 
 
@@ -663,7 +1023,7 @@ def encode_tracks(model, strings):
         data += TRACK_RECORD.pack(strings.add(track.title), strings.add(track.path),
                                   model.track_albums[position], model.track_artists[position],
                                   model.track_genres[position], model.track_folders[position],
-                                  track.duration_ms, track.disc, track.number, 0,
+                                  track.duration_ms, track.disc, track.number, title_initial(track),
                                   track.start_ms, track.end_ms)
     return data
 
@@ -698,7 +1058,10 @@ def encode_folders(folders, strings, links):
 def encode_playlists(playlists, strings, links):
     data = bytearray()
     for playlist in playlists:
-        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), len(playlist.tracks), 0)
+        count = len(playlist.tracks)
+        if count > MAX_U16:
+            raise ValueError(f"playlist {playlist.name!r} has {count} tracks (maximum {MAX_U16})")
+        data += GROUP_RECORD.pack(strings.add(playlist.name), len(links), count, 0)
         links.extend(playlist.tracks)
     return data
 
@@ -754,23 +1117,16 @@ def encode_library(model):
     return base + encode_gain_extension(gains, fingerprint)
 
 
-def visible_files(root, suffixes):
-    for path in sorted(root.rglob("*")):
-        hidden = any(part.startswith(".") for part in path.relative_to(root).parts)
-        if path.is_file() and not hidden and path.suffix.lower() in suffixes:
-            yield path
-
-
-def read_playlist(root, path):
+def read_playlist(root, path, table=None):
     folder = nfc(path.parent.relative_to(root).as_posix())
     entries = [PlaylistEntry(nfc(entry.path), entry.start)
-               for entry in parse_m3u(decode_playlist(path.read_bytes()))]
+               for entry in parse_m3u(decode_playlist(path.read_bytes(), table))]
     return RawPlaylist(nfc(path.stem), "" if folder == "." else folder, entries)
 
 
-def read_cue(path):
+def read_cue(path, table=None):
     try:
-        return parse_cue(decode_playlist(path.read_bytes()))
+        return parse_cue(decode_playlist(path.read_bytes(), table))
     except OSError:
         return None
 
@@ -787,14 +1143,14 @@ def cue_audio(sheet, cue_path, candidates):
     return None
 
 
-def cue_sheets(files):
+def cue_sheets(files, table=None):
     siblings = {}
     for path in files:
         if path.suffix.lower() in CUE_AUDIO_SUFFIXES:
             siblings.setdefault(path.parent, []).append(path)
     sheets = {}
     for path in files:
-        sheet = read_cue(path) if path.suffix.lower() == CUE_SUFFIX else None
+        sheet = read_cue(path, table) if path.suffix.lower() == CUE_SUFFIX else None
         audio = cue_audio(sheet, path, siblings.get(path.parent, [])) if sheet else None
         if audio is not None:
             sheets[path] = (sheet, audio)
@@ -819,16 +1175,16 @@ def cue_track(base, sheet, track, end_ms):
     )
 
 
-def cue_tracks(root, sheet, audio_path, cue_path):
-    base = replace(read_track(root, audio_path), sheet=nfc(cue_path.name))
+def cue_tracks(root, sheet, audio_path, cue_path, table=None):
+    base = replace(read_track(root, audio_path, table), sheet=nfc(cue_path.name))
     starts = sheet.tracks
     ends = [track.start_ms for track in starts[1:]] + [0]
     return [replace(cue_track(base, sheet, track, end), part=part)
             for part, (track, end) in enumerate(zip(starts, ends))]
 
 
-def audio_tracks(root, path):
-    base = read_track(root, path)
+def audio_tracks(root, path, table=None):
+    base = read_track(root, path, table)
     if path.suffix.lower() != ".m4b":
         return [base]
     from mp4_chapters import read_chapters
@@ -848,10 +1204,6 @@ def drive_relative(root, path):
     return ascii_fold(nfc(path.relative_to(root).as_posix()))
 
 
-def card_files(root):
-    return {drive_relative(root, path) for path in root.rglob("*") if path.is_file()}
-
-
 def on_drive(track, prefix):
     return replace(track, path=prefix + track.path) if prefix else track
 
@@ -860,41 +1212,66 @@ def walk_order(root, prefix, path):
     return PurePosixPath(prefix + path.relative_to(root).as_posix()).parts
 
 
-def scan(root, internal=None):
+def drive_files(root):
+    return (path for path in root.rglob("*") if path.is_file())
+
+
+def scan(root, internal=None, *, files=drive_files):
     if (root / INTERNAL_MARKER).is_dir():
         raise ValueError(f"{root} has a folder named {INTERNAL_MARKER}, which marks internal storage")
-    drives = [(root, "", set())]
+    card_paths = list(files(root))
+    legacy = cjk_codec.load_table(internal, root)
+    tracks, playlists, failures = scan_drive(root, "", card_paths, set(), legacy)
     if internal is not None:
-        drives.append((internal, INTERNAL_MARKER + "/", card_files(root)))
-    tracks, playlists, failures = [], [], []
-    for keyed_tracks, keyed_playlists, failed in (scan_drive(*drive) for drive in drives):
-        tracks += keyed_tracks
-        playlists += keyed_playlists
-        failures += failed
+        shadowed = {drive_relative(root, path) for path in card_paths}
+        more_tracks, more_playlists, more_failures = scan_drive(
+            internal, INTERNAL_MARKER + "/", files(internal), shadowed, legacy)
+        tracks += more_tracks
+        playlists += more_playlists
+        failures += more_failures
     in_order = lambda keyed: [item for _, item in sorted(keyed, key=lambda pair: pair[0])]
-    return [track for found in in_order(tracks) for track in found], in_order(playlists), failures
+    ordered = [track for found in in_order(tracks) for track in found]
+    table = pinyin_table(root)
+    if legacy:
+        ordered = [replace(track, title_reading=full_reading(legacy, track.title)) for track in ordered]
+    elif table:
+        ordered = [replace(track, title_reading=title_reading(table, track.title)) for track in ordered]
+    return ordered, in_order(playlists), failures
 
 
-def scan_drive(root, prefix, shadowed):
-    tracks, failures = [], []
-    files = [path for path in visible_files(root, AUDIO_SUFFIXES | {CUE_SUFFIX})
-             if drive_relative(root, path) not in shadowed]
-    sheets = cue_sheets(files)
+def scan_drive(root, prefix, paths, shadowed, table=None):
+    tracks, playlists, failures = [], [], []
+    indexed_suffixes = AUDIO_SUFFIXES | {CUE_SUFFIX} | PLAYLIST_SUFFIXES
+    files = []
+    for path in sorted(paths):
+        suffix = path.suffix.lower()
+        if suffix not in indexed_suffixes:
+            continue
+        relative = path.relative_to(root)
+        if any(part.startswith(".") for part in relative.parts):
+            continue
+        if suffix in PLAYLIST_SUFFIXES:
+            try:
+                playlist = on_drive_playlist(read_playlist(root, path, table), prefix)
+                playlists.append((walk_order(root, prefix, path), playlist))
+            except OSError as error:
+                failures.append(f"{relative}: {error}")
+        elif not shadowed or drive_relative(root, path) not in shadowed:
+            files.append(path)
+    sheets = cue_sheets(files, table)
     claimed = {audio for _, audio in sheets.values()}
     for path in files:
         if path in claimed or (path.suffix.lower() == CUE_SUFFIX and path not in sheets):
             continue
         try:
             if path in sheets:
-                found = cue_tracks(root, sheets[path][0], sheets[path][1], path)
+                found = cue_tracks(root, sheets[path][0], sheets[path][1], path, table)
             else:
-                found = audio_tracks(root, path)
+                found = audio_tracks(root, path, table)
             tracks.append((walk_order(root, prefix, path),
                            [on_drive(track, prefix) for track in found]))
         except Exception as error:
             failures.append(f"{path.relative_to(root)}: {error}")
-    playlists = [(walk_order(root, prefix, path), on_drive_playlist(read_playlist(root, path), prefix))
-                 for path in visible_files(root, PLAYLIST_SUFFIXES)]
     return tracks, playlists, failures
 
 
@@ -923,7 +1300,11 @@ def main():
         if playlist.unresolved:
             print(f"playlist {playlist.name}: {playlist.unresolved} entries not found",
                   file=sys.stderr)
-    data = encode_library(model)
+    try:
+        data = encode_library(model)
+    except ValueError as error:
+        print(f"cannot build library: {error}", file=sys.stderr)
+        return 1
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
     print(f"{len(model.tracks)} tracks, {len(model.albums)} albums, {len(model.artists)} artists, "

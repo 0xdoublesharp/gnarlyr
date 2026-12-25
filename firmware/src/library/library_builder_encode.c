@@ -389,6 +389,9 @@ static bool place_track_strings(Encode *encode)
 static bool write_tracks(Encode *encode)
 {
     BuilderState *state = encode->state;
+    if (encode->prepared->initials.size != 0) {
+        cache_forget(&encode->prepared->heap);
+    }
     for (uint32_t position = 0; position < state->track_count; position++) {
         uint32_t track = encode->final_tracks[position];
         TrackRow row;
@@ -408,7 +411,13 @@ static bool write_tracks(Encode *encode)
         put_u32(writer, row.duration_ms);
         put_byte(writer, row.disc);
         put_byte(writer, row.number);
-        put_u16(writer, 0);
+        uint8_t initial = 0;
+        Region initials = encode->prepared->initials;
+        if (initials.size != 0 &&
+            !cache_read(&encode->prepared->heap, initials.offset + track, &initial, 1)) {
+            return false;
+        }
+        put_u16(writer, initial);
         put_u32(writer, row.start_ms);
         put_u32(writer, row.end_ms);
     }

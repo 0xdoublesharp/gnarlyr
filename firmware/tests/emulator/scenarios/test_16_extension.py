@@ -4,10 +4,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     fnv1a,
     main,
     make_image,
@@ -29,7 +29,7 @@ def headphone_bank(generation, trim, ceiling):
 
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     damaged_effects_slots = ()
     damaged_extension_slots = ()
 
@@ -47,7 +47,8 @@ class EchoImageTest(EchoImageHarness):
                 machine.uc.hook_add(UC_HOOK_CODE, drew, begin=address, end=address)
         self.assertEqual(session.run_to_home_screen(), "condition met")
         self.assertEqual(machine.run(until=lambda: draws, until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS + 1000), "condition met")
-        self.assertEqual({11}, set(draws))
+        now_playing, _ = self.module(machine, "tape")
+        self.assertEqual({now_playing}, set(draws))
         self.open_settings(machine)
         self.assertIn(2, draws)
         self.press(machine, image_tests.KEY_BACK)
@@ -58,33 +59,36 @@ class EchoImageTest(EchoImageHarness):
 
     def test_missing_playing_art_keeps_home_usable_without_repeated_failed_reads(self):
         session = self.session()
+        number, _ = self.module(session.machine, "tape")
         for slot in ("slot_1", "slot_2"):
-            session.change_module(slot, 11, 600, lambda byte: byte ^ 0xFF)
+            session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         self.assertEqual(session.run_to_home_screen(), "condition met")
-        self.assertTrue(all(session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")))
+        self.assertTrue(all(session.module_reads(slot, number) for slot in ("slot_1", "slot_2")))
         machine = session.machine
         machine.run(until_ms=image_tests.STARTUP_SETTLED_MS)
-        reads = [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")]
+        reads = [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")]
         machine.run(until_ms=machine.milliseconds() + 1500)
-        self.assertEqual(reads, [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")])
+        self.assertEqual(reads, [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")])
         self.open_settings(machine)
         _, settings = self.module(machine, "settings")
         self.assertTrue(settings.loaded(machine))
         self.press(machine, image_tests.KEY_BACK)
         self.assertTrue(settings.loaded(machine))
-        self.assertEqual(reads, [session.module_reads(slot, 11) for slot in ("slot_1", "slot_2")])
+        self.assertEqual(reads, [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")])
         self.assert_healthy(session)
 
     def test_usb_draws_its_backdrop_with_playing_art_unavailable(self):
         session = self.session(vbus=True)
-        for slot in ("slot_1", "slot_2"):
-            session.change_module(slot, 11, 600, lambda byte: byte ^ 0xFF)
-        from unicorn import UC_HOOK_CODE
         machine = session.machine
+        for slot in ("slot_1", "slot_2"):
+            for name in ("playing", "tape"):
+                number, _ = self.module(machine, name)
+                session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         machine.note("usb_session_storage_changed")
         overlay = next(code for code in machine.overlays if code.name == "echo_usb_overlay")
-        self.assertIn("home_art_draw_backdrop", overlay.symbols)
-        address = overlay.symbols["home_art_draw_backdrop"]
+        self.assertNotIn("home_art_draw_backdrop", overlay.symbols)
+        from unicorn import UC_HOOK_CODE
+        address = overlay.symbols["usb_screen_draw"]
         draws = []
         def drew(uc, at, size, user):
             head = machine.read_memory(overlay.base, len(overlay.header))
@@ -99,7 +103,8 @@ class EchoImageTest(EchoImageHarness):
 
     def usb_figure_session(self):
         from unicorn import UC_HOOK_CODE
-        from echo_emulator.modules import module_layout, overlay_path
+        from unicorn.arm_const import UC_ARM_REG_LR
+        from player_emulator.modules import module_layout, overlay_path
         session = self.session(vbus=True)
         machine = session.machine
         machine.note("usb_session_storage_changed")
@@ -111,15 +116,21 @@ class EchoImageTest(EchoImageHarness):
         functions, _ = module_layout(overlay_path(extension), first,
                                      first + make_image.EXTENSION_MODULE_CAPACITY - 1)
         figure = next(address for address, name in functions.items() if name == "wire_figure_draw")
-        shim, drawn = [], []
-        for address, calls in ((overlay.symbols["wire_figure_draw"], shim), (figure, drawn)):
-            def entered(uc, at, size, user, calls=calls):
-                calls.append(at)
-            machine.uc.hook_add(UC_HOOK_CODE, entered, begin=address, end=address)
+        asked, drawn = [], []
+        window = range(make_image.OVERLAY_BASE, make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY)
+        def asked_for_code():
+            caller = machine.reg(UC_ARM_REG_LR)
+            if caller in window:
+                asked.append(caller)
+        machine.hook_symbol("hal_system_extension_code", asked_for_code)
+        def entered(uc, at, size, user):
+            drawn.append(at)
+        machine.uc.hook_add(UC_HOOK_CODE, entered, begin=figure, end=figure)
         self.assertEqual(session.run_to_first_frame(), "condition met")
         drawn.clear()
+        asked.clear()
         self.assertEqual(session.run_through_update_check(), "reached usb_session_storage_changed")
-        self.assertTrue(shim)
+        self.assertGreater(max(map(asked.count, asked), default=0), 1)
         return session, drawn
 
     def test_usb_draws_its_cassette_with_the_extension_figure_code(self):
@@ -160,6 +171,38 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(executed[0], 0)
         self.assertFalse(any(machine.read_memory(make_image.EXTENSION_MODULE_BASE,
                                                  make_image.EXTENSION_MODULE_CAPACITY)))
+        self.assertTrue(session.module_reads("slot_1", number))
+        self.assertTrue(session.module_reads("slot_2", number))
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
+    def test_a_damaged_extension2_module_in_slot_1_is_replaced_by_the_copy_in_slot_2(self):
+        session = self.session()
+        number = make_image.EXTENSION2_MODULE_NUMBER
+        session.change_module("slot_1", number, 600, lambda byte: byte ^ 0xFF)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertTrue(self.extension2_loaded(session))
+        self.assertTrue(session.module_reads("slot_1", number))
+        self.assertTrue(session.module_reads("slot_2", number))
+        reads = [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")]
+        session.machine.run(until_ms=session.machine.milliseconds() + 1500)
+        self.assertEqual(reads, [session.module_reads(slot, number) for slot in ("slot_1", "slot_2")])
+        self.assert_only_the_user_volume_changed(session)
+        self.assert_healthy(session)
+
+    def test_without_an_intact_extension2_module_the_player_starts_and_none_of_it_runs(self):
+        session = self.session()
+        number = make_image.EXTENSION2_MODULE_NUMBER
+        for slot in ("slot_1", "slot_2"):
+            session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
+        machine = session.machine
+        executed = machine.count_window_code(make_image.EXTENSION2_MODULE_BASE,
+                                             make_image.EXTENSION2_MODULE_CAPACITY)
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        machine.run(until_ms=machine.milliseconds() + 1500)
+        self.assertEqual(executed[0], 0)
+        self.assertFalse(any(machine.read_memory(make_image.EXTENSION2_MODULE_BASE,
+                                                 make_image.EXTENSION2_MODULE_CAPACITY)))
         self.assertTrue(session.module_reads("slot_1", number))
         self.assertTrue(session.module_reads("slot_2", number))
         self.assert_only_the_user_volume_changed(session)
@@ -243,7 +286,7 @@ class EchoImageTest(EchoImageHarness):
             machine.uc.reg_write(UC_ARM_REG_PC, machine.symbols["app_store_clock_offset"] | 1)
 
         machine.hook_symbol("board_wall_time_forget_file", sync)
-        machine.hook_symbol("hal_audio_set_volume",
+        machine.hook_symbol("hal_audio_set_wired_level",
                             lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
         self.assertEqual(session.run_to_home_screen(), "condition met")
         machine.run(until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS)
@@ -268,7 +311,7 @@ class EchoImageTest(EchoImageHarness):
                 session = self.session(volume=volume)
                 machine = session.machine
                 levels = []
-                machine.hook_symbol("hal_audio_set_volume",
+                machine.hook_symbol("hal_audio_set_wired_level",
                                     lambda: levels.append(machine.reg(UC_ARM_REG_R0)))
                 self.assertEqual(session.run_to_home_screen(), "condition met")
                 machine.run(until_ms=machine.milliseconds() + image_tests.STARTUP_WORK_MS)
@@ -277,4 +320,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

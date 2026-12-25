@@ -22,14 +22,15 @@ import json
 import re
 import struct
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from operator import attrgetter
 from pathlib import Path
 
 from fontTools.ttLib import TTFont
 
 import font_build
 import make_image
-from lang_pack import fnv
+from lang_pack import fnv, glyph_character, glyph_codepoint
 
 MAGIC = b"EGLF"
 VERSION = 1
@@ -47,6 +48,9 @@ MAX_BITMAP_BYTES = 96
 MAX_FACE_BITMAP = 352
 MAX_CODEPOINT = 0xFFFF
 MAX_GLYPHS = MAX_CODEPOINT + 1
+INVISIBLE = frozenset([*range(0x200B, 0x2010), 0x2060, 0x20E3, *range(0xFE00, 0xFE10), 0xFEFF,
+                       *range(0x1F3FB, 0x1F400)])
+INVISIBLE_CODES = frozenset(map(glyph_codepoint, INVISIBLE))
 
 EXTRA_MAGIC = b"EGXF"
 EXTRA_FACES = 7
@@ -56,6 +60,9 @@ EXTRA_HEADER = struct.Struct("<4sBBBxI")
 EXTRA_ROW = struct.Struct("<II")
 EXTRA_LANGUAGES_OFFSET = EXTRA_HEADER.size + EXTRA_FACES * EXTRA_ROW.size
 LANGUAGE_CODE = re.compile(r"[A-Za-z0-9-]{1,5}")
+REQUIREMENTS_PATH = Path(__file__).resolve().with_name("requirements.txt")
+PINNED_REQUIREMENT = re.compile(r"^\s*([A-Za-z0-9_.-]+)\s*==\s*([^\s#;]+)")
+FONT_TOOL_PACKAGES = ("pillow", "fonttools")
 
 
 class PackError(Exception):
@@ -82,7 +89,7 @@ def face_numbers(config):
 def covered(path, codepoints):
     cmap = TTFont(str(path), fontNumber=0)["cmap"].getBestCmap()
     return sorted(codepoint for codepoint in codepoints
-                  if codepoint in cmap and codepoint <= MAX_CODEPOINT)
+                  if codepoint in cmap or codepoint in font_build.SYNTHETIC_CODEPOINTS)
 
 
 def padded(data):
@@ -167,18 +174,37 @@ def pack_glyphs(glyphs):
     return header + struct.pack("<I", make_image.crc32(tail)) + tail
 
 
+def face_files(spec):
+    """The face's font files in order of preference."""
+    return [spec["file"]] if isinstance(spec["file"], str) else spec["file"]
+
+
+def stored_characters(codepoints):
+    """The characters to render, by the 16-bit code the face stores each under."""
+    return {code: code if code in font_build.SYNTHETIC_CODEPOINTS else glyph_character(code)
+            for code in codepoints}
+
+
+def render_glyphs(paths, size, characters):
+    """A glyph per code, each from the first font that has its character."""
+    glyphs = [font_build.empty_glyph(code, 0) for code in characters.keys() & INVISIBLE_CODES]
+    remaining = {code: character for code, character in characters.items() if code not in INVISIBLE_CODES}
+    for path in paths:
+        font = font_build.load_font(path, size)
+        found = set(covered(path, remaining.values()))
+        for code in [code for code, character in remaining.items() if character in found]:
+            glyphs.append(replace(font_build.render_glyph(font, remaining.pop(code)), codepoint=code))
+    return sorted(glyphs, key=attrgetter("codepoint"))
+
+
 def build_face(spec, codepoints, font_directory):
     """Renders a face."""
-    path = font_directory / spec["file"]
-    font = font_build.load_font(path, spec["size"])
-    glyphs, dropped = [], []
-    for codepoint in covered(path, codepoints):
-        glyph = font_build.render_glyph(font, codepoint)
-        if (glyph.width * glyph.height + 1) // 2 > spec.get("max_bitmap", MAX_BITMAP_BYTES):
-            dropped.append(codepoint)
-        else:
-            glyphs.append(glyph)
-    return Face(spec["name"], pack_glyphs(glyphs), len(glyphs), dropped)
+    limit = spec.get("max_bitmap", MAX_BITMAP_BYTES)
+    paths = [font_directory / file for file in face_files(spec)]
+    glyphs = render_glyphs(paths, spec["size"], stored_characters(codepoints))
+    kept = [glyph for glyph in glyphs if bitmap_bytes(glyph) <= limit]
+    dropped = [glyph.codepoint for glyph in glyphs if bitmap_bytes(glyph) > limit]
+    return Face(spec["name"], pack_glyphs(kept), len(kept), dropped)
 
 
 def sector_at(blob, number, seed):
@@ -298,7 +324,48 @@ def read_extra_font(blob):
     return faces, [check_language(code.rstrip(b"\0").decode("ascii", "replace")) for code in codes]
 
 
-def parse_arguments():
+def pinned_requirements(path=REQUIREMENTS_PATH):
+    if not path.is_file():
+        return {}
+    pinned = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        match = PINNED_REQUIREMENT.match(line)
+        if match:
+            pinned[match.group(1).lower()] = match.group(2)
+    return pinned
+
+
+def installed_font_tools():
+    import fontTools
+    import PIL
+
+    return {
+        "pillow": getattr(PIL, "__version__", None),
+        "fonttools": getattr(fontTools, "__version__", None),
+    }
+
+
+def tool_version_hint(requirements_path=REQUIREMENTS_PATH, installed=None):
+    pinned = pinned_requirements(requirements_path)
+    if not pinned:
+        return None
+    actual = installed_font_tools() if installed is None else installed
+    mismatched = [
+        name for name in FONT_TOOL_PACKAGES
+        if name in pinned and actual.get(name) != pinned[name]
+    ]
+    if not mismatched:
+        return None
+    installed_text = " / ".join(f"{name} {actual.get(name) or 'unknown'}" for name in mismatched)
+    expected_text = ", ".join(f"{name}=={pinned[name]}" for name in mismatched)
+    verb = "differ" if len(mismatched) > 1 else "differs"
+    return (
+        f"note: installed {installed_text} {verb} from firmware/tools/requirements.txt "
+        f"({expected_text}); run python3 tools/firmware.py setup"
+    )
+
+
+def parse_arguments(argv=None):
     parser = argparse.ArgumentParser(description="Render glyph packs for the player")
     parser.add_argument("--config", type=Path, required=True)
     parser.add_argument("--fonts", type=Path,
@@ -306,11 +373,11 @@ def parse_arguments():
     parser.add_argument("--output", type=Path, required=True, help="folder for <face>.bin")
     parser.add_argument("--check", action="store_true",
                         help="fail if a committed face differs from a fresh build")
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
-def main():
-    arguments = parse_arguments()
+def main(argv=None):
+    arguments = parse_arguments(argv)
     config = json.loads(arguments.config.read_text(encoding="utf-8-sig"))
     font_directory = arguments.fonts or arguments.config.parent
     stale = []
@@ -327,7 +394,12 @@ def main():
             dropped = ", ".join(f"U+{codepoint:04X}" for codepoint in face.dropped) or "none"
             print(f"{face.name}: {face.glyph_count} glyphs, {len(face.blob):,} bytes; "
                   f"too big: {dropped}")
-    return 1 if stale else 0
+    if stale:
+        hint = tool_version_hint()
+        if hint:
+            print(hint, file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":

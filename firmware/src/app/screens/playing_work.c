@@ -2,11 +2,18 @@
 
 PlayingModuleWork playing_module_work;
 
-bool playing_work_claim_shuffle(void)
+StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *blocks)
 {
-    bool fresh = playing_module_work.owner != PLAYING_WORK_SHUFFLE;
-    playing_module_work.owner = PLAYING_WORK_SHUFFLE;
-    return fresh;
+    StoredRows *stored = &playing_module_work.as.stored;
+    if (playing_module_work.owner != PLAYING_WORK_STORED || stored->blocks != blocks ||
+        stored->record != cache->full_record) {
+        playing_module_work.owner = PLAYING_WORK_STORED;
+        stored->cache = cache;
+        stored->blocks = blocks;
+        stored->record = cache->full_record;
+        stored->first = COVER_LARGE_SIZE;
+    }
+    return stored;
 }
 
 PlayingStyleWork *playing_work_styles(void)
@@ -17,4 +24,15 @@ PlayingStyleWork *playing_work_styles(void)
         styles->meter = (MeterState){.frame = UINT32_MAX};
     }
     return styles;
+}
+
+UpNextRows *playing_work_up_next(void)
+{
+    UpNextRows *rows = &playing_module_work.as.up_next;
+    if (playing_module_work.owner != PLAYING_WORK_UP_NEXT) {
+        playing_module_work.owner = PLAYING_WORK_UP_NEXT;
+        rows->owner = NULL;
+        rows->count = 0;
+    }
+    return rows;
 }

@@ -56,107 +56,158 @@ def entries(ranges=RANGES, transform=folded):
 RUN_DELTA = 0
 RUN_SAME = 1
 RUN_DELETE = 2
-MAX_RUN = 255
+RUN_TEXT = 3
+MAX_RUN = 256
+BLOCK_RUNS = 32
+LONG_GAP = 3
+LONG_COUNT = 7
+LAST_CODE_POINT = 0xFFFF
+ASCII_LIMIT = 0x80
 
 
-def run_length(singles, start, stride, matches):
+def run_length(rows, start, stride, matches):
     count = 1
-    while (start + count < len(singles) and count < MAX_RUN and
-           singles[start + count][0] == singles[start][0] + count * stride and
-           matches(singles[start + count])):
+    while (start + count < len(rows) and count < MAX_RUN and
+           rows[start + count][0] == rows[start][0] + count * stride and
+           matches(rows[start + count])):
         count += 1
     return count
 
 
-def best_run(singles, start):
-    code_point, target = singles[start]
-    best = (1, 1, RUN_DELTA if target is not None else RUN_DELETE, target)
+def run_options(code_point, target):
+    if target is None:
+        return [(RUN_DELETE, lambda row: row[1] is None)]
+    delta = target - code_point
+    return [(RUN_DELTA, lambda row: isinstance(row[1], int) and row[1] - row[0] == delta),
+            (RUN_SAME, lambda row: row[1] == target)]
+
+
+def best_run(rows, start):
+    code_point, target = rows[start]
+    if isinstance(target, bytes):
+        return 1, 1, RUN_TEXT
+    best = (1, 1, RUN_DELTA if target is not None else RUN_DELETE)
     for stride in (1, 2):
-        if target is None:
-            options = [(RUN_DELETE, lambda row: row[1] is None)]
-        else:
-            delta = target - code_point
-            options = [(RUN_DELTA, lambda row, delta=delta: row[1] is not None and row[1] - row[0] == delta),
-                       (RUN_SAME, lambda row, target=target: row[1] == target)]
-        for kind, matches in options:
-            count = run_length(singles, start, stride, matches)
+        for kind, matches in run_options(code_point, target):
+            count = run_length(rows, start, stride, matches)
             if count > best[0]:
-                best = (count, stride, kind, target)
+                best = (count, stride, kind)
     return best
 
 
-def encode_runs(singles):
-    runs, start = [], 0
-    while start < len(singles):
-        count, stride, kind, target = best_run(singles, start)
-        code_point = singles[start][0]
-        value = 0 if kind == RUN_DELETE else (target - code_point) & 0xFFFF if kind == RUN_DELTA else target
-        runs.append((code_point, count, stride, kind, value))
+def run_data(kind, code_point, target):
+    if kind == RUN_TEXT:
+        return target
+    if kind == RUN_DELETE:
+        return b""
+    value = target if kind == RUN_SAME else (target - code_point) & 0xFFFF
+    return value.to_bytes(2, "little")
+
+
+def encode_run(gap, count, stride, kind, data):
+    size = (len(data) if kind == RUN_TEXT else count) - 1
+    head = kind << 1 | stride - 1 | min(gap, LONG_GAP) << 3 | min(size, LONG_COUNT) << 5
+    encoded = bytearray([head])
+    if gap >= LONG_GAP:
+        encoded += gap.to_bytes(2, "little")
+    if size >= LONG_COUNT:
+        encoded.append(size)
+    return encoded + data
+
+
+def run_of(rows, start):
+    count, stride, kind = best_run(rows, start)
+    target = rows[start][1]
+    if count == 1 and isinstance(target, int) and target < ASCII_LIMIT:
+        return count, stride, RUN_TEXT, bytes([target])
+    return count, stride, kind, target
+
+
+def encode_rows(rows):
+    encoded, blocks, start, end, number = bytearray(), [], 0, 0, 0
+    while start < len(rows):
+        count, stride, kind, target = run_of(rows, start)
+        code_point = rows[start][0]
+        if number % BLOCK_RUNS == 0:
+            blocks.append((code_point, len(encoded)))
+            end = code_point
+        encoded += encode_run(code_point - end, count, stride, kind, run_data(kind, code_point, target))
+        end = code_point + (count - 1) * stride + 1
         start += count
-    return runs
+        number += 1
+    encoded += encode_run(LAST_CODE_POINT, 1, 1, RUN_DELETE, b"")
+    return encoded, blocks
 
 
-def check_runs(runs, singles):
+def decode_run(encoded, offset, end):
+    head = encoded[offset]
+    offset, gap, size, kind = offset + 1, head >> 3 & 3, head >> 5, head >> 1 & 3
+    if gap == LONG_GAP:
+        gap, offset = int.from_bytes(encoded[offset:offset + 2], "little"), offset + 2
+    if size == LONG_COUNT:
+        size, offset = encoded[offset], offset + 1
+    length = size + 1 if kind == RUN_TEXT else 0 if kind == RUN_DELETE else 2
+    count = 1 if kind == RUN_TEXT else size + 1
+    sources = [end + gap + index * ((head & 1) + 1) for index in range(count)]
+    return sources, kind, encoded[offset:offset + length], offset + length
+
+
+def text_target(data):
+    return data[0] if len(data) == 1 else bytes(data)
+
+
+def decoded_rows(encoded, blocks):
     decoded = {}
-    for code_point, count, stride, kind, value in runs:
-        for index in range(count):
-            source = code_point + index * stride
-            if kind == RUN_DELETE:
-                decoded[source] = None
-            elif kind == RUN_SAME:
-                decoded[source] = value
-            else:
-                decoded[source] = (source + value) & 0xFFFF
-    if decoded != dict(singles):
+    for number, (end, offset) in enumerate(blocks):
+        limit = blocks[number + 1][1] if number + 1 < len(blocks) else len(encoded) - 3
+        while offset < limit:
+            sources, kind, data, offset = decode_run(encoded, offset, end)
+            for source in sources:
+                value = int.from_bytes(data, "little")
+                decoded[source] = (text_target(data) if kind == RUN_TEXT else None if kind == RUN_DELETE else
+                                   value if kind == RUN_SAME else (source + value) & 0xFFFF)
+            end = sources[-1] + 1
+    return decoded
+
+
+def table_row(code_point, data):
+    text = data.decode("utf-8")
+    if code_point > LAST_CODE_POINT:
+        raise ValueError("folded code points must stay in the Basic Multilingual Plane")
+    if not text:
+        return code_point, None
+    return code_point, ord(text) if len(text) == 1 and ord(text) <= LAST_CODE_POINT else data
+
+
+def table(prefix, entry_rows):
+    rows = [table_row(code_point, data) for code_point, data in entry_rows]
+    encoded, blocks = encode_rows(rows)
+    if decoded_rows(encoded, blocks) != dict(rows):
         raise ValueError("the fold runs do not reproduce the table")
-
-
-def table(prefix, rows):
-    singles, multi = [], []
-    for code_point, data in rows:
-        text = data.decode("utf-8")
-        if code_point > 0xFFFF:
-            raise ValueError("folded code points must stay in the Basic Multilingual Plane")
-        if len(text) == 1 and ord(text) <= 0xFFFF:
-            singles.append((code_point, ord(text)))
-        elif len(text) == 0:
-            singles.append((code_point, None))
-        else:
-            multi.append((code_point, data))
-    runs = encode_runs(singles)
-    check_runs(runs, singles)
-    blob = bytearray()
-    lines = [f"const FoldRun {prefix}_RUNS[{prefix}_RUN_COUNT] = {{"]
-    for code_point, count, stride, kind, value in runs:
-        lines.append(f"    {{0x{code_point:04X}, 0x{value:04X}, {count}, {stride * 4 + kind}}},")
-    lines += ["};", "", f"const FoldText {prefix}_TEXTS[{prefix}_TEXT_COUNT] = {{"]
-    for code_point, data in multi:
-        lines.append(f"    {{0x{code_point:04X}, {len(blob)}, {len(data)}}},")
-        blob += data
-    lines += ["};", "", f"const uint8_t {prefix}_BYTES[{max(len(blob), 1)}] = {{"]
-    for start in range(0, len(blob), 12):
-        lines.append("    " + ", ".join(f"0x{byte:02X}" for byte in blob[start:start + 12]) + ",")
+    lines = [f"const FoldBlock {prefix}_BLOCKS[{prefix}_BLOCK_COUNT] = {{"]
+    lines += [f"    {{0x{code_point:04X}, {offset}}}," for code_point, offset in blocks]
+    lines += ["};", "", f"const uint8_t {prefix}_BYTES[{len(encoded)}] = {{"]
+    for start in range(0, len(encoded), 12):
+        lines.append("    " + ", ".join(f"0x{byte:02X}" for byte in encoded[start:start + 12]) + ",")
     lines += ["};", ""]
-    return lines, len(runs), len(multi)
+    return lines, len(blocks)
 
 
 def render(style):
-    sort_lines, sort_runs, sort_texts = table("SORT_FOLD", list(entries()))
-    case_lines, case_runs, case_texts = table("CASE_FOLD", list(entries(CASE_RANGES, case_folded)))
+    sort_lines, sort_blocks = table("SORT_FOLD", list(entries()))
+    case_lines, case_blocks = table("CASE_FOLD", list(entries(CASE_RANGES, case_folded)))
     lines = ['#include "sort_fold_table.h"', ""] + sort_lines + case_lines
     header = ["#pragma once", "", "#include <stdint.h>", "", "enum {",
-              f"    SORT_FOLD_RUN_COUNT = {sort_runs},", f"    SORT_FOLD_TEXT_COUNT = {sort_texts},",
-              f"    CASE_FOLD_RUN_COUNT = {case_runs},", f"    CASE_FOLD_TEXT_COUNT = {case_texts},",
-              "    FOLD_RUN_DELTA = 0,", "    FOLD_RUN_SAME = 1,", "    FOLD_RUN_DELETE = 2",
-              "};", "", "typedef struct FoldRun {", "    uint16_t first;", "    uint16_t value;",
-              "    uint8_t count;", "    uint8_t shape;", "} FoldRun;", "",
-              "typedef struct FoldText {", "    uint16_t code_point;", "    uint16_t offset;",
-              "    uint8_t length;", "} FoldText;", "",
-              "extern const FoldRun SORT_FOLD_RUNS[SORT_FOLD_RUN_COUNT];",
-              "extern const FoldText SORT_FOLD_TEXTS[SORT_FOLD_TEXT_COUNT];",
+              f"    SORT_FOLD_BLOCK_COUNT = {sort_blocks},", f"    CASE_FOLD_BLOCK_COUNT = {case_blocks},",
+              f"    FOLD_BLOCK_RUNS = {BLOCK_RUNS},", f"    FOLD_LONG_GAP = {LONG_GAP},",
+              f"    FOLD_LONG_COUNT = {LONG_COUNT},", f"    FOLD_RUN_DELTA = {RUN_DELTA},",
+              f"    FOLD_RUN_SAME = {RUN_SAME},", f"    FOLD_RUN_DELETE = {RUN_DELETE},",
+              f"    FOLD_RUN_TEXT = {RUN_TEXT}",
+              "};", "", "typedef struct FoldBlock {", "    uint16_t first;", "    uint16_t offset;",
+              "} FoldBlock;", "",
+              "extern const FoldBlock SORT_FOLD_BLOCKS[SORT_FOLD_BLOCK_COUNT];",
               "extern const uint8_t SORT_FOLD_BYTES[];",
-              "extern const FoldRun CASE_FOLD_RUNS[CASE_FOLD_RUN_COUNT];",
-              "extern const FoldText CASE_FOLD_TEXTS[CASE_FOLD_TEXT_COUNT];",
+              "extern const FoldBlock CASE_FOLD_BLOCKS[CASE_FOLD_BLOCK_COUNT];",
               "extern const uint8_t CASE_FOLD_BYTES[];", ""]
     return {"sort_fold_table.c": formatted("\n".join(lines), style),
             "sort_fold_table.h": formatted("\n".join(header), style)}

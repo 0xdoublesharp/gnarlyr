@@ -3,14 +3,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-import echo_image_harness as image_tests
+import player_image_harness as image_tests
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     DAC_MUTED,
     IDENTITY,
     KEY_TAP_MS,
+    MUSIC_AUDIOBOOKS_ROW,
     PROJECT,
     STANDBY_MS,
     STANDBY_RATE,
@@ -20,12 +21,13 @@ from echo_image_harness import (
 )
 
 
-SOUND_PREVENT_CLIPPING_ROW = 7
+SESSION_SAVE_LOAN_MS = 10
+SOUND_PREVENT_CLIPPING_ROW = 9
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_analog_seek_clears_old_pcm_and_output_changes_fade(self):
-        from echo_emulator.audio import RING_BYTES, PRODUCED_OFFSET
+        from player_emulator.audio import RING_BYTES, PRODUCED_OFFSET
         rig = self.standby_rig()
         rig.open_songs()
         rig.play_song(1)
@@ -79,7 +81,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_unplugged_boot_stays_muted_and_insertion_holds_guard_until_seated(self):
-        from echo_image_harness import GPIO_DATA
+        from player_image_harness import GPIO_DATA
         rig = self.playback_rig(prepare=lambda machine: setattr(machine, "balanced_plugged", False))
         machine = rig.machine
         self.assertEqual(1, machine.read_memory(machine.symbols["guarded"], 1)[0])
@@ -100,9 +102,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_m4b_files_outside_named_folders_are_on_the_audiobook_shelf(self):
-        from echo_emulator.playback import Rig
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.fat_reader import FatReader
+        from player_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_reader import FatReader
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R2, UC_ARM_REG_R3
         volume = Fat32Volume()
         volume.add_directory("Downloads")
@@ -136,7 +138,7 @@ class EchoImageTest(EchoImageHarness):
         machine.hook_symbol("spoken_shelf_count", count_entry)
         machine.hook_symbol("spoken_shelf_item", item_entry)
         rig.press("play")
-        rig.press("previous")
+        rig.press_many("next", MUSIC_AUDIOBOOKS_ROW)
         rig.press("play")
         self.assertEqual([2], counts)
         unique = {position: (kind, index) for position, kind, index in items}
@@ -246,9 +248,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_wma_player_runs_both_arm_cores_and_seeks_with_asf_pre_roll(self):
-        from echo_emulator.core1_bridge import CORE1_WMA, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_WMA, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         volume = Fat32Volume()
         volume.add_file("A.wma", (PROJECT / "tests/fixtures/wma/v2seek.wma").read_bytes())
@@ -265,16 +267,18 @@ class EchoImageTest(EchoImageHarness):
         self.assertIsNotNone(rig.first_audio_after(started))
         self.assertEqual([CORE1_WMA], bridge.started)
         _, wma = self.module(machine, "ape_wma")
-        self.assertTrue(wma.loaded(machine))
+        self.assertEqual("condition met", machine.run(
+            until=lambda: wma.loaded(machine),
+            until_ms=machine.milliseconds() + SESSION_SAVE_LOAN_MS))
         control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
         self.assertEqual((44100, 2, 29, 88064), (control[1], control[2], control[3], control[6]))
         self.assertLessEqual(control[7], 57330 - 22050)
         self.assert_healthy(rig.session)
 
     def test_a_damaged_wma_file_says_it_cannot_be_read(self):
-        from echo_emulator.core1_bridge import CORE1_WMA, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_WMA, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         data = bytearray((PROJECT / "tests/fixtures/wma/v2seek.wma").read_bytes())
         data[struct.unpack_from("<Q", data, 16)[0]] ^= 0xFF
         volume = Fat32Volume()
@@ -292,7 +296,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def decoded_runs(self, machine):
-        from echo_emulator.core1 import CONTROL, CONTROL_SLOTS, SLOT_BYTES, SLOT_FULL
+        from player_emulator.core1 import CONTROL, CONTROL_SLOTS, SLOT_BYTES, SLOT_FULL
         runs = {}
 
         def note():
@@ -306,7 +310,7 @@ class EchoImageTest(EchoImageHarness):
         return runs
 
     def finished_run(self, blocks):
-        from echo_emulator.core1 import BLOCK, RESULT_END, RESULT_READY
+        from player_emulator.core1 import BLOCK, RESULT_END, RESULT_READY
         ready = sorted(block for block in blocks if block[2] == RESULT_READY)
         self.assertEqual({(0, 0, RESULT_END)}, blocks - set(ready))
         for (first, count, _), (following, _, _) in zip(ready, ready[1:]):
@@ -316,8 +320,8 @@ class EchoImageTest(EchoImageHarness):
         return ready[0][0], ready[-1][0] + ready[-1][1]
 
     def test_wma_with_eight_frames_per_packet_plays_to_the_end_from_a_seek_and_from_the_start(self):
-        from echo_emulator.core1 import RESULT_END
-        from echo_emulator.core1_bridge import CORE1_WMA, Core1Bridge
+        from player_emulator.core1 import RESULT_END
+        from player_emulator.core1_bridge import CORE1_WMA, Core1Bridge
         from unicorn.arm_const import UC_ARM_REG_R1
         fixture = (PROJECT / "tests/fixtures/wma/v2ms128.wma").read_bytes()
         rig = self.playback_rig(files=(("01 Seek.wma", fixture), ("02 Start.wma", fixture)))
@@ -350,9 +354,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_an_m4a_probe_without_its_audio_module_reports_nothing_unsupported(self):
-        from echo_emulator.core1_bridge import CORE1_M4A, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_M4A, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         raw = (PROJECT / "tests/fixtures/m4a_music/Aac Artist/Aac Album/02 Tail.m4a").read_bytes()
         volume = Fat32Volume()
         volume.add_file("A.m4a", raw)
@@ -369,14 +373,14 @@ class EchoImageTest(EchoImageHarness):
         rig.run_for(1000)
         self.assertFalse(dsp.loaded(machine))
         self.assertIn("Couldn't read track", toasts)
-        self.assertNotIn("Only AAC-LC and ALAC M4A play", toasts)
+        self.assertNotIn("Only AAC and ALAC M4A play", toasts)
         self.assertEqual([], rig.audio.audible)
         self.assert_healthy(rig.session)
 
     def test_ape_player_runs_both_arm_cores_and_resumes_at_the_saved_sample(self):
-        from echo_emulator.core1_bridge import CORE1_APE, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_APE, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         volume = Fat32Volume()
         volume.add_file("A.ape", (PROJECT / "tests/fixtures/ape/seek16.ape").read_bytes())
@@ -399,8 +403,47 @@ class EchoImageTest(EchoImageHarness):
                          (control[1], control[2], control[3], control[6], control[7]))
         self.assert_healthy(rig.session)
 
+    def test_wavpack_player_runs_both_arm_cores_and_resumes_at_the_saved_sample(self):
+        from player_emulator.core1_bridge import CORE1_WAVPACK, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R1
+        import echo_sync
+        import library_index
+        volume = Fat32Volume()
+        volume.add_file("A.wv", (PROJECT / "tests/fixtures/wavpack/seek.wv").read_bytes())
+        track = library_index.TrackInfo(path="A.wv", title="A", artist="A", album_artist="A",
+                                        album="A", genre="Rock", year=2000, disc=1, number=1,
+                                        duration_ms=1500)
+        database = library_index.encode_library(library_index.build_library([track]))
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("library.db", database, None, IDENTITY.data_directory)
+        version = IDENTITY.version + "-" + self.build_tag()
+        record = (b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20) +
+                  struct.pack("<I", echo_sync.FOLDER_ORDER_REVISION))
+        volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        bridge = Core1Bridge(rig.audio, {CORE1_WAVPACK: self.elf.with_name("core1_ape.bin").read_bytes()})
+        machine = rig.machine
+        machine.hook_symbol("hal_audio_play", lambda: machine.uc.reg_write(UC_ARM_REG_R1, 1077))
+        rig.open_songs()
+        started = machine.milliseconds()
+        machine.press_key(image_tests.KEY_PLAY, delay_ms=20, hold_ms=KEY_TAP_MS)
+        self.assertEqual("condition met", machine.run(
+            until=lambda: rig.audio.rate == 32000 and rig.audio.running,
+            until_ms=machine.milliseconds() + 3000))
+        self.assertIsNotNone(rig.first_audio_after(started))
+        self.assertEqual([CORE1_WAVPACK], bridge.started)
+        _, dsd = self.module(machine, "dsd")
+        self.assertTrue(dsd.loaded(machine))
+        control = struct.unpack("<31I", machine.read_memory(0x01020100, 124))
+        self.assertEqual((8000, 1, 16, 12001, 8192),
+                         (control[1], control[2], control[3], control[6], control[7]))
+        self.assert_healthy(rig.session)
+
     def test_opus_player_seeks_on_the_core1_opus_program_and_pauses_without_restarting(self):
-        from echo_emulator.core1_bridge import CORE1_OPUS
+        from player_emulator.core1_bridge import CORE1_OPUS
         from unicorn.arm_const import UC_ARM_REG_R1
         rig, bridge = self.opus_rig()
         machine = rig.machine
@@ -425,7 +468,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_ogg_player_switches_between_the_vorbis_and_opus_programs(self):
-        from echo_emulator.core1_bridge import CORE1_OPUS, CORE1_VORBIS
+        from player_emulator.core1_bridge import CORE1_OPUS, CORE1_VORBIS
         rig, bridge = self.opus_rig()
         machine = rig.machine
         rig.open_songs()
@@ -474,7 +517,7 @@ class EchoImageTest(EchoImageHarness):
             until=lambda: rig.audio.rate == 32000 and rig.audio.running,
             until_ms=machine.milliseconds() + 2000))
         self.assertIsNotNone(rig.first_audio_after(third))
-        self.assertTrue(vorbis.loaded(machine))
+        self.assertTrue(dsp.loaded(machine))
         self.assert_healthy(rig.session)
 
     def test_vorbis_player_opens_at_a_saved_position_and_pauses_without_reconfiguration(self):
@@ -526,8 +569,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_aiff_and_aifc_keep_pcm_and_dma_continuous_at_the_queue_boundary(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from pcm_fixture import aiff
         volume = Fat32Volume()
         pattern = [0, 2828, 4000, 2828, 0, -2828, -4000, -2828] * 1400
@@ -551,8 +594,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_converted_files_keep_the_waveform_and_dma_continuous_at_the_queue_boundary(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         volume = Fat32Volume()
         pcm = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828) * 250
         wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
@@ -579,8 +622,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_converted_stereo_matches_the_filter_and_leaves_core_0_mostly_idle(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         rate, total = 16000, 14400
         left = [index * 7919 % 20000 - 10000 for index in range(rate * 3)]
         right = [index * 104729 % 16000 - 8000 for index in range(rate * 3)]
@@ -638,9 +681,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_the_independent_audio_module_parses_and_seeks_real_aac_packets(self):
-        from echo_emulator.core1_bridge import CORE1_M4A, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_M4A, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         from unicorn.arm_const import UC_ARM_REG_R1
         raw = (PROJECT / "tests/fixtures/m4a_music/Aac Artist/Aac Album/02 Tail.m4a").read_bytes()
         volume = Fat32Volume()
@@ -667,6 +710,43 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual((44100, 2, 24, 1024, 44100),
                          (control[1], control[2], control[3], control[4], control[6]))
         self.assertGreater(control[7], 0)
+        self.assert_healthy(rig.session)
+
+    def test_fragmented_m4b_plays_from_a_chapter_on_both_arm_cores(self):
+        from player_emulator.core1_bridge import CORE1_M4A, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+        from unicorn.arm_const import UC_ARM_REG_R0
+
+        volume = Fat32Volume()
+        volume.add_directory("Audiobooks")
+        fixture = PROJECT / "tests/fixtures/m4b_fragmented.m4b"
+        volume.add_file("Fragmented Book.m4b", fixture.read_bytes(), directory="Audiobooks")
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        bridge = Core1Bridge(rig.audio, {CORE1_M4A: self.elf.with_name("core1_m4a.bin").read_bytes()})
+        machine = rig.machine
+        requested = []
+        def note_track():
+            track = machine.reg(UC_ARM_REG_R0)
+            requested.append(struct.unpack("<II", machine.read_memory(track + 4, 8)))
+
+        machine.hook_symbol("hal_audio_play", note_track)
+        rig.press("play")
+        rig.press_many("next", MUSIC_AUDIOBOOKS_ROW)
+        rig.press("play")
+        rig.press("play", hold=1000)
+        rig.press("next")
+        frames = self.capture_played(rig, 4096)
+        started = rig.press("play")
+        self.assertEqual("condition met", machine.run(
+            until=lambda: rig.first_audio_after(started) is not None and len(frames) >= 4096,
+            until_ms=machine.milliseconds() + 2000))
+        self.assertEqual((400, 700), requested[0])
+        self.assertTrue(any(any(frame) for frame in frames))
+        self.assertEqual([CORE1_M4A], bridge.started)
+        _, fragments = self.module(machine, "m4a_fragment")
+        self.assertTrue(fragments.loaded(machine))
         self.assert_healthy(rig.session)
 
     def test_unavailable_flac_core_refuses_the_track_without_starting_output(self):
@@ -736,8 +816,8 @@ class EchoImageTest(EchoImageHarness):
     def test_converted_wav_to_flac_replaces_the_source_bank_and_keeps_pcm_continuous(self):
         import subprocess
         import tempfile
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         rate, factor = 22050, 2
         pcm = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828) * 1654
         wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
@@ -787,9 +867,9 @@ class EchoImageTest(EchoImageHarness):
     def test_ogg_to_flac_queue_reuses_the_audio_bank_only_after_ogg_is_finished(self):
         import subprocess
         import tempfile
-        from echo_emulator.core1_bridge import CORE1_FLAC, CORE1_VORBIS, Core1Bridge
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.core1_bridge import CORE1_FLAC, CORE1_VORBIS, Core1Bridge
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         vorbis = (PROJECT / "tests/fixtures/vorbis/seek44.ogg").read_bytes()
         page = vorbis.rfind(b"OggS")
         boundary = struct.unpack_from("<Q", vorbis, page + 6)[0]
@@ -865,8 +945,8 @@ class EchoImageTest(EchoImageHarness):
     def test_id3v2_tagged_flac_plays_as_flac_with_consistent_read_stats(self):
         import subprocess
         import tempfile
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         wav = self.tagged_wav("Tagged", "Tagged", 44100, 15, 4000)
         with tempfile.TemporaryDirectory() as directory:
             encoded = Path(directory) / "raw.flac"
@@ -899,8 +979,8 @@ class EchoImageTest(EchoImageHarness):
     def test_flac_to_wav_stops_core1_and_failed_play_shuts_down_idle_path(self):
         import subprocess
         import tempfile
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         first_wav = self.tagged_wav("Alpha", "Alpha", 44100, 15, 4000)
         wav = self.tagged_wav("Beta", "Beta", 44100, 15, 4000)
         third_wav = self.tagged_wav("Gamma", "Gamma", 44100, 15, 4000)
@@ -943,9 +1023,9 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_stop_audio_path_powers_down_acodec_and_gates_audio_clocks(self):
-        from echo_emulator.dac_hardware import RealCs43198Bus
-        from echo_emulator.devices import GPIO_DATA, RegisterFile
-        from echo_emulator.machine import PAGE, TRAMPOLINE
+        from player_emulator.dac_hardware import RealCs43198Bus
+        from player_emulator.devices import GPIO_DATA, RegisterFile
+        from player_emulator.machine import PAGE, TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0
         session = self.session()
         session.run_to_first_frame()
@@ -1000,4 +1080,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

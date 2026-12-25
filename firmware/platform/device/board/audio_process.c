@@ -9,18 +9,18 @@
 #include "overlay.h"
 
 static const AudioProcessEntry *active;
+static const BoardOverlay OVERLAY = {.image_offset = 0,
+                                     .magic = AUDIO_PROCESS_MAGIC,
+                                     .base = (uint8_t *)(uintptr_t)AUDIO_PROCESS_BASE,
+                                     .capacity = AUDIO_PROCESS_BYTES,
+                                     .module = AUDIO_PROCESS_NUMBER};
 
 CORE_SEAM CORE_COLD bool board_audio_process_prepare(void)
 {
-    const BoardOverlay overlay = {.image_offset = 0,
-                                  .magic = AUDIO_PROCESS_MAGIC,
-                                  .base = (uint8_t *)(uintptr_t)AUDIO_PROCESS_BASE,
-                                  .capacity = AUDIO_PROCESS_BYTES,
-                                  .module = AUDIO_PROCESS_NUMBER};
-    if (active == NULL || !board_overlay_is_loaded(&overlay)) {
+    if (active == NULL || !board_overlay_is_cached(&OVERLAY)) {
         const AudioProcessEntry *entry =
             (const void *)(uintptr_t)(AUDIO_PROCESS_BASE + OVERLAY_HEADER_BYTES);
-        active = board_overlay_load(&overlay) && entry->magic == AUDIO_PROCESS_MAGIC ? entry : NULL;
+        active = board_overlay_load(&OVERLAY) && entry->magic == AUDIO_PROCESS_MAGIC ? entry : NULL;
     }
     return active != NULL && board_audio_effects_prepare();
 }
@@ -28,6 +28,7 @@ CORE_SEAM CORE_COLD bool board_audio_process_prepare(void)
 CORE_COLD void board_audio_process_forget(void)
 {
     active = NULL;
+    board_overlay_forget_process();
     board_audio_effects_forget();
 }
 
@@ -92,4 +93,11 @@ void audio_engine_set_sleep_remaining(AudioEngine *engine, uint32_t remaining_ms
 CORE_SEAM uint8_t audio_engine_repeat_mark(AudioEngine *engine, bool clear)
 {
     return active != NULL ? active->repeat_mark(engine, clear) : 0;
+}
+
+CORE_COLD void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    if (active != NULL) {
+        active->rebase(engine, consumed);
+    }
 }

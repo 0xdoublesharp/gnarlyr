@@ -46,7 +46,8 @@ void clock_screen_date_text(uint32_t local_s, char *text, int capacity)
 
 static int digits_width(const Theme *theme, const char *digits, const char *meridiem, int scale)
 {
-    int width = text_width(theme->fonts.title, digits) * scale;
+    int width =
+        text_style_width((TextStyle){.font = theme->fonts.title, .tabular = true}, digits) * scale;
     return meridiem != NULL
                ? width + theme->metrics.padding / 2 + text_width(theme->fonts.small, meridiem)
                : width;
@@ -78,16 +79,19 @@ ClockLayout clock_screen_layout(const Theme *theme, const char *digits, const ch
     int scale = fitting_scale(theme, digits, meridiem, room - small - body - 2 * gap);
     int time_height = scale * font_line_height(theme->fonts.title);
     int top = content.y + gap + (room - (small + body + time_height + 2 * gap)) / 2;
+    int inset = BOARD_COMPACT_DISPLAY ? gap : pad;
+    Rect date = {inset, top + small + 2 * gap + time_height, content.width - 2 * inset, body};
     return (ClockLayout){.weekday = {pad, top, width, small},
                          .time = {pad, top + small + gap, width, time_height},
-                         .date = {pad, top + small + 2 * gap + time_height, width, body},
+                         .date = date,
                          .hint = hint,
                          .scale = scale};
 }
 
 const Font *clock_screen_date_font(const Theme *theme, const char *date, int width)
 {
-    return text_width(theme->fonts.body, date) <= width ? theme->fonts.body : theme->fonts.small;
+    int roomy = width - (BOARD_COMPACT_DISPLAY ? theme->metrics.padding : 0);
+    return text_width(theme->fonts.body, date) <= roomy ? theme->fonts.body : theme->fonts.small;
 }
 
 static void draw_centered(Canvas *canvas, TextStyle style, Rect area, const char *text)
@@ -103,7 +107,7 @@ static int draw_scaled(Canvas *canvas, TextStyle style, Point pen, ClockLayout l
     for (uint32_t codepoint = utf8_next(&cursor); codepoint != 0; codepoint = utf8_next(&cursor)) {
         const Glyph *glyph = font_find_glyph(style.font, codepoint);
         if (glyph != NULL) {
-            int advance = glyph->advance * layout.scale;
+            int advance = text_cell_width(style, codepoint, glyph->advance) * layout.scale;
             text_draw_glyph_scaled(canvas, style, (Rect){pen.x, pen.y, advance, layout.time.height},
                                    codepoint, layout.scale);
             pen.x += advance;
@@ -121,7 +125,7 @@ static void draw_time(Canvas *canvas, const Theme *theme, ClockLayout layout, Cl
         face.meridiem != CLOCK_TWENTY_FOUR_HOUR ? i18n_text(clock_face_meridiem(face)) : NULL;
     int width = digits_width(theme, digits, mark, layout.scale);
     Point pen = {layout.time.x + (layout.time.width - width) / 2, layout.time.y};
-    int end = draw_scaled(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false}, pen,
+    int end = draw_scaled(canvas, (TextStyle){theme->fonts.title, theme->colors.text, true}, pen,
                           layout, digits);
     if (mark != NULL) {
         int small = font_line_height(theme->fonts.small);
@@ -202,5 +206,8 @@ Screen *clock_screen_init(ClockScreen *clock, ClockScreenConfig config)
     *clock = (ClockScreen){.config = config};
     clock->screen = (Screen){
         .title = i18n_text(STR_CLOCK), .context = clock, .handle_key = handle_key, .draw = draw};
+#if BOARD_INPUT_HAS_WHEEL
+    clock->screen.wheel_back = true;
+#endif
     return &clock->screen;
 }

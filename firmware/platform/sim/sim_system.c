@@ -94,6 +94,12 @@ const void *hal_system_load_debug_code(void)
     return app_linked_debug_code();
 }
 
+const void *hal_system_extension2_code(void)
+{
+    static const uint8_t present = 1;
+    return &present;
+}
+
 HalHighRamTest hal_system_high_ram_test(void)
 {
     return (HalHighRamTest){.status = HAL_HIGH_RAM_UNAVAILABLE};

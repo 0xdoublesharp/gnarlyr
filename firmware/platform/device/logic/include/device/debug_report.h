@@ -3,10 +3,12 @@
 #include "core/standby.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "core/debug_log.h"
 #include "core/debug_script.h"
+#include "core/string_builder.h"
 #include "device/card_presence.h"
 #include "device/dac_sequence.h"
 #include "device/pc_profile.h"
@@ -70,19 +72,6 @@ typedef enum DebugLoopConnect {
     DEBUG_LOOP_CONNECT_CANCELLED
 } DebugLoopConnect;
 
-enum {
-    DEBUG_REPORT_GRF_WORDS = 5
-};
-
-#define DEBUG_REPORT_B_SESSION_VALID (1u << 19)
-
-typedef struct DebugReportUsbWords {
-    const uint32_t *grf_start;
-    uint32_t grf[DEBUG_REPORT_GRF_WORDS];
-    bool core_known;
-    uint32_t gotgctl;
-} DebugReportUsbWords;
-
 typedef struct DebugReportLoop {
     bool restarted;
     bool cable_at_connect;
@@ -108,7 +97,6 @@ typedef struct DebugReportInput {
     DebugReportPower power;
     HalStartInfo start;
     HalUsbLast usb;
-    DebugReportUsbWords usb_words;
     DebugReportAudio audio;
     const HalBluetoothLink *bluetooth;
     DacDiagnostics dac;
@@ -122,6 +110,22 @@ typedef struct DebugReportInput {
     const PcProfile *profile;
 } DebugReportInput;
 
+typedef struct DebugReportWriter {
+    StringBuilder text;
+    const char *prefix;
+    size_t line_start;
+    bool truncated;
+} DebugReportWriter;
+
+static inline DebugReportWriter debug_report_writer(char *text, uint32_t capacity)
+{
+    return (DebugReportWriter){.text =
+                                   string_builder_make(text, capacity - DEBUG_REPORT_TAIL_BYTES)};
+}
+
+void debug_report_put_state(DebugReportWriter *writer, const DebugReportInput *input);
+uint32_t debug_report_put_records(DebugReportWriter *writer, const DebugReportInput *input,
+                                  uint32_t capacity);
 uint32_t debug_report_format(const DebugReportInput *input, char *text, uint32_t capacity);
 bool debug_report_cold_start(const HalStartInfo *start, uint32_t uptime_ms);
 DebugReportSlot debug_report_read_head(const char *head, uint32_t length);

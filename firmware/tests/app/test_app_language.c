@@ -8,20 +8,21 @@
 #include "fixture_library.h"
 #include "hal/storage.h"
 #include "music_check.h"
+#include "music_menu.h"
 #include "music_record.h"
 #include "settings/settings.h"
 #include "settings_store.h"
 #include "test_pack.h"
+#include "wheel_tap.h"
 
 enum {
     START_MS = 1000,
     KEY_HOLD_MS = 50,
-    HOME_SETTINGS_INDEX = 5,
+    HOME_SETTINGS_INDEX = 6,
     SETTINGS_PLAYBACK_INDEX = 1,
     SETTINGS_LANGUAGE_INDEX = 3,
     PLAYBACK_SLEEP_INDEX = 2,
     SETTINGS_DEPTH = 2,
-    MUSIC_ALL_SONGS_INDEX = 7
 };
 
 static uint8_t english[TEST_PACK_CAPACITY];
@@ -52,7 +53,8 @@ static void add_player_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void start_with(int built_in, bool with_file)
@@ -82,6 +84,9 @@ static void step(void)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
@@ -282,7 +287,7 @@ static void changing_the_language_keeps_the_music_playing(void)
 {
     start_with(2, false);
     tap(KEY_PLAY);
-    move_down(MUSIC_ALL_SONGS_INDEX);
+    move_down(music_row(MUSIC_ALL_SONGS));
     tap(KEY_PLAY);
     CHECK(title_is("All songs"));
     tap(KEY_PLAY);

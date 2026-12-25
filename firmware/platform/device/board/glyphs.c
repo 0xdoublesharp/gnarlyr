@@ -5,7 +5,9 @@
 
 #include "board.h"
 #include "emmc.h"
+#include "fonts/fonts.h"
 #include "gfx/font_pack.h"
+#include "hal/audio.h"
 #include "hal/system.h"
 #include "overlay.h"
 
@@ -24,7 +26,13 @@ enum {
     TABLE_HEADER_BYTES = 8,
     TABLE_ROW_BYTES = 8,
     GLYPH_TABLE_ROWS = (SECTOR_BYTES / 2 - TABLE_HEADER_BYTES) / TABLE_ROW_BYTES,
-    CACHE_WORDS = (GLYPH_WINDOW_BYTES - SECTOR_BYTES - FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) /
+#ifdef ECHO_DEBUG_LOOP
+    FONT_RESIDENT = FONT_BOOT_BYTES,
+#else
+    FONT_RESIDENT = FONT_BOOT_TABLE_BYTES,
+#endif
+    CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES -
+                   FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) /
         4
 };
 
@@ -56,14 +64,25 @@ static bool read_sector(uint32_t lba)
 
 bool board_slot_read(uint32_t slot, uint32_t at, void *buffer, uint32_t length)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        return false;
+    }
     uint8_t *out = buffer;
     while (length > 0) {
         uint32_t within = at % SECTOR_BYTES;
+        uint32_t lba = slot + at / SECTOR_BYTES;
+        uint32_t sectors = length / SECTOR_BYTES;
         uint32_t chunk = SECTOR_BYTES - within < length ? SECTOR_BYTES - within : length;
-        if (!read_sector(slot + at / SECTOR_BYTES)) {
+        if (within == 0 && sectors > 1 && ((uintptr_t)out & 3u) == 0) {
+            if (!emmc_read(NULL, lba, sectors, out)) {
+                return false;
+            }
+            chunk = sectors * SECTOR_BYTES;
+        } else if (!read_sector(lba)) {
             return false;
+        } else {
+            memcpy(out, (const uint8_t *)sector + within, chunk);
         }
-        memcpy(out, (const uint8_t *)sector + within, chunk);
         out += chunk;
         at += chunk;
         length -= chunk;
@@ -83,7 +102,8 @@ bool board_slot_table_row(uint32_t slot, const BoardImageTable *listing, uint32_
 
 static bool glyph_table_read(uint32_t slot)
 {
-    return read_sector(slot + GLYPH_TABLE_OFFSET / SECTOR_BYTES) &&
+    return (!BOARD_EMMC_SLOT_2_HALF_AREA || slot != 0) &&
+           read_sector(slot + GLYPH_TABLE_OFFSET / SECTOR_BYTES) &&
            sector[0] == GLYPH_TABLE_MAGIC && sector[1] - 1 < GLYPH_TABLE_ROWS;
 }
 
@@ -115,9 +135,10 @@ static bool read_face(void *context, uint32_t face, uint32_t offset, void *buffe
     }
     if (offset == 0) {
         return length == FONT_PACK_HEADER_BYTES &&
-               (open_face(glyph_image.layout.slot_1, face, buffer) ||
-                open_face(glyph_image.layout.slot_2, face, buffer));
+               (open_face(emmc_readable_slot(&glyph_image.layout, false), face, buffer) ||
+                open_face(emmc_readable_slot(&glyph_image.layout, true), face, buffer));
     }
+    hal_audio_service();
     GlyphFace source = faces[face];
     return offset <= source.size && length <= source.size - offset &&
            board_slot_read(source.lba, offset, buffer, length);

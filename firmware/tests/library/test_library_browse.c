@@ -247,6 +247,55 @@ static void album_artists_and_genres_open_their_albums(void)
     CHECK_EQUAL(HIGH_VOLTAGE, item_at(library, metal, 1).index);
 }
 
+static int services;
+
+static void count_service(void)
+{
+    services++;
+}
+
+static void genres_can_list_track_artists_and_their_albums(void)
+{
+    Library *library = open_fixture();
+    BrowseQuery genres = browse_root_query(BROWSE_GENRES);
+    genres.group = LIBRARY_ARTISTS;
+    BrowseQuery artists = child_of(genres, item_at(library, genres, METAL));
+    CHECK(title_is(library, artists, "Metal"));
+    CHECK_EQUAL(1, browse_count(library, artists));
+    BrowseItem acdc = item_at(library, artists, 0);
+    CHECK_EQUAL(BROWSE_ITEM_GROUP, acdc.kind);
+    CHECK(label_is(library, artists, acdc, "AC/DC"));
+    BrowseQuery albums = child_of(artists, acdc);
+    services = 0;
+    CHECK_EQUAL(2, browse_genre_list_count(library, albums, count_service));
+    CHECK(services >= 2);
+    BrowseGenreScan scan = {.service = count_service};
+    BrowseItem album;
+    for (uint32_t index = 0; index < 2; index++) {
+        uint32_t previous = scan.next;
+        services = 0;
+        CHECK(browse_genre_next(library, albums, &scan, &album));
+        CHECK(scan.next > previous);
+        CHECK(services > 0);
+        CHECK_EQUAL(item_at(library, albums, index).index, album.index);
+    }
+    CHECK(!browse_genre_next(library, albums, &scan, &album));
+    services = 0;
+    CHECK(browse_genre_list_item(library, albums, 1, &album, count_service));
+    CHECK(services >= 2);
+
+    BrowseQuery pop = child_of(genres, item_at(library, genres, 2));
+    CHECK_EQUAL(2, browse_count(library, pop));
+    CHECK(label_is(library, pop, item_at(library, pop, 0), "The Beatles"));
+    BrowseItem bjork = item_at(library, pop, 1);
+    CHECK(label_is(library, pop, bjork, "Björk"));
+    albums = child_of(pop, bjork);
+    CHECK_EQUAL(1, browse_count(library, albums));
+    BrowseQuery tracks = child_of(albums, item_at(library, albums, 0));
+    CHECK_EQUAL(1, browse_count(library, tracks));
+    CHECK_EQUAL(ARMY_OF_ME, item_at(library, tracks, 0).index);
+}
+
 static void folders_list_subfolders_before_tracks(void)
 {
     Library *library = open_fixture();
@@ -605,9 +654,56 @@ static void playlists_and_folders_index_directly_when_nothing_is_hidden(void)
     library->source = counter.source;
 }
 
+typedef struct GenreReadSpy {
+    ByteSource source;
+    const Library *library;
+    uint32_t album_reads;
+    uint32_t forbidden_album_reads;
+    uint16_t forbidden_album;
+} GenreReadSpy;
+
+static bool spy_genre_read(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    GenreReadSpy *spy = context;
+    LibrarySectionInfo albums = spy->library->sections[LIBRARY_ALBUMS];
+    if (offset >= albums.offset && offset < albums.offset + albums.count * albums.record_size) {
+        spy->album_reads++;
+        uint32_t index = (offset - albums.offset) / albums.record_size;
+        spy->forbidden_album_reads += index == spy->forbidden_album ? 1u : 0u;
+    }
+    return spy->source.read(spy->source.context, offset, bytes, length);
+}
+
+static void genre_artist_browse_prunes_unrelated_albums_and_handles_hidden_tracks(void)
+{
+    Library *library = open_fixture();
+    BrowseQuery genres = browse_root_query(BROWSE_GENRES);
+    genres.group = LIBRARY_ARTISTS;
+    BrowseQuery metal = child_of(genres, item_at(library, genres, METAL));
+    GenreReadSpy spy = {
+        .source = library->source, .library = library, .forbidden_album = HOMOGENIC};
+    library->source = (ByteSource){spy_genre_read, &spy};
+    CHECK_EQUAL(1u, browse_count(library, metal));
+    CHECK_EQUAL(0u, spy.forbidden_album_reads);
+    CHECK(spy.album_reads > 0);
+    library->source = spy.source;
+
+    static LibraryHidden hidden;
+    hide(library, &hidden, ARMY_OF_ME, HOMOGENIC_FOLDER);
+    BrowseQuery pop = child_of(genres, item_at(library, genres, 2));
+    CHECK_EQUAL(1u, browse_count(library, pop));
+    CHECK(label_is(library, pop, item_at(library, pop, 0), "The Beatles"));
+    library->hidden = NULL;
+
+    BrowseGenreScan scan = {0};
+    BrowseItem item;
+    CHECK(!browse_genre_next(library, browse_root_query(BROWSE_ARTISTS), &scan, &item));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(genre_artist_browse_prunes_unrelated_albums_and_handles_hidden_tracks),
         TEST_CASE(a_hidden_track_leaves_songs_folders_playlists_and_trees),
         TEST_CASE(playlists_and_folders_index_directly_when_nothing_is_hidden),
         TEST_CASE(the_internal_storage_folder_is_named_for_people_and_listed_first),
@@ -621,6 +717,7 @@ int main(void)
         TEST_CASE(an_album_reached_through_an_artist_lists_only_their_tracks),
         TEST_CASE(an_album_reached_directly_lists_every_track),
         TEST_CASE(album_artists_and_genres_open_their_albums),
+        TEST_CASE(genres_can_list_track_artists_and_their_albums),
         TEST_CASE(folders_list_subfolders_before_tracks),
         TEST_CASE(tracks_open_nothing),
         TEST_CASE(a_cue_backed_file_is_one_entry_of_its_folder),

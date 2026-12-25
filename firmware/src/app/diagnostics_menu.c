@@ -136,21 +136,26 @@ typedef struct DiagnosticsRow {
 } DiagnosticsRow;
 
 static const DiagnosticsRow ROWS[DIAGNOSTICS_ITEM_COUNT] = {
-    [0] = {STR_ABOUT_FRAME_TIME, toggle_frame_time, frame_time_value, CONTEXT_OPTIONS, false},
-    [1] = {STR_ABOUT_FIRMWARE, NULL, diagnostics_row_firmware, CONTEXT_NONE, false},
-    [2] = {STR_ABOUT_CPU_CLOCK, cycle_clock, clock_value, CONTEXT_CLOCK, false},
-    [3] = {STR_ABOUT_BATTERY, NULL, diagnostics_row_battery, CONTEXT_NONE, false},
-    [4] = {STR_BLUETOOTH, bluetooth_screen_open_details, NULL, CONTEXT_BLUETOOTH, true},
-    [5] = {STR_ABOUT_STALL_TEST, ask_stall_test, NULL, CONTEXT_SCREENS, true},
-    [6] = {STR_ABOUT_POWER_TAPS, toggle_power_taps, power_taps_value, CONTEXT_OPTIONS, false},
-    [7] = {STR_ABOUT_JACK_35, NULL, diagnostics_row_jack_single_ended, CONTEXT_NONE, false},
-    [8] = {STR_ABOUT_JACK_44, NULL, diagnostics_row_jack_balanced, CONTEXT_NONE, false},
-    [9] = {STR_ABOUT_WATCHDOG_TEST, run_watchdog_test, NULL, CONTEXT_NONE, false},
-    [10] = {STR_MUSIC, NULL, diagnostics_row_music, CONTEXT_NONE, false},
-    [11] = {STR_ABOUT_HEADSET, NULL, diagnostics_row_headset, CONTEXT_NONE, false},
-    [12] = {STR_ABOUT_CORE_BUSY, NULL, diagnostics_row_core0_busy, CONTEXT_NONE, false},
-    [14] = {STR_ABOUT_KEYS, menu_open_screen, diagnostics_row_keys, CONTEXT_KEY_TEST, true},
-    [13] = {STR_ABOUT_PROFILER, switch_profiler, profiler_value, CONTEXT_NONE, false},
+    {STR_ABOUT_FRAME_TIME, toggle_frame_time, frame_time_value, CONTEXT_OPTIONS, false},
+    {STR_ABOUT_PLAYER, NULL, diagnostics_row_player, CONTEXT_NONE, false},
+    {STR_ABOUT_FIRMWARE, NULL, diagnostics_row_firmware, CONTEXT_NONE, false},
+    {STR_ABOUT_CPU_CLOCK, cycle_clock, clock_value, CONTEXT_CLOCK, false},
+    {STR_ABOUT_BATTERY, NULL, diagnostics_row_battery, CONTEXT_NONE, false},
+    {STR_BLUETOOTH, bluetooth_screen_open_details, NULL, CONTEXT_BLUETOOTH, true},
+    {STR_ABOUT_STALL_TEST, ask_stall_test, NULL, CONTEXT_SCREENS, true},
+    {STR_ABOUT_POWER_TAPS, toggle_power_taps, power_taps_value, CONTEXT_OPTIONS, false},
+    {STR_ABOUT_JACK_35, NULL, diagnostics_row_jack_single_ended, CONTEXT_NONE, false},
+#if BOARD_AUDIO_HAS_BALANCED
+    {STR_ABOUT_JACK_44, NULL, diagnostics_row_jack_balanced, CONTEXT_NONE, false},
+#endif
+    {STR_ABOUT_WATCHDOG_TEST, run_watchdog_test, NULL, CONTEXT_NONE, false},
+    {STR_MUSIC, NULL, diagnostics_row_music, CONTEXT_NONE, false},
+#if BOARD_INPUT_HAS_HEADSET_REMOTE
+    {STR_ABOUT_HEADSET, NULL, diagnostics_row_headset, CONTEXT_NONE, false},
+#endif
+    {STR_ABOUT_CORE_BUSY, NULL, diagnostics_row_core0_busy, CONTEXT_NONE, false},
+    {STR_ABOUT_PROFILER, switch_profiler, profiler_value, CONTEXT_NONE, false},
+    {STR_ABOUT_KEYS, menu_open_screen, diagnostics_row_keys, CONTEXT_KEY_TEST, true},
 };
 
 static void options_init(AppScreens *screens)
@@ -164,7 +169,7 @@ static void build_rows(AppScreens *screens, AppOptions *options)
     void *contexts[CONTEXT_COUNT] = {[CONTEXT_OPTIONS] = options,
                                      [CONTEXT_CLOCK] = &about->diagnostic_clock,
                                      [CONTEXT_BLUETOOTH] = &screens->modules.settings.bluetooth,
-                                     [CONTEXT_KEY_TEST] = &screens->modules.format.key_test.screen,
+                                     [CONTEXT_KEY_TEST] = &screens->modules.library.key_test.screen,
                                      [CONTEXT_SCREENS] = screens};
     for (int index = 0; index < DIAGNOSTICS_ITEM_COUNT; index++) {
         const DiagnosticsRow *row = &ROWS[index];
