@@ -1,6 +1,8 @@
 import json
 import re
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -169,9 +171,22 @@ class SelectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, name + r"\b"):
                     firmware.check_emulator_tests([t for t in present if t["name"] != name], preset)
 
-    def test_cold_simulator_smoke_builds_only_the_simulator(self):
-        self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
-                                                {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
+    def test_a_program_that_is_not_built_yet_is_found_through_cmake(self):
+        payload = json.dumps({"tests": [{"name": "updater_check"}, {"name": "sim_headless_smoke"},
+                                        {"name": "format", "command": ["/python", "check.py"]}, {"name": "unknown"}]})
+        with tempfile.TemporaryDirectory() as folder:
+            registered = Path(folder, "build/dev/tests/CTestTestfile.cmake")
+            registered.parent.mkdir(parents=True)
+            registered.write_text('add_test("updater_check" "/build/check_image" "/images/player.img")\n'
+                                  'set_tests_properties("updater_check" PROPERTIES  LABELS "device_image")\n'
+                                  'add_test([=[sim_headless_smoke]=] "/build/player_sim" "--headless")\n')
+            with mock.patch.object(firmware, "SOURCE", Path(folder)), \
+                    mock.patch.object(firmware.subprocess, "check_output", return_value=payload):
+                tests = firmware.selected_tests(None, {})
+        artifacts = {Path("/build/check_image"): "check_image", Path("/build/player_sim"): "player_sim",
+                     Path("/build/test_other"): "test_other"}
+        self.assertEqual(firmware.build_targets(tests[:3], artifacts), ["check_image", "player_sim"])
+        self.assertIsNone(firmware.build_targets(tests, artifacts))
 
     def test_ctest_fixture_setup_is_kept_in_the_selected_plan(self):
         payload = '{"tests": [{"name": "device_build"}, {"name": "boot", "command": ["/usr/bin/python3", "boot.py"]}]}'
@@ -549,7 +564,6 @@ class SmartTestRunnerTests(unittest.TestCase):
 
     def test_full_test_lock_acquires_exclusive_flock_and_releases_it(self):
         import fcntl
-        import tempfile
 
         with tempfile.TemporaryDirectory() as directory:
             lock_file = Path(directory) / "locks" / "full-test.lock"
@@ -790,6 +804,68 @@ class SizesTightTests(unittest.TestCase):
         self.assertIn("device, fosi-neo-device", text)
         self.assertIn("all 7 presets", text)
 
+    def build_sizes(self, names, jobs, broken=()):
+        """Build the images with a stand-in for CMake. The first builds wait until as many as there should be run."""
+        import contextlib
+        import io
+        import threading
+        import firmware_tasks
+
+        commands, running, most = [], set(), []
+        lock = threading.Lock()
+        together = threading.Barrier(min(jobs, len(names)), timeout=5)
+
+        def cmake(command, *, env, **_options):
+            preset = command[command.index("--preset") + 1]
+            build = "--build" in command
+            with lock:
+                commands.append((preset, "build" if build else "configure", env["CMAKE_BUILD_PARALLEL_LEVEL"]))
+                running.add(preset)
+                most.append(len(running))
+                wait = len(commands) <= together.parties
+                if build:
+                    running.discard(preset)
+            if wait:
+                together.wait()
+            return subprocess.CompletedProcess(command, int(build and preset in broken), f"the output of {preset}\n")
+
+        output = io.StringIO()
+        env = {"PATH": "", "CMAKE_BUILD_PARALLEL_LEVEL": str(jobs)}
+        with mock.patch.object(firmware.subprocess, "run", side_effect=cmake), \
+                mock.patch.object(firmware_tasks, "print_sizes") as print_sizes, \
+                contextlib.redirect_stdout(output):
+            try:
+                firmware.run_sizes_check(env, Path("/python"), names)
+                error = None
+            except SystemExit as stopped:
+                error = str(stopped)
+        return commands, max(most), output.getvalue(), error, print_sizes
+
+    def test_sizes_builds_as_many_images_at_once_as_it_has_jobs(self):
+        commands, most, output, error, print_sizes = self.build_sizes(firmware.SIZE_PRESETS, 4)
+        self.assertIsNone(error)
+        self.assertEqual(most, 4)
+        self.assertEqual({share for _, _, share in commands}, {"1"})
+        for preset in firmware.SIZE_PRESETS:
+            self.assertEqual([step for name, step, _ in commands if name == preset], ["configure", "build"])
+            self.assertRegex(output, rf"(?m)^{preset}: built in \d+ s$")
+        self.assertNotIn("the output of", output)
+        print_sizes.assert_called_once_with(firmware.SOURCE, firmware.SIZE_PRESETS)
+
+    def test_a_few_images_share_all_the_jobs(self):
+        commands, most, _, error, _ = self.build_sizes(firmware.TIGHT_BUDGET_PRESETS, 5)
+        self.assertIsNone(error)
+        self.assertEqual(most, 2)
+        self.assertEqual({share for _, _, share in commands}, {"2"})
+
+    def test_an_image_that_fails_to_build_does_not_hide_the_others(self):
+        commands, _, output, error, print_sizes = self.build_sizes(firmware.SIZE_PRESETS, 4, broken=("device",))
+        self.assertEqual(len(commands), 2 * len(firmware.SIZE_PRESETS))
+        self.assertEqual(error, "Builds failed: device")
+        self.assertIn("the output of device", output)
+        self.assertNotIn("the output of release", output)
+        print_sizes.assert_not_called()
+
     def test_run_sizes_check_tight_existing_skips_builds_and_still_reminds_on_failure(self):
         import contextlib
         import io
@@ -821,8 +897,6 @@ class SizesTightTests(unittest.TestCase):
 
 class SetupRequirementsTests(unittest.TestCase):
     def test_pinned_requirements_and_mismatch_detection(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             req = Path(directory) / "requirements.txt"
             req.write_text("# comment\nPillow==13.0.0\nfonttools==4.69.1\n\nmutagen==1.48.1\n", encoding="utf-8")
@@ -855,8 +929,6 @@ class SetupRequirementsTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_sync_venv_requirements_creates_worktree_venv_instead_of_mutating_shared_venv(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shared = root / "shared-venv"
@@ -885,8 +957,6 @@ class SetupRequirementsTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[1].args[1]["PIP_CACHE_DIR"], str(cache))
 
     def test_sync_venv_requirements_cleans_up_partial_worktree_venv_on_failure(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shared = root / "shared-venv"
@@ -915,8 +985,6 @@ class SetupRequirementsTests(unittest.TestCase):
             self.assertFalse(local.exists())
 
     def test_sync_venv_requirements_syncs_explicit_or_private_venv_in_place(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             private = root / "my-venv"

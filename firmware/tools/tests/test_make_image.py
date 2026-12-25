@@ -3,6 +3,7 @@ import json
 import os
 import re
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -27,6 +28,13 @@ def word(data, offset):
 
 def row(data, index):
     return struct.unpack_from("<4I", data, 0x208 + 16 * index)
+
+
+def commit_at(directory, when):
+    git = ["git", "-C", str(directory), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "--quiet"], check=True)
+    subprocess.run([*git, "commit", "--quiet", "--allow-empty", "-m", "Firmware"], check=True,
+                   env={**os.environ, "GIT_COMMITTER_DATE": when})
 
 
 def vector_table(stack=0x03004000, reset=RESET, size=256):
@@ -333,18 +341,33 @@ class DefaultsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual("unknown", make_image.default_build_tag(Path(directory)))
 
-    def test_the_default_date_is_today(self):
+    def test_the_default_date_is_the_day_of_the_commit_in_utc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            commit_at(directory, "2026-10-22T23:30:00-05:00")
+            self.assertEqual((2026, 10, 23), make_image.default_date(Path(directory)))
+
+    def test_a_directory_outside_git_gets_the_date_of_today(self):
         today = datetime.date.today()
-        self.assertEqual((today.year, today.month, today.day), make_image.default_date())
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual((today.year, today.month, today.day), make_image.default_date(Path(directory)))
+
+    def test_without_an_epoch_the_date_is_the_default(self):
+        date = make_image.chosen_date(None, {}, TOOLS_DIRECTORY.parent)
+        self.assertEqual(make_image.default_date(TOOLS_DIRECTORY.parent), date)
+
+    def test_the_epoch_wins_over_the_commit(self):
+        self.assertEqual((1970, 1, 1), make_image.chosen_date(
+            None, {"SOURCE_DATE_EPOCH": "0"}, TOOLS_DIRECTORY.parent))
 
     def test_an_explicit_date_wins_over_the_epoch(self):
         date = (2026, 10, 22)
-        self.assertEqual(date, make_image.chosen_date(date, {"SOURCE_DATE_EPOCH": "0"}))
+        self.assertEqual(date, make_image.chosen_date(
+            date, {"SOURCE_DATE_EPOCH": "0"}, TOOLS_DIRECTORY.parent))
 
-    def test_an_invalid_epoch_cannot_silently_use_the_wall_clock(self):
+    def test_an_invalid_epoch_cannot_silently_use_another_date(self):
         for epoch in ("", "-1", "2026-10-22", "253402300800"):
             with self.assertRaisesRegex(make_image.ImageError, "SOURCE_DATE_EPOCH"):
-                make_image.chosen_date(None, {"SOURCE_DATE_EPOCH": epoch})
+                make_image.chosen_date(None, {"SOURCE_DATE_EPOCH": epoch}, TOOLS_DIRECTORY.parent)
 
 
 class BuildFolderTest(unittest.TestCase):

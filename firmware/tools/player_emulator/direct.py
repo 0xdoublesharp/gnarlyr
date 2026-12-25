@@ -149,6 +149,7 @@ def _install_ring_write_gate(uc, callback, begin, end):
                 if current is not None:
                     active[0] = None
                     uc.hook_del(current)
+                    uc._native_engine.translate_again()
         except BaseException as error:
             callback_failed(uc, error)
         finally:
@@ -168,6 +169,7 @@ def _install_ring_write_gate(uc, callback, begin, end):
             raise UcError(status)
         uc._callbacks[handle.value] = cfunc
         active[0] = handle.value
+        uc._native_engine.watch_writes(binding.uc.UC_HOOK_MEM_WRITE, begin, end)
 
     machine.hook_symbol("hal_audio_play", arm)
     if audio.plays and not (audio.audible and audio.audible[-1] >= audio.plays[-1]):
@@ -198,4 +200,7 @@ def hook_add(uc, kind, callback, user_data=None, begin=1, end=0):
     if status != binding.uc.UC_ERR_OK:
         raise UcError(status)
     uc._callbacks[handle.value] = function
+    engine = getattr(uc, "_native_engine", None)
+    if engine is not None:
+        engine.watch_writes(kind, begin, end)
     return handle.value

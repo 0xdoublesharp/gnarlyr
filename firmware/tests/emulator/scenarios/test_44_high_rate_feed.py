@@ -93,14 +93,7 @@ def largest_frame(data):
 
 
 def price_core_0(machine):
-    original = machine.step_slice
-
-    def step():
-        instructions = machine.next_slice_length()
-        original()
-        machine.jump_cycles += int(instructions * (CORE_0_CYCLES_PER_INSTRUCTION - 1))
-
-    machine.step_slice = step
+    machine.price_instructions(CORE_0_CYCLES_PER_INSTRUCTION)
 
 
 class ProcessedBlocks:

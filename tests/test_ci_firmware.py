@@ -10,25 +10,29 @@ import ci_timings
 import firmware
 
 
+def workflow_job(name):
+    workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
+    return re.split(r"^  [\w-]+:$", workflow.split(f"\n  {name}:\n", 1)[1], maxsplit=1, flags=re.M)[0]
+
+
 class FirmwareShardTests(unittest.TestCase):
     def setUp(self):
         self.names = [f"test_host_{index:02}" for index in range(20)]
         self.names += [f"device_image_boot_case_{index:02}" for index in range(30)]
-        self.names += sorted(ci_firmware.PREFLIGHT_TESTS)
+        self.names += sorted(ci_firmware.TOOL_TESTS)
         self.names += ["tools_image_proofs", "device_image_build"]
 
-    def test_ci_preflight_runs_all_non_proof_tool_test_groups(self):
+    def test_the_tools_job_runs_every_tool_test_except_the_image_proofs(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
         match = re.search(r"tools/firmware\.py test --jobs \d+ --regex '([^']+)'", workflow)
         self.assertIsNotNone(match)
         pattern = re.compile(match[1])
-        for name in ci_firmware.PREFLIGHT_TESTS:
+        for name in ci_firmware.TOOL_TESTS:
             self.assertRegex(name, pattern)
         self.assertNotRegex("tools_image_proofs", pattern)
 
     def test_ci_runs_the_other_players_outside_the_full_size_shards(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
-        job = re.split(r"^  [\w-]+:", workflow.split("  player-emulators:", 1)[1], maxsplit=1, flags=re.M)[0]
+        job = workflow_job("player-emulators")
         entries = re.findall(r"- \{ preset: ([\w-]+), shard: (\d+), shards: (\d+) \}", job)
         jobs = {}
         for preset, shard, shards in entries:
@@ -40,8 +44,7 @@ class FirmwareShardTests(unittest.TestCase):
         self.assertIn('--shard "${{ matrix.shard }}" --shards "${{ matrix.shards }}"', job)
 
     def test_ci_runs_every_full_size_shard_and_reports_all_failures(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
-        job = re.split(r"^  [\w-]+:", workflow.split("  firmware:", 1)[1], maxsplit=1, flags=re.M)[0]
+        job = workflow_job("firmware")
         numbers = [int(number) for number in re.search(r"shard: \[([^\]]+)\]", job)[1].split(",")]
         shards = int(re.search(r"--shards (\d+)", job)[1])
         self.assertEqual(numbers, list(range(1, shards + 1)))
@@ -49,10 +52,10 @@ class FirmwareShardTests(unittest.TestCase):
         # The native tests are the first job, and they are what CI checks on x86.
         self.assertIn("runs-on: ${{ matrix.shard == 1 && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}", job)
 
-    def test_every_nonpreflight_test_is_selected_exactly_once(self):
+    def test_every_other_test_is_selected_exactly_once(self):
         shards = [ci_firmware.shard_names(self.names, index, 6) for index in range(1, 7)]
         selected = [name for shard in shards for name in shard]
-        self.assertEqual(sorted(set(self.names) - ci_firmware.PREFLIGHT_TESTS), sorted(selected))
+        self.assertEqual(sorted(set(self.names) - ci_firmware.TOOL_TESTS), sorted(selected))
         self.assertEqual(len(selected), len(set(selected)))
 
     def test_shards_balance_heavy_image_cases(self):
@@ -100,13 +103,22 @@ class FirmwareShardTests(unittest.TestCase):
         self.assertEqual(sorted(name for job in jobs[1:] for name in job), sorted(images))
         self.assertEqual(ci_firmware.shard_names(native + images, 1, 1, seconds, native=native), sorted(native + images))
 
-    def test_a_failed_check_in_the_first_job_does_not_hide_the_next(self):
-        workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
-        job = workflow.split("  preflight:", 1)[1].split("  player-emulators:", 1)[0]
-        steps = {step.split("\n", 1)[0]: step for step in job.split("      - name: ")[1:]}
-        for name in ("Build the offline tour from this firmware", "Check every firmware size budget"):
-            self.assertIn("if: ${{ !cancelled() && ", steps[name])
-        self.assertNotIn(" if:", steps["Package firmware and source"].split("run:", 1)[0])
+    def test_the_tool_checks_the_budgets_and_the_tour_do_not_wait_for_each_other(self):
+        for name, command in (("tools", "tools/firmware.py regen --check"), ("images", "tools/firmware.py sizes --jobs 4"),
+                              ("package", "tools/publish_site.py --check --tour-output")):
+            job = workflow_job(name)
+            self.assertIn(command, job)
+            self.assertNotIn("needs:", job)
+
+    def test_the_package_job_builds_every_image_it_ships(self):
+        step = workflow_job("package").split("      - name: Build and package the released firmware\n", 1)[1]
+        shipped = re.findall(r"--target [\w-]+=firmware/build/([\w-]+)/", step)
+        self.assertTrue(shipped)
+        self.assertCountEqual(re.findall(r"images\+=\(([\w-]+)\)", step), shipped)
+        self.assertIn('--image "firmware/build/$preset/', step)
+        self.assertIn('images=("$preset")', step)
+        self.assertLess(step.index('for image in "${images[@]}"; do python3 tools/firmware.py sizes --preset "$image"'),
+                        step.index("tools/release_package.py package"))
 
     def test_a_newer_push_only_cancels_a_pull_request_run(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()

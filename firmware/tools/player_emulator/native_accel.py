@@ -22,6 +22,8 @@ EXIT_UC_ERROR = 8
 
 GPIO_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32)
 GRF_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32)
+ADDRESS_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32)
+BYTE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32)
 MMC_READ_CB = ctypes.CFUNCTYPE(ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32)
 MMC_WRITE_CB = ctypes.CFUNCTYPE(None, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint64)
 SNAPSHOT_REGION_CB = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_size_t)
@@ -45,6 +47,7 @@ class NativeEngine:
         uc._native_engine = self
         if kind == "core0":
             self.note_stops(uc)
+            self.note_write_hooks(uc)
 
     def note_stops(self, uc):
         """Tell the native instruction count when Python asks Unicorn to stop."""
@@ -55,6 +58,25 @@ class NativeEngine:
             stop()
 
         uc.emu_stop = emu_stop
+
+    def note_write_hooks(self, uc):
+        add = uc.hook_add
+
+        def hook_add(kind, callback, user_data=None, begin=1, end=0, *extra):
+            handle = add(kind, callback, user_data, begin, end, *extra)
+            self.watch_writes(kind, begin, end)
+            return handle
+
+        uc.hook_add = hook_add
+
+    def watch_writes(self, kind, begin, end):
+        """Core 0's stores to pages without code skip the hooks unless the page is known to be watched."""
+        if self.kind == "core0" and kind & unicorn.UC_HOOK_MEM_WRITE:
+            self.lib.emu_core0_watch_writes(self.pointer, begin, end)
+
+    def translate_again(self):
+        """Blocks translated while a memory hook was installed stay slow after it is gone."""
+        self.lib.emu_core0_translate_again(self.pointer)
 
     def __del__(self):
         for page in self.pages.values():
@@ -137,6 +159,7 @@ class EmuCore0Header(ctypes.Structure):
         ("pending_insns", ctypes.c_uint64),
         ("slice_insns", ctypes.c_uint64),
         ("stop_asked", ctypes.c_uint64),
+        ("extra_cycles_percent", ctypes.c_uint64),
     ]
 
 
@@ -248,8 +271,18 @@ def _configure_signatures(lib):
     lib.emu_core0_systick_acknowledge.restype = None
     lib.emu_core0_recompute_budget.argtypes = [vp]
     lib.emu_core0_recompute_budget.restype = None
-    lib.emu_core0_clear_block_cache.argtypes = [vp]
-    lib.emu_core0_clear_block_cache.restype = None
+    lib.emu_core0_on_address.argtypes = [vp, ADDRESS_CB]
+    lib.emu_core0_on_address.restype = None
+    lib.emu_core0_watch.argtypes = [vp, u32]
+    lib.emu_core0_watch.restype = ctypes.c_int
+    lib.emu_core0_on_byte.argtypes = [vp, BYTE_CB]
+    lib.emu_core0_on_byte.restype = None
+    lib.emu_core0_watch_byte.argtypes = [vp, u32]
+    lib.emu_core0_watch_byte.restype = ctypes.c_int
+    lib.emu_core0_watch_writes.argtypes = [vp, u64, u64]
+    lib.emu_core0_watch_writes.restype = None
+    lib.emu_core0_translate_again.argtypes = [vp]
+    lib.emu_core0_translate_again.restype = None
     lib.emu_core0_run.argtypes = [vp, i64, ctypes.c_int, u64, u64]
     lib.emu_core0_run.restype = ctypes.c_int
     lib.emu_core0_step_once.argtypes = [vp, u64]

@@ -11,8 +11,14 @@
 #define EMU_DATA_LOW_END 0x03048000u
 #define EMU_CODE_WINDOW_END 0x03094000u
 #define EMU_TRAMPOLINE 0x03FF0000u
+#define EMU_CODE_FIRST 0x03040000u
+#define EMU_CODE_SLOTS ((EMU_CODE_WINDOW_END - EMU_CODE_FIRST) >> 1)
 #define EMU_CORE1_RAM_BASE 0x01000000u
 #define EMU_CORE1_RAM_SIZE 0x60000u
+#define EMU_TLB_PAGE_BITS 10u
+#define EMU_WATCHED_BYTES 4u
+#define EMU_RAM_PAGES (EMU_RAM_SIZE >> EMU_TLB_PAGE_BITS)
+#define EMU_CORE1_RAM_PAGES (EMU_CORE1_RAM_SIZE >> EMU_TLB_PAGE_BITS)
 #define EMU_CORE1_SHARED_BASE 0x01020000u
 #define EMU_CORE1_SHARED_OFFSET 0x20000u
 #define EMU_CORE1_SHARED_SIZE 0x40000u
@@ -131,6 +137,8 @@
 
 typedef void (*emu_gpio_write_cb_t)(uint32_t port, uint32_t offset, uint32_t value);
 typedef void (*emu_grf_write_cb_t)(uint32_t offset, uint32_t value);
+typedef void (*emu_address_cb_t)(uint32_t address);
+typedef void (*emu_byte_cb_t)(uint32_t address, uint32_t value);
 typedef uint64_t (*emu_mmc_read_cb_t)(uint32_t offset, uint32_t size);
 typedef void (*emu_mmc_write_cb_t)(uint32_t offset, uint32_t size, uint64_t value);
 
@@ -253,7 +261,13 @@ typedef struct {
     uint64_t pending_insns;
     uint64_t slice_insns;
     uint64_t stop_asked;
+    uint64_t extra_cycles_percent;
 } EmuCore0Header;
+
+typedef struct {
+    uint32_t address;
+    uint32_t value;
+} EmuWatchedByte;
 
 typedef struct {
     EmuCore0 *core0;
@@ -288,6 +302,18 @@ struct EmuCore0 {
     uint32_t grf_regs[1024];
     emu_gpio_write_cb_t gpio_write_cb;
     emu_grf_write_cb_t grf_write_cb;
+    emu_address_cb_t address_cb;
+    uc_hook new_block_hook;
+    uint64_t overrun;
+    uint32_t block_insns[EMU_CODE_SLOTS];
+    uint32_t watched[(EMU_CODE_SLOTS + 31u) / 32u];
+    uc_hook tlb_hook;
+    uint8_t tlb_stale;
+    uint8_t translate_again;
+    uint8_t may_hold_code[EMU_RAM_PAGES + EMU_CORE1_RAM_PAGES];
+    emu_byte_cb_t byte_cb;
+    uint32_t watched_byte_count;
+    EmuWatchedByte watched_bytes[EMU_WATCHED_BYTES];
 };
 
 typedef struct {
@@ -378,6 +404,9 @@ void emu_core0_snapshot(EmuCore0 *c, EmuSnapshotRegion visit)
     SNAP_FIELD(c, h);
     SNAP_RANGE(EmuCore0, c, budget_cycle, gpio_ctx);
     SNAP_FIELD(c, grf_regs);
+    SNAP_FIELD(c, watched);
+    SNAP_FIELD(c, watched_byte_count);
+    SNAP_FIELD(c, watched_bytes);
     SNAP_RANGE(EmuPanel, p, width, groups);
     SNAP_FIELD(p, group_count);
     SNAP_FIELD(p, param_len);
@@ -1734,17 +1763,6 @@ void emu_mmc_load_fifo(EmuMmc *m, const uint32_t *words, uint32_t count)
     m->fifo_len = count;
 }
 
-static void core0_trampoline_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
-{
-    (void)addr;
-    (void)size;
-    EmuCore0 *c = (EmuCore0 *)ud;
-    c->h.pending_return = 1u;
-    c->h.halting = 1u;
-    c->h.stop_asked = 1ULL;
-    uc_emu_stop(uc);
-}
-
 static void core0_read_mem(EmuCore0 *c, uint32_t addr, void *dst, uint32_t len)
 {
     if (addr >= EMU_RAM_BASE &&
@@ -1823,15 +1841,217 @@ static void core0_finish_exception(EmuCore0 *c)
     c->h.interrupted_parked = 0u;
 }
 
+static void clear_it_state(uc_engine *uc)
+{
+    uint64_t status = 0;
+    uc_reg_read(uc, UC_ARM_REG_XPSR, &status);
+    if ((status & EMU_IT_STATE) != 0u) {
+        status &= ~(uint64_t)EMU_IT_STATE;
+        uc_reg_write(uc, UC_ARM_REG_XPSR, &status);
+    }
+}
+
+static uint8_t *core0_page_mark(EmuCore0 *c, uint32_t address)
+{
+    uint32_t page = (address - EMU_RAM_BASE) >> EMU_TLB_PAGE_BITS;
+    if (page < EMU_RAM_PAGES) {
+        return &c->may_hold_code[page];
+    }
+    page = (address - EMU_CORE1_RAM_BASE) >> EMU_TLB_PAGE_BITS;
+    return page < EMU_CORE1_RAM_PAGES ? &c->may_hold_code[EMU_RAM_PAGES + page] : NULL;
+}
+
+/* Unicorn sends every store to an executable page through its slow helper, which looks for
+ * translated code there, and its Cortex-M3 calls all RAM executable. Here a page of RAM gets that
+ * right when code is first fetched from it. Before a fill for data Unicorn restores the IF-THEN
+ * state of the access, as it does before a memory hook. */
+static bool core0_tlb_fill_cb(uc_engine *uc, uint64_t address, uc_mem_type type,
+                              uc_tlb_entry *entry, void *ud)
+{
+    uint8_t *mark = core0_page_mark((EmuCore0 *)ud, (uint32_t)address);
+    if (mark != NULL && type == UC_MEM_FETCH) {
+        *mark = 1u;
+    }
+    entry->paddr = address;
+    entry->perms =
+        mark == NULL || *mark != 0u ? UC_PROT_ALL : (uc_prot)(UC_PROT_READ | UC_PROT_WRITE);
+    if (type != UC_MEM_FETCH) {
+        clear_it_state(uc);
+    }
+    return true;
+}
+
+/* A block translated before a write hook was added runs the hook only for stores that reach the
+ * slow helper, so treat the watched pages (all of them when first > last) like code from the next
+ * block on. */
+void emu_core0_watch_writes(EmuCore0 *c, uint64_t first, uint64_t last)
+{
+    for (uint32_t page = 0u; page < EMU_RAM_PAGES + EMU_CORE1_RAM_PAGES; page++) {
+        uint64_t start =
+            page < EMU_RAM_PAGES
+                ? EMU_RAM_BASE + ((uint64_t)page << EMU_TLB_PAGE_BITS)
+                : EMU_CORE1_RAM_BASE + ((uint64_t)(page - EMU_RAM_PAGES) << EMU_TLB_PAGE_BITS);
+        if (first > last || (start <= last && first < start + (1u << EMU_TLB_PAGE_BITS))) {
+            c->may_hold_code[page] = 1u;
+        }
+    }
+    c->tlb_stale = 1u;
+}
+
+/* Blocks translated while a memory hook exists keep calling the slow helpers after it is gone. This
+ * makes the next slice start without translated blocks. */
+void emu_core0_translate_again(EmuCore0 *c)
+{
+    c->translate_again = 1u;
+}
+
+/* Unicorn reports each block it translates before the block runs, except the first one of all. */
+static void core0_new_block_cb(uc_engine *uc, uc_tb *block, uc_tb *previous, void *ud)
+{
+    (void)uc;
+    (void)previous;
+    EmuCore0 *c = (EmuCore0 *)ud;
+    uint32_t slot = ((uint32_t)block->pc - EMU_CODE_FIRST) >> 1;
+    if (slot < EMU_CODE_SLOTS) {
+        c->block_insns[slot] = ((uint32_t)block->size << 16) | block->icount;
+    }
+}
+
+static uint32_t core0_block_insns(const EmuCore0 *c, uint32_t where, uint32_t size)
+{
+    uint32_t slot = (where - EMU_CODE_FIRST) >> 1;
+    if (slot < EMU_CODE_SLOTS && (c->block_insns[slot] >> 16) == size) {
+        return c->block_insns[slot] & 0xFFFFu;
+    }
+    uint32_t offset = where - EMU_RAM_BASE;
+    if (offset < EMU_RAM_SIZE && size <= EMU_RAM_SIZE - offset) {
+        return count_thumb_insns(c->ram_buf + offset, size);
+    }
+    return size > 2u ? size / 2u : 1u;
+}
+
+static int inside_if_then(uc_engine *uc)
+{
+    uint64_t status = 0;
+    uc_reg_read(uc, UC_ARM_REG_XPSR, &status);
+    return (status & EMU_IT_STATE) != 0u;
+}
+
+static int core0_is_watched(const EmuCore0 *c, uint32_t address)
+{
+    uint32_t slot = (address - EMU_CODE_FIRST) >> 1;
+    return slot < EMU_CODE_SLOTS && ((c->watched[slot >> 5] >> (slot & 31u)) & 1u) != 0u;
+}
+
+/* A memory hook would report the store itself, but while one exists Unicorn sends every load and
+ * store through its slow helpers. The clock stands still inside a slice, so before the slice is
+ * charged the time is still right. */
+static void core0_report_bytes(EmuCore0 *c)
+{
+    for (uint32_t i = 0u; i < c->watched_byte_count; i++) {
+        EmuWatchedByte *byte = &c->watched_bytes[i];
+        uint32_t value = c->ram_buf[byte->address - EMU_RAM_BASE];
+        if (value != byte->value) {
+            byte->value = value;
+            c->byte_cb(byte->address, value);
+        }
+    }
+}
+
+/* Calls the byte callback when the firmware changes the byte at `address`. 0 when it cannot be
+ * watched this way. */
+int emu_core0_watch_byte(EmuCore0 *c, uint32_t address)
+{
+    uint32_t offset = address - EMU_RAM_BASE;
+    if (c->byte_cb == NULL || offset >= EMU_RAM_SIZE ||
+        c->watched_byte_count == EMU_WATCHED_BYTES) {
+        return 0;
+    }
+    c->watched_bytes[c->watched_byte_count].address = address;
+    c->watched_bytes[c->watched_byte_count].value = c->ram_buf[offset];
+    c->watched_byte_count++;
+    return 1;
+}
+
+void emu_core0_on_byte(EmuCore0 *c, emu_byte_cb_t byte_cb)
+{
+    c->byte_cb = byte_cb;
+}
+
+static void core0_address_reached(EmuCore0 *c, uint32_t where)
+{
+    if (c->h.resumed == where) {
+        c->h.resumed = 0u;
+        return;
+    }
+    core0_report_bytes(c);
+    c->h.entered = where;
+    c->address_cb(where);
+    if (c->h.stop_asked != 0ULL) {
+        c->h.pending_insns = 0ULL;
+    }
+}
+
+/* Runs before every block. Unicorn calls it straight from the translated code while it is the only
+ * block hook. A slice ends at the first block at or after its length, but never inside an IF-THEN.
+ * That block's address hook runs when the next slice starts there, so `entered` must not still name
+ * the address from an earlier pass. A paced slice counts in core0_count_cb, and `refused` there
+ * means that Unicorn took back the stop, so it does not end the run here. An address hook that
+ * moves the PC clears `pending_insns`, because this block then does not run. */
+static void core0_block_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    EmuCore0 *c = (EmuCore0 *)ud;
+    uint32_t where = (uint32_t)addr;
+    int stopping = c->h.stop_asked != 0ULL && !c->refused;
+    if (stopping || (!c->clocked && c->slice_left == 0ULL && !inside_if_then(uc))) {
+        c->h.entered = 0u;
+        uc_emu_stop(uc);
+        return;
+    }
+    if (where == EMU_TRAMPOLINE) {
+        c->h.pending_return = 1u;
+        c->h.halting = 1u;
+        c->h.stop_asked = 1ULL;
+        uc_emu_stop(uc);
+        return;
+    }
+    c->h.pending_insns = c->clocked ? 0ULL : core0_block_insns(c, where, size);
+    if (core0_is_watched(c, where)) {
+        core0_address_reached(c, where);
+    }
+    if (c->tlb_stale) {
+        c->tlb_stale = 0u;
+        uc_ctl_flush_tlb(uc);
+    }
+    uint64_t within = c->h.pending_insns < c->slice_left ? c->h.pending_insns : c->slice_left;
+    c->slice_left -= within;
+    c->overrun += c->h.pending_insns - within;
+}
+
+/* Calls the address callback whenever a block starts at `address`. 0 when the address is outside
+ * the firmware's code window, where Unicorn's own block hook does this. */
+int emu_core0_watch(EmuCore0 *c, uint32_t address)
+{
+    uint32_t slot = (address - EMU_CODE_FIRST) >> 1;
+    if (slot >= EMU_CODE_SLOTS || c->address_cb == NULL) {
+        return 0;
+    }
+    c->watched[slot >> 5] |= 1u << (slot & 31u);
+    return 1;
+}
+
+void emu_core0_on_address(EmuCore0 *c, emu_address_cb_t address_cb)
+{
+    c->address_cb = address_cb;
+}
+
 static inline void core0_count_one(EmuCore0 *c)
 {
     if (c->slice_left != 0ULL) {
         c->slice_left--;
     }
-    if (c->clocked) {
-        c->h.base_cycles++;
-        c->h.slice_insns++;
-    }
+    c->h.base_cycles++;
+    c->h.slice_insns++;
 }
 
 static void core0_refuse(uc_engine *uc, EmuCore0 *c)
@@ -1860,11 +2080,24 @@ static void core0_count_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
         core0_refuse(uc, c);
         return;
     }
-    c->slice_left--;
-    if (c->clocked) {
-        c->h.base_cycles++;
-        c->h.slice_insns++;
+    core0_count_one(c);
+}
+
+/* Paced storage needs the time of every instruction. All other work counts whole blocks. */
+static uc_err core0_select_clock(EmuCore0 *c)
+{
+    int clocked = c->h.storage_slice != 0u;
+    if (clocked == c->clocked) {
+        return UC_ERR_OK;
     }
+    uc_err err = clocked ? uc_hook_add(c->uc, &c->count_hook, UC_HOOK_CODE, (void *)core0_count_cb,
+                                       c, (uint64_t)1, (uint64_t)0)
+                         : uc_hook_del(c->uc, c->count_hook);
+    if (err == UC_ERR_OK) {
+        c->clocked = clocked;
+        err = uc_ctl_flush_tb(c->uc);
+    }
+    return err;
 }
 
 EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_write_cb_t grf_cb)
@@ -1926,10 +2159,13 @@ EmuCore0 *emu_core0_create(uc_engine *uc, emu_gpio_write_cb_t gpio_cb, emu_grf_w
     size_t count = sizeof(regions) / sizeof(regions[0]);
     size_t mapped = map_regions(uc, regions, count);
     if (mapped != count ||
-        uc_hook_add(uc, &c->count_hook, UC_HOOK_CODE, (void *)core0_count_cb, c, (uint64_t)1,
+        uc_hook_add(uc, &c->block_hook, UC_HOOK_BLOCK, (void *)core0_block_cb, c, (uint64_t)1,
                     (uint64_t)0) != UC_ERR_OK ||
-        uc_hook_add(uc, &c->block_hook, UC_HOOK_BLOCK, (void *)core0_trampoline_cb, c,
-                    EMU_TRAMPOLINE, EMU_TRAMPOLINE) != UC_ERR_OK) {
+        uc_hook_add(uc, &c->new_block_hook, UC_HOOK_EDGE_GENERATED, (void *)core0_new_block_cb, c,
+                    (uint64_t)1, (uint64_t)0) != UC_ERR_OK ||
+        uc_hook_add(uc, &c->tlb_hook, UC_HOOK_TLB_FILL, (void *)core0_tlb_fill_cb, c, (uint64_t)1,
+                    (uint64_t)0) != UC_ERR_OK ||
+        uc_ctl_tlb_mode(uc, UC_TLB_VIRTUAL) != UC_ERR_OK) {
         unmap_regions(uc, regions, mapped);
         free(c->ram_buf);
         free(c->core1_ram_buf);
@@ -2006,18 +2242,26 @@ void emu_core0_recompute_budget(EmuCore0 *c)
     }
 }
 
-void emu_core0_clear_block_cache(EmuCore0 *c)
-{
-    (void)c;
-}
-
 static uc_err core0_run_slice(EmuCore0 *c, uint32_t start, uint64_t count)
 {
-    c->clocked = c->h.storage_slice != 0u;
+    uc_err err = core0_select_clock(c);
+    if (err == UC_ERR_OK && c->translate_again) {
+        c->translate_again = 0u;
+        memset(c->may_hold_code, 0, sizeof(c->may_hold_code));
+        err = uc_ctl_flush_tb(c->uc);
+        if (err == UC_ERR_OK) {
+            err = uc_ctl_flush_tlb(c->uc);
+        }
+    }
+    if (err != UC_ERR_OK) {
+        return err;
+    }
     c->refused = 0;
+    c->overrun = 0ULL;
     c->h.stop_asked = 0ULL;
     c->slice_left = count;
-    uc_err err = uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, 0u);
+    err = uc_emu_start(c->uc, (uint64_t)(start | 1u), 0xFFFFFFFEULL, 0ULL, 0u);
+    core0_report_bytes(c);
     c->refused = 0;
     c->h.stop_asked = 0ULL;
     c->slice_left = UINT64_MAX;
@@ -2027,8 +2271,10 @@ static uc_err core0_run_slice(EmuCore0 *c, uint32_t start, uint64_t count)
 static void core0_charge_slice(EmuCore0 *c, uint64_t count)
 {
     if (!c->clocked) {
-        c->h.base_cycles += count;
-        c->h.slice_insns += count;
+        uint64_t ran = count + c->overrun;
+        c->h.base_cycles += ran;
+        c->h.slice_insns += ran;
+        c->h.jump_cycles += ran * c->h.extra_cycles_percent / 100u;
     }
 }
 
@@ -2406,16 +2652,6 @@ static void core1_block_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud
     }
     uint32_t insns = core1_block_insns(c1, addr, size);
     c1->slice_insns += insns;
-}
-
-static void clear_it_state(uc_engine *uc)
-{
-    uint64_t status = 0;
-    uc_reg_read(uc, UC_ARM_REG_XPSR, &status);
-    if ((status & EMU_IT_STATE) != 0u) {
-        status &= ~(uint64_t)EMU_IT_STATE;
-        uc_reg_write(uc, UC_ARM_REG_XPSR, &status);
-    }
 }
 
 static void core1_clock_write_cb(uc_engine *uc, uc_mem_type type, uint64_t address, int size,

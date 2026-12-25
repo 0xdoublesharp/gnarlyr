@@ -7,8 +7,9 @@ import subprocess
 
 import firmware
 
-PREFLIGHT_TESTS = frozenset({"tools_unit_tests", "tools_unit_tests_emulator", "tools_unit_tests_fonts",
-                             "tools_unit_tests_packs", "tools_unit_tests_sync"})
+# CI's tools job runs these.
+TOOL_TESTS = frozenset({"tools_unit_tests", "tools_unit_tests_emulator", "tools_unit_tests_fonts",
+                        "tools_unit_tests_packs", "tools_unit_tests_sync"})
 TIMES_FILE = firmware.ROOT / "tools/ci_test_seconds.json"
 # Native tests share one compile, so the job that takes the first of them pays for it.
 HOST_BUILD = "host build"
@@ -61,7 +62,7 @@ def shard_names(names, shard, shards, seconds=None, builds=None, native=()):
         raise ValueError("shard must be between 1 and the shard count")
     if len(names) != len(set(names)):
         raise ValueError("CTest registry contains duplicate test names")
-    names = set(names) - PREFLIGHT_TESTS
+    names = set(names) - TOOL_TESTS
     if native and shards > 1:
         if shard == 1:
             return sorted(names.intersection(native))
@@ -122,8 +123,8 @@ def ungrouped_player_tests(tests, group):
 def preset_tests(preset, env):
     if preset == "dev":
         tests = firmware.selected_tests(None, env)
-        if not PREFLIGHT_TESTS.issubset(test["name"] for test in tests):
-            raise ValueError("the required preflight test is missing from CTest")
+        if not TOOL_TESTS.issubset(test["name"] for test in tests):
+            raise ValueError("a test that CI's tools job runs is missing from CTest")
         return tests
     group = firmware.test_pattern("emulator", preset)
     ungrouped = ungrouped_player_tests(firmware.selected_tests(None, env, preset), group)
