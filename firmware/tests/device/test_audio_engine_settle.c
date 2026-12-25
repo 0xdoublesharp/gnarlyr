@@ -105,6 +105,37 @@ static void settled_skip_marks_are_credited_to_their_segments(void)
     CHECK_EQUAL(0, engine.effects.skip.marks);
 }
 
+static void a_dropout_moves_only_the_songs_that_begin_after_it(void)
+{
+    static const uint32_t STARTS[] = {0, 100, 104, 130};
+    for (int songs = 1; songs <= 4; songs++) {
+        start(RING_FRAMES);
+        engine.decoding = true;
+        engine.segment_count = songs;
+        for (int song = 0; song < songs; song++) {
+            engine.segments[song].start = STARTS[song];
+        }
+        engine.produced = 100;
+        engine.consumed = 140;
+        audio_engine_settle(&engine, 139);
+        int sounding = songs > 1 ? 1 : 0;
+        for (int song = 0; song < songs; song++) {
+            CHECK_EQUAL(song == sounding ? (uint32_t)-40 : 0u, engine.segments[song].skipped);
+            CHECK_EQUAL(STARTS[song] + (song > sounding ? 40u : 0u), engine.segments[song].start);
+        }
+    }
+}
+
+static void silence_after_the_last_song_moves_nothing(void)
+{
+    start(RING_FRAMES);
+    engine.segment_count = 1;
+    engine.produced = 100;
+    engine.consumed = 140;
+    audio_engine_settle(&engine, 139);
+    CHECK_EQUAL(0u, engine.segments[0].skipped);
+}
+
 static Equalizer equalizer;
 static EqPipe pipe;
 
@@ -179,6 +210,8 @@ int main(void)
         TEST_CASE(clearing_wraps_at_the_end_of_the_ring),
         TEST_CASE(a_large_dma_jump_clears_each_ring_frame_once),
         TEST_CASE(settled_skip_marks_are_credited_to_their_segments),
+        TEST_CASE(a_dropout_moves_only_the_songs_that_begin_after_it),
+        TEST_CASE(silence_after_the_last_song_moves_nothing),
         TEST_CASE(fewer_filters_are_smoothed_into_audio_that_waits),
         TEST_CASE(only_a_playing_song_that_core1_decodes_is_limited),
     };

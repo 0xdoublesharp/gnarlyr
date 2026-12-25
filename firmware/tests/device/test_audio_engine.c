@@ -692,6 +692,27 @@ static void a_starved_source_plays_silence_instead_of_the_previous_ring_lap(void
     CHECK(audio_engine_stats(&engine).underruns > 0);
 }
 
+static void a_late_next_song_begins_at_its_first_sample(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_file("second", 2);
+    audio_engine_pump(&engine, 0);
+    audio_engine_pump(&engine, 0);
+    scripted.waits_before_frame = 1000;
+    uint32_t consumed = 16;
+    for (; consumed <= 160; consumed += 16) {
+        audio_engine_pump(&engine, consumed);
+        CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+        CHECK_EQUAL(0u, audio_engine_status(&engine).position_samples);
+    }
+    scripted.waits_before_frame = 0;
+    audio_engine_pump(&engine, consumed);
+    audio_engine_observe(&engine, consumed + 16);
+    CHECK_EQUAL(16u, audio_engine_status(&engine).position_samples);
+}
+
 static void starting_part_way_skips_to_that_sample(void)
 {
     start_engine();
@@ -2127,6 +2148,7 @@ int main(void)
         TEST_CASE(a_next_track_at_another_rate_waits_for_the_ring_to_drain),
         TEST_CASE(a_rate_change_plays_silence_while_the_output_runs_past_the_last_sample),
         TEST_CASE(a_starved_source_plays_silence_instead_of_the_previous_ring_lap),
+        TEST_CASE(a_late_next_song_begins_at_its_first_sample),
         TEST_CASE(starting_part_way_skips_to_that_sample),
         TEST_CASE(seeking_restarts_the_ring_at_the_new_place),
         TEST_CASE(replacing_a_track_discards_every_old_ring_word),

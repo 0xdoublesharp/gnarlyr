@@ -19,6 +19,23 @@ static __attribute__((noinline)) uint8_t filter_budget(const AudioEngine *engine
     return engine->effects.settings.crossfeed ? CROSSFEED_FILTER_BUDGET : FILTER_BUDGET;
 }
 
+/* The silence of a dropout belongs to no song: the one that sounds stands still, and those that
+   begin after it begin later. */
+static void leave_out_silence(AudioEngine *engine)
+{
+    uint32_t silence = engine->consumed - engine->produced;
+    if ((int32_t)silence <= 0 || !audio_engine_unfinished(engine)) {
+        return;
+    }
+    int index = engine->segment_count - 1;
+    while (index >= 0 && (int32_t)(engine->segments[index].start - engine->produced) > 0) {
+        engine->segments[index--].start += silence;
+    }
+    if (index >= 0) {
+        engine->segments[index].skipped -= silence;
+    }
+}
+
 CORE_SEAM void audio_engine_begin_effects(AudioEngine *engine)
 {
     audio_effects_design(&engine->effects, engine->output_rate);
@@ -36,7 +53,7 @@ static void fit_equalizer(AudioEngine *engine)
         return;
     }
     int sections = equalizer->section_count;
-    bool waiting = engine->produced != engine->consumed;
+    bool waiting = (int32_t)(engine->produced - engine->consumed) > 0;
     equalizer->budget = budget;
     equalizer->quick = waiting;
     const HalAudioEqualizer *curve = &engine->equalizer_curve;
@@ -86,6 +103,7 @@ CORE_SEAM void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
 
 CORE_SEAM void audio_engine_settle(AudioEngine *engine, uint32_t previous)
 {
+    leave_out_silence(engine);
     fit_equalizer(engine);
     audio_skip_settle(&engine->effects.skip, engine->segments, engine->segment_count,
                       engine->consumed);

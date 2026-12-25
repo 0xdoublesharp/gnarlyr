@@ -17,6 +17,12 @@ void audio_engine_begin_effects(AudioEngine *engine);
 void audio_engine_settle(AudioEngine *engine, uint32_t previous);
 void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample);
 
+/* The songs in the ring have more sound to come, so an empty ring is a dropout. */
+static inline bool audio_engine_unfinished(const AudioEngine *engine)
+{
+    return !engine->rate_pending && (engine->decoding || (engine->draining && !engine->ended));
+}
+
 static inline uint32_t audio_engine_frame_limit(uint32_t end_ms, uint32_t rate)
 {
     return (uint32_t)((uint64_t)end_ms * rate / AUDIO_ENGINE_MILLISECONDS_PER_SECOND);

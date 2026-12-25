@@ -585,8 +585,7 @@ static void equalize(AudioEngine *engine, uint32_t first)
     }
     uint32_t frames = engine->produced - first;
     uint32_t start = first % audio_engine_ring_frames(engine);
-    uint32_t piece = audio_engine_ring_frames(engine) - start;
-    piece = piece < frames ? piece : frames;
+    uint32_t piece = smaller(audio_engine_ring_frames(engine) - start, frames);
     equalizer_run(engine->config.equalizer, &engine->config.ring[WORDS_PER_FRAME * start], piece);
     if (piece < frames) {
         equalizer_run(engine->config.equalizer, engine->config.ring, frames - piece);
@@ -1019,11 +1018,9 @@ static void decode_one(AudioEngine *engine)
         engine->end_at = engine->produced;
         return;
     }
-    uint32_t skip = 0;
-    if (engine->skip_frames > frame.first_sample) {
-        skip = engine->skip_frames - frame.first_sample;
-        skip = skip < frame.samples ? skip : frame.samples;
-    }
+    uint32_t skip = engine->skip_frames > frame.first_sample
+                        ? smaller(engine->skip_frames - frame.first_sample, frame.samples)
+                        : 0;
     engine->frame = frame;
     engine->holding_frame = true;
     if (skip < frame.samples) {
@@ -1045,22 +1042,15 @@ static void drop_finished_segments(AudioEngine *engine)
     }
 }
 
-static bool unfinished_audio(const AudioEngine *engine)
-{
-    return !engine->rate_pending && (engine->decoding || (engine->draining && !engine->ended));
-}
-
 void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
 {
     uint32_t previous = engine->consumed;
     engine->consumed = consumed;
-    if ((int32_t)(engine->produced - engine->consumed) < 0) {
-        if (unfinished_audio(engine)) {
-            engine->stats.underruns++;
-        }
-        engine->produced = engine->consumed;
-    }
     audio_engine_settle(engine, previous);
+    if ((int32_t)(engine->produced - consumed) < 0) {
+        engine->stats.underruns += audio_engine_unfinished(engine) ? 1 : 0;
+        engine->produced = consumed;
+    }
     drop_finished_segments(engine);
     if (!engine->next_pregap && !engine->rate_pending &&
         (int32_t)(engine->consumed - engine->pregap_end) >= 0) {
@@ -1079,7 +1069,7 @@ CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
     audio_engine_observe(engine, consumed);
     if (!engine->rate_pending) {
         copy_pending(engine);
-        if (engine->pending_frames == 0 && unfinished_audio(engine) &&
+        if (engine->pending_frames == 0 && audio_engine_unfinished(engine) &&
             audio_engine_input_space(engine) > 0) {
             decode_one(engine);
             if (!engine->rate_pending) {
