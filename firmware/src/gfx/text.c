@@ -77,10 +77,12 @@ void text_clear_missing_cjk(void)
 static bool draw_missing_box(Canvas *canvas, Color color, const Glyph *glyph, Rect cell)
 {
     Rect box = {cell.x + 1, cell.y - glyph->top, cell.width - 2, glyph->height};
-    if (box.width < 2 || rect_is_empty(rect_intersection(box, canvas->clip))) {
+    Rect visible = rect_intersection(box, canvas->clip);
+    if (box.width < 2 || rect_is_empty(visible)) {
         return false;
     }
-    Color ink = half(color) + half(canvas_pixel_at(canvas, box.x + 1, box.y + 1));
+    Color paper = canvas_pixel_at(canvas, visible.x + visible.width - 1, visible.y);
+    Color ink = half(color) + half(paper);
     canvas_outline_rect(canvas, box, ink);
     return true;
 }
