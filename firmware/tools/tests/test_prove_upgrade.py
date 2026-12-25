@@ -125,6 +125,29 @@ class HookTests(unittest.TestCase):
         Machine.hook_symbol(machine, "present", callback, optional=True)
         machine.add_address_hook.assert_called_once_with(20, callback)
 
+    def test_an_overlay_hook_calls_back_only_while_that_overlay_is_in_ram(self):
+        stored = bytes(range(64))
+        overlay = SimpleNamespace(base=0x03000100, stored=stored, header=stored[:16],
+                                  symbols={"inside": 0x03000120})
+        ram = memoryview(bytearray(0x200))
+        machine = SimpleNamespace(symbols={}, overlays=[overlay], _ram_view=ram,
+                                  add_address_hook=mock.Mock())
+        machine.while_loaded = lambda *rest: Machine.while_loaded(machine, *rest)
+        callback = mock.Mock()
+        Machine.hook_symbol(machine, "inside", callback)
+        (address, called), _ = machine.add_address_hook.call_args
+        self.assertEqual(address, 0x03000120)
+        called()
+        ram[0x120:0x140] = stored[32:]
+        called()
+        callback.assert_not_called()
+        ram[0x100:0x110] = stored[:16]
+        called()
+        callback.assert_called_once_with()
+        ram[0x130] = 0
+        called()
+        callback.assert_called_once_with()
+
     def test_candidates_get_their_own_symbols_and_only_old_hooks_are_optional(self):
         directory = mock.MagicMock()
         modules = [Path("platform/device/echo_module_views.elf")]

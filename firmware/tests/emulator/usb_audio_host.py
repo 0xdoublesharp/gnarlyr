@@ -234,17 +234,22 @@ class UsbAudioHost:
             events = self.original_read(offset) & ~(1 << 7)
             if self.rx:
                 events |= 1 << 4
-            if self.global_out_nak_effective():
+            elif self.global_out_nak:
                 events |= 1 << 7
-            if any(self.core.regs.get(0xB08 + ep * 0x20, 0) for ep in range(2)):
+            regs = self.core.regs.get
+            if regs(0xB08) or regs(0xB28):
                 events |= 1 << 19
-            if any(self.core.regs.get(0x908 + ep * 0x20, 0) for ep in range(3)):
+            if regs(0x908) or regs(0x928) or regs(0x948):
                 events |= 1 << 18
             if self.incomp_iso_in:
                 events |= 1 << 20
             if self.incomp_iso_out:
                 events |= 1 << 21
             return events
+        if offset == 0x1000:
+            return self.words.popleft()
+        if 0x900 <= offset < 0x1000:
+            return 256 if offset in (0x918, 0x938, 0x958) else self.core.regs.get(offset, 0)
         if offset == 0x808:
             return ((self.machine.microseconds() // (125 if self.high else 1000)) & 0x3FFF) << 8 | (0 if self.high else 6)
         if offset == 0x818:
@@ -258,10 +263,6 @@ class UsbAudioHost:
                 self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 8
             self.words.extend(struct.unpack("<%dI" % ((len(payload) + 3) // 4), payload + bytes(-len(payload) % 4)))
             return endpoint | len(payload) << 4 | packet_type << 17
-        if offset == 0x1000:
-            return self.words.popleft()
-        if offset in (0x918, 0x938, 0x958):
-            return 256
         return self.original_read(offset)
 
     def write_word(self, offset, value):

@@ -104,6 +104,17 @@
 
 #define EMU_MADCTL 0x36u
 #define EMU_MADCTL_LANDSCAPE 0x20u
+#define EMU_READ_ID 0x04u
+
+/* The MINI drives its panel with pins of GPIO port 0. */
+#define EMU_BUS_PORT 0u
+#define EMU_BUS_DATA_SHIFT 16u
+#define EMU_BUS_DATA (0xFFu << EMU_BUS_DATA_SHIFT)
+#define EMU_BUS_RD (1u << 12)
+#define EMU_BUS_CS (1u << 15)
+#define EMU_BUS_WR (1u << 24)
+#define EMU_BUS_DC (1u << 25)
+#define EMU_BUS_PINS (EMU_BUS_DATA | EMU_BUS_RD | EMU_BUS_CS | EMU_BUS_WR | EMU_BUS_DC)
 #define EMU_PANEL_WIDTH 480
 #define EMU_PANEL_HEIGHT 222
 #define EMU_PANEL_MAX_PIXELS (480 * 320)
@@ -178,6 +189,11 @@ struct EmuPanel {
     uint64_t dmac_pushed_pixels;
     uint64_t dmac_busy_until;
     uint32_t push_ns_per_pixel;
+    uint8_t on_gpio_bus;
+    uint8_t bus_has_high;
+    uint8_t bus_high;
+    uint8_t bus_id_position;
+    uint8_t bus_id[4];
     EmuGroup *groups;
     uint32_t group_count;
     uint32_t group_cap;
@@ -362,7 +378,7 @@ void emu_core0_snapshot(EmuCore0 *c, EmuSnapshotRegion visit)
     SNAP_FIELD(c, h);
     SNAP_RANGE(EmuCore0, c, budget_cycle, gpio_ctx);
     SNAP_FIELD(c, grf_regs);
-    SNAP_RANGE(EmuPanel, p, frame, groups);
+    SNAP_RANGE(EmuPanel, p, width, groups);
     SNAP_FIELD(p, group_count);
     SNAP_FIELD(p, param_len);
     SNAP_FIELD(p, window_count);
@@ -718,12 +734,13 @@ void emu_panel_configure(EmuPanel *p, int32_t width, int32_t height, int32_t vis
 static void panel_turn(EmuPanel *p, uint8_t access)
 {
     int landscape = (access & EMU_MADCTL_LANDSCAPE) != 0u;
-    if (p->visible_col != 0 || p->visible_row != 0 || landscape == (p->width > p->height)) {
+    int fixed = !p->on_gpio_bus && (p->visible_col != 0 || p->visible_row != 0);
+    if (fixed || landscape == (p->width > p->height)) {
         return;
     }
     memset(p->frame, 0, sizeof p->frame);
     memset(p->painted, 0, sizeof p->painted);
-    emu_panel_configure(p, p->height, p->width, 0, 0);
+    emu_panel_configure(p, p->height, p->width, p->visible_row, p->visible_col);
 }
 
 void emu_panel_parameter(EmuPanel *p, uint8_t value)
@@ -1163,6 +1180,55 @@ void emu_core0_set_gpio_input(EmuCore0 *c, uint32_t port, uint32_t levels)
     }
 }
 
+void emu_panel_attach_bus(EmuPanel *p, const uint8_t *id)
+{
+    memcpy(p->bus_id, id, sizeof p->bus_id);
+    p->on_gpio_bus = 1u;
+}
+
+static int panel_receives(const EmuPanel *p, uint8_t cmd)
+{
+    return p->group_count > 0u && p->groups[p->group_count - 1u].cmd == cmd;
+}
+
+static void bus_write_byte(EmuPanel *p, uint8_t byte, int is_data)
+{
+    if (!is_data) {
+        p->bus_has_high = 0u;
+        if (byte == EMU_READ_ID) {
+            p->bus_id_position = 0u;
+        }
+        emu_panel_command(p, byte);
+    } else if (p->active_window >= 0) {
+        if (p->bus_has_high) {
+            emu_panel_pixel(p, (uint16_t)((uint32_t)p->bus_high << 8 | byte));
+        }
+        p->bus_high = byte;
+        p->bus_has_high ^= 1u;
+    } else if (!panel_receives(p, EMU_RAMWR)) {
+        emu_panel_parameter(p, byte);
+    }
+}
+
+static void bus_write(EmuCore0 *c, uint32_t before, uint32_t value)
+{
+    EmuPanel *p = c->panel;
+    uint32_t direction = c->gpio_regs[EMU_BUS_PORT][EMU_GPIO_DIRECTION >> 2];
+    if (value & EMU_BUS_CS) {
+        return;
+    }
+    if ((direction & EMU_BUS_DATA) == EMU_BUS_DATA && (~before & value & EMU_BUS_WR)) {
+        bus_write_byte(p, (uint8_t)(value >> EMU_BUS_DATA_SHIFT), (value & EMU_BUS_DC) != 0u);
+    } else if (!(direction & EMU_BUS_DATA) && ((before ^ value) & EMU_BUS_RD)) {
+        uint32_t byte = 0u;
+        if (!(value & EMU_BUS_RD) && panel_receives(p, EMU_READ_ID) &&
+            p->bus_id_position < sizeof p->bus_id) {
+            byte = p->bus_id[p->bus_id_position++];
+        }
+        c->gpio_input[EMU_BUS_PORT] = byte << EMU_BUS_DATA_SHIFT;
+    }
+}
+
 static uint64_t gpio_mmio_read(uc_engine *uc, uint64_t offset, unsigned size, void *ud)
 {
     (void)uc;
@@ -1199,9 +1265,19 @@ static void gpio_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint6
     c->gpio_regs[port][idx] = merged;
     if (base == EMU_GPIO_DATA || base == EMU_GPIO_DIRECTION) {
         uint32_t slot = (base == EMU_GPIO_DATA) ? 0u : 1u;
+        if (port == EMU_BUS_PORT && slot == 0u && c->panel->on_gpio_bus && before != merged) {
+            bus_write(c, before, merged);
+            if (c->gpio_seen[port][slot] && !((before ^ merged) & ~EMU_BUS_PINS)) {
+                return;
+            }
+        }
         if (!c->gpio_seen[port][slot] || before != merged) {
             c->gpio_seen[port][slot] = 1u;
             if (c->gpio_write_cb != NULL) {
+                if (port == EMU_BUS_PORT && slot == 1u && c->panel->on_gpio_bus) {
+                    /* Python's pin log shows both registers, but it missed the display traffic. */
+                    c->gpio_write_cb(port, EMU_GPIO_DATA, c->gpio_regs[port][EMU_GPIO_DATA >> 2]);
+                }
                 c->gpio_write_cb(port, base, merged);
             }
         }

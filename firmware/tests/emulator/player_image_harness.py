@@ -6,7 +6,7 @@ import sys
 import tempfile
 import unittest
 from collections import OrderedDict
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 
 PROJECT = Path(__file__).resolve().parents[2]
@@ -227,13 +227,23 @@ def expected_init(madctl):
     ]
 
 
-def string_id(name):
+@lru_cache(maxsize=None)
+def english_catalogue():
+    return dict(lang_pack.read_catalogue())
+
+
+@lru_cache(maxsize=None)
+def string_names():
     segments = lang_pack.read_segments(lang_pack.read_catalogue())
-    return [entry for _, names in segments for entry in names].index(name)
+    return tuple(entry for _, names in segments for entry in names)
+
+
+def string_id(name):
+    return string_names().index(name)
 
 
 def english(name):
-    return dict(lang_pack.read_catalogue())[name]
+    return english_catalogue()[name]
 
 
 def seal_settings(data):
@@ -1428,7 +1438,7 @@ class PlayerImageHarness(unittest.TestCase):
         from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES
         from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
         machine, ring, slots = rig.machine, rig.audio.ring, RING_BYTES // 8
-        watch = {"frames": {}, "instructions": 0,
+        watch = {"frames": {}, "last": 0, "instructions": 0,
                  "marks": {boundary - 2 * length: None, boundary - length: None,
                            boundary + length: None}}
         _, effects = self.module(machine, "effects")
@@ -1448,6 +1458,7 @@ class PlayerImageHarness(unittest.TestCase):
             if frame >= 2 * boundary or size not in (4, 8):
                 return
             pair = watch["frames"].setdefault(frame, [None, None])
+            watch["last"] = max(watch["last"], frame)
             pair[(address - ring) % 8 // 4] = value & 0xFFFFFFFF
             if size == 8:
                 pair[1] = (value >> 32) & 0xFFFFFFFF

@@ -716,7 +716,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.dac_menu_choose(machine)
         self.dac_menu_back(machine)
         self.assertEqual(host.hid, [])
-        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS - 2500)
+        machine.run(until_ms=machine.milliseconds() + DAC_TIMEOUT_MS - 7500)
         self.dac_menu_choose(machine)
         pressed = machine.milliseconds()
         machine.run(until_ms=pressed + DAC_TIMEOUT_MS - 1000)

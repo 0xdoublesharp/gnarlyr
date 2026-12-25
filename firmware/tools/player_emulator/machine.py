@@ -25,6 +25,7 @@ import make_image
 
 RAM_BASE = 0x03000000
 RAM_SIZE = 0x100000
+HOOKED_CODE_BYTES = 32
 TRAMPOLINE = 0x03FF0000
 STUB_RETURN = TRAMPOLINE + 0x800
 RETURN_INSTRUCTION = b"\x70\x47"
@@ -835,9 +836,8 @@ class Machine:
                 self._core1_ram_view = memoryview(
                     (ctypes.c_uint8 * CORE1_RAM_SIZE).from_address(core1_ptr)).cast("B")
                 self.balanced_plugged = self._balanced_plugged
-                if self.board.panel_bus == "vop":
-                    self.panel.attach_native(self._native_lib,
-                                             self._native_lib.emu_core0_panel(native))
+                self.panel.attach_native(self._native_lib,
+                                         self._native_lib.emu_core0_panel(native))
         if self._native is None:
             self.uc.mem_map(RAM_BASE, RAM_SIZE)
             self.uc.mem_map(CORE1_RAM_BASE, CORE1_RAM_SIZE)
@@ -1006,8 +1006,30 @@ class Machine:
         if not overlays and not optional:
             raise KeyError(f"{name} is not in the image: mark it CORE_SEAM so the emulator can reach it")
         for overlay in overlays:
-            self.add_address_hook(overlay.symbols[name],
-                                  lambda overlay=overlay: callback() if overlay.loaded(self) else None)
+            address = overlay.symbols[name]
+            self.add_address_hook(address, self.while_loaded(overlay, address, callback))
+
+    def while_loaded(self, overlay, address, callback):
+        """Call back only while `overlay` is what runs at `address`.
+
+        The USB loop reaches its hooks 100,000 times a second. The header carries the checksum of the
+        whole overlay, and a module loaded over part of the window changes the function's own bytes,
+        so these two compares answer what `loaded` answers from all 64 KB.
+        """
+        start = overlay.base - RAM_BASE
+        if self._ram_view is None or start < 0 or start + len(overlay.stored) > RAM_SIZE:
+            return lambda: callback() if overlay.loaded(self) else None
+        header, header_end = overlay.header, start + len(overlay.header)
+        first = address - RAM_BASE
+        code = overlay.stored[address - overlay.base:][:HOOKED_CODE_BYTES]
+        last = first + len(code)
+
+        def called():
+            ram = self._ram_view
+            if ram[first:last] == code and ram[start:header_end] == header:
+                callback()
+
+        return called
 
     def stub_symbol(self, name, handler):
         hdr = self._native_header
