@@ -54,6 +54,11 @@ SCREEN_MODULES = frozenset({
 ADDR2LINE_TIMEOUT = 10
 SETTINGS_FILE_SIZE = 78
 SETTINGS_FORMAT_VERSION = 1
+SCRIPT_STEPS = 48
+MUSIC_MENU_ORDER = (5, 0, 1, 7, 3, 2, 11, 9, 6, 4, 12, 13, 8, 10)
+MUSIC_FOLDERS, MUSIC_COVER_FLOW = 4, 5
+MUSIC_SHELVES = (12, 13)
+MUSIC_MENU_CUSTOM = 0x8000
 VALID_RATES = (44100, 48000, 88200, 96000, 176400, 192000)
 VALID_BITS = (0, 16, 24, 32)
 STORAGE_TEST_BYTES = 1024 * 1024
@@ -997,24 +1002,63 @@ def discover_folder_catalog(found):
         else:
             tracks = raw_tracks
         folders[folder.name] = {"row": row_idx, "tracks": tracks}
-    return {"internal_has_music": internal_has_music, "card_root": str(card_root), "folders": folders}
+    settings = read_settings_bytes(internal_root) if internal_root is not None else b""
+    return {"internal_has_music": internal_has_music, "card_root": str(card_root), "folders": folders,
+            "menu_keys": folders_menu_keys(settings)}
 
 
-def folder_enter_lines(folder_row):
-    down_folder = ["down"] * folder_row + ["play"]
+def music_menu_items(settings=b""):
+    """The Music menu items the owner has not hidden, top first (docs/formats.md, `F5`-`F13`)."""
+    mask = int.from_bytes(settings[70:72], "little")
+    if not mask & MUSIC_MENU_CUSTOM:
+        return list(MUSIC_MENU_ORDER)
+    order = [settings[63 + place // 2] >> 4 * (place % 2) & 0xF for place in range(len(MUSIC_MENU_ORDER))]
+    return [item for item in order if not mask >> item & 1]
+
+
+def folders_menu_keys(settings=b""):
+    """The keys from Cover Flow, where Back from the covers lands, to Folders in the Music menu.
+
+    The two spoken shelves only show with a library that has them, so a menu that puts one in between is refused.
+    """
+    items = music_menu_items(settings)
+    if MUSIC_FOLDERS not in items or MUSIC_COVER_FLOW not in items:
+        raise ValueError("the Music menu hides Folders or Cover Flow; show both for this check")
+    cover_flow, folders = items.index(MUSIC_COVER_FLOW), items.index(MUSIC_FOLDERS)
+    between = items[min(cover_flow, folders):max(cover_flow, folders)]
+    if any(shelf in between for shelf in MUSIC_SHELVES):
+        raise ValueError("the Music menu has Audiobooks or Podcasts between Cover Flow and Folders; move them below")
+    return ["down" if folders > cover_flow else "up"] * abs(folders - cover_flow)
+
+
+def read_settings_bytes(root):
+    try:
+        return (Path(root) / echo_debug.DATA_DIRECTORY / "settings.bin").read_bytes()
+    except OSError:
+        return b""
+
+
+def script_steps(script_text):
+    """How many of the player's script steps a script takes: one for each command and one for each key press."""
+    lines = [line for line in echo_debug.script_lines(script_text) if not line.startswith("build ")]
+    return 1 + sum(len(line.split(",")) if not line.startswith("set ") else 1 for line in lines)
+
+
+def folder_enter_lines(folder_row, menu_keys=None):
+    menu_keys = folders_menu_keys() if menu_keys is None else menu_keys
     return [
         "open coverflow",
         "wait 200",
-        "back,up,play",
+        ",".join(["back", *menu_keys, "play"]),
         "wait 350",
-        ",".join(down_folder),
+        ",".join(["down"] * folder_row + ["play"]),
         "wait 300",
     ]
 
 
-def build_codec_batch_script(folder_row, items):
+def build_codec_batch_script(folder_row, items, menu_keys=None):
     """Build a script playing up to 4 tracks/windows inside one folder."""
-    lines = folder_enter_lines(folder_row)
+    lines = folder_enter_lines(folder_row, menu_keys)
     prev_idx = None
     for track_idx, _label, wait_ms, measure_ms, screen_off, _expect_audio in items:
         if prev_idx is None:
@@ -1033,6 +1077,17 @@ def build_codec_batch_script(folder_row, items):
     return "\n".join(lines) + "\n"
 
 
+def codec_batches(batch, items, menu_keys):
+    """The batch with its script, or its two halves when it takes more steps than the player holds."""
+    script = build_codec_batch_script(batch["row"], items, menu_keys)
+    if script_steps(script) <= SCRIPT_STEPS or len(items) == 1:
+        return [batch | {"script": script}]
+    half = (len(items) + 1) // 2
+    first = batch | {"name": f"{batch['name']}a", "windows": batch["windows"][:half]}
+    second = batch | {"name": f"{batch['name']}b", "windows": batch["windows"][half:]}
+    return codec_batches(first, items[:half], menu_keys) + codec_batches(second, items[half:], menu_keys)
+
+
 def _find_track_index(tracks, prefix):
     for idx, name in enumerate(tracks):
         if name.lower().startswith(prefix.lower()):
@@ -1041,8 +1096,9 @@ def _find_track_index(tracks, prefix):
 
 
 def build_codec_plan(catalog):
-    """Return a list of batch dicts: {name, folder, script, windows: [{label, expect_audio}]}."""
+    """Return a list of batch dicts: {name, folder, row, script, windows: [{label, expect_audio}]}."""
     folders = catalog.get("folders", {})
+    menu_keys = catalog.get("menu_keys")
     batches = []
 
     def add_batch(name, folder_name, specs):
@@ -1064,12 +1120,8 @@ def build_codec_plan(catalog):
                 "buf_range": buf_range,
             })
         if items:
-            batches.append({
-                "name": name,
-                "folder": folder_name,
-                "script": build_codec_batch_script(info["row"], items),
-                "windows": windows,
-            })
+            batch = {"name": name, "folder": folder_name, "row": info["row"], "windows": windows}
+            batches.extend(codec_batches(batch, items, menu_keys))
 
     add_batch("batch4_hires", "Batch 4 Checks", [
         ("01 FLAC 96k", "FLAC 96k/24 small blocks (scr ON)", 800, 2400, False, True, (100, 175)),
@@ -1269,12 +1321,19 @@ def build_settings_restore_script(owner_settings):
     return "\n".join(lines) + "\n"
 
 
-def build_settings_plan(folder_row, track_idx=0):
-    """Build 4 settings/DSP sweep batches during active 96k/24 FLAC playback."""
-    enter = folder_enter_lines(folder_row)
-    play_first = ",".join(["down"] * track_idx + ["play"])
-    batch1 = "\n".join(enter + [
-        play_first,
+def build_settings_plan(folder_row, track_idx=0, menu_keys=None):
+    """Start the 96k/24 FLAC, then sweep the settings and DSP in 4 batches while it plays."""
+    start = "\n".join(folder_enter_lines(folder_row, menu_keys) + [
+        ",".join(["down"] * track_idx + ["play"]),
+        "wait 800",
+        "play",
+        "reconnect",
+    ]) + "\n"
+
+    batch1 = "\n".join([
+        "open nowplaying",
+        "wait 300",
+        "play",
         "set Gain=Low",
         "set DAC filter=Fast, low latency",
         "set Equalizer=Off",
@@ -1388,6 +1447,11 @@ def build_settings_plan(folder_row, track_idx=0):
 
     return [
         {
+            "name": "start_track",
+            "script": start,
+            "labels": [],
+        },
+        {
             "name": "dsp_core",
             "script": batch1,
             "labels": [
@@ -1460,7 +1524,7 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
     track_idx, track_name = _find_track_index(batch4["tracks"], "01 FLAC 96k")
     if track_idx is None:
         track_idx, track_name = 0, (batch4["tracks"][0] if batch4["tracks"] else "track0")
-    plan = build_settings_plan(batch4["row"], track_idx=track_idx)
+    plan = build_settings_plan(batch4["row"], track_idx=track_idx, menu_keys=catalog.get("menu_keys"))
     rows = []
     batch_results = []
     all_ok = True
