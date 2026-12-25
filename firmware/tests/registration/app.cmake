@@ -367,7 +367,7 @@ echo_add_unit_test(NAME test_value_entry
 
 echo_add_unit_test(NAME test_parametric_screen
     SOURCES app/test_parametric_screen.c app/fake_hal.c support/screen_snapshot.c support/text_spy.c
-    LIBRARIES echo_app echo_library_scan
+    LIBRARIES echo_app echo_library_scan echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 

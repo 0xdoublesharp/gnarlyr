@@ -3,6 +3,7 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "equalizer_plot.h"
+#include "gfx/text_bidi.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/icons.h"
@@ -130,7 +131,7 @@ static void format_filter(ParametricScreen *editor, int index)
     i18n_format_counts(&builder, STR_PEQ_FILTER, (uint32_t)index + 1, 0);
     builder = string_builder_make(editor->details[index], sizeof editor->details[index]);
     string_builder_append(&builder, i18n_text(filter->enabled ? TYPES[filter->type] : STR_OFF));
-    string_builder_append_char(&builder, ' ');
+    string_builder_append(&builder, i18n_is_rtl() ? " \xE2\x80\x8E" : " ");
     i18n_format_counts(&builder, STR_PEQ_HZ, filter->hz, 0);
 }
 
@@ -663,10 +664,9 @@ static void draw_digits(const ParametricScreen *editor, Canvas *canvas, Rect are
     int active =
         value_entry_text(&editor->entry, selected_field(editor), selected_value(editor), number);
     unit_text(editor, unit, sizeof unit);
-    int digits = text_style_width(style, number);
     int after = text_style_width(style, unit);
-    int spare = area.width - digits - after;
-    bool rtl = i18n_is_rtl();
+    int spare = area.width - text_style_width(style, number) - after;
+    bool rtl = text_bidi_is_rtl(unit, sizeof unit, false);
     int start = theme_is_portrait(theme) ? area.x + spare / 2 : area.x + (rtl ? spare : 0);
     int x = start + (rtl ? after : 0);
     for (int index = 0; number[index] != '\0'; index++) {
