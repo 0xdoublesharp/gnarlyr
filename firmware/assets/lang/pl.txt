@@ -437,7 +437,7 @@ STR_USB_DAC_OVERRUNS = Przepełnienia
 STR_USB_DAC_GAIN_VALUE = {0} · rej. {1}
 STR_USB_DAC_DATA = Dane
 STR_USB_DAC_LOOK = Wygląd
-STR_USB_DAC_SCREEN_OFF = Wyłącz ekran
+STR_USB_DAC_SCREEN_OFF = Wygaszanie
 STR_USB_DAC_LIKE_PLAYER = Jak odtwarzacz
 STR_USB_DAC_LEVELS = Poziomy
 STR_USB_DAC_QUIET = Spokojny
@@ -476,7 +476,7 @@ STR_THEME_NEON_NOIR = Neon Noir
 STR_THEME_SUNSET = Zachód słońca
 STR_THEME_SEA_GLASS = Morskie szkło
 STR_THEME_CLASSIC = Klasyczny
-STR_THEME_INSTRUMENT = Instrument
+STR_THEME_INSTRUMENT = Przyrząd
 STR_THEME_SLEEVE = Sleeve
 STR_SETTINGS_SOUND = Dźwięk
 STR_SETTINGS_PLAYBACK = Odtwarzanie
@@ -1043,7 +1043,7 @@ STR_USB_STORAGE = Pamięć USB
 
 STR_STANDBY_ENABLED = Czuwanie po wyłączeniu
 STR_STANDBY_TIMEOUT = Wyłącz całkowicie po
-STR_STARTUP_ANIMATION = Animacja wł./wył.
+STR_STARTUP_ANIMATION = Animacja zasilania
 STR_STANDBY_HOURS_2 = 2 h
 STR_STANDBY_HOURS_8 = 8 h
 
