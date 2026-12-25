@@ -274,6 +274,89 @@ static void the_player_stops_when_no_track_can_play(void)
     CHECK(fake_hal_audio_play_count() <= 3);
 }
 
+static void break_off(Player *started, uint32_t now_ms)
+{
+    fake_hal_audio_fail_track();
+    player_update(started, now_ms);
+}
+
+/* The song plays for that long and then breaks off. */
+static uint32_t break_off_after(Player *started, uint32_t now_ms, uint32_t played_ms)
+{
+    for (uint32_t end_ms = now_ms + played_ms; now_ms < end_ms; now_ms += 100) {
+        player_update(started, now_ms);
+    }
+    break_off(started, now_ms);
+    return now_ms;
+}
+
+static void a_list_that_only_breaks_off_is_not_repeated_forever(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 10000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+    break_off(started, 11200);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(4, fake_hal_audio_play_count());
+}
+
+static void a_slow_round_of_songs_that_break_off_ends_too(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    uint32_t now_ms = 0;
+    for (uint32_t song = 1; song <= 4; song++) {
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+        now_ms = break_off_after(started, now_ms, 9000);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(4, fake_hal_audio_play_count());
+}
+
+static void a_broken_song_after_short_ones_never_ends_repeat_all(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t round = 1; round <= 5; round++) {
+        CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+        fake_hal_audio_finish_track();
+        player_update(started, round * 2000);
+        CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+        break_off(started, round * 2000 + 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+}
+
+static void broken_songs_in_up_next_do_not_hide_the_good_one_behind_them(void)
+{
+    Player *started = fresh_player();
+    CHECK_EQUAL(PLAYER_UP_NEXT_STARTED, player_add_to_up_next(started, HELLS_BELLS));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, SHOOT_TO_THRILL));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, HELP));
+    break_off(started, 10000);
+    break_off(started, 10300);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+}
+
+static void a_song_that_breaks_off_near_its_end_keeps_repeating(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    uint32_t now_ms = 0;
+    for (uint32_t song = 1; song <= 6; song++) {
+        now_ms = break_off_after(started, now_ms, 60000);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+}
+
 static void each_refused_track_is_counted_with_its_reason(void)
 {
     Player *started = fresh_player();
@@ -2248,6 +2331,11 @@ int main(void)
         TEST_CASE(a_chosen_track_that_cannot_open_is_skipped),
         TEST_CASE(a_next_track_that_cannot_open_is_skipped_around_with_repeat_all),
         TEST_CASE(the_player_stops_when_no_track_can_play),
+        TEST_CASE(a_list_that_only_breaks_off_is_not_repeated_forever),
+        TEST_CASE(a_slow_round_of_songs_that_break_off_ends_too),
+        TEST_CASE(a_broken_song_after_short_ones_never_ends_repeat_all),
+        TEST_CASE(broken_songs_in_up_next_do_not_hide_the_good_one_behind_them),
+        TEST_CASE(a_song_that_breaks_off_near_its_end_keeps_repeating),
         TEST_CASE(each_refused_track_is_counted_with_its_reason),
         TEST_CASE(refusals_explain_themselves),
         TEST_CASE(pulling_the_headphones_out_pauses_playback),

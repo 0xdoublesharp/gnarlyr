@@ -264,24 +264,27 @@ __attribute__((noinline)) static bool keep_skipping(StartOutcome outcome, uint32
            !deadline_elapsed(hal_clock_milliseconds(), started_ms, PLAYER_START_BUDGET_MS);
 }
 
+static bool step_queue(Player *player, int direction, bool wrap)
+{
+    PlayQueueCursor target;
+    if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
+                             &target) ||
+        !cassette_contains(&player->cassette, target.position)) {
+        return false;
+    }
+    play_queue_move_to(&player->queue, target);
+    return true;
+}
+
 bool player_start_playable(Player *player, uint32_t start_ms, int direction, bool wrap)
 {
     uint32_t started_ms = hal_clock_milliseconds();
     StartOutcome outcome = try_track(player, start_ms, true);
-    for (uint16_t tries = 1; tries < player->queue.count && keep_skipping(outcome, started_ms);
+    for (uint16_t tries = 1; tries < player->queue.count && keep_skipping(outcome, started_ms) &&
+                             step_queue(player, direction, wrap);
          tries++) {
         hal_system_keep_alive();
-        PlayQueueCursor target;
-        if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
-                                 &target) ||
-            !cassette_contains(&player->cassette, target.position)) {
-            break;
-        }
-        play_queue_move_to(&player->queue, target);
         outcome = try_track(player, 0, true);
-    }
-    if (outcome != START_PLAYING) {
-        become_idle(player);
     }
     return outcome == START_PLAYING;
 }
@@ -307,16 +310,6 @@ bool player_start_up_next(Player *player)
     return started;
 }
 
-static bool move_and_start(Player *player, int direction, bool wrap);
-
-static bool skip_holding_pause(Player *player, int direction, bool wrap)
-{
-    player->hold_pause = player->state == PLAYER_PAUSED;
-    bool moved = move_and_start(player, direction, wrap);
-    player->hold_pause = false;
-    return moved;
-}
-
 static bool move_and_start(Player *player, int direction, bool wrap)
 {
     if (!player->cassette.active && direction > 0 && player->up_next.count > 0 &&
@@ -327,15 +320,19 @@ static bool move_and_start(Player *player, int direction, bool wrap)
         player->from_up_next = false;
         return player_start_playable(player, 0, direction, wrap);
     }
-    PlayQueueCursor target;
-    if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
-                             &target) ||
-        !cassette_contains(&player->cassette, target.position)) {
+    if (!step_queue(player, direction, wrap)) {
         return false;
     }
     player->from_up_next = false;
-    play_queue_move_to(&player->queue, target);
     return player_start_playable(player, 0, direction, wrap);
+}
+
+static bool skip_holding_pause(Player *player, int direction, bool wrap)
+{
+    player->hold_pause = player->state == PLAYER_PAUSED;
+    bool moved = move_and_start(player, direction, wrap);
+    player->hold_pause = false;
+    return moved;
 }
 
 void player_init(Player *player, const Library *library)
@@ -681,8 +678,9 @@ static bool advance_disc(Player *player)
 CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, bool failed)
 {
     player->ab_repeat = 0;
+    bool wrap = player->repeat != REPEAT_OFF;
     if (failed && !player->stop_after_track &&
-        skip_holding_pause(player, 1, player->repeat != REPEAT_OFF)) {
+        skip_holding_pause(player, 1, ++player->failures <= player->queue.count && wrap)) {
         return;
     }
     if (!failed && player->disc.minutes != 0 && !player->stop_after_track && advance_disc(player)) {
@@ -810,6 +808,7 @@ static void save_periodically(Player *player, uint32_t now_ms)
                          deadline_elapsed(now_ms, player->last_save_ms, PLAYER_SAVE_INTERVAL_MS))) {
         player_save(player);
         player->last_save_ms = now_ms;
+        player->failures = 0;
     }
 }
 
@@ -870,6 +869,7 @@ void player_update(Player *player, uint32_t now_ms)
     HalAudioStatus status = hal_audio_status();
     if (status.state == HAL_AUDIO_STOPPED && status.token == player->current_token) {
         finish_track(player, status.failed);
+        player->last_save_ms = status.failed ? now_ms : player->last_save_ms;
     } else if (player->state == PLAYER_PLAYING && (player->disc.flags & DISC_PLAY_INTRO) != 0 &&
                player->ab_repeat != 2 &&
                player_position_in_track(player, &status) >= DISC_INTRO_MS) {
