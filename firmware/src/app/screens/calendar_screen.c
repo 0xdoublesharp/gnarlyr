@@ -82,7 +82,9 @@ CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
 
 Rect calendar_screen_cell(const CalendarLayout *layout, int index)
 {
-    return (Rect){layout->grid.x + index % CALENDAR_WEEK_DAYS * layout->cell_width,
+    int column = index % CALENDAR_WEEK_DAYS;
+    column = i18n_is_rtl() ? CALENDAR_WEEK_DAYS - 1 - column : column;
+    return (Rect){layout->grid.x + column * layout->cell_width,
                   layout->grid.y + index / CALENDAR_WEEK_DAYS * layout->cell_height,
                   layout->cell_width, layout->cell_height};
 }
@@ -127,9 +129,9 @@ static void draw_names(Canvas *canvas, const Theme *theme, const CalendarLayout 
         for (int letter = 0; *end != '\0' && (whole || letter < SHORT_NAME_LETTERS); letter++) {
             (void)utf8_next(&end);
         }
-        int spare = layout->cell_width - text_width_until(style.font, name, end);
-        Point pen = {layout->names.x + day * layout->cell_width + spare / 2,
-                     label_baseline(style.font, layout->names)};
+        Rect cell = calendar_screen_cell(layout, day);
+        int spare = cell.width - text_width_until(style.font, name, end);
+        Point pen = {cell.x + spare / 2, label_baseline(style.font, layout->names)};
         text_draw_span(canvas, style, pen, (TextSpan){name, (size_t)(end - name)});
     }
 }
