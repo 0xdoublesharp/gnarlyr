@@ -887,44 +887,55 @@ class PlayerImageTest(PlayerImageHarness):
             tags.index(("i2s", RealI2sRegs.XFER, 1), dmacr_on + 1)
             self.assertGreaterEqual(events[clr_idx][0] - events[xfer_off][0], 150)
             machine.run(until_ms=machine.milliseconds() + 80)
-        self.assertEqual(machine.run(until=lambda: not host.rx and not host.words,
-                                     until_ms=machine.milliseconds() + 5), "condition met")
-        reset_requested = False
-        stale_feedback = False
-
-        def reset_at_feedback_endpoint(offset):
-            nonlocal reset_requested
-            value = host.read_word(offset)
-            if offset == FEEDBACK_ENDPOINT_CONTROL and not value & ENDPOINT_ENABLED:
-                reset_requested = True
-                host.core.read_word = host.read_word
-                host.trigger_bus_reset(leave_endpoints_enabled=True)
-                host.enumerate()
-            return value
-
-        def track_feedback_during_reset(offset, value):
-            nonlocal stale_feedback
-            if offset == FEEDBACK_ENDPOINT_FIFO and host.core.interrupts & GINT_USB_RESET:
-                stale_feedback = True
-            host.write_word(offset, value)
-
-        host.core.read_word = reset_at_feedback_endpoint
-        host.core.write_word = track_feedback_during_reset
-        self.assertEqual(machine.run(until=lambda: not audio.running,
-                                     until_ms=machine.milliseconds() + 200), "condition met")
-        host.core.write_word = host.write_word
-        self.assertTrue(reset_requested)
-        self.assertFalse(stale_feedback, "queued stale feedback while a bus reset was pending")
-        self.assertEqual(machine.run(until=lambda: audio.running,
-                                     until_ms=machine.milliseconds() + 1500), "condition met")
-        expected_after_reset = len(host.expected)
-        machine.run(until_ms=machine.milliseconds() + 100)
-        self.assertGreater(len(host.expected), expected_after_reset + 6000)
+        for packet_under_way in (False, True):
+            self.reset_bus_during_feedback(machine, audio, host, packet_under_way)
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
         self.assertEqual(host.unflushed_tx_disables, 0)
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(session)
+
+    def reset_bus_during_feedback(self, machine, audio, host, packet_under_way):
+        """Reset the bus as the firmware prepares its feedback, or once it has found no reset and starts the packet."""
+        prepared, reset, queued = False, False, False
+
+        def reset_bus():
+            nonlocal reset
+            reset = True
+            host.trigger_bus_reset(leave_endpoints_enabled=True)
+            host.enumerate()
+
+        def prepare_feedback():
+            nonlocal prepared
+            if not prepared and not packet_under_way:
+                reset_bus()
+            prepared = True
+
+        def read_word(offset):
+            value = host.read_word(offset)
+            if offset == FEEDBACK_ENDPOINT_CONTROL and prepared and not reset:
+                reset_bus()
+            return value
+
+        def write_word(offset, value):
+            nonlocal queued
+            if offset == FEEDBACK_ENDPOINT_FIFO and host.core.interrupts & GINT_USB_RESET:
+                queued = True
+            else:
+                host.write_word(offset, value)
+
+        machine.hook_symbol("feedback", prepare_feedback)
+        host.core.read_word, host.core.write_word = read_word, write_word
+        self.assertEqual(machine.run(until=lambda: not audio.running,
+                                     until_ms=machine.milliseconds() + 200), "condition met")
+        host.core.read_word, host.core.write_word = host.read_word, host.write_word
+        self.assertTrue(reset)
+        self.assertEqual(queued, packet_under_way, "feedback queued while a bus reset was pending")
+        self.assertEqual(machine.run(until=lambda: audio.running,
+                                     until_ms=machine.milliseconds() + 1500), "condition met")
+        expected_after_reset = len(host.expected)
+        machine.run(until_ms=machine.milliseconds() + 100)
+        self.assertGreater(len(host.expected), expected_after_reset + 6000)
 
     def cycle_pages(self, machine):
         for direction in (1, 1, -1, -1):
