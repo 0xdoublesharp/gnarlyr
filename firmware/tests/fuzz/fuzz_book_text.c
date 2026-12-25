@@ -17,6 +17,7 @@ enum {
     FORWARD_READS = 3 + BOOK_PAGE_LINES + 16384 / READ_SPAN,
     SCAN_READS = 3 * (2 + 2048 / READ_SPAN),
     BACK_SPAN = 2048 + BOOK_PAGE_LINES * 64 + 8,
+    LONGEST_LEFT = BOOK_PAGE_LINES * BOOK_LINE_BYTES,
     FIT_CALLS = 300,
     FORWARD_PAGES = 8,
     BACK_PAGES = 3,
@@ -144,16 +145,25 @@ static uint32_t true_utf8(uint32_t code, char *out)
     return length;
 }
 
+/* Joined letters come apart. A wide space is four spaces, and a thin one is a narrow space that
+   does not break. */
 static uint32_t true_text(uint32_t code, char *out)
 {
-    if (code == '\t') {
+    static const char *const JOINED[] = {"ff", "fi", "fl", "ffi", "ffl", "st", "st"};
+    if (code >= 0xFB00 && code <= 0xFB06) {
+        size_t length = strlen(JOINED[code - 0xFB00]);
+        memcpy(out, JOINED[code - 0xFB00], length);
+        return (uint32_t)length;
+    }
+    if (code == '\t' || code == 0x2001 || code == 0x2003) {
         memcpy(out, "    ", 4);
         return 4;
     }
     if (code != '\n' && never_shows(code)) {
         return 0;
     }
-    return true_utf8(code >= 0x2000 && code <= 0x200A ? ' ' : code, out);
+    bool thin = code >= 0x2008 && code <= 0x200A;
+    return true_utf8(thin ? 0x202F : code >= 0x2000 && code <= 0x2007 ? ' ' : code, out);
 }
 
 static void find_truth(const Book *book)
@@ -205,6 +215,16 @@ static uint32_t skip_blank(uint32_t seen)
     return seen + (uint32_t)strspn(truth.text + seen, " \n");
 }
 
+/* The letters after the last line of a paragraph are blanks and a line end. The other way round, a
+   line end may come too far behind the blanks for the line to know of it. */
+static void check_end(const BookPage *shown, uint32_t index, uint32_t seen)
+{
+    const char *line = shown->text + shown->lines[index];
+    if ((shown->ends >> index & 1u) != 0 && line[strspn(line, " ")] != '\0') {
+        fuzz_require(truth.text[seen + strspn(truth.text + seen, " ")] == '\n');
+    }
+}
+
 /* A line must be exactly the next text of the file. Only blanks before it may be missing. */
 static uint32_t check_line(const char *line, uint32_t seen)
 {
@@ -235,9 +255,11 @@ static void check_page(const Book *book, const BookPage *shown)
         fuzz_require(used < BOOK_PAGE_BYTES && shown->lines[index] == used);
         fuzz_require(memchr(shown->text + used, '\0', BOOK_PAGE_BYTES - used) != NULL);
         seen = check_line(shown->text + used, seen);
+        check_end(shown, index, seen);
         used += (uint32_t)strlen(shown->text + used) + 1;
     }
     fuzz_require(skip_blank(seen) == skip_blank(truth.before[shown->end]));
+    fuzz_require(shown->ends >> shown->count == 0);
 }
 
 /* True when the next page would be the last one and show nothing. */
@@ -259,12 +281,18 @@ static void read_page(Book *book, uint32_t start, BookPage *shown)
     check_page(book, shown);
 }
 
-static void read_page_before(Book *book, uint32_t end, BookPage *shown)
+/* `left` is how long the page just left claims to be, 0 for no such page. */
+static void read_page_before(Book *book, uint32_t end, uint32_t left, BookPage *shown)
 {
     memset(shown, 0x5A, sizeof *shown);
+    if (left > 0) {
+        shown->start = end;
+        shown->end = end + left;
+    }
+    uint32_t more = left <= LONGEST_LEFT ? left + left / 8 : 0;
     book->reads = 0;
     fuzz_require(book_page_before(&book->text, book->fit, end, shown));
-    fuzz_require(book->reads <= FORWARD_READS + SCAN_READS + BACK_SPAN);
+    fuzz_require(book->reads <= FORWARD_READS + SCAN_READS + BACK_SPAN + more);
     fuzz_require(shown->end == truth.begins[end]);
     check_page(book, shown);
 }
@@ -295,16 +323,19 @@ static void walk_forward(Book *book, uint32_t start)
     }
 }
 
+/* The first page back gets any length, the next ones that of the page just left. */
 static void walk_back(Book *book, uint32_t end)
 {
+    uint32_t left = end * 7u % (LONGEST_LEFT + LONGEST_LEFT / 4);
     book->fits = 0;
     for (int pages = 0; pages < BACK_PAGES && book->fits < FIT_CALLS; pages++) {
         if (truth.begins[end] == book->text.start) {
             break;
         }
-        read_page_before(book, end, &page);
+        read_page_before(book, end, left, &page);
         check_reads_again(book, &page);
         end = page.start;
+        left = page.end - page.start;
     }
 }
 
@@ -326,12 +357,14 @@ static uint32_t put_code(uint8_t *out, uint32_t code, BookEncoding encoding)
     return 2;
 }
 
-/* What a byte is in a spelled file: above ASCII a character that shows as a space, ends a line or
-   never shows, or a neighbour of one. Chance alone hardly ever makes these. */
+/* What a byte is in a spelled file: above ASCII a character that shows as a space or as several
+   letters, ends a line or never shows, or a neighbour of one. Chance alone hardly ever makes these.
+ */
 static uint32_t spelled(uint8_t byte)
 {
-    static const uint16_t OTHERS[] = {0x7F,  0x80,  0x9F,   0xA0,   0xAC,   0xAD,   0xAE,   0x61B,
-                                      0x61C, 0x61D, 0x2070, 0x3000, 0xD7FF, 0xFEFE, 0xFEFF, 0xFFFD};
+    static const uint16_t OTHERS[] = {0x7F,   0x80,   0x9F,   0xA0,   0xAC,   0xAD,
+                                      0xAE,   0x61C,  0xFAFF, 0xFB00, 0xFB02, 0xFB03,
+                                      0xFB06, 0xFB07, 0xFEFF, 0xFFFD};
     return byte < 0x80 ? byte : byte < 0xF0 ? 0x1F80u + byte : OTHERS[byte - 0xF0];
 }
 

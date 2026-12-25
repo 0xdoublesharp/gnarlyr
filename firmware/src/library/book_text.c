@@ -111,15 +111,16 @@ static uint32_t decode(const BookText *text, const char **cursor)
     return byte - 0x80u < 0x20u ? WINDOWS_1252[byte - 0x80u] : byte;
 }
 
-/* What a character is on the page: '\n' for every line end, ' ' for the spaces of typesetting,
-   which most fonts lack, and 0 for controls and marks that never show. */
+/* What a character is on the page: '\n' for every line end and 0 for controls and marks that never
+   show. Most fonts lack the spaces of typesetting. The widest ones indent like a tab, and the thin
+   ones become a narrow space that ends no line, since they stand between a word and its mark. */
 static uint32_t shown_code(uint32_t code)
 {
     if (code == 0x2028u || code == 0x2029u) {
         return '\n';
     }
     if (code - 0x2000u <= 0xAu) {
-        return ' ';
+        return code >= 0x2008u ? 0x202Fu : (code & ~2u) == 0x2001u ? '\t' : ' ';
     }
     bool hidden = code - 0x7Fu <= 0x20u || code == 0xADu || code == 0x61Cu || code == 0x200Bu ||
                   (code & ~1u) == 0x200Eu || code - 0x202Au <= 4u || code - 0x2060u <= 0xFu ||
@@ -171,6 +172,18 @@ static bool window_align(Window *window, uint32_t *offset)
     return true;
 }
 
+/* Letters that old type and some converters join, from U+FB00 on. Most fonts lack them. */
+static const char JOINED[][LONGEST_CODE] = {"ff", "fi", "fl", "ffi", "ffl", "st", "st"};
+
+static uint32_t joined_text(const char *letters, char *out)
+{
+    uint32_t length = 0;
+    for (; letters[length] != '\0'; length++) {
+        out[length] = letters[length];
+    }
+    return length;
+}
+
 /* The UTF-8 for a character of the page. */
 static uint32_t shown_text(uint32_t code, char *out)
 {
@@ -182,6 +195,9 @@ static uint32_t shown_text(uint32_t code, char *out)
     }
     if (code < ' ') {
         return 0;
+    }
+    if (code - 0xFB00u < sizeof JOINED / sizeof JOINED[0]) {
+        return joined_text(JOINED[code - 0xFB00u], out);
     }
     uint32_t length = utf8_code_point_length(code);
     for (uint32_t index = length - 1; index > 0; index--) {
@@ -287,8 +303,8 @@ static size_t layout_cut(const Layout *layout, const char *out, uint32_t filled)
     return cut < filled ? cut : filled;
 }
 
-/* Moves past `cut` bytes of shown text, the spaces a wrap swallows and the line end after them.
-   True at a line end. */
+/* Moves past `cut` bytes of shown text, the spaces a wrap swallows and the line end after them. A
+   character of several letters is not split. True at a line end. */
 static bool layout_take(Layout *layout, size_t cut, uint32_t *length)
 {
     char shown[LONGEST_CODE];
@@ -299,10 +315,11 @@ static bool layout_take(Layout *layout, size_t cut, uint32_t *length)
         if (code == NO_CODE) {
             return false;
         }
-        if (*length >= cut && code > ' ') {
+        uint32_t count = shown_text(code, shown);
+        if (code > ' ' && *length > 0 && *length + count > cut) {
             return false;
         }
-        *length += *length < cut ? shown_text(code, shown) : 0;
+        *length += *length < cut ? count : 0;
         layout->at = next;
     }
     return code == '\n';
@@ -324,8 +341,10 @@ static bool layout_line(Layout *layout)
         filled = layout_fill(layout, out, &ended);
     }
     uint32_t length = 0;
-    if (layout_take(layout, layout_cut(layout, out, filled), &length) || length > 0) {
+    bool ends = layout_take(layout, layout_cut(layout, out, filled), &length);
+    if (ends || length > 0) {
         out[length] = '\0';
+        page->ends |= (uint32_t)ends << page->count;
         layout->starts[page->count] = (uint16_t)(start - layout->from);
         page->lines[page->count++] = (uint16_t)layout->used;
         layout->used += length + 1;
@@ -347,6 +366,7 @@ static void layout_drop_line(Layout *layout)
         page->text[index] = page->text[index + cut];
     }
     page->count--;
+    page->ends >>= 1;
     for (uint32_t index = 0; index < page->count; index++) {
         page->lines[index] = (uint16_t)(page->lines[index + 1] - cut);
         layout->starts[index] = layout->starts[index + 1];
@@ -369,6 +389,7 @@ static bool layout_run(Layout *layout, uint32_t start, uint32_t stop, bool last)
     BookPage *page = layout->page;
     page->start = start;
     page->count = 0;
+    page->ends = 0;
     page->text[0] = '\0';
     layout->used = 0;
     layout->from = start;
@@ -446,28 +467,51 @@ static bool find_anchor(Window *window, uint32_t limit, uint32_t *anchor)
     return true;
 }
 
+/* How far back to look first: a little more than the page just left holds, if that is known and
+   more than LINE_SPAN gives. */
+static uint32_t first_span(const Layout *layout, uint32_t end)
+{
+    const BookPage *left = layout->page;
+    uint32_t bytes = left->end - left->start;
+    uint32_t span = layout->lines * LINE_SPAN;
+    bool known = left->start == end && bytes <= layout->lines * BOOK_LINE_BYTES;
+    return known && bytes + bytes / 8 > span ? bytes + bytes / 8 : span;
+}
+
+/* Lays out the last lines before `end`, from at least `span` bytes back if there are so many.
+   `enough` when starting farther back would show no more. */
+static bool layout_back(Layout *layout, uint32_t end, uint32_t span, bool *enough)
+{
+    uint32_t first = layout->window.text->start;
+    uint32_t anchor = 0;
+    if (!find_anchor(&layout->window, end - first > span ? end - span : first, &anchor) ||
+        !layout_run(layout, anchor, end, true)) {
+        return false;
+    }
+    *enough = anchor == first || layout->page->start != anchor || layout_is_full(layout);
+    return true;
+}
+
 bool book_page_before(const BookText *text, BookFit fit, uint32_t end, BookPage *page)
 {
     Layout layout;
     layout_open(&layout, text, &fit, page);
+    uint32_t most = layout.lines * BOOK_LINE_BYTES;
+    uint32_t span = first_span(&layout, end);
+    bool enough = false;
     if (!window_align(&layout.window, &end)) {
         return false;
     }
     if (end == text->start) {
         return layout_forward(&layout, end);
     }
-    uint32_t anchor = 0;
-    uint32_t span = layout.lines * LINE_SPAN;
-    do {
-        uint32_t limit = end - text->start > span ? end - span : text->start;
-        if (!find_anchor(&layout.window, limit, &anchor) ||
-            !layout_run(&layout, anchor, end, true)) {
-            return false;
+    while (layout_back(&layout, end, span, &enough)) {
+        if (enough || span >= most) {
+            return true;
         }
-        span *= 2;
-    } while (page->start == anchor && anchor != text->start && page->count < layout.lines &&
-             span <= layout.lines * BOOK_LINE_BYTES);
-    return true;
+        span = span < most / 2 ? 2 * span : most;
+    }
+    return false;
 }
 
 uint8_t book_text_percent(const BookText *text, uint32_t offset)

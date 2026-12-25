@@ -34,10 +34,11 @@ typedef struct BookFit {
 } BookFit;
 
 /* `start` and `end` are byte offsets in the file. `lines` index NUL-terminated strings in `text`.
- */
+   A bit of `ends` tells that the line of that number is the last one of its paragraph. */
 typedef struct BookPage {
     uint32_t start;
     uint32_t end;
+    uint32_t ends;
     uint16_t lines[BOOK_PAGE_LINES];
     uint8_t count;
     char text[BOOK_PAGE_BYTES];
@@ -51,7 +52,8 @@ uint32_t book_text_align(const BookText *text, uint32_t offset);
    it, so that no empty page follows. */
 bool book_page_read(const BookText *text, BookFit fit, uint32_t start, BookPage *page);
 /* Lays out the page before `end`: no text between the two pages is lost or shown twice. With no
-   text before `end` it lays out the first page. */
+   text before `end` it lays out the first page. While `page` still holds the page that starts at
+   `end`, its length tells how far back to look first. */
 bool book_page_before(const BookText *text, BookFit fit, uint32_t end, BookPage *page);
 /* 0 at the first character and 100 only when `offset` reaches the end. */
 uint8_t book_text_percent(const BookText *text, uint32_t offset);

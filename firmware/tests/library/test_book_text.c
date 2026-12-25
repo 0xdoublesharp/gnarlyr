@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -323,11 +324,50 @@ static void check_between_letters(uint32_t first, uint32_t last, const char *sho
     }
 }
 
-static void the_spaces_of_typesetting_show_as_plain_spaces(void)
+static void check_character(uint32_t code, const char *shown)
 {
-    check_between_letters(0x2000, 0x200A, "a b");
-    CHECK(open_string("one\xE2\x80\x83two\xE2\x80\x89three"));
-    CHECK(first_page_shows(4, "one|two|thre|e"));
+    check_between_letters(code, code, shown);
+}
+
+static void the_spaces_of_typesetting_become_spaces_that_every_font_has(void)
+{
+    static const char thin[] = "a\xE2\x80\xAF"
+                               "b";
+    check_character(0x2000, "a b");
+    check_character(0x2001, "a    b");
+    check_character(0x2002, "a b");
+    check_character(0x2003, "a    b");
+    check_between_letters(0x2004, 0x2007, "a b");
+    check_between_letters(0x2008, 0x200A, thin);
+}
+
+/* A thin space stands before a mark of French or between two quotes. */
+static void a_line_ends_at_a_wide_space_but_not_at_a_thin_one(void)
+{
+    CHECK(open_string("Pourquoi\xE2\x80\x82non\xE2\x80\x89?"));
+    CHECK(first_page_shows(12, "Pourquoi|non\xE2\x80\xAF?"));
+    CHECK(open_string("Pourquoi\xE2\x80\x83non\xE2\x80\x8A?"));
+    CHECK(first_page_shows(13, "Pourquoi    |non\xE2\x80\xAF?"));
+}
+
+static void joined_letters_are_spelled_out(void)
+{
+    static const char *const shown[] = {"affb", "afib", "aflb", "affib", "afflb", "astb", "astb"};
+    check_character(0xFAFF, NULL);
+    for (uint32_t index = 0; index < sizeof shown / sizeof shown[0]; index++) {
+        check_character(0xFB00 + index, shown[index]);
+    }
+    check_character(0xFB07, NULL);
+}
+
+/* The word is wider than the line. Half of the letters would show twice or not at all. */
+static void joined_letters_stay_on_one_line(void)
+{
+    CHECK(open_string("abc\xEF\xAC\x83"
+                      "de"));
+    CHECK(first_page_shows(4, "abc|ffid|e"));
+    CHECK(first_page_shows(6, "abcffi|de"));
+    CHECK(first_page_shows(2, "ab|c|ffi|de"));
 }
 
 static void marks_that_only_steer_the_text_are_left_out(void)
@@ -560,24 +600,31 @@ static void paging_back_and_forward_loses_and_repeats_nothing(void)
 
 static bool same_page(const BookPage *first, const BookPage *second)
 {
-    bool same =
-        first->start == second->start && first->end == second->end && first->count == second->count;
+    bool same = first->start == second->start && first->end == second->end &&
+                first->count == second->count && first->ends == second->ends;
     for (int index = 0; same && index < first->count; index++) {
         same = strcmp(line_of(first, index), line_of(second, index)) == 0;
     }
     return same;
 }
 
+/* Each page is found again from the next one alone, and in the place of the next one. */
 static void check_pages_return(const char *text, size_t columns, uint8_t lines)
 {
+    static BookPage left;
     BookFit fit = columns_fit(&columns, lines);
     CHECK(open_string(text));
     CHECK(book_page_read(&book.text, fit, 0, &page));
     while (page.end < book.text.size) {
         CHECK_EQUAL(lines, page.count);
-        CHECK(book_page_before(&book.text, fit, page.end, &other));
-        CHECK(same_page(&page, &other));
-        CHECK(book_page_read(&book.text, fit, page.end, &page));
+        left = page;
+        other = (BookPage){0};
+        CHECK(book_page_before(&book.text, fit, left.end, &other));
+        CHECK(same_page(&left, &other));
+        CHECK(book_page_read(&book.text, fit, left.end, &page));
+        other = page;
+        CHECK(book_page_before(&book.text, fit, left.end, &other));
+        CHECK(same_page(&left, &other));
     }
 }
 
@@ -618,6 +665,92 @@ static void paging_back_through_long_paragraphs_returns_the_same_full_page(void)
     long_paragraphs(text, letters, sizeof letters / sizeof letters[0]);
     check_pages_return(text, 60, 7);
     check_pages_return(text, 45, 12);
+}
+
+typedef struct CountedFit {
+    size_t columns;
+    uint32_t calls;
+} CountedFit;
+
+static size_t wrap_counted(void *context, const char *text)
+{
+    CountedFit *fit = context;
+    fit->calls++;
+    return wrap_columns(&fit->columns, text);
+}
+
+/* 84 bytes on each line. Laying them out reads letters from storage, so it should be done once. */
+static void a_page_of_chinese_going_back_is_laid_out_once(void)
+{
+    static const char *const letters[] = {"東", "京", "中"};
+    static char text[FILE_BYTES];
+    CountedFit counted = {.columns = 28};
+    BookFit fit = {.line = wrap_counted, .context = &counted, .lines = 7};
+    random_text(text, 5000, letters, sizeof letters / sizeof letters[0]);
+    CHECK(open_string(text));
+    CHECK(book_page_read(&book.text, fit, 9000, &page));
+    for (int turn = 0; turn < 10; turn++) {
+        counted.calls = 0;
+        CHECK(book_page_before(&book.text, fit, page.start, &page));
+        CHECK_EQUAL(7, page.count);
+        CHECK(counted.calls <= 9);
+    }
+}
+
+static void a_wrong_length_of_the_last_page_does_no_harm(void)
+{
+    static const uint32_t lengths[] = {0,          1,         500, 5000, 14 * BOOK_LINE_BYTES,
+                                       FILE_BYTES, UINT32_MAX};
+    static char text[FILE_BYTES];
+    size_t columns = 30;
+    BookFit fit = columns_fit(&columns, 14);
+    random_text(text, 4000, TEXTS[0].pieces, TEXTS[0].count);
+    CHECK(open_string(text));
+    CHECK(book_page_read(&book.text, fit, 0, &page));
+    CHECK(book_page_read(&book.text, fit, page.end, &page));
+    for (size_t index = 0; index < sizeof lengths / sizeof lengths[0]; index++) {
+        other.start = page.end;
+        other.end = page.end + lengths[index];
+        book.memory.reads = 0;
+        CHECK(book_page_before(&book.text, fit, page.end, &other));
+        CHECK(same_page(&page, &other));
+        CHECK(book.memory.reads <= 100);
+    }
+}
+
+/* The short lines of the page just left suggest too little for the long ones before them. */
+static void a_full_page_comes_before_one_of_shorter_lines(void)
+{
+    static char text[FILE_BYTES];
+    size_t columns = 200;
+    size_t used = 0;
+    for (int word = 0; word < 1000; word++) {
+        used += (size_t)snprintf(text + used, sizeof text - used, "%03d ", word);
+    }
+    uint32_t start = (uint32_t)used + 1;
+    for (int line = 0; line < 14; line++) {
+        used += (size_t)snprintf(text + used, sizeof text - used, "\n%0120d", line);
+    }
+    CHECK(open_string(text));
+    CHECK(book_page_read(&book.text, columns_fit(&columns, 7), start, &page));
+    CHECK_EQUAL(start + 7 * 121, page.end);
+    CHECK(book_page_before(&book.text, columns_fit(&columns, 7), start, &page));
+    CHECK_EQUAL(7, page.count);
+    CHECK_EQUAL(start, page.end);
+}
+
+static void a_page_tells_which_lines_end_a_paragraph(void)
+{
+    size_t columns = 5;
+    CHECK(open_string("one two three  \nfour\n\nfive six seven eight"));
+    CHECK(first_page_shows(columns, "one|two|three|four||five|six|seven|eight"));
+    CHECK_EQUAL(0x1C, page.ends);
+    CHECK(book_page_before(&book.text, columns_fit(&columns, 5), book.text.size, &page));
+    CHECK(page_shows(&page, "|five|six|seven|eight"));
+    CHECK_EQUAL(0x01, page.ends);
+    CHECK(book_page_before(&book.text, columns_fit(&columns, 2), page.start, &page));
+    CHECK(page_shows(&page, "three|four"));
+    CHECK_EQUAL(0x03, page.ends);
 }
 
 static void before_the_first_page_comes_the_first_page(void)
@@ -927,7 +1060,10 @@ int main(void)
         TEST_CASE(every_encoding_shows_the_same_text),
         TEST_CASE(every_newline_ends_one_line_and_blank_lines_stay),
         TEST_CASE(tabs_widen_and_what_cannot_be_seen_is_left_out),
-        TEST_CASE(the_spaces_of_typesetting_show_as_plain_spaces),
+        TEST_CASE(the_spaces_of_typesetting_become_spaces_that_every_font_has),
+        TEST_CASE(a_line_ends_at_a_wide_space_but_not_at_a_thin_one),
+        TEST_CASE(joined_letters_are_spelled_out),
+        TEST_CASE(joined_letters_stay_on_one_line),
         TEST_CASE(marks_that_only_steer_the_text_are_left_out),
         TEST_CASE(malformed_text_shows_a_mark_and_goes_on),
         TEST_CASE(half_a_unit_at_the_end_completes_nothing),
@@ -936,6 +1072,10 @@ int main(void)
         TEST_CASE(paging_back_and_forward_loses_and_repeats_nothing),
         TEST_CASE(paging_back_returns_the_page_just_left),
         TEST_CASE(paging_back_through_long_paragraphs_returns_the_same_full_page),
+        TEST_CASE(a_page_of_chinese_going_back_is_laid_out_once),
+        TEST_CASE(a_wrong_length_of_the_last_page_does_no_harm),
+        TEST_CASE(a_full_page_comes_before_one_of_shorter_lines),
+        TEST_CASE(a_page_tells_which_lines_end_a_paragraph),
         TEST_CASE(before_the_first_page_comes_the_first_page),
         TEST_CASE(the_page_before_reads_the_same_again_after_a_jump),
         TEST_CASE(a_book_ends_with_the_last_page_that_shows_something),
