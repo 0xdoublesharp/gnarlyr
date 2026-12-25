@@ -2,9 +2,11 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "core/utf8.h"
 #include "gfx/text.h"
+#include "gfx/text_bidi.h"
 #include "ui/icons.h"
 
 enum {
@@ -155,6 +157,11 @@ ArtInitials placeholder_art_initials(const Font *font, const char *text)
             break;
         }
         cursor = skip_separators(cursor);
+    }
+    if (initials.count == PLACEHOLDER_ART_MAX_INITIALS && text_bidi_is_rtl(text, SIZE_MAX, false)) {
+        uint32_t first = initials.letters[0];
+        initials.letters[0] = initials.letters[1];
+        initials.letters[1] = first;
     }
     return initials;
 }
