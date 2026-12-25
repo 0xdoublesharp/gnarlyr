@@ -257,9 +257,6 @@ class DecoderLoad:
         self.ring_bytes = RING_BYTES.get(program, 65536)
         self.core = Core1((self.directory / (name + ".bin")).read_bytes(), self.ring_bytes)
         symbols = load_symbols(self.directory / ("echo_" + name + ".elf"))
-        if "hal_system_loop_cycles" in symbols:
-            self.core.uc.mem_write(symbols["hal_system_loop_cycles"],
-                                   b"\x00\x21\x01\x60\x41\x60\x70\x47")
         self.counter, self.in_units = self.elapsed_counter(symbols)
         self.wfi = self.find_wfi(symbols["core1_idle"])
         self._mhz, self._reload, self._period_start = 100, 0, 0.0

@@ -30,7 +30,7 @@ OGG_END = struct.pack("<IIQ", 0, 4, (1 << 64) - 1)
 SHARED = 0x01020000
 INPUT_BASE = 0x0102E000
 INPUT_BYTES = 0x32000
-COMMAND_BENCH = 0
+COMMAND_NONE = 0
 COMMAND_DECODE = 1
 FLAC_FIELDS = {"input_bytes": 0x10, "rate": 0x14, "channels": 0x18, "bits": 0x1C,
                "min_block": 0x20, "max_block": 0x24, "total": 0x28}
@@ -208,7 +208,7 @@ def bench_flac(paths, path, _):
     if len(frames) > INPUT_BYTES:
         raise RuntimeError("the FLAC fixture does not fit core 1's input region")
     program = paths.program("core1")
-    idle = flac_run(program, COMMAND_BENCH).instructions
+    idle = flac_run(program, COMMAND_NONE).instructions
     machine = flac_run(program, COMMAND_DECODE, info, frames)
     if machine.word(SHARED + FLAC_BLOCKS) == 0:
         raise RuntimeError("no FLAC frame decoded")

@@ -26,8 +26,6 @@ enum {
     SETTLE_READS = 4000,
     WIDE_LIMIT = 32,
     SMALLEST_HARDWARE_ORDER = 3,
-    TIMING_VECTOR = 9,
-    VECTOR_COUNT = 17,
     EXPECTED_OFFSET = FLAC_ACCEL_TEST_BLOCK
 };
 
@@ -39,12 +37,13 @@ typedef struct TestVector {
     uint8_t shift;
 } TestVector;
 
-static const TestVector VECTORS[VECTOR_COUNT] = {
-    {4096, 16, 12, 8, 11},  {4608, 16, 12, 12, 12}, {1152, 16, 13, 3, 12},  {192, 16, 12, 16, 9},
-    {4608, 16, 14, 4, 0},   {4608, 12, 15, 32, 14}, {576, 20, 8, 8, 7},     {1001, 16, 12, 8, 11},
-    {4096, 24, 15, 32, 15}, {4608, 24, 15, 12, 14}, {192, 24, 15, 8, 13},   {1152, 24, 14, 3, 13},
-    {4096, 16, 15, 32, 15}, {4608, 24, 15, 32, 15}, {2304, 24, 12, 16, 11}, {3001, 24, 15, 24, 15},
-    {4093, 24, 15, 32, 14},
+/* The first FLAC after a start waits for this test, even in the middle of a song change. */
+static const TestVector VECTORS[FLAC_ACCEL_TEST_VECTORS] = {
+    {256, 16, 12, 8, 11},  {576, 16, 12, 12, 12}, {576, 16, 13, 3, 12},  {192, 16, 12, 16, 9},
+    {4608, 16, 14, 4, 0},  {256, 12, 15, 32, 14}, {576, 20, 8, 8, 7},    {1001, 16, 12, 8, 11},
+    {256, 24, 15, 32, 15}, {576, 24, 15, 12, 14}, {192, 24, 15, 8, 13},  {4608, 24, 14, 3, 13},
+    {256, 16, 15, 32, 15}, {512, 24, 15, 32, 15}, {576, 24, 12, 16, 11}, {301, 24, 15, 24, 15},
+    {4093, 24, 15, 8, 14},
 };
 
 static void write(const AccelBus *bus, uint32_t address, uint32_t value)
@@ -245,22 +244,13 @@ static uint32_t first_difference(const int32_t *left, const int32_t *right, uint
     return count;
 }
 
-AccelBlock flac_accel_timing_block(int32_t *scratch)
-{
-    const TestVector *vector = &VECTORS[TIMING_VECTOR];
-    AccelBlock block = {.samples = vector->samples, .order = vector->order, .shift = vector->shift};
-    prepare(vector, 0x9E3779B9u + TIMING_VECTOR, scratch, scratch + EXPECTED_OFFSET,
-            block.coefficients);
-    return block;
-}
-
 AccelTest flac_accel_self_test(const AccelBus *bus, int32_t *scratch, uint32_t scratch_address)
 {
     AccelTest test = {.narrow_ok = true, .wide_ok = true};
     int32_t coefficients[FLAC_ACCEL_MAX_ORDER];
     int32_t *expected = scratch + EXPECTED_OFFSET;
     flac_accel_start(bus);
-    for (int index = 0; index < VECTOR_COUNT; index++) {
+    for (int index = 0; index < FLAC_ACCEL_TEST_VECTORS; index++) {
         const TestVector *vector = &VECTORS[index];
         bool wide = flac_lpc_is_wide(vector->bits, vector->precision, vector->order);
         if (wide ? !test.wide_ok : !test.narrow_ok) {

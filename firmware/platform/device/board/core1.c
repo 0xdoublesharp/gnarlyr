@@ -17,7 +17,7 @@ enum {
     LOWEST_PLL_MHZ = CORE1_LOWEST_PLL_MHZ,
     CORE1_RAM_BYTES = 0x60000,
     WORD_BYTES = 4,
-    DECODE_TIMEOUT_MS = 10000,
+    ACCEL_TEST_TIMEOUT_MS = 1000,
     REPLY_TIMEOUT_MS = CORE1_IMAGE_REPLY_MS,
     SECTOR_BYTES = CORE1_IMAGE_SECTOR_BYTES,
     MP3_PROGRAM_OFFSET = 0x240000,
@@ -36,7 +36,6 @@ bool board_core1_active;
 static bool accel_known;
 static uint32_t accel_classes;
 
-static HalCore1Accel run_accel_test(bool keep_running);
 static uint8_t power_steps;
 static uint32_t power_step_ms;
 static uint16_t loaded_image_sector;
@@ -76,25 +75,6 @@ __attribute__((noinline)) static Core1Result stop_core1(void)
     board_core1_active = false;
     loaded_image_sector = 0;
     return core1_stop(&BUS);
-}
-
-static HalCore1Status status_of(Core1Result result)
-{
-    switch (result) {
-    case CORE1_OK:
-        return HAL_CORE1_RAN;
-    case CORE1_NO_POWER:
-        return HAL_CORE1_NO_POWER;
-    case CORE1_NO_REPLY:
-        return HAL_CORE1_NO_REPLY;
-    case CORE1_BAD_REPLY:
-        return HAL_CORE1_BAD_REPLY;
-    case CORE1_NO_STOP:
-        return HAL_CORE1_NO_STOP;
-    case CORE1_TOO_BIG:
-        return HAL_CORE1_BAD_REPLY;
-    }
-    return HAL_CORE1_BAD_REPLY;
 }
 
 static bool copy_program_sectors(uint32_t first_sector, uint32_t size, uint32_t expected_crc)
@@ -178,8 +158,27 @@ static Core1Result place_program(Core1Program program)
     return result;
 }
 
+/* The first song that core 1 decodes runs it, so that a later change to FLAC does not wait. */
+static void test_accelerator(void)
+{
+    uint32_t pll_mhz = hal_system_clock_mhz();
+    if (accel_known || place_program(CORE1_PROGRAM_FLAC) != CORE1_OK) {
+        return;
+    }
+    register_write(CORE1_SHARED_COMMAND, CORE1_COMMAND_ACCEL);
+    (void)core1_run(&BUS, ACCEL_TEST_TIMEOUT_MS);
+    accel_classes =
+        register_read(CORE1_SHARED_ACCEL_STATUS) & (CORE1_ACCEL_NARROW | CORE1_ACCEL_WIDE);
+    accel_known = true;
+    board_core1_active = true;
+    core1_warm_reset(&BUS, pll_mhz, core1_divider_for(pll_mhz));
+}
+
 static Core1Result load_program(Core1Program program)
 {
+    if (program != CORE1_PROGRAM_USB_EQ && program != CORE1_PROGRAM_EQ_PIPE) {
+        test_accelerator();
+    }
     uint16_t sector = PROGRAM_SECTORS[program];
     Core1Result result = CORE1_OK;
     if (board_core1_active && sector != 0 && loaded_image_sector == sector) {
@@ -222,9 +221,7 @@ CORE_SEAM bool board_core1_start_stream(Core1Program program)
     if (board_core1_active && board_core1_streaming_program == program) {
         return true;
     }
-    if (program == CORE1_PROGRAM_FLAC && !accel_known) {
-        (void)run_accel_test(true);
-    } else if (!board_core1_active) {
+    if (!board_core1_active) {
         board_core1_stop();
     }
     uint32_t pll_mhz = hal_system_clock_mhz();
@@ -350,97 +347,6 @@ HalCore1Load hal_system_core1_load(void)
     }
     return (HalCore1Load){.elapsed_cycles = register_read(CORE1_SHARED_CYCLES),
                           .idle_cycles = register_read(CORE1_SHARED_IDLE_CYCLES)};
-}
-
-static Core1Result run_flac_command(uint32_t pll_mhz, uint32_t command, uint32_t timeout_ms,
-                                    uint32_t *mhz)
-{
-    uint32_t divider = core1_divider_for(pll_mhz);
-    *mhz = pll_mhz / divider;
-    Core1Result result = core1_power_up(&BUS, pll_mhz, divider);
-    if (result == CORE1_OK) {
-        result = place_program(CORE1_PROGRAM_FLAC);
-    }
-    if (result == CORE1_OK) {
-        register_write(CORE1_SHARED_COMMAND, command);
-        result = core1_run(&BUS, timeout_ms);
-    }
-    return result;
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    if (board_core1_active || power_steps > 0) {
-        return (HalCore1Test){.status = HAL_CORE1_BUSY};
-    }
-    uint32_t pll_mhz = hal_system_clock_mhz();
-    if (pll_mhz < LOWEST_PLL_MHZ) {
-        return (HalCore1Test){.status = HAL_CORE1_NEEDS_PLL};
-    }
-    HalCore1Test test = {.status = HAL_CORE1_RAN};
-    Core1Result result =
-        run_flac_command(pll_mhz, CORE1_COMMAND_BENCH, REPLY_TIMEOUT_MS, &test.mhz);
-    if (result == CORE1_OK) {
-        test.cycles = (HalLoopCycles){.register_centi = register_read(CORE1_SHARED_REGISTER_CENTI),
-                                      .memory_centi = register_read(CORE1_SHARED_MEMORY_CENTI)};
-    }
-    Core1Result stopped = stop_core1();
-    test.status = status_of(result != CORE1_OK ? result : stopped);
-    return test;
-}
-
-static bool streaming_music(void)
-{
-    const char *current = board_audio_current_path();
-    return board_core1_active && current != NULL && current[0] != '\0';
-}
-
-static HalCore1Accel accel_results(HalCore1Accel result)
-{
-    uint32_t status = register_read(CORE1_SHARED_ACCEL_STATUS);
-    uint32_t failed = register_read(CORE1_SHARED_ACCEL_FAILED);
-    uint32_t ticks_per_us = result.mhz == 0 ? 1 : result.mhz;
-    result.narrow_ok = (status & CORE1_ACCEL_NARROW) != 0;
-    result.wide_ok = (status & CORE1_ACCEL_WIDE) != 0;
-    result.timed_out = (status & CORE1_ACCEL_TIMED_OUT) != 0;
-    result.failed_vector = (uint8_t)(failed >> 16);
-    result.failed_sample = failed & 0xFFFFu;
-    result.hardware_us = register_read(CORE1_SHARED_ACCEL_HARDWARE_TICKS) / ticks_per_us;
-    result.software_us = register_read(CORE1_SHARED_ACCEL_SOFTWARE_TICKS) / ticks_per_us;
-    accel_known = true;
-    accel_classes = status & (CORE1_ACCEL_NARROW | CORE1_ACCEL_WIDE);
-    return result;
-}
-
-static HalCore1Accel run_accel_test(bool keep_running)
-{
-    board_core1_stop();
-    uint32_t pll_mhz = hal_system_clock_mhz();
-    if (pll_mhz < LOWEST_PLL_MHZ) {
-        return (HalCore1Accel){.status = HAL_CORE1_NEEDS_PLL};
-    }
-    HalCore1Accel result = {.status = HAL_CORE1_RAN};
-    Core1Result ran =
-        run_flac_command(pll_mhz, CORE1_COMMAND_ACCEL, DECODE_TIMEOUT_MS, &result.mhz);
-    if (ran == CORE1_OK) {
-        result = accel_results(result);
-        if (keep_running && !result.timed_out) {
-            board_core1_active = true;
-            board_core1_streaming_program = CORE1_PROGRAM_HELD;
-            return result;
-        }
-    }
-    Core1Result stopped = stop_core1();
-    result.status = status_of(ran != CORE1_OK ? ran : stopped);
-    return result;
-}
-
-HalCore1Accel hal_system_core1_accel_test(void)
-{
-    if (streaming_music()) {
-        return (HalCore1Accel){.status = HAL_CORE1_BUSY};
-    }
-    return run_accel_test(false);
 }
 
 static bool lent;

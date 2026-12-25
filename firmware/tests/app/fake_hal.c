@@ -240,9 +240,6 @@ typedef struct FakeHal {
     bool coasting;
     bool drew_coasting;
     int test_tone_count;
-    int loop_bench_count;
-    int core1_test_count;
-    int core1_accel_count;
     bool dma_tone_running;
     uint32_t dma_tone_rate;
     int audio_service_count;
@@ -1604,11 +1601,6 @@ const uint8_t *fake_hal_file_bytes(const char *path, uint32_t *size)
     return NULL;
 }
 
-int fake_hal_loop_bench_count(void)
-{
-    return fake.loop_bench_count;
-}
-
 void hal_system_stall_test(void)
 {
     fake.stall_test_count++;
@@ -1687,34 +1679,6 @@ int fake_hal_profile_reset_count(void)
 int fake_hal_keep_alive_count(void)
 {
     return fake.keep_alive_count;
-}
-
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    fake.loop_bench_count++;
-    return (HalLoopCycles){.register_centi = 300, .memory_centi = 700};
-}
-
-int fake_hal_core1_test_count(void)
-{
-    return fake.core1_test_count;
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    fake.core1_test_count++;
-    return (HalCore1Test){.status = HAL_CORE1_RAN, .mhz = 100};
-}
-
-int fake_hal_core1_accel_count(void)
-{
-    return fake.core1_accel_count;
-}
-
-HalCore1Accel hal_system_core1_accel_test(void)
-{
-    fake.core1_accel_count++;
-    return (HalCore1Accel){.status = HAL_CORE1_UNAVAILABLE};
 }
 
 HalPowerHold hal_power_boot_hold(void)

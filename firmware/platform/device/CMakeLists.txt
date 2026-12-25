@@ -42,7 +42,6 @@ add_executable(echo_device
     board/loader_reboot.c
     board/input.c
     board/libc.c
-    board/loop_bench.c
     board/internal_volume.c
     board/main.c
     board/mmc.c
@@ -81,7 +80,6 @@ add_executable(echo_core1
     core1/main.c
     core1/startup.c
     board/libc.c
-    board/loop_bench.c
 )
 set_target_properties(echo_core1 PROPERTIES
     SUFFIX .elf
@@ -495,7 +493,6 @@ if(CMAKE_CROSSCOMPILING)
         board/language.c
         board/language_descriptor.c
         board/loader_reboot.c
-        board/loop_bench.c
         board/main.c
         board/mmc.c
         board/overlay.c

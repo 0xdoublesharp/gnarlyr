@@ -34,6 +34,8 @@ FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 51
 CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
+CORE_1_COMMAND = 0x0102000C
+STREAM, ACCELERATOR_TEST = 2, 3
 LARGEST_FRAME_OFFSET = 15
 LARGE_BLOCK_INPUT_BYTES = 64 * 1024
 PROGRAM_BUSY_US = 40000
@@ -127,6 +129,14 @@ class ProcessedBlocks:
         return [block[1:] for block in self.finished if block[0] >= since_ms]
 
 
+def note_core_1_starts(machine):
+    starts = []
+    machine.hook_symbol("core1_power_up", lambda: starts.append("power up"))
+    machine.hook_symbol("core1_run", lambda: starts.append(
+        struct.unpack("<I", machine.read_memory(CORE_1_COMMAND, 4))[0]))
+    return starts
+
+
 class PlayerImageTest(PlayerImageHarness):
     """High-rate playback with core 0 charged about what its code costs on a player.
 
@@ -177,6 +187,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.pipe = EqPipeBridge(rig.audio, (self.elf.parent / "core1_dsd.bin").read_bytes(),
                                  CORE_0_CYCLES_PER_INSTRUCTION)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
+        self.core_1_starts = note_core_1_starts(rig.machine)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
         self.wait_for_initial_music_scan(rig)
@@ -291,6 +302,7 @@ class PlayerImageTest(PlayerImageHarness):
         started_us = rig.audio.started_us
         rig.run_for(2.5 * JOINED_SECONDS * 1000)
         self.assertEqual(2, self.pipe.starts)
+        self.assertEqual([ACCELERATOR_TEST, STREAM], self.core_1_starts)
         self.assertEqual(started_us, rig.audio.started_us)
         self.assertEqual([], rig.audio.underruns(first_ms))
         self.assertEqual(0, rig.audio.output_underruns())

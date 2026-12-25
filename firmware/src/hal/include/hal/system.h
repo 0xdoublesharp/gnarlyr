@@ -139,12 +139,6 @@ void hal_system_set_usb_answer(HalUsbAnswer answer);
 void hal_system_request_usb_mode(HalUsbMode mode);
 void hal_system_set_dac_volume(uint8_t level);
 
-typedef struct HalLoopCycles {
-    uint32_t register_centi;
-    uint32_t memory_centi;
-} HalLoopCycles;
-
-HalLoopCycles hal_system_loop_cycles(void);
 typedef enum HalProfileState {
     HAL_PROFILE_OFF,
     HAL_PROFILE_ON,
@@ -287,36 +281,3 @@ typedef struct HalStartInfo {
 } HalStartInfo;
 
 HalStartInfo hal_system_start_info(void);
-
-typedef enum HalCore1Status {
-    HAL_CORE1_RAN,
-    HAL_CORE1_UNAVAILABLE,
-    HAL_CORE1_NEEDS_PLL,
-    HAL_CORE1_NO_POWER,
-    HAL_CORE1_NO_REPLY,
-    HAL_CORE1_BAD_REPLY,
-    HAL_CORE1_NO_STOP,
-    HAL_CORE1_BUSY
-} HalCore1Status;
-
-typedef struct HalCore1Test {
-    HalCore1Status status;
-    uint32_t mhz;
-    HalLoopCycles cycles;
-} HalCore1Test;
-
-HalCore1Test hal_system_core1_test(void);
-
-typedef struct HalCore1Accel {
-    HalCore1Status status;
-    uint32_t mhz;
-    bool narrow_ok;
-    bool wide_ok;
-    bool timed_out;
-    uint8_t failed_vector;
-    uint32_t failed_sample;
-    uint32_t hardware_us;
-    uint32_t software_us;
-} HalCore1Accel;
-
-HalCore1Accel hal_system_core1_accel_test(void);

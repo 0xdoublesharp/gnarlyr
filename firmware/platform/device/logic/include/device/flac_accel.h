@@ -13,6 +13,7 @@ enum {
     FLAC_ACCEL_MAX_JOB = 4088,
     FLAC_ACCEL_MAX_ORDER = 32,
     FLAC_ACCEL_TEST_BLOCK = 4608,
+    FLAC_ACCEL_TEST_VECTORS = 17,
     FLAC_ACCEL_TEST_WORDS = 2 * FLAC_ACCEL_TEST_BLOCK
 };
 
@@ -47,12 +48,4 @@ bool flac_accel_restore(const AccelBus *bus, uint32_t address, uint32_t count,
 void flac_lpc_restore(int32_t *samples, uint32_t count, const int32_t *coefficients, int order,
                       int shift);
 bool flac_lpc_is_wide(int bits, int precision, int order);
-typedef struct AccelBlock {
-    uint32_t samples;
-    int order;
-    int shift;
-    int32_t coefficients[FLAC_ACCEL_MAX_ORDER];
-} AccelBlock;
-
-AccelBlock flac_accel_timing_block(int32_t *scratch);
 AccelTest flac_accel_self_test(const AccelBus *bus, int32_t *scratch, uint32_t scratch_address);
