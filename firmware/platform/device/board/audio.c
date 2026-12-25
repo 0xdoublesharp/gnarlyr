@@ -1267,8 +1267,8 @@ CORE_COLD bool board_audio_prepare_usb_eq(DacEqProgram *programs)
         !board_audio_process_prepare()) {
         return false;
     }
-    int count =
-        DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? USB_AUDIO_RATE_COUNT : USB_AUDIO_RATE_COUNT - 1;
+    int count = USB_AUDIO_RATE_COUNT - (DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? 0 : 1);
+    equalizer.budget = 0;
     programs[USB_AUDIO_RATE_COUNT - 1].enabled = false;
     for (int index = 0; index < count; index++) {
         uint32_t rate = USB_AUDIO_RATES[index];

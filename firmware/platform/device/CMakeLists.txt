@@ -802,6 +802,7 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/parametric.c
     ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
     ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_engine_stage.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_shape.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/equalizer_design.c
     ${PROJECT_SOURCE_DIR}/src/app/debug_requests.c
@@ -909,7 +910,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_tempo_stage_pending=audio_process_tempo_pending
             audio_engine_set_sleep_remaining=audio_process_set_sleep_remaining
             audio_engine_repeat_mark=audio_process_repeat_mark
-            audio_engine_rebase_ring=audio_process_rebase_ring
         )
     endif()
     if(module STREQUAL "settings")
@@ -991,10 +991,12 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             audio_fade_in=audio_effects_fade_in
             audio_fade_out=audio_effects_fade_out
-            audio_effects_design=audio_effects_module_design
+            audio_engine_begin_effects=audio_effects_module_begin
             audio_effects_run=audio_effects_module_run
             audio_engine_settle=audio_effects_module_settle
             audio_engine_keep_repeat=audio_effects_module_keep_repeat
+            audio_engine_rebase_ring=audio_effects_module_rebase_ring
+            equalizer_retune=audio_effects_equalizer_retune
             hal_system_rtc_read=audio_effects_rtc_read
             hal_system_rtc_set=audio_effects_rtc_set
         )

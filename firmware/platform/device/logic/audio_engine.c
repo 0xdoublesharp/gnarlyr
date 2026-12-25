@@ -100,7 +100,7 @@ CORE_COLD void audio_engine_set_volume(AudioEngine *engine, uint8_t level)
 static CORE_COLD void design_equalizer(AudioEngine *engine, bool reset_effects)
 {
     if (reset_effects) {
-        audio_effects_design(&engine->effects, engine->output_rate);
+        audio_engine_begin_effects(engine);
     }
     engine->equalizing =
         engine->config.equalizer != NULL &&

@@ -282,11 +282,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 
-    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+    def assert_formats_join_without_an_underrun(self, **curve):
         short = ["-t", str(JOINED_SECONDS)]
         wav, joined_flac = (WAV[0], WAV[1] + short), flac(16384)
-        rig = self.start(wav, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND,
-                         following=((joined_flac[0], joined_flac[1] + short), wav))
+        rig = self.start(wav, STEADY, following=((joined_flac[0], joined_flac[1] + short), wav),
+                         **curve)
         first_ms = rig.machine.milliseconds()
         started_us = rig.audio.started_us
         rig.run_for(2.5 * JOINED_SECONDS * 1000)
@@ -296,6 +296,13 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), READY_EARLY_MS)
         self.assert_healthy(rig.session)
+
+    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+        self.assert_formats_join_without_an_underrun(preset=CUSTOM, gains=CUSTOM_TEN_BAND)
+
+    def test_parametric_192_khz_flac_and_wav_join_without_an_underrun(self):
+        self.assert_formats_join_without_an_underrun(preset=PARAMETRIC,
+                                                     parametric=self.parametric_eight_band())
 
     def assert_card_writes_after_skips_keep_it_fed(self, rig, least_ms=LEVEL_AFTER_A_WRITE_MS):
         machine, card = rig.machine, rig.session.card

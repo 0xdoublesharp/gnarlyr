@@ -197,6 +197,35 @@ Above 96 kHz the player also fills the output ring to 31/32 before it writes to 
 card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers
 quickly after a write.
 
+### Compressed songs above 96 kHz
+
+Core 1 decodes FLAC, ALAC, WavPack and the other compressed formats, so core 0
+equalizes them. Measured on a DAP Neo with a 192 kHz, 24-bit FLAC of noise and the
+screen lit, as the share of core 0 that audio took:
+
+| Filters | Crossfeed off | Crossfeed on |
+|---|---:|---:|
+| none | 17% | 36% |
+| 2 shelves, 2 peaks | 57% | 72% |
+| 2 shelves, 4 peaks | 71% | 85% |
+| 2 shelves, 6 peaks | 84% | 97% |
+| 2 shelves, 8 peaks | 92% | 98%, with gaps |
+
+A peak costs about 7% and a shelf about 13%. The first filter also carries the
+headroom, so it runs the general loop and costs as much as a shelf. Stereo width
+adds about 3%. The settle step (`audio_engine_settle.c`) therefore sets
+`Equalizer.budget` to 8 for these songs, or 6 with crossfeed, where a peak counts 1
+and a shelf or the first filter 2. `equalizer_design` drops the filters with the
+least gain for their width until the rest fit, and `equalizer_retune` keeps the history
+of the filters that stay. Budget 0 keeps every filter; WAV, AIFF and every song up to
+96 kHz use it. A song that starts gets its budget before the first design
+(`audio_engine_begin_effects`), so it never plays with the filters of the song before.
+
+A preset has at most five bands and always fits, so it sounds the same in every format.
+A custom curve that loses bands keeps the level of the whole curve. If the bands that
+are left peak higher, it plays at least 1 dB below full scale. A parametric curve gets
+the headroom of its remaining filters.
+
 ## Decoder speed-ups
 
 Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and

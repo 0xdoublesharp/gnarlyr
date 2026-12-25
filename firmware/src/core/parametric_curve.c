@@ -82,8 +82,8 @@ int16_t parametric_response(const ParametricEq *eq, uint32_t hz, uint32_t rate)
     return (int16_t)parametric_cascade_response(sections, count, hz, rate);
 }
 
-uint16_t parametric_sections_pre_gain(const ParametricEq *eq, const ParametricSection *sections,
-                                      int count, uint32_t rate)
+uint16_t parametric_tone_pre_gain(const ParametricEq *eq, const ParametricSection *sections,
+                                  int count, uint32_t rate)
 {
     if (!parametric_valid(eq) || rate == 0 || rate > PARAMETRIC_MAX_RATE) {
         return 0;
@@ -107,9 +107,15 @@ uint16_t parametric_sections_pre_gain(const ParametricEq *eq, const ParametricSe
     }
     int peak_db = power_to_db(peak);
     int allowed = eq->preamp < -peak_db ? eq->preamp : -peak_db;
-    uint64_t grid = (uint64_t)parametric_amplitude(allowed) * 32768 >> PARAMETRIC_BITS;
-    uint16_t safe = parametric_cascade_pre_gain(sections, count, rate);
-    return (uint16_t)(safe < grid ? safe : grid);
+    return (uint16_t)((uint64_t)parametric_amplitude(allowed) * 32768 >> PARAMETRIC_BITS);
+}
+
+uint16_t parametric_sections_pre_gain(const ParametricEq *eq, const ParametricSection *sections,
+                                      int count, uint32_t rate)
+{
+    uint16_t tone = parametric_tone_pre_gain(eq, sections, count, rate);
+    uint16_t safe = tone != 0 ? parametric_cascade_pre_gain(sections, count, rate, false) : 0;
+    return safe < tone ? safe : tone;
 }
 
 uint16_t parametric_pre_gain(const ParametricEq *eq, uint32_t rate)

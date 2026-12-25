@@ -2,6 +2,52 @@
 
 #include "core/seam.h"
 
+enum {
+    SHARED_ABOVE_RATE = 96000,
+    FILTER_BUDGET = 8,
+    CROSSFEED_FILTER_BUDGET = 6
+};
+
+/* Above 96 kHz a compressed song keeps core 1 busy, and core 0 has no time for every filter. */
+static __attribute__((noinline)) uint8_t filter_budget(const AudioEngine *engine)
+{
+    AudioCodec codec = engine->decode_track.codec;
+    if (engine->pipe == NULL || engine->output_rate <= SHARED_ABOVE_RATE ||
+        codec == AUDIO_CODEC_WAV || codec == AUDIO_CODEC_AIFF) {
+        return 0;
+    }
+    return engine->effects.settings.crossfeed ? CROSSFEED_FILTER_BUDGET : FILTER_BUDGET;
+}
+
+CORE_SEAM void audio_engine_begin_effects(AudioEngine *engine)
+{
+    audio_effects_design(&engine->effects, engine->output_rate);
+    if (engine->config.equalizer != NULL) {
+        engine->config.equalizer->budget = filter_budget(engine);
+    }
+}
+
+static void fit_equalizer(AudioEngine *engine)
+{
+    Equalizer *equalizer = engine->config.equalizer;
+    uint8_t budget = filter_budget(engine);
+    if (engine->state != AUDIO_ENGINE_PLAYING || !engine->equalizing ||
+        equalizer->budget == budget) {
+        return;
+    }
+    int sections = equalizer->section_count;
+    bool waiting = engine->produced != engine->consumed;
+    equalizer->budget = budget;
+    equalizer->quick = waiting;
+    const HalAudioEqualizer *curve = &engine->equalizer_curve;
+    engine->equalizing = equalizer_retune(
+        equalizer, (EqualizerChange){.before = curve, .after = curve}, engine->output_rate);
+    equalizer->quick = false;
+    if (equalizer->section_count != sections && waiting) {
+        engine->curve_switched = true;
+    }
+}
+
 CORE_SEAM void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample)
 {
     bool dop = engine->output_dop;
@@ -17,8 +63,30 @@ CORE_SEAM void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint3
     }
 }
 
+CORE_SEAM void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    uint32_t frames = audio_engine_ring_frames(engine);
+    uint32_t shift = AUDIO_ENGINE_REBASE_AT - AUDIO_ENGINE_REBASE_AT % (2 * frames);
+    *consumed -= shift;
+    engine->consumed -= shift;
+    engine->produced -= shift;
+    engine->end_at -= shift;
+    engine->pregap_start -= shift;
+    engine->pregap_end -= shift;
+    engine->sleep_end_at -= shift;
+    engine->fade_in.start -= shift;
+    for (int index = 0; index < engine->segment_count; index++) {
+        engine->segments[index].start -= shift;
+    }
+    AudioSkip *skip = &engine->effects.skip;
+    for (uint32_t index = 0; index < skip->marks; index++) {
+        skip->mark[index].at -= shift;
+    }
+}
+
 CORE_SEAM void audio_engine_settle(AudioEngine *engine, uint32_t previous)
 {
+    fit_equalizer(engine);
     audio_skip_settle(&engine->effects.skip, engine->segments, engine->segment_count,
                       engine->consumed);
     uint32_t frames = audio_engine_ring_frames(engine);

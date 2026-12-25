@@ -34,6 +34,11 @@ typedef struct Equalizer {
     EqualizerHistory history[EQUALIZER_CHANNELS][EQUALIZER_SECTIONS];
     int section_count;
     uint16_t pre_gain;
+    /* What the next design may spend, 0 for no limit: 1 for a peak, 2 for a shelf or the first. */
+    uint8_t budget;
+    uint8_t designed_budget;
+    /* Sound is waiting, so the next design estimates its headroom. */
+    bool quick;
 } Equalizer;
 
 typedef struct EqualizerChange {

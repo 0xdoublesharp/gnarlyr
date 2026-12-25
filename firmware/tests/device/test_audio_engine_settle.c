@@ -105,6 +105,70 @@ static void settled_skip_marks_are_credited_to_their_segments(void)
     CHECK_EQUAL(0, engine.effects.skip.marks);
 }
 
+static Equalizer equalizer;
+static EqPipe pipe;
+
+/* A 192 kHz song that core 1 decodes, with all ten filters designed. */
+static void start_equalized(void)
+{
+    start(RING_FRAMES);
+    engine.state = AUDIO_ENGINE_PLAYING;
+    engine.pipe = &pipe;
+    engine.config.equalizer = &equalizer;
+    engine.output_rate = 192000;
+    engine.decode_track.codec = AUDIO_CODEC_FLAC;
+    engine.consumed = engine.produced = 7;
+    HalAudioEqualizer *curve = &engine.equalizer_curve;
+    *curve = (HalAudioEqualizer){.is_parametric = true, .parametric = {.count = 10}};
+    for (int filter = 0; filter < 10; filter++) {
+        curve->parametric.filters[filter] = (ParametricFilter){.hz = (uint16_t)(31 << filter),
+                                                               .q = 200,
+                                                               .gain = 40,
+                                                               .type = PARAMETRIC_PEAK,
+                                                               .enabled = true};
+    }
+    equalizer = (Equalizer){0};
+    engine.equalizing = equalizer_design(&equalizer, curve, 192000);
+    CHECK_EQUAL(10, equalizer.section_count);
+}
+
+static void fewer_filters_are_smoothed_into_audio_that_waits(void)
+{
+    uint16_t levels[2] = {0};
+    for (uint32_t waiting = 0; waiting < 2; waiting++) {
+        start_equalized();
+        Equalizer expected = {.budget = 8, .quick = waiting != 0};
+        CHECK(equalizer_design(&expected, &engine.equalizer_curve, 192000));
+        engine.produced += waiting;
+        audio_engine_settle(&engine, 7);
+        CHECK_EQUAL(7, equalizer.section_count);
+        CHECK_EQUAL(expected.pre_gain, equalizer.pre_gain);
+        CHECK(!equalizer.quick);
+        CHECK_EQUAL(waiting != 0, engine.curve_switched);
+        engine.curve_switched = false;
+        audio_engine_settle(&engine, 7);
+        CHECK(!engine.curve_switched);
+        levels[waiting] = equalizer.pre_gain;
+    }
+    CHECK(levels[0] != levels[1]);
+}
+
+static void only_a_playing_song_that_core1_decodes_is_limited(void)
+{
+    for (int test = 0; test < 6; test++) {
+        start_equalized();
+        engine.state = test == 0 ? AUDIO_ENGINE_PAUSED : AUDIO_ENGINE_PLAYING;
+        engine.output_rate = test == 1 ? 96000 : 192000;
+        engine.decode_track.codec = test == 2   ? AUDIO_CODEC_WAV
+                                    : test == 3 ? AUDIO_CODEC_AIFF
+                                                : AUDIO_CODEC_WAVPACK;
+        engine.pipe = test == 4 ? NULL : &pipe;
+        engine.equalizing = test != 5;
+        audio_engine_settle(&engine, 7);
+        CHECK_EQUAL(10, equalizer.section_count);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -115,6 +179,8 @@ int main(void)
         TEST_CASE(clearing_wraps_at_the_end_of_the_ring),
         TEST_CASE(a_large_dma_jump_clears_each_ring_frame_once),
         TEST_CASE(settled_skip_marks_are_credited_to_their_segments),
+        TEST_CASE(fewer_filters_are_smoothed_into_audio_that_waits),
+        TEST_CASE(only_a_playing_song_that_core1_decodes_is_limited),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
