@@ -74,7 +74,7 @@ class PlayerImageTest(PlayerImageHarness):
         raw = rig.session.fat().read("/" + IDENTITY.data_directory + "/bluetooth.bin")
         return raw[5 + DEVICE_BYTES * DEVICE_COUNT]
 
-    def test_bluetooth_uart_burst_drains_across_main_loop_passes(self):
+    def test_bluetooth_uart_burst_drains_across_service_passes(self):
         rig, module, _ = self.bluetooth_rig(in_range=False)
         self.wait_for_initial_music_scan(rig)
         rig.run_for(200)
@@ -90,7 +90,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.uc.mem_write(head, bytes([len(burst)]))
 
         positions = []
-        machine.hook_symbol("app_step", lambda: positions.append(machine.read_memory(tail, 1)[0]))
+        machine.hook_symbol("hal_bluetooth_service", lambda: positions.append(machine.read_memory(tail, 1)[0]))
         self.run_until(rig, lambda: len(positions) >= 3, 1000)
         self.assertEqual([0, 64, len(burst)], positions[:3])
         self.assert_healthy(rig.session)
