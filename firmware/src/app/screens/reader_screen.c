@@ -28,7 +28,10 @@ enum {
     BAR_HEIGHT = 3,
     PERCENT_LINES = 3,
     PERCENT_BYTES = 8,
-    EXTENSION_BYTES = 4
+    EXTENSION_BYTES = 4,
+    MARK_BYTES = 3,
+    OWN_LETTERS = 8,
+    RTL_LETTER = 0x10000
 };
 
 typedef enum ReaderOption {
@@ -99,28 +102,73 @@ __attribute__((noinline)) static ReaderLayout wanted_layout(const BooksUi *ui)
                           .lines = lines < BOOK_PAGE_LINES ? lines : BOOK_PAGE_LINES};
 }
 
-/* Words longer than a line are cut, so that no text is hidden. Spaces do not end a line, because a
-   tab counts as several and could make it too wide. */
+/* The end of the words that fit, and their width in `used`. A title may end early after a comma,
+   but running text goes on with the pieces behind it. */
+static const char *fit_words(const ReaderLayout *layout, const char *text, int *used)
+{
+    const char *end = text;
+    const char *start;
+    do {
+        start = end;
+        const char *next = start + label_wrap_line(layout->font, start, layout->width - *used);
+        int width = text_width_until(layout->font, text, next);
+        if (width <= layout->width) {
+            end = next;
+            *used = width;
+        }
+    } while (end != start && *end != ' ' && *end != '\0');
+    return end;
+}
+
+static bool is_letter_or_digit(uint32_t code)
+{
+    return code - '0' < 10u || (code | 0x20u) - 'a' < 26u || code - 0xC0u < 0x1F40u;
+}
+
+/* Goes on into the word at `words`. A line may end after a dash inside it, and a word that fills
+   the line alone is cut between two letters. */
+static const char *fit_part(const ReaderLayout *layout, const char *text, const char *words,
+                            int used)
+{
+    const char *cursor = words;
+    const char *dash = NULL;
+    const char *last;
+    uint32_t before = ' ';
+    uint32_t code = ' ';
+    unsigned measured = 0;
+    do {
+        last = cursor;
+        uint32_t next = utf8_next(&cursor);
+        if (before != ' ' && code - 0x2013u <= 1u && is_letter_or_digit(next) &&
+            text_width_until(layout->font, text, last) <= layout->width) {
+            dash = last;
+        }
+        before = code;
+        code = next;
+        used += text_measure_advance(layout->font, code, &measured);
+    } while (used <= layout->width && code != 0);
+    return dash != NULL ? dash : words == text ? last : words;
+}
+
+/* Words longer than a line are cut, so that no text is hidden. Joined letters can be wider than
+   each alone, so a cut is measured again. Spaces do not end a line, because a tab counts as
+   several and could make it too wide. */
 static size_t fit_line(void *context, const char *text)
 {
     const ReaderLayout *layout = context;
-    hal_audio_service();
-    size_t length = label_wrap_line(layout->font, text, layout->width);
-    while (length > 1 && text[length - 1] == ' ') {
-        length--;
-    }
-    if (length > 0 && text_width_until(layout->font, text, text + length) <= layout->width) {
-        return length;
-    }
-    const char *cursor = text;
-    const char *end;
-    unsigned measured = 0;
     int used = 0;
-    do {
-        end = cursor;
-        used += text_measure_advance(layout->font, utf8_next(&cursor), &measured);
-    } while (used <= layout->width && cursor != end);
-    return (size_t)((end > text ? end : cursor) - text);
+    hal_audio_service();
+    const char *words = fit_words(layout, text, &used);
+    const char *end = fit_part(layout, text, words, used);
+    while (end != words && text_width_until(layout->font, text, end) > layout->width) {
+        do {
+            end--;
+        } while ((*end & 0xC0) == 0x80);
+    }
+    while (end > text + 1 && end[-1] == ' ') {
+        end--;
+    }
+    return (size_t)(end - text);
 }
 
 /* Lays out the page that starts at `at`, or with `before` the page that ends there. */
@@ -419,6 +467,42 @@ static void draw_footer(const BooksUi *ui, Canvas *canvas, const Theme *theme)
                (Label){area, percent});
 }
 
+/* Counts letters by their first bytes: right-to-left ones in the upper half, those of all other
+   scripts in the lower half. */
+static uint32_t count_letters(const char *text)
+{
+    uint32_t letters = 0;
+    for (; *text != '\0'; text++) {
+        uint32_t byte = (uint8_t)*text;
+        if (byte - 0xD6u <= 9u) {
+            letters += RTL_LETTER;
+        } else if ((byte | 0x20u) - 'a' < 26u || (byte - 0xC3u <= 0x2Au && byte != 0xE2u)) {
+            letters++;
+        }
+    }
+    return letters;
+}
+
+/* A line with letters of both directions runs the way of the page, because any line may begin with
+   a foreign name. An invisible mark in front of it tells the label. */
+__attribute__((noinline)) static void draw_line(Canvas *canvas, TextStyle style, Label line)
+{
+    const BookPage *page = &work->page;
+    char marked[BOOK_LINE_BYTES + MARK_BYTES];
+    uint32_t letters = OWN_LETTERS * count_letters(line.text);
+    if (letters / RTL_LETTER != 0 && letters % RTL_LETTER != 0) {
+        for (int index = 0; index < page->count; index++) {
+            letters += count_letters(page->text + page->lines[index]);
+        }
+        bool rtl = letters / RTL_LETTER > letters % RTL_LETTER;
+        StringBuilder text = string_builder_make(marked, sizeof marked);
+        string_builder_append(&text, rtl ? "\xE2\x80\x8F" : "\xE2\x80\x8E");
+        string_builder_append(&text, line.text);
+        line.text = marked;
+    }
+    label_draw(canvas, style, line);
+}
+
 static void draw_text(Canvas *canvas, const Theme *theme, Rect area)
 {
     const BookPage *page = &work->page;
@@ -429,7 +513,9 @@ static void draw_text(Canvas *canvas, const Theme *theme, Rect area)
     area.y += (area.height - footer_height(theme) - work->layout.lines * height) / 2;
     area.height = height;
     for (int line = 0; line < page->count; line++, area.y += height) {
-        label_draw(canvas, style, (Label){area, page->text + page->lines[line]});
+        if (area.y < canvas->clip.y + canvas->clip.height && canvas->clip.y < area.y + height) {
+            draw_line(canvas, style, (Label){area, page->text + page->lines[line]});
+        }
     }
 }
 

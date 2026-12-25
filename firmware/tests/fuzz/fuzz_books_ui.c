@@ -19,10 +19,12 @@
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "fuzz_source.h"
+#include "gfx/font_pack.h"
 #include "gfx/text.h"
 #include "hal/display.h"
 #include "screens/books_ui.h"
 #include "screens/format_work.h"
+#include "test_glyph_face.c"
 
 enum {
     ACTION_LIMIT = 128,
@@ -32,7 +34,14 @@ enum {
     RAW_BYTES = 2048,
     MANY_BOOKS = 135,
     LISTED = 11,
-    KEY_ACTIONS = 8
+    KEY_ACTIONS = 8,
+    PIECES = 16,
+    WIDE_UNITS = 12,
+    BASE_FACES = 7,
+    SYMBOL_FACE = 21,
+    FACE_BYTES = 2048,
+    INDEX_SECTOR = 2,
+    JOINED_WIDTH = 20
 };
 
 typedef enum Action {
@@ -91,6 +100,8 @@ static uint8_t wide[TEXT_BYTES];
 static uint8_t line[TEXT_BYTES];
 static uint8_t raw[RAW_BYTES];
 static uint8_t raw_wide[RAW_BYTES + 2];
+static uint8_t mark_face[FACE_BYTES];
+static uint8_t joined_face[FACE_BYTES];
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
@@ -174,14 +185,27 @@ void fuzz_dir_close(HalDir *dir)
 
 static void write_texts(const uint8_t *data, size_t size)
 {
-    static const char *const PIECES[] = {"word ",        "a",
-                                         "\r\n",         "\n\n",
-                                         "\xE6\x9C\xAC", "\xD7\xA9\xD7\x9C ",
-                                         "\t",           "longer-words-with-hyphens "};
-    static const uint16_t UNITS[] = {'w', 'i', 0x3042, 0xD83D, 0xDE00, '\n', 0x05D0, ' '};
+    static const char *const TEXTS[PIECES] = {"word ",
+                                              "a",
+                                              "\r\n",
+                                              "\n\n",
+                                              "\xE6\x9C\xAC",
+                                              "\xD7\xA9\xD7\x9C ",
+                                              "\t",
+                                              "longer-words-with-hyphens ",
+                                              "\xE2\x80\x94",
+                                              "1918\xE2\x80\x93",
+                                              "\xEF\xBC\x8C",
+                                              "\xE3\x80\x82",
+                                              "\xE2\x80\x9D ",
+                                              "\xE0\xB8\x99\xE0\xB8\xB5\xE0\xB9\x88",
+                                              "\xD9\x87\xD9\x87\xD9\x87",
+                                              "\xD9\x87 "};
+    static const uint16_t UNITS[WIDE_UNITS] = {'w',    'i', 0x3042, 0xD83D, 0xDE00, '\n',
+                                               0x05D0, ' ', 0x2014, 0x3002, 0x0647, 0x0E48};
     size_t used = 0;
     for (uint32_t index = 0; used + 32 < TEXT_BYTES; index++) {
-        const char *piece = PIECES[(data[index % size] >> (index % 5)) % 8];
+        const char *piece = TEXTS[(data[index % size] >> (index % 5)) % PIECES];
         memcpy(plain + used, piece, strlen(piece));
         used += strlen(piece);
     }
@@ -189,7 +213,7 @@ static void write_texts(const uint8_t *data, size_t size)
     wide[0] = 0xFF;
     wide[1] = 0xFE;
     for (uint32_t index = 1; index < TEXT_BYTES / 2; index++) {
-        uint16_t unit = UNITS[(data[index % size] + index) % 8];
+        uint16_t unit = UNITS[(data[index % size] + index) % WIDE_UNITS];
         wide[2 * index] = (uint8_t)unit;
         wide[2 * index + 1] = (uint8_t)(unit >> 8);
     }
@@ -218,6 +242,39 @@ static void add_files(size_t size)
     fake_hal_add_file(PATHS[10], wide, 1001);
 }
 
+static bool read_face(void *context, uint32_t face, uint32_t offset, void *bytes, uint32_t length)
+{
+    const uint8_t *source = face < BASE_FACES     ? joined_face
+                            : face == SYMBOL_FACE ? mark_face
+                                                  : NULL;
+    (void)context;
+    if (source != NULL) {
+        memcpy(bytes, source + offset, length);
+    }
+    return source != NULL;
+}
+
+static void build_face(uint8_t *out, TestGlyphFace face, uint8_t width)
+{
+    test_glyph_face_build(out, face);
+    uint8_t *entry = out + INDEX_SECTOR * FONT_PACK_SECTOR_BYTES;
+    for (uint32_t glyph = 0; glyph < face.count; glyph++, entry += FONT_PACK_ENTRY_BYTES) {
+        entry[2] = width != 0 ? entry[2] : 0;
+        entry[6] = width;
+    }
+    test_glyph_face_seal_sector(out, INDEX_SECTOR);
+}
+
+/* As on the player, the marks of a direction take no room and joined letters are wider than each
+   alone. */
+static void attach_faces(void)
+{
+    static uint64_t memory[2048];
+    build_face(mark_face, (TestGlyphFace){.count = 2, .first = 0x200E, .step = 1}, 0);
+    build_face(joined_face, (TestGlyphFace){.count = 4, .first = 0xFEE9, .step = 1}, JOINED_WIDTH);
+    fuzz_require(font_pack_attach((FontPackReader){read_face, NULL}, memory, sizeof memory) > 0);
+}
+
 /* The module comes back with empty memory after another one took its place. */
 static void reload_module(void)
 {
@@ -232,6 +289,7 @@ static void start(const uint8_t *data, size_t size)
     fake_hal_reset();
     write_texts(data, size);
     add_files(size);
+    attach_faces();
     fake_hal_set_combined((data[0] & 1u) != 0);
     player_init(&player, fixture_library_open(&fixture));
     (void)player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, 7);
@@ -366,11 +424,30 @@ static void check_turn(const Before *before, Key key)
     }
 }
 
+/* A book opens at its own place, even when that of the book before it could not be saved. */
+static void check_place(uint32_t place)
+{
+    const ReaderWork *work = &format_work.reader;
+    if (reads_page()) {
+        fuzz_require(work->page.start == (place > work->text.start ? place : work->text.start));
+    }
+}
+
 static void open_screen(Screen *screen)
 {
+    BookPlace place = {0};
+    uint32_t key = book_store_key(ui.path);
+    if (ui.reader.unsaved && ui.reader.key == key) {
+        place.offset = ui.reader.offset;
+    } else {
+        (void)book_store_find(books_store(), key, &place);
+    }
     leaving = active;
     active = screen;
     active->enter(active->context, now_ms);
+    if (active == &ui.reader.screen) {
+        check_place(place.offset);
+    }
 }
 
 static void press(uint8_t value)
