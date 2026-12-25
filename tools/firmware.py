@@ -69,13 +69,13 @@ def player_scenarios(player):
 GROUPS = ("host", "smoke", "emulator")
 PLAYER_SCENARIOS = {
     "mini-512-dev": (*player_scenarios("mini_512"), *player_scenarios("mini_8gb"), "mini_512_settings_figure",
-                     "mini_512_equalizer_editing", "mini_512_flipped_landscape",
+                     "mini_512_equalizer_editing", "mini_512_books", "mini_512_flipped_landscape",
                      "mini_8gb_image_passes_the_updater_check"),
     "fosi-neo-dev": (*player_scenarios("fosi_neo"),
                      "fosi_neo_usb_dac", "fosi_neo_settings_figure", "fosi_neo_bluetooth",
                      "fosi_neo_panel", "fosi_neo_clock", "fosi_neo_controls", "fosi_neo_hardware_probes",
                      "fosi_neo_control_latency", "fosi_neo_radio", "fosi_neo_playback",
-                     "fosi_neo_equalizer_editing", "fosi_neo_flipped_landscape"),
+                     "fosi_neo_equalizer_editing", "fosi_neo_books", "fosi_neo_flipped_landscape"),
 }
 DEVICE_PRESETS = ("device", "release", "mini-512-device", "mini-512-release", "mini-8gb-device",
                   "fosi-neo-device", "fosi-neo-release")
