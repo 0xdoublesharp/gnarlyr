@@ -23,6 +23,8 @@ python3 tools/echo_hw_check.py playbook rescan
 python3 tools/echo_hw_check.py playbook dac --rates 44100,48000,96000,192000 --bits-list 16,24,32 --silent
 ```
 
+The first time a player connects as a sound card, macOS asks **Allow accessory to connect?** and hides it from audio apps until someone clicks **Allow**. Each run asks for about 15 seconds. Until then every `dac` run ends with `dac_not_found`, and the Mac's log says `device will not be registered for matching`.
+
 To prepare the 8-second stereo QOA fixture for `codecs` (place in `Beta Checks` during approved test setup):
 
 ```sh
