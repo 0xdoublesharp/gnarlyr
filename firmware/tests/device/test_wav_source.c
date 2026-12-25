@@ -272,12 +272,15 @@ static void files_it_cannot_play_are_refused(void)
     build(FLOAT_TAG, 2, 44100, 32, 100, false);
     AudioSource audio = fresh_source();
     CHECK(!audio.open(audio.context, "a.wav", 0, &track));
+    CHECK(source.format.unsupported);
     CHECK_EQUAL(1, closes);
     build(PCM_TAG, 6, 48000, 16, 100, false);
     CHECK(!audio.open(audio.context, "a.wav", 0, &track));
+    CHECK(source.format.unsupported);
     build(PCM_TAG, 2, 44100, 16, 100, false);
     memcpy(file.bytes, "fLaC", 4);
     CHECK(!audio.open(audio.context, "a.wav", 0, &track));
+    CHECK(!source.format.unsupported);
 }
 
 static void closing_closes_the_file(void)
@@ -422,9 +425,11 @@ static void malformed_aiff_is_refused(void)
     AudioSource audio = fresh_source();
     build_aiff(2, 16, "ima4", 10);
     CHECK(!audio.open(audio.context, "a.aifc", 0, &track));
+    CHECK(source.format.unsupported);
     build_aiff(2, 16, NULL, 10);
     file.size--;
     CHECK(!audio.open(audio.context, "a.aiff", 0, &track));
+    CHECK(!source.format.unsupported);
     build_aiff(2, 16, NULL, 10);
     file.bytes[38] = 0xff;
     CHECK(!audio.open(audio.context, "a.aiff", 0, &track));

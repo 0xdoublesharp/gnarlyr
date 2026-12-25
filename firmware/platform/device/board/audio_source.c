@@ -234,10 +234,9 @@ void board_audio_source_reset_read_us(void)
 
 HalAudioProblem board_audio_source_unreadable_problem(void)
 {
-    if (source.unknown_format || (source.core1.unsupported && source.kind == SOURCE_WAVPACK)) {
-        return HAL_AUDIO_PROBLEM_FORMAT;
-    }
-    if (!source.core1.unsupported) {
+    bool unsupported =
+        source.kind == SOURCE_WAV ? source.wav.format.unsupported : source.core1.unsupported;
+    if (!unsupported && !source.unknown_format) {
         return HAL_AUDIO_PROBLEM_UNREADABLE;
     }
     if (source.kind == SOURCE_WMA) {
@@ -246,7 +245,7 @@ HalAudioProblem board_audio_source_unreadable_problem(void)
     if (source.kind == SOURCE_APE) {
         return HAL_AUDIO_PROBLEM_APE;
     }
-    return source.kind == SOURCE_M4A ? HAL_AUDIO_PROBLEM_AAC_ONLY : HAL_AUDIO_PROBLEM_UNREADABLE;
+    return source.kind == SOURCE_M4A ? HAL_AUDIO_PROBLEM_AAC_ONLY : HAL_AUDIO_PROBLEM_FORMAT;
 }
 
 uint32_t board_audio_source_handoff_frames(FlacInfo stream)

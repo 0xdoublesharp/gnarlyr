@@ -35,6 +35,7 @@ static bool read_format(FlacInput input, uint32_t offset, uint32_t size, WavForm
     if (size < 16 || !input.read(input.context, offset, bytes, length)) {
         return false;
     }
+    format->unsupported = true;
     uint32_t tag = bytes_le16(bytes);
     if (tag == EXTENSIBLE_TAG) {
         if (size < EXTENSIBLE_MIN_BYTES || bytes_le16(bytes + 24) != PCM_TAG) {
@@ -55,6 +56,7 @@ static bool read_format(FlacInput input, uint32_t offset, uint32_t size, WavForm
     format->channels = (uint8_t)channels;
     format->bits = (uint8_t)bits;
     format->frame_bytes = (uint16_t)frame_bytes;
+    format->unsupported = false;
     return true;
 }
 
@@ -103,16 +105,18 @@ bool wav_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo
 {
     WavSource *source = context;
     wav_source_close(source);
+    WavFormat format = {0};
+    source->format = format;
     if (!source->files.open(source->files.context, path, &source->input)) {
         return false;
     }
     source->open = true;
-    WavFormat format = {0};
-    if (!parse(source->input, &format) && !aiff_probe(source->input, &format)) {
+    bool playable = parse(source->input, &format) || aiff_probe(source->input, &format);
+    source->format = format;
+    if (!playable) {
         wav_source_close(source);
         return false;
     }
-    source->format = format;
     uint32_t start = (uint32_t)((uint64_t)start_ms * format.sample_rate / MILLISECONDS_PER_SECOND);
     source->next_frame = start < format.frames ? start : format.frames;
     *track = (AudioTrackInfo){.stream = {.sample_rate = format.sample_rate,

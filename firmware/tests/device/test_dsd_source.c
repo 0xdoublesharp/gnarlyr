@@ -687,6 +687,7 @@ static void rates_above_the_core1_instruction_floor_are_refused_before_streaming
         AudioSource audio = core1_source_interface(&producer, CORE1_FORMAT_DSD);
         AudioTrackInfo track = {.audio_bytes = 123};
         CHECK(!audio.open(audio.context, "too_fast.dsf", 0, &track));
+        CHECK(producer.unsupported);
         CHECK_EQUAL(123, track.audio_bytes);
         CHECK_EQUAL(0, control.generation);
         CHECK(!producer.file_open && !producer.streaming);

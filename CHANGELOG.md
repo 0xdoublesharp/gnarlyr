@@ -103,6 +103,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 - Going back to FiiO's firmware works with its newest files: 5.1.0 (`MINIV510.IMG`) on the 512 MB ECHO MINI, and 3.1.0 (`ECHOV310.IMG`) or any later version up to 9.9.8 on the ECHO.
 - A damaged Ogg or Opus file no longer holds up a library scan. Its tags could keep the player busy for minutes.
 - With **Repeat all** on, a list in which every song is damaged now stops. The player used to try the songs again several times a second for as long as it was on, which also used up the battery.
+- WAV and AIFF files the player doesn't support, such as 32-bit float or more than two channels, and stereo DSD256 files now say **File type not supported**. They used to say **Couldn't read track**, as if the file were damaged.
 - Polish now covers every menu string in this preview. Use the [language pack](https://gnarlyr.com/languages.html#download-packs) matching your firmware version.
 
 ## [1.0.2] - 2026-12-20
