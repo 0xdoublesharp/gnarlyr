@@ -12,7 +12,7 @@
 
 enum {
     GLYPHS = 100,
-    FIRST_CODEPOINT = 0x1200,
+    FIRST_CODEPOINT = 0x2500,
     HAN_CODEPOINT = 0x4E00,
     LARGE_GLYPHS = FONT_PACK_DIRECTORY_ENTRIES * FONT_PACK_ENTRIES_PER_SECTOR + 200,
     PACK_CAPACITY = 200000,
@@ -683,6 +683,42 @@ static void a_fallback_only_character_never_searches_the_text_face(void)
     CHECK_EQUAL(0, text_face_reads);
 }
 
+static uint32_t shared_face_reads;
+
+static bool read_text_and_shared_faces(void *context, uint32_t face, uint32_t offset, void *buffer,
+                                       uint32_t length)
+{
+    shared_face_reads += face >= 7;
+    return read_pack(context, 0, offset, buffer, length);
+}
+
+/* The Chinese, Japanese and symbol faces are shared by all text faces. */
+static bool searches_the_shared_faces(uint32_t codepoint)
+{
+    font_pack_detach_extra();
+    build_pack();
+    font_pack_attach((FontPackReader){read_text_and_shared_faces, NULL}, memory, sizeof memory);
+    PACKED_FONT = TINY_FONT;
+    PACKED_FONT.pack_face = 1;
+    shared_face_reads = 0;
+    (void)font_find_glyph(&PACKED_FONT, codepoint);
+    return shared_face_reads > 0;
+}
+
+static void letters_only_the_music_fonts_have_never_search_the_shared_faces(void)
+{
+    static const uint32_t absent[] = {0x0530, 0x05D0, 0x0E01, 0x1EBF, 0x1FFF, 0xA000, 0xAC00,
+                                      0xDFFF, 0xF000, 0xFB50, 0xFDFF, 0xFE10, 0xFE8F, 0xFEFE};
+    static const uint32_t possible[] = {0x052F, 0x2000, 0x3000, 0x4E00, 0x9FFF, 0xE000,
+                                        0xEFFF, 0xFE00, 0xFE0F, 0xFEFF, 0xFF01};
+    for (uint32_t index = 0; index < sizeof absent / sizeof absent[0]; index++) {
+        CHECK(!searches_the_shared_faces(absent[index]));
+    }
+    for (uint32_t index = 0; index < sizeof possible / sizeof possible[0]; index++) {
+        CHECK(searches_the_shared_faces(possible[index]));
+    }
+}
+
 static uint32_t first_fallback_face;
 
 static bool read_either_cjk_fallback(void *context, uint32_t face, uint32_t offset, void *buffer,
@@ -1306,6 +1342,7 @@ int main(void)
         TEST_CASE(a_font_without_a_pack_face_ignores_packs),
         TEST_CASE(a_missing_glyph_is_read_from_the_cjk_fallback_face),
         TEST_CASE(a_fallback_only_character_never_searches_the_text_face),
+        TEST_CASE(letters_only_the_music_fonts_have_never_search_the_shared_faces),
         TEST_CASE(japanese_language_codes_try_the_japanese_face_before_chinese),
         TEST_CASE(a_cjk_marquee_keeps_glyphs_and_failed_face_lookups_warm),
         TEST_CASE(extra_faces_come_from_the_container),

@@ -282,7 +282,8 @@ static void only_visible_missing_cjk_boxes_request_fonts(void)
     text_draw(&canvas, style, (Point){0, 3}, "❤️");
     text_draw(&canvas, style, (Point){WIDTH, 3}, "歌");
     CHECK(!text_missing_cjk_seen());
-    static const char *const samples[] = {"、", "か", "歌", "가", "﨑", "Ａ"};
+    static const char *const samples[] = {"Ա",  "ש",  "ب",  "क",  "ก",  "ế", "ἀ",
+                                          "、", "か", "歌", "가", "﨑", "ﺏ", "Ａ"};
     for (size_t i = 0; i < sizeof samples / sizeof samples[0]; i++) {
         text_draw(&canvas, style, (Point){0, 3}, samples[i]);
         CHECK(text_missing_cjk_seen());

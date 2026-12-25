@@ -210,10 +210,6 @@ size_t text_bidi_shape(const char *text, size_t length, uint32_t *out, size_t ca
     uint8_t prev_join = JOIN_NONE;
     for (size_t i = 0; i < count; i++) {
         uint32_t cp = out[i];
-        if (cp - 0x200Cu <= 1u) {
-            prev_join = cp == 0x200Du ? JOIN_CAUSE : JOIN_NONE;
-            continue;
-        }
         if (bidi_class(cp) == BIDI_NSM) {
             out[write++] = cp;
             continue;
@@ -241,7 +237,9 @@ size_t text_bidi_shape(const char *text, size_t length, uint32_t *out, size_t ca
                              (arabic_join_info(out[next_i]) >> 16) != JOIN_NONE;
             cp = base + (prev_join >= JOIN_DUAL ? 1u : 0u) + (join_next ? 2u : 0u);
         }
-        out[write++] = cp;
+        if (cp - 0x200Cu > 1u) {
+            out[write++] = cp;
+        }
         prev_join = join_type;
     }
     return write;
@@ -249,7 +247,8 @@ size_t text_bidi_shape(const char *text, size_t length, uint32_t *out, size_t ca
 
 static bool is_et(uint32_t cp)
 {
-    return cp - '#' <= 2u || cp - 0x00B0u <= 1u || cp == 0x066Au;
+    return cp - '#' <= 2u || cp - 0x00A2u <= 3u || cp - 0x00B0u <= 1u || cp - 0x20A0u <= 0x2Fu ||
+           cp == 0x066Au;
 }
 
 size_t text_bidi_visual(const char *text, size_t length, bool base_rtl, uint32_t *out,
@@ -260,26 +259,31 @@ size_t text_bidi_visual(const char *text, size_t length, bool base_rtl, uint32_t
     if (count == 0) {
         return 0;
     }
-    uint8_t cls[TEXT_BIDI_MAX];
+    /* One more entry than letters, so that the end counts as the direction of the whole line. */
+    uint8_t cls[TEXT_BIDI_MAX + 1];
     uint8_t base_dir = (uint8_t)base_rtl;
     uint8_t last_strong = base_dir;
+    uint8_t before = base_dir;
     for (size_t i = 0; i < count; i++) {
         uint8_t c = bidi_class(out[i]);
-        cls[i] = c == BIDI_NSM ? (i > 0 ? cls[i - 1] : base_dir) : c;
+        before = c == BIDI_NSM ? before : c;
+        cls[i] = before;
     }
-    for (size_t i = 0; i < count; i++) {
-        uint8_t c = cls[i];
+    cls[count] = base_dir;
+    for (size_t i = 1; i < count; i++) {
+        if (cls[i] != BIDI_N) {
+            continue;
+        }
         uint32_t sep = out[i] - '+';
         bool num_sep = (sep <= 15u && ((0x801Fu >> sep) & 1u) != 0u) || (out[i] - 0x066Bu <= 1u);
-        if (i > 0 && i + 1 < count && c == BIDI_N && num_sep && cls[i - 1] == cls[i + 1] &&
-            ((unsigned)cls[i - 1] - BIDI_EN) <= 1u) {
-            cls[i] = cls[i - 1];
-        } else if (i > 0 && c == BIDI_N && cls[i - 1] == BIDI_EN && is_et(out[i])) {
-            cls[i] = BIDI_EN;
+        before = cls[i - 1];
+        if ((num_sep && before == cls[i + 1] && before - (unsigned)BIDI_EN <= 1u) ||
+            (before == BIDI_EN && is_et(out[i]))) {
+            cls[i] = before;
         }
     }
     for (size_t i = count; i-- > 0;) {
-        if (cls[i] == BIDI_N && i + 1 < count && cls[i + 1] == BIDI_EN &&
+        if (cls[i] == BIDI_N && cls[i + 1] == BIDI_EN &&
             (is_et(out[i]) || out[i] == '+' || out[i] == '-')) {
             cls[i] = BIDI_EN;
         }
@@ -320,11 +324,10 @@ size_t text_bidi_visual(const char *text, size_t length, bool base_rtl, uint32_t
         uint8_t c = cls[i];
         if (c == BIDI_N) {
             size_t j = i + 1;
-            while (j < count && cls[j] == BIDI_N) {
+            while (cls[j] == BIDI_N) {
                 j++;
             }
-            uint8_t right = j < count ? dir_of(cls[j]) : base_dir;
-            c = prev == right ? prev : base_dir;
+            c = prev == dir_of(cls[j]) ? prev : base_dir;
         } else {
             prev = dir_of(c);
         }

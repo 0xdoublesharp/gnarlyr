@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
@@ -295,6 +296,10 @@ static void a_wrapped_text_never_paints_outside_its_area(void)
 #define TOUTEN "\xE3\x80\x81"
 #define OPEN_QUOTE "\xE3\x80\x8C"
 
+/* Closing brackets and quotation marks, small kana, and signs that belong to the word before. */
+static const char NEVER_FIRST[] = "’”、。々〉》」』】〓〕〗〙〛ぁぃぅぇぉっゃゅょゎゝゞ"
+                                  "ァィゥェォッャュョヮ・ーヽ！），．：；？］｝";
+
 static void a_line_may_end_after_a_hyphen_inside_a_word(void)
 {
     CHECK_EQUAL(3, label_wrap_line(&TINY_FONT, "AB-AB", 10));
@@ -311,14 +316,48 @@ static void cjk_text_breaks_between_any_two_characters(void)
     CHECK_EQUAL(2, label_wrap_count(&TINY_FONT, NICHI HON GO, 5));
 }
 
-static void a_closing_mark_never_starts_a_line(void)
+/* The bytes of a line with room for two letters, when the third one is `codepoint`. */
+static size_t line_before(uint32_t codepoint)
 {
-    CHECK_EQUAL(3, label_wrap_line(&TINY_FONT, NICHI HON TOUTEN GO, 5));
+    char text[] = NICHI HON "..." GO;
+    text[6] = (char)(0xE0 | codepoint >> 12);
+    text[7] = (char)(0x80 | (codepoint >> 6 & 0x3F));
+    text[8] = (char)(0x80 | (codepoint & 0x3F));
+    text[9] = '\0';
+    bool never_first = strstr(NEVER_FIRST, text + 6) != NULL;
+    text[9] = GO[0];
+    size_t length = label_wrap_line(&TINY_FONT, text, 5);
+    CHECK_EQUAL(never_first ? 3 : 6, length);
+    return length;
+}
+
+static void only_marks_that_belong_to_the_word_before_never_start_a_line(void)
+{
+    static const uint32_t ranges[][2] = {
+        {0x2010, 0x2030}, {0x2E80, 0x3130}, {0x4E00, 0x4E10}, {0xFE00, 0xFFEE}};
+    int kept = 0;
+    for (size_t range = 0; range < sizeof ranges / sizeof ranges[0]; range++) {
+        for (uint32_t code = ranges[range][0]; code < ranges[range][1]; code++) {
+            kept += line_before(code) == 3;
+        }
+    }
+    CHECK_EQUAL((sizeof NEVER_FIRST - 1) / 3, kept);
 }
 
 static void an_opening_bracket_never_ends_a_line(void)
 {
-    CHECK_EQUAL(6, label_wrap_line(&TINY_FONT, NICHI NICHI OPEN_QUOTE HON, 7));
+    static const char *const marks[] = {"‘", "“", "〈", "《", "「", "『", "【", "〔", "〖", "（"};
+    for (size_t index = 0; index < sizeof marks / sizeof marks[0]; index++) {
+        char text[16];
+        snprintf(text, sizeof text, NICHI NICHI "%s" HON, marks[index]);
+        CHECK_EQUAL(6, label_wrap_line(&TINY_FONT, text, 7));
+    }
+}
+
+static void a_line_may_end_after_a_closing_quotation_mark_or_before_an_opening_one(void)
+{
+    CHECK_EQUAL(9, label_wrap_line(&TINY_FONT, NICHI HON "”" GO GO, 7));
+    CHECK_EQUAL(6, label_wrap_line(&TINY_FONT, NICHI HON "“" GO GO, 5));
 }
 
 static void a_line_prefers_to_end_after_a_comma_mark(void)
@@ -680,8 +719,9 @@ int main(void)
         TEST_CASE(a_line_may_end_after_a_hyphen_inside_a_word),
         TEST_CASE(a_hyphen_before_a_digit_keeps_the_word_whole),
         TEST_CASE(cjk_text_breaks_between_any_two_characters),
-        TEST_CASE(a_closing_mark_never_starts_a_line),
+        TEST_CASE(only_marks_that_belong_to_the_word_before_never_start_a_line),
         TEST_CASE(an_opening_bracket_never_ends_a_line),
+        TEST_CASE(a_line_may_end_after_a_closing_quotation_mark_or_before_an_opening_one),
         TEST_CASE(a_line_prefers_to_end_after_a_comma_mark),
         TEST_CASE(a_comma_mark_too_early_in_the_line_is_not_preferred),
         TEST_CASE(the_ellipsis_follows_the_last_whole_word_that_fits),

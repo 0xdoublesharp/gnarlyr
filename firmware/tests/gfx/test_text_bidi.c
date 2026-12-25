@@ -2,6 +2,7 @@
 #include "gfx/text.h"
 #include "gfx/text_bidi.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static void check_codepoints(const uint32_t *expected, size_t expected_count,
@@ -403,6 +404,35 @@ static void hebrew_punctuation_and_arabic_number_separators_stay_ordered(void)
                      text_bidi_visual(euro_sep, strlen(euro_sep), true, out, TEXT_BIDI_MAX));
 }
 
+static void a_mark_at_the_end_follows_the_direction_of_the_line(void)
+{
+    uint32_t out[TEXT_BIDI_MAX];
+    const char *hebrew_last = "A אב!";
+    static const uint32_t to_the_right[] = {'A', ' ', 0x05D1, 0x05D0, '!'};
+    check_codepoints(to_the_right, 5, out,
+                     text_bidi_visual(hebrew_last, strlen(hebrew_last), false, out, TEXT_BIDI_MAX));
+    const char *latin_last = "אב A!";
+    static const uint32_t to_the_left[] = {'!', 'A', ' ', 0x05D1, 0x05D0};
+    check_codepoints(to_the_left, 5, out,
+                     text_bidi_visual(latin_last, strlen(latin_last), true, out, TEXT_BIDI_MAX));
+}
+
+static void money_signs_stay_on_their_side_of_a_number(void)
+{
+    static const char *const signs[] = {"$", "£", "€", "₪"};
+    static const uint32_t codepoints[] = {'$', 0x00A3, 0x20AC, 0x20AA};
+    for (int index = 0; index < 4; index++) {
+        uint32_t out[TEXT_BIDI_MAX];
+        char text[16];
+        size_t length = (size_t)snprintf(text, sizeof text, "ש %s9", signs[index]);
+        uint32_t before[] = {codepoints[index], '9', ' ', 0x05E9};
+        check_codepoints(before, 4, out, text_bidi_visual(text, length, true, out, TEXT_BIDI_MAX));
+        length = (size_t)snprintf(text, sizeof text, "ש 9%s", signs[index]);
+        uint32_t after[] = {'9', codepoints[index], ' ', 0x05E9};
+        check_codepoints(after, 4, out, text_bidi_visual(text, length, true, out, TEXT_BIDI_MAX));
+    }
+}
+
 static void w5_terminators_and_signs_stay_attached_to_european_numbers(void)
 {
     uint32_t out[TEXT_BIDI_MAX];
@@ -482,6 +512,8 @@ int main(void)
         TEST_CASE(text_width_draw_dir_and_service_work_with_bidi),
         TEST_CASE(hebrew_punctuation_and_arabic_number_separators_stay_ordered),
         TEST_CASE(w5_terminators_and_signs_stay_attached_to_european_numbers),
+        TEST_CASE(money_signs_stay_on_their_side_of_a_number),
+        TEST_CASE(a_mark_at_the_end_follows_the_direction_of_the_line),
         TEST_CASE(overlong_rtl_text_draws_and_measures_with_an_ellipsis),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

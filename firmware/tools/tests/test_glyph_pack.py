@@ -67,6 +67,13 @@ class CharacterSetTest(unittest.TestCase):
             self.assertIn(glyph_pack.glyph_codepoint(ord(character)), glyphs, character)
         self.assertEqual((0, 0, 0, 0, 0, b""), glyphs[0x200D])
 
+    def test_the_shared_faces_hold_no_letter_the_player_never_looks_up_in_them(self):
+        """The ranges are those of only_in_music_fonts() in font.c."""
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        skipped = {*range(0x0530, 0x2000), *range(0xA000, 0xE000), *range(0xF000, 0xFE00), *range(0xFE10, 0xFEFF)}
+        for face in config["faces"][7:]:
+            self.assertFalse(skipped & glyph_pack.face_characters(face), face["name"])
+
     def test_every_base_face_holds_central_european_and_turkish_letters(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
         for face in config["faces"][:7]:

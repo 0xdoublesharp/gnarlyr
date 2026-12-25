@@ -469,7 +469,7 @@ static void evict(uint32_t index)
 static uint32_t replacement_slot(uint32_t width)
 {
     uint32_t index = (state->used + width - 1) & ~(width - 1);
-    state->used = smaller(index + width, slot_count);
+    state->used = index < slot_count ? index + width : index;
     if (index < slot_count) {
         return index;
     }

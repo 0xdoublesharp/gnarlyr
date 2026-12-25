@@ -290,8 +290,8 @@ __attribute__((noinline)) static void draw_codepoint(DrawCursor *draw, uint32_t 
         bool visible = draw_missing_box(draw->canvas, draw->style.color, glyph,
                                         (Rect){draw->pen.x, draw->pen.y, cell, 0});
         if (visible && !font_pack_extra_attached() &&
-            ((codepoint >= 0x3000 && codepoint <= 0x9FFF) ||
-             (codepoint >= 0xAC00 && codepoint <= 0xD7AF) ||
+            ((codepoint >= 0x0530 && codepoint <= 0x1FFF) ||
+             (codepoint >= 0x3000 && codepoint <= 0xD7AF) ||
              (codepoint >= 0xF900 && codepoint <= 0xFFEF && (codepoint >> 4) != 0xFE0))) {
             missing_cjk = true;
         }

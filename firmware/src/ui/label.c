@@ -9,19 +9,22 @@ enum {
     HYPHEN = '-',
     FADE_STEPS = 8,
     MARQUEE_INK_MARGIN = 8,
-    CJK_MARKS = 0x30,
-    FULL_WIDTH_FORMS = 0xFF,
+    CJK_MARKS = 0x3000,
+    FULL_WIDTH_FORMS = 0xFF00,
+    MARKS_PER_PAGE = 256,
     BRACKETS_FIRST = 0x3008,
-    BRACKETS_LAST = 0x301B,
-    MARKS_NO_START = 28
+    BRACKETS_LAST = 0x301B
 };
 
 static const char ELLIPSIS_TEXT[] = "\xE2\x80\xA6";
 
-static const uint8_t NO_START[] = {0x01, 0x02, 0x05, 0x41, 0x43, 0x45, 0x47, 0x49, 0x63, 0x83,
-                                   0x85, 0x87, 0x8E, 0x9D, 0x9E, 0xA1, 0xA3, 0xA5, 0xA7, 0xA9,
-                                   0xC3, 0xE3, 0xE5, 0xE7, 0xEE, 0xFB, 0xFC, 0xFD, 0x01, 0x09,
-                                   0x0C, 0x0E, 0x1A, 0x1B, 0x1F, 0x3D, 0x5D};
+/* A bit for each letter that may not begin a line: closing brackets, commas, small kana and such,
+   from U+3000 to U+30FF and then from U+FF00 to U+FF5F. */
+static const uint8_t NO_START[] = {
+    0x26, 0xAA, 0xAA, 0x0A, 0x00, 0x00, 0x00, 0x00, 0xAA, 0x02, 0x00, 0x00, 0x08, 0x00, 0x00,
+    0x00, 0xA8, 0x40, 0x00, 0x60, 0xAA, 0x02, 0x00, 0x00, 0x08, 0x00, 0x00, 0x00, 0xA8, 0x40,
+    0x00, 0x38, 0x02, 0x52, 0x00, 0x8C, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x20,
+};
 
 __attribute__((noinline)) static bool is_wide(uint32_t codepoint)
 {
@@ -30,9 +33,9 @@ __attribute__((noinline)) static bool is_wide(uint32_t codepoint)
            ((codepoint & ~0x80u) - 0x0E01u <= 0x5Eu);
 }
 
-static bool is_bracket(uint32_t codepoint, uint32_t closing)
+static bool is_opening_bracket(uint32_t codepoint)
 {
-    return codepoint >= BRACKETS_FIRST && codepoint <= BRACKETS_LAST && (codepoint & 1u) == closing;
+    return codepoint >= BRACKETS_FIRST && codepoint <= BRACKETS_LAST && (codepoint & 1u) == 0;
 }
 
 static bool starts_no_line(uint32_t codepoint)
@@ -41,15 +44,13 @@ static bool starts_no_line(uint32_t codepoint)
     if (thai_lao_bit < 32u && ((UINT32_C(0xFF803FF5) >> thai_lao_bit) & 1u) != 0u) {
         return true;
     }
-    uint32_t page = codepoint >> 8;
-    int first = page == CJK_MARKS ? 0 : MARKS_NO_START;
-    int end = page == FULL_WIDTH_FORMS ? (int)sizeof NO_START : MARKS_NO_START;
-    for (int index = first; index < end; index++) {
-        if (NO_START[index] == (codepoint & 0xFFu)) {
-            return true;
-        }
+    uint32_t index = codepoint - CJK_MARKS;
+    if (codepoint >= FULL_WIDTH_FORMS) {
+        index = codepoint - FULL_WIDTH_FORMS + MARKS_PER_PAGE;
+    } else if (index >= MARKS_PER_PAGE) {
+        return false;
     }
-    return is_bracket(codepoint, 1);
+    return index < 8u * sizeof NO_START && ((NO_START[index >> 3] >> (index & 7u)) & 1u) != 0;
 }
 
 static bool is_combining_mark(uint32_t codepoint)
@@ -66,8 +67,13 @@ static bool label_breaks_between(uint32_t previous, uint32_t next)
     if (previous == HYPHEN) {
         return next >= 'A';
     }
+    /* Closing quotation marks are U+2019 and U+201D, opening ones U+2018 and U+201C. */
+    if ((next & ~4u) == 0x2019 || (previous & ~4u) == 0x2018) {
+        return false;
+    }
     return (is_wide(previous) || is_wide(next)) && !starts_no_line(next) &&
-           !is_bracket(previous, 0) && previous != 0xFF08 && ((previous & ~0x80u) - 0x0E40u) > 4u;
+           !is_opening_bracket(previous) && previous != 0xFF08 &&
+           ((previous & ~0x80u) - 0x0E40u) > 4u;
 }
 
 static size_t trim_cut(const char *text, size_t length)
@@ -307,8 +313,7 @@ size_t label_wrap_line(const Font *font, const char *text, int max_width)
         }
         previous = codepoint;
     }
-    const char *chosen = preferred != NULL && used > max_width ? preferred : fitting;
-    return chosen != NULL ? (size_t)(chosen - text) : 0;
+    return (size_t)((preferred != NULL && used > max_width ? preferred : fitting) - text);
 }
 
 static const char *after_wrap(const char *cursor)

@@ -70,12 +70,23 @@ static bool only_in_fallback_faces(uint32_t face, uint32_t codepoint)
     return face < BASE_FACES && codepoint >= CJK_FIRST && codepoint < FONT_SPEAKER_ALIAS;
 }
 
+/* No built-in face has letters from Armenian to Greek Extended, of Korean, or of Arabic as it is
+   joined, so without the Music fonts each one would read the built-in faces in vain. */
+static bool only_in_music_fonts(uint32_t codepoint)
+{
+    return codepoint - 0x0530u < 0x1AD0u ||
+           (codepoint - 0xA000u < 0x5EFFu && codepoint >> 12 != 0xEu && codepoint >> 4 != 0xFE0u);
+}
+
 static const Glyph *pack_glyph(uint32_t face, uint32_t codepoint)
 {
     const Glyph *glyph =
         only_in_fallback_faces(face, codepoint) ? NULL : font_pack_find(face, codepoint);
     if (glyph == NULL && face < BASE_FACES) {
         glyph = font_pack_find(face + EXTRA_FACES, codepoint);
+        if (glyph == NULL && only_in_music_fonts(codepoint)) {
+            return NULL;
+        }
         if (glyph == NULL) {
             glyph = language_face_glyph(face, codepoint);
         }
