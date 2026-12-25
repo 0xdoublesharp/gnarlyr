@@ -1,6 +1,7 @@
 #include "device/ape_stream.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static void put(uint8_t *out, uint32_t value)
 {
@@ -63,9 +64,7 @@ static bool read_part(ApeStream *stream, uint8_t *out, uint32_t length)
     if (real != 0 && !stream->input.read(stream->input.context, at, out, real)) {
         return false;
     }
-    for (uint32_t index = real; index < length; index++) {
-        out[index] = 0;
-    }
+    memset(out + real, 0, length - real);
     return true;
 }
 
@@ -90,9 +89,7 @@ bool ape_stream_read(void *context, uint32_t offset, void *buffer, uint32_t leng
         part = part < length ? part : length;
         if (stream->ended && part == 0) {
             part = length;
-            for (uint32_t index = 0; index < part; index++) {
-                out[index] = 0;
-            }
+            memset(out, 0, part);
         } else if (!read_part(stream, out, part)) {
             stream->failed = true;
             return false;

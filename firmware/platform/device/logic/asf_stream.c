@@ -1,6 +1,7 @@
 #include "device/asf_stream.h"
 
 #include <stddef.h>
+#include <string.h>
 
 static void put(uint8_t *bytes, uint32_t value)
 {
@@ -330,17 +331,13 @@ bool asf_stream_read(void *context, uint32_t offset, void *buffer, uint32_t leng
         count = count < length ? count : length;
         if (count == 0 && stream->ended) {
             count = length;
-            for (uint32_t index = 0; index < count; index++) {
-                out[index] = 0;
-            }
+            memset(out, 0, count);
         } else {
             const uint8_t *from =
                 stream->record_position < header
                     ? stream->header + stream->record_position
                     : stream->object + stream->object_position + stream->record_position - header;
-            for (uint32_t index = 0; index < count; index++) {
-                out[index] = from[index];
-            }
+            memcpy(out, from, count);
         }
         if (stream->record_position < stream->record_bytes) {
             stream->record_position += count;
