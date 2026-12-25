@@ -1,8 +1,11 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "fonts/fonts.h"
 #include "gfx/text.h"
+#include "test_pack.h"
 #include "ui/footer_hints.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
@@ -72,6 +75,16 @@ static int last_column_with(const Canvas *canvas, Rect area, Color color)
 {
     for (int x = area.x + area.width - 1; x >= area.x; x--) {
         if (ui_test_area_has_color(canvas, (Rect){x, area.y, 1, area.height}, color)) {
+            return x;
+        }
+    }
+    return -1;
+}
+
+static int first_column_not(const Canvas *canvas, Rect area, Color color)
+{
+    for (int x = area.x; x < area.x + area.width; x++) {
+        if (!ui_test_area_has_only(canvas, (Rect){x, area.y, 1, area.height}, color)) {
             return x;
         }
     }
@@ -171,6 +184,44 @@ static void portrait_stacks_each_key_over_its_verb(void)
     CHECK(!ui_test_area_has_color(&canvas, (Rect){left, bottom.y, 1, bottom.height}, border));
     CHECK(left > PADDING + 40);
     CHECK((left + right) / 2 >= TALL / 2 - 4 && (left + right) / 2 <= TALL / 2 + 4);
+}
+
+static void open_in_hebrew(const char *english, char *text, size_t capacity)
+{
+    snprintf(text, capacity, "%s",
+             strcmp(english, i18n_text(STR_HINT_OPEN)) == 0 ? "\xd7\xa4\xd7\xaa\xd7\x97" : english);
+}
+
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", open_in_hebrew});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+}
+
+static void check_verb_is_centred_under_its_key(void)
+{
+    static const FooterHint HOLD_OPEN[] = {{FOOTER_KEY_HOLD_PLAY, STR_HINT_OPEN}};
+    Theme theme = footer_theme(true);
+    Canvas canvas = blank(&theme);
+    Rect area = {0, WIDE - STACK, TALL, STACK};
+    footer_hints_draw(&canvas, &theme, area, hints_of(HOLD_OPEN, 1, FOOTER_ALIGN_START));
+    Color bare = theme.colors.header_background;
+    Rect top = {0, area.y + 4, TALL, 16};
+    Rect bottom = {0, area.y + 24, TALL, 18};
+    int key = first_column_not(&canvas, top, bare) + last_column_not(&canvas, top, bare);
+    int word = first_column_not(&canvas, bottom, bare) + last_column_not(&canvas, bottom, bare);
+    CHECK(word >= key - 4 && word <= key + 4);
+}
+
+static void a_stacked_verb_is_centred_in_either_reading_direction(void)
+{
+    check_verb_is_centred_under_its_key();
+    attach_right_to_left();
+    check_verb_is_centred_under_its_key();
+    i18n_detach();
 }
 
 static void end_aligned_hints_end_at_the_padding(void)
@@ -325,6 +376,7 @@ int main(void)
         TEST_CASE(hints_wrap_between_whole_hints),
         TEST_CASE(a_hint_wider_than_the_line_keeps_a_line_of_its_own),
         TEST_CASE(portrait_stacks_each_key_over_its_verb),
+        TEST_CASE(a_stacked_verb_is_centred_in_either_reading_direction),
         TEST_CASE(end_aligned_hints_end_at_the_padding),
         TEST_CASE(start_aligned_hints_begin_at_the_padding),
         TEST_CASE(the_band_sits_on_the_header_colour_under_a_divider),

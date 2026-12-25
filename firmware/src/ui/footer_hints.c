@@ -215,8 +215,8 @@ __attribute__((noinline)) static void draw_cell(const FooterDraw *draw, Rect cel
                   high};
     if (draw->plan->stacked) {
         box.x += (cell.width - chip) / 2;
-        words = (Rect){cell.x + max_of(0, (cell.width - size.verb) / 2), cell.y + high, cell.width,
-                       high};
+        int verb = min_of(size.verb, cell.width);
+        words = (Rect){cell.x + (cell.width - verb) / 2, cell.y + high, verb, high};
     }
     draw_chip(draw, box);
     TextStyle verb_style = {run->font, run->ink.verb, false};
