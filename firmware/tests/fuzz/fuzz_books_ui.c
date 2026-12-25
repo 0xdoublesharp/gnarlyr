@@ -319,7 +319,8 @@ static void check_page(void)
     const BookPage *page = &work->page;
     fuzz_require(page->start >= work->text.start && page->start < page->end);
     fuzz_require(page->end <= work->text.size);
-    /* The last page is empty when only control characters are left for it. */
+    /* The last page is empty when so many control characters end the book that they do not belong
+       to the page before. */
     fuzz_require(page->count > 0 || page->end == work->text.size);
     fuzz_require(page->count <= work->layout.lines);
     fuzz_require(work->layout.lines <= BOOK_PAGE_LINES);

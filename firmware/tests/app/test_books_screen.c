@@ -469,6 +469,37 @@ static void an_internal_book_open_when_the_card_is_pulled_keeps_its_place(void)
     check_opens(press(KEY_PLAY), "/Books/Poems.txt");
 }
 
+static void an_internal_book_open_when_the_card_is_pulled_is_selected_again(void)
+{
+    start();
+    add_library();
+    add_internal_library();
+    open_books();
+    (void)choose(i18n_text(STR_FOLDER_INTERNAL));
+    check_opens(choose("Poems"), "/\"/Books/Poems.txt");
+    book_store_put(&saved_store, "/Books/Plays/Hamlet.txt", 2000, 5);
+    pull_card();
+    open_books();
+    check_starts_at("/Books/", "Poems", "");
+    check_opens(press(KEY_PLAY), "/Books/Poems.txt");
+}
+
+static void a_book_of_the_same_name_on_the_card_does_not_replace_an_internal_one(void)
+{
+    start();
+    add_library();
+    add_internal_library();
+    add_file("/\"/Books/Walden.txt");
+    open_books();
+    (void)choose(i18n_text(STR_FOLDER_INTERNAL));
+    check_opens(choose("Walden"), "/\"/Books/Walden.txt");
+    fake_hal_set_combined(false);
+    strcpy(saved_store.last, "/Books/Notes.txt");
+    restart();
+    open_books();
+    check_starts_at("/Books/", "Notes", "");
+}
+
 static void a_last_book_with_the_internal_marker_is_not_opened_without_a_card(void)
 {
     start();
@@ -903,6 +934,8 @@ int main(void)
         TEST_CASE(a_reader_drawn_beside_the_list_leaves_the_folder_open),
         TEST_CASE(a_book_deleted_while_it_was_open_leads_to_the_books_folder),
         TEST_CASE(an_internal_book_open_when_the_card_is_pulled_keeps_its_place),
+        TEST_CASE(an_internal_book_open_when_the_card_is_pulled_is_selected_again),
+        TEST_CASE(a_book_of_the_same_name_on_the_card_does_not_replace_an_internal_one),
         TEST_CASE(a_last_book_with_the_internal_marker_is_not_opened_without_a_card),
         TEST_CASE(another_card_starts_at_the_book_read_last_on_it),
         TEST_CASE(a_card_put_in_while_an_internal_book_is_open_starts_at_its_own_last_book),

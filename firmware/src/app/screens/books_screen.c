@@ -225,9 +225,20 @@ static void follow_drive(void)
     state.volume = volume;
 }
 
-/* Reads the folder of `path` and returns the row to select, or FOLDER_GONE with an empty `path`.
-   Without a card, a path with the marker of the internal drive still opens there, but the places
-   are kept under paths without it. */
+/* The internal drive needs no marker in its paths when it is the only drive, and the places in its
+   own store are kept without one. */
+static void drop_marker(char *path)
+{
+    const char *internal = drive_path_internal(path);
+    if (internal != NULL && state.volume == HAL_VOLUME_INTERNAL) {
+        do {
+            *path++ = *internal;
+        } while (*internal++ != '\0');
+    }
+}
+
+/* Reads the folder of `path` and returns the row to select, or FOLDER_GONE with an empty `path`. A
+   path with a marker is only opened beside a card. */
 static int load_path(BooksUi *ui)
 {
     bool named = *path_name(ui->path) != '\0';
@@ -249,6 +260,7 @@ static int load_path(BooksUi *ui)
 static void load(BooksUi *ui)
 {
     follow_drive();
+    drop_marker(ui->path);
     int row = load_path(ui);
     if (row == FOLDER_GONE) {
         StringBuilder path = string_builder_make(ui->path, sizeof ui->path);
