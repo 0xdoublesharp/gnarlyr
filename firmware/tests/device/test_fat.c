@@ -1426,6 +1426,48 @@ static void label_updates_propagate_read_and_write_failures(void)
     CHECK(write_failures > 0);
 }
 
+static const struct {
+    const char *ignored[5];
+    const char *offered[3];
+    const char *chosen;
+} UPDATE_FILES = {
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+    {"/ECHOV999.IMG", "/ECHOV099.IMG", "/ECHOV998.IMG.bak", "/ECHOV998.IMG/dir.bin",
+     "/MINIV510.IMG"},
+    {"/ECHOV100.IMG", "/echov500.img", "/ECHOV310.IMG"},
+    "/ECHOV500.IMG",
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    {"/MINIV898.IMG", "/HIFIEC51.IMG", "/MINIV510.IMG.bak", "/MINIV500.IMG/dir.bin",
+     "/ECHOV310.IMG"},
+    {"/MINIV400.IMG", "/miniv510.img"},
+    "/MINIV510.IMG",
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    {"/DP3_V898.IMG", "/DP3_V161.IMG", "/DP3_V162.IMG.bak", "/MINIV510.IMG", "/ECHOV310.IMG"},
+    {"/DP3_V163.IMG", "/dp3_v162.img"},
+    "/DP3_V162.IMG",
+#else
+    {"/HIFIEC89.IMG", "/HIFIEC51.IMG", "/HIFIEC50.IMG", "/MINIV510.IMG", "/ECHOV310.IMG"},
+    {NULL},
+    NULL,
+#endif
+};
+
+static void offer_updates(FatVolume *volume, const char *const *names, uint32_t count)
+{
+    for (uint32_t index = 0; index < count && names[index] != NULL; index++) {
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, names[index], index + 1));
+    }
+}
+
+static void check_update(FatVolume *volume, const char *expected, uint32_t size)
+{
+    FatFile file;
+    char path[UPDATE_NAME_CAPACITY];
+    CHECK(update_open(volume, path, &file));
+    CHECK_EQUAL(size, file.size);
+    CHECK(strcmp(path, expected) == 0);
+}
+
 static void update_scan_selects_the_first_supported_file_in_priority_order(void)
 {
     const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
@@ -1434,35 +1476,18 @@ static void update_scan_selects_the_first_supported_file_in_priority_order(void)
         FatVolume *volume = &card->volume;
         FatFile file;
         char path[UPDATE_NAME_CAPACITY];
-        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV499.IMG", 1));
-        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV099.IMG", 1));
-        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG.bak", 1));
-        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV498.IMG/dir.bin", 1));
+        offer_updates(volume, UPDATE_FILES.ignored, 5);
         CHECK(!update_open(volume, path, &file));
+        if (UPDATE_FILES.chosen != NULL) {
+            offer_updates(volume, UPDATE_FILES.offered, 3);
+            check_update(volume, UPDATE_FILES.chosen, 2);
+        }
         if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO) {
-            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV100.IMG", 2));
-            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/echov497.img", 3));
-            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOV123.IMG", 4));
-            CHECK(update_open(volume, path, &file));
-            CHECK_EQUAL(3, file.size);
-            CHECK(strcmp(path, "/ECHOV497.IMG") == 0);
             CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/ECHOECHO.IMG", 5));
-            CHECK(update_open(volume, path, &file));
-            CHECK_EQUAL(5, file.size);
-        } else if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512) {
-            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/MINIV400.IMG", 2));
-            CHECK(update_open(volume, path, &file));
-            CHECK_EQUAL(2, file.size);
-            CHECK(strcmp(path, "/MINIV400.IMG") == 0);
-            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/miniv500.img", 3));
-            CHECK(update_open(volume, path, &file));
-            CHECK_EQUAL(3, file.size);
-            CHECK(strcmp(path, "/MINIV500.IMG") == 0);
+            check_update(volume, "/ECHOECHO.IMG", 5);
         }
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(volume, "/" FIRMWARE_UPDATE_FILE, 6));
-        CHECK(update_open(volume, path, &file));
-        CHECK_EQUAL(6, file.size);
-        CHECK(strcmp(path, "/" FIRMWARE_UPDATE_FILE) == 0);
+        check_update(volume, "/" FIRMWARE_UPDATE_FILE, 6);
         sparse_card_free(&card->sparse);
     }
 }

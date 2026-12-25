@@ -7,7 +7,7 @@ Back up internal storage if the drive still mounts, confirm your exact player mo
 | Player | Recovery route |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | If Gnarlyr starts and mounts USB, [restore FiiO firmware by file copy](device-install.md#going-back-to-fiios-firmware). Otherwise use the [verified ECHO MaskROM procedure below](#snowsky-echo). |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level recovery uses a community Windows package. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | Running Gnarlyr accepts FiiO `MINIV510.IMG`, `MINIV500.IMG` or `MINIV400.IMG` for file-copy rollback. Low-level recovery uses a community Windows package. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | [EchoPod documents Rockusb recovery](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md) for 8 GB units. Back up first, because it can erase internal storage. |
 | **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Running Gnarlyr accepts official `DP3_V162.IMG` for file-copy rollback. The MaskROM steps below back up both slots. |
 
@@ -114,8 +114,10 @@ Because FiiO images end with a 4-byte CRC past a 1 MiB boundary, read-back captu
 ```sh
 TOOL=rkdeveloptool-rknanod
 
-# FiiO V3.0.0 (current):
-IMG=ECHOV300.IMG; BYTES=38797316; SECTORS=75777; EXPECT_SHA=823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0
+# FiiO V3.1.0 (current):
+IMG=ECHOV310.IMG; BYTES=38797316; SECTORS=75777; EXPECT_SHA=331434d6c14d8046b81d06581097cf25f6e56419e6ee4bd9ac1a2837d323ec60
+# Or FiiO V3.0.0:
+# IMG=ECHOV300.IMG; BYTES=38797316; SECTORS=75777; EXPECT_SHA=823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0
 # Or FiiO V2.0.0:
 # IMG=ECHOV200.IMG; BYTES=39845892; SECTORS=77825; EXPECT_SHA=c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57
 
@@ -140,8 +142,8 @@ head -c "$BYTES" readback1.bin | cmp - "$IMG"
 **Windows PowerShell:**
 
 ```powershell
-# FiiO V3.0.0 (for V2.0.0 use ECHOV200.IMG, 39845892, 77825, and V2.0.0 SHA-256)
-$img = "ECHOV300.IMG"; $bytes = 38797316; $sectors = 75777
+# FiiO V3.1.0 (V3.0.0: ECHOV300.IMG with the same sizes; V2.0.0: ECHOV200.IMG, 39845892, 77825)
+$img = "ECHOV310.IMG"; $bytes = 38797316; $sectors = 75777
 $expect = (Get-FileHash -Algorithm SHA256 $img).Hash
 
 foreach ($slot in @(81920, 0)) {
@@ -161,7 +163,8 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 | Version | File | Exact bytes | Sectors | SHA-256 |
 |---|---|---|---|---|
-| **V3.0.0** (current) | [`ECHOV300.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) | `38797316` | `75777` | `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0` |
+| **V3.1.0** (current) | [`ECHOV310.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.1.0.zip) | `38797316` | `75777` | `331434d6c14d8046b81d06581097cf25f6e56419e6ee4bd9ac1a2837d323ec60` |
+| **V3.0.0** | [`ECHOV300.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip) | `38797316` | `75777` | `823d03d566c881ecc0b6ee68cd595763020300726738a63463ab342f72919cb0` |
 | **V2.0.0** | [`ECHOV200.IMG`](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip) | `39845892` | `77825` | `c6a3b6c86b141c0a428771f8a611fbd44cc12d561acb033a98640b0bf24f8d57` |
 
 ### Notes
@@ -192,12 +195,13 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 | Version | File | Exact bytes | Rockchip CRC | Repeated header | SHA-256 |
 |---|---|---|---|---|---|
+| **5.1.0** | [`MINIV510.IMG`](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V5.1.0.zip) | `33554436` | `0x77b0524e` | `0x01FD0000` | `d659bd4abdbec73dffc4b2f9bd7eb8a15f4e31bdfd2316f6c3e333b4469fb58a` |
 | **5.0.0** | [`MINIV500.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0x4a95c2c1` | `0x01FD0000` | `73d999d12df337768bc31c2124e5e102523d637b1feaa3c9b3dd36165ae951f1` |
 | **4.0.0** | [`MINIV400.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0xfe496f80` | `0x01FCC000` | `d9eb87ada56a9f0f1e3ce02f4656c8832b7618a28e15ecc2a7d2394ba568199d` |
 
 ### Notes
 
-- FiiO's 5.0.0 archive also contains `HIFIEC50.IMG` for the 8 GB model. Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
+- FiiO's archives hold a second file for the 8 GB model (`HIFIEC51.IMG` in 5.1.0, `HIFIEC50.IMG` in 5.0.0). Both files have the same size. Never rename or use the 8 GB file on the 512 MB model.
 - The community Windows package is a third-party tool. Use it only when file-copy rollback isn’t possible.
 - Do **not** run full-size ECHO `rkdeveloptool-rknanod` sector writes (`81920`) on an ECHO MINI (512 MB), which uses SD NAND with half-area Slot 2 placement. See [echo-mini-512.md](echo-mini-512.md#install-updates--rollback).
 
@@ -209,7 +213,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 
 ### Stock firmware
 
-FiiO uses `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model.
+FiiO uses `HIFIEC51.IMG` (5.1.0), `HIFIEC50.IMG` (5.0.0) and `HIFIEC40.IMG` (4.0.0) for the 8 GB model.
 
 ### Notes
 

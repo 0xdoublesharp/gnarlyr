@@ -5,7 +5,7 @@ Back up internal storage and charge the battery, then follow the steps for your 
 | Player | Install summary |
 |---|---|
 | **[Snowsky ECHO](#snowsky-echo)** | File-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
-| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | File-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
+| **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | File-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV510.IMG`, `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
 | **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. |
 
@@ -20,7 +20,7 @@ Back up internal storage and charge the battery, then follow the steps for your 
 
 ### First install
 
-From FiiO stock firmware (V2.0.0 or V3.0.0):
+From FiiO stock firmware (V2.0.0, V3.0.0 or V3.1.0):
 
 1. Download `ECHOECHO.img` from [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) and verify its SHA-256 against `SHA256SUMS`. For a source build, run `python3 tools/firmware.py build --preset release`, copy `firmware/build/release/GNARLYR.IMG` as `ECHOECHO.img`, and verify both hashes match.
 2. Connect the ECHO over USB storage and copy `ECHOECHO.img` to the root of internal storage, outside all folders. Keep the filename `ECHOECHO.img`.
@@ -51,7 +51,7 @@ Run from the checkout with the stock ECHO in USB storage mode and no other pendi
 
 #### Why this name
 
-- FiiO's updater checks `ECHOECHO.IMG` at the root of internal storage before `ECHOV100.IMG`–`ECHOV498.IMG`, so `ECHOECHO.img` always takes priority without claiming a FiiO version number.
+- FiiO's updater checks `ECHOECHO.IMG` at the root of internal storage before the numbered files (`ECHOV100.IMG` to `ECHOV498.IMG`, or to `ECHOV998.IMG` since V3.1.0), so `ECHOECHO.img` always takes priority without claiming a FiiO version number.
 - FiiO's installer checks the `RKnanoFW` signature (`0x1F8`) and trailing 512-byte header copy (`0x1F4`), then writes the 5 MiB slot (`0x500000` bytes) to Slot 2 (sector `81920`) and Slot 1 (sector `0`).
 - Release `ECHOECHO.img` and `GNARLYR.IMG` are byte-identical. Gnarlyr's own updater identifies images by contents rather than filename.
 - FiiO deletes the update file on failure as well as success, and its screen stays on "USB connected" after macOS ejects; unplugging USB starts the update.
@@ -70,8 +70,8 @@ Run from the checkout with the stock ECHO in USB storage mode and no other pendi
 
 Updater behavior:
 
-- Scans `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV498.IMG` down to `ECHOV100.IMG`, classifying files strictly by contents.
-- Accepts only `GNARLYR`-branded images, Podium images branded exactly `PODIUM` (see [Switching to Podium](#switching-to-podium)), and official FiiO ECHO V3.0.0 (`38,797,316` bytes) or V2.0.0 (`39,845,892` bytes); rejects EchoPod, RECHO, other `PODIUM` look-alikes, ECHO MINI, DAP Neo, and all other images.
+- Scans `GNARLYR.IMG`, then `ECHOECHO.IMG`, then `ECHOV998.IMG` down to `ECHOV100.IMG`, classifying files strictly by contents.
+- Accepts only `GNARLYR`-branded images, Podium images branded exactly `PODIUM` (see [Switching to Podium](#switching-to-podium)), and official FiiO ECHO V3.1.0 or V3.0.0 (`38,797,316` bytes) and V2.0.0 (`39,845,892` bytes); rejects EchoPod, RECHO, other `PODIUM` look-alikes, ECHO MINI, DAP Neo, and all other images.
 - Verifies shape, rows, entry vector, header copy, and CRC before flashing, reads back every written chunk, and deletes the file after install, rejection, or if that exact image is already in Slot 1.
 
 #### The trial
@@ -98,7 +98,7 @@ An older build without trial support flashes both slots when upgrading. Verify t
 
 ### Return to stock
 
-Copy official `ECHOV300.IMG` (`38,797,316` bytes, fw size `0x024CC000`, [V3.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip)) or `ECHOV200.IMG` (`39,845,892` bytes, fw size `0x025CC000`, [V2.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip)) unchanged to the root of internal storage with no `GNARLYR.IMG` or `ECHOECHO.IMG` present, then eject both drives. Gnarlyr verifies the size and header, flashes both slots (Slot 2 at sector `81920`, then Slot 1 at sector `0`), and shows `FiiO firmware installed`. Unplug, remove the microSD card, and power-cycle.
+Copy official `ECHOV310.IMG` ([V3.1.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.1.0.zip)) or `ECHOV300.IMG` ([V3.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V3.0.0.zip)), both `38,797,316` bytes with fw size `0x024CC000`, or `ECHOV200.IMG` (`39,845,892` bytes, fw size `0x025CC000`, [V2.0.0 zip](https://fiio-firmware.fiio.net/ECHO/ECHO%20V2.0.0.zip)) unchanged to the root of internal storage with no `GNARLYR.IMG` or `ECHOECHO.IMG` present, then eject both drives. Gnarlyr verifies the size and header, flashes both slots (Slot 2 at sector `81920`, then Slot 1 at sector `0`), and shows `FiiO firmware installed`. Unplug, remove the microSD card, and power-cycle.
 
 <a id="switching-to-podium"></a>
 
@@ -123,11 +123,11 @@ To switch back, [check the installed Podium version](#from-podium-or-other-custo
 
 ### Updates
 
-Copy `GNRM512.IMG` (brand `GNRM512`) to the root of internal storage (`GNR MINI512`), verify its SHA-256, and safely eject both drives. Gnarlyr's 512 MB updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order, validates header, model, slot-fit, and CRC before writing, and deletes invalid images. Confirm the trial update on the next USB write and eject.
+Copy `GNRM512.IMG` (brand `GNRM512`) to the root of internal storage (`GNR MINI512`), verify its SHA-256, and safely eject both drives. Gnarlyr's 512 MB updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV510.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order, validates header, model, slot-fit, and CRC before writing, and deletes invalid images. Confirm the trial update on the next USB write and eject.
 
 ### Return to stock
 
-Choose FiiO's `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0). Check the [SHA-256 for your version](device-recovery.md#snowsky-echo-mini-512-mb). Remove `GNRM512.IMG` and any other update images from the root of internal storage, copy only the selected file there, and safely eject both drives. Never rename the 8 GB `HIFIEC` image. If the player does not boot or mount USB, see [recovery](device-recovery.md#snowsky-echo-mini-512-mb).
+Choose FiiO's `MINIV510.IMG` (5.1.0), `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0). Check the [SHA-256 for your version](device-recovery.md#snowsky-echo-mini-512-mb). Remove `GNRM512.IMG` and any other update images from the root of internal storage, copy only the selected file there, and safely eject both drives. Never rename the 8 GB `HIFIEC` image. If the player does not boot or mount USB, see [recovery](device-recovery.md#snowsky-echo-mini-512-mb).
 
 ## Snowsky ECHO MINI (8 GB)
 

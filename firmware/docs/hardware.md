@@ -25,7 +25,7 @@ The sections below cover the full-size **Snowsky ECHO** profile, building on Pod
 | **USB drive label** | `Gnarlyr` (stock `ECHO`) |
 | **First-install image** | `ECHOECHO.img` (byte-identical to `GNARLYR.IMG`) |
 | **Update image** | `GNARLYR.IMG` or `ECHOECHO.img` (brand `GNARLYR`) |
-| **Stock restore image** | `ECHOV300.IMG` (V3.0.0) or `ECHOV200.IMG` (V2.0.0) |
+| **Stock restore image** | `ECHOV310.IMG` (V3.1.0), `ECHOV300.IMG` (V3.0.0) or `ECHOV200.IMG` (V2.0.0) |
 | **CMake presets** | `dev`, `device`, `release` |
 
 ## Controls & input
@@ -81,9 +81,9 @@ The 48 kHz family divides exactly; documented 44.1/88.2 kHz MCLK is −56.69 ppm
 ## Install, updates & rollback
 
 - **Firmware image:** `GNARLYR.IMG` is a 5 MiB `RKnanoFW` container (outer header, module table, code/data, repeated 512-byte header at `0x44C000`, and CRC-32 trailer at `0x500000`) built by `tools/make_image.py` ([architecture.md](architecture.md)).
-- **First install:** Copy `ECHOECHO.img` (byte-identical to `GNARLYR.IMG`) to the root of internal storage (`ECHO`), eject both drives, unplug, and restart. FiiO's updater checks `ECHOECHO.IMG` before `ECHOV100.IMG`–`ECHOV498.IMG`; see [device-install.md](device-install.md#why-this-name).
+- **First install:** Copy `ECHOECHO.img` (byte-identical to `GNARLYR.IMG`) to the root of internal storage (`ECHO`), eject both drives, unplug, and restart. FiiO's updater checks `ECHOECHO.IMG` before any numbered `ECHOV` file; see [device-install.md](device-install.md#why-this-name).
 - **Updates:** Copy `GNARLYR.IMG` (or `ECHOECHO.img`) to internal storage (`Gnarlyr`) and eject both drives. Gnarlyr writes Slot 1 as a trial and promotes it to Slot 2 on the next clean USB write and eject (`device-install.md`).
-- **Stock rollback & MaskROM:** Running Gnarlyr accepts unchanged official `ECHOV300.IMG` (`38,797,316` bytes) or `ECHOV200.IMG` (`39,845,892` bytes) for both-slot stock return. For unresponsive units, MaskROM (`2207:262d`) writes Slot 2 (`81920`) then Slot 1 (`0`) using patched `rkdeveloptool-rknanod`.
+- **Stock rollback & MaskROM:** Running Gnarlyr accepts unchanged official `ECHOV310.IMG` or `ECHOV300.IMG` (`38,797,316` bytes each) and `ECHOV200.IMG` (`39,845,892` bytes) for both-slot stock return. For unresponsive units, MaskROM (`2207:262d`) writes Slot 2 (`81920`) then Slot 1 (`0`) using patched `rkdeveloptool-rknanod`.
 
 Follow [device-install.md](device-install.md#snowsky-echo) for full install and update steps, and [device-recovery.md](device-recovery.md#snowsky-echo) for MaskROM recovery.
 
