@@ -10,6 +10,7 @@
 #include "screen_snapshot.h"
 #include "screens/calendar_screen.h"
 #include "screens/clock_screen.h"
+#include "screens/discman_now_playing.h"
 #include "screens/listening_screen.h"
 #include "sim_glyphs.h"
 #include "test_language_glyphs.h"
@@ -256,6 +257,28 @@ static void every_export_status_is_shown_whole(void)
     }
 }
 
+static void check_disc(const Theme *theme, StringId name, uint8_t minutes)
+{
+    static Player player;
+    static NowPlayingScreen screen;
+    player = (Player){.disc = {.count = 1, .minutes = minutes}};
+    snprintf(player.disc.title, sizeof player.disc.title, "%s %d", shown(name), MIX_CATALOG_SLOTS);
+    screen = (NowPlayingScreen){.config = {.theme = theme, .player = &player}, .title = "Song"};
+    Canvas canvas = fresh_canvas(theme);
+    discman_now_playing_draw(&screen, &canvas);
+    check_nothing_cut("disc", theme, 0);
+    keep_snapshot(&canvas, minutes == 74 ? "disc74" : "disc80", theme);
+}
+
+static void a_disc_shows_its_whole_default_name(void)
+{
+    for (int variant = 0; variant < VARIANTS; variant++) {
+        Theme theme = themed(variant);
+        check_disc(&theme, STR_DISC_CD74, 74);
+        check_disc(&theme, STR_DISC_CD80, 80);
+    }
+}
+
 static bool attach_language(const char *code)
 {
     char path[1024];
@@ -272,6 +295,7 @@ int main(int argc, char **argv)
         TEST_CASE(every_toast_is_shown_whole),
         TEST_CASE(the_calendar_and_the_clock_without_a_time_are_shown_whole),
         TEST_CASE(every_export_status_is_shown_whole),
+        TEST_CASE(a_disc_shows_its_whole_default_name),
     };
     fake_hal_reset();
     sim_glyphs_attach();

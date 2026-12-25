@@ -119,16 +119,22 @@ static void draw_disc(const NowPlayingScreen *screen, Canvas *canvas, Rect area,
     circle(canvas, rect_inset(area, 2), COLOR_RGB(232, 244, 244), COLOR_RGB(119, 158, 169));
     circle(canvas, rect_inset(area, 8), COLOR_RGB(202, 218, 229), COLOR_RGB(174, 216, 201));
     circle(canvas, rect_inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
-    int x = area.x + area.width / 5;
-    int width = area.width * 3 / 5;
-    int height = font_line_height(theme->fonts.small);
+    const char *title = disc.title != NULL ? disc.title : screen->title;
+    const Font *font = theme->fonts.body;
+    int margin = area.width / 5;
     Color marker = COLOR_RGB(32, 51, 69);
-    label(canvas, theme->fonts.body, marker,
-          (Rect){x, area.y + area.height / 5, width, font_line_height(theme->fonts.body)},
-          disc.title != NULL ? disc.title : screen->title);
     label(canvas, theme->fonts.small, marker,
-          (Rect){x, area.y + area.height * 3 / 4, width, height},
+          (Rect){area.x + margin, area.y + area.height * 3 / 4, area.width - 2 * margin,
+                 font_line_height(theme->fonts.small)},
           i18n_text(disc.minutes == 74 ? STR_DISC_TIME74 : STR_DISC_TIME80));
+    if (text_width(font, title) > area.width - 2 * margin) {
+        font = theme->fonts.small;
+        margin = area.width * 3 / 20;
+    }
+    label(canvas, font, marker,
+          (Rect){area.x + margin, area.y + area.height / 5, area.width - 2 * margin,
+                 font_line_height(font)},
+          title);
     rotor(canvas, theme, hub_of(area), screen->reel_frame);
 }
 
