@@ -89,6 +89,7 @@ FULL_TEST_LOCK = SCRATCH / "locks/full-test.lock"
 CHANGED_FULL_LIMIT = 40
 # Make walks every named target in turn, so a long list takes longer than the whole parallel build.
 TARGET_WALK_LIMIT = 8
+REGISTERED_TEST = re.compile(r'^add_test\((?:"|\[=*\[)(.+?)(?:"|\]=*\]) "(.*)"\)$', re.M)
 SKIPPED_CHANGED_LABELS = frozenset({"sweep", "harness", "benchmark"})
 STATIC_CHECK_TESTS = ("no_text_literals", "no_identity_literals", "no_unserviced_delays")
 TARGET_AUDIT_TRIGGER_GLOBS = ("firmware/src/**", "firmware/cmake/screen_modules.cmake")
@@ -310,8 +311,6 @@ def build_targets(tests, artifacts, host_group=()):
         command = test.get("command")
         if not command:
             target = test["name"]
-            if target in ("sim_headless_smoke", "sim_shows_a_cue_album_with_its_tracks"):
-                target = "player_sim"
             if target not in artifacts.values():
                 return None
             targets.add(target)
@@ -350,6 +349,15 @@ def check_emulator_tests(tests, preset):
         raise ValueError(f"{preset} is missing emulator checks: " + ", ".join(sorted(missing)))
 
 
+def registered_commands(preset):
+    """Every test's command from CMake's own files. CTest's list leaves one out until its program is built."""
+    commands = {}
+    for path in (SOURCE / "build" / preset).rglob("CTestTestfile.cmake"):
+        for name, command in REGISTERED_TEST.findall(path.read_text(encoding="utf-8")):
+            commands[name] = command.split('" "')
+    return commands
+
+
 def selected_tests(regex, env, preset="dev", exclude_label=None):
     command = ["ctest", "--test-dir", SOURCE / "build" / preset, "--show-only=json-v1"]
     if regex:
@@ -360,6 +368,10 @@ def selected_tests(regex, env, preset="dev", exclude_label=None):
     tests = json.loads(output)["tests"]
     if not tests:
         raise ValueError("No tests matched; check --regex or --group")
+    if not all(test.get("command") for test in tests):
+        commands = registered_commands(preset)
+        for test in tests:
+            test["command"] = test.get("command") or commands.get(test["name"], [])
     return tests
 
 

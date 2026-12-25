@@ -2,6 +2,7 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -170,9 +171,22 @@ class SelectionTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, name + r"\b"):
                     firmware.check_emulator_tests([t for t in present if t["name"] != name], preset)
 
-    def test_cold_simulator_smoke_builds_only_the_simulator(self):
-        self.assertEqual(firmware.build_targets([{"name": "sim_headless_smoke"}],
-                                                {Path("/build/player_sim"): "player_sim"}), ["player_sim"])
+    def test_a_program_that_is_not_built_yet_is_found_through_cmake(self):
+        payload = json.dumps({"tests": [{"name": "updater_check"}, {"name": "sim_headless_smoke"},
+                                        {"name": "format", "command": ["/python", "check.py"]}, {"name": "unknown"}]})
+        with tempfile.TemporaryDirectory() as folder:
+            registered = Path(folder, "build/dev/tests/CTestTestfile.cmake")
+            registered.parent.mkdir(parents=True)
+            registered.write_text('add_test("updater_check" "/build/check_image" "/images/player.img")\n'
+                                  'set_tests_properties("updater_check" PROPERTIES  LABELS "device_image")\n'
+                                  'add_test([=[sim_headless_smoke]=] "/build/player_sim" "--headless")\n')
+            with mock.patch.object(firmware, "SOURCE", Path(folder)), \
+                    mock.patch.object(firmware.subprocess, "check_output", return_value=payload):
+                tests = firmware.selected_tests(None, {})
+        artifacts = {Path("/build/check_image"): "check_image", Path("/build/player_sim"): "player_sim",
+                     Path("/build/test_other"): "test_other"}
+        self.assertEqual(firmware.build_targets(tests[:3], artifacts), ["check_image", "player_sim"])
+        self.assertIsNone(firmware.build_targets(tests, artifacts))
 
     def test_ctest_fixture_setup_is_kept_in_the_selected_plan(self):
         payload = '{"tests": [{"name": "device_build"}, {"name": "boot", "command": ["/usr/bin/python3", "boot.py"]}]}'
@@ -550,7 +564,6 @@ class SmartTestRunnerTests(unittest.TestCase):
 
     def test_full_test_lock_acquires_exclusive_flock_and_releases_it(self):
         import fcntl
-        import tempfile
 
         with tempfile.TemporaryDirectory() as directory:
             lock_file = Path(directory) / "locks" / "full-test.lock"
@@ -884,8 +897,6 @@ class SizesTightTests(unittest.TestCase):
 
 class SetupRequirementsTests(unittest.TestCase):
     def test_pinned_requirements_and_mismatch_detection(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             req = Path(directory) / "requirements.txt"
             req.write_text("# comment\nPillow==13.0.0\nfonttools==4.69.1\n\nmutagen==1.48.1\n", encoding="utf-8")
@@ -918,8 +929,6 @@ class SetupRequirementsTests(unittest.TestCase):
         run.assert_not_called()
 
     def test_sync_venv_requirements_creates_worktree_venv_instead_of_mutating_shared_venv(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shared = root / "shared-venv"
@@ -948,8 +957,6 @@ class SetupRequirementsTests(unittest.TestCase):
             self.assertEqual(run.call_args_list[1].args[1]["PIP_CACHE_DIR"], str(cache))
 
     def test_sync_venv_requirements_cleans_up_partial_worktree_venv_on_failure(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             shared = root / "shared-venv"
@@ -978,8 +985,6 @@ class SetupRequirementsTests(unittest.TestCase):
             self.assertFalse(local.exists())
 
     def test_sync_venv_requirements_syncs_explicit_or_private_venv_in_place(self):
-        import tempfile
-
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             private = root / "my-venv"
