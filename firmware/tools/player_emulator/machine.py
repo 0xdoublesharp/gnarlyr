@@ -925,8 +925,12 @@ class Machine:
         return False
 
     def install_hooks(self):
-        self.uc.hook_add(UC_HOOK_MEM_READ_UNMAPPED | UC_HOOK_MEM_WRITE_UNMAPPED
-                         | UC_HOOK_MEM_FETCH_UNMAPPED, self.unmapped)
+        # Unicorn sends every store to an address one of these hooks covers through its slow helper,
+        # so leave out the RAM.
+        for first, last in ((0, CORE1_RAM_BASE - 1), (CORE1_RAM_BASE + CORE1_RAM_SIZE, RAM_BASE - 1),
+                            (RAM_BASE + RAM_SIZE, 0xFFFFFFFF)):
+            self.uc.hook_add(UC_HOOK_MEM_READ_UNMAPPED | UC_HOOK_MEM_WRITE_UNMAPPED
+                             | UC_HOOK_MEM_FETCH_UNMAPPED, self.unmapped, None, first, last)
         if self._native is None:
             self.add_address_hook(TRAMPOLINE, self.exception_return)
         self.hook_symbol("hal_system_set_usb_answer", self.override_usb_answer,
