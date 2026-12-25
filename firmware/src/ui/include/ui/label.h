@@ -30,6 +30,9 @@ void label_draw(Canvas *canvas, TextStyle style, Label label);
 void label_draw_serviced(Canvas *canvas, TextStyle style, Label label, void (*service)(void));
 size_t label_wrap_line(const Font *font, const char *text, int max_width);
 int label_wrap_count(const Font *font, const char *text, int max_width);
+bool label_wraps_whole(const Font *font, const char *text, int max_width);
+const Font *label_fitting_font(const Font *font, const Font *smaller, const char *text,
+                               int max_width);
 void label_draw_wrapped(Canvas *canvas, TextStyle style, Label label);
 void label_draw_wrapped_serviced(Canvas *canvas, TextStyle style, Label label,
                                  void (*service)(void));

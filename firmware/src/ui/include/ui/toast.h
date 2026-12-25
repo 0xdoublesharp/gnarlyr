@@ -8,7 +8,7 @@
 
 enum {
     TOAST_DURATION_MS = 1500,
-    TOAST_MAX_LINES = 3,
+    TOAST_MAX_LINES = 4,
     TOAST_TEXT_BYTES = 160
 };
 

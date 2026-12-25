@@ -49,7 +49,7 @@ static void draw_title(Canvas *canvas, const Theme *theme, TextStyle style, cons
                              (Marquee){.offset = shift, .gap = theme->marquee.gap_px});
         return;
     }
-    label_draw(canvas, style, (Label){.area = area, .text = title});
+    label_draw_wrapped(canvas, style, (Label){.area = area, .text = title});
 }
 
 void header_draw(Canvas *canvas, const Theme *theme, const char *title)

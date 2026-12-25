@@ -270,7 +270,7 @@ void label_draw(Canvas *canvas, TextStyle style, Label label)
 
 static bool prefers_break_after(uint32_t codepoint)
 {
-    return codepoint == 0x3001 || codepoint == 0x3002 || codepoint == 0xFF0C;
+    return codepoint == 0x3001 || codepoint == 0x3002 || codepoint == 0xFF0C || codepoint == 0xB7;
 }
 
 size_t label_wrap_line(const Font *font, const char *text, int max_width)
@@ -333,6 +333,24 @@ int label_wrap_count(const Font *font, const char *text, int max_width)
         count++;
     } while (*cursor != '\0');
     return count;
+}
+
+bool label_wraps_whole(const Font *font, const char *text, int max_width)
+{
+    do {
+        const char *end = text + label_wrap_line(font, text, max_width);
+        if (text_width_until(font, text, end) > max_width) {
+            return false;
+        }
+        text = after_wrap(end);
+    } while (*text != '\0');
+    return true;
+}
+
+const Font *label_fitting_font(const Font *font, const Font *smaller, const char *text,
+                               int max_width)
+{
+    return label_wraps_whole(font, text, max_width) ? font : smaller;
 }
 
 static void draw_wrapped(Canvas *canvas, TextStyle style, const Label *label, bool centered,

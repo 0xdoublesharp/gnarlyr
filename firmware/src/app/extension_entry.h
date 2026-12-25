@@ -9,6 +9,7 @@
 #include "hal/power.h"
 #include "hal/system.h"
 #include "standby.h"
+#include "ui/message_screen.h"
 #include "ui/screen.h"
 #include "ui/wheel_header.h"
 #include "ui/wire_figure.h"
@@ -29,6 +30,7 @@ typedef struct ExtensionModuleEntry {
     void (*motion_tick)(WireMotion *motion, uint32_t now_ms);
     Rect (*motion_fit)(Rect space);
     void (*motion_draw)(WireMotion *motion, Canvas *canvas, const Theme *theme, Rect space);
+    void (*panel_draw)(Canvas *canvas, const Theme *theme, Rect area, const char *text);
     void (*figure_draw)(Canvas *canvas, const Theme *theme, Rect area, WireFigureFrame frame);
     bool (*file_remove)(const char *path);
     bool (*theme_draw)(const Theme *theme, Canvas *canvas, int slot, Rect area);

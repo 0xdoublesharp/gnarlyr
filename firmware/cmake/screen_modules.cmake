@@ -177,6 +177,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
     platform/device/logic/rtc_registers.c
+    src/ui/message_panel.c
     src/ui/wire_figure.c
     src/ui/wire_motion.c
     src/ui/wheel_header.c
