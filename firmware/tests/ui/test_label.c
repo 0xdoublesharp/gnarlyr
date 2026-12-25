@@ -545,6 +545,22 @@ static void rtl_label_right_aligns_and_draws_in_visual_order(void)
     CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 16, 1));
 }
 
+static void a_right_to_left_line_with_a_narrow_digit_still_ends_at_its_right_edge(void)
+{
+    Glyph glyphs[sizeof RTL_GLYPHS / sizeof RTL_GLYPHS[0]];
+    memcpy(glyphs, RTL_GLYPHS, sizeof glyphs);
+    for (size_t index = 0; index < sizeof glyphs / sizeof glyphs[0]; index++) {
+        glyphs[index].advance = glyphs[index].codepoint == '1' ? 2 : glyphs[index].advance;
+    }
+    Font font = RTL_FONT;
+    font.glyphs = glyphs;
+    TextStyle figures = {.font = &font, .color = INK, .tabular = true};
+    Canvas canvas = wide_canvas(0);
+    label_draw(&canvas, figures, (Label){.area = {0, 0, 20, 3}, .text = "\xD7\x90 11"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 16, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 18, 0));
+}
+
 static void rtl_label_truncation_places_ellipsis_on_the_left(void)
 {
     Canvas canvas = wide_canvas(0);
@@ -736,6 +752,7 @@ int main(void)
         TEST_CASE(lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
         TEST_CASE(arabic_and_hebrew_combining_marks_stay_with_their_base_letter),
         TEST_CASE(rtl_label_right_aligns_and_draws_in_visual_order),
+        TEST_CASE(a_right_to_left_line_with_a_narrow_digit_still_ends_at_its_right_edge),
         TEST_CASE(rtl_label_truncation_places_ellipsis_on_the_left),
         TEST_CASE(rtl_paragraph_wraps_logically_then_draws_each_line_right_aligned),
         TEST_CASE(rtl_shaped_arabic_wraps_using_shaped_width),

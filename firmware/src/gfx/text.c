@@ -286,8 +286,8 @@ __attribute__((noinline)) static void draw_codepoint(DrawCursor *draw, uint32_t 
     if (glyph == NULL) {
         return;
     }
-    bool digit = codepoint >= '0' && codepoint <= '9';
-    int cell = draw->style.tabular && digit ? draw->digit_width : glyph->advance;
+    bool digit = draw->digit_width != 0 && codepoint >= '0' && codepoint <= '9';
+    int cell = digit ? draw->digit_width : glyph->advance;
     if (glyph->codepoint != codepoint) {
         bool visible = draw_missing_box(draw->canvas, draw->style.color, glyph,
                                         (Rect){draw->pen.x, draw->pen.y, cell, 0});
@@ -341,7 +341,8 @@ __attribute__((noinline)) static int draw_span_core(Canvas *canvas, const TextSt
         .canvas = canvas,
         .style = *style,
         .pen = pen,
-        .digit_width = style->tabular ? text_digit_width(style->font) : 0,
+        /* A right-to-left line starts where its measured width puts it: its digits keep theirs. */
+        .digit_width = style->tabular && dir <= 0 ? text_digit_width(style->font) : 0,
         .marks = {0, 0, NULL, NULL, 0, false},
         .service = text_service != NULL ? text_service : service,
         .drawn = 0,
