@@ -635,7 +635,7 @@ Open **Home → My Mixes** to open your **Playlists**, start a plain playlist, c
 
 Choose **C60** (30 min/side) or **C90** (45 min/side) under **New mix** (up to 64 tracks per side).
 
-- Add tracks via **Add to mix → Side A / Side B**; add at least one track per side before playing.
+- Add tracks via **Add to mix → Side A / Side B**. A tape you create there with **New mix…** asks for the side of the song straight away. Add at least one track per side before playing.
 - Open a tape for **Resume mixtape**, **Play Side A**, or **Play Side B**. Side A pauses at its end and prompts to flip to Side B (**▶** flips); Side B prompts to rewind to Side A. State persists across restarts, including a pending flip.
 - While a cassette is loaded, Up Next editing is disabled. Missing or hidden tracks are skipped (and prevent adding new tracks to that side until restored).
 
