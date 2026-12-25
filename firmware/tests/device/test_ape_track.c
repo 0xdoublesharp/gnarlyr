@@ -184,36 +184,28 @@ static void accepts_supported_depths_channels_and_rates(void)
     }
 }
 
-static void playback_limits_keep_a_fifth_of_the_requested_core_clock_in_reserve(void)
+static void each_level_plays_up_to_the_rate_core_1_decodes_in_time(void)
 {
     static const struct {
         uint16_t level;
         uint16_t channels;
-        uint32_t base;
-        uint32_t boosted;
-    } limits[] = {{1000, 1, 192000, 192000}, {1000, 2, 96000, 192000}, {2000, 1, 192000, 192000},
-                  {2000, 2, 48000, 96000},   {3000, 1, 96000, 96000},  {3000, 2, 48000, 48000}};
+        uint32_t rate;
+    } limits[] = {{1000, 1, 192000}, {1000, 2, 96000}, {2000, 1, 192000},
+                  {2000, 2, 96000},  {3000, 1, 96000}, {3000, 2, 48000}};
     for (uint32_t index = 0; index < sizeof limits / sizeof limits[0]; index++) {
         ApeTrack track = {.level = limits[index].level,
                           .channels = limits[index].channels,
                           .bits = 24,
-                          .rate = limits[index].base};
-        CHECK_EQUAL(100, ape_track_clock(&track));
-        CHECK(ape_track_realtime(&track, 100));
-        CHECK(!ape_track_realtime(&track, 0));
-        track.rate = limits[index].base + 1;
-        CHECK_EQUAL(track.rate <= limits[index].boosted ? 200 : 0, ape_track_clock(&track));
+                          .rate = limits[index].rate};
+        CHECK(ape_track_realtime(&track, 200));
         CHECK(!ape_track_realtime(&track, 100));
-        CHECK_EQUAL(track.rate <= limits[index].boosted, ape_track_realtime(&track, 200));
-        track.rate = limits[index].boosted + 1;
-        CHECK_EQUAL(0, ape_track_clock(&track));
+        track.rate++;
         CHECK(!ape_track_realtime(&track, 200));
     }
-    ApeTrack extra = {.level = 4000, .channels = 1, .bits = 16, .rate = 8000};
-    CHECK_EQUAL(0, ape_track_clock(&extra));
-    CHECK(!ape_track_realtime(&extra, 200));
-    extra.level = 5000;
-    CHECK(!ape_track_realtime(&extra, 200));
+    for (uint16_t level = 4000; level <= 5000; level += 1000) {
+        ApeTrack extra = {.level = level, .channels = 1, .bits = 16, .rate = 8000};
+        CHECK(!ape_track_realtime(&extra, 200));
+    }
 }
 
 static uint8_t prefixed[2048];
@@ -294,7 +286,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(probes_prefixed_ape_with_id3v2_footer_and_leading_apev2),
-        TEST_CASE(playback_limits_keep_a_fifth_of_the_requested_core_clock_in_reserve),
+        TEST_CASE(each_level_plays_up_to_the_rate_core_1_decodes_in_time),
         TEST_CASE(probes_modern_headers_and_uses_word_aligned_seek_entries),
         TEST_CASE(probes_legacy_headers_with_optional_fields_and_depths),
         TEST_CASE(legacy_headers_reject_unsupported_and_short_seek_tables),

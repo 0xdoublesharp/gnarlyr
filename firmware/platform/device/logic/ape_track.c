@@ -202,6 +202,11 @@ bool ape_track_frame(FlacInput input, const ApeTrack *track, uint32_t frame, Ape
 
 bool ape_track_realtime(const ApeTrack *track, uint32_t clock_mhz)
 {
-    uint32_t needed = ape_track_clock(track);
-    return needed != 0 && needed <= clock_mhz;
+    static const uint32_t SAMPLES_PER_SECOND[] = {192000, 192000, 96000};
+    if (clock_mhz < APE_CLOCK_MHZ || !ape_track_allowed(track)) {
+        return false;
+    }
+    uint32_t level = track->level / 1000u - 1u;
+    return level < sizeof SAMPLES_PER_SECOND / sizeof SAMPLES_PER_SECOND[0] &&
+           track->rate * track->channels <= SAMPLES_PER_SECOND[level];
 }

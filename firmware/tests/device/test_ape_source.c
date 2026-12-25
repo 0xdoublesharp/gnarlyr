@@ -38,6 +38,7 @@ static void setup(void)
     StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
                       4096);
+    source.clock_mhz = 200;
     source.ape = &adapter;
     core1_stream_init(&stream, region, core1_ape_decoder(&decoder, snapshot, region));
     closes = 0;
@@ -119,7 +120,6 @@ static void expensive_levels_and_high_rate_high_compression_are_refused_before_s
             memcpy(file.bytes + 72, &rate, sizeof rate);
         }
         setup();
-        source.clock_mhz = 200;
         AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_APE);
         AudioTrackInfo track;
         CHECK(!audio.open(audio.context, "expensive.ape", 0, &track));
@@ -162,6 +162,7 @@ static void opener_admission_changes_with_the_reported_core_clock(void)
     setup();
     AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_APE);
     AudioTrackInfo track;
+    source.clock_mhz = 100;
     CHECK(!audio.open(audio.context, "normal96.ape", 0, &track));
     CHECK_EQUAL(0, control.generation);
     source.clock_mhz = 200;
@@ -180,6 +181,7 @@ static void trailing_slack_at_frame_end_never_releases_past_written(void)
     memset(&control, 0, sizeof control);
     StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused, 64);
+    source.clock_mhz = 200;
     source.ape = &adapter;
     core1_stream_init(&stream, region, core1_ape_decoder(&decoder, snapshot, region));
     closes = 0;

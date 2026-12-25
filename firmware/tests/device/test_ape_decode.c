@@ -84,7 +84,7 @@ static void reference(const char *name, uint32_t first_frame)
         chunks++;
     }
     CHECK_EQUAL(CORE1_FINISHED, result);
-    CHECK_EQUAL(ape_track_clock(&track) == APE_LIMIT_BOOST_MHZ ? 200 : 100, requested_mhz);
+    CHECK_EQUAL(APE_CLOCK_MHZ, requested_mhz);
     CHECK_EQUAL(track.samples, position);
     CHECK(chunks > 0);
     m4a_file_free(&file);
@@ -101,35 +101,30 @@ static void all_levels_match_the_independent_reference_sample_for_sample(void)
     }
 }
 
-static uint32_t clock_for(const char *name)
+static bool plays_in_time(const char *name)
 {
     char path[128];
     (void)snprintf(path, sizeof path, "ape/%s.ape", name);
     M4aFile file = m4a_file_load(path);
     ApeTrack track;
-    bool probed = file.size > 0 && ape_track_probe(m4a_file_input(&file), &track);
+    CHECK(file.size > 0 && ape_track_probe(m4a_file_input(&file), &track));
     m4a_file_free(&file);
-    return probed ? ape_track_clock(&track) : 1;
+    return ape_track_realtime(&track, APE_CLOCK_MHZ);
 }
 
-static void only_measured_streams_above_the_base_budget_request_the_boost(void)
+static void only_files_core_1_decodes_in_time_are_played(void)
 {
-    static const struct {
-        const char *name;
-        uint32_t clock;
-    } cases[] = {{"fast16", 100},       {"normal16", 100},
-                 {"high16", 100},       {"normal24", 100},
-                 {"high24mono96", 100}, {"fast24stereo96", 100},
-                 {"fast24stereo", 200}, {"normal24stereo96", 200},
-                 {"normal24stereo", 0}, {"high24stereo", 0},
-                 {"extra16", 0},        {"insane16", 0}};
-    for (uint32_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
-        CHECK_EQUAL(cases[index].clock, clock_for(cases[index].name));
+    static const char *const played[] = {"fast16",          "normal16",     "high16",
+                                         "normal24",        "high24mono96", "fast24stereo96",
+                                         "normal24stereo96"};
+    static const char *const refused[] = {"fast24stereo", "normal24stereo", "high24stereo",
+                                          "extra16", "insane16"};
+    for (uint32_t index = 0; index < sizeof played / sizeof played[0]; index++) {
+        CHECK(plays_in_time(played[index]));
     }
-    reference("normal24stereo96", 0);
-    CHECK_EQUAL(200, requested_mhz);
-    reference("fast16", 0);
-    CHECK_EQUAL(100, requested_mhz);
+    for (uint32_t index = 0; index < sizeof refused / sizeof refused[0]; index++) {
+        CHECK(!plays_in_time(refused[index]));
+    }
 }
 
 static void sequential_frames_and_seek_table_restarts_are_exact(void)
@@ -179,7 +174,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(all_levels_match_the_independent_reference_sample_for_sample),
-        TEST_CASE(only_measured_streams_above_the_base_budget_request_the_boost),
+        TEST_CASE(only_files_core_1_decodes_in_time_are_played),
         TEST_CASE(sequential_frames_and_seek_table_restarts_are_exact),
         TEST_CASE(starvation_waits_and_corrupt_input_fails_within_the_snapshot),
     };

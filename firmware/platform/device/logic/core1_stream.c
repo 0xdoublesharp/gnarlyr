@@ -447,7 +447,7 @@ CORE_COLD void core1_source_init(Core1Source *source, StreamRegion region, FlacF
     *source = (Core1Source){.region = region,
                             .fill_budget = fill_budget,
                             .ring_capacity = region.ring_bytes,
-                            .clock_mhz = APE_LIMIT_BASE_MHZ};
+                            .clock_mhz = 100};
     flac_source_init(&source->flac, files, decoder);
 }
 
