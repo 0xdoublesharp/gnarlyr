@@ -139,10 +139,17 @@ void app_follow_listeners(void)
     }
 }
 
-CORE_COLD void app_explain_lowered_volume(uint32_t now_ms)
+CORE_COLD void app_explain_start(uint32_t now_ms)
 {
-    if (!app_power_state.volume_lowered || app.toast.visible || !app_power_state.display_on ||
-        app_fade_running()) {
+    if (app.toast.visible || !app_power_state.display_on || app_fade_running()) {
+        return;
+    }
+    if (app_power_state.language_refused) {
+        app_power_state.language_refused = false;
+        app_show_toast_id_at(STR_LANGUAGE_FAILED, now_ms);
+        return;
+    }
+    if (!app_power_state.volume_lowered) {
         return;
     }
     app_power_state.volume_lowered = false;

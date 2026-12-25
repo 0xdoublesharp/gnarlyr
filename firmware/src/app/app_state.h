@@ -162,6 +162,7 @@ typedef struct AppPowerState {
     bool light_after_frame;
     bool listener_bluetooth;
     bool volume_lowered;
+    bool language_refused;
     uint8_t lowered_volume;
     PlayerOutput lowered_output;
     HalAudioJack listener_jack;
@@ -283,7 +284,7 @@ void app_set_display(bool on);
 void app_lower_start_volume(PlayerOutput output);
 void app_note_listeners(void);
 void app_follow_listeners(void);
-void app_explain_lowered_volume(uint32_t now_ms);
+void app_explain_start(uint32_t now_ms);
 void app_light_charge_screen(void);
 void app_start_charging(void);
 void app_stop_charging(uint32_t now_ms);
