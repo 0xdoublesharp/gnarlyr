@@ -124,6 +124,8 @@ static const StringId SCREEN_TITLES[] = {
     STR_CROSSFEED,
     STR_SKIP_SILENCE,
     STR_SPEECH_BOOST,
+    STR_BOOKS,
+    STR_BOOK_OPTIONS,
 };
 
 static const StringId EMPTY_STATES[] = {
