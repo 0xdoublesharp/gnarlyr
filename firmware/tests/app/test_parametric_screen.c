@@ -630,6 +630,31 @@ static void open_value(int row)
     CHECK_EQUAL(VALUE_ENTRY_WHOLE, editor.entry.place);
 }
 
+static void a_value_being_changed_stands_out_without_button_hints(void)
+{
+    static Color resting[480 * 222];
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        Theme theme = BOARD_THEME;
+        theme.hide_hints = true;
+        default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+        default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+        open_saved(&theme);
+        key(KEY_PLAY);
+        key(KEY_VOLUME_UP);
+        Rect bounds = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+        Canvas canvas = canvas_make(resting, bounds);
+        editor.screen.draw(&editor, &canvas);
+        canvas = canvas_make(pixels, bounds);
+        key(KEY_PLAY);
+        CHECK(editor.adjusting);
+        editor.screen.draw(&editor, &canvas);
+        CHECK(memcmp(resting, pixels, sizeof pixels) != 0);
+        key(KEY_BACK);
+        editor.screen.draw(&editor, &canvas);
+        CHECK(memcmp(resting, pixels, sizeof pixels) == 0);
+    }
+}
+
 static bool header_is(const char *text)
 {
     return editor.screen.header_status != NULL && strcmp(editor.screen.header_status, text) == 0;
@@ -896,6 +921,7 @@ int main(void)
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
         TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),
         TEST_CASE(the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar),
+        TEST_CASE(a_value_being_changed_stands_out_without_button_hints),
         TEST_CASE(an_exact_frequency_is_entered_digit_by_digit_and_kept),
         TEST_CASE(an_exact_gain_and_q_are_entered_and_back_cancels_from_any_digit),
         TEST_CASE(menu_moves_between_digits_and_holding_it_moves_back),

@@ -681,16 +681,16 @@ static void draw_selection(const ParametricScreen *editor, Canvas *canvas,
                            EqualizerPlotLayout layout, const char *detail)
 {
     const Theme *theme = editor->config.theme;
-    TextStyle accent = {theme->fonts.small, theme->colors.accent, false};
+    bool portrait = theme_is_portrait(theme);
+    Color ink = editor->adjusting ? theme->colors.text : theme->colors.accent;
+    TextStyle value = {theme->fonts.small, ink, false};
     if (typing_digits(editor)) {
-        draw_digits(editor, canvas, theme_is_portrait(theme) ? layout.secondary : layout.primary);
-        return;
+        draw_digits(editor, canvas, portrait ? layout.secondary : layout.primary);
+    } else if (portrait) {
+        label_draw_wrapped(canvas, value, (Label){layout.secondary, detail});
+    } else {
+        label_draw_paragraph(canvas, value, (Label){layout.primary, detail});
     }
-    if (!theme_is_portrait(theme)) {
-        label_draw_paragraph(canvas, accent, (Label){layout.primary, detail});
-        return;
-    }
-    label_draw_wrapped(canvas, accent, (Label){layout.secondary, detail});
 }
 
 static void draw_graph(const ParametricScreen *editor, Canvas *canvas, EqualizerPlotLayout layout)
