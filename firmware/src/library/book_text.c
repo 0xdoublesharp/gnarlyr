@@ -414,7 +414,7 @@ static bool layout_finish(Layout *layout)
     Window *window = &layout->window;
     uint32_t size = window->text->size;
     uint32_t next = layout->at;
-    uint32_t end = next;
+    uint32_t end;
     if (size - next > WINDOW_BYTES) {
         return true;
     }
