@@ -93,7 +93,7 @@ jobs:
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         env:
           SITE_SOURCE_ROOT: ${{ github.workspace }}
-          COMPUTE_JOBS: 4
+          COMPUTE_JOBS: 2 # The three players build at the same time.
         run: python3 .local/website/tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Keep the logs of a failed tour
         if: ${{ failure() && steps.tour.outcome == 'failure' }}
