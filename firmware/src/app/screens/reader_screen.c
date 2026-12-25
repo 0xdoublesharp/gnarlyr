@@ -20,18 +20,18 @@
 #include "ui/navigation.h"
 
 /* SAVE_AFTER_MS is shorter than the 600 ms a held key takes to leave the page, because this screen
-   is not told of that. Pages turned faster are saved once. */
+   is not told of that. Pages turned faster are saved once. After the last key a page stays lit for
+   LIT_MS, or for the screen timeout if that is longer. */
 enum {
     SAVE_AFTER_MS = 500,
     SAVE_AGAIN_MS = 30000,
     OPEN_AGAIN_MS = 2000,
+    LIT_MS = 120000,
+    DARK_SOON_MS = 1000,
     BAR_HEIGHT = 3,
     PERCENT_LINES = 3,
     PERCENT_BYTES = 8,
-    EXTENSION_BYTES = 4,
-    MARK_BYTES = 3,
-    OWN_LETTERS = 8,
-    RTL_LETTER = 0x10000
+    EXTENSION_BYTES = 4
 };
 
 typedef enum ReaderOption {
@@ -102,75 +102,6 @@ __attribute__((noinline)) static ReaderLayout wanted_layout(const BooksUi *ui)
                           .lines = lines < BOOK_PAGE_LINES ? lines : BOOK_PAGE_LINES};
 }
 
-/* The end of the words that fit, and their width in `used`. A title may end early after a comma,
-   but running text goes on with the pieces behind it. */
-static const char *fit_words(const ReaderLayout *layout, const char *text, int *used)
-{
-    const char *end = text;
-    const char *start;
-    do {
-        start = end;
-        const char *next = start + label_wrap_line(layout->font, start, layout->width - *used);
-        int width = text_width_until(layout->font, text, next);
-        if (width <= layout->width) {
-            end = next;
-            *used = width;
-        }
-    } while (end != start && *end != ' ' && *end != '\0');
-    return end;
-}
-
-static bool is_letter_or_digit(uint32_t code)
-{
-    return code - '0' < 10u || (code | 0x20u) - 'a' < 26u || code - 0xC0u < 0x1F40u;
-}
-
-/* Goes on into the word at `words`. A line may end after a dash inside it, and a word that fills
-   the line alone is cut between two letters. */
-static const char *fit_part(const ReaderLayout *layout, const char *text, const char *words,
-                            int used)
-{
-    const char *cursor = words;
-    const char *dash = NULL;
-    const char *last;
-    uint32_t before = ' ';
-    uint32_t code = ' ';
-    unsigned measured = 0;
-    do {
-        last = cursor;
-        uint32_t next = utf8_next(&cursor);
-        if (before != ' ' && code - 0x2013u <= 1u && is_letter_or_digit(next) &&
-            text_width_until(layout->font, text, last) <= layout->width) {
-            dash = last;
-        }
-        before = code;
-        code = next;
-        used += text_measure_advance(layout->font, code, &measured);
-    } while (used <= layout->width && code != 0);
-    return dash != NULL ? dash : words == text ? last : words;
-}
-
-/* Words longer than a line are cut, so that no text is hidden. Joined letters can be wider than
-   each alone, so a cut is measured again. Spaces do not end a line, because a tab counts as
-   several and could make it too wide. */
-static size_t fit_line(void *context, const char *text)
-{
-    const ReaderLayout *layout = context;
-    int used = 0;
-    hal_audio_service();
-    const char *words = fit_words(layout, text, &used);
-    const char *end = fit_part(layout, text, words, used);
-    while (end != words && text_width_until(layout->font, text, end) > layout->width) {
-        do {
-            end--;
-        } while ((*end & 0xC0) == 0x80);
-    }
-    while (end > text + 1 && end[-1] == ' ') {
-        end--;
-    }
-    return (size_t)(end - text);
-}
-
 /* Lays out the page that starts at `at`, or with `before` the page that ends there. */
 static ReaderState lay_out(HalFile *file, uint32_t at, bool before)
 {
@@ -184,7 +115,7 @@ static ReaderState lay_out(HalFile *file, uint32_t at, bool before)
     if (text->start >= text->size) {
         return READER_EMPTY;
     }
-    BookFit fit = {fit_line, &work->layout, (uint8_t)work->layout.lines};
+    BookFit fit = {reader_fit_line, &work->layout, (uint8_t)work->layout.lines};
     at = book_text_align(text, at);
     bool read = before || at >= text->size ? book_page_before(text, fit, at, &work->page)
                                            : book_page_read(text, fit, at, &work->page);
@@ -211,7 +142,9 @@ static void show_page(BooksUi *ui, uint32_t at, bool before)
     HalFile file;
     ReaderState state = READER_UNREADABLE;
     if (hal_file_open(&file, ui->path)) {
+        text_set_service(hal_audio_service);
         state = lay_out(&file, at, before);
+        text_set_service(NULL);
         hal_file_close(&file);
     }
     work->state = (uint8_t)state;
@@ -393,12 +326,31 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return screen_action_none();
 }
 
+/* A page takes longer to read than most screen timeouts last. The time of the last key is moved on
+   only when the screen is about to go dark, because the header also scrolls by it. */
+static void stay_lit(ReaderScreen *reader)
+{
+    PowerPolicy *power = &app_power_state.power;
+    uint32_t timeout_ms = power->timeout_ms;
+    if (power->last_activity_ms != reader->lit_ms) {
+        reader->read_ms = power->last_activity_ms;
+        reader->lit_ms = reader->read_ms;
+    }
+    if (timeout_ms != 0 && timeout_ms < LIT_MS &&
+        deadline_reached(reader->now_ms, reader->lit_ms + timeout_ms - DARK_SOON_MS)) {
+        uint32_t last_ms = reader->read_ms + LIT_MS - timeout_ms;
+        reader->lit_ms = deadline_reached(reader->now_ms, last_ms) ? last_ms : reader->now_ms;
+        power->last_activity_ms = reader->lit_ms;
+    }
+}
+
 static void update(void *context, uint32_t now_ms)
 {
     BooksUi *ui = context;
     ReaderScreen *reader = &ui->reader;
     reader->now_ms = now_ms;
     if (!dark(ui)) {
+        stay_lit(reader);
         (void)prepare(ui);
         name_screen(reader);
     }
@@ -467,42 +419,6 @@ static void draw_footer(const BooksUi *ui, Canvas *canvas, const Theme *theme)
                (Label){area, percent});
 }
 
-/* Counts letters by their first bytes: right-to-left ones in the upper half, those of all other
-   scripts in the lower half. */
-static uint32_t count_letters(const char *text)
-{
-    uint32_t letters = 0;
-    for (; *text != '\0'; text++) {
-        uint32_t byte = (uint8_t)*text;
-        if (byte - 0xD6u <= 9u) {
-            letters += RTL_LETTER;
-        } else if ((byte | 0x20u) - 'a' < 26u || (byte - 0xC3u <= 0x2Au && byte != 0xE2u)) {
-            letters++;
-        }
-    }
-    return letters;
-}
-
-/* A line with letters of both directions runs the way of the page, because any line may begin with
-   a foreign name. An invisible mark in front of it tells the label. */
-__attribute__((noinline)) static void draw_line(Canvas *canvas, TextStyle style, Label line)
-{
-    const BookPage *page = &work->page;
-    char marked[BOOK_LINE_BYTES + MARK_BYTES];
-    uint32_t letters = OWN_LETTERS * count_letters(line.text);
-    if (letters / RTL_LETTER != 0 && letters % RTL_LETTER != 0) {
-        for (int index = 0; index < page->count; index++) {
-            letters += count_letters(page->text + page->lines[index]);
-        }
-        bool rtl = letters / RTL_LETTER > letters % RTL_LETTER;
-        StringBuilder text = string_builder_make(marked, sizeof marked);
-        string_builder_append(&text, rtl ? "\xE2\x80\x8F" : "\xE2\x80\x8E");
-        string_builder_append(&text, line.text);
-        line.text = marked;
-    }
-    label_draw(canvas, style, line);
-}
-
 static void draw_text(Canvas *canvas, const Theme *theme, Rect area)
 {
     const BookPage *page = &work->page;
@@ -514,7 +430,7 @@ static void draw_text(Canvas *canvas, const Theme *theme, Rect area)
     area.height = height;
     for (int line = 0; line < page->count; line++, area.y += height) {
         if (area.y < canvas->clip.y + canvas->clip.height && canvas->clip.y < area.y + height) {
-            draw_line(canvas, style, (Label){area, page->text + page->lines[line]});
+            reader_draw_line(canvas, style, area, line);
         }
     }
 }
@@ -534,7 +450,9 @@ static void draw(void *context, Canvas *canvas)
     page_theme(ui, &theme);
     canvas_fill_rect(canvas, content, theme.colors.background);
     if (owned(ui) && work->state == READER_READY) {
+        text_set_service(hal_audio_service);
         draw_text(canvas, &theme, content);
+        text_set_service(NULL);
         draw_footer(ui, canvas, &theme);
     } else if (owned(ui)) {
         message_draw(canvas, &theme, content,

@@ -5,6 +5,7 @@
 
 #include "book_folder.h"
 #include "book_store.h"
+#include "gfx/text.h"
 #include "library/book_text.h"
 #include "player.h"
 #include "ui/list_view.h"
@@ -29,13 +30,17 @@ enum {
 };
 
 /* One open book. `offset` is the first byte of the page shown, and `key` the book it belongs to.
-   The app shows `name` in the header while other modules are loaded, so it stays here. */
+   `read_ms` is the time of the last key, and `lit_ms` the time the reader moved it on to, so that
+   the screen stays lit. The app shows `name` in the header while other modules are loaded, so it
+   stays here. */
 typedef struct ReaderScreen {
     Screen screen;
     ListView options;
     uint32_t offset;
     uint32_t turned_ms;
     uint32_t now_ms;
+    uint32_t read_ms;
+    uint32_t lit_ms;
     uint32_t key;
     uint8_t percent;
     bool choosing;
@@ -81,5 +86,9 @@ typedef struct ReaderWork {
 void books_ui_init(BooksUi *ui, BooksConfig config);
 void books_screen_init(BooksUi *ui);
 void reader_screen_init(BooksUi *ui);
+/* The bytes of `text` for one line of the ReaderLayout in `context`. */
+size_t reader_fit_line(void *context, const char *text);
+/* Draws a line of the page in the work area. */
+void reader_draw_line(Canvas *canvas, TextStyle style, Rect area, int line);
 /* The loaded store. Reads the file after the module was loaded again. */
 BookStore *books_store(void);

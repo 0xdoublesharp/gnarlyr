@@ -436,6 +436,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
     platform/device/logic/fat_utf8.c
     src/app/screens/format_work.c
     src/app/screens/books_screen.c
+    src/app/screens/reader_lines.c
     src/app/screens/reader_screen.c
     src/app/book_folder.c
     src/app/book_store.c

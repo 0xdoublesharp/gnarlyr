@@ -4,6 +4,7 @@
 
 #include "app/app.h"
 #include "app_internal.h"
+#include "app_state.h"
 #include "board_layout.h"
 #include "check.h"
 #include "core/i18n.h"
@@ -28,6 +29,10 @@ enum {
     PAGE_LIMIT = 1000,
     SAVE_MS = 500,
     AGAIN_MS = 30000,
+    LIT_MS = 120000,
+    SHORT_TIMEOUT_MS = 30000,
+    LONG_READ_MS = 400000,
+    PASS_MS = 100,
     OPEN_AGAIN_MS = 2000,
     LONG_WORD = 300,
     LOOKS = 2 * TEXT_SIZE_COUNT,
@@ -46,6 +51,13 @@ enum {
 #define THREE_HAN "\xE4\xB9\xA6\xE5\xBE\x88\xE9\x95\xBF"
 #define HAN_COMMA "\xEF\xBC\x8C"
 #define HAN_STOP "\xE3\x80\x82"
+#define CITY "\xD7\xA2\xD7\x99\xD7\xA8"
+#define JERUSALEM "\xD7\x99\xD7\xA8\xD7\x95\xD7\xA9\xD7\x9C\xD7\x99\xD7\x9D"
+#define HELLO "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"
+#define HEBREW_ALPHABET                                                                            \
+    " " DASH " \xD7\x90 " DASH " \xD7\x91 " DASH " \xD7\x92 " DASH " \xD7\x93 " DASH " \xD7\x94"
+#define HEBREW_WORDS                                                                               \
+    "\xD7\x9C\xD7\x90\xD7\x95\xD7\xA8 " JERUSALEM " \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D"
 
 /* Letters that the tests do not have, unlike the player. */
 static const TestGlyphFace HEBREW = {.count = 27, .first = 0x05D0, .step = 1};
@@ -564,13 +576,17 @@ static void the_bar_grows_with_the_book(void)
     }
 }
 
-static int baseline_of(const char *line)
+static int baseline_of(int line)
 {
+    int same = 0;
+    for (int before = 0; before < line; before++) {
+        same += strcmp(shown_line(before), shown_line(line)) == 0;
+    }
     for (int index = 0; index < text_spy_count(); index++) {
         const char *shown = text_spy_entry(index)->shown;
         const char *after = shown;
         shown = (utf8_next(&after) & ~1u) == DIRECTION_MARKS.first ? after : shown;
-        if (strcmp(shown, line) == 0) {
+        if (strcmp(shown, shown_line(line)) == 0 && same-- == 0) {
             return text_spy_entry(index)->baseline;
         }
     }
@@ -578,12 +594,13 @@ static int baseline_of(const char *line)
 }
 
 /* Whether the page shows the line from margin to margin as the text code draws it that way. */
-static bool line_runs(const char *line, bool rtl)
+static bool line_runs(int line, bool rtl)
 {
     static Color alone[HAL_DISPLAY_WIDTH * HAL_DISPLAY_HEIGHT];
     const Font *font = format_work.reader.layout.font;
     int width = theme.metrics.screen_width;
-    int indent = rtl ? format_work.reader.layout.width - text_width(font, line) : 0;
+    const char *shown = shown_line(line);
+    int indent = rtl ? format_work.reader.layout.width - text_width(font, shown) : 0;
     int baseline = baseline_of(line);
     if (baseline < 0) {
         return false;
@@ -593,7 +610,7 @@ static bool line_runs(const char *line, bool rtl)
     canvas_clear(&canvas, theme.colors.background);
     text_draw_span_dir(&canvas, (TextStyle){.font = font, .color = theme.colors.text},
                        (Point){theme.metrics.padding + indent, baseline},
-                       (TextSpan){line, strlen(line)}, rtl);
+                       (TextSpan){shown, strlen(shown)}, rtl);
     return memcmp(alone, pixels + rows.y * width,
                   (size_t)(width * rows.height) * sizeof alone[0]) == 0;
 }
@@ -605,7 +622,7 @@ static void text_starts_at_the_margin(void)
         look(variant);
         wait_ms(1);
         draw();
-        CHECK(line_runs(shown_line(0), false));
+        CHECK(line_runs(0, false));
     }
 }
 
@@ -916,6 +933,76 @@ static void missing_unreadable_and_empty_books_say_so(void)
     check_message(STR_BOOK_UNREADABLE);
 }
 
+/* Reads on without a key, and returns how long the screen stayed lit. */
+static uint32_t lit_ms(uint32_t most_ms)
+{
+    PowerPolicy *power = &app_power_state.power;
+    uint32_t start_ms = now_ms;
+    do {
+        now_ms += PASS_MS;
+        (void)power_policy_update(power, now_ms);
+        dark = !power->display_on;
+        reader()->update(&ui, now_ms);
+    } while (!dark && now_ms - start_ms < most_ms);
+    return now_ms - start_ms;
+}
+
+static PowerPolicy *open_with_timeout(uint32_t timeout_ms)
+{
+    PowerPolicy *power = &app_power_state.power;
+    open_words();
+    power_policy_init(power, timeout_ms, now_ms);
+    return power;
+}
+
+static void a_page_stays_lit_for_two_minutes_or_a_longer_screen_timeout(void)
+{
+    for (int option = 0; option < SCREEN_TIMEOUT_OPTION_COUNT; option++) {
+        uint32_t timeout_ms = settings_timeout_option_seconds(option) * 1000;
+        uint32_t expected_ms = timeout_ms == 0       ? LONG_READ_MS
+                               : timeout_ms < LIT_MS ? LIT_MS
+                                                     : timeout_ms;
+        (void)open_with_timeout(timeout_ms);
+        CHECK_EQUAL(expected_ms, lit_ms(LONG_READ_MS));
+    }
+}
+
+static void a_key_or_waking_the_screen_lights_the_page_for_two_minutes_more(void)
+{
+    PowerPolicy *power = open_with_timeout(SHORT_TIMEOUT_MS);
+    CHECK_EQUAL(LIT_MS - PASS_MS, lit_ms(LIT_MS - PASS_MS));
+    (void)power_policy_key(power, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS},
+                           now_ms);
+    turn(1);
+    CHECK_EQUAL(LIT_MS, lit_ms(LONG_READ_MS));
+    power_policy_wake(power, now_ms);
+    CHECK_EQUAL(LIT_MS, lit_ms(LONG_READ_MS));
+}
+
+static void a_screen_switched_off_is_left_alone(void)
+{
+    PowerPolicy *power = open_with_timeout(SHORT_TIMEOUT_MS);
+    uint32_t key_ms = now_ms;
+    power_policy_rest(power);
+    dark = true;
+    wait_ms(SHORT_TIMEOUT_MS);
+    CHECK_EQUAL(key_ms, power->last_activity_ms);
+}
+
+static void the_header_is_not_disturbed_before_the_screen_would_go_dark(void)
+{
+    PowerPolicy *power = open_with_timeout(SHORT_TIMEOUT_MS);
+    uint32_t key_ms = now_ms;
+    (void)lit_ms(SHORT_TIMEOUT_MS - 1000 - PASS_MS);
+    CHECK_EQUAL(key_ms, power->last_activity_ms);
+    (void)lit_ms(PASS_MS);
+    CHECK_EQUAL(now_ms, power->last_activity_ms);
+    (void)open_with_timeout(0);
+    key_ms = now_ms;
+    (void)lit_ms(LONG_READ_MS);
+    CHECK_EQUAL(key_ms, power->last_activity_ms);
+}
+
 static void a_card_pulled_out_while_reading_can_come_back(void)
 {
     open_words();
@@ -1012,19 +1099,29 @@ static void utf_16_books_are_read_like_the_others(void)
     CHECK_EQUAL(offset, page()->start);
 }
 
-static void every_read_and_every_line_feeds_the_audio(void)
+static int letters_on_page(void)
+{
+    int letters = 0;
+    for (int line = 0; line < page()->count; line++) {
+        letters += (int)strlen(shown_line(line));
+    }
+    return letters;
+}
+
+static void reading_laying_out_and_drawing_a_page_feed_the_audio(void)
 {
     open_words();
     int services = fake_hal_audio_service_count();
     int reads = fake_hal_file_read_count();
     turn(1);
-    int lines = 0;
-    for (int line = 0; line < page()->count; line++) {
-        lines += *shown_line(line) != '\0';
-    }
-    CHECK(lines > 2);
-    CHECK(fake_hal_file_read_count() > reads);
-    CHECK(fake_hal_audio_service_count() - services >= fake_hal_file_read_count() - reads + lines);
+    reads = fake_hal_file_read_count() - reads;
+    CHECK(reads > 0);
+    CHECK(fake_hal_audio_service_count() - services >= reads + letters_on_page() / 2);
+    CHECK(!text_service_active());
+    services = fake_hal_audio_service_count();
+    draw();
+    CHECK(fake_hal_audio_service_count() - services >= letters_on_page() / 2);
+    CHECK(!text_service_active());
 }
 
 static void a_shorter_file_is_read_to_its_new_end(void)
@@ -1116,11 +1213,12 @@ static void joined_letters_wider_than_alone_stay_on_their_line(void)
 }
 
 /* A line of running text may end at a space, before a Chinese character other than the comma and
-   full stop, and after a dash inside a word. */
+   full stop unless a space comes first, and after a dash inside a word. */
 static bool may_end(const char *start, const char *end)
 {
     bool dashed = end - start > 3 && (end[-1] == '\x93' || end[-1] == '\x94') && end[-4] != ' ';
-    return *end == '\0' || isspace((uint8_t)*end) || (uint8_t)*end - 0xE4u <= 5u ||
+    return *end == '\0' || isspace((uint8_t)*end) ||
+           ((uint8_t)*end - 0xE4u <= 5u && end[-1] != ' ') ||
            (dashed && (isalnum((uint8_t)*end) || (uint8_t)*end - 0xC3u <= 0x1Cu));
 }
 
@@ -1194,6 +1292,7 @@ static void lines_run_on_past_commas_and_full_stops(void)
                                                   THREE_HAN HAN_STOP,
                                                   THREE_HAN THREE_HAN};
     check_running_text(write_pieces(SENTENCES, ""), HEBREW);
+    check_running_text(write_pieces(SENTENCES, " "), HEBREW);
 }
 
 static void thai_marks_stay_with_their_letter(void)
@@ -1218,7 +1317,8 @@ static void thai_marks_stay_with_their_letter(void)
 
 static bool mixes_directions(const char *line)
 {
-    return strchr(line, '\xD7') != NULL && strpbrk(line, "abcdefghijklmnopqrstuvwxyz") != NULL;
+    return strchr(line, '\xD7') != NULL &&
+           strpbrk(line, "abcdefghijklmnopqrstuvwxyz\xD0\xD1") != NULL;
 }
 
 /* Every line with letters of both directions runs the way of the book. */
@@ -1233,7 +1333,7 @@ static void check_directions(uint32_t size, bool rtl)
             for (int line = 0; line < page()->count; line++) {
                 const char *shown = shown_line(line);
                 bool mixed = mixes_directions(shown);
-                CHECK(mixed ? line_runs(shown, rtl) : *shown == '\0' || saw(shown));
+                CHECK(mixed ? line_runs(line, rtl) : *shown == '\0' || saw(shown));
                 foreign_first += mixed && (*shown == '\xD7') != rtl;
             }
         } while (next_page());
@@ -1251,33 +1351,139 @@ static void a_foreign_word_does_not_turn_its_line_round(void)
         "\xD7\x90\xD7\xAA",
         "\xD7\x94\xD7\xA2\xD7\x99\xD7\xA8",
         "\xD7\x9C\xD7\x9E\xD7\x9C\xD7\x95\xD7\x9F",
-        "\xD7\xA2\xD7\x9D Collins \xD7\x94\xD7\x99\xD7\x95\xD7\x9D"};
-    static const char *const ENGLISH_BOOK[PIECES] = {
-        "of", "the",  "book",  "published",
-        "a",  "city", "hotel", "in \xD7\x99\xD7\xA8\xD7\x95\xD7\xA9\xD7\x9C\xD7\x99\xD7\x9D today"};
+        "\xD7\xA2\xD7\x9D Ann \xD7\x94\xD7\x99\xD7\x95\xD7\x9D"};
+    static const char *const ENGLISH_BOOK[PIECES] = {"of", "the",  "book",  "published",
+                                                     "a",  "city", "hotel", "in " CITY " today"};
+    static const char *const RUSSIAN_BOOK[PIECES] = {
+        "\xD0\xB2",
+        "\xD1\x8D\xD1\x82\xD0\xB0",
+        "\xD0\xBA\xD0\xBD\xD0\xB8\xD0\xB3\xD0\xB0",
+        "\xD0\xB2\xD1\x8B\xD1\x88\xD0\xBB\xD0\xB0",
+        "\xD0\xB8",
+        "\xD0\xB3\xD0\xBE\xD1\x80\xD0\xBE\xD0\xB4",
+        "\xD0\xB4\xD0\xBE\xD0\xBC",
+        "\xD0\xB2 " CITY " \xD1\x81\xD0\xB5\xD0\xB3\xD0\xBE\xD0\xB4\xD0\xBD\xD1\x8F"};
     check_directions(write_pieces(HEBREW_BOOK, " "), true);
     check_directions(write_pieces(ENGLISH_BOOK, " "), false);
+    check_directions(write_pieces(RUSSIAN_BOOK, " "), false);
 }
 
-static void a_sentence_in_another_language_keeps_its_direction(void)
+static bool mostly_hebrew(const char *line)
 {
-    static const char HELLO[] = "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D";
-    uint32_t size = 0;
-    for (int word = 0; word < 25; word++) {
-        size += (uint32_t)snprintf(text + size, sizeof text - size, "%s ", HELLO);
+    int letters = 0;
+    for (; *line != '\0'; line++) {
+        letters += (*line == '\xD7') - (isalpha((uint8_t)*line) != 0);
     }
-    size += (uint32_t)snprintf(text + size, sizeof text - size,
-                               "\n%s is what people say when they meet and when they part", HELLO);
-    open_look(0, size, HEBREW);
-    draw();
+    return letters > 0;
+}
+
+static bool ends_paragraph(int line)
+{
+    return (page()->ends >> line & 1u) != 0;
+}
+
+/* Lines of the paragraph that holds `line`, or 0 when it goes on before or after the page. */
+static int whole_paragraph(int line)
+{
+    int first = line;
+    while (first > 0 && !ends_paragraph(first - 1)) {
+        first--;
+    }
+    while (line < page()->count - 1 && !ends_paragraph(line)) {
+        line++;
+    }
+    bool begins = first > 0 || page()->start == 0 || text[page()->start - 1] == '\n';
+    return begins && ends_paragraph(line) ? line - first + 1 : 0;
+}
+
+/* Paragraphs in two languages take turns, and only the second one quotes the other. */
+static void check_quotations(const char *plain, const char *quoting, bool rtl)
+{
+    uint32_t size = 0;
+    int quotations = 0;
+    while (size < PIECES_BYTES) {
+        size += (uint32_t)snprintf(text + size, sizeof text - size, "%s\n%s\n", plain, quoting);
+    }
+    for (int variant = 0; variant < LOOKS; variant++) {
+        open_look(variant, size, HEBREW);
+        do {
+            draw();
+            for (int line = 0; line < page()->count; line++) {
+                const char *shown = shown_line(line);
+                if (mixes_directions(shown) && whole_paragraph(line) > 1) {
+                    CHECK(line_runs(line, rtl));
+                    quotations += mostly_hebrew(shown) != rtl;
+                }
+            }
+        } while (next_page());
+    }
+    CHECK(quotations > 0);
+}
+
+static void a_quotation_runs_the_way_of_the_paragraph_around_it(void)
+{
+    check_quotations(HEBREW_WORDS " " HEBREW_WORDS " " HEBREW_WORDS " " HEBREW_WORDS,
+                     "They read the words " HEBREW_WORDS
+                     " aloud, and then they left the old city together and went home again",
+                     false);
+    check_quotations(
+        HEBREW_WORDS " " HEBREW_WORDS " " HEBREW_WORDS " " HEBREW_WORDS,
+        "They read the words aloud, and then they left the old city and said " HEBREW_WORDS, false);
+    check_quotations("They read the words aloud, and then they left the old city together",
+                     HEBREW_WORDS " they read the words aloud and then left " HEBREW_WORDS
+                                  " " HEBREW_WORDS " " HEBREW_WORDS,
+                     true);
+    check_quotations("They read the words aloud, and then they left the old city together",
+                     "Collins" HEBREW_ALPHABET HEBREW_ALPHABET HEBREW_ALPHABET, true);
+}
+
+static void the_entries_of_a_word_list_stay_on_one_side(void)
+{
+    static const char *const LIST[] = {"apple",         "station", "car",
+                                       "international", "dog",     "library"};
+    uint32_t size = 0;
     int mixed = 0;
-    for (int line = 0; line < page()->count; line++) {
-        if (mixes_directions(shown_line(line))) {
-            CHECK(line_runs(shown_line(line), false));
-            mixed++;
+    for (int entry = 0; entry < 60; entry++) {
+        size += (uint32_t)snprintf(text + size, sizeof text - size,
+                                   "%s \xE2\x80\x93 " JERUSALEM "\n", LIST[entry % 6]);
+    }
+    for (int variant = 0; variant < LOOKS; variant++) {
+        open_look(variant, size, HEBREW);
+        draw();
+        for (int line = 0; line < page()->count; line++) {
+            const char *shown = shown_line(line);
+            CHECK(!mixes_directions(shown) || line_runs(line, false));
+            mixed += mixes_directions(shown) && mostly_hebrew(shown);
         }
     }
-    CHECK_EQUAL(1, mixed);
+    CHECK(mixed > 0);
+}
+
+/* Shows a page of Hebrew words with the sentence in a line of its own. */
+static void check_sentence(const char *sentence, bool rtl)
+{
+    uint32_t size = 0;
+    int sentences = 0;
+    for (int word = 0; word < 25; word++) {
+        size += (uint32_t)snprintf(text + size, sizeof text - size, HELLO " ");
+    }
+    size += (uint32_t)snprintf(text + size, sizeof text - size, "\n%s\n", sentence);
+    open_look(0, size, HEBREW);
+    draw();
+    for (int line = 0; line < page()->count; line++) {
+        if (mixes_directions(shown_line(line))) {
+            CHECK_EQUAL(1, whole_paragraph(line));
+            CHECK(line_runs(line, rtl));
+            sentences++;
+        }
+    }
+    CHECK_EQUAL(1, sentences);
+}
+
+static void a_line_of_its_own_runs_with_its_page_unless_it_is_mostly_foreign(void)
+{
+    check_sentence(HELLO " is what people say when they meet", false);
+    check_sentence("Collins " HELLO, true);
 }
 
 static void a_page_looks_the_same_in_strips(void)
@@ -1393,13 +1599,17 @@ int main(void)
         TEST_CASE(a_place_not_saved_yet_outlives_a_screen_opened_over_the_page),
         TEST_CASE(drawing_never_takes_the_work_area_back),
         TEST_CASE(missing_unreadable_and_empty_books_say_so),
+        TEST_CASE(a_page_stays_lit_for_two_minutes_or_a_longer_screen_timeout),
+        TEST_CASE(a_key_or_waking_the_screen_lights_the_page_for_two_minutes_more),
+        TEST_CASE(a_screen_switched_off_is_left_alone),
+        TEST_CASE(the_header_is_not_disturbed_before_the_screen_would_go_dark),
         TEST_CASE(a_card_pulled_out_while_reading_can_come_back),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(the_wheel_turns_one_page_a_step_and_reaches_back_from_the_first),
         TEST_CASE(the_wheel_reaches_back_from_the_first_option),
 #endif
         TEST_CASE(utf_16_books_are_read_like_the_others),
-        TEST_CASE(every_read_and_every_line_feeds_the_audio),
+        TEST_CASE(reading_laying_out_and_drawing_a_page_feed_the_audio),
         TEST_CASE(a_shorter_file_is_read_to_its_new_end),
         TEST_CASE(playing_music_is_paused_and_never_restarted),
         TEST_CASE(words_longer_than_a_line_are_cut_and_never_hidden),
@@ -1408,7 +1618,9 @@ int main(void)
         TEST_CASE(lines_run_on_past_commas_and_full_stops),
         TEST_CASE(thai_marks_stay_with_their_letter),
         TEST_CASE(a_foreign_word_does_not_turn_its_line_round),
-        TEST_CASE(a_sentence_in_another_language_keeps_its_direction),
+        TEST_CASE(a_quotation_runs_the_way_of_the_paragraph_around_it),
+        TEST_CASE(the_entries_of_a_word_list_stay_on_one_side),
+        TEST_CASE(a_line_of_its_own_runs_with_its_page_unless_it_is_mostly_foreign),
         TEST_CASE(a_page_looks_the_same_in_strips),
         TEST_CASE(tabs_at_the_end_of_a_line_never_make_it_too_wide),
         TEST_CASE(long_names_are_cut_between_letters),

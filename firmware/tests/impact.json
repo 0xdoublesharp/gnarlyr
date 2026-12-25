@@ -1231,7 +1231,7 @@
     "full": false
   },
   {
-    "glob": "firmware/src/app/screens/reader_screen.c",
+    "glob": "firmware/src/app/screens/reader_*",
     "tests": [
       "test_reader_screen",
       "test_app_books"

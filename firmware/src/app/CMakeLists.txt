@@ -14,6 +14,7 @@ add_library(echo_app STATIC
     screens/lyrics_screen.c
     screens/format_work.c
     screens/books_screen.c
+    screens/reader_lines.c
     screens/reader_screen.c
     book_folder.c
     book_store.c

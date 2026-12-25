@@ -26,6 +26,7 @@ enum {
     FRAME_MS = 20,
     TAP_MS = 30,
     SETTLE_MS = 1000,
+    PAGE_LIT_MS = 120000,
     BOOK_BYTES = 16 * 1024,
     WORDS_PER_PARAGRAPH = 60
 };
@@ -170,6 +171,25 @@ static void a_book_opens_from_home_and_back_leads_through_the_list_to_home(void)
     CHECK(title_is("Home"));
 }
 
+static void a_page_stays_lit_for_two_minutes_but_the_list_does_not(void)
+{
+    start();
+    uint32_t timeout_ms = settings_screen_timeout_ms(&app_settings.settings);
+    open_books();
+    run(timeout_ms - 2 * SETTLE_MS);
+    CHECK(fake_hal_display_on());
+    run(2 * SETTLE_MS);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_POWER);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_MODULE_FORMAT, (int)fake_hal_loaded_module());
+    CHECK(title_is("Emma"));
+    run(PAGE_LIT_MS - 2 * SETTLE_MS);
+    CHECK(fake_hal_display_on());
+    run(2 * SETTLE_MS);
+    CHECK(!fake_hal_display_on());
+}
+
 static void covers_built_in_the_background_leave_the_page_on_the_screen(void)
 {
     start();
@@ -238,6 +258,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_book_opens_from_home_and_back_leads_through_the_list_to_home),
+        TEST_CASE(a_page_stays_lit_for_two_minutes_but_the_list_does_not),
         TEST_CASE(covers_built_in_the_background_leave_the_page_on_the_screen),
         TEST_CASE(a_page_survives_the_loss_of_its_module),
         TEST_CASE(a_book_opens_at_its_page_after_a_restart),
