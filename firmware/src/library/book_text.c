@@ -3,14 +3,16 @@
 #include "core/utf8.h"
 
 enum {
-    /* On the stack. A line on the player shows at most about 80 of the narrowest letters. */
-    WINDOW_BYTES = 192,
+    /* On the stack. One line is laid out from it, so in Thai it has to be wider than the widest
+       line, or a line would end between a letter and its mark. In Arabic it must not hold more
+       than TEXT_BIDI_MAX characters, or the end of a line would be left out. */
+    WINDOW_BYTES = 232,
     LONGEST_CODE = 4,
     NO_CODE = 0x110000,
     TAB_SPACES = 4,
     SAMPLES = 16,
     BROKEN_SHARE = 8,
-    MANY_ZEROS = 16
+    MANY_ZEROS = 8
 };
 
 /* Bytes of the file: the most one page may cover when little of it shows, what a line is first
@@ -92,21 +94,41 @@ static uint32_t wide_code(uint8_t encoding, const char **cursor)
     return 0x10000u + ((unit & 0x3FFu) << 10) + (low & 0x3FFu);
 }
 
+/* A byte that is no UTF-8 is a letter of Windows-1252, because the samples may have missed the few
+   accents of a long book. */
 static uint32_t decode(const BookText *text, const char **cursor)
 {
     if (is_wide(text)) {
         return wide_code(text->encoding, cursor);
     }
-    uint32_t byte = (uint8_t)**cursor;
-    if (text->encoding == BOOK_UTF8 && byte != 0) {
-        return utf8_next(cursor);
+    const char *first = *cursor;
+    uint32_t code = text->encoding == BOOK_UTF8 ? utf8_next(cursor) : 0;
+    if (*cursor > first + 1) {
+        return code;
     }
-    *cursor += 1;
+    *cursor = first + 1;
+    uint32_t byte = (uint8_t)*first;
     return byte - 0x80u < 0x20u ? WINDOWS_1252[byte - 0x80u] : byte;
 }
 
-/* Moves `at` past one character and gives every line end as '\n'. NO_CODE when the window may
-   not hold all of it. */
+/* What a character is on the page: '\n' for every line end, ' ' for the spaces of typesetting,
+   which most fonts lack, and 0 for controls and marks that never show. */
+static uint32_t shown_code(uint32_t code)
+{
+    if (code == 0x2028u || code == 0x2029u) {
+        return '\n';
+    }
+    if (code - 0x2000u <= 0xAu) {
+        return ' ';
+    }
+    bool hidden = code - 0x7Fu <= 0x20u || code == 0xADu || code == 0x61Cu || code == 0x200Bu ||
+                  (code & ~1u) == 0x200Eu || code - 0x202Au <= 4u || code - 0x2060u <= 0xFu ||
+                  code == 0xFEFFu;
+    return hidden ? 0 : code;
+}
+
+/* Moves `at` past one character and gives what it is on the page: up to ' ' nothing can be seen.
+   NO_CODE when the window may not hold all of it. */
 static uint32_t window_next(const Window *window, uint32_t *at)
 {
     uint32_t index = *at - window->base;
@@ -125,7 +147,7 @@ static uint32_t window_next(const Window *window, uint32_t *at)
     }
     uint32_t taken = (uint32_t)(cursor - first);
     *at += taken < left ? taken : left;
-    return code == 0x2028u || code == 0x2029u ? '\n' : code;
+    return shown_code(code);
 }
 
 static bool window_align(Window *window, uint32_t *offset)
@@ -149,7 +171,7 @@ static bool window_align(Window *window, uint32_t *offset)
     return true;
 }
 
-/* The UTF-8 shown for a character: nothing for controls and invisible marks. */
+/* The UTF-8 for a character of the page. */
 static uint32_t shown_text(uint32_t code, char *out)
 {
     if (code == '\t') {
@@ -158,8 +180,7 @@ static uint32_t shown_text(uint32_t code, char *out)
         }
         return TAB_SPACES;
     }
-    if (code < ' ' || code - 0x7Fu <= 0x20u || code == 0xADu || code == 0x200Bu ||
-        (code & ~1u) == 0x200Eu || code == 0xFEFFu) {
+    if (code < ' ') {
         return 0;
     }
     uint32_t length = utf8_code_point_length(code);
@@ -214,8 +235,8 @@ static bool check_utf8(BookText *text, Window *window)
         while (code != NO_CODE) {
             uint32_t before = at;
             code = window_next(window, &at);
-            broken += code == UTF8_REPLACEMENT_CHARACTER && at - before == 1;
-            whole += code >= 0x80u && at - before > 1;
+            broken += code >= 0x80u && at - before == 1;
+            whole += code != '\n' && at - before > 1;
         }
     }
     text->encoding = broken * BROKEN_SHARE > whole ? BOOK_LATIN1 : BOOK_UTF8;
@@ -278,11 +299,10 @@ static bool layout_take(Layout *layout, size_t cut, uint32_t *length)
         if (code == NO_CODE) {
             return false;
         }
-        uint32_t count = shown_text(code, shown);
-        if (*length >= cut && count > 0 && shown[0] != ' ') {
+        if (*length >= cut && code > ' ') {
             return false;
         }
-        *length += *length < cut ? count : 0;
+        *length += *length < cut ? shown_text(code, shown) : 0;
         layout->at = next;
     }
     return code == '\n';
@@ -366,10 +386,32 @@ static bool layout_run(Layout *layout, uint32_t start, uint32_t stop, bool last)
     return true;
 }
 
+/* Ends the page with the file when nothing of the rest can be seen, such as the end mark of DOS, so
+   that no empty page follows. */
+static bool layout_finish(Layout *layout)
+{
+    Window *window = &layout->window;
+    uint32_t size = window->text->size;
+    uint32_t next = layout->at;
+    uint32_t end = next;
+    if (size - next > WINDOW_BYTES) {
+        return true;
+    }
+    if (!window_load(window, next)) {
+        return false;
+    }
+    do {
+        end = next;
+    } while (window_next(window, &next) <= ' ');
+    layout->page->end = end == size ? end : layout->at;
+    return true;
+}
+
 static bool layout_forward(Layout *layout, uint32_t start)
 {
     uint32_t left = layout->window.text->size - start;
-    return layout_run(layout, start, start + (left < PAGE_SPAN ? left : PAGE_SPAN), false);
+    return layout_run(layout, start, start + (left < PAGE_SPAN ? left : PAGE_SPAN), false) &&
+           layout_finish(layout);
 }
 
 bool book_page_read(const BookText *text, BookFit fit, uint32_t start, BookPage *page)

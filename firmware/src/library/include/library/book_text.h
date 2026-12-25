@@ -47,7 +47,8 @@ typedef struct BookPage {
 bool book_text_open(BookText *text, ByteSource source, uint32_t size);
 /* Moves any offset back to the start of the character that holds it, within the text. */
 uint32_t book_text_align(const BookText *text, uint32_t offset);
-/* Lays out the page that starts at `start`. */
+/* Lays out the page that starts at `start`. A short rest of the file that shows nothing belongs to
+   it, so that no empty page follows. */
 bool book_page_read(const BookText *text, BookFit fit, uint32_t start, BookPage *page);
 /* Lays out the page before `end`: no text between the two pages is lost or shown twice. With no
    text before `end` it lays out the first page. */

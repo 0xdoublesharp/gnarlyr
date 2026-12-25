@@ -11,14 +11,17 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 enum {
     INPUT_BYTES = 16384,
     FILE_BYTES = 20000,
+    WINDOW_BYTES = 232,
+    READ_SPAN = WINDOW_BYTES - 4,
     OPEN_READS = 17,
-    FORWARD_READS = 1 + BOOK_PAGE_LINES + 16384 / 188,
-    SCAN_READS = 3 * (2 + 2048 / 188),
+    FORWARD_READS = 3 + BOOK_PAGE_LINES + 16384 / READ_SPAN,
+    SCAN_READS = 3 * (2 + 2048 / READ_SPAN),
     BACK_SPAN = 2048 + BOOK_PAGE_LINES * 64 + 8,
     FIT_CALLS = 300,
     FORWARD_PAGES = 8,
     BACK_PAGES = 3,
-    ODD_FITS = 4
+    ODD_FITS = 4,
+    FIRST_SPELLED = 5
 };
 
 typedef struct Book {
@@ -30,10 +33,11 @@ typedef struct Book {
     uint32_t columns;
 } Book;
 
-/* The file decoded again without the code under test: the visible text, how much of it comes
-   before each offset, and where the character that holds each offset begins. */
+/* The file decoded again without the code under test: the text that pages must show, with '\n' for
+   line ends, how much of it comes before each offset, and where the character that holds each
+   offset begins. */
 typedef struct Truth {
-    char text[FILE_BYTES * 3 + 4];
+    char text[FILE_BYTES * 4 + 4];
     uint32_t before[FILE_BYTES + 1];
     uint32_t begins[FILE_BYTES + 1];
 } Truth;
@@ -76,7 +80,16 @@ static uint32_t true_wide(const Book *book, uint32_t offset, uint32_t *bytes)
     return 0x10000 + (unit - 0xD800) * 0x400 + (low - 0xDC00);
 }
 
-/* Latin-1 characters above ASCII all count as 'x' here; the unit tests check which they are. */
+/* A byte of Latin-1, or one that is no UTF-8, as Windows-1252 has it. */
+static uint32_t true_byte(uint8_t byte)
+{
+    static const uint16_t LETTERS[] = {
+        0x20AC, 0x81,   0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160,
+        0x2039, 0x0152, 0x8D,   0x017D, 0x8F,   0x90,   0x2018, 0x2019, 0x201C, 0x201D, 0x2022,
+        0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D,   0x017E, 0x0178};
+    return byte >= 0x80 && byte < 0xA0 ? LETTERS[byte - 0x80] : byte;
+}
+
 static uint32_t true_code(const Book *book, uint32_t offset, uint32_t *bytes)
 {
     if (book->text.encoding == BOOK_UTF16LE || book->text.encoding == BOOK_UTF16BE) {
@@ -85,18 +98,18 @@ static uint32_t true_code(const Book *book, uint32_t offset, uint32_t *bytes)
     char part[5] = {0};
     uint32_t left = book->memory.size - offset;
     memcpy(part, book->memory.bytes + offset, left < 4 ? left : 4);
-    *bytes = 1;
-    uint8_t first = (uint8_t)part[0];
-    if (book->text.encoding == BOOK_LATIN1 && first >= 0x80) {
-        return strchr("\x81\x8D\x8F\x90\x9D\xAD", first) != NULL ? 0 : 'x';
-    }
     const char *cursor = part;
     uint32_t code = utf8_next(&cursor);
-    *bytes = first == 0 ? 1 : (uint32_t)(cursor - part);
+    *bytes = 1;
+    if (book->text.encoding == BOOK_LATIN1 || cursor - part < 2) {
+        return true_byte((uint8_t)part[0]);
+    }
+    *bytes = (uint32_t)(cursor - part);
     return code;
 }
 
-static uint32_t true_newline(const Book *book, uint32_t offset, uint32_t *bytes)
+/* Every line end is one '\n'. */
+static uint32_t true_character(const Book *book, uint32_t offset, uint32_t *bytes)
 {
     uint32_t code = true_code(book, offset, bytes);
     uint32_t more = 0;
@@ -104,13 +117,20 @@ static uint32_t true_newline(const Book *book, uint32_t offset, uint32_t *bytes)
         true_code(book, offset + *bytes, &more) == '\n') {
         *bytes += more;
     }
-    return code;
+    return code == '\r' || code == 0x2028 || code == 0x2029 ? '\n' : code;
 }
 
-static bool is_visible(uint32_t code)
+static bool never_shows(uint32_t code)
 {
-    return code > ' ' && !(code >= 0x7F && code <= 0x9F) && code != 0xAD && code != 0x200B &&
-           code != 0x200E && code != 0x200F && code != 0x2028 && code != 0x2029 && code != 0xFEFF;
+    static const uint16_t RANGES[][2] = {{0, 0x1F},        {0x7F, 0x9F},     {0xAD, 0xAD},
+                                         {0x61C, 0x61C},   {0x200B, 0x200B}, {0x200E, 0x200F},
+                                         {0x202A, 0x202E}, {0x2060, 0x206F}, {0xFEFF, 0xFEFF}};
+    for (size_t index = 0; index < sizeof RANGES / sizeof RANGES[0]; index++) {
+        if (code >= RANGES[index][0] && code <= RANGES[index][1]) {
+            return true;
+        }
+    }
+    return false;
 }
 
 static uint32_t true_utf8(uint32_t code, char *out)
@@ -124,6 +144,18 @@ static uint32_t true_utf8(uint32_t code, char *out)
     return length;
 }
 
+static uint32_t true_text(uint32_t code, char *out)
+{
+    if (code == '\t') {
+        memcpy(out, "    ", 4);
+        return 4;
+    }
+    if (code != '\n' && never_shows(code)) {
+        return 0;
+    }
+    return true_utf8(code >= 0x2000 && code <= 0x200A ? ' ' : code, out);
+}
+
 static void find_truth(const Book *book)
 {
     uint32_t length = 0;
@@ -132,16 +164,15 @@ static void find_truth(const Book *book)
         truth.before[at] = 0;
         truth.begins[at] = book->text.start;
     }
-    for (uint32_t at = book->text.start; at < size;) {
-        uint32_t bytes = 0;
-        uint32_t code = true_newline(book, at, &bytes);
-        for (uint32_t index = 0; index < bytes && at + index < size; index++) {
-            truth.before[at + index] = length;
-            truth.begins[at + index] = at;
+    for (uint32_t at = book->text.start, bytes = 0; at < size; at += bytes) {
+        uint32_t code = true_character(book, at, &bytes);
+        for (uint32_t index = at; index < at + bytes && index < size; index++) {
+            truth.before[index] = length;
+            truth.begins[index] = at;
         }
-        length += is_visible(code) ? true_utf8(code, truth.text + length) : 0;
-        at += bytes;
+        length += true_text(code, truth.text + length);
     }
+    truth.text[length] = '\0';
     truth.before[size] = length;
     truth.begins[size] = size;
 }
@@ -169,24 +200,25 @@ static size_t fit_line(void *context, const char *text)
     return (size_t)(cursor - text);
 }
 
-/* The visible part of a line must be exactly the next text of the file. */
-static uint32_t check_line(const Book *book, const char *line, uint32_t seen)
+static uint32_t skip_blank(uint32_t seen)
 {
-    fuzz_require(strlen(line) < BOOK_LINE_BYTES);
-    while (*line != '\0') {
-        const char *first = line;
-        uint32_t code = utf8_next(&line);
-        size_t bytes = (size_t)(line - first);
-        fuzz_require(code != UTF8_REPLACEMENT_CHARACTER || bytes == 3);
-        fuzz_require(code == ' ' || is_visible(code));
-        if (code >= 0x80 && book->text.encoding == BOOK_LATIN1) {
-            fuzz_require(truth.text[seen++] == 'x');
-        } else if (code != ' ') {
-            fuzz_require(memcmp(truth.text + seen, first, bytes) == 0);
-            seen += (uint32_t)bytes;
-        }
+    return seen + (uint32_t)strspn(truth.text + seen, " \n");
+}
+
+/* A line must be exactly the next text of the file. Only blanks before it may be missing. */
+static uint32_t check_line(const char *line, uint32_t seen)
+{
+    size_t length = strlen(line);
+    size_t indent = strspn(line, " ");
+    fuzz_require(length < BOOK_LINE_BYTES);
+    if (indent == length) {
+        return seen;
     }
-    return seen;
+    uint32_t first = skip_blank(seen);
+    fuzz_require(indent <= first - seen);
+    first -= (uint32_t)indent;
+    fuzz_require(strncmp(truth.text + first, line, length) == 0);
+    return first + (uint32_t)length;
 }
 
 static void check_page(const Book *book, const BookPage *shown)
@@ -202,10 +234,18 @@ static void check_page(const Book *book, const BookPage *shown)
     for (uint32_t index = 0; index < shown->count; index++) {
         fuzz_require(used < BOOK_PAGE_BYTES && shown->lines[index] == used);
         fuzz_require(memchr(shown->text + used, '\0', BOOK_PAGE_BYTES - used) != NULL);
-        seen = check_line(book, shown->text + used, seen);
+        seen = check_line(shown->text + used, seen);
         used += (uint32_t)strlen(shown->text + used) + 1;
     }
-    fuzz_require(seen == truth.before[shown->end]);
+    fuzz_require(skip_blank(seen) == skip_blank(truth.before[shown->end]));
+}
+
+/* True when the next page would be the last one and show nothing. */
+static bool leaves_an_empty_page(const Book *book, const BookPage *shown)
+{
+    uint32_t size = book->text.size;
+    return shown->end < size && size - shown->end <= WINDOW_BYTES &&
+           skip_blank(truth.before[shown->end]) == truth.before[size];
 }
 
 static void read_page(Book *book, uint32_t start, BookPage *shown)
@@ -215,6 +255,7 @@ static void read_page(Book *book, uint32_t start, BookPage *shown)
     fuzz_require(book_page_read(&book->text, book->fit, start, shown));
     fuzz_require(book->reads <= FORWARD_READS);
     fuzz_require(shown->start == truth.begins[start]);
+    fuzz_require(!leaves_an_empty_page(book, shown));
     check_page(book, shown);
 }
 
@@ -274,20 +315,57 @@ static void check_offset(Book *book, uint32_t offset)
     walk_back(book, offset);
 }
 
-/* The file is the input, or the input again and again to pass every limit of the layout. */
+static uint32_t put_code(uint8_t *out, uint32_t code, BookEncoding encoding)
+{
+    if (encoding == BOOK_UTF8) {
+        return true_utf8(code, (char *)out);
+    }
+    uint32_t low = encoding == BOOK_UTF16LE ? 0 : 1;
+    out[low] = (uint8_t)code;
+    out[1 - low] = (uint8_t)(code >> 8);
+    return 2;
+}
+
+/* What a byte is in a spelled file: above ASCII a character that shows as a space, ends a line or
+   never shows, or a neighbour of one. Chance alone hardly ever makes these. */
+static uint32_t spelled(uint8_t byte)
+{
+    static const uint16_t OTHERS[] = {0x7F,  0x80,  0x9F,   0xA0,   0xAC,   0xAD,   0xAE,   0x61B,
+                                      0x61C, 0x61D, 0x2070, 0x3000, 0xD7FF, 0xFEFE, 0xFEFF, 0xFFFD};
+    return byte < 0x80 ? byte : byte < 0xF0 ? 0x1F80u + byte : OTHERS[byte - 0xF0];
+}
+
+static uint32_t spell(uint8_t *file, const uint8_t *data, uint32_t size, BookEncoding encoding)
+{
+    uint32_t used = encoding == BOOK_UTF8 ? 0 : put_code(file, 0xFEFF, encoding);
+    for (uint32_t index = 0; index < size && used + 4 <= FILE_BYTES; index++) {
+        used += put_code(file + used, spelled(data[index]), encoding);
+    }
+    return used;
+}
+
+/* The file is the input or a text spelled from it, and maybe that again and again to pass every
+   limit of the layout. */
 static uint32_t make_file(uint8_t *file, const uint8_t *data, uint32_t size, bool long_file)
 {
-    memcpy(file, data, size);
-    if (!long_file || size == 0) {
-        return size;
+    uint32_t kind = size > 0 ? data[size - 1] % 8u : 0;
+    uint32_t used = size;
+    if (kind >= FIRST_SPELLED) {
+        used = spell(file, data, size, (BookEncoding)(kind - FIRST_SPELLED));
+    } else {
+        memcpy(file, data, size);
     }
-    for (uint32_t at = size; at < FILE_BYTES; at++) {
-        file[at] = file[at - size];
+    if (!long_file || used == 0) {
+        return used;
+    }
+    for (uint32_t at = used; at < FILE_BYTES; at++) {
+        file[at] = file[at - used];
     }
     return FILE_BYTES;
 }
 
-/* The first byte picks the width, the lines on a page and whether the file repeats. */
+/* The first byte picks the width, the lines on a page and whether the file repeats, the last one
+   whether the file is spelled and in which encoding. */
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
     static const uint8_t LINES[] = {0, 1, 2, 5, 9, 14, 20, BOOK_PAGE_LINES};

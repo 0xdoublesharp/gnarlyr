@@ -137,6 +137,7 @@ static void a_mark_or_the_content_names_the_encoding(void)
         {"caf\xC3\xA9", 5, 0, BOOK_UTF8},
         {"caf\xE9", 4, 0, BOOK_LATIN1},
         {"caf\xE9 noir", 9, 0, BOOK_LATIN1},
+        {"caf\xE9\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n\r\n", 22, 0, BOOK_LATIN1},
         {"ab\0cd", 5, 0, BOOK_UTF8},
         {"\0\0\0\0\0\0\0\0", 8, 0, BOOK_UTF8},
     };
@@ -160,7 +161,11 @@ static void repeat(char *out, const char *piece, size_t times)
 static void utf16_without_a_mark_is_found_in_other_scripts(void)
 {
     static char text[FILE_BYTES];
-    repeat(text, "\xD0\x92 \xD0\xBB\xD0\xB5\xD1\x81\xD1\x83 \xD0\xB4\xD0\xBE\xD0\xBC.\n", 40);
+    repeat(text,
+           "Алексей Федорович Карамазов был третьим сыном помещика нашего уезда Федора Павловича "
+           "Карамазова, столь известного в свое время (да и теперь еще у нас припоминаемого) по "
+           "трагической и темной кончине своей.\n",
+           40);
     CHECK(open_encoded(text, BOOK_UTF16LE));
     CHECK_EQUAL(BOOK_UTF16LE, book.text.encoding);
     CHECK(open_encoded(text, BOOK_UTF16BE));
@@ -192,11 +197,15 @@ static void latin1_after_a_plain_beginning_is_found(void)
 
 static void one_damaged_byte_does_not_turn_a_utf8_book_into_latin1(void)
 {
+    static const char *const words[] = {"\xE6\x9D\xB1\xE4\xBA\xAC ", "soft\xC2\xADly ",
+                                        "wide\xE2\x80\x83"};
     static char text[FILE_BYTES];
-    repeat(text, "\xE6\x9D\xB1\xE4\xBA\xAC ", 500);
-    text[1] = 'x';
-    CHECK(open_string(text));
-    CHECK_EQUAL(BOOK_UTF8, book.text.encoding);
+    for (size_t index = 0; index < sizeof words / sizeof words[0]; index++) {
+        repeat(text, words[index], 500);
+        text[1] = '\xFF';
+        CHECK(open_string(text));
+        CHECK_EQUAL(BOOK_UTF8, book.text.encoding);
+    }
 }
 
 static void latin1_shows_the_windows_punctuation(void)
@@ -205,6 +214,47 @@ static void latin1_shows_the_windows_punctuation(void)
                       "caf\xE9\x94 \x96 5\x80\x81"));
     CHECK(first_page_shows(40, "\xE2\x80\x9C"
                                "caf\xC3\xA9\xE2\x80\x9D \xE2\x80\x93 5\xE2\x82\xAC"));
+}
+
+static void every_windows_letter_shows_as_itself(void)
+{
+    char bytes[0x21] = {0};
+    for (int index = 0; index < 0x20; index++) {
+        bytes[index] = (char)(0x80 + index);
+    }
+    CHECK(open_string(bytes));
+    CHECK_EQUAL(BOOK_LATIN1, book.text.encoding);
+    CHECK(first_page_shows(40, "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"));
+    book.text.encoding = BOOK_UTF8;
+    CHECK(first_page_shows(40, "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ"));
+}
+
+static void bytes_that_are_no_utf8_show_as_windows_letters(void)
+{
+    CHECK(open_string("\xEF\xBB\xBF"
+                      "a\xE4\xB8"
+                      "b\xFF"
+                      "c\xC0\x80"));
+    CHECK(first_page_shows(40, "aä¸bÿcÀ€"));
+}
+
+/* A long book can keep all of its accents between the samples, and is then taken for UTF-8. */
+static void accents_that_no_sample_holds_still_show(void)
+{
+    static const char accents[] = "the caf\xE9 in Z\xFCrich \x96 \xA3"
+                                  "5, she said.\n";
+    static char text[FILE_BYTES];
+    repeat(text, "Plain old words. ", 1800);
+    for (uint32_t offset = 1000; offset < 30000; offset += 1912) {
+        memcpy(text + offset, accents, sizeof accents - 1);
+    }
+    CHECK(open_string(text));
+    CHECK_EQUAL(BOOK_UTF8, book.text.encoding);
+    size_t columns = 60;
+    for (uint32_t offset = 1000; offset < 30000; offset += 1912) {
+        CHECK(book_page_read(&book.text, columns_fit(&columns, 1), offset, &page));
+        CHECK(page_shows(&page, "the café in Zürich – £5, she said."));
+    }
 }
 
 static void every_encoding_shows_the_same_text(void)
@@ -252,15 +302,55 @@ static void tabs_widen_and_what_cannot_be_seen_is_left_out(void)
     CHECK(first_page_shows(40, "    abcdef g"));
 }
 
+/* Puts each character from `first` to `last` between two letters, in every encoding that has it.
+   Without `shown` it stays what it is. */
+static void check_between_letters(uint32_t first, uint32_t last, const char *shown)
+{
+    for (uint32_t code = first; code <= last; code++) {
+        char text[8] = "a";
+        char *end = text + 1;
+        if (code >= 0x800) {
+            *end++ = (char)(0xE0 | code >> 12);
+        }
+        *end++ = (char)(code >= 0x800 ? 0x80 | (code >> 6 & 0x3F) : 0xC0 | code >> 6);
+        *end++ = (char)(0x80 | (code & 0x3F));
+        *end = 'b';
+        for (int encoding = BOOK_UTF8; encoding <= BOOK_UTF16BE; encoding++) {
+            CHECK(open_encoded(text, (BookEncoding)encoding));
+            book.text.encoding = (uint8_t)encoding;
+            CHECK(first_page_shows(40, shown != NULL ? shown : text));
+        }
+    }
+}
+
+static void the_spaces_of_typesetting_show_as_plain_spaces(void)
+{
+    check_between_letters(0x2000, 0x200A, "a b");
+    CHECK(open_string("one\xE2\x80\x83two\xE2\x80\x89three"));
+    CHECK(first_page_shows(4, "one|two|thre|e"));
+}
+
+static void marks_that_only_steer_the_text_are_left_out(void)
+{
+    static const struct {
+        uint16_t first;
+        uint16_t last;
+        const char *shown;
+    } ranges[] = {
+        {0x80, 0x9F, "ab"},     {0xA0, 0xAC, NULL},     {0xAD, 0xAD, "ab"},
+        {0xAE, 0xBF, NULL},     {0x61B, 0x61B, NULL},   {0x61C, 0x61C, "ab"},
+        {0x61D, 0x61F, NULL},   {0x200B, 0x200B, "ab"}, {0x200C, 0x200D, NULL},
+        {0x200E, 0x200F, "ab"}, {0x2010, 0x2027, NULL}, {0x202A, 0x202E, "ab"},
+        {0x202F, 0x205F, NULL}, {0x2060, 0x206F, "ab"}, {0x2070, 0x2070, NULL},
+        {0x3000, 0x3000, NULL}, {0xFEFF, 0xFEFF, "ab"},
+    };
+    for (size_t index = 0; index < sizeof ranges / sizeof ranges[0]; index++) {
+        check_between_letters(ranges[index].first, ranges[index].last, ranges[index].shown);
+    }
+}
+
 static void malformed_text_shows_a_mark_and_goes_on(void)
 {
-    CHECK(open_string("\xEF\xBB\xBF"
-                      "a\xE4\xB8"
-                      "b\xFF"
-                      "c\xC0\x80"));
-    CHECK(first_page_shows(40, "a\xEF\xBF\xBD\xEF\xBF\xBD"
-                               "b\xEF\xBF\xBD"
-                               "c\xEF\xBF\xBD\xEF\xBF\xBD"));
     CHECK(open_bytes("\xFF\xFE\x3D\xD8"
                      "a\0\x16\xDC"
                      "b\0\x3D\xD8",
@@ -478,20 +568,56 @@ static bool same_page(const BookPage *first, const BookPage *second)
     return same;
 }
 
+static void check_pages_return(const char *text, size_t columns, uint8_t lines)
+{
+    BookFit fit = columns_fit(&columns, lines);
+    CHECK(open_string(text));
+    CHECK(book_page_read(&book.text, fit, 0, &page));
+    while (page.end < book.text.size) {
+        CHECK_EQUAL(lines, page.count);
+        CHECK(book_page_before(&book.text, fit, page.end, &other));
+        CHECK(same_page(&page, &other));
+        CHECK(book_page_read(&book.text, fit, page.end, &page));
+    }
+}
+
 static void paging_back_returns_the_page_just_left(void)
 {
     static char text[FILE_BYTES];
     random_text(text, 4000, TEXTS[0].pieces, TEXTS[0].count);
     for (size_t columns = 12; columns < 70; columns += 9) {
-        CHECK(open_string(text));
-        BookFit fit = columns_fit(&columns, 14);
-        CHECK(book_page_read(&book.text, fit, 0, &page));
-        while (page.end < book.text.size) {
-            CHECK(book_page_before(&book.text, fit, page.end, &other));
-            CHECK(same_page(&page, &other));
-            CHECK(book_page_read(&book.text, fit, page.end, &page));
-        }
+        check_pages_return(text, columns, 14);
     }
+}
+
+/* Paragraphs of 700 to 1500 bytes. */
+static void long_paragraphs(char *out, const char *const *pieces, uint32_t count)
+{
+    char *const last = out + FILE_BYTES - 1600;
+    while (out < last) {
+        const char *end = out + 700 + random_below(780);
+        while (out < end) {
+            random_text(out, 1, pieces, count);
+            out += strlen(out);
+        }
+        *out++ = '\n';
+    }
+    *out = '\0';
+}
+
+/* The start of the page is far from the start of its paragraph, or the page holds many bytes. */
+static void paging_back_through_long_paragraphs_returns_the_same_full_page(void)
+{
+    static const char *const words[] = {"a ", "word ", "longer", "sentence. ", "café ", "hyphen-"};
+    static const char *const letters[] = {"東", "京", "。"};
+    static char text[FILE_BYTES];
+    long_paragraphs(text, words, sizeof words / sizeof words[0]);
+    for (size_t columns = 12; columns < 70; columns += 9) {
+        check_pages_return(text, columns, 14);
+    }
+    long_paragraphs(text, letters, sizeof letters / sizeof letters[0]);
+    check_pages_return(text, 60, 7);
+    check_pages_return(text, 45, 12);
 }
 
 static void before_the_first_page_comes_the_first_page(void)
@@ -526,11 +652,49 @@ static void the_page_before_reads_the_same_again_after_a_jump(void)
     }
 }
 
+/* Two lines fill the page. What comes after them gets a page of its own only when it shows. */
+static void a_book_ends_with_the_last_page_that_shows_something(void)
+{
+    static const char *const rests[] = {"", "\x1A", "\n\n\n", "\r\n \t\x1A\x1A",
+                                        "\xE2\x80\x8B\xE2\x80\x83\n\xEF\xBB\xBF"};
+    size_t columns = 8;
+    BookFit fit = columns_fit(&columns, 2);
+    for (size_t index = 0; index < 2 * sizeof rests / sizeof rests[0]; index++) {
+        bool more = index % 2 == 1;
+        char text[64] = "one\ntwo\n";
+        strcat(strcat(text, rests[index / 2]), more ? "x" : "");
+        for (int encoding = BOOK_UTF8; encoding <= BOOK_UTF16BE; encoding++) {
+            CHECK(open_encoded(text, (BookEncoding)encoding));
+            book.text.encoding = (uint8_t)encoding;
+            CHECK(book_page_read(&book.text, fit, 0, &page));
+            CHECK(page_shows(&page, "one|two"));
+            CHECK_EQUAL(more, page.end < book.text.size);
+            CHECK_EQUAL(more, book_text_percent(&book.text, page.end) < 100);
+        }
+    }
+}
+
+static void bytes_that_never_show_hide_nothing_after_them(void)
+{
+    static char text[FILE_BYTES] = "one\ntwo\n";
+    size_t columns = 8;
+    for (size_t length = 1; length < 260; length++) {
+        memset(text + 8, '\x1A', length);
+        strcpy(text + 8 + length, "x");
+        expect_text(text);
+        CHECK(open_string(text));
+        walked.length = 0;
+        CHECK(walk_forward(&walked, columns_fit(&columns, 2), 0));
+        CHECK(same_text(&whole, &walked));
+    }
+}
+
+/* One read holds 232 bytes: the lead ends just before that in one or two bytes a letter. */
 static void characters_split_between_reads_stay_whole(void)
 {
     static char text[FILE_BYTES];
     size_t columns = 300;
-    for (size_t lead = 85; lead < 200; lead += lead == 100 ? 75 : 1) {
+    for (size_t lead = 105; lead < 240; lead += lead == 120 ? 95 : 1) {
         memset(text, 'x', lead);
         repeat(text + lead, "\xF0\x9F\x93\x96\xE6\x9D\xB1\xC3\xA9\r\n", 60);
         expect_text(text);
@@ -567,8 +731,8 @@ static void a_page_ends_early_when_its_text_is_full(void)
     CHECK(open_string(text));
     size_t columns = 80;
     CHECK(book_page_read(&book.text, columns_fit(&columns, 24), 0, &page));
-    CHECK_EQUAL(10, page.count);
-    CHECK_EQUAL(10 * 189, page.end);
+    CHECK_EQUAL(8, page.count);
+    CHECK_EQUAL(8 * 231, page.end);
     check_walks(columns, 24);
 }
 
@@ -625,6 +789,7 @@ typedef struct Endless {
     uint32_t size;
     uint32_t reads;
     uint32_t allowed;
+    bool refused;
 } Endless;
 
 static char endless_byte(uint32_t offset)
@@ -637,6 +802,7 @@ static bool read_endless(void *context, uint32_t offset, void *buffer, uint32_t 
     Endless *endless = context;
     if (offset > endless->size || length > endless->size - offset ||
         endless->reads == endless->allowed) {
+        endless->refused = true;
         return false;
     }
     endless->reads++;
@@ -704,14 +870,16 @@ static bool endless_works(uint32_t allowed, int step)
     endless.allowed = allowed;
     bool worked = step == 0   ? open_endless(&text, &endless)
                   : step == 1 ? book_page_read(&text, fit, 5000, &page)
-                              : book_page_before(&text, fit, 50000, &page);
+                  : step == 2 ? book_page_before(&text, fit, 50000, &page)
+                              : book_page_read(&text, fit, 99500, &page);
+    CHECK_EQUAL(worked, !endless.refused);
     return worked;
 }
 
 static void a_failed_read_at_any_point_is_reported(void)
 {
     CHECK(!book_text_open(&book.text, (ByteSource){0}, 10));
-    for (int step = 0; step < 3; step++) {
+    for (int step = 0; step < 4; step++) {
         uint32_t allowed = 0;
         while (allowed < 200 && !endless_works(allowed, step)) {
             allowed++;
@@ -753,17 +921,25 @@ int main(void)
         TEST_CASE(latin1_after_a_plain_beginning_is_found),
         TEST_CASE(one_damaged_byte_does_not_turn_a_utf8_book_into_latin1),
         TEST_CASE(latin1_shows_the_windows_punctuation),
+        TEST_CASE(every_windows_letter_shows_as_itself),
+        TEST_CASE(bytes_that_are_no_utf8_show_as_windows_letters),
+        TEST_CASE(accents_that_no_sample_holds_still_show),
         TEST_CASE(every_encoding_shows_the_same_text),
         TEST_CASE(every_newline_ends_one_line_and_blank_lines_stay),
         TEST_CASE(tabs_widen_and_what_cannot_be_seen_is_left_out),
+        TEST_CASE(the_spaces_of_typesetting_show_as_plain_spaces),
+        TEST_CASE(marks_that_only_steer_the_text_are_left_out),
         TEST_CASE(malformed_text_shows_a_mark_and_goes_on),
         TEST_CASE(half_a_unit_at_the_end_completes_nothing),
         TEST_CASE(words_wrap_without_the_spaces_between_lines),
         TEST_CASE(empty_and_tiny_files_open),
         TEST_CASE(paging_back_and_forward_loses_and_repeats_nothing),
         TEST_CASE(paging_back_returns_the_page_just_left),
+        TEST_CASE(paging_back_through_long_paragraphs_returns_the_same_full_page),
         TEST_CASE(before_the_first_page_comes_the_first_page),
         TEST_CASE(the_page_before_reads_the_same_again_after_a_jump),
+        TEST_CASE(a_book_ends_with_the_last_page_that_shows_something),
+        TEST_CASE(bytes_that_never_show_hide_nothing_after_them),
         TEST_CASE(characters_split_between_reads_stay_whole),
         TEST_CASE(a_long_line_without_spaces_pages_on),
         TEST_CASE(a_page_ends_early_when_its_text_is_full),
