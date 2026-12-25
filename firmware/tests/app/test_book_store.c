@@ -230,6 +230,10 @@ static void a_record_that_cannot_be_trusted_is_refused(void)
     seal_and_decode(false);
     CHECK(is_default(&loaded));
     record[COUNT_AT] = 2;
+    record[VERSION_AT]++;
+    seal_and_decode(false);
+    CHECK(is_default(&loaded));
+    record[VERSION_AT]--;
     seal_and_decode(true);
     memset(record + LAST_AT, 'x', PLAYER_PATH_CAPACITY);
     seal_and_decode(false);

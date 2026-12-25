@@ -129,6 +129,7 @@ static void a_mark_or_the_content_names_the_encoding(void)
     } files[] = {
         {"plain", 5, 0, BOOK_UTF8},
         {"\xEF\xBB\xBFplain", 8, 3, BOOK_UTF8},
+        {"\xEF\xBB\x80 is a letter", 15, 0, BOOK_UTF8},
         {"\xFF\xFE"
          "a\0",
          4, 2, BOOK_UTF16LE},

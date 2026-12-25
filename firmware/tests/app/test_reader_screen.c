@@ -843,6 +843,21 @@ static void a_failed_save_is_told_once_and_tried_again_later(void)
     CHECK_EQUAL(ui.reader.offset, saved_place().offset);
 }
 
+static void a_place_that_could_not_be_saved_is_tried_again_after_a_look_at_the_next_page(void)
+{
+    open_words();
+    fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
+    turn(1);
+    wait_ms(SAVE_MS);
+    uint32_t offset = ui.reader.offset;
+    turn(1);
+    turn(-1);
+    CHECK_EQUAL(offset, ui.reader.offset);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    wait_ms(AGAIN_MS);
+    CHECK_EQUAL(offset, saved_place().offset);
+}
+
 static void a_failed_save_does_not_move_the_next_book(void)
 {
     static const char OTHER[] = "/Books/Other.txt";
@@ -1089,6 +1104,21 @@ static void a_card_pulled_out_while_reading_can_come_back(void)
 #if BOARD_INPUT_HAS_WHEEL
     CHECK(!reader()->center_back);
 #endif
+}
+
+static void a_read_error_while_turning_pages_keeps_the_last_page_read(void)
+{
+    open_words();
+    fake_hal_fail_file_reads(PATH);
+    turn(PAGE_LIMIT);
+    CHECK(draws_id(STR_BOOK_UNREADABLE));
+    uint32_t offset = ui.reader.offset;
+    CHECK(ui.reader.percent < 100);
+    fake_hal_fail_file_reads(NULL);
+    wait_ms(OPEN_AGAIN_MS);
+    CHECK_EQUAL(offset, page()->start);
+    draw();
+    read_words(first_word());
 }
 
 #if BOARD_INPUT_HAS_WHEEL
@@ -1699,6 +1729,7 @@ int main(void)
         TEST_CASE(leaving_saves_the_place_at_once),
         TEST_CASE(a_dark_screen_saves_the_place_at_once_and_reads_nothing),
         TEST_CASE(a_failed_save_is_told_once_and_tried_again_later),
+        TEST_CASE(a_place_that_could_not_be_saved_is_tried_again_after_a_look_at_the_next_page),
         TEST_CASE(a_failed_save_does_not_move_the_next_book),
         TEST_CASE(a_failure_in_the_dark_is_told_when_the_screen_is_back),
         TEST_CASE(a_reloaded_module_reads_the_same_page_again),
@@ -1712,6 +1743,7 @@ int main(void)
         TEST_CASE(a_screen_switched_off_is_left_alone),
         TEST_CASE(the_header_is_not_disturbed_before_the_screen_would_go_dark),
         TEST_CASE(a_card_pulled_out_while_reading_can_come_back),
+        TEST_CASE(a_read_error_while_turning_pages_keeps_the_last_page_read),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(the_wheel_turns_one_page_a_step_and_reaches_back_from_the_first),
         TEST_CASE(the_wheel_reaches_back_from_the_first_option),

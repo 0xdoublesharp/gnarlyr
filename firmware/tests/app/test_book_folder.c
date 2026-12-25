@@ -149,6 +149,18 @@ static void numbers_accents_and_a_leading_article_sort_as_in_the_folders_list(vo
     CHECK_NAMES("Émile", "Fable", "The Pact", "Part 2", "Part 10", "Zebra");
 }
 
+static void names_that_differ_only_in_an_accent_keep_one_order(void)
+{
+    static const char *const NAMES[] = {"Café.txt", "Cafe.txt"};
+    for (int first = 0; first < 2; first++) {
+        start();
+        add_file(NAMES[first]);
+        add_file(NAMES[1 - first]);
+        read_books();
+        CHECK_NAMES("Cafe", "Café");
+    }
+}
+
 static void chinese_and_accented_names_keep_every_byte(void)
 {
     start();
@@ -171,6 +183,8 @@ static void only_text_files_and_folders_are_listed(void)
     add_file("Novel.md");
     add_file("Novel");
     add_file("Noveltxt");
+    add_file("txt");
+    add_file("N");
     add_file("Novel.txt.bak");
     add_file("Loud.TXT");
     add_folder("Series.gbook");
@@ -364,6 +378,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(folders_come_first_and_each_group_is_sorted_without_case),
         TEST_CASE(numbers_accents_and_a_leading_article_sort_as_in_the_folders_list),
+        TEST_CASE(names_that_differ_only_in_an_accent_keep_one_order),
         TEST_CASE(chinese_and_accented_names_keep_every_byte),
         TEST_CASE(only_text_files_and_folders_are_listed),
         TEST_CASE(hidden_entries_and_dot_names_are_left_out),
