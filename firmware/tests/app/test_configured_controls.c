@@ -225,6 +225,29 @@ static void a_home_mapping_wakes_the_screen_before_showing_home(void)
     CHECK(strcmp(app_screen_title(), "Home") == 0);
 }
 
+static void a_held_volume_button_does_nothing_more_on_the_page_it_opens(void)
+{
+    static const Key keys[] = {KEY_VOLUME_UP, KEY_VOLUME_DOWN};
+    static const PlaybackButton holds[] = {PLAYBACK_VOLUME_UP_HOLD, PLAYBACK_VOLUME_DOWN_HOLD};
+    static const ButtonAction actions[] = {BUTTON_ACTION_HOME, BUTTON_ACTION_UP_NEXT};
+    for (int index = 0; index < 4; index++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[holds[index % 2]] = (uint8_t)actions[index / 2];
+        start_with(settings);
+        int volume = fake_hal_audio_volume();
+        uint16_t track = app_player_status().track;
+        hold(keys[index % 2], 2400);
+        CHECK(strcmp(app_screen_title(), index < 2 ? "Home" : "Up Next") == 0);
+        CHECK_EQUAL(volume, fake_hal_audio_volume());
+        tap(KEY_PLAY);
+        wait_ms(400);
+        CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+        CHECK_EQUAL(track, app_player_status().track);
+        tap(keys[index % 2]);
+        CHECK(volume != fake_hal_audio_volume());
+    }
+}
+
 #if BOARD_INPUT_HAS_WHEEL
 static void side_button_actions_leave_the_wheel_changing_volume(void)
 {
@@ -977,6 +1000,7 @@ int main(void)
         TEST_CASE(an_audio_mapping_works_with_the_screen_off_without_waking_it),
         TEST_CASE(a_navigation_mapping_wakes_the_screen_and_opens_its_destination),
         TEST_CASE(a_home_mapping_wakes_the_screen_before_showing_home),
+        TEST_CASE(a_held_volume_button_does_nothing_more_on_the_page_it_opens),
         TEST_CASE(reset_buttons_restores_the_live_controls_and_saved_defaults),
 #if BOARD_INPUT_HAS_WHEEL
         TEST_CASE(side_button_actions_leave_the_wheel_changing_volume),

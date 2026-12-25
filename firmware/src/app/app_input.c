@@ -587,14 +587,13 @@ static CORE_COLD void wake_navigation(void)
 
 CORE_COLD static void mapped_navigation(ButtonAction action, uint32_t now_ms)
 {
+    key_tracker_release_all(&app_input_state.keys);
     wake_navigation();
     app_render_state.slide.active = false;
     if (action == BUTTON_ACTION_HOME) {
         app_go_home(now_ms);
     } else if (app_player.has_track) {
-        Screen *screen = action == BUTTON_ACTION_UP_NEXT
-                             ? &app_screens.modules.playing.up_next.screen
-                             : &app_screens.now_playing.screen;
+        Screen *screen = &app_screens.modules.playing.up_next.screen;
         if (app_top_screen() != screen && app_apply_action(screen_action_push(screen), now_ms)) {
             app_screen_changed();
         }
