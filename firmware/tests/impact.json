@@ -1444,6 +1444,11 @@
       "test_equalizer_layout",
       "test_card_format_ui",
       "test_charge_screen",
+      "test_browse_screen",
+      "test_cover_flow_order",
+      "test_usb_chooser",
+      "test_usb_dac_looks",
+      "test_usb_screen",
       "tools_unit_tests",
       "tools_unit_tests_emulator",
       "tools_unit_tests_packs"
