@@ -3,6 +3,7 @@
 #include "clock_screen.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "core/utf8.h"
 #include "gfx/text.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
@@ -12,6 +13,8 @@
 
 enum {
     TITLE_CAPACITY = 48,
+    NAME_OVERLAP = 2,
+    SHORT_NAME_LETTERS = 2,
     NUMBER_CAPACITY = 4,
     MONTH_ARGUMENTS = 2,
     COMPACT_DAY_ASCENT = 14,
@@ -43,6 +46,13 @@ static int fitting_cell(const Theme *theme, Rect room, uint8_t weeks, const Font
     return height < line ? height : line;
 }
 
+static int hint_lines(const Theme *theme, int width)
+{
+    return BOARD_INPUT_HAS_WHEEL
+               ? 1
+               : label_wrap_count(theme->fonts.small, i18n_text(STR_CALENDAR_HINT), width);
+}
+
 CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
 {
     Rect content = theme_content_area(theme);
@@ -52,9 +62,10 @@ CalendarLayout calendar_screen_layout(const Theme *theme, uint8_t weeks)
     int inset = BOARD_COMPACT_DISPLAY && theme_is_portrait(theme) ? 1 : pad;
     int cell_width = (content.width - 2 * inset) / CALENDAR_WEEK_DAYS;
     int left = (content.width - cell_width * CALENDAR_WEEK_DAYS) / 2;
-    int gap = (content.height - (weeks + 2) * small) / 3;
+    int lines = hint_lines(theme, width);
+    int gap = (content.height - (weeks + 1 + lines) * small) / 3;
     gap = gap < 1 ? 1 : gap > pad / 2 ? pad / 2 : gap;
-    Rect hint = {pad, content.y + content.height - small - gap, width, small};
+    Rect hint = {pad, content.y + content.height - lines * small - gap, width, lines * small};
     Rect names = {left, content.y + gap, cell_width * CALENDAR_WEEK_DAYS, small};
     int room = hint.y - names.y - names.height - gap;
     const Font *font = theme->fonts.body;
@@ -92,13 +103,34 @@ static void month_title(CalendarMonth month, char *text, size_t capacity)
     i18n_format(&builder, STR_CALENDAR_MONTH, arguments, MONTH_ARGUMENTS);
 }
 
+static const char *weekday(int day)
+{
+    return i18n_text((StringId)(STR_MONDAY_SHORT + day));
+}
+
+static bool names_fit(const Font *font, int width)
+{
+    int day = 0;
+    while (day < CALENDAR_WEEK_DAYS && text_width(font, weekday(day)) <= width) {
+        day++;
+    }
+    return day == CALENDAR_WEEK_DAYS;
+}
+
 static void draw_names(Canvas *canvas, const Theme *theme, const CalendarLayout *layout)
 {
+    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
+    bool whole = names_fit(style.font, layout->cell_width + NAME_OVERLAP);
     for (int day = 0; day < CALENDAR_WEEK_DAYS; day++) {
-        Rect cell = {layout->names.x + day * layout->cell_width, layout->names.y,
-                     layout->cell_width, layout->names.height};
-        draw_centered(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-                      cell, i18n_text((StringId)(STR_MONDAY_SHORT + day)));
+        const char *name = weekday(day);
+        const char *end = name;
+        for (int letter = 0; *end != '\0' && (whole || letter < SHORT_NAME_LETTERS); letter++) {
+            (void)utf8_next(&end);
+        }
+        int spare = layout->cell_width - text_width_until(style.font, name, end);
+        Point pen = {layout->names.x + day * layout->cell_width + spare / 2,
+                     label_baseline(style.font, layout->names)};
+        text_draw_span(canvas, style, pen, (TextSpan){name, (size_t)(end - name)});
     }
 }
 
@@ -145,8 +177,8 @@ static void draw_month(Canvas *canvas, const CalendarScreen *calendar)
                                            .count = 1,
                                            .align = FOOTER_ALIGN_CENTER});
 #else
-    draw_centered(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
-                  layout.hint, i18n_text(STR_CALENDAR_HINT));
+    label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
+                       (Label){layout.hint, i18n_text(STR_CALENDAR_HINT)});
 #endif
 }
 

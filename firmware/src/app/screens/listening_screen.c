@@ -698,10 +698,11 @@ static int draw_motion_above(Canvas *canvas, const Theme *theme, Rect column, Wi
 void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,
                                   ExportStatus status)
 {
-    const Font *title = theme->fonts.title;
-    const Font *body = theme->fonts.body;
+    const ThemeFonts *fonts = &theme->fonts;
     int padding = theme->metrics.padding;
     Rect inner = {area.x + padding, area.y, area.width - 2 * padding, area.height - padding};
+    const Font *title = label_fitting_font(fonts->title, fonts->small, status.headline, inner.width);
+    const Font *body = label_fitting_font(fonts->body, fonts->small, status.detail, inner.width);
     int hint = status.hint != NULL ? font_line_height(theme->fonts.small) : 0;
     int headline = wrapped_height(title, status.headline, inner.width);
     int detail = wrapped_height(body, status.detail, inner.width);
