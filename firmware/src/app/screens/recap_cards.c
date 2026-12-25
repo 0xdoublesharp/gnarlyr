@@ -449,14 +449,14 @@ static Color on_background(const Theme *theme, Color preferred)
 
 static void draw_page_bar(Pane pane, uint8_t place, uint8_t count)
 {
-    const ThemeColors *colors = &pane.theme->colors;
     int padding = pane.theme->metrics.padding;
     int span = pane.area.width - 2 * padding + BAR;
     for (int index = 0; index < count; index++) {
         int left = pane.area.x + padding + index * span / count;
         int right = pane.area.x + padding + (index + 1) * span / count - BAR;
+        int card = i18n_is_rtl() ? count - 1 - index : index;
         canvas_fill_rect(pane.canvas, (Rect){left, pane.area.y + BAR, right - left, BAR},
-                         index <= place ? colors->accent : colors->divider);
+                         card <= place ? pane.theme->colors.accent : pane.theme->colors.divider);
     }
 }
 

@@ -643,6 +643,20 @@ static bool stands_right(const Canvas *canvas, const char *ending)
     return balance > 0;
 }
 
+/* Whether the page line above the card has more of the accent colour in its right half. */
+static bool page_line_starts_right(const Canvas *canvas)
+{
+    int balance = 0;
+    for (int x = 0; x < theme.metrics.screen_width; x++) {
+        for (int y = 0; y < theme_content_area(&theme).y + theme.metrics.padding; y++) {
+            bool seen = canvas_pixel_at(canvas, x, y) == theme.colors.accent;
+            balance += !seen ? 0 : x < theme.metrics.screen_width / 2 ? -1 : 1;
+        }
+    }
+    CHECK(balance != 0);
+    return balance > 0;
+}
+
 static void right_to_left_cards_are_mirrored(void)
 {
     enum {
@@ -662,6 +676,7 @@ static void right_to_left_cards_are_mirrored(void)
         screen.card = TIME_CARD;
         Canvas canvas = draw();
         CHECK_EQUAL(rtl, stands_right(&canvas, "40"));
+        CHECK_EQUAL(rtl, page_line_starts_right(&canvas));
         screen.card = ARTISTS_CARD;
         canvas = draw();
         CHECK_EQUAL(rtl, stands_right(&canvas, "1"));
