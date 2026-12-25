@@ -594,7 +594,8 @@ class ReportChecks(unittest.TestCase):
         settings_path.write_bytes(bytes(corrupt))
         medium = fixtures.medium("Internal storage", "ECHO", self.volume)
         host = fixtures.FakeHost(fixtures.usb_tree(fixtures.player([medium])))
-        tool = echo_debug.Tool(host=host)
+        waits = []
+        tool = echo_debug.Tool(host=host, sleep=waits.append, clock=lambda: sum(waits))
 
         result = echo_hw_check.run_settings_playbook(tool, BUILD, 0, 10)
         self.assertFalse(result["ok"])

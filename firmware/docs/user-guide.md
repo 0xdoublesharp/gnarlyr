@@ -577,7 +577,7 @@ Charge the battery, copy `GNARLYR.IMG` (or `ECHOECHO.img` on full-size ECHO) to 
 
 ## Going back to FiiO's firmware
 
-- **Running full-size ECHO:** Remove any `GNARLYR.IMG` / `ECHOECHO.IMG`, copy official `ECHOV300.IMG` or `ECHOV200.IMG` to internal storage root, eject both drives, and restart with the microSD card removed. See [device-install.md](device-install.md#going-back-to-fiios-firmware).
+- **Running full-size ECHO:** Remove any `GNARLYR.IMG` / `ECHOECHO.IMG`, copy official `ECHOV310.IMG`, `ECHOV300.IMG` or `ECHOV200.IMG` to internal storage root, eject both drives, and restart with the microSD card removed. See [device-install.md](device-install.md#going-back-to-fiios-firmware).
 - **Unresponsive player or ECHO MINI / DAP Neo:** Follow the [model-specific recovery selector](device-recovery.md#choose-your-player).
 
 ## If something goes wrong

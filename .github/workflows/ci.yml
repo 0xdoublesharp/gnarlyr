@@ -31,7 +31,8 @@ jobs:
     name: Tools, generated assets, and image budgets
     env:
       CC: clang
-    runs-on: ubuntu-24.04
+    # Every kind of machine builds the same image, and this one is faster.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -92,7 +93,7 @@ jobs:
         if: ${{ !cancelled() && steps.site.outcome == 'success' }}
         env:
           SITE_SOURCE_ROOT: ${{ github.workspace }}
-          COMPUTE_JOBS: 4
+          COMPUTE_JOBS: 2 # The three players build at the same time.
         run: python3 .local/website/tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
       - name: Keep the logs of a failed tour
         if: ${{ failure() && steps.tour.outcome == 'failure' }}
@@ -152,21 +153,18 @@ jobs:
     name: Player emulator (${{ matrix.preset }} ${{ matrix.shard }}/${{ matrix.shards }})
     env:
       CC: clang
-    runs-on: ubuntu-24.04
+    # The emulator runs two to four times as fast here as on the x86 runners.
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { preset: mini-512-dev, shard: 1, shards: 6 }
-          - { preset: mini-512-dev, shard: 2, shards: 6 }
-          - { preset: mini-512-dev, shard: 3, shards: 6 }
-          - { preset: mini-512-dev, shard: 4, shards: 6 }
-          - { preset: mini-512-dev, shard: 5, shards: 6 }
-          - { preset: mini-512-dev, shard: 6, shards: 6 }
-          - { preset: fosi-neo-dev, shard: 1, shards: 3 }
-          - { preset: fosi-neo-dev, shard: 2, shards: 3 }
-          - { preset: fosi-neo-dev, shard: 3, shards: 3 }
+          - { preset: mini-512-dev, shard: 1, shards: 3 }
+          - { preset: mini-512-dev, shard: 2, shards: 3 }
+          - { preset: mini-512-dev, shard: 3, shards: 3 }
+          - { preset: fosi-neo-dev, shard: 1, shards: 2 }
+          - { preset: fosi-neo-dev, shard: 2, shards: 2 }
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -186,44 +184,17 @@ jobs:
           cache-key-suffix: emulator-${{ matrix.preset }}-${{ matrix.shard }}
           passed: ${{ job.status == 'success' }}
 
-  # Times one Neo job on GitHub's Arm runner beside the usual one. Its result does not count.
-  arm-runner-trial:
-    name: Arm runner trial (fosi-neo-dev 1/3)
-    env:
-      CC: clang
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 35
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/setup-firmware
-        id: setup
-        continue-on-error: true
-        with:
-          cache-key-suffix: emulator-fosi-neo-dev-1
-      - name: Repeat the first Neo job
-        if: steps.setup.outcome == 'success'
-        continue-on-error: true
-        run: python3 tools/ci_firmware.py --preset fosi-neo-dev --shard 1 --shards 3 --jobs 4
-      - name: Save the compiler cache
-        if: always()
-        continue-on-error: true
-        uses: ./.github/actions/save-compiler-cache
-        with:
-          cache-key-suffix: emulator-fosi-neo-dev-1
-          passed: ${{ job.status == 'success' }}
-
   firmware:
-    name: Firmware shard ${{ matrix.shard }}/8
+    name: Firmware shard ${{ matrix.shard }}/5
     env:
       CC: clang
-    runs-on: ubuntu-24.04
+    # The first job has the native tests, which stay on x86. The others run the emulator.
+    runs-on: ${{ matrix.shard == 1 && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 35
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -233,7 +204,7 @@ jobs:
           cache-key-suffix: firmware-${{ matrix.shard }}
           cache-key-fallback: firmware
       - name: Run this shard and its required fixtures
-        run: python3 tools/ci_firmware.py --shard "${{ matrix.shard }}" --shards 8 --jobs 4
+        run: python3 tools/ci_firmware.py --shard "${{ matrix.shard }}" --shards 5 --jobs 4
       - name: Save the compiler cache
         if: always()
         uses: ./.github/actions/save-compiler-cache

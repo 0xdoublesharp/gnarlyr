@@ -14,7 +14,7 @@ The `mini-512` board profile runs the shared Gnarlyr core (library, settings, de
 | **USB drive label** | `GNR MINI512` (stock `ECHO MINI`) |
 | **First-install image** | `MINIV898.IMG` (`echo_mini_stock_image` target, byte-identical to `GNRM512.IMG`) |
 | **Update image** | `GNRM512.IMG` (brand `GNRM512`) |
-| **Stock restore image** | `MINIV500.IMG` (FiiO 5.0.0) or `MINIV400.IMG` (4.0.0), each `33,554,436` bytes |
+| **Stock restore image** | `MINIV510.IMG` (FiiO 5.1.0), `MINIV500.IMG` (5.0.0) or `MINIV400.IMG` (4.0.0), each `33,554,436` bytes |
 | **CMake presets** | `mini-512-dev`, `mini-512-device`, `mini-512-release` |
 
 ## Controls & input
@@ -54,8 +54,8 @@ Gain offsets follow the CS43131 datasheet (DS1155F2 §7.5.1; unmeasured on physi
 ## Install, updates & rollback
 
 - **First install from stock:** Build `echo_mini_stock_image` to emit `MINIV898.IMG` (byte-identical to `GNRM512.IMG`; always verify by SHA-256). FiiO's stock module 8 (`0x0307c484`) checks `RKnanoFW` and the repeated header, copying `(fw size + 0x104000)` rounded down to a MiB (5 MiB for Gnarlyr).
-- **Updates:** On a running 512 MB Gnarlyr build, the updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order (`update_names.c`), validating header, model, slot-fit, and CRC before flashing (invalid files are deleted).
-- **File-copy stock rollback:** Verify the [stock image checksum](device-recovery.md#snowsky-echo-mini-512-mb), copy only the selected `MINIV` file to the root of internal storage and eject both drives. Both versions carry the `MINIV100IMG` marker. The 8 GB image has the same length but carries `HIFIEC00IMG` and is rejected.
+- **Updates:** On a running 512 MB Gnarlyr build, the updater (`BOARD_UPDATER_PROFILE = 2`) checks `GNRM512.IMG`, `MINIV510.IMG`, `MINIV500.IMG` and `MINIV400.IMG` in that order (`update_names.c`), validating header, model, slot-fit, and CRC before flashing (invalid files are deleted).
+- **File-copy stock rollback:** Verify the [stock image checksum](device-recovery.md#snowsky-echo-mini-512-mb), copy only the selected `MINIV` file to the root of internal storage and eject both drives. All three versions carry the `MINIV100IMG` marker. The 8 GB image has the same length but carries `HIFIEC00IMG` and is rejected.
 - **Low-level recovery:** A [community 512 MB Windows recovery package](https://github.com/sanskaryadav8/ECHO-Mini-512MB-Unbrick-Tool/tree/e9e9857a999eeb1e685a8c24a88a9f088cf376d9) wraps an `RKFW` image (SHA-256 `71acaa37b2d917c37bfc196fc8be6d6ac477a86d95ecbe308f71ea059f57fae4`) whose embedded 32 MiB body reproduces `MINIV400.IMG` and whose boot block matches the [FiiO support mirror](https://github.com/BlackVllad/ECHO-Firmware-Tool).
 
 See [device-install.md](device-install.md#snowsky-echo-mini-512-mb) for step-by-step install and update instructions, and [device-recovery.md](device-recovery.md#snowsky-echo-mini-512-mb) for recovery details.

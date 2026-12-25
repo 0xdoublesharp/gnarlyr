@@ -52,13 +52,21 @@ def most_even_deal(names, shards, seconds, builds):
     return min(deals, key=lambda jobs: max(job["work"] for job in jobs) + sum(job["work"] for job in jobs) / 10)
 
 
-def shard_names(names, shard, shards, seconds=None, builds=None):
-    """One job's tests. seconds covers tests and builds; builds is what each test needs built."""
+def shard_names(names, shard, shards, seconds=None, builds=None, native=()):
+    """One job's tests. seconds covers tests and builds; builds is what each test needs built.
+
+    Any native tests get the first job to themselves, because CI runs that one on another kind of processor.
+    """
     if shards < 1 or shard < 1 or shard > shards:
         raise ValueError("shard must be between 1 and the shard count")
     if len(names) != len(set(names)):
         raise ValueError("CTest registry contains duplicate test names")
-    jobs = most_even_deal(set(names) - PREFLIGHT_TESTS, shards, seconds or {}, builds or {})
+    names = set(names) - PREFLIGHT_TESTS
+    if native and shards > 1:
+        if shard == 1:
+            return sorted(names.intersection(native))
+        names, shard, shards = names.difference(native), shard - 1, shards - 1
+    jobs = most_even_deal(names, shards, seconds or {}, builds or {})
     # Each job number has its own compiler cache, so number the jobs by what they build.
     jobs.sort(key=lambda job: (HOST_BUILD not in job["built"], sorted(job["built"])))
     if not jobs[shard - 1]["tests"]:
@@ -145,7 +153,8 @@ def main():
     recorded = json.loads(TIMES_FILE.read_text(encoding="utf-8")).get(args.preset, {})
     host_build = HOST_BUILD_SECONDS if args.preset == "dev" else SIMULATOR_BUILD_SECONDS
     seconds = test_seconds(tests, recorded, builds, args.jobs, host_build)
-    selected = shard_names(names, args.shard, args.shards, seconds, builds)
+    native = [name for name in names if HOST_BUILD in builds[name]] if args.preset == "dev" else ()
+    selected = shard_names(names, args.shard, args.shards, seconds, builds, native)
     print(f"Shard {args.shard}/{args.shards}: {len(selected)} tests, about "
           f"{sum(recorded.get(name, 1) for name in selected) / 60:.0f} minutes of test time", flush=True)
     command = [python, firmware.ROOT / "tools/firmware.py", "test", "--preset", args.preset,

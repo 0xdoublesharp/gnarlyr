@@ -46,6 +46,8 @@ class FirmwareShardTests(unittest.TestCase):
         shards = int(re.search(r"--shards (\d+)", job)[1])
         self.assertEqual(numbers, list(range(1, shards + 1)))
         self.assertIn("fail-fast: false", job)
+        # The native tests are the first job, and they are what CI checks on x86.
+        self.assertIn("runs-on: ${{ matrix.shard == 1 && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}", job)
 
     def test_every_nonpreflight_test_is_selected_exactly_once(self):
         shards = [ci_firmware.shard_names(self.names, index, 6) for index in range(1, 7)]
@@ -88,6 +90,15 @@ class FirmwareShardTests(unittest.TestCase):
                        "device_build": 160}
             first = ci_firmware.shard_names(native + images, 1, 4, seconds, builds)
             self.assertTrue(set(first) & set(native), slowest)
+
+    def test_native_tests_have_the_first_job_to_themselves(self):
+        native = [f"test_{index}" for index in range(3)]
+        images = [f"boot_{index}" for index in range(12)]
+        seconds = {**dict.fromkeys(native, 1), **dict.fromkeys(images, 60)}
+        jobs = [ci_firmware.shard_names(native + images, index, 4, seconds, native=native) for index in range(1, 5)]
+        self.assertEqual(jobs[0], native)
+        self.assertEqual(sorted(name for job in jobs[1:] for name in job), sorted(images))
+        self.assertEqual(ci_firmware.shard_names(native + images, 1, 1, seconds, native=native), sorted(native + images))
 
     def test_a_failed_check_in_the_first_job_does_not_hide_the_next(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/ci.yml").read_text()
