@@ -39,6 +39,16 @@ static void return_scratch(MixtapeUi *ui)
     }
 }
 
+static void select_changed_mix(MixtapeUi *ui)
+{
+    int first = ui->model.count(ui) - ui->count;
+    for (int row = 0; ui->mode == MIXTAPE_LIST && row < ui->count; row++) {
+        if (ui->slots[row] == ui->slot) {
+            list_view_select(&ui->list, first + row, ui->now_ms);
+        }
+    }
+}
+
 static void finish(MixtapeUi *ui, const char *message)
 {
     ui->destination = NULL;
@@ -60,6 +70,7 @@ static void finish(MixtapeUi *ui, const char *message)
     }
     ui->resume = false;
     mixtape_ui_refresh(ui);
+    select_changed_mix(ui);
     mixtape_ui_message(ui, message);
 }
 

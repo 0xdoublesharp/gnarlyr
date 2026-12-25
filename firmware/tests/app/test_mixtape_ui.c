@@ -862,6 +862,32 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
     CHECK(strcmp(screen->title, "Mix 1") == 0);
 }
 
+static void the_list_selects_the_mix_that_was_just_saved_or_changed(void)
+{
+    save_album();
+    CHECK_EQUAL(2, ui.list.selected);
+    open_ui();
+    choose(0);
+    choose(0);
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    finish();
+    CHECK_EQUAL(2, ui.count);
+    CHECK_EQUAL(3, ui.list.selected);
+
+    screen = mixtape_ui_api()->add(&ui, 1);
+    screen->enter(screen->context, 100);
+    choose(1);
+    finish();
+    CHECK_EQUAL(MIXTAPE_LIST, ui.mode);
+    CHECK_EQUAL(3, ui.list.selected);
+
+    screen = mixtape_ui_api()->add(&ui, 1);
+    screen->enter(screen->context, 100);
+    choose(0);
+    finish();
+    CHECK_EQUAL(2, ui.list.selected);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -890,6 +916,7 @@ int main(void)
         TEST_CASE(a_cdr_can_finalize_and_duplicate_its_original_order),
         TEST_CASE(a_cdr80_switches_to_pregaps_and_plays_in_current_disc_mode),
         TEST_CASE(adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists),
+        TEST_CASE(the_list_selects_the_mix_that_was_just_saved_or_changed),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }
