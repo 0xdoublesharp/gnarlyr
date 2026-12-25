@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "gfx/text.h"
 #include "ui/footer_hints.h"
@@ -123,16 +124,17 @@ static int draw_section(Canvas *canvas, const Theme *theme, const ConfirmSection
     if (section->text == NULL) {
         return 0;
     }
+    const Font *font = theme->fonts.small;
     int lead = lead_width(theme, section->label);
-    int height = lines_height(theme->fonts.small, section->text, area.width - lead);
+    int height = lines_height(font, section->text, area.width - lead);
+    Rect text = {area.x + (i18n_is_rtl() ? 0 : lead), area.y, area.width - lead, height};
     if (section->label != NULL) {
-        label_draw(
-            canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
-            (Label){{area.x, area.y, lead, font_line_height(theme->fonts.small)}, section->label});
+        int left = i18n_is_rtl() ? text.x + text.width : area.x;
+        label_draw(canvas, (TextStyle){font, theme->colors.accent, false},
+                   (Label){{left, area.y, lead, font_line_height(font)}, section->label});
     }
-    label_draw_paragraph(
-        canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-        (Label){{area.x + lead, area.y, area.width - lead, height}, section->text});
+    label_draw_paragraph(canvas, (TextStyle){font, theme->colors.text_secondary, false},
+                         (Label){text, section->text});
     return height;
 }
 
