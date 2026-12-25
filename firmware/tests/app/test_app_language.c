@@ -307,8 +307,7 @@ static bool start_reports_a_failed_language(void)
 {
     for (int frame = 0; frame < 100; frame++) {
         wait_ms(50);
-        if (app_toast_text() != NULL &&
-            strcmp("Couldn't load language", app_toast_text()) == 0) {
+        if (app_toast_text() != NULL && strcmp("Couldn't load language", app_toast_text()) == 0) {
             return true;
         }
     }

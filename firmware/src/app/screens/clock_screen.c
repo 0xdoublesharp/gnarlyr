@@ -161,8 +161,8 @@ void clock_screen_draw_unknown(Canvas *canvas, const Theme *theme, Rect content)
     int pad = theme->metrics.padding;
     int width = content.width - 2 * pad;
     const char *name = i18n_text(STR_TIME_UNKNOWN);
-    int title = label_wrap_count(theme->fonts.title, name, width) *
-                font_line_height(theme->fonts.title);
+    int title =
+        label_wrap_count(theme->fonts.title, name, width) * font_line_height(theme->fonts.title);
     const char *hint = i18n_text(STR_TIME_UNKNOWN_HINT);
     const Font *body = label_fitting_font(theme->fonts.body, theme->fonts.small, hint, width);
     int hint_height = label_wrap_count(body, hint, width) * font_line_height(body);

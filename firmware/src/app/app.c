@@ -188,8 +188,8 @@ CORE_COLD static void start_app(bool power_on)
     (void)hal_system_settle_user_state(false);
     settings_store_reload(&app_settings);
     language_load(app_settings.settings.language);
-    pw->language_refused = app_settings.settings.language[0] != '\0' &&
-                           !language_is(app_settings.settings.language);
+    pw->language_refused =
+        app_settings.settings.language[0] != '\0' && !language_is(app_settings.settings.language);
     app_jobs.headphones_chosen = 0;
     headphone_store_load(&app_headphones);
     theme_runtime_close(&app.themes);

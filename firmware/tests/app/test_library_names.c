@@ -164,8 +164,8 @@ static void missing_tags_are_named_in_the_language(void)
     CHECK_SAME("[Unknown Genre]", row_in(browse_root_query(BROWSE_GENRES), 0));
     CHECK_SAME("Abba", row_in(browse_root_query(BROWSE_ARTISTS), 0));
     CHECK_SAME("Zenith", row_in(browse_root_query(BROWSE_ALBUMS), 1));
-    CHECK_SAME("[Unknown Genre]", title_in((BrowseQuery){.kind = BROWSE_ARTISTS,
-                                                         .genre_plus_one = 1}));
+    CHECK_SAME("[Unknown Genre]",
+               title_in((BrowseQuery){.kind = BROWSE_ARTISTS, .genre_plus_one = 1}));
 }
 
 static void unnamed_parts_of_a_file_are_numbered_in_the_language(void)
@@ -184,9 +184,9 @@ static void a_song_keeps_its_own_title(void)
 
 static void only_whole_stored_names_are_translated(void)
 {
-    static const char *const KEPT[] = {"Chapter", "Chapter ",    "Chapter 1a",       "Chapter One",
-                                       "Track -1", "track 1",    "Unknown Artist 2", "Unknown",
-                                       "",         "Chapter 123456789"};
+    static const char *const KEPT[] = {
+        "Chapter",          "Chapter ", "Chapter 1a", "Chapter One",      "Track -1", "track 1",
+        "Unknown Artist 2", "Unknown",  "",           "Chapter 123456789"};
     use_language(true);
     for (size_t index = 0; index < sizeof KEPT / sizeof *KEPT; index++) {
         for (int kind = LIBRARY_NAME_UNKNOWN; kind <= LIBRARY_NAME_NUMBERED; kind++) {
@@ -229,16 +229,16 @@ static int search_letter(LibraryViewSort sort, int position)
     static Memory view = {view_bytes, sizeof view_bytes, 0};
     static Theme theme;
     theme = BOARD_THEME;
-    discovery_screen_init(&discovery,
-                          (DiscoveryScreenConfig){.library = &library,
-                                                  .theme = &theme,
-                                                  .motion = &motion,
-                                                  .scratch = {memory_read, memory_write, &view,
-                                                              sizeof view_bytes}});
+    discovery_screen_init(
+        &discovery,
+        (DiscoveryScreenConfig){.library = &library,
+                                .theme = &theme,
+                                .motion = &motion,
+                                .scratch = {memory_read, memory_write, &view, sizeof view_bytes}});
     discovery.query.sort = sort;
     discovery_screen_open(&discovery, browse_root_query(BROWSE_ALL_SONGS), false);
-    for (uint32_t now_ms = 1; now_ms < 20000 && discovery_screen_state(&discovery) !=
-                                                    LIBRARY_VIEW_READY; now_ms++) {
+    for (uint32_t now_ms = 1;
+         now_ms < 20000 && discovery_screen_state(&discovery) != LIBRARY_VIEW_READY; now_ms++) {
         discovery.screen.update(&discovery, now_ms);
     }
     CHECK_EQUAL(LIBRARY_VIEW_READY, discovery_screen_state(&discovery));

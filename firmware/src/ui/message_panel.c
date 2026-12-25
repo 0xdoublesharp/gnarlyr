@@ -9,7 +9,8 @@ static int balanced_width(const Font *font, const char *text, int width, int *li
     int narrow = width / 2;
     while (narrow < width) {
         int middle = (narrow + width) / 2;
-        if (label_wrap_count(font, text, middle) > lines || !label_wraps_whole(font, text, middle)) {
+        if (label_wrap_count(font, text, middle) > lines ||
+            !label_wraps_whole(font, text, middle)) {
             narrow = middle + 1;
         } else {
             width = middle;

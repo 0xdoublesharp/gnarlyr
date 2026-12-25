@@ -123,8 +123,8 @@ static void every_notice_is_shown_whole(void)
     for (size_t index = 0; index < sizeof NOTICE_TITLES / sizeof NOTICE_TITLES[0]; index++) {
         check_every_message_titled(NOTICE_TITLES[index]);
     }
-    for (size_t index = 0;
-         index < sizeof WRAPPING_NOTICE_TITLES / sizeof WRAPPING_NOTICE_TITLES[0]; index++) {
+    for (size_t index = 0; index < sizeof WRAPPING_NOTICE_TITLES / sizeof WRAPPING_NOTICE_TITLES[0];
+         index++) {
         check_every_message_titled(WRAPPING_NOTICE_TITLES[index]);
     }
 }
@@ -168,8 +168,9 @@ static void check_toast(const Theme *theme, const char *text)
 
 static void check_bluetooth_toasts(const Theme *theme)
 {
-    static const StringId IDS[] = {STR_BT_CONNECTED_TO, STR_BT_DISCONNECTED_FROM, STR_BT_PAUSED_BY,
-                                   STR_BT_RECONNECTING, STR_BT_FORGOT,            STR_BT_NOT_BACK};
+    static const StringId IDS[] = {STR_BT_CONNECTED_TO, STR_BT_DISCONNECTED_FROM,
+                                   STR_BT_PAUSED_BY,    STR_BT_RECONNECTING,
+                                   STR_BT_FORGOT,       STR_BT_NOT_BACK};
     const char *key = footer_hints_key_name(FOOTER_KEY_PLAY);
     for (size_t index = 0; index < sizeof IDS / sizeof IDS[0]; index++) {
         check_toast(theme, pattern_text((Pattern){IDS[index], {LONG_NAME, key}}));

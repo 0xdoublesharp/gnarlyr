@@ -27,11 +27,11 @@ typedef struct MeasuredRange {
 
 static const uint8_t HEBREW[] = {15, 15, 11, 13, 15, 8,  8,  15, 15, 8,  13, 14, 13, 15,
                                  15, 8,  9,  16, 14, 15, 15, 13, 13, 15, 13, 18, 16};
-static const uint8_t THAI[] = {
-    15, 17, 17, 16, 16, 17, 12, 14, 17, 17, 18, 21, 22, 16, 16, 14, 20, 21, 23, 16,
-    16, 15, 17, 14, 17, 16, 16, 16, 16, 18, 18, 16, 15, 15, 13, 15, 15, 16, 14, 15,
-    17, 15, 17, 18, 15, 15, 13, 12, 0,  13, 13, 0,  0,  0,  0,  0,  0,  0,  0,  0,
-    0,  0,  18, 8,  15, 12, 13, 13, 13, 13, 0,  0,  0,  0,  0,  0,  0,  0};
+static const uint8_t THAI[] = {15, 17, 17, 16, 16, 17, 12, 14, 17, 17, 18, 21, 22, 16, 16, 14,
+                               20, 21, 23, 16, 16, 15, 17, 14, 17, 16, 16, 16, 16, 18, 18, 16,
+                               15, 15, 13, 15, 15, 16, 14, 15, 17, 15, 17, 18, 15, 15, 13, 12,
+                               0,  13, 13, 0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  0,  18, 8,
+                               15, 12, 13, 13, 13, 13, 0,  0,  0,  0,  0,  0,  0,  0};
 static const uint8_t ARABIC_FORMS[] = {
     14, 6,  7,  6,  7,  12, 12, 6,  7,  19, 21, 7,  6,  6,  7,  20, 20, 7,  6,  13, 12,
     20, 20, 7,  6,  20, 20, 7,  6,  14, 17, 17, 17, 14, 17, 17, 17, 14, 17, 17, 17, 11,
@@ -39,16 +39,16 @@ static const uint8_t ARABIC_FORMS[] = {
     21, 21, 22, 22, 19, 19, 22, 22, 19, 19, 15, 14, 15, 14, 15, 14, 15, 14, 25, 23, 12,
     12, 21, 21, 12, 12, 20, 19, 11, 14, 17, 18, 7,  6,  15, 17, 12, 14, 18, 19, 7,  6,
     13, 12, 18, 11, 12, 12, 19, 21, 19, 21, 7,  6,  14, 16, 14, 16, 14, 16, 14, 16};
-static const uint8_t ARABIC_MARKS[] = {7, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-                                       0, 0, 0, 0, 0, 7, 0, 0, 0, 14};
+static const uint8_t ARABIC_MARKS[] = {7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 0, 0, 0, 14};
 static const MeasuredRange MEASURED[] = {
     {0x05D0, sizeof HEBREW, HEBREW},
     {0x060C, sizeof ARABIC_MARKS, ARABIC_MARKS},
     {0x0E01, sizeof THAI, THAI},
     {0xFE80, sizeof ARABIC_FORMS, ARABIC_FORMS},
 };
-static const char VIETNAMESE[] = "AaAaAaAaAaAaAaAaAaAaAaAaEeEeEeEeEeEeEeEeIiIiOoOoOoOoOoOoOoOoOoOoOoOo"
-                                 "UuUuUuUuUuUuUuYyYyYyYy";
+static const char VIETNAMESE[] =
+    "AaAaAaAaAaAaAaAaAaAaAaAaEeEeEeEeEeEeEeEeIiIiOoOoOoOoOoOoOoOoOoOoOoOo"
+    "UuUuUuUuUuUuUuYyYyYyYy";
 static const struct {
     const Font *latin;
     uint32_t size;
