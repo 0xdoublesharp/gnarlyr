@@ -17,12 +17,13 @@ import font_build
 import glyph_pack
 
 HANGUL = 0xAC00
-HANGUL_GLYPHS = 64
+HAN = 0x4E00
+LETTERS = 64
 MP3_FRAME = bytes.fromhex("fffb9064") + bytes(413)
 MISSING_FILE_BYTES = 49152
 IMAGE_FACES = 22
 DAMAGED_FACE = 1
-CHINESE_SEMIBOLD_22 = 16
+CHINESE_SEMIBOLD_22 = 9
 SLOT_BYTES = 184
 INDEX_BYTES_PER_SLOT = 2
 HOLD_NONE = 0
@@ -36,15 +37,15 @@ CHINESE_FACES = ["inter_regular_16_latin1_sc", "inter_regular_22_sc", "inter_sem
                  "inter_semibold_26_sc"]
 
 
-def hangul_face(level):
-    glyphs = [font_build.GlyphImage(HANGUL + index, 10, 12, 1, 11, 12,
+def letter_face(first, level):
+    glyphs = [font_build.GlyphImage(first + index, 10, 12, 1, 11, 12,
                                     [(level + index) % 16] * 120)
-              for index in range(HANGUL_GLYPHS)]
+              for index in range(LETTERS)]
     return glyph_pack.pack_glyphs(glyphs)
 
 
 def hangul_font(level=7):
-    return glyph_pack.pack_extra_font([hangul_face(level)] * glyph_pack.EXTRA_FACES, ["ko"])
+    return glyph_pack.pack_extra_font([letter_face(HANGUL, level)] * glyph_pack.EXTRA_FACES, ["ko"])
 
 
 def chinese_font():
@@ -52,15 +53,14 @@ def chinese_font():
     return glyph_pack.pack_extra_font(faces, ["zh-CN"])
 
 
-def hangul_word(match):
-    return chr(HANGUL + sum(map(ord, match.group(0))) % HANGUL_GLYPHS)
+def letter_translations(catalogue, first):
+    def letter(match):
+        return chr(first + sum(map(ord, match.group(0))) % LETTERS)
 
-
-def korean_translations(catalogue):
     translations = {}
     for name, text in catalogue:
         pieces = [piece if lang_pack.PLACEHOLDER.fullmatch(piece)
-                  else re.sub(r"[A-Za-z]+", hangul_word, piece)
+                  else re.sub(r"[A-Za-z]+", letter, piece)
                   for piece in lang_pack.PIECE.findall(text)]
         translations[name] = "".join(pieces)
     return translations
@@ -99,7 +99,7 @@ class PlayerImageTest(PlayerImageHarness):
         row = 8 + face * 8
         at = make_image.GLYPH_TABLE_OFFSET
         offset, size = struct.unpack_from("<II", self.image, at + row)
-        glyphs = hangul_face(9)
+        glyphs = letter_face(HAN, 9)
         self.assertLessEqual(len(glyphs), size)
 
         def prepare(session):
@@ -122,9 +122,9 @@ class PlayerImageTest(PlayerImageHarness):
                 session.disk.write(first, bytes(payload))
                 session.disk.write(table_lba, bytes(table))
 
-        session, machine = self.started_session(prepare=prepare, volume=self.korean_volume(None))
+        session, machine = self.started_session(prepare=prepare, volume=self.letter_volume(HAN, None))
         self.assertTrue(any(index == face and present
-                            for (index, _), present in self.hangul_lookups(machine).items()))
+                            for (index, _), present in self.lookups(machine, HAN).items()))
         if damage is not None:
             backup = session.layout["slot_2"] + offset // 512
             self.assertTrue(any(lba == backup for _, lba, _ in session.card.reads))
@@ -151,8 +151,11 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("extra.font", font, directory=folder + "/fonts")
         return volume
 
+    def letter_volume(self, first, font):
+        return self.player_volume("ko", letter_translations(lang_pack.read_catalogue(), first), font)
+
     def korean_volume(self, font):
-        return self.player_volume("ko", korean_translations(lang_pack.read_catalogue()), font)
+        return self.letter_volume(HANGUL, font)
 
     def font_sectors(self, session, volume):
         node = next(child for child in volume.directory(IDENTITY.data_directory + "/fonts").children
@@ -186,9 +189,12 @@ class PlayerImageTest(PlayerImageHarness):
                 entries[(key >> 16) - 1, key & 0xFFFF] = False
         return entries
 
-    def hangul_lookups(self, machine):
+    def lookups(self, machine, first):
         return {(face, codepoint): present for (face, codepoint), present in
-                self.cached(machine).items() if HANGUL <= codepoint < HANGUL + HANGUL_GLYPHS}
+                self.cached(machine).items() if first <= codepoint < first + LETTERS}
+
+    def hangul_lookups(self, machine):
+        return self.lookups(machine, HANGUL)
 
     def assert_hangul_falls_back(self, session):
         machine = session.machine
@@ -371,7 +377,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(self.attached(machine))
         self.assertEqual(HOLD_NONE, self.word(machine, "hold"))
         levels = {code: first >> 4 for face, code, first in self.slot_letters(machine)
-                  if face >= IMAGE_FACES and HANGUL <= code < HANGUL + HANGUL_GLYPHS}
+                  if face >= IMAGE_FACES and HANGUL <= code < HANGUL + LETTERS}
         print("\n[extra font] Hangul glyphs drawn after the session: %d" % len(levels))
         self.assertTrue(levels)
         self.assertEqual({codepoint: (3 + codepoint - HANGUL) % 16 for codepoint in levels}, levels)
