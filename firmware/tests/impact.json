@@ -780,7 +780,9 @@
       "test_cover_sharpen",
       "test_cover_placeholders",
       "test_covers",
-      "cover_decode_matches_pillow"
+      "cover_decode_matches_pillow",
+      "cover_build_matches_reference",
+      "cover_corpus_player_matches_echo_sync"
     ],
     "scenarios": [
       "test_21_root_cover",
@@ -894,6 +896,8 @@
       "test_track_tags",
       "test_mp4_chapters",
       "test_cover_build",
+      "cover_build_matches_reference",
+      "cover_corpus_player_matches_echo_sync",
       "test_library_store",
       "test_library_rescan",
       "test_library_scan",
@@ -2271,7 +2275,7 @@
   },
   {
     "glob": "firmware/tests/emulator/test_neo_dac.py",
-    "tests": ["fosi_neo_usb_dac"],
+    "tests": ["fosi_neo_usb_dac_batch_*"],
     "scenarios": [
       "test_01_boot"
     ],
@@ -2743,6 +2747,21 @@
     "glob": "firmware/.python-version",
     "tests": [],
     "scenarios": [],
+    "full": false
+  },
+  {
+    "glob": "examples/themes/**",
+    "tests": [
+      "theme_pack_tool",
+      "tools_unit_tests_packs"
+    ],
+    "scenarios": [
+      "test_21_cassette",
+      "test_21_theme_packs",
+      "test_23_safe_update",
+      "test_28_usb_audio",
+      "test_36_theme_art_feed"
+    ],
     "full": false
   },
   {

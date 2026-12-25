@@ -196,7 +196,7 @@ if(ARM_GCC)
     endif()
     add_test(NAME device_build
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=${image_preset}
-            -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
+            -DLAUNCHER=${CMAKE_C_COMPILER_LAUNCHER} -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
     )
     set_tests_properties(device_build PROPERTIES
         FIXTURES_SETUP device_image
