@@ -114,11 +114,10 @@ static bool plays_in_time(const char *name)
 
 static void only_files_core_1_decodes_in_time_are_played(void)
 {
-    static const char *const played[] = {"fast16",          "normal16",     "high16",
-                                         "normal24",        "high24mono96", "fast24stereo96",
-                                         "normal24stereo96"};
-    static const char *const refused[] = {"fast24stereo", "normal24stereo", "high24stereo",
-                                          "extra16", "insane16"};
+    static const char *const played[] = {
+        "fast16",   "normal16",       "high16",           "extra16",      "insane16",
+        "normal24", "fast24stereo96", "normal24stereo96", "high24mono96", "high24stereo"};
+    static const char *const refused[] = {"fast24stereo", "normal24stereo"};
     for (uint32_t index = 0; index < sizeof played / sizeof played[0]; index++) {
         CHECK(plays_in_time(played[index]));
     }

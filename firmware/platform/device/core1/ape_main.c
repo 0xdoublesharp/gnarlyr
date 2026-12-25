@@ -25,8 +25,7 @@ static ApeAccel accel;
 
 static void configure_accel(void)
 {
-    ape_accel_start(&accel, &CORE1_ACCEL_BUS);
-    if (accel.verified != 0) {
+    if (ape_accel_start(&accel, &CORE1_ACCEL_BUS)) {
         demac_filter_set_hook(ape_accel_filter, &accel);
     }
 }

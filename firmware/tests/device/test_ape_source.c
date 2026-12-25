@@ -108,21 +108,17 @@ static void invalid_files_close_without_publishing_a_generation(void)
     m4a_file_free(&file);
 }
 
-static void expensive_levels_and_high_rate_high_compression_are_refused_before_streaming(void)
+static void stereo_above_96_khz_is_refused_before_streaming(void)
 {
-    static const char *const names[] = {"ape/extra16.ape", "ape/insane16.ape",
-                                        "ape/high24stereo.ape"};
+    static const char *const names[] = {"ape/fast24stereo.ape", "ape/normal24stereo.ape"};
     for (uint32_t index = 0; index < sizeof names / sizeof names[0]; index++) {
         file = m4a_file_load(names[index]);
-        CHECK(file.size > 76);
-        if (index == 2) {
-            uint32_t rate = 192000;
-            memcpy(file.bytes + 72, &rate, sizeof rate);
-        }
+        CHECK(file.size > 0);
         setup();
         AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_APE);
         AudioTrackInfo track;
         CHECK(!audio.open(audio.context, "expensive.ape", 0, &track));
+        CHECK(source.unsupported);
         CHECK_EQUAL(0, control.generation);
         CHECK_EQUAL(1, closes);
         m4a_file_free(&file);
@@ -312,7 +308,7 @@ int main(void)
         TEST_CASE(queued_tracks_add_no_gap_or_extra_output_frames),
         TEST_CASE(real_ring_streaming_has_exact_length_and_sample_precise_seeks),
         TEST_CASE(invalid_files_close_without_publishing_a_generation),
-        TEST_CASE(expensive_levels_and_high_rate_high_compression_are_refused_before_streaming),
+        TEST_CASE(stereo_above_96_khz_is_refused_before_streaming),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

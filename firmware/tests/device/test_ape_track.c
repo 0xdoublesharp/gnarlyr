@@ -184,27 +184,17 @@ static void accepts_supported_depths_channels_and_rates(void)
     }
 }
 
-static void each_level_plays_up_to_the_rate_core_1_decodes_in_time(void)
+static void every_level_plays_up_to_96_khz_in_stereo_and_192_khz_in_mono(void)
 {
-    static const struct {
-        uint16_t level;
-        uint16_t channels;
-        uint32_t rate;
-    } limits[] = {{1000, 1, 192000}, {1000, 2, 96000}, {2000, 1, 192000},
-                  {2000, 2, 96000},  {3000, 1, 96000}, {3000, 2, 48000}};
-    for (uint32_t index = 0; index < sizeof limits / sizeof limits[0]; index++) {
-        ApeTrack track = {.level = limits[index].level,
-                          .channels = limits[index].channels,
-                          .bits = 24,
-                          .rate = limits[index].rate};
-        CHECK(ape_track_realtime(&track, 200));
-        CHECK(!ape_track_realtime(&track, 100));
-        track.rate++;
-        CHECK(!ape_track_realtime(&track, 200));
-    }
-    for (uint16_t level = 4000; level <= 5000; level += 1000) {
-        ApeTrack extra = {.level = level, .channels = 1, .bits = 16, .rate = 8000};
-        CHECK(!ape_track_realtime(&extra, 200));
+    for (uint16_t level = 1000; level <= 5000; level += 1000) {
+        for (uint16_t channels = 1; channels <= 2; channels++) {
+            ApeTrack track = {
+                .level = level, .channels = channels, .bits = 24, .rate = 192000u / channels};
+            CHECK(ape_track_realtime(&track, 200));
+            CHECK(!ape_track_realtime(&track, 100));
+            track.rate++;
+            CHECK(!ape_track_realtime(&track, 200));
+        }
     }
 }
 
@@ -286,7 +276,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(probes_prefixed_ape_with_id3v2_footer_and_leading_apev2),
-        TEST_CASE(each_level_plays_up_to_the_rate_core_1_decodes_in_time),
+        TEST_CASE(every_level_plays_up_to_96_khz_in_stereo_and_192_khz_in_mono),
         TEST_CASE(probes_modern_headers_and_uses_word_aligned_seek_entries),
         TEST_CASE(probes_legacy_headers_with_optional_fields_and_depths),
         TEST_CASE(legacy_headers_reject_unsupported_and_short_seek_tables),

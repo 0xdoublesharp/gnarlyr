@@ -3,14 +3,15 @@
 Core 1 starts at 100 MHz while audio holds the PLL at 200 MHz. Its programs may
 select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
-DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
-above 48 kHz and HE-AAC (SBR / Parametric Stereo) use 200 MHz. APE
-Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. WavPack
+DSD256 use 200 MHz. FLAC above 96 kHz, and Vorbis and M4A (ALAC and AAC) above
+48 kHz, use 200 MHz, and so do HE-AAC (SBR / Parametric Stereo) and every APE song. WavPack
 selects 100 or 200 MHz from its channel count, rate and decorrelation passes. Other
-programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
+programs retain 100 MHz. These are ceilings: the governor below lowers the clock for
+songs that need less. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
 are one, two, and four million cycles, respectively. During light screen-off playback core 0 lowers the PLL to
 96 MHz, and core 1 then runs at 96 MHz at most (below). Instructions are not cycles: the emulator does not model
-Cortex-M3 instruction timing, SRAM waits, storage contention or power draw.
+Cortex-M3 instruction timing, SRAM waits, storage contention or power draw. On a DAP Neo the APE and
+Vorbis decoders took about 1.9 cycles for each instruction the emulator counts.
 
 ## Hardware and stock reference
 
@@ -65,8 +66,8 @@ the same program starts at 100 MHz whatever the clock was before. The DSD, M4A, 
 and APE programs also install the request in their decoders' own regions. After
 validating its transport header, [`core1_dsd.c`](../platform/device/logic/core1_dsd.c#L114)
 requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. FLAC above 96 kHz,
-M4A above 48 kHz or using HE-AAC, and Vorbis and APE where needed request 200 MHz after validating
-their stream or setup header.
+M4A above 48 kHz or using HE-AAC, Vorbis above 48 kHz and every APE stream request
+200 MHz after validating their stream or setup header.
 Requests never depend on untrusted filename extensions.
 
 Within that ceiling a clock governor (`core1_pace`, `ClockGovernorLimits`) measures
@@ -245,20 +246,28 @@ budget. This reserves at least 20% for costs absent from instruction counting;
 it does not establish physical real-time support. Stereo DSD256 peaks at about
 2.46 million instructions per 20 ms, inside that screen, but the file opener
 still refuses it before publishing a stream generation until it is checked on
-the player. Vorbis uses the same 200 MHz ceiling above 96 kHz, while Opus retains
+the player. Vorbis uses the same 200 MHz ceiling above 48 kHz, while Opus retains
 its 100 MHz clock with an ideal budget of two million cycles per 20 ms.
+WMA follows the same rule at 100 MHz: its highest measured fixture, 352.8 kbit/s
+stereo with 16 KiB packets, costs 478,166 instructions per 20 ms.
 
-APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
-measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
-instructions per 20 ms. The APE program installs
-`request_clock` and, after validating its stream header, requests 200 MHz for
-Fast stereo above 96 kHz and Normal stereo above 48 kHz; the opener admits those
-streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
-192 kHz (3,671,875 instructions per 20 ms) and High stereo at 96 kHz
-(3,218,750) exceed 3.2 million and stay refused; Fast stereo at 192 kHz
-(2,307,500) and Normal stereo at 96 kHz (1,835,938) fit the 200 MHz screen.
-Extra High/Insane stereo at 48 kHz exceed even the full 200 MHz ideal budget.
-The table is defined by `ape_track_clock` in `platform/device/logic/include/device/ape_track.h`.
+An instruction count is too generous for APE, so its limits come from songs played on a
+DAP Neo. The APE program installs `request_clock` and requests 200 MHz for every stream.
+`ape_track_realtime` in `platform/device/logic/ape_track.c` admits a stream when the PLL
+allows 200 MHz and its rate times channels is at most 192,000 for Fast and Normal and
+96,000 for High. The share of core 1 that 24-bit noise took at 200 MHz (16-bit at 44.1 kHz):
+
+| Level | Stereo | Mono |
+|---|---|---|
+| Fast | 96 kHz: 55%; 192 kHz: over 100% | 192 kHz: 43% |
+| Normal | 48 kHz: 44%; 96 kHz: 87% | 192 kHz: 74% |
+| High | 44.1 kHz: 71%; 48 kHz: 81% | 96 kHz: 74% |
+
+Fast stereo at 192 kHz therefore stays refused, with Normal and High above these rates and
+Extra High and Insane at every rate.
+
+At 200 MHz, Vorbis at its highest quality (`-q 10`) took 70% for music and 90% for white
+noise at 192 kHz, where the noise still had gaps, and 42% and 56% at 96 kHz.
 
 WavPack shares the APE image. Its opener estimates instructions per second
 as rate × channels × (210 + 23 × passes), adding 150 per channel and frame

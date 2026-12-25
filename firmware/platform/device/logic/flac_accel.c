@@ -14,16 +14,12 @@
 #define RESET_35_ASSERT 0x00080008u
 #define RESET_35_RELEASE 0x00080000u
 #define ACCEL_LPC (FLAC_ACCEL_BASE + 0x2Cu)
-#define CONFIG_VALUE 0x01080108u
-#define CONTROL_VALUE 0x00830083u
-#define MODE_VALUE 3u
 #define JOB_FLAC 0xA0000000u
 #define CORE1_BUS_OFFSET 0x01000000u
 
 enum {
     ORDER_SHIFT = 16,
     SHIFT_SHIFT = 8,
-    SETTLE_READS = 4000,
     WIDE_LIMIT = 32,
     SMALLEST_HARDWARE_ORDER = 3,
     EXPECTED_OFFSET = FLAC_ACCEL_TEST_BLOCK
@@ -56,24 +52,15 @@ static uint32_t read(const AccelBus *bus, uint32_t address)
     return bus->read(bus->context, address);
 }
 
-static void settle(const AccelBus *bus)
-{
-    for (int index = 0; index < SETTLE_READS; index++) {
-        (void)read(bus, HIFI_ACCEL_STATUS);
-    }
-}
-
 static void reset_and_init(const AccelBus *bus)
 {
     write(bus, CRU_RESETS_3, RESET_55_ASSERT);
     write(bus, CRU_RESETS_2, RESET_35_ASSERT);
-    settle(bus);
+    hifi_accel_settle(bus);
     write(bus, CRU_RESETS_3, RESET_55_RELEASE);
     write(bus, CRU_RESETS_2, RESET_35_RELEASE);
     write(bus, HIFI_ACCEL_JOB, JOB_FLAC);
-    write(bus, HIFI_ACCEL_MODE, MODE_VALUE);
-    write(bus, HIFI_ACCEL_CONFIG, CONFIG_VALUE);
-    write(bus, HIFI_ACCEL_CONTROL, CONTROL_VALUE);
+    hifi_accel_set_up(bus);
 }
 
 void flac_accel_start(const AccelBus *bus)
