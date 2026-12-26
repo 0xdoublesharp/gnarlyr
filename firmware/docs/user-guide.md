@@ -670,8 +670,10 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 
 ## Listening and lyrics
 
+For song titles in Companion 1.1, choose **Home → Recap → Export plays** on the player and open **Your player → Listening history** in Companion. It imports `/.scrobbler.log`. Copy the file shown by the player to your computer before exporting again. Each drive keeps the last 4,096 plays, so export regularly.
+
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
-- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format. Copy the log to your computer before the next export replaces it. To keep song titles in Companion 1.1, export and import regularly, before the oldest plays leave the 4,096-play history.
+- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
 - **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics**, hold **Menu** on Now Playing, or hold **Center** on Now Playing on DAP Neo; scroll lines with **Vol±**.
 
