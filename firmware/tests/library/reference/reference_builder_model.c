@@ -482,9 +482,11 @@ static bool all_numbered(const FolderSongs *songs)
 
 static bool one_album(const FolderSongs *songs)
 {
-    for (uint32_t index = 1; index < songs->count; index++) {
-        if (reference_compare_keys(songs->sort->builder, folder_song(songs, 0)->album,
-                                   folder_song(songs, index)->album) != 0) {
+    for (uint32_t index = 0; index < songs->count; index++) {
+        const TrackRecord *song = folder_song(songs, index);
+        if (song->album_guessed ||
+            reference_compare_keys(songs->sort->builder, folder_song(songs, 0)->album,
+                                   song->album) != 0) {
             return false;
         }
     }

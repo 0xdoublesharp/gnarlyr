@@ -769,6 +769,36 @@ static void compare_cached_tree(const ScanJob *options, uint32_t expected_opens)
     CHECK(memcmp(fresh.bytes, cached.bytes, fresh.length) == 0);
 }
 
+static void cached_missing_albums_do_not_turn_singles_into_one_album(void)
+{
+    start_cache_tree();
+    snprintf(tree.paths[0], TREE_PATH, "/Music/Blue.mp3");
+    snprintf(tree.paths[1], TREE_PATH, "/Music/Aqua.mp3");
+    uint8_t *tag = tree.blob + sizeof tree.blob - 128;
+    memset(tag + 63, 0, 30);
+    tag[125] = 0;
+    tag[126] = 1;
+    ScanJob options = cache_options();
+    static Output output;
+    for (int pass = 0; pass < 2; pass++) {
+        ScanStats stats;
+        tree.file_opens = 0;
+        CHECK_EQUAL(SCAN_OK, scan_tree_job(16 * 1024, &output, &stats, &options));
+        CHECK_EQUAL(pass == 0 ? 2 : 0, tree.file_opens);
+        Library library;
+        CHECK_EQUAL(LIBRARY_OK,
+                    library_open(&library, (ByteSource){output_read, &output}, output.length));
+        LibraryFolder folder;
+        LibraryAlbum album;
+        char title[32];
+        CHECK(library_read_album(&library, 0, &album));
+        CHECK(library_read_string(&library, album.title, title, sizeof title));
+        CHECK(strcmp(title, "Music") == 0);
+        CHECK(library_read_folder(&library, 1, &folder));
+        CHECK_EQUAL(LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED, folder.flags);
+    }
+}
+
 static void incremental_edits_match_fresh_libraries_byte_for_byte(void)
 {
     start_cache_tree();
@@ -1980,6 +2010,7 @@ int main(int argc, char **argv)
         TEST_CASE(a_missing_music_root_says_so),
         TEST_CASE(too_little_scan_memory_is_reported_before_the_filesystem_is_used),
         TEST_CASE(a_file_that_disappears_during_the_scan_is_skipped),
+        TEST_CASE(cached_missing_albums_do_not_turn_singles_into_one_album),
         TEST_CASE(incremental_edits_match_fresh_libraries_byte_for_byte),
         TEST_CASE(a_full_rescan_recovers_a_retag_that_preserved_identity),
         TEST_CASE(cue_sheets_and_their_audio_are_read_on_every_rescan),

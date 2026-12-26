@@ -269,6 +269,28 @@ class LooseFolderTest(unittest.TestCase):
         self.assertEqual(["Believe", "Hunter", "Song 2", "Waterloo"], titles)
         self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED, flags)
 
+    def test_a_folder_name_is_not_an_album_tag(self):
+        def singles(numbers, tagged):
+            songs = []
+            for index, (artist, title) in enumerate((("Aqua", "Zulu"), ("Blue", "Amber"),
+                                                     ("Cedar", "Zenith"), ("Dune", "Cloud"))):
+                tags = {"artist": [artist], "title": [title], "tracknumber": [str(numbers[index])]}
+                if index in tagged:
+                    tags["album"] = ["Mix"]
+                songs.append(library_index.track_from_tags(f"Mix/{artist} - {title}.mp3", tags, 60))
+            return songs
+
+        for tagged in ((), (0, 1, 2)):
+            songs = singles((1, 2, 2, 1), tagged)
+            self.assertEqual({"Mix"}, {song.album for song in songs})
+            names, titles, flags = self.folder(songs)
+            self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED, flags)
+            self.assertEqual(["Aqua - Zulu.mp3", "Blue - Amber.mp3", "Cedar - Zenith.mp3",
+                              "Dune - Cloud.mp3"], names)
+            self.assertEqual(["Amber", "Cloud", "Zenith", "Zulu"], titles)
+        self.assertEqual(0, self.folder(singles((1, 2, 2, 1), range(4)))[2])
+        self.assertEqual(0, self.folder(singles((4, 2, 3, 1), ()))[2])
+
     def test_an_album_keeps_its_track_order_with_songs_missing_or_doubled(self):
         names, titles, flags = self.folder([
             loose_song("Album/a.mp3", "A", "The Album", 9),

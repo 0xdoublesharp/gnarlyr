@@ -400,7 +400,8 @@ static ReferenceTrack reference_track(const BuilderTrack *track)
                             .disc = track->disc,
                             .number = track->number,
                             .duration_ms = track->duration_ms,
-                            .album_artist_guessed = track->album_artist_guessed};
+                            .album_artist_guessed = track->album_artist_guessed,
+                            .album_guessed = track->album_guessed};
 }
 
 static void build_reference(const RandomLibrary *library, Built *built)
@@ -997,6 +998,32 @@ static void songs_of_several_albums_ignore_their_track_numbers(void)
                 "Cher - Believe.mp3|Dido - Hunter.mp3|Blur - Song 2.mp3|Abba - Waterloo.mp3");
 }
 
+static void a_folder_name_is_not_an_album_tag(void)
+{
+    BuilderTrack songs[] = {
+        track("Mix/Aqua.mp3", "Zulu", "A", "A", "Mix", "Pop", 0, 1),
+        track("Mix/Blue.mp3", "Amber", "B", "B", "Mix", "Pop", 0, 2),
+        track("Mix/Cedar.mp3", "Zenith", "C", "C", "Mix", "Pop", 0, 2),
+        track("Mix/Dune.mp3", "Cloud", "D", "D", "Mix", "Pop", 0, 1),
+    };
+    for (int index = 0; index < 4; index++) {
+        songs[index].album_guessed = true;
+        songs[index].album_artist_guessed = true;
+    }
+    Opened opened;
+    build_tracks(songs, 4, &opened);
+    check_folder(&opened, 1, LOOSE, "Aqua.mp3|Blue.mp3|Cedar.mp3|Dune.mp3",
+                 "Blue.mp3|Dune.mp3|Cedar.mp3|Aqua.mp3");
+    free(opened.built.output.bytes);
+
+    songs[0].number = 4;
+    songs[2].number = 3;
+    build_tracks(songs, 4, &opened);
+    const char *order = "Dune.mp3|Blue.mp3|Cedar.mp3|Aqua.mp3";
+    check_folder(&opened, 1, 0, order, order);
+    free(opened.built.output.bytes);
+}
+
 static void an_album_keeps_its_track_order_with_songs_missing_or_doubled(void)
 {
     const FolderSong songs[] = {
@@ -1494,6 +1521,7 @@ int main(void)
         TEST_CASE(a_folder_with_an_unnumbered_file_lists_its_files_by_name),
         TEST_CASE(folder_and_file_numbers_sort_naturally_after_track_tags),
         TEST_CASE(songs_of_several_albums_ignore_their_track_numbers),
+        TEST_CASE(a_folder_name_is_not_an_album_tag),
         TEST_CASE(an_album_keeps_its_track_order_with_songs_missing_or_doubled),
         TEST_CASE(a_set_of_several_albums_counts_through_its_discs),
         TEST_CASE(a_gap_a_repeat_or_a_late_start_makes_a_folder_loose),

@@ -206,6 +206,7 @@ static void make_track(RandomLibrary *library, Random *random, uint32_t index, u
     track->artist = keep(library, artist_text);
     track->album_artist = keep(library, guessed ? artist_text : album_artist_text);
     track->album_artist_guessed = guessed;
+    track->album_guessed = shape == 0 || shape == 2;
     track->album = keep(library, album_text);
     track->genre = keep(library, GENRES[below(random, sizeof GENRES / sizeof GENRES[0])]);
     track->year = below(random, 8) == 0 ? 0 : (uint16_t)(1960 + below(&album_random, 66));

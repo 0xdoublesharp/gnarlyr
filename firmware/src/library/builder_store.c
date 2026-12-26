@@ -315,7 +315,7 @@ void builder_row_encode(const TrackRow *row, uint8_t *bytes)
     builder_put32(bytes + 48, row->start_ms);
     builder_put32(bytes + 52, row->end_ms);
     builder_put16(bytes + 56, row->sheet);
-    bytes[58] = row->continued;
+    bytes[58] = row->folder_flags;
     bytes[59] = row->name_number;
     builder_put32(bytes + 60, row->replay_gain.track);
     builder_put32(bytes + 64, row->replay_gain.album);
@@ -339,7 +339,7 @@ void builder_row_decode(const uint8_t *bytes, TrackRow *row)
     row->start_ms = builder_get32(bytes + 48);
     row->end_ms = builder_get32(bytes + 52);
     row->sheet = builder_get16(bytes + 56);
-    row->continued = bytes[58];
+    row->folder_flags = bytes[58];
     row->name_number = bytes[59];
     row->replay_gain = (ReplayGain){builder_get32(bytes + 60), builder_get32(bytes + 64),
                                     builder_get32(bytes + 68), builder_get32(bytes + 72)};

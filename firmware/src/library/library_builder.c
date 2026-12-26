@@ -353,7 +353,9 @@ static bool place_sheet(BuilderState *state, const BuilderTrack *track, TrackRow
         return false;
     }
     row->sheet = (uint16_t)node;
-    row->continued = node != BUILDER_NONE && (track->chapters || node == scan->last_sheet);
+    bool continued = node != BUILDER_NONE && (track->chapters || node == scan->last_sheet);
+    row->folder_flags =
+        (continued ? ROW_CONTINUED : 0) | (track->album_guessed ? ROW_ALBUM_GUESSED : 0);
     scan->last_sheet = (uint16_t)node;
     return true;
 }

@@ -305,7 +305,7 @@ Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Se
 ## Long lists and whole artists
 
 - **Letter jumps:** Hold **Vol+** or **Vol−** in name-sorted lists (Artists, Albums, Songs, Genres, Playlists, Favorites, Search, and Folders) to accelerate and jump by initial letter (`#` for digits/symbols, respecting leading "The" sorting). Inside a folder, you can jump by letter when the songs are sorted by the names you see.
-- **Folder sorting:** Songs keep disc and track order if all have track numbers and share an album title or count up from 1 without gaps or repeats. A new disc can start at 1. Numbered file names can also keep a mix in order. Other loose songs sort by the title or file name you see, with “Part 2” before “Part 10”.
+- **Folder sorting:** Songs keep disc and track order if all have track numbers and share an album title in their tags or count up from 1 without gaps or repeats. A new disc can start at 1. Numbered file names can also keep a mix in order. Other loose songs sort by the title or file name you see, with “Part 2” before “Part 10”.
 - **Artist playback:** Hold **▶** on an artist or album artist for **Play all** (chronological by year/title) or **Shuffle albums** (shuffled albums with tracks intact). Both include CUE tracks and chapters and save the full queue across restarts.
 
 ## Now Playing style

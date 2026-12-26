@@ -95,6 +95,7 @@ class TrackInfo:
     chapters: bool = False
     replay_gain: tuple = (0, 0, 0, 0)
     title_reading: Optional[str] = None
+    album_guessed: bool = False
 
 
 @dataclass
@@ -247,6 +248,7 @@ def track_from_tags(relative_path, tags, duration_seconds):
     file_disc, file_number = numbers_from_filename(path.stem)
     artist = first_tag(tags, "artist")
     album_artist = first_tag(tags, "albumartist")
+    album = first_tag(tags, "album")
     dsd_album, dsd_artist = dsd_folder_credits(path)
     if not artist and not album_artist:
         artist = dsd_artist
@@ -258,7 +260,8 @@ def track_from_tags(relative_path, tags, duration_seconds):
         title=first_tag(tags, "title") or title_from_filename(path.stem),
         artist=artist or album_artist or UNKNOWN_ARTIST,
         album_artist=album_artist or artist or UNKNOWN_ARTIST,
-        album=first_tag(tags, "album") or default_album or UNKNOWN_ALBUM,
+        album=album or default_album or UNKNOWN_ALBUM,
+        album_guessed=not album,
         genre=first_tag(tags, "genre") or UNKNOWN_GENRE,
         year=parse_year(first_tag(tags, "date")),
         disc=min(parse_number(first_tag(tags, "discnumber")) or file_disc or 1, MAX_U8),
@@ -909,7 +912,8 @@ def counts_through(songs):
 
 def in_track_order(songs):
     albums = {(spoken_of(song), sort_key(song.album)) for song in songs}
-    return all(song.number for song in songs) and (len(albums) == 1 or counts_through(songs))
+    same_album = len(albums) == 1 and not any(song.album_guessed for song in songs)
+    return all(song.number for song in songs) and (same_album or counts_through(songs))
 
 
 def names_numbered(songs):
@@ -1247,6 +1251,7 @@ def cue_track(base, sheet, track, end_ms):
         artist=track.performer or sheet.performer or base.artist,
         album_artist=sheet.performer or base.album_artist,
         album=sheet.title or base.album,
+        album_guessed=base.album_guessed and not sheet.title,
         genre=sheet.genre or base.genre,
         year=parse_year(sheet.date) or base.year,
         number=min(track.number, MAX_U8),

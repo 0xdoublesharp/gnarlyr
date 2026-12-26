@@ -107,6 +107,11 @@ typedef struct Stream {
     bool live;
 } Stream;
 
+enum {
+    ROW_CONTINUED = 1,
+    ROW_ALBUM_GUESSED = 2
+};
+
 typedef struct TrackRow {
     uint32_t text[BUILDER_FIELDS];
     uint16_t length[BUILDER_FIELDS];
@@ -120,7 +125,7 @@ typedef struct TrackRow {
     uint32_t start_ms;
     uint32_t end_ms;
     uint16_t sheet;
-    uint8_t continued;
+    uint8_t folder_flags;
     uint8_t name_number;
     ReplayGain replay_gain;
 } TrackRow;

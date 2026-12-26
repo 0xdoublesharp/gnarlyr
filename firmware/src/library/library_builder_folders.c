@@ -220,14 +220,16 @@ static bool put_song(Tail *tail, const FolderPhase *phase, const Song *song)
     uint16_t folder = phase->new_index[song->row.folder];
     uint16_t album = song->rank[BUILDER_ALBUM];
     phase->album[folder] = phase->album[folder] == BUILDER_NONE ? album : phase->album[folder];
+    bool tagged = (song->row.folder_flags & ROW_ALBUM_GUESSED) == 0;
     uint16_t number[LINK_WORDS] = {
         [LINK_FOLDER] = folder,
         [LINK_KIND] = LINK_BY_NUMBER,
         [LINK_MAJOR] = (uint16_t)(song->row.disc << 8 | song->row.number),
         [LINK_MINOR] = song->rank[BUILDER_FILE],
         [LINK_TARGET] = song->position,
-        [LINK_NOTE] = (uint16_t)((song->row.spoken != 0 ? SONG_SPOKEN : 0) |
-                                 (phase->album[folder] != album ? SONG_OTHER_ALBUM : 0))};
+        [LINK_NOTE] =
+            (uint16_t)((song->row.spoken != 0 ? SONG_SPOKEN : 0) |
+                       (!tagged || phase->album[folder] != album ? SONG_OTHER_ALBUM : 0))};
     uint16_t name[LINK_WORDS] = {[LINK_FOLDER] = folder,
                                  [LINK_KIND] = LINK_BY_NAME,
                                  [LINK_MINOR] = song->rank[BUILDER_FILE],
@@ -305,7 +307,7 @@ static bool put_songs(BuilderState *state, Prepared *prepared, const FolderPhase
         Song song;
         if (!next_song(&reader, track, &song) ||
             (song.row.sheet != BUILDER_NONE && !put_part(tail, phase, &song)) ||
-            (song.row.continued == 0 && !put_song(tail, phase, &song))) {
+            ((song.row.folder_flags & ROW_CONTINUED) == 0 && !put_song(tail, phase, &song))) {
             return false;
         }
     }

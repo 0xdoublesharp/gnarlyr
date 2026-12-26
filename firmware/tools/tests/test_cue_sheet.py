@@ -157,6 +157,7 @@ class ScanCueTest(unittest.TestCase):
         self.assertEqual([(1, "One", 0, 30000, 30000), (2, "Two", 30000, 0, 60000)],
                          [(t.number, t.title, t.start_ms, t.end_ms, t.duration_ms) for t in tracks])
         first, second = tracks
+        self.assertFalse(any(t.album_guessed for t in tracks))
         self.assertEqual(("Record", "Band", "Band", "Pop", 1999),
                          (first.album, first.artist, first.album_artist, first.genre, first.year))
         self.assertEqual(("Guest", "Band"), (second.artist, second.album_artist))
@@ -164,6 +165,7 @@ class ScanCueTest(unittest.TestCase):
     def test_the_cue_beats_the_file_tags_and_missing_fields_fall_back(self):
         tracks, _ = self.scan({"X/Y/a.flac": 90, "X/Y/a.cue": FILE_HEADER + two_tracks()})
         self.assertEqual(["Y", "Y"], [t.album for t in tracks])
+        self.assertTrue(all(t.album_guessed for t in tracks))
         self.assertEqual(["Unknown Artist", "Guest"], [t.artist for t in tracks])
         self.assertTrue(all(t.album_artist_guessed for t in tracks))
 

@@ -26,6 +26,7 @@ typedef struct BuilderTrack {
     uint8_t number;
     uint32_t duration_ms;
     bool album_artist_guessed;
+    bool album_guessed;
     uint32_t start_ms;
     uint32_t end_ms;
     const char *sheet;

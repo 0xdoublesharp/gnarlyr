@@ -221,6 +221,7 @@ static void apply_entry(const ScanState *state, const CueEntry *entry, char *tit
     track->album_artist_guessed = track->album_artist_guessed && album->performer[0] == '\0';
     track->album_artist = non_empty(album->performer, track->album_artist);
     track->album = non_empty(album->title, track->album);
+    track->album_guessed = track->album_guessed && album->title[0] == '\0';
     track->genre = non_empty(album->genre, track->genre);
     uint16_t year = (uint16_t)track_fields_year(album->date);
     track->year = year != 0 ? year : track->year;
