@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/bytes.h"
 #include "library/library_builder.h"
 
 #define BUILDER_UNSET 0xFFFFFFFFu
@@ -248,10 +249,27 @@ typedef struct SortJob {
     const void *context;
 } SortJob;
 
-uint16_t builder_get16(const uint8_t *bytes);
-uint32_t builder_get32(const uint8_t *bytes);
-void builder_put16(uint8_t *bytes, uint32_t value);
-void builder_put32(uint8_t *bytes, uint32_t value);
+/* The rescan overlay links without LTO. Each operation is one load or store on the player. */
+static inline uint16_t builder_get16(const uint8_t *bytes)
+{
+    return (uint16_t)bytes_le16(bytes);
+}
+
+static inline uint32_t builder_get32(const uint8_t *bytes)
+{
+    return bytes_le32(bytes);
+}
+
+static inline void builder_put16(uint8_t *bytes, uint32_t value)
+{
+    bytes_put_le16(bytes, value);
+}
+
+static inline void builder_put32(uint8_t *bytes, uint32_t value)
+{
+    bytes_put_le32(bytes, value);
+}
+
 uint32_t builder_text_length(const char *text);
 
 void arena_init(Arena *arena, void *memory, uint32_t size);

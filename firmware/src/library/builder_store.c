@@ -1,31 +1,10 @@
 #include <stddef.h>
 
 #include "builder_internal.h"
-#include "core/bytes.h"
 
 enum {
     COLUMN_BUFFER = 1024
 };
-
-uint16_t builder_get16(const uint8_t *bytes)
-{
-    return (uint16_t)bytes_le16(bytes);
-}
-
-uint32_t builder_get32(const uint8_t *bytes)
-{
-    return bytes_le32(bytes);
-}
-
-void builder_put16(uint8_t *bytes, uint32_t value)
-{
-    bytes_put_le16(bytes, value);
-}
-
-void builder_put32(uint8_t *bytes, uint32_t value)
-{
-    bytes_put_le32(bytes, value);
-}
 
 uint32_t builder_text_length(const char *text)
 {
