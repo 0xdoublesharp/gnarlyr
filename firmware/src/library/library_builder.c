@@ -194,10 +194,11 @@ void library_builder_expect_playlists(LibraryBuilder *builder, uint32_t count)
     }
 }
 
-static uint32_t sort_units(uint32_t tracks)
+static uint32_t sort_units(uint32_t tracks, uint32_t folders)
 {
-    uint32_t per_track = tracks < 4096 ? 57 : tracks < 8192 ? 61 : tracks < 16384 ? 66 : 70;
-    return tracks * per_track;
+    // Include both passes over the three link orders and the extra work for scattered albums.
+    uint32_t per_track = tracks < 4096 ? 60 : tracks < 8192 ? 68 : tracks < 16384 ? 70 : 78;
+    return tracks * per_track + 120 * (folders < tracks / 2 ? folders : tracks / 2);
 }
 
 static bool same_text(const char *left, const char *right, uint32_t length)
@@ -457,7 +458,8 @@ BuilderResult library_builder_prepare(LibraryBuilder *builder)
     }
     uint32_t scan_mark = (uint32_t)((uint8_t *)state->scan - state->arena.base);
     bool ready = finish_scan(state, scan_mark);
-    store_progress_begin(&state->store, BUILDER_PHASE_SORTING, sort_units(state->track_count));
+    store_progress_begin(&state->store, BUILDER_PHASE_SORTING,
+                         sort_units(state->track_count, state->folder_count));
     Prepared *prepared = arena_take(&state->arena, (uint32_t)sizeof(Prepared));
     state->prepared = prepared;
     ready = ready && prepared != NULL && open_caches(state, prepared) &&
