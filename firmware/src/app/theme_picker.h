@@ -46,6 +46,7 @@ typedef struct ThemePicker {
     struct AppScreens *screens;
     int preview;
     bool checked;
+    ThemeCheck check;
     uint32_t moved_ms;
     uint32_t now_ms;
 } ThemePicker;

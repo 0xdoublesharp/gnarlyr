@@ -429,12 +429,67 @@ static void editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan
     CHECK_EQUAL(1, resolved[2]);
 }
 
+static void check_character_row(const char *expected)
+{
+    static Color reference[sizeof pixels / sizeof pixels[0]];
+    Rect row = theme_content_area(&screen_theme);
+    row.height = screen_theme.metrics.row_height;
+    row.y += screen_theme.metrics.padding + row.height;
+    row.x += screen_theme.metrics.padding;
+    row.width -= 2 * screen_theme.metrics.padding;
+    Canvas drawn = canvas_make(pixels, row);
+    screen->draw(screen->context, &drawn);
+    Canvas wanted = canvas_make(reference, row);
+    canvas_clear(&wanted, screen_theme.colors.background);
+    TextStyle style = {.font = screen_theme.fonts.body, .color = screen_theme.colors.text};
+    label_draw(&wanted, style, (Label){row, expected});
+    CHECK(memcmp(pixels, reference, (size_t)(row.width * row.height) * sizeof pixels[0]) == 0);
+}
+
+static void the_name_picker_starts_on_a_letter_and_marks_the_space_with_a_dot(void)
+{
+    reset();
+    default_theme_set_orientation(&screen_theme, ORIENTATION_PORTRAIT);
+    choose(0);
+    choose(0);
+    check_character_row(")   [A] B C");
+    key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    check_character_row("( ) [·] A B");
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK(strcmp(ui.name, "Mix 1 ") == 0);
+}
+
+static void saving_a_name_keeps_inner_spaces_but_drops_trailing_spaces(void)
+{
+    reset();
+    choose(0);
+    choose(0);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    key(KEY_VOLUME_DOWN, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK(strcmp(ui.name, "Mix 1A  ") == 0);
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    finish();
+    MixEntry entry;
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK(strcmp(entry.name, "Mix 1A") == 0);
+    choose(2);
+    choose(3);
+    key(KEY_PLAY, KEY_GESTURE_PRESS);
+    CHECK(strcmp(ui.name, "Mix 1AA") == 0);
+    strcpy(ui.name, "Björk  Live  ");
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    finish();
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK(strcmp(entry.name, "Björk  Live") == 0);
+}
+
 static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(void)
 {
     reset();
     choose(0);
     choose(0);
-    key(KEY_VOLUME_UP, KEY_GESTURE_PRESS);
     key(KEY_PLAY, KEY_GESTURE_PRESS);
     CHECK(strcmp(ui.name, "Mix 1A") == 0);
     key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
@@ -909,6 +964,8 @@ int main(void)
         TEST_CASE(cancelling_a_delete_returns_to_the_list_without_deleting_the_mix),
         TEST_CASE(cancelling_a_name_edit_restores_the_saved_name_in_parent_screens),
         TEST_CASE(cancelling_a_save_or_rename_returns_to_the_list),
+        TEST_CASE(the_name_picker_starts_on_a_letter_and_marks_the_space_with_a_dot),
+        TEST_CASE(saving_a_name_keeps_inner_spaces_but_drops_trailing_spaces),
         TEST_CASE(an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback),
         TEST_CASE(editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan),
         TEST_CASE(rows_opening_a_tape_or_picker_show_a_chevron),

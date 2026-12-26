@@ -111,25 +111,23 @@ static bool header_valid(const uint8_t *bytes, uint32_t size)
            style % 4 == 0 && style <= THEME_PACK_STYLE_MAX_BYTES && zeroes(bytes + 496, 16);
 }
 
-static bool crc_valid(ByteSource source, uint32_t size, uint32_t expected)
+static bool crc_block(ThemeCheck *check, ByteSource source)
 {
-    uint8_t block[512];
-    uint32_t crc = UINT32_MAX;
-    for (uint32_t offset = 0; offset < size;) {
-        uint32_t count = size - offset < sizeof block ? size - offset : sizeof block;
-        if (!source.read(source.context, offset, block, count)) {
-            return false;
-        }
-        if (offset == 0) {
-            crc = theme_pack_crc(crc, block, 12);
-            crc = theme_pack_crc(crc, block + 16, count - 16);
-        } else {
-            crc = theme_pack_crc(crc, block, count);
-        }
-        offset += count;
-        hal_audio_service();
+    _Alignas(4) uint8_t block[2048];
+    uint32_t left = check->end - check->offset;
+    uint32_t count = left < sizeof block ? left : sizeof block;
+    if (!source.read(source.context, check->offset, block, count)) {
+        return false;
     }
-    return ~crc == expected;
+    if (check->offset == 0) {
+        check->crc = theme_pack_crc(UINT32_MAX, block, 12);
+        check->crc = theme_pack_crc(check->crc, block + 16, count - 16);
+    } else {
+        check->crc = theme_pack_crc(check->crc, block, count);
+    }
+    check->offset += count;
+    hal_audio_service();
+    return true;
 }
 
 ThemeAsset theme_pack_asset(const uint8_t *bytes)
@@ -404,21 +402,48 @@ static bool rows_batch_valid(ByteSource source, const ThemeAsset *asset, ThemeRo
     return true;
 }
 
-static bool payloads_valid(ByteSource source, uint8_t count)
+static bool check_rows(ThemeCheck *check, ByteSource source)
 {
     ThemeRows rows;
-    for (unsigned at = 0; at < count; at++) {
-        ThemeAsset asset;
-        if (!read_asset(source, at, &asset) || !head_valid(source, &asset)) {
-            return false;
-        }
-        for (unsigned first = 0; first < asset.height; first += 16) {
-            if (!rows_batch_valid(source, &asset, &rows, first)) {
-                return false;
-            }
-        }
+    ThemeAsset *asset = &check->current;
+    if (check->row == 0 &&
+        (!read_asset(source, check->asset, asset) || asset->offset > check->end ||
+         asset->bytes > check->end - asset->offset || !head_valid(source, asset))) {
+        return false;
+    }
+    if (!rows_batch_valid(source, asset, &rows, check->row)) {
+        return false;
+    }
+    check->row += 16;
+    if (check->row >= asset->height) {
+        check->asset++;
+        check->row = 0;
     }
     return true;
+}
+
+ThemeCheckResult theme_pack_continue(ThemeCheck *check, ByteSource source)
+{
+    if (check->offset < check->end) {
+        for (int i = 0; i < 4 && check->offset < check->end; i++) {
+            if (!crc_block(check, source)) {
+                return THEME_CHECK_FAILED;
+            }
+        }
+        if (check->offset < check->end) {
+            return THEME_CHECK_MORE;
+        }
+        if (~check->crc != check->expected ||
+            !theme_signature_inspect(source, check->end, check->signature, &check->verified)) {
+            return THEME_CHECK_FAILED;
+        }
+    }
+    for (int i = 0; i < 2 && check->asset < check->count; i++) {
+        if (!check_rows(check, source)) {
+            return THEME_CHECK_FAILED;
+        }
+    }
+    return check->asset == check->count ? THEME_CHECK_VALID : THEME_CHECK_MORE;
 }
 
 static unsigned luminance(Color color)
@@ -463,13 +488,14 @@ static bool structure_valid(ThemePack *candidate, ByteSource source, const uint8
            assets_valid(candidate, source, &layout);
 }
 
-static bool complete_valid(ThemePack *candidate, ByteSource source, const uint8_t *header,
-                           uint32_t size)
+static bool complete_valid(ThemePack *candidate, ByteSource source)
 {
-    uint32_t end = size - store_get16(header + 492);
-    return crc_valid(source, end, store_get32(header + 12)) &&
-           theme_signature_inspect(source, end, size - end, &candidate->verified) &&
-           payloads_valid(source, header[19]);
+    ThemeCheckResult result;
+    do {
+        result = theme_pack_continue(&candidate->check, source);
+    } while (result == THEME_CHECK_MORE);
+    candidate->verified = candidate->check.verified;
+    return result == THEME_CHECK_VALID;
 }
 
 bool theme_pack_open(ThemePack *pack, ByteSource source, uint32_t size, ThemePackCheck check)
@@ -480,8 +506,12 @@ bool theme_pack_open(ThemePack *pack, ByteSource source, uint32_t size, ThemePac
         return false;
     }
     ThemePack candidate = {.base = header[16], .asset_count = header[19]};
+    candidate.check = (ThemeCheck){.end = size - store_get16(header + 492),
+                                   .expected = store_get32(header + 12),
+                                   .signature = (uint8_t)store_get16(header + 492),
+                                   .count = header[19]};
     if (!structure_valid(&candidate, source, header, size) ||
-        (check == THEME_PACK_COMPLETE && !complete_valid(&candidate, source, header, size))) {
+        (check == THEME_PACK_COMPLETE && !complete_valid(&candidate, source))) {
         return false;
     }
     for (int at = 0; at < 16; at++) {

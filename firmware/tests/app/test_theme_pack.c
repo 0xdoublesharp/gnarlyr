@@ -77,6 +77,24 @@ static void a_palette_only_pack_is_complete_and_keeps_metadata(void)
     CHECK(!pack.verified);
 }
 
+static void a_large_preview_yields_and_checks_the_last_rows_before_accepting(void)
+{
+    const ThemeFixtureArt tile = {THEME_ART_LIST, 2, 255, 64, 64, ART_CODEC_LOSSLESS, 1};
+    build(&tile, 1, NULL, 0);
+    ByteSource source = {read_bytes, NULL};
+    ThemePack pack;
+    CHECK(length > 8192);
+    CHECK(theme_pack_open(&pack, source, length, THEME_PACK_STRUCTURE));
+    CHECK_EQUAL(THEME_CHECK_MORE, theme_pack_continue(&pack.check, source));
+    CHECK(pack.check.offset <= 8192 && pack.check.offset < length);
+    CHECK_EQUAL(THEME_CHECK_MORE, theme_pack_continue(&pack.check, source));
+    CHECK_EQUAL(THEME_CHECK_VALID, theme_pack_continue(&pack.check, source));
+    CHECK(theme_pack_open(&pack, source, length, THEME_PACK_STRUCTURE));
+    CHECK_EQUAL(THEME_CHECK_MORE, theme_pack_continue(&pack.check, source));
+    bytes[length - 1] ^= 1;
+    CHECK_EQUAL(THEME_CHECK_FAILED, theme_pack_continue(&pack.check, source));
+}
+
 static void a_damaged_crc_fails_only_the_complete_check(void)
 {
     build(&TILE, 1, NULL, 0);
@@ -317,6 +335,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_palette_only_pack_is_complete_and_keeps_metadata),
+        TEST_CASE(a_large_preview_yields_and_checks_the_last_rows_before_accepting),
         TEST_CASE(a_damaged_crc_fails_only_the_complete_check),
         TEST_CASE(version_1_and_reserved_header_fields_are_refused),
         TEST_CASE(every_descriptor_bound_is_checked),

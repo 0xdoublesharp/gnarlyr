@@ -924,6 +924,39 @@ static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
     CHECK(damaged);
 }
 
+static void moving_on_cancels_an_unfinished_preview(void)
+{
+    reset();
+    static uint8_t large[16384];
+    const ThemeFixtureArt tile = {THEME_ART_LIST, 2, 255, 64, 64, ART_CODEC_LOSSLESS, 1};
+    uint32_t length = build(large, sizeof large, 1, &tile, 1);
+    CHECK(length > 8192);
+    fake_hal_reset();
+    fake_hal_add_file(FIRST_PATH, large, length);
+    ThemeRuntime runtime = {0};
+    Theme theme = ECHO_THEME;
+    SettingsStore settings = {.settings = settings_defaults()};
+    settings.settings.appearance = APPEARANCE_THEME_COUNT - 1;
+    static AppScreens screens;
+    screens = (AppScreens){
+        .context = {
+            .theme = &theme, .styled_theme = &theme, .themes = &runtime, .settings = &settings}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    picker->screen.enter(picker, 0);
+    KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
+    picker->screen.handle_key(picker, next, 100);
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(runtime.active && !picker->checked);
+    CHECK(picker->check.offset > 0 && picker->check.offset < length);
+    next.key = KEY_VOLUME_DOWN;
+    picker->screen.handle_key(picker, next, 400);
+    int reads = fake_hal_file_read_count();
+    picker->screen.update(picker, 400 + THEME_PICKER_CHECK_MS);
+    CHECK(!runtime.active && picker->checked);
+    CHECK_EQUAL(reads, fake_hal_file_read_count());
+}
+
 static bool names_the_website(void)
 {
     for (int index = 0; index < text_spy_count(); index++) {
@@ -1162,6 +1195,7 @@ int main(void)
         TEST_CASE(a_failed_load_preserves_the_previous_validated_pack),
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
+        TEST_CASE(moving_on_cancels_an_unfinished_preview),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
         TEST_CASE(right_to_left_colour_samples_leave_the_names_on_the_right_free),
         TEST_CASE(the_picker_names_the_website_in_the_header_or_below_the_list),

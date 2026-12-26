@@ -2,8 +2,11 @@
 
 #include <stddef.h>
 
+#include "app_state.h"
 #include "core/string_builder.h"
 #include "default_theme.h"
+#include "hal/audio.h"
+#include "hal/system.h"
 #include "theme_picker.h"
 
 const char THEME_PACK_FOLDER[] = "/" FIRMWARE_DATA_DIRECTORY "/themes";
@@ -82,6 +85,19 @@ static bool read_pack(void *context, uint32_t offset, void *bytes, uint32_t leng
     return hal_file_read(*(HalFile *)context, offset, bytes, length);
 }
 
+static bool open_pack(ThemePack *pack, HalFile *file, ThemePackCheck check)
+{
+    uint32_t clock = hal_system_clock_mhz();
+    bool boost = check == THEME_PACK_COMPLETE && file->size > 64 * 1024 &&
+                 clock < APP_WORK_CLOCK_MHZ && hal_audio_status().idle &&
+                 hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
+    bool valid = theme_pack_open(pack, (ByteSource){read_pack, file}, file->size, check);
+    if (boost) {
+        hal_system_set_clock_mhz(clock);
+    }
+    return valid;
+}
+
 bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck check)
 {
     char path[128];
@@ -94,7 +110,7 @@ bool theme_runtime_open(ThemeRuntime *runtime, const char *name, ThemePackCheck 
         return false;
     }
     ThemePack *pack = theme_catalog_work();
-    if (!theme_pack_open(pack, (ByteSource){read_pack, &file}, file.size, check)) {
+    if (!open_pack(pack, &file, check)) {
         hal_file_close(&file);
         return false;
     }
