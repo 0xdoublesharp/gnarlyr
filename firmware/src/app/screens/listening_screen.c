@@ -39,6 +39,7 @@ enum {
     EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
+    LOG_EXTENSION_BYTES = 4,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
@@ -206,7 +207,7 @@ void listening_screen_cancel_export(const ListeningScreen *screen)
     if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
         work->export_stage == EXPORT_WRITE) {
         if (!hal_storage_usb_busy()) {
-            (void)hal_file_remove(LISTENING_EXPORT_PATH);
+            (void)hal_file_remove(work->export_path);
         }
         work->export_stage = EXPORT_FAILED;
     }
@@ -343,10 +344,26 @@ static void fail_export(StringId reason)
     work->export_reason = reason;
 }
 
+/* Clear resets the play count but keeps the sequence. Their difference is stable through
+   reboots and ring rollover, so only exports of the same history replace each other. */
+static void name_export(const ListeningRoot *root)
+{
+    uint32_t first = root->next - root->counters.totals.plays;
+    StringBuilder name = string_builder_make(work->export_path, sizeof work->export_path);
+    string_builder_append(&name, LISTENING_EXPORT_PATH);
+    if (first != 1) {
+        name.length -= LOG_EXTENSION_BYTES;
+        const char *extension = LISTENING_EXPORT_PATH + name.length;
+        string_builder_append_char(&name, '-');
+        string_builder_append_unsigned(&name, first);
+        string_builder_append(&name, extension);
+    }
+}
+
 static bool export_file_size(uint32_t *size)
 {
     HalFile file;
-    if (!hal_file_open(&file, LISTENING_EXPORT_PATH)) {
+    if (!hal_file_open(&file, work->export_path)) {
         return false;
     }
     *size = file.size;
@@ -359,9 +376,9 @@ static bool prepare_export_file(uint32_t bytes)
     uint32_t size = 0;
     bool exists = export_file_size(&size);
     if (exists && size != bytes) {
-        exists = !hal_file_remove(LISTENING_EXPORT_PATH);
+        exists = !hal_file_remove(work->export_path);
     }
-    if (!exists && hal_file_reserve(LISTENING_EXPORT_PATH, bytes) == HAL_RESERVE_NO_SPACE) {
+    if (!exists && hal_file_reserve(work->export_path, bytes) == HAL_RESERVE_NO_SPACE) {
         fail_export(STR_STORAGE_FULL);
         return false;
     }
@@ -377,11 +394,12 @@ static void start_export_write(void)
     ListeningExport *job = &work->export_job;
     uint32_t bytes =
         job->bytes < LISTENING_EXPORT_FILE_BYTES ? job->bytes : LISTENING_EXPORT_FILE_BYTES;
+    name_export(&job->cursor.log->root);
     if (job->plays == 0) {
         work->export_stage = EXPORT_EMPTY;
     } else if (prepare_export_file(bytes) &&
                listening_export_write(
-                   job, listening_store_file(&work->export_file, LISTENING_EXPORT_PATH, bytes))) {
+                   job, listening_store_file(&work->export_file, work->export_path, bytes))) {
         work->export_stage = EXPORT_WRITE;
     } else if (work->export_stage != EXPORT_FAILED) {
         fail_export(STR_EXPORT_WRITE_FAILED);
@@ -426,7 +444,7 @@ static void advance_export(ListeningScreen *screen)
     ListeningExport *job = &work->export_job;
     bool writing = work->export_stage == EXPORT_WRITE;
     if (!listening_cursor_current(&job->cursor)) {
-        if (writing && !hal_file_remove(LISTENING_EXPORT_PATH)) {
+        if (writing && !hal_file_remove(work->export_path)) {
             fail_export(STR_EXPORT_WRITE_FAILED);
             return;
         }
@@ -439,9 +457,10 @@ static void advance_export(ListeningScreen *screen)
     if (result == STORE_WORKING) {
         return;
     }
-    if (result != STORE_DONE) {
+    if (result != STORE_DONE ||
+        (screen->clearing_export && (writing ? job->exported : job->plays) != job->cursor.kept)) {
         if (writing) {
-            (void)hal_file_remove(LISTENING_EXPORT_PATH);
+            (void)hal_file_remove(work->export_path);
         }
         fail_export(writing ? STR_EXPORT_WRITE_FAILED : STR_HISTORY_UNAVAILABLE);
     } else if (writing) {
@@ -657,7 +676,7 @@ static void write_saved(StringBuilder *builder)
     StringBuilder number = string_builder_make(count, sizeof count);
     uint16_t exported = work->export_job.exported;
     string_builder_append_unsigned(&number, exported);
-    const char *arguments[] = {count, LISTENING_EXPORT_PATH};
+    const char *arguments[] = {count, work->export_path};
     i18n_format(builder, exported == 1 ? STR_EXPORT_ONE_SAVED : STR_EXPORT_SAVED, arguments, 2);
 }
 
@@ -673,7 +692,7 @@ static void write_export_detail(StringBuilder *builder)
             builder,
             i18n_text(work->export_job.unknown > 0 ? STR_EXPORT_UNKNOWN : STR_LISTENING_HINT));
     } else if (work->export_reason == STR_EXPORT_WRITE_FAILED) {
-        i18n_format_text(builder, STR_EXPORT_WRITE_FAILED, LISTENING_EXPORT_PATH);
+        i18n_format_text(builder, STR_EXPORT_WRITE_FAILED, work->export_path);
     } else {
         string_builder_append(builder, i18n_text(work->export_reason));
     }

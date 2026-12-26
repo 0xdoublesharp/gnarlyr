@@ -220,7 +220,7 @@ typedef struct FakeHal {
     int module_loads;
     int module_refusals;
     HalReserveResult reserve_result;
-    const char *reserved_paths[FILE_CAPACITY];
+    char reserved_paths[FILE_CAPACITY][PATH_CAPACITY];
     uint32_t reserved_sizes[FILE_CAPACITY];
     int reserve_count;
     int scratch_borrows;
@@ -2213,13 +2213,18 @@ void fake_hal_set_combined(bool combined)
     fake.combined = combined;
 }
 
-HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+static void record_reservation(const char *path, uint32_t size)
 {
     if (fake.reserve_count < FILE_CAPACITY) {
-        fake.reserved_paths[fake.reserve_count] = path;
+        copy_path(fake.reserved_paths[fake.reserve_count], path);
         fake.reserved_sizes[fake.reserve_count] = size;
     }
     fake.reserve_count++;
+}
+
+HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+{
+    record_reservation(path, size);
     if (fake_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }
@@ -2232,6 +2237,7 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
 HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
 {
     static uint8_t contents[STORE_CAPACITY];
+    record_reservation(path, size);
     if (fake_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }
@@ -2562,11 +2568,7 @@ HalReserveResult hal_internal_file_reserve(const char *path, uint32_t size)
     if (is_screenshot(path)) {
         return reserve_screenshot(path, size);
     }
-    if (fake.reserve_count < FILE_CAPACITY) {
-        fake.reserved_paths[fake.reserve_count] = path;
-        fake.reserved_sizes[fake.reserve_count] = size;
-    }
-    fake.reserve_count++;
+    record_reservation(path, size);
     if (internal_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }

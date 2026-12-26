@@ -154,13 +154,14 @@ static int finish_export(void)
     return 0;
 }
 
-static const char *formatted(StringId pattern, uint32_t count, const char *text)
+static const char *formatted(StringId pattern, uint32_t count, const char *path)
 {
     static char shown[256];
     char number[16];
     StringBuilder digits = string_builder_make(number, sizeof number);
     string_builder_append_unsigned(&digits, count);
-    const char *arguments[] = {text == NULL ? number : text, LISTENING_EXPORT_PATH};
+    const char *arguments[] = {pattern == STR_EXPORT_WRITE_FAILED ? path : number,
+                               path == NULL ? LISTENING_EXPORT_PATH : path};
     StringBuilder builder = string_builder_make(shown, sizeof shown);
     i18n_format(&builder, pattern, arguments, 2);
     return shown;
@@ -245,12 +246,12 @@ static size_t check_record(const char *line, size_t left)
     return at + 1;
 }
 
-static void check_scrobbler_file(uint32_t plays)
+static void check_export_at(const char *path, uint32_t plays)
 {
     static const char *const HEADERS[] = {"#AUDIOSCROBBLER/1.1\n", "#TZ/UTC\n",
                                           "#CLIENT/" FIRMWARE_NAME " " FIRMWARE_VERSION "\n"};
     uint32_t size = 0;
-    const uint8_t *bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &size);
+    const uint8_t *bytes = fake_hal_file_bytes(path, &size);
     const char *text = (const char *)bytes;
     CHECK(text != NULL && size > 0);
     if (text == NULL) {
@@ -270,6 +271,11 @@ static void check_scrobbler_file(uint32_t plays)
     }
     CHECK_EQUAL(size, (uint32_t)at);
     CHECK_EQUAL(plays, lines);
+}
+
+static void check_scrobbler_file(uint32_t plays)
+{
+    check_export_at(LISTENING_EXPORT_PATH, plays);
 }
 
 static bool export_file_exists(void)
@@ -732,16 +738,91 @@ static void clearing_without_export_empties_totals_and_rankings(void)
     CHECK(false);
 }
 
-static void export_first_keeps_a_complete_export_then_clears(void)
+static void export_and_clear(void)
 {
-    start(true);
     open_clear();
     confirm_choice(1);
     for (int step = 0; step < 2000 && store.log.root.kept != 0; step++) {
         tick();
     }
     CHECK_EQUAL(0, store.log.root.kept);
+}
+
+static void export_first_keeps_a_complete_export_then_clears(void)
+{
+    start(true);
+    export_and_clear();
     check_scrobbler_file(2);
+}
+
+static void exporting_after_a_clear_keeps_each_history_and_refreshes_only_the_current_one(void)
+{
+    start(true);
+    export_and_clear();
+    listening_store_attach(&store, &fixture.library, listening_disk_file(&disk, sizeof disk.bytes));
+    add_play(4, true);
+    choose(4);
+    finish_export();
+    CHECK(saw_whole(formatted(STR_EXPORT_ONE_SAVED, 1, "/.scrobbler-3.log")));
+    check_scrobbler_file(2);
+    check_export_at("/.scrobbler-3.log", 1);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(0, true);
+    export_and_clear();
+    add_play(4, true);
+    export_and_clear();
+    check_scrobbler_file(2);
+    check_export_at("/.scrobbler-3.log", 2);
+    check_export_at("/.scrobbler-5.log", 1);
+    CHECK(fake_hal_reserved_size("/.scrobbler-3.log") > 0);
+}
+
+static void a_failed_export_after_a_clear_keeps_the_file_and_the_new_history(void)
+{
+    start(true);
+    export_and_clear();
+    add_play(0, true);
+    fake_hal_fail_file_writes("/.scrobbler-3.log");
+    open_clear();
+    confirm_choice(1);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_FAILED)));
+    CHECK(saw_whole(formatted(STR_EXPORT_WRITE_FAILED, 0, "/.scrobbler-3.log")));
+    CHECK_EQUAL(1, store.log.root.kept);
+    check_scrobbler_file(2);
+}
+
+static void an_incomplete_export_cannot_clear_history_or_replace_an_earlier_export(void)
+{
+    start(true);
+    choose(4);
+    finish_export();
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(0, false);
+    open_clear();
+    confirm_choice(1);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_FAILED)));
+    CHECK_EQUAL(3, store.log.root.kept);
+    check_scrobbler_file(2);
+}
+
+static void a_cancelled_export_after_a_clear_discards_only_the_new_partial_file(void)
+{
+    start(true);
+    export_and_clear();
+    fill_history();
+    open_clear();
+    confirm_choice(1);
+    for (int step = 0; step < 200 && fake_hal_reserve_count() < 2; step++) {
+        tick();
+    }
+    CHECK_EQUAL(2, fake_hal_reserve_count());
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    check_scrobbler_file(2);
+    uint32_t size;
+    CHECK(fake_hal_file_bytes("/.scrobbler-3.log", &size) == NULL && size == 0);
+    CHECK_EQUAL(LISTENING_LOG_CAPACITY, store.log.root.kept);
 }
 
 static void failed_or_cancelled_export_first_preserves_history(void)
@@ -1068,6 +1149,10 @@ int main(void)
         TEST_CASE(clearing_discards_an_active_play_and_a_pending_retry),
         TEST_CASE(clearing_without_export_empties_totals_and_rankings),
         TEST_CASE(export_first_keeps_a_complete_export_then_clears),
+        TEST_CASE(exporting_after_a_clear_keeps_each_history_and_refreshes_only_the_current_one),
+        TEST_CASE(a_failed_export_after_a_clear_keeps_the_file_and_the_new_history),
+        TEST_CASE(an_incomplete_export_cannot_clear_history_or_replace_an_earlier_export),
+        TEST_CASE(a_cancelled_export_after_a_clear_discards_only_the_new_partial_file),
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
         TEST_CASE(ranking_and_export_close_a_shared_history_handle_every_tick),
