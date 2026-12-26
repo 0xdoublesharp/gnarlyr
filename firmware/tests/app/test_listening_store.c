@@ -13,12 +13,18 @@ enum {
     BIG_TRACK_BYTES = 32,
     BIG_PATH_BYTES = 48,
     BIG_STRINGS = BIG_SONGS * BIG_TRACK_BYTES,
+    BIG_ARTIST_NAME = BIG_SONGS * BIG_PATH_BYTES,
+    BIG_ALBUM_NAME = BIG_ARTIST_NAME + sizeof "Artist",
+    BIG_STRING_BYTES = BIG_ALBUM_NAME + sizeof "Album",
+    BIG_ALBUM = BIG_STRINGS + BIG_STRING_BYTES,
+    BIG_ARTIST = BIG_ALBUM + 16,
+    BIG_ALBUM_ARTIST = BIG_ARTIST + 12,
     CARD_WINDOW_BYTES = 4096,
     ADDED_SONGS = 12
 };
 
 typedef struct BigLibrary {
-    uint8_t bytes[BIG_SONGS * (BIG_TRACK_BYTES + BIG_PATH_BYTES)];
+    uint8_t bytes[BIG_ALBUM_ARTIST + 12];
     Library library;
     uint32_t window;
     int card_reads;
@@ -314,6 +320,21 @@ static bool read_big(void *context, uint32_t offset, void *buffer, uint32_t leng
     return true;
 }
 
+static void add_big_library_metadata(void)
+{
+    memcpy(big.bytes + BIG_STRINGS + BIG_ARTIST_NAME, "Artist\0Album", sizeof "Artist\0Album");
+    store_put32(big.bytes + BIG_ALBUM, BIG_ALBUM_NAME);
+    store_put16(big.bytes + BIG_ALBUM + 12, BIG_SONGS);
+    store_put32(big.bytes + BIG_ARTIST, BIG_ARTIST_NAME);
+    store_put32(big.bytes + BIG_ALBUM_ARTIST, BIG_ARTIST_NAME);
+    big.library.sections[LIBRARY_ALBUMS] =
+        (LibrarySectionInfo){.offset = BIG_ALBUM, .count = 1, .record_size = 16};
+    big.library.sections[LIBRARY_ARTISTS] =
+        (LibrarySectionInfo){.offset = BIG_ARTIST, .count = 1, .record_size = 12};
+    big.library.sections[LIBRARY_ALBUM_ARTISTS] =
+        (LibrarySectionInfo){.offset = BIG_ALBUM_ARTIST, .count = 1, .record_size = 12};
+}
+
 static void open_big_library(void)
 {
     reset();
@@ -328,8 +349,9 @@ static void open_big_library(void)
     big.library.source = (ByteSource){read_big, &big};
     big.library.sections[LIBRARY_TRACKS] =
         (LibrarySectionInfo){.count = BIG_SONGS, .record_size = BIG_TRACK_BYTES};
-    big.library.sections[LIBRARY_STRINGS] = (LibrarySectionInfo){
-        .offset = BIG_STRINGS, .count = BIG_SONGS * BIG_PATH_BYTES, .record_size = 1};
+    big.library.sections[LIBRARY_STRINGS] =
+        (LibrarySectionInfo){.offset = BIG_STRINGS, .count = BIG_STRING_BYTES, .record_size = 1};
+    add_big_library_metadata();
     big.window = UINT32_MAX;
     store.library = &big.library;
 }
