@@ -24,6 +24,11 @@ CHROME_MS = 4000
 CHROME_SLACK_MS = 400
 HEADER_DRAWN_MS = 300
 FEWEST_FRAMES_PER_SECOND = {"levels": 5, "vu": 6, "spectrum": 6, "scope": 6}
+# The emulator counts one cycle for each instruction. A DAP Neo needs about 1.7 times as long: on
+# 2026-12-26 it had 10 gaps in 5.4 s of silence at 48 kHz, as many as this test at that pace.
+PLAYER_PACE = 1.7
+# The feedback can make up for one packet in a thousand, which is 8 a second.
+MOST_LOST_PACKETS_PER_SECOND = 4
 
 
 def music(rate):
@@ -35,6 +40,12 @@ def music(rate):
         return int(total * swell * 0x50000000) & 0xFFFFFFFF
     table = [(side(frame, 0), side(frame, 1)) for frame in range(SIGNAL_FRAMES)]
     return lambda sequence: table[sequence % SIGNAL_FRAMES]
+
+
+def run_at_pace(machine, pace):
+    set_core_hz = machine.set_core_hz
+    machine.set_core_hz = lambda hz: set_core_hz(int(hz / pace))
+    machine.set_core_hz(machine.core_hz)
 
 
 def look_address(machine, rate):
@@ -153,6 +164,29 @@ class DacLooksTest(UsbAudioTest):
             self.assertGreaterEqual(left[0] - pressed, CHROME_MS, name)
         self.assert_stream_clean(self.audio, self.host)
         self.assert_healthy(self.session_under_test)
+
+    def every_look_at_the_pace_of_a_player(self, rate):
+        self.start(rate)
+        run_at_pace(self.machine, PLAYER_PACE)
+        lost = {}
+        for look, name in enumerate(LOOKS):
+            self.choose(look)
+            begun, missed = self.machine.microseconds(), self.host.missed
+            for _ in range(2):
+                self.press_volume()
+                self.machine.run(until_ms=self.machine.milliseconds() + MEASURE_MS)
+            seconds = (self.machine.microseconds() - begun) / 1_000_000
+            lost[name] = round((self.host.missed - missed) / seconds, 1)
+        print("[DAC look] %6d Hz at a player's pace, packets lost a second: %s" % (rate, lost), flush=True)
+        self.assertEqual(self.sink_faults(self.audio), (0, 0, 0, 0, 0), lost)
+        self.assertLessEqual(max(lost.values()), MOST_LOST_PACKETS_PER_SECOND, lost)
+        self.assertEqual(self.audio.output_underruns(), 0)
+
+    def test_every_look_keeps_up_with_48000_at_the_pace_of_a_player(self):
+        self.every_look_at_the_pace_of_a_player(48000)
+
+    def test_every_look_keeps_up_with_192000_at_the_pace_of_a_player(self):
+        self.every_look_at_the_pace_of_a_player(192000)
 
     def test_every_look_streams_48000_without_a_gap(self):
         self.every_look(48000)

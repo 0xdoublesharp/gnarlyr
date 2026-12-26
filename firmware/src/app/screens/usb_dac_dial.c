@@ -29,6 +29,8 @@ enum {
     DIAL_NAMES = 4,
     DIAL_MARKS = 9,
     DIAL_CORNER = 2,
+    DIAL_INK_WORK = 3,
+    DIAL_WORK_PER_SERVICE = 64,
     DIAL_GREEN = 0x07E0
 };
 
@@ -130,20 +132,31 @@ static void draw_ray(Canvas *canvas, const Dial *dial, Ray ray, Stroke stroke)
     }
 }
 
+static bool draw_arc_pixel(Canvas *canvas, const UsbDacArc *arc, Point at, int beyond)
+{
+    int across = at.x - arc->middle.x;
+    int away = magnitude(across * across + beyond) * DIAL_SHARE / 2;
+    if (magnitude(across) > arc->half || away >= 2 * DIAL_ARC_WIDTH * arc->radius) {
+        return false;
+    }
+    bool red = across > arc->turn;
+    int width = red ? DIAL_ARC_WIDTH + DIAL_SHARE / 2 : DIAL_ARC_WIDTH;
+    ink_pixel(canvas, at, width - away / arc->radius, red ? arc->red : arc->ink);
+    return true;
+}
+
 void usb_dac_arc_draw(Canvas *canvas, const UsbDacArc *arc)
 {
     Rect clip = canvas->clip;
     for (int y = clip.y; y < clip.y + clip.height; y++) {
         int rise = arc->middle.y - y;
         int beyond = rise * rise - arc->radius * arc->radius;
+        int work = 0;
         for (int x = clip.x; x < clip.x + clip.width; x++) {
-            int across = x - arc->middle.x;
-            int away = magnitude(across * across + beyond) * DIAL_SHARE / 2;
-            if (magnitude(across) <= arc->half && away < 2 * DIAL_ARC_WIDTH * arc->radius) {
-                bool red = across > arc->turn;
-                int width = red ? DIAL_ARC_WIDTH + DIAL_SHARE / 2 : DIAL_ARC_WIDTH;
-                ink_pixel(canvas, (Point){x, y}, width - away / arc->radius,
-                          red ? arc->red : arc->ink);
+            work += draw_arc_pixel(canvas, arc, (Point){x, y}, beyond) ? DIAL_INK_WORK : 1;
+            if (work >= DIAL_WORK_PER_SERVICE) {
+                audio_visual_service();
+                work = 0;
             }
         }
         audio_visual_service();

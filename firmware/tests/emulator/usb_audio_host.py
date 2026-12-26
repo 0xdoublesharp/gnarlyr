@@ -1,6 +1,11 @@
 import struct
 from collections import deque
 
+# The core queues a packet's bytes and then a note that ends the transfer. The endpoint reports the
+# transfer as done only once the player has taken the note.
+TRANSFER_DONE_AFTER = {2: 3, 6: 4}
+ENDPOINT_EVENTS = {3: 1, 4: 8}
+
 
 class UsbAudioHost:
     def __init__(self, machine, rate=48000, width=4, high=True):
@@ -125,10 +130,7 @@ class UsbAudioHost:
         self.rx.append((endpoint, payload, packet_type))
         control = 0xB00 + endpoint * 0x20
         self.core.regs[control] = self.core.regs.get(control, 0) & ~(1 << 31)
-        if packet_type == 6:
-            self.rx.append((endpoint, b"", 4))
-            return
-        self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 1
+        self.rx.append((endpoint, b"", TRANSFER_DONE_AFTER[packet_type]))
 
     def read_feedback_interval(self):
         offset = 0
@@ -258,9 +260,9 @@ class UsbAudioHost:
             return incoming | out
         if offset == 0x020:
             endpoint, payload, packet_type = self.rx.popleft()
-            if packet_type == 4:
+            if packet_type in ENDPOINT_EVENTS:
                 control = 0xB00 + endpoint * 0x20
-                self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 8
+                self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | ENDPOINT_EVENTS[packet_type]
             self.words.extend(struct.unpack("<%dI" % ((len(payload) + 3) // 4), payload + bytes(-len(payload) % 4)))
             return endpoint | len(payload) << 4 | packet_type << 17
         return self.original_read(offset)
