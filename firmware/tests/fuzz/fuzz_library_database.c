@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "core/utf8.h"
 #include "fuzz_source.h"
 #include "library/library.h"
 
@@ -174,8 +175,11 @@ static void check_string(const Library *first, const Library *second, const uint
     fuzz_require(library_read_string(first, offset, left, capacity) == readable);
     fuzz_require(library_read_string(second, offset, right, capacity) == readable);
     fuzz_require(readable || (left[0] == 0 && right[0] == 0));
-    if (end != NULL && (size_t)(end - start) < capacity) {
+    if (end != NULL && (size_t)(end - start) + 1 < capacity) {
         fuzz_require(memcmp(left, start, (size_t)(end - start) + 1) == 0);
+    } else if (readable) {
+        size_t expected = utf8_complete_length((const char *)start, capacity - 1);
+        fuzz_require(memcmp(left, start, expected) == 0 && left[expected] == '\0');
     }
     fuzz_require(memchr(left, '\0', capacity) != NULL);
     fuzz_require(memchr(right, '\0', capacity) != NULL);
