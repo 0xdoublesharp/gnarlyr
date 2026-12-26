@@ -1,6 +1,5 @@
 #include "favorites_store.h"
 
-#include "core/i18n.h"
 #include "store_copies.h"
 
 static bool save(const FavoritesStore *store)
@@ -38,20 +37,4 @@ FavoriteResult favorites_store_toggle_album(FavoritesStore *store, uint16_t albu
     }
     return (FavoriteResult){.change = removed >= 0 ? FAVORITE_REMOVED : FAVORITE_ADDED,
                             .saved = saved};
-}
-
-const char *favorites_store_message(FavoriteResult result)
-{
-    if (!result.saved) {
-        return i18n_text(STR_FAVORITES_NOT_SAVED);
-    }
-    switch (result.change) {
-    case FAVORITE_ADDED:
-        return i18n_text(STR_FAVORITE_ADDED);
-    case FAVORITE_REMOVED:
-        return i18n_text(STR_FAVORITE_REMOVED);
-    case FAVORITE_FULL:
-        return i18n_text(STR_FAVORITES_FULL);
-    }
-    return "";
 }
