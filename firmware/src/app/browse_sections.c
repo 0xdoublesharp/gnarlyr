@@ -51,7 +51,8 @@ static ListSections folder_range(const Library *library, uint16_t subject, int f
     if (index < tracks) {
         return (ListSections){first, tracks};
     }
-    if (show_titles || (folder.flags & LIBRARY_FOLDER_SHEET) != 0 ||
+    bool by_letter = !show_titles || (folder.flags & LIBRARY_FOLDER_TITLED) != 0;
+    if (!by_letter || (folder.flags & LIBRARY_FOLDER_SHEET) != 0 ||
         index >= tracks + folder.track_count) {
         return (ListSections){0, 0};
     }
@@ -115,11 +116,24 @@ ListSections browse_sections_range(const BrowseScreen *browse, int index)
     }
     case BROWSE_GROUP_ALBUMS:
         return (ListSections){0, browse->query.group == LIBRARY_GENRES ? (int)browse->count : 0};
-    case BROWSE_FOLDER:
-        return folder_range(library, browse->query.subject, 0, index, folder_shows_titles(browse));
+    case BROWSE_FOLDER: {
+        ListSections range =
+            folder_range(library, browse->query.subject, 0, index, folder_shows_titles(browse));
+        if (range.end > (int)browse->count) {
+            range.end = (int)browse->count;
+        }
+        return range;
+    }
     default:
         return (ListSections){0, 0};
     }
+}
+
+static int label_section(const char *label)
+{
+    char key[SORT_KEY_CAPACITY];
+    sort_key_make(label, key, sizeof key);
+    return list_section_of_key(key);
 }
 
 static bool stored_label(const BrowseScreen *browse, BrowseItem item, char *label)
@@ -140,6 +154,22 @@ static bool stored_label(const BrowseScreen *browse, BrowseItem item, char *labe
                             (BrowseText){label, BROWSE_LABEL_CAPACITY, detail, sizeof detail});
 }
 
+static int title_section(const Library *library, uint16_t index, bool file_row)
+{
+    LibraryTrack track;
+    char title[BROWSE_LABEL_CAPACITY];
+    if (!library_read_track(library, index, &track) ||
+        (file_row && (track.start_ms != 0 || track.end_ms != 0))) {
+        return LIST_SECTION_BEFORE_LETTERS;
+    }
+    if (track.title_initial != 0) {
+        return list_section_of_key((char[]){(char)track.title_initial, 0});
+    }
+    return library_read_string(library, track.title, title, sizeof title)
+               ? label_section(title)
+               : LIST_SECTION_BEFORE_LETTERS;
+}
+
 CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
 {
     const Library *library = browse->pool->config.library;
@@ -153,23 +183,11 @@ CORE_SEAM int browse_sections_at(const BrowseScreen *browse, int index)
     if (!found) {
         return LIST_SECTION_BEFORE_LETTERS;
     }
-    if (browse->query.kind == BROWSE_ALL_SONGS) {
-        LibraryTrack track;
-        if (!library_read_track(library, item.index, &track)) {
-            return LIST_SECTION_BEFORE_LETTERS;
-        }
-        if (track.title_initial != 0) {
-            return list_section_of_key((char[]){(char)track.title_initial, 0});
-        }
-        if (!library_read_string(library, track.title, label, sizeof label)) {
-            return LIST_SECTION_BEFORE_LETTERS;
-        }
-    } else if (!stored_label(browse, item, label)) {
-        return LIST_SECTION_BEFORE_LETTERS;
+    bool file_row = browse->query.kind != BROWSE_ALL_SONGS;
+    if (!file_row || (item.kind == BROWSE_ITEM_TRACK && folder_shows_titles(browse))) {
+        return title_section(library, item.index, file_row);
     }
-    char key[SORT_KEY_CAPACITY];
-    sort_key_make(label, key, sizeof key);
-    return list_section_of_key(key);
+    return stored_label(browse, item, label) ? label_section(label) : LIST_SECTION_BEFORE_LETTERS;
 }
 
 bool artist_album_only(const BrowseScreen *browse, BrowseQuery albums, BrowseQuery *album)

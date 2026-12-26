@@ -20,6 +20,12 @@ enum {
 #define DSD_HEADER_DOP UINT32_C(0x80000000)
 #define DSD_HEADER_JOIN UINT32_C(0x40000000)
 
+typedef enum DsdResult {
+    DSD_INVALID,
+    DSD_UNSUPPORTED,
+    DSD_READY
+} DsdResult;
+
 typedef struct DsdTrack {
     uint64_t samples;
     uint32_t rate;
@@ -95,14 +101,18 @@ typedef struct Core1Dsd {
     bool join;
 } Core1Dsd;
 
-bool dsd_probe(FlacInput input, DsdTrack *track);
-bool dsd_stream_start_mode(DsdStream *stream, FlacInput input, uint32_t start_ms,
-                           AudioTrackInfo *track);
+DsdResult dsd_identify(FlacInput input, DsdTrack *track);
+static inline bool dsd_probe(FlacInput input, DsdTrack *track)
+{
+    return dsd_identify(input, track) == DSD_READY;
+}
+DsdResult dsd_stream_open(DsdStream *stream, FlacInput input, uint32_t start_ms,
+                          AudioTrackInfo *track);
 static inline bool dsd_stream_start(DsdStream *stream, FlacInput input, uint32_t start_ms,
                                     AudioTrackInfo *track)
 {
     stream->request_dop = false;
-    return dsd_stream_start_mode(stream, input, start_ms, track);
+    return dsd_stream_open(stream, input, start_ms, track) == DSD_READY;
 }
 bool dsd_stream_read(void *context, uint32_t offset, void *buffer, uint32_t length);
 Core1Decoder core1_dsd_decoder(Core1Dsd *dsd, StreamRegion region);

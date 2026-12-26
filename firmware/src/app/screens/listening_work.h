@@ -32,6 +32,7 @@ typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
     PathFile export_file;
+    char export_path[LISTENING_VALUE_BYTES];
     ListeningCursor ahead;
     uint16_t window;
     union {

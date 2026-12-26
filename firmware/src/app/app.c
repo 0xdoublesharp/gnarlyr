@@ -107,6 +107,7 @@ CORE_COLD static void start_playback(bool cold_start)
 {
     flush_listening();
     app_jobs.listening_loaded = false;
+    app_library.folder_files = !app_settings.settings.folder_titles;
     library_store_open(&app_library);
     int steps = app_player.wired_steps;
     player_init(&app_player, &app_library.library);

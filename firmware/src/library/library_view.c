@@ -544,17 +544,6 @@ static int compare_number(uint32_t left, uint32_t right)
     return left < right ? -1 : left > right ? 1 : 0;
 }
 
-static int compare_keys(const char *left, const char *right)
-{
-    const uint8_t *a = (const uint8_t *)left;
-    const uint8_t *b = (const uint8_t *)right;
-    while (*a != 0 && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
-}
-
 static bool numeric_sort(LibraryViewSort sort)
 {
     return sort == LIBRARY_VIEW_SORT_DURATION || sort == LIBRARY_VIEW_SORT_YEAR;
@@ -636,8 +625,8 @@ static bool choose_left(LibraryView *view, uint16_t left, uint16_t right)
         return false;
     }
     bool numeric = numeric_sort(view->config.sort);
-    int compared =
-        numeric ? compare_number(cache->number, other_number) : compare_keys(cache->key, other_key);
+    int compared = numeric ? compare_number(cache->number, other_number)
+                           : library_view_compare_keys(view->config.sort, cache->key, other_key);
     compared = left_cached ? compared : -compared;
     compared = view->config.descending ? -compared : compared;
     bool take_left = compared <= 0;

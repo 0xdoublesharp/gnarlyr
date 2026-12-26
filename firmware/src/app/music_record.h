@@ -12,7 +12,7 @@ typedef enum MusicDriveState {
 } MusicDriveState;
 
 enum {
-    MUSIC_FOLDER_ORDER_REVISION = 2
+    MUSIC_FOLDER_ORDER_REVISION = 3
 };
 
 typedef struct MusicRecord {

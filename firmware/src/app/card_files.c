@@ -131,16 +131,34 @@ static void finish_books(HalReserveResult result)
     }
 }
 
+/* A plain reservation clears only the first bank. Publish both banks empty so even an
+   interrupted creation cannot expose a deleted second copy to bookmark recovery. */
+static bool empty_bookmarks(void *context, void *bytes, uint32_t length)
+{
+    (void)context;
+    __builtin_memset(bytes, 0, length);
+    return true;
+}
+
+static HalReserveResult reserve_file(const CardFile *file)
+{
+    if (file->internal) {
+        return hal_internal_file_reserve(file->path, file->size);
+    }
+    if (file->path == SPOKEN_STORE_PATH) {
+        return hal_file_publish(file->path, file->size, &(FileSource){.read = empty_bookmarks});
+    }
+    return file->path == COVER_CACHE_PATH ? reserve_covers(file->path)
+                                          : hal_file_reserve(file->path, file->size);
+}
+
 void card_files_reserve(CardFilesReport *report, size_t index)
 {
     if (index >= card_files_count()) {
         return;
     }
     const CardFile *file = &CARD_FILES[index];
-    HalReserveResult result = file->internal ? hal_internal_file_reserve(file->path, file->size)
-                              : file->path == COVER_CACHE_PATH
-                                  ? reserve_covers(file->path)
-                                  : hal_file_reserve(file->path, file->size);
+    HalReserveResult result = reserve_file(file);
     if (file->path == BOOKS_PATH) {
         finish_books(result);
         return;

@@ -444,6 +444,29 @@ static void personal_tag_predicates_combine_with_metadata_and_propagate_errors(v
     CHECK_EQUAL(LIBRARY_VIEW_READ_FAILED, finish());
 }
 
+static void sorting_a_folder_by_title_compares_whole_numbers(void)
+{
+    LibraryViewConfig config = begin_fixture();
+    LibraryTrack track;
+    uint8_t *strings = fixture.bytes + fixture.library.sections[LIBRARY_STRINGS].offset;
+    CHECK(library_read_track(&fixture.library, 0, &track));
+    memcpy(strings + track.title, "Part 10", sizeof "Part 10");
+    uint16_t folder = track.folder;
+    CHECK(library_read_track(&fixture.library, 1, &track));
+    memcpy(strings + track.title, "Part 2", sizeof "Part 2");
+    CHECK(fixture_library_identify(&fixture.library));
+    config.source = browse_root_query(BROWSE_FOLDER_TREE);
+    config.source.subject = folder;
+    config.sort = LIBRARY_VIEW_SORT_TITLE;
+    library_view_begin(&view, &fixture.library, &config, scratch());
+    CHECK_EQUAL(LIBRARY_VIEW_READY, finish());
+    CHECK(results_are((const uint16_t[]){1, 0}, 2));
+    config.descending = true;
+    library_view_begin(&view, &fixture.library, &config, scratch());
+    CHECK_EQUAL(LIBRARY_VIEW_READY, finish());
+    CHECK(results_are((const uint16_t[]){0, 1}, 2));
+}
+
 static void album_and_playlist_scopes_keep_only_their_original_ids_and_duplicates(void)
 {
     LibraryViewConfig config = begin_fixture();
@@ -695,6 +718,7 @@ int main(void)
         TEST_CASE(metadata_search_can_select_album_artist_genre_and_path_fields),
         TEST_CASE(personal_tag_predicates_combine_with_metadata_and_propagate_errors),
         TEST_CASE(album_and_playlist_scopes_keep_only_their_original_ids_and_duplicates),
+        TEST_CASE(sorting_a_folder_by_title_compares_whole_numbers),
         TEST_CASE(folder_tree_traversal_keeps_cue_parts_without_parent_duplicates),
         TEST_CASE(folder_tree_bitmap_cache_flushes_dirty_pages_across_page_switches),
         TEST_CASE(merge_sort_reuses_retained_comparison_keys_across_steps),

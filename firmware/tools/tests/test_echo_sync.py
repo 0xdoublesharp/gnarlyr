@@ -327,10 +327,10 @@ class ScanRecordTest(unittest.TestCase):
         self.assertEqual(b"DSS2" + bytes([0x44, 0x33, 0x22, 0x11]) + struct.pack("<II", 5, 6) + tag +
                          struct.pack("<IIIII", 0, 0, 0, 2, 0), record[:SCAN_RECORD.size])
 
-    def test_a_verified_record_identifies_the_natural_folder_order(self):
+    def test_a_verified_record_identifies_the_dual_folder_order(self):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
         record = echo_sync.scan_record(snapshot, bytes(16))
-        self.assertEqual(struct.pack("<I", 2), record[SCAN_RECORD.size:])
+        self.assertEqual(struct.pack("<I", 3), record[SCAN_RECORD.size:])
 
     def test_a_stored_record_reads_back(self):
         snapshot = echo_sync.ScanSnapshot(echo_sync.Fingerprint(True, 1, 2, 3))
@@ -393,7 +393,7 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(0, self.run_sync()[0])
         record = self.folder / "scan.bin"
         before = record.read_bytes()
-        for suffix in (b"", bytes(4), struct.pack("<I", 1)):
+        for suffix in (b"", bytes(4), struct.pack("<I", 1), struct.pack("<I", 2)):
             record.write_bytes(before[:SCAN_RECORD.size] + suffix)
             status, output = self.run_sync("--check")
             self.assertEqual(1, status, output)

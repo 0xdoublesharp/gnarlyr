@@ -109,7 +109,7 @@ C_FILE_LINE_CEILINGS = {
     "firmware/src/library/library_builder_encode.c": 844,
     "firmware/src/library/library_builder_model.c": 656,
     "firmware/src/library/library_scan.c": 906,
-    "firmware/src/library/library_view.c": 777,
+    "firmware/src/library/library_view.c": 766,
     "firmware/src/library/lyrics_embed.c": 1262,
     "firmware/src/library/tags_id3.c": 647,
     "firmware/src/library/tags_vorbis.c": 625,
