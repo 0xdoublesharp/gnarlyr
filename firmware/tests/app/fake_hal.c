@@ -114,7 +114,7 @@ typedef struct LargeStore {
     uint32_t size;
 } LargeStore;
 
-static LargeStore large_stores[2];
+static LargeStore large_stores[4];
 
 typedef struct FakeHal {
     uint16_t key_adc;
@@ -225,6 +225,7 @@ typedef struct FakeHal {
     int reserve_count;
     int scratch_borrows;
     bool empty_card;
+    bool list_root;
     bool preserve_library_on_rescan;
     bool combined;
     bool internal_volume;
@@ -1885,7 +1886,8 @@ static bool lists_next_file(const char **name, uint32_t *size)
     size_t prefix = strlen(listed_files);
     while (listed_next < fake.file_count) {
         const FakeFile *file = &fake.files[listed_next++];
-        if (strncmp(file->path, listed_files, prefix) == 0) {
+        if (strncmp(file->path, listed_files, prefix) == 0 &&
+            strchr(file->path + prefix, '/') == NULL) {
             *name = file->path + prefix;
             *size = file->size;
             return true;
@@ -1938,6 +1940,11 @@ bool hal_dir_open(HalDir *dir, const char *path)
     }
     fake.dir_opens++;
     fake.presents_at_dir_open = fake.present_count;
+    if (fake.list_root && strcmp(path, "/") == 0) {
+        dir->handle = FILE_LISTING_HANDLE;
+        (void)list_files("/");
+        return true;
+    }
     dir->handle = fake.empty_card ? 0 : -1;
     return fake.empty_card;
 }
@@ -1957,6 +1964,11 @@ bool hal_dir_open_place(HalDir *dir, const char *path, HalDirPlace place)
 void fake_hal_set_empty_card(bool empty)
 {
     fake.empty_card = empty;
+}
+
+void fake_hal_set_list_root(bool list_root)
+{
+    fake.list_root = list_root;
 }
 
 void fake_hal_preserve_library_on_rescan(void)
@@ -2120,6 +2132,13 @@ static uint8_t *store_for(FakeFile *file)
     if (file->size > STORE_CAPACITY && strcmp(file->path, TRACK_KEYS_PATH) == 0) {
         return large_store_for(file, &large_stores[1]);
     }
+    if (file->size > STORE_CAPACITY &&
+        strcmp(file->path, "/" FIRMWARE_DATA_DIRECTORY "/scrobbler.tmp") == 0) {
+        return large_store_for(file, &large_stores[2]);
+    }
+    if (file->size > STORE_CAPACITY && strncmp(file->path, "/.scrobbler", 11) == 0) {
+        return large_store_for(file, &large_stores[3]);
+    }
     for (int slot = 0; slot < STORE_SLOTS; slot++) {
         if (fake.store_used[slot] == NULL) {
             fake.store_used[slot] = file->path;
@@ -2234,30 +2253,65 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     return fake.reserve_result;
 }
 
-HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+static HalReserveResult publish_or_replace(const char *path, uint32_t size,
+                                           const FileSource *source, bool replace)
 {
-    static uint8_t contents[STORE_CAPACITY];
     record_reservation(path, size);
-    if (fake_file(path) != NULL) {
+    FakeFile *existing = fake_file(path);
+    if (!replace && existing != NULL) {
         return HAL_RESERVE_EXISTS;
     }
     if (fake.reserve_result != HAL_RESERVE_CREATED) {
         return fake.reserve_result;
     }
-    if (fake.fail_music_writes || size > sizeof contents ||
+    if (fake.fail_music_writes || size == 0 || source == NULL || source->read == NULL ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    uint8_t *contents = malloc(size);
+    if (contents == NULL) {
         return HAL_RESERVE_FAILED;
     }
     for (uint32_t offset = 0; offset < size;) {
         uint32_t count = size - offset;
         count = count < 512u ? count : 512u;
         if (!source->read(source->context, contents + offset, count)) {
+            free(contents);
             return HAL_RESERVE_FAILED;
         }
         offset += count;
     }
-    fake_hal_add_file(path, contents, size);
-    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+    if (existing != NULL) {
+        for (int slot = 0; slot < STORE_SLOTS; slot++) {
+            if (existing->bytes == stores[slot]) {
+                fake.store_used[slot] = NULL;
+            }
+        }
+        existing->bytes = NULL;
+        existing->size = size;
+        existing->stored = 0;
+    } else {
+        fake_hal_add_file(path, NULL, size);
+        existing = fake_file(path);
+    }
+    uint8_t *store = store_for(existing);
+    if (store == NULL || existing->stored < size) {
+        free(contents);
+        return HAL_RESERVE_FAILED;
+    }
+    memcpy(store, contents, size);
+    free(contents);
+    return HAL_RESERVE_CREATED;
+}
+
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_or_replace(path, size, source, false);
+}
+
+HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_or_replace(path, size, source, true);
 }
 
 int fake_hal_reserve_count(void)

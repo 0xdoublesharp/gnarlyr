@@ -259,9 +259,57 @@ static void reserving_an_existing_file_preserves_its_contents(void)
     CHECK(hal_file_remove(PATH));
 }
 
+typedef struct SimBytesSource {
+    const uint8_t *bytes;
+    uint32_t offset;
+    bool fail;
+} SimBytesSource;
+
+static bool read_sim_bytes(void *context, void *buffer, uint32_t length)
+{
+    SimBytesSource *source = context;
+    if (source->fail) {
+        return false;
+    }
+    memcpy(buffer, source->bytes + source->offset, length);
+    source->offset += length;
+    return true;
+}
+
+static void replacing_a_file_atomically_updates_or_preserves_contents(void)
+{
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/replace_me.bin";
+    static const uint8_t FIRST[] = {1, 2, 3, 4};
+    static const uint8_t SECOND[] = {9, 8, 7, 6, 5, 4};
+    uint8_t seen[sizeof SECOND] = {0};
+    HalFile file;
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    SimBytesSource first = {.bytes = FIRST};
+    FileSource first_in = {.read = read_sim_bytes, .context = &first};
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_publish(PATH, sizeof FIRST, &first_in));
+    SimBytesSource broken = {.bytes = SECOND, .fail = true};
+    FileSource broken_in = {.read = read_sim_bytes, .context = &broken};
+    CHECK_EQUAL(HAL_RESERVE_FAILED, hal_file_replace(PATH, sizeof SECOND, &broken_in));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof FIRST, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof FIRST));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, FIRST, sizeof FIRST) == 0);
+    SimBytesSource second = {.bytes = SECOND};
+    FileSource second_in = {.read = read_sim_bytes, .context = &second};
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_replace(PATH, sizeof SECOND, &second_in));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof SECOND, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof SECOND));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, SECOND, sizeof SECOND) == 0);
+    CHECK(hal_file_remove(PATH));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(replacing_a_file_atomically_updates_or_preserves_contents),
         TEST_CASE(the_card_root_lists_its_folders),
         TEST_CASE(a_folder_lists_its_files_with_sizes),
         TEST_CASE(a_missing_folder_does_not_open),

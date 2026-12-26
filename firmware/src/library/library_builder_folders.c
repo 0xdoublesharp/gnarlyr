@@ -1,6 +1,7 @@
 #include <stddef.h>
 
 #include "builder_internal.h"
+#include "core/hash.h"
 #include "library/library.h"
 
 enum {
@@ -27,7 +28,8 @@ typedef enum LinkWord {
     LINK_MAJOR,
     LINK_MINOR,
     LINK_TARGET,
-    LINK_NOTE,
+    LINK_NOTE_LO,
+    LINK_NOTE_HI,
     LINK_WORDS
 } LinkWord;
 
@@ -148,18 +150,26 @@ static bool is_letter(char character)
     return folded >= 0x80 || (folded >= 'a' && folded <= 'z');
 }
 
-uint8_t builder_name_number(const char *name, uint32_t length)
+uint32_t builder_name_number(const char *name, uint32_t length)
 {
     if (length == 0 || !is_digit(name[0])) {
         return 0;
     }
-    uint32_t number = 0;
-    for (uint32_t index = 0; index < length && !is_letter(name[index]); index++) {
-        if (is_digit(name[index])) {
-            number = (number * 10 + (uint32_t)(name[index] - '0')) % UINT8_MAX;
+    uint32_t hash = HASH_START;
+    for (uint32_t index = 0; index < length && !is_letter(name[index]);) {
+        if (!is_digit(name[index])) {
+            index++;
+            continue;
+        }
+        while (index + 1 < length && name[index] == '0' && is_digit(name[index + 1])) {
+            index++;
+        }
+        hash = hash_mix_byte(hash, '-');
+        while (index < length && is_digit(name[index])) {
+            hash = hash_mix_byte(hash, (uint8_t)name[index++]);
         }
     }
-    return (uint8_t)(number + 1);
+    return hash == 0 ? 1u : hash;
 }
 
 static uint32_t link_word(const uint8_t *record, uint32_t word)
@@ -227,14 +237,15 @@ static bool put_song(Tail *tail, const FolderPhase *phase, const Song *song)
         [LINK_MAJOR] = (uint16_t)(song->row.disc << 8 | song->row.number),
         [LINK_MINOR] = song->rank[BUILDER_FILE],
         [LINK_TARGET] = song->position,
-        [LINK_NOTE] =
+        [LINK_NOTE_LO] =
             (uint16_t)((song->row.spoken != 0 ? SONG_SPOKEN : 0) |
                        (!tagged || phase->album[folder] != album ? SONG_OTHER_ALBUM : 0))};
     uint16_t name[LINK_WORDS] = {[LINK_FOLDER] = folder,
                                  [LINK_KIND] = LINK_BY_NAME,
                                  [LINK_MINOR] = song->rank[BUILDER_FILE],
                                  [LINK_TARGET] = song->position,
-                                 [LINK_NOTE] = song->row.name_number};
+                                 [LINK_NOTE_LO] = (uint16_t)song->row.name_number,
+                                 [LINK_NOTE_HI] = (uint16_t)(song->row.name_number >> 16)};
     bool split = song->row.start_ms != 0 || song->row.end_ms != 0;
     uint16_t title[LINK_WORDS] = {[LINK_FOLDER] = folder,
                                   [LINK_KIND] = LINK_BY_TITLE,
@@ -324,7 +335,7 @@ typedef struct FolderJudge {
 
 static void judge_link(FolderJudge *judge, const uint8_t *record)
 {
-    uint32_t note = link_word(record, LINK_NOTE);
+    uint32_t note = link_word(record, LINK_NOTE_LO) | (link_word(record, LINK_NOTE_HI) << 16);
     uint32_t kind = link_word(record, LINK_KIND);
     if (kind == LINK_BY_NUMBER) {
         uint32_t place = link_word(record, LINK_MAJOR);

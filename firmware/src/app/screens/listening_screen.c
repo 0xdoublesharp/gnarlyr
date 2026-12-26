@@ -1,4 +1,5 @@
 #include "listening_screen.h"
+#include "listening_export_file.h"
 #include "listening_work.h"
 #include "recap_cards.h"
 #include "sequential_read.h"
@@ -39,7 +40,6 @@ enum {
     EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
-    LOG_EXTENSION_BYTES = 4,
     CLEAR_EXPORT = 1,
     CLEAR_NOW = 2,
     PERCENT = 100,
@@ -207,7 +207,7 @@ void listening_screen_cancel_export(const ListeningScreen *screen)
     if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
         work->export_stage == EXPORT_WRITE) {
         if (!hal_storage_usb_busy()) {
-            (void)hal_file_remove(work->export_path);
+            listening_export_discard_temp();
         }
         work->export_stage = EXPORT_FAILED;
     }
@@ -344,65 +344,22 @@ static void fail_export(StringId reason)
     work->export_reason = reason;
 }
 
-/* Clear resets the play count but keeps the sequence. Their difference is stable through
-   reboots and ring rollover, so only exports of the same history replace each other. */
-static void name_export(const ListeningRoot *root)
-{
-    uint32_t first = root->next - root->counters.totals.plays;
-    StringBuilder name = string_builder_make(work->export_path, sizeof work->export_path);
-    string_builder_append(&name, LISTENING_EXPORT_PATH);
-    if (first != 1) {
-        name.length -= LOG_EXTENSION_BYTES;
-        const char *extension = LISTENING_EXPORT_PATH + name.length;
-        string_builder_append_char(&name, '-');
-        string_builder_append_unsigned(&name, first);
-        string_builder_append(&name, extension);
-    }
-}
-
-static bool export_file_size(uint32_t *size)
-{
-    HalFile file;
-    if (!hal_file_open(&file, work->export_path)) {
-        return false;
-    }
-    *size = file.size;
-    hal_file_close(&file);
-    return true;
-}
-
-static bool prepare_export_file(uint32_t bytes)
-{
-    uint32_t size = 0;
-    bool exists = export_file_size(&size);
-    if (exists && size != bytes) {
-        exists = !hal_file_remove(work->export_path);
-    }
-    if (!exists && hal_file_reserve(work->export_path, bytes) == HAL_RESERVE_NO_SPACE) {
-        fail_export(STR_STORAGE_FULL);
-        return false;
-    }
-    if (!export_file_size(&size) || size != bytes) {
-        fail_export(STR_EXPORT_WRITE_FAILED);
-        return false;
-    }
-    return true;
-}
-
 static void start_export_write(void)
 {
     ListeningExport *job = &work->export_job;
     uint32_t bytes =
         job->bytes < LISTENING_EXPORT_FILE_BYTES ? job->bytes : LISTENING_EXPORT_FILE_BYTES;
-    name_export(&job->cursor.log->root);
+    listening_export_default_path(&job->cursor.log->root, work->export_path,
+                                  sizeof work->export_path);
     if (job->plays == 0) {
         work->export_stage = EXPORT_EMPTY;
-    } else if (prepare_export_file(bytes) &&
+    } else if (listening_export_prepare_temp(bytes, &work->export_reason) &&
                listening_export_write(
-                   job, listening_store_file(&work->export_file, work->export_path, bytes))) {
+                   job,
+                   listening_store_file(&work->export_file, LISTENING_EXPORT_TEMP_PATH, bytes))) {
         work->export_stage = EXPORT_WRITE;
     } else if (work->export_stage != EXPORT_FAILED) {
-        fail_export(STR_EXPORT_WRITE_FAILED);
+        fail_export(work->export_reason != 0 ? work->export_reason : STR_EXPORT_WRITE_FAILED);
     }
 }
 
@@ -444,9 +401,8 @@ static void advance_export(ListeningScreen *screen)
     ListeningExport *job = &work->export_job;
     bool writing = work->export_stage == EXPORT_WRITE;
     if (!listening_cursor_current(&job->cursor)) {
-        if (writing && !hal_file_remove(work->export_path)) {
-            fail_export(STR_EXPORT_WRITE_FAILED);
-            return;
+        if (writing) {
+            listening_export_discard_temp();
         }
         work->ahead = (ListeningCursor){0};
         listening_export_begin(job, job->cursor.log, job->lookup);
@@ -460,11 +416,14 @@ static void advance_export(ListeningScreen *screen)
     if (result != STORE_DONE ||
         (screen->clearing_export && (writing ? job->exported : job->plays) != job->cursor.kept)) {
         if (writing) {
-            (void)hal_file_remove(work->export_path);
+            listening_export_discard_temp();
         }
         fail_export(writing ? STR_EXPORT_WRITE_FAILED : STR_HISTORY_UNAVAILABLE);
     } else if (writing) {
-        work->export_stage = EXPORT_DONE;
+        work->export_stage = listening_export_commit(&job->cursor.log->root, work->export_file.size,
+                                                     work->export_path, &work->export_reason)
+                                 ? EXPORT_DONE
+                                 : EXPORT_FAILED;
     } else {
         start_export_write();
     }

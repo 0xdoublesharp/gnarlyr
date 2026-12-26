@@ -165,9 +165,11 @@ DsdResult dsd_identify(FlacInput input, DsdTrack *track)
     if (result != DSD_READY) {
         return result;
     }
-    if (candidate.samples == 0 ||
-        (candidate.rate != 2822400 && candidate.rate != 5644800 && candidate.rate != 11289600)) {
+    if (candidate.samples == 0 || candidate.rate == 0) {
         return DSD_INVALID;
+    }
+    if (candidate.rate != 2822400 && candidate.rate != 5644800 && candidate.rate != 11289600) {
+        return DSD_UNSUPPORTED;
     }
     uint32_t decimation = candidate.rate / DSD_PCM_RATE;
     if ((candidate.samples - 1) / decimation >= UINT32_MAX) {

@@ -63,10 +63,13 @@ bool fat_write_fat_copies(FatVolume *volume, uint32_t sector_index);
 bool fat_write_chain_run(FatVolume *volume, uint32_t first, uint32_t count, uint32_t last_value);
 bool fat_write_entry(FatVolume *volume, FatFile *parent, uint32_t index, const uint8_t *entry);
 uint8_t fat_upper_ascii(char character);
+FatReserveResult fat_allocate_clusters(FatVolume *volume, uint32_t clusters, uint32_t *first);
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
                                   FatCreatedEntry *created);
 FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
                                     const FatNewEntry *entry, FatCreatedEntry *created);
+FatReserveResult exfat_replace_entry(FatVolume *volume, FatFile *parent,
+                                     const FatEntryLocation *where, const FatNewEntry *entry);
 FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,
                                 uint32_t size);
 FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,

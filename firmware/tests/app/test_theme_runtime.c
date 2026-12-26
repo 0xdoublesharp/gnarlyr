@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "app_screens.h"
@@ -1061,6 +1062,42 @@ static void an_older_pack_with_the_same_id_is_previewed_in_batches(void)
     CHECK(runtime.active && picker->checked);
 }
 
+static void many_damaged_versions_of_one_theme_stop_retrying(void)
+{
+    static uint8_t packs[6][1024];
+    static char paths[6][64];
+    reset();
+    for (int index = 0; index < 6; index++) {
+        uint32_t length = sample(packs[index], 1);
+        char version[8];
+        snprintf(version, sizeof version, "%d.0.0", index + 1);
+        memcpy(packs[index] + 100, version, strlen(version) + 1);
+        theme_fixture_seal(packs[index], length);
+        /* Corrupt payload after header so structure passes but CRC check fails. */
+        packs[index][length - 1] ^= 0xFF;
+        snprintf(paths[index], sizeof paths[index],
+                 "/" FIRMWARE_DATA_DIRECTORY "/themes/bad_%d.gtheme", index + 1);
+        fake_hal_add_file(paths[index], packs[index], length);
+    }
+    ThemeRuntime runtime = {0};
+    Toast toast = {0};
+    ThemePicker *picker = preview_first(&runtime, &toast);
+    uint32_t now = 100;
+    for (int step = 0; step < 30; step++) {
+        now += THEME_PICKER_CHECK_MS;
+        picker->screen.update(picker, now);
+    }
+    CHECK(picker->checked);
+    CHECK(!runtime.active);
+    CHECK_EQUAL(runtime.saved_base, picker->list.selected);
+    int reads = fake_hal_file_read_count();
+    for (int step = 0; step < 5; step++) {
+        now += THEME_PICKER_CHECK_MS;
+        picker->screen.update(picker, now);
+    }
+    CHECK_EQUAL(reads, fake_hal_file_read_count());
+}
+
 static void a_pack_changed_after_its_preview_is_not_saved(void)
 {
     reset();
@@ -1248,6 +1285,7 @@ int main(void)
         TEST_CASE(a_failed_save_cancels_the_previous_preview_check),
         TEST_CASE(a_closed_draw_does_not_poison_the_next_preview),
         TEST_CASE(an_older_pack_with_the_same_id_is_previewed_in_batches),
+        TEST_CASE(many_damaged_versions_of_one_theme_stop_retrying),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
         TEST_CASE(right_to_left_colour_samples_leave_the_names_on_the_right_free),
         TEST_CASE(the_picker_names_the_website_in_the_header_or_below_the_list),

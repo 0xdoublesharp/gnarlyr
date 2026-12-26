@@ -1143,6 +1143,70 @@ static void spoken_folders_never_list_by_title(void)
     check_songs(songs, 2, LIBRARY_FOLDER_NAMED, "a.mp3|b.mp3", "a.mp3|b.mp3");
 }
 
+static void mixed_music_and_unchaptered_m4b_sort_by_filename(void)
+{
+    const FolderSong songs[] = {
+        {"Mix/Z.flac", "Zed", "Album A", 0, 1},
+        {"Mix/A.m4b", "Alpha", "Book A", 0, 1},
+    };
+    check_songs(songs, 2, LIBRARY_FOLDER_NAMED, "A.m4b|Z.flac", "A.m4b|Z.flac");
+}
+
+static void distinct_high_leading_numbers_stay_numbered_without_modulo_collisions(void)
+{
+    const FolderSong songs[] = {
+        {"Mix/1 Zebra.mp3", "Zebra", "One", 0, 1},
+        {"Mix/256 Apple.mp3", "Apple", "Two", 0, 1},
+    };
+    check_songs(songs, 2, LIBRARY_FOLDER_NAMED, "1 Zebra.mp3|256 Apple.mp3",
+                "1 Zebra.mp3|256 Apple.mp3");
+    const FolderSong grouped[] = {
+        {"Mix/01-02 Zebra.mp3", "Zebra", "One", 0, 1},
+        {"Mix/10-02 Apple.mp3", "Apple", "Two", 0, 1},
+    };
+    check_songs(grouped, 2, LIBRARY_FOLDER_NAMED, "01-02 Zebra.mp3|10-02 Apple.mp3",
+                "01-02 Zebra.mp3|10-02 Apple.mp3");
+}
+
+static void same_named_folder_and_chapter_book_stay_distinct_and_ordered(void)
+{
+    BuilderTrack chapter1 =
+        track("Book.m4b", "Ch 1", "Narrator", "Narrator", "Book", "Spoken", 0, 1);
+    chapter1.sheet = "Book";
+    chapter1.chapters = true;
+    chapter1.end_ms = MINUTE_MS;
+    BuilderTrack chapter2 =
+        track("Book.m4b", "Ch 2", "Narrator", "Narrator", "Book", "Spoken", 0, 2);
+    chapter2.sheet = "Book";
+    chapter2.chapters = true;
+    chapter2.start_ms = MINUTE_MS;
+    BuilderTrack song = track("Book/song.mp3", "Song", "Band", "Band", "Single", "Pop", 0, 1);
+    const BuilderTrack forward[] = {chapter1, chapter2, song};
+    const BuilderTrack reverse[] = {song, chapter1, chapter2};
+    Opened first;
+    Opened second;
+    build_tracks(forward, 3, &first);
+    build_tracks(reverse, 3, &second);
+    CHECK_EQUAL(3, library_count(&first.library, LIBRARY_FOLDERS));
+    CHECK_EQUAL(3, library_count(&second.library, LIBRARY_FOLDERS));
+    LibraryFolder real;
+    LibraryFolder sheet;
+    CHECK(library_read_folder(&first.library, 1, &real));
+    CHECK(library_read_folder(&first.library, 2, &sheet));
+    CHECK_EQUAL(0, real.flags);
+    CHECK_EQUAL(1, real.track_count);
+    CHECK_EQUAL(LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_CHAPTERS, sheet.flags);
+    CHECK_EQUAL(2, sheet.track_count);
+    LibraryFolder real2;
+    LibraryFolder sheet2;
+    CHECK(library_read_folder(&second.library, 1, &real2));
+    CHECK(library_read_folder(&second.library, 2, &sheet2));
+    CHECK_EQUAL(0, real2.flags);
+    CHECK_EQUAL(LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_CHAPTERS, sheet2.flags);
+    free(first.built.output.bytes);
+    free(second.built.output.bytes);
+}
+
 static void tracks_past_the_highest_number_follow_their_file_names(void)
 {
     static const char *const titles[] = {"Ruth", "Judges", "Joshua", "Exodus"};
@@ -1531,6 +1595,9 @@ int main(void)
         TEST_CASE(numbers_in_titles_sort_by_value),
         TEST_CASE(files_split_by_a_sheet_come_before_the_titles_by_name),
         TEST_CASE(spoken_folders_never_list_by_title),
+        TEST_CASE(mixed_music_and_unchaptered_m4b_sort_by_filename),
+        TEST_CASE(distinct_high_leading_numbers_stay_numbered_without_modulo_collisions),
+        TEST_CASE(same_named_folder_and_chapter_book_stay_distinct_and_ordered),
         TEST_CASE(tracks_past_the_highest_number_follow_their_file_names),
         TEST_CASE(failed_scratch_reads_during_preparation_never_publish_a_database),
         TEST_CASE(failed_scratch_writes_during_preparation_never_publish_a_database),

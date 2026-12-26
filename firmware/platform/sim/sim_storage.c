@@ -205,16 +205,23 @@ static bool write_source(FILE *file, uint32_t size, const FileSource *source)
     return true;
 }
 
-HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+static HalReserveResult publish_file(const char *path, uint32_t size, const FileSource *source,
+                                     bool replace)
 {
     char resolved[PATH_CAPACITY];
     char temporary[PATH_CAPACITY];
     struct stat existing;
-    if (size == 0 || !sim_storage_host_path(path, resolved, sizeof resolved)) {
+    if (size == 0 || source == NULL || source->read == NULL ||
+        !sim_storage_host_path(path, resolved, sizeof resolved)) {
         return HAL_RESERVE_FAILED;
     }
     if (stat(resolved, &existing) == 0) {
-        return HAL_RESERVE_EXISTS;
+        if (!replace) {
+            return HAL_RESERVE_EXISTS;
+        }
+        if (S_ISDIR(existing.st_mode)) {
+            return HAL_RESERVE_FAILED;
+        }
     }
     int count = snprintf(temporary, sizeof temporary, "%s.tmp", resolved);
     if (count <= 0 || (size_t)count >= sizeof temporary) {
@@ -227,12 +234,24 @@ HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSou
     bool written = write_source(file, size, source);
     written = fclose(file) == 0 && written;
 #if defined(_WIN32)
-    bool published = written && rename(temporary, resolved) == 0;
+    bool published =
+        written && (replace ? replace_file(temporary, resolved) : rename(temporary, resolved) == 0);
 #else
-    bool published = written && link(temporary, resolved) == 0;
+    bool published =
+        written && (replace ? replace_file(temporary, resolved) : link(temporary, resolved) == 0);
 #endif
     (void)remove(temporary);
     return published ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_file(path, size, source, false);
+}
+
+HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_file(path, size, source, true);
 }
 
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)

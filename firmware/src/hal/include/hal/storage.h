@@ -41,6 +41,7 @@ typedef enum HalReserveResult {
 HalReserveResult hal_file_reserve(const char *path, uint32_t size);
 HalReserveResult hal_file_grow(const char *path, uint32_t size);
 HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source);
+HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source);
 
 bool hal_internal_file_read(const char *path, void *buffer, uint32_t length);
 bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length);

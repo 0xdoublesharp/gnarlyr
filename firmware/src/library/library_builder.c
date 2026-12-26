@@ -93,7 +93,7 @@ static bool open_folder_table(BuilderState *state)
 
 static uint32_t folder_hash(uint32_t seed, uint32_t parent, const char *name, uint32_t length)
 {
-    uint8_t prefix[2] = {(uint8_t)parent, (uint8_t)(parent >> 8)};
+    uint8_t prefix[3] = {(uint8_t)parent, (uint8_t)(parent >> 8), (uint8_t)(parent >> 16)};
     return hash_update(hash_update(seed, prefix, sizeof prefix), name, length);
 }
 

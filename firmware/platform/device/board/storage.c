@@ -194,17 +194,28 @@ CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path
     return reserve_result(result);
 }
 
+CORE_COLD static HalReserveResult reserve_path(const char *path, const FatReserveRequest *request)
+{
+    FatVolume *target = board_route_volume(&path);
+    return reserve_in(target, path, request);
+}
+
 CORE_COLD HalReserveResult hal_file_publish(const char *path, uint32_t size,
                                             const FileSource *source)
 {
-    FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, &(FatReserveRequest){.size = size, .source = source});
+    return reserve_path(path, &(FatReserveRequest){.size = size, .source = source});
+}
+
+CORE_COLD HalReserveResult hal_file_replace(const char *path, uint32_t size,
+                                            const FileSource *source)
+{
+    return reserve_path(path,
+                        &(FatReserveRequest){.size = size, .source = source, .replace = true});
 }
 
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
-    FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, &(FatReserveRequest){.size = size, .grow = true});
+    return reserve_path(path, &(FatReserveRequest){.size = size, .grow = true});
 }
 
 CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)

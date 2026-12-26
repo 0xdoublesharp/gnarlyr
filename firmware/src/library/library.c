@@ -117,6 +117,15 @@ bool library_read_group(const Library *library, LibrarySection section, uint32_t
     return true;
 }
 
+static bool valid_folder_flags(uint16_t flags)
+{
+    static const uint16_t ALLOWED = (1u << 0) | (1u << LIBRARY_FOLDER_SHEET) |
+                                    (1u << (LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_CHAPTERS)) |
+                                    (1u << LIBRARY_FOLDER_NAMED) |
+                                    (1u << (LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED));
+    return flags <= (LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED) && (ALLOWED >> flags & 1u) != 0;
+}
+
 bool library_read_folder(const Library *library, uint32_t index, LibraryFolder *folder)
 {
     uint8_t record[FOLDER_SIZE];
@@ -131,8 +140,15 @@ bool library_read_folder(const Library *library, uint32_t index, LibraryFolder *
         .track_count = (uint16_t)bytes_le16(record + 12),
         .flags = (uint16_t)bytes_le16(record + 14),
     };
+    uint32_t links = library->sections[LIBRARY_LINKS].count;
+    uint32_t span = (uint32_t)folder->subfolder_count + folder->track_count;
+    uint32_t need = (folder->flags & LIBRARY_FOLDER_TITLED) != 0 ? 2u * span : span;
+    if (!valid_folder_flags(folder->flags) || folder->first_link > links ||
+        need > links - folder->first_link) {
+        return false;
+    }
     if ((folder->flags & LIBRARY_FOLDER_TITLED) != 0 && !library->folder_files) {
-        folder->first_link += (uint32_t)folder->subfolder_count + folder->track_count;
+        folder->first_link += span;
     }
     return true;
 }

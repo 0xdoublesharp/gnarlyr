@@ -560,7 +560,7 @@ static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
     return FAT_RESERVE_CREATED;
 }
 
-static FatReserveResult allocate_clusters(FatVolume *volume, uint32_t clusters, uint32_t *first)
+FatReserveResult fat_allocate_clusters(FatVolume *volume, uint32_t clusters, uint32_t *first)
 {
     FatReserveResult result = find_free_run(volume, clusters, first);
     if (result == FAT_RESERVE_CREATED) {
@@ -589,7 +589,7 @@ FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEnt
     uint32_t needed = fat_size_clusters(volume, size);
     if (needed > tail.count) {
         uint32_t first = 0;
-        FatReserveResult result = allocate_clusters(volume, needed - tail.count, &first);
+        FatReserveResult result = fat_allocate_clusters(volume, needed - tail.count, &first);
         if (result != FAT_RESERVE_CREATED) {
             return result;
         }
@@ -627,7 +627,7 @@ FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatN
         }
     }
     if (result == FAT_RESERVE_CREATED) {
-        result = allocate_clusters(volume, clusters, &first);
+        result = fat_allocate_clusters(volume, clusters, &first);
     }
     if (result != FAT_RESERVE_CREATED) {
         return result;

@@ -9,6 +9,7 @@
 #include "fixture_library.h"
 #include "listening_fixture.h"
 #include "screen_snapshot.h"
+#include "screens/listening_export_file.h"
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "test_pack.h"
@@ -284,6 +285,12 @@ static bool export_file_exists(void)
     return fake_hal_file_bytes(LISTENING_EXPORT_PATH, &size) != NULL || size != 0;
 }
 
+static bool temp_export_exists(void)
+{
+    uint32_t size = 0;
+    return fake_hal_file_bytes(LISTENING_EXPORT_TEMP_PATH, &size) != NULL || size != 0;
+}
+
 static void fill_history(void)
 {
     for (uint32_t play = 0; play < LISTENING_LOG_CAPACITY; play++) {
@@ -445,10 +452,12 @@ static void the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler
     check_scrobbler_file(2);
     CHECK_EQUAL(2, store.log.root.counters.totals.plays);
     CHECK_EQUAL(0, fake_hal_audio_play_count());
+    int reserves = fake_hal_reserve_count();
     for (int step = 0; step < 20; step++) {
         tick();
     }
-    CHECK_EQUAL(1, fake_hal_reserve_count());
+    CHECK_EQUAL(reserves, fake_hal_reserve_count());
+    CHECK(!temp_export_exists());
     start(false);
     add_play(0, true);
     choose(4);
@@ -457,7 +466,7 @@ static void the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler
     check_scrobbler_file(1);
 }
 
-static void an_existing_export_file_of_another_size_is_replaced_whole(void)
+static void an_owned_export_file_is_replaced_while_foreign_files_stay_untouched(void)
 {
     static uint8_t stale[64 * 1024];
     static const uint32_t SIZES[] = {10, sizeof stale, LISTENING_EXPORT_FILE_BYTES};
@@ -469,8 +478,57 @@ static void an_existing_export_file_of_another_size_is_replaced_whole(void)
         choose(4);
         finish_export();
         CHECK(saw(i18n_text(STR_EXPORT_DONE)));
-        check_scrobbler_file(2);
+        CHECK(saw_whole(formatted(STR_EXPORT_SAVED, 2, "/.scrobbler-1-2.log")));
+        check_export_at("/.scrobbler-1-2.log", 2);
+        uint32_t size = 0;
+        const uint8_t *kept = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &size);
+        CHECK_EQUAL(SIZES[index], size);
+        CHECK(SIZES[index] > sizeof stale || (kept != NULL && kept[0] == 'x'));
     }
+    /* An earlier export from a previous firmware version with matching plays is updated. */
+    start(false);
+    add_play(0, true);
+    choose(4);
+    finish_export();
+    uint32_t first_size = 0;
+    const uint8_t *first_bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &first_size);
+    const char *first_play = strstr((const char *)first_bytes, "#CLIENT/");
+    CHECK(first_play != NULL);
+    first_play = strchr(first_play, '\n') + 1;
+    char older[512];
+    int older_length = snprintf(
+        older, sizeof older, "#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/Gnarlyr 1.0.2\n%.*s",
+        (int)(first_size - (uint32_t)(first_play - (const char *)first_bytes)), first_play);
+    CHECK(older_length > 0);
+    CHECK(hal_file_remove(LISTENING_EXPORT_PATH));
+    fake_hal_add_file(LISTENING_EXPORT_PATH, (const uint8_t *)older, (uint32_t)older_length);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(4, true);
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK(saw_whole(saved_text(2)));
+    check_scrobbler_file(2);
+    uint32_t side_size = 0;
+    CHECK(fake_hal_file_bytes("/.scrobbler-1-2.log", &side_size) == NULL);
+    /* A trailing play line whose artist starts with '#' is not mistaken for padding. */
+    char hash_artist[512];
+    int hash_length =
+        snprintf(hash_artist, sizeof hash_artist,
+                 "%.*s#1 Dads\tAlbum\tOther\t1\t200\tL\t1700000100\t\n", older_length, older);
+    CHECK(hash_length > 0);
+    CHECK(hal_file_remove(LISTENING_EXPORT_PATH));
+    fake_hal_add_file(LISTENING_EXPORT_PATH, (const uint8_t *)hash_artist, (uint32_t)hash_length);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK(saw_whole(formatted(STR_EXPORT_SAVED, 2, "/.scrobbler-1-2.log")));
+    check_export_at("/.scrobbler-1-2.log", 2);
+    uint32_t kept_size = 0;
+    const uint8_t *kept = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &kept_size);
+    CHECK_EQUAL((uint32_t)hash_length, kept_size);
+    CHECK(kept != NULL && memcmp(kept, hash_artist, (size_t)hash_length) == 0);
 }
 
 static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
@@ -506,13 +564,17 @@ static void both_export_passes_resolve_the_same_songs_across_search_windows(void
 static void storage_and_write_failures_say_what_went_wrong_without_changing_history(void)
 {
     for (int failure = 0; failure < 4; failure++) {
-        start(true);
+        start(failure != 2);
         if (failure == 0) {
             fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
         } else if (failure == 1) {
             fake_hal_fail_file_writes(LISTENING_EXPORT_PATH);
         } else if (failure == 2) {
-            fake_hal_add_file(LISTENING_EXPORT_PATH, NULL, 10);
+            add_play(0, true);
+            choose(4);
+            finish_export();
+            key(KEY_BACK, KEY_GESTURE_PRESS);
+            add_play(4, true);
             fake_hal_fail_file_writes(LISTENING_EXPORT_PATH);
         } else {
             disk.refuse_reads = true;
@@ -527,10 +589,13 @@ static void storage_and_write_failures_say_what_went_wrong_without_changing_hist
                   : saw_whole(i18n_text(reason)));
         CHECK_EQUAL(2, store.log.root.counters.totals.plays);
         CHECK(fake_hal_audio_service_count() > 0);
+        CHECK(!temp_export_exists());
+        if (failure == 2) {
+            check_scrobbler_file(1);
+        } else {
+            CHECK(!export_file_exists());
+        }
     }
-    uint32_t size = 0;
-    fake_hal_file_bytes(LISTENING_EXPORT_PATH, &size);
-    CHECK_EQUAL(0, size);
 }
 
 static void backing_out_before_export_measurement_does_not_create_a_file(void)
@@ -550,14 +615,24 @@ static void backing_out_before_export_measurement_does_not_create_a_file(void)
 static void leaving_while_the_file_is_written_removes_the_partial_file(void)
 {
     for (int home = 0; home < 2; home++) {
-        start(false);
+        start(true);
+        choose(4);
+        finish_export();
+        check_scrobbler_file(2);
+        key(KEY_BACK, KEY_GESTURE_PRESS);
         fill_history();
         choose(4);
-        tick_until_writing();
-        CHECK(export_file_exists());
+        int before = fake_hal_reserve_count();
+        for (int step = 0; step < 200 && fake_hal_reserve_count() == before; step++) {
+            tick();
+        }
+        CHECK_EQUAL(before + 1, fake_hal_reserve_count());
+        tick();
+        CHECK(temp_export_exists());
         ScreenAction action = key(KEY_BACK, home ? KEY_GESTURE_LONG_PRESS : KEY_GESTURE_PRESS);
         CHECK_EQUAL(home ? SCREEN_ACTION_POP_TO_ROOT : SCREEN_ACTION_NONE, action.type);
-        CHECK(!export_file_exists());
+        CHECK(!temp_export_exists());
+        check_scrobbler_file(2);
         if (!home) {
             CHECK_EQUAL(4, screen.list.selected);
             CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
@@ -573,13 +648,14 @@ static void play_on_the_export_screen_neither_restarts_nor_stacks_it(void)
         CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
     }
     finish_export();
+    int reserves = fake_hal_reserve_count();
     for (int press = 0; press < 4; press++) {
         CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
         tick();
     }
     draw();
     CHECK(saw(i18n_text(STR_EXPORT_DONE)));
-    CHECK_EQUAL(1, fake_hal_reserve_count());
+    CHECK_EQUAL(reserves, fake_hal_reserve_count());
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(4, screen.list.selected);
     CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_BACK, KEY_GESTURE_PRESS).type);
@@ -814,15 +890,73 @@ static void a_cancelled_export_after_a_clear_discards_only_the_new_partial_file(
     fill_history();
     open_clear();
     confirm_choice(1);
-    for (int step = 0; step < 200 && fake_hal_reserve_count() < 2; step++) {
+    int before = fake_hal_reserve_count();
+    for (int step = 0; step < 200 && fake_hal_reserve_count() == before; step++) {
         tick();
     }
-    CHECK_EQUAL(2, fake_hal_reserve_count());
+    CHECK_EQUAL(before + 1, fake_hal_reserve_count());
     key(KEY_BACK, KEY_GESTURE_PRESS);
     check_scrobbler_file(2);
-    uint32_t size;
+    CHECK(!temp_export_exists());
+    uint32_t size = 0;
     CHECK(fake_hal_file_bytes("/.scrobbler-3.log", &size) == NULL && size == 0);
     CHECK_EQUAL(LISTENING_LOG_CAPACITY, store.log.root.kept);
+}
+
+static void a_restored_history_keeps_earlier_exports_and_uses_a_new_file(void)
+{
+    static ListeningDisk backup;
+    start(true);
+    export_and_clear();
+    backup = disk;
+    add_play(4, true);
+    choose(4);
+    finish_export();
+    check_export_at("/.scrobbler-3.log", 1);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+
+    /* Restore the backup taken right after clear, then play a different song. */
+    disk = backup;
+    listening_store_attach(&store, &fixture.library, listening_disk_file(&disk, sizeof disk.bytes));
+    add_play(0, true);
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK(saw_whole(formatted(STR_EXPORT_ONE_SAVED, 1, "/.scrobbler-3-2.log")));
+    check_export_at("/.scrobbler-3.log", 1);
+    check_export_at("/.scrobbler-3-2.log", 1);
+    uint32_t first_size = 0, second_size = 0;
+    const uint8_t *first_bytes = fake_hal_file_bytes("/.scrobbler-3.log", &first_size);
+    const uint8_t *second_bytes = fake_hal_file_bytes("/.scrobbler-3-2.log", &second_size);
+    CHECK(first_size != second_size || memcmp(first_bytes, second_bytes, first_size) != 0);
+
+    /* Continuing the restored history refreshes /.scrobbler-3-2.log without another suffix. */
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(4, true);
+    choose(4);
+    finish_export();
+    CHECK(saw_whole(formatted(STR_EXPORT_SAVED, 2, "/.scrobbler-3-2.log")));
+    check_export_at("/.scrobbler-3.log", 1);
+    check_export_at("/.scrobbler-3-2.log", 2);
+    uint32_t third_size = 0;
+    CHECK(fake_hal_file_bytes("/.scrobbler-3-3.log", &third_size) == NULL);
+
+    /* Restoring an older, shorter backup never truncates a longer /.scrobbler.log. */
+    start(false);
+    add_play(0, true);
+    backup = disk;
+    add_play(4, true);
+    choose(4);
+    finish_export();
+    check_scrobbler_file(2);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    disk = backup;
+    listening_store_attach(&store, &fixture.library, listening_disk_file(&disk, sizeof disk.bytes));
+    choose(4);
+    finish_export();
+    CHECK(saw_whole(formatted(STR_EXPORT_ONE_SAVED, 1, "/.scrobbler-1-2.log")));
+    check_scrobbler_file(2);
+    check_export_at("/.scrobbler-1-2.log", 1);
 }
 
 static void failed_or_cancelled_export_first_preserves_history(void)
@@ -1153,6 +1287,7 @@ int main(void)
         TEST_CASE(a_failed_export_after_a_clear_keeps_the_file_and_the_new_history),
         TEST_CASE(an_incomplete_export_cannot_clear_history_or_replace_an_earlier_export),
         TEST_CASE(a_cancelled_export_after_a_clear_discards_only_the_new_partial_file),
+        TEST_CASE(a_restored_history_keeps_earlier_exports_and_uses_a_new_file),
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),
         TEST_CASE(ranking_and_export_close_a_shared_history_handle_every_tick),
@@ -1164,7 +1299,7 @@ int main(void)
         TEST_CASE(an_empty_history_says_there_is_nothing_to_export_and_writes_no_file),
         TEST_CASE(plays_of_songs_gone_from_the_library_are_explained_instead_of_exported),
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
-        TEST_CASE(an_existing_export_file_of_another_size_is_replaced_whole),
+        TEST_CASE(an_owned_export_file_is_replaced_while_foreign_files_stay_untouched),
         TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),

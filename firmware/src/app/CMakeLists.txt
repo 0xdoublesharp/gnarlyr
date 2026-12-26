@@ -9,6 +9,7 @@ add_library(echo_app STATIC
     standby.c
     cassette_art.c
     modules/listening_module.c
+    screens/listening_export_file.c
     screens/listening_screen.c
     screens/moments_screen.c
     screens/lyrics_screen.c

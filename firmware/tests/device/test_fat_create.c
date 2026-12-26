@@ -1482,9 +1482,110 @@ static void exfat_bitmap_and_clear_hold_scratch_guard_with_invalidated_cache(voi
     sparse_card_free(&card->sparse);
 }
 
+typedef struct ReplaceSource {
+    uint8_t seed;
+    uint32_t offset;
+    uint32_t fail_at;
+} ReplaceSource;
+
+static bool read_replace_pattern(void *context, void *bytes, uint32_t count)
+{
+    ReplaceSource *source = context;
+    if (source->fail_at != 0 && source->offset >= source->fail_at) {
+        return false;
+    }
+    uint8_t *out = bytes;
+    for (uint32_t index = 0; index < count; index++) {
+        out[index] = pattern_byte(source->seed, source->offset + index);
+    }
+    source->offset += count;
+    return true;
+}
+
+static void fail_replace_at(const char *fixture, uint32_t operation, bool interrupted)
+{
+    Card *card = mounted(fixture);
+    const char *path = "/.scrobbler.log";
+    uint32_t old_size = 5000;
+    uint32_t new_size = 12000;
+    ReplaceSource initial = {.seed = 11};
+    FileSource initial_source = {.read = read_replace_pattern, .context = &initial};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, path, old_size, &initial_source));
+    remount(card);
+    ReplaceSource replacement = {.seed = 23};
+    FileSource replace_source = {.read = read_replace_pattern, .context = &replacement};
+    fault.media = card->volume.device;
+    fault.operation = 0;
+    fault.fail_at = operation;
+    fault.interrupted = interrupted;
+    card->volume.device = (BlockDevice){fault_read, &fault, fault_write};
+    FatReserveRequest request = {.size = new_size, .source = &replace_source, .replace = true};
+    FatReserveResult result = FAT_RESERVE_FAILED;
+    if (setjmp(fault.cut) == 0) {
+        result = fat_reserve_request(&card->volume, path, &request);
+    }
+    remount(card);
+    FatFile file;
+    CHECK(fat_open(&card->volume, path, &file));
+    if (file.size == old_size) {
+        check_pattern_file(card, path, 11, old_size);
+    } else {
+        CHECK_EQUAL(new_size, file.size);
+        check_pattern_file(card, path, 23, new_size);
+        CHECK(!interrupted || result == FAT_RESERVE_FAILED);
+    }
+    check_fixture_files(card);
+    sparse_card_free(&card->sparse);
+}
+
+static void replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        const char *fixture = fixtures[index];
+        Card *card = mounted(fixture);
+        const char *path = "/.scrobbler.log";
+        ReplaceSource first = {.seed = 11};
+        FileSource first_source = {.read = read_replace_pattern, .context = &first};
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_source(&card->volume, path, 5000, &first_source));
+        /* Mid-stream source read failure leaves the old file completely intact. */
+        ReplaceSource broken = {.seed = 19, .fail_at = 2048};
+        FileSource broken_source = {.read = read_replace_pattern, .context = &broken};
+        FatReserveRequest broken_req = {.size = 12000, .source = &broken_source, .replace = true};
+        CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, path, &broken_req));
+        remount(card);
+        check_pattern_file(card, path, 11, 5000);
+        /* Larger and smaller replacements both succeed cleanly. */
+        ReplaceSource bigger = {.seed = 23};
+        FileSource bigger_source = {.read = read_replace_pattern, .context = &bigger};
+        FatReserveRequest bigger_req = {.size = 12000, .source = &bigger_source, .replace = true};
+        card->sparse.write_calls = 0;
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, path, &bigger_req));
+        uint32_t operations = card->sparse.write_calls;
+        CHECK(operations >= 3u);
+        remount(card);
+        check_pattern_file(card, path, 23, 12000);
+        ReplaceSource smaller = {.seed = 29};
+        FileSource smaller_source = {.read = read_replace_pattern, .context = &smaller};
+        FatReserveRequest smaller_req = {.size = 1000, .source = &smaller_source, .replace = true};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, path, &smaller_req));
+        remount(card);
+        check_pattern_file(card, path, 29, 1000);
+        check_fixture_files(card);
+        sparse_card_free(&card->sparse);
+        for (uint32_t op = 1; op <= operations; op++) {
+            fail_replace_at(fixture, op, false);
+            fail_replace_at(fixture, op, true);
+        }
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure),
         TEST_CASE(reentrant_source_reads_from_the_same_volume_without_cache_aliasing),
         TEST_CASE(exfat_bitmap_and_clear_hold_scratch_guard_with_invalidated_cache),
         TEST_CASE(reserving_and_publishing_batch_contiguous_sector_writes),

@@ -71,11 +71,20 @@ static void damaged_preview(ThemePicker *picker, ThemeRuntime *runtime, int at)
     theme_runtime_close(runtime);
     ThemeCatalog *catalog = theme_picker_catalog();
     int next = theme_catalog_recover(catalog, at);
+    if (next >= 0 && catalog->entries[next].valid &&
+        picker->recoveries >= THEME_DAMAGED_REMEMBERED) {
+        catalog->entries[next].valid = false;
+        next = -1;
+    }
     picker->preview = next < 0 ? runtime->saved_base : APPEARANCE_THEME_COUNT + next;
     list_view_select(&picker->list, picker->preview, picker->now_ms);
-    if (next >= 0 && catalog->entries[next].valid &&
-        !open_preview(picker, &catalog->entries[next])) {
-        catalog->entries[next].valid = false;
+    if (next >= 0 && catalog->entries[next].valid) {
+        picker->recoveries++;
+        if (!open_preview(picker, &catalog->entries[next])) {
+            theme_catalog_mark_damaged(catalog->entries[next].filename);
+            catalog->entries[next].valid = false;
+            picker->checked = true;
+        }
     }
 }
 
@@ -85,6 +94,7 @@ static void preview(ThemePicker *picker)
         return;
     }
     picker->preview = picker->list.selected;
+    picker->recoveries = 0;
     ThemeRuntime *runtime = runtime_of(picker);
     int index = picker->preview;
     picker->checked = true;

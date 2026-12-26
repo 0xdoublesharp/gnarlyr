@@ -270,6 +270,39 @@ static void exhausted_cover_retries_skip_font_refresh(void)
     CHECK_EQUAL(0, read_guard_record().covers_pending);
 }
 
+static void unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes(void)
+{
+    static const char BAD_CUE[] =
+        "FILE \"Song.mp3\" MP3\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"One\"\r\n    INDEX 01 00:00:00\r\n";
+    static const char BAD_LIST[] = "Song.mp3\n";
+    const char *paths[] = {"/bad.cue", "/bad.m3u"};
+    const char *bodies[] = {BAD_CUE, BAD_LIST};
+    for (int mode = 0; mode < 2; mode++) {
+        uint32_t flag = mode == 1 ? SCAN_FULL_REQUEST : 0;
+        for (int index = 0; index < 2; index++) {
+            fake_hal_reset();
+            fake_hal_set_list_root(true);
+            fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+            fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+            fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+            fake_hal_add_file(paths[index], (const uint8_t *)bodies[index],
+                              (uint32_t)strlen(bodies[index]));
+            fake_hal_fail_file_reads(paths[index]);
+            /* First attempt aborts cleanly rather than publishing an incomplete scan. */
+            CHECK_EQUAL(SCAN_READ_FAILED, rescan(flag).result);
+            ScanGuard after_first = read_guard_record();
+            CHECK_EQUAL(1, after_first.running);
+            CHECK(after_first.mark != 0);
+            /* Next attempt (automatic or manual) records the bad file in skips[] and finishes. */
+            CHECK_EQUAL(SCAN_OK, rescan(flag | 1u).result);
+            ScanGuard after_second = read_guard_record();
+            CHECK_EQUAL(0, after_second.running);
+            CHECK(after_second.skips[0] != 0);
+        }
+    }
+}
+
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
 {
     RescanOutcome result = {.result = SCAN_OK, .stats = {.tracks = 4}, .missing_names = 2};
@@ -282,6 +315,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_scan_reports_both_tracks_and_names_missing_fonts),
+        TEST_CASE(unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes),
         TEST_CASE(read_failure_reports_card_read_message_rather_than_write_failed),
         TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),

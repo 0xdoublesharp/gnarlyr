@@ -316,11 +316,12 @@ void builder_row_encode(const TrackRow *row, uint8_t *bytes)
     builder_put32(bytes + 52, row->end_ms);
     builder_put16(bytes + 56, row->sheet);
     bytes[58] = row->folder_flags;
-    bytes[59] = row->name_number;
-    builder_put32(bytes + 60, row->replay_gain.track);
-    builder_put32(bytes + 64, row->replay_gain.album);
-    builder_put32(bytes + 68, row->replay_gain.track_safe);
-    builder_put32(bytes + 72, row->replay_gain.album_safe);
+    bytes[59] = 0;
+    builder_put32(bytes + 60, row->name_number);
+    builder_put32(bytes + 64, row->replay_gain.track);
+    builder_put32(bytes + 68, row->replay_gain.album);
+    builder_put32(bytes + 72, row->replay_gain.track_safe);
+    builder_put32(bytes + 76, row->replay_gain.album_safe);
 }
 
 void builder_row_decode(const uint8_t *bytes, TrackRow *row)
@@ -340,9 +341,9 @@ void builder_row_decode(const uint8_t *bytes, TrackRow *row)
     row->end_ms = builder_get32(bytes + 52);
     row->sheet = builder_get16(bytes + 56);
     row->folder_flags = bytes[58];
-    row->name_number = bytes[59];
-    row->replay_gain = (ReplayGain){builder_get32(bytes + 60), builder_get32(bytes + 64),
-                                    builder_get32(bytes + 68), builder_get32(bytes + 72)};
+    row->name_number = builder_get32(bytes + 60);
+    row->replay_gain = (ReplayGain){builder_get32(bytes + 64), builder_get32(bytes + 68),
+                                    builder_get32(bytes + 72), builder_get32(bytes + 76)};
 }
 
 void builder_folder_encode(const FolderRow *row, uint8_t *bytes)

@@ -4,7 +4,7 @@
 #include "library/cjk_tables.h"
 
 enum {
-    TAG_CACHE_VERSION = 0x02545344,
+    TAG_CACHE_VERSION = 0x03545344,
     BANK_BYTES = SCAN_TAG_CACHE_BYTES / 2,
     HEADER_SPACE = 512
 };

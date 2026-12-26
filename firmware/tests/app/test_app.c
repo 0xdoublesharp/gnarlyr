@@ -53,6 +53,7 @@
 #include "screen_modules.h"
 #include "screen_snapshot.h"
 #include "screens/charge_screen.h"
+#include "screens/listening_export_file.h"
 #include "screens/meter_now_playing.h"
 #include "screens/now_playing_screen.h"
 #include "screens/wire_boot.h"
@@ -1214,14 +1215,24 @@ static void add_listening_plays(uint32_t count)
     }
 }
 
-static bool export_file_exists(void)
+static bool export_file_exists_at(const char *path)
 {
     HalFile file;
-    if (!hal_file_open(&file, "/.scrobbler.log")) {
+    if (!hal_file_open(&file, path)) {
         return false;
     }
     hal_file_close(&file);
     return true;
+}
+
+static bool export_file_exists(void)
+{
+    return export_file_exists_at("/.scrobbler.log");
+}
+
+static bool export_temp_exists(void)
+{
+    return export_file_exists_at(LISTENING_EXPORT_TEMP_PATH);
 }
 
 static void start_writing_an_export(int recap_row)
@@ -1231,11 +1242,12 @@ static void start_writing_an_export(int recap_row)
     move_down(LISTENING_EXPORT_INDEX);
     tap(KEY_PLAY);
     CHECK(title_is("Export plays"));
-    for (int pass = 0; pass < 400 && !export_file_exists(); pass++) {
+    for (int pass = 0; pass < 400 && !export_temp_exists(); pass++) {
         wait_ms(FRAME_PACER_ACTIVE_MS);
     }
     wait_ms(FRAME_PACER_ACTIVE_MS);
-    CHECK(export_file_exists());
+    CHECK(export_temp_exists());
+    CHECK(!export_file_exists());
 }
 
 static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file(void)
@@ -1257,6 +1269,7 @@ static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_fi
             hold_back();
             CHECK(title_is("Home"));
         }
+        CHECK(!export_temp_exists());
         CHECK(!export_file_exists());
     }
 }

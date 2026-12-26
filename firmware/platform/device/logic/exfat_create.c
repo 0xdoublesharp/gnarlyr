@@ -297,6 +297,7 @@ static bool update_entry_lengths(FatVolume *volume, FatParentDir *parent, uint32
     stream[1] = parent->file.contiguous ? STREAM_FLAGS_CONTIGUOUS : STREAM_FLAGS_CHAINED;
     bytes_put_le32(stream + 8, valid_length);
     bytes_put_le32(stream + 12, 0);
+    bytes_put_le32(stream + 20, parent->file.first_cluster);
     bytes_put_le32(stream + 24, data_length);
     bytes_put_le32(stream + 28, 0);
     uint16_t checksum = exfat_checksum_entry(0, primary, true);
@@ -430,7 +431,8 @@ FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent, const FatE
     if (fat_size_clusters(volume, length) < tail.count) {
         length = ((tail.count - 1) << volume->cluster_shift) * FAT_SECTOR_SIZE + 1;
     }
-    FatParentDir update = {.file.contiguous = where->contiguous && !append,
+    FatParentDir update = {.file.first_cluster = where->first_cluster,
+                           .file.contiguous = where->contiguous && !append,
                            .container = *parent,
                            .entry_slot = where->index,
                            .entry_count = where->count};
@@ -476,4 +478,35 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
                    fat_terminate_directory(volume, &parent->file, &slot, count) &&
                    write_set(volume, &parent->file, slot.slot, entries, count);
     return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
+}
+
+FatReserveResult exfat_replace_entry(FatVolume *volume, FatFile *parent,
+                                     const FatEntryLocation *where, const FatNewEntry *entry)
+{
+    FatFile bitmap;
+    if (where->directory || !exfat_find_bitmap(volume, &bitmap)) {
+        return FAT_RESERVE_FAILED;
+    }
+    FatFile fresh = {.size = entry->size};
+    FatReserveResult result =
+        allocate_clusters(volume, &bitmap, fat_size_clusters(volume, entry->size), &fresh);
+    if (result != FAT_RESERVE_CREATED) {
+        return result;
+    }
+    if (!fat_prepare_contents(volume, &fresh, entry)) {
+        return FAT_RESERVE_FAILED;
+    }
+    FatParentDir update = {.file = fresh,
+                           .container = *parent,
+                           .entry_slot = where->index,
+                           .entry_count = where->count};
+    if (!update_entry_lengths(volume, &update, entry->size, entry->size)) {
+        (void)fat_release_clusters(volume, &fresh);
+        return FAT_RESERVE_FAILED;
+    }
+    FatFile old = {.first_cluster = where->first_cluster,
+                   .size = where->length,
+                   .contiguous = where->contiguous};
+    (void)fat_release_clusters(volume, &old);
+    return FAT_RESERVE_CREATED;
 }

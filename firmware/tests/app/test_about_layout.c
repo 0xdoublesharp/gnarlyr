@@ -162,9 +162,15 @@ static void a_right_to_left_value_stands_under_its_label_at_the_right(void)
     int last = 0;
     for (int index = 0; index < text_spy_count(); index++) {
         const TextSpyEntry *entry = text_spy_entry(index);
-        bool value = strcmp(entry->shown, items[1].context) == 0;
-        for (int x = 0; value && x < theme.metrics.screen_width; x++) {
-            last = canvas_pixel_at(&canvas, x, entry->baseline - 3) == entry->color ? x : last;
+        bool value = strncmp(entry->shown, "1.1.0-", 6) == 0 ||
+                     (entry->shown[0] != '\0' && strstr(items[1].context, entry->shown) != NULL);
+        for (int row = 1; value && row < 8; row++) {
+            Color background = canvas_pixel_at(&canvas, 0, entry->baseline - row);
+            for (int x = 0; x < theme.metrics.screen_width; x++) {
+                if (canvas_pixel_at(&canvas, x, entry->baseline - row) != background && x > last) {
+                    last = x;
+                }
+            }
         }
     }
     CHECK(last >= theme.metrics.screen_width - 2 * theme.metrics.padding);

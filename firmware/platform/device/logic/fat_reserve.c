@@ -1,5 +1,6 @@
 #include "device/fat.h"
 
+#include "core/bytes.h"
 #include "fat_create.h"
 #include "fat_layout.h"
 
@@ -298,15 +299,63 @@ static FatReserveResult grow_file(FatVolume *volume, FatFile *directory,
                                           : fat_grow_entry(volume, directory, where, size);
 }
 
+static FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,
+                                          const FatEntryLocation *where, const FatNewEntry *entry)
+{
+    uint32_t first = 0;
+    FatReserveResult result =
+        fat_allocate_clusters(volume, fat_size_clusters(volume, entry->size), &first);
+    if (result != FAT_RESERVE_CREATED) {
+        return result;
+    }
+    FatFile fresh = {.first_cluster = first, .size = entry->size};
+    if (!fat_prepare_contents(volume, &fresh, entry)) {
+        return FAT_RESERVE_FAILED;
+    }
+    uint32_t slot = where->index + where->count - 1;
+    const uint8_t *existing = fat_read_entry(volume, parent, slot);
+    if (existing == NULL) {
+        (void)fat_release_clusters(volume, &fresh);
+        return FAT_RESERVE_FAILED;
+    }
+    uint8_t sfn[ENTRY_SIZE];
+    __builtin_memcpy(sfn, existing, sizeof sfn);
+    if (volume->type == FAT_TYPE_32) {
+        bytes_put_le16(sfn + 20, (uint16_t)(first >> 16));
+    }
+    bytes_put_le16(sfn + 26, (uint16_t)first);
+    bytes_put_le32(sfn + 28, entry->size);
+    if (!fat_write_entry(volume, parent, slot, sfn)) {
+        (void)fat_release_clusters(volume, &fresh);
+        return FAT_RESERVE_FAILED;
+    }
+    FatFile old = {.first_cluster = where->first_cluster,
+                   .size = where->length,
+                   .contiguous = where->contiguous};
+    (void)fat_release_clusters(volume, &old);
+    return FAT_RESERVE_CREATED;
+}
+
+static FatReserveResult replace_file(FatVolume *volume, FatFile *directory,
+                                     const FatEntryLocation *where, const FatNewEntry *entry)
+{
+    if (where->directory) {
+        return FAT_RESERVE_FAILED;
+    }
+    return volume->type == FAT_TYPE_EXFAT ? exfat_replace_entry(volume, directory, where, entry)
+                                          : fat_replace_entry(volume, directory, where, entry);
+}
+
 static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const FatNewEntry *entry,
-                             bool grow)
+                             const FatReserveRequest *request)
 {
     FatEntryLocation where;
     bool last = !entry->directory;
     if (fat_locate_entry(volume, &directory->file, entry->name, entry->length, &where)) {
         if (last) {
-            return grow ? grow_file(volume, &directory->file, &where, entry->size)
-                        : FAT_RESERVE_EXISTS;
+            return request->grow      ? grow_file(volume, &directory->file, &where, entry->size)
+                   : request->replace ? replace_file(volume, &directory->file, &where, entry)
+                                      : FAT_RESERVE_EXISTS;
         }
         if (!where.directory) {
             return FAT_RESERVE_FAILED;
@@ -318,7 +367,7 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
         descend(directory, &found, where.index, where.count);
         return FAT_RESERVE_EXISTS;
     }
-    if (grow) {
+    if (request->grow) {
         return FAT_RESERVE_FAILED;
     }
     FatCreatedEntry created = {.slot = 0};
@@ -336,6 +385,7 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
     fat_cache_assert_idle(volume);
     volume->parent_valid = false;
     if (request->size == 0 || volume->device.write == NULL ||
+        (request->replace && (request->grow || request->source == NULL)) ||
         (request->source != NULL && (request->grow || request->source->read == NULL))) {
         return FAT_RESERVE_FAILED;
     }
@@ -350,7 +400,7 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
             rest++;
         }
         FatNewEntry entry = {path, length, *rest != '\0', request->size, request->source};
-        FatReserveResult result = step(volume, &directory, &entry, request->grow);
+        FatReserveResult result = step(volume, &directory, &entry, request);
         if (!entry.directory || result != FAT_RESERVE_EXISTS) {
             return result;
         }

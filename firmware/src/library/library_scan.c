@@ -57,7 +57,7 @@ static uint32_t entry_bytes(const ScanState *state, uint32_t offset, bool placed
     return 2 + scan_text_length(scan_entry_name(state, offset)) + place;
 }
 
-static int compare_texts(const char *left, const char *right)
+int scan_compare_texts(const char *left, const char *right)
 {
     const unsigned char *a = (const unsigned char *)left;
     const unsigned char *b = (const unsigned char *)right;
@@ -70,7 +70,7 @@ static int compare_texts(const char *left, const char *right)
 
 static int compare_names(const ScanState *state, uint32_t left, uint32_t right)
 {
-    return compare_texts(scan_entry_name(state, left), scan_entry_name(state, right));
+    return scan_compare_texts(scan_entry_name(state, left), scan_entry_name(state, right));
 }
 
 static void merge_names(const ScanState *state, const uint32_t *from, uint32_t *to, uint32_t start,
@@ -192,6 +192,8 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
     }
     level->start = start;
     level->partial = false;
+    level->batched = false;
+    level->has_cue = false;
     return index_listing(state, start, count, level);
 }
 
@@ -222,7 +224,7 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
     uint32_t write = batch->start;
     for (uint32_t read = batch->start; read < state->listing_used;) {
         uint32_t size = entry_bytes(state, read, state->placing);
-        if (compare_texts(scan_entry_name(state, read), state->cutoff) < 0) {
+        if (scan_compare_texts(scan_entry_name(state, read), state->cutoff) < 0) {
             for (uint32_t index = 0; index < size; index++) {
                 state->listing[write + index] = state->listing[read + index];
             }
@@ -237,8 +239,8 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
 
 static bool wanted(const ScanState *state, const Batch *batch, const char *name)
 {
-    return name[0] != '.' && (batch->after == NULL || compare_texts(name, batch->after) > 0) &&
-           (!batch->cut || compare_texts(name, state->cutoff) < 0);
+    return name[0] != '.' && (batch->after == NULL || scan_compare_texts(name, batch->after) > 0) &&
+           (!batch->cut || scan_compare_texts(name, state->cutoff) < 0);
 }
 
 static ScanResult add_to_batch(ScanState *state, Batch *batch)
@@ -250,7 +252,7 @@ static ScanResult add_to_batch(ScanState *state, Batch *batch)
             return SCAN_FOLDER_TOO_BIG;
         }
         keep_smaller_half(state, batch);
-        if (compare_texts(state->entry.name, state->cutoff) >= 0) {
+        if (scan_compare_texts(state->entry.name, state->cutoff) >= 0) {
             return SCAN_OK;
         }
     }
@@ -282,8 +284,13 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     }
     state->placing = false;
     state->listing_used = batch.start;
+    bool has_cue = false;
     ScanResult result = SCAN_OK;
     while (result == SCAN_OK && files->next_entry(files->context, &state->entry)) {
+        if (!state->entry.directory && state->entry.name[0] != '.' &&
+            scan_is_cue_name(state->entry.name)) {
+            has_cue = true;
+        }
         if (wanted(state, &batch, state->entry.name)) {
             result = add_to_batch(state, &batch);
         }
@@ -298,6 +305,8 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     }
     level->start = start;
     level->partial = batch.cut;
+    level->batched = true;
+    level->has_cue = has_cue;
     return index_listing(state, batch.start, batch.count, level);
 }
 

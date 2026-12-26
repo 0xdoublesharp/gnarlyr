@@ -30,6 +30,7 @@ typedef struct FatReserveRequest {
     uint32_t size;
     const FileSource *source;
     bool grow;
+    bool replace;
 } FatReserveRequest;
 
 typedef enum FatType {

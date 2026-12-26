@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "core/bytes.h"
 #include "core/utf8.h"
 #include "fuzz_source.h"
 #include "library/library.h"
@@ -117,7 +118,15 @@ static void check_groups(const Library *first, const Library *second, uint32_t s
     }
 }
 
-static void check_folder(const Library *first, Library *second, uint32_t selected)
+static bool valid_folder_flags(uint16_t flags)
+{
+    return flags == 0 || flags == LIBRARY_FOLDER_SHEET ||
+           flags == (LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_CHAPTERS) ||
+           flags == LIBRARY_FOLDER_NAMED || flags == (LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED);
+}
+
+static void check_folder(const Library *first, Library *second, const uint8_t *data,
+                         uint32_t selected)
 {
     uint32_t count = library_count(first, LIBRARY_FOLDERS);
     LibraryFolder left;
@@ -125,16 +134,30 @@ static void check_folder(const Library *first, Library *second, uint32_t selecte
     fuzz_require(!library_read_folder(first, count, &left));
     if (count > 0) {
         uint32_t index = selected % count;
-        fuzz_require(library_read_folder(first, index, &left));
-        fuzz_require(library_read_folder(second, index, &right));
-        fuzz_require(same_folder(&left, &right));
+        const uint8_t *raw = data + first->sections[LIBRARY_FOLDERS].offset + index * 16u;
+        uint16_t subfolders = (uint16_t)bytes_le16(raw + 6);
+        uint32_t first_link = bytes_le32(raw + 8);
+        uint16_t tracks = (uint16_t)bytes_le16(raw + 12);
+        uint16_t flags = (uint16_t)bytes_le16(raw + 14);
+        uint32_t links = library_count(first, LIBRARY_LINKS);
+        uint32_t span = (uint32_t)subfolders + tracks;
+        uint32_t need = (flags & LIBRARY_FOLDER_TITLED) != 0 ? 2u * span : span;
+        bool expected =
+            valid_folder_flags(flags) && first_link <= links && need <= links - first_link;
+        fuzz_require(library_read_folder(first, index, &left) == expected);
+        fuzz_require(library_read_folder(second, index, &right) == expected);
         second->folder_files = true;
-        fuzz_require(library_read_folder(second, index, &right));
+        LibraryFolder by_file;
+        fuzz_require(library_read_folder(second, index, &by_file) == expected);
         second->folder_files = false;
-        if ((right.flags & LIBRARY_FOLDER_TITLED) != 0) {
-            right.first_link += (uint32_t)right.subfolder_count + right.track_count;
+        if (expected) {
+            fuzz_require(same_folder(&left, &right));
+            fuzz_require(by_file.first_link == first_link);
+            if ((by_file.flags & LIBRARY_FOLDER_TITLED) != 0) {
+                by_file.first_link += span;
+            }
+            fuzz_require(same_folder(&left, &by_file));
         }
-        fuzz_require(same_folder(&left, &right));
     }
 }
 
@@ -220,7 +243,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     check_track(&first, &second, selected);
     check_album(&first, &second, selected);
     check_groups(&first, &second, selected);
-    check_folder(&first, &second, selected);
+    check_folder(&first, &second, data, selected);
     check_indices(&first, &second, selected);
     check_string(&first, &second, data, selected);
     fuzz_require(!first_source.invalid_read && !second_source.invalid_read);

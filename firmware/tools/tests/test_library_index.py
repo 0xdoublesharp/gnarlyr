@@ -346,10 +346,23 @@ class LooseFolderTest(unittest.TestCase):
         self.assertEqual(["Apple", "Lemon", "Mango", "Zebra"], titles)
 
     def test_name_numbers_end_at_the_first_letter(self):
-        for name, number in (("Song 1.mp3", 0), ("", 0), ("\u0661 Song.mp3", 0), ("00 Intro.mp3", 1),
-                             ("7 Rings.mp3", 8), ("1-02 Song 9.mp3", 103), ("255.mp3", 1),
-                             ("12 \u00e94.mp3", 13)):
-            self.assertEqual(number, library_index.name_number(name), name)
+        for name in ("Song 1.mp3", "", "\u0661 Song.mp3"):
+            self.assertEqual(0, library_index.name_number(name), name)
+        for name in ("00 Intro.mp3", "7 Rings.mp3", "1-02 Song 9.mp3", "255.mp3",
+                     "12 \u00e94.mp3"):
+            self.assertNotEqual(0, library_index.name_number(name), name)
+        self.assertEqual(library_index.name_number("00 Intro.mp3"),
+                         library_index.name_number("0 Intro.mp3"))
+        self.assertEqual(library_index.name_number("01 Zebra.mp3"),
+                         library_index.name_number("1 Zebra.mp3"))
+        self.assertEqual(library_index.name_number("12 \u00e94.mp3"),
+                         library_index.name_number("12 a.mp3"))
+        self.assertNotEqual(library_index.name_number("00 Intro.mp3"),
+                            library_index.name_number("255.mp3"))
+        self.assertNotEqual(library_index.name_number("1 Zebra.mp3"),
+                            library_index.name_number("256 Apple.mp3"))
+        self.assertNotEqual(library_index.name_number("01-02 Zebra.mp3"),
+                            library_index.name_number("10-02 Apple.mp3"))
 
     def test_equal_titles_follow_the_artist_and_numbers_sort_by_value(self):
         songs = [replace(loose_song(f"Mix/{artist} {title}.mp3", title, artist, 1), artist=artist)
@@ -1275,3 +1288,66 @@ class CombinedLibraryTest(unittest.TestCase):
         with mock.patch.object(library_index, "parse_id3_blob", return_value=None):
             _, sets3 = library_index.ape_tag_objects(io.BytesIO(wv_body + v1), include_v1=True)
             self.assertEqual([], sets3)
+
+    def test_chapter_book_and_same_named_directory_stay_separate(self):
+        tracks = [
+            replace(loose_song("Book.m4b", "Ch 1", "Book", 1), artist="Narrator",
+                    album_artist="Narrator", genre="Spoken", end_ms=60000, sheet="Book",
+                    part=0, chapters=True),
+            replace(loose_song("Book.m4b", "Ch 2", "Book", 2), artist="Narrator",
+                    album_artist="Narrator", genre="Spoken", start_ms=60000, end_ms=0,
+                    sheet="Book", part=1, chapters=True),
+            loose_song("Book/song.mp3", "Song", "Single", 1),
+        ]
+        model = library_index.build_library(tracks)
+        self.assertEqual(3, len(model.folders))
+        real, sheet = model.folders[1], model.folders[2]
+        self.assertEqual(("Book", 0, 1), (real.name, real.flags, len(real.tracks)))
+        self.assertEqual(("Book", 3, 2), (sheet.name, sheet.flags, len(sheet.tracks)))
+        song_index = next(i for i, t in enumerate(model.tracks) if t.path == "Book/song.mp3")
+        self.assertEqual(1, model.track_folders[song_index])
+        for idx in sheet.tracks:
+            self.assertEqual(0, model.track_folders[idx])
+
+    def test_high_leading_numbers_and_mixed_m4b_folder_ordering(self):
+        numbered = [
+            loose_song("Mix/1 Zebra.mp3", "Zebra", "One", 0),
+            loose_song("Mix/256 Apple.mp3", "Apple", "Two", 0),
+        ]
+        model = library_index.build_library(numbered)
+        self.assertEqual(library_index.FOLDER_NAMED, model.folders[1].flags)
+        self.assertEqual(["Mix/1 Zebra.mp3", "Mix/256 Apple.mp3"],
+                         [model.tracks[i].path for i in model.folders[1].tracks])
+
+        mixed = [
+            loose_song("Mix/Z.flac", "Zed", "Album A", 0),
+            loose_song("Mix/A.m4b", "Alpha", "Book A", 0),
+        ]
+        model2 = library_index.build_library(mixed)
+        self.assertEqual(library_index.FOLDER_NAMED, model2.folders[1].flags)
+        self.assertEqual(["Mix/A.m4b", "Mix/Z.flac"],
+                         [model2.tracks[i].path for i in model2.folders[1].tracks])
+
+    def test_wav_info_accepts_odd_final_list_chunk_and_keeps_inner_pad_strict(self):
+        def make_wav(list_body, pad_outer=False, riff_counts_pad=False):
+            fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 2, 44100, 176400, 4, 16)
+            data = b"data" + struct.pack("<I", 4) + bytes(4)
+            list_chunk = b"LIST" + struct.pack("<I", len(list_body)) + list_body
+            tail = b"\x00" if pad_outer else b""
+            riff_len = 4 + len(fmt) + len(data) + len(list_chunk) + (len(tail) if riff_counts_pad else 0)
+            return b"RIFF" + struct.pack("<I", riff_len) + b"WAVE" + fmt + data + list_chunk + tail
+
+        # Odd-sized LIST/INFO (INAM of 5 bytes + 1 inner pad = 14 + 4 = 18; add 3-byte odd trailing junk?
+        # Even simpler: INAM of 4 bytes ("Song", 12 bytes) + 1 trailing byte -> odd LIST size 17.
+        odd_list_body = b"INFO" + b"INAM" + struct.pack("<I", 4) + b"Song" + b"\x00"
+        self.assertEqual(1, len(odd_list_body) & 1)
+        # Missing pad byte at EOF:
+        self.assertEqual({"title": "Song"},
+                         library_index.wav_info(io.BytesIO(make_wav(odd_list_body, False, False)), None))
+        # Pad byte present at EOF, excluded from RIFF size:
+        self.assertEqual({"title": "Song"},
+                         library_index.wav_info(io.BytesIO(make_wav(odd_list_body, True, False)), None))
+        # Inner INFO subchunk with odd size and missing inner pad byte must still be rejected (matches C):
+        unpadded_inner = b"INFO" + b"INAM" + struct.pack("<I", 5) + b"Songs"
+        self.assertEqual({},
+                         library_index.wav_info(io.BytesIO(make_wav(unpadded_inner, False, False)), None))

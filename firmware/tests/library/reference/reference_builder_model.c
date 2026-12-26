@@ -1,5 +1,6 @@
 #include <stddef.h>
 
+#include "core/hash.h"
 #include "library/library.h"
 #include "library/sort_key.h"
 #include "reference_internal.h"
@@ -513,18 +514,28 @@ static uint32_t name_number(const char *name)
     if (*name < '0' || *name > '9') {
         return 0;
     }
-    uint32_t number = 0;
-    for (; *name != '\0'; name++) {
+    uint32_t hash = HASH_START;
+    while (*name != '\0') {
         unsigned char letter = (unsigned char)*name;
         if (letter >= 0x80 || (letter >= 'A' && letter <= 'Z') ||
             (letter >= 'a' && letter <= 'z')) {
             break;
         }
-        if (letter >= '0' && letter <= '9') {
-            number = (number * 10 + letter - '0') % UINT8_MAX;
+        if (letter < '0' || letter > '9') {
+            name++;
+            continue;
         }
+        const char *start = name;
+        while (*name >= '0' && *name <= '9') {
+            name++;
+        }
+        while (start + 1 < name && *start == '0') {
+            start++;
+        }
+        hash = hash_mix_byte(hash, '-');
+        hash = hash_update(hash, start, (size_t)(name - start));
     }
-    return number + 1;
+    return hash == 0 ? 1u : hash;
 }
 
 static bool names_numbered(const FolderSongs *songs)

@@ -241,6 +241,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_long_name
     hal_file_reserve
     hal_file_publish
+    hal_file_replace
     footer_hints_height
     footer_hints_draw
     label_draw

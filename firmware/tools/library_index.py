@@ -187,7 +187,10 @@ def path_sort_key(text):
 
 def name_number(name):
     front = NAME_NUMBER.match(name)
-    return int("".join(PATH_NUMBER.findall(front.group()))) % MAX_U8 + 1 if front else 0
+    if not front:
+        return 0
+    parts = [group.lstrip("0") or "0" for group in PATH_NUMBER.findall(front.group())]
+    return fnv1a(("-" + "-".join(parts)).encode("ascii")) or 1
 
 
 def parse_number(text):
@@ -417,17 +420,18 @@ WAV_FIELDS = {b"INAM": "title", b"IART": "artist", b"IPRD": "album",
               b"IGNR": "genre", b"ICRD": "date", b"ITRK": "tracknumber"}
 
 
-def wav_chunks(handle, start, end):
+def wav_chunks(handle, start, end, strict_pad=True):
     while end - start >= 8:
         header = read_handle_at(handle, start, 8)
         if len(header) != 8:
             return
         name, size = struct.unpack("<4sI", header)
         body = start + 8
-        start = body + size + (size & 1)
-        if start > end:
+        padded = body + size + (size & 1)
+        if (padded if strict_pad else body + size) > end:
             return
         yield name, body, size
+        start = min(end, padded)
 
 
 def wav_info(handle, table):
@@ -436,7 +440,7 @@ def wav_info(handle, table):
         return {}
     end = min(handle.seek(0, 2), 8 + int.from_bytes(header[4:8], "little"))
     values = {}
-    for name, body, size in wav_chunks(handle, 12, end):
+    for name, body, size in wav_chunks(handle, 12, end, strict_pad=False):
         if name != b"LIST" or size < 4 or read_handle_at(handle, body, 4) != b"INFO":
             continue
         for key, offset, count in wav_chunks(handle, body + 4, body + size):
@@ -876,8 +880,8 @@ def build_groups(index, albums, album_tracks, membership, order):
     return groups
 
 
-def folder_node():
-    return {"children": {}, "tracks": [], "flags": 0}
+def folder_node(flags=0):
+    return {"children": {}, "tracks": [], "flags": flags}
 
 
 def build_folders(tracks):
@@ -885,12 +889,12 @@ def build_folders(tracks):
     for position, track in enumerate(tracks):
         node = tree
         for part in PurePosixPath(track.path).parts[:-1]:
-            node = node["children"].setdefault(part, folder_node())
+            node = node["children"].setdefault((part, 0), folder_node())
         if track.part == 0 and not track.chapters:
             node["tracks"].append(position)
         if track.sheet:
-            sheet = node["children"].setdefault(track.sheet, folder_node())
-            sheet["flags"] |= FOLDER_SHEET | (FOLDER_CHAPTERS if track.chapters else 0)
+            flags = FOLDER_SHEET | (FOLDER_CHAPTERS if track.chapters else 0)
+            sheet = node["children"].setdefault((track.sheet, flags), folder_node(flags))
             sheet["tracks"].append(position)
     folders = []
     add_folder(folders, tree, "", NONE, tracks)
@@ -944,16 +948,18 @@ def order_folder(node, folder, tracks):
         folder.titled = sorted(node["tracks"], key=lambda index: shown_place(tracks, index))
 
 
-def folder_order(name):
-    return name != INTERNAL_MARKER, path_sort_key(name), name
+def folder_order(key):
+    name, flags = key
+    return name != INTERNAL_MARKER, path_sort_key(name), name, flags
 
 
 def add_folder(folders, node, name, parent, tracks):
     position = len(folders)
     folder = Folder(name, parent, flags=node["flags"])
     folders.append(folder)
-    for child_name in sorted(node["children"], key=folder_order):
-        folder.subfolders.append(add_folder(folders, node["children"][child_name], child_name,
+    for child_key in sorted(node["children"], key=folder_order):
+        child_name, _ = child_key
+        folder.subfolders.append(add_folder(folders, node["children"][child_key], child_name,
                                             position, tracks))
     order_folder(node, folder, tracks)
     return position

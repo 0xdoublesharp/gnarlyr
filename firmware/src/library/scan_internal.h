@@ -28,6 +28,8 @@ typedef struct Level {
     ScanPlace place;
     bool partial;
     bool placed;
+    bool batched;
+    bool has_cue;
 } Level;
 
 typedef struct ScanState {
@@ -65,6 +67,7 @@ typedef struct ScanState {
 
 const char *scan_entry_name(const ScanState *state, uint32_t offset);
 uint32_t scan_text_length(const char *text);
+int scan_compare_texts(const char *left, const char *right);
 bool scan_append_path(ScanState *state, const char *name, bool directory);
 bool scan_shadowed(ScanState *state, const char *name);
 void scan_truncate_path(ScanState *state, uint32_t length);

@@ -144,6 +144,39 @@ static int last_top(const ListView *list, int count, int room)
     return top;
 }
 
+static void draw_rtl_value(Canvas *canvas, TextStyle style, Rect lines, const char *text, int count)
+{
+    int line_height = font_line_height(style.font);
+    const char *cursor = text;
+    for (int line = 0; line < count && *cursor != '\0'; line++, lines.y += line_height) {
+        char piece[ABOUT_NOTICE_BYTES];
+        const char *shown = cursor;
+        int width = text_width(style.font, cursor);
+        if (line + 1 < count) {
+            size_t taken = label_wrap_line(style.font, cursor, lines.width);
+            size_t copy = taken < sizeof piece - 1 ? taken : sizeof piece - 1;
+            __builtin_memcpy(piece, cursor, copy);
+            piece[copy] = '\0';
+            shown = piece;
+            width = text_width(style.font, shown);
+            cursor += taken;
+            while (*cursor == ' ') {
+                cursor++;
+            }
+        } else if (width > lines.width) {
+            LabelFit fit = label_fit(style.font, cursor, lines.width);
+            width = text_width_until(style.font, cursor, cursor + fit.byte_count) +
+                    (fit.ellipsis ? text_width(style.font, "\xE2\x80\xA6") : 0);
+        }
+        Rect area = {lines.x, lines.y, lines.width, line_height};
+        if (width < area.width) {
+            area.x += area.width - width;
+            area.width = width;
+        }
+        label_draw(canvas, style, (Label){area, shown});
+    }
+}
+
 static void draw_value(const ListView *list, Canvas *canvas, int index, Rect area)
 {
     const Theme *theme = list->theme;
@@ -155,9 +188,13 @@ static void draw_value(const ListView *list, Canvas *canvas, int index, Rect are
                   value_lines[index] * font_line_height(theme->fonts.small)};
     bool selected = list_view_row_selected(list, index);
     Color ink = theme_selected_ink(theme, selected, theme->colors.text_secondary);
-    Label value = {lines, model->detail(model->context, index)};
-    label_line_up(theme->fonts.small, &value);
-    label_draw_paragraph(canvas, (TextStyle){theme->fonts.small, ink, false}, value);
+    TextStyle style = {theme->fonts.small, ink, false};
+    const char *text = model->detail(model->context, index);
+    if (i18n_is_rtl()) {
+        draw_rtl_value(canvas, style, lines, text, value_lines[index]);
+        return;
+    }
+    label_draw_paragraph(canvas, style, (Label){lines, text});
 }
 
 static void draw_row(const MenuScreen *menu, Canvas *canvas, int index, Rect area)

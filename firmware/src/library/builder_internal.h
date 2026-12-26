@@ -18,7 +18,7 @@ enum {
     BUILDER_ALBUM = 3,
     BUILDER_GENRE = 4,
     BUILDER_FILE = 5,
-    BUILDER_ROW_SIZE = 76,
+    BUILDER_ROW_SIZE = 80,
     BUILDER_FOLDER_SIZE = 8,
     BUILDER_FOLDER_FINAL = 16,
     BUILDER_SHEET_BIT = 0x4000,
@@ -126,7 +126,7 @@ typedef struct TrackRow {
     uint32_t end_ms;
     uint16_t sheet;
     uint8_t folder_flags;
-    uint8_t name_number;
+    uint32_t name_number;
     ReplayGain replay_gain;
 } TrackRow;
 
@@ -320,7 +320,7 @@ void builder_folder_encode(const FolderRow *row, uint8_t *bytes);
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared);
 bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin);
-uint8_t builder_name_number(const char *name, uint32_t length);
+uint32_t builder_name_number(const char *name, uint32_t length);
 bool builder_folders(BuilderState *state, Prepared *prepared, const uint16_t *final_tracks);
 bool builder_model(BuilderState *state, Prepared *prepared);
 bool builder_index_paths(BuilderState *state, Prepared *prepared);

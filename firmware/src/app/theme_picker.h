@@ -45,6 +45,7 @@ typedef struct ThemePicker {
     ListModel model;
     struct AppScreens *screens;
     int preview;
+    uint8_t recoveries;
     bool checked;
     ThemeCheck check;
     uint32_t moved_ms;

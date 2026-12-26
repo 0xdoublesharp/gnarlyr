@@ -88,6 +88,13 @@ static void damaged_dsf_is_refused(void)
     dsf(2822400, 2, 32771);
     number(56, 22579200, 4, true);
     CHECK(!dsd_probe(input(), &track));
+    CHECK_EQUAL(DSD_UNSUPPORTED, dsd_identify(input(), &track));
+    dsf(2822400, 2, 32771);
+    number(56, 0, 4, true);
+    CHECK_EQUAL(DSD_INVALID, dsd_identify(input(), &track));
+    dsf(2822400, 2, 32771);
+    number(64, 0, 8, true);
+    CHECK_EQUAL(DSD_INVALID, dsd_identify(input(), &track));
 }
 
 static StreamControl control;

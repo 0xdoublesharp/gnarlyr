@@ -87,6 +87,7 @@ uint32_t fake_hal_scratch_clock_mhz(void);
 void fake_hal_refuse_scratch(bool refused);
 int fake_hal_listing_borrow_count(void);
 void fake_hal_set_empty_card(bool empty);
+void fake_hal_set_list_root(bool list_root);
 void fake_hal_preserve_library_on_rescan(void);
 void fake_hal_set_combined(bool combined);
 void fake_hal_set_internal_volume(bool internal);
