@@ -561,7 +561,7 @@ Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into
 - **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. In **Portrait** and in **Landscape, flipped**, the two trade places, as they do in lists. On DAP Neo, turn the wheel.
 - **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
 - **Screen:** A page stays lit for two minutes after you last pressed a key, or longer if your **Screen timeout** is longer. **Auto off** waits for those two minutes too. When the page goes dark, tap **Power** to light it again. On ECHO and ECHO MINI, **Vol+** and **Vol−** change the volume while the screen is off.
-- **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
+- **Book options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
 - **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.
 - **Your place:** Gnarlyr keeps your place in the 48 books you read most recently.
 - **Large folders:** A folder shows up to 128 entries, or fewer when the names are long. Sort bigger collections into subfolders.
@@ -668,7 +668,7 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 ## Listening and lyrics
 
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
-- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
+- **Scrobbling:** **Export plays** writes UTC listening history in Rockbox format. The first file is `/.scrobbler.log`. After you clear the history, the next export uses a numbered file such as `/.scrobbler-3.log`. Exporting again without clearing updates the same file.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
 - **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics**, hold **Menu** on Now Playing, or hold **Center** on Now Playing on DAP Neo; scroll lines with **Vol±**.
 
