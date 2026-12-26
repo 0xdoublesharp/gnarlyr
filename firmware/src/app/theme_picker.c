@@ -56,21 +56,26 @@ static ThemeRuntime *runtime_of(ThemePicker *picker)
     return picker->screens->context.themes;
 }
 
+static bool open_preview(ThemePicker *picker, ThemeCatalogEntry *entry)
+{
+    if (!theme_runtime_open(runtime_of(picker), entry->filename, THEME_PACK_STRUCTURE)) {
+        return false;
+    }
+    picker->check = theme_catalog_work()->check;
+    picker->checked = false;
+    return true;
+}
+
 static void damaged_preview(ThemePicker *picker, ThemeRuntime *runtime, int at)
 {
-    ThemeCatalog *catalog = theme_picker_catalog();
-    ThemeCatalogEntry *entry = &catalog->entries[at];
     theme_runtime_close(runtime);
-    uint8_t id[16];
-    for (int byte = 0; byte < 16; byte++) {
-        id[byte] = entry->id[byte];
-    }
-    theme_catalog_mark_damaged(entry->filename);
-    theme_catalog_scan(catalog);
-    int next = theme_catalog_find(catalog, id);
-    if (next >= 0 && theme_runtime_load(runtime, catalog->entries[next].filename)) {
-        picker->preview = APPEARANCE_THEME_COUNT + next;
-        list_view_select(&picker->list, picker->preview, picker->now_ms);
+    ThemeCatalog *catalog = theme_picker_catalog();
+    int next = theme_catalog_recover(catalog, at);
+    picker->preview = next < 0 ? runtime->saved_base : APPEARANCE_THEME_COUNT + next;
+    list_view_select(&picker->list, picker->preview, picker->now_ms);
+    if (next >= 0 && catalog->entries[next].valid &&
+        !open_preview(picker, &catalog->entries[next])) {
+        catalog->entries[next].valid = false;
     }
 }
 
@@ -91,13 +96,8 @@ static void preview(ThemePicker *picker)
     } else {
         int at = index - APPEARANCE_THEME_COUNT;
         ThemeCatalogEntry *entry = &theme_picker_catalog()->entries[at];
-        if (entry->valid) {
-            if (theme_runtime_open(runtime, entry->filename, THEME_PACK_STRUCTURE)) {
-                picker->check = theme_catalog_work()->check;
-                picker->checked = false;
-            } else {
-                damaged_preview(picker, runtime, at);
-            }
+        if (entry->valid && !open_preview(picker, entry)) {
+            damaged_preview(picker, runtime, at);
         }
     }
     default_theme_invalidate(picker->screens->context.styled_theme);
@@ -111,6 +111,10 @@ static bool read_preview(void *context, uint32_t offset, void *bytes, uint32_t l
 static void check_preview(ThemePicker *picker)
 {
     ThemeRuntime *runtime = runtime_of(picker);
+    if (!runtime->active) {
+        picker->checked = true;
+        return;
+    }
     ByteSource source = {read_preview, &runtime->file};
     ThemeCheckResult result = theme_pack_continue(&picker->check, source);
     picker->checked = result != THEME_CHECK_MORE;
@@ -122,12 +126,15 @@ static void check_preview(ThemePicker *picker)
 
 static bool pack_unchanged(ThemeRuntime *runtime, int at)
 {
+    if (!runtime->active) {
+        return false;
+    }
     ThemeCatalogEntry *entry = &theme_picker_catalog()->entries[at];
     uint8_t id[16];
     for (int byte = 0; byte < 16; byte++) {
         id[byte] = runtime->pack.id[byte];
     }
-    if (runtime->active && theme_runtime_load(runtime, entry->filename) &&
+    if (theme_runtime_load(runtime, entry->filename) &&
         theme_catalog_same_id(runtime->pack.id, id)) {
         return true;
     }
@@ -141,6 +148,7 @@ static ScreenAction select_theme(void *context, int index)
 {
     ThemePicker *picker = context;
     ThemeRuntime *runtime = runtime_of(picker);
+    picker->checked = true;
     if (index >= APPEARANCE_THEME_COUNT &&
         !pack_unchanged(runtime, index - APPEARANCE_THEME_COUNT)) {
         toast_show(picker->screens->context.toast, i18n_text(STR_THEME_DAMAGED), picker->now_ms);

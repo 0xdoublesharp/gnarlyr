@@ -888,43 +888,48 @@ static void the_picker_highlights_the_current_builtin_then_play_saves_the_previe
     CHECK(!runtime.previewing);
 }
 
+static ThemePicker *preview_first(ThemeRuntime *runtime, Toast *toast)
+{
+    static Theme theme;
+    static SettingsStore settings;
+    static AppScreens screens;
+    theme = ECHO_THEME;
+    settings = (SettingsStore){.settings = settings_defaults()};
+    settings.settings.appearance = APPEARANCE_THEME_COUNT - 1;
+    screens = (AppScreens){.context = {.theme = &theme,
+                                       .styled_theme = &theme,
+                                       .themes = runtime,
+                                       .settings = &settings,
+                                       .toast = toast}};
+    ThemePicker *picker = &screens.modules.views.themes;
+    theme_picker_init(picker, &screens);
+    picker->screen.enter(picker, 0);
+    picker->screen.handle_key(picker,
+                              (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
+    CHECK(runtime->active && !picker->checked);
+    return picker;
+}
+
 static void a_previewed_pack_is_fully_checked_once_the_cursor_rests(void)
 {
     reset();
     ThemeRuntime runtime = {0};
-    Theme theme = ECHO_THEME;
-    SettingsStore settings = {.settings = settings_defaults()};
-    settings.settings.appearance = APPEARANCE_SUNSET;
-    Toast toast = {0};
-    static AppScreens screens;
-    screens = (AppScreens){.context = {.theme = &theme,
-                                       .styled_theme = &theme,
-                                       .themes = &runtime,
-                                       .settings = &settings,
-                                       .toast = &toast}};
-    ThemePicker *picker = &screens.modules.views.themes;
-    theme_picker_init(picker, &screens);
-    picker->screen.enter(picker, 0);
-    for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
-        picker->screen.handle_key(
-            picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
-    }
-    CHECK(runtime.active);
+    ThemePicker *picker = preview_first(&runtime, &(Toast){0});
     first[first_length - 1] ^= 0xFF;
     picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS - 1);
     CHECK(runtime.active);
     picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
     CHECK(!runtime.active);
     const ThemeCatalog *catalog = theme_picker_catalog();
-    bool damaged = false;
-    for (unsigned at = 0; at < catalog->count; at++) {
-        damaged |= strcmp("first.gtheme", catalog->entries[at].filename) == 0 &&
-                   !catalog->entries[at].valid;
-    }
-    CHECK(damaged);
+    CHECK_EQUAL(2, catalog->count);
+    int row = picker->list.selected - APPEARANCE_THEME_COUNT;
+    CHECK_EQUAL(1, row);
+    CHECK(strcmp("first.gtheme", catalog->entries[row].filename) == 0);
+    CHECK(!catalog->entries[row].valid);
+    CHECK(catalog->entries[0].valid);
 }
 
-static void moving_on_cancels_an_unfinished_preview(void)
+static uint32_t install_large_first(void)
 {
     reset();
     static uint8_t large[16384];
@@ -933,24 +938,19 @@ static void moving_on_cancels_an_unfinished_preview(void)
     CHECK(length > 8192);
     fake_hal_reset();
     fake_hal_add_file(FIRST_PATH, large, length);
+    return length;
+}
+
+static void moving_on_cancels_an_unfinished_preview(void)
+{
+    uint32_t length = install_large_first();
     ThemeRuntime runtime = {0};
-    Theme theme = ECHO_THEME;
-    SettingsStore settings = {.settings = settings_defaults()};
-    settings.settings.appearance = APPEARANCE_THEME_COUNT - 1;
-    static AppScreens screens;
-    screens = (AppScreens){
-        .context = {
-            .theme = &theme, .styled_theme = &theme, .themes = &runtime, .settings = &settings}};
-    ThemePicker *picker = &screens.modules.views.themes;
-    theme_picker_init(picker, &screens);
-    picker->screen.enter(picker, 0);
-    KeyEvent next = {.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS};
-    picker->screen.handle_key(picker, next, 100);
+    ThemePicker *picker = preview_first(&runtime, &(Toast){0});
     picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
     CHECK(runtime.active && !picker->checked);
     CHECK(picker->check.offset > 0 && picker->check.offset < length);
-    next.key = KEY_VOLUME_DOWN;
-    picker->screen.handle_key(picker, next, 400);
+    picker->screen.handle_key(
+        picker, (KeyEvent){.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS}, 400);
     int reads = fake_hal_file_read_count();
     picker->screen.update(picker, 400 + THEME_PICKER_CHECK_MS);
     CHECK(!runtime.active && picker->checked);
@@ -999,28 +999,74 @@ static void the_picker_names_the_website_in_the_header_or_below_the_list(void)
     check_website(picker, &theme, true);
 }
 
+static void a_failed_save_cancels_the_previous_preview_check(void)
+{
+    install_large_first();
+    ThemeRuntime runtime = {0};
+    Toast toast = {0};
+    ThemePicker *picker = preview_first(&runtime, &toast);
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(!picker->checked);
+    fake_hal_fail_internal_writes(THEME_SELECTION_PATH);
+    ScreenAction action = picker->screen.handle_key(
+        picker, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 400);
+    fake_hal_fail_internal_writes(NULL);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
+    CHECK(runtime.active && toast.visible && !runtime.stored);
+    int reads = fake_hal_file_read_count();
+    picker->screen.update(picker, 400 + THEME_PICKER_CHECK_MS);
+    CHECK_EQUAL(reads, fake_hal_file_read_count());
+}
+
+static void a_closed_draw_does_not_poison_the_next_preview(void)
+{
+    reset();
+    ThemeRuntime runtime = {0};
+    ThemePicker *picker = preview_first(&runtime, &(Toast){0});
+    Color pixels[6];
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, 3, 2});
+    fake_hal_fail_file_reads(FIRST_PATH);
+    CHECK(!theme_runtime_draw(&runtime, &canvas,
+                              (ThemeArtRequest){.area = {0, 0, 3, 2}, .slot = THEME_ART_LIST}));
+    fake_hal_fail_file_reads(NULL);
+    CHECK(!runtime.active);
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(theme_picker_catalog()->entries[0].valid);
+    picker->screen.enter(picker, 400);
+    picker->screen.handle_key(picker,
+                              (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 500);
+    CHECK(runtime.active && runtime.pack.id[0] == 1);
+}
+
+static void an_older_pack_with_the_same_id_is_previewed_in_batches(void)
+{
+    uint32_t length = install_large_first();
+    second_length = sample(second, 1);
+    memcpy(second + 100, "2.0.0", 6);
+    theme_fixture_seal(second, second_length);
+    fake_hal_add_file(SECOND_PATH, second, second_length);
+    ThemeRuntime runtime = {0};
+    ThemePicker *picker = preview_first(&runtime, &(Toast){0});
+    CHECK_EQUAL(second_length, runtime.file.size);
+    second[452] ^= 1;
+    picker->screen.update(picker, 100 + THEME_PICKER_CHECK_MS);
+    CHECK(runtime.active && !picker->checked);
+    CHECK_EQUAL(length, runtime.file.size);
+    int row = picker->list.selected - APPEARANCE_THEME_COUNT;
+    CHECK_EQUAL(0, row);
+    CHECK(strcmp("first.gtheme", theme_picker_catalog()->entries[row].filename) == 0);
+    for (int i = 0; i < 4; i++) {
+        picker->screen.update(picker, 400u + (uint32_t)i);
+    }
+    CHECK(runtime.active && picker->checked);
+}
+
 static void a_pack_changed_after_its_preview_is_not_saved(void)
 {
     reset();
     ThemeRuntime runtime = {0};
-    Theme theme = ECHO_THEME;
-    SettingsStore settings = {.settings = settings_defaults()};
-    settings.settings.appearance = APPEARANCE_SUNSET;
     Toast toast = {0};
-    static AppScreens screens;
-    screens = (AppScreens){.context = {.theme = &theme,
-                                       .styled_theme = &theme,
-                                       .themes = &runtime,
-                                       .settings = &settings,
-                                       .toast = &toast}};
-    ThemePicker *picker = &screens.modules.views.themes;
-    theme_picker_init(picker, &screens);
-    picker->screen.enter(picker, 0);
-    for (int at = APPEARANCE_SUNSET; at < APPEARANCE_THEME_COUNT; at++) {
-        picker->screen.handle_key(
-            picker, (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 100);
-    }
-    CHECK(runtime.active);
+    ThemePicker *picker = preview_first(&runtime, &toast);
     first[first_length - 1] ^= 0xFF;
     ScreenAction chosen = picker->screen.handle_key(
         picker, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 200);
@@ -1028,14 +1074,17 @@ static void a_pack_changed_after_its_preview_is_not_saved(void)
     CHECK_EQUAL(0, runtime.saved_id[0]);
     CHECK(!runtime.active);
     CHECK(toast.visible);
+    int reads = fake_hal_file_read_count();
+    picker->screen.update(picker, 200 + THEME_PICKER_CHECK_MS);
+    CHECK_EQUAL(reads, fake_hal_file_read_count());
     uint8_t stored = 0;
     CHECK(!hal_internal_file_read(THEME_SELECTION_PATH, &stored, 1) || stored == 0);
     int row = picker->list.selected;
     CHECK(strcmp(i18n_text(STR_THEME_DAMAGED), picker->model.detail(picker, row)) == 0);
     picker->screen.handle_key(
-        picker, (KeyEvent){.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS}, 300);
+        picker, (KeyEvent){.key = KEY_VOLUME_DOWN, .gesture = KEY_GESTURE_PRESS}, 500);
     picker->screen.handle_key(picker,
-                              (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 400);
+                              (KeyEvent){.key = KEY_VOLUME_UP, .gesture = KEY_GESTURE_PRESS}, 600);
     CHECK_EQUAL(row, picker->list.selected);
     CHECK(!runtime.active);
 }
@@ -1196,6 +1245,9 @@ int main(void)
         TEST_CASE(the_picker_highlights_the_current_builtin_then_play_saves_the_previewed_pack),
         TEST_CASE(a_previewed_pack_is_fully_checked_once_the_cursor_rests),
         TEST_CASE(moving_on_cancels_an_unfinished_preview),
+        TEST_CASE(a_failed_save_cancels_the_previous_preview_check),
+        TEST_CASE(a_closed_draw_does_not_poison_the_next_preview),
+        TEST_CASE(an_older_pack_with_the_same_id_is_previewed_in_batches),
         TEST_CASE(a_pack_changed_after_its_preview_is_not_saved),
         TEST_CASE(right_to_left_colour_samples_leave_the_names_on_the_right_free),
         TEST_CASE(the_picker_names_the_website_in_the_header_or_below_the_list),
