@@ -198,8 +198,7 @@ static CORE_COLD bool open_track(AudioEngine *engine, const char *path, uint32_t
         engine->refusal = (AudioRefusal){.problem = AUDIO_REFUSAL_UNREADABLE};
         return false;
     }
-    engine->skip_frames =
-        (uint32_t)((uint64_t)start_ms * info.sample_rate / MILLISECONDS_PER_SECOND);
+    engine->skip_frames = audio_engine_frame_limit(start_ms, info.sample_rate);
     engine->decode_rate = info.sample_rate;
     engine->decode_end_ms = end_ms;
     engine->decode_limit = audio_engine_frame_limit(end_ms, info.sample_rate);
@@ -208,9 +207,16 @@ static CORE_COLD bool open_track(AudioEngine *engine, const char *path, uint32_t
         engine->pipe->failed = false;
     }
     engine->holding_frame = false;
-    engine->pending_frames = 0;
-    engine->pending_offset = 0;
+    engine->pending_frames = engine->pending_offset = engine->frame.samples = 0;
+    engine->frame.first_sample = info.total_samples;
     return true;
+}
+
+static void drop_first_segment(AudioEngine *engine)
+{
+    engine->segment_count--;
+    memmove(engine->segments, engine->segments + 1,
+            (size_t)engine->segment_count * sizeof *engine->segments);
 }
 
 static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32_t token,
@@ -223,10 +229,7 @@ static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32
     engine->fade_in = audio_engine_fade_ramp(engine, engine->decode_fade_ms, start);
     engine->decode_fade_ms = 0;
     if (engine->segment_count == AUDIO_ENGINE_SEGMENTS) {
-        for (int index = 1; index < AUDIO_ENGINE_SEGMENTS; index++) {
-            engine->segments[index - 1] = engine->segments[index];
-        }
-        engine->segment_count--;
+        drop_first_segment(engine);
     }
     AudioSegment *segment = &engine->segments[engine->segment_count++];
     segment->token = token;
@@ -1036,10 +1039,7 @@ static void drop_finished_segments(AudioEngine *engine)
 {
     while (engine->segment_count > 1 &&
            (int32_t)(engine->consumed - engine->segments[1].start) >= 0) {
-        for (int index = 1; index < engine->segment_count; index++) {
-            engine->segments[index - 1] = engine->segments[index];
-        }
-        engine->segment_count--;
+        drop_first_segment(engine);
     }
 }
 
@@ -1122,11 +1122,12 @@ bool audio_engine_processes_high_rate(const AudioEngine *engine)
             effects.speech_boost);
 }
 
-/* The next song opens while the ring plays, so a song at a high rate ends with a full ring. */
-bool audio_engine_ends_high_rate(const AudioEngine *engine)
+/* The next song opens while the ring plays: the end of a song and a first block can't wait. */
+bool audio_engine_joins_high_rate(const AudioEngine *engine)
 {
     uint32_t decoded = engine->frame.first_sample + engine->frame.samples;
-    return engine->decoding && engine->output_rate > COASTING_PROCESSING_RATE &&
+    return engine->state == AUDIO_ENGINE_PLAYING &&
+           engine->output_rate > COASTING_PROCESSING_RATE &&
            engine->decode_track.stream.total_samples - decoded < audio_engine_ring_frames(engine);
 }
 

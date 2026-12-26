@@ -1169,11 +1169,6 @@ void board_audio_top_up(void)
              now - gained < TOP_UP_MS && now - started < TOP_UP_LIMIT_MS);
 }
 
-static uint32_t catch_up_interval_ms(void)
-{
-    return audio_engine_processes_high_rate(&engine) && board_audio_running_low() ? 1 : 0;
-}
-
 static uint32_t handoff_ms(void)
 {
     FlacInfo stream = engine.decode_track.stream;
@@ -1209,20 +1204,22 @@ static bool light_stream(uint32_t rate)
 uint32_t board_audio_plan_rest(bool dark)
 {
     uint32_t rate = path.engine_ready ? engine.output_rate : 0;
+    bool low = board_audio_running_low();
+    bool joining = audio_engine_joins_high_rate(&engine);
+    uint32_t hurry_ms = joining || (low && audio_engine_processes_high_rate(&engine)) ? 1 : 0;
     timing.rest_ms = 0;
     if (!dark || !transferring || path.tone_active || routing.stream_service != NULL || rate == 0) {
         timing.dark_clock_hold = false;
-        return catch_up_interval_ms();
+        return hurry_ms;
     }
     bool light = light_stream(rate);
-    bool switching = engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING;
-    bool low = switching || audio_engine_ends_high_rate(&engine) || board_audio_running_low();
+    low |= joining || (engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING);
     if (low || !light) {
         timing.dark_clock_hold = low;
         (void)board_audio_ensure_clock();
         if (low) {
             if (board_bluetooth_powered()) {
-                return catch_up_interval_ms();
+                return hurry_ms;
             }
             timing.rest_ms = 1;
             return 1;

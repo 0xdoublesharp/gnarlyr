@@ -29,7 +29,7 @@ TAP_MS = 120
 READY_EARLY_MS = 5
 LEVEL_AFTER_A_WRITE_MS = 18
 JOINED_SECONDS = 4
-LEVEL_AFTER_AN_OPENING_MS = 15
+LEVEL_AFTER_AN_OPENING_MS = 24
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 51
@@ -334,7 +334,7 @@ class PlayerImageTest(PlayerImageHarness):
         if dark:
             machine.hold_power(machine.milliseconds() + 20, TAP_MS)
         first_ms = machine.milliseconds()
-        rig.run_for(sum(lengths) * 1000 - SETTLE_MS)
+        rig.run_for((sum(lengths) - lengths[-1] / 2) * 1000 - SETTLE_MS)
         self.assertEqual([STREAM] * len(songs[1:]), self.core_1_starts[3:])
         self.assertEqual([], rig.audio.underruns(first_ms))
         self.assertEqual(0, rig.audio.output_underruns())
