@@ -138,7 +138,7 @@ static AudioSource chosen_source(void)
 /* The song after this one has no time to start core 1, so the equalizer's pipe holds it ready. */
 CORE_COLD static void ready_core1(uint32_t sample_rate)
 {
-    if (sample_rate > AUDIO_SHORT_RING_ABOVE_HZ && !board_core1_streaming() &&
+    if (sample_rate > AUDIO_KEEP_CORE1_ABOVE_HZ && !board_core1_streaming() &&
         !hal_system_restart_pending()) {
         board_audio_set_using_core1(board_core1_start_stream(CORE1_PROGRAM_FLAC));
         board_audio_set_using_core1(false);

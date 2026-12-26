@@ -65,6 +65,7 @@ RIGHT = "gte(mod(t,4),2)*" + SWEEP
 NOISE = "0.0012*if(mod(floor(n/8192),2),4,1)*(%s2*random(0)-1)"
 EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
 STEADY = (192000, SWEEP + "|" + SWEEP)
+STEADY_96_KHZ = (96000, STEADY[1])
 STEADY_44_KHZ = (44100, STEADY[1])
 UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
@@ -300,10 +301,10 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 
-    def assert_formats_join_without_an_underrun(self, pipe_starts=2, **curve):
+    def assert_formats_join_without_an_underrun(self, pipe_starts=2, sound=STEADY, **curve):
         short = ["-t", str(JOINED_SECONDS)]
         wav, joined_flac = (WAV[0], WAV[1] + short), flac(16384)
-        rig = self.start(wav, STEADY, following=((joined_flac[0], joined_flac[1] + short), wav),
+        rig = self.start(wav, sound, following=((joined_flac[0], joined_flac[1] + short), wav),
                          **curve)
         self.assertEqual(["power up", ACCELERATOR_TEST, STREAM], self.core_1_starts)
         first_ms = rig.machine.milliseconds()
@@ -319,6 +320,9 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_192_khz_flac_and_wav_join_without_an_underrun(self):
         self.assert_formats_join_without_an_underrun(pipe_starts=0)
+
+    def test_96_khz_flac_and_wav_join_without_starting_core_1_again(self):
+        self.assert_formats_join_without_an_underrun(pipe_starts=0, sound=STEADY_96_KHZ)
 
     def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
         self.assert_formats_join_without_an_underrun(preset=CUSTOM, gains=CUSTOM_TEN_BAND)

@@ -267,7 +267,7 @@ static bool stop_eq_pipe(void)
     if (using_core1) {
         return true;
     }
-    if (engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ) {
+    if (engine.output_rate > AUDIO_KEEP_CORE1_ABOVE_HZ) {
         board_core1_hold();
         return false;
     }

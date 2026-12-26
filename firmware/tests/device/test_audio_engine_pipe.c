@@ -15,7 +15,7 @@ enum {
     FULL_VOLUME = 60,
     BITS_24 = 24,
     HIGH_RATE = 192000,
-    PIPED_ABOVE_RATE = 96000
+    CORE1_KEPT_ABOVE_RATE = 48000
 };
 
 typedef enum Core1 {
@@ -82,7 +82,7 @@ static EqPipeStart start_core1(void)
 
 static bool stop_core1(void)
 {
-    switched_on = piped.engine.output_rate > PIPED_ABOVE_RATE;
+    switched_on = piped.engine.output_rate > CORE1_KEPT_ABOVE_RATE;
     running = false;
     stops++;
     return true;
@@ -126,10 +126,10 @@ static uint32_t rate_of(char letter)
     return letter == 'l' ? 48000 : letter == 'n' ? 96000 : letter == 'm' ? 176400 : HIGH_RATE;
 }
 
-/* As on a player, a song that needs the pipe finds core 1 on. */
+/* As on a player, a song with a short output ring finds core 1 on. */
 static void switch_on_core1(const Take *take)
 {
-    if (take == &piped.take && !take->compressed && take->rate > PIPED_ABOVE_RATE) {
+    if (take == &piped.take && !take->compressed && take->rate > CORE1_KEPT_ABOVE_RATE) {
         switched_on = piped.pipe.running = true;
     }
 }
