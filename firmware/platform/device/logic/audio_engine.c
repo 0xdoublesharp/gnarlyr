@@ -720,11 +720,11 @@ static void pipe_pending(AudioEngine *engine)
 {
     EqPipe *pipe = engine->pipe;
     uint32_t *words = NULL;
-    uint32_t frames = 0;
+    uint32_t frames;
     take_piped(engine);
-    while ((frames = smaller(input_available(engine),
-                             smaller(audio_engine_input_space(engine),
-                                     eq_pipe_span(pipe, engine->config.equalizer, &words)))) > 0) {
+    /* Opening the next file precedes its retune. Load the pipe only with actual samples. */
+    while ((frames = smaller(input_available(engine), audio_engine_input_space(engine))) > 0 &&
+           (frames = smaller(frames, eq_pipe_span(pipe, engine->config.equalizer, &words))) > 0) {
         convert_pending(engine, words, frames, WORD_SHIFT);
         eq_pipe_send(pipe, frames);
         engine->piped += frames;

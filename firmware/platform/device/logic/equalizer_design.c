@@ -231,7 +231,7 @@ static bool drop_weakest(ParametricEq *eq, uint32_t budget)
 }
 
 /* A curve that fits stays as it is. Bands become filters only when some have to go. */
-static HalAudioEqualizer within(const HalAudioEqualizer *curve, uint32_t budget)
+static HalAudioEqualizer within(const HalAudioEqualizer *curve, uint32_t budget, bool *shortened)
 {
     HalAudioEqualizer kept = *curve;
     bool shorter = false;
@@ -241,12 +241,15 @@ static HalAudioEqualizer within(const HalAudioEqualizer *curve, uint32_t budget)
     while (budget != 0 && drop_weakest(&kept.parametric, budget)) {
         shorter = true;
     }
+    if (shortened != NULL) {
+        *shortened = shorter;
+    }
     return shorter ? kept : *curve;
 }
 
 CORE_SEAM bool equalizer_design(Equalizer *equalizer, const HalAudioEqualizer *curve, uint32_t rate)
 {
-    HalAudioEqualizer kept = within(curve, equalizer->budget);
+    HalAudioEqualizer kept = within(curve, equalizer->budget, &equalizer->shortened);
     bool designed = build_sections(equalizer, &kept, rate);
     equalizer->designed_budget = equalizer->budget;
     memset(equalizer->history, 0, sizeof equalizer->history);
@@ -280,8 +283,8 @@ bool equalizer_retune(Equalizer *equalizer, EqualizerChange change, uint32_t rat
 {
     Equalizer old = *equalizer;
     bool designed = equalizer_design(equalizer, change.after, rate);
-    HalAudioEqualizer before = within(change.before, old.designed_budget);
-    HalAudioEqualizer after = within(change.after, equalizer->budget);
+    HalAudioEqualizer before = within(change.before, old.designed_budget, NULL);
+    HalAudioEqualizer after = within(change.after, equalizer->budget, NULL);
     bool parametric = change.before->is_parametric;
     if (!designed || old.section_count <= 0 || parametric != change.after->is_parametric) {
         return designed;

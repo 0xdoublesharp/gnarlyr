@@ -3,6 +3,7 @@
 
 #include "check.h"
 #include "device/audio_engine.h"
+#include "device/dac_eq.h"
 
 enum {
     RING_FRAMES = 14000,
@@ -631,6 +632,38 @@ static void crossfeed_leaves_time_for_fewer_filters(void)
     CHECK_EQUAL(0, piped.engine.stats.underruns);
 }
 
+static bool play_shelves(int count, uint32_t end_ms)
+{
+    HalAudioEqualizer curve = {
+        .is_parametric = true,
+        .parametric = {.count = (uint8_t)count,
+                       .filters = {{4000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {8000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {12000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {5000, 200, 10, PARAMETRIC_PEAK, true}}}};
+    DacEqProgram program;
+    start_against(&curve, &curve);
+    audio_engine_set_effects(&piped.engine, (HalAudioEffects){.crossfeed = 2});
+    play_both("maf", end_ms, 0);
+    CHECK_EQUAL(3, piped.equalizer.section_count);
+    return dac_eq_from_equalizer(&piped.equalizer, 176400, &program);
+}
+
+static void a_shortened_curve_stays_out_of_the_dac_for_the_next_gapless_song(void)
+{
+    CHECK(play_shelves(3, 0));
+    for (uint32_t end_ms = 0; end_ms <= 100; end_ms += 100) {
+        piped.engine.hw_equalizing = play_shelves(4, end_ms);
+        CHECK(!piped.engine.hw_equalizing);
+        queue_both((AudioEngineTrack){.path = "mb", .token = 2});
+        listen((end_ms ? end_ms * 176400u / 1000u : TRACK_FRAMES) + TRACK_FRAMES / 2);
+        CHECK_EQUAL(2, audio_engine_status(&piped.engine).token);
+        CHECK(piped.pipe.loaded);
+        CHECK_EQUAL(4, control.equalizer.section_count);
+        CHECK_EQUAL(0, piped.engine.stats.underruns);
+    }
+}
+
 static void uncompressed_songs_between_compressed_ones_play_every_filter(void)
 {
     HalAudioEqualizer full = uneven();
@@ -705,6 +738,7 @@ int main(void)
         TEST_CASE(single_band_curves_and_stall_recovery_keep_input_intact),
         TEST_CASE(compressed_songs_keep_the_filters_that_change_the_sound_most),
         TEST_CASE(crossfeed_leaves_time_for_fewer_filters),
+        TEST_CASE(a_shortened_curve_stays_out_of_the_dac_for_the_next_gapless_song),
         TEST_CASE(uncompressed_songs_between_compressed_ones_play_every_filter),
         TEST_CASE(a_song_begins_with_the_filters_it_has_time_for),
         TEST_CASE(a_curve_that_fits_plays_on_across_codecs),

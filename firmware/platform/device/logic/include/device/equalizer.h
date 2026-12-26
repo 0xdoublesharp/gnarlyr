@@ -37,6 +37,7 @@ typedef struct Equalizer {
     /* What the next design may spend, 0 for no limit: 1 for a peak, 2 for a shelf or the first. */
     uint8_t budget;
     uint8_t designed_budget;
+    bool shortened;
     /* Sound is waiting, so the next design estimates its headroom. */
     bool quick;
 } Equalizer;
