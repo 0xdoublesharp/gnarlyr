@@ -114,7 +114,7 @@ class PlayerImageTest(UsbEqualizerTest):
     def sent_frames(self, machine, host):
         left_out = []
         def count():
-            if not host.rx and not host.words:
+            if host.only_audio_completion_pending():
                 left_out.append(len(host.expected) // 2 - self.overlay_word(machine, "sink", 8))
         self.packet_written = count
         self.assertEqual(machine.run(until=lambda: left_out, until_ms=machine.milliseconds() + 5), "condition met")

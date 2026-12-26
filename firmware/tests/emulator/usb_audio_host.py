@@ -132,6 +132,10 @@ class UsbAudioHost:
         self.core.regs[control] = self.core.regs.get(control, 0) & ~(1 << 31)
         self.rx.append((endpoint, b"", TRANSFER_DONE_AFTER[packet_type]))
 
+    def only_audio_completion_pending(self):
+        # The sink returns after reading the payload, before usb_poll consumes its completion.
+        return not self.words and tuple(self.rx) == ((1, b"", TRANSFER_DONE_AFTER[2]),)
+
     def read_feedback_interval(self):
         offset = 0
         intervals = set()
