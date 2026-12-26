@@ -16,7 +16,6 @@
 enum {
     LOWEST_PLL_MHZ = CORE1_LOWEST_PLL_MHZ,
     CORE1_RAM_BYTES = 0x60000,
-    WORD_BYTES = 4,
     ACCEL_TEST_TIMEOUT_MS = 1000,
     REPLY_TIMEOUT_MS = CORE1_IMAGE_REPLY_MS,
     SECTOR_BYTES = CORE1_IMAGE_SECTOR_BYTES,
@@ -28,8 +27,7 @@ enum {
     DSD_PROGRAM_OFFSET = CORE1_IMAGE_DSD_OFFSET,
     APE_PROGRAM_OFFSET = 0x300600,
     WMA_PROGRAM_OFFSET = 0x320800,
-    PROGRAM_MAGIC = CORE1_IMAGE_MAGIC,
-    STAGING_SECTORS = BOARD_SCRATCH_WORDS * WORD_BYTES / SECTOR_BYTES
+    PROGRAM_MAGIC = CORE1_IMAGE_MAGIC
 };
 
 bool board_core1_active;
@@ -76,22 +74,16 @@ __attribute__((noinline)) static Core1Result stop_core1(void)
     return core1_stop(&BUS);
 }
 
-static bool copy_program_sectors(uint32_t first_sector, uint32_t size, uint32_t expected_crc)
+_Static_assert((int)BOARD_SCRATCH_WORDS >= (int)IMAGE_CRC_TABLE_WORDS,
+               "the checksum's table fits the scratch memory");
+
+/* A song at 192 kHz has less than 72 ms left in the ring while the next one's program loads. */
+static bool read_program(uint32_t first_sector, uint32_t size, uint32_t expected_crc)
 {
-    uint32_t crc = 0;
-    for (uint32_t done = 0; done < size; done += sizeof board_scratch) {
-        uint32_t chunk =
-            size - done < sizeof board_scratch ? size - done : (uint32_t)sizeof board_scratch;
-        uint32_t sectors = (chunk + SECTOR_BYTES - 1) / SECTOR_BYTES;
-        if (!emmc_read(NULL, first_sector + done / SECTOR_BYTES, sectors, board_scratch)) {
-            return false;
-        }
-        crc = image_crc_update(crc, (const uint8_t *)board_scratch, chunk);
-        for (uint32_t word = 0; word * WORD_BYTES < chunk; word++) {
-            register_write(CORE1_CODE_BASE + done + word * WORD_BYTES, board_scratch[word]);
-        }
-    }
-    return crc == expected_crc;
+    uint32_t *code = (uint32_t *)(uintptr_t)CORE1_CODE_BASE;
+    uint32_t sectors = (size + SECTOR_BYTES - 1) / SECTOR_BYTES;
+    return emmc_read(NULL, first_sector, sectors, code) &&
+           image_crc_words(code, size, board_scratch) == expected_crc;
 }
 
 static const uint16_t PROGRAM_SECTORS[] = {
@@ -132,7 +124,7 @@ static Core1Result place_program_copy(uint32_t slot, uint32_t sector)
         return CORE1_BAD_REPLY;
     }
     core1_hold(&BUS);
-    if (!copy_program_sectors(header_sector + 1, size, crc)) {
+    if (!read_program(header_sector + 1, size, crc)) {
         return CORE1_BAD_REPLY;
     }
     core1_prepare(&BUS);

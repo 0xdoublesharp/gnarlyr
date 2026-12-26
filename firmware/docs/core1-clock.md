@@ -187,14 +187,20 @@ before the curve changes, at the end of a file and before it stops or seeks, so
 joins stay gapless and a curve changes the same way as on core 0.
 
 Powering core 1 up takes 65 ms and the first program after switching on also tests
-the accelerator. Opening a compressed track takes up to 50 ms more. The output ring
-holds 145 ms at 96 kHz, or about 107 ms before a pass with the screen dark, and 73 ms
-at 192 kHz. A WAV or AIFF track above 48 kHz therefore starts core 1 as it opens,
-before it sounds, and holds it in reset, also without an equalizer. Core 1 is then
-ready for a compressed track that follows without a pause and, above 96 kHz, for the
-pipe. Core 0 equalizes until the pipe runs. If core 1 does not start, or finishes
-nothing for 20 ms, core 0 equalizes the rest of the track. Switching the equalizer off
-above 48 kHz also only holds core 1, because powering it down takes 35 ms.
+the accelerator. Opening a compressed track takes up to 45 ms more. The output ring
+holds 145 ms at 96 kHz and 73 ms at 192 kHz. A WAV or AIFF track above 48 kHz
+therefore starts core 1 as it opens, before it sounds, and holds it in reset, also
+without an equalizer. Core 1 is then ready for a compressed track that follows without
+a pause and, above 96 kHz, for the pipe. Core 0 equalizes until the pipe runs. If core 1
+does not start, or finishes nothing for 20 ms, core 0 equalizes the rest of the track.
+Switching the equalizer off above 48 kHz also only holds core 1, because powering it
+down takes 35 ms.
+
+A track in another format needs another program. Core 0 reads it straight into core 1's
+memory and checks it there. A read of that memory costs core 0 about 35 cycles whatever
+its width, so `image_crc_words` takes a word at a time through a table that it builds
+in `board_scratch`. The largest program, for ALAC and AAC, loads in 22 ms (40 ms
+through the scratch memory and byte by byte).
 
 Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
 card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers

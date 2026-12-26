@@ -51,6 +51,7 @@ target_compile_definitions(test_library_growth PRIVATE
 )
 set_tests_properties(test_library_growth PROPERTIES TIMEOUT 180)
 echo_add_unit_test(NAME test_block_read SOURCES device/test_block_read.c LIBRARIES echo_device_logic)
+echo_add_unit_test(NAME test_image_crc SOURCES device/test_image_crc.c LIBRARIES echo_device_logic)
 echo_add_unit_test(NAME test_fat_delete
     SOURCES device/test_fat_delete.c device/sparse_card.c
     LIBRARIES echo_device_logic

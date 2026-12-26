@@ -29,6 +29,7 @@ TAP_MS = 120
 READY_EARLY_MS = 5
 LEVEL_AFTER_A_WRITE_MS = 18
 JOINED_SECONDS = 4
+LEVEL_AFTER_AN_OPENING_MS = 15
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 51
@@ -323,6 +324,25 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_96_khz_flac_and_wav_join_without_starting_core_1_again(self):
         self.assert_formats_join_without_an_underrun(pipe_starts=0, sound=STEADY_96_KHZ)
+
+    def assert_formats_take_turns(self, dark):
+        lengths = [1.9] + [1.3 + 0.0131 * number for number in range(6)]
+        songs = [(kind[0], kind[1] + ["-t", "%.4f" % seconds])
+                 for kind, seconds in zip((flac(4096), ALAC) * 4, lengths)]
+        rig = self.start(songs[0], STEADY, following=songs[1:])
+        machine = rig.machine
+        if dark:
+            machine.hold_power(machine.milliseconds() + 20, TAP_MS)
+        first_ms = machine.milliseconds()
+        rig.run_for(sum(lengths) * 1000 - SETTLE_MS)
+        self.assertEqual([STREAM] * len(songs[1:]), self.core_1_starts[3:])
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), LEVEL_AFTER_AN_OPENING_MS)
+        self.assert_healthy(rig.session)
+
+    def test_192_khz_flac_and_alac_take_turns_without_an_underrun_with_the_screen_on(self):
+        self.assert_formats_take_turns(dark=False)
 
     def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
         self.assert_formats_join_without_an_underrun(preset=CUSTOM, gains=CUSTOM_TEN_BAND)
