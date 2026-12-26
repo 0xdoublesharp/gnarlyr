@@ -88,7 +88,7 @@ Gnarlyr writes updates to Slot 1 only, keeping your last confirmed build in Slot
 To bypass the trial and flash both slots immediately, place `BOTHSLOT.REQ` starting with `BOTH SLOTS` at the root of internal storage (`printf 'BOTH SLOTS\n' > /Volumes/<internal drive>/BOTHSLOT.REQ`). Gnarlyr deletes the file after flashing. FiiO stock images and updates when Slot 2 is invalid also take the both-slot path, writing the unused/invalid slot first and reading back every chunk.
 
 > [!WARNING]
-> If the confirming copy into Slot 2 at the end of a trial is interrupted, Slot 2 is temporarily invalid. Finish a confirming USB session (connect, write a file, eject) before installing another update so Slot 1 is never overwritten without a backup.
+> If the confirming copy into Slot 2 at the end of a trial is interrupted, Slot 2 is temporarily invalid. Reconnect over USB, write a small file to internal storage, safely eject every drive and wait for the backup to finish before installing another update so Slot 1 is never overwritten without a backup.
 
 #### First install of a build with trial updates
 
@@ -198,6 +198,6 @@ Remove any `GNRNEO.IMG`, copy official Fosi Audio `DP3_V162.IMG` (`13,631,492` b
 | `Update failed` | Recopy the image and retry before powering off |
 | `USB missing: reinstall update` | USB module missing from both slots; reinstall via MaskROM (ECHO) or player recovery |
 | `Update rolled back` | Trial build did not confirm; fix the build and recopy |
-| Stuck during a trial | Hold **Power** for 10 s; three restarts roll back automatically |
+| Stuck during a trial | Hold **Power** for 10 seconds to restart. After three failed attempts, the next boot with at least 20% battery or USB power restores the backup |
 | Boots normally, no USB drives (ECHO) | Plug into computer and hold **Power + Vol+** for 3 s to enter MaskROM ([device-recovery.md](device-recovery.md#snowsky-echo)) |
 | `STALL` or `FAULT` screen | Record the displayed values, then hold **Power** for 2 s |

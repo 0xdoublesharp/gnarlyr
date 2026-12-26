@@ -416,9 +416,13 @@ Seven languages ship built in (English, German, Spanish, French, Japanese, Portu
 
 ### Music fonts
 
-Song titles can use a different language from the menus. If characters appear as squares, install the prebuilt **Core CJK + International** font with [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts) offline, or copy it yourself. Finish installing Gnarlyr 1.1 and start the player before adding fonts.
+Song titles can use a different language from the menus. Start Gnarlyr 1.1 on your player before adding a font. For missing characters, choose **Install missing fonts** in [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts).
 
-1. Download [`GNARLYR.FNT`](https://gnarlyr.com/fonts.html) on your computer. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
+In Companion 1.1, go to **Your player → Languages → Song names & lyrics** to install **Core CJK + International**. The first download needs an internet connection. You can install offline if the pack is already on your computer.
+
+To copy a pack yourself:
+
+1. Choose [`GNARLYR.FNT`](https://gnarlyr.com/fonts.html) when available. The same file fits ECHO, ECHO MINI (512 MB or 8 GB), and DAP Neo. Core takes about 25 MiB on the player. If you choose the smaller download (about 11 MiB), extract it first.
 2. Connect the player by USB and choose **Connect to computer**. Copy `GNARLYR.FNT` directly to the top level of internal storage or the microSD card, alongside your folders. You don’t need to open or create a hidden folder. Internal storage takes priority. If you use the card as a fallback, leave it inserted.
 3. Safely eject all drives and unplug. The font applies immediately to existing titles and to songs you add later. No font rebuild is needed.
 
@@ -667,7 +671,7 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 ## Listening and lyrics
 
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
-- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
+- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format. Copy the log to your computer before the next export replaces it. To keep song titles in Companion 1.1, export and import regularly, before the oldest plays leave the 4,096-play history.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
 - **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics**, hold **Menu** on Now Playing, or hold **Center** on Now Playing on DAP Neo; scroll lines with **Vol±**.
 

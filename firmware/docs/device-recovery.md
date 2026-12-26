@@ -218,7 +218,7 @@ Choose one official FiiO ECHO firmware and verify its exact size and SHA-256 bef
 | **5.1.0** | [`HIFIEC51.IMG`](https://fiio-firmware.fiio.net/ECHO%20MINI/ECHO%20MINI%20V5.1.0.zip) | `33554436` | `0x931151a9` | `0x01FD4000` | `dca7860a0328ec1c460786c75ddf1856b38161b1bcccb798966ddd61b5bde326` |
 | **5.0.0** | [`HIFIEC50.IMG`](https://forum.fiio.com/phoneNote/showNoteContent.do?id=202501210934383987154) | `33554436` | `0xa99bb536` | `0x01FD4000` | `a3eca66875a069abff9737b10229ce968e7718d76f25bf44209e17cdc7302656` |
 
-FiiO's 4.0.0 file for this model is `HIFIEC40.IMG`.
+FiiO's 4.0.0 file for this model is `HIFIEC40.IMG` (33,554,436 bytes). Check its SHA-256 against the value used by Gnarlyr Companion, `651e8a3080c246c0fb7d3acea080a0507bf15fcf094bf3557b59866eb65f8197`.
 
 ### Notes
 
