@@ -398,6 +398,40 @@ def read_handle_at(handle, offset, length):
     return handle.read(length)
 
 
+WAV_FIELDS = {b"INAM": "title", b"IART": "artist", b"IPRD": "album",
+              b"IGNR": "genre", b"ICRD": "date", b"ITRK": "tracknumber"}
+
+
+def wav_chunks(handle, start, end):
+    while end - start >= 8:
+        header = read_handle_at(handle, start, 8)
+        if len(header) != 8:
+            return
+        name, size = struct.unpack("<4sI", header)
+        body = start + 8
+        start = body + size + (size & 1)
+        if start > end:
+            return
+        yield name, body, size
+
+
+def wav_info(handle, table):
+    header = read_handle_at(handle, 0, 12)
+    if header[:4] != b"RIFF" or header[8:] != b"WAVE":
+        return {}
+    end = min(handle.seek(0, 2), 8 + int.from_bytes(header[4:8], "little"))
+    values = {}
+    for name, body, size in wav_chunks(handle, 12, end):
+        if name != b"LIST" or size < 4 or read_handle_at(handle, body, 4) != b"INFO":
+            continue
+        for key, offset, count in wav_chunks(handle, body + 4, body + size):
+            if key in WAV_FIELDS:
+                raw = read_handle_at(handle, offset, min(count, 256)).split(b"\0", 1)[0]
+                values.setdefault(WAV_FIELDS[key], nfc(cjk_codec.decode_tag(raw, table).strip()))
+        break
+    return values
+
+
 def id3v2_prefix_spans(handle, size):
     spans = []
     offset = 0
@@ -620,6 +654,9 @@ def read_track(root, path, table=None):
     with open_skimming(path) as handle:
         audio = mp4_metadata(handle) if path.suffix.lower() == ".m4b" else File(handle)
         tags = normalized_tags(audio, table)
+        if path.suffix.lower() == ".wav":
+            for field, value in wav_info(handle, table).items():
+                tags.setdefault(field, [value])
         if path.suffix.lower() == ".dff":
             from dsd_metadata import diin_tags
             for field, value in diin_tags(handle).items():

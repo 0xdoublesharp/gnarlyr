@@ -1699,6 +1699,51 @@ static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
     }
 }
 
+static uint32_t wav_chunk(uint8_t *bytes, const char *name, const char *text, uint32_t count)
+{
+    memcpy(bytes, name, 4);
+    asf_put_le(bytes + 4, count, 4);
+    memcpy(bytes + 8, text, count);
+    return 8 + count + (count & 1u);
+}
+
+static void wav_info_reads_padded_fields_only_inside_the_list(void)
+{
+    uint8_t bytes[192] = {0};
+    memcpy(bytes, "RIFF....WAVEfmt ", 16);
+    asf_put_le(bytes + 16, 16, 4);
+    asf_put_le(bytes + 24, 8000, 4);
+    asf_put_le(bytes + 32, 2, 2);
+    memcpy(bytes + 36, "data....LIST....INFO", 20);
+    asf_put_le(bytes + 40, 0, 4);
+    uint32_t size = 56;
+    size += wav_chunk(bytes + size, "JUNK", "x", 1);
+    size += wav_chunk(bytes + size, "IART", "Caf\xe9\0x", 6);
+    size += wav_chunk(bytes + size, "INAM", "Song", 5);
+    size += wav_chunk(bytes + size, "IPRD", "Album", 6);
+    size += wav_chunk(bytes + size, "IGNR", "Jazz", 5);
+    size += wav_chunk(bytes + size, "ICRD", "1992", 5);
+    size += wav_chunk(bytes + size, "ITRK", "3", 2);
+    asf_put_le(bytes + 4, size - 8, 4);
+    asf_put_le(bytes + 48, size - 52, 4);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, strcmp("Caf\xc3\xa9", tags.text[TAG_ARTIST]));
+    CHECK_EQUAL(0, strcmp("Song", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(0, strcmp("Album", tags.text[TAG_ALBUM]));
+    CHECK_EQUAL(0, strcmp("Jazz", tags.text[TAG_GENRE]));
+    CHECK_EQUAL(0, strcmp("1992", tags.text[TAG_DATE]));
+    CHECK_EQUAL(0, strcmp("3", tags.text[TAG_TRACK]));
+    asf_put_le(bytes + 4, size - 9, 4);
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, tags.text[TAG_ARTIST][0]);
+    asf_put_le(bytes + 4, size - 8, 4);
+    asf_put_le(bytes + 48, 22, 4);
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, tags.text[TAG_ARTIST][0]);
+    CHECK_EQUAL(0, tags.text[TAG_TITLE][0]);
+}
+
 static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
 {
     Fixture original;
@@ -1706,7 +1751,7 @@ static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
     uint32_t id3 = (uint32_t)original.bytes[20] | (uint32_t)original.bytes[21] << 8 |
                    (uint32_t)original.bytes[22] << 16 | (uint32_t)original.bytes[23] << 24;
     uint32_t id3_size = original.size - id3;
-    uint32_t data = 44 + id3_size + (id3_size & 1u);
+    uint32_t data = 70 + id3_size + (id3_size & 1u);
     uint32_t size = data + 8;
     uint8_t *bytes = calloc(size, 1);
     memcpy(bytes, "RIFF", 4);
@@ -1715,14 +1760,17 @@ static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
     asf_put_le(bytes + 16, 16, 4);
     asf_put_le(bytes + 24, 8000, 4);
     asf_put_le(bytes + 32, 2, 2);
-    memcpy(bytes + 36, "id3 ", 4);
-    asf_put_le(bytes + 40, id3_size, 4);
-    memcpy(bytes + 44, original.bytes + id3, id3_size);
+    memcpy(bytes + 36, "LIST....INFO", 12);
+    asf_put_le(bytes + 40, 4 + wav_chunk(bytes + 48, "IART", "Other", 6), 4);
+    memcpy(bytes + 62, "id3 ", 4);
+    asf_put_le(bytes + 66, id3_size, 4);
+    memcpy(bytes + 70, original.bytes + id3, id3_size);
     memcpy(bytes + data, "data", 4);
     TrackTags tags;
     CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
     CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
-    memcpy(bytes + 36, "ID3 ", 4);
+    CHECK_EQUAL(0, strcmp(ARTIST, tags.text[TAG_ARTIST]));
+    memcpy(bytes + 62, "ID3 ", 4);
     CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
     CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
     free(bytes);
@@ -2757,6 +2805,7 @@ int main(void)
         TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),
         TEST_CASE(aiff_metadata_rejects_malformed_headers_chunks_and_rates),
         TEST_CASE(an_aiff_whose_odd_last_chunk_has_no_padding_is_listed),
+        TEST_CASE(wav_info_reads_padded_fields_only_inside_the_list),
         TEST_CASE(wav_metadata_accepts_the_lowercase_id3_chunk_name),
         TEST_CASE(dff_properties_set_duration_and_bound_subchunks),
         TEST_CASE(dff_diin_artist_and_title_are_read_with_chunk_bounds),

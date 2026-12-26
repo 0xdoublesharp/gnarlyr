@@ -681,6 +681,46 @@ class PlaylistFailureTest(unittest.TestCase):
 
 
 class ReadTrackTest(unittest.TestCase):
+    @staticmethod
+    def chunk(name, value):
+        return name + struct.pack("<I", len(value)) + value + bytes(len(value) % 2)
+
+    def wav_with_info(self, info):
+        chunk = self.chunk
+        fmt = struct.pack("<HHIIHH", 1, 1, 8000, 16000, 2, 16)
+        return chunk(b"RIFF", b"WAVE" + chunk(b"fmt ", fmt) + chunk(b"data", bytes(16000)) +
+                     chunk(b"LIST", b"adtl") + chunk(b"LIST", b"INFO" + info))
+
+    def test_wav_info_fills_fields_missing_from_id3(self):
+        from mutagen.id3 import TPE1
+        from mutagen.wave import WAVE
+        info = b"".join(self.chunk(key, text) for key, text in (
+            (b"JUNK", b"x"), (b"IART", b"Caf\xe9\0x"), (b"INAM", b"Song\0"),
+            (b"IPRD", b"Album\0"), (b"IGNR", b"Jazz\0"), (b"ICRD", b"1992\0"), (b"ITRK", b"3\0")))
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            path = root / "Track.WAV"
+            path.write_bytes(self.wav_with_info(info))
+            track = library_index.read_track(root, path)
+            self.assertEqual(("Café", "Song", "Album", "Jazz", 1992, 3, 1000),
+                             (track.artist, track.title, track.album, track.genre, track.year,
+                              track.number, track.duration_ms))
+            audio = WAVE(path)
+            audio.add_tags()
+            audio.tags.add(TPE1(encoding=3, text=["ID3 artist"]))
+            audio.save()
+            track = library_index.read_track(root, path)
+            self.assertEqual(("ID3 artist", "Song"), (track.artist, track.title))
+
+    def test_wav_info_respects_the_container_list_and_subchunk_sizes(self):
+        info = self.chunk(b"IART", "Björk".encode())
+        wav = self.wav_with_info(info)
+        self.assertEqual({"artist": "Björk"}, library_index.wav_info(io.BytesIO(wav), None))
+        for broken in (b"", b"RIFF....AVI ", b"RIFF\x04\0\0\0" + wav[8:],
+                       wav[:-1], self.wav_with_info(info[:8])):
+            self.assertEqual({}, library_index.wav_info(io.BytesIO(broken), None))
+        self.assertEqual([], list(library_index.wav_chunks(io.BytesIO(b"LIST"), 0, 8)))
+
     def test_tags_and_duration_are_read_from_a_flac_file(self):
         from mutagen.flac import FLAC
         with tempfile.TemporaryDirectory() as directory:
