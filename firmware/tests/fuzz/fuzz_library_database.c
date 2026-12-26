@@ -155,7 +155,8 @@ static void check_indices(const Library *first, const Library *second, uint32_t 
     }
 }
 
-static void check_string(const Library *first, const Library *second, uint32_t selected)
+static void check_string(const Library *first, const Library *second, const uint8_t *data,
+                         uint32_t selected)
 {
     uint32_t count = library_count(first, LIBRARY_STRINGS);
     char left[64];
@@ -166,8 +167,16 @@ static void check_string(const Library *first, const Library *second, uint32_t s
         return;
     }
     uint32_t offset = selected % count;
-    fuzz_require(library_read_string(first, offset, left, capacity));
-    fuzz_require(library_read_string(second, offset, right, capacity));
+    const uint8_t *start = data + first->sections[LIBRARY_STRINGS].offset + offset;
+    const uint8_t *end = memchr(start, 0, count - offset);
+    /* A short buffer may truncate. Reaching the table end without a terminator must fail. */
+    bool readable = end != NULL || capacity <= count - offset;
+    fuzz_require(library_read_string(first, offset, left, capacity) == readable);
+    fuzz_require(library_read_string(second, offset, right, capacity) == readable);
+    fuzz_require(readable || (left[0] == 0 && right[0] == 0));
+    if (end != NULL && (size_t)(end - start) < capacity) {
+        fuzz_require(memcmp(left, start, (size_t)(end - start) + 1) == 0);
+    }
     fuzz_require(memchr(left, '\0', capacity) != NULL);
     fuzz_require(memchr(right, '\0', capacity) != NULL);
     fuzz_require(strcmp(left, right) == 0);
@@ -209,7 +218,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
     check_groups(&first, &second, selected);
     check_folder(&first, &second, selected);
     check_indices(&first, &second, selected);
-    check_string(&first, &second, selected);
+    check_string(&first, &second, data, selected);
     fuzz_require(!first_source.invalid_read && !second_source.invalid_read);
     return 0;
 }
