@@ -427,13 +427,24 @@ static void stream_burst(UsbPort *port)
     }
 }
 
+/* A sound packet leaves two entries: its bytes, then a note that ends the transfer. Only taking the
+ * note lets the endpoint be armed again, and the next packet is 125 microseconds away. */
+static uint32_t receive_entries(UsbPort *port)
+{
+    uint32_t events = read_register(GINTSTS);
+    if ((events & GINT_RX_LEVEL) == 0 || !usb_port_handle_receive(port) || port->audio == NULL) {
+        return events;
+    }
+    if ((read_register(GINTSTS) & GINT_RX_LEVEL) != 0) {
+        (void)usb_port_handle_receive(port);
+    }
+    return read_register(GINTSTS) | GINT_RX_LEVEL;
+}
+
 CORE_SEAM void usb_poll(UsbPort *port)
 {
     usb_port_poll_control(port);
-    uint32_t events = read_register(GINTSTS);
-    if ((events & GINT_RX_LEVEL) != 0) {
-        (void)usb_port_handle_receive(port);
-    }
+    uint32_t events = receive_entries(port);
     bool iso_rearmed = (events & GINT_OUT_ENDPOINT) != 0 && handle_out_endpoints(port);
     if ((events & GINT_IN_ENDPOINT) != 0) {
         handle_in_endpoints(port);

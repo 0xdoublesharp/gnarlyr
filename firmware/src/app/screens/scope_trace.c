@@ -180,6 +180,9 @@ static void trace_group(const ScopeArt *art, Canvas *canvas, const ScopeGroup *g
                         const ScopeBeam *beam)
 {
     for (int point = group->first + group->step; point <= group->last; point += group->step) {
+        if (point - group->first == SCOPE_GROUP / 2) {
+            audio_visual_service();
+        }
         const uint8_t *from = group->points[point - group->step];
         const uint8_t *to = group->points[point];
         if (art->stereo && from[1] < art->face.height / 2 && to[1] >= art->face.height / 2) {
