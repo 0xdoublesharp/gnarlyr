@@ -10,6 +10,7 @@
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/toast.h"
+#include "ui/wheel_header.h"
 
 enum {
     TEXT_CAPACITY = 128,
@@ -108,6 +109,23 @@ static void every_screen_title_fits_the_header_at_every_size_and_orientation(voi
         }
     }
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+static void the_reading_options_title_fits_beside_the_double_back_hint(void)
+{
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = themed(size, ORIENTATION_PORTRAIT);
+        const char *hint = i18n_text(STR_CHIP_BACK_TWICE);
+        StatusBarState bar = {
+            .logo = true, .back = hint, .battery_known = true, .bluetooth = STATUS_BLUETOOTH_ON};
+        bar.back_width = (int16_t)(WHEEL_HEADER_TEXT_X - theme.metrics.padding +
+                                   text_width(theme.fonts.small, hint));
+        int room = status_bar_title_area(&theme, &bar).width;
+        int width = text_width(theme.fonts.header, i18n_text(STR_BOOK_OPTIONS));
+        CHECK(width <= room);
+    }
+}
+#endif
 
 static void every_empty_screen_message_wraps_whole_at_every_size_and_orientation(void)
 {
@@ -260,6 +278,9 @@ int main(void)
         TEST_CASE(every_notice_title_fits_the_header_in_both_orientations),
         TEST_CASE(every_notice_message_wraps_whole_into_the_notice_in_both_orientations),
         TEST_CASE(every_screen_title_fits_the_header_at_every_size_and_orientation),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(the_reading_options_title_fits_beside_the_double_back_hint),
+#endif
         TEST_CASE(every_empty_screen_message_wraps_whole_at_every_size_and_orientation),
         TEST_CASE(every_month_title_and_clock_hint_fits_at_every_size_and_orientation),
         TEST_CASE(every_toast_is_shown_whole_at_every_size_and_orientation),

@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "app_screens.h"
+#include "button_settings.h"
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
@@ -61,6 +62,45 @@ static Canvas fresh_canvas(const Theme *theme)
     Canvas canvas = canvas_make(pixels, screen);
     canvas_fill_rect(&canvas, screen, theme->colors.background);
     return canvas;
+}
+
+static void check_hold_label(const MenuScreen *menu, int button, char sign)
+{
+    const Theme *theme = menu->config.theme;
+    Canvas canvas = fresh_canvas(theme);
+    int row = BUTTON_ROW_FIRST + button;
+    Rect area = list_view_row_area(&menu->list, theme_content_area(theme));
+    area.height = list_view_row_height(&menu->list);
+    list_view_draw_row(&menu->list, &canvas, row, area, 0);
+    const char *label = menu->model.label(menu, row);
+    for (int index = 0; index < text_spy_count(); index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        if (strcmp(entry->rest, label) == 0) {
+            CHECK(strchr(entry->shown, sign) != NULL);
+            CHECK(strcmp(entry->shown, label) == 0);
+            return;
+        }
+    }
+    CHECK(false);
+}
+
+static void unselected_volume_holds_show_their_sign_in_portrait(void)
+{
+    if (strcmp(i18n_code(), "ru") != 0 && strcmp(i18n_code(), "uk") != 0) {
+        return;
+    }
+    (void)shown(STR_BUTTON_VOL_UP_HOLD);
+    Settings settings = settings_defaults();
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = themed(size);
+        default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+        ButtonSettings buttons;
+        Screen *screen = button_settings_init(
+            &buttons, (ButtonSettingsConfig){.settings = &settings, .theme = &theme});
+        screen->enter(screen->context, 0);
+        check_hold_label(&buttons.menu, PLAYBACK_VOLUME_UP_HOLD, '+');
+        check_hold_label(&buttons.menu, PLAYBACK_VOLUME_DOWN_HOLD, '-');
+    }
 }
 
 /* A text the drawing code had to shorten ends in an ellipsis, which the spy records. */
@@ -303,6 +343,7 @@ static bool attach_language(const char *code)
 int main(int argc, char **argv)
 {
     static const TestCase cases[] = {
+        TEST_CASE(unselected_volume_holds_show_their_sign_in_portrait),
         TEST_CASE(every_notice_is_shown_whole),
         TEST_CASE(every_empty_screen_message_is_shown_whole),
         TEST_CASE(every_toast_is_shown_whole),

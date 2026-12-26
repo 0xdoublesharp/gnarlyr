@@ -111,6 +111,7 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         return (LabelFit){.byte_count = length, .ellipsis = false};
     }
     int limit = max_width - ellipsis_width;
+    int used = 0;
     const char *cursor = text;
     const char *cut = text;
     const char *word = NULL;
@@ -121,13 +122,12 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         if (codepoint == 0) {
             break;
         }
-        if (before != text && (codepoint == ' ' || label_breaks_between(previous, codepoint))) {
-            if (text_width_until(font, text, before) <= limit &&
-                trim_cut(text, (size_t)(before - text)) > 0) {
-                word = before;
-            }
+        if (before != text && used <= limit && used * 3 >= limit * 2 &&
+            (codepoint == ' ' || label_breaks_between(previous, codepoint)) &&
+            trim_cut(text, (size_t)(before - text)) > 0) {
+            word = before;
         }
-        int used = text_width_until(font, text, cursor);
+        used = text_width_until(font, text, cursor);
         if (used <= limit) {
             cut = cursor;
         }
