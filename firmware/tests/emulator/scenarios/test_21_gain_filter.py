@@ -439,6 +439,7 @@ class PlayerImageTest(PlayerImageHarness):
                                       rig.run_for(200)), 6000)
         assert_clean_restart(lambda: (rig.press("back"), rig.press("previous"), rig.press("play"),
                                       rig.run_for(200)), 4000)
+        self.stop_between_passes(machine)
         assert_clean_restart(lambda: (self.call_firmware(machine, "hal_audio_seek", 1000),
                                       rig.run_for(100)), 4000)
         self.assertEqual(1, len(path_starts))

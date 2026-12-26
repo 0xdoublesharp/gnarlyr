@@ -443,6 +443,18 @@ class PlayerImageHarness(unittest.TestCase):
         if audio is not None and audio.real_dmac is not None:
             self.assertEqual(0, audio.real_dmac.bad_disables)
 
+    def stop_between_passes(self, machine):
+        """Leave the audio code, which a function called from here must not interrupt."""
+        stops = []
+
+        def stop():
+            if not stops:
+                stops.append(machine.milliseconds())
+                machine.stop("between passes")
+
+        machine.hook_symbol("player_update", stop)
+        self.assertEqual("between passes", machine.run(until_ms=machine.milliseconds() + 1000))
+
     def call_firmware(self, machine, name, value=0, *args):
         from player_emulator.machine import TRAMPOLINE
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_PC, UC_ARM_REG_PRIMASK, UC_ARM_REG_R0

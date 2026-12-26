@@ -50,6 +50,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         machine.hook_symbol("dac_path_start_transfer", check_ring)
         before = len(rig.audio.volumes)
+        self.stop_between_passes(machine)
         self.call_firmware(machine, "hal_audio_seek", 5000)
         self.assertEqual([5 * STANDBY_RATE], starts)
         values = [value for _, value in rig.audio.volumes[before:]]

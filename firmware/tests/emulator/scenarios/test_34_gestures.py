@@ -363,18 +363,6 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_playing_cleanly(rig, layers, released, RESUMED_LISTEN_MS)
         self.assert_healthy(rig.session)
 
-    def stop_between_passes(self, machine):
-        """Leave the audio code, which a function called from here must not interrupt."""
-        stops = []
-
-        def stop():
-            if not stops:
-                stops.append(machine.milliseconds())
-                machine.stop("between passes")
-
-        machine.hook_symbol("player_update", stop)
-        self.assertEqual("between passes", machine.run(until_ms=machine.milliseconds() + 1000))
-
     def test_a_bluetooth_restart_whose_transfer_fails_stops_the_track(self):
         rig = self.gesture_rig()
         layers = Layers(rig)
