@@ -141,6 +141,29 @@ bool library_view_field_key(LibraryView *view, const LibraryTrack *track, uint32
     return true;
 }
 
+static size_t key_length(const uint8_t *key)
+{
+    size_t length = 0;
+    while (key[length] != 0) {
+        length++;
+    }
+    return length;
+}
+
+int library_view_compare_keys(LibraryViewSort sort, const char *left, const char *right)
+{
+    const uint8_t *a = (const uint8_t *)left;
+    const uint8_t *b = (const uint8_t *)right;
+    if (sort == LIBRARY_VIEW_SORT_TITLE) {
+        return sort_path_key_compare(a, key_length(a), b, key_length(b));
+    }
+    while (*a != 0 && *a == *b) {
+        a++;
+        b++;
+    }
+    return (int)*a - (int)*b;
+}
+
 typedef struct PathMatcher {
     const char *needle;
     uint16_t prefix[SORT_KEY_CAPACITY];

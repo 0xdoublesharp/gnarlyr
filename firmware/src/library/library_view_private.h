@@ -86,5 +86,6 @@ bool library_view_fail(LibraryView *view, LibraryViewState state);
 bool library_view_album(LibraryView *view, const LibraryTrack *track, LibraryAlbum *album);
 bool library_view_field_key(LibraryView *view, const LibraryTrack *track, uint32_t field,
                             char *key);
+int library_view_compare_keys(LibraryViewSort sort, const char *left, const char *right);
 void library_view_fold_text(const char *text, char *key);
 bool library_view_text_matches(LibraryView *view, const LibraryTrack *track);
