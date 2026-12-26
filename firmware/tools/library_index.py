@@ -56,6 +56,7 @@ FOLDER_RECORD = struct.Struct("<IHHIHH")
 FOLDER_SHEET = 1
 FOLDER_CHAPTERS = 2
 FOLDER_NAMED = 4
+FOLDER_TITLED = 8
 INDEX_RECORD = struct.Struct("<H")
 
 START_DIRECTIVE_TEXT = f"#{IDENTITY.playlist_start_directive}:"
@@ -65,6 +66,7 @@ LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
 DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
 TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
 PATH_NUMBER = re.compile(r"[0-9]+")
+NAME_NUMBER = re.compile(r"(?=[0-9])[\x00-@\[-`{-\x7f]+")
 LEADING_NUMBER = re.compile(r"\s*(\d+)")
 LEADING_YEAR = re.compile(r"\s*(\d{4})")
 DISC_FOLDER = re.compile(r"(?:cd|disc|disk)[ _.-]*[0-9]+", re.IGNORECASE | re.ASCII)
@@ -118,6 +120,7 @@ class Folder:
     parent: int
     subfolders: list = field(default_factory=list)
     tracks: list = field(default_factory=list)
+    titled: list = field(default_factory=list)
     flags: int = 0
 
 
@@ -168,13 +171,22 @@ def sort_key(text):
     return LEADING_ARTICLE.sub("", stripped.casefold().strip())
 
 
-def path_sort_key(text):
+def by_value(key):
     def number_key(match):
         raw = match.group()
         digits = raw.lstrip("0")
         return "0" + chr(len(digits)) + digits + chr(len(raw))
 
-    return PATH_NUMBER.sub(number_key, sort_key(text))
+    return PATH_NUMBER.sub(number_key, key)
+
+
+def path_sort_key(text):
+    return by_value(sort_key(text))
+
+
+def name_number(name):
+    front = NAME_NUMBER.match(name)
+    return int("".join(PATH_NUMBER.findall(front.group()))) % MAX_U8 + 1 if front else 0
 
 
 def parse_number(text):
@@ -823,9 +835,8 @@ def album_key(track):
 
 
 def track_order_key(track):
-    tie = (path_sort_key(PurePosixPath(track.path).name) if track.number == MAX_U8
-           else sort_key(track.title))
-    return track.disc, track.number, tie
+    tie = PurePosixPath(track.path).name if track.number == MAX_U8 else track.title
+    return track.disc, track.number, path_sort_key(tie)
 
 
 def build_albums(tracks, album_artists, genres):
@@ -883,20 +894,50 @@ def build_folders(tracks):
     return folders
 
 
-def folder_named(node, tracks):
-    numbered = all(tracks[index].number for index in node["tracks"])
-    return not node["flags"] & FOLDER_SHEET and not numbered
+def file_name(track):
+    return PurePosixPath(track.path).name
 
 
-def folder_tracks(node, tracks):
-    if node["flags"] & FOLDER_SHEET:
-        return sorted(node["tracks"], key=lambda index: tracks[index].part)
-    if node["flags"] & FOLDER_NAMED:
-        return sorted(node["tracks"],
-                      key=lambda index: path_sort_key(PurePosixPath(tracks[index].path).name))
-    return sorted(node["tracks"], key=lambda index: (
-        tracks[index].disc, tracks[index].number,
-        path_sort_key(PurePosixPath(tracks[index].path).name)))
+def counts_through(songs):
+    last = (0, 0)
+    for place in sorted((song.disc, song.number) for song in songs):
+        if place[1] != last[1] + 1 and not (place[1] == 1 and place[0] > last[0]):
+            return False
+        last = place
+    return True
+
+
+def in_track_order(songs):
+    albums = {(spoken_of(song), sort_key(song.album)) for song in songs}
+    return all(song.number for song in songs) and (len(albums) == 1 or counts_through(songs))
+
+
+def names_numbered(songs):
+    numbers = [name_number(file_name(song)) for song in songs]
+    fresh = sum(number not in (0, last) for last, number in zip([0, *numbers], numbers))
+    return 2 * fresh > len(songs)
+
+
+def shown_place(tracks, index):
+    track = tracks[index]
+    if track.start_ms or track.end_ms:
+        return False, path_sort_key(file_name(track)), "", index
+    return True, by_value(title_key(track)), sort_key(track.artist), index
+
+
+def order_folder(node, folder, tracks):
+    if folder.flags & FOLDER_SHEET:
+        folder.tracks = sorted(node["tracks"], key=lambda index: tracks[index].part)
+        return
+    folder.tracks = sorted(node["tracks"], key=lambda index: path_sort_key(file_name(tracks[index])))
+    songs = [tracks[index] for index in folder.tracks]
+    if in_track_order(songs):
+        folder.tracks.sort(key=lambda index: (tracks[index].disc, tracks[index].number))
+        return
+    folder.flags |= FOLDER_NAMED
+    if not any(map(spoken_of, songs)) and not names_numbered(songs):
+        folder.flags |= FOLDER_TITLED
+        folder.titled = sorted(node["tracks"], key=lambda index: shown_place(tracks, index))
 
 
 def folder_order(name):
@@ -905,13 +946,12 @@ def folder_order(name):
 
 def add_folder(folders, node, name, parent, tracks):
     position = len(folders)
-    node["flags"] |= FOLDER_NAMED if folder_named(node, tracks) else 0
     folder = Folder(name, parent, flags=node["flags"])
     folders.append(folder)
     for child_name in sorted(node["children"], key=folder_order):
         folder.subfolders.append(add_folder(folders, node["children"][child_name], child_name,
                                             position, tracks))
-    folder.tracks = folder_tracks(node, tracks)
+    order_folder(node, folder, tracks)
     return position
 
 
@@ -977,10 +1017,13 @@ def title_initial(track):
     return (title_key(track).encode("utf-8") or b"\0")[0]
 
 
+def title_place(tracks, index):
+    track = tracks[index]
+    return spoken_of(track), by_value(title_key(track)), sort_key(track.artist), index
+
+
 def title_order(tracks):
-    return sorted(range(len(tracks)), key=lambda index: (
-        spoken_of(tracks[index]), title_key(tracks[index]), sort_key(tracks[index].artist),
-        index))
+    return sorted(range(len(tracks)), key=lambda index: title_place(tracks, index))
 
 
 def name_index(track_infos, name_of):
@@ -1089,6 +1132,8 @@ def encode_folders(folders, strings, links):
                                    len(folder.subfolders), len(links), len(folder.tracks),
                                    folder.flags)
         links.extend(folder.subfolders + folder.tracks)
+        if folder.flags & FOLDER_TITLED:
+            links.extend(folder.subfolders + folder.titled)
     return data
 
 

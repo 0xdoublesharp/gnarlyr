@@ -17,7 +17,6 @@ typedef struct SortContext {
     const ReferenceBuilder *builder;
     const LibraryModel *model;
     TrackField field;
-    bool named;
 } SortContext;
 
 static uint32_t field_of(const TrackRecord *track, TrackField field)
@@ -138,7 +137,7 @@ static uint16_t earliest_year(const ReferenceBuilder *builder, const uint16_t *m
     return year;
 }
 
-static int compare_path_names(const ReferenceBuilder *builder, uint32_t left, uint32_t right)
+static int compare_by_value(const ReferenceBuilder *builder, uint32_t left, uint32_t right)
 {
     char a[SORT_KEY_CAPACITY];
     char b[SORT_KEY_CAPACITY];
@@ -157,11 +156,8 @@ static int by_track_order(const void *context, uint16_t left, uint16_t right)
     if (disc != 0 || number != 0) {
         return disc != 0 ? disc : number;
     }
-    if (sort->field == FIELD_FILE_NAME || a->number == UINT8_MAX) {
-        return compare_path_names(sort->builder, a->file_name, b->file_name);
-    }
-    return reference_compare_keys(sort->builder, field_of(a, sort->field),
-                                  field_of(b, sort->field));
+    TrackField tie = a->number == UINT8_MAX ? FIELD_FILE_NAME : sort->field;
+    return compare_by_value(sort->builder, field_of(a, tie), field_of(b, tie));
 }
 
 static void describe_album(const ReferenceBuilder *builder, const LibraryModel *model,
@@ -356,7 +352,7 @@ static int by_folder_name(const void *context, uint16_t left, uint16_t right)
     const SortContext *sort = context;
     uint32_t a = reference_folder(sort->builder, left)->name;
     uint32_t b = reference_folder(sort->builder, right)->name;
-    int key = compare_path_names(sort->builder, a, b);
+    int key = compare_by_value(sort->builder, a, b);
     return key != 0 ? key : reference_compare_raw(sort->builder, a, b);
 }
 
@@ -369,7 +365,8 @@ typedef struct FolderTree {
     uint16_t *track_start_of_node;
     uint16_t *tracks;
     uint16_t *track_count_of_node;
-    uint8_t *named;
+    uint16_t *titled;
+    uint8_t *flags;
 } FolderTree;
 
 static bool collect_children(const ReferenceBuilder *builder, Work *work, FolderTree *tree,
@@ -437,28 +434,133 @@ static bool number_folders(const ReferenceBuilder *builder, Work *work, FolderTr
     return true;
 }
 
-static int by_folder_track(const void *context, uint16_t left, uint16_t right)
+static int by_file_name(const void *context, uint16_t left, uint16_t right)
 {
     const SortContext *sort = context;
-    uint16_t a = sort->model->final_tracks[left];
-    uint16_t b = sort->model->final_tracks[right];
-    if (sort->named) {
-        return compare_path_names(sort->builder, reference_track(sort->builder, a)->file_name,
-                                  reference_track(sort->builder, b)->file_name);
-    }
-    return by_track_order(context, a, b);
+    return compare_by_value(
+        sort->builder, reference_track(sort->builder, sort->model->final_tracks[left])->file_name,
+        reference_track(sort->builder, sort->model->final_tracks[right])->file_name);
 }
 
-static bool folder_named(const ReferenceBuilder *builder, const LibraryModel *model,
-                         const FolderTree *tree, uint32_t node)
+static int by_folder_number(const void *context, uint16_t left, uint16_t right)
 {
-    const uint16_t *positions = tree->tracks + tree->track_start_of_node[node];
-    for (uint32_t index = 0; index < tree->track_count_of_node[node]; index++) {
-        if (reference_track(builder, model->final_tracks[positions[index]])->number == 0) {
-            return true;
+    const SortContext *sort = context;
+    return by_track_order(context, sort->model->final_tracks[left],
+                          sort->model->final_tracks[right]);
+}
+
+static int by_title_then_artist(const void *context, uint16_t left, uint16_t right)
+{
+    const SortContext *sort = context;
+    const TrackRecord *a = reference_track(sort->builder, sort->model->final_tracks[left]);
+    const TrackRecord *b = reference_track(sort->builder, sort->model->final_tracks[right]);
+    int title = compare_by_value(sort->builder, a->title, b->title);
+    return title != 0 ? title : reference_compare_keys(sort->builder, a->artist, b->artist);
+}
+
+typedef struct FolderSongs {
+    const SortContext *sort;
+    uint16_t *tracks;
+    uint32_t count;
+} FolderSongs;
+
+static const TrackRecord *folder_song(const FolderSongs *songs, uint32_t index)
+{
+    return reference_track(songs->sort->builder,
+                           songs->sort->model->final_tracks[songs->tracks[index]]);
+}
+
+static bool all_numbered(const FolderSongs *songs)
+{
+    for (uint32_t index = 0; index < songs->count; index++) {
+        if (folder_song(songs, index)->number == 0) {
+            return false;
         }
     }
-    return false;
+    return true;
+}
+
+static bool one_album(const FolderSongs *songs)
+{
+    for (uint32_t index = 1; index < songs->count; index++) {
+        if (reference_compare_keys(songs->sort->builder, folder_song(songs, 0)->album,
+                                   folder_song(songs, index)->album) != 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool counts_through(const FolderSongs *songs)
+{
+    uint32_t disc = 0;
+    uint32_t number = 0;
+    for (uint32_t index = 0; index < songs->count; index++) {
+        const TrackRecord *song = folder_song(songs, index);
+        if (song->number != number + 1 && (song->number != 1 || song->disc <= disc)) {
+            return false;
+        }
+        disc = song->disc;
+        number = song->number;
+    }
+    return true;
+}
+
+static uint32_t name_number(const char *name)
+{
+    if (*name < '0' || *name > '9') {
+        return 0;
+    }
+    uint32_t number = 0;
+    for (; *name != '\0'; name++) {
+        unsigned char letter = (unsigned char)*name;
+        if (letter >= 0x80 || (letter >= 'A' && letter <= 'Z') ||
+            (letter >= 'a' && letter <= 'z')) {
+            break;
+        }
+        if (letter >= '0' && letter <= '9') {
+            number = (number * 10 + letter - '0') % UINT8_MAX;
+        }
+    }
+    return number + 1;
+}
+
+static bool names_numbered(const FolderSongs *songs)
+{
+    uint32_t fresh = 0;
+    uint32_t last = 0;
+    for (uint32_t index = 0; index < songs->count; index++) {
+        uint32_t number =
+            name_number(reference_text(songs->sort->builder, folder_song(songs, index)->file_name));
+        fresh += number != 0 && number != last;
+        last = number;
+    }
+    return 2 * fresh > songs->count;
+}
+
+static int by_position(const void *context, uint16_t left, uint16_t right)
+{
+    (void)context;
+    return compare_numbers(left, right);
+}
+
+static uint8_t order_folder(const FolderSongs *songs, uint16_t *titled, uint16_t *scratch)
+{
+    const SortContext *sort = songs->sort;
+    reference_stable_sort(songs->tracks, scratch, songs->count, by_folder_number, sort);
+    if (all_numbered(songs) && (one_album(songs) || counts_through(songs))) {
+        return 0;
+    }
+    reference_stable_sort(songs->tracks, scratch, songs->count, by_file_name, sort);
+    if (names_numbered(songs)) {
+        return LIBRARY_FOLDER_NAMED;
+    }
+    for (uint32_t index = 0; index < songs->count; index++) {
+        titled[index] = songs->tracks[index];
+    }
+    reference_stable_sort(titled, scratch, songs->count, by_position, sort);
+    reference_stable_sort(titled, scratch, songs->count, by_title_then_artist, sort);
+    return LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED;
 }
 
 static bool collect_folder_tracks(const ReferenceBuilder *builder, Work *work, LibraryModel *model,
@@ -469,7 +571,8 @@ static bool collect_folder_tracks(const ReferenceBuilder *builder, Work *work, L
     tree->track_start_of_node = reference_work_alloc(work, nodes * 2);
     tree->track_count_of_node = reference_work_alloc(work, nodes * 2);
     tree->tracks = reference_work_alloc(work, count * 2 + 2);
-    tree->named = reference_work_alloc(work, nodes);
+    tree->titled = reference_work_alloc(work, count * 2 + 2);
+    tree->flags = reference_work_alloc(work, nodes);
     if (work->failed) {
         return false;
     }
@@ -493,12 +596,27 @@ static bool collect_folder_tracks(const ReferenceBuilder *builder, Work *work, L
     }
     SortContext sort = {.builder = builder, .model = model, .field = FIELD_FILE_NAME};
     for (uint32_t node = 0; node < nodes; node++) {
-        tree->named[node] = folder_named(builder, model, tree, node);
-        sort.named = tree->named[node];
-        reference_stable_sort(tree->tracks + tree->track_start_of_node[node], scratch,
-                              tree->track_count_of_node[node], by_folder_track, &sort);
+        uint32_t start = tree->track_start_of_node[node];
+        FolderSongs songs = {.sort = &sort,
+                             .tracks = tree->tracks + start,
+                             .count = tree->track_count_of_node[node]};
+        tree->flags[node] = order_folder(&songs, tree->titled + start, scratch);
     }
     return true;
+}
+
+static uint32_t put_folder_links(LibraryModel *model, const FolderTree *tree, uint16_t node,
+                                 const uint16_t *tracks)
+{
+    uint32_t links = model->folder_link_count;
+    for (uint32_t child = 0; child < tree->child_count[node]; child++) {
+        model->folder_links[links++] =
+            tree->new_index[tree->children[tree->child_start[node] + child]];
+    }
+    for (uint32_t track = 0; track < tree->track_count_of_node[node]; track++) {
+        model->folder_links[links++] = tracks[tree->track_start_of_node[node] + track];
+    }
+    return links;
 }
 
 static bool write_folder_models(const ReferenceBuilder *builder, Work *work, LibraryModel *model,
@@ -507,12 +625,12 @@ static bool write_folder_models(const ReferenceBuilder *builder, Work *work, Lib
     uint32_t nodes = builder->folder_count;
     model->folder_count = (uint16_t)nodes;
     model->folders = reference_work_alloc(work, nodes * (uint32_t)sizeof(FolderModel));
-    model->folder_links = reference_work_alloc(work, (nodes + builder->track_count) * 2 + 2);
+    model->folder_links = reference_work_alloc(work, (nodes + builder->track_count) * 4 + 2);
     model->track_folder = reference_work_alloc(work, builder->track_count * 2 + 2);
     if (work->failed) {
         return false;
     }
-    uint32_t links = 0;
+    model->folder_link_count = 0;
     for (uint32_t index = 0; index < nodes; index++) {
         uint16_t node = tree->order[index];
         const FolderNode *folder = reference_folder(builder, node);
@@ -522,19 +640,17 @@ static bool write_folder_models(const ReferenceBuilder *builder, Work *work, Lib
                           .subfolder_count = tree->child_count[node],
                           .track_count = tree->track_count_of_node[node],
                           .node = node,
-                          .flags = tree->named[node] ? LIBRARY_FOLDER_NAMED : 0,
-                          .first_link = links};
-        for (uint32_t child = 0; child < tree->child_count[node]; child++) {
-            model->folder_links[links++] =
-                tree->new_index[tree->children[tree->child_start[node] + child]];
+                          .flags = tree->flags[node],
+                          .first_link = model->folder_link_count};
+        model->folder_link_count = put_folder_links(model, tree, node, tree->tracks);
+        if ((tree->flags[node] & LIBRARY_FOLDER_TITLED) != 0) {
+            model->folder_link_count = put_folder_links(model, tree, node, tree->titled);
         }
         for (uint32_t track = 0; track < tree->track_count_of_node[node]; track++) {
-            uint16_t position = tree->tracks[tree->track_start_of_node[node] + track];
-            model->folder_links[links++] = position;
-            model->track_folder[position] = (uint16_t)index;
+            model->track_folder[tree->tracks[tree->track_start_of_node[node] + track]] =
+                (uint16_t)index;
         }
     }
-    model->folder_link_count = links;
     return true;
 }
 
@@ -546,15 +662,6 @@ static bool build_folders(const ReferenceBuilder *builder, Work *work, LibraryMo
            number_folders(builder, work, &tree) &&
            collect_folder_tracks(builder, work, model, &tree, scratch) &&
            write_folder_models(builder, work, model, &tree);
-}
-
-static int by_title_then_artist(const void *context, uint16_t left, uint16_t right)
-{
-    const SortContext *sort = context;
-    const TrackRecord *a = reference_track(sort->builder, sort->model->final_tracks[left]);
-    const TrackRecord *b = reference_track(sort->builder, sort->model->final_tracks[right]);
-    int title = reference_compare_keys(sort->builder, a->title, b->title);
-    return title != 0 ? title : reference_compare_keys(sort->builder, a->artist, b->artist);
 }
 
 static bool build_title_order(const ReferenceBuilder *builder, Work *work, LibraryModel *model,

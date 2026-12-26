@@ -867,29 +867,80 @@ static void tagged_album_artists_and_other_folders_keep_their_albums(void)
     free(opened.built.output.bytes);
 }
 
-static bool folder_file_is(const Opened *opened, LibraryFolder folder, uint32_t position,
-                           const char *path)
-{
-    uint16_t id;
-    LibraryTrack added;
-    char text[96];
-    return library_read_index(&opened->library, LIBRARY_LINKS,
-                              folder.first_link + folder.subfolder_count + position, &id) &&
-           library_read_track(&opened->library, id, &added) &&
-           library_read_string(&opened->library, added.path, text, sizeof text) &&
-           strcmp(path, text) == 0;
-}
+typedef struct FolderSong {
+    const char *path;
+    const char *title;
+    const char *album;
+    uint8_t number;
+    uint8_t disc;
+} FolderSong;
 
-static void check_folder_files(const Opened *opened, uint32_t index, const char *const *paths,
-                               uint16_t flags)
+enum {
+    LISTED = 512,
+    LOOSE = LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED
+};
+
+static bool list_folder(const Library *library, uint32_t index, char *listed)
 {
     LibraryFolder folder;
-    CHECK(library_read_folder(&opened->library, index, &folder));
-    CHECK_EQUAL(3, folder.track_count);
-    CHECK_EQUAL(flags, folder.flags);
-    for (uint32_t position = 0; position < 3; position++) {
-        CHECK(folder_file_is(opened, folder, position, paths[position]));
+    listed[0] = '\0';
+    if (!library_read_folder(library, index, &folder)) {
+        return false;
     }
+    for (uint32_t position = 0; position < folder.track_count; position++) {
+        uint16_t id;
+        LibraryTrack item;
+        char path[96];
+        size_t used = strlen(listed);
+        if (!library_read_index(library, LIBRARY_LINKS,
+                                folder.first_link + folder.subfolder_count + position, &id) ||
+            !library_read_track(library, id, &item) ||
+            !library_read_string(library, item.path, path, sizeof path)) {
+            return false;
+        }
+        snprintf(listed + used, LISTED - used, "%s%s", position == 0 ? "" : "|",
+                 strrchr(path, '/') + 1);
+    }
+    return true;
+}
+
+static bool same_list(const char *expected, const char *listed)
+{
+    if (strcmp(expected, listed) != 0) {
+        fprintf(stderr, "    expected %s\n    listed   %s\n", expected, listed);
+        return false;
+    }
+    return true;
+}
+
+static void check_folder(const Opened *opened, uint32_t index, uint16_t flags, const char *files,
+                         const char *titles)
+{
+    Library library = opened->library;
+    LibraryFolder folder;
+    char listed[LISTED];
+    CHECK(library_read_folder(&library, index, &folder));
+    CHECK_EQUAL(flags, folder.flags);
+    library.folder_files = true;
+    CHECK(list_folder(&library, index, listed) && same_list(files, listed));
+    library.folder_files = false;
+    CHECK(list_folder(&library, index, listed) && same_list(titles, listed));
+}
+
+static void check_songs(const FolderSong *songs, uint32_t count, uint16_t flags, const char *files,
+                        const char *titles)
+{
+    BuilderTrack tracks[8];
+    for (uint32_t index = 0; index < count; index++) {
+        tracks[index] = track(songs[index].path, songs[index].title, "A", "A", songs[index].album,
+                              "Pop", 0, songs[index].number);
+        tracks[index].disc = songs[index].disc == 0 ? 1 : songs[index].disc;
+    }
+    Opened opened;
+    build_tracks(tracks, count, &opened);
+    check_folder(&opened, library_count(&opened.library, LIBRARY_FOLDERS) - 1, flags, files,
+                 titles);
+    free(opened.built.output.bytes);
 }
 
 static void a_folder_with_an_unnumbered_file_lists_its_files_by_name(void)
@@ -901,19 +952,16 @@ static void a_folder_with_an_unnumbered_file_lists_its_files_by_name(void)
         track("Numbered/a.flac", "A", "B", "B", "Numbered", "Pop", 0, 3),
         track("Numbered/b.flac", "B", "B", "B", "Numbered", "Pop", 0, 1),
         track("Numbered/c.flac", "C", "B", "B", "Numbered", "Pop", 0, 2),
-        track("Untagged/c.flac", "C", "C", "C", "Untagged", "Pop", 0, 0),
-        track("Untagged/a.flac", "A", "C", "C", "Untagged", "Pop", 0, 0),
+        track("Untagged/c.flac", "A", "C", "C", "Untagged", "Pop", 0, 0),
+        track("Untagged/a.flac", "C", "C", "C", "Untagged", "Pop", 0, 0),
         track("Untagged/b.flac", "B", "C", "C", "Untagged", "Pop", 0, 0),
     };
-    const char *const beta[] = {"Beta Checks/15 AIFF.aiff", "Beta Checks/16 WMA.wma",
-                                "Beta Checks/17 APE.ape"};
-    const char *const numbered[] = {"Numbered/b.flac", "Numbered/c.flac", "Numbered/a.flac"};
-    const char *const untagged[] = {"Untagged/a.flac", "Untagged/b.flac", "Untagged/c.flac"};
+    const char *beta = "15 AIFF.aiff|16 WMA.wma|17 APE.ape";
     Opened opened;
     build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
-    check_folder_files(&opened, 1, beta, LIBRARY_FOLDER_NAMED);
-    check_folder_files(&opened, 2, numbered, 0);
-    check_folder_files(&opened, 3, untagged, LIBRARY_FOLDER_NAMED);
+    check_folder(&opened, 1, LIBRARY_FOLDER_NAMED, beta, beta);
+    check_folder(&opened, 2, 0, "b.flac|c.flac|a.flac", "b.flac|c.flac|a.flac");
+    check_folder(&opened, 3, LOOSE, "a.flac|b.flac|c.flac", "c.flac|b.flac|a.flac");
     free(opened.built.output.bytes);
 }
 
@@ -927,15 +975,145 @@ static void folder_and_file_numbers_sort_naturally_after_track_tags(void)
         track("Disc 2/Side 1 Track 02.flac", "E", "A", "A", "Record", "Pop", 0, 0),
         track("Disc 2/Side 1 Track 2.flac", "F", "A", "A", "Record", "Pop", 0, 0),
     };
-    const char *const second[] = {"Disc 2/Side 1 Track 2.flac", "Disc 2/Side 1 Track 02.flac",
-                                  "Disc 2/Side 1 Track 10.flac"};
-    const char *const tenth[] = {"Disc 10/Track 2.flac", "Disc 10/Track 10.flac",
-                                 "Disc 10/Track 1.flac"};
+    const char *tenth = "Track 2.flac|Track 10.flac|Track 1.flac";
     Opened opened;
     build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
-    check_folder_files(&opened, 1, second, LIBRARY_FOLDER_NAMED);
-    check_folder_files(&opened, 2, tenth, 0);
+    check_folder(&opened, 1, LOOSE, "Side 1 Track 2.flac|Side 1 Track 02.flac|Side 1 Track 10.flac",
+                 "Side 1 Track 10.flac|Side 1 Track 02.flac|Side 1 Track 2.flac");
+    check_folder(&opened, 2, 0, tenth, tenth);
     free(opened.built.output.bytes);
+}
+
+static void songs_of_several_albums_ignore_their_track_numbers(void)
+{
+    const FolderSong songs[] = {
+        {"Mix/Cher - Believe.mp3", "Believe", "Believe", 1, 1},
+        {"Mix/Abba - Waterloo.mp3", "Waterloo", "Waterloo", 1, 1},
+        {"Mix/Blur - Song 2.mp3", "Song 2", "Blur", 2, 1},
+        {"Mix/Dido - Hunter.mp3", "Hunter", "No Angel", 2, 1},
+    };
+    check_songs(songs, 4, LOOSE,
+                "Abba - Waterloo.mp3|Blur - Song 2.mp3|Cher - Believe.mp3|Dido - Hunter.mp3",
+                "Cher - Believe.mp3|Dido - Hunter.mp3|Blur - Song 2.mp3|Abba - Waterloo.mp3");
+}
+
+static void an_album_keeps_its_track_order_with_songs_missing_or_doubled(void)
+{
+    const FolderSong songs[] = {
+        {"Album/a.mp3", "A", "The Album", 9, 1},
+        {"Album/b.mp3", "B", "the album", 4, 1},
+        {"Album/c.mp3", "C", "Album", 4, 1},
+    };
+    check_songs(songs, 3, 0, "b.mp3|c.mp3|a.mp3", "b.mp3|c.mp3|a.mp3");
+}
+
+static void a_set_of_several_albums_counts_through_its_discs(void)
+{
+    const char *order = "d.mp3|c.mp3|b.mp3|a.mp3";
+    FolderSong songs[] = {
+        {"Set/a.mp3", "A", "Two", 2, 2},
+        {"Set/b.mp3", "B", "Two", 1, 2},
+        {"Set/c.mp3", "C", "One", 2, 1},
+        {"Set/d.mp3", "D", "One", 1, 1},
+    };
+    check_songs(songs, 4, 0, order, order);
+    songs[0].number = 4;
+    songs[1].number = 3;
+    check_songs(songs, 4, 0, order, order);
+}
+
+static void a_gap_a_repeat_or_a_late_start_makes_a_folder_loose(void)
+{
+    static const uint8_t numbers[][3] = {{1, 2, 4}, {1, 2, 2}, {2, 3, 4}, {1, 2, 0}};
+    for (size_t row = 0; row < sizeof numbers / sizeof numbers[0]; row++) {
+        const FolderSong songs[] = {
+            {"Mix/a.mp3", "Z", "A", numbers[row][2], 1},
+            {"Mix/b.mp3", "Y", "B", numbers[row][1], 1},
+            {"Mix/c.mp3", "X", "C", numbers[row][0], 1},
+        };
+        check_songs(songs, 3, LOOSE, "a.mp3|b.mp3|c.mp3", "c.mp3|b.mp3|a.mp3");
+    }
+}
+
+static void numbered_file_names_give_the_order_in_both_views(void)
+{
+    const char *order = "1 - Queen.mp3|2 - Abba.mp3|10 - Blur.mp3";
+    const FolderSong songs[] = {
+        {"Mix/1 - Queen.mp3", "Innuendo", "Innuendo", 7, 1},
+        {"Mix/10 - Blur.mp3", "Beetlebum", "Blur", 1, 1},
+        {"Mix/2 - Abba.mp3", "Waterloo", "Waterloo", 1, 1},
+    };
+    check_songs(songs, 3, LIBRARY_FOLDER_NAMED, order, order);
+}
+
+static void most_names_decide_whether_they_are_numbered(void)
+{
+    const char *four = "01 Z.mp3|02 Y.mp3|03 X.mp3|Bonus.mp3";
+    const FolderSong songs[] = {
+        {"Album/01 Z.mp3", "Z", "Album", 1, 1},    {"Album/02 Y.mp3", "Y", "Album", 2, 1},
+        {"Album/03 X.mp3", "X", "Album", 3, 1},    {"Album/Bonus.mp3", "Bonus", "Album", 0, 1},
+        {"Album/Demo.mp3", "Demo", "Album", 0, 1}, {"Album/Echo.mp3", "Echo", "Album", 0, 1},
+    };
+    check_songs(songs, 4, LIBRARY_FOLDER_NAMED, four, four);
+    check_songs(songs, 6, LOOSE, "01 Z.mp3|02 Y.mp3|03 X.mp3|Bonus.mp3|Demo.mp3|Echo.mp3",
+                "Bonus.mp3|Demo.mp3|Echo.mp3|03 X.mp3|02 Y.mp3|01 Z.mp3");
+}
+
+static void a_number_that_comes_back_is_no_numbering(void)
+{
+    const FolderSong songs[] = {
+        {"Mix/01 Apple.mp3", "Zebra", "One", 1, 1},
+        {"Mix/01 Pear.mp3", "Yak", "Two", 1, 1},
+        {"Mix/02 Lemon.mp3", "Xerus", "Three", 2, 1},
+        {"Mix/02 Mango.mp3", "Wolf", "Four", 2, 1},
+    };
+    check_songs(songs, 4, LOOSE, "01 Apple.mp3|01 Pear.mp3|02 Lemon.mp3|02 Mango.mp3",
+                "02 Mango.mp3|02 Lemon.mp3|01 Pear.mp3|01 Apple.mp3");
+}
+
+static void numbers_in_titles_sort_by_value(void)
+{
+    const FolderSong songs[] = {
+        {"Mix/a.mp3", "Part 10", "A", 1, 1},
+        {"Mix/b.mp3", "Part 2", "B", 1, 1},
+        {"Mix/c.mp3", "Intro", "C", 1, 1},
+    };
+    check_songs(songs, 3, LOOSE, "a.mp3|b.mp3|c.mp3", "c.mp3|b.mp3|a.mp3");
+}
+
+static BuilderTrack sheet_part(const char *path, const char *sheet, const char *title,
+                               uint8_t number)
+{
+    BuilderTrack part = track(path, title, "A", "A", sheet, "Pop", 0, number);
+    part.sheet = sheet;
+    part.start_ms = (number - 1u) * MINUTE_MS;
+    part.end_ms = number == 1 ? MINUTE_MS : 0;
+    return part;
+}
+
+static void files_split_by_a_sheet_come_before_the_titles_by_name(void)
+{
+    const BuilderTrack tracks[] = {
+        sheet_part("Mix/Mix 10.flac", "Mix 10.cue", "Alpha", 1),
+        sheet_part("Mix/Mix 10.flac", "Mix 10.cue", "Later", 2),
+        sheet_part("Mix/Mix 9.flac", "Mix 9.cue", "Omega", 1),
+        sheet_part("Mix/Mix 9.flac", "Mix 9.cue", "Later", 2),
+        track("Mix/Zoo.mp3", "Aardvark", "A", "A", "One", "Pop", 0, 1),
+    };
+    const char *order = "Mix 9.flac|Mix 10.flac|Zoo.mp3";
+    Opened opened;
+    build_tracks(tracks, sizeof tracks / sizeof tracks[0], &opened);
+    check_folder(&opened, 1, LOOSE, order, order);
+    free(opened.built.output.bytes);
+}
+
+static void spoken_folders_never_list_by_title(void)
+{
+    const FolderSong songs[] = {
+        {"Audiobooks/Book/a.mp3", "Two", "A", 1, 1},
+        {"Audiobooks/Book/b.mp3", "One", "B", 1, 1},
+    };
+    check_songs(songs, 2, LIBRARY_FOLDER_NAMED, "a.mp3|b.mp3", "a.mp3|b.mp3");
 }
 
 static void tracks_past_the_highest_number_follow_their_file_names(void)
@@ -1315,6 +1493,16 @@ int main(void)
         TEST_CASE(tagged_album_artists_and_other_folders_keep_their_albums),
         TEST_CASE(a_folder_with_an_unnumbered_file_lists_its_files_by_name),
         TEST_CASE(folder_and_file_numbers_sort_naturally_after_track_tags),
+        TEST_CASE(songs_of_several_albums_ignore_their_track_numbers),
+        TEST_CASE(an_album_keeps_its_track_order_with_songs_missing_or_doubled),
+        TEST_CASE(a_set_of_several_albums_counts_through_its_discs),
+        TEST_CASE(a_gap_a_repeat_or_a_late_start_makes_a_folder_loose),
+        TEST_CASE(numbered_file_names_give_the_order_in_both_views),
+        TEST_CASE(most_names_decide_whether_they_are_numbered),
+        TEST_CASE(a_number_that_comes_back_is_no_numbering),
+        TEST_CASE(numbers_in_titles_sort_by_value),
+        TEST_CASE(files_split_by_a_sheet_come_before_the_titles_by_name),
+        TEST_CASE(spoken_folders_never_list_by_title),
         TEST_CASE(tracks_past_the_highest_number_follow_their_file_names),
         TEST_CASE(failed_scratch_reads_during_preparation_never_publish_a_database),
         TEST_CASE(failed_scratch_writes_during_preparation_never_publish_a_database),

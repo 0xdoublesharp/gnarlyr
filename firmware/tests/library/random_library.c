@@ -6,7 +6,11 @@
 
 enum {
     TEXT_CAPACITY = 512,
-    ENTRIES_PER_PLAYLIST = 40
+    ENTRIES_PER_PLAYLIST = 40,
+    MIX_NAMES_NUMBERED = 1,
+    MIX_COUNTS = 2,
+    MIX_ONE_ALBUM = 4,
+    MIXES = 8
 };
 
 static const char *const WORDS[] = {"love",         "night",
@@ -125,6 +129,31 @@ static int compare_paths(const void *left, const void *right)
     return x - y;
 }
 
+static void mix_path(Random *random, const char *title, uint32_t index, char *path, size_t capacity)
+{
+    uint32_t mix = below(random, MIXES);
+    if ((mix & MIX_NAMES_NUMBERED) != 0) {
+        snprintf(path, capacity, "Mix %u/%u. %s.mp3", mix, index, title);
+    } else {
+        snprintf(path, capacity, "Mix %u/%s %u.mp3", mix, title, index);
+    }
+}
+
+static void tag_mixes(RandomLibrary *library)
+{
+    uint8_t numbers[MIXES] = {0};
+    for (uint32_t index = 0; index < library->track_count; index++) {
+        BuilderTrack *track = &library->tracks[index];
+        bool mix = strncmp(track->path, "Mix ", 4) == 0;
+        uint32_t kind = mix ? (uint32_t)strtoul(track->path + 4, NULL, 10) : 0;
+        track->album = (kind & MIX_ONE_ALBUM) != 0 ? "One Album" : track->album;
+        if ((kind & MIX_COUNTS) != 0 && numbers[kind] < UINT8_MAX) {
+            track->disc = 1;
+            track->number = ++numbers[kind];
+        }
+    }
+}
+
 static void make_track(RandomLibrary *library, Random *random, uint32_t index, uint32_t artists)
 {
     BuilderTrack *track = &library->tracks[index];
@@ -166,6 +195,8 @@ static void make_track(RandomLibrary *library, Random *random, uint32_t index, u
                  folder_artist, folder_album, disc, number, title_text, index, extension);
     } else if (shape == 2) {
         snprintf(path, sizeof path, "Loose/%s %u%s", title_text, index, extension);
+    } else if (shape < 6) {
+        mix_path(random, title_text, index, path, sizeof path);
     } else {
         snprintf(path, sizeof path, "%s/%s/%u-%02u - %s %u%s", folder_artist, folder_album, disc,
                  number, title_text, index, extension);
@@ -261,6 +292,7 @@ void random_library_make(RandomLibrary *library, uint32_t tracks, uint32_t playl
         make_track(library, &random, index, artists);
     }
     qsort(library->tracks, tracks, sizeof library->tracks[0], compare_paths);
+    tag_mixes(library);
     make_playlists(library, &random, tracks > 0 ? playlists : 0);
 }
 

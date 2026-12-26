@@ -241,7 +241,142 @@ class FolderFileOrderTest(unittest.TestCase):
 
     def test_a_folder_of_unnumbered_files_is_in_name_order(self):
         self.assertEqual((["Untagged/a.flac", "Untagged/b.flac", "Untagged/c.flac"],
-                          library_index.FOLDER_NAMED), self.files_of("Untagged"))
+                          library_index.FOLDER_NAMED | library_index.FOLDER_TITLED),
+                         self.files_of("Untagged"))
+
+
+def loose_song(path, title, album, number, disc=1):
+    return replace(numbered_track(path, number), title=title, album=album, disc=disc)
+
+
+class LooseFolderTest(unittest.TestCase):
+    def folder(self, songs):
+        library = library_index.build_library(songs)
+        folder = library.folders[-1]
+        names = [library.tracks[index].path.split("/")[-1] for index in folder.tracks]
+        titles = [library.tracks[index].title for index in folder.titled]
+        return names, titles, folder.flags
+
+    def test_songs_of_several_albums_ignore_their_track_numbers(self):
+        names, titles, flags = self.folder([
+            loose_song("Mix/Cher - Believe.mp3", "Believe", "Believe", 1),
+            loose_song("Mix/Abba - Waterloo.mp3", "Waterloo", "Waterloo", 1),
+            loose_song("Mix/Blur - Song 2.mp3", "Song 2", "Blur", 2),
+            loose_song("Mix/Dido - Hunter.mp3", "Hunter", "No Angel", 2),
+        ])
+        self.assertEqual(["Abba - Waterloo.mp3", "Blur - Song 2.mp3", "Cher - Believe.mp3",
+                          "Dido - Hunter.mp3"], names)
+        self.assertEqual(["Believe", "Hunter", "Song 2", "Waterloo"], titles)
+        self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED, flags)
+
+    def test_an_album_keeps_its_track_order_with_songs_missing_or_doubled(self):
+        names, titles, flags = self.folder([
+            loose_song("Album/a.mp3", "A", "The Album", 9),
+            loose_song("Album/b.mp3", "B", "the album", 4),
+            loose_song("Album/c.mp3", "C", "Album", 4),
+        ])
+        self.assertEqual((["b.mp3", "c.mp3", "a.mp3"], [], 0), (names, titles, flags))
+
+    def test_a_set_counts_through_its_discs(self):
+        again = [loose_song(f"Set/{name}.mp3", name, f"Disc {disc}", number, disc)
+                 for name, disc, number in (("d", 1, 1), ("c", 1, 2), ("b", 2, 1), ("a", 2, 2))]
+        self.assertEqual((["d.mp3", "c.mp3", "b.mp3", "a.mp3"], [], 0), self.folder(again))
+        onward = [replace(song, number=number) for song, number in zip(again, (1, 2, 3, 4))]
+        self.assertEqual((["d.mp3", "c.mp3", "b.mp3", "a.mp3"], [], 0), self.folder(onward))
+
+    def test_a_gap_a_repeat_or_a_late_start_makes_a_folder_loose(self):
+        for numbers in ((1, 2, 4), (1, 2, 2), (2, 3, 4)):
+            songs = [loose_song(f"Mix/{name}.mp3", name, name, number)
+                     for name, number in zip("cba", numbers)]
+            names, titles, flags = self.folder(songs)
+            self.assertEqual((["a.mp3", "b.mp3", "c.mp3"], ["a", "b", "c"]), (names, titles))
+            self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED, flags)
+
+    def test_numbered_file_names_give_the_order_in_both_views(self):
+        names, titles, flags = self.folder([
+            loose_song("Mix/1 - Queen - Innuendo.mp3", "Innuendo", "Innuendo", 7),
+            loose_song("Mix/2 - Abba - Waterloo.mp3", "Waterloo", "Waterloo", 1),
+            loose_song("Mix/10 - Blur - Beetlebum.mp3", "Beetlebum", "Blur", 1),
+        ])
+        self.assertEqual(["1 - Queen - Innuendo.mp3", "2 - Abba - Waterloo.mp3",
+                          "10 - Blur - Beetlebum.mp3"], names)
+        self.assertEqual(([], library_index.FOLDER_NAMED), (titles, flags))
+
+    def test_most_names_decide_whether_they_are_numbered(self):
+        album = [loose_song(f"Album/0{number} {title}.mp3", title, "Album", number)
+                 for number, title in ((1, "Zulu"), (2, "Yankee"), (3, "X-ray"))]
+        bonus = loose_song("Album/Bonus.mp3", "Bonus", "Album", 0)
+        names, titles, flags = self.folder([*album, bonus])
+        self.assertEqual(["01 Zulu.mp3", "02 Yankee.mp3", "03 X-ray.mp3", "Bonus.mp3"], names)
+        self.assertEqual(([], library_index.FOLDER_NAMED), (titles, flags))
+        more = [replace(bonus, path=f"Album/{name}.mp3", title=name) for name in ("Demo", "Echo")]
+        self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED,
+                         self.folder([*album, bonus, *more])[2])
+
+    def test_a_number_that_comes_back_is_no_numbering(self):
+        names, titles, flags = self.folder([
+            loose_song("Mix/01 Zebra.mp3", "Zebra", "One", 1),
+            loose_song("Mix/01 Apple.mp3", "Apple", "Two", 1),
+            loose_song("Mix/02 Mango.mp3", "Mango", "Three", 2),
+            loose_song("Mix/02 Lemon.mp3", "Lemon", "Four", 2),
+        ])
+        self.assertEqual(["01 Apple.mp3", "01 Zebra.mp3", "02 Lemon.mp3", "02 Mango.mp3"], names)
+        self.assertEqual(["Apple", "Lemon", "Mango", "Zebra"], titles)
+
+    def test_name_numbers_end_at_the_first_letter(self):
+        for name, number in (("Song 1.mp3", 0), ("", 0), ("\u0661 Song.mp3", 0), ("00 Intro.mp3", 1),
+                             ("7 Rings.mp3", 8), ("1-02 Song 9.mp3", 103), ("255.mp3", 1),
+                             ("12 \u00e94.mp3", 13)):
+            self.assertEqual(number, library_index.name_number(name), name)
+
+    def test_equal_titles_follow_the_artist_and_numbers_sort_by_value(self):
+        songs = [replace(loose_song(f"Mix/{artist} {title}.mp3", title, artist, 1), artist=artist)
+                 for artist, title in (("B", "Part 10"), ("C", "Part 2"), ("D", "Intro"),
+                                       ("A", "Part 10"))]
+        library = library_index.build_library(songs)
+        listed = [(library.tracks[index].title, library.tracks[index].artist)
+                  for index in library.folders[-1].titled]
+        self.assertEqual([("Intro", "D"), ("Part 2", "C"), ("Part 10", "A"), ("Part 10", "B")],
+                         listed)
+        self.assertEqual(library.folders[-1].titled, library.title_order)
+
+    def test_files_split_by_a_sheet_come_before_the_titles_by_name(self):
+        songs = [loose_song("Mix/Zoo - Zebra.mp3", "Aardvark", "One", 1)]
+        for name, title in (("Mix 10.flac", "Alpha"), ("Mix 9.flac", "Omega")):
+            first = replace(loose_song(f"Mix/{name}", title, name, 1), sheet=f"{name}.cue",
+                            end_ms=60000)
+            songs += [first, replace(first, title="Later", number=2, part=1, start_ms=60000,
+                                     end_ms=0)]
+        library = library_index.build_library(songs)
+        mix = next(folder for folder in library.folders if folder.name == "Mix")
+        self.assertEqual(library_index.FOLDER_NAMED | library_index.FOLDER_TITLED, mix.flags)
+        self.assertEqual(["Mix 9.flac", "Mix 10.flac", "Zoo - Zebra.mp3"],
+                         [library.tracks[index].path.split("/")[-1] for index in mix.titled])
+
+    def test_spoken_folders_never_list_by_title(self):
+        songs = [loose_song(f"Audiobooks/Book/{name}.mp3", title, name, 1)
+                 for name, title in (("a", "Two"), ("b", "One"))]
+        names, titles, flags = self.folder(songs)
+        self.assertEqual((["a.mp3", "b.mp3"], [], library_index.FOLDER_NAMED),
+                         (names, titles, flags))
+
+    def test_the_title_list_follows_the_file_list_with_its_own_subfolders(self):
+        library = library_index.build_library([
+            loose_song("Mix/Cher - Believe.mp3", "Believe", "Believe", 1),
+            loose_song("Mix/Abba - Waterloo.mp3", "Waterloo", "Waterloo", 1),
+            loose_song("Mix/Sub/x.mp3", "X", "X", 1),
+        ])
+        links = []
+        records = library_index.encode_folders(library.folders, library_index.StringTable(), links)
+        _, _, subfolders, first, tracks, flags = FOLDER_RECORD.unpack_from(records,
+                                                                           FOLDER_RECORD.size)
+        self.assertEqual((1, 2, library_index.FOLDER_NAMED | library_index.FOLDER_TITLED),
+                         (subfolders, tracks, flags))
+        paths = [library.tracks[index].path for index in links[first + 1:first + 3] +
+                 links[first + 4:first + 6]]
+        self.assertEqual(["Mix/Abba - Waterloo.mp3", "Mix/Cher - Believe.mp3",
+                          "Mix/Cher - Believe.mp3", "Mix/Abba - Waterloo.mp3"], paths)
+        self.assertEqual([2, 2], [links[first], links[first + 3]])
 
 
 def guessed_track(path, artist, album):
