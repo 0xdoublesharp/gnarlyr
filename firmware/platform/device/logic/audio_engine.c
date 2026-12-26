@@ -1122,6 +1122,14 @@ bool audio_engine_processes_high_rate(const AudioEngine *engine)
             effects.speech_boost);
 }
 
+/* The next song opens while the ring plays, so a song at a high rate ends with a full ring. */
+bool audio_engine_ends_high_rate(const AudioEngine *engine)
+{
+    uint32_t decoded = engine->frame.first_sample + engine->frame.samples;
+    return engine->decoding && engine->output_rate > COASTING_PROCESSING_RATE &&
+           engine->decode_track.stream.total_samples - decoded < audio_engine_ring_frames(engine);
+}
+
 uint32_t audio_engine_rate(const AudioEngine *engine)
 {
     return engine->output_rate;

@@ -341,6 +341,9 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), LEVEL_AFTER_AN_OPENING_MS)
         self.assert_healthy(rig.session)
 
+    def test_192_khz_flac_and_alac_take_turns_without_an_underrun_with_the_screen_off(self):
+        self.assert_formats_take_turns(dark=True)
+
     def test_192_khz_flac_and_alac_take_turns_without_an_underrun_with_the_screen_on(self):
         self.assert_formats_take_turns(dark=False)
 

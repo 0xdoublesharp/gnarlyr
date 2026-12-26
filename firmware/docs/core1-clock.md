@@ -200,7 +200,9 @@ A track in another format needs another program. Core 0 reads it straight into c
 memory and checks it there. A read of that memory costs core 0 about 35 cycles whatever
 its width, so `image_crc_words` takes a word at a time through a table that it builds
 in `board_scratch`. The largest program, for ALAC and AAC, loads in 22 ms (40 ms
-through the scratch memory and byte by byte).
+through the scratch memory and byte by byte). With the screen dark, core 0 rests while
+the ring falls to three quarters. It stops resting for the last ring of a track above
+48 kHz, so the next track opens out of a full ring.
 
 Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
 card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers

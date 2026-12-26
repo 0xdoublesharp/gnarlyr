@@ -1216,7 +1216,7 @@ uint32_t board_audio_plan_rest(bool dark)
     }
     bool light = light_stream(rate);
     bool switching = engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING;
-    bool low = switching || board_audio_running_low();
+    bool low = switching || audio_engine_ends_high_rate(&engine) || board_audio_running_low();
     if (low || !light) {
         timing.dark_clock_hold = low;
         (void)board_audio_ensure_clock();
