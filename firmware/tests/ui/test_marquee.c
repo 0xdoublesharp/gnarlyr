@@ -182,6 +182,15 @@ static void a_once_marquee_scrolls_once_and_stops_at_the_start(void)
     CHECK_EQUAL(MARQUEE_STILL, marquee_wait_ms(once, LONG_TEXT, VIEW, CYCLE_MS + PAUSE_MS + 1000));
 }
 
+static void a_change_within_the_title_rows_only_scrolled(void)
+{
+    const Rect bands[MARQUEE_BAND_COUNT] = {[MARQUEE_BAND_TEXT] = {10, 40, 100, 20}};
+    CHECK(marquee_only_scrolled(bands, (Rect){0, 40, 240, 20}));
+    CHECK(marquee_only_scrolled(bands, (Rect){20, 45, 30, 5}));
+    CHECK(!marquee_only_scrolled(bands, (Rect){0, 39, 240, 20}));
+    CHECK(!marquee_only_scrolled(bands, (Rect){0, 41, 240, 20}));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -204,6 +213,7 @@ int main(void)
         TEST_CASE(text_that_fits_marks_no_rows_and_a_new_frame_forgets_them),
         TEST_CASE(time_rows_are_a_band_of_their_own),
         TEST_CASE(a_once_marquee_scrolls_once_and_stops_at_the_start),
+        TEST_CASE(a_change_within_the_title_rows_only_scrolled),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

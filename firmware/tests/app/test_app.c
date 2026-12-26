@@ -939,6 +939,13 @@ static void a_scrolling_title_leaves_the_active_pace_after_a_request(void)
     }
     CHECK_EQUAL(0, app_render_state.pacer.fast_frames);
     CHECK(first_written_row_after(MARQUEE_STEP_MS) > expected_theme()->metrics.header_height);
+    app_render_state.render_urgent = true;
+    wait_ms(FRAME_PACER_ACTIVE_MS);
+    CHECK_EQUAL(FRAME_PACER_FAST_FRAMES, app_render_state.pacer.fast_frames);
+    for (int pass = 0; pass < FRAME_PACER_FAST_FRAMES + 1; pass++) {
+        wait_ms(2 * MARQUEE_STEP_MS);
+    }
+    CHECK_EQUAL(0, app_render_state.pacer.fast_frames);
 }
 
 static void a_title_too_long_for_its_room_scrolls_only_in_the_header_once_idle(void)

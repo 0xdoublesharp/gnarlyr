@@ -430,7 +430,7 @@ static void write_to_display(void *context, Rect area, const Color *pixels)
     if (!any_changed) {
         return;
     }
-    app_render_state.frame_sent = true;
+    app_render_state.frame_sent |= !marquee_only_scrolled(app_render_state.bands, changed);
     const Color *first_row = pixels + (size_t)(changed.y - area.y) * (size_t)area.width;
 #ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();

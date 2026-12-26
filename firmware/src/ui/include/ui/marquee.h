@@ -33,3 +33,4 @@ void marquee_watch(uint32_t wait_ms);
 int marquee_offset_in(MarqueeTiming timing, int text_width, Rect area, uint32_t elapsed_ms);
 void marquee_watch_area(MarqueeBand band, Rect area);
 Rect marquee_watch_band(MarqueeBand band);
+bool marquee_only_scrolled(const Rect *shown, Rect changed);
