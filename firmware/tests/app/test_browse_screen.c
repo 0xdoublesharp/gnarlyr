@@ -592,6 +592,53 @@ static void folders_switch_between_song_titles_and_file_names(void)
     CHECK(strcmp("Cue Album.flac", cue->model.label(cue, 1)) == 0);
 }
 
+static void check_loose_folder(const Settings *settings, const char *const *labels,
+                               const char *letters)
+{
+    BrowseQuery query = browse_root_query(BROWSE_FOLDER);
+    query.subject = FIXTURE_LOOSE_FOLDER;
+    BrowseScreen *folder = open_with_settings(query, &BOARD_THEME, settings);
+    ListSections sections = browse_sections_range(folder, 1);
+    CHECK_EQUAL(0, sections.first);
+    CHECK_EQUAL(FIXTURE_LOOSE_SONGS, sections.end);
+    for (int row = 0; row < FIXTURE_LOOSE_SONGS; row++) {
+        CHECK(strcmp(labels[row], folder->model.label(folder, row)) == 0);
+        CHECK_EQUAL(list_section_of_key((char[]){letters[row], 0}),
+                    browse_sections_at(folder, row));
+    }
+}
+
+static void loose_songs_are_sorted_by_the_names_on_show(void)
+{
+    const char *const titles[] = {"Believe", "Hunter", "Song 2", "Waterloo"};
+    const char *const files[] = {"Abba - Waterloo.mp3", "Blur - Song 2.mp3", "Cher - Believe.mp3",
+                                 "Dido - Hunter.mp3"};
+    fixture_loose_library_open(&fixture);
+    Settings settings = settings_defaults();
+    check_loose_folder(&settings, titles, "bhsw");
+    settings.folder_titles = false;
+    fixture.library.folder_files = true;
+    check_loose_folder(&settings, files, "abcd");
+}
+
+static void loose_song_letter_jumps_stop_at_the_last_visible_title(void)
+{
+    Library *library = fixture_loose_library_open(&fixture);
+    Settings settings = settings_defaults();
+    BrowseQuery query = browse_root_query(BROWSE_FOLDER);
+    query.subject = FIXTURE_LOOSE_FOLDER;
+    BrowseItem first;
+    CHECK(browse_item(library, query, 0, &first));
+    LibraryHidden hidden = {.count = 1, .tracks = {first.index}, .folders = {query.subject}};
+    library->hidden = &hidden;
+    BrowseScreen *folder = open_with_settings(query, &BOARD_THEME, &settings);
+    CHECK_EQUAL(3, folder->count);
+    CHECK_EQUAL(3, browse_sections_range(folder, 1).end);
+    CHECK_EQUAL(list_section_of_key("h"), browse_sections_at(folder, 0));
+    CHECK_EQUAL(list_section_of_key("w"), browse_sections_at(folder, 2));
+    library->hidden = NULL;
+}
+
 static bool text_spy_saw(const char *text)
 {
     for (int index = 0; index < text_spy_count(); index++) {
@@ -681,6 +728,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(small_portrait_draws_fourteen_cached_song_rows),
         TEST_CASE(folders_switch_between_song_titles_and_file_names),
+        TEST_CASE(loose_songs_are_sorted_by_the_names_on_show),
+        TEST_CASE(loose_song_letter_jumps_stop_at_the_last_visible_title),
         TEST_CASE(song_lists_draw_artist_on_second_line_when_enabled),
         TEST_CASE(a_song_list_sliding_in_leaves_the_leaving_screen_its_rows),
         TEST_CASE(genre_album_rows_reuse_the_cursor_without_reusing_an_artist_row),

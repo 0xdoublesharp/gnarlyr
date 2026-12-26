@@ -410,6 +410,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/notice_band.c
     src/app/modules/settings_module.c
     src/app/settings_screens.c
+    src/app/folder_view.c
     src/app/hidden_choice.c
     src/app/settings_backup.c
     src/settings/user_state_list.c

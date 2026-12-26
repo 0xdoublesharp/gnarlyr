@@ -1179,7 +1179,7 @@ static void an_unknown_internal_half_asks_for_one_music_check_at_start(void)
 
 static void an_outdated_folder_order_asks_for_a_music_check_at_start(void)
 {
-    static const uint32_t OLDER[] = {0, 1};
+    static const uint32_t OLDER[] = {0, 1, 2};
     for (size_t index = 0; index < sizeof OLDER / sizeof OLDER[0]; index++) {
         fake_hal_reset();
         add_player_files();

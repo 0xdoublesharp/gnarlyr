@@ -14,7 +14,7 @@ from player_image_harness import (
 LIST_DRAWN = ("list_view_draw", "list_view_draw_row")
 
 
-def library_volume(count, version):
+def library_volume(count, version, *, loose=False):
     import echo_sync
     import library_index
     from player_emulator.fat_volume import Fat32Volume
@@ -22,10 +22,11 @@ def library_volume(count, version):
     for index in range(count):
         letter = chr(ord('A') + min(25, index * 26 // count))
         name = f"{letter} artist {index:05d}"
+        file_name = f"Artist {count - index:05d}" if loose else f"{index:05d}"
         tracks.append(library_index.TrackInfo(
-            path=f"Music/{index:05d}.wav", title=f"{letter} song {index:05d}", artist=name,
+            path=f"Music/{file_name}.wav", title=f"{letter} song {index:05d}", artist=name,
             album_artist=name, album=f"{letter} album {index:05d}", genre="Rock", year=2000,
-            disc=1, number=1, duration_ms=60000))
+            disc=1, number=1 + (index % 4 if loose else 0), duration_ms=60000))
     database = library_index.encode_library(library_index.build_library(tracks))
     volume = Fat32Volume()
     volume.add_directory(IDENTITY.data_directory)
@@ -166,6 +167,26 @@ class PlayerImageTest(PlayerImageHarness):
         rig = self.navigation_rig(130, MUSIC_ARTISTS_ROW)
         self.scroll_to_end(rig, 130, KEY_NEXT, 3000)
         self.scroll_to_end(rig, 130, KEYS["previous"], 3000)
+
+    def test_loose_songs_jump_by_title_even_when_file_names_run_backwards(self):
+        from player_emulator import music_menu
+        from player_emulator.playback import Rig
+
+        count = 385
+        volume = library_volume(count, IDENTITY.version + "-" + self.build_tag(), loose=True)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs)
+        rig.press("play")
+        rig.press_many("next", music_menu.row("STR_FOLDERS"))
+        rig.press("play")
+        labels = rig.session.collect_labels()
+        rig.press("play")
+        self.assertIn("A song 00000", labels)
+        self.assertNotIn("Z song 00384", labels)
+        labels.clear()
+        watch = self.scroll_to_end(rig, count, KEY_NEXT, 4000)
+        self.assertGreater(watch["probes"], 0)
+        self.assertIn("Z song 00384", labels)
 
     def test_holding_4000_songs_reaches_the_end_within_six_seconds(self):
         rig = self.navigation_rig(4000, MUSIC_ALL_SONGS_ROW)

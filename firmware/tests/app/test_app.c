@@ -1444,6 +1444,29 @@ static void back_until(const char *title)
     CHECK(title_is(title));
 }
 
+static void view_options_on_a_folder_include_only_its_own_tree(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_FOLDERS);
+    hold(KEY_PLAY);
+    CHECK(title_is("AC DC"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("View options"));
+    move_down(1);
+    tap(KEY_PLAY);
+    CHECK(title_is("Sort by"));
+    move_down(LIBRARY_VIEW_SORT_TITLE);
+    tap(KEY_PLAY);
+    DiscoveryScreen *screen = &app_screens.modules.library.discovery;
+    for (int pass = 0; pass < 100 && screen->model.count(screen) == 0; pass++) {
+        wait_ms(10);
+    }
+    CHECK(title_is("AC DC"));
+    CHECK_EQUAL(3, screen->model.count(screen));
+    CHECK(strcmp(screen->model.label(screen, 0), "Hells Bells") == 0);
+}
+
 static void playing_a_genre_keeps_the_sort_chosen_for_songs(void)
 {
     start_app_with_library();
@@ -2067,6 +2090,31 @@ static void folder_view_and_song_lists_save_and_update_browsing(void)
     CHECK(title_is("Back In Black"));
     wait_ms(SLIDE_DURATION_MS);
     CHECK(text_shown("1-01 - Hells Bells.flac"));
+}
+
+static void a_restart_uses_the_saved_order_for_loose_songs(void)
+{
+    static FixtureLibrary loose;
+    fixture_loose_library_open(&loose);
+    start_app_with_database(loose.bytes, loose.size);
+    move_down(HOME_SETTINGS_INDEX);
+    tap(KEY_PLAY);
+    move_down(SETTINGS_LIBRARY_GROUP);
+    tap(KEY_PLAY);
+    move_down(LIBRARY_FOLDER_ROW);
+    tap(KEY_PLAY);
+    CHECK(title_is("Folder view"));
+    move_up(1);
+    tap(KEY_PLAY);
+    app_reset_for_test();
+    restart_app();
+    open_music_entry(MUSIC_FOLDERS);
+    tap(KEY_PLAY);
+    CHECK(title_is("Mix"));
+    tap(KEY_PLAY);
+    CHECK(playing_path_is("/Mix/Abba - Waterloo.mp3"));
+    CHECK(fake_hal_audio_queued_path() != NULL &&
+          strcmp(fake_hal_audio_queued_path(), "/Mix/Blur - Song 2.mp3") == 0);
 }
 
 static void genre_view_artists_is_saved_and_browses_through_a_compilation(void)
@@ -13183,6 +13231,7 @@ int main(void)
         TEST_CASE(dismissing_view_options_keeps_the_browse_list_and_selection),
         TEST_CASE(holding_an_artist_offers_whole_album_playback),
         TEST_CASE(playing_a_genre_keeps_the_sort_chosen_for_songs),
+        TEST_CASE(view_options_on_a_folder_include_only_its_own_tree),
         TEST_CASE(repeated_lyrics_and_menu_shortcuts_reuse_now_playing_depth),
         TEST_CASE(playback_speed_cycles_in_quick_settings_and_is_saved),
         TEST_CASE(queue_actions_and_menu_shortcuts_reuse_now_playing_before_home),
@@ -13236,6 +13285,7 @@ int main(void)
         TEST_CASE(large_volume_steps_change_two_levels_with_the_screen_on_or_off),
         TEST_CASE(genre_view_artists_is_saved_and_browses_through_a_compilation),
         TEST_CASE(folder_view_and_song_lists_save_and_update_browsing),
+        TEST_CASE(a_restart_uses_the_saved_order_for_loose_songs),
         TEST_CASE(transitions_toggle_inline_and_show_length_only_when_enabled),
         TEST_CASE(normalization_choices_apply_and_survive_restart),
         TEST_CASE(normalization_previews_current_and_queued_audio_and_back_restores_it),

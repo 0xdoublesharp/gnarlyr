@@ -40,6 +40,7 @@ bool library_store_open(LibraryStore *store)
         return false;
     }
     store->available = true;
+    store->library.folder_files = store->folder_files;
     favorite_playlist_attach(&store->library);
     attach_hidden(store);
     return true;

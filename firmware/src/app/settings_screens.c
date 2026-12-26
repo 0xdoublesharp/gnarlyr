@@ -2,6 +2,7 @@
 #include "app/app.h"
 #include "audio_settings.h"
 #include "battery_model.h"
+#include "folder_view.h"
 #include "missing_fonts.h"
 #include "settings_actions.h"
 
@@ -1108,8 +1109,11 @@ static const SettingChoice CHOICES[SETTINGS_CHOICE_COUNT] = {
                                            .options = SCREEN_TRANSITION_OPTIONS},
     [SETTINGS_GENRE_VIEW_CHOICE] =
         CHOICE_BOOL(STR_GENRE_VIEW, genre_view_artists, GENRE_VIEW_OPTIONS),
-    [SETTINGS_FOLDER_VIEW_CHOICE] =
-        CHOICE_BOOL(STR_FOLDER_VIEW, folder_titles, FOLDER_VIEW_OPTIONS),
+    [SETTINGS_FOLDER_VIEW_CHOICE] = {.title = STR_FOLDER_VIEW,
+                                     .field = SETTING_BOOL(folder_titles),
+                                     .option_count = 2,
+                                     .options = FOLDER_VIEW_OPTIONS,
+                                     .choose = folder_view_choose},
     [SETTINGS_SONG_LIST_CHOICE] =
         CHOICE_BOOL(STR_SONG_LIST_VIEW, song_list_artists, SONG_LIST_OPTIONS),
     [SETTINGS_COVER_DIRECTION_CHOICE] =

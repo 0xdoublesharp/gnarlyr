@@ -68,8 +68,28 @@ static void repeated_open_reuses_one_file_slot(void)
     hal_file_close(&other);
 }
 
+static void every_open_keeps_the_folder_order(void)
+{
+    static FixtureLibrary fixture;
+    fixture_loose_library_open(&fixture);
+    LibraryStore store = {.folder_files = true};
+    contents = fixture.bytes;
+    length = fixture.size;
+    LibraryFolder folder;
+    for (int repeat = 0; repeat < 2; repeat++) {
+        CHECK(library_store_open(&store));
+        CHECK(library_read_folder(&store.library, FIXTURE_LOOSE_FOLDER, &folder));
+        uint32_t files = folder.first_link;
+        store.library.folder_files = false;
+        CHECK(library_read_folder(&store.library, FIXTURE_LOOSE_FOLDER, &folder));
+        CHECK_EQUAL(files + FIXTURE_LOOSE_SONGS, folder.first_link);
+    }
+    hal_file_close(&store.file);
+}
+
 int main(void)
 {
-    static const TestCase cases[] = {TEST_CASE(repeated_open_reuses_one_file_slot)};
+    static const TestCase cases[] = {TEST_CASE(repeated_open_reuses_one_file_slot),
+                                     TEST_CASE(every_open_keeps_the_folder_order)};
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

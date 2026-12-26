@@ -44,6 +44,7 @@ add_library(echo_app STATIC
     queue_actions.c
     track_removal.c
     hidden_tracks.c
+    folder_view.c
     hidden_choice.c
     settings_backup.c
     mixtape_store.c

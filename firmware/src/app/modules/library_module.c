@@ -136,6 +136,10 @@ static bool chosen_item(BrowseScreen *browse, BrowseItem *item)
 
 static void open_browse_options(DiscoveryScreen *screen)
 {
+    if (screen->group_query.kind == BROWSE_FOLDER_TREE) {
+        (void)discovery_screen_options(screen, screen->group_query);
+        return;
+    }
     BrowseScreen *browse = screen->scope_browse;
     if (browse == NULL) {
         return;
