@@ -71,7 +71,10 @@ static uint32_t lookup(const CoverCache *cache, uint32_t key)
 
 uint32_t cover_cache_record(const CoverCache *cache, uint16_t album)
 {
-    return lookup(cache, library_album_key(cache->library, album));
+    uint32_t key;
+    return cache->available && library_read_album_key(cache->library, album, &key)
+               ? lookup(cache, key)
+               : 0;
 }
 
 CoverState cover_cache_read(CoverCache *cache, uint16_t album, CoverSize size, Color *pixels)
@@ -116,7 +119,10 @@ static uint32_t track_record(const CoverCache *cache, uint16_t track)
         record = lookup(cache, covers_track_key(path));
     }
     if (!record) {
-        uint32_t album = library_album_key(cache->library, row.album);
+        uint32_t album;
+        if (!library_read_album_key(cache->library, row.album, &album)) {
+            return 0;
+        }
         if (row.disc > 1) {
             record = lookup(cache, covers_disc_key(album, row.disc));
         }

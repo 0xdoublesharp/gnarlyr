@@ -23,7 +23,11 @@ static bool request_read(void *context, uint32_t offset, void *buffer, uint32_t 
 static bool request_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
     RequestFile *request = context;
-    return fat_write(request->volume, &request->file, offset, bytes, length);
+    bool written = fat_write(request->volume, &request->file, offset, bytes, length);
+    /* Read the one-shot clear back from eMMC, even after a cached partial-sector write. */
+    request->volume->cache_count = 0;
+    request->volume->lent_count = 0;
+    return written;
 }
 
 static bool checked;

@@ -5,6 +5,7 @@
 #include "scan_internal.h"
 
 #define NO_TARGET 0xFFFFFFFFu
+#define CUE_READ_ERROR 0xFFFFFFFEu
 
 enum {
     CUE_TRACK_TITLE = 32,
@@ -134,6 +135,9 @@ static uint32_t cue_target(ScanState *state, const ScanFileSystem *files, const 
     bool usable = cue_sheet_usable(&state->cue);
     files->close_file(files->context);
     scan_truncate_path(state, folder);
+    if (state->cue.reader.failed) {
+        return CUE_READ_ERROR;
+    }
     return usable ? resolve_target(state, level, name) : NO_TARGET;
 }
 
@@ -148,8 +152,12 @@ ScanResult scan_mark_cue_targets(ScanState *state, const ScanFileSystem *files, 
             continue;
         }
         uint32_t target = cue_target(state, files, level, offset);
+        if (target == CUE_READ_ERROR) {
+            return SCAN_READ_FAILED;
+        }
         if (target != NO_TARGET) {
             state->listing[target] = ENTRY_CLAIMED;
+            state->listing[offset] = ENTRY_CUE_SOURCE;
         }
     }
     return SCAN_OK;
@@ -234,21 +242,20 @@ static ScanResult add_entries(ScanState *state, const ScanJob *job, ScanStats *s
                               const char *cue_name)
 {
     ScanResult result = SCAN_OK;
-    const CueEntry *entry = cue_sheet_next(&state->cue);
-    while (result == SCAN_OK && entry != NULL) {
+    const CueEntry *entry;
+    while (result == SCAN_OK && (entry = cue_sheet_next(&state->cue)) != NULL) {
         result = add_entry(state, entry, cue_name);
         stats->tracks += result == SCAN_OK;
         scan_report(job, stats);
-        entry = cue_sheet_next(&state->cue);
     }
-    return result;
+    return state->cue.reader.failed ? SCAN_READ_FAILED : result;
 }
 
 static ScanResult add_from_cue(ScanState *state, const ScanJob *job, ScanStats *stats,
                                const char *cue_name)
 {
     uint32_t folder = state->path_length;
-    ScanResult result = SCAN_OK;
+    ScanResult result = SCAN_READ_FAILED;
     if (open_cue(state, &job->files, cue_name)) {
         result = add_entries(state, job, stats, cue_name);
         job->files.close_file(job->files.context);
@@ -259,11 +266,15 @@ static ScanResult add_from_cue(ScanState *state, const ScanJob *job, ScanStats *
 
 ScanResult scan_add_cue(ScanState *state, const ScanJob *job, ScanStats *stats, uint32_t offset)
 {
+    stats->files++;
+    // Only sheets that claimed audio may emit tracks. Their audio is already hidden.
+    if (state->listing[offset] != ENTRY_CUE_SOURCE) {
+        return SCAN_OK;
+    }
     const Level *level = &state->levels[state->depth - 1];
     uint32_t target = cue_target(state, &job->files, level, offset);
-    stats->files++;
-    if (target == NO_TARGET) {
-        return SCAN_OK;
+    if (target == CUE_READ_ERROR || target == NO_TARGET) {
+        return SCAN_READ_FAILED;
     }
     if (!copy_audio_path(state, scan_entry_name(state, target)) || !read_audio_tags(state, job)) {
         stats->skipped++;

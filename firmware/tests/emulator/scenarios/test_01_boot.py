@@ -376,7 +376,11 @@ class PlayerImageTest(PlayerImageHarness):
         volume = range(layout["volume_start"], layout["volume_start"] + layout["volume_sectors"])
         self.assertEqual([(lba, count) for _, lba, count in session.card.writes],
                          [(session.file_lba("MASKROM.REQ"), 1)])
-        self.assertIn(session.file_lba("MASKROM.REQ"), volume)
+        request = session.file_lba("MASKROM.REQ")
+        self.assertIn(request, volume)
+        written = next(i for i, access in enumerate(session.card.accesses) if access[0] == "W")
+        self.assertTrue(any(access[0] == "R" and access[1] <= request < access[1] + access[2]
+                            for access in session.card.accesses[written + 1:]))
         self.assertEqual(session.changed_sectors(), [session.file_lba("MASKROM.REQ")])
         flag = [(stamp, value) for stamp, value in machine.pmu_flag_writes
                 if value == LOADER_FLAG_VALUE]

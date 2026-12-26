@@ -881,6 +881,7 @@
     "tests": [
       "test_album_order",
       "test_block_cache",
+      "test_builder_sort",
       "test_library",
       "test_library_content",
       "test_library_browse",
@@ -2485,6 +2486,7 @@
     "tests": [
       "test_album_order",
       "test_block_cache",
+      "test_builder_sort",
       "test_library*",
       "test_favorites",
       "test_covers",

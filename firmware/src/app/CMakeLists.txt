@@ -97,6 +97,7 @@ add_library(echo_app STATIC
     favorite_playlist_add.c
     favorite_playlist_attach.c
     favorites_store.c
+    favorites_store_edit.c
     diagnostics_values.c
     diagnostics_rows.c
     about_layout.c

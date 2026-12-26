@@ -24,6 +24,13 @@ typedef struct LibraryContent {
     LibraryContentState state;
 } LibraryContent;
 
+typedef struct LibraryBuffer {
+    void *bytes;
+    uint32_t capacity;
+} LibraryBuffer;
+
+LibraryStatus library_open_buffered(Library *library, ByteSource source, uint32_t size,
+                                    LibraryBuffer buffer);
 void library_content_begin(LibraryContent *job, Library *library);
 LibraryContentState library_content_step(LibraryContent *job);
 bool library_content_fingerprint(const Library *library, uint32_t *fingerprint);

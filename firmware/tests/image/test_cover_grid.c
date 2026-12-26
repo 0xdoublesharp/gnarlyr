@@ -411,9 +411,87 @@ static void ycck_inverts_the_converted_colour_before_black(void)
     CHECK_EQUAL(rgb565(255, 255, 255), full[100]);
 }
 
+static const uint8_t PNG_THREE_ROWS[] = {
+    137, 80,  78,  71, 13,  10,  26,  10,  0,  0,   0,   13,  73,  72,  68,  82,  0,   0,  0,   3,
+    0,   0,   0,   3,  8,   2,   0,   0,   0,  217, 74,  34,  232, 0,   0,   0,   39,  73, 68,  65,
+    84,  120, 156, 99, 248, 207, 192, 240, 63, 69,  225, 255, 9,   7,   134, 217, 12,  10, 179, 83,
+    28,  102, 159, 72, 96,  48,  103, 112, 48, 79,  73,  48,  63,  209, 0,   0,   178, 50, 11,  56,
+    159, 39,  88,  26, 0,   0,   0,   0,   73, 69,  78,  68,  174, 66,  96,  130,
+};
+
+static bool read_png(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    uint32_t *calls = context;
+    (*calls)++;
+    if (offset > sizeof PNG_THREE_ROWS || length > sizeof PNG_THREE_ROWS - offset) {
+        return false;
+    }
+    memcpy(buffer, PNG_THREE_ROWS + offset, length);
+    return true;
+}
+
+static void fill_three_rows(CoverGrid *grid, void *context)
+{
+    (void)context;
+    for (int32_t y = 0; y < 3; y++) {
+        for (int32_t x = 0; x < 3; x++) {
+            add_pixel(grid, (uint32_t)x, (uint32_t)y, 255 - y * 100, x * 100, (x + y) * 32);
+        }
+    }
+}
+
+static void a_png_row_can_feed_two_bands_without_restarting_the_decoder(void)
+{
+    static uint8_t memory[256 * 1024];
+    static uint16_t large[COVER_GRID_FULL_CELLS];
+    static uint16_t small[COVER_GRID_HALF_CELLS];
+    uint32_t reads = 0;
+    ImageSource source = {read_png, &reads, 0, sizeof PNG_THREE_ROWS};
+    render_all_bands(3, 3, 1, COVER_COLOR_RGB, fill_three_rows, NULL);
+    CHECK_EQUAL(COVER_IMAGE_OK, cover_image_decode(source, memory, sizeof memory, large, small));
+    CHECK(memcmp(full, large, sizeof full) == 0);
+    CHECK(memcmp(half, small, sizeof half) == 0);
+    CHECK_EQUAL(1, reads);
+}
+
+static void an_unknown_png_interlace_method_is_not_streamed(void)
+{
+    static uint8_t memory[256 * 1024];
+    uint8_t png[sizeof PNG_THREE_ROWS];
+    memcpy(png, PNG_THREE_ROWS, sizeof png);
+    png[28] = 2;
+    ImageSource source = {read_bytes, png, 0, sizeof png};
+    CHECK_EQUAL(COVER_IMAGE_UNSUPPORTED,
+                cover_image_decode(source, memory, sizeof memory, full, half));
+}
+
+static bool stop_second_band(void *context, CoverBand band, uint16_t *pixels)
+{
+    (void)pixels;
+    uint32_t *writes = context;
+    CHECK_EQUAL(*writes * COVER_GRID_BAND_ROWS, band.first);
+    return ++(*writes) < 2;
+}
+
+static void a_rejected_png_band_stops_output_immediately(void)
+{
+    static uint8_t memory[256 * 1024];
+    uint32_t reads = 0;
+    uint32_t writes = 0;
+    ImageSource source = {read_png, &reads, 0, sizeof PNG_THREE_ROWS};
+    CoverDecodeOutput output = {{stop_second_band, &writes}, full, half};
+    CHECK_EQUAL(COVER_IMAGE_CORRUPT,
+                cover_image_decode_bands(source, memory, sizeof memory, output));
+    CHECK_EQUAL(2, writes);
+    CHECK_EQUAL(1, reads);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_png_row_can_feed_two_bands_without_restarting_the_decoder),
+        TEST_CASE(an_unknown_png_interlace_method_is_not_streamed),
+        TEST_CASE(a_rejected_png_band_stops_output_immediately),
         TEST_CASE(reader_end_requires_both_an_empty_buffer_and_exhausted_source),
         TEST_CASE(jpeg_color_is_classified_from_frame_ids_and_adobe_metadata),
         TEST_CASE(a_uniform_image_renders_uniform_covers),

@@ -16,6 +16,7 @@ typedef struct FailedRead {
     ByteSource source;
     uint32_t calls;
     uint32_t fail_at;
+    uint32_t fail_offset;
 } FailedRead;
 
 static bool read_failed(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -23,6 +24,7 @@ static bool read_failed(void *context, uint32_t offset, void *buffer, uint32_t l
     FailedRead *failure = context;
     failure->calls++;
     return failure->calls != failure->fail_at &&
+           (failure->fail_offset == 0 || failure->fail_offset != offset) &&
            failure->source.read(failure->source.context, offset, buffer, length);
 }
 
@@ -141,6 +143,49 @@ static void read_failures_do_not_publish_invalid_chapters(void)
     }
 }
 
+static void inconsistent_text_tables_leave_the_book_whole(void)
+{
+    ChapterFile file;
+    if (!chapter_file(&file, "m4b_music/Audiobooks/Track Book.m4b")) {
+        CHECK(false);
+        return;
+    }
+    static const struct {
+        const char *name;
+        uint32_t field;
+        uint8_t value;
+    } cases[] = {
+        {"tkhd", 4, 2},  {"mdhd", 4, 2},  {"stsc", 11, 0}, {"stsc", 15, 2}, {"stsc", 27, 1},
+        {"stsc", 27, 3}, {"stsz", 15, 5}, {"stts", 15, 0}, {"stsz", 15, 3}, {"stts", 15, 2},
+        {"stts", 39, 2}, {"stsc", 19, 4}, {"stsc", 31, 2},
+    };
+    Mp4Chapters chapters;
+    ByteSource input = memory_source(&file.memory);
+    CHECK(mp4_chapters_open(&chapters, input, file.length, 0));
+    CHECK_EQUAL(4, chapters.count);
+    FailedRead fault = {.source = input, .fail_offset = chapter_find(&file, "stsc", 0) + 24};
+    CHECK(!mp4_chapters_open(&chapters, (ByteSource){read_failed, &fault}, file.length, 0));
+    CHECK_EQUAL(0, chapters.count);
+    for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
+        uint32_t at = chapter_find(&file, cases[index].name, 0);
+        uint32_t next = 0;
+        while (at < file.length &&
+               (next = chapter_find(&file, cases[index].name, at + 4)) < file.length) {
+            at = next;
+        }
+        at += cases[index].field;
+        CHECK(at < file.length);
+        if (at < file.length) {
+            uint8_t original = file.bytes[at];
+            file.bytes[at] = cases[index].value;
+            CHECK(!mp4_chapters_open(&chapters, input, file.length, 0));
+            CHECK_EQUAL(0, chapters.count);
+            file.bytes[at] = original;
+        }
+    }
+    free(file.bytes);
+}
+
 static void version_one_track_headers_and_wide_chunk_tables_are_bounded(void)
 {
     ChapterFile file;
@@ -250,6 +295,42 @@ static uint32_t chapter_atom(ChapterBuffer *file, const char *name)
 static void chapter_close(ChapterBuffer *file, uint32_t start)
 {
     chapter_be32(file->bytes + start, file->length - start);
+}
+
+static void long_text_tracks_stop_at_the_chapter_limit(void)
+{
+    ChapterFile file;
+    if (!chapter_file(&file, "m4b_music/Audiobooks/Track Book.m4b")) {
+        CHECK(false);
+        return;
+    }
+    /* Extend the first timing run and chunk, keeping one sample in the second chunk. */
+    enum {
+        COUNT = MP4_CHAPTER_MAX + 1,
+        SIZE = 2
+    };
+    ChapterBuffer book = {0};
+    CHECK(file.length + 8 + COUNT * SIZE <= sizeof book.bytes);
+    if (file.length + 8 + COUNT * SIZE <= sizeof book.bytes) {
+        uint32_t sizes = chapter_find(&file, "stsz", 0);
+        uint32_t offsets = chapter_find(&file, "stco", 0);
+        memcpy(book.bytes, file.bytes, file.length);
+        book.length = file.length;
+        uint32_t mdat = chapter_atom(&book, "mdat");
+        chapter_be32(book.bytes + sizes + 8, SIZE);
+        chapter_be32(book.bytes + sizes + 12, COUNT);
+        chapter_be32(book.bytes + chapter_find(&file, "stts", 0) + 12, COUNT - 3);
+        chapter_be32(book.bytes + chapter_find(&file, "stsc", 0) + 16, COUNT - 1);
+        chapter_be32(book.bytes + offsets + 12, book.length);
+        chapter_be32(book.bytes + offsets + 16, book.length + (COUNT - 1) * SIZE);
+        book.length += COUNT * SIZE;
+        chapter_close(&book, mdat);
+        MemorySource memory = {.bytes = book.bytes, .size = book.length};
+        Mp4Chapters chapters;
+        CHECK(mp4_chapters_open(&chapters, memory_source(&memory), book.length, 0));
+        CHECK_EQUAL(MP4_CHAPTER_MAX, chapters.count);
+    }
+    free(file.bytes);
 }
 
 static void chapter_entry(ChapterBuffer *file, uint64_t ticks, const char *name)
@@ -494,6 +575,8 @@ int main(void)
         TEST_CASE(real_chapter_files_keep_time_and_names),
         TEST_CASE(he_aac_chapters_use_wall_clock_milliseconds),
         TEST_CASE(read_failures_do_not_publish_invalid_chapters),
+        TEST_CASE(inconsistent_text_tables_leave_the_book_whole),
+        TEST_CASE(long_text_tracks_stop_at_the_chapter_limit),
         TEST_CASE(version_one_track_headers_and_wide_chunk_tables_are_bounded),
         TEST_CASE(chapters_at_or_after_the_duration_are_excluded),
         TEST_CASE(truncated_files_never_publish_out_of_bounds_chapters),

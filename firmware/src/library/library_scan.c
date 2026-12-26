@@ -734,7 +734,7 @@ static void name_and_folder(ScanState *state, const uint8_t *record, char *folde
 }
 
 static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint8_t *record,
-                                bool joined)
+                                bool *started)
 {
     ByteSource source;
     uint32_t size = 0;
@@ -744,26 +744,20 @@ static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint
     }
     name_and_folder(state, record, state->path);
     ScanResult result = scan_builder_result(
-        joined
+        *started
             ? library_builder_continue_playlist(&state->builder, state->path)
             : library_builder_begin_playlist(&state->builder, state->playlist_name, state->path));
-    playlist_reader_open(&state->playlist, source, size);
+    *started = result == SCAN_OK;
+    if (result == SCAN_OK && !playlist_reader_open(&state->playlist, source, size)) {
+        result = SCAN_READ_FAILED;
+    }
     while (result == SCAN_OK &&
            playlist_reader_next(&state->playlist, state->entry_text, sizeof state->entry_text)) {
         result = scan_builder_result(library_builder_playlist_entry(
             &state->builder, state->entry_text, state->playlist.start_ms));
     }
     job->files.close_file(job->files.context);
-    return result;
-}
-
-static uint32_t noted_playlist(const ScanState *state, uint32_t index)
-{
-    uint32_t offset = state->playlist_floor;
-    for (uint32_t skip = 0; skip + 1 + index < state->playlist_count; skip++) {
-        offset += record_length(state, offset);
-    }
-    return offset;
+    return result == SCAN_OK && state->playlist.failed ? SCAN_READ_FAILED : result;
 }
 
 static const char FAVORITE_STEM[] = "favorite tracks";
@@ -795,51 +789,42 @@ static bool at_top(const uint8_t *record, bool internal)
            (path[1] == DRIVE_PATH_INTERNAL) == internal && favorite_stem(record);
 }
 
-static bool has_card_partner(const ScanState *state)
+static uint32_t index_playlists(ScanState *state)
 {
+    uint32_t first_card = state->playlist_count;
     uint32_t offset = state->playlist_floor;
-    for (uint32_t index = 0; index < state->playlist_count; index++) {
+    for (uint32_t remaining = state->playlist_count; remaining > 0; remaining--) {
+        state->playlist_offsets[remaining - 1] = offset;
         if (at_top(state->listing + offset, false)) {
-            return true;
+            first_card = remaining - 1;
         }
         offset += record_length(state, offset);
     }
-    return false;
+    return first_card;
 }
-static ScanResult read_partners(ScanState *state, const ScanJob *job)
+
+static ScanResult read_partners(ScanState *state, const ScanJob *job, bool started)
 {
     ScanResult result = SCAN_OK;
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
-        const uint8_t *other = state->listing + noted_playlist(state, index);
+        const uint8_t *other = state->listing + state->playlist_offsets[index];
         if (at_top(other, true)) {
-            result = read_playlist(state, job, other, true);
+            result = read_playlist(state, job, other, &started);
         }
     }
     return result;
 }
-static bool first_card_top(const ScanState *state, uint32_t index, const uint8_t *record)
-{
-    if (!at_top(record, false)) {
-        return false;
-    }
-    for (uint32_t earlier = 0; earlier < index; earlier++) {
-        const uint8_t *other = state->listing + noted_playlist(state, earlier);
-        if (at_top(other, false)) {
-            return false;
-        }
-    }
-    return true;
-}
 
-static ScanResult read_noted(ScanState *state, const ScanJob *job, uint32_t index)
+static ScanResult read_noted(ScanState *state, const ScanJob *job, uint32_t index,
+                             uint32_t first_card)
 {
-    const uint8_t *record = state->listing + noted_playlist(state, index);
-    if (at_top(record, true) && has_card_partner(state)) {
+    const uint8_t *record = state->listing + state->playlist_offsets[index];
+    if (first_card < state->playlist_count && at_top(record, true)) {
         return SCAN_OK;
     }
-    ScanResult result = read_playlist(state, job, record, false);
-    return result == SCAN_OK && first_card_top(state, index, record) ? read_partners(state, job)
-                                                                     : result;
+    bool started = false;
+    ScanResult result = read_playlist(state, job, record, &started);
+    return result == SCAN_OK && index == first_card ? read_partners(state, job, started) : result;
 }
 
 static ScanResult read_playlists(ScanState *state, const ScanJob *job)
@@ -856,8 +841,9 @@ static ScanResult read_playlists(ScanState *state, const ScanJob *job)
         job->files.close_file(job->files.context);
     }
     library_builder_expect_playlists(&state->builder, state->playlist_count);
+    uint32_t first_card = index_playlists(state);
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
-        result = read_noted(state, job, index);
+        result = read_noted(state, job, index, first_card);
     }
     return result;
 }

@@ -457,6 +457,20 @@ static void toggling_an_album_adds_it_and_saves(void)
     CHECK(!favorites_store_contains_album(&favorites, OTHER_ALBUM));
 }
 
+static void unreadable_album_names_never_change_favorites(void)
+{
+    toggling_an_album_adds_it_and_saves();
+    uint32_t revision = favorites.revision;
+    uint32_t end = fixture.memory.size;
+    fixture.memory.size = fixture.library.sections[LIBRARY_STRINGS].offset;
+    CHECK(!favorites_store_toggle_album(&favorites, OTHER_ALBUM).saved);
+    CHECK_EQUAL(revision, favorites.revision);
+    fixture.memory.size = end;
+    favorites_store_load(&favorites, &fixture.library);
+    CHECK_EQUAL(1, favorites.favorites.count);
+    CHECK(favorites_store_contains_album(&favorites, CHOSEN_ALBUM));
+}
+
 static void failed_favorite_edits_keep_the_last_saved_order_and_revision(void)
 {
     toggling_an_album_adds_it_and_saves();
@@ -1236,6 +1250,7 @@ int main(void)
         TEST_CASE(an_unread_settings_store_never_overwrites_the_saved_files),
         TEST_CASE(hardware_settings_reach_the_hal),
         TEST_CASE(toggling_an_album_adds_it_and_saves),
+        TEST_CASE(unreadable_album_names_never_change_favorites),
         TEST_CASE(failed_favorite_edits_keep_the_last_saved_order_and_revision),
         TEST_CASE(an_unread_favorites_store_never_rewrites_the_file),
         TEST_CASE(favorites_that_cannot_be_read_stay_on_the_card),

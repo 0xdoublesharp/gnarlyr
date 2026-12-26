@@ -73,12 +73,17 @@ static uint32_t record_writes;
 static uint32_t failing_record;
 static uint32_t write_calls;
 static uint32_t failing_write_call;
+static uint32_t library_header_reads;
+static bool fail_album_read;
+static uint32_t fail_track_read;
+static uint32_t track_reads;
 static uint32_t previous_read_calls;
 static uint32_t failing_previous_read;
 static void (*on_progress)(uint32_t done);
 static uint32_t stop_after_checks;
 static uint32_t stop_checks;
 static bool stop_now;
+static bool stop_after_band;
 static uint32_t first_album;
 
 static bool child_of(const char *dir, const char *path, char *name, bool *directory)
@@ -183,6 +188,17 @@ static bool buffer_read(void *context, uint32_t offset, void *bytes, uint32_t le
     return true;
 }
 
+static bool read_library(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    if (offset == 0) {
+        library_header_reads++;
+    } else if (fail_album_read ||
+               (offset == bytes_le32(library_file.bytes + 8) && ++track_reads == fail_track_read)) {
+        return false;
+    }
+    return buffer_read(context, offset, bytes, length);
+}
+
 static bool previous_read(void *context, uint32_t offset, void *bytes, uint32_t length)
 {
     previous_read_calls++;
@@ -207,7 +223,11 @@ static bool covers_write(void *context, uint32_t offset, const void *bytes, uint
         (length == COVER_HALF_BYTES && ++record_writes == failing_record)) {
         return false;
     }
-    return buffer_write(context, offset, bytes, length);
+    bool written = buffer_write(context, offset, bytes, length);
+    if (written && stop_after_band && length > COVER_HALF_BYTES) {
+        stop_now = true;
+    }
+    return written;
 }
 
 static bool stop_requested(void *context)
@@ -377,6 +397,7 @@ static void reset(void)
     stop_after_checks = 0;
     stop_checks = 0;
     stop_now = false;
+    stop_after_band = false;
     first_album = 0;
     failing_record = 0;
     write_calls = 0;
@@ -404,8 +425,10 @@ static ScanResult rescan(bool keep, CoverStats *stats)
     CHECK_EQUAL(SCAN_OK, library_scan(&scan, &scan_stats));
     covers_file.capacity = covers_capacity;
     dir_opens = 0;
+    library_header_reads = 0;
+    track_reads = 0;
     CoverJob job = {.files = files,
-                    .library = {buffer_read, &library_file},
+                    .library = {read_library, &library_file},
                     .library_size = LIBRARY_CAPACITY,
                     .sink = {covers_write, &covers_file},
                     .previous = {keep ? previous_read : NULL, &covers_file},
@@ -455,6 +478,34 @@ static void three_albums(void)
     add_album("Alpha", RED);
     add_album("Beta", GREEN);
     add_album("Gamma", BLUE);
+}
+
+static void covers_only_read_the_layout_and_refuse_unreadable_albums(void)
+{
+    CoverStats stats;
+    three_albums();
+    CHECK_EQUAL(SCAN_OK, rescan(false, &stats));
+    CHECK_EQUAL(1, library_header_reads);
+    fail_album_read = true;
+    write_calls = 0;
+    CHECK_EQUAL(SCAN_READ_FAILED, rescan(true, &stats));
+    CHECK_EQUAL(0, write_calls);
+    fail_album_read = false;
+    CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+}
+
+static void an_unreadable_track_path_does_not_remove_its_cached_cover(void)
+{
+    CoverStats stats;
+    three_albums();
+    CHECK_EQUAL(SCAN_OK, rescan(false, &stats));
+    for (fail_track_read = 1; fail_track_read <= 2; fail_track_read++) {
+        write_calls = 0;
+        CHECK_EQUAL(SCAN_READ_FAILED, rescan(true, &stats));
+        CHECK_EQUAL(0, write_calls);
+        CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
+    }
+    fail_track_read = 0;
 }
 
 static void the_first_build_decodes_every_album(void)
@@ -1096,6 +1147,34 @@ static void a_pass_stopped_inside_a_decode_leaves_old_covers_in_place(void)
     CHECK_EQUAL(2u, stats.reused);
 }
 
+static void check_stopped_rewrite(uint32_t slots)
+{
+    CoverStats stats;
+    three_albums();
+    covers_capacity = COVERS_HEADER_SIZE + slots * RECORD_SLOT;
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(3u, stats.covers);
+    replace_cover("Alpha", WHITE);
+    stop_after_band = true;
+    CHECK_EQUAL(SCAN_STOPPED, rescan(true, &stats));
+    CHECK_EQUAL(slots == 3 ? 2u : 3u, stats.covers);
+    CHECK_EQUAL(slots == 3 ? 0u : RED.pixel, cover_pixel("Alpha"));
+    CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
+    CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
+    stop_after_band = false;
+    stop_now = false;
+    first_album = stats.next_album;
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(3u, stats.covers);
+    CHECK_EQUAL(WHITE.pixel, cover_pixel("Alpha"));
+}
+
+static void a_stopped_rewrite_only_drops_the_cover_overwritten_in_place(void)
+{
+    check_stopped_rewrite(3);
+    check_stopped_rewrite(4);
+}
+
 static bool progress_seen;
 
 static void mark_progress(uint32_t done)
@@ -1181,6 +1260,8 @@ static void a_legacy_112_covers_file_is_rebuilt_at_222(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(covers_only_read_the_layout_and_refuse_unreadable_albums),
+        TEST_CASE(an_unreadable_track_path_does_not_remove_its_cached_cover),
         TEST_CASE(the_first_build_decodes_every_album),
         TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_222),
         TEST_CASE(a_later_track_supplies_embedded_art),
@@ -1206,6 +1287,7 @@ int main(void)
         TEST_CASE(the_previous_covers_stay_readable_until_the_pass_ends),
         TEST_CASE(a_stopped_pass_keeps_its_finished_covers_for_the_next_pass),
         TEST_CASE(a_pass_stopped_inside_a_decode_leaves_old_covers_in_place),
+        TEST_CASE(a_stopped_rewrite_only_drops_the_cover_overwritten_in_place),
         TEST_CASE(stopping_during_setup_preserves_existing_covers_and_resume_album),
         TEST_CASE(source_count_does_not_scan_past_available_slots),
         TEST_CASE(a_resumed_pass_starts_at_the_album_it_stopped_at),

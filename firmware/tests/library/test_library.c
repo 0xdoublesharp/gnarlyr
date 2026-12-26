@@ -170,6 +170,39 @@ static void short_buffers_cut_strings_at_a_character_boundary(void)
     CHECK(strcmp("Bj", buffer) == 0);
 }
 
+static void short_strings_do_not_fetch_the_next_sector(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    LibrarySectionInfo *strings = &library->sections[LIBRARY_STRINGS];
+    strings->offset = 510;
+    strings->count = 512;
+    fixture.memory.size = 512;
+    fixture.bytes[510] = 'A';
+    fixture.bytes[511] = 0;
+    char text[256];
+    CHECK(library_read_string(library, 0, text, sizeof text));
+    CHECK(strcmp(text, "A") == 0);
+    fixture.bytes[511] = 0xC3;
+    CHECK(!library_read_string(library, 0, text, sizeof text));
+    CHECK_EQUAL(0, text[0]);
+    fixture.memory.size = fixture.size;
+    fixture.bytes[512] = 0xA9;
+    fixture.bytes[513] = 0;
+    CHECK(library_read_string(library, 0, text, sizeof text));
+    CHECK(strcmp(text, "Aé") == 0);
+}
+
+static void an_unterminated_string_at_the_end_of_the_table_is_unreadable(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    LibrarySectionInfo *strings = &library->sections[LIBRARY_STRINGS];
+    uint32_t last = strings->count - 1;
+    fixture.bytes[strings->offset + last] = 'X';
+    char text[32];
+    CHECK(!library_read_string(library, last, text, sizeof text));
+    CHECK_EQUAL(0, text[0]);
+}
+
 static void indices_out_of_range_are_refused(void)
 {
     Library *library = fixture_library_open(&fixture);
@@ -321,6 +354,8 @@ int main(void)
         TEST_CASE(folders_list_subfolders_then_tracks),
         TEST_CASE(the_title_order_starts_with_the_first_title),
         TEST_CASE(short_buffers_cut_strings_at_a_character_boundary),
+        TEST_CASE(short_strings_do_not_fetch_the_next_sector),
+        TEST_CASE(an_unterminated_string_at_the_end_of_the_table_is_unreadable),
         TEST_CASE(indices_out_of_range_are_refused),
         TEST_CASE(playlists_link_to_their_tracks_in_order),
         TEST_CASE(album_keys_are_stable_and_distinct),

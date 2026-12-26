@@ -34,7 +34,7 @@ class ChapterBoundaryTest(unittest.TestCase):
         original = text_book(fixture.text_samples(["One", "Two", "Three"]))
         cases = [(b"stsz", 12, 4), (b"stsc", 8, 0), (b"stsc", 12, 2),
                  (b"stsc", 16, 0), (b"stco", 8, 0), (b"stsc", 16, 1),
-                 (b"mdhd", 16, 0)]
+                 (b"mdhd", 16, 0), (b"stts", 12, 0)]
         for atom, offset, value in cases:
             raw = bytearray(original)
             location = raw.rindex(atom)
@@ -44,6 +44,46 @@ class ChapterBoundaryTest(unittest.TestCase):
         raw = bytearray(original)
         raw[raw.rindex(b"mdhd") + 4] = 2
         self.assertEqual([], chapters.read_chapters(io.BytesIO(raw), len(raw), 3000))
+
+    def test_chapter_mapping_must_advance_within_the_chunk_table(self):
+        original = fixture.with_text_track("Book", ["One", "Two", "Three", "Four"], [1] * 4)
+        self.assertEqual(4, len(chapters.read_chapters(io.BytesIO(original), len(original), 0)))
+        for next_run in (1, 3):
+            raw = bytearray(original)
+            struct.pack_into(">I", raw, raw.rindex(b"stsc") + 24, next_run)
+            self.assertEqual([], chapters.read_chapters(io.BytesIO(raw), len(raw), 0))
+
+    def test_text_track_rejects_unused_samples_runs_and_chunks(self):
+        original = fixture.BOOKS["Track Book.m4b"]()
+        for atom, offset, value in [(b"stsz", 12, 3), (b"stts", 12, 2), (b"stts", 36, 2),
+                                    (b"stsc", 16, 4), (b"stsc", 28, 2)]:
+            with self.subTest(atom=atom, offset=offset):
+                raw = bytearray(original)
+                struct.pack_into(">I", raw, raw.rindex(atom) + offset, value)
+                self.assertEqual([], chapters.read_chapters(io.BytesIO(raw), len(raw), 0))
+
+    def test_read_limits_allow_a_prefix_of_an_otherwise_valid_track(self):
+        count = chapters.MAX_SAMPLES + 1
+        samples = fixture.text_samples(["Part"] * count)
+        raw = text_book(samples)
+        found = chapters.read_chapters(io.BytesIO(raw), len(raw), 0)
+        self.assertEqual(chapters.MAX_CHAPTERS, len(found))
+        self.assertEqual(254000, found[-1].start_ms)
+        raw = text_book(samples, deltas=[1000] + [0] * (count - 1))
+        self.assertEqual([(0, "Part"), (1000, "Part")],
+                         chapters.read_chapters(io.BytesIO(raw), len(raw), 0))
+
+    def test_one_mapping_can_cover_multiple_chunks(self):
+        samples = fixture.text_samples(["One", "Two"])
+        sizes = list(map(len, samples))
+
+        def tracks(base):
+            text = fixture.text_track(1000, [1000, 1000], sizes, [(1, 1)], [base, base + sizes[0]])
+            return [fixture.audio_track(2000, chapter_track=2), text]
+
+        raw = fixture.assemble(tracks, b"".join(samples))
+        self.assertEqual([(0, "One"), (1000, "Two")],
+                         chapters.read_chapters(io.BytesIO(raw), len(raw), 2000))
 
     def test_zero_sample_tables_have_no_chunks_and_no_timing(self):
         sizes = fixture.full(b"stsz", struct.pack(">II", 0, 0))

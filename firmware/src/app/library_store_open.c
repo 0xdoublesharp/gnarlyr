@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "favorite_playlist.h"
+#include "library/library_content.h"
 #include "store_file.h"
 
 static void attach_hidden(LibraryStore *store)
@@ -33,12 +34,14 @@ bool library_store_open(LibraryStore *store)
         return false;
     }
     ByteSource file_source = {.read = store_file_read_open, .context = &store->file};
-    block_cache_init(&store->cache, file_source, store->file.size);
-    if (library_open(&store->library, block_cache_source(&store->cache), store->file.size) !=
-        LIBRARY_OK) {
+    /* The cache is idle until the database has a verified identity. */
+    LibraryBuffer work = {&store->cache.blocks, BLOCK_CACHE_BLOCK_COUNT * BLOCK_CACHE_BLOCK_SIZE};
+    if (library_open_buffered(&store->library, file_source, store->file.size, work) != LIBRARY_OK) {
         hal_file_close(&store->file);
         return false;
     }
+    block_cache_init(&store->cache, file_source, store->file.size);
+    store->library.source = block_cache_source(&store->cache);
     store->available = true;
     favorite_playlist_attach(&store->library);
     attach_hidden(store);

@@ -15,7 +15,8 @@
 enum {
     ENTRY_PLAIN = 0,
     ENTRY_DIRECTORY = 1,
-    ENTRY_CLAIMED = 2
+    ENTRY_CLAIMED = 2,
+    ENTRY_CUE_SOURCE = 3
 };
 
 typedef struct Level {
@@ -49,7 +50,11 @@ typedef struct ScanState {
     bool placing;
     ScanTagCache *tag_cache;
     PlaylistReader playlist;
-    CueSheet cue;
+    // Playlist records are indexed only after the folder walk has finished reading CUE sheets.
+    union {
+        CueSheet cue;
+        uint32_t playlist_offsets[BUILDER_MAX_PLAYLISTS];
+    };
     Mp4Chapters chapters;
     char sheet_name[SCAN_NAME_CAPACITY];
     char audio_path[SCAN_PATH_CAPACITY + 2];

@@ -128,5 +128,9 @@ bool library_read_index(const Library *library, LibrarySection section, uint32_t
                         uint16_t *value);
 bool library_read_string(const Library *library, uint32_t offset, char *buffer, size_t capacity);
 uint32_t library_fingerprint(const Library *library);
+bool library_read_album_identity(const Library *library, uint32_t index, LibraryAlbum *album,
+                                 uint32_t *key);
+bool library_read_album_key(const Library *library, uint32_t index, uint32_t *key);
+bool library_read_artist_key(const Library *library, uint16_t index, uint32_t *key);
 uint32_t library_album_key(const Library *library, uint32_t album_index);
 bool library_hidden(const Library *library, uint32_t track);

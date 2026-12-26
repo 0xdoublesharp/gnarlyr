@@ -23,43 +23,49 @@ static CoverImageResult decode_any(ImageReader *reader, ImageArena *arena, Cover
     return reader->failed ? COVER_IMAGE_CORRUPT : COVER_IMAGE_UNSUPPORTED;
 }
 
-static CoverImageResult decode_band(ImageSource source, void *memory, uint32_t size, CoverBand band,
-                                    uint16_t *pixels)
+bool cover_image_emit_band(CoverImage *image)
 {
-    ImageArena arena = image_arena_make(memory, size);
+    const CoverDecodeOutput *output = image->output;
+    CoverBand band = image->band;
+    cover_grid_render_band(image->grid, image->color, band, output->band);
+    cover_grid_fold_half(image->fold, output->band, band, output->half);
+    if (output->sink.write != NULL &&
+        !output->sink.write(output->sink.context, band, output->band)) {
+        return false;
+    }
+    uint32_t next = band.first + band.rows;
+    uint32_t left = COVER_GRID_SIZE - next;
+    image->band = (CoverBand){next, left < COVER_GRID_BAND_ROWS ? left : COVER_GRID_BAND_ROWS};
+    return true;
+}
+
+static CoverImageResult decode_pass(ImageSource source, ImageArena arena, CoverImage *image)
+{
     ImageReader reader;
-    CoverImage image = {.grid = image_arena_take(&arena, sizeof(CoverGrid)),
-                        .color = COVER_COLOR_GRAY,
-                        .band = band};
-    if (image.grid == NULL || !image_reader_init(&reader, source, &arena)) {
+    if (!image_reader_init(&reader, source, &arena)) {
         return COVER_IMAGE_NO_MEMORY;
     }
-    CoverImageResult result = decode_any(&reader, &arena, &image);
-    if (result == COVER_IMAGE_OK) {
-        cover_grid_render_band(image.grid, image.color, band, pixels);
-    }
-    return result;
+    return decode_any(&reader, &arena, image);
 }
 
 CoverImageResult cover_image_decode_bands(ImageSource source, void *memory, uint32_t size,
                                           CoverDecodeOutput output)
 {
-    CoverHalfFold fold;
-    for (uint32_t col = 0; col < COVER_GRID_HALF; col++) {
-        fold.sums[col][0] = 0;
-        fold.sums[col][1] = 0;
-        fold.sums[col][2] = 0;
+    ImageArena arena = image_arena_make(memory, size);
+    CoverHalfFold fold = {0};
+    CoverImage image = {.grid = image_arena_take(&arena, sizeof(CoverGrid)),
+                        .band = {0, COVER_GRID_BAND_ROWS},
+                        .output = &output,
+                        .fold = &fold};
+    if (image.grid == NULL) {
+        return COVER_IMAGE_NO_MEMORY;
     }
-    for (uint32_t first = 0; first < COVER_GRID_SIZE; first += COVER_GRID_BAND_ROWS) {
-        uint32_t left = COVER_GRID_SIZE - first;
-        CoverBand band = {first, left < COVER_GRID_BAND_ROWS ? left : COVER_GRID_BAND_ROWS};
-        CoverImageResult result = decode_band(source, memory, size, band, output.band);
+    while (image.band.rows > 0) {
+        CoverImageResult result = decode_pass(source, arena, &image);
         if (result != COVER_IMAGE_OK) {
             return result;
         }
-        cover_grid_fold_half(&fold, output.band, band, output.half);
-        if (output.sink.write != NULL &&
-            !output.sink.write(output.sink.context, band, output.band)) {
+        if (!cover_image_emit_band(&image)) {
             return COVER_IMAGE_CORRUPT;
         }
     }

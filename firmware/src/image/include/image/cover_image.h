@@ -15,12 +15,6 @@ typedef enum CoverImageResult {
     COVER_IMAGE_NO_MEMORY
 } CoverImageResult;
 
-typedef struct CoverImage {
-    CoverGrid *grid;
-    CoverColor color;
-    CoverBand band;
-} CoverImage;
-
 typedef struct CoverBandSink {
     bool (*write)(void *context, CoverBand band, uint16_t *pixels);
     void *context;
@@ -32,6 +26,15 @@ typedef struct CoverDecodeOutput {
     uint16_t *half;
 } CoverDecodeOutput;
 
+typedef struct CoverImage {
+    CoverGrid *grid;
+    CoverColor color;
+    CoverBand band;
+    const CoverDecodeOutput *output;
+    CoverHalfFold *fold;
+} CoverImage;
+
+bool cover_image_emit_band(CoverImage *image);
 CoverImageResult png_decode(ImageReader *reader, ImageArena *arena, CoverImage *image);
 CoverImageResult jpeg_decode(ImageReader *reader, ImageArena *arena, CoverImage *image);
 CoverImageResult cover_image_decode_bands(ImageSource source, void *memory, uint32_t size,

@@ -269,7 +269,7 @@ const CueEntry *cue_sheet_next(CueSheet *sheet)
             return ready;
         }
     }
-    return finish(sheet);
+    return sheet->reader.failed ? NULL : finish(sheet);
 }
 
 bool cue_sheet_usable(CueSheet *sheet)
@@ -278,5 +278,5 @@ bool cue_sheet_usable(CueSheet *sheet)
     while (cue_sheet_next(sheet) != NULL) {
         tracks++;
     }
-    return sheet->files == 1 && tracks > 0;
+    return !sheet->reader.failed && sheet->files == 1 && tracks > 0;
 }

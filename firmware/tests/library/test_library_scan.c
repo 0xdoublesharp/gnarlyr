@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "check.h"
+#include "core/drive_path.h"
 #include "hal/storage.h"
 #include "library/library.h"
 #include "library/library_browse.h"
@@ -424,6 +425,13 @@ typedef struct Tree {
     const uint8_t *tagged_media;
     uint32_t tagged_size;
     const char *cue_text;
+    const char *playlist_text;
+    const char *active_text;
+    uint32_t active_size;
+    uint32_t fail_cue_open;
+    uint32_t cue_opens;
+    uint32_t fail_text_read;
+    uint32_t text_reads;
     uint8_t blob[FRAMES * FRAME_BYTES];
 } Tree;
 
@@ -577,11 +585,14 @@ static const char TREE_CUE[] = "FILE \"Z.mp3\" MP3\r\n"
                                "  TRACK 01 AUDIO\r\n    TITLE \"One\"\r\n    INDEX 01 00:00:00\r\n"
                                "  TRACK 02 AUDIO\r\n    TITLE \"Two\"\r\n    INDEX 01 00:00:02\r\n";
 
-static bool tree_read_cue(void *context, uint32_t offset, void *buffer, uint32_t length)
+static bool tree_read_text(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     (void)context;
-    const char *text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
-    uint32_t total = (uint32_t)strlen(text);
+    const char *text = tree.active_text;
+    if (++tree.text_reads == tree.fail_text_read) {
+        return false;
+    }
+    uint32_t total = tree.active_size;
     if (offset > total || length > total - offset) {
         return false;
     }
@@ -608,22 +619,29 @@ static bool tree_open_file(void *context, const char *path, ByteSource *source, 
         *size = PINYIN_FILE_SIZE;
         return tree.pinyin != NULL;
     }
-    if (!tree.files_open) {
+    if (!tree.files_open || (tree.unreadable != NULL && strcmp(tree.unreadable, path) == 0)) {
         return false;
     }
     tree.file_opens++;
     snprintf(tree.file_name, sizeof tree.file_name, "%s", strrchr(path, '/') + 1);
     size_t length = strlen(path);
     bool cue = length > 4 && strcmp(path + length - 4, ".cue") == 0;
+    if (cue && ++tree.cue_opens == tree.fail_cue_open) {
+        return false;
+    }
     if (strstr(tree.file_name, ".opus") != NULL || strstr(tree.file_name, ".m4b") != NULL ||
         strstr(tree.file_name, ".ape") != NULL || strstr(tree.file_name, ".wv") != NULL) {
         *source = (ByteSource){tree_read_tagged, NULL};
         *size = tree.tagged_size;
         return true;
     }
-    const char *cue_text = tree.cue_text != NULL ? tree.cue_text : TREE_CUE;
-    *source = (ByteSource){.read = cue ? tree_read_cue : tree_read, .context = NULL};
-    *size = cue ? (uint32_t)strlen(cue_text) : (uint32_t)sizeof tree.blob;
+    tree.active_text = cue ? (tree.cue_text != NULL ? tree.cue_text : TREE_CUE)
+                       : strstr(path, ".m3u") != NULL ? tree.playlist_text
+                                                      : NULL;
+    *source = (ByteSource){.read = tree.active_text != NULL ? tree_read_text : tree_read};
+    tree.active_size =
+        tree.active_text != NULL ? (uint32_t)strlen(tree.active_text) : (uint32_t)sizeof tree.blob;
+    *size = tree.active_size;
     return true;
 }
 
@@ -652,6 +670,11 @@ static void start_tree(void)
     tree.tagged_media = NULL;
     tree.tagged_size = 0;
     tree.cue_text = NULL;
+    tree.playlist_text = NULL;
+    tree.fail_cue_open = 0;
+    tree.cue_opens = 0;
+    tree.fail_text_read = 0;
+    tree.text_reads = 0;
     memset(tree.blob, 0, sizeof tree.blob);
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
         uint8_t *header = tree.blob + frame * FRAME_BYTES;
@@ -1474,6 +1497,107 @@ static void collect_playlist(Output *output, const char *name, PlaylistCheck *ch
     check->count = UINT32_MAX;
 }
 
+static void a_skipped_card_favorites_file_never_joins_an_unrelated_playlist(void)
+{
+    static Output output;
+    for (int prior = 0; prior <= 1; prior++) {
+        start_tree();
+        tree.playlist_text = "Z.mp3\n";
+        tree.unreadable = "/Favorite Tracks.m3u";
+        tree_add(tree.unreadable);
+        tree_add(DRIVE_PATH_INTERNAL_ROOT "/Favorite Tracks.m3u");
+        tree_add(DRIVE_PATH_INTERNAL_ROOT "/Z.mp3");
+        if (prior) {
+            tree_add("/Earlier.m3u");
+            tree_add("/Z.mp3");
+        }
+        ScanStats stats;
+        CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+        PlaylistCheck check;
+        collect_playlist(&output, "Favorite Tracks", &check);
+        CHECK_EQUAL(1u, check.count);
+        if (prior) {
+            collect_playlist(&output, "Earlier", &check);
+            CHECK_EQUAL(1u, check.count);
+        }
+    }
+}
+
+static void unreadable_playlist_and_cue_text_never_publish_an_incomplete_scan(void)
+{
+    static Output output;
+    char playlist[540];
+    memset(playlist, ' ', sizeof playlist);
+    memcpy(playlist, "Z.mp3\n", 6);
+    playlist[sizeof playlist - 1] = '\0';
+    for (uint32_t fail = 1; fail <= 7; fail++) {
+        start_tree();
+        tree_add("/Z.mp3");
+        if (fail <= 4) {
+            tree.playlist_text = playlist;
+            tree_add("/list.m3u");
+            tree.fail_text_read = fail;
+        } else {
+            tree_add("/Z.cue");
+            tree.fail_text_read = fail - 4;
+        }
+        ScanStats stats;
+        CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+        CHECK_EQUAL(tree.fail_text_read, tree.text_reads);
+        CHECK_EQUAL(0u, output.length);
+    }
+}
+
+static void a_cue_open_failure_only_allows_fallback_before_claiming_audio(void)
+{
+    static Output output;
+    for (uint32_t fail = 1; fail <= 3; fail++) {
+        start_tree();
+        tree_add("/Other.mp3");
+        tree_add("/Z.mp3");
+        tree_add("/Z.cue");
+        tree.fail_cue_open = fail;
+        ScanStats stats;
+        ScanResult result = scan_tree(16 * 1024, &output, &stats);
+        CHECK_EQUAL(fail, tree.cue_opens);
+        if (fail == 1) {
+            CHECK_EQUAL(SCAN_OK, result);
+            CHECK_EQUAL(2u, stats.tracks);
+        } else {
+            CHECK_EQUAL(SCAN_READ_FAILED, result);
+            CHECK_EQUAL(0u, output.length);
+        }
+    }
+}
+
+static void a_playlist_link_count_must_fit_its_database_field(void)
+{
+    static const char ENTRY[] = "Z.mp3\n";
+    enum {
+        STEP = sizeof ENTRY - 1
+    };
+    static char text[STEP * (UINT16_MAX + 1) + 1];
+    for (uint32_t i = 0; i < UINT16_MAX; i++) {
+        memcpy(text + i * STEP, ENTRY, STEP);
+    }
+    start_tree();
+    tree_add("/Z.mp3");
+    tree_add("/All.m3u");
+    tree.playlist_text = text;
+    static Output output;
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    Library library;
+    LibraryGroup group;
+    CHECK_EQUAL(LIBRARY_OK,
+                library_open(&library, (ByteSource){output_read, &output}, output.length));
+    CHECK(library_read_group(&library, LIBRARY_PLAYLISTS, 0, &group));
+    CHECK_EQUAL(UINT16_MAX, group.link_count);
+    memcpy(text + UINT16_MAX * STEP, ENTRY, sizeof ENTRY);
+    CHECK_EQUAL(SCAN_TOO_MANY, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
+}
+
 static void a_favorites_file_in_the_music_root_resolves_each_cue_part(void)
 {
     static Output output;
@@ -1873,6 +1997,10 @@ int main(int argc, char **argv)
         TEST_CASE(a_big_folder_nested_in_big_folders_is_read_in_batches),
         TEST_CASE(batches_build_the_same_library_as_one_whole_read),
         TEST_CASE(playlist_extensions_are_case_insensitive_and_exact),
+        TEST_CASE(a_skipped_card_favorites_file_never_joins_an_unrelated_playlist),
+        TEST_CASE(unreadable_playlist_and_cue_text_never_publish_an_incomplete_scan),
+        TEST_CASE(a_cue_open_failure_only_allows_fallback_before_claiming_audio),
+        TEST_CASE(a_playlist_link_count_must_fit_its_database_field),
         TEST_CASE(playlists_past_the_library_limit_are_left_out),
         TEST_CASE(playlists_give_way_to_the_folders_they_leave_no_room_to_list),
         TEST_CASE(subfolders_are_opened_from_the_place_their_listing_gave),

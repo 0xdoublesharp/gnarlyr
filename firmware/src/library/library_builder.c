@@ -549,13 +549,17 @@ BuilderResult library_builder_playlist_entry(LibraryBuilder *builder, const char
     if (position == BUILDER_UNSET) {
         return BUILDER_OK;
     }
+    PlaylistRow *playlist = &prepared->playlists[prepared->playlist_count - 1];
+    if (playlist->count >= BUILDER_MAX_INDEX) {
+        return BUILDER_TOO_MANY;
+    }
     uint8_t bytes[2];
     builder_put16(bytes, position);
     if (!out_put(&prepared->playlist_link_out, bytes, sizeof bytes)) {
         return outcome(state);
     }
     prepared->playlist_link_count++;
-    prepared->playlists[prepared->playlist_count - 1].count++;
+    playlist->count++;
     return BUILDER_OK;
 }
 
