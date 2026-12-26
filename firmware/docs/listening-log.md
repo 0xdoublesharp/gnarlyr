@@ -144,7 +144,7 @@ The job takes one pass for the totals, the hours, the days and the output split,
 The **Highlights** row in Recap (`app/screens/recap_cards`, in the listening module) lists the four periods and shows the chosen one as cards turned with Vol (Play goes forward, Back returns to the periods): the title, time listened with plays, skips and artists, top artists, top albums with their covers from the cover cache, top songs, when you listened (favorite day and hour, longest streak, new artists or, for all time, artists), how you listened (wired, Bluetooth and USB DAC; lossy, lossless and hi-res) and highlights. A card without data is left out. The work and the names live in the listening module's shared work area (`RecapWork`); the resident screen keeps only the period and the card. While the job runs, each update takes up to 64 steps or 12 ms and the disc motion turns. When the log is a file on the card, an update opens it once, makes its reads through that handle and closes it before returning, instead of opening the file for every sector; in the emulator that cut the read commands of an all-time recap of a full ring from 13,483 to 648 and its time from 9.9 s to 3.3 s. The title card draws the theme's backdrop and an icosahedron that spins in and lights its edges during its first second, then stays still; no card animates after that. Without a set clock the dated periods say the time is not set; an empty period says it has no plays.
 
 
-`listening_export` writes the plays, oldest first, as an Audioscrobbler portable player log, the format of Rockbox's `.scrobbler.log`. `LISTENING_EXPORT_PATH` is `/.scrobbler.log`.
+`listening_export` writes the plays, oldest first, as an Audioscrobbler portable player log, the format of Rockbox's `.scrobbler.log`. The initial path is `/.scrobbler.log` (`LISTENING_EXPORT_PATH`). For a numbered export such as `/.scrobbler-3.log`, the suffix identifies the first play after the last clear. The number stays the same across reboots and ring rollover. Each export updates only the file for that history.
 
 ```
 #AUDIOSCROBBLER/1.1
@@ -172,14 +172,14 @@ A step reads the plays of one 512-byte sector of the ring, at most eight, and ma
 
 ### Export plays screen
 
-Home → Recap → Export plays (`app/screens/listening_screen`) runs the job as soon as it opens; each pass takes up to 16 steps or 12 ms. When the measure finds no plays to write, the screen says so and leaves any earlier file alone. Otherwise it gives the file exactly the size of the text, so the file ends after its last line and holds no padding: an existing `/.scrobbler.log` of another size is deleted and reserved again at that size (at most `LISTENING_EXPORT_FILE_BYTES`, 2 MiB, which a ring of 4,096 plays cannot reach: its longest text is about 1.85 MB). If the old file cannot be deleted, or the card is full, the export fails without writing. Back, a long Back or Menu while the file is being written deletes the partial file. The screen shows the share of the two passes done, then the number of plays written and the file's name, the reason there was nothing to write, or why it failed.
+Home → Recap → Export plays (`app/screens/listening_screen`) runs the job as soon as it opens; each pass takes up to 16 steps or 12 ms. When the measure finds no plays to write, the screen says so and leaves any earlier file alone. Otherwise it gives the file exactly the size of the text, so the file ends after its last line and holds no padding: an existing file at the selected path with a different size is deleted and reserved again at that size (at most `LISTENING_EXPORT_FILE_BYTES`, 2 MiB, which a ring of 4,096 plays cannot reach: its longest text is about 1.85 MB). If the old file cannot be deleted, or the card is full, the export fails without writing. Back, a long Back or Menu while the file is being written deletes the partial file. The screen shows the share of the two passes done, then the number of plays written and the file's name, the reason there was nothing to write, or why it failed.
 
 No scrobbling tool has been run on a file written this way.
 
 ## Limits
 
 - 4,096 plays in the ring (`LISTENING_LOG_CAPACITY`, a power of two up to 32,768). The time a top list takes grows with the capacity times the number of different keys in it.
-- The ring is not bound to a library. A play of a track that is no longer in the library keeps its place in the statistics and is left out of the export.
+- The ring is not bound to a library. A play of a track that is no longer in the library keeps its place in the statistics. The exporter uses the saved name when available and skips plays it cannot identify.
 - The keys are 32-bit hashes. Two tracks, albums or artists with the same key are counted as one.
 - The checksums find damage and torn writes. A power cut while a record is written can also cost the other records of that sector on the card, up to seven older plays; they are then skipped as damaged.
 - The sequence number starts again at 1 when both counter copies were damaged.

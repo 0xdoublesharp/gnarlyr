@@ -460,7 +460,7 @@ The screen shows which side is playing, such as `A · Before` or `B · Edited`, 
 
 Choose **+ Parametric** in **Quick Settings → Equalizer** or **Settings → Sound → Equalizer** to start a blank profile. Back out before your first edit to keep the current curve. Choose **Add filter** to begin, then **Save to slot** to keep a copy. The editor suggests the first unused slot when one is available.
 
-In Companion, open **Parametric EQ** on the player page. Send a profile to the music drive, eject, then select its file in **Equalizer**. Disabled filters stay in the text file and are skipped on the player.
+In Companion 1.1, open **Sound**. In the curve’s **…** menu choose **Open or export an EQ file…**, then **Send to player**. Confirm the music drive, safely eject every player drive, and select the file in **Quick Settings → Equalizer**. Disabled filters stay in the text file and are skipped on the player.
 
 **Settings → Sound → Parametric EQ** edits up to 10 independent filters (**Peak**, **Low shelf**, or **High shelf**):
 
@@ -660,7 +660,7 @@ Open **Settings → Display & text → Status bar** to choose the **Layout** (**
 ## Clock and calendar
 
 - **Set on player:** Open **Settings → Display & text → Date & time** to set year (`2024–2099`), month, day, hour, minute, and UTC offset (`−12:00` to `+14:00` in 15-minute steps; adjust manually for daylight saving). Use **Vol±** to change, **Menu** / hold **Menu** to move fields, **▶** to save, and **Back** to cancel. Choose 12-hour or 24-hour display in **Clock format**.
-- **Set from Mac:** Gnarlyr Companion and `python3 tools/echo_debug.py set-time` sync UTC time and local offset automatically whenever they eject the player.
+- **Set from Mac:** Connect in **Connect to computer** mode. Run `python3 tools/echo_debug.py set-time` on your Mac to send the time and UTC offset and eject the player. Companion can change the UTC offset on Gnarlyr 1.1, but ejecting in Companion does not set the clock.
 - **DAP Neo** saves local time to its hardware clock and stores the UTC offset in settings. Stop playback before setting the clock. Turn the wheel to change a value and press **Center** to advance. Press **Center** on the UTC offset to save. Double-click **Center** to cancel when the Back shortcut is enabled.
 - **View:** **Home → Clock** shows time, weekday, and date; press **▶** for a monthly **Calendar** (**Vol±** changes months, **▶** returns to today).
 
@@ -670,7 +670,7 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 
 ## Listening and lyrics
 
-For song titles in Companion 1.1, choose **Home → Recap → Export plays** on the player and open **Your player → Listening history** in Companion. It imports `/.scrobbler.log`. Copy the file shown by the player to your computer before exporting again. Each drive keeps the last 4,096 plays, so export regularly.
+For song titles in Companion 1.1, choose **Home → Recap → Export plays** on the player and open **Your player → Listening history** in Companion. Companion imports only `/.scrobbler.log`. Copy any numbered logs to your computer over USB. Each drive keeps the last 4,096 plays, so export regularly.
 
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
 - **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
