@@ -7,6 +7,7 @@ add_library(echo_library STATIC
     lyrics_embed.c
     favorites.c
     favorites_decode.c
+    favorites_edit.c
     library.c
     library_open.c
     library_browse.c

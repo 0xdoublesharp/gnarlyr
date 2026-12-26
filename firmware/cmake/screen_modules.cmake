@@ -460,6 +460,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
 set(ECHO_SCREEN_MODULE_SOURCES_library
     src/app/modules/library_module.c
     src/library/album_order.c
+    src/library/favorites_edit.c
     src/app/discovery_screen.c
     src/app/favorites_store_edit.c
     src/app/discovery_draw.c
