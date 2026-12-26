@@ -45,7 +45,7 @@ typedef struct PngHeader {
 
 typedef struct PngRows {
     PngHeader header;
-    CoverGrid *grid;
+    CoverImage *image;
     uint8_t palette[PALETTE_ENTRIES][3];
     uint32_t palette_size;
     uint32_t channels;
@@ -119,13 +119,15 @@ static CoverImageResult read_header(ImageReader *reader, PngHeader *header)
     header->depth = image_reader_byte(reader);
     header->color = image_reader_byte(reader);
     uint32_t methods = image_reader_be16(reader);
-    header->interlaced = image_reader_byte(reader) == 1;
+    uint32_t interlace = image_reader_byte(reader);
+    header->interlaced = interlace == 1;
     image_reader_skip(reader, CRC_LENGTH);
     if (reader->failed || length != 13 || type != CHUNK_IHDR) {
         return COVER_IMAGE_CORRUPT;
     }
-    return methods == 0 && depth_allowed(header->color, header->depth) ? COVER_IMAGE_OK
-                                                                       : COVER_IMAGE_UNSUPPORTED;
+    return interlace <= 1 && methods == 0 && depth_allowed(header->color, header->depth)
+               ? COVER_IMAGE_OK
+               : COVER_IMAGE_UNSUPPORTED;
 }
 
 static uint32_t row_bytes_for(const PngHeader *header, uint32_t columns)
@@ -273,7 +275,7 @@ static void add_pixel(PngRows *rows, const uint8_t *row, uint32_t column, uint32
     int32_t values[3] = {0, 0, 0};
     if (is_gray(color)) {
         values[0] = (int32_t)gray_level(rows, sample_at(rows, row, first));
-        cover_grid_row_pixel(rows->grid, x, values, 1);
+        cover_grid_row_pixel(rows->image->grid, x, values, 1);
         return;
     }
     if (color == COLOR_PALETTE) {
@@ -286,7 +288,7 @@ static void add_pixel(PngRows *rows, const uint8_t *row, uint32_t column, uint32
             values[channel] = (int32_t)sample_at(rows, row, first + channel);
         }
     }
-    cover_grid_row_pixel(rows->grid, x, values, 3);
+    cover_grid_row_pixel(rows->image->grid, x, values, 3);
 }
 
 static void emit_row(PngRows *rows)
@@ -297,7 +299,7 @@ static void emit_row(PngRows *rows)
     uint32_t x0 = header->interlaced ? PASS_X0[pass] : 0;
     uint32_t y = (header->interlaced ? PASS_Y0[pass] : 0) +
                  rows->row * (header->interlaced ? PASS_DY[pass] : 1);
-    CoverGrid *grid = rows->grid;
+    CoverGrid *grid = rows->image->grid;
     if (!cover_grid_touches(grid, (CoverRect){grid->start_x, y, grid->span, 1})) {
         return;
     }
@@ -311,23 +313,36 @@ static void emit_row(PngRows *rows)
     cover_grid_row_finish(grid, y, is_gray(header->color) ? 1 : 3);
 }
 
-static bool rows_past_crop(const PngRows *rows)
+static bool accumulate_row(PngRows *rows)
 {
-    return !rows->header.interlaced && cover_grid_row_past(rows->grid, rows->row);
+    CoverImage *image = rows->image;
+    emit_row(rows);
+    while (!rows->header.interlaced && cover_grid_row_past(image->grid, rows->row + 1)) {
+        if (image->output == NULL || image->band.first + image->band.rows == COVER_GRID_SIZE) {
+            rows->done = true;
+            return false;
+        }
+        if (!cover_image_emit_band(image)) {
+            return false;
+        }
+        cover_grid_init(image->grid, rows->header.width, rows->header.height);
+        cover_grid_select_band(image->grid, 1, image->band);
+        /* A source row can straddle several bands when a small cover is enlarged. */
+        emit_row(rows);
+    }
+    return true;
 }
 
 static bool next_row(PngRows *rows)
 {
-    emit_row(rows);
+    if (!accumulate_row(rows)) {
+        return false;
+    }
     uint8_t *swap = rows->previous;
     rows->previous = rows->current;
     rows->current = swap;
     rows->filled = 0;
     rows->row++;
-    if (rows_past_crop(rows)) {
-        rows->done = true;
-        return false;
-    }
     if (rows->row == rows->pass_rows) {
         rows->pass++;
         start_pass(rows);
@@ -487,7 +502,7 @@ CoverImageResult png_decode(ImageReader *reader, ImageArena *arena, CoverImage *
     if (decoder == NULL) {
         return COVER_IMAGE_NO_MEMORY;
     }
-    decoder->rows = (PngRows){.grid = image->grid, .palette_size = 0};
+    decoder->rows = (PngRows){.image = image};
     decoder->stream = (PngStream){.reader = reader, .left = 0};
     CoverImageResult result = read_header(reader, &decoder->rows.header);
     const PngHeader *header = &decoder->rows.header;
@@ -495,6 +510,7 @@ CoverImageResult png_decode(ImageReader *reader, ImageArena *arena, CoverImage *
         result = COVER_IMAGE_TOO_BIG;
     }
     if (result == COVER_IMAGE_OK) {
+        image->color = is_gray(header->color) ? COVER_COLOR_GRAY : COVER_COLOR_RGB;
         CoverBand band = image->band.rows > 0 ? image->band : (CoverBand){0, COVER_GRID_BAND_ROWS};
         cover_grid_select_band(image->grid, 1, band);
     }
@@ -507,7 +523,5 @@ CoverImageResult png_decode(ImageReader *reader, ImageArena *arena, CoverImage *
     if (result == COVER_IMAGE_OK) {
         result = decode_data(decoder, arena);
     }
-    bool gray = header->color == COLOR_GRAY || header->color == COLOR_GRAY_ALPHA;
-    image->color = gray ? COVER_COLOR_GRAY : COVER_COLOR_RGB;
     return result;
 }

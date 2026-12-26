@@ -81,7 +81,8 @@ uint16_t favorites_collect(const Favorites *favorites, const Library *library,
     uint32_t album_count = library_count(library, LIBRARY_ALBUMS);
     for (uint32_t album = 0; album < album_count && found < collector.capacity; album++) {
         pause_between_albums(collector, album);
-        if (favorites_contains(favorites, library_album_key(library, album))) {
+        uint32_t key;
+        if (library_read_album_key(library, album, &key) && favorites_contains(favorites, key)) {
             collector.albums[found++] = (uint16_t)album;
         }
     }

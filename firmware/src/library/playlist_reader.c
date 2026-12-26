@@ -18,13 +18,14 @@ static const uint16_t WINDOWS_1252[32] = {
 
 static bool byte_at(PlaylistReader *reader, uint32_t offset, uint8_t *value)
 {
-    if (offset >= reader->size) {
+    if (reader->failed || offset >= reader->size) {
         return false;
     }
     if (offset < reader->chunk_start || offset >= reader->chunk_start + reader->chunk_length) {
         uint32_t length =
             reader->size - offset < PLAYLIST_CHUNK ? reader->size - offset : PLAYLIST_CHUNK;
         if (!reader->source.read(reader->source.context, offset, reader->chunk, length)) {
+            reader->failed = true;
             return false;
         }
         reader->chunk_start = offset;
@@ -123,7 +124,7 @@ bool playlist_reader_open(PlaylistReader *reader, ByteSource source, uint32_t si
     if (reader->utf8 && has_bom(reader)) {
         reader->offset = 3;
     }
-    return true;
+    return !reader->failed;
 }
 
 static uint32_t next_code_point(PlaylistReader *reader)
@@ -132,9 +133,10 @@ static uint32_t next_code_point(PlaylistReader *reader)
     byte_at(reader, reader->offset++, &lead);
     if (cjk_table_ready() && reader->legacy != CJK_LATIN && lead >= 0x80) {
         uint8_t trail = 0;
-        uint32_t code_point = byte_at(reader, reader->offset++, &trail)
-                                  ? cjk_pair((CjkCharset)reader->legacy, lead, trail)
-                                  : 0;
+        uint32_t code_point =
+            reader->offset < reader->size && byte_at(reader, reader->offset++, &trail)
+                ? cjk_pair((CjkCharset)reader->legacy, lead, trail)
+                : 0;
         return code_point != 0 ? code_point : REPLACEMENT;
     }
     if (!reader->utf8) {
@@ -194,12 +196,12 @@ static void put(Line *line, uint32_t code_point)
 
 static bool read_line(PlaylistReader *reader, Line *line)
 {
-    if (reader->offset >= reader->size) {
+    if (reader->failed || reader->offset >= reader->size) {
         return false;
     }
     line->length = 0;
     line->content_end = 0;
-    while (reader->offset < reader->size) {
+    while (!reader->failed && reader->offset < reader->size) {
         uint32_t code_point = next_code_point(reader);
         if (is_line_break(code_point, reader->utf8)) {
             uint8_t next = 0;
@@ -210,8 +212,8 @@ static bool read_line(PlaylistReader *reader, Line *line)
         }
         put(line, code_point);
     }
-    line->text[line->content_end] = '\0';
-    return true;
+    line->text[reader->failed ? 0 : line->content_end] = '\0';
+    return !reader->failed;
 }
 
 static const char START_DIRECTIVE[] = PLAYLIST_START_DIRECTIVE;

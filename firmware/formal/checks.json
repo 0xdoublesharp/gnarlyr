@@ -45,6 +45,7 @@
         "entry": "library_database",
         "sources": [
           "src/library/library.c",
+          "src/library/library_open.c",
           "src/library/library_content.c",
           "src/core/utf8.c"
         ],

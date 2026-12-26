@@ -12,6 +12,7 @@ enum {
 static bool handles[FILE_SLOTS];
 static const uint8_t *contents;
 static uint32_t length;
+static uint32_t file_reads;
 
 bool hal_file_open(HalFile *file, const char *path)
 {
@@ -35,6 +36,7 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t count)
         count > length - offset) {
         return false;
     }
+    file_reads++;
     memcpy(buffer, contents + offset, count);
     return true;
 }
@@ -57,9 +59,18 @@ static void repeated_open_reuses_one_file_slot(void)
     HalFile other;
     CHECK(hal_file_open(&other, LIBRARY_STORE_PATH));
     for (int repeat = 0; repeat < 20; repeat++) {
+        file_reads = 0;
         CHECK(library_store_open(&store));
+        /* One header read, then a single batch for all contiguous sections. */
+        CHECK_EQUAL(2, file_reads);
         CHECK_EQUAL(FIXTURE_TRACKS, library_music_count(&store.library, LIBRARY_TRACKS));
         CHECK(handles[other.handle]);
+        LibraryTrack track;
+        CHECK(library_read_track(&store.library, 0, &track));
+        CHECK(store.cache.blocks[0].valid);
+        uint32_t hash = library_fingerprint(&store.library);
+        CHECK(fixture_library_identify(&store.library));
+        CHECK_EQUAL(hash, library_fingerprint(&store.library));
     }
     contents = NULL;
     CHECK(!library_store_open(&store));

@@ -194,6 +194,32 @@ static void nul_bytes_do_not_truncate_an_entry(void)
     check_entries(TEXT, sizeof TEXT - 1, WANTED);
 }
 
+static void an_io_failure_during_detection_is_not_end_of_file(void)
+{
+    MemorySource memory = {.size = PLAYLIST_CHUNK * 2, .failing = true};
+    PlaylistReader reader;
+    CHECK(!playlist_reader_open(&reader, memory_source(&memory), memory.size));
+    char entry[16];
+    CHECK(!playlist_reader_next(&reader, entry, sizeof entry));
+    CHECK_EQUAL(1, memory.reads);
+}
+
+static void an_unreadable_chunk_stops_without_returning_a_partial_path(void)
+{
+    char text[PLAYLIST_CHUNK + 16];
+    memset(text, ' ', sizeof text);
+    memcpy(text + PLAYLIST_CHUNK - 4, "part.flac\n", 10);
+    MemorySource memory = {.bytes = (const uint8_t *)text, .size = sizeof text};
+    PlaylistReader reader;
+    CHECK(playlist_reader_open(&reader, memory_source(&memory), memory.size));
+    memory.failing = true;
+    memory.reads = 0;
+    char entry[32];
+    CHECK(!playlist_reader_next(&reader, entry, sizeof entry));
+    CHECK(!playlist_reader_next(&reader, entry, sizeof entry));
+    CHECK_EQUAL(1, memory.reads);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -202,6 +228,8 @@ int main(void)
         TEST_CASE(unicode_line_separators_split_utf8),
         TEST_CASE(an_encoded_surrogate_is_not_utf8),
         TEST_CASE(long_files_cross_chunk_boundaries),
+        TEST_CASE(an_io_failure_during_detection_is_not_end_of_file),
+        TEST_CASE(an_unreadable_chunk_stops_without_returning_a_partial_path),
         TEST_CASE(a_start_directive_belongs_to_the_entry_after_it),
         TEST_CASE(the_last_start_directive_before_an_entry_wins),
         TEST_CASE(a_malformed_start_directive_is_ignored),

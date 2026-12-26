@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "core/hash.h"
+#include "library_records.h"
 
 enum {
     HEADER_PART = 0,
@@ -70,4 +71,36 @@ LibraryContentState library_content_step(LibraryContent *job)
     job->position += count;
     advance(job);
     return job->state;
+}
+
+/* Hash adjacent records in one stream. Gaps and out-of-order sections start a new span. */
+static uint32_t span_length(const Library *library, uint8_t *part, uint32_t offset)
+{
+    uint32_t length = 0;
+    do {
+        length += part_length(library, *part);
+        (*part)++;
+    } while (*part < PART_COUNT && part_offset(library, *part) == offset + length);
+    return length;
+}
+
+bool library_hash_sections(Library *library, void *buffer, uint32_t capacity)
+{
+    uint32_t hash = hash_update(HASH_START, buffer, LIBRARY_HEADER_SIZE);
+    for (uint8_t part = HEADER_PART + 1; part < PART_COUNT;) {
+        uint32_t offset = part_offset(library, part);
+        uint32_t left = span_length(library, &part, offset);
+        while (left > 0) {
+            uint32_t count = left < capacity ? left : capacity;
+            if (!library->source.read(library->source.context, offset, buffer, count)) {
+                return false;
+            }
+            hash = hash_update(hash, buffer, count);
+            offset += count;
+            left -= count;
+        }
+    }
+    library->content_fingerprint = hash;
+    library->content_known = true;
+    return true;
 }

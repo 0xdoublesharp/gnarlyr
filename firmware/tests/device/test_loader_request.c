@@ -8,12 +8,17 @@ typedef struct FakeFile {
     uint32_t size;
     bool write_fails;
     bool write_is_ignored;
+    bool partial_write;
+    bool fail_readback;
+    uint32_t reads;
 } FakeFile;
 
 static bool fake_read(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
     FakeFile *file = context;
-    if (offset > file->size || length > file->size - offset) {
+    file->reads++;
+    if ((file->fail_readback && file->reads == 2) || offset > file->size ||
+        length > file->size - offset) {
         return false;
     }
     memcpy(buffer, file->bytes + offset, length);
@@ -27,7 +32,7 @@ static bool fake_write(void *context, uint32_t offset, const void *bytes, uint32
         return false;
     }
     if (!file->write_is_ignored) {
-        memcpy(file->bytes + offset, bytes, length);
+        memcpy(file->bytes + offset, bytes, file->partial_write ? length - 1 : length);
     }
     return true;
 }
@@ -98,6 +103,20 @@ static void a_write_that_does_not_stick_means_no_reboot(void)
     CHECK(!loader_request_consume(&request));
 }
 
+static void only_a_verified_clear_allows_reboot(void)
+{
+    FakeFile file = request_file("MASKROM REQ");
+    file.fail_readback = true;
+    LoaderRequestFile request = view(&file);
+    CHECK(!loader_request_consume(&request));
+    CHECK_EQUAL(2, file.reads);
+
+    file = request_file("MASKROM REQ");
+    file.partial_write = true;
+    CHECK(!loader_request_consume(&request));
+    CHECK_EQUAL('Q', file.bytes[LOADER_REQUEST_LENGTH - 1]);
+}
+
 static void the_request_file_is_named_maskrom_req_at_the_root(void)
 {
     CHECK(strcmp("/MASKROM.REQ", LOADER_REQUEST_PATH) == 0);
@@ -112,6 +131,7 @@ int main(void)
         TEST_CASE(other_or_short_content_is_not_a_request),
         TEST_CASE(a_failed_write_means_no_reboot),
         TEST_CASE(a_write_that_does_not_stick_means_no_reboot),
+        TEST_CASE(only_a_verified_clear_allows_reboot),
         TEST_CASE(the_request_file_is_named_maskrom_req_at_the_root),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

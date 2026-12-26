@@ -65,7 +65,12 @@ static bool read_through_cache(void *context, uint32_t offset, void *buffer, uin
 
 void block_cache_init(BlockCache *cache, ByteSource source, uint32_t source_size)
 {
-    *cache = (BlockCache){.source = source, .source_size = source_size};
+    cache->source = source;
+    cache->source_size = source_size;
+    cache->clock = 0;
+    for (int index = 0; index < BLOCK_CACHE_BLOCK_COUNT; index++) {
+        cache->blocks[index].valid = false;
+    }
 }
 
 bool block_cache_read(BlockCache *cache, uint32_t offset, void *buffer, uint32_t length)

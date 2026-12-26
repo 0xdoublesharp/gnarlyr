@@ -12,7 +12,8 @@
     __CPROVER_requires(__CPROVER_is_fresh(reader, sizeof(PlaylistReader)))                         \
         __CPROVER_requires(FORMAL_PLAYLIST_GOOD(reader))
 
-#define FORMAL_PLAYLIST_CACHE(reader) (reader)->chunk, (reader)->chunk_start, (reader)->chunk_length
+#define FORMAL_PLAYLIST_CACHE(reader)                                                              \
+    (reader)->chunk, (reader)->chunk_start, (reader)->chunk_length, (reader)->failed
 
 #define FORMAL_LINE_GOOD(line)                                                                     \
     ((line)->capacity >= 1 && (line)->capacity <= FORMAL_OBJECT_LIMIT &&                           \
@@ -75,9 +76,11 @@
                                       (line->text[line->content_end] == '\0' &&                    \
                                        __CPROVER_old(reader->offset) < reader->size &&             \
                                        reader->offset > __CPROVER_old(reader->offset)))            \
-                        __CPROVER_ensures(__CPROVER_return_value ||                                \
-                                          (reader->offset == __CPROVER_old(reader->offset) &&      \
-                                           reader->offset >= reader->size))                        \
+                        __CPROVER_ensures(                                                         \
+                            (reader->failed && reader->offset >= __CPROVER_old(reader->offset)) || \
+                            __CPROVER_return_value ||                                              \
+                            (reader->offset == __CPROVER_old(reader->offset) &&                    \
+                             reader->offset >= reader->size))                                      \
                             __CPROVER_ensures((uint64_t)reader->offset <=                          \
                                                   (uint64_t)reader->size + 3 ||                    \
                                               reader->offset == __CPROVER_old(reader->offset))
@@ -107,7 +110,8 @@
         __CPROVER_ensures(reader->offset >= __CPROVER_old(reader->offset)) __CPROVER_ensures(      \
             !__CPROVER_return_value ||                                                             \
             (FORMAL_ENTRY_ENDS(entry) && reader->offset > __CPROVER_old(reader->offset)))          \
-            __CPROVER_ensures(__CPROVER_return_value || reader->offset >= reader->size)
+            __CPROVER_ensures(__CPROVER_return_value || reader->failed ||                          \
+                              reader->offset >= reader->size)
 
 #define FORMAL_CONTRACT_playlist_reader_next                                                       \
     FORMAL_PLAYLIST_READER(reader)                                                                 \

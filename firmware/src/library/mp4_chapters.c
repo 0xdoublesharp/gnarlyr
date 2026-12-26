@@ -45,6 +45,7 @@ typedef struct Walk {
     uint32_t chunk;
     uint32_t chunk_runs;
     uint32_t chunk_run;
+    uint32_t next_run;
     uint32_t per_chunk;
     uint32_t in_chunk;
     uint32_t cursor;
@@ -140,41 +141,31 @@ static bool chapter_track_id(const TagReader *reader, const Mp4Atom *moov, uint3
     return false;
 }
 
-static bool has_track_id(const TagReader *reader, const Mp4Atom *trak, uint32_t id)
+static bool header_word(const TagReader *reader, const Mp4Atom *parent, const char *name,
+                        uint32_t *value)
 {
-    Mp4Atom tkhd;
-    uint8_t version = 0;
-    uint32_t found = 0;
-    if (!tags_mp4_find_child(reader, trak, 0, "tkhd", &tkhd) ||
-        !tag_read(reader, tkhd.body, &version, 1)) {
+    Mp4Atom header;
+    uint8_t version;
+    if (!tags_mp4_find_child(reader, parent, 0, name, &header) || header.body == header.end ||
+        !tag_read(reader, header.body, &version, 1) || version > 1) {
         return false;
     }
-    uint32_t at = tkhd.body + (version == 1 ? 20 : 12);
-    return at + sizeof found <= tkhd.end && read_u32(reader, at, &found) && found == id;
+    uint32_t offset = version == 1 ? 20u : 12u;
+    return header.end - header.body >= offset + 4 && read_u32(reader, header.body + offset, value);
 }
 
 static bool find_track(const TagReader *reader, const Mp4Atom *moov, uint32_t id, Mp4Atom *trak)
 {
     uint32_t cursor = moov->body;
     while (tags_mp4_read_atom(reader, cursor, moov->end, trak)) {
-        if (tag_same_text(trak->type, 4, "trak") && has_track_id(reader, trak, id)) {
+        uint32_t found;
+        if (tag_same_text(trak->type, 4, "trak") && header_word(reader, trak, "tkhd", &found) &&
+            found == id) {
             return true;
         }
         cursor = trak->end;
     }
     return false;
-}
-
-static bool read_timescale(const TagReader *reader, const Mp4Atom *mdia, uint32_t *timescale)
-{
-    Mp4Atom mdhd;
-    uint8_t version = 0;
-    if (!tags_mp4_find_child(reader, mdia, 0, "mdhd", &mdhd) ||
-        !tag_read(reader, mdhd.body, &version, 1)) {
-        return false;
-    }
-    uint32_t at = mdhd.body + (version == 1 ? 20 : 12);
-    return at + sizeof *timescale <= mdhd.end && read_u32(reader, at, timescale) && *timescale > 0;
 }
 
 static bool find_chunks(const TagReader *reader, const Mp4Atom *stbl, TextTables *tables)
@@ -193,7 +184,7 @@ static bool locate_tables(const TagReader *reader, const Mp4Atom *trak, TextTabl
     Mp4Atom minf;
     Mp4Atom stbl;
     return tags_mp4_find_child(reader, trak, 0, "mdia", &mdia) &&
-           read_timescale(reader, &mdia, &tables->timescale) &&
+           header_word(reader, &mdia, "mdhd", &tables->timescale) && tables->timescale > 0 &&
            tags_mp4_find_child(reader, &mdia, 0, "minf", &minf) &&
            tags_mp4_find_child(reader, &minf, 0, "stbl", &stbl) &&
            tags_mp4_find_child(reader, &stbl, 0, "stts", &tables->stts) &&
@@ -202,37 +193,37 @@ static bool locate_tables(const TagReader *reader, const Mp4Atom *trak, TextTabl
            find_chunks(reader, &stbl, tables);
 }
 
-static bool table_fits(const Mp4Atom *atom, uint32_t entries, uint32_t width)
+static bool table_count(const TagReader *reader, const Mp4Atom *atom, uint32_t width,
+                        uint32_t *count)
 {
-    return atom->end - atom->body >= TABLE_HEAD &&
-           (uint64_t)entries * width <= atom->end - atom->body - TABLE_HEAD;
+    uint32_t length = atom->end - atom->body;
+    return length >= TABLE_HEAD && read_u32(reader, atom->body + 4, count) && *count > 0 &&
+           *count <= (length - TABLE_HEAD) / width;
 }
 
 static bool open_walk(const TagReader *reader, const TextTables *tables, Walk *walk)
 {
     *walk = (Walk){0};
-    uint32_t chunk_width = tables->wide ? 8 : 4;
-    bool sized = tables->stsz.end - tables->stsz.body >= STSZ_HEAD &&
-                 read_u32(reader, tables->stsz.body + 4, &walk->fixed_size) &&
-                 read_u32(reader, tables->stsz.body + 8, &walk->sample_count);
-    bool counted = read_u32(reader, tables->stts.body + 4, &walk->time_runs) &&
-                   read_u32(reader, tables->stsc.body + 4, &walk->chunk_runs) &&
-                   read_u32(reader, tables->chunks.body + 4, &walk->chunk_count);
-    return sized && counted && table_fits(&tables->stts, walk->time_runs, STTS_ENTRY) &&
-           table_fits(&tables->stsc, walk->chunk_runs, STSC_ENTRY) &&
-           table_fits(&tables->chunks, walk->chunk_count, chunk_width) &&
-           (walk->fixed_size != 0 || table_fits(&tables->stsz, walk->sample_count, 4) ||
-            walk->sample_count == 0);
+    const Mp4Atom *sizes = &tables->stsz;
+    uint32_t length = sizes->end - sizes->body;
+    uint32_t first;
+    return length >= STSZ_HEAD && read_u32(reader, sizes->body + 4, &walk->fixed_size) &&
+           read_u32(reader, sizes->body + 8, &walk->sample_count) &&
+           (walk->fixed_size != 0 || walk->sample_count <= (length - STSZ_HEAD) / 4) &&
+           table_count(reader, &tables->stts, STTS_ENTRY, &walk->time_runs) &&
+           table_count(reader, &tables->stsc, STSC_ENTRY, &walk->chunk_runs) &&
+           table_count(reader, &tables->chunks, tables->wide ? 8 : 4, &walk->chunk_count) &&
+           read_u32(reader, tables->stsc.body + TABLE_HEAD, &first) && first == 1;
 }
 
 static bool walk_time(const TagReader *reader, const TextTables *tables, Walk *walk, uint64_t *time)
 {
-    while (walk->time_left == 0) {
+    if (walk->time_left == 0) {
         if (walk->time_run >= walk->time_runs) {
             return false;
         }
         uint32_t at = tables->stts.body + TABLE_HEAD + STTS_ENTRY * walk->time_run++;
-        if (!read_u32(reader, at, &walk->time_left) ||
+        if (!read_u32(reader, at, &walk->time_left) || walk->time_left == 0 ||
             !read_u32(reader, at + 4, &walk->time_delta)) {
             return false;
         }
@@ -257,21 +248,23 @@ static bool chunk_offset(const TagReader *reader, const TextTables *tables, uint
 
 static bool enter_chunk(const TagReader *reader, const TextTables *tables, Walk *walk)
 {
-    if (walk->chunk >= walk->chunk_count) {
+    if (++walk->chunk > walk->chunk_count) {
         return false;
     }
-    walk->chunk++;
-    uint32_t first = 0;
-    while (walk->chunk_run + 1 < walk->chunk_runs &&
-           read_u32(reader, tables->stsc.body + TABLE_HEAD + STSC_ENTRY * (walk->chunk_run + 1),
-                    &first) &&
-           first <= walk->chunk) {
-        walk->chunk_run++;
+    if (walk->chunk == 1 || walk->chunk == walk->next_run) {
+        uint32_t at = tables->stsc.body + TABLE_HEAD + STSC_ENTRY * walk->chunk_run++;
+        if (!read_u32(reader, at + 4, &walk->per_chunk) || walk->per_chunk == 0) {
+            return false;
+        }
+        walk->next_run = 0;
+        if (walk->chunk_run < walk->chunk_runs &&
+            (!read_u32(reader, at + STSC_ENTRY, &walk->next_run) || walk->next_run <= walk->chunk ||
+             walk->next_run > walk->chunk_count)) {
+            return false;
+        }
     }
     walk->in_chunk = 0;
-    return read_u32(reader, tables->stsc.body + TABLE_HEAD + STSC_ENTRY * walk->chunk_run + 4,
-                    &walk->per_chunk) &&
-           walk->per_chunk > 0 && chunk_offset(reader, tables, walk->chunk, &walk->cursor);
+    return chunk_offset(reader, tables, walk->chunk, &walk->cursor);
 }
 
 static bool sample_size(const TagReader *reader, const TextTables *tables, const Walk *walk,
@@ -324,7 +317,10 @@ static bool read_samples(Mp4Chapters *chapters, const TextTables *tables, uint32
         candidate.start_ms = milliseconds(time, tables->timescale);
         add_chapter(chapters, duration_ms, candidate);
     }
-    return true;
+    /* Only a deliberate read limit may leave timing runs or chunks unconsumed. */
+    return walk.sample < walk.sample_count ||
+           (walk.time_left == 0 && walk.time_run == walk.time_runs &&
+            walk.chunk == walk.chunk_count && walk.in_chunk == walk.per_chunk);
 }
 
 static bool read_text_track(Mp4Chapters *chapters, const Mp4Atom *moov, uint32_t duration_ms)

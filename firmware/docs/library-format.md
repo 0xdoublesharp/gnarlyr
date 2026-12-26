@@ -61,10 +61,11 @@ Field notes:
 
 Track, album and folder indices mean something only for the database they were read from. Files that store indices carry a fingerprint of that database and are ignored when it differs.
 
-- The layout fingerprint (`library_fingerprint`) is the FNV-1a hash of every section's offset and count, from the header alone. Two databases with the same counts and section sizes share it, for example after retagging a song with a title of the same length. The session journal and `favorite_added.bin` use it.
-- The content fingerprint (`library/library_content`) is the FNV-1a hash of the 128-byte header followed by every section's records, in section order: every byte that decides what an index means, including a folder's flags and the music counts. Padding between sections and the unused rest of the reserved file are left out, so the same database has the same fingerprint wherever it is stored. The stored track order and the session journal use it (`src/playback/store.c`).
+The content fingerprint is the FNV-1a hash of the 128-byte header followed by every section's records in section order. It includes folder flags and music counts. It excludes gaps between sections, unused file capacity, the optional gain table and the in-memory extra playlist. Retagging a track can change the fingerprint even when the file layout stays the same.
 
-The content fingerprint costs one pass over the database, so it is not part of `library_open`. `library_content_begin` and `library_content_step` compute it, at most 512 bytes and one read per step, and the result is kept in the `Library`: `library_content_fingerprint` reports it without reading, and reports nothing until the pass has finished, after a failed read, for a library that did not open, and again after `library_open` or a new pass. The in-memory extra playlist (`Library.extra`) is not part of it. `test_library_content` checks each of these.
+A successful `library_open` computes this fingerprint before saved state can use the library. The player hashes the header it just validated and reads adjacent sections in batches of up to 3,072 bytes using the idle block cache. The cover builder only needs the validated layout and reads album and track metadata on demand.
+
+`library_fingerprint` returns the stored value. `library_content_fingerprint` also reports whether it is known. Starting a fresh incremental pass with `library_content_begin` clears that status until the last successful `library_content_step`. Each step reads at most 512 bytes in one call. A failed read leaves the fingerprint unknown.
 
 ## Chapters of an .m4b
 
@@ -82,7 +83,7 @@ A track with `end_ms` or `start_ms` other than 0 is one part of an audio file: i
 A `.cue` file makes tracks in the folder scan when it is usable (`library/cue_sheet`, `tools/cue_sheet.py`):
 
 - The sheet has exactly one `FILE` line and at least one `TRACK` with an `INDEX 01 mm:ss:ff`. A sheet with several files (one per track), without a track or without an index is ignored, and the audio files list as usual. `INDEX 00` and other indexes are ignored; a `TRACK` without `INDEX 01` is left out.
-- The audio file is the one in the sheet's folder named by the `FILE` line (the part after the last `/` or `\`, compared ignoring ASCII case), otherwise the audio file with the sheet's own name without its extension (ASCII case ignored; the first by file name when several). Only `.flac`, `.wav`, `.mp3`, `.ape` and `.wv` count. A sheet with no such file is ignored. A usable sheet's audio file is not a track; two sheets that name one file both make tracks.
+- The audio file is the one in the sheet's folder named by the `FILE` line (the part after the last `/` or ``, compared ignoring ASCII case), otherwise the audio file with the sheet's own name without its extension (ASCII case ignored; the first by file name when several). Only `.flac`, `.wav`, `.mp3`, `.ape` and `.wv` count. A sheet with no such file is ignored. A usable sheet's audio file is not a track; two sheets that name one file both make tracks.
 - The sheet is read like a playlist: UTF-8 (with or without a BOM) when the whole file is valid UTF-8, otherwise Windows-1252; lines split like `str.splitlines`, trimmed, keywords case-insensitive (ASCII). A value is the text between the first pair of quotes (to the end of the line when the closing quote is missing; there are no escapes); unquoted, `FILE` takes the first word and `TITLE`, `PERFORMER` and `REM` values take the rest of the line.
 - `INDEX 01 mm:ss:ff` is `(mm * 60 + ss) * 75 + ff` frames, `floor(frames * 1000 / 75)` milliseconds. A track starts at its `INDEX 01` and ends at the next kept track's; the last one has `end_ms` 0.
 - Fields: title is the track's `TITLE`, else "Track N"; artist is the track's `PERFORMER`, else the sheet's `PERFORMER`, else the file's artist; album artist is the sheet's `PERFORMER`, else the file's (guessed per album as for any track without an album-artist tag); album is the sheet's `TITLE`, else the file's tags and fallbacks; genre is `REM GENRE`, else the file's; year is the first four digits of `REM DATE`, else the file's; number is the `TRACK` number (at most 255); disc and the other fallbacks come from the file as for a track. `REM` values count only before the first `TRACK`.
@@ -156,13 +157,13 @@ The library always stores "Unknown Artist", "Unknown Album", "Unknown Genre", "C
 
 The indexer reads every `.m3u` and `.m3u8` file under the music root, skipping hidden folders. A file is decoded as UTF-8 (with or without a BOM), or as Windows-1252 if that fails. Blank lines and `#` lines are ignored, and so are URLs, except for the start directive: a line that is exactly `#GNARLYR-START:` and one to ten digits below 4294967295 (case-sensitive, after trimming) gives the start in milliseconds of the next entry only, the last directive before an entry winning. The player writes it for a track of a CUE album (a track whose start or end is not zero), whose path is the album's audio file.
 
-Each entry is matched to a track, ignoring case and treating `\` as `/`:
+Each entry is matched to a track, ignoring case and treating `` as `/`:
 
 1. relative to the playlist's folder
 2. relative to the music root of the playlist's own drive
 3. otherwise by the longest matching run of trailing path parts, so absolute Windows paths such as MusicBee's `D:\Music\Artist\Album\01 - Song.flac` still match. A tie counts as not found, unless exactly one of the tied tracks is on the playlist's own drive.
 
-In a playlist on internal storage, an entry starting with `/` or `\` is relative to the top of internal storage.
+In a playlist on internal storage, an entry starting with `/` or `` is relative to the top of internal storage.
 
 An entry with a start then picks, among the tracks sharing the matched track's path (casefolded), the one with that start; the highest track index wins a repeat. No such track leaves the matched one, which for a path shared by the parts of a CUE album is the last one: a plain path to a CUE-split file means its last track. The suffix match (step 3) finds nothing for such a file, because its parts tie, directive or not.
 
@@ -192,7 +193,7 @@ Favorites outlive a re-index, so they don't store album indices. An album's key 
 | Offset | Type | Field |
 |---|---|---|
 | 0 | `u32` | magic `DSHD` |
-| 4 | `u32` | layout fingerprint (`library_fingerprint`) of the library the runtime set belongs to; 0 after a rescan |
+| 4 | `u32` | content fingerprint (`library_fingerprint`) of the library the runtime set belongs to; 0 after a rescan |
 | 8 | `u16` | hidden records in use (at most 16) |
 | 10 | `u16` | 0 |
 | 12 | `u16` | runtime set count (at most 12) |

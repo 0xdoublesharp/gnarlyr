@@ -60,7 +60,7 @@ bool formal_cue_reader_next(PlaylistReader *reader, char *entry, uint32_t capaci
     __CPROVER_assigns(sheet->line, FORMAL_CUE_STATE(sheet),                                        \
                       FORMAL_CUE_READER_STATE(sheet)) FORMAL_CUE_KEPT(sheet)                       \
         __CPROVER_ensures(__CPROVER_return_value == NULL || __CPROVER_return_value == &sheet->out) \
-            __CPROVER_ensures(__CPROVER_return_value != NULL ||                                    \
+            __CPROVER_ensures(__CPROVER_return_value != NULL || sheet->reader.failed ||            \
                               (!sheet->has_pending && sheet->reader.offset >= sheet->reader.size)) \
                 __CPROVER_ensures(sheet->reader.offset >= __CPROVER_old(sheet->reader.offset))     \
                     __CPROVER_ensures(                                                             \
