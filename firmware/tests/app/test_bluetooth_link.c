@@ -2,7 +2,9 @@
 
 #include "bluetooth_link.h"
 #include "bluetooth_store.h"
+#include "board_layout.h"
 #include "check.h"
+#include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
 #include "player.h"
@@ -1402,6 +1404,43 @@ static void play_right_after_power_on_waits_for_the_last_headphones(void)
     CHECK(fake_hal_bluetooth()->streaming);
 }
 
+static void check_reconnecting_notice(const Theme *theme)
+{
+    Rect notice = toast_area(&toast, theme);
+    NowPlayingFrame frame = board_now_playing_frame(theme, false, 0);
+    CHECK_EQUAL(0, notice.y);
+    CHECK(rect_is_empty(rect_intersection(notice, frame.progress)));
+    if (theme_is_portrait(theme)) {
+        CHECK(rect_is_empty(rect_intersection(notice, frame.column)));
+    }
+}
+
+static void reconnecting_keeps_the_artist_and_progress_clear(void)
+{
+    fresh();
+    HalBluetoothDevice buds = BUDS;
+    strcpy(buds.name, "soundcore P40i");
+    save_on_bluetooth(&buds);
+    start();
+    play();
+    step(START_MS + 100);
+    CHECK(toast_is("Connecting to soundcore P40i…"));
+    Theme theme = BOARD_THEME;
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        default_theme_set_text_size(&theme, (TextSize)size);
+        for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+            default_theme_set_orientation(&theme, (Orientation)orientation);
+            check_reconnecting_notice(&theme);
+        }
+    }
+    toast_update(&toast, START_MS + 100 + TOAST_DURATION_MS);
+    step(START_MS + 100 + TOAST_DURATION_MS);
+    CHECK(toast.visible);
+    CHECK_EQUAL(0, toast_area(&toast, &theme).y);
+    toast_show(&toast, "Saved", START_MS + 200 + TOAST_DURATION_MS);
+    CHECK(toast_area(&toast, &theme).y > theme.metrics.screen_height / 2);
+}
+
 static void headphones_that_stay_away_leave_the_player_paused(void)
 {
     fresh();
@@ -1679,6 +1718,7 @@ int main(void)
         TEST_CASE(connecting_without_a_toast_still_remembers_the_device),
         TEST_CASE(play_after_bluetooth_switched_itself_off_reconnects_and_then_plays),
         TEST_CASE(play_right_after_power_on_waits_for_the_last_headphones),
+        TEST_CASE(reconnecting_keeps_the_artist_and_progress_clear),
         TEST_CASE(headphones_that_stay_away_leave_the_player_paused),
         TEST_CASE(play_during_the_wait_waits_again),
         TEST_CASE(wired_headphones_play_at_once_instead_of_waiting),

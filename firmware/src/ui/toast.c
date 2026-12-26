@@ -16,6 +16,7 @@ CORE_SEAM void toast_show(Toast *toast, const char *text, uint32_t now_ms)
     string_builder_append(&copy, text);
     toast->until_ms = now_ms + TOAST_DURATION_MS;
     toast->visible = true;
+    toast->at_top = false;
 }
 
 void toast_update(Toast *toast, uint32_t now_ms)
@@ -53,8 +54,8 @@ Rect toast_area(const Toast *toast, const Theme *theme)
     height = height < metrics->screen_height ? height : metrics->screen_height;
     int bottom_margin =
         metrics->screen_height > height + TOAST_BOTTOM_MARGIN ? TOAST_BOTTOM_MARGIN : 0;
-    return (Rect){(metrics->screen_width - width) / 2,
-                  metrics->screen_height - height - bottom_margin, width, height};
+    int y = toast->at_top ? 0 : metrics->screen_height - height - bottom_margin;
+    return (Rect){(metrics->screen_width - width) / 2, y, width, height};
 }
 
 void toast_draw(const Toast *toast, Canvas *canvas, const Theme *theme)

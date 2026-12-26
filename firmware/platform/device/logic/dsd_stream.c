@@ -7,12 +7,13 @@ static void number(uint8_t *bytes, uint64_t value, uint32_t count)
     }
 }
 
-bool dsd_stream_start_mode(DsdStream *stream, FlacInput input, uint32_t start_ms,
-                           AudioTrackInfo *info)
+DsdResult dsd_stream_open(DsdStream *stream, FlacInput input, uint32_t start_ms,
+                          AudioTrackInfo *info)
 {
     DsdTrack track;
-    if (!dsd_probe(input, &track)) {
-        return false;
+    DsdResult result = dsd_identify(input, &track);
+    if (result != DSD_READY) {
+        return result;
     }
     bool dop = stream->request_dop && track.rate == DSD64_RATE;
     uint32_t rate = dop ? DSD_DOP_RATE : DSD_PCM_RATE;
@@ -49,7 +50,7 @@ bool dsd_stream_start_mode(DsdStream *stream, FlacInput input, uint32_t start_ms
                              .audio_bytes = track.data_bytes,
                              .codec = AUDIO_CODEC_DSD,
                              .dop = dop};
-    return true;
+    return DSD_READY;
 }
 
 bool dsd_stream_read(void *context, uint32_t offset, void *buffer, uint32_t length)

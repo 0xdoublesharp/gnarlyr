@@ -19,7 +19,9 @@ NowPlayingFeedback now_playing_feedback_for(NowPlayingCommand command, PlayerSta
     case NOW_PLAYING_PREVIOUS:
         return NOW_PLAYING_FEEDBACK_PREVIOUS;
     case NOW_PLAYING_TOGGLE_PAUSE:
-        return after == PLAYER_PAUSED ? NOW_PLAYING_FEEDBACK_PAUSE : NOW_PLAYING_FEEDBACK_PLAY;
+        return after == PLAYER_PLAYING  ? NOW_PLAYING_FEEDBACK_PLAY
+               : after == PLAYER_PAUSED ? NOW_PLAYING_FEEDBACK_PAUSE
+                                        : NOW_PLAYING_FEEDBACK_NONE;
     default:
         return NOW_PLAYING_FEEDBACK_NONE;
     }
@@ -336,7 +338,7 @@ static Rect draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     Rect text = area;
     if (!now_playing_edge_to_edge(now_playing) || BOARD_OPEN_REEL) {
         Color ink = now_playing_cover_accent(now_playing, false);
-        draw_play_state(canvas, icon, now_playing->status.state == PLAYER_PAUSED, ink);
+        draw_play_state(canvas, icon, now_playing->status.state != PLAYER_PLAYING, ink);
         text.x += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
         text.width -= NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
     }
@@ -535,11 +537,6 @@ static void draw_cue(const NowPlayingScreen *now_playing, Canvas *canvas, NowPla
                              theme_is_portrait(theme) || merged ? 1 : 0);
 }
 
-static const uint8_t BADGE_ICONS[] = {
-    [NOW_PLAYING_FEEDBACK_NEXT] = ICON_NEXT,
-    [NOW_PLAYING_FEEDBACK_PREVIOUS] = ICON_PREVIOUS,
-};
-
 static Rect centred(Rect art, int size)
 {
     return (Rect){art.x + (art.width - size) / 2, art.y + (art.height - size) / 2, size, size};
@@ -556,11 +553,11 @@ void now_playing_draw_badge(const NowPlayingScreen *now_playing, Canvas *canvas,
     canvas_fill_rect(canvas, centred(art, NOW_PLAYING_BADGE_SIZE), theme->colors.background);
     if (feedback == NOW_PLAYING_FEEDBACK_PAUSE || feedback == NOW_PLAYING_FEEDBACK_PLAY) {
         draw_play_state(canvas, centred(art, NOW_PLAYING_BADGE_ICON_SIZE),
-                        feedback == NOW_PLAYING_FEEDBACK_PAUSE, ink);
+                        now_playing->status.state != PLAYER_PLAYING, ink);
         return;
     }
-    icon_draw(canvas, (IconId)BADGE_ICONS[feedback], centred(art, NOW_PLAYING_BADGE_ICON_SIZE),
-              (IconInk){ink, ink});
+    IconId icon = feedback == NOW_PLAYING_FEEDBACK_NEXT ? ICON_NEXT : ICON_PREVIOUS;
+    icon_draw(canvas, icon, centred(art, NOW_PLAYING_BADGE_ICON_SIZE), (IconInk){ink, ink});
 }
 
 static bool transport_visible(const NowPlayingScreen *now_playing, const Canvas *canvas,

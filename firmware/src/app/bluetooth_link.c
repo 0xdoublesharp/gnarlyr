@@ -53,6 +53,7 @@ static void announce(BluetoothLink *link, StringId pattern, const char *name, ui
     i18n_format(&builder, pattern, arguments, 2);
     if (link->toast != NULL) {
         toast_show(link->toast, text, now_ms);
+        link->toast->at_top = pattern == STR_BT_RECONNECTING;
     }
 }
 

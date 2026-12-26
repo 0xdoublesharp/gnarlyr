@@ -16,6 +16,7 @@ typedef struct Toast {
     char text[TOAST_TEXT_BYTES];
     uint32_t until_ms;
     bool visible;
+    bool at_top;
 } Toast;
 
 void toast_show(Toast *toast, const char *text, uint32_t now_ms);
