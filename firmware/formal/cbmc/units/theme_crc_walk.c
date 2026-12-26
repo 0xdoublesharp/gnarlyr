@@ -3,5 +3,6 @@
 
 void harness(void)
 {
-    (void)crc_valid(formal_card_source(), nondet_uint32(), nondet_uint32());
+    formal_card_size = nondet_uint32();
+    (void)crc_block(NULL, formal_card_source());
 }

@@ -438,7 +438,10 @@
           "12"
         ],
         "unwinding_assertions": false,
-        "default": false
+        "default": false,
+        "preinclude": [
+          "theme_board.h"
+        ]
       },
       "tag_read": {
         "unit": true,
@@ -2899,6 +2902,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_zeroes": {
@@ -2938,6 +2944,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_text": {
@@ -2983,6 +2992,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_url": {
@@ -3024,6 +3036,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_version": {
@@ -3063,6 +3078,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_header": {
@@ -3108,6 +3126,9 @@
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_crc_walk": {
@@ -3137,18 +3158,108 @@
         "defines": {
           "FORMAL_CARD_FRESH": 1
         },
-        "enforce": "crc_valid",
+        "enforce": "crc_block",
         "replace": [
           "theme_pack_crc"
         ],
         "targets": [
-          "crc_valid"
+          "crc_block"
         ],
         "unwind": 2,
         "timeout": 1200,
         "default": false,
         "checks": [
           "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
+        ]
+      },
+      "theme_rows": {
+        "unit": true,
+        "entry": "theme_rows",
+        "includes": [
+          "src/app"
+        ],
+        "sources": [
+          "src/app/theme_palette.c",
+          "src/core/utf8.c",
+          "src/ui/icons.c",
+          "src/playback/store.c"
+        ],
+        "patch": [
+          "src/app/theme_pack.c"
+        ],
+        "contracts": [
+          "theme.h"
+        ],
+        "stubs": [
+          "card.c",
+          "hash.c",
+          "hal.c",
+          "theme.c"
+        ],
+        "defines": {
+          "FORMAL_CARD_FRESH": 1
+        },
+        "enforce": "check_rows",
+        "replace": [],
+        "targets": [
+          "check_rows"
+        ],
+        "unwind": 17,
+        "timeout": 1200,
+        "default": false,
+        "checks": [
+          "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
+        ]
+      },
+      "theme_continue": {
+        "unit": true,
+        "entry": "theme_continue",
+        "includes": [
+          "src/app"
+        ],
+        "sources": [
+          "src/app/theme_palette.c",
+          "src/core/utf8.c",
+          "src/ui/icons.c",
+          "src/playback/store.c"
+        ],
+        "patch": [
+          "src/app/theme_pack.c"
+        ],
+        "contracts": [
+          "theme.h"
+        ],
+        "stubs": [
+          "card.c",
+          "hash.c",
+          "hal.c",
+          "theme.c"
+        ],
+        "defines": {
+          "FORMAL_CARD_FRESH": 1
+        },
+        "enforce": "theme_pack_continue",
+        "replace": [
+          "crc_block",
+          "check_rows"
+        ],
+        "targets": [
+          "theme_pack_continue"
+        ],
+        "unwind": 5,
+        "timeout": 1200,
+        "default": false,
+        "checks": [
+          "--unsigned-overflow-check"
+        ],
+        "preinclude": [
+          "theme_board.h"
         ]
       },
       "theme_palette": {
@@ -3192,7 +3303,10 @@
         "checks": [
           "--unsigned-overflow-check"
         ],
-        "unwindset": "theme_palette_decode.0:21"
+        "unwindset": "theme_palette_decode.0:21",
+        "preinclude": [
+          "theme_board.h"
+        ]
       },
       "tag_decode_planted": {
         "unit": true,
@@ -3599,7 +3713,10 @@
         "planted": {
           "function": "text_valid",
           "offset": 0
-        }
+        },
+        "preinclude": [
+          "theme_board.h"
+        ]
       }
     },
     "families": {
@@ -3706,7 +3823,6 @@
           "read_style",
           "head_valid",
           "rows_batch_valid",
-          "payloads_valid",
           "structure_valid",
           "complete_valid",
           "theme_pack_open"
