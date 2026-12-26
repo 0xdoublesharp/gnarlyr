@@ -558,7 +558,8 @@ def symbolize_pc(address, build=None, elf_dir=None, module=None):
 
 
 def check_report(tool, build, max_underruns, require_dac=False, max_dac_gap_us=None,
-                 expected_rate=None, expected_bits=None, max_dropped_events=0, elf_dir=None):
+                 expected_rate=None, expected_bits=None, max_dropped_events=0, elf_dir=None,
+                 score_saved_dac=True):
     checks = []
 
     def check(name, value, expected, ok):
@@ -617,7 +618,7 @@ def check_report(tool, build, max_underruns, require_dac=False, max_dac_gap_us=N
             check("events.dropped", values.get("events.dropped"), expected_dropped,
                   isinstance(dropped, int) and 0 <= dropped <= max_dropped_events)
 
-        if require_dac or "usb.dac.packets" in values:
+        if require_dac or (score_saved_dac and "usb.dac.packets" in values):
             rate = values.get("usb.dac.rate")
             if expected_rate is not None:
                 check("usb.dac.rate", rate, expected_rate, rate == expected_rate)
@@ -885,7 +886,9 @@ def run_script_playbook(tool, script_text, build, max_underruns, timeout,
     tool.wait_for_return(timeout)
     wait_for_settled_luns(tool, expect_card=had_card or expect_card)
     _, report = tool.read_report()
-    scorecard = check_report(tool, build, max_underruns, max_dropped_events=None, elf_dir=elf_dir)
+    # A storage reconnect preserves the previous sound card session's counters.
+    scorecard = check_report(tool, build, max_underruns, max_dropped_events=None, elf_dir=elf_dir,
+                             score_saved_dac=False)
     bad_lines = script_line_failures(report)
     script_state = scorecard["values"].get("script.state")
     ok = scorecard["ok"] and script_state == "finished" and not bad_lines

@@ -259,6 +259,24 @@ class ReportChecks(unittest.TestCase):
         self.write_report()
         self.assert_failed_check("usb.dac.packets", None, "--require-dac")
 
+    def test_playback_scores_local_output_but_keeps_last_dac_stats_for_inspection(self):
+        medium = fixtures.medium("Internal storage", "ECHO", self.volume)
+        host = fixtures.FakeHost(fixtures.usb_tree(fixtures.player([medium])))
+        for underruns in (0, 1):
+            with self.subTest(underruns=underruns):
+                self.write_report(**{
+                    "script.state": "finished", "audio.output_underruns": underruns,
+                    "usb.dac.packets": 48000, "usb.dac.underruns": 11,
+                    "usb.dac.overflows": 0, "usb.dac.realigned": 0,
+                })
+                with patch.object(echo_debug.Tool, "wait_for_return", return_value=None):
+                    status, text = run_cli("playbook", "playback", "--build", BUILD, "--json", host=host)
+                score = json.loads(text)["playbooks"]["playback"]["scorecard"]
+                self.assertEqual(status, 1 if underruns else 0, score)
+                self.assertEqual(score["values"]["usb.dac.underruns"], 11)
+                self.assertFalse(any(item["name"].startswith("usb.dac.") for item in score["checks"]))
+                self.assert_failed_check("usb.dac.underruns", 11)
+
     def test_dac_test_writes_reconnect_dac_streams_and_scores_report(self):
         self.write_report(**{
             "usb.dac.rate": 96000,
