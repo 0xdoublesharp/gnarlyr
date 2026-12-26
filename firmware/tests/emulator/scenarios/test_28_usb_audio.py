@@ -778,6 +778,16 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         machine.run(until_ms=machine.milliseconds() + 80)
         self.assertTrue(audio.running)
+        # Incomplete ISO OUT can only occur while EP1 OUT is armed with no completed packet queued.
+        self.assertEqual(
+            machine.run(
+                until=lambda: bool(host.core.regs.get(0xB20, 0) & (1 << 31))
+                and not host.rx
+                and not host.core.regs.get(0xB28, 0),
+                until_ms=machine.milliseconds() + 20,
+            ),
+            "condition met",
+        )
         feedback_before = len(host.feedback)
         expected_before = len(host.expected)
         host.trigger_incomplete_iso_out()
