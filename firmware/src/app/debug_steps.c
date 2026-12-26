@@ -240,7 +240,8 @@ static void reconnect_now(const DebugOp *op, uint32_t now_ms)
     debug_runner_set_status(DEBUG_LINE_OK);
     debug_steps_stop(now_ms, DEBUG_SCRIPT_FINISHED);
     if (op->first != 0) {
-        hal_system_request_usb_mode(HAL_USB_MODE_DAC_TEST);
+        hal_system_request_usb_mode(op->first == 1 ? HAL_USB_MODE_DAC_TEST
+                                                   : HAL_USB_MODE_DAC_DARK_TEST);
     } else {
         hal_system_usb_reconnect();
     }

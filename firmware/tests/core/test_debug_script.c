@@ -388,20 +388,25 @@ static void a_script_with_more_words_than_it_can_keep_is_refused(void)
     CHECK_EQUAL(0, load(text)->op_count);
 }
 
-static void reconnect_takes_nothing(void)
+static void reconnect_selects_storage_or_a_dac_test(void)
 {
     CHECK_EQUAL(DEBUG_COMMAND_RECONNECT, parse("reconnect").kind);
     CHECK_EQUAL(0, parse("reconnect").number);
     CHECK_EQUAL(DEBUG_COMMAND_RECONNECT, parse("reconnect dac").kind);
     CHECK_EQUAL(1, parse("reconnect DAC").number);
+    CHECK_EQUAL(2, parse("reconnect dac dark").number);
+    CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("reconnect dark").kind);
     CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("reconnect now").kind);
     CHECK_EQUAL(DEBUG_COMMAND_BAD_ARGUMENT, parse("reconnect dac extra").kind);
-    const DebugScriptRun *loaded = load("build any\nreconnect\nreconnect dac\n");
-    CHECK_EQUAL(2, loaded->op_count);
+    const DebugScriptRun *loaded =
+        load("build any\nreconnect\nreconnect dac\nreconnect dac dark\n");
+    CHECK_EQUAL(3, loaded->op_count);
     CHECK_EQUAL(DEBUG_OP_RECONNECT, loaded->ops[0].kind);
     CHECK_EQUAL(0, loaded->ops[0].first);
     CHECK_EQUAL(DEBUG_OP_RECONNECT, loaded->ops[1].kind);
     CHECK_EQUAL(1, loaded->ops[1].first);
+    CHECK_EQUAL(DEBUG_OP_RECONNECT, loaded->ops[2].kind);
+    CHECK_EQUAL(2, loaded->ops[2].first);
 }
 
 static void build_names_one_tag_or_any(void)
@@ -565,7 +570,7 @@ int main(void)
         TEST_CASE(probe_lines_keep_their_words_beside_the_steps),
         TEST_CASE(rtc_read_lines_become_steps_and_other_actions_are_refused),
         TEST_CASE(a_script_with_more_words_than_it_can_keep_is_refused),
-        TEST_CASE(reconnect_takes_nothing),
+        TEST_CASE(reconnect_selects_storage_or_a_dac_test),
         TEST_CASE(build_names_one_tag_or_any),
         TEST_CASE(command_words_ignore_ascii_case_and_spans_match_whole_texts),
         TEST_CASE(a_script_becomes_one_step_per_action),

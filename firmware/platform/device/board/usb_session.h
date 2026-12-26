@@ -70,7 +70,7 @@ typedef struct UsbShared {
     bool script_pending;
     uint32_t script_bytes;
 #endif
-    bool dac_test;
+    uint8_t dac_test;
     bool ejected_by_player;
     int16_t clock_offset;
 } UsbShared;
