@@ -349,6 +349,9 @@ static void put_usb_dac(DebugReportWriter *writer, const HalUsbDacStats *dac)
     };
     writer->prefix = "usb.dac.";
     put_numbers(writer, REPORT_NUMBERS(FIELDS_KEYS, FIELDS), dac, true);
+    if (dac->dark_ticks != 0) {
+        report_put_unsigned(writer, "dark_ticks", dac->dark_ticks);
+    }
     report_put_address(writer, "max_gap_pc", dac->max_gap_pc != 0, dac->max_gap_pc);
     writer->prefix = NULL;
 }

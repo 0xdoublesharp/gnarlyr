@@ -90,6 +90,7 @@ typedef struct HalUsbDacStats {
     uint8_t bits;
     uint8_t high_speed;
     bool active;
+    uint8_t dark_ticks;
 } HalUsbDacStats;
 
 enum {
@@ -124,7 +125,8 @@ typedef enum HalUsbMode {
     HAL_USB_MODE_STORAGE,
     HAL_USB_MODE_DAC,
     HAL_USB_MODE_PLAYER,
-    HAL_USB_MODE_DAC_TEST
+    HAL_USB_MODE_DAC_TEST,
+    HAL_USB_MODE_DAC_DARK_TEST
 } HalUsbMode;
 
 typedef enum HalUsbAnswer {
