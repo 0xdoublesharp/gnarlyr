@@ -32,7 +32,8 @@ enum {
     LIBRARY_NONE = 0xFFFF,
     LIBRARY_FOLDER_SHEET = 1,
     LIBRARY_FOLDER_CHAPTERS = 2,
-    LIBRARY_FOLDER_NAMED = 4
+    LIBRARY_FOLDER_NAMED = 4,
+    LIBRARY_FOLDER_TITLED = 8
 };
 
 typedef enum LibraryStatus {
@@ -78,6 +79,7 @@ typedef struct Library {
     uint32_t content_fingerprint;
     uint32_t size;
     bool content_known;
+    bool folder_files;
 } Library;
 
 typedef struct LibraryTrack {

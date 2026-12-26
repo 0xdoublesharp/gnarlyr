@@ -322,6 +322,7 @@ static bool place_path(BuilderState *state, const char *path, TrackRow *row)
         if (*cursor == '\0') {
             pop_to(scan, level);
             row->folder = level == 0 ? 0 : scan->chain[level - 1].node;
+            row->name_number = builder_name_number(start, length);
             return store_field(state, BUILDER_FILE, start, length, row);
         }
         if (level < scan->chain_depth && !chain_matches(scan, level, start, length)) {

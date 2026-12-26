@@ -131,6 +131,9 @@ bool library_read_folder(const Library *library, uint32_t index, LibraryFolder *
         .track_count = (uint16_t)bytes_le16(record + 12),
         .flags = (uint16_t)bytes_le16(record + 14),
     };
+    if ((folder->flags & LIBRARY_FOLDER_TITLED) != 0 && !library->folder_files) {
+        folder->first_link += (uint32_t)folder->subfolder_count + folder->track_count;
+    }
     return true;
 }
 

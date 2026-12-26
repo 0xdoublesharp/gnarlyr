@@ -116,7 +116,7 @@ static void check_groups(const Library *first, const Library *second, uint32_t s
     }
 }
 
-static void check_folder(const Library *first, const Library *second, uint32_t selected)
+static void check_folder(const Library *first, Library *second, uint32_t selected)
 {
     uint32_t count = library_count(first, LIBRARY_FOLDERS);
     LibraryFolder left;
@@ -126,6 +126,13 @@ static void check_folder(const Library *first, const Library *second, uint32_t s
         uint32_t index = selected % count;
         fuzz_require(library_read_folder(first, index, &left));
         fuzz_require(library_read_folder(second, index, &right));
+        fuzz_require(same_folder(&left, &right));
+        second->folder_files = true;
+        fuzz_require(library_read_folder(second, index, &right));
+        second->folder_files = false;
+        if ((right.flags & LIBRARY_FOLDER_TITLED) != 0) {
+            right.first_link += (uint32_t)right.subfolder_count + right.track_count;
+        }
         fuzz_require(same_folder(&left, &right));
     }
 }

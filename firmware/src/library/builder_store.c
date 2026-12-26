@@ -3,6 +3,10 @@
 #include "builder_internal.h"
 #include "core/bytes.h"
 
+enum {
+    COLUMN_BUFFER = 1024
+};
+
 uint16_t builder_get16(const uint8_t *bytes)
 {
     return (uint16_t)bytes_le16(bytes);
@@ -333,7 +337,7 @@ void builder_row_encode(const TrackRow *row, uint8_t *bytes)
     builder_put32(bytes + 52, row->end_ms);
     builder_put16(bytes + 56, row->sheet);
     bytes[58] = row->continued;
-    bytes[59] = 0;
+    bytes[59] = row->name_number;
     builder_put32(bytes + 60, row->replay_gain.track);
     builder_put32(bytes + 64, row->replay_gain.album);
     builder_put32(bytes + 68, row->replay_gain.track_safe);
@@ -357,6 +361,7 @@ void builder_row_decode(const uint8_t *bytes, TrackRow *row)
     row->end_ms = builder_get32(bytes + 52);
     row->sheet = builder_get16(bytes + 56);
     row->continued = bytes[58];
+    row->name_number = bytes[59];
     row->replay_gain = (ReplayGain){builder_get32(bytes + 60), builder_get32(bytes + 64),
                                     builder_get32(bytes + 68), builder_get32(bytes + 72)};
 }
@@ -500,4 +505,25 @@ bool stream_pull(Stream *stream)
     }
     stream->live = in_record(&stream->in, stream->record);
     return stream->live;
+}
+
+bool column_open(BuilderState *state, Column *column, Region region, uint32_t count)
+{
+    uint8_t *buffer = arena_take(&state->arena, COLUMN_BUFFER);
+    if (buffer == NULL) {
+        return false;
+    }
+    in_open(&column->in, &state->store, region.offset, region.offset + count * 2, buffer,
+            COLUMN_BUFFER);
+    return true;
+}
+
+bool column_next(Column *column, uint16_t *value)
+{
+    uint8_t bytes[2];
+    if (!in_get(&column->in, bytes, sizeof bytes)) {
+        return false;
+    }
+    *value = builder_get16(bytes);
+    return true;
 }

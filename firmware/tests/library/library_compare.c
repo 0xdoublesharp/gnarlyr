@@ -153,8 +153,10 @@ static void compare_groups(Pair *pair, LibrarySection section, const char *what)
     }
 }
 
-static void compare_folders(Pair *pair)
+static void compare_folders(Pair *pair, bool by_files)
 {
+    pair->expected.folder_files = by_files;
+    pair->actual.folder_files = by_files;
     for (uint32_t index = 0; index < library_count(&pair->expected, LIBRARY_FOLDERS); index++) {
         LibraryFolder left;
         LibraryFolder right;
@@ -225,7 +227,8 @@ bool library_compare(const uint8_t *expected, uint32_t expected_size, const uint
     compare_groups(&pair, LIBRARY_ALBUM_ARTISTS, "album artist");
     compare_groups(&pair, LIBRARY_GENRES, "genre");
     compare_groups(&pair, LIBRARY_PLAYLISTS, "playlist");
-    compare_folders(&pair);
+    compare_folders(&pair, true);
+    compare_folders(&pair, false);
     compare_title_order(&pair);
     return pair.same;
 }

@@ -22,7 +22,6 @@ enum {
     ALBUM_FINAL = 20,
     GROUP_ENTRY = 8,
     DISPLAY_SIZE = 8,
-    FOLDER_FINAL = 16,
     NAME_HEADER = 6,
     TRACK_STRINGS = BUILDER_GENRE
 };
@@ -152,7 +151,7 @@ static void open_records(Encode *encode, In *in, Region region, uint32_t half)
 
 static uint32_t folder_name_length(const uint8_t *record)
 {
-    return builder_get16(record + 4) & ~(uint32_t)(BUILDER_FLAG_BITS | BUILDER_NAMED_BIT);
+    return builder_get16(record + 4) & ((1u << BUILDER_FINAL_SHIFT) - 1);
 }
 
 static int compare_names(const uint8_t *left, const uint8_t *right, const void *context)
@@ -285,7 +284,7 @@ static uint32_t string_total(Encode *encode)
     }
     open_records(encode, &in, prepared->folders_final, 0);
     for (uint32_t folder = 0; folder < state->folder_count; folder++) {
-        uint8_t record[FOLDER_FINAL];
+        uint8_t record[BUILDER_FOLDER_FINAL];
         if (!in_get(&in, record, sizeof record)) {
             return 0;
         }
@@ -472,7 +471,7 @@ static bool write_folders(Encode *encode, uint32_t first_link)
     In in;
     open_records(encode, &in, encode->prepared->folders_final, 0);
     for (uint32_t folder = 0; folder < encode->state->folder_count; folder++) {
-        uint8_t record[FOLDER_FINAL];
+        uint8_t record[BUILDER_FOLDER_FINAL];
         if (!in_get(&in, record, sizeof record)) {
             return false;
         }
@@ -482,8 +481,7 @@ static bool write_folders(Encode *encode, uint32_t first_link)
         put_u16(writer, builder_get16(record + 8));
         put_u32(writer, first_link + builder_get32(record + 12));
         put_u16(writer, builder_get16(record + 10));
-        uint32_t marks = builder_get16(record + 4);
-        put_u16(writer, (marks >> 15) | ((marks >> 13) & 2) | ((marks >> 11) & 4));
+        put_u16(writer, builder_get16(record + 4) >> BUILDER_FINAL_SHIFT);
     }
     return true;
 }
@@ -683,7 +681,7 @@ static bool emit_names(Encode *encode)
     }
     open_records(encode, &in, prepared->folders_final, 0);
     for (uint32_t folder = 0; folder < encode->state->folder_count; folder++) {
-        uint8_t record[FOLDER_FINAL];
+        uint8_t record[BUILDER_FOLDER_FINAL];
         if (!in_get(&in, record, sizeof record) ||
             !emit_text(encode, &prepared->heap, builder_get32(record),
                        folder_name_length(record))) {

@@ -54,7 +54,7 @@ static int compare_field_keys(const uint8_t *left, const uint8_t *right, const v
     return key != 0 ? key : compare_raw_only(left, right);
 }
 
-static int compare_file_keys(const uint8_t *left, const uint8_t *right, const void *context)
+static int compare_by_value(const uint8_t *left, const uint8_t *right, const void *context)
 {
     (void)context;
     int key = sort_path_key_compare(left + RECORD_HEADER, key_length_of(left),
@@ -375,12 +375,9 @@ static bool rank_field(BuilderState *state, Prepared *prepared, int field,
     }
     uint32_t runs = collected.runs;
     state->arena.used = arena_mark;
-    SortJob job = {.store = &state->store,
-                   .arena = &state->arena,
-                   .input = collected.input,
-                   .compare = field == BUILDER_FILE ? compare_file_keys : compare_field_keys,
-                   .context = NULL};
-    if (!sort_records(&job, &sorted)) {
+    bool by_value = field == BUILDER_FILE || field == BUILDER_TITLE;
+    if (!builder_sort(state, collected.input, by_value ? compare_by_value : compare_field_keys,
+                      &sorted)) {
         return false;
     }
     target.rank_of_run = arena_take(&state->arena, runs * 2 + 2);
@@ -488,12 +485,7 @@ static bool rank_folders(BuilderState *state, Prepared *prepared)
         return false;
     }
     state->arena.used = arena_mark;
-    SortJob job = {.store = &state->store,
-                   .arena = &state->arena,
-                   .input = input,
-                   .compare = compare_folder_names,
-                   .context = NULL};
-    if (!sort_records(&job, &sorted)) {
+    if (!builder_sort(state, input, compare_folder_names, &sorted)) {
         return false;
     }
     uint16_t *order = arena_take(&state->arena, count * 2 + 2);
