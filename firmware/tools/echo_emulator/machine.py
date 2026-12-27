@@ -2,6 +2,7 @@ import array
 import ctypes
 import struct
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 from unicorn import (
@@ -62,7 +63,11 @@ HOST_GONE_MS = 40
 
 
 def load_symbols(elf_path, first=0, last=0xFFFFFFFF):
-    elf = Path(elf_path).read_bytes()
+    return _elf_symbols(Path(elf_path).read_bytes(), first, last).copy()
+
+
+@lru_cache(maxsize=32)
+def _elf_symbols(elf, first, last):
     header = make_image.ELF_HEADER.unpack_from(elf)
     table, count = header[6], header[12]
     sections = [make_image.ELF_SECTION.unpack_from(elf, table + index * make_image.ELF_SECTION.size)
@@ -92,7 +97,8 @@ class Overlay:
 
     def __init__(self, image, elf_path, image_offset, base=make_image.OVERLAY_BASE,
                  capacity=make_image.OVERLAY_CAPACITY):
-        content = make_image.elf_sections(Path(elf_path).read_bytes())[".overlay"].content
+        elf = Path(elf_path).read_bytes()
+        content = make_image.elf_sections(elf)[".overlay"].content
         header = make_image.OVERLAY_HEADER_SIZE
         self.base = base
         self.stored = image[image_offset:image_offset + len(content)]
@@ -101,7 +107,7 @@ class Overlay:
         self.image_offset = image_offset
         self.elf_path = elf_path
         self.name = Path(elf_path).stem
-        self.symbols = load_symbols(elf_path, base, base + capacity)
+        self.symbols = _elf_symbols(elf, base, base + capacity).copy()
         self.names = {}
         for name, address in self.symbols.items():
             self.names.setdefault(address, name)
@@ -624,8 +630,10 @@ class Machine:
                 direct.callback_failed(self.uc, error)
                 return 0
 
-        def on_write(offset, size, value):
+        def on_write(offset, size, value, pending, count):
             try:
+                if count:
+                    controller.write_words.extend(pending[:count])
                 controller.write(offset, size, value)
                 ptr = mmc_ptr[0]
                 if ptr is not None:
@@ -637,8 +645,11 @@ class Machine:
                         buf = (ctypes.c_uint32 * len(words)).from_buffer(words)
                         lib.emu_mmc_load_fifo(ptr, buf, len(words))
                     sync_state()
+                    if controller is self.emmc_controller:
+                        return controller.words_before_completion()
             except BaseException as error:
                 direct.callback_failed(self.uc, error)
+            return 0
 
         rcb = native_accel.MMC_READ_CB(slow_read)
         wcb = native_accel.MMC_WRITE_CB(on_write)

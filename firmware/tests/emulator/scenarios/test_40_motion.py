@@ -2,6 +2,7 @@ import json
 import statistics
 import struct
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -30,16 +31,16 @@ COVER_FLOW_HELD_READS = 900
 SONG_LIST_HELD_READS = 300
 
 
-def cover_records(tracks):
+@lru_cache(maxsize=1)
+def cover_records(keys):
     import cover_export
     records = {}
-    for index, track in enumerate(tracks):
+    for index, key in enumerate(keys):
         red, green, blue = index * 37 % 256, index * 91 % 256, index * 53 % 256
         full = [cover_export.rgb565((red + column) % 256, (green + row) % 256, blue)
                 for row in range(cover_export.FULL_SIZE) for column in range(cover_export.FULL_SIZE)]
         half = full[::2][:cover_export.HALF_SIZE * cover_export.HALF_SIZE]
-        records[cover_export.album_key(track.album_artist, track.album)] = (
-            cover_export.pack_pixels(full) + cover_export.pack_pixels(half))
+        records[key] = cover_export.pack_pixels(full) + cover_export.pack_pixels(half)
     return cover_export.encode_records(records)
 
 
@@ -61,7 +62,9 @@ def library_volume(count, version, covers=False):
     record = b"DSS2" + bytes(12) + version.encode()[:15].ljust(16, b"\0") + bytes(20)
     volume.add_file("scan.bin", record, 4096, IDENTITY.data_directory)
     if covers:
-        volume.add_file("covers.bin", cover_records(tracks), None, IDENTITY.data_directory)
+        import cover_export
+        keys = tuple(cover_export.album_key(track.album_artist, track.album) for track in tracks)
+        volume.add_file("covers.bin", cover_records(keys), None, IDENTITY.data_directory)
     return volume
 
 

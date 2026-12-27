@@ -1,5 +1,6 @@
 import math
 import struct
+from functools import lru_cache
 
 MAGIC = b"fLaC"
 STREAMINFO_BYTES = 34
@@ -55,6 +56,7 @@ def utf8_number(value):
     return bytes([0xE0 | value >> 12, 0x80 | value >> 6 & 0x3F, 0x80 | value & 0x3F])
 
 
+@lru_cache(maxsize=1)
 def body_bytes():
     samples = bytearray()
     for index in range(BLOCK_SAMPLES):
@@ -94,6 +96,12 @@ def locate(position):
     raise ValueError(position)
 
 
+@lru_cache(maxsize=16)
+def _crc_basis(body):
+    zero = crc16(body)
+    return zero, tuple(crc16(body, 1 << bit) ^ zero for bit in range(16))
+
+
 class FlacImage:
     def __init__(self, frames):
         self.frames = frames
@@ -106,8 +114,7 @@ class FlacImage:
         self.last = (None, None)
 
     def crc_basis(self):
-        zero = crc16(self.body)
-        return zero, [crc16(self.body, 1 << bit) ^ zero for bit in range(16)]
+        return _crc_basis(self.body)
 
     def frame(self, number):
         if self.last[0] == number:

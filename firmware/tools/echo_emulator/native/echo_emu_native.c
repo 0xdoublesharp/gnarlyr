@@ -108,7 +108,8 @@
 typedef void (*emu_gpio_write_cb_t)(uint32_t port, uint32_t offset, uint32_t value);
 typedef void (*emu_grf_write_cb_t)(uint32_t offset, uint32_t value);
 typedef uint64_t (*emu_mmc_read_cb_t)(uint32_t offset, uint32_t size);
-typedef void (*emu_mmc_write_cb_t)(uint32_t offset, uint32_t size, uint64_t value);
+typedef uint32_t (*emu_mmc_write_cb_t)(uint32_t offset, uint32_t size, uint64_t value,
+                                       const uint32_t *pending, uint32_t count);
 
 typedef struct EmuCore0 EmuCore0;
 typedef struct EmuPanel EmuPanel;
@@ -1228,6 +1229,9 @@ struct EmuMmc {
     uint32_t read_error_after;
     uint32_t read_error_status;
     uint32_t read_error_pending;
+    uint32_t write_limit;
+    uint32_t write_count;
+    uint32_t write_buffer[128];
     uint32_t *fifo;
     uint32_t fifo_head;
     uint32_t fifo_len;
@@ -1297,12 +1301,21 @@ static void mmc_mmio_write(uc_engine *uc, uint64_t offset, unsigned size, uint64
 {
     (void)uc;
     EmuMmc *m = (EmuMmc *)ud;
+    if (offset == 0x200ULL && size == 4u && m->write_count < m->write_limit &&
+        m->write_count < sizeof(m->write_buffer) / sizeof(m->write_buffer[0])) {
+        m->write_buffer[m->write_count++] = (uint32_t)value;
+        return;
+    }
     if ((offset & ~3ULL) == 0x44u) {
         unsigned shift = (unsigned)(offset & 3u) * 8u;
         m->read_error_pending &= ~((uint32_t)(value & subword_mask(size)) << shift);
     }
     if (m->write_cb != NULL) {
-        m->write_cb((uint32_t)offset, (uint32_t)size, value);
+        uint32_t count = m->write_count;
+        m->write_count = 0u;
+        m->write_limit = 0u;
+        m->write_limit =
+            m->write_cb((uint32_t)offset, (uint32_t)size, value, m->write_buffer, count);
     }
 }
 
@@ -1340,6 +1353,8 @@ void emu_mmc_sync(EmuMmc *m, uint64_t busy_until, uint32_t rintsts)
 
 void emu_mmc_clear_fifo(EmuMmc *m)
 {
+    m->write_count = 0u;
+    m->write_limit = 0u;
     m->fifo_head = 0u;
     m->fifo_len = 0u;
 }

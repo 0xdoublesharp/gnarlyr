@@ -317,6 +317,13 @@ class DwMmc(RegisterFile):
         self.read_queue = deque(struct.unpack("<%dI" % (len(data) // 4), data))
         self.raise_status(INT_DATA_OVER)
 
+    def words_before_completion(self):
+        if self.write_target is None or self.write_target[0] is not self.card:
+            return 0
+        if "accept_word" in vars(self) or "write_word" in vars(self) or "write" in vars(self):
+            return 0
+        return max(0, self.write_target[2] * SECTOR // 4 - len(self.write_words) - 1)
+
     def accept_word(self, value):
         if self.write_target is None:
             return
