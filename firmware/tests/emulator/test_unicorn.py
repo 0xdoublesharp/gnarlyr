@@ -118,6 +118,15 @@ class ThumbExecutionTests(unittest.TestCase):
                     self.assertEqual(run(uc, 8), CODE + (8 if redirect else offset))
                     self.assertEqual(uc.reg_read(UC_ARM_REG_R3), int(redirect))
 
+    def test_a_register_changed_by_a_memory_hook_is_visible_to_the_next_instruction(self):
+        for count in (0, 3):
+            with self.subTest(count=count):
+                uc = machine(ADD_ONE, STORE_R2, ADD_ONE, LOOP)
+                uc.hook_add(UC_HOOK_MEM_WRITE, lambda engine, *args: engine.reg_write(UC_ARM_REG_R3, 36),
+                            begin=DATA, end=DATA + 3)
+                uc.emu_start(CODE | 1, CODE + 6, count=count)
+                self.assertEqual(uc.reg_read(UC_ARM_REG_R3), 37)
+
     def test_partial_page_watches_observe_every_matching_access(self):
         uc = machine(STORE_R2, LOAD_R3, LOOP)
         uc.mem_protect(DATA, 0x1000, UC_PROT_READ | UC_PROT_WRITE)
