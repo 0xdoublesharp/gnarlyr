@@ -12,6 +12,7 @@ import font_build
 import font_recipe
 import glyph_pack
 from usb_audio_host import UsbAudioHost
+from echo_emulator.direct import InstructionCounter
 from echo_emulator.fat_volume import Fat32Volume
 from echo_emulator.dac_hardware import (
     DAC_GAIN_HIGH_VALUE,
@@ -75,12 +76,11 @@ class EchoImageTest(EchoImageHarness):
                     self.scene_updates.append(fields)
         machine.hook_symbol("app_show_usb_area", scene_updated)
         completed = set()
-        self.write_complete = True
-        self.sink_instructions = 0
+        self.sink_counter = InstructionCounter()
         def leave_packet():
-            self.write_complete = True
+            self.sink_counter.active = False
         def enter_packet():
-            self.write_complete = False
+            self.sink_counter.active = True
             address = machine.reg(UC_ARM_REG_LR) & ~1
             if address not in completed:
                 completed.add(address)
@@ -102,16 +102,12 @@ class EchoImageTest(EchoImageHarness):
         return session, audio, host
 
     def meter_copy(self, machine):
-        from unicorn import UC_HOOK_CODE
         symbols = machine.overlays[0].symbols
-        def count_instruction(uc, address, size, user):
-            if not self.write_complete:
-                self.sink_instructions += 1
         for name in ("usb_audio_sink_write", "sample_word", "headphone_audio_word"):
             first = symbols[name]
             last = min(address for label, address in symbols.items()
                        if address > first and not label.startswith("$"))
-            machine.uc.hook_add(UC_HOOK_CODE, count_instruction, None, first, last - 1)
+            self.sink_counter.watch(machine.uc, first, last - 1)
 
     def stream_rate(self, rate):
         session, audio, host = self.dac_session(rate)
@@ -120,7 +116,7 @@ class EchoImageTest(EchoImageHarness):
             self.meter_copy(machine)
         start = machine.milliseconds()
         measured_us = machine.microseconds()
-        sink_instructions = self.sink_instructions
+        sink_instructions = self.sink_counter.count
         meter_before = len(self.meter_draws)
         feedback_before = len(host.feedback_times)
         machine.run(until_ms=start + 1300)
@@ -129,7 +125,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(len(feedback_times), 1000)
         self.assertEqual({second - first for first, second in zip(feedback_times, feedback_times[1:])}, {1000})
         host.pause_until = machine.microseconds() + 1000000
-        self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
+        self.assertEqual(machine.run(until=lambda: not self.sink_counter.active and not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
         sink = machine.overlays[0].symbols["sink"]
         def written_frames():
@@ -162,10 +158,11 @@ class EchoImageTest(EchoImageHarness):
         self.assertGreater(fill, 0)
         self.assertLess(fill, rate // 50)
         self.assert_healthy(session)
-        sink_share = (self.sink_instructions - sink_instructions) * 100000000 / ((machine.microseconds() - measured_us) * machine.core_hz)
+        sink_share = (self.sink_counter.count - sink_instructions) * 100000000 / ((machine.microseconds() - measured_us) * machine.core_hz)
         print("\n[USB DAC] %d Hz 32-bit, zero missed packets/underruns, fill %.2f ms; "
               "core 0 polling busy 100%%" % (rate, fill * 1000 / rate))
         if rate == 192000:
+            self.assertGreater(self.sink_counter.count, sink_instructions)
             print("[USB DAC sink] %.2f%% of 200 MHz at one cycle/instruction, counted directly including unity gain" % sink_share)
             gap_address = machine.overlays[0].symbols["max_poll_gap_us"]
             max_gap, = struct.unpack("<I", machine.read_memory(gap_address, 4))

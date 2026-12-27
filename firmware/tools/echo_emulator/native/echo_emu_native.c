@@ -1372,6 +1372,22 @@ void emu_mmc_load_fifo(EmuMmc *m, const uint32_t *words, uint32_t count)
     m->fifo_len = count;
 }
 
+typedef struct {
+    uint64_t count;
+    uint8_t active;
+} EmuInstructionCounter;
+
+void emu_count_instruction(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
+{
+    (void)uc;
+    (void)addr;
+    (void)size;
+    EmuInstructionCounter *counter = ud;
+    if (counter->active) {
+        counter->count++;
+    }
+}
+
 static void core0_trampoline_cb(uc_engine *uc, uint64_t addr, uint32_t size, void *ud)
 {
     (void)addr;

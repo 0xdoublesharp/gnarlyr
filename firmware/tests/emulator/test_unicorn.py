@@ -3,9 +3,10 @@ from pathlib import Path
 import struct
 import unittest
 
-from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+from unicorn import UC_ARCH_ARM, UC_HOOK_CODE, UC_HOOK_INTR, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
 from unicorn import UC_MODE_MCLASS, UC_MODE_THUMB, UC_PROT_READ, UC_PROT_WRITE, Uc
-from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
+from unicorn.arm_const import UC_ARM_REG_IPSR, UC_ARM_REG_LR, UC_ARM_REG_PC
+from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
 from unicorn.arm_const import UC_ARM_REG_R3, UC_CPU_ARM_CORTEX_M3
 from unicorn.unicorn_py3 import unicorn as binding
 
@@ -15,6 +16,7 @@ LOOP = 0xE7FE
 STORE_R2 = 0x600A
 LOAD_R3 = 0x680B
 ADD_ONE = 0x3301
+BX_LR = 0x4770
 
 
 def machine(*words):
@@ -57,6 +59,39 @@ class ThumbExecutionTests(unittest.TestCase):
                     self.assertEqual(uc.reg_read(UC_ARM_REG_R3), added)
                     self.assertEqual(int.from_bytes(uc.mem_read(DATA, 4), "little"), stored)
 
+    def test_a_watched_it_store_runs_once_even_at_the_count_limit(self):
+        uc = machine(0x2800, 0xBF08, STORE_R2, ADD_ONE, LOOP)
+        events = []
+        uc.hook_add(UC_HOOK_CODE, lambda engine, pc, *args: events.append(pc),
+                    begin=CODE + 4, end=CODE + 4)
+        for count in (2, 3, 4):
+            with self.subTest(count=count):
+                events.clear()
+                uc.mem_write(DATA, bytes(4))
+                self.assertEqual(run(uc, count), CODE + (8 if count == 4 else 6))
+                self.assertEqual(events, [CODE + 4])
+                self.assertEqual(int.from_bytes(uc.mem_read(DATA, 4), "little"), 42)
+
+    def test_handler_returns_distinguish_cached_code_from_exception_return(self):
+        uc = machine(BX_LR, LOOP, ADD_ONE, LOOP)
+        uc.reg_write(UC_ARM_REG_IPSR, 15)
+        traps = []
+
+        def interrupt(engine, number, user):
+            traps.append(number)
+            engine.emu_stop()
+
+        uc.hook_add(UC_HOOK_INTR, interrupt)
+        uc.reg_write(UC_ARM_REG_LR, CODE + 5)
+        for value in (1, 2):
+            self.assertEqual(run(uc, 2), CODE + 6)
+            self.assertEqual(uc.reg_read(UC_ARM_REG_R3), value)
+            self.assertEqual(traps, [])
+        uc.reg_write(UC_ARM_REG_LR, 0xFFFFFFF9)
+        self.assertEqual(run(uc, 2), 0xFFFFFFF8)
+        self.assertEqual(traps, [8])
+        self.assertEqual(uc.reg_read(UC_ARM_REG_R3), 2)
+
     def test_a_code_hook_can_stop_before_the_slice_expires(self):
         uc = machine(ADD_ONE, ADD_ONE, LOOP)
         if os.environ.get("ECHO_EXPECT_UNICORN"):
@@ -82,6 +117,15 @@ class ThumbExecutionTests(unittest.TestCase):
                     uc.hook_add(hook, change, begin=DATA, end=DATA + 3)
                     self.assertEqual(run(uc, 8), CODE + (8 if redirect else offset))
                     self.assertEqual(uc.reg_read(UC_ARM_REG_R3), int(redirect))
+
+    def test_a_register_changed_by_a_memory_hook_is_visible_to_the_next_instruction(self):
+        for count in (0, 3):
+            with self.subTest(count=count):
+                uc = machine(ADD_ONE, STORE_R2, ADD_ONE, LOOP)
+                uc.hook_add(UC_HOOK_MEM_WRITE, lambda engine, *args: engine.reg_write(UC_ARM_REG_R3, 36),
+                            begin=DATA, end=DATA + 3)
+                uc.emu_start(CODE | 1, CODE + 6, count=count)
+                self.assertEqual(uc.reg_read(UC_ARM_REG_R3), 37)
 
     def test_partial_page_watches_observe_every_matching_access(self):
         uc = machine(STORE_R2, LOAD_R3, LOOP)
