@@ -369,6 +369,21 @@ static void unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes(v
     }
     CHECK_EQUAL(SCAN_OK, last);
     CHECK_EQUAL(0, read_guard_record().running);
+    /* Once recovery finishes, a later normal scan must not stay in recovery skip mode. */
+    fake_hal_add_file("/healthy.m3u", (const uint8_t *)"Song.mp3\n", 9);
+    fake_hal_fail_file_reads("/healthy.m3u");
+    CHECK_EQUAL(SCAN_READ_FAILED, rescan(0).result);
+    CHECK_EQUAL(1, read_guard_record().running);
+
+    /* Missing optional pinyin.bin must not leave a stale guard mark during sorting/saving. */
+    fake_hal_reset();
+    fake_hal_set_list_root(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    fake_hal_fail_file_writes(LIBRARY_STORE_PATH);
+    CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
+    CHECK_EQUAL(0u, read_guard_record().mark);
 }
 
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)

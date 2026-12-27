@@ -395,13 +395,9 @@ static ScanResult add_from_cue(ScanState *state, const ScanJob *job, ScanStats *
 {
     uint32_t folder = state->path_length;
     int opened = open_cue(state, &job->files, cue_name, true);
-    ScanResult result = opened < 0 ? SCAN_READ_FAILED : SCAN_OK;
+    ScanResult result = opened <= 0 ? SCAN_READ_FAILED : add_entries(state, job, stats, cue_name);
     if (opened > 0) {
-        result = add_entries(state, job, stats, cue_name);
         job->files.close_file(job->files.context);
-    }
-    if (result == SCAN_READ_FAILED && scan_file_skipped(&job->files)) {
-        result = SCAN_OK;
     }
     scan_truncate_path(state, folder);
     return result;
@@ -418,10 +414,6 @@ ScanResult scan_add_cue(ScanState *state, const ScanJob *job, ScanStats *stats, 
     const char *cue_name = scan_entry_name(state, offset);
     int resolved = resolve_cue(state, &job->files, level, cue_name);
     if (resolved <= 0) {
-        if (resolved == 0 && scan_file_skipped(&job->files)) {
-            stats->skipped++;
-            return SCAN_OK;
-        }
         return SCAN_READ_FAILED;
     }
     if (!copy_audio_path(state, state->sheet_name)) {

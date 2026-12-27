@@ -11,16 +11,21 @@
 typedef struct ListeningExportCommit {
     HalFile tmp;
     HalFile cand;
+    HalFile staged;
     uint32_t bytes;
     uint32_t tmp_off_start;
     uint32_t tmp_off;
     uint32_t cand_off;
+    uint32_t copy_off;
     uint32_t first;
     uint16_t suffix;
     uint8_t mode;
     bool saw_play;
     bool tmp_open;
     bool cand_open;
+    bool staged_open;
+    bool target_ready;
+    bool replace;
 } ListeningExportCommit;
 
 extern const char LISTENING_EXPORT_TEMP_PATH[];

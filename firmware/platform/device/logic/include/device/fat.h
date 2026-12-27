@@ -26,11 +26,22 @@ typedef enum FatReserveResult {
     FAT_RESERVE_FAILED
 } FatReserveResult;
 
+typedef enum FatStageMode {
+    FAT_STAGE_NONE,
+    FAT_STAGE_ALLOC,
+    FAT_STAGE_COMMIT,
+    FAT_STAGE_RELEASE
+} FatStageMode;
+
+typedef struct FatFile FatFile;
+
 typedef struct FatReserveRequest {
     uint32_t size;
     const FileSource *source;
+    FatFile *staged;
     bool grow;
     bool replace;
+    uint8_t stage;
 } FatReserveRequest;
 
 typedef enum FatType {

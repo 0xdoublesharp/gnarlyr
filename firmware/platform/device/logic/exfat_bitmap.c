@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "core/bytes.h"
+#include "exfat_checksum.h"
 #include "fat_layout.h"
 
 enum {
@@ -127,4 +129,69 @@ bool exfat_mark_clusters(FatVolume *volume, FatFile *bitmap, uint32_t first, uin
         bit += take;
     }
     return true;
+}
+
+static bool valid_exfat_cluster(const FatVolume *volume, uint32_t cluster)
+{
+    return cluster >= FIRST_CLUSTER && cluster < volume->cluster_count + FIRST_CLUSTER;
+}
+
+bool exfat_valid_entry_checksum(FatVolume *volume, FatFile *directory,
+                                const FatEntryLocation *where)
+{
+    uint16_t expected = 0;
+    uint16_t checksum = 0;
+    for (uint32_t step = 0; step < where->count; step++) {
+        const uint8_t *entry = fat_read_entry(volume, directory, where->index + step);
+        if (entry == NULL) {
+            return false;
+        }
+        if (step == 0) {
+            expected = (uint16_t)bytes_le16(entry + 2);
+        }
+        checksum = exfat_checksum_entry(checksum, entry, step == 0);
+    }
+    return checksum == expected;
+}
+
+static bool release_exfat_runs(FatVolume *volume, FatFile *bitmap, const FatFile *file,
+                               uint32_t clusters)
+{
+    uint32_t cluster = file->first_cluster;
+    uint32_t run_first = cluster;
+    uint32_t run_length = 0;
+    for (uint32_t index = 0; index < clusters; index++) {
+        if (!valid_exfat_cluster(volume, cluster)) {
+            return false;
+        }
+        if (run_length > 0 && cluster != run_first + run_length) {
+            if (!exfat_mark_clusters(volume, bitmap, run_first, run_length, false)) {
+                return false;
+            }
+            run_length = 0;
+        }
+        run_first = run_length == 0 ? cluster : run_first;
+        run_length++;
+        if (index + 1 < clusters && !fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+    }
+    return exfat_mark_clusters(volume, bitmap, run_first, run_length, false);
+}
+
+bool exfat_release_clusters(FatVolume *volume, const FatFile *file)
+{
+    FatFile bitmap;
+    uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
+    uint32_t clusters = file->size == 0 ? 0 : (file->size - 1) / cluster_bytes + 1;
+    if (clusters == 0) {
+        return true;
+    }
+    if (!exfat_find_bitmap(volume, &bitmap)) {
+        return false;
+    }
+    if (file->contiguous) {
+        return exfat_mark_clusters(volume, &bitmap, file->first_cluster, clusters, false);
+    }
+    return release_exfat_runs(volume, &bitmap, file, clusters);
 }

@@ -435,6 +435,7 @@ typedef struct Tree {
     uint32_t text_reads;
     bool fail_audio_read;
     bool corrupt_audio;
+    bool file_skipped;
     const char *z_cue_text;
     uint8_t blob[FRAMES * FRAME_BYTES];
 } Tree;
@@ -554,6 +555,12 @@ static bool tree_dir_failed(void *context)
 {
     (void)context;
     return tree.dir_read_failed;
+}
+
+static bool tree_file_skipped(void *context)
+{
+    (void)context;
+    return tree.file_skipped;
 }
 
 static bool tree_read(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -692,6 +699,7 @@ static void start_tree(void)
     tree.text_reads = 0;
     tree.fail_audio_read = false;
     tree.corrupt_audio = false;
+    tree.file_skipped = false;
     tree.z_cue_text = NULL;
     memset(tree.blob, 0, sizeof tree.blob);
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
@@ -711,7 +719,7 @@ static ScanResult scan_tree_job(uint32_t listing_size, Output *output, ScanStats
     output->length = 0;
     ScanJob job = {
         .files = {tree_open_dir, tree_next_entry, tree_close_dir, tree_open_file, tree_close_file,
-                  NULL, tree_dir_failed, NULL},
+                  NULL, tree_dir_failed, tree_file_skipped},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -1594,6 +1602,36 @@ static void unreadable_playlist_and_cue_text_never_publish_an_incomplete_scan(vo
         CHECK_EQUAL(tree.fail_text_read, tree.text_reads);
         CHECK_EQUAL(0u, output.length);
     }
+    /* When recovery skips an unreadable playlist header, no empty playlist row is published. */
+    start_tree();
+    tree_add("/Z.mp3");
+    tree.playlist_text = playlist;
+    tree_add("/list.m3u");
+    tree.fail_text_read = 1;
+    tree.file_skipped = true;
+    ScanStats stats;
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, scanned_playlists(&output));
+    /* Once playlist emission starts, a mid-read failure still aborts rather than publishing partial
+     * playlist links. */
+    start_tree();
+    tree_add("/Z.mp3");
+    tree.playlist_text = playlist;
+    tree_add("/list.m3u");
+    tree.fail_text_read = 4;
+    tree.file_skipped = true;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(4u, tree.text_reads);
+    CHECK_EQUAL(0u, output.length);
+    /* Once a CUE has claimed its audio, a subsequent CUE open failure must still abort even if
+     * file_skipped is reported. */
+    start_tree();
+    tree_add("/Z.mp3");
+    tree_add("/Z.cue");
+    tree.fail_cue_open = 2;
+    tree.file_skipped = true;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(0u, output.length);
 }
 
 static void a_cue_open_failure_only_allows_fallback_before_claiming_audio(void)

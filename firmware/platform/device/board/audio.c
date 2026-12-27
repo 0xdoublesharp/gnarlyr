@@ -983,7 +983,7 @@ void hal_audio_service(void)
         routing.stream_service();
         return;
     }
-    if (!path.engine_ready || path.tone_active) {
+    if (!path.engine_ready || path.tone_active || board_audio_dsp_lent()) {
         return;
     }
     if (transferring) {

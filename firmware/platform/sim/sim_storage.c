@@ -31,6 +31,7 @@ typedef struct SimStorage {
     const char *internal_directory;
     FILE *files[OPEN_FILE_CAPACITY];
     char file_paths[OPEN_FILE_CAPACITY][PATH_CAPACITY];
+    bool staged[OPEN_FILE_CAPACITY];
     DIR *dirs[OPEN_DIR_CAPACITY];
     char dir_paths[OPEN_DIR_CAPACITY][PATH_CAPACITY];
     char listed_names[OPEN_DIR_CAPACITY][PATH_CAPACITY];
@@ -148,6 +149,7 @@ void hal_file_close(HalFile *file)
     if (handle != NULL) {
         fclose(handle);
         storage.files[file->handle] = NULL;
+        storage.staged[file->handle] = false;
     }
     file->handle = -1;
 }
@@ -210,43 +212,49 @@ static bool write_source(FILE *file, uint32_t size, const FileSource *source)
     return true;
 }
 
+static HalReserveResult check_target(const char *resolved, bool replace)
+{
+    struct stat existing;
+    if (stat(resolved, &existing) == 0) {
+        return !replace                    ? HAL_RESERVE_EXISTS
+               : S_ISDIR(existing.st_mode) ? HAL_RESERVE_FAILED
+                                           : HAL_RESERVE_CREATED;
+    }
+    return replace || errno != ENOENT ? HAL_RESERVE_FAILED : HAL_RESERVE_CREATED;
+}
+
+static HalReserveResult finish_temp(const char *temp, const char *resolved, bool replace, bool ok)
+{
+#if defined(_WIN32)
+    bool published = ok && (replace ? replace_file(temp, resolved) : rename(temp, resolved) == 0);
+#else
+    bool published = ok && (replace ? replace_file(temp, resolved) : link(temp, resolved) == 0);
+#endif
+    (void)remove(temp);
+    return published ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+}
+
 static HalReserveResult publish_file(const char *path, uint32_t size, const FileSource *source,
                                      bool replace)
 {
     char resolved[PATH_CAPACITY];
     char temporary[PATH_CAPACITY];
-    struct stat existing;
     if (size == 0 || source == NULL || source->read == NULL ||
         !sim_storage_host_path(path, resolved, sizeof resolved)) {
         return HAL_RESERVE_FAILED;
     }
-    if (stat(resolved, &existing) == 0) {
-        if (!replace) {
-            return HAL_RESERVE_EXISTS;
-        }
-        if (S_ISDIR(existing.st_mode)) {
-            return HAL_RESERVE_FAILED;
-        }
+    HalReserveResult check = check_target(resolved, replace);
+    if (check != HAL_RESERVE_CREATED) {
+        return check;
     }
     int count = snprintf(temporary, sizeof temporary, "%s.tmp", resolved);
-    if (count <= 0 || (size_t)count >= sizeof temporary) {
-        return HAL_RESERVE_FAILED;
-    }
-    FILE *file = fopen(temporary, "wbx");
+    FILE *file = count > 0 && (size_t)count < sizeof temporary ? fopen(temporary, "wbx") : NULL;
     if (file == NULL) {
         return HAL_RESERVE_FAILED;
     }
     bool written = write_source(file, size, source);
     written = fclose(file) == 0 && written;
-#if defined(_WIN32)
-    bool published =
-        written && (replace ? replace_file(temporary, resolved) : rename(temporary, resolved) == 0);
-#else
-    bool published =
-        written && (replace ? replace_file(temporary, resolved) : link(temporary, resolved) == 0);
-#endif
-    (void)remove(temporary);
-    return published ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+    return finish_temp(temporary, resolved, replace, written);
 }
 
 HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
@@ -257,6 +265,79 @@ HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSou
 HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source)
 {
     return publish_file(path, size, source, true);
+}
+
+static void make_parents(char *resolved);
+
+static HalReserveResult stage_open(HalFile *file, const char *path, uint32_t size)
+{
+    char resolved[PATH_CAPACITY];
+    *file = (HalFile){.handle = -1, .size = 0};
+    int slot = free_slot();
+    if (slot < 0 || size == 0 || path == NULL ||
+        !sim_storage_host_path(path, resolved, sizeof resolved)) {
+        return HAL_RESERVE_FAILED;
+    }
+    int len = snprintf(storage.file_paths[slot], PATH_CAPACITY, "%s.stage", resolved);
+    if (len <= 0 || (size_t)len >= PATH_CAPACITY) {
+        return HAL_RESERVE_FAILED;
+    }
+    make_parents(storage.file_paths[slot]);
+    FILE *handle = fopen(storage.file_paths[slot], "w+b");
+    if (handle == NULL) {
+        return HAL_RESERVE_FAILED;
+    }
+    setvbuf(handle, NULL, _IONBF, 0);
+    if (ftruncate(fileno(handle), (off_t)size) != 0) {
+        fclose(handle);
+        (void)remove(storage.file_paths[slot]);
+        return errno == ENOSPC ? HAL_RESERVE_NO_SPACE : HAL_RESERVE_FAILED;
+    }
+    storage.files[slot] = handle;
+    storage.staged[slot] = true;
+    *file = (HalFile){.handle = slot, .size = size};
+    return HAL_RESERVE_CREATED;
+}
+
+static HalReserveResult discard_stage(HalFile *file)
+{
+    FILE *handle = file_of(*file);
+    if (handle != NULL) {
+        fclose(handle);
+        if (storage.staged[file->handle]) {
+            (void)remove(storage.file_paths[file->handle]);
+            storage.staged[file->handle] = false;
+        }
+        storage.files[file->handle] = NULL;
+    }
+    file->handle = -1;
+    return HAL_RESERVE_CREATED;
+}
+
+HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                HalStageAction action)
+{
+    if (action == HAL_STAGE_OPEN || action == HAL_STAGE_DISCARD) {
+        return action == HAL_STAGE_OPEN ? stage_open(file, path, size) : discard_stage(file);
+    }
+    char resolved[PATH_CAPACITY];
+    FILE *handle = file_of(*file);
+    if (handle == NULL || !storage.staged[file->handle] || path == NULL ||
+        !sim_storage_host_path(path, resolved, sizeof resolved)) {
+        return (void)discard_stage(file), HAL_RESERVE_FAILED;
+    }
+    bool replace = action == HAL_STAGE_COMMIT_REPLACE;
+    HalReserveResult check = check_target(resolved, replace);
+    if (check != HAL_RESERVE_CREATED) {
+        return check == HAL_RESERVE_EXISTS ? check
+                                           : ((void)discard_stage(file), HAL_RESERVE_FAILED);
+    }
+    int slot = file->handle;
+    bool ok = fclose(handle) == 0;
+    storage.files[slot] = NULL;
+    storage.staged[slot] = false;
+    file->handle = -1;
+    return finish_temp(storage.file_paths[slot], resolved, replace, ok);
 }
 
 bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uint32_t length)
@@ -276,8 +357,12 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
 
 bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint32_t length)
 {
-    return file_of(file) != NULL &&
-           hal_file_write_at(storage.file_paths[file.handle], offset, bytes, length);
+    FILE *handle = file_of(file);
+    return handle == NULL ? false
+           : storage.staged[file.handle]
+               ? fseek(handle, (long)offset, SEEK_SET) == 0 &&
+                     fwrite(bytes, 1, length, handle) == length
+               : hal_file_write_at(storage.file_paths[file.handle], offset, bytes, length);
 }
 
 HalVolume hal_file_volume(void)
@@ -302,12 +387,12 @@ static void make_parents(char *resolved)
 HalReserveResult hal_file_reserve(const char *path, uint32_t size)
 {
     char resolved[PATH_CAPACITY];
-    struct stat existing;
     if (size == 0 || !sim_storage_host_path(path, resolved, sizeof resolved)) {
         return HAL_RESERVE_FAILED;
     }
-    if (stat(resolved, &existing) == 0) {
-        return HAL_RESERVE_EXISTS;
+    HalReserveResult check = check_target(resolved, false);
+    if (check != HAL_RESERVE_CREATED) {
+        return check;
     }
     make_parents(resolved);
     FILE *handle = fopen(resolved, "wbx");
@@ -316,11 +401,7 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     }
     bool sized = ftruncate(fileno(handle), (off_t)size) == 0;
     sized = fclose(handle) == 0 && sized;
-    if (!sized) {
-        (void)remove(resolved);
-        return HAL_RESERVE_FAILED;
-    }
-    return HAL_RESERVE_CREATED;
+    return sized ? HAL_RESERVE_CREATED : ((void)remove(resolved), HAL_RESERVE_FAILED);
 }
 
 HalReserveResult hal_file_grow(const char *path, uint32_t size)
@@ -334,10 +415,9 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
     if (existing.st_size >= (off_t)size) {
         return HAL_RESERVE_EXISTS;
     }
-    if (truncate(resolved, (off_t)size) == 0) {
-        return HAL_RESERVE_CREATED;
-    }
-    return errno == ENOSPC ? HAL_RESERVE_NO_SPACE : HAL_RESERVE_FAILED;
+    return truncate(resolved, (off_t)size) == 0 ? HAL_RESERVE_CREATED
+           : errno == ENOSPC                    ? HAL_RESERVE_NO_SPACE
+                                                : HAL_RESERVE_FAILED;
 }
 
 bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
@@ -370,10 +450,8 @@ HalReserveResult hal_internal_file_reserve(const char *path, uint32_t size)
 void sim_storage_close_all(void)
 {
     for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
-        if (storage.files[slot] != NULL) {
-            fclose(storage.files[slot]);
-            storage.files[slot] = NULL;
-        }
+        HalFile file = {.handle = slot};
+        (void)discard_stage(&file);
     }
 }
 
@@ -453,10 +531,8 @@ static bool describe(int slot, const char *name, HalDirEntry *entry)
     entry->size =
         entry->directory || (uint64_t)status.st_size > UINT32_MAX ? 0 : (uint32_t)status.st_size;
     entry->modified = (uint32_t)status.st_mtime;
-    memcpy(entry->name, name, name_length);
-    entry->name[name_length] = '\0';
-    memcpy(storage.listed_names[slot], name, name_length);
-    storage.listed_names[slot][name_length] = '\0';
+    memcpy(entry->name, name, name_length + 1);
+    memcpy(storage.listed_names[slot], name, name_length + 1);
     storage.listed_directories[slot] = entry->directory;
     storage.listed_slot = slot;
     return true;

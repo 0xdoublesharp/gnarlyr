@@ -387,6 +387,13 @@ static FatReserveResult allocate_clusters(FatVolume *volume, FatFile *bitmap, ui
     return FAT_RESERVE_CREATED;
 }
 
+FatReserveResult exfat_allocate_clusters(FatVolume *volume, uint32_t clusters, FatFile *file)
+{
+    FatFile bitmap;
+    return exfat_find_bitmap(volume, &bitmap) ? allocate_clusters(volume, &bitmap, clusters, file)
+                                              : FAT_RESERVE_FAILED;
+}
+
 static FatReserveResult append_clusters(FatVolume *volume, const FatEntryLocation *where,
                                         FatTail tail, uint32_t added)
 {
@@ -409,8 +416,9 @@ static FatReserveResult append_clusters(FatVolume *volume, const FatEntryLocatio
                                                                            : FAT_RESERVE_FAILED;
 }
 
-FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,
-                                  uint32_t size)
+__attribute__((noinline)) FatReserveResult exfat_grow_entry(FatVolume *volume, FatFile *parent,
+                                                            const FatEntryLocation *where,
+                                                            uint32_t size)
 {
     if (where->index % ENTRIES_PER_SECTOR == ENTRIES_PER_SECTOR - 1) {
         return FAT_RESERVE_FAILED;
@@ -445,12 +453,27 @@ static uint32_t stored_length(const FatVolume *volume, const FatNewEntry *entry)
     return entry->directory ? (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift : entry->size;
 }
 
-FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
-                                    const FatNewEntry *entry, FatCreatedEntry *created)
+static bool valid_old_exfat_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where)
+{
+    if (!exfat_valid_entry_checksum(volume, parent, where) || where->valid_length > where->length) {
+        return false;
+    }
+    if (where->length == 0) {
+        return where->first_cluster == 0;
+    }
+    FatTail tail;
+    return fat_find_tail(volume, where, &tail) &&
+           tail.count == fat_size_clusters(volume, where->length);
+}
+
+__attribute__((noinline)) FatReserveResult exfat_create_entry(FatVolume *volume,
+                                                              FatParentDir *parent,
+                                                              const FatNewEntry *entry,
+                                                              FatCreatedEntry *created)
 {
     FatFile bitmap;
     FatSlotSearch slot = {.slot = 0};
-    uint32_t clusters = fat_new_cluster_count(volume, entry);
+    uint32_t clusters = entry->staged != NULL ? 0 : fat_new_cluster_count(volume, entry);
     uint32_t count = set_entry_count(entry);
     if (!exfat_find_bitmap(volume, &bitmap)) {
         return FAT_RESERVE_FAILED;
@@ -463,8 +486,10 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
         }
     }
     uint32_t length = stored_length(volume, entry);
-    created->file = (FatFile){.size = length, .directory = entry->directory};
-    if (result == FAT_RESERVE_CREATED) {
+    created->file = entry->staged != NULL
+                        ? *entry->staged
+                        : (FatFile){.size = length, .directory = entry->directory};
+    if (result == FAT_RESERVE_CREATED && entry->staged == NULL) {
         result = allocate_clusters(volume, &bitmap, clusters, &created->file);
     }
     if (result != FAT_RESERVE_CREATED) {
@@ -474,56 +499,61 @@ FatReserveResult exfat_create_entry(FatVolume *volume, FatParentDir *parent,
     created->count = count;
     uint8_t entries[MAXIMUM_SET_ENTRIES * ENTRY_SIZE];
     build_set(entries, entry, &created->file, length);
-    bool written = fat_prepare_contents(volume, &created->file, entry) &&
-                   fat_terminate_directory(volume, &parent->file, &slot, count) &&
-                   write_set(volume, &parent->file, slot.slot, entries, count);
-    return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
-}
-
-FatReserveResult exfat_replace_entry(FatVolume *volume, FatFile *parent,
-                                     const FatEntryLocation *where, const FatNewEntry *entry)
-{
-    if (where->directory) {
+    bool ready = entry->staged != NULL ? true : fat_prepare_contents(volume, &created->file, entry);
+    if (!ready || !fat_terminate_directory(volume, &parent->file, &slot, count)) {
+        if (entry->staged == NULL && ready) {
+            (void)exfat_release_clusters(volume, &created->file);
+        }
         return FAT_RESERVE_FAILED;
     }
+    if (!write_set(volume, &parent->file, slot.slot, entries, count)) {
+        if (entry->staged != NULL) {
+            entry->staged->first_cluster = 0;
+        }
+        return FAT_RESERVE_FAILED;
+    }
+    return FAT_RESERVE_CREATED;
+}
+
+__attribute__((noinline)) FatReserveResult exfat_replace_entry(FatVolume *volume, FatFile *parent,
+                                                               const FatEntryLocation *where,
+                                                               const FatNewEntry *entry)
+{
     if (where->index % ENTRIES_PER_SECTOR == ENTRIES_PER_SECTOR - 1) {
         return FAT_RESERVE_EXISTS;
     }
     uint8_t old_entries[2 * ENTRY_SIZE];
-    FatFile bitmap;
-    if (!copy_entry(volume, parent, where->index, old_entries) ||
-        !copy_entry(volume, parent, where->index + 1, old_entries + ENTRY_SIZE) ||
-        !exfat_find_bitmap(volume, &bitmap)) {
+    if (!valid_old_exfat_entry(volume, parent, where) ||
+        !copy_entry(volume, parent, where->index, old_entries) ||
+        !copy_entry(volume, parent, where->index + 1, old_entries + ENTRY_SIZE)) {
         return FAT_RESERVE_FAILED;
     }
-    FatFile fresh = {.size = entry->size};
-    FatReserveResult result =
-        allocate_clusters(volume, &bitmap, fat_size_clusters(volume, entry->size), &fresh);
+    FatFile fresh;
+    FatReserveResult result = fat_prepare_file(volume, entry, &fresh);
     if (result != FAT_RESERVE_CREATED) {
         return result;
-    }
-    if (!fat_prepare_contents(volume, &fresh, entry)) {
-        return FAT_RESERVE_FAILED;
     }
     FatParentDir update = {.file = fresh,
                            .container = *parent,
                            .entry_slot = where->index,
                            .entry_count = where->count};
     if (!update_entry_lengths(volume, &update, entry->size, entry->size)) {
-        volume->cache_count = 0;
-        volume->lent_count = 0;
-        volume->fat_sector_valid = false;
+        fat_invalidate_cache(volume);
         uint8_t current[2 * ENTRY_SIZE];
         if (copy_entry(volume, parent, where->index, current) &&
             copy_entry(volume, parent, where->index + 1, current + ENTRY_SIZE) &&
             __builtin_memcmp(current, old_entries, sizeof old_entries) == 0) {
-            (void)fat_release_clusters(volume, &fresh);
+            if (entry->staged == NULL) {
+                (void)exfat_release_clusters(volume, &fresh);
+            }
+        } else if (entry->staged != NULL) {
+            entry->staged->first_cluster = 0;
         }
         return FAT_RESERVE_FAILED;
     }
     FatFile old = {.first_cluster = where->first_cluster,
                    .size = where->length,
                    .contiguous = where->contiguous};
-    (void)fat_release_clusters(volume, &old);
+    (void)exfat_release_clusters(volume, &old);
     return FAT_RESERVE_CREATED;
 }

@@ -216,6 +216,54 @@ CORE_COLD HalReserveResult hal_file_replace(const char *path, uint32_t size,
     return reserve_path(path, size, source, 2);
 }
 
+CORE_COLD HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                          HalStageAction action)
+{
+    uint32_t slot;
+    FatVolume *target;
+    FatReserveRequest request = {.replace = action == HAL_STAGE_COMMIT_REPLACE};
+    if (action == HAL_STAGE_OPEN) {
+        *file = (HalFile){.handle = -1, .size = 0};
+        slot = (uint32_t)free_slot();
+        target = path != NULL ? board_route_volume(&path) : NULL;
+        if (slot >= OPEN_FILE_CAPACITY || target == NULL || size == 0) {
+            return HAL_RESERVE_FAILED;
+        }
+        request.size = size;
+        request.stage = FAT_STAGE_ALLOC;
+    } else {
+        slot = file_slot(*file);
+        target = slot < OPEN_FILE_CAPACITY ? file_volumes[slot] : NULL;
+        if (target == NULL) {
+            file->handle = -1;
+            return action == HAL_STAGE_DISCARD ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+        }
+        if (action == HAL_STAGE_DISCARD) {
+            path = "/";
+            request.stage = FAT_STAGE_RELEASE;
+        } else {
+            if (path == NULL || board_route_volume(&path) != target) {
+                return HAL_RESERVE_FAILED;
+            }
+            request.size = files[slot].size;
+            request.stage = FAT_STAGE_COMMIT;
+        }
+    }
+    request.staged = &files[slot];
+    HalReserveResult result = reserve_in(target, path, &request);
+    if (action == HAL_STAGE_OPEN) {
+        if (result == HAL_RESERVE_CREATED) {
+            fat_attach_extents(&files[slot], &extents[slot]);
+            file_volumes[slot] = target;
+            *file = (HalFile){.handle = (int32_t)(file_epoch | slot), .size = size};
+        }
+    } else if (action == HAL_STAGE_DISCARD || result != HAL_RESERVE_EXISTS) {
+        file_volumes[slot] = NULL;
+        file->handle = -1;
+    }
+    return result;
+}
+
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
     return reserve_path(path, size, NULL, 1);

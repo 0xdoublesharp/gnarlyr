@@ -320,12 +320,17 @@ def latin1_text(text, table):
         raw = text.encode("latin-1")
     except UnicodeEncodeError:
         return text
-    return cjk_codec.decode_tag(raw, table)
+    return cjk_codec.decode_tag(raw[:1023], table)
 
 
 def id3_texts(frame, table):
-    texts = [str(text) for text in frame.text]
-    return texts if frame.encoding != 0 else [latin1_text(text, table) for text in texts]
+    if frame.encoding == 0:
+        return [latin1_text(str(text), table) for text in frame.text]
+    if frame.encoding == 1:
+        return [cap_utf16le_value(text, 1020) for text in frame.text]
+    if frame.encoding == 2:
+        return [cap_utf16le_value(text, 1022) for text in frame.text]
+    return [cap_utf8_value(text, 1023) for text in frame.text]
 
 
 def id3_values(tags, table=None):
@@ -344,11 +349,61 @@ def mp4_text(value):
     return str(value[0]) if isinstance(value, tuple) else str(value)
 
 
+def decode_c_utf8(raw):
+    out = []
+    index = 0
+    length = len(raw)
+    while index < length:
+        lead = raw[index]
+        index += 1
+        if lead < 0x80:
+            code = lead
+        else:
+            extra = 3 if lead >= 0xF0 else 2 if lead >= 0xE0 else 1 if lead >= 0xC0 else 0
+            if extra == 0:
+                code = 0xFFFD
+            else:
+                code = lead & (0x3F >> extra)
+                for _ in range(extra):
+                    if index >= length:
+                        break
+                    code = (code << 6) | (raw[index] & 0x3F)
+                    index += 1
+        out.append(chr(code) if 0 <= code <= 0x10FFFF and not (0xD800 <= code <= 0xDFFF) else "\ufffd")
+    return "".join(out)
+
+
+def decode_c_utf16le(raw):
+    out = []
+    index = 0
+    length = len(raw)
+    while index + 1 < length:
+        unit = raw[index] | (raw[index + 1] << 8)
+        index += 2
+        if 0xD800 <= unit < 0xDC00 and index + 1 < length:
+            low = raw[index] | (raw[index + 1] << 8)
+            if 0xDC00 <= low < 0xE000:
+                index += 2
+                unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
+        out.append(chr(unit) if 0 <= unit <= 0x10FFFF and not (0xD800 <= unit <= 0xDFFF) else "\ufffd")
+    return "".join(out)
+
+
+def cap_utf8_value(text, limit=1024):
+    raw = str(text).encode("utf-8")
+    return decode_c_utf8(raw[:limit]) if len(raw) > limit else str(text)
+
+
+def cap_utf16le_value(text, limit=1024):
+    raw = str(text).encode("utf-16-le")
+    return decode_c_utf16le(raw[:limit]) if len(raw) > limit else str(text)
+
+
 def mp4_values(tags):
     values = {}
     for field_name, atom in zip(FIELDS, MP4_ATOMS):
         if atom in tags:
-            values[field_name] = [mp4_text(value) for value in tags[atom]]
+            values[field_name] = [cap_utf8_value(mp4_text(value)) for value in tags[atom]]
     return values
 
 
@@ -358,7 +413,7 @@ def ape_values(tags):
     for field_name, key in zip(FIELDS, APE_KEYS):
         value = by_key.get(key)
         if value is not None and value.kind == 0:
-            values[field_name] = list(value)
+            values[field_name] = [cap_utf8_value(item) for item in value]
     return values
 
 
@@ -366,14 +421,14 @@ def asf_values(tags):
     values = {}
     for field_name, key in zip(FIELDS, ASF_KEYS):
         if key in tags:
-            values[field_name] = [str(value) for value in tags[key]]
+            values[field_name] = [cap_utf16le_value(value) for value in tags[key]]
     return values
 
 
 def vorbis_values(tags):
     values = {}
     for key, value in tags:
-        values.setdefault(key.lower(), []).append(value)
+        values.setdefault(key.lower(), []).append(cap_utf8_value(value))
     return {field_name: values[field_name] for field_name in FIELDS if field_name in values}
 
 

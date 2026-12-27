@@ -11,8 +11,9 @@ CORE_COLD FatReserveResult fat_reserve_request(FatVolume *volume, const char *pa
                                                const FatReserveRequest *request)
 {
     uint8_t previous;
-    const StorageReserveEntry *entry =
-        board_audio_dsp_borrow(STORAGE_RESERVE_MODULE_NUMBER, &previous);
+    uint32_t module = volume->type == FAT_TYPE_EXFAT ? STORAGE_RESERVE_EXFAT_MODULE_NUMBER
+                                                     : STORAGE_RESERVE_MODULE_NUMBER;
+    const StorageReserveEntry *entry = board_audio_dsp_borrow(module, &previous);
     FatReserveResult result =
         entry != NULL ? entry->reserve(volume, path, request) : FAT_RESERVE_FAILED;
     board_audio_dsp_return(previous);

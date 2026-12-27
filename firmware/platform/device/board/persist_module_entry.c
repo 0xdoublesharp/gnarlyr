@@ -14,4 +14,6 @@ const PersistModuleEntry PERSIST_MODULE_ENTRY = {
     .mount = fat_mount,
     .mountable = fat_mountable_with,
     .file_delete = fat_delete,
+    .queue_build = play_queue_build,
+    .queue_use_order = play_queue_use_order,
 };

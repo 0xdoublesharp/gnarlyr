@@ -286,6 +286,11 @@ static void replacing_a_file_atomically_updates_or_preserves_contents(void)
     sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
     SimBytesSource first = {.bytes = FIRST};
     FileSource first_in = {.read = read_sim_bytes, .context = &first};
+    (void)hal_file_remove(PATH);
+    /* Replacing a missing destination must fail without creating it. */
+    CHECK_EQUAL(HAL_RESERVE_FAILED, hal_file_replace(PATH, sizeof FIRST, &first_in));
+    CHECK(!hal_file_open(&file, PATH));
+    first.offset = 0;
     CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_publish(PATH, sizeof FIRST, &first_in));
     SimBytesSource broken = {.bytes = SECOND, .fail = true};
     FileSource broken_in = {.read = read_sim_bytes, .context = &broken};
@@ -303,6 +308,17 @@ static void replacing_a_file_atomically_updates_or_preserves_contents(void)
     CHECK(hal_file_read(file, 0, seen, sizeof SECOND));
     hal_file_close(&file);
     CHECK(memcmp(seen, SECOND, sizeof SECOND) == 0);
+    /* Staged commit honors EXISTS and replace, and discard removes temporary file. */
+    HalFile staged;
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, PATH, sizeof FIRST, HAL_STAGE_OPEN));
+    CHECK(hal_file_write_open(staged, 0, FIRST, sizeof FIRST));
+    CHECK_EQUAL(HAL_RESERVE_EXISTS, hal_file_stage(&staged, PATH, 0, HAL_STAGE_COMMIT_CREATE));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, PATH, 0, HAL_STAGE_COMMIT_REPLACE));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof FIRST, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof FIRST));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, FIRST, sizeof FIRST) == 0);
     CHECK(hal_file_remove(PATH));
 }
 

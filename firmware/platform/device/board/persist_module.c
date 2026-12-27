@@ -164,6 +164,25 @@ CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
     return removed;
 }
 
+CORE_COLD bool play_queue_build(PlayQueue *queue, const Library *library, PlayQueuePlan plan)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool built = entry != NULL && entry->queue_build(queue, library, plan);
+    board_audio_dsp_return(previous);
+    return built;
+}
+
+CORE_COLD bool play_queue_use_order(PlayQueue *queue, const Library *library,
+                                    const TrackOrder *order, PlayQueuePlan plan)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool ok = entry != NULL && entry->queue_use_order(queue, library, order, plan);
+    board_audio_dsp_return(previous);
+    return ok;
+}
+
 CORE_COLD void track_order_job_abort(TrackOrderJob *job)
 {
     if (job->write.result == STORE_WORKING) {

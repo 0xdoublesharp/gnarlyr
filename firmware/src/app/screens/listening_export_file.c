@@ -4,7 +4,6 @@
 #include <string.h>
 
 #include "core/string_builder.h"
-#include "hal/audio.h"
 #include "hal/system.h"
 #include "playback/listening_export.h"
 
@@ -12,6 +11,7 @@ enum {
     LOG_EXTENSION_BYTES = 4,
     HEADER_PROBE_BYTES = 256,
     COMPARE_CHUNK_BYTES = 256,
+    COPY_CHUNK_BYTES = 512,
     MAX_HEADER_LINES = 3,
     MAX_SUFFIX_TRIES = 1000
 };
@@ -22,11 +22,6 @@ typedef enum CandidateKind {
     CANDIDATE_FOREIGN,
     CANDIDATE_ERROR
 } CandidateKind;
-
-typedef struct TempSource {
-    HalFile file;
-    uint32_t offset;
-} TempSource;
 
 enum {
     COMPARE_LINE_START,
@@ -151,7 +146,7 @@ static bool step_byte(ListeningExportCommit *commit, uint8_t byte, bool matches)
     return false;
 }
 
-static void close_handle(HalFile *file, bool *open)
+__attribute__((noinline)) static void close_handle(HalFile *file, bool *open)
 {
     if (*open) {
         hal_file_close(file);
@@ -161,41 +156,65 @@ static void close_handle(HalFile *file, bool *open)
 
 void listening_export_commit_abort(ListeningExportCommit *commit)
 {
+    if (commit->staged_open) {
+        if (!hal_storage_usb_busy()) {
+            (void)hal_file_stage(&commit->staged, NULL, 0, HAL_STAGE_DISCARD);
+        } else {
+            hal_file_close(&commit->staged);
+        }
+        commit->staged_open = false;
+    }
     close_handle(&commit->cand, &commit->cand_open);
     close_handle(&commit->tmp, &commit->tmp_open);
 }
 
-static bool read_temp(void *context, void *buffer, uint32_t length)
+__attribute__((noinline)) static StoreResult finish_commit(ListeningExportCommit *commit,
+                                                           StoreResult out)
 {
-    TempSource *source = context;
-    hal_system_keep_alive();
-    hal_audio_service();
-    if (!hal_file_read(source->file, source->offset, buffer, length)) {
-        return false;
-    }
-    source->offset += length;
-    return true;
+    listening_export_commit_abort(commit);
+    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
+    return out;
 }
 
-__attribute__((noinline)) static StoreResult
-finish_publish(ListeningExportCommit *commit, const char *path, bool replace, StringId *reason)
+static StoreResult copy_step(ListeningExportCommit *commit, const char *path, uint8_t *buf,
+                             StringId *reason)
 {
-    TempSource source = {.file = commit->tmp};
-    FileSource input = {.read = read_temp, .context = &source};
-    HalReserveResult result = replace ? hal_file_replace(path, commit->tmp.size, &input)
-                                      : hal_file_publish(path, commit->tmp.size, &input);
-    if (replace && result == HAL_RESERVE_EXISTS) {
+    if (!commit->staged_open) {
+        if (!reserve_ok(hal_file_stage(&commit->staged, path, commit->tmp.size, HAL_STAGE_OPEN),
+                        reason)) {
+            return finish_commit(commit, STORE_FAILED);
+        }
+        commit->staged_open = true;
+        commit->copy_off = 0;
+        return STORE_WORKING;
+    }
+    if (commit->copy_off < commit->tmp.size) {
+        uint32_t left = commit->tmp.size - commit->copy_off;
+        uint32_t count = left < COPY_CHUNK_BYTES ? left : COPY_CHUNK_BYTES;
+        if (!hal_file_read(commit->tmp, commit->copy_off, buf, count) ||
+            !hal_file_write_open(commit->staged, commit->copy_off, buf, count)) {
+            *reason = STR_EXPORT_WRITE_FAILED;
+            return finish_commit(commit, STORE_FAILED);
+        }
+        commit->copy_off += count;
+        return STORE_WORKING;
+    }
+    HalReserveResult result =
+        hal_file_stage(&commit->staged, path, 0,
+                       commit->replace ? HAL_STAGE_COMMIT_REPLACE : HAL_STAGE_COMMIT_CREATE);
+    if (result == HAL_RESERVE_EXISTS) {
+        commit->target_ready = false;
         commit->suffix++;
         return STORE_WORKING;
     }
-    listening_export_commit_abort(commit);
-    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
-    return reserve_ok(result, reason) ? STORE_DONE : STORE_FAILED;
+    commit->staged_open = false;
+    return finish_commit(commit, reserve_ok(result, reason) ? STORE_DONE : STORE_FAILED);
 }
 
 StoreResult listening_export_commit_step(ListeningExportCommit *commit, const ListeningRoot *root,
                                          char *path, StringId *reason)
 {
+    uint8_t buf[COPY_CHUNK_BYTES];
     hal_system_keep_alive();
     if (!commit->tmp_open) {
         commit->first = history_first(root);
@@ -208,13 +227,17 @@ StoreResult listening_export_commit_step(ListeningExportCommit *commit, const Li
             goto fail;
         }
     }
+    if (commit->target_ready) {
+        return copy_step(commit, path, buf, reason);
+    }
     if (!commit->cand_open) {
         if (commit->suffix >= MAX_SUFFIX_TRIES) {
             goto fail;
         }
         format_candidate(commit->first, commit->suffix, path, LISTENING_VALUE_BYTES);
         if (!hal_file_open(&commit->cand, path)) {
-            return finish_publish(commit, path, false, reason);
+            commit->replace = false;
+            goto ready;
         }
         commit->cand_open = true;
         CandidateKind kind =
@@ -232,8 +255,8 @@ StoreResult listening_export_commit_step(ListeningExportCommit *commit, const Li
         commit->saw_play = false;
         return STORE_WORKING;
     }
-    uint8_t cand_buf[COMPARE_CHUNK_BYTES];
-    uint8_t tmp_buf[COMPARE_CHUNK_BYTES];
+    uint8_t *cand_buf = buf;
+    uint8_t *tmp_buf = buf + COMPARE_CHUNK_BYTES;
     uint32_t left = commit->cand.size - commit->cand_off;
     uint32_t count = left < COMPARE_CHUNK_BYTES ? left : COMPARE_CHUNK_BYTES;
     uint32_t tmp_left = commit->tmp.size - commit->tmp_off;
@@ -255,7 +278,10 @@ StoreResult listening_export_commit_step(ListeningExportCommit *commit, const Li
     close_handle(&commit->cand, &commit->cand_open);
     if (commit->saw_play && commit->mode != COMPARE_PLAY && commit->mode != COMPARE_PAD_MAYBE &&
         commit->mode != COMPARE_PAD_SPACE) {
-        return finish_publish(commit, path, true, reason);
+        commit->replace = true;
+    ready:
+        commit->target_ready = true;
+        return STORE_WORKING;
     }
 next:
     close_handle(&commit->cand, &commit->cand_open);
@@ -263,7 +289,5 @@ next:
     return STORE_WORKING;
 fail:
     *reason = STR_EXPORT_WRITE_FAILED;
-    listening_export_commit_abort(commit);
-    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
-    return STORE_FAILED;
+    return finish_commit(commit, STORE_FAILED);
 }

@@ -63,13 +63,22 @@ static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
     return !builder.overflowed;
 }
 
-__attribute__((noinline)) static void become_idle(Player *player)
+__attribute__((noinline)) static void stop_playback(Player *player, bool reset_failures)
 {
     player->state = PLAYER_IDLE;
     player->loaded = false;
     player->pending.active = false;
     player->paused_position_ms = 0;
-    player->failures = 0;
+    if (reset_failures) {
+        player->failures = 0;
+    }
+}
+
+static uint32_t queue_track_limit(const Player *player)
+{
+    return player->queue.stored_order == NULL && player->queue.plan.shuffle == SHUFFLE_ALBUMS
+               ? library_music_count(player->library, LIBRARY_TRACKS)
+               : player->queue.count;
 }
 
 static bool store_up_next(Player *player, const UpNext *up_next)
@@ -166,12 +175,13 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
     uint16_t track = 0;
     player->rewind_pause = RESUME_REWIND_NONE;
     if (!current_track(player, &track)) {
-        become_idle(player);
+        stop_playback(player, true);
         return START_STOP;
     }
     if (!track_audio(player, track, &audio)) {
-        become_idle(player);
-        return library_hidden(player->library, track) ? START_SKIP : START_STOP;
+        bool hidden = library_hidden(player->library, track);
+        stop_playback(player, !hidden);
+        return hidden ? START_SKIP : START_STOP;
     }
     player->spoken = player->disc.minutes == 0 && spoken_kind_of(audio.path) != SPOKEN_NONE;
     start_ms = from_bookmark ? resume_point(player, track, start_ms) : start_ms;
@@ -191,7 +201,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
         player->refusal = hal_audio_refusal();
         player->refused_track = track;
         player->refusal_count++;
-        become_idle(player);
+        stop_playback(player, false);
         return START_SKIP;
     }
     player->state = player->hold_pause ? PLAYER_PAUSED : PLAYER_PLAYING;
@@ -275,12 +285,16 @@ static bool step_queue(Player *player, int direction, bool wrap)
 bool player_start_playable(Player *player, uint32_t start_ms, int direction, bool wrap)
 {
     uint32_t started_ms = hal_clock_milliseconds();
+    uint32_t limit = queue_track_limit(player);
     StartOutcome outcome = try_track(player, start_ms, true);
-    for (uint16_t tries = 1; tries < player->queue.count && keep_skipping(outcome, started_ms) &&
-                             step_queue(player, direction, wrap);
+    for (uint32_t tries = 1;
+         tries < limit && keep_skipping(outcome, started_ms) && step_queue(player, direction, wrap);
          tries++) {
         hal_system_keep_alive();
         outcome = try_track(player, 0, true);
+    }
+    if (outcome != START_PLAYING) {
+        player->failures = 0;
     }
     return outcome == START_PLAYING;
 }
@@ -674,10 +688,12 @@ static bool advance_disc(Player *player)
 CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, bool failed)
 {
     player->ab_repeat = 0;
-    uint32_t limit = !failed || player->stop_after_track || player->repeat == REPEAT_OFF ? 0u
-                     : player->queue.plan.shuffle == SHUFFLE_ALBUMS
-                         ? library_music_count(player->library, LIBRARY_TRACKS)
-                         : player->queue.count;
+    if (!failed) {
+        player->failures = 0;
+    }
+    uint32_t limit = !failed || player->stop_after_track || player->repeat == REPEAT_OFF
+                         ? 0u
+                         : queue_track_limit(player);
     if (failed && !player->stop_after_track &&
         skip_holding_pause(player, 1, ++player->failures <= limit)) {
         return;
@@ -696,7 +712,7 @@ CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, boo
         player->pending.active = false;
         player->rewind_pause = RESUME_REWIND_NONE;
     } else {
-        become_idle(player);
+        stop_playback(player, true);
         if (player->disc.minutes != 0) {
             player->disc.flags &= (uint8_t)~DISC_PLAY_INTRO;
             hal_audio_release();
@@ -976,30 +992,18 @@ __attribute__((noinline)) PlayerStatus player_playback_status(const Player *play
 void player_refusal_text(HalAudioRefusal refusal, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
-    switch (refusal.problem) {
-    case HAL_AUDIO_PROBLEM_RATE: {
+    if (refusal.problem == HAL_AUDIO_PROBLEM_RATE) {
         char rate[16];
         format_sample_rate(refusal.sample_rate, rate, sizeof rate);
         i18n_format_text(&builder, STR_RATE_UNSUPPORTED, rate);
         return;
     }
-    case HAL_AUDIO_PROBLEM_FORMAT:
-        string_builder_append(&builder, i18n_text(STR_TYPE_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_WMA:
-        string_builder_append(&builder, i18n_text(STR_WMA_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_APE:
-        string_builder_append(&builder, i18n_text(STR_APE_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_AAC_ONLY:
-        string_builder_append(&builder, i18n_text(STR_M4A_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_UNREADABLE:
-    case HAL_AUDIO_PROBLEM_NONE:
-        break;
-    }
-    string_builder_append(&builder, i18n_text(STR_TRACK_UNREADABLE));
+    StringId id = refusal.problem == HAL_AUDIO_PROBLEM_FORMAT     ? STR_TYPE_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_WMA      ? STR_WMA_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_APE      ? STR_APE_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_AAC_ONLY ? STR_M4A_UNSUPPORTED
+                                                                  : STR_TRACK_UNREADABLE;
+    string_builder_append(&builder, i18n_text(id));
 }
 
 void player_set_replay_gain(Player *player, ReplayGainChoice choice)
@@ -1028,12 +1032,11 @@ void player_set_speed(Player *player, uint16_t speed)
 
 void player_set_transitions(Player *player, bool fade, uint8_t tenths)
 {
-    if (player->fade_transitions == fade && player->transition_tenths == tenths) {
-        return;
+    if (player->fade_transitions != fade || player->transition_tenths != tenths) {
+        player->fade_transitions = fade;
+        player->transition_tenths = tenths;
+        player_requeue(player);
     }
-    player->fade_transitions = fade;
-    player->transition_tenths = tenths;
-    player_requeue(player);
 }
 
 void player_set_stop_after_track(Player *player, bool stop)
@@ -1052,11 +1055,8 @@ PlayerMark player_repeat_mark(Player *player)
 {
     uint8_t before = player->ab_repeat;
     player->ab_repeat = player->loaded ? hal_audio_repeat_mark(false) : 0;
-    if (before == 1 && player->ab_repeat == 1) {
-        return PLAYER_MARK_REFUSED;
-    }
-    if (before == 0 && player->ab_repeat == 0) {
-        return PLAYER_MARK_NO_TRACK;
+    if (before == player->ab_repeat && before <= 1) {
+        return before == 1 ? PLAYER_MARK_REFUSED : PLAYER_MARK_NO_TRACK;
     }
     player_requeue(player);
     static const uint8_t MARKS[] = {PLAYER_MARK_CLEARED, PLAYER_MARK_A, PLAYER_MARK_B};

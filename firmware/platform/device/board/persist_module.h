@@ -3,6 +3,7 @@
 #include <stdint.h>
 
 #include "device/fat.h"
+#include "playback/play_queue.h"
 #include "playback/session_journal.h"
 #include "playback/track_order.h"
 #include "settings/settings.h"
@@ -26,6 +27,9 @@ typedef struct PersistModuleEntry {
     bool (*mount)(FatVolume *volume, BlockDevice device);
     bool (*mountable)(BlockDevice device, uint32_t *sector);
     bool (*file_delete)(FatVolume *volume, const char *path);
+    bool (*queue_build)(PlayQueue *queue, const Library *library, PlayQueuePlan plan);
+    bool (*queue_use_order)(PlayQueue *queue, const Library *library, const TrackOrder *order,
+                            PlayQueuePlan plan);
 } PersistModuleEntry;
 
 extern const PersistModuleEntry PERSIST_MODULE_ENTRY;

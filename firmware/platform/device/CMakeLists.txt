@@ -241,7 +241,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_long_name
     hal_file_reserve
     hal_file_publish
-    hal_file_replace
+    hal_file_stage
     footer_hints_height
     footer_hints_draw
     label_draw
@@ -825,7 +825,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module STREQUAL "ledger" OR module MATCHES "^debug_re(port|cords)$")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "reserve_exfat" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module STREQUAL "ledger" OR module MATCHES "^debug_re(port|cords)$")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -1024,14 +1024,24 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             dsd_stream_read=audio_dsd_read
         )
     endif()
-    if(module STREQUAL "reserve")
+    if(module STREQUAL "reserve" OR module STREQUAL "reserve_exfat")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
         target_compile_options(${module_target}_objects PRIVATE -Oz -flto -ffat-lto-objects)
-        target_compile_definitions(${module_target}_objects PRIVATE
-            fat_reserve=storage_reserve_empty_run
-            fat_reserve_request=storage_reserve_run
-            fat_delete=storage_delete_run
-        )
+        if(module STREQUAL "reserve")
+            target_compile_definitions(${module_target}_objects PRIVATE
+                FAT_RESERVE_FAT_ONLY=1
+                fat_reserve=storage_reserve_empty_run
+                fat_reserve_request=storage_reserve_run
+                fat_delete=storage_delete_run
+            )
+        else()
+            target_compile_definitions(${module_target}_objects PRIVATE
+                FAT_RESERVE_EXFAT_ONLY=1
+                fat_reserve=storage_reserve_exfat_empty_run
+                fat_reserve_request=storage_reserve_exfat_run
+                fat_delete=storage_delete_exfat_run
+            )
+        endif()
     endif()
     if(module MATCHES "^debug_re(port|cords)$")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
@@ -1089,6 +1099,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             session_journal_open=persist_session_journal_open
             session_journal_previous=persist_session_journal_previous
             session_journal_save=persist_session_journal_save
+            play_queue_build=persist_play_queue_build
+            play_queue_use_order=persist_play_queue_use_order
             track_order_open=persist_track_order_open
             track_order_open_at=persist_track_order_open_at
             track_order_read=persist_track_order_read
@@ -1102,11 +1114,16 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
     if(module MATCHES "^(dsp|ogg|source|dsd|ape_wma)$")
         target_compile_options(${module_target}_objects PRIVATE -Os)
+    elseif(module STREQUAL "listening")
+        target_compile_options(${module_target}_objects PRIVATE
+            -Oz -fno-schedule-insns2 -fno-move-loop-invariants
+            -fno-caller-saves -fno-tree-dominator-opts -fno-reorder-blocks)
     elseif(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
     if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "tape" OR module STREQUAL "equalizer"
-       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment")
+       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment"
+       OR module STREQUAL "reserve" OR module STREQUAL "reserve_exfat")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
@@ -1127,7 +1144,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     )
     if(module STREQUAL "reserve")
         target_link_options(${module_target} PRIVATE
-            -Oz -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    elseif(module STREQUAL "reserve_exfat")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -fipa-pta
+            -Wl,--require-defined=RESERVE_EXFAT_MODULE_ENTRY)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
@@ -1148,7 +1169,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "m4a_fragment")
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -Wl,--require-defined=M4A_FRAGMENT_MODULE_ENTRY)
-    elseif(module MATCHES "^(listening|views|stage|tape)$")
+    elseif(module STREQUAL "listening")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -fipa-pta
+            -Wl,--require-defined=LISTENING_MODULE_ENTRY)
+    elseif(module MATCHES "^(views|stage|tape)$")
         string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=${module_name}_MODULE_ENTRY)

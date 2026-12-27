@@ -79,7 +79,6 @@ C_FILE_LINE_CEILINGS = {
     "firmware/platform/device/logic/dac_sequence.c": 702,
     "firmware/platform/device/logic/debug_report_records.c": 751,
     "firmware/platform/device/logic/debug_report_state.c": 655,
-    "firmware/platform/device/logic/fat_create.c": 644,
     "firmware/platform/device/logic/mp4_demux.c": 1392,
     "firmware/platform/device/logic/msc.c": 974,
     "firmware/platform/sim/sim_audio.c": 747,

@@ -1368,3 +1368,12 @@ class CombinedLibraryTest(unittest.TestCase):
         self.assertEqual(first["artist"], second["artist"])
         # Match C put_code_point skipping a 2-byte UTF-8 char at 254 bytes while keeping a 1-byte char:
         self.assertEqual("A" * 254 + "x", library_index.fit_tag_text("A" * 254 + "é" + "x"))
+        # Vorbis / MP4 / APE cap raw UTF-8 values at 1,024 bytes before fit_tag_text.
+        vorbis = library_index.vorbis_values([("TITLE", "A" * 254 + "é" * 385 + "Z")])
+        self.assertEqual("A" * 254, library_index.first_tag(vorbis, "title"))
+        # Truncated UTF-8 lead byte at byte 1024 matches C next_utf8 semantics.
+        split = library_index.cap_utf8_value("A" * 1023 + "é", 1024)
+        self.assertEqual("A" * 1023 + chr(0x03), split)
+        # ASF caps UTF-16LE values at 1,024 bytes (512 code units).
+        asf_val = library_index.cap_utf16le_value("A" * 254 + "é" * 258 + "Z", 1024)
+        self.assertEqual("A" * 254, library_index.fit_tag_text(asf_val))

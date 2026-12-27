@@ -228,6 +228,9 @@ typedef struct FakeHal {
     bool list_root;
     bool preserve_library_on_rescan;
     bool combined;
+    uint8_t *staged_bytes;
+    uint32_t staged_size;
+    bool staged_open;
     bool internal_volume;
     int dir_opens;
     int presents_at_dir_open;
@@ -380,6 +383,7 @@ static int language_reads;
 
 void fake_hal_reset(void)
 {
+    free(fake.staged_bytes);
     fake = (FakeHal){.reserve_result = HAL_RESERVE_CREATED, .unplugged = false};
     fake_hal_set_card((HalCardInfo){0}, false);
     fake.audio.headphones = headphone_audio_defaults();
@@ -857,7 +861,13 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
 
 void hal_file_close(HalFile *file)
 {
-    if (file->handle >= 0) {
+    if (file->handle == FILE_CAPACITY && fake.staged_open) {
+        free(fake.staged_bytes);
+        fake.staged_bytes = NULL;
+        fake.staged_size = 0;
+        fake.staged_open = false;
+        fake.open_files--;
+    } else if (file->handle >= 0) {
         fake.open_files--;
     }
     file->handle = -1;
@@ -2208,6 +2218,14 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
 
 bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint32_t length)
 {
+    if (file.handle == FILE_CAPACITY && fake.staged_open) {
+        if (fake.fail_music_writes || offset > fake.staged_size ||
+            length > fake.staged_size - offset) {
+            return false;
+        }
+        memcpy(fake.staged_bytes + offset, bytes, length);
+        return true;
+    }
     if (file.handle < 0 || file.handle >= fake.file_count) {
         return false;
     }
@@ -2273,6 +2291,9 @@ static HalReserveResult publish_or_replace(const char *path, uint32_t size,
     if (!replace && existing != NULL) {
         return HAL_RESERVE_EXISTS;
     }
+    if (replace && existing == NULL) {
+        return HAL_RESERVE_FAILED;
+    }
     if (fake.reserve_result != HAL_RESERVE_CREATED) {
         return fake.reserve_result;
     }
@@ -2324,6 +2345,71 @@ HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSou
 HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source)
 {
     return publish_or_replace(path, size, source, true);
+}
+
+typedef struct StageReadContext {
+    const uint8_t *bytes;
+    uint32_t offset;
+} StageReadContext;
+
+static bool read_staged_bytes(void *context, void *buffer, uint32_t length)
+{
+    StageReadContext *source = context;
+    memcpy(buffer, source->bytes + source->offset, length);
+    source->offset += length;
+    return true;
+}
+
+static void drop_fake_stage(HalFile *file)
+{
+    if (fake.staged_open) {
+        free(fake.staged_bytes);
+        fake.staged_bytes = NULL;
+        fake.staged_size = 0;
+        fake.staged_open = false;
+        fake.open_files--;
+    }
+    file->handle = -1;
+}
+
+HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                HalStageAction action)
+{
+    if (action == HAL_STAGE_OPEN) {
+        *file = (HalFile){.handle = -1, .size = 0};
+        if (fake.staged_open || size == 0 || path == NULL) {
+            return HAL_RESERVE_FAILED;
+        }
+        if (fake.reserve_result == HAL_RESERVE_NO_SPACE ||
+            fake.reserve_result == HAL_RESERVE_FAILED) {
+            return fake.reserve_result;
+        }
+        fake.staged_bytes = calloc(1, size);
+        if (fake.staged_bytes == NULL) {
+            return HAL_RESERVE_FAILED;
+        }
+        fake.staged_size = size;
+        fake.staged_open = true;
+        fake.open_files++;
+        *file = (HalFile){.handle = FILE_CAPACITY, .size = size};
+        return HAL_RESERVE_CREATED;
+    }
+    if (action == HAL_STAGE_DISCARD) {
+        drop_fake_stage(file);
+        return HAL_RESERVE_CREATED;
+    }
+    if (!fake.staged_open || file->handle != FILE_CAPACITY || path == NULL) {
+        drop_fake_stage(file);
+        return HAL_RESERVE_FAILED;
+    }
+    bool replace = action == HAL_STAGE_COMMIT_REPLACE;
+    StageReadContext reader = {.bytes = fake.staged_bytes, .offset = 0};
+    FileSource input = {.read = read_staged_bytes, .context = &reader};
+    HalReserveResult result = publish_or_replace(path, fake.staged_size, &input, replace);
+    if (result != HAL_RESERVE_EXISTS) {
+        drop_fake_stage(file);
+    }
+    return result;
 }
 
 int fake_hal_reserve_count(void)

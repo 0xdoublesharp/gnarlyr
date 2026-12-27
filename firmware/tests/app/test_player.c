@@ -319,6 +319,40 @@ static void a_new_queue_resets_accumulated_failures_and_album_shuffle_uses_track
         break_off(started, 30000 + song * 300);
         CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
     }
+    /* Mixed async decode failure + sync play refusal under Repeat All must terminate. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t step = 0; step < 12 && player_status(started).state == PLAYER_PLAYING; step++) {
+        fake_hal_audio_refuse_plays(1);
+        break_off(started, 40000 + step * 300);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(0u, started->failures);
+    /* A 1-album multi-track SHUFFLE_ALBUMS queue must skip an unreadable first track. */
+    started = fresh_player();
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    fake_hal_audio_refuse_plays(1);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    /* A stored queue keeping SHUFFLE_ALBUMS uses queue.count, and queue edits reset failures. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    break_off(started, 50000);
+    CHECK_EQUAL(1u, started->failures);
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(started));
+    while (player_queue_busy(started)) {
+        player_queue_step(started);
+    }
+    CHECK_EQUAL(0u, started->failures);
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    uint32_t stored_count = started->queue.count;
+    for (uint32_t step = 0;
+         step < stored_count + 2 && player_status(started).state == PLAYER_PLAYING; step++) {
+        break_off(started, 60000 + step * 300);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
 }
 
 static void a_list_that_only_breaks_off_is_not_repeated_forever(void)

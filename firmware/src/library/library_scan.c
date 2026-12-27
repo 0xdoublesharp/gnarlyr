@@ -749,23 +749,23 @@ static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint
     if (!job->files.open_file(job->files.context, path, &source, &size)) {
         return SCAN_OK;
     }
+    if (!playlist_reader_open(&state->playlist, source, size)) {
+        job->files.close_file(job->files.context);
+        return scan_file_skipped(&job->files) ? SCAN_OK : SCAN_READ_FAILED;
+    }
     name_and_folder(state, record, state->path);
     ScanResult result = scan_builder_result(
         *started
             ? library_builder_continue_playlist(&state->builder, state->path)
             : library_builder_begin_playlist(&state->builder, state->playlist_name, state->path));
     *started = result == SCAN_OK;
-    if (result == SCAN_OK && !playlist_reader_open(&state->playlist, source, size)) {
-        result = SCAN_READ_FAILED;
-    }
     while (result == SCAN_OK &&
            playlist_reader_next(&state->playlist, state->entry_text, sizeof state->entry_text)) {
         result = scan_builder_result(library_builder_playlist_entry(
             &state->builder, state->entry_text, state->playlist.start_ms));
     }
     job->files.close_file(job->files.context);
-    bool failed = result == SCAN_READ_FAILED || (result == SCAN_OK && state->playlist.failed);
-    return failed && scan_file_skipped(&job->files) ? SCAN_OK : failed ? SCAN_READ_FAILED : result;
+    return result == SCAN_OK && state->playlist.failed ? SCAN_READ_FAILED : result;
 }
 
 static const char FAVORITE_STEM[] = "favorite tracks";
@@ -843,6 +843,9 @@ static ScanResult read_playlists(ScanState *state, const ScanJob *job)
                                        "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin", &source, &size);
     if (opened && size == PINYIN_FILE_SIZE) {
         state->builder.pinyin = source;
+    } else {
+        job->files.close_file(job->files.context);
+        opened = false;
     }
     ScanResult result = scan_builder_result(library_builder_prepare(&state->builder));
     if (opened) {

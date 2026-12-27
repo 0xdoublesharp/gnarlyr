@@ -207,6 +207,7 @@ static bool publish(Player *player)
     play_queue_move_to(&player->queue, state->resume.cursor);
     up_next_clear(&player->up_next);
     player->from_up_next = false;
+    player->failures = 0;
     player->up_next_revision++;
     player_requeue(player);
     return true;

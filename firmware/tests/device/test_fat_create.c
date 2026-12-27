@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "device/fat.h"
 #include "sparse_card.h"
 
@@ -1768,8 +1769,13 @@ static void fat_short_names_exceed_99_and_reject_directory_read_errors(void)
         snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
         CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
     }
+    /* Adding the 106th colliding file must scan linearly via the windowed bitmap, not O(N^2). */
+    card->sparse.reads = 0;
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/.scrobbler-106.log", SECTOR_SIZE));
+    CHECK(card->sparse.reads < 150u);
     remount(card);
-    for (uint32_t index = 1; index <= 105; index++) {
+    for (uint32_t index = 1; index <= 106; index++) {
         char name[32];
         snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
         FatFile file;
@@ -1815,6 +1821,170 @@ static void fat_short_names_exceed_99_and_reject_directory_read_errors(void)
         sparse_card_free(&trial->sparse);
     }
     sparse_card_free(&card->sparse);
+}
+
+static uint8_t *find_exfat_root_stream(Card *card, uint32_t first_cluster)
+{
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    uint32_t lba = 0;
+    for (uint32_t sec = 0; fat_file_sector(&card->volume, &cursor.directory, sec, &lba); sec++) {
+        uint8_t *entries = sector_at(card, lba);
+        for (uint32_t slot = 0; slot < 16; slot++) {
+            if (entries[slot * 32] != 0x85) {
+                continue;
+            }
+            uint8_t *stream = NULL;
+            if (slot + 1 < 16) {
+                stream = entries + (slot + 1) * 32;
+            } else {
+                uint32_t next_lba = 0;
+                if (fat_file_sector(&card->volume, &cursor.directory, sec + 1, &next_lba)) {
+                    stream = sector_at(card, next_lba);
+                }
+            }
+            if (stream != NULL && stream[0] == 0xC0 && bytes_le32(stream + 20) == first_cluster) {
+                return stream;
+            }
+        }
+    }
+    return NULL;
+}
+
+static void exfat_replace_rejects_corrupt_entry_checksum_without_freeing_neighbor(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t cluster_bytes = (uint32_t)SECTOR_SIZE << card->volume.cluster_shift;
+    ReplaceSource first = {.seed = 7};
+    FileSource first_in = {.read = read_replace_pattern, .context = &first};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, "/.scrobbler.log", 200, &first_in));
+    ReplaceSource neighbor = {.seed = 19};
+    FileSource neighbor_in = {.read = read_replace_pattern, .context = &neighbor};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, "/neighbor.bin", 200, &neighbor_in));
+    FatFile scrobbler;
+    FatFile other;
+    CHECK(fat_open(&card->volume, "/.scrobbler.log", &scrobbler));
+    CHECK(fat_open(&card->volume, "/neighbor.bin", &other));
+    CHECK_EQUAL(scrobbler.first_cluster + 1, other.first_cluster);
+    /* Corrupt DataLength to 2 clusters without updating the primary checksum. */
+    uint8_t *stream = find_exfat_root_stream(card, scrobbler.first_cluster);
+    CHECK(stream != NULL);
+    bytes_put_le32(stream + 24, 2 * cluster_bytes);
+    remount(card);
+    ReplaceSource next = {.seed = 31};
+    FileSource next_in = {.read = read_replace_pattern, .context = &next};
+    FatReserveRequest req = {.size = 200, .source = &next_in, .replace = true};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/.scrobbler.log", &req));
+    /* Neighbor file and its cluster allocation must remain intact. */
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/allocator.bin", 2 * cluster_bytes));
+    write_pattern_file(card, "/allocator.bin", 41);
+    remount(card);
+    check_pattern_file(card, "/neighbor.bin", 19, 200);
+    sparse_card_free(&card->sparse);
+}
+
+static void exfat_large_entry_blocks_duplicate_and_fails_replace(void)
+{
+    Card *card = mounted("exfat_mbr");
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/.scrobbler.log", SECTOR_SIZE));
+    FatFile file;
+    CHECK(fat_open(&card->volume, "/.scrobbler.log", &file));
+    uint8_t *stream = find_exfat_root_stream(card, file.first_cluster);
+    CHECK(stream != NULL);
+    bytes_put_le32(stream + 12, 1);
+    bytes_put_le32(stream + 28, 1);
+    remount(card);
+    ReplaceSource src = {.seed = 13};
+    FileSource in = {.read = read_replace_pattern, .context = &src};
+    CHECK_EQUAL(FAT_RESERVE_EXISTS,
+                fat_reserve_source(&card->volume, "/.scrobbler.log", SECTOR_SIZE, &in));
+    FatReserveRequest rep = {.size = SECTOR_SIZE, .source = &in, .replace = true};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/.scrobbler.log", &rep));
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_grow(&card->volume, "/.scrobbler.log", 2 * SECTOR_SIZE));
+    sparse_card_free(&card->sparse);
+}
+
+static void staged_publish_and_replace_support_incremental_writes_and_suffix_retry(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        Card *card = mounted(fixtures[index]);
+        FatFile staged = {0};
+        FatReserveRequest alloc = {.size = 2000, .staged = &staged, .stage = FAT_STAGE_ALLOC};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc));
+        uint8_t payload[2000];
+        for (uint32_t at = 0; at < sizeof payload; at++) {
+            payload[at] = pattern_byte(17, at);
+        }
+        for (uint32_t at = 0; at < sizeof payload; at += 512) {
+            uint32_t chunk = sizeof payload - at < 512 ? sizeof payload - at : 512;
+            CHECK(fat_write(&card->volume, &staged, at, payload + at, chunk));
+        }
+        /* Commit onto an existing file as create returns EXISTS and keeps staged clusters usable.
+         */
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/staged/export.log", 512));
+        FatReserveRequest create_hit = {
+            .size = staged.size, .staged = &staged, .stage = FAT_STAGE_COMMIT};
+        CHECK_EQUAL(FAT_RESERVE_EXISTS,
+                    fat_reserve_request(&card->volume, "/staged/export.log", &create_hit));
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_request(&card->volume, "/staged/export-2.log", &create_hit));
+        remount(card);
+        check_pattern_file(card, "/staged/export-2.log", 17, sizeof payload);
+        /* Staged replace updates a non-slot-15 target cleanly. */
+        FatFile staged2 = {0};
+        FatReserveRequest alloc2 = {.size = 1500, .staged = &staged2, .stage = FAT_STAGE_ALLOC};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc2));
+        for (uint32_t at = 0; at < 1500; at++) {
+            payload[at] = pattern_byte(23, at);
+        }
+        CHECK(fat_write(&card->volume, &staged2, 0, payload, 1500));
+        FatReserveRequest rep = {
+            .size = staged2.size, .staged = &staged2, .replace = true, .stage = FAT_STAGE_COMMIT};
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_request(&card->volume, "/staged/export-2.log", &rep));
+        remount(card);
+        check_pattern_file(card, "/staged/export-2.log", 23, 1500);
+        /* On exFAT, staged replace onto a slot-15 split entry returns EXISTS and preserves clusters
+         * for committing under the next suffix without re-copying. */
+        if (strcmp(fixtures[index], "exfat_mbr") == 0) {
+            for (uint32_t pad = 0; pad < 5; pad++) {
+                char name[32];
+                snprintf(name, sizeof name, "/split/s%u.bin", pad);
+                CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
+            }
+            CHECK_EQUAL(FAT_RESERVE_CREATED,
+                        fat_reserve(&card->volume, "/split/export.log", SECTOR_SIZE));
+            FatFile split = {0};
+            FatReserveRequest alloc_split = {
+                .size = 1200, .staged = &split, .stage = FAT_STAGE_ALLOC};
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc_split));
+            for (uint32_t at = 0; at < 1200; at++) {
+                payload[at] = pattern_byte(29, at);
+            }
+            CHECK(fat_write(&card->volume, &split, 0, payload, 1200));
+            FatReserveRequest split_rep = {
+                .size = split.size, .staged = &split, .replace = true, .stage = FAT_STAGE_COMMIT};
+            CHECK_EQUAL(FAT_RESERVE_EXISTS,
+                        fat_reserve_request(&card->volume, "/split/export.log", &split_rep));
+            FatReserveRequest split_new = {
+                .size = split.size, .staged = &split, .stage = FAT_STAGE_COMMIT};
+            CHECK_EQUAL(FAT_RESERVE_CREATED,
+                        fat_reserve_request(&card->volume, "/split/export-2.log", &split_new));
+            remount(card);
+            check_pattern_file(card, "/split/export-2.log", 29, 1200);
+        }
+        /* Staged discard frees unlinked clusters without touching existing files. */
+        FatFile staged3 = {0};
+        FatReserveRequest alloc3 = {.size = 1024, .staged = &staged3, .stage = FAT_STAGE_ALLOC};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc3));
+        FatReserveRequest drop = {.staged = &staged3, .stage = FAT_STAGE_RELEASE};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &drop));
+        sparse_card_free(&card->sparse);
+    }
 }
 
 static void replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure(void)
@@ -1864,6 +2034,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure),
+        TEST_CASE(exfat_replace_rejects_corrupt_entry_checksum_without_freeing_neighbor),
+        TEST_CASE(exfat_large_entry_blocks_duplicate_and_fails_replace),
+        TEST_CASE(staged_publish_and_replace_support_incremental_writes_and_suffix_retry),
         TEST_CASE(persist_then_fail_replace_never_frees_live_clusters),
         TEST_CASE(directory_read_failure_never_creates_duplicate_or_replaces),
         TEST_CASE(exfat_replace_refuses_split_directory_entry_before_allocating),

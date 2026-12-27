@@ -77,6 +77,24 @@ bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark)
     return matching_skip(guard, mark) != 0;
 }
 
+bool scan_guard_session_has(const ScanSessionSkips *session, uint32_t mark)
+{
+    for (uint8_t index = 0; index < session->count; index++) {
+        if (((session->marks[index] ^ mark) & ~(uint32_t)SCAN_GUARD_PHASE_MASK) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void scan_guard_session_add(ScanSessionSkips *session, uint32_t mark)
+{
+    if (mark != 0 && !scan_guard_session_has(session, mark) &&
+        session->count < (uint8_t)(sizeof session->marks / sizeof session->marks[0])) {
+        session->marks[session->count++] = mark;
+    }
+}
+
 static uint32_t batch_mark(ScanGuard *guard, uint32_t mark)
 {
     if (mark == guard->careful) {
