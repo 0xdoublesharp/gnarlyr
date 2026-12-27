@@ -219,10 +219,38 @@ def title_from_filename(stem):
     return stem
 
 
+def is_tag_space(code_point):
+    return (code_point == 0x20 or 0x09 <= code_point <= 0x0D or 0x1C <= code_point <= 0x1F or
+            code_point in (0x85, 0xA0, 0x1680, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000) or
+            0x2000 <= code_point <= 0x200A)
+
+
+def fit_tag_text(text):
+    out = []
+    length = 0
+    content_end = 0
+    started = False
+    for ch in text:
+        code = ord(ch)
+        space = is_tag_space(code)
+        if code == 0 or (not started and space):
+            continue
+        size = len(ch.encode("utf-8"))
+        if length + size >= 256:
+            continue
+        out.append(ch)
+        length += size
+        started = True
+        if not space:
+            content_end = len(out)
+    return "".join(out[:content_end])
+
+
 def first_tag(tags, key):
     for value in tags.get(key, []):
-        if str(value).strip():
-            return str(value).strip()
+        fitted = fit_tag_text(str(value))
+        if fitted:
+            return fitted
     return ""
 
 
@@ -446,7 +474,7 @@ def wav_info(handle, table):
         for key, offset, count in wav_chunks(handle, body + 4, body + size):
             if key in WAV_FIELDS:
                 raw = read_handle_at(handle, offset, min(count, 256)).split(b"\0", 1)[0]
-                values.setdefault(WAV_FIELDS[key], nfc(cjk_codec.decode_tag(raw, table).strip()))
+                values.setdefault(WAV_FIELDS[key], nfc(fit_tag_text(cjk_codec.decode_tag(raw, table))))
         break
     return values
 

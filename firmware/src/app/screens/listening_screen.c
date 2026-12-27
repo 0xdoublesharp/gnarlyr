@@ -159,6 +159,7 @@ static void ask_clear(ListeningScreen *screen)
 
 static void show_mode(ListeningScreen *screen, uint8_t mode)
 {
+    listening_screen_cancel_export(screen);
     screen->mode = mode;
     if (mode != MODE_EXPORT) {
         screen->clearing_export = false;
@@ -204,13 +205,18 @@ static void choose(ListeningScreen *screen)
 
 void listening_screen_cancel_export(const ListeningScreen *screen)
 {
-    if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
-        work->export_stage == EXPORT_WRITE) {
-        if (!hal_storage_usb_busy()) {
-            listening_export_discard_temp();
-        }
-        work->export_stage = EXPORT_FAILED;
+    if (screen->mode != MODE_EXPORT || listening_module_work.owner != screen ||
+        work->export_stage != EXPORT_WRITE) {
+        return;
     }
+    if (work->committing) {
+        listening_export_commit_abort(&work->export_commit);
+        work->committing = false;
+    }
+    if (!hal_storage_usb_busy()) {
+        (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
+    }
+    work->export_stage = EXPORT_FAILED;
 }
 
 static void notify(const ListeningScreen *screen, StringId message)
@@ -317,10 +323,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen->confirm.screen.handle_key(&screen->confirm, event, now_ms);
     }
     Navigation navigation = navigation_from_key(event);
-    if (navigation.intent == NAVIGATION_HOME || navigation.intent == NAVIGATION_BACK) {
-        listening_screen_cancel_export(screen);
-    }
     if (navigation.intent == NAVIGATION_HOME) {
+        listening_screen_cancel_export(screen);
         return screen_action_pop_to_root();
     }
     if (navigation.intent == NAVIGATION_BACK) {
@@ -401,12 +405,19 @@ static void advance_export(ListeningScreen *screen)
     ListeningExport *job = &work->export_job;
     bool writing = work->export_stage == EXPORT_WRITE;
     if (!listening_cursor_current(&job->cursor)) {
-        if (writing) {
-            listening_export_discard_temp();
-        }
+        listening_screen_cancel_export(screen);
         work->ahead = (ListeningCursor){0};
         listening_export_begin(job, job->cursor.log, job->lookup);
         work->export_stage = EXPORT_MEASURE;
+        return;
+    }
+    if (work->committing) {
+        StoreResult result = listening_export_commit_step(
+            &work->export_commit, &job->cursor.log->root, work->export_path, &work->export_reason);
+        if (result != STORE_WORKING) {
+            work->committing = false;
+            work->export_stage = result == STORE_DONE ? EXPORT_DONE : EXPORT_FAILED;
+        }
         return;
     }
     StoreResult result = export_step(screen);
@@ -415,15 +426,11 @@ static void advance_export(ListeningScreen *screen)
     }
     if (result != STORE_DONE ||
         (screen->clearing_export && (writing ? job->exported : job->plays) != job->cursor.kept)) {
-        if (writing) {
-            listening_export_discard_temp();
-        }
+        listening_screen_cancel_export(screen);
         fail_export(writing ? STR_EXPORT_WRITE_FAILED : STR_HISTORY_UNAVAILABLE);
     } else if (writing) {
-        work->export_stage = listening_export_commit(&job->cursor.log->root, work->export_file.size,
-                                                     work->export_path, &work->export_reason)
-                                 ? EXPORT_DONE
-                                 : EXPORT_FAILED;
+        work->export_commit = (ListeningExportCommit){.bytes = work->export_file.size};
+        work->committing = true;
     } else {
         start_export_write();
     }

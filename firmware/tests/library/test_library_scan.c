@@ -1676,6 +1676,14 @@ static void cue_resolution_works_across_directory_batches_in_both_directions(voi
     CHECK_EQUAL(SCAN_OK, scan_tree(96 * 1024, &whole, &whole_stats));
     CHECK_EQUAL(4u, whole_stats.tracks);
     CHECK(library_compare(whole.bytes, whole_stats.length, batched.bytes, batched_stats.length));
+    /* An unguarded CUE open failure during batched resolution must abort rather than drop/dup. */
+    for (uint32_t fail = 1; fail <= 4; fail++) {
+        tree.cue_opens = 0;
+        tree.fail_cue_open = fail;
+        ScanStats fail_stats;
+        CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &batched, &fail_stats));
+        CHECK_EQUAL(0u, batched.length);
+    }
 }
 
 static void old_version_tag_cache_is_invalidated_and_rereads_wav_info(void)

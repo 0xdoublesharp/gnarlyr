@@ -63,17 +63,13 @@ static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
     return !builder.overflowed;
 }
 
-static uint32_t new_token(Player *player)
-{
-    return ++player->token_counter;
-}
-
 __attribute__((noinline)) static void become_idle(Player *player)
 {
     player->state = PLAYER_IDLE;
     player->loaded = false;
     player->pending.active = false;
     player->paused_position_ms = 0;
+    player->failures = 0;
 }
 
 static bool store_up_next(Player *player, const UpNext *up_next)
@@ -122,7 +118,7 @@ static bool prepare_next(Player *player, TrackAudio *audio)
         return false;
     }
     player->pending.track = track;
-    player->pending.token = new_token(player);
+    player->pending.token = ++player->token_counter;
     player->pending.start_ms = audio->track.start_ms;
     if (!player->cassette.active && player->disc.minutes == 0 &&
         spoken_kind_of(audio->path) != SPOKEN_NONE) {
@@ -183,7 +179,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
     player->previous_track = player->has_track ? player->track : LIBRARY_NONE;
     player->track = track;
     player->has_track = true;
-    player->current_token = new_token(player);
+    player->current_token = ++player->token_counter;
     player->up_next_revision++;
     audio.track.token = player->current_token;
     player->start_ms = audio.track.start_ms;
@@ -365,9 +361,8 @@ void player_set_rewind(Player *player, bool on)
 
 bool player_play_list(Player *player, BrowseQuery source, uint32_t position, uint32_t seed)
 {
-    PlayerListStart start = {
-        .source = source, .position = position, .seed = seed, .in_order = false};
-    return player_play_from(player, start);
+    return player_play_from(
+        player, (PlayerListStart){.source = source, .position = position, .seed = seed});
 }
 
 bool player_play_from(Player *player, PlayerListStart start)
@@ -381,6 +376,7 @@ bool player_play_from(Player *player, PlayerListStart start)
     player->cassette = (CassetteState){0};
     player->disc = (DiscState){0};
     player->from_up_next = false;
+    player->failures = 0;
     player_note_spoken(player, item.index);
     bool in_order = start.in_order || player->spoken;
     PlayQueuePlan plan = {.source = start.source,
@@ -678,9 +674,12 @@ static bool advance_disc(Player *player)
 CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, bool failed)
 {
     player->ab_repeat = 0;
-    bool wrap = player->repeat != REPEAT_OFF;
+    uint32_t limit = !failed || player->stop_after_track || player->repeat == REPEAT_OFF ? 0u
+                     : player->queue.plan.shuffle == SHUFFLE_ALBUMS
+                         ? library_music_count(player->library, LIBRARY_TRACKS)
+                         : player->queue.count;
     if (failed && !player->stop_after_track &&
-        skip_holding_pause(player, 1, ++player->failures <= player->queue.count && wrap)) {
+        skip_holding_pause(player, 1, ++player->failures <= limit)) {
         return;
     }
     if (!failed && player->disc.minutes != 0 && !player->stop_after_track && advance_disc(player)) {
@@ -752,6 +751,7 @@ static PlayerUpNextResult enqueue(Player *player, uint16_t track, bool next)
     if (!player->has_track) {
         player->queue = (PlayQueue){.library = player->library};
         player->from_up_next = true;
+        player->failures = 0;
         player->track = track;
         return start_current(player, 0) ? PLAYER_UP_NEXT_STARTED : PLAYER_UP_NEXT_FAILED;
     }

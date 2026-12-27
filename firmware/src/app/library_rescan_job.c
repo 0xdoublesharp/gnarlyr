@@ -175,9 +175,9 @@ static void end_guard(bool retry)
     hal_file_close(&guard_file);
 }
 
-static bool guard_allows(const char *path, uint32_t size)
+static bool guard_allows(uint32_t mark)
 {
-    ScanGuardStep step = scan_guard_open(&guard, scan_guard_mark(path, size, pass == 1));
+    ScanGuardStep step = scan_guard_open(&guard, mark);
     if (step == SCAN_GUARD_SAVE) {
         save_guard();
     } else if (step == SCAN_GUARD_SKIP) {
@@ -208,7 +208,7 @@ static bool read_file_handle(void *context, uint32_t offset, void *buffer, uint3
 
 static bool file_skipped(void *context)
 {
-    return ((const RescanFiles *)context)->file_skipped;
+    return ((const RescanFiles *)context)->file_skipped || scan_guard_recovery_skip(&guard);
 }
 
 static bool open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
@@ -217,14 +217,20 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     files->file_read_failed = false;
     files->file_skipped = false;
     files->file_mark = 0;
+    uint32_t open_mark = scan_guard_promote(scan_guard_mark(path, 0, pass == 1));
+    if (scan_guard_is_skipped(&guard, open_mark)) {
+        files->file_skipped = true;
+        return false;
+    }
     uint32_t since = hal_clock_microseconds();
     bool opened = hal_file_open(&files->file, path);
     spend(TIME_OPEN, since);
     if (!opened) {
+        guard.mark = open_mark;
         return false;
     }
     uint32_t mark = scan_guard_mark(path, files->file.size, pass == 1);
-    if (!guard_allows(path, files->file.size)) {
+    if (!guard_allows(mark)) {
         files->file_skipped = true;
         hal_file_close(&files->file);
         return false;
@@ -249,14 +255,15 @@ static void close_file(void *context)
     RescanFiles *files = context;
     hal_file_close(&files->file);
     if (files->file_read_failed) {
-        uint32_t phase = files->file_mark & SCAN_GUARD_PHASE_MASK;
-        guard.mark = phase == SCAN_PHASE_BATCH
-                         ? (files->file_mark & ~(uint32_t)SCAN_GUARD_PHASE_MASK) | SCAN_PHASE_TAGS
-                         : files->file_mark;
+        guard.mark = scan_guard_promote(files->file_mark);
     } else {
         scan_guard_close(&guard);
     }
 }
+
+static const ScanFileSystem RESCAN_FS = {
+    open_dir, next_entry, close_dir, open_file, close_file, &rescan_files, dir_failed, file_skipped,
+};
 
 static bool write_handle(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
@@ -404,9 +411,7 @@ static ScanResult build_covers(const ScanJob *scan, CoverStats *stats)
 
 static void run_passes(const ScanJob *job, RescanOutcome *outcome)
 {
-    for (uint32_t slot = 0; slot < TIME_SLOTS * 2; slot++) {
-        spent[slot] = 0;
-    }
+    __builtin_memset(spent, 0, sizeof spent);
     pass = 0;
     uint32_t since = hal_clock_microseconds();
     outcome->result = job->memory != NULL ? library_scan(job, &outcome->stats) : SCAN_NO_SCRATCH;
@@ -469,8 +474,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
     HalFile cache;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files, dir_failed,
-                  file_skipped},
+        .files = RESCAN_FS,
         .memory = memory,
         .size = size,
         .listing = listing,
@@ -518,11 +522,7 @@ static void note_firmware(void)
         return;
     }
     music_check_put_version(current);
-    bool differs = false;
-    for (uint32_t index = 0; index < MUSIC_CHECK_VERSION_BYTES; index++) {
-        differs |= stored[MUSIC_CHECK_PRINT_BYTES + index] != current[index];
-    }
-    if (differs) {
+    if (__builtin_memcmp(stored + MUSIC_CHECK_PRINT_BYTES, current, sizeof current) != 0) {
         (void)hal_file_write_at(MUSIC_CHECK_PATH, MUSIC_CHECK_PRINT_BYTES, current, sizeof current);
     }
 }
@@ -541,8 +541,7 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     cable_at_start = hal_power_cable();
     uint32_t size = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files, dir_failed,
-                  file_skipped},
+        .files = RESCAN_FS,
         .memory = hal_system_borrow_scratch(&size),
     };
     job.size = size;

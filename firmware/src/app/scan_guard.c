@@ -72,6 +72,11 @@ static uint32_t matching_skip(const ScanGuard *guard, uint32_t mark)
     return 0;
 }
 
+bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark)
+{
+    return matching_skip(guard, mark) != 0;
+}
+
 static uint32_t batch_mark(ScanGuard *guard, uint32_t mark)
 {
     if (mark == guard->careful) {

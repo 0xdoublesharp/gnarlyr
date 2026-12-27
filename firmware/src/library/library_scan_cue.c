@@ -89,6 +89,16 @@ static bool audio_matches(ScanState *state, const char *name, const char *wanted
            !scan_shadowed(state, name);
 }
 
+__attribute__((noinline)) bool scan_file_skipped(const ScanFileSystem *files)
+{
+    return files->file_skipped != NULL && files->file_skipped(files->context);
+}
+
+__attribute__((noinline)) bool scan_dir_failed(const ScanFileSystem *files)
+{
+    return files->dir_failed != NULL && files->dir_failed(files->context);
+}
+
 static void copy_name(char *to, const char *from)
 {
     __builtin_memcpy(to, from, scan_text_length(from) + 1);
@@ -135,8 +145,7 @@ static bool dir_entry_wanted(ScanState *state, const Level *level, const char *n
     if (mode != DIR_FIND_CUE) {
         return audio_matches(state, name, wanted, length, mode == DIR_FIND_STEM);
     }
-    return scan_is_cue_name(name) &&
-           (state->cutoff[0] == '\0' || scan_compare_texts(name, state->cutoff) > 0) &&
+    return scan_is_cue_name(name) && scan_compare_texts(name, state->cutoff) > 0 &&
            find_in_batch(state, level, name) == NO_TARGET && !scan_shadowed(state, name);
 }
 
@@ -156,7 +165,7 @@ static int find_in_dir(ScanState *state, const ScanFileSystem *files, const Leve
             found = true;
         }
     }
-    bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
+    bool failed = scan_dir_failed(files);
     files->close_dir(files->context);
     return failed ? -1 : found ? 1 : 0;
 }
@@ -170,33 +179,34 @@ static int find_audio(ScanState *state, const ScanFileSystem *files, const Level
                           : find_audio_batch(state, level, wanted, length, by_stem);
 }
 
-static bool open_cue(ScanState *state, const ScanFileSystem *files, const char *name)
+static int open_cue(ScanState *state, const ScanFileSystem *files, const char *name, bool strict)
 {
     ByteSource source;
     uint32_t size = 0;
     if (!scan_append_path(state, name, false)) {
-        return false;
+        return 0;
     }
-    bool opened = files->open_file(files->context, state->path, &source, &size);
-    if (opened) {
-        cue_sheet_open(&state->cue, source, size);
+    if (!files->open_file(files->context, state->path, &source, &size)) {
+        return strict && !scan_file_skipped(files) ? -1 : 0;
     }
-    return opened;
+    cue_sheet_open(&state->cue, source, size);
+    return 1;
 }
 
 static int resolve_cue(ScanState *state, const ScanFileSystem *files, const Level *level,
                        const char *cue_name)
 {
     uint32_t folder = state->path_length;
-    if (!open_cue(state, files, cue_name)) {
+    int opened = open_cue(state, files, cue_name, level->batched);
+    if (opened <= 0) {
         scan_truncate_path(state, folder);
-        return 0;
+        return opened;
     }
     bool usable = cue_sheet_usable(&state->cue);
     files->close_file(files->context);
     scan_truncate_path(state, folder);
     if (state->cue.reader.failed) {
-        return -1;
+        return scan_file_skipped(files) ? 0 : -1;
     }
     if (!usable) {
         return 0;
@@ -213,6 +223,22 @@ static void claim_in_batch(ScanState *state, const Level *level)
     }
 }
 
+static ScanResult claim_cue(ScanState *state, const ScanFileSystem *files, const Level *level,
+                            const char *name, uint32_t offset)
+{
+    int resolved = resolve_cue(state, files, level, name);
+    if (resolved < 0) {
+        return SCAN_READ_FAILED;
+    }
+    if (resolved > 0) {
+        if (offset != NO_TARGET) {
+            state->listing[offset] = ENTRY_CUE_SOURCE;
+        }
+        claim_in_batch(state, level);
+    }
+    return SCAN_OK;
+}
+
 static ScanResult mark_off_batch_cues(ScanState *state, const ScanFileSystem *files,
                                       const Level *level)
 {
@@ -223,12 +249,9 @@ static ScanResult mark_off_batch_cues(ScanState *state, const ScanFileSystem *fi
             return next < 0 ? SCAN_READ_FAILED : SCAN_OK;
         }
         copy_name(state->cutoff, state->sheet_name);
-        int resolved = resolve_cue(state, files, level, state->cutoff);
-        if (resolved < 0) {
-            return SCAN_READ_FAILED;
-        }
-        if (resolved > 0) {
-            claim_in_batch(state, level);
+        ScanResult result = claim_cue(state, files, level, state->cutoff, NO_TARGET);
+        if (result != SCAN_OK) {
+            return result;
         }
     }
 }
@@ -243,13 +266,9 @@ ScanResult scan_mark_cue_targets(ScanState *state, const ScanFileSystem *files, 
             scan_shadowed(state, name)) {
             continue;
         }
-        int resolved = resolve_cue(state, files, level, name);
-        if (resolved < 0) {
-            return SCAN_READ_FAILED;
-        }
-        if (resolved > 0) {
-            state->listing[offset] = ENTRY_CUE_SOURCE;
-            claim_in_batch(state, level);
+        ScanResult result = claim_cue(state, files, level, name, offset);
+        if (result != SCAN_OK) {
+            return result;
         }
     }
     return level->batched && level->has_cue ? mark_off_batch_cues(state, files, level) : SCAN_OK;
@@ -291,18 +310,18 @@ static AudioTagOutcome read_audio_tags(ScanState *state, const ScanJob *job)
 {
     ByteSource source;
     uint32_t size = 0;
-    if (!job->files.open_file(job->files.context, state->audio_path, &source, &size)) {
-        return job->files.file_skipped != NULL && job->files.file_skipped(job->files.context)
-                   ? AUDIO_TAGS_UNSUPPORTED
-                   : AUDIO_TAGS_IO_ERROR;
+    bool read = false;
+    bool io_failed = !job->files.open_file(job->files.context, state->audio_path, &source, &size);
+    if (!io_failed) {
+        CueTagSource checked = {.inner = source};
+        ByteSource tag_source = {.context = &checked, .read = read_cue_tag_bytes};
+        read = track_tags_read_index(tag_source, size,
+                                     track_tags_format_for_name(state->audio_path), &state->tags);
+        job->files.close_file(job->files.context);
+        io_failed = checked.failed;
     }
-    CueTagSource checked = {.inner = source};
-    ByteSource tag_source = {.context = &checked, .read = read_cue_tag_bytes};
-    TagFormat format = track_tags_format_for_name(state->audio_path);
-    bool read = track_tags_read_index(tag_source, size, format, &state->tags);
-    job->files.close_file(job->files.context);
-    if (checked.failed) {
-        return AUDIO_TAGS_IO_ERROR;
+    if (io_failed) {
+        return scan_file_skipped(&job->files) ? AUDIO_TAGS_UNSUPPORTED : AUDIO_TAGS_IO_ERROR;
     }
     if (!read) {
         return AUDIO_TAGS_UNSUPPORTED;
@@ -375,10 +394,14 @@ static ScanResult add_from_cue(ScanState *state, const ScanJob *job, ScanStats *
                                const char *cue_name)
 {
     uint32_t folder = state->path_length;
-    ScanResult result = SCAN_READ_FAILED;
-    if (open_cue(state, &job->files, cue_name)) {
+    int opened = open_cue(state, &job->files, cue_name, true);
+    ScanResult result = opened < 0 ? SCAN_READ_FAILED : SCAN_OK;
+    if (opened > 0) {
         result = add_entries(state, job, stats, cue_name);
         job->files.close_file(job->files.context);
+    }
+    if (result == SCAN_READ_FAILED && scan_file_skipped(&job->files)) {
+        result = SCAN_OK;
     }
     scan_truncate_path(state, folder);
     return result;
@@ -393,7 +416,12 @@ ScanResult scan_add_cue(ScanState *state, const ScanJob *job, ScanStats *stats, 
     }
     const Level *level = &state->levels[state->depth - 1];
     const char *cue_name = scan_entry_name(state, offset);
-    if (resolve_cue(state, &job->files, level, cue_name) <= 0) {
+    int resolved = resolve_cue(state, &job->files, level, cue_name);
+    if (resolved <= 0) {
+        if (resolved == 0 && scan_file_skipped(&job->files)) {
+            stats->skipped++;
+            return SCAN_OK;
+        }
         return SCAN_READ_FAILED;
     }
     if (!copy_audio_path(state, state->sheet_name)) {

@@ -75,6 +75,8 @@ ScanResult scan_builder_result(BuilderResult result);
 ScanResult scan_add_track(ScanState *state, const BuilderTrack *track);
 void scan_report(const ScanJob *job, const ScanStats *stats);
 bool scan_has_suffix(const char *name, const char *suffix);
+bool scan_file_skipped(const ScanFileSystem *files);
+bool scan_dir_failed(const ScanFileSystem *files);
 ScanResult scan_mark_cue_targets(ScanState *state, const ScanFileSystem *files, const Level *level);
 ScanResult scan_add_chapters(ScanState *state, const ScanJob *job, ScanStats *stats);
 ScanResult scan_add_cue(ScanState *state, const ScanJob *job, ScanStats *stats, uint32_t offset);

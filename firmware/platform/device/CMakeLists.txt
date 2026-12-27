@@ -587,7 +587,7 @@ set_target_properties(echo_rescan_overlay PROPERTIES
     LINK_DEPENDS "${ECHO_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:echo_device>"
 )
 add_dependencies(echo_rescan_overlay echo_device)
-target_link_libraries(echo_rescan_overlay PRIVATE echo_library_scan echo_options gcc)
+target_link_libraries(echo_rescan_overlay PRIVATE echo_library_scan echo_options echo_compact gcc)
 target_link_options(echo_rescan_overlay PRIVATE
     -fno-lto
     -T${ECHO_OVERLAY_LINKER_SCRIPT}

@@ -58,11 +58,24 @@ _Static_assert(SCAN_GUARD_BYTES == 32, "record layout");
 
 void scan_guard_begin(ScanGuard *guard, uint32_t stops);
 uint32_t scan_guard_mark(const char *path, uint32_t size, bool covers);
+bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark);
 ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark);
 
 static inline bool scan_guard_covers_allowed(const ScanGuard *guard)
 {
     return guard->attempts <= SCAN_GUARD_RETRIES;
+}
+
+static inline bool scan_guard_recovery_skip(const ScanGuard *guard)
+{
+    return guard->next_skip >= SCAN_GUARD_SKIPS || guard->attempts > SCAN_GUARD_RETRIES;
+}
+
+static inline uint32_t scan_guard_promote(uint32_t mark)
+{
+    uint32_t phase = mark & SCAN_GUARD_PHASE_MASK;
+    return phase == SCAN_PHASE_BATCH ? (mark & ~(uint32_t)SCAN_GUARD_PHASE_MASK) | SCAN_PHASE_TAGS
+                                     : mark;
 }
 
 static inline void scan_guard_close(ScanGuard *guard)

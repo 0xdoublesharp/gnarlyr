@@ -318,7 +318,9 @@ static FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,
         (void)fat_release_clusters(volume, &fresh);
         return FAT_RESERVE_FAILED;
     }
+    uint8_t old_sfn[ENTRY_SIZE];
     uint8_t sfn[ENTRY_SIZE];
+    __builtin_memcpy(old_sfn, existing, sizeof old_sfn);
     __builtin_memcpy(sfn, existing, sizeof sfn);
     if (volume->type == FAT_TYPE_32) {
         bytes_put_le16(sfn + 20, (uint16_t)(first >> 16));
@@ -326,7 +328,13 @@ static FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,
     bytes_put_le16(sfn + 26, (uint16_t)first);
     bytes_put_le32(sfn + 28, entry->size);
     if (!fat_write_entry(volume, parent, slot, sfn)) {
-        (void)fat_release_clusters(volume, &fresh);
+        volume->cache_count = 0;
+        volume->lent_count = 0;
+        volume->fat_sector_valid = false;
+        const uint8_t *current = fat_read_entry(volume, parent, slot);
+        if (current != NULL && __builtin_memcmp(current, old_sfn, sizeof old_sfn) == 0) {
+            (void)fat_release_clusters(volume, &fresh);
+        }
         return FAT_RESERVE_FAILED;
     }
     FatFile old = {.first_cluster = where->first_cluster,
@@ -367,7 +375,7 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
         descend(directory, &found, where.index, where.count);
         return FAT_RESERVE_EXISTS;
     }
-    if (request->grow) {
+    if (volume->read_error || request->grow || (request->replace && last)) {
         return FAT_RESERVE_FAILED;
     }
     FatCreatedEntry created = {.slot = 0};

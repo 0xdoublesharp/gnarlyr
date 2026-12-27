@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <string.h>
 
 #include "app/extension.h"
@@ -301,6 +302,73 @@ static void unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes(v
             CHECK(after_second.skips[0] != 0);
         }
     }
+
+    /* Persistent open failure on a claimed audio file records an open mark and skips on retry. */
+    fake_hal_reset();
+    fake_hal_set_list_root(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    fake_hal_add_file("/album.cue", (const uint8_t *)BAD_CUE, (uint32_t)strlen(BAD_CUE));
+    fake_hal_add_file("/Song.mp3", (const uint8_t *)"x", 1);
+    fake_hal_fail_file_opens("/Song.mp3");
+    CHECK_EQUAL(SCAN_READ_FAILED, rescan(0).result);
+    CHECK(read_guard_record().mark != 0);
+    CHECK_EQUAL(SCAN_OK, rescan(1).result);
+    CHECK_EQUAL(0, read_guard_record().running);
+
+    /* Six unreadable CUE-claimed audio files recover within automatic retries without looping. */
+    fake_hal_reset();
+    fake_hal_set_list_root(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    for (int index = 0; index < 6; index++) {
+        char cue_path[24];
+        char audio_path[32];
+        char cue_body[128];
+        snprintf(cue_path, sizeof cue_path, "/bad%d.cue", index);
+        snprintf(audio_path, sizeof audio_path, "/unreadable%d.mp3", index);
+        int len = snprintf(cue_body, sizeof cue_body,
+                           "FILE \"unreadable%d.mp3\" MP3\r\n"
+                           "  TRACK 01 AUDIO\r\n    TITLE \"T\"\r\n    INDEX 01 00:00:00\r\n",
+                           index);
+        fake_hal_add_file(cue_path, (const uint8_t *)cue_body, (uint32_t)len);
+        fake_hal_add_file(audio_path, (const uint8_t *)"x", 1);
+    }
+    fake_hal_fail_file_opens("/unreadable*");
+    ScanResult last = SCAN_READ_FAILED;
+    for (uint32_t stops = 0; stops <= SCAN_GUARD_RETRIES && last != SCAN_OK; stops++) {
+        last = rescan(stops).result;
+    }
+    CHECK_EQUAL(SCAN_OK, last);
+    CHECK_EQUAL(0, read_guard_record().running);
+    /* Manual rescan retries on 6 bad files also recover once skip slots fill. */
+    fake_hal_reset();
+    fake_hal_set_list_root(true);
+    fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+    fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+    fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+    for (int index = 0; index < 6; index++) {
+        char cue_path[24];
+        char audio_path[32];
+        char cue_body[128];
+        snprintf(cue_path, sizeof cue_path, "/bad%d.cue", index);
+        snprintf(audio_path, sizeof audio_path, "/unreadable%d.mp3", index);
+        int len = snprintf(cue_body, sizeof cue_body,
+                           "FILE \"unreadable%d.mp3\" MP3\r\n"
+                           "  TRACK 01 AUDIO\r\n    TITLE \"T\"\r\n    INDEX 01 00:00:00\r\n",
+                           index);
+        fake_hal_add_file(cue_path, (const uint8_t *)cue_body, (uint32_t)len);
+        fake_hal_add_file(audio_path, (const uint8_t *)"x", 1);
+    }
+    fake_hal_fail_file_opens("/unreadable*");
+    last = SCAN_READ_FAILED;
+    for (int attempt = 0; attempt <= SCAN_GUARD_SKIPS && last != SCAN_OK; attempt++) {
+        last = rescan(SCAN_FULL_REQUEST).result;
+    }
+    CHECK_EQUAL(SCAN_OK, last);
+    CHECK_EQUAL(0, read_guard_record().running);
 }
 
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)

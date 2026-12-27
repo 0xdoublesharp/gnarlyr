@@ -1502,6 +1502,58 @@ static bool read_replace_pattern(void *context, void *bytes, uint32_t count)
     return true;
 }
 
+static uint16_t independent_exfat_checksum(const uint8_t *entries, uint32_t count)
+{
+    uint16_t sum = 0;
+    for (uint32_t index = 0; index < count * 32; index++) {
+        if (index == 2 || index == 3) {
+            continue;
+        }
+        sum = (uint16_t)(((sum & 1u) != 0 ? 0x8000u : 0u) + (sum >> 1) + entries[index]);
+    }
+    return sum;
+}
+
+static void check_exfat_entry_checksum(Card *card, const char *path)
+{
+    if (card->volume.type != FAT_TYPE_EXFAT) {
+        return;
+    }
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    const char *name = path[0] == '/' ? path + 1 : path;
+    size_t name_len = strlen(name);
+    bool checked = false;
+    uint8_t entry[32];
+    for (uint32_t index = 0; index < 1024; index++) {
+        if (!fat_read(&card->volume, &cursor.directory, index * 32, entry, 32) || entry[0] == 0) {
+            break;
+        }
+        if (entry[0] != 0x85) {
+            continue;
+        }
+        uint32_t count = 1u + entry[1];
+        CHECK(count >= 3 && count <= 19);
+        uint8_t set[19 * 32];
+        CHECK(fat_read(&card->volume, &cursor.directory, index * 32, set, count * 32));
+        uint16_t stored = (uint16_t)(set[2] | (uint16_t)set[3] << 8);
+        CHECK_EQUAL(independent_exfat_checksum(set, count), stored);
+        if (set[32] == 0xC0 && set[32 + 3] == name_len) {
+            bool match = true;
+            for (size_t pos = 0; pos < name_len; pos++) {
+                uint32_t slot = 2u + (uint32_t)(pos / 15);
+                uint32_t off = slot * 32 + 2 + (uint32_t)(pos % 15) * 2;
+                if (set[off] != (uint8_t)name[pos] || set[off + 1] != 0) {
+                    match = false;
+                }
+            }
+            checked |= match;
+        }
+        index += count - 1;
+    }
+    CHECK(checked);
+}
+
 static void fail_replace_at(const char *fixture, uint32_t operation, bool interrupted)
 {
     Card *card = mounted(fixture);
@@ -1526,6 +1578,7 @@ static void fail_replace_at(const char *fixture, uint32_t operation, bool interr
         result = fat_reserve_request(&card->volume, path, &request);
     }
     remount(card);
+    check_exfat_entry_checksum(card, path);
     FatFile file;
     CHECK(fat_open(&card->volume, path, &file));
     if (file.size == old_size) {
@@ -1536,6 +1589,231 @@ static void fail_replace_at(const char *fixture, uint32_t operation, bool interr
         CHECK(!interrupted || result == FAT_RESERVE_FAILED);
     }
     check_fixture_files(card);
+    sparse_card_free(&card->sparse);
+}
+
+typedef struct PersistFailFault {
+    BlockDevice media;
+    uint32_t operation;
+    uint32_t fail_after;
+} PersistFailFault;
+
+static bool persist_fail_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    PersistFailFault *io = context;
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static bool persist_fail_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    PersistFailFault *io = context;
+    bool ok = io->media.write(io->media.context, lba, count, bytes);
+    if (++io->operation == io->fail_after) {
+        return false;
+    }
+    return ok;
+}
+
+static void persist_then_fail_replace_never_frees_live_clusters(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        const char *fixture = fixtures[index];
+        Card *probe = mounted(fixture);
+        ReplaceSource init0 = {.seed = 11};
+        FileSource init0_src = {.read = read_replace_pattern, .context = &init0};
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_source(&probe->volume, "/.scrobbler.log", 5000, &init0_src));
+        probe->sparse.write_calls = 0;
+        ReplaceSource rep0 = {.seed = 23};
+        FileSource rep0_src = {.read = read_replace_pattern, .context = &rep0};
+        FatReserveRequest req0 = {.size = 12000, .source = &rep0_src, .replace = true};
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_request(&probe->volume, "/.scrobbler.log", &req0));
+        uint32_t total_writes = probe->sparse.write_calls;
+        sparse_card_free(&probe->sparse);
+
+        /* Fail right after persisting the directory publication write (second-to-last write,
+         * or test every write operation) and verify a subsequent allocation never overwrites it. */
+        for (uint32_t op = 1; op <= total_writes; op++) {
+            Card *card = mounted(fixture);
+            ReplaceSource init = {.seed = 11};
+            FileSource init_src = {.read = read_replace_pattern, .context = &init};
+            CHECK_EQUAL(FAT_RESERVE_CREATED,
+                        fat_reserve_source(&card->volume, "/.scrobbler.log", 5000, &init_src));
+            remount(card);
+            PersistFailFault pf = {.media = card->volume.device, .fail_after = op};
+            card->volume.device = (BlockDevice){persist_fail_read, &pf, persist_fail_write};
+            ReplaceSource rep = {.seed = 23};
+            FileSource rep_src = {.read = read_replace_pattern, .context = &rep};
+            FatReserveRequest req = {.size = 12000, .source = &rep_src, .replace = true};
+            (void)fat_reserve_request(&card->volume, "/.scrobbler.log", &req);
+            remount(card);
+            /* Allocate and write a fresh neighbor file to prove live clusters were not freed. */
+            ReplaceSource fill = {.seed = 77};
+            FileSource fill_src = {.read = read_replace_pattern, .context = &fill};
+            CHECK_EQUAL(FAT_RESERVE_CREATED,
+                        fat_reserve_source(&card->volume, "/.neighbor.bin", 16000, &fill_src));
+            remount(card);
+            FatFile live;
+            CHECK(fat_open(&card->volume, "/.scrobbler.log", &live));
+            if (live.size == 5000) {
+                check_pattern_file(card, "/.scrobbler.log", 11, 5000);
+            } else {
+                CHECK_EQUAL(12000u, live.size);
+                check_pattern_file(card, "/.scrobbler.log", 23, 12000);
+            }
+            check_pattern_file(card, "/.neighbor.bin", 77, 16000);
+            sparse_card_free(&card->sparse);
+        }
+    }
+}
+
+typedef struct OneShotReadFault {
+    BlockDevice media;
+    uint32_t target_lba;
+    uint32_t read_call;
+    uint32_t fail_at;
+    uint32_t writes;
+} OneShotReadFault;
+
+static bool oneshot_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    OneShotReadFault *io = context;
+    if (io->target_lba >= lba && io->target_lba < lba + count && ++io->read_call == io->fail_at) {
+        return false;
+    }
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static uint32_t root_first_lba(Card *card)
+{
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    uint32_t lba = 0;
+    CHECK(fat_file_sector(&card->volume, &cursor.directory, 0, &lba));
+    return lba;
+}
+
+static bool oneshot_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    OneShotReadFault *io = context;
+    io->writes++;
+    return io->media.write(io->media.context, lba, count, bytes);
+}
+
+static void directory_read_failure_never_creates_duplicate_or_replaces(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        Card *card = mounted(fixtures[index]);
+        ReplaceSource init = {.seed = 11};
+        FileSource init_src = {.read = read_replace_pattern, .context = &init};
+        CHECK_EQUAL(FAT_RESERVE_CREATED,
+                    fat_reserve_source(&card->volume, "/.scrobbler.log", 5000, &init_src));
+        remount(card);
+        uint32_t root_lba = root_first_lba(card);
+        remount(card);
+        OneShotReadFault rf = {.media = card->volume.device, .target_lba = root_lba, .fail_at = 1};
+        card->volume.device = (BlockDevice){oneshot_read, &rf, oneshot_write};
+        ReplaceSource rep = {.seed = 23};
+        FileSource rep_src = {.read = read_replace_pattern, .context = &rep};
+        FatReserveRequest req = {.size = 12000, .source = &rep_src, .replace = true};
+        CHECK_EQUAL(FAT_RESERVE_FAILED,
+                    fat_reserve_request(&card->volume, "/.scrobbler.log", &req));
+        CHECK_EQUAL(1u, rf.read_call);
+        CHECK_EQUAL(0u, rf.writes);
+        remount(card);
+        check_pattern_file(card, "/.scrobbler.log", 11, 5000);
+        /* Replacing a nonexistent path must also fail instead of creating. */
+        ReplaceSource rep2 = {.seed = 29};
+        FileSource rep2_src = {.read = read_replace_pattern, .context = &rep2};
+        FatReserveRequest req2 = {.size = 4096, .source = &rep2_src, .replace = true};
+        CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/.missing.log", &req2));
+        FatFile missing;
+        CHECK(!fat_open(&card->volume, "/.missing.log", &missing));
+        sparse_card_free(&card->sparse);
+    }
+}
+
+static void exfat_replace_refuses_split_directory_entry_before_allocating(void)
+{
+    static const char path[] = "/split/export.log";
+    Card *card = mounted("exfat_mbr");
+    for (uint32_t index = 0; index < 5; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/split/s%u.bin", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
+    }
+    ReplaceSource init = {.seed = 31};
+    FileSource init_src = {.read = read_replace_pattern, .context = &init};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, path, SMALL_SIZE, &init_src));
+    uint32_t writes = card->sparse.write_calls;
+    ReplaceSource rep = {.seed = 41};
+    FileSource rep_src = {.read = read_replace_pattern, .context = &rep};
+    FatReserveRequest req = {.size = 2 * SMALL_SIZE, .source = &rep_src, .replace = true};
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, path, &req));
+    CHECK_EQUAL(writes, card->sparse.write_calls);
+    remount(card);
+    check_pattern_file(card, path, 31, SMALL_SIZE);
+    sparse_card_free(&card->sparse);
+}
+
+static void fat_short_names_exceed_99_and_reject_directory_read_errors(void)
+{
+    Card *card = mounted("fat32_mbr");
+    for (uint32_t index = 1; index <= 105; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
+    }
+    remount(card);
+    for (uint32_t index = 1; index <= 105; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
+        FatFile file;
+        CHECK(fat_open(&card->volume, name, &file));
+        CHECK_EQUAL((uint32_t)SECTOR_SIZE, file.size);
+    }
+    /* Fail root directory sector reads across lookup, short_name_taken(), and free-slot search.
+     * With 40 long-name files, root spans >4 sectors (exceeding FAT_CACHE_SECTORS), so
+     * short_name_taken() must re-read root sector 0 from disk. Every failure must abort cleanly. */
+    Card *probe_card = mounted("fat32_mbr");
+    for (uint32_t index = 1; index <= 40; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&probe_card->volume, name, SECTOR_SIZE));
+    }
+    uint32_t root_lba = root_first_lba(probe_card);
+    remount(probe_card);
+    OneShotReadFault probe = {.media = probe_card->volume.device, .target_lba = root_lba};
+    probe_card->volume.device = (BlockDevice){oneshot_read, &probe, oneshot_write};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&probe_card->volume, "/.scrobbler-999.log", SECTOR_SIZE));
+    uint32_t dir_reads = probe.read_call;
+    CHECK(dir_reads >= 3u);
+    sparse_card_free(&probe_card->sparse);
+    for (uint32_t fail = 1; fail <= dir_reads; fail++) {
+        Card *trial = mounted("fat32_mbr");
+        for (uint32_t index = 1; index <= 40; index++) {
+            char name[32];
+            snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
+            CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&trial->volume, name, SECTOR_SIZE));
+        }
+        remount(trial);
+        OneShotReadFault rf = {
+            .media = trial->volume.device, .target_lba = root_lba, .fail_at = fail};
+        trial->volume.device = (BlockDevice){oneshot_read, &rf, oneshot_write};
+        CHECK_EQUAL(FAT_RESERVE_FAILED,
+                    fat_reserve(&trial->volume, "/.scrobbler-999.log", SECTOR_SIZE));
+        CHECK_EQUAL(fail, rf.read_call);
+        CHECK(fail == dir_reads || rf.writes == 0u);
+        remount(trial);
+        FatFile absent;
+        CHECK(!fat_open(&trial->volume, "/.scrobbler-999.log", &absent));
+        sparse_card_free(&trial->sparse);
+    }
     sparse_card_free(&card->sparse);
 }
 
@@ -1586,6 +1864,10 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure),
+        TEST_CASE(persist_then_fail_replace_never_frees_live_clusters),
+        TEST_CASE(directory_read_failure_never_creates_duplicate_or_replaces),
+        TEST_CASE(exfat_replace_refuses_split_directory_entry_before_allocating),
+        TEST_CASE(fat_short_names_exceed_99_and_reject_directory_read_errors),
         TEST_CASE(reentrant_source_reads_from_the_same_volume_without_cache_aliasing),
         TEST_CASE(exfat_bitmap_and_clear_hold_scratch_guard_with_invalidated_cache),
         TEST_CASE(reserving_and_publishing_batch_contiguous_sector_writes),

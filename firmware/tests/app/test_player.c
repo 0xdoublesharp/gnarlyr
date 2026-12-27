@@ -290,6 +290,37 @@ static uint32_t break_off_after(Player *started, uint32_t now_ms, uint32_t playe
     return now_ms;
 }
 
+static void a_new_queue_resets_accumulated_failures_and_album_shuffle_uses_track_limit(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 10000 + song * 300);
+    }
+    CHECK_EQUAL(3u, started->failures);
+    /* Starting a new queue must reset failures so it gets its own full pass. */
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    CHECK_EQUAL(0u, started->failures);
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 20000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+    /* Under SHUFFLE_ALBUMS, queue.count is the album count while total music tracks is larger. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    CHECK(player_play_list(started, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    uint32_t albums = library_music_count(started->library, LIBRARY_ALBUMS);
+    uint32_t tracks = library_music_count(started->library, LIBRARY_TRACKS);
+    CHECK_EQUAL(albums, started->queue.count);
+    CHECK(tracks > albums);
+    for (uint32_t song = 1; song <= albums + 1; song++) {
+        break_off(started, 30000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+}
+
 static void a_list_that_only_breaks_off_is_not_repeated_forever(void)
 {
     Player *started = fresh_player();
@@ -2331,6 +2362,7 @@ int main(void)
         TEST_CASE(a_chosen_track_that_cannot_open_is_skipped),
         TEST_CASE(a_next_track_that_cannot_open_is_skipped_around_with_repeat_all),
         TEST_CASE(the_player_stops_when_no_track_can_play),
+        TEST_CASE(a_new_queue_resets_accumulated_failures_and_album_shuffle_uses_track_limit),
         TEST_CASE(a_list_that_only_breaks_off_is_not_repeated_forever),
         TEST_CASE(a_slow_round_of_songs_that_break_off_ends_too),
         TEST_CASE(a_broken_song_after_short_ones_never_ends_repeat_all),

@@ -1351,3 +1351,20 @@ class CombinedLibraryTest(unittest.TestCase):
         unpadded_inner = b"INFO" + b"INAM" + struct.pack("<I", 5) + b"Songs"
         self.assertEqual({},
                          library_index.wav_info(io.BytesIO(make_wav(unpadded_inner, False, False)), None))
+
+    def test_wav_info_matches_firmware_255_byte_utf8_cap(self):
+        def make_wav_artist(raw_artist):
+            fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 2, 44100, 176400, 4, 16)
+            data = b"data" + struct.pack("<I", 4) + bytes(4)
+            pad = b"\x00" if len(raw_artist) & 1 else b""
+            list_body = b"INFO" + b"IART" + struct.pack("<I", len(raw_artist)) + raw_artist + pad
+            list_chunk = b"LIST" + struct.pack("<I", len(list_body)) + list_body
+            riff_len = 4 + len(fmt) + len(data) + len(list_chunk)
+            return b"RIFF" + struct.pack("<I", riff_len) + b"WAVE" + fmt + data + list_chunk
+
+        first = library_index.wav_info(io.BytesIO(make_wav_artist(b"A" * 255 + b"B")), None)
+        second = library_index.wav_info(io.BytesIO(make_wav_artist(b"A" * 255 + b"C")), None)
+        self.assertEqual("A" * 255, first["artist"])
+        self.assertEqual(first["artist"], second["artist"])
+        # Match C put_code_point skipping a 2-byte UTF-8 char at 254 bytes while keeping a 1-byte char:
+        self.assertEqual("A" * 254 + "x", library_index.fit_tag_text("A" * 254 + "é" + "x"))

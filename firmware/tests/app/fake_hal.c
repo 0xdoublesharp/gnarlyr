@@ -803,10 +803,22 @@ uint32_t hal_clock_microseconds(void)
     return fake.now_us;
 }
 
+static bool path_matches_fault(const char *pattern, const char *path)
+{
+    if (pattern == NULL) {
+        return false;
+    }
+    size_t length = strlen(pattern);
+    if (length > 0 && pattern[length - 1] == '*') {
+        return strncmp(pattern, path, length - 1) == 0;
+    }
+    return strcmp(pattern, path) == 0;
+}
+
 bool hal_file_open(HalFile *file, const char *path)
 {
     fake.file_lookups++;
-    if (fake.fail_file_opens != NULL && strcmp(fake.fail_file_opens, path) == 0) {
+    if (path_matches_fault(fake.fail_file_opens, path)) {
         *file = (HalFile){.handle = -1, .size = 0};
         return false;
     }
@@ -828,7 +840,7 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
         return false;
     }
     const FakeFile *source = &fake.files[file.handle];
-    if (fake.fail_file_reads != NULL && strcmp(fake.fail_file_reads, source->path) == 0) {
+    if (path_matches_fault(fake.fail_file_reads, source->path)) {
         return false;
     }
     if (offset > source->size || length > source->size - offset) {

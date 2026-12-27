@@ -167,8 +167,7 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                              bool *fits)
 {
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return files->dir_failed != NULL && files->dir_failed(files->context) ? SCAN_READ_FAILED
-                                                                              : SCAN_NO_MUSIC_ROOT;
+        return scan_dir_failed(files) ? SCAN_READ_FAILED : SCAN_NO_MUSIC_ROOT;
     }
     uint32_t start = state->listing_used;
     uint32_t count = 0;
@@ -181,7 +180,7 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                 align4(state->listing_used) + (count + 1) * ENTRY_OVERHEAD <= state->playlist_floor;
         count++;
     }
-    bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
+    bool failed = scan_dir_failed(files);
     files->close_dir(files->context);
     if (failed) {
         return SCAN_READ_FAILED;
@@ -279,8 +278,7 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     bool has_after = (uint32_t)(header[0] | header[1] << 8) != NO_RESUME;
     batch.after = has_after ? (const char *)header + 2 : NULL;
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return files->dir_failed != NULL && files->dir_failed(files->context) ? SCAN_READ_FAILED
-                                                                              : SCAN_NO_MUSIC_ROOT;
+        return scan_dir_failed(files) ? SCAN_READ_FAILED : SCAN_NO_MUSIC_ROOT;
     }
     state->placing = false;
     state->listing_used = batch.start;
@@ -295,7 +293,7 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
             result = add_to_batch(state, &batch);
         }
     }
-    bool failed = files->dir_failed != NULL && files->dir_failed(files->context);
+    bool failed = scan_dir_failed(files);
     files->close_dir(files->context);
     if (failed) {
         return SCAN_READ_FAILED;
@@ -766,7 +764,8 @@ static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint
             &state->builder, state->entry_text, state->playlist.start_ms));
     }
     job->files.close_file(job->files.context);
-    return result == SCAN_OK && state->playlist.failed ? SCAN_READ_FAILED : result;
+    bool failed = result == SCAN_READ_FAILED || (result == SCAN_OK && state->playlist.failed);
+    return failed && scan_file_skipped(&job->files) ? SCAN_OK : failed ? SCAN_READ_FAILED : result;
 }
 
 static const char FAVORITE_STEM[] = "favorite tracks";

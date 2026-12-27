@@ -8,6 +8,7 @@
 #include "core/hash.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "core/utf8.h"
 #include "gfx/font.h"
 #include "gfx/text.h"
 #include "ui/brand_mark.h"
@@ -155,11 +156,12 @@ static void draw_rtl_value(Canvas *canvas, TextStyle style, Rect lines, const ch
         if (line + 1 < count) {
             size_t taken = label_wrap_line(style.font, cursor, lines.width);
             size_t copy = taken < sizeof piece - 1 ? taken : sizeof piece - 1;
+            copy = utf8_complete_length(cursor, copy);
             __builtin_memcpy(piece, cursor, copy);
             piece[copy] = '\0';
             shown = piece;
             width = text_width(style.font, shown);
-            cursor += taken;
+            cursor += copy < taken ? copy : taken;
             while (*cursor == ' ') {
                 cursor++;
             }

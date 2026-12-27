@@ -5,7 +5,6 @@
 
 #include "core/string_builder.h"
 #include "hal/audio.h"
-#include "hal/storage.h"
 #include "hal/system.h"
 #include "playback/listening_export.h"
 
@@ -29,15 +28,10 @@ typedef struct TempSource {
     uint32_t offset;
 } TempSource;
 
-typedef struct CompareState {
-    uint32_t tmp_off;
-    uint8_t mode;
-    bool saw_play;
-} CompareState;
-
 enum {
     COMPARE_LINE_START,
     COMPARE_PLAY,
+    COMPARE_PAD_HASH,
     COMPARE_PAD_MAYBE,
     COMPARE_PAD_LINE,
     COMPARE_PAD_OK,
@@ -52,7 +46,8 @@ static uint32_t history_first(const ListeningRoot *root)
     return root->next > root->counters.totals.plays ? root->next - root->counters.totals.plays : 1;
 }
 
-static void format_candidate(uint32_t first, uint32_t suffix, char *path, size_t capacity)
+__attribute__((noinline)) static void format_candidate(uint32_t first, uint32_t suffix, char *path,
+                                                       size_t capacity)
 {
     StringBuilder name = string_builder_make(path, capacity);
     string_builder_append(&name, LISTENING_EXPORT_PATH);
@@ -90,12 +85,7 @@ bool listening_export_prepare_temp(uint32_t bytes, StringId *reason)
     return reserve_ok(hal_file_reserve(LISTENING_EXPORT_TEMP_PATH, bytes), reason);
 }
 
-void listening_export_discard_temp(void)
-{
-    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
-}
-
-static CandidateKind skip_headers(HalFile file, uint32_t *offset)
+__attribute__((noinline)) static CandidateKind skip_headers(HalFile file, uint32_t *offset)
 {
     uint8_t head[HEADER_PROBE_BYTES];
     uint32_t count = file.size < sizeof head ? file.size : sizeof head;
@@ -129,86 +119,57 @@ static CandidateKind skip_headers(HalFile file, uint32_t *offset)
     return CANDIDATE_OWNED;
 }
 
-static bool step_byte(CompareState *state, uint8_t byte, bool matches)
+static bool step_byte(ListeningExportCommit *commit, uint8_t byte, bool matches)
 {
-    if (state->mode >= COMPARE_PAD_LINE) {
-        if (state->mode == COMPARE_PAD_LINE) {
-            state->mode = COMPARE_PAD_OK;
-            return byte == '#';
-        }
-        state->mode = byte == '\n' ? COMPARE_PAD_LINE : COMPARE_PAD_SPACE;
-        return byte == '\n' || byte == ' ';
+    uint8_t mode = commit->mode;
+    if (mode >= COMPARE_PAD_LINE) {
+        commit->mode = mode == COMPARE_PAD_LINE ? COMPARE_PAD_OK
+                       : byte == '\n'           ? COMPARE_PAD_LINE
+                                                : COMPARE_PAD_SPACE;
+        return mode == COMPARE_PAD_LINE ? byte == '#' : (byte == '\n' || byte == ' ');
     }
     if (matches) {
-        state->tmp_off++;
+        commit->tmp_off++;
         if (byte == '\n') {
-            state->saw_play |= state->mode == COMPARE_PLAY;
-            state->mode = COMPARE_LINE_START;
-        } else if (state->mode == COMPARE_LINE_START) {
-            state->mode = byte == '#' ? COMPARE_PAD_MAYBE : COMPARE_PLAY;
-        } else if (byte != ' ') {
-            state->mode = COMPARE_PLAY;
+            commit->saw_play |= mode == COMPARE_PLAY;
+            commit->mode = COMPARE_LINE_START;
+        } else if (mode == COMPARE_LINE_START) {
+            commit->mode = byte == '#' ? COMPARE_PAD_HASH : COMPARE_PLAY;
+        } else if (mode != COMPARE_PLAY) {
+            commit->mode = byte == ' ' ? COMPARE_PAD_MAYBE : COMPARE_PLAY;
         }
         return true;
     }
-    if (state->mode == COMPARE_LINE_START && byte == '#') {
-        state->mode = COMPARE_PAD_OK;
+    if (mode == COMPARE_LINE_START && byte == '#') {
+        commit->mode = COMPARE_PAD_OK;
         return true;
     }
-    if (state->mode == COMPARE_PAD_MAYBE && (byte == ' ' || byte == '\n')) {
-        state->mode = byte == '\n' ? COMPARE_PAD_LINE : COMPARE_PAD_SPACE;
+    if ((mode == COMPARE_PAD_HASH || mode == COMPARE_PAD_MAYBE) && (byte == ' ' || byte == '\n')) {
+        commit->mode = byte == '\n' ? COMPARE_PAD_LINE : COMPARE_PAD_SPACE;
         return true;
     }
     return false;
 }
 
-static CandidateKind check_candidate(HalFile tmp, uint32_t tmp_off, const char *path)
+static void close_handle(HalFile *file, bool *open)
 {
-    HalFile cand;
-    if (!hal_file_open(&cand, path)) {
-        return CANDIDATE_ABSENT;
+    if (*open) {
+        hal_file_close(file);
+        *open = false;
     }
-    uint32_t cand_off_start = 0;
-    CandidateKind kind = cand.size == 0 || cand.size > LISTENING_EXPORT_FILE_BYTES
-                             ? CANDIDATE_FOREIGN
-                             : skip_headers(cand, &cand_off_start);
-    CompareState state = {.tmp_off = tmp_off};
-    uint8_t cand_buf[COMPARE_CHUNK_BYTES];
-    uint8_t tmp_buf[COMPARE_CHUNK_BYTES];
-    for (uint32_t cand_off = cand_off_start; kind == CANDIDATE_OWNED && cand_off < cand.size;) {
-        uint32_t left = cand.size - cand_off;
-        uint32_t count = left < COMPARE_CHUNK_BYTES ? left : COMPARE_CHUNK_BYTES;
-        uint32_t tmp_left = tmp.size - state.tmp_off;
-        uint32_t avail = state.mode >= COMPARE_PAD_LINE ? 0 : (count < tmp_left ? count : tmp_left);
-        if (!hal_file_read(cand, cand_off, cand_buf, count) ||
-            (avail > 0 && !hal_file_read(tmp, state.tmp_off, tmp_buf, avail))) {
-            kind = CANDIDATE_ERROR;
-            break;
-        }
-        for (uint32_t index = 0; index < count; index++) {
-            uint8_t byte = cand_buf[index];
-            if (!step_byte(&state, byte, index < avail && byte == tmp_buf[index])) {
-                kind = CANDIDATE_FOREIGN;
-                break;
-            }
-        }
-        cand_off += count;
-        hal_audio_service();
-    }
-    hal_file_close(&cand);
-    if (kind != CANDIDATE_OWNED) {
-        return kind;
-    }
-    return state.saw_play && state.mode != COMPARE_PLAY && state.mode != COMPARE_PAD_MAYBE &&
-                   state.mode != COMPARE_PAD_SPACE
-               ? CANDIDATE_OWNED
-               : CANDIDATE_FOREIGN;
+}
+
+void listening_export_commit_abort(ListeningExportCommit *commit)
+{
+    close_handle(&commit->cand, &commit->cand_open);
+    close_handle(&commit->tmp, &commit->tmp_open);
 }
 
 static bool read_temp(void *context, void *buffer, uint32_t length)
 {
     TempSource *source = context;
     hal_system_keep_alive();
+    hal_audio_service();
     if (!hal_file_read(source->file, source->offset, buffer, length)) {
         return false;
     }
@@ -216,36 +177,93 @@ static bool read_temp(void *context, void *buffer, uint32_t length)
     return true;
 }
 
-bool listening_export_commit(const ListeningRoot *root, uint32_t bytes, char *path,
-                             StringId *reason)
+__attribute__((noinline)) static StoreResult
+finish_publish(ListeningExportCommit *commit, const char *path, bool replace, StringId *reason)
 {
-    HalFile tmp;
-    uint32_t tmp_off = 0;
-    *reason = STR_EXPORT_WRITE_FAILED;
-    if (!hal_file_open(&tmp, LISTENING_EXPORT_TEMP_PATH)) {
-        return false;
+    TempSource source = {.file = commit->tmp};
+    FileSource input = {.read = read_temp, .context = &source};
+    HalReserveResult result = replace ? hal_file_replace(path, commit->tmp.size, &input)
+                                      : hal_file_publish(path, commit->tmp.size, &input);
+    if (replace && result == HAL_RESERVE_EXISTS) {
+        commit->suffix++;
+        return STORE_WORKING;
     }
-    bool ok = false;
-    if (tmp.size == bytes && skip_headers(tmp, &tmp_off) == CANDIDATE_OWNED) {
-        uint32_t first = history_first(root);
-        for (uint32_t suffix = 0; suffix < MAX_SUFFIX_TRIES; suffix++) {
-            format_candidate(first, suffix, path, LISTENING_VALUE_BYTES);
-            CandidateKind kind = check_candidate(tmp, tmp_off, path);
-            if (kind == CANDIDATE_ABSENT || kind == CANDIDATE_OWNED) {
-                TempSource source = {.file = tmp};
-                FileSource input = {.read = read_temp, .context = &source};
-                HalReserveResult result = kind == CANDIDATE_OWNED
-                                              ? hal_file_replace(path, tmp.size, &input)
-                                              : hal_file_publish(path, tmp.size, &input);
-                ok = reserve_ok(result, reason);
-                break;
-            }
-            if (kind == CANDIDATE_ERROR) {
-                break;
-            }
+    listening_export_commit_abort(commit);
+    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
+    return reserve_ok(result, reason) ? STORE_DONE : STORE_FAILED;
+}
+
+StoreResult listening_export_commit_step(ListeningExportCommit *commit, const ListeningRoot *root,
+                                         char *path, StringId *reason)
+{
+    hal_system_keep_alive();
+    if (!commit->tmp_open) {
+        commit->first = history_first(root);
+        if (!hal_file_open(&commit->tmp, LISTENING_EXPORT_TEMP_PATH)) {
+            goto fail;
+        }
+        commit->tmp_open = true;
+        if (commit->tmp.size != commit->bytes ||
+            skip_headers(commit->tmp, &commit->tmp_off_start) != CANDIDATE_OWNED) {
+            goto fail;
         }
     }
-    hal_file_close(&tmp);
-    listening_export_discard_temp();
-    return ok;
+    if (!commit->cand_open) {
+        if (commit->suffix >= MAX_SUFFIX_TRIES) {
+            goto fail;
+        }
+        format_candidate(commit->first, commit->suffix, path, LISTENING_VALUE_BYTES);
+        if (!hal_file_open(&commit->cand, path)) {
+            return finish_publish(commit, path, false, reason);
+        }
+        commit->cand_open = true;
+        CandidateKind kind =
+            commit->cand.size == 0 || commit->cand.size > LISTENING_EXPORT_FILE_BYTES
+                ? CANDIDATE_FOREIGN
+                : skip_headers(commit->cand, &commit->cand_off);
+        if (kind != CANDIDATE_OWNED) {
+            if (kind == CANDIDATE_ERROR) {
+                goto fail;
+            }
+            goto next;
+        }
+        commit->tmp_off = commit->tmp_off_start;
+        commit->mode = COMPARE_LINE_START;
+        commit->saw_play = false;
+        return STORE_WORKING;
+    }
+    uint8_t cand_buf[COMPARE_CHUNK_BYTES];
+    uint8_t tmp_buf[COMPARE_CHUNK_BYTES];
+    uint32_t left = commit->cand.size - commit->cand_off;
+    uint32_t count = left < COMPARE_CHUNK_BYTES ? left : COMPARE_CHUNK_BYTES;
+    uint32_t tmp_left = commit->tmp.size - commit->tmp_off;
+    uint32_t avail = commit->mode >= COMPARE_PAD_LINE ? 0 : (count < tmp_left ? count : tmp_left);
+    if (!hal_file_read(commit->cand, commit->cand_off, cand_buf, count) ||
+        (avail > 0 && !hal_file_read(commit->tmp, commit->tmp_off, tmp_buf, avail))) {
+        goto fail;
+    }
+    for (uint32_t index = 0; index < count; index++) {
+        uint8_t byte = cand_buf[index];
+        if (!step_byte(commit, byte, index < avail && byte == tmp_buf[index])) {
+            goto next;
+        }
+    }
+    commit->cand_off += count;
+    if (commit->cand_off < commit->cand.size) {
+        return STORE_WORKING;
+    }
+    close_handle(&commit->cand, &commit->cand_open);
+    if (commit->saw_play && commit->mode != COMPARE_PLAY && commit->mode != COMPARE_PAD_MAYBE &&
+        commit->mode != COMPARE_PAD_SPACE) {
+        return finish_publish(commit, path, true, reason);
+    }
+next:
+    close_handle(&commit->cand, &commit->cand_open);
+    commit->suffix++;
+    return STORE_WORKING;
+fail:
+    *reason = STR_EXPORT_WRITE_FAILED;
+    listening_export_commit_abort(commit);
+    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
+    return STORE_FAILED;
 }

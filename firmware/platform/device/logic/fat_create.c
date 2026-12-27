@@ -23,8 +23,7 @@ enum {
     SHORT_NAME_LENGTH = 11,
     SHORT_BASE_LENGTH = 8,
     SHORT_EXTENSION_LENGTH = 3,
-    TAIL_BASE_LIMIT = 6,
-    TAIL_LIMIT = 99,
+    TAIL_LIMIT = 999999,
     LONG_NAME_LAST = 0x40,
     CHARACTERS_PER_LONG_ENTRY = 13,
     LONG_ENTRY_CHECKSUM = 13,
@@ -329,19 +328,19 @@ static size_t basis_name(const char *name, size_t length, ShortName *out)
 
 static void apply_tail(ShortName *name, size_t base_length, uint32_t number)
 {
-    uint8_t digits[2];
-    size_t digit_count = number < 10 ? 1 : 2;
-    digits[0] = (uint8_t)('0' + (digit_count == 2 ? number / 10 : number));
-    digits[1] = (uint8_t)('0' + number % 10);
-    size_t kept = base_length < TAIL_BASE_LIMIT ? base_length : TAIL_BASE_LIMIT;
-    kept = kept + 1 + digit_count <= SHORT_BASE_LENGTH ? kept : SHORT_BASE_LENGTH - 1 - digit_count;
-    size_t position = kept;
-    name->bytes[position++] = '~';
-    for (size_t index = 0; index < digit_count; index++) {
-        name->bytes[position++] = digits[index];
+    uint8_t digits[6];
+    size_t count = 0;
+    for (uint32_t value = number; value != 0; value /= 10) {
+        digits[count++] = (uint8_t)('0' + value % 10);
     }
-    while (position < SHORT_BASE_LENGTH) {
-        name->bytes[position++] = ' ';
+    size_t limit = SHORT_BASE_LENGTH - 1 - count;
+    size_t kept = base_length < limit ? base_length : limit;
+    name->bytes[kept] = '~';
+    for (size_t index = 0; index < count; index++) {
+        name->bytes[kept + 1 + index] = digits[count - 1 - index];
+    }
+    for (size_t pos = kept + 1 + count; pos < SHORT_BASE_LENGTH; pos++) {
+        name->bytes[pos] = ' ';
     }
 }
 
@@ -360,7 +359,7 @@ static FatReserveResult short_name_taken(FatVolume *volume, FatFile *parent, con
     for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
         const uint8_t *entry = fat_read_entry(volume, parent, index);
         if (entry == NULL || entry[0] == ENTRY_END) {
-            return FAT_RESERVE_CREATED;
+            return entry == NULL && volume->read_error ? FAT_RESERVE_FAILED : FAT_RESERVE_CREATED;
         }
         if (entry[0] != ENTRY_DELETED && entry[ATTRIBUTES] != ATTRIBUTE_LONG_NAME &&
             same_short_name(entry, name)) {
@@ -374,14 +373,15 @@ static FatReserveResult choose_short_name(FatVolume *volume, FatFile *parent,
                                           const FatNewEntry *entry, ShortName *name)
 {
     if (exact_short_name(entry->name, entry->length, name)) {
-        bool taken = short_name_taken(volume, parent, name) == FAT_RESERVE_EXISTS;
-        return taken ? FAT_RESERVE_FAILED : FAT_RESERVE_CREATED;
+        return short_name_taken(volume, parent, name) == FAT_RESERVE_CREATED ? FAT_RESERVE_CREATED
+                                                                             : FAT_RESERVE_FAILED;
     }
     size_t base_length = basis_name(entry->name, entry->length, name);
     for (uint32_t number = 1; number <= TAIL_LIMIT; number++) {
         apply_tail(name, base_length, number);
-        if (short_name_taken(volume, parent, name) == FAT_RESERVE_CREATED) {
-            return FAT_RESERVE_CREATED;
+        FatReserveResult result = short_name_taken(volume, parent, name);
+        if (result != FAT_RESERVE_EXISTS) {
+            return result;
         }
     }
     return FAT_RESERVE_FAILED;

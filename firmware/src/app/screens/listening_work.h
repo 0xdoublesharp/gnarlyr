@@ -7,6 +7,7 @@
 #include "hal/storage.h"
 #include "library/lyrics.h"
 #include "library/lyrics_embed.h"
+#include "listening_export_file.h"
 #include "listening_screen.h"
 #include "listening_search.h"
 #include "playback/listening_export.h"
@@ -21,7 +22,7 @@
 enum {
     LISTENING_NAME_BYTES = 128,
     LISTENING_VALUE_BYTES = 32,
-    LISTENING_TALLY_CAPACITY = 512,
+    LISTENING_TALLY_CAPACITY = 482,
     LYRICS_VISIBLE_LINES = 3,
     LYRICS_LINE_BYTES = 192,
     RECAP_NAME_BYTES = 96,
@@ -38,6 +39,7 @@ typedef struct ListeningWork {
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
         ListeningSearch search;
+        ListeningExportCommit export_commit;
     };
     char names[LISTENING_TOP_COUNT][LISTENING_NAME_BYTES];
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
@@ -46,6 +48,7 @@ typedef struct ListeningWork {
     uint8_t rows_named;
     uint8_t rows_added;
     bool named;
+    bool committing;
 } ListeningWork;
 
 typedef struct RecapWork {

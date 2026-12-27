@@ -529,6 +529,53 @@ static void an_owned_export_file_is_replaced_while_foreign_files_stay_untouched(
     const uint8_t *kept = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &kept_size);
     CHECK_EQUAL((uint32_t)hash_length, kept_size);
     CHECK(kept != NULL && memcmp(kept, hash_artist, (size_t)hash_length) == 0);
+    /* An owned export ending in a 1-byte '#' pad followed by a '#' play is still replaced. */
+    char one_byte_pad[512];
+    int pad_length = snprintf(one_byte_pad, sizeof one_byte_pad, "%.*s#", older_length, older);
+    CHECK(pad_length > 0);
+    CHECK(hal_file_remove(LISTENING_EXPORT_PATH));
+    CHECK(hal_file_remove("/.scrobbler-1-2.log"));
+    fake_hal_add_file(LISTENING_EXPORT_PATH, (const uint8_t *)one_byte_pad, (uint32_t)pad_length);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    int audio_before = fake_hal_audio_service_count();
+    int open_before = fake_hal_open_files();
+    choose(4);
+    finish_export();
+    CHECK(fake_hal_audio_service_count() > audio_before);
+    CHECK_EQUAL(open_before, fake_hal_open_files());
+    CHECK(saw(i18n_text(STR_EXPORT_DONE)));
+    CHECK(saw_whole(saved_text(2)));
+    check_scrobbler_file(2);
+    CHECK(fake_hal_file_bytes("/.scrobbler-1-2.log", &side_size) == NULL);
+
+    /* Cancelling with Back mid-commit closes handles, removes .tmp, and preserves the export. */
+    start(false);
+    fill_history();
+    choose(4);
+    finish_export();
+    uint32_t saved_size = 0;
+    const uint8_t *saved_before = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &saved_size);
+    CHECK(saved_before != NULL && saved_size > 4096);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    int handles_before = fake_hal_open_files();
+    choose(4);
+    /* Advance until .tmp exists and comparison begins (EXPORT_COMMIT opens candidate), then Back.
+     */
+    bool saw_commit_open = false;
+    for (int step = 0; step < 500; step++) {
+        tick();
+        if (fake_hal_open_files() > handles_before) {
+            saw_commit_open = true;
+            key(KEY_BACK, KEY_GESTURE_PRESS);
+            break;
+        }
+    }
+    CHECK(saw_commit_open);
+    CHECK_EQUAL(handles_before, fake_hal_open_files());
+    CHECK(!temp_export_exists());
+    uint32_t saved_after = 0;
+    CHECK(fake_hal_file_bytes(LISTENING_EXPORT_PATH, &saved_after) != NULL);
+    CHECK_EQUAL(saved_size, saved_after);
 }
 
 static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)

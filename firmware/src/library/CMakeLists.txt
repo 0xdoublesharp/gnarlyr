@@ -75,7 +75,7 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 target_link_libraries(echo_library_scan
     PUBLIC echo_core echo_image echo_library
-    PRIVATE echo_options echo_codec
+    PRIVATE echo_options echo_compact echo_codec
 )
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(

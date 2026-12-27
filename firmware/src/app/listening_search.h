@@ -3,9 +3,9 @@
 #include "listening_store.h"
 
 enum {
-    LISTENING_SEARCH_SLOTS = 688,
+    LISTENING_SEARCH_SLOTS = 624,
     LISTENING_SEARCH_BATCH = 16,
-    LISTENING_SEARCH_WINDOW = 512
+    LISTENING_SEARCH_WINDOW = 448
 };
 
 typedef struct ListeningMatch {

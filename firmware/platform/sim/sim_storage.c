@@ -8,6 +8,10 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #include "core/drive_path.h"
 #include "hal/storage.h"
@@ -162,9 +166,10 @@ static bool is_removable(const char *path)
 static bool replace_file(const char *from, const char *to)
 {
 #if defined(_WIN32)
-    (void)remove(to);
-#endif
+    return MoveFileExA(from, to, MOVEFILE_REPLACE_EXISTING) != 0;
+#else
     return rename(from, to) == 0;
+#endif
 }
 
 bool hal_file_write(const char *path, const void *bytes, uint32_t length)

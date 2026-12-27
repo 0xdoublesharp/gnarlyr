@@ -45,6 +45,7 @@ static void restore_position(Player *player, const ResumeState *state, bool cold
 {
     player->track = state->track;
     player->from_up_next = state->from_up_next;
+    player->failures = 0;
     player->has_track = true;
     player->repeat = state->repeat;
     player->state = PLAYER_PAUSED;

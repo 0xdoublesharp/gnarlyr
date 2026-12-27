@@ -183,7 +183,7 @@ typedef struct Player {
     uint8_t ab_repeat;
     bool spoken;
     bool prefer_bluetooth;
-    uint16_t failures;
+    uint32_t failures;
     PlayerResume resume;
 } Player;
 

@@ -137,8 +137,7 @@ CORE_COLD static bool write_in(FatVolume *target, const char *path, uint32_t off
 
 CORE_COLD bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 {
-    FatVolume *target = board_route_volume(&path);
-    return write_in(target, path, 0, bytes, length);
+    return hal_file_write_at(path, 0, bytes, length);
 }
 
 CORE_COLD bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes,
@@ -178,8 +177,8 @@ static HalReserveResult reserve_result(FatReserveResult result)
     return HAL_RESERVE_FAILED;
 }
 
-CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path,
-                                             const FatReserveRequest *request)
+CORE_COLD __attribute__((noinline)) static HalReserveResult
+reserve_in(FatVolume *target, const char *path, const FatReserveRequest *request)
 {
     if (target == NULL) {
         return HAL_RESERVE_FAILED;
@@ -194,33 +193,37 @@ CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path
     return reserve_result(result);
 }
 
-CORE_COLD static HalReserveResult reserve_path(const char *path, const FatReserveRequest *request)
+CORE_COLD __attribute__((noinline)) static HalReserveResult
+reserve_path(const char *path, uint32_t size, const FileSource *source, uint8_t flags)
 {
     FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, request);
+    return reserve_in(target, path,
+                      &(FatReserveRequest){.size = size,
+                                           .source = source,
+                                           .grow = (flags & 1u) != 0,
+                                           .replace = (flags & 2u) != 0});
 }
 
 CORE_COLD HalReserveResult hal_file_publish(const char *path, uint32_t size,
                                             const FileSource *source)
 {
-    return reserve_path(path, &(FatReserveRequest){.size = size, .source = source});
+    return reserve_path(path, size, source, 0);
 }
 
 CORE_COLD HalReserveResult hal_file_replace(const char *path, uint32_t size,
                                             const FileSource *source)
 {
-    return reserve_path(path,
-                        &(FatReserveRequest){.size = size, .source = source, .replace = true});
+    return reserve_path(path, size, source, 2);
 }
 
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
-    return reserve_path(path, &(FatReserveRequest){.size = size, .grow = true});
+    return reserve_path(path, size, NULL, 1);
 }
 
 CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
 {
-    return hal_file_publish(path, size, NULL);
+    return reserve_path(path, size, NULL, 0);
 }
 
 CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
@@ -233,7 +236,7 @@ CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t l
 
 CORE_COLD bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length)
 {
-    return write_in(player_volume(), path, 0, bytes, length);
+    return hal_internal_file_write_at(path, 0, bytes, length);
 }
 
 CORE_COLD bool hal_internal_file_write_at(const char *path, uint32_t offset, const void *bytes,
