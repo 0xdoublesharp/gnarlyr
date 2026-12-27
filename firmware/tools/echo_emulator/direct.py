@@ -86,6 +86,29 @@ CODE_HOOKS = (binding.uc.UC_HOOK_CODE, binding.uc.UC_HOOK_BLOCK)
 ACCESS_HOOKS = binding.uc.UC_HOOK_MEM_READ | binding.uc.UC_HOOK_MEM_WRITE | binding.uc.UC_HOOK_MEM_FETCH
 
 
+class InstructionCounter(ctypes.Structure):
+    _fields_ = [("count", ctypes.c_uint64), ("active", ctypes.c_uint8)]
+
+    def _count(self, uc, address, size, user):
+        if self.active:
+            self.count += 1
+
+    def watch(self, uc, begin, end):
+        uc.ctl_remove_cache(begin, end + 1)
+        engine = getattr(uc, "_native_engine", None)
+        if engine is None:
+            return uc.hook_add(binding.uc.UC_HOOK_CODE, self._count, None, begin, end)
+        function = ctypes.cast(engine.lib.emu_count_instruction, binding.HOOK_CODE_CFUNC)
+        handle = binding.uc_hook_h()
+        status = binding.uclib.uc_hook_add(uc._uch, ctypes.byref(handle), binding.uc.UC_HOOK_CODE,
+                                           function, ctypes.byref(self), ctypes.c_uint64(begin),
+                                           ctypes.c_uint64(end))
+        if status != binding.uc.UC_ERR_OK:
+            raise UcError(status)
+        uc._callbacks[handle.value] = (function, self)
+        return handle.value
+
+
 def code_function(uc, callback, user_data):
     def code(handle, address, size, key):
         try:
