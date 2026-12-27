@@ -47,9 +47,21 @@
      // rcu_read_unlock();
 --- a/qemu/accel/tcg/cputlb.c
 +++ b/qemu/accel/tcg/cputlb.c
-@@ -743,4 +743,16 @@
+@@ -743,4 +743,28 @@
  }
 
++/* Test the actual store translation without registering a watch that changes it. */
++UNICORN_EXPORT bool uc_arm_direct_store(struct uc_struct *uc, uint32_t addr)
++{
++    CPUArchState *env = uc->cpu->env_ptr;
++    for (int i = 0; i < NB_MMU_MODES; ++i) {
++        if (tlb_addr_write(tlb_entry(env, i, addr)) == (addr & TARGET_PAGE_MASK)) {
++            return true;
++        }
++    }
++    return false;
++}
++
 +static bool page_has_hook(struct uc_struct *uc, uc_hook_idx index, hwaddr page)
 +{
 +    for (struct list_item *it = uc->hook[index].head; it; it = it->next) {
@@ -64,7 +76,7 @@
 +
  /* Called with tlb_c.lock held */
  static inline void tlb_set_dirty1_locked(CPUTLBEntry *tlb_entry,
-@@ -940,4 +952,8 @@
+@@ -940,4 +964,8 @@
      if (prot & PAGE_READ) {
          tn.addr_read = address;
 +        if (page_has_hook(cpu->uc, UC_HOOK_MEM_READ_IDX, paddr_page) ||
@@ -73,7 +85,7 @@
 +        }
          if (wp_flags & BP_MEM_READ) {
              tn.addr_read |= TLB_WATCHPOINT;
-@@ -1204,12 +1220,6 @@
+@@ -1204,12 +1232,9 @@
      }
 
 -    /* For exec pages, this is cleared in tb_gen_code. */
@@ -84,7 +96,10 @@
 -    if (!(!mr || (tlbe->addr_write != -1 && mr->priority < cpu->uc->snapshot_level)) &&
 -            !(tlbe->addr_code != -1) &&
 -            !uc_mem_hook_installed(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK))) {
-+    if (mr && !(mr->perms & UC_PROT_EXEC) && mr->priority >= cpu->uc->snapshot_level &&
++    /* In virtual mode the player grants execute permission on first fetch. */
++    bool data_only = cpu->cc->tlb_fill != cpu->cc->tlb_fill_cpu && tlbe->addr_code == -1;
++    if (mr && (data_only || !(mr->perms & UC_PROT_EXEC)) &&
++        mr->priority >= cpu->uc->snapshot_level &&
 +        !page_has_hook(cpu->uc, UC_HOOK_MEM_WRITE_IDX, tlbe->paddr)) {
          tlb_set_dirty(cpu, mem_vaddr);
      }

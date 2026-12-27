@@ -44,16 +44,26 @@ class NativeMemoryTest(unittest.TestCase):
         return machine.uc.reg_read(UC_ARM_REG_R2)
 
     def test_plain_stores_stay_in_translated_code(self):
-        """Unicorn runs hooks from its slow store helper only, so one the engine was not told of sees nothing."""
+        """Stock can only be probed indirectly. The patched engine invalidates the TLB on hook add."""
         machine, seen = self.machine(STORE_LOOP), []
         self.run_from(machine, CODE, 0)
+        direct_store = getattr(binding.uclib, "uc_arm_direct_store", None)
+        if direct_store is not None:
+            direct_store.argtypes = [ctypes.c_void_p, ctypes.c_uint32]
+            direct_store.restype = ctypes.c_bool
+            self.assertTrue(direct_store(machine.uc._uch, DATA))
         callback = binding.HOOK_MEM_ACCESS_CFUNC(lambda *access: seen.append(access[2]))
         handle = binding.uc_hook_h()
         self.assertEqual(binding.uclib.uc_hook_add(
             machine.uc._uch, ctypes.byref(handle), UC_HOOK_MEM_WRITE, callback, ctypes.c_void_p(0),
             ctypes.c_uint64(DATA), ctypes.c_uint64(DATA + 3)), 0)
-        self.assertGreater(self.run_from(machine, CODE, 0), 1000)
-        self.assertEqual(seen, [])
+        stores = self.run_from(machine, CODE, 0)
+        self.assertGreater(stores, 1000)
+        if direct_store is None:
+            self.assertEqual(seen, [])
+        else:
+            self.assertFalse(direct_store(machine.uc._uch, DATA))
+            self.assertEqual(seen, [DATA] * stores)
 
     def test_a_watch_added_late_sees_every_store(self):
         for name in ("direct", "binding"):

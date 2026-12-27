@@ -170,7 +170,8 @@ class QuickRuleTests(unittest.TestCase):
             self.assertLessEqual(set(rule.get("quick", {}).get("scenarios", ())), known, rule["glob"])
 
     def test_a_path_with_a_quick_list_still_escalates_the_merge_gate(self):
-        tracked = subprocess.check_output(["git", "-C", str(firmware.ROOT), "ls-files", "firmware"], text=True).split()
+        tracked = subprocess.check_output(["git", "-C", str(firmware.ROOT), "ls-files", "firmware", "tools"],
+                                          text=True).splitlines()
         quick = [rule for rule in self.rules if "quick" in rule]
         for rule in quick:
             paths = [path for path in tracked if firmware.glob_match(path, rule["glob"])]

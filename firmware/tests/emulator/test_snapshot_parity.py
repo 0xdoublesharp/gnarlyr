@@ -18,7 +18,7 @@ from player_emulator.devices import (
     ADC_CONTROL, CMD_DATA, CMD_START, CMD_UPDATE_CLOCK_ONLY, CMD_WRITE, INT_DATA_OVER,
     MMC_BYTCNT, MMC_CMD, MMC_CMDARG, MMC_CTRL, MMC_FIFO, MMC_RINTSTS, MMC_STATUS, STATUS_FIFO_EMPTY,
 )
-from player_emulator.emmc import CTRL_FIFO_RESET, MMC_CLKENA
+from player_emulator.emmc import CTRL_FIFO_RESET, MMC_CLKDIV, MMC_CLKENA
 from player_emulator.machine import CORE1_RAM_BASE, CORE1_RAM_SIZE, PAGE, RAM_BASE, RAM_SIZE, TRAMPOLINE
 from player_emulator.playback import PlaybackSnapshot
 from player_emulator.power import DecoderLoad, PowerMeter
@@ -167,39 +167,6 @@ class PlayerImageTest(PlayerImageHarness):
               f"Active decoder capture: {active_capture:.6f} s, restore: {active_restore:.6f} s.",
               flush=True)
 
-    def test_partial_emmc_writes_survive_restore_and_complete_only_on_the_last_word(self):
-        session = self.session()
-        machine = session.machine
-        self.assert_backend(machine._native)
-        controller = machine.emmc_controller
-        sector = session.layout["volume_start"] + 10
-        original = session.disk.read(sector, 2)
-
-        def write(offset, value):
-            machine.uc.mem_write(EMMC + offset, struct.pack("<I", value))
-
-        write(MMC_CLKENA, 1)
-        write(MMC_CMD, CMD_START | CMD_UPDATE_CLOCK_ONLY)
-        write(MMC_CMDARG, sector)
-        write(MMC_BYTCNT, 2 * SECTOR)
-        write(MMC_CMD, CMD_START | CMD_DATA | CMD_WRITE | 25)
-        write(MMC_FIFO, 0xDEADBEEF)
-        write(MMC_FIFO, 0xDEADBEEF)
-        write(MMC_CTRL, CTRL_FIFO_RESET)
-        for word in range(57):
-            write(MMC_FIFO, word)
-        snapshot = session.snapshot()
-        for last in (0x87654321, 0x12345678):
-            session.restore(snapshot)
-            for word in range(57, 255):
-                write(MMC_FIFO, word)
-            self.assertEqual(session.disk.read(sector, 2), original)
-            self.assertFalse(controller.regs.get(MMC_RINTSTS, 0) & INT_DATA_OVER)
-            write(MMC_FIFO, last)
-            self.assertEqual(session.disk.read(sector, 2), struct.pack("<256I", *range(255), last))
-            self.assertTrue(controller.regs[MMC_RINTSTS] & INT_DATA_OVER)
-            self.assertIsNone(controller.write_target)
-
     def test_session_restores_mmio_media_callbacks_and_aliases(self):
         session = self.session()
         machine = session.machine
@@ -269,6 +236,49 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertNotIn(TEST_PAGE + PAGE, machine.generic_pages)
             self.assertFalse(any(base == TEST_PAGE + PAGE for base, _, _ in machine.uc.mem_regions()))
             self.assertEqual(device_trace, [])
+
+    def test_partial_emmc_writes_survive_restore_and_complete_only_on_the_last_word(self):
+        session = self.session()
+        machine = session.machine
+        self.assert_backend(machine._native)
+        controller = machine.emmc_controller
+        sector = session.layout["volume_start"] + 10
+        original = session.disk.read(sector, 2)
+
+        def write(offset, value):
+            machine.uc.mem_write(EMMC + offset, struct.pack("<I", value))
+
+        write(MMC_CLKDIV, 16)
+        write(MMC_CLKENA, 1)
+        write(MMC_CMD, CMD_START | CMD_UPDATE_CLOCK_ONLY)
+        ocr, rca = 0x40FF8000, 2 << 16
+        for command, argument in ((0, 0), (1, ocr), (1, ocr), (2, 0), (3, rca), (7, rca)):
+            write(MMC_CMDARG, argument)
+            write(MMC_CMD, CMD_START | command)
+        self.assertEqual(session.card.state, "transfer")
+        write(MMC_CMDARG, sector)
+        write(MMC_BYTCNT, 2 * SECTOR)
+        write(MMC_CMD, CMD_START | CMD_DATA | CMD_WRITE | 25)
+        write(MMC_FIFO, 0xDEADBEEF)
+        write(MMC_FIFO, 0xDEADBEEF)
+        write(MMC_CTRL, CTRL_FIFO_RESET)
+        self.assertIsNone(controller.write_target)
+        self.assertEqual(session.disk.read(sector, 2), original)
+        write(MMC_CMD, CMD_START | CMD_DATA | CMD_WRITE | 25)
+        self.assertIsNotNone(controller.write_target)
+        for word in range(57):
+            write(MMC_FIFO, word)
+        snapshot = session.snapshot()
+        for last in (0x87654321, 0x12345678):
+            session.restore(snapshot)
+            for word in range(57, 255):
+                write(MMC_FIFO, word)
+            self.assertEqual(session.disk.read(sector, 2), original)
+            self.assertFalse(controller.regs.get(MMC_RINTSTS, 0) & INT_DATA_OVER)
+            write(MMC_FIFO, last)
+            self.assertEqual(session.disk.read(sector, 2), struct.pack("<256I", *range(255), last))
+            self.assertTrue(controller.regs[MMC_RINTSTS] & INT_DATA_OVER)
+            self.assertIsNone(controller.write_target)
 
 
 if __name__ == "__main__":

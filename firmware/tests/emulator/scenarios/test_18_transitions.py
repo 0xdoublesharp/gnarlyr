@@ -78,7 +78,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.play_song(1)
         machine.run(until=lambda: starts and watch["last"] >= starts[0] + 3 * length,
                     until_ms=machine.milliseconds() + 14000)
-        self.assertEqual(watch["max_frame"], max(frames, default=0))
+        self.assertEqual(watch["last"], max(frames, default=0))
         self.assertEqual(48000, rig.audio.rate)
         self.assertTrue(starts)
         boundary = starts[0]
