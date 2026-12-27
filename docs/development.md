@@ -91,7 +91,9 @@ python3 tools/firmware.py test --group smoke --jobs 2
 python3 tools/firmware.py test --jobs 6
 ```
 
-`--jobs` defaults to four and controls both build and test parallelism. The two overrides let tests run with different concurrency from compilation. ARM image checks reserve one CTest slot each, and carry a CTest `COST` so the longest scenarios start first. The wrapper has no option to skip a required build.
+`--jobs` controls both build and test parallelism. For `test`, the wrapper uses the broker's `COMPUTE_JOBS` allocation up to ten workers, defaulting to four outside the broker. An explicit `--jobs` takes precedence. Use `--build-jobs` and `--test-jobs` to set separate limits. ARM image checks reserve one CTest slot each, and carry a CTest `COST` so the longest scenarios start first. The wrapper has no option to skip a required build.
+
+On a host with the local compute broker and the prepared ARM engine, run the full suite with `compute run --class heavy --where local --workload gnarlyr-full -- python3 tools/firmware.py test`.
 
 The `dev` preset compiles host code at `-O1` with debug information, assertions and UndefinedBehaviorSanitizer. The native unit tests take about a seventh of the CPU time they took at `-O0` and check the same things. To step through host code in a debugger, configure a separate build directory under `firmware/build` with `-DCMAKE_C_FLAGS_DEBUG=-g`.
 

@@ -352,7 +352,8 @@ def arguments():
     parser.add_argument("--dry-run", action="store_true", help="install-device: freeze, prove and back up without installing")
     parser.add_argument("--owner-approved", action="store_true", help="install-device: confirm owner approval for this installation and exact-model recovery readiness")
     parser.add_argument("--preset", choices=("dev", "fuzz", "device", "release"), default="dev")
-    parser.add_argument("--jobs", type=int, choices=range(1, 17), default=4)
+    parser.add_argument("--jobs", type=int, choices=range(1, 17),
+                        help="Build and test workers (default 4, or up to 10 from COMPUTE_JOBS for test)")
     parser.add_argument("--build-jobs", type=int, choices=range(1, 17), help="Override build parallelism")
     parser.add_argument("--test-jobs", type=int, choices=range(1, 17), help="Override test parallelism")
     selection = parser.add_mutually_exclusive_group()
@@ -371,6 +372,13 @@ def arguments():
     parser.add_argument("--card", type=Path, help="Simulator music directory")
     parser.add_argument("--internal", type=Path, help="Simulator internal-storage music directory")
     args = parser.parse_args()
+    if args.jobs is None:
+        args.jobs = 4
+        if args.action == "test" and "COMPUTE_JOBS" in os.environ:
+            allocation = os.environ["COMPUTE_JOBS"]
+            if not allocation.isdecimal() or int(allocation) < 1:
+                parser.error("COMPUTE_JOBS must be a positive integer")
+            args.jobs = min(10, int(allocation))
     for enabled, action, option in ((args.fast_unicorn, "setup", "--fast-unicorn"),
                                    (args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
                                    (args.dry_run or args.owner_approved, "install-device", "--dry-run/--owner-approved")):
