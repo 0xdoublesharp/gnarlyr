@@ -617,6 +617,76 @@ static void a_failed_stage_open_replace_allocates_and_writes_nothing(void)
     CHECK(after_bytes != NULL && memcmp(snapshot, after_bytes, before_size) == 0);
 }
 
+static void a_changed_write_pass_fails_prefix_verification_and_keeps_the_earlier_export(void)
+{
+    static uint8_t snapshot[8192];
+    start(false);
+    for (int index = 0; index < 80; index++) {
+        add_play((uint16_t)(index % FIXTURE_TRACKS), true);
+    }
+    choose(4);
+    finish_export();
+    uint32_t before_size = 0;
+    const uint8_t *before_bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &before_size);
+    CHECK(before_bytes != NULL && before_size > 0 && before_size <= sizeof snapshot);
+    memcpy(snapshot, before_bytes, before_size);
+    LibraryTrack track0;
+    char title[64];
+    CHECK(library_read_track(&fixture.library, 0, &track0));
+    CHECK(library_read_string(&fixture.library, track0.title, title, sizeof title));
+    size_t title_len = strlen(title);
+    CHECK(title_len > 0);
+    uint8_t *title_slot = NULL;
+    for (uint32_t offset = 0; offset + title_len <= fixture.size; offset++) {
+        if (memcmp(fixture.bytes + offset, title, title_len) == 0) {
+            title_slot = fixture.bytes + offset;
+            break;
+        }
+    }
+    CHECK(title_slot != NULL);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(4, true);
+    int discards_before = fake_hal_stage_discards();
+    choose(4);
+    for (int step = 0; step < 500 && !listening_module_work.as.listening.export_commit.staged_open;
+         step++) {
+        tick();
+    }
+    CHECK(listening_module_work.as.listening.export_commit.staged_open);
+    title_slot[0] = title_slot[0] == 'Z' ? 'Y' : 'Z';
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_FAILED)));
+    CHECK(!listening_module_work.as.listening.export_commit.staged_open);
+    CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+    CHECK_EQUAL(0, fake_hal_open_files());
+    uint32_t after_size = 0;
+    const uint8_t *after_bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &after_size);
+    CHECK_EQUAL(before_size, after_size);
+    CHECK(after_bytes != NULL && memcmp(snapshot, after_bytes, before_size) == 0);
+}
+
+static void a_damaged_foreign_candidate_fails_export_without_allocating_a_suffix(void)
+{
+    static const uint8_t foreign[] = "foreign log\n";
+    start(true);
+    fake_hal_add_file(LISTENING_EXPORT_PATH, foreign, sizeof foreign - 1);
+    fake_hal_fail_stage_check(LISTENING_EXPORT_PATH);
+    int reserves_before = fake_hal_reserve_count();
+    int writes_before = fake_hal_write_count();
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_FAILED)));
+    CHECK_EQUAL(reserves_before, fake_hal_reserve_count());
+    CHECK_EQUAL(writes_before, fake_hal_write_count());
+    CHECK_EQUAL(0, fake_hal_open_files());
+    uint32_t side_size = 0;
+    CHECK(fake_hal_file_bytes("/.scrobbler-1-2.log", &side_size) == NULL);
+    uint32_t kept_size = 0;
+    const uint8_t *kept = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &kept_size);
+    CHECK_EQUAL(sizeof foreign - 1, kept_size);
+    CHECK(kept != NULL && memcmp(kept, foreign, kept_size) == 0);
+}
+
 static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
 {
     start(false);
@@ -1429,6 +1499,8 @@ int main(void)
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
         TEST_CASE(an_owned_export_file_is_replaced_while_foreign_files_stay_untouched),
         TEST_CASE(a_failed_stage_open_replace_allocates_and_writes_nothing),
+        TEST_CASE(a_changed_write_pass_fails_prefix_verification_and_keeps_the_earlier_export),
+        TEST_CASE(a_damaged_foreign_candidate_fails_export_without_allocating_a_suffix),
         TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),

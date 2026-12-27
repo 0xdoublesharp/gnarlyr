@@ -239,6 +239,12 @@ CORE_COLD HalReserveResult hal_file_replace(const char *path, uint32_t size,
 CORE_COLD HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
                                           HalStageAction action)
 {
+    if (action == HAL_STAGE_CHECK) {
+        FatVolume *target = path != NULL ? board_route_volume(&path) : NULL;
+        return target == NULL
+                   ? HAL_RESERVE_FAILED
+                   : reserve_in(target, path, &(FatReserveRequest){.stage = FAT_STAGE_CHECK});
+    }
     uint32_t slot;
     FatVolume *target;
     bool open = action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE;

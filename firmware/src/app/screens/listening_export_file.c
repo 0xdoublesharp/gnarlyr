@@ -3,6 +3,7 @@
 
 #include <string.h>
 
+#include "core/hash.h"
 #include "core/string_builder.h"
 #include "hal/system.h"
 
@@ -165,15 +166,23 @@ static bool compare_cand_chunk(ListeningExportCommit *commit, const uint8_t *gen
             commit->compare = LISTENING_COMPARE_IO_ERROR;
             return false;
         }
-        for (uint32_t index = 0; index < count; index++) {
-            uint8_t byte = cand_buf[index];
+        uint32_t matched = 0;
+        for (; matched < count; matched++) {
+            uint8_t byte = cand_buf[matched];
             commit->cand_off++;
-            if (!step_byte(commit, byte, gen != NULL && byte == gen[index])) {
+            if (!step_byte(commit, byte, gen != NULL && byte == gen[matched])) {
                 commit->compare = LISTENING_COMPARE_MISMATCH;
                 return false;
             }
             if (gen != NULL && commit->mode >= COMPARE_PAD_LINE) {
                 commit->compare = LISTENING_COMPARE_DRAIN;
+                break;
+            }
+        }
+        if (gen != NULL) {
+            commit->prefix_hash = hash_update(commit->prefix_hash, gen, matched);
+            commit->prefix_bytes += matched;
+            if (matched < count) {
                 return false;
             }
         }
@@ -186,19 +195,22 @@ static bool compare_cand_chunk(ListeningExportCommit *commit, const uint8_t *gen
     return true;
 }
 
+__attribute__((noinline)) static const uint8_t *body_bytes(uint32_t offset, const void *bytes,
+                                                           uint32_t *length)
+{
+    uint32_t header = listening_export_header_length();
+    uint32_t skip = offset < header ? header - offset : 0;
+    if (skip > *length) {
+        skip = *length;
+    }
+    *length -= skip;
+    return (const uint8_t *)bytes + skip;
+}
+
 static bool compare_sink_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
     ListeningExportCommit *commit = context;
-    uint32_t header = listening_export_header_length();
-    const uint8_t *gen = bytes;
-    if (offset < header) {
-        uint32_t skip = header - offset;
-        if (skip >= length) {
-            return true;
-        }
-        gen += skip;
-        length -= skip;
-    }
+    const uint8_t *gen = body_bytes(offset, bytes, &length);
     for (uint32_t pos = 0; pos < length;) {
         uint32_t before = commit->cand_off;
         if (!compare_cand_chunk(commit, gen + pos, length - pos)) {
@@ -211,15 +223,30 @@ static bool compare_sink_write(void *context, uint32_t offset, const void *bytes
 
 static bool staged_sink_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
-    const ListeningExportCommit *commit = context;
-    return hal_file_write_open(commit->staged, offset, bytes, length);
+    ListeningExportCommit *commit = context;
+    if (!hal_file_write_open(commit->staged, offset, bytes, length)) {
+        return false;
+    }
+    const uint8_t *data = body_bytes(offset, bytes, &length);
+    uint32_t left = commit->prefix_bytes - commit->write_bytes;
+    uint32_t take = length < left ? length : left;
+    commit->write_hash = hash_update(commit->write_hash, data, take);
+    commit->write_bytes += take;
+    return true;
 }
 
-static StoreFile sink_file(ListeningExportCommit *commit,
-                           bool (*write)(void *context, uint32_t offset, const void *bytes,
-                                         uint32_t length))
+__attribute__((noinline)) static bool
+restart_sink(ListeningExportCommit *commit, ListeningExport *job,
+             bool (*write)(void *context, uint32_t offset, const void *bytes, uint32_t length),
+             StringId *reason)
 {
-    return (StoreFile){.source = {.context = commit}, .write = write, .size = commit->bytes};
+    StoreFile file = {.source = {.context = commit}, .write = write, .size = commit->bytes};
+    if (listening_export_restart(job, file)) {
+        return true;
+    }
+    listening_export_commit_abort(commit);
+    *reason = STR_HISTORY_UNAVAILABLE;
+    return false;
 }
 
 __attribute__((noinline)) static StoreResult
@@ -235,12 +262,9 @@ open_stage(ListeningExportCommit *commit, ListeningExport *job, const char *path
         return STORE_FAILED;
     }
     commit->staged_open = true;
-    if (!listening_export_restart(job, sink_file(commit, staged_sink_write))) {
-        listening_export_commit_abort(commit);
-        *reason = STR_HISTORY_UNAVAILABLE;
-        return STORE_FAILED;
-    }
-    return STORE_DONE;
+    commit->write_bytes = 0;
+    commit->write_hash = HASH_START;
+    return restart_sink(commit, job, staged_sink_write, reason) ? STORE_DONE : STORE_FAILED;
 }
 
 __attribute__((noinline)) static StoreResult resolve_compare(ListeningExportCommit *commit,
@@ -278,9 +302,21 @@ static StoreResult prepare_step(ListeningExportCommit *commit, ListeningExport *
         return STORE_FAILED;
     }
     format_candidate(commit->first, commit->suffix, path, LISTENING_VALUE_BYTES);
-    if (!hal_file_open(&commit->cand, path)) {
+    commit->prefix_bytes = 0;
+    commit->prefix_hash = HASH_START;
+    HalFile probe = {.handle = -1};
+    HalReserveResult check = hal_file_stage(&probe, path, 0, HAL_STAGE_CHECK);
+    if (check == HAL_RESERVE_CREATED) {
         commit->replace = false;
         return open_stage(commit, job, path, reason);
+    }
+    if (check != HAL_RESERVE_EXISTS) {
+        *reason = STR_EXPORT_WRITE_FAILED;
+        return STORE_FAILED;
+    }
+    if (!hal_file_open(&commit->cand, path)) {
+        commit->suffix++;
+        return STORE_WORKING;
     }
     commit->cand_open = true;
     CandidateKind kind = commit->cand.size == 0 || commit->cand.size > LISTENING_EXPORT_FILE_BYTES
@@ -298,18 +334,18 @@ static StoreResult prepare_step(ListeningExportCommit *commit, ListeningExport *
     commit->mode = COMPARE_LINE_START;
     commit->compare = LISTENING_COMPARE_RUNNING;
     commit->saw_play = false;
-    if (!listening_export_restart(job, sink_file(commit, compare_sink_write))) {
-        close_cand(commit);
-        *reason = STR_HISTORY_UNAVAILABLE;
-        return STORE_FAILED;
-    }
-    return STORE_WORKING;
+    return restart_sink(commit, job, compare_sink_write, reason) ? STORE_WORKING : STORE_FAILED;
 }
 
 static StoreResult stage_commit(ListeningExportCommit *commit, const char *path, StringId *reason)
 {
-    HalStageAction action = commit->replace ? HAL_STAGE_COMMIT_REPLACE : HAL_STAGE_COMMIT_CREATE;
-    HalReserveResult result = hal_file_stage(&commit->staged, path, 0, action);
+    HalReserveResult result = HAL_RESERVE_FAILED;
+    if (!commit->replace || (commit->write_bytes == commit->prefix_bytes &&
+                             commit->write_hash == commit->prefix_hash)) {
+        HalStageAction action =
+            commit->replace ? HAL_STAGE_COMMIT_REPLACE : HAL_STAGE_COMMIT_CREATE;
+        result = hal_file_stage(&commit->staged, path, 0, action);
+    }
     if (result == HAL_RESERVE_CREATED) {
         commit->staged_open = false;
         return STORE_DONE;

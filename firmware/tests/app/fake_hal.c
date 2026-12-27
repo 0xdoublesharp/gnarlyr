@@ -173,6 +173,7 @@ typedef struct FakeHal {
     const char *failing_internal_writes[FAILING_PATH_CAPACITY];
     const char *fail_internal_reads;
     const char *fail_file_opens;
+    const char *fail_stage_check;
     const char *fail_file_reads;
     InternalFile internal[INTERNAL_CAPACITY];
     FakeAudio audio;
@@ -2375,6 +2376,13 @@ static void drop_fake_stage(HalFile *file)
 HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
                                 HalStageAction action)
 {
+    if (action == HAL_STAGE_CHECK) {
+        if (path == NULL ||
+            (fake.fail_stage_check != NULL && strcmp(fake.fail_stage_check, path) == 0)) {
+            return HAL_RESERVE_FAILED;
+        }
+        return fake_file(path) != NULL ? HAL_RESERVE_EXISTS : HAL_RESERVE_CREATED;
+    }
     if (action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE) {
         *file = (HalFile){.handle = -1, .size = 0};
         if (fake.staged_open || size == 0 || path == NULL ||
@@ -2803,6 +2811,11 @@ void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t valu
 void fake_hal_fail_file_opens(const char *path)
 {
     fake.fail_file_opens = path;
+}
+
+void fake_hal_fail_stage_check(const char *path)
+{
+    fake.fail_stage_check = path;
 }
 
 void fake_hal_fail_file_reads(const char *path)

@@ -75,24 +75,36 @@ class TagParsingTest(unittest.TestCase):
     def test_numbers_take_the_leading_integer(self):
         self.assertEqual(1, library_index.parse_number("1/10"))
         self.assertEqual(7, library_index.parse_number("07"))
+        self.assertEqual(8, library_index.parse_number("\t8"))
+        self.assertEqual(10, library_index.parse_number("\x1c10"))
+        self.assertEqual(12, library_index.parse_number("\xa012"))
         self.assertEqual(0, library_index.parse_number(""))
         self.assertEqual(0, library_index.parse_number("x"))
+        self.assertEqual(0, library_index.parse_number("０３"))
+        self.assertEqual(0, library_index.parse_number("٢"))
+        self.assertEqual(0, library_index.parse_number("\u30003"))
 
     def test_years_take_the_first_four_digits(self):
         self.assertEqual(1980, library_index.parse_year("1980-08-01"))
         self.assertEqual(2025, library_index.parse_year("2025"))
         self.assertEqual(0, library_index.parse_year(""))
         self.assertEqual(0, library_index.parse_year("19"))
+        self.assertEqual(0, library_index.parse_year("２０２６"))
+        self.assertEqual(0, library_index.parse_year("20２６"))
 
     def test_file_names_can_carry_disc_and_track_numbers(self):
         self.assertEqual((1, 7), library_index.numbers_from_filename("1-07 - Get It Hot"))
         self.assertEqual((0, 7), library_index.numbers_from_filename("07 - Shoots"))
+        self.assertEqual((0, 7), library_index.numbers_from_filename("07\xa0-\xa0Shoots"))
         self.assertEqual((0, 0), library_index.numbers_from_filename("Intro"))
+        self.assertEqual((0, 0), library_index.numbers_from_filename("０７ - Shoots"))
+        self.assertEqual((0, 0), library_index.numbers_from_filename("１-０７ - Get It Hot"))
 
     def test_titles_from_file_names_drop_the_number_prefix(self):
         self.assertEqual("Get It Hot", library_index.title_from_filename("1-07 - Get It Hot"))
         self.assertEqual("Shoots", library_index.title_from_filename("07 - Shoots"))
         self.assertEqual("Intro", library_index.title_from_filename("Intro"))
+        self.assertEqual("０７ - Shoots", library_index.title_from_filename("０７ - Shoots"))
 
 
 class TrackFromTagsTest(unittest.TestCase):
@@ -1776,3 +1788,77 @@ class RawTagParityTest(unittest.TestCase):
         id3_u = ID3()
         id3_u.add(TIT2(encoding=0, text=["\u3000Title"]))
         self.assertEqual(["\u3000Title"], library_index.id3_values(id3_u)["title"])
+
+    def test_dff_diin_decodes_utf8_and_cjk_tags_matching_firmware(self):
+        import cjk_codec
+        import dsd_metadata
+        from dsd_fixture import chunk, dff
+
+        def dff_with_diin(artist_bytes=None, title_bytes=None):
+            raw = bytearray(dff([bytes(32), bytes(32)], 2822400))
+            entries = b""
+            for tag, payload in ((b"DIAR", artist_bytes), (b"DITI", title_bytes)):
+                if payload is not None:
+                    entries += chunk(tag, struct.pack(">I", len(payload)) + payload)
+            raw += chunk(b"DIIN", entries)
+            struct.pack_into(">Q", raw, 4, len(raw) - 12)
+            return bytes(raw)
+
+        gbk_table = cjk_codec.CjkTable.parse(cjk_codec.table_bytes(
+            {
+                b"\xd6\xdc": ord("周"), b"\xbd\xdc": ord("杰"), b"\xc2\xd7": ord("伦"),
+                b"\xc6\xdf": ord("七"), b"\xc0\xef": ord("里"), b"\xcf\xe3": ord("香"),
+            },
+            {
+                b"\xa9\x50": ord("周"), b"\xaa\x4e": ord("杰"), b"\xad\xdb": ord("倫"),
+                b"\xc2\xf9": ord("雙"), b"\xba\x49": ord("截"), b"\xb4\xd2": ord("棍"),
+            },
+            {},
+        ))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            # UTF-8 DIAR/DITI without ID3 decodes as "Björk" (not mojibake "BjÃ¶rk")
+            utf8_dff = dff_with_diin("Björk".encode("utf-8"), "Björk".encode("utf-8"))
+            utf8_path = root / "utf8.dff"
+            utf8_path.write_bytes(utf8_dff)
+            track = library_index.read_track(root, utf8_path)
+            self.assertEqual(("Björk", "Björk"), (track.artist, track.title))
+            self.assertEqual({"artist": b"Bj\xc3\xb6rk", "title": b"Bj\xc3\xb6rk"},
+                             dsd_metadata.diin_raw_tags(io.BytesIO(utf8_dff)))
+            self.assertEqual({"artist": "Bj\xc3\xb6rk", "title": "Bj\xc3\xb6rk"},
+                             dsd_metadata.diin_tags(io.BytesIO(utf8_dff)))
+
+            # GBK and Big5 DIAR/DITI decode through cjk_codec when table is provided
+            gbk_path = root / "gbk.dff"
+            gbk_path.write_bytes(dff_with_diin(bytes.fromhex("d6dcbddcc2d7"),
+                                               bytes.fromhex("c6dfc0efcfe3")))
+            gbk_track = library_index.read_track(root, gbk_path, gbk_table)
+            self.assertEqual(("周杰伦", "七里香"), (gbk_track.artist, gbk_track.title))
+
+            big5_path = root / "big5.dff"
+            big5_path.write_bytes(dff_with_diin(bytes.fromhex("a950aa4eaddb"),
+                                                bytes.fromhex("c2f9ba49b4d2")))
+            big5_track = library_index.read_track(root, big5_path, gbk_table)
+            self.assertEqual(("周杰倫", "雙截棍"), (big5_track.artist, big5_track.title))
+
+            # Whitespace-only DIAR/DITI fall back cleanly to folder/filename defaults
+            blank_path = root / "blank.dff"
+            blank_path.write_bytes(dff_with_diin(b"   \x00", "\u3000".encode("utf-8")))
+            blank_track = library_index.read_track(root, blank_path)
+            self.assertEqual(("Unknown Artist", "blank"), (blank_track.artist, blank_track.title))
+
+    def test_fullwidth_unicode_numeric_tags_fall_back_like_firmware(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            body = (
+                self.id3_frame(b"TRCK", b"\x03" + "０３".encode("utf-8"))
+                + self.id3_frame(b"TPOS", b"\x03" + "２".encode("utf-8"))
+                + self.id3_frame(b"TDRC", b"\x03" + "２０２６".encode("utf-8"))
+            )
+            path = root / "09 - Song.mp3"
+            path.write_bytes(self.id3_tag(body) + self.mp3_audio())
+            track = library_index.read_track(root, path)
+            self.assertEqual((9, 1, 0), (track.number, track.disc, track.year))
+            self.assertEqual("Song", track.title)

@@ -19,7 +19,7 @@ def chunks(handle, start, end):
         start = body + count + (count & 1)
 
 
-def diin_tags(handle):
+def diin_raw_tags(handle):
     handle.seek(0, 2)
     size = handle.tell()
     header = read_at(handle, 0, 16)
@@ -40,6 +40,13 @@ def diin_tags(handle):
                 continue
             count = struct.unpack(">I", length_bytes)[0]
             if count <= stop - text - 4:
-                value = read_at(handle, text + 4, min(count, 256)).decode("latin-1").strip("\x00 \t\r\n")
-                values.setdefault("artist" if field == b"DIAR" else "title", value)
+                raw = read_at(handle, text + 4, min(count, 256))
+                values.setdefault("artist" if field == b"DIAR" else "title", raw)
     return values
+
+
+def diin_tags(handle):
+    return {
+        field: raw.decode("latin-1").strip("\x00 \t\r\n")
+        for field, raw in diin_raw_tags(handle).items()
+    }

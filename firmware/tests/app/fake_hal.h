@@ -215,6 +215,7 @@ void fake_hal_fail_file_writes(const char *path);
 void fake_hal_cut_file_writes(const char *path, uint32_t sectors);
 void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t value);
 void fake_hal_fail_file_opens(const char *path);
+void fake_hal_fail_stage_check(const char *path);
 
 void fake_hal_fail_file_reads(const char *path);
 

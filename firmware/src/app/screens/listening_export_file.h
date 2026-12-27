@@ -33,6 +33,10 @@ typedef struct ListeningExportCommit {
     uint32_t bytes;
     uint32_t cand_off;
     uint32_t first;
+    uint32_t prefix_bytes;
+    uint32_t prefix_hash;
+    uint32_t write_bytes;
+    uint32_t write_hash;
     uint16_t suffix;
     uint8_t mode;
     uint8_t compare;

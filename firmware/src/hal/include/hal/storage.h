@@ -43,7 +43,8 @@ typedef enum HalStageAction {
     HAL_STAGE_OPEN_REPLACE,
     HAL_STAGE_COMMIT_CREATE,
     HAL_STAGE_COMMIT_REPLACE,
-    HAL_STAGE_DISCARD
+    HAL_STAGE_DISCARD,
+    HAL_STAGE_CHECK
 } HalStageAction;
 
 HalReserveResult hal_file_reserve(const char *path, uint32_t size);

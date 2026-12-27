@@ -64,12 +64,13 @@ START_DIRECTIVE_TEXT = f"#{IDENTITY.playlist_start_directive}:"
 START_DIRECTIVE = re.compile(re.escape(START_DIRECTIVE_TEXT) + r"([0-9]{1,10})")
 NO_START = 0xFFFFFFFF
 LEADING_ARTICLE = re.compile(r"^the\s+(?=\S)")
-DISC_TRACK_PREFIX = re.compile(r"^(\d+)-(\d+)\s*-\s*")
-TRACK_PREFIX = re.compile(r"^(\d+)\s*[-.]\s*")
+FIELD_SPACE = r"[ \t\n\r\f\v\x1c-\x1f\xa0]"
+DISC_TRACK_PREFIX = re.compile(rf"^([0-9]+)-([0-9]+){FIELD_SPACE}*-{FIELD_SPACE}*")
+TRACK_PREFIX = re.compile(rf"^([0-9]+){FIELD_SPACE}*[-.]{FIELD_SPACE}*")
 PATH_NUMBER = re.compile(r"[0-9]+")
 NAME_NUMBER = re.compile(r"(?=[0-9])[\x00-@\[-`{-\x7f]+")
-LEADING_NUMBER = re.compile(r"\s*(\d+)")
-LEADING_YEAR = re.compile(r"\s*(\d{4})")
+LEADING_NUMBER = re.compile(rf"{FIELD_SPACE}*([0-9]+)")
+LEADING_YEAR = re.compile(rf"{FIELD_SPACE}*([0-9]{{4}})")
 DISC_FOLDER = re.compile(r"(?:cd|disc|disk)[ _.-]*[0-9]+", re.IGNORECASE | re.ASCII)
 DSD_SKIPPED_FOLDERS = frozenset(
     {"music", "dsd", "audio", "dsd64", "dsd128", "dsd256", "dsd512", "sacd", "dsf", "dff"}
@@ -1235,10 +1236,12 @@ def read_dff_tags(handle, table=None):
         if name == b"ID3 ":
             read_raw_id3v2(handle, body, size, values, present, table)
         cursor = body + chunk_size + (chunk_size & 1)
-    from dsd_metadata import diin_tags
-    for field_name, value in diin_tags(handle).items():
-        if field_name not in present and value:
-            values[field_name] = [nfc(value)]
+    from dsd_metadata import diin_raw_tags
+    for field_name, raw in diin_raw_tags(handle).items():
+        if field_name not in present:
+            text = fit_tag_text(cjk_codec.decode_tag(raw[:256], table))
+            if text:
+                values[field_name] = [nfc(text)]
     return values
 
 

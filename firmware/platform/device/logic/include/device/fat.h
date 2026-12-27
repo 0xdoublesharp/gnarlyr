@@ -31,7 +31,8 @@ typedef enum FatStageMode {
     FAT_STAGE_NONE,
     FAT_STAGE_ALLOC,
     FAT_STAGE_COMMIT,
-    FAT_STAGE_RELEASE
+    FAT_STAGE_RELEASE,
+    FAT_STAGE_CHECK
 } FatStageMode;
 
 typedef struct FatFile FatFile;

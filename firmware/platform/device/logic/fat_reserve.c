@@ -99,14 +99,9 @@ bool fat_clear_sectors(FatVolume *volume, uint32_t lba, uint32_t count)
     uint32_t limit = count < FAT_CACHE_SECTORS ? count : FAT_CACHE_SECTORS;
     __builtin_memset(volume->cache, 0, limit * FAT_SECTOR_SIZE);
     bool ok = true;
-    while (count > 0) {
-        uint32_t batch = count < limit ? count : limit;
-        if (!volume->device.write(volume->device.context, lba, batch, volume->cache)) {
-            ok = false;
-            break;
-        }
-        lba += batch;
-        count -= batch;
+    for (uint32_t batch; count > 0 && ok; lba += batch, count -= batch) {
+        batch = count < limit ? count : limit;
+        ok = volume->device.write(volume->device.context, lba, batch, volume->cache);
     }
     fat_cache_end_scratch(volume);
     return ok;
@@ -136,10 +131,9 @@ __attribute__((noinline)) bool fat_write_chain_run(FatVolume *volume, uint32_t f
     uint32_t cluster = first;
     while (cluster <= last) {
         uint32_t sector_index = cluster / per_sector;
-        if (sector_index >= volume->fat_sectors) {
-            return false;
-        }
-        uint8_t *sector = fat_sector_for_update(volume, volume->fat_start + sector_index);
+        uint8_t *sector = sector_index < volume->fat_sectors
+                              ? fat_sector_for_update(volume, volume->fat_start + sector_index)
+                              : NULL;
         if (sector == NULL) {
             return false;
         }
@@ -215,8 +209,7 @@ bool fat_clear_file_sectors(FatVolume *volume, const FatFile *file, uint32_t cou
         return fat_clear_sectors(volume, fat_cluster_lba(volume, file->first_cluster), count);
     }
     FatFile cursor = *file;
-    cursor.cursor_index = 0;
-    cursor.cursor_cluster = 0;
+    cursor.cursor_index = cursor.cursor_cluster = 0;
     for (uint32_t sector = 0, lba = 0, run = 0; sector < count; sector += run) {
         if (!fat_file_sector(volume, &cursor, sector, &lba) ||
             (run = fat_run_length(volume, &cursor, sector, count - sector)) == 0 ||
@@ -231,8 +224,7 @@ static uint32_t read_source_batch(const FileSource *source, uint8_t *buffer, uin
 {
     uint32_t filled = 0;
     while (filled < total) {
-        uint32_t left = total - filled;
-        uint32_t count = left < FAT_SECTOR_SIZE ? left : FAT_SECTOR_SIZE;
+        uint32_t count = total - filled < FAT_SECTOR_SIZE ? total - filled : FAT_SECTOR_SIZE;
         if (!source->read(source->context, buffer + filled, count)) {
             return 0;
         }
@@ -320,11 +312,8 @@ bool fat_terminate_directory(FatVolume *volume, FatFile *parent, const FatSlotSe
     }
     uint32_t after = slot->slot + count;
     const uint8_t *entry = fat_read_entry(volume, parent, after);
-    if (entry == NULL) {
-        return !volume->read_error;
-    }
-    if (entry[0] == 0) {
-        return true;
+    if (entry == NULL || entry[0] == 0) {
+        return entry != NULL || !volume->read_error;
     }
     uint8_t end = 0;
     uint32_t offset = after * ENTRY_SIZE;
@@ -355,25 +344,20 @@ static FatReserveResult create(FatVolume *volume, FatParentDir *parent, const Fa
 #ifndef FAT_RESERVE_EXFAT_ONLY
     return fat_create_entry(volume, &parent->file, entry, created);
 #else
-    (void)parent;
-    (void)created;
-    return FAT_RESERVE_FAILED;
+    return (void)parent, (void)created, FAT_RESERVE_FAILED;
 #endif
 }
 
 static void descend(FatParentDir *directory, const FatFile *child, uint32_t slot, uint32_t count)
 {
     FatFile container = directory->file;
-    container.cursor_index = 0;
-    container.cursor_cluster = 0;
-    FatFile next = *child;
-    next.cursor_index = 0;
-    next.cursor_cluster = 0;
-    *directory = (FatParentDir){.file = next,
+    *directory = (FatParentDir){.file = *child,
                                 .container = container,
                                 .entry_slot = slot,
                                 .entry_count = count,
                                 .has_container = true};
+    directory->file.cursor_index = directory->file.cursor_cluster = 0;
+    directory->container.cursor_index = directory->container.cursor_cluster = 0;
 }
 
 static FatReserveResult grow_file(FatVolume *volume, FatFile *directory,
@@ -393,8 +377,7 @@ static FatReserveResult grow_file(FatVolume *volume, FatFile *directory,
 #ifndef FAT_RESERVE_EXFAT_ONLY
     return fat_grow_entry(volume, directory, where, size);
 #else
-    (void)directory;
-    return FAT_RESERVE_FAILED;
+    return (void)directory, FAT_RESERVE_FAILED;
 #endif
 }
 
@@ -415,13 +398,9 @@ static FatReserveResult stage_alloc(FatVolume *volume, uint32_t size, FatFile *s
     }
 #endif
 #ifndef FAT_RESERVE_EXFAT_ONLY
-    uint32_t first = 0;
-    FatReserveResult result = fat_allocate_clusters(volume, clusters, &first);
-    staged->first_cluster = first;
-    return result;
+    return fat_allocate_clusters(volume, clusters, &staged->first_cluster);
 #else
-    (void)clusters;
-    return FAT_RESERVE_FAILED;
+    return (void)clusters, FAT_RESERVE_FAILED;
 #endif
 }
 
@@ -439,6 +418,21 @@ __attribute__((noinline)) FatReserveResult fat_prepare_file(FatVolume *volume,
     return fat_prepare_contents(volume, out, entry) ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }
 
+static bool valid_old_entry(FatVolume *volume, FatFile *directory, const FatEntryLocation *where)
+{
+    (void)directory;
+#ifndef FAT_RESERVE_FAT_ONLY
+    if (volume->type == FAT_TYPE_EXFAT) {
+        return exfat_valid_old_entry(volume, directory, where);
+    }
+#endif
+#ifndef FAT_RESERVE_EXFAT_ONLY
+    return fat_valid_old_entry(volume, where);
+#else
+    return (void)volume, (void)where, false;
+#endif
+}
+
 static FatReserveResult replace_file(FatVolume *volume, FatFile *directory,
                                      const FatEntryLocation *where, const FatNewEntry *entry,
                                      const FatReserveRequest *request)
@@ -447,19 +441,16 @@ static FatReserveResult replace_file(FatVolume *volume, FatFile *directory,
         return FAT_RESERVE_FAILED;
     }
     if (request->stage == FAT_STAGE_ALLOC) {
-        bool ok = false;
+        if (!valid_old_entry(volume, directory, where)) {
+            return FAT_RESERVE_FAILED;
+        }
 #ifndef FAT_RESERVE_FAT_ONLY
-        if (volume->type == FAT_TYPE_EXFAT) {
-            if (where->index % DIRECTORY_ENTRIES_PER_SECTOR == DIRECTORY_ENTRIES_PER_SECTOR - 1) {
-                return FAT_RESERVE_EXISTS;
-            }
-            ok = exfat_valid_old_entry(volume, directory, where);
+        if (volume->type == FAT_TYPE_EXFAT &&
+            where->index % DIRECTORY_ENTRIES_PER_SECTOR == DIRECTORY_ENTRIES_PER_SECTOR - 1) {
+            return FAT_RESERVE_EXISTS;
         }
 #endif
-#ifndef FAT_RESERVE_EXFAT_ONLY
-        ok = volume->type != FAT_TYPE_EXFAT ? fat_valid_old_entry(volume, where) : ok;
-#endif
-        return ok ? stage_alloc(volume, entry->size, request->staged) : FAT_RESERVE_FAILED;
+        return stage_alloc(volume, entry->size, request->staged);
     }
 #ifndef FAT_RESERVE_FAT_ONLY
     if (volume->type == FAT_TYPE_EXFAT) {
@@ -469,9 +460,7 @@ static FatReserveResult replace_file(FatVolume *volume, FatFile *directory,
 #ifndef FAT_RESERVE_EXFAT_ONLY
     return fat_replace_entry(volume, directory, where, entry);
 #else
-    (void)directory;
-    (void)entry;
-    return FAT_RESERVE_FAILED;
+    return (void)directory, (void)entry, FAT_RESERVE_FAILED;
 #endif
 }
 
@@ -480,9 +469,13 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
 {
     FatEntryLocation where = {.count = 0};
     bool last = !entry->directory;
+    bool check = request->stage == FAT_STAGE_CHECK;
     if (fat_locate_entry(volume, &directory->file, entry->name, entry->length, &where)) {
         if (last) {
-            return request->grow ? grow_file(volume, &directory->file, &where, entry->size)
+            return check ? (where.directory || valid_old_entry(volume, &directory->file, &where)
+                                ? FAT_RESERVE_EXISTS
+                                : FAT_RESERVE_FAILED)
+                   : request->grow ? grow_file(volume, &directory->file, &where, entry->size)
                    : request->replace
                        ? replace_file(volume, &directory->file, &where, entry, request)
                        : FAT_RESERVE_EXISTS;
@@ -498,13 +491,15 @@ static FatReserveResult step(FatVolume *volume, FatParentDir *directory, const F
                 where.index, where.count);
         return FAT_RESERVE_EXISTS;
     }
-    if (!volume->read_error && where.count != 0) {
-        return last && !request->grow && !request->replace ? FAT_RESERVE_EXISTS
-                                                           : FAT_RESERVE_FAILED;
-    }
-    if (volume->read_error || request->grow || request->stage == FAT_STAGE_ALLOC ||
-        (request->replace && last)) {
+    if (volume->read_error) {
         return FAT_RESERVE_FAILED;
+    }
+    if (where.count != 0) {
+        return last && (check || (!request->grow && !request->replace)) ? FAT_RESERVE_EXISTS
+                                                                        : FAT_RESERVE_FAILED;
+    }
+    if (check || request->grow || request->stage == FAT_STAGE_ALLOC || (request->replace && last)) {
+        return check ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
     }
     FatCreatedEntry created = {.slot = 0};
     FatReserveResult result = create(volume, directory, entry, &created);
@@ -520,7 +515,8 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
 {
     fat_cache_assert_idle(volume);
     volume->parent_valid = false;
-    if (volume->device.write == NULL) {
+    bool check = request->stage == FAT_STAGE_CHECK;
+    if (volume->device.write == NULL && !check) {
         return FAT_RESERVE_FAILED;
     }
 #if defined(FAT_RESERVE_FAT_ONLY)
@@ -544,11 +540,12 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
                    ? stage_alloc(volume, request->size, request->staged)
                    : FAT_RESERVE_FAILED;
     }
-    if (request->size == 0 || ((staged_alloc || staged_commit) && request->staged == NULL) ||
-        (staged_commit && request->grow) ||
-        (!staged_commit && !staged_alloc && request->replace &&
-         (request->grow || request->source == NULL)) ||
-        (request->source != NULL && (request->grow || request->source->read == NULL))) {
+    if (!check &&
+        (request->size == 0 || ((staged_alloc || staged_commit) && request->staged == NULL) ||
+         (staged_commit && request->grow) ||
+         (!staged_commit && !staged_alloc && request->replace &&
+          (request->grow || request->source == NULL)) ||
+         (request->source != NULL && (request->grow || request->source->read == NULL)))) {
         return FAT_RESERVE_FAILED;
     }
     FatParentDir directory = {.file = fat_root_directory(volume), .has_container = false};
@@ -568,7 +565,7 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
             request->size, request->source, last && staged_commit ? request->staged : NULL};
         result = step(volume, &directory, &entry, request);
         if (!entry.directory || result != FAT_RESERVE_EXISTS) {
-            if (entry.directory) {
+            if (entry.directory && !check) {
                 result = result == FAT_RESERVE_NO_SPACE ? FAT_RESERVE_NO_SPACE : FAT_RESERVE_FAILED;
             }
             break;

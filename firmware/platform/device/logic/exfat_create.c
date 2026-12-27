@@ -233,12 +233,11 @@ static void build_set(uint8_t *entries, const FatNewEntry *entry, const FatFile 
     bytes_put_le16(entries + 2, set_checksum(entries, count));
 }
 
-static bool write_set(FatVolume *volume, FatFile *parent, uint32_t first, const uint8_t *entries,
-                      uint32_t count)
+static bool write_secondary_entries(FatVolume *volume, FatFile *parent, uint32_t first,
+                                    const uint8_t *entries, uint32_t count)
 {
-    for (uint32_t index = count; index > 0; index--) {
-        if (!fat_write_entry(volume, parent, first + index - 1,
-                             entries + (index - 1) * ENTRY_SIZE)) {
+    for (uint32_t index = count - 1; index > 0; index--) {
+        if (!fat_write_entry(volume, parent, first + index, entries + index * ENTRY_SIZE)) {
             return false;
         }
     }
@@ -462,9 +461,8 @@ bool exfat_valid_old_entry(FatVolume *volume, FatFile *parent, const FatEntryLoc
     if (where->length == 0) {
         return where->first_cluster == 0;
     }
-    FatTail tail;
-    if (!fat_find_tail(volume, where, &tail) ||
-        tail.count != fat_size_clusters(volume, where->length)) {
+    if (where->first_cluster < FIRST_CLUSTER ||
+        where->first_cluster - FIRST_CLUSTER >= volume->cluster_count) {
         return false;
     }
     FatFile bitmap;
@@ -508,13 +506,14 @@ __attribute__((noinline)) FatReserveResult exfat_create_entry(FatVolume *volume,
     uint8_t entries[MAXIMUM_SET_ENTRIES * ENTRY_SIZE];
     build_set(entries, entry, &created->file, length);
     bool ready = entry->staged != NULL ? true : fat_prepare_contents(volume, &created->file, entry);
-    if (!ready || !fat_terminate_directory(volume, &parent->file, &slot, count)) {
+    if (!ready || !fat_terminate_directory(volume, &parent->file, &slot, count) ||
+        !write_secondary_entries(volume, &parent->file, slot.slot, entries, count)) {
         if (entry->staged == NULL && ready) {
             (void)exfat_release_clusters(volume, &created->file);
         }
         return FAT_RESERVE_FAILED;
     }
-    if (!write_set(volume, &parent->file, slot.slot, entries, count)) {
+    if (!fat_write_entry(volume, &parent->file, slot.slot, entries)) {
         if (entry->staged != NULL) {
             entry->staged->first_cluster = 0;
         }

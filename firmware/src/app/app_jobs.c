@@ -176,11 +176,12 @@ void app_continue_covers(uint32_t now_ms)
     bool rested = !app_player.loaded ||
                   (app_player.state == PLAYER_PAUSED &&
                    deadline_elapsed(now_ms, app_player.paused_since_ms, APP_COVERS_PAUSED_MS));
+    bool quiet_power = app_power_state.charging || app_power_state.power.standby_active;
     if (!app_jobs.covers_pending || !idle || !rested || debug_runner_active() ||
-        hal_input_waiting() || hal_system_usb_connect_pending() ||
-        app_top_screen() == &app_screens.modules.listening.listening.screen ||
-        ((app_power_state.charging || app_power_state.power.standby_active) &&
-         !hal_power_cable())) {
+        hal_input_waiting() || hal_system_usb_connect_pending() || app_mixtape_busy() ||
+        player_queue_busy(&app_player) ||
+        (!quiet_power && app_top_screen() == &app_screens.modules.listening.listening.screen) ||
+        (quiet_power && !hal_power_cable())) {
         return;
     }
     run_covers_pass(app_jobs.covers_album, false);

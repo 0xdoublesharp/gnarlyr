@@ -1742,6 +1742,47 @@ static void a_quick_mixtape_save_never_shows_its_motion(void)
     CHECK_EQUAL(HAL_DISPLAY_WIDTH, writes.narrowest);
 }
 
+static void background_covers_defer_during_mixtape_save_and_run_while_charging_on_listening(void)
+{
+    open_mixtape_name_while_playing();
+    app_player.loaded = false;
+    app_jobs.covers_pending = true;
+    fake_hal_set_microseconds_per_read(9000);
+    hold(KEY_PLAY);
+    CHECK(app_mixtape_busy());
+    int covers_before = fake_hal_covers_writes();
+    now_ms += APP_COVERS_IDLE_MS + 1000;
+    step();
+    CHECK_EQUAL(covers_before, fake_hal_covers_writes());
+    CHECK(app_jobs.covers_pending);
+    CHECK(app_mixtape_busy());
+    fake_hal_set_microseconds_per_read(0);
+    CHECK(steps_until_toast(100, 100) < 100);
+    CHECK(strcmp("Mix saved", app_toast_text()) == 0);
+
+    start_app_with_library();
+    const uint8_t pending[8] = {'D', 'S', 'S', 'G', 0, 1, 0, 1};
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    fake_hal_set_cable(true);
+    fake_hal_set_battery((HalBattery){
+        .known = true, .percent = 64, .millivolts = 3900, .usb_power = true, .charging = true});
+    restart_app();
+    step();
+    CHECK(app_jobs.covers_pending);
+    move_down(HOME_RECAP_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Recap"));
+    int charge_covers = fake_hal_covers_writes();
+    now_ms += APP_COVERS_IDLE_MS + 1000;
+    step();
+    CHECK_EQUAL(charge_covers, fake_hal_covers_writes());
+    hold_power();
+    wait_ms(GOODBYE_MS);
+    CHECK(app_charging());
+    wait_ms(CHARGE_LIT_MS + FRAME_PACER_REST_MS);
+    CHECK(fake_hal_covers_writes() > charge_covers);
+}
+
 static void a_song_actions_menu_opens_its_metadata_and_personal_tags(void)
 {
     start_app_with_library();
@@ -13250,6 +13291,7 @@ int main(void)
         TEST_CASE(exporting_without_plays_settles_at_once_and_keeps_one_back),
         TEST_CASE(leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file),
         TEST_CASE(background_covers_defer_during_export_and_manual_covers_discards_stage),
+        TEST_CASE(background_covers_defer_during_mixtape_save_and_run_while_charging_on_listening),
         TEST_CASE(a_long_back_returns_home_from_deep_screens),
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(the_frame_overlay_splits_the_frame_time),

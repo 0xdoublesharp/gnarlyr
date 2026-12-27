@@ -204,8 +204,7 @@ CORE_SEAM StoreResult listening_export_step(ListeningExport *job)
         return job->result = STORE_FAILED;
     }
     if (job->stage == STAGE_PAD) {
-        job->result = pad(job);
-        return job->result;
+        return job->result = pad(job);
     }
     StoreResult result = listening_cursor_step(&job->cursor, (ListeningVisitor){emit, job});
     if (job->result != STORE_WORKING) {
@@ -214,15 +213,20 @@ CORE_SEAM StoreResult listening_export_step(ListeningExport *job)
     if (result == STORE_DONE) {
         if (job->stage == STAGE_MEASURE) {
             job->measured_damaged = job->cursor.damaged;
-        } else if (job->stage == STAGE_WRITE) {
-            if (job->cursor.damaged != job->measured_damaged) {
-                return job->result = STORE_FAILED;
+            job->measured_unknown = job->unknown;
+        } else {
+            uint32_t end = job->offset + job->fill;
+            if (job->cursor.damaged != job->measured_damaged ||
+                job->unknown != job->measured_unknown || job->excess != 0 ||
+                (job->bytes <= job->file.size &&
+                 (job->exported != job->plays || end != job->bytes))) {
+                result = STORE_FAILED;
+            } else {
+                job->stage = STAGE_PAD;
+                job->text_end = end;
+                result = STORE_WORKING;
             }
-            job->stage = STAGE_PAD;
-            job->text_end = job->offset + job->fill;
-            result = STORE_WORKING;
         }
     }
-    job->result = result;
-    return result;
+    return job->result = result;
 }

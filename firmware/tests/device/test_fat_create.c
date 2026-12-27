@@ -2548,9 +2548,271 @@ static void fat32_fsinfo_failure_does_not_orphan_allocated_chain(void)
     sparse_card_free(&card->sparse);
 }
 
+typedef struct DirWriteFault {
+    BlockDevice media;
+    uint32_t target_lba;
+    uint32_t target_writes;
+    uint32_t fail_at;
+    bool persist_before_fail;
+    uint32_t hits;
+} DirWriteFault;
+
+static bool dir_write_fault_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    DirWriteFault *io = context;
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static bool dir_write_fault_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    DirWriteFault *io = context;
+    if (io->target_lba >= lba && io->target_lba < lba + count &&
+        ++io->target_writes == io->fail_at) {
+        io->hits++;
+        if (io->persist_before_fail) {
+            (void)io->media.write(io->media.context, lba, count, bytes);
+        }
+        return false;
+    }
+    return io->media.write(io->media.context, lba, count, bytes);
+}
+
+static void staged_create_pre_publication_write_failure_reclaims_clusters(void)
+{
+    const char *fixtures[] = {"fat32_mbr", "exfat_mbr"};
+    for (unsigned index = 0; index < sizeof fixtures / sizeof *fixtures; index++) {
+        /* Pre-publication write failure: first LFN write on FAT32, first secondary entry write on
+         * exFAT. Unpublished staged clusters must be reclaimed with 0 leaks. */
+        Card *card = mounted(fixtures[index]);
+        uint32_t cluster_bytes = cluster_bytes_of(card);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/m4/seed.bin", cluster_bytes));
+        remount(card);
+        FatDirCursor dir;
+        CHECK(fat_open_directory(&card->volume, "/m4", &dir));
+        uint32_t dir_lba = 0;
+        CHECK(fat_file_sector(&card->volume, &dir.directory, 0, &dir_lba));
+
+        uint32_t free_before = count_free_clusters(card);
+        uint32_t size = 3u * cluster_bytes;
+        FatFile staged = {0};
+        FatReserveRequest alloc = {.size = size, .staged = &staged, .stage = FAT_STAGE_ALLOC};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc));
+        uint8_t *payload = malloc(size);
+        CHECK(payload != NULL);
+        for (uint32_t at = 0; at < size; at++) {
+            payload[at] = pattern_byte(61, at);
+        }
+        CHECK(fat_write(&card->volume, &staged, 0, payload, size));
+        CHECK_EQUAL(free_before - 3u, count_free_clusters(card));
+
+        DirWriteFault pre_io = {.media = card->volume.device, .target_lba = dir_lba, .fail_at = 1};
+        card->volume.device = (BlockDevice){dir_write_fault_read, &pre_io, dir_write_fault_write};
+        FatReserveRequest commit = {
+            .size = staged.size, .staged = &staged, .stage = FAT_STAGE_COMMIT};
+        CHECK_EQUAL(FAT_RESERVE_FAILED,
+                    fat_reserve_request(&card->volume, "/m4/staged_prepub.log", &commit));
+        CHECK_EQUAL(1u, pre_io.hits);
+        CHECK_EQUAL(free_before, count_free_clusters(card));
+        remount(card);
+        FatFile absent;
+        CHECK(!fat_open(&card->volume, "/m4/staged_prepub.log", &absent));
+        CHECK(!listed(card, "/m4", "staged_prepub.log"));
+        sparse_card_free(&card->sparse);
+
+        /* Publishing entry write failure: SFN on FAT32 (write 3), primary 0x85 on exFAT (write 4).
+         * Uncertain publication must clear first_cluster and preserve clusters. */
+        card = mounted(fixtures[index]);
+        cluster_bytes = cluster_bytes_of(card);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/m4/seed.bin", cluster_bytes));
+        remount(card);
+        CHECK(fat_open_directory(&card->volume, "/m4", &dir));
+        CHECK(fat_file_sector(&card->volume, &dir.directory, 0, &dir_lba));
+        free_before = count_free_clusters(card);
+        staged = (FatFile){0};
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc));
+        CHECK(fat_write(&card->volume, &staged, 0, payload, size));
+        CHECK_EQUAL(free_before - 3u, count_free_clusters(card));
+
+        uint32_t publish_write = card->volume.type == FAT_TYPE_EXFAT ? 4u : 3u;
+        DirWriteFault pub_io = {.media = card->volume.device,
+                                .target_lba = dir_lba,
+                                .fail_at = publish_write,
+                                .persist_before_fail = true};
+        card->volume.device = (BlockDevice){dir_write_fault_read, &pub_io, dir_write_fault_write};
+        commit =
+            (FatReserveRequest){.size = staged.size, .staged = &staged, .stage = FAT_STAGE_COMMIT};
+        CHECK_EQUAL(FAT_RESERVE_FAILED,
+                    fat_reserve_request(&card->volume, "/m4/staged_prepub.log", &commit));
+        CHECK_EQUAL(1u, pub_io.hits);
+        CHECK_EQUAL(0u, staged.first_cluster);
+        CHECK_EQUAL(free_before - 3u, count_free_clusters(card));
+        remount(card);
+        check_pattern_file(card, "/m4/staged_prepub.log", 61, size);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/m4/neighbor.bin", size));
+        write_pattern_file(card, "/m4/neighbor.bin", 71);
+        remount(card);
+        check_pattern_file(card, "/m4/staged_prepub.log", 61, size);
+        check_pattern_file(card, "/m4/neighbor.bin", 71, size);
+        free(payload);
+        sparse_card_free(&card->sparse);
+    }
+}
+
+typedef struct FatReadCounter {
+    BlockDevice media;
+    uint32_t fat_start;
+    uint32_t fat_end;
+    uint32_t fat_reads;
+    uint32_t writes;
+} FatReadCounter;
+
+static bool fat_count_read(void *context, uint32_t lba, uint32_t count, void *bytes)
+{
+    FatReadCounter *io = context;
+    if (lba < io->fat_end && lba + count > io->fat_start) {
+        io->fat_reads += count;
+    }
+    return io->media.read(io->media.context, lba, count, bytes);
+}
+
+static bool fat_count_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    FatReadCounter *io = context;
+    io->writes++;
+    return io->media.write(io->media.context, lba, count, bytes);
+}
+
+static void fat_replace_validation_rejects_tiny_cyclic_file_in_bounded_reads(void)
+{
+    Card *card = mounted("fat32_mbr");
+    uint32_t cluster_bytes = cluster_bytes_of(card);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/tiny.log", 200));
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/pad.bin", 128u * cluster_bytes));
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/cycle_peer.bin", 200));
+    FatFile tiny;
+    FatFile peer;
+    CHECK(fat_open(&card->volume, "/tiny.log", &tiny));
+    CHECK(fat_open(&card->volume, "/cycle_peer.bin", &peer));
+    CHECK(tiny.first_cluster / 128u != peer.first_cluster / 128u);
+
+    /* Form a 2-cluster cycle crossing 2 FAT sectors on a 1-cluster file. */
+    set_fat_entry_all_copies(card, tiny.first_cluster, peer.first_cluster);
+    set_fat_entry_all_copies(card, peer.first_cluster, tiny.first_cluster);
+    remount(card);
+
+    FatReadCounter io = {.media = card->volume.device,
+                         .fat_start = card->volume.fat_start,
+                         .fat_end = card->volume.fat_start + card->volume.fat_sectors};
+    card->volume.device = (BlockDevice){fat_count_read, &io, fat_count_write};
+
+    FatFile staged = {0};
+    FatReserveRequest alloc_rep = {
+        .size = 200, .staged = &staged, .replace = true, .stage = FAT_STAGE_ALLOC};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/tiny.log", &alloc_rep));
+    CHECK(io.fat_reads >= 1u && io.fat_reads <= 8u);
+    CHECK_EQUAL(0u, io.writes);
+
+    /* Staged commit overlap check must also reject the cyclic chain in bounded FAT reads. */
+    remount(card);
+    FatReserveRequest alloc_plain = {.size = 200, .staged = &staged, .stage = FAT_STAGE_ALLOC};
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc_plain));
+    remount(card);
+    io = (FatReadCounter){.media = card->volume.device,
+                          .fat_start = card->volume.fat_start,
+                          .fat_end = card->volume.fat_start + card->volume.fat_sectors};
+    card->volume.device = (BlockDevice){fat_count_read, &io, fat_count_write};
+    FatReserveRequest commit_rep = {
+        .size = staged.size, .staged = &staged, .replace = true, .stage = FAT_STAGE_COMMIT};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/tiny.log", &commit_rep));
+    CHECK(io.fat_reads >= 1u && io.fat_reads <= 8u);
+    CHECK_EQUAL(0u, io.writes);
+    CHECK_EQUAL(0u, staged.first_cluster);
+    sparse_card_free(&card->sparse);
+}
+
+static void stage_check_distinguishes_absent_valid_damaged_and_io_error(void)
+{
+    const FatReserveRequest check = {.stage = FAT_STAGE_CHECK};
+
+    Card *card = mounted("fat32_mbr");
+    uint32_t writes = card->sparse.writes;
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/absent.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_request(&card->volume, "/missing_dir/absent.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/README.TXT/child.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, "/README.TXT", &check));
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, EXISTING_INDEX, &check));
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, "/Music", &check));
+    CHECK_EQUAL(writes, card->sparse.writes);
+
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/broken.log", 200));
+    FatFile broken;
+    CHECK(fat_open(&card->volume, "/broken.log", &broken));
+    set_fat_entry_all_copies(card, broken.first_cluster, broken.first_cluster);
+    remount(card);
+    writes = card->sparse.writes;
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/broken.log", &check));
+    CHECK_EQUAL(writes, card->sparse.writes);
+
+    uint32_t root_lba = root_first_lba(card);
+    remount(card);
+    TargetLbaFault io = {.media = card->volume.device, .target_lba = root_lba, .fail_read = true};
+    card->volume.device = (BlockDevice){target_lba_read, &io, target_lba_write};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/absent.log", &check));
+    CHECK(io.read_hits >= 1u);
+    CHECK_EQUAL(0u, io.writes);
+    sparse_card_free(&card->sparse);
+
+    card = mounted("exfat_mbr");
+    writes = card->sparse.writes;
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/absent.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_request(&card->volume, "/missing_dir/absent.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/README.TXT/child.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, "/README.TXT", &check));
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, "/Music", &check));
+    CHECK_EQUAL(writes, card->sparse.writes);
+
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/huge.log", SECTOR_SIZE));
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/damaged.log", 200));
+    FatFile huge;
+    FatFile damaged;
+    CHECK(fat_open(&card->volume, "/huge.log", &huge));
+    CHECK(fat_open(&card->volume, "/damaged.log", &damaged));
+    uint8_t *stream = find_exfat_root_stream(card, huge.first_cluster);
+    CHECK(stream != NULL);
+    bytes_put_le32(stream + 12, 1);
+    bytes_put_le32(stream + 28, 1);
+    uint8_t mask = 0;
+    uint8_t *bmp_byte = exfat_bitmap_byte(card, damaged.first_cluster, &mask);
+    *bmp_byte &= (uint8_t)~mask;
+    remount(card);
+
+    writes = card->sparse.writes;
+    CHECK_EQUAL(FAT_RESERVE_EXISTS, fat_reserve_request(&card->volume, "/huge.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/huge.log/child.log", &check));
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/damaged.log", &check));
+    CHECK_EQUAL(writes, card->sparse.writes);
+
+    root_lba = root_first_lba(card);
+    remount(card);
+    io = (TargetLbaFault){.media = card->volume.device, .target_lba = root_lba, .fail_read = true};
+    card->volume.device = (BlockDevice){target_lba_read, &io, target_lba_write};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/absent.log", &check));
+    CHECK(io.read_hits >= 1u);
+    CHECK_EQUAL(0u, io.writes);
+    sparse_card_free(&card->sparse);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(staged_create_pre_publication_write_failure_reclaims_clusters),
+        TEST_CASE(fat_replace_validation_rejects_tiny_cyclic_file_in_bounded_reads),
+        TEST_CASE(stage_check_distinguishes_absent_valid_damaged_and_io_error),
         TEST_CASE(fat_delete_refuses_damaged_overlong_chain_without_freeing_other_file),
         TEST_CASE(exfat_delete_refuses_unallocated_bitmap_and_overlong_chain),
         TEST_CASE(staged_replace_transient_overlap_read_error_preserves_stage_for_retry),

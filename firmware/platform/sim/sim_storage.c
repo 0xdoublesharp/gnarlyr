@@ -172,21 +172,14 @@ bool hal_file_write(const char *path, const void *bytes, uint32_t length)
     if (!is_system_path(path) || !sim_storage_host_path(path, resolved, sizeof resolved)) {
         return false;
     }
-    int written_length = snprintf(temporary, sizeof temporary, "%s.tmp", resolved);
-    if (written_length <= 0 || (size_t)written_length >= sizeof temporary) {
-        return false;
-    }
-    FILE *handle = fopen(temporary, "wb");
+    int count = snprintf(temporary, sizeof temporary, "%s.tmp", resolved);
+    FILE *handle = count > 0 && (size_t)count < sizeof temporary ? fopen(temporary, "wb") : NULL;
     if (handle == NULL) {
         return false;
     }
     bool written = fwrite(bytes, 1, length, handle) == length;
     written = fclose(handle) == 0 && written;
-    if (!written || !replace_file(temporary, resolved)) {
-        (void)remove(temporary);
-        return false;
-    }
-    return true;
+    return written && replace_file(temporary, resolved) ? true : ((void)remove(temporary), false);
 }
 
 static bool write_source(FILE *file, uint32_t size, const FileSource *source)
@@ -333,6 +326,11 @@ HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
         return discard_stage(file);
     }
     char resolved[PATH_CAPACITY];
+    if (action == HAL_STAGE_CHECK) {
+        return path != NULL && sim_storage_host_path(path, resolved, sizeof resolved)
+                   ? check_target(resolved, false)
+                   : HAL_RESERVE_FAILED;
+    }
     FILE *handle = file_of(*file);
     if (handle == NULL || !storage.staged[file->handle] || path == NULL ||
         !sim_storage_host_path(path, resolved, sizeof resolved)) {

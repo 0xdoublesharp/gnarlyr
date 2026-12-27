@@ -209,8 +209,8 @@ static void fill_short_entry(uint8_t *out, const uint8_t *name, uint8_t case_fla
     bytes_put_le32(out + 28, file->directory ? 0 : file->size);
 }
 
-static bool write_entries(FatVolume *volume, FatFile *parent, uint32_t first,
-                          const FatNewEntry *entry, const FatShortName *name, const FatFile *file)
+static bool write_long_entries(FatVolume *volume, FatFile *parent, uint32_t first,
+                               const FatNewEntry *entry, const FatShortName *name)
 {
     uint32_t long_entries = long_entry_count(entry, name);
     uint8_t checksum = fat_short_name_checksum(name->bytes);
@@ -221,8 +221,7 @@ static bool write_entries(FatVolume *volume, FatFile *parent, uint32_t first,
             return false;
         }
     }
-    fill_short_entry(bytes, name->bytes, name->case_flags, file);
-    return fat_write_entry(volume, parent, first + long_entries, bytes);
+    return true;
 }
 
 static uint32_t parent_cluster(const FatVolume *volume, const FatFile *parent)
@@ -411,13 +410,16 @@ __attribute__((noinline)) FatReserveResult fat_create_entry(FatVolume *volume, F
     created->count = entry_count;
     bool ready =
         entry->staged != NULL ? true : write_contents(volume, entry, &created->file, parent);
-    if (!ready || !fat_terminate_directory(volume, parent, &slot, entry_count)) {
+    if (!ready || !fat_terminate_directory(volume, parent, &slot, entry_count) ||
+        !write_long_entries(volume, parent, slot.slot, entry, &name)) {
         if (entry->staged == NULL && ready) {
             (void)fat_release_clusters(volume, &created->file);
         }
         return FAT_RESERVE_FAILED;
     }
-    if (!write_entries(volume, parent, slot.slot, entry, &name, &created->file)) {
+    uint8_t short_entry[ENTRY_SIZE];
+    fill_short_entry(short_entry, name.bytes, name.case_flags, &created->file);
+    if (!fat_write_entry(volume, parent, slot.slot + entry_count - 1, short_entry)) {
         if (entry->staged != NULL) {
             entry->staged->first_cluster = 0;
         }
@@ -426,18 +428,42 @@ __attribute__((noinline)) FatReserveResult fat_create_entry(FatVolume *volume, F
     return FAT_RESERVE_CREATED;
 }
 
+static bool fat_exact_tail(FatVolume *volume, uint32_t first, uint32_t size, uint32_t *last)
+{
+    volume->read_error = false;
+    if (size == 0) {
+        *last = 0;
+        return first == 0;
+    }
+    uint32_t expected = fat_size_clusters(volume, size);
+    if (expected > volume->cluster_count || first < FIRST_CLUSTER ||
+        first - FIRST_CLUSTER >= volume->cluster_count) {
+        return false;
+    }
+    uint32_t eoc = volume->type == FAT_TYPE_32 ? 0x0FFFFFF8u : 0xFFF8u;
+    uint32_t cluster = first;
+    for (uint32_t count = 1; count <= expected; count++) {
+        uint32_t next = 0;
+        if (!fat_next_cluster(volume, cluster, &next)) {
+            if (volume->read_error || next < eoc || count != expected) {
+                return false;
+            }
+            *last = cluster;
+            return true;
+        }
+        if (count == expected) {
+            return false;
+        }
+        cluster = next;
+    }
+    return false;
+}
+
 static FatOverlap fat_chain_tail(FatVolume *volume, const FatFile *file, uint32_t *last)
 {
-    FatEntryLocation loc = {.first_cluster = file->first_cluster, .length = file->size};
-    FatTail tail;
-    volume->read_error = false;
-    if (!fat_find_tail(volume, &loc, &tail)) {
+    if (!fat_exact_tail(volume, file->first_cluster, file->size, last)) {
         return volume->read_error ? FAT_OVERLAP_ERROR : FAT_OVERLAP_YES;
     }
-    if (tail.count != fat_size_clusters(volume, file->size)) {
-        return FAT_OVERLAP_YES;
-    }
-    *last = tail.last;
     return FAT_OVERLAP_NONE;
 }
 
@@ -463,13 +489,8 @@ static FatOverlap fat_files_overlap(FatVolume *volume, const FatFile *first, con
 
 bool fat_valid_old_entry(FatVolume *volume, const FatEntryLocation *where)
 {
-    volume->read_error = false;
-    if (where->length == 0) {
-        return where->first_cluster == 0;
-    }
-    FatTail tail;
-    return fat_find_tail(volume, where, &tail) &&
-           tail.count == fat_size_clusters(volume, where->length);
+    uint32_t last = 0;
+    return fat_exact_tail(volume, where->first_cluster, where->length, &last);
 }
 
 __attribute__((noinline)) FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,
