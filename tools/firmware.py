@@ -18,6 +18,7 @@ from echo_debug import IDENTITY
 from firmware_tasks import TIGHT_BUDGET_PRESETS
 import fuzz_seeds
 import quick_tests
+import unicorn_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware"
@@ -888,13 +889,16 @@ def arguments():
     parser.add_argument("action", choices=("setup", "build", "test", "sim", "fuzz", "analyze", "regen", "sizes",
                                            "install-device", "formal"))
     parser.add_argument("--check", action="store_true", help="regen: fail if generated sources or assets are stale")
+    parser.add_argument("--fast-unicorn", action="store_true",
+                        help="setup: download and build the pinned ARM-only test engine on Scratch")
     parser.add_argument("--existing", action="store_true", help="sizes: read existing release/device builds without rebuilding")
     parser.add_argument("--tight", action="store_true",
                         help="sizes: check only the tightest presets (device, fosi-neo-device)")
     parser.add_argument("--dry-run", action="store_true", help="install-device: freeze, prove and back up without installing")
     parser.add_argument("--owner-approved", action="store_true", help="install-device: confirm owner approval for this installation and exact-model recovery readiness")
     parser.add_argument("--preset", choices=(*HOST_PRESETS, *DEVICE_PRESETS, "fuzz"), default=None)
-    parser.add_argument("--jobs", type=int, choices=range(1, 17), default=4)
+    parser.add_argument("--jobs", type=int, choices=range(1, 17),
+                        help="Build and test workers (default 4, or up to 10 from COMPUTE_JOBS for test)")
     parser.add_argument("--build-jobs", type=int, choices=range(1, 17), help="Override build parallelism")
     parser.add_argument("--test-jobs", type=int, choices=range(1, 17), help="Override test parallelism")
     selection = parser.add_mutually_exclusive_group()
@@ -925,7 +929,15 @@ def arguments():
     parser.add_argument("--card", type=Path, help="Simulator music directory")
     parser.add_argument("--internal", type=Path, help="Simulator internal-storage music directory")
     args = parser.parse_args()
-    for enabled, action, option in ((args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
+    if args.jobs is None:
+        args.jobs = 4
+        if args.action == "test" and "COMPUTE_JOBS" in os.environ:
+            allocation = os.environ["COMPUTE_JOBS"]
+            if not allocation.isdecimal() or int(allocation) < 1:
+                parser.error("COMPUTE_JOBS must be a positive integer")
+            args.jobs = min(10, int(allocation))
+    for enabled, action, option in ((args.fast_unicorn, "setup", "--fast-unicorn"),
+                                   (args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
                                    (args.tight, "sizes", "--tight"),
                                    (args.dry_run or args.owner_approved, "install-device", "--dry-run/--owner-approved")):
         if enabled and args.action != action:
@@ -991,6 +1003,8 @@ def main(argv=None):
         run_analyze(args.part or list(ANALYZE_PARTS), env, python, args.jobs)
         return
     if args.action == "setup":
+        if args.fast_unicorn:
+            unicorn_engine.setup(SOURCE, env, python)
         print(f"Source: {SOURCE}; output: {SOURCE / 'build'} -> {(SOURCE / 'build').resolve()}; "
               f"venv: {SOURCE / '.venv'} -> {(SOURCE / '.venv').resolve()}")
         return
@@ -1006,6 +1020,8 @@ def main(argv=None):
         seed = args.seed if args.seed is not None else 1
         run_fuzzers(targets, runs, seed, env, args.jobs)
         return
+    if args.action == "test":
+        unicorn_engine.select(SOURCE / "build", env)
     if args.quick is not None:
         run_quick(args, env, python)
         return

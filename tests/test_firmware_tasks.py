@@ -49,7 +49,7 @@ class CliTests(unittest.TestCase):
     def test_new_commands_accept_their_own_flags(self):
         import firmware
 
-        for action, flag in (("regen", "--check"), ("sizes", "--existing"),
+        for action, flag in (("setup", "--fast-unicorn"), ("regen", "--check"), ("sizes", "--existing"),
                              ("install-device", "--dry-run"), ("install-device", "--owner-approved")):
             with mock.patch.object(sys, "argv", ["firmware.py", action, flag, "--jobs", "2"]):
                 _, args = firmware.arguments()
@@ -58,7 +58,7 @@ class CliTests(unittest.TestCase):
     def test_new_flags_are_rejected_when_they_would_be_ignored(self):
         import firmware
 
-        for flag in ("--check", "--existing", "--dry-run", "--owner-approved"):
+        for flag in ("--fast-unicorn", "--check", "--existing", "--dry-run", "--owner-approved"):
             with mock.patch.object(sys, "argv", ["firmware.py", "build", flag]):
                 with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
                     firmware.arguments()

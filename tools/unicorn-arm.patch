@@ -1,0 +1,319 @@
+--- a/uc.c
++++ b/uc.c
+@@ -2023,4 +2023,11 @@
+     }
+
++    if ((type & UC_HOOK_CODE) && !uc->nested_level) {
++        uc->tb_flush(uc);
++    }
++    if (type & (UC_HOOK_MEM_READ | UC_HOOK_MEM_READ_AFTER | UC_HOOK_MEM_WRITE)) {
++        uc->tcg_flush_tlb(uc);
++    }
++
+     // we didn't use the hook
+     // TODO: return an error?
+@@ -2146,5 +2153,7 @@
+         }
+
+-        if (HOOK_BOUND_CHECK(hook, (uint64_t)address)) {
++        if ((uc_hook)hook == uc->count_hook && uc->emu_counter < uc->emu_count) {
++            uc->emu_counter++;
++        } else if (HOOK_BOUND_CHECK(hook, (uint64_t)address)) {
+             JIT_CALLBACK_GUARD(((uc_cb_hookcode_t)hook->callback)(
+                 uc, address, size, hook->user_data));
+--- a/qemu/accel/tcg/cpu-exec.c
++++ b/qemu/accel/tcg/cpu-exec.c
+@@ -57,10 +57,8 @@
+
+     UC_TRACE_START(UC_TRACE_TB_EXEC);
+-    tb_exec_lock(cpu->uc);
++    if (!cpu->uc->current_executable) {
++        tb_exec_lock(cpu->uc);
++    }
+     ret = tcg_qemu_tb_exec(env, tb_ptr);
+-    if (cpu->uc->nested_level == 1) {
+-        // Only unlock (allow writing to JIT area) if we are the outmost uc_emu_start
+-        tb_exec_unlock(cpu->uc);
+-    }
+     UC_TRACE_END(UC_TRACE_TB_EXEC, "[uc] exec tb 0x%" PRIx64 ": ", itb->pc);
+
+@@ -625,4 +623,7 @@
+     uc->cpu->tcg_exit_req = 0;
+
++    if (uc->nested_level == 1) {
++        tb_exec_unlock(uc);
++    }
+     cc->cpu_exec_exit(cpu);
+     // rcu_read_unlock();
+--- a/qemu/accel/tcg/cputlb.c
++++ b/qemu/accel/tcg/cputlb.c
+@@ -743,4 +743,16 @@
+ }
+
++static bool page_has_hook(struct uc_struct *uc, uc_hook_idx index, hwaddr page)
++{
++    for (struct list_item *it = uc->hook[index].head; it; it = it->next) {
++        struct hook *hook = it->data;
++        if (!hook->to_delete && (hook->begin > hook->end ||
++            (hook->begin < page + TARGET_PAGE_SIZE && hook->end >= page))) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ /* Called with tlb_c.lock held */
+ static inline void tlb_set_dirty1_locked(CPUTLBEntry *tlb_entry,
+@@ -940,4 +952,8 @@
+     if (prot & PAGE_READ) {
+         tn.addr_read = address;
++        if (page_has_hook(cpu->uc, UC_HOOK_MEM_READ_IDX, paddr_page) ||
++            page_has_hook(cpu->uc, UC_HOOK_MEM_READ_AFTER_IDX, paddr_page)) {
++            tn.addr_read |= TLB_INVALID_MASK;
++        }
+         if (wp_flags & BP_MEM_READ) {
+             tn.addr_read |= TLB_WATCHPOINT;
+@@ -1204,12 +1220,6 @@
+     }
+
+-    /* For exec pages, this is cleared in tb_gen_code. */
+-    // If we:
+-    // - have memory hooks installed
+-    // - or doing snapshot
+-    // , then never clean the tlb
+-    if (!(!mr || (tlbe->addr_write != -1 && mr->priority < cpu->uc->snapshot_level)) &&
+-            !(tlbe->addr_code != -1) &&
+-            !uc_mem_hook_installed(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK))) {
++    if (mr && !(mr->perms & UC_PROT_EXEC) && mr->priority >= cpu->uc->snapshot_level &&
++        !page_has_hook(cpu->uc, UC_HOOK_MEM_WRITE_IDX, tlbe->paddr)) {
+         tlb_set_dirty(cpu, mem_vaddr);
+     }
+--- a/qemu/accel/tcg/tcg-runtime.c
++++ b/qemu/accel/tcg/tcg-runtime.c
+@@ -166,5 +166,5 @@
+ }
+
+-void HELPER(check_exit_request)(void *p, uint32_t in_delay_slot) {
++static inline void handle_exit(void *p, uint32_t in_delay_slot, uintptr_t pc) {
+     uc_engine *uc = p;
+
+@@ -183,6 +183,20 @@
+             cpu_loop_exit(uc->cpu);
+         } else {
+-            cpu_loop_exit_restore(uc->cpu, GETPC());
++            cpu_loop_exit_restore(uc->cpu, pc);
+         }
+     }
+-}
+\ No newline at end of file
++}
++
++void HELPER(check_exit_request)(void *p, uint32_t in_delay_slot)
++{
++    handle_exit(p, in_delay_slot, GETPC());
++}
++
++void HELPER(count_thumb)(void *p)
++{
++    uc_engine *uc = p;
++    if (uc->emu_counter > uc->emu_count) {
++        uc_emu_stop(uc);
++    }
++    handle_exit(p, 0, GETPC());
++}
+--- a/qemu/accel/tcg/tcg-runtime.h
++++ b/qemu/accel/tcg/tcg-runtime.h
+@@ -261,3 +261,4 @@
+ DEF_HELPER_FLAGS_5(gvec_bitsel, TCG_CALL_NO_RWG, void, ptr, ptr, ptr, ptr, i32)
+
+-DEF_HELPER_2(check_exit_request, void, ptr, i32)
+\ No newline at end of file
++DEF_HELPER_2(check_exit_request, void, ptr, i32)
++DEF_HELPER_FLAGS_1(count_thumb, TCG_CALL_NO_WG, void, ptr)
+--- a/qemu/include/tcg/tcg.h
++++ b/qemu/include/tcg/tcg.h
+@@ -1591,7 +1591,12 @@
+ static inline bool tcg_uc_has_hookmem(TCGContext *s)
+ {
++#ifdef TARGET_ARM
++    (void)s;
++    return false;
++#else
+     return HOOK_EXISTS(s->uc, UC_HOOK_MEM_READ) ||
+         HOOK_EXISTS(s->uc, UC_HOOK_MEM_READ_AFTER) ||
+         HOOK_EXISTS(s->uc, UC_HOOK_MEM_WRITE);
++#endif
+ }
+
+--- a/qemu/target/arm/translate.c
++++ b/qemu/target/arm/translate.c
+@@ -851,6 +851,8 @@
+     if (is_singlestepping(s)) {
+         gen_singlestep_exception(s);
+-    } else {
++    } else if (HOOK_EXISTS(s->uc, UC_HOOK_EDGE_GENERATED)) {
+         tcg_gen_exit_tb(tcg_ctx, NULL, 0);
++    } else {
++        tcg_gen_lookup_and_goto_ptr(tcg_ctx);
+     }
+     gen_set_label(tcg_ctx, excret_label);
+@@ -11539,4 +11541,36 @@
+ }
+
++static void gen_thumb_count(TCGContext *tcg_ctx, uc_engine *uc)
++{
++    TCGv_ptr handle = tcg_const_ptr(tcg_ctx, uc);
++#if !defined(__aarch64__)
++    TCGv_i64 count = tcg_temp_new_i64(tcg_ctx);
++    TCGv_i64 limit = tcg_temp_new_i64(tcg_ctx);
++    TCGv_i64 request = tcg_temp_new_i64(tcg_ctx);
++    TCGLabel *execute = gen_new_label(tcg_ctx);
++
++    tcg_gen_ld_i64(tcg_ctx, count, handle, offsetof(uc_engine, emu_counter));
++    tcg_gen_ld_i64(tcg_ctx, limit, handle, offsetof(uc_engine, emu_count));
++    tcg_gen_ld32s_i64(tcg_ctx, request, tcg_ctx->cpu_env,
++                      offsetof(ARMCPU, neg.icount_decr.u32) - offsetof(ARMCPU, env));
++    tcg_gen_addi_i64(tcg_ctx, count, count, 1);
++    tcg_gen_st_i64(tcg_ctx, count, handle, offsetof(uc_engine, emu_counter));
++    tcg_gen_sari_i64(tcg_ctx, request, request, 63);
++    tcg_gen_andc_i64(tcg_ctx, limit, limit, request);
++    tcg_gen_brcond_i64(tcg_ctx, TCG_COND_LEU, count, limit, execute);
++    tcg_temp_free_i64(tcg_ctx, request);
++    tcg_temp_free_i64(tcg_ctx, limit);
++    tcg_temp_free_i64(tcg_ctx, count);
++    tcg_temp_free_ptr(tcg_ctx, handle);
++
++    handle = tcg_const_ptr(tcg_ctx, uc);
++#endif
++    gen_helper_count_thumb(tcg_ctx, handle);
++    tcg_temp_free_ptr(tcg_ctx, handle);
++#if !defined(__aarch64__)
++    gen_set_label(tcg_ctx, execute);
++#endif
++}
++
+ static void thumb_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
+ {
+@@ -11597,12 +11631,15 @@
+         gen_set_pc_im(dc, dc->base.pc_next - insn_size);
+
+-        if (uc->no_exit_request) {
++        struct list_item *first = uc->hook[UC_HOOK_CODE_IDX].head;
++        if (sizeof(size_t) == 8 && !uc->no_exit_request &&
++            (uc_hook)first->data == uc->count_hook && !_hook_exists_bounded(first->next, dc->pc_curr)) {
++            gen_thumb_count(tcg_ctx, uc);
++        } else if (uc->no_exit_request) {
+             gen_uc_tracecode(tcg_ctx, insn_size, UC_HOOK_CODE_IDX | UC_HOOK_FLAG_NO_STOP, uc, dc->base.pc_next - insn_size);
+         } else {
+             gen_uc_tracecode(tcg_ctx, insn_size, UC_HOOK_CODE_IDX, uc, dc->base.pc_next - insn_size);
++            check_exit_request(tcg_ctx);
+         }
+-        // the callback might want to stop emulation immediately
+-        check_exit_request(tcg_ctx);
+     }
+
+     tcg_ctx->pc_start = dc->base.pc_next - insn_size;
+--- a/qemu/tcg/aarch64/tcg-target.inc.c
++++ b/qemu/tcg/aarch64/tcg-target.inc.c
+@@ -410,4 +410,5 @@
+     /* Conditional branch (immediate).  */
+     I3202_B_C       = 0x54000000,
++    I3203_TBZ       = 0x36000000,
+
+     /* Unconditional branch (immediate).  */
+@@ -1336,4 +1337,16 @@
+ }
+
++#ifdef TARGET_ARM
++#define TCG_REG_UC_LIMIT TCG_REG_X26
++#define TCG_REG_UC_ENGINE TCG_REG_X27
++#define TCG_REG_UC_COUNTER TCG_REG_X28
++
++static void tcg_out_reload_count(TCGContext *s)
++{
++    tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_UC_LIMIT, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_count));
++    tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_counter));
++}
++#endif
++
+ static inline void tcg_out_call(TCGContext *s, tcg_insn_unit *target)
+ {
+@@ -1345,4 +1358,7 @@
+         tcg_out_callr(s, TCG_REG_TMP);
+     }
++#ifdef TARGET_ARM
++    tcg_out_reload_count(s);
++#endif
+ }
+
+@@ -1454,4 +1470,25 @@
+ }
+
++#ifdef TARGET_ARM
++static void tcg_out_arm_exit_check(TCGContext *s, tcg_insn_unit *target, bool count)
++{
++    tcg_out_ld(s, TCG_TYPE_I32, TCG_REG_X3, TCG_AREG0,
++               offsetof(ARMCPU, neg.icount_decr.u32) - offsetof(ARMCPU, env));
++    if (count) {
++        tcg_out_addsubi(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_COUNTER, 1);
++        tcg_out_st(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_counter));
++        tcg_out_cmp(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_LIMIT, false);
++        tcg_out_insn(s, 3202, B_C, TCG_COND_GTU, 2);
++    }
++    tcg_insn_unit *skip = s->code_ptr;
++    tcg_out32(s, 0);
++    if (count) {
++        tcg_out_mov(s, TCG_TYPE_PTR, TCG_REG_X0, TCG_REG_UC_ENGINE);
++    }
++    tcg_out_call(s, target);
++    tcg_patch32(skip, I3203_TBZ | (31 << 19) | ((s->code_ptr - skip) << 5) | TCG_REG_X3);
++}
++#endif
++
+ static inline void tcg_out_addsub2(TCGContext *s, TCGType ext, TCGReg rl,
+                                    TCGReg rh, TCGReg al, TCGReg ah,
+@@ -2798,4 +2835,9 @@
+
+     s->reserved_regs = 0;
++#ifdef TARGET_ARM
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_LIMIT);
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_ENGINE);
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_COUNTER);
++#endif
+     tcg_regset_set_reg(s->reserved_regs, TCG_REG_SP);
+     tcg_regset_set_reg(s->reserved_regs, TCG_REG_FP);
+@@ -2853,4 +2895,8 @@
+ #endif
+
++#ifdef TARGET_ARM
++    tcg_out_movi(s, TCG_TYPE_PTR, TCG_REG_UC_ENGINE, (uintptr_t)s->uc);
++    tcg_out_reload_count(s);
++#endif
+     tcg_out_mov(s, TCG_TYPE_PTR, TCG_AREG0, tcg_target_call_iarg_regs[0]);
+     tcg_out_insn(s, 3207, BR, tcg_target_call_iarg_regs[1]);
+--- a/qemu/tcg/tcg.c
++++ b/qemu/tcg/tcg.c
+@@ -3618,3 +3618,8 @@
+     /* assign input registers */
++#if defined(__aarch64__) && defined(TARGET_ARM)
++    if (func_addr == (void *)HELPER(count_thumb)) {
++        nb_regs = 0;
++    }
++#endif
+     allocated_regs = s->reserved_regs;
+     for (i = 0; i < nb_regs; i++) {
+@@ -3673,5 +3678,13 @@
+     }
+
+-    tcg_out_call(s, func_addr);
++#if defined(__aarch64__) && defined(TARGET_ARM)
++    if (func_addr == (void *)HELPER(check_exit_request) ||
++        func_addr == (void *)HELPER(count_thumb)) {
++        tcg_out_arm_exit_check(s, func_addr, func_addr == (void *)HELPER(count_thumb));
++    } else
++#endif
++    {
++        tcg_out_call(s, func_addr);
++    }
+
+     /* assign output registers and emit moves if needed */

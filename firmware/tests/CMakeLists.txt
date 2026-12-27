@@ -190,6 +190,7 @@ if(ARM_GCC)
         --region .glyph_ram=${ECHO_FONT_BOOT_TABLE_BYTES}
         ${target_audit_release_options}
     )
+    set_tests_properties(target_audit target_audit_release PROPERTIES COST 900)
     set(image_preset device)
     if(NOT ECHO_BOARD STREQUAL "echo")
         set(image_preset ${ECHO_BOARD}-device)
@@ -214,6 +215,10 @@ if(ARM_GCC)
         LABELS device_image
     )
     if(EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
+        add_test(NAME emulator_thumb_execution
+            COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
+                ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_unicorn.py
+        )
         include(${CMAKE_CURRENT_SOURCE_DIR}/registration/emulator.cmake)
     endif()
 else()

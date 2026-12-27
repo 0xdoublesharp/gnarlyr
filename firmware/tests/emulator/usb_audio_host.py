@@ -174,14 +174,17 @@ class UsbAudioHost:
 
     def transactions(self):
         now = self.machine.microseconds()
-        for endpoint, due in list(self.in_due.items()):
-            if due <= now:
-                if endpoint == 1 and not self.poll_feedback(due):
-                    self.trigger_incomplete_iso_in()
-                    continue
-                self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
-                self.core.regs[0x908 + endpoint * 0x20] = 1
-                del self.in_due[endpoint]
+        if self.in_due:
+            for endpoint, due in tuple(self.in_due.items()):
+                if due <= now:
+                    if endpoint == 1 and not self.poll_feedback(due):
+                        self.trigger_incomplete_iso_in()
+                        continue
+                    self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
+                    self.core.regs[0x908 + endpoint * 0x20] = 1
+                    del self.in_due[endpoint]
+        elif not self.requests and self.next_packet is not None and now < self.next_packet:
+            return
         if self.registered and now >= self.next_request and self.pending is None and not self.rx:
             if self.requests and self.core.regs.get(0xB00, 0) & (1 << 31):
                 raw, payload = self.requests.popleft()
@@ -218,10 +221,15 @@ class UsbAudioHost:
             if self.signal is not None:
                 left, right = self.signal(self.sequence)
             self.sequence += 1
+            if self.width == 4:
+                expected.extend((left, right))
+                continue
             for word in (left, right):
                 sample = word.to_bytes(4, "little")[4 - self.width:]
                 data.extend(sample)
                 expected.append(int.from_bytes(sample, "little") << (8 * (4 - self.width)))
+        if self.width == 4:
+            data = struct.pack("<%dI" % len(expected), *expected)
         maximum = self.core.regs[0xB20] & 0x7FF
         if len(data) > maximum:
             raise AssertionError(("packet exceeds MPS", len(data), maximum))
@@ -253,9 +261,10 @@ class UsbAudioHost:
         if offset == 0x808:
             return ((self.machine.microseconds() // (125 if self.high else 1000)) & 0x3FFF) << 8 | (0 if self.high else 6)
         if offset == 0x818:
-            out = sum((1 << (16 + ep)) for ep in range(2) if self.core.regs.get(0xB08 + ep * 0x20, 0))
-            incoming = sum((1 << ep) for ep in range(3) if self.core.regs.get(0x908 + ep * 0x20, 0))
-            return incoming | out
+            regs = self.core.regs
+            return ((1 if regs.get(0x908) else 0) | (2 if regs.get(0x928) else 0)
+                    | (4 if regs.get(0x948) else 0) | (1 << 16 if regs.get(0xB08) else 0)
+                    | (1 << 17 if regs.get(0xB28) else 0))
         if offset == 0x020:
             endpoint, payload, packet_type = self.rx.popleft()
             if packet_type == 4:

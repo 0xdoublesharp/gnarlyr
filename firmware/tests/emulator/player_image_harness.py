@@ -378,6 +378,7 @@ class PlayerImageHarness(unittest.TestCase):
                            "fosi-neo": IDENTITY.fosi_neo["update_file"]}[cls.board.name]
         cls.session_module = session
         cls.image = Path(CONFIG["image"]).read_bytes()
+        cls._newer_image = None
         cls.elf = CONFIG["elf"]
         cls.usb_overlay_elf = CONFIG["usb_overlay_elf"]
         cls.module_elfs = image_artifacts.module_elfs(Path(cls.elf).parents[2])
@@ -599,8 +600,11 @@ class PlayerImageHarness(unittest.TestCase):
         self.assertEqual(data[6], data[4] ^ data[5] ^ 0x5A)
         return data[4], data[5]
 
-    def newer_image(self):
-        return self.session_module.with_date(self.image, (2099, 1, 1))
+    @classmethod
+    def newer_image(cls):
+        if cls._newer_image is None:
+            cls._newer_image = cls.session_module.with_date(cls.image, (2099, 1, 1))
+        return cls._newer_image
 
     def interrupt_slot_1_install(self, session, newer):
         slot_bytes = self.session_module.SLOT_BYTES
@@ -1435,9 +1439,10 @@ class PlayerImageHarness(unittest.TestCase):
 
     def watch_transition(self, rig, boundary, length):
         from player_emulator.audio import PRODUCED_OFFSET, RING_BYTES
-        from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_WRITE
+        from player_emulator.direct import InstructionCounter
+        from unicorn import UC_HOOK_MEM_WRITE
         machine, ring, slots = rig.machine, rig.audio.ring, RING_BYTES // 8
-        watch = {"frames": {}, "last": 0, "instructions": 0,
+        watch = {"frames": {}, "last": 0, "instructions": InstructionCounter(active=True),
                  "marks": {boundary - 2 * length: None, boundary - length: None,
                            boundary + length: None}}
         _, effects = self.module(machine, "effects")
@@ -1465,11 +1470,8 @@ class PlayerImageHarness(unittest.TestCase):
                 if seen is None and produced >= mark:
                     watch["marks"][mark] = (machine.microseconds(), busy_us())
 
-        def count(uc, address, size, user):
-            watch["instructions"] += 1
-
         machine.uc.hook_add(UC_HOOK_MEM_WRITE, capture, None, ring, ring + RING_BYTES - 1)
-        machine.uc.hook_add(UC_HOOK_CODE, count, None, fade[0], after - 1)
+        watch["instructions"].watch(machine.uc, fade[0], after - 1)
         return watch
 
     def transition_load(self, watch, length, label):
@@ -1477,7 +1479,7 @@ class PlayerImageHarness(unittest.TestCase):
         steady, fading = (b1 - b0) / (t1 - t0), (b2 - b1) / (t2 - t1)
         print("\n[%s] core 0 busy %.1f %% before, %.1f %% during the fades; "
               "ramp %.1f instructions per output frame"
-              % (label, 100 * steady, 100 * fading, watch["instructions"] / (2 * length)))
+              % (label, 100 * steady, 100 * fading, watch["instructions"].count / (2 * length)))
         return fading
 
     @staticmethod

@@ -106,7 +106,7 @@ class PlayerImageTest(UsbAudioTest):
 
     def settle_host(self, machine, host):
         host.pause_until = machine.microseconds() + 1000000
-        self.assertEqual(machine.run(until=lambda: self.write_complete and not host.rx and not host.words,
+        self.assertEqual(machine.run(until=lambda: not self.sink_counter.active and not host.rx and not host.words,
                                      until_ms=machine.milliseconds() + 5), "condition met")
         machine.run(until_ms=machine.milliseconds() + LAST_PACKET_MS)
 

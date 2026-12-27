@@ -1,6 +1,7 @@
 import struct
 
 from .devices import GPIO_DATA, GPIO_DIRECTION, RegisterFile
+from .machine import RAM_BASE, RAM_SIZE
 
 DAC_LEFT_ADDRESS = 0x60
 DAC_RIGHT_ADDRESS = 0x66
@@ -195,6 +196,7 @@ class RealDmac(RegisterFile):
         self.started_us = 0
         self.paused_us = 0
         self.items = 0
+        self.ring_snapshot = None
         self.dma_ring = 0
         self.audio_channel_busy = False
         self.starts = 0
@@ -213,14 +215,27 @@ class RealDmac(RegisterFile):
         return now - self.started_us
 
     def ring_words(self):
+        if self.ring_snapshot is not None:
+            start, snapshot, words = self.ring_snapshot
+            if start == self.items and self.machine.read_memory(start, len(snapshot)) == snapshot:
+                return words
+            self.ring_snapshot = None
         total = 0
         item = self.items
+        contiguous = RAM_BASE <= item < RAM_BASE + RAM_SIZE
+        descriptors = []
         for _ in range(64):
             data = self.machine.read_memory(item, ITEM_BYTES)
             total += struct.unpack_from("<I", data, ITEM_WORDS)[0]
-            item = struct.unpack_from("<I", data, ITEM_NEXT)[0]
-            if item == self.items:
+            link = struct.unpack_from("<I", data, ITEM_NEXT)[0]
+            if contiguous:
+                descriptors.append(data)
+            if link == self.items:
+                if contiguous and item + ITEM_BYTES <= RAM_BASE + RAM_SIZE:
+                    self.ring_snapshot = self.items, b"".join(descriptors), total
                 break
+            contiguous = contiguous and link == item + ITEM_BYTES
+            item = link
         return total
 
     def current_sar(self):

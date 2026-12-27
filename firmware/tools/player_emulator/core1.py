@@ -78,6 +78,7 @@ class Core1:
                     (ctypes.c_uint8 * 0x40000).from_address(shared_ptr)).cast("B")
         if not self._native:
             self._native = None
+            self.read_register = direct.RegisterReader(self.uc)
             self.uc.mem_map(CODE_BASE, CODE_BYTES)
             self.uc.mem_map(RAM_BASE, RAM_BYTES)
             self.uc.mem_map(0xE0000000, 0x100000)
@@ -144,7 +145,7 @@ class Core1:
         while remaining > 0:
             step = min(SLICE, remaining)
             self.uc.emu_start(self.pc, 0xFFFFFFFE, count=step)
-            self.pc = self.uc.reg_read(UC_ARM_REG_PC) | 1
+            self.pc = self.read_register(UC_ARM_REG_PC) | 1
             self.instructions += step
             remaining -= step
 

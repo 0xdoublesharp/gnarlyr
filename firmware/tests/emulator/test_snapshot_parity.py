@@ -15,10 +15,10 @@ from player_emulator import native_mode
 from player_emulator.core1 import SAMPLES
 from player_emulator.core1_bridge import SAMPLE_BYTES
 from player_emulator.devices import (
-    ADC_CONTROL, CMD_DATA, CMD_START, CMD_UPDATE_CLOCK_ONLY, MMC_CMD, MMC_CMDARG, MMC_FIFO,
-    MMC_STATUS, STATUS_FIFO_EMPTY,
+    ADC_CONTROL, CMD_DATA, CMD_START, CMD_UPDATE_CLOCK_ONLY, CMD_WRITE, INT_DATA_OVER,
+    MMC_BYTCNT, MMC_CMD, MMC_CMDARG, MMC_CTRL, MMC_FIFO, MMC_RINTSTS, MMC_STATUS, STATUS_FIFO_EMPTY,
 )
-from player_emulator.emmc import MMC_CLKENA
+from player_emulator.emmc import CTRL_FIFO_RESET, MMC_CLKENA
 from player_emulator.machine import CORE1_RAM_BASE, CORE1_RAM_SIZE, PAGE, RAM_BASE, RAM_SIZE, TRAMPOLINE
 from player_emulator.playback import PlaybackSnapshot
 from player_emulator.power import DecoderLoad, PowerMeter
@@ -31,6 +31,7 @@ CORE0_RAM = ((RAM_BASE, RAM_SIZE), (CORE1_RAM_BASE, CORE1_RAM_SIZE), (TRAMPOLINE
 TEST_PAGE = 0x70000000
 SECTOR = 512
 SD_MMC = 0x60020000
+EMMC = 0x60030000
 
 
 def digest(data):
@@ -165,6 +166,39 @@ class PlayerImageTest(PlayerImageHarness):
               f"Post-boot capture: {capture:.6f} s, restore: {restore:.6f} s. "
               f"Active decoder capture: {active_capture:.6f} s, restore: {active_restore:.6f} s.",
               flush=True)
+
+    def test_partial_emmc_writes_survive_restore_and_complete_only_on_the_last_word(self):
+        session = self.session()
+        machine = session.machine
+        self.assert_backend(machine._native)
+        controller = machine.emmc_controller
+        sector = session.layout["volume_start"] + 10
+        original = session.disk.read(sector, 2)
+
+        def write(offset, value):
+            machine.uc.mem_write(EMMC + offset, struct.pack("<I", value))
+
+        write(MMC_CLKENA, 1)
+        write(MMC_CMD, CMD_START | CMD_UPDATE_CLOCK_ONLY)
+        write(MMC_CMDARG, sector)
+        write(MMC_BYTCNT, 2 * SECTOR)
+        write(MMC_CMD, CMD_START | CMD_DATA | CMD_WRITE | 25)
+        write(MMC_FIFO, 0xDEADBEEF)
+        write(MMC_FIFO, 0xDEADBEEF)
+        write(MMC_CTRL, CTRL_FIFO_RESET)
+        for word in range(57):
+            write(MMC_FIFO, word)
+        snapshot = session.snapshot()
+        for last in (0x87654321, 0x12345678):
+            session.restore(snapshot)
+            for word in range(57, 255):
+                write(MMC_FIFO, word)
+            self.assertEqual(session.disk.read(sector, 2), original)
+            self.assertFalse(controller.regs.get(MMC_RINTSTS, 0) & INT_DATA_OVER)
+            write(MMC_FIFO, last)
+            self.assertEqual(session.disk.read(sector, 2), struct.pack("<256I", *range(255), last))
+            self.assertTrue(controller.regs[MMC_RINTSTS] & INT_DATA_OVER)
+            self.assertIsNone(controller.write_target)
 
     def test_session_restores_mmio_media_callbacks_and_aliases(self):
         session = self.session()

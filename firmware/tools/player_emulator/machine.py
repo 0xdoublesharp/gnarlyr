@@ -3,6 +3,7 @@ import ctypes
 from dataclasses import dataclass
 import struct
 import sys
+from functools import lru_cache
 from pathlib import Path
 
 from unicorn import (
@@ -88,7 +89,11 @@ class DebugProbes:
 
 
 def load_symbols(elf_path, first=0, last=0xFFFFFFFF):
-    elf = Path(elf_path).read_bytes()
+    return _elf_symbols(Path(elf_path).read_bytes(), first, last).copy()
+
+
+@lru_cache(maxsize=32)
+def _elf_symbols(elf, first, last):
     header = make_image.ELF_HEADER.unpack_from(elf)
     table, count = header[6], header[12]
     sections = [make_image.ELF_SECTION.unpack_from(elf, table + index * make_image.ELF_SECTION.size)
@@ -118,7 +123,8 @@ class Overlay:
 
     def __init__(self, image, elf_path, image_offset, base=make_image.OVERLAY_BASE,
                  capacity=make_image.OVERLAY_CAPACITY):
-        content = make_image.elf_sections(Path(elf_path).read_bytes())[".overlay"].content
+        elf = Path(elf_path).read_bytes()
+        content = make_image.elf_sections(elf)[".overlay"].content
         header = make_image.OVERLAY_HEADER_SIZE
         self.base = base
         self.stored = image[image_offset:image_offset + len(content)]
@@ -127,7 +133,7 @@ class Overlay:
         self.image_offset = image_offset
         self.elf_path = elf_path
         self.name = Path(elf_path).stem
-        self.symbols = load_symbols(elf_path, base, base + capacity)
+        self.symbols = _elf_symbols(elf, base, base + capacity).copy()
         self.names = {}
         for name, address in self.symbols.items():
             self.names.setdefault(address, name)
@@ -137,8 +143,7 @@ class Overlay:
         native = getattr(machine, "_native", None)
         if native is not None and RAM_BASE <= self.base and self.base + len(self.stored) <= RAM_BASE + RAM_SIZE:
             lib = machine._native_lib
-            return bool(lib.emu_core0_memcmp(native, self.base, self.header, len(self.header))
-                        and lib.emu_core0_memcmp(native, self.base, self.stored, len(self.stored)))
+            return bool(lib.emu_core0_memcmp(native, self.base, self.stored, len(self.stored)))
         return (machine.read_memory(self.base, len(self.header)) == self.header
                 and machine.read_memory(self.base, len(self.stored)) == self.stored)
 
@@ -815,7 +820,6 @@ class Machine:
     def build_memory(self):
         self.gpio = [devices.Gpio(self, port) for port in range(3)]
         self.cru = devices.Cru(self)
-        self.systick = devices.Systick(self)
         self.usb = devices.UsbCore(self)
         self.pmu = devices.Pmu(self)
         self.vop = devices.Vop(self)
@@ -860,6 +864,7 @@ class Machine:
                 self.balanced_plugged = self._balanced_plugged
                 self.panel.attach_native(self._native_lib,
                                          self._native_lib.emu_core0_panel(native))
+        self.systick = devices.NativeSystick(self) if self._native is not None else devices.Systick(self)
         if self._native is None:
             self.uc.mem_map(RAM_BASE, RAM_SIZE)
             self.uc.mem_map(CORE1_RAM_BASE, CORE1_RAM_SIZE)

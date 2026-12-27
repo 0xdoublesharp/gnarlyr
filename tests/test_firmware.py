@@ -10,6 +10,36 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import firmware
 import fuzz_seeds
+import unicorn_engine
+
+
+class UnicornEngineTests(unittest.TestCase):
+    def test_test_runs_only_select_a_matching_prepared_library(self):
+        build = Path("/build")
+        library = unicorn_engine.library_path(build)
+        env = {}
+        with mock.patch.object(Path, "is_file", autospec=True, side_effect=lambda path: path == library):
+            with mock.patch("builtins.print"):
+                unicorn_engine.select(build, env)
+            self.assertEqual(env["LIBUNICORN_PATH"], str(library.parent))
+            self.assertEqual(env["ECHO_EXPECT_UNICORN"], str(library))
+            with mock.patch.object(unicorn_engine, "SHA256", "different pin"):
+                other = {}
+                unicorn_engine.select(build, other)
+                self.assertEqual(other, {})
+
+    def test_explicit_library_and_stock_selections_are_preserved(self):
+        for env in ({"LIBUNICORN_PATH": "/custom"}, {"ECHO_UNICORN": "stock"}):
+            expected = env.copy()
+            with mock.patch.object(Path, "is_file", return_value=True):
+                unicorn_engine.select(Path("/build"), env)
+            self.assertEqual(env, expected)
+
+    def test_setup_rejects_an_unverified_archive_before_extraction(self):
+        with mock.patch.object(unicorn_engine.urllib.request, "urlopen") as download:
+            download.return_value.__enter__.return_value.read.return_value = b"not the pinned source"
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                unicorn_engine.unpack(Path("/build"))
 
 
 class FocusedBuildTests(unittest.TestCase):
@@ -187,6 +217,29 @@ class SelectionTests(unittest.TestCase):
                      Path("/build/test_other"): "test_other"}
         self.assertEqual(firmware.build_targets(tests[:3], artifacts), ["check_image", "player_sim"])
         self.assertIsNone(firmware.build_targets(tests, artifacts))
+
+    def test_test_parallelism_uses_the_allocation_unless_explicitly_set(self):
+        for allocation, options, expected in (("6", [], 6), ("2", [], 2), ("16", [], 10),
+                                              ("6", ["--jobs", "3"], 3)):
+            with self.subTest(allocation=allocation, options=options):
+                with mock.patch.dict(firmware.os.environ, {"COMPUTE_JOBS": allocation}):
+                    with mock.patch.object(sys, "argv", ["firmware.py", "test", *options]):
+                        _, args = firmware.arguments()
+                self.assertEqual(args.jobs, expected)
+
+    def test_default_parallelism_outside_the_broker_and_for_other_actions_is_unchanged(self):
+        for action, env in (("test", {}), ("build", {"COMPUTE_JOBS": "6"})):
+            with mock.patch.dict(firmware.os.environ, env, clear=True):
+                with mock.patch.object(sys, "argv", ["firmware.py", action]):
+                    _, args = firmware.arguments()
+            self.assertEqual(args.jobs, 4)
+
+    def test_invalid_worker_allocation_is_reported_before_building(self):
+        for allocation in ("0", "many"):
+            with mock.patch.dict(firmware.os.environ, {"COMPUTE_JOBS": allocation}):
+                with mock.patch.object(sys, "argv", ["firmware.py", "test"]):
+                    with mock.patch("sys.stderr"), self.assertRaises(SystemExit):
+                        firmware.arguments()
 
     def test_ctest_fixture_setup_is_kept_in_the_selected_plan(self):
         payload = '{"tests": [{"name": "device_build"}, {"name": "boot", "command": ["/usr/bin/python3", "boot.py"]}]}'

@@ -19,6 +19,18 @@ python3 tools/firmware.py setup
 - Root Python suite: `PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests`
 - [Website checks and publication](https://github.com/0xdoublesharp/gnarlyr-website) run in the website repository.
 
+### Faster ARM emulation
+
+For tests, the wrapper uses up to ten workers from `COMPUTE_JOBS` and defaults to four outside the broker. Explicit worker options take precedence.
+
+For faster ARM tests, run `python3 tools/firmware.py setup --fast-unicorn --jobs 2` once in the worktree. Setup downloads the Unicorn 2.1.4 source archive from PyPI, checks its SHA-256, applies [the ARM patch](../tools/unicorn-arm.patch) with `patch`, and builds the library with CMake. It runs the Thumb regression tests before installing the library under `firmware/build/unicorn`. Repeating setup checks the cached library. The Python environment stays unchanged.
+
+`python3 tools/firmware.py test` selects the prepared library when the source pin, patch and host architecture match. A normal test run never downloads Unicorn. Use `ECHO_UNICORN=stock` to compare with the installed package. An explicit `LIBUNICORN_PATH` takes precedence. For a standalone Python scenario or benchmark, set `LIBUNICORN_PATH` to the directory containing the library printed by setup.
+
+The patch counts ordinary Thumb instructions in the translated code. Conditional IT instructions and addresses with user code hooks keep Unicorn's callback path. The built-in counter can increment directly while below the limit. In interrupt handlers, ordinary returns can jump to a cached block after checking for exception return addresses. The memory model checks watch ranges by page and retains the write checks for executable RAM.
+
+On AArch64 hosts, translated code checks the exit flag before calling the helper that stops execution. On Apple silicon the CPU loop keeps translated code executable between blocks and switches back for code generation and patching. The instruction budgets, interrupt schedule, device models and firmware scenarios are the same with either engine.
+
 ## Reserved space for bug fixes
 
 New features should leave at least 4,096 bytes of resident code space free in release builds and 512 bytes in development builds. Bug fixes and patch releases may use that reserve. Avoid moving unrelated code just to restore the original margin.

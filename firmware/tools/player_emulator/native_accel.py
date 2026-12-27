@@ -8,6 +8,7 @@ import weakref
 from pathlib import Path
 
 import unicorn
+from unicorn.unicorn_py3 import unicorn as binding
 
 from . import native_mode
 
@@ -215,6 +216,9 @@ _LIB = None
 def _unicorn_paths():
     root = Path(unicorn.__file__).resolve().parent
     inc = root / "include"
+    loaded = Path(binding.uclib._name)
+    if loaded.is_absolute() and loaded.is_file() and (inc / "unicorn" / "unicorn.h").is_file():
+        return inc, loaded.parent, loaded
     lib_dir = root / "lib"
     if not (inc / "unicorn" / "unicorn.h").is_file() or not lib_dir.is_dir():
         return None, None, None
