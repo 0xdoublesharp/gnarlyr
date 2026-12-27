@@ -12,6 +12,15 @@
 +
      // we didn't use the hook
      // TODO: return an error?
+@@ -2146,5 +2153,7 @@
+         }
+
+-        if (HOOK_BOUND_CHECK(hook, (uint64_t)address)) {
++        if ((uc_hook)hook == uc->count_hook && uc->emu_counter < uc->emu_count) {
++            uc->emu_counter++;
++        } else if (HOOK_BOUND_CHECK(hook, (uint64_t)address)) {
+             JIT_CALLBACK_GUARD(((uc_cb_hookcode_t)hook->callback)(
+                 uc, address, size, hook->user_data));
 --- a/qemu/accel/tcg/cpu-exec.c
 +++ b/qemu/accel/tcg/cpu-exec.c
 @@ -57,10 +57,8 @@
@@ -138,7 +147,17 @@
 
 --- a/qemu/target/arm/translate.c
 +++ b/qemu/target/arm/translate.c
-@@ -11539,4 +11539,32 @@
+@@ -851,6 +851,8 @@
+     if (is_singlestepping(s)) {
+         gen_singlestep_exception(s);
+-    } else {
++    } else if (HOOK_EXISTS(s->uc, UC_HOOK_EDGE_GENERATED)) {
+         tcg_gen_exit_tb(tcg_ctx, NULL, 0);
++    } else {
++        tcg_gen_lookup_and_goto_ptr(tcg_ctx);
+     }
+     gen_set_label(tcg_ctx, excret_label);
+@@ -11539,4 +11541,32 @@
  }
 
 +static void gen_thumb_count(TCGContext *tcg_ctx, uc_engine *uc)
@@ -171,7 +190,7 @@
 +
  static void thumb_tr_translate_insn(DisasContextBase *dcbase, CPUState *cpu)
  {
-@@ -11597,12 +11625,15 @@
+@@ -11597,12 +11627,15 @@
          gen_set_pc_im(dc, dc->base.pc_next - insn_size);
 
 -        if (uc->no_exit_request) {
@@ -190,3 +209,32 @@
      }
 
      tcg_ctx->pc_start = dc->base.pc_next - insn_size;
+--- a/qemu/tcg/aarch64/tcg-target.inc.c
++++ b/qemu/tcg/aarch64/tcg-target.inc.c
+@@ -410,4 +410,5 @@
+     /* Conditional branch (immediate).  */
+     I3202_B_C       = 0x54000000,
++    I3203_TBZ       = 0x36000000,
+
+     /* Unconditional branch (immediate).  */
+--- a/qemu/tcg/tcg.c
++++ b/qemu/tcg/tcg.c
+@@ -3673,5 +3673,17 @@
+     }
+
+-    tcg_out_call(s, func_addr);
++#if defined(__aarch64__) && defined(TARGET_ARM)
++    if (func_addr == (void *)HELPER(check_exit_request)) {
++        tcg_out_ld(s, TCG_TYPE_I32, TCG_REG_TMP, TCG_AREG0,
++                   offsetof(ARMCPU, neg.icount_decr.u32) - offsetof(ARMCPU, env));
++        tcg_insn_unit *skip = s->code_ptr;
++        tcg_out32(s, 0);
++        tcg_out_call(s, func_addr);
++        tcg_patch32(skip, I3203_TBZ | (31 << 19) | ((s->code_ptr - skip) << 5) | TCG_REG_TMP);
++    } else
++#endif
++    {
++        tcg_out_call(s, func_addr);
++    }
+
+     /* assign output registers and emit moves if needed */
