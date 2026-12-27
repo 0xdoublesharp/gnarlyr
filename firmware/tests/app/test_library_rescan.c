@@ -387,12 +387,64 @@ static void unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes(v
 
     /* Session skip table reports exhaustion cleanly instead of dropping skips silently. */
     ScanSessionSkips session = {.count = 0};
-    for (uint32_t index = 1; index <= 32; index++) {
+    for (uint32_t index = 1; index <= SCAN_SESSION_SKIPS; index++) {
         CHECK(scan_guard_session_add(&session, (index << 4) | SCAN_PHASE_CUE));
     }
-    CHECK(!scan_guard_session_add(&session, (33u << 4) | SCAN_PHASE_CUE));
-    CHECK(!scan_guard_session_add_pair(&session, (34u << 4) | SCAN_PHASE_CUE,
-                                       (35u << 4) | SCAN_PHASE_CUE));
+    CHECK(scan_guard_session_add(&session, (1u << 4) | SCAN_PHASE_CUE));
+    CHECK_EQUAL(SCAN_SESSION_SKIPS, session.count);
+    CHECK(!scan_guard_session_add(&session, ((SCAN_SESSION_SKIPS + 1u) << 4) | SCAN_PHASE_CUE));
+}
+
+static void many_unreadable_tracks_and_cues_recover_without_exhausting_session_skips(void)
+{
+    static const uint8_t WAV[] = {
+        'R', 'I', 'F', 'F', 68,  0,   0,   0,   'W',  'A',  'V', 'E', 'f',  'm',  't', ' ',
+        16,  0,   0,   0,   1,   0,   2,   0,   0x44, 0xAC, 0,   0,   0x10, 0xB1, 2,   0,
+        4,   0,   16,  0,   'd', 'a', 't', 'a', 4,    0,    0,   0,   0,    0,    0,   0,
+        'L', 'I', 'S', 'T', 20,  0,   0,   0,   'I',  'N',  'F', 'O', 'I',  'N',  'A', 'M',
+        8,   0,   0,   0,   'W', 'a', 'v', ' ', 'T',  'a',  'g', 0,
+    };
+    static const char BAD_CUE[] =
+        "FILE \"missing.mp3\" MP3\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"T\"\r\n    INDEX 01 00:00:00\r\n";
+    static const char CLAIMING_CUE[] =
+        "FILE \"bad_z_audio.mp3\" MP3\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Z\"\r\n    INDEX 01 00:00:00\r\n";
+    static const uint8_t DUMMY[16] = {0};
+
+    for (int mode = 0; mode < 2; mode++) {
+        fake_hal_reset();
+        app.theme = ECHO_THEME;
+        fake_hal_set_list_root(true);
+        fake_hal_add_file(LIBRARY_STORE_PATH, NULL, LIBRARY_FILE_BYTES);
+        fake_hal_add_file(LIBRARY_SCRATCH_PATH, NULL, SCRATCH_FILE_BYTES);
+        fake_hal_add_file(MUSIC_CHECK_PATH, NULL, SCAN_GUARD_OFFSET + SCAN_GUARD_BYTES);
+        for (int index = 0; index < 20; index++) {
+            char path[32];
+            snprintf(path, sizeof path, "/bad_track%02d.mp3", index);
+            fake_hal_add_file(path, DUMMY, sizeof DUMMY);
+            snprintf(path, sizeof path, "/bad_cue%02d.cue", index);
+            fake_hal_add_file(path, (const uint8_t *)BAD_CUE, (uint32_t)strlen(BAD_CUE));
+        }
+        fake_hal_add_file("/bad_z_audio.mp3", DUMMY, sizeof DUMMY);
+        fake_hal_add_file("/z_album.cue", (const uint8_t *)CLAIMING_CUE,
+                          (uint32_t)strlen(CLAIMING_CUE));
+        fake_hal_add_file("/good0.wav", WAV, sizeof WAV);
+        fake_hal_add_file("/good1.wav", WAV, sizeof WAV);
+        if (mode == 0) {
+            fake_hal_fail_file_opens("/bad*");
+        } else {
+            fake_hal_fail_file_reads("/bad*");
+        }
+        RescanOutcome outcome = {.result = SCAN_READ_FAILED};
+        for (uint32_t stops = 0; stops <= SCAN_GUARD_RETRIES && outcome.result != SCAN_OK;
+             stops++) {
+            outcome = rescan(stops);
+        }
+        CHECK_EQUAL(SCAN_OK, outcome.result);
+        CHECK_EQUAL(2u, outcome.stats.tracks);
+        CHECK_EQUAL(0, read_guard_record().running);
+    }
 }
 
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)
@@ -408,6 +460,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(a_scan_reports_both_tracks_and_names_missing_fonts),
         TEST_CASE(unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes),
+        TEST_CASE(many_unreadable_tracks_and_cues_recover_without_exhausting_session_skips),
         TEST_CASE(read_failure_reports_card_read_message_rather_than_write_failed),
         TEST_CASE(unreadable_hidden_records_do_not_replace_the_library),
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),

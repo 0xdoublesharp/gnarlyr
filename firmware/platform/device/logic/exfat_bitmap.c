@@ -6,6 +6,8 @@
 #include "exfat_checksum.h"
 #include "fat_layout.h"
 
+#define EXFAT_END_OF_CHAIN 0xFFFFFFFFu
+
 enum {
     FIRST_CLUSTER = 2,
     ENTRY_END = 0x00,
@@ -196,10 +198,21 @@ bool exfat_release_clusters(FatVolume *volume, const FatFile *file)
     return release_exfat_runs(volume, &bitmap, file, clusters);
 }
 
-#if defined(FAT_RESERVE_EXFAT_ONLY) || !defined(ECHO_DEVICE_OVERLAYS)
 static uint32_t exfat_size_clusters(const FatVolume *volume, uint32_t size)
 {
     return size == 0 ? 0 : ((size - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
+}
+
+static bool contiguous_range(const FatVolume *volume, const FatFile *file, uint32_t clusters,
+                             uint32_t *lo, uint32_t *hi)
+{
+    if (!valid_exfat_cluster(volume, file->first_cluster) ||
+        clusters > volume->cluster_count - (file->first_cluster - FIRST_CLUSTER)) {
+        return false;
+    }
+    *lo = file->first_cluster;
+    *hi = file->first_cluster + clusters - 1;
+    return true;
 }
 
 static bool bit_allocated(FatVolume *volume, FatFile *bitmap, uint32_t cluster)
@@ -215,7 +228,11 @@ static bool bit_allocated(FatVolume *volume, FatFile *bitmap, uint32_t cluster)
     }
     if (!fat_sector_cached(volume, lba)) {
         uint32_t run = fat_run_length(volume, bitmap, sector_index, FAT_CACHE_SECTORS);
-        if (run == 0 || !fat_read_run(volume, lba, run)) {
+        if (run == 0) {
+            return false;
+        }
+        volume->read_error = false;
+        if (!fat_read_run(volume, lba, run)) {
             return false;
         }
     }
@@ -226,21 +243,26 @@ static bool bit_allocated(FatVolume *volume, FatFile *bitmap, uint32_t cluster)
 
 bool exfat_clusters_allocated(FatVolume *volume, FatFile *bitmap, const FatFile *file)
 {
+    volume->read_error = false;
     uint32_t clusters = exfat_size_clusters(volume, file->size);
     if (clusters == 0) {
         return true;
     }
     if (file->contiguous) {
-        if (!valid_exfat_cluster(volume, file->first_cluster) ||
-            clusters > volume->cluster_count - (file->first_cluster - FIRST_CLUSTER)) {
+        uint32_t lo = 0;
+        uint32_t hi = 0;
+        if (!contiguous_range(volume, file, clusters, &lo, &hi)) {
             return false;
         }
         for (uint32_t step = 0; step < clusters; step++) {
-            if (!bit_allocated(volume, bitmap, file->first_cluster + step)) {
+            if (!bit_allocated(volume, bitmap, lo + step)) {
                 return false;
             }
         }
         return true;
+    }
+    if (clusters > volume->cluster_count) {
+        return false;
     }
     uint32_t cluster = file->first_cluster;
     for (uint32_t step = 0; step < clusters; step++) {
@@ -251,95 +273,75 @@ bool exfat_clusters_allocated(FatVolume *volume, FatFile *bitmap, const FatFile 
             return false;
         }
     }
-    return true;
+    uint32_t next = 0;
+    return !fat_next_cluster(volume, cluster, &next) && next == EXFAT_END_OF_CHAIN;
 }
 
-static bool exfat_file_bounds(FatVolume *volume, const FatFile *file, uint32_t *count, uint32_t *lo,
-                              uint32_t *hi)
+static FatOverlap exfat_chain_tail(FatVolume *volume, const FatFile *file, uint32_t clusters,
+                                   uint32_t lo, uint32_t hi, uint32_t *last)
 {
-    uint32_t clusters = exfat_size_clusters(volume, file->size);
-    *count = clusters;
-    if (clusters == 0) {
-        return true;
-    }
     uint32_t cluster = file->first_cluster;
-    if (!valid_exfat_cluster(volume, cluster)) {
-        return false;
+    if (clusters > volume->cluster_count || !valid_exfat_cluster(volume, cluster)) {
+        return FAT_OVERLAP_YES;
     }
-    if (file->contiguous) {
-        if (clusters > volume->cluster_count - (cluster - FIRST_CLUSTER)) {
-            return false;
+    for (uint32_t step = 0; step < clusters; step++) {
+        if (lo != 0 && cluster >= lo && cluster <= hi) {
+            return FAT_OVERLAP_YES;
         }
-        *lo = cluster;
-        *hi = cluster + clusters - 1;
-        return true;
-    }
-    uint32_t min = cluster;
-    uint32_t max = cluster;
-    for (uint32_t step = 1; step < clusters; step++) {
-        if (!fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
+        uint32_t next = 0;
+        bool has_next = fat_next_cluster(volume, cluster, &next);
+        if (volume->read_error) {
+            return FAT_OVERLAP_ERROR;
         }
-        min = cluster < min ? cluster : min;
-        max = cluster > max ? cluster : max;
+        if (step + 1 < clusters) {
+            if (!has_next) {
+                return FAT_OVERLAP_YES;
+            }
+            cluster = next;
+        } else if (has_next || next != EXFAT_END_OF_CHAIN) {
+            return FAT_OVERLAP_YES;
+        }
     }
-    *lo = min;
-    *hi = max;
-    return true;
+    *last = cluster;
+    return FAT_OVERLAP_NONE;
 }
 
-static bool exfat_file_contains(FatVolume *volume, const FatFile *file, uint32_t count,
-                                uint32_t target, bool *found)
+FatOverlap exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
 {
-    if (file->contiguous) {
-        *found = target >= file->first_cluster && target - file->first_cluster < count;
-        return true;
-    }
-    uint32_t cluster = file->first_cluster;
-    for (uint32_t step = 0; step < count; step++) {
-        if (cluster == target) {
-            *found = true;
-            return true;
-        }
-        if (step + 1 < count && !fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-    }
-    *found = false;
-    return true;
-}
-
-bool exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
-{
-    uint32_t first_count = 0, first_lo = 0, first_hi = 0;
-    uint32_t second_count = 0, second_lo = 0, second_hi = 0;
-    if (!exfat_file_bounds(volume, first, &first_count, &first_lo, &first_hi) ||
-        !exfat_file_bounds(volume, second, &second_count, &second_lo, &second_hi)) {
-        return true;
-    }
-    if (first_count == 0 || second_count == 0 || first_hi < second_lo || second_hi < first_lo) {
-        return false;
+    volume->read_error = false;
+    uint32_t first_count = exfat_size_clusters(volume, first->size);
+    uint32_t second_count = exfat_size_clusters(volume, second->size);
+    if (first_count == 0 || second_count == 0) {
+        return FAT_OVERLAP_NONE;
     }
     if (first->contiguous && second->contiguous) {
-        return true;
-    }
-    const FatFile *outer = first->contiguous ? second : first;
-    uint32_t outer_count = first->contiguous ? second_count : first_count;
-    const FatFile *inner = first->contiguous ? first : second;
-    uint32_t inner_count = first->contiguous ? first_count : second_count;
-    uint32_t inner_lo = first->contiguous ? first_lo : second_lo;
-    uint32_t inner_hi = first->contiguous ? first_hi : second_hi;
-    uint32_t cluster = outer->first_cluster;
-    for (uint32_t step = 0; step < outer_count; step++) {
-        bool found = false;
-        if (cluster >= inner_lo && cluster <= inner_hi &&
-            (!exfat_file_contains(volume, inner, inner_count, cluster, &found) || found)) {
-            return true;
+        uint32_t a_lo = 0, a_hi = 0, b_lo = 0, b_hi = 0;
+        if (!contiguous_range(volume, first, first_count, &a_lo, &a_hi) ||
+            !contiguous_range(volume, second, second_count, &b_lo, &b_hi)) {
+            return FAT_OVERLAP_YES;
         }
-        if (step + 1 < outer_count && !fat_next_cluster(volume, cluster, &cluster)) {
-            return true;
-        }
+        return a_lo <= b_hi && b_lo <= a_hi ? FAT_OVERLAP_YES : FAT_OVERLAP_NONE;
     }
-    return false;
+    if (first->contiguous || second->contiguous) {
+        const FatFile *contig = first->contiguous ? first : second;
+        const FatFile *linked = first->contiguous ? second : first;
+        uint32_t contig_count = first->contiguous ? first_count : second_count;
+        uint32_t linked_count = first->contiguous ? second_count : first_count;
+        uint32_t lo = 0, hi = 0, last = 0;
+        if (!contiguous_range(volume, contig, contig_count, &lo, &hi)) {
+            return FAT_OVERLAP_YES;
+        }
+        return exfat_chain_tail(volume, linked, linked_count, lo, hi, &last);
+    }
+    uint32_t first_last = 0;
+    uint32_t second_last = 0;
+    FatOverlap result = exfat_chain_tail(volume, first, first_count, 0, 0, &first_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
+    }
+    result = exfat_chain_tail(volume, second, second_count, 0, 0, &second_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
+    }
+    return first_last == second_last ? FAT_OVERLAP_YES : FAT_OVERLAP_NONE;
 }
-#endif

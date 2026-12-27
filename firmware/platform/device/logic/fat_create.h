@@ -49,6 +49,12 @@ enum {
     FAT_SHORT_NAME_LENGTH = 11
 };
 
+typedef enum FatOverlap {
+    FAT_OVERLAP_NONE,
+    FAT_OVERLAP_YES,
+    FAT_OVERLAP_ERROR
+} FatOverlap;
+
 typedef struct FatShortName {
     uint8_t bytes[FAT_SHORT_NAME_LENGTH];
     uint8_t case_flags;
@@ -85,7 +91,7 @@ bool exfat_valid_entry_checksum(FatVolume *volume, FatFile *directory,
 bool fat_valid_old_entry(FatVolume *volume, const FatEntryLocation *where);
 bool exfat_valid_old_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where);
 bool exfat_clusters_allocated(FatVolume *volume, FatFile *bitmap, const FatFile *file);
-bool exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second);
+FatOverlap exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second);
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
                                   FatCreatedEntry *created);
 FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,

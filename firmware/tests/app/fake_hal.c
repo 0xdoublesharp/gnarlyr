@@ -114,7 +114,7 @@ typedef struct LargeStore {
     uint32_t size;
 } LargeStore;
 
-static LargeStore large_stores[4];
+static LargeStore large_stores[3];
 
 typedef struct FakeHal {
     uint16_t key_adc;
@@ -2157,12 +2157,8 @@ static uint8_t *store_for(FakeFile *file)
     if (file->size > STORE_CAPACITY && strcmp(file->path, TRACK_KEYS_PATH) == 0) {
         return large_store_for(file, &large_stores[1]);
     }
-    if (file->size > STORE_CAPACITY &&
-        strcmp(file->path, "/" FIRMWARE_DATA_DIRECTORY "/scrobbler.tmp") == 0) {
-        return large_store_for(file, &large_stores[2]);
-    }
     if (file->size > STORE_CAPACITY && strncmp(file->path, "/.scrobbler", 11) == 0) {
-        return large_store_for(file, &large_stores[3]);
+        return large_store_for(file, &large_stores[2]);
     }
     for (int slot = 0; slot < STORE_SLOTS; slot++) {
         if (fake.store_used[slot] == NULL) {
@@ -2227,6 +2223,7 @@ bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint3
             return false;
         }
         memcpy(fake.staged_bytes + offset, bytes, length);
+        fake.write_count++;
         return true;
     }
     if (file.handle < 0 || file.handle >= fake.file_count) {

@@ -49,4 +49,6 @@ typedef struct ListeningExport {
 
 void listening_export_begin(ListeningExport *job, const ListeningLog *log, ListeningLookup lookup);
 bool listening_export_write(ListeningExport *job, StoreFile file);
+bool listening_export_restart(ListeningExport *job, StoreFile file);
+uint32_t listening_export_header_length(void);
 StoreResult listening_export_step(ListeningExport *job);

@@ -294,7 +294,8 @@ static bool allocate_fragmented(FatVolume *volume, uint32_t clusters, uint32_t *
     }
     *first = chain.first;
     remember_allocation(volume, chain.prev, 1);
-    return fat_info_record(volume, volume->allocation_hint, clusters, false);
+    (void)fat_info_record(volume, volume->allocation_hint, clusters, false);
+    return true;
 }
 
 static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
@@ -319,9 +320,7 @@ static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
         return FAT_RESERVE_FAILED;
     }
     remember_allocation(volume, added, 1);
-    if (!fat_info_record(volume, volume->allocation_hint, 1, false)) {
-        return FAT_RESERVE_FAILED;
-    }
+    (void)fat_info_record(volume, volume->allocation_hint, 1, false);
     parent->cursor_index = 0;
     parent->cursor_cluster = 0;
     return FAT_RESERVE_CREATED;
@@ -332,9 +331,11 @@ FatReserveResult fat_allocate_clusters(FatVolume *volume, uint32_t clusters, uin
     FatReserveResult result = find_free_run(volume, clusters, first);
     if (result == FAT_RESERVE_CREATED) {
         remember_allocation(volume, *first, clusters);
-        bool ok = fat_write_chain_run(volume, *first, clusters, end_of_chain_value(volume)) &&
-                  fat_info_record(volume, volume->allocation_hint, clusters, false);
-        return ok ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
+        if (!fat_write_chain_run(volume, *first, clusters, end_of_chain_value(volume))) {
+            return FAT_RESERVE_FAILED;
+        }
+        (void)fat_info_record(volume, volume->allocation_hint, clusters, false);
+        return FAT_RESERVE_CREATED;
     }
     if (result != FAT_RESERVE_NO_SPACE || clusters <= 1) {
         return result;
@@ -425,76 +426,44 @@ __attribute__((noinline)) FatReserveResult fat_create_entry(FatVolume *volume, F
     return FAT_RESERVE_CREATED;
 }
 
-static bool fat_chain_bounds(FatVolume *volume, const FatFile *file, uint32_t *count, uint32_t *lo,
-                             uint32_t *hi)
+static FatOverlap fat_chain_tail(FatVolume *volume, const FatFile *file, uint32_t *last)
 {
-    uint32_t clusters = file->size == 0 ? 0 : fat_size_clusters(volume, file->size);
-    *count = clusters;
-    if (clusters == 0) {
-        return true;
+    FatEntryLocation loc = {.first_cluster = file->first_cluster, .length = file->size};
+    FatTail tail;
+    volume->read_error = false;
+    if (!fat_find_tail(volume, &loc, &tail)) {
+        return volume->read_error ? FAT_OVERLAP_ERROR : FAT_OVERLAP_YES;
     }
-    uint32_t cluster = file->first_cluster;
-    if (cluster < FIRST_CLUSTER || cluster - FIRST_CLUSTER >= volume->cluster_count) {
-        return false;
+    if (tail.count != fat_size_clusters(volume, file->size)) {
+        return FAT_OVERLAP_YES;
     }
-    uint32_t min = cluster;
-    uint32_t max = cluster;
-    for (uint32_t step = 1; step < clusters; step++) {
-        if (!fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-        min = cluster < min ? cluster : min;
-        max = cluster > max ? cluster : max;
-    }
-    *lo = min;
-    *hi = max;
-    return true;
+    *last = tail.last;
+    return FAT_OVERLAP_NONE;
 }
 
-static bool fat_chain_contains(FatVolume *volume, const FatFile *file, uint32_t count,
-                               uint32_t target, bool *found)
+/* Two valid acyclic EOC-terminated FAT chains share a cluster iff they share their terminal
+ * cluster. */
+static FatOverlap fat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
 {
-    uint32_t cluster = file->first_cluster;
-    for (uint32_t step = 0; step < count; step++) {
-        if (cluster == target) {
-            *found = true;
-            return true;
-        }
-        if (step + 1 < count && !fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
+    if (first->size == 0 || second->size == 0) {
+        return FAT_OVERLAP_NONE;
     }
-    *found = false;
-    return true;
-}
-
-static bool fat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
-{
-    uint32_t first_count = 0, first_lo = 0, first_hi = 0;
-    uint32_t second_count = 0, second_lo = 0, second_hi = 0;
-    if (!fat_chain_bounds(volume, first, &first_count, &first_lo, &first_hi) ||
-        !fat_chain_bounds(volume, second, &second_count, &second_lo, &second_hi)) {
-        return true;
+    uint32_t first_last = 0;
+    uint32_t second_last = 0;
+    FatOverlap result = fat_chain_tail(volume, first, &first_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
     }
-    if (first_count == 0 || second_count == 0 || first_hi < second_lo || second_hi < first_lo) {
-        return false;
+    result = fat_chain_tail(volume, second, &second_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
     }
-    uint32_t cluster = first->first_cluster;
-    for (uint32_t step = 0; step < first_count; step++) {
-        bool found = false;
-        if (cluster >= second_lo && cluster <= second_hi &&
-            (!fat_chain_contains(volume, second, second_count, cluster, &found) || found)) {
-            return true;
-        }
-        if (step + 1 < first_count && !fat_next_cluster(volume, cluster, &cluster)) {
-            return true;
-        }
-    }
-    return false;
+    return first_last == second_last ? FAT_OVERLAP_YES : FAT_OVERLAP_NONE;
 }
 
 bool fat_valid_old_entry(FatVolume *volume, const FatEntryLocation *where)
 {
+    volume->read_error = false;
     if (where->length == 0) {
         return where->first_cluster == 0;
     }
@@ -510,19 +479,26 @@ __attribute__((noinline)) FatReserveResult fat_replace_entry(FatVolume *volume, 
     FatFile old = {.first_cluster = where->first_cluster,
                    .size = where->length,
                    .contiguous = where->contiguous};
-    if (entry->staged != NULL && fat_files_overlap(volume, &old, entry->staged)) {
-        entry->staged->first_cluster = 0;
-        return FAT_RESERVE_FAILED;
+    if (entry->staged != NULL) {
+        FatOverlap overlap = fat_files_overlap(volume, &old, entry->staged);
+        if (overlap == FAT_OVERLAP_YES) {
+            entry->staged->first_cluster = 0;
+            return FAT_RESERVE_FAILED;
+        }
+        if (overlap == FAT_OVERLAP_ERROR) {
+            return FAT_RESERVE_UNAVAILABLE;
+        }
     }
     if (!fat_valid_old_entry(volume, where)) {
-        return FAT_RESERVE_FAILED;
+        return entry->staged != NULL && volume->read_error ? FAT_RESERVE_UNAVAILABLE
+                                                           : FAT_RESERVE_FAILED;
     }
     FatFile fresh;
     FatReserveResult result = fat_prepare_file(volume, entry, &fresh);
     if (result != FAT_RESERVE_CREATED) {
         return result;
     }
-    if (entry->staged == NULL && fat_files_overlap(volume, &old, &fresh)) {
+    if (entry->staged == NULL && fat_files_overlap(volume, &old, &fresh) != FAT_OVERLAP_NONE) {
         return FAT_RESERVE_FAILED;
     }
     uint32_t slot = where->index + where->count - 1;
@@ -531,7 +507,8 @@ __attribute__((noinline)) FatReserveResult fat_replace_entry(FatVolume *volume, 
         if (entry->staged == NULL) {
             (void)fat_release_clusters(volume, &fresh);
         }
-        return FAT_RESERVE_FAILED;
+        return entry->staged != NULL && volume->read_error ? FAT_RESERVE_UNAVAILABLE
+                                                           : FAT_RESERVE_FAILED;
     }
     uint8_t old_sfn[ENTRY_SIZE];
     uint8_t sfn[ENTRY_SIZE];

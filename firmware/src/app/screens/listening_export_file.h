@@ -6,32 +6,41 @@
 
 #include "core/i18n.h"
 #include "hal/storage.h"
-#include "playback/listening_log.h"
+#include "playback/listening_export.h"
+
+struct ListeningWork;
+
+enum {
+    EXPORT_MEASURE,
+    EXPORT_COMPARE,
+    EXPORT_WRITE,
+    EXPORT_DONE,
+    EXPORT_EMPTY,
+    EXPORT_FAILED
+};
+
+typedef enum ListeningCompareState {
+    LISTENING_COMPARE_RUNNING,
+    LISTENING_COMPARE_MATCHED,
+    LISTENING_COMPARE_DRAIN,
+    LISTENING_COMPARE_MISMATCH,
+    LISTENING_COMPARE_IO_ERROR
+} ListeningCompareState;
 
 typedef struct ListeningExportCommit {
-    HalFile tmp;
     HalFile cand;
     HalFile staged;
     uint32_t bytes;
-    uint32_t tmp_off_start;
-    uint32_t tmp_off;
     uint32_t cand_off;
-    uint32_t copy_off;
     uint32_t first;
     uint16_t suffix;
     uint8_t mode;
+    uint8_t compare;
     bool saw_play;
-    bool tmp_open;
     bool cand_open;
     bool staged_open;
-    bool target_ready;
     bool replace;
 } ListeningExportCommit;
 
-extern const char LISTENING_EXPORT_TEMP_PATH[];
-
-void listening_export_default_path(const ListeningRoot *root, char *path, size_t capacity);
-bool listening_export_prepare_temp(uint32_t bytes, StringId *reason);
-StoreResult listening_export_commit_step(ListeningExportCommit *commit, const ListeningRoot *root,
-                                         char *path, StringId *reason);
+void listening_export_file_step(struct ListeningWork *work, StoreResult stream, bool clearing);
 void listening_export_commit_abort(ListeningExportCommit *commit);

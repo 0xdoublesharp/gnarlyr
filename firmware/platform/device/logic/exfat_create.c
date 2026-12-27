@@ -455,6 +455,7 @@ static uint32_t stored_length(const FatVolume *volume, const FatNewEntry *entry)
 
 bool exfat_valid_old_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where)
 {
+    volume->read_error = false;
     if (!exfat_valid_entry_checksum(volume, parent, where) || where->valid_length > where->length) {
         return false;
     }
@@ -532,22 +533,29 @@ __attribute__((noinline)) FatReserveResult exfat_replace_entry(FatVolume *volume
     FatFile old = {.first_cluster = where->first_cluster,
                    .size = where->length,
                    .contiguous = where->contiguous};
-    if (entry->staged != NULL && exfat_files_overlap(volume, &old, entry->staged)) {
-        entry->staged->first_cluster = 0;
-        return FAT_RESERVE_FAILED;
+    if (entry->staged != NULL) {
+        FatOverlap overlap = exfat_files_overlap(volume, &old, entry->staged);
+        if (overlap == FAT_OVERLAP_YES) {
+            entry->staged->first_cluster = 0;
+            return FAT_RESERVE_FAILED;
+        }
+        if (overlap == FAT_OVERLAP_ERROR) {
+            return FAT_RESERVE_UNAVAILABLE;
+        }
     }
     uint8_t old_entries[2 * ENTRY_SIZE];
     if (!exfat_valid_old_entry(volume, parent, where) ||
         !copy_entry(volume, parent, where->index, old_entries) ||
         !copy_entry(volume, parent, where->index + 1, old_entries + ENTRY_SIZE)) {
-        return FAT_RESERVE_FAILED;
+        return entry->staged != NULL && volume->read_error ? FAT_RESERVE_UNAVAILABLE
+                                                           : FAT_RESERVE_FAILED;
     }
     FatFile fresh;
     FatReserveResult result = fat_prepare_file(volume, entry, &fresh);
     if (result != FAT_RESERVE_CREATED) {
         return result;
     }
-    if (entry->staged == NULL && exfat_files_overlap(volume, &old, &fresh)) {
+    if (entry->staged == NULL && exfat_files_overlap(volume, &old, &fresh) != FAT_OVERLAP_NONE) {
         return FAT_RESERVE_FAILED;
     }
     FatParentDir update = {.file = fresh,

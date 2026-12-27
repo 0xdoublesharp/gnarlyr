@@ -189,7 +189,7 @@ __attribute__((noinline)) static bool cue_skip_allowed(const ScanFileSystem *fil
 }
 
 static int open_cue(ScanState *state, const ScanFileSystem *files, const Level *level,
-                    const char *name, bool strict)
+                    const char *name)
 {
     ByteSource source;
     uint32_t size = 0;
@@ -197,7 +197,7 @@ static int open_cue(ScanState *state, const ScanFileSystem *files, const Level *
         return 0;
     }
     if (!files->open_file(files->context, state->path, &source, &size)) {
-        return strict && !cue_skip_allowed(files, level) ? -1 : 0;
+        return cue_skip_allowed(files, level) ? 0 : -1;
     }
     cue_sheet_open(&state->cue, source, size);
     return 1;
@@ -207,7 +207,7 @@ static int resolve_cue(ScanState *state, const ScanFileSystem *files, const Leve
                        const char *cue_name)
 {
     uint32_t folder = state->path_length;
-    int opened = open_cue(state, files, level, cue_name, level->batched || level->revisited);
+    int opened = open_cue(state, files, level, cue_name);
     if (opened <= 0) {
         scan_truncate_path(state, folder);
         return opened;
@@ -404,7 +404,7 @@ static ScanResult add_from_cue(ScanState *state, const ScanJob *job, ScanStats *
                                const Level *level, const char *cue_name)
 {
     uint32_t folder = state->path_length;
-    int opened = open_cue(state, &job->files, level, cue_name, true);
+    int opened = open_cue(state, &job->files, level, cue_name);
     ScanResult result = opened <= 0 ? SCAN_READ_FAILED : add_entries(state, job, stats, cue_name);
     if (opened > 0) {
         job->files.close_file(job->files.context);

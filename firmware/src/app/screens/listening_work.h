@@ -32,14 +32,13 @@ enum {
 typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
-    PathFile export_file;
+    ListeningExportCommit export_commit;
     char export_path[LISTENING_VALUE_BYTES];
     ListeningCursor ahead;
     uint16_t window;
     union {
         ListeningTally tallies[LISTENING_TALLY_CAPACITY];
         ListeningSearch search;
-        ListeningExportCommit export_commit;
     };
     char names[LISTENING_TOP_COUNT][LISTENING_NAME_BYTES];
     char times[LISTENING_TOP_COUNT][LISTENING_VALUE_BYTES];
@@ -48,7 +47,6 @@ typedef struct ListeningWork {
     uint8_t rows_named;
     uint8_t rows_added;
     bool named;
-    bool committing;
 } ListeningWork;
 
 typedef struct RecapWork {

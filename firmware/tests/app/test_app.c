@@ -53,7 +53,6 @@
 #include "screen_modules.h"
 #include "screen_snapshot.h"
 #include "screens/charge_screen.h"
-#include "screens/listening_export_file.h"
 #include "screens/meter_now_playing.h"
 #include "screens/now_playing_screen.h"
 #include "screens/wire_boot.h"
@@ -1232,22 +1231,27 @@ static bool export_file_exists(void)
 
 static bool export_temp_exists(void)
 {
-    return export_file_exists_at(LISTENING_EXPORT_TEMP_PATH);
+    return export_file_exists_at("/" FIRMWARE_DATA_DIRECTORY "/scrobbler.tmp");
 }
 
-static void start_writing_an_export(int recap_row)
+static int start_writing_an_export(int recap_row)
 {
+    int open_before = fake_hal_open_files();
+    int writes_before = fake_hal_write_count();
     move_down(recap_row);
     tap(KEY_PLAY);
     move_down(LISTENING_EXPORT_INDEX);
     tap(KEY_PLAY);
     CHECK(title_is("Export plays"));
-    for (int pass = 0; pass < 400 && !export_temp_exists(); pass++) {
+    for (int pass = 0; pass < 400 && fake_hal_open_files() == open_before; pass++) {
         wait_ms(FRAME_PACER_ACTIVE_MS);
     }
     wait_ms(FRAME_PACER_ACTIVE_MS);
-    CHECK(export_temp_exists());
+    CHECK_EQUAL(open_before + 1, fake_hal_open_files());
+    CHECK(fake_hal_write_count() > writes_before);
+    CHECK(!export_temp_exists());
     CHECK(!export_file_exists());
+    return open_before;
 }
 
 static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file(void)
@@ -1261,7 +1265,9 @@ static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_fi
             play_first_album_track();
             hold_back();
         }
-        start_writing_an_export(menu ? HOME_RECAP_PLAYING_INDEX : HOME_RECAP_INDEX);
+        int discards_before = fake_hal_stage_discards();
+        int open_before =
+            start_writing_an_export(menu ? HOME_RECAP_PLAYING_INDEX : HOME_RECAP_INDEX);
         if (menu) {
             tap(KEY_MENU);
             CHECK(title_is("Now Playing"));
@@ -1269,9 +1275,42 @@ static void leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_fi
             hold_back();
             CHECK(title_is("Home"));
         }
+        CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+        CHECK_EQUAL(open_before, fake_hal_open_files());
         CHECK(!export_temp_exists());
         CHECK(!export_file_exists());
     }
+}
+
+static void background_covers_defer_during_export_and_manual_covers_discards_stage(void)
+{
+    start_app_with_library();
+    app_stop();
+    add_listening_plays(LISTENING_LOG_CAPACITY);
+    const uint8_t pending[8] = {'D', 'S', 'S', 'G', 0, 1, 0, 1};
+    CHECK(hal_file_write_at(MUSIC_CHECK_PATH, SCAN_GUARD_OFFSET, pending, sizeof pending));
+    restart_app();
+    step();
+    CHECK(!app_player.loaded);
+    CHECK(app_jobs.covers_pending);
+    int open_before = start_writing_an_export(HOME_RECAP_INDEX);
+    int covers_before = fake_hal_covers_writes();
+    int discards_before = fake_hal_stage_discards();
+    now_ms += APP_COVERS_IDLE_MS + 1000;
+    step();
+    CHECK_EQUAL(covers_before, fake_hal_covers_writes());
+    CHECK(app_jobs.covers_pending);
+    CHECK_EQUAL(discards_before, fake_hal_stage_discards());
+    CHECK_EQUAL(open_before + 1, fake_hal_open_files());
+    CHECK(title_is("Export plays"));
+    CHECK(!export_file_exists());
+    app_jobs.covers_requested = true;
+    step();
+    CHECK(fake_hal_covers_writes() > covers_before);
+    CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+    CHECK_EQUAL(open_before, fake_hal_open_files());
+    CHECK(!export_temp_exists());
+    CHECK(!export_file_exists());
 }
 
 static void a_list_rests_without_redrawing_while_the_music_is_paused(void)
@@ -13210,6 +13249,7 @@ int main(void)
         TEST_CASE(a_storage_session_mid_slide_ends_the_slide_before_the_restart_draws),
         TEST_CASE(exporting_without_plays_settles_at_once_and_keeps_one_back),
         TEST_CASE(leaving_export_plays_with_menu_or_a_long_back_removes_the_partial_file),
+        TEST_CASE(background_covers_defer_during_export_and_manual_covers_discards_stage),
         TEST_CASE(a_long_back_returns_home_from_deep_screens),
         TEST_CASE(the_frame_overlay_is_off_until_enabled_in_diagnostics),
         TEST_CASE(the_frame_overlay_splits_the_frame_time),

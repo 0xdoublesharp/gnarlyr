@@ -1645,23 +1645,96 @@ static void unreadable_playlist_and_cue_text_never_publish_an_incomplete_scan(vo
 static void a_cue_open_failure_only_allows_fallback_before_claiming_audio(void)
 {
     static Output output;
-    for (uint32_t fail = 1; fail <= 3; fail++) {
-        start_tree();
-        tree_add("/Other.mp3");
-        tree_add("/Z.mp3");
-        tree_add("/Z.cue");
-        tree.fail_cue_open = fail;
-        ScanStats stats;
-        ScanResult result = scan_tree(16 * 1024, &output, &stats);
-        CHECK_EQUAL(fail, tree.cue_opens);
-        if (fail == 1) {
-            CHECK_EQUAL(SCAN_OK, result);
-            CHECK_EQUAL(2u, stats.tracks);
-        } else {
-            CHECK_EQUAL(SCAN_READ_FAILED, result);
-            CHECK_EQUAL(0u, output.length);
+    for (int guarded = 0; guarded <= 1; guarded++) {
+        for (uint32_t fail = 1; fail <= 3; fail++) {
+            start_tree();
+            tree_add("/Other.mp3");
+            tree_add("/Z.mp3");
+            tree_add("/Z.cue");
+            tree.fail_cue_open = fail;
+            tree.file_skipped = guarded != 0;
+            ScanStats stats;
+            ScanResult result = scan_tree(16 * 1024, &output, &stats);
+            CHECK_EQUAL(fail, tree.cue_opens);
+            if (guarded != 0 && fail == 1) {
+                CHECK_EQUAL(SCAN_OK, result);
+                CHECK_EQUAL(2u, stats.tracks);
+            } else {
+                CHECK_EQUAL(SCAN_READ_FAILED, result);
+                CHECK_EQUAL(0u, output.length);
+            }
         }
     }
+}
+
+static void add_parent_reread_folder(void)
+{
+    char path[TREE_PATH];
+    for (uint32_t index = 0; index < 1000; index++) {
+        snprintf(path, sizeof path, "/M/M%07u.TXT", index);
+        tree_add(path);
+    }
+}
+
+static void cue_open_failure_before_parent_reread_aborts_cleanly(void)
+{
+    static Output output;
+    static const char Z_CUE[] =
+        "FILE \"A.mp3\" MP3\r\n"
+        "  TRACK 01 AUDIO\r\n    TITLE \"Alpha\"\r\n    INDEX 01 00:00:00\r\n"
+        "  TRACK 02 AUDIO\r\n    TITLE \"Beta\"\r\n    INDEX 01 00:00:02\r\n";
+    ScanStats stats;
+
+    /* Forward order: A.cue before M/ (which forces unplace_path() to reread /) and Z.mp3. */
+    start_tree();
+    tree_add("/A.cue");
+    add_parent_reread_folder();
+    tree_add("/Z.mp3");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    CHECK_EQUAL(4u, tree.cue_opens);
+
+    /* Unguarded pass-0 CUE open failure must abort rather than omitting Z.mp3 on reread. */
+    tree.cue_opens = 0;
+    tree.fail_cue_open = 1;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(1u, tree.cue_opens);
+    CHECK_EQUAL(0u, output.length);
+
+    /* Recovery skip persisted across the parent reread falls back cleanly to Z.mp3. */
+    tree.cue_opens = 0;
+    tree.fail_cue_open = 0;
+    tree.unreadable = "/A.cue";
+    tree.file_skipped = true;
+    tree.file_pre_skipped = true;
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(1u, stats.tracks);
+
+    /* Inverse order: A.mp3 before M/ and Z.cue referencing A.mp3. */
+    start_tree();
+    tree.z_cue_text = Z_CUE;
+    tree_add("/A.mp3");
+    add_parent_reread_folder();
+    tree_add("/Z.cue");
+    CHECK_EQUAL(SCAN_OK, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, stats.tracks);
+    CHECK_EQUAL(4u, tree.cue_opens);
+
+    /* Unguarded pass-0 Z.cue open failure must abort rather than duplicating A.mp3 after reread. */
+    tree.cue_opens = 0;
+    tree.fail_cue_open = 1;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(1u, tree.cue_opens);
+    CHECK_EQUAL(0u, output.length);
+
+    /* Fresh Z.cue failure during parent reread (not pre-skipped) must abort instead of losing A. */
+    tree.cue_opens = 0;
+    tree.fail_cue_open = 2;
+    tree.file_skipped = true;
+    tree.file_pre_skipped = false;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &output, &stats));
+    CHECK_EQUAL(2u, tree.cue_opens);
+    CHECK_EQUAL(0u, output.length);
 }
 
 static void claimed_cue_audio_io_failure_aborts_without_publishing(void)
@@ -2215,6 +2288,7 @@ int main(int argc, char **argv)
         TEST_CASE(a_skipped_card_favorites_file_never_joins_an_unrelated_playlist),
         TEST_CASE(unreadable_playlist_and_cue_text_never_publish_an_incomplete_scan),
         TEST_CASE(a_cue_open_failure_only_allows_fallback_before_claiming_audio),
+        TEST_CASE(cue_open_failure_before_parent_reread_aborts_cleanly),
         TEST_CASE(claimed_cue_audio_io_failure_aborts_without_publishing),
         TEST_CASE(cue_resolution_works_across_directory_batches_in_both_directions),
         TEST_CASE(old_version_tag_cache_is_invalidated_and_rereads_wav_info),

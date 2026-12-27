@@ -1411,3 +1411,368 @@ class CombinedLibraryTest(unittest.TestCase):
         self.assertEqual("", library_index.first_tag(library_index.ape_values(ape), "title"))
         ape["Title"] = APETextValue("\x00".join([" " * 1020, "Visible"]), 0)
         self.assertEqual("Vis", library_index.first_tag(library_index.ape_values(ape), "title"))
+
+
+class RawTagParityTest(unittest.TestCase):
+    @staticmethod
+    def synchsafe(value):
+        return bytes([(value >> 21) & 0x7F, (value >> 14) & 0x7F, (value >> 7) & 0x7F, value & 0x7F])
+
+    @classmethod
+    def id3_frame(cls, frame_id, payload, *, version=4, flags=0, raw_size=None):
+        size = len(payload) if raw_size is None else raw_size
+        if version == 2:
+            return frame_id + size.to_bytes(3, "big") + payload
+        size_bytes = cls.synchsafe(size) if version == 4 and raw_size is None else size.to_bytes(4, "big")
+        return frame_id + size_bytes + bytes([0, flags]) + payload
+
+    @classmethod
+    def id3_tag(cls, body, *, version=4, flags=0, footer=False):
+        head = b"ID3" + bytes([version, 0, flags]) + cls.synchsafe(len(body))
+        tail = (b"3DI" + bytes([version, 0, flags]) + cls.synchsafe(len(body))) if footer else b""
+        return head + body + tail
+
+    @staticmethod
+    def mp3_audio():
+        return (b"\xff\xfb\x90\x00" + bytes(413)) * 4
+
+    @staticmethod
+    def wv_audio(samples=44100):
+        return struct.pack("<4sIHBBIIIII", b"wvpk", 24, 0x0410, 0, 0, samples, 0, samples, 9 << 23, 0)
+
+    @staticmethod
+    def raw_ape_tag(items, *, header=False, footer=True):
+        body = b"".join(
+            struct.pack("<II", len(value), flags) + key + b"\x00" + value
+            for key, value, flags in items
+        )
+        tag_size = len(body) + (32 if footer else 0)
+        head = (b"APETAGEX" + struct.pack("<IIII", 2000, tag_size, len(items), 0xA0000000) + bytes(8)
+                if header else b"")
+        foot = (b"APETAGEX" + struct.pack("<IIII", 2000, tag_size, len(items), 0x80000000 if header else 0) + bytes(8)
+                if footer else b"")
+        return head + body + foot
+
+    def test_whitespace_padded_id3_tcon_genres_match_firmware(self):
+        from mutagen.id3 import ID3, TCON
+
+        cases = (
+            (" 17 ", "Rock"),
+            (" (17) ", "Rock"),
+            ("\u300017\u00a0", "Rock"),
+            (" CR ", "Cover"),
+            (" RX ", "Remix"),
+            (" (CR) ", "Cover"),
+            (" (RX) ", "Remix"),
+            ("((Pop)", "(Pop)"),
+            (" ((Pop) ", "(Pop)"),
+            (" 256 ", "256"),
+            (" 200 ", "Unknown"),
+            ("(999)Noise", "Unknown"),
+            ("(bad)Text", "(bad)Text"),
+            ("(", "("),
+            ("((", "("),
+            ("()", "()"),
+            ("   ", "Unknown Genre"),
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            for index, (raw_genre, expected) in enumerate(cases):
+                with self.subTest(raw_genre=raw_genre):
+                    tag = self.id3_tag(self.id3_frame(b"TCON", b"\x03" + raw_genre.encode("utf-8")))
+                    path = root / f"track_{index}.mp3"
+                    path.write_bytes(tag + self.mp3_audio())
+                    track = library_index.read_track(root, path)
+                    self.assertEqual(expected, track.genre)
+
+                    id3 = ID3()
+                    id3.add(TCON(encoding=3, text=[raw_genre]))
+                    parsed = library_index.first_tag(library_index.id3_values(id3), "genre")
+                    self.assertEqual("" if expected == "Unknown Genre" else expected, parsed)
+
+    def test_unsynchronized_utf16_id3v24_caps_raw_payload_before_unsync(self):
+        # Raw payload: 1 (enc) + 3 (unsynced BOM) + 1014 (507 spaces) + 2 (NUL) + 3 (unsynced BOM) + 2 ('Z') = 1025 bytes.
+        # De-unsynced payload is 1023 bytes (<= 1024), so unsync-before-cap would keep "Z",
+        # whereas firmware caps raw payload at 1024 bytes BEFORE remove_unsync, dropping the 2nd byte of 'Z'.
+        over_payload = b"\x01\xff\x00\xfe" + b" \x00" * 507 + b"\x00\x00\xff\x00\xfeZ\x00"
+        self.assertEqual(1025, len(over_payload))
+        fit_payload = b"\x01\xff\x00\xfe" + b" \x00" * 506 + b"\x00\x00\xff\x00\xfeZ\x00"
+        self.assertEqual(1023, len(fit_payload))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            # Frame-level unsync (0x02): 507 spaces + "Z" truncated -> falls back to filename.
+            frame_over = root / "unsync_frame_over.mp3"
+            frame_over.write_bytes(
+                self.id3_tag(self.id3_frame(b"TIT2", over_payload, flags=0x02)) + self.mp3_audio()
+            )
+            self.assertEqual("unsync_frame_over", library_index.read_track(root, frame_over).title)
+
+            # Tag-level unsync (0x80): identical cap-before-unsync behavior.
+            tag_over = root / "unsync_tag_over.mp3"
+            tag_over.write_bytes(
+                self.id3_tag(self.id3_frame(b"TIT2", over_payload), flags=0x80) + self.mp3_audio()
+            )
+            self.assertEqual("unsync_tag_over", library_index.read_track(root, tag_over).title)
+
+            # 506 spaces + "Z" (1023 raw bytes) fits inside 1024 raw bytes -> decodes "Z".
+            frame_fit = root / "unsync_frame_fit.mp3"
+            frame_fit.write_bytes(
+                self.id3_tag(self.id3_frame(b"TIT2", fit_payload, flags=0x02)) + self.mp3_audio()
+            )
+            self.assertEqual("Z", library_index.read_track(root, frame_fit).title)
+
+    def test_id3v24_lone_utf16_surrogate_replaces_with_fffd_across_containers(self):
+        from dsd_fixture import dff, dsf
+        from pcm_fixture import aiff
+
+        le_payload = b"\x01\xff\xfe" + "Song".encode("utf-16-le") + b"\x3d\xd8"
+        be_payload = b"\x02" + "Song".encode("utf-16-be") + b"\xdc\x00"
+        pair_payload = b"\x01\xff\xfe" + "Song😀".encode("utf-16-le") + b"\x3d\xd8!\x00"
+        id3_le = self.id3_tag(self.id3_frame(b"TIT2", le_payload))
+        id3_be = self.id3_tag(self.id3_frame(b"TIT2", be_payload))
+        id3_pair = self.id3_tag(self.id3_frame(b"TIT2", pair_payload))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            # MP3 (UTF-16LE lone high surrogate 0xD83D, UTF-16BE lone low surrogate 0xDC00,
+            # valid surrogate pair + lone high surrogate before non-surrogate)
+            mp3_le = root / "surr_le.mp3"
+            mp3_le.write_bytes(id3_le + self.mp3_audio())
+            self.assertEqual("Song\ufffd", library_index.read_track(root, mp3_le).title)
+
+            mp3_be = root / "surr_be.mp3"
+            mp3_be.write_bytes(id3_be + self.mp3_audio())
+            self.assertEqual("Song\ufffd", library_index.read_track(root, mp3_be).title)
+
+            mp3_pair = root / "surr_pair.mp3"
+            mp3_pair.write_bytes(id3_pair + self.mp3_audio())
+            self.assertEqual("Song😀\ufffd!", library_index.read_track(root, mp3_pair).title)
+
+            # WAV
+            fmt = b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, 8000, 16000, 2, 16)
+            data = b"data" + struct.pack("<I", 16000) + bytes(16000)
+            id3_chunk = b"id3 " + struct.pack("<I", len(id3_le)) + id3_le + bytes(len(id3_le) & 1)
+            wav_body = b"WAVE" + fmt + data + id3_chunk
+            wav_path = root / "surr.wav"
+            wav_path.write_bytes(b"RIFF" + struct.pack("<I", len(wav_body)) + wav_body)
+            self.assertEqual("Song\ufffd", library_index.read_track(root, wav_path).title)
+
+            # AIFF
+            aiff_raw = bytearray(aiff(bytes(44100 * 4)))
+            aiff_raw += b"ID3 " + struct.pack(">I", len(id3_le)) + id3_le + bytes(len(id3_le) & 1)
+            struct.pack_into(">I", aiff_raw, 4, len(aiff_raw) - 8)
+            aiff_path = root / "surr.aiff"
+            aiff_path.write_bytes(aiff_raw)
+            self.assertEqual("Song\ufffd", library_index.read_track(root, aiff_path).title)
+
+            # DSF
+            dsf_raw = bytearray(dsf([bytes(35280), bytes(35280)], 2822400))
+            meta_offset = len(dsf_raw)
+            dsf_raw += id3_le
+            struct.pack_into("<Q", dsf_raw, 12, len(dsf_raw))
+            struct.pack_into("<Q", dsf_raw, 20, meta_offset)
+            dsf_path = root / "surr.dsf"
+            dsf_path.write_bytes(dsf_raw)
+            self.assertEqual("Song\ufffd", library_index.read_track(root, dsf_path).title)
+
+            # DFF
+            dff_raw = bytearray(dff([bytes(35280), bytes(35280)], 2822400))
+            dff_raw += b"ID3 " + struct.pack(">Q", len(id3_le)) + id3_le + bytes(len(id3_le) & 1)
+            struct.pack_into(">Q", dff_raw, 4, len(dff_raw) - 12)
+            dff_path = root / "surr.dff"
+            dff_path.write_bytes(dff_raw)
+            self.assertEqual("Song\ufffd", library_index.read_track(root, dff_path).title)
+
+            # FLAC with leading ID3v2 fallback
+            flac_plain = root / "plain.flac"
+            write_silent_flac(flac_plain, 1)
+            flac_path = root / "surr.flac"
+            flac_path.write_bytes(id3_le + flac_plain.read_bytes())
+            self.assertEqual("Song\ufffd", library_index.read_track(root, flac_path).title)
+
+            # WavPack with leading ID3v2
+            wv_path = root / "surr.wv"
+            wv_path.write_bytes(id3_le + self.wv_audio())
+            self.assertEqual("Song\ufffd", library_index.read_track(root, wv_path).title)
+
+    def test_apev2_invalid_utf8_preserves_tag_and_valid_fields(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            # Lone continuation byte (0x80) and UTF-8 surrogate (0xED 0xA0 0xBD) decode to U+FFFD
+            # preserving surrounding text; 0xFF matches C track_tags.c:next_utf8 verbatim.
+            for name, raw_title, expected_title in (
+                ("cont.wv", b"Bad\x80Title", "Bad\ufffdTitle"),
+                ("surr.wv", b"Bad\xed\xa0\xbdTitle", "Bad\ufffdTitle"),
+                ("ff.wv", b"Bad\xffTitle", library_index.decode_c_utf8(b"Bad\xffTitle")),
+            ):
+                with self.subTest(name=name):
+                    ape = self.raw_ape_tag([
+                        (b"Cover Art (Front)", b"cover.jpg\x00\xff\xd8", 2),
+                        (b"Title", raw_title, 0),
+                        (b"Artist", b"Valid Artist", 0),
+                        (b"REPLAYGAIN_TRACK_GAIN", b"-2.5 dB", 0),
+                    ])
+                    wv_path = root / name
+                    wv_path.write_bytes(self.wv_audio() + ape)
+                    track = library_index.read_track(root, wv_path)
+                    self.assertEqual((expected_title, "Valid Artist"), (track.title, track.artist))
+                    self.assertGreater(track.replay_gain[0], 0)
+
+                    # Also verify trailing APEv2 on MP3 tolerates invalid UTF-8 without dropping the tag.
+                    mp3_path = root / name.replace(".wv", ".mp3")
+                    mp3_path.write_bytes(self.mp3_audio() + ape)
+                    mp3_track = library_index.read_track(root, mp3_path)
+                    self.assertEqual((expected_title, "Valid Artist"), (mp3_track.title, mp3_track.artist))
+                    self.assertGreater(mp3_track.replay_gain[0], 0)
+
+    def test_raw_id3_and_ape_parser_versions_flags_and_bounds(self):
+        # ID3v2.2 (TT2/TCO/TYE) + tag-level unsync (frame header size is de-unsynced payload size)
+        v22_un = (
+            self.id3_frame(b"TT2", b"\x01\xff\xfeH\x00i\x00", version=2)
+            + self.id3_frame(b"TCO", b"\x00(17)", version=2)
+            + self.id3_frame(b"TYE", b"\x001999", version=2)
+        ).replace(b"\xff\xfe", b"\xff\x00\xfe")
+        v22_tag = self.id3_tag(v22_un, version=2, flags=0x80)
+        vals, pres = {}, set()
+        self.assertGreater(library_index.read_raw_id3v2(io.BytesIO(v22_tag), 0, len(v22_tag), vals, pres), 0)
+        self.assertEqual({"title": ["Hi"], "genre": ["Rock"], "date": ["1999"]}, vals)
+
+        # ID3v2.3: extended header, group flag (0x20), compressed skipped (0x80), TYER vs TDRC priority
+        ext23 = struct.pack(">I", 6) + bytes(6)
+        v23_body = (
+            ext23
+            + self.id3_frame(b"TIT2", b"\x03Skip", version=3, flags=0x80)
+            + self.id3_frame(b"TIT2", b"\x07\x00Grouped", version=3, flags=0x20)
+            + self.id3_frame(b"TYER", b"\x001990", version=3)
+            + self.id3_frame(b"TYER", b"\x001991", version=3)
+            + self.id3_frame(b"TDRC", b"\x002020", version=3)
+            + b"\x00" * 10
+        )
+        v23_tag = self.id3_tag(v23_body, version=3, flags=0x40)
+        vals23, pres23 = {}, set()
+        library_index.read_raw_id3v2(io.BytesIO(v23_tag), 0, len(v23_tag), vals23, pres23)
+        self.assertEqual({"title": ["Grouped"], "date": ["2020"]}, vals23)
+
+        # ID3v2.4: extended header, footer, group+data-length, compressed skipped, non-synchsafe size heuristic,
+        # TXXX ReplayGain (latin1, utf8, utf16le, utf16be, unsynced, invalid/oversized)
+        ext24 = self.synchsafe(6) + bytes(2)
+        big_payload = b"\x03" + b"a" * 129  # len=130: raw=0x82 (high bit set)
+        big256 = b"\x03" + b"b" * 255  # len=256: 0x00 0x00 0x01 0x00 -> sync=128 ('bbbb' rank 0), raw=256 ('TIT2' rank 2)
+        gain_u16be = b"\x01\xfe\xff" + "replaygain_album_gain".encode("utf-16-be") + b"\x00\x00\xfe\xff" + "-3 dB".encode("utf-16-be")
+        gain_u16le = b"\x01\xff\x00\xfe" + "replaygain_track_peak".encode("utf-16-le") + b"\x00\x00\xff\x00\xfe" + "0.9".encode("utf-16-le")
+        gain_u8 = b"\x03replaygain_track_gain\x00-1.5 dB"
+        gain_l1 = b"\x00replaygain_album_peak\x000.8"
+        v24_body = (
+            ext24
+            + self.id3_frame(b"TPE1", big256, version=4, raw_size=256)
+            + self.id3_frame(b"TIT2", b"\x03Skip", version=4, flags=0x08)
+            + self.id3_frame(b"TIT2", b"\x01\x00\x00\x00\x05\x03   \x00Real\x00Later", version=4, flags=0x41)
+            + self.id3_frame(b"TALB", big_payload, version=4, raw_size=130)
+            + self.id3_frame(b"TCON", b"\x0317\x0018", version=4)
+            + self.id3_frame(b"TXXX", gain_u16be, version=4)
+            + self.id3_frame(b"TXXX", gain_u16le, version=4, flags=0x02)
+            + self.id3_frame(b"TXXX", gain_u8, version=4)
+            + self.id3_frame(b"TXXX", gain_l1, version=4)
+            + self.id3_frame(b"TXXX", b"\x04bad\x00val", version=4)
+            + self.id3_frame(b"TXXX", b"\x01odd", version=4)
+            + self.id3_frame(b"TXXX", b"\x03noterm", version=4)
+            + self.id3_frame(b"TXXX", b"\x03other\x00val", version=4)
+            + self.id3_frame(b"TXXX", b"\x03replaygain_track_gain\x00\x01bad", version=4)
+            + self.id3_frame(b"TXXX", b"\x03" + b"x" * 1024, version=4)
+            + self.id3_frame(b"COMM", b"\x03ignored", version=4)
+        )
+        v24_tag = self.id3_tag(v24_body, version=4, flags=0x50, footer=True)
+        vals24, pres24 = {}, set()
+        self.assertEqual(len(v24_tag), library_index.read_raw_id3v2(io.BytesIO(v24_tag), 0, len(v24_tag), vals24, pres24))
+        self.assertEqual(["Real"], vals24["title"])
+        self.assertEqual(["b" * 255], vals24["artist"])
+        self.assertEqual(["a" * 129], vals24["album"])
+        self.assertEqual(["Rock"], vals24["genre"])
+        self.assertEqual(["-1.5 dB"], vals24["replaygain_track_gain"])
+        self.assertEqual(["-3 dB"], vals24["replaygain_album_gain"])
+        self.assertEqual(["0.9"], vals24["replaygain_track_peak"])
+        self.assertEqual(["0.8"], vals24["replaygain_album_peak"])
+
+        # Boundary rank + invalid/truncated ID3 & container tags
+        self.assertEqual(2, library_index.id3_v24_boundary_rank(lambda *_: b"", 10, 10))
+        self.assertEqual(0, library_index.id3_v24_boundary_rank(lambda *_: b"", 10, 12))
+        self.assertEqual(1, library_index.id3_v24_boundary_rank(lambda *_: b"\x00\x00", 10, 8))
+        self.assertEqual(0, library_index.id3_v24_boundary_rank(lambda *_: b"!!", 10, 8))
+        self.assertEqual([], library_index.decode_id3_frame_values(b"", None))
+        self.assertEqual(0, library_index.read_raw_id3v2(io.BytesIO(b"short"), 0, 5, {}, set()))
+        self.assertEqual(0, library_index.read_raw_id3v2(io.BytesIO(b"ID3\x05\x00\x00\x00\x00\x00\x00"), 0, 10, {}, set()))
+        trunc_frame = self.id3_tag(b"TIT2\x00\x00\x00\x20\x00\x00\x03hi")
+        library_index.read_raw_id3v2(io.BytesIO(trunc_frame), 0, len(trunc_frame), {}, set())
+        self.assertEqual({}, library_index.read_wav_tags(io.BytesIO(b"short")))
+        self.assertEqual({}, library_index.read_aiff_tags(io.BytesIO(b"short")))
+        self.assertEqual({}, library_index.read_aiff_tags(io.BytesIO(b"FORM\x00\x00\x00\x02AIFF")))
+        self.assertEqual({}, library_index.read_aiff_tags(io.BytesIO(b"FORM\x00\x00\x00\x0cAIFFJUNK\x00\x00\x00\x99")))
+        self.assertEqual({}, library_index.read_dsf_tags(io.BytesIO(b"short")))
+        self.assertEqual({}, library_index.read_dsf_tags(io.BytesIO(b"DSD " + bytes(24))))
+        self.assertEqual({}, library_index.read_dff_tags(io.BytesIO(b"short")))
+        self.assertEqual({}, library_index.read_dff_tags(io.BytesIO(b"FRM8" + bytes(8) + b"DSD JUNK" + struct.pack(">Q", 99))))
+        self.assertEqual({}, library_index.read_mp3_tags(io.BytesIO(b"ID3\x04\x00\x00\x00\x00\x00\x00")))
+
+        # Empty ID3v2 TIT2 marks title present and blocks ID3v1 fallback, while ID3v1 fills missing fields
+        v1 = bytearray(128)
+        v1[0:3] = b"TAG"
+        v1[3:10] = b"V1Title"
+        v1[33:41] = b"V1Artist"
+        v1[125:128] = bytes([0, 5, 17])
+        empty_tit2 = self.id3_tag(self.id3_frame(b"TIT2", b"\x03   "))
+        mp3_vals = library_index.read_mp3_tags(io.BytesIO(empty_tit2 + bytes(v1)))
+        self.assertNotIn("title", mp3_vals)
+        self.assertEqual(["V1Artist"], mp3_vals["artist"])
+        self.assertEqual(["5"], mp3_vals["tracknumber"])
+        self.assertEqual(["Rock"], mp3_vals["genre"])
+
+        # APETAG blocks ID3v1; trailing APE before ID3v1; bad APE tag size; truncated/malformed APE items
+        ape_vals, ape_pres = {}, set()
+        library_index.read_raw_id3v1(io.BytesIO(b"APE" + bytes(v1)), 131, ape_vals, ape_pres)
+        self.assertEqual({}, ape_vals)
+        ape_before_v1 = self.raw_ape_tag([
+            (b"Title", b"\x00ApeTitle\x00Second", 0),
+            (b"\xffkey", b"ignored", 0),
+            (b"REPLAYGAIN_TRACK_GAIN", b"\xff", 0),
+            (b"REPLAYGAIN_ALBUM_GAIN", b"x" * 1025, 0),
+        ])
+        mp3_ape_v1 = library_index.read_mp3_tags(io.BytesIO(ape_before_v1 + bytes(v1)))
+        self.assertEqual(["ApeTitle"], mp3_ape_v1["title"])
+        self.assertEqual(["V1Artist"], mp3_ape_v1["artist"])
+        bad_ape_footer = b"APETAGEX" + struct.pack("<IIII", 2000, 16, 1, 0) + bytes(8)
+        library_index.read_raw_trailing_apev2(io.BytesIO(bad_ape_footer), 32, {}, set())
+        library_index.read_raw_ape_items(io.BytesIO(b"short"), 0, 5, 1, {}, set())
+        library_index.read_raw_ape_items(io.BytesIO(struct.pack("<II", 50, 0) + b"Title\x00x"), 0, 15, 1, {}, set())
+
+        # read_ape_track: leading APE (without and with footer) + invalid ID3 prefix + non-audio error
+        lead_ape = self.raw_ape_tag([(b"Title", b"Lead", 0), (b"Link", b"http://x", 4)], header=True, footer=False)
+        wv_combo = b"ID3\x05\x00\x00\x00\x00\x00\x00" + lead_ape + self.wv_audio()
+        dur, vals_wv = library_index.read_ape_track(io.BytesIO(wv_combo))
+        self.assertAlmostEqual(1.0, dur)
+        self.assertEqual(["Lead"], vals_wv["title"])
+        lead_ape_foot = self.raw_ape_tag([(b"Title", b"FootLead", 0)], header=True, footer=True)
+        _, vals_wv_foot = library_index.read_ape_track(io.BytesIO(lead_ape_foot + self.wv_audio()))
+        self.assertEqual(["FootLead"], vals_wv_foot["title"])
+        with self.assertRaises(ValueError):
+            library_index.read_ape_track(io.BytesIO(b"not audio"))
+        # 8 stacked ID3v2 tags loop completion in read_mp3_tags + truncated flags frame + UTF-16BE TXXX
+        eight_id3 = self.id3_tag(self.id3_frame(b"TIT2", b"\x03First")) + self.id3_tag(b"") * 7 + b"X"
+        self.assertEqual(["First"], library_index.read_mp3_tags(io.BytesIO(eight_id3))["title"])
+        short_flagged = self.id3_tag(
+            self.id3_frame(b"TIT2", b"\x00\x01", version=4, flags=0x41)
+            + self.id3_frame(b"TXXX", b"\x02" + "replaygain_track_gain".encode("utf-16-be") + b"\x00\x00" + "-2 dB".encode("utf-16-be"), version=4)
+        )
+        sf_vals = library_index.read_mp3_tags(io.BytesIO(short_flagged))
+        self.assertEqual(["-2 dB"], sf_vals["replaygain_track_gain"])
+        # WAV with non-matching chunk before EOF
+        wav_plain = b"RIFF" + struct.pack("<I", 12) + b"WAVEJUNK" + struct.pack("<I", 0)
+        self.assertEqual({}, library_index.read_wav_tags(io.BytesIO(wav_plain)))
+        # Latin-1 helper & Mutagen ID3 encoding=0 non-latin1 fallback
+        from mutagen.id3 import ID3, TIT2
+        self.assertEqual("Café", library_index.latin1_text("Caf\xe9", None))
+        id3_u = ID3()
+        id3_u.add(TIT2(encoding=0, text=["\u3000Title"]))
+        self.assertEqual(["\u3000Title"], library_index.id3_values(id3_u)["title"])

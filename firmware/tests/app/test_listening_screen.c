@@ -288,7 +288,8 @@ static bool export_file_exists(void)
 static bool temp_export_exists(void)
 {
     uint32_t size = 0;
-    return fake_hal_file_bytes(LISTENING_EXPORT_TEMP_PATH, &size) != NULL || size != 0;
+    return fake_hal_file_bytes("/" FIRMWARE_DATA_DIRECTORY "/scrobbler.tmp", &size) != NULL ||
+           size != 0;
 }
 
 static void fill_history(void)
@@ -300,10 +301,13 @@ static void fill_history(void)
 
 static void tick_until_writing(void)
 {
-    for (int step = 0; step < 200 && fake_hal_reserve_count() == 0; step++) {
+    for (int step = 0; step < 200 && !listening_module_work.as.listening.export_commit.staged_open;
+         step++) {
         tick();
     }
-    CHECK_EQUAL(1, fake_hal_reserve_count());
+    CHECK(listening_module_work.as.listening.export_commit.staged_open);
+    CHECK_EQUAL(1, fake_hal_open_files());
+    CHECK_EQUAL(0, fake_hal_reserve_count());
     tick();
 }
 
@@ -548,7 +552,8 @@ static void an_owned_export_file_is_replaced_while_foreign_files_stay_untouched(
     check_scrobbler_file(2);
     CHECK(fake_hal_file_bytes("/.scrobbler-1-2.log", &side_size) == NULL);
 
-    /* Cancelling with Back mid-commit closes handles, removes .tmp, and preserves the export. */
+    /* Cancelling with Back mid-compare closes handles without creating .tmp and preserves export.
+     */
     start(false);
     fill_history();
     choose(4);
@@ -559,23 +564,57 @@ static void an_owned_export_file_is_replaced_while_foreign_files_stay_untouched(
     key(KEY_BACK, KEY_GESTURE_PRESS);
     int handles_before = fake_hal_open_files();
     choose(4);
-    /* Advance until .tmp exists and comparison begins (EXPORT_COMMIT opens candidate), then Back.
-     */
-    bool saw_commit_open = false;
+    /* Advance until comparison opens the candidate handle, then cancel with Back. */
+    bool saw_compare_open = false;
     for (int step = 0; step < 500; step++) {
         tick();
         if (fake_hal_open_files() > handles_before) {
-            saw_commit_open = true;
+            saw_compare_open = true;
             key(KEY_BACK, KEY_GESTURE_PRESS);
             break;
         }
     }
-    CHECK(saw_commit_open);
+    CHECK(saw_compare_open);
     CHECK_EQUAL(handles_before, fake_hal_open_files());
     CHECK(!temp_export_exists());
     uint32_t saved_after = 0;
     CHECK(fake_hal_file_bytes(LISTENING_EXPORT_PATH, &saved_after) != NULL);
     CHECK_EQUAL(saved_size, saved_after);
+}
+
+static void a_failed_stage_open_replace_allocates_and_writes_nothing(void)
+{
+    start(false);
+    add_play(0, true);
+    choose(4);
+    finish_export();
+    uint32_t before_size = 0;
+    const uint8_t *before_bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &before_size);
+    CHECK(before_bytes != NULL && before_size > 0);
+    uint8_t snapshot[512];
+    CHECK(before_size <= sizeof snapshot);
+    memcpy(snapshot, before_bytes, before_size);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    add_play(4, true);
+    int reserves_before = fake_hal_reserve_count();
+    int writes_before = fake_hal_write_count();
+    int discards_before = fake_hal_stage_discards();
+    CHECK(writes_before > 0);
+    /* Model HAL_STAGE_OPEN_REPLACE failing target validation (e.g. damaged exFAT bitmap bit). */
+    fake_hal_set_reserve_result(HAL_RESERVE_FAILED);
+    choose(4);
+    finish_export();
+    CHECK(saw(i18n_text(STR_EXPORT_FAILED)));
+    CHECK(saw_whole(formatted(STR_EXPORT_WRITE_FAILED, 0, LISTENING_EXPORT_PATH)));
+    CHECK_EQUAL(reserves_before, fake_hal_reserve_count());
+    CHECK_EQUAL(writes_before, fake_hal_write_count());
+    CHECK_EQUAL(discards_before, fake_hal_stage_discards());
+    CHECK_EQUAL(0, fake_hal_open_files());
+    CHECK(!temp_export_exists());
+    uint32_t after_size = 0;
+    const uint8_t *after_bytes = fake_hal_file_bytes(LISTENING_EXPORT_PATH, &after_size);
+    CHECK_EQUAL(before_size, after_size);
+    CHECK(after_bytes != NULL && memcmp(snapshot, after_bytes, before_size) == 0);
 }
 
 static void a_full_history_exports_in_few_updates_and_shows_its_progress(void)
@@ -669,15 +708,23 @@ static void leaving_while_the_file_is_written_removes_the_partial_file(void)
         key(KEY_BACK, KEY_GESTURE_PRESS);
         fill_history();
         choose(4);
-        int before = fake_hal_reserve_count();
-        for (int step = 0; step < 200 && fake_hal_reserve_count() == before; step++) {
+        int reserves_before = fake_hal_reserve_count();
+        int discards_before = fake_hal_stage_discards();
+        int writes_before = fake_hal_write_count();
+        for (int step = 0;
+             step < 200 && !listening_module_work.as.listening.export_commit.staged_open; step++) {
             tick();
         }
-        CHECK_EQUAL(before + 1, fake_hal_reserve_count());
+        CHECK(listening_module_work.as.listening.export_commit.staged_open);
         tick();
-        CHECK(temp_export_exists());
+        CHECK(fake_hal_write_count() > writes_before);
+        CHECK_EQUAL(1, fake_hal_open_files());
+        CHECK_EQUAL(reserves_before, fake_hal_reserve_count());
+        CHECK(!temp_export_exists());
         ScreenAction action = key(KEY_BACK, home ? KEY_GESTURE_LONG_PRESS : KEY_GESTURE_PRESS);
         CHECK_EQUAL(home ? SCREEN_ACTION_POP_TO_ROOT : SCREEN_ACTION_NONE, action.type);
+        CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+        CHECK_EQUAL(0, fake_hal_open_files());
         CHECK(!temp_export_exists());
         check_scrobbler_file(2);
         if (!home) {
@@ -937,12 +984,19 @@ static void a_cancelled_export_after_a_clear_discards_only_the_new_partial_file(
     fill_history();
     open_clear();
     confirm_choice(1);
-    int before = fake_hal_reserve_count();
-    for (int step = 0; step < 200 && fake_hal_reserve_count() == before; step++) {
+    int reserves_before = fake_hal_reserve_count();
+    int discards_before = fake_hal_stage_discards();
+    for (int step = 0; step < 200 && !listening_module_work.as.listening.export_commit.staged_open;
+         step++) {
         tick();
     }
-    CHECK_EQUAL(before + 1, fake_hal_reserve_count());
+    CHECK(listening_module_work.as.listening.export_commit.staged_open);
+    CHECK_EQUAL(1, fake_hal_open_files());
+    CHECK_EQUAL(reserves_before, fake_hal_reserve_count());
+    CHECK(!temp_export_exists());
     key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+    CHECK_EQUAL(0, fake_hal_open_files());
     check_scrobbler_file(2);
     CHECK(!temp_export_exists());
     uint32_t size = 0;
@@ -957,12 +1011,14 @@ static void cancelling_export_while_usb_busy_still_discards_stage_and_temp(void)
     choose(4);
     int discards_before = fake_hal_stage_discards();
     int closes_before = fake_hal_stage_closes();
-    /* Advance until commit has opened both scrobbler.tmp and the staged export handle. */
-    for (int step = 0; step < 2000 && fake_hal_open_files() < 2; step++) {
+    /* Advance until export has opened the direct staged handle without creating scrobbler.tmp. */
+    for (int step = 0; step < 2000 && !listening_module_work.as.listening.export_commit.staged_open;
+         step++) {
         tick();
     }
-    CHECK(temp_export_exists());
-    CHECK(fake_hal_open_files() >= 2);
+    CHECK(listening_module_work.as.listening.export_commit.staged_open);
+    CHECK(!temp_export_exists());
+    CHECK_EQUAL(1, fake_hal_open_files());
     /* Simulate USB listening window (usb_busy true while player still owns volume), then cancel. */
     fake_hal_set_usb_session(true);
     key(KEY_BACK, KEY_GESTURE_PRESS);
@@ -971,6 +1027,7 @@ static void cancelling_export_while_usb_busy_still_discards_stage_and_temp(void)
     CHECK_EQUAL(closes_before, fake_hal_stage_closes());
     CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
     CHECK(!temp_export_exists());
+    CHECK(!export_file_exists());
 }
 
 static void a_restored_history_keeps_earlier_exports_and_uses_a_new_file(void)
@@ -1371,6 +1428,7 @@ int main(void)
         TEST_CASE(plays_of_songs_gone_from_the_library_are_explained_instead_of_exported),
         TEST_CASE(the_exported_file_ends_after_its_last_play_and_follows_the_scrobbler_format),
         TEST_CASE(an_owned_export_file_is_replaced_while_foreign_files_stay_untouched),
+        TEST_CASE(a_failed_stage_open_replace_allocates_and_writes_nothing),
         TEST_CASE(both_export_passes_resolve_the_same_songs_across_search_windows),
         TEST_CASE(a_full_history_exports_in_few_updates_and_shows_its_progress),
         TEST_CASE(storage_and_write_failures_say_what_went_wrong_without_changing_history),

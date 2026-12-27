@@ -27,7 +27,66 @@ static uint32_t per_sector(const FatVolume *volume)
 {
     return volume->type == FAT_TYPE_16 ? FAT16_PER_SECTOR : FAT32_PER_SECTOR;
 }
+
+static bool valid_fat_chain(FatVolume *volume, const FatEntryLocation *where)
+{
+    if (where->length == 0) {
+        return where->first_cluster == 0;
+    }
+    uint32_t expected = ((where->length - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
+    uint32_t cluster = where->first_cluster;
+    if (expected > volume->cluster_count || !valid_cluster(volume, cluster)) {
+        return false;
+    }
+    uint32_t eoc = volume->type == FAT_TYPE_32 ? 0x0FFFFFF8u : 0xFFF8u;
+    for (uint32_t step = 0; step < expected; step++) {
+        uint32_t next = 0;
+        bool has_next = fat_next_cluster(volume, cluster, &next);
+        if (step + 1 < expected) {
+            if (!has_next) {
+                return false;
+            }
+            cluster = next;
+        } else if (has_next || next < eoc) {
+            return false;
+        }
+    }
+    return true;
+}
 #endif
+
+#ifndef FAT_RESERVE_FAT_ONLY
+static bool valid_exfat_allocation(FatVolume *volume, const FatEntryLocation *where,
+                                   const FatFile *file)
+{
+    if (where->valid_length > where->length) {
+        return false;
+    }
+    if (where->length == 0) {
+        return where->first_cluster == 0;
+    }
+    FatFile bitmap;
+    return exfat_find_bitmap(volume, &bitmap) && exfat_clusters_allocated(volume, &bitmap, file);
+}
+#endif
+
+static bool valid_allocation(FatVolume *volume, const FatEntryLocation *where, const FatFile *file)
+{
+#ifndef FAT_RESERVE_FAT_ONLY
+    if (volume->type == FAT_TYPE_EXFAT) {
+        return valid_exfat_allocation(volume, where, file);
+    }
+#endif
+#ifndef FAT_RESERVE_EXFAT_ONLY
+    (void)file;
+    return valid_fat_chain(volume, where);
+#else
+    (void)volume;
+    (void)where;
+    (void)file;
+    return false;
+#endif
+}
 
 static bool split_path(const char *path, char *parent, const char **name, size_t *length)
 {
@@ -152,7 +211,8 @@ static bool release_fat_chain(FatVolume *volume, uint32_t first)
     if (volume->allocation_hint > first) {
         volume->allocation_hint = first;
     }
-    return fat_info_record(volume, first, freed, true);
+    (void)fat_info_record(volume, first, freed, true);
+    return true;
 }
 #endif
 
@@ -181,5 +241,6 @@ bool fat_delete(FatVolume *volume, const char *path)
     volume->parent_valid = false;
     FatFile file = {
         .first_cluster = where.first_cluster, .size = where.length, .contiguous = where.contiguous};
-    return mark_entries(volume, &directory, &where) && fat_release_clusters(volume, &file);
+    return valid_allocation(volume, &where, &file) && mark_entries(volume, &directory, &where) &&
+           fat_release_clusters(volume, &file);
 }

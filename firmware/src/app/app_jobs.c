@@ -140,6 +140,7 @@ __attribute__((noinline)) static void log_scan(DebugScanPhase phase, uint32_t nu
 
 CORE_COLD static void run_covers_pass(uint32_t first_album, bool manual)
 {
+    app_cancel_edits();
     if (app_player.loaded) {
         app_release_audio();
     }
@@ -177,6 +178,7 @@ void app_continue_covers(uint32_t now_ms)
                    deadline_elapsed(now_ms, app_player.paused_since_ms, APP_COVERS_PAUSED_MS));
     if (!app_jobs.covers_pending || !idle || !rested || debug_runner_active() ||
         hal_input_waiting() || hal_system_usb_connect_pending() ||
+        app_top_screen() == &app_screens.modules.listening.listening.screen ||
         ((app_power_state.charging || app_power_state.power.standby_active) &&
          !hal_power_cable())) {
         return;

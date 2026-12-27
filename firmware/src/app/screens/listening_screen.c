@@ -33,11 +33,6 @@ enum {
     RECAP_ROW = 0,
     TOTAL_CARDS = 3,
     STAT_GAP = 8,
-    EXPORT_MEASURE,
-    EXPORT_WRITE,
-    EXPORT_DONE,
-    EXPORT_EMPTY,
-    EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
     CLEAR_EXPORT = 1,
@@ -52,6 +47,7 @@ typedef struct ListeningTotalCard {
 } ListeningTotalCard;
 
 static ListeningWork *const work = &listening_module_work.as.listening;
+static const ListeningScreen *export_owner;
 static Toast *toast;
 static const bool *scanning;
 
@@ -120,8 +116,22 @@ static bool row_opens(const void *context, int index)
     return screen->mode == MODE_MENU || screen->mode == MODE_PERIODS;
 }
 
+static void start_export_measure(ListeningScreen *screen)
+{
+    ListeningLookup lookup = {listening_search_text, &work->search};
+    work->ahead = (ListeningCursor){0};
+    work->export_reason = 0;
+    listening_export_begin(&work->export_job, &screen->store->log, lookup);
+    work->export_stage = EXPORT_MEASURE;
+    export_owner = screen;
+}
+
 static void begin_job(ListeningScreen *screen)
 {
+    if (export_owner != NULL) {
+        listening_screen_cancel_export(export_owner);
+        export_owner = NULL;
+    }
     if (screen->mode == MODE_RECAP) {
         recap_cards_open(screen, screen->now_ms);
         return;
@@ -132,9 +142,7 @@ static void begin_job(ListeningScreen *screen)
         listening_top_begin(&work->top, &screen->store->log, screen->group,
                             (ListeningScratch){work->tallies, LISTENING_TALLY_CAPACITY});
     } else if (screen->mode == MODE_EXPORT) {
-        ListeningLookup lookup = {listening_search_text, &work->search};
-        listening_export_begin(&work->export_job, &screen->store->log, lookup);
-        work->export_stage = EXPORT_MEASURE;
+        start_export_measure(screen);
     }
 }
 
@@ -205,15 +213,17 @@ static void choose(ListeningScreen *screen)
 
 void listening_screen_cancel_export(const ListeningScreen *screen)
 {
+    if (export_owner == screen) {
+        export_owner = NULL;
+    }
     if (screen->mode != MODE_EXPORT || listening_module_work.owner != screen ||
-        work->export_stage != EXPORT_WRITE) {
+        (work->export_stage != EXPORT_COMPARE && work->export_stage != EXPORT_WRITE)) {
         return;
     }
-    if (work->committing) {
-        listening_export_commit_abort(&work->export_commit);
-        work->committing = false;
+    listening_export_commit_abort(&work->export_commit);
+    if (work->export_reason == 0) {
+        work->export_reason = STR_EXPORT_WRITE_FAILED;
     }
-    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
     work->export_stage = EXPORT_FAILED;
 }
 
@@ -340,31 +350,6 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return screen_action_none();
 }
 
-static void fail_export(StringId reason)
-{
-    work->export_stage = EXPORT_FAILED;
-    work->export_reason = reason;
-}
-
-static void start_export_write(void)
-{
-    ListeningExport *job = &work->export_job;
-    uint32_t bytes =
-        job->bytes < LISTENING_EXPORT_FILE_BYTES ? job->bytes : LISTENING_EXPORT_FILE_BYTES;
-    listening_export_default_path(&job->cursor.log->root, work->export_path,
-                                  sizeof work->export_path);
-    if (job->plays == 0) {
-        work->export_stage = EXPORT_EMPTY;
-    } else if (listening_export_prepare_temp(bytes, &work->export_reason) &&
-               listening_export_write(
-                   job,
-                   listening_store_file(&work->export_file, LISTENING_EXPORT_TEMP_PATH, bytes))) {
-        work->export_stage = EXPORT_WRITE;
-    } else if (work->export_stage != EXPORT_FAILED) {
-        fail_export(work->export_reason != 0 ? work->export_reason : STR_EXPORT_WRITE_FAILED);
-    }
-}
-
 static void collect_play(void *context, const ListeningRecord *record)
 {
     listening_search_add(context, &record->play.track);
@@ -401,36 +386,20 @@ static StoreResult export_step(ListeningScreen *screen)
 static void advance_export(ListeningScreen *screen)
 {
     ListeningExport *job = &work->export_job;
-    bool writing = work->export_stage == EXPORT_WRITE;
     if (!listening_cursor_current(&job->cursor)) {
         listening_screen_cancel_export(screen);
-        work->ahead = (ListeningCursor){0};
-        listening_export_begin(job, job->cursor.log, job->lookup);
-        work->export_stage = EXPORT_MEASURE;
+        start_export_measure(screen);
         return;
     }
-    if (work->committing) {
-        StoreResult result = listening_export_commit_step(
-            &work->export_commit, &job->cursor.log->root, work->export_path, &work->export_reason);
-        if (result != STORE_WORKING) {
-            work->committing = false;
-            work->export_stage = result == STORE_DONE ? EXPORT_DONE : EXPORT_FAILED;
+    bool stream =
+        work->export_stage != EXPORT_COMPARE ||
+        (work->export_commit.cand_open && work->export_commit.compare == LISTENING_COMPARE_RUNNING);
+    StoreResult result = stream ? export_step(screen) : STORE_IDLE;
+    if (result != STORE_WORKING) {
+        listening_export_file_step(work, result, screen->clearing_export);
+        if (work->export_stage > EXPORT_WRITE) {
+            export_owner = NULL;
         }
-        return;
-    }
-    StoreResult result = export_step(screen);
-    if (result == STORE_WORKING) {
-        return;
-    }
-    if (result != STORE_DONE ||
-        (screen->clearing_export && (writing ? job->exported : job->plays) != job->cursor.kept)) {
-        listening_screen_cancel_export(screen);
-        fail_export(writing ? STR_EXPORT_WRITE_FAILED : STR_HISTORY_UNAVAILABLE);
-    } else if (writing) {
-        work->export_commit = (ListeningExportCommit){.bytes = work->export_file.size};
-        work->committing = true;
-    } else {
-        start_export_write();
     }
 }
 
@@ -455,7 +424,9 @@ static uint32_t export_percent(void)
 {
     const ListeningCursor *cursor = &work->export_job.cursor;
     uint32_t kept = cursor->kept;
-    uint32_t done = cursor->position + (work->export_stage == EXPORT_WRITE ? kept : 0u);
+    uint32_t done = work->export_stage == EXPORT_MEASURE ? cursor->position
+                    : work->export_stage == EXPORT_WRITE ? kept + cursor->position
+                                                         : kept;
     return kept == 0 ? 0 : done * PERCENT / (2u * kept);
 }
 
@@ -710,16 +681,15 @@ void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,
 static void draw_export(const ListeningScreen *screen, Canvas *canvas, Rect area)
 {
     const Theme *theme = screen->theme;
-    static const StringId HEADLINES[] = {STR_EXPORT_WORKING, STR_EXPORT_WORKING, STR_EXPORT_DONE,
-                                         STR_EXPORT_NONE, STR_EXPORT_FAILED};
+    static const StringId HEADLINES[] = {STR_EXPORT_WORKING, STR_EXPORT_WORKING, STR_EXPORT_WORKING,
+                                         STR_EXPORT_DONE,    STR_EXPORT_NONE,    STR_EXPORT_FAILED};
     char detail[DETAIL_BYTES];
     StringBuilder builder = string_builder_make(detail, sizeof detail);
-    uint8_t stage = work->export_stage < EXPORT_MEASURE ? EXPORT_MEASURE : work->export_stage;
+    uint8_t stage = work->export_stage <= EXPORT_FAILED ? work->export_stage : EXPORT_FAILED;
     write_export_detail(&builder);
     bool working = stage <= EXPORT_WRITE;
     listening_screen_draw_status(theme, canvas, area,
-                                 (ExportStatus){i18n_text(HEADLINES[stage - EXPORT_MEASURE]),
-                                                detail,
+                                 (ExportStatus){i18n_text(HEADLINES[stage]), detail,
                                                 working ? i18n_text(STR_BACK_CANCELS) : NULL,
                                                 working ? screen->motion : NULL});
 }

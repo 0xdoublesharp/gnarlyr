@@ -15,6 +15,7 @@ from typing import NamedTuple, Optional
 import cjk_codec
 from cue_sheet import ascii_fold, parse_cue
 from identity import IDENTITY
+from replay_gain import KEYS as REPLAY_GAIN_KEYS
 from replay_gain import encode_extension as encode_gain_extension
 from replay_gain import from_tags as replay_gain_from_tags
 from fnv import fnv1a
@@ -311,8 +312,129 @@ FIELDS = ("title", "artist", "albumartist", "album", "genre", "date", "discnumbe
 ID3_FRAMES = ("TIT2", "TPE1", "TPE2", "TALB", "TCON", "TDRC", "TPOS", "TRCK")
 MP4_ATOMS = ("\xa9nam", "\xa9ART", "aART", "\xa9alb", "\xa9gen", "\xa9day", "disk", "trkn")
 APE_KEYS = ("title", "artist", "album artist", "album", "genre", "year", "disc", "track")
+APE_FIELD_MAP = dict(zip(APE_KEYS, FIELDS))
 ASF_KEYS = ("Title", "Author", "WM/AlbumArtist", "WM/AlbumTitle", "WM/Genre", "WM/Year",
             "WM/PartOfSet", "WM/TrackNumber")
+ID3_GENRES = (
+    "Blues", "Classic Rock", "Country", "Dance", "Disco", "Funk", "Grunge", "Hip-Hop", "Jazz",
+    "Metal", "New Age", "Oldies", "Other", "Pop", "R&B", "Rap", "Reggae", "Rock", "Techno",
+    "Industrial", "Alternative", "Ska", "Death Metal", "Pranks", "Soundtrack", "Euro-Techno",
+    "Ambient", "Trip-Hop", "Vocal", "Jazz+Funk", "Fusion", "Trance", "Classical", "Instrumental",
+    "Acid", "House", "Game", "Sound Clip", "Gospel", "Noise", "Alt. Rock", "Bass", "Soul", "Punk",
+    "Space", "Meditative", "Instrumental Pop", "Instrumental Rock", "Ethnic", "Gothic", "Darkwave",
+    "Techno-Industrial", "Electronic", "Pop-Folk", "Eurodance", "Dream", "Southern Rock", "Comedy",
+    "Cult", "Gangsta Rap", "Top 40", "Christian Rap", "Pop/Funk", "Jungle", "Native American",
+    "Cabaret", "New Wave", "Psychedelic", "Rave", "Showtunes", "Trailer", "Lo-Fi", "Tribal",
+    "Acid Punk", "Acid Jazz", "Polka", "Retro", "Musical", "Rock & Roll", "Hard Rock", "Folk",
+    "Folk-Rock", "National Folk", "Swing", "Fast-Fusion", "Bebop", "Latin", "Revival", "Celtic",
+    "Bluegrass", "Avantgarde", "Gothic Rock", "Progressive Rock", "Psychedelic Rock",
+    "Symphonic Rock", "Slow Rock", "Big Band", "Chorus", "Easy Listening", "Acoustic", "Humour",
+    "Speech", "Chanson", "Opera", "Chamber Music", "Sonata", "Symphony", "Booty Bass", "Primus",
+    "Porn Groove", "Satire", "Slow Jam", "Club", "Tango", "Samba", "Folklore", "Ballad",
+    "Power Ballad", "Rhythmic Soul", "Freestyle", "Duet", "Punk Rock", "Drum Solo", "A Cappella",
+    "Euro-House", "Dance Hall", "Goa", "Drum & Bass", "Club-House", "Hardcore", "Terror", "Indie",
+    "BritPop", "Afro-Punk", "Polsk Punk", "Beat", "Christian Gangsta Rap", "Heavy Metal",
+    "Black Metal", "Crossover", "Contemporary Christian", "Christian Rock", "Merengue", "Salsa",
+    "Thrash Metal", "Anime", "JPop", "Synthpop", "Abstract", "Art Rock", "Baroque", "Bhangra",
+    "Big Beat", "Breakbeat", "Chillout", "Downtempo", "Dub", "EBM", "Eclectic", "Electro",
+    "Electroclash", "Emo", "Experimental", "Garage", "Global", "IDM", "Illbient", "Industro-Goth",
+    "Jam Band", "Krautrock", "Leftfield", "Lounge", "Math Rock", "New Romantic", "Nu-Breakz",
+    "Post-Punk", "Post-Rock", "Psytrance", "Shoegaze", "Space Rock", "Trop Rock", "World Music",
+    "Neoclassical", "Audiobook", "Audio Theatre", "Neue Deutsche Welle", "Podcast", "Indie Rock",
+    "G-Funk", "Dubstep", "Garage Rock", "Psybient",
+)
+ID3_V22_FRAMES = {
+    b"TT2": ("title", "text"),
+    b"TP1": ("artist", "text"),
+    b"TP2": ("albumartist", "text"),
+    b"TAL": ("album", "text"),
+    b"TCO": ("genre", "genre"),
+    b"TYE": ("date", "year"),
+    b"TPA": ("discnumber", "text"),
+    b"TRK": ("tracknumber", "text"),
+    b"TXX": ("replaygain", "gain"),
+}
+ID3_V24_FRAMES = {
+    b"TIT2": ("title", "text"),
+    b"TPE1": ("artist", "text"),
+    b"TPE2": ("albumartist", "text"),
+    b"TALB": ("album", "text"),
+    b"TCON": ("genre", "genre"),
+    b"TDRC": ("date", "text"),
+    b"TYER": ("date", "year"),
+    b"TPOS": ("discnumber", "text"),
+    b"TRCK": ("tracknumber", "text"),
+    b"TXXX": ("replaygain", "gain"),
+}
+
+
+def id3_genre_for_index(index):
+    return ID3_GENRES[index] if index < len(ID3_GENRES) else "Unknown"
+
+
+def is_ascii_digits(text):
+    return bool(text) and text.isascii() and text.isdigit()
+
+
+def id3_genre_for_id(text):
+    if is_ascii_digits(text):
+        return id3_genre_for_index(int(text))
+    return "Cover" if text == "CR" else "Remix"
+
+
+def id3_genre_text(value):
+    text = fit_tag_text(value)
+    if not text:
+        return ""
+    if is_ascii_digits(text) and int(text) < 256:
+        return id3_genre_for_index(int(text))
+    if text in ("CR", "RX"):
+        return id3_genre_for_id(text)
+    if len(text) >= 3 and text[0] == "(":
+        close = text.find(")", 1)
+        if close != -1:
+            inner = text[1:close]
+            if is_ascii_digits(inner) or inner in ("CR", "RX"):
+                return id3_genre_for_id(inner)
+    return text[1:] if text.startswith("((") else text
+
+
+def id3_value_end(data, start, width):
+    length = len(data)
+    index = start
+    while index + width <= length:
+        if data[index] == 0 and (width == 1 or data[index + 1] == 0):
+            return index
+        index += width
+    return length
+
+
+def decode_id3_part(part, encoding, table):
+    if encoding == 0:
+        return cjk_codec.decode_tag(part, table)
+    if encoding == 1:
+        big = len(part) >= 2 and part[:2] == b"\xfe\xff"
+        if len(part) >= 2 and (big or part[:2] == b"\xff\xfe"):
+            part = part[2:]
+        return decode_c_utf16(part, big)
+    if encoding == 2:
+        return decode_c_utf16(part, True)
+    return decode_c_utf8(part)
+
+
+def decode_id3_frame_values(data, table):
+    if not data:
+        return []
+    encoding = data[0]
+    width = 2 if encoding in (1, 2) else 1
+    start = 1
+    length = len(data)
+    out = []
+    while start < length:
+        end = id3_value_end(data, start, width)
+        out.append(fit_tag_text(decode_id3_part(data[start:end], encoding, table)))
+        start = end + width
+    return out
 
 
 def latin1_text(text, table):
@@ -341,21 +463,8 @@ def id3_texts(frame, table):
         start = 0
         length = len(raw)
         while start < length:
-            end = start
-            while end + 2 <= length:
-                if raw[end] == 0 and raw[end + 1] == 0:
-                    break
-                end += 2
-            else:
-                end = length
-            part = raw[start:end]
-            if frame.encoding == 1:
-                big = len(part) >= 2 and part[:2] == b"\xfe\xff"
-                if len(part) >= 2 and part[:2] in (b"\xff\xfe", b"\xfe\xff"):
-                    part = part[2:]
-                out.append(decode_c_utf16(part, big))
-            else:
-                out.append(decode_c_utf16(part, True))
+            end = id3_value_end(raw, start, 2)
+            out.append(decode_id3_part(raw[start:end], frame.encoding, table))
             start = end + 2
         return out
     raw = b"\x00".join(str(text).encode("utf-8") for text in frame.text)[:1023]
@@ -363,7 +472,6 @@ def id3_texts(frame, table):
 
 
 def id3_values(tags, table=None):
-    from mutagen.id3 import TCON
     values = {}
     for field_name, frame_id in zip(FIELDS, ID3_FRAMES):
         frame = tags.get(frame_id)
@@ -371,8 +479,7 @@ def id3_values(tags, table=None):
             continue
         texts = id3_texts(frame, table)
         if frame_id == "TCON":
-            plain = texts == [str(text) for text in frame.text]
-            values[field_name] = frame.genres if plain else TCON(encoding=3, text=texts).genres
+            values[field_name] = [genre for text in texts if (genre := id3_genre_text(text))]
         else:
             values[field_name] = texts
     return values
@@ -781,36 +888,391 @@ def merge_tag_objects(tag_sets, table=None):
     return merged
 
 
+def id3_synchsafe(raw):
+    return ((raw[0] & 0x7F) << 21 | (raw[1] & 0x7F) << 14 |
+            (raw[2] & 0x7F) << 7 | (raw[3] & 0x7F))
+
+
+def id3_v24_boundary_rank(read_body, body_len, offset):
+    if offset == body_len:
+        return 2
+    if offset > body_len:
+        return 0
+    wanted = min(body_len - offset, 4)
+    nxt = read_body(offset, wanted)
+    if wanted == 4 and body_len - offset >= 10 and all(
+        65 <= b <= 90 or 48 <= b <= 57 for b in nxt
+    ):
+        return 2
+    return 1 if all(b == 0 for b in nxt) else 0
+
+
+def id3_frame_size(version, header, data, body_len, read_body):
+    if version == 2:
+        return (header[3] << 16) | (header[4] << 8) | header[5]
+    raw_size = int.from_bytes(header[4:8], "big")
+    if version != 4 or (header[4] | header[5] | header[6] | header[7]) & 0x80:
+        return raw_size
+    sync_size = id3_synchsafe(header[4:8])
+    if (sync_size != raw_size and raw_size <= body_len - data and
+            id3_v24_boundary_rank(read_body, body_len, data + raw_size) >
+            id3_v24_boundary_rank(read_body, body_len, data + sync_size)):
+        return raw_size
+    return sync_size
+
+
+def decode_id3_gain_text(raw, encoding):
+    width = 2 if encoding in ("utf16le", "utf16be") else 1
+    start = 0
+    if width == 2 and len(raw) >= 2 and raw[:2] in (b"\xfe\xff", b"\xff\xfe"):
+        encoding = "utf16be" if raw[:2] == b"\xfe\xff" else "utf16le"
+        start = 2
+    out = []
+    for pos in range(start, len(raw), width):
+        value = raw[pos] if width == 1 else (
+            (raw[pos] << 8) | raw[pos + 1] if encoding == "utf16be"
+            else raw[pos] | (raw[pos + 1] << 8)
+        )
+        if len(out) >= 64 or value > 127 or (value < 32 and not 9 <= value <= 13):
+            return None
+        out.append(chr(value))
+    return "".join(out)
+
+
+def read_raw_id3_gain(data, values):
+    enc_byte = data[0]
+    if enc_byte > 3:
+        return
+    width = 2 if enc_byte in (1, 2) else 1
+    if (len(data) - 1) % width != 0:
+        return
+    end = id3_value_end(data, 1, width)
+    if end + width > len(data):
+        return
+    if enc_byte == 0:
+        encoding = "latin1"
+    elif enc_byte == 3:
+        encoding = "utf8"
+    elif enc_byte == 2 or (len(data) >= 3 and data[1:3] == b"\xfe\xff"):
+        encoding = "utf16be"
+    else:
+        encoding = "utf16le"
+    key = decode_id3_gain_text(data[1:end], encoding)
+    if key is None or key.lower() not in REPLAY_GAIN_KEYS:
+        return
+    start = end + width
+    val_end = id3_value_end(data, start, width)
+    val = decode_id3_gain_text(data[start:val_end], encoding)
+    if val is not None:
+        values.setdefault(key.lower(), []).append(val)
+
+
+def read_raw_id3v2(handle, offset, limit, values, present, table=None):
+    if offset + 10 > limit:
+        return 0
+    header = read_handle_at(handle, offset, 10)
+    if header[:3] != b"ID3" or not 2 <= header[3] <= 4:
+        return 0
+    version, flags = header[3], header[5]
+    size = id3_synchsafe(header[6:10])
+    footer = 10 if version == 4 and (flags & 0x10) else 0
+    tag_size = 10 + size + footer
+    body_start = offset + 10
+    body_end = min(body_start + size, limit)
+    body_len = body_end - body_start
+    if version < 4 and (flags & 0x80):
+        decoded_body = read_handle_at(handle, body_start, body_len).replace(b"\xff\x00", b"\xff")
+        read_body = lambda pos, count: decoded_body[pos:pos + count].ljust(count, b"\x00")
+    else:
+        read_body = lambda pos, count: read_handle_at(handle, body_start + pos, count)
+    cursor = 0
+    if version >= 3 and (flags & 0x40) and cursor + 4 <= body_len:
+        ext = read_body(cursor, 4)
+        cursor += id3_synchsafe(ext) if version == 4 else int.from_bytes(ext, "big") + 4
+    v24_unsync = version == 4 and bool(flags & 0x80)
+    header_size = 6 if version == 2 else 10
+    frame_map = ID3_V22_FRAMES if version == 2 else ID3_V24_FRAMES
+    tag_year = ""
+    while cursor + header_size <= body_len:
+        frame_head = read_body(cursor, header_size)
+        if frame_head[0] == 0:
+            break
+        data_pos = cursor + header_size
+        frame_size = id3_frame_size(version, frame_head, data_pos, body_len, read_body)
+        if frame_size > body_len - data_pos:
+            break
+        frame_id = frame_head[:3] if version == 2 else frame_head[:4]
+        frame_offset = data_pos
+        frame_unsync = False
+        usable = True
+        if version == 3:
+            fflags = frame_head[9]
+            if fflags & 0xC0:
+                usable = False
+            elif fflags & 0x20:
+                frame_offset += 1
+        elif version == 4:
+            fflags = frame_head[9]
+            if fflags & 0x0C:
+                usable = False
+            else:
+                frame_offset += (1 if fflags & 0x40 else 0) + (4 if fflags & 0x01 else 0)
+                frame_unsync = bool(fflags & 0x02) or v24_unsync
+        spec = frame_map.get(frame_id) if usable and frame_offset <= data_pos + frame_size else None
+        if spec is not None:
+            field_name, kind = spec
+            frame_length = frame_size - (frame_offset - data_pos)
+            if kind == "gain":
+                if 0 < frame_length <= 1024:
+                    raw = read_body(frame_offset, frame_length)
+                    if frame_unsync:
+                        raw = raw.replace(b"\xff\x00", b"\xff")
+                    read_raw_id3_gain(raw, values)
+            else:
+                raw = read_body(frame_offset, min(frame_length, 1024))
+                if frame_unsync:
+                    raw = raw.replace(b"\xff\x00", b"\xff")
+                present.add(field_name)
+                for text in decode_id3_frame_values(raw, table):
+                    if not text:
+                        continue
+                    if kind == "year":
+                        if not tag_year:
+                            tag_year = text
+                    elif kind == "genre":
+                        if "genre" not in values:
+                            values["genre"] = [nfc(id3_genre_text(text))]
+                    elif field_name not in values:
+                        values[field_name] = [nfc(text)]
+        cursor = data_pos + frame_size
+    if "date" not in values and tag_year:
+        values["date"] = [nfc(tag_year)]
+    return tag_size
+
+
+def read_raw_id3v1(handle, size, values, present, table=None):
+    if size < 128:
+        return
+    start = size - 128
+    body = read_handle_at(handle, start, 128)
+    if body[:3] != b"TAG":
+        return
+    if start >= 3 and read_handle_at(handle, start - 3, 3) == b"APE":
+        return
+    for field_name, offset, capacity in (("title", 3, 30), ("artist", 33, 30),
+                                         ("album", 63, 30), ("date", 93, 4)):
+        if field_name not in present:
+            raw = body[offset:offset + capacity].split(b"\x00", 1)[0]
+            text = fit_tag_text(cjk_codec.decode_tag(raw, table))
+            if text:
+                values[field_name] = [nfc(text)]
+                present.add(field_name)
+    track = body[126]
+    if "tracknumber" not in present and track != 0 and not (track == 0x20 and body[125] != 0):
+        values["tracknumber"] = [str(track)]
+        present.add("tracknumber")
+    if "genre" not in present and body[127] != 255:
+        values["genre"] = [id3_genre_for_index(body[127])]
+        present.add("genre")
+
+
+def read_raw_ape_items(handle, cursor, items_end, count, values, present):
+    for _ in range(count):
+        if cursor + 8 > items_end:
+            break
+        size, flags = struct.unpack("<II", read_handle_at(handle, cursor, 8))
+        key_start = cursor + 8
+        key_buf = read_handle_at(handle, key_start, min(items_end - key_start, 256))
+        nul = key_buf.find(b"\x00")
+        key_length = len(key_buf) if nul == -1 else nul
+        value_start = key_start + key_length + 1
+        if value_start > items_end or size > items_end - value_start:
+            break
+        if (flags & 6) == 0:
+            key_bytes = key_buf[:key_length]
+            key_lower = key_bytes.decode("ascii").lower() if key_bytes.isascii() else ""
+            field_name = APE_FIELD_MAP.get(key_lower)
+            if field_name is not None:
+                present.add(field_name)
+                raw = read_handle_at(handle, value_start, min(size, 1024))
+                for part in raw.split(b"\x00"):
+                    if part:
+                        text = fit_tag_text(decode_c_utf8(part))
+                        if text and field_name not in values:
+                            values[field_name] = [nfc(text)]
+            elif key_lower in REPLAY_GAIN_KEYS and size <= 1024:
+                raw = read_handle_at(handle, value_start, size)
+                if raw.isascii():
+                    values.setdefault(key_lower, []).append(raw.decode("ascii"))
+        cursor = value_start + size
+
+
+def read_raw_trailing_apev2(handle, size, values, present):
+    end = size
+    footer = read_handle_at(handle, end - 32, 32) if end >= 32 else b""
+    if footer[:8] != b"APETAGEX":
+        if end < 160:
+            return
+        end -= 128
+        footer = read_handle_at(handle, end - 32, 32)
+        if footer[:8] != b"APETAGEX":
+            return
+    tag_size, count = struct.unpack_from("<II", footer, 12)
+    if tag_size < 32 or tag_size > end:
+        return
+    read_raw_ape_items(handle, end - tag_size, end - 32, count, values, present)
+
+
+def read_ape_track(handle, table=None):
+    size = handle.seek(0, 2)
+    id3_spans, id3_end = id3v2_prefix_spans(handle, size)
+    leading_ape = leading_ape_span(handle, id3_end, size)
+    audio_start = leading_ape[1] if leading_ape else id3_end
+    duration = wavpack_duration_at(handle, audio_start, size)
+    if duration is None:
+        duration = ape_duration_at(handle, audio_start, size)
+    if duration is None:
+        raise ValueError("not a Monkey's Audio or WavPack file")
+    values, present = {}, set()
+    read_raw_trailing_apev2(handle, size, values, present)
+    if leading_ape is not None:
+        lead_start, lead_end = leading_ape
+        count = struct.unpack_from("<I", read_handle_at(handle, lead_start + 16, 4), 0)[0]
+        tail = read_handle_at(handle, lead_end - 32, 32) if lead_end - lead_start >= 64 else b""
+        items_end = lead_end - 32 if tail[:8] == b"APETAGEX" else lead_end
+        read_raw_ape_items(handle, lead_start + 32, items_end, count, values, present)
+    for start, _ in id3_spans:
+        if not read_raw_id3v2(handle, start, size, values, present, table):
+            break
+    read_raw_id3v1(handle, size, values, present, table)
+    return duration, values
+
+
+def read_mp3_tags(handle, table=None):
+    size = handle.seek(0, 2)
+    values, present = {}, set()
+    offset = 0
+    for _ in range(8):
+        if offset >= size:
+            break
+        tag_size = read_raw_id3v2(handle, offset, size, values, present, table)
+        if not tag_size:
+            break
+        offset += tag_size
+    read_raw_trailing_apev2(handle, size, values, present)
+    read_raw_id3v1(handle, size, values, present, table)
+    return values
+
+
+def read_wav_tags(handle, table=None):
+    size = handle.seek(0, 2)
+    header = read_handle_at(handle, 0, 12)
+    if header[:4] != b"RIFF" or header[8:12] != b"WAVE":
+        return {}
+    values, present = {}, set()
+    cursor = 12
+    while cursor <= size - 8:
+        name, chunk_size = struct.unpack("<4sI", read_handle_at(handle, cursor, 8))
+        body = cursor + 8
+        if name in (b"id3 ", b"ID3 "):
+            read_raw_id3v2(handle, body, size, values, present, table)
+        if chunk_size >= size - body:
+            break
+        cursor = body + chunk_size + (chunk_size & 1)
+    for field_name, value in wav_info(handle, table).items():
+        if field_name not in present and value:
+            values[field_name] = [value]
+    return values
+
+
+def read_aiff_tags(handle, table=None):
+    size = handle.seek(0, 2)
+    header = read_handle_at(handle, 0, 12)
+    if header[:4] != b"FORM" or header[8:12] not in (b"AIFF", b"AIFC"):
+        return {}
+    form_size = struct.unpack_from(">I", header, 4)[0]
+    if form_size < 4 or form_size > size - 8:
+        return {}
+    end = form_size + 8
+    values, present = {}, set()
+    cursor = 12
+    while end - cursor >= 8:
+        name, length = struct.unpack(">4sI", read_handle_at(handle, cursor, 8))
+        body = cursor + 8
+        if length > end - body:
+            break
+        if name == b"ID3 ":
+            read_raw_id3v2(handle, body, body + length, values, present, table)
+        step = length + (length & 1)
+        cursor = end if step > end - body else body + step
+    return values
+
+
+def read_dsf_tags(handle, table=None):
+    size = handle.seek(0, 2)
+    header = read_handle_at(handle, 0, 28)
+    if len(header) != 28 or header[:4] != b"DSD ":
+        return {}
+    metadata = struct.unpack_from("<Q", header, 20)[0]
+    values, present = {}, set()
+    if 0 < metadata < size:
+        read_raw_id3v2(handle, metadata, size, values, present, table)
+    return values
+
+
+def read_dff_tags(handle, table=None):
+    size = handle.seek(0, 2)
+    header = read_handle_at(handle, 0, 16)
+    if header[:4] != b"FRM8" or header[12:16] != b"DSD ":
+        return {}
+    values, present = {}, set()
+    cursor = 16
+    while cursor <= size - 12:
+        name, chunk_size = struct.unpack(">4sQ", read_handle_at(handle, cursor, 12))
+        body = cursor + 12
+        if chunk_size > size - body:
+            break
+        if name == b"ID3 ":
+            read_raw_id3v2(handle, body, size, values, present, table)
+        cursor = body + chunk_size + (chunk_size & 1)
+    from dsd_metadata import diin_tags
+    for field_name, value in diin_tags(handle).items():
+        if field_name not in present and value:
+            values[field_name] = [nfc(value)]
+    return values
+
+
 def read_track(root, path, table=None):
     relative_path = nfc(path.relative_to(root).as_posix())
-    if path.suffix.lower() == ".qoa":
+    suffix = path.suffix.lower()
+    if suffix == ".qoa":
         return track_from_tags(relative_path, {}, qoa_duration(path))
     from mutagen import File
     from tag_skim import open_skimming
-    if path.suffix.lower() in APE_TAGGED_SUFFIXES:
+    if suffix in APE_TAGGED_SUFFIXES:
         with open_skimming(path) as handle:
-            duration, tag_sets = ape_tag_objects(handle)
-        return track_from_tags(relative_path, merge_tag_objects(tag_sets, table), duration)
+            duration, tags = read_ape_track(handle, table)
+        return track_from_tags(relative_path, tags, duration)
     with open_skimming(path) as handle:
-        audio = mp4_metadata(handle) if path.suffix.lower() == ".m4b" else File(handle)
-        tags = normalized_tags(audio, table)
-        if path.suffix.lower() == ".wav":
-            for field, value in wav_info(handle, table).items():
-                tags.setdefault(field, [value])
-        if path.suffix.lower() == ".dff":
-            from dsd_metadata import diin_tags
-            for field, value in diin_tags(handle).items():
-                tags.setdefault(field, [value])
-        if path.suffix.lower() == ".mp3":
-            from mutagen.apev2 import APEv2, error
-            try:
-                ape = APEv2(handle)
-                extra = raw_tag_values(ape)
-                extra.update(replay_gain_tag_values(ape))
-            except error:
-                extra = {}
-            for key, values in extra.items():
-                tags.setdefault(key, []).extend(nfc(value) for value in values)
+        audio = mp4_metadata(handle) if suffix == ".m4b" else File(handle)
+        if suffix == ".mp3":
+            tags = read_mp3_tags(handle, table)
+        elif suffix == ".wav":
+            tags = read_wav_tags(handle, table)
+        elif suffix in (".aiff", ".aif", ".aifc"):
+            tags = read_aiff_tags(handle, table)
+        elif suffix == ".dsf":
+            tags = read_dsf_tags(handle, table)
+        elif suffix == ".dff":
+            tags = read_dff_tags(handle, table)
+        else:
+            tags = normalized_tags(audio, table)
+            if suffix == ".flac" and audio is not None and read_handle_at(handle, 0, 3) == b"ID3":
+                size = handle.seek(0, 2)
+                extra, _ = {}, set()
+                read_raw_id3v2(handle, 0, size, extra, _, table)
+                for key, vals in extra.items():
+                    tags.setdefault(key, []).extend(vals)
     duration = audio.info.length if audio is not None else 0.0
     return track_from_tags(relative_path, tags, duration)
 

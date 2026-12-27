@@ -577,7 +577,7 @@ FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
         result = FAT_RESERVE_FAILED;
     }
     if (staged_commit && result != FAT_RESERVE_CREATED && result != FAT_RESERVE_EXISTS &&
-        request->staged->first_cluster != 0) {
+        result != FAT_RESERVE_UNAVAILABLE && request->staged->first_cluster != 0) {
         (void)release_clusters(volume, request->staged);
     }
     return result;

@@ -214,6 +214,12 @@ static bool file_pre_skipped(void *context)
 {
     return ((const RescanFiles *)context)->file_pre_skipped;
 }
+static bool skip_in_recovery(uint32_t open_mark)
+{
+    return recovering && scan_guard_recovery_skip(&guard) &&
+           (scan_guard_phase(open_mark) != SCAN_PHASE_CUE ||
+            scan_guard_session_add(&session_skips, open_mark));
+}
 
 static bool open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
@@ -237,14 +243,11 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     spend(TIME_OPEN, since);
     if (!opened) {
         files->failed_mark = open_mark;
-        if (recovering && scan_guard_recovery_skip(&guard) &&
-            scan_guard_session_add(&session_skips, open_mark)) {
-            files->file_skipped = true;
-        }
+        files->file_skipped = skip_in_recovery(open_mark);
         return false;
     }
     uint32_t mark = scan_guard_mark(path, files->file.size, pass == 1);
-    if (!guard_allows(mark) || scan_guard_session_has(&session_skips, mark)) {
+    if (!guard_allows(mark)) {
         files->file_skipped = true;
         files->file_pre_skipped = true;
         hal_file_close(&files->file);
@@ -270,12 +273,8 @@ static void close_file(void *context)
     RescanFiles *files = context;
     hal_file_close(&files->file);
     if (files->file_read_failed) {
-        uint32_t mark = scan_guard_promote(files->file_mark);
-        files->failed_mark = mark;
-        if (recovering && scan_guard_recovery_skip(&guard) &&
-            scan_guard_session_add_pair(&session_skips, mark, files->open_mark)) {
-            files->file_skipped = true;
-        }
+        files->failed_mark = scan_guard_promote(files->file_mark);
+        files->file_skipped = skip_in_recovery(files->open_mark);
     }
     scan_guard_close(&guard);
 }
