@@ -11,8 +11,8 @@ enum {
     ATTRIBUTE_LONG_NAME = 0x0F,
     LOWER_BASE = 0x08,
     LOWER_EXTENSION = 0x10,
-    TAIL_LIMIT = 999999,
     TAIL_WINDOW = 256,
+    TAIL_BUCKETS = 257,
     MAXIMUM_DIRECTORY_ENTRIES = 65536
 };
 
@@ -169,6 +169,18 @@ static uint32_t match_tail(const uint8_t *entry, const FatShortName *basis, size
     return value;
 }
 
+static bool pick_from_bitmap(const uint32_t *used, uint32_t window, size_t base_length,
+                             FatShortName *name)
+{
+    for (uint32_t off = 0; off < TAIL_WINDOW; off++) {
+        if ((used[off >> 5] & (1u << (off & 31))) == 0) {
+            apply_tail(name, base_length, window + off);
+            return true;
+        }
+    }
+    return false;
+}
+
 __attribute__((noinline)) FatReserveResult fat_choose_short_name(FatVolume *volume, FatFile *parent,
                                                                  const FatNewEntry *entry,
                                                                  FatShortName *name)
@@ -176,40 +188,68 @@ __attribute__((noinline)) FatReserveResult fat_choose_short_name(FatVolume *volu
     bool exact = exact_short_name(entry->name, entry->length, name);
     size_t base_length = exact ? 0 : basis_name(entry->name, entry->length, name);
     FatShortName basis = *name;
-    uint32_t last_window = exact ? 1 : TAIL_LIMIT;
-    for (uint32_t window = 1; window <= last_window; window += TAIL_WINDOW) {
-        uint32_t used[TAIL_WINDOW / 32] = {0};
-        for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
-            const uint8_t *dir = fat_read_entry(volume, parent, index);
-            if (dir == NULL || dir[0] == ENTRY_END) {
-                if (dir == NULL && volume->read_error) {
-                    return FAT_RESERVE_FAILED;
-                }
-                break;
+    uint32_t used[TAIL_WINDOW / 32] = {0};
+    uint16_t counts[TAIL_BUCKETS] = {0};
+    for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
+        const uint8_t *dir = fat_read_entry(volume, parent, index);
+        if (dir == NULL || dir[0] == ENTRY_END) {
+            if (dir == NULL && volume->read_error) {
+                return FAT_RESERVE_FAILED;
             }
-            if (dir[0] == ENTRY_DELETED || dir[ATTRIBUTES] == ATTRIBUTE_LONG_NAME) {
-                continue;
-            }
-            if (exact) {
-                if (__builtin_memcmp(dir, name->bytes, FAT_SHORT_NAME_LENGTH) == 0) {
-                    return FAT_RESERVE_FAILED;
-                }
-                continue;
-            }
-            uint32_t number = match_tail(dir, &basis, base_length);
-            if (number >= window && number - window < TAIL_WINDOW) {
-                used[(number - window) >> 5] |= 1u << ((number - window) & 31);
-            }
+            break;
+        }
+        if (dir[0] == ENTRY_DELETED || dir[ATTRIBUTES] == ATTRIBUTE_LONG_NAME) {
+            continue;
         }
         if (exact) {
-            return FAT_RESERVE_CREATED;
+            if (__builtin_memcmp(dir, name->bytes, FAT_SHORT_NAME_LENGTH) == 0) {
+                return FAT_RESERVE_FAILED;
+            }
+            continue;
         }
-        for (uint32_t off = 0; off < TAIL_WINDOW && window + off <= TAIL_LIMIT; off++) {
-            if ((used[off >> 5] & (1u << (off & 31))) == 0) {
-                apply_tail(name, base_length, window + off);
-                return FAT_RESERVE_CREATED;
+        uint32_t number = match_tail(dir, &basis, base_length);
+        if (number >= 1 && number <= TAIL_BUCKETS * TAIL_WINDOW) {
+            uint32_t off = number - 1;
+            uint32_t bucket = off / TAIL_WINDOW;
+            if (counts[bucket] < TAIL_WINDOW) {
+                counts[bucket]++;
+            }
+            if (bucket == 0) {
+                used[off >> 5] |= 1u << (off & 31);
             }
         }
     }
-    return FAT_RESERVE_FAILED;
+    if (exact || pick_from_bitmap(used, 1, base_length, name)) {
+        return FAT_RESERVE_CREATED;
+    }
+    uint32_t window = 0;
+    for (uint32_t bucket = 1; bucket < TAIL_BUCKETS; bucket++) {
+        if (counts[bucket] < TAIL_WINDOW) {
+            window = bucket * TAIL_WINDOW + 1;
+            break;
+        }
+    }
+    if (window == 0) {
+        return FAT_RESERVE_FAILED;
+    }
+    __builtin_memset(used, 0, sizeof used);
+    for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
+        const uint8_t *dir = fat_read_entry(volume, parent, index);
+        if (dir == NULL || dir[0] == ENTRY_END) {
+            if (dir == NULL && volume->read_error) {
+                return FAT_RESERVE_FAILED;
+            }
+            break;
+        }
+        if (dir[0] == ENTRY_DELETED || dir[ATTRIBUTES] == ATTRIBUTE_LONG_NAME) {
+            continue;
+        }
+        uint32_t number = match_tail(dir, &basis, base_length);
+        if (number >= window && number - window < TAIL_WINDOW) {
+            uint32_t off = number - window;
+            used[off >> 5] |= 1u << (off & 31);
+        }
+    }
+    return pick_from_bitmap(used, window, base_length, name) ? FAT_RESERVE_CREATED
+                                                             : FAT_RESERVE_FAILED;
 }

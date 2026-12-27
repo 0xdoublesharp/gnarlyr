@@ -322,10 +322,41 @@ static void replacing_a_file_atomically_updates_or_preserves_contents(void)
     CHECK(hal_file_remove(PATH));
 }
 
+static void staging_never_truncates_unrelated_files_and_close_cleans_up(void)
+{
+    static const uint8_t GUARD[] = "precious user file";
+    static const char TARGET[] = "/.scrobbler.log";
+    static const char SIDE[] = "/.scrobbler.log.stage";
+    char host_side[1024];
+    CHECK(sim_storage_host_path(SIDE, host_side, sizeof host_side));
+    FILE *existing = fopen(host_side, "wb");
+    CHECK(existing != NULL);
+    CHECK_EQUAL(sizeof GUARD, fwrite(GUARD, 1, sizeof GUARD, existing));
+    CHECK_EQUAL(0, fclose(existing));
+    /* Opening and discarding a stage for /.scrobbler.log must not touch /.scrobbler.log.stage. */
+    HalFile staged;
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, TARGET, 64, HAL_STAGE_OPEN));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, NULL, 0, HAL_STAGE_DISCARD));
+    HalFile check;
+    uint8_t seen[sizeof GUARD] = {0};
+    CHECK(hal_file_open(&check, SIDE));
+    CHECK_EQUAL(sizeof GUARD, check.size);
+    CHECK(hal_file_read(check, 0, seen, sizeof GUARD));
+    hal_file_close(&check);
+    CHECK(memcmp(seen, GUARD, sizeof GUARD) == 0);
+    /* Closing an open stage without discard must unlink the temp file and keep the guard file. */
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, TARGET, 64, HAL_STAGE_OPEN));
+    hal_file_close(&staged);
+    CHECK(hal_file_open(&check, SIDE));
+    hal_file_close(&check);
+    CHECK_EQUAL(0, remove(host_side));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(replacing_a_file_atomically_updates_or_preserves_contents),
+        TEST_CASE(staging_never_truncates_unrelated_files_and_close_cleans_up),
         TEST_CASE(the_card_root_lists_its_folders),
         TEST_CASE(a_folder_lists_its_files_with_sizes),
         TEST_CASE(a_missing_folder_does_not_open),

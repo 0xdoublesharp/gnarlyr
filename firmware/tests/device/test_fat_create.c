@@ -1987,6 +1987,144 @@ static void staged_publish_and_replace_support_incremental_writes_and_suffix_ret
     }
 }
 
+static void fat_replace_rejects_corrupt_chain_without_freeing_neighbor(void)
+{
+    Card *card = mounted("fat32_mbr");
+    uint32_t cluster_bytes = (uint32_t)SECTOR_SIZE << card->volume.cluster_shift;
+    ReplaceSource first = {.seed = 7};
+    FileSource first_in = {.read = read_replace_pattern, .context = &first};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, "/.scrobbler.log", 200, &first_in));
+    ReplaceSource neighbor = {.seed = 19};
+    FileSource neighbor_in = {.read = read_replace_pattern, .context = &neighbor};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, "/neighbor.bin", 200, &neighbor_in));
+    FatFile scrobbler;
+    FatFile other;
+    CHECK(fat_open(&card->volume, "/.scrobbler.log", &scrobbler));
+    CHECK(fat_open(&card->volume, "/neighbor.bin", &other));
+    /* Corrupt scrobbler's 1-cluster FAT entry to point to neighbor's cluster instead of EOC. */
+    uint32_t fat_lba = card->volume.fat_start + scrobbler.first_cluster / 128;
+    uint32_t fat_off = (scrobbler.first_cluster % 128) * 4;
+    bytes_put_le32(sector_at(card, fat_lba) + fat_off, other.first_cluster);
+    remount(card);
+    ReplaceSource next = {.seed = 31};
+    FileSource next_in = {.read = read_replace_pattern, .context = &next};
+    FatReserveRequest req = {.size = 200, .source = &next_in, .replace = true};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/.scrobbler.log", &req));
+    /* Staged replace pre-check must also reject before allocating. */
+    FatFile staged = {0};
+    FatReserveRequest alloc_rep = {
+        .size = 200, .staged = &staged, .replace = true, .stage = FAT_STAGE_ALLOC};
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/.scrobbler.log", &alloc_rep));
+    /* Neighbor cluster must remain allocated and intact. */
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/allocator.bin", 2 * cluster_bytes));
+    write_pattern_file(card, "/allocator.bin", 41);
+    remount(card);
+    check_pattern_file(card, "/neighbor.bin", 19, 200);
+    sparse_card_free(&card->sparse);
+}
+
+static uint8_t *exfat_bitmap_byte(Card *card, uint32_t cluster, uint8_t *mask)
+{
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    uint32_t lba = 0;
+    uint32_t bmp_cluster = 0;
+    for (uint32_t sec = 0; fat_file_sector(&card->volume, &cursor.directory, sec, &lba); sec++) {
+        uint8_t *entries = sector_at(card, lba);
+        for (uint32_t slot = 0; slot < 16; slot++) {
+            if (entries[slot * 32] == 0x81 && (entries[slot * 32 + 1] & 1) == 0) {
+                bmp_cluster = bytes_le32(entries + slot * 32 + 20);
+                break;
+            }
+        }
+        if (bmp_cluster != 0) {
+            break;
+        }
+    }
+    CHECK(bmp_cluster >= 2);
+    uint32_t bit = cluster - 2;
+    uint32_t bmp_lba = card->volume.data_start + ((bmp_cluster - 2) << card->volume.cluster_shift) +
+                       bit / (SECTOR_SIZE * 8);
+    uint32_t within = bit % (SECTOR_SIZE * 8);
+    *mask = (uint8_t)(1u << (within % 8));
+    return sector_at(card, bmp_lba) + within / 8;
+}
+
+static void exfat_replace_rejects_unallocated_bitmap_and_overlap(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t cluster_bytes = (uint32_t)SECTOR_SIZE << card->volume.cluster_shift;
+    ReplaceSource first = {.seed = 11};
+    FileSource first_in = {.read = read_replace_pattern, .context = &first};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve_source(&card->volume, "/.scrobbler.log", 200, &first_in));
+    FatFile scrobbler;
+    CHECK(fat_open(&card->volume, "/.scrobbler.log", &scrobbler));
+    /* Clear scrobbler's allocation bitmap bit while leaving its entry checksum valid. */
+    uint8_t mask = 0;
+    uint8_t *bmp_byte = exfat_bitmap_byte(card, scrobbler.first_cluster, &mask);
+    *bmp_byte &= (uint8_t)~mask;
+    remount(card);
+    /* Non-staged replace rejects before allocating. */
+    ReplaceSource next = {.seed = 23};
+    FileSource next_in = {.read = read_replace_pattern, .context = &next};
+    FatReserveRequest req = {.size = 200, .source = &next_in, .replace = true};
+    CHECK_EQUAL(FAT_RESERVE_FAILED, fat_reserve_request(&card->volume, "/.scrobbler.log", &req));
+    /* Replace-aware stage open rejects before allocating or overwriting old data. */
+    FatFile staged = {0};
+    FatReserveRequest alloc_rep = {
+        .size = 200, .staged = &staged, .replace = true, .stage = FAT_STAGE_ALLOC};
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/.scrobbler.log", &alloc_rep));
+    check_pattern_file(card, "/.scrobbler.log", 11, 200);
+    /* Even if a caller allocates without replace and steals the cleared cluster, commit rejects
+     * the overlap and preserves the bitmap bit instead of freeing the live cluster. */
+    FatReserveRequest alloc_plain = {.size = 200, .staged = &staged, .stage = FAT_STAGE_ALLOC};
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve_request(&card->volume, "/", &alloc_plain));
+    CHECK_EQUAL(scrobbler.first_cluster, staged.first_cluster);
+    FatReserveRequest commit_rep = {
+        .size = staged.size, .staged = &staged, .replace = true, .stage = FAT_STAGE_COMMIT};
+    CHECK_EQUAL(FAT_RESERVE_FAILED,
+                fat_reserve_request(&card->volume, "/.scrobbler.log", &commit_rep));
+    CHECK_EQUAL(0u, staged.first_cluster);
+    remount(card);
+    bmp_byte = exfat_bitmap_byte(card, scrobbler.first_cluster, &mask);
+    CHECK((*bmp_byte & mask) != 0);
+    CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/allocator.bin", cluster_bytes));
+    FatFile other;
+    CHECK(fat_open(&card->volume, "/allocator.bin", &other));
+    CHECK(other.first_cluster != scrobbler.first_cluster);
+    sparse_card_free(&card->sparse);
+}
+
+static void fat_short_name_dense_collisions_complete_in_at_most_two_passes(void)
+{
+    Card *card = mounted("fat32_mbr");
+    for (uint32_t index = 1; index <= 270; index++) {
+        char name[32];
+        snprintf(name, sizeof name, "/.scrobbler-%u.log", index);
+        CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, name, SECTOR_SIZE));
+    }
+    uint32_t root_lba = root_first_lba(card);
+    remount(card);
+    OneShotReadFault probe = {.media = card->volume.device, .target_lba = root_lba};
+    card->volume.device = (BlockDevice){oneshot_read, &probe, oneshot_write};
+    CHECK_EQUAL(FAT_RESERVE_CREATED,
+                fat_reserve(&card->volume, "/.scrobbler-999.log", SECTOR_SIZE));
+    /* Lookup (1) + short-name two-level scan (<=2) + free-slot scan (1) = at most 4 reads of
+     * root sector 0, never linear in the number of collision windows. */
+    CHECK(probe.read_call <= 4u);
+    remount(card);
+    FatFile created;
+    CHECK(fat_open(&card->volume, "/.scrobbler-999.log", &created));
+    CHECK_EQUAL((uint32_t)SECTOR_SIZE, created.size);
+    sparse_card_free(&card->sparse);
+}
+
 static void replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure(void)
 {
     const char *fixtures[] = {"fat32_mbr", "fat16_superfloppy", "exfat_mbr"};
@@ -2034,6 +2172,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(replacing_a_file_publishes_atomically_and_preserves_old_contents_on_failure),
+        TEST_CASE(fat_replace_rejects_corrupt_chain_without_freeing_neighbor),
+        TEST_CASE(exfat_replace_rejects_unallocated_bitmap_and_overlap),
+        TEST_CASE(fat_short_name_dense_collisions_complete_in_at_most_two_passes),
         TEST_CASE(exfat_replace_rejects_corrupt_entry_checksum_without_freeing_neighbor),
         TEST_CASE(exfat_large_entry_blocks_duplicate_and_fails_replace),
         TEST_CASE(staged_publish_and_replace_support_incremental_writes_and_suffix_retry),

@@ -179,7 +179,7 @@ static ScanResult scan_folder(const char *folder, Output *output, Progress *prog
     sim_storage_configure(folder, NULL);
     output->length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -266,7 +266,7 @@ static void scanning_both_drives_matches_the_pc_indexer(void)
     output.length = 0;
     ScanJob job = {
         .files = {open_drive_dir, next_drive_entry, close_dir, open_file, close_file, &files, NULL,
-                  NULL},
+                  NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -306,7 +306,7 @@ static void each_build_phase_after_the_walk_reports_its_progress(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -337,7 +337,7 @@ static void a_separate_listing_leaves_the_memory_to_the_builder(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -362,7 +362,7 @@ static void a_listing_at_an_odd_address_is_used_from_its_next_aligned_byte(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .listing = (uint8_t *)words + 1,
@@ -436,6 +436,7 @@ typedef struct Tree {
     bool fail_audio_read;
     bool corrupt_audio;
     bool file_skipped;
+    bool file_pre_skipped;
     const char *z_cue_text;
     uint8_t blob[FRAMES * FRAME_BYTES];
 } Tree;
@@ -561,6 +562,12 @@ static bool tree_file_skipped(void *context)
 {
     (void)context;
     return tree.file_skipped;
+}
+
+static bool tree_file_pre_skipped(void *context)
+{
+    (void)context;
+    return tree.file_pre_skipped;
 }
 
 static bool tree_read(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -700,6 +707,7 @@ static void start_tree(void)
     tree.fail_audio_read = false;
     tree.corrupt_audio = false;
     tree.file_skipped = false;
+    tree.file_pre_skipped = false;
     tree.z_cue_text = NULL;
     memset(tree.blob, 0, sizeof tree.blob);
     for (uint32_t frame = 0; frame < FRAMES; frame++) {
@@ -719,7 +727,7 @@ static ScanResult scan_tree_job(uint32_t listing_size, Output *output, ScanStats
     output->length = 0;
     ScanJob job = {
         .files = {tree_open_dir, tree_next_entry, tree_close_dir, tree_open_file, tree_close_file,
-                  NULL, tree_dir_failed, tree_file_skipped},
+                  NULL, tree_dir_failed, tree_file_skipped, tree_file_pre_skipped},
         .memory = memory,
         .size = sizeof memory,
         .listing = listing,
@@ -1210,7 +1218,7 @@ static void a_hidden_track_is_left_out_of_the_library(void)
     sim_storage_configure(ECHO_FIXTURE_DIR "/scan_music", NULL);
     output.length = 0;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL},
+        .files = {open_dir, next_entry, close_dir, open_file, close_file, &files, NULL, NULL, NULL},
         .memory = memory,
         .size = sizeof memory,
         .scratch = SCRATCH,
@@ -1722,6 +1730,15 @@ static void cue_resolution_works_across_directory_batches_in_both_directions(voi
         CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &batched, &fail_stats));
         CHECK_EQUAL(0u, batched.length);
     }
+    /* Recovery mode (fresh file_skipped without pre_skipped) failing on Z.cue in Batch 1 after
+     * Batch 0 hid A.mp3 must still abort rather than silently losing the album. */
+    tree.cue_opens = 0;
+    tree.fail_cue_open = 3;
+    tree.file_skipped = true;
+    tree.file_pre_skipped = false;
+    ScanStats fresh_fail_stats;
+    CHECK_EQUAL(SCAN_READ_FAILED, scan_tree(16 * 1024, &batched, &fresh_fail_stats));
+    CHECK_EQUAL(0u, batched.length);
 }
 
 static void old_version_tag_cache_is_invalidated_and_rereads_wav_info(void)

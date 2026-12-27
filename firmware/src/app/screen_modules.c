@@ -114,8 +114,18 @@ static void cancel_theme_preview(AppScreens *screens)
     }
 }
 
+static void cancel_listening_export(AppScreens *screens)
+{
+    const ScreenModuleEntry *loaded = hal_system_loaded_module();
+    if (loaded != NULL && loaded->magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_LISTENING) &&
+        (screens->bound_modules & (1u << SCREEN_MODULE_LISTENING)) != 0) {
+        ((const ListeningModuleEntry *)loaded)->cancel(screens);
+    }
+}
+
 void screen_modules_cancel_previews(AppScreens *screens)
 {
+    cancel_listening_export(screens);
     cancel_theme_preview(screens);
     cancel_settings_previews(screens);
     cancel_equalizer_previews(screens);
@@ -123,6 +133,9 @@ void screen_modules_cancel_previews(AppScreens *screens)
 
 const ScreenModuleEntry *screen_modules_use(AppScreens *screens, ScreenModule module)
 {
+    if (module != SCREEN_MODULE_LISTENING) {
+        cancel_listening_export(screens);
+    }
     if (screens->context.themes == NULL || !screens->context.themes->previewing) {
         if (module != SCREEN_MODULE_SETTINGS) {
             cancel_settings_previews(screens);

@@ -325,23 +325,56 @@ def latin1_text(text, table):
 
 def id3_texts(frame, table):
     if frame.encoding == 0:
-        return [latin1_text(str(text), table) for text in frame.text]
-    if frame.encoding == 1:
-        return [cap_utf16le_value(text, 1020) for text in frame.text]
-    if frame.encoding == 2:
-        return [cap_utf16le_value(text, 1022) for text in frame.text]
-    return [cap_utf8_value(text, 1023) for text in frame.text]
+        try:
+            raw = b"\x00".join(str(text).encode("latin-1") for text in frame.text)[:1023]
+        except UnicodeEncodeError:
+            return [str(text) for text in frame.text]
+        return [cjk_codec.decode_tag(part, table) for part in raw.split(b"\x00")]
+    if frame.encoding in (1, 2):
+        if frame.encoding == 1:
+            raw = b"\x00\x00".join(
+                b"\xff\xfe" + str(text).encode("utf-16-le") for text in frame.text
+            )[:1023]
+        else:
+            raw = b"\x00\x00".join(str(text).encode("utf-16-be") for text in frame.text)[:1023]
+        out = []
+        start = 0
+        length = len(raw)
+        while start < length:
+            end = start
+            while end + 2 <= length:
+                if raw[end] == 0 and raw[end + 1] == 0:
+                    break
+                end += 2
+            else:
+                end = length
+            part = raw[start:end]
+            if frame.encoding == 1:
+                big = len(part) >= 2 and part[:2] == b"\xfe\xff"
+                if len(part) >= 2 and part[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                    part = part[2:]
+                out.append(decode_c_utf16(part, big))
+            else:
+                out.append(decode_c_utf16(part, True))
+            start = end + 2
+        return out
+    raw = b"\x00".join(str(text).encode("utf-8") for text in frame.text)[:1023]
+    return [decode_c_utf8(part) for part in raw.split(b"\x00")]
 
 
 def id3_values(tags, table=None):
+    from mutagen.id3 import TCON
     values = {}
     for field_name, frame_id in zip(FIELDS, ID3_FRAMES):
         frame = tags.get(frame_id)
         if frame is None:
             continue
         texts = id3_texts(frame, table)
-        plain = frame_id == "TCON" and texts == [str(text) for text in frame.text]
-        values[field_name] = frame.genres if plain else texts
+        if frame_id == "TCON":
+            plain = texts == [str(text) for text in frame.text]
+            values[field_name] = frame.genres if plain else TCON(encoding=3, text=texts).genres
+        else:
+            values[field_name] = texts
     return values
 
 
@@ -373,15 +406,19 @@ def decode_c_utf8(raw):
     return "".join(out)
 
 
-def decode_c_utf16le(raw):
+def decode_c_utf16(raw, big_endian=False):
     out = []
     index = 0
     length = len(raw)
     while index + 1 < length:
-        unit = raw[index] | (raw[index + 1] << 8)
+        unit = ((raw[index] << 8) | raw[index + 1]) if big_endian else (
+            raw[index] | (raw[index + 1] << 8)
+        )
         index += 2
         if 0xD800 <= unit < 0xDC00 and index + 1 < length:
-            low = raw[index] | (raw[index + 1] << 8)
+            low = ((raw[index] << 8) | raw[index + 1]) if big_endian else (
+                raw[index] | (raw[index + 1] << 8)
+            )
             if 0xDC00 <= low < 0xE000:
                 index += 2
                 unit = 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00)
@@ -396,7 +433,7 @@ def cap_utf8_value(text, limit=1024):
 
 def cap_utf16le_value(text, limit=1024):
     raw = str(text).encode("utf-16-le")
-    return decode_c_utf16le(raw[:limit]) if len(raw) > limit else str(text)
+    return decode_c_utf16(raw[:limit]) if len(raw) > limit else str(text)
 
 
 def mp4_values(tags):
@@ -413,7 +450,8 @@ def ape_values(tags):
     for field_name, key in zip(FIELDS, APE_KEYS):
         value = by_key.get(key)
         if value is not None and value.kind == 0:
-            values[field_name] = [cap_utf8_value(item) for item in value]
+            raw = b"\x00".join(str(item).encode("utf-8") for item in value)[:1024]
+            values[field_name] = [decode_c_utf8(part) for part in raw.split(b"\x00") if part]
     return values
 
 

@@ -189,10 +189,13 @@ static bool publish(Player *player)
     state->resume.from_up_next = false;
     up_next_clear(&state->up_next);
     uint16_t current = 0;
+    PlayQueue next;
     if (!track_order_read(&job->pending, state->resume.cursor.position, 1, &current) ||
-        current != state->resume.track) {
+        current != state->resume.track ||
+        !play_queue_use_order(&next, player->library, &job->pending, state->resume.plan)) {
         return false;
     }
+    play_queue_move_to(&next, state->resume.cursor);
     job->resume = player->loaded && player->state == PLAYER_PLAYING;
     if (job->resume) {
         hal_audio_pause();
@@ -202,9 +205,8 @@ static bool publish(Player *player)
         return false;
     }
     player->storage.order = job->pending;
-    play_queue_use_order(&player->queue, player->library, &player->storage.order,
-                         state->resume.plan);
-    play_queue_move_to(&player->queue, state->resume.cursor);
+    next.stored_order = &player->storage.order;
+    player->queue = next;
     up_next_clear(&player->up_next);
     player->from_up_next = false;
     player->failures = 0;

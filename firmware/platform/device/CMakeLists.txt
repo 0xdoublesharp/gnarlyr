@@ -1093,7 +1093,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             settings_encode_preserving=persist_settings_encode_preserving
-            fat_delete=persist_fat_delete
             fat_mount=persist_fat_mount
             fat_mountable_with=persist_fat_mountable_with
             session_journal_open=persist_session_journal_open
@@ -1101,6 +1100,10 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             session_journal_save=persist_session_journal_save
             play_queue_build=persist_play_queue_build
             play_queue_use_order=persist_play_queue_use_order
+            play_queue_stream_init=persist_play_queue_stream_init
+            play_queue_stream_prepare=persist_play_queue_stream_prepare
+            play_queue_stream_read=persist_play_queue_stream_read
+            play_queue_stream_source=persist_play_queue_stream_source
             track_order_open=persist_track_order_open
             track_order_open_at=persist_track_order_open_at
             track_order_read=persist_track_order_read
@@ -1151,7 +1154,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             -Wl,--require-defined=RESERVE_EXFAT_MODULE_ENTRY)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
-            -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=PERSIST_MODULE_ENTRY)
     elseif(module STREQUAL "extension2")
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -fipa-pta

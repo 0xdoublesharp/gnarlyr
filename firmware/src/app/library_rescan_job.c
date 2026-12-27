@@ -66,6 +66,7 @@ typedef struct RescanFiles {
     bool at_root;
     bool file_read_failed;
     bool file_skipped;
+    bool file_pre_skipped;
 } RescanFiles;
 
 static RescanFiles rescan_files;
@@ -140,12 +141,10 @@ static bool dir_failed(void *context)
 {
     return ((const RescanFiles *)context)->dir.failed;
 }
-
 static void close_dir(void *context)
 {
     hal_dir_close(&((RescanFiles *)context)->dir);
 }
-
 static void save_guard(void)
 {
     (void)hal_file_write_open(guard_file, SCAN_GUARD_OFFSET, &guard, SCAN_GUARD_BYTES);
@@ -211,6 +210,10 @@ static bool file_skipped(void *context)
 {
     return ((const RescanFiles *)context)->file_skipped;
 }
+static bool file_pre_skipped(void *context)
+{
+    return ((const RescanFiles *)context)->file_pre_skipped;
+}
 
 static bool open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
@@ -218,6 +221,7 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     files->file.handle = -1;
     files->file_read_failed = false;
     files->file_skipped = false;
+    files->file_pre_skipped = false;
     files->file_mark = 0;
     files->failed_mark = 0;
     uint32_t open_mark = scan_guard_promote(scan_guard_mark(path, 0, pass == 1));
@@ -225,6 +229,7 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     if (scan_guard_is_skipped(&guard, open_mark) ||
         scan_guard_session_has(&session_skips, open_mark)) {
         files->file_skipped = true;
+        files->file_pre_skipped = true;
         return false;
     }
     uint32_t since = hal_clock_microseconds();
@@ -232,8 +237,8 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     spend(TIME_OPEN, since);
     if (!opened) {
         files->failed_mark = open_mark;
-        if (recovering && scan_guard_recovery_skip(&guard)) {
-            scan_guard_session_add(&session_skips, open_mark);
+        if (recovering && scan_guard_recovery_skip(&guard) &&
+            scan_guard_session_add(&session_skips, open_mark)) {
             files->file_skipped = true;
         }
         return false;
@@ -241,6 +246,7 @@ static bool open_file(void *context, const char *path, ByteSource *source, uint3
     uint32_t mark = scan_guard_mark(path, files->file.size, pass == 1);
     if (!guard_allows(mark) || scan_guard_session_has(&session_skips, mark)) {
         files->file_skipped = true;
+        files->file_pre_skipped = true;
         hal_file_close(&files->file);
         return false;
     }
@@ -266,9 +272,8 @@ static void close_file(void *context)
     if (files->file_read_failed) {
         uint32_t mark = scan_guard_promote(files->file_mark);
         files->failed_mark = mark;
-        if (recovering && scan_guard_recovery_skip(&guard)) {
-            scan_guard_session_add(&session_skips, mark);
-            scan_guard_session_add(&session_skips, files->open_mark);
+        if (recovering && scan_guard_recovery_skip(&guard) &&
+            scan_guard_session_add_pair(&session_skips, mark, files->open_mark)) {
             files->file_skipped = true;
         }
     }
@@ -276,7 +281,8 @@ static void close_file(void *context)
 }
 
 static const ScanFileSystem RESCAN_FS = {
-    open_dir, next_entry, close_dir, open_file, close_file, &rescan_files, dir_failed, file_skipped,
+    open_dir,      next_entry, close_dir,    open_file,        close_file,
+    &rescan_files, dir_failed, file_skipped, file_pre_skipped,
 };
 
 static bool write_handle(void *context, uint32_t offset, const void *bytes, uint32_t length)
@@ -344,7 +350,6 @@ static bool covers_interrupted(void *context)
     (void)context;
     return hal_input_waiting() || hal_power_cable() != cable_at_start;
 }
-
 static void report_cover(void *context, uint32_t done, uint32_t total)
 {
     hal_system_keep_alive();
@@ -441,31 +446,27 @@ static BuilderScratch open_tag_cache(HalFile *file)
     return (BuilderScratch){read_handle, write_handle, file, file->size};
 }
 
-#ifdef ECHO_CJK_LEGACY
 static void attach_legacy(HalFile *file)
 {
+#ifdef ECHO_CJK_LEGACY
     static const char PATH[] = CJK_TABLE_PATH;
     if (hal_file_open(file, PATH) || hal_file_open(file, PATH + CJK_TABLE_CARD_PATH_SKIP)) {
         (void)cjk_table_attach((ByteSource){read_handle, file}, file->size);
     }
+#else
+    *file = (HalFile){.handle = -1, .size = 0};
+#endif
 }
 
 static void detach_legacy(HalFile *file)
 {
+#ifdef ECHO_CJK_LEGACY
     cjk_table_detach();
     hal_file_close(file);
-}
 #else
-static void attach_legacy(HalFile *file)
-{
-    *file = (HalFile){.handle = -1, .size = 0};
-}
-
-static void detach_legacy(HalFile *file)
-{
     (void)file;
-}
 #endif
+}
 
 static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgress progress,
                                 uint32_t stops)
@@ -527,13 +528,13 @@ static void note_firmware(void)
 {
     uint8_t stored[MUSIC_CHECK_RECORD_BYTES];
     uint8_t current[MUSIC_CHECK_VERSION_BYTES];
-    if (music_check_read_at(0, stored, sizeof stored) &&
-        bytes_le32(stored) == MUSIC_CHECK_RECORD_MAGIC) {
-        music_check_put_version(current);
-        if (__builtin_memcmp(stored + MUSIC_CHECK_PRINT_BYTES, current, sizeof current) != 0) {
-            (void)hal_file_write_at(MUSIC_CHECK_PATH, MUSIC_CHECK_PRINT_BYTES, current,
-                                    sizeof current);
-        }
+    if (!music_check_read_at(0, stored, sizeof stored) ||
+        bytes_le32(stored) != MUSIC_CHECK_RECORD_MAGIC) {
+        return;
+    }
+    music_check_put_version(current);
+    if (__builtin_memcmp(stored + MUSIC_CHECK_PRINT_BYTES, current, sizeof current) != 0) {
+        (void)hal_file_write_at(MUSIC_CHECK_PATH, MUSIC_CHECK_PRINT_BYTES, current, sizeof current);
     }
 }
 

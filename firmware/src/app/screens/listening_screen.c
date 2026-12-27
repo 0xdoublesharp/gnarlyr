@@ -213,9 +213,7 @@ void listening_screen_cancel_export(const ListeningScreen *screen)
         listening_export_commit_abort(&work->export_commit);
         work->committing = false;
     }
-    if (!hal_storage_usb_busy()) {
-        (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
-    }
+    (void)hal_file_remove(LISTENING_EXPORT_TEMP_PATH);
     work->export_stage = EXPORT_FAILED;
 }
 

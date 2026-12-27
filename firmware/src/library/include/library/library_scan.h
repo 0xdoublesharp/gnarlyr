@@ -36,6 +36,7 @@ typedef struct ScanFileSystem {
     void *context;
     bool (*dir_failed)(void *context);
     bool (*file_skipped)(void *context);
+    bool (*file_pre_skipped)(void *context);
 } ScanFileSystem;
 
 typedef struct ScanProgress {

@@ -453,7 +453,7 @@ static uint32_t stored_length(const FatVolume *volume, const FatNewEntry *entry)
     return entry->directory ? (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift : entry->size;
 }
 
-static bool valid_old_exfat_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where)
+bool exfat_valid_old_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where)
 {
     if (!exfat_valid_entry_checksum(volume, parent, where) || where->valid_length > where->length) {
         return false;
@@ -462,8 +462,15 @@ static bool valid_old_exfat_entry(FatVolume *volume, FatFile *parent, const FatE
         return where->first_cluster == 0;
     }
     FatTail tail;
-    return fat_find_tail(volume, where, &tail) &&
-           tail.count == fat_size_clusters(volume, where->length);
+    if (!fat_find_tail(volume, where, &tail) ||
+        tail.count != fat_size_clusters(volume, where->length)) {
+        return false;
+    }
+    FatFile bitmap;
+    FatFile old = {.first_cluster = where->first_cluster,
+                   .size = where->length,
+                   .contiguous = where->contiguous};
+    return exfat_find_bitmap(volume, &bitmap) && exfat_clusters_allocated(volume, &bitmap, &old);
 }
 
 __attribute__((noinline)) FatReserveResult exfat_create_entry(FatVolume *volume,
@@ -522,8 +529,15 @@ __attribute__((noinline)) FatReserveResult exfat_replace_entry(FatVolume *volume
     if (where->index % ENTRIES_PER_SECTOR == ENTRIES_PER_SECTOR - 1) {
         return FAT_RESERVE_EXISTS;
     }
+    FatFile old = {.first_cluster = where->first_cluster,
+                   .size = where->length,
+                   .contiguous = where->contiguous};
+    if (entry->staged != NULL && exfat_files_overlap(volume, &old, entry->staged)) {
+        entry->staged->first_cluster = 0;
+        return FAT_RESERVE_FAILED;
+    }
     uint8_t old_entries[2 * ENTRY_SIZE];
-    if (!valid_old_exfat_entry(volume, parent, where) ||
+    if (!exfat_valid_old_entry(volume, parent, where) ||
         !copy_entry(volume, parent, where->index, old_entries) ||
         !copy_entry(volume, parent, where->index + 1, old_entries + ENTRY_SIZE)) {
         return FAT_RESERVE_FAILED;
@@ -532,6 +546,9 @@ __attribute__((noinline)) FatReserveResult exfat_replace_entry(FatVolume *volume
     FatReserveResult result = fat_prepare_file(volume, entry, &fresh);
     if (result != FAT_RESERVE_CREATED) {
         return result;
+    }
+    if (entry->staged == NULL && exfat_files_overlap(volume, &old, &fresh)) {
+        return FAT_RESERVE_FAILED;
     }
     FatParentDir update = {.file = fresh,
                            .container = *parent,
@@ -551,9 +568,6 @@ __attribute__((noinline)) FatReserveResult exfat_replace_entry(FatVolume *volume
         }
         return FAT_RESERVE_FAILED;
     }
-    FatFile old = {.first_cluster = where->first_cluster,
-                   .size = where->length,
-                   .contiguous = where->contiguous};
     (void)exfat_release_clusters(volume, &old);
     return FAT_RESERVE_CREATED;
 }

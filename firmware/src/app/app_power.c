@@ -338,6 +338,7 @@ static void open_usb_chooser(bool prompt)
     if (debug_runner_active() || hal_system_restart_pending() || app_render_state.saying_goodbye) {
         return;
     }
+    app_cancel_edits();
     Screen *screen = app_screens_usb_modes(&app_screens, prompt);
     uint32_t now_ms = hal_clock_milliseconds();
     if (screen == NULL) {

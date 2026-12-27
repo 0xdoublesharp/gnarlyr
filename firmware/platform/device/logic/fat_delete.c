@@ -17,19 +17,18 @@ enum {
     FAT32_PER_SECTOR = FAT_SECTOR_SIZE / 4
 };
 
+#ifndef FAT_RESERVE_EXFAT_ONLY
 static bool valid_cluster(const FatVolume *volume, uint32_t cluster)
 {
     return cluster >= FIRST_CLUSTER && cluster < volume->cluster_count + FIRST_CLUSTER;
 }
 
-#ifndef FAT_RESERVE_EXFAT_ONLY
 static uint32_t per_sector(const FatVolume *volume)
 {
     return volume->type == FAT_TYPE_16 ? FAT16_PER_SECTOR : FAT32_PER_SECTOR;
 }
 #endif
 
-#if !defined(FAT_RESERVE_FAT_ONLY) && !defined(FAT_RESERVE_EXFAT_ONLY)
 static bool split_path(const char *path, char *parent, const char **name, size_t *length)
 {
     const char *slash = NULL;
@@ -80,9 +79,11 @@ static bool mark_entry(FatVolume *volume, FatFile *directory, uint32_t index, bo
 static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLocation *where)
 {
     bool exfat = volume->type == FAT_TYPE_EXFAT;
+#ifndef FAT_RESERVE_FAT_ONLY
     if (exfat && !exfat_valid_entry_checksum(volume, directory, where)) {
         return false;
     }
+#endif
     for (uint32_t step = 0; step < where->count; step++) {
         uint32_t index = exfat ? where->index + step : where->index + where->count - 1 - step;
         if (!mark_entry(volume, directory, index, exfat)) {
@@ -91,7 +92,6 @@ static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLo
     }
     return true;
 }
-#endif
 
 #ifndef FAT_RESERVE_EXFAT_ONLY
 static uint32_t take_entry(const FatVolume *volume, uint8_t *sector, uint32_t within)
@@ -171,7 +171,6 @@ bool fat_release_clusters(FatVolume *volume, const FatFile *file)
 #endif
 }
 
-#if !defined(FAT_RESERVE_FAT_ONLY) && !defined(FAT_RESERVE_EXFAT_ONLY)
 bool fat_delete(FatVolume *volume, const char *path)
 {
     FatFile directory;
@@ -184,4 +183,3 @@ bool fat_delete(FatVolume *volume, const char *path)
         .first_cluster = where.first_cluster, .size = where.length, .contiguous = where.contiguous};
     return mark_entries(volume, &directory, &where) && fat_release_clusters(volume, &file);
 }
-#endif

@@ -195,3 +195,151 @@ bool exfat_release_clusters(FatVolume *volume, const FatFile *file)
     }
     return release_exfat_runs(volume, &bitmap, file, clusters);
 }
+
+#if defined(FAT_RESERVE_EXFAT_ONLY) || !defined(ECHO_DEVICE_OVERLAYS)
+static uint32_t exfat_size_clusters(const FatVolume *volume, uint32_t size)
+{
+    return size == 0 ? 0 : ((size - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
+}
+
+static bool bit_allocated(FatVolume *volume, FatFile *bitmap, uint32_t cluster)
+{
+    if (!valid_exfat_cluster(volume, cluster)) {
+        return false;
+    }
+    uint32_t bit = cluster - FIRST_CLUSTER;
+    uint32_t sector_index = bit / BITS_PER_SECTOR;
+    uint32_t lba = 0;
+    if (!fat_file_sector(volume, bitmap, sector_index, &lba)) {
+        return false;
+    }
+    if (!fat_sector_cached(volume, lba)) {
+        uint32_t run = fat_run_length(volume, bitmap, sector_index, FAT_CACHE_SECTORS);
+        if (run == 0 || !fat_read_run(volume, lba, run)) {
+            return false;
+        }
+    }
+    uint32_t within = bit % BITS_PER_SECTOR;
+    return (fat_cached_sector(volume)[within / BITS_PER_BYTE] >> (within % BITS_PER_BYTE) & 1u) !=
+           0;
+}
+
+bool exfat_clusters_allocated(FatVolume *volume, FatFile *bitmap, const FatFile *file)
+{
+    uint32_t clusters = exfat_size_clusters(volume, file->size);
+    if (clusters == 0) {
+        return true;
+    }
+    if (file->contiguous) {
+        if (!valid_exfat_cluster(volume, file->first_cluster) ||
+            clusters > volume->cluster_count - (file->first_cluster - FIRST_CLUSTER)) {
+            return false;
+        }
+        for (uint32_t step = 0; step < clusters; step++) {
+            if (!bit_allocated(volume, bitmap, file->first_cluster + step)) {
+                return false;
+            }
+        }
+        return true;
+    }
+    uint32_t cluster = file->first_cluster;
+    for (uint32_t step = 0; step < clusters; step++) {
+        if (!bit_allocated(volume, bitmap, cluster)) {
+            return false;
+        }
+        if (step + 1 < clusters && !fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static bool exfat_file_bounds(FatVolume *volume, const FatFile *file, uint32_t *count, uint32_t *lo,
+                              uint32_t *hi)
+{
+    uint32_t clusters = exfat_size_clusters(volume, file->size);
+    *count = clusters;
+    if (clusters == 0) {
+        return true;
+    }
+    uint32_t cluster = file->first_cluster;
+    if (!valid_exfat_cluster(volume, cluster)) {
+        return false;
+    }
+    if (file->contiguous) {
+        if (clusters > volume->cluster_count - (cluster - FIRST_CLUSTER)) {
+            return false;
+        }
+        *lo = cluster;
+        *hi = cluster + clusters - 1;
+        return true;
+    }
+    uint32_t min = cluster;
+    uint32_t max = cluster;
+    for (uint32_t step = 1; step < clusters; step++) {
+        if (!fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+        min = cluster < min ? cluster : min;
+        max = cluster > max ? cluster : max;
+    }
+    *lo = min;
+    *hi = max;
+    return true;
+}
+
+static bool exfat_file_contains(FatVolume *volume, const FatFile *file, uint32_t count,
+                                uint32_t target, bool *found)
+{
+    if (file->contiguous) {
+        *found = target >= file->first_cluster && target - file->first_cluster < count;
+        return true;
+    }
+    uint32_t cluster = file->first_cluster;
+    for (uint32_t step = 0; step < count; step++) {
+        if (cluster == target) {
+            *found = true;
+            return true;
+        }
+        if (step + 1 < count && !fat_next_cluster(volume, cluster, &cluster)) {
+            return false;
+        }
+    }
+    *found = false;
+    return true;
+}
+
+bool exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
+{
+    uint32_t first_count = 0, first_lo = 0, first_hi = 0;
+    uint32_t second_count = 0, second_lo = 0, second_hi = 0;
+    if (!exfat_file_bounds(volume, first, &first_count, &first_lo, &first_hi) ||
+        !exfat_file_bounds(volume, second, &second_count, &second_lo, &second_hi)) {
+        return true;
+    }
+    if (first_count == 0 || second_count == 0 || first_hi < second_lo || second_hi < first_lo) {
+        return false;
+    }
+    if (first->contiguous && second->contiguous) {
+        return true;
+    }
+    const FatFile *outer = first->contiguous ? second : first;
+    uint32_t outer_count = first->contiguous ? second_count : first_count;
+    const FatFile *inner = first->contiguous ? first : second;
+    uint32_t inner_count = first->contiguous ? first_count : second_count;
+    uint32_t inner_lo = first->contiguous ? first_lo : second_lo;
+    uint32_t inner_hi = first->contiguous ? first_hi : second_hi;
+    uint32_t cluster = outer->first_cluster;
+    for (uint32_t step = 0; step < outer_count; step++) {
+        bool found = false;
+        if (cluster >= inner_lo && cluster <= inner_hi &&
+            (!exfat_file_contains(volume, inner, inner_count, cluster, &found) || found)) {
+            return true;
+        }
+        if (step + 1 < outer_count && !fat_next_cluster(volume, cluster, &cluster)) {
+            return true;
+        }
+    }
+    return false;
+}
+#endif

@@ -82,6 +82,10 @@ FatReserveResult fat_allocate_clusters(FatVolume *volume, uint32_t clusters, uin
 FatReserveResult exfat_allocate_clusters(FatVolume *volume, uint32_t clusters, FatFile *file);
 bool exfat_valid_entry_checksum(FatVolume *volume, FatFile *directory,
                                 const FatEntryLocation *where);
+bool fat_valid_old_entry(FatVolume *volume, const FatEntryLocation *where);
+bool exfat_valid_old_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where);
+bool exfat_clusters_allocated(FatVolume *volume, FatFile *bitmap, const FatFile *file);
+bool exfat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second);
 FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
                                   FatCreatedEntry *created);
 FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,

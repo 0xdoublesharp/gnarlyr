@@ -231,6 +231,8 @@ typedef struct FakeHal {
     uint8_t *staged_bytes;
     uint32_t staged_size;
     bool staged_open;
+    int stage_discards;
+    int stage_closes;
     bool internal_volume;
     int dir_opens;
     int presents_at_dir_open;
@@ -862,6 +864,7 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
 void hal_file_close(HalFile *file)
 {
     if (file->handle == FILE_CAPACITY && fake.staged_open) {
+        fake.stage_closes++;
         free(fake.staged_bytes);
         fake.staged_bytes = NULL;
         fake.staged_size = 0;
@@ -2375,9 +2378,10 @@ static void drop_fake_stage(HalFile *file)
 HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
                                 HalStageAction action)
 {
-    if (action == HAL_STAGE_OPEN) {
+    if (action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE) {
         *file = (HalFile){.handle = -1, .size = 0};
-        if (fake.staged_open || size == 0 || path == NULL) {
+        if (fake.staged_open || size == 0 || path == NULL ||
+            (action == HAL_STAGE_OPEN_REPLACE && fake_file(path) == NULL)) {
             return HAL_RESERVE_FAILED;
         }
         if (fake.reserve_result == HAL_RESERVE_NO_SPACE ||
@@ -2395,6 +2399,9 @@ HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
         return HAL_RESERVE_CREATED;
     }
     if (action == HAL_STAGE_DISCARD) {
+        if (fake.staged_open) {
+            fake.stage_discards++;
+        }
         drop_fake_stage(file);
         return HAL_RESERVE_CREATED;
     }
@@ -2415,6 +2422,16 @@ HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
 int fake_hal_reserve_count(void)
 {
     return fake.reserve_count;
+}
+
+int fake_hal_stage_discards(void)
+{
+    return fake.stage_discards;
+}
+
+int fake_hal_stage_closes(void)
+{
+    return fake.stage_closes;
 }
 
 HalReserveResult hal_file_grow(const char *path, uint32_t size)

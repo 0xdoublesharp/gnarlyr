@@ -384,6 +384,15 @@ static void unreadable_cue_and_playlist_are_skipped_on_retry_so_scan_completes(v
     fake_hal_fail_file_writes(LIBRARY_STORE_PATH);
     CHECK_EQUAL(SCAN_WRITE_FAILED, rescan(0).result);
     CHECK_EQUAL(0u, read_guard_record().mark);
+
+    /* Session skip table reports exhaustion cleanly instead of dropping skips silently. */
+    ScanSessionSkips session = {.count = 0};
+    for (uint32_t index = 1; index <= 32; index++) {
+        CHECK(scan_guard_session_add(&session, (index << 4) | SCAN_PHASE_CUE));
+    }
+    CHECK(!scan_guard_session_add(&session, (33u << 4) | SCAN_PHASE_CUE));
+    CHECK(!scan_guard_session_add_pair(&session, (34u << 4) | SCAN_PHASE_CUE,
+                                       (35u << 4) | SCAN_PHASE_CUE));
 }
 
 static void a_scan_reports_both_tracks_and_names_missing_fonts(void)

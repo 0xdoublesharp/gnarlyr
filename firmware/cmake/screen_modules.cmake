@@ -607,6 +607,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
 )
 set(ECHO_SCREEN_MODULE_SOURCES_reserve_exfat
     platform/device/logic/storage_reserve_exfat_entry.c
+    platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
     platform/device/logic/exfat_create.c
     platform/device/logic/exfat_bitmap.c
@@ -614,14 +615,12 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve_exfat
 set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/up_next_state.c
     platform/device/logic/fat_mount.c
-    platform/device/logic/fat_delete.c
-    platform/device/logic/exfat_bitmap.c
-    platform/device/logic/fat_info.c
     platform/device/board/persist_module_entry.c
     src/settings/settings_encode.c
     src/playback/session_journal.c
     src/playback/resume_state.c
     src/playback/play_queue_build.c
+    src/playback/play_queue_stream.c
     src/playback/track_order.c
 )
 if(BOARD_SHARED_CLOCK)

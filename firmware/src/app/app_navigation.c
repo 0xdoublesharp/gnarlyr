@@ -281,14 +281,14 @@ static Screen *next_top(ScreenAction action)
 static void cancel_work_left_behind(const Screen *next)
 {
     ScreenModule module = next != NULL ? screen_modules_of(&app_screens, next) : SCREEN_MODULE_NONE;
+    if (module != SCREEN_MODULE_LISTENING) {
+        cancel_export();
+    }
     if (module == SCREEN_MODULE_NONE) {
         return;
     }
     if (app_mixtape_busy() && module != SCREEN_MODULE_VIEWS) {
         app_cancel_edits();
-    }
-    if (module != SCREEN_MODULE_LISTENING) {
-        cancel_export();
     }
 }
 

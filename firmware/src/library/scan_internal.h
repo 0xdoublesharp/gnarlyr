@@ -30,6 +30,7 @@ typedef struct Level {
     bool placed;
     bool batched;
     bool has_cue;
+    bool revisited;
 } Level;
 
 typedef struct ScanState {

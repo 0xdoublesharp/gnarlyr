@@ -23,7 +23,8 @@ typedef enum FatReserveResult {
     FAT_RESERVE_EXISTS,
     FAT_RESERVE_CREATED,
     FAT_RESERVE_NO_SPACE,
-    FAT_RESERVE_FAILED
+    FAT_RESERVE_FAILED,
+    FAT_RESERVE_UNAVAILABLE
 } FatReserveResult;
 
 typedef enum FatStageMode {

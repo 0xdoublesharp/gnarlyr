@@ -369,12 +369,14 @@ static ScanResult read_listing(ScanState *state, const ScanFileSystem *files, Le
                                uint32_t pass)
 {
     ScanResult result = read_entries(state, files, level, pass);
+    level->revisited = pass != 0;
     return result == SCAN_OK ? scan_mark_cue_targets(state, files, level) : result;
 }
 
 static ScanResult read_next_batch(ScanState *state, const ScanFileSystem *files, Level *level)
 {
     ScanResult result = read_following_batch(state, files, level);
+    level->revisited = true;
     return result == SCAN_OK ? scan_mark_cue_targets(state, files, level) : result;
 }
 

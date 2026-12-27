@@ -474,6 +474,56 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(machine.watchdog_resets, 0)
         self.assert_healthy(session)
 
+    def test_reserve_exfat_creates_files_on_an_exfat_card_and_falls_back_to_slot_2(self):
+        import struct
+        from player_emulator.emmc import SECTOR, SdCard, SparseDisk
+
+        cluster_shift = 3  # 4 KiB clusters
+        card_sectors = 32768  # 16 MiB exFAT volume
+        fat_lba = 32
+        fat_sectors = 64
+        bitmap_lba = fat_lba + fat_sectors
+        clusters = (card_sectors - bitmap_lba) >> cluster_shift
+        bitmap_bytes = (clusters + 7) // 8
+        root_cluster = 4
+        disk = SparseDisk(card_sectors)
+        boot = bytearray(SECTOR)
+        boot[:11] = b"\xeb\x76\x90EXFAT   "
+        struct.pack_into("<QIIIII", boot, 72, card_sectors, fat_lba, fat_sectors, bitmap_lba,
+                         clusters, root_cluster)
+        struct.pack_into("<H", boot, 104, 0x0100)
+        boot[108:111] = bytes((9, cluster_shift, 1))
+        boot[510:] = b"\x55\xaa"
+        disk.write(0, boot)
+        fat = bytearray(SECTOR)
+        struct.pack_into("<5I", fat, 0, 0xFFFFFFF8, 0xFFFFFFFF, 3, 0xFFFFFFFF, 0xFFFFFFFF)
+        disk.write(fat_lba, fat)
+        root_lba = bitmap_lba + ((root_cluster - 2) << cluster_shift)
+        root = bytearray(SECTOR)
+        root[0] = 0x81
+        struct.pack_into("<IQ", root, 20, 2, bitmap_bytes)
+        disk.write(root_lba, root)
+        bitmap = bytearray(SECTOR)
+        bitmap[0] = 0x07
+        disk.write(bitmap_lba, bitmap)
+
+        session = self.session()
+        machine = session.machine
+        card = SdCard(disk, machine)
+        card.high_speed = True
+        machine.card_present = True
+        machine.sd_controller.card = card
+        reserve_exfat_number, _ = self.module(machine, "reserve_exfat")
+        session.change_module("slot_1", reserve_exfat_number, 600, lambda byte: byte ^ 0xFF)
+        session.run_to_home_screen()
+        machine.run(until_ms=machine.milliseconds() + 500)
+        self.assertTrue(session.module_reads("slot_1", reserve_exfat_number))
+        self.assertTrue(session.module_reads("slot_2", reserve_exfat_number))
+        # Verify the data directory entry was created in the exFAT root directory.
+        updated_root = disk.read(root_lba, 1 << cluster_shift)
+        self.assertTrue(any(updated_root[off] == 0x85 for off in range(0, len(updated_root), 32)))
+        self.assert_healthy(session)
+
 
 
 if __name__ == "__main__":

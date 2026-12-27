@@ -293,12 +293,55 @@ static void unicode_tags_trim_spaces_without_losing_characters(void)
         {{1, 0xfe, 0xff, 0x9f, 0x8d}, 5, "\xe9\xbe\x8d"},
         {{1, 0xfe, 0x00}, 3, "\xc3\xbe"},
         {{1, 0xff, 0x00}, 3, "\xc3\xbf"},
+        {{1, 0xff, 0xfe, 0x3d, 0xd8}, 5, "\xef\xbf\xbd"},
+        {{1, 0xfe, 0xff, 0xd8, 0x3d}, 5, "\xef\xbf\xbd"},
+        {{1, 0xff, 0xfe, 0x00, 0xdc}, 5, "\xef\xbf\xbd"},
+        {{3, 0xed, 0xa0, 0xbd}, 4, "\xef\xbf\xbd"},
     };
     for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
         TrackTags tags;
         CHECK(read_id3_frame(4, 0, "TIT2", cases[index].data, cases[index].length, &tags));
         CHECK_EQUAL(0, strcmp(cases[index].expected, tags.text[TAG_TITLE]));
     }
+    /* Surrogate pair split at the 1024-byte ID3 UTF-16LE cap decodes to valid UTF-8 U+FFFD. */
+    uint8_t split[1 + 2 + 1018 + 4];
+    split[0] = 1;
+    split[1] = 0xFF;
+    split[2] = 0xFE;
+    for (uint32_t i = 0; i < 509; i++) {
+        split[3 + i * 2] = ' ';
+        split[3 + i * 2 + 1] = 0;
+    }
+    split[3 + 1018] = 0x3D;
+    split[3 + 1019] = 0xD8;
+    split[3 + 1020] = 0x00;
+    split[3 + 1021] = 0xDE;
+    Fixture audio;
+    CHECK(load(&audio, "id3v1_no_xing.mp3"));
+    uint32_t frame_len = sizeof split;
+    uint32_t tag_len = 10 + frame_len;
+    uint32_t total = 10 + tag_len + audio.size;
+    uint8_t *mp3 = calloc(total, 1);
+    CHECK(mp3 != NULL);
+    memcpy(mp3, "ID3", 3);
+    mp3[3] = 4;
+    mp3[6] = (uint8_t)((tag_len >> 21) & 0x7F);
+    mp3[7] = (uint8_t)((tag_len >> 14) & 0x7F);
+    mp3[8] = (uint8_t)((tag_len >> 7) & 0x7F);
+    mp3[9] = (uint8_t)(tag_len & 0x7F);
+    memcpy(mp3 + 10, "TIT2", 4);
+    mp3[14] = (uint8_t)((frame_len >> 21) & 0x7F);
+    mp3[15] = (uint8_t)((frame_len >> 14) & 0x7F);
+    mp3[16] = (uint8_t)((frame_len >> 7) & 0x7F);
+    mp3[17] = (uint8_t)(frame_len & 0x7F);
+    memcpy(mp3 + 20, split, sizeof split);
+    memcpy(mp3 + 10 + tag_len, audio.bytes, audio.size);
+    MemorySource mem = {.bytes = mp3, .size = total};
+    TrackTags split_tags;
+    CHECK(track_tags_read(memory_source(&mem), total, TAG_FORMAT_MP3, &split_tags));
+    CHECK_EQUAL(0, strcmp("\xef\xbf\xbd", split_tags.text[TAG_TITLE]));
+    free(mp3);
+    free(audio.bytes);
 }
 
 static void id3_genres_handle_numeric_special_and_escaped_values(void)

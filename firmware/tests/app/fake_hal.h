@@ -241,3 +241,5 @@ int fake_hal_visual_reads(void);
 uint32_t fake_hal_audio_sleep_remaining(void);
 
 uint8_t fake_hal_battery_care_mode(void);
+int fake_hal_stage_discards(void);
+int fake_hal_stage_closes(void);

@@ -65,7 +65,8 @@ typedef struct ScanSessionSkips {
 
 bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark);
 bool scan_guard_session_has(const ScanSessionSkips *session, uint32_t mark);
-void scan_guard_session_add(ScanSessionSkips *session, uint32_t mark);
+bool scan_guard_session_add(ScanSessionSkips *session, uint32_t mark);
+bool scan_guard_session_add_pair(ScanSessionSkips *session, uint32_t first, uint32_t second);
 ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark);
 
 static inline bool scan_guard_covers_allowed(const ScanGuard *guard)

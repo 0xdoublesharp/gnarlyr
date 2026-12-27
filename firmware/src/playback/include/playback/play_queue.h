@@ -88,6 +88,7 @@ static inline uint16_t play_queue_order_position(const PlayQueue *queue, uint16_
     return queue->permute_order ? (uint16_t)permutation_at(&queue->order, cursor) : cursor;
 }
 
+bool play_queue_album_at(const PlayQueue *queue, uint16_t position, LibraryAlbum *album);
 bool play_queue_track_at(const PlayQueue *queue, PlayQueueCursor cursor, uint16_t *track);
 bool play_queue_current(const PlayQueue *queue, uint16_t *track);
 bool play_queue_step(const PlayQueue *queue, PlayQueueCursor from, int direction, bool wrap,
@@ -99,4 +100,6 @@ PlayQueuePlace play_queue_place(const PlayQueue *queue);
 
 void play_queue_stream_init(PlayQueueStream *stream, const PlayQueue *queue);
 StoreResult play_queue_stream_prepare(PlayQueueStream *stream);
+bool play_queue_stream_read(PlayQueueStream *stream, uint16_t first, uint16_t count,
+                            uint16_t *tracks);
 TrackOrderSource play_queue_stream_source(PlayQueueStream *stream);

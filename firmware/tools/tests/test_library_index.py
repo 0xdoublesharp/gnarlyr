@@ -1377,3 +1377,37 @@ class CombinedLibraryTest(unittest.TestCase):
         # ASF caps UTF-16LE values at 1,024 bytes (512 code units).
         asf_val = library_index.cap_utf16le_value("A" * 254 + "é" * 258 + "Z", 1024)
         self.assertEqual("A" * 254, library_index.fit_tag_text(asf_val))
+
+    def test_id3_and_ape_share_1024_byte_frame_budget_across_values(self):
+        from mutagen.apev2 import APEv2, APETextValue
+        from mutagen.id3 import ID3, TIT2, TCON
+
+        id3 = ID3()
+        id3.add(TIT2(encoding=3, text=[" " * 1024, "Visible"]))
+        vals = library_index.id3_values(id3)
+        self.assertEqual("", library_index.first_tag(vals, "title"))
+
+        # Second value partially inside the 1,023-byte payload budget matches firmware truncation.
+        id3_part = ID3()
+        id3_part.add(TIT2(encoding=3, text=[" " * 1020, "Visible"]))
+        self.assertEqual("Vi", library_index.first_tag(library_index.id3_values(id3_part), "title"))
+
+        # UTF-16 with BOM and UTF-16BE share the 1,023-byte payload budget across values too.
+        id3_u16 = ID3()
+        id3_u16.add(TIT2(encoding=1, text=[" " * 512, "Visible"]))
+        self.assertEqual("", library_index.first_tag(library_index.id3_values(id3_u16), "title"))
+        id3_be = ID3()
+        id3_be.add(TIT2(encoding=2, text=[" " * 512, "Visible"]))
+        self.assertEqual("", library_index.first_tag(library_index.id3_values(id3_be), "title"))
+
+        # TCON genres respect the shared frame budget too.
+        id3_genre = ID3()
+        id3_genre.add(TCON(encoding=3, text=[" " * 1024, "Rock"]))
+        self.assertEqual("", library_index.first_tag(library_index.id3_values(id3_genre), "genre"))
+
+        # APEv2 multi-value items share a 1,024-byte budget including NUL separators.
+        ape = APEv2()
+        ape["Title"] = APETextValue("\x00".join([" " * 1024, "Visible"]), 0)
+        self.assertEqual("", library_index.first_tag(library_index.ape_values(ape), "title"))
+        ape["Title"] = APETextValue("\x00".join([" " * 1020, "Visible"]), 0)
+        self.assertEqual("Vis", library_index.first_tag(library_index.ape_values(ape), "title"))

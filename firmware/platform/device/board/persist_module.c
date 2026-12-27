@@ -155,17 +155,9 @@ CORE_COLD bool fat_mountable(BlockDevice device)
     return mountable;
 }
 
-CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
-{
-    uint8_t previous;
-    const PersistModuleEntry *entry = enter_persist(&previous);
-    bool removed = entry != NULL && entry->file_delete(volume, path);
-    board_audio_dsp_return(previous);
-    return removed;
-}
-
 CORE_COLD bool play_queue_build(PlayQueue *queue, const Library *library, PlayQueuePlan plan)
 {
+    board_audio_top_up();
     uint8_t previous;
     const PersistModuleEntry *entry = enter_persist(&previous);
     bool built = entry != NULL && entry->queue_build(queue, library, plan);
@@ -176,11 +168,51 @@ CORE_COLD bool play_queue_build(PlayQueue *queue, const Library *library, PlayQu
 CORE_COLD bool play_queue_use_order(PlayQueue *queue, const Library *library,
                                     const TrackOrder *order, PlayQueuePlan plan)
 {
+    board_audio_top_up();
     uint8_t previous;
     const PersistModuleEntry *entry = enter_persist(&previous);
     bool ok = entry != NULL && entry->queue_use_order(queue, library, order, plan);
     board_audio_dsp_return(previous);
     return ok;
+}
+
+CORE_COLD void play_queue_stream_init(PlayQueueStream *stream, const PlayQueue *queue)
+{
+    board_audio_top_up();
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    if (entry != NULL) {
+        entry->queue_stream_init(stream, queue);
+    } else {
+        *stream = (PlayQueueStream){.result = STORE_FAILED};
+    }
+    board_audio_dsp_return(previous);
+}
+
+CORE_COLD StoreResult play_queue_stream_prepare(PlayQueueStream *stream)
+{
+    board_audio_top_up();
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    StoreResult result = entry != NULL ? entry->queue_stream_prepare(stream) : STORE_FAILED;
+    board_audio_dsp_return(previous);
+    return result;
+}
+
+static CORE_COLD bool stream_source_read(void *context, uint16_t first, uint16_t count,
+                                         uint16_t *tracks)
+{
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    bool ok = entry != NULL && entry->queue_stream_read(context, first, count, tracks);
+    board_audio_dsp_return(previous);
+    return ok;
+}
+
+CORE_COLD TrackOrderSource play_queue_stream_source(PlayQueueStream *stream)
+{
+    return (TrackOrderSource){
+        .read = stream_source_read, .context = stream, .count = stream->count};
 }
 
 CORE_COLD void track_order_job_abort(TrackOrderJob *job)

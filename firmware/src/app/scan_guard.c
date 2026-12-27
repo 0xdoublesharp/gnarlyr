@@ -87,12 +87,29 @@ bool scan_guard_session_has(const ScanSessionSkips *session, uint32_t mark)
     return false;
 }
 
-void scan_guard_session_add(ScanSessionSkips *session, uint32_t mark)
+bool scan_guard_session_add(ScanSessionSkips *session, uint32_t mark)
 {
-    if (mark != 0 && !scan_guard_session_has(session, mark) &&
-        session->count < (uint8_t)(sizeof session->marks / sizeof session->marks[0])) {
-        session->marks[session->count++] = mark;
+    if (mark == 0) {
+        return false;
     }
+    if (scan_guard_session_has(session, mark)) {
+        return true;
+    }
+    if (session->count >= (uint8_t)(sizeof session->marks / sizeof session->marks[0])) {
+        return false;
+    }
+    session->marks[session->count++] = mark;
+    return true;
+}
+
+bool scan_guard_session_add_pair(ScanSessionSkips *session, uint32_t first, uint32_t second)
+{
+    uint8_t saved = session->count;
+    if (scan_guard_session_add(session, first) && scan_guard_session_add(session, second)) {
+        return true;
+    }
+    session->count = saved;
+    return false;
 }
 
 static uint32_t batch_mark(ScanGuard *guard, uint32_t mark)

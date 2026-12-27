@@ -21,6 +21,7 @@ add_library(echo_playback STATIC
     mix_tape.c
     play_queue.c
     play_queue_build.c
+    play_queue_stream.c
     resume_rewind.c
     resume_state.c
     session_journal.c

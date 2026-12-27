@@ -157,11 +157,7 @@ __attribute__((noinline)) static void close_handle(HalFile *file, bool *open)
 void listening_export_commit_abort(ListeningExportCommit *commit)
 {
     if (commit->staged_open) {
-        if (!hal_storage_usb_busy()) {
-            (void)hal_file_stage(&commit->staged, NULL, 0, HAL_STAGE_DISCARD);
-        } else {
-            hal_file_close(&commit->staged);
-        }
+        (void)hal_file_stage(&commit->staged, NULL, 0, HAL_STAGE_DISCARD);
         commit->staged_open = false;
     }
     close_handle(&commit->cand, &commit->cand_open);
@@ -180,8 +176,15 @@ static StoreResult copy_step(ListeningExportCommit *commit, const char *path, ui
                              StringId *reason)
 {
     if (!commit->staged_open) {
-        if (!reserve_ok(hal_file_stage(&commit->staged, path, commit->tmp.size, HAL_STAGE_OPEN),
-                        reason)) {
+        HalStageAction open = commit->replace ? HAL_STAGE_OPEN_REPLACE : HAL_STAGE_OPEN;
+        HalReserveResult open_result =
+            hal_file_stage(&commit->staged, path, commit->tmp.size, open);
+        if (open_result == HAL_RESERVE_EXISTS) {
+            commit->target_ready = false;
+            commit->suffix++;
+            return STORE_WORKING;
+        }
+        if (!reserve_ok(open_result, reason)) {
             return finish_commit(commit, STORE_FAILED);
         }
         commit->staged_open = true;
@@ -207,7 +210,9 @@ static StoreResult copy_step(ListeningExportCommit *commit, const char *path, ui
         commit->suffix++;
         return STORE_WORKING;
     }
-    commit->staged_open = false;
+    if (result == HAL_RESERVE_CREATED) {
+        commit->staged_open = false;
+    }
     return finish_commit(commit, reserve_ok(result, reason) ? STORE_DONE : STORE_FAILED);
 }
 

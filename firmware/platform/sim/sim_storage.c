@@ -143,26 +143,17 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
     return fread(buffer, 1, length, handle) == length;
 }
 
+static HalReserveResult discard_stage(HalFile *file);
+
 void hal_file_close(HalFile *file)
 {
-    FILE *handle = file_of(*file);
-    if (handle != NULL) {
-        fclose(handle);
-        storage.files[file->handle] = NULL;
-        storage.staged[file->handle] = false;
-    }
-    file->handle = -1;
+    (void)discard_stage(file);
 }
 
 static bool is_system_path(const char *path)
 {
     return storage.system_directory != NULL &&
            strncmp(path, SYSTEM_PREFIX, sizeof SYSTEM_PREFIX - 1) == 0;
-}
-
-static bool is_removable(const char *path)
-{
-    return is_system_path(path) || strcmp(path, LISTENING_EXPORT_PATH) == 0;
 }
 
 static bool replace_file(const char *from, const char *to)
@@ -269,29 +260,47 @@ HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSou
 
 static void make_parents(char *resolved);
 
-static HalReserveResult stage_open(HalFile *file, const char *path, uint32_t size)
+static uint32_t stage_nonce;
+
+static FILE *open_unique_stage(const char *resolved, char *out, size_t capacity)
+{
+    const char *slash = strrchr(resolved, '/');
+    int dir_len = slash != NULL ? (int)(slash - resolved) : 0;
+    for (int tries = 0; tries < 64; tries++) {
+        int len = snprintf(out, capacity, "%.*s%s.gnarlyr-stage-%u.tmp", dir_len, resolved,
+                           slash != NULL ? "/" : "", ++stage_nonce);
+        if (len <= 0 || (size_t)len >= capacity) {
+            return NULL;
+        }
+        FILE *handle = fopen(out, "w+bx");
+        if (handle != NULL || errno != EEXIST) {
+            return handle;
+        }
+    }
+    return NULL;
+}
+
+static HalReserveResult stage_open(HalFile *file, const char *path, uint32_t size, bool replace)
 {
     char resolved[PATH_CAPACITY];
     *file = (HalFile){.handle = -1, .size = 0};
     int slot = free_slot();
     if (slot < 0 || size == 0 || path == NULL ||
-        !sim_storage_host_path(path, resolved, sizeof resolved)) {
+        !sim_storage_host_path(path, resolved, sizeof resolved) ||
+        (replace && check_target(resolved, true) != HAL_RESERVE_CREATED)) {
         return HAL_RESERVE_FAILED;
     }
-    int len = snprintf(storage.file_paths[slot], PATH_CAPACITY, "%s.stage", resolved);
-    if (len <= 0 || (size_t)len >= PATH_CAPACITY) {
-        return HAL_RESERVE_FAILED;
-    }
-    make_parents(storage.file_paths[slot]);
-    FILE *handle = fopen(storage.file_paths[slot], "w+b");
+    make_parents(resolved);
+    FILE *handle = open_unique_stage(resolved, storage.file_paths[slot], PATH_CAPACITY);
     if (handle == NULL) {
         return HAL_RESERVE_FAILED;
     }
     setvbuf(handle, NULL, _IONBF, 0);
     if (ftruncate(fileno(handle), (off_t)size) != 0) {
+        int err = errno;
         fclose(handle);
         (void)remove(storage.file_paths[slot]);
-        return errno == ENOSPC ? HAL_RESERVE_NO_SPACE : HAL_RESERVE_FAILED;
+        return err == ENOSPC ? HAL_RESERVE_NO_SPACE : HAL_RESERVE_FAILED;
     }
     storage.files[slot] = handle;
     storage.staged[slot] = true;
@@ -317,8 +326,11 @@ static HalReserveResult discard_stage(HalFile *file)
 HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
                                 HalStageAction action)
 {
-    if (action == HAL_STAGE_OPEN || action == HAL_STAGE_DISCARD) {
-        return action == HAL_STAGE_OPEN ? stage_open(file, path, size) : discard_stage(file);
+    if (action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE) {
+        return stage_open(file, path, size, action == HAL_STAGE_OPEN_REPLACE);
+    }
+    if (action == HAL_STAGE_DISCARD) {
+        return discard_stage(file);
     }
     char resolved[PATH_CAPACITY];
     FILE *handle = file_of(*file);
@@ -369,7 +381,6 @@ HalVolume hal_file_volume(void)
 {
     return HAL_VOLUME_CARD;
 }
-
 bool hal_file_combined(void)
 {
     return storage.internal_directory != NULL;
@@ -423,10 +434,8 @@ HalReserveResult hal_file_grow(const char *path, uint32_t size)
 bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
 {
     HalFile file;
-    if (!hal_file_open(&file, path)) {
-        return false;
-    }
-    bool read = file.size >= length && hal_file_read(file, 0, buffer, length);
+    bool read =
+        hal_file_open(&file, path) && file.size >= length && hal_file_read(file, 0, buffer, length);
     hal_file_close(&file);
     return read;
 }
@@ -487,12 +496,10 @@ bool hal_dir_open(HalDir *dir, const char *path)
     *dir = (HalDir){.handle = -1};
     int slot = free_dir_slot();
     char *resolved = slot >= 0 ? storage.dir_paths[slot] : NULL;
-    if (slot < 0 || !(path == NULL ? listed_path(resolved)
-                                   : sim_storage_host_path(path, resolved, PATH_CAPACITY))) {
-        return false;
-    }
-    storage.dirs[slot] = opendir(resolved);
-    if (storage.dirs[slot] == NULL) {
+    if (slot < 0 ||
+        !(path == NULL ? listed_path(resolved)
+                       : sim_storage_host_path(path, resolved, PATH_CAPACITY)) ||
+        (storage.dirs[slot] = opendir(resolved)) == NULL) {
         return false;
     }
     dir->handle = slot;
@@ -565,35 +572,27 @@ void hal_dir_close(HalDir *dir)
 bool hal_file_remove(const char *path)
 {
     char resolved[PATH_CAPACITY];
-    return is_removable(path) && sim_storage_host_path(path, resolved, sizeof resolved) &&
-           remove(resolved) == 0;
+    return (is_system_path(path) || strcmp(path, LISTENING_EXPORT_PATH) == 0) &&
+           sim_storage_host_path(path, resolved, sizeof resolved) && remove(resolved) == 0;
 }
 
 bool hal_storage_usb_busy(void)
 {
     return false;
 }
-
 HalCardInfo hal_card_info(void)
 {
     return (HalCardInfo){0};
 }
-
 bool hal_card_needs_format(void)
 {
     return false;
 }
-
 bool hal_card_eject(bool eject)
 {
-    (void)eject;
-    return false;
+    return (void)eject, false;
 }
-
 bool hal_card_format(HalCardInfo expected, HalCardProgress progress, void *context)
 {
-    (void)expected;
-    (void)progress;
-    (void)context;
-    return false;
+    return (void)expected, (void)progress, (void)context, false;
 }

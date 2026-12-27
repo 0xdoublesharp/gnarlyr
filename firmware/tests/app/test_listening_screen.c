@@ -950,6 +950,29 @@ static void a_cancelled_export_after_a_clear_discards_only_the_new_partial_file(
     CHECK_EQUAL(LISTENING_LOG_CAPACITY, store.log.root.kept);
 }
 
+static void cancelling_export_while_usb_busy_still_discards_stage_and_temp(void)
+{
+    start(true);
+    fill_history();
+    choose(4);
+    int discards_before = fake_hal_stage_discards();
+    int closes_before = fake_hal_stage_closes();
+    /* Advance until commit has opened both scrobbler.tmp and the staged export handle. */
+    for (int step = 0; step < 2000 && fake_hal_open_files() < 2; step++) {
+        tick();
+    }
+    CHECK(temp_export_exists());
+    CHECK(fake_hal_open_files() >= 2);
+    /* Simulate USB listening window (usb_busy true while player still owns volume), then cancel. */
+    fake_hal_set_usb_session(true);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    fake_hal_set_usb_session(false);
+    CHECK_EQUAL(0, fake_hal_open_files());
+    CHECK_EQUAL(closes_before, fake_hal_stage_closes());
+    CHECK_EQUAL(discards_before + 1, fake_hal_stage_discards());
+    CHECK(!temp_export_exists());
+}
+
 static void a_restored_history_keeps_earlier_exports_and_uses_a_new_file(void)
 {
     static ListeningDisk backup;
@@ -1334,6 +1357,7 @@ int main(void)
         TEST_CASE(a_failed_export_after_a_clear_keeps_the_file_and_the_new_history),
         TEST_CASE(an_incomplete_export_cannot_clear_history_or_replace_an_earlier_export),
         TEST_CASE(a_cancelled_export_after_a_clear_discards_only_the_new_partial_file),
+        TEST_CASE(cancelling_export_while_usb_busy_still_discards_stage_and_temp),
         TEST_CASE(a_restored_history_keeps_earlier_exports_and_uses_a_new_file),
         TEST_CASE(failed_or_cancelled_export_first_preserves_history),
         TEST_CASE(an_export_in_progress_cannot_open_clear_options),

@@ -14,6 +14,7 @@ typedef struct StorageReserveEntry {
     uint32_t magic;
     FatReserveResult (*reserve)(FatVolume *volume, const char *path,
                                 const FatReserveRequest *request);
+    bool (*file_delete)(FatVolume *volume, const char *path);
 } StorageReserveEntry;
 
 extern const StorageReserveEntry RESERVE_MODULE_ENTRY;

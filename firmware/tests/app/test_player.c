@@ -1504,6 +1504,29 @@ static void saving_during_an_edit_cancels_it_and_retains_the_old_queue(void)
     CHECK_EQUAL(PLAYER_PLAYING, fake_hal_audio_state());
 }
 
+static void invalid_pending_order_fails_queue_edit_before_saving_session(void)
+{
+    Player *started = playing(0);
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, HELP));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(started));
+    for (int step = 0; step < 32 && started->editing.stage == 1; step++) {
+        player_queue_step(started);
+    }
+    CHECK_EQUAL(2, started->editing.stage);
+    /* Force play_queue_use_order() inside publish() to fail; publish() must fail before saving
+     * session.bin or clearing Up Next. */
+    started->editing.pending.config.fingerprint ^= 1u;
+    uint32_t session_gen = started->storage.journal.generation;
+    for (int step = 0; step < 64 && player_queue_busy(started); step++) {
+        player_queue_step(started);
+    }
+    CHECK(!player_queue_busy(started));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_SAVE_FAILED, started->editing.result);
+    CHECK_EQUAL(session_gen, started->storage.journal.generation);
+    CHECK_EQUAL(1, started->up_next.count);
+    CHECK(started->queue.stored_order == NULL);
+}
+
 static void edited_queue_shuffle_preferences_survive_restart_without_reordering(void)
 {
     Player *started = playing(0);
@@ -2342,6 +2365,7 @@ int main(void)
         TEST_CASE(all_wrapped_moves_and_removals_preserve_the_future_sequence),
         TEST_CASE(generated_playback_advancement_rejects_an_old_edit_selection),
         TEST_CASE(saving_during_an_edit_cancels_it_and_retains_the_old_queue),
+        TEST_CASE(invalid_pending_order_fails_queue_edit_before_saving_session),
         TEST_CASE(edited_queue_shuffle_preferences_survive_restart_without_reordering),
         TEST_CASE(snapshot_merges_added_songs_and_supports_more_inserts_and_edits),
         TEST_CASE(a_manually_started_song_and_history_are_merged_at_the_right_cursor),
