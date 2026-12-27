@@ -651,6 +651,7 @@ Choose **CD-R 74** or **CD-R 80** under **New mix** (or from **Add to mix**), up
 
 Open **Settings → Display & text → Status bar** to choose the **Layout** (**Standard** or **Compact**, which nests battery readout/bolt inside the icon for extra list rows), **Show volume**, **Show repeat**, **Queue position** (e.g. `3/12`), **Battery readout** (`Off`, `Percent`, or `Time left`), and **Battery style** (`Solid` or `Segmented` five-bar).
 
+- **Clock** is on by default. Turn it off to hide the time in the status bar. You can still open **Home → Clock** to see the time and calendar.
 - Battery fill turns red at ≤ 15% (outline turns red at ≤ 5%); USB power turns the fill green with a charging bolt (or a plug when charging is held off).
 - Core icons (battery, Gnarlyr mark, padlock, Bluetooth) stay anchored when titles narrow the bar; optional indicators fit in priority order.
 

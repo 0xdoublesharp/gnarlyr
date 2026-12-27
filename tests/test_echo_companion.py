@@ -18,8 +18,8 @@ BUILD = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=e
 EXTENSION = bytes([0x02, 30, 40, 0, 0x01, 0x23, 0x45, 0x67, 0x08, 0x11, 0x01, 0, 0, 0, 0, 0])
 F_BLOCK = bytes([0x07, 0x05, 50]) + bytes(13)
 KEYS = ["text_size", "orientation", "brightness", "screen_timeout", "replay_gain", "prevent_clipping",
-        "cover_flow_direction", "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
-        "when_plugged_in"]
+        "cover_flow_direction", "clock_24h", "status_clock", "status_volume", "status_repeat", "status_position",
+        "battery_style", "battery_percent", "when_plugged_in"]
 
 
 def working_tree_show(snapshot, path):
@@ -520,6 +520,20 @@ class CompanionSettings(VolumeCase):
         expected[38] |= 4
         self.assertEqual(self.path.read_bytes(), checked(expected))
         self.assertIn("set Clock format=24-hour\n", self.sent[0])
+
+    def test_status_clock_uses_the_inverse_of_the_hide_bit(self):
+        before = self.path.read_bytes()
+        for current, target, panel in (("on", "off", before[58] | 0x80), ("off", "on", before[58])):
+            with self.subTest(target=target):
+                tool, _ = self.tool(self.change(58, panel))
+                listed = {item["key"]: item for item in tool.settings_list()["settings"]}
+                self.assertEqual(listed["status_clock"]["value"], current)
+                self.assertEqual(tool.settings_set("status_clock", target)["value"], target)
+                self.assertIn(f"set Clock={target.title()}\n", self.sent[0])
+                expected = bytearray(before)
+                expected[58] = panel
+                self.assertEqual(self.path.read_bytes(), checked(expected))
+                (self.debug / "run.txt").unlink(missing_ok=True)
 
     def test_status_bar_settings_use_e13_and_preserve_the_clock_offset_bytes(self):
         choices = (("status_volume", "on", 1), ("status_repeat", "on", 2),

@@ -275,6 +275,7 @@ typedef struct Settings {
     bool safe_start_volume;
     uint8_t safe_start_volume_level;
     bool clock_24h;
+    bool status_clock;
     int16_t clock_offset_minutes;
     uint8_t power_on_flags;
     TrackTransition track_transition;

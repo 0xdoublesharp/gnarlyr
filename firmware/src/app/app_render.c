@@ -530,7 +530,7 @@ static StatusBarState current_status_bar(void)
         .locked = app_input_state.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
-        .clock = level ? NULL : clock_text(),
+        .clock = level || !app_settings.settings.status_clock ? NULL : clock_text(),
         .volume = volume,
         .position = position,
         .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,

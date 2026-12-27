@@ -1468,6 +1468,28 @@ static void the_second_block_round_trips_and_its_checksum_guards_the_file(void)
     }
 }
 
+static void the_status_clock_defaults_on_and_can_be_restored_in_an_existing_file(void)
+{
+    Settings settings = settings_defaults();
+    CHECK(settings.status_clock);
+    settings.status_bar_compact = true;
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, base);
+    CHECK_EQUAL(0, base[SECOND_FIELD] & 0x80);
+    CHECK(settings_decode(base, sizeof base, &settings));
+    CHECK(settings.status_clock);
+    settings.status_clock = false;
+    uint8_t hidden[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&settings, base, hidden);
+    CHECK_EQUAL(base[SECOND_FIELD] | 0x80, hidden[SECOND_FIELD]);
+    CHECK(settings_decode(hidden, sizeof hidden, &settings));
+    CHECK(!settings.status_clock);
+    settings.status_clock = true;
+    uint8_t shown[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&settings, hidden, shown);
+    CHECK_EQUAL(0, memcmp(base, shown, sizeof base));
+}
+
 static void the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0(void)
 {
     Settings settings = settings_defaults();
@@ -2444,6 +2466,7 @@ int main(void)
         TEST_CASE(cycle_gain_round_trips_in_the_original_button_slots),
         TEST_CASE(volume_chord_maps_keep_the_v1_record_and_default_to_zero),
         TEST_CASE(the_second_block_round_trips_and_its_checksum_guards_the_file),
+        TEST_CASE(the_status_clock_defaults_on_and_can_be_restored_in_an_existing_file),
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),

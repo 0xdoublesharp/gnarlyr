@@ -287,6 +287,7 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
     settings->startup_animation = (second[PANEL_BYTE] & PANEL_PLAIN_START) == 0;
     settings->hold_back_opens_start = (second[PANEL_BYTE] & PANEL_HOLD_BACK_START) != 0;
     settings->style_flags |= second[PANEL_BYTE] & PANEL_STYLE_BIT;
+    settings->status_clock = (second[PANEL_BYTE] & PANEL_HIDE_CLOCK) == 0;
     read_options(second[OPTIONS_BYTE], settings);
     read_music(second, settings);
     if (home_valid) {

@@ -44,6 +44,7 @@ static const Settings DEFAULTS = {
     .rewind_on_resume = true,
     .safe_start_volume = true,
     .clock_24h = true,
+    .status_clock = true,
     .track_transition = TRACK_TRANSITION_OFF,
     .safe_start_volume_level = SETTINGS_DEFAULT_SAFE_START_VOLUME,
     .transition_tenths = SETTINGS_DEFAULT_TRANSITION_TENTHS,

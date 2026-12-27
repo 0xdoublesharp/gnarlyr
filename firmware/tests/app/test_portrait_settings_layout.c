@@ -216,7 +216,7 @@ static void status_bar_choices_fit_every_size_and_orientation_and_save_independe
                       theme.metrics.screen_width - 2 * theme.metrics.padding);
                 CHECK(item->value(item->context) != NULL);
                 ScreenAction action = item->select(item->context);
-                bool opens = row == 0 || row >= 4;
+                bool opens = row == 0 || row == 4 || row == 5;
                 CHECK_EQUAL(opens, item->opens);
                 CHECK_EQUAL(opens, action.target != NULL);
             }
@@ -944,9 +944,9 @@ static void settings_rows_keep_related_choices_together(void)
          {STR_RESCAN_LIBRARY, STR_AUTO_SCAN, STR_BUILD_COVERS, STR_GENRE_VIEW, STR_FOLDER_VIEW,
           STR_SONG_LIST_VIEW, STR_HIDDEN_TRACKS, STR_BACKUPS, STR_CARD_EJECT, STR_CARD_MOUNT,
           STR_CARD_FORMAT}}};
-    static const StringId status[SETTINGS_STATUS_COUNT] = {STR_STATUS_LAYOUT,   STR_STATUS_VOLUME,
-                                                           STR_STATUS_REPEAT,   STR_STATUS_POSITION,
-                                                           STR_BATTERY_READOUT, STR_BATTERY_STYLE};
+    static const StringId status[SETTINGS_STATUS_COUNT] = {
+        STR_STATUS_LAYOUT,   STR_STATUS_VOLUME, STR_STATUS_REPEAT, STR_STATUS_POSITION,
+        STR_BATTERY_READOUT, STR_BATTERY_STYLE, STR_CLOCK};
     open_grouped();
     for (size_t index = 0; index < sizeof orders / sizeof orders[0]; index++) {
         check_group_order(&orders[index]);

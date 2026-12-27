@@ -129,6 +129,7 @@ enum {
     SETTINGS_THEME_INDEX = 34,
     SETTINGS_STATUS_BAR_INDEX = 40,
     STATUS_BAR_BATTERY_PERCENT_INDEX = 4,
+    STATUS_BAR_CLOCK_INDEX = 6,
     SETTINGS_USB_ANSWER_INDEX = 83,
     MEDIUM_GAIN_STEPS = HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
     HIGH_GAIN_STEPS = HAL_AUDIO_HIGH_ABOVE_LOW_DB,
@@ -12022,6 +12023,46 @@ static void start_app_without_back_hint(void)
     wait_ms(800);
 }
 
+static void hiding_the_status_clock_keeps_the_clock_and_calendar_available(void)
+{
+    start_app_without_back_hint();
+    SettingsStore saved;
+    settings_store_load(&saved);
+    saved.settings.status_clock = false;
+    saved.settings.status_bar_compact = true;
+    CHECK(settings_store_save(&saved));
+    fake_hal_set_wall(1794390060u, 0);
+    restart_app();
+    move_down(4);
+    tap(KEY_PLAY);
+    CHECK(title_is("Clock"));
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) == 0);
+    tap(KEY_PLAY);
+    CHECK(title_is("Calendar"));
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) == 0);
+}
+
+static void the_status_clock_can_be_hidden_across_restarts_and_shown_again(void)
+{
+    start_app_without_back_hint();
+    fake_hal_set_wall(1794390060u, 0);
+    wait_ms(500);
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) != 0);
+    open_setting(SETTINGS_STATUS_BAR_INDEX);
+    move_down(STATUS_BAR_CLOCK_INDEX);
+    tap(KEY_PLAY);
+    CHECK(title_is("Status bar"));
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) == 0);
+    restart_app();
+    wait_ms(800);
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) == 0);
+    open_setting(SETTINGS_STATUS_BAR_INDEX);
+    move_down(STATUS_BAR_CLOCK_INDEX);
+    tap(KEY_PLAY);
+    wait_ms(500);
+    CHECK((app_status_items() & STATUS_BAR_CLOCK) != 0);
+}
+
 static void saving_date_and_time_refreshes_the_status_bar_without_restarting(void)
 {
     start_app_without_back_hint();
@@ -13391,6 +13432,8 @@ int main(void)
         TEST_CASE(the_status_bar_shows_the_set_time_and_nothing_without_one),
         TEST_CASE(date_and_time_opens_next_to_clock_format),
         TEST_CASE(menu_moves_between_date_and_time_fields_with_a_track_loaded),
+        TEST_CASE(hiding_the_status_clock_keeps_the_clock_and_calendar_available),
+        TEST_CASE(the_status_clock_can_be_hidden_across_restarts_and_shown_again),
         TEST_CASE(saving_date_and_time_refreshes_the_status_bar_without_restarting),
         TEST_CASE(the_clock_format_choice_is_saved_and_about_stays_last),
         TEST_CASE(a_calendar_month_title_keeps_its_room_before_the_status_clock),

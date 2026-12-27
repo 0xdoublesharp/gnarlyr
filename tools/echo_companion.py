@@ -15,6 +15,7 @@ DEFAULTS = {
     "battery_care": "charge_to_full",
     "when_plugged_in": "ask",
     "clock_24h": "24h",
+    "status_clock": "on",
     "status_volume": "off",
     "status_repeat": "off",
     "status_position": "off",
@@ -67,7 +68,11 @@ COVER_DIRECTION_SPEC = ("cover_flow_direction", "STR_COVER_FLOW_DIRECTION", "COV
                         ("top_to_bottom", "left_to_right"), ("STR_TOP_TO_BOTTOM", "STR_LEFT_TO_RIGHT"),
                         61, 0x80, 7, 0)
 
+# F0 records a hidden clock so older settings with a clear bit keep showing the time.
+STATUS_CLOCK_SPEC = ("status_clock", "STR_CLOCK", "OFF_ON_OPTIONS", ("off", "on"),
+                     ("STR_OFF", "STR_ON"), 58, 0x80, 7, 0)
 STATUS_SPECS = (
+    STATUS_CLOCK_SPEC,
     ("status_volume", "STR_STATUS_VOLUME", "OFF_ON_OPTIONS", ("off", "on"),
      ("STR_OFF", "STR_ON"), 51, 1, 0, 0),
     ("status_repeat", "STR_STATUS_REPEAT", "OFF_ON_OPTIONS", ("off", "on"),
@@ -138,11 +143,15 @@ class Layout:
                 return "charge_80"
             return PLUG_SAVED[(data[spec[5]] & spec[6]) >> spec[7]]
         index = ((data[spec[5]] & spec[6]) >> spec[7]) - spec[8]
+        if spec is STATUS_CLOCK_SPEC:
+            index = 1 - index
         return spec[3][index] if 0 <= index < len(spec[3]) else DEFAULTS[spec[0]]
 
     def changed(self, spec, value, data):
         changed = bytearray(data)
         index = spec[3].index(value)
+        if spec is STATUS_CLOCK_SPEC:
+            index = 1 - index
         is_plug = spec in (PLUG_SPEC, PLUG_SPEC_CARE_80)
         raw = (PLUG_ANSWERS[index] if is_plug else index + spec[8]) << spec[7]
         changed[spec[5]] = changed[spec[5]] & (255 ^ spec[6]) | raw
