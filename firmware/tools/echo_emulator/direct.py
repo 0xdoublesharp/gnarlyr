@@ -93,12 +93,17 @@ class InstructionCounter(ctypes.Structure):
         if self.active:
             self.count += 1
 
-    def watch(self, uc, begin, end):
-        uc.ctl_remove_cache(begin, end + 1)
-        engine = getattr(uc, "_native_engine", None)
-        if engine is None:
+    def watch(self, uc, begin=1, end=0, *, lib=None):
+        if begin > end:
+            uc.ctl_flush_tb()
+        else:
+            uc.ctl_remove_cache(begin, end + 1)
+        if lib is None:
+            engine = getattr(uc, "_native_engine", None)
+            lib = engine.lib if engine is not None else None
+        if lib is None:
             return uc.hook_add(binding.uc.UC_HOOK_CODE, self._count, None, begin, end)
-        function = ctypes.cast(engine.lib.emu_count_instruction, binding.HOOK_CODE_CFUNC)
+        function = ctypes.cast(lib.emu_count_instruction, binding.HOOK_CODE_CFUNC)
         handle = binding.uc_hook_h()
         status = binding.uclib.uc_hook_add(uc._uch, ctypes.byref(handle), binding.uc.UC_HOOK_CODE,
                                            function, ctypes.byref(self), ctypes.c_uint64(begin),

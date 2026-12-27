@@ -76,8 +76,9 @@ class EchoImageTest(EchoImageHarness):
         machine.hook_symbol("audio_effects_fade_in", fade_in_start)
         rig.open_songs()
         rig.play_song(1)
-        machine.run(until=lambda: starts and max(frames, default=0) >= starts[0] + 3 * length,
+        machine.run(until=lambda: starts and watch["max_frame"] >= starts[0] + 3 * length,
                     until_ms=machine.milliseconds() + 14000)
+        self.assertEqual(watch["max_frame"], max(frames, default=0))
         self.assertEqual(48000, rig.audio.rate)
         self.assertTrue(starts)
         boundary = starts[0]
@@ -101,9 +102,9 @@ class EchoImageTest(EchoImageHarness):
                 checked += 1
         self.assertGreater(checked, length // 2)
         self.assertGreater(loudest(boundary + 2 * length, length), peak / 2)
-        self.assertGreater(watch["instructions"], 20 * length)
+        self.assertGreater(watch["instructions"].count, 20 * length)
         print("\n[Opus shuffle fade] ramp %.1f instructions per output frame"
-              % (watch["instructions"] / (2 * length)))
+              % (watch["instructions"].count / (2 * length)))
         self.assert_healthy(rig.session)
 
 

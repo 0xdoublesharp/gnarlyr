@@ -165,7 +165,8 @@ class EchoImageTest(EchoImageHarness):
 
     def test_integer_tempo_matches_native_pcm_in_the_processing_slot(self):
         import subprocess
-        from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS, UC_HOOK_CODE
+        from unicorn import Uc, UC_ARCH_ARM, UC_MODE_THUMB, UC_MODE_MCLASS
+        from echo_emulator.direct import InstructionCounter
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3
         from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_LR, UC_ARM_REG_SP
         from unicorn.arm_const import UC_ARM_REG_XPSR, UC_CPU_ARM_CORTEX_M3
@@ -196,10 +197,8 @@ class EchoImageTest(EchoImageHarness):
         stack = 0x03003C00
         guard = stack - 2048
         uc.mem_write(guard, b"\xa5" * 64)
-        instructions = [0]
-        def count(cpu, address, size, user):
-            instructions[0] += 1
-        uc.hook_add(UC_HOOK_CODE, count)
+        instructions = InstructionCounter(active=True)
+        instructions.watch(uc, lib=machine._native_lib)
         registers = (UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2, UC_ARM_REG_R3)
         def call(name, *arguments):
             for register, value in zip(registers, arguments):
@@ -252,7 +251,7 @@ class EchoImageTest(EchoImageHarness):
                                 str(speed), str(source), str(target)], check=True)
                 expected = target.read_bytes()
             actual = bytearray()
-            before = instructions[0]
+            before = instructions.count
             for first in range(0, frames, 41):
                 chunk = pcm[first:first + 41]
                 uc.mem_write(source_words, b"".join(struct.pack("<ii", *frame) for frame in chunk))
@@ -267,9 +266,9 @@ class EchoImageTest(EchoImageHarness):
             self.assertEqual(expected, actual, (rate, speed))
             self.assertEqual(b"\xa5" * 64, bytes(uc.mem_read(guard, 64)))
             print("tempo ARM: rate=%d speed=%d frames=%d instructions=%d per_output=%.1f" %
-                   (rate, speed, len(actual) // 8, instructions[0] - before,
-                    (instructions[0] - before) / (len(actual) // 8)))
-            self.assertLessEqual((instructions[0] - before) * rate,
+                   (rate, speed, len(actual) // 8, instructions.count - before,
+                    (instructions.count - before) / (len(actual) // 8)))
+            self.assertLessEqual((instructions.count - before) * rate,
                                   (len(actual) // 8) * 60_000_000, (rate, speed))
         self.assertEqual(process.stored, bytes(uc.mem_read(process.base, len(process.stored))))
         self.assert_healthy(rig.session)

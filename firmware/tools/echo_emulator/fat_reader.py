@@ -1,5 +1,6 @@
 """Reads files back from the emulated internal drive's FAT32 volume, as a host would."""
 import struct
+from functools import lru_cache
 from pathlib import Path
 
 SECTOR = 512
@@ -54,7 +55,9 @@ class FatReader:
             extension = extension.lower()
         return stem + "." + extension if extension else stem
 
-    def long_piece(self, entry):
+    @staticmethod
+    @lru_cache(maxsize=1024)
+    def long_piece(entry):
         units = [struct.unpack_from("<H", entry, offset)[0] for offset in LONG_OFFSETS]
         return "".join(chr(unit) for unit in units if unit not in (0, 0xFFFF))
 

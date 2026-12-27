@@ -111,8 +111,7 @@ class Overlay:
         native = getattr(machine, "_native", None)
         if native is not None and RAM_BASE <= self.base and self.base + len(self.stored) <= RAM_BASE + RAM_SIZE:
             lib = machine._native_lib
-            return bool(lib.emu_core0_memcmp(native, self.base, self.header, len(self.header))
-                        and lib.emu_core0_memcmp(native, self.base, self.stored, len(self.stored)))
+            return bool(lib.emu_core0_memcmp(native, self.base, self.stored, len(self.stored)))
         return (machine.read_memory(self.base, len(self.header)) == self.header
                 and machine.read_memory(self.base, len(self.stored)) == self.stored)
 
@@ -609,12 +608,14 @@ class Machine:
     def _map_native_mmc(self, controller, base):
         lib = self._native_lib
         mmc_ptr = [None]
+        last_sync = None
 
         def sync_state():
-            ptr = mmc_ptr[0]
-            if ptr is not None:
-                lib.emu_mmc_sync(ptr, controller.busy_until,
-                                 controller.regs.get(devices.MMC_RINTSTS, 0))
+            nonlocal last_sync
+            state = controller.busy_until, controller.regs.get(devices.MMC_RINTSTS, 0)
+            if state != last_sync:
+                lib.emu_mmc_sync(mmc_ptr[0], *state)
+                last_sync = state
 
         def slow_read(offset, size):
             try:
@@ -635,8 +636,7 @@ class Machine:
                         controller.read_queue.clear()
                         buf = (ctypes.c_uint32 * len(words)).from_buffer(words)
                         lib.emu_mmc_load_fifo(ptr, buf, len(words))
-                    lib.emu_mmc_sync(ptr, controller.busy_until,
-                                     controller.regs.get(devices.MMC_RINTSTS, 0))
+                    sync_state()
             except BaseException as error:
                 direct.callback_failed(self.uc, error)
 
@@ -665,7 +665,6 @@ class Machine:
     def build_memory(self):
         self.gpio = [devices.Gpio(self, port) for port in range(3)]
         self.cru = devices.Cru(self)
-        self.systick = devices.Systick(self)
         self.usb = devices.UsbCore(self)
         self.pmu = devices.Pmu(self)
         self.vop = devices.Vop(self)
@@ -699,6 +698,7 @@ class Machine:
                 self._core1_ram_view = memoryview(
                     (ctypes.c_uint8 * CORE1_RAM_SIZE).from_address(core1_ptr)).cast("B")
                 self.panel.attach_native(self._native_lib, self._native_lib.emu_core0_panel(native))
+        self.systick = devices.NativeSystick(self) if self._native is not None else devices.Systick(self)
         if self._native is None:
             self.uc.mem_map(RAM_BASE, RAM_SIZE)
             self.uc.mem_map(CORE1_RAM_BASE, CORE1_RAM_SIZE)

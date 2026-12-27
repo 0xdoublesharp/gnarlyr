@@ -91,6 +91,8 @@ class RegisterFile:
         self.masked = masked
 
     def read(self, offset, size):
+        if size == 4 and not (offset & 3):
+            return self.read_word(offset) & 0xFFFFFFFF
         word = self.read_word(offset & ~3)
         shift = (offset & 3) * 8
         return (word >> shift) & ((1 << (size * 8)) - 1)
@@ -487,93 +489,16 @@ class Dmac(RegisterFile):
 
 
 class Systick(RegisterFile):
+    base_cycle = 0
+    enabled = False
+    tick_interrupt = False
+    reload = 0
+    delivered_wraps = 0
+    vtor = 0
+
     def __init__(self, machine):
         super().__init__()
         self.machine = machine
-        self._base_cycle = 0
-        self._enabled = False
-        self._tick_interrupt = False
-        self._reload = 0
-        self._delivered_wraps = 0
-        self._vtor = 0
-
-    @property
-    def base_cycle(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return hdr.systick_base_cycle if hdr is not None else self._base_cycle
-
-    @base_cycle.setter
-    def base_cycle(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_base_cycle = value
-        else:
-            self._base_cycle = value
-
-    @property
-    def enabled(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return bool(hdr.systick_enabled) if hdr is not None else self._enabled
-
-    @enabled.setter
-    def enabled(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_enabled = 1 if value else 0
-        else:
-            self._enabled = bool(value)
-
-    @property
-    def tick_interrupt(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return bool(hdr.systick_tick_interrupt) if hdr is not None else self._tick_interrupt
-
-    @tick_interrupt.setter
-    def tick_interrupt(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_tick_interrupt = 1 if value else 0
-        else:
-            self._tick_interrupt = bool(value)
-
-    @property
-    def reload(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return hdr.systick_reload if hdr is not None else self._reload
-
-    @reload.setter
-    def reload(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_reload = value
-        else:
-            self._reload = value
-
-    @property
-    def delivered_wraps(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return hdr.systick_delivered_wraps if hdr is not None else self._delivered_wraps
-
-    @delivered_wraps.setter
-    def delivered_wraps(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_delivered_wraps = value
-        else:
-            self._delivered_wraps = value
-
-    @property
-    def vtor(self):
-        hdr = getattr(self.machine, "_native_header", None)
-        return hdr.systick_vtor if hdr is not None else self._vtor
-
-    @vtor.setter
-    def vtor(self, value):
-        hdr = getattr(self.machine, "_native_header", None)
-        if hdr is not None:
-            hdr.systick_vtor = value
-        else:
-            self._vtor = value
 
     def elapsed(self):
         return self.machine.cycles() - self.base_cycle
@@ -592,11 +517,7 @@ class Systick(RegisterFile):
         return self.reload - self.elapsed() % (self.reload + 1)
 
     def acknowledge(self):
-        native = getattr(self.machine, "_native", None)
-        if native is not None:
-            self.machine._native_lib.emu_core0_systick_acknowledge(native)
-        else:
-            self._delivered_wraps = self.wraps()
+        self.delivered_wraps = self.wraps()
 
     def read_word(self, offset):
         if offset == SYSTICK_CURRENT:
@@ -612,12 +533,8 @@ class Systick(RegisterFile):
         return super().read_word(offset)
 
     def restart(self):
-        native = getattr(self.machine, "_native", None)
-        if native is not None:
-            self.machine._native_lib.emu_core0_systick_restart(native)
-        else:
-            self._base_cycle = self.machine.cycles()
-            self._delivered_wraps = 0
+        self.base_cycle = self.machine.cycles()
+        self.delivered_wraps = 0
 
     def write_word(self, offset, value):
         if offset == SYSTICK_CTRL:
@@ -641,6 +558,31 @@ class Systick(RegisterFile):
                 self.machine.system_reset_requested()
         else:
             super().write_word(offset, value)
+
+
+def _systick_field(name, convert=int):
+    def read(timer):
+        return convert(getattr(timer.machine._native_header, name))
+
+    def write(timer, value):
+        setattr(timer.machine._native_header, name, convert(value))
+
+    return property(read, write)
+
+
+class NativeSystick(Systick):
+    base_cycle = _systick_field("systick_base_cycle")
+    enabled = _systick_field("systick_enabled", bool)
+    tick_interrupt = _systick_field("systick_tick_interrupt", bool)
+    reload = _systick_field("systick_reload")
+    delivered_wraps = _systick_field("systick_delivered_wraps")
+    vtor = _systick_field("systick_vtor")
+
+    def acknowledge(self):
+        self.machine._native_lib.emu_core0_systick_acknowledge(self.machine._native)
+
+    def restart(self):
+        self.machine._native_lib.emu_core0_systick_restart(self.machine._native)
 
 
 class UsbCore(RegisterFile):

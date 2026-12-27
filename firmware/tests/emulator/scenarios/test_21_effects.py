@@ -27,18 +27,14 @@ class EchoImageTest(EchoImageHarness):
                    volume=volume, module_elfs=self.module_elfs)
 
     def count_effects(self, machine):
-        from unicorn import UC_HOOK_CODE
+        from echo_emulator.direct import InstructionCounter
         _, effects = self.module(machine, "effects")
         names = ("effects_module_", "crossfeed", "boost", "skip")
         chosen = sorted(address for name, address in effects.symbols.items()
                         if any(part in name for part in names))
         after = min(address for address in effects.symbols.values() if address > chosen[-1])
-        counted = [0, False]
-
-        def count(uc, address, size, user):
-            counted[0] += counted[1]
-
-        machine.uc.hook_add(UC_HOOK_CODE, count, None, chosen[0], after - 1)
+        counted = InstructionCounter()
+        counted.watch(machine.uc, chosen[0], after - 1)
         return counted
 
     def effects_load(self, rig, label, rate):
@@ -55,16 +51,16 @@ class EchoImageTest(EchoImageHarness):
         plain = self.busy_percent(rig, idle, MEASURE_MS)
         chosen[0] = ALL_EFFECTS
         rig.run_for(200)
-        counted[1] = True
+        counted.active = True
         effected = self.busy_percent(rig, idle, MEASURE_MS)
         self.assertEqual([], rig.audio.underruns(started))
         self.assert_healthy(rig.session)
-        counted[1] = False
-        per_frame = counted[0] / (rate * MEASURE_MS / 1000)
+        counted.active = False
+        per_frame = counted.count / (rate * MEASURE_MS / 1000)
         print("\n[%s] core 0 busy %.1f %% without effects, %.1f %% with crossfeed, skip silence "
               "and speech boost; %.1f effect instructions per output frame"
               % (label, plain, effected, per_frame))
-        self.assertGreater(counted[0], 0)
+        self.assertGreater(counted.count, 0)
         self.assertLess(effected - plain, EFFECTS_LOAD_LIMIT_PERCENT)
 
     def test_all_effects_play_44_khz_music_without_underruns(self):
