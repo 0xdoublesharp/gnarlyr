@@ -217,6 +217,7 @@ if(ARM_GCC)
             --budget-bytes ${ECHO_APP_RAM_BUDGET_BYTES}
             ${target_audit_definitions}
     )
+    set_tests_properties(target_audit PROPERTIES COST 900)
     add_test(NAME device_build
         COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -DPRESET=device
             -P ${PROJECT_SOURCE_DIR}/cmake/check_device_build.cmake
@@ -235,6 +236,10 @@ if(ARM_GCC)
         SKIP_RETURN_CODE 77
     )
     if(EXISTS ${PROJECT_SOURCE_DIR}/.venv/bin/python)
+        add_test(NAME emulator_thumb_execution
+            COMMAND ${PROJECT_SOURCE_DIR}/.venv/bin/python
+                ${CMAKE_CURRENT_SOURCE_DIR}/emulator/test_unicorn.py
+        )
         include(${PROJECT_SOURCE_DIR}/cmake/emulator_timeout.cmake)
         echo_emulator_timeout(echo_scenario_timeout 900)
         file(GLOB echo_image_scenarios CONFIGURE_DEPENDS
@@ -286,7 +291,7 @@ if(ARM_GCC)
                 SKIP_RETURN_CODE 77
                 LABELS echo_image
                 PROCESSORS 1
-                COST 100
+                COST 1000
                 TIMEOUT ${echo_scenario_timeout}
             )
         endforeach()
