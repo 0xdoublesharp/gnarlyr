@@ -10,6 +10,7 @@ import sys
 
 from echo_debug import IDENTITY
 import fuzz_seeds
+import unicorn_engine
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / "firmware"
@@ -345,6 +346,8 @@ def arguments():
     parser.add_argument("action", choices=("setup", "build", "test", "sim", "fuzz", "analyze", "regen", "sizes",
                                            "install-device", "formal"))
     parser.add_argument("--check", action="store_true", help="regen: fail if generated sources or assets are stale")
+    parser.add_argument("--fast-unicorn", action="store_true",
+                        help="setup: download and build the pinned ARM-only test engine on Scratch")
     parser.add_argument("--existing", action="store_true", help="sizes: read existing release/device builds without rebuilding")
     parser.add_argument("--dry-run", action="store_true", help="install-device: freeze, prove and back up without installing")
     parser.add_argument("--owner-approved", action="store_true", help="install-device: confirm owner approval for this installation and exact-model recovery readiness")
@@ -368,7 +371,8 @@ def arguments():
     parser.add_argument("--card", type=Path, help="Simulator music directory")
     parser.add_argument("--internal", type=Path, help="Simulator internal-storage music directory")
     args = parser.parse_args()
-    for enabled, action, option in ((args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
+    for enabled, action, option in ((args.fast_unicorn, "setup", "--fast-unicorn"),
+                                   (args.check, "regen", "--check"), (args.existing, "sizes", "--existing"),
                                    (args.dry_run or args.owner_approved, "install-device", "--dry-run/--owner-approved")):
         if enabled and args.action != action:
             parser.error(f"{option} requires {action}")
@@ -428,6 +432,8 @@ def main(argv=None):
         run_analyze(args.part or list(ANALYZE_PARTS), env, python, args.jobs)
         return
     if args.action == "setup":
+        if args.fast_unicorn:
+            unicorn_engine.setup(SOURCE, env, python)
         print(f"Source: {SOURCE}; output: {SOURCE / 'build'} -> {(SOURCE / 'build').resolve()}")
         return
     preset = "dev" if args.action in ("test", "sim") else args.preset
@@ -457,6 +463,7 @@ def main(argv=None):
             print("Build targets:", "all" if targets is None else ", ".join(targets) or "none")
             return
         compile_targets("dev", env, targets)
+        unicorn_engine.select(SOURCE / "build", env)
         command = ["ctest", "--preset", "dev", "--output-on-failure", "--no-tests=error",
                    "-j", str(args.test_jobs or args.jobs)]
         if regex:

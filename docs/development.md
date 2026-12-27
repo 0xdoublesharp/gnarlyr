@@ -97,6 +97,14 @@ The `dev` preset compiles host code at `-O1` with debug information, assertions 
 
 ### Emulator speed
 
+For faster ARM tests, run `python3 tools/firmware.py setup --fast-unicorn --jobs 2` once in the worktree. Setup downloads the Unicorn 2.1.4 source archive from PyPI, checks its SHA-256, applies [the ARM patch](../tools/unicorn-arm.patch) with `patch`, and builds the library with CMake. It runs the Thumb regression tests before installing the library under `firmware/build/unicorn`. Repeating setup checks the cached library. The Python environment stays unchanged.
+
+`python3 tools/firmware.py test` selects the prepared library when the source pin, patch and host architecture match. A normal test run never downloads Unicorn. Use `ECHO_UNICORN=stock` to compare with the installed package. An explicit `LIBUNICORN_PATH` takes precedence. For a standalone Python scenario or benchmark, set `LIBUNICORN_PATH` to the directory containing the library printed by setup.
+
+The patch counts ordinary Thumb instructions in the translated code. Conditional IT instructions and addresses with user code hooks keep Unicorn's callback path. The built-in counter can increment directly while below the limit. In interrupt handlers, ordinary returns can jump to a cached block after checking for exception return addresses. The memory model checks watch ranges by page and retains the write checks for executable RAM.
+
+On AArch64 hosts, translated code checks the exit flag before calling the helper that stops execution. On Apple silicon the CPU loop keeps translated code executable between blocks and switches back for code generation and patching. The instruction budgets, interrupt schedule, device models and firmware scenarios are the same with either engine.
+
 The ARM emulator builds a native C accelerator, `firmware/tools/echo_emulator/native/echo_emu_native.c`, on first use with the system `cc` against the installed Unicorn. It caches the library as `libecho_emu_native_<hash>` under `firmware/build/native_cache`, which the wrapper keeps on Scratch, and rebuilds it when the source or the Unicorn library's path changes. If it can't be built, the emulator uses its Python hooks. Set `ECHO_EMU_NATIVE=0` to force the Python path; `emulator_snapshot_parity_native` and `emulator_snapshot_parity_python` run the same snapshot check both ways.
 
 Scenarios can boot once and reuse the state: `Session.snapshot()` and `Rig.snapshot()` capture the machine in memory, and `restore()` puts it back before the next case. The heavy small-block feed sweeps are split into separate tests, and their generated audio is cached under `fixture_cache` beside the device image.

@@ -7,6 +7,36 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
 import firmware
 import fuzz_seeds
+import unicorn_engine
+
+
+class UnicornEngineTests(unittest.TestCase):
+    def test_test_runs_only_select_a_matching_prepared_library(self):
+        build = Path("/build")
+        library = unicorn_engine.library_path(build)
+        env = {}
+        with mock.patch.object(Path, "is_file", autospec=True, side_effect=lambda path: path == library):
+            with mock.patch("builtins.print"):
+                unicorn_engine.select(build, env)
+            self.assertEqual(env["LIBUNICORN_PATH"], str(library.parent))
+            self.assertEqual(env["ECHO_EXPECT_UNICORN"], str(library))
+            with mock.patch.object(unicorn_engine, "SHA256", "different pin"):
+                other = {}
+                unicorn_engine.select(build, other)
+                self.assertEqual(other, {})
+
+    def test_explicit_library_and_stock_selections_are_preserved(self):
+        for env in ({"LIBUNICORN_PATH": "/custom"}, {"ECHO_UNICORN": "stock"}):
+            expected = env.copy()
+            with mock.patch.object(Path, "is_file", return_value=True):
+                unicorn_engine.select(Path("/build"), env)
+            self.assertEqual(env, expected)
+
+    def test_setup_rejects_an_unverified_archive_before_extraction(self):
+        with mock.patch.object(unicorn_engine.urllib.request, "urlopen") as download:
+            download.return_value.__enter__.return_value.read.return_value = b"not the pinned source"
+            with self.assertRaisesRegex(ValueError, "checksum"):
+                unicorn_engine.unpack(Path("/build"))
 
 
 class FocusedBuildTests(unittest.TestCase):
