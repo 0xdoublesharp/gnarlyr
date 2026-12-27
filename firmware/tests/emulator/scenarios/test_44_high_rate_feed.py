@@ -3,6 +3,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -58,21 +59,22 @@ STEADY = (192000, SWEEP + "|" + SWEEP)
 UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
 OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
-WAV = ("05 High rate.wav", ["-c:a", "pcm_s24le"])
+WAV = ("05 High rate.wav", ("-c:a", "pcm_s24le"))
 
 
 def flac(block_frames):
-    return ("05 High rate.flac", ["-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample",
-                                  "24", "-frame_size", str(block_frames)])
+    return ("05 High rate.flac", ("-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample",
+                                  "24", "-frame_size", str(block_frames)))
 
 
+@lru_cache(maxsize=1)
 def encode(media, sound):
     name, codec = media
     with tempfile.TemporaryDirectory() as directory:
         path = Path(directory) / name
         source = "aevalsrc='%s':s=%d:d=%d" % (sound[1], sound[0], SECONDS)
         subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", source, "-map_metadata",
-                        "-1", "-fflags", "+bitexact"] + codec + [str(path)], check=True)
+                        "-1", "-fflags", "+bitexact", *codec, str(path)], check=True)
         return name, path.read_bytes()
 
 

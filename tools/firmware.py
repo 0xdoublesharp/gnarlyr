@@ -93,6 +93,7 @@ def configure(preset, env, python):
             raise SystemExit("Missing prerequisite: clang; see README.md")
         command.append(f"-DCMAKE_C_COMPILER={compiler}")
     launcher = shutil.which("sccache", path=env["PATH"]) if env.get("ECHO_COMPILER_CACHE", "1") != "0" else None
+    env["ECHO_AUDIT_COMPILER_LAUNCHER"] = launcher or ""
     command.append(f"-DCMAKE_C_COMPILER_LAUNCHER={launcher or ''}")
     run(command, env)
 
@@ -461,7 +462,7 @@ def main(argv=None):
     if args.action == "test":
         regex = GROUPS.get(args.group, args.regex)
         try:
-            tests = selected_tests(regex, env)
+            tests = selected_tests(regex, env) if regex or args.list else None
             targets = build_targets(tests, target_artifacts()) if regex else None
         except ValueError as error:
             parser.error(str(error))

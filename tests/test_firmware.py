@@ -81,6 +81,7 @@ class CompilerCacheTests(unittest.TestCase):
         with mock.patch.object(firmware.shutil, "which", return_value=installed):
             with mock.patch.object(firmware, "run") as run:
                 firmware.configure("release", env, Path("/python"))
+        self.assertEqual(env["ECHO_AUDIT_COMPILER_LAUNCHER"], run.call_args.args[0][-1].split("=", 1)[1])
         return run.call_args.args[0][-1]
 
     def test_cache_is_enabled_by_default_when_installed(self):

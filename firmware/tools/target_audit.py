@@ -1,4 +1,5 @@
 import argparse
+import os
 import subprocess
 import sys
 import tempfile
@@ -61,7 +62,9 @@ def compile_object(compiler, flags, source, source_root, output_directory):
     name = "_".join(source.relative_to(source_root).with_suffix(".o").parts)
     output = output_directory / name
     private = ["-iquote", str(module_directory(source, source_root))]
-    subprocess.run([compiler, *TARGET_FLAGS, *flags, *private, "-c", str(source), "-o", str(output)],
+    launcher = os.environ.get("ECHO_AUDIT_COMPILER_LAUNCHER")
+    command = [launcher, compiler] if launcher else [compiler]
+    subprocess.run([*command, *TARGET_FLAGS, *flags, *private, "-c", str(source), "-o", str(output)],
                    check=True)
     return output
 
