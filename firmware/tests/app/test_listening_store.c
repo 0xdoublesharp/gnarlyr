@@ -13,12 +13,17 @@ enum {
     BIG_TRACK_BYTES = 32,
     BIG_PATH_BYTES = 48,
     BIG_STRINGS = BIG_SONGS * BIG_TRACK_BYTES,
+    BIG_NAMES = BIG_SONGS * BIG_PATH_BYTES,
+    BIG_ALBUM = BIG_STRINGS + BIG_NAMES + sizeof("Album\0Artist"),
+    BIG_ALBUM_BYTES = 16,
+    BIG_ARTIST = BIG_ALBUM + BIG_ALBUM_BYTES,
+    BIG_GROUP_BYTES = 12,
     CARD_WINDOW_BYTES = 4096,
     ADDED_SONGS = 12
 };
 
 typedef struct BigLibrary {
-    uint8_t bytes[BIG_SONGS * (BIG_TRACK_BYTES + BIG_PATH_BYTES)];
+    uint8_t bytes[BIG_ARTIST + BIG_GROUP_BYTES];
     Library library;
     uint32_t window;
     int card_reads;
@@ -314,6 +319,18 @@ static bool read_big(void *context, uint32_t offset, void *buffer, uint32_t leng
     return true;
 }
 
+static void add_big_library_metadata(void)
+{
+    memcpy(big.bytes + BIG_STRINGS + BIG_NAMES, "Album\0Artist", sizeof("Album\0Artist"));
+    store_put32(big.bytes + BIG_ALBUM, BIG_NAMES);
+    store_put32(big.bytes + BIG_ARTIST, BIG_NAMES + sizeof("Album"));
+    big.library.sections[LIBRARY_ALBUMS] =
+        (LibrarySectionInfo){.offset = BIG_ALBUM, .count = 1, .record_size = BIG_ALBUM_BYTES};
+    big.library.sections[LIBRARY_ARTISTS] =
+        (LibrarySectionInfo){.offset = BIG_ARTIST, .count = 1, .record_size = BIG_GROUP_BYTES};
+    big.library.sections[LIBRARY_ALBUM_ARTISTS] = big.library.sections[LIBRARY_ARTISTS];
+}
+
 static void open_big_library(void)
 {
     reset();
@@ -329,7 +346,8 @@ static void open_big_library(void)
     big.library.sections[LIBRARY_TRACKS] =
         (LibrarySectionInfo){.count = BIG_SONGS, .record_size = BIG_TRACK_BYTES};
     big.library.sections[LIBRARY_STRINGS] = (LibrarySectionInfo){
-        .offset = BIG_STRINGS, .count = BIG_SONGS * BIG_PATH_BYTES, .record_size = 1};
+        .offset = BIG_STRINGS, .count = BIG_ALBUM - BIG_STRINGS, .record_size = 1};
+    add_big_library_metadata();
     big.window = UINT32_MAX;
     store.library = &big.library;
 }
