@@ -27,7 +27,7 @@ From FiiO stock firmware (V2.0.0, V3.0.0 or V3.1.0):
 3. Safely eject both player drives, unplug USB, and fully power off and back on with **Power**. Leave the player powered while it updates.
 4. Wait for Gnarlyr to boot, check **Settings → About**, and let the first library scan finish before reconnecting USB.
 
-After first install, you can manage music, settings, language packs, and updates through [Gnarlyr Companion](https://gnarlyr.com/companion.html) (including **Find my player** in Companion 1.1 and in-app eject on macOS) or by standard USB file copy.
+After first install, you can manage music, settings, language packs, and updates with the [desktop app](https://gnarlyr.com/companion.html#desktop-install) or by standard USB file copy. In Gnarlyr Deck 1.1, use **Find my player**. On macOS you can eject from the app.
 
 #### From Podium or other custom firmware
 
@@ -47,7 +47,7 @@ FiiO's FAT32 updater can fail its header check if `ECHOECHO.img` is fragmented o
 python3 tools/echo_debug.py first-install /path/to/ECHOECHO.img
 ```
 
-Run from the checkout with the stock ECHO in USB storage mode and no other pending `.IMG` file on internal storage. When it prints `ready_for_restart`, unplug USB and power-cycle normally. If contiguous allocation fails, free some internal space and retry. (Gnarlyr Companion uses the same contiguous-copy method.)
+Run from the checkout with the stock ECHO in USB storage mode and no other pending `.IMG` file on internal storage. When it prints `ready_for_restart`, unplug USB and power-cycle normally. If contiguous allocation fails, free some internal space and retry. The desktop app uses the same contiguous-copy method.
 
 #### Why this name
 

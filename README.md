@@ -12,7 +12,7 @@
 </p>
 <p align="center"><a href="https://gnarlyr.com">Website</a> · <a href="https://gnarlyr.com/docs.html">Player guide</a> · <a href="https://github.com/0xdoublesharp/gnarlyr/releases">Downloads</a> · <a href="CONTRIBUTING.md">Contribute</a> · <a href="#support-gnarlyr">Support</a></p>
 
-Flip through album covers, reorder Up Next, build Mixtapes, and tune your headphones on pocket hi-fi hardware. Gnarlyr pairs portable C firmware with Gnarlyr Companion so your library, themes, and language packs stay effortless to manage.
+Flip through album covers, reorder Up Next, build Mixtapes, and tune your headphones on pocket hi-fi hardware. Use the desktop app to manage your library, themes, and language packs.
 
 | [Snowsky ECHO](https://gnarlyr.com/echo/docs.html) | [Snowsky ECHO MINI](https://gnarlyr.com/echo-mini/docs.html) | [Fosi Audio DAP Neo](https://gnarlyr.com/fosi-dap-neo/docs.html) |
 |:---:|:---:|:---:|
@@ -34,11 +34,13 @@ Read the [player guide](firmware/docs/user-guide.md) for daily use and [help and
 
 ## Get Gnarlyr
 
-Download Gnarlyr Companion and firmware from [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) and verify files against `SHA256SUMS`. See [downloads](docs/downloads.md) for release channels and [CHANGELOG.md](CHANGELOG.md) for version history.
+Download the desktop app and firmware from [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) and verify files against `SHA256SUMS`. See [downloads](docs/downloads.md) for release channels and [CHANGELOG.md](CHANGELOG.md) for version history.
 
-### Gnarlyr Companion
+### Desktop app
 
-Open the [Companion download page](https://gnarlyr.com/companion.html#get) for macOS (Apple Silicon), Windows (x64), or Linux (x86_64). Use Gnarlyr Companion to install or update firmware, sync music, build Mixtapes, manage themes and fonts, and install custom language packs.
+**Gnarlyr Companion** 1.0 supports the full-size ECHO. Starting with 1.1, the app is called **Gnarlyr Deck** and supports all four models. Use it to install or update firmware, sync music, make mixtapes, and manage themes, fonts, and language packs.
+
+[Download the app](https://gnarlyr.com/companion.html#get) or [follow the install and upgrade steps](https://gnarlyr.com/companion.html#desktop-install) for Windows x64, macOS, or Linux x86_64. Companion 1.0 runs on Apple Silicon. Deck 1.1 also runs on Intel Macs.
 
 ### Gnarlyr firmware
 
@@ -61,7 +63,7 @@ Seven languages are built into the firmware, with matching [downloadable languag
 | [`docs/`](docs/) | Development workflow, downloads, file formats, language packs, and hardware playbooks |
 | [`ghidra/`](ghidra/) | Stock-firmware analysis scripts |
 
-Gnarlyr Companion lives in its own private [source repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
+The desktop app lives in its own private [source repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
 
 To try the firmware without a player, [choose your model and run the simulator or emulator](firmware/README.md#player-presets).
 

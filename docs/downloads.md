@@ -1,6 +1,6 @@
 # Builds and downloads
 
-Download Gnarlyr firmware and Gnarlyr Companion from [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases). Always verify files against the release's `SHA256SUMS`. Firmware releases use `vVERSION` tags; Gnarlyr Companion installers use `desktop-vVERSION` tags.
+Download Gnarlyr firmware and the desktop app from [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases). Always verify files against the release's `SHA256SUMS`. Firmware releases use `vVERSION` tags. Desktop installers use `desktop-vVERSION` tags.
 
 ## User downloads
 
@@ -38,17 +38,15 @@ Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all thr
 
 ## Desktop
 
-Download Gnarlyr Companion installers from the `desktop-vVERSION` releases or the [Companion download page](https://gnarlyr.com/companion.html#get). Available packages depend on the platforms built for that release:
+Choose the [desktop download](https://gnarlyr.com/companion.html#get) for your computer and check it against `SHA256SUMS` from the same `desktop-vVERSION` release. Companion 1.0 is for the full-size ECHO. **Gnarlyr Deck** is the new name from 1.1 and supports all four players. [Install or upgrade the desktop app](https://gnarlyr.com/companion.html#desktop-install) before connecting the player.
 
-- macOS: `gnarlyr-desktop-macos-arm64.dmg`, `gnarlyr-desktop-macos-arm64.zip`, `gnarlyr-desktop-macos-x64.dmg`
-- Windows: `gnarlyr-desktop-windows-x64.exe`
-- Linux: `gnarlyr-desktop-linux-x86_64.AppImage`
+| System | First install | Upgrading from Companion |
+| --- | --- | --- |
+| Windows x64 | Run `gnarlyr-desktop-windows-x64.exe` and open the app from Start. | Use the same per-user or all-users option and installation folder. |
+| macOS | Drag the app from the DMG to Applications. Companion 1.0 uses `gnarlyr-desktop-macos-arm64.dmg` on Apple Silicon. Deck 1.1 uses `gnarlyr-desktop-macos-universal.dmg` on Apple Silicon and Intel. | The Companion updater on Apple Silicon still selects the arm64 DMG. Open Deck from Applications and check your library before removing Companion. |
+| Linux x86_64 | Run `chmod +x gnarlyr-desktop-linux-x86_64.AppImage`, then `./gnarlyr-desktop-linux-x86_64.AppImage` in the download folder. | Launch the new AppImage. If Deck offers to replace Companion, check the path and keep the backup. Otherwise, update your launcher to use the new file. |
 
-Versioned download URL format:
-
-```text
-https://github.com/0xdoublesharp/gnarlyr/releases/download/desktop-vVERSION/gnarlyr-desktop-macos-arm64.dmg
-```
+Choose **Check for updates** in Companion or **Settings → Updates → Check now** in Deck. **Stable** offers regular releases. **Nightly** includes published previews and also changes the firmware offers. **Download update** verifies the installer and saves it to Downloads. Finish transfers and quit the app before installing. Keep the existing profile folder so Deck can open your library, playlists, and settings.
 
 ## Maintainer publishing
 

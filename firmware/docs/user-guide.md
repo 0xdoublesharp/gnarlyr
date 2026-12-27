@@ -22,7 +22,7 @@ Back up internal storage and charge the battery first. Download `ECHOECHO.img` a
 
 - For step-by-step first install, migrating from Podium or other custom firmware, and troubleshooting ("Briefly shows Updating"), see [device-install.md](device-install.md#first-install-copy-one-file).
 - On first start with a microSD card, Gnarlyr builds your library automatically. You can browse as soon as it reports `Library: N tracks`. Album art builds in the background on the charge screen, in standby, or after 35 seconds idle (or on demand under **Settings → Library → Build album covers**). Wait for the initial library scan to finish before plugging into a computer.
-- Use [Gnarlyr Companion](https://gnarlyr.com/companion.html) to sync music, manage themes and fonts, edit settings, and prepare updates.
+- Use [Gnarlyr Deck 1.1](https://gnarlyr.com/companion.html#desktop-install) to sync music, manage themes and fonts, edit settings, and prepare updates.
 
 ## Home
 
@@ -153,7 +153,7 @@ Depeche Mode/Violator/
 2. Copy music to either drive.
 3. Disconnect safely in either way:
    - **On your computer:** Eject both drives (Finder or `diskutil eject`).
-   - **On the player:** Hold **Back** (or **Side Vol−** on DAP Neo) for ~1 second. Gnarlyr displays **Disconnecting…** while requesting a safe eject from Gnarlyr Companion on macOS (showing **Eject on computer** after 15 seconds if still mounted). While it waits, or after **Eject on computer** appears, tap **Back** to keep using the drives, or hold it for 3 seconds to disconnect anyway (risking data loss). If the computer is asleep, gone or no longer answering, the first hold disconnects at once, and **Disconnected too soon** appears only if a copy may be incomplete.
+   - **On the player:** Hold **Back** (or **Side Vol−** on DAP Neo) for ~1 second. Gnarlyr displays **Disconnecting…** while requesting a safe eject from the desktop app on macOS (showing **Eject on computer** after 15 seconds if still mounted). While it waits, or after **Eject on computer** appears, tap **Back** to keep using the drives, or hold it for 3 seconds to disconnect anyway (risking data loss). If the computer is asleep, gone or no longer answering, the first hold disconnects at once, and **Disconnected too soon** appears only if a copy may be incomplete.
 4. After ejecting, Gnarlyr runs **Checking for changes**. Unchanged tracks reuse cached tags, so adding albums is fast. Run **Settings → Library → Rescan library** if you edited tags without changing file size or timestamp.
 
 Unplugging before ejecting triggers **Unplugged too soon** and may lose recent writes. The message stays away when the computer had already gone and never wrote to the drives.
@@ -166,7 +166,7 @@ Plugging into a computer opens **Computer found** with four options:
 
 | Choice | What it does |
 |---|---|
-| **Connect to computer** | Mounts player drives for music transfers, updates, and Gnarlyr Companion. Stops local playback. |
+| **Connect to computer** | Mounts player drives for music transfers, updates, and Gnarlyr Deck. Stops local playback. |
 | **Charge & play** | Charges the battery while you keep listening (nothing mounts on the computer). |
 | **Run from USB power** | Holds current battery charge on USB without climbing to 100% (ECHO and DAP Neo; charges first if battery is low). See [Run from USB power](#run-from-usb-power). |
 | **USB audio (DAC)** | Turns the player into a USB sound card for your computer or phone. Stops local playback. See [Using the player as a USB DAC](#using-the-player-as-a-usb-dac). |
@@ -174,7 +174,7 @@ Plugging into a computer opens **Computer found** with four options:
 - **Default countdown:** **Connect to computer** is highlighted for a quick **▶** press. Ignoring the prompt counts down 15 seconds and defaults to **Charge & play**; pressing a volume button pauses the countdown.
 - **Remember choice:** Hold **▶** on any choice to save it as **Settings → Connections → When plugged in** (which also includes **Ask** and, on ECHO and DAP Neo, [**Battery care (80%)**](#battery-care-80)). Wall chargers never prompt.
 - **Charge screen & power-on:** Plugging into a computer from the charge screen shows the same prompt and returns to charging when done. **Settings → Power & battery → Power on** chooses whether leaving the charge screen requires a 2-second **Hold** (default) or a single **Press** of Power. From completely off, hold Power until the player boots.
-- **Companion brightness preview:** While connected in USB storage mode, **Your ECHO → Display → Preview on ECHO** in Gnarlyr Companion lets you test brightness live before saving.
+- **Brightness preview** — With a full-size ECHO in USB storage mode, open **Your player → Settings → Display** in Gnarlyr Deck. Choose **Preview on ECHO** to test brightness before saving.
 
 ## Switching USB modes
 
@@ -231,11 +231,11 @@ Run your player as a USB sound card for a computer or phone (phones require a da
 
   With **Hold this level** and **Don't charge**, a battery below 3.6 V charges until it recovers, and the row shows **Battery low**. While charging is off or only topping up, the header shows a plug or **USB** in place of the battery level. The 8 GB ECHO MINI always charges.
 - **EQ in USB audio:** Your equalizer also shapes PCM sound from the computer, on every player and at every rate up to 192 kHz, with up to 10 filters and the same headroom protection as local playback. At 176.4 kHz a 10-filter curve can include up to 7 shelves, and at 192 kHz up to 4; when a curve has more, its last filters are left out at that rate. On ECHO and DAP Neo, curves with up to 3 filters run in the DAC up to 176.4 kHz, which uses less battery. DoP64 always plays untouched.
-- **Live EQ from your computer:** Open **Sound** in Gnarlyr Companion while the player is in USB audio and edit the 10-band or parametric EQ. You hear each change as you make it, and the player shows `Live from PC`. The player goes back to its own equalizer when you stop, close Companion or unplug. Choose **Save to player** in Companion to keep the curve.
+- **Live EQ from your computer** — Choose USB audio on the player and select it as your computer’s sound output. Open **Sound** in Gnarlyr Deck 1.1. If Linux asks for access, choose **Copy setup command**, run it once, and reconnect. Edit the curve to hear each change while the player shows `Live from PC`. The player returns to its own equalizer when you stop, close Deck, or unplug. To keep the curve, choose the save button for your model, such as **Save to ECHO**.
 
 ## Build the library on a computer
 
-Building large libraries and cover art on a computer is faster than scanning on the player. Gnarlyr Companion bundles **echo-sync**, or you can run `python3 tools/echo_sync.py` from `firmware/` (Python 3.10+ with `python3 -m pip install -r tools/requirements.txt`).
+Building large libraries and cover art on a computer is faster than scanning on the player. Gnarlyr Deck bundles **echo-sync**, or you can run `python3 tools/echo_sync.py` from `firmware/` (Python 3.10+ with `python3 -m pip install -r tools/requirements.txt`).
 
 1. Copy music to the player over USB or via a card reader.
 2. Run `python3 tools/echo_sync.py /Volumes/CARD` (Windows: `tools\echo_sync.bat E:`). When both drives of the same USB player are mounted, it merges both (use `--internal PATH` to specify the internal mount).
@@ -416,9 +416,9 @@ Seven languages ship built in (English, German, Spanish, French, Japanese, Portu
 
 ### Music fonts
 
-Song titles can use a different language from the menus. Start Gnarlyr 1.1 on your player before adding a font. For missing characters, choose **Install missing fonts** in [Gnarlyr Companion](https://gnarlyr.com/companion.html#music-fonts).
+Song titles can use a different language from the menus. Start Gnarlyr 1.1 on your player before adding a font. On the full-size ECHO, choose **Install missing fonts** in [Companion 1.0](https://gnarlyr.com/companion.html#music-fonts).
 
-In Companion 1.1, go to **Your player → Languages → Song names & lyrics** to install **Core CJK + International**. The first download needs an internet connection. You can install offline if the pack is already on your computer.
+In Gnarlyr Deck 1.1, go to **Your player → Languages → Song names & lyrics** and choose a **Character style**, then **Install**. The first download needs an internet connection. You can install offline if the pack is already on your computer.
 
 To copy a pack yourself:
 
@@ -430,7 +430,7 @@ Core covers common Simplified and Traditional Chinese, Japanese, Korean, and oth
 
 ### Chinese tags and Pinyin sorting
 
-If older songs show garbled text, or you want Chinese names sorted by Pinyin, download [`cjk.tbl`](https://gnarlyr.com/fonts.html#chinese-tags) separately. Show hidden files and put the table in `/.gnarlyr/fonts/` on internal storage or the microSD card. Create the folder if needed. Then [build the library on a computer](#build-the-library-on-a-computer): Gnarlyr Companion and echo-sync read the table to decode legacy GBK and Big5 tags and sort Chinese names by pronunciation. **Settings → Library → Rescan library** on the player doesn’t read `cjk.tbl` yet, so build the library on the computer again after a rescan on the player.
+If older songs show garbled text, or you want Chinese names sorted by Pinyin, download [`cjk.tbl`](https://gnarlyr.com/fonts.html#chinese-tags) separately. Show hidden files and put the table in `/.gnarlyr/fonts/` on internal storage or the microSD card. Create the folder if needed. Then [build the library on a computer](#build-the-library-on-a-computer): Gnarlyr Deck and echo-sync read the table to decode legacy GBK and Big5 tags and sort Chinese names by pronunciation. **Settings → Library → Rescan library** on the player doesn’t read `cjk.tbl` yet, so build the library on the computer again after a rescan on the player.
 
 <a id="text-size"></a>
 
@@ -460,7 +460,7 @@ The screen shows which side is playing, such as `A · Before` or `B · Edited`, 
 
 Choose **+ Parametric** in **Quick Settings → Equalizer** or **Settings → Sound → Equalizer** to start a blank profile. Back out before your first edit to keep the current curve. Choose **Add filter** to begin, then **Save to slot** to keep a copy. The editor suggests the first unused slot when one is available.
 
-In Companion 1.1, open **Sound**. In the curve’s **…** menu choose **Open or export an EQ file…**, then **Send to player**. Confirm the music drive, safely eject every player drive, and select the file in **Quick Settings → Equalizer**. Disabled filters stay in the text file and are skipped on the player.
+In Gnarlyr Deck 1.1, open **Sound**. In the curve’s **…** menu choose **Open or export an EQ file…**, then **Send to player**. Confirm the music drive, safely eject every player drive, and select the file in **Quick Settings → Equalizer**. Disabled filters stay in the text file and are skipped on the player.
 
 **Settings → Sound → Parametric EQ** edits up to 10 independent filters (**Peak**, **Low shelf**, or **High shelf**):
 
@@ -598,7 +598,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 
 - **Install a pack:** Copy `.gtheme` files into `.gnarlyr/themes/` on your microSD card (or internal storage if no card is inserted) and eject. Packs can style palettes, Cassette labels, VU meters, and Spectrum stages.
 - **Safety & power:** Missing or damaged active packs fall back cleanly to the built-in default. Indexed photo backgrounds on Now Playing use slightly more battery while the screen is on.
-- **Create or browse:** Use **Themes → Gallery** in Gnarlyr Companion, design online in [Theme Studio](https://gnarlyr.com/studio.html), or build from [`examples/themes`](../../examples/themes) with `firmware/tools/theme_pack.py` (see [theme-format.md](../../docs/theme-format.md)).
+- **Create or browse:** Use **Themes → Gallery** in Gnarlyr Deck, design online in [Theme Studio](https://gnarlyr.com/studio.html), or build from [`examples/themes`](../../examples/themes) with `firmware/tools/theme_pack.py` (see [theme-format.md](../../docs/theme-format.md)).
 
 ## Changing the buttons
 
@@ -660,7 +660,7 @@ Open **Settings → Display & text → Status bar** to choose the **Layout** (**
 ## Clock and calendar
 
 - **Set on player:** Open **Settings → Display & text → Date & time** to set year (`2024–2099`), month, day, hour, minute, and UTC offset (`−12:00` to `+14:00` in 15-minute steps; adjust manually for daylight saving). Use **Vol±** to change, **Menu** / hold **Menu** to move fields, **▶** to save, and **Back** to cancel. Choose 12-hour or 24-hour display in **Clock format**.
-- **Set from Mac:** Connect in **Connect to computer** mode. Run `python3 tools/echo_debug.py set-time` on your Mac to send the time and UTC offset and eject the player. Companion can change the UTC offset on Gnarlyr 1.1, but ejecting in Companion does not set the clock.
+- **Set from Mac:** Connect in **Connect to computer** mode. Run `python3 tools/echo_debug.py set-time` on your Mac to send the time and UTC offset and eject the player. Deck can change the UTC offset on Gnarlyr 1.1, but ejecting in Deck does not set the clock.
 - **DAP Neo** saves local time to its hardware clock and stores the UTC offset in settings. Stop playback before setting the clock. Turn the wheel to change a value and press **Center** to advance. Press **Center** on the UTC offset to save. Double-click **Center** to cancel when the Back shortcut is enabled.
 - **View:** **Home → Clock** shows time, weekday, and date; press **▶** for a monthly **Calendar** (**Vol±** changes months, **▶** returns to today).
 
@@ -670,10 +670,10 @@ Open **Home → Recap → Moments** while playing and choose **Save moment** (up
 
 ## Listening and lyrics
 
-For song titles in Companion 1.1, choose **Home → Recap → Export plays** on the player and open **Your player → Listening history** in Companion. Companion imports only `/.scrobbler.log`. Copy any numbered logs to your computer over USB. Each drive keeps the last 4,096 plays, so export regularly.
+For song titles in Gnarlyr Deck 1.1, choose **Home → Recap → Export plays** on the player and open **Your player → Listening history** in Deck. Deck imports only `/.scrobbler.log`. Copy any numbered logs to your computer over USB. Each drive keeps the last 4,096 plays, so export regularly.
 
 - **Listening Recap (`Home → Recap`):** Tracks total listening time, plays, skips, and top songs, albums, and artists. **Highlights** turns **This month**, **Last month**, **This year**, or **All time** into swipeable summary cards (covers, top fives, streaks, wired/Bluetooth/DAC split, and lossy/lossless/hi-res split; monthly/yearly views require a set clock).
-- **Scrobbling:** **Export plays** writes UTC listening history to `/.scrobbler.log` in Rockbox format.
+- **Scrobbling:** **Export plays** writes UTC listening history in Rockbox format. Check the filename after each export. The player starts with `/.scrobbler.log` and uses a numbered file after a history reset or when the previous log no longer matches the start of the new export.
 - **Reset history:** Hold **▶** on **Home → Recap** for **Export and clear**, **Clear now**, or **Cancel**. Moments and Favorites are always kept.
 - **Lyrics:** Place a timed `.lrc` file with the matching filename stem beside a song, or rely on embedded synced lyrics in metadata tags when no timed `.lrc` sidecar is present (ID3v2.2/2.3/2.4 `SYLT` and `USLT`, FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`). Open via **Quick Settings → Lyrics**, hold **Menu** on Now Playing, or hold **Center** on Now Playing on DAP Neo; scroll lines with **Vol±**.
 
