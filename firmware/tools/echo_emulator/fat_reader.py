@@ -16,6 +16,12 @@ LONG_OFFSETS = (1, 3, 5, 7, 9, 14, 16, 18, 20, 22, 24, 28, 30)
 CHAIN_LIMIT = 1 << 20
 
 
+@lru_cache(maxsize=1024)
+def _long_piece(entry):
+    units = [struct.unpack_from("<H", entry, offset)[0] for offset in LONG_OFFSETS]
+    return "".join(chr(unit) for unit in units if unit not in (0, 0xFFFF))
+
+
 class FatReader:
     def __init__(self, disk, start):
         self.disk = disk
@@ -55,11 +61,8 @@ class FatReader:
             extension = extension.lower()
         return stem + "." + extension if extension else stem
 
-    @staticmethod
-    @lru_cache(maxsize=1024)
-    def long_piece(entry):
-        units = [struct.unpack_from("<H", entry, offset)[0] for offset in LONG_OFFSETS]
-        return "".join(chr(unit) for unit in units if unit not in (0, 0xFFFF))
+    def long_piece(self, entry):
+        return _long_piece(bytes(entry))
 
     def entries(self, first):
         """name -> (is a folder, first cluster, size) for one folder."""
