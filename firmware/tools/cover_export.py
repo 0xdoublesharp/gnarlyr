@@ -15,6 +15,8 @@ from fnv import FNV_PRIME, fnv1a
 MAGIC = b"DSCV"
 VERSION = 1
 FULL_SIZE = 222
+NEO_SIZE = 240
+COVER_SIZES = (FULL_SIZE, NEO_SIZE)
 HALF_SIZE = 56
 HEADER = struct.Struct("<4sHHHHI")
 ENTRY = struct.Struct("<II")
@@ -30,8 +32,6 @@ FOLDER_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 MAX_COVERS = 0xFFFF
 STAMP = struct.Struct("<I")
 STAMP_NUMBERS = struct.Struct("<III")
-RECORD_BYTES = (FULL_SIZE * FULL_SIZE + HALF_SIZE * HALF_SIZE) * 2
-SLOT_BYTES = ENTRY.size + STAMP.size + RECORD_BYTES
 FILE_ART = 4
 WORD_MASK = 0xFFFFFFFF
 UNKNOWN_STAMP = 0
@@ -41,6 +41,32 @@ JPEG_FRAMES = (0xC0, 0xC1, 0xC2)
 JPEG_COMPONENTS = (1, 3, 4)
 JPEG_PRECISION = 8
 OGG_PICTURE_KEY = "metadata_block_picture"
+
+
+def record_bytes(full_size):
+    return (full_size * full_size + HALF_SIZE * HALF_SIZE) * 2
+
+
+def slot_bytes(full_size):
+    return ENTRY.size + STAMP.size + record_bytes(full_size)
+
+
+RECORD_BYTES = record_bytes(FULL_SIZE)
+SLOT_BYTES = slot_bytes(FULL_SIZE)
+
+
+def cached_cover_size(header, capacity):
+    if len(header) < HEADER.size:
+        return FULL_SIZE
+    magic, version, count, full, half, stamps = HEADER.unpack_from(header)
+    if (magic, version, full, half) != (MAGIC, VERSION, NEO_SIZE, HALF_SIZE):
+        return FULL_SIZE
+    index_end = HEADER.size + count * ENTRY.size
+    if index_end + count * record_bytes(full) > capacity:
+        return FULL_SIZE
+    if stamps and (stamps < index_end or stamps + count * STAMP.size > capacity):
+        return FULL_SIZE
+    return full
 
 
 @dataclass
@@ -390,14 +416,14 @@ def pack_pixels(pixels):
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 
-def cover_record(image):
-    return pack_pixels(cover_pixels(image, FULL_SIZE)) + pack_pixels(cover_pixels(image, HALF_SIZE))
+def cover_record(image, full_size=FULL_SIZE):
+    return pack_pixels(cover_pixels(image, full_size)) + pack_pixels(cover_pixels(image, HALF_SIZE))
 
 
-def encode_records(records):
+def encode_records(records, full_size=FULL_SIZE):
     keys = sorted(records)[:MAX_COVERS]
     offset = HEADER.size + ENTRY.size * len(keys)
-    header = HEADER.pack(MAGIC, VERSION, len(keys), FULL_SIZE, HALF_SIZE, 0)
+    header = HEADER.pack(MAGIC, VERSION, len(keys), full_size, HALF_SIZE, 0)
     index, data = bytearray(), bytearray()
     for key in keys:
         index += ENTRY.pack(key, offset + len(data))
@@ -405,29 +431,31 @@ def encode_records(records):
     return header + bytes(index) + bytes(data)
 
 
-def encode_covers(images):
-    return encode_records({key: cover_record(images[key]) for key in sorted(images)[:MAX_COVERS]})
+def encode_covers(images, full_size=FULL_SIZE):
+    records = {key: cover_record(images[key], full_size) for key in sorted(images)[:MAX_COVERS]}
+    return encode_records(records, full_size)
 
 
-def stamped_layout(capacity):
-    slots = min(max(capacity - HEADER.size, 0) // SLOT_BYTES, MAX_COVERS)
+def stamped_layout(capacity, full_size=FULL_SIZE):
+    slots = min(max(capacity - HEADER.size, 0) // slot_bytes(full_size), MAX_COVERS)
     stamps_start = HEADER.size + slots * ENTRY.size
     return slots, stamps_start, stamps_start + slots * STAMP.size
 
 
-def stamped_size(count):
-    return HEADER.size + count * SLOT_BYTES
+def stamped_size(count, full_size=FULL_SIZE):
+    return HEADER.size + count * slot_bytes(full_size)
 
 
-def encode_stamped(records, stamps, capacity):
-    slots, stamps_start, records_start = stamped_layout(capacity)
+def encode_stamped(records, stamps, capacity, full_size=FULL_SIZE):
+    stride = record_bytes(full_size)
+    slots, stamps_start, records_start = stamped_layout(capacity, full_size)
     keys = sorted(records)[:slots]
-    data = bytearray(records_start + len(keys) * RECORD_BYTES)
-    HEADER.pack_into(data, 0, MAGIC, VERSION, len(keys), FULL_SIZE, HALF_SIZE, stamps_start)
+    data = bytearray(records_start + len(keys) * stride)
+    HEADER.pack_into(data, 0, MAGIC, VERSION, len(keys), full_size, HALF_SIZE, stamps_start)
     offsets = {}
     next_offset = records_start
     for index, key in enumerate(keys):
-        if len(records[key]) != RECORD_BYTES:
+        if len(records[key]) != stride:
             raise ValueError(f"cover record for {key:08x} is {len(records[key])} bytes")
         stamp = stamps.get(key, UNKNOWN_STAMP)
         offset = offsets.get(stamp)
@@ -435,8 +463,8 @@ def encode_stamped(records, stamps, capacity):
             offset = next_offset
             if stamp:
                 offsets[stamp] = offset
-            data[offset:offset + RECORD_BYTES] = records[key]
-            next_offset += RECORD_BYTES
+            data[offset:offset + stride] = records[key]
+            next_offset += stride
         ENTRY.pack_into(data, HEADER.size + index * ENTRY.size, key, offset)
         STAMP.pack_into(data, stamps_start + index * STAMP.size, stamp)
     return bytes(data)
@@ -512,6 +540,11 @@ def collect_covers(root, sources, convert=unchanged, describe=None, *, internal=
     return covers
 
 
+def collect_records(root, sources, full_size, describe=None, *, internal=None):
+    return collect_covers(root, sources, lambda image: cover_record(image, full_size), describe,
+                          internal=internal)
+
+
 def collect_images(root, sources, convert=unchanged):
     covers = collect_covers(root, sources, convert)
     return covers.records, covers.missing
@@ -519,6 +552,8 @@ def collect_images(root, sources, convert=unchanged):
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Export album covers for the player")
+    parser.add_argument("--cover-size", type=int, choices=COVER_SIZES, default=FULL_SIZE,
+                        help="full cover side in pixels (default 222, use 240 for DAP Neo)")
     parser.add_argument("--music", type=Path, required=True, help="music root (read only)")
     parser.add_argument("--library", type=Path,
                         help="an existing library.db for this music root, to skip the tag scan")
@@ -543,7 +578,7 @@ def main(argv=None):
     images, missing = collect_images(root, sources)
     for album in missing:
         print(f"no cover: {album}", file=sys.stderr)
-    data = encode_covers(images)
+    data = encode_covers(images, arguments.cover_size)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
     print(f"{len(images)} covers, {len(missing)} albums without art, "

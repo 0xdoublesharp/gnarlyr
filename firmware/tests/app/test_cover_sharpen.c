@@ -8,6 +8,7 @@
 enum {
     ALBUM = 0,
     ALBUMS = 4,
+    COVER_SLOT_SIDE = COVER_BUILD_SIZE == 240 ? 112 : 111,
     CLOSE = 24
 };
 
@@ -20,7 +21,8 @@ static CoverSlot *slot_with_a_large_cover(void)
     Library *library = fixture_library_open(&fixture);
     large_covers_add(library, ALBUMS);
     cover_cache_open(&cache, library);
-    CHECK_EQUAL(COVER_LARGE_SIZE, cache.covers.full_size);
+    CHECK_EQUAL(COVER_BUILD_SIZE, cache.covers.full_size);
+    CHECK_EQUAL(COVER_SLOT_SIDE, cover_slot_side(&cache));
     CHECK(cover_cache_load_half(&cache, 0, ALBUM));
     return &cache.halves[0];
 }
@@ -28,7 +30,7 @@ static CoverSlot *slot_with_a_large_cover(void)
 static const Color *slot_row(const CoverSlot *slot, int row)
 {
     StoredRows *stored = playing_work_stored(&cache, slot->blocks);
-    stored->first = COVER_LARGE_SIZE;
+    stored->first = COVER_MAX_SIZE;
     stored->side = COVER_SLOT_SIDE;
     stored->last = COVER_SLOT_SIDE;
     stored->packed = slot->packed;
@@ -48,8 +50,10 @@ static int far_pixels(const CoverSlot *slot, int row)
     const Color *pixels = slot_row(slot, row);
     int far = 0;
     for (int x = 0; x < COVER_SLOT_SIDE; x++) {
-        bool edge = (2 * (x + row)) % 24 >= 22;
-        far += !edge && !close(pixels[x], large_cover_pixel(2 * (uint32_t)x, 2 * (uint32_t)row));
+        uint32_t sx = (uint32_t)x * COVER_BUILD_SIZE / COVER_SLOT_SIDE;
+        uint32_t sy = (uint32_t)row * COVER_BUILD_SIZE / COVER_SLOT_SIDE;
+        bool edge = (sx + sy) % 24 >= 22;
+        far += !edge && !close(pixels[x], large_cover_pixel(sx, sy));
     }
     return far;
 }
@@ -143,11 +147,11 @@ static void the_target_is_found_once_and_read_straight_from_the_card(void)
     CHECK(cover_target_stored(&cache, ALBUM));
     CHECK(!cover_sharpen_target(&cache, ALBUM));
     StoredRows *stored = playing_work_stored(&cache, NULL);
-    stored->side = COVER_LARGE_SIZE;
-    stored->last = COVER_LARGE_SIZE;
-    for (uint32_t row = 0; row < COVER_LARGE_SIZE; row += 17) {
+    stored->side = COVER_BUILD_SIZE;
+    stored->last = COVER_BUILD_SIZE;
+    for (uint32_t row = 0; row < COVER_BUILD_SIZE; row += 17) {
         const Color *pixels = cover_sharp_rows(stored, (int)row);
-        for (uint32_t x = 0; x < COVER_LARGE_SIZE; x++) {
+        for (uint32_t x = 0; x < COVER_BUILD_SIZE; x++) {
             CHECK_EQUAL(large_cover_pixel(x, row), pixels[x]);
         }
     }

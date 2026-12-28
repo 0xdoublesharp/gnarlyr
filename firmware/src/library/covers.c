@@ -38,7 +38,7 @@ static bool header_valid(const uint8_t *header, uint16_t *full_size)
     uint16_t full = (uint16_t)bytes_le16(header + FULL_FIELD);
     *full_size = full;
     return bytes_le16(header + VERSION_FIELD) == COVERS_VERSION &&
-           (full == COVER_FULL_SIZE || full == COVER_LARGE_SIZE) &&
+           (full == COVER_FULL_SIZE || full == COVER_LARGE_SIZE || full == COVER_MAX_SIZE) &&
            bytes_le16(header + HALF_FIELD) == COVER_HALF_SIZE;
 }
 
@@ -164,47 +164,43 @@ static uint16_t blend_pixel(uint16_t a, uint16_t b)
     return (uint16_t)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
 }
 
-static uint32_t source_row(uint32_t row)
+static uint32_t source_row(uint32_t row, uint32_t side)
 {
+    if (side == COVER_MAX_SIZE) {
+        return row * COVER_MAX_SIZE / COVER_FULL_SIZE;
+    }
     return row == 0 ? 0 : 2 * row - (row <= COVER_HALF_SIZE ? 1 : 2);
 }
 
-static void shrink_row(const uint16_t *top, const uint16_t *bottom, uint16_t *pixels)
+static void shrink_row(const uint16_t *top, const uint16_t *bottom, uint16_t *pixels, uint32_t side)
 {
     for (uint32_t x = 0; x < COVER_FULL_SIZE; x++) {
-        uint32_t first = source_row(x);
-        uint32_t last = source_row(x + 1) - 1;
+        uint32_t first = source_row(x, side);
+        uint32_t last = source_row(x + 1, side) - 1;
         pixels[x] = blend_pixel(blend_pixel(top[first], top[last]),
                                 blend_pixel(bottom[first], bottom[last]));
     }
 }
 
-static uint32_t rows_that_fit(uint32_t row)
-{
-    uint32_t room = (COVER_FULL_SIZE - row) * COVER_FULL_SIZE / COVER_LARGE_SIZE;
-    uint32_t end = row;
-    while (end < COVER_FULL_SIZE && source_row(end + 1) - source_row(row) <= room) {
-        end++;
-    }
-    return end;
-}
-
 static uint32_t shrink_part(const Covers *covers, uint32_t record, uint32_t row, uint16_t *pixels)
 {
-    uint16_t spare[2 * COVER_LARGE_SIZE];
-    uint32_t end = rows_that_fit(row);
-    uint32_t first = source_row(row);
-    bool fits = end > row;
-    end = fits ? end : row + 1;
-    uint32_t count = source_row(end) - first;
-    uint16_t *rows = fits ? pixels + COVER_FULL_PIXELS - count * COVER_LARGE_SIZE : spare;
+    uint16_t spare[3 * COVER_MAX_SIZE];
+    uint32_t side = covers->full_size;
+    uint32_t room = (COVER_FULL_SIZE - row) * COVER_FULL_SIZE / side;
+    uint32_t first = source_row(row, side);
+    uint32_t end = row + 1;
+    while (end < COVER_FULL_SIZE && source_row(end + 1, side) - first <= room) {
+        end++;
+    }
+    uint32_t count = source_row(end, side) - first;
+    uint16_t *rows = count <= room ? pixels + COVER_FULL_PIXELS - count * side : spare;
     if (!covers_read_rows(covers, record, first, count, rows)) {
         return 0;
     }
     for (; row < end; row++) {
-        const uint16_t *top = rows + (source_row(row) - first) * COVER_LARGE_SIZE;
-        const uint16_t *bottom = rows + (source_row(row + 1) - 1 - first) * COVER_LARGE_SIZE;
-        shrink_row(top, bottom, pixels + row * COVER_FULL_SIZE);
+        const uint16_t *top = rows + (source_row(row, side) - first) * side;
+        const uint16_t *bottom = rows + (source_row(row + 1, side) - 1 - first) * side;
+        shrink_row(top, bottom, pixels + row * COVER_FULL_SIZE, side);
     }
     return end;
 }
@@ -212,7 +208,7 @@ static uint32_t shrink_part(const Covers *covers, uint32_t record, uint32_t row,
 uint32_t covers_read_full_part(const Covers *covers, uint32_t record, uint32_t row,
                                uint16_t *pixels)
 {
-    if (covers->full_size == COVER_LARGE_SIZE) {
+    if (covers->full_size > COVER_FULL_SIZE) {
         return shrink_part(covers, record, row, pixels);
     }
     uint32_t count =

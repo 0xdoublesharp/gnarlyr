@@ -22,7 +22,6 @@ enum {
     COVERS_CAPACITY = 1024 * 1024,
     SCRATCH_SIZE = 16 * 1024 * 1024,
     RECORD_SLOT = 8 + 4 + COVER_BUILD_RECORD_BYTES,
-    COVER_RECORD_BYTES = (222 * 222 + 56 * 56) * 2,
     COVER_HALF_BYTES = 56 * 56 * 2
 };
 
@@ -749,7 +748,7 @@ static void old_generation_stamps_are_decoded_again(void)
     uint32_t stamps_start = bytes_le32(covers_file.bytes + 12);
     uint32_t record_at = bytes_le32(covers_file.bytes + COVERS_HEADER_SIZE + 4);
     bytes_put_le32(covers_file.bytes + stamps_start, legacy);
-    memset(covers_file.bytes + record_at, 0, COVER_RECORD_BYTES);
+    memset(covers_file.bytes + record_at, 0, COVER_BUILD_RECORD_BYTES);
     CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
     CHECK_EQUAL(1u, stats.covers);
     CHECK_EQUAL(0u, stats.reused);
@@ -1241,7 +1240,7 @@ static void source_count_does_not_scan_past_available_slots(void)
     CHECK_EQUAL(1u, stats.next_album);
 }
 
-static void a_legacy_112_covers_file_is_rebuilt_at_222(void)
+static void a_legacy_112_covers_file_is_rebuilt_at_the_board_size(void)
 {
     CoverStats stats;
     three_albums();
@@ -1257,7 +1256,7 @@ static void a_legacy_112_covers_file_is_rebuilt_at_222(void)
     CHECK_EQUAL(0u, stats.reused);
     Covers covers;
     CHECK(covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
-    CHECK_EQUAL(COVER_LARGE_SIZE, covers.full_size);
+    CHECK_EQUAL(BOARD_DISPLAY_HEIGHT == 240 ? 240 : 222, covers.full_size);
     CHECK_EQUAL(RED.pixel, cover_pixel("Alpha"));
     CHECK_EQUAL(GREEN.pixel, cover_pixel("Beta"));
     CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
@@ -1269,7 +1268,7 @@ int main(void)
         TEST_CASE(covers_only_read_the_layout_and_refuse_unreadable_albums),
         TEST_CASE(an_unreadable_track_path_does_not_remove_its_cached_cover),
         TEST_CASE(the_first_build_decodes_every_album),
-        TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_222),
+        TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_the_board_size),
         TEST_CASE(a_later_track_supplies_embedded_art),
         TEST_CASE(an_embedded_picture_has_the_stamp_the_desktop_tools_write),
         TEST_CASE(an_unchanged_card_reuses_every_cover),

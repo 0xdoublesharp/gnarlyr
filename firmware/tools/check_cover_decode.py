@@ -11,11 +11,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
 from art_codec import rgb565
-from cover_export import square_crop
+import cover_export
 
-FULL = 222
-HALF = 56
-RECORD_BYTES = (FULL * FULL + HALF * HALF) * 2
 EXIT_BASE = 10
 RESULTS = {0: "ok", 1: "unsupported", 2: "corrupt", 3: "too big", 4: "no memory"}
 PASS_STARTS = [(0, 0, 8, 8), (4, 0, 8, 8), (0, 4, 4, 8), (2, 0, 4, 4), (0, 2, 2, 4), (1, 0, 2, 2),
@@ -85,13 +82,13 @@ def area_average(image, cells):
     return result
 
 
-def reference_record(image):
-    cropped = square_crop(image.convert("RGB"))
-    full = area_average(cropped, FULL)
-    full_image = Image.new("RGB", (FULL, FULL))
+def reference_record(image, full_size=cover_export.FULL_SIZE):
+    cropped = cover_export.square_crop(image.convert("RGB"))
+    full = area_average(cropped, full_size)
+    full_image = Image.new("RGB", (full_size, full_size))
     full_image.putdata(full)
     pixels = [rgb565(*pixel) for pixel in full]
-    pixels += [rgb565(*pixel) for pixel in area_average(full_image, HALF)]
+    pixels += [rgb565(*pixel) for pixel in area_average(full_image, cover_export.HALF_SIZE)]
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 
@@ -343,9 +340,11 @@ def check_case(tool, work, case):
         print(f"ok   {case.name}: {outcome}")
         return None
     record = record_path.read_bytes()
-    if len(record) != RECORD_BYTES:
+    full_size = next((size for size in cover_export.COVER_SIZES
+                      if len(record) == cover_export.record_bytes(size)), None)
+    if full_size is None:
         return f"{case.name}: record is {len(record)} bytes"
-    mean, worst, p99 = compare(record, reference_record(case.reference))
+    mean, worst, p99 = compare(record, reference_record(case.reference, full_size))
     passed = mean <= case.mean_limit and worst <= case.max_limit and p99 <= case.p99_limit
     print(f"{'ok  ' if passed else 'FAIL'} {case.name}: mean {mean:.2f} (limit {case.mean_limit}), "
           f"99% {p99} (limit {case.p99_limit}), worst {worst} (limit {case.max_limit})")

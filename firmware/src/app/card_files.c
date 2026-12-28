@@ -32,7 +32,8 @@
 enum {
     PREPARE_NOTICE_CAPACITY = 96,
     SMALL_FILE_BYTES = 4096,
-    COVERS_FILE_BYTES = 80 * 1024 * 1024
+    // Reserve room for at least 750 covers before the first scan.
+    COVERS_FILE_BYTES = (COVER_BUILD_SIZE == COVER_MAX_SIZE ? 88 : 80) * 1024 * 1024
 };
 
 typedef struct CardFile {
@@ -108,8 +109,12 @@ bool card_files_missing(size_t index)
 
 CORE_COLD static HalReserveResult reserve_covers(const char *path)
 {
-    static const uint32_t SIZES[] = {COVERS_FILE_BYTES, 32 * 1024 * 1024, 16 * 1024 * 1024,
-                                     8 * 1024 * 1024, 4 * 1024 * 1024};
+    static const uint32_t SIZES[] = {COVERS_FILE_BYTES,
+#if BOARD_DISPLAY_HEIGHT == 240
+                                     80 * 1024 * 1024,
+#endif
+                                     32 * 1024 * 1024,  16 * 1024 * 1024,
+                                     8 * 1024 * 1024,   4 * 1024 * 1024};
     HalReserveResult result = HAL_RESERVE_NO_SPACE;
     for (size_t index = 0; index < sizeof SIZES / sizeof SIZES[0]; index++) {
         result = hal_file_reserve(path, SIZES[index]);

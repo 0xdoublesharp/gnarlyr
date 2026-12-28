@@ -862,11 +862,6 @@ def art_describer(volume, internal=None):
     return describe
 
 
-def covers_capacity(path, count):
-    return target_size(existing_size(path), cover_export.stamped_size(count),
-                       COVERS_FILE.standard_size)
-
-
 def check_music_paths(card):
     folders = [card]
     while folders:
@@ -902,11 +897,16 @@ def build_covers(drives, sources, options):
     card = drives.card.root
     check_album_paths(card, sources, drives.internal_root)
     step("Finding album covers...")
-    covers = cover_export.collect_covers(card, sources, cover_export.cover_record,
-                                         art_describer(drives.card.volume, drives.internal),
-                                         internal=drives.internal_root)
-    capacity = covers_capacity(card / DATA_FOLDER / COVERS_FILE.name, len(covers.records))
-    data = cover_export.encode_stamped(covers.records, covers.stamps, capacity)
+    path = card / DATA_FOLDER / COVERS_FILE.name
+    existing = existing_size(path)
+    header = read_prefix(path, cover_export.HEADER.size)
+    full_size = cover_export.cached_cover_size(header, existing or 0)
+    covers = cover_export.collect_records(card, sources, full_size,
+                                          art_describer(drives.card.volume, drives.internal),
+                                          internal=drives.internal_root)
+    needed = cover_export.stamped_size(len(covers.records), full_size)
+    capacity = target_size(existing, needed, COVERS_FILE.standard_size)
+    data = cover_export.encode_stamped(covers.records, covers.stamps, capacity, full_size)
     print(f"{plural(len(covers.records), 'cover')}, {len(covers.missing):,} without art")
     for album in covers.missing if options.verbose else ():
         print(f"  no cover: {album}")

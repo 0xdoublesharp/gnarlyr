@@ -3,12 +3,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/cover_sizes.h"
 #include "library/byte_source.h"
 #include "library/library_builder.h"
 #include "library/library_scan.h"
 
 enum {
-    COVER_BUILD_RECORD_BYTES = (222 * 222 + 56 * 56) * 2,
+    COVER_BUILD_RECORD_BYTES =
+            (COVER_BUILD_SIZE * COVER_BUILD_SIZE + COVER_HALF_SIZE * COVER_HALF_SIZE) *
+        2,
     COVER_BUILD_MAX_COVERS = 0xFFFF
 };
 

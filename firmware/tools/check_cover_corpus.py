@@ -16,15 +16,11 @@ from mutagen.oggopus import OggOpus
 from mutagen.oggvorbis import OggVorbis
 from PIL import Image, ImageDraw, ImageOps
 
+import check_cover_build
 import check_cover_decode
 import cover_export
 from make_test_library import syncsafe
 
-FULL = 222
-HALF = 56
-RECORD_BYTES = (FULL * FULL + HALF * HALF) * 2
-HEADER = struct.Struct("<4sHHHHI")
-ENTRY = struct.Struct("<II")
 ARTIST = "Tester"
 FRONT = 3
 OTHER = 0
@@ -438,10 +434,10 @@ def build_corpus(root, source, large=True):
     return corpus.albums
 
 
-def box_record(image):
+def box_record(image, full_size):
     square = cover_export.square_crop(image.convert("RGB"))
-    full = square.resize((FULL, FULL), Image.Resampling.BOX)
-    half = square.resize((HALF, HALF), Image.Resampling.BOX)
+    full = square.resize((full_size, full_size), Image.Resampling.BOX)
+    half = square.resize((cover_export.HALF_SIZE, cover_export.HALF_SIZE), Image.Resampling.BOX)
     pixels = [cover_export.rgb565(*pixel) for pixel in struct.iter_unpack("3B", full.tobytes() + half.tobytes())]
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
@@ -470,26 +466,19 @@ def identify(record, references):
     return scored[0][1], scored[0][0]
 
 
-def read_covers(data):
-    magic, version, count, full, half, _ = HEADER.unpack_from(data, 0)
-    if magic != b"DSCV" or version != 1 or (full, half) != (FULL, HALF):
-        raise ValueError("bad covers header")
-    entries = [ENTRY.unpack_from(data, HEADER.size + index * ENTRY.size) for index in range(count)]
-    return {key: data[offset:offset + RECORD_BYTES] for key, offset in entries}
-
-
 def player_records(tool, music, output):
     result = subprocess.run([str(tool), str(music), str(output)], capture_output=True, text=True,
                             timeout=1200)
     if result.returncode != 0:
         raise RuntimeError(f"cover_build_tool exit {result.returncode}: {result.stderr}")
     print(result.stdout.strip())
-    return read_covers((output / "covers.bin").read_bytes())
+    data = (output / "covers.bin").read_bytes()
+    return check_cover_build.read_covers(data), check_cover_build.cover_size(data)
 
 
-def echo_sync_records(music, output):
+def echo_sync_records(music, output, full_size):
     sources = cover_export.album_sources_from_library((output / "library.db").read_bytes())
-    covers = cover_export.collect_covers(music, sources, cover_export.cover_record)
+    covers = cover_export.collect_records(music, sources, full_size)
     return covers.records
 
 
@@ -503,11 +492,11 @@ def outcome(label, expected):
     return "shown" if label == expected else f"WRONG ({label})"
 
 
-def evaluate(albums, player, pc):
+def evaluate(albums, player, pc, full_size):
     rows, failures = [], []
     for album in albums:
         key = cover_export.album_key(ARTIST, album.name)
-        references = {label: box_record(image) for label, image in album.candidates.items()}
+        references = {label: box_record(image, full_size) for label, image in album.candidates.items()}
         sides = []
         for side, records in (("player", player), ("echo-sync", pc)):
             label, score = identify(records.get(key), references)
@@ -548,9 +537,9 @@ def main(argv=None):
     music, output = arguments.work / "music", arguments.work / "output"
     output.mkdir(parents=True)
     albums = build_corpus(music, arguments.fixtures / "tags", not arguments.no_large)
-    player = player_records(arguments.tool, music, output)
-    pc = echo_sync_records(music, output)
-    rows, failures = evaluate(albums, player, pc)
+    player, full_size = player_records(arguments.tool, music, output)
+    pc = echo_sync_records(music, output, full_size)
+    rows, failures = evaluate(albums, player, pc, full_size)
     print_table(rows)
     for failure in failures:
         print(f"FAIL {failure}", file=sys.stderr)

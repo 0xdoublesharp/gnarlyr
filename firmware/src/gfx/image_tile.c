@@ -63,6 +63,15 @@ static TileSpan span_of(const ImageTile *tile, Rect part)
 
 static void fill_levels(const ImageTile *tile, int along, const TileSpan *span, TileWork *work)
 {
+    if (tile->light == NULL) {
+        if (work->level < 0) {
+            work->level = MIX_ONE;
+            for (int column = span->first; column < span->last; column++) {
+                work->levels[column] = MIX_ONE;
+            }
+        }
+        return;
+    }
     bool across = tile->light->across;
     int level = across ? 0 : light_along(tile->light, along);
     if (level == work->level) {
@@ -146,7 +155,7 @@ bool image_draw_tile(Canvas *canvas, const ImageTile *tile, Rect part)
     }
     TileWork work;
     work.level = -1;
-    work.background = IMAGE_SPREAD(tile->light->background);
+    work.background = tile->light == NULL ? 0 : IMAGE_SPREAD(tile->light->background);
     TileSpan span = span_of(tile, part);
     Color *target = image_pixel_address(canvas, part.x, part.y);
     int first = part.y - tile->area.y;

@@ -3,10 +3,13 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/cover_sizes.h"
+
 enum {
-    COVER_GRID_SIZE = 222,
-    COVER_GRID_BAND_ROWS = 56,
-    COVER_GRID_HALF = 56,
+    COVER_GRID_SIZE = COVER_BUILD_SIZE,
+    // Use shorter bands on the Neo to stay within the same decoder arena.
+    COVER_GRID_BAND_ROWS = COVER_BUILD_SIZE == COVER_MAX_SIZE ? 48 : 56,
+    COVER_GRID_HALF = COVER_HALF_SIZE,
     COVER_GRID_CELLS = COVER_GRID_BAND_ROWS * COVER_GRID_SIZE,
     COVER_GRID_FULL_CELLS = COVER_GRID_SIZE * COVER_GRID_SIZE,
     COVER_GRID_HALF_CELLS = COVER_GRID_HALF * COVER_GRID_HALF,

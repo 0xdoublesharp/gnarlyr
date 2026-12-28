@@ -758,11 +758,11 @@ static void take_rows(const CoverFlowScreen *flow, const CoverSlot *slot, ImageT
     StoredRows *stored = playing_work_stored(covers, full ? NULL : slot->blocks);
     tile->rows = cover_sharp_rows;
     tile->context = stored;
-    tile->source = full ? COVER_LARGE_SIZE : COVER_SLOT_SIDE;
+    tile->source = full ? covers->covers.full_size : (int)cover_slot_side(covers);
     stored->side = (uint8_t)tile->source;
     stored->packed = slot->packed;
     if (!full) {
-        stored->first = COVER_LARGE_SIZE;
+        stored->first = COVER_MAX_SIZE;
     }
 }
 

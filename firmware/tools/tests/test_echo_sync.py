@@ -424,6 +424,28 @@ class SyncTest(unittest.TestCase):
         stamp = cover_export.stamp_for(art, describe)
         self.assertEqual(stamp, struct.unpack_from("<I", covers, stamps_start)[0])
 
+    def test_sync_preserves_the_neo_cover_size_and_stamp_layout(self):
+        self.prepare_echo()
+        path = self.folder / "covers.bin"
+        stride = (240 * 240 + 56 * 56) * 2
+        slots = (MEBIBYTE - 16) // (stride + 12)
+        stamps = 16 + 8 * slots
+        first = stamps + 4 * slots
+        with path.open("r+b") as file:
+            file.write(struct.pack("<4sHHHHI", b"DSCV", 1, 0, 240, 56, stamps))
+        for args in ((), ("--covers-only",)):
+            status, output = self.run_sync(*args)
+            self.assertEqual(0, status, output)
+            data = path.read_bytes()
+            self.assertEqual(MEBIBYTE, len(data))
+            self.assertEqual((b"DSCV", 1, 1, 240, 56, stamps), cover_export.HEADER.unpack_from(data))
+            self.assertEqual(first, struct.unpack_from("<I", data, 20)[0])
+            self.assertEqual(0xF800, struct.unpack_from("<H", data, first + stride - 2)[0])
+            art = cover_export.locate_art(self.card, ["Artist/Album/01 - Song.flac"])
+            describe = echo_sync.art_describer(echo_sync.detect_volume(self.card))
+            stamp = cover_export.stamp_for(art, describe)
+            self.assertEqual(stamp, struct.unpack_from("<I", data, stamps)[0])
+
     def test_cover_files_are_described_with_the_players_name_and_time(self):
         image = self.card / "Artist" / "Album" / "cover.png"
         describe = echo_sync.art_describer(FIXED_UTC)

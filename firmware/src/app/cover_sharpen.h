@@ -5,9 +5,12 @@
 
 #include "cover_cache.h"
 
-enum {
-    COVER_SLOT_SIDE = COVER_LARGE_SIZE / 2
-};
+// Each packed pixel averages two adjacent rows and columns. Both layouts
+// fit the same 28 by 28 array of four-pixel blocks.
+static inline unsigned cover_slot_side(const CoverCache *cache)
+{
+    return cache->covers.full_size == COVER_MAX_SIZE ? COVER_FULL_SIZE : COVER_LARGE_SIZE / 2;
+}
 
 static inline bool cover_target_stored(const CoverCache *cache, uint16_t album)
 {

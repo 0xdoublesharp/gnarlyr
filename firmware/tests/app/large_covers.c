@@ -9,7 +9,7 @@
 
 enum {
     ALBUM_LIMIT = 16,
-    RECORD_SIZE = (COVER_LARGE_PIXELS + COVER_HALF_PIXELS) * 2
+    RECORD_SIZE = (COVER_BUILD_SIZE * COVER_BUILD_SIZE + COVER_HALF_PIXELS) * 2
 };
 
 static uint8_t bytes[COVERS_HEADER_SIZE + ALBUM_LIMIT * (COVERS_ENTRY_SIZE + RECORD_SIZE)];
@@ -26,7 +26,7 @@ static uint32_t channel_sum(uint32_t x, uint32_t y, uint32_t step, int channel)
     static const int MASKS[] = {31, 63, 31};
     uint32_t sum = 0;
     for (uint32_t index = 0; index < step * step; index++) {
-        Color color = large_cover_pixel(x * step + index % step, y * step + index / step);
+        Color color = large_cover_pixel(x + index % step, y + index / step);
         sum += color >> SHIFTS[channel] & MASKS[channel];
     }
     return sum / (step * step);
@@ -34,10 +34,11 @@ static uint32_t channel_sum(uint32_t x, uint32_t y, uint32_t step, int channel)
 
 static uint32_t put_picture(uint32_t at, uint32_t side)
 {
-    uint32_t step = side == COVER_LARGE_SIZE ? 1 : side == COVER_FULL_SIZE ? 2 : 4;
+    uint32_t step = side == COVER_BUILD_SIZE ? 1 : side == COVER_FULL_SIZE ? 2 : 4;
+    uint32_t span = COVER_BUILD_SIZE == 240 ? COVER_BUILD_SIZE : step * side;
     for (uint32_t index = 0; index < side * side; index++) {
-        uint32_t x = index % side;
-        uint32_t y = index / side;
+        uint32_t x = (index % side) * span / side;
+        uint32_t y = (index / side) * span / side;
         uint32_t color = channel_sum(x, y, step, 0) << 11 | channel_sum(x, y, step, 1) << 5 |
                          channel_sum(x, y, step, 2);
         bytes_put_le16(bytes + at + index * 2, (uint16_t)color);
@@ -77,7 +78,7 @@ static void covers_add(const Library *library, uint32_t albums, uint32_t side)
 
 void large_covers_add(const Library *library, uint32_t albums)
 {
-    covers_add(library, albums, COVER_LARGE_SIZE);
+    covers_add(library, albums, COVER_BUILD_SIZE);
 }
 
 void older_covers_add(const Library *library, uint32_t albums)

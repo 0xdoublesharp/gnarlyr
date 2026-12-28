@@ -3,14 +3,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/cover_sizes.h"
 #include "core/hash.h"
 #include "library/byte_source.h"
 #include "library/library.h"
 
 enum {
-    COVER_FULL_SIZE = 112,
-    COVER_HALF_SIZE = 56,
-    COVER_LARGE_SIZE = 222,
     COVER_FULL_PIXELS = COVER_FULL_SIZE * COVER_FULL_SIZE,
     COVER_HALF_PIXELS = COVER_HALF_SIZE * COVER_HALF_SIZE,
     COVER_LARGE_PIXELS = COVER_LARGE_SIZE * COVER_LARGE_SIZE,

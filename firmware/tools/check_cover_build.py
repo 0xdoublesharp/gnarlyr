@@ -16,8 +16,7 @@ import cover_export
 
 HEADER = struct.Struct("<4sHHHHI")
 ENTRY = struct.Struct("<II")
-RECORD_BYTES = check_cover_decode.RECORD_BYTES
-TOOL_COVERS_CAPACITY = 8 * 1024 * 1024
+TOOL_COVERS_CAPACITY = 12 * 1024 * 1024
 NANOSECONDS = 1_000_000_000
 TOOL_COUNTS = re.compile(r"(\d+) covers, (\d+) reused")
 
@@ -113,10 +112,15 @@ def build_music(root, source):
     return expected
 
 
-def cover_offsets(data):
-    magic, version, count, full, half, _ = HEADER.unpack_from(data, 0)
-    if magic != b"DSCV" or version != 1 or (full, half) != (cover_export.FULL_SIZE, cover_export.HALF_SIZE):
+def cover_size(data):
+    magic, version, _, full, half, _ = HEADER.unpack_from(data)
+    if (magic, version, half) != (b"DSCV", 1, 56) or full not in cover_export.COVER_SIZES:
         raise ValueError("bad covers header")
+    return full
+
+
+def cover_offsets(data):
+    count = HEADER.unpack_from(data)[2]
     entries = [ENTRY.unpack_from(data, HEADER.size + index * ENTRY.size) for index in range(count)]
     if [key for key, _ in entries] != sorted(key for key, _ in entries):
         raise ValueError("index not sorted")
@@ -124,10 +128,14 @@ def cover_offsets(data):
 
 
 def read_covers(data):
-    return {key: data[offset:offset + RECORD_BYTES] for key, offset in cover_offsets(data).items()}
+    stride = cover_export.record_bytes(cover_size(data))
+    offsets = cover_offsets(data)
+    if any(offset + stride > len(data) for offset in offsets.values()):
+        raise ValueError("incomplete cover record")
+    return {key: data[offset:offset + stride] for key, offset in offsets.items()}
 
 
-def check(covers, expected):
+def check(covers, expected, full_size):
     failures = []
 
     def key(album):
@@ -140,7 +148,7 @@ def check(covers, expected):
         if record is None:
             failures.append(f"{album}: no cover")
             continue
-        reference = check_cover_decode.reference_record(cover_export.load_image(data))
+        reference = check_cover_decode.reference_record(cover_export.load_image(data), full_size)
         mean, worst, p99 = check_cover_decode.compare(record, reference)
         print(f"{album}: mean {mean:.2f}, 99% {p99}, worst {worst}")
         if mean > 4.0 or p99 > 48:
@@ -154,10 +162,12 @@ def simulator_describe(path):
 
 def export_like_echo_sync(music, output):
     sources = cover_export.album_sources_from_library((output / "library.db").read_bytes())
-    covers = cover_export.collect_covers(music, sources, cover_export.cover_record,
-                                         simulator_describe)
-    data = cover_export.encode_stamped(covers.records, covers.stamps, TOOL_COVERS_CAPACITY)
-    (output / "covers.bin").write_bytes(data)
+    path = output / "covers.bin"
+    with path.open("rb") as file:
+        full_size = cover_export.cached_cover_size(file.read(HEADER.size), TOOL_COVERS_CAPACITY)
+    covers = cover_export.collect_records(music, sources, full_size, simulator_describe)
+    data = cover_export.encode_stamped(covers.records, covers.stamps, TOOL_COVERS_CAPACITY, full_size)
+    path.write_bytes(data)
     return len(covers.records)
 
 
@@ -241,7 +251,8 @@ def main(argv=None):
     expected = build_music(music, arguments.fixtures / "tags")
     if run_tool(arguments.tool, music, output).returncode != 0:
         return 1
-    failures = check(read_covers((output / "covers.bin").read_bytes()), expected)
+    data = (output / "covers.bin").read_bytes()
+    failures = check(read_covers(data), expected, cover_size(data))
     failures += reuse_failures(arguments.tool, music, output)
     failures += changed_art_failures(arguments.tool, music, output)
     failures += singles_failures(arguments.tool, arguments.fixtures / "tags", arguments.work)

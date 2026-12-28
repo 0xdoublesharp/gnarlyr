@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 
+#include "core/cover_sizes.h"
 #include "gfx/canvas.h"
 
 typedef struct Image {
@@ -20,7 +21,7 @@ typedef struct Quad {
 } Quad;
 
 enum {
-    IMAGE_TILE_SOURCE = 222
+    IMAGE_TILE_SOURCE = COVER_MAX_SIZE
 };
 
 typedef struct TileLight {
@@ -39,7 +40,7 @@ typedef struct ImageTile {
     int source;
     bool coarse;
     Rect area;
-    const TileLight *light;
+    const TileLight *light; // NULL draws the image at full brightness.
 } ImageTile;
 
 void image_draw_quad(Canvas *canvas, Image image, Quad quad);

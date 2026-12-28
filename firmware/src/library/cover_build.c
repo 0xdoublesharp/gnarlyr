@@ -17,9 +17,9 @@ enum {
     STEM_COUNT = 6,
     SUFFIX_COUNT = 3,
     MATCH_CAPACITY = 16,
-    FULL_BYTES = COVER_LARGE_PIXELS * 2,
+    FULL_BYTES = COVER_GRID_FULL_CELLS * 2,
     HALF_BYTES = COVER_HALF_PIXELS * 2,
-    BAND_PIXELS = COVER_GRID_BAND_ROWS * COVER_LARGE_SIZE,
+    BAND_PIXELS = COVER_GRID_CELLS,
     INDEX_CHUNK = 64,
     STAMP_FIELD = 12,
     STAMP_BYTES = 4,
@@ -267,7 +267,7 @@ static uint32_t previous_count(const CoverJob *job, CoverLayout layout)
         !job->previous.read(job->previous.context, 0, header, sizeof header)) {
         return 0;
     }
-    bool stamped = covers.full_size == COVER_LARGE_SIZE &&
+    bool stamped = covers.full_size == COVER_BUILD_SIZE &&
                    bytes_le32(header + STAMP_FIELD) == layout.stamps_start;
     return stamped && covers.count <= layout.slots ? covers.count : 0;
 }
@@ -653,8 +653,8 @@ static void pack_pixels(uint16_t *pixels, uint32_t count)
 static bool write_band(void *context, CoverBand band, uint16_t *pixels)
 {
     CoverState *state = context;
-    uint32_t count = band.rows * COVER_LARGE_SIZE;
-    uint32_t offset = state->write_offset + band.first * COVER_LARGE_SIZE * 2;
+    uint32_t count = band.rows * COVER_BUILD_SIZE;
+    uint32_t offset = state->write_offset + band.first * COVER_BUILD_SIZE * 2;
     pack_pixels(pixels, count);
     state->band_writes++;
     return write_bytes(state->job, offset, pixels, count * 2);
@@ -941,7 +941,7 @@ static bool write_header(const CoverState *state, const CoverJob *job)
     uint8_t header[COVERS_HEADER_SIZE] = {'D', 'S', 'C', 'V'};
     bytes_put_le16(header + 4, COVERS_VERSION);
     bytes_put_le16(header + 6, state->count);
-    bytes_put_le16(header + 8, COVER_LARGE_SIZE);
+    bytes_put_le16(header + 8, COVER_BUILD_SIZE);
     bytes_put_le16(header + 10, COVER_HALF_SIZE);
     bytes_put_le32(header + STAMP_FIELD, state->layout.stamps_start);
     return write_bytes(job, 0, header, sizeof header);

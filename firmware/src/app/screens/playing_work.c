@@ -11,7 +11,7 @@ StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *block
         stored->cache = cache;
         stored->blocks = blocks;
         stored->record = cache->full_record;
-        stored->first = COVER_LARGE_SIZE;
+        stored->first = COVER_MAX_SIZE;
     }
     return stored;
 }

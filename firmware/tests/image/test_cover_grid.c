@@ -168,9 +168,9 @@ static void the_crop_keeps_the_centered_square(void)
 {
     render_all_bands(334, 222, 1, COVER_COLOR_RGB, fill_crop, NULL);
     CHECK_EQUAL(rgb565(255, 0, 0), full[0]);
-    CHECK_EQUAL(rgb565(255, 0, 0), full[110]);
-    CHECK_EQUAL(rgb565(0, 0, 255), full[111]);
-    CHECK_EQUAL(rgb565(0, 0, 255), full[FULL * 221 + 221]);
+    CHECK_EQUAL(rgb565(255, 0, 0), full[FULL / 2 - 1]);
+    CHECK_EQUAL(rgb565(0, 0, 255), full[FULL / 2]);
+    CHECK_EQUAL(rgb565(0, 0, 255), full[FULL * FULL - 1]);
     CHECK_EQUAL(rgb565(255, 0, 0), half[27]);
     CHECK_EQUAL(rgb565(0, 0, 255), half[28]);
 }
@@ -257,8 +257,10 @@ static void fill_small(CoverGrid *grid, void *context)
 static void a_small_image_is_scaled_up_by_repeating_pixels(void)
 {
     render_all_bands(56, 56, 1, COVER_COLOR_RGB, fill_small, NULL);
-    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 80 + 40]);
-    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * 81 + 41]);
+    unsigned x = (10 * FULL + HALF - 1) / HALF;
+    unsigned y = (20 * FULL + HALF - 1) / HALF;
+    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * y + x]);
+    CHECK_EQUAL(rgb565(40, 80, 0), full[FULL * (y + 1) + x + 1]);
     CHECK_EQUAL(rgb565(40, 80, 0), half[HALF * 20 + 10]);
 }
 
@@ -297,7 +299,7 @@ static void rectangles_outside_the_crop_do_not_touch_it(void)
     CHECK(cover_grid_touches(grid, (CoverRect){0, 0, 51, 1}));
     CHECK(!cover_grid_touches(grid, (CoverRect){250, 0, 8, 8}));
     CHECK(!cover_grid_touches(grid, (CoverRect){249, 199, 8, 8}));
-    cover_grid_select_band(grid, 1, (CoverBand){168, 54});
+    cover_grid_select_band(grid, 1, (CoverBand){FULL - COVER_GRID_BAND_ROWS, COVER_GRID_BAND_ROWS});
     CHECK(cover_grid_touches(grid, (CoverRect){249, 199, 8, 8}));
     CHECK(!cover_grid_init(grid, 0, 10));
     CHECK(!cover_grid_init(grid, 20000, 10));

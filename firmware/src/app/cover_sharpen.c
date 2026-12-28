@@ -24,10 +24,10 @@ static Color average(const Color *top, const Color *bottom)
     return (Color)(sum | sum >> COLOR_SPREAD_SHIFT);
 }
 
-static void widen_row(const Color *halves, unsigned row, Color *pixels)
+static void widen_row(const Color *halves, unsigned row, Color *pixels, unsigned side)
 {
     halves += row / 2 * COVER_HALF_SIZE;
-    for (unsigned x = 0; x < COVER_SLOT_SIDE; x++) {
+    for (unsigned x = 0; x < side; x++) {
         pixels[x] = halves[x / 2];
     }
 }
@@ -35,29 +35,32 @@ static void widen_row(const Color *halves, unsigned row, Color *pixels)
 static Color *borrow_rows(const CoverCache *cache)
 {
     StoredRows *work = playing_work_stored(cache, NULL);
-    work->first = COVER_LARGE_SIZE;
+    work->first = COVER_MAX_SIZE;
     return work->pixels;
 }
 
 static bool read_smaller(const CoverCache *cache, uint32_t record, unsigned top, Color *pixels)
 {
     Color *read = borrow_rows(cache);
-    const Color *pair = read;
-    unsigned count = min_of(BLOCK, COVER_SLOT_SIDE - top);
+    unsigned side = cache->covers.full_size;
+    unsigned width = cover_slot_side(cache);
+    unsigned count = min_of(BLOCK, width - top);
+    unsigned first = 0;
+    unsigned end = 0;
     for (unsigned y = 0; y < count; y++) {
-        unsigned first = 2 * (top + y);
-        if (y % 2 == 0) {
-            pair = read;
-            if (!covers_read_rows(&cache->covers, record, first,
-                                  min_of(BLOCK, COVER_LARGE_SIZE - first), read)) {
+        unsigned row = (top + y) * side / width;
+        if (row + 2 > end) {
+            first = row;
+            end = min_of(row + PLAYING_STORED_PIXELS / side, side);
+            if (!covers_read_rows(&cache->covers, record, first, end - first, read)) {
                 return false;
             }
         }
-        for (unsigned x = 0; x < COVER_SLOT_SIDE; x++) {
-            *pixels++ = average(pair, pair + COVER_LARGE_SIZE);
-            pair += 2;
+        const Color *pair = read + (row - first) * side;
+        for (unsigned x = 0; x < width; x++) {
+            unsigned col = x * side / width;
+            *pixels++ = average(pair + col, pair + col + side);
         }
-        pair += COVER_LARGE_SIZE;
     }
     return true;
 }
@@ -103,13 +106,14 @@ static uint32_t cached_record(const CoverCache *cache, uint16_t album)
 bool cover_sharpen_slot(CoverCache *cache, CoverSlot *slot)
 {
     if (slot->state != COVER_LOADED || slot->packed == COVER_SLOT_BLOCKS ||
-        cache->covers.full_size != COVER_LARGE_SIZE) {
+        cache->covers.full_size <= COVER_FULL_SIZE) {
         return false;
     }
     uint32_t record = slot_record(cache, slot);
-    Color pixels[BLOCK * COVER_SLOT_SIDE];
+    Color pixels[BLOCK * COVER_FULL_SIZE];
     unsigned top = slot->packed * (unsigned)BLOCK;
-    unsigned count = min_of(BLOCK, COVER_SLOT_SIDE - top);
+    unsigned width = cover_slot_side(cache);
+    unsigned count = min_of(BLOCK, width - top);
     if (record == 0 || !read_smaller(cache, record, top, pixels)) {
         int index = slot_index(cache, slot);
         if (index >= 0) {
@@ -118,7 +122,7 @@ bool cover_sharpen_slot(CoverCache *cache, CoverSlot *slot)
         slot->state = COVER_PLACEHOLDER;
         return true;
     }
-    image_blocks_pack(&(Image){pixels, COVER_SLOT_SIDE, (int)count},
+    image_blocks_pack(&(Image){pixels, (int)width, (int)count},
                       slot->blocks + slot->packed * COVER_SLOT_BLOCKS);
     slot->packed++;
     return true;
@@ -132,7 +136,7 @@ bool cover_sharpen_target(CoverCache *cache, uint16_t album)
     cache->full_album = album;
     cache->full_state = COVER_EMPTY;
     cache->full_record = cached_record(cache, album);
-    if (cache->full_record == 0 || cache->covers.full_size != COVER_LARGE_SIZE) {
+    if (cache->full_record == 0 || cache->covers.full_size <= COVER_FULL_SIZE) {
         cover_cache_load_full(cache, album);
     }
     return true;
@@ -151,7 +155,7 @@ static bool fill_rows(StoredRows *stored, unsigned first, unsigned count)
             const ImageBlock *blocks = stored->blocks + row * ((side + BLOCK - 1) / BLOCK);
             image_blocks_row(blocks, y % BLOCK, pixels, (int)side);
         } else {
-            widen_row((const Color *)stored->blocks, y, pixels);
+            widen_row((const Color *)stored->blocks, y, pixels, side);
         }
         pixels += side;
     }
@@ -166,7 +170,7 @@ const Color *cover_sharp_rows(void *context, int row)
     unsigned end = min_of(first + 2, side);
     if (first < stored->first || end > stored->end) {
         end = min_of(first + PLAYING_STORED_PIXELS / side, stored->last);
-        stored->first = COVER_LARGE_SIZE;
+        stored->first = COVER_MAX_SIZE;
         if (!fill_rows(stored, first, end - first)) {
             return NULL;
         }

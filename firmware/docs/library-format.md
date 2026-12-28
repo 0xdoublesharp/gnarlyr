@@ -234,17 +234,19 @@ The builders omit redundant overrides. Several files grouped as `Unknown Album` 
 | 0 | `char[4]` | magic `DSCV` |
 | 4 | `u16` | version = 1 |
 | 6 | `u16` | cover count |
-| 8 | `u16` | full size = 222 (readers also accept legacy 112) |
+| 8 | `u16` | full size = 240 on DAP Neo or 222 on ECHO and ECHO MINI (readers also accept legacy 112) |
 | 10 | `u16` | half size = 56 |
 | 12 | `u32` | stamp table offset, or 0 for none |
 | 16 | count × 8 B | index: `u32 cover key`, `u32 record offset`, sorted by key |
 
-Each record is the full cover (222 × 222 pixels) followed by the half cover (56 × 56), as little-endian RGB565 rows, top to bottom. That's 104,840 bytes per cover (legacy 112 × 112 records are 31,360 bytes and remain readable until rebuilt). Readers follow the record offsets, so records may start after a larger index: the player reserves index room for every album or separately keyed file that fits before it knows how many have art.
+Each record stores a square cover followed by a 56 × 56 thumbnail. Both use little-endian RGB565 rows, top to bottom. A 240 × 240 record occupies 121,472 bytes, a 222 × 222 record occupies 104,840 bytes, and a legacy 112 × 112 record occupies 31,360 bytes. Readers use the header’s full size and the index offsets. On a cover scan, the player rebuilds a cache whose size differs from its target.
 
-The player and `echo-sync` reserve `slots = (capacity − 16) / (8 + 4 + 104,840)` index entries. The stamp table starts at `16 + slots × 8` with one little-endian `u32` per entry. Record `n` starts at `16 + slots × 12 + n × 104,840`. Entries with the same nonzero stamp can share a record. Changing one of them leaves the others intact.
+The player and `echo-sync` reserve `slots = (capacity − 16) / (8 + 4 + record_bytes)` index entries. The stamp table starts at `16 + slots × 8` with one little-endian `u32` per entry. Record `n` starts at `16 + slots × 12 + n × record_bytes`. Entries with the same nonzero stamp can share a record. Changing one of them leaves the others intact.
+
+`echo-sync` preserves a 240-pixel cache and otherwise writes 222-pixel covers for compatibility with earlier firmware. Run **Build album covers** on DAP Neo to switch a card to 240 pixels. Standalone exports accept `cover_export.py --cover-size 240`.
 
 Embedded pictures use CRC-32 of the picture bytes, mapping zero to one. Folder pictures use the card path, file size and modification stamp. A zero stamp forces a fresh decode. Standalone `cover_export.py --output` writes packed records without stamps. The player reads those records and rebuilds them on the next cover scan.
 
 Each file prefers its front cover (picture type 3), then its first embedded image. Supported sources include FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE, WavPack and WMA pictures, and Ogg and Opus `METADATA_BLOCK_PICTURE` comments. Folder lookup checks `cover`, `folder`, `front`, `albumart`, `album` and `artwork` in that order, with `.jpg`, `.jpeg` or `.png` extensions in any case.
 
-A JPEG's EXIF orientation is applied. The image is cropped to a centered square and resized with Lanczos filtering, separately for each size. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.
+The player and desktop tools apply JPEG EXIF orientation and crop to a centered square. Desktop exports use Lanczos filtering separately for each size. The player decodes in bands and reduces the full image to make the thumbnail. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.

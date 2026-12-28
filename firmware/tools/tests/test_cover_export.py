@@ -327,6 +327,38 @@ class OrientationTest(unittest.TestCase):
 
 
 class EncodeCoversTest(unittest.TestCase):
+    def test_command_can_export_native_neo_pixels_without_an_intermediate_resize(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            album = root / "Artist" / "Album"
+            album.mkdir(parents=True)
+            write_silent_flac(album / "01 - Song.flac", 1)
+            image = Image.new("RGB", (240, 240), "red")
+            image.putpixel((238, 239), (0, 0, 255))
+            image.save(album / "cover.png")
+            output = root / "covers.bin"
+            self.assertEqual(0, cover_export.main(["--music", str(root), "--output", str(output),
+                                                  "--cover-size", "240"]))
+            data = output.read_bytes()
+        self.assertEqual((b"DSCV", 1, 1, 240, 56, 0), HEADER.unpack_from(data))
+        offset = ENTRY.unpack_from(data, HEADER.size)[1]
+        self.assertEqual(offset + (240 * 240 + 56 * 56) * 2, len(data))
+        self.assertEqual((0x001F, 0xF800), struct.unpack_from("<HH", data, offset + 240 * 240 * 2 - 4))
+
+    def test_only_a_supported_neo_header_can_select_240_pixel_covers(self):
+        capacity = 1024 * 1024
+        for header in (b"", b"DSCV", HEADER.pack(b"????", 1, 1, 240, 56, 0),
+                       HEADER.pack(b"DSCV", 2, 1, 240, 56, 0),
+                       HEADER.pack(b"DSCV", 1, 1, 112, 56, 0),
+                       HEADER.pack(b"DSCV", 1, 1, 222, 56, 0),
+                       HEADER.pack(b"DSCV", 1, 1, 240, 64, 0),
+                       HEADER.pack(b"DSCV", 1, 20, 240, 56, 0),
+                       HEADER.pack(b"DSCV", 1, 1, 240, 56, capacity)):
+            with self.subTest(header=header):
+                self.assertEqual(222, cover_export.cached_cover_size(header, capacity))
+        valid = HEADER.pack(b"DSCV", 1, 1, 240, 56, 0)
+        self.assertEqual(240, cover_export.cached_cover_size(valid, capacity))
+
     def test_the_header_and_index_describe_sorted_records(self):
         red = Image.new("RGB", (8, 8), (255, 0, 0))
         blue = Image.new("RGB", (8, 8), (0, 0, 255))

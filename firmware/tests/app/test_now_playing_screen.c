@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "board_layout.h"
@@ -1951,7 +1952,7 @@ static void compact_landscape_large_text_wraps_the_title_in_full_cover(void)
 }
 
 static uint8_t large_cover_file[COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE +
-                                (COVER_LARGE_PIXELS + COVER_HALF_PIXELS) * 2];
+                                (COVER_MAX_SIZE * COVER_MAX_SIZE + COVER_HALF_PIXELS) * 2];
 
 static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint32_t length)
 {
@@ -1963,7 +1964,7 @@ static bool read_large_cover(void *context, uint32_t offset, void *buffer, uint3
     return true;
 }
 
-static void open_checked_cover(void)
+static void open_checked_cover(uint32_t side)
 {
     uint32_t key = 0x12345678u;
     uint32_t record_at = COVERS_HEADER_SIZE + COVERS_ENTRY_SIZE;
@@ -1971,17 +1972,17 @@ static void open_checked_cover(void)
     memcpy(large_cover_file, "DSCV", 4);
     large_cover_file[4] = COVERS_VERSION;
     large_cover_file[6] = 1;
-    large_cover_file[8] = (uint8_t)(COVER_LARGE_SIZE & 0xFF);
-    large_cover_file[9] = (uint8_t)(COVER_LARGE_SIZE >> 8);
+    large_cover_file[8] = (uint8_t)(side & 0xFF);
+    large_cover_file[9] = (uint8_t)(side >> 8);
     large_cover_file[10] = COVER_HALF_SIZE;
     for (int b = 0; b < 4; b++) {
         large_cover_file[COVERS_HEADER_SIZE + b] = (uint8_t)(key >> (8 * b));
         large_cover_file[COVERS_HEADER_SIZE + 4 + b] = (uint8_t)(record_at >> (8 * b));
     }
-    for (uint32_t y = 0; y < COVER_LARGE_SIZE; y++) {
-        for (uint32_t x = 0; x < COVER_LARGE_SIZE; x++) {
+    for (uint32_t y = 0; y < side; y++) {
+        for (uint32_t x = 0; x < side; x++) {
             uint16_t color = ((x + y) & 1u) == 0 ? COLOR_RGB(255, 0, 0) : COLOR_RGB(0, 0, 255);
-            uint32_t at = record_at + (y * COVER_LARGE_SIZE + x) * 2;
+            uint32_t at = record_at + (y * side + x) * 2;
             large_cover_file[at] = (uint8_t)(color & 0xFF);
             large_cover_file[at + 1] = (uint8_t)(color >> 8);
         }
@@ -1990,18 +1991,16 @@ static void open_checked_cover(void)
     artwork_cache.available = covers_open(
         &artwork_cache.covers, (ByteSource){read_large_cover, NULL}, sizeof large_cover_file);
     CHECK(artwork_cache.available);
-    CHECK_EQUAL(COVER_LARGE_SIZE, artwork_cache.covers.full_size);
+    CHECK_EQUAL(side, artwork_cache.covers.full_size);
     artwork_cache.full_album = 0;
     artwork_cache.full_record = record_at;
     artwork_cache.full_state = COVER_LOADED;
 }
 
-static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
+static void check_full_cover(int source)
 {
-    if ((int)HAL_DISPLAY_SHORT_SIDE != (int)COVER_LARGE_SIZE) {
-        return;
-    }
-    open_checked_cover();
+    const int side = HAL_DISPLAY_SHORT_SIDE;
+    open_checked_cover((uint32_t)source);
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
         start_passive_view();
         default_theme_set_orientation(&playback_theme, (Orientation)orientation);
@@ -2015,12 +2014,21 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
                                                 playback_theme.metrics.screen_height});
         playback_view.screen.draw(&playback_view, &canvas);
         Rect art = now_playing_edge_to_edge_frame(&playback_theme, true).art;
-        CHECK_EQUAL(COVER_LARGE_SIZE, art.width);
-        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, art.x + 100, art.y + 100));
-        CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, art.x + 101, art.y + 100));
-        CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, art.x + 100, art.y + 101));
-        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, art.x + 101, art.y + 101));
-        CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, art.x + 221, art.y + 221));
+        CHECK_EQUAL(side, art.width);
+        if (side == source) {
+            CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, art.x + 100, art.y + 100));
+            CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, art.x + 101, art.y + 100));
+            CHECK_EQUAL(COLOR_RGB(0, 0, 255), canvas_pixel_at(&canvas, art.x + 100, art.y + 101));
+            CHECK_EQUAL(COLOR_RGB(255, 0, 0), canvas_pixel_at(&canvas, art.x + 101, art.y + 101));
+            CHECK_EQUAL(COLOR_RGB(255, 0, 0),
+                        canvas_pixel_at(&canvas, art.x + side - 1, art.y + side - 1));
+        } else {
+            // Upscaling or reducing the checkerboard must sample both colors.
+            Color pixel = canvas_pixel_at(&canvas, art.x + side / 2 + 5, art.y + side / 2 + 5);
+            CHECK((pixel & 31) > 0);
+            CHECK((pixel >> 11) > 0);
+            CHECK_EQUAL(0, pixel & 0x07E0);
+        }
         memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
         for (int strip_y = 0; strip_y < playback_theme.metrics.screen_height; strip_y += 23) {
             int strip_h = strip_y + 23 <= playback_theme.metrics.screen_height
@@ -2038,6 +2046,12 @@ static void cover_full_renders_native_222_detail_in_portrait_and_landscape(void)
         }
     }
     artwork_cache.available = false;
+}
+
+static void cover_full_renders_native_and_scaled_detail_in_both_orientations(void)
+{
+    check_full_cover(222);
+    check_full_cover(240);
 }
 
 static void sleeve_view(Orientation orientation, TextSize size)
@@ -2060,15 +2074,19 @@ static void sleeve_scales_the_stored_cover_and_keeps_the_album(void)
     if (!BOARD_OPEN_REEL) {
         return;
     }
-    open_checked_cover();
+    open_checked_cover(COVER_LARGE_SIZE);
     for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
         bool portrait = layout < TEXT_SIZE_COUNT;
         sleeve_view(portrait ? ORIENTATION_PORTRAIT : ORIENTATION_LANDSCAPE,
                     (TextSize)(layout % TEXT_SIZE_COUNT));
         text_spy_reset();
         draw_passive_view(1000, 9000);
-        Rect art = now_playing_screen_frame(&playback_view, false).art;
-        CHECK(art.width >= (portrait ? 152 : 148));
+        NowPlayingFrame frame = now_playing_screen_frame(&playback_view, false);
+#if BOARD_OPEN_REEL
+        now_playing_cover_fit_title(&playback_view, &frame);
+#endif
+        Rect art = frame.art;
+        CHECK(art.width >= (portrait ? 152 : 132));
         CHECK_EQUAL(art.width, art.height);
         CHECK(drew_text("Night"));
         CHECK(drew_text("The Reviewers"));
@@ -2077,7 +2095,15 @@ static void sleeve_scales_the_stored_cover_and_keeps_the_album(void)
         // Downsampling the red/blue checkerboard must mix both source axes.
         int center =
             (art.y + art.height / 2) * playback_theme.metrics.screen_width + art.x + art.width / 2;
-        CHECK_EQUAL(COLOR_RGB(128, 0, 128), playback_pixels[center]);
+        // An even-width destination samples just off center. Check the
+        // interpolated checkerboard rather than assuming a fixed 50/50 box.
+        int side = art.width;
+        int frac = (side & 1) ? side : COVER_LARGE_SIZE - side;
+        int blue = 31 * frac * (2 * side - frac) / (2 * side * side);
+        Color pixel = playback_pixels[center];
+        CHECK_EQUAL(0, pixel & 0x07E0);
+        CHECK(abs((pixel & 31) - blue) <= 2);
+        CHECK(abs((pixel >> 11) - (31 - blue)) <= 2);
         Canvas canvas =
             canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
                                                 playback_theme.metrics.screen_height});
@@ -2123,7 +2149,7 @@ int main(void)
         TEST_CASE(a_long_cjk_title_scrolls_beyond_the_old_title_limit),
 #endif
         TEST_CASE(a_band_frame_leaves_exactly_the_pixels_of_a_full_frame),
-        TEST_CASE(cover_full_renders_native_222_detail_in_portrait_and_landscape),
+        TEST_CASE(cover_full_renders_native_and_scaled_detail_in_both_orientations),
         TEST_CASE(sleeve_scales_the_stored_cover_and_keeps_the_album),
         TEST_CASE(an_empty_now_playing_never_draws_a_stale_play_badge),
         TEST_CASE(the_last_track_stops_showing_play_when_the_queue_ends),

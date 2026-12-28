@@ -2,9 +2,11 @@
 
 #include "core/i18n.h"
 #include "cover_cache.h"
+#include "cover_sharpen.h"
 #include "cover_tint.h"
 #include "hal/display.h"
 #include "hal/power.h"
+#include "playing_work.h"
 #include "ui/icons.h"
 #include "ui/record_art.h"
 
@@ -14,12 +16,12 @@ enum {
 
 void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge)
 {
-    if (edge && !BOARD_OPEN_REEL) {
+    if (edge) {
         image_draw_cover_bicubic(canvas, cover, area);
         return;
     }
     Quad square = {area.x, area.width, area.y, area.height, area.y, area.height};
-    bool smooth = (BOARD_OPEN_REEL || !BOARD_COMPACT_DISPLAY) && area.width > COVER_FULL_SIZE;
+    bool smooth = !BOARD_COMPACT_DISPLAY && area.width > COVER_FULL_SIZE;
     void (*draw_art)(Canvas *, Image, Quad) = smooth ? image_draw_quad_smooth : image_draw_quad;
     draw_art(canvas, cover, square);
 }
@@ -151,99 +153,31 @@ static Color stage_backdrop(const ThemeColors *colors)
     return color_between(colors->background, colors->divider, 5, 16);
 }
 
-static Color mixed(Color a, Color b)
-{
-    return (Color)((a | b) - (((a ^ b) & 0xF7DEu) >> 1));
-}
-
-typedef struct LargeRowStep {
-    int start_x;
-    int start_rem;
-    int step_x;
-    int step_rem;
-    int span;
-} LargeRowStep;
-
-static void draw_large_row_enlarged(Color *target, const Color *source, int count,
-                                    LargeRowStep step)
-{
-    int sx = step.start_x;
-    int rem = step.start_rem;
-    for (int col = 0; col < count; col++) {
-        target[col] = source[sx];
-        sx += step.step_x;
-        rem += step.step_rem;
-        if (rem >= step.span) {
-            rem -= step.span;
-            sx++;
-        }
-    }
-}
-
-static void draw_large_row_shrunk(Color *target, const Color *source, int count, LargeRowStep step)
-{
-    int sx = step.start_x;
-    int rem = step.start_rem;
-    for (int col = 0; col < count; col++) {
-        const Color *near = source + sx;
-        target[col] = mixed(mixed(near[0], near[1]),
-                            mixed(near[COVER_LARGE_SIZE], near[COVER_LARGE_SIZE + 1]));
-        sx += step.step_x;
-        rem += step.step_rem;
-        if (rem >= step.span) {
-            rem -= step.span;
-            sx++;
-        }
-    }
-}
-
-static bool load_large_rows(const CoverCache *covers, int source_y, int *first, Color *rows)
-{
-    *first = source_y;
-    int take = COVER_LARGE_SIZE - source_y;
-    return covers_read_rows(&covers->covers, covers->full_record, (uint32_t)source_y,
-                            (uint32_t)(take < LARGE_ROW_CHUNK ? take : LARGE_ROW_CHUNK), rows);
-}
-
-static bool draw_large_cover_scaled(const CoverCache *covers, Canvas *canvas, Rect art,
-                                    Rect visible)
-{
-    Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
-    int first = -LARGE_ROW_CHUNK;
-    bool shrunk = art.width < COVER_LARGE_SIZE;
-    int offset_n = (visible.x - art.x) * COVER_LARGE_SIZE;
-    LargeRowStep step = {offset_n / art.width, offset_n % art.width, COVER_LARGE_SIZE / art.width,
-                         COVER_LARGE_SIZE % art.width, art.width};
-    for (int y = visible.y; y < visible.y + visible.height; y++) {
-        int source_y = (y - art.y) * COVER_LARGE_SIZE / art.width;
-        if (source_y + shrunk >= first + LARGE_ROW_CHUNK &&
-            !load_large_rows(covers, source_y, &first, rows)) {
-            return false;
-        }
-        const Color *source = rows + (source_y - first) * COVER_LARGE_SIZE;
-        Color *target = canvas->pixels + (y - canvas->bounds.y) * canvas->bounds.width + visible.x -
-                        canvas->bounds.x;
-        if (shrunk) {
-            draw_large_row_shrunk(target, source, visible.width, step);
-        } else {
-            draw_large_row_enlarged(target, source, visible.width, step);
-        }
-    }
-    return true;
-}
 #endif
+
+static bool draw_large_cover_scaled(const CoverCache *covers, Canvas *canvas, Rect art)
+{
+    StoredRows *stored = playing_work_stored(covers, NULL);
+    stored->side = (uint8_t)covers->covers.full_size;
+    stored->last = stored->side;
+    stored->first = COVER_MAX_SIZE;
+    ImageTile tile = {
+        .rows = cover_sharp_rows, .context = stored, .source = stored->side, .area = art};
+    return image_draw_tile(canvas, &tile, art);
+}
 
 static bool draw_large_cover_native(const CoverCache *covers, Canvas *canvas, Rect art,
                                     Rect visible)
 {
+    int side = covers->covers.full_size;
     int stride = canvas->bounds.width;
-    if (visible.x == art.x && visible.width == COVER_LARGE_SIZE && canvas->bounds.x == art.x &&
-        stride == COVER_LARGE_SIZE) {
+    if (visible.x == art.x && visible.width == side && canvas->bounds.x == art.x &&
+        stride == side) {
         Color *target = canvas->pixels + (visible.y - canvas->bounds.y) * stride;
         return covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(visible.y - art.y),
                                 (uint32_t)visible.height, target);
     }
-    Color rows[LARGE_ROW_CHUNK * COVER_LARGE_SIZE];
+    Color rows[LARGE_ROW_CHUNK * COVER_MAX_SIZE];
     int end_y = visible.y + visible.height;
     int offset_x = visible.x - art.x;
     for (int y = visible.y; y < end_y; y += LARGE_ROW_CHUNK) {
@@ -255,7 +189,7 @@ static bool draw_large_cover_native(const CoverCache *covers, Canvas *canvas, Re
         Color *target =
             canvas->pixels + (y - canvas->bounds.y) * stride + (visible.x - canvas->bounds.x);
         for (int row = 0; row < take; row++, target += stride) {
-            const Color *source = rows + row * COVER_LARGE_SIZE + offset_x;
+            const Color *source = rows + row * side + offset_x;
             for (int col = 0; col < visible.width; col++) {
                 target[col] = source[col];
             }
@@ -270,11 +204,9 @@ static bool draw_large_cover(const CoverCache *covers, Canvas *canvas, Rect art)
     if (rect_is_empty(visible)) {
         return true;
     }
-#if BOARD_OPEN_REEL
-    if (art.width != COVER_LARGE_SIZE || art.height > COVER_LARGE_SIZE) {
-        return draw_large_cover_scaled(covers, canvas, art, visible);
+    if (art.width != covers->covers.full_size || art.height != art.width) {
+        return draw_large_cover_scaled(covers, canvas, art);
     }
-#endif
     return draw_large_cover_native(covers, canvas, art, visible);
 }
 
@@ -288,15 +220,10 @@ __attribute__((noinline)) void now_playing_cover_draw_art(const NowPlayingScreen
         draw_frame(now_playing, canvas, art);
     }
     if (now_playing_current_cover(now_playing, &cover)) {
-        if (bleed && (BOARD_OPEN_REEL || (int)HAL_DISPLAY_SHORT_SIDE == (int)COVER_LARGE_SIZE)) {
-            const CoverCache *covers = now_playing->config.covers;
-            if (covers != NULL && covers->available &&
-                covers->covers.full_size == COVER_LARGE_SIZE &&
-                (BOARD_OPEN_REEL ||
-                 (art.width == HAL_DISPLAY_SHORT_SIDE && art.height == HAL_DISPLAY_SHORT_SIDE)) &&
-                draw_large_cover(covers, canvas, art)) {
-                return;
-            }
+        const CoverCache *covers = now_playing->config.covers;
+        if (bleed && covers != NULL && covers->available && covers->full_record != 0 &&
+            covers->covers.full_size > COVER_FULL_SIZE && draw_large_cover(covers, canvas, art)) {
+            return;
         }
         if (now_playing->config.cover_draw != NULL) {
             now_playing->config.cover_draw(canvas, cover, art, bleed);

@@ -32,7 +32,7 @@ For file-copy install, Podium migration, updates, and stock rollback rules, see 
 - **Language packs:** Resident block + largest module segment must fit 18 KiB; see [language-packs.md](../../docs/language-packs.md).
 
 ### Library, formats & playback
-- **Library capacity:** `library.db` holds up to 65,535 tracks; `covers.bin` holds 2,673 albums. **Folders** opens up to 5 levels deep (4 on internal storage while a card is inserted); hold **▶** on a parent folder to play deeper contents. **Cover Flow** sorts by album artist then year.
+- **Library capacity** — `library.db` holds up to 65,535 tracks. Cover capacity depends on the [image dimensions](library-format.md) and available space. The player grows `covers.bin` as needed. **Folders** opens up to 5 levels deep (4 on internal storage while a card is inserted); hold **▶** on a parent folder to play deeper contents. **Cover Flow** sorts by album artist then year.
 - **Scan crash recovery:** Plain tracks mark in batches of 8, so isolating a corrupt track takes two restarts; CUE, `.m4b`, playlists, and covers isolate on the first restart. Running `echo-sync` after an interrupted player scan still triggers one player check on next start.
 - **Spoken-word classification:** Only top-level `Audiobooks`/`Audiobook`/`Podcasts`/`Podcast` folders and `.m4b` files anywhere classify as spoken word (not genre tags). Music search covers the music partition only.
 - **Max track length (32-bit samples):** ~27 h 3 min at 44.1 kHz (24 h 51 min at 48 kHz); longer files are refused.
