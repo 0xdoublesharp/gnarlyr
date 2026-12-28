@@ -129,6 +129,36 @@ class PlayerImageTest(PlayerImageHarness):
             rig.press("play")
             rig.run_for(600)
             self.check_output(rig, True, True)
+            self.check_earbuds_in_case(rig, toasts)
+
+    def check_earbuds_in_case(self, rig, toasts):
+        radio = rig.machine.bluetooth
+        radio.walk_away()
+        radio.rx.extend(b"CTOK")
+        self.wait_for_notice(rig, toasts, DISCONNECTED, 2)
+        self.check_output(rig, False, False)
+        toasts.clear()
+        rig.press("play")
+        volume = rig.machine.symbols["volume_level"]
+        level = rig.machine.read_memory(volume, 1)[0]
+        rig.press("vol_up")
+        self.assertGreater(rig.machine.read_memory(volume, 1)[0], level)
+        seeks = rig.machine.trace("hal_audio_seek")
+        rig.press("next")
+        rig.run_for(1000)
+        self.assertEqual(1, len(seeks))
+        rig.press("menu")
+        rig.press("back")
+        rig.press("play")
+        rig.run_for(600)
+        connecting = english("STR_BT_RECONNECTING").replace("{0}", BUDS)
+        self.assertEqual(1, toasts.count(connecting), toasts)
+        self.assertFalse(radio.powered)
+        self.check_output(rig, False, False)
+        radio.come_back()
+        rig.press("play")
+        self.wait_for_notice(rig, toasts, CONNECTED, 1)
+        self.check_output(rig, True, True)
 
     def test_streaming_routes_track_pause_link_loss_and_reconnect(self):
         for preferred in (True, False):

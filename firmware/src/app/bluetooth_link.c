@@ -421,9 +421,27 @@ static bool should_wait(const BluetoothLink *link)
            hal_audio_jack() == HAL_AUDIO_JACK_NONE;
 }
 
+static void end_wait(BluetoothLink *link, StringId reason, uint32_t now_ms)
+{
+    link->awaiting = false;
+    announce(link, reason, next_target(link)->name, now_ms);
+    if (!link->browsing) {
+        bluetooth_link_sleep(link);
+    }
+}
+
 static void begin_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
     toggle(link, player);
+    if (link->awaiting && link->await_token == player_token(player)) {
+        end_wait(link, STR_CANCELLED, now_ms);
+        return;
+    }
+    // Selecting a different song keeps the original connection deadline.
+    link->await_token = player_token(player);
+    if (link->awaiting) {
+        return;
+    }
     if (link->dozing) {
         bluetooth_link_wake(link, now_ms);
     }
@@ -445,13 +463,10 @@ static void follow_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
         if (player->state == PLAYER_PAUSED) {
             toggle(link, player);
         }
-    } else if (link->held || late) {
+    } else if (link->held) {
         link->awaiting = false;
-        if (!link->held) {
-            announce(link, STR_BT_NOT_BACK, next_target(link)->name, now_ms);
-        }
-    } else if (link->toast != NULL && !link->toast->visible) {
-        announce(link, STR_BT_RECONNECTING, next_target(link)->name, now_ms);
+    } else if (late) {
+        end_wait(link, STR_BT_NOT_BACK, now_ms);
     }
 }
 

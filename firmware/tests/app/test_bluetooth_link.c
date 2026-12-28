@@ -1455,8 +1455,8 @@ static void reconnecting_keeps_the_artist_and_progress_clear(void)
     }
     toast_update(&toast, START_MS + 100 + TOAST_DURATION_MS);
     step(START_MS + 100 + TOAST_DURATION_MS);
-    CHECK(toast.visible);
-    CHECK_EQUAL(0, toast_area(&toast, &theme).y);
+    CHECK(!toast.visible);
+    CHECK(link.awaiting);
     toast_show(&toast, "Saved", START_MS + 200 + TOAST_DURATION_MS);
     CHECK(toast_area(&toast, &theme).y > theme.metrics.screen_height / 2);
 }
@@ -1475,13 +1475,16 @@ static void headphones_that_stay_away_leave_the_player_paused(void)
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
     CHECK(toast_is(BOARD_INPUT_HAS_WHEEL ? "Buds didn't connect · Center: retry"
                                          : "Buds didn't connect · Play: retry"));
-    connect_to(&BUDS);
-    step(START_MS + 200 + BLUETOOTH_LINK_AWAIT_MS);
+    CHECK(link.dozing);
+    CHECK(!fake_hal_bluetooth_powered());
+    int attempts = fake_hal_bluetooth_connect_count();
+    step(START_MS + 200 + BLUETOOTH_LINK_AWAIT_MS + BLUETOOTH_LINK_RETRY_MS);
+    CHECK_EQUAL(attempts, fake_hal_bluetooth_connect_count());
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
     CHECK(!fake_hal_bluetooth()->streaming);
 }
 
-static void play_during_the_wait_waits_again(void)
+static void play_during_the_wait_cancels_and_a_later_press_retries(void)
 {
     fresh();
     save_on_bluetooth(&BUDS);
@@ -1489,13 +1492,60 @@ static void play_during_the_wait_waits_again(void)
     play();
     step(START_MS + 100);
     player_toggle_pause(&player);
-    step(START_MS + 100 + BLUETOOTH_LINK_AWAIT_MS - 100);
+    step(START_MS + BLUETOOTH_LINK_AWAIT_MS - 100);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!link.awaiting);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(toast_is("Cancelled"));
+    CHECK(stored().enabled);
+    player_toggle_pause(&player);
+    step(START_MS + BLUETOOTH_LINK_AWAIT_MS + 500);
+    CHECK(link.awaiting);
+    CHECK(fake_hal_bluetooth_powered());
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    connect_to(&BUDS);
+    step(START_MS + BLUETOOTH_LINK_AWAIT_MS + 1500);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK(fake_hal_bluetooth()->streaming);
+}
+
+static void changing_track_does_not_restart_the_connection_timeout(void)
+{
+    fresh();
+    save_on_bluetooth(&BUDS);
+    start();
+    play();
+    step(START_MS + 100);
+    uint32_t first = player_token(&player);
+    player_skip(&player, 1);
+    CHECK(player_token(&player) != first);
+    player_toggle_pause(&player);
+    step(START_MS + BLUETOOTH_LINK_AWAIT_MS);
+    CHECK(link.awaiting);
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
     step(START_MS + 100 + BLUETOOTH_LINK_AWAIT_MS);
-    CHECK(toast_is("Connecting to Buds…"));
+    CHECK(!link.awaiting);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+}
+
+static void timeout_does_not_interrupt_manual_bluetooth_browsing(void)
+{
+    fresh();
+    save_on_bluetooth(&BUDS);
+    start();
+    play();
+    step(START_MS + 100);
+    bluetooth_link_browse(&link, true, START_MS + 200);
+    step(START_MS + 100 + BLUETOOTH_LINK_AWAIT_MS);
+    CHECK(!link.awaiting);
+    CHECK(fake_hal_bluetooth_powered());
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
     connect_to(&BUDS);
     step(START_MS + 200 + BLUETOOTH_LINK_AWAIT_MS);
-    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK(link.connected);
+    CHECK(!link.streamed);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
 }
 
 static void wired_headphones_play_at_once_instead_of_waiting(void)
@@ -1741,7 +1791,9 @@ int main(void)
         TEST_CASE(play_right_after_power_on_waits_for_the_last_headphones),
         TEST_CASE(reconnecting_keeps_the_artist_and_progress_clear),
         TEST_CASE(headphones_that_stay_away_leave_the_player_paused),
-        TEST_CASE(play_during_the_wait_waits_again),
+        TEST_CASE(play_during_the_wait_cancels_and_a_later_press_retries),
+        TEST_CASE(changing_track_does_not_restart_the_connection_timeout),
+        TEST_CASE(timeout_does_not_interrupt_manual_bluetooth_browsing),
         TEST_CASE(wired_headphones_play_at_once_instead_of_waiting),
         TEST_CASE(plugging_in_while_waiting_plays_on_the_wired_headphones),
         TEST_CASE(music_last_played_on_the_jack_starts_without_waiting),

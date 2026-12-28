@@ -547,7 +547,8 @@ Manage Bluetooth in **Settings → Connections → Bluetooth** (remembers up to 
 - **Daily use:** Auto-reconnects on startup or when back in range (retrying stalls within ~15 s). Press **▶** on a saved device to switch or disconnect; hold **▶** to forget it.
 - **Preferred output (`Settings → Connections → Preferred output`):** **Wired** (default) switches to wired jacks when available; **Bluetooth** stays on wireless even with wired headphones plugged in.
 - **Volume & controls:** Bluetooth has its own volume, initially `24/60`. When headphones connect, **Safe start volume** caps it at your chosen level unless you select **Off**. Headphone profiles and gain don't trim Bluetooth. AVRCP play/pause, track skip, and in-ear pause detection are supported; headset volume buttons that rely on a phone's volume sync do not control the player.
-- **Auto power-save:** With nothing connected for 30 seconds, Bluetooth sleeps to save battery. Pressing **▶** to resume wakes Bluetooth and reconnects (10-second timeout; nothing plays aloud while waiting).
+- **Reconnecting during playback** — If you last listened over Bluetooth, press **Play** (**Center** on DAP Neo) to reconnect. Music stays paused for up to 10 seconds. Press again to cancel, or plug in wired headphones to start listening immediately. After a timeout or cancellation, press **Play** to retry.
+- **Auto power-save** — Bluetooth sleeps after 30 seconds without a connection, or when a playback reconnect attempt times out or you cancel it. It stays awake while you browse Bluetooth devices.
 
 ## Audiobooks and podcasts
 
