@@ -434,7 +434,7 @@ static void begin_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
     toggle(link, player);
     if (link->awaiting) {
-        if (link->await_token == player_token(player)) {
+        if (link->await_token == player->current_token) {
             end_wait(link, STR_CANCELLED, now_ms);
         }
         return;
@@ -480,7 +480,7 @@ static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
     // A skip can change the paused track. Play on that track still cancels the wait.
     if (link->awaiting && player->state == PLAYER_PAUSED) {
-        link->await_token = player_token(player);
+        link->await_token = player->current_token;
     }
     if (link->restarting) {
         finish_restart(link, now_ms);
@@ -505,13 +505,12 @@ void bluetooth_link_step(BluetoothLink *link, Player *player, uint32_t now_ms)
     if (!link->saved.enabled) {
         return;
     }
-    bool started = player->state == PLAYER_PLAYING && link->player_state != PLAYER_PLAYING;
     if (player->state != link->player_state) {
         link->player_state = (uint8_t)player->state;
         link->changed_ms = now_ms;
-    }
-    if (started && should_wait(link)) {
-        begin_wait(link, player, now_ms);
+        if (player->state == PLAYER_PLAYING && should_wait(link)) {
+            begin_wait(link, player, now_ms);
+        }
     }
     if (!link->dozing) {
         follow_link(link, player, now_ms);
