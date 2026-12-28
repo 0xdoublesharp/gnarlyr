@@ -15,13 +15,13 @@
 #include "wheel_tap.h"
 
 enum {
-    SHUFFLE_ROW = 1,
-    REPEAT_ROW = 2,
-    SLEEP_ROW = 3,
-    EQUALIZER_ROW = 5,
-    SPEED_ROW = 7,
-    LYRICS_ROW = 8,
-    AB_ROW = 9
+    SHUFFLE_ROW = 2,
+    REPEAT_ROW = 3,
+    SLEEP_ROW = 4,
+    EQUALIZER_ROW = 6,
+    SPEED_ROW = 8,
+    LYRICS_ROW = 9,
+    AB_ROW = 10
 };
 
 static uint32_t now_ms;

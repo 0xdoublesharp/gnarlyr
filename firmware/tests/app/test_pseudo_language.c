@@ -63,7 +63,7 @@ enum {
     LIBRARY_FORMAT_ROW = 7,
     DISPLAY_ORIENTATION_ROW = 4,
     LIBRARY_GENRE_VIEW_ROW = 3,
-    QUICK_BRIGHTNESS_ROW = 4,
+    QUICK_BRIGHTNESS_ROW = 5,
     ABOUT_ROWS = 15,
     HOME_EDITOR_PODCASTS_ROW = 7,
     EQUALIZER_SAVE_ROW = 10,
@@ -581,14 +581,13 @@ static void walk_now_playing(void)
     tap(BOARD_INPUT_HAS_WHEEL ? KEY_BACK : KEY_PLAY);
     tap(KEY_MENU);
     show_titled("Quick Settings", STR_QUICK_SETTINGS);
-    int brightness_row = QUICK_BRIGHTNESS_ROW + bluetooth_on;
-    down(brightness_row);
+    down(QUICK_BRIGHTNESS_ROW);
     tap(KEY_PLAY);
     show_titled("Quick Settings brightness", STR_BRIGHTNESS);
     down(1);
     show("another Quick Settings brightness");
     back(1);
-    up(brightness_row);
+    up(QUICK_BRIGHTNESS_ROW);
     tap(KEY_PLAY);
     show_titled("Up Next", STR_UP_NEXT);
 }

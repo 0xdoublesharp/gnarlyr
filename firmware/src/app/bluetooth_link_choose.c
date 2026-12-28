@@ -1,6 +1,22 @@
 #include "bluetooth_link.h"
 #include "bluetooth_link_internal.h"
 
+void bluetooth_link_set_enabled(BluetoothLink *link, bool enabled, uint32_t now_ms)
+{
+    if (link->saved.enabled != enabled) {
+        link->saved.enabled = enabled;
+        bluetooth_link_save(link);
+    }
+    if (enabled) {
+        bluetooth_link_wake(link, now_ms);
+        return;
+    }
+    hal_bluetooth_set_power(false);
+    hal_bluetooth_forget_found();
+    link->dozing = false;
+    bluetooth_link_reset_session(link, now_ms);
+}
+
 bool bluetooth_link_reconnect(BluetoothLink *link, uint32_t now_ms)
 {
     if (!link->saved.enabled || !link->dozing) {

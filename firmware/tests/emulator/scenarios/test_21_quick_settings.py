@@ -27,7 +27,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("menu")
         _, equalizer = self.module(machine, "equalizer")
         self.assertTrue(equalizer.loaded(machine))
-        rig.press("next")
+        rig.press_many("next", 2)
         rig.press("play")
         self.assertEqual(1, rig.session.fat().read(SETTINGS_PATH)[11])
         rig.press_many("next", 4)

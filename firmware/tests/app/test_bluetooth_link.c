@@ -399,6 +399,26 @@ static void playing_with_nothing_plugged_in_streams(void)
     CHECK(!fake_hal_bluetooth()->streaming);
 }
 
+static void a_failed_stream_start_cannot_leave_the_track_running_silently(void)
+{
+    fresh();
+    save(true, &BUDS);
+    start();
+    connect_to(&BUDS);
+    play();
+    step(START_MS + 100);
+    CHECK(link.streamed);
+    fake_hal_bluetooth()->streaming = false;
+    step(START_MS + 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!link.streamed);
+    CHECK(link.connected);
+    player_toggle_pause(&player);
+    step(START_MS + 300);
+    CHECK(fake_hal_bluetooth()->streaming);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+}
+
 static void headphones_take_the_sound_back(void)
 {
     fresh();
@@ -1666,6 +1686,7 @@ int main(void)
         TEST_CASE(powering_off_for_usb_allows_waking_on_play_and_reconnect),
         TEST_CASE(connecting_saves_the_device_and_says_so),
         TEST_CASE(playing_with_nothing_plugged_in_streams),
+        TEST_CASE(a_failed_stream_start_cannot_leave_the_track_running_silently),
         TEST_CASE(headphones_take_the_sound_back),
         TEST_CASE(the_buds_wait_for_the_next_play_after_headphones),
         TEST_CASE(bluetooth_preference_routes_and_falls_back_without_pausing),

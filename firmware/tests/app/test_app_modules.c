@@ -579,7 +579,7 @@ static void open_sleep_list(void)
 {
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(3);
+    move_down(4);
     tap(KEY_PLAY);
     CHECK(title_is("Sleep timer"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());

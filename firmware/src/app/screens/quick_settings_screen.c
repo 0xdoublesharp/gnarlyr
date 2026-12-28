@@ -236,15 +236,10 @@ enum {
     ROW_COUNT = sizeof ROWS / sizeof ROWS[0]
 };
 
-static bool bluetooth_shown(const BluetoothLink *link)
-{
-    return link != NULL && (link->saved.enabled || link->connected);
-}
-
 static int value_count(const QuickSettingsScreen *panel, const QuickRow *row)
 {
     if (row->kind == QUICK_BLUETOOTH) {
-        return bluetooth_shown(panel->config.bluetooth);
+        return panel->config.bluetooth != NULL;
     }
     return row->count_of != NULL ? row->count_of(&panel->config.settings) : row->count;
 }
@@ -277,6 +272,9 @@ static StringId bluetooth_detail(const BluetoothLink *link)
     if (link->connected) {
         return STR_HINT_DISCONNECT;
     }
+    if (!link->saved.enabled) {
+        return STR_OFF;
+    }
     if (!link->dozing && (link->has_target || link->attempting)) {
         return STR_BT_CONNECTING;
     }
@@ -286,6 +284,10 @@ static StringId bluetooth_detail(const BluetoothLink *link)
 static bool quick_bluetooth_choose(BluetoothLink *link, uint32_t now_ms)
 {
     StringId action = bluetooth_detail(link);
+    if (action == STR_OFF) {
+        bluetooth_link_set_enabled(link, true, now_ms);
+        return link->saved.count == 0;
+    }
     if (action == STR_HINT_DISCONNECT ||
         (action == STR_HINT_RECONNECT && !bluetooth_link_reconnect(link, now_ms))) {
         bluetooth_link_choose(link, 0, now_ms);
@@ -447,7 +449,7 @@ static void update(void *context, uint32_t now_ms)
     QuickSettingsScreen *panel = context;
     refresh_selection(panel, now_ms);
     const BluetoothLink *link = panel->config.bluetooth;
-    uint16_t text = bluetooth_shown(link) ? (uint16_t)bluetooth_detail(link) : STRING_COUNT;
+    uint16_t text = link != NULL ? (uint16_t)bluetooth_detail(link) : STRING_COUNT;
     panel->screen.redraw |= text != panel->link_text;
     panel->link_text = text;
 }

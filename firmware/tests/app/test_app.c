@@ -1577,7 +1577,7 @@ static void playback_speed_cycles_in_quick_settings_and_is_saved(void)
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
-    move_down(7);
+    move_down(8);
     tap(KEY_PLAY);
     CHECK(title_is("Playback speed"));
     CHECK_EQUAL(SCREEN_MODULE_EQUALIZER, (int)fake_hal_loaded_module());
@@ -1605,7 +1605,7 @@ static void queue_actions_and_menu_shortcuts_reuse_now_playing_before_home(void)
     for (int turn = 0; turn < 8; turn++) {
         tap(KEY_MENU);
         if (turn == 0) {
-            move_down(11);
+            move_down(12);
         }
         tap(KEY_PLAY);
         CHECK(title_is("Up Next"));
@@ -1636,7 +1636,7 @@ static void menu_on_up_next_opens_now_playing_from_home_and_quick_settings(void)
     CHECK(title_is("Now Playing"));
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(11);
+    move_down(12);
     tap(KEY_PLAY);
     CHECK(title_is("Up Next"));
     tap(KEY_MENU);
@@ -2765,7 +2765,7 @@ static void preview_brighter_in_quick_settings(bool settings_bound)
     }
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(4);
+    move_down(5);
     tap(KEY_PLAY);
     CHECK(title_is("Brightness"));
     tap(KEY_VOLUME_UP);
@@ -3024,7 +3024,7 @@ static void preview_pop_from_quick_settings(void)
     play_first_album_track();
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(5);
+    move_down(6);
     tap(KEY_PLAY);
     CHECK(title_is("Equalizer"));
     move_down(EQUALIZER_POP);
@@ -3182,7 +3182,7 @@ static void open_quick_equalizer_over_the_settings_browser(int presets)
     move_down(presets);
     hold(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(5);
+    move_down(6);
     tap(KEY_PLAY);
     CHECK(title_is("Equalizer"));
 }
@@ -3392,7 +3392,7 @@ static void quick_settings_loads_a_companion_profile_and_new_starts_from_a_blank
                                         "Filter 3: ON HS Fc 8200 Hz Gain -1.0 dB Q 0.80\n");
     play_first_album_track();
     tap(KEY_MENU);
-    move_down(5);
+    move_down(6);
     tap(KEY_PLAY);
     move_down(EQUALIZER_PRESET_COUNT);
     tap(KEY_PLAY);
@@ -6446,9 +6446,7 @@ static void enabled_bluetooth_stays_visible_after_the_module_dozes(void)
 static void the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved(void)
 {
     start_app_with_library();
-    bluetooth_store_save(&(BluetoothSaved){.enabled = true});
-    restart_app();
-    wait_ms(SPLASH_MS + SPLASH_FADE_MS);
+    CHECK(!fake_hal_bluetooth_powered());
     play_first_album_track();
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
@@ -6456,6 +6454,10 @@ static void the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved(void)
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     CHECK(title_is("Bluetooth"));
+    CHECK(fake_hal_bluetooth_powered());
+    BluetoothSaved saved;
+    bluetooth_store_load(&saved);
+    CHECK(saved.enabled);
     CHECK_EQUAL(SCREEN_MODULE_SETTINGS, (int)fake_hal_loaded_module());
     tap(KEY_BACK);
     wait_ms(SLIDE_DURATION_MS);
@@ -10880,7 +10882,7 @@ static void returning_from_an_overlay_restores_quick_settings_and_equalizer_prev
     uint8_t saved = landscape_settings().brightness;
     tap(KEY_MENU);
     CHECK(title_is("Quick Settings"));
-    move_down(4);
+    move_down(5);
     tap(KEY_PLAY);
     CHECK(title_is("Brightness"));
     move_down(2);
@@ -12756,7 +12758,7 @@ static void standby_restores_a_quick_settings_brightness_preview(void)
     wait_ms(SPLASH_MS);
     play_first_album_track();
     tap(KEY_MENU);
-    move_down(4);
+    move_down(5);
     tap(KEY_PLAY);
     CHECK(title_is("Brightness"));
     tap(KEY_VOLUME_UP);

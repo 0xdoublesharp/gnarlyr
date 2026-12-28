@@ -135,6 +135,33 @@ class PlayerImageTest(PlayerImageHarness):
             with self.subTest(prefer_bluetooth=preferred):
                 self.check_routing(preferred)
 
+    def test_quick_settings_reconnects_after_a_pause_from_the_earbuds(self):
+        rig, toasts = self.streaming_rig(prefer_bluetooth=False)
+        radio = rig.machine.bluetooth
+        rig.machine.single_ended_plugged = False
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(3500)
+        self.check_output(rig, True, True)
+        radio.rx.extend(b"CP")
+        rig.run_for(600)
+        self.check_output(rig, False, False)
+
+        rig.press("menu")
+        rig.press("next")
+        rig.press("play")
+        self.wait_for_notice(rig, toasts, DISCONNECTED, 1)
+        mark = rig.machine.milliseconds()
+        rig.press("play")
+        self.wait_for_notice(rig, toasts, CONNECTED, 2)
+        self.assertTrue(any(cmd.startswith(b"CQ") for cmd in radio.sent(mark)))
+        self.check_output(rig, False, False)
+        rig.press("back")
+        rig.press("play")
+        rig.run_for(600)
+        self.check_output(rig, True, True)
+        self.assert_healthy(rig.session)
+
     def check_reboot(self, session):
         from player_emulator.bluetooth import Headphones
 

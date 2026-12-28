@@ -47,22 +47,6 @@ static void announce_forgotten(BluetoothLink *link, const HalBluetoothDevice *de
     }
 }
 
-void bluetooth_link_set_enabled(BluetoothLink *link, bool enabled, uint32_t now_ms)
-{
-    if (link->saved.enabled != enabled) {
-        link->saved.enabled = enabled;
-        bluetooth_link_save(link);
-    }
-    if (enabled) {
-        bluetooth_link_wake(link, now_ms);
-        return;
-    }
-    hal_bluetooth_set_power(false);
-    hal_bluetooth_forget_found();
-    link->dozing = false;
-    bluetooth_link_reset_session(link, now_ms);
-}
-
 void bluetooth_link_browse(BluetoothLink *link, bool browsing, uint32_t now_ms)
 {
     link->browsing = browsing;

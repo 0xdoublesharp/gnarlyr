@@ -983,6 +983,25 @@ static void a_play_report_pauses_status_queries_for_fifty_seconds(void)
     CHECK(frame_is(&frame, "CQ00"));
 }
 
+static void a_new_link_queries_immediately_after_the_previous_buds_paused(void)
+{
+    BtModuleFrame frame;
+    connected_for(START_MS + 400);
+    HalBluetoothDevice device = module.status.connected;
+    receive_text("CP", START_MS + 500);
+    settle(START_MS + 500);
+    CHECK(bt_module_disconnect(&module, START_MS + 600, &frame));
+    receive_text("CTOK", START_MS + 700);
+    settle(START_MS + 700);
+    CHECK(bt_module_connect(&module, &device, CONNECT_MS, &frame));
+    receive_text("CKKKCLOK", CONNECT_MS + 100);
+    CHECK(poll(CONNECT_MS + 100, &frame));
+    CHECK(frame_is(&frame, "CQ00"));
+    receive_connected(PHONES, "WH-1000XM4", CONNECT_MS + 200);
+    settle(CONNECT_MS + 200);
+    CHECK_EQUAL(HAL_BLUETOOTH_CONNECTED, module.status.state);
+}
+
 static void a_play_report_after_clok_means_connected(void)
 {
     BtModuleFrame frame;
@@ -1313,6 +1332,7 @@ int main(void)
         TEST_CASE(the_message_log_holds_twelve_entries),
         TEST_CASE(a_new_link_is_told_the_stream_is_off),
         TEST_CASE(a_play_report_pauses_status_queries_for_fifty_seconds),
+        TEST_CASE(a_new_link_queries_immediately_after_the_previous_buds_paused),
         TEST_CASE(a_play_report_after_clok_means_connected),
         TEST_CASE(a_play_report_before_a_link_keeps_the_status_poll),
         TEST_CASE(ctok_after_clok_clears_the_pairing),

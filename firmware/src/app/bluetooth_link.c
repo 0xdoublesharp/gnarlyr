@@ -203,14 +203,15 @@ static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *sta
     if (!connected) {
         link->forgetting = false;
     }
+    // The audio route can fail to start while the radio stays connected.
+    if (link->streamed && (!connected || !status->streaming) && player->state == PLAYER_PLAYING &&
+        !bluetooth_link_has_wired_fallback(link)) {
+        toggle(link, player);
+    }
     if (connected && !link->connected && !link->forgetting) {
         accept_connection(link, status, now_ms);
     } else if (!connected && link->connected) {
         link->connected = false;
-        if (link->streamed && player->state == PLAYER_PLAYING &&
-            !bluetooth_link_has_wired_fallback(link)) {
-            toggle(link, player);
-        }
         link->streamed = false;
         link->unlinked_ms = now_ms;
         if (!link->has_target) {

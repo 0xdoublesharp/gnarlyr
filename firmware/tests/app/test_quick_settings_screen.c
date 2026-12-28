@@ -17,6 +17,7 @@
 
 enum {
     UP_NEXT_ROW,
+    BLUETOOTH_ROW,
     SHUFFLE_ROW,
     REPEAT_ROW,
     SLEEP_ROW,
@@ -144,8 +145,8 @@ static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(vo
     fake_hal_bluetooth()->connected = bluetooth.saved.devices[0];
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     bluetooth_link_step(&bluetooth, &player, 90);
-    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
-    int row = UP_NEXT_ROW + 1;
+    CHECK_EQUAL(ROWS, panel.model.count(&panel));
+    int row = BLUETOOTH_ROW;
     CHECK(strcmp(panel.model.label(&panel, row), i18n_text(STR_BLUETOOTH)) == 0);
     CHECK_EQUAL(ICON_BLUETOOTH_SMALL, panel.model.icon(&panel, row));
     CHECK_EQUAL(ICON_SHUFFLE_SMALL, panel.model.icon(&panel, row + 1));
@@ -195,21 +196,40 @@ static void a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting(vo
     CHECK(!redraw_asked());
 }
 
+static void bluetooth_can_be_enabled_and_reconnect_from_quick_settings(void)
+{
+    start();
+    bluetooth.saved.count = 1;
+    bluetooth.saved.devices[0] =
+        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
+    CHECK_EQUAL(ROWS, panel.model.count(&panel));
+    CHECK(row_detail_is(BLUETOOTH_ROW, STR_OFF));
+    CHECK(!fake_hal_bluetooth_powered());
+    choose(BLUETOOTH_ROW);
+    CHECK(bluetooth.saved.enabled);
+    CHECK(fake_hal_bluetooth_powered());
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
+    bluetooth_link_step(&bluetooth, &player, 120);
+    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
+    CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
+    CHECK(row_detail_is(BLUETOOTH_ROW, STR_BT_CONNECTING));
+}
+
 static void bluetooth_is_visible_without_a_saved_device(void)
 {
     start();
     bluetooth.saved.enabled = true;
-    CHECK_EQUAL(ROWS + 1, panel.model.count(&panel));
-    CHECK(row_detail_is(UP_NEXT_ROW + 1, STR_BT_NOT_CONNECTED));
-    choose(UP_NEXT_ROW + 1);
+    CHECK_EQUAL(ROWS, panel.model.count(&panel));
+    CHECK(row_detail_is(BLUETOOTH_ROW, STR_BT_NOT_CONNECTED));
+    choose(BLUETOOTH_ROW);
     CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
     static BluetoothScreen bluetooth_screen = {.details = true};
     panel.config.bluetooth_screen = &bluetooth_screen;
     for (int attempting = 0; attempting <= 1; attempting++) {
         bluetooth.attempting = attempting != 0;
-        CHECK(row_detail_is(UP_NEXT_ROW + 1,
+        CHECK(row_detail_is(BLUETOOTH_ROW,
                             attempting != 0 ? STR_BT_CONNECTING : STR_BT_NOT_CONNECTED));
-        list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+        list_view_select(&panel.list, BLUETOOTH_ROW, 100);
         ScreenAction action = press(KEY_PLAY);
         CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
         CHECK(action.target == &bluetooth_screen.screen);
@@ -225,14 +245,15 @@ static bool value_label_is(int value, const char *expected)
 
 static void playback_shortcuts_come_before_the_less_used_settings(void)
 {
-    static const StringId expected[] = {
-        STR_UP_NEXT,    STR_SHUFFLE,   STR_REPEAT,           STR_SLEEP_TIMER,
-        STR_BRIGHTNESS, STR_EQUALIZER, STR_HEADPHONES,       STR_SPEED,
-        STR_LYRICS,     STR_AB_LOOP,   STR_NOW_PLAYING_STYLE};
+    static const StringId expected[] = {STR_UP_NEXT,   STR_BLUETOOTH,   STR_SHUFFLE,
+                                        STR_REPEAT,    STR_SLEEP_TIMER, STR_BRIGHTNESS,
+                                        STR_EQUALIZER, STR_HEADPHONES,  STR_SPEED,
+                                        STR_LYRICS,    STR_AB_LOOP,     STR_NOW_PLAYING_STYLE};
     start();
-    static const IconId icons[] = {ICON_QUEUE,    ICON_SHUFFLE_SMALL, ICON_REPEAT,     ICON_TIMEOUT,
-                                   ICON_COMPUTER, ICON_SETTINGS,      ICON_AUDIO,      ICON_GAIN,
-                                   ICON_KEY_MENU, ICON_REPEAT,        ICON_NOW_PLAYING};
+    static const IconId icons[] = {ICON_QUEUE,    ICON_BLUETOOTH_SMALL, ICON_SHUFFLE_SMALL,
+                                   ICON_REPEAT,   ICON_TIMEOUT,         ICON_COMPUTER,
+                                   ICON_SETTINGS, ICON_AUDIO,           ICON_GAIN,
+                                   ICON_KEY_MENU, ICON_REPEAT,          ICON_NOW_PLAYING};
     CHECK_EQUAL(sizeof expected / sizeof expected[0], panel.model.count(&panel));
     CHECK(panel.model.icon != NULL);
     for (int row = 0; row < panel.model.count(&panel); row++) {
@@ -872,7 +893,7 @@ static void bluetooth_actions_fit_every_text_size_and_orientation(void)
         for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
             set_layout(orientation, size);
             panel.screen.enter(&panel, 100);
-            list_view_select(&panel.list, UP_NEXT_ROW + 1, 100);
+            list_view_select(&panel.list, BLUETOOTH_ROW, 100);
             for (int connected = 0; connected < 2; connected++) {
                 bluetooth.connected = connected != 0;
                 Canvas canvas = full_canvas();
@@ -1002,6 +1023,7 @@ int main(void)
         TEST_CASE(playback_shortcuts_come_before_the_less_used_settings),
         TEST_CASE(bluetooth_quick_action_disconnects_and_reconnects_the_last_device),
         TEST_CASE(a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting),
+        TEST_CASE(bluetooth_can_be_enabled_and_reconnect_from_quick_settings),
         TEST_CASE(bluetooth_is_visible_without_a_saved_device),
         TEST_CASE(navigation_wraps_and_back_closes_without_changing_a_value),
         TEST_CASE(rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_place),

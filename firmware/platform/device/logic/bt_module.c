@@ -35,6 +35,7 @@ __attribute__((noinline)) static void set_state(BtModule *module, HalBluetoothSt
     }
     if (state != HAL_BLUETOOTH_CONNECTED) {
         module->status.streaming = false;
+        module->session.query_paused = false;
         module->session.stream_pending = false;
         module->session.play_state = PLAY_STATE_STARTED;
         module->session.resend_stream = false;

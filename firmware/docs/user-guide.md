@@ -296,9 +296,10 @@ A side key or **Center** lights a dark screen and still does its job; turn that 
 
 ## Quick Settings
 
-Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Settings**) for **Quick Settings**: **Up Next**, **Bluetooth** (when on), **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Player style**.
+Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Settings**) for **Quick Settings**: **Up Next**, **Bluetooth**, **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Player style**.
 
-- **Toggle rows** (Shuffle, Repeat, A–B repeat, Bluetooth) act immediately on **▶**.
+- **Bluetooth** stays in Quick Settings even when it’s off. Select **Bluetooth** to turn it on and reconnect to your last device. If no devices are saved, the Bluetooth screen opens for pairing.
+- **Toggle rows** (Shuffle, Repeat, A–B repeat) act immediately on **▶**.
 - **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert. In **Equalizer**, hold **▶** (**Center** on DAP Neo) to [compare two curves](#compare-two-curves).
 - **Navigation options:** **Settings → Display & text → Start screen** picks the view the player opens on, such as Cover Flow. On ECHO and ECHO MINI, set **Settings → Buttons → Hold Back** to **Start screen** to return to it with a long Back press. **Screen transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.
 
