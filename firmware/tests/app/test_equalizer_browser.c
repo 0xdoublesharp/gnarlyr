@@ -227,6 +227,36 @@ static void file_errors_and_parametric_files_are_distinguished(void)
     CHECK(!equalizer_presets_choose(&presets, EQUALIZER_PRESET_COUNT, &settings));
 }
 
+static void combined_storage_lists_internal_eq_files_and_lets_card_files_shadow_them(void)
+{
+    reset();
+    fake_hal_add_eq_file("Shared.txt", "GraphicEQ: 20 4; 20000 4\n");
+    fake_hal_add_internal_eq_file("shared.txt", "GraphicEQ: 20 -4; 20000 -4\n");
+    fake_hal_add_internal_eq_file("internal.txt", "GraphicEQ: 20 2; 20000 2\n");
+
+    equalizer_presets_scan(&presets);
+    CHECK_EQUAL(1, presets.file_count);
+    CHECK(strcmp(presets.files[0], "Shared.txt") == 0);
+
+    fake_hal_set_combined(true);
+    equalizer_presets_scan(&presets);
+    CHECK_EQUAL(2, presets.file_count);
+    CHECK(strcmp(presets.files[0], "Shared.txt") == 0);
+    CHECK(strcmp(presets.files[1], "internal.txt") == 0);
+    CHECK_EQUAL(0, presets.internal_files & 1u);
+    CHECK_EQUAL(2u, presets.internal_files & 2u);
+
+    Settings chosen = settings_defaults();
+    CHECK(equalizer_presets_choose(&presets, EQUALIZER_PRESET_COUNT, &chosen));
+    CHECK_EQUAL(EQUALIZER_CUSTOM, chosen.equalizer);
+    CHECK_EQUAL(8, chosen.equalizer_gains[0]);
+
+    chosen = settings_defaults();
+    CHECK(equalizer_presets_choose(&presets, EQUALIZER_PRESET_COUNT + 1, &chosen));
+    CHECK_EQUAL(EQUALIZER_CUSTOM, chosen.equalizer);
+    CHECK_EQUAL(4, chosen.equalizer_gains[0]);
+}
+
 static void invalid_options_and_failed_slot_writes_change_nothing(void)
 {
     reset();
@@ -655,6 +685,7 @@ int main(void)
         TEST_CASE(saved_and_file_curves_preview_without_mutating_custom_settings),
         TEST_CASE(an_invalid_file_restores_the_committed_sound_and_cannot_be_applied),
         TEST_CASE(file_errors_and_parametric_files_are_distinguished),
+        TEST_CASE(combined_storage_lists_internal_eq_files_and_lets_card_files_shadow_them),
         TEST_CASE(invalid_options_and_failed_slot_writes_change_nothing),
         TEST_CASE(a_transient_slot_read_failure_refuses_to_overwrite_existing_presets),
         TEST_CASE(a_reload_rebuilds_the_names_count_and_selection_without_auditioning),

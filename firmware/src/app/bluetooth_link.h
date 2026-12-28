@@ -56,7 +56,6 @@ typedef struct BluetoothLink {
     uint32_t unlinked_ms;
     uint32_t changed_ms;
     uint32_t await_ms;
-    uint32_t await_token;
     uint32_t saved_ms;
     HalBluetoothRemote seen;
 } BluetoothLink;

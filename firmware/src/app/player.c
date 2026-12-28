@@ -204,6 +204,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
         stop_playback(player, false);
         return START_SKIP;
     }
+    player->resumed_from_pause = false;
     player->state = player->hold_pause ? PLAYER_PAUSED : PLAYER_PLAYING;
     return START_PLAYING;
 }
@@ -224,17 +225,13 @@ static void note_pause(Player *player)
     player->paused_at_ms = hal_clock_milliseconds();
 }
 
-static uint32_t rewind_due(const Player *player)
+static uint32_t resume_position(const Player *player)
 {
     ResumeRewind rewind = {.pause = player->rewind_pause,
                            .paused_ms = hal_clock_milliseconds() - player->paused_at_ms,
                            .spoken = player->spoken};
-    return player->rewind_on_resume ? resume_rewind_ms(rewind) : 0;
-}
-
-static uint32_t resume_position(const Player *player)
-{
-    uint32_t back = player->state == PLAYER_PAUSED ? rewind_due(player) : 0;
+    uint32_t back =
+        player->state == PLAYER_PAUSED && player->rewind_on_resume ? resume_rewind_ms(rewind) : 0;
     return resume_rewind_position(player_current_position(player), back);
 }
 
@@ -245,13 +242,14 @@ static void resume_paused(Player *player)
     player->rewind_pause = RESUME_REWIND_NONE;
     if (!player->loaded) {
         start_track(player, target, false);
-        return;
+    } else {
+        if (target != position) {
+            hal_audio_seek(player->start_ms + target);
+        }
+        hal_audio_resume();
+        player->state = PLAYER_PLAYING;
     }
-    if (target != position) {
-        hal_audio_seek(player->start_ms + target);
-    }
-    hal_audio_resume();
-    player->state = PLAYER_PLAYING;
+    player->resumed_from_pause = player->state == PLAYER_PLAYING;
 }
 
 static void restart_track(Player *player)

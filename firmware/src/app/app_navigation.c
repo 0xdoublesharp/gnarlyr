@@ -221,8 +221,25 @@ CORE_COLD void app_explain_missing_screen(uint32_t now_ms)
                          now_ms);
 }
 
+CORE_COLD static bool cycle_gain_blocked(void)
+{
+    const Screen *top = app_top_screen();
+    const EqualizerUi *eq = &app_screens.modules.equalizer;
+    const DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
+    return app_mixtape_busy() || app.themes.previewing || eq->browser.previewing ||
+           eq->graphic.previewing || eq->parametric.previewing ||
+           discovery->request != DISCOVERY_REQUEST_NONE || discovery->saving_tags ||
+           top == &app_screens.modules.settings.settings.choice.screen ||
+           top == &app_screens.modules.listening.listening.screen ||
+           (eq->quick_settings.values_title == STR_BRIGHTNESS &&
+            top == &eq->quick_settings.values.screen);
+}
+
 CORE_COLD void app_cycle_gain(void)
 {
+    if (cycle_gain_blocked()) {
+        return;
+    }
     const SettingsModuleEntry *entry = app_settings_module();
     if (entry == NULL) {
         app_explain_missing_screen(app.now_ms);

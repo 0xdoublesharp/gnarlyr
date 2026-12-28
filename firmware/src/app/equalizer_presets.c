@@ -1,5 +1,6 @@
 #include "equalizer_presets.h"
 
+#include "core/drive_path.h"
 #include "core/hash.h"
 #include "core/string_builder.h"
 #include "hal/storage.h"
@@ -8,12 +9,13 @@
 #include "settings/parametric_import.h"
 
 enum {
-    PATH_CAPACITY = EQUALIZER_PRESET_NAME_CAPACITY + 8,
+    PATH_CAPACITY = EQUALIZER_PRESET_NAME_CAPACITY + 10,
     CHUNK_BYTES = 256,
     MAX_FILE_BYTES = 16384
 };
 
 static const char FOLDER[] = "/EQ";
+static const char INTERNAL_FOLDER[] = DRIVE_PATH_INTERNAL_ROOT "/EQ";
 static const StringId SLOT_LABELS[EQUALIZER_SLOT_COUNT] = {
     STR_EQ_SLOT_1, STR_EQ_SLOT_2, STR_EQ_SLOT_3, STR_EQ_SLOT_4,
     STR_EQ_SLOT_5, STR_EQ_SLOT_6, STR_EQ_SLOT_7, STR_EQ_SLOT_8};
@@ -92,29 +94,65 @@ static bool name_fits(const HalDirEntry *entry)
     return length > 0 && length < EQUALIZER_PRESET_NAME_CAPACITY && entry->name[0] != '.';
 }
 
-static void add_file(EqualizerPresets *presets, const HalDirEntry *entry)
+static char ascii_lower(char c)
+{
+    return c >= 'A' && c <= 'Z' ? (char)(c - 'A' + 'a') : c;
+}
+
+static bool same_name(const char *first, const char *second)
+{
+    while (*first != '\0' && ascii_lower(*first) == ascii_lower(*second)) {
+        first++;
+        second++;
+    }
+    return *first == *second;
+}
+
+static bool has_file(const EqualizerPresets *presets, const char *name)
+{
+    for (int index = 0; index < presets->file_count; index++) {
+        if (same_name(presets->files[index], name)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void add_file(EqualizerPresets *presets, const HalDirEntry *entry, bool internal)
 {
     char *name = presets->files[presets->file_count];
     for (int index = 0; index < EQUALIZER_PRESET_NAME_CAPACITY; index++) {
         name[index] = entry->name[index];
     }
+    if (internal) {
+        presets->internal_files |= (uint16_t)(1u << presets->file_count);
+    }
     presets->options[presets->option_count++] = name;
     presets->file_count++;
 }
 
-static void scan_files(EqualizerPresets *presets)
+static void scan_folder(EqualizerPresets *presets, const char *folder, bool internal)
 {
     HalDir dir;
     HalDirEntry entry;
-    if (!hal_dir_open(&dir, FOLDER)) {
+    if (!hal_dir_open(&dir, folder)) {
         return;
     }
     while (presets->file_count < EQUALIZER_PRESET_FILES && hal_dir_next(&dir, &entry)) {
-        if (!entry.directory && !entry.hidden && name_fits(&entry)) {
-            add_file(presets, &entry);
+        if (!entry.directory && !entry.hidden && name_fits(&entry) &&
+            (!internal || !has_file(presets, entry.name))) {
+            add_file(presets, &entry, internal);
         }
     }
     hal_dir_close(&dir);
+}
+
+static void scan_files(EqualizerPresets *presets)
+{
+    scan_folder(presets, FOLDER, false);
+    if (hal_file_combined()) {
+        scan_folder(presets, INTERNAL_FOLDER, true);
+    }
 }
 
 void equalizer_presets_scan(EqualizerPresets *presets)
@@ -122,6 +160,7 @@ void equalizer_presets_scan(EqualizerPresets *presets)
     presets->option_count = 0;
     presets->slot_count = 0;
     presets->file_count = 0;
+    presets->internal_files = 0;
     read_sound();
     equalizer_presets_read_slots(presets);
     for (int index = 0; index < EQUALIZER_PRESET_COUNT; index++) {
@@ -214,7 +253,8 @@ bool equalizer_presets_choose(EqualizerPresets *presets, int option, Settings *s
     if (slot < 0 && file_index >= 0 && file_index < presets->file_count) {
         char path[PATH_CAPACITY];
         StringBuilder builder = string_builder_make(path, sizeof path);
-        string_builder_append(&builder, FOLDER);
+        bool internal = (presets->internal_files >> file_index & 1u) != 0;
+        string_builder_append(&builder, internal ? INTERNAL_FOLDER : FOLDER);
         string_builder_append_char(&builder, '/');
         string_builder_append(&builder, presets->files[file_index]);
         HalFile file;

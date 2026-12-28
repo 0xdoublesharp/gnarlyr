@@ -133,6 +133,8 @@ class PlayerImageTest(PlayerImageHarness):
             self.check_earbuds_in_case(rig, toasts)
 
     def check_earbuds_in_case(self, rig, toasts):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
         radio = rig.machine.bluetooth
         radio.walk_away()
         radio.rx.extend(b"CTOK")
@@ -140,10 +142,13 @@ class PlayerImageTest(PlayerImageHarness):
         self.check_output(rig, False, False)
         toasts.clear()
         rig.press("play")
-        volume = rig.machine.symbols["volume_level"]
-        level = rig.machine.read_memory(volume, 1)[0]
+        wired_levels = []
+        rig.machine.hook_symbol("hal_audio_set_wired_level",
+                                lambda: wired_levels.append(rig.machine.reg(UC_ARM_REG_R0)))
         rig.press("vol_up")
-        self.assertGreater(rig.machine.read_memory(volume, 1)[0], level)
+        rig.press("vol_up")
+        self.assertEqual(2, len(wired_levels))
+        self.assertGreater(wired_levels[-1], wired_levels[0])
         seeks = rig.machine.trace("hal_audio_seek")
         rig.press("next")
         rig.run_for(1000)

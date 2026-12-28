@@ -424,6 +424,34 @@ static void a_failed_stream_start_cannot_leave_the_track_running_silently(void)
     CHECK_EQUAL(PLAYER_PLAYING, player.state);
 }
 
+static void a_failed_stream_start_pauses_even_when_wired_fallback_is_plugged_in(void)
+{
+    fresh();
+    BluetoothSaved saved = {
+        .enabled = true, .prefer_bluetooth = true, .count = 1, .devices = {BUDS}};
+    bluetooth_store_save(&saved);
+    start();
+    connect_to(&BUDS);
+    fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+    play();
+    step(START_MS + 100);
+    CHECK(link.streamed);
+    fake_hal_bluetooth()->streaming = false;
+    step(START_MS + 200);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!link.streamed);
+    CHECK(link.connected);
+    player_toggle_pause(&player);
+    step(START_MS + 300);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK(link.streamed);
+    ready();
+    step(START_MS + 400);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK(!link.streamed);
+    CHECK(!link.connected);
+}
+
 static void headphones_take_the_sound_back(void)
 {
     fresh();
@@ -1555,6 +1583,24 @@ static void one_press_cancels_after_skipping_while_waiting(void)
     CHECK(toast_is("Cancelled"));
 }
 
+static void queued_skip_and_play_before_step_still_cancels_reconnect(void)
+{
+    fresh();
+    save_on_bluetooth(&BUDS);
+    start();
+    play();
+    step(START_MS + 100);
+    uint16_t first = player.track;
+    player_skip(&player, 1);
+    CHECK(player.track != first);
+    player_toggle_pause(&player);
+    step(START_MS + 1200);
+    CHECK(!link.awaiting);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(toast_is("Cancelled"));
+}
+
 static void timeout_does_not_interrupt_manual_bluetooth_browsing(void)
 {
     fresh();
@@ -1763,6 +1809,7 @@ int main(void)
         TEST_CASE(connecting_saves_the_device_and_says_so),
         TEST_CASE(playing_with_nothing_plugged_in_streams),
         TEST_CASE(a_failed_stream_start_cannot_leave_the_track_running_silently),
+        TEST_CASE(a_failed_stream_start_pauses_even_when_wired_fallback_is_plugged_in),
         TEST_CASE(headphones_take_the_sound_back),
         TEST_CASE(the_buds_wait_for_the_next_play_after_headphones),
         TEST_CASE(bluetooth_preference_routes_and_falls_back_without_pausing),
@@ -1820,6 +1867,7 @@ int main(void)
         TEST_CASE(play_during_the_wait_cancels_and_a_later_press_retries),
         TEST_CASE(changing_track_does_not_restart_the_connection_timeout),
         TEST_CASE(one_press_cancels_after_skipping_while_waiting),
+        TEST_CASE(queued_skip_and_play_before_step_still_cancels_reconnect),
         TEST_CASE(timeout_does_not_interrupt_manual_bluetooth_browsing),
         TEST_CASE(wired_headphones_play_at_once_instead_of_waiting),
         TEST_CASE(plugging_in_while_waiting_plays_on_the_wired_headphones),

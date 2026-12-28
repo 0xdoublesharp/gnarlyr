@@ -204,8 +204,9 @@ static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *sta
         link->forgetting = false;
     }
     // The audio route can fail to start while the radio stays connected.
-    if (link->streamed && (!connected || !status->streaming) && player->state == PLAYER_PLAYING &&
-        !bluetooth_link_has_wired_fallback(link)) {
+    if (link->streamed &&
+        !(connected ? status->streaming : bluetooth_link_has_wired_fallback(link)) &&
+        player->state == PLAYER_PLAYING) {
         toggle(link, player);
     }
     if (connected && !link->connected && !link->forgetting) {
@@ -432,9 +433,10 @@ static void end_wait(BluetoothLink *link, StringId reason, uint32_t now_ms)
 
 static void begin_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
+    bool resumed = player->resumed_from_pause;
     toggle(link, player);
     if (link->awaiting) {
-        if (link->await_token == player->current_token) {
+        if (resumed) {
             end_wait(link, STR_CANCELLED, now_ms);
         }
         return;
@@ -478,10 +480,6 @@ static void note_output(BluetoothLink *link, const Player *player)
 
 static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
-    // A skip can change the paused track. Play on that track still cancels the wait.
-    if (link->awaiting && player->state == PLAYER_PAUSED) {
-        link->await_token = player->current_token;
-    }
     if (link->restarting) {
         finish_restart(link, now_ms);
         return;

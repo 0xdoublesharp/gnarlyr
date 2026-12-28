@@ -2343,11 +2343,13 @@ static void medium_gain_is_applied_and_saved(void)
 {
     start_app_with_library();
     uint8_t previous = fake_hal_audio_volume();
+    uint8_t expected =
+        headphone_audio_follow_gain(headphone_audio_defaults(), previous, MEDIUM_GAIN_STEPS);
     open_setting(SETTINGS_GAIN_INDEX);
     move_down(1);
     tap(KEY_PLAY);
     CHECK_EQUAL(HAL_AUDIO_GAIN_MEDIUM, fake_hal_audio_gain());
-    CHECK_EQUAL(previous - MEDIUM_GAIN_STEPS, fake_hal_volume_at_gain());
+    CHECK_EQUAL(expected, fake_hal_volume_at_gain());
     Settings settings;
     CHECK(saved_settings(&settings));
     CHECK_EQUAL(GAIN_MEDIUM, settings.gain);
@@ -2434,11 +2436,13 @@ static void high_gain_lowers_from_the_headphone_ceiling(void)
     start_app_with_library();
     open_setting(SETTINGS_GAIN_INDEX);
     move_down(2);
-    hal_audio_set_headphones((HeadphoneAudio){REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10});
+    HeadphoneAudio capped = {REPLAY_GAIN_UNITY, REPLAY_GAIN_UNITY, 10};
+    hal_audio_set_headphones(capped);
+    uint8_t expected = headphone_audio_follow_gain(capped, 10, HIGH_GAIN_STEPS);
     tap(KEY_PLAY);
-    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_volume_at_gain());
-    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, fake_hal_dac_volume_at_gain());
-    CHECK_EQUAL(10 - HIGH_GAIN_STEPS, app_player_status().volume);
+    CHECK_EQUAL(expected, fake_hal_volume_at_gain());
+    CHECK_EQUAL(expected, fake_hal_dac_volume_at_gain());
+    CHECK_EQUAL(expected, app_player_status().volume);
 }
 
 static void a_lower_gain_stops_raising_at_the_headphone_ceiling(void)
@@ -2493,51 +2497,59 @@ static void high_gain_chosen_in_dac_mode_lowers_the_music_volume_before_it_is_sa
 {
     start_app_with_library();
     uint8_t volume = app_player_status().volume;
-    CHECK(volume > HIGH_GAIN_STEPS);
+    uint8_t expected =
+        headphone_audio_follow_gain(headphone_audio_defaults(), volume, HIGH_GAIN_STEPS);
+    CHECK(expected < volume);
     AppDacSettings dac = app_dac_settings();
     dac.volume = SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS;
     dac.gain = GAIN_HIGH;
     app_remember_dac(&dac);
     app_step();
-    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
-    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, fake_hal_audio_volume());
+    CHECK_EQUAL(expected, app_player_status().volume);
+    CHECK_EQUAL(expected, fake_hal_audio_volume());
     Settings saved;
     CHECK(saved_settings(&saved));
     CHECK_EQUAL(GAIN_HIGH, saved.gain);
-    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, saved.volume);
+    CHECK_EQUAL(expected, saved.volume);
     CHECK_EQUAL(SETTINGS_DEFAULT_DAC_VOLUME - HIGH_GAIN_STEPS, saved.dac_volume);
     dac = app_dac_settings();
     app_remember_dac(&dac);
-    CHECK_EQUAL(volume - HIGH_GAIN_STEPS, app_player_status().volume);
+    CHECK_EQUAL(expected, app_player_status().volume);
 }
 
 static void a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
-    CHECK(wired > HIGH_GAIN_STEPS);
+    HeadphoneAudio open = headphone_audio_defaults();
+    uint8_t lowered = headphone_audio_follow_gain(open, wired, HIGH_GAIN_STEPS);
+    uint8_t restored = headphone_audio_follow_gain(open, lowered, -HIGH_GAIN_STEPS);
+    CHECK(lowered < wired);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     uint8_t bluetooth = app_player_status().volume;
     Settings saved;
     leave_dac_mode(GAIN_HIGH, DAC_LEVEL);
     CHECK(saved_settings(&saved));
-    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, saved.volume);
+    CHECK_EQUAL(lowered, saved.volume);
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
     leave_dac_mode(GAIN_LOW, DAC_LEVEL);
     CHECK(saved_settings(&saved));
-    CHECK_EQUAL(wired, saved.volume);
+    CHECK_EQUAL(restored, saved.volume);
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
     CHECK_EQUAL(bluetooth, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired, app_player_status().volume);
+    CHECK_EQUAL(restored, app_player_status().volume);
 }
 
 static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(void)
 {
     start_app_with_library();
     uint8_t wired = app_player_status().volume;
+    HeadphoneAudio open = headphone_audio_defaults();
+    uint8_t lowered = headphone_audio_follow_gain(open, wired, HIGH_GAIN_STEPS);
+    uint8_t restored = headphone_audio_follow_gain(open, lowered, -HIGH_GAIN_STEPS);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, app_player_status().volume);
@@ -2546,14 +2558,14 @@ static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(v
     CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, app_player_status().volume);
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
-    CHECK_EQUAL(wired - HIGH_GAIN_STEPS, fake_hal_audio_volume());
+    CHECK_EQUAL(lowered, fake_hal_audio_volume());
     tap(KEY_PLAY);
     choose_gain(GAIN_HIGH, GAIN_LOW);
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, app_player_status().volume);
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(wired, app_player_status().volume);
+    CHECK_EQUAL(restored, app_player_status().volume);
 }
 
 static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
@@ -2636,6 +2648,51 @@ static void a_gain_the_player_cannot_apply_is_reported_and_not_saved(void)
     CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
     settings_store_load(&store);
     CHECK_EQUAL(GAIN_HIGH, store.settings.gain);
+}
+
+static void cycle_gain_waits_while_discovery_is_busy(void)
+{
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS);
+    choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
+    DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
+    CHECK(discovery->model.count(discovery) > 0);
+    discovery->saving_tags = true;
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK_EQUAL(SCREEN_MODULE_LIBRARY, fake_hal_loaded_module());
+    discovery->saving_tags = false;
+
+    fake_hal_set_microseconds_per_read(2500);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(DISCOVERY_REQUEST_PLAY, discovery->request);
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK_EQUAL(SCREEN_MODULE_LIBRARY, fake_hal_loaded_module());
+    CHECK_EQUAL(DISCOVERY_REQUEST_PLAY, discovery->request);
+    fake_hal_set_microseconds_per_read(0);
+    for (int pass = 0; pass < 3000 && !title_is("Now Playing"); pass++) {
+        wait_ms(4);
+    }
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_MEDIUM, fake_hal_audio_gain());
+
+    start_app_with_library();
+    open_setting(SETTINGS_GAIN_INDEX);
+    CHECK(title_is("Gain"));
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+
+    start_app_with_library();
+    open_setting(SETTINGS_EQUALIZER_INDEX);
+    CHECK(title_is("Equalizer"));
+    move_down(2);
+    CHECK(app_screens.modules.equalizer.browser.previewing);
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK(app_screens.modules.equalizer.browser.previewing);
 }
 
 static void a_dac_filter_the_player_cannot_apply_is_reported_and_not_saved(void)
@@ -13694,6 +13751,7 @@ int main(void)
         TEST_CASE(a_refused_higher_gain_puts_back_the_lowered_volumes),
         TEST_CASE(a_refused_lower_gain_never_raises_the_volumes),
         TEST_CASE(a_gain_the_player_cannot_apply_is_reported_and_not_saved),
+        TEST_CASE(cycle_gain_waits_while_discovery_is_busy),
         TEST_CASE(a_dac_filter_the_player_cannot_apply_is_reported_and_not_saved),
         TEST_CASE(the_dac_filter_applies_on_play_saves_and_returns_after_a_restart),
         TEST_CASE(shaping_is_reachable_from_equalizer_and_cancels_when_leaving_the_module),

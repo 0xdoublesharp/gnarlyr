@@ -355,13 +355,18 @@ void fake_hal_replace_music_volume(void)
 enum {
     EQ_FILE_CAPACITY = 4,
     EQ_NAME_CAPACITY = 32,
-    EQ_LISTING_HANDLE = 77
+    EQ_LISTING_HANDLE = 77,
+    INTERNAL_EQ_LISTING_HANDLE = 79
 };
 
 static char eq_names[EQ_FILE_CAPACITY][EQ_NAME_CAPACITY];
 static char eq_paths[EQ_FILE_CAPACITY][EQ_NAME_CAPACITY + 8];
 static int eq_count;
 static int eq_next;
+static char internal_eq_names[EQ_FILE_CAPACITY][EQ_NAME_CAPACITY];
+static char internal_eq_paths[EQ_FILE_CAPACITY][EQ_NAME_CAPACITY + 16];
+static int internal_eq_count;
+static int internal_eq_next;
 
 enum {
     LANGUAGE_PACK_CAPACITY = 16,
@@ -391,6 +396,7 @@ void fake_hal_reset(void)
     fake_hal_set_card((HalCardInfo){0}, false);
     fake.audio.headphones = headphone_audio_defaults();
     eq_count = 0;
+    internal_eq_count = 0;
     language_file_count = 0;
     language_reads = 0;
     memset(language_packs, 0, sizeof language_packs);
@@ -1847,9 +1853,20 @@ void fake_hal_add_eq_file(const char *name, const char *text)
     eq_count++;
 }
 
+void fake_hal_add_internal_eq_file(const char *name, const char *text)
+{
+    snprintf(internal_eq_names[internal_eq_count], EQ_NAME_CAPACITY, "%s", name);
+    snprintf(internal_eq_paths[internal_eq_count], sizeof internal_eq_paths[0],
+             DRIVE_PATH_INTERNAL_ROOT "/EQ/%s", name);
+    fake_hal_add_file(internal_eq_paths[internal_eq_count], (const uint8_t *)text,
+                      (uint32_t)strlen(text));
+    internal_eq_count++;
+}
+
 void fake_hal_clear_eq_files(void)
 {
     eq_count = 0;
+    internal_eq_count = 0;
 }
 
 void fake_hal_add_language_pack(int copy, const uint8_t *bytes, uint32_t size)
@@ -1959,6 +1976,11 @@ bool hal_dir_open(HalDir *dir, const char *path)
         eq_next = 0;
         return eq_count > 0;
     }
+    if (strcmp(path, DRIVE_PATH_INTERNAL_ROOT "/EQ") == 0) {
+        dir->handle = INTERNAL_EQ_LISTING_HANDLE;
+        internal_eq_next = 0;
+        return internal_eq_count > 0;
+    }
     if (strcmp(path, LANGUAGE_FOLDER_PATH) == 0) {
         dir->handle = LANGUAGE_LISTING_HANDLE;
         language_next = 0;
@@ -2037,6 +2059,11 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
     if (dir->handle == LANGUAGE_LISTING_HANDLE && language_next < language_file_count) {
         *entry = (HalDirEntry){.directory = false, .hidden = false};
         snprintf(entry->name, sizeof entry->name, "%s", language_names[language_next++]);
+        return true;
+    }
+    if (dir->handle == INTERNAL_EQ_LISTING_HANDLE && internal_eq_next < internal_eq_count) {
+        *entry = (HalDirEntry){.directory = false, .hidden = false};
+        snprintf(entry->name, sizeof entry->name, "%s", internal_eq_names[internal_eq_next++]);
         return true;
     }
     if (dir->handle != EQ_LISTING_HANDLE || eq_next >= eq_count) {

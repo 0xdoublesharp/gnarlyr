@@ -77,7 +77,6 @@ typedef struct DiscoveryWork {
     bool hold_file;
     bool restoring;
     bool pending_search;
-    bool tag_change;
     bool remove_tag;
     bool mask_known;
 } DiscoveryWork;
@@ -813,7 +812,7 @@ static void begin_tag_change(DiscoveryScreen *screen, PersonalTagChange change)
     if (!personal_tags_change(work.tag_store, change)) {
         notice(screen, STR_TAG_SAVE_FAILED, DISCOVERY_TAGS);
     } else {
-        work.tag_change = true;
+        screen->saving_tags = true;
         work.mask_known = false;
         work.remove_tag = change.operation == PERSONAL_TAG_DELETE;
     }
@@ -1138,9 +1137,9 @@ static ScreenAction back(DiscoveryScreen *screen)
 {
     if (screen->request != DISCOVERY_REQUEST_NONE) {
         screen->request = DISCOVERY_REQUEST_CANCEL_PLAY;
-    } else if (work.tag_change) {
+    } else if (screen->saving_tags) {
         personal_tags_cancel(work.tag_store);
-        work.tag_change = false;
+        screen->saving_tags = false;
         show_mode(screen, DISCOVERY_TAGS);
     } else if (screen->mode == DISCOVERY_RESULTS) {
         if (busy_view()) {
@@ -1208,7 +1207,7 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         }
         return back(screen);
     }
-    if (screen->request != DISCOVERY_REQUEST_NONE || work.tag_change ||
+    if (screen->request != DISCOVERY_REQUEST_NONE || screen->saving_tags ||
         (tags_busy() && (screen->mode == DISCOVERY_TAGS || screen->mode == DISCOVERY_TAG_FILTER))) {
         return screen_action_none();
     }
@@ -1287,8 +1286,8 @@ static void update_tags(DiscoveryScreen *screen)
     if (was_busy && !tags_busy()) {
         work.first = -1;
     }
-    if (work.tag_change && !tags_busy()) {
-        work.tag_change = false;
+    if (screen->saving_tags && !tags_busy()) {
+        screen->saving_tags = false;
         if (work.tag_store->result != STORE_DONE) {
             notice(screen, STR_TAG_SAVE_FAILED, DISCOVERY_TAGS);
         } else {
@@ -1342,7 +1341,7 @@ static int working_shape(const DiscoveryScreen *screen)
     if (screen->mode == DISCOVERY_EDITOR) {
         return -1;
     }
-    if (work.tag_change) {
+    if (screen->saving_tags) {
         return WIRE_SHAPE_CASSETTE;
     }
     if (screen->request != DISCOVERY_REQUEST_NONE || searching(screen)) {
@@ -1523,9 +1522,9 @@ static void draw(void *context, Canvas *canvas)
                               work.preview.title);
         return;
     }
-    if (screen->request != DISCOVERY_REQUEST_NONE || work.tag_change) {
+    if (screen->request != DISCOVERY_REQUEST_NONE || screen->saving_tags) {
         draw_working(screen, canvas, area,
-                     i18n_text(work.tag_change ? STR_SAVING_TAGS : STR_DISCOVERY_PREPARING));
+                     i18n_text(screen->saving_tags ? STR_SAVING_TAGS : STR_DISCOVERY_PREPARING));
         return;
     }
     if (screen->mode == DISCOVERY_NOTICE) {
@@ -1726,11 +1725,12 @@ void discovery_screen_cancel(DiscoveryScreen *screen)
         if (busy_view() && !work.restoring) {
             library_view_cancel(&work.view);
         }
-        if (work.tag_change) {
+        if (screen->saving_tags) {
             personal_tags_cancel(work.tag_store);
         }
-        work.pending_search = work.restoring = work.tag_change = false;
+        work.pending_search = work.restoring = false;
     }
+    screen->saving_tags = false;
     if (screen->request != DISCOVERY_REQUEST_NONE) {
         screen->request = DISCOVERY_REQUEST_CANCEL_PLAY;
     }

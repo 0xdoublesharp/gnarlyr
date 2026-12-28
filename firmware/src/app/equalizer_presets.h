@@ -24,6 +24,7 @@ typedef struct EqualizerPresets {
     bool trimmed;
     char files[EQUALIZER_PRESET_FILES][EQUALIZER_PRESET_NAME_CAPACITY];
     const char *options[EQUALIZER_PRESET_OPTIONS];
+    uint16_t internal_files;
     uint8_t slot_at[EQUALIZER_SLOT_COUNT];
     int slot_count;
     int file_count;

@@ -123,6 +123,7 @@ typedef struct DiscoveryScreen {
     bool info_external;
     bool options_external;
     bool editor_external;
+    bool saving_tags;
 } DiscoveryScreen;
 
 Screen *discovery_screen_init(DiscoveryScreen *screen, DiscoveryScreenConfig config);
