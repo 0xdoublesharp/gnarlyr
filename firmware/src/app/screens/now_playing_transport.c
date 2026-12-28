@@ -347,7 +347,8 @@ static void modes_text(const NowPlayingScreen *now_playing, StringBuilder *build
 {
     const PlayerStatus *status = &now_playing->status;
     const Settings *settings = now_playing->config.settings;
-    if (status->repeat != REPEAT_OFF && !now_playing_edge_to_edge(now_playing)) {
+    if (!BOARD_OPEN_REEL && status->repeat != REPEAT_OFF &&
+        !now_playing_edge_to_edge(now_playing)) {
         now_playing_join(builder,
                          i18n_text(status->repeat == REPEAT_ONE ? STR_REPEAT_ONE : STR_REPEAT_ALL));
     }

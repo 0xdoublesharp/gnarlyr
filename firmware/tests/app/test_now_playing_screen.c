@@ -14,6 +14,7 @@
 #include "screen_snapshot.h"
 #include "screens/meter_now_playing.h"
 #include "screens/now_playing_internal.h"
+#include "screens/scope_now_playing.h"
 #include "text_spy.h"
 #include "ui/marquee.h"
 
@@ -937,12 +938,54 @@ static void hiding_button_hints_reclaims_cue_space_unless_playback_modes_are_act
     CHECK(!drew_text(i18n_text(STR_HINT_SHOW_LYRICS)));
 
     playback_view.status.repeat = REPEAT_ONE;
+    if (BOARD_OPEN_REEL) {
+        CHECK(now_playing_hides_cue(&playback_view));
+        playback_view.status.ab_repeat = 2;
+    }
     CHECK(!now_playing_hides_cue(&playback_view));
     NowPlayingFrame with_mode = now_playing_screen_frame(&playback_view, false);
     CHECK_EQUAL(with_hints.cue.height, with_mode.cue.height);
     text_spy_reset();
     draw_passive_view(2000, 1000);
-    CHECK(drew_text(i18n_text(STR_REPEAT_ONE)));
+    CHECK(drew_text(i18n_text(BOARD_OPEN_REEL ? STR_AB_LOOP : STR_REPEAT_ONE)));
+}
+
+static void start_neo_repeat_view(NowPlayingStyle style, Orientation orientation)
+{
+    start_passive_view();
+    default_theme_set_orientation(&playback_theme, orientation);
+    playback_theme.hide_hints = true;
+    settings_set_now_playing_style(&playback_settings, style);
+    playback_settings.status_items |= SETTINGS_STATUS_REPEAT;
+    if (style == NOW_PLAYING_CASSETTE) {
+        playback_view.config.cassette_draw = cassette_now_playing_draw;
+    } else if (settings_now_playing_uses_scope(style)) {
+        playback_view.config.cassette_draw = scope_now_playing_draw;
+    } else if (settings_now_playing_uses_stage(style)) {
+        playback_view.config.cassette_draw = meter_now_playing_draw;
+    }
+    now_playing_screen_attach(&playback_view);
+    CHECK_EQUAL(style == NOW_PLAYING_EDGE_TO_EDGE, playback_view.screen.full_screen);
+}
+
+static void neo_keeps_repeat_out_of_the_footer_in_every_player_style(void)
+{
+    if (!BOARD_OPEN_REEL) {
+        return;
+    }
+    for (int style = 0; style < NOW_PLAYING_STYLE_COUNT; style++) {
+        for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+            start_neo_repeat_view((NowPlayingStyle)style, (Orientation)orientation);
+            for (int repeat = REPEAT_ONE; repeat < REPEAT_MODE_COUNT; repeat++) {
+                playback_view.status.repeat = (RepeatMode)repeat;
+                text_spy_reset();
+                draw_passive_view(2000, 1000);
+                CHECK(now_playing_hides_cue(&playback_view));
+                CHECK(!drew_text(i18n_text(STR_REPEAT_ONE)));
+                CHECK(!drew_text(i18n_text(STR_REPEAT_ALL)));
+            }
+        }
+    }
 }
 
 static void tape_and_a_b_status_keep_the_playback_modes_visible(void)
@@ -2148,6 +2191,7 @@ int main(void)
         TEST_CASE(tape_and_a_b_status_keep_the_playback_modes_visible),
         TEST_CASE(shortcut_cue_respects_the_available_controls),
         TEST_CASE(hiding_button_hints_reclaims_cue_space_unless_playback_modes_are_active),
+        TEST_CASE(neo_keeps_repeat_out_of_the_footer_in_every_player_style),
         TEST_CASE(the_preview_is_drawn_in_every_text_size_and_orientation),
         TEST_CASE(a_tap_moves_ten_seconds),
         TEST_CASE(a_held_scrub_crosses_a_three_minute_track_in_ten_seconds_then_three),

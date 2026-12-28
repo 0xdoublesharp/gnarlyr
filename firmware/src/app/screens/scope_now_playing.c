@@ -1,7 +1,6 @@
 #include "scope_now_playing.h"
 
 #include "app_render.h"
-#include "meter_now_playing.h"
 #include "neon_art.h"
 #include "scope_trace.h"
 
@@ -20,17 +19,18 @@ static ScopeTrails *trails(void)
     return &playing_work_styles()->neon.scope;
 }
 
-static Rect face_in(Rect stage)
+Rect scope_now_playing_face(const NowPlayingScreen *screen)
 {
+    const Theme *theme = screen->config.theme;
+    Rect stage = now_playing_stage_art(screen);
+    if (theme_is_portrait(theme)) {
+        return (Rect){0, stage.y + SCOPE_BEZEL, theme->metrics.screen_width,
+                      stage.height - 2 * SCOPE_BEZEL};
+    }
     int width = stage.width < stage.height * 2 ? stage.width : stage.height * 2;
     stage.x += (stage.width - width) / 2;
     stage.width = width;
     return rect_inset(stage, SCOPE_BEZEL);
-}
-
-Rect scope_now_playing_face(const Theme *theme)
-{
-    return face_in(meter_now_playing_layout(theme).stage);
 }
 
 static ScopeArt art_of(const NowPlayingScreen *screen)
@@ -44,7 +44,7 @@ static ScopeArt art_of(const NowPlayingScreen *screen)
     bool live = playing_work_styles()->meter.style == style;
     Color phosphor = tinted ? theme->colors.accent : COLOR_RGB(96, 255, 136);
     Color teal = color_between(phosphor, COLOR_RGB(0, 120, 255), 1, 2);
-    return (ScopeArt){.face = face_in(now_playing_stage_art(screen)),
+    return (ScopeArt){.face = scope_now_playing_face(screen),
                       .phosphor = phosphor,
                       .glass = color_blend(0, teal, SCOPE_GLASS_LIGHT),
                       .surround = color_between(theme->colors.background, theme->colors.text, 1, 4),

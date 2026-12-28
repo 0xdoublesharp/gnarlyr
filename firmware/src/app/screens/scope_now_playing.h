@@ -8,7 +8,7 @@ enum {
     SCOPE_FRAME_MS = 50
 };
 
-Rect scope_now_playing_face(const Theme *theme);
+Rect scope_now_playing_face(const NowPlayingScreen *screen);
 bool scope_now_playing_settled(void);
 void scope_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas);
 void scope_now_playing_step(const NowPlayingScreen *screen, const AudioVisualBuffer *buffer,

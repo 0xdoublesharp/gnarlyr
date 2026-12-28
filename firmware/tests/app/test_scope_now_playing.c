@@ -257,14 +257,20 @@ static void stereo_traces_keep_the_channels_in_separate_lanes(void)
 
 static void check_tube_fits(void)
 {
-    MeterNowPlayingLayout layout = meter_now_playing_layout(&theme);
-    Rect face = scope_now_playing_face(&theme);
-    CHECK(face.x - layout.stage.x >= 4 && face.y - layout.stage.y >= 4);
-    CHECK(layout.stage.x + layout.stage.width - face.x - face.width >= 4);
-    CHECK(layout.stage.y + layout.stage.height - face.y - face.height >= 4);
+    NowPlayingFrame layout = now_playing_screen_frame(&screen, true);
+    Rect face = scope_now_playing_face(&screen);
+    if (theme_is_portrait(&theme)) {
+        CHECK_EQUAL(0, face.x);
+        CHECK_EQUAL(theme.metrics.screen_width, face.width);
+    } else {
+        CHECK(face.x - layout.art.x >= 4);
+        CHECK(layout.art.x + layout.art.width - face.x - face.width >= 4);
+    }
+    CHECK(face.y - layout.art.y >= 4);
+    CHECK(layout.art.y + layout.art.height - face.y - face.height >= 4);
     CHECK(face.height >= 64 && face.height < 256);
     CHECK(face.width >= face.height && face.width < 256);
-    CHECK(rect_is_empty(rect_intersection(face, layout.text)));
+    CHECK(rect_is_empty(rect_intersection(face, layout.column)));
 }
 
 static void the_tube_fits_its_stage_beside_the_track_text_in_every_layout(void)
@@ -285,12 +291,36 @@ static void the_tube_fits_its_stage_beside_the_track_text_in_every_layout(void)
     }
 }
 
+static void both_scopes_draw_and_animate_across_the_entire_portrait_width(void)
+{
+    static const NowPlayingStyle styles[] = {NOW_PLAYING_SCOPE, NOW_PLAYING_STEREO_WAVE};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        if (!orientation_is_portrait((Orientation)orientation)) {
+            continue;
+        }
+        for (size_t i = 0; i < sizeof styles / sizeof styles[0]; i++) {
+            Canvas canvas = start(orientation, TEXT_SIZE_LARGE, APPEARANCE_GRAPHITE);
+            settings_set_now_playing_style(&settings, styles[i]);
+            FrameDiff diff = {0};
+            screen.now_ms = 1000;
+            CHECK(meter_now_playing_animate(&screen, &diff, true));
+            CHECK_EQUAL(0, diff.masked.x);
+            CHECK_EQUAL(canvas.bounds.width, diff.masked.width);
+            Rect face = scope_now_playing_face(&screen);
+            CHECK_EQUAL(0, mismatches(&canvas, face));
+            int y = face.y + face.height / 2;
+            CHECK(fake_hal_pixel(0, y) != theme.colors.background);
+            CHECK_EQUAL(fake_hal_pixel(0, y), fake_hal_pixel(canvas.bounds.width - 1, y));
+        }
+    }
+}
+
 static void the_bezel_is_rounded_and_stands_apart_from_the_screen(void)
 {
     for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
         Canvas canvas = start(0, TEXT_SIZE_MEDIUM, appearance);
         draw_fresh(&canvas);
-        Rect face = scope_now_playing_face(&theme);
+        Rect face = scope_now_playing_face(&screen);
         int rim = BOARD_COMPACT_DISPLAY ? 4 : 6;
         int left = face.x - rim;
         int top = face.y - rim;
@@ -308,7 +338,7 @@ static void classic_looks_glow_green_and_tinted_looks_glow_in_their_accent(void)
     for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
         Canvas canvas = start(0, TEXT_SIZE_MEDIUM, appearance);
         draw_fresh(&canvas);
-        Rect face = scope_now_playing_face(&theme);
+        Rect face = scope_now_playing_face(&screen);
         Color glass = canvas_pixel_at(&canvas, face.x + face.width / 16, face.y + face.height / 12);
         Color axis = canvas_pixel_at(&canvas, face.x + face.width / 2, face.y + 1);
         Color core = color_between(phosphor_of(), COLOR_RGB(255, 255, 255), 1, 2);
@@ -328,7 +358,7 @@ static void the_chosen_trace_is_independent_of_the_theme(void)
 {
     for (int appearance = 0; appearance < APPEARANCE_THEME_COUNT; appearance++) {
         start(0, TEXT_SIZE_MEDIUM, appearance);
-        Rect face = scope_now_playing_face(&theme);
+        Rect face = scope_now_playing_face(&screen);
         ScopeTrails *trails = &playing_work_styles()->neon.scope;
         settings_set_now_playing_style(&settings, NOW_PLAYING_STEREO_WAVE);
         animate_frames(1);
@@ -347,7 +377,7 @@ static void check_animation(int orientation, int appearance, NowPlayingStyle sty
 {
     Canvas canvas = start(orientation, TEXT_SIZE_LARGE, appearance);
     settings_set_now_playing_style(&settings, style);
-    Rect face = scope_now_playing_face(&theme);
+    Rect face = scope_now_playing_face(&screen);
     screen.now_ms = 1000;
     draw_fresh(&canvas);
     hal_display_write(0, 0, canvas.bounds.width, canvas.bounds.height, pixels);
@@ -411,7 +441,7 @@ static int check_toast_kept(int orientation, int size)
             CHECK_EQUAL(MARK, fake_hal_pixel(x, y));
         }
     }
-    return rect_is_empty(rect_intersection(area, scope_now_playing_face(&theme))) ? 0 : 1;
+    return rect_is_empty(rect_intersection(area, scope_now_playing_face(&screen))) ? 0 : 1;
 }
 
 static void a_toast_over_the_tube_keeps_its_pixels(void)
@@ -437,6 +467,7 @@ int main(void)
         TEST_CASE(stereo_traces_keep_the_channels_in_separate_lanes),
         TEST_CASE(an_empty_tap_fades_the_trails_until_the_scope_settles),
         TEST_CASE(the_tube_fits_its_stage_beside_the_track_text_in_every_layout),
+        TEST_CASE(both_scopes_draw_and_animate_across_the_entire_portrait_width),
         TEST_CASE(the_bezel_is_rounded_and_stands_apart_from_the_screen),
         TEST_CASE(classic_looks_glow_green_and_tinted_looks_glow_in_their_accent),
         TEST_CASE(the_chosen_trace_is_independent_of_the_theme),

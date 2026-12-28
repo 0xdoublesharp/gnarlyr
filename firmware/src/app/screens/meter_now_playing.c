@@ -457,11 +457,6 @@ static void follow(MeterState *state, const NowPlayingScreen *screen, NowPlaying
     }
 }
 
-static bool mask_stage(const NowPlayingScreen *screen, FrameDiff *diff)
-{
-    return frame_diff_set_mask(diff, now_playing_stage_art(screen));
-}
-
 static AudioVisualBuffer audio_of(const NowPlayingScreen *screen)
 {
     return screen->status.state == PLAYER_PLAYING ? hal_audio_visual_buffer()
@@ -544,8 +539,8 @@ CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *di
 {
     MeterState *state = &playing_work_styles()->meter;
     NowPlayingStyle style = settings_now_playing_style(screen->config.settings);
-    bool still =
-        settings_now_playing_uses_scope(style) ? scope_now_playing_settled() : settled(state);
+    bool scope = settings_now_playing_uses_scope(style);
+    bool still = scope ? scope_now_playing_settled() : settled(state);
     bool moving = screen->status.state == PLAYER_PLAYING || !still;
     bool active = visible && screen->status.has_track && moving &&
                   !now_playing_feedback_visible(screen->feedback, screen->feedback_started_ms,
@@ -558,7 +553,9 @@ CORE_SEAM bool meter_now_playing_animate(NowPlayingScreen *screen, FrameDiff *di
     if (ready) {
         follow(state, screen, style);
     }
-    bool changed = mask_stage(screen, diff);
+    Rect mask = scope && theme_is_portrait(screen->config.theme) ? scope_now_playing_face(screen)
+                                                                 : now_playing_stage_art(screen);
+    bool changed = frame_diff_set_mask(diff, mask);
     if (ready) {
         draw_when_fed(screen, interval);
     }
