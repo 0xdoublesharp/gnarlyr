@@ -357,14 +357,12 @@ static void a_volume_chord_repeats_like_the_rocker(void)
     for (int dark = 0; dark < 2; dark++) {
         Settings settings = settings_defaults();
         start_with(settings);
-        if (BOARD_INPUT_HAS_WHEEL) {
-            tap(KEY_BACK);
-        } else {
-            if (dark) {
-                tap(KEY_POWER);
-            }
-            tap(KEY_VOLUME_UP);
+        app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
+        app_use_screen_key_behaviors();
+        if (dark) {
+            tap(KEY_POWER);
         }
+        tap(KEY_VOLUME_UP);
         int volume = fake_hal_audio_volume();
         hold(KEY_VOLUME_UP, 1000);
         int steps = fake_hal_audio_volume() - volume;
@@ -767,6 +765,8 @@ static void cycle_gain_wraps_back_to_the_first_gain_and_volumes(void)
         settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
         settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = 12;
         settings.fine_volume = true;
+        settings.volume = 30;
+        settings.safe_start_volume = false;
         start_with(settings);
         tap(KEY_VOLUME_UP);
         CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
@@ -807,6 +807,7 @@ static void dac_exit_restores_a_fractional_wired_level(void)
     int music = fake_hal_audio_volume();
     tap(KEY_VOLUME_UP);
     CHECK(fake_hal_volume_half());
+    uint8_t before_steps = app_player_status().volume_steps;
     AppDacSettings dac = app_dac_settings();
     hal_audio_set_volume(dac.volume);
     CHECK(!fake_hal_volume_half());
@@ -815,11 +816,14 @@ static void dac_exit_restores_a_fractional_wired_level(void)
     CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
     dac.gain = GAIN_MEDIUM;
     app_remember_dac(&dac);
-    CHECK_EQUAL(music - MEDIUM_GAIN_STEPS, fake_hal_audio_volume());
-    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
+    uint8_t after_steps = headphone_audio_follow_steps(headphone_audio_defaults(), before_steps,
+                                                       MEDIUM_GAIN_STEPS, true);
+    CHECK_EQUAL(after_steps / 2, fake_hal_audio_volume());
+    CHECK_EQUAL(after_steps, app_player_status().volume_steps);
+    CHECK_EQUAL((after_steps & 1) != 0, fake_hal_volume_half());
     tap(KEY_VOLUME_DOWN);
-    CHECK_EQUAL(music - MEDIUM_GAIN_STEPS, fake_hal_audio_volume());
-    CHECK(!fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 0);
+    CHECK_EQUAL(after_steps - 1, app_player_status().volume_steps);
+    CHECK_EQUAL(((after_steps - 1) & 1) != 0, fake_hal_volume_half());
 }
 
 static void check_saved_gain(GainLevel gain, int music, int usb)
@@ -839,13 +843,16 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     start_with(settings);
     tap(KEY_VOLUME_UP);
     CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
+    HeadphoneAudio open = headphone_audio_defaults();
+    uint8_t start_steps = app_player_status().volume_steps;
     int music = fake_hal_audio_volume();
     int usb = fake_hal_dac_volume();
 
     fake_hal_fail_analog(true);
     tap(KEY_PLAY);
     check_gain(GAIN_LOW, music, usb, "Couldn't change gain");
-    CHECK(fake_hal_volume_half() && (app_player_status().volume_steps & 1) == 1);
+    CHECK_EQUAL(start_steps, app_player_status().volume_steps);
+    CHECK(fake_hal_volume_half());
     fake_hal_fail_analog(false);
 
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
@@ -853,16 +860,25 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     check_gain(GAIN_LOW, music, usb, "Couldn't save settings");
     check_saved_gain(GAIN_LOW, music, usb);
 
+    uint8_t medium_steps = headphone_audio_follow_steps(open, start_steps, MEDIUM_GAIN_STEPS, true);
+    uint8_t high_steps =
+        headphone_audio_follow_steps(open, medium_steps, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS, true);
+    int medium_usb = headphone_audio_follow_gain(open, (uint8_t)usb, MEDIUM_GAIN_STEPS);
+    int high_usb =
+        headphone_audio_follow_gain(open, (uint8_t)medium_usb, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS);
+
     fake_hal_fail_file_writes(NULL);
     tap(KEY_PLAY);
-    check_gain(GAIN_MEDIUM, music - MEDIUM_GAIN_STEPS, usb - MEDIUM_GAIN_STEPS, "Gain: Medium");
+    check_gain(GAIN_MEDIUM, medium_steps / 2, medium_usb, "Gain: Medium");
+    CHECK_EQUAL(medium_steps, app_player_status().volume_steps);
     tap(KEY_PLAY);
-    check_gain(GAIN_HIGH, music - HIGH_GAIN_STEPS, usb - HIGH_GAIN_STEPS, "Gain: High");
+    check_gain(GAIN_HIGH, high_steps / 2, high_usb, "Gain: High");
+    CHECK_EQUAL(high_steps, app_player_status().volume_steps);
 
     fake_hal_fail_file_writes(SETTINGS_STORE_PATH);
     tap(KEY_PLAY);
-    check_gain(GAIN_HIGH, music - HIGH_GAIN_STEPS, usb - HIGH_GAIN_STEPS, "Couldn't save settings");
-    check_saved_gain(GAIN_HIGH, music - HIGH_GAIN_STEPS, usb - HIGH_GAIN_STEPS);
+    check_gain(GAIN_HIGH, high_steps / 2, high_usb, "Couldn't save settings");
+    check_saved_gain(GAIN_HIGH, high_steps / 2, high_usb);
     fake_hal_fail_file_writes(NULL);
 }
 
@@ -871,15 +887,39 @@ static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(vo
     Settings settings = settings_defaults();
     settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
     start_with(settings);
-    int music = fake_hal_audio_volume() - HIGH_GAIN_STEPS;
+    HeadphoneAudio open = headphone_audio_defaults();
+    uint8_t medium_music =
+        headphone_audio_follow_gain(open, fake_hal_audio_volume(), MEDIUM_GAIN_STEPS);
+    uint8_t high_music =
+        headphone_audio_follow_gain(open, medium_music, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS);
     int usb = fake_hal_dac_volume() - HIGH_GAIN_STEPS;
     tap(KEY_PLAY);
 
     fake_hal_fail_music_writes(true);
     tap(KEY_PLAY);
-    check_gain(GAIN_HIGH, music, usb, "Couldn't save settings");
-    check_saved_gain(GAIN_HIGH, music, usb);
+    check_gain(GAIN_HIGH, high_music, usb, "Couldn't save settings");
+    check_saved_gain(GAIN_HIGH, high_music, usb);
     fake_hal_fail_music_writes(false);
+}
+
+static void quiet_fine_volume_clears_half_step_when_gain_shift_mutes(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
+    settings.fine_volume = true;
+    settings.volume = 1;
+    settings.safe_start_volume = false;
+    start_with(settings);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(3, app_player_status().volume_steps);
+    tap(KEY_PLAY);
+    uint8_t expected =
+        headphone_audio_follow_steps(headphone_audio_defaults(), 3, MEDIUM_GAIN_STEPS, true);
+    CHECK_EQUAL(expected, app_player_status().volume_steps);
+    CHECK_EQUAL((expected & 1) != 0, fake_hal_volume_half());
+    tap(KEY_PLAY);
+    CHECK_EQUAL(0, app_player_status().volume_steps);
+    CHECK(!fake_hal_volume_half());
 }
 
 static void open_settings_group(SettingsGroup group)
@@ -1112,6 +1152,7 @@ int main(void)
         TEST_CASE(a_failed_cycle_keeps_the_previous_gain_and_volumes),
         TEST_CASE(dac_exit_restores_a_fractional_wired_level),
         TEST_CASE(a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so),
+        TEST_CASE(quiet_fine_volume_clears_half_step_when_gain_shift_mutes),
         TEST_CASE(menu_hold_sleep_timer_preserves_brightness_preview_and_reentry),
         TEST_CASE(menu_hold_sleep_timer_preserves_language_picker),
 #if !BOARD_INPUT_HAS_WHEEL

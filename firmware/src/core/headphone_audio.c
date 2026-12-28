@@ -35,11 +35,45 @@ uint8_t headphone_audio_attenuation(uint8_t level)
     return (uint8_t)(linear + (below * (below + 1) * QUIET_SLOPE >> QUIET_SHIFT));
 }
 
+static uint8_t step_attenuation_at(uint8_t steps, uint8_t ceiling)
+{
+    uint8_t level = (uint8_t)(steps / 2);
+    if (level > ceiling) {
+        level = ceiling;
+    }
+    uint8_t value = headphone_audio_attenuation(level);
+    if ((steps & 1) != 0 && level > 0 && level < ceiling) {
+        value = (uint8_t)((value + headphone_audio_attenuation((uint8_t)(level + 1)) + 1) / 2);
+    }
+    return value;
+}
+
+uint8_t headphone_audio_step_attenuation(HeadphoneAudio active, uint8_t steps)
+{
+    return step_attenuation_at(steps, headphone_audio_limit(active, HEADPHONE_AUDIO_VOLUME_MAX));
+}
+
+uint8_t headphone_audio_follow_steps(HeadphoneAudio active, uint8_t steps, int change_db, bool fine)
+{
+    uint8_t ceiling = headphone_audio_limit(active, HEADPHONE_AUDIO_VOLUME_MAX);
+    uint8_t max_steps = (uint8_t)(2 * ceiling);
+    uint8_t audible = steps < 2 ? 0 : steps > max_steps ? max_steps : steps;
+    if (audible == 0 || change_db == 0) {
+        return audible;
+    }
+    int target = (int)step_attenuation_at(audible, ceiling) + HALF_DB_PER_LEVEL * change_db;
+    uint8_t stride = fine ? 1 : 2;
+    uint8_t next = max_steps;
+    while (next >= 2 && step_attenuation_at(next, ceiling) < target) {
+        next = next > stride ? (uint8_t)(next - stride) : 0;
+    }
+    return next < 2 ? 0 : next;
+}
+
 uint8_t headphone_audio_follow_gain(HeadphoneAudio active, uint8_t level, int change_db)
 {
-    int audible = headphone_audio_limit(active, level);
-    int next = audible == 0 ? 0 : audible - change_db;
-    return (uint8_t)(next < 0 ? 0 : next < active.ceiling ? next : active.ceiling);
+    return (uint8_t)(headphone_audio_follow_steps(active, (uint8_t)(2 * level), change_db, false) /
+                     2);
 }
 
 uint32_t headphone_audio_gain(uint32_t profile_gain, uint32_t input_gain)

@@ -7,8 +7,10 @@ from player_image_harness import (
     IDENTITY,
     PLAYBACK_MENU_HOLD,
     PlayerImageHarness,
+    attenuation,
     buttons_file,
     english,
+    follow_gain,
     main,
     SETTINGS_PATH,
     SOUND_GAIN_ROW,
@@ -19,21 +21,11 @@ SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF = 11
 MEDIUM_GAIN_STEPS = 2
 HIGH_GAIN_STEPS = 3
 DAC_RETRY_MS = 250
-DAC_UNITS_PER_LEVEL = 2
 VOLUME_LEVELS = 60
-QUIET_LEVELS = 12
-QUIET_SLOPE = 15
-QUIET_SHIFT = 5
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_GAIN_FIELD = 8
 SETTINGS_FILTER_FIELD = 38 + 14
 NON_OVERSAMPLING = 4
-
-
-def attenuation(level):
-    below = max(QUIET_LEVELS - level, 0)
-    extra = below * (below + 1) * QUIET_SLOPE >> QUIET_SHIFT
-    return DAC_UNITS_PER_LEVEL * (VOLUME_LEVELS - level) + extra
 
 
 def level_at(value):
@@ -71,7 +63,8 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press_many("next", 2)
         rig.press("play")
         level_before = level_at(before)
-        lowered = attenuation(level_before - HIGH_GAIN_STEPS)
+        level_high = follow_gain(level_before, HIGH_GAIN_STEPS)
+        lowered = attenuation(level_high)
         self.assertEqual([(1, lowered)], gains, before)
         rig.press_many("next", SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF - SOUND_GAIN_ROW)
         rig.press("play")
@@ -82,17 +75,18 @@ class PlayerImageTest(PlayerImageHarness):
         saved = session.fat().read(SETTINGS_PATH)
         self.assertEqual(1, saved[SETTINGS_GAIN_FIELD])
         self.assertEqual(NON_OVERSAMPLING, saved[SETTINGS_FILTER_FIELD])
-        self.assertEqual(level_before - HIGH_GAIN_STEPS, saved[SETTINGS_VOLUME_FIELD])
+        self.assertEqual(level_high, saved[SETTINGS_VOLUME_FIELD])
         rig.press_many("previous", SOUND_FILTER_ROW_WITH_REPLAY_GAIN_OFF - SOUND_GAIN_ROW)
         rig.press("play")
         rig.press_many("previous", 2)
         rig.press("play")
         rig.run_for(500)
+        level_after = follow_gain(level_high, -HIGH_GAIN_STEPS)
         self.assertEqual([(1, lowered), (0, lowered)], gains)
-        self.assertEqual(before, target_volume())
+        self.assertEqual(attenuation(level_after), target_volume())
         saved = session.fat().read(SETTINGS_PATH)
         self.assertEqual(0, saved[SETTINGS_GAIN_FIELD])
-        self.assertEqual(level_before, saved[SETTINGS_VOLUME_FIELD])
+        self.assertEqual(level_after, saved[SETTINGS_VOLUME_FIELD])
         self.assertEqual(rig.audio.underruns(audible), [])
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(len(starts), 1)
@@ -131,7 +125,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("menu", hold=900)
         rig.run_for(400)
 
-        level = level_at(before) - MEDIUM_GAIN_STEPS
+        level = follow_gain(level_at(before), MEDIUM_GAIN_STEPS)
         self.assertEqual([(2, attenuation(level))], gains)
         self.assertEqual(english("STR_GAIN_CHANGED").replace("{0}", english("STR_GAIN_MEDIUM")),
                          toasts[-1])

@@ -705,20 +705,6 @@ CORE_COLD void hal_audio_set_speed(uint16_t speed)
     }
 }
 
-static DacCurve output_curve(void)
-{
-    switch (output_setting) {
-    case HAL_AUDIO_OUTPUT_SINGLE_ENDED:
-        return DAC_CURVE_SINGLE_ENDED;
-    case HAL_AUDIO_OUTPUT_BALANCED:
-        return DAC_CURVE_BALANCED;
-    case HAL_AUDIO_OUTPUT_AUTO:
-        break;
-    }
-    return hal_audio_jack() == HAL_AUDIO_JACK_BALANCED ? DAC_CURVE_BALANCED
-                                                       : DAC_CURVE_SINGLE_ENDED;
-}
-
 void board_audio_apply_volume(void)
 {
     if (!routing.volume_set) {
@@ -726,15 +712,11 @@ void board_audio_apply_volume(void)
     }
     bool bluetooth = board_bluetooth_routed();
     HeadphoneAudio profile = bluetooth ? (HeadphoneAudio){0} : hal_audio_headphones();
-    uint8_t level = bluetooth ? bluetooth_level : headphone_audio_limit(profile, volume_level);
-    DacCurve curve = bluetooth ? DAC_CURVE_BLUETOOTH : output_curve();
-    uint32_t value = dac_volume_value(level, curve, dac_path_gain()) + routing.extra_attenuation;
-    if (!bluetooth && routing.volume_half && level > 0 &&
-        level < headphone_audio_limit(profile, HAL_AUDIO_VOLUME_MAX)) {
-        value -= (uint32_t)(headphone_audio_attenuation(level) -
-                            headphone_audio_attenuation((uint8_t)(level + 1))) /
-                 2;
-    }
+    uint8_t base = bluetooth
+                       ? dac_volume_value(bluetooth_level, DAC_CURVE_BLUETOOTH, dac_path_gain())
+                       : headphone_audio_step_attenuation(
+                             profile, (uint8_t)(2 * volume_level + routing.volume_half));
+    uint32_t value = (uint32_t)base + routing.extra_attenuation;
     uint8_t left = 0;
     uint8_t right = 0;
     if (!bluetooth && profile.left != profile.right) {

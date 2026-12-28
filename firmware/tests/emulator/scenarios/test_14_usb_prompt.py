@@ -8,6 +8,7 @@ from player_image_harness import (
     PlayerImageHarness,
     IDENTITY,
     english,
+    follow_gain,
     main,
     settings_file,
     BACKLIGHT_PIN,
@@ -29,7 +30,7 @@ from player_image_harness import (
 from player_emulator.fat_volume import Fat32Volume
 
 GAIN_LOW, GAIN_HIGH, GAIN_MEDIUM = range(3)
-GAIN_STEPS = {"echo": (2, 3), "mini-512": (0, 6), "mini-8gb": (0, 6), "fosi-neo": (3, 6)}
+GAIN_STEPS = {"echo": (2, 3), "mini-512": (3, 6), "mini-8gb": (3, 6), "fosi-neo": (3, 6)}
 SETTINGS_GAIN_FIELD = 8
 SETTINGS_VOLUME_FIELD = 13
 SETTINGS_DAC_VOLUME_FIELD = 16
@@ -384,7 +385,7 @@ class PlayerImageTest(PlayerImageHarness):
         calls = self.level_calls(machine)
         self.choose_next_gain(machine, 2)
         self.assertEqual(self.raise_gain_calls(dac), calls)
-        self.assertEqual((GAIN_HIGH, dac - self.high, music - self.high),
+        self.assertEqual((GAIN_HIGH, dac - self.high, follow_gain(music, self.high)),
                          self.leave_dac_session(session, machine))
 
     def test_low_gain_chosen_in_the_dac_menu_raises_both_volumes_after_the_gain_falls(self):
@@ -392,7 +393,7 @@ class PlayerImageTest(PlayerImageHarness):
         calls = self.level_calls(machine)
         self.choose_next_gain(machine, 1)
         self.assertEqual([("gain", GAIN_LOW), ("volume", dac + self.high)], calls)
-        self.assertEqual((GAIN_LOW, dac + self.high, music + self.high),
+        self.assertEqual((GAIN_LOW, dac + self.high, follow_gain(music, -self.high)),
                          self.leave_dac_session(session, machine))
 
     def test_every_gain_in_the_dac_menu_and_back_to_low_changes_neither_volume(self):

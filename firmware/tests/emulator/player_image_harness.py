@@ -276,6 +276,23 @@ def settings_file(orientation, size=SETTINGS_FILE_BYTES, **fields):
     return seal_settings(data)
 
 
+def attenuation(level):
+    if level == 0:
+        return DAC_MUTED
+    below = max(12 - level, 0)
+    return 2 * (60 - level) + (below * (below + 1) * 15 >> 5)
+
+
+def follow_gain(level, change_db):
+    if level == 0 or change_db == 0:
+        return level
+    target = attenuation(level) + 2 * change_db
+    nxt = 60
+    while nxt > 0 and attenuation(nxt) < target:
+        nxt -= 1
+    return nxt
+
+
 def pin_high_index(machine, port, pin):
     for index, entry in enumerate(machine.gpio_log):
         _, entry_port, _, _, data, direction, _ = entry

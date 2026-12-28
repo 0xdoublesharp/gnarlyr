@@ -112,9 +112,9 @@ CORE_COLD void app_remember_dac(const AppDacSettings *settings)
     int change_db = hal_audio_gain_change_db((HalAudioGain)app_settings.settings.gain,
                                              (HalAudioGain)settings->gain);
     if (change_db != 0) {
-        uint8_t steps = app_player.wired_steps;
-        uint8_t level = headphone_audio_follow_gain(hal_audio_headphones(), steps / 2, change_db);
-        player_set_wired_steps(&app_player, 2 * level + (steps & 1));
+        uint8_t steps = headphone_audio_follow_steps(hal_audio_headphones(), app_player.wired_steps,
+                                                     change_db, app_settings.settings.fine_volume);
+        player_set_wired_steps(&app_player, steps);
         (void)player_save(&app_player);
         app_capture_settings();
     }

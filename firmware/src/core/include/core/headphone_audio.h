@@ -1,5 +1,6 @@
 #pragma once
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "core/replay_gain.h"
@@ -18,6 +19,9 @@ typedef struct HeadphoneAudio {
 HeadphoneAudio headphone_audio_defaults(void);
 uint8_t headphone_audio_limit(HeadphoneAudio profile, uint8_t requested);
 uint8_t headphone_audio_attenuation(uint8_t level);
+uint8_t headphone_audio_step_attenuation(HeadphoneAudio active, uint8_t steps);
+uint8_t headphone_audio_follow_steps(HeadphoneAudio active, uint8_t steps, int change_db,
+                                     bool fine);
 uint8_t headphone_audio_follow_gain(HeadphoneAudio active, uint8_t level, int change_db);
 uint8_t headphone_audio_switch_volume(HeadphoneAudio before, HeadphoneAudio after, uint8_t level);
 uint32_t headphone_audio_gain(uint32_t profile_gain, uint32_t input_gain);

@@ -1180,7 +1180,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine.hook_symbol("usb_poll", track_poll)
         machine.run(until_ms=machine.milliseconds() + 80)
         low_gain = DAC_GAIN_LOW_VALUE if self.board.name == "echo" else 0x10
-        medium_gain = 0x30 if self.board.name == "echo" else 0x10
+        medium_gain = 0x30 if self.board.name == "echo" else 0x20
         high_steps = HIGH_GAIN_STEPS if self.board.name == "echo" else 6
         low_volume = volume_registers()
         self.assertEqual(dac_bus.chips[DAC_LEFT_ADDRESS].get(DAC_GAIN_REGISTER), low_gain)
