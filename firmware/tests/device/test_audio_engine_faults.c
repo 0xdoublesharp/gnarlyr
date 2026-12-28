@@ -195,10 +195,16 @@ static void intermittent_waits_across_pause_repeat_and_rate_changes(void)
     }
     CHECK_EQUAL(96000, rate);
     audio_engine_restart(&engine);
+    CHECK_EQUAL(RING_FRAMES, audio_engine_buffered(&engine, 0));
     audio_engine_pump(&engine, 0);
-    audio_engine_pump(&engine, 0);
+    for (uint32_t at = 0; at < RING_FRAMES; at += BLOCK) {
+        check_pcm(at, 0);
+    }
+    audio_engine_pump(&engine, RING_FRAMES);
+    audio_engine_pump(&engine, RING_FRAMES);
     CHECK_EQUAL(SECOND.token, audio_engine_status(&engine).token);
     CHECK_EQUAL(96000, audio_engine_rate(&engine));
+    CHECK_EQUAL(0, audio_engine_status(&engine).position_samples);
     CHECK(!audio_engine_status(&engine).failed);
     check_pcm(0, 0x22220000);
     audio_engine_stop(&engine);

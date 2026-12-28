@@ -202,7 +202,11 @@ SEEDS = {
         bytes([2, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 255]) + b"\x48\0\0",
         bytes(range(64)),
     ],
-    "audio_engine": [bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32],
+    "audio_engine": [
+        bytes(range(128)), b"\0" * 64, b"\xff\x80\x40\x20" * 32,
+        # Play 32 kHz, queue 44.1 kHz, drain the first 16 frames and restart on the new clock.
+        bytes([2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 15, 0, 7, 16, 12, 0]),
+    ],
     "asf_track": [b"\0", bytes(range(128))],
     "ape_track": [b"\0", b"MAC " + bytes(124)],
     "wavpack_track": [b"wvpk" + bytes(28)],

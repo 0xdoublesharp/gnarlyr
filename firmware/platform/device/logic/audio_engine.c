@@ -276,14 +276,18 @@ static void reset_positions(AudioEngine *engine)
 {
     audio_engine_clear_words(engine->config.ring, ring_capacity(engine) / WORDS_PER_FRAME, 0,
                              engine->output_dop);
-    engine->produced = 0;
-    engine->consumed = 0;
+    engine->produced = engine->consumed = 0;
     engine->segment_count = 0;
     engine->ended = false;
     engine->end_at = 0;
     engine->rate_pending = false;
     engine->draining = false;
     engine->pregap_start = engine->pregap_end = 0;
+}
+
+static uint32_t smaller(uint32_t first, uint32_t second)
+{
+    return first < second ? first : second;
 }
 
 static CORE_COLD void start_stretch(AudioEngine *engine)
@@ -303,6 +307,7 @@ static __attribute__((noinline)) CORE_COLD void begin_output(AudioEngine *engine
                                                              uint32_t token, uint32_t start_ms)
 {
     start_stretch(engine);
+    engine->produced = smaller(engine->produced, audio_engine_ring_frames(engine));
     engine->curve_switched = false;
     engine->switch_frames = 0;
     design_equalizer(engine, true);
@@ -542,11 +547,6 @@ static void convert_pending(const AudioEngine *engine, uint32_t *words, uint32_t
     } else {
         convert_24(&span);
     }
-}
-
-static uint32_t smaller(uint32_t first, uint32_t second)
-{
-    return first < second ? first : second;
 }
 
 static uint32_t input_available(const AudioEngine *engine)
