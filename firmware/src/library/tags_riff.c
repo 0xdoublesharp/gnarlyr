@@ -14,6 +14,40 @@ static bool same(const uint8_t *bytes, const char *text)
     return tag_same_text((const char *)bytes, 4, text);
 }
 
+static void wav_info_text(TagReader *reader, TagField field, uint32_t offset, uint32_t size)
+{
+    uint8_t text[TRACK_TAG_TEXT_CAPACITY];
+    uint32_t wanted = size < sizeof text ? size : sizeof text;
+    if (tag_read(reader, offset, text, wanted)) {
+        uint32_t length = 0;
+        while (length < wanted && text[length] != 0) {
+            length++;
+        }
+        tag_offer(reader, field, text, length, TAG_LATIN1);
+    }
+}
+
+static void wav_info(TagReader *reader, uint32_t cursor, uint32_t end)
+{
+    static const char KEYS[TAG_FIELD_COUNT][5] = {[TAG_TITLE] = "INAM", [TAG_ARTIST] = "IART",
+                                                  [TAG_ALBUM] = "IPRD", [TAG_GENRE] = "IGNR",
+                                                  [TAG_DATE] = "ICRD",  [TAG_TRACK] = "ITRK"};
+    uint8_t header[CHUNK_HEADER];
+    while (end - cursor >= CHUNK_HEADER && tag_read(reader, cursor, header, CHUNK_HEADER)) {
+        uint32_t size = tag_le32(header + 4);
+        cursor += CHUNK_HEADER;
+        if (size > end - cursor || (size & 1u) > end - cursor - size) {
+            break;
+        }
+        for (TagField field = TAG_TITLE; field < TAG_FIELD_COUNT; field++) {
+            if (!reader->present[field] && same(header, KEYS[field])) {
+                wav_info_text(reader, field, cursor, size);
+            }
+        }
+        cursor += size + (size & 1u);
+    }
+}
+
 bool tags_read_wav(TagReader *reader)
 {
     uint8_t header[16];
@@ -21,6 +55,9 @@ bool tags_read_wav(TagReader *reader)
         !same(header + 8, "WAVE")) {
         return false;
     }
+    uint32_t riff_size = tag_le32(header + 4);
+    uint32_t info = 0;
+    uint32_t info_end = 0;
     uint32_t rate = 0;
     uint32_t block_align = 0;
     uint32_t data_size = 0;
@@ -42,12 +79,19 @@ bool tags_read_wav(TagReader *reader)
         } else if (same(header, "id3 ") || same(header, "ID3 ")) {
             uint32_t tag_size = 0;
             tags_read_id3v2(reader, body, &tag_size);
+        } else if (!info && same(header, "LIST") && size >= 4 && size <= reader->size - body &&
+                   body + size - 8 <= riff_size && tag_read(reader, body, header, 4) &&
+                   same(header, "INFO")) {
+            info = body + 4;
+            info_end = body + size;
         }
-        if (size > reader->size - body) {
+        if (size >= reader->size - body) {
             break;
         }
         cursor = body + size + (size & 1u);
     }
+    /* ID3 wins even when the LIST chunk comes first. */
+    wav_info(reader, info, info_end);
     if (rate > 0 && block_align > 0 && has_data) {
         tag_set_divided_duration(reader, data_size, block_align, rate);
     }

@@ -12,6 +12,7 @@ enum {
     STATUS_ICON_SIZE = 6,
     LOW_BATTERY = 10,
     HALF_BATTERY = 50,
+    FULL_BATTERY = 100,
     PANEL_WIDTH = 120,
     PANEL_HEIGHT = 30,
     PANEL_PADDING = 12,
@@ -305,6 +306,18 @@ static void a_charging_bolt_is_light_with_a_dark_halo_and_a_charged_one_plain_da
     look = status_bar_battery_look(&theme, state);
     CHECK_EQUAL(theme.colors.header_background, look.bolt);
     CHECK(!look.bolt_halo);
+}
+
+static void a_compact_battery_shows_its_bolt_when_it_is_charged(void)
+{
+    Theme theme = panel_theme();
+    theme.status_bar_compact = true;
+    Rect body = status_bar_battery_body(&theme);
+    Rect sign = {body.x + body.width - 12, body.y + 3, 9, body.height - 8};
+    Canvas plugged = draw_panel(&theme, battery_at(FULL_BATTERY, true));
+    CHECK(ui_test_area_has_color(&plugged, sign, theme.colors.header_text));
+    Canvas unplugged = draw_panel(&theme, battery_at(FULL_BATTERY, false));
+    CHECK(!ui_test_area_has_color(&unplugged, sign, theme.colors.header_text));
 }
 
 static void usb_power_without_charging_shows_a_light_plug_instead_of_the_bolt(void)
@@ -672,6 +685,7 @@ int main(void)
         TEST_CASE(a_battery_on_usb_power_fills_in_the_success_color_even_when_low),
         TEST_CASE(state_colors_lean_toward_the_header_text_but_keep_their_hue),
         TEST_CASE(a_charging_bolt_is_light_with_a_dark_halo_and_a_charged_one_plain_dark),
+        TEST_CASE(a_compact_battery_shows_its_bolt_when_it_is_charged),
         TEST_CASE(usb_power_without_charging_shows_a_light_plug_instead_of_the_bolt),
         TEST_CASE(the_plug_and_the_bolt_draw_differently),
         TEST_CASE(slow_charging_keeps_the_battery_fill_behind_a_bolt),

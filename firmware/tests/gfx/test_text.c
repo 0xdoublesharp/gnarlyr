@@ -292,6 +292,28 @@ static void only_visible_missing_cjk_boxes_request_fonts(void)
     }
 }
 
+static void a_box_keeps_its_shade_where_two_strips_meet(void)
+{
+    enum {
+        PAPER = 0xFFFF,
+        DARK = 0x0841,
+        STRIP = 2
+    };
+    TextStyle style = {.font = &BOX_FONT, .color = DARK};
+    Color whole[WIDTH * HEIGHT];
+    Canvas full = canvas_make(whole, (Rect){0, 0, WIDTH, HEIGHT});
+    canvas_clear(&full, PAPER);
+    text_draw(&full, style, (Point){0, 3}, "歌");
+    for (int top = 0; top < HEIGHT; top += STRIP) {
+        Canvas strip = canvas_make(pixels, (Rect){0, top, WIDTH, STRIP});
+        canvas_clear(&strip, PAPER);
+        text_draw(&strip, style, (Point){0, 3}, "歌");
+        for (int index = 0; index < WIDTH * STRIP; index++) {
+            CHECK_EQUAL(whole[top * WIDTH + index], pixels[index]);
+        }
+    }
+}
+
 static const uint8_t ICON_BITMAP[] = {0xFF, 0xFF};
 static const Glyph ICON_GLYPHS[] = {
     {'?', 0, 2, 2, 0, 2, 6},
@@ -323,6 +345,7 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(aliased_speaker_and_power_glyphs_draw_their_bitmaps),
         TEST_CASE(only_visible_missing_cjk_boxes_request_fonts),
+        TEST_CASE(a_box_keeps_its_shade_where_two_strips_meet),
         TEST_CASE(a_scaled_glyph_is_centred_in_its_box),
         TEST_CASE(width_is_the_sum_of_advances),
         TEST_CASE(unknown_characters_measure_as_the_fallback),

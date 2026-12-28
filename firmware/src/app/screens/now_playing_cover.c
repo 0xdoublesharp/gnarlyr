@@ -479,7 +479,7 @@ static void draw_full_status(const NowPlayingScreen *now_playing, Canvas *canvas
     label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                (Label){area, caption});
 #else
-    bool paused = now_playing->status.state == PLAYER_PAUSED;
+    bool paused = now_playing->status.state != PLAYER_PLAYING;
     Color ink = now_playing_cover_accent(now_playing, paused);
     const char *status =
         paused ? i18n_text(STR_PAUSED) : now_playing_codec_name(now_playing->status.format.codec);

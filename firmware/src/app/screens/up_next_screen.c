@@ -1,8 +1,7 @@
 #include "up_next_screen.h"
 
-#include <stdbool.h>
-
 #include "core/i18n.h"
+#include "library/library_names.h"
 #include "neon_art.h"
 #include "playing_work.h"
 #include "ui/footer_hints.h"
@@ -153,10 +152,10 @@ static void load_row(UpNextScreen *up_next, UpNextRows *cache, int row, int inde
         !library_read_track(library, track_index, &track)) {
         return;
     }
-    library_read_string(library, track.title, label, UP_NEXT_LABEL_CAPACITY);
+    library_shown_title(library, &track, label, UP_NEXT_LABEL_CAPACITY);
     LibraryGroup artist;
     if (library_read_group(library, LIBRARY_ARTISTS, track.artist, &artist)) {
-        library_read_string(library, artist.name, detail, UP_NEXT_DETAIL_CAPACITY);
+        library_shown_name(library, artist.name, detail, UP_NEXT_DETAIL_CAPACITY);
     }
 }
 
@@ -459,6 +458,7 @@ const char *up_next_screen_artist(const UpNextScreen *up_next, int index)
 static void draw_focus_bar(const Theme *theme, Canvas *canvas, Rect row)
 {
     if (!theme->solid_selection) {
+        row.x += i18n_is_rtl() ? row.width - FOCUS_BAR : 0;
         canvas_fill_rect(canvas, (Rect){row.x, row.y, FOCUS_BAR, row.height}, theme->colors.accent);
     }
 }
@@ -475,15 +475,18 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
         draw_focus_bar(theme, canvas, row);
     }
     const char *badge = up_next_screen_badge(up_next, index);
-    int room = badge != NULL ? text_width(small.font, badge) + theme->metrics.detail_gap : 0;
+    int width = badge != NULL ? text_width(small.font, badge) : 0;
+    int room = badge != NULL ? width + theme->metrics.detail_gap : 0;
     bool under = theme_is_portrait(theme);
-    Rect title = {row.x, row.y, row.width - (under ? 0 : room), theme->metrics.row_height};
+    int before = i18n_is_rtl() ? room : 0;
+    Rect title = {row.x + (under ? 0 : before), row.y, row.width - (under ? 0 : room),
+                  theme->metrics.row_height};
     list_view_draw_row(&up_next->list, canvas, index, title, up_next->now_ms);
-    Rect artist = {row.x + padding, row.y + title.height - TRACK_LIFT,
+    Rect artist = {row.x + padding + (under ? before : 0), row.y + title.height - TRACK_LIFT,
                    row.width - 2 * padding - (under ? room : 0), line};
     if (badge != NULL) {
-        Rect area = {row.x + row.width - padding - room + theme->metrics.detail_gap,
-                     under ? artist.y : row.y + (title.height - line) / 2, room, line};
+        Rect area = {row.x + (before != 0 ? padding : row.width - padding - width),
+                     under ? artist.y : row.y + (title.height - line) / 2, width, line};
         TextStyle badge_style = small;
         if (index == 0) {
             badge_style.color = theme->colors.accent;
@@ -496,13 +499,8 @@ static void draw_track(const UpNextScreen *up_next, Canvas *canvas, int index, R
     }
     if (row.height > title.height) {
         Label label = {artist, up_next_screen_artist(up_next, index)};
-        if (index == up_next->list.selected) {
-            label_draw_marquee(canvas, small, label, &theme->marquee,
-                               up_next->now_ms - up_next->list.selection_changed_ms,
-                               theme_selection_fill(theme), MARQUEE_DRAW_FADES);
-        } else {
-            label_draw(canvas, small, label);
-        }
+        list_view_draw_text(&up_next->list, canvas, small, label, index == up_next->list.selected,
+                            up_next->now_ms);
     }
 }
 

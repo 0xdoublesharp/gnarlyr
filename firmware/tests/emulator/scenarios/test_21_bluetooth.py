@@ -292,8 +292,8 @@ class PlayerImageTest(PlayerImageHarness):
                 starts.append(struct.unpack("<II", first))
                 level = rig.machine.read_memory(rig.machine.symbols["bluetooth_level"], 1)[0]
                 target = rig.machine.read_memory(rig.machine.symbols["volume_value"], 1)[0]
-                self.assertEqual(level, 56)
-                self.assertEqual(target, 12)
+                self.assertEqual(level, 24)
+                self.assertEqual(target, 40)
                 wired = rig.machine.read_memory(rig.machine.symbols["volume_level"], 1)[0]
                 self.assertNotEqual(level, wired)
             original(on)
@@ -326,7 +326,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(module.streaming)
         dac_bus.writes.clear()
         rig.press("play")
-        self.run_until(rig, lambda: all(registers[DAC_VOLUME_A_REGISTER] == 18
+        self.run_until(rig, lambda: all(registers[DAC_VOLUME_A_REGISTER] == 46
                                         for registers in dac_bus.chips.values()), 50)
         rig.run_for(100)
         self.assertTrue(module.streaming)
@@ -335,8 +335,8 @@ class PlayerImageTest(PlayerImageHarness):
             high_gain = writes.index((DAC_GAIN_REGISTER, DAC_GAIN_HIGH_VALUE))
             volumes = [value for reg, value in writes[high_gain:] if reg == DAC_VOLUME_A_REGISTER]
             self.assertTrue(volumes)
-            self.assertGreaterEqual(min(volumes), 18)
-            self.assertEqual(registers[DAC_VOLUME_A_REGISTER], 18)
+            self.assertGreaterEqual(min(volumes), 46)
+            self.assertEqual(registers[DAC_VOLUME_A_REGISTER], 46)
 
     def test_play_before_the_last_headphones_connect_waits_and_then_streams(self):
         rig, module, toasts = self.bluetooth_rig(on_bluetooth=True, in_range=False)

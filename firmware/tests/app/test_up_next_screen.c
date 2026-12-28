@@ -5,6 +5,7 @@
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
+#include "gfx/text.h"
 #include "player.h"
 #include "screens/playing_work.h"
 #include "screens/up_next_screen.h"
@@ -542,15 +543,81 @@ static void selected_up_next_artist_scrolls_when_longer_than_its_row(void)
     CHECK(memcmp(first, later, sizeof first) != 0);
 }
 
-static void rtl_up_next_scrollbar_stays_clear_of_rows(void)
+static void attach_right_to_left(void)
 {
     static uint8_t pack[TEST_PACK_CAPACITY];
-    static Color pixels[480 * 480];
     uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "Arabic", NULL});
     pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
     test_pack_seal(pack, size);
     CHECK(i18n_attach(pack, size));
+}
 
+static bool has_ink(const Canvas *canvas, Rect area, Color ink)
+{
+    for (int y = area.y; y < area.y + area.height; y++) {
+        for (int x = area.x; x < area.x + area.width; x++) {
+            if (canvas_pixel_at(canvas, x, y) == ink) {
+                return true;
+            }
+        }
+    }
+    return false;
+}
+
+static void check_next_row_reads_from_the_right(const Canvas *canvas, const Theme *theme,
+                                                const char *artist)
+{
+    const Font *font = theme->fonts.small;
+    Rect rows = theme_content_area(theme);
+    if (up_next.count > up_next.list.visible_rows) {
+        rows = list_view_row_area(&up_next.list, rows);
+    }
+    int height = theme->metrics.row_height + font_line_height(font);
+    int pad = theme->metrics.padding;
+    int wide = text_width(font, artist);
+    int top = rows.y + height;
+    Rect badge = {rows.x + pad, top, text_width(font, up_next_screen_badge(&up_next, 1)), height};
+    Rect name = {rows.x + rows.width - pad - wide, top, wide, height};
+    int gap = badge.x + badge.width + 1;
+    CHECK(has_ink(canvas, badge, theme->colors.text_secondary));
+    CHECK(has_ink(canvas, name, theme->colors.text_secondary));
+    CHECK(
+        !has_ink(canvas, (Rect){gap, top, name.x - 1 - gap, height}, theme->colors.text_secondary));
+}
+
+static void draw_next_row(Orientation orientation, const char *artist)
+{
+    static Color pixels[480 * 480];
+    Theme theme = BOARD_THEME;
+    default_theme_set_orientation(&theme, orientation);
+    theme.colors.text_secondary = COLOR_RGB(0, 255, 0);
+    screen = up_next_screen_init(&up_next, (UpNextConfig){.theme = &theme,
+                                                          .library = &fixture.library,
+                                                          .player = &player,
+                                                          .toast = &toast});
+    screen->enter(screen->context, 100);
+    strcpy(playing_work_up_next()->details[1], artist);
+    Rect whole = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+    Canvas canvas = canvas_make(pixels, whole);
+    screen->draw(screen->context, &canvas);
+    check_next_row_reads_from_the_right(&canvas, &theme, artist);
+}
+
+static void rtl_up_next_puts_the_artist_right_and_the_badge_left(void)
+{
+    play_album_from(0);
+    attach_right_to_left();
+    toast = (Toast){0};
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        draw_next_row((Orientation)orientation, "An Artist");
+    }
+    i18n_detach();
+}
+
+static void rtl_up_next_scrollbar_stays_clear_of_rows(void)
+{
+    static Color pixels[480 * 480];
+    attach_right_to_left();
     fake_hal_reset();
     player_init(&player, fixture_library_open(&fixture));
     CHECK(player_play_list(&player, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
@@ -592,6 +659,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(rtl_up_next_scrollbar_stays_clear_of_rows),
+        TEST_CASE(rtl_up_next_puts_the_artist_right_and_the_badge_left),
         TEST_CASE(the_playing_song_comes_first_then_the_list),
         TEST_CASE(generated_row_removal_is_reachable_without_starting_a_song),
         TEST_CASE(the_current_song_menu_can_snapshot_then_keep_only_the_current_song),

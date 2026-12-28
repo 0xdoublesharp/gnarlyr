@@ -1,6 +1,7 @@
 #include "device/ogg_stream.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/bytes.h"
 #include "ogg_internal.h"
@@ -137,9 +138,7 @@ static uint32_t emit(OggStream *stream, uint8_t *out, uint32_t length)
     }
     uint32_t left = end - stream->record_done;
     uint32_t count = length < left ? length : left;
-    for (uint32_t index = 0; index < count; index++) {
-        out[index] = source[offset + index];
-    }
+    memcpy(out, source + offset, count);
     stream->record_done += count;
     return count;
 }
@@ -155,9 +154,7 @@ bool ogg_stream_read(void *context, uint32_t offset, void *buffer, uint32_t leng
     while (length > 0) {
         uint32_t count = length;
         if (stream->ended && stream->record_done == stream->record_size) {
-            for (uint32_t index = 0; index < count; index++) {
-                out[index] = 0;
-            }
+            memset(out, 0, count);
         } else {
             if (stream->record_done == stream->record_size && !begin_record(stream)) {
                 return false;

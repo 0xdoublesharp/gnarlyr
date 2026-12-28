@@ -45,12 +45,12 @@ void audio_fade_in(AudioFadeBlock block, AudioFadeRamp *ramp)
     }
 }
 
-void audio_effects_design(AudioEffects *effects, uint32_t rate)
+CORE_COLD void audio_engine_begin_effects(AudioEngine *engine)
 {
     if (ready) {
-        entry()->effects_design(effects, rate);
+        entry()->begin(engine);
     } else {
-        effects->skip.marks = 0;
+        engine->effects.skip.marks = 0;
     }
 }
 
@@ -63,6 +63,13 @@ void audio_engine_settle(AudioEngine *engine, uint32_t previous)
 {
     if (ready) {
         entry()->settle(engine, previous);
+    }
+}
+
+CORE_COLD void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    if (ready) {
+        entry()->rebase(engine, consumed);
     }
 }
 

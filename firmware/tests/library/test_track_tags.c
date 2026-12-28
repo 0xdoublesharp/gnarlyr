@@ -293,12 +293,55 @@ static void unicode_tags_trim_spaces_without_losing_characters(void)
         {{1, 0xfe, 0xff, 0x9f, 0x8d}, 5, "\xe9\xbe\x8d"},
         {{1, 0xfe, 0x00}, 3, "\xc3\xbe"},
         {{1, 0xff, 0x00}, 3, "\xc3\xbf"},
+        {{1, 0xff, 0xfe, 0x3d, 0xd8}, 5, "\xef\xbf\xbd"},
+        {{1, 0xfe, 0xff, 0xd8, 0x3d}, 5, "\xef\xbf\xbd"},
+        {{1, 0xff, 0xfe, 0x00, 0xdc}, 5, "\xef\xbf\xbd"},
+        {{3, 0xed, 0xa0, 0xbd}, 4, "\xef\xbf\xbd"},
     };
     for (size_t index = 0; index < sizeof cases / sizeof cases[0]; index++) {
         TrackTags tags;
         CHECK(read_id3_frame(4, 0, "TIT2", cases[index].data, cases[index].length, &tags));
         CHECK_EQUAL(0, strcmp(cases[index].expected, tags.text[TAG_TITLE]));
     }
+    /* Surrogate pair split at the 1024-byte ID3 UTF-16LE cap decodes to valid UTF-8 U+FFFD. */
+    uint8_t split[1 + 2 + 1018 + 4];
+    split[0] = 1;
+    split[1] = 0xFF;
+    split[2] = 0xFE;
+    for (uint32_t i = 0; i < 509; i++) {
+        split[3 + i * 2] = ' ';
+        split[3 + i * 2 + 1] = 0;
+    }
+    split[3 + 1018] = 0x3D;
+    split[3 + 1019] = 0xD8;
+    split[3 + 1020] = 0x00;
+    split[3 + 1021] = 0xDE;
+    Fixture audio;
+    CHECK(load(&audio, "id3v1_no_xing.mp3"));
+    uint32_t frame_len = sizeof split;
+    uint32_t tag_len = 10 + frame_len;
+    uint32_t total = 10 + tag_len + audio.size;
+    uint8_t *mp3 = calloc(total, 1);
+    CHECK(mp3 != NULL);
+    memcpy(mp3, "ID3", 3);
+    mp3[3] = 4;
+    mp3[6] = (uint8_t)((tag_len >> 21) & 0x7F);
+    mp3[7] = (uint8_t)((tag_len >> 14) & 0x7F);
+    mp3[8] = (uint8_t)((tag_len >> 7) & 0x7F);
+    mp3[9] = (uint8_t)(tag_len & 0x7F);
+    memcpy(mp3 + 10, "TIT2", 4);
+    mp3[14] = (uint8_t)((frame_len >> 21) & 0x7F);
+    mp3[15] = (uint8_t)((frame_len >> 14) & 0x7F);
+    mp3[16] = (uint8_t)((frame_len >> 7) & 0x7F);
+    mp3[17] = (uint8_t)(frame_len & 0x7F);
+    memcpy(mp3 + 20, split, sizeof split);
+    memcpy(mp3 + 10 + tag_len, audio.bytes, audio.size);
+    MemorySource mem = {.bytes = mp3, .size = total};
+    TrackTags split_tags;
+    CHECK(track_tags_read(memory_source(&mem), total, TAG_FORMAT_MP3, &split_tags));
+    CHECK_EQUAL(0, strcmp("\xef\xbf\xbd", split_tags.text[TAG_TITLE]));
+    free(mp3);
+    free(audio.bytes);
 }
 
 static void id3_genres_handle_numeric_special_and_escaped_values(void)
@@ -1699,6 +1742,51 @@ static void aiff_metadata_rejects_malformed_headers_chunks_and_rates(void)
     }
 }
 
+static uint32_t wav_chunk(uint8_t *bytes, const char *name, const char *text, uint32_t count)
+{
+    memcpy(bytes, name, 4);
+    asf_put_le(bytes + 4, count, 4);
+    memcpy(bytes + 8, text, count);
+    return 8 + count + (count & 1u);
+}
+
+static void wav_info_reads_padded_fields_only_inside_the_list(void)
+{
+    uint8_t bytes[192] = {0};
+    memcpy(bytes, "RIFF....WAVEfmt ", 16);
+    asf_put_le(bytes + 16, 16, 4);
+    asf_put_le(bytes + 24, 8000, 4);
+    asf_put_le(bytes + 32, 2, 2);
+    memcpy(bytes + 36, "data....LIST....INFO", 20);
+    asf_put_le(bytes + 40, 0, 4);
+    uint32_t size = 56;
+    size += wav_chunk(bytes + size, "JUNK", "x", 1);
+    size += wav_chunk(bytes + size, "IART", "Caf\xe9\0x", 6);
+    size += wav_chunk(bytes + size, "INAM", "Song", 5);
+    size += wav_chunk(bytes + size, "IPRD", "Album", 6);
+    size += wav_chunk(bytes + size, "IGNR", "Jazz", 5);
+    size += wav_chunk(bytes + size, "ICRD", "1992", 5);
+    size += wav_chunk(bytes + size, "ITRK", "3", 2);
+    asf_put_le(bytes + 4, size - 8, 4);
+    asf_put_le(bytes + 48, size - 52, 4);
+    TrackTags tags;
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, strcmp("Caf\xc3\xa9", tags.text[TAG_ARTIST]));
+    CHECK_EQUAL(0, strcmp("Song", tags.text[TAG_TITLE]));
+    CHECK_EQUAL(0, strcmp("Album", tags.text[TAG_ALBUM]));
+    CHECK_EQUAL(0, strcmp("Jazz", tags.text[TAG_GENRE]));
+    CHECK_EQUAL(0, strcmp("1992", tags.text[TAG_DATE]));
+    CHECK_EQUAL(0, strcmp("3", tags.text[TAG_TRACK]));
+    asf_put_le(bytes + 4, size - 9, 4);
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, tags.text[TAG_ARTIST][0]);
+    asf_put_le(bytes + 4, size - 8, 4);
+    asf_put_le(bytes + 48, 22, 4);
+    CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
+    CHECK_EQUAL(0, tags.text[TAG_ARTIST][0]);
+    CHECK_EQUAL(0, tags.text[TAG_TITLE][0]);
+}
+
 static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
 {
     Fixture original;
@@ -1706,7 +1794,7 @@ static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
     uint32_t id3 = (uint32_t)original.bytes[20] | (uint32_t)original.bytes[21] << 8 |
                    (uint32_t)original.bytes[22] << 16 | (uint32_t)original.bytes[23] << 24;
     uint32_t id3_size = original.size - id3;
-    uint32_t data = 44 + id3_size + (id3_size & 1u);
+    uint32_t data = 70 + id3_size + (id3_size & 1u);
     uint32_t size = data + 8;
     uint8_t *bytes = calloc(size, 1);
     memcpy(bytes, "RIFF", 4);
@@ -1715,14 +1803,17 @@ static void wav_metadata_accepts_the_lowercase_id3_chunk_name(void)
     asf_put_le(bytes + 16, 16, 4);
     asf_put_le(bytes + 24, 8000, 4);
     asf_put_le(bytes + 32, 2, 2);
-    memcpy(bytes + 36, "id3 ", 4);
-    asf_put_le(bytes + 40, id3_size, 4);
-    memcpy(bytes + 44, original.bytes + id3, id3_size);
+    memcpy(bytes + 36, "LIST....INFO", 12);
+    asf_put_le(bytes + 40, 4 + wav_chunk(bytes + 48, "IART", "Other", 6), 4);
+    memcpy(bytes + 62, "id3 ", 4);
+    asf_put_le(bytes + 66, id3_size, 4);
+    memcpy(bytes + 70, original.bytes + id3, id3_size);
     memcpy(bytes + data, "data", 4);
     TrackTags tags;
     CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
     CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
-    memcpy(bytes + 36, "ID3 ", 4);
+    CHECK_EQUAL(0, strcmp(ARTIST, tags.text[TAG_ARTIST]));
+    memcpy(bytes + 62, "ID3 ", 4);
     CHECK(read_tag_bytes(bytes, size, TAG_FORMAT_WAV, &tags));
     CHECK_EQUAL(0, strcmp(TITLE, tags.text[TAG_TITLE]));
     free(bytes);
@@ -2757,6 +2848,7 @@ int main(void)
         TEST_CASE(id3v24_non_synchsafe_frame_sizes_and_quirky_apic_still_find_cover),
         TEST_CASE(aiff_metadata_rejects_malformed_headers_chunks_and_rates),
         TEST_CASE(an_aiff_whose_odd_last_chunk_has_no_padding_is_listed),
+        TEST_CASE(wav_info_reads_padded_fields_only_inside_the_list),
         TEST_CASE(wav_metadata_accepts_the_lowercase_id3_chunk_name),
         TEST_CASE(dff_properties_set_duration_and_bound_subchunks),
         TEST_CASE(dff_diin_artist_and_title_are_read_with_chunk_bounds),

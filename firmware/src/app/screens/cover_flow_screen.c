@@ -15,6 +15,7 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "library/library_browse.h"
+#include "library/library_names.h"
 #include "library/sort_key.h"
 #include "playing_work.h"
 #include "ui/cover_flow.h"
@@ -184,7 +185,7 @@ static void load_text(CoverFlowScreen *flow, uint16_t album_index)
     flow->year[0] = '\0';
     flow->artist[0] = is_artist(flow) ? flow->artist[0] : '\0';
     if (!library_read_album(library, album_index, &album) ||
-        !library_read_string(library, album.title, title, sizeof title)) {
+        !library_shown_name(library, album.title, title, sizeof title)) {
         return;
     }
     StringBuilder builder = string_builder_make(flow->title, sizeof flow->title);
@@ -195,7 +196,7 @@ static void load_text(CoverFlowScreen *flow, uint16_t album_index)
     if (is_artist(flow)) {
         load_year(flow, album.year);
     } else if (library_read_group(library, LIBRARY_ALBUM_ARTISTS, album.album_artist, &artist)) {
-        library_read_string(library, artist.name, flow->artist, sizeof flow->artist);
+        library_shown_name(library, artist.name, flow->artist, sizeof flow->artist);
     }
 }
 

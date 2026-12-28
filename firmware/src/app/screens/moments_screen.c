@@ -7,6 +7,7 @@
 #include "core/string_builder.h"
 #include "core/utf8.h"
 #include "hal/storage.h"
+#include "library/library_names.h"
 #include "listening_work.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -178,7 +179,7 @@ static bool capture(MomentsScreen *screen)
     *moment = (Moment){.position_ms = status.position_ms};
     if (mix_identity_read(player->library, status.track, &moment->identity) != STORE_READY ||
         !library_read_track(player->library, status.track, &track) ||
-        !library_read_string(player->library, track.title, title, sizeof title)) {
+        !library_shown_title(player->library, &track, title, sizeof title)) {
         message(screen, STR_MOMENT_FAILED);
         return false;
     }

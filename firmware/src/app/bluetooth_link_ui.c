@@ -39,10 +39,11 @@ static void announce_forgotten(BluetoothLink *link, const HalBluetoothDevice *de
                                uint32_t now_ms)
 {
     char name[BLUETOOTH_LINK_NAME_CAPACITY];
-    StringBuilder builder = string_builder_make(link->toast_text, BLUETOOTH_LINK_TOAST_CAPACITY);
+    char text[TOAST_TEXT_BYTES];
+    StringBuilder builder = string_builder_make(text, sizeof text);
     i18n_format_text(&builder, STR_BT_FORGOT, bluetooth_link_name(device, name));
     if (link->toast != NULL) {
-        toast_show(link->toast, link->toast_text, now_ms);
+        toast_show(link->toast, text, now_ms);
     }
 }
 

@@ -3,14 +3,15 @@
 Core 1 starts at 100 MHz while audio holds the PLL at 200 MHz. Its programs may
 select PLL / 1 for 200 MHz decode work or PLL / 4 for 50 MHz DoP64 transport.
 For PCM conversion, DSD64 mono uses 100 MHz, and DSD64 stereo, DSD128, and mono
-DSD256 use 200 MHz. FLAC and Vorbis above 96 kHz use 200 MHz. M4A (ALAC and AAC)
-above 48 kHz and HE-AAC (SBR / Parametric Stereo) use 200 MHz. APE
-Fast stereo above 96 kHz and Normal stereo above 48 kHz use 200 MHz. WavPack
+DSD256 use 200 MHz. FLAC above 96 kHz, and Vorbis and M4A (ALAC and AAC) above
+48 kHz, use 200 MHz, and so do HE-AAC (SBR / Parametric Stereo) and every APE song. WavPack
 selects 100 or 200 MHz from its channel count, rate and decorrelation passes. Other
-programs retain 100 MHz. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
+programs retain 100 MHz. These are ceilings: the governor below lowers the clock for
+songs that need less. At 50, 100, and 200 MHz, the ideal budgets per 20 ms
 are one, two, and four million cycles, respectively. During light screen-off playback core 0 lowers the PLL to
 96 MHz, and core 1 then runs at 96 MHz at most (below). Instructions are not cycles: the emulator does not model
-Cortex-M3 instruction timing, SRAM waits, storage contention or power draw.
+Cortex-M3 instruction timing, SRAM waits, storage contention or power draw. On a DAP Neo the APE and
+Vorbis decoders took about 1.9 cycles for each instruction the emulator counts.
 
 ## Hardware and stock reference
 
@@ -65,8 +66,8 @@ the same program starts at 100 MHz whatever the clock was before. The DSD, M4A, 
 and APE programs also install the request in their decoders' own regions. After
 validating its transport header, [`core1_dsd.c`](../platform/device/logic/core1_dsd.c#L114)
 requests 50 MHz for DoP64 or 100 or 200 MHz for PCM conversion. FLAC above 96 kHz,
-M4A above 48 kHz or using HE-AAC, and Vorbis and APE where needed request 200 MHz after validating
-their stream or setup header.
+M4A above 48 kHz or using HE-AAC, Vorbis above 48 kHz and every APE stream request
+200 MHz after validating their stream or setup header.
 Requests never depend on untrusted filename extensions.
 
 Within that ceiling a clock governor (`core1_pace`, `ClockGovernorLimits`) measures
@@ -185,17 +186,57 @@ the output ring already has room for, so a flush always completes. It flushes
 before the curve changes, at the end of a file and before it stops or seeks, so
 joins stay gapless and a curve changes the same way as on core 0.
 
-Powering core 1 up takes 65 ms, close to the 73 ms the output ring holds at
-192 kHz. `board_core1_start_eq_pipe` therefore takes one power step per audio
-service, and core 0 equalizes until core 1 is ready. When a FLAC track is
-followed by a WAV track, core 1 stays powered and only changes program. If core 1
-does not start, or finishes nothing for 100 ms, core 0 equalizes the rest of the
-track. When the equalizer is switched off above 96 kHz, core 1 is held in reset
-instead of powered down, because powering it down takes 35 ms.
+Powering core 1 up takes 65 ms and the first program after switching on also tests
+the accelerator. Opening a compressed track takes up to 45 ms more. The output ring
+holds 145 ms at 96 kHz and 73 ms at 192 kHz. A WAV or AIFF track above 48 kHz
+therefore starts core 1 as it opens, before it sounds, and holds it in reset, also
+without an equalizer. Core 1 is then ready for a compressed track that follows without
+a pause and, above 96 kHz, for the pipe. Core 0 equalizes until the pipe runs. If core 1
+does not start, or finishes nothing for 20 ms, core 0 equalizes the rest of the track.
+Switching the equalizer off above 48 kHz also only holds core 1, because powering it
+down takes 35 ms.
+
+A track in another format needs another program. Core 0 reads it straight into core 1's
+memory and checks it there. A read of that memory costs core 0 about 35 cycles whatever
+its width, so `image_crc_words` takes a word at a time through a table that it builds
+in `board_scratch`. The largest program, for ALAC and AAC, loads in 22 ms (40 ms
+through the scratch memory and byte by byte). Core 0 rests between two passes, for 4 to
+5 ms with the screen lit and for longer with it dark. Above 48 kHz it takes no such rest
+while the last ring of a track is decoded, so the next track opens out of a full ring,
+nor until the first block of that track has arrived.
 
 Above 96 kHz the player also fills the output ring to 31/32 before it writes to the
 card. It decodes WAV in blocks of 4,096 bytes there, so the ring recovers
 quickly after a write.
+
+### Compressed songs above 96 kHz
+
+Core 1 decodes FLAC, ALAC, WavPack and the other compressed formats, so core 0
+equalizes them. Measured on a DAP Neo with a 192 kHz, 24-bit FLAC of noise and the
+screen lit, as the share of core 0 that audio took:
+
+| Filters | Crossfeed off | Crossfeed on |
+|---|---:|---:|
+| none | 17% | 36% |
+| 2 shelves, 2 peaks | 57% | 72% |
+| 2 shelves, 4 peaks | 71% | 85% |
+| 2 shelves, 6 peaks | 84% | 97% |
+| 2 shelves, 8 peaks | 92% | 98%, with gaps |
+
+A peak costs about 7% and a shelf about 13%. The first filter also carries the
+headroom, so it runs the general loop and costs as much as a shelf. Stereo width
+adds about 3%. The settle step (`audio_engine_settle.c`) therefore sets
+`Equalizer.budget` to 8 for these songs, or 6 with crossfeed, where a peak counts 1
+and a shelf or the first filter 2. `equalizer_design` drops the filters with the
+least gain for their width until the rest fit, and `equalizer_retune` keeps the history
+of the filters that stay. Budget 0 keeps every filter; WAV, AIFF and every song up to
+96 kHz use it. A song that starts gets its budget before the first design
+(`audio_engine_begin_effects`), so it never plays with the filters of the song before.
+
+A preset has at most five bands and always fits, so it sounds the same in every format.
+A custom curve that loses bands keeps the level of the whole curve. If the bands that
+are left peak higher, it plays at least 1 dB below full scale. A parametric curve gets
+the headroom of its remaining filters.
 
 ## Decoder speed-ups
 
@@ -203,10 +244,14 @@ Core 1 programs keep the clocks above; their decoders got cheaper. FLAC and
 ALAC refill their bit readers a 32-bit word at a time, and ALAC splits its
 predictor adaptation from prediction. Tremor is built with `_ARM_ASSEM_` and
 `-O3`, libopus with `OPUS_FAST_INT64=1` and `-O3` on eight CELT and SILK
-files, and the ALAC decoder and two WMA files with `-O3`. In the M4A program the
-ALAC adaptive predictor can also run on HIFIACC ([hardware](hardware.md),
-Audio). Native and ARM decoder comparisons cover the output; the cycle savings
-on the player have not been measured.
+files, and the ALAC decoder and two WMA files with `-O3`. Native and ARM decoder
+comparisons cover the output; the cycle savings on the player have not been
+measured.
+
+The ALAC adaptive predictor and the APE filters run on HIFIACC
+([hardware](hardware.md), Core 1 accelerators). On a DAP Neo, 3,909 blocks from
+eight ALAC songs all came out of the chip exactly as out of the software, and APE
+songs of every level passed the CRC of each of their blocks.
 
 ## Admission and checks
 
@@ -216,20 +261,34 @@ budget. This reserves at least 20% for costs absent from instruction counting;
 it does not establish physical real-time support. Stereo DSD256 peaks at about
 2.46 million instructions per 20 ms, inside that screen, but the file opener
 still refuses it before publishing a stream generation until it is checked on
-the player. Vorbis uses the same 200 MHz ceiling above 96 kHz, while Opus retains
+the player. Vorbis uses the same 200 MHz ceiling above 48 kHz, while Opus retains
 its 100 MHz clock with an ideal budget of two million cycles per 20 ms.
+WMA follows the same rule at 100 MHz: its highest measured fixture, 352.8 kbit/s
+stereo with 16 KiB packets, costs 478,166 instructions per 20 ms.
 
-APE and WMA follow the same rule. The WMA program keeps 100 MHz: its highest
-measured fixture, 352.8 kbit/s stereo with 16 KiB packets, costs 478,166
-instructions per 20 ms. The APE program installs
-`request_clock` and, after validating its stream header, requests 200 MHz for
-Fast stereo above 96 kHz and Normal stereo above 48 kHz; the opener admits those
-streams only when the PLL allows 200 MHz. Measured 24-bit Normal stereo at
-192 kHz (3,671,875 instructions per 20 ms) and High stereo at 96 kHz
-(3,218,750) exceed 3.2 million and stay refused; Fast stereo at 192 kHz
-(2,307,500) and Normal stereo at 96 kHz (1,835,938) fit the 200 MHz screen.
-Extra High/Insane stereo at 48 kHz exceed even the full 200 MHz ideal budget.
-The table is defined by `ape_track_clock` in `platform/device/logic/include/device/ape_track.h`.
+An instruction count is too generous for APE, so its limits come from songs played on a
+DAP Neo. The APE program installs `request_clock` and requests 200 MHz for every stream.
+`ape_track_realtime` in `platform/device/logic/ape_track.c` admits a stream when the PLL
+allows 200 MHz and its rate times channels is at most 192,000. The share of core 1 that
+24-bit noise took at 200 MHz with the filters on HIFIACC (16-bit at 44.1 kHz):
+
+| Level | 44.1 kHz stereo | 48 kHz stereo | 96 kHz stereo | 96 kHz mono | 192 kHz mono |
+|---|---:|---:|---:|---:|---:|
+| Fast (no filter) | | | 55% | | 43% |
+| Normal | 24% | 30% | 60% | | 48% |
+| High | 26% | 33% | 65% | 26% | |
+| Extra High | 35% | 42% | 83% | | 66% |
+| Insane | 38% | 44% | 89% | 43% | 77% |
+
+Fast stereo at 192 kHz took over 100%, so it stays refused, and so does every other level
+above these rates. In software, Normal took 44% and High 81% at 48 kHz stereo.
+
+A seek decodes from the start of an APE block, which holds 73,728 samples up to High,
+294,912 in Extra High and 1,179,648 in Insane files from the current encoder. At 44.1 kHz
+the sound returns after at most about 0.5, 2.5 and 10 s, and the position waits for it.
+
+At 200 MHz, Vorbis at its highest quality (`-q 10`) took 70% for music and 90% for white
+noise at 192 kHz, where the noise still had gaps, and 42% and 56% at 96 kHz.
 
 WavPack shares the APE image. Its opener estimates instructions per second
 as rate × channels × (210 + 23 × passes), adding 150 per channel and frame

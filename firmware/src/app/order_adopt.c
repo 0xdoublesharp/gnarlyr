@@ -68,6 +68,7 @@ static bool use_media(Player *player, const TrackOrder *order, uint16_t position
     player->queue = queue;
     up_next_clear(&player->up_next);
     player->from_up_next = false;
+    player->failures = 0;
     player->has_track = true;
     player->loaded = false;
     player->pending.active = false;

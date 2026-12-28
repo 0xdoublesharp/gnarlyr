@@ -10,14 +10,9 @@ enum {
 
 _Static_assert((SCAN_GUARD_SKIPS & SKIP_MASK) == 0, "the skip list is a power of two");
 
-static uint32_t phase_of(uint32_t mark)
-{
-    return mark & SCAN_GUARD_PHASE_MASK;
-}
-
 static void remember_stop(ScanGuard *guard)
 {
-    if (phase_of(guard->mark) == SCAN_PHASE_BATCH) {
+    if (scan_guard_phase(guard->mark) == SCAN_PHASE_BATCH) {
         guard->careful = guard->mark;
     } else if (guard->mark != 0) {
         guard->skips[guard->next_skip++ & SKIP_MASK] = guard->mark;
@@ -65,11 +60,42 @@ static uint32_t matching_skip(const ScanGuard *guard, uint32_t mark)
     for (int index = 0; index < SCAN_GUARD_SKIPS; index++) {
         uint32_t skip = guard->skips[index];
         bool same = skip != 0 && ((skip ^ mark) & ~(uint32_t)SCAN_GUARD_PHASE_MASK) == 0;
-        if (same && (phase_of(skip) != SCAN_PHASE_COVER || phase_of(mark) == SCAN_PHASE_COVER)) {
+        if (same && (scan_guard_phase(skip) != SCAN_PHASE_COVER ||
+                     scan_guard_phase(mark) == SCAN_PHASE_COVER)) {
             return skip;
         }
     }
     return 0;
+}
+
+bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark)
+{
+    return matching_skip(guard, mark) != 0;
+}
+
+bool scan_guard_session_has(const ScanSessionSkips *session, uint32_t mark)
+{
+    for (uint8_t index = 0; index < session->count; index++) {
+        if (((session->marks[index] ^ mark) & ~(uint32_t)SCAN_GUARD_PHASE_MASK) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool scan_guard_session_add(ScanSessionSkips *session, uint32_t mark)
+{
+    if (mark == 0) {
+        return false;
+    }
+    if (scan_guard_session_has(session, mark)) {
+        return true;
+    }
+    if (session->count >= SCAN_SESSION_SKIPS) {
+        return false;
+    }
+    session->marks[session->count++] = mark;
+    return true;
 }
 
 static uint32_t batch_mark(ScanGuard *guard, uint32_t mark)
@@ -95,7 +121,7 @@ ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark)
     if (guard->seen != 0) {
         return SCAN_GUARD_SKIP;
     }
-    if (phase_of(mark) == SCAN_PHASE_BATCH) {
+    if (scan_guard_phase(mark) == SCAN_PHASE_BATCH) {
         mark = batch_mark(guard, mark);
     } else {
         guard->batch_left = 0;

@@ -29,11 +29,14 @@ TAP_MS = 120
 READY_EARLY_MS = 5
 LEVEL_AFTER_A_WRITE_MS = 18
 JOINED_SECONDS = 4
+LEVEL_AFTER_AN_OPENING_MS = 24
 PROCESSED_SHARE_PERCENT = 95
 FULL_CLOCK_LIMIT_MS = 60
 PASSES_PER_S_LIMIT = 51
 CORE_0_CYCLES_PER_INSTRUCTION = 2.66
 BLOCK_FIRST_OFFSET = 8
+CORE_1_COMMAND = 0x0102000C
+STREAM, ACCELERATOR_TEST = 2, 3
 LARGEST_FRAME_OFFSET = 15
 LARGE_BLOCK_INPUT_BYTES = 64 * 1024
 PROGRAM_BUSY_US = 40000
@@ -43,6 +46,7 @@ JAZZ = 5
 CUSTOM = 7
 PARAMETRIC = 8
 CROSSFEED_HIGH = 3
+SPEED_1_5 = 2
 CUSTOM_TEN_BAND = (26, 14, 24, 16, 26, 14, 24, 16, 26, 14)
 AUTOEQ_EIGHT_BAND = (
     (105, 70, 45, 1, 1),
@@ -62,11 +66,16 @@ RIGHT = "gte(mod(t,4),2)*" + SWEEP
 NOISE = "0.0012*if(mod(floor(n/8192),2),4,1)*(%s2*random(0)-1)"
 EASY_THEN_BUSY = (192000, LEFT + "|" + RIGHT)
 STEADY = (192000, SWEEP + "|" + SWEEP)
+STEADY_96_KHZ = (96000, STEADY[1])
+STEADY_44_KHZ = (44100, STEADY[1])
 UNDER_THEN_OVER_HALF_THE_INPUT = (96000, NOISE % "" + "|" + NOISE % "0*random(0)+")
 LOUD_NOISE = "0.3*sin(2*PI*%d*t)+0.3*(%s2*random(0)-1)"
+ALAC_NOISE = "if(mod(floor(n/4096),2),0.02,0.0001)*(%s2*random(0)-1)"
+TWO_PACKETS_OVER_THE_INPUT = (48000, ALAC_NOISE % "" + "|" + ALAC_NOISE % "0*random(0)+")
 OVER_THE_WHOLE_INPUT = (192000, LOUD_NOISE % (440, "") + "|" + LOUD_NOISE % (550, "0*random(0)+"))
 WAV = ("05 High rate.wav", ("-c:a", "pcm_s24le"))
 SHORT_WAV = (WAV[0], WAV[1] + ("-t", "8"))
+ALAC = ("05 High rate.m4a", ("-c:a", "alac", "-sample_fmt", "s32p", "-bits_per_raw_sample", "24"))
 
 
 def flac(block_frames):
@@ -127,6 +136,14 @@ class ProcessedBlocks:
         return [block[1:] for block in self.finished if block[0] >= since_ms]
 
 
+def note_core_1_starts(machine):
+    starts = []
+    machine.hook_symbol("core1_power_up", lambda: starts.append("power up"))
+    machine.hook_symbol("core1_run", lambda: starts.append(
+        struct.unpack("<I", machine.read_memory(CORE_1_COMMAND, 4))[0]))
+    return starts
+
+
 class PlayerImageTest(PlayerImageHarness):
     """High-rate playback with core 0 charged about what its code costs on a player.
 
@@ -140,6 +157,8 @@ class PlayerImageTest(PlayerImageHarness):
     numbers a sample to differ from the left. OVER_THE_WHOLE_INPUT is a 192 kHz 24-bit FLAC with
     16,384-frame blocks whose frames are all larger than the 64 KB input core 1 has for such blocks,
     except the shorter last one, so core 1 reads each frame while core 0 is still writing it.
+    TWO_PACKETS_OVER_THE_INPUT is a 24-bit ALAC song whose packets take about 11 and 19 KB by turns,
+    together more than the 28 KB input core 1 has for M4A.
     """
 
     def parametric_eight_band(self):
@@ -177,6 +196,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.pipe = EqPipeBridge(rig.audio, (self.elf.parent / "core1_dsd.bin").read_bytes(),
                                  CORE_0_CYCLES_PER_INSTRUCTION)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
+        self.core_1_starts = note_core_1_starts(rig.machine)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
         self.wait_for_initial_music_scan(rig)
@@ -282,20 +302,66 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assert_healthy(rig.session)
 
-    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+    def assert_formats_join_without_an_underrun(self, pipe_starts=2, sound=STEADY, **curve):
         short = ("-t", str(JOINED_SECONDS))
         wav, joined_flac = (WAV[0], WAV[1] + short), flac(16384)
-        rig = self.start(wav, STEADY, preset=CUSTOM, gains=CUSTOM_TEN_BAND,
-                         following=((joined_flac[0], joined_flac[1] + short), wav))
+        rig = self.start(wav, sound, following=((joined_flac[0], joined_flac[1] + short), wav),
+                         **curve)
+        self.assertEqual(["power up", ACCELERATOR_TEST, STREAM], self.core_1_starts)
         first_ms = rig.machine.milliseconds()
         started_us = rig.audio.started_us
         rig.run_for(2.5 * JOINED_SECONDS * 1000)
-        self.assertEqual(2, self.pipe.starts)
+        self.assertEqual(pipe_starts, self.pipe.starts)
+        self.assertEqual([STREAM], self.core_1_starts[3:])
         self.assertEqual(started_us, rig.audio.started_us)
         self.assertEqual([], rig.audio.underruns(first_ms))
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), READY_EARLY_MS)
         self.assert_healthy(rig.session)
+
+    def test_192_khz_flac_and_wav_join_without_an_underrun(self):
+        self.assert_formats_join_without_an_underrun(pipe_starts=0)
+
+    def test_96_khz_flac_and_wav_join_without_starting_core_1_again(self):
+        self.assert_formats_join_without_an_underrun(pipe_starts=0, sound=STEADY_96_KHZ)
+
+    def assert_formats_take_turns(self, dark):
+        lengths = [1.9] + [1.3 + 0.0131 * number for number in range(6)]
+        songs = [(kind[0], kind[1] + ("-t", "%.4f" % seconds))
+                 for kind, seconds in zip((flac(4096), ALAC) * 4, lengths)]
+        rig = self.start(songs[0], STEADY, following=songs[1:])
+        machine = rig.machine
+        if dark:
+            machine.hold_power(machine.milliseconds() + 20, TAP_MS)
+        first_ms = machine.milliseconds()
+        rig.run_for((sum(lengths) - lengths[-1] / 2) * 1000 - SETTLE_MS)
+        self.assertEqual([STREAM] * len(songs[1:]), self.core_1_starts[3:])
+        self.assertEqual([], rig.audio.underruns(first_ms))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assertGreaterEqual(self.lowest_level_ms(rig, first_ms), LEVEL_AFTER_AN_OPENING_MS)
+        self.assert_healthy(rig.session)
+
+    def test_192_khz_flac_and_alac_take_turns_without_an_underrun_with_the_screen_off(self):
+        self.assert_formats_take_turns(dark=True)
+
+    def test_192_khz_flac_and_alac_take_turns_without_an_underrun_with_the_screen_on(self):
+        self.assert_formats_take_turns(dark=False)
+
+    def test_ten_band_192_khz_flac_and_wav_join_without_an_underrun(self):
+        self.assert_formats_join_without_an_underrun(preset=CUSTOM, gains=CUSTOM_TEN_BAND)
+
+    def test_parametric_192_khz_flac_and_wav_join_without_an_underrun(self):
+        self.assert_formats_join_without_an_underrun(preset=PARAMETRIC,
+                                                     parametric=self.parametric_eight_band())
+
+    def test_ten_band_192_khz_wav_after_a_faster_44_khz_song_is_ready_in_time(self):
+        first = (WAV[0], WAV[1] + ("-t", str(JOINED_SECONDS)))
+        rig = self.start(first, STEADY_44_KHZ, following=((WAV[0], WAV[1] + ("-ar", "192000")),),
+                         preset=CUSTOM, gains=CUSTOM_TEN_BAND, style={"b41": SPEED_1_5})
+        rig.run_for(JOINED_SECONDS * 1000)
+        self.assertEqual(192000, rig.audio.rate)
+        self.assert_ready_early(rig, dark=False)
+        self.assertEqual(1, self.pipe.starts)
 
     def assert_card_writes_after_skips_keep_it_fed(self, rig, least_ms=LEVEL_AFTER_A_WRITE_MS):
         machine, card = rig.machine, rig.session.card
@@ -349,6 +415,9 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_flac_frames_that_need_over_half_the_input_ring_keep_playing(self):
         self.measure(self.start(flac(8192), UNDER_THEN_OVER_HALF_THE_INPUT), dark=False)
+
+    def test_alac_packets_that_need_over_half_the_input_ring_keep_playing(self):
+        self.measure(self.start(ALAC, TWO_PACKETS_OVER_THE_INPUT), dark=False)
 
     def frames_over_the_whole_input(self):
         rig = self.start(flac(16384), OVER_THE_WHOLE_INPUT)

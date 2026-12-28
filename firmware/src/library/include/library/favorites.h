@@ -24,6 +24,7 @@ typedef struct Favorites {
 } Favorites;
 
 void favorites_clear(Favorites *favorites);
+int favorites_index(const Favorites *favorites, uint32_t key);
 bool favorites_contains(const Favorites *favorites, uint32_t key);
 bool favorites_edit(Favorites *favorites, uint32_t key, int *removed);
 bool favorites_toggle(Favorites *favorites, uint32_t key);

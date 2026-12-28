@@ -141,21 +141,6 @@ HalCore1Load hal_system_core1_load(void)
     return (HalCore1Load){0};
 }
 
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    return (HalLoopCycles){0};
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    return (HalCore1Test){.status = HAL_CORE1_UNAVAILABLE};
-}
-
-HalCore1Accel hal_system_core1_accel_test(void)
-{
-    return (HalCore1Accel){.status = HAL_CORE1_UNAVAILABLE};
-}
-
 HalStartInfo hal_system_start_info(void)
 {
     return (HalStartInfo){.warm = false, .starts = 1};

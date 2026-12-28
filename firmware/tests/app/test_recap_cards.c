@@ -12,6 +12,7 @@
 #include "screens/listening_screen.h"
 #include "screens/listening_work.h"
 #include "screens/recap_cards.h"
+#include "test_pack.h"
 #include "text_spy.h"
 #include "theme_sweep.h"
 
@@ -605,6 +606,89 @@ static void check_every_theme(const char *screen_name, int variant)
     text_spy_sample_backgrounds(false);
 }
 
+static void hebrew_first(const char *english, char *text, size_t capacity)
+{
+    snprintf(text, capacity, "\xD7\xA9 %s", english);
+}
+
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", hebrew_first});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+    uint32_t segment = test_pack_segment_of(STR_RECAP_WIRED);
+    CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+}
+
+/* Whether the first text that ends in these letters stands in the right half of the card. */
+static bool stands_right(const Canvas *canvas, const char *ending)
+{
+    const TextSpyEntry *found = NULL;
+    for (int index = 0; index < text_spy_count() && found == NULL; index++) {
+        const TextSpyEntry *entry = text_spy_entry(index);
+        size_t length = strlen(entry->shown);
+        size_t tail = strlen(ending);
+        found = length >= tail && strcmp(entry->shown + length - tail, ending) == 0 ? entry : NULL;
+    }
+    CHECK(found != NULL);
+    int balance = 0;
+    for (int row = 1; found != NULL && row < 9; row++) {
+        for (int x = 0; x < theme.metrics.screen_width; x++) {
+            bool ink = canvas_pixel_at(canvas, x, found->baseline - row) == found->color;
+            balance += !ink ? 0 : x < theme.metrics.screen_width / 2 ? -1 : 1;
+        }
+    }
+    return balance > 0;
+}
+
+/* Whether the page line above the card has more of the accent colour in its right half. */
+static bool page_line_starts_right(const Canvas *canvas)
+{
+    int balance = 0;
+    for (int x = 0; x < theme.metrics.screen_width; x++) {
+        for (int y = 0; y < theme_content_area(&theme).y + theme.metrics.padding; y++) {
+            bool seen = canvas_pixel_at(canvas, x, y) == theme.colors.accent;
+            balance += !seen ? 0 : x < theme.metrics.screen_width / 2 ? -1 : 1;
+        }
+    }
+    CHECK(balance != 0);
+    return balance > 0;
+}
+
+static void right_to_left_cards_are_mirrored(void)
+{
+    enum {
+        TIME_CARD = 1,
+        ARTISTS_CARD = 2,
+        SOUND_CARD = 6
+    };
+    text_spy_sample_backgrounds(true);
+    for (int rtl = 0; rtl < 2; rtl++) {
+        if (rtl) {
+            attach_right_to_left();
+        }
+        start(true, now_utc(), 60);
+        default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+        open_period(LISTENING_THIS_MONTH);
+        settle();
+        screen.card = TIME_CARD;
+        Canvas canvas = draw();
+        CHECK_EQUAL(rtl, stands_right(&canvas, "40"));
+        CHECK_EQUAL(rtl, page_line_starts_right(&canvas));
+        screen.card = ARTISTS_CARD;
+        canvas = draw();
+        CHECK_EQUAL(rtl, stands_right(&canvas, "1"));
+        screen.card = SOUND_CARD;
+        canvas = draw();
+        CHECK_EQUAL(!rtl, stands_right(&canvas, "%"));
+        CHECK_EQUAL(rtl, stands_right(&canvas, i18n_text(STR_RECAP_WIRED)));
+    }
+    i18n_detach();
+    text_spy_sample_backgrounds(false);
+}
+
 static void start_variant(bool sample, uint32_t utc_s, int variant)
 {
     start(sample, utc_s, 60);
@@ -657,6 +741,7 @@ int main(void)
         TEST_CASE(every_card_renders_whole_at_every_size_and_orientation),
         TEST_CASE(the_empty_and_unset_clock_states_render_at_every_size_and_orientation),
         TEST_CASE(every_card_and_state_is_readable_in_every_theme),
+        TEST_CASE(right_to_left_cards_are_mirrored),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

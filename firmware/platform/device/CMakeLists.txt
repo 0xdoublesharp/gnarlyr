@@ -42,7 +42,6 @@ add_executable(echo_device
     board/loader_reboot.c
     board/input.c
     board/libc.c
-    board/loop_bench.c
     board/internal_volume.c
     board/main.c
     board/mmc.c
@@ -81,7 +80,6 @@ add_executable(echo_core1
     core1/main.c
     core1/startup.c
     board/libc.c
-    board/loop_bench.c
 )
 set_target_properties(echo_core1 PROPERTIES
     SUFFIX .elf
@@ -243,6 +241,7 @@ set(ECHO_OVERLAY_IMPORTS
     fat_long_name
     hal_file_reserve
     hal_file_publish
+    hal_file_stage
     footer_hints_height
     footer_hints_draw
     label_draw
@@ -414,6 +413,7 @@ if(NOT ECHO_RELEASE)
         board_debug_loop
         board_debug_usb_forced
         board_debug_history
+        board_display_lit
         board_usb_core_powered
         board_debug_usb_kept_on
         board_idle_microseconds
@@ -495,7 +495,6 @@ if(CMAKE_CROSSCOMPILING)
         board/language.c
         board/language_descriptor.c
         board/loader_reboot.c
-        board/loop_bench.c
         board/main.c
         board/mmc.c
         board/overlay.c
@@ -588,7 +587,7 @@ set_target_properties(echo_rescan_overlay PROPERTIES
     LINK_DEPENDS "${ECHO_OVERLAY_LINKER_SCRIPT};$<TARGET_FILE:echo_device>"
 )
 add_dependencies(echo_rescan_overlay echo_device)
-target_link_libraries(echo_rescan_overlay PRIVATE echo_library_scan echo_options gcc)
+target_link_libraries(echo_rescan_overlay PRIVATE echo_library_scan echo_options echo_compact gcc)
 target_link_options(echo_rescan_overlay PRIVATE
     -fno-lto
     -T${ECHO_OVERLAY_LINKER_SCRIPT}
@@ -802,6 +801,7 @@ set_source_files_properties(
     ${PROJECT_SOURCE_DIR}/src/core/parametric.c
     ${PROJECT_SOURCE_DIR}/src/core/parametric_curve.c
     ${PROJECT_SOURCE_DIR}/src/core/parametric_bound.c
+    ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_engine_stage.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/audio_shape.c
     ${CMAKE_CURRENT_SOURCE_DIR}/logic/equalizer_design.c
     ${PROJECT_SOURCE_DIR}/src/app/debug_requests.c
@@ -825,7 +825,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_process.ld)
     elseif(module STREQUAL "effects")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_effects.ld)
-    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module STREQUAL "ledger" OR module MATCHES "^debug_re(port|cords)$")
+    elseif(module STREQUAL "dsp" OR module STREQUAL "ogg" OR module STREQUAL "source" OR module STREQUAL "dsd" OR module STREQUAL "ape_wma" OR module STREQUAL "reserve" OR module STREQUAL "reserve_exfat" OR module STREQUAL "m4a_fragment" OR module STREQUAL "persist" OR module STREQUAL "ledger" OR module MATCHES "^debug_re(port|cords)$")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/audio_dsp.ld)
     elseif(module STREQUAL "extension")
         set(ECHO_MODULE_LINKER_SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/overlay/extension_module.ld)
@@ -909,7 +909,6 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             audio_tempo_stage_pending=audio_process_tempo_pending
             audio_engine_set_sleep_remaining=audio_process_set_sleep_remaining
             audio_engine_repeat_mark=audio_process_repeat_mark
-            audio_engine_rebase_ring=audio_process_rebase_ring
         )
     endif()
     if(module STREQUAL "settings")
@@ -954,6 +953,8 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             hal_clock_set_wall=extension_hal_clock_set_wall
             hal_clock_restore_wall=extension_hal_clock_restore_wall
             hal_file_remove=extension_hal_file_remove
+            library_names_translate=extension_library_names_translate
+            message_draw_panel=extension_message_draw_panel
             battery_follow=extension_battery_follow
             theme_art_module_draw=extension_theme_art_module_draw
             standby_follow=extension_standby_follow
@@ -989,10 +990,12 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_compile_definitions(${module_target}_objects PRIVATE
             audio_fade_in=audio_effects_fade_in
             audio_fade_out=audio_effects_fade_out
-            audio_effects_design=audio_effects_module_design
+            audio_engine_begin_effects=audio_effects_module_begin
             audio_effects_run=audio_effects_module_run
             audio_engine_settle=audio_effects_module_settle
             audio_engine_keep_repeat=audio_effects_module_keep_repeat
+            audio_engine_rebase_ring=audio_effects_module_rebase_ring
+            equalizer_retune=audio_effects_equalizer_retune
             hal_system_rtc_read=audio_effects_rtc_read
             hal_system_rtc_set=audio_effects_rtc_set
         )
@@ -1021,14 +1024,24 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
             dsd_stream_read=audio_dsd_read
         )
     endif()
-    if(module STREQUAL "reserve")
+    if(module STREQUAL "reserve" OR module STREQUAL "reserve_exfat")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
         target_compile_options(${module_target}_objects PRIVATE -Oz -flto -ffat-lto-objects)
-        target_compile_definitions(${module_target}_objects PRIVATE
-            fat_reserve=storage_reserve_empty_run
-            fat_reserve_request=storage_reserve_run
-            fat_delete=storage_delete_run
-        )
+        if(module STREQUAL "reserve")
+            target_compile_definitions(${module_target}_objects PRIVATE
+                FAT_RESERVE_FAT_ONLY=1
+                fat_reserve=storage_reserve_empty_run
+                fat_reserve_request=storage_reserve_run
+                fat_delete=storage_delete_run
+            )
+        else()
+            target_compile_definitions(${module_target}_objects PRIVATE
+                FAT_RESERVE_EXFAT_ONLY=1
+                fat_reserve=storage_reserve_exfat_empty_run
+                fat_reserve_request=storage_reserve_exfat_run
+                fat_delete=storage_delete_exfat_run
+            )
+        endif()
     endif()
     if(module MATCHES "^debug_re(port|cords)$")
         target_link_libraries(${module_target}_objects PRIVATE echo_device_logic)
@@ -1076,16 +1089,23 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         endif()
     endif()
     if(module STREQUAL "persist")
-        target_include_directories(${module_target}_objects PRIVATE board)
+        target_include_directories(${module_target}_objects PRIVATE board ${PROJECT_SOURCE_DIR}/src/library)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             settings_encode_preserving=persist_settings_encode_preserving
-            fat_delete=persist_fat_delete
             fat_mount=persist_fat_mount
             fat_mountable_with=persist_fat_mountable_with
+            library_read_replay_gain=persist_library_read_replay_gain
+            library_replay_gain_for=persist_library_replay_gain_for
             session_journal_open=persist_session_journal_open
             session_journal_previous=persist_session_journal_previous
             session_journal_save=persist_session_journal_save
+            play_queue_build=persist_play_queue_build
+            play_queue_use_order=persist_play_queue_use_order
+            play_queue_stream_init=persist_play_queue_stream_init
+            play_queue_stream_prepare=persist_play_queue_stream_prepare
+            play_queue_stream_read=persist_play_queue_stream_read
+            play_queue_stream_source=persist_play_queue_stream_source
             track_order_open=persist_track_order_open
             track_order_open_at=persist_track_order_open_at
             track_order_read=persist_track_order_read
@@ -1099,11 +1119,16 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     target_link_libraries(${module_target}_objects PRIVATE echo_app echo_options)
     if(module MATCHES "^(dsp|ogg|source|dsd|ape_wma)$")
         target_compile_options(${module_target}_objects PRIVATE -Os)
+    elseif(module STREQUAL "listening")
+        target_compile_options(${module_target}_objects PRIVATE
+            -Oz -fno-schedule-insns2 -fno-move-loop-invariants
+            -fno-caller-saves -fno-tree-dominator-opts -fno-reorder-blocks)
     elseif(NOT module STREQUAL "process" AND NOT module STREQUAL "effects")
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
     if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "tape" OR module STREQUAL "equalizer"
-       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment")
+       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment"
+       OR module STREQUAL "reserve" OR module STREQUAL "reserve_exfat")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
     add_executable(${module_target} $<TARGET_OBJECTS:${module_target}_objects>)
@@ -1124,10 +1149,14 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     )
     if(module STREQUAL "reserve")
         target_link_options(${module_target} PRIVATE
-            -Oz -flto -flto-partition=one -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=RESERVE_MODULE_ENTRY)
+    elseif(module STREQUAL "reserve_exfat")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -fipa-pta
+            -Wl,--require-defined=RESERVE_EXFAT_MODULE_ENTRY)
     elseif(module STREQUAL "persist")
         target_link_options(${module_target} PRIVATE
-            -Os -flto -flto-partition=one -Wl,--require-defined=PERSIST_MODULE_ENTRY)
+            -Oz -flto -flto-partition=one -fipa-pta -Wl,--require-defined=PERSIST_MODULE_ENTRY)
     elseif(module STREQUAL "extension2")
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -fipa-pta
@@ -1145,7 +1174,11 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
     elseif(module STREQUAL "m4a_fragment")
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -Wl,--require-defined=M4A_FRAGMENT_MODULE_ENTRY)
-    elseif(module MATCHES "^(listening|views|stage|tape)$")
+    elseif(module STREQUAL "listening")
+        target_link_options(${module_target} PRIVATE
+            -Oz -flto -flto-partition=one -fipa-pta
+            -Wl,--require-defined=LISTENING_MODULE_ENTRY)
+    elseif(module MATCHES "^(views|stage|tape)$")
         string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=${module_name}_MODULE_ENTRY)

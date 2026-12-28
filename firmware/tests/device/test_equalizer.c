@@ -436,6 +436,170 @@ static void a_gain_change_keeps_the_filter_history_and_does_not_click(void)
     CHECK(largest_step_after(&peq_a, &peq_b, false) > natural);
 }
 
+static HalAudioEqualizer two_shelves_and_eight_peaks(void)
+{
+    return (HalAudioEqualizer){
+        .is_parametric = true,
+        .parametric = {.count = 10,
+                       .filters = {{105, 70, 55, PARAMETRIC_LOW_SHELF, true},
+                                   {60, 300, 60, PARAMETRIC_PEAK, true},
+                                   {200, 141, -30, PARAMETRIC_PEAK, true},
+                                   {500, 141, 90, PARAMETRIC_PEAK, false},
+                                   {900, 200, 40, PARAMETRIC_PEAK, true},
+                                   {1700, 100, -35, PARAMETRIC_PEAK, true},
+                                   {2600, 500, 45, PARAMETRIC_PEAK, true},
+                                   {3500, 141, 50, PARAMETRIC_PEAK, true},
+                                   {6000, 400, -70, PARAMETRIC_PEAK, true},
+                                   {10000, 70, -40, PARAMETRIC_HIGH_SHELF, true}}}};
+}
+
+static void check_kept(uint8_t budget, uint32_t dropped, int sections)
+{
+    HalAudioEqualizer curve = two_shelves_and_eight_peaks();
+    equalizer.budget = budget;
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    Equalizer limited = equalizer;
+    for (uint32_t filter = 0; filter < PARAMETRIC_FILTERS; filter++) {
+        curve.parametric.filters[filter].enabled =
+            curve.parametric.filters[filter].enabled && (dropped & (1u << filter)) == 0;
+    }
+    equalizer.budget = 0;
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    CHECK_EQUAL(sections, limited.section_count);
+    CHECK_EQUAL(sections, equalizer.section_count);
+    CHECK_EQUAL(equalizer.pre_gain, limited.pre_gain);
+    CHECK_EQUAL(0, memcmp(equalizer.sections, limited.sections,
+                          (size_t)sections * sizeof limited.sections[0]));
+}
+
+static void a_budget_keeps_the_filters_that_change_the_sound_most(void)
+{
+    uint32_t narrow = 1u << 4 | 1u << 6 | 1u << 8;
+    uint32_t weak = narrow | 1u << 1 | 1u << 2;
+    check_kept(0, 0, 9);
+    check_kept(11, 0, 9);
+    check_kept(8, narrow, 6);
+    check_kept(6, weak, 4);
+    check_kept(4, weak | 1u << 5 | 1u << 7, 2);
+}
+
+static void presets_sound_the_same_under_every_budget(void)
+{
+    Settings settings = settings_defaults();
+    for (int preset = EQUALIZER_RETRO; preset < EQUALIZER_CUSTOM; preset++) {
+        settings.equalizer = (EqualizerPreset)preset;
+        HalAudioEqualizer curve = hal_curve(&settings);
+        equalizer.budget = 0;
+        CHECK(equalizer_design(&equalizer, &curve, 192000));
+        Equalizer full = equalizer;
+        for (uint8_t budget = 6; budget <= 8; budget += 2) {
+            equalizer.budget = budget;
+            CHECK(equalizer_design(&equalizer, &curve, 192000));
+            CHECK_EQUAL(full.section_count, equalizer.section_count);
+            CHECK_EQUAL(full.pre_gain, equalizer.pre_gain);
+            CHECK_EQUAL(0, memcmp(full.sections, equalizer.sections,
+                                  (size_t)full.section_count * sizeof full.sections[0]));
+        }
+    }
+    equalizer.budget = 0;
+}
+
+static uint16_t shortened_level(const HalAudioEqualizer *curve, uint8_t budget)
+{
+    equalizer.budget = budget;
+    CHECK(equalizer_design(&equalizer, curve, 192000));
+    CHECK_EQUAL(budget - 1, equalizer.section_count);
+    return equalizer.pre_gain;
+}
+
+static void a_curve_that_loses_a_cut_stays_below_the_clamp(void)
+{
+    static const int8_t CURVES[][SETTINGS_EQUALIZER_BANDS] = {
+        {20, -20, 19, -18, 20, -20, 17, -16, 20, 20}, {0, 14, 15, -13, 20, -13, 16, 17, -18, 19}};
+    for (int test = 0; test < 4; test++) {
+        HalAudioEqualizer curve = custom_curve(CURVES[test / 2]);
+        uint16_t level = shortened_level(&curve, test % 2 == 0 ? 6 : 8);
+        CHECK(test < 2 ? level <= curve.pre_gain : level < curve.pre_gain);
+        for (int point = 0; point < 2 * SWEEP_POINTS; point++) {
+            double hz = 25.0 * pow(2.0, point * 9.5 / (2 * SWEEP_POINTS - 1));
+            CHECK(stays_below_full_scale(&curve, 192000, hz));
+        }
+    }
+    equalizer.budget = 0;
+}
+
+static void a_shorter_curve_that_peaks_no_higher_keeps_its_level(void)
+{
+    static const int8_t BOOSTS[] = {6, 2, 8, 1, 7, 3, 5, 4, 9, 2};
+    static const int8_t WEAK_CUTS[] = {12, 9, 8, 7, 6, 5, 4, -1, -2, -3};
+    HalAudioEqualizer boosts = custom_curve(BOOSTS);
+    HalAudioEqualizer cuts = custom_curve(WEAK_CUTS);
+    for (uint8_t budget = 6; budget <= 8; budget += 2) {
+        CHECK_EQUAL(boosts.pre_gain, shortened_level(&boosts, budget));
+        CHECK_EQUAL(cuts.pre_gain, shortened_level(&cuts, budget));
+    }
+    equalizer.budget = 0;
+}
+
+static void a_new_budget_keeps_the_history_of_the_bands_that_stay(void)
+{
+    static const int8_t GAINS[] = {6, 2, 8, 1, 7, 3, 5, 4, 9, 2};
+    static const int FROM[] = {0, 2, 4, 5, 6, 7, 8};
+    HalAudioEqualizer curve = custom_curve(GAINS);
+    EqualizerChange same = {.before = &curve, .after = &curve};
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    equalizer_run(&equalizer, words, fill_sine(997, TEST_AMPLITUDE, 192000, 4801));
+    Equalizer full = equalizer;
+    equalizer.budget = 8;
+    CHECK(equalizer_retune(&equalizer, same, 192000));
+    CHECK_EQUAL(7, equalizer.section_count);
+    for (int section = 0; section < 7; section++) {
+        CHECK_EQUAL(full.history[0][FROM[section]].y1, equalizer.history[0][section].y1);
+        CHECK_EQUAL(full.history[1][FROM[section]].y2, equalizer.history[1][section].y2);
+    }
+    equalizer.budget = 0;
+}
+
+static void a_new_budget_keeps_the_history_of_the_filters_that_stay(void)
+{
+    HalAudioEqualizer curve = two_shelves_and_eight_peaks();
+    EqualizerChange same = {.before = &curve, .after = &curve};
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    equalizer_run(&equalizer, words, fill_sine(997, TEST_AMPLITUDE, 192000, 4801));
+    Equalizer full = equalizer;
+    equalizer.budget = 8;
+    CHECK(equalizer_retune(&equalizer, same, 192000));
+    static const int FROM[] = {0, 1, 2, 4, 6, 8};
+    CHECK_EQUAL(6, equalizer.section_count);
+    for (int section = 1; section < 6; section++) {
+        CHECK_EQUAL(full.history[0][FROM[section]].y1, equalizer.history[0][section].y1);
+        CHECK_EQUAL(full.history[1][FROM[section]].y2, equalizer.history[1][section].y2);
+    }
+    Equalizer limited = equalizer;
+    equalizer.budget = 0;
+    CHECK(equalizer_retune(&equalizer, same, 192000));
+    CHECK_EQUAL(9, equalizer.section_count);
+    for (int section = 1; section < 6; section++) {
+        CHECK_EQUAL(limited.history[0][section].y1, equalizer.history[0][FROM[section]].y1);
+    }
+}
+
+static void a_quick_design_only_estimates_the_level(void)
+{
+    HalAudioEqualizer curve = two_shelves_and_eight_peaks();
+    equalizer.quick = false;
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    Equalizer exact = equalizer;
+    equalizer.quick = true;
+    CHECK(equalizer_design(&equalizer, &curve, 192000));
+    equalizer.quick = false;
+    CHECK_EQUAL(exact.section_count, equalizer.section_count);
+    CHECK_EQUAL(0, memcmp(&exact.sections[1], &equalizer.sections[1],
+                          (size_t)(exact.section_count - 1) * sizeof exact.sections[0]));
+    CHECK(exact.pre_gain != equalizer.pre_gain);
+    CHECK(16 * abs(equalizer.pre_gain - exact.pre_gain) < exact.pre_gain);
+}
+
 static void equalizer_off_leaves_the_samples_alone(void)
 {
     HalAudioEqualizer off = custom_curve((const int8_t[SETTINGS_EQUALIZER_BANDS]){0});
@@ -741,6 +905,13 @@ int main(void)
         TEST_CASE(cuts_leave_headroom_for_full_scale_square_waves),
         TEST_CASE(a_full_scale_kick_through_cuts_does_not_clip),
         TEST_CASE(a_gain_change_keeps_the_filter_history_and_does_not_click),
+        TEST_CASE(a_budget_keeps_the_filters_that_change_the_sound_most),
+        TEST_CASE(presets_sound_the_same_under_every_budget),
+        TEST_CASE(a_curve_that_loses_a_cut_stays_below_the_clamp),
+        TEST_CASE(a_shorter_curve_that_peaks_no_higher_keeps_its_level),
+        TEST_CASE(a_new_budget_keeps_the_history_of_the_bands_that_stay),
+        TEST_CASE(a_new_budget_keeps_the_history_of_the_filters_that_stay),
+        TEST_CASE(a_quick_design_only_estimates_the_level),
         TEST_CASE(equalizer_off_leaves_the_samples_alone),
         TEST_CASE(sound_shaping_extremes_do_not_clip_full_scale_music_or_transients),
         TEST_CASE(tight_headroom_survives_the_worst_sign_pattern_of_each_cascade_prefix),

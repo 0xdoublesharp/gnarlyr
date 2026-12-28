@@ -478,14 +478,10 @@ static bool scene_follow(UsbLeaveState state, uint32_t now_ms)
     return changed;
 }
 
-static bool moving(void)
-{
-    return scene->state == USB_SCENE_WAITING;
-}
-
 static void step_motion(uint32_t now_ms)
 {
-    if (!moving() || !deadline_elapsed(now_ms, motion_ms, MOTION_FRAME_MS)) {
+    if (scene->state != USB_SCENE_WAITING ||
+        !deadline_elapsed(now_ms, motion_ms, MOTION_FRAME_MS)) {
         return;
     }
     motion_ms = now_ms;
@@ -525,15 +521,6 @@ static void nudge(uint8_t kind, uint32_t now_ms)
     show_hint();
 }
 
-static void back_tapped(uint32_t now_ms)
-{
-    if (scene->page != USB_SCENE_OVERVIEW) {
-        show_page(USB_SCENE_OVERVIEW);
-        return;
-    }
-    nudge(USB_NUDGE_LEAVE, now_ms);
-}
-
 static void follow_back(HalKeyTransition key)
 {
     bool tapped = !key.pressed && leave.state == USB_LEAVE_SERVING &&
@@ -542,7 +529,11 @@ static void follow_back(HalKeyTransition key)
     if (key.pressed) {
         session_clock.back_pressed_ms = key.time_ms;
     } else if (tapped && traffic(scene->state)) {
-        back_tapped(key.time_ms);
+        if (scene->page != USB_SCENE_OVERVIEW) {
+            show_page(USB_SCENE_OVERVIEW);
+        } else {
+            nudge(USB_NUDGE_LEAVE, key.time_ms);
+        }
     }
 }
 
@@ -640,15 +631,24 @@ static void show_battery(HalBattery *shown_battery)
     show_area((Rect){0, 0, theme->metrics.screen_width, usb_screen_header_height(theme)});
 }
 
+static Rect overview_area(const UsbScreenLayout *layout)
+{
+    Rect column = usb_screen_column(layout);
+#if BOARD_COMPACT_DISPLAY
+    return column;
+#else
+    return (Rect){layout->art.x, layout->art.y, column.x + column.width - layout->art.x,
+                  column.y + column.height - layout->art.y};
+#endif
+}
+
 static void refresh(UsbErrors *shown, HalBattery *shown_battery)
 {
     UsbErrors errors = current_errors();
-    uint32_t written = usb_activity_written_kib(&activity);
     if (errors.reads != shown->reads || errors.writes != shown->writes) {
         show_counters(&msc.stats);
         *shown_battery = hal_power_battery();
     } else {
-        scene->written_kib = written;
         show_battery(shown_battery);
     }
     *shown = errors;
@@ -747,12 +747,6 @@ static bool follow_activity(uint32_t now_ms)
     return changed;
 }
 
-static void show_lit(Rect area, uint32_t now_ms)
-{
-    show_area(area);
-    session_clock.lit_ms = now_ms;
-}
-
 static void show_live(int parts)
 {
     UsbScreenLive live = usb_screen_live(app_theme(), storage_status());
@@ -772,7 +766,8 @@ static void follow_lights(uint32_t now_ms)
     const Theme *theme = app_theme();
     for (uint8_t lun = 0; lun < USB_SCENE_DRIVES; lun++) {
         if (follow_light(&session_clock.lights[lun], lun, now_ms) && overview) {
-            show_lit(usb_screen_drive_lights(theme, storage_status(), lun), now_ms);
+            show_area(usb_screen_drive_lights(theme, storage_status(), lun));
+            session_clock.lit_ms = now_ms;
         }
     }
     if (follow_activity(now_ms) && overview) {
@@ -801,7 +796,7 @@ static void show_sample(bool changed, bool redraw, bool ticked)
     UsbScreenLayout layout = usb_screen_layout(theme, status);
     bool stats = scene->page != USB_SCENE_OVERVIEW && scene->page < usb_screen_pages(theme, status);
     if (stats ? changed || ticked : redraw) {
-        show_area(usb_screen_content(theme, &layout));
+        show_area(stats ? usb_screen_content(theme, &layout) : overview_area(&layout));
     } else if (!stats && changed) {
         show_live(USB_SCREEN_LIVE_PARTS);
     }
@@ -852,7 +847,9 @@ static void sample_traffic(uint32_t now_ms)
     const MscStats *stats = &msc.stats;
     bool changed = drives_changed(stats);
     usb_activity_follow(&activity, stats, now_ms);
-    bool redraw = refresh_free_space(stats, now_ms);
+    uint32_t written = usb_activity_written_kib(&activity);
+    bool redraw = refresh_free_space(stats, now_ms) || (scene->written_kib == 0) != (written == 0);
+    scene->written_kib = written;
     uint32_t totals[USB_METER_DIRECTIONS] = {msc_sectors_moved(&msc, false),
                                              msc_sectors_moved(&msc, true)};
     usb_meter_sample(&scene->meter, totals, now_ms);
@@ -1148,8 +1145,6 @@ CORE_SEAM bool usb_storage_session(UsbShared *state)
         end == USB_SESSION_EJECTED || end == USB_SESSION_UNPLUGGED || end == USB_SESSION_STOPPED;
     if (finished) {
         time_file_take(end == USB_SESSION_EJECTED, shared);
-    }
-    if (finished) {
         update_after_usb(shared);
     }
     usb_session_close_trial(end);

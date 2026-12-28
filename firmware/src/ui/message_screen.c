@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/icons.h"
 #include "ui/label.h"
@@ -30,9 +29,10 @@ static void update(void *context, uint32_t now_ms)
 
 void message_draw(Canvas *canvas, const Theme *theme, Rect area, const char *text)
 {
-    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
     Rect inner = {area.x + theme->metrics.padding, area.y, area.width - 2 * theme->metrics.padding,
                   area.height};
+    TextStyle style = {label_fitting_font(theme->fonts.body, theme->fonts.small, text, inner.width),
+                       theme->colors.text, false};
     label_draw_wrapped(canvas, style, (Label){.area = inner, .text = text});
 }
 
@@ -82,52 +82,16 @@ void message_draw_working(Canvas *canvas, Rect area, const MessageConfig *config
     message_draw(canvas, theme, area, config->message);
 }
 
-static int balanced_width(const Font *font, const char *text, int width, int *lines_out)
-{
-    int lines = label_wrap_count(font, text, width);
-    *lines_out = lines;
-    int narrow = width / 2;
-    while (narrow < width) {
-        int middle = (narrow + width) / 2;
-        if (label_wrap_count(font, text, middle) > lines) {
-            narrow = middle + 1;
-        } else {
-            width = middle;
-        }
-    }
-    return width;
-}
-
-void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
-{
-    static const FooterHint close = {BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_PLAY : FOOTER_KEY_BACK,
-                                     STR_HINT_CLOSE};
-    static const FooterHints hints = {.items = &close, .count = 1, .align = FOOTER_ALIGN_CENTER};
-    int pad = theme->metrics.padding;
-    Rect footer = footer_hints_area(theme, area, hints);
-    Rect box = {area.x + pad, area.y + pad, area.width - 2 * pad,
-                area.height - footer.height - 2 * pad};
-    canvas_fill_rect(canvas, area, theme->colors.background);
-    int lines;
-    int inner = balanced_width(theme->fonts.body, text, box.width - 2 * pad, &lines);
-    int width = inner + 2 * pad;
-    Rect words = {box.x + (box.width - width) / 2, box.y, width, box.height};
-    message_draw(canvas, theme, words, text);
-    int high = lines * font_line_height(theme->fonts.body);
-    Rect rule = {words.x + pad, box.y + (box.height - high) / 2 - pad, inner, 1};
-    for (int side = 0; side < 2; side++) {
-        canvas_fill_rect(canvas, rule, theme->colors.divider);
-        rule.y += high + 2 * pad;
-    }
-    footer_hints_draw(canvas, theme, footer, hints);
-}
-
 Rect message_draw_header(Canvas *canvas, const Theme *theme, const char *title)
 {
-    Rect content = theme_content_area(theme);
+    const Font *font = theme->fonts.header;
+    int more = label_wrap_count(font, title, header_title_bounds(theme).width) - 1;
+    Theme grown = *theme;
+    grown.metrics.header_height += more * font_line_height(font);
+    Rect content = theme_content_area(&grown);
     canvas_fill_rect(canvas, content, theme->colors.background);
-    header_draw(canvas, theme, title);
-    if (BOARD_INPUT_HAS_WHEEL) {
+    header_draw(canvas, &grown, title);
+    if (BOARD_INPUT_HAS_WHEEL || more > 0) {
         return content;
     }
     int size = theme->metrics.status_icon_size;

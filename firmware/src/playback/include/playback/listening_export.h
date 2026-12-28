@@ -20,6 +20,7 @@ typedef struct ListeningText {
     char recording[LISTENING_RECORDING_BYTES];
     uint16_t number;
     uint16_t album_index;
+    bool part;
 } ListeningText;
 
 typedef struct ListeningLookup {
@@ -41,6 +42,7 @@ typedef struct ListeningExport {
     uint16_t unknown;
     uint16_t dropped;
     uint16_t measured_damaged;
+    uint16_t measured_unknown;
     uint8_t stage;
     StoreResult result;
     uint8_t block[STORE_BLOCK_BYTES];
@@ -48,4 +50,6 @@ typedef struct ListeningExport {
 
 void listening_export_begin(ListeningExport *job, const ListeningLog *log, ListeningLookup lookup);
 bool listening_export_write(ListeningExport *job, StoreFile file);
+bool listening_export_restart(ListeningExport *job, StoreFile file);
+uint32_t listening_export_header_length(void);
 StoreResult listening_export_step(ListeningExport *job);

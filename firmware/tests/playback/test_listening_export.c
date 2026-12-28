@@ -317,6 +317,29 @@ static void writing_needs_a_finished_measure_and_a_file_that_holds_the_header(vo
     CHECK_EQUAL(0, target.writes);
 }
 
+static bool flaky_lookup_fail_second;
+
+static bool flaky_lookup(void *context, const ListeningTrack *track, ListeningText *text)
+{
+    if (flaky_lookup_fail_second &&
+        track->key == listening_fixture_dated(1, MONDAY, 300).track.key) {
+        return false;
+    }
+    ListeningLookup base = listening_fixture_lookup();
+    return base.text(context, track, text);
+}
+
+static void a_transient_lookup_loss_during_writing_fails_instead_of_padding(void)
+{
+    reset();
+    add_three_plays();
+    flaky_lookup_fail_second = false;
+    uint32_t bytes = measure((ListeningLookup){.text = flaky_lookup});
+    CHECK(listening_export_write(&job, listening_disk_file(&target, bytes)));
+    flaky_lookup_fail_second = true;
+    CHECK_EQUAL(STORE_FAILED, run());
+}
+
 static void the_log_is_not_written_by_an_export(void)
 {
     reset();
@@ -346,6 +369,7 @@ int main(void)
         TEST_CASE(an_unreadable_log_fails_the_export),
         TEST_CASE(an_empty_log_exports_the_header_alone),
         TEST_CASE(writing_needs_a_finished_measure_and_a_file_that_holds_the_header),
+        TEST_CASE(a_transient_lookup_loss_during_writing_fails_instead_of_padding),
         TEST_CASE(the_log_is_not_written_by_an_export),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

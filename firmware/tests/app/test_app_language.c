@@ -28,6 +28,7 @@ enum {
 static uint8_t english[TEST_PACK_CAPACITY];
 static uint8_t upper[TEST_PACK_CAPACITY];
 static uint8_t bracketed[TEST_PACK_CAPACITY];
+static uint8_t german[TEST_PACK_CAPACITY];
 static uint32_t english_size;
 static uint32_t upper_size;
 static uint32_t bracketed_size;
@@ -283,6 +284,63 @@ static void a_saved_language_whose_file_is_gone_starts_in_the_default(void)
     }
 }
 
+static void start_in_german(uint32_t size)
+{
+    static uint8_t bytes[SETTINGS_FILE_SIZE];
+    Settings settings = settings_defaults();
+    memcpy(settings.language, "de", sizeof "de");
+    settings_encode(&settings, bytes);
+    fake_hal_reset();
+    i18n_detach();
+    fake_hal_add_language_pack(0, english, english_size);
+    if (size > 0) {
+        fake_hal_add_language_file("de.pack", german, size);
+    }
+    CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
+    add_player_files();
+    now_ms = START_MS;
+    fake_hal_set_milliseconds(now_ms);
+    app_start();
+}
+
+static bool start_reports_a_failed_language(void)
+{
+    for (int frame = 0; frame < 100; frame++) {
+        wait_ms(50);
+        if (app_toast_text() != NULL && strcmp("Couldn't load language", app_toast_text()) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+static void a_start_without_the_chosen_language_says_so_and_keeps_the_choice(void)
+{
+    TestPackLanguage language = {"de", "Deutsch", NULL};
+    uint32_t size = test_pack_build(german, language);
+    start_in_german(size);
+    CHECK(strcmp("de", i18n_code()) == 0);
+    CHECK(!start_reports_a_failed_language());
+    start_in_german(0);
+    CHECK(start_reports_a_failed_language());
+    german[TEST_PACK_CATALOGUE_FIELD] ^= 1;
+    test_pack_seal(german, size);
+    start_in_german(size);
+    CHECK(strcmp("en", i18n_code()) == 0);
+    CHECK(start_reports_a_failed_language());
+    CHECK(saved_language_is("de"));
+    while (app_toast_text() != NULL) {
+        wait_ms(50);
+    }
+    CHECK(!start_reports_a_failed_language());
+}
+
+static void a_start_without_a_chosen_language_reports_nothing(void)
+{
+    start_with(1, false);
+    CHECK(!start_reports_a_failed_language());
+}
+
 static void changing_the_language_keeps_the_music_playing(void)
 {
     start_with(2, false);
@@ -337,6 +395,8 @@ int main(void)
         TEST_CASE(a_language_that_fails_its_checks_keeps_the_loaded_one_and_says_so),
         TEST_CASE(a_damaged_file_is_not_offered),
         TEST_CASE(a_saved_language_whose_file_is_gone_starts_in_the_default),
+        TEST_CASE(a_start_without_the_chosen_language_says_so_and_keeps_the_choice),
+        TEST_CASE(a_start_without_a_chosen_language_reports_nothing),
         TEST_CASE(changing_the_language_keeps_the_music_playing),
         TEST_CASE(a_toast_from_before_the_change_is_dropped),
     };

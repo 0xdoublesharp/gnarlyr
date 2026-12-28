@@ -43,7 +43,7 @@ static void put(Sink *sink, char byte)
 {
     ListeningExport *job = sink->job;
     sink->bytes++;
-    if (!sink->store) {
+    if (!sink->store || job->result != STORE_WORKING) {
         return;
     }
     job->block[job->fill++] = (uint8_t)byte;
@@ -99,6 +99,9 @@ static uint32_t room(const ListeningExport *job)
 static void emit(void *context, const ListeningRecord *record)
 {
     ListeningExport *job = context;
+    if (job->result != STORE_WORKING) {
+        return;
+    }
     ListeningText text = {0};
     Sink sink = {.job = job};
     if (!job->lookup.text(job->lookup.context, &record->play.track, &text)) {
@@ -153,25 +156,43 @@ void listening_export_begin(ListeningExport *job, const ListeningLog *log, Liste
     listening_cursor_begin(&job->cursor, log, LISTENING_SECTOR_RECORDS);
 }
 
-bool listening_export_write(ListeningExport *job, StoreFile file)
+static bool start_pass(ListeningExport *job, StoreFile file)
 {
     Sink sink = {.job = job, .store = true};
-    if (job->result != STORE_DONE || job->stage != STAGE_MEASURE || file.write == NULL ||
-        file.size < sizeof HEADER - 1 || job->cursor.log->needs_reload ||
+    if (file.write == NULL || file.size < sizeof HEADER - 1 || job->cursor.log->needs_reload ||
         !listening_cursor_current(&job->cursor)) {
         return false;
     }
     job->file = file;
     job->excess = job->bytes > file.size ? job->bytes - file.size : 0;
+    job->offset = 0;
+    job->text_end = 0;
+    job->fill = 0;
+    job->exported = 0;
     job->unknown = 0;
+    job->dropped = 0;
     job->stage = STAGE_WRITE;
     job->result = STORE_WORKING;
-    job->measured_damaged = job->cursor.damaged;
     listening_cursor_rewind(&job->cursor);
     for (size_t index = 0; index + 1 < sizeof HEADER; index++) {
         put(&sink, HEADER[index]);
     }
     return true;
+}
+
+bool listening_export_write(ListeningExport *job, StoreFile file)
+{
+    return job->result == STORE_DONE && job->stage == STAGE_MEASURE && start_pass(job, file);
+}
+
+bool listening_export_restart(ListeningExport *job, StoreFile file)
+{
+    return (job->stage != STAGE_MEASURE || job->result == STORE_DONE) && start_pass(job, file);
+}
+
+uint32_t listening_export_header_length(void)
+{
+    return (uint32_t)(sizeof HEADER - 1);
 }
 
 CORE_SEAM StoreResult listening_export_step(ListeningExport *job)
@@ -183,21 +204,29 @@ CORE_SEAM StoreResult listening_export_step(ListeningExport *job)
         return job->result = STORE_FAILED;
     }
     if (job->stage == STAGE_PAD) {
-        job->result = pad(job);
-        return job->result;
+        return job->result = pad(job);
     }
     StoreResult result = listening_cursor_step(&job->cursor, (ListeningVisitor){emit, job});
     if (job->result != STORE_WORKING) {
         return job->result;
     }
-    if (result == STORE_DONE && job->stage == STAGE_WRITE) {
-        if (job->cursor.damaged != job->measured_damaged) {
-            return job->result = STORE_FAILED;
+    if (result == STORE_DONE) {
+        if (job->stage == STAGE_MEASURE) {
+            job->measured_damaged = job->cursor.damaged;
+            job->measured_unknown = job->unknown;
+        } else {
+            uint32_t end = job->offset + job->fill;
+            if (job->cursor.damaged != job->measured_damaged ||
+                job->unknown != job->measured_unknown || job->excess != 0 ||
+                (job->bytes <= job->file.size &&
+                 (job->exported != job->plays || end != job->bytes))) {
+                result = STORE_FAILED;
+            } else {
+                job->stage = STAGE_PAD;
+                job->text_end = end;
+                result = STORE_WORKING;
+            }
         }
-        job->stage = STAGE_PAD;
-        job->text_end = job->offset + job->fill;
-        result = STORE_WORKING;
     }
-    job->result = result;
-    return result;
+    return job->result = result;
 }

@@ -51,14 +51,62 @@
                            (store_get16(bytes + 492) == 0 ||                                       \
                             store_get16(bytes + 492) == THEME_PACK_SIGNATURE_BYTES)))
 
-#define FORMAL_CONTRACT_crc_valid                                                                  \
-    __CPROVER_requires(source.read == formal_card_read)                                            \
-        __CPROVER_requires(size >= THEME_PACK_HEADER_BYTES && size <= THEME_PACK_MAX_BYTES)        \
-            __CPROVER_assigns()
+#define FORMAL_THEME_CHECK                                                                         \
+    __CPROVER_requires(__CPROVER_is_fresh(check, sizeof(ThemeCheck)))                              \
+        __CPROVER_requires(source.read == formal_card_read) __CPROVER_requires(                    \
+            check->end >= THEME_PACK_HEADER_BYTES && check->end <= THEME_PACK_MAX_BYTES)
 
-#define FORMAL_LOOP_crc_valid_0                                                                    \
-    __CPROVER_assigns(offset, crc, __CPROVER_object_whole(block))                                  \
-        __CPROVER_loop_invariant(offset <= size) __CPROVER_decreases(size - offset)
+#define FORMAL_THEME_ASSET                                                                         \
+    (check->current.height > 0 && check->current.height <= 480 && check->current.width > 0 &&      \
+     check->current.width <= 480 && check->current.entries <= ART_PALETTE_MAX &&                   \
+     check->current.offset <= check->end &&                                                        \
+     check->current.bytes <= check->end - check->current.offset)
+
+#define FORMAL_THEME_CURSOR                                                                        \
+    (check->asset <= check->count && check->count <= THEME_PACK_MAX_ASSETS &&                      \
+     (check->row == 0 ||                                                                           \
+      (check->asset < check->count && check->row < check->current.height && FORMAL_THEME_ASSET)))
+
+#define FORMAL_CONTRACT_crc_block                                                                  \
+    FORMAL_THEME_CHECK                                                                             \
+    __CPROVER_requires(check->offset < check->end) __CPROVER_assigns(check->offset, check->crc)    \
+        __CPROVER_ensures(!__CPROVER_return_value ||                                               \
+                          (check->offset > __CPROVER_old(check->offset) &&                         \
+                           check->offset <= check->end &&                                          \
+                           check->offset <= __CPROVER_old(check->offset) + 2048))
+
+#define FORMAL_LOOP_head_valid_0                                                                   \
+    __CPROVER_assigns(index) __CPROVER_loop_invariant(index <= (nibbles > 0 ? asset->alpha : 0u))  \
+        __CPROVER_decreases((nibbles > 0 ? asset->alpha : 0u) - index)
+
+#define FORMAL_CONTRACT_check_rows                                                                 \
+    FORMAL_THEME_CHECK                                                                             \
+    __CPROVER_requires(FORMAL_THEME_CURSOR && check->asset < check->count)                         \
+        __CPROVER_assigns(check->current, check->row, check->asset) __CPROVER_ensures(             \
+            !__CPROVER_return_value ||                                                             \
+            (FORMAL_THEME_ASSET && FORMAL_THEME_CURSOR &&                                          \
+             ((check->asset == __CPROVER_old(check->asset) &&                                      \
+               check->row == __CPROVER_old(check->row) + 16) ||                                    \
+              (check->asset == __CPROVER_old(check->asset) + 1 && check->row == 0))))
+
+#define FORMAL_CONTRACT_theme_pack_continue                                                        \
+    FORMAL_THEME_CHECK                                                                             \
+    __CPROVER_requires(check->offset <= check->end && FORMAL_THEME_CURSOR) __CPROVER_requires(     \
+        check->signature == 0 || check->signature == THEME_PACK_SIGNATURE_BYTES)                   \
+        __CPROVER_assigns(check->offset, check->crc, check->asset, check->row, check->current,     \
+                          check->verified)                                                         \
+            __CPROVER_ensures(__CPROVER_return_value == THEME_CHECK_FAILED ||                      \
+                              (FORMAL_THEME_CURSOR && check->offset <= check->end &&               \
+                               check->offset <= __CPROVER_old(check->offset) + 8192 &&             \
+                               check->asset <= __CPROVER_old(check->asset) + 2 &&                  \
+                               check->row <= __CPROVER_old(check->row) + 32))                      \
+                __CPROVER_ensures(__CPROVER_return_value != THEME_CHECK_MORE ||                    \
+                                  check->offset > __CPROVER_old(check->offset) ||                  \
+                                  check->asset > __CPROVER_old(check->asset) ||                    \
+                                  check->row > __CPROVER_old(check->row))                          \
+                    __CPROVER_ensures(__CPROVER_return_value != THEME_CHECK_VALID ||               \
+                                      (check->offset == check->end &&                              \
+                                       check->asset == check->count && check->row == 0))
 
 #define FORMAL_CONTRACT_decode_palette                                                             \
     __CPROVER_requires(__CPROVER_is_fresh(pack, sizeof(ThemePack)))                                \

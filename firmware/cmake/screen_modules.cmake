@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve m4a_fragment persist extension2 tape)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve reserve_exfat m4a_fragment persist extension2 tape)
 if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
@@ -177,6 +177,8 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension
     platform/device/board/debug_rtc.c
     platform/device/logic/rtc_time.c
     platform/device/logic/rtc_registers.c
+    src/library/library_names.c
+    src/ui/message_panel.c
     src/ui/wire_figure.c
     src/ui/wire_motion.c
     src/ui/wheel_header.c
@@ -408,6 +410,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_settings
     src/app/notice_band.c
     src/app/modules/settings_module.c
     src/app/settings_screens.c
+    src/app/folder_view.c
     src/app/hidden_choice.c
     src/app/settings_backup.c
     src/settings/user_state_list.c
@@ -457,6 +460,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_format
 set(ECHO_SCREEN_MODULE_SOURCES_library
     src/app/modules/library_module.c
     src/library/album_order.c
+    src/library/favorites_edit.c
     src/app/discovery_screen.c
     src/app/favorites_store_edit.c
     src/app/discovery_draw.c
@@ -467,10 +471,12 @@ set(ECHO_SCREEN_MODULE_SOURCES_library
     src/app/order_adopt.c
     src/app/personal_tags.c
     src/library/library_view.c
+    src/library/library_view_text.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_listening
     src/app/modules/listening_module.c
     src/app/listening_store_view.c
+    src/app/screens/listening_export_file.c
     src/app/screens/listening_screen.c
     src/app/screens/moments_screen.c
     src/ui/confirm_screen.c
@@ -595,23 +601,28 @@ set(ECHO_SCREEN_MODULE_SOURCES_reserve
     platform/device/logic/storage_reserve_entry.c
     platform/device/logic/fat_delete.c
     platform/device/logic/fat_reserve.c
-    platform/device/logic/fat_clear.c
     platform/device/logic/fat_create.c
+    platform/device/logic/fat_short_name.c
+    platform/device/logic/fat_info.c
+)
+set(ECHO_SCREEN_MODULE_SOURCES_reserve_exfat
+    platform/device/logic/storage_reserve_exfat_entry.c
+    platform/device/logic/fat_delete.c
+    platform/device/logic/fat_reserve.c
     platform/device/logic/exfat_create.c
     platform/device/logic/exfat_bitmap.c
-    platform/device/logic/fat_info.c
 )
 set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/up_next_state.c
     platform/device/logic/fat_mount.c
-    platform/device/logic/fat_delete.c
-    platform/device/logic/exfat_bitmap.c
-    platform/device/logic/fat_info.c
     platform/device/board/persist_module_entry.c
     src/settings/settings_encode.c
     src/playback/session_journal.c
     src/playback/resume_state.c
+    src/playback/play_queue_build.c
+    src/playback/play_queue_stream.c
     src/playback/track_order.c
+    src/library/library_gain.c
 )
 if(BOARD_SHARED_CLOCK)
     list(APPEND ECHO_SCREEN_MODULES ledger)

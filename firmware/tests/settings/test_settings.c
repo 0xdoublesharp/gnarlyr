@@ -1378,16 +1378,19 @@ static void safe_start_volume_off_keeps_the_volume(void)
     CHECK_EQUAL(SETTINGS_VOLUME_MAX, settings_safe_start_volume(&settings, SETTINGS_VOLUME_MAX));
 }
 
-static void bluetooth_safe_start_caps_only_above_level_fifty_six(void)
+static void bluetooth_safe_start_follows_the_safe_start_volume_setting(void)
 {
     Settings settings = settings_defaults();
-    settings.safe_start_volume_level = 12;
-    CHECK_EQUAL(56, SETTINGS_BLUETOOTH_SAFE_START_VOLUME);
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, 57));
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, 56));
-    CHECK_EQUAL(55, settings_safe_start_bluetooth_volume(&settings, 55));
-    CHECK_EQUAL(30, settings_safe_start_bluetooth_volume(&settings, 30));
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME,
+                settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME,
+                settings_safe_start_bluetooth_volume(&settings, 25));
+    CHECK_EQUAL(24, settings_safe_start_bluetooth_volume(&settings, 24));
+    CHECK_EQUAL(20, settings_safe_start_bluetooth_volume(&settings, 20));
+    settings.safe_start_volume_level = 18;
+    CHECK_EQUAL(18, settings_safe_start_bluetooth_volume(&settings, 56));
+    CHECK_EQUAL(18, settings_safe_start_bluetooth_volume(&settings, 18));
+    CHECK_EQUAL(12, settings_safe_start_bluetooth_volume(&settings, 12));
     settings.safe_start_volume = false;
     CHECK_EQUAL(SETTINGS_VOLUME_MAX,
                 settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
@@ -1466,6 +1469,28 @@ static void the_second_block_round_trips_and_its_checksum_guards_the_file(void)
         bytes[offset] ^= 1;
         CHECK(!settings_decode(bytes, sizeof bytes, &decoded));
     }
+}
+
+static void the_status_clock_defaults_on_and_can_be_restored_in_an_existing_file(void)
+{
+    Settings settings = settings_defaults();
+    CHECK(settings.status_clock);
+    settings.status_bar_compact = true;
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&settings, base);
+    CHECK_EQUAL(0, base[SECOND_FIELD] & 0x80);
+    CHECK(settings_decode(base, sizeof base, &settings));
+    CHECK(settings.status_clock);
+    settings.status_clock = false;
+    uint8_t hidden[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&settings, base, hidden);
+    CHECK_EQUAL(base[SECOND_FIELD] | 0x80, hidden[SECOND_FIELD]);
+    CHECK(settings_decode(hidden, sizeof hidden, &settings));
+    CHECK(!settings.status_clock);
+    settings.status_clock = true;
+    uint8_t shown[SETTINGS_FILE_SIZE];
+    settings_encode_preserving(&settings, hidden, shown);
+    CHECK_EQUAL(0, memcmp(base, shown, sizeof base));
 }
 
 static void the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0(void)
@@ -1849,11 +1874,12 @@ static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(
     CHECK_EQUAL(0x99, buttons_saved[27]);
 }
 
-static void the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six(void)
+static void the_bluetooth_level_lives_in_f2_and_defaults_to_twenty_four(void)
 {
     Settings settings = settings_defaults();
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, settings.bluetooth_volume);
-    CHECK_EQUAL(56, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
+    CHECK_EQUAL(24, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
     static const uint8_t LEVELS[] = {0, 33, 50, SETTINGS_VOLUME_MAX};
     for (uint32_t at = 0; at < sizeof LEVELS; at++) {
         settings.bluetooth_volume = LEVELS[at];
@@ -2444,6 +2470,7 @@ int main(void)
         TEST_CASE(cycle_gain_round_trips_in_the_original_button_slots),
         TEST_CASE(volume_chord_maps_keep_the_v1_record_and_default_to_zero),
         TEST_CASE(the_second_block_round_trips_and_its_checksum_guards_the_file),
+        TEST_CASE(the_status_clock_defaults_on_and_can_be_restored_in_an_existing_file),
         TEST_CASE(the_startup_animation_defaults_on_and_is_kept_in_bit_4_of_f0),
         TEST_CASE(each_unknown_second_block_value_falls_back_without_dropping_other_fields),
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
@@ -2466,8 +2493,8 @@ int main(void)
         TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
         TEST_CASE(dac_screen_timeout_round_trips_and_preserves_other_bits),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),
-        TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six),
-        TEST_CASE(bluetooth_safe_start_caps_only_above_level_fifty_six),
+        TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_twenty_four),
+        TEST_CASE(bluetooth_safe_start_follows_the_safe_start_volume_setting),
         TEST_CASE(timeout_options_end_with_never),
         TEST_CASE(sleep_options_start_with_off),
         TEST_CASE(settings_survive_a_round_trip),

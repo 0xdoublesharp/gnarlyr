@@ -87,6 +87,7 @@ uint32_t fake_hal_scratch_clock_mhz(void);
 void fake_hal_refuse_scratch(bool refused);
 int fake_hal_listing_borrow_count(void);
 void fake_hal_set_empty_card(bool empty);
+void fake_hal_set_list_root(bool list_root);
 void fake_hal_preserve_library_on_rescan(void);
 void fake_hal_set_combined(bool combined);
 void fake_hal_set_internal_volume(bool internal);
@@ -95,9 +96,6 @@ int fake_hal_presents_at_last_dir_open(void);
 int fake_hal_library_writes(void);
 int fake_hal_covers_writes(void);
 int fake_hal_scratch_outstanding(void);
-int fake_hal_loop_bench_count(void);
-int fake_hal_core1_test_count(void);
-int fake_hal_core1_accel_count(void);
 int fake_hal_audio_service_count(void);
 HalBluetoothStatus *fake_hal_bluetooth(void);
 bool fake_hal_bluetooth_powered(void);
@@ -217,6 +215,7 @@ void fake_hal_fail_file_writes(const char *path);
 void fake_hal_cut_file_writes(const char *path, uint32_t sectors);
 void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t value);
 void fake_hal_fail_file_opens(const char *path);
+void fake_hal_fail_stage_check(const char *path);
 
 void fake_hal_fail_file_reads(const char *path);
 
@@ -243,3 +242,5 @@ int fake_hal_visual_reads(void);
 uint32_t fake_hal_audio_sleep_remaining(void);
 
 uint8_t fake_hal_battery_care_mode(void);
+int fake_hal_stage_discards(void);
+int fake_hal_stage_closes(void);

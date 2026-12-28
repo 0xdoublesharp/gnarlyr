@@ -1,71 +1,8 @@
-#include "library/library_view.h"
+#include "library_view_private.h"
 
 #include <stddef.h>
 
-#include "core/utf8.h"
 #include "library/library_content.h"
-#include "library/sort_key.h"
-
-enum {
-    BANK_BYTES = LIBRARY_VIEW_WORK_BYTES / 2,
-    INPUT_TRACKS = 128,
-    META_BYTES = 256,
-    PATH_BYTES = 1025,
-    FOLD_CHUNK_BYTES = 32,
-    TREE_DEPTH = 64,
-    TREE_BITMAP_BYTES = 8192,
-    TREE_CACHE_BYTES = 512,
-    TREE_NO_PAGE = 0xFF,
-    TREE_ZERO = 0,
-    TREE_MARK,
-    TREE_WALK
-};
-
-typedef struct FolderFrame {
-    uint16_t folder;
-    uint16_t next;
-    uint8_t phase;
-} FolderFrame;
-
-typedef struct SortKeyCache {
-    uint32_t number;
-    uint16_t track;
-    bool valid;
-    char key[SORT_KEY_CAPACITY];
-} SortKeyCache;
-
-typedef struct ViewPrivate {
-    union {
-        struct {
-            char needle[SORT_KEY_CAPACITY];
-            uint8_t tree_cache[TREE_CACHE_BYTES];
-            FolderFrame folders[TREE_DEPTH];
-            uint8_t tree_phase;
-            uint8_t tree_page;
-            uint8_t depth;
-            bool tree_dirty;
-        } scan;
-        struct {
-            uint16_t input[2][INPUT_TRACKS];
-            SortKeyCache cache;
-            uint32_t page[2];
-            uint32_t width;
-            uint32_t base;
-            uint32_t left;
-            uint32_t middle;
-            uint32_t right;
-            uint32_t end;
-            uint32_t output_position;
-            bool merging;
-        } sort;
-    };
-    uint16_t output[LIBRARY_VIEW_PAGE_TRACKS];
-    uint32_t source_position;
-    uint32_t first;
-    uint32_t output_first;
-    uint16_t output_count;
-    uint8_t bank;
-} ViewPrivate;
 
 typedef enum NextTrack {
     NEXT_TRACK,
@@ -79,11 +16,6 @@ _Static_assert(TREE_BITMAP_BYTES / TREE_CACHE_BYTES < TREE_NO_PAGE, "bitmap page
 _Static_assert(sizeof(ViewPrivate) <= LIBRARY_VIEW_PRIVATE_BYTES, "view state fits its storage");
 _Static_assert(sizeof(LibraryView) <= 4096, "view state stays bounded");
 
-static ViewPrivate *details(LibraryView *view)
-{
-    return (ViewPrivate *)(void *)view->private.bytes;
-}
-
 static const ViewPrivate *const_details(const LibraryView *view)
 {
     return (const ViewPrivate *)(const void *)view->private.bytes;
@@ -92,13 +24,13 @@ static const ViewPrivate *const_details(const LibraryView *view)
 static void tree_discard(LibraryView *view)
 {
     if (view->state == LIBRARY_VIEW_SCANNING) {
-        ViewPrivate *job = details(view);
+        ViewPrivate *job = library_view_details(view);
         job->scan.tree_dirty = false;
         job->scan.tree_page = TREE_NO_PAGE;
     }
 }
 
-static bool fail(LibraryView *view, LibraryViewState state)
+bool library_view_fail(LibraryView *view, LibraryViewState state)
 {
     tree_discard(view);
     view->state = state;
@@ -108,13 +40,13 @@ static bool fail(LibraryView *view, LibraryViewState state)
 static bool work_read(LibraryView *view, uint32_t offset, void *bytes, uint32_t length)
 {
     return view->work.read(view->work.context, offset, bytes, length) ||
-           fail(view, LIBRARY_VIEW_READ_FAILED);
+           library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
 }
 
 static bool work_write(LibraryView *view, uint32_t offset, const void *bytes, uint32_t length)
 {
     return view->work.write(view->work.context, offset, bytes, length) ||
-           fail(view, LIBRARY_VIEW_WRITE_FAILED);
+           library_view_fail(view, LIBRARY_VIEW_WRITE_FAILED);
 }
 
 static bool current(const LibraryView *view)
@@ -133,39 +65,6 @@ LibraryViewConfig library_view_defaults(void)
                                .album = LIBRARY_NONE};
 }
 
-static void folded_text(const char *text, char *key)
-{
-    char prefixed[META_BYTES + 1];
-    prefixed[0] = '~';
-    size_t length = 0;
-    while (length < META_BYTES - 1 && text[length] != '\0') {
-        prefixed[length + 1] = text[length];
-        length++;
-    }
-    prefixed[length + 1] = '\0';
-    sort_key_make(prefixed, key, SORT_KEY_CAPACITY);
-    for (size_t index = 0;; index++) {
-        key[index] = key[index + 1];
-        if (key[index] == '\0') {
-            return;
-        }
-    }
-}
-
-static bool has_text(const char *text, const char *needle)
-{
-    for (size_t first = 0; text[first] != '\0'; first++) {
-        size_t length = 0;
-        while (needle[length] != '\0' && text[first + length] == needle[length]) {
-            length++;
-        }
-        if (needle[length] == '\0') {
-            return true;
-        }
-    }
-    return needle[0] == '\0';
-}
-
 static bool valid_config(const LibraryViewConfig *config)
 {
     for (size_t index = 0; index < LIBRARY_VIEW_TEXT_BYTES; index++) {
@@ -182,45 +81,47 @@ static bool valid_config(const LibraryViewConfig *config)
 
 static bool source_begin(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     BrowseQuery source = view->config.source;
     LibraryAlbum album;
     LibraryGroup playlist;
     switch (source.kind) {
     case BROWSE_ALL_SONGS:
         view->total = library_music_count(view->library, LIBRARY_TITLE_ORDER);
+        job->scan.tree_phase = TREE_MARK;
+        job->scan.tree_page = TREE_NO_PAGE;
         return true;
     case BROWSE_ALBUM_TRACKS:
         if (!library_read_album(view->library, source.subject, &album)) {
-            return fail(view, LIBRARY_VIEW_READ_FAILED);
+            return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
         }
         if ((uint32_t)album.first_track + album.track_count >
             library_count(view->library, LIBRARY_TRACKS)) {
-            return fail(view, LIBRARY_VIEW_READ_FAILED);
+            return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
         }
         job->first = album.first_track;
         view->total = album.track_count;
         return true;
     case BROWSE_PLAYLIST_TRACKS:
         if (!library_read_group(view->library, LIBRARY_PLAYLISTS, source.subject, &playlist)) {
-            return fail(view, LIBRARY_VIEW_READ_FAILED);
+            return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
         }
         if (playlist.first_link > UINT32_MAX - playlist.link_count) {
-            return fail(view, LIBRARY_VIEW_READ_FAILED);
+            return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
         }
         job->first = playlist.first_link;
         view->total = playlist.link_count;
         return true;
     case BROWSE_FOLDER_TREE:
         if (source.subject >= library_count(view->library, LIBRARY_FOLDERS)) {
-            return fail(view, LIBRARY_VIEW_INVALID);
+            return library_view_fail(view, LIBRARY_VIEW_INVALID);
         }
         view->total = library_count(view->library, LIBRARY_TRACKS);
         job->scan.tree_phase = TREE_ZERO;
         job->scan.tree_page = TREE_NO_PAGE;
         return true;
     default:
-        return fail(view, LIBRARY_VIEW_INVALID);
+        return library_view_fail(view, LIBRARY_VIEW_INVALID);
     }
 }
 
@@ -234,7 +135,7 @@ LibraryViewState library_view_begin(LibraryView *view, const Library *library,
         !library_content_fingerprint(library, &view->fingerprint)) {
         view->state = LIBRARY_VIEW_INVALID;
     } else {
-        folded_text(config->text, details(view)->scan.needle);
+        library_view_fold_text(config->text, library_view_details(view)->scan.needle);
         source_begin(view);
     }
     return view->state;
@@ -242,7 +143,7 @@ LibraryViewState library_view_begin(LibraryView *view, const Library *library,
 
 static bool tree_flush(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (!job->scan.tree_dirty) {
         return true;
     }
@@ -256,7 +157,7 @@ static bool tree_flush(LibraryView *view)
 
 static bool tree_load_page(LibraryView *view, uint8_t page)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (job->scan.tree_page == page) {
         return true;
     }
@@ -275,14 +176,14 @@ static bool tree_load_page(LibraryView *view, uint8_t page)
 static bool tree_bit(LibraryView *view, uint16_t track, bool set, bool *marked)
 {
     if (track >= library_count(view->library, LIBRARY_TRACKS)) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
+        return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
     }
     uint32_t byte_index = track / 8u;
     uint8_t page = (uint8_t)(byte_index / TREE_CACHE_BYTES);
     if (!tree_load_page(view, page)) {
         return false;
     }
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     uint8_t *slot = &job->scan.tree_cache[byte_index % TREE_CACHE_BYTES];
     uint8_t bit = (uint8_t)(1u << (track % 8u));
     *marked = (*slot & bit) != 0;
@@ -298,12 +199,12 @@ static bool read_folder(LibraryView *view, uint32_t index, LibraryFolder *folder
     return (library_read_folder(view->library, index, folder) &&
             (uint64_t)folder->first_link + folder->subfolder_count + folder->track_count <=
                 library_count(view->library, LIBRARY_LINKS)) ||
-           fail(view, LIBRARY_VIEW_READ_FAILED);
+           library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
 }
 
 static NextTrack tree_prepare(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (job->scan.tree_phase == TREE_ZERO) {
         uint8_t zeros[512] = {0};
         if (!work_write(view, BANK_BYTES + job->source_position, zeros, sizeof zeros)) {
@@ -342,7 +243,7 @@ static NextTrack tree_prepare(LibraryView *view)
 
 static NextTrack tree_next(LibraryView *view, uint16_t *track)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (job->scan.tree_phase != TREE_WALK) {
         return tree_prepare(view);
     }
@@ -389,9 +290,130 @@ static NextTrack tree_next(LibraryView *view, uint16_t *track)
     return marked ? NEXT_AGAIN : NEXT_TRACK;
 }
 
+static bool flush_output(LibraryView *view, uint8_t bank)
+{
+    ViewPrivate *job = library_view_details(view);
+    if (job->output_count == 0) {
+        return true;
+    }
+    if (!work_write(view, bank * BANK_BYTES + job->output_first * 2, job->output,
+                    job->output_count * 2u)) {
+        return false;
+    }
+    job->output_count = 0;
+    return true;
+}
+
+static bool append_track(LibraryView *view, uint16_t track, uint32_t position, uint8_t bank)
+{
+    ViewPrivate *job = library_view_details(view);
+    if (job->output_count == 0) {
+        job->output_first = position;
+    }
+    job->output[job->output_count++] = track;
+    return job->output_count < LIBRARY_VIEW_PAGE_TRACKS || flush_output(view, bank);
+}
+
+static bool in_record_order(const LibraryView *view)
+{
+    return view->config.source.kind == BROWSE_ALL_SONGS && !view->config.first_match;
+}
+
+static NextTrack list_hits(LibraryView *view, uint32_t count)
+{
+    ViewPrivate *job = library_view_details(view);
+    for (uint32_t index = 0; index < count; index++) {
+        uint16_t track;
+        if ((job->scan.hits[index / 8u] >> (index % 8u) & 1u) == 0) {
+            continue;
+        }
+        if (!library_read_index(view->library, LIBRARY_TITLE_ORDER, job->source_position + index,
+                                &track) ||
+            !append_track(view, track, view->count, 0)) {
+            return NEXT_FAILED;
+        }
+        view->count++;
+    }
+    for (uint32_t index = 0; index < sizeof job->scan.hits; index++) {
+        job->scan.hits[index] = 0;
+    }
+    job->source_position += count;
+    return NEXT_AGAIN;
+}
+
+static bool find_hits(LibraryView *view, uint32_t count)
+{
+    ViewPrivate *job = library_view_details(view);
+    for (uint32_t index = 0; index < count; index++) {
+        uint16_t track;
+        if (!library_read_index(view->library, LIBRARY_TITLE_ORDER, job->source_position + index,
+                                &track) ||
+            track >= library_count(view->library, LIBRARY_TRACKS)) {
+            return false;
+        }
+        bool marked = false;
+        if (track / PAGE_TRACKS == job->scan.depth && !tree_bit(view, track, false, &marked)) {
+            return false;
+        }
+        job->scan.hits[index / 8u] |= (uint8_t)(marked << (index % 8u));
+    }
+    return true;
+}
+
+static NextTrack next_title(LibraryView *view)
+{
+    ViewPrivate *job = library_view_details(view);
+    uint32_t count = view->total - job->source_position;
+    count = count < LIBRARY_VIEW_PAGE_TRACKS ? count : LIBRARY_VIEW_PAGE_TRACKS;
+    if (count == 0 || view->count == job->scan.marked) {
+        return NEXT_END;
+    }
+    if (!find_hits(view, count)) {
+        return NEXT_FAILED;
+    }
+    job->scan.depth++;
+    if (job->scan.depth * (uint32_t)PAGE_TRACKS <
+        library_music_count(view->library, LIBRARY_TRACKS)) {
+        return NEXT_AGAIN;
+    }
+    job->scan.depth = 0;
+    return list_hits(view, count);
+}
+
+/* Looks at the songs in the order the library stores them, where the texts of neighbors share
+   blocks, and marks the ones that match. Then lists those in the order of their titles. */
+static NextTrack next_record(LibraryView *view, uint16_t *track)
+{
+    ViewPrivate *job = library_view_details(view);
+    if (job->scan.tree_phase == TREE_WALK) {
+        return next_title(view);
+    }
+    if (job->source_position == library_music_count(view->library, LIBRARY_TRACKS)) {
+        job->scan.tree_phase = TREE_WALK;
+        job->source_position = 0;
+        return NEXT_AGAIN;
+    }
+    uint8_t page = (uint8_t)(job->source_position / PAGE_TRACKS);
+    if (page != job->scan.tree_page) {
+        if (!tree_flush(view)) {
+            return NEXT_FAILED;
+        }
+        for (uint32_t index = 0; index < TREE_CACHE_BYTES; index++) {
+            job->scan.tree_cache[index] = 0;
+        }
+        job->scan.tree_page = page;
+        job->scan.tree_dirty = true;
+    }
+    *track = (uint16_t)job->source_position++;
+    return NEXT_TRACK;
+}
+
 static NextTrack next_track(LibraryView *view, uint16_t *track)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
+    if (in_record_order(view)) {
+        return next_record(view, track);
+    }
     if (view->config.source.kind == BROWSE_FOLDER_TREE) {
         return tree_next(view, track);
     }
@@ -409,12 +431,6 @@ static NextTrack next_track(LibraryView *view, uint16_t *track)
                                                                                     : NEXT_FAILED;
 }
 
-static bool album_of(LibraryView *view, const LibraryTrack *track, LibraryAlbum *album)
-{
-    return library_read_album(view->library, track->album, album) ||
-           fail(view, LIBRARY_VIEW_READ_FAILED);
-}
-
 static bool filters_match(LibraryView *view, uint16_t id, const LibraryTrack *track)
 {
     const LibraryViewConfig *config = &view->config;
@@ -430,7 +446,7 @@ static bool filters_match(LibraryView *view, uint16_t id, const LibraryTrack *tr
     }
     if (config->year_min != 0 || config->year_max != 0) {
         LibraryAlbum album;
-        if (!album_of(view, track, &album) || album.year < config->year_min ||
+        if (!library_view_album(view, track, &album) || album.year < config->year_min ||
             (config->year_max != 0 && album.year > config->year_max)) {
             return false;
         }
@@ -444,202 +460,14 @@ static bool predicate_matches(LibraryView *view, uint16_t id, const LibraryTrack
     LibraryViewAcceptance accepted =
         config->accept == NULL ? LIBRARY_VIEW_ACCEPT : config->accept(config->context, id, track);
     if (accepted == LIBRARY_VIEW_ACCEPT_FAILED) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
+        return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
     }
     return accepted == LIBRARY_VIEW_ACCEPT;
 }
 
-static bool group_name(LibraryView *view, LibrarySection section, uint16_t index, uint32_t *offset)
-{
-    LibraryGroup group;
-    if (!library_read_group(view->library, section, index, &group)) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
-    }
-    *offset = group.name;
-    return true;
-}
-
-static bool field_offset(LibraryView *view, const LibraryTrack *track, uint32_t field,
-                         uint32_t *offset)
-{
-    LibraryAlbum album;
-    switch (field) {
-    case LIBRARY_VIEW_FIELD_TITLE:
-        *offset = track->title;
-        return true;
-    case LIBRARY_VIEW_FIELD_PATH:
-        *offset = track->path;
-        return true;
-    case LIBRARY_VIEW_FIELD_ARTIST:
-        return group_name(view, LIBRARY_ARTISTS, track->artist, offset);
-    case LIBRARY_VIEW_FIELD_GENRE:
-        return group_name(view, LIBRARY_GENRES, track->genre, offset);
-    case LIBRARY_VIEW_FIELD_ALBUM:
-    case LIBRARY_VIEW_FIELD_ALBUM_ARTIST:
-        if (!album_of(view, track, &album)) {
-            return false;
-        }
-        if (field == LIBRARY_VIEW_FIELD_ALBUM) {
-            *offset = album.title;
-            return true;
-        }
-        return group_name(view, LIBRARY_ALBUM_ARTISTS, album.album_artist, offset);
-    default:
-        return fail(view, LIBRARY_VIEW_INVALID);
-    }
-}
-
-static bool field_text(LibraryView *view, const LibraryTrack *track, uint32_t field, char *text)
-{
-    uint32_t offset;
-    return (field_offset(view, track, field, &offset) &&
-            library_read_string(view->library, offset, text, META_BYTES)) ||
-           fail(view, LIBRARY_VIEW_READ_FAILED);
-}
-
-static bool field_key(LibraryView *view, const LibraryTrack *track, uint32_t field, char *key)
-{
-    char text[META_BYTES];
-    if (!field_text(view, track, field, text)) {
-        return false;
-    }
-    sort_key_make(text, key, SORT_KEY_CAPACITY);
-    return true;
-}
-
-typedef struct PathMatcher {
-    const char *needle;
-    uint16_t prefix[SORT_KEY_CAPACITY];
-    uint16_t matched;
-    uint16_t length;
-} PathMatcher;
-
-static void matcher_begin(PathMatcher *matcher, const char *needle)
-{
-    *matcher = (PathMatcher){.needle = needle};
-    while (needle[matcher->length] != '\0') {
-        matcher->length++;
-    }
-    for (uint16_t index = 1, matched = 0; index < matcher->length; index++) {
-        while (matched != 0 && needle[index] != needle[matched]) {
-            matched = matcher->prefix[matched - 1];
-        }
-        if (needle[index] == needle[matched]) {
-            matched++;
-        }
-        matcher->prefix[index] = matched;
-    }
-}
-
-static bool matcher_append(PathMatcher *matcher, const char *text, size_t length)
-{
-    for (size_t index = 0; index < length; index++) {
-        while (matcher->matched != 0 && text[index] != matcher->needle[matcher->matched]) {
-            matcher->matched = matcher->prefix[matcher->matched - 1];
-        }
-        if (text[index] == matcher->needle[matcher->matched]) {
-            matcher->matched++;
-        }
-        if (matcher->matched == matcher->length) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool path_text_matches(LibraryView *view, const LibraryTrack *track, const char *needle)
-{
-    char text[PATH_BYTES + 4] = {0};
-    if (!library_read_string(view->library, track->path, text, PATH_BYTES + 1)) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
-    }
-    size_t length = 0;
-    while (text[length] != '\0' && length < PATH_BYTES) {
-        length++;
-    }
-    if (length >= PATH_BYTES) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
-    }
-    PathMatcher matcher;
-    matcher_begin(&matcher, needle);
-    const char *cursor = text;
-    while (*cursor != '\0') {
-        const char *first = cursor;
-        while (*cursor != '\0' && (size_t)(cursor - first) < FOLD_CHUNK_BYTES) {
-            utf8_next(&cursor);
-        }
-        char chunk[FOLD_CHUNK_BYTES + 6];
-        size_t count = (size_t)(cursor - first);
-        chunk[0] = '~';
-        for (size_t index = 0; index < count; index++) {
-            chunk[index + 1] = first[index];
-        }
-        chunk[count + 1] = '~';
-        chunk[count + 2] = '\0';
-        char folded[SORT_KEY_CAPACITY];
-        size_t used = sort_key_make(chunk, folded, sizeof folded);
-        if (used < 2 || folded[used - 1] != '~') {
-            return fail(view, LIBRARY_VIEW_READ_FAILED);
-        }
-        if (matcher_append(&matcher, folded + 1, used - 2)) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static bool text_matches(LibraryView *view, const LibraryTrack *track)
-{
-    const char *needle = details(view)->scan.needle;
-    if (*needle == '\0') {
-        return true;
-    }
-    char key[SORT_KEY_CAPACITY];
-    for (uint32_t field = 1; field <= LIBRARY_VIEW_FIELD_PATH; field <<= 1) {
-        if ((view->config.fields & field) != 0) {
-            if (field == LIBRARY_VIEW_FIELD_PATH) {
-                return path_text_matches(view, track, needle);
-            }
-            char text[META_BYTES];
-            if (!field_text(view, track, field, text)) {
-                return false;
-            }
-            folded_text(text, key);
-            if (has_text(key, needle)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
-static bool flush_output(LibraryView *view, uint8_t bank)
-{
-    ViewPrivate *job = details(view);
-    if (job->output_count == 0) {
-        return true;
-    }
-    if (!work_write(view, bank * BANK_BYTES + job->output_first * 2, job->output,
-                    job->output_count * 2u)) {
-        return false;
-    }
-    job->output_count = 0;
-    return true;
-}
-
-static bool append_track(LibraryView *view, uint16_t track, uint32_t position, uint8_t bank)
-{
-    ViewPrivate *job = details(view);
-    if (job->output_count == 0) {
-        job->output_first = position;
-    }
-    job->output[job->output_count++] = track;
-    return job->output_count < LIBRARY_VIEW_PAGE_TRACKS || flush_output(view, bank);
-}
-
 static void finish_scan(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if ((view->config.source.kind == BROWSE_FOLDER_TREE && !tree_flush(view)) ||
         !flush_output(view, 0)) {
         return;
@@ -667,21 +495,25 @@ static void scan_step(LibraryView *view)
         finish_scan(view);
     } else if (next == NEXT_FAILED) {
         if (view->state == LIBRARY_VIEW_SCANNING) {
-            fail(view, LIBRARY_VIEW_READ_FAILED);
+            library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
         }
     } else if (next == NEXT_TRACK) {
         view->scanned++;
         LibraryTrack record;
         if (!library_read_track(view->library, track, &record)) {
-            fail(view, LIBRARY_VIEW_READ_FAILED);
-        } else if (filters_match(view, track, &record) && text_matches(view, &record) &&
+            library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
+        } else if (filters_match(view, track, &record) &&
+                   library_view_text_matches(view, &record) &&
                    predicate_matches(view, track, &record)) {
             if (record.title_initial != 0 && view->config.source.kind == BROWSE_ALL_SONGS &&
                 view->config.sort == LIBRARY_VIEW_SORT_TITLE) {
                 view->config.sort = LIBRARY_VIEW_SORT_ORIGINAL;
             }
-            if (view->count == UINT16_MAX) {
-                fail(view, LIBRARY_VIEW_INVALID);
+            if (in_record_order(view)) {
+                bool marked;
+                library_view_details(view)->scan.marked += tree_bit(view, track, true, &marked);
+            } else if (view->count == UINT16_MAX) {
+                library_view_fail(view, LIBRARY_VIEW_INVALID);
             } else if (append_track(view, track, view->count, 0)) {
                 view->count++;
             }
@@ -691,7 +523,7 @@ static void scan_step(LibraryView *view)
 
 static bool input_track(LibraryView *view, uint32_t position, int slot, uint16_t *track)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     uint32_t page = position / INPUT_TRACKS;
     if (job->sort.page[slot] != page) {
         uint32_t first = page * INPUT_TRACKS;
@@ -712,17 +544,6 @@ static int compare_number(uint32_t left, uint32_t right)
     return left < right ? -1 : left > right ? 1 : 0;
 }
 
-static int compare_keys(const char *left, const char *right)
-{
-    const uint8_t *a = (const uint8_t *)left;
-    const uint8_t *b = (const uint8_t *)right;
-    while (*a != 0 && *a == *b) {
-        a++;
-        b++;
-    }
-    return (int)*a - (int)*b;
-}
-
 static bool numeric_sort(LibraryViewSort sort)
 {
     return sort == LIBRARY_VIEW_SORT_DURATION || sort == LIBRARY_VIEW_SORT_YEAR;
@@ -732,7 +553,7 @@ static bool load_sort_key(LibraryView *view, uint16_t id, uint32_t *number, char
 {
     LibraryTrack track;
     if (!library_read_track(view->library, id, &track)) {
-        return fail(view, LIBRARY_VIEW_READ_FAILED);
+        return library_view_fail(view, LIBRARY_VIEW_READ_FAILED);
     }
     if (view->config.sort == LIBRARY_VIEW_SORT_DURATION) {
         *number = track.duration_ms;
@@ -740,7 +561,7 @@ static bool load_sort_key(LibraryView *view, uint16_t id, uint32_t *number, char
     }
     if (view->config.sort == LIBRARY_VIEW_SORT_YEAR) {
         LibraryAlbum album;
-        if (!album_of(view, &track, &album)) {
+        if (!library_view_album(view, &track, &album)) {
             return false;
         }
         *number = album.year;
@@ -749,7 +570,7 @@ static bool load_sort_key(LibraryView *view, uint16_t id, uint32_t *number, char
     uint32_t field = view->config.sort == LIBRARY_VIEW_SORT_TITLE   ? LIBRARY_VIEW_FIELD_TITLE
                      : view->config.sort == LIBRARY_VIEW_SORT_ALBUM ? LIBRARY_VIEW_FIELD_ALBUM
                                                                     : LIBRARY_VIEW_FIELD_ARTIST;
-    return field_key(view, &track, field, key);
+    return library_view_field_key(view, &track, field, key);
 }
 
 static void copy_sort_key(char *to, const char *from)
@@ -774,7 +595,7 @@ static void store_sort_cache(SortKeyCache *cache, uint16_t track, uint32_t numbe
 
 static bool prime_sort_cache(LibraryView *view, uint16_t left, uint16_t right)
 {
-    SortKeyCache *cache = &details(view)->sort.cache;
+    SortKeyCache *cache = &library_view_details(view)->sort.cache;
     if (cache->valid && (cache->track == left || cache->track == right)) {
         return true;
     }
@@ -795,7 +616,7 @@ static bool choose_left(LibraryView *view, uint16_t left, uint16_t right)
     if (left == right) {
         return true;
     }
-    SortKeyCache *cache = &details(view)->sort.cache;
+    SortKeyCache *cache = &library_view_details(view)->sort.cache;
     bool left_cached = cache->track == left;
     uint16_t other = left_cached ? right : left;
     uint32_t other_number = 0;
@@ -804,8 +625,8 @@ static bool choose_left(LibraryView *view, uint16_t left, uint16_t right)
         return false;
     }
     bool numeric = numeric_sort(view->config.sort);
-    int compared =
-        numeric ? compare_number(cache->number, other_number) : compare_keys(cache->key, other_key);
+    int compared = numeric ? compare_number(cache->number, other_number)
+                           : library_view_compare_keys(view->config.sort, cache->key, other_key);
     compared = left_cached ? compared : -compared;
     compared = view->config.descending ? -compared : compared;
     bool take_left = compared <= 0;
@@ -817,7 +638,7 @@ static bool choose_left(LibraryView *view, uint16_t left, uint16_t right)
 
 static void merge_begin(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     job->sort.left = job->sort.base;
     job->sort.middle = job->sort.base + job->sort.width;
     if (job->sort.middle > view->count) {
@@ -834,7 +655,7 @@ static void merge_begin(LibraryView *view)
 
 static void merge_pass_done(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (!flush_output(view, (uint8_t)(job->bank ^ 1u))) {
         return;
     }
@@ -849,7 +670,7 @@ static void merge_pass_done(LibraryView *view)
 
 static void sort_step(LibraryView *view)
 {
-    ViewPrivate *job = details(view);
+    ViewPrivate *job = library_view_details(view);
     if (!job->sort.merging) {
         if (job->sort.base >= view->count) {
             merge_pass_done(view);

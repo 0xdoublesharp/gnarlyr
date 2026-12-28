@@ -187,10 +187,18 @@ void book_store_load(BookStore *store)
     }
 }
 
+static bool empty_books(void *context, void *bytes, uint32_t length)
+{
+    (void)context;
+    __builtin_memset(bytes, 0, length);
+    return true;
+}
+
 /* A file that is there after all could not be opened by the load, so its places stay. */
 static bool reserve(BookStore *store)
 {
-    HalReserveResult result = hal_file_reserve(BOOK_STORE_PATH, BOOK_STORE_FILE_BYTES);
+    HalReserveResult result = hal_file_publish(BOOK_STORE_PATH, BOOK_STORE_FILE_BYTES,
+                                               &(FileSource){.read = empty_books});
     store->unread = result == HAL_RESERVE_EXISTS;
     return result == HAL_RESERVE_CREATED;
 }

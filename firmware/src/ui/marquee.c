@@ -139,3 +139,10 @@ Rect marquee_watch_band(MarqueeBand band)
     int width = height > 0 ? span->right - span->left : 0;
     return (Rect){span->left, span->top, width, height};
 }
+
+/* A title that scrolls is no animation, however long the frames take. */
+bool marquee_only_scrolled(const Rect *shown, Rect changed)
+{
+    Rect title = shown[MARQUEE_BAND_TEXT];
+    return changed.y >= title.y && changed.y + changed.height <= title.y + title.height;
+}

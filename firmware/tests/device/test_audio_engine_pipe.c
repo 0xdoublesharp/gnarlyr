@@ -3,6 +3,7 @@
 
 #include "check.h"
 #include "device/audio_engine.h"
+#include "device/dac_eq.h"
 
 enum {
     RING_FRAMES = 14000,
@@ -14,7 +15,8 @@ enum {
     TRACK_MS = TRACK_FRAMES / 192,
     FULL_VOLUME = 60,
     BITS_24 = 24,
-    HIGH_RATE = 192000
+    HIGH_RATE = 192000,
+    CORE1_KEPT_ABOVE_RATE = 48000
 };
 
 typedef enum Core1 {
@@ -32,6 +34,7 @@ typedef struct Take {
     uint32_t seed;
     uint32_t next;
     int32_t peak;
+    bool compressed;
 } Take;
 
 typedef struct Player {
@@ -57,12 +60,13 @@ static uint32_t stops;
 static uint32_t worked;
 static uint32_t powering;
 static uint32_t stall_after;
+static bool switched_on;
 static bool running;
 static int32_t peak;
 
 static EqPipeStart start_core1(void)
 {
-    if (core1 == CORE1_ABSENT) {
+    if (core1 == CORE1_ABSENT || piped.take.compressed || !switched_on) {
         return EQ_PIPE_FAILED;
     }
     if (powering > 0) {
@@ -79,6 +83,7 @@ static EqPipeStart start_core1(void)
 
 static bool stop_core1(void)
 {
+    switched_on = piped.engine.output_rate > CORE1_KEPT_ABOVE_RATE;
     running = false;
     stops++;
     return true;
@@ -117,10 +122,25 @@ static uint32_t clock_ms(void)
     return stalled() ? now_ms++ : now_ms;
 }
 
+static uint32_t rate_of(char letter)
+{
+    return letter == 'l' ? 48000 : letter == 'n' ? 96000 : letter == 'm' ? 176400 : HIGH_RATE;
+}
+
+/* As on a player, a song with a short output ring finds core 1 on. */
+static void switch_on_core1(const Take *take)
+{
+    if (take == &piped.take && !take->compressed && take->rate > CORE1_KEPT_ABOVE_RATE) {
+        switched_on = piped.pipe.running = true;
+    }
+}
+
+/* A path names a rate, a seed and, with a third letter, a codec that core 1 decodes. */
 static bool open_take(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
     Take *take = context;
-    take->rate = path[0] == 'l' ? 48000 : path[0] == 'm' ? 176400 : HIGH_RATE;
+    take->rate = rate_of(path[0]);
+    take->compressed = path[2] != '\0';
     take->seed = (uint32_t)path[1];
     take->next = (uint32_t)((uint64_t)start_ms * take->rate / 1000);
     take->peak = peak;
@@ -128,7 +148,10 @@ static bool open_take(void *context, const char *path, uint32_t start_ms, AudioT
                                          .channels = 2,
                                          .bits_per_sample = BITS_24,
                                          .max_block = BLOCK,
-                                         .total_samples = TRACK_FRAMES}};
+                                         .total_samples = TRACK_FRAMES},
+                              .codec = take->compressed ? AUDIO_CODEC_FLAC : AUDIO_CODEC_WAV};
+    running = running && !(take == &piped.take && take->compressed);
+    switch_on_core1(take);
     return true;
 }
 
@@ -194,7 +217,7 @@ static void start_player(Player *player, EqPipe *pipe)
 static void start_both(Core1 behaviour, const HalAudioEqualizer *curve)
 {
     core1 = behaviour;
-    running = false;
+    running = switched_on = false;
     now_ms = asked = starts = stops = worked = powering = 0;
     start_player(&direct, NULL);
     start_player(&piped, &piped.pipe);
@@ -485,6 +508,37 @@ static void a_rate_that_core0_can_equalize_does_not_use_core1(void)
     CHECK_EQUAL(0, starts);
 }
 
+static bool plays_up_to_a_new_rate(void)
+{
+    uint32_t rate = 0;
+    for (uint32_t heard = 0; heard < 2 * HEARD_FRAMES; heard += STEP) {
+        if (audio_engine_wants_rate(&direct.engine, &rate) &&
+            audio_engine_wants_rate(&piped.engine, &rate)) {
+            return true;
+        }
+        listen(STEP);
+    }
+    return false;
+}
+
+/* A burned disc opens the next song two seconds before it sounds. */
+static void core1_stays_on_for_a_song_that_waits_behind_a_low_rate(void)
+{
+    HalAudioEqualizer curve = graphic(10, 12, 32768);
+    peak = 6000000;
+    start_both(CORE1_QUICK, &curve);
+    play_both("la", 0, 0);
+    queue_both((AudioEngineTrack){.path = "hb", .token = 2, .pregap = true});
+    CHECK(plays_up_to_a_new_rate());
+    CHECK_EQUAL(0, stops);
+    audio_engine_restart(&direct.engine);
+    audio_engine_restart(&piped.engine);
+    direct.consumed = piped.consumed = direct.heard_frames = piped.heard_frames = 0;
+    listen(TRACK_FRAMES + 2000);
+    check_same(0);
+    CHECK_EQUAL(TRACK_FRAMES, worked);
+}
+
 static void check_piped_curve(const HalAudioEqualizer *curve)
 {
     start_both(CORE1_QUICK, curve);
@@ -512,6 +566,158 @@ static void single_band_curves_and_stall_recovery_keep_input_intact(void)
     CHECK_EQUAL(0, memcmp(direct.heard, piped.heard, stall_after * 2 * sizeof(uint32_t)));
 }
 
+static HalAudioEqualizer uneven(void)
+{
+    static const int8_t GAINS[] = {6, -2, 8, 1, -7, 3, 5, -4, 9, 2};
+    HalAudioEqualizer curve = graphic(10, 0, 32768);
+    memcpy(curve.gain_half_db, GAINS, sizeof GAINS);
+    return curve;
+}
+
+/* The bands of `uneven` with at least this gain, as filters as loud as the whole curve. */
+static HalAudioEqualizer strongest(int half_db)
+{
+    HalAudioEqualizer curve = uneven();
+    ParametricEq *eq = &curve.parametric;
+    for (int band = 0; band < curve.band_count; band++) {
+        int gain = curve.gain_half_db[band];
+        if (abs(gain) >= half_db) {
+            eq->filters[eq->count++] = (ParametricFilter){.hz = curve.band_hz[band],
+                                                          .q = 71,
+                                                          .gain = (int16_t)(5 * gain),
+                                                          .type = PARAMETRIC_PEAK,
+                                                          .enabled = true};
+        }
+    }
+    curve.is_parametric = true;
+    return curve;
+}
+
+static void start_against(const HalAudioEqualizer *full, const HalAudioEqualizer *expected)
+{
+    peak = 6000000;
+    start_both(CORE1_QUICK, full);
+    audio_engine_set_equalizer(&direct.engine, expected);
+}
+
+static void compressed_songs_keep_the_filters_that_change_the_sound_most(void)
+{
+    static const char *const PATHS[] = {"haf", "maf"};
+    HalAudioEqualizer full = uneven();
+    HalAudioEqualizer kept = strongest(3);
+    for (int test = 0; test < 2; test++) {
+        start_against(&full, &kept);
+        play_both(PATHS[test], 0, 0);
+        listen(TRACK_FRAMES + 2000);
+        check_same(0);
+        CHECK_EQUAL(0, worked);
+        CHECK_EQUAL(7, piped.equalizer.section_count);
+    }
+}
+
+static void crossfeed_leaves_time_for_fewer_filters(void)
+{
+    HalAudioEqualizer full = uneven();
+    HalAudioEqualizer kept = strongest(5);
+    start_against(&full, &kept);
+    audio_engine_set_effects(&direct.engine, (HalAudioEffects){.crossfeed = 2});
+    audio_engine_set_effects(&piped.engine, (HalAudioEffects){.crossfeed = 2});
+    play_both("haf", 0, 0);
+    listen(TRACK_FRAMES / 2);
+    check_same(0);
+    CHECK_EQUAL(5, piped.equalizer.section_count);
+    audio_engine_set_effects(&piped.engine, (HalAudioEffects){0});
+    audio_engine_pump(&piped.engine, piped.consumed + STEP);
+    CHECK_EQUAL(7, piped.equalizer.section_count);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+}
+
+static bool play_shelves(int count, uint32_t end_ms)
+{
+    HalAudioEqualizer curve = {
+        .is_parametric = true,
+        .parametric = {.count = (uint8_t)count,
+                       .filters = {{4000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {8000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {12000, 70, -40, PARAMETRIC_LOW_SHELF, true},
+                                   {5000, 200, 10, PARAMETRIC_PEAK, true}}}};
+    DacEqProgram program;
+    start_against(&curve, &curve);
+    audio_engine_set_effects(&piped.engine, (HalAudioEffects){.crossfeed = 2});
+    play_both("maf", end_ms, 0);
+    CHECK_EQUAL(3, piped.equalizer.section_count);
+    return dac_eq_from_equalizer(&piped.equalizer, 176400, &program);
+}
+
+static void a_shortened_curve_stays_out_of_the_dac_for_the_next_gapless_song(void)
+{
+    CHECK(play_shelves(3, 0));
+    for (uint32_t end_ms = 0; end_ms <= 100; end_ms += 100) {
+        piped.engine.hw_equalizing = play_shelves(4, end_ms);
+        CHECK(!piped.engine.hw_equalizing);
+        queue_both((AudioEngineTrack){.path = "mb", .token = 2});
+        listen((end_ms ? end_ms * 176400u / 1000u : TRACK_FRAMES) + TRACK_FRAMES / 2);
+        CHECK_EQUAL(2, audio_engine_status(&piped.engine).token);
+        CHECK(piped.pipe.loaded);
+        CHECK_EQUAL(4, control.equalizer.section_count);
+        CHECK_EQUAL(0, piped.engine.stats.underruns);
+    }
+}
+
+static void uncompressed_songs_between_compressed_ones_play_every_filter(void)
+{
+    HalAudioEqualizer full = uneven();
+    start_against(&full, &full);
+    powering = 2;
+    play_both("haf", 0, 0);
+    queue_both((AudioEngineTrack){.path = "hb", .token = 2});
+    listen(TRACK_FRAMES + TRACK_FRAMES / 2);
+    CHECK(piped.pipe.loaded);
+    CHECK_EQUAL(10, control.equalizer.section_count);
+    queue_both((AudioEngineTrack){.path = "hcf", .token = 3});
+    listen(TRACK_FRAMES);
+    CHECK_EQUAL(3, audio_engine_status(&piped.engine).token);
+    CHECK_EQUAL(7, piped.equalizer.section_count);
+    CHECK_EQUAL(0, piped.engine.stats.underruns);
+}
+
+static void a_song_begins_with_the_filters_it_has_time_for(void)
+{
+    HalAudioEqualizer full = uneven();
+    start_against(&full, &full);
+    play_both("haf", 0, 0);
+    CHECK_EQUAL(7, piped.equalizer.section_count);
+    play_both("la", 0, 0);
+    CHECK_EQUAL(10, piped.equalizer.section_count);
+}
+
+static void a_curve_that_fits_plays_on_across_codecs(void)
+{
+    HalAudioEqualizer curve = graphic(5, 12, 24000);
+    start_against(&curve, &curve);
+    play_both("ha", 0, 0);
+    queue_both((AudioEngineTrack){.path = "hbf", .token = 2});
+    listen(TRACK_FRAMES + TRACK_FRAMES / 4);
+    queue_both((AudioEngineTrack){.path = "hc", .token = 3});
+    listen(TRACK_FRAMES);
+    CHECK_EQUAL(3, audio_engine_status(&piped.engine).token);
+    CHECK(worked > TRACK_FRAMES);
+    check_same(0);
+}
+
+static void compressed_songs_up_to_96_khz_play_every_filter(void)
+{
+    static const char *const PATHS[] = {"laf", "naf"};
+    HalAudioEqualizer full = uneven();
+    for (int test = 0; test < 2; test++) {
+        start_against(&full, &full);
+        play_both(PATHS[test], 0, 0);
+        listen(TRACK_FRAMES + 2000);
+        check_same(0);
+        CHECK_EQUAL(10, piped.equalizer.section_count);
+    }
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -528,7 +734,15 @@ int main(void)
         TEST_CASE(frames_core1_left_unfinished_are_equalized_on_core0),
         TEST_CASE(a_finished_queue_leaves_the_pipe_alone_until_the_next_track),
         TEST_CASE(a_rate_that_core0_can_equalize_does_not_use_core1),
+        TEST_CASE(core1_stays_on_for_a_song_that_waits_behind_a_low_rate),
         TEST_CASE(single_band_curves_and_stall_recovery_keep_input_intact),
+        TEST_CASE(compressed_songs_keep_the_filters_that_change_the_sound_most),
+        TEST_CASE(crossfeed_leaves_time_for_fewer_filters),
+        TEST_CASE(a_shortened_curve_stays_out_of_the_dac_for_the_next_gapless_song),
+        TEST_CASE(uncompressed_songs_between_compressed_ones_play_every_filter),
+        TEST_CASE(a_song_begins_with_the_filters_it_has_time_for),
+        TEST_CASE(a_curve_that_fits_plays_on_across_codecs),
+        TEST_CASE(compressed_songs_up_to_96_khz_play_every_filter),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

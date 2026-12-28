@@ -33,7 +33,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual("condition met", machine.run(
             until=lambda: "Mix saved" in toasts,
             until_ms=machine.milliseconds() + 6000), toasts)
-        rig.press_many("next", 3)
+        # The list selects the mix that was just saved.
         rig.press("play")
         rig.press_many("next", MIX_SAVE_PLAYLIST_ROW)
         rig.press("play")

@@ -119,16 +119,22 @@ static void draw_disc(const NowPlayingScreen *screen, Canvas *canvas, Rect area,
     circle(canvas, rect_inset(area, 2), COLOR_RGB(232, 244, 244), COLOR_RGB(119, 158, 169));
     circle(canvas, rect_inset(area, 8), COLOR_RGB(202, 218, 229), COLOR_RGB(174, 216, 201));
     circle(canvas, rect_inset(area, 11), COLOR_RGB(219, 232, 222), COLOR_RGB(159, 194, 206));
-    int x = area.x + area.width / 5;
-    int width = area.width * 3 / 5;
-    int height = font_line_height(theme->fonts.small);
+    const char *title = disc.title != NULL ? disc.title : screen->title;
+    const Font *font = theme->fonts.body;
+    int margin = area.width / 5;
     Color marker = COLOR_RGB(32, 51, 69);
-    label(canvas, theme->fonts.body, marker,
-          (Rect){x, area.y + area.height / 5, width, font_line_height(theme->fonts.body)},
-          disc.title != NULL ? disc.title : screen->title);
     label(canvas, theme->fonts.small, marker,
-          (Rect){x, area.y + area.height * 3 / 4, width, height},
+          (Rect){area.x + margin, area.y + area.height * 3 / 4, area.width - 2 * margin,
+                 font_line_height(theme->fonts.small)},
           i18n_text(disc.minutes == 74 ? STR_DISC_TIME74 : STR_DISC_TIME80));
+    if (text_width(font, title) > area.width - 2 * margin) {
+        font = theme->fonts.small;
+        margin = area.width * 3 / 20;
+    }
+    label(canvas, font, marker,
+          (Rect){area.x + margin, area.y + area.height / 5, area.width - 2 * margin,
+                 font_line_height(font)},
+          title);
     rotor(canvas, theme, hub_of(area), screen->reel_frame);
 }
 
@@ -185,6 +191,16 @@ static int draw_timer(Canvas *canvas, const Theme *theme, Rect area, DiscPlaybac
     return line;
 }
 
+static int draw_timer_name(Canvas *canvas, const Theme *theme, Rect row, DiscPlayback disc)
+{
+    const char *name = i18n_text(disc.in_pregap ? STR_DISC_PREGAP : TIMER_LABELS[disc.timer]);
+    row.height *= label_wrap_count(theme->fonts.small, name, row.width);
+    label_draw_paragraph(canvas,
+                         (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+                         (Label){row, name});
+    return row.height;
+}
+
 static void draw_buffer(Canvas *canvas, const Theme *theme, Rect area, uint32_t buffered)
 {
     if (!hud_row_fits(theme, area)) {
@@ -230,12 +246,10 @@ static void draw_hud(const NowPlayingScreen *screen, Canvas *canvas, Rect area, 
                        screen->now_ms - screen->text_changed_ms, 0, 0);
     row.y += title + 3;
     row.y += draw_timer(canvas, theme, row, disc);
-    label(canvas, theme->fonts.small, theme->colors.text_secondary, row,
-          i18n_text(disc.in_pregap ? STR_DISC_PREGAP : TIMER_LABELS[disc.timer]));
-    row.y += line + 4;
+    row.y += draw_timer_name(canvas, theme, row, disc) + 4;
     draw_badges(canvas, theme, row, screen, disc);
     row.y += line + 4;
-    draw_buffer(canvas, theme, row, hal_audio_stats().buffered_ms);
+    draw_buffer(canvas, theme, row, screen->disc_buffered_ms);
 }
 
 void discman_now_playing_draw(const NowPlayingScreen *screen, Canvas *canvas)
@@ -265,9 +279,14 @@ CORE_SEAM bool discman_now_playing_animate(NowPlayingScreen *screen, FrameDiff *
     if (!visible) {
         return false;
     }
-    uint32_t hud = (seconds(disc) << 8) | (hal_audio_stats().buffered_ms / BUFFER_STEP_MS & 255u);
-    changed |= screen->disc_hud != hud;
-    screen->disc_hud = hud;
+    uint32_t buffered = hal_audio_stats().buffered_ms;
+    uint32_t bars = buffered / BUFFER_STEP_MS;
+    uint32_t hud = seconds(disc) << 8 | (bars < BUFFER_BARS ? bars : BUFFER_BARS);
+    if (screen->disc_hud != hud) {
+        screen->disc_hud = hud;
+        screen->disc_buffered_ms = (uint16_t)buffered;
+        changed = true;
+    }
     uint32_t frame = screen->now_ms / ROTATION_MS;
     if (playing && frame != screen->reel_frame) {
         screen->reel_frame = frame;

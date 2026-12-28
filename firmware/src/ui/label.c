@@ -1,5 +1,6 @@
 #include "ui/label.h"
 
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "core/utf8.h"
 #include "gfx/text_bidi.h"
@@ -110,6 +111,7 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         return (LabelFit){.byte_count = length, .ellipsis = false};
     }
     int limit = max_width - ellipsis_width;
+    int used = 0;
     const char *cursor = text;
     const char *cut = text;
     const char *word = NULL;
@@ -120,13 +122,12 @@ fit_until_bidi(const Font *font, const char *text, size_t length, int max_width,
         if (codepoint == 0) {
             break;
         }
-        if (before != text && (codepoint == ' ' || label_breaks_between(previous, codepoint))) {
-            if (text_width_until(font, text, before) <= limit &&
-                trim_cut(text, (size_t)(before - text)) > 0) {
-                word = before;
-            }
+        if (before != text && used <= limit && used * 3 >= limit * 2 &&
+            (codepoint == ' ' || label_breaks_between(previous, codepoint)) &&
+            trim_cut(text, (size_t)(before - text)) > 0) {
+            word = before;
         }
-        int used = text_width_until(font, text, cursor);
+        used = text_width_until(font, text, cursor);
         if (used <= limit) {
             cut = cursor;
         }
@@ -203,6 +204,17 @@ Rect label_centered_area(const Font *font, Rect bounds, const char *text)
     return (Rect){bounds.x + (bounds.width - width) / 2, bounds.y, width, bounds.height};
 }
 
+void label_line_up(const Font *font, Label *label)
+{
+    if (i18n_is_rtl()) {
+        int width = text_width(font, label->text);
+        if (width < label->area.width) {
+            label->area.x += label->area.width - width;
+            label->area.width = width;
+        }
+    }
+}
+
 static void serve(void (*service)(void))
 {
     if (service != NULL) {
@@ -270,7 +282,7 @@ void label_draw(Canvas *canvas, TextStyle style, Label label)
 
 static bool prefers_break_after(uint32_t codepoint)
 {
-    return codepoint == 0x3001 || codepoint == 0x3002 || codepoint == 0xFF0C;
+    return codepoint == 0x3001 || codepoint == 0x3002 || codepoint == 0xFF0C || codepoint == 0xB7;
 }
 
 size_t label_wrap_line(const Font *font, const char *text, int max_width)
@@ -333,6 +345,24 @@ int label_wrap_count(const Font *font, const char *text, int max_width)
         count++;
     } while (*cursor != '\0');
     return count;
+}
+
+bool label_wraps_whole(const Font *font, const char *text, int max_width)
+{
+    do {
+        const char *end = text + label_wrap_line(font, text, max_width);
+        if (text_width_until(font, text, end) > max_width) {
+            return false;
+        }
+        text = after_wrap(end);
+    } while (*text != '\0');
+    return true;
+}
+
+const Font *label_fitting_font(const Font *font, const Font *smaller, const char *text,
+                               int max_width)
+{
+    return label_wraps_whole(font, text, max_width) ? font : smaller;
 }
 
 static void draw_wrapped(Canvas *canvas, TextStyle style, const Label *label, bool centered,

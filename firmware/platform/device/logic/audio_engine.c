@@ -100,7 +100,7 @@ CORE_COLD void audio_engine_set_volume(AudioEngine *engine, uint8_t level)
 static CORE_COLD void design_equalizer(AudioEngine *engine, bool reset_effects)
 {
     if (reset_effects) {
-        audio_effects_design(&engine->effects, engine->output_rate);
+        audio_engine_begin_effects(engine);
     }
     engine->equalizing =
         engine->config.equalizer != NULL &&
@@ -198,8 +198,7 @@ static CORE_COLD bool open_track(AudioEngine *engine, const char *path, uint32_t
         engine->refusal = (AudioRefusal){.problem = AUDIO_REFUSAL_UNREADABLE};
         return false;
     }
-    engine->skip_frames =
-        (uint32_t)((uint64_t)start_ms * info.sample_rate / MILLISECONDS_PER_SECOND);
+    engine->skip_frames = audio_engine_frame_limit(start_ms, info.sample_rate);
     engine->decode_rate = info.sample_rate;
     engine->decode_end_ms = end_ms;
     engine->decode_limit = audio_engine_frame_limit(end_ms, info.sample_rate);
@@ -208,9 +207,16 @@ static CORE_COLD bool open_track(AudioEngine *engine, const char *path, uint32_t
         engine->pipe->failed = false;
     }
     engine->holding_frame = false;
-    engine->pending_frames = 0;
-    engine->pending_offset = 0;
+    engine->pending_frames = engine->pending_offset = engine->frame.samples = 0;
+    engine->frame.first_sample = info.total_samples;
     return true;
+}
+
+static void drop_first_segment(AudioEngine *engine)
+{
+    engine->segment_count--;
+    memmove(engine->segments, engine->segments + 1,
+            (size_t)engine->segment_count * sizeof *engine->segments);
 }
 
 static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32_t token,
@@ -223,10 +229,7 @@ static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32
     engine->fade_in = audio_engine_fade_ramp(engine, engine->decode_fade_ms, start);
     engine->decode_fade_ms = 0;
     if (engine->segment_count == AUDIO_ENGINE_SEGMENTS) {
-        for (int index = 1; index < AUDIO_ENGINE_SEGMENTS; index++) {
-            engine->segments[index - 1] = engine->segments[index];
-        }
-        engine->segment_count--;
+        drop_first_segment(engine);
     }
     AudioSegment *segment = &engine->segments[engine->segment_count++];
     segment->token = token;
@@ -585,8 +588,7 @@ static void equalize(AudioEngine *engine, uint32_t first)
     }
     uint32_t frames = engine->produced - first;
     uint32_t start = first % audio_engine_ring_frames(engine);
-    uint32_t piece = audio_engine_ring_frames(engine) - start;
-    piece = piece < frames ? piece : frames;
+    uint32_t piece = smaller(audio_engine_ring_frames(engine) - start, frames);
     equalizer_run(engine->config.equalizer, &engine->config.ring[WORDS_PER_FRAME * start], piece);
     if (piece < frames) {
         equalizer_run(engine->config.equalizer, engine->config.ring, frames - piece);
@@ -695,10 +697,11 @@ static void flush_pipe(AudioEngine *engine)
     }
 }
 
+/* While the last song drains, the next one is open but the output still has the old rate. */
 static bool piping(AudioEngine *engine)
 {
     EqPipe *pipe = engine->pipe;
-    if (pipe == NULL || !engine->decoding) {
+    if (pipe == NULL || !engine->decoding || engine->draining) {
         return false;
     }
     bool wanted = equalizes_in_software(engine) && engine->output_rate > PIPED_ABOVE_RATE &&
@@ -717,11 +720,11 @@ static void pipe_pending(AudioEngine *engine)
 {
     EqPipe *pipe = engine->pipe;
     uint32_t *words = NULL;
-    uint32_t frames = 0;
+    uint32_t frames;
     take_piped(engine);
-    while ((frames = smaller(input_available(engine),
-                             smaller(audio_engine_input_space(engine),
-                                     eq_pipe_span(pipe, engine->config.equalizer, &words)))) > 0) {
+    /* Opening the next file precedes its retune. Load the pipe only with actual samples. */
+    while ((frames = smaller(input_available(engine), audio_engine_input_space(engine))) > 0 &&
+           (frames = smaller(frames, eq_pipe_span(pipe, engine->config.equalizer, &words))) > 0) {
         convert_pending(engine, words, frames, WORD_SHIFT);
         eq_pipe_send(pipe, frames);
         engine->piped += frames;
@@ -1019,11 +1022,9 @@ static void decode_one(AudioEngine *engine)
         engine->end_at = engine->produced;
         return;
     }
-    uint32_t skip = 0;
-    if (engine->skip_frames > frame.first_sample) {
-        skip = engine->skip_frames - frame.first_sample;
-        skip = skip < frame.samples ? skip : frame.samples;
-    }
+    uint32_t skip = engine->skip_frames > frame.first_sample
+                        ? smaller(engine->skip_frames - frame.first_sample, frame.samples)
+                        : 0;
     engine->frame = frame;
     engine->holding_frame = true;
     if (skip < frame.samples) {
@@ -1038,29 +1039,19 @@ static void drop_finished_segments(AudioEngine *engine)
 {
     while (engine->segment_count > 1 &&
            (int32_t)(engine->consumed - engine->segments[1].start) >= 0) {
-        for (int index = 1; index < engine->segment_count; index++) {
-            engine->segments[index - 1] = engine->segments[index];
-        }
-        engine->segment_count--;
+        drop_first_segment(engine);
     }
-}
-
-static bool unfinished_audio(const AudioEngine *engine)
-{
-    return !engine->rate_pending && (engine->decoding || (engine->draining && !engine->ended));
 }
 
 void audio_engine_observe(AudioEngine *engine, uint32_t consumed)
 {
     uint32_t previous = engine->consumed;
     engine->consumed = consumed;
-    if ((int32_t)(engine->produced - engine->consumed) < 0) {
-        if (unfinished_audio(engine)) {
-            engine->stats.underruns++;
-        }
-        engine->produced = engine->consumed;
-    }
     audio_engine_settle(engine, previous);
+    if ((int32_t)(engine->produced - consumed) < 0) {
+        engine->stats.underruns += audio_engine_unfinished(engine) ? 1 : 0;
+        engine->produced = consumed;
+    }
     drop_finished_segments(engine);
     if (!engine->next_pregap && !engine->rate_pending &&
         (int32_t)(engine->consumed - engine->pregap_end) >= 0) {
@@ -1079,7 +1070,7 @@ CORE_SEAM void audio_engine_pump(AudioEngine *engine, uint32_t consumed)
     audio_engine_observe(engine, consumed);
     if (!engine->rate_pending) {
         copy_pending(engine);
-        if (engine->pending_frames == 0 && unfinished_audio(engine) &&
+        if (engine->pending_frames == 0 && audio_engine_unfinished(engine) &&
             audio_engine_input_space(engine) > 0) {
             decode_one(engine);
             if (!engine->rate_pending) {
@@ -1129,6 +1120,15 @@ bool audio_engine_processes_high_rate(const AudioEngine *engine)
            engine->output_rate > COASTING_PROCESSING_RATE &&
            (equalizes_in_software(engine) || stereo_effects || effects.skip_silence ||
             effects.speech_boost);
+}
+
+/* The next song opens while the ring plays: the end of a song and a first block can't wait. */
+bool audio_engine_joins_high_rate(const AudioEngine *engine)
+{
+    uint32_t decoded = engine->frame.first_sample + engine->frame.samples;
+    return engine->state == AUDIO_ENGINE_PLAYING &&
+           engine->output_rate > COASTING_PROCESSING_RATE &&
+           engine->decode_track.stream.total_samples - decoded < audio_engine_ring_frames(engine);
 }
 
 uint32_t audio_engine_rate(const AudioEngine *engine)

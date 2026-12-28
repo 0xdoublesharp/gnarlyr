@@ -204,12 +204,40 @@ static void intermittent_waits_across_pause_repeat_and_rate_changes(void)
     audio_engine_stop(&engine);
 }
 
+static void silence_while_the_source_is_late_does_not_count_as_played(void)
+{
+    start();
+    CHECK(audio_engine_seek(&engine, 3));
+    uint32_t consumed = 0;
+    for (; consumed < 5 * BLOCK; consumed += BLOCK) {
+        source.fault = AUDIO_FRAME_WAIT;
+        source.fail_next = source.calls;
+        audio_engine_pump(&engine, consumed);
+        CHECK_EQUAL(3, audio_engine_status(&engine).position_ms);
+    }
+    audio_engine_pump(&engine, consumed);
+    check_pcm(consumed, 0x11110000);
+    CHECK_EQUAL(3, audio_engine_status(&engine).position_ms);
+    consumed += BLOCK;
+    audio_engine_observe(&engine, consumed);
+    CHECK_EQUAL(4, audio_engine_status(&engine).position_ms);
+    consumed += 2 * BLOCK;
+    audio_engine_observe(&engine, consumed);
+    CHECK_EQUAL(4, audio_engine_status(&engine).position_ms);
+    CHECK_EQUAL(4 * BLOCK, audio_engine_status(&engine).position_samples);
+    audio_engine_pump(&engine, consumed);
+    audio_engine_observe(&engine, consumed + BLOCK / 2);
+    CHECK_EQUAL(4 * BLOCK + BLOCK / 2, audio_engine_status(&engine).position_samples);
+    audio_engine_stop(&engine);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(decode_faults_stop_and_recover_at_every_frame),
         TEST_CASE(an_interrupted_seek_can_be_retried_on_the_same_track),
         TEST_CASE(intermittent_waits_across_pause_repeat_and_rate_changes),
+        TEST_CASE(silence_while_the_source_is_late_does_not_count_as_played),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

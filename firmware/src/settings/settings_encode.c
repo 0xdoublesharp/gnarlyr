@@ -74,7 +74,8 @@ static void encode_second(const Settings *settings, uint8_t *second, uint8_t shu
                                    settings->standby_power_off_option << 2 |
                                    (settings->startup_animation ? 0 : PANEL_PLAIN_START) |
                                    (settings->hold_back_opens_start ? PANEL_HOLD_BACK_START : 0) |
-                                   (settings->style_flags & PANEL_STYLE_BIT));
+                                   (settings->style_flags & PANEL_STYLE_BIT) |
+                                   (settings->status_clock ? 0 : PANEL_HIDE_CLOCK));
     second[OPTIONS_BYTE] =
         (settings->reverse_stereo ? REVERSE_STEREO_BIT : 0) |
         (settings->hide_back_hint ? HIDE_BACK_HINT_BIT : 0) |
@@ -212,7 +213,6 @@ static const uint8_t PRESERVE_MASKS[][2] = {
     {VERSION_FIELD + 1, RESERVED_FLAGS_MASK},
     {EXTENSION_FIELD + COMFORT_BYTE, COMFORT_RESERVED},
     {EXTENSION_FIELD + HOME_BOOKS_BYTE, (uint8_t)~(HOME_BOOKS_PLACE_MASK | HOME_BOOKS_HIDDEN_BIT)},
-    {SECOND_FIELD + PANEL_BYTE, PANEL_RESERVED},
     {SECOND_FIELD + LONG_PRESS_BYTE, (uint8_t)~(LONG_PRESS_MASK | LARGE_VOLUME_BIT |
                                                 FOLDER_FILE_NAMES_BIT | HIDE_SONG_ARTISTS_BIT)},
     {SECOND_FIELD + HOME_SHUFFLE_BYTE, (uint8_t)~(HOME_SHUFFLE_POS_MASK | HOME_SHUFFLE_SHOWN_BIT)},

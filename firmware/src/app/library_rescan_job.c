@@ -35,6 +35,8 @@ static uint32_t spent[TIME_SLOTS * 2];
 static uint32_t pass;
 static ScanGuard guard;
 static HalFile guard_file;
+static bool recovering;
+static ScanSessionSkips session_skips;
 
 #ifdef __arm__
 bool rescan_overlay_next_entry(HalDir *dir, ScanEntry *entry);
@@ -57,8 +59,14 @@ typedef struct RescanFiles {
     RescanProgress progress;
     void (*cover_progress)(uint32_t done, uint32_t total);
     uint32_t first_album;
+    uint32_t open_mark;
+    uint32_t file_mark;
+    uint32_t failed_mark;
     bool combined;
     bool at_root;
+    bool file_read_failed;
+    bool file_skipped;
+    bool file_pre_skipped;
 } RescanFiles;
 
 static RescanFiles rescan_files;
@@ -66,11 +74,10 @@ static RescanFiles rescan_files;
 static bool open_dir(void *context, const char *path, const ScanPlace *place)
 {
     RescanFiles *files = context;
+    files->failed_mark = 0;
     uint32_t since = hal_clock_microseconds();
-    HalDirPlace at = {.flags = 0};
-    if (place != NULL) {
-        at = (HalDirPlace){.start = place->start, .size = place->size, .flags = place->flags};
-    }
+    HalDirPlace at = place != NULL ? (HalDirPlace){place->start, place->size, place->flags}
+                                   : (HalDirPlace){.flags = 0};
     bool opened = hal_dir_open_place(&files->dir, path, at);
     files->at_root = files->combined && path[0] == '/' && path[1] == '\0';
     spend(TIME_LIST, since);
@@ -119,6 +126,7 @@ static bool rescan_overlay_next_entry(HalDir *dir, ScanEntry *entry)
 static bool next_entry(void *context, ScanEntry *entry)
 {
     RescanFiles *files = context;
+    files->failed_mark = 0;
     hal_system_keep_alive();
     uint32_t since = hal_clock_microseconds();
     bool listed = rescan_overlay_next_entry(&files->dir, entry);
@@ -131,16 +139,12 @@ static bool next_entry(void *context, ScanEntry *entry)
 
 static bool dir_failed(void *context)
 {
-    const RescanFiles *files = context;
-    return files->dir.failed;
+    return ((const RescanFiles *)context)->dir.failed;
 }
-
 static void close_dir(void *context)
 {
-    RescanFiles *files = context;
-    hal_dir_close(&files->dir);
+    hal_dir_close(&((RescanFiles *)context)->dir);
 }
-
 static void save_guard(void)
 {
     (void)hal_file_write_open(guard_file, SCAN_GUARD_OFFSET, &guard, SCAN_GUARD_BYTES);
@@ -157,10 +161,12 @@ static void read_guard(void)
 static void start_guard(uint32_t stops, bool full)
 {
     read_guard();
-    scan_guard_begin(&guard, stops);
-    if (full) {
+    recovering = guard.magic == SCAN_GUARD_MAGIC && guard.running != 0;
+    session_skips.count = 0;
+    if (full && !recovering) {
         scan_guard_forget_skips(&guard);
     }
+    scan_guard_begin(&guard, stops);
     save_guard();
 }
 
@@ -171,9 +177,9 @@ static void end_guard(bool retry)
     hal_file_close(&guard_file);
 }
 
-static bool guard_allows(const char *path, uint32_t size)
+static bool guard_allows(uint32_t mark)
 {
-    ScanGuardStep step = scan_guard_open(&guard, scan_guard_mark(path, size, pass == 1));
+    ScanGuardStep step = scan_guard_open(&guard, mark);
     if (step == SCAN_GUARD_SAVE) {
         save_guard();
     } else if (step == SCAN_GUARD_SKIP) {
@@ -192,20 +198,63 @@ static bool read_handle(void *context, uint32_t offset, void *buffer, uint32_t l
     return read;
 }
 
+static bool read_file_handle(void *context, uint32_t offset, void *buffer, uint32_t length)
+{
+    RescanFiles *files = context;
+    bool read = read_handle(&files->file, offset, buffer, length);
+    files->file_read_failed |= !read;
+    return read;
+}
+
+static bool file_skipped(void *context)
+{
+    return ((const RescanFiles *)context)->file_skipped;
+}
+static bool file_pre_skipped(void *context)
+{
+    return ((const RescanFiles *)context)->file_pre_skipped;
+}
+static bool skip_in_recovery(uint32_t open_mark)
+{
+    return recovering && scan_guard_recovery_skip(&guard) &&
+           (scan_guard_phase(open_mark) != SCAN_PHASE_CUE ||
+            scan_guard_session_add(&session_skips, open_mark));
+}
+
 static bool open_file(void *context, const char *path, ByteSource *source, uint32_t *size)
 {
     RescanFiles *files = context;
+    files->file.handle = -1;
+    files->file_read_failed = false;
+    files->file_skipped = false;
+    files->file_pre_skipped = false;
+    files->file_mark = 0;
+    files->failed_mark = 0;
+    uint32_t open_mark = scan_guard_promote(scan_guard_mark(path, 0, pass == 1));
+    files->open_mark = open_mark;
+    if (scan_guard_is_skipped(&guard, open_mark) ||
+        scan_guard_session_has(&session_skips, open_mark)) {
+        files->file_skipped = true;
+        files->file_pre_skipped = true;
+        return false;
+    }
     uint32_t since = hal_clock_microseconds();
     bool opened = hal_file_open(&files->file, path);
     spend(TIME_OPEN, since);
     if (!opened) {
+        files->failed_mark = open_mark;
+        files->file_skipped = skip_in_recovery(open_mark);
         return false;
     }
-    if (!guard_allows(path, files->file.size)) {
+    uint32_t mark = scan_guard_mark(path, files->file.size, pass == 1);
+    if (!guard_allows(mark)) {
+        files->file_skipped = true;
+        files->file_pre_skipped = true;
         hal_file_close(&files->file);
         return false;
     }
-    *source = (ByteSource){.read = read_handle, .context = &files->file};
+    files->file_mark = mark;
+    *source = (ByteSource){.read = read_file_handle, .context = files};
     *size = files->file.size;
     return true;
 }
@@ -223,8 +272,17 @@ static void close_file(void *context)
 {
     RescanFiles *files = context;
     hal_file_close(&files->file);
+    if (files->file_read_failed) {
+        files->failed_mark = scan_guard_promote(files->file_mark);
+        files->file_skipped = skip_in_recovery(files->open_mark);
+    }
     scan_guard_close(&guard);
 }
+
+static const ScanFileSystem RESCAN_FS = {
+    open_dir,      next_entry, close_dir,    open_file,        close_file,
+    &rescan_files, dir_failed, file_skipped, file_pre_skipped,
+};
 
 static bool write_handle(void *context, uint32_t offset, const void *bytes, uint32_t length)
 {
@@ -250,10 +308,8 @@ static BuilderResult ensure_library(void *context, uint32_t size)
     uint32_t since = hal_clock_microseconds();
     HalReserveResult grown = hal_file_grow(LIBRARY_STORE_PATH, size);
     spend(TIME_WRITE, since);
-    if (grown == HAL_RESERVE_NO_SPACE) {
-        return BUILDER_NO_ROOM;
-    }
-    return grown != HAL_RESERVE_FAILED && hal_file_open(library, LIBRARY_STORE_PATH) &&
+    return grown == HAL_RESERVE_NO_SPACE ? BUILDER_NO_ROOM
+           : grown != HAL_RESERVE_FAILED && hal_file_open(library, LIBRARY_STORE_PATH) &&
                    library->size >= size
                ? BUILDER_OK
                : BUILDER_WRITE_FAILED;
@@ -261,33 +317,29 @@ static BuilderResult ensure_library(void *context, uint32_t size)
 
 static void report(void *context, uint32_t files, uint32_t tracks)
 {
-    RescanFiles *rescan = context;
     hal_system_keep_alive();
-    rescan->progress.tracks(files, tracks);
+    ((RescanFiles *)context)->progress.tracks(files, tracks);
 }
 
 static void report_phase(void *context, uint32_t phase, uint32_t percent)
 {
-    RescanFiles *rescan = context;
+    RescanFiles *files = context;
+    files->failed_mark = 0;
     hal_system_keep_alive();
     if (percent == 0) {
         save_guard();
     }
-    rescan->progress.phase(phase, percent);
+    files->progress.phase(phase, percent);
 }
 
 static void report_font_progress(void *context, uint32_t done, uint32_t total)
 {
     RescanFiles *rescan = context;
     hal_system_keep_alive();
-    if (rescan->progress.phase == NULL || total == 0) {
-        return;
+    if (rescan->progress.phase != NULL && total != 0) {
+        uint32_t percent = done * 99u / total;
+        rescan->progress.phase(3u, done > 0 && percent == 0 ? 1u : percent);
     }
-    uint32_t percent = done == 0 ? 0u : done * 99u / total;
-    if (done > 0 && percent == 0) {
-        percent = 1u;
-    }
-    rescan->progress.phase(3u, percent);
 }
 
 static bool cable_at_start;
@@ -297,11 +349,10 @@ static bool covers_interrupted(void *context)
     (void)context;
     return hal_input_waiting() || hal_power_cable() != cable_at_start;
 }
-
 static void report_cover(void *context, uint32_t done, uint32_t total)
 {
-    const RescanFiles *files = context;
     hal_system_keep_alive();
+    const RescanFiles *files = context;
     if (files->cover_progress != NULL) {
         files->cover_progress(done, total);
     }
@@ -372,16 +423,16 @@ static ScanResult build_covers(const ScanJob *scan, CoverStats *stats)
 
 static void run_passes(const ScanJob *job, RescanOutcome *outcome)
 {
-    for (uint32_t slot = 0; slot < TIME_SLOTS * 2; slot++) {
-        spent[slot] = 0;
-    }
+    __builtin_memset(spent, 0, sizeof spent);
     pass = 0;
     uint32_t since = hal_clock_microseconds();
     outcome->result = job->memory != NULL ? library_scan(job, &outcome->stats) : SCAN_NO_SCRATCH;
     spend(TIME_TOTAL, since);
-    guard.covers_pending = outcome->result == SCAN_OK
-                               ? (uint8_t)(SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS)
-                               : guard.covers_pending;
+    if (outcome->result == SCAN_OK) {
+        guard.covers_pending = SCAN_GUARD_COVERS_PENDING | SCAN_GUARD_REFRESH_FONTS;
+    } else if (outcome->result == SCAN_READ_FAILED && guard.mark == 0) {
+        guard.mark = rescan_files.failed_mark;
+    }
     (void)hal_file_write(RESCAN_TIMES_PATH, spent, sizeof spent);
 }
 
@@ -394,31 +445,27 @@ static BuilderScratch open_tag_cache(HalFile *file)
     return (BuilderScratch){read_handle, write_handle, file, file->size};
 }
 
-#ifdef ECHO_CJK_LEGACY
 static void attach_legacy(HalFile *file)
 {
+#ifdef ECHO_CJK_LEGACY
     static const char PATH[] = CJK_TABLE_PATH;
     if (hal_file_open(file, PATH) || hal_file_open(file, PATH + CJK_TABLE_CARD_PATH_SKIP)) {
         (void)cjk_table_attach((ByteSource){read_handle, file}, file->size);
     }
+#else
+    *file = (HalFile){.handle = -1, .size = 0};
+#endif
 }
 
 static void detach_legacy(HalFile *file)
 {
+#ifdef ECHO_CJK_LEGACY
     cjk_table_detach();
     hal_file_close(file);
-}
 #else
-static void attach_legacy(HalFile *file)
-{
-    *file = (HalFile){.handle = -1, .size = 0};
-}
-
-static void detach_legacy(HalFile *file)
-{
     (void)file;
-}
 #endif
+}
 
 static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgress progress,
                                 uint32_t stops)
@@ -437,8 +484,7 @@ static RescanOutcome rescan_run(uint32_t capacity, HalFile scratch, RescanProgre
     void *listing = memory != NULL ? hal_system_borrow_listing(&listing_size) : NULL;
     HalFile cache;
     ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
-                  dir_failed},
+        .files = RESCAN_FS,
         .memory = memory,
         .size = size,
         .listing = listing,
@@ -486,11 +532,7 @@ static void note_firmware(void)
         return;
     }
     music_check_put_version(current);
-    bool differs = false;
-    for (uint32_t index = 0; index < MUSIC_CHECK_VERSION_BYTES; index++) {
-        differs |= stored[MUSIC_CHECK_PRINT_BYTES + index] != current[index];
-    }
-    if (differs) {
+    if (__builtin_memcmp(stored + MUSIC_CHECK_PRINT_BYTES, current, sizeof current) != 0) {
         (void)hal_file_write_at(MUSIC_CHECK_PATH, MUSIC_CHECK_PRINT_BYTES, current, sizeof current);
     }
 }
@@ -500,6 +542,8 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
 {
     RescanOutcome outcome = {.result = SCAN_OK, .cover_result = SCAN_NO_SCRATCH};
     read_guard();
+    recovering = false;
+    session_skips.count = 0;
     bool known = guard.magic == SCAN_GUARD_MAGIC && guard.attempts > 0;
     scan_guard_begin(&guard, known ? guard.attempts - 1u : stops);
     save_guard();
@@ -508,11 +552,7 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
     rescan_files.combined = false;
     cable_at_start = hal_power_cable();
     uint32_t size = 0;
-    ScanJob job = {
-        .files = {open_dir, next_entry, close_dir, open_file, close_file, &rescan_files,
-                  dir_failed},
-        .memory = hal_system_borrow_scratch(&size),
-    };
+    ScanJob job = {.files = RESCAN_FS, .memory = hal_system_borrow_scratch(&size)};
     job.size = size;
     pass = 1;
     bool need_covers = (guard.covers_pending & SCAN_GUARD_COVERS_PENDING) != 0 ||
@@ -529,10 +569,8 @@ static RescanOutcome covers_run(uint32_t stops, uint32_t first_album,
                 need_covers = false;
                 if (refresh_fonts) {
                     bool fonts_stopped = false;
-                    MissingFontsOptions options = {
-                        .stop = covers_interrupted,
-                        .include_embedded = true,
-                    };
+                    MissingFontsOptions options = {.stop = covers_interrupted,
+                                                   .include_embedded = true};
                     outcome.missing_names =
                         missing_fonts_record_with(job.memory, job.size, app_theme()->fonts.body,
                                                   &job.files, &options, &fonts_stopped);

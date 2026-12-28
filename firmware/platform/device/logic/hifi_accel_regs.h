@@ -50,8 +50,25 @@ enum {
     HIFI_DMAC_OUTPUT_ON = 0x101,
     HIFI_DMAC_BOTH_OFF = 0x300,
     HIFI_JOB_LENGTH_SHIFT = 15,
+    HIFI_SETTLE_READS = 4000,
     HIFI_POLL_LIMIT = 400000
 };
+
+/* Write these while HIFI_ACCEL_JOB selects the function that needs them: the APE filters don't see
+   what was written for FLAC. */
+static inline void hifi_accel_set_up(const AccelBus *bus)
+{
+    bus->write(bus->context, HIFI_ACCEL_MODE, 3u);
+    bus->write(bus->context, HIFI_ACCEL_CONFIG, 0x01080108u);
+    bus->write(bus->context, HIFI_ACCEL_CONTROL, 0x00830083u);
+}
+
+static inline void hifi_accel_settle(const AccelBus *bus)
+{
+    for (int index = 0; index < HIFI_SETTLE_READS; index++) {
+        (void)bus->read(bus->context, HIFI_ACCEL_STATUS);
+    }
+}
 
 static inline bool hifi_accel_clock_available(const AccelBus *bus)
 {

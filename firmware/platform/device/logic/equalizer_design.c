@@ -1,10 +1,20 @@
+#include "device/equalizer.h"
+
+#include <stddef.h>
+#include <string.h>
+
 #include "core/seam.h"
 #include "device/audio_math.h"
-#include "device/equalizer.h"
 
 enum {
     BAND_LIMIT_NUMERATOR = 2,
-    BAND_LIMIT_DENOMINATOR = 5
+    BAND_LIMIT_DENOMINATOR = 5,
+    BAND_Q_HUNDREDTHS = 71,
+    TENTHS_PER_HALF_DB = 5,
+    STRENGTH_SCALE = 1000,
+    BAND_MARGIN_DIVISOR = 8,
+    PEAK_COST = 1,
+    GENERAL_COST = 2
 };
 
 static const int64_t SQRT_HALF = 759250125;
@@ -100,15 +110,6 @@ static void add_section(Equalizer *equalizer, const HalAudioEqualizer *curve, in
     equalizer->sections[equalizer->section_count++] = section_of(filter, pre_gain);
 }
 
-static void clear_history(Equalizer *equalizer)
-{
-    for (int channel = 0; channel < EQUALIZER_CHANNELS; channel++) {
-        for (int section = 0; section < EQUALIZER_SECTIONS; section++) {
-            equalizer->history[channel][section] = (EqualizerHistory){0};
-        }
-    }
-}
-
 static __attribute__((noinline)) int32_t scale_q15(int32_t value, int scale)
 {
     if (scale == HAL_AUDIO_UNITY_PRE_GAIN) {
@@ -119,8 +120,24 @@ static __attribute__((noinline)) int32_t scale_q15(int32_t value, int scale)
     return (int32_t)((scaled + (scaled < 0 ? -half : half)) / HAL_AUDIO_UNITY_PRE_GAIN);
 }
 
-static bool build_parametric(Equalizer *equalizer, const ParametricEq *eq, uint32_t rate)
+/* The bands that are left of a curve keep its level, or 1 dB below full scale if they now peak
+   higher. */
+static uint16_t safe_level(const Equalizer *equalizer, const HalAudioEqualizer *curve,
+                           const ParametricSection *designed, int count, uint32_t rate)
 {
+    uint16_t tone = parametric_tone_pre_gain(&curve->parametric, designed, count, rate);
+    uint16_t safe = curve->pre_gain;
+    if (curve->band_count != 0) {
+        tone -= tone / BAND_MARGIN_DIVISOR;
+    } else {
+        safe = parametric_cascade_pre_gain(designed, count, rate, equalizer->quick);
+    }
+    return safe < tone ? safe : tone;
+}
+
+static bool build_parametric(Equalizer *equalizer, const HalAudioEqualizer *curve, uint32_t rate)
+{
+    const ParametricEq *eq = &curve->parametric;
     ParametricSection designed[PARAMETRIC_FILTERS];
     int count = 0;
     for (int index = 0; index < eq->count && index < PARAMETRIC_FILTERS; index++) {
@@ -129,7 +146,7 @@ static bool build_parametric(Equalizer *equalizer, const ParametricEq *eq, uint3
             count++;
         }
     }
-    uint16_t pre_gain = parametric_sections_pre_gain(eq, designed, count, rate);
+    uint16_t pre_gain = safe_level(equalizer, curve, designed, count, rate);
     equalizer->pre_gain = pre_gain;
     for (int index = 0; index < count; index++) {
         equalizer->sections[index] = (EqualizerSection){.b0 = designed[index].b0,
@@ -159,7 +176,7 @@ static bool build_sections(Equalizer *equalizer, const HalAudioEqualizer *curve,
         return false;
     }
     if (curve->is_parametric) {
-        return build_parametric(equalizer, &curve->parametric, rate);
+        return build_parametric(equalizer, curve, rate);
     }
     equalizer->pre_gain = curve->pre_gain;
     int bands = curve->band_count < EQUALIZER_SECTIONS ? curve->band_count : EQUALIZER_SECTIONS;
@@ -171,10 +188,71 @@ static bool build_sections(Equalizer *equalizer, const HalAudioEqualizer *curve,
     return equalizer->section_count > 0;
 }
 
+static void bands_to_filters(HalAudioEqualizer *curve)
+{
+    ParametricEq *eq = &curve->parametric;
+    *eq = (ParametricEq){.count = curve->band_count};
+    for (int band = 0; band < EQUALIZER_SECTIONS; band++) {
+        eq->filters[band] =
+            (ParametricFilter){.hz = curve->band_hz[band],
+                               .q = BAND_Q_HUNDREDTHS,
+                               .gain = (int16_t)(curve->gain_half_db[band] * TENTHS_PER_HALF_DB),
+                               .type = PARAMETRIC_PEAK,
+                               .enabled = true};
+    }
+    curve->is_parametric = true;
+}
+
+/* A filter changes more of the sound the more gain it has and the wider it is. */
+static uint32_t strength(const ParametricFilter *filter)
+{
+    uint32_t change = (uint32_t)(filter->gain < 0 ? -filter->gain : filter->gain);
+    return filter->enabled && filter->q != 0 ? change * STRENGTH_SCALE / filter->q : 0;
+}
+
+static bool drop_weakest(ParametricEq *eq, uint32_t budget)
+{
+    ParametricFilter *weakest = NULL;
+    uint32_t cost = 0;
+    for (int index = 0; index < eq->count && index < PARAMETRIC_FILTERS; index++) {
+        ParametricFilter *filter = &eq->filters[index];
+        if (strength(filter) == 0) {
+            continue;
+        }
+        bool plain_peak = weakest != NULL && filter->type == PARAMETRIC_PEAK;
+        cost += plain_peak ? PEAK_COST : GENERAL_COST;
+        weakest = weakest == NULL || strength(filter) <= strength(weakest) ? filter : weakest;
+    }
+    if (cost <= budget) {
+        return false;
+    }
+    weakest->gain = 0;
+    return true;
+}
+
+/* A curve that fits stays as it is. Bands become filters only when some have to go. */
+static HalAudioEqualizer within(const HalAudioEqualizer *curve, uint32_t budget, bool *shortened)
+{
+    HalAudioEqualizer kept = *curve;
+    bool shorter = false;
+    if (!kept.is_parametric) {
+        bands_to_filters(&kept);
+    }
+    while (budget != 0 && drop_weakest(&kept.parametric, budget)) {
+        shorter = true;
+    }
+    if (shortened != NULL) {
+        *shortened = shorter;
+    }
+    return shorter ? kept : *curve;
+}
+
 CORE_SEAM bool equalizer_design(Equalizer *equalizer, const HalAudioEqualizer *curve, uint32_t rate)
 {
-    bool designed = build_sections(equalizer, curve, rate);
-    clear_history(equalizer);
+    HalAudioEqualizer kept = within(curve, equalizer->budget, &equalizer->shortened);
+    bool designed = build_sections(equalizer, &kept, rate);
+    equalizer->designed_budget = equalizer->budget;
+    memset(equalizer->history, 0, sizeof equalizer->history);
     return designed;
 }
 
@@ -205,16 +283,17 @@ bool equalizer_retune(Equalizer *equalizer, EqualizerChange change, uint32_t rat
 {
     Equalizer old = *equalizer;
     bool designed = equalizer_design(equalizer, change.after, rate);
-    if (!designed || old.section_count <= 0 ||
-        change.before->is_parametric != change.after->is_parametric) {
+    HalAudioEqualizer before = within(change.before, old.designed_budget, NULL);
+    HalAudioEqualizer after = within(change.after, equalizer->budget, NULL);
+    bool parametric = change.before->is_parametric;
+    if (!designed || old.section_count <= 0 || parametric != change.after->is_parametric) {
         return designed;
     }
     uint32_t before_keys[EQUALIZER_SECTIONS];
     uint32_t after_keys[EQUALIZER_SECTIONS];
-    int before_count = section_keys(change.before, rate, before_keys);
-    int after_count = section_keys(change.after, rate, after_keys);
-    bool same_layout = change.before->is_parametric &&
-                       change.before->parametric.count == change.after->parametric.count;
+    int before_count = section_keys(&before, rate, before_keys);
+    int after_count = section_keys(&after, rate, after_keys);
+    bool same_layout = parametric && before.parametric.count == after.parametric.count;
     int8_t matched[EQUALIZER_SECTIONS];
     uint16_t used = 0;
     bool any = false;

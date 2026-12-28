@@ -13,6 +13,9 @@ enum {
     ORDER_SHIFT = 16,
     QUANT_SHIFT = 8,
     SAMPLE_BITS_SHIFT = 24,
+    /* The chip is exact while the sample width and the shift add up to 28 at most. 17 bits hold
+       16-bit stereo, and 24-bit stereo because its low bytes are stored apart. */
+    MAX_SAMPLE_BITS = 17,
     MAX_JOB_WORDS = 8191
 };
 
@@ -126,8 +129,9 @@ static bool run_job(AlacAccel *accel, const int32_t *samples, AlacLpcJob job)
 static bool supported(const AlacAccel *accel, AlacLpcJob job)
 {
     return accel->enabled && accel->output.samples != NULL && job.order >= 3 && job.order <= 30 &&
-           job.quant < 12 && job.count > job.order + 1u && job.count <= MAX_JOB_WORDS &&
-           job.count <= ALAC_MAX_FRAME_SAMPLES && job.count <= accel->output.capacity;
+           job.quant < 12 && job.sample_bits <= MAX_SAMPLE_BITS && job.count > job.order + 1u &&
+           job.count <= MAX_JOB_WORDS && job.count <= ALAC_MAX_FRAME_SAMPLES &&
+           job.count <= accel->output.capacity;
 }
 
 static bool restore(void *context, int32_t *samples, AlacLpcJob job)
@@ -181,8 +185,10 @@ void alac_accel_start(AlacAccel *accel, const AccelBus *bus, int32_t *input, int
     if (hifi_accel_clock_available(bus)) {
         flac_accel_start(bus);
         AlacLpcJob narrow = {.count = 10, .order = 4, .quant = 5, .sample_bits = 16};
-        AlacLpcJob wide = {
-            .count = ALAC_MAX_FRAME_SAMPLES, .order = 8, .quant = 11, .sample_bits = 25};
+        AlacLpcJob wide = {.count = ALAC_MAX_FRAME_SAMPLES,
+                           .order = 8,
+                           .quant = 11,
+                           .sample_bits = MAX_SAMPLE_BITS};
         accel->enabled =
             adaptation_test(accel, input, narrow, 1) && adaptation_test(accel, input, wide, -1);
     }

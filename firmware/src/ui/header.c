@@ -1,6 +1,5 @@
 #include "ui/header.h"
 
-#include "core/i18n.h"
 #include "ui/label.h"
 
 enum {
@@ -29,7 +28,7 @@ Rect header_title_area(const Theme *theme, const Font *font, const char *title)
     Rect bounds = header_title_bounds(theme);
     Rect area = label_centered_area(font, bounds, title);
     if (has_room(theme)) {
-        area.x = i18n_is_rtl() ? bounds.x + bounds.width - area.width : bounds.x;
+        area.x = bounds.x;
     }
     return area;
 }
@@ -40,16 +39,12 @@ static void draw_title(Canvas *canvas, const Theme *theme, TextStyle style, cons
     int shift = theme->header_room.shift;
     if (shift > 0) {
         Rect bounds = header_title_bounds(theme);
-        if (i18n_is_rtl()) {
-            area = bounds;
-        } else {
-            area.width = bounds.x + bounds.width - area.x;
-        }
+        area.width = bounds.x + bounds.width - area.x;
         label_draw_scrolling(canvas, style, (Label){area, title},
                              (Marquee){.offset = shift, .gap = theme->marquee.gap_px});
         return;
     }
-    label_draw(canvas, style, (Label){.area = area, .text = title});
+    label_draw_wrapped(canvas, style, (Label){.area = area, .text = title});
 }
 
 void header_draw(Canvas *canvas, const Theme *theme, const char *title)

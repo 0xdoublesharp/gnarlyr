@@ -15,7 +15,7 @@ enum {
 
 static const char UNKNOWN_ARTIST[] = LIBRARY_UNKNOWN_ARTIST;
 static const char UNKNOWN_ALBUM[] = LIBRARY_UNKNOWN_ALBUM;
-static const char UNKNOWN_GENRE[] = "Unknown Genre";
+static const char UNKNOWN_GENRE[] = LIBRARY_UNKNOWN_GENRE;
 
 static bool is_digit(char character)
 {
@@ -282,6 +282,7 @@ void track_fields_from_tags(const char *path, const TrackTags *tags, TrackFields
     track->path = path;
     track->title = chosen(tags->text[TAG_TITLE], fields->title);
     track->album = chosen(tags->text[TAG_ALBUM], chosen(fields->album, UNKNOWN_ALBUM));
+    track->album_guessed = tags->text[TAG_ALBUM][0] == '\0';
     fill_names(tags, fields, album_part, is_dsd);
     track->year = (uint16_t)track_fields_year(tags->text[TAG_DATE]);
     uint32_t disc = track_fields_number(tags->text[TAG_DISC]);

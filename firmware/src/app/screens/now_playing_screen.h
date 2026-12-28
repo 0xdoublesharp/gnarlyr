@@ -126,6 +126,7 @@ typedef struct NowPlayingScreen {
     uint32_t reel_frame;
     uint32_t reel_position_ms;
     bool reels_masked;
+    uint16_t disc_buffered_ms;
     uint32_t disc_hud;
     NowPlayingFeedback feedback;
     uint32_t feedback_started_ms;

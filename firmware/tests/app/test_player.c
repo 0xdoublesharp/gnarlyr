@@ -9,6 +9,7 @@
 #include "playback/resume_state.h"
 #include "player.h"
 #include "player_private.h"
+#include "settings/settings.h"
 
 enum {
     BACK_IN_BLACK = 0,
@@ -122,6 +123,34 @@ static void the_end_of_the_queue_stops_playback(void)
     Player *started = playing(1);
     fake_hal_audio_finish_track();
     player_update(started, 100);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+}
+
+static void a_short_song_that_ends_before_the_player_looks_does_not_stop_the_queue(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    fake_hal_audio_finish_track();
+    fake_hal_audio_finish_track();
+    CHECK_EQUAL(HAL_AUDIO_STOPPED, fake_hal_audio_state());
+    player_update(started, 100);
+    CHECK(path_is(fake_hal_audio_playing_path(), HELLS_BELLS_PATH));
+    CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    CHECK(path_is(fake_hal_audio_queued_path(), SHOOT_TO_THRILL_PATH));
+}
+
+static void an_output_that_stops_by_itself_stops_the_queue(void)
+{
+    Player *started = playing(0);
+    player_update(started, 100);
+    player_update(started, 200);
+    int plays = fake_hal_audio_play_count();
+    hal_audio_release();
+    CHECK_EQUAL(HAL_AUDIO_STOPPED, fake_hal_audio_state());
+    player_update(started, 300);
+    CHECK_EQUAL(plays, fake_hal_audio_play_count());
     CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
 }
 
@@ -244,6 +273,154 @@ static void the_player_stops_when_no_track_can_play(void)
     CHECK(!player_play_list(started, back_in_black(), 0, SEED));
     CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
     CHECK(fake_hal_audio_play_count() <= 3);
+}
+
+static void break_off(Player *started, uint32_t now_ms)
+{
+    fake_hal_audio_fail_track();
+    player_update(started, now_ms);
+}
+
+/* The song plays for that long and then breaks off. */
+static uint32_t break_off_after(Player *started, uint32_t now_ms, uint32_t played_ms)
+{
+    for (uint32_t end_ms = now_ms + played_ms; now_ms < end_ms; now_ms += 100) {
+        player_update(started, now_ms);
+    }
+    break_off(started, now_ms);
+    return now_ms;
+}
+
+static void a_new_queue_resets_accumulated_failures_and_album_shuffle_uses_track_limit(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 10000 + song * 300);
+    }
+    CHECK_EQUAL(3u, started->failures);
+    /* Starting a new queue must reset failures so it gets its own full pass. */
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    CHECK_EQUAL(0u, started->failures);
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 20000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+    /* Under SHUFFLE_ALBUMS, queue.count is the album count while total music tracks is larger. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    CHECK(player_play_list(started, browse_root_query(BROWSE_ALL_SONGS), 0, SEED));
+    uint32_t albums = library_music_count(started->library, LIBRARY_ALBUMS);
+    uint32_t tracks = library_music_count(started->library, LIBRARY_TRACKS);
+    CHECK_EQUAL(albums, started->queue.count);
+    CHECK(tracks > albums);
+    for (uint32_t song = 1; song <= albums + 1; song++) {
+        break_off(started, 30000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+    /* Mixed async decode failure + sync play refusal under Repeat All must terminate. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t step = 0; step < 12 && player_status(started).state == PLAYER_PLAYING; step++) {
+        fake_hal_audio_refuse_plays(1);
+        break_off(started, 40000 + step * 300);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(0u, started->failures);
+    /* A 1-album multi-track SHUFFLE_ALBUMS queue must skip an unreadable first track. */
+    started = fresh_player();
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    fake_hal_audio_refuse_plays(1);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    /* A stored queue keeping SHUFFLE_ALBUMS uses queue.count, and queue edits reset failures. */
+    started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    break_off(started, 50000);
+    CHECK_EQUAL(1u, started->failures);
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(started));
+    while (player_queue_busy(started)) {
+        player_queue_step(started);
+    }
+    CHECK_EQUAL(0u, started->failures);
+    player_set_shuffle(started, SHUFFLE_ALBUMS, SEED);
+    uint32_t stored_count = started->queue.count;
+    for (uint32_t step = 0;
+         step < stored_count + 2 && player_status(started).state == PLAYER_PLAYING; step++) {
+        break_off(started, 60000 + step * 300);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+}
+
+static void a_list_that_only_breaks_off_is_not_repeated_forever(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t song = 1; song <= 3; song++) {
+        break_off(started, 10000 + song * 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+    break_off(started, 11200);
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(4, fake_hal_audio_play_count());
+}
+
+static void a_slow_round_of_songs_that_break_off_ends_too(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    uint32_t now_ms = 0;
+    for (uint32_t song = 1; song <= 4; song++) {
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+        now_ms = break_off_after(started, now_ms, 9000);
+    }
+    CHECK_EQUAL(PLAYER_IDLE, player_status(started).state);
+    CHECK_EQUAL(4, fake_hal_audio_play_count());
+}
+
+static void a_broken_song_after_short_ones_never_ends_repeat_all(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    for (uint32_t round = 1; round <= 5; round++) {
+        CHECK_EQUAL(HELLS_BELLS, player_status(started).track);
+        fake_hal_audio_finish_track();
+        player_update(started, round * 2000);
+        CHECK_EQUAL(SHOOT_TO_THRILL, player_status(started).track);
+        break_off(started, round * 2000 + 300);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
+}
+
+static void broken_songs_in_up_next_do_not_hide_the_good_one_behind_them(void)
+{
+    Player *started = fresh_player();
+    CHECK_EQUAL(PLAYER_UP_NEXT_STARTED, player_add_to_up_next(started, HELLS_BELLS));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, SHOOT_TO_THRILL));
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, HELP));
+    break_off(started, 10000);
+    break_off(started, 10300);
+    CHECK_EQUAL(HELP, player_status(started).track);
+    CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+}
+
+static void a_song_that_breaks_off_near_its_end_keeps_repeating(void)
+{
+    Player *started = fresh_player();
+    player_set_repeat(started, REPEAT_ALL);
+    CHECK(player_play_list(started, back_in_black(), 0, SEED));
+    uint32_t now_ms = 0;
+    for (uint32_t song = 1; song <= 6; song++) {
+        now_ms = break_off_after(started, now_ms, 60000);
+        CHECK_EQUAL(PLAYER_PLAYING, player_status(started).state);
+    }
 }
 
 static void each_refused_track_is_counted_with_its_reason(void)
@@ -435,6 +612,7 @@ static void large_steps_reach_both_ends_over_bluetooth(void)
 static void bluetooth_and_wired_keep_separate_volume_levels(void)
 {
     Player *started = playing(0);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, PLAYER_DEFAULT_BLUETOOTH_VOLUME);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
     player_change_volume(started, 3);
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());
@@ -1328,6 +1506,29 @@ static void saving_during_an_edit_cancels_it_and_retains_the_old_queue(void)
     CHECK_EQUAL(PLAYER_PLAYING, fake_hal_audio_state());
 }
 
+static void invalid_pending_order_fails_queue_edit_before_saving_session(void)
+{
+    Player *started = playing(0);
+    CHECK_EQUAL(PLAYER_UP_NEXT_ADDED, player_add_to_up_next(started, HELP));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_WORKING, player_snapshot_queue(started));
+    for (int step = 0; step < 32 && started->editing.stage == 1; step++) {
+        player_queue_step(started);
+    }
+    CHECK_EQUAL(2, started->editing.stage);
+    /* Force play_queue_use_order() inside publish() to fail; publish() must fail before saving
+     * session.bin or clearing Up Next. */
+    started->editing.pending.config.fingerprint ^= 1u;
+    uint32_t session_gen = started->storage.journal.generation;
+    for (int step = 0; step < 64 && player_queue_busy(started); step++) {
+        player_queue_step(started);
+    }
+    CHECK(!player_queue_busy(started));
+    CHECK_EQUAL(PLAYER_QUEUE_EDIT_SAVE_FAILED, started->editing.result);
+    CHECK_EQUAL(session_gen, started->storage.journal.generation);
+    CHECK_EQUAL(1, started->up_next.count);
+    CHECK(started->queue.stored_order == NULL);
+}
+
 static void edited_queue_shuffle_preferences_survive_restart_without_reordering(void)
 {
     Player *started = playing(0);
@@ -2166,6 +2367,7 @@ int main(void)
         TEST_CASE(all_wrapped_moves_and_removals_preserve_the_future_sequence),
         TEST_CASE(generated_playback_advancement_rejects_an_old_edit_selection),
         TEST_CASE(saving_during_an_edit_cancels_it_and_retains_the_old_queue),
+        TEST_CASE(invalid_pending_order_fails_queue_edit_before_saving_session),
         TEST_CASE(edited_queue_shuffle_preferences_survive_restart_without_reordering),
         TEST_CASE(snapshot_merges_added_songs_and_supports_more_inserts_and_edits),
         TEST_CASE(a_manually_started_song_and_history_are_merged_at_the_right_cursor),
@@ -2205,6 +2407,8 @@ int main(void)
         TEST_CASE(the_following_track_is_queued_for_gapless_playback),
         TEST_CASE(a_finished_track_moves_the_queue_on),
         TEST_CASE(the_end_of_the_queue_stops_playback),
+        TEST_CASE(a_short_song_that_ends_before_the_player_looks_does_not_stop_the_queue),
+        TEST_CASE(an_output_that_stops_by_itself_stops_the_queue),
         TEST_CASE(repeat_one_queues_the_same_track),
         TEST_CASE(repeat_all_wraps_back_to_the_first_track),
         TEST_CASE(skipping_forward_plays_the_next_track),
@@ -2218,6 +2422,12 @@ int main(void)
         TEST_CASE(a_chosen_track_that_cannot_open_is_skipped),
         TEST_CASE(a_next_track_that_cannot_open_is_skipped_around_with_repeat_all),
         TEST_CASE(the_player_stops_when_no_track_can_play),
+        TEST_CASE(a_new_queue_resets_accumulated_failures_and_album_shuffle_uses_track_limit),
+        TEST_CASE(a_list_that_only_breaks_off_is_not_repeated_forever),
+        TEST_CASE(a_slow_round_of_songs_that_break_off_ends_too),
+        TEST_CASE(a_broken_song_after_short_ones_never_ends_repeat_all),
+        TEST_CASE(broken_songs_in_up_next_do_not_hide_the_good_one_behind_them),
+        TEST_CASE(a_song_that_breaks_off_near_its_end_keeps_repeating),
         TEST_CASE(each_refused_track_is_counted_with_its_reason),
         TEST_CASE(refusals_explain_themselves),
         TEST_CASE(pulling_the_headphones_out_pauses_playback),

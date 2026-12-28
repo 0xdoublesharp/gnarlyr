@@ -43,6 +43,7 @@ bool library_store_open(LibraryStore *store)
     block_cache_init(&store->cache, file_source, store->file.size);
     store->library.source = block_cache_source(&store->cache);
     store->available = true;
+    store->library.folder_files = store->folder_files;
     favorite_playlist_attach(&store->library);
     attach_hidden(store);
     return true;

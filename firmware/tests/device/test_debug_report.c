@@ -1012,6 +1012,10 @@ static void the_last_usb_dac_session_reports_its_counters(void)
     CHECK(has_line("usb.dac.realigned: 2"));
     CHECK(has_line("usb.dac.max_gap_us: 64"));
     CHECK(has_line("usb.dac.max_gap_pc: 0x03081234"));
+    CHECK(strstr(text, "usb.dac.dark_ticks") == NULL);
+    input.usb.dac.dark_ticks = 10;
+    format(&input, DEBUG_REPORT_BYTES);
+    CHECK(has_line("usb.dac.dark_ticks: 10"));
 }
 
 static void the_last_usb_session_splits_its_write_time(void)

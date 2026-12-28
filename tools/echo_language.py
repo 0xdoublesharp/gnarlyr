@@ -455,6 +455,11 @@ class Manager:
             self.error("language_player_changed", "the player, active music drive or installed build changed")
         return newer
 
+    def returned(self, context):
+        """The player after a script. A big card mounts some seconds after the internal drive that ends the wait."""
+        self.tool.settle_card(self.tool.discover())
+        return self.recheck(context)
+
     def local_pack(self, path, snapshot):
         path = self.path_argument(path)
         return read_file(path.parent, (path.name,), FILE_LIMIT)
@@ -583,7 +588,7 @@ class Manager:
         runner = self.api.Tool(host=self.tool.host, volume_name=self.tool.volume_name,
                                sleep=self.tool.sleep, clock=self.tool.clock, wall=self.tool.wall)
         result = runner.run_text(text, self.timeout(timeout))
-        newer = self.recheck(context)
+        newer = self.returned(context)
         actual = self.selected(newer)
         if code is not None and actual != code:
             self.error("language_not_selected", "the returned settings do not confirm the requested language")

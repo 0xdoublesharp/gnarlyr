@@ -1,4 +1,5 @@
 #include "listening_screen.h"
+#include "listening_export_file.h"
 #include "listening_work.h"
 #include "recap_cards.h"
 #include "sequential_read.h"
@@ -32,11 +33,6 @@ enum {
     RECAP_ROW = 0,
     TOTAL_CARDS = 3,
     STAT_GAP = 8,
-    EXPORT_MEASURE,
-    EXPORT_WRITE,
-    EXPORT_DONE,
-    EXPORT_EMPTY,
-    EXPORT_FAILED,
     EXPORT_STEPS = 16,
     EXPORT_BUDGET_MS = 12,
     CLEAR_EXPORT = 1,
@@ -51,6 +47,7 @@ typedef struct ListeningTotalCard {
 } ListeningTotalCard;
 
 static ListeningWork *const work = &listening_module_work.as.listening;
+static const ListeningScreen *export_owner;
 static Toast *toast;
 static const bool *scanning;
 
@@ -119,8 +116,22 @@ static bool row_opens(const void *context, int index)
     return screen->mode == MODE_MENU || screen->mode == MODE_PERIODS;
 }
 
+static void start_export_measure(ListeningScreen *screen)
+{
+    ListeningLookup lookup = {listening_search_text, &work->search};
+    work->ahead = (ListeningCursor){0};
+    work->export_reason = 0;
+    listening_export_begin(&work->export_job, &screen->store->log, lookup);
+    work->export_stage = EXPORT_MEASURE;
+    export_owner = screen;
+}
+
 static void begin_job(ListeningScreen *screen)
 {
+    if (export_owner != NULL) {
+        listening_screen_cancel_export(export_owner);
+        export_owner = NULL;
+    }
     if (screen->mode == MODE_RECAP) {
         recap_cards_open(screen, screen->now_ms);
         return;
@@ -131,9 +142,7 @@ static void begin_job(ListeningScreen *screen)
         listening_top_begin(&work->top, &screen->store->log, screen->group,
                             (ListeningScratch){work->tallies, LISTENING_TALLY_CAPACITY});
     } else if (screen->mode == MODE_EXPORT) {
-        ListeningLookup lookup = {listening_search_text, &work->search};
-        listening_export_begin(&work->export_job, &screen->store->log, lookup);
-        work->export_stage = EXPORT_MEASURE;
+        start_export_measure(screen);
     }
 }
 
@@ -158,6 +167,7 @@ static void ask_clear(ListeningScreen *screen)
 
 static void show_mode(ListeningScreen *screen, uint8_t mode)
 {
+    listening_screen_cancel_export(screen);
     screen->mode = mode;
     if (mode != MODE_EXPORT) {
         screen->clearing_export = false;
@@ -203,13 +213,18 @@ static void choose(ListeningScreen *screen)
 
 void listening_screen_cancel_export(const ListeningScreen *screen)
 {
-    if (screen->mode == MODE_EXPORT && listening_module_work.owner == screen &&
-        work->export_stage == EXPORT_WRITE) {
-        if (!hal_storage_usb_busy()) {
-            (void)hal_file_remove(LISTENING_EXPORT_PATH);
-        }
-        work->export_stage = EXPORT_FAILED;
+    if (export_owner == screen) {
+        export_owner = NULL;
     }
+    if (screen->mode != MODE_EXPORT || listening_module_work.owner != screen ||
+        (work->export_stage != EXPORT_COMPARE && work->export_stage != EXPORT_WRITE)) {
+        return;
+    }
+    listening_export_commit_abort(&work->export_commit);
+    if (work->export_reason == 0) {
+        work->export_reason = STR_EXPORT_WRITE_FAILED;
+    }
+    work->export_stage = EXPORT_FAILED;
 }
 
 static void notify(const ListeningScreen *screen, StringId message)
@@ -316,10 +331,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return screen->confirm.screen.handle_key(&screen->confirm, event, now_ms);
     }
     Navigation navigation = navigation_from_key(event);
-    if (navigation.intent == NAVIGATION_HOME || navigation.intent == NAVIGATION_BACK) {
-        listening_screen_cancel_export(screen);
-    }
     if (navigation.intent == NAVIGATION_HOME) {
+        listening_screen_cancel_export(screen);
         return screen_action_pop_to_root();
     }
     if (navigation.intent == NAVIGATION_BACK) {
@@ -335,57 +348,6 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         return select_row(screen);
     }
     return screen_action_none();
-}
-
-static void fail_export(StringId reason)
-{
-    work->export_stage = EXPORT_FAILED;
-    work->export_reason = reason;
-}
-
-static bool export_file_size(uint32_t *size)
-{
-    HalFile file;
-    if (!hal_file_open(&file, LISTENING_EXPORT_PATH)) {
-        return false;
-    }
-    *size = file.size;
-    hal_file_close(&file);
-    return true;
-}
-
-static bool prepare_export_file(uint32_t bytes)
-{
-    uint32_t size = 0;
-    bool exists = export_file_size(&size);
-    if (exists && size != bytes) {
-        exists = !hal_file_remove(LISTENING_EXPORT_PATH);
-    }
-    if (!exists && hal_file_reserve(LISTENING_EXPORT_PATH, bytes) == HAL_RESERVE_NO_SPACE) {
-        fail_export(STR_STORAGE_FULL);
-        return false;
-    }
-    if (!export_file_size(&size) || size != bytes) {
-        fail_export(STR_EXPORT_WRITE_FAILED);
-        return false;
-    }
-    return true;
-}
-
-static void start_export_write(void)
-{
-    ListeningExport *job = &work->export_job;
-    uint32_t bytes =
-        job->bytes < LISTENING_EXPORT_FILE_BYTES ? job->bytes : LISTENING_EXPORT_FILE_BYTES;
-    if (job->plays == 0) {
-        work->export_stage = EXPORT_EMPTY;
-    } else if (prepare_export_file(bytes) &&
-               listening_export_write(
-                   job, listening_store_file(&work->export_file, LISTENING_EXPORT_PATH, bytes))) {
-        work->export_stage = EXPORT_WRITE;
-    } else if (work->export_stage != EXPORT_FAILED) {
-        fail_export(STR_EXPORT_WRITE_FAILED);
-    }
 }
 
 static void collect_play(void *context, const ListeningRecord *record)
@@ -424,30 +386,20 @@ static StoreResult export_step(ListeningScreen *screen)
 static void advance_export(ListeningScreen *screen)
 {
     ListeningExport *job = &work->export_job;
-    bool writing = work->export_stage == EXPORT_WRITE;
     if (!listening_cursor_current(&job->cursor)) {
-        if (writing && !hal_file_remove(LISTENING_EXPORT_PATH)) {
-            fail_export(STR_EXPORT_WRITE_FAILED);
-            return;
-        }
-        work->ahead = (ListeningCursor){0};
-        listening_export_begin(job, job->cursor.log, job->lookup);
-        work->export_stage = EXPORT_MEASURE;
+        listening_screen_cancel_export(screen);
+        start_export_measure(screen);
         return;
     }
-    StoreResult result = export_step(screen);
-    if (result == STORE_WORKING) {
-        return;
-    }
-    if (result != STORE_DONE) {
-        if (writing) {
-            (void)hal_file_remove(LISTENING_EXPORT_PATH);
+    bool stream =
+        work->export_stage != EXPORT_COMPARE ||
+        (work->export_commit.cand_open && work->export_commit.compare == LISTENING_COMPARE_RUNNING);
+    StoreResult result = stream ? export_step(screen) : STORE_IDLE;
+    if (result != STORE_WORKING) {
+        listening_export_file_step(work, result, screen->clearing_export);
+        if (work->export_stage > EXPORT_WRITE) {
+            export_owner = NULL;
         }
-        fail_export(writing ? STR_EXPORT_WRITE_FAILED : STR_HISTORY_UNAVAILABLE);
-    } else if (writing) {
-        work->export_stage = EXPORT_DONE;
-    } else {
-        start_export_write();
     }
 }
 
@@ -472,7 +424,9 @@ static uint32_t export_percent(void)
 {
     const ListeningCursor *cursor = &work->export_job.cursor;
     uint32_t kept = cursor->kept;
-    uint32_t done = cursor->position + (work->export_stage == EXPORT_WRITE ? kept : 0u);
+    uint32_t done = work->export_stage == EXPORT_MEASURE ? cursor->position
+                    : work->export_stage == EXPORT_WRITE ? kept + cursor->position
+                                                         : kept;
     return kept == 0 ? 0 : done * PERCENT / (2u * kept);
 }
 
@@ -566,10 +520,12 @@ static void draw_total(Canvas *canvas, const Theme *theme, Rect card,
                            ink_contrast_pick(fill, colors->text_secondary, colors->header_text),
                            false},
                (Label){{card.x + inset, y, width, line}, total->label});
+    Label figure = {{card.x + inset, y + line, width, font_line_height(value)}, total->value};
+    label_line_up(value, &figure);
     label_draw(
         canvas,
         (TextStyle){value, ink_contrast_pick(fill, colors->text, colors->header_text), false},
-        (Label){{card.x + inset, y + line, width, font_line_height(value)}, total->value});
+        figure);
 }
 
 static void draw_totals(Canvas *canvas, const Theme *theme, Rect area,
@@ -655,7 +611,7 @@ static void write_saved(StringBuilder *builder)
     StringBuilder number = string_builder_make(count, sizeof count);
     uint16_t exported = work->export_job.exported;
     string_builder_append_unsigned(&number, exported);
-    const char *arguments[] = {count, LISTENING_EXPORT_PATH};
+    const char *arguments[] = {count, work->export_path};
     i18n_format(builder, exported == 1 ? STR_EXPORT_ONE_SAVED : STR_EXPORT_SAVED, arguments, 2);
 }
 
@@ -671,7 +627,7 @@ static void write_export_detail(StringBuilder *builder)
             builder,
             i18n_text(work->export_job.unknown > 0 ? STR_EXPORT_UNKNOWN : STR_LISTENING_HINT));
     } else if (work->export_reason == STR_EXPORT_WRITE_FAILED) {
-        i18n_format_text(builder, STR_EXPORT_WRITE_FAILED, LISTENING_EXPORT_PATH);
+        i18n_format_text(builder, STR_EXPORT_WRITE_FAILED, work->export_path);
     } else {
         string_builder_append(builder, i18n_text(work->export_reason));
     }
@@ -698,10 +654,12 @@ static int draw_motion_above(Canvas *canvas, const Theme *theme, Rect column, Wi
 void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,
                                   ExportStatus status)
 {
-    const Font *title = theme->fonts.title;
-    const Font *body = theme->fonts.body;
+    const ThemeFonts *fonts = &theme->fonts;
     int padding = theme->metrics.padding;
     Rect inner = {area.x + padding, area.y, area.width - 2 * padding, area.height - padding};
+    const Font *title =
+        label_fitting_font(fonts->title, fonts->small, status.headline, inner.width);
+    const Font *body = label_fitting_font(fonts->body, fonts->small, status.detail, inner.width);
     int hint = status.hint != NULL ? font_line_height(theme->fonts.small) : 0;
     int headline = wrapped_height(title, status.headline, inner.width);
     int detail = wrapped_height(body, status.detail, inner.width);
@@ -723,16 +681,15 @@ void listening_screen_draw_status(const Theme *theme, Canvas *canvas, Rect area,
 static void draw_export(const ListeningScreen *screen, Canvas *canvas, Rect area)
 {
     const Theme *theme = screen->theme;
-    static const StringId HEADLINES[] = {STR_EXPORT_WORKING, STR_EXPORT_WORKING, STR_EXPORT_DONE,
-                                         STR_EXPORT_NONE, STR_EXPORT_FAILED};
+    static const StringId HEADLINES[] = {STR_EXPORT_WORKING, STR_EXPORT_WORKING, STR_EXPORT_WORKING,
+                                         STR_EXPORT_DONE,    STR_EXPORT_NONE,    STR_EXPORT_FAILED};
     char detail[DETAIL_BYTES];
     StringBuilder builder = string_builder_make(detail, sizeof detail);
-    uint8_t stage = work->export_stage < EXPORT_MEASURE ? EXPORT_MEASURE : work->export_stage;
+    uint8_t stage = work->export_stage <= EXPORT_FAILED ? work->export_stage : EXPORT_FAILED;
     write_export_detail(&builder);
     bool working = stage <= EXPORT_WRITE;
     listening_screen_draw_status(theme, canvas, area,
-                                 (ExportStatus){i18n_text(HEADLINES[stage - EXPORT_MEASURE]),
-                                                detail,
+                                 (ExportStatus){i18n_text(HEADLINES[stage]), detail,
                                                 working ? i18n_text(STR_BACK_CANCELS) : NULL,
                                                 working ? screen->motion : NULL});
 }

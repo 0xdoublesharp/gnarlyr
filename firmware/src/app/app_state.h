@@ -147,6 +147,8 @@ typedef struct AppInputState {
     uint32_t turned_ms;
     WheelTurn wheel_turn;
 #endif
+    uint8_t volume_tap_key;
+    uint32_t volume_tap_ms;
     KeyLock lock;
     KeyChord chord;
     KeyCrossing crossing;
@@ -162,9 +164,11 @@ typedef struct AppPowerState {
     bool light_after_frame;
     bool listener_bluetooth;
     bool volume_lowered;
+    bool language_refused;
     uint8_t lowered_volume;
     PlayerOutput lowered_output;
     HalAudioJack listener_jack;
+    uint32_t listener_connected_ms;
     Screen *usb_chooser;
     uint32_t battery_check_ms;
     uint32_t charge_lit_until_ms;
@@ -281,9 +285,9 @@ void app_use_wanted_clock(void);
 void app_light_after_first_frame(void);
 void app_set_display(bool on);
 void app_lower_start_volume(PlayerOutput output);
-void app_note_listeners(void);
+void app_start_listeners(bool lower_volume);
 void app_follow_listeners(void);
-void app_explain_lowered_volume(uint32_t now_ms);
+void app_explain_start(uint32_t now_ms);
 void app_light_charge_screen(void);
 void app_start_charging(void);
 void app_stop_charging(uint32_t now_ms);

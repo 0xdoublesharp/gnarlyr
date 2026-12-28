@@ -163,6 +163,10 @@ class MacHost:
                        "Disk Arbitration is stalled")
         return result.returncode, result.stderr.strip() or result.stdout.strip()
 
+    def mount(self, disk):
+        """Ask macOS to open every volume of a whole disk that it lists but has not opened."""
+        self.diskutil("mountDisk", disk)
+
     def present(self, target):
         """Whether a mount point is still mounted, or a whole disk still attached."""
         target = str(target)
@@ -933,13 +937,31 @@ class Tool:
                                  f"the player was still on USB a minute after the eject; macOS still has: {loaded}")
             self.sleep(POLL_SECONDS)
 
+    def unopened_disks(self):
+        """The disks macOS lists for the player without an open volume while its internal drive is closed."""
+        players = self.listed_players()
+        if not players or has_mounted_internal(players[0]):
+            return []
+        return [medium["bsd_name"] for medium in players[0].get("Media", []) if medium.get("bsd_name")
+                and not any(volume["mount_point"] for volume in medium_volumes(medium))]
+
     def wait_for_return(self, timeout):
-        """Wait for the player to leave USB after the eject and to come back by itself."""
-        if not self.wait_for_leave():
+        """Wait for the player to leave USB after the eject and to come back by itself. When macOS lists
+        it again but left its drives closed, ask macOS once to open them."""
+        if not self.wait_for_leave() or self.wait_until(True, timeout):
             return
-        if not self.wait_until(True, timeout):
+        disks = ", ".join(self.unopened_disks())
+        if not disks:
             raise DebugError("player_did_not_return",
                              f"the player did not come back on USB within {timeout:.0f} s")
+        print(f"macOS lists the player but left its drives closed ({disks}); asking it to open them again",
+              file=sys.stderr, flush=True)
+        for disk in disks.split(", "):
+            self.host.mount(disk)
+        if not self.wait_until(True, CARD_SETTLE_SECONDS):
+            raise DebugError("drives_not_opened",
+                             f"macOS lists the player on USB but does not open its drives ({disks}); "
+                             "unplug the cable and plug it in again")
 
     def wait(self, timeout=DEFAULT_TIMEOUT):
         """Wait until the player is on USB with its internal drive mounted, then report status."""

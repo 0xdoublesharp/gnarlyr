@@ -41,7 +41,7 @@ static bool spans_valid(AudioTempoBuffer buffer, const AudioTempo *tempo)
             second + second_bytes <= first);
 }
 
-CORE_SEAM bool audio_tempo_start(AudioTempo *tempo, AudioTempoConfig config)
+CORE_SEAM CORE_COLD bool audio_tempo_start(AudioTempo *tempo, AudioTempoConfig config)
 {
     uint32_t frames = (uint32_t)config.buffer.first_frames + config.buffer.second_frames;
     uint32_t needed = audio_tempo_buffer_frames(config.rate);

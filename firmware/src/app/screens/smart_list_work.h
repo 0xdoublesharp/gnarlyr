@@ -12,8 +12,8 @@
 #include "ui/theme.h"
 
 enum {
-    SMART_LIST_WORK_ENTRIES = 1024,
-    SMART_LIST_TALLIES = 418,
+    SMART_LIST_WORK_ENTRIES = 960,
+    SMART_LIST_TALLIES = 360,
     SMART_LIST_LABEL_BYTES = 128,
     SMART_LIST_DETAIL_BYTES = 48
 };
@@ -86,3 +86,6 @@ typedef struct SmartListWork {
     uint8_t stage;
     bool rows_ready;
 } SmartListWork;
+
+_Static_assert((uint32_t)SMART_LIST_WORK_ENTRIES *TRACK_KEYS_MAX_RUNS >= TRACK_KEYS_CAPACITY,
+               "track key update covers the whole library");

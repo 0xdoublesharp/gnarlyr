@@ -72,6 +72,20 @@ void wire_motion_draw(WireMotion *motion, Canvas *canvas, const Theme *theme, Re
     }
 }
 
+void message_draw_panel(Canvas *canvas, const Theme *theme, Rect area, const char *text)
+{
+    const ExtensionModuleEntry *code = extension();
+    (code != NULL ? code->panel_draw : message_draw)(canvas, theme, area, text);
+}
+
+void library_names_translate(char *text, size_t capacity, LibraryNameKind kind)
+{
+    const ExtensionModuleEntry *code = extension();
+    if (code != NULL) {
+        code->names_translate(text, capacity, kind);
+    }
+}
+
 bool hal_file_remove(const char *path)
 {
     const ExtensionModuleEntry *code = extension();

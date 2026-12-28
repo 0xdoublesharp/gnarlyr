@@ -545,6 +545,22 @@ static void rtl_label_right_aligns_and_draws_in_visual_order(void)
     CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 16, 1));
 }
 
+static void a_right_to_left_line_with_a_narrow_digit_still_ends_at_its_right_edge(void)
+{
+    Glyph glyphs[sizeof RTL_GLYPHS / sizeof RTL_GLYPHS[0]];
+    memcpy(glyphs, RTL_GLYPHS, sizeof glyphs);
+    for (size_t index = 0; index < sizeof glyphs / sizeof glyphs[0]; index++) {
+        glyphs[index].advance = glyphs[index].codepoint == '1' ? 2 : glyphs[index].advance;
+    }
+    Font font = RTL_FONT;
+    font.glyphs = glyphs;
+    TextStyle figures = {.font = &font, .color = INK, .tabular = true};
+    Canvas canvas = wide_canvas(0);
+    label_draw(&canvas, figures, (Label){.area = {0, 0, 20, 3}, .text = "\xD7\x90 11"});
+    CHECK_EQUAL(INK, canvas_pixel_at(&canvas, 16, 0));
+    CHECK_EQUAL(BACKGROUND, canvas_pixel_at(&canvas, 18, 0));
+}
+
 static void rtl_label_truncation_places_ellipsis_on_the_left(void)
 {
     Canvas canvas = wide_canvas(0);
@@ -656,13 +672,24 @@ static void neutral_numeric_labels_stay_left_aligned_and_ltr_under_rtl_ui(void)
     i18n_detach();
 }
 
-static void arabic_truncation_prefers_word_boundary_even_before_two_thirds(void)
+static void an_arabic_line_fills_the_space_after_a_short_word_with_shaped_letters(void)
 {
-    const char *two_words =
-        "\xD8\xB3\xD9\x85 \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
+    const char *two_words = "\xD8\xB3\xD9\x85 \xD8\xB3\xD9\x84\xD8\xA7\xD9\x85";
     LabelFit fit = label_fit(&RTL_FONT, two_words, 20);
     CHECK(fit.ellipsis);
-    CHECK_EQUAL(4, fit.byte_count);
+    CHECK_EQUAL(11, fit.byte_count);
+    CHECK_EQUAL(18, text_width_until(&RTL_FONT, two_words, two_words + fit.byte_count));
+}
+
+static void hebrew_truncation_prefers_whole_words_only_from_two_thirds_on(void)
+{
+    const char *words = "\xD7\x90\xD7\x91\xD7\x90\xD7\x91 \xD7\x90\xD7\x91\xD7\x90\xD7\x91";
+    LabelFit whole = label_fit(&RTL_FONT, words, 26);
+    CHECK(whole.ellipsis);
+    CHECK_EQUAL(8, whole.byte_count);
+    LabelFit longer = label_fit(&RTL_FONT, words, 27);
+    CHECK(longer.ellipsis);
+    CHECK_EQUAL(11, longer.byte_count);
 }
 
 static void a_marquee_at_rest_fades_its_end_and_shows_an_ellipsis_once_it_stops(void)
@@ -736,12 +763,14 @@ int main(void)
         TEST_CASE(lao_wraps_between_clusters_without_splitting_marks_or_leading_vowels),
         TEST_CASE(arabic_and_hebrew_combining_marks_stay_with_their_base_letter),
         TEST_CASE(rtl_label_right_aligns_and_draws_in_visual_order),
+        TEST_CASE(a_right_to_left_line_with_a_narrow_digit_still_ends_at_its_right_edge),
         TEST_CASE(rtl_label_truncation_places_ellipsis_on_the_left),
         TEST_CASE(rtl_paragraph_wraps_logically_then_draws_each_line_right_aligned),
         TEST_CASE(rtl_shaped_arabic_wraps_using_shaped_width),
         TEST_CASE(rtl_marquee_starts_right_aligned_scrolls_right_and_mirrors_fades),
         TEST_CASE(neutral_numeric_labels_stay_left_aligned_and_ltr_under_rtl_ui),
-        TEST_CASE(arabic_truncation_prefers_word_boundary_even_before_two_thirds),
+        TEST_CASE(an_arabic_line_fills_the_space_after_a_short_word_with_shaped_letters),
+        TEST_CASE(hebrew_truncation_prefers_whole_words_only_from_two_thirds_on),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

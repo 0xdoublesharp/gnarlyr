@@ -16,7 +16,6 @@ enum {
     BLUETOOTH_LINK_ECHO_MS = 3000,
     BLUETOOTH_LINK_IDLE_OFF_MS = 30000,
     BLUETOOTH_LINK_AWAIT_MS = 10000,
-    BLUETOOTH_LINK_TOAST_CAPACITY = 96,
     BLUETOOTH_LINK_NAME_CAPACITY = HAL_BLUETOOTH_NAME_CAPACITY
 };
 
@@ -59,7 +58,6 @@ typedef struct BluetoothLink {
     uint32_t await_ms;
     uint32_t saved_ms;
     HalBluetoothRemote seen;
-    char toast_text[BLUETOOTH_LINK_TOAST_CAPACITY];
 } BluetoothLink;
 
 void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms);

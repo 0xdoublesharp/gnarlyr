@@ -56,55 +56,95 @@ static ThemeRuntime *runtime_of(ThemePicker *picker)
     return picker->screens->context.themes;
 }
 
-static void preview_pack(ThemePicker *picker, ThemeRuntime *runtime, int at, ThemePackCheck check)
+static bool open_preview(ThemePicker *picker, ThemeCatalogEntry *entry)
 {
+    if (!theme_runtime_open(runtime_of(picker), entry->filename, THEME_PACK_STRUCTURE)) {
+        return false;
+    }
+    picker->check = theme_catalog_work()->check;
+    picker->checked = false;
+    return true;
+}
+
+static void damaged_preview(ThemePicker *picker, ThemeRuntime *runtime, int at)
+{
+    theme_runtime_close(runtime);
     ThemeCatalog *catalog = theme_picker_catalog();
-    ThemeCatalogEntry *entry = &catalog->entries[at];
-    if (!entry->valid || theme_runtime_open(runtime, entry->filename, check)) {
-        return;
+    int next = theme_catalog_recover(catalog, at);
+    if (next >= 0 && catalog->entries[next].valid &&
+        picker->recoveries >= THEME_DAMAGED_REMEMBERED) {
+        catalog->entries[next].valid = false;
+        next = -1;
     }
-    uint8_t id[16];
-    for (int byte = 0; byte < 16; byte++) {
-        id[byte] = entry->id[byte];
-    }
-    theme_catalog_mark_damaged(entry->filename);
-    theme_catalog_scan(catalog);
-    int next = theme_catalog_find(catalog, id);
-    if (next >= 0 && theme_runtime_load(runtime, catalog->entries[next].filename)) {
-        picker->preview = APPEARANCE_THEME_COUNT + next;
-        list_view_select(&picker->list, picker->preview, picker->now_ms);
+    picker->preview = next < 0 ? runtime->saved_base : APPEARANCE_THEME_COUNT + next;
+    list_view_select(&picker->list, picker->preview, picker->now_ms);
+    if (next >= 0 && catalog->entries[next].valid) {
+        picker->recoveries++;
+        if (!open_preview(picker, &catalog->entries[next])) {
+            theme_catalog_mark_damaged(catalog->entries[next].filename);
+            catalog->entries[next].valid = false;
+            picker->checked = true;
+        }
     }
 }
 
-static void preview(ThemePicker *picker, ThemePackCheck check)
+static void preview(ThemePicker *picker)
 {
-    bool complete = check == THEME_PACK_COMPLETE;
-    if (picker->preview == picker->list.selected && (picker->checked || !complete)) {
+    if (picker->preview == picker->list.selected) {
         return;
     }
     picker->preview = picker->list.selected;
+    picker->recoveries = 0;
     ThemeRuntime *runtime = runtime_of(picker);
     int index = picker->preview;
-    picker->checked = complete || index < APPEARANCE_THEME_COUNT;
+    picker->checked = true;
     runtime->previewing = true;
     runtime->shown_base = runtime->saved_base;
     theme_runtime_close(runtime);
     if (index < APPEARANCE_THEME_COUNT) {
         runtime->shown_base = (uint8_t)index;
     } else {
-        preview_pack(picker, runtime, index - APPEARANCE_THEME_COUNT, check);
+        int at = index - APPEARANCE_THEME_COUNT;
+        ThemeCatalogEntry *entry = &theme_picker_catalog()->entries[at];
+        if (entry->valid && !open_preview(picker, entry)) {
+            damaged_preview(picker, runtime, at);
+        }
     }
     default_theme_invalidate(picker->screens->context.styled_theme);
 }
 
+static bool read_preview(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    return hal_file_read(*(HalFile *)context, offset, bytes, length);
+}
+
+static void check_preview(ThemePicker *picker)
+{
+    ThemeRuntime *runtime = runtime_of(picker);
+    if (!runtime->active) {
+        picker->checked = true;
+        return;
+    }
+    ByteSource source = {read_preview, &runtime->file};
+    ThemeCheckResult result = theme_pack_continue(&picker->check, source);
+    picker->checked = result != THEME_CHECK_MORE;
+    if (result == THEME_CHECK_FAILED) {
+        damaged_preview(picker, runtime, picker->preview - APPEARANCE_THEME_COUNT);
+        default_theme_invalidate(picker->screens->context.styled_theme);
+    }
+}
+
 static bool pack_unchanged(ThemeRuntime *runtime, int at)
 {
+    if (!runtime->active) {
+        return false;
+    }
     ThemeCatalogEntry *entry = &theme_picker_catalog()->entries[at];
     uint8_t id[16];
     for (int byte = 0; byte < 16; byte++) {
         id[byte] = runtime->pack.id[byte];
     }
-    if (runtime->active && theme_runtime_load(runtime, entry->filename) &&
+    if (theme_runtime_load(runtime, entry->filename) &&
         theme_catalog_same_id(runtime->pack.id, id)) {
         return true;
     }
@@ -118,6 +158,7 @@ static ScreenAction select_theme(void *context, int index)
 {
     ThemePicker *picker = context;
     ThemeRuntime *runtime = runtime_of(picker);
+    picker->checked = true;
     if (index >= APPEARANCE_THEME_COUNT &&
         !pack_unchanged(runtime, index - APPEARANCE_THEME_COUNT)) {
         toast_show(picker->screens->context.toast, i18n_text(STR_THEME_DAMAGED), picker->now_ms);
@@ -142,7 +183,7 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     ScreenAction action = list_navigation_handle(&picker->list, event, now_ms, selection);
     if (action.type == SCREEN_ACTION_NONE) {
         picker->moved_ms = now_ms;
-        preview(picker, THEME_PACK_STRUCTURE);
+        preview(picker);
     }
     return action;
 }
@@ -166,7 +207,7 @@ static void enter(void *context, uint32_t now_ms)
     picker->moved_ms = now_ms;
     picker->preview = -1;
     list_view_select(&picker->list, selected, now_ms);
-    preview(picker, THEME_PACK_STRUCTURE);
+    preview(picker);
 }
 
 static void update(void *context, uint32_t now_ms)
@@ -176,7 +217,10 @@ static void update(void *context, uint32_t now_ms)
     list_view_fit(&picker->list);
     picker->screen.status_in_body = theme_is_portrait(picker->screens->context.theme);
     bool rested = deadline_elapsed(now_ms, picker->moved_ms, THEME_PICKER_CHECK_MS);
-    preview(picker, rested ? THEME_PACK_COMPLETE : THEME_PACK_STRUCTURE);
+    preview(picker);
+    if (!picker->checked && rested) {
+        check_preview(picker);
+    }
 }
 
 static void draw_chips(Canvas *canvas, Rect box, int index)
@@ -201,14 +245,16 @@ static void draw_swatches(const ThemePicker *picker, Canvas *canvas, Rect area)
     int height = list_view_row_height(list);
     int pad = theme->metrics.padding;
     int width = (area.width >= 300 ? 16 : 8) * 5 + 2;
-    int x = area.x + area.width - width - pad - theme->metrics.scrollbar_width;
+    int edge = pad + theme->metrics.scrollbar_width;
+    int room = area.width - width - edge;
+    int x = area.x + (i18n_is_rtl() ? edge : room);
     int limit = list->top + list->visible_rows;
     for (int i = list->top; i < limit && i < APPEARANCE_THEME_COUNT; i++) {
         int top = area.y + (i - list->top) * height;
         Rect box = {x, top + (theme->metrics.row_height - 14) / 2, width, 14};
         const Font *font = i == list->selected ? theme->fonts.title : theme->fonts.body;
         if (!rect_is_empty(rect_intersection(canvas->clip, box)) &&
-            text_width(font, label(picker, i)) <= x - area.x - 2 * pad) {
+            text_width(font, label(picker, i)) <= room - 2 * pad) {
             draw_chips(canvas, box, i);
         }
     }

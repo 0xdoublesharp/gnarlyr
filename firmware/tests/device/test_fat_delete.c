@@ -271,10 +271,33 @@ static uint32_t fat32_entry(Card *card, uint32_t cluster)
 static void a_fragmented_chain_is_freed_across_table_sectors(void)
 {
     Card *card = mounted("fat32_mbr");
-    uint32_t size = 130 * SECTOR_SIZE;
+    uint32_t cluster_bytes = (uint32_t)SECTOR_SIZE << card->volume.cluster_shift;
+    uint32_t size = 130 * cluster_bytes;
     CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/.existing/chain.bin", size));
     FatFile file;
     CHECK(fat_open(&card->volume, "/.existing/chain.bin", &file));
+    FatDirCursor parent;
+    CHECK(fat_open_directory(&card->volume, "/.existing", &parent));
+    uint32_t dir_lba = card->volume.data_start +
+                       ((parent.directory.first_cluster - 2) << card->volume.cluster_shift);
+    uint8_t *sfn = NULL;
+    for (uint32_t sec = 0; sec < (1u << card->volume.cluster_shift) && sfn == NULL; sec++) {
+        uint8_t *bytes = sector_bytes(card, dir_lba + sec);
+        for (uint32_t off = 0; off < SECTOR_SIZE; off += ENTRY_SIZE) {
+            uint32_t cluster = (uint32_t)bytes[off + 26] | (uint32_t)bytes[off + 27] << 8 |
+                               (uint32_t)bytes[off + 20] << 16 | (uint32_t)bytes[off + 21] << 24;
+            if (bytes[off] != 0 && bytes[off] != 0xE5 && (bytes[off + 11] & 0x0F) != 0x0F &&
+                cluster == file.first_cluster) {
+                sfn = bytes + off;
+                break;
+            }
+        }
+    }
+    CHECK(sfn != NULL);
+    uint32_t five_clusters = 5 * cluster_bytes;
+    for (int index = 0; index < 4; index++) {
+        sfn[28 + index] = (uint8_t)(five_clusters >> (8 * index));
+    }
     uint32_t first = file.first_cluster;
     uint32_t last = first + 129;
     set_fat32_entry(card, first, last);

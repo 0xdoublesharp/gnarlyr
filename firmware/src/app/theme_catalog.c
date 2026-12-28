@@ -123,6 +123,24 @@ int theme_catalog_find(const ThemeCatalog *catalog, const uint8_t *id)
     return -1;
 }
 
+int theme_catalog_recover(ThemeCatalog *catalog, int at)
+{
+    /* A damaged entry is displayed by filename, so the rescan may move its row. */
+    ThemeCatalogEntry previous = catalog->entries[at];
+    theme_catalog_mark_damaged(previous.filename);
+    theme_catalog_scan(catalog);
+    int next = theme_catalog_find(catalog, previous.id);
+    if (next >= 0) {
+        return next;
+    }
+    for (unsigned row = 0; row < catalog->count; row++) {
+        if (compare(catalog->entries[row].filename, previous.filename) == 0) {
+            return (int)row;
+        }
+    }
+    return -1;
+}
+
 static ThemeCatalogEntry inspect(const char *filename)
 {
     ThemeCatalogEntry entry = {0};

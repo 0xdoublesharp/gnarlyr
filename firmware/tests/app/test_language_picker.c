@@ -127,6 +127,32 @@ static void a_language_shows_its_own_name_and_its_name_in_the_menu_language(void
     CHECK_EQUAL(ENGLISH_ROW, picker.list.selected);
 }
 
+static void two_kinds_of_chinese_do_not_share_a_second_name(void)
+{
+    static uint8_t simplified[TEST_PACK_CAPACITY];
+    static uint8_t traditional[TEST_PACK_CAPACITY];
+    open_picker(false);
+    fake_hal_add_language_file(
+        "zh.pack", simplified,
+        test_pack_build(simplified, (TestPackLanguage){"zh", "Simplified", NULL}));
+    fake_hal_add_language_file(
+        "zh-TW.pack", traditional,
+        test_pack_build(traditional, (TestPackLanguage){"zh-TW", "Traditional", NULL}));
+    CHECK(language_load("en"));
+    language_list_for_picker(&languages, &theme);
+    picker.screen.enter(&picker, 0);
+    int found = 0;
+    for (int row = 0; row < languages.count; row++) {
+        bool regional = strcmp("zh-TW", languages.codes[row]) == 0;
+        if (regional || strcmp("zh", languages.codes[row]) == 0) {
+            CHECK(strcmp(regional ? "Traditional" : "Simplified", label(row)) == 0);
+            CHECK(strcmp(regional ? "" : "Chinese", detail(row)) == 0);
+            found++;
+        }
+    }
+    CHECK_EQUAL(2, found);
+}
+
 static void a_language_that_needs_fonts_shows_a_drawable_name_and_a_note(void)
 {
     open_picker(false);
@@ -308,6 +334,7 @@ int main(void)
         TEST_CASE(a_pack_using_the_speaker_glyph_clears_when_its_alias_is_available),
         TEST_CASE(built_in_chinese_and_japanese_explain_music_fonts_without_blocking_play),
         TEST_CASE(a_language_shows_its_own_name_and_its_name_in_the_menu_language),
+        TEST_CASE(two_kinds_of_chinese_do_not_share_a_second_name),
         TEST_CASE(a_language_that_needs_fonts_shows_a_drawable_name_and_a_note),
         TEST_CASE(play_on_a_language_that_needs_fonts_explains_and_chooses_nothing),
         TEST_CASE(a_language_the_extra_font_covers_is_an_ordinary_row),

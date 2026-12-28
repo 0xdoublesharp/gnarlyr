@@ -15,6 +15,7 @@ DEFAULTS = {
     "battery_care": "charge_to_full",
     "when_plugged_in": "ask",
     "clock_24h": "24h",
+    "status_clock": "on",
     "status_volume": "off",
     "status_repeat": "off",
     "status_position": "off",
@@ -67,7 +68,11 @@ COVER_DIRECTION_SPEC = ("cover_flow_direction", "STR_COVER_FLOW_DIRECTION", "COV
                         ("top_to_bottom", "left_to_right"), ("STR_TOP_TO_BOTTOM", "STR_LEFT_TO_RIGHT"),
                         61, 0x80, 7, 0)
 
+# F0 records a hidden clock so older settings with a clear bit keep showing the time.
+STATUS_CLOCK_SPEC = ("status_clock", "STR_CLOCK", "OFF_ON_OPTIONS", ("off", "on"),
+                     ("STR_OFF", "STR_ON"), 58, 0x80, 7, 0)
 STATUS_SPECS = (
+    STATUS_CLOCK_SPEC,
     ("status_volume", "STR_STATUS_VOLUME", "OFF_ON_OPTIONS", ("off", "on"),
      ("STR_OFF", "STR_ON"), 51, 1, 0, 0),
     ("status_repeat", "STR_STATUS_REPEAT", "OFF_ON_OPTIONS", ("off", "on"),
@@ -104,6 +109,17 @@ class Layout:
             if members not in (expected, expected + ["ORIENTATION_LANDSCAPE_FLIPPED"]):
                 raise ValueError("the installed display setting encoding has changed")
         titles = self.title_ids()
+        if STATUS_CLOCK_SPEC[1] in titles:
+            fields = snapshot.show("firmware/src/settings/settings_format.h")
+            encoder = snapshot.show("firmware/src/settings/settings_encode.c")
+            decoder = snapshot.show("firmware/src/settings/settings_decode.c")
+            if (echo_language.constant(fields, "PANEL_BYTE") != 0 or
+                    not re.search(r"\bPANEL_HIDE_CLOCK\s*=\s*0x80\s*,", fields) or
+                    not re.search(r"second\[PANEL_BYTE\]=[^;]*\(settings->status_clock\?0:PANEL_HIDE_CLOCK\)",
+                                  re.sub(r"\s+", "", encoder)) or
+                    "settings->status_clock=(second[PANEL_BYTE]&PANEL_HIDE_CLOCK)==0;" not in re.sub(r"\s+", "", decoder) or
+                    "CHOICE_BOOL(STR_CLOCK,status_clock,OFF_ON_OPTIONS)" not in re.sub(r"\s+", "", self.ui)):
+                raise ValueError("the installed status clock encoding has changed")
         plug_spec = PLUG_SPEC
         if PLUG_SPEC[1] in titles and "STR_PLUG_CARE_80" in array_source(self.ui, PLUG_SPEC[2]):
             plug_spec = PLUG_SPEC_CARE_80
@@ -138,11 +154,15 @@ class Layout:
                 return "charge_80"
             return PLUG_SAVED[(data[spec[5]] & spec[6]) >> spec[7]]
         index = ((data[spec[5]] & spec[6]) >> spec[7]) - spec[8]
+        if spec is STATUS_CLOCK_SPEC:
+            index = 1 - index
         return spec[3][index] if 0 <= index < len(spec[3]) else DEFAULTS[spec[0]]
 
     def changed(self, spec, value, data):
         changed = bytearray(data)
         index = spec[3].index(value)
+        if spec is STATUS_CLOCK_SPEC:
+            index = 1 - index
         is_plug = spec in (PLUG_SPEC, PLUG_SPEC_CARE_80)
         raw = (PLUG_ANSWERS[index] if is_plug else index + spec[8]) << spec[7]
         changed[spec[5]] = changed[spec[5]] & (255 ^ spec[6]) | raw
@@ -235,7 +255,7 @@ class Manager:
         runner = self.api.Tool(host=self.tool.host, volume_name=self.tool.volume_name,
                                sleep=self.tool.sleep, clock=self.tool.clock, wall=self.tool.wall)
         ran = runner.run_text(script, timeout)
-        after = self.read(self.language.recheck(context))
+        after = self.read(self.language.returned(context))
         expected = layout.changed(spec, value, before)
         if after == before:
             self.error("settings_not_applied", "the returned settings do not confirm the requested change")

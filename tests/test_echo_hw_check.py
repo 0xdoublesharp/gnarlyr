@@ -2,6 +2,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import unittest
@@ -45,7 +46,8 @@ def run_cli(*arguments, host=None):
 
 def sealed_settings(*, style=0, gain=0, equalizer=0, dac_filter=0, crossfeed=0,
                     replay_gain=0, prevent_clipping=True, skip_silence=False,
-                    speech_boost=False, speed_offset=0, orientation=0, text_size=1):
+                    speech_boost=False, speed_offset=0, orientation=0, text_size=1,
+                    music_order=None, music_hidden=0):
     data = bytearray(78)
     data[:4] = b"DSST"
     data[4] = 1
@@ -58,6 +60,10 @@ def sealed_settings(*, style=0, gain=0, equalizer=0, dac_filter=0, crossfeed=0,
     data[38 + 13] = ((style & 1) << 5) | (0x40 if skip_silence else 0) | (0x80 if speech_boost else 0)
     data[38 + 14] = (dac_filter & 7) | ((crossfeed & 3) << 5) | ((style & 2) << 6)
     data[58] = (style & 4) << 4
+    if music_order is not None:
+        for place, item in enumerate(music_order):
+            data[63 + place // 2] |= item << 4 * (place % 2)
+        data[70:72] = (0x8000 | music_hidden).to_bytes(2, "little")
     data[54:58] = echo_debug.fnv1a(data[:54]).to_bytes(4, "little")
     data[74:78] = echo_debug.fnv1a(data[58:74]).to_bytes(4, "little")
     return bytes(data)
@@ -252,6 +258,24 @@ class ReportChecks(unittest.TestCase):
 
         self.write_report()
         self.assert_failed_check("usb.dac.packets", None, "--require-dac")
+
+    def test_playback_scores_local_output_but_keeps_last_dac_stats_for_inspection(self):
+        medium = fixtures.medium("Internal storage", "ECHO", self.volume)
+        host = fixtures.FakeHost(fixtures.usb_tree(fixtures.player([medium])))
+        for underruns in (0, 1):
+            with self.subTest(underruns=underruns):
+                self.write_report(**{
+                    "script.state": "finished", "audio.output_underruns": underruns,
+                    "usb.dac.packets": 48000, "usb.dac.underruns": 11,
+                    "usb.dac.overflows": 0, "usb.dac.realigned": 0,
+                })
+                with patch.object(echo_debug.Tool, "wait_for_return", return_value=None):
+                    status, text = run_cli("playbook", "playback", "--build", BUILD, "--json", host=host)
+                score = json.loads(text)["playbooks"]["playback"]["scorecard"]
+                self.assertEqual(status, 1 if underruns else 0, score)
+                self.assertEqual(score["values"]["usb.dac.underruns"], 11)
+                self.assertFalse(any(item["name"].startswith("usb.dac.") for item in score["checks"]))
+                self.assert_failed_check("usb.dac.underruns", 11)
 
     def test_dac_test_writes_reconnect_dac_streams_and_scores_report(self):
         self.write_report(**{
@@ -452,6 +476,46 @@ class ReportChecks(unittest.TestCase):
             self.assertTrue(ui_res["rtc_ok"])
             self.assertEqual(ui_res["bad_lines"], [])
 
+    def test_folder_rows_count_every_file_type_the_player_lists(self):
+        table = (Path(__file__).resolve().parents[1] / "firmware/src/library/track_tags.c").read_text()
+        listed = {f".{name}" for name in re.findall(r'\{"(\w+)", TAG_FORMAT_', table)}
+        self.assertEqual(echo_hw_check.AUDIO_EXTENSIONS, listed)
+
+    def test_folder_playbooks_follow_the_owners_music_menu(self):
+        order = list(echo_hw_check.MUSIC_MENU_ORDER)
+        cases = (
+            ("no saved settings", b"", ["down"] * 9),
+            ("default menu", sealed_settings(), ["down"] * 9),
+            ("same menu, saved", sealed_settings(music_order=order), ["down"] * 9),
+            ("Search and Genres hidden", sealed_settings(music_order=order, music_hidden=1 << 11 | 1 << 9), ["down"] * 7),
+            ("Folders first", sealed_settings(music_order=[4, 0, *(item for item in order if item not in (0, 4))]),
+             ["up"] * 2),
+        )
+        for name, settings, keys in cases:
+            with self.subTest(name):
+                self.assertEqual(echo_hw_check.folders_menu_keys(settings), keys)
+                entry = echo_hw_check.folder_enter_lines(1, keys)
+                self.assertIn(",".join(["back", *keys, "play"]), entry)
+        for hidden in (4, 5):
+            with self.subTest(hidden=hidden), self.assertRaisesRegex(ValueError, "hides Folders or Cover Flow"):
+                echo_hw_check.folders_menu_keys(sealed_settings(music_order=order, music_hidden=1 << hidden))
+        shelf_first = [5, 12, *(item for item in order if item not in (5, 12))]
+        with self.assertRaisesRegex(ValueError, "Audiobooks or Podcasts"):
+            echo_hw_check.folders_menu_keys(sealed_settings(music_order=shelf_first))
+
+    def test_a_long_codec_batch_is_split_and_keeps_every_track(self):
+        tracks = [f"{number:02d} test.flac" for number in range(1, 15)]
+        items = [(index, tracks[index], 700, 2000, False, True) for index in range(8, 12)]
+        batch = {"name": "codecs", "folder": "Codec Checks", "row": 5,
+                 "windows": [{"label": tracks[index]} for index in range(8, 12)]}
+        parts = echo_hw_check.codec_batches(batch, items, ["down"] * 9)
+        self.assertEqual([part["name"] for part in parts], ["codecsa", "codecsb"])
+        self.assertEqual([window["label"] for part in parts for window in part["windows"]], tracks[8:12])
+        for part in parts:
+            self.assertEqual(part["script"].count("measure "), len(part["windows"]))
+            self.assertLessEqual(echo_hw_check.script_steps(part["script"]), echo_hw_check.SCRIPT_STEPS)
+        self.assertEqual(echo_hw_check.script_steps("build any\nset DAC filter=Fast, low latency\ndown,down,play\n"), 5)
+
     def test_codec_and_settings_playbook_scripts_fit_firmware_limits(self):
         catalog = {
             "internal_has_music": True,
@@ -519,7 +583,7 @@ class ReportChecks(unittest.TestCase):
             return ops, measures
 
         codec_plan = echo_hw_check.build_codec_plan(catalog)
-        self.assertEqual(len(codec_plan), 8)
+        self.assertEqual(sum(len(batch["windows"]) for batch in codec_plan), 27)
         self.assertEqual(codec_plan[-1]["name"], "qoa_codec")
         for batch in codec_plan:
             data = echo_debug.prepare_script(batch["script"], BUILD)
@@ -529,7 +593,7 @@ class ReportChecks(unittest.TestCase):
             self.assertLessEqual(measures, 4, f"{batch['name']} measures={measures}")
 
         settings_plan = echo_hw_check.build_settings_plan(1, track_idx=0)
-        self.assertEqual(len(settings_plan), 4)
+        self.assertEqual([len(batch["labels"]) for batch in settings_plan], [0, 4, 4, 4, 4])
         for batch in settings_plan:
             data = echo_debug.prepare_script(batch["script"], BUILD)
             self.assertLessEqual(len(data), echo_debug.SCRIPT_BYTES, batch["name"])

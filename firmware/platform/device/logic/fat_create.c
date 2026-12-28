@@ -18,30 +18,15 @@ enum {
     ATTRIBUTE_ARCHIVE = 0x20,
     ATTRIBUTE_LONG_NAME = 0x0F,
     CASE_FLAGS = 12,
-    LOWER_BASE = 0x08,
-    LOWER_EXTENSION = 0x10,
-    SHORT_NAME_LENGTH = 11,
-    SHORT_BASE_LENGTH = 8,
-    SHORT_EXTENSION_LENGTH = 3,
-    TAIL_BASE_LIMIT = 6,
-    TAIL_LIMIT = 99,
+    SHORT_NAME_LENGTH = FAT_SHORT_NAME_LENGTH,
     LONG_NAME_LAST = 0x40,
     CHARACTERS_PER_LONG_ENTRY = 13,
     LONG_ENTRY_CHECKSUM = 13,
-    MAXIMUM_LONG_ENTRIES = (FAT_RESERVE_NAME_LIMIT + CHARACTERS_PER_LONG_ENTRY - 1) /
-        CHARACTERS_PER_LONG_ENTRY,
-    MAXIMUM_DIRECTORY_ENTRIES = 65536,
     READ_AHEAD_SECTORS = 8
 };
 
 static const uint8_t LONG_NAME_OFFSETS[CHARACTERS_PER_LONG_ENTRY] = {1,  3,  5,  7,  9,  14, 16,
                                                                      18, 20, 22, 24, 28, 30};
-
-typedef struct ShortName {
-    uint8_t bytes[SHORT_NAME_LENGTH];
-    uint8_t case_flags;
-    bool needs_long_name;
-} ShortName;
 
 static uint32_t entries_per_fat_sector(const FatVolume *volume)
 {
@@ -112,50 +97,6 @@ static uint32_t end_of_chain_value(const FatVolume *volume)
     return volume->type == FAT_TYPE_16 ? FAT16_END_OF_CHAIN : FAT32_END_OF_CHAIN;
 }
 
-static void set_entry(const FatVolume *volume, uint8_t *sector, uint32_t within, uint32_t value)
-{
-    if (volume->type == FAT_TYPE_16) {
-        bytes_put_le16(sector + within * 2, value);
-        return;
-    }
-    if (volume->type == FAT_TYPE_32) {
-        value |= bytes_le32(sector + within * 4) & ~FAT32_ENTRY_MASK;
-    }
-    bytes_put_le32(sector + within * 4, value);
-}
-
-__attribute__((noinline)) bool fat_write_chain_run(FatVolume *volume, uint32_t first,
-                                                   uint32_t count, uint32_t last_value)
-{
-    if (first < FIRST_CLUSTER || count == 0 || count > volume->cluster_count ||
-        first - FIRST_CLUSTER > volume->cluster_count - count) {
-        return false;
-    }
-    uint32_t per_sector = entries_per_fat_sector(volume);
-    uint32_t last = first + count - 1;
-    uint32_t cluster = first;
-    while (cluster <= last) {
-        uint32_t sector_index = cluster / per_sector;
-        if (sector_index >= volume->fat_sectors) {
-            return false;
-        }
-        uint8_t *sector = fat_sector_for_update(volume, volume->fat_start + sector_index);
-        if (sector == NULL) {
-            return false;
-        }
-        do {
-            set_entry(volume, sector, cluster % per_sector,
-                      cluster < last ? cluster + 1 : last_value);
-            cluster++;
-        } while (cluster <= last && cluster % per_sector != 0);
-        if (!fat_write_fat_copies(volume, sector_index)) {
-            return false;
-        }
-    }
-    volume->fat_sector_valid = false;
-    return true;
-}
-
 static FatReserveResult has_free_clusters(FatVolume *volume, uint32_t needed)
 {
     uint32_t per_sector = entries_per_fat_sector(volume);
@@ -207,13 +148,13 @@ static bool claim_sector_entries(FatVolume *volume, uint32_t start, uint32_t lim
             chain->first = cluster;
         }
         if (local_prev != 0) {
-            set_entry(volume, sector, local_prev % per_sector, cluster);
+            fat_set_table_entry(volume, sector, local_prev % per_sector, cluster);
             dirty = true;
         }
         local_prev = cluster;
         chain->remaining--;
         if (chain->remaining == 0) {
-            set_entry(volume, sector, cluster % per_sector, end_of_chain_value(volume));
+            fat_set_table_entry(volume, sector, cluster % per_sector, end_of_chain_value(volume));
             dirty = true;
         }
     }
@@ -221,178 +162,11 @@ static bool claim_sector_entries(FatVolume *volume, uint32_t start, uint32_t lim
     return !dirty || fat_write_fat_copies(volume, sector_index);
 }
 
-static bool short_name_character(char character)
+static uint32_t long_entry_count(const FatNewEntry *entry, const FatShortName *name)
 {
-    static const char SPECIAL[] = "!#$%&'()-@^_`{}~";
-    if ((character >= 'A' && character <= 'Z') || (character >= 'a' && character <= 'z') ||
-        (character >= '0' && character <= '9')) {
-        return true;
-    }
-    for (const char *special = SPECIAL; *special != '\0'; special++) {
-        if (character == *special) {
-            return true;
-        }
-    }
-    return false;
-}
-
-static size_t last_dot(const char *name, size_t length)
-{
-    for (size_t index = length; index > 0; index--) {
-        if (name[index - 1] == '.') {
-            return index - 1;
-        }
-    }
-    return length;
-}
-
-static bool copy_part(const char *text, size_t length, uint8_t *out, size_t capacity,
-                      uint8_t *case_flag)
-{
-    bool lower = false;
-    bool upper = false;
-    if (length > capacity) {
-        return false;
-    }
-    for (size_t index = 0; index < length; index++) {
-        if (!short_name_character(text[index])) {
-            return false;
-        }
-        lower |= text[index] >= 'a' && text[index] <= 'z';
-        upper |= text[index] >= 'A' && text[index] <= 'Z';
-        out[index] = fat_upper_ascii(text[index]);
-    }
-    *case_flag = lower ? *case_flag : 0;
-    return !(lower && upper);
-}
-
-static void blank_short_name(ShortName *name)
-{
-    for (int index = 0; index < SHORT_NAME_LENGTH; index++) {
-        name->bytes[index] = ' ';
-    }
-    name->case_flags = 0;
-    name->needs_long_name = false;
-}
-
-static bool exact_short_name(const char *name, size_t length, ShortName *out)
-{
-    blank_short_name(out);
-    size_t dot = last_dot(name, length);
-    if (dot == 0 || last_dot(name, dot) != dot) {
-        return false;
-    }
-    uint8_t base_flag = LOWER_BASE;
-    uint8_t extension_flag = LOWER_EXTENSION;
-    size_t extension_length = dot < length ? length - dot - 1 : 0;
-    if (!copy_part(name, dot, out->bytes, SHORT_BASE_LENGTH, &base_flag) ||
-        !copy_part(name + length - extension_length, extension_length,
-                   out->bytes + SHORT_BASE_LENGTH, SHORT_EXTENSION_LENGTH, &extension_flag)) {
-        return false;
-    }
-    out->case_flags = (uint8_t)(base_flag | extension_flag);
-    return true;
-}
-
-static uint8_t basis_character(char character)
-{
-    return short_name_character(character) ? fat_upper_ascii(character) : '_';
-}
-
-static size_t basis_name(const char *name, size_t length, ShortName *out)
-{
-    blank_short_name(out);
-    out->needs_long_name = true;
-    size_t start = 0;
-    while (start < length && name[start] == '.') {
-        start++;
-    }
-    size_t dot = last_dot(name, length);
-    size_t base_end = dot > start ? dot : length;
-    size_t base_length = 0;
-    for (size_t index = start; index < base_end && base_length < SHORT_BASE_LENGTH; index++) {
-        if (name[index] != ' ' && name[index] != '.') {
-            out->bytes[base_length++] = basis_character(name[index]);
-        }
-    }
-    size_t extension_length = 0;
-    for (size_t index = base_end + 1; index < length && extension_length < 3; index++) {
-        if (name[index] != ' ') {
-            out->bytes[SHORT_BASE_LENGTH + extension_length++] = basis_character(name[index]);
-        }
-    }
-    if (base_length == 0) {
-        out->bytes[base_length++] = '_';
-    }
-    return base_length;
-}
-
-static void apply_tail(ShortName *name, size_t base_length, uint32_t number)
-{
-    uint8_t digits[2];
-    size_t digit_count = number < 10 ? 1 : 2;
-    digits[0] = (uint8_t)('0' + (digit_count == 2 ? number / 10 : number));
-    digits[1] = (uint8_t)('0' + number % 10);
-    size_t kept = base_length < TAIL_BASE_LIMIT ? base_length : TAIL_BASE_LIMIT;
-    kept = kept + 1 + digit_count <= SHORT_BASE_LENGTH ? kept : SHORT_BASE_LENGTH - 1 - digit_count;
-    size_t position = kept;
-    name->bytes[position++] = '~';
-    for (size_t index = 0; index < digit_count; index++) {
-        name->bytes[position++] = digits[index];
-    }
-    while (position < SHORT_BASE_LENGTH) {
-        name->bytes[position++] = ' ';
-    }
-}
-
-static bool same_short_name(const uint8_t *entry, const ShortName *name)
-{
-    for (int index = 0; index < SHORT_NAME_LENGTH; index++) {
-        if (entry[index] != name->bytes[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
-static FatReserveResult short_name_taken(FatVolume *volume, FatFile *parent, const ShortName *name)
-{
-    for (uint32_t index = 0; index < MAXIMUM_DIRECTORY_ENTRIES; index++) {
-        const uint8_t *entry = fat_read_entry(volume, parent, index);
-        if (entry == NULL || entry[0] == ENTRY_END) {
-            return FAT_RESERVE_CREATED;
-        }
-        if (entry[0] != ENTRY_DELETED && entry[ATTRIBUTES] != ATTRIBUTE_LONG_NAME &&
-            same_short_name(entry, name)) {
-            return FAT_RESERVE_EXISTS;
-        }
-    }
-    return FAT_RESERVE_CREATED;
-}
-
-static FatReserveResult choose_short_name(FatVolume *volume, FatFile *parent,
-                                          const FatNewEntry *entry, ShortName *name)
-{
-    if (exact_short_name(entry->name, entry->length, name)) {
-        bool taken = short_name_taken(volume, parent, name) == FAT_RESERVE_EXISTS;
-        return taken ? FAT_RESERVE_FAILED : FAT_RESERVE_CREATED;
-    }
-    size_t base_length = basis_name(entry->name, entry->length, name);
-    for (uint32_t number = 1; number <= TAIL_LIMIT; number++) {
-        apply_tail(name, base_length, number);
-        if (short_name_taken(volume, parent, name) == FAT_RESERVE_CREATED) {
-            return FAT_RESERVE_CREATED;
-        }
-    }
-    return FAT_RESERVE_FAILED;
-}
-
-static uint32_t long_entry_count(const FatNewEntry *entry, const ShortName *name)
-{
-    if (!name->needs_long_name) {
-        return 0;
-    }
-    return ((uint32_t)entry->length + CHARACTERS_PER_LONG_ENTRY - 1) / CHARACTERS_PER_LONG_ENTRY;
+    return name->needs_long_name ? ((uint32_t)entry->length + CHARACTERS_PER_LONG_ENTRY - 1) /
+                                       CHARACTERS_PER_LONG_ENTRY
+                                 : 0;
 }
 
 static uint16_t new_date(void)
@@ -400,17 +174,10 @@ static uint16_t new_date(void)
     return (uint16_t)((FAT_NEW_DATE_YEAR - 1980) << 9 | FAT_NEW_DATE_MONTH << 5 | FAT_NEW_DATE_DAY);
 }
 
-static void clear_entry(uint8_t *entry)
-{
-    for (int index = 0; index < ENTRY_SIZE; index++) {
-        entry[index] = 0;
-    }
-}
-
 static void fill_long_entry(uint8_t *out, const FatNewEntry *entry, uint32_t ordinal,
                             uint8_t checksum)
 {
-    clear_entry(out);
+    __builtin_memset(out, 0, ENTRY_SIZE);
     uint32_t count =
         ((uint32_t)entry->length + CHARACTERS_PER_LONG_ENTRY - 1) / CHARACTERS_PER_LONG_ENTRY;
     out[0] = (uint8_t)(ordinal | (ordinal == count ? LONG_NAME_LAST : 0));
@@ -428,7 +195,7 @@ static void fill_long_entry(uint8_t *out, const FatNewEntry *entry, uint32_t ord
 static void fill_short_entry(uint8_t *out, const uint8_t *name, uint8_t case_flags,
                              const FatFile *file)
 {
-    clear_entry(out);
+    __builtin_memset(out, 0, ENTRY_SIZE);
     for (int index = 0; index < SHORT_NAME_LENGTH; index++) {
         out[index] = name[index];
     }
@@ -442,8 +209,8 @@ static void fill_short_entry(uint8_t *out, const uint8_t *name, uint8_t case_fla
     bytes_put_le32(out + 28, file->directory ? 0 : file->size);
 }
 
-static bool write_entries(FatVolume *volume, FatFile *parent, uint32_t first,
-                          const FatNewEntry *entry, const ShortName *name, const FatFile *file)
+static bool write_long_entries(FatVolume *volume, FatFile *parent, uint32_t first,
+                               const FatNewEntry *entry, const FatShortName *name)
 {
     uint32_t long_entries = long_entry_count(entry, name);
     uint8_t checksum = fat_short_name_checksum(name->bytes);
@@ -454,8 +221,7 @@ static bool write_entries(FatVolume *volume, FatFile *parent, uint32_t first,
             return false;
         }
     }
-    fill_short_entry(bytes, name->bytes, name->case_flags, file);
-    return fat_write_entry(volume, parent, first + long_entries, bytes);
+    return true;
 }
 
 static uint32_t parent_cluster(const FatVolume *volume, const FatFile *parent)
@@ -527,7 +293,8 @@ static bool allocate_fragmented(FatVolume *volume, uint32_t clusters, uint32_t *
     }
     *first = chain.first;
     remember_allocation(volume, chain.prev, 1);
-    return fat_info_record(volume, volume->allocation_hint, clusters, false);
+    (void)fat_info_record(volume, volume->allocation_hint, clusters, false);
+    return true;
 }
 
 static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
@@ -552,22 +319,22 @@ static FatReserveResult grow_directory(FatVolume *volume, FatFile *parent,
         return FAT_RESERVE_FAILED;
     }
     remember_allocation(volume, added, 1);
-    if (!fat_info_record(volume, volume->allocation_hint, 1, false)) {
-        return FAT_RESERVE_FAILED;
-    }
+    (void)fat_info_record(volume, volume->allocation_hint, 1, false);
     parent->cursor_index = 0;
     parent->cursor_cluster = 0;
     return FAT_RESERVE_CREATED;
 }
 
-static FatReserveResult allocate_clusters(FatVolume *volume, uint32_t clusters, uint32_t *first)
+FatReserveResult fat_allocate_clusters(FatVolume *volume, uint32_t clusters, uint32_t *first)
 {
     FatReserveResult result = find_free_run(volume, clusters, first);
     if (result == FAT_RESERVE_CREATED) {
         remember_allocation(volume, *first, clusters);
-        bool ok = fat_write_chain_run(volume, *first, clusters, end_of_chain_value(volume)) &&
-                  fat_info_record(volume, volume->allocation_hint, clusters, false);
-        return ok ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
+        if (!fat_write_chain_run(volume, *first, clusters, end_of_chain_value(volume))) {
+            return FAT_RESERVE_FAILED;
+        }
+        (void)fat_info_record(volume, volume->allocation_hint, clusters, false);
+        return FAT_RESERVE_CREATED;
     }
     if (result != FAT_RESERVE_NO_SPACE || clusters <= 1) {
         return result;
@@ -579,8 +346,9 @@ static FatReserveResult allocate_clusters(FatVolume *volume, uint32_t clusters, 
     return allocate_fragmented(volume, clusters, first) ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }
 
-FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEntryLocation *where,
-                                uint32_t size)
+__attribute__((noinline)) FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent,
+                                                          const FatEntryLocation *where,
+                                                          uint32_t size)
 {
     FatTail tail;
     if (!fat_find_tail(volume, where, &tail)) {
@@ -589,7 +357,7 @@ FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEnt
     uint32_t needed = fat_size_clusters(volume, size);
     if (needed > tail.count) {
         uint32_t first = 0;
-        FatReserveResult result = allocate_clusters(volume, needed - tail.count, &first);
+        FatReserveResult result = fat_allocate_clusters(volume, needed - tail.count, &first);
         if (result != FAT_RESERVE_CREATED) {
             return result;
         }
@@ -607,15 +375,16 @@ FatReserveResult fat_grow_entry(FatVolume *volume, FatFile *parent, const FatEnt
     return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
 }
 
-FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatNewEntry *entry,
-                                  FatCreatedEntry *created)
+__attribute__((noinline)) FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent,
+                                                            const FatNewEntry *entry,
+                                                            FatCreatedEntry *created)
 {
-    ShortName name;
+    FatShortName name;
     FatSlotSearch slot = {.slot = 0};
-    uint32_t first = 0;
-    uint32_t clusters = fat_new_cluster_count(volume, entry);
+    uint32_t first = entry->staged != NULL ? entry->staged->first_cluster : 0;
+    uint32_t clusters = entry->staged != NULL ? 0 : fat_new_cluster_count(volume, entry);
     uint32_t entry_count = 0;
-    FatReserveResult result = choose_short_name(volume, parent, entry, &name);
+    FatReserveResult result = fat_choose_short_name(volume, parent, entry, &name);
     if (result == FAT_RESERVE_CREATED) {
         entry_count = long_entry_count(entry, &name) + 1;
         result = fat_find_free_entries(volume, parent, entry_count, &slot);
@@ -626,19 +395,163 @@ FatReserveResult fat_create_entry(FatVolume *volume, FatFile *parent, const FatN
             result = grow_directory(volume, parent, slot.existing_entries);
         }
     }
-    if (result == FAT_RESERVE_CREATED) {
-        result = allocate_clusters(volume, clusters, &first);
+    if (result == FAT_RESERVE_CREATED && entry->staged == NULL) {
+        result = fat_allocate_clusters(volume, clusters, &first);
     }
     if (result != FAT_RESERVE_CREATED) {
         return result;
     }
-    created->file = (FatFile){.first_cluster = first,
-                              .size = entry->directory ? UINT32_MAX : entry->size,
-                              .directory = entry->directory};
+    created->file = entry->staged != NULL
+                        ? *entry->staged
+                        : (FatFile){.first_cluster = first,
+                                    .size = entry->directory ? UINT32_MAX : entry->size,
+                                    .directory = entry->directory};
     created->slot = slot.slot;
     created->count = entry_count;
-    bool written = write_contents(volume, entry, &created->file, parent) &&
-                   fat_terminate_directory(volume, parent, &slot, entry_count) &&
-                   write_entries(volume, parent, slot.slot, entry, &name, &created->file);
-    return written ? FAT_RESERVE_CREATED : FAT_RESERVE_FAILED;
+    bool ready =
+        entry->staged != NULL ? true : write_contents(volume, entry, &created->file, parent);
+    if (!ready || !fat_terminate_directory(volume, parent, &slot, entry_count) ||
+        !write_long_entries(volume, parent, slot.slot, entry, &name)) {
+        if (entry->staged == NULL && ready) {
+            (void)fat_release_clusters(volume, &created->file);
+        }
+        return FAT_RESERVE_FAILED;
+    }
+    uint8_t short_entry[ENTRY_SIZE];
+    fill_short_entry(short_entry, name.bytes, name.case_flags, &created->file);
+    if (!fat_write_entry(volume, parent, slot.slot + entry_count - 1, short_entry)) {
+        if (entry->staged != NULL) {
+            entry->staged->first_cluster = 0;
+        }
+        return FAT_RESERVE_FAILED;
+    }
+    return FAT_RESERVE_CREATED;
+}
+
+static bool fat_exact_tail(FatVolume *volume, uint32_t first, uint32_t size, uint32_t *last)
+{
+    volume->read_error = false;
+    if (size == 0) {
+        *last = 0;
+        return first == 0;
+    }
+    uint32_t expected = fat_size_clusters(volume, size);
+    if (expected > volume->cluster_count || first < FIRST_CLUSTER ||
+        first - FIRST_CLUSTER >= volume->cluster_count) {
+        return false;
+    }
+    uint32_t eoc = volume->type == FAT_TYPE_32 ? 0x0FFFFFF8u : 0xFFF8u;
+    uint32_t cluster = first;
+    for (uint32_t count = 1; count <= expected; count++) {
+        uint32_t next = 0;
+        if (!fat_next_cluster(volume, cluster, &next)) {
+            if (volume->read_error || next < eoc || count != expected) {
+                return false;
+            }
+            *last = cluster;
+            return true;
+        }
+        if (count == expected) {
+            return false;
+        }
+        cluster = next;
+    }
+    return false;
+}
+
+static FatOverlap fat_chain_tail(FatVolume *volume, const FatFile *file, uint32_t *last)
+{
+    if (!fat_exact_tail(volume, file->first_cluster, file->size, last)) {
+        return volume->read_error ? FAT_OVERLAP_ERROR : FAT_OVERLAP_YES;
+    }
+    return FAT_OVERLAP_NONE;
+}
+
+/* Two valid acyclic EOC-terminated FAT chains share a cluster iff they share their terminal
+ * cluster. */
+static FatOverlap fat_files_overlap(FatVolume *volume, const FatFile *first, const FatFile *second)
+{
+    if (first->size == 0 || second->size == 0) {
+        return FAT_OVERLAP_NONE;
+    }
+    uint32_t first_last = 0;
+    uint32_t second_last = 0;
+    FatOverlap result = fat_chain_tail(volume, first, &first_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
+    }
+    result = fat_chain_tail(volume, second, &second_last);
+    if (result != FAT_OVERLAP_NONE) {
+        return result;
+    }
+    return first_last == second_last ? FAT_OVERLAP_YES : FAT_OVERLAP_NONE;
+}
+
+bool fat_valid_old_entry(FatVolume *volume, const FatEntryLocation *where)
+{
+    uint32_t last = 0;
+    return fat_exact_tail(volume, where->first_cluster, where->length, &last);
+}
+
+__attribute__((noinline)) FatReserveResult fat_replace_entry(FatVolume *volume, FatFile *parent,
+                                                             const FatEntryLocation *where,
+                                                             const FatNewEntry *entry)
+{
+    FatFile old = {.first_cluster = where->first_cluster,
+                   .size = where->length,
+                   .contiguous = where->contiguous};
+    if (entry->staged != NULL) {
+        FatOverlap overlap = fat_files_overlap(volume, &old, entry->staged);
+        if (overlap == FAT_OVERLAP_YES) {
+            entry->staged->first_cluster = 0;
+            return FAT_RESERVE_FAILED;
+        }
+        if (overlap == FAT_OVERLAP_ERROR) {
+            return FAT_RESERVE_UNAVAILABLE;
+        }
+    }
+    if (!fat_valid_old_entry(volume, where)) {
+        return entry->staged != NULL && volume->read_error ? FAT_RESERVE_UNAVAILABLE
+                                                           : FAT_RESERVE_FAILED;
+    }
+    FatFile fresh;
+    FatReserveResult result = fat_prepare_file(volume, entry, &fresh);
+    if (result != FAT_RESERVE_CREATED) {
+        return result;
+    }
+    if (entry->staged == NULL && fat_files_overlap(volume, &old, &fresh) != FAT_OVERLAP_NONE) {
+        return FAT_RESERVE_FAILED;
+    }
+    uint32_t slot = where->index + where->count - 1;
+    const uint8_t *existing = fat_read_entry(volume, parent, slot);
+    if (existing == NULL) {
+        if (entry->staged == NULL) {
+            (void)fat_release_clusters(volume, &fresh);
+        }
+        return entry->staged != NULL && volume->read_error ? FAT_RESERVE_UNAVAILABLE
+                                                           : FAT_RESERVE_FAILED;
+    }
+    uint8_t old_sfn[ENTRY_SIZE];
+    uint8_t sfn[ENTRY_SIZE];
+    __builtin_memcpy(old_sfn, existing, sizeof old_sfn);
+    __builtin_memcpy(sfn, existing, sizeof sfn);
+    if (volume->type == FAT_TYPE_32) {
+        bytes_put_le16(sfn + 20, (uint16_t)(fresh.first_cluster >> 16));
+    }
+    bytes_put_le16(sfn + 26, (uint16_t)fresh.first_cluster);
+    bytes_put_le32(sfn + 28, entry->size);
+    if (!fat_write_entry(volume, parent, slot, sfn)) {
+        fat_invalidate_cache(volume);
+        const uint8_t *current = fat_read_entry(volume, parent, slot);
+        if (current != NULL && __builtin_memcmp(current, old_sfn, sizeof old_sfn) == 0) {
+            if (entry->staged == NULL) {
+                (void)fat_release_clusters(volume, &fresh);
+            }
+        } else if (entry->staged != NULL) {
+            entry->staged->first_cluster = 0;
+        }
+        return FAT_RESERVE_FAILED;
+    }
+    (void)fat_release_clusters(volume, &old);
+    return FAT_RESERVE_CREATED;
 }

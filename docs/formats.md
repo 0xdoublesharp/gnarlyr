@@ -54,7 +54,7 @@ Second block (`F0–F15`):
 
 | Byte | Field |
 |---|---|
-| `F0` | bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 5 hold Back opens start screen, bit 6 Now Playing style bit 2 (with `E13` bit 5 and `E14` bit 7: `0` Cover, `1` Cassette, `2` VU, `3` Spectrum, `4` Cover (Full), `5` Audio Scope, `6` Stereo Wave, `7` reserved and displayed as Cover), bit 7 reserved (`0`) |
+| `F0` | bit 0 compact status bar, bit 1 standby, bits 2–3 standby power-off (`0–2`), bit 4 start/stop animation off, bit 5 hold Back opens start screen, bit 6 Now Playing style bit 2 (with `E13` bit 5 and `E14` bit 7: `0` Cover, `1` Cassette, `2` VU, `3` Spectrum, `4` Cover (Full), `5` Audio Scope, `6` Stereo Wave, `7` reserved and displayed as Cover), bit 7 hide status bar clock (`0` shown, `1` hidden) |
 | `F1` | bits 0–2 long-press action, bit 3 large volume steps (`LARGE_VOLUME_BIT = 0x08`), bit 4 Folder view (`0` Song titles, `1` File names; `FOLDER_FILE_NAMES_BIT = 0x10`), bit 5 Song lists (`0` Title & artist, `1` Title only; `HIDE_SONG_ARTISTS_BIT = 0x20`), bits 6–7 reserved (`0`) |
 | `F2` | Bluetooth volume (`0–60`) |
 | `F3` | bits 0–2 screen transition (`0–4`), bit 3 USB DAC screen timeout (`0` Off, `1` On), bit 4 Genre view (`0` Albums, `1` Artists), bit 5 Everscroll off (`0` On, `1` Off; `NO_EVERSCROLL_BIT = 0x20`), bit 6 hide button hints (`0` On, `1` Off; `HIDE_HINTS_BIT = 0x40`), bit 7 portrait Cover Flow (`0` Vertical, `1` Horizontal; `COVERS_ACROSS_BIT = 0x80`) |
@@ -179,14 +179,14 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `favorites.bin` | `DSFV`, 1 | Favorite albums, two copies in 4,096 bytes ([below](#favorites-and-bookmarks)) |
 | `bookmarks.bin` | `DSBK`, 1 | Audiobook and podcast positions, two copies in 8,192 bytes ([below](#favorites-and-bookmarks)) |
 | `books.bin` | `DSBP`, 1 | Places in text books and the reading options, two copies in 8,192 bytes ([below](#books)) |
-| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–14`: Seek forward, Rewind, Cycle gain, Next album, Previous album); `0` is the default. On wheel boards the default for Vol+ hold (byte `9`) is Next track and for Vol− hold (byte `11`) is Previous track, while `7` and `8` keep changing the volume. On other boards the default keeps changing the volume. Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
+| `buttons.bin` | `DSBT`, 1 | 32 bytes, FNV-1a at 28. Byte 6 bit 0: headset Vol hold (`0` skip, `1` repeat); bit 1: **Buttons wake screen** differs from the board default. Bytes `8–15`: 8 tap/hold actions (IDs `10–14`: Seek forward, Rewind, Cycle gain, Next album, Previous album); `0` is the default. On all boards the defaults for Vol+ hold (byte `9`) and Vol− hold (byte `11`) are Next track and Previous track. With default tap and hold actions, tap then hold to scroll the volume. Assign `7` or `8` to a hold for continuous volume up or down. Bytes `16–17`: Play+Vol and Menu+Vol chords (`0` Default, `1` Skip, `2` Seek, `3` Volume, `4` Off). Bytes `18–22` (wheel boards): wheel turn and Power + turn as chord values, then double-click Center, Vol− + turn right and Vol− + turn left as actions; `0` is the default |
 | `battery_model.bin` | `DSBR`, 1 | 32 bytes on internal storage: `u16` version (`4–5`), time-left enable (`6`), `u16` habit rate (`8–9`), four `u16` class rates (`10–17`: idle, light, heavy, screen-on), four `u8` window counts (`18–21`), zero (`22–27`), FNV-1a (`28–31`) |
 | `bluetooth.bin` | `BT`, 1 | 234 bytes: version (`2`), enabled (`3`), count (`4`, `0–6`), six 38-byte devices (`5–232`), preferred output (`233`) |
 | `time.bin` | `DSTM`, 1 | Saved clock sync |
 | `trial.bin` | `DSUT`, 1 | Trial update state |
 | Glyph faces / `extra.font` | `EGLF` / `EGXF`, 1 | `firmware/tools/glyph_pack.py`; `extra.font` lives in internal `/.gnarlyr/fonts/` |
 | `fonts/missing.txt` / `.count` | none | Missing code points from library names, then a NUL and those only same-name `.lrc` lyrics use (UTF-8, up to 4 bytes each, zero-padded to 48 KiB; `MISSING_FONTS_FILE_BYTES = 49,152`), and `u32` affected-name count; libraries with missing code points only in lyrics still trigger the on-device font notice |
-| `scan.bin` | `DSS2` | 52-byte card/internal fingerprints, firmware tag, and generation |
+| `scan.bin` | `DSS2` | 52 bytes for card and internal fingerprints, firmware tag, drive state, and generation, followed by a little-endian `u32` folder order revision (3) at offset 52 |
 | `tagcache.bin` | `DST`, 1 | Disposable 8 MiB two-bank tag cache for incremental rescans |
 
 ## Favorites and bookmarks

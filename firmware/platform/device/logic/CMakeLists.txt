@@ -172,8 +172,8 @@ add_library(echo_device_logic STATIC
     fat.c
     fat_long_name.c
     fat_list.c
-    fat_clear.c
     fat_create.c
+    fat_short_name.c
     fat_delete.c
     fat_extents.c
     fat_info.c
@@ -184,6 +184,7 @@ add_library(echo_device_logic STATIC
     fat_utf8.c
     fat_reserve.c
     storage_reserve_entry.c
+    storage_reserve_exfat_entry.c
     alac_accel.c
     ape_accel.c
     flac_accel.c

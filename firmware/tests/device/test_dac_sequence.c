@@ -1276,8 +1276,8 @@ enum {
     EXPECTED_MEDIUM_DB = 3,
     EXPECTED_HIGH_DB = 6,
     EXPECTED_BT_LOW_TOP = 0,
-    EXPECTED_BT_MEDIUM_TOP = 6,
-    EXPECTED_BT_HIGH_TOP = 12
+    EXPECTED_BT_MEDIUM_TOP = 0,
+    EXPECTED_BT_HIGH_TOP = 0
 };
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                           \
     BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
@@ -1323,25 +1323,26 @@ static void the_bluetooth_curve_compensates_for_each_dac_gain(void)
     static const struct {
         HalAudioGain gain;
         uint8_t top;
-        uint8_t safe_start;
-        uint8_t midpoint;
-        uint8_t first;
     } CASES[] = {
-        {HAL_AUDIO_GAIN_LOW, EXPECTED_BT_LOW_TOP, EXPECTED_BT_LOW_TOP + 8, EXPECTED_BT_LOW_TOP + 60,
-         EXPECTED_BT_LOW_TOP + 118},
-        {HAL_AUDIO_GAIN_MEDIUM, EXPECTED_BT_MEDIUM_TOP, EXPECTED_BT_MEDIUM_TOP + 8,
-         EXPECTED_BT_MEDIUM_TOP + 60, EXPECTED_BT_MEDIUM_TOP + 118},
-        {HAL_AUDIO_GAIN_HIGH, EXPECTED_BT_HIGH_TOP, EXPECTED_BT_HIGH_TOP + 8,
-         EXPECTED_BT_HIGH_TOP + 60, EXPECTED_BT_HIGH_TOP + 118},
+        {HAL_AUDIO_GAIN_LOW, EXPECTED_BT_LOW_TOP},
+        {HAL_AUDIO_GAIN_MEDIUM, EXPECTED_BT_MEDIUM_TOP},
+        {HAL_AUDIO_GAIN_HIGH, EXPECTED_BT_HIGH_TOP},
     };
+    CHECK_EQUAL(EXPECTED_BT_HIGH_TOP, BOARD_AUDIO_BT_HIGH_TOP);
     for (uint32_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
         HalAudioGain gain = CASES[i].gain;
+        uint8_t top = CASES[i].top;
         CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].first, dac_volume_value(1, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].midpoint, dac_volume_value(30, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].safe_start, dac_volume_value(56, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].top, dac_volume_value(60, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].top, dac_volume_value(80, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 59, dac_volume_value(1, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 36, dac_volume_value(24, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 30, dac_volume_value(30, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 15, dac_volume_value(45, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top, dac_volume_value(60, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top, dac_volume_value(80, DAC_CURVE_BLUETOOTH, gain));
+        for (uint8_t level = 1; level < DAC_VOLUME_LEVELS; level++) {
+            CHECK_EQUAL(dac_volume_value(level, DAC_CURVE_BLUETOOTH, gain) - 1,
+                        dac_volume_value((uint8_t)(level + 1), DAC_CURVE_BLUETOOTH, gain));
+        }
     }
 }
 
@@ -1500,6 +1501,37 @@ static bool set_single_chip_clock(const AudioRate *rate)
     return rate->rate == 48000;
 }
 
+static DacBus bus_that_reports_no_power_down(void)
+{
+    DacBus bus = fresh_bus();
+    fake.power_control[1] = 0xA6;
+    fake.done_after[1] = 255;
+    return bus;
+}
+
+static int power_down_polls(void)
+{
+    int polls = 0;
+    for (int index = 0; index < fake.count; index++) {
+        polls += fake.ops[index].kind == OP_DELAY && fake.ops[index].value == 5000 ? 1 : 0;
+    }
+    return polls;
+}
+
+static void single_chip_goes_on_40_ms_after_an_unreported_power_down(void)
+{
+    DacPcmReclock next = {
+        audio_clock_rate(48000), set_single_chip_clock, STOCK_START.filter, false, NULL, false};
+    DacBus bus = bus_that_reports_no_power_down();
+    CHECK(dac_reclock_pcm(&bus, next));
+    CHECK_EQUAL(8, power_down_polls());
+    CHECK_EQUAL(0xA6, fake.power_control[1]);
+    bus = bus_that_reports_no_power_down();
+    CHECK(dac_sequence_power_down(&bus));
+    CHECK_EQUAL(8, power_down_polls());
+    CHECK_EQUAL(0xF6, fake.power_control[1]);
+}
+
 static void single_chip_pcm_control_keeps_independent_volume_through_reclock(void)
 {
     DacBus bus = fresh_bus();
@@ -1567,6 +1599,7 @@ int main(void)
         TEST_CASE(single_chip_configure_sets_stereo_channels_and_skips_mono_table),
         TEST_CASE(single_chip_stereo_volume_writes_both_channels_on_0x66),
         TEST_CASE(single_chip_pcm_control_keeps_independent_volume_through_reclock),
+        TEST_CASE(single_chip_goes_on_40_ms_after_an_unreported_power_down),
         TEST_CASE(single_chip_dop_volume_writes_both_dsd_channels_on_0x66),
         TEST_CASE(single_chip_output_on_and_mute_control_the_mute_pin),
         TEST_CASE(volume_levels_map_onto_the_pcm_volume_scale),

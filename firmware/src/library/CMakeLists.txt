@@ -7,6 +7,7 @@ add_library(echo_library STATIC
     lyrics_embed.c
     favorites.c
     favorites_decode.c
+    favorites_edit.c
     library.c
     library_open.c
     library_browse.c
@@ -14,7 +15,10 @@ add_library(echo_library STATIC
     library_content.c
     library_genre_browse.c
     library_gain.c
+    library_names.c
+    library_shown.c
     library_view.c
+    library_view_text.c
     music_fingerprint.c
     sort_initial.c
     sort_key.c
@@ -36,6 +40,7 @@ add_library(echo_library_scan STATIC
     library_builder.c
     library_builder_albums.c
     library_builder_encode.c
+    library_builder_folders.c
     library_builder_model.c
     library_builder_paths.c
     library_builder_rank.c
@@ -70,7 +75,7 @@ if(NOT CMAKE_CROSSCOMPILING)
 endif()
 target_link_libraries(echo_library_scan
     PUBLIC echo_core echo_image echo_library
-    PRIVATE echo_options echo_codec
+    PRIVATE echo_options echo_compact echo_codec
 )
 if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
@@ -99,6 +104,7 @@ if(CMAKE_CROSSCOMPILING)
         library_builder.c
         library_builder_albums.c
         library_builder_encode.c
+        library_builder_folders.c
         library_builder_model.c
         library_builder_paths.c
         library_builder_rank.c

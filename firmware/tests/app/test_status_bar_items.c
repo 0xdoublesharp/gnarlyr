@@ -2,6 +2,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "gfx/text.h"
 #include "hal/display.h"
@@ -9,6 +10,7 @@
 #include "test_pack.h"
 #include "ui/header.h"
 #include "ui/status_bar.h"
+#include "ui/wheel_header.h"
 
 enum {
     HEADER_CAPTURE_PIXELS = HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE
@@ -408,6 +410,63 @@ static void a_title_starts_after_the_logo_in_both_orientations(void)
     }
 }
 
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"ar", "RTL", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+}
+
+static int items_under_the_title(const Theme *theme, const StatusBarState *state, Rect title)
+{
+    StatusBarLayout layout;
+    status_bar_layout(theme, state, &layout);
+    int covered = !rect_is_empty(rect_intersection(title, status_bar_battery_area(theme)));
+    for (int slot = 0; slot < STATUS_BAR_SLOTS; slot++) {
+        covered += (layout.items & (1u << slot)) != 0 &&
+                   !rect_is_empty(rect_intersection(title, layout.areas[slot]));
+    }
+    return covered;
+}
+
+static void check_title_is_clear(const Theme *theme, const char *title, unsigned hidden)
+{
+    Theme shown = *theme;
+    StatusBarState state = everything();
+    state.logo = true;
+    state.title_width = text_width(theme->fonts.header, title);
+    for (int item = 0; item < 8; item++) {
+        if ((hidden & (1u << item)) != 0) {
+            state = without(state, order_for(theme)[item]);
+        }
+    }
+    publish(&shown, &state);
+    Rect area = header_title_area(&shown, shown.fonts.header, title);
+    CHECK_EQUAL(0, items_under_the_title(&shown, &state, area));
+}
+
+static void check_titles_are_clear_in_every_layout(void)
+{
+    for (int look = 0; look < 2 * ORIENTATION_COUNT * TEXT_SIZE_COUNT; look++) {
+        Theme theme =
+            theme_for(look / 2 % ORIENTATION_COUNT, look / 2 / ORIENTATION_COUNT, look % 2 != 0);
+        for (unsigned hidden = 0; hidden < 1u << 8; hidden++) {
+            check_title_is_clear(&theme, "Home", hidden);
+            check_title_is_clear(&theme, "Sound and playback", hidden);
+        }
+    }
+}
+
+static void a_title_never_covers_a_status_item_in_either_reading_direction(void)
+{
+    check_titles_are_clear_in_every_layout();
+    attach_right_to_left();
+    check_titles_are_clear_in_every_layout();
+    i18n_detach();
+}
+
 static void crowded_status_icons_leave_long_titles_untouched(void)
 {
     static Color before[HEADER_CAPTURE_PIXELS];
@@ -626,6 +685,32 @@ static int ink_pixels(const Canvas *canvas, Rect area, Color background)
     }
     return count;
 }
+
+#if BOARD_INPUT_HAS_WHEEL
+static void check_back_hint_stays_in_its_place(const char *hint)
+{
+    Theme theme = theme_for(ORIENTATION_PORTRAIT, TEXT_SIZE_MEDIUM, false);
+    StatusBarState state = {.logo = true, .back = hint};
+    state.back_width = (int16_t)(WHEEL_HEADER_TEXT_X - theme.metrics.padding +
+                                 text_width(theme.fonts.small, hint));
+    Canvas canvas = draw_reported(&theme, state, "");
+    Rect place = status_bar_item_area(&theme, &state, STATUS_BAR_LOGO);
+    int right = place.x + place.width + 1;
+    Rect hinted = {WHEEL_HEADER_TEXT_X, 0, right - WHEEL_HEADER_TEXT_X,
+                   theme.metrics.header_height - 1};
+    Rect rest = {right, 0, theme.metrics.screen_width - right, hinted.height};
+    CHECK(ink_pixels(&canvas, hinted, theme.colors.header_background) > 0);
+    CHECK_EQUAL(0, ink_pixels(&canvas, rest, theme.colors.header_background));
+}
+
+static void the_back_hint_stays_beside_its_arrow_in_either_reading_direction(void)
+{
+    check_back_hint_stays_in_its_place("Back");
+    attach_right_to_left();
+    check_back_hint_stays_in_its_place("\xd7\x97\xd7\x96\xd7\xa8\xd7\x94");
+    i18n_detach();
+}
+#endif
 
 static void the_header_title_keeps_its_accents_and_descenders(void)
 {
@@ -849,6 +934,10 @@ int main(void)
         TEST_CASE(the_logo_is_drawn_once_at_the_left_of_the_header),
         TEST_CASE(the_position_sits_left_of_the_clock_in_both_orientations),
         TEST_CASE(a_title_starts_after_the_logo_in_both_orientations),
+        TEST_CASE(a_title_never_covers_a_status_item_in_either_reading_direction),
+#if BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(the_back_hint_stays_beside_its_arrow_in_either_reading_direction),
+#endif
         TEST_CASE(queue_formatting_accepts_a_future_side_prefix_and_an_empty_queue),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

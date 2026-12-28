@@ -10,6 +10,7 @@
 
 bool hal_file_remove(const char *path)
 {
+    board_storage_flush_discard();
     FatVolume *volume = board_route_volume(&path);
     return volume != NULL && fat_delete(volume, path);
 }

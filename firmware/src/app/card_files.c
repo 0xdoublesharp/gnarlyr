@@ -120,15 +120,25 @@ CORE_COLD static HalReserveResult reserve_covers(const char *path)
     return result;
 }
 
-/* A full card is not reported here, because Books says itself when it cannot save a place. Only the
-   first HAL_RESERVE_CLEARED_BYTES of a new file are cleared: the second copy of a deleted books.bin
-   could still be behind them. */
-static void finish_books(HalReserveResult result)
+/* A plain reservation clears only the first bank. Publish both banks empty so even an
+   interrupted creation cannot expose a deleted second copy to recovery. */
+static bool empty_store(void *context, void *bytes, uint32_t length)
 {
-    uint32_t nothing = 0;
-    if (result == HAL_RESERVE_CREATED) {
-        (void)hal_file_write_at(BOOKS_PATH, BOOK_STORE_SECOND_COPY, &nothing, sizeof nothing);
+    (void)context;
+    __builtin_memset(bytes, 0, length);
+    return true;
+}
+
+static HalReserveResult reserve_file(const CardFile *file)
+{
+    if (file->internal) {
+        return hal_internal_file_reserve(file->path, file->size);
     }
+    if (file->path == SPOKEN_STORE_PATH || file->path == BOOKS_PATH) {
+        return hal_file_publish(file->path, file->size, &(FileSource){.read = empty_store});
+    }
+    return file->path == COVER_CACHE_PATH ? reserve_covers(file->path)
+                                          : hal_file_reserve(file->path, file->size);
 }
 
 void card_files_reserve(CardFilesReport *report, size_t index)
@@ -137,12 +147,9 @@ void card_files_reserve(CardFilesReport *report, size_t index)
         return;
     }
     const CardFile *file = &CARD_FILES[index];
-    HalReserveResult result = file->internal ? hal_internal_file_reserve(file->path, file->size)
-                              : file->path == COVER_CACHE_PATH
-                                  ? reserve_covers(file->path)
-                                  : hal_file_reserve(file->path, file->size);
+    HalReserveResult result = reserve_file(file);
+    /* A full card is not reported here, because Books says itself when it cannot save a place. */
     if (file->path == BOOKS_PATH) {
-        finish_books(result);
         return;
     }
     report->card_full |= result == HAL_RESERVE_NO_SPACE && file->path != LISTENING_NAMES_PATH;

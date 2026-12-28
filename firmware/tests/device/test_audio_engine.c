@@ -692,6 +692,27 @@ static void a_starved_source_plays_silence_instead_of_the_previous_ring_lap(void
     CHECK(audio_engine_stats(&engine).underruns > 0);
 }
 
+static void a_late_next_song_begins_at_its_first_sample(void)
+{
+    start_scripted_engine(0, 1);
+    scripted.frames_per_open = 1;
+    CHECK(play_file("first", 0, 1));
+    queue_file("second", 2);
+    audio_engine_pump(&engine, 0);
+    audio_engine_pump(&engine, 0);
+    scripted.waits_before_frame = 1000;
+    uint32_t consumed = 16;
+    for (; consumed <= 160; consumed += 16) {
+        audio_engine_pump(&engine, consumed);
+        CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+        CHECK_EQUAL(0u, audio_engine_status(&engine).position_samples);
+    }
+    scripted.waits_before_frame = 0;
+    audio_engine_pump(&engine, consumed);
+    audio_engine_observe(&engine, consumed + 16);
+    CHECK_EQUAL(16u, audio_engine_status(&engine).position_samples);
+}
+
 static void starting_part_way_skips_to_that_sample(void)
 {
     start_engine();
@@ -1450,6 +1471,59 @@ static void audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing(vo
     CHECK(!audio_engine_processes_high_rate(&engine));
 }
 
+static bool joins_high_rate(uint32_t rate, uint32_t total, uint32_t decoded)
+{
+    engine.state = AUDIO_ENGINE_PLAYING;
+    engine.output_rate = rate;
+    engine.decode_track.stream.total_samples = total;
+    engine.frame.first_sample = decoded - 100;
+    engine.frame.samples = 100;
+    return audio_engine_joins_high_rate(&engine);
+}
+
+static void a_song_above_48_khz_ends_when_less_than_a_ring_is_left_to_decode(void)
+{
+    enum {
+        SONG = 5 * RING_FRAMES
+    };
+    start_scripted_engine(0, 0);
+    CHECK(!joins_high_rate(96000, SONG, SONG - RING_FRAMES));
+    CHECK(joins_high_rate(96000, SONG, SONG - RING_FRAMES + 1));
+    CHECK(joins_high_rate(192000, SONG, SONG));
+    CHECK(!joins_high_rate(48000, SONG, SONG));
+    CHECK(!joins_high_rate(96000, 0, SONG));
+    CHECK(joins_high_rate(96000, SONG, SONG));
+    engine.state = AUDIO_ENGINE_PAUSED;
+    CHECK(!audio_engine_joins_high_rate(&engine));
+    engine.state = AUDIO_ENGINE_STOPPED;
+    CHECK(!audio_engine_joins_high_rate(&engine));
+}
+
+static void a_song_above_48_khz_that_opens_is_waited_for_until_its_first_block(void)
+{
+    start_scripted_engine(0, 0);
+    scripted.rate = 96000;
+    scripted.frames_per_open = 2;
+    CHECK(play_file("first", 0, 1));
+    CHECK(audio_engine_joins_high_rate(&engine));
+    audio_engine_pump(&engine, 0);
+    CHECK(!audio_engine_joins_high_rate(&engine));
+    queue_file("second", 2);
+    audio_engine_pump(&engine, 0);
+    scripted.waits_before_frame = 2;
+    while (engine.decode_token != 2) {
+        audio_engine_pump(&engine, 0);
+    }
+    CHECK_EQUAL(1, scripted.closes);
+    CHECK(audio_engine_joins_high_rate(&engine));
+    while (scripted.waits_before_frame > 0) {
+        audio_engine_pump(&engine, 0);
+        CHECK(audio_engine_joins_high_rate(&engine));
+    }
+    audio_engine_pump(&engine, 0);
+    CHECK(!audio_engine_joins_high_rate(&engine));
+}
+
 static void changing_only_the_gains_keeps_the_filter_history(void)
 {
     static const HalAudioEqualizer LOUDER = {.band_hz = {100, 3150, 10000},
@@ -2094,6 +2168,8 @@ int main(void)
         TEST_CASE(hardware_equalizer_bypasses_the_software_equalizer_at_192_khz),
         TEST_CASE(only_software_processing_above_48_khz_is_high_rate_processing),
         TEST_CASE(audio_that_core_0_passes_on_unchanged_is_not_high_rate_processing),
+        TEST_CASE(a_song_above_48_khz_ends_when_less_than_a_ring_is_left_to_decode),
+        TEST_CASE(a_song_above_48_khz_that_opens_is_waited_for_until_its_first_block),
         TEST_CASE(ending_preview_on_the_same_curve_requests_apply_without_clearing_history),
         TEST_CASE(switching_curves_while_playing_leaves_no_step_in_the_samples),
         TEST_CASE(a_curve_switch_stays_smooth_when_the_ring_takes_a_few_frames_at_a_time),
@@ -2127,6 +2203,7 @@ int main(void)
         TEST_CASE(a_next_track_at_another_rate_waits_for_the_ring_to_drain),
         TEST_CASE(a_rate_change_plays_silence_while_the_output_runs_past_the_last_sample),
         TEST_CASE(a_starved_source_plays_silence_instead_of_the_previous_ring_lap),
+        TEST_CASE(a_late_next_song_begins_at_its_first_sample),
         TEST_CASE(starting_part_way_skips_to_that_sample),
         TEST_CASE(seeking_restarts_the_ring_at_the_new_place),
         TEST_CASE(replacing_a_track_discards_every_old_ring_word),

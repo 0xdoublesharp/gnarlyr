@@ -5,7 +5,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
-    PlayerImageHarness, FIRST_MIX_ROW, IDENTITY, MIX_FORMAT_CD74_ROW, SONG_ADD_TO_MIX_ROW, main,
+    PlayerImageHarness, IDENTITY, MIX_FORMAT_CD74_ROW, SONG_ADD_TO_MIX_ROW, main,
 )
 
 
@@ -40,7 +40,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         animated = machine.trace("discman_now_playing_animate")
         toasts = self.collect_toasts(machine)
-        rig.press_many("next", FIRST_MIX_ROW)
+        # The list selects the CD that was just burned.
         rig.press("play")
         rig.press_many("next", 2)
         started = rig.press("play")

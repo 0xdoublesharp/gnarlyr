@@ -377,6 +377,7 @@ class PlayerImageTest(PlayerImageHarness):
             dmac.audio_channel_busy = True
 
         rig.machine.hook_symbol("dmac_start_loop", occupy_channel)
+        self.stop_between_passes(rig.machine)
         self.assertEqual(0, self.call_firmware(rig.machine, "board_audio_bluetooth_start"))
         self.assertTrue(dmac.audio_channel_busy)
         dmac.audio_channel_busy = False

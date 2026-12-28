@@ -18,16 +18,12 @@ AppInputState app_input_state;
 
 enum {
     LOADER_KEYS = 1u << KEY_POWER | 1u << KEY_VOLUME_UP,
-    SIDE_HOLD_MS = 300
+    SIDE_HOLD_MS = 300,
+    VOLUME_TAP_HOLD_MS = 400
 };
 
 static const KeyConfig KEY_CONFIG = {
-    .timing =
-        {
-            .long_press_ms = 600,
-            .repeat_delay_ms = 400,
-            .repeat_interval_ms = 120,
-        },
+    .timing = {.long_press_ms = 600, .repeat_delay_ms = 400, .repeat_interval_ms = 120},
     .behaviors =
         {
             [KEY_VOLUME_UP] = KEY_BEHAVIOR_REPEAT,
@@ -37,10 +33,7 @@ static const KeyConfig KEY_CONFIG = {
             [KEY_BACK] = KEY_BEHAVIOR_TAP_OR_HOLD,
             [KEY_POWER] = KEY_BEHAVIOR_TAP_OR_HOLD,
         },
-    .long_press_ms =
-        {
-            [KEY_POWER] = 2000,
-        },
+    .long_press_ms = {[KEY_POWER] = 2000},
 };
 
 static const NowPlayingCommand HEADSET_COMMANDS[] = {
@@ -65,6 +58,7 @@ static const uint8_t ACTION_COMMANDS[BUTTON_ACTION_COUNT] = {
 
 void app_init_key_tracker(void)
 {
+    app_input_state.volume_tap_key = 0;
     key_tracker_init(&app_input_state.keys, &KEY_CONFIG);
 }
 
@@ -126,6 +120,14 @@ typedef struct WheelInput {
 } WheelInput;
 
 static WheelInput wheel_input;
+
+CORE_COLD static void drain_wheel(void)
+{
+    wheel_input.steps = 0;
+    app_input_state.wheel_turn = (WheelTurn){0};
+    key_tracker_drop_wheel(&app_input_state.keys);
+    hal_input_drop_wheel();
+}
 
 static bool follow_turned_scrub(uint32_t now_ms)
 {
@@ -195,18 +197,44 @@ static bool playback_keys(void)
     return !app_power_state.display_on || app_top_screen() == &app_screens.now_playing.screen;
 }
 
-static void pass_key(Key key, bool pressed, uint32_t time_ms, uint8_t chord)
+static bool volume_hold_skips(Key key)
 {
+    return app_input_state.keys.config.long_press_ms[key] == SIDE_HOLD_MS &&
+           app_settings.settings.button_actions[2 * (int)key] == BUTTON_ACTION_DEFAULT;
+}
+
+static void note_volume_tap(Key key, uint32_t time_ms)
+{
+    AppInputState *in = &app_input_state;
+    const KeyState *state = &in->keys.states[key];
+    bool tap = (state->chord == KEY_CHORD_NONE || state->chord == KEY_CHORD_VOLUME) &&
+               !state->long_press_sent && !state->hold_only && state->repeats == 0 &&
+               !deadline_elapsed(time_ms, state->pressed_at_ms, SIDE_HOLD_MS);
+    if (state->held && in->chord.held == KEY_CHORD_NONE && volume_hold_skips(key) && tap) {
+        in->volume_tap_key = (uint8_t)(key + 1);
+        in->volume_tap_ms = time_ms;
+    }
+}
+
+__attribute__((noinline)) static void pass_key(Key key, bool pressed, uint32_t time_ms,
+                                               uint8_t chord)
+{
+    AppInputState *in = &app_input_state;
     if (scrub_swallows(key, pressed, time_ms)) {
         return;
     }
     if (!pressed) {
-        key_tracker_key_up(&app_input_state.keys, key, time_ms);
-    } else if (chord != KEY_CHORD_NONE) {
-        key_tracker_chord_down(&app_input_state.keys, key, time_ms, playback_chord(chord));
-    } else {
-        key_tracker_key_down(&app_input_state.keys, key, time_ms);
+        note_volume_tap(key, time_ms);
+        key_tracker_key_up(&in->keys, key, time_ms);
+        return;
     }
+    uint8_t active = chord != KEY_CHORD_NONE ? playback_chord(chord)
+                     : volume_hold_skips(key) && in->volume_tap_key == (uint8_t)(key + 1) &&
+                             !deadline_elapsed(time_ms, in->volume_tap_ms, VOLUME_TAP_HOLD_MS)
+                         ? KEY_CHORD_VOLUME
+                         : KEY_CHORD_NONE;
+    in->volume_tap_key = 0;
+    key_tracker_chord_down(&in->keys, key, time_ms, active);
 }
 
 static bool chord_screen(void)
@@ -261,7 +289,7 @@ static uint8_t pass_through_chord(KeyStep step)
     return chord;
 }
 
-static uint8_t pass_steps(const KeyCrossingOut *out)
+__attribute__((noinline)) static uint8_t pass_steps(const KeyCrossingOut *out)
 {
     uint8_t chord = KEY_CHORD_NONE;
     for (int index = 0; index < out->count; index++) {
@@ -293,6 +321,7 @@ static void settle_crossing(uint32_t now_ms)
 
 static CORE_COLD void drop_seed_gestures(void)
 {
+    app_input_state.volume_tap_key = 0;
     key_crossing_reset(&app_input_state.crossing);
     key_tracker_cancel(&app_input_state.keys, KEY_VOLUME_UP);
     key_tracker_cancel(&app_input_state.keys, KEY_VOLUME_DOWN);
@@ -317,11 +346,11 @@ static void dispatch_transition(HalKeyTransition transition, Key key, bool scrip
     if (!scripted && app_top_screen()->keys == SCREEN_KEYS_TEST) {
         debug_loop_ladder(transition, chord != KEY_CHORD_NONE);
     }
-    switch (verdict) {
-    case KEY_LOCK_PASS:
-        break;
-    case KEY_LOCK_COMBO_STARTED:
-    case KEY_LOCK_SHORTCUT:
+    if (verdict == KEY_LOCK_REFUSED) {
+        toast_show(&app.toast,
+                   i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CENTER_LOCKED_HINT : STR_LOCKED_HINT),
+                   transition.time_ms);
+    } else if (verdict == KEY_LOCK_COMBO_STARTED || verdict == KEY_LOCK_SHORTCUT) {
         drop_seed_gestures();
         key_tracker_cancel(&app_input_state.keys, KEY_POWER);
         if (verdict == KEY_LOCK_SHORTCUT) {
@@ -335,24 +364,12 @@ static void dispatch_transition(HalKeyTransition transition, Key key, bool scrip
                 }
             }
         }
-        break;
-    case KEY_LOCK_REFUSED:
-        toast_show(&app.toast,
-                   i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CENTER_LOCKED_HINT : STR_LOCKED_HINT),
-                   transition.time_ms);
-        break;
-    case KEY_LOCK_SWALLOW:
-        break;
     }
-}
-
-static bool loader_gesture_key(Key key)
-{
-    return key == KEY_POWER || key == KEY_VOLUME_UP || key == KEY_VOLUME_DOWN;
 }
 
 static CORE_COLD void start_loader_keys(void)
 {
+    app_input_state.volume_tap_key = 0;
     key_tracker_cancel(&app_input_state.keys, KEY_POWER);
     key_tracker_cancel(&app_input_state.keys, KEY_VOLUME_UP);
     key_tracker_cancel(&app_input_state.keys, KEY_VOLUME_DOWN);
@@ -378,12 +395,8 @@ static bool loader_keys_take(HalKeyTransition transition, Key key)
     uint8_t bit = (uint8_t)(1u << transition.key);
     uint8_t held = app_input_state.raw_held;
     app_input_state.raw_held = transition.pressed ? held | bit : held & (uint8_t)~bit;
-    return follow_loader_keys(transition.time_ms) && loader_gesture_key(key);
+    return follow_loader_keys(transition.time_ms) && (key <= KEY_VOLUME_DOWN || key == KEY_POWER);
 }
-
-#if BOARD_INPUT_HAS_WHEEL
-static void drain_wheel(void);
-#endif
 
 static CORE_COLD bool dismiss_boot_splash(void)
 {
@@ -443,7 +456,9 @@ bool app_read_input(void)
     if (key_tracker_has_space(&app_input_state.keys, KEY_CROSSING_OUT_CAPACITY)) {
         settle_crossing(hal_clock_milliseconds());
     }
-    return key_tracker_has_space(&app_input_state.keys, KEY_CROSSING_OUT_CAPACITY);
+    // A pending ladder crossing can still cancel a hold with an earlier release.
+    return !app_input_state.crossing.state &&
+           key_tracker_has_space(&app_input_state.keys, KEY_CROSSING_OUT_CAPACITY);
 }
 
 void app_read_headset(void)
@@ -461,6 +476,7 @@ void app_read_headset(void)
 void app_drain_key_events(void)
 {
     KeyEvent event;
+    app_input_state.volume_tap_key = 0;
     while (key_tracker_next_event(&app_input_state.keys, &event)) {
     }
 #if BOARD_INPUT_HAS_WHEEL
@@ -472,12 +488,9 @@ _Static_assert(2 * KEY_VOLUME_UP == PLAYBACK_VOLUME_UP_TAP &&
                    2 * KEY_VOLUME_DOWN == PLAYBACK_VOLUME_DOWN_TAP &&
                    2 * KEY_PLAY == PLAYBACK_PLAY_TAP && 2 * KEY_MENU == PLAYBACK_MENU_TAP,
                "playback actions are ordered by key and gesture");
-
-_Static_assert(BUTTON_ACTION_REWIND == BUTTON_ACTION_SEEK_FORWARD + 1,
-               "seek forward and rewind actions are adjacent");
-
-_Static_assert(BUTTON_ACTION_VOLUME_DOWN == BUTTON_ACTION_VOLUME_UP + 1,
-               "volume up and volume down actions are adjacent");
+_Static_assert(BUTTON_ACTION_REWIND == BUTTON_ACTION_SEEK_FORWARD + 1 &&
+                   BUTTON_ACTION_VOLUME_DOWN == BUTTON_ACTION_VOLUME_UP + 1,
+               "paired playback actions are adjacent");
 
 static bool seek_action(ButtonAction action)
 {
@@ -489,23 +502,26 @@ void app_use_screen_key_behaviors(void)
     AppInputState *in = &app_input_state;
     bool chords = chord_screen();
     in->chord.allowed = !app_power_state.charging && chords;
+    bool test = app_top_screen()->keys == SCREEN_KEYS_TEST;
     bool playback = !app_power_state.display_on || app_top_screen()->hold_volume_keys;
+    bool playback_controls = in->chord.allowed && playback && !test;
     const uint8_t *actions = app_settings.settings.button_actions;
+    in->volume_tap_key = app_power_state.charging ? 0 : in->volume_tap_key;
     for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
         bool rocker = key < KEY_PLAY;
-        KeyBehavior behavior = rocker ? KEY_BEHAVIOR_REPEAT
-                               : chords || (BOARD_INPUT_HAS_WHEEL && key == KEY_PLAY)
-                                   ? KEY_BEHAVIOR_HOLD_AT_RELEASE
-                                   : KEY_BEHAVIOR_TAP_OR_HOLD;
         int tap = 2 * (int)key;
-        bool repeats = rocker ? (actions[tap] | actions[tap + 1]) != 0
+        bool assigned = (playback_controls && actions[tap + 1] != BUTTON_ACTION_DEFAULT) ||
+                        (key == KEY_MENU && !test && app_settings.settings.long_press_action);
+        bool defer = !assigned && (chords || (BOARD_INPUT_HAS_WHEEL && key == KEY_PLAY));
+        KeyBehavior behavior = rocker  ? KEY_BEHAVIOR_REPEAT
+                               : defer ? KEY_BEHAVIOR_HOLD_AT_RELEASE
+                                       : KEY_BEHAVIOR_TAP_OR_HOLD;
+        bool skips = rocker && playback_controls && actions[tap + 1] == BUTTON_ACTION_DEFAULT;
+        bool repeats = rocker ? skips || (actions[tap] | actions[tap + 1]) != 0
                               : seek_action((ButtonAction)actions[tap + 1]);
-#if BOARD_INPUT_HAS_WHEEL
-        bool skips =
-            rocker && in->chord.allowed && playback && actions[tap + 1] == BUTTON_ACTION_DEFAULT;
         in->keys.config.long_press_ms[key] = skips ? SIDE_HOLD_MS : 0;
-        repeats |= skips;
-        if (app_power_state.display_on && app_top_screen()->keys != SCREEN_KEYS_TEST &&
+#if BOARD_INPUT_HAS_WHEEL
+        if (app_power_state.display_on && !test &&
             key == rocker_key(KEY_VOLUME_DOWN,
                               rocker_volume_swapped_in(app_settings.settings.orientation))) {
             behavior = skips ? KEY_BEHAVIOR_HOLD_AT_RELEASE : KEY_BEHAVIOR_TAP_HOLD_REPEAT;
@@ -570,12 +586,6 @@ static void dispatch_to_screen(KeyEvent event, uint32_t now_ms)
     }
 }
 
-static bool ignored_power_tap(KeyEvent event)
-{
-    return app.options.ignore_power_taps && event.key == KEY_POWER &&
-           event.gesture == KEY_GESTURE_PRESS;
-}
-
 static CORE_COLD void wake_navigation(void)
 {
     app_cancel_edits();
@@ -587,14 +597,13 @@ static CORE_COLD void wake_navigation(void)
 
 CORE_COLD static void mapped_navigation(ButtonAction action, uint32_t now_ms)
 {
+    key_tracker_release_all(&app_input_state.keys);
     wake_navigation();
     app_render_state.slide.active = false;
     if (action == BUTTON_ACTION_HOME) {
         app_go_home(now_ms);
     } else if (app_player.has_track) {
-        Screen *screen = action == BUTTON_ACTION_UP_NEXT
-                             ? &app_screens.modules.playing.up_next.screen
-                             : &app_screens.now_playing.screen;
+        Screen *screen = &app_screens.modules.playing.up_next.screen;
         if (app_top_screen() != screen && app_apply_action(screen_action_push(screen), now_ms)) {
             app_screen_changed();
         }
@@ -637,22 +646,23 @@ CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
 
 CORE_COLD static bool configured_menu_hold(KeyEvent event)
 {
-    if (app_top_screen()->keys != SCREEN_KEYS_SHARED) {
-        return false;
-    }
-    if (!app_menu_hold(&app_screens, event)) {
+    if (app_top_screen()->keys != SCREEN_KEYS_SHARED || !app_menu_hold(&app_screens, event)) {
         return false;
     }
     wake_navigation();
     return true;
 }
 
-#if BOARD_INPUT_HAS_WHEEL
 static bool from_wheel(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
     return wheel_input.origin;
+#else
+    return false;
+#endif
 }
 
+#if BOARD_INPUT_HAS_WHEEL
 static uint8_t wheel_button(WheelButton button)
 {
     return app_settings.settings.wheel_buttons[button];
@@ -716,14 +726,6 @@ static bool tap_settles(void)
     return over && tap == TAP_WAITING;
 }
 
-CORE_COLD static void drain_wheel(void)
-{
-    wheel_input.steps = 0;
-    app_input_state.wheel_turn = (WheelTurn){0};
-    key_tracker_drop_wheel(&app_input_state.keys);
-    hal_input_drop_wheel();
-}
-
 CORE_COLD void app_take_wheel(HalWheelEvent wheel)
 {
     KeyEvent event;
@@ -740,6 +742,7 @@ CORE_COLD void app_take_wheel(HalWheelEvent wheel)
     screen->wheel_pages = action == BUTTON_CHORD_SKIP;
     screen->fast_list = action == BUTTON_CHORD_DEFAULT || action == BUTTON_CHORD_SEEK;
     if (wheel_control_event(wheel, &event)) {
+        app_input_state.volume_tap_key = 0;
         key_tracker_push_wheel(&app_input_state.keys, event);
     }
 }
@@ -768,7 +771,6 @@ bool app_next_input_event(KeyEvent *event)
 #endif
 }
 
-#if BOARD_INPUT_HAS_WHEEL
 static void skip_on_hold(KeyEvent *event)
 {
     if (event->gesture == KEY_GESTURE_LONG_PRESS && event->chord == KEY_CHORD_NONE &&
@@ -779,6 +781,7 @@ static void skip_on_hold(KeyEvent *event)
     }
 }
 
+#if BOARD_INPUT_HAS_WHEEL
 static bool side_volume(KeyEvent event, uint32_t now_ms)
 {
     if (from_wheel() || event.key > KEY_VOLUME_DOWN || event.chord != KEY_CHORD_NONE ||
@@ -786,10 +789,8 @@ static bool side_volume(KeyEvent event, uint32_t now_ms)
         return false;
     }
     if (!app_power_state.usb_chooser_charging) {
-        NowPlayingScreen *playing = &app_screens.now_playing;
-        now_playing_player_command(playing, now_playing_command_for(event), now_ms);
-        playing->feedback = NOW_PLAYING_FEEDBACK_VOLUME;
-        playing->feedback_started_ms = now_ms;
+        now_playing_player_command(&app_screens.now_playing, now_playing_command_for(event),
+                                   now_ms);
     }
     return true;
 }
@@ -853,11 +854,6 @@ static void dispatch_with_back(KeyEvent event, uint32_t now_ms)
         }
     }
 }
-#else
-static bool from_wheel(void)
-{
-    return false;
-}
 #endif
 
 void app_dispatch_key_events(uint32_t now_ms)
@@ -881,7 +877,9 @@ void app_dispatch_key_events(uint32_t now_ms)
 #endif
             continue;
         }
-        if ((pw->power.standby_active && event.key != KEY_POWER) || ignored_power_tap(event) ||
+        if ((pw->power.standby_active && event.key != KEY_POWER) ||
+            (app.options.ignore_power_taps && event.key == KEY_POWER &&
+             event.gesture == KEY_GESTURE_PRESS) ||
             (from_wheel() && !pw->power.display_on && !pw->charging)) {
             continue;
         }
@@ -890,8 +888,8 @@ void app_dispatch_key_events(uint32_t now_ms)
         if (take_tap(&event, now_ms)) {
             continue;
         }
-        skip_on_hold(&event);
 #endif
+        skip_on_hold(&event);
         PowerKeyOutcome outcome = power_policy_key(&pw->power, event, now_ms);
         if (event.chord && !outcome.background &&
             app_top_screen() != &app_screens.now_playing.screen) {

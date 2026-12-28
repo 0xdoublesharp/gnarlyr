@@ -15,15 +15,14 @@ enum {
 static const uint8_t WIDE_BITMAP[] = {0xFF, 0xFF};
 
 static const Glyph WIDE_GLYPHS[] = {
-    {'?', 0, 1, 1, 0, 1, 2},
-    {0x4EAC, 0, 2, 2, 0, 2, 3},
-    {0x6771, 0, 2, 2, 0, 2, 3},
+    {'?', 0, 1, 1, 0, 1, 2},   {'A', 0, 2, 2, 0, 2, 3},    {0x5D4, 0, 2, 2, 0, 2, 3},
+    {0x5E9, 0, 2, 2, 0, 2, 3}, {0x4EAC, 0, 2, 2, 0, 2, 3}, {0x6771, 0, 2, 2, 0, 2, 3},
 };
 
 static const Font WIDE_FONT = {
     .glyphs = WIDE_GLYPHS,
     .bitmap = WIDE_BITMAP,
-    .glyph_count = 3,
+    .glyph_count = sizeof WIDE_GLYPHS / sizeof WIDE_GLYPHS[0],
     .bitmap_size = sizeof WIDE_BITMAP,
     .ascent = 2,
     .descent = 0,
@@ -172,6 +171,19 @@ static void a_syllabic_script_shows_one_character(void)
     CHECK_EQUAL(1, initials.count);
 }
 
+static void a_right_to_left_title_has_its_first_initial_on_the_right(void)
+{
+    static const char HEBREW[] =
+        "\xD7\xA9\xD7\x99\xD7\xA8 \xD7\x94\xD7\x91\xD7\x95\xD7\xA7\xD7\xA8";
+    ArtInitials initials = placeholder_art_initials(&WIDE_FONT, HEBREW);
+    CHECK_EQUAL(2, initials.count);
+    CHECK_EQUAL(0x5D4, initials.letters[0]);
+    CHECK_EQUAL(0x5E9, initials.letters[1]);
+    initials = placeholder_art_initials(&WIDE_FONT, "A \xD7\xA9\xD7\x99\xD7\xA8");
+    CHECK_EQUAL('A', initials.letters[0]);
+    CHECK_EQUAL(0x5E9, initials.letters[1]);
+}
+
 static void words_whose_initial_has_no_glyph_are_passed_over(void)
 {
     check_initials("\xE6\x9D\xB1\xE4\xBA\xAC Nights", 'N', 0);
@@ -281,6 +293,7 @@ int main(void)
         TEST_CASE(slashes_dashes_and_ampersands_separate_words),
         TEST_CASE(lowercase_letters_are_shown_as_capitals),
         TEST_CASE(a_syllabic_script_shows_one_character),
+        TEST_CASE(a_right_to_left_title_has_its_first_initial_on_the_right),
         TEST_CASE(words_whose_initial_has_no_glyph_are_passed_over),
         TEST_CASE(text_without_letters_or_digits_has_no_initials),
         TEST_CASE(the_same_seed_always_gives_the_same_colours),

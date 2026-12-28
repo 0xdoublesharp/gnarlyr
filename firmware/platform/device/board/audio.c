@@ -67,7 +67,6 @@ enum {
     TONE_AMPLITUDE = 9000,
     MILLISECONDS_PER_SECOND = 1000,
     JACK_POLL_MS = 10,
-    SHORT_RING_ABOVE_HZ = 96000,
     LIGHT_CODECS = (1u << AUDIO_CODEC_FLAC) | (1u << AUDIO_CODEC_WAV) | (1u << AUDIO_CODEC_MP3) |
         (1u << AUDIO_CODEC_ALAC) | (1u << AUDIO_CODEC_AIFF)
 };
@@ -175,9 +174,9 @@ static void pump(void)
         }
         board_audio_source_fill(fill_budget);
     }
-    uint32_t pumps = engine.output_rate > SHORT_RING_ABOVE_HZ ? SHORT_RING_PUMPS
-                     : timing.rest_ms != 0 || low             ? RESTING_PUMPS
-                                                              : 1;
+    uint32_t pumps = engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ ? SHORT_RING_PUMPS
+                     : timing.rest_ms != 0 || low                   ? RESTING_PUMPS
+                                                                    : 1;
     for (uint32_t pump_index = 0; pump_index < pumps; pump_index++) {
         if (pump_index > 0) {
             update_consumed();
@@ -268,7 +267,7 @@ static bool stop_eq_pipe(void)
     if (using_core1) {
         return true;
     }
-    if (engine.output_rate > SHORT_RING_ABOVE_HZ) {
+    if (engine.output_rate > AUDIO_KEEP_CORE1_ABOVE_HZ) {
         board_core1_hold();
         return false;
     }
@@ -984,7 +983,7 @@ void hal_audio_service(void)
         routing.stream_service();
         return;
     }
-    if (!path.engine_ready || path.tone_active) {
+    if (!path.engine_ready || path.tone_active || board_audio_dsp_lent()) {
         return;
     }
     if (transferring) {
@@ -1141,7 +1140,8 @@ bool board_audio_running_low(void)
 
 static uint32_t full_enough(void)
 {
-    return engine.output_rate > SHORT_RING_ABOVE_HZ ? RING_FRAMES * 31 / 32 : RING_FRAMES * 3 / 4;
+    return engine.output_rate > AUDIO_SHORT_RING_ABOVE_HZ ? RING_FRAMES * 31 / 32
+                                                          : RING_FRAMES * 3 / 4;
 }
 
 static int32_t served_level(void)
@@ -1167,11 +1167,6 @@ void board_audio_top_up(void)
         highest = level > highest ? level : highest;
     } while (routing.stream_service == NULL && ring_below(full_enough()) &&
              now - gained < TOP_UP_MS && now - started < TOP_UP_LIMIT_MS);
-}
-
-static uint32_t catch_up_interval_ms(void)
-{
-    return audio_engine_processes_high_rate(&engine) && board_audio_running_low() ? 1 : 0;
 }
 
 static uint32_t handoff_ms(void)
@@ -1209,20 +1204,22 @@ static bool light_stream(uint32_t rate)
 uint32_t board_audio_plan_rest(bool dark)
 {
     uint32_t rate = path.engine_ready ? engine.output_rate : 0;
+    bool low = board_audio_running_low();
+    bool joining = audio_engine_joins_high_rate(&engine);
+    uint32_t hurry_ms = joining || (low && audio_engine_processes_high_rate(&engine)) ? 1 : 0;
     timing.rest_ms = 0;
     if (!dark || !transferring || path.tone_active || routing.stream_service != NULL || rate == 0) {
         timing.dark_clock_hold = false;
-        return catch_up_interval_ms();
+        return hurry_ms;
     }
     bool light = light_stream(rate);
-    bool switching = engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING;
-    bool low = switching || board_audio_running_low();
+    low |= joining || (engine.rate_pending && engine.state == AUDIO_ENGINE_PLAYING);
     if (low || !light) {
         timing.dark_clock_hold = low;
         (void)board_audio_ensure_clock();
         if (low) {
             if (board_bluetooth_powered()) {
-                return catch_up_interval_ms();
+                return hurry_ms;
             }
             timing.rest_ms = 1;
             return 1;
@@ -1267,8 +1264,8 @@ CORE_COLD bool board_audio_prepare_usb_eq(DacEqProgram *programs)
         !board_audio_process_prepare()) {
         return false;
     }
-    int count =
-        DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? USB_AUDIO_RATE_COUNT : USB_AUDIO_RATE_COUNT - 1;
+    int count = USB_AUDIO_RATE_COUNT - (DAC_CRYSTAL_HZ == DAC_MCLK_24_576_MHZ ? 0 : 1);
+    equalizer.budget = 0;
     programs[USB_AUDIO_RATE_COUNT - 1].enabled = false;
     for (int index = 0; index < count; index++) {
         uint32_t rate = USB_AUDIO_RATES[index];

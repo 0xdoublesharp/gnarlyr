@@ -160,16 +160,18 @@ void clock_screen_draw_unknown(Canvas *canvas, const Theme *theme, Rect content)
 {
     int pad = theme->metrics.padding;
     int width = content.width - 2 * pad;
-    int title = font_line_height(theme->fonts.title);
+    const char *name = i18n_text(STR_TIME_UNKNOWN);
+    int title =
+        label_wrap_count(theme->fonts.title, name, width) * font_line_height(theme->fonts.title);
     const char *hint = i18n_text(STR_TIME_UNKNOWN_HINT);
-    int lines = label_wrap_count(theme->fonts.body, hint, width);
-    int hint_height = lines * font_line_height(theme->fonts.body);
+    const Font *body = label_fitting_font(theme->fonts.body, theme->fonts.small, hint, width);
+    int hint_height = label_wrap_count(body, hint, width) * font_line_height(body);
     int room = clock_screen_layout(theme, "", NULL).hint.y - content.y;
     int top = content.y + (room - (title + pad / 2 + hint_height)) / 2;
-    draw_centered(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
-                  (Rect){pad, top, width, title}, i18n_text(STR_TIME_UNKNOWN));
+    label_draw_wrapped(canvas, (TextStyle){theme->fonts.title, theme->colors.text, false},
+                       (Label){.area = {pad, top, width, title}, .text = name});
     label_draw_wrapped(
-        canvas, (TextStyle){theme->fonts.body, theme->colors.text_secondary, false},
+        canvas, (TextStyle){body, theme->colors.text_secondary, false},
         (Label){.area = {pad, top + title + pad / 2, width, hint_height}, .text = hint});
 }
 

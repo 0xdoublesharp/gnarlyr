@@ -769,14 +769,34 @@ static void a_settings_page_keeps_a_long_value_beside_its_label(void)
     CHECK_EQUAL(TEST_ROW_HEIGHT, list_view_row_height(&view));
 }
 
-static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(void)
+static void attach_right_to_left(void)
 {
     static uint8_t rtl_pack[TEST_PACK_CAPACITY];
     uint32_t size = test_pack_build(rtl_pack, (TestPackLanguage){"ar", "RTL", NULL});
     rtl_pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
     test_pack_seal(rtl_pack, size);
     CHECK(i18n_attach(rtl_pack, size));
+}
 
+static void a_right_to_left_list_lines_latin_names_up_on_the_right(void)
+{
+    attach_right_to_left();
+    ListView view = list_of(3);
+    Canvas canvas = ui_test_canvas();
+    list_view_draw(&view, &canvas, theme_content_area(&TEST_THEME), 100);
+    for (int index = 0; index < 3; index++) {
+        Color ink = index == 0 ? TEST_THEME.colors.selection_text : TEST_THEME.colors.text;
+        Rect left = {0, row_rect(index).y, TEST_SCREEN_WIDTH / 2, TEST_ROW_HEIGHT};
+        Rect right = {TEST_SCREEN_WIDTH / 2, left.y, TEST_SCREEN_WIDTH / 2, TEST_ROW_HEIGHT};
+        CHECK(!ui_test_area_has_color(&canvas, left, ink));
+        CHECK(ui_test_area_has_color(&canvas, right, ink));
+    }
+    i18n_detach();
+}
+
+static void rtl_list_view_mirrors_focus_bar_icon_detail_chevron_and_scrollbar(void)
+{
+    attach_right_to_left();
     Theme theme = TEST_THEME;
     theme.colors.accent = 0x07FF;
     theme.metrics.padding = 4;
@@ -858,6 +878,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_selected_long_cjk_name_scrolls_in_its_row),
+        TEST_CASE(a_right_to_left_list_lines_latin_names_up_on_the_right),
         TEST_CASE(a_list_of_rows_that_fit_keeps_single_line_rows),
         TEST_CASE(one_label_too_long_turns_every_row_into_a_two_line_row),
         TEST_CASE(a_value_that_does_not_fit_beside_its_label_drops_under_it),

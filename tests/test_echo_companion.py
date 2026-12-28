@@ -12,14 +12,14 @@ import echo_companion
 import echo_debug_mcp
 import echo_language
 from test_echo_debug import VolumeCase, SYSTEM_LINES, report_text
-from test_echo_debug_loop import Clock, PlayerHost, script_report
+from test_echo_debug_loop import Clock, LateCardHost, PlayerHost, script_report
 
 BUILD = subprocess.check_output(["git", "rev-parse", "--short=7", "HEAD"], cwd=echo_debug.ROOT, text=True).strip()
 EXTENSION = bytes([0x02, 30, 40, 0, 0x01, 0x23, 0x45, 0x67, 0x08, 0x11, 0x01, 0, 0, 0, 0, 0])
 F_BLOCK = bytes([0x07, 0x05, 50]) + bytes(13)
 KEYS = ["text_size", "orientation", "brightness", "screen_timeout", "replay_gain", "prevent_clipping",
-        "cover_flow_direction", "clock_24h", "status_volume", "status_repeat", "status_position", "battery_style", "battery_percent",
-        "when_plugged_in"]
+        "cover_flow_direction", "clock_24h", "status_clock", "status_volume", "status_repeat", "status_position",
+        "battery_style", "battery_percent", "when_plugged_in"]
 
 
 def working_tree_show(snapshot, path):
@@ -61,7 +61,7 @@ class CompanionSettings(VolumeCase):
         self.write_report(report_text([line.replace("1051212", self.build) for line in SYSTEM_LINES]))
         self.path.write_bytes(saved_settings(flags, language))
 
-    def tool(self, mutate=None):
+    def tool(self, mutate=None, player=PlayerHost):
         self.sent = []
         def act():
             text = (self.debug / "run.txt").read_text()
@@ -69,7 +69,7 @@ class CompanionSettings(VolumeCase):
             if mutate is not None:
                 self.path.write_bytes(checked(mutate(bytearray(self.path.read_bytes()))))
             self.write_report(script_report(text, build=self.build, screenshots=()))
-        host = PlayerHost(self, act=act)
+        host = player(self, act=act)
         clock = Clock()
         return echo_debug.Tool(host, sleep=clock.sleep, clock=clock.time), host
 
@@ -116,6 +116,10 @@ class CompanionSettings(VolumeCase):
         self.assertEqual(host.ejected, [str(self.card), str(self.root)])
         self.assertIn("set Text size=Large\n", self.sent[0])
         self.assertEqual(len(self.sent), 1)
+
+    def test_a_card_that_mounts_after_the_internal_drive_is_waited_for(self):
+        tool, _ = self.tool(self.change(24, 2), LateCardHost)
+        self.assertTrue(tool.settings_set("text_size", "large")["verified"])
 
     def test_a_localized_pack_supplies_the_actual_menu_and_option_text(self):
         snapshot = echo_language.Snapshot(echo_debug, self.build)
@@ -516,6 +520,48 @@ class CompanionSettings(VolumeCase):
         expected[38] |= 4
         self.assertEqual(self.path.read_bytes(), checked(expected))
         self.assertIn("set Clock format=24-hour\n", self.sent[0])
+
+    def test_status_clock_requires_the_installed_hide_bit_before_reporting_success(self):
+        for old, new in (("PANEL_BYTE = 0", "PANEL_BYTE = 1"),
+                         ("PANEL_HIDE_CLOCK = 0x80", "PANEL_HIDE_CLOCK = 0x40"),
+                         ("PANEL_HIDE_CLOCK) == 0", "PANEL_HIDE_CLOCK) != 0"),
+                         ("STR_CLOCK, status_clock", "STR_CLOCK, clock_24h"),
+                         ("status_clock ? 0 : PANEL_HIDE_CLOCK", "status_clock ? PANEL_HIDE_CLOCK : 0")):
+            def show(snapshot, path, old=old, new=new):
+                return working_tree_show(snapshot, path).replace(old, new)
+            with self.subTest(old=old), mock.patch.object(echo_language.Snapshot, "show", show):
+                tool, host = self.tool()
+                with self.assertRaises(echo_debug.DebugError) as refused:
+                    tool.settings_set("status_clock", "on")
+                self.assertEqual(refused.exception.code, "settings_layout_unknown")
+                self.assert_no_write(host)
+
+    def test_older_firmware_without_a_clock_switch_still_offers_clock_format(self):
+        def show(snapshot, path):
+            text = working_tree_show(snapshot, path)
+            if path.endswith("settings_screens.c"):
+                return "\n".join(line for line in text.splitlines() if "CHOICE_STATUS_CLOCK" not in line)
+            return text.replace("PANEL_HIDE_CLOCK", "PANEL_RESERVED")
+        with mock.patch.object(echo_language.Snapshot, "show", show):
+            tool, host = self.tool()
+            settings = {s["key"] for s in tool.settings_list()["settings"]}
+            self.assertIn("clock_24h", settings)
+            self.assertNotIn("status_clock", settings)
+            self.assert_no_write(host)
+
+    def test_status_clock_uses_the_inverse_of_the_hide_bit(self):
+        before = self.path.read_bytes()
+        for current, target, panel in (("on", "off", before[58] | 0x80), ("off", "on", before[58])):
+            with self.subTest(target=target):
+                tool, _ = self.tool(self.change(58, panel))
+                listed = {item["key"]: item for item in tool.settings_list()["settings"]}
+                self.assertEqual(listed["status_clock"]["value"], current)
+                self.assertEqual(tool.settings_set("status_clock", target)["value"], target)
+                self.assertIn(f"set Clock={target.title()}\n", self.sent[0])
+                expected = bytearray(before)
+                expected[58] = panel
+                self.assertEqual(self.path.read_bytes(), checked(expected))
+                (self.debug / "run.txt").unlink(missing_ok=True)
 
     def test_status_bar_settings_use_e13_and_preserve_the_clock_offset_bytes(self):
         choices = (("status_volume", "on", 1), ("status_repeat", "on", 2),

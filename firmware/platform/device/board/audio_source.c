@@ -135,6 +135,16 @@ static AudioSource chosen_source(void)
                : core1_source_interface(&source.core1, (Core1Format)source.kind);
 }
 
+/* The song after this one has no time to start core 1, so the equalizer's pipe holds it ready. */
+CORE_COLD static void ready_core1(uint32_t sample_rate)
+{
+    if (sample_rate > AUDIO_KEEP_CORE1_ABOVE_HZ && !board_core1_streaming() &&
+        !hal_system_restart_pending()) {
+        board_audio_set_using_core1(board_core1_start_stream(CORE1_PROGRAM_FLAC));
+        board_audio_set_using_core1(false);
+    }
+}
+
 CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t start_ms,
                                   AudioTrackInfo *track)
 {
@@ -142,6 +152,7 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
     if (!board_audio_ensure_clock()) {
         return false;
     }
+    board_clock_restart_coast();
     source.kind = kind_of(path);
     source.unknown_format = source.kind == SOURCE_UNKNOWN;
     source.core1.unsupported = false;
@@ -170,6 +181,9 @@ CORE_COLD static bool open_chosen(void *context, const char *path, uint32_t star
     source.opening = false;
     close_preopened();
     source.sniff_kind = opened && keyed ? (uint8_t)(source.kind + 1) : 0;
+    if (opened) {
+        ready_core1(track->stream.sample_rate);
+    }
     return opened;
 }
 
@@ -234,10 +248,9 @@ void board_audio_source_reset_read_us(void)
 
 HalAudioProblem board_audio_source_unreadable_problem(void)
 {
-    if (source.unknown_format || (source.core1.unsupported && source.kind == SOURCE_WAVPACK)) {
-        return HAL_AUDIO_PROBLEM_FORMAT;
-    }
-    if (!source.core1.unsupported) {
+    bool unsupported =
+        source.kind == SOURCE_WAV ? source.wav.format.unsupported : source.core1.unsupported;
+    if (!unsupported && !source.unknown_format) {
         return HAL_AUDIO_PROBLEM_UNREADABLE;
     }
     if (source.kind == SOURCE_WMA) {
@@ -246,7 +259,7 @@ HalAudioProblem board_audio_source_unreadable_problem(void)
     if (source.kind == SOURCE_APE) {
         return HAL_AUDIO_PROBLEM_APE;
     }
-    return source.kind == SOURCE_M4A ? HAL_AUDIO_PROBLEM_AAC_ONLY : HAL_AUDIO_PROBLEM_UNREADABLE;
+    return source.kind == SOURCE_M4A ? HAL_AUDIO_PROBLEM_AAC_ONLY : HAL_AUDIO_PROBLEM_FORMAT;
 }
 
 uint32_t board_audio_source_handoff_frames(FlacInfo stream)

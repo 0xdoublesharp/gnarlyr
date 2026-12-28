@@ -28,6 +28,7 @@ CORE1_EQ_PIPE = 10
 CORE1_NO_REPLY = 2
 CORE1_REPLY_US = 500
 SLICE = 1000
+BOOT_SLICES = 100
 SLOT_FULL = 1
 RESULT_READY = 0
 RESULT_END = 2
@@ -153,8 +154,9 @@ class Core1:
         self.run_budget(SLICE)
 
     def boot(self, command=COMMAND_STREAM):
+        """Start a program. The sound waits for it at a song change, so a slow start is a failure."""
         self.put(SHARED + 0x0C, command)
-        for _ in range(2000):
+        for _ in range(BOOT_SLICES):
             self.run_slice()
             if self.word(SHARED) == READY_MAGIC:
                 return True

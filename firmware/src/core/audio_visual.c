@@ -3,7 +3,7 @@
 
 enum {
     AUDIO_VISUAL_OFFSETS_PER_SERVICE = 8,
-    AUDIO_VISUAL_FRAMES_PER_SERVICE = 64,
+    AUDIO_VISUAL_FRAMES_PER_SERVICE = 32,
     NEEDLE_SHIFT = 20,
     // 576 and 39360 millionths per millisecond step, as fractions of 1 << NEEDLE_SHIFT.
     NEEDLE_PULL = 604,

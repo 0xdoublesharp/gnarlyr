@@ -8,7 +8,7 @@
 
 enum {
     TOAST_DURATION_MS = 1500,
-    TOAST_MAX_LINES = 3,
+    TOAST_MAX_LINES = 4,
     TOAST_TEXT_BYTES = 160
 };
 
@@ -16,6 +16,7 @@ typedef struct Toast {
     char text[TOAST_TEXT_BYTES];
     uint32_t until_ms;
     bool visible;
+    bool at_top;
 } Toast;
 
 void toast_show(Toast *toast, const char *text, uint32_t now_ms);

@@ -5,6 +5,7 @@
 #include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "library/library_names.h"
 #include "settings/settings.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -75,7 +76,7 @@ static void load_artist(const Library *library, uint16_t track_index, char *arti
     artist[0] = '\0';
     if (library_read_track(library, track_index, &track) &&
         library_read_group(library, LIBRARY_ARTISTS, track.artist, &group)) {
-        (void)library_read_string(library, group.name, artist, capacity);
+        (void)library_shown_name(library, group.name, artist, capacity);
     }
 }
 
@@ -330,13 +331,7 @@ static void draw_artist_row(const BrowseScreen *browse, Canvas *canvas, int inde
     Label label = {
         {row.x + padding, row.y + title.height - TRACK_LIFT, row.width - 2 * padding, line},
         artist};
-    if (selected) {
-        label_draw_marquee(canvas, small, label, &theme->marquee,
-                           browse->now_ms - list->selection_changed_ms, theme_selection_fill(theme),
-                           MARQUEE_DRAW_FADES);
-    } else {
-        label_draw(canvas, small, label);
-    }
+    list_view_draw_text(list, canvas, small, label, selected, browse->now_ms);
 }
 
 static void draw_artist_list(const BrowseScreen *browse, Canvas *canvas, Rect content)

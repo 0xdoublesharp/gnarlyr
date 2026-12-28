@@ -51,7 +51,27 @@ typedef struct ThemeAssetKey {
     uint8_t text_size;
 } ThemeAssetKey;
 
+typedef enum ThemeCheckResult {
+    THEME_CHECK_MORE,
+    THEME_CHECK_VALID,
+    THEME_CHECK_FAILED
+} ThemeCheckResult;
+
+typedef struct ThemeCheck {
+    ThemeAsset current;
+    uint32_t end;
+    uint32_t expected;
+    uint32_t offset;
+    uint32_t crc;
+    uint16_t row;
+    uint8_t signature;
+    uint8_t count;
+    uint8_t asset;
+    bool verified;
+} ThemeCheck;
+
 typedef struct ThemePack {
+    ThemeCheck check;
     ThemePalette palette;
     uint8_t id[16];
     char name[THEME_PACK_NAME_BYTES];
@@ -65,6 +85,7 @@ typedef struct ThemePack {
     ThemeVisualStyle visual_style;
 } ThemePack;
 
+ThemeCheckResult theme_pack_continue(ThemeCheck *check, ByteSource source);
 bool theme_pack_open(ThemePack *pack, ByteSource source, uint32_t size, ThemePackCheck check);
 uint32_t theme_pack_crc(uint32_t crc, const uint8_t *bytes, uint32_t length);
 ThemeAsset theme_pack_asset(const uint8_t *bytes);

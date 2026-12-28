@@ -88,6 +88,13 @@ static void damaged_dsf_is_refused(void)
     dsf(2822400, 2, 32771);
     number(56, 22579200, 4, true);
     CHECK(!dsd_probe(input(), &track));
+    CHECK_EQUAL(DSD_UNSUPPORTED, dsd_identify(input(), &track));
+    dsf(2822400, 2, 32771);
+    number(56, 0, 4, true);
+    CHECK_EQUAL(DSD_INVALID, dsd_identify(input(), &track));
+    dsf(2822400, 2, 32771);
+    number(64, 0, 8, true);
+    CHECK_EQUAL(DSD_INVALID, dsd_identify(input(), &track));
 }
 
 static StreamControl control;
@@ -281,7 +288,7 @@ static uint32_t dff(uint32_t rate, uint32_t channels, uint32_t samples)
     number(at, rate, 4, false);
     at = dff_chunk(at + 4, "CHNL", 2 + channels * 4);
     number(at, channels, 2, false);
-    memcpy(bytes + at + 2, "SLFTSRGT", channels * 4);
+    memcpy(bytes + at + 2, "SLFTSRGTC   ", channels * 4);
     at = dff_chunk(at + 2 + channels * 4, "CMPR", 6);
     memcpy(bytes + at, "DSD ", 4);
     at = dff_chunk(at + 6, "DSD ", samples / 8 * channels);
@@ -376,7 +383,7 @@ static void only_requested_dsd64_uses_the_176_khz_transport(void)
         for (unsigned request = 0; request <= 1; request++) {
             DsdStream stream = {.request_dop = request != 0};
             AudioTrackInfo track;
-            CHECK(dsd_stream_start_mode(&stream, input(), 5, &track));
+            CHECK_EQUAL(DSD_READY, dsd_stream_open(&stream, input(), 5, &track));
             bool dop = request != 0 && ratio == 1;
             CHECK_EQUAL(dop, track.dop);
             CHECK_EQUAL(dop ? 176400 : 88200, track.stream.sample_rate);
@@ -384,7 +391,7 @@ static void only_requested_dsd64_uses_the_176_khz_transport(void)
                         track.stream.total_samples);
             CHECK_EQUAL(dop ? 0x80 : 0, stream.header[31]);
             stream.request_dop = request != 0;
-            CHECK(dsd_stream_start_mode(&stream, input(), 60000, &track));
+            CHECK_EQUAL(DSD_READY, dsd_stream_open(&stream, input(), 60000, &track));
             CHECK_EQUAL(dop, track.dop);
         }
     }
@@ -672,26 +679,47 @@ static void failed_dsd_opens_and_reads_release_the_source(void)
     fail_reads = false;
 }
 
+static void check_refusal(const char *path, bool unsupported)
+{
+    control = (StreamControl){0};
+    StreamRegion region = {
+        .control = &control, .samples = output, .ring = ring, .ring_bytes = sizeof ring};
+    core1_source_init(&producer, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
+                      127);
+    producer.dsd = &adapter;
+    AudioSource audio = core1_source_interface(&producer, CORE1_FORMAT_DSD);
+    AudioTrackInfo track = {.audio_bytes = 123};
+    CHECK(!audio.open(audio.context, path, 0, &track));
+    CHECK_EQUAL(unsupported, producer.unsupported);
+    CHECK_EQUAL(123, track.audio_bytes);
+    CHECK_EQUAL(0, control.generation);
+    CHECK(!producer.file_open && !producer.streaming);
+    audio.close(audio.context);
+}
+
 static void rates_above_the_core1_instruction_floor_are_refused_before_streaming(void)
 {
-    static const uint32_t RATES[] = {11289600};
-    static const uint32_t CHANNELS[] = {2};
-    for (uint32_t index = 0; index < 1; index++) {
-        dsf(RATES[index], CHANNELS[index], 64000);
-        control = (StreamControl){0};
-        StreamRegion region = {
-            .control = &control, .samples = output, .ring = ring, .ring_bytes = sizeof ring};
-        core1_source_init(&producer, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
-                          127);
-        producer.dsd = &adapter;
-        AudioSource audio = core1_source_interface(&producer, CORE1_FORMAT_DSD);
-        AudioTrackInfo track = {.audio_bytes = 123};
-        CHECK(!audio.open(audio.context, "too_fast.dsf", 0, &track));
-        CHECK_EQUAL(123, track.audio_bytes);
-        CHECK_EQUAL(0, control.generation);
-        CHECK(!producer.file_open && !producer.streaming);
-        audio.close(audio.context);
-    }
+    dsf(11289600, 2, 64000);
+    check_refusal("too_fast.dsf", true);
+}
+
+static void multichannel_and_dst_are_unsupported_but_damaged_files_are_unreadable(void)
+{
+    dsf(2822400, 6, 64000);
+    number(48, 7, 4, true);
+    check_refusal("surround.dsf", true);
+    dff(2822400, 3, 64000);
+    check_refusal("surround.dff", true);
+    uint32_t offset = dff(2822400, 2, 64000);
+    memcpy(bytes + offset - 18, "DST ", 4);
+    check_refusal("compressed.dff", true);
+    offset = dff(2822400, 2, 64000);
+    memcpy(bytes + offset - 12, "DST ", 4);
+    check_refusal("compressed.dff", true);
+    length--;
+    check_refusal("truncated.dff", false);
+    dsf(2822400, 0, 64000);
+    check_refusal("invalid.dsf", false);
 }
 
 int main(void)
@@ -707,6 +735,7 @@ int main(void)
         TEST_CASE(dsd_conversion_is_pinned_bit_for_bit_across_layouts_and_starved_reads),
         TEST_CASE(failed_dsd_opens_and_reads_release_the_source),
         TEST_CASE(rates_above_the_core1_instruction_floor_are_refused_before_streaming),
+        TEST_CASE(multichannel_and_dst_are_unsupported_but_damaged_files_are_unreadable),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

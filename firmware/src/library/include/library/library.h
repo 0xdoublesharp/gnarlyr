@@ -8,6 +8,9 @@
 
 #define LIBRARY_UNKNOWN_ARTIST "Unknown Artist"
 #define LIBRARY_UNKNOWN_ALBUM "Unknown Album"
+#define LIBRARY_UNKNOWN_GENRE "Unknown Genre"
+#define LIBRARY_CHAPTER_PREFIX "Chapter "
+#define LIBRARY_TRACK_PREFIX "Track "
 
 typedef enum LibrarySection {
     LIBRARY_TRACKS,
@@ -29,7 +32,8 @@ enum {
     LIBRARY_NONE = 0xFFFF,
     LIBRARY_FOLDER_SHEET = 1,
     LIBRARY_FOLDER_CHAPTERS = 2,
-    LIBRARY_FOLDER_NAMED = 4
+    LIBRARY_FOLDER_NAMED = 4,
+    LIBRARY_FOLDER_TITLED = 8
 };
 
 typedef enum LibraryStatus {
@@ -49,6 +53,7 @@ typedef struct LibrarySectionInfo {
 
 enum {
     LIBRARY_EXTRA_CAPACITY = 256,
+    LIBRARY_EXTRA_NAME_BYTES = 16,
     LIBRARY_HIDDEN_CAPACITY = 12
 };
 
@@ -60,7 +65,7 @@ typedef struct LibraryHidden {
 } LibraryHidden;
 
 typedef struct LibraryExtraPlaylist {
-    const char *name;
+    char name[LIBRARY_EXTRA_NAME_BYTES];
     uint16_t playlist;
     uint16_t count;
     uint16_t tracks[LIBRARY_EXTRA_CAPACITY];
@@ -74,6 +79,7 @@ typedef struct Library {
     uint32_t content_fingerprint;
     uint32_t size;
     bool content_known;
+    bool folder_files;
 } Library;
 
 typedef struct LibraryTrack {

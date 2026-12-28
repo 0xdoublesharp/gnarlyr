@@ -5,6 +5,7 @@
 #include "cassette_art.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "core/utf8.h"
 #include "home_art.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
@@ -221,6 +222,7 @@ void mixtape_ui_refresh(MixtapeUi *ui)
 static void enter_mode(MixtapeUi *ui, uint8_t mode)
 {
     ui->mode = mode;
+    ui->character = 1;
     follow_mode(ui);
     list_view_init(&ui->list, &ui->model, ui->config.theme, ui->now_ms);
     refresh_labels(ui);
@@ -294,13 +296,11 @@ static bool new_slot(MixtapeUi *ui, int format)
     return true;
 }
 
-static bool start_save(MixtapeUi *ui)
+static void start_save(MixtapeUi *ui)
 {
     if (!mixtape_ui_save(ui)) {
         mixtape_ui_message(ui, i18n_text(STR_MIXTAPE_SAVE_FAILED));
-        return false;
     }
-    return true;
 }
 
 static void load_mix(MixtapeUi *ui, uint8_t purpose, bool playback)
@@ -484,25 +484,25 @@ static void edit_name(MixtapeUi *ui, KeyEvent event)
         }
 #endif
         ui->character = (uint8_t)((ui->character + direction + count) % count);
-    } else if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_LONG_PRESS) {
+        return;
+    }
+    const char *end = ui->name, *last = end;
+    while (*end != 0) {
+        last = end;
+        (void)utf8_next(&end);
+    }
+    size_t length = (size_t)(end - ui->name);
+    if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_LONG_PRESS) {
+        while (length > 0 && ui->name[length - 1] == ' ') {
+            ui->name[--length] = 0;
+        }
         start_save(ui);
-    } else if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_PRESS) {
-        char old[MIX_NAME_BYTES];
-        name_copy(old, ui->name);
-        StringBuilder builder = string_builder_make(ui->name, sizeof ui->name);
-        string_builder_append(&builder, old);
-        string_builder_append_char(&builder, CHARACTERS[ui->character]);
+    } else if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_PRESS &&
+               length + 1 < sizeof ui->name) {
+        ui->name[length] = CHARACTERS[ui->character];
+        ui->name[length + 1] = 0;
     } else if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS) {
-        int length = 0;
-        while (ui->name[length] != 0) {
-            length++;
-        }
-        if (length > 0) {
-            do {
-                length--;
-            } while (length > 0 && ((uint8_t)ui->name[length] & 0xc0u) == 0x80u);
-            ui->name[length] = 0;
-        }
+        ui->name[last - ui->name] = 0;
     }
 }
 
@@ -592,10 +592,7 @@ static void update(void *context, uint32_t now_ms)
 const char *mixtape_ui_name_view(const char *name, const Font *font, int width)
 {
     while (*name != 0 && text_width(font, name) > width) {
-        name++;
-        while (((uint8_t)*name & 0xc0u) == 0x80u) {
-            name++;
-        }
+        (void)utf8_next(&name);
     }
     return name;
 }
@@ -613,12 +610,15 @@ static void draw_name(const MixtapeUi *ui, Canvas *canvas)
     label_draw(canvas, style,
                (Label){area, mixtape_ui_name_view(ui->name, style.font, area.width)});
     int count = (int)sizeof CHARACTERS - 1;
-    char selected[] = {' ', ' ', ' ', ' ', '[', ' ', ']', ' ', ' ', ' ', ' ', 0};
+    char letter[] = "    [ ]    ";
+    char space[] = "    [·]    ";
+    char *selected = ui->character == 0 ? space : letter;
+    int right = ui->character == 0 ? 9 : 8;
     selected[0] = CHARACTERS[(ui->character + count - 2) % count];
     selected[2] = CHARACTERS[(ui->character + count - 1) % count];
-    selected[5] = CHARACTERS[ui->character];
-    selected[8] = CHARACTERS[(ui->character + 1) % count];
-    selected[10] = CHARACTERS[(ui->character + 2) % count];
+    letter[5] = CHARACTERS[ui->character];
+    selected[right] = CHARACTERS[(ui->character + 1) % count];
+    selected[right + 2] = CHARACTERS[(ui->character + 2) % count];
     area.y += area.height;
     label_draw(canvas, style, (Label){area, selected});
     static const FooterHint hints[] = {{FOOTER_KEY_PLAY, STR_HINT_ADD},

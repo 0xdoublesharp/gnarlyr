@@ -25,7 +25,7 @@ MODULE_REGION = "MODULE_RAM"
 MODULE_WINDOWS = {"dsp": "DSP_RAM", "ogg": "DSP_RAM", "process": "PROCESS_RAM",
                   "extension": "EXTENSION_RAM", "extension2": "EXTENSION2_RAM", "source": "DSP_RAM",
                   "effects": "EFFECTS_RAM", "dsd": "DSP_RAM", "ape_wma": "DSP_RAM",
-                  "reserve": "DSP_RAM", "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM",
+                  "reserve": "DSP_RAM", "reserve_exfat": "DSP_RAM", "m4a_fragment": "DSP_RAM", "persist": "DSP_RAM",
                   "ledger": "DSP_RAM", "debug_report": "DSP_RAM", "debug_records": "DSP_RAM",
                   "bluetooth": "BLUETOOTH_RAM"}
 USB_IMAGE_REGION = "USB_IMAGE"
@@ -294,8 +294,8 @@ def module_problems(device_map, modules):
             problems.append(f"module {name} is not linked for the main program's module slot")
             continue
         code, zeroed = module_extent(module_map)
-        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "m4a_fragment", "persist",
-                    "debug_report", "debug_records") and zeroed:
+        if name in ("dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "reserve_exfat",
+                    "m4a_fragment", "persist", "debug_report", "debug_records") and zeroed:
             problems.append("the audio module must keep all state in its caller")
         if name in ("extension", "extension2") and zeroed:
             problems.append("the extension module must keep all state in the main program")
@@ -371,7 +371,8 @@ BUDGET_FLOORS = {
 }
 BUDGET_MODULES = {"views", "settings", "library", "listening", "dsp", "ogg", "process", "extension",
                   "extension2", "playing", "effects", "source", "dsd",
-                  "equalizer", "ape_wma", "trial", "stage", "format", "reserve", "m4a_fragment",
+                  "equalizer", "ape_wma", "trial", "stage", "format", "reserve", "reserve_exfat",
+                  "m4a_fragment",
                   "persist", "tape"}
 BUDGET_PRESET_MODULES = {"release": set(), "device": {"debug_report", "debug_records"}}
 BUDGET_MAPS = {"echo_usb_overlay.map", "echo_rescan_overlay.map", "echo_core1.map", "echo_core1_mp3.map",

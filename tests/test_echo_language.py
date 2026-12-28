@@ -12,7 +12,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parent), str(Path(__file__).resolve
 import echo_debug
 import echo_debug_mcp
 import echo_language
-from test_echo_debug_loop import Clock, PlayerHost, script_report
+from test_echo_debug_loop import Clock, LateCardHost, PlayerHost, script_report
 from test_echo_debug import VolumeCase, SYSTEM_LINES, report_text, medium, player, usb_tree, FakeHost
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -212,6 +212,10 @@ class LanguageCommands(VolumeCase):
                 self.assertTrue(result["run"]["waited"])
                 self.assertEqual(host.ejected, [str(self.card), str(self.root)])
                 self.assertEqual(result["selected"], "fr" if select else "en")
+
+    def test_a_card_that_mounts_after_the_internal_drive_is_waited_for(self):
+        tool, _ = self.live_tool("fr", player=LateCardHost)
+        self.assertEqual(tool.language_install(self.pack, select=True)["selected"], "fr")
 
     def test_macos_metadata_files_do_not_block_language_management(self):
         metadata = self.lang / "._fr.pack"
@@ -469,7 +473,7 @@ class LanguageCommands(VolumeCase):
                 self.assertTrue(result["isError"])
                 self.assertEqual(result["structuredContent"]["error"]["code"], "usage")
 
-    def live_tool(self, selected=None, flags=0):
+    def live_tool(self, selected=None, flags=0, player=PlayerHost):
         self.sent = []
         def act():
             text = (self.debug / "run.txt").read_text()
@@ -481,7 +485,7 @@ class LanguageCommands(VolumeCase):
                 second = saved[58:74] if len(saved) >= 74 else None
                 path.write_bytes(settings(selected, flags, kept, second))
             self.write_report(script_report(text, build=BUILD, screenshots=()))
-        host = PlayerHost(self, act=act)
+        host = player(self, act=act)
         clock = Clock()
         return echo_debug.Tool(host, sleep=clock.sleep, clock=clock.time), host
 

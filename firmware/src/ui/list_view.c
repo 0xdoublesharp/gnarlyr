@@ -460,10 +460,10 @@ static void draw_detail(const ListView *view, Canvas *canvas, Row *row)
     label_draw(canvas, style, (Label){.area = take_end(view, row, width), .text = detail});
 }
 
-static void draw_row_text(const ListView *view, Canvas *canvas, TextStyle style, Rect area,
-                          const char *text, bool selected, uint32_t now_ms)
+void list_view_draw_text(const ListView *view, Canvas *canvas, TextStyle style, Label label,
+                         bool selected, uint32_t now_ms)
 {
-    Label label = {.area = area, .text = text};
+    label_line_up(style.font, &label);
     if (!selected) {
         label_draw(canvas, style, label);
         return;
@@ -488,7 +488,7 @@ static void draw_detail_below(const ListView *view, Canvas *canvas, const Row *b
     draw_chevron(view, canvas, &row);
     const char *detail = model->detail != NULL ? model->detail(model->context, row.index) : NULL;
     if (detail != NULL) {
-        draw_row_text(view, canvas, style, row.text, detail, row.selected, now_ms);
+        list_view_draw_text(view, canvas, style, (Label){row.text, detail}, row.selected, now_ms);
     }
 }
 
@@ -523,8 +523,8 @@ static void draw_label(const ListView *view, Canvas *canvas, const Row *row, uin
     if (row->text.width <= 0) {
         return;
     }
-    const char *text = view->model->label(view->model->context, row->index);
-    draw_row_text(view, canvas, label_style(view, row), row->text, text, row->selected, now_ms);
+    Label label = {row->text, view->model->label(view->model->context, row->index)};
+    list_view_draw_text(view, canvas, label_style(view, row), label, row->selected, now_ms);
 }
 
 static void draw_section_label(const ListView *view, Canvas *canvas, const Row *row)

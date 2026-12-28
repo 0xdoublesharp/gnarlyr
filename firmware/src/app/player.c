@@ -63,17 +63,22 @@ static bool track_audio(const Player *player, uint16_t track, TrackAudio *audio)
     return !builder.overflowed;
 }
 
-static uint32_t new_token(Player *player)
-{
-    return ++player->token_counter;
-}
-
-__attribute__((noinline)) static void become_idle(Player *player)
+__attribute__((noinline)) static void stop_playback(Player *player, bool reset_failures)
 {
     player->state = PLAYER_IDLE;
     player->loaded = false;
     player->pending.active = false;
     player->paused_position_ms = 0;
+    if (reset_failures) {
+        player->failures = 0;
+    }
+}
+
+static uint32_t queue_track_limit(const Player *player)
+{
+    return player->queue.stored_order == NULL && player->queue.plan.shuffle == SHUFFLE_ALBUMS
+               ? library_music_count(player->library, LIBRARY_TRACKS)
+               : player->queue.count;
 }
 
 static bool store_up_next(Player *player, const UpNext *up_next)
@@ -122,7 +127,7 @@ static bool prepare_next(Player *player, TrackAudio *audio)
         return false;
     }
     player->pending.track = track;
-    player->pending.token = new_token(player);
+    player->pending.token = ++player->token_counter;
     player->pending.start_ms = audio->track.start_ms;
     if (!player->cassette.active && player->disc.minutes == 0 &&
         spoken_kind_of(audio->path) != SPOKEN_NONE) {
@@ -170,12 +175,13 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
     uint16_t track = 0;
     player->rewind_pause = RESUME_REWIND_NONE;
     if (!current_track(player, &track)) {
-        become_idle(player);
+        stop_playback(player, true);
         return START_STOP;
     }
     if (!track_audio(player, track, &audio)) {
-        become_idle(player);
-        return library_hidden(player->library, track) ? START_SKIP : START_STOP;
+        bool hidden = library_hidden(player->library, track);
+        stop_playback(player, !hidden);
+        return hidden ? START_SKIP : START_STOP;
     }
     player->spoken = player->disc.minutes == 0 && spoken_kind_of(audio.path) != SPOKEN_NONE;
     start_ms = from_bookmark ? resume_point(player, track, start_ms) : start_ms;
@@ -183,7 +189,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
     player->previous_track = player->has_track ? player->track : LIBRARY_NONE;
     player->track = track;
     player->has_track = true;
-    player->current_token = new_token(player);
+    player->current_token = ++player->token_counter;
     player->up_next_revision++;
     audio.track.token = player->current_token;
     player->start_ms = audio.track.start_ms;
@@ -195,7 +201,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
         player->refusal = hal_audio_refusal();
         player->refused_track = track;
         player->refusal_count++;
-        become_idle(player);
+        stop_playback(player, false);
         return START_SKIP;
     }
     player->state = player->hold_pause ? PLAYER_PAUSED : PLAYER_PLAYING;
@@ -264,24 +270,31 @@ __attribute__((noinline)) static bool keep_skipping(StartOutcome outcome, uint32
            !deadline_elapsed(hal_clock_milliseconds(), started_ms, PLAYER_START_BUDGET_MS);
 }
 
+static bool step_queue(Player *player, int direction, bool wrap)
+{
+    PlayQueueCursor target;
+    if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
+                             &target) ||
+        !cassette_contains(&player->cassette, target.position)) {
+        return false;
+    }
+    play_queue_move_to(&player->queue, target);
+    return true;
+}
+
 bool player_start_playable(Player *player, uint32_t start_ms, int direction, bool wrap)
 {
     uint32_t started_ms = hal_clock_milliseconds();
+    uint32_t limit = queue_track_limit(player);
     StartOutcome outcome = try_track(player, start_ms, true);
-    for (uint16_t tries = 1; tries < player->queue.count && keep_skipping(outcome, started_ms);
+    for (uint32_t tries = 1;
+         tries < limit && keep_skipping(outcome, started_ms) && step_queue(player, direction, wrap);
          tries++) {
         hal_system_keep_alive();
-        PlayQueueCursor target;
-        if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
-                                 &target) ||
-            !cassette_contains(&player->cassette, target.position)) {
-            break;
-        }
-        play_queue_move_to(&player->queue, target);
         outcome = try_track(player, 0, true);
     }
     if (outcome != START_PLAYING) {
-        become_idle(player);
+        player->failures = 0;
     }
     return outcome == START_PLAYING;
 }
@@ -307,16 +320,6 @@ bool player_start_up_next(Player *player)
     return started;
 }
 
-static bool move_and_start(Player *player, int direction, bool wrap);
-
-static bool skip_holding_pause(Player *player, int direction, bool wrap)
-{
-    player->hold_pause = player->state == PLAYER_PAUSED;
-    bool moved = move_and_start(player, direction, wrap);
-    player->hold_pause = false;
-    return moved;
-}
-
 static bool move_and_start(Player *player, int direction, bool wrap)
 {
     if (!player->cassette.active && direction > 0 && player->up_next.count > 0 &&
@@ -327,15 +330,19 @@ static bool move_and_start(Player *player, int direction, bool wrap)
         player->from_up_next = false;
         return player_start_playable(player, 0, direction, wrap);
     }
-    PlayQueueCursor target;
-    if (!play_queue_neighbor(&player->queue, direction, wrap && !player->cassette.active,
-                             &target) ||
-        !cassette_contains(&player->cassette, target.position)) {
+    if (!step_queue(player, direction, wrap)) {
         return false;
     }
     player->from_up_next = false;
-    play_queue_move_to(&player->queue, target);
     return player_start_playable(player, 0, direction, wrap);
+}
+
+static bool skip_holding_pause(Player *player, int direction, bool wrap)
+{
+    player->hold_pause = player->state == PLAYER_PAUSED;
+    bool moved = move_and_start(player, direction, wrap);
+    player->hold_pause = false;
+    return moved;
 }
 
 void player_init(Player *player, const Library *library)
@@ -368,9 +375,8 @@ void player_set_rewind(Player *player, bool on)
 
 bool player_play_list(Player *player, BrowseQuery source, uint32_t position, uint32_t seed)
 {
-    PlayerListStart start = {
-        .source = source, .position = position, .seed = seed, .in_order = false};
-    return player_play_from(player, start);
+    return player_play_from(
+        player, (PlayerListStart){.source = source, .position = position, .seed = seed});
 }
 
 bool player_play_from(Player *player, PlayerListStart start)
@@ -384,6 +390,7 @@ bool player_play_from(Player *player, PlayerListStart start)
     player->cassette = (CassetteState){0};
     player->disc = (DiscState){0};
     player->from_up_next = false;
+    player->failures = 0;
     player_note_spoken(player, item.index);
     bool in_order = start.in_order || player->spoken;
     PlayQueuePlan plan = {.source = start.source,
@@ -652,41 +659,17 @@ void player_set_repeat(Player *player, RepeatMode repeat)
     }
 }
 
-static void take_next(Player *player)
-{
-    switch (player->pending.source) {
-    case PLAYER_NEXT_FROM_UP_NEXT:
-        up_next_first(&player->up_next, &player->track);
-        up_next_drop(&player->up_next, 1);
-        player->from_up_next = true;
-        return;
-    case PLAYER_NEXT_SAME_SONG:
-        return;
-    case PLAYER_NEXT_FROM_QUEUE:
-        break;
-    }
-    play_queue_move_to(&player->queue, player->pending.cursor);
-    play_queue_current(&player->queue, &player->track);
-    player->from_up_next = false;
-}
-
-static void take_next_and_note(Player *player)
-{
-    take_next(player);
-    player_note_spoken(player, player->track);
-}
-
 static void advance_to_next(Player *player)
 {
     player->up_next_revision++;
     player->ab_repeat = 0;
     player->previous_track = player->track;
-    take_next_and_note(player);
+    player_take_next(player);
     player->current_token = player->pending.token;
     player->start_ms = player->pending.start_ms;
     player->pending.active = false;
     player_requeue(player);
-    player->handoff_save = 2;
+    player->handoff_save = PLAYER_HANDOFF_NEW;
 }
 
 static bool advance_disc(Player *player)
@@ -705,11 +688,20 @@ static bool advance_disc(Player *player)
 CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, bool failed)
 {
     player->ab_repeat = 0;
+    if (!failed) {
+        player->failures = 0;
+    }
+    uint32_t limit = !failed || player->stop_after_track || player->repeat == REPEAT_OFF
+                         ? 0u
+                         : queue_track_limit(player);
     if (failed && !player->stop_after_track &&
-        skip_holding_pause(player, 1, player->repeat != REPEAT_OFF)) {
+        skip_holding_pause(player, 1, ++player->failures <= limit)) {
         return;
     }
     if (!failed && player->disc.minutes != 0 && !player->stop_after_track && advance_disc(player)) {
+        return;
+    }
+    if (!failed && player_start_overdue(player)) {
         return;
     }
     if (player->cassette.active && !player->stop_after_track) {
@@ -720,7 +712,7 @@ CORE_COLD __attribute__((noinline)) static void finish_track(Player *player, boo
         player->pending.active = false;
         player->rewind_pause = RESUME_REWIND_NONE;
     } else {
-        become_idle(player);
+        stop_playback(player, true);
         if (player->disc.minutes != 0) {
             player->disc.flags &= (uint8_t)~DISC_PLAY_INTRO;
             hal_audio_release();
@@ -775,6 +767,7 @@ static PlayerUpNextResult enqueue(Player *player, uint16_t track, bool next)
     if (!player->has_track) {
         player->queue = (PlayQueue){.library = player->library};
         player->from_up_next = true;
+        player->failures = 0;
         player->track = track;
         return start_current(player, 0) ? PLAYER_UP_NEXT_STARTED : PLAYER_UP_NEXT_FAILED;
     }
@@ -831,6 +824,7 @@ static void save_periodically(Player *player, uint32_t now_ms)
                          deadline_elapsed(now_ms, player->last_save_ms, PLAYER_SAVE_INTERVAL_MS))) {
         player_save(player);
         player->last_save_ms = now_ms;
+        player->failures = 0;
     }
 }
 
@@ -891,6 +885,7 @@ void player_update(Player *player, uint32_t now_ms)
     HalAudioStatus status = hal_audio_status();
     if (status.state == HAL_AUDIO_STOPPED && status.token == player->current_token) {
         finish_track(player, status.failed);
+        player->last_save_ms = status.failed ? now_ms : player->last_save_ms;
     } else if (player->state == PLAYER_PLAYING && (player->disc.flags & DISC_PLAY_INTRO) != 0 &&
                player->ab_repeat != 2 &&
                player_position_in_track(player, &status) >= DISC_INTRO_MS) {
@@ -997,30 +992,18 @@ __attribute__((noinline)) PlayerStatus player_playback_status(const Player *play
 void player_refusal_text(HalAudioRefusal refusal, char *text, size_t capacity)
 {
     StringBuilder builder = string_builder_make(text, capacity);
-    switch (refusal.problem) {
-    case HAL_AUDIO_PROBLEM_RATE: {
+    if (refusal.problem == HAL_AUDIO_PROBLEM_RATE) {
         char rate[16];
         format_sample_rate(refusal.sample_rate, rate, sizeof rate);
         i18n_format_text(&builder, STR_RATE_UNSUPPORTED, rate);
         return;
     }
-    case HAL_AUDIO_PROBLEM_FORMAT:
-        string_builder_append(&builder, i18n_text(STR_TYPE_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_WMA:
-        string_builder_append(&builder, i18n_text(STR_WMA_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_APE:
-        string_builder_append(&builder, i18n_text(STR_APE_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_AAC_ONLY:
-        string_builder_append(&builder, i18n_text(STR_M4A_UNSUPPORTED));
-        return;
-    case HAL_AUDIO_PROBLEM_UNREADABLE:
-    case HAL_AUDIO_PROBLEM_NONE:
-        break;
-    }
-    string_builder_append(&builder, i18n_text(STR_TRACK_UNREADABLE));
+    StringId id = refusal.problem == HAL_AUDIO_PROBLEM_FORMAT     ? STR_TYPE_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_WMA      ? STR_WMA_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_APE      ? STR_APE_UNSUPPORTED
+                  : refusal.problem == HAL_AUDIO_PROBLEM_AAC_ONLY ? STR_M4A_UNSUPPORTED
+                                                                  : STR_TRACK_UNREADABLE;
+    string_builder_append(&builder, i18n_text(id));
 }
 
 void player_set_replay_gain(Player *player, ReplayGainChoice choice)
@@ -1049,12 +1032,11 @@ void player_set_speed(Player *player, uint16_t speed)
 
 void player_set_transitions(Player *player, bool fade, uint8_t tenths)
 {
-    if (player->fade_transitions == fade && player->transition_tenths == tenths) {
-        return;
+    if (player->fade_transitions != fade || player->transition_tenths != tenths) {
+        player->fade_transitions = fade;
+        player->transition_tenths = tenths;
+        player_requeue(player);
     }
-    player->fade_transitions = fade;
-    player->transition_tenths = tenths;
-    player_requeue(player);
 }
 
 void player_set_stop_after_track(Player *player, bool stop)
@@ -1073,11 +1055,8 @@ PlayerMark player_repeat_mark(Player *player)
 {
     uint8_t before = player->ab_repeat;
     player->ab_repeat = player->loaded ? hal_audio_repeat_mark(false) : 0;
-    if (before == 1 && player->ab_repeat == 1) {
-        return PLAYER_MARK_REFUSED;
-    }
-    if (before == 0 && player->ab_repeat == 0) {
-        return PLAYER_MARK_NO_TRACK;
+    if (before == player->ab_repeat && before <= 1) {
+        return before == 1 ? PLAYER_MARK_REFUSED : PLAYER_MARK_NO_TRACK;
     }
     player_requeue(player);
     static const uint8_t MARKS[] = {PLAYER_MARK_CLEARED, PLAYER_MARK_A, PLAYER_MARK_B};

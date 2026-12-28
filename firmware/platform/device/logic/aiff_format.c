@@ -31,6 +31,7 @@ static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *for
     if (size < count || !input.read(input.context, body, bytes, count)) {
         return false;
     }
+    format->unsupported = true;
     uint32_t exponent = big(bytes + 8, 2);
     uint32_t mantissa = big(bytes + 10, 4);
     if (exponent < 16395 || exponent > 16400 || (mantissa & 0x80000000u) == 0 ||
@@ -54,6 +55,7 @@ static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *for
     format->bits = (uint8_t)bits;
     format->frame_bytes = (uint16_t)(channels * bits / 8);
     format->frames = big(bytes + 2, 4);
+    format->unsupported = false;
     return true;
 }
 

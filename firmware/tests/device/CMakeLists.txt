@@ -24,6 +24,14 @@ echo_add_unit_test(NAME test_trial_storage_faults
     LIBRARIES echo_device_logic echo_settings echo_ui echo_playback
     PRIVATE_INCLUDES ${BOARD} ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/app/include
 )
+echo_add_unit_test(NAME test_user_state_fat
+    SOURCES test_user_state_fat.c sparse_card.c ${BOARD}/user_state_fat.c
+    LIBRARIES echo_device_logic echo_settings
+    PRIVATE_INCLUDES ${BOARD}
+)
+target_compile_definitions(test_user_state_fat PRIVATE
+    ECHO_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures"
+)
 echo_add_unit_test(NAME test_trial_module
     SOURCES test_trial_module.c ${BOARD}/trial_module.c
     LIBRARIES echo_device_logic echo_settings echo_ui echo_playback

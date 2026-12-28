@@ -45,6 +45,7 @@ static void draw_back(Canvas *canvas, const Theme *theme, const StatusBarState *
     const ThemeColors *colors = &theme->colors;
     int height = theme->metrics.header_height - 1;
     Color ink = colors->header_text;
+    Rect hint = {WHEEL_HEADER_TEXT_X, 0, logo.x + logo.width - WHEEL_HEADER_TEXT_X, height};
     if (theme->back_selected) {
         Rect item = {0, 0, logo.x + logo.width + WHEEL_HEADER_TAIL, height};
         canvas_fill_rect(canvas, item, theme_selection_fill(theme));
@@ -61,8 +62,7 @@ static void draw_back(Canvas *canvas, const Theme *theme, const StatusBarState *
     } else {
         draw_arrow(canvas, height / 2, ink);
     }
-    label_draw(canvas, (TextStyle){theme->fonts.small, ink, false},
-               (Label){{WHEEL_HEADER_TEXT_X, 0, theme->metrics.screen_width, height}, state->back});
+    label_draw(canvas, (TextStyle){theme->fonts.small, ink, false}, (Label){hint, state->back});
 }
 
 void wheel_header_draw(Canvas *canvas, const Theme *theme, const StatusBarState *state, Rect logo)

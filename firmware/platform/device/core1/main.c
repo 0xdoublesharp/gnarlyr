@@ -10,7 +10,6 @@
 #include "device/tick_clock.h"
 #include "hal/system.h"
 #include "idle.h"
-#include "loop_bench.h"
 #include "registers.h"
 
 #define SYSTICK_ENABLE_CORE_CLOCK 0x5u
@@ -37,16 +36,6 @@ static void start_systick(void)
 static uint32_t ticks_since(uint32_t start)
 {
     return (start - register_read(SYSTICK_CURRENT)) & TICK_CLOCK_COUNTER_MASK;
-}
-
-uint32_t loop_bench_now(void)
-{
-    return register_read(SYSTICK_CURRENT);
-}
-
-uint32_t loop_bench_since(uint32_t start)
-{
-    return ticks_since(start);
 }
 
 static bool read_input(void *context, uint32_t offset, void *buffer, uint32_t length)
@@ -86,18 +75,6 @@ static void run_accel_test(void)
     register_write(CORE1_SHARED_ACCEL_STATUS, status);
     register_write(CORE1_SHARED_ACCEL_FAILED,
                    (uint32_t)test.failed_vector << 16 | (test.failed_sample & 0xFFFFu));
-    if (test.timed_out) {
-        return;
-    }
-    AccelBlock block = flac_accel_timing_block(scratch);
-    uint32_t start = register_read(SYSTICK_CURRENT);
-    bool done = flac_accel_restore(&CORE1_ACCEL_BUS, CORE1_STREAM_SAMPLES, block.samples,
-                                   block.coefficients, block.order, block.shift);
-    register_write(CORE1_SHARED_ACCEL_HARDWARE_TICKS, done ? ticks_since(start) : 0u);
-    block = flac_accel_timing_block(scratch);
-    start = register_read(SYSTICK_CURRENT);
-    flac_lpc_restore(scratch, block.samples, block.coefficients, block.order, block.shift);
-    register_write(CORE1_SHARED_ACCEL_SOFTWARE_TICKS, ticks_since(start));
 }
 
 static void use_accelerator(uint32_t classes)
@@ -155,9 +132,6 @@ static void start_flac_stream(void)
 void core1_main(void)
 {
     start_systick();
-    HalLoopCycles cycles = hal_system_loop_cycles();
-    register_write(CORE1_SHARED_REGISTER_CENTI, cycles.register_centi);
-    register_write(CORE1_SHARED_MEMORY_CENTI, cycles.memory_centi);
     uint32_t command = register_read(CORE1_SHARED_COMMAND);
     if (command == CORE1_COMMAND_DECODE) {
         run_decode_test();

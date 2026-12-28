@@ -216,7 +216,7 @@ static void status_bar_choices_fit_every_size_and_orientation_and_save_independe
                       theme.metrics.screen_width - 2 * theme.metrics.padding);
                 CHECK(item->value(item->context) != NULL);
                 ScreenAction action = item->select(item->context);
-                bool opens = row == 0 || row >= 4;
+                bool opens = row == 0 || row == 4 || row == 5;
                 CHECK_EQUAL(opens, item->opens);
                 CHECK_EQUAL(opens, action.target != NULL);
             }
@@ -260,17 +260,15 @@ static void default_button_values_fit_beside_their_labels_in_landscape(void)
 static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(void)
 {
     static const StringId defaults[PLAYBACK_BUTTON_COUNT] = {
-        STR_BUTTON_RAISE_VOLUME,
-        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_NEXT : STR_BUTTON_KEEP_RAISING,
-        STR_BUTTON_LOWER_VOLUME,
-        BOARD_INPUT_HAS_WHEEL ? STR_BUTTON_PREVIOUS : STR_BUTTON_KEEP_LOWERING,
-        STR_BUTTON_PLAY_OR_PAUSE,
-        STR_BUTTON_TRACK_ACTIONS,
-        STR_QUICK_SETTINGS,
-        BOARD_INPUT_HAS_WHEEL ? STR_CHIP_BACK : STR_LYRICS};
+        STR_BUTTON_RAISE_VOLUME,  STR_BUTTON_NEXT,
+        STR_BUTTON_LOWER_VOLUME,  STR_BUTTON_PREVIOUS,
+        STR_BUTTON_PLAY_OR_PAUSE, STR_BUTTON_TRACK_ACTIONS,
+        STR_QUICK_SETTINGS,       BOARD_INPUT_HAS_WHEEL ? STR_CHIP_BACK : STR_LYRICS};
     open_default_buttons(TEXT_SIZE_MEDIUM);
-    store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     MenuScreen *menu = &buttons.menu;
+    int up_hold = BUTTON_ROW_FIRST + PLAYBACK_VOLUME_UP_HOLD;
+    CHECK(strcmp(i18n_text(STR_BUTTON_NEXT), menu->model.detail(menu, up_hold)) == 0);
+    store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     CHECK_EQUAL(BUTTON_ROW_FIRST, menu->list.selected);
     CHECK_EQUAL(LIST_ROW_SECTION, menu->model.role(menu, 0));
     CHECK(strcmp(i18n_text(STR_NOW_PLAYING), menu->model.label(menu, 0)) == 0);
@@ -281,6 +279,10 @@ static void buttons_name_the_effective_action_and_mark_only_changed_ones_custom(
         CHECK(strcmp(shown, menu->model.detail(menu, row)) == 0);
         CHECK(menu->model.icon(menu, row) != ICON_NONE);
     }
+    store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_UP;
+    CHECK(strcmp("Keep raising volume \xC2\xB7 Custom", menu->model.detail(menu, up_hold)) == 0);
+    store.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_DOWN;
+    CHECK(strcmp("Keep lowering volume \xC2\xB7 Custom", menu->model.detail(menu, up_hold)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SKIP_TRACK), menu->model.detail(menu, BUTTON_ROW_SKIP)) == 0);
     CHECK(strcmp(i18n_text(STR_BUTTON_SEEK), menu->model.detail(menu, BUTTON_ROW_SEEK)) == 0);
     CHECK(menu->model.opens(menu, BUTTON_ROW_SKIP));
@@ -944,9 +946,9 @@ static void settings_rows_keep_related_choices_together(void)
          {STR_RESCAN_LIBRARY, STR_AUTO_SCAN, STR_BUILD_COVERS, STR_GENRE_VIEW, STR_FOLDER_VIEW,
           STR_SONG_LIST_VIEW, STR_HIDDEN_TRACKS, STR_BACKUPS, STR_CARD_EJECT, STR_CARD_MOUNT,
           STR_CARD_FORMAT}}};
-    static const StringId status[SETTINGS_STATUS_COUNT] = {STR_STATUS_LAYOUT,   STR_STATUS_VOLUME,
-                                                           STR_STATUS_REPEAT,   STR_STATUS_POSITION,
-                                                           STR_BATTERY_READOUT, STR_BATTERY_STYLE};
+    static const StringId status[SETTINGS_STATUS_COUNT] = {
+        STR_STATUS_LAYOUT,   STR_STATUS_VOLUME, STR_STATUS_REPEAT, STR_STATUS_POSITION,
+        STR_BATTERY_READOUT, STR_BATTERY_STYLE, STR_CLOCK};
     open_grouped();
     for (size_t index = 0; index < sizeof orders / sizeof orders[0]; index++) {
         check_group_order(&orders[index]);

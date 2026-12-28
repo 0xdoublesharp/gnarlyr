@@ -18,7 +18,7 @@
 
 enum {
     PLAYER_DEFAULT_VOLUME = 13,
-    PLAYER_DEFAULT_BLUETOOTH_VOLUME = 56,
+    PLAYER_DEFAULT_BLUETOOTH_VOLUME = 24,
     PLAYER_NORMAL_SPEED = 100,
     PLAYER_RESTART_THRESHOLD_MS = 3000,
     PLAYER_START_BUDGET_MS = 3000,
@@ -183,6 +183,7 @@ typedef struct Player {
     uint8_t ab_repeat;
     bool spoken;
     bool prefer_bluetooth;
+    uint32_t failures;
     PlayerResume resume;
 } Player;
 

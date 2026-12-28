@@ -58,8 +58,13 @@ bool core1_open_dsd(void *context, const char *path, uint32_t start_ms, AudioTra
     source->file_open = true;
     AudioTrackInfo candidate;
     DsdTrack before = source->dsd->track;
-    if (!dsd_stream_start_mode(source->dsd, source->input, start_ms, &candidate) ||
-        (source->dsd->track.rate == 11289600 && source->dsd->track.channels != 1)) {
+    DsdResult result = dsd_stream_open(source->dsd, source->input, start_ms, &candidate);
+    if (result == DSD_READY && source->dsd->track.rate == 11289600 &&
+        source->dsd->track.channels != 1) {
+        result = DSD_UNSUPPORTED;
+    }
+    source->unsupported = result == DSD_UNSUPPORTED;
+    if (result != DSD_READY) {
         core1_source_stop(source);
         return false;
     }

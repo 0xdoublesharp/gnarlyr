@@ -206,14 +206,13 @@ enum {
     SETTINGS_BRIGHTNESS_MAX = 10,
     SETTINGS_VOLUME_MAX = 60,
     SETTINGS_DEFAULT_DAC_VOLUME = 35,
-    SETTINGS_DEFAULT_BLUETOOTH_VOLUME = 56,
-    SETTINGS_BLUETOOTH_SAFE_START_VOLUME = 56,
+    SETTINGS_DEFAULT_SAFE_START_VOLUME = 24,
+    SETTINGS_DEFAULT_BLUETOOTH_VOLUME = SETTINGS_DEFAULT_SAFE_START_VOLUME,
     SCREEN_TIMEOUT_OPTION_COUNT = 7,
     SLEEP_END_TRACK = 7,
     SLEEP_END_CHAPTER = 8,
     SLEEP_TIMER_OPTION_COUNT = 9,
     AUTO_OFF_OPTION_COUNT = 4,
-    SETTINGS_DEFAULT_SAFE_START_VOLUME = 24,
     SETTINGS_TRANSITION_TENTHS_MIN = 5,
     SETTINGS_TRANSITION_TENTHS_MAX = 60,
     SETTINGS_DEFAULT_TRANSITION_TENTHS = 15,
@@ -275,6 +274,7 @@ typedef struct Settings {
     bool safe_start_volume;
     uint8_t safe_start_volume_level;
     bool clock_24h;
+    bool status_clock;
     int16_t clock_offset_minutes;
     uint8_t power_on_flags;
     TrackTransition track_transition;

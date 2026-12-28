@@ -286,7 +286,7 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar)
     }
     int occupied = bar->title_width + theme->metrics.padding;
     room.width = right - room.x - occupied;
-    room.x += i18n_is_rtl() ? 0 : occupied;
+    room.x += occupied;
     return room;
 }
 
@@ -430,7 +430,7 @@ static void write_to_display(void *context, Rect area, const Color *pixels)
     if (!any_changed) {
         return;
     }
-    app_render_state.frame_sent = true;
+    app_render_state.frame_sent |= !marquee_only_scrolled(app_render_state.bands, changed);
     const Color *first_row = pixels + (size_t)(changed.y - area.y) * (size_t)area.width;
 #ifdef ECHO_DEBUG_LOOP
     uint32_t started_us = hal_clock_microseconds();
@@ -530,7 +530,7 @@ static StatusBarState current_status_bar(void)
         .locked = app_input_state.lock.locked,
         .shuffle = (uint8_t)status.shuffle,
         .percent = battery_text(battery),
-        .clock = level ? NULL : clock_text(),
+        .clock = level || !app_settings.settings.status_clock ? NULL : clock_text(),
         .volume = volume,
         .position = position,
         .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,

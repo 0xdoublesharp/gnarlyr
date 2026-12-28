@@ -20,7 +20,7 @@ endforeach()
 
 echo_add_unit_test(NAME test_discovery_screen
     SOURCES app/test_discovery_screen.c app/fake_hal.c app/tape_fixture.c support/screen_snapshot.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
@@ -76,7 +76,7 @@ endif()
 
 echo_add_unit_test(NAME test_clock_screen
     SOURCES app/test_clock_screen.c app/fake_hal.c support/text_spy.c support/screen_snapshot.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 
@@ -105,7 +105,7 @@ echo_add_unit_test(NAME test_smart_list_screen
 echo_add_unit_test(NAME test_listening_screen
     SOURCES app/test_listening_screen.c app/fake_hal.c playback/listening_fixture.c
         support/text_spy.c support/screen_snapshot.c support/theme_sweep.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
         ${CMAKE_CURRENT_SOURCE_DIR}/playback
 )
@@ -113,7 +113,7 @@ echo_add_unit_test(NAME test_listening_screen
 echo_add_unit_test(NAME test_recap_cards
     SOURCES app/test_recap_cards.c app/fake_hal.c playback/listening_fixture.c
         support/text_spy.c support/screen_snapshot.c support/theme_sweep.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
         ${CMAKE_CURRENT_SOURCE_DIR}/playback
 )
@@ -212,7 +212,7 @@ echo_add_unit_test(NAME test_sleeve_theme
 
 echo_add_unit_test(NAME test_theme_runtime
     SOURCES app/test_theme_runtime.c app/theme_fixture.c app/fake_hal.c support/text_spy.c
-    LIBRARIES echo_app echo_library_fixtures
+    LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 

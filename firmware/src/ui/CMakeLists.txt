@@ -13,6 +13,7 @@ add_library(echo_ui STATIC
     list_view.c
     marquee.c
     menu_screen.c
+    message_panel.c
     message_screen.c
     navigation.c
     placeholder_art.c

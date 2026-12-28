@@ -83,7 +83,7 @@ static void both_lines_are_drawn_when_a_row_is_no_taller_than_a_line(void)
                 drawn_text_rows(&theme, "AB AB AB AB AB AB AB AB"));
 }
 
-static void a_toast_never_grows_past_three_lines(void)
+static void a_toast_never_grows_past_its_line_limit(void)
 {
     Toast toast = {0};
     toast_show(&toast, "AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB AB",
@@ -132,7 +132,7 @@ int main(void)
         TEST_CASE(a_hidden_toast_paints_nothing),
         TEST_CASE(a_toast_too_long_for_one_line_wraps_and_grows_by_a_line),
         TEST_CASE(both_lines_are_drawn_when_a_row_is_no_taller_than_a_line),
-        TEST_CASE(a_toast_never_grows_past_three_lines),
+        TEST_CASE(a_toast_never_grows_past_its_line_limit),
         TEST_CASE(a_toast_is_clipped_to_an_extremely_short_screen),
         TEST_CASE(a_toast_wider_than_the_screen_stays_on_screen),
     };

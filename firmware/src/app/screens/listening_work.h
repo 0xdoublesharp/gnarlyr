@@ -7,6 +7,7 @@
 #include "hal/storage.h"
 #include "library/lyrics.h"
 #include "library/lyrics_embed.h"
+#include "listening_export_file.h"
 #include "listening_screen.h"
 #include "listening_search.h"
 #include "playback/listening_export.h"
@@ -21,7 +22,7 @@
 enum {
     LISTENING_NAME_BYTES = 128,
     LISTENING_VALUE_BYTES = 32,
-    LISTENING_TALLY_CAPACITY = 512,
+    LISTENING_TALLY_CAPACITY = 460,
     LYRICS_VISIBLE_LINES = 3,
     LYRICS_LINE_BYTES = 192,
     RECAP_NAME_BYTES = 96,
@@ -31,7 +32,8 @@ enum {
 typedef struct ListeningWork {
     ListeningTop top;
     ListeningExport export_job;
-    PathFile export_file;
+    ListeningExportCommit export_commit;
+    char export_path[LISTENING_VALUE_BYTES];
     ListeningCursor ahead;
     uint16_t window;
     union {

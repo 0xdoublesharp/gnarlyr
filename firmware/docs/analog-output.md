@@ -4,7 +4,8 @@ The register settings, listening checklist, and measurements on this page apply 
 
 `device/dac_sequence.h` exposes the shared CS43198 sequences through `DacBus`:
 
-- `dac_sequence_power_down` mutes PCM, waits 150 ms, clears old status, enables PDN_DONE, asserts PDN_HP on both chips, waits for both completions, then asserts PDN_ASP. Read failure or a 150 ms completion timeout returns false before shutting down the serial port.
+- `dac_sequence_power_down` mutes PCM, waits 150 ms, clears old status, enables PDN_DONE, asserts PDN_HP on both chips, waits up to 200 ms for both completions, then asserts PDN_ASP. A read failure returns false before shutting down the serial port. The DAP Neo's single chip never sets PDN_DONE: on a player it stayed clear for 900 ms, with and without the pop-free settings, while PDN_HP read back as set. There every sequence goes on after 40 ms. DS1156F2 asks for 8 ms after PDN_HP with this supply.
+- `dac_reclock_pcm` changes the sample rate with the same power-down. With two chips it needs both completions and otherwise returns false, so the board restarts the DAC in full. On the DAP Neo a change took 0.84 seconds of silence with the full restart and takes 0.22 seconds this way.
 - `dac_sequence_power_up` applies the pop-free settings before releasing ASP and HP, waits 12 ms, then restores the temporary settings. The caller keeps the external mute asserted until ready.
 - `dac_apply_analog` changes the gain and filter. A gain change, or a filter the chips' state leaves unknown, powers down, writes the gain (Low `0x20`, Medium `0x30`, or High `0x31`) and the filter, powers up and releases PCM mute; a filter change alone mutes PCM for 150 ms around the filter write. Failure leaves the output muted; the board keeps the previous choice and runs the full sequence again before any later unmute. It requires clocks to remain running throughout.
 

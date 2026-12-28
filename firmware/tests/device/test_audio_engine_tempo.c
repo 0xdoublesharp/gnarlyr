@@ -28,11 +28,14 @@ static uint32_t source_at;
 static uint32_t source_rate;
 static uint32_t second_rate;
 static uint32_t first_ms;
+static bool in_second;
+static uint32_t second_waits;
 
 static bool source_open(void *context, const char *path, uint32_t start_ms, AudioTrackInfo *track)
 {
     (void)context;
-    uint32_t rate = path[0] == 's' && second_rate != 0 ? second_rate : source_rate;
+    in_second = path[0] == 's';
+    uint32_t rate = in_second && second_rate != 0 ? second_rate : source_rate;
     source_at = (uint32_t)((uint64_t)start_ms * rate / 1000);
     first_ms = start_ms;
     *track = (AudioTrackInfo){.stream = {.sample_rate = rate,
@@ -45,6 +48,10 @@ static bool source_open(void *context, const char *path, uint32_t start_ms, Audi
 static AudioFrameResult source_next(void *context, AudioFrame *frame)
 {
     (void)context;
+    if (in_second && second_waits > 0) {
+        second_waits--;
+        return AUDIO_FRAME_WAIT;
+    }
     if (source_at >= frame_count) {
         return AUDIO_FRAME_END;
     }
@@ -70,6 +77,7 @@ static void setup(uint32_t rate, uint32_t frames, uint16_t speed)
 {
     source_rate = rate;
     second_rate = 0;
+    second_waits = 0;
     frame_count = frames;
     source_at = 0;
     for (uint32_t index = 0; index < CAPACITY; index++) {
@@ -297,6 +305,29 @@ static void a_queued_file_continues_in_the_stage_and_switches_at_the_stretched_b
     CHECK_EQUAL(0, audio_engine_status(&engine).position_ms);
 }
 
+static void a_late_next_song_begins_at_zero_at_any_speed_and_rate(void)
+{
+    static const struct {
+        uint32_t rate;
+        uint16_t speed;
+    } SONGS[] = {{48000, 100}, {48000, 150}, {22050, 100}, {22050, 150}, {16000, 50}};
+    for (size_t at = 0; at < sizeof SONGS / sizeof SONGS[0]; at++) {
+        setup(SONGS[at].rate, SONGS[at].rate / 2, SONGS[at].speed);
+        play("first", 1);
+        queue("second", 2);
+        second_waits = 60;
+        uint32_t longest_ms = 0;
+        for (uint32_t consumed = 0; engine.state == AUDIO_ENGINE_PLAYING; consumed += 480) {
+            audio_engine_pump(&engine, consumed);
+            AudioEngineStatus status = audio_engine_status(&engine);
+            CHECK(status.token == 1 || second_waits == 0 || status.position_ms == 0);
+            longest_ms = status.position_ms > longest_ms ? status.position_ms : longest_ms;
+        }
+        CHECK_EQUAL(2u, audio_engine_status(&engine).token);
+        CHECK(longest_ms >= 480 && longest_ms <= 540);
+    }
+}
+
 static void another_input_rate_on_the_same_output_clock_restarts_the_stage(void)
 {
     setup(16000, 8000, 200);
@@ -379,6 +410,7 @@ int main(void)
         TEST_CASE(positions_follow_the_recording_not_the_output),
         TEST_CASE(seeking_empties_the_stage_and_restarts_from_the_source_position),
         TEST_CASE(a_queued_file_continues_in_the_stage_and_switches_at_the_stretched_boundary),
+        TEST_CASE(a_late_next_song_begins_at_zero_at_any_speed_and_rate),
         TEST_CASE(another_input_rate_on_the_same_output_clock_restarts_the_stage),
         TEST_CASE(the_reserved_ring_tail_is_never_written_after_the_end),
         TEST_CASE(a_speed_change_applies_from_the_next_start),

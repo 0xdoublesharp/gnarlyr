@@ -15,6 +15,7 @@
 #include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
+#include "library/library_names.h"
 #include "library/sort_key.h"
 #include "library/spoken_path.h"
 #include "ui/footer_hints.h"
@@ -25,6 +26,7 @@
 
 enum {
     ROW_BYTES = 192,
+    NO_NAME = 0x7FFFFFFF,
     DETAIL_BYTES = 96,
     EDIT_QUERY = 0,
     EDIT_MIN_YEAR,
@@ -41,8 +43,9 @@ enum {
     PREVIEW_DELAY_MS = 350,
     PREVIEW_STEPS = 8,
     PREVIEW_TRACKS = 2048,
+    PREVIEW_BUDGET_US = 2000,
     WORK_STEPS = 64,
-    WORK_BUDGET_US = 2000
+    WORK_BUDGET_US = 12000
 };
 
 typedef struct DiscoveryWork {
@@ -398,23 +401,22 @@ static int row_count(const void *context)
     }
 }
 
+static uint32_t group_offset(const Library *library, LibrarySection section, uint16_t id)
+{
+    LibraryGroup group;
+    return library_read_group(library, section, id, &group) ? group.name : NO_NAME;
+}
+
+static uint32_t album_offset(const Library *library, uint16_t id)
+{
+    LibraryAlbum album;
+    return library_read_album(library, id, &album) ? album.title : NO_NAME;
+}
+
 static void group_name(const Library *library, LibrarySection section, uint16_t id, char *text,
                        size_t capacity)
 {
-    LibraryGroup group;
-    text[0] = 0;
-    if (library_read_group(library, section, id, &group)) {
-        library_read_string(library, group.name, text, capacity);
-    }
-}
-
-static void album_name(const Library *library, uint16_t id, char *text, size_t capacity)
-{
-    LibraryAlbum album;
-    text[0] = 0;
-    if (library_read_album(library, id, &album)) {
-        library_read_string(library, album.title, text, capacity);
-    }
+    library_shown_name(library, group_offset(library, section, id), text, capacity);
 }
 
 static ListSections row_sections(const void *context, int index)
@@ -437,33 +439,32 @@ static int row_section(const void *context, int index)
 {
     const DiscoveryScreen *screen = context;
     const Library *library = screen->config.library;
-    char text[ROW_BYTES];
-    text[0] = 0;
+    uint32_t name = NO_NAME;
     if (screen->mode == DISCOVERY_PICKER && index > 0) {
-        if (screen->picker_kind == PICK_ALBUM) {
-            album_name(library, (uint16_t)(index - 1), text, sizeof text);
-        } else {
-            group_name(library, picker_section(screen), (uint16_t)(index - 1), text, sizeof text);
-        }
+        name = screen->picker_kind == PICK_ALBUM
+                   ? album_offset(library, (uint16_t)(index - 1))
+                   : group_offset(library, picker_section(screen), (uint16_t)(index - 1));
     } else if (screen->mode == DISCOVERY_RESULTS) {
         uint16_t id;
         LibraryTrack track;
         if (library_view_read(&work.view, (uint16_t)index, 1, &id) &&
             library_read_track(library, id, &track)) {
             if (screen->query.sort == LIBRARY_VIEW_SORT_ARTIST) {
-                group_name(library, LIBRARY_ARTISTS, track.artist, text, sizeof text);
+                name = group_offset(library, LIBRARY_ARTISTS, track.artist);
             } else if (screen->query.sort == LIBRARY_VIEW_SORT_ALBUM) {
-                album_name(library, track.album, text, sizeof text);
+                name = album_offset(library, track.album);
             } else if (screen->query.source.kind == BROWSE_ALL_SONGS && track.title_initial != 0) {
                 hal_audio_service();
                 return list_section_of_key((char[]){(char)track.title_initial, 0});
             } else {
-                library_read_string(library, track.title, text, sizeof text);
+                name = track.title;
             }
         }
     }
-    hal_audio_service();
+    char text[ROW_BYTES];
     char key[SORT_KEY_CAPACITY];
+    library_read_string(library, name, text, sizeof text);
+    hal_audio_service();
     sort_key_make(text, key, sizeof key);
     return list_section_of_key(key);
 }
@@ -482,20 +483,20 @@ static void describe_result(const DiscoveryScreen *screen, uint16_t id, char *la
     LibraryTrack track;
     const Library *library = screen->config.library;
     if (library_read_track(library, id, &track)) {
-        library_read_string(library, track.title, label, ROW_BYTES);
+        library_shown_title(library, &track, label, ROW_BYTES);
         group_name(library, LIBRARY_ARTISTS, track.artist, detail, DETAIL_BYTES);
     }
 }
 
 static void describe_picker(const DiscoveryScreen *screen, int index, char *label)
 {
+    const Library *library = screen->config.library;
     if (index == 0) {
         copy_text(label, ROW_BYTES, i18n_text(STR_ANY));
     } else if (screen->picker_kind == PICK_ALBUM) {
-        album_name(screen->config.library, (uint16_t)(index - 1), label, ROW_BYTES);
+        library_shown_name(library, album_offset(library, (uint16_t)(index - 1)), label, ROW_BYTES);
     } else {
-        group_name(screen->config.library, picker_section(screen), (uint16_t)(index - 1), label,
-                   ROW_BYTES);
+        group_name(library, picker_section(screen), (uint16_t)(index - 1), label, ROW_BYTES);
     }
 }
 
@@ -511,11 +512,11 @@ static void append_info(DiscoveryScreen *screen, int index, StringBuilder *build
     bool has_album = library_read_album(library, track.album, &album);
     text[0] = 0;
     if (index == 0) {
-        library_read_string(library, track.title, text, sizeof text);
+        library_shown_title(library, &track, text, sizeof text);
     } else if (index == 1) {
         group_name(library, LIBRARY_ARTISTS, track.artist, text, sizeof text);
     } else if (index == 2) {
-        album_name(library, track.album, text, sizeof text);
+        library_shown_name(library, album_offset(library, track.album), text, sizeof text);
     } else if (index == 3 && has_album) {
         group_name(library, LIBRARY_ALBUM_ARTISTS, album.album_artist, text, sizeof text);
     } else if (index == 4) {
@@ -540,12 +541,13 @@ static void append_info(DiscoveryScreen *screen, int index, StringBuilder *build
     string_builder_append(builder, text);
 }
 
-static void describe_info(DiscoveryScreen *screen, int index, char *label)
+static void describe_info(DiscoveryScreen *screen, int index, char *label, size_t capacity)
 {
-    StringBuilder builder = string_builder_make(label, ROW_BYTES);
+    StringBuilder builder = string_builder_make(label, capacity);
     string_builder_append(&builder, i18n_text(INFO[index]));
     if (index < 9) {
-        string_builder_append(&builder, ": ");
+        /* A left-to-right mark keeps the number of a title in front, also after a Hebrew label. */
+        string_builder_append(&builder, i18n_is_rtl() ? ": \xE2\x80\x8E" : ": ");
         append_info(screen, index, &builder);
     }
 }
@@ -567,7 +569,8 @@ static void describe_filter(const DiscoveryScreen *screen, int index, char *deta
     if (index == 0 && screen->query.artist != LIBRARY_NONE) {
         group_name(library, LIBRARY_ARTISTS, screen->query.artist, detail, DETAIL_BYTES);
     } else if (index == 1 && screen->query.album != LIBRARY_NONE) {
-        album_name(library, screen->query.album, detail, DETAIL_BYTES);
+        library_shown_name(library, album_offset(library, screen->query.album), detail,
+                           DETAIL_BYTES);
     } else if (index == 2 && screen->query.genre != LIBRARY_NONE) {
         group_name(library, LIBRARY_GENRES, screen->query.genre, detail, DETAIL_BYTES);
     } else if (index >= 3 && index <= 6 && numeric_filter(screen, index) != 0) {
@@ -626,7 +629,7 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
         describe_picker(screen, index, label);
         break;
     case DISCOVERY_INFO:
-        describe_info(screen, index, label);
+        describe_info(screen, index, label, ROW_BYTES);
         break;
     case DISCOVERY_FILTERS:
         copy_text(label, ROW_BYTES, i18n_text(FILTERS[index]));
@@ -769,10 +772,7 @@ static void begin_editor(DiscoveryScreen *screen, uint8_t kind, const char *text
 
 static void prepare_info(DiscoveryScreen *screen)
 {
-    StringBuilder builder = string_builder_make(work.path, sizeof work.path);
-    string_builder_append(&builder, i18n_text(STR_FILE_PATH));
-    string_builder_append(&builder, ": ");
-    append_info(screen, 8, &builder);
+    describe_info(screen, 8, work.path, sizeof work.path);
 }
 
 static void open_info(DiscoveryScreen *screen, uint16_t track)
@@ -1313,10 +1313,7 @@ static bool step_view(DiscoveryScreen *screen)
 {
     work.hold_file = screen->config.scratch.read == NULL;
     uint32_t started = hal_clock_microseconds();
-    for (unsigned step = 0; step < WORK_STEPS; step++) {
-        if (work.view.state != LIBRARY_VIEW_SCANNING && work.view.state != LIBRARY_VIEW_SORTING) {
-            break;
-        }
+    for (unsigned step = 0; step < WORK_STEPS && busy_view(); step++) {
         library_view_step(&work.view);
         hal_audio_service();
         if (deadline_elapsed(hal_clock_microseconds(), started, WORK_BUDGET_US)) {
@@ -1376,8 +1373,7 @@ static LibraryViewAcceptance preview_match(void *context, uint16_t track,
         return accepted;
     }
     const DiscoveryScreen *screen = context;
-    if (!library_read_string(screen->config.library, record->title, work.preview.title,
-                             ROW_BYTES)) {
+    if (!library_shown_title(screen->config.library, record, work.preview.title, ROW_BYTES)) {
         return LIBRARY_VIEW_ACCEPT_FAILED;
     }
     return LIBRARY_VIEW_ACCEPT;
@@ -1395,8 +1391,8 @@ static bool preview_no_write(void *context, uint32_t offset, const void *bytes, 
 static void step_preview(DiscoveryScreen *screen)
 {
     LibraryView *view = &work.preview.view;
-    if (screen->editor.text[0] == 0 || screen->query.source.kind == BROWSE_FOLDER_TREE ||
-        tags_busy() ||
+    if (screen->editor.text[0] == 0 || tags_busy() ||
+        screen->query.source.kind == BROWSE_FOLDER_TREE ||
         (view->state != LIBRARY_VIEW_IDLE &&
          (view->state != LIBRARY_VIEW_SCANNING || view->count)) ||
         !deadline_elapsed(screen->now_ms, work.preview.edited_ms, PREVIEW_DELAY_MS)) {
@@ -1407,6 +1403,7 @@ static void step_preview(DiscoveryScreen *screen)
         LibraryViewConfig query = screen->query;
         query.accept = preview_match;
         query.context = screen;
+        query.first_match = true;
         copy_text(query.text, sizeof query.text, screen->editor.text);
         BuilderScratch scratch = {file_read, preview_no_write, NULL, LIBRARY_VIEW_WORK_BYTES};
         library_view_begin(view, screen->config.library, &query, scratch);
@@ -1415,7 +1412,7 @@ static void step_preview(DiscoveryScreen *screen)
          step < PREVIEW_STEPS && view->state == LIBRARY_VIEW_SCANNING && view->count == 0; step++) {
         library_view_step(view);
         hal_audio_service();
-        if (deadline_elapsed(hal_clock_microseconds(), started, WORK_BUDGET_US)) {
+        if (deadline_elapsed(hal_clock_microseconds(), started, PREVIEW_BUDGET_US)) {
             break;
         }
     }

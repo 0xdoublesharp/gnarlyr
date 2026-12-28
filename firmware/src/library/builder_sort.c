@@ -254,3 +254,10 @@ bool sort_records(const SortJob *job, Region *output)
     arena->used = mark;
     return true;
 }
+
+bool builder_sort(BuilderState *state, Region input, SortCompare compare, Region *sorted)
+{
+    SortJob job = {
+        .store = &state->store, .arena = &state->arena, .input = input, .compare = compare};
+    return sort_records(&job, sorted);
+}

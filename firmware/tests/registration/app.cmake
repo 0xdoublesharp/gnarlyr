@@ -4,6 +4,12 @@ echo_add_unit_test(NAME test_library_store
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
 )
 
+echo_add_unit_test(NAME test_library_names
+    SOURCES app/test_library_names.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures echo_library_scan echo_test_pack
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
+
 echo_add_unit_test(NAME test_library_rescan
     SOURCES app/test_library_rescan.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -33,8 +39,13 @@ echo_add_unit_test(NAME test_missing_fonts
     LIBRARIES echo_app echo_library_fixtures echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
-echo_add_language_pack(pl ECHO_POLISH_PACK)
-add_custom_target(echo_test_layout_packs DEPENDS ${ECHO_POLISH_PACK})
+set(echo_other_languages ar he id it ko nl pl ru sw th tr uk vi zh-TW)
+set(echo_other_packs "")
+foreach(code IN LISTS echo_other_languages)
+    echo_add_language_pack(${code} pack)
+    list(APPEND echo_other_packs ${pack})
+endforeach()
+add_custom_target(echo_test_layout_packs DEPENDS ${echo_other_packs})
 add_dependencies(echo_test_layout_packs echo_test_official_packs)
 if(TARGET player_sim_glyphs)
     echo_add_unit_test(NAME test_about_layout
@@ -51,6 +62,19 @@ if(TARGET player_sim_glyphs)
     )
     target_compile_definitions(test_equalizer_layout PRIVATE ECHO_LAYOUT_PACKS="${CMAKE_BINARY_DIR}/lang")
     add_dependencies(test_equalizer_layout echo_test_layout_packs)
+    add_executable(test_language_layout app/test_language_layout.c app/fake_hal.c
+        support/text_spy.c support/screen_snapshot.c support/test_glyph_face.c
+        support/test_language_glyphs.c)
+    target_link_libraries(test_language_layout PRIVATE echo_check echo_options echo_app
+        echo_library_fixtures echo_test_pack echo_device_logic player_sim_glyphs)
+    target_include_directories(test_language_layout PRIVATE ${PROJECT_SOURCE_DIR}/src/app
+        ${PROJECT_SOURCE_DIR}/src/gfx)
+    target_compile_definitions(test_language_layout PRIVATE ECHO_LAYOUT_PACKS="${CMAKE_BINARY_DIR}/lang")
+    add_dependencies(test_language_layout echo_test_layout_packs)
+    add_dependencies(echo_host_tests test_language_layout)
+    foreach(code IN LISTS ECHO_OFFICIAL_LANGUAGES echo_other_languages)
+        add_test(NAME test_language_layout_${code} COMMAND test_language_layout ${code})
+    endforeach()
 endif()
 
 echo_add_unit_test(NAME test_app_modules
@@ -203,6 +227,11 @@ echo_add_unit_test(NAME test_track_removal
     LIBRARIES echo_app echo_library_fixtures
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
+echo_add_unit_test(NAME test_folder_view
+    SOURCES app/test_folder_view.c app/fake_hal.c
+    LIBRARIES echo_app echo_library_fixtures
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app
+)
 echo_add_unit_test(NAME test_player
     SOURCES app/test_player.c app/fake_hal.c
     LIBRARIES echo_app echo_library_fixtures
@@ -343,7 +372,7 @@ echo_add_unit_test(NAME test_value_entry
 
 echo_add_unit_test(NAME test_parametric_screen
     SOURCES app/test_parametric_screen.c app/fake_hal.c support/screen_snapshot.c support/text_spy.c
-    LIBRARIES echo_app echo_library_scan
+    LIBRARIES echo_app echo_library_scan echo_test_pack
     PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/src/gfx
 )
 

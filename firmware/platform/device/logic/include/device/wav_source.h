@@ -27,6 +27,7 @@ typedef struct WavFormat {
     uint32_t frames;
     bool big_endian;
     bool aifc;
+    bool unsupported;
 } WavFormat;
 
 typedef struct WavSource {

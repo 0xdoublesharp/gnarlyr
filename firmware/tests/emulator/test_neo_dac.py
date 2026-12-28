@@ -224,6 +224,46 @@ class NeoDacTest(UsbAudioTest):
     def test_back_leaves_the_dac_from_the_quiet_look(self):
         self.leave_from_a_rested_header("quiet")
 
+    def test_the_dark_dac_script_turns_the_light_off_then_on_while_sound_keeps_playing(self):
+        from usb_audio_host import UsbAudioHost
+
+        script = ("build %s\nreconnect dac dark\n" % self.build_tag()).encode("ascii")
+        session = self.session(volume=self.debug_volume(run_txt=script), checkpoint=self.install_audio_path)
+        machine = session.machine
+        machine.note("usb_session_storage_changed")
+        machine.host_ejects()
+        machine.answer_waits_for_key(4)
+        session.run_to_first_frame()
+        machine.vbus = True
+        self.assertEqual(self.run_usb_sessions(session, 1), "condition met")
+        keys = machine.trace("follow_key")
+        host = UsbAudioHost(machine, 192000)
+        host.enumerate()
+        self.assertEqual(machine.run(until=lambda: machine.audio.running,
+                                     until_ms=machine.milliseconds() + 5000), "condition met")
+        start = machine.audio.started_us
+        self.assertTrue(self.backlight_lit(machine))
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 750), "time limit")
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual(machine.run(until_ms=machine.milliseconds() + 4000), "time limit")
+        self.assertFalse(self.backlight_lit(machine))
+        self.assertEqual(machine.run(until=lambda: self.backlight_lit(machine),
+                                     until_ms=machine.milliseconds() + 2000), "condition met",
+                         (start, keys, machine.milliseconds(), machine.audio.running, len(host.feedback)))
+        self.assertTrue(machine.audio.running)
+        self.assertEqual(machine.audio.started_us, start)
+        self.assertEqual(machine.run(until=lambda: not machine.audio.running,
+                                     until_ms=machine.milliseconds() + 1000), "condition met")
+        machine.usb.read_word, machine.usb.write_word = host.original_read, host.original_write
+        self.assertEqual(self.run_usb_sessions(session, 2), "condition met")
+        values = self.read_report(session)["values"]
+        self.assertEqual(values["usb.dac.dark_ticks"], 10)
+        self.assertEqual(values["usb.dac.rate"], 192000)
+        self.assertGreater(values["usb.dac.packets"], 40000)
+        for counter in ("underruns", "overflows", "realigned"):
+            self.assertEqual(values["usb.dac." + counter], 0)
+        self.assert_healthy(session)
+
     def test_back_leaves_the_dac_for_the_usb_choices(self):
         self.start()
         self.turn(self.machine, -1)

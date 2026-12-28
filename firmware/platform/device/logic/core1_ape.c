@@ -53,9 +53,7 @@ static Core1DecodeResult configure(Core1Ape *ape)
     if (!ape_track_allowed(&track) || track.version < 3970 || track.version > 3990) {
         return CORE1_FAILED;
     }
-    core1_stream_clock(ape->region, ape_track_clock(&track) == APE_LIMIT_BOOST_MHZ
-                                        ? APE_LIMIT_BOOST_MHZ
-                                        : APE_LIMIT_BASE_MHZ);
+    core1_stream_clock(ape->region, APE_CLOCK_MHZ);
     ape->decoder.fileversion = (int16_t)track.version;
     ape->decoder.compressiontype = track.level;
     ape->decoder.bps = track.bits;

@@ -333,6 +333,8 @@ static void skips_and_pauses_show_a_badge_for_the_new_state(void)
     CHECK_EQUAL(NOW_PLAYING_FEEDBACK_PLAY,
                 now_playing_feedback_for(NOW_PLAYING_TOGGLE_PAUSE, PLAYER_PLAYING));
     CHECK_EQUAL(NOW_PLAYING_FEEDBACK_NONE,
+                now_playing_feedback_for(NOW_PLAYING_TOGGLE_PAUSE, PLAYER_IDLE));
+    CHECK_EQUAL(NOW_PLAYING_FEEDBACK_NONE,
                 now_playing_feedback_for(NOW_PLAYING_LEAVE, PLAYER_PLAYING));
     CHECK_EQUAL(NOW_PLAYING_FEEDBACK_NONE,
                 now_playing_feedback_for(NOW_PLAYING_SEEK_FORWARD, PLAYER_PLAYING));
@@ -453,6 +455,35 @@ static void draw_passive_view(uint32_t position_ms, uint32_t now_ms)
     Canvas canvas = canvas_make(playback_pixels, (Rect){0, 0, playback_theme.metrics.screen_width,
                                                         playback_theme.metrics.screen_height});
     playback_view.screen.draw(&playback_view, &canvas);
+}
+
+static void the_last_track_stops_showing_play_when_the_queue_ends(void)
+{
+    start_passive_view();
+    Rect times = now_playing_screen_frame(&playback_view, false).times;
+    playback_view.status.state = PLAYER_PAUSED;
+    draw_passive_view(0, 1000);
+    memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+    playback_view.status.state = PLAYER_IDLE;
+    draw_passive_view(0, 1000);
+    for (int y = times.y; y < times.y + times.height; y++) {
+        int at = y * playback_theme.metrics.screen_width + times.x;
+        CHECK(memcmp(previous_pixels + at, playback_pixels + at,
+                     NOW_PLAYING_TRANSPORT_ICON * sizeof(Color)) == 0);
+    }
+}
+
+static void the_badge_follows_a_pause_during_a_play_request(void)
+{
+    start_passive_view();
+    playback_view.status.state = PLAYER_PAUSED;
+    playback_view.feedback_started_ms = 1000;
+    playback_view.feedback = NOW_PLAYING_FEEDBACK_PAUSE;
+    draw_passive_view(0, 1100);
+    memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+    playback_view.feedback = NOW_PLAYING_FEEDBACK_PLAY;
+    draw_passive_view(0, 1100);
+    CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) == 0);
 }
 
 static void a_paused_resume_shows_its_planned_start_in_every_layout(void)
@@ -808,6 +839,21 @@ static bool drew_text(const char *text)
         }
     }
     return false;
+}
+
+static void an_empty_now_playing_never_draws_a_stale_play_badge(void)
+{
+    start_passive_view();
+    playback_view.status = (PlayerStatus){.state = PLAYER_IDLE};
+    draw_passive_view(0, 1000);
+    memcpy(previous_pixels, playback_pixels, sizeof playback_pixels);
+    playback_view.status.state = PLAYER_PAUSED;
+    playback_view.feedback = NOW_PLAYING_FEEDBACK_PLAY;
+    playback_view.feedback_started_ms = 1000;
+    text_spy_reset();
+    draw_passive_view(0, 1100);
+    CHECK(drew_text(i18n_text(STR_NOTHING_PLAYING)));
+    CHECK(memcmp(previous_pixels, playback_pixels, sizeof playback_pixels) == 0);
 }
 
 #if !BOARD_INPUT_HAS_WHEEL
@@ -2031,6 +2077,9 @@ int main(void)
         TEST_CASE(a_band_frame_leaves_exactly_the_pixels_of_a_full_frame),
         TEST_CASE(cover_full_renders_native_222_detail_in_portrait_and_landscape),
         TEST_CASE(sleeve_scales_the_stored_cover_and_keeps_the_album),
+        TEST_CASE(an_empty_now_playing_never_draws_a_stale_play_badge),
+        TEST_CASE(the_last_track_stops_showing_play_when_the_queue_ends),
+        TEST_CASE(the_badge_follows_a_pause_during_a_play_request),
         TEST_CASE(a_paused_resume_shows_its_planned_start_in_every_layout),
         TEST_CASE(now_playing_keeps_the_status_band_on_its_header_palette),
         TEST_CASE(classic_status_icons_keep_their_header_background),

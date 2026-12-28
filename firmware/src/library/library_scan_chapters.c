@@ -2,6 +2,7 @@
 #include <stdint.h>
 
 #include "core/string_builder.h"
+#include "library/library.h"
 #include "scan_internal.h"
 
 enum {
@@ -36,7 +37,7 @@ static void chapter_title(const Mp4Chapters *chapters, uint32_t index, char *tit
     mp4_chapter_title(chapters, index, title);
     if (title[0] == '\0') {
         StringBuilder builder = string_builder_make(title, CHAPTER_FALLBACK);
-        string_builder_append(&builder, "Chapter ");
+        string_builder_append(&builder, LIBRARY_CHAPTER_PREFIX);
         string_builder_append_unsigned(&builder, index + 1);
     }
 }

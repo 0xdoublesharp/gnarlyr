@@ -91,6 +91,9 @@ CORE_COLD bool exfat_find_entry(FatVolume *volume, FatFile *directory, const cha
         }
         EntrySet set = {.secondaries = 0};
         if (entry[0] != ENTRY_FILE || !exfat_read_set(volume, directory, index, &set)) {
+            if (volume->read_error) {
+                return false;
+            }
             index++;
             continue;
         }
@@ -98,6 +101,9 @@ CORE_COLD bool exfat_find_entry(FatVolume *volume, FatFile *directory, const cha
             fat_name_matches(fat_long_name, set.name_length, name, length)) {
             note_location(where, index, &set);
             return exfat_file_from_set(&set, found);
+        }
+        if (volume->read_error) {
+            return false;
         }
         index += 1u + set.secondaries;
     }

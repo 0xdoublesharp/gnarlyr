@@ -76,8 +76,12 @@ static bool fake_read(void *context, const UserStatePlace *place, UserStateChunk
 static bool fake_create(void *context, const UserStatePlace *place, uint32_t size)
 {
     (void)context;
+    FakeFile *file = find(place->volume, place->path);
+    if (file != NULL && file->size == size) {
+        return true;
+    }
     creates++;
-    FakeFile *file = put(place->volume, place->path, size);
+    file = put(place->volume, place->path, size);
     memset(file->bytes, 0xA5, sizeof file->bytes);
     return true;
 }
@@ -268,9 +272,23 @@ static void a_copy_moves_every_byte_through_a_small_buffer_and_checks_it(void)
     CHECK(user_state_copy(&IO, &from, &to));
     CHECK(same_file(source, find(USER_STATE_INTERNAL, "/copy")));
     refused = "/copy";
+    source->bytes[516] ^= 1;
     CHECK(!user_state_copy(&IO, &from, &to));
     UserStatePlace missing = {USER_STATE_MUSIC, "/none"};
     CHECK(!user_state_copy(&IO, &missing, &to));
+}
+
+static void a_copy_that_is_already_there_is_checked_but_not_written_again(void)
+{
+    reset();
+    FakeFile *source = put_data(USER_STATE_MUSIC, "", "listens.bin", 517);
+    UserStatePlace from = {USER_STATE_MUSIC, source->path};
+    UserStatePlace to = {USER_STATE_INTERNAL, "/copy"};
+    CHECK(user_state_copy(&IO, &from, &to));
+    refused = "/copy";
+    CHECK(user_state_copy(&IO, &from, &to));
+    corrupted_read = "/copy";
+    CHECK(!user_state_copy(&IO, &from, &to));
 }
 
 static void a_copy_refuses_an_unusable_buffer_before_creating_the_target(void)
@@ -725,6 +743,7 @@ int main(void)
         TEST_CASE(the_battery_model_is_backed_up_on_internal_storage),
         TEST_CASE(an_overlong_state_path_is_refused),
         TEST_CASE(a_copy_moves_every_byte_through_a_small_buffer_and_checks_it),
+        TEST_CASE(a_copy_that_is_already_there_is_checked_but_not_written_again),
         TEST_CASE(a_copy_refuses_an_unusable_buffer_before_creating_the_target),
         TEST_CASE(a_copy_detects_corruption_in_the_written_target),
         TEST_CASE(a_backup_copies_the_small_user_files_and_lists_the_old_build),

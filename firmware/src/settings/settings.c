@@ -44,6 +44,7 @@ static const Settings DEFAULTS = {
     .rewind_on_resume = true,
     .safe_start_volume = true,
     .clock_24h = true,
+    .status_clock = true,
     .track_transition = TRACK_TRANSITION_OFF,
     .safe_start_volume_level = SETTINGS_DEFAULT_SAFE_START_VOLUME,
     .transition_tenths = SETTINGS_DEFAULT_TRANSITION_TENTHS,
@@ -97,8 +98,7 @@ uint8_t settings_safe_start_volume(const Settings *settings, uint8_t volume)
 
 uint8_t settings_safe_start_bluetooth_volume(const Settings *settings, uint8_t volume)
 {
-    bool capped = settings->safe_start_volume && volume > SETTINGS_BLUETOOTH_SAFE_START_VOLUME;
-    return capped ? (uint8_t)SETTINGS_BLUETOOTH_SAFE_START_VOLUME : volume;
+    return settings_safe_start_volume(settings, volume);
 }
 
 __attribute__((noinline)) static void add_band(SettingsEqualizerCurve *curve, uint16_t hz, int gain)

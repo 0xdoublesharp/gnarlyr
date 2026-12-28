@@ -9,6 +9,7 @@
 #include "core/utf8.h"
 #include "cover_tint.h"
 #include "gfx/text_bidi.h"
+#include "library/library_names.h"
 #include "ui/header.h"
 #include "ui/message_screen.h"
 
@@ -156,13 +157,13 @@ static void load_texts(NowPlayingScreen *now_playing, uint16_t track_index)
     if (!library_read_track(library, track_index, &track)) {
         return;
     }
-    library_read_string(library, track.title, now_playing->title, sizeof now_playing->title);
+    library_shown_title(library, &track, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, track.artist, &artist)) {
-        library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
+        library_shown_name(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }
     now_playing->album_index = track.album;
     if (library_read_album(library, track.album, &album)) {
-        library_read_string(library, album.title, now_playing->album, NOW_PLAYING_TEXT_CAPACITY);
+        library_shown_name(library, album.title, now_playing->album, NOW_PLAYING_TEXT_CAPACITY);
         if (album.track_count > 1) {
             now_playing->album_index = LIBRARY_NONE;
         }

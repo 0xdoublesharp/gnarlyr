@@ -27,6 +27,8 @@ static FatVolume volume;
 static FatFile files[OPEN_FILE_CAPACITY];
 static FatExtents extents[OPEN_FILE_CAPACITY];
 static FatVolume *file_volumes[OPEN_FILE_CAPACITY];
+static FatVolume *pending_discard_volume;
+static FatFile pending_discard_file;
 static uint32_t file_epoch;
 StorageListing storage_listing;
 
@@ -137,8 +139,7 @@ CORE_COLD static bool write_in(FatVolume *target, const char *path, uint32_t off
 
 CORE_COLD bool hal_file_write(const char *path, const void *bytes, uint32_t length)
 {
-    FatVolume *target = board_route_volume(&path);
-    return write_in(target, path, 0, bytes, length);
+    return hal_file_write_at(path, 0, bytes, length);
 }
 
 CORE_COLD bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes,
@@ -173,16 +174,17 @@ static HalReserveResult reserve_result(FatReserveResult result)
     case FAT_RESERVE_NO_SPACE:
         return HAL_RESERVE_NO_SPACE;
     case FAT_RESERVE_FAILED:
+    case FAT_RESERVE_UNAVAILABLE:
         return HAL_RESERVE_FAILED;
     }
     return HAL_RESERVE_FAILED;
 }
 
-CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path,
-                                             const FatReserveRequest *request)
+CORE_COLD __attribute__((noinline)) static FatReserveResult
+reserve_raw(FatVolume *target, const char *path, const FatReserveRequest *request)
 {
     if (target == NULL) {
-        return HAL_RESERVE_FAILED;
+        return FAT_RESERVE_FAILED;
     }
     board_audio_top_up();
     card_device = target->device;
@@ -191,25 +193,122 @@ CORE_COLD static HalReserveResult reserve_in(FatVolume *target, const char *path
     FatReserveResult result = fat_reserve_request(target, path, request);
     board_start_record_step_done();
     target->device = card_device;
-    return reserve_result(result);
+    return result;
+}
+
+CORE_COLD __attribute__((noinline)) void board_storage_flush_discard(void)
+{
+    if (pending_discard_volume != NULL) {
+        FatReserveRequest drop = {.staged = &pending_discard_file, .stage = FAT_STAGE_RELEASE};
+        if (reserve_raw(pending_discard_volume, "/", &drop) != FAT_RESERVE_UNAVAILABLE) {
+            pending_discard_volume = NULL;
+        }
+    }
+}
+
+CORE_COLD __attribute__((noinline)) static HalReserveResult
+reserve_in(FatVolume *target, const char *path, const FatReserveRequest *request)
+{
+    board_storage_flush_discard();
+    return reserve_result(reserve_raw(target, path, request));
+}
+
+CORE_COLD __attribute__((noinline)) static HalReserveResult
+reserve_path(const char *path, uint32_t size, const FileSource *source, uint8_t flags)
+{
+    FatVolume *target = board_route_volume(&path);
+    return reserve_in(target, path,
+                      &(FatReserveRequest){.size = size,
+                                           .source = source,
+                                           .grow = (flags & 1u) != 0,
+                                           .replace = (flags & 2u) != 0});
 }
 
 CORE_COLD HalReserveResult hal_file_publish(const char *path, uint32_t size,
                                             const FileSource *source)
 {
-    FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, &(FatReserveRequest){.size = size, .source = source});
+    return reserve_path(path, size, source, 0);
+}
+
+CORE_COLD HalReserveResult hal_file_replace(const char *path, uint32_t size,
+                                            const FileSource *source)
+{
+    return reserve_path(path, size, source, 2);
+}
+
+CORE_COLD HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                          HalStageAction action)
+{
+    if (action == HAL_STAGE_CHECK) {
+        FatVolume *target = path != NULL ? board_route_volume(&path) : NULL;
+        return target == NULL
+                   ? HAL_RESERVE_FAILED
+                   : reserve_in(target, path, &(FatReserveRequest){.stage = FAT_STAGE_CHECK});
+    }
+    uint32_t slot;
+    FatVolume *target;
+    bool open = action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE;
+    FatReserveRequest request = {.replace = action == HAL_STAGE_OPEN_REPLACE ||
+                                            action == HAL_STAGE_COMMIT_REPLACE};
+    if (open) {
+        *file = (HalFile){.handle = -1, .size = 0};
+        slot = (uint32_t)free_slot();
+        target = path != NULL ? board_route_volume(&path) : NULL;
+        if (slot >= OPEN_FILE_CAPACITY || target == NULL || size == 0) {
+            return HAL_RESERVE_FAILED;
+        }
+        request.size = size;
+        request.stage = FAT_STAGE_ALLOC;
+    } else {
+        slot = file_slot(*file);
+        target = slot < OPEN_FILE_CAPACITY ? file_volumes[slot] : NULL;
+        if (target == NULL) {
+            file->handle = -1;
+            return action == HAL_STAGE_DISCARD ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+        }
+        if (action == HAL_STAGE_DISCARD) {
+            path = "/";
+            request.stage = FAT_STAGE_RELEASE;
+        } else {
+            if (path == NULL || board_route_volume(&path) != target) {
+                return HAL_RESERVE_FAILED;
+            }
+            request.size = files[slot].size;
+            request.stage = FAT_STAGE_COMMIT;
+        }
+    }
+    board_storage_flush_discard();
+    if (open && pending_discard_volume != NULL) {
+        return HAL_RESERVE_FAILED;
+    }
+    request.staged = &files[slot];
+    FatReserveResult raw = reserve_raw(target, path, &request);
+    bool release_slot = !open && (action == HAL_STAGE_DISCARD ||
+                                  (raw != FAT_RESERVE_EXISTS && raw != FAT_RESERVE_UNAVAILABLE));
+    if (open && raw == FAT_RESERVE_CREATED) {
+        fat_attach_extents(&files[slot], &extents[slot]);
+        file_volumes[slot] = target;
+        *file = (HalFile){.handle = (int32_t)(file_epoch | slot), .size = size};
+    } else if (release_slot) {
+        if (action == HAL_STAGE_DISCARD && raw == FAT_RESERVE_UNAVAILABLE) {
+            pending_discard_volume = target;
+            pending_discard_file = files[slot];
+            pending_discard_file.extents = NULL;
+        }
+        file_volumes[slot] = NULL;
+        file->handle = -1;
+    }
+    return reserve_result(raw);
 }
 
 CORE_COLD HalReserveResult hal_file_grow(const char *path, uint32_t size)
 {
-    FatVolume *target = board_route_volume(&path);
-    return reserve_in(target, path, &(FatReserveRequest){.size = size, .grow = true});
+    return reserve_path(path, size, NULL, 1);
 }
 
 CORE_COLD HalReserveResult hal_file_reserve(const char *path, uint32_t size)
 {
-    return hal_file_publish(path, size, NULL);
+    return reserve_path(path, size, NULL, 0);
 }
 
 CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t length)
@@ -222,7 +321,7 @@ CORE_COLD bool hal_internal_file_read(const char *path, void *buffer, uint32_t l
 
 CORE_COLD bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length)
 {
-    return write_in(player_volume(), path, 0, bytes, length);
+    return hal_internal_file_write_at(path, 0, bytes, length);
 }
 
 CORE_COLD bool hal_internal_file_write_at(const char *path, uint32_t offset, const void *bytes,
@@ -245,6 +344,7 @@ CORE_SEAM CORE_COLD void storage_reset(void)
     for (int slot = 0; slot < OPEN_FILE_CAPACITY; slot++) {
         file_volumes[slot] = NULL;
     }
+    pending_discard_volume = NULL;
     for (int slot = 0; slot < HAL_OPEN_DIRS; slot++) {
         storage_listing.in_use[slot] = false;
     }

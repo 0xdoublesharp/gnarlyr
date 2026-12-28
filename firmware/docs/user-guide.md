@@ -54,7 +54,7 @@ Settings is organized into nine groups:
 - **Combined storage:** Format microSD cards as FAT32 or exFAT in any folder layout. With a readable card inserted, Gnarlyr merges the card and internal storage into one library (up to 65,535 tracks). Internal music appears under **Internal storage** at the top of **Music → Folders**. If the same relative path exists on both drives (case-insensitive), the card copy wins. Without a card, Gnarlyr switches to an internal-only library with its own queue, bookmarks, and history; settings always live on internal storage. Check **Settings → About → Music** to see whether `Card + internal` or `Internal` is active.
 - **Genres:** **Music → Genres** opens albums by default. Switch **Settings → Library → Genre view** to **Artists** to browse genre → artist → album → song.
 - **Song lists:** **All songs** and playlists show the artist under each title. **Settings → Library → Song lists** switches between **Title & artist** (default) and **Title only**, which fits more songs on a page.
-- **Folders:** Shows directories first, then songs in disc and track order, or by file name when any song has no track number. **Settings → Library → Folder view** shows **Song titles** (default) or **File names**. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
+- **Folders:** Shows subfolders first. Albums keep their track order. For loose songs, choose **Song titles** (default) or **File names** in **Settings → Library → Folder view** to change both the labels and the order. Hold **▶** (**Center** on DAP Neo) on any folder for actions (**Play** everything inside it, including subfolders, respecting your shuffle setting, or **View options**).
 - **Now Playing** and **Home** show the current song’s embedded cover, so you can keep singles together. For a song without artwork, Gnarlyr looks for a cover on the same disc, then on the album. Set the disc number tag on multidisc releases. **Cover Flow** keeps one picture per album. After changing artwork, choose **Settings → Library → Build album covers**.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
@@ -68,7 +68,7 @@ Settings is organized into nine groups:
 - **AAC & ALAC (`.m4a`, `.m4b`):** AAC-LC, HE-AAC v1/v2 (SBR and Parametric Stereo), and Apple Lossless. xHE-AAC is unsupported.
 - **Ogg Vorbis & Opus:** `.ogg` (mono/stereo, 8–192 kHz; first stream in chained files) and `.opus` (mono/stereo, channel mapping family 0).
 - **DSD (`.dsf`, `.dff`):** Mono or stereo DSD64 and DSD128, and mono DSD256 (uncompressed; stereo DSD256, multichannel, and DST are refused). On ECHO and DAP Neo, local DSD64 uses wired DoP64 at 176.4 kHz when digital gain, ReplayGain, trim, and balance are neutral, speed is Normal, and DSP/fades are off; otherwise DSD converts to 88.2 kHz PCM. Reads ID3 tags, embedded art, and DFF `DIIN` metadata.
-- **Monkey's Audio (`.ape`):** 16/24-bit mono or stereo. Fast up to 192 kHz; Normal up to 192 kHz mono / 96 kHz stereo; High up to 96 kHz mono / 48 kHz stereo. Extra High and Insane are refused. Reads APEv2 tags and art.
+- **Monkey's Audio (`.ape`):** 16/24-bit, every level from Fast to Insane, up to 96 kHz stereo or 192 kHz mono. After a jump within a song, the sound can take up to 3 seconds to return in Extra High and up to 10 in Insane. Reads APEv2 tags and art.
 - **WavPack (`.wv`):** 8 to 24-bit mono or stereo, lossless or hybrid. Fast and Normal play up to 192 kHz, High and Very High up to 192 kHz mono / 96 kHz stereo. Hybrid files play from the `.wv` file alone up to 96 kHz (Very High up to 48 kHz stereo). Floating-point, 32-bit, DSD and multichannel WavPack are refused. Reads APEv2 tags and art.
 - **WMA:** Standard v1/v2, mono or stereo, 8–48 kHz, packets up to 16 KB. Reads ASF tags and `WM/Picture` art. Pro, Lossless, Voice, and DRM files are refused; tracks may have brief gaps because encoder padding is not trimmed.
 - **QOA (`.qoa`):** Mono or stereo files with a declared sample count and fixed sample rate. Titles and albums come from filenames and folders.
@@ -259,13 +259,13 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Button | In lists | On Now Playing |
 |---|---|---|
-| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Volume; hold to repeat |
+| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Tap for volume; tap + hold to scroll volume; hold for next / previous track |
 | **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album/folder/genre/playlist for a short actions menu (**Play**, **Add/Remove favorites** for albums, **View options** on Browse lists), or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
 | **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
 
-- **Screen-off controls:** Play/pause, volume, skip (**▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
+- **Screen-off controls:** Play/pause, volume (tap or tap + hold to scroll), skip (hold **Vol±** or **▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
 - **Inline 3.5 mm headset remotes (ECHO & DAP Neo):** Center button plays/pauses (2× next, 3× previous); **+ / −** adjust volume (hold to skip tracks, or repeat volume via **Settings → Buttons → Headset Vol hold**).
 - **Power-saving pause:** After 30 seconds paused, analog audio powers down to save battery and fades back in when you resume (Bluetooth stays connected).
 - **Cover Flow & Artist covers:** Opening a multi-album artist shows covers oldest first (single-album artists open directly). The first tile in **Cover Flow** is **Random album**; hold **Vol±** to jump by artist initial, press **▶** to open, or hold **▶** (**Center** on DAP Neo) for album actions (**Play**, **Add to favorites** / **Remove from favorites**).
@@ -278,8 +278,8 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
-| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat |
-| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a hold keep changing the volume instead |
+| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat; on Now Playing, tap + hold to scroll volume |
+| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a single hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is first, alongside **Quick Settings**, **Lyrics**, **Next track**, and **Previous track** for chord-free playback access |
@@ -304,8 +304,8 @@ Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Se
 
 ## Long lists and whole artists
 
-- **Letter jumps:** Hold **Vol+** or **Vol−** in name-sorted lists (Artists, Albums, Songs, Genres, Playlists, Favorites, Search, and Folders) to accelerate and jump by initial letter (`#` for digits/symbols, respecting leading "The" sorting). Songs inside a folder jump by letter when they are sorted by name and **Folder view** is **File names**.
-- **Folder sorting:** Folders appear first. Files with track numbers (from tags or `01 - ` / `01. ` prefixes) keep disc/track order; otherwise files sort by name.
+- **Letter jumps:** Hold **Vol+** or **Vol−** in name-sorted lists (Artists, Albums, Songs, Genres, Playlists, Favorites, Search, and Folders) to accelerate and jump by initial letter (`#` for digits/symbols, respecting leading "The" sorting). Inside a folder, you can jump by letter when the songs are sorted by the names you see.
+- **Folder sorting:** Songs keep disc and track order if all have track numbers and share an album title in their tags or count up from 1 without gaps or repeats. A new disc can start at 1. Numbered file names can also keep a mix in order. Other loose songs sort by the title or file name you see, with “Part 2” before “Part 10”.
 - **Artist playback:** Hold **▶** on an artist or album artist for **Play all** (chronological by year/title) or **Shuffle albums** (shuffled albums with tracks intact). Both include CUE tracks and chapters and save the full queue across restarts.
 
 ## Now Playing style
@@ -344,7 +344,7 @@ Hold **▶**, press **Power**, and hold both for ~1 second to lock or unlock but
 
 ## Changing songs
 
-- **Skip tracks:** Hold **▶**, then press **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds). Works on Now Playing and with the screen off. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused.
+- **Skip tracks:** Hold **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds), or hold **▶** and tap **Vol+ / Vol−**. Works on Now Playing and with the screen off. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused. To scroll volume continuously on Now Playing, tap then hold **Vol+** or **Vol−** (or remap **Hold Vol+ / Vol−** in **Settings → Buttons**).
 - **Seek & preview:** Hold **Menu**, then tap **Vol+ / Vol−** to jump 10 seconds, or hold **Vol+ / Vol−** to preview-scrub across the progress bar while audio keeps playing. Release the volume button to jump. Preview speed scales with track length (accelerating after 2 seconds, capped at 1 min/s then 10 min/s for long audiobooks).
 - **Cancel a preview:** Hold **▶** (or **Back** once Menu is released) for at least 0.25 s while releasing the volume button, or press **Power**.
 - **Chord order:** Always press **▶** or **Menu** *before* the volume button, because volume buttons take priority on the shared key ladder.
@@ -399,7 +399,7 @@ Blends a softened, slightly delayed fraction of each stereo channel into the opp
 
 ## Safe start volume
 
-Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume at `56` on reconnect. USB DAC volume is unaffected.
+Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume to the same chosen level on reconnect. USB DAC volume is unaffected.
 
 ## Portrait mode
 
@@ -445,6 +445,7 @@ Open **Settings → Sound → Equalizer** to preview presets (**Off**, **Retro**
 
 - **Custom graphic EQ (`Settings → Sound → Custom EQ`):** 10 bands (`31`, `62`, `125`, `250`, `500 Hz`, `1`, `2`, `4`, `8`, `16 kHz`), `−10.0` to `+10.0 dB` in `0.5 dB` steps. Bands at or above `0.4×` the track's sample rate are inactive. Save to Slots 1–8 at the bottom.
 - **Graphic files (`/EQ` on active music storage, up to 16 files, names ≤ 27 bytes):** Accepts Equalizer APO / Wavelet `GraphicEQ: freq gain; ...` lines or one `freq gain` pair per line (`#` comments allowed), interpolated by octave and clamped to `±10 dB`.
+- **Above 96 kHz:** WAV and AIFF songs play every filter. FLAC, ALAC and other compressed songs play the filters that change the sound most: up to 7, or 5 with **Crossfeed** on, counting a shelf as two. The other filters rest until a song at a lower rate plays.
 - **Hardware vs. software EQ:** Local PCM EQ runs up to 192 kHz. ECHO and DAP Neo offload compatible wired curves (≤ 3 filters, up to 176.4 kHz) to DAC hardware; other curves and both ECHO MINI boards use software EQ. The graph displays the 44.1 kHz filter response before the computed preamp headroom shown beside it.
 
 ### Compare two curves
@@ -530,7 +531,7 @@ Tracks with the same sample rate follow each other with no pause and no lost or 
 - **MP3 and AAC:** the player leaves out the silence an encoder adds when the file records it, in a LAME tag for MP3 or in iTunes gapless data or an edit list for AAC. Otherwise that short silence plays.
 - **WMA:** the file does not record how much silence the encoder added, so a join can be about 0.03 seconds short.
 - **DSD played as PCM:** a recording split into files joins without a break while **Sound shaping** is off and the equalizer is off or runs in the DAC.
-- **Different sample rates:** the DAC changes its clock between the tracks, which takes about 0.2 seconds of silence. Both tracks play in full, and nothing is resampled to hide the change.
+- **Different sample rates:** the DAC changes its clock between the tracks, with a moment of silence (about 0.2 seconds on the DAP Neo). Both tracks play in full, and nothing is resampled to hide the change.
 
 ## Playback speed
 
@@ -543,7 +544,7 @@ Manage Bluetooth in **Settings → Connections → Bluetooth** (remembers up to 
 - **Pair:** Put headphones in pairing mode, select **Pair new device**, then pick them under **Nearby**.
 - **Daily use:** Auto-reconnects on startup or when back in range (retrying stalls within ~15 s). Press **▶** on a saved device to switch or disconnect; hold **▶** to forget it.
 - **Preferred output (`Settings → Connections → Preferred output`):** **Wired** (default) switches to wired jacks when available; **Bluetooth** stays on wireless even with wired headphones plugged in.
-- **Volume & controls:** Bluetooth keeps its own volume (default `56/60`; Safe start caps reconnects at `56`). Headphone profiles and gain don't trim Bluetooth. AVRCP play/pause, track skip, and in-ear pause detection are supported; headset volume buttons that rely on a phone's volume sync do not control the player.
+- **Volume & controls:** Bluetooth has its own volume, initially `24/60`. When headphones connect, **Safe start volume** caps it at your chosen level unless you select **Off**. Headphone profiles and gain don't trim Bluetooth. AVRCP play/pause, track skip, and in-ear pause detection are supported; headset volume buttons that rely on a phone's volume sync do not control the player.
 - **Auto power-save:** With nothing connected for 30 seconds, Bluetooth sleeps to save battery. Pressing **▶** to resume wakes Bluetooth and reconnects (10-second timeout; nothing plays aloud while waiting).
 
 ## Audiobooks and podcasts
@@ -564,7 +565,7 @@ Read text files while your music plays. Copy `.txt` files (UTF-8 or UTF-16) into
 - **Turn pages:** Press **Vol+** for the next page and **Vol−** for the previous one. In **Portrait** and in **Landscape, flipped**, the two trade places, as they do in lists. On DAP Neo, turn the wheel.
 - **Music:** Your music keeps playing. Press **▶** (**Center** on DAP Neo) to pause or resume it.
 - **Screen:** A page stays lit for two minutes after you last pressed a key, or longer if your **Screen timeout** is longer. **Auto off** waits for those two minutes too. When the page goes dark, tap **Power** to light it again. On ECHO and ECHO MINI, **Vol+** and **Vol−** change the volume while the screen is off.
-- **Reading options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
+- **Book options:** Hold **▶** (**Center** on DAP Neo) for **Text size** (**Small**, **Medium**, or **Large**), **Page colors** (**Theme**, **Light**, or **Dark**), and **Back to the beginning**.
 - **Leave:** Press **Back** (double-click **Center** on DAP Neo) to return to the list. On ECHO and ECHO MINI, hold **Back** to go Home.
 - **Your place:** Gnarlyr keeps your place in the 48 books you read most recently.
 - **Large folders:** A folder shows up to 128 entries, or fewer when the names are long. Sort bigger collections into subfolders.
@@ -604,6 +605,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 
 **Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
 
+- An assigned hold takes effect after **0.6 seconds**, while the button is still down. To use a shortcut with that button, press the second button or turn the wheel before then. With the default Play and Menu actions you can take longer to add the volume button.
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
 - **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
 - **Hold Back (ECHO and ECHO MINI):** holding **Back** returns to the **Main menu** (default) or to your **Start screen**.
@@ -638,7 +640,7 @@ Open **Home → My Mixes** to open your **Playlists**, start a plain playlist, c
 
 Choose **C60** (30 min/side) or **C90** (45 min/side) under **New mix** (up to 64 tracks per side).
 
-- Add tracks via **Add to mix → Side A / Side B**; add at least one track per side before playing.
+- Add tracks via **Add to mix → Side A / Side B**. A tape you create there with **New mix…** asks for the side of the song straight away. Add at least one track per side before playing.
 - Open a tape for **Resume mixtape**, **Play Side A**, or **Play Side B**. Side A pauses at its end and prompts to flip to Side B (**▶** flips); Side B prompts to rewind to Side A. State persists across restarts, including a pending flip.
 - While a cassette is loaded, Up Next editing is disabled. Missing or hidden tracks are skipped (and prevent adding new tracks to that side until restored).
 
@@ -654,6 +656,7 @@ Choose **CD-R 74** or **CD-R 80** under **New mix** (or from **Add to mix**), up
 
 Open **Settings → Display & text → Status bar** to choose the **Layout** (**Standard** or **Compact**, which nests battery readout/bolt inside the icon for extra list rows), **Show volume**, **Show repeat**, **Queue position** (e.g. `3/12`), **Battery readout** (`Off`, `Percent`, or `Time left`), and **Battery style** (`Solid` or `Segmented` five-bar).
 
+- **Clock** is on by default. Turn it off to hide the time in the status bar. You can still open **Home → Clock** to see the time and calendar.
 - Battery fill turns red at ≤ 15% (outline turns red at ≤ 5%); USB power turns the fill green with a charging bolt (or a plug when charging is held off).
 - Core icons (battery, Gnarlyr mark, padlock, Bluetooth) stay anchored when titles narrow the bar; optional indicators fit in priority order.
 

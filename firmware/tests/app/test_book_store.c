@@ -377,6 +377,25 @@ static void a_deleted_file_does_not_come_back_in_the_new_one(void)
     }
 }
 
+static void only_an_existing_second_copy_can_recover_bookmarks(void)
+{
+    CardFilesReport report = {0};
+    size_t index = start_file(SPOKEN_STORE_PATH);
+    Bookmarks list = {.entries = {{.key = 42, .position_ms = 1234}}, .count = 1};
+    memset(file_bytes, 0, sizeof file_bytes);
+    bookmarks_encode(&list, file_bytes + SPOKEN_SECOND_COPY);
+    fake_hal_reset();
+    fake_hal_add_file(SPOKEN_STORE_PATH, file_bytes, SPOKEN_FILE_BYTES);
+    card_files_reserve(&report, index);
+    CHECK_EQUAL(STORE_READY, spoken_store_read(&list));
+    CHECK_EQUAL(1, list.count);
+    CHECK_EQUAL(1234, list.entries[0].position_ms);
+    CHECK(hal_file_remove(SPOKEN_STORE_PATH));
+    card_files_reserve(&report, index);
+    CHECK_EQUAL(STORE_EMPTY, spoken_store_read(&list));
+    CHECK_EQUAL(0, list.count);
+}
+
 static void a_file_that_exists_is_not_changed_at_start(void)
 {
     CardFilesReport report = {0};
@@ -386,6 +405,48 @@ static void a_file_that_exists_is_not_changed_at_start(void)
     card_files_reserve(&report, start_file(BOOK_STORE_PATH));
     CHECK_EQUAL(1, fake_hal_reserve_count());
     CHECK(file_is(file_bytes, sizeof file_bytes));
+}
+
+static void a_failed_books_creation_leaves_no_file_in_either_path(void)
+{
+    CardFilesReport report = {0};
+    size_t index = start_file(BOOK_STORE_PATH);
+    fake_hal_reset();
+    fake_hal_fail_file_writes(BOOK_STORE_PATH);
+    card_files_reserve(&report, index);
+    CHECK(card_files_missing(index));
+
+    /* Lazy creation on save must also publish zeroed banks atomically and leave no file on error.
+     */
+    book_store_load(&loaded);
+    CHECK(loaded.missing);
+    book_store_put(&loaded, "/Books/Novel.txt", 10, 5);
+    CHECK(!book_store_save(&loaded));
+    CHECK(card_files_missing(index));
+
+    fake_hal_fail_file_writes(NULL);
+    CHECK(book_store_save(&loaded));
+    uint32_t size = 0;
+    const uint8_t *bytes = fake_hal_file_bytes(BOOK_STORE_PATH, &size);
+    CHECK_EQUAL(BOOK_STORE_FILE_BYTES, size);
+    CHECK(bytes != NULL);
+    CHECK(book_store_decode(bytes, BOOK_STORE_RECORD_BYTES, &store));
+    CHECK(book_store_decode(bytes + BOOK_STORE_SECOND_COPY, BOOK_STORE_RECORD_BYTES, &store));
+}
+
+static void a_failed_bookmark_creation_leaves_no_file_to_recover(void)
+{
+    CardFilesReport report = {0};
+    size_t index = start_file(SPOKEN_STORE_PATH);
+    fake_hal_reset();
+    fake_hal_fail_file_writes(SPOKEN_STORE_PATH);
+    card_files_reserve(&report, index);
+    CHECK(card_files_missing(index));
+    fake_hal_fail_file_writes(NULL);
+    card_files_reserve(&report, index);
+    CHECK(!card_files_missing(index));
+    Bookmarks list;
+    CHECK_EQUAL(STORE_EMPTY, spoken_store_read(&list));
 }
 
 static void a_full_card_is_not_reported_at_start_because_of_books(void)
@@ -675,6 +736,9 @@ int main(void)
         TEST_CASE(the_file_made_at_start_loads_empty_and_saves),
         TEST_CASE(other_bytes_of_the_card_are_not_taken_for_books),
         TEST_CASE(a_deleted_file_does_not_come_back_in_the_new_one),
+        TEST_CASE(only_an_existing_second_copy_can_recover_bookmarks),
+        TEST_CASE(a_failed_books_creation_leaves_no_file_in_either_path),
+        TEST_CASE(a_failed_bookmark_creation_leaves_no_file_to_recover),
         TEST_CASE(a_file_that_exists_is_not_changed_at_start),
         TEST_CASE(a_full_card_is_not_reported_at_start_because_of_books),
         TEST_CASE(a_damaged_copy_is_replaced_by_the_other_one),

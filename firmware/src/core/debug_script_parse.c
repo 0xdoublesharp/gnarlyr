@@ -44,6 +44,7 @@ static const Word WORDS[] = {
 static const char *const PROFILE_ACTIONS[] = {
     [DEBUG_PROFILE_OFF] = "off", [DEBUG_PROFILE_ON] = "on", [DEBUG_PROFILE_RESET] = "reset"};
 static const char *const SENSE_MODES[] = {"normal", "kept_on"};
+static const char *const RECONNECT_MODES[] = {"", "dac", "dac dark"};
 static const char *const SWITCH_STATES[] = {"off", "on"};
 static const char *const RTC_ACTIONS[] = {[DEBUG_RTC_READ] = "read", [DEBUG_RTC_SET] = "set"};
 static const char *const RESCAN_ACTIONS[] = {"check", "full"};
@@ -334,15 +335,8 @@ static bool arguments_fit(DebugCommand *command)
         return parse_word(command->argument, &command->number) && command->number >= 1 &&
                command->number <= DEBUG_SOAK_MAX_MINUTES;
     case DEBUG_COMMAND_RECONNECT:
-        command->number = 0;
-        if (command->argument.length == 0) {
-            return true;
-        }
-        if (debug_span_matches(command->argument, "dac")) {
-            command->number = 1;
-            return true;
-        }
-        return false;
+        return parse_choice(command->argument, RECONNECT_MODES,
+                            sizeof RECONNECT_MODES / sizeof RECONNECT_MODES[0], &command->number);
     default:
         return command->argument.length == 0;
     }

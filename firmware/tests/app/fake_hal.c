@@ -114,7 +114,7 @@ typedef struct LargeStore {
     uint32_t size;
 } LargeStore;
 
-static LargeStore large_stores[2];
+static LargeStore large_stores[3];
 
 typedef struct FakeHal {
     uint16_t key_adc;
@@ -173,6 +173,7 @@ typedef struct FakeHal {
     const char *failing_internal_writes[FAILING_PATH_CAPACITY];
     const char *fail_internal_reads;
     const char *fail_file_opens;
+    const char *fail_stage_check;
     const char *fail_file_reads;
     InternalFile internal[INTERNAL_CAPACITY];
     FakeAudio audio;
@@ -220,13 +221,19 @@ typedef struct FakeHal {
     int module_loads;
     int module_refusals;
     HalReserveResult reserve_result;
-    const char *reserved_paths[FILE_CAPACITY];
+    char reserved_paths[FILE_CAPACITY][PATH_CAPACITY];
     uint32_t reserved_sizes[FILE_CAPACITY];
     int reserve_count;
     int scratch_borrows;
     bool empty_card;
+    bool list_root;
     bool preserve_library_on_rescan;
     bool combined;
+    uint8_t *staged_bytes;
+    uint32_t staged_size;
+    bool staged_open;
+    int stage_discards;
+    int stage_closes;
     bool internal_volume;
     int dir_opens;
     int presents_at_dir_open;
@@ -240,9 +247,6 @@ typedef struct FakeHal {
     bool coasting;
     bool drew_coasting;
     int test_tone_count;
-    int loop_bench_count;
-    int core1_test_count;
-    int core1_accel_count;
     bool dma_tone_running;
     uint32_t dma_tone_rate;
     int audio_service_count;
@@ -382,6 +386,7 @@ static int language_reads;
 
 void fake_hal_reset(void)
 {
+    free(fake.staged_bytes);
     fake = (FakeHal){.reserve_result = HAL_RESERVE_CREATED, .unplugged = false};
     fake_hal_set_card((HalCardInfo){0}, false);
     fake.audio.headphones = headphone_audio_defaults();
@@ -805,10 +810,22 @@ uint32_t hal_clock_microseconds(void)
     return fake.now_us;
 }
 
+static bool path_matches_fault(const char *pattern, const char *path)
+{
+    if (pattern == NULL) {
+        return false;
+    }
+    size_t length = strlen(pattern);
+    if (length > 0 && pattern[length - 1] == '*') {
+        return strncmp(pattern, path, length - 1) == 0;
+    }
+    return strcmp(pattern, path) == 0;
+}
+
 bool hal_file_open(HalFile *file, const char *path)
 {
     fake.file_lookups++;
-    if (fake.fail_file_opens != NULL && strcmp(fake.fail_file_opens, path) == 0) {
+    if (path_matches_fault(fake.fail_file_opens, path)) {
         *file = (HalFile){.handle = -1, .size = 0};
         return false;
     }
@@ -830,7 +847,7 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
         return false;
     }
     const FakeFile *source = &fake.files[file.handle];
-    if (fake.fail_file_reads != NULL && strcmp(fake.fail_file_reads, source->path) == 0) {
+    if (path_matches_fault(fake.fail_file_reads, source->path)) {
         return false;
     }
     if (offset > source->size || length > source->size - offset) {
@@ -847,7 +864,14 @@ bool hal_file_read(HalFile file, uint32_t offset, void *buffer, uint32_t length)
 
 void hal_file_close(HalFile *file)
 {
-    if (file->handle >= 0) {
+    if (file->handle == FILE_CAPACITY && fake.staged_open) {
+        fake.stage_closes++;
+        free(fake.staged_bytes);
+        fake.staged_bytes = NULL;
+        fake.staged_size = 0;
+        fake.staged_open = false;
+        fake.open_files--;
+    } else if (file->handle >= 0) {
         fake.open_files--;
     }
     file->handle = -1;
@@ -1604,11 +1628,6 @@ const uint8_t *fake_hal_file_bytes(const char *path, uint32_t *size)
     return NULL;
 }
 
-int fake_hal_loop_bench_count(void)
-{
-    return fake.loop_bench_count;
-}
-
 void hal_system_stall_test(void)
 {
     fake.stall_test_count++;
@@ -1687,34 +1706,6 @@ int fake_hal_profile_reset_count(void)
 int fake_hal_keep_alive_count(void)
 {
     return fake.keep_alive_count;
-}
-
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    fake.loop_bench_count++;
-    return (HalLoopCycles){.register_centi = 300, .memory_centi = 700};
-}
-
-int fake_hal_core1_test_count(void)
-{
-    return fake.core1_test_count;
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    fake.core1_test_count++;
-    return (HalCore1Test){.status = HAL_CORE1_RAN, .mhz = 100};
-}
-
-int fake_hal_core1_accel_count(void)
-{
-    return fake.core1_accel_count;
-}
-
-HalCore1Accel hal_system_core1_accel_test(void)
-{
-    fake.core1_accel_count++;
-    return (HalCore1Accel){.status = HAL_CORE1_UNAVAILABLE};
 }
 
 HalPowerHold hal_power_boot_hold(void)
@@ -1921,7 +1912,8 @@ static bool lists_next_file(const char **name, uint32_t *size)
     size_t prefix = strlen(listed_files);
     while (listed_next < fake.file_count) {
         const FakeFile *file = &fake.files[listed_next++];
-        if (strncmp(file->path, listed_files, prefix) == 0) {
+        if (strncmp(file->path, listed_files, prefix) == 0 &&
+            strchr(file->path + prefix, '/') == NULL) {
             *name = file->path + prefix;
             *size = file->size;
             return true;
@@ -1974,6 +1966,11 @@ bool hal_dir_open(HalDir *dir, const char *path)
     }
     fake.dir_opens++;
     fake.presents_at_dir_open = fake.present_count;
+    if (fake.list_root && strcmp(path, "/") == 0) {
+        dir->handle = FILE_LISTING_HANDLE;
+        (void)list_files("/");
+        return true;
+    }
     dir->handle = fake.empty_card ? 0 : -1;
     return fake.empty_card;
 }
@@ -1993,6 +1990,11 @@ bool hal_dir_open_place(HalDir *dir, const char *path, HalDirPlace place)
 void fake_hal_set_empty_card(bool empty)
 {
     fake.empty_card = empty;
+}
+
+void fake_hal_set_list_root(bool list_root)
+{
+    fake.list_root = list_root;
 }
 
 void fake_hal_preserve_library_on_rescan(void)
@@ -2156,6 +2158,9 @@ static uint8_t *store_for(FakeFile *file)
     if (file->size > STORE_CAPACITY && strcmp(file->path, TRACK_KEYS_PATH) == 0) {
         return large_store_for(file, &large_stores[1]);
     }
+    if (file->size > STORE_CAPACITY && strncmp(file->path, "/.scrobbler", 11) == 0) {
+        return large_store_for(file, &large_stores[2]);
+    }
     for (int slot = 0; slot < STORE_SLOTS; slot++) {
         if (fake.store_used[slot] == NULL) {
             fake.store_used[slot] = file->path;
@@ -2213,6 +2218,15 @@ bool hal_file_write_at(const char *path, uint32_t offset, const void *bytes, uin
 
 bool hal_file_write_open(HalFile file, uint32_t offset, const void *bytes, uint32_t length)
 {
+    if (file.handle == FILE_CAPACITY && fake.staged_open) {
+        if (fake.fail_music_writes || offset > fake.staged_size ||
+            length > fake.staged_size - offset) {
+            return false;
+        }
+        memcpy(fake.staged_bytes + offset, bytes, length);
+        fake.write_count++;
+        return true;
+    }
     if (file.handle < 0 || file.handle >= fake.file_count) {
         return false;
     }
@@ -2249,13 +2263,18 @@ void fake_hal_set_combined(bool combined)
     fake.combined = combined;
 }
 
-HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+static void record_reservation(const char *path, uint32_t size)
 {
     if (fake.reserve_count < FILE_CAPACITY) {
-        fake.reserved_paths[fake.reserve_count] = path;
+        copy_path(fake.reserved_paths[fake.reserve_count], path);
         fake.reserved_sizes[fake.reserve_count] = size;
     }
     fake.reserve_count++;
+}
+
+HalReserveResult hal_file_reserve(const char *path, uint32_t size)
+{
+    record_reservation(path, size);
     if (fake_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }
@@ -2265,34 +2284,159 @@ HalReserveResult hal_file_reserve(const char *path, uint32_t size)
     return fake.reserve_result;
 }
 
-HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+static HalReserveResult publish_or_replace(const char *path, uint32_t size,
+                                           const FileSource *source, bool replace)
 {
-    static uint8_t contents[STORE_CAPACITY];
-    if (fake_file(path) != NULL) {
+    record_reservation(path, size);
+    FakeFile *existing = fake_file(path);
+    if (!replace && existing != NULL) {
         return HAL_RESERVE_EXISTS;
+    }
+    if (replace && existing == NULL) {
+        return HAL_RESERVE_FAILED;
     }
     if (fake.reserve_result != HAL_RESERVE_CREATED) {
         return fake.reserve_result;
     }
-    if (fake.fail_music_writes || size > sizeof contents ||
+    if (fake.fail_music_writes || size == 0 || source == NULL || source->read == NULL ||
         (fake.fail_file_writes != NULL && strcmp(path, fake.fail_file_writes) == 0)) {
+        return HAL_RESERVE_FAILED;
+    }
+    uint8_t *contents = malloc(size);
+    if (contents == NULL) {
         return HAL_RESERVE_FAILED;
     }
     for (uint32_t offset = 0; offset < size;) {
         uint32_t count = size - offset;
         count = count < 512u ? count : 512u;
         if (!source->read(source->context, contents + offset, count)) {
+            free(contents);
             return HAL_RESERVE_FAILED;
         }
         offset += count;
     }
-    fake_hal_add_file(path, contents, size);
-    return store_for(fake_file(path)) != NULL ? HAL_RESERVE_CREATED : HAL_RESERVE_FAILED;
+    if (existing != NULL) {
+        for (int slot = 0; slot < STORE_SLOTS; slot++) {
+            if (existing->bytes == stores[slot]) {
+                fake.store_used[slot] = NULL;
+            }
+        }
+        existing->bytes = NULL;
+        existing->size = size;
+        existing->stored = 0;
+    } else {
+        fake_hal_add_file(path, NULL, size);
+        existing = fake_file(path);
+    }
+    uint8_t *store = store_for(existing);
+    if (store == NULL || existing->stored < size) {
+        free(contents);
+        return HAL_RESERVE_FAILED;
+    }
+    memcpy(store, contents, size);
+    free(contents);
+    return HAL_RESERVE_CREATED;
+}
+
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_or_replace(path, size, source, false);
+}
+
+HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source)
+{
+    return publish_or_replace(path, size, source, true);
+}
+
+typedef struct StageReadContext {
+    const uint8_t *bytes;
+    uint32_t offset;
+} StageReadContext;
+
+static bool read_staged_bytes(void *context, void *buffer, uint32_t length)
+{
+    StageReadContext *source = context;
+    memcpy(buffer, source->bytes + source->offset, length);
+    source->offset += length;
+    return true;
+}
+
+static void drop_fake_stage(HalFile *file)
+{
+    if (fake.staged_open) {
+        free(fake.staged_bytes);
+        fake.staged_bytes = NULL;
+        fake.staged_size = 0;
+        fake.staged_open = false;
+        fake.open_files--;
+    }
+    file->handle = -1;
+}
+
+HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                HalStageAction action)
+{
+    if (action == HAL_STAGE_CHECK) {
+        if (path == NULL ||
+            (fake.fail_stage_check != NULL && strcmp(fake.fail_stage_check, path) == 0)) {
+            return HAL_RESERVE_FAILED;
+        }
+        return fake_file(path) != NULL ? HAL_RESERVE_EXISTS : HAL_RESERVE_CREATED;
+    }
+    if (action == HAL_STAGE_OPEN || action == HAL_STAGE_OPEN_REPLACE) {
+        *file = (HalFile){.handle = -1, .size = 0};
+        if (fake.staged_open || size == 0 || path == NULL ||
+            (action == HAL_STAGE_OPEN_REPLACE && fake_file(path) == NULL)) {
+            return HAL_RESERVE_FAILED;
+        }
+        if (fake.reserve_result == HAL_RESERVE_NO_SPACE ||
+            fake.reserve_result == HAL_RESERVE_FAILED) {
+            return fake.reserve_result;
+        }
+        fake.staged_bytes = calloc(1, size);
+        if (fake.staged_bytes == NULL) {
+            return HAL_RESERVE_FAILED;
+        }
+        fake.staged_size = size;
+        fake.staged_open = true;
+        fake.open_files++;
+        *file = (HalFile){.handle = FILE_CAPACITY, .size = size};
+        return HAL_RESERVE_CREATED;
+    }
+    if (action == HAL_STAGE_DISCARD) {
+        if (fake.staged_open) {
+            fake.stage_discards++;
+        }
+        drop_fake_stage(file);
+        return HAL_RESERVE_CREATED;
+    }
+    if (!fake.staged_open || file->handle != FILE_CAPACITY || path == NULL) {
+        drop_fake_stage(file);
+        return HAL_RESERVE_FAILED;
+    }
+    bool replace = action == HAL_STAGE_COMMIT_REPLACE;
+    StageReadContext reader = {.bytes = fake.staged_bytes, .offset = 0};
+    FileSource input = {.read = read_staged_bytes, .context = &reader};
+    HalReserveResult result = publish_or_replace(path, fake.staged_size, &input, replace);
+    if (result != HAL_RESERVE_EXISTS) {
+        drop_fake_stage(file);
+    }
+    return result;
 }
 
 int fake_hal_reserve_count(void)
 {
     return fake.reserve_count;
+}
+
+int fake_hal_stage_discards(void)
+{
+    return fake.stage_discards;
+}
+
+int fake_hal_stage_closes(void)
+{
+    return fake.stage_closes;
 }
 
 HalReserveResult hal_file_grow(const char *path, uint32_t size)
@@ -2598,11 +2742,7 @@ HalReserveResult hal_internal_file_reserve(const char *path, uint32_t size)
     if (is_screenshot(path)) {
         return reserve_screenshot(path, size);
     }
-    if (fake.reserve_count < FILE_CAPACITY) {
-        fake.reserved_paths[fake.reserve_count] = path;
-        fake.reserved_sizes[fake.reserve_count] = size;
-    }
-    fake.reserve_count++;
+    record_reservation(path, size);
     if (internal_file(path) != NULL) {
         return HAL_RESERVE_EXISTS;
     }
@@ -2671,6 +2811,11 @@ void fake_hal_damage_file_writes(const char *path, uint32_t offset, uint8_t valu
 void fake_hal_fail_file_opens(const char *path)
 {
     fake.fail_file_opens = path;
+}
+
+void fake_hal_fail_stage_check(const char *path)
+{
+    fake.fail_stage_check = path;
 }
 
 void fake_hal_fail_file_reads(const char *path)

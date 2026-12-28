@@ -39,6 +39,16 @@ static void return_scratch(MixtapeUi *ui)
     }
 }
 
+static void select_changed_mix(MixtapeUi *ui)
+{
+    int first = ui->model.count(ui) - ui->count;
+    for (int row = 0; ui->mode == MIXTAPE_LIST && row < ui->count; row++) {
+        if (ui->slots[row] == ui->slot) {
+            list_view_select(&ui->list, first + row, ui->now_ms);
+        }
+    }
+}
+
 static void finish(MixtapeUi *ui, const char *message)
 {
     ui->destination = NULL;
@@ -51,12 +61,16 @@ static void finish(MixtapeUi *ui, const char *message)
         ui->adding = false;
         ui->appending = false;
     }
-    ui->mode = ui->adding ? MIXTAPE_PICK : ui->mode;
+    if (ui->adding) {
+        /* Only a tape is saved without its song, which still has to go on a side. */
+        ui->mode = ui->mode == MIXTAPE_LIST ? MIXTAPE_SIDE : MIXTAPE_PICK;
+    }
     if (ui->resume && ui->config.player->state == PLAYER_PAUSED) {
         player_toggle_pause(ui->config.player);
     }
     ui->resume = false;
     mixtape_ui_refresh(ui);
+    select_changed_mix(ui);
     mixtape_ui_message(ui, message);
 }
 

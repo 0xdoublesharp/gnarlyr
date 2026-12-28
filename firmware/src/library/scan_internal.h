@@ -28,6 +28,9 @@ typedef struct Level {
     ScanPlace place;
     bool partial;
     bool placed;
+    bool batched;
+    bool has_cue;
+    bool revisited;
 } Level;
 
 typedef struct ScanState {
@@ -65,6 +68,7 @@ typedef struct ScanState {
 
 const char *scan_entry_name(const ScanState *state, uint32_t offset);
 uint32_t scan_text_length(const char *text);
+int scan_compare_texts(const char *left, const char *right);
 bool scan_append_path(ScanState *state, const char *name, bool directory);
 bool scan_shadowed(ScanState *state, const char *name);
 void scan_truncate_path(ScanState *state, uint32_t length);
@@ -72,6 +76,8 @@ ScanResult scan_builder_result(BuilderResult result);
 ScanResult scan_add_track(ScanState *state, const BuilderTrack *track);
 void scan_report(const ScanJob *job, const ScanStats *stats);
 bool scan_has_suffix(const char *name, const char *suffix);
+bool scan_file_skipped(const ScanFileSystem *files);
+bool scan_dir_failed(const ScanFileSystem *files);
 ScanResult scan_mark_cue_targets(ScanState *state, const ScanFileSystem *files, const Level *level);
 ScanResult scan_add_chapters(ScanState *state, const ScanJob *job, ScanStats *stats);
 ScanResult scan_add_cue(ScanState *state, const ScanJob *job, ScanStats *stats, uint32_t offset);

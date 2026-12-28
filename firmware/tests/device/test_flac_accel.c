@@ -29,6 +29,8 @@ typedef struct FakeAccel {
     bool narrow_only;
     bool never_finishes;
     int jobs;
+    uint32_t products;
+    uint32_t orders;
     Write writes[MAX_WRITES];
     int count;
 } FakeAccel;
@@ -59,6 +61,8 @@ static void run_job(void)
         samples[index] += (int32_t)(sum >> shift);
     }
     fake.jobs++;
+    fake.products += (length - (uint32_t)order) * (uint32_t)order;
+    fake.orders |= 1u << (order - 1);
     fake.done = true;
 }
 
@@ -324,16 +328,18 @@ static void a_timeout_turns_the_hook_off(void)
                 lpc.restore(lpc.context, fake.memory, job_of(COEFFICIENTS, 4, 16, 12)));
 }
 
-static void the_timing_block_is_a_full_24_bit_order_12_block(void)
+static void the_self_test_is_short_and_still_covers_every_order_and_a_split_block(void)
 {
+    const uint32_t short_enough = 180000;
     reset_fake();
-    AccelBlock block = flac_accel_timing_block(fake.memory);
-    CHECK_EQUAL(4608u, block.samples);
-    CHECK_EQUAL(12, block.order);
-    CHECK_EQUAL(14, block.shift);
-    CHECK(flac_accel_restore(&BUS, MEMORY_BASE, block.samples, block.coefficients, block.order,
-                             block.shift));
-    CHECK(memcmp(fake.memory, fake.memory + FLAC_ACCEL_TEST_BLOCK, 4608 * sizeof(int32_t)) == 0);
+    AccelTest test = flac_accel_self_test(&BUS, fake.memory, MEMORY_BASE);
+    CHECK(test.narrow_ok && test.wide_ok);
+    CHECK(fake.products < short_enough);
+    static const int ORDERS[] = {3, 4, 8, 12, 16, 24, 32};
+    for (size_t index = 0; index < sizeof ORDERS / sizeof ORDERS[0]; index++) {
+        CHECK((fake.orders >> (ORDERS[index] - 1) & 1u) != 0);
+    }
+    CHECK_EQUAL(FLAC_ACCEL_TEST_VECTORS + 3, fake.jobs);
 }
 
 int main(void)
@@ -351,7 +357,7 @@ int main(void)
         TEST_CASE(a_dead_accelerator_fails_both_and_says_it_timed_out),
         TEST_CASE(the_hook_takes_only_classes_that_passed),
         TEST_CASE(a_timeout_turns_the_hook_off),
-        TEST_CASE(the_timing_block_is_a_full_24_bit_order_12_block),
+        TEST_CASE(the_self_test_is_short_and_still_covers_every_order_and_a_split_block),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

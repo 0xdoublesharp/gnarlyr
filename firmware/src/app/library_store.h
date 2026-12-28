@@ -32,6 +32,7 @@ typedef struct LibraryStore {
     Library library;
     LibraryHidden hidden;
     bool available;
+    bool folder_files;
 } LibraryStore;
 
 extern const char LIBRARY_STORE_PATH[];

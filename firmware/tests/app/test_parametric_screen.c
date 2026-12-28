@@ -1,12 +1,15 @@
 #include "check.h"
 #include "core/i18n.h"
 #include "default_theme.h"
+#include "gfx/text_bidi.h"
 #include "screen_snapshot.h"
 #include "screens/equalizer_plot.h"
 #include "screens/parametric_screen.h"
+#include "test_pack.h"
 #include "text_spy.h"
 #include "ui/label.h"
 
+#include <stdio.h>
 #include <string.h>
 
 static Settings settings;
@@ -82,6 +85,43 @@ static void start(void)
                                                              .commit = commit,
                                                              .preview = preview,
                                                              .theme = &BOARD_THEME});
+}
+
+static void peak_in_hebrew(const char *english, char *text, size_t capacity)
+{
+    bool peak = strcmp(english, "Peak") == 0;
+    snprintf(text, capacity, "%s", peak ? "\xD7\xA9\xD7\x99\xD7\x90" : english);
+}
+
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", peak_in_hebrew});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+    uint32_t segment = test_pack_segment_of(STR_PEQ_PEAK);
+    CHECK(segment == 0 || test_pack_attach_segment(pack, segment));
+}
+
+static void a_right_to_left_filter_line_keeps_each_number_beside_its_unit(void)
+{
+    attach_right_to_left();
+    start();
+    key(KEY_PLAY);
+    key(KEY_BACK);
+    uint32_t visual[sizeof editor.details[0]];
+    size_t count = text_bidi_visual(editor.details[0], sizeof editor.details[0], true, visual,
+                                    sizeof visual / sizeof visual[0]);
+    char shown[sizeof editor.details[0] + 1] = "";
+    for (size_t index = 0; index < count; index++) {
+        shown[index] = visual[index] < 0x80 ? (char)visual[index] : '*';
+    }
+    char figure[24];
+    snprintf(figure, sizeof figure, "%u Hz", (unsigned)editor.working.filters[0].hz);
+    CHECK(strstr(shown, figure) != NULL);
+    CHECK(shown[count - 1] == '*');
+    i18n_detach();
 }
 
 static void add_edit_cancel_keep_and_remove_work_with_buttons(void)
@@ -556,6 +596,43 @@ static void sound_shaping_names_the_highlighted_row_once_in_every_layout(void)
     }
 }
 
+/* The middle of the marker on the slider, seen from the middle of the slider. */
+static int marker_offset(const Theme *theme)
+{
+    Canvas canvas = canvas_make(
+        pixels, (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height});
+    canvas_clear(&canvas, theme->colors.background);
+    Rect area = {10, 10, theme->metrics.screen_width - 20, 100};
+    sound_shaping_screen_slider(&editor, &canvas, area);
+    int marked = 0;
+    int sum = 0;
+    for (int x = area.x; x < area.x + area.width; x++) {
+        if (canvas_pixel_at(&canvas, x, area.y + 1) == theme->colors.accent) {
+            marked++;
+            sum += x;
+        }
+    }
+    CHECK(marked > 0);
+    return marked == 0 ? 0 : sum / marked - (area.x + area.width / 2);
+}
+
+static void a_right_to_left_slider_moves_toward_the_word_it_names(void)
+{
+    for (int rtl = 0; rtl < 2; rtl++) {
+        if (rtl) {
+            attach_right_to_left();
+        }
+        Theme theme = BOARD_THEME;
+        open_shaping(&theme, 0);
+        int neutral = marker_offset(&theme);
+        editor.shaping.positions[0] = SOUND_SHAPING_LIMIT;
+        CHECK_EQUAL(rtl, marker_offset(&theme) < neutral);
+        editor.shaping.positions[0] = -SOUND_SHAPING_LIMIT;
+        CHECK_EQUAL(rtl, marker_offset(&theme) > neutral);
+    }
+    i18n_detach();
+}
+
 static void open_low_shelf(Theme *theme, TextSize size)
 {
     start();
@@ -628,6 +705,31 @@ static void open_value(int row)
     key(KEY_PLAY);
     CHECK(editor.adjusting);
     CHECK_EQUAL(VALUE_ENTRY_WHOLE, editor.entry.place);
+}
+
+static void a_value_being_changed_stands_out_without_button_hints(void)
+{
+    static Color resting[480 * 222];
+    for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
+        Theme theme = BOARD_THEME;
+        theme.hide_hints = true;
+        default_theme_set_orientation(&theme, (Orientation)(layout / TEXT_SIZE_COUNT));
+        default_theme_set_text_size(&theme, (TextSize)(layout % TEXT_SIZE_COUNT));
+        open_saved(&theme);
+        key(KEY_PLAY);
+        key(KEY_VOLUME_UP);
+        Rect bounds = {0, 0, theme.metrics.screen_width, theme.metrics.screen_height};
+        Canvas canvas = canvas_make(resting, bounds);
+        editor.screen.draw(&editor, &canvas);
+        canvas = canvas_make(pixels, bounds);
+        key(KEY_PLAY);
+        CHECK(editor.adjusting);
+        editor.screen.draw(&editor, &canvas);
+        CHECK(memcmp(resting, pixels, sizeof pixels) != 0);
+        key(KEY_BACK);
+        editor.screen.draw(&editor, &canvas);
+        CHECK(memcmp(resting, pixels, sizeof pixels) == 0);
+    }
 }
 
 static bool header_is(const char *text)
@@ -854,6 +956,41 @@ static void check_side_shown(const Theme *theme)
     CHECK_EQUAL(theme_is_portrait(theme), editor.screen.status_in_body);
 }
 
+static void typed_digits_keep_their_unit_behind_them_in_a_right_to_left_language(void)
+{
+    enum {
+        BAND = 8,
+        FREQUENCY_ROW = 2
+    };
+    static Color bands[2][BAND * 480];
+    for (int rtl = 0; rtl < 2; rtl++) {
+        if (rtl) {
+            attach_right_to_left();
+        }
+        Theme theme = BOARD_THEME;
+        default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
+        open_saved(&theme);
+        open_value(FREQUENCY_ROW);
+        next_digit();
+        Canvas canvas = canvas_make(
+            pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
+        text_spy_reset();
+        editor.screen.draw(&editor, &canvas);
+        int baseline = 0;
+        for (int index = 0; index < text_spy_count(); index++) {
+            bool unit = strstr(text_spy_entry(index)->shown, "Hz") != NULL;
+            baseline = unit && baseline == 0 ? text_spy_entry(index)->baseline : baseline;
+        }
+        CHECK(baseline > BAND);
+        for (int at = 0; at < BAND * theme.metrics.screen_width; at++) {
+            bands[rtl][at] = canvas_pixel_at(&canvas, at % theme.metrics.screen_width,
+                                             baseline - 1 - at / theme.metrics.screen_width);
+        }
+    }
+    CHECK_EQUAL(0, memcmp(bands[0], bands[1], sizeof bands[0]));
+    i18n_detach();
+}
+
 static void value_entry_and_compare_fit_every_layout(void)
 {
     for (int layout = 0; layout < 2 * TEXT_SIZE_COUNT; layout++) {
@@ -886,16 +1023,19 @@ int main(void)
         TEST_CASE(rejected_base_choices_remain_uncommitted_and_do_not_block_later_slots),
         TEST_CASE(a_slot_saved_from_sound_shaping_is_refused_as_the_base),
         TEST_CASE(shaping_previews_cancels_saves_resets_and_refuses_an_overfull_stack),
+        TEST_CASE(a_right_to_left_filter_line_keeps_each_number_beside_its_unit),
         TEST_CASE(add_edit_cancel_keep_and_remove_work_with_buttons),
         TEST_CASE(failed_publication_keeps_the_saved_curve_and_slot_selection_works),
         TEST_CASE(every_native_layout_draws_the_editor_and_graph),
         TEST_CASE(the_highlighted_row_is_named_once_in_every_layout),
         TEST_CASE(sound_shaping_names_the_highlighted_row_once_in_every_layout),
+        TEST_CASE(a_right_to_left_slider_moves_toward_the_word_it_names),
         TEST_CASE(the_landscape_value_wraps_whenever_the_graph_keeps_room),
         TEST_CASE(adjusting_keeps_the_full_preamp_caption_visible_in_every_layout),
         TEST_CASE(the_requested_preamp_stops_at_zero_db),
         TEST_CASE(landscape_editors_keep_list_graph_captions_and_hints_apart),
         TEST_CASE(the_rows_stay_in_their_area_keep_focus_and_show_the_scroll_bar),
+        TEST_CASE(a_value_being_changed_stands_out_without_button_hints),
         TEST_CASE(an_exact_frequency_is_entered_digit_by_digit_and_kept),
         TEST_CASE(an_exact_gain_and_q_are_entered_and_back_cancels_from_any_digit),
         TEST_CASE(menu_moves_between_digits_and_holding_it_moves_back),
@@ -908,6 +1048,7 @@ int main(void)
         TEST_CASE(a_preview_ended_elsewhere_clears_the_side_shown),
         TEST_CASE(sound_shaping_compares_its_sliders),
         TEST_CASE(value_entry_and_compare_fit_every_layout),
+        TEST_CASE(typed_digits_keep_their_unit_behind_them_in_a_right_to_left_language),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

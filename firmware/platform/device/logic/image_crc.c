@@ -15,3 +15,23 @@ uint32_t image_crc_update(uint32_t crc, const uint8_t *bytes, uint32_t length)
     }
     return crc;
 }
+
+static void build_table(uint32_t *table)
+{
+    for (uint32_t index = 0; index < IMAGE_CRC_TABLE_WORDS; index++) {
+        uint32_t message = index & 255u;
+        table[index] = image_crc_update(0, (const uint8_t *)&message, 1 + (index >> 8));
+    }
+}
+
+uint32_t image_crc_words(const uint32_t *words, uint32_t bytes, uint32_t *table)
+{
+    uint32_t crc = 0;
+    build_table(table);
+    for (uint32_t count = bytes / 4; count > 0; count--) {
+        crc ^= __builtin_bswap32(*words++);
+        crc = table[768 + (crc >> 24)] ^ table[512 + ((crc >> 16) & 255u)] ^
+              table[256 + ((crc >> 8) & 255u)] ^ table[crc & 255u];
+    }
+    return image_crc_update(crc, (const uint8_t *)words, bytes % 4);
+}

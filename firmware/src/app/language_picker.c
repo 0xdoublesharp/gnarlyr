@@ -82,8 +82,10 @@ static const char *language_detail(const void *context, int index)
     if (needs_fonts(picker, index)) {
         return i18n_text(STR_NEEDS_FONTS);
     }
-    bool same = exonym != NULL && same_text(exonym, picker->config.languages->names[index]);
-    return same ? NULL : exonym;
+    /* A second name leaves out the region, so it can't tell zh-TW from zh. */
+    bool unhelpful = exonym == NULL || code[PRIMARY_BYTES] != '\0' ||
+                     same_text(exonym, picker->config.languages->names[index]);
+    return unhelpful ? NULL : exonym;
 }
 
 static ListRowRole language_role(const void *context, int index)

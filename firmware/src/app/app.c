@@ -107,6 +107,7 @@ CORE_COLD static void start_playback(bool cold_start)
 {
     flush_listening();
     app_jobs.listening_loaded = false;
+    app_library.folder_files = !app_settings.settings.folder_titles;
     library_store_open(&app_library);
     int steps = app_player.wired_steps;
     player_init(&app_player, &app_library.library);
@@ -153,7 +154,7 @@ static void start_hardware(uint32_t now_ms)
     app_set_display(true);
 }
 
-CORE_COLD static void start_app(bool power_on)
+CORE_COLD static void start_app(bool power_on, bool lower_volume)
 {
     AppRenderState *r = &app_render_state;
     AppPowerState *pw = &app_power_state;
@@ -188,6 +189,8 @@ CORE_COLD static void start_app(bool power_on)
     (void)hal_system_settle_user_state(false);
     settings_store_reload(&app_settings);
     language_load(app_settings.settings.language);
+    pw->language_refused =
+        app_settings.settings.language[0] != '\0' && !language_is(app_settings.settings.language);
     app_jobs.headphones_chosen = 0;
     headphone_store_load(&app_headphones);
     theme_runtime_close(&app.themes);
@@ -208,18 +211,17 @@ CORE_COLD static void start_app(bool power_on)
         bluetooth_link_resume(&app_bluetooth, &app.toast, now_ms);
     }
     app_start_screens(now_ms);
-    app_note_listeners();
     pw->volume_lowered = false;
     if (hal_power_take_usb_start()) {
         app_start_charging();
-    } else if (power_on) {
-        app_lower_start_volume(PLAYER_OUTPUT_WIRED);
+    } else {
+        app_start_listeners(lower_volume);
     }
 }
 
 CORE_COLD void app_restart_session(void)
 {
-    start_app(false);
+    start_app(false, false);
 }
 
 int16_t app_clock_offset(void)
@@ -248,13 +250,13 @@ CORE_SEAM void app_start(void)
 #if BOARD_DISPLAY_PORTRAIT
     app_settings.settings.orientation = ORIENTATION_DEFAULT;
 #endif
-    start_app(true);
+    start_app(true, true);
     app_listening.boot = (ListeningBoot){.pending = true};
 }
 
 CORE_SEAM void app_start_after_storage(void)
 {
-    start_app(false);
+    start_app(false, app_power_state.charging || app_power_state.usb_chooser_charging);
 }
 
 void app_reset_for_test(void)
@@ -428,7 +430,7 @@ CORE_SEAM void app_step(void)
         return;
     }
     toast_update(&app.toast, now_ms);
-    app_explain_lowered_volume(now_ms);
+    app_explain_start(now_ms);
     app_continue_covers(now_ms);
     app_top_owned(now_ms);
     if (!app_render_state.saying_goodbye) {

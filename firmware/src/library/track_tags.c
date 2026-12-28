@@ -150,7 +150,9 @@ static uint32_t next_utf8(const uint8_t *text, uint32_t length, uint32_t *index)
     for (uint32_t count = 0; count < extra && *index < length; count++) {
         code_point = code_point << 6 | (text[(*index)++] & 0x3Fu);
     }
-    return extra == 0 ? 0xFFFD : code_point;
+    return extra == 0 || code_point > 0x10FFFF || (code_point >= 0xD800 && code_point <= 0xDFFF)
+               ? 0xFFFD
+               : code_point;
 }
 
 static uint32_t next_utf16(const uint8_t *text, uint32_t length, uint32_t *index, bool big_endian)
@@ -164,7 +166,7 @@ static uint32_t next_utf16(const uint8_t *text, uint32_t length, uint32_t *index
             return 0x10000 + ((unit - 0xD800) << 10) + (low - 0xDC00);
         }
     }
-    return unit;
+    return unit >= 0xD800 && unit < 0xE000 ? 0xFFFD : unit;
 }
 
 static uint32_t next_code_point(const uint8_t *text, uint32_t length, uint32_t *index,

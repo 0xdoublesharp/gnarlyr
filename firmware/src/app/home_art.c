@@ -5,6 +5,7 @@
 #include "core/deadline.h"
 #include "cover_tint.h"
 #include "gfx/image.h"
+#include "library/library_names.h"
 #include "ui/label.h"
 #include "ui/marquee.h"
 #include "ui/record_art.h"
@@ -38,12 +39,15 @@ static void update_metadata(HomeArt *art, const PlayerStatus *status)
     const Library *library = &art->store->library;
     bool has_track = status->has_track && library_read_track(library, status->track, &track);
     if (has_track || library_read_album(library, art->album, &album)) {
-        library_read_string(library, has_track ? track.title : album.title, art->title,
-                            sizeof art->title);
+        if (has_track) {
+            library_shown_title(library, &track, art->title, sizeof art->title);
+        } else {
+            library_shown_name(library, album.title, art->title, sizeof art->title);
+        }
         uint16_t id = has_track ? track.artist : album.album_artist;
         LibrarySection section = has_track ? LIBRARY_ARTISTS : LIBRARY_ALBUM_ARTISTS;
         if (library_read_group(library, section, id, &artist)) {
-            library_read_string(library, artist.name, art->artist, sizeof art->artist);
+            library_shown_name(library, artist.name, art->artist, sizeof art->artist);
         }
     }
 }

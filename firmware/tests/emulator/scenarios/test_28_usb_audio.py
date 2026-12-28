@@ -80,6 +80,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.scene_updates = []
         stage = machine.overlays[0].symbols["dac_stage"]
         def scene_updated():
+            if not machine.overlays[0].loaded(machine):
+                return
             pointer, = struct.unpack("<I", machine.read_memory(stage, 4))
             if pointer:
                 fields = dac_fields(machine.read_memory(pointer, SCENE_BYTES), rate)
@@ -344,11 +346,14 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(host.registered)
         self.assert_healthy(session)
 
-    def assert_stream_clean(self, audio, host):
+    @staticmethod
+    def sink_faults(audio):
         machine = audio.machine
         sink = machine.overlays[0].symbols["sink"]
-        stats = struct.unpack("<5I", machine.read_memory(sink + 28, 20))
-        self.assertEqual(stats, (0, 0, 0, 0, 0), (host.missed, len(self.meter_draws)))
+        return struct.unpack("<5I", machine.read_memory(sink + 28, 20))
+
+    def assert_stream_clean(self, audio, host):
+        self.assertEqual(self.sink_faults(audio), (0, 0, 0, 0, 0), (host.missed, len(self.meter_draws)))
         self.assertEqual(host.missed, 0)
         self.assertEqual(host.bad_disables, 0)
         self.assertEqual(host.unflushed_fifo_uses, 0)
@@ -770,6 +775,16 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         machine.run(until_ms=machine.milliseconds() + 80)
         self.assertTrue(audio.running)
+        # Incomplete ISO OUT can only occur while EP1 OUT is armed with no completed packet queued.
+        self.assertEqual(
+            machine.run(
+                until=lambda: bool(host.core.regs.get(0xB20, 0) & (1 << 31))
+                and not host.rx
+                and not host.core.regs.get(0xB28, 0),
+                until_ms=machine.milliseconds() + 20,
+            ),
+            "condition met",
+        )
         feedback_before = len(host.feedback)
         expected_before = len(host.expected)
         host.trigger_incomplete_iso_out()

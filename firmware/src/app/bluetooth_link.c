@@ -47,11 +47,13 @@ static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice 
 
 static void announce(BluetoothLink *link, StringId pattern, const char *name, uint32_t now_ms)
 {
-    StringBuilder builder = string_builder_make(link->toast_text, BLUETOOTH_LINK_TOAST_CAPACITY);
+    char text[TOAST_TEXT_BYTES];
+    StringBuilder builder = string_builder_make(text, sizeof text);
     const char *arguments[] = {name, footer_hints_key_name(FOOTER_KEY_PLAY)};
     i18n_format(&builder, pattern, arguments, 2);
     if (link->toast != NULL) {
-        toast_show(link->toast, link->toast_text, now_ms);
+        toast_show(link->toast, text, now_ms);
+        link->toast->at_top = pattern == STR_BT_RECONNECTING;
     }
 }
 

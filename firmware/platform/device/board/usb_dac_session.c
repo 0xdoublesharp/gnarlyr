@@ -103,6 +103,10 @@ typedef struct DacSession {
     bool receiving;
     bool playing;
     bool output_suspended;
+#ifdef ECHO_DEBUG_LOOP
+    uint32_t test_ms;
+    uint8_t test_step, dark_ticks;
+#endif
 } DacSession;
 
 #if BOARD_POWER_HAS_DAC_CHARGE
@@ -1454,8 +1458,6 @@ static void refresh(uint32_t now_ms, uint32_t *refreshed)
 static const uint8_t DAC_TEST_KEYS[] = {
     KEY_MENU, KEY_VOLUME_UP, KEY_VOLUME_UP, KEY_VOLUME_UP, KEY_VOLUME_DOWN, KEY_VOLUME_DOWN,
     KEY_PLAY, KEY_PLAY,      KEY_BACK,      KEY_BACK,      KEY_BACK,        KEY_BACK};
-static uint32_t dac_test_ms;
-static uint8_t dac_test_step;
 
 static void step_dac_test(uint32_t now_ms)
 {
@@ -1466,23 +1468,23 @@ static void step_dac_test(uint32_t now_ms)
         session.next = DAC_NEXT_STORAGE;
         return;
     }
-    if (!session.playing) {
+    if (session.playing && !session.test_ms) {
+        session.test_ms = now_ms;
+    }
+    if (!session.playing || !deadline_elapsed(now_ms, session.test_ms, 450)) {
         return;
     }
-    if (dac_test_ms == 0) {
-        dac_test_ms = now_ms == 0 ? 1 : now_ms;
-        return;
-    }
-    if (!deadline_elapsed(now_ms, dac_test_ms, 450)) {
-        return;
-    }
-    dac_test_ms = now_ms == 0 ? 1 : now_ms;
-    if (dac_test_step < sizeof DAC_TEST_KEYS) {
-        uint8_t key = DAC_TEST_KEYS[dac_test_step++];
+    session.test_ms = now_ms;
+    uint8_t step = session.test_step++;
+    bool dark = shared->dac_test == HAL_USB_MODE_DAC_DARK_TEST;
+    if (step == sizeof DAC_TEST_KEYS) {
+        session.next = DAC_NEXT_STORAGE;
+    } else if (dark && step > 0 && step < sizeof DAC_TEST_KEYS - 1) {
+        session.dark_ticks = (uint8_t)(session.dark_ticks + !board_display_lit());
+    } else {
+        uint8_t key = dark ? KEY_POWER : DAC_TEST_KEYS[step];
         follow_key((HalKeyTransition){.key = key, .pressed = true, .time_ms = now_ms});
         follow_key((HalKeyTransition){.key = key, .pressed = false, .time_ms = now_ms + 50});
-    } else {
-        session.next = DAC_NEXT_STORAGE;
     }
 }
 #endif
@@ -1576,10 +1578,6 @@ static void start_session(void)
     shared->dac_volume = headphone_audio_limit(hal_audio_headphones(), shared->dac_volume);
     settings.volume = shared->dac_volume;
     hal_audio_set_volume(shared->dac_volume);
-#ifdef ECHO_DEBUG_LOOP
-    dac_test_ms = 0;
-    dac_test_step = 0;
-#endif
     extra_font_hold_for_dac(app_theme(), app_headphone_profiles(), DAC_HINTS,
                             sizeof DAC_HINTS / sizeof DAC_HINTS[0]);
 }
@@ -1656,7 +1654,8 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
                          .high_speed = port->device.speed == USB_SPEED_HIGH,
                          .active = true};
 #ifdef ECHO_DEBUG_LOOP
-    shared->dac_test = false;
+    shared->last_session.dac.dark_ticks = board_display_lit() ? session.dark_ticks : 0;
+    shared->dac_test = 0;
 #endif
     font_pack_hold(FONT_PACK_HOLD_NONE);
     close_stream();
