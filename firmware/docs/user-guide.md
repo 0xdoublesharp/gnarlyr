@@ -278,8 +278,8 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
-| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat; on Now Playing, tap + hold to scroll volume |
-| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a single hold keep changing the volume instead |
+| **Side Vol+ / Vol−** | Tap to change volume one step. Tap, then hold the same button to keep changing volume, including in menus. |
+| **Hold Vol+ / Vol−** | Next / previous track during playback, including in menus and with the screen off. **Settings → Buttons** can make a single hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is first, alongside **Quick Settings**, **Lyrics**, **Next track**, and **Previous track** for chord-free playback access |
@@ -346,7 +346,7 @@ Hold **▶**, press **Power**, and hold both for ~1 second to lock or unlock but
 
 ## Changing songs
 
-- **Skip tracks:** Hold **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds), or hold **▶** and tap **Vol+ / Vol−**. Works on Now Playing and with the screen off. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused. To scroll volume continuously on Now Playing, tap then hold **Vol+** or **Vol−** (or remap **Hold Vol+ / Vol−** in **Settings → Buttons**).
+- **Skip tracks:** Hold **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds), or hold **▶** and tap **Vol+ / Vol−**. Works on Now Playing, with the screen off, and in DAP Neo menus. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused. To scroll volume continuously on Now Playing, tap then hold **Vol+** or **Vol−** (or remap **Hold Vol+ / Vol−** in **Settings → Buttons**).
 - **Seek & preview:** Hold **Menu**, then tap **Vol+ / Vol−** to jump 10 seconds, or hold **Vol+ / Vol−** to preview-scrub across the progress bar while audio keeps playing. Release the volume button to jump. Preview speed scales with track length (accelerating after 2 seconds, capped at 1 min/s then 10 min/s for long audiobooks).
 - **Cancel a preview:** Hold **▶** (or **Back** once Menu is released) for at least 0.25 s while releasing the volume button, or press **Power**.
 - **Chord order:** Always press **▶** or **Menu** *before* the volume button, because volume buttons take priority on the shared key ladder.
@@ -605,7 +605,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 
 ## Changing the buttons
 
-**Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
+**Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off. On DAP Neo, the side button assignments also apply in menus. Use the wheel to move through lists.
 
 - An assigned hold takes effect after **0.6 seconds**, while the button is still down. To use a shortcut with that button, press the second button or turn the wheel before then. With the default Play and Menu actions you can take longer to add the volume button.
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.

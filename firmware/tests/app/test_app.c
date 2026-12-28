@@ -6952,7 +6952,7 @@ static void a_volume_hold_skips_and_tap_hold_scrolls_with_the_screen_off(void)
     }
 }
 
-static void volume_holds_keep_custom_overrides_and_set_clock_repeat(void)
+static void volume_holds_keep_overrides_and_respect_shared_clock_controls(void)
 {
     start_app_with_library();
     play_first_album_track();
@@ -6969,15 +6969,15 @@ static void volume_holds_keep_custom_overrides_and_set_clock_repeat(void)
         app_apply_action(screen_action_push(&app_screens.modules.format.set_clock.screen), now_ms));
     app_screen_changed();
     CHECK(title_is("Date & time"));
-    CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP]);
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL,
+                app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
     uint8_t before_clock = fake_hal_audio_volume();
     press_key(KEY_VOLUME_UP);
     keep_holding(800);
     release_key(KEY_VOLUME_UP);
-    CHECK(playing_path_is(HELLS_BELLS_PATH));
-    if (!BOARD_INPUT_HAS_WHEEL) {
-        CHECK_EQUAL(before_clock, fake_hal_audio_volume());
-    }
+    CHECK(playing_path_is(BOARD_INPUT_HAS_WHEEL ? SHOOT_TO_THRILL_PATH : HELLS_BELLS_PATH));
+    CHECK_EQUAL(before_clock, fake_hal_audio_volume());
+    CHECK(title_is("Date & time"));
 }
 
 static void keys_are_ignored_while_saying_goodbye(void)
@@ -13080,6 +13080,90 @@ static void the_wheel_lights_the_charge_screen_and_side_cw_opens_usb_mode(void)
     CHECK(title_is("USB mode"));
 }
 
+static void check_side_gestures_in_menu(const char *title)
+{
+    CHECK(title_is(title));
+    uint8_t volume = fake_hal_audio_volume();
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    press_key(KEY_VOLUME_DOWN);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    press_key(KEY_VOLUME_DOWN);
+    keep_holding(900);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK(fake_hal_audio_volume() + 2 < volume);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    volume = fake_hal_audio_volume();
+    hold_for(KEY_VOLUME_UP, 900);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    hold_for(KEY_VOLUME_DOWN, 900);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK(title_is(title));
+}
+
+static void side_gestures_work_in_quick_settings_and_home_without_moving_the_selection(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    use_default_volume_holds();
+    chord_wheel(KEY_VOLUME_DOWN, 1, 150);
+    check_side_gestures_in_menu("Quick Settings");
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+    hold_back();
+    move_down(HOME_UP_NEXT_INDEX);
+    CHECK_EQUAL(HOME_UP_NEXT_INDEX, app_screens.home.list.selected);
+    check_side_gestures_in_menu("Home");
+    CHECK_EQUAL(HOME_UP_NEXT_INDEX, app_screens.home.list.selected);
+    tap(KEY_PLAY);
+    CHECK(title_is("Up Next"));
+}
+
+static void menus_respect_custom_side_actions_and_leave_the_wheel_for_navigation(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    hold_back();
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_TAP] = BUTTON_ACTION_PLAY_PAUSE;
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_UP;
+    app_use_screen_key_behaviors();
+    uint8_t volume = fake_hal_audio_volume();
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(1100);
+    release_key(KEY_VOLUME_UP);
+    CHECK(fake_hal_audio_volume() > volume + 2);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK(title_is("Home"));
+    spin_wheel(1, 150);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+}
+
+static void charging_and_its_usb_chooser_ignore_mapped_side_actions(void)
+{
+    start_charging_on_usb();
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_TAP] = BUTTON_ACTION_VOLUME_UP;
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_HOME;
+    uint8_t volume = app_player.wired_steps;
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    CHECK(app_charging());
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(volume, app_player.wired_steps);
+    chord_wheel(KEY_VOLUME_DOWN, 1, 150);
+    CHECK(title_is("USB mode"));
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    hold_for(KEY_VOLUME_DOWN, 900);
+    CHECK_EQUAL(volume, app_player.wired_steps);
+    CHECK(title_is("USB mode"));
+}
+
 static void a_side_hold_on_the_charge_screen_never_skips(void)
 {
     start_app_with_library();
@@ -13796,7 +13880,7 @@ int main(void)
         TEST_CASE(a_slightly_long_press_wakes_the_screen_without_switching_off),
         TEST_CASE(a_volume_hold_keeps_changing_the_volume),
         TEST_CASE(a_volume_hold_skips_and_tap_hold_scrolls_with_the_screen_off),
-        TEST_CASE(volume_holds_keep_custom_overrides_and_set_clock_repeat),
+        TEST_CASE(volume_holds_keep_overrides_and_respect_shared_clock_controls),
         TEST_CASE(keys_are_ignored_while_saying_goodbye),
         TEST_CASE(the_splash_ignores_keys_until_it_ends),
         TEST_CASE(a_key_press_dismisses_the_boot_splash_without_activating_home),
@@ -14049,6 +14133,9 @@ int main(void)
         TEST_CASE(a_detent_while_locked_leaves_a_power_tap_alone),
         TEST_CASE(power_and_wheel_in_menus_go_home_whatever_hold_back_opens),
         TEST_CASE(the_wheel_lights_the_charge_screen_and_side_cw_opens_usb_mode),
+        TEST_CASE(side_gestures_work_in_quick_settings_and_home_without_moving_the_selection),
+        TEST_CASE(menus_respect_custom_side_actions_and_leave_the_wheel_for_navigation),
+        TEST_CASE(charging_and_its_usb_chooser_ignore_mapped_side_actions),
         TEST_CASE(a_side_hold_on_the_charge_screen_never_skips),
         TEST_CASE(a_power_tap_after_a_power_chord_in_the_same_pass_still_taps),
         TEST_CASE(a_detent_during_a_released_play_and_power_combo_does_nothing),

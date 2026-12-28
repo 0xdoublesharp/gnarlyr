@@ -197,6 +197,11 @@ static bool playback_keys(void)
     return !app_power_state.display_on || app_top_screen() == &app_screens.now_playing.screen;
 }
 
+static bool side_key(Key key)
+{
+    return BOARD_INPUT_HAS_WHEEL && key <= KEY_VOLUME_DOWN;
+}
+
 static bool volume_hold_skips(Key key)
 {
     return app_input_state.keys.config.long_press_ms[key] == SIDE_HOLD_MS &&
@@ -331,7 +336,8 @@ static CORE_COLD void drop_seed_gestures(void)
 
 static void run_player_command(NowPlayingCommand command)
 {
-    if (app_mixtape_busy()) {
+    if (command != NOW_PLAYING_VOLUME_UP && command != NOW_PLAYING_VOLUME_DOWN &&
+        app_mixtape_busy()) {
         app_cancel_edits();
     }
     now_playing_player_command(&app_screens.now_playing, command, app.now_ms);
@@ -504,11 +510,13 @@ void app_use_screen_key_behaviors(void)
     in->chord.allowed = !app_power_state.charging && chords;
     bool test = app_top_screen()->keys == SCREEN_KEYS_TEST;
     bool playback = !app_power_state.display_on || app_top_screen()->hold_volume_keys;
-    bool playback_controls = in->chord.allowed && playback && !test;
+    bool controls = !test && !app_power_state.charging && !app_power_state.usb_chooser_charging;
     const uint8_t *actions = app_settings.settings.button_actions;
     in->volume_tap_key = app_power_state.charging ? 0 : in->volume_tap_key;
     for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
         bool rocker = key < KEY_PLAY;
+        bool side = controls && side_key(key);
+        bool playback_controls = side || (controls && chords && playback);
         int tap = 2 * (int)key;
         bool assigned = (playback_controls && actions[tap + 1] != BUTTON_ACTION_DEFAULT) ||
                         (key == KEY_MENU && !test && app_settings.settings.long_press_action);
@@ -529,7 +537,8 @@ void app_use_screen_key_behaviors(void)
         }
 #endif
         key_tracker_set_behavior(&in->keys, key,
-                                 playback && repeats ? KEY_BEHAVIOR_TAP_HOLD_REPEAT : behavior);
+                                 (playback || side) && repeats ? KEY_BEHAVIOR_TAP_HOLD_REPEAT
+                                                               : behavior);
     }
     key_tracker_follow_behavior(&in->keys, KEY_PLAY);
     key_tracker_follow_behavior(&in->keys, KEY_MENU);
@@ -635,7 +644,7 @@ CORE_COLD static bool run_button(ButtonAction action, KeyGesture gesture, uint32
 
 CORE_COLD static bool mapped_playback(KeyEvent event, uint32_t now_ms)
 {
-    if (!playback_keys() || (unsigned)event.key > KEY_MENU ||
+    if ((!playback_keys() && !side_key(event.key)) || (unsigned)event.key > KEY_MENU ||
         (unsigned)event.gesture > KEY_GESTURE_REPEAT) {
         return false;
     }
@@ -782,19 +791,6 @@ static void skip_on_hold(KeyEvent *event)
 }
 
 #if BOARD_INPUT_HAS_WHEEL
-static bool side_volume(KeyEvent event, uint32_t now_ms)
-{
-    if (from_wheel() || event.key > KEY_VOLUME_DOWN || event.chord != KEY_CHORD_NONE ||
-        app_top_screen() == &app_screens.now_playing.screen) {
-        return false;
-    }
-    if (!app_power_state.usb_chooser_charging) {
-        now_playing_player_command(&app_screens.now_playing, now_playing_command_for(event),
-                                   now_ms);
-    }
-    return true;
-}
-
 static bool chord_turn(KeyEvent *event, uint8_t *steps, uint32_t now_ms)
 {
     if (event->key > KEY_VOLUME_DOWN) {
@@ -891,6 +887,12 @@ void app_dispatch_key_events(uint32_t now_ms)
 #endif
         skip_on_hold(&event);
         PowerKeyOutcome outcome = power_policy_key(&pw->power, event, now_ms);
+        if (side_key(event.key) && !from_wheel()) {
+            if (pw->charging || pw->usb_chooser_charging) {
+                continue;
+            }
+            outcome.background |= app_top_screen() != &app_screens.now_playing.screen;
+        }
         if (event.chord && !outcome.background &&
             app_top_screen() != &app_screens.now_playing.screen) {
             continue;
@@ -910,11 +912,10 @@ void app_dispatch_key_events(uint32_t now_ms)
             continue;
         } else if (outcome.background) {
             run_player_command(now_playing_command_for(event));
+        } else if (!outcome.consumed) {
 #if BOARD_INPUT_HAS_WHEEL
-        } else if (!outcome.consumed && !side_volume(event, now_ms)) {
             dispatch_with_back(event, now_ms);
 #else
-        } else if (!outcome.consumed) {
             dispatch_to_screen(event, now_ms);
 #endif
         }
