@@ -9,7 +9,10 @@ Thin instruction router. Mechanically enforced rules (layers, modular code hygie
 
 ## Hardware & Player Safety (Non-Negotiable)
 - Never access, install to, or enter MaskROM on a physical player without explicit per-session owner approval (or written standing scope in ignored `notes/approvals.md`).
-- Install order: **slot 2 first**, read back & compare, then slot 1. Writes stay inside the two firmware slots and user volume; never overwrite `.local/device-backups` or verified stock images.
+- For an approved Gnarlyr-to-Gnarlyr USB update, use the [normal trial update](firmware/docs/device-install.md). Verify the copied image by readback before ejecting. With a valid backup, the updater writes Slot 1 and keeps the known-good build in Slot 2 for automatic rollback. Do not add `BOTHSLOT.REQ` for a routine update.
+- After reboot, verify the expected build and check for faults before confirming. While connected, complete a successful internal write and cleanly eject all player drives. Verify that the trial record clears after promotion. Stop on a fault, rollback, or failed reconnect.
+- For an authorized first install, stock restore, or recovery, follow the [exact model's procedure](firmware/docs/device-recovery.md). Preserve the last valid slot until the replacement has been written and verified. A two-slot installation normally writes Slot 2 first, but the updater repairs Slot 1 first if Slot 2 is the only valid copy. Read back and compare every write.
+- Limit writes to the two firmware slots and user volume. Never overwrite `.local/device-backups` or verified stock images.
 - Never apply ECHO MINI loaders/offsets to a full-size ECHO or vice versa; verify the exact model route in [firmware/docs/device-recovery.md](firmware/docs/device-recovery.md) before any flash.
 - Emulator/simulator passes establish software behavior only; claim hardware support only after physical checks ([docs/hardware-playbooks.md](docs/hardware-playbooks.md)).
 - Stock firmware RE notes and silicon findings: [docs/stock-hardware-notes.md](docs/stock-hardware-notes.md). Derived ELFs are analysis-only, never flashable.
