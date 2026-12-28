@@ -227,12 +227,11 @@ static void swap_header_tint(const Screen *top)
 
 static const char *header_title_of(const Screen *screen)
 {
-    if (screen->untitled_header) {
+    if (screen->untitled_header || screen->title == NULL) {
         return NULL;
     }
     const Theme *theme = app_board_theme();
     if (screen == &app_screens.now_playing.screen && theme_is_portrait(theme) &&
-        screen->title != NULL &&
         text_width(theme->fonts.header, screen->title) > header_title_bounds(theme).width) {
         return NULL;
     }
@@ -293,6 +292,7 @@ static Rect free_header_room(const Theme *theme, const StatusBarState *bar)
 static bool header_over_screen(const Screen *screen, uint32_t now_ms)
 {
     return screen->full_screen && screen_stack_depth(&app.stack) > 1 &&
+           (screen != &app_screens.now_playing.screen || theme_is_portrait(app_board_theme())) &&
            (screen->fast_list ||
             !deadline_elapsed(now_ms, app_power_state.power.last_activity_ms, APP_FULL_HEADER_MS));
 }

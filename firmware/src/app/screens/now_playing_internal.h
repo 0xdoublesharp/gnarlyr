@@ -24,6 +24,7 @@ enum {
     NOW_PLAYING_TRANSPORT_LEAD = 12,
     NOW_PLAYING_TAPE_BAR_LEAST = 40,
     NOW_PLAYING_TIME_CAPACITY = 16,
+    NOW_PLAYING_ELAPSED_WIDTH = 76,
     NOW_PLAYING_HINT_DURATION_MS = 3200,
     NOW_PLAYING_BADGE_SIZE = 40,
     NOW_PLAYING_BADGE_ICON_SIZE = 18,
@@ -202,11 +203,13 @@ static inline bool now_playing_cue_hidden(const NowPlayingScreen *screen, const 
     if (modes[0]) {
         return false;
     }
+    if (now_playing_edge_to_edge(screen)) {
+        return true;
+    }
     if (BOARD_OPEN_REEL && !now_playing_styled(screen) &&
         !settings_now_playing_uses_stage(now_playing_style_of(screen))) {
-        if (now_playing_edge_to_edge(screen) ||
-            (screen->status.state != PLAYER_PAUSED &&
-             !now_playing_hints_wanted(screen, screen->now_ms))) {
+        if (screen->status.state != PLAYER_PAUSED &&
+            !now_playing_hints_wanted(screen, screen->now_ms)) {
             return true;
         }
     }
@@ -225,6 +228,7 @@ NowPlayingFrame now_playing_edge_to_edge_frame(const Theme *theme, bool no_cue);
 #if BOARD_OPEN_REEL
 void now_playing_cover_fit_title(const NowPlayingScreen *now_playing, NowPlayingFrame *frame);
 #endif
+void now_playing_cover_draw_time(const NowPlayingScreen *screen, Canvas *canvas, Rect area);
 void now_playing_cover_draw_stage(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art);
 __attribute__((noinline)) void now_playing_cover_draw_art(const NowPlayingScreen *now_playing,
                                                           Canvas *canvas, Rect art);

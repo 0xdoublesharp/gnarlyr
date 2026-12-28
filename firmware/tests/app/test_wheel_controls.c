@@ -374,24 +374,28 @@ static void now_playing_is_left_from_its_hold_center_menu(void)
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 }
 
-static void full_screen_styles_show_back_after_a_key_and_hide_it_again(void)
+static void full_cover_only_overlays_the_header_in_portrait(void)
 {
     Settings settings = settings_defaults();
     settings_set_now_playing_style(&settings, NOW_PLAYING_EDGE_TO_EDGE);
-    start_with(&settings);
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    tap(KEY_PLAY);
-    wait_ms(400);
-    CHECK(title_is("Now Playing"));
-    CHECK(app_input_state.header_over);
-    for (int pass = 0; pass < 100; pass++) {
-        wait_ms(50);
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        settings.orientation = (Orientation)orientation;
+        start_with(&settings);
+        tap(KEY_PLAY);
+        tap(KEY_PLAY);
+        tap(KEY_PLAY);
+        tap(KEY_PLAY);
+        wait_ms(400);
+        CHECK(title_is("Now Playing"));
+        bool portrait = orientation_is_portrait(settings.orientation);
+        CHECK_EQUAL(portrait, app_input_state.header_over);
+        for (int pass = 0; pass < 100; pass++) {
+            wait_ms(50);
+        }
+        CHECK(!app_input_state.header_over);
+        turn(1);
+        CHECK_EQUAL(portrait, app_input_state.header_over);
     }
-    CHECK(!app_input_state.header_over);
-    turn(1);
-    CHECK(app_input_state.header_over);
 }
 
 static void click(void)
@@ -1098,7 +1102,7 @@ int main(void)
         TEST_CASE(every_settings_screen_can_be_left_with_the_wheel_and_center),
         TEST_CASE(now_playing_is_left_from_its_hold_center_menu),
         TEST_CASE(now_playing_shows_logo_instead_of_inaccessible_back_icon),
-        TEST_CASE(full_screen_styles_show_back_after_a_key_and_hide_it_again),
+        TEST_CASE(full_cover_only_overlays_the_header_in_portrait),
         TEST_CASE(turns_that_waited_during_a_stall_move_one_row),
         TEST_CASE(a_fast_spin_coalesces_across_a_browse_list_and_clamps_at_the_bottom),
         TEST_CASE(a_multi_detent_turn_scrubs_now_playing_by_all_steps),

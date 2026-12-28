@@ -418,7 +418,7 @@ static void paint(const NowPlayingScreen *now_playing, Canvas *canvas)
         board_now_playing_frame_sized(theme, now_playing_styled(now_playing), lift, no_cue);
 #endif
 #if BOARD_OPEN_REEL && !defined(ECHO_STAGE_MODULE)
-    if (!now_playing_styled(now_playing)) {
+    if (!bleed && !now_playing_styled(now_playing)) {
         now_playing_cover_fit_title(now_playing, &frame);
     }
 #endif

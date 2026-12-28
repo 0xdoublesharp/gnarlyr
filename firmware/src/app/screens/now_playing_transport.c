@@ -270,11 +270,10 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     }
     char place[NOW_PLAYING_TIME_CAPACITY * 2];
     StringBuilder builder = string_builder_make(place, sizeof place);
-    bool full = now_playing_edge_to_edge(now_playing);
     const Theme *theme = now_playing->config.theme;
     bool deck = now_playing_open_reel(now_playing) && !theme_is_portrait(theme);
     i18n_format_counts(&builder,
-                       full || deck || (BOARD_OPEN_REEL && !now_playing_styled(now_playing))
+                       deck || (BOARD_OPEN_REEL && !now_playing_styled(now_playing))
                            ? STR_COVER_FLOW_POSITION
                            : STR_PLACE,
                        now_playing->status.place.number, now_playing->status.place.total);
@@ -287,9 +286,7 @@ static void draw_place(const NowPlayingScreen *now_playing, Canvas *canvas, Text
     int offset = (area.width - center) / 2;
     int pad = now_playing->config.theme->metrics.padding;
     int left_edge = pad + text_style_width(style, left);
-    if (!full || BOARD_OPEN_REEL) {
-        left_edge += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
-    }
+    left_edge += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
     int right_edge = area.width - pad - text_style_width(style, right);
     if (left_edge <= offset && offset + center <= right_edge) {
         label_draw(canvas, style,
@@ -325,26 +322,22 @@ static Rect draw_times(const NowPlayingScreen *now_playing, Canvas *canvas, Rect
     now_playing_times_text(now_playing, &times);
     const char *left = times.left;
     const char *right = times.right;
-    bool preview = times.preview;
-    bool volume = times.volume;
     TextStyle style = {theme->fonts.small, theme->colors.text, true};
     now_playing_watch_position(now_playing, MARQUEE_BAND_TIME, area);
-    if (!preview && !volume && !merged) {
+    if (!times.preview && !times.volume && !merged) {
         TextStyle count = {style.font, theme->colors.text_secondary, true};
         draw_place(now_playing, canvas, count, area, left, right);
     }
     Rect icon = {area.x, area.y + (area.height - NOW_PLAYING_TRANSPORT_ICON) / 2,
                  NOW_PLAYING_TRANSPORT_ICON, NOW_PLAYING_TRANSPORT_ICON};
     Rect text = area;
-    if (!now_playing_edge_to_edge(now_playing) || BOARD_OPEN_REEL) {
-        Color ink = now_playing_cover_accent(now_playing, false);
-        draw_play_state(canvas, icon, now_playing->status.state != PLAYER_PLAYING, ink);
-        text.x += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
-        text.width -= NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
-    }
+    Color ink = now_playing_cover_accent(now_playing, false);
+    draw_play_state(canvas, icon, now_playing->status.state != PLAYER_PLAYING, ink);
+    text.x += NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
+    text.width -= NOW_PLAYING_TRANSPORT_ICON + NOW_PLAYING_TRANSPORT_GAP;
     text.width -= text_style_width(style, right) + NOW_PLAYING_TRANSPORT_GAP;
     label_draw(canvas, style, (Label){.area = text, .text = left});
-    style.color = preview ? theme->colors.accent : style.color;
+    style.color = times.preview ? theme->colors.accent : style.color;
     now_playing_draw_aligned(canvas, style, area, right, 2);
     int skip = text_style_width(style, left) + 2 * NOW_PLAYING_TRANSPORT_GAP;
     return (Rect){text.x + skip, area.y, text.width - skip, area.height};
@@ -354,7 +347,7 @@ static void modes_text(const NowPlayingScreen *now_playing, StringBuilder *build
 {
     const PlayerStatus *status = &now_playing->status;
     const Settings *settings = now_playing->config.settings;
-    if (status->repeat != REPEAT_OFF) {
+    if (status->repeat != REPEAT_OFF && !now_playing_edge_to_edge(now_playing)) {
         now_playing_join(builder,
                          i18n_text(status->repeat == REPEAT_ONE ? STR_REPEAT_ONE : STR_REPEAT_ALL));
     }
@@ -401,8 +394,8 @@ __attribute__((noinline)) void now_playing_status_text(const NowPlayingScreen *n
     const Settings *settings = now_playing->config.settings;
     const Theme *theme = now_playing->config.theme;
     if (!now_playing_styled(now_playing) && settings && settings->equalizer > EQUALIZER_OFF &&
-        (unsigned)settings->equalizer < EQUALIZER_PRESET_COUNT &&
-        (theme_is_portrait(theme) || now_playing_edge_to_edge(now_playing))) {
+        (unsigned)settings->equalizer < EQUALIZER_PRESET_COUNT && theme_is_portrait(theme) &&
+        !now_playing_edge_to_edge(now_playing)) {
         size_t end = builder.length;
         now_playing_join(&builder, i18n_text(STR_EQ_SHORT));
         string_builder_append_char(&builder, ' ');
@@ -417,7 +410,8 @@ __attribute__((noinline)) void now_playing_status_text(const NowPlayingScreen *n
 
 bool now_playing_hides_cue(const NowPlayingScreen *now_playing)
 {
-    if (!BOARD_OPEN_REEL && !now_playing->config.theme->hide_hints) {
+    if (!BOARD_OPEN_REEL && !now_playing->config.theme->hide_hints &&
+        !now_playing_edge_to_edge(now_playing)) {
         return false;
     }
     char modes[NOW_PLAYING_STATUS_CAPACITY];
@@ -565,10 +559,11 @@ static bool transport_visible(const NowPlayingScreen *now_playing, const Canvas 
 {
     const Theme *theme = now_playing->config.theme;
     int top = frame.progress.y - NOW_PLAYING_TRANSPORT_RULE;
-    int bottom = frame.times.y + frame.times.height;
-    Rect band = {frame.progress.x, top, frame.progress.width, bottom - top};
+    Rect band = {frame.progress.x, top, frame.progress.width,
+                 frame.progress.height + 2 * NOW_PLAYING_TRANSPORT_RULE};
     bool deck = now_playing_open_reel(now_playing) && !theme_is_portrait(theme);
-    return now_playing_touches(canvas, band) || now_playing_touches(canvas, frame.cue) ||
+    return now_playing_touches(canvas, band) || now_playing_touches(canvas, frame.times) ||
+           now_playing_touches(canvas, frame.cue) ||
            (deck && now_playing_touches(canvas, frame.art));
 }
 
@@ -580,18 +575,25 @@ void now_playing_draw_transport(const NowPlayingScreen *now_playing, Canvas *can
     }
     const Theme *theme = now_playing->config.theme;
     bool merged = frame.cue.y == frame.times.y;
-    if (theme_is_portrait(theme) && !merged &&
+    if (theme_is_portrait(theme) && !merged && !now_playing_edge_to_edge(now_playing) &&
         !(BOARD_OPEN_REEL && !now_playing_styled(now_playing))) {
-        int rule = now_playing_edge_to_edge(now_playing) ? 6 : NOW_PLAYING_TRANSPORT_RULE;
         canvas_fill_rect(canvas,
-                         (Rect){frame.progress.x, frame.progress.y - rule, frame.progress.width, 1},
+                         (Rect){frame.progress.x, frame.progress.y - NOW_PLAYING_TRANSPORT_RULE,
+                                frame.progress.width, 1},
                          theme->colors.divider);
     }
     draw_progress(now_playing, canvas, frame.progress);
-    Rect gap =
-        draw_times(now_playing, canvas, frame.times, merged && !(BOARD_OPEN_REEL && !modes[0]));
-    if (merged) {
-        frame.cue = gap;
+#if !defined(ECHO_STAGE_MODULE)
+    if (now_playing_edge_to_edge(now_playing)) {
+        now_playing_cover_draw_time(now_playing, canvas, frame.times);
+    } else
+#endif
+    {
+        Rect gap =
+            draw_times(now_playing, canvas, frame.times, merged && !(BOARD_OPEN_REEL && !modes[0]));
+        if (merged) {
+            frame.cue = gap;
+        }
     }
     draw_cue(now_playing, canvas, frame, modes);
 }

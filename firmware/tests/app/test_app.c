@@ -9157,7 +9157,13 @@ static void check_now_playing_shows(const StyleSwitches *switches)
     CHECK_EQUAL(module_of_style(style), (int)fake_hal_loaded_module());
     CHECK(!text_shown("C60"));
     CHECK_EQUAL(style == NOW_PLAYING_VU, text_shown("R"));
-    CHECK(text_shown("Hells Bells"));
+    if (BOARD_OPEN_REEL && style == NOW_PLAYING_EDGE_TO_EDGE &&
+        !orientation_is_portrait(settings.orientation)) {
+        CHECK(text_shown("Hells"));
+        CHECK(text_shown("Bells"));
+    } else {
+        CHECK(text_shown("Hells Bells"));
+    }
     PlayerStatus status = app_player_status();
     CHECK_EQUAL(switches->state, status.state);
     CHECK_EQUAL(switches->track, status.track);
