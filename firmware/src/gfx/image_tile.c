@@ -63,15 +63,6 @@ static TileSpan span_of(const ImageTile *tile, Rect part)
 
 static void fill_levels(const ImageTile *tile, int along, const TileSpan *span, TileWork *work)
 {
-    if (tile->light == NULL) {
-        if (work->level < 0) {
-            work->level = MIX_ONE;
-            for (int column = span->first; column < span->last; column++) {
-                work->levels[column] = MIX_ONE;
-            }
-        }
-        return;
-    }
     bool across = tile->light->across;
     int level = across ? 0 : light_along(tile->light, along);
     if (level == work->level) {
@@ -85,6 +76,21 @@ static void fill_levels(const ImageTile *tile, int along, const TileSpan *span, 
         }
         work->levels[column] = (uint8_t)level;
     }
+}
+
+static void mix_rows_unlit(TileRow row, const TileSpan *span, TileWork *work)
+{
+    uint32_t *mixed = work->mixed + span->first;
+    unsigned weight = row.weight;
+    uint32_t color = 0;
+    for (int column = span->first; column < span->last; column++) {
+        uint32_t top = IMAGE_SPREAD(row.top[column]);
+        uint32_t change = IMAGE_SPREAD(row.bottom[column]) - top;
+        color = ((top << MIX_BITS) + change * weight) >> MIX_BITS & IMAGE_CHANNELS;
+        *++mixed = color;
+    }
+    mixed[1] = color;
+    work->mixed[span->first] = work->mixed[span->first + 1];
 }
 
 static void mix_rows(TileRow row, const TileSpan *span, TileWork *work)
@@ -142,8 +148,12 @@ static bool mix_line(const ImageTile *tile, int y, const TileSpan *span, TileWor
     if (!tile_row(tile, y, &row)) {
         return false;
     }
-    fill_levels(tile, tile->area.y + y, span, work);
-    mix_rows(row, span, work);
+    if (tile->light == NULL) {
+        mix_rows_unlit(row, span, work);
+    } else {
+        fill_levels(tile, tile->area.y + y, span, work);
+        mix_rows(row, span, work);
+    }
     return true;
 }
 

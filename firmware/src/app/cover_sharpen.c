@@ -45,6 +45,8 @@ static bool read_smaller(const CoverCache *cache, uint32_t record, unsigned top,
     unsigned side = cache->covers.full_size;
     unsigned width = cover_slot_side(cache);
     unsigned count = min_of(BLOCK, width - top);
+    unsigned col_step = side / width;
+    unsigned col_rem = side % width;
     unsigned first = 0;
     unsigned end = 0;
     for (unsigned y = 0; y < count; y++) {
@@ -57,9 +59,16 @@ static bool read_smaller(const CoverCache *cache, uint32_t record, unsigned top,
             }
         }
         const Color *pair = read + (row - first) * side;
+        unsigned col = 0;
+        unsigned rem = 0;
         for (unsigned x = 0; x < width; x++) {
-            unsigned col = x * side / width;
             *pixels++ = average(pair + col, pair + col + side);
+            col += col_step;
+            rem += col_rem;
+            if (rem >= width) {
+                rem -= width;
+                col++;
+            }
         }
     }
     return true;

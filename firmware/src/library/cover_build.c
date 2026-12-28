@@ -645,8 +645,7 @@ static void pack_pixels(uint16_t *pixels, uint32_t count)
 {
     uint8_t *bytes = (uint8_t *)pixels;
     for (uint32_t index = 0; index < count; index++) {
-        uint16_t value = pixels[index];
-        bytes_put_le16(bytes + index * 2, value);
+        bytes_put_le16(bytes + index * 2, pixels[index]);
     }
 }
 
@@ -654,10 +653,10 @@ static bool write_band(void *context, CoverBand band, uint16_t *pixels)
 {
     CoverState *state = context;
     uint32_t count = band.rows * COVER_BUILD_SIZE;
-    uint32_t offset = state->write_offset + band.first * COVER_BUILD_SIZE * 2;
     pack_pixels(pixels, count);
     state->band_writes++;
-    return write_bytes(state->job, offset, pixels, count * 2);
+    return write_bytes(state->job, state->write_offset + band.first * COVER_BUILD_SIZE * 2, pixels,
+                       count * 2);
 }
 
 static bool record_slot(CoverState *state, bool known, uint32_t position, uint32_t *slot)
@@ -1027,11 +1026,8 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
         return SCAN_STOPPED;
     }
     CoverState *state = start(job, sources, layout);
-    if (stop_requested(job)) {
-        return SCAN_STOPPED;
-    }
-    if (state == NULL) {
-        return SCAN_OUT_OF_MEMORY;
+    if (stop_requested(job) || state == NULL) {
+        return stop_requested(job) ? SCAN_STOPPED : SCAN_OUT_OF_MEMORY;
     }
     if (layout.slots == 0 && stats->albums > 0) {
         return SCAN_NO_ROOM;
@@ -1040,6 +1036,9 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
     state->job = job;
     if (!keep_present(state, stats->albums)) {
         return stop_requested(job) ? SCAN_STOPPED : SCAN_READ_FAILED;
+    }
+    if (!state->kept && stats->albums > 0 && !clear_header(job)) {
+        return SCAN_WRITE_FAILED;
     }
     return finish(state, job, stats, build_albums(state, job, stats));
 }
