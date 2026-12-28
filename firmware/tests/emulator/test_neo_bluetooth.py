@@ -60,6 +60,7 @@ class PlayerImageTest(PlayerImageHarness):
 
         volume = self.debug_volume()
         volume.add_file("Test.wav", self.tagged_wav("Test", "Routes", 44100, 300, 4000))
+        volume.add_file("Two.wav", self.tagged_wav("Two", "Routes", 44100, 440, 4000))
         saved = bluetooth_store(False, prefer_bluetooth=prefer_bluetooth)
         volume.add_file("bluetooth.bin", saved, None, IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
@@ -147,6 +148,10 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("next")
         rig.run_for(1000)
         self.assertEqual(1, len(seeks))
+        skips = rig.machine.trace("player_skip")
+        rig.press("vol_up", hold=1200)
+        self.assertEqual(1, len(skips))
+        self.assertTrue(radio.powered)
         rig.press("menu")
         rig.press("back")
         rig.press("play")

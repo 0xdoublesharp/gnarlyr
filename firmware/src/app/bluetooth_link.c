@@ -433,13 +433,10 @@ static void end_wait(BluetoothLink *link, StringId reason, uint32_t now_ms)
 static void begin_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
     toggle(link, player);
-    if (link->awaiting && link->await_token == player_token(player)) {
-        end_wait(link, STR_CANCELLED, now_ms);
-        return;
-    }
-    // Selecting a different song keeps the original connection deadline.
-    link->await_token = player_token(player);
     if (link->awaiting) {
+        if (link->await_token == player_token(player)) {
+            end_wait(link, STR_CANCELLED, now_ms);
+        }
         return;
     }
     if (link->dozing) {
@@ -481,6 +478,10 @@ static void note_output(BluetoothLink *link, const Player *player)
 
 static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
+    // A skip can change the paused track. Play on that track still cancels the wait.
+    if (link->awaiting && player->state == PLAYER_PAUSED) {
+        link->await_token = player_token(player);
+    }
     if (link->restarting) {
         finish_restart(link, now_ms);
         return;

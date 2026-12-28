@@ -50,13 +50,18 @@ static void step(uint32_t now_ms)
     bluetooth_link_step(&link, &player, now_ms);
 }
 
-static void play(void)
+static void play_at(uint32_t position)
 {
     BrowseQuery album = {.kind = BROWSE_ALBUM_TRACKS,
                          .group = LIBRARY_ARTISTS,
                          .subject = BACK_IN_BLACK,
                          .artist = LIBRARY_NONE};
-    CHECK(player_play_list(&player, album, 0, SEED));
+    CHECK(player_play_list(&player, album, position, SEED));
+}
+
+static void play(void)
+{
+    play_at(0);
 }
 
 static void ready(void)
@@ -1517,9 +1522,9 @@ static void changing_track_does_not_restart_the_connection_timeout(void)
     play();
     step(START_MS + 100);
     uint32_t first = player_token(&player);
-    player_skip(&player, 1);
+    play_at(1);
     CHECK(player_token(&player) != first);
-    player_toggle_pause(&player);
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
     step(START_MS + BLUETOOTH_LINK_AWAIT_MS);
     CHECK(link.awaiting);
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
@@ -1527,6 +1532,27 @@ static void changing_track_does_not_restart_the_connection_timeout(void)
     CHECK(!link.awaiting);
     CHECK(!fake_hal_bluetooth_powered());
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
+}
+
+static void one_press_cancels_after_skipping_while_waiting(void)
+{
+    fresh();
+    save_on_bluetooth(&BUDS);
+    start();
+    play();
+    step(START_MS + 100);
+    uint16_t first = player.track;
+    player_skip(&player, 1);
+    step(START_MS + 1200);
+    CHECK(player.track != first);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(link.awaiting);
+    player_toggle_pause(&player);
+    step(START_MS + 2000);
+    CHECK(!link.awaiting);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(toast_is("Cancelled"));
 }
 
 static void timeout_does_not_interrupt_manual_bluetooth_browsing(void)
@@ -1793,6 +1819,7 @@ int main(void)
         TEST_CASE(headphones_that_stay_away_leave_the_player_paused),
         TEST_CASE(play_during_the_wait_cancels_and_a_later_press_retries),
         TEST_CASE(changing_track_does_not_restart_the_connection_timeout),
+        TEST_CASE(one_press_cancels_after_skipping_while_waiting),
         TEST_CASE(timeout_does_not_interrupt_manual_bluetooth_browsing),
         TEST_CASE(wired_headphones_play_at_once_instead_of_waiting),
         TEST_CASE(plugging_in_while_waiting_plays_on_the_wired_headphones),
