@@ -106,9 +106,7 @@ CORE_COLD void app_lower_start_volume(PlayerOutput output)
 {
     const Settings *settings = &app_settings.settings;
     uint8_t volume = (uint8_t)((player_volume_steps(&app_player, output) + 1) / 2);
-    uint8_t safe = output == PLAYER_OUTPUT_BLUETOOTH
-                       ? settings_safe_start_bluetooth_volume(settings, volume)
-                       : settings_safe_start_volume(settings, volume);
+    uint8_t safe = settings_safe_start_volume(settings, volume);
     if (safe < volume) {
         app_power_state.volume_lowered = true;
         app_power_state.lowered_volume = safe;
@@ -118,23 +116,33 @@ CORE_COLD void app_lower_start_volume(PlayerOutput output)
     player_set_wired_steps(&app_player, app_player.wired_steps);
 }
 
-void app_note_listeners(void)
+void app_start_listeners(bool lower_volume)
 {
-    app_power_state.listener_jack = hal_audio_jack();
-    app_power_state.listener_bluetooth = hal_bluetooth_status()->state == HAL_BLUETOOTH_CONNECTED;
+    // On USB return, compare both outputs with their state before storage.
+    if (lower_volume) {
+        app_power_state.listener_jack = hal_audio_jack();
+        app_power_state.listener_bluetooth = false;
+        app_lower_start_volume(PLAYER_OUTPUT_WIRED);
+    }
+    app_follow_listeners();
 }
 
 void app_follow_listeners(void)
 {
     HalAudioJack jack = hal_audio_jack();
     bool plugged = jack != HAL_AUDIO_JACK_NONE && jack != app_power_state.listener_jack;
-    bool linked = hal_bluetooth_status()->state == HAL_BLUETOOTH_CONNECTED &&
-                  !app_power_state.listener_bluetooth;
-    app_note_listeners();
+    const HalBluetoothStatus *bt = hal_bluetooth_status();
+    bool linked = bt->state == HAL_BLUETOOTH_CONNECTED;
+    // USB storage can hide a disconnect and reconnect between two observations.
+    bool new_link = !app_power_state.listener_bluetooth ||
+                    bt->link.timeline.connected_ms != app_power_state.listener_connected_ms;
+    app_power_state.listener_jack = jack;
+    app_power_state.listener_bluetooth = linked;
+    app_power_state.listener_connected_ms = bt->link.timeline.connected_ms;
     if (plugged) {
         app_lower_start_volume(PLAYER_OUTPUT_WIRED);
     }
-    if (linked) {
+    if (linked && new_link) {
         app_lower_start_volume(PLAYER_OUTPUT_BLUETOOTH);
     }
 }
@@ -164,8 +172,8 @@ CORE_COLD void app_explain_start(uint32_t now_ms)
 
 CORE_COLD void app_stop_charging(uint32_t now_ms)
 {
-    app_lower_start_volume(PLAYER_OUTPUT_WIRED);
     bluetooth_link_start(&app_bluetooth, &app.toast, now_ms);
+    app_start_listeners(true);
     power_policy_wake(&app_power_state.power, now_ms);
     if (!app_power_state.display_on) {
         app_set_display(true);

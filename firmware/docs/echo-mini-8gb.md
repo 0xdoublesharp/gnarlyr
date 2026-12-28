@@ -25,8 +25,8 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 | Key | 10-bit ADC band | Lists & menus | Now Playing |
 |---|---|---|---|
-| **Vol−** (Down) | `0–69` | Next / accelerate & letter-jump on hold | Volume down (repeat on hold) |
-| **Vol+** (Up) | `70–183` | Previous / accelerate & letter-jump on hold | Volume up (repeat on hold) |
+| **Vol−** (Down) | `0–69` | Next / accelerate & letter-jump on hold | Tap: volume down; tap + hold: scroll volume; hold: previous track |
+| **Vol+** (Up) | `70–183` | Previous / accelerate & letter-jump on hold | Tap: volume up; tap + hold: scroll volume; hold: next track |
 | **Play (`▶‖`)** | `200–319` | Select / hold for context actions | Play / pause; hold + **Vol±** skips tracks |
 | **Menu (`≡`)** | `320–409` | Jump to Now Playing when loaded | Tap: Quick Settings; hold: Lyrics; hold + **Vol±** seeks |
 | **Back (`↩`)** | `450–549` | Go back; hold: Home (or Start screen) | Go back; hold: Home; USB storage hold: safe eject |
@@ -39,7 +39,7 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 - **Dual DACs & outputs:** Identical to ECHO MINI (512 MB) — dual Cirrus Logic **CS43131** chips (`BOARD_DAC_FAMILY = 2`, `BOARD_DAC_CHIPS = 2`), 3.5 mm (`GPIO0.13` high = plugged) and 4.4 mm (`GPIO2.8` active-low = plugged, `BOARD_JACK_BALANCED_ACTIVE_LOW = 1`, `BOARD_JACK_HAS_PULLS = 0`) outputs, DAC mute `GPIO2.0`, DAC reset `GPIO2.1`, DAC enables `GPIO2.14` and `GPIO2.2`, amp enable `GPIO1.4`.
 - **Gain, EQ & DSD path:** Low and Medium gain use `0x10` (1.0 Vrms); High uses `0x31` (2.0 Vrms, 6 steps above Low; see [ECHO MINI sound levels](echo-mini-512.md#sound-levels)). Local PCM uses software EQ (`BOARD_AUDIO_HAS_HW_EQ = 0`); USB DAC mode runs PCM only (no hardware EQ, no DoP64); local DSD converts to 88.2 kHz PCM.
-- **Bluetooth transmit:** Shares the UART1 SBC transmit path with `BOARD_AUDIO_BT_LOW_TOP = 0` (0 dB on Low, −6 dB on High, ~1.0 Vrms full scale).
+- **Bluetooth transmit:** Shares the UART1 SBC transmit path with 0.5 dB steps across levels 1–60 and `BOARD_AUDIO_BT_HIGH_TOP = 12` (0 dB on Low, −6 dB on High, ~1.0 Vrms full scale).
 - **Charging & shutdown:** No USB supply-cut mode (`BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 0`, `BOARD_POWER_HAS_POWER_PAIR = 0`). Unlike the 512 MB SD NAND model, shutdown does not run SD NAND pin release (`BOARD_POWER_SD_NAND_SHUTDOWN = 0`).
 
 ## Install, updates & rollback

@@ -18,4 +18,5 @@ const PersistModuleEntry PERSIST_MODULE_ENTRY = {
     .queue_stream_init = play_queue_stream_init,
     .queue_stream_prepare = play_queue_stream_prepare,
     .queue_stream_read = play_queue_stream_read,
+    .replay_gain = library_replay_gain_for,
 };

@@ -622,6 +622,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_persist
     src/playback/play_queue_build.c
     src/playback/play_queue_stream.c
     src/playback/track_order.c
+    src/library/library_gain.c
 )
 if(BOARD_SHARED_CLOCK)
     list(APPEND ECHO_SCREEN_MODULES ledger)

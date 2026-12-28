@@ -379,6 +379,24 @@ static void headphones_already_plugged_in_at_power_on_are_not_a_second_plug(void
     CHECK_EQUAL(BELOW_SAFE + 20, fake_hal_audio_volume());
 }
 
+static void wired_headphones_plugged_in_during_storage_use_safe_start_once(void)
+{
+    for (int plugged = 0; plugged < 2; plugged++) {
+        boot_jack = plugged ? HAL_AUDIO_JACK_SINGLE_ENDED : HAL_AUDIO_JACK_NONE;
+        boot_with(with_volume(BELOW_SAFE), false);
+        boot_jack = HAL_AUDIO_JACK_NONE;
+        start_playing();
+        raise_volume(20);
+        app_release_audio();
+        app_leave_storage();
+        fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
+        app_start_after_storage();
+        wait_ms(1200);
+        CHECK_EQUAL(plugged ? BELOW_SAFE + 20 : SETTINGS_DEFAULT_SAFE_START_VOLUME,
+                    fake_hal_audio_volume());
+    }
+}
+
 static void boot_with_loud_bluetooth(void)
 {
     Settings settings = with_volume(BELOW_SAFE);
@@ -395,13 +413,73 @@ static void connect_buds(void)
     step();
 }
 
+static void a_bluetooth_link_established_during_storage_uses_safe_start(void)
+{
+    boot_with_loud_bluetooth();
+    app_release_audio();
+    app_leave_storage();
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    fake_hal_bluetooth()->connected = BUDS;
+    app_start_after_storage();
+    wait_ms(1200);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_bluetooth_volume());
+    CHECK_EQUAL(BELOW_SAFE + 20, fake_hal_audio_volume());
+}
+
+static void bluetooth_reconnecting_during_storage_uses_safe_start(void)
+{
+    boot_with_loud_bluetooth();
+    fake_hal_bluetooth()->link.timeline.connected_ms = now_ms;
+    connect_buds();
+    raise_volume(5);
+    app_release_audio();
+    app_leave_storage();
+    // The radio saw both transitions while the app was suspended.
+    fake_hal_bluetooth()->link.timeline.connected_ms = now_ms;
+    app_start_after_storage();
+    wait_ms(1200);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_bluetooth_volume());
+}
+
+static void a_live_bluetooth_link_keeps_its_level_after_storage_but_not_a_power_cycle(void)
+{
+    boot_with_loud_bluetooth();
+    connect_buds();
+    raise_volume(5);
+    app_release_audio();
+    app_leave_storage();
+    app_start_after_storage();
+    wait_ms(1200);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME + 5, fake_hal_audio_bluetooth_volume());
+    app_stop();
+    app_start();
+    wait_ms(1200);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_bluetooth_volume());
+}
+
 static void bluetooth_headphones_connecting_lower_a_loud_volume(void)
 {
     boot_with_loud_bluetooth();
     connect_buds();
-    CHECK_EQUAL(SETTINGS_BLUETOOTH_SAFE_START_VOLUME, fake_hal_audio_bluetooth_volume());
-    CHECK_EQUAL(SETTINGS_BLUETOOTH_SAFE_START_VOLUME, app_player_status().volume);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_bluetooth_volume());
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, app_player_status().volume);
     CHECK_EQUAL(BELOW_SAFE + 20, fake_hal_audio_volume());
+}
+
+static void bluetooth_headphones_connecting_use_the_chosen_safe_start_level(void)
+{
+    Settings settings = with_volume(BELOW_SAFE);
+    settings.bluetooth_volume = LOUD_BLUETOOTH;
+    settings.safe_start_volume_level = 18;
+    boot_with(settings, true);
+    start_playing();
+    connect_buds();
+    CHECK_EQUAL(18, fake_hal_audio_bluetooth_volume());
+    CHECK_EQUAL(18, app_player_status().volume);
+    CHECK(toast_is("Connected to Buds"));
+    wait_ms(TOAST_DURATION_MS + 50);
+    wait_ms(10);
+    CHECK(toast_is("Volume lowered to 18"));
 }
 
 static void the_default_bluetooth_level_is_kept_on_connect(void)
@@ -410,7 +488,7 @@ static void the_default_bluetooth_level_is_kept_on_connect(void)
     start_playing();
     connect_buds();
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
-    CHECK(!toast_shown_within("Volume lowered to 56", 2 * TOAST_DURATION_MS + 100));
+    CHECK(!toast_shown_within("Volume lowered to 24", 2 * TOAST_DURATION_MS + 100));
 }
 
 static void a_quiet_bluetooth_level_is_kept_on_connect(void)
@@ -468,7 +546,7 @@ static void the_volume_toast_follows_the_bluetooth_toast(void)
     CHECK(toast_is("Connected to Buds"));
     wait_ms(TOAST_DURATION_MS + 50);
     wait_ms(10);
-    CHECK(toast_is("Volume lowered to 56"));
+    CHECK(toast_is("Volume lowered to 24"));
 }
 
 static void the_volume_toast_is_dropped_once_the_volume_changed(void)
@@ -481,11 +559,11 @@ static void the_volume_toast_is_dropped_once_the_volume_changed(void)
     CHECK(app_toast_text() == NULL);
 }
 
-static void turning_on_from_the_charging_screen_lowers_a_loud_volume(void)
+static void boot_charging_with_volume(uint8_t volume)
 {
     fake_hal_reset();
     add_player_files();
-    Settings settings = with_volume(LOUD);
+    Settings settings = with_volume(volume);
     uint8_t bytes[SETTINGS_FILE_SIZE];
     settings_encode(&settings, bytes);
     CHECK(hal_internal_file_write(SETTINGS_STORE_PATH, bytes, sizeof bytes));
@@ -495,11 +573,35 @@ static void turning_on_from_the_charging_screen_lowers_a_loud_volume(void)
     now_ms = START_MS;
     fake_hal_set_milliseconds(now_ms);
     app_start();
+}
+
+static void turning_on_from_the_charging_screen_lowers_a_loud_volume(void)
+{
+    boot_charging_with_volume(LOUD);
     CHECK(app_charging());
     CHECK_EQUAL(LOUD, fake_hal_audio_volume());
     hold(KEY_POWER, 2100);
     CHECK(!app_charging());
     CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_volume());
+}
+
+static void storage_from_the_charging_screen_lowers_a_loud_wired_volume(void)
+{
+    for (int via_chooser = 0; via_chooser < 2; via_chooser++) {
+        boot_charging_with_volume(LOUD);
+        CHECK(app_charging());
+        CHECK_EQUAL(LOUD, fake_hal_audio_volume());
+        if (via_chooser != 0) {
+            app_open_usb_modes();
+            CHECK(!app_charging());
+        }
+        app_release_audio();
+        app_leave_storage();
+        app_start_after_storage();
+        CHECK(!app_charging());
+        CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, fake_hal_audio_volume());
+        CHECK(toast_shown_within("Volume lowered to 24", 2 * TOAST_DURATION_MS));
+    }
 }
 
 static void paused_for_a_minute(Settings settings)
@@ -655,7 +757,12 @@ int main(void)
         TEST_CASE(plugging_in_the_other_jack_lowers_the_volume_again),
         TEST_CASE(unplugging_headphones_leaves_the_volume),
         TEST_CASE(headphones_already_plugged_in_at_power_on_are_not_a_second_plug),
+        TEST_CASE(wired_headphones_plugged_in_during_storage_use_safe_start_once),
+        TEST_CASE(a_bluetooth_link_established_during_storage_uses_safe_start),
+        TEST_CASE(bluetooth_reconnecting_during_storage_uses_safe_start),
+        TEST_CASE(a_live_bluetooth_link_keeps_its_level_after_storage_but_not_a_power_cycle),
         TEST_CASE(bluetooth_headphones_connecting_lower_a_loud_volume),
+        TEST_CASE(bluetooth_headphones_connecting_use_the_chosen_safe_start_level),
         TEST_CASE(bluetooth_streaming_with_the_screen_off_rests_between_passes),
         TEST_CASE(the_default_bluetooth_level_is_kept_on_connect),
         TEST_CASE(a_quiet_bluetooth_level_is_kept_on_connect),
@@ -672,6 +779,7 @@ int main(void)
         TEST_CASE(the_volume_toast_follows_the_bluetooth_toast),
         TEST_CASE(the_volume_toast_is_dropped_once_the_volume_changed),
         TEST_CASE(turning_on_from_the_charging_screen_lowers_a_loud_volume),
+        TEST_CASE(storage_from_the_charging_screen_lowers_a_loud_wired_volume),
         TEST_CASE(resuming_after_a_minute_jumps_back_three_seconds),
         TEST_CASE(rewind_off_resumes_where_it_paused),
         TEST_CASE(a_resume_after_power_off_starts_twenty_seconds_back),

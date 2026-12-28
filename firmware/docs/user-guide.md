@@ -259,13 +259,13 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Button | In lists | On Now Playing |
 |---|---|---|
-| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Volume; hold to repeat |
+| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Tap for volume; tap + hold to scroll volume; hold for next / previous track |
 | **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album/folder/genre/playlist for a short actions menu (**Play**, **Add/Remove favorites** for albums, **View options** on Browse lists), or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
 | **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
 
-- **Screen-off controls:** Play/pause, volume, skip (**▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
+- **Screen-off controls:** Play/pause, volume (tap or tap + hold to scroll), skip (hold **Vol±** or **▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
 - **Inline 3.5 mm headset remotes (ECHO & DAP Neo):** Center button plays/pauses (2× next, 3× previous); **+ / −** adjust volume (hold to skip tracks, or repeat volume via **Settings → Buttons → Headset Vol hold**).
 - **Power-saving pause:** After 30 seconds paused, analog audio powers down to save battery and fades back in when you resume (Bluetooth stays connected).
 - **Cover Flow & Artist covers:** Opening a multi-album artist shows covers oldest first (single-album artists open directly). The first tile in **Cover Flow** is **Random album**; hold **Vol±** to jump by artist initial, press **▶** to open, or hold **▶** (**Center** on DAP Neo) for album actions (**Play**, **Add to favorites** / **Remove from favorites**).
@@ -278,8 +278,8 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
-| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat |
-| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a hold keep changing the volume instead |
+| **Side Vol+ / Vol−** | Tap for volume everywhere; in menus, hold to repeat; on Now Playing, tap + hold to scroll volume |
+| **Hold Vol+ / Vol− on Now Playing** | Next / previous track, also with the screen off. **Settings → Buttons** can make a single hold keep changing the volume instead |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is first, alongside **Quick Settings**, **Lyrics**, **Next track**, and **Previous track** for chord-free playback access |
@@ -344,7 +344,7 @@ Hold **▶**, press **Power**, and hold both for ~1 second to lock or unlock but
 
 ## Changing songs
 
-- **Skip tracks:** Hold **▶**, then press **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds). Works on Now Playing and with the screen off. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused.
+- **Skip tracks:** Hold **Vol+** (next) or **Vol−** (previous; restarts the track if past 3 seconds), or hold **▶** and tap **Vol+ / Vol−**. Works on Now Playing and with the screen off. In audiobooks and podcasts, jumps **+30 s** or **−15 s**. Skipping while paused cues the target track paused. To scroll volume continuously on Now Playing, tap then hold **Vol+** or **Vol−** (or remap **Hold Vol+ / Vol−** in **Settings → Buttons**).
 - **Seek & preview:** Hold **Menu**, then tap **Vol+ / Vol−** to jump 10 seconds, or hold **Vol+ / Vol−** to preview-scrub across the progress bar while audio keeps playing. Release the volume button to jump. Preview speed scales with track length (accelerating after 2 seconds, capped at 1 min/s then 10 min/s for long audiobooks).
 - **Cancel a preview:** Hold **▶** (or **Back** once Menu is released) for at least 0.25 s while releasing the volume button, or press **Power**.
 - **Chord order:** Always press **▶** or **Menu** *before* the volume button, because volume buttons take priority on the shared key ladder.
@@ -399,7 +399,7 @@ Blends a softened, slightly delayed fraction of each stereo channel into the opp
 
 ## Safe start volume
 
-Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume at `56` on reconnect. USB DAC volume is unaffected.
+Under **Settings → Sound → Safe start volume** (`12`, `18`, `24` default, `30`, `36`, or `Off`), caps wired volume on power-on or headphone plug-in and caps Bluetooth volume to the same chosen level on reconnect. USB DAC volume is unaffected.
 
 ## Portrait mode
 
@@ -540,7 +540,7 @@ Manage Bluetooth in **Settings → Connections → Bluetooth** (remembers up to 
 - **Pair:** Put headphones in pairing mode, select **Pair new device**, then pick them under **Nearby**.
 - **Daily use:** Auto-reconnects on startup or when back in range (retrying stalls within ~15 s). Press **▶** on a saved device to switch or disconnect; hold **▶** to forget it.
 - **Preferred output (`Settings → Connections → Preferred output`):** **Wired** (default) switches to wired jacks when available; **Bluetooth** stays on wireless even with wired headphones plugged in.
-- **Volume & controls:** Bluetooth keeps its own volume (default `56/60`; Safe start caps reconnects at `56`). Headphone profiles and gain don't trim Bluetooth. AVRCP play/pause, track skip, and in-ear pause detection are supported; headset volume buttons that rely on a phone's volume sync do not control the player.
+- **Volume & controls:** Bluetooth has its own volume, initially `24/60`. When headphones connect, **Safe start volume** caps it at your chosen level unless you select **Off**. Headphone profiles and gain don't trim Bluetooth. AVRCP play/pause, track skip, and in-ear pause detection are supported; headset volume buttons that rely on a phone's volume sync do not control the player.
 - **Auto power-save:** With nothing connected for 30 seconds, Bluetooth sleeps to save battery. Pressing **▶** to resume wakes Bluetooth and reconnects (10-second timeout; nothing plays aloud while waiting).
 
 ## Audiobooks and podcasts
@@ -601,6 +601,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 
 **Settings → Buttons** reassigns tap and hold actions for **Vol+**, **Vol−**, **Play**, and **Menu** on Now Playing and with the screen off (list navigation stays fixed):
 
+- An assigned hold takes effect after **0.6 seconds**, while the button is still down. To use a shortcut with that button, press the second button or turn the wheel before then. With the default Play and Menu actions you can take longer to add the volume button.
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
 - **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
 - **Hold Back (ECHO and ECHO MINI):** holding **Back** returns to the **Main menu** (default) or to your **Start screen**.

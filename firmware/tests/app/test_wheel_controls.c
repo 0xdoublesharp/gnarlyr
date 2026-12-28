@@ -613,6 +613,7 @@ static void a_side_hold_skips_once_on_now_playing(void)
     hold(KEY_VOLUME_UP, 280);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    wait_ms(500);
     hold(KEY_VOLUME_UP, 2000);
     uint16_t second = app_player_status().track;
     CHECK(second != first);
@@ -634,9 +635,105 @@ static void the_side_key_skip_threshold_is_three_hundred_ms(void)
     hold(KEY_VOLUME_DOWN, 280);
     CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
     CHECK_EQUAL(second, app_player_status().track);
+    wait_ms(500);
     hold(KEY_VOLUME_DOWN, 300);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
+}
+
+static void a_side_tap_and_hold_scrolls_the_volume_without_skipping(void)
+{
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    uint16_t first = app_player_status().track;
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    hold(KEY_VOLUME_UP, 1500);
+    CHECK(fake_hal_audio_volume() > volume + 3);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK(title_is("Now Playing"));
+
+    int raised = fake_hal_audio_volume();
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(raised - 1, fake_hal_audio_volume());
+    hold(KEY_VOLUME_DOWN, 1500);
+    CHECK(fake_hal_audio_volume() + 3 < raised);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK(title_is("Now Playing"));
+
+    volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_UP);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    hold(KEY_VOLUME_UP, 1500);
+    CHECK(fake_hal_audio_volume() > volume + 5);
+    CHECK_EQUAL(first, app_player_status().track);
+
+    wait_ms(500);
+    hold(KEY_VOLUME_UP, 500);
+    CHECK(app_player_status().track != first);
+}
+
+static void a_side_tap_and_hold_scrolls_volume_from_screen_off_even_when_waking(void)
+{
+    for (int from_menu = 0; from_menu < 2; from_menu++) {
+        play_a_song();
+        if (from_menu) {
+            double_click();
+            CHECK(!title_is("Now Playing"));
+        }
+        int volume = fake_hal_audio_volume();
+        uint16_t first = app_player_status().track;
+        tap(KEY_POWER);
+        CHECK(!fake_hal_display_on());
+        tap(KEY_VOLUME_UP);
+        CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+        hold(KEY_VOLUME_UP, 1500);
+        CHECK(fake_hal_audio_volume() > volume + 3);
+        CHECK_EQUAL(first, app_player_status().track);
+
+        int raised = fake_hal_audio_volume();
+        if (from_menu) {
+            double_click();
+            CHECK(!title_is("Now Playing"));
+        }
+        tap(KEY_POWER);
+        CHECK(!fake_hal_display_on());
+        tap(KEY_VOLUME_DOWN);
+        CHECK_EQUAL(raised - 1, fake_hal_audio_volume());
+        hold(KEY_VOLUME_DOWN, 1500);
+        CHECK(fake_hal_audio_volume() + 3 < raised);
+        CHECK_EQUAL(first, app_player_status().track);
+    }
+}
+
+static void volume_down_with_a_turn_does_not_arm_repeat_and_repeat_ignores_turns(void)
+{
+    play_a_song();
+    uint16_t first = app_player_status().track;
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+    wait_ms(40);
+    turn(1);
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+    wait_ms(40);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(0, app_input_state.volume_tap_key);
+
+    play_a_song();
+    int volume = fake_hal_audio_volume();
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
+    wait_ms(40);
+    turn(-1);
+    for (int pass = 0; pass < 60; pass++) {
+        wait_ms(20);
+    }
+    fake_hal_queue_transition(KEY_VOLUME_DOWN, false, now_ms);
+    wait_ms(40);
+    CHECK(title_is("Now Playing"));
+    CHECK(fake_hal_audio_volume() + 3 < volume);
+    CHECK_EQUAL(first, app_player_status().track);
 }
 
 static void a_side_hold_names_the_skip(void)
@@ -1018,6 +1115,9 @@ int main(void)
         TEST_CASE(center_during_a_scrub_jumps_there_without_pausing),
         TEST_CASE(a_side_hold_skips_once_on_now_playing),
         TEST_CASE(the_side_key_skip_threshold_is_three_hundred_ms),
+        TEST_CASE(a_side_tap_and_hold_scrolls_the_volume_without_skipping),
+        TEST_CASE(a_side_tap_and_hold_scrolls_volume_from_screen_off_even_when_waking),
+        TEST_CASE(volume_down_with_a_turn_does_not_arm_repeat_and_repeat_ignores_turns),
         TEST_CASE(a_side_hold_names_the_skip),
         TEST_CASE(a_side_tap_on_now_playing_changes_the_volume_one_step),
         TEST_CASE(a_side_hold_skips_with_the_screen_off),

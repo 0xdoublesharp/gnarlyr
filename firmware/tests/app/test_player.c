@@ -9,6 +9,7 @@
 #include "playback/resume_state.h"
 #include "player.h"
 #include "player_private.h"
+#include "settings/settings.h"
 
 enum {
     BACK_IN_BLACK = 0,
@@ -611,6 +612,7 @@ static void large_steps_reach_both_ends_over_bluetooth(void)
 static void bluetooth_and_wired_keep_separate_volume_levels(void)
 {
     Player *started = playing(0);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, PLAYER_DEFAULT_BLUETOOTH_VOLUME);
     CHECK_EQUAL(PLAYER_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
     player_change_volume(started, 3);
     CHECK_EQUAL(PLAYER_DEFAULT_VOLUME + 3, fake_hal_audio_volume());

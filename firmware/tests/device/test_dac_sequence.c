@@ -1276,8 +1276,8 @@ enum {
     EXPECTED_MEDIUM_DB = 3,
     EXPECTED_HIGH_DB = 6,
     EXPECTED_BT_LOW_TOP = 0,
-    EXPECTED_BT_MEDIUM_TOP = 6,
-    EXPECTED_BT_HIGH_TOP = 12
+    EXPECTED_BT_MEDIUM_TOP = 0,
+    EXPECTED_BT_HIGH_TOP = 0
 };
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512 ||                                           \
     BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
@@ -1323,25 +1323,26 @@ static void the_bluetooth_curve_compensates_for_each_dac_gain(void)
     static const struct {
         HalAudioGain gain;
         uint8_t top;
-        uint8_t safe_start;
-        uint8_t midpoint;
-        uint8_t first;
     } CASES[] = {
-        {HAL_AUDIO_GAIN_LOW, EXPECTED_BT_LOW_TOP, EXPECTED_BT_LOW_TOP + 8, EXPECTED_BT_LOW_TOP + 60,
-         EXPECTED_BT_LOW_TOP + 118},
-        {HAL_AUDIO_GAIN_MEDIUM, EXPECTED_BT_MEDIUM_TOP, EXPECTED_BT_MEDIUM_TOP + 8,
-         EXPECTED_BT_MEDIUM_TOP + 60, EXPECTED_BT_MEDIUM_TOP + 118},
-        {HAL_AUDIO_GAIN_HIGH, EXPECTED_BT_HIGH_TOP, EXPECTED_BT_HIGH_TOP + 8,
-         EXPECTED_BT_HIGH_TOP + 60, EXPECTED_BT_HIGH_TOP + 118},
+        {HAL_AUDIO_GAIN_LOW, EXPECTED_BT_LOW_TOP},
+        {HAL_AUDIO_GAIN_MEDIUM, EXPECTED_BT_MEDIUM_TOP},
+        {HAL_AUDIO_GAIN_HIGH, EXPECTED_BT_HIGH_TOP},
     };
+    CHECK_EQUAL(EXPECTED_BT_HIGH_TOP, BOARD_AUDIO_BT_HIGH_TOP);
     for (uint32_t i = 0; i < sizeof CASES / sizeof CASES[0]; i++) {
         HalAudioGain gain = CASES[i].gain;
+        uint8_t top = CASES[i].top;
         CHECK_EQUAL(0xFF, dac_volume_value(0, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].first, dac_volume_value(1, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].midpoint, dac_volume_value(30, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].safe_start, dac_volume_value(56, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].top, dac_volume_value(60, DAC_CURVE_BLUETOOTH, gain));
-        CHECK_EQUAL(CASES[i].top, dac_volume_value(80, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 59, dac_volume_value(1, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 36, dac_volume_value(24, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 30, dac_volume_value(30, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top + 15, dac_volume_value(45, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top, dac_volume_value(60, DAC_CURVE_BLUETOOTH, gain));
+        CHECK_EQUAL(top, dac_volume_value(80, DAC_CURVE_BLUETOOTH, gain));
+        for (uint8_t level = 1; level < DAC_VOLUME_LEVELS; level++) {
+            CHECK_EQUAL(dac_volume_value(level, DAC_CURVE_BLUETOOTH, gain) - 1,
+                        dac_volume_value((uint8_t)(level + 1), DAC_CURVE_BLUETOOTH, gain));
+        }
     }
 }
 

@@ -109,6 +109,17 @@ class Layout:
             if members not in (expected, expected + ["ORIENTATION_LANDSCAPE_FLIPPED"]):
                 raise ValueError("the installed display setting encoding has changed")
         titles = self.title_ids()
+        if STATUS_CLOCK_SPEC[1] in titles:
+            fields = snapshot.show("firmware/src/settings/settings_format.h")
+            encoder = snapshot.show("firmware/src/settings/settings_encode.c")
+            decoder = snapshot.show("firmware/src/settings/settings_decode.c")
+            if (echo_language.constant(fields, "PANEL_BYTE") != 0 or
+                    not re.search(r"\bPANEL_HIDE_CLOCK\s*=\s*0x80\s*,", fields) or
+                    not re.search(r"second\[PANEL_BYTE\]=[^;]*\(settings->status_clock\?0:PANEL_HIDE_CLOCK\)",
+                                  re.sub(r"\s+", "", encoder)) or
+                    "settings->status_clock=(second[PANEL_BYTE]&PANEL_HIDE_CLOCK)==0;" not in re.sub(r"\s+", "", decoder) or
+                    "CHOICE_BOOL(STR_CLOCK,status_clock,OFF_ON_OPTIONS)" not in re.sub(r"\s+", "", self.ui)):
+                raise ValueError("the installed status clock encoding has changed")
         plug_spec = PLUG_SPEC
         if PLUG_SPEC[1] in titles and "STR_PLUG_CARE_80" in array_source(self.ui, PLUG_SPEC[2]):
             plug_spec = PLUG_SPEC_CARE_80

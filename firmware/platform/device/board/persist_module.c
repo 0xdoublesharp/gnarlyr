@@ -222,3 +222,17 @@ CORE_COLD void track_order_job_abort(TrackOrderJob *job)
         job->order->busy = false;
     }
 }
+
+CORE_COLD uint32_t library_replay_gain_for(const Library *library, uint32_t index,
+                                           ReplayGainChoice choice)
+{
+    if (choice.mode <= REPLAY_GAIN_OFF || choice.mode >= REPLAY_GAIN_MODE_COUNT) {
+        return REPLAY_GAIN_UNITY;
+    }
+    board_audio_top_up();
+    uint8_t previous;
+    const PersistModuleEntry *entry = enter_persist(&previous);
+    uint32_t gain = entry != NULL ? entry->replay_gain(library, index, choice) : REPLAY_GAIN_UNITY;
+    board_audio_dsp_return(previous);
+    return gain;
+}

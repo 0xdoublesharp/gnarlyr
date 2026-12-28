@@ -501,7 +501,7 @@ static void an_owned_export_file_is_replaced_while_foreign_files_stay_untouched(
     first_play = strchr(first_play, '\n') + 1;
     char older[512];
     int older_length = snprintf(
-        older, sizeof older, "#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/Gnarlyr 1.0.2\n%.*s",
+        older, sizeof older, "#AUDIOSCROBBLER/1.1\n#TZ/UTC\n#CLIENT/" FIRMWARE_NAME " 1.0.2\n%.*s",
         (int)(first_size - (uint32_t)(first_play - (const char *)first_bytes)), first_play);
     CHECK(older_length > 0);
     CHECK(hal_file_remove(LISTENING_EXPORT_PATH));

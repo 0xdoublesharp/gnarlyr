@@ -48,9 +48,11 @@ class PlayerImageTest(PlayerImageHarness):
         rig.machine.hook_symbol("audio_engine_repeat_mark", mark_after_mute)
         rig.open_songs()
         rig.play_song(1)
-        for _ in range(2):
-            rig.press("menu", hold=MENU_HOLD_MS)
-        self.assertEqual(len(marks), 2)
+        for count in (1, 2):
+            pressed = rig.press("menu", hold=MENU_HOLD_MS)
+            self.assertEqual(len(marks), count)
+            self.assertGreaterEqual(marks[-1] - pressed, 600)
+            self.assertLess(marks[-1] - pressed, MENU_HOLD_MS)
         rig.machine.run(until=lambda: len(samples) >= rate * 5,
                         until_ms=rig.machine.milliseconds() + 9000)
         self.assertGreaterEqual(len(samples), rate * 5)

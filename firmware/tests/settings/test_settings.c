@@ -1378,16 +1378,19 @@ static void safe_start_volume_off_keeps_the_volume(void)
     CHECK_EQUAL(SETTINGS_VOLUME_MAX, settings_safe_start_volume(&settings, SETTINGS_VOLUME_MAX));
 }
 
-static void bluetooth_safe_start_caps_only_above_level_fifty_six(void)
+static void bluetooth_safe_start_follows_the_safe_start_volume_setting(void)
 {
     Settings settings = settings_defaults();
-    settings.safe_start_volume_level = 12;
-    CHECK_EQUAL(56, SETTINGS_BLUETOOTH_SAFE_START_VOLUME);
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, 57));
-    CHECK_EQUAL(56, settings_safe_start_bluetooth_volume(&settings, 56));
-    CHECK_EQUAL(55, settings_safe_start_bluetooth_volume(&settings, 55));
-    CHECK_EQUAL(30, settings_safe_start_bluetooth_volume(&settings, 30));
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME,
+                settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME,
+                settings_safe_start_bluetooth_volume(&settings, 25));
+    CHECK_EQUAL(24, settings_safe_start_bluetooth_volume(&settings, 24));
+    CHECK_EQUAL(20, settings_safe_start_bluetooth_volume(&settings, 20));
+    settings.safe_start_volume_level = 18;
+    CHECK_EQUAL(18, settings_safe_start_bluetooth_volume(&settings, 56));
+    CHECK_EQUAL(18, settings_safe_start_bluetooth_volume(&settings, 18));
+    CHECK_EQUAL(12, settings_safe_start_bluetooth_volume(&settings, 12));
     settings.safe_start_volume = false;
     CHECK_EQUAL(SETTINGS_VOLUME_MAX,
                 settings_safe_start_bluetooth_volume(&settings, SETTINGS_VOLUME_MAX));
@@ -1871,11 +1874,12 @@ static void settings_encode_preserving_keeps_untouched_future_enums_and_buttons(
     CHECK_EQUAL(0x99, buttons_saved[27]);
 }
 
-static void the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six(void)
+static void the_bluetooth_level_lives_in_f2_and_defaults_to_twenty_four(void)
 {
     Settings settings = settings_defaults();
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, settings.bluetooth_volume);
-    CHECK_EQUAL(56, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
+    CHECK_EQUAL(SETTINGS_DEFAULT_SAFE_START_VOLUME, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
+    CHECK_EQUAL(24, SETTINGS_DEFAULT_BLUETOOTH_VOLUME);
     static const uint8_t LEVELS[] = {0, 33, 50, SETTINGS_VOLUME_MAX};
     for (uint32_t at = 0; at < sizeof LEVELS; at++) {
         settings.bluetooth_volume = LEVELS[at];
@@ -2489,8 +2493,8 @@ int main(void)
         TEST_CASE(screen_transitions_round_trip_through_the_v1_settings_record),
         TEST_CASE(dac_screen_timeout_round_trips_and_preserves_other_bits),
         TEST_CASE(settings_encode_preserving_keeps_untouched_future_enums_and_buttons),
-        TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_fifty_six),
-        TEST_CASE(bluetooth_safe_start_caps_only_above_level_fifty_six),
+        TEST_CASE(the_bluetooth_level_lives_in_f2_and_defaults_to_twenty_four),
+        TEST_CASE(bluetooth_safe_start_follows_the_safe_start_volume_setting),
         TEST_CASE(timeout_options_end_with_never),
         TEST_CASE(sleep_options_start_with_off),
         TEST_CASE(settings_survive_a_round_trip),

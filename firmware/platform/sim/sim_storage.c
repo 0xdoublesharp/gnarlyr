@@ -260,7 +260,7 @@ static FILE *open_unique_stage(const char *resolved, char *out, size_t capacity)
     const char *slash = strrchr(resolved, '/');
     int dir_len = slash != NULL ? (int)(slash - resolved) : 0;
     for (int tries = 0; tries < 64; tries++) {
-        int len = snprintf(out, capacity, "%.*s%s.gnarlyr-stage-%u.tmp", dir_len, resolved,
+        int len = snprintf(out, capacity, "%.*s%s.sim-stage-%u.tmp", dir_len, resolved,
                            slash != NULL ? "/" : "", ++stage_nonce);
         if (len <= 0 || (size_t)len >= capacity) {
             return NULL;

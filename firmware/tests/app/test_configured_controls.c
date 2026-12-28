@@ -359,8 +359,11 @@ static void a_volume_chord_repeats_like_the_rocker(void)
         start_with(settings);
         if (BOARD_INPUT_HAS_WHEEL) {
             tap(KEY_BACK);
-        } else if (dark) {
-            tap(KEY_POWER);
+        } else {
+            if (dark) {
+                tap(KEY_POWER);
+            }
+            tap(KEY_VOLUME_UP);
         }
         int volume = fake_hal_audio_volume();
         hold(KEY_VOLUME_UP, 1000);
@@ -515,6 +518,23 @@ static void a_custom_volume_tap_keeps_the_play_chord_skip(void)
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
 }
 
+static void a_custom_volume_tap_does_not_turn_tap_and_hold_into_volume_repeat(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_VOLUME_UP_TAP] = BUTTON_ACTION_PLAY_PAUSE;
+    start_with(settings);
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
+    app_use_screen_key_behaviors();
+    int volume = fake_hal_audio_volume();
+    uint16_t first = app_player_status().track;
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    hold(KEY_VOLUME_UP, 1000);
+    CHECK(app_player_status().track != first);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+}
+
 static void a_custom_play_tap_does_not_run_after_a_chord(void)
 {
     Settings settings = settings_defaults();
@@ -554,16 +574,38 @@ static void a_mapped_a_b_repeat_sets_a_then_b_then_clears(void)
     configured_a_b_round_trip(true);
 }
 
-static void a_mapped_play_hold_waits_for_release_so_a_chord_still_skips(void)
+static void assigned_holds_fire_once_at_the_threshold_before_release(void)
+{
+    for (Key key = KEY_VOLUME_UP; key <= KEY_MENU; key++) {
+        Settings settings = settings_defaults();
+        settings.button_actions[2 * key + 1] = BUTTON_ACTION_PLAY_PAUSE;
+        for (int dark = 0; dark < 2; dark++) {
+            start_with(settings);
+            if (dark) {
+                tap(KEY_POWER);
+            }
+            fake_hal_queue_transition(key, true, now_ms);
+            wait_ms(599);
+            CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+            wait_ms(1);
+            CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+            wait_ms(1200);
+            fake_hal_queue_transition(key, false, now_ms);
+            wait_ms(40);
+            CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+            CHECK_EQUAL(!dark, fake_hal_display_on());
+        }
+    }
+}
+
+static void a_chord_started_before_the_threshold_cancels_a_mapped_play_hold(void)
 {
     Settings settings = settings_defaults();
     settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_HOME;
     start_with(settings);
     uint16_t first = app_player_status().track;
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
-    for (int count = 0; count < 30; count++) {
-        wait_ms(40);
-    }
+    wait_ms(560);
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
     tap(KEY_VOLUME_UP);
     fake_hal_queue_transition(KEY_PLAY, false, now_ms);
@@ -571,9 +613,12 @@ static void a_mapped_play_hold_waits_for_release_so_a_chord_still_skips(void)
     CHECK(app_player_status().track != first);
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
-    hold(KEY_PLAY, 900);
-    wait_ms(1000);
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(600);
     CHECK(strcmp(app_screen_title(), "Now Playing") != 0);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 }
 
 static void a_mapped_a_b_refused_b_says_why(void)
@@ -636,7 +681,7 @@ static void a_play_hold_begun_on_a_list_follows_the_screen_going_dark(void)
     }
     CHECK(fake_hal_display_on());
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
-    for (int count = 0; count < 25; count++) {
+    for (int count = 0; count < 13; count++) {
         wait_ms(40);
     }
     CHECK(!fake_hal_display_on());
@@ -944,6 +989,24 @@ static void menu_hold_sleep_timer_preserves_language_picker(void)
 }
 
 #if !BOARD_INPUT_HAS_WHEEL
+static void menu_hold_everywhere_opens_once_while_the_key_is_still_down(void)
+{
+    Settings settings = settings_defaults();
+    settings.long_press_action = 5;
+    start_with(settings);
+    int depth = app_screen_depth();
+    fake_hal_queue_transition(KEY_MENU, true, now_ms);
+    wait_ms(599);
+    CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+    wait_ms(1);
+    CHECK(strcmp(app_screen_title(), "Sleep timer") == 0);
+    wait_ms(1200);
+    fake_hal_queue_transition(KEY_MENU, false, now_ms);
+    wait_ms(40);
+    CHECK_EQUAL(depth + 1, app_screen_depth());
+    CHECK(strcmp(app_screen_title(), "Sleep timer") == 0);
+}
+
 static void menu_hold_everywhere_override_shows_on_the_menu_hold_row(void)
 {
     Settings settings = settings_defaults();
@@ -1035,9 +1098,11 @@ int main(void)
         TEST_CASE(keeping_the_play_seed_held_after_volume_commits_the_preview),
         TEST_CASE(back_or_a_fresh_play_press_cancels_a_play_seeded_preview),
         TEST_CASE(a_custom_volume_tap_keeps_the_play_chord_skip),
+        TEST_CASE(a_custom_volume_tap_does_not_turn_tap_and_hold_into_volume_repeat),
         TEST_CASE(a_custom_play_tap_does_not_run_after_a_chord),
         TEST_CASE(a_mapped_a_b_repeat_sets_a_then_b_then_clears),
-        TEST_CASE(a_mapped_play_hold_waits_for_release_so_a_chord_still_skips),
+        TEST_CASE(assigned_holds_fire_once_at_the_threshold_before_release),
+        TEST_CASE(a_chord_started_before_the_threshold_cancels_a_mapped_play_hold),
         TEST_CASE(a_mapped_a_b_refused_b_says_why),
         TEST_CASE(a_lone_a_mark_stays_through_a_scrub_and_a_loop_declines_it),
         TEST_CASE(a_play_hold_begun_on_a_list_follows_the_screen_going_dark),
@@ -1050,6 +1115,7 @@ int main(void)
         TEST_CASE(menu_hold_sleep_timer_preserves_brightness_preview_and_reentry),
         TEST_CASE(menu_hold_sleep_timer_preserves_language_picker),
 #if !BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(menu_hold_everywhere_opens_once_while_the_key_is_still_down),
         TEST_CASE(menu_hold_everywhere_override_shows_on_the_menu_hold_row),
 #endif
         TEST_CASE(hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_the_bit),

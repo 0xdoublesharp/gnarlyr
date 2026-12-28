@@ -6,6 +6,8 @@
 #include "hal/board_caps.h"
 #include <stddef.h>
 
+#define BT_TOP(db) (BOARD_AUDIO_BT_HIGH_TOP > 2 * (db) ? BOARD_AUDIO_BT_HIGH_TOP - 2 * (db) : 0)
+
 enum {
     MICROSECONDS_PER_MILLISECOND = 1000,
     CHIP_COUNT = BOARD_DAC_CHIPS,
@@ -30,7 +32,12 @@ enum {
     OUTPUT_POWER_UP_MS = 12,
     RELEASE_WAIT_US = 100,
     MONO_GROUPS = 4,
-    MONO_ITEMS = 6
+    MONO_ITEMS = 6,
+    BLUETOOTH_LOW_TOP_VALUE = BT_TOP(HAL_AUDIO_HIGH_ABOVE_LOW_DB),
+    BLUETOOTH_MEDIUM_TOP_VALUE =
+        BT_TOP(HAL_AUDIO_HIGH_ABOVE_LOW_DB - HAL_AUDIO_MEDIUM_ABOVE_LOW_DB),
+    BLUETOOTH_HIGH_TOP_VALUE = BOARD_AUDIO_BT_HIGH_TOP,
+    RAMP_STEP = 6
 };
 
 #define WRITE(map, value) ((uint32_t)(map) << 8 | (value))
@@ -46,12 +53,6 @@ enum {
 #define DSD_VOLUME_A 0x070001u
 #define SERIAL_RATE 0x01000Bu
 
-enum {
-    BLUETOOTH_LOW_TOP_VALUE = BOARD_AUDIO_BT_LOW_TOP,
-    VOLUME_UNITS_PER_STEP = 2,
-    RAMP_STEP = 6
-};
-
 #if BOARD_DAC_CHIPS == 1
 static const uint8_t CHIPS[CHIP_COUNT] = {DAC_RIGHT_ADDRESS};
 #else
@@ -61,10 +62,8 @@ static const uint32_t IDENTITY_MAPS[DAC_IDENTITY_BYTES] = {0x010000, 0x010001, 0
                                                            0x010005};
 static const uint8_t BLUETOOTH_TOP_VALUES[] = {
     [HAL_AUDIO_GAIN_LOW] = BLUETOOTH_LOW_TOP_VALUE,
-    [HAL_AUDIO_GAIN_MEDIUM] =
-        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_MEDIUM_ABOVE_LOW_DB,
-    [HAL_AUDIO_GAIN_HIGH] =
-        BLUETOOTH_LOW_TOP_VALUE + VOLUME_UNITS_PER_STEP * HAL_AUDIO_HIGH_ABOVE_LOW_DB,
+    [HAL_AUDIO_GAIN_MEDIUM] = BLUETOOTH_MEDIUM_TOP_VALUE,
+    [HAL_AUDIO_GAIN_HIGH] = BLUETOOTH_HIGH_TOP_VALUE,
 };
 static const uint8_t CHANNEL_VALUES[2] = {0x07, 0x0F};
 
@@ -541,7 +540,7 @@ uint8_t dac_volume_value(uint8_t level, DacCurve curve, HalAudioGain gain)
     uint8_t top =
         BLUETOOTH_TOP_VALUES[(unsigned)gain < sizeof BLUETOOTH_TOP_VALUES ? gain
                                                                           : HAL_AUDIO_GAIN_LOW];
-    return (uint8_t)(top + VOLUME_UNITS_PER_STEP * (DAC_VOLUME_LEVELS - capped));
+    return (uint8_t)(top + (DAC_VOLUME_LEVELS - capped));
 }
 
 CORE_SEAM CORE_COLD void dac_output_on(const DacBus *bus, uint8_t volume)

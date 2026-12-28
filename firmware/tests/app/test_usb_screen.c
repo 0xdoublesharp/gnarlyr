@@ -2920,6 +2920,100 @@ static void every_language_keeps_hold_back_and_the_guidance_on_the_mini_overview
 }
 #endif
 
+static Rect overview_redraw_area(const UsbScreenLayout *layout)
+{
+    Rect column = usb_screen_column(layout);
+#if BOARD_COMPACT_DISPLAY
+    return column;
+#else
+    return (Rect){layout->art.x, layout->art.y, column.x + column.width - layout->art.x,
+                  column.y + column.height - layout->art.y};
+#endif
+}
+
+static void draw_overview_clip(const Theme *theme, UsbScene from, UsbScene to, Rect area)
+{
+    HalBattery battery = {.known = true, .percent = 64, .usb_power = true};
+    Canvas canvas = canvas_for(theme);
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &to);
+    usb_screen_draw(&canvas, theme, battery, status);
+    memcpy(before, pixels, sizeof pixels);
+    UsbScene target = to;
+    to = from;
+    with_page_hint(theme, status, &to);
+    usb_screen_draw(&canvas, theme, battery, status);
+    to = target;
+    with_page_hint(theme, status, &to);
+    Canvas clipped = canvas_clipped(&canvas, area);
+    usb_screen_draw(&clipped, theme, battery, status);
+}
+
+static void check_overview_redraw(const Theme *theme, UsbScene from, UsbScene to)
+{
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &to);
+    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    draw_overview_clip(theme, from, to, overview_redraw_area(&layout));
+    CHECK(!changed(theme));
+}
+
+static void check_overview_transitions(const Theme *theme)
+{
+    UsbScene fresh_idle = storage_scene(USB_SCENE_CONNECTED);
+    fresh_idle.written_kib = 0;
+    fresh_idle.usage[0].free_sectors = USB_SCENE_FREE_UNKNOWN;
+    fresh_idle.usage[1].free_sectors = USB_SCENE_FREE_UNKNOWN;
+    UsbScene settled_idle = storage_scene(USB_SCENE_CONNECTED);
+    UsbScene busy = storage_scene(USB_SCENE_WRITING);
+    UsbScene busy_fresh = busy;
+    busy_fresh.written_kib = 0;
+    check_overview_redraw(theme, fresh_idle, busy);
+    check_overview_redraw(theme, fresh_idle, busy_fresh);
+    check_overview_redraw(theme, fresh_idle, settled_idle);
+    check_overview_redraw(theme, busy, settled_idle);
+    UsbScene unknown_free = settled_idle;
+    unknown_free.usage[1].free_sectors = USB_SCENE_FREE_UNKNOWN;
+    check_overview_redraw(theme, unknown_free, settled_idle);
+}
+
+static void overview_redraw_clears_fresh_layout_transitions_in_every_layout(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_NEON_NOIR, orientation, size);
+            check_overview_transitions(&theme);
+        }
+    }
+}
+
+#if USB_SCREEN_FOCUS
+static void check_focus_content_clips_overview(const Theme *theme)
+{
+    UsbScene from = storage_scene(USB_SCENE_CONNECTED);
+    from.written_kib = 0;
+    from.usage[1].free_sectors = USB_SCENE_FREE_UNKNOWN;
+    UsbScene busy = storage_scene(USB_SCENE_WRITING);
+    UsbScene settled = storage_scene(USB_SCENE_CONNECTED);
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &busy);
+    UsbScreenLayout layout = usb_screen_layout(theme, status);
+    Rect content = usb_screen_content(theme, &layout);
+    CHECK(layout.lines.y + layout.lines.height > content.y + content.height);
+    draw_overview_clip(theme, from, busy, content);
+    CHECK(changed(theme));
+    draw_overview_clip(theme, from, settled, content);
+    CHECK(changed(theme));
+}
+
+static void focus_content_area_stops_above_the_overview_drives(void)
+{
+    for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+        for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+            Theme theme = theme_for(APPEARANCE_NEON_NOIR, orientation, size);
+            check_focus_content_clips_overview(&theme);
+        }
+    }
+}
+#endif
+
 static void hiding_hints_reclaims_the_usb_footer_space(void)
 {
     for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
@@ -2998,6 +3092,7 @@ int main(void)
         TEST_CASE(warnings_and_waits_have_no_details),
         TEST_CASE(a_new_sample_changes_only_the_graph),
         TEST_CASE(a_new_sample_needs_only_the_live_parts_redrawn),
+        TEST_CASE(overview_redraw_clears_fresh_layout_transitions_in_every_layout),
 #if BOARD_COMPACT_DISPLAY
         TEST_CASE(the_bars_take_the_colour_and_height_of_the_newest_speed),
 #endif
@@ -3019,6 +3114,7 @@ int main(void)
 #if USB_SCREEN_FOCUS
         TEST_CASE(the_mini_shows_all_storage_hints_at_once),
         TEST_CASE(mini_overview_area_redraws_match_a_full_frame),
+        TEST_CASE(focus_content_area_stops_above_the_overview_drives),
         TEST_CASE(the_mini_hero_names_the_transfer_legibly_in_every_theme),
         TEST_CASE(every_language_keeps_hold_back_and_the_guidance_on_the_mini_overview),
 #endif

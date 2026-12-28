@@ -1089,12 +1089,14 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         endif()
     endif()
     if(module STREQUAL "persist")
-        target_include_directories(${module_target}_objects PRIVATE board)
+        target_include_directories(${module_target}_objects PRIVATE board ${PROJECT_SOURCE_DIR}/src/library)
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
         target_compile_definitions(${module_target}_objects PRIVATE
             settings_encode_preserving=persist_settings_encode_preserving
             fat_mount=persist_fat_mount
             fat_mountable_with=persist_fat_mountable_with
+            library_read_replay_gain=persist_library_read_replay_gain
+            library_replay_gain_for=persist_library_replay_gain_for
             session_journal_open=persist_session_journal_open
             session_journal_previous=persist_session_journal_previous
             session_journal_save=persist_session_journal_save
