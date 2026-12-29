@@ -308,11 +308,12 @@ class MultiTargetTests(PackageCase):
         self.assertEqual(manifest, verified)
         release.check_publishable(verified)
         for target, alias in (("mini-512", "MINIV898.IMG"), ("mini-8gb", "HIFIEC89.IMG"),
-                              ("fosi-neo", "DP3_V898.IMG")):
+                              ("fosi-neo", "DP3_V598.IMG")):
             board = verified["targets"][target]
             self.assertEqual(alias, board["stock_install"])
             self.assertEqual((self.dist / alias).read_bytes(), (self.dist / board["image"]).read_bytes())
             self.assertEqual(verified["files"][alias]["sha256"], board["sha256"])
+        self.assertNotIn("DP3_V898.IMG", verified["files"])
         (self.dist / "HIFIEC89.IMG").write_bytes((self.dist / "MINIV898.IMG").read_bytes())
         with self.assertRaises(ValueError):
             self.verify(tag=tag)
@@ -328,7 +329,7 @@ class MultiTargetTests(PackageCase):
         identity = release.IDENTITY
         expected = {identity["mini"]["update_file"], identity["mini"]["stock_install_file"],
                     identity["mini_8gb"]["update_file"], identity["fosi_neo"]["update_file"]}
-        self.assertNotIn("DP3_V898.IMG", manifest["files"])
+        self.assertNotIn("DP3_V598.IMG", manifest["files"])
         self.assertLessEqual(expected, set(manifest["files"]))
         self.assertNotIn("MINIV898.IMG", {identity["mini_8gb"].get("stock_install_file")})
         sums = {line.split("  ")[1] for line in (self.dist / release.SUMS).read_text().splitlines()}
@@ -402,9 +403,9 @@ class MultiTargetTests(PackageCase):
 
     def test_unverified_neo_stock_alias_is_not_a_release_asset(self):
         self.package_targets(("fosi-neo",))
-        alias = self.dist / "DP3_V898.IMG"
+        alias = self.dist / "DP3_V598.IMG"
         alias.write_bytes((self.dist / NEO_IMAGE).read_bytes())
-        with self.assertRaisesRegex(ValueError, r"unexpected.*DP3_V898\.IMG"):
+        with self.assertRaisesRegex(ValueError, r"unexpected.*DP3_V598\.IMG"):
             self.verify()
         with self.assertRaisesRegex(ValueError, "supplied as targets"):
             release.package(self.built_image("beta.1"), self.source, self.base / "other", COMMIT, self.tag,

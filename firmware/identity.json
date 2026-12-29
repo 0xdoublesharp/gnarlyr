@@ -45,7 +45,7 @@
         "volume_label": "GNR NEO",
         "stock_volume_label": "DAP Sys",
         "update_file": "GNRNEO.IMG",
-        "stock_install_file": "DP3_V898.IMG",
+        "stock_install_file": "DP3_V598.IMG",
         "stock_install_verified": false,
         "stock_install_alpha": true
     },

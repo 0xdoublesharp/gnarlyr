@@ -7,7 +7,7 @@ Back up internal storage and charge the battery, then follow the steps for your 
 | **[Snowsky ECHO](#snowsky-echo)** | File-copy first install (`ECHOECHO.img`), trial updates (`GNARLYR.IMG`), stock return, and MaskROM recovery. |
 | **[Snowsky ECHO MINI (512 MB)](#snowsky-echo-mini-512-mb)** | File-copy install (`MINIV898.IMG`) and updates (`GNRM512.IMG`); accepts `MINIV510.IMG`, `MINIV500.IMG` or `MINIV400.IMG` for stock rollback. |
 | **[Snowsky ECHO MINI (8 GB)](#snowsky-echo-mini-8-gb)** | Use `HIFIEC89.IMG` from FiiO firmware and `GNRM8GB.IMG` for updates. |
-| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Use `DP3_V898.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. |
+| **[Fosi Audio DAP Neo](#fosi-audio-dap-neo)** | Use `DP3_V598.IMG` from Fosi firmware and `GNRNEO.IMG` for updates. |
 
 ## Snowsky ECHO
 
@@ -157,7 +157,7 @@ Back up your files, then follow [EchoPod's Rockusb steps](device-recovery.md#sno
 
 ### First install
 
-Check `DP3_V898.IMG` against `SHA256SUMS` in the release. Copy it to the top level of `DAP Sys` as the only update image. Eject the drives and wait for the update to finish.
+Check `DP3_V598.IMG` against `SHA256SUMS` in the release. Copy it to the top level of `DAP Sys` as the only update image. Safely eject the drives, unplug USB, and hold the orange side button to power off. Hold it again to start the player. Wait for the automatic update to finish before reconnecting USB.
 
 ### Updates
 

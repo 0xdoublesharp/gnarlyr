@@ -1442,7 +1442,7 @@ static const struct {
     {"/MINIV400.IMG", "/miniv510.img"},
     "/MINIV510.IMG",
 #elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
-    {"/DP3_V898.IMG", "/DP3_V161.IMG", "/DP3_V162.IMG.bak", "/MINIV510.IMG", "/ECHOV310.IMG"},
+    {"/DP3_V598.IMG", "/DP3_V161.IMG", "/DP3_V162.IMG.bak", "/MINIV510.IMG", "/ECHOV310.IMG"},
     {"/DP3_V163.IMG", "/dp3_v162.img"},
     "/DP3_V162.IMG",
 #else

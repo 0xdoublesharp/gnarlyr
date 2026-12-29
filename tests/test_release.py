@@ -107,7 +107,7 @@ class VersionTests(unittest.TestCase):
         run.assert_not_called()
         images = {name for name in json.loads(output.getvalue())["assets"] if name.lower().endswith(".img")}
         self.assertEqual(images, {package.IMAGE, package.STOCK_IMAGE, MINI_IMAGE, MINI_8GB_IMAGE, NEO_IMAGE,
-                                  "HIFIEC89.IMG", "MINIV898.IMG", "DP3_V898.IMG"})
+                                  "HIFIEC89.IMG", "MINIV898.IMG", "DP3_V598.IMG"})
 
     def test_a_dry_run_lists_the_selected_targets(self):
         output = io.StringIO()
@@ -118,7 +118,7 @@ class VersionTests(unittest.TestCase):
         run.assert_not_called()
         plan = json.loads(output.getvalue())
         self.assertLessEqual({MINI_8GB_IMAGE, NEO_IMAGE}, set(plan["assets"]))
-        self.assertNotIn("DP3_V898.IMG", plan["assets"])
+        self.assertNotIn("DP3_V598.IMG", plan["assets"])
         self.assertNotIn("MINIV898.IMG", plan["assets"])
 
     def test_wrong_identity_version_stops_before_any_command(self):
