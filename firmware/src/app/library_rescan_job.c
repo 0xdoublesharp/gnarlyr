@@ -438,7 +438,7 @@ static void run_passes(const ScanJob *job, RescanOutcome *outcome)
 
 static BuilderScratch open_tag_cache(HalFile *file)
 {
-    if (!hal_file_open(file, SCAN_TAG_CACHE_PATH) &&
+    if (!hal_file_open(file, SCAN_TAG_CACHE_PATH) && !hal_file_small_internal() &&
         hal_file_reserve(SCAN_TAG_CACHE_PATH, SCAN_TAG_CACHE_BYTES) == HAL_RESERVE_CREATED) {
         (void)hal_file_open(file, SCAN_TAG_CACHE_PATH);
     }

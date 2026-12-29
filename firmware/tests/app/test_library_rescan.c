@@ -91,6 +91,7 @@ static void small_internal_drive_keeps_room_for_the_stock_restore(void)
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     CHECK_EQUAL(SCAN_OK, rescan(0).result);
     CHECK_EQUAL(10 * 1024 * 1024, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
+    CHECK_EQUAL(0, fake_hal_reserved_size(SCAN_TAG_CACHE_PATH));
     CardFilesReport report = {0};
     for (size_t i = 0; i < card_files_count(); i++) {
         if (card_files_path(i) == COVER_CACHE_PATH) {

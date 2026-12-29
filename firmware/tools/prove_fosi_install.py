@@ -207,7 +207,7 @@ def check_update_space(session, restore_bytes):
     for cluster in range(2, 2 + (end - fat.data_start) // fat.sectors_per_cluster):
         run = 0 if fat.next_cluster(cluster) else run + cluster_bytes
         largest = max(largest, run)
-    require(largest >= restore_bytes, "no room to stage a contiguous stock restore after setup")
+    require(largest >= restore_bytes + MIB, "no room to stage a stock restore with Deck after setup")
     print(f"Largest free run after setup: {largest:,} bytes, restore needs {restore_bytes:,}.")
 
 
