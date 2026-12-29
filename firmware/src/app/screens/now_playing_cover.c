@@ -330,8 +330,8 @@ static void draw_full_icons(const NowPlayingScreen *screen, Canvas *canvas, Rect
     Rect icon = {strip.x, strip.y + (strip.height - 12) / 2, 12, 12};
     icon_draw(canvas, paused ? ICON_PAUSE : ICON_PLAY, icon, (IconInk){ink, ink});
     const Settings *settings = screen->config.settings;
-    if (!settings || !(settings->status_items & SETTINGS_STATUS_REPEAT) ||
-        screen->status.repeat == REPEAT_OFF) {
+    if (screen->status.repeat == REPEAT_OFF ||
+        (!BOARD_OPEN_REEL && (!settings || !(settings->status_items & SETTINGS_STATUS_REPEAT)))) {
         return;
     }
     ink = now_playing_cover_accent(screen, false);

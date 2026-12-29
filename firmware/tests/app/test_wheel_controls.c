@@ -618,13 +618,22 @@ static void a_side_hold_skips_once_on_now_playing(void)
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     wait_ms(500);
-    hold(KEY_VOLUME_UP, 2000);
+    hold(KEY_VOLUME_UP, 1200);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK(fake_hal_audio_volume() > volume + 3);
+    int raised = fake_hal_audio_volume();
+    wait_ms(500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 400);
     uint16_t second = app_player_status().track;
     CHECK(second != first);
     CHECK_EQUAL(2, app_player_status().place.number);
-    hold(KEY_VOLUME_DOWN, 1000);
+    CHECK_EQUAL(raised, fake_hal_audio_volume());
+    wait_ms(500);
+    tap(KEY_VOLUME_DOWN);
+    hold(KEY_VOLUME_DOWN, 400);
     CHECK_EQUAL(first, app_player_status().track);
-    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    CHECK_EQUAL(raised, fake_hal_audio_volume());
     CHECK(title_is("Now Playing"));
 }
 
@@ -633,16 +642,36 @@ static void the_side_key_skip_threshold_is_three_hundred_ms(void)
     play_a_song();
     int volume = fake_hal_audio_volume();
     uint16_t first = app_player_status().track;
-    hold(KEY_VOLUME_UP, 300);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 200);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    wait_ms(500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 360);
     uint16_t second = app_player_status().track;
     CHECK(second != first);
-    hold(KEY_VOLUME_DOWN, 280);
-    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
-    CHECK_EQUAL(second, app_player_status().track);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
     wait_ms(500);
-    hold(KEY_VOLUME_DOWN, 300);
+    tap(KEY_VOLUME_DOWN);
+    hold(KEY_VOLUME_DOWN, 360);
     CHECK_EQUAL(first, app_player_status().track);
-    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    wait_ms(500);
+    int seeks = fake_hal_audio_seek_count();
+    tap(KEY_VOLUME_UP);
+    fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
+    for (int pass = 0; pass < 50; pass++) {
+        wait_ms(20);
+    }
+    CHECK(scrub()->active);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    fake_hal_queue_transition(KEY_VOLUME_UP, false, now_ms);
+    settle();
+    CHECK(!scrub()->active);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
 }
 
 static void a_side_tap_and_hold_scrolls_the_volume_without_skipping(void)
@@ -650,32 +679,31 @@ static void a_side_tap_and_hold_scrolls_the_volume_without_skipping(void)
     play_a_song();
     int volume = fake_hal_audio_volume();
     uint16_t first = app_player_status().track;
-    tap(KEY_VOLUME_UP);
-    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     hold(KEY_VOLUME_UP, 1500);
     CHECK(fake_hal_audio_volume() > volume + 3);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK(title_is("Now Playing"));
 
     int raised = fake_hal_audio_volume();
-    tap(KEY_VOLUME_DOWN);
-    CHECK_EQUAL(raised - 1, fake_hal_audio_volume());
+    wait_ms(500);
     hold(KEY_VOLUME_DOWN, 1500);
     CHECK(fake_hal_audio_volume() + 3 < raised);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK(title_is("Now Playing"));
 
     volume = fake_hal_audio_volume();
+    wait_ms(500);
     tap(KEY_VOLUME_UP);
     tap(KEY_VOLUME_UP);
-    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
-    hold(KEY_VOLUME_UP, 1500);
-    CHECK(fake_hal_audio_volume() > volume + 5);
+    tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 3, fake_hal_audio_volume());
     CHECK_EQUAL(first, app_player_status().track);
 
     wait_ms(500);
-    hold(KEY_VOLUME_UP, 500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 400);
     CHECK(app_player_status().track != first);
+    CHECK_EQUAL(volume + 3, fake_hal_audio_volume());
 }
 
 static void a_side_tap_and_hold_scrolls_volume_from_screen_off_even_when_waking(void)
@@ -690,8 +718,6 @@ static void a_side_tap_and_hold_scrolls_volume_from_screen_off_even_when_waking(
         uint16_t first = app_player_status().track;
         tap(KEY_POWER);
         CHECK(!fake_hal_display_on());
-        tap(KEY_VOLUME_UP);
-        CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
         hold(KEY_VOLUME_UP, 1500);
         CHECK(fake_hal_audio_volume() > volume + 3);
         CHECK_EQUAL(first, app_player_status().track);
@@ -701,13 +727,25 @@ static void a_side_tap_and_hold_scrolls_volume_from_screen_off_even_when_waking(
             double_click();
             CHECK(!title_is("Now Playing"));
         }
+        wait_ms(500);
         tap(KEY_POWER);
         CHECK(!fake_hal_display_on());
-        tap(KEY_VOLUME_DOWN);
-        CHECK_EQUAL(raised - 1, fake_hal_audio_volume());
         hold(KEY_VOLUME_DOWN, 1500);
         CHECK(fake_hal_audio_volume() + 3 < raised);
         CHECK_EQUAL(first, app_player_status().track);
+
+        int after = fake_hal_audio_volume();
+        if (from_menu) {
+            double_click();
+            CHECK(!title_is("Now Playing"));
+        }
+        wait_ms(500);
+        tap(KEY_POWER);
+        CHECK(!fake_hal_display_on());
+        tap(KEY_VOLUME_UP);
+        hold(KEY_VOLUME_UP, 400);
+        CHECK(app_player_status().track != first);
+        CHECK_EQUAL(after, fake_hal_audio_volume());
     }
 }
 
@@ -725,10 +763,10 @@ static void volume_down_with_a_turn_does_not_arm_repeat_and_repeat_ignores_turns
 
     play_a_song();
     int volume = fake_hal_audio_volume();
-    tap(KEY_VOLUME_DOWN);
-    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
     fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
-    wait_ms(40);
+    for (int pass = 0; pass < 22; pass++) {
+        wait_ms(20);
+    }
     turn(-1);
     for (int pass = 0; pass < 60; pass++) {
         wait_ms(20);
@@ -743,7 +781,8 @@ static void volume_down_with_a_turn_does_not_arm_repeat_and_repeat_ignores_turns
 static void a_side_hold_names_the_skip(void)
 {
     play_a_song();
-    hold(KEY_VOLUME_UP, 500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 400);
     CHECK(app_toast_text() != NULL);
     CHECK(strcmp(app_toast_text(), i18n_text(STR_BUTTON_NEXT)) == 0);
 }
@@ -769,24 +808,38 @@ static void a_side_hold_skips_with_the_screen_off(void)
     uint16_t first = app_player_status().track;
     tap(KEY_POWER);
     CHECK(!fake_hal_display_on());
-    hold(KEY_VOLUME_UP, 1500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 400);
     CHECK(app_player_status().track != first);
     CHECK_EQUAL(2, app_player_status().place.number);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
+    wait_ms(500);
     if (fake_hal_display_on()) {
         tap(KEY_POWER);
     }
-    hold(KEY_VOLUME_DOWN, 1500);
+    tap(KEY_VOLUME_DOWN);
+    hold(KEY_VOLUME_DOWN, 400);
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    wait_ms(500);
+    int seeks = fake_hal_audio_seek_count();
+    if (fake_hal_display_on()) {
+        tap(KEY_POWER);
+    }
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 1100);
+    CHECK(fake_hal_audio_seek_count() > seeks);
     CHECK_EQUAL(first, app_player_status().track);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
 
 static void volume_down_held_for_a_turn_never_skips(void)
 {
-    static const int passes[] = {2, 18, 60};
-    for (int late = 0; late < 3; late++) {
+    static const int passes[] = {2, 18};
+    for (int late = 0; late < 2; late++) {
         play_a_song();
-        hold(KEY_VOLUME_UP, 500);
+        tap(KEY_VOLUME_UP);
+        hold(KEY_VOLUME_UP, 400);
         uint16_t second = app_player_status().track;
         int volume = fake_hal_audio_volume();
         fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
@@ -813,9 +866,15 @@ static void a_side_hold_on_the_clock_screen_skips_without_changing_volume(void)
     CHECK(screen_stack_apply(
         &app.stack, screen_action_push(&app_screens.modules.format.set_clock.screen), now_ms));
     wait_ms(20);
-    hold(KEY_VOLUME_UP, 1500);
+    hold(KEY_VOLUME_UP, 1000);
+    CHECK_EQUAL(track, app_player_status().track);
+    CHECK(fake_hal_audio_volume() > volume + 2);
+    int raised = fake_hal_audio_volume();
+    wait_ms(500);
+    tap(KEY_VOLUME_UP);
+    hold(KEY_VOLUME_UP, 400);
     CHECK(app_player_status().track != track);
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK_EQUAL(raised, fake_hal_audio_volume());
     CHECK(title_is("Date & time"));
 }
 

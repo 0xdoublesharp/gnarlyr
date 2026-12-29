@@ -393,7 +393,38 @@ static ScreenAction play_track(BrowseScreen *browse, int index, BrowseItem item)
     return browse_start_list(browse, browse->query, (uint32_t)index);
 }
 
+static bool playing_folder(const BrowseScreen *browse, uint16_t folder)
+{
+    PlayerStatus status = player_status(browse->pool->config.player);
+    return status.has_track && status.state != PLAYER_IDLE &&
+           spoken_folder_holds(browse->pool->config.library, folder, status.track);
+}
+
+static ScreenAction resume_book(BrowseScreen *browse, BrowseItem item)
+{
+    const BrowsePoolConfig *config = &browse->pool->config;
+    LibraryFolder folder;
+    BrowseQuery child;
+    if (config->spoken == NULL || !library_read_folder(config->library, item.index, &folder) ||
+        folder.track_count == 0 || !browse_child(browse->query, item, &child)) {
+        return browse_open_child(browse, item);
+    }
+    if (playing_folder(browse, item.index)) {
+        if (player_status(config->player).state == PLAYER_PAUSED) {
+            player_toggle_pause(config->player);
+        }
+        return screen_action_push(config->now_playing);
+    }
+    uint16_t chapter = spoken_store_resume_chapter(config->spoken, item.index);
+    return browse_start_list(browse, child, (uint32_t)folder.subfolder_count + chapter);
+}
+
 ScreenAction browse_play_item(BrowseScreen *browse, int index, BrowseItem item)
 {
-    return item.kind == BROWSE_ITEM_TRACK ? play_track(browse, index, item) : screen_action_none();
+    if (item.kind == BROWSE_ITEM_TRACK) {
+        return play_track(browse, index, item);
+    }
+    return browse->shelf == SPOKEN_AUDIOBOOK && item.kind == BROWSE_ITEM_FOLDER
+               ? resume_book(browse, item)
+               : screen_action_none();
 }

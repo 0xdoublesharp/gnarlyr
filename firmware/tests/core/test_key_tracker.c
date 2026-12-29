@@ -532,6 +532,34 @@ static void a_due_long_press_waits_for_a_full_wheel_queue_instead_of_dropping(vo
     CHECK_EQUAL(KEY_GESTURE_LONG_PRESS, next_gesture(&tracker, KEY_VOLUME_UP));
 }
 
+static void a_tap_hold_chord_uses_its_long_press_time_and_repeats(void)
+{
+    KeyTracker tracker = make_tracker();
+    KeyEvent event;
+    key_tracker_chord_down(&tracker, KEY_VOLUME_UP, 1000, KEY_CHORD_TAP_HOLD);
+    CHECK(!key_tracker_next_event(&tracker, &event));
+    key_tracker_update(&tracker, 1699);
+    CHECK(!key_tracker_next_event(&tracker, &event));
+    key_tracker_update(&tracker, 1700);
+    CHECK(key_tracker_next_event(&tracker, &event));
+    CHECK_EQUAL(KEY_GESTURE_LONG_PRESS, event.gesture);
+    CHECK_EQUAL(KEY_CHORD_TAP_HOLD, event.chord);
+    key_tracker_update(&tracker, 1700 + REPEAT_INTERVAL_MS);
+    CHECK(key_tracker_next_event(&tracker, &event));
+    CHECK_EQUAL(KEY_GESTURE_REPEAT, event.gesture);
+    CHECK_EQUAL(KEY_CHORD_TAP_HOLD, event.chord);
+    key_tracker_key_up(&tracker, KEY_VOLUME_UP, 1700 + REPEAT_INTERVAL_MS + 20);
+    CHECK(!key_tracker_next_event(&tracker, &event));
+
+    key_tracker_chord_down(&tracker, KEY_VOLUME_UP, 3000, KEY_CHORD_TAP_HOLD);
+    key_tracker_update(&tracker, 3400);
+    CHECK(!key_tracker_next_event(&tracker, &event));
+    key_tracker_key_up(&tracker, KEY_VOLUME_UP, 3400);
+    CHECK(key_tracker_next_event(&tracker, &event));
+    CHECK_EQUAL(KEY_GESTURE_PRESS, event.gesture);
+    CHECK_EQUAL(KEY_CHORD_TAP_HOLD, event.chord);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -574,6 +602,7 @@ int main(void)
         TEST_CASE(maximum_repeat_delay_is_not_immediate),
         TEST_CASE(maximum_repeat_interval_is_not_immediate),
         TEST_CASE(a_due_long_press_waits_for_a_full_wheel_queue_instead_of_dropping),
+        TEST_CASE(a_tap_hold_chord_uses_its_long_press_time_and_repeats),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

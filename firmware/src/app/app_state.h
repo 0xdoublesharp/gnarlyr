@@ -148,6 +148,8 @@ typedef struct AppInputState {
     WheelTurn wheel_turn;
 #endif
     uint8_t volume_tap_key;
+    uint8_t volume_tap_output;
+    uint8_t volume_tap_before;
     uint32_t volume_tap_ms;
     KeyLock lock;
     KeyChord chord;

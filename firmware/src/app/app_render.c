@@ -485,27 +485,21 @@ static const char *clock_text(void)
     return app_render_state.clock_text;
 }
 
-static bool volume_shown(void)
-{
-#if BOARD_INPUT_HAS_WHEEL
-    const NowPlayingScreen *playing = &app_screens.now_playing;
-    return app_top_screen() != &playing->screen &&
-           playing->feedback == NOW_PLAYING_FEEDBACK_VOLUME &&
-           !deadline_elapsed(app.now_ms, playing->feedback_started_ms,
-                             NOW_PLAYING_VOLUME_FEEDBACK_MS);
-#else
-    return false;
-#endif
-}
-
 static StatusBarState current_status_bar(void)
 {
     AppRenderState *r = &app_render_state;
     HalBattery battery = hal_power_battery();
     PlayerStatus status = player_status(&app_player);
     uint8_t items = app_settings.settings.status_items;
+    bool on_playing = app_top_screen() == &app_screens.now_playing.screen;
+    bool level = false;
+#if BOARD_INPUT_HAS_WHEEL
+    const NowPlayingScreen *playing = &app_screens.now_playing;
+    level =
+        !on_playing && playing->feedback == NOW_PLAYING_FEEDBACK_VOLUME &&
+        !deadline_elapsed(app.now_ms, playing->feedback_started_ms, NOW_PLAYING_VOLUME_FEEDBACK_MS);
+#endif
     const char *volume = NULL;
-    bool level = volume_shown();
     if ((items & SETTINGS_STATUS_VOLUME) != 0 || level) {
         StringBuilder text = string_builder_make(r->volume_text, sizeof r->volume_text);
         player_append_volume(&text, status.volume_steps);
@@ -518,6 +512,7 @@ static StatusBarState current_status_bar(void)
             &text, (StatusQueuePosition){status.place.number, status.place.total, NULL});
         position = r->position_text;
     }
+    bool show_repeat = (items & SETTINGS_STATUS_REPEAT) != 0 || (BOARD_OPEN_REEL && on_playing);
     StatusBarState bar = {
         .playback = (uint8_t)playback_of(status.state),
         .bluetooth = (uint8_t)bluetooth_of(&app_bluetooth),
@@ -533,7 +528,7 @@ static StatusBarState current_status_bar(void)
         .clock = level || !app_settings.settings.status_clock ? NULL : clock_text(),
         .volume = volume,
         .position = position,
-        .repeat = (items & SETTINGS_STATUS_REPEAT) != 0 ? (uint8_t)status.repeat : 0,
+        .repeat = show_repeat ? (uint8_t)status.repeat : 0,
         .segmented = (items & SETTINGS_STATUS_SEGMENTED) != 0,
     };
 #if BOARD_INPUT_HAS_WHEEL

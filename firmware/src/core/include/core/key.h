@@ -15,7 +15,8 @@ typedef enum KeyChordValue {
     KEY_CHORD_MENU,
     KEY_CHORD_VOLUME,
     KEY_CHORD_OFF,
-    KEY_CHORD_BACKGROUND_SEEK
+    KEY_CHORD_BACKGROUND_SEEK,
+    KEY_CHORD_TAP_HOLD
 } KeyChordValue;
 
 enum {

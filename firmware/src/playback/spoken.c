@@ -178,36 +178,3 @@ bool spoken_chapter_track(const Library *library, uint16_t folder, uint16_t chap
     uint32_t link = record.first_link + record.subfolder_count + chapter;
     return library_read_index(library, LIBRARY_LINKS, link, track);
 }
-
-bool spoken_folder_key(const Library *library, uint16_t folder, uint32_t *key)
-{
-    uint16_t track = 0;
-    LibraryTrack record;
-    LibraryFolder sheet;
-    char path[PATH_CAPACITY];
-    if (!spoken_chapter_track(library, folder, 0, &track) ||
-        !library_read_track(library, track, &record) ||
-        !library_read_folder(library, folder, &sheet) ||
-        !library_read_string(library, record.path, path, sizeof path)) {
-        return false;
-    }
-    bool whole = (sheet.flags & LIBRARY_FOLDER_SHEET) != 0;
-    *key = hash_update(HASH_START, relative(path),
-                       whole ? text_length(relative(path)) : last_slash(relative(path)));
-    return true;
-}
-
-bool spoken_folder_holds(const Library *library, uint16_t folder, uint16_t track)
-{
-    LibraryFolder record;
-    if (!library_read_folder(library, folder, &record)) {
-        return false;
-    }
-    for (uint16_t index = 0; index < record.track_count; index++) {
-        uint16_t candidate = 0;
-        if (spoken_chapter_track(library, folder, index, &candidate) && candidate == track) {
-            return true;
-        }
-    }
-    return false;
-}

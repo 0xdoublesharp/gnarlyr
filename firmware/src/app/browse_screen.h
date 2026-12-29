@@ -128,6 +128,7 @@ bool browse_genre_view_item(const BrowseScreen *browse, int index, BrowseItem *i
 void browse_update_rows(BrowseScreen *browse, bool entering);
 void browse_draw_rows(const BrowseScreen *browse, Canvas *canvas);
 ScreenAction browse_start_list(BrowseScreen *browse, BrowseQuery source, uint32_t position);
+ScreenAction browse_open_child(BrowseScreen *browse, BrowseItem item);
 ScreenAction browse_play_item(BrowseScreen *browse, int index, BrowseItem item);
 Screen *browse_pool_open(BrowsePool *pool, int level, BrowseQuery query);
 Screen *browse_pool_open_favorites(BrowsePool *pool, int level);

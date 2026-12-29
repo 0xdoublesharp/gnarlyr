@@ -2,6 +2,7 @@
 
 #include "core/format.h"
 #include "core/i18n.h"
+#include "core/seam.h"
 #include "core/string_builder.h"
 
 enum {
@@ -68,4 +69,42 @@ bool spoken_store_describe(const SpokenStore *store, SpokenRow row)
     StringBuilder out = string_builder_make(row.detail, row.capacity);
     string_builder_append(&out, detail);
     return true;
+}
+
+bool spoken_store_book(const SpokenStore *store, uint16_t folder, Bookmark *bookmark)
+{
+    uint32_t key = 0;
+    return spoken_folder_key(store->library, folder, &key) &&
+           bookmarks_find(&store->bookmarks, key, bookmark);
+}
+
+static bool chapter_matches(const SpokenStore *store, uint16_t folder, uint16_t chapter,
+                            uint32_t track_key)
+{
+    uint16_t track = 0;
+    LibraryTrack record;
+    char path[PLAYER_PATH_CAPACITY];
+    return spoken_chapter_track(store->library, folder, chapter, &track) &&
+           library_read_track(store->library, track, &record) &&
+           library_read_string(store->library, record.path, path, sizeof path) &&
+           spoken_part_key(path, record.start_ms) == track_key;
+}
+
+CORE_COLD uint16_t spoken_store_resume_chapter(const SpokenStore *store, uint16_t folder)
+{
+    Bookmark bookmark;
+    LibraryFolder record;
+    if (!spoken_store_book(store, folder, &bookmark) || bookmark_finished(bookmark) ||
+        !library_read_folder(store->library, folder, &record)) {
+        return 0;
+    }
+    if (chapter_matches(store, folder, bookmark.chapter, bookmark.track_key)) {
+        return bookmark.chapter;
+    }
+    for (uint16_t chapter = 0; chapter < record.track_count; chapter++) {
+        if (chapter_matches(store, folder, chapter, bookmark.track_key)) {
+            return chapter;
+        }
+    }
+    return 0;
 }

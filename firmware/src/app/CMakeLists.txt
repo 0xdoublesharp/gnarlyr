@@ -2,6 +2,7 @@ add_library(echo_app STATIC
     ab_repeat.c
     app.c
     app_input.c
+    volume_gestures.c
     app_jobs.c
     app_navigation.c
     app_power.c

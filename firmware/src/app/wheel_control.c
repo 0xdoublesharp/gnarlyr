@@ -31,7 +31,8 @@ static bool take_nav_key(void)
 {
     Key key = rocker_key(KEY_VOLUME_DOWN, app_input_state.rocker_swapped[KEY_VOLUME_DOWN]);
     const KeyState *side = &app_input_state.keys.states[key];
-    if (!side->held || side->long_press_sent || side->chord != KEY_CHORD_NONE) {
+    if (!side->held || side->long_press_sent ||
+        (side->chord != KEY_CHORD_NONE && side->chord != KEY_CHORD_TAP_HOLD)) {
         return false;
     }
     key_tracker_cancel(&app_input_state.keys, key);

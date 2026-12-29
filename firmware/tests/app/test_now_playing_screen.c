@@ -974,16 +974,21 @@ static void neo_keeps_repeat_out_of_the_footer_in_every_player_style(void)
     if (!BOARD_OPEN_REEL) {
         return;
     }
-    for (int style = 0; style < NOW_PLAYING_STYLE_COUNT; style++) {
-        for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
-            start_neo_repeat_view((NowPlayingStyle)style, (Orientation)orientation);
-            for (int repeat = REPEAT_ONE; repeat < REPEAT_MODE_COUNT; repeat++) {
-                playback_view.status.repeat = (RepeatMode)repeat;
-                text_spy_reset();
-                draw_passive_view(2000, 1000);
-                CHECK(now_playing_hides_cue(&playback_view));
-                CHECK(!drew_text(i18n_text(STR_REPEAT_ONE)));
-                CHECK(!drew_text(i18n_text(STR_REPEAT_ALL)));
+    for (int show_repeat = 0; show_repeat < 2; show_repeat++) {
+        for (int style = 0; style < NOW_PLAYING_STYLE_COUNT; style++) {
+            for (int orientation = 0; orientation < ORIENTATION_COUNT; orientation++) {
+                start_neo_repeat_view((NowPlayingStyle)style, (Orientation)orientation);
+                if (!show_repeat) {
+                    playback_settings.status_items &= ~SETTINGS_STATUS_REPEAT;
+                }
+                for (int repeat = REPEAT_ONE; repeat < REPEAT_MODE_COUNT; repeat++) {
+                    playback_view.status.repeat = (RepeatMode)repeat;
+                    text_spy_reset();
+                    draw_passive_view(2000, 1000);
+                    CHECK(now_playing_hides_cue(&playback_view));
+                    CHECK(!drew_text(i18n_text(STR_REPEAT_ONE)));
+                    CHECK(!drew_text(i18n_text(STR_REPEAT_ALL)));
+                }
             }
         }
     }
@@ -1216,10 +1221,17 @@ static void full_cover_keeps_play_state_and_modes_outside_the_art(void)
         CHECK(now_playing_hides_cue(&playback_view));
         CHECK(!drew_text(i18n_text(STR_REPEAT_ALL)));
         CHECK(drew_text("30:56"));
-        CHECK_EQUAL(0, memcmp(previous_pixels, playback_pixels, sizeof playback_pixels));
-        playback_settings.status_items |= SETTINGS_STATUS_REPEAT;
-        draw_passive_view(1856000, 1000);
-        full_cover_changes_only_the_header_icon((Rect){x + 12, y, 16, 22});
+        if (BOARD_OPEN_REEL) {
+            full_cover_changes_only_the_header_icon((Rect){x + 12, y, 16, 22});
+            playback_settings.status_items |= SETTINGS_STATUS_REPEAT;
+            draw_passive_view(1856000, 1000);
+            CHECK_EQUAL(0, memcmp(previous_pixels, playback_pixels, sizeof playback_pixels));
+        } else {
+            CHECK_EQUAL(0, memcmp(previous_pixels, playback_pixels, sizeof playback_pixels));
+            playback_settings.status_items |= SETTINGS_STATUS_REPEAT;
+            draw_passive_view(1856000, 1000);
+            full_cover_changes_only_the_header_icon((Rect){x + 12, y, 16, 22});
+        }
         playback_view.status.repeat = REPEAT_ONE;
         draw_passive_view(1856000, 1000);
         full_cover_changes_only_the_header_icon((Rect){x + 28, y, 10, 22});

@@ -362,7 +362,6 @@ static void a_volume_chord_repeats_like_the_rocker(void)
         if (dark) {
             tap(KEY_POWER);
         }
-        tap(KEY_VOLUME_UP);
         int volume = fake_hal_audio_volume();
         hold(KEY_VOLUME_UP, 1000);
         int steps = fake_hal_audio_volume() - volume;
@@ -529,8 +528,8 @@ static void a_custom_volume_tap_does_not_turn_tap_and_hold_into_volume_repeat(vo
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     hold(KEY_VOLUME_UP, 1000);
-    CHECK(app_player_status().track != first);
-    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    CHECK_EQUAL(first, app_player_status().track);
+    CHECK(fake_hal_audio_volume() > volume + 2);
 }
 
 static void a_custom_play_tap_does_not_run_after_a_chord(void)

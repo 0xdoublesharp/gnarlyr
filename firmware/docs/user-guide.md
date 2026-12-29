@@ -259,13 +259,13 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Button | In lists | On Now Playing |
 |---|---|---|
-| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Tap for volume; tap + hold to scroll volume; hold for next / previous track |
+| **Vol+ / Vol−** | Next / previous item; hold to accelerate and jump by letter in name-sorted lists | Tap for volume; hold to scroll volume; tap + short hold for next / previous track; tap + long hold to scrub the track |
 | **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album/folder/genre/playlist for a short actions menu (**Play**, **Add/Remove favorites** for albums, **View options** on Browse lists), or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
 | **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
 
-- **Screen-off controls:** Play/pause, volume (tap or tap + hold to scroll), skip (hold **Vol±** or **▶ + Vol±**), and seek (**Menu + Vol±**) all work with the screen off.
+- **Screen-off controls:** Play/pause, volume (tap or hold to scroll), skip (tap + short hold **Vol±**, or **▶ + Vol±**), and seek (tap + long hold **Vol±**, or **Menu + Vol±**) all work with the screen off.
 - **Inline 3.5 mm headset remotes (ECHO & DAP Neo):** Center button plays/pauses (2× next, 3× previous); **+ / −** adjust volume (hold to skip tracks, or repeat volume via **Settings → Buttons → Headset Vol hold**).
 - **Power-saving pause:** After 30 seconds paused, analog audio powers down to save battery and fades back in when you resume (Bluetooth stays connected).
 - **Cover Flow & Artist covers:** Opening a multi-album artist shows covers oldest first (single-album artists open directly). The first tile in **Cover Flow** is **Random album**; hold **Vol±** to jump by artist initial, press **▶** to open, or hold **▶** (**Center** on DAP Neo) for album actions (**Play**, **Add to favorites** / **Remove from favorites**).
@@ -278,8 +278,8 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
-| **Side Vol+ / Vol−** | Tap to change volume one step. Tap, then hold the same button to keep changing volume, including in menus. |
-| **Hold Vol+ / Vol−** | Next / previous track during playback, including in menus and with the screen off. **Settings → Buttons** can make a single hold keep changing the volume instead |
+| **Side Vol+ / Vol−** | Tap to change volume one step; hold to keep changing volume, including in menus. |
+| **Tap + hold Vol+ / Vol−** | Tap, then short hold (300–700 ms) for next / previous track, or tap, then long hold (≥ 700 ms) to scrub the current track, including in menus and with the screen off. **Settings → Buttons** can reassign a single hold instead. |
 | **Back in the header** | Turn up one click from the first row, then press Center |
 | **Hold Center in an equalizer** | [Compare two curves](#compare-two-curves) |
 | **Hold Center on Now Playing** | Song actions; **Leave Now Playing** is first, alongside **Quick Settings**, **Lyrics**, **Next track**, and **Previous track** for chord-free playback access |

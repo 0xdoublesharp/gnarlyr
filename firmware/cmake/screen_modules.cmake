@@ -206,6 +206,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_extension2
 set(ECHO_SCREEN_MODULE_SOURCES_playing
     src/app/browse_view.c
     src/app/spoken_store_view.c
+    src/playback/spoken_folder.c
     src/app/screens/now_playing_screen.c
     src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
@@ -239,6 +240,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_stage
     src/app/board_cover_layout.c
     src/app/browse_view.c
     src/app/spoken_store_view.c
+    src/playback/spoken_folder.c
     src/app/screens/now_playing_screen.c
     src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c
@@ -264,6 +266,7 @@ set(ECHO_SCREEN_MODULE_SOURCES_tape
     src/app/board_cover_layout.c
     src/app/browse_view.c
     src/app/spoken_store_view.c
+    src/playback/spoken_folder.c
     src/app/screens/now_playing_screen.c
     src/app/screens/now_playing_column.c
     src/app/screens/now_playing_transport.c

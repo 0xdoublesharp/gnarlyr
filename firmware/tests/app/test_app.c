@@ -5188,33 +5188,78 @@ static void volume_keys_alone_change_the_volume_without_skipping(void)
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     CHECK(playing_path_is(HELLS_BELLS_PATH));
-    wait_ms(500);
-    press_key(KEY_VOLUME_UP);
-    keep_holding(500);
-    release_key(KEY_VOLUME_UP);
-    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    CHECK(toast_is("Next track"));
-    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
-    wait_ms(500);
-    press_key(KEY_VOLUME_DOWN);
-    keep_holding(500);
-    release_key(KEY_VOLUME_DOWN);
-    CHECK(playing_path_is(HELLS_BELLS_PATH));
-    CHECK(toast_is("Previous track"));
-    CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
     tap(KEY_VOLUME_UP);
+    CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    wait_ms(500);
     press_key(KEY_VOLUME_UP);
-    keep_holding(1500);
+    keep_holding(1200);
     release_key(KEY_VOLUME_UP);
     CHECK(fake_hal_audio_volume() > volume + 4);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
     uint8_t raised = fake_hal_audio_volume();
-    tap(KEY_VOLUME_DOWN);
+    wait_ms(500);
     press_key(KEY_VOLUME_DOWN);
-    keep_holding(1500);
+    keep_holding(1200);
     release_key(KEY_VOLUME_DOWN);
     CHECK(fake_hal_audio_volume() + 3 < raised);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
-    CHECK_EQUAL(0, fake_hal_audio_seek_count());
+    uint8_t before_skip = fake_hal_audio_volume();
+    wait_ms(500);
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(400);
+    release_key(KEY_VOLUME_UP);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK(toast_is("Next track"));
+    CHECK_EQUAL(before_skip, fake_hal_audio_volume());
+    wait_ms(500);
+    press_key(KEY_VOLUME_DOWN);
+    release_key(KEY_VOLUME_DOWN);
+    press_key(KEY_VOLUME_DOWN);
+    keep_holding(400);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(toast_is("Previous track"));
+    CHECK_EQUAL(before_skip, fake_hal_audio_volume());
+    wait_ms(500);
+    int seeks = fake_hal_audio_seek_count();
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(1000);
+    CHECK(app_screens.now_playing.scrub.active);
+    CHECK_EQUAL(before_skip, fake_hal_audio_volume());
+    release_key(KEY_VOLUME_UP);
+    wait_ms(NOW_PLAYING_SCRUB_CANCEL_MS + 40);
+    CHECK(!app_screens.now_playing.scrub.active);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(before_skip, fake_hal_audio_volume());
+
+    // Exact undo at clamped ceiling and half-step fine volume.
+    player_set_volume(&app_player, PLAYER_OUTPUT_WIRED, HAL_AUDIO_VOLUME_MAX);
+    uint8_t top_steps = app_player.wired_steps;
+    wait_ms(500);
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(400);
+    release_key(KEY_VOLUME_UP);
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(top_steps, app_player.wired_steps);
+
+    app_settings.settings.fine_volume = true;
+    player_set_wired_steps(&app_player, 21);
+    wait_ms(500);
+    press_key(KEY_VOLUME_DOWN);
+    release_key(KEY_VOLUME_DOWN);
+    press_key(KEY_VOLUME_DOWN);
+    keep_holding(400);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(21, app_player.wired_steps);
 }
 
 static void both_chords_work_the_same_with_the_screen_off(void)
@@ -6970,6 +7015,7 @@ static void a_volume_hold_keeps_changing_the_volume(void)
     tap(KEY_VOLUME_UP);
     tap(KEY_VOLUME_UP);
     CHECK_EQUAL(volume + 2, fake_hal_audio_volume());
+    wait_ms(500);
     fake_hal_queue_transition(KEY_VOLUME_UP, true, now_ms);
     for (int count = 0; count < 16; count++) {
         wait_ms(50);
@@ -6978,18 +7024,23 @@ static void a_volume_hold_keeps_changing_the_volume(void)
     wait_ms(10);
     CHECK(fake_hal_audio_volume() > volume + 4);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
+    uint8_t raised = fake_hal_audio_volume();
     wait_ms(500);
     press_key(KEY_VOLUME_UP);
-    keep_holding(500);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(400);
     release_key(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(raised, fake_hal_audio_volume());
+    wait_ms(500);
     tap(KEY_VOLUME_UP);
     uint8_t after_tap = fake_hal_audio_volume();
     press_key(KEY_VOLUME_DOWN);
-    keep_holding(500);
+    keep_holding(800);
     release_key(KEY_VOLUME_DOWN);
-    CHECK(playing_path_is(HELLS_BELLS_PATH));
-    CHECK_EQUAL(after_tap, fake_hal_audio_volume());
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK(fake_hal_audio_volume() + 2 < after_tap);
 }
 
 static void a_volume_hold_skips_and_tap_hold_scrolls_with_the_screen_off(void)
@@ -7006,31 +7057,48 @@ static void a_volume_hold_skips_and_tap_hold_scrolls_with_the_screen_off(void)
         CHECK(!fake_hal_display_on());
         uint8_t volume = fake_hal_audio_volume();
         press_key(KEY_VOLUME_UP);
-        keep_holding(500);
-        release_key(KEY_VOLUME_UP);
-        CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-        CHECK_EQUAL(volume, fake_hal_audio_volume());
-        CHECK(!fake_hal_display_on());
-        press_key(KEY_VOLUME_DOWN);
-        keep_holding(500);
-        release_key(KEY_VOLUME_DOWN);
-        CHECK(playing_path_is(HELLS_BELLS_PATH));
-        CHECK_EQUAL(volume, fake_hal_audio_volume());
-        CHECK(!fake_hal_display_on());
-        tap(KEY_VOLUME_UP);
-        press_key(KEY_VOLUME_UP);
         keep_holding(1200);
         release_key(KEY_VOLUME_UP);
         CHECK(fake_hal_audio_volume() > volume + 3);
         CHECK(playing_path_is(HELLS_BELLS_PATH));
         CHECK(!fake_hal_display_on());
         uint8_t raised = fake_hal_audio_volume();
-        tap(KEY_VOLUME_DOWN);
+        wait_ms(500);
         press_key(KEY_VOLUME_DOWN);
         keep_holding(1200);
         release_key(KEY_VOLUME_DOWN);
         CHECK(fake_hal_audio_volume() + 3 < raised);
         CHECK(playing_path_is(HELLS_BELLS_PATH));
+        CHECK(!fake_hal_display_on());
+        uint8_t steady = fake_hal_audio_volume();
+        wait_ms(500);
+        press_key(KEY_VOLUME_UP);
+        release_key(KEY_VOLUME_UP);
+        press_key(KEY_VOLUME_UP);
+        keep_holding(400);
+        release_key(KEY_VOLUME_UP);
+        CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+        CHECK_EQUAL(steady, fake_hal_audio_volume());
+        CHECK(!fake_hal_display_on());
+        wait_ms(500);
+        press_key(KEY_VOLUME_DOWN);
+        release_key(KEY_VOLUME_DOWN);
+        press_key(KEY_VOLUME_DOWN);
+        keep_holding(400);
+        release_key(KEY_VOLUME_DOWN);
+        CHECK(playing_path_is(HELLS_BELLS_PATH));
+        CHECK_EQUAL(steady, fake_hal_audio_volume());
+        CHECK(!fake_hal_display_on());
+        wait_ms(500);
+        int seeks = fake_hal_audio_seek_count();
+        press_key(KEY_VOLUME_UP);
+        release_key(KEY_VOLUME_UP);
+        press_key(KEY_VOLUME_UP);
+        keep_holding(1100);
+        release_key(KEY_VOLUME_UP);
+        CHECK(fake_hal_audio_seek_count() > seeks);
+        CHECK(playing_path_is(HELLS_BELLS_PATH));
+        CHECK_EQUAL(steady, fake_hal_audio_volume());
         CHECK(!fake_hal_display_on());
     }
 }
@@ -7039,27 +7107,39 @@ static void volume_holds_keep_overrides_and_respect_shared_clock_controls(void)
 {
     start_app_with_library();
     play_first_album_track();
-    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_VOLUME_UP;
+    app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_NEXT;
     app_use_screen_key_behaviors();
     uint8_t volume = fake_hal_audio_volume();
     press_key(KEY_VOLUME_UP);
-    keep_holding(1200);
+    keep_holding(1000);
     release_key(KEY_VOLUME_UP);
-    CHECK(fake_hal_audio_volume() > volume + 2);
-    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
     use_default_volume_holds();
     CHECK(
         app_apply_action(screen_action_push(&app_screens.modules.format.set_clock.screen), now_ms));
     app_screen_changed();
     CHECK(title_is("Date & time"));
-    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL,
-                app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
+    CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP]);
     uint8_t before_clock = fake_hal_audio_volume();
     press_key(KEY_VOLUME_UP);
     keep_holding(800);
     release_key(KEY_VOLUME_UP);
-    CHECK(playing_path_is(BOARD_INPUT_HAS_WHEEL ? SHOOT_TO_THRILL_PATH : HELLS_BELLS_PATH));
-    CHECK_EQUAL(before_clock, fake_hal_audio_volume());
+    CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
+    if (BOARD_INPUT_HAS_WHEEL) {
+        CHECK(fake_hal_audio_volume() > before_clock + 2);
+        uint8_t raised = fake_hal_audio_volume();
+        wait_ms(500);
+        press_key(KEY_VOLUME_DOWN);
+        release_key(KEY_VOLUME_DOWN);
+        press_key(KEY_VOLUME_DOWN);
+        keep_holding(400);
+        release_key(KEY_VOLUME_DOWN);
+        CHECK(playing_path_is(HELLS_BELLS_PATH));
+        CHECK_EQUAL(raised, fake_hal_audio_volume());
+    } else {
+        CHECK_EQUAL(before_clock, fake_hal_audio_volume());
+    }
     CHECK(title_is("Date & time"));
 }
 
@@ -13173,15 +13253,37 @@ static void check_side_gestures_in_menu(const char *title)
     press_key(KEY_VOLUME_DOWN);
     release_key(KEY_VOLUME_DOWN);
     CHECK_EQUAL(volume, fake_hal_audio_volume());
+    wait_ms(500);
     press_key(KEY_VOLUME_DOWN);
     keep_holding(900);
     release_key(KEY_VOLUME_DOWN);
     CHECK(fake_hal_audio_volume() + 2 < volume);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
     volume = fake_hal_audio_volume();
-    hold_for(KEY_VOLUME_UP, 900);
+    wait_ms(500);
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(400);
+    release_key(KEY_VOLUME_UP);
     CHECK(playing_path_is(SHOOT_TO_THRILL_PATH));
-    hold_for(KEY_VOLUME_DOWN, 900);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    wait_ms(500);
+    press_key(KEY_VOLUME_DOWN);
+    release_key(KEY_VOLUME_DOWN);
+    press_key(KEY_VOLUME_DOWN);
+    keep_holding(400);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK(playing_path_is(HELLS_BELLS_PATH));
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
+    wait_ms(500);
+    int seeks = fake_hal_audio_seek_count();
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(1100);
+    release_key(KEY_VOLUME_UP);
+    CHECK(fake_hal_audio_seek_count() > seeks);
     CHECK(playing_path_is(HELLS_BELLS_PATH));
     CHECK_EQUAL(volume, fake_hal_audio_volume());
     CHECK(title_is(title));
@@ -13254,14 +13356,60 @@ static void a_side_hold_on_the_charge_screen_never_skips(void)
     app_settings.settings.button_actions[PLAYBACK_VOLUME_UP_HOLD] = BUTTON_ACTION_DEFAULT;
     app_settings.settings.button_actions[PLAYBACK_VOLUME_DOWN_HOLD] = BUTTON_ACTION_DEFAULT;
     uint16_t track = app_player_status().track;
+    uint8_t volume = fake_hal_audio_volume();
+    fake_hal_set_battery(ON_USB);
     app_power_state.charging = true;
     app_use_screen_key_behaviors();
     CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP]);
     CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_DOWN]);
+    press_key(KEY_VOLUME_UP);
+    release_key(KEY_VOLUME_UP);
+    press_key(KEY_VOLUME_UP);
+    keep_holding(400);
+    release_key(KEY_VOLUME_UP);
     CHECK_EQUAL(track, app_player_status().track);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
     app_power_state.charging = false;
+    app_power_state.display_on = true;
     app_use_screen_key_behaviors();
-    CHECK(app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP] != 0);
+    CHECK_EQUAL(0, app_input_state.keys.config.long_press_ms[KEY_VOLUME_UP]);
+    CHECK(app_input_state.keys.config.long_press_ms[KEY_VOLUME_DOWN] != 0);
+}
+
+static void neo_now_playing_always_shows_repeat_in_the_status_bar(void)
+{
+    start_app_with_library();
+    CHECK((app_settings.settings.status_items & SETTINGS_STATUS_REPEAT) == 0);
+    play_first_album_track();
+    CHECK(title_is("Now Playing"));
+    app_player.repeat = REPEAT_ALL;
+    wait_ms(40);
+    CHECK_EQUAL(REPEAT_ALL, app_render_state.status_bar.repeat);
+    app_player.repeat = REPEAT_ONE;
+    wait_ms(40);
+    CHECK_EQUAL(REPEAT_ONE, app_render_state.status_bar.repeat);
+    hold_back();
+    CHECK(title_is("Home"));
+    wait_ms(40);
+    CHECK_EQUAL(REPEAT_OFF, app_render_state.status_bar.repeat);
+}
+
+static void volume_down_tap_immediately_followed_by_wheel_chord_still_navigates(void)
+{
+    start_app_with_library();
+    play_first_album_track();
+    uint16_t track = app_player_status().track;
+    uint8_t volume = fake_hal_audio_volume();
+    press_key(KEY_VOLUME_DOWN);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
+    press_key(KEY_VOLUME_DOWN);
+    spin_wheel(1, 150);
+    keep_holding(350);
+    release_key(KEY_VOLUME_DOWN);
+    CHECK(title_is("Quick Settings"));
+    CHECK_EQUAL(track, app_player_status().track);
+    CHECK_EQUAL(volume - 1, fake_hal_audio_volume());
 }
 
 static void a_power_tap_after_a_power_chord_in_the_same_pass_still_taps(void)
@@ -14221,6 +14369,8 @@ int main(void)
         TEST_CASE(menus_respect_custom_side_actions_and_leave_the_wheel_for_navigation),
         TEST_CASE(charging_and_its_usb_chooser_ignore_mapped_side_actions),
         TEST_CASE(a_side_hold_on_the_charge_screen_never_skips),
+        TEST_CASE(neo_now_playing_always_shows_repeat_in_the_status_bar),
+        TEST_CASE(volume_down_tap_immediately_followed_by_wheel_chord_still_navigates),
         TEST_CASE(a_power_tap_after_a_power_chord_in_the_same_pass_still_taps),
         TEST_CASE(a_detent_during_a_released_play_and_power_combo_does_nothing),
         TEST_CASE(a_detent_before_a_center_tap_in_the_same_pass_opens_the_new_row),

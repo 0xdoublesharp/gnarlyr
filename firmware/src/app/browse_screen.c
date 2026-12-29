@@ -156,7 +156,7 @@ static ScreenAction play_item(BrowseScreen *browse, int index, BrowseItem item)
 #endif
 }
 
-static ScreenAction open_child(BrowseScreen *browse, BrowseItem item)
+ScreenAction browse_open_child(BrowseScreen *browse, BrowseItem item)
 {
     const BrowsePoolConfig *config = &browse->pool->config;
     BrowseQuery child;
@@ -176,32 +176,6 @@ static ScreenAction open_child(BrowseScreen *browse, BrowseItem item)
     return screen_action_push(next);
 }
 
-static bool playing_folder(const BrowseScreen *browse, uint16_t folder)
-{
-    PlayerStatus status = player_status(browse->pool->config.player);
-    return status.has_track && status.state != PLAYER_IDLE &&
-           spoken_folder_holds(browse->pool->config.library, folder, status.track);
-}
-
-static ScreenAction resume_book(BrowseScreen *browse, BrowseItem item)
-{
-    const BrowsePoolConfig *config = &browse->pool->config;
-    LibraryFolder folder;
-    BrowseQuery child;
-    if (config->spoken == NULL || !library_read_folder(config->library, item.index, &folder) ||
-        folder.track_count == 0 || !browse_child(browse->query, item, &child)) {
-        return open_child(browse, item);
-    }
-    if (playing_folder(browse, item.index)) {
-        if (player_status(config->player).state == PLAYER_PAUSED) {
-            player_toggle_pause(config->player);
-        }
-        return screen_action_push(config->now_playing);
-    }
-    uint16_t chapter = spoken_store_resume_chapter(config->spoken, item.index);
-    return browse_start_list(browse, child, (uint32_t)folder.subfolder_count + chapter);
-}
-
 static bool resumes_books(const BrowseScreen *browse, BrowseItem item)
 {
     return browse->shelf == SPOKEN_AUDIOBOOK && item.kind == BROWSE_ITEM_FOLDER;
@@ -214,13 +188,10 @@ static ScreenAction select_row(void *context, int index)
     if (!browse_screen_item(browse, index, &item)) {
         return screen_action_none();
     }
-    if (item.kind == BROWSE_ITEM_TRACK) {
+    if (item.kind == BROWSE_ITEM_TRACK || resumes_books(browse, item)) {
         return play_item(browse, index, item);
     }
-    if (resumes_books(browse, item)) {
-        return resume_book(browse, item);
-    }
-    return open_child(browse, item);
+    return browse_open_child(browse, item);
 }
 
 static void keep_audio_fed(void *context)
@@ -363,7 +334,7 @@ static ScreenAction hold_row(void *context, int index)
         return open_song_actions(browse, index, item.index);
     }
     if (browse->shelf != SPOKEN_NONE && item.kind == BROWSE_ITEM_FOLDER) {
-        return open_child(browse, item);
+        return browse_open_child(browse, item);
     }
     if (browse->pool->config.play_group != NULL) {
         Screen *screen =

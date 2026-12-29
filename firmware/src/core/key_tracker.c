@@ -22,12 +22,18 @@ static bool repeats_after_hold(const KeyTracker *tracker, Key key)
     return behavior_of(tracker, key) == KEY_BEHAVIOR_TAP_HOLD_REPEAT;
 }
 
+enum {
+    TAP_LONG_HOLD_MS = 700
+};
+
 static uint32_t long_press_ms(const KeyTracker *tracker, Key key)
 {
+    uint8_t chord = tracker->states[key].chord;
+    if (chord == KEY_CHORD_TAP_HOLD) {
+        return TAP_LONG_HOLD_MS;
+    }
     uint32_t own = tracker->config.long_press_ms[key];
-    return own != 0 && tracker->states[key].chord == KEY_CHORD_NONE
-               ? own
-               : tracker->config.timing.long_press_ms;
+    return own != 0 && chord == KEY_CHORD_NONE ? own : tracker->config.timing.long_press_ms;
 }
 
 static bool long_press_due(const KeyTracker *tracker, Key key, uint32_t now_ms)

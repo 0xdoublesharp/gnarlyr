@@ -192,7 +192,7 @@ class PlayerImageTest(PlayerImageHarness):
         start = rig.press("vol_up")
         for reg in (DAC_VOLUME_A_REGISTER, DAC_VOLUME_B_REGISTER):
             stamp = next(t for t, _, register, _ in audio.dac_bus.writes[before:] if register == reg)
-            record(f"volume release to DAC {reg:x}", start + TAP_MS, stamp, 20)
+            record(f"volume press to DAC {reg:x}", start, stamp, 80)
         for event in ("suspend", "resume"):
             events.clear()
             start = rig.press("play")
@@ -201,14 +201,15 @@ class PlayerImageTest(PlayerImageHarness):
             self.assertEqual(event == "suspend", bool(audio.suspend_depth))
         self.assertGreater(output(), 0)
         start = machine.milliseconds() + 20
-        machine.press_key(25, delay_ms=20, hold_ms=800)
-        reason = machine.run(until_ms=start + 1200, until=lambda: output() < -100)
+        machine.press_key(25, delay_ms=20, hold_ms=80)
+        machine.press_key(25, delay_ms=180, hold_ms=400)
+        release = start + 560
+        reason = machine.run(until_ms=release + 600, until=lambda: output() < -100)
         self.assertEqual(reason, "condition met")
         skip = stages["player_skip"][0]
-        self.assertGreaterEqual(skip / 1000 - start, 300)
-        record("side key down to skip request", start, skip, 380)
+        record("tap+short-hold release to skip request", release, skip, 80)
         record("skip request to next track PCM", skip / 1000, machine.microseconds(), 180)
-        record("side key down to next track PCM", start, machine.microseconds(), 450)
+        record("tap+short-hold release to next track PCM", release, machine.microseconds(), 220)
         self.assertEqual(audio.output_underruns(), 0)
         self.assert_healthy(rig.session)
 
@@ -267,15 +268,37 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(len(self.seeks), 1)
         self.assertEqual(self.title(), "Now Playing")
 
+    def tap_short_hold(self, adc_value):
+        self.machine.press_key(adc_value, delay_ms=20, hold_ms=80)
+        self.machine.press_key(adc_value, delay_ms=180, hold_ms=400)
+        self.rig.run_for(750)
+        self.rig.settle()
+
     def test_holding_a_side_key_skips_once_and_a_tap_does_not(self):
+        from unicorn.arm_const import UC_ARM_REG_R0
+
         self.start()
         skips = self.machine.trace("player_skip")
-        self.rig.press("vol_up")
+        levels = []
+        self.machine.hook_symbol("hal_audio_set_wired_level",
+                                 lambda: levels.append(self.machine.reg(UC_ARM_REG_R0)))
+        self.rig.press("vol_down")
         self.assertEqual(skips, [])
-        self.rig.press("vol_up", hold=1500)
+        self.assertEqual(len(levels), 1)
+        level = levels[-1]
+        self.rig.run_for(500)
+        self.rig.press("vol_down", hold=1200)
+        self.assertEqual(skips, [])
+        lowered = levels[-1]
+        self.assertLess(lowered, level - 2)
+        self.rig.run_for(500)
+        self.tap_short_hold(25)
         self.assertEqual(len(skips), 1)
-        self.rig.press("vol_down", hold=1500)
+        self.assertEqual(levels[-1], lowered)
+        self.rig.run_for(500)
+        self.tap_short_hold(150)
         self.assertEqual(len(skips), 2)
+        self.assertEqual(levels[-1], lowered)
         self.assertEqual(self.title(), "Now Playing")
         self.assertTrue(self.rig.audio.running)
 
