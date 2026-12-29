@@ -33,6 +33,22 @@ static void levels_outside_the_range_are_clamped(void)
 enum {
     EXPECTED_BACKLIGHT_HZ = 10000
 };
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+enum {
+    EXPECTED_BACKLIGHT_HZ = 4800
+};
+
+static void neo_minimum_brightness_keeps_eight_microseconds_of_light_at_every_clock(void)
+{
+    const uint32_t clocks_mhz[] = {24, 48, 50};
+    for (unsigned i = 0; i < sizeof clocks_mhz / sizeof clocks_mhz[0]; i++) {
+        BacklightPwm pwm =
+            backlight_pwm(clocks_mhz[i] * 1000000u, backlight_percent(HAL_DISPLAY_BRIGHTNESS_MIN));
+        uint32_t on_ticks = pwm.period - pwm.duty;
+        CHECK_EQUAL(pwm.period * 4u / 100u, on_ticks);
+        CHECK(on_ticks >= clocks_mhz[i] * 8u);
+    }
+}
 #else
 enum {
     EXPECTED_BACKLIGHT_HZ = 25000
@@ -100,6 +116,9 @@ int main(void)
         TEST_CASE(levels_get_brighter_up_to_full_at_the_top),
         TEST_CASE(night_levels_rise_gently_to_the_existing_midpoint),
         TEST_CASE(levels_outside_the_range_are_clamped),
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+        TEST_CASE(neo_minimum_brightness_keeps_eight_microseconds_of_light_at_every_clock),
+#endif
         TEST_CASE(the_two_pll_rates_share_period_and_duty_at_the_board_pwm_frequency),
         TEST_CASE(the_duty_register_counts_the_time_the_backlight_is_off),
         TEST_CASE(brighter_levels_hold_the_pin_low_for_less_of_the_period),

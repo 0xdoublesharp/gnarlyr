@@ -10,7 +10,7 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 | Spec | Value |
 |---|---|
 | **SoC** | Rockchip RKnanoD (dual Cortex-M3, 24 / 96 / 200 MHz) |
-| **Display** | 320 × 240 ST7789V RGB565 via VOP (25 kHz PWM backlight) |
+| **Display** | 320 × 240 ST7789V RGB565 via VOP (4.8–5 kHz PWM backlight in Gnarlyr) |
 | **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit |
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
 | **Internal storage** | 240 MB, probably SD-NAND (`491,520` sectors; 146.8 MB FAT32 `DAP Sys`) + microSD (FAT16 / FAT32 / exFAT) |

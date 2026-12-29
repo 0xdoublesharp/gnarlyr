@@ -75,8 +75,10 @@ class NeoBoot(unittest.TestCase):
         self.run_to_home_menu(session, session.collect_labels())
         session.machine.run(until_ms=session.machine.milliseconds() + SETTLE_MS)
         period, on = backlight_drive(session.machine)
-        self.assertEqual(period, session.machine.pclk_hz() // 25_000)
+        pclk = session.machine.pclk_hz()
+        self.assertEqual(period, min(pclk, 48_000_000) // 4_800)
         self.assertEqual(on, period * 4 // 100)
+        self.assertGreaterEqual(on * 1_000_000, pclk * 8)
 
     def test_every_kind_of_internal_storage_boots_to_home_with_text(self):
         from player_emulator.profiles import STORAGE_EMMC, STORAGE_EMMC_BYTES, STORAGE_SD_NAND
