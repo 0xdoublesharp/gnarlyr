@@ -1,4 +1,7 @@
 #include "device/emmc_layout.h"
+
+#include <string.h>
+
 #include "core/bytes.h"
 
 #define IDB_MAGIC 0xFCDC8C3Bu
@@ -12,6 +15,10 @@ enum {
     IDB_TAG = 0x20A,
     FIRMWARE_START = 0x2000,
     SECTORS_PER_MIB = 0x800,
+    NEO_CAPACITY = 240 * SECTORS_PER_MIB,
+    NEO_STOCK_SECTORS = 40 * SECTORS_PER_MIB,
+    NEO_STOCK_START = NEO_CAPACITY - NEO_STOCK_SECTORS,
+    NEO_PARTITION_OFFSET = 64,
     SCAN_LIMIT = FIRMWARE_START + 0x100000,
     SIGNATURE = 0x1FE,
     PARTITION_ENTRY = 0x1BE,
@@ -25,14 +32,11 @@ enum {
     SEARCH_TRIES = 20
 };
 
-static bool matches(const uint8_t *bytes, const char *text, int length)
+static bool matches8(const uint8_t *bytes, const char *text)
 {
-    for (int index = 0; index < length; index++) {
-        if (bytes[index] != (uint8_t)text[index]) {
-            return false;
-        }
-    }
-    return true;
+    const uint8_t *expected = (const uint8_t *)text;
+    return bytes_le32(bytes) == bytes_le32(expected) &&
+           bytes_le32(bytes + 4) == bytes_le32(expected + 4);
 }
 
 static bool read_system_mib(const BlockDevice *device, uint32_t *system_mib, uint32_t *scratch)
@@ -42,7 +46,8 @@ static bool read_system_mib(const BlockDevice *device, uint32_t *system_mib, uin
     for (uint32_t copy = 0; copy < IDB_COPIES; copy++) {
         uint32_t lba = IDB_FIRST + copy * IDB_STRIDE;
         if (device->read(device->context, lba, 2, words) && bytes_le32(bytes) == IDB_MAGIC &&
-            matches(bytes + IDB_TAG, "NANO", 4) && bytes_le16(bytes + IDB_SYSTEM_MIB) != 0) {
+            bytes_le32(bytes + IDB_TAG) == bytes_le32((const uint8_t *)"NANO") &&
+            bytes_le16(bytes + IDB_SYSTEM_MIB) != 0) {
             *system_mib = bytes_le16(bytes + IDB_SYSTEM_MIB);
             return true;
         }
@@ -53,7 +58,7 @@ static bool read_system_mib(const BlockDevice *device, uint32_t *system_mib, uin
 static bool read_header(const BlockDevice *device, uint32_t lba, uint32_t *words)
 {
     return device->read(device->context, lba, 1, words) &&
-           matches((const uint8_t *)words + HEADER_MAGIC, "RKnanoFW", 8);
+           matches8((const uint8_t *)words + HEADER_MAGIC, "RKnanoFW");
 }
 
 static bool header_copy_matches(const BlockDevice *device, uint32_t lba, const uint32_t *header,
@@ -64,12 +69,7 @@ static bool header_copy_matches(const BlockDevice *device, uint32_t lba, const u
         !device->read(device->context, lba + size / SECTOR_SIZE, 1, copy)) {
         return false;
     }
-    for (uint32_t index = 0; index < SECTOR_SIZE / 4; index++) {
-        if (copy[index] != header[index]) {
-            return false;
-        }
-    }
-    return true;
+    return memcmp(header, copy, HEADER_BYTES) == 0;
 }
 
 static bool first_slot_header(const BlockDevice *device, uint32_t *words, uint32_t *copy)
@@ -84,7 +84,7 @@ static bool neo_backup(const BlockDevice *device, uint32_t lba, uint32_t *scratc
     const uint8_t *header = (const uint8_t *)scratch;
     return read_header(device, lba, scratch) &&
            bytes_le32(header + HEADER_FW_SIZE) == OWN_FW_SIZE &&
-           matches(header + HEADER_BRAND, brand, 8) &&
+           matches8(header + HEADER_BRAND, brand) &&
            header_copy_matches(device, lba, scratch, scratch + SECTOR_SIZE / 4);
 }
 
@@ -190,7 +190,7 @@ static bool is_volume_start(const uint8_t *sector)
         return false;
     }
     const uint8_t *entry = sector + PARTITION_ENTRY;
-    bool exfat = matches(sector + 3, "EXFAT   ", 8);
+    bool exfat = matches8(sector + 3, "EXFAT   ");
     bool fat = (sector[0] == 0xEB || sector[0] == 0xE9) && bytes_le16(sector + 11) == SECTOR_SIZE;
     bool mbr =
         (entry[0] == 0x00 || entry[0] == 0x80) && entry[4] != 0 && bytes_le32(entry + 8) != 0;
@@ -208,6 +208,27 @@ static bool find_volume(const BlockDevice *device, uint32_t first, uint32_t tota
         }
     }
     return false;
+}
+
+static bool select_volume(EmmcLayout *layout, const BlockDevice *device, uint32_t total,
+                          EmmcLayoutRead read)
+{
+    // Fosi 1.6.2 can leave a 140 MiB partition table around its active 40 MiB drive.
+    if (read.placement == EMMC_SLOT_2_NEO && total == NEO_CAPACITY &&
+        layout->firmware_end <= NEO_STOCK_START) {
+        const uint8_t *mbr = (const uint8_t *)read.scratch;
+        const uint8_t *entry = mbr + PARTITION_ENTRY;
+        if (!device->read(device->context, NEO_STOCK_START, 1, read.scratch)) {
+            return false;
+        }
+        if ((entry[4] == 0x0B || entry[4] == 0x0C) && bytes_le16(mbr + SIGNATURE) == 0xAA55 &&
+            bytes_le32(entry + 8) == NEO_PARTITION_OFFSET &&
+            bytes_le32(entry + 12) == NEO_STOCK_SECTORS - NEO_PARTITION_OFFSET) {
+            layout->volume_start = NEO_STOCK_START;
+            return true;
+        }
+    }
+    return find_volume(device, layout->firmware_end, total, &layout->volume_start, read.scratch);
 }
 
 static bool inside(uint32_t start, uint32_t length, uint32_t lba, uint32_t count)
@@ -253,8 +274,7 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
             layout->slot_sectors = found - layout->slot_1;
         }
     }
-    if (!find_volume(device, layout->firmware_end, total_sectors, &layout->volume_start,
-                     read.scratch)) {
+    if (!select_volume(layout, device, total_sectors, read)) {
         return false;
     }
     layout->volume_sectors = total_sectors - layout->volume_start;

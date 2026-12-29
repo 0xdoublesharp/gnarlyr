@@ -34,8 +34,9 @@ Stock addresses refer to `ECHOV200.IMG` for ECHO and `DP3_V162.IMG` for the DAP 
 | Neo capacity | 491,520 sectors (240 MiB) | **Measured**: Neo dump (`rfi`) |
 | Neo slot 2 | +26,624 sectors | **Measured**: Neo dump |
 | Neo partition table | Sector +196,608 with one type `0x0B` entry: start 64, 286,656 sectors, not active | **Measured**: Neo dump |
-| Neo file system | FAT32 at +196,672, 512-byte clusters, two FATs of 2,208 sectors, label `DAP Sys` in the root folder only | **Measured**: Neo dump. Every Neo test uses this place, and tests that give no volume use this geometry. Only the cold boot test also uses the label and FSInfo sector |
+| Neo file system | FAT32 at +196,672, 512-byte clusters, two FATs of 2,208 sectors, label `DAP Sys` in the root folder only | **Measured** on the original drive. This remains the default emulator profile. |
 | Neo system area | 96 MiB | **Inferred** from the partition table's place. MaskROM cannot read the ID block that holds the value |
+| Neo stock update | 30 MiB system area, 166 MiB gap, 40 MiB drive with its MBR at +401,408 and FAT32 at +401,472 | The Fosi 1.6.2 replay models the stock USB mapping. It also places the older 140 MiB partition table on disk to check drive selection and write bounds. |
 | ID block | Magic, `NANO` tag and area size, five copies | **Stock**: Neo `0x305ea9a` to `0x305eb12`. The rest of the block is blank |
 | Card timing | 250 µs per read command, 900 µs per write, 25 and 70 µs per further block | **Assumed**, the same for every card |
 | Memory controllers | Two, both with configuration `0x04E534C1` and a 32-word FIFO | **Measured** on a real Neo for both. The other players use the same model |

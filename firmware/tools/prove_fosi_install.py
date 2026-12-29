@@ -1,4 +1,4 @@
-"""Replay a DAP Neo round trip from Fosi 1.6.2 to Gnarlyr and back on an in-memory disk.
+"""Replay a DAP Neo round trip from Fosi 1.6.2 to custom firmware and back in memory.
 
 Supply an original stock image locally. Only two stock routines run. We stand in for file,
 flash, and UI services, then boot the installed bytes in the player emulator. Neither the
@@ -19,6 +19,7 @@ import make_image
 from echo_image import Image
 from identity import IDENTITY
 from image_artifacts import module_elfs
+from player_emulator.emmc import build_mbr
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.profiles import FIRMWARE_START, FOSI_NEO
 from player_emulator.session import Session
@@ -173,6 +174,14 @@ def replay(stock, filename, image):
     return bytes(flash)
 
 
+def add_old_drive(session):
+    # Stock can leave the original, larger drive's MBR and boot sector in place.
+    old = Fat32Volume.for_board(FOSI_NEO, label=IDENTITY.fosi_neo["volume_label"])
+    start = FOSI_NEO.user_area_start(FOSI_NEO.system_mib)
+    session.disk.write(start, build_mbr(FOSI_NEO.partition_sectors, old.sector_count))
+    old.write_to(session.disk, start + FOSI_NEO.partition_sectors)
+
+
 def player(build, image, flash, restore=None):
     volume = Fat32Volume(sectors=STOCK_BOARD.volume_sectors(STOCK_BOARD.system_mib), sectors_per_cluster=1,
                          label=IDENTITY.fosi_neo["stock_volume_label"], boot_label="", fsinfo=True)
@@ -183,6 +192,7 @@ def player(build, image, flash, restore=None):
                       board=STOCK_BOARD, volume=volume, vbus_after_first_frame=restore is not None,
                       usb_overlay_elf=device / "echo_usb_overlay.elf")
     session.disk.write(FIRMWARE_START, flash)
+    add_old_drive(session)
     return session
 
 
@@ -194,6 +204,8 @@ def boot(build, image, flash):
     machine.watchdog_running = True
     machine.watchdog.last_kick = machine.cycles()
     require(session.run_to_home_screen() == "condition met", "application did not reach Home")
+    require(all(start >= session.layout["user_area"] for _, start, _ in session.card.writes),
+            "startup wrote outside the stock drive")
     caps = session.fat().read(f"/{IDENTITY.data_directory}/player_caps.bin")
     require(caps and caps[:7] == b"DSPL\x01\x04\x03", "missing DAP Neo capabilities")
     require(session.panel.painted_pixels() == STOCK_BOARD.display_width * STOCK_BOARD.display_height,
@@ -222,7 +234,7 @@ def verify_restore(build, image, flash, stock):
     require(session.disk.read(FIRMWARE_START, sectors * 2) == stock[:-4] * 2,
             "restored slots do not match Fosi 1.6.2")
     require(not session.file_exists("DP3_V162.IMG"), "stock restore file left on the player")
-    print("Gnarlyr restored both Fosi copies, verified each write and removed the restore file.")
+    print(IDENTITY.name, "restored both Fosi copies, verified each write and removed the restore file.")
 
 
 def main():

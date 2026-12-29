@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "device/emmc_layout.h"
 #include "fake_disk.h"
 
@@ -15,6 +16,7 @@ enum {
     NEO_FACTORY = NEO_PRIMARY + 26624,
     NEO_UPDATER = NEO_PRIMARY + 30720,
     NEO_VOLUME = NEO_PRIMARY + 96 * 2048,
+    NEO_STOCK_VOLUME = NEO_PRIMARY + 196 * 2048,
     NEO_MIRROR = 0x44C000 / 512
 };
 
@@ -457,6 +459,51 @@ static void read_neo(FakeDisk *disk, EmmcLayout *layout)
     CHECK(!emmc_layout_allows_write(layout, NEO_PRIMARY + 53248, 1));
 }
 
+static void write_neo_partition(FakeDisk *disk, uint32_t start)
+{
+    uint8_t *mbr = fake_disk_sector(disk, start);
+    mbr[0x1C2] = 0x0B;
+    bytes_put_le32(mbr + 0x1C6, 64);
+    bytes_put_le32(mbr + 0x1CA, disk->sector_count - start - 64);
+    bytes_put_le16(mbr + 510, 0xAA55);
+    write_fat_boot_sector(disk, start + 64);
+}
+
+static void neo_uses_the_stock_drive_even_when_the_old_partition_survives(void)
+{
+    static FakeDisk disk;
+    EmmcLayout layout;
+    fake_disk_init(&disk, 491520);
+    write_idb(&disk, 0, 30);
+    write_neo_partition(&disk, NEO_VOLUME);
+    write_neo_partition(&disk, NEO_STOCK_VOLUME);
+    write_neo_copy(&disk, NEO_UPDATER);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_STOCK_VOLUME, layout.volume_start);
+    CHECK_EQUAL(40 * 2048, layout.volume_sectors);
+    CHECK(!emmc_layout_allows_write(&layout, NEO_VOLUME + 64, 1));
+    CHECK(!emmc_layout_allows_write(&layout, NEO_STOCK_VOLUME - 1, 2));
+    CHECK(emmc_layout_allows_write(&layout, NEO_STOCK_VOLUME + 64, 1));
+    write_neo_copy(&disk, NEO_FACTORY);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_STOCK_VOLUME, layout.volume_start);
+}
+
+static void neo_keeps_the_original_drive_without_a_matching_stock_partition(void)
+{
+    static FakeDisk disk;
+    EmmcLayout layout;
+    prepare_neo(&disk);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_VOLUME, layout.volume_start);
+    write_neo_partition(&disk, NEO_STOCK_VOLUME);
+    uint8_t *mbr = fake_disk_sector(&disk, NEO_STOCK_VOLUME);
+    mbr[0x1CA] ^= 1;
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_VOLUME, layout.volume_start);
+    CHECK_EQUAL(140 * 2048, layout.volume_sectors);
+}
+
 static void neo_finds_the_live_copy_inside_a_stale_stock_header_pair(void)
 {
     static FakeDisk disk;
@@ -582,6 +629,8 @@ int main(void)
         TEST_CASE(the_search_keeps_the_slot_length_and_the_write_fence),
         TEST_CASE(the_default_read_never_searches),
         TEST_CASE(neo_finds_the_live_copy_inside_a_stale_stock_header_pair),
+        TEST_CASE(neo_uses_the_stock_drive_even_when_the_old_partition_survives),
+        TEST_CASE(neo_keeps_the_original_drive_without_a_matching_stock_partition),
         TEST_CASE(neo_rejects_a_torn_or_foreign_copy_and_prefers_a_good_factory_pair),
         TEST_CASE(mini_writes_are_bounded_by_the_verified_slot_gap),
         TEST_CASE(mini_mounts_with_an_interrupted_secondary_write),

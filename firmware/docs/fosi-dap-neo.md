@@ -13,7 +13,7 @@ The `fosi-neo` board profile runs the shared Gnarlyr core (library, settings, co
 | **Display** | 320 × 240 ST7789V RGB565 via VOP (4.8–5 kHz PWM backlight in Gnarlyr) |
 | **Audio & outputs** | Single CS43198; 3.5 mm SE only; hardware EQ (≤ 176.4 kHz), DoP64; SBC transmit |
 | **Controls** | Front rotary wheel, Center button, Side Vol+ / Vol−, Power, 3.5 mm inline headset remote |
-| **Internal storage** | 240 MB, probably SD-NAND (`491,520` sectors; 146.8 MB FAT32 `DAP Sys`) + microSD (FAT16 / FAT32 / exFAT) |
+| **Internal storage** | 240 MiB, probably SD-NAND (`491,520` sectors, 40 or 140 MiB `DAP Sys` drive) + microSD (FAT16 / FAT32 / exFAT) |
 | **USB drive label** | `GNR NEO` (stock `DAP Sys`) |
 | **First-install image** | `DP3_V598.IMG` (release package) |
 | **Update image** | `GNRNEO.IMG` (brand `GNRNEO`) |
@@ -83,6 +83,7 @@ At two 32-bit words per stereo frame, the seven 4,000-word DMA blocks hold 14,00
 
 - **First install:** The release package supplies `DP3_V598.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`. Fosi 1.6.2 checks `RKNANOFW.IMG` and then `DP3_V000.IMG` through `DP3_V598.IMG` on startup (module 1, `0x0307dc5a`–`0x0307dd08`). Only the first-install filename uses that numbering. Keep other update images off `DAP Sys`.
 - **Updates:** `GNRNEO.IMG` (5 MiB payload + 4-byte CRC, brand `GNRNEO`, `BOARD_UPDATER_PROFILE = 4`). The DAP Neo updater opens only `GNRNEO.IMG` and `DP3_V162.IMG` (`update_names.c`).
+- **Internal drive.** Fosi 1.6.2 can expose the last 40 MiB while an older partition table still describes a 140 MiB drive. The drives overlap. On a 240 MiB Neo, Gnarlyr uses the 40 MiB drive when its FAT32 partition starts 64 sectors into that drive and spans 81,856 sectors. Otherwise it uses the normal volume search. Back up files before switching firmware. Files from the larger layout may no longer be visible after a switch.
 - **Stock rollback:** Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.com/products/dapneo)) ships `13,631,492`-byte `RKnanoFW` images (`13 MiB + 4-byte CRC`):
 
 | Version | Filename | SHA-256 | Rockchip CRC | Repeated header |
@@ -133,7 +134,7 @@ Verified from static analysis of stock `DP3_V162.IMG`:
 | **DAC** | Single CS43198 on I2C0 `0x66`, 22.5792 MHz crystal; stereo ASP (`0x05000A = 0x07`, `0x05000B = 0x0F`, no dual-mono writes) | `BOARD_DAC_CHIPS = 1`; gain Low `0x10` (−6 dB), Medium `0x20` (−3 dB), High `0x31` (0 dB); `BOARD_AUDIO_BT_HIGH_TOP = 0` (0 dB DAC attenuation at level 60 on all gains; analog Bluetooth gain compensation pending physical measurement) |
 | **Analog & outputs** | Single-ended 3.5 mm only (`GPIO0.13` jack detect HIGH); DAC supply `GPIO2.2` HIGH, amp enable `GPIO1.4` HIGH, DAC mute `GPIO2.8` HIGH = muted | `BOARD_AUDIO_HAS_BALANCED = 0`, `BOARD_DAC_HAS_ENABLE_A = 0`; Sound/DAC menus offer `Auto` and `3.5 mm` only |
 | **Controls** | Quadrature rotary wheel (`GPIO2.12` A, `GPIO2.13` B, 2 edges/detent), Center Select `GPIO2.14` (active LOW), SARADC ch 1 Side Vol+ (`< 50`) & Side Vol− (`100..199`), Power `GPIO2.5` (active HIGH), SARADC ch 2 headset remote | No physical Menu or Back keys; `BOARD_INPUT_HAS_WHEEL = 1` samples quadrature at 1 kHz screen-on / 200 Hz screen-off; wheel pins reuse ECHO's `GPIO2.12`/`2.13` RTC lines and `GPIO2.14` DAC/BT line |
-| **Power & storage** | Power hold `GPIO0.14` + `GPIO2.0` HIGH; 240 MB internal storage on `0x60030000` (`491,520` sectors; probably SD-NAND, so Gnarlyr tries SD commands first, then eMMC) + microSD `0x60020000` (`GPIO0.11` detect) | `BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 0`. See the [factory and first-install layouts](device-recovery.md#fosi-audio-dap-neo). The `DAP Sys` MBR is at `196,608` (FAT32 at `196,672`). |
+| **Power & storage** | Power hold `GPIO0.14` + `GPIO2.0` HIGH; 240 MiB internal storage on `0x60030000` (`491,520` sectors; probably SD-NAND, so Gnarlyr tries SD commands first, then eMMC) + microSD `0x60020000` (`GPIO0.11` detect) | `BOARD_POWER_HAS_POWER_PAIR = 1`, `BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 0`. See the [factory and first-install layouts](device-recovery.md#fosi-audio-dap-neo) for both `DAP Sys` offsets. |
 
 - **Stock USB storage baseline:** Measured across 3 runs on 256 GB `GnarlySD` (100% SHA-256 verified): `8.95 MB/s` large write, `8.22 MB/s` small write, `12.11 MB/s` large read, `12.00 MB/s` small read. On the supplied 64 GB microSD card: `8.51 MB/s` large write, `4.98 MB/s` small write, `9.19 MB/s` large read, `9.40 MB/s` small read.
 - **Gnarlyr 1.1 USB storage:** Same card and method, 3 runs, every file verified: `16.42 MB/s` large write, `13.04 MB/s` small write, `20.65 MB/s` large read, and `20.15 MB/s` small read. That is 83%, 59%, 71%, and 68% faster than stock. The firmware borrows a 64 KiB stream ring from Core 1 RAM to overlap USB and card transfers, streams multi-packet bulk reads and writes without re-arming every packet, skips redundant FIFO resets and read-close status waits, and compiles the USB/MMC FIFO loops for speed.

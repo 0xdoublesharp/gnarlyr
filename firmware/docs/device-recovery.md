@@ -261,7 +261,8 @@ Read the layout with `rkdeveloptool-rknanod rfi` / `rid`:
 |---|---|---|---|
 | **Factory slot 1** | `0` (`0x0`) | `26,624` sectors (`13 MiB`) | Factory stock repeated header at `0xc94000` |
 | **Factory slot 2** | `26624` (`0x6800`, byte `0xd00000`) | `26,624` sectors (`13 MiB`) | Identical to slot 1 on factory stock. Repeated header at `0x1994000`. |
-| **User data (`DAP Sys`)** | MBR at `196608` (`0x30000`, 96 MiB) | FAT32 starts at `196672` (`286,656` sectors = 146.8 MB) | User storage outside the firmware slots |
+| **Original `DAP Sys`** | MBR at `196608` (96 MiB) | FAT32 starts at `196672` (286,656 sectors) | 140 MiB drive |
+| **Fosi 1.6.2 `DAP Sys`** | MBR at `401408` (196 MiB) | FAT32 starts at `401472` (81,856 sectors) | 40 MiB drive. The earlier partition table can survive. These layouts overlap. |
 
 ### Stock firmware
 
