@@ -104,10 +104,7 @@ static long file_size(FILE *handle)
 
 static FILE *file_of(HalFile file)
 {
-    if (file.handle < 0 || file.handle >= OPEN_FILE_CAPACITY) {
-        return NULL;
-    }
-    return storage.files[file.handle];
+    return file.handle >= 0 && file.handle < OPEN_FILE_CAPACITY ? storage.files[file.handle] : NULL;
 }
 
 bool hal_file_open(HalFile *file, const char *path)
@@ -379,6 +376,11 @@ HalVolume hal_file_volume(void)
 {
     return HAL_VOLUME_CARD;
 }
+bool hal_file_small_internal(void)
+{
+    return false;
+}
+
 bool hal_file_combined(void)
 {
     return storage.internal_directory != NULL;

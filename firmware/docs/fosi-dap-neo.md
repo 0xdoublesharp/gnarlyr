@@ -84,6 +84,7 @@ At two 32-bit words per stereo frame, the seven 4,000-word DMA blocks hold 14,00
 - **First install:** The release package supplies `DP3_V598.IMG` for the Fosi updater. Its bytes match `GNRNEO.IMG`. Fosi 1.6.2 checks `RKNANOFW.IMG` and then `DP3_V000.IMG` through `DP3_V598.IMG` on startup (module 1, `0x0307dc5a`–`0x0307dd08`). Only the first-install filename uses that numbering. Keep other update images off `DAP Sys`.
 - **Updates:** `GNRNEO.IMG` (5 MiB payload + 4-byte CRC, brand `GNRNEO`, `BOARD_UPDATER_PROFILE = 4`). The DAP Neo updater opens only `GNRNEO.IMG` and `DP3_V162.IMG` (`update_names.c`).
 - **Internal drive.** Fosi 1.6.2 can expose the last 40 MiB while an older partition table still describes a 140 MiB drive. The drives overlap. On a 240 MiB Neo, Gnarlyr uses the 40 MiB drive when its FAT32 partition starts 64 sectors into that drive and spans 81,856 sectors. Otherwise it uses the normal volume search. Back up files before switching firmware. Files from the larger layout may no longer be visible after a switch.
+- **Update space.** On the 40 MiB internal drive, Gnarlyr reserves 10 MiB for library scans and 4 MiB for covers. Keep at least 14 MiB free for a Fosi restore. Use a microSD card for music and a larger cover cache.
 - **Stock rollback:** Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.com/products/dapneo)) ships `13,631,492`-byte `RKnanoFW` images (`13 MiB + 4-byte CRC`):
 
 | Version | Filename | SHA-256 | Rockchip CRC | Repeated header |

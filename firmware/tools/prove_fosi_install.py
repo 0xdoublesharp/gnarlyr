@@ -196,7 +196,22 @@ def player(build, image, flash, restore=None):
     return session
 
 
-def boot(build, image, flash):
+def check_update_space(session, restore_bytes):
+    fat = session.fat()
+    directory = "/" + IDENTITY.data_directory
+    require(fat.exists(directory + "/build.tmp") and fat.exists(directory + "/covers.bin"),
+            "library preparation did not finish")
+    end = fat.start + STOCK_BOARD.volume_sectors(STOCK_BOARD.system_mib)
+    cluster_bytes = fat.sectors_per_cluster * 512
+    largest = run = 0
+    for cluster in range(2, 2 + (end - fat.data_start) // fat.sectors_per_cluster):
+        run = 0 if fat.next_cluster(cluster) else run + cluster_bytes
+        largest = max(largest, run)
+    require(largest >= restore_bytes, "no room to stage a contiguous stock restore after setup")
+    print(f"Largest free run after setup: {largest:,} bytes, restore needs {restore_bytes:,}.")
+
+
+def boot(build, image, flash, restore_bytes):
     session = player(build, image, flash)
     machine = session.machine
     machine.power_key_released_at_ms = 0
@@ -212,6 +227,7 @@ def boot(build, image, flash):
             "display did not paint a full frame")
     require(not (machine.panics or machine.faults or machine.watchdog_resets or session.card.rejected),
             "emulated startup failed")
+    check_update_space(session, restore_bytes)
     print("Emulated application published", caps[8:24].rstrip(b"\0").decode("ascii"),
           "(no boot ROM or physical power-on test)")
 
@@ -252,7 +268,7 @@ def main():
     replay(stock, "DP3_V162.IMG", stock.data)
     flash = replay(stock, board["stock_install_file"], image)
     print("First 26 MiB SHA-256", hashlib.sha256(flash[:26 * MIB]).hexdigest())
-    boot(args.build, image, flash)
+    boot(args.build, image, flash, len(stock.data))
     verify_restore(args.build, image, flash, stock.data)
 
 

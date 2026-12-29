@@ -37,6 +37,11 @@ HalVolume hal_file_volume(void)
     return (HalVolume)formal_below(HAL_VOLUME_INTERNAL + 1);
 }
 
+bool hal_file_small_internal(void)
+{
+    return nondet_bool();
+}
+
 bool hal_file_open(HalFile *file, const char *path)
 {
     __CPROVER_assert(__CPROVER_r_ok(path, 1), "an opened path is readable");

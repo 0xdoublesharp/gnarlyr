@@ -17,6 +17,7 @@ typedef enum HalVolume {
 } HalVolume;
 
 HalVolume hal_file_volume(void);
+bool hal_file_small_internal(void);
 bool hal_file_combined(void);
 
 bool hal_file_open(HalFile *file, const char *path);

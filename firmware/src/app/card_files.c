@@ -116,8 +116,9 @@ CORE_COLD static HalReserveResult reserve_covers(const char *path)
 #endif
                                      32 * 1024 * 1024,  16 * 1024 * 1024,
                                      8 * 1024 * 1024,   4 * 1024 * 1024};
+    const size_t count = sizeof SIZES / sizeof SIZES[0];
     HalReserveResult result = HAL_RESERVE_NO_SPACE;
-    for (size_t index = 0; index < sizeof SIZES / sizeof SIZES[0]; index++) {
+    for (size_t index = hal_file_small_internal() ? count - 1 : 0; index < count; index++) {
         result = hal_file_reserve(path, SIZES[index]);
         if (result != HAL_RESERVE_NO_SPACE) {
             return result;
@@ -139,6 +140,9 @@ static HalReserveResult reserve_file(const CardFile *file)
 {
     if (file->internal) {
         return hal_internal_file_reserve(file->path, file->size);
+    }
+    if (file->path == LIBRARY_SCRATCH_PATH) {
+        return hal_file_reserve(file->path, library_rescan_scratch_bytes());
     }
     if (file->path == SPOKEN_STORE_PATH || file->path == BOOKS_PATH) {
         return hal_file_publish(file->path, file->size, &(FileSource){.read = empty_store});

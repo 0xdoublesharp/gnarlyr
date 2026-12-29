@@ -12,6 +12,7 @@ enum {
 extern const char LIBRARY_SCRATCH_PATH[];
 static const char RESCAN_TIMES_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/rescan_times.bin";
 
+uint32_t library_rescan_scratch_bytes(void);
 const char *library_rescan_format(const RescanOutcome *outcome, bool covers, char *text,
                                   uint32_t capacity);
 ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch);

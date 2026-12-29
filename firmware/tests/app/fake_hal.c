@@ -235,6 +235,7 @@ typedef struct FakeHal {
     int stage_discards;
     int stage_closes;
     bool internal_volume;
+    bool small_internal;
     int dir_opens;
     int presents_at_dir_open;
     int library_writes;
@@ -2278,6 +2279,16 @@ HalVolume hal_file_volume(void)
 void fake_hal_set_internal_volume(bool internal)
 {
     fake.internal_volume = internal;
+}
+
+bool hal_file_small_internal(void)
+{
+    return fake.internal_volume && fake.small_internal;
+}
+
+void fake_hal_set_small_internal(bool small)
+{
+    fake.small_internal = small;
 }
 
 bool hal_file_combined(void)

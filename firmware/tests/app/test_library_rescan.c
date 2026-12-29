@@ -3,6 +3,7 @@
 
 #include "app/extension.h"
 #include "app_state.h"
+#include "card_files.h"
 #include "check.h"
 #include "cover_cache.h"
 #include "default_theme.h"
@@ -79,6 +80,24 @@ static void missing_library_and_scratch_files_are_both_reserved_on_demand(void)
     CHECK_EQUAL(LIBRARY_FILE_BYTES, fake_hal_reserved_size(LIBRARY_STORE_PATH));
     CHECK_EQUAL(SCRATCH_FILE_BYTES, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
     CHECK_EQUAL(1, fake_hal_rescan_loads());
+}
+
+static void small_internal_drive_keeps_room_for_the_stock_restore(void)
+{
+    fake_hal_reset();
+    fake_hal_set_empty_card(true);
+    fake_hal_set_internal_volume(true);
+    fake_hal_set_small_internal(true);
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    CHECK_EQUAL(SCAN_OK, rescan(0).result);
+    CHECK_EQUAL(10 * 1024 * 1024, fake_hal_reserved_size(LIBRARY_SCRATCH_PATH));
+    CardFilesReport report = {0};
+    for (size_t i = 0; i < card_files_count(); i++) {
+        if (card_files_path(i) == COVER_CACHE_PATH) {
+            card_files_reserve(&report, i);
+        }
+    }
+    CHECK_EQUAL(4 * 1024 * 1024, fake_hal_reserved_size(COVER_CACHE_PATH));
 }
 
 static void no_space_distinguishes_the_library_from_the_scratch_file(void)
@@ -466,6 +485,7 @@ int main(void)
         TEST_CASE(missing_library_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_scratch_file_is_reserved_on_demand_and_scan_succeeds),
         TEST_CASE(missing_library_and_scratch_files_are_both_reserved_on_demand),
+        TEST_CASE(small_internal_drive_keeps_room_for_the_stock_restore),
         TEST_CASE(no_space_distinguishes_the_library_from_the_scratch_file),
         TEST_CASE(write_failure_when_reserving_library_or_scratch_reports_write_failed),
         TEST_CASE(unreadable_file_after_reserve_reports_write_failed),

@@ -92,6 +92,7 @@ void fake_hal_set_list_root(bool list_root);
 void fake_hal_preserve_library_on_rescan(void);
 void fake_hal_set_combined(bool combined);
 void fake_hal_set_internal_volume(bool internal);
+void fake_hal_set_small_internal(bool small);
 int fake_hal_dir_open_count(void);
 int fake_hal_presents_at_last_dir_open(void);
 int fake_hal_library_writes(void);

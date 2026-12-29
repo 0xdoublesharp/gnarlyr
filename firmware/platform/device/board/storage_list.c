@@ -2,9 +2,21 @@
 
 #include "core/drive_path.h"
 #include "device/fat.h"
+#include "hal/board_caps.h"
 #include "hal/storage.h"
 #include "storage_listing.h"
 #include "storage_reset.h"
+
+bool hal_file_small_internal(void)
+{
+    if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO ||
+        hal_file_volume() != HAL_VOLUME_INTERNAL) {
+        return false;
+    }
+    const char *root = "/";
+    const FatVolume *volume = board_route_volume(&root);
+    return volume != NULL && volume->cluster_count <= ((40u * 2048u) >> volume->cluster_shift);
+}
 
 static int free_dir_slot(void)
 {

@@ -29,12 +29,19 @@ static ScanResult library_capacity(uint32_t *capacity)
     return *capacity != 0 ? SCAN_OK : SCAN_WRITE_FAILED;
 }
 
+uint32_t library_rescan_scratch_bytes(void)
+{
+    // Leave room for a 13 MiB stock restore on the Neo's 40 MiB drive.
+    return hal_file_small_internal() ? 10 * 1024 * 1024 : SCRATCH_FILE_BYTES;
+}
+
 static ScanResult open_scratch(HalFile *scratch)
 {
     if (hal_file_open(scratch, LIBRARY_SCRATCH_PATH)) {
         return SCAN_OK;
     }
-    HalReserveResult reserved = hal_file_reserve(LIBRARY_SCRATCH_PATH, SCRATCH_FILE_BYTES);
+    HalReserveResult reserved =
+        hal_file_reserve(LIBRARY_SCRATCH_PATH, library_rescan_scratch_bytes());
     if (reserved != HAL_RESERVE_CREATED && reserved != HAL_RESERVE_EXISTS) {
         return reserved == HAL_RESERVE_NO_SPACE ? SCAN_SCRATCH_NO_ROOM : SCAN_WRITE_FAILED;
     }
