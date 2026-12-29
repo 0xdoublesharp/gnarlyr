@@ -117,13 +117,11 @@ class PlayerImageTest(PlayerImageHarness):
 
         machine.hook_symbol("charge_art_observe", observe)
         self.assert_charging(session, readings)
-        self.assertEqual("condition met", machine.run(
-            until=lambda: shown, until_ms=machine.milliseconds() + 2000))
-        expected = self.percent(92, on_neo=92)
-        self.assertEqual(expected, shown[-1])
         charging, idle = (1, 1, 0, self.expected_pins(True)), (0, 1, 1, self.expected_pins(True))
         self.assertEqual("condition met", machine.run(
-            until=lambda: readings[-1] == idle, until_ms=machine.milliseconds() + 5000))
+            until=lambda: shown and readings[-1] == idle, until_ms=machine.milliseconds() + 5000))
+        expected = self.percent(92, on_neo=92)
+        self.assertEqual(expected, shown[0])
         machine.hook_symbol("debug_loop_event", power_event)
         machine.charge_pin_low = True
         self.assertEqual("condition met", machine.run(

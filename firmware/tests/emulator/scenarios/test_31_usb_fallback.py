@@ -68,7 +68,7 @@ class PlayerImageTest(PlayerImageHarness):
     def test_a_host_waiting_for_its_user_to_allow_the_player_keeps_high_speed(self):
         session, speeds = self.recorded_session()
         machine = session.machine
-        session.run_to_first_frame()
+        self.usb_ready_home(session)
         host = UsbAudioHost(machine)
         host.setup(0x80, 6, 0x0100, length=64)
         host.setup(0, 5, 7)
@@ -89,7 +89,7 @@ class PlayerImageTest(PlayerImageHarness):
     def test_a_silent_host_gets_high_speed_again_when_full_speed_does_not_help(self):
         session, speeds = self.recorded_session()
         machine = session.machine
-        session.run_to_first_frame()
+        self.usb_ready_home(session)
         UsbAudioHost(machine)
         machine.vbus = True
         self.assertEqual(self.serving(machine, 1), "condition met")
@@ -102,7 +102,7 @@ class PlayerImageTest(PlayerImageHarness):
         machine = session.machine
         machine.note("usb_session_storage_changed")
         machine.answer_waits_for_key(8)
-        session.run_to_first_frame()
+        self.usb_ready_home(session)
         machine.vbus = True
         self.assertEqual(self.serving(machine, 1), "condition met")
         start = machine.milliseconds()
