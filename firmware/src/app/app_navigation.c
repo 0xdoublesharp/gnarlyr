@@ -57,13 +57,16 @@ bool app_mixtape_busy(void)
 
 static bool discovery_is_top(void)
 {
-    return bound_top(SCREEN_MODULE_LIBRARY, &app_screens.modules.library.discovery.screen);
+    const Screen *top = app_top_screen();
+    const DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
+    return module_bound(SCREEN_MODULE_LIBRARY) &&
+           (top == &discovery->screen || top == &discovery->info_screen);
 }
 
 static void cancel_discovery(void)
 {
     DiscoveryScreen *screen = &app_screens.modules.library.discovery;
-    if (!discovery_is_top() && screen->request == DISCOVERY_REQUEST_NONE) {
+    if (!discovery_is_top() && screen->request == DISCOVERY_REQUEST_NONE && !screen->saving_tags) {
         return;
     }
     const LibraryModuleEntry *module =
@@ -223,16 +226,15 @@ CORE_COLD void app_explain_missing_screen(uint32_t now_ms)
 
 CORE_COLD static bool cycle_gain_blocked(void)
 {
-    const Screen *top = app_top_screen();
-    const EqualizerUi *eq = &app_screens.modules.equalizer;
-    const DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
-    return app_mixtape_busy() || app.themes.previewing || eq->browser.previewing ||
-           eq->graphic.previewing || eq->parametric.previewing ||
-           discovery->request != DISCOVERY_REQUEST_NONE || discovery->saving_tags ||
-           top == &app_screens.modules.settings.settings.choice.screen ||
-           top == &app_screens.modules.listening.listening.screen ||
-           (eq->quick_settings.values_title == STR_BRIGHTNESS &&
-            top == &eq->quick_settings.values.screen);
+    enum {
+        BLOCKED = (1u << SCREEN_MODULE_SETTINGS) | (1u << SCREEN_MODULE_LIBRARY) |
+            (1u << SCREEN_MODULE_LISTENING) | (1u << SCREEN_MODULE_EQUALIZER) |
+            (1u << SCREEN_MODULE_TRIAL)
+    };
+    ScreenModule module = screen_modules_of(&app_screens, app_top_screen());
+    return app_mixtape_busy() || app.themes.previewing ||
+           app_screens.modules.library.discovery.request != DISCOVERY_REQUEST_NONE ||
+           ((1u << (unsigned)module) & BLOCKED) != 0;
 }
 
 CORE_COLD void app_cycle_gain(void)

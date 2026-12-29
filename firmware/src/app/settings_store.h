@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "core/battery_estimate.h"
+#include "core/headphone_audio.h"
 #include "parametric_store.h"
 #include "player.h"
 #include "settings/settings.h"
@@ -15,6 +16,8 @@ typedef struct SettingsStore {
     Settings settings;
     ParametricStore parametric;
     BatteryEstimate battery;
+    HeadphoneGainAnchor wired_gain;
+    HeadphoneGainAnchor dac_gain;
     int8_t equalizer_slot;
     uint8_t saved[SETTINGS_FILE_SIZE];
     bool has_saved;

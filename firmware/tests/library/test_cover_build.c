@@ -1294,6 +1294,25 @@ static void an_interrupted_rebuild_from_another_cover_size_clears_the_old_header
     CHECK_EQUAL(BOARD_DISPLAY_HEIGHT == 240 ? 240 : 222, covers.full_size);
 }
 
+static void a_read_failure_before_writing_preserves_an_incompatible_header(void)
+{
+    CoverStats stats;
+    three_albums();
+    memset(covers_file.bytes, 0, COVERS_CAPACITY);
+    memcpy(covers_file.bytes, "DSCV", 4);
+    bytes_put_le16(covers_file.bytes + 4, COVERS_VERSION);
+    bytes_put_le16(covers_file.bytes + 6, 0);
+    bytes_put_le16(covers_file.bytes + 8, BOARD_DISPLAY_HEIGHT == 240 ? 222 : 240);
+    bytes_put_le16(covers_file.bytes + 10, COVER_HALF_SIZE);
+    Covers covers;
+    CHECK(covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
+    fail_album_read = true;
+    CHECK_EQUAL(SCAN_READ_FAILED, rescan(true, &stats));
+    fail_album_read = false;
+    CHECK(covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
+    CHECK_EQUAL(BOARD_DISPLAY_HEIGHT == 240 ? 222 : 240, covers.full_size);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1302,6 +1321,7 @@ int main(void)
         TEST_CASE(the_first_build_decodes_every_album),
         TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_the_board_size),
         TEST_CASE(an_interrupted_rebuild_from_another_cover_size_clears_the_old_header),
+        TEST_CASE(a_read_failure_before_writing_preserves_an_incompatible_header),
         TEST_CASE(a_later_track_supplies_embedded_art),
         TEST_CASE(an_embedded_picture_has_the_stamp_the_desktop_tools_write),
         TEST_CASE(an_unchanged_card_reuses_every_cover),

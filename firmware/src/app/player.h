@@ -180,6 +180,7 @@ typedef struct Player {
     HalAudioRefusal refusal;
     uint16_t refused_track;
     bool hold_pause;
+    bool newly_adopted;
     bool resumed_from_pause;
     uint8_t ab_repeat;
     bool spoken;

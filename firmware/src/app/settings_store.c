@@ -51,6 +51,7 @@ void settings_store_load(SettingsStore *store)
 CORE_COLD void settings_store_reload(SettingsStore *store)
 {
     settings_store_read(store);
+    store->wired_gain.state = store->dac_gain.state = 0;
     store->parametric = (ParametricStore){0};
     store->equalizer_slot = -1;
     if (store->settings.equalizer == EQUALIZER_CUSTOM ||

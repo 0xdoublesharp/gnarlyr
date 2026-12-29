@@ -1612,6 +1612,7 @@ static void open_scope(DiscoveryScreen *screen, BrowseQuery source)
     screen->info_external = false;
     screen->options_external = false;
     screen->auto_play = false;
+    screen->saving_tags = false;
     screen->request = DISCOVERY_REQUEST_NONE;
     screen->destination = NULL;
 }
@@ -1645,6 +1646,7 @@ Screen *discovery_screen_group_actions(DiscoveryScreen *screen, DiscoveryGroupMe
     screen->info_external = false;
     screen->options_external = false;
     screen->auto_play = false;
+    screen->saving_tags = false;
     screen->request = DISCOVERY_REQUEST_NONE;
     screen->destination = NULL;
     show_mode(screen, DISCOVERY_GROUP_ACTIONS);

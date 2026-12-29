@@ -35,12 +35,17 @@ CORE_SEAM void app_show_usb_status(AppUsbStatus status)
     app_light_after_first_frame();
 }
 
+__attribute__((noinline)) static void render_usb_area(Rect area, FrameDrawer drawer)
+{
+    app_render_area(area, drawer);
+    frame_diff_mask(&app_render_state.frame_diff, area);
+    frame_diff_mask(&app_render_state.frame_diff, (Rect){0, 0, 0, 0});
+}
+
 CORE_SEAM void app_show_usb_area(AppUsbStatus status, Rect area)
 {
     UsbStatusFrame frame = {.status = &status, .battery = hal_power_battery()};
-    app_render_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
-    frame_diff_mask(&app_render_state.frame_diff, area);
-    frame_diff_mask(&app_render_state.frame_diff, (Rect){0, 0, 0, 0});
+    render_usb_area(area, (FrameDrawer){.draw = draw_usb_status, .context = &frame});
 }
 
 void app_draw_usb_tile(const AppUsbStatus *status, Canvas *tile)
@@ -65,9 +70,7 @@ static void copy_tile(void *context, Canvas *canvas)
 
 void app_show_usb_tile(Canvas *tile, Rect area)
 {
-    app_render_area(area, (FrameDrawer){.draw = copy_tile, .context = tile});
-    frame_diff_mask(&app_render_state.frame_diff, area);
-    frame_diff_mask(&app_render_state.frame_diff, (Rect){0, 0, 0, 0});
+    render_usb_area(area, (FrameDrawer){.draw = copy_tile, .context = tile});
 }
 
 uint8_t app_usb_brightness(void)
@@ -112,12 +115,14 @@ CORE_COLD void app_remember_dac(const AppDacSettings *settings)
     int change_db = hal_audio_gain_change_db((HalAudioGain)app_settings.settings.gain,
                                              (HalAudioGain)settings->gain);
     if (change_db != 0) {
-        uint8_t steps = headphone_audio_follow_steps(hal_audio_headphones(), app_player.wired_steps,
-                                                     change_db, app_settings.settings.fine_volume);
+        uint8_t steps = headphone_audio_follow_steps_anchored(
+            &app_settings.wired_gain, hal_audio_headphones().ceiling, app_player.wired_steps,
+            change_db, app_settings.settings.fine_volume);
         player_set_wired_steps(&app_player, steps);
         (void)player_save(&app_player);
         app_capture_settings();
     }
+    app_settings.dac_gain.state = 0;
     app_settings.settings.dac_screen_timeout = settings->use_screen_timeout;
     app_settings.settings.usb_audio =
         usb_audio_pack(app_settings.settings.usb_audio, settings->usb_audio);

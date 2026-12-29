@@ -2523,7 +2523,6 @@ static void a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output(v
     uint8_t wired = app_player_status().volume;
     HeadphoneAudio open = headphone_audio_defaults();
     uint8_t lowered = headphone_audio_follow_gain(open, wired, HIGH_GAIN_STEPS);
-    uint8_t restored = headphone_audio_follow_gain(open, lowered, -HIGH_GAIN_STEPS);
     CHECK(lowered < wired);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
@@ -2535,12 +2534,12 @@ static void a_dac_session_moves_the_wired_volume_while_bluetooth_is_the_output(v
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
     leave_dac_mode(GAIN_LOW, DAC_LEVEL);
     CHECK(saved_settings(&saved));
-    CHECK_EQUAL(restored, saved.volume);
+    CHECK_EQUAL(wired, saved.volume);
     CHECK_EQUAL(bluetooth, saved.bluetooth_volume);
     CHECK_EQUAL(bluetooth, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(restored, app_player_status().volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
 static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(void)
@@ -2549,7 +2548,6 @@ static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(v
     uint8_t wired = app_player_status().volume;
     HeadphoneAudio open = headphone_audio_defaults();
     uint8_t lowered = headphone_audio_follow_gain(open, wired, HIGH_GAIN_STEPS);
-    uint8_t restored = headphone_audio_follow_gain(open, lowered, -HIGH_GAIN_STEPS);
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_NONE);
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, app_player_status().volume);
@@ -2565,7 +2563,7 @@ static void a_gain_change_moves_the_wired_volume_while_bluetooth_is_the_output(v
     CHECK_EQUAL(SETTINGS_DEFAULT_BLUETOOTH_VOLUME, fake_hal_audio_bluetooth_volume());
     fake_hal_bluetooth()->state = HAL_BLUETOOTH_OFF;
     fake_hal_audio_set_jack(HAL_AUDIO_JACK_SINGLE_ENDED);
-    CHECK_EQUAL(restored, app_player_status().volume);
+    CHECK_EQUAL(wired, app_player_status().volume);
 }
 
 static void a_refused_high_gain_while_bluetooth_plays_keeps_both_volumes(void)
@@ -2653,6 +2651,7 @@ static void a_gain_the_player_cannot_apply_is_reported_and_not_saved(void)
 static void cycle_gain_waits_while_discovery_is_busy(void)
 {
     start_app_with_library();
+    uint8_t start_volume = app_player_status().volume;
     open_music_entry(MUSIC_ALL_SONGS);
     choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
     DiscoveryScreen *discovery = &app_screens.modules.library.discovery;
@@ -2661,8 +2660,35 @@ static void cycle_gain_waits_while_discovery_is_busy(void)
     app_cycle_gain();
     CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
     CHECK_EQUAL(SCREEN_MODULE_LIBRARY, fake_hal_loaded_module());
-    discovery->saving_tags = false;
+    app_go_home(app.now_ms);
+    CHECK(!discovery->saving_tags);
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_MEDIUM, fake_hal_audio_gain());
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_HIGH, fake_hal_audio_gain());
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK_EQUAL(start_volume, app_player_status().volume);
 
+    player_set_wired_steps(&app_player, 2);
+    app_cycle_gain();
+    app_cycle_gain();
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK_EQUAL(2, app_player.wired_steps);
+
+    start_app_with_library();
+    CHECK(app_use_module(SCREEN_MODULE_LISTENING) != NULL);
+    screen_stack_apply(
+        &app.stack, screen_action_push(&app_screens.modules.listening.moments.screen), app.now_ms);
+    app_cycle_gain();
+    CHECK_EQUAL(HAL_AUDIO_GAIN_LOW, fake_hal_audio_gain());
+    CHECK_EQUAL(SCREEN_MODULE_LISTENING, fake_hal_loaded_module());
+
+    start_app_with_library();
+    open_music_entry(MUSIC_ALL_SONGS);
+    choose_view_sort(LIBRARY_VIEW_SORT_TITLE);
+    discovery = &app_screens.modules.library.discovery;
     fake_hal_set_microseconds_per_read(2500);
     tap(KEY_PLAY);
     CHECK_EQUAL(DISCOVERY_REQUEST_PLAY, discovery->request);

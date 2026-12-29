@@ -92,6 +92,7 @@ if(CMAKE_CROSSCOMPILING)
     )
     set_source_files_properties(
         builder_store.c
+        cover_build.c
         scan_tag_cache.c
         TARGET_DIRECTORY echo_library_scan
         PROPERTIES COMPILE_OPTIONS -Oz
@@ -99,7 +100,6 @@ if(CMAKE_CROSSCOMPILING)
     set_source_files_properties(
         builder_sort.c
         cjk_utf8.c
-        cover_build.c
         cue_sheet.c
         library_builder.c
         library_builder_albums.c

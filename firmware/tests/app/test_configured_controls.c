@@ -861,11 +861,9 @@ static void a_failed_cycle_keeps_the_previous_gain_and_volumes(void)
     check_saved_gain(GAIN_LOW, music, usb);
 
     uint8_t medium_steps = headphone_audio_follow_steps(open, start_steps, MEDIUM_GAIN_STEPS, true);
-    uint8_t high_steps =
-        headphone_audio_follow_steps(open, medium_steps, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS, true);
+    uint8_t high_steps = headphone_audio_follow_steps(open, start_steps, HIGH_GAIN_STEPS, true);
     int medium_usb = headphone_audio_follow_gain(open, (uint8_t)usb, MEDIUM_GAIN_STEPS);
-    int high_usb =
-        headphone_audio_follow_gain(open, (uint8_t)medium_usb, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS);
+    int high_usb = headphone_audio_follow_gain(open, (uint8_t)usb, HIGH_GAIN_STEPS);
 
     fake_hal_fail_file_writes(NULL);
     tap(KEY_PLAY);
@@ -888,10 +886,8 @@ static void a_cycle_whose_session_save_fails_keeps_the_saved_gain_and_says_so(vo
     settings.button_actions[PLAYBACK_PLAY_TAP] = 12;
     start_with(settings);
     HeadphoneAudio open = headphone_audio_defaults();
-    uint8_t medium_music =
-        headphone_audio_follow_gain(open, fake_hal_audio_volume(), MEDIUM_GAIN_STEPS);
     uint8_t high_music =
-        headphone_audio_follow_gain(open, medium_music, HIGH_GAIN_STEPS - MEDIUM_GAIN_STEPS);
+        headphone_audio_follow_gain(open, fake_hal_audio_volume(), HIGH_GAIN_STEPS);
     int usb = fake_hal_dac_volume() - HIGH_GAIN_STEPS;
     tap(KEY_PLAY);
 
@@ -918,7 +914,23 @@ static void quiet_fine_volume_clears_half_step_when_gain_shift_mutes(void)
     CHECK_EQUAL(expected, app_player_status().volume_steps);
     CHECK_EQUAL((expected & 1) != 0, fake_hal_volume_half());
     tap(KEY_PLAY);
+    uint8_t expected_high =
+        headphone_audio_follow_steps(headphone_audio_defaults(), 3, HIGH_GAIN_STEPS, true);
+    CHECK_EQUAL(expected_high, app_player_status().volume_steps);
+    CHECK_EQUAL((expected_high & 1) != 0, fake_hal_volume_half());
+    tap(KEY_PLAY);
+    CHECK_EQUAL(3, app_player_status().volume_steps);
+    CHECK(fake_hal_volume_half());
+
+    tap(KEY_VOLUME_DOWN);
+    CHECK_EQUAL(2, app_player_status().volume_steps);
+    tap(KEY_PLAY);
     CHECK_EQUAL(0, app_player_status().volume_steps);
+    CHECK(!fake_hal_volume_half());
+    tap(KEY_PLAY);
+    CHECK_EQUAL(0, app_player_status().volume_steps);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(2, app_player_status().volume_steps);
     CHECK(!fake_hal_volume_half());
 }
 

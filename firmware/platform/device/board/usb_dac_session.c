@@ -84,25 +84,32 @@ typedef struct DacDisplay {
     uint8_t power_turns;
 } DacDisplay;
 
+typedef struct DacInput {
+#if BOARD_INPUT_HAS_WHEEL
+    uint32_t play_pressed_ms;
+    uint32_t play_tapped_ms;
+    bool play_held;
+    bool play_tapped;
+    WheelTurn page_turn;
+#else
+    uint32_t back_pressed_ms;
+    bool back_armed;
+#endif
+} DacInput;
+
 typedef struct DacSession {
+    HeadphoneGainAnchor gain_anchor;
+    DacDisplay display;
+    DacInput keys;
     DacTally tally;
     UsbForced forced;
-    uint32_t last_packet_ms;
-    uint32_t received_packets;
-    uint32_t connected_ms;
-    uint32_t meter_ms;
-    uint32_t underruns_before;
-    uint32_t last_poll_us;
-    uint32_t live_ms;
+    uint32_t last_packet_ms, received_packets, connected_ms, meter_ms;
+    uint32_t underruns_before, last_poll_us, live_ms;
     bool dac_filters;
-    int hinted_page;
-    int hint_pages;
+    int hinted_page, hint_pages;
     HalBattery shown_battery;
     DacNext next;
-    bool menu_open;
-    bool receiving;
-    bool playing;
-    bool output_suspended;
+    bool menu_open, receiving, playing, output_suspended;
 #ifdef ECHO_DEBUG_LOOP
     uint32_t test_ms;
     uint8_t test_step, dark_ticks;
@@ -116,19 +123,6 @@ typedef struct DacCharging {
     bool battery_low;
 } DacCharging;
 #endif
-
-typedef struct DacInput {
-#if BOARD_INPUT_HAS_WHEEL
-    uint32_t play_pressed_ms;
-    uint32_t play_tapped_ms;
-    bool play_held;
-    bool play_tapped;
-    WheelTurn page_turn;
-#else
-    uint32_t back_pressed_ms;
-    bool back_armed;
-#endif
-} DacInput;
 
 static UsbShared *shared;
 static UsbPort *const port = &usb_session_screen.port;
@@ -154,8 +148,6 @@ static UsbDacMenu menu;
 static AppDacSettings settings;
 static const DacEqProgram *eq_programs;
 static DacSession session;
-static DacInput keys;
-static DacDisplay display;
 #if BOARD_POWER_HAS_DAC_CHARGE
 static DacCharging charging;
 #endif
@@ -519,12 +511,12 @@ static __attribute__((noinline)) void show_band_from(const AppUsbStatus *status,
 
 static void show_screen(bool below_header)
 {
-    if (!display.on) {
+    if (!session.display.on) {
         return;
     }
     AppUsbStatus status = prepare_status();
-    below_header = below_header && !display.stale;
-    display.stale = false;
+    below_header = below_header && !session.display.stale;
+    session.display.stale = false;
     if (session.playing && usb_audio_asynchronous(&audio)) {
         const Theme *theme = app_theme();
         int top = 0;
@@ -545,7 +537,7 @@ static void show_state(void)
 
 static void set_display(bool on)
 {
-    display.on = on;
+    session.display.on = on;
     port->hid.volume_step = 0;
     hal_display_set_power(on);
     if (on) {
@@ -555,10 +547,10 @@ static void set_display(bool on)
 
 static void show_info(void)
 {
-    if (!display.on || session.menu_open) {
+    if (!session.display.on || session.menu_open) {
         return;
     }
-    if (display.stale || !session.playing || !usb_audio_asynchronous(&audio) ||
+    if (session.display.stale || !session.playing || !usb_audio_asynchronous(&audio) ||
         scene->state != stream_state()) {
         show_state();
         return;
@@ -595,15 +587,15 @@ static void sample_buffer(void)
 
 static bool animated(void)
 {
-    return display.on && !session.menu_open && scene->page == USB_SCENE_OVERVIEW;
+    return session.display.on && !session.menu_open && scene->page == USB_SCENE_OVERVIEW;
 }
 
 static void wake_chrome(uint32_t time_ms)
 {
-    display.last_key_ms = time_ms;
-    if (!scene->chrome && display.on) {
+    session.display.last_key_ms = time_ms;
+    if (!scene->chrome && session.display.on) {
         scene->chrome = true;
-        display.stale = true;
+        session.display.stale = true;
     }
 }
 
@@ -614,7 +606,8 @@ static bool chrome_rested(uint32_t now_ms)
         return false;
     }
 #endif
-    return scene->chrome && deadline_elapsed(now_ms, display.last_key_ms, USB_DAC_CHROME_MS);
+    return scene->chrome &&
+           deadline_elapsed(now_ms, session.display.last_key_ms, USB_DAC_CHROME_MS);
 }
 
 static void rest_chrome(uint32_t now_ms)
@@ -624,9 +617,9 @@ static void rest_chrome(uint32_t now_ms)
     }
     if (chrome_rested(now_ms)) {
         scene->chrome = false;
-        display.stale = true;
+        session.display.stale = true;
     }
-    if (display.stale) {
+    if (session.display.stale) {
         show_state();
     }
 }
@@ -822,13 +815,13 @@ static void follow_host(void)
         scene->dac.host_volume_known = true;
     }
     if ((changes & USB_AUDIO_CHANGED_FORMAT) != 0) {
-        display.format_pending |= open_rate != 0;
+        session.display.format_pending |= open_rate != 0;
         open_output(false);
-        display.format_ms = hal_clock_milliseconds();
-        if (!display.format_pending) {
+        session.display.format_ms = hal_clock_milliseconds();
+        if (!session.display.format_pending) {
             show_state();
         }
-    } else if (changes != 0 && !display.format_pending) {
+    } else if (changes != 0 && !session.display.format_pending) {
         show_info();
     }
 }
@@ -862,20 +855,25 @@ static void keep_stream(void)
 static void keep_output(void)
 {
     keep_stream();
-    if (display.format_pending &&
-        !deadline_elapsed(hal_clock_milliseconds(), display.format_ms, FORMAT_SETTLE_MS)) {
+    if (session.display.format_pending &&
+        !deadline_elapsed(hal_clock_milliseconds(), session.display.format_ms, FORMAT_SETTLE_MS)) {
         return;
     }
-    if (display.on && (display.format_pending || scene->state != stream_state())) {
+    if (session.display.on && (session.display.format_pending || scene->state != stream_state())) {
         AppUsbStatus status = prepare_status();
         draw_info(&status);
     }
-    display.format_pending = false;
+    session.display.format_pending = false;
+}
+
+static __attribute__((noinline)) uint8_t limit_volume(uint8_t level)
+{
+    return headphone_audio_limit(hal_audio_headphones(), level);
 }
 
 static void set_volume(uint8_t level)
 {
-    level = headphone_audio_limit(hal_audio_headphones(), level);
+    level = limit_volume(level);
     shared->dac_volume = level;
     settings.volume = level;
     hal_audio_set_volume(level);
@@ -899,13 +897,16 @@ static void set_gain(uint8_t gain)
 {
     int change_db = hal_audio_gain_change_db((HalAudioGain)settings.gain, (HalAudioGain)gain);
     uint8_t before = shared->dac_volume;
-    uint8_t after = headphone_audio_follow_gain(hal_audio_headphones(), before, change_db);
+    uint32_t saved = session.gain_anchor.state;
+    uint8_t after = headphone_audio_follow_gain_anchored(
+        &session.gain_anchor, limit_volume(HEADPHONE_AUDIO_VOLUME_MAX), before, change_db);
     if (after < before) {
         set_volume(after);
     }
     if (hal_audio_set_gain((HalAudioGain)gain)) {
         settings.gain = gain;
     } else {
+        session.gain_anchor.state = saved;
         menu.settings.gain = settings.gain;
         gain_refused = true;
         after = before;
@@ -1096,7 +1097,7 @@ static void step_volume(int step, uint32_t now_ms)
     uint8_t level = usb_dac_menu_level(&settings, step, HAL_AUDIO_VOLUME_MAX);
     if (level == settings.volume) {
         port->hid.volume_step = 0;
-    } else if (display.on && session.menu_open) {
+    } else if (session.display.on && session.menu_open) {
         follow_menu(step > 0 ? KEY_VOLUME_UP : KEY_VOLUME_DOWN, now_ms);
     } else {
         set_volume(level);
@@ -1152,16 +1153,16 @@ static void next_page(void)
 static void follow_back(HalKeyTransition key)
 {
     if (key.pressed) {
-        keys.back_armed = !display.on || !session.menu_open;
-        keys.back_pressed_ms = key.time_ms;
-        if (!keys.back_armed) {
+        session.keys.back_armed = !session.display.on || !session.menu_open;
+        session.keys.back_pressed_ms = key.time_ms;
+        if (!session.keys.back_armed) {
             follow_menu(KEY_BACK, key.time_ms);
         }
-    } else if (keys.back_armed) {
-        keys.back_armed = false;
-        if (deadline_elapsed(key.time_ms, keys.back_pressed_ms, KEY_HOLD_MS)) {
+    } else if (session.keys.back_armed) {
+        session.keys.back_armed = false;
+        if (deadline_elapsed(key.time_ms, session.keys.back_pressed_ms, KEY_HOLD_MS)) {
             session.next = DAC_NEXT_MODES;
-        } else if (display.on) {
+        } else if (session.display.on) {
             next_page();
         }
     }
@@ -1171,13 +1172,13 @@ static void follow_back(HalKeyTransition key)
 static void follow_power(HalKeyTransition key)
 {
     if (key.pressed) {
-        display.power_held = true;
-        display.power_turns = 0;
-        display.power_pressed_ms = key.time_ms;
-    } else if (display.power_held) {
-        display.power_held = false;
-        if (!deadline_elapsed(key.time_ms, display.power_pressed_ms, KEY_HOLD_MS)) {
-            set_display(!display.on);
+        session.display.power_held = true;
+        session.display.power_turns = 0;
+        session.display.power_pressed_ms = key.time_ms;
+    } else if (session.display.power_held) {
+        session.display.power_held = false;
+        if (!deadline_elapsed(key.time_ms, session.display.power_pressed_ms, KEY_HOLD_MS)) {
+            set_display(!session.display.on);
         }
     }
 }
@@ -1206,7 +1207,7 @@ static void close_menu(uint32_t time_ms)
 
 static void hold_play(uint32_t time_ms)
 {
-    if (!display.on) {
+    if (!session.display.on) {
         return;
     }
     if (session.menu_open) {
@@ -1229,9 +1230,9 @@ static void leave(uint32_t time_ms)
 
 static void tap_play(uint32_t time_ms)
 {
-    if (display.on && scene->back_focused) {
+    if (session.display.on && scene->back_focused) {
         leave(time_ms);
-    } else if (display.on && session.menu_open) {
+    } else if (session.display.on && session.menu_open) {
         follow_menu(KEY_PLAY, time_ms);
     } else {
         usb_audio_hid_key(&port->hid, KEY_PLAY, true, time_ms);
@@ -1241,13 +1242,13 @@ static void tap_play(uint32_t time_ms)
 
 static void tap_or_leave(uint32_t time_ms)
 {
-    bool second = keys.play_tapped;
-    keys.play_tapped = false;
+    bool second = session.keys.play_tapped;
+    session.keys.play_tapped = false;
     if (second) {
         leave(time_ms);
-    } else if (display.on && scene->double_back && !scene->back_focused) {
-        keys.play_tapped = true;
-        keys.play_tapped_ms = time_ms;
+    } else if (session.display.on && scene->double_back && !scene->back_focused) {
+        session.keys.play_tapped = true;
+        session.keys.play_tapped_ms = time_ms;
     } else {
         tap_play(time_ms);
     }
@@ -1255,12 +1256,13 @@ static void tap_or_leave(uint32_t time_ms)
 
 static void settle_tap(uint32_t now_ms, uint32_t wait_ms)
 {
-    if (keys.play_tapped && !keys.play_held &&
-        deadline_elapsed(now_ms, keys.play_tapped_ms, wait_ms)) {
-        keys.play_tapped = false;
+    if (session.keys.play_tapped && !session.keys.play_held &&
+        deadline_elapsed(now_ms, session.keys.play_tapped_ms, wait_ms)) {
+        session.keys.play_tapped = false;
         tap_play(now_ms);
     }
-    if (scene->back_focused && deadline_elapsed(now_ms, display.last_key_ms, BACK_REST_MS)) {
+    if (scene->back_focused &&
+        deadline_elapsed(now_ms, session.display.last_key_ms, BACK_REST_MS)) {
         focus_back(false);
     }
 }
@@ -1268,11 +1270,11 @@ static void settle_tap(uint32_t now_ms, uint32_t wait_ms)
 static void follow_play(HalKeyTransition key)
 {
     if (key.pressed) {
-        keys.play_held = true;
-        keys.play_pressed_ms = key.time_ms;
-    } else if (keys.play_held) {
-        keys.play_held = false;
-        if (deadline_elapsed(key.time_ms, keys.play_pressed_ms, KEY_HOLD_MS)) {
+        session.keys.play_held = true;
+        session.keys.play_pressed_ms = key.time_ms;
+    } else if (session.keys.play_held) {
+        session.keys.play_held = false;
+        if (deadline_elapsed(key.time_ms, session.keys.play_pressed_ms, KEY_HOLD_MS)) {
             hold_play(key.time_ms);
         } else {
             tap_or_leave(key.time_ms);
@@ -1299,7 +1301,7 @@ static void turn_menu(int direction, uint32_t time_ms)
 
 static void turn_pages(HalWheelEvent wheel)
 {
-    bool page = wheel_turn_page(&keys.page_turn, wheel.detents, wheel.dt_ms);
+    bool page = wheel_turn_page(&session.keys.page_turn, wheel.detents, wheel.dt_ms);
     if (scene->back_focused) {
         if (wheel.detents > 0) {
             focus_back(false);
@@ -1324,23 +1326,23 @@ static void turn_pages(HalWheelEvent wheel)
 
 static void turn_power(int count)
 {
-    display.power_turns = (uint8_t)(display.power_turns + count);
-    if (display.power_turns >= POWER_SPIN_DETENTS) {
-        display.power_held = false;
+    session.display.power_turns = (uint8_t)(session.display.power_turns + count);
+    if (session.display.power_turns >= POWER_SPIN_DETENTS) {
+        session.display.power_held = false;
         session.next = DAC_NEXT_MODES;
     }
 }
 
 static void follow_wheel(HalWheelEvent wheel)
 {
-    if (!display.on || wheel.detents == 0) {
+    if (!session.display.on || wheel.detents == 0) {
         return;
     }
     settle_tap(wheel.time_ms, 0);
     wake_chrome(wheel.time_ms);
     int direction = wheel.detents > 0 ? 1 : -1;
     int count = wheel.detents * direction;
-    if (wheel.held == (1u << KEY_POWER) && display.power_held) {
+    if (wheel.held == (1u << KEY_POWER) && session.display.power_held) {
         turn_power(count);
     } else if (wheel.held != 0) {
         return;
@@ -1367,18 +1369,19 @@ static __attribute__((noinline)) void follow_key(HalKeyTransition key)
 #else
     } else if (key.key == KEY_BACK) {
         follow_back(key);
-    } else if (display.on && session.menu_open && (key.key > KEY_VOLUME_DOWN || !menu.adjusting)) {
+    } else if (session.display.on && session.menu_open &&
+               (key.key > KEY_VOLUME_DOWN || !menu.adjusting)) {
         if (key.pressed) {
             follow_menu((Key)key.key, key.time_ms);
         }
-    } else if (display.on && key.key == KEY_MENU && key.pressed) {
+    } else if (session.display.on && key.key == KEY_MENU && key.pressed) {
         open_menu(key.time_ms);
 #endif
     } else {
         step_volume(usb_audio_hid_key(&port->hid, key.key, key.pressed, key.time_ms), key.time_ms);
     }
 #if BOARD_INPUT_HAS_WHEEL
-    if (!key.pressed && key.key != KEY_POWER && !display.on && settings.buttons_wake) {
+    if (!key.pressed && key.key != KEY_POWER && !session.display.on && settings.buttons_wake) {
         set_display(true);
     }
 #endif
@@ -1437,7 +1440,7 @@ static void refresh(uint32_t now_ms, uint32_t *refreshed)
 #if BOARD_POWER_HAS_DAC_CHARGE
     follow_charging();
 #endif
-    if (!display.on) {
+    if (!session.display.on) {
         return;
     }
     if (session.menu_open) {
@@ -1492,9 +1495,9 @@ static void step_dac_test(uint32_t now_ms)
 static void serve(void)
 {
 #if BOARD_INPUT_HAS_WHEEL
-    keys = (DacInput){0};
+    session.keys = (DacInput){0};
 #else
-    keys.back_armed = false;
+    session.keys.back_armed = false;
 #endif
     session.shown_battery = (HalBattery){0};
     show_battery(dac_status());
@@ -1515,12 +1518,12 @@ static void serve(void)
 #ifdef ECHO_DEBUG_LOOP
         step_dac_test(now);
 #endif
-        if (display.on && settings.use_screen_timeout && settings.screen_timeout_ms != 0 &&
-            deadline_elapsed(now, display.last_key_ms, settings.screen_timeout_ms)) {
+        if (session.display.on && settings.use_screen_timeout && settings.screen_timeout_ms != 0 &&
+            deadline_elapsed(now, session.display.last_key_ms, settings.screen_timeout_ms)) {
             set_display(false);
         }
         step_meter(now);
-        if (!display.format_pending) {
+        if (!session.display.format_pending) {
             step_look(now);
             serve_text_usb();
             refresh(now, &refreshed);
@@ -1549,15 +1552,13 @@ static void start_session(void)
     uint32_t *ring = board_audio_stream_ring(&frames);
     usb_audio_sink_init(&sink, ring, frames);
     set_sink_headphones(hal_audio_headphones());
-    session = (DacSession){0};
-    keys = (DacInput){0};
+    session = (DacSession){.display = {.on = true}};
     max_poll_gap_us = 0;
     max_poll_gap_pc = 0;
     gain_refused = false;
     open_rate = 0;
     *scene = (UsbScene){
         .state = USB_SCENE_DAC_CHOOSE, .page = shared->usb_page, .service = serve_drawing_usb};
-    display = (DacDisplay){.on = true};
     scene->chrome = true;
     usb_dac_stage_start(scene, &sink, serve_look_usb);
     settings = app_dac_settings();
@@ -1575,7 +1576,7 @@ static void start_session(void)
     if (!shared->dac_volume_known) {
         shared->dac_volume = (uint8_t)SETTINGS_DEFAULT_DAC_VOLUME;
     }
-    shared->dac_volume = headphone_audio_limit(hal_audio_headphones(), shared->dac_volume);
+    shared->dac_volume = limit_volume(shared->dac_volume);
     settings.volume = shared->dac_volume;
     hal_audio_set_volume(shared->dac_volume);
     extra_font_hold_for_dac(app_theme(), app_headphone_profiles(), DAC_HINTS,
@@ -1626,7 +1627,7 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
         session.connected_ms = hal_clock_milliseconds();
         session.tally.counted_ms = session.connected_ms;
         session.meter_ms = session.connected_ms;
-        display.last_key_ms = session.connected_ms;
+        session.display.last_key_ms = session.connected_ms;
         session.underruns_before = hal_audio_stats().output_underruns;
         text_set_service(serve_text_usb);
         use_choices(settings.usb_audio);
@@ -1666,7 +1667,7 @@ void usb_dac_session(UsbShared *state, const DacEqProgram *programs)
     usb_screen_capture(dac_status(), scene, CAPTURE_DAC, CAPTURE_DAC_SLOT);
     board_audio_set_attenuation(0);
     usb_power_down();
-    if (!display.on) {
+    if (!session.display.on) {
         hal_display_set_power(true);
     }
     remember(before);

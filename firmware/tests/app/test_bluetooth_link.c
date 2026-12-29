@@ -1601,6 +1601,46 @@ static void queued_skip_and_play_before_step_still_cancels_reconnect(void)
     CHECK(toast_is("Cancelled"));
 }
 
+static bool reversed_tracks(void *context, uint16_t first, uint16_t count, uint16_t *output)
+{
+    (void)context;
+    for (uint16_t index = 0; index < count; index++) {
+        output[index] = (uint16_t)(1u - (first + index));
+    }
+    return first + count <= 2;
+}
+
+static void adopting_a_new_order_while_waiting_does_not_cancel_reconnect(void)
+{
+    fresh();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    save_on_bluetooth(&BUDS);
+    start();
+    play();
+    step(START_MS + 100);
+    CHECK(link.awaiting);
+    TrackOrder order;
+    CHECK_EQUAL(STORE_EMPTY, player_storage_order(&player.storage, &order, NULL));
+    TrackOrderJob job = {0};
+    CHECK(track_order_job_begin(&job, &order, (TrackOrderSource){reversed_tracks, NULL, 2},
+                                (TrackOrderEdit){.operation = TRACK_ORDER_COPY}));
+    while (track_order_job_step(&job) == STORE_WORKING) {
+    }
+    CHECK_EQUAL(STORE_DONE, job.write.result);
+    CHECK(player_use_order(&player, &order, 0));
+    player_toggle_pause(&player);
+    step(START_MS + 1200);
+    CHECK(link.awaiting);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(fake_hal_bluetooth_powered());
+    player_toggle_pause(&player);
+    step(START_MS + 1400);
+    CHECK(!link.awaiting);
+    CHECK_EQUAL(PLAYER_PAUSED, player.state);
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK(toast_is("Cancelled"));
+}
+
 static void timeout_does_not_interrupt_manual_bluetooth_browsing(void)
 {
     fresh();
@@ -1868,6 +1908,7 @@ int main(void)
         TEST_CASE(changing_track_does_not_restart_the_connection_timeout),
         TEST_CASE(one_press_cancels_after_skipping_while_waiting),
         TEST_CASE(queued_skip_and_play_before_step_still_cancels_reconnect),
+        TEST_CASE(adopting_a_new_order_while_waiting_does_not_cancel_reconnect),
         TEST_CASE(timeout_does_not_interrupt_manual_bluetooth_browsing),
         TEST_CASE(wired_headphones_play_at_once_instead_of_waiting),
         TEST_CASE(plugging_in_while_waiting_plays_on_the_wired_headphones),

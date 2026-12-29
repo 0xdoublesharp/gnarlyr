@@ -10,6 +10,10 @@
 #include "ui/icons.h"
 #include "ui/record_art.h"
 
+enum {
+    LARGE_ROW_CHUNK = 4
+};
+
 void now_playing_cover_draw(Canvas *canvas, Image cover, Rect area, bool edge)
 {
     if (edge) {
@@ -173,14 +177,11 @@ static bool draw_large_cover_native(const CoverCache *covers, Canvas *canvas, Re
         return covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(visible.y - art.y),
                                 (uint32_t)visible.height, target);
     }
-    StoredRows *stored = playing_work_stored(covers, NULL);
-    stored->first = COVER_MAX_SIZE;
-    Color *rows = stored->pixels;
-    int chunk = PLAYING_STORED_PIXELS / side;
+    Color rows[LARGE_ROW_CHUNK * COVER_MAX_SIZE];
     int end_y = visible.y + visible.height;
     int offset_x = visible.x - art.x;
-    for (int y = visible.y; y < end_y; y += chunk) {
-        int take = end_y - y < chunk ? end_y - y : chunk;
+    for (int y = visible.y; y < end_y; y += LARGE_ROW_CHUNK) {
+        int take = end_y - y < LARGE_ROW_CHUNK ? end_y - y : LARGE_ROW_CHUNK;
         if (!covers_read_rows(&covers->covers, covers->full_record, (uint32_t)(y - art.y),
                               (uint32_t)take, rows)) {
             return false;

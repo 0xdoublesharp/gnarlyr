@@ -63,40 +63,40 @@ typedef struct CoverMatch {
 } CoverMatch;
 
 typedef struct CoverState {
+    const CoverJob *job;
+    uint32_t write_offset;
+    uint32_t band_writes;
+    uint32_t capacity;
+    uint32_t count;
+    uint32_t kept;
+    uint32_t next_slot;
+    uint32_t key;
+    uint32_t folder_count;
+    uint32_t listed_folder;
+    bool separate;
+    bool read_failed, header_cleared, destructive;
+    CoverEntry *index;
+    uint16_t *slots;
+    uint8_t *claimed;
+    CoverLinks *links;
+    uint16_t *references;
+    uint8_t *decode_memory;
+    uint32_t decode_size;
+    CoverLayout layout;
+    ImageSource art;
+    LibraryAlbum album;
     Library library;
+    CoverMatch listed;
     TrackTags tags;
     TagPictureReader picture;
     ScanEntry entry;
-    LibraryAlbum album;
-    bool separate;
-    uint32_t key;
     char path[SCAN_PATH_CAPACITY + 2];
     CoverMatch matches[STEM_COUNT];
     uint32_t crc[CRC_VALUES];
     uint16_t band[BAND_PIXELS];
     uint16_t half[COVER_HALF_PIXELS];
     uint16_t folders[MAX_FOLDERS];
-    uint32_t folder_count;
-    uint32_t listed_folder;
-    CoverMatch listed;
-    CoverLayout layout;
-    CoverEntry *index;
-    uint16_t *slots;
-    uint8_t *claimed;
     CoverLinks buckets[COVER_BUCKETS];
-    CoverLinks *links;
-    uint16_t *references;
-    uint32_t capacity;
-    uint32_t count;
-    uint32_t kept;
-    uint32_t next_slot;
-    uint8_t *decode_memory;
-    uint32_t decode_size;
-    const CoverJob *job;
-    ImageSource art;
-    uint32_t write_offset;
-    uint32_t band_writes;
-    bool read_failed;
 } CoverState;
 
 static uint8_t *take(uint8_t **cursor, uint8_t *end, uint32_t bytes)
@@ -188,10 +188,8 @@ static CoverState *prepare(const CoverJob *job, uint32_t tracks, CoverLayout lay
     state->links = links;
     state->references = references;
     state->capacity = capacity;
-    state->count = 0;
-    state->next_slot = 0;
-    state->band_writes = 0;
-    state->read_failed = false;
+    state->count = state->next_slot = state->band_writes = 0;
+    state->read_failed = state->header_cleared = false;
     state->listed_folder = NO_FOLDER;
     init_crc(state->crc);
     state->decode_memory = cursor;
@@ -649,9 +647,21 @@ static void pack_pixels(uint16_t *pixels, uint32_t count)
     }
 }
 
+__attribute__((noinline)) static bool clear_header(const CoverJob *job)
+{
+    uint8_t header[COVERS_HEADER_SIZE] = {0};
+    return write_bytes(job, 0, header, sizeof header);
+}
+
 static bool write_band(void *context, CoverBand band, uint16_t *pixels)
 {
     CoverState *state = context;
+    if (state->destructive && !state->header_cleared) {
+        if (!clear_header(state->job)) {
+            return false;
+        }
+        state->header_cleared = true;
+    }
     uint32_t count = band.rows * COVER_BUILD_SIZE;
     pack_pixels(pixels, count);
     state->band_writes++;
@@ -763,6 +773,7 @@ static bool place_cover(CoverState *state, const ArtFile *art, CoverStats *stats
         return false;
     }
     uint32_t before = state->band_writes;
+    state->destructive = !state->kept || (known && state->slots[position] == slot);
     if (art->stamp && matching_slot(state, art->stamp, &slot)) {
         stats->reused++;
     } else if (!decode_and_write(state, state->job, art, slot)) {
@@ -929,12 +940,6 @@ static bool write_table(const CoverState *state, const CoverJob *job, bool stamp
     return true;
 }
 
-static bool clear_header(const CoverJob *job)
-{
-    uint8_t header[COVERS_HEADER_SIZE] = {0};
-    return write_bytes(job, 0, header, sizeof header);
-}
-
 static bool write_header(const CoverState *state, const CoverJob *job)
 {
     uint8_t header[COVERS_HEADER_SIZE] = {'D', 'S', 'C', 'V'};
@@ -1036,9 +1041,6 @@ ScanResult cover_build(const CoverJob *job, CoverStats *stats)
     state->job = job;
     if (!keep_present(state, stats->albums)) {
         return stop_requested(job) ? SCAN_STOPPED : SCAN_READ_FAILED;
-    }
-    if (!state->kept && stats->albums > 0 && !clear_header(job)) {
-        return SCAN_WRITE_FAILED;
     }
     return finish(state, job, stats, build_albums(state, job, stats));
 }

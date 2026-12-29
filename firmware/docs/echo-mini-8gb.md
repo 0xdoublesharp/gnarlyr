@@ -38,7 +38,7 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 ## Audio & power
 
 - **Dual DACs & outputs:** Identical to ECHO MINI (512 MB) — dual Cirrus Logic **CS43131** chips (`BOARD_DAC_FAMILY = 2`, `BOARD_DAC_CHIPS = 2`), 3.5 mm (`GPIO0.13` high = plugged) and 4.4 mm (`GPIO2.8` active-low = plugged, `BOARD_JACK_BALANCED_ACTIVE_LOW = 1`, `BOARD_JACK_HAS_PULLS = 0`) outputs, DAC mute `GPIO2.0`, DAC reset `GPIO2.1`, DAC enables `GPIO2.14` and `GPIO2.2`, amp enable `GPIO1.4`.
-- **Gain, EQ & DSD path:** Low gain uses `0x10` (1.0 Vrms), Medium uses `0x20` (1.41 Vrms, 3 steps above Low), and High uses `0x31` (2.0 Vrms, 6 steps above Low; see [ECHO MINI sound levels](echo-mini-512.md#sound-levels)). Local PCM uses software EQ (`BOARD_AUDIO_HAS_HW_EQ = 0`); USB DAC mode runs PCM only (no hardware EQ, no DoP64); local DSD converts to 88.2 kHz PCM.
+- **Gain, EQ & DSD path:** Low gain uses `0x10` (1.0 Vrms), Medium uses `0x20` (1.41 Vrms, 3 steps above Low), and High uses `0x31` (2.0 Vrms, 6 steps above Low; see [ECHO MINI sound levels](echo-mini-512.md#sound-levels)). Software EQ handles both local PCM and USB DAC PCM (`BOARD_AUDIO_HAS_HW_EQ = 0`); USB DAC mode runs PCM only (no hardware EQ, no DoP64); local DSD converts to 88.2 kHz PCM.
 - **Bluetooth transmit:** Shares the UART1 SBC transmit path with 0.5 dB steps across levels 1–60 and `BOARD_AUDIO_BT_HIGH_TOP = 12` (0 dB on Low, −3 dB on Medium, −6 dB on High, ~1.0 Vrms full scale).
 - **Charging & shutdown:** No USB supply-cut mode (`BOARD_POWER_HAS_USB_SUPPLY_CONTROL = 0`, `BOARD_POWER_HAS_POWER_PAIR = 0`). Unlike the 512 MB SD NAND model, shutdown does not run SD NAND pin release (`BOARD_POWER_SD_NAND_SHUTDOWN = 0`).
 

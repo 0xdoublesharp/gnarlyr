@@ -78,6 +78,7 @@ static bool use_media(Player *player, const TrackOrder *order, uint16_t position
     player->paused_position_ms = 0;
     player->rewind_pause = RESUME_REWIND_NONE;
     player->spoken = disc->minutes == 0 && spoken_kind_of(identity.path) != SPOKEN_NONE;
+    player->newly_adopted = true;
     player->state = PLAYER_PAUSED;
     player->up_next_revision++;
     return true;

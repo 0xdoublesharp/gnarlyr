@@ -198,6 +198,59 @@ static void half_step_gain_compensation_follows_the_real_curve_without_overshoot
     }
 }
 
+static void anchored_gain_cycles_do_not_drift_and_recover_temporary_mutes(void)
+{
+    static const int PROFILES[][3] = {{0, 2, 3}, {0, 3, 6}};
+    static const uint8_t CEILINGS[] = {20, 40, HEADPHONE_AUDIO_VOLUME_MAX};
+    for (size_t p = 0; p < sizeof PROFILES / sizeof PROFILES[0]; p++) {
+        const int *db = PROFILES[p];
+        for (size_t c = 0; c < sizeof CEILINGS / sizeof CEILINGS[0]; c++) {
+            uint8_t ceiling = CEILINGS[c];
+            HeadphoneAudio profile = capped_at(ceiling);
+            for (int fine = 0; fine < 2; fine++) {
+                uint8_t max_steps = (uint8_t)(2 * ceiling);
+                uint8_t step_inc = fine ? 1 : 2;
+                for (uint8_t start = 0; start <= max_steps; start = (uint8_t)(start + step_inc)) {
+                    if (start == 1) {
+                        continue;
+                    }
+                    HeadphoneGainAnchor anchor = {0};
+                    uint8_t cur = start;
+                    int base_atten = start == 0 ? 0 : step_attenuation_ref(profile, start);
+                    for (int cycle = 0; cycle < 4; cycle++) {
+                        int gain = 0;
+                        for (int step = 0; step < 3; step++) {
+                            int next_gain = (gain + 1) % 3;
+                            cur = headphone_audio_follow_steps_anchored(
+                                &anchor, ceiling, cur, db[next_gain] - db[gain], fine != 0);
+                            if (start == 0) {
+                                CHECK_EQUAL(0, cur);
+                            } else if (cur != 0) {
+                                CHECK(step_attenuation_ref(profile, cur) >=
+                                      base_atten + 2 * db[next_gain]);
+                            }
+                            gain = next_gain;
+                        }
+                        CHECK_EQUAL(start, cur);
+                    }
+                }
+            }
+        }
+    }
+
+    HeadphoneGainAnchor high_anchor = {0};
+    uint8_t after_low = headphone_audio_follow_gain_anchored(&high_anchor, 40, 38, -6);
+    CHECK_EQUAL(40, after_low);
+    CHECK_EQUAL(34, headphone_audio_follow_gain_anchored(&high_anchor, 40, after_low, 6));
+
+    HeadphoneGainAnchor manual = {0};
+    uint8_t med = headphone_audio_follow_gain_anchored(&manual, 60, 13, 3);
+    CHECK_EQUAL(10, med);
+    uint8_t adjusted = 20;
+    CHECK_EQUAL(17, headphone_audio_follow_gain_anchored(&manual, 60, adjusted, 3));
+    CHECK_EQUAL(20, headphone_audio_follow_gain_anchored(&manual, 60, 17, -3));
+}
+
 static void clipping_never_occurs_before_combined_attenuation(void)
 {
     CHECK_EQUAL(2 * REPLAY_GAIN_UNITY,
@@ -252,6 +305,7 @@ int main(void)
         TEST_CASE(a_gain_round_trip_ends_where_it_began_in_the_linear_range),
         TEST_CASE(a_gain_change_in_either_direction_never_plays_louder_than_before),
         TEST_CASE(half_step_gain_compensation_follows_the_real_curve_without_overshoot),
+        TEST_CASE(anchored_gain_cycles_do_not_drift_and_recover_temporary_mutes),
         TEST_CASE(clipping_never_occurs_before_combined_attenuation),
         TEST_CASE(low_bit_scaling_matches_wide_division_at_both_clipping_boundaries),
         TEST_CASE(a_right_channel_increase_alone_requires_attenuation),

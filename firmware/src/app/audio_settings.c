@@ -60,13 +60,16 @@ AudioSettingsResult audio_settings_set_gain(SettingsStore *store, Player *player
         .next = {player->wired_steps, previous.dac_volume},
         .gain = gain,
         .change_db = hal_audio_gain_change_db((HalAudioGain)previous.gain, (HalAudioGain)gain)};
+    HeadphoneGainAnchor wired_anchor = store->wired_gain;
+    HeadphoneGainAnchor dac_anchor = store->dac_gain;
     if (change.change_db != 0) {
-        HeadphoneAudio active = hal_audio_headphones();
-        change.next.wired_steps = headphone_audio_follow_steps(
-            active, change.previous.wired_steps, change.change_db, previous.fine_volume);
+        uint8_t ceiling = hal_audio_headphones().ceiling;
+        change.next.wired_steps = headphone_audio_follow_steps_anchored(
+            &wired_anchor, ceiling, change.previous.wired_steps, change.change_db,
+            previous.fine_volume);
         next.volume = (uint8_t)(change.next.wired_steps / 2);
-        next.dac_volume =
-            headphone_audio_follow_gain(active, previous.dac_volume, change.change_db);
+        next.dac_volume = headphone_audio_follow_gain_anchored(
+            &dac_anchor, ceiling, previous.dac_volume, change.change_db);
         change.next.dac_volume = next.dac_volume;
     }
     if (!settings_store_publish(store, &next)) {
@@ -75,6 +78,8 @@ AudioSettingsResult audio_settings_set_gain(SettingsStore *store, Player *player
     if (!apply_gain(player, &change)) {
         return restore(store, &previous);
     }
+    store->wired_gain = wired_anchor;
+    store->dac_gain = dac_anchor;
     return player->wired_steps / 2 == previous.volume || !player->has_track || player_save(player)
                ? AUDIO_SETTINGS_SAVED
                : AUDIO_SETTINGS_NOT_SAVED;

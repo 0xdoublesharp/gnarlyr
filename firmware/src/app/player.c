@@ -204,7 +204,7 @@ static StartOutcome try_track(Player *player, uint32_t start_ms, bool from_bookm
         stop_playback(player, false);
         return START_SKIP;
     }
-    player->resumed_from_pause = false;
+    player->newly_adopted = player->resumed_from_pause = false;
     player->state = player->hold_pause ? PLAYER_PAUSED : PLAYER_PLAYING;
     return START_PLAYING;
 }
@@ -237,6 +237,7 @@ static uint32_t resume_position(const Player *player)
 
 static void resume_paused(Player *player)
 {
+    bool adopted = player->newly_adopted;
     uint32_t position = player_current_position(player);
     uint32_t target = resume_position(player);
     player->rewind_pause = RESUME_REWIND_NONE;
@@ -249,7 +250,8 @@ static void resume_paused(Player *player)
         hal_audio_resume();
         player->state = PLAYER_PLAYING;
     }
-    player->resumed_from_pause = player->state == PLAYER_PLAYING;
+    player->newly_adopted = false;
+    player->resumed_from_pause = player->state == PLAYER_PLAYING && !adopted;
 }
 
 static void restart_track(Player *player)

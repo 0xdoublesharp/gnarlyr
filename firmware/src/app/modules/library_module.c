@@ -257,7 +257,9 @@ static void step(AppScreens *screens, uint32_t now_ms)
 
 static void cancel(AppScreens *screens)
 {
-    discovery_playback_cancel(discovery_of(screens));
+    DiscoveryScreen *discovery = discovery_of(screens);
+    discovery_screen_cancel(discovery);
+    discovery_playback_cancel(discovery);
 }
 
 const LibraryModuleEntry LIBRARY_MODULE_ENTRY = {
