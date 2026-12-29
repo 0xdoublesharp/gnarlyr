@@ -222,7 +222,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.send_preview(machine, host, 1, PREVIEW_TOKEN)
         self.send_preview(machine, host, 2, PREVIEW_TOKEN, 1, 1)
         self.assert_preview(machine, host, 1, PREVIEW_TOKEN, 1)
-        self.assert_brightness(machine, 20)
+        self.assert_brightness(machine, 4)
 
         machine.run(until_ms=machine.milliseconds() + 3800)
         self.send_preview(machine, host, 4, PREVIEW_TOKEN)
