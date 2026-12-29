@@ -14,6 +14,7 @@
 enum {
     PHASE_STEPS = 16,
     SPOKES = 3,
+    SPOOL_STEPS = 96,
     HUB_TEETH = 6,
     SINE_SCALE = 16,
     LABEL_WIDTH = 160,
@@ -28,6 +29,14 @@ enum {
 
 static const int8_t SINE[PHASE_STEPS] = {0, 6,  11,  15,  16,  15,  11,  6,
                                          0, -6, -11, -15, -16, -15, -11, -6};
+// The two spools take 2304 and 2688 ms per turn. Even at half speed each frame advances.
+static const int8_t SPOOL_SINE[SPOOL_STEPS] = {
+    0,   2,   4,   6,   8,   10,  12,  14,  16,  18,  19,  21,  23,  24,  25,  27,
+    28,  29,  30,  30,  31,  31,  32,  32,  32,  32,  32,  31,  31,  30,  30,  29,
+    28,  27,  25,  24,  23,  21,  19,  18,  16,  14,  12,  10,  8,   6,   4,   2,
+    0,   -2,  -4,  -6,  -8,  -10, -12, -14, -16, -18, -19, -21, -23, -24, -25, -27,
+    -28, -29, -30, -30, -31, -31, -32, -32, -32, -32, -32, -31, -31, -30, -30, -29,
+    -28, -27, -25, -24, -23, -21, -19, -18, -16, -14, -12, -10, -8,  -6,  -4,  -2};
 static const NeonInk TAPE_INK = {.bright = COLOR_RGB(201, 145, 93), .halo = COLOR_RGB(128, 78, 49)};
 static const CassetteNowPlayingLayout PACKED_LAYOUT = {
     .body = {0, 0, THEME_CASSETTE_SHELL_WIDTH, THEME_CASSETTE_SHELL_HEIGHT},
@@ -325,20 +334,6 @@ bool cassette_now_playing_has_deck(const NowPlayingScreen *screen)
            !theme_art_draw(theme, &probe, THEME_ART_CASSETTE_LABEL, probe.bounds);
 }
 
-TapeDeck cassette_now_playing_deck(const NowPlayingScreen *screen)
-{
-    const Theme *theme = screen->config.theme;
-    const ThemeMetrics *metrics = &theme->metrics;
-    Rect area = {0, 0, metrics->screen_width, metrics->screen_height};
-    if (theme_is_portrait(theme)) {
-        Rect art = now_playing_screen_frame(screen, true).art;
-        int lead = metrics->padding / (now_playing_title_lift(theme) > 0 ? 2 : 1);
-        area.y = art.y - lead;
-        area.height = art.height + lead;
-    }
-    return tape_deck_layout(theme, area);
-}
-
 char cassette_now_playing_side(const NowPlayingScreen *screen)
 {
     const Player *player = screen->config.player;
@@ -398,12 +393,10 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
 
 static void draw_spokes(Canvas *canvas, Point center, int radius, int step, NeonInk rim)
 {
-    static const int8_t wave[] = {0, 8,  16,  23,  28,  31,  32,  31,  28,  23,  16,  8,
-                                  0, -8, -16, -23, -28, -31, -32, -31, -28, -23, -16, -8};
     for (int i = 0; i < SPOKES; i++) {
-        int angle = (step + i * 8) % 24;
-        int dx = wave[angle];
-        int dy = wave[(angle + 6) % 24];
+        int angle = (step + i * (SPOOL_STEPS / SPOKES)) % SPOOL_STEPS;
+        int dx = SPOOL_SINE[angle];
+        int dy = SPOOL_SINE[(angle + SPOOL_STEPS / 4) % SPOOL_STEPS];
         for (int r = radius / 4; r < radius - 7; r += 3) {
             Point at = {center.x + dx * r / 32, center.y + dy * r / 32};
             int width = (radius + r) / 7;
@@ -450,7 +443,8 @@ static void draw_spool(Canvas *canvas, Rect reel, const NowPlayingScreen *screen
         disc(canvas, center, r, TAPE_INK.halo);
         disc(canvas, center, r - 2, color_blend(TAPE_INK.halo, TAPE_INK.bright, 6));
     }
-    draw_flange(canvas, center, half, colors, (int)(reel_phase(screen) / (left ? 96 : 112) % 24));
+    draw_flange(canvas, center, half, colors,
+                (int)(reel_phase(screen) / (left ? 24 : 28) % SPOOL_STEPS));
 }
 
 static int reel_slot(uint32_t position, int index)

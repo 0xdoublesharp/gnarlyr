@@ -410,7 +410,7 @@ static void both_reels_turn_when_the_song_clock_restarts(void)
     size_t left = capture_reel(layout.reels[0], before);
     size_t right = capture_reel(layout.reels[1], before + left);
     screen.status.track++;
-    screen.now_ms = 160;
+    screen.now_ms = CASSETTE_NOW_PLAYING_FRAME_MS;
     cassette_now_playing_animate(&screen, &diff, true);
     capture_reel(layout.reels[0], pixels);
     CHECK(memcmp(before, pixels, left * sizeof(Color)) != 0);

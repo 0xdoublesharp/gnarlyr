@@ -36,6 +36,20 @@ void cassette_now_playing_format(HalAudioFormat format, char *buffer, size_t cap
     }
 }
 
+TapeDeck cassette_now_playing_deck(const NowPlayingScreen *screen)
+{
+    const Theme *theme = screen->config.theme;
+    const ThemeMetrics *metrics = &theme->metrics;
+    Rect area = {0, 0, metrics->screen_width, metrics->screen_height};
+    if (theme_is_portrait(theme)) {
+        Rect art = now_playing_screen_frame(screen, true).art;
+        int lead = metrics->padding / (now_playing_title_lift(theme) > 0 ? 2 : 1);
+        area.y = art.y - lead;
+        area.height = art.height + lead;
+    }
+    return tape_deck_layout(theme, area);
+}
+
 bool now_playing_tape_draw_reel_count(const NowPlayingScreen *now_playing, Canvas *canvas,
                                       TextStyle style, const char *place)
 {
