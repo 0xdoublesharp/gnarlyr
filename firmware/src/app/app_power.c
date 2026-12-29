@@ -56,6 +56,7 @@ void app_set_display(bool on)
             hal_system_set_clock_mhz(APP_WORK_CLOCK_MHZ);
         }
     } else {
+        app_screens.now_playing.quick.action = QUICK_CLOSED;
         hal_display_set_power(false);
     }
     app_use_wanted_clock();
@@ -147,9 +148,33 @@ void app_follow_listeners(void)
     }
 }
 
+static void offer_guide(uint32_t now_ms, bool busy)
+{
+    enum {
+        GUIDE_IDLE_MS = 4000
+    };
+    AppPowerState *pw = &app_power_state;
+    if (busy || app_top_screen() != &app_screens.home.screen ||
+        app_player.state == PLAYER_PLAYING || app_jobs.prepare_pending ||
+        app_jobs.rescan_requested || app_jobs.reload_pending || app_input_state.lock.locked ||
+        app_input_state.raw_held || pw->usb_chooser_charging || debug_runner_active()) {
+        pw->guide_since_ms = 0;
+    } else if (!pw->guide_since_ms) {
+        // Slow boots can spend several seconds loading the library before Home is usable.
+        pw->guide_since_ms = now_ms;
+    } else if (deadline_elapsed(now_ms, pw->guide_since_ms, GUIDE_IDLE_MS) &&
+               deadline_elapsed(now_ms, pw->power.last_activity_ms, GUIDE_IDLE_MS)) {
+        app_push_destination(&app_screens.modules.settings.settings.guide, now_ms);
+    }
+}
+
 CORE_COLD void app_explain_start(uint32_t now_ms)
 {
-    if (app.toast.visible || !app_power_state.display_on || app_fade_running()) {
+    bool busy = app.toast.visible || !app_power_state.display_on || app_fade_running();
+    if (app_settings.settings.guide_revision < GUIDE_REVISION) {
+        offer_guide(now_ms, busy);
+    }
+    if (busy) {
         return;
     }
     if (app_power_state.language_refused) {
@@ -264,6 +289,56 @@ static void follow_bluetooth_browsing(Screen *visible, uint32_t now_ms)
         app_bluetooth.browsing = false;
         app_bluetooth.search_now = false;
         app_bluetooth.unlinked_ms = now_ms;
+    }
+}
+
+static void show_lock(uint32_t now_ms)
+{
+    app_screens.now_playing.quick.action = QUICK_CLOSED;
+    app_show_toast_id_at(app_input_state.lock.locked ? STR_BUTTONS_LOCKED : STR_BUTTONS_UNLOCKED,
+                         now_ms);
+    power_policy_wake(&app_power_state.power, now_ms);
+}
+
+static void settle_power_tap(uint32_t now_ms)
+{
+    AppInputState *input = &app_input_state;
+    if (input->power_pending && deadline_reached(now_ms, input->power_deadline_ms)) {
+        input->power_pending = false;
+        if (!input->power_woke) {
+            power_policy_key(&app_power_state.power,
+                             (KeyEvent){.key = KEY_POWER, .gesture = KEY_GESTURE_PRESS}, now_ms);
+        }
+    }
+}
+
+CORE_COLD void app_power_tap(uint32_t now_ms)
+{
+    enum {
+        POWER_DOUBLE_MS = 300
+    };
+    AppInputState *input = &app_input_state;
+    // Power reports taps on release. Judge the second press by when it began.
+    settle_power_tap(input->keys.states[KEY_POWER].pressed_at_ms);
+    input->power_pending = !input->power_pending;
+    if (input->power_pending) {
+        input->power_deadline_ms = now_ms + POWER_DOUBLE_MS;
+        input->power_woke = !app_power_state.power.display_on;
+        power_policy_wake(&app_power_state.power, now_ms);
+    } else {
+        input->lock.locked = !input->lock.locked;
+        show_lock(now_ms);
+    }
+}
+
+void app_update_lock(uint32_t now_ms)
+{
+    KeyLock *lock = &app_input_state.lock;
+    if (!app_power_state.power.standby_active && key_lock_update(lock, now_ms)) {
+        show_lock(now_ms);
+    }
+    if (!lock->held[KEY_POWER]) {
+        settle_power_tap(now_ms);
     }
 }
 

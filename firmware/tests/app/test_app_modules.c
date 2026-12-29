@@ -39,7 +39,7 @@ enum {
     HOME_SETTINGS_ROW = 6,
     SETTINGS_PLAYBACK_ROW = 1,
     SETTINGS_CONNECTIONS_ROW = 5,
-    SETTINGS_LIBRARY_ROWS_UP = 2,
+    SETTINGS_LIBRARY_ROWS_UP = 3,
     LIBRARY_FORMAT_ROWS_UP = 1,
     SCRIPT_STEP_MS = 8,
     SCRIPT_MS = 100
@@ -94,6 +94,10 @@ static void tap(Key key)
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
     step();
+    if (key == KEY_POWER) {
+        now_ms += 300;
+        step();
+    }
 }
 
 static void wait_ms(uint32_t duration_ms)
@@ -913,11 +917,12 @@ static void settings_returns_from_about_to_its_own_module(void)
     CHECK(title_is("Settings"));
     CHECK_EQUAL(SCREEN_MODULE_SETTINGS, (int)fake_hal_loaded_module());
     tap(KEY_VOLUME_DOWN);
+    tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK(title_is("About"));
     CHECK_EQUAL(APP_ABOUT_MODULE, (int)fake_hal_loaded_module());
     tap(KEY_BACK);
-    move_down(1 + SETTINGS_PLAYBACK_ROW);
+    move_down(2 + SETTINGS_PLAYBACK_ROW);
     tap(KEY_PLAY);
     tap(KEY_PLAY);
     CHECK(title_is("Shuffle"));
@@ -1091,6 +1096,7 @@ static void after_a_music_check_the_screen_on_top_gets_its_module_back(void)
 {
     start_on_a_fresh_card();
     open_settings();
+    tap(KEY_VOLUME_DOWN);
     tap(KEY_VOLUME_DOWN);
     tap(KEY_PLAY);
     CHECK(title_is("About"));

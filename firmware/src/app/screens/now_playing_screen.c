@@ -235,26 +235,16 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 
 static ScreenAction handle_app_key(void *context, KeyEvent event, uint32_t now_ms)
 {
-    if (event.key != KEY_PLAY || event.gesture != KEY_GESTURE_LONG_PRESS ||
-        event.chord != KEY_CHORD_NONE) {
-        return handle_key(context, event, now_ms);
-    }
-    NowPlayingScreen *now_playing = context;
-    refresh(now_playing, now_ms);
-    if (!now_playing->status.has_track) {
+    NowPlayingScreen *playing = context;
+    if (now_playing_quick_key(playing, &event, now_ms)) {
         return screen_action_none();
     }
-    AppScreens *screens = (AppScreens *)((char *)now_playing - offsetof(AppScreens, now_playing));
-    Screen *actions = browse_pool_song_actions(&screens->browse, now_playing->status.track,
-                                               now_playing->title, now_ms);
-    browse_offer_favorite_removal(&screens->browse);
-    browse_offer_skipping(&screens->browse);
-    browse_offer_folder(&screens->browse);
-#if BOARD_INPUT_HAS_WHEEL
-    browse_offer_leaving(&screens->browse, now_playing->below, now_playing->config.quick_settings,
-                         now_playing->config.lyrics);
-#endif
-    return screen_action_push(actions);
+    if (event.key == KEY_PLAY && event.gesture == KEY_GESTURE_LONG_PRESS &&
+        event.chord == KEY_CHORD_NONE) {
+        refresh(playing, now_ms);
+        return now_playing_actions(playing, now_ms);
+    }
+    return handle_key(context, event, now_ms);
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -311,6 +301,7 @@ static void update(void *context, uint32_t now_ms)
     NowPlayingScreen *now_playing = context;
     uint32_t before = now_playing->now_ms;
     refresh(now_playing, now_ms);
+    now_playing_quick_update(now_playing, now_ms);
     if ((BOARD_INPUT_HAS_WHEEL || now_playing->screen.full_screen) &&
         now_playing_hints_wanted(now_playing, before) &&
         !now_playing_hints_wanted(now_playing, now_ms)) {
@@ -479,6 +470,9 @@ static void draw(void *context, Canvas *canvas)
         cover_tint_swap(&cover_tint.colors);
     }
     paint(context, canvas);
+    if (now_playing->quick.action != QUICK_CLOSED) {
+        now_playing_quick_draw(now_playing, canvas);
+    }
     if (tinted) {
         cover_tint_swap(&cover_tint.colors);
     }

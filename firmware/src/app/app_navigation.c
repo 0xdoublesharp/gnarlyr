@@ -134,6 +134,9 @@ void app_continue_mixtape(uint32_t now_ms)
 
 void app_screen_changed(void)
 {
+    if (app_top_screen() != &app_screens.now_playing.screen) {
+        app_screens.now_playing.quick.action = QUICK_CLOSED;
+    }
 #if BOARD_INPUT_HAS_WHEEL
     app_input_state.back_side = 0;
 #endif
@@ -467,7 +470,7 @@ void app_commit_dac_headphones(void)
     app_jobs.headphones_chosen = 0;
 }
 
-void app_push_destination(Screen *destination, uint32_t now_ms)
+__attribute__((noinline)) void app_push_destination(Screen *destination, uint32_t now_ms)
 {
     if (destination != NULL && push_screen(destination, now_ms)) {
         app_screen_changed();

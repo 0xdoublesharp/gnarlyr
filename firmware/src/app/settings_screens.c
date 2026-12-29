@@ -1515,11 +1515,12 @@ static const uint8_t GROUP_FIRST[LIST_GROUPS + 1] = {
 static const StringId GROUP_TITLES[SETTINGS_GROUP_COUNT] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
-    STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
+    STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT,
+    STR_QUICK_GUIDE};
 
 static const IconId GROUP_ICONS[SETTINGS_GROUP_COUNT] = {
     ICON_AUDIO, ICON_NOW_PLAYING, ICON_COMPUTER, ICON_GLOBE, ICON_POWER,
-    ICON_USB,   ICON_CONTROLS,    ICON_ALBUM,    ICON_INFO};
+    ICON_USB,   ICON_CONTROLS,    ICON_ALBUM,    ICON_INFO,  ICON_BOOK};
 
 static int group_of(const MenuItem *row)
 {
@@ -1612,6 +1613,7 @@ static void bind_groups(SettingsScreens *screens)
     screens->groups[SETTINGS_GROUP_BUTTONS].context = screens;
     screens->groups[SETTINGS_GROUP_ABOUT].select = open_about;
     screens->groups[SETTINGS_GROUP_ABOUT].context = screens;
+    welcome_guide_bind(screens);
 }
 
 static void bind_card_rows(SettingsScreens *screens)

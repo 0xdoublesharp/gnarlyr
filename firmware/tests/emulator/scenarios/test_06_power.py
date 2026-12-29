@@ -84,7 +84,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_only_the_user_volume_changed(session)
 
     def test_a_long_power_press_folds_the_wireframe_before_the_power_is_cut(self):
-        session = self.session()
+        # The wire animation uses the playback overlay available from Home.
+        session = self.session_after_guide()
         machine = session.machine
         session.run_to_home_screen()
         machine.run(until_ms=COLD_REPORT_MS + 500)

@@ -27,7 +27,7 @@ enum {
     CLICK_MS = 150,
     HOME_ROWS = 7,
     MUSIC_ROWS = 12,
-    SETTINGS_ROWS = 9,
+    SETTINGS_ROWS = 10,
     GROUP_ROWS = 20,
     MOST_CLICKS = 80
 };
@@ -52,6 +52,9 @@ static void tap(Key key)
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
+    if (key == KEY_POWER) {
+        wait_ms(300);
+    }
 }
 
 static bool title_is(const char *title)
@@ -97,6 +100,85 @@ static void start_with(const Settings *settings)
     app_start();
     wait_ms(1200);
     CHECK(title_is("Home"));
+}
+
+static void a_guide_waits_for_home_and_stays_dismissed_after_a_restart(void)
+{
+    Settings previous = settings_defaults();
+    previous.brightness = 4;
+    for (int upgrade = 0; upgrade < 2; upgrade++) {
+        start_with(upgrade ? &previous : NULL);
+        CHECK_EQUAL(0, app_settings.settings.guide_revision);
+        app_power_state.power.last_activity_ms = now_ms - 5000;
+        app_jobs.reload_pending = true;
+        app_explain_start(now_ms);
+        app_jobs.reload_pending = false;
+        app_explain_start(now_ms);
+        wait_ms(3000);
+        CHECK(title_is("Home"));
+        wait_ms(1100);
+        CHECK(title_is("Welcome"));
+        tap(KEY_PLAY);
+        CHECK(title_is("Now Playing"));
+        tap(KEY_BACK);
+        CHECK(title_is("Home"));
+        SettingsStore saved;
+        settings_store_load(&saved);
+        CHECK_EQUAL(GUIDE_REVISION, saved.settings.guide_revision);
+        if (upgrade) {
+            CHECK_EQUAL(4, saved.settings.brightness);
+        }
+        start_with(&saved.settings);
+        wait_ms(5000);
+        CHECK(title_is("Home"));
+    }
+}
+
+static void replaying_the_guide_allows_reading_to_the_end(void)
+{
+    Settings previous = settings_defaults();
+    previous.guide_revision = 31;
+    previous.button_hints = false;
+    start_with(&previous);
+    SettingsScreens *settings = &app_screens.modules.settings.settings;
+    app_push_destination(&settings->menu.screen, now_ms);
+    CHECK(title_is("Settings"));
+    const MenuItem *guide = &settings->groups[SETTINGS_GROUP_GUIDE];
+    app_push_destination(guide->select(guide->context).target, now_ms);
+    CHECK(title_is("Welcome"));
+    for (int page = 0; page < 5; page++) {
+        CHECK_EQUAL(page, settings->guide_page);
+        tap(KEY_PLAY);
+    }
+    CHECK(title_is("Settings"));
+    CHECK_EQUAL(31, app_settings.settings.guide_revision);
+}
+
+static void guide_tips_follow_the_current_button_assignments(void)
+{
+    Settings settings = settings_defaults();
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? STR_CHIP_WHEEL : STR_BUTTON_TRACK_ACTIONS,
+                button_settings_quick_key(&settings));
+    settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_NEXT;
+    CHECK_EQUAL(STR_BUTTON_NEXT, button_settings_meaning(&settings, PLAYBACK_PLAY_TAP));
+#if BOARD_INPUT_HAS_WHEEL
+    settings.wheel_buttons[WHEEL_BUTTON_TURN] = BUTTON_CHORD_SEEK;
+#endif
+    settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_NONE;
+    CHECK_EQUAL(STR_SETTINGS, button_settings_quick_key(&settings));
+    settings.button_actions[PLAYBACK_PLAY_HOLD] = BUTTON_ACTION_QUICK_MENU;
+    CHECK_EQUAL(BOARD_INPUT_HAS_WHEEL ? STR_CHIP_HOLD_CENTER : STR_BUTTON_PLAY_HOLD,
+                button_settings_quick_key(&settings));
+}
+
+static void a_newer_guide_is_never_downgraded(void)
+{
+    Settings future = settings_defaults();
+    future.guide_revision = 31;
+    start_with(&future);
+    wait_ms(5000);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(31, app_settings.settings.guide_revision);
 }
 
 static void a_new_player_starts_in_the_board_direction(void)
@@ -163,6 +245,12 @@ static void play_a_song(void)
     tap(KEY_PLAY);
     wait_ms(400);
     CHECK(title_is("Now Playing"));
+}
+
+static void play_with_direct_scrub(void)
+{
+    play_a_song();
+    app_settings.settings.wheel_buttons[WHEEL_BUTTON_TURN] = BUTTON_CHORD_SEEK;
 }
 
 static void side_keys_change_the_volume_in_menus_and_leave_the_list_alone(void)
@@ -498,7 +586,7 @@ static void a_nudge_of_the_wheel_never_spoils_a_double_click(void)
         NUDGES
     };
     for (int nudge = BEFORE; nudge < NUDGES; nudge++) {
-        play_a_song();
+        play_with_direct_scrub();
         int seeks = fake_hal_audio_seek_count();
         if (nudge == BEFORE) {
             turn(1);
@@ -567,9 +655,84 @@ static NowPlayingScrub *scrub(void)
     return &app_screens.now_playing.scrub;
 }
 
-static void a_turn_on_now_playing_scrubs_at_once(void)
+static void favorites_can_be_added_and_removed_from_the_quick_menu(void)
 {
     play_a_song();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    for (int pass = 0; pass < 2; pass++) {
+        turn(2);
+        CHECK_EQUAL(QUICK_FAVORITE, app_screens.now_playing.quick.action);
+        CHECK_EQUAL(pass ? STR_REMOVE_FROM_FAVORITE_PLAYLIST : STR_ADD_TO_FAVORITE_PLAYLIST,
+                    app_screens.now_playing.quick.favorite);
+        tap(KEY_PLAY);
+        CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+        CHECK(title_is("Now Playing"));
+        CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    }
+}
+
+static void a_click_highlights_and_only_center_changes_track(void)
+{
+    play_a_song();
+    uint16_t first = app_player_status().track;
+    turn(1);
+    CHECK_EQUAL(QUICK_NEXT, app_screens.now_playing.quick.action);
+    CHECK_EQUAL(first, app_player_status().track);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+    CHECK(first != app_player_status().track);
+    turn(-1);
+    CHECK_EQUAL(QUICK_PREVIOUS, app_screens.now_playing.quick.action);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(first, app_player_status().track);
+}
+
+static void quick_seek_previews_until_confirmed_and_back_cancels(void)
+{
+    play_a_song();
+    int seeks = fake_hal_audio_seek_count();
+    for (int pass = 0; pass < 2; pass++) {
+        turn(-2);
+        CHECK_EQUAL(QUICK_SEEK, app_screens.now_playing.quick.action);
+        tap(KEY_PLAY);
+        CHECK_EQUAL(QUICK_PREVIEW, app_screens.now_playing.quick.action);
+        turn(2);
+        CHECK_EQUAL(seeks, fake_hal_audio_seek_count());
+        if (pass == 0) {
+            double_click();
+            CHECK(title_is("Now Playing"));
+            CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+        }
+    }
+    uint32_t target = app_screens.now_playing.quick.position_ms;
+    tap(KEY_PLAY);
+    CHECK_EQUAL(seeks + 1, fake_hal_audio_seek_count());
+    CHECK_EQUAL(target, fake_hal_audio_last_seek());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void an_idle_quick_menu_and_a_new_track_clear_the_highlight(void)
+{
+    play_a_song();
+    uint16_t first = app_player_status().track;
+    turn(1);
+    wait_ms(4100);
+    CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+    CHECK_EQUAL(first, app_player_status().track);
+    turn(1);
+    turn(-1);
+    CHECK_EQUAL(QUICK_PLAY, app_screens.now_playing.quick.action);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    turn(1);
+    now_playing_player_command(&app_screens.now_playing, NOW_PLAYING_NEXT, now_ms);
+    wait_ms(50);
+    CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+}
+
+static void a_turn_on_now_playing_scrubs_at_once(void)
+{
+    play_with_direct_scrub();
     int volume = fake_hal_audio_volume();
     int seeks = fake_hal_audio_seek_count();
     turn(1);
@@ -591,7 +754,7 @@ static void a_turn_on_now_playing_scrubs_at_once(void)
 
 static void a_turn_still_scrubs_after_a_long_rest(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     turn(1);
     for (int pass = 0; pass < 60; pass++) {
         wait_ms(100);
@@ -603,7 +766,7 @@ static void a_turn_still_scrubs_after_a_long_rest(void)
 
 static void turning_with_center_held_never_scrubs(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     int seeks = fake_hal_audio_seek_count();
     fake_hal_queue_transition(KEY_PLAY, true, now_ms);
     wait_ms(40);
@@ -617,7 +780,7 @@ static void turning_with_center_held_never_scrubs(void)
 
 static void center_during_a_scrub_jumps_there_without_pausing(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     int seeks = fake_hal_audio_seek_count();
     turn(1);
     click();
@@ -1023,7 +1186,7 @@ static void a_locked_side_hold_never_skips(void)
 
 static void a_dark_or_locked_wheel_never_scrubs(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     int seeks = fake_hal_audio_seek_count();
     tap(KEY_POWER);
     CHECK(!fake_hal_display_on());
@@ -1042,7 +1205,7 @@ static void a_dark_or_locked_wheel_never_scrubs(void)
 
 static void leaving_now_playing_drops_a_scrub(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     int seeks = fake_hal_audio_seek_count();
     turn(1);
     fake_hal_queue_transition(KEY_VOLUME_DOWN, true, now_ms);
@@ -1247,11 +1410,11 @@ static void now_playing_shows_logo_instead_of_inaccessible_back_icon(void)
 
 static void a_multi_detent_turn_scrubs_now_playing_by_all_steps(void)
 {
-    play_a_song();
+    play_with_direct_scrub();
     fake_hal_queue_wheel(1, CLICK_MS, now_ms);
     wait_ms(CLICK_MS);
     uint32_t one_step = scrub()->target_ms - scrub()->base_ms;
-    play_a_song();
+    play_with_direct_scrub();
     fake_hal_queue_wheel(3, CLICK_MS, now_ms);
     wait_ms(CLICK_MS);
     CHECK(scrub()->active);
@@ -1276,6 +1439,10 @@ static void side_keys_still_move_in_menus_without_a_back_item(void)
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_guide_waits_for_home_and_stays_dismissed_after_a_restart),
+        TEST_CASE(a_newer_guide_is_never_downgraded),
+        TEST_CASE(guide_tips_follow_the_current_button_assignments),
+        TEST_CASE(replaying_the_guide_allows_reading_to_the_end),
         TEST_CASE(a_new_player_starts_in_the_board_direction),
         TEST_CASE(a_saved_direction_wins_over_the_board_direction),
 #if BOARD_INPUT_HAS_WHEEL
@@ -1302,6 +1469,10 @@ int main(void)
         TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
         TEST_CASE(a_click_then_a_turn_keeps_their_order),
         TEST_CASE(center_immediately_after_one_detent_opens_the_highlighted_row),
+        TEST_CASE(a_click_highlights_and_only_center_changes_track),
+        TEST_CASE(favorites_can_be_added_and_removed_from_the_quick_menu),
+        TEST_CASE(quick_seek_previews_until_confirmed_and_back_cancels),
+        TEST_CASE(an_idle_quick_menu_and_a_new_track_clear_the_highlight),
         TEST_CASE(a_turn_on_now_playing_scrubs_at_once),
         TEST_CASE(a_turn_still_scrubs_after_a_long_rest),
         TEST_CASE(turning_with_center_held_never_scrubs),

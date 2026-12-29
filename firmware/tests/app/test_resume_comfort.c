@@ -51,6 +51,9 @@ static void tap(Key key)
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
+    if (key == KEY_POWER) {
+        wait_ms(300);
+    }
 }
 
 static void hold(Key key, uint32_t duration)
@@ -688,6 +691,7 @@ static void the_rewind_row_turns_rewinding_off(void)
 {
     open_settings_row(1, 5, "Playback");
     CHECK(!saved_settings().rewind_on_resume);
+    app_settings.settings.buttons_wake = false;
     tap(KEY_POWER);
     fake_hal_audio_set_position(42000);
     tap(KEY_PLAY);

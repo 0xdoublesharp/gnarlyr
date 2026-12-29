@@ -534,6 +534,13 @@ if(CMAKE_CROSSCOMPILING)
             board/debug_usb_power.c board/panic.c board/persist_module.c board/profiler.c
             board/trial.c board/trial_script.c board/usb_report.c
             PROPERTIES COMPILE_OPTIONS -Oz)
+        # Keep the boot zeroing loop, FIFO transfers and division on their normal -O2 path.
+        get_target_property(compact_sources echo_device SOURCES)
+        list(REMOVE_ITEM compact_sources board/startup.c board/fifo_words.c board/wide_divide.c)
+        get_target_property(compact_flags echo_compact INTERFACE_COMPILE_OPTIONS)
+        list(REMOVE_ITEM compact_flags -Os)
+        set_property(SOURCE ${compact_sources} APPEND PROPERTY COMPILE_OPTIONS
+            "$<$<STREQUAL:$<TARGET_PROPERTY:NAME>,echo_device>:${compact_flags}>")
         set_property(SOURCE
             ${PROJECT_SOURCE_DIR}/src/app/debug_loop.c
             ${PROJECT_SOURCE_DIR}/src/app/debug_runner.c

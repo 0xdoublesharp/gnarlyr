@@ -114,6 +114,7 @@ typedef enum SettingsGroup {
     SETTINGS_GROUP_BUTTONS,
     SETTINGS_GROUP_LIBRARY,
     SETTINGS_GROUP_ABOUT,
+    SETTINGS_GROUP_GUIDE,
     SETTINGS_GROUP_COUNT
 } SettingsGroup;
 
@@ -213,10 +214,19 @@ struct SettingsScreens {
     bool card_needs_format;
     uint32_t missing_names;
     Screen *about;
+    Screen guide;
+    uint8_t guide_first;
+    uint8_t guide_page;
     uint8_t entries[SETTINGS_CHOICE_COUNT];
     MenuItem groups[SETTINGS_GROUP_COUNT];
     MenuItem items[SETTINGS_ITEM_COUNT];
 };
+
+// Increment only when adding a page that warrants an upgrade prompt.
+enum {
+    GUIDE_REVISION = 1
+};
+void welcome_guide_bind(SettingsScreens *screens);
 
 Screen *settings_screens_init(SettingsScreens *screens, SettingsContext context,
                               const Theme *theme);

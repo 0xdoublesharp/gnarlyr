@@ -84,7 +84,8 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(session.module_reads("slot_1", number))
         self.assertEqual(session.module_reads("slot_2", number), [])
         self.assertTrue(settings.loaded(machine))
-        for key in (KEY_PLAY, KEY_BACK, KEY_BACK, KEY_PLAY, image_tests.KEY_PREVIOUS, KEY_PLAY, KEY_BACK):
+        for key in (KEY_PLAY, KEY_BACK, KEY_BACK, KEY_PLAY,
+                    image_tests.KEY_PREVIOUS, image_tests.KEY_PREVIOUS, KEY_PLAY, KEY_BACK):
             self.press(machine, key)
         about, _ = self.module(machine, "format")
         self.assertEqual([(call["module"], call["loaded"]) for call in watch.loads()],
@@ -210,9 +211,7 @@ class PlayerImageTest(PlayerImageHarness):
         about_number, about = self.module(machine, "format")
         machine.note("usb_session_storage_changed")
         machine.note("usb_storage_session")
-        self.open_settings(machine)
-        self.press(machine, image_tests.KEY_PREVIOUS)
-        self.press(machine, KEY_PLAY)
+        self.open_about(machine)
         self.press(machine, KEY_NEXT)
         self.assertTrue(about.loaded(machine))
         self.assertFalse(settings.loaded(machine))
@@ -406,9 +405,7 @@ class PlayerImageTest(PlayerImageHarness):
         session, machine = self.started_session()
         number, about = self.module(machine, "format")
         session.change_module("slot_1", number, 600, lambda byte: byte ^ 0xFF)
-        self.open_settings(machine)
-        self.press(machine, image_tests.KEY_PREVIOUS)
-        self.press(machine, image_tests.KEY_PLAY)
+        self.open_about(machine)
         self.assertTrue(about.loaded(machine))
         self.assertTrue(session.module_reads("slot_2", number))
         self.press(machine, image_tests.KEY_BACK)
@@ -422,11 +419,10 @@ class PlayerImageTest(PlayerImageHarness):
         for slot in ("slot_1", "slot_2"):
             session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)
         toasts = self.collect_toasts(machine)
-        self.open_settings(machine)
-        self.press(machine, image_tests.KEY_PREVIOUS)
-        self.press(machine, image_tests.KEY_PLAY)
+        self.open_about(machine)
         self.assertEqual(toasts, [image_tests.english("STR_SCREEN_MISSING")])
-        self.press(machine, image_tests.KEY_NEXT)
+        self.press(machine, image_tests.KEY_NEXT)  # Quick guide
+        self.press(machine, image_tests.KEY_NEXT)  # Sound
         self.press(machine, image_tests.KEY_PLAY)
         _, settings = self.module(machine, "settings")
         self.assertTrue(settings.loaded(machine))

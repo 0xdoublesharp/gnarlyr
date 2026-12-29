@@ -255,11 +255,16 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(self.title(), "Home")
         self.assertTrue(self.rig.audio.running)
 
-    def test_the_wheel_scrubs_now_playing_and_rests_while_center_is_held(self):
+    def test_the_wheel_previews_seek_until_center_confirms_and_rests_while_held(self):
         self.start()
         level = self.rig.audio.volumes[-1][1]
+        self.turn(-2)
+        self.rig.press("play")
         self.turn(3)
-        self.rig.run_for(1500)
+        self.rig.run_for(800)
+        self.assertEqual(self.seeks, [])
+        self.rig.press("play")
+        self.rig.run_for(700)
         self.assertEqual(len(self.seeks), 1)
         self.assertEqual(self.rig.audio.volumes[-1][1], level)
         self.assertTrue(self.rig.audio.running)

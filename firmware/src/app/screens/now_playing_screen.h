@@ -111,6 +111,26 @@ typedef struct NowPlayingConfig {
     bool disc_view;
 } NowPlayingConfig;
 
+typedef enum QuickAction {
+    QUICK_CLOSED,
+    QUICK_SEEK,
+    QUICK_PREVIOUS,
+    QUICK_PLAY,
+    QUICK_NEXT,
+    QUICK_FAVORITE,
+    QUICK_PREVIEW,
+    QUICK_SAVE_FAVORITE
+} QuickAction;
+
+typedef struct PlaybackMenu {
+    uint32_t touched_ms;
+    uint32_t token;
+    uint32_t position_ms;
+    uint32_t base_ms;
+    uint16_t favorite;
+    uint8_t action;
+} PlaybackMenu;
+
 typedef struct NowPlayingScreen {
     Screen screen;
     NowPlayingConfig config;
@@ -134,6 +154,7 @@ typedef struct NowPlayingScreen {
     Screen *below;
 #endif
     NowPlayingScrub scrub;
+    PlaybackMenu quick;
     char title[NOW_PLAYING_TITLE_CAPACITY];
     char artist[NOW_PLAYING_TEXT_CAPACITY];
     char album[NOW_PLAYING_TEXT_CAPACITY];

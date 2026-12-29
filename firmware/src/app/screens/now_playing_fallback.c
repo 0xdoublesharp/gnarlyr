@@ -101,6 +101,7 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
 
 CORE_SEAM void now_playing_fallback_attach(NowPlayingScreen *now_playing)
 {
+    now_playing->quick.action = QUICK_CLOSED;
     now_playing->config.cassette_draw = NULL;
     now_playing->config.cassette_animate = NULL;
     now_playing->screen.enter = NULL;

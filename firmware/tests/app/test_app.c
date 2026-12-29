@@ -292,10 +292,15 @@ static void tap(Key key)
         return;
     }
 #endif
+    bool turning_off = key == KEY_POWER && app_power_state.display_on;
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + KEY_HOLD_MS);
     now_ms += KEY_HOLD_MS + 10;
     step();
+    if (turning_off) {
+        now_ms += 300;
+        step();
+    }
 }
 
 static void hold_for(Key key, uint32_t duration_ms)
@@ -1819,7 +1824,7 @@ static void track_info_opened_over_search_results_goes_back_to_the_song_then_now
     char song[64];
     snprintf(song, sizeof song, "%s", app_screen_title());
     CHECK(!title_is("Now Playing"));
-    move_down(4 + SONG_ACTION_WHEEL_ROWS);
+    move_down(4 + SONG_ACTION_EXTRA_ROWS);
     tap(KEY_PLAY);
     CHECK(title_is("Track info"));
     tap(KEY_BACK);
@@ -1966,6 +1971,7 @@ static void home_art_shows_a_library_cover_when_idle(void)
 static void home_art_moves_on_and_skips_albums_without_a_cover(void)
 {
     start_app_with_library();
+    app_settings.settings.guide_revision = GUIDE_REVISION;
     step();
     wait_ms(HOME_ART_CYCLE_MS);
     step();
@@ -5293,7 +5299,7 @@ static void the_play_chord_is_refused_while_locked(void)
     uint16_t track = app_player_status().track;
     chord_tap(KEY_VOLUME_UP);
     CHECK_EQUAL(track, app_player_status().track);
-    CHECK(toast_is(BOARD_INPUT_HAS_WHEEL ? "Hold Center+Power" : "Hold Play+Power"));
+    CHECK(toast_is("Press Power twice"));
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     hold_play_and_power();
 }
@@ -5331,7 +5337,7 @@ static bool track_actions_offer_the_folder(void)
     const SongActions *actions = &app_screens.browse.song_actions;
     for (int row = 0; row < track_action_count(); row++) {
         if (strcmp("Show in folder", actions->items[row].label) == 0) {
-            CHECK_EQUAL(SONG_ACTION_FOLDER + SONG_ACTION_WHEEL_ROWS, row);
+            CHECK_EQUAL(SONG_ACTION_FOLDER + SONG_ACTION_EXTRA_ROWS, row);
             CHECK_EQUAL(ICON_FOLDER, actions->items[row].icon);
             return true;
         }
@@ -5344,7 +5350,7 @@ static void show_in_folder(void)
     hold(KEY_PLAY);
     CHECK(track_actions_offer_the_folder());
     wait_ms(SLIDE_DURATION_MS);
-    move_down(SONG_ACTION_FOLDER + SONG_ACTION_WHEEL_ROWS);
+    move_down(SONG_ACTION_FOLDER + SONG_ACTION_EXTRA_ROWS);
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
 }
@@ -6286,8 +6292,7 @@ static void the_lock_toasts_fit_a_portrait_screen_in_large_text(void)
     Theme theme = *expected_theme();
     default_theme_set_text_size(&theme, TEXT_SIZE_LARGE);
     default_theme_set_orientation(&theme, ORIENTATION_PORTRAIT);
-    const char *const texts[] = {BOARD_INPUT_HAS_WHEEL ? "Hold Center+Power" : "Hold Play+Power",
-                                 "Buttons unlocked"};
+    const char *const texts[] = {"Press Power twice", "Buttons unlocked"};
     for (int index = 0; index < 2; index++) {
         Toast toast;
         toast_show(&toast, texts[index], 0);
@@ -6762,6 +6767,17 @@ static void headset_buttons_work_without_waking_the_screen(void)
     CHECK(!fake_hal_display_on());
 }
 
+static void holding_power_after_one_tap_still_turns_the_player_off(void)
+{
+    start_app_with_factory_settings();
+    play_first_album_track();
+    hold_for(KEY_POWER, 80);
+    hold_power();
+    CHECK(!app_input_state.lock.locked);
+    wait_ms(GOODBYE_MS);
+    CHECK_EQUAL(1, fake_hal_power_off_count());
+}
+
 static void holding_power_saves_and_turns_the_player_off(void)
 {
     start_app_with_factory_settings();
@@ -7004,6 +7020,7 @@ static void a_slightly_long_press_wakes_the_screen_without_switching_off(void)
     tap(KEY_POWER);
     CHECK(!fake_hal_display_on());
     hold_for(KEY_POWER, 1000);
+    wait_ms(300);
     CHECK_EQUAL(0, fake_hal_power_off_count());
     CHECK(fake_hal_display_on());
 }
@@ -11964,6 +11981,7 @@ static void a_script_that_ends_without_reconnect_reconnects_after_the_safety_tim
 static void a_script_past_its_time_limit_is_stopped_and_reconnects(void)
 {
     start_app();
+    app_settings.settings.guide_revision = GUIDE_REVISION;
     load_script("build any\nwait 60000\nwait 60000\nwait 60000\nwait 60000\nwait 60000\n"
                 "wait 60000\nplay\n");
     for (uint32_t elapsed = 0; elapsed < DEBUG_SCRIPT_LIMIT_MS + 1000; elapsed += 500) {
@@ -12197,6 +12215,7 @@ static void the_battery_estimate_refreshes_both_status_bar_layouts_at_the_same_p
         saved.settings.battery_percent = true;
         saved.settings.status_bar_compact = compact != 0;
         saved.settings.screen_timeout = SCREEN_TIMEOUT_OPTION_COUNT - 1;
+        saved.settings.guide_revision = GUIDE_REVISION;
         saved.settings.auto_off = 0;
         CHECK(settings_store_save(&saved));
         saved.battery = (BatteryEstimate){.show_time = true,
@@ -12390,7 +12409,7 @@ static void saving_date_and_time_refreshes_the_status_bar_without_restarting(voi
     CHECK_EQUAL(1767225660u, fake_hal_rtc_written());
 }
 
-static void the_clock_format_choice_is_saved_and_about_stays_last(void)
+static void the_clock_format_choice_is_saved_and_about_precedes_the_guide(void)
 {
     start_app_without_back_hint();
     fake_hal_set_battery((HalBattery){.known = true, .percent = HALF_BATTERY, .millivolts = 3800});
@@ -12410,7 +12429,7 @@ static void the_clock_format_choice_is_saved_and_about_stays_last(void)
     CHECK(!chosen.clock_24h);
     move_down(HOME_SETTINGS_INDEX);
     tap(KEY_PLAY);
-    move_up(1);
+    move_up(2);
     tap(KEY_PLAY);
     CHECK(title_is("About"));
 }
@@ -12843,6 +12862,7 @@ static void standby_keeps_the_queue_and_position_until_power_wakes(void)
     CHECK(fake_hal_display_on());
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
     CHECK_EQUAL(releases, fake_hal_audio_release_count());
+    wait_ms(300);
     tap(KEY_POWER);
     CHECK(app_standby()->active);
     CHECK(!fake_hal_display_on());
@@ -13430,7 +13450,7 @@ static void a_power_tap_after_a_power_chord_in_the_same_pass_still_taps(void)
     fake_hal_queue_transition(KEY_POWER, false, now_ms + 20);
     now_ms += 40;
     step();
-    wait_ms(100);
+    wait_ms(300);
     CHECK_EQUAL(PLAYING_POSITION_MS / 2 + NOW_PLAYING_SEEK_TAP_MS, fake_hal_audio_last_seek());
     CHECK(!fake_hal_display_on());
 }
@@ -13556,7 +13576,7 @@ static void a_detent_after_a_power_screen_off_tap_in_the_same_pass_does_not_chan
     fake_hal_queue_wheel(1, 150, now_ms + 15);
     now_ms += 40;
     step();
-    wait_ms(100);
+    wait_ms(300);
     CHECK(!fake_hal_display_on());
     CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
@@ -13894,7 +13914,7 @@ int main(void)
         TEST_CASE(a_failed_status_clock_save_keeps_the_time_visible_and_can_be_retried),
         TEST_CASE(the_status_clock_can_be_hidden_across_restarts_and_shown_again),
         TEST_CASE(saving_date_and_time_refreshes_the_status_bar_without_restarting),
-        TEST_CASE(the_clock_format_choice_is_saved_and_about_stays_last),
+        TEST_CASE(the_clock_format_choice_is_saved_and_about_precedes_the_guide),
         TEST_CASE(a_calendar_month_title_keeps_its_room_before_the_status_clock),
         TEST_CASE(brightness_is_applied_and_saved),
         TEST_CASE(brightness_previews_without_saving_and_back_restores_it),
@@ -14098,6 +14118,7 @@ int main(void)
         TEST_CASE(headset_buttons_control_the_player_from_any_screen),
         TEST_CASE(headset_buttons_work_without_waking_the_screen),
         TEST_CASE(holding_power_saves_and_turns_the_player_off),
+        TEST_CASE(holding_power_after_one_tap_still_turns_the_player_off),
         TEST_CASE(a_paused_volume_change_survives_power_off_and_cold_start),
         TEST_CASE(a_volume_change_survives_entry_to_and_return_from_usb_storage),
         TEST_CASE(saved_volume_wins_over_an_older_cards_resume_volume),

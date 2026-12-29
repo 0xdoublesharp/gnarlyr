@@ -688,7 +688,7 @@ void app_animate(bool visible)
 {
     Screen *owner = app_top_screen();
     NowPlayingScreen *playing = &app_screens.now_playing;
-    if (owner == &playing->screen &&
+    if (owner == &playing->screen && playing->quick.action == QUICK_CLOSED &&
         (playing->config.disc_view ||
          settings_now_playing_uses_stage(settings_now_playing_style(&app_settings.settings))) &&
         app_now_playing_owned() && playing->config.cassette_animate != NULL) {

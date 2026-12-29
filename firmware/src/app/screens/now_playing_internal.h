@@ -216,6 +216,11 @@ static inline bool now_playing_cue_hidden(const NowPlayingScreen *screen, const 
     return screen->config.theme->hide_hints;
 }
 
+bool now_playing_quick_key(NowPlayingScreen *playing, KeyEvent *event, uint32_t now_ms);
+void now_playing_quick_update(NowPlayingScreen *playing, uint32_t now_ms);
+void now_playing_quick_draw(const NowPlayingScreen *playing, Canvas *canvas);
+ScreenAction now_playing_actions(NowPlayingScreen *playing, uint32_t now_ms);
+
 Color now_playing_toward(Color from, Color to, int limit, bool rising);
 void now_playing_draw_shortcut_cue(Canvas *canvas, Rect area, NowPlayingShortcutCue cue);
 void now_playing_draw_badge(const NowPlayingScreen *now_playing, Canvas *canvas, Rect art);

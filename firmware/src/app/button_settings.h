@@ -59,6 +59,8 @@ struct ButtonSettings {
     MenuItem items[BUTTON_ROW_COUNT];
 };
 
+StringId button_settings_meaning(Settings *settings, PlaybackButton button);
+StringId button_settings_quick_key(Settings *settings);
 Screen *button_settings_init(ButtonSettings *buttons, ButtonSettingsConfig config);
 
 #ifdef ECHO_DEBUG_LOOP

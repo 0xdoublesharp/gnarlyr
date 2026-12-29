@@ -98,7 +98,8 @@ typedef enum ButtonAction {
     BUTTON_ACTION_REWIND,
     BUTTON_ACTION_CYCLE_GAIN,
     BUTTON_ACTION_NEXT_ALBUM,
-    BUTTON_ACTION_PREVIOUS_ALBUM
+    BUTTON_ACTION_PREVIOUS_ALBUM,
+    BUTTON_ACTION_QUICK_MENU
 } ButtonAction;
 
 typedef enum ButtonChordAction {
@@ -185,7 +186,7 @@ enum {
     GAIN_LEVEL_COUNT = GAIN_MEDIUM + 1,
     DAC_FILTER_COUNT = DAC_FILTER_NON_OVERSAMPLING + 1,
     APPEARANCE_THEME_COUNT = APPEARANCE_SLEEVE + 1,
-    BUTTON_ACTION_COUNT = BUTTON_ACTION_PREVIOUS_ALBUM + 1,
+    BUTTON_ACTION_COUNT = BUTTON_ACTION_QUICK_MENU + 1,
     PLAYBACK_BUTTON_COUNT = PLAYBACK_MENU_HOLD + 1,
     SETTINGS_BUTTONS_FORMAT_VERSION = 1,
     SETTINGS_BUTTONS_FILE_SIZE = 32,
@@ -289,6 +290,7 @@ typedef struct Settings {
     bool hold_back_opens_start;
     uint8_t screen_transition;
     uint8_t long_press_action;
+    uint8_t guide_revision;
     uint8_t crossfeed;
     bool skip_silence;
     bool speech_boost;

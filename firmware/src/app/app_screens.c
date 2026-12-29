@@ -259,7 +259,8 @@ const HomeItem APP_MUSIC_ITEMS[MUSIC_MENU_ITEM_COUNT] = {
     {STR_PODCASTS, ICON_PODCAST},
 };
 
-static void fill_item(MenuItem *item, HomeItem look, ScreenAction (*select)(void *), void *context)
+__attribute__((noinline)) static void fill_item(MenuItem *item, HomeItem look,
+                                                ScreenAction (*select)(void *), void *context)
 {
     *item = (MenuItem){.label = i18n_text(look.label),
                        .select = select,
@@ -413,7 +414,7 @@ static const uint16_t HOME_TARGETS[HOME_ITEM_COUNT] = {
     offsetof(AppScreens, modules.format.books.books.screen),
 };
 
-static void fill_home(AppScreens *screens, int index, MenuItem *item)
+__attribute__((noinline)) static void fill_home(AppScreens *screens, int index, MenuItem *item)
 {
     bool shelf = index == HOME_AUDIOBOOKS_ITEM || index == HOME_PODCASTS_ITEM;
     ScreenAction (*select)(void *) = shelf                                 ? open_browse

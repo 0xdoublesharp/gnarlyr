@@ -306,8 +306,8 @@ static void every_wheel_control_ignores_saved_menu_mappings_and_can_be_changed(v
                            BUTTON_ROW_DOUBLE - BUTTON_ROW_FIRST};
     const StringId labels[] = {STR_SIDE_CW, STR_SIDE_CCW, STR_CHIP_POWER_WHEEL, STR_CHIP_WHEEL,
                                STR_BUTTON_DOUBLE_CENTER};
-    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK,
-                                STR_BUTTON_SCRUB, STR_CHIP_BACK};
+    const StringId actions[] = {STR_QUICK_SETTINGS, STR_CHIP_BACK, STR_BUTTON_SEEK, STR_QUICK_MENU,
+                                STR_CHIP_BACK};
     const WheelButton controls[] = {WHEEL_BUTTON_SIDE_RIGHT, WHEEL_BUTTON_SIDE_LEFT,
                                     WHEEL_BUTTON_POWER_TURN, WHEEL_BUTTON_TURN,
                                     WHEEL_BUTTON_DOUBLE_CENTER};
@@ -680,12 +680,13 @@ static void a_buttons_reset_fails_cleanly_if_mappings_cannot_be_saved(void)
     a_failed_buttons_reset_keeps_the_mappings_and_headset_mode(SETTINGS_BUTTONS_PATH);
 }
 
-static void settings_open_on_nine_groups_with_language_fourth_and_about_last(void)
+static void settings_open_with_language_fourth_and_the_guide_last(void)
 {
     static const StringId order[SETTINGS_GROUP_COUNT] = {
         STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
         STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
-        STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
+        STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT,
+        STR_QUICK_GUIDE};
     open_grouped();
     MenuScreen *menu = &grouped.menu;
     CHECK_EQUAL(SETTINGS_GROUP_COUNT, menu->model.count(menu));
@@ -881,7 +882,8 @@ static void every_settings_row_is_in_exactly_one_group(void)
                                     STR_SONG_LIST_VIEW,
                                     STR_BACKUPS,
                                     STR_SETTINGS_BUTTONS,
-                                    STR_ABOUT};
+                                    STR_ABOUT,
+                                    STR_QUICK_GUIDE};
     open_grouped();
     for (size_t index = 0; index < sizeof rows / sizeof rows[0]; index++) {
         CHECK_EQUAL(1, times_offered(i18n_text(rows[index])));
@@ -1097,7 +1099,7 @@ static void the_headset_row_toggles_with_play_and_saves_each_mode(void)
 int main(void)
 {
     static const TestCase cases[] = {
-        TEST_CASE(settings_open_on_nine_groups_with_language_fourth_and_about_last),
+        TEST_CASE(settings_open_with_language_fourth_and_the_guide_last),
         TEST_CASE(settings_categories_show_only_a_submenu_chevron),
         TEST_CASE(every_settings_row_is_in_exactly_one_group),
         TEST_CASE(a_script_chooses_each_volume_step_by_name),

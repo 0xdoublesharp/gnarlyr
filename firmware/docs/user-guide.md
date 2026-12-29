@@ -24,6 +24,12 @@ Back up internal storage and charge the battery first. Download `ECHOECHO.img` a
 - On first start with a microSD card, Gnarlyr builds your library automatically. You can browse as soon as it reports `Library: N tracks`. Album art builds in the background on the charge screen, in standby, or after 35 seconds idle (or on demand under **Settings → Library → Build album covers**). Wait for the initial library scan to finish before plugging into a computer.
 - Use [Gnarlyr Deck 1.1](https://gnarlyr.com/companion.html#desktop-install) to sync music, manage themes and fonts, edit settings, and prepare updates.
 
+## Quick guide
+
+After a new installation or an upgrade to 1.1, leave **Home** idle for four seconds with playback stopped or paused. The welcome guide opens once. Press **Play** or **Center** for the next page. Press **Back** on ECHO or ECHO MINI, or hold **Center** on DAP Neo, to close it early. Reopen it anytime from **Settings → Quick guide**.
+
+Routine updates leave the guide closed. If an update includes important new tips, the player shows just the pages you haven't seen.
+
 ## Home
 
 Home lists **Music**, **My Mixes**, **Recap**, **USB mode**, **Clock**, **Books**, and **Settings** in that order.
@@ -37,7 +43,7 @@ Home lists **Music**, **My Mixes**, **Recap**, **USB mode**, **Clock**, **Books*
 
 ## Settings
 
-Settings is organized into nine groups:
+Settings has ten entries.
 
 1. **Sound:** equalizers, headphone profiles, gain, output, volume steps, safe start volume, ReplayGain, crossfeed, stereo width, and DAC filter.
 2. **Playback:** shuffle, repeat, sleep timer, transitions, speed, rewind on resume, skip silence, and speech boost.
@@ -48,6 +54,7 @@ Settings is organized into nine groups:
 7. **Buttons:** custom tap, hold, chord, and headset remote actions, Hold Back (ECHO and ECHO MINI), and button hints.
 8. **Library:** rescan, build album covers, genre, folder and song views, hidden tracks, backups, and card management.
 9. **About:** which player the firmware is built for, firmware version, storage, and player details.
+10. **Quick guide** replays the introduction and control tips.
 
 ## Your music
 
@@ -263,7 +270,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | **▶ (Play)** | Select / play from song. Hold on artist for **Play all / Shuffle albums**, album/folder/genre/playlist for a short actions menu (**Play**, **Add/Remove favorites** for albums, **View options** on Browse lists), or song for track actions | Play / pause. Hold **▶** + tap **Vol+ / Vol−** for next / previous track. Hold alone for track actions, which start with **Next track** and **Previous track** (unless reassigned) |
 | **Menu** | Jump to Now Playing when a track is loaded | Tap for **Quick Settings**; hold for **Lyrics**. Hold **Menu** + **Vol+ / Vol−** to seek 10 s or preview-scrub |
 | **Back** | Go back; hold to go Home (or Start screen) | Go back; hold to go Home (or Start screen) |
-| **Power** | Tap for screen off/on (or standby); hold 2 s to power off | Same |
+| **Power** | Tap for screen off/on or standby. Press twice to lock or unlock. Hold 2 s to power off | Same |
 
 - **Screen-off controls:** Play/pause, volume (tap or hold to scroll), skip (tap + short hold **Vol±**, or **▶ + Vol±**), and seek (tap + long hold **Vol±**, or **Menu + Vol±**) all work with the screen off.
 - **Inline 3.5 mm headset remotes (ECHO & DAP Neo):** Center button plays/pauses (2× next, 3× previous); **+ / −** adjust volume (hold to skip tracks, or repeat volume via **Settings → Buttons → Headset Vol hold**).
@@ -275,7 +282,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 | Control | Action |
 |---|---|
 | **Rotate wheel** | Scroll lists or turn one click to change the USB storage or USB DAC page, Recap card or calendar month |
-| **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
+| **Turn on Now Playing** | Open Quick Menu. One click clockwise highlights Next track. One click counterclockwise highlights Previous track. Press Center to confirm |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |
 | **Side Vol+ / Vol−** | Tap to change volume one step; hold to keep changing volume, including in menus. |
@@ -293,6 +300,14 @@ The DAP Neo starts in portrait with the wheel below the screen. Change it in **S
 One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, change what the wheel, the turn shortcuts and a double-click of Center do on Now Playing, and switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
 
 A side key lights a dark screen and still does its job, while tapping **Center** lights the screen without pausing playback (and resumes playback when paused); turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
+
+## Quick Menu
+
+On **Now Playing**, turn the DAP Neo wheel, or hold **Play** on ECHO or ECHO MINI and select **Quick Menu**. You can also assign **Quick Menu** to a playback button under **Settings → Buttons**.
+
+Turn the wheel or use **Vol±** to highlight **Seek**, **Previous track**, **Play** or **Pause**, **Next track**, or the favorite action. Confirm with **Center** or **Play**. Double-click **Center** or press **Back** to cancel. After four seconds with no input, the menu closes without doing anything.
+
+For **Seek**, select a position and confirm again to jump there. To scrub directly on DAP Neo, choose **Settings → Buttons → Wheel → Seek**. Each click moves 1/60 of the track, between 3 and 30 seconds. Press **Center** or let the wheel rest for half a second to jump.
 
 ## Quick Settings
 
@@ -342,7 +357,7 @@ Startup fades in the Gnarlyr mark and name over a short accent rule (~0.8 s); po
 
 ## Button lock
 
-Hold **▶**, press **Power**, and hold both for ~1 second to lock or unlock buttons (restarting also unlocks). While locked, a padlock appears in the status bar and all player buttons except **Power** (screen toggle) and **Power + Vol±** track skip are ignored; wired headset remotes still work.
+Press **Power** twice quickly to lock or unlock the buttons. You can also hold **Power** and **Play** (or **Center**) together for one second. Restarting unlocks the buttons. While locked, a padlock appears in the status bar and all player buttons except **Power** (screen toggle) and **Power + Vol±** track skip are ignored; wired headset remotes still work.
 
 ## Changing songs
 
@@ -610,10 +625,10 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 
 - An assigned hold takes effect after **0.6 seconds**, while the button is still down. To use a shortcut with that button, press the second button or turn the wheel before then. With the default Play and Menu actions you can take longer to add the volume button.
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
-- **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
+- **Custom actions:** Includes **Quick Menu**, **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
 - **Hold Back (ECHO and ECHO MINI):** holding **Back** returns to the **Main menu** (default) or to your **Start screen**.
 - **Buttons wake screen:** `On` lights a dark screen when you press a button (doing its job, except tapping **Center** on DAP Neo, which wakes without pausing). The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
-- **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). **Play + Power** locks/unlocks buttons. **Reset buttons** restores all defaults.
+- **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). Press **Power** twice to lock or unlock the buttons. **Reset buttons** restores all defaults.
 
 ### Inline headset remotes
 

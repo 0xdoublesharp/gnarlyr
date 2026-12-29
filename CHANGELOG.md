@@ -4,6 +4,10 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 
 ## [1.1.0-alpha] - Unreleased
 
+- Added a one-time welcome guide for new and upgrading players. Replay it in **Settings → Quick guide**.
+- Press **Power** twice to lock or unlock the buttons. The original **Power + Play** or **Power + Center** hold still works.
+- Added **Quick Menu** for seeking, skipping, pausing and favorites. Turn the wheel on DAP Neo or hold **Play** on ECHO and ECHO MINI and choose **Quick Menu**. For direct scrubbing on DAP Neo, set **Wheel** to **Seek** in **Settings → Buttons**.
+
 - Added three anime themes to the gallery: **Last Train**, a ride home at dusk in indigo and coral; **Rooftop Summer**, blue sky and tall clouds; and **Encore**, a singer on stage in pink and mint.
 - Added five retro audio themes to the gallery: **Valve Glow**, a tube amplifier in amber and brass; **Carrier Tone**, a dial-up bulletin board with block art and modem lamps; **Midnight Stack**, a black hi-fi with a disc loaded and an aqua display; **White Wheel**, a clean white pocket player; and **Cocoa Sync**, a chocolate brown player with a lime edge.
 - Redrew the gallery themes with smoother, cleaner artwork and a small header icon for each theme. Most also have matching Home icons. On 1.1 they have artwork made for the ECHO, ECHO MINI and DAP Neo screens, and their own startup and shutdown animations. DCC and GnarAmp look as they did.

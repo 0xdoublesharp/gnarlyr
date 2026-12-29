@@ -5,6 +5,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from player_image_harness import (
+    SETTINGS_LIBRARY_ROWS_UP,
     PlayerImageHarness,
     main,
     IDENTITY,
@@ -385,7 +386,7 @@ class PlayerImageTest(PlayerImageHarness):
         rig, card, inserted = self.blank_card_rig()
         rig.press("previous")
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
         rig.press("play")
         rig.press("previous")
         rig.press("play")

@@ -294,6 +294,8 @@ static void read_second(const uint8_t *second, Settings *settings, bool home_val
         read_home_shuffle(second[HOME_SHUFFLE_BYTE], settings);
     }
     settings->long_press_action = second[LONG_PRESS_BYTE] & LONG_PRESS_MASK;
+    settings->guide_revision = (uint8_t)((second[LONG_PRESS_BYTE] >> GUIDE_REVISION_SHIFT) |
+                                         ((second[HOME_SHUFFLE_BYTE] >> GUIDE_HIGH_SHIFT) << 2));
     settings->large_volume =
         !settings->fine_volume && (second[LONG_PRESS_BYTE] & LARGE_VOLUME_BIT) != 0;
     settings->folder_titles = (second[LONG_PRESS_BYTE] & FOLDER_FILE_NAMES_BIT) == 0;

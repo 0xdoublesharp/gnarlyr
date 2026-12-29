@@ -133,6 +133,9 @@ typedef struct AppNoticeState {
 } AppNoticeState;
 
 typedef struct AppInputState {
+    uint32_t power_deadline_ms;
+    bool power_pending;
+    bool power_woke;
     uint8_t raw_held;
     bool scrub_swallow;
     bool loader_keys;
@@ -173,6 +176,7 @@ typedef struct AppPowerState {
     uint32_t listener_connected_ms;
     Screen *usb_chooser;
     uint32_t battery_check_ms;
+    uint32_t guide_since_ms;
     uint32_t charge_lit_until_ms;
     HalBattery charge_battery;
     PowerPolicy power;
@@ -289,6 +293,8 @@ void app_set_display(bool on);
 void app_lower_start_volume(PlayerOutput output);
 void app_start_listeners(bool lower_volume);
 void app_follow_listeners(void);
+void app_update_lock(uint32_t now_ms);
+void app_power_tap(uint32_t now_ms);
 void app_explain_start(uint32_t now_ms);
 void app_light_charge_screen(void);
 void app_start_charging(void);

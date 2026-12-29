@@ -43,7 +43,7 @@ enum {
     GROUP_BUTTONS = 6,
     GROUP_LIBRARY = 7,
     GROUP_ABOUT = 8,
-    SETTINGS_GROUPS = 9,
+    SETTINGS_GROUPS = 10,
     SOUND_EQUALIZER_ROW = 0,
     SOUND_HEADPHONES_ROW = 3,
     SOUND_OUTPUT_ROW = 5,
@@ -173,6 +173,11 @@ static void tap(Key key)
     now_ms += KEY_HOLD_MS + 10;
     fake_hal_set_milliseconds(now_ms);
     app_step();
+    if (key == KEY_POWER) {
+        now_ms += 300;
+        fake_hal_set_milliseconds(now_ms);
+        app_step();
+    }
 }
 
 static void hold(Key key, uint32_t duration_ms)
@@ -595,8 +600,9 @@ static void walk_now_playing(void)
 static const StringId GROUP_TITLES[SETTINGS_GROUPS] = {
     STR_SETTINGS_SOUND,   STR_SETTINGS_PLAYBACK,      STR_SETTINGS_DISPLAY_TEXT,
     STR_LANGUAGE,         STR_SETTINGS_POWER_BATTERY, STR_SETTINGS_CONNECTIONS,
-    STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT};
-static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {13, 8, 14, 0, 5, 4, 0, 6, 0};
+    STR_SETTINGS_BUTTONS, STR_SETTINGS_LIBRARY,       STR_ABOUT,
+    STR_QUICK_GUIDE};
+static const uint8_t GROUP_ROWS[SETTINGS_GROUPS] = {13, 8, 14, 0, 5, 4, 0, 6, 0, 0};
 
 static void walk_settings_rows(void)
 {

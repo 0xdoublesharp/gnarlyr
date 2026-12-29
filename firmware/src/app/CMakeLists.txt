@@ -148,6 +148,7 @@ add_library(echo_app STATIC
     screen_modules.c
     settings_preview.c
     settings_screens.c
+    welcome_guide.c
     screens/set_clock_screen.c
     screens/set_clock_summary.c
     settings_actions.c

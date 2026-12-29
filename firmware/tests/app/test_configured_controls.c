@@ -41,6 +41,9 @@ static void tap(Key key)
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
+    if (key == KEY_POWER) {
+        wait_ms(300);
+    }
 }
 
 static void move(int direction)
@@ -112,6 +115,117 @@ static void start_with(Settings chosen)
     wait_ms(400);
     CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
     CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
+static void double_power_locks_and_unlocks_without_entering_standby(void)
+{
+    Settings settings = settings_defaults();
+    settings.standby_enabled = true;
+    start_with(settings);
+    for (int pass = 0; pass < 2; pass++) {
+        hold(KEY_POWER, 80);
+        wait_ms(pass ? 250 : 90);
+        CHECK(fake_hal_display_on());
+        hold(KEY_POWER, 80);
+        wait_ms(400);
+        CHECK_EQUAL(pass == 0, app_input_state.lock.locked);
+        CHECK(!app_power_state.power.standby_active);
+        CHECK(fake_hal_display_on());
+        tap(KEY_PLAY);
+        CHECK_EQUAL(pass == 0 ? PLAYER_PLAYING : PLAYER_PAUSED, app_player_status().state);
+    }
+}
+
+static void power_uses_the_second_press_time_even_after_a_slow_frame(void)
+{
+    for (int gap = 299; gap <= 300; gap++) {
+        start_with(settings_defaults());
+        fake_hal_queue_transition(KEY_POWER, true, now_ms);
+        fake_hal_queue_transition(KEY_POWER, false, now_ms + 80);
+        wait_ms(80);
+        now_ms += (uint32_t)gap;
+        hold(KEY_POWER, 80);
+        wait_ms(300);
+        CHECK_EQUAL(gap < 300, app_input_state.lock.locked);
+        CHECK(fake_hal_display_on());
+        if (app_input_state.lock.locked) {
+            hold(KEY_POWER, 80);
+            hold(KEY_POWER, 80);
+        }
+    }
+}
+
+static void a_play_tap_between_power_taps_cancels_the_lock_gesture(void)
+{
+    start_with(settings_defaults());
+    hold(KEY_POWER, 80);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    hold(KEY_POWER, 80);
+    wait_ms(300);
+    CHECK(!fake_hal_display_on());
+    CHECK(!app_input_state.lock.locked);
+}
+
+static void power_wakes_at_once_and_a_second_tap_locks(void)
+{
+    start_with(settings_defaults());
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    hold(KEY_POWER, 80);
+    CHECK(fake_hal_display_on());
+    hold(KEY_POWER, 80);
+    CHECK(app_input_state.lock.locked);
+    CHECK(fake_hal_display_on());
+    hold(KEY_POWER, 80);
+    hold(KEY_POWER, 80);
+    CHECK(!app_input_state.lock.locked);
+}
+
+#if !BOARD_INPUT_HAS_WHEEL
+static void song_actions_offer_quick_menu_without_moving_the_management_actions_from_the_end(void)
+{
+    start_with(settings_defaults());
+    hold(KEY_PLAY, 800);
+    SongActions *actions = &app_screens.browse.song_actions;
+    int count = actions->menu.config.item_count;
+    CHECK(count > SONG_ACTION_FAVORITE + 1);
+    if (count <= SONG_ACTION_FAVORITE + 1) {
+        return;
+    }
+    CHECK(strcmp(actions->items[count - 1].label, i18n_text(STR_DELETE_FILE_ASK)) == 0);
+    CHECK(strcmp(actions->items[count - 2].label, i18n_text(STR_HIDE_TRACK)) == 0);
+    int row = SONG_ACTION_FAVORITE + 1;
+    CHECK(strcmp(actions->items[row].label, i18n_text(STR_QUICK_MENU)) == 0);
+    for (int i = 0; i < row; i++) {
+        move(1);
+    }
+    tap(KEY_PLAY);
+    CHECK_EQUAL(QUICK_PLAY, app_screens.now_playing.quick.action);
+    move(-1);
+    CHECK_EQUAL(QUICK_PREVIOUS, app_screens.now_playing.quick.action);
+    tap(KEY_BACK);
+    CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+    CHECK(strcmp(app_screen_title(), "Now Playing") == 0);
+}
+#endif
+
+static void an_assigned_quick_menu_honors_play_and_volume_without_remapping_them(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_QUICK_MENU;
+    start_with(settings);
+    int volume = fake_hal_audio_volume();
+    uint16_t track = app_player_status().track;
+    tap(KEY_PLAY);
+    CHECK_EQUAL(QUICK_PLAY, app_screens.now_playing.quick.action);
+    move(1);
+    CHECK_EQUAL(QUICK_NEXT, app_screens.now_playing.quick.action);
+    CHECK_EQUAL(track, app_player_status().track);
+    tap(KEY_PLAY);
+    CHECK_EQUAL(QUICK_CLOSED, app_screens.now_playing.quick.action);
+    CHECK(track != app_player_status().track);
+    CHECK_EQUAL(volume, fake_hal_audio_volume());
 }
 
 static void default_controls_still_pause_change_volume_and_open_quick_settings(void)
@@ -1130,6 +1244,14 @@ static void hold_back_setting_is_hidden_only_on_wheel_boards_while_preserving_th
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(double_power_locks_and_unlocks_without_entering_standby),
+        TEST_CASE(power_wakes_at_once_and_a_second_tap_locks),
+        TEST_CASE(power_uses_the_second_press_time_even_after_a_slow_frame),
+        TEST_CASE(a_play_tap_between_power_taps_cancels_the_lock_gesture),
+#if !BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(song_actions_offer_quick_menu_without_moving_the_management_actions_from_the_end),
+#endif
+        TEST_CASE(an_assigned_quick_menu_honors_play_and_volume_without_remapping_them),
         TEST_CASE(default_controls_still_pause_change_volume_and_open_quick_settings),
         TEST_CASE(a_custom_play_tap_runs_once_without_also_pausing),
         TEST_CASE(a_custom_play_hold_runs_once_without_the_tap_action),

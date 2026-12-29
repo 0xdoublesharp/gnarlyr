@@ -23,6 +23,7 @@ static const StringId SHOWN_ACTIONS[BUTTON_ACTION_COUNT] = {
     STR_BUTTON_CYCLE_GAIN,
     STR_BUTTON_NEXT_ALBUM,
     STR_BUTTON_PREVIOUS_ALBUM,
+    STR_QUICK_MENU,
 };
 static const StringId CHORD_ACTIONS[BUTTON_CHORD_COUNT] = {
     STR_BUTTON_DEFAULT, STR_BUTTON_SKIP_TRACKS, STR_BUTTON_SEEK, STR_VOLUME, STR_OFF,
@@ -47,7 +48,7 @@ static const PlaybackRow ROWS[] = {
     {STR_SIDE_CCW, STR_CHIP_BACK, ICON_TURN_CCW, WHEEL_BUTTON_SIDE_LEFT},
     {STR_BUTTON_CENTER_VOL, STR_BUTTON_SKIP_TRACK, ICON_PLAY, -1},
     {STR_CHIP_POWER_WHEEL, STR_BUTTON_SEEK, ICON_CONTROLS, WHEEL_BUTTON_POWER_TURN},
-    {STR_CHIP_WHEEL, STR_BUTTON_SCRUB, ICON_CONTROLS, WHEEL_BUTTON_TURN},
+    {STR_CHIP_WHEEL, STR_QUICK_MENU, ICON_CONTROLS, WHEEL_BUTTON_TURN},
     {STR_BUTTON_DOUBLE_CENTER, STR_CHIP_BACK, ICON_PLAY, WHEEL_BUTTON_DOUBLE_CENTER},
 #else
     {STR_BUTTON_PLAY_TAP, STR_BUTTON_PLAY_OR_PAUSE, ICON_PLAY, -1},
@@ -191,6 +192,37 @@ static int action_count(int index)
 static const StringId *action_labels(int index)
 {
     return chord_entry(index) ? CHORD_ACTIONS : SHOWN_ACTIONS;
+}
+
+StringId button_settings_meaning(Settings *settings, PlaybackButton button)
+{
+    int index = (int)button;
+    int action = *entry_action(index, settings);
+    return action > 0 && action < action_count(index) ? action_labels(index)[action]
+                                                      : ROWS[index].action;
+}
+
+StringId button_settings_quick_key(Settings *settings)
+{
+#if BOARD_INPUT_HAS_WHEEL
+    if (settings->wheel_buttons[WHEEL_BUTTON_TURN] == BUTTON_CHORD_DEFAULT) {
+        return STR_CHIP_WHEEL;
+    }
+#endif
+    for (int i = 0; i < BUTTON_ENTRY_COUNT; i++) {
+#if !BOARD_INPUT_HAS_WHEEL
+        if (i == PLAYBACK_MENU_HOLD && settings->long_press_action != 0) {
+            continue;
+        }
+#endif
+        if (!chord_entry(i) && *entry_action(i, settings) == BUTTON_ACTION_QUICK_MENU) {
+            return ROWS[i].label;
+        }
+    }
+    return !BOARD_INPUT_HAS_WHEEL &&
+                   settings->button_actions[PLAYBACK_PLAY_HOLD] == BUTTON_ACTION_DEFAULT
+               ? STR_BUTTON_TRACK_ACTIONS
+               : STR_SETTINGS;
 }
 
 static const char *value(const void *context)
@@ -433,6 +465,7 @@ static const StringId ACTIONS[BUTTON_ACTION_COUNT] = {
     STR_BUTTON_CYCLE_GAIN,
     STR_BUTTON_NEXT_ALBUM,
     STR_BUTTON_PREVIOUS_ALBUM,
+    STR_QUICK_MENU,
 };
 static const StringId BUTTONS[PLAYBACK_BUTTON_COUNT] = {
     STR_BUTTON_VOLUME_UP_TAP,    STR_BUTTON_VOLUME_UP_HOLD, STR_BUTTON_VOLUME_DOWN_TAP,

@@ -1669,6 +1669,28 @@ static void check_volume_steps(const uint8_t *bytes, bool large, bool fine)
     CHECK_EQUAL(LONG_PRESS, decoded.long_press_action);
 }
 
+static void guide_history_survives_settings_edits_without_changing_adjacent_fields(void)
+{
+    Settings previous = custom_settings();
+    CHECK_EQUAL(0, settings_defaults().guide_revision);
+    uint8_t base[SETTINGS_FILE_SIZE];
+    settings_encode(&previous, base);
+    for (uint8_t revision = 0; revision < 32; ++revision) {
+        Settings current = previous;
+        current.guide_revision = revision;
+        uint8_t saved[SETTINGS_FILE_SIZE];
+        settings_encode_preserving(&current, base, saved);
+        CHECK_EQUAL(base[SECOND_FIELD + 1] & 0x3F, saved[SECOND_FIELD + 1] & 0x3F);
+        CHECK_EQUAL(base[SECOND_FIELD + 14] & 0x1F, saved[SECOND_FIELD + 14] & 0x1F);
+        Settings loaded;
+        CHECK(settings_decode(saved, sizeof saved, &loaded));
+        CHECK_EQUAL(revision, loaded.guide_revision);
+        CHECK_EQUAL(previous.volume, loaded.volume);
+        CHECK_EQUAL(previous.home_hidden, loaded.home_hidden);
+        memcpy(base, saved, sizeof base);
+    }
+}
+
 static void volume_steps_round_trip_and_replace_the_saved_choice(void)
 {
     static const bool CHOICES[][2] = {{true, false}, {false, false}, {true, false},
@@ -1681,6 +1703,7 @@ static void volume_steps_round_trip_and_replace_the_saved_choice(void)
     check_volume_steps(stored, false, false);
     stored[SECOND_FIELD + 1] |= 0xC0;
     rewrite_checksum(stored);
+    CHECK(settings_decode(stored, sizeof stored, &current));
     for (size_t index = 0; index < sizeof CHOICES / sizeof CHOICES[0]; index++) {
         current.large_volume = CHOICES[index][0];
         current.fine_volume = CHOICES[index][1];
@@ -1703,6 +1726,7 @@ static void folder_view_and_song_list_artists_round_trip_and_default_on(void)
     CHECK_EQUAL(0, stored[SECOND_FIELD + 1] & 0x30);
     stored[SECOND_FIELD + 1] |= 0xC0;
     rewrite_checksum(stored);
+    CHECK(settings_decode(stored, sizeof stored, &current));
     for (int mask = 0; mask < 4; mask++) {
         current.folder_titles = (mask & 1) != 0;
         current.song_list_artists = (mask & 2) != 0;
@@ -2476,6 +2500,7 @@ int main(void)
         TEST_CASE(settings_encode_preserving_keeps_every_reserved_bit_and_byte),
         TEST_CASE(usb_audio_choices_fill_byte_f15_and_unknown_ones_take_their_defaults),
         TEST_CASE(usb_audio_choices_survive_the_settings_file),
+        TEST_CASE(guide_history_survives_settings_edits_without_changing_adjacent_fields),
         TEST_CASE(volume_steps_round_trip_and_replace_the_saved_choice),
         TEST_CASE(folder_view_and_song_list_artists_round_trip_and_default_on),
         TEST_CASE(an_older_file_keeps_its_fine_volume_choice),

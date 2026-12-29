@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
+    SETTINGS_LIBRARY_ROWS_UP,
     PlayerImageHarness,
     main,
     IDENTITY,
@@ -31,7 +32,7 @@ class PlayerImageTest(PlayerImageHarness):
         internal_before = rig.session.disk.snapshot()
         rig.press("previous")
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
         rig.press("play")
         rig.press("previous")
         rig.press("play")
@@ -92,7 +93,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(wav, reader.read("/COPIED.WAV"))
         rig.press("previous")
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
         rig.press("play")
         rig.press("play")
         rig.settle(1000)
@@ -132,7 +133,7 @@ class PlayerImageTest(PlayerImageHarness):
         def confirm():
             rig.press("previous")
             rig.press("play")
-            rig.press_many("previous", 2)
+            rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
             rig.press("play")
             rig.press("previous")
             rig.press("play")

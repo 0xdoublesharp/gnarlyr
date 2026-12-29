@@ -1,11 +1,15 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "app_screens.h"
 #include "browse_screen.h"
+#include "core/format.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "favorite_playlist.h"
 #include "hal/storage.h"
+#include "screens/now_playing_internal.h"
+#include "ui/icons.h"
 
 enum {
     ACTION_ALWAYS,
@@ -183,21 +187,27 @@ static bool editable_favorites(const Library *library, uint16_t track)
     return owned;
 }
 
+static StringId favorite_label(const Library *library, uint16_t track)
+{
+    if (library->extra == NULL || !favorite_playlist_contains(library->extra, track)) {
+        return STR_ADD_TO_FAVORITE_PLAYLIST;
+    }
+    return editable_favorites(library, track) ? STR_REMOVE_FROM_FAVORITE_PLAYLIST
+                                              : STR_FAVORITE_ALREADY;
+}
+
 void browse_offer_favorite_removal(BrowsePool *pool)
 {
-    const Library *library = pool->config.library;
     SongActions *menu = &pool->song_actions;
-    uint16_t track = menu->track;
-    if (pool->config.manage != NULL && library->extra != NULL &&
-        favorite_playlist_contains(library->extra, track)) {
-        MenuItem *favorite = &menu->items[SONG_ACTION_FAVORITE];
-        if (editable_favorites(library, track)) {
-            menu->remove_favorite = true;
-            favorite->label = i18n_text(STR_REMOVE_FROM_FAVORITE_PLAYLIST);
-        } else {
-            favorite->label = i18n_text(STR_FAVORITE_ALREADY);
-            favorite->select = NULL;
-        }
+    if (pool->config.manage == NULL) {
+        return;
+    }
+    StringId label = favorite_label(pool->config.library, menu->track);
+    MenuItem *favorite = &menu->items[SONG_ACTION_FAVORITE];
+    favorite->label = i18n_text(label);
+    menu->remove_favorite = label == STR_REMOVE_FROM_FAVORITE_PLAYLIST;
+    if (label == STR_FAVORITE_ALREADY) {
+        favorite->select = NULL;
     }
 }
 
@@ -211,4 +221,236 @@ Screen *browse_track_actions(BrowseScreen *browse, uint16_t track, const char *n
         browse_offer_favorite_removal(pool);
     }
     return screen;
+}
+
+enum {
+    QUICK_TIMEOUT_MS = 4000,
+    QUICK_ICON_SIZE = 12
+};
+
+static void open_quick(NowPlayingScreen *playing, uint32_t now_ms)
+{
+    Player *player = playing->config.player;
+    playing->quick = (PlaybackMenu){
+        .action = QUICK_PLAY,
+        .token = player_token(player),
+        .touched_ms = now_ms,
+        .favorite = (uint16_t)favorite_label(playing->config.library, player->track)};
+    playing->screen.redraw = true;
+}
+
+#if !BOARD_INPUT_HAS_WHEEL
+static ScreenAction open_quick_from_actions(void *context)
+{
+    BrowsePool *pool = context;
+    open_quick(pool->config.now_playing->context, pool->song_actions.menu.now_ms);
+    return screen_action_pop();
+}
+#endif
+
+static BrowsePool *playing_pool(NowPlayingScreen *playing)
+{
+    AppScreens *screens = (AppScreens *)((char *)playing - offsetof(AppScreens, now_playing));
+    return &screens->browse;
+}
+
+ScreenAction now_playing_actions(NowPlayingScreen *playing, uint32_t now_ms)
+{
+    if (!playing->status.has_track) {
+        return screen_action_none();
+    }
+    BrowsePool *pool = playing_pool(playing);
+    Screen *actions = browse_pool_song_actions(pool, playing->status.track, playing->title, now_ms);
+    browse_offer_favorite_removal(pool);
+    browse_offer_skipping(pool);
+    browse_offer_folder(pool);
+#if BOARD_INPUT_HAS_WHEEL
+    browse_offer_leaving(pool, playing->below, playing->config.quick_settings,
+                         playing->config.lyrics);
+#else
+    // Management actions are addressed from the end of the menu.
+    int after = pool->config.manage != NULL ? SONG_ACTION_FAVORITE : 1;
+    *repeat_action(pool, after) = (MenuItem){.label = i18n_text(STR_QUICK_MENU),
+                                             .select = open_quick_from_actions,
+                                             .context = pool,
+                                             .icon = ICON_CONTROLS};
+#endif
+    return screen_action_push(actions);
+}
+
+void now_playing_quick_update(NowPlayingScreen *playing, uint32_t now_ms)
+{
+    PlaybackMenu *menu = &playing->quick;
+    if (menu->action != QUICK_CLOSED &&
+        (deadline_elapsed(now_ms, menu->touched_ms, QUICK_TIMEOUT_MS) ||
+         !playing->config.player->has_track ||
+         menu->token != player_token(playing->config.player))) {
+        menu->action = QUICK_CLOSED;
+        playing->screen.redraw = true;
+    }
+}
+
+static void move_quick(NowPlayingScreen *playing, int step)
+{
+    PlaybackMenu *menu = &playing->quick;
+    if (menu->action != QUICK_PREVIEW) {
+        int row = (int)menu->action - 1 + step % QUICK_FAVORITE;
+        menu->action = (uint8_t)(1 + (row + QUICK_FAVORITE) % QUICK_FAVORITE);
+        return;
+    }
+    uint32_t duration = playing->status.duration_ms;
+    uint32_t jump = duration / NOW_PLAYING_TURN_DIVISOR;
+    jump = jump < NOW_PLAYING_TURN_MIN_MS ? NOW_PLAYING_TURN_MIN_MS : jump;
+    jump = jump > NOW_PLAYING_TURN_MAX_MS ? NOW_PLAYING_TURN_MAX_MS : jump;
+    menu->position_ms = now_playing_scrub_target(menu->position_ms, duration, step * (int32_t)jump);
+}
+
+static void apply_quick(NowPlayingScreen *playing, uint8_t action, uint32_t now_ms)
+{
+    PlaybackMenu *menu = &playing->quick;
+    if (action == QUICK_SEEK) {
+        PlayerStatus status;
+        if (now_playing_scrub_status(playing, &status, now_ms)) {
+            menu->action = QUICK_PREVIEW;
+            menu->position_ms = menu->base_ms = status.position_ms;
+        }
+    } else if (action == QUICK_PREVIEW && menu->position_ms != menu->base_ms) {
+        player_seek_on(playing->config.player, menu->token, menu->position_ms);
+    } else if (action == QUICK_FAVORITE && menu->favorite != STR_FAVORITE_ALREADY) {
+        SongActions *actions = &playing_pool(playing)->song_actions;
+        actions->track = playing->config.player->track;
+        actions->remove_favorite = menu->favorite == STR_REMOVE_FROM_FAVORITE_PLAYLIST;
+        // The resident dispatcher can safely load Views after this overlay returns.
+        menu->action = QUICK_SAVE_FAVORITE;
+    }
+}
+
+static bool choose_quick(NowPlayingScreen *playing, KeyEvent *event, uint32_t now_ms)
+{
+    PlaybackMenu *menu = &playing->quick;
+    uint8_t action = menu->action;
+    menu->action = QUICK_CLOSED;
+    if (action == QUICK_PLAY) {
+        return false;
+    }
+    if (action == QUICK_PREVIOUS || action == QUICK_NEXT) {
+        event->key = action == QUICK_NEXT ? KEY_VOLUME_UP : KEY_VOLUME_DOWN;
+        event->chord = KEY_CHORD_PLAY;
+        return false;
+    }
+    apply_quick(playing, action, now_ms);
+    return true;
+}
+
+static bool quick_control(NowPlayingScreen *playing, KeyEvent *event, uint32_t now_ms)
+{
+    bool open = event->chord == KEY_CHORD_QUICK_MENU;
+    if (open && event->key == KEY_PLAY) {
+        return true;
+    }
+    if (event->key <= KEY_VOLUME_DOWN && (open || (!BOARD_INPUT_HAS_WHEEL && !event->chord))) {
+        int count = open && event->repeats > 0 ? event->repeats : 1;
+        move_quick(playing, event->key == KEY_VOLUME_UP ? count : -count);
+        return true;
+    }
+    if (event->key == KEY_PLAY && event->gesture == KEY_GESTURE_PRESS && !event->chord) {
+        return choose_quick(playing, event, now_ms);
+    }
+    playing->quick.action = QUICK_CLOSED;
+    return event->key == KEY_BACK;
+}
+
+bool now_playing_quick_key(NowPlayingScreen *playing, KeyEvent *event, uint32_t now_ms)
+{
+    PlaybackMenu *menu = &playing->quick;
+    bool open = event->chord == KEY_CHORD_QUICK_MENU;
+    bool active = menu->action != QUICK_CLOSED;
+    if (!active && !open) {
+        return false;
+    }
+    now_playing_quick_update(playing, now_ms);
+    if (menu->action == QUICK_CLOSED) {
+        if (!open || !playing->config.player->has_track || playing->scrub.active) {
+            return true;
+        }
+        open_quick(playing, now_ms);
+    }
+    playing->screen.redraw = true;
+    menu->touched_ms = now_ms;
+    return quick_control(playing, event, now_ms);
+}
+
+static void draw_quick_row(const NowPlayingScreen *playing, Canvas *canvas, Rect row, int item)
+{
+    const Theme *theme = playing->config.theme;
+    bool pause = playing->status.state == PLAYER_PLAYING;
+    bool selected = playing->quick.action == item;
+    Color ink = selected ? theme->colors.selection_text : theme->colors.text;
+    static const uint8_t ICONS[] = {ICON_NONE, ICON_TIMEOUT, ICON_PREVIOUS,
+                                    ICON_PLAY, ICON_NEXT,    ICON_FAVORITE};
+    const StringId labels[] = {STR_QUICK_MENU,      STR_BUTTON_SEEK,
+                               STR_BUTTON_PREVIOUS, pause ? STR_PAUSE : STR_PLAY,
+                               STR_BUTTON_NEXT,     (StringId)playing->quick.favorite};
+    if (selected) {
+        canvas_fill_rect(canvas, row, theme->colors.selection_background);
+    }
+    Rect icon = {row.x + 5, row.y + (row.height - QUICK_ICON_SIZE) / 2, QUICK_ICON_SIZE,
+                 QUICK_ICON_SIZE};
+    icon_draw(canvas, item == QUICK_PLAY && pause ? ICON_PAUSE : (IconId)ICONS[item], icon,
+              (IconInk){ink, ink});
+    row.x += QUICK_ICON_SIZE + 10;
+    row.width -= QUICK_ICON_SIZE + 14;
+    label_draw(canvas, (TextStyle){theme->fonts.small, ink, false},
+               (Label){row, i18n_text(labels[item])});
+}
+
+static void draw_seek_preview(const NowPlayingScreen *playing, Canvas *canvas, Rect row)
+{
+    const Theme *theme = playing->config.theme;
+    uint32_t target = playing->quick.position_ms;
+    char time[NOW_PLAYING_TIME_CAPACITY];
+    format_duration(target, time, sizeof time);
+    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text, false},
+               (Label){label_centered_area(theme->fonts.small, row, time), time});
+    Rect bar = {row.x + 8, row.y + row.height - 4, row.width - 16, 3};
+    canvas_fill_rect(canvas, bar, theme->colors.divider);
+    bar.width = now_playing_progress_width(target, playing->status.duration_ms, bar.width);
+    canvas_fill_rect(canvas, bar, theme->colors.text);
+}
+
+static Rect quick_panel(const Theme *theme, Canvas *canvas, int rows)
+{
+    Rect area = theme_content_area(theme);
+    int height = font_line_height(theme->fonts.small) + 6;
+    if (height * rows + 10 > area.height) {
+        height = (area.height - 10) / rows;
+    }
+    int width = area.width - 2 * theme->metrics.padding;
+    width = width > 232 ? 232 : width;
+    Rect box = {area.x + (area.width - width) / 2, area.y + area.height - height * rows - 10, width,
+                height * rows + 4};
+    canvas_fill_rect(canvas, box, theme->colors.divider);
+    Rect row = {box.x + 2, box.y + 2, width - 4, height};
+    canvas_fill_rect(canvas, (Rect){row.x, row.y, row.width, height * rows},
+                     theme->colors.background);
+    return row;
+}
+
+void now_playing_quick_draw(const NowPlayingScreen *playing, Canvas *canvas)
+{
+    const Theme *theme = playing->config.theme;
+    bool seek = playing->quick.action == QUICK_PREVIEW;
+    Rect row = quick_panel(theme, canvas, seek ? 2 : QUICK_FAVORITE + 1);
+    const char *title = i18n_text(seek ? STR_BUTTON_SEEK : STR_QUICK_MENU);
+    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
+               (Label){label_centered_area(theme->fonts.small, row, title), title});
+    row.y += row.height;
+    canvas_fill_rect(canvas, (Rect){row.x, row.y - 1, row.width, 1}, theme->colors.divider);
+    if (seek) {
+        draw_seek_preview(playing, canvas, row);
+        return;
+    }
+    for (int item = QUICK_SEEK; item <= QUICK_FAVORITE; item++, row.y += row.height) {
+        draw_quick_row(playing, canvas, row, item);
+    }
 }

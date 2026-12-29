@@ -58,7 +58,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_missing_playing_art_keeps_home_usable_without_repeated_failed_reads(self):
-        session = self.session()
+        session = self.session_after_guide()
         number, _ = self.module(session.machine, "tape")
         for slot in ("slot_1", "slot_2"):
             session.change_module(slot, number, 600, lambda byte: byte ^ 0xFF)

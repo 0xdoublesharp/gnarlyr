@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import player_image_harness as image_tests
 
 from player_image_harness import (
+    SETTINGS_LIBRARY_ROWS_UP,
     LIBRARY_EJECT_ROWS_UP,
     PlayerImageHarness,
     main,
@@ -80,7 +81,7 @@ class PlayerImageTest(PlayerImageHarness):
         limit = self.session_module.FRAME_LIMIT_MS
         rig.press("previous")
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
         rig.press("play")
         rig.press_many("previous", LIBRARY_EJECT_ROWS_UP)
         rig.press("play")

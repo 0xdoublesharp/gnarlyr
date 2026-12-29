@@ -570,7 +570,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_on_a_charger_usb_times_out_and_the_menu_reconnects_without_unplugging(self):
-        session = self.session()
+        session = self.session_after_guide()
         machine = session.machine
         for name in ("usb_session_storage_changed", "usb_power_down"):
             machine.note(name)
@@ -1101,7 +1101,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_a_charger_that_drops_vbus_at_phy_power_up_backs_off_and_recovers(self):
-        session = self.session()
+        session = self.session_after_guide()
         machine = session.machine
         machine.note("usb_session_storage_changed")
         machine.answer_waits_for_key(4)

@@ -193,6 +193,7 @@ REPEAT_ALL = 2
 SETTINGS_SOUND_GROUP = 0
 SETTINGS_PLAYBACK_GROUP = 1
 SETTINGS_DISPLAY_GROUP = 2
+SETTINGS_LIBRARY_ROWS_UP = 3
 SOUND_EQUALIZER_ROW = 0
 SOUND_HEADPHONES_ROW = 3
 SOUND_GAIN_ROW = 4
@@ -515,6 +516,23 @@ class PlayerImageHarness(unittest.TestCase):
 
     def portrait_windows(self, panel):
         return [window for window in panel.windows if window.columns == PORTRAIT_COLUMNS and window.pixels > 0]
+
+    def wait_for_welcome(self, session):
+        machine = session.machine
+        labels = session.collect_labels()
+        welcome = english("STR_WELCOME")
+        self.assertEqual(machine.run(until=lambda: welcome in labels,
+                                     until_ms=machine.milliseconds() + 15000), "condition met")
+        data = session.fat().read(SETTINGS_PATH)
+        revision = (data[59] >> 6) | ((data[72] >> 5) << 2)
+        self.assertGreater(revision, 0)
+
+    def session_after_guide(self):
+        """Long idle periods on Home with the introduction already acknowledged."""
+        session = self.session()
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.wait_for_welcome(session)
+        return session.reboot()
 
     def boot_saved_orientation(self, orientation):
         from player_emulator.fat_volume import Fat32Volume
@@ -855,10 +873,16 @@ class PlayerImageHarness(unittest.TestCase):
         machine.press_key(key, delay_ms=20, hold_ms=KEY_HOLD_MS)
         machine.run(until_ms=start + 20 + KEY_HOLD_MS + KEY_SETTLE_MS)
 
-    def switch_profiler_on(self, machine):
+    def open_about(self, machine):
         self.open_settings(machine)
+        self.press(machine, KEY_PREVIOUS)  # Quick guide
+        self.press(machine, KEY_PREVIOUS)  # About
+        self.press(machine, KEY_PLAY)
+
+    def switch_profiler_on(self, machine):
+        self.open_about(machine)
         row = ABOUT_PROFILER_ROW - (self.board.name != "echo")
-        for key in [KEY_PREVIOUS, KEY_PLAY] + [KEY_NEXT] * row + [KEY_PLAY]:
+        for key in [KEY_NEXT] * row + [KEY_PLAY]:
             self.press(machine, key)
 
     def index_of(self, log, sequence, start=0):
@@ -1196,7 +1220,7 @@ class PlayerImageHarness(unittest.TestCase):
         self.assertTrue(settings.loaded(machine))
         if screen_off:
             machine.power_key_released_at_ms = machine.milliseconds() + KEY_HOLD_MS
-            machine.run(until_ms=machine.milliseconds() + KEY_SETTLE_MS)
+            machine.run(until_ms=machine.power_key_released_at_ms + KEY_SETTLE_MS)
             self.assertEqual(machine.gpio[2].regs[GPIO_DATA] & 1 << BACKLIGHT_PIN, 0)
         self.hold_power(machine)
         machine.run(until=lambda: machine.reached.get("debug_report_write", 0) >= 2,

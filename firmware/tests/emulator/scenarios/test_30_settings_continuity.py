@@ -4,6 +4,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from player_image_harness import (
+    SETTINGS_LIBRARY_ROWS_UP,
     PlayerImageHarness,
     buttons_file,
     main,
@@ -277,7 +278,7 @@ class PlayerImageTest(PlayerImageHarness):
     def open_backup_picker(self, rig):
         rig.press("previous")
         rig.press("play")
-        rig.press_many("previous", 2)
+        rig.press_many("previous", SETTINGS_LIBRARY_ROWS_UP)
         rig.press("play")
         rig.press_many("previous", LIBRARY_BACKUPS_ROWS_UP)
         rig.press("play")

@@ -321,7 +321,7 @@ void app_combo_screenshot(void)
 #endif
 }
 
-static void run_debug_script(uint32_t now_ms)
+static CORE_COLD __attribute__((noinline)) void run_debug_script(uint32_t now_ms)
 {
     static const DebugAppHooks DEBUG_APP_HOOKS = {.power = &app_power_state.power,
                                                   .player = &app_player,
@@ -378,14 +378,6 @@ CORE_SEAM void app_step(void)
     if (input_complete) {
         key_tracker_update(&app_input_state.keys, now_ms);
     }
-    if (!pw->power.standby_active && key_lock_update(&app_input_state.lock, now_ms)) {
-        app_show_toast_id_at(
-            app_input_state.lock.locked ? STR_BUTTONS_LOCKED : STR_BUTTONS_UNLOCKED, now_ms);
-        if (!pw->display_on) {
-            power_policy_wake(&pw->power, now_ms);
-            app_set_display(true);
-        }
-    }
     if (pw->charging) {
         app_charge_step(now_ms);
         return;
@@ -395,6 +387,7 @@ CORE_SEAM void app_step(void)
     } else {
         debug_loop_boot(DEBUG_BOOT_INTERACTIVE);
         app_dispatch_key_events(now_ms);
+        app_update_lock(now_ms);
     }
     if (pw->power.standby_active && !pw->display_on) {
         if (pw->usb_power) {
@@ -464,6 +457,7 @@ CORE_COLD void app_resume_after_usb(void)
     app_input_state.lock = (KeyLock){.locked = locked};
     app_input_state.raw_held = 0;
     app_input_state.loader_keys = false;
+    app_input_state.power_pending = false;
     app_input_state.chord = (KeyChord){.allowed = false};
     key_crossing_reset(&app_input_state.crossing);
     app_render_state.render_urgent = true;

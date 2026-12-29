@@ -13,7 +13,8 @@ CORE_COLD void volume_gestures_clear(void)
 CORE_COLD bool volume_gestures_active(Key key)
 {
     const Screen *top = app_top_screen();
-    if (key > KEY_VOLUME_DOWN || top->keys == SCREEN_KEYS_TEST || app_power_state.charging ||
+    if ((!BOARD_INPUT_HAS_WHEEL && app_screens.now_playing.quick.action != QUICK_CLOSED) ||
+        key > KEY_VOLUME_DOWN || top->keys == SCREEN_KEYS_TEST || app_power_state.charging ||
         app_power_state.usb_chooser_charging) {
         return false;
     }
