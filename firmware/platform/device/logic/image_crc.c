@@ -29,6 +29,10 @@ static void build_table(uint32_t *table)
     }
 }
 
+// The largest decoder needs over 31,000 word checks between two high-rate tracks.
+#if defined(__arm__) && defined(__GNUC__) && !defined(__clang__)
+__attribute__((optimize("O2")))
+#endif
 uint32_t image_crc_words(const uint32_t *words, uint32_t bytes, uint32_t *table)
 {
     uint32_t crc = 0;
