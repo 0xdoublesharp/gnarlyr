@@ -34,7 +34,6 @@ STR_HINT_VIEW_STATS = Xem thống kê
 STR_HINT_MORE_STATS = Chi tiết
 STR_HINT_OVERVIEW = Tổng quan
 STR_HINT_DISCONNECT = Ngắt kết nối
-STR_HINT_RECONNECT = Kết nối lại
 STR_HINT_LEAVE = Rời khỏi
 STR_HINT_RETURN = Quay lại
 

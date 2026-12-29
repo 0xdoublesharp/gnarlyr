@@ -38,7 +38,6 @@ STR_HINT_VIEW_STATS = الإحصاءات
 STR_HINT_MORE_STATS = مزيد من الإحصاءات
 STR_HINT_OVERVIEW = نظرة عامة
 STR_HINT_DISCONNECT = قطع الاتصال
-STR_HINT_RECONNECT = إعادة الاتصال
 STR_HINT_LEAVE = خروج
 STR_HINT_RETURN = عودة
 

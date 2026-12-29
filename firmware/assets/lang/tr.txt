@@ -34,7 +34,6 @@ STR_HINT_VIEW_STATS = İstatistikler
 STR_HINT_MORE_STATS = Daha fazla
 STR_HINT_OVERVIEW = Genel bakış
 STR_HINT_DISCONNECT = Bağlantıyı kes
-STR_HINT_RECONNECT = Yeniden bağlan
 STR_HINT_LEAVE = Çık
 STR_HINT_RETURN = Dön
 

@@ -59,6 +59,7 @@ static Theme theme;
 static PowerPolicy power;
 static Toast toast;
 static BluetoothLink bluetooth;
+static BluetoothScreen bluetooth_screen;
 static Screen lyrics;
 static Screen up_next;
 static Color pixels[480 * 480];
@@ -90,7 +91,8 @@ static void start(void)
                                       .theme = &theme,
                                       .lyrics = &lyrics,
                                       .up_next = &up_next,
-                                      .bluetooth = &bluetooth});
+                                      .bluetooth = &bluetooth,
+                                      .bluetooth_screen = &bluetooth_screen});
     panel.screen.enter(&panel, 100);
 }
 
@@ -130,45 +132,63 @@ static void pick(int row, int value)
     CHECK_EQUAL(row, panel.list.selected);
 }
 
-static bool row_detail_is(int row, StringId expected)
+static bool row_detail_text_is(int row, const char *expected)
 {
-    return strcmp(i18n_text(expected), panel.model.detail(&panel, row)) == 0;
+    return strcmp(expected, panel.model.detail(&panel, row)) == 0;
 }
 
-static void bluetooth_quick_action_disconnects_and_reconnects_the_last_device(void)
+static bool row_detail_is(int row, StringId expected)
+{
+    return row_detail_text_is(row, i18n_text(expected));
+}
+
+static void bluetooth_row_shows_live_status_and_opens_bluetooth_screen(void)
 {
     start();
-    bluetooth.saved.enabled = true;
-    bluetooth.saved.count = 1;
-    bluetooth.saved.devices[0] =
-        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
-    fake_hal_bluetooth()->connected = bluetooth.saved.devices[0];
-    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
-    bluetooth_link_step(&bluetooth, &player, 90);
-    CHECK_EQUAL(ROWS, panel.model.count(&panel));
+    bluetooth_screen.details = true;
     int row = BLUETOOTH_ROW;
+    CHECK_EQUAL(ROWS, panel.model.count(&panel));
     CHECK(strcmp(panel.model.label(&panel, row), i18n_text(STR_BLUETOOTH)) == 0);
     CHECK_EQUAL(ICON_BLUETOOTH_SMALL, panel.model.icon(&panel, row));
     CHECK_EQUAL(ICON_SHUFFLE_SMALL, panel.model.icon(&panel, row + 1));
-    CHECK(row_detail_is(row, STR_HINT_DISCONNECT));
-    choose(row);
-    CHECK_EQUAL(1, fake_hal_bluetooth_disconnect_count());
-    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
-    bluetooth_link_step(&bluetooth, &player, 110);
-    bluetooth_link_step(&bluetooth, &player, 110 + BLUETOOTH_LINK_IDLE_OFF_MS);
-    CHECK(bluetooth.dozing);
-    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
-    CHECK(row_detail_is(row, STR_HINT_RECONNECT));
-    CHECK_EQUAL(SCREEN_ACTION_NONE,
-                panel.screen
-                    .handle_key(&panel, (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS},
-                                115 + BLUETOOTH_LINK_IDLE_OFF_MS)
-                    .type);
-    CHECK(fake_hal_bluetooth_powered());
-    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
-    bluetooth_link_step(&bluetooth, &player, 120 + BLUETOOTH_LINK_IDLE_OFF_MS);
-    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
-    CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
+    CHECK(panel.model.opens(&panel, row));
+    CHECK_EQUAL(LIST_ROW_PLAIN, panel.model.role(&panel, row));
+    CHECK(row_detail_is(row, STR_OFF));
+
+    list_view_select(&panel.list, row, 100);
+    ScreenAction action = press(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &bluetooth_screen.screen);
+    CHECK(!bluetooth_screen.details);
+    CHECK(!bluetooth.saved.enabled);
+    CHECK(!fake_hal_bluetooth_powered());
+
+    bluetooth.saved.enabled = true;
+    CHECK_EQUAL(LIST_ROW_ACTIVE, panel.model.role(&panel, row));
+    CHECK(row_detail_is(row, STR_ON));
+
+    bluetooth.saved.count = 1;
+    bluetooth.saved.devices[0] =
+        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
+    CHECK(row_detail_is(row, STR_BT_NOT_CONNECTED));
+
+    bluetooth.attempting = true;
+    CHECK(row_detail_is(row, STR_BT_CONNECTING));
+    action = press(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &bluetooth_screen.screen);
+
+    fake_hal_bluetooth()->connected = bluetooth.saved.devices[0];
+    fake_hal_bluetooth()->state = HAL_BLUETOOTH_CONNECTED;
+    bluetooth_link_step(&bluetooth, &player, 90);
+    CHECK(row_detail_text_is(row, "Headphones"));
+    action = press(KEY_PLAY);
+    CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
+    CHECK(action.target == &bluetooth_screen.screen);
+    CHECK_EQUAL(0, fake_hal_bluetooth_disconnect_count());
+
+    bluetooth.linked = (HalBluetoothDevice){.address = {7, 8, 9, 10, 11, 12}, .name = "NO NAME"};
+    CHECK(row_detail_is(row, STR_ON));
 }
 
 static bool redraw_asked(void)
@@ -191,51 +211,16 @@ static void a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting(vo
     CHECK(!redraw_asked());
     bluetooth.attempting = false;
     CHECK(redraw_asked());
+    bluetooth.connected = true;
+    bluetooth.linked = (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "One"};
+    CHECK(redraw_asked());
+    CHECK(!redraw_asked());
+    bluetooth.linked = (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 7}, .name = "Two"};
+    CHECK(redraw_asked());
+    bluetooth.connected = false;
     bluetooth.saved.enabled = false;
     CHECK(redraw_asked());
     CHECK(!redraw_asked());
-}
-
-static void bluetooth_can_be_enabled_and_reconnect_from_quick_settings(void)
-{
-    start();
-    bluetooth.saved.count = 1;
-    bluetooth.saved.devices[0] =
-        (HalBluetoothDevice){.address = {1, 2, 3, 4, 5, 6}, .name = "Headphones"};
-    CHECK_EQUAL(ROWS, panel.model.count(&panel));
-    CHECK(row_detail_is(BLUETOOTH_ROW, STR_OFF));
-    CHECK(!fake_hal_bluetooth_powered());
-    choose(BLUETOOTH_ROW);
-    CHECK(bluetooth.saved.enabled);
-    CHECK(fake_hal_bluetooth_powered());
-    fake_hal_bluetooth()->state = HAL_BLUETOOTH_READY;
-    bluetooth_link_step(&bluetooth, &player, 120);
-    CHECK_EQUAL(1, fake_hal_bluetooth_connect_count());
-    CHECK(strcmp(fake_hal_bluetooth_connect_target()->name, "Headphones") == 0);
-    CHECK(row_detail_is(BLUETOOTH_ROW, STR_BT_CONNECTING));
-}
-
-static void bluetooth_is_visible_without_a_saved_device(void)
-{
-    start();
-    bluetooth.saved.enabled = true;
-    CHECK_EQUAL(ROWS, panel.model.count(&panel));
-    CHECK(row_detail_is(BLUETOOTH_ROW, STR_BT_NOT_CONNECTED));
-    choose(BLUETOOTH_ROW);
-    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
-    static BluetoothScreen bluetooth_screen = {.details = true};
-    panel.config.bluetooth_screen = &bluetooth_screen;
-    for (int attempting = 0; attempting <= 1; attempting++) {
-        bluetooth.attempting = attempting != 0;
-        CHECK(row_detail_is(BLUETOOTH_ROW,
-                            attempting != 0 ? STR_BT_CONNECTING : STR_BT_NOT_CONNECTED));
-        list_view_select(&panel.list, BLUETOOTH_ROW, 100);
-        ScreenAction action = press(KEY_PLAY);
-        CHECK_EQUAL(SCREEN_ACTION_PUSH, action.type);
-        CHECK(action.target == &bluetooth_screen.screen);
-        CHECK(!bluetooth_screen.details);
-    }
-    CHECK_EQUAL(0, fake_hal_bluetooth_connect_count());
 }
 
 static bool value_label_is(int value, const char *expected)
@@ -291,7 +276,7 @@ static void rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_pla
         for (size_t index = 0; index < sizeof SUBMENU_ROWS / sizeof SUBMENU_ROWS[0]; index++) {
             submenu = submenu || SUBMENU_ROWS[index] == row;
         }
-        bool push = row == LYRICS_ROW || row == UP_NEXT_ROW;
+        bool push = row == LYRICS_ROW || row == UP_NEXT_ROW || row == BLUETOOTH_ROW;
         list_view_select(&panel.list, row, 100);
         CHECK_EQUAL(submenu || push, panel.model.opens(&panel, row));
         ScreenAction action = press(KEY_PLAY);
@@ -901,8 +886,7 @@ static void bluetooth_actions_fit_every_text_size_and_orientation(void)
                 panel.screen.draw(&panel, &canvas);
                 bool scrolls = rows_may_scroll();
                 CHECK(scrolls || shown_whole(i18n_text(STR_BLUETOOTH)));
-                CHECK(scrolls ||
-                      shown_whole(i18n_text(connected ? STR_HINT_DISCONNECT : STR_HINT_RECONNECT)));
+                CHECK(scrolls || shown_whole(i18n_text(connected ? STR_ON : STR_BT_NOT_CONNECTED)));
                 int variant = 2 * (orientation * TEXT_SIZE_COUNT + size) + connected;
                 screen_snapshot_write(&canvas, "quick-settings-bluetooth", variant);
             }
@@ -1021,10 +1005,8 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(playback_shortcuts_come_before_the_less_used_settings),
-        TEST_CASE(bluetooth_quick_action_disconnects_and_reconnects_the_last_device),
+        TEST_CASE(bluetooth_row_shows_live_status_and_opens_bluetooth_screen),
         TEST_CASE(a_resting_panel_redraws_when_bluetooth_starts_or_stops_connecting),
-        TEST_CASE(bluetooth_can_be_enabled_and_reconnect_from_quick_settings),
-        TEST_CASE(bluetooth_is_visible_without_a_saved_device),
         TEST_CASE(navigation_wraps_and_back_closes_without_changing_a_value),
         TEST_CASE(rows_with_four_or_more_values_open_a_submenu_and_the_rest_act_in_place),
         TEST_CASE(cycle_rows_wrap_to_their_first_value),

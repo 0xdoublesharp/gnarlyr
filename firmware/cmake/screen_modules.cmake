@@ -317,7 +317,6 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/app/modules/equalizer_module.c
     src/app/screens/quick_settings_screen.c
     src/app/player_disc_time.c
-    src/app/bluetooth_link_choose.c
     src/app/settings_actions.c
     src/settings/settings_style.c
     src/app/headphone_store_edit.c

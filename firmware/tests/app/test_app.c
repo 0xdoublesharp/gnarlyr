@@ -6571,7 +6571,7 @@ static void enabled_bluetooth_stays_visible_after_the_module_dozes(void)
     CHECK(area_has_color(icon, theme->colors.text_tertiary));
 }
 
-static void the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved(void)
+static void the_quick_bluetooth_row_opens_bluetooth_screen(void)
 {
     start_app_with_library();
     CHECK(!fake_hal_bluetooth_powered());
@@ -6582,11 +6582,13 @@ static void the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved(void)
     tap(KEY_PLAY);
     wait_ms(SLIDE_DURATION_MS);
     CHECK(title_is("Bluetooth"));
+    CHECK(!fake_hal_bluetooth_powered());
+    CHECK_EQUAL(SCREEN_MODULE_SETTINGS, (int)fake_hal_loaded_module());
+    tap(KEY_PLAY);
     CHECK(fake_hal_bluetooth_powered());
     BluetoothSaved saved;
     bluetooth_store_load(&saved);
     CHECK(saved.enabled);
-    CHECK_EQUAL(SCREEN_MODULE_SETTINGS, (int)fake_hal_loaded_module());
     tap(KEY_BACK);
     wait_ms(SLIDE_DURATION_MS);
     CHECK(title_is("Quick Settings"));
@@ -13755,7 +13757,7 @@ int main(void)
         TEST_CASE(an_idle_lit_screen_lowers_the_clock_after_audio_releases),
         TEST_CASE(leaving_or_darkening_bluetooth_allows_idle_power_off),
         TEST_CASE(enabled_bluetooth_stays_visible_after_the_module_dozes),
-        TEST_CASE(the_quick_bluetooth_row_opens_bluetooth_while_nothing_is_saved),
+        TEST_CASE(the_quick_bluetooth_row_opens_bluetooth_screen),
         TEST_CASE(a_profile_chosen_in_dac_mode_is_committed_after_the_session),
         TEST_CASE(dac_choices_made_during_usb_are_saved_with_the_settings),
         TEST_CASE(play_on_usb_power_can_be_saved_and_is_applied_again_after_restart),

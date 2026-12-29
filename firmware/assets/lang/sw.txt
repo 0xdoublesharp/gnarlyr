@@ -34,7 +34,6 @@ STR_HINT_VIEW_STATS = Tazama takwimu
 STR_HINT_MORE_STATS = Takwimu zaidi
 STR_HINT_OVERVIEW = Muhtasari
 STR_HINT_DISCONNECT = Tenganisha
-STR_HINT_RECONNECT = Unganisha tena
 STR_HINT_LEAVE = Ondoka
 STR_HINT_RETURN = Rudi
 

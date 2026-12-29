@@ -38,7 +38,6 @@ STR_HINT_VIEW_STATS = Statystyki
 STR_HINT_MORE_STATS = Więcej statystyk
 STR_HINT_OVERVIEW = Przegląd
 STR_HINT_DISCONNECT = Rozłącz
-STR_HINT_RECONNECT = Połącz ponownie
 STR_HINT_LEAVE = Opuść
 STR_HINT_RETURN = Wróć
 

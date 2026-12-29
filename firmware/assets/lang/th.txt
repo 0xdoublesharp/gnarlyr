@@ -34,7 +34,6 @@ STR_HINT_VIEW_STATS = สถิติ
 STR_HINT_MORE_STATS = สถิติเพิ่ม
 STR_HINT_OVERVIEW = ภาพรวม
 STR_HINT_DISCONNECT = ตัดเชื่อม
-STR_HINT_RECONNECT = เชื่อมใหม่
 STR_HINT_LEAVE = ออก
 STR_HINT_RETURN = กลับ
 
