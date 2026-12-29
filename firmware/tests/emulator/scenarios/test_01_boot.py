@@ -25,6 +25,7 @@ from player_image_harness import (
     PWM_PERIOD,
     PWM_RUN,
     WIDTH,
+    backlight_drive,
     expected_init,
     pin_ever_output,
     pin_high_index,
@@ -359,6 +360,8 @@ class PlayerImageTest(PlayerImageHarness):
         rig.open_songs()
         machine = rig.machine
         self.assertEqual(machine.pll_hz(), 96_000_000)
+        period, on = backlight_drive(machine)
+        self.assertEqual(on, period * 4 // 100)
         first = len(machine.pwm_log)
         started = rig.play_song(1)
         self.assertIsNotNone(rig.first_audio_after(started))

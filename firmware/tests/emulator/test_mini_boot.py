@@ -109,14 +109,19 @@ class MiniBoot(unittest.TestCase):
         address = first * SECTOR if self.board.sd_nand else first
         self.assertTrue({(17, address), (18, address)} & commands)
 
-    def test_buttons_keep_the_backlight_clock_steady_at_brightness_two(self):
+    def test_buttons_keep_the_backlight_clock_steady_at_dim_levels(self):
+        for level, percent in ((1, 4), (2, 10)):
+            with self.subTest(level=level):
+                self.check_dim_backlight(level, percent)
+
+    def check_dim_backlight(self, level, percent):
         from player_emulator.fat_volume import Fat32Volume
         from player_emulator.session import Session
-        from player_image_harness import KEY_NEXT, STARTUP_WORK_MS, settings_file
+        from player_image_harness import KEY_NEXT, STARTUP_WORK_MS, backlight_drive, settings_file
 
         volume = Fat32Volume(megabytes=self.board.volume_mib(self.board.system_mib))
         volume.add_directory(IDENTITY.data_directory)
-        volume.add_file("settings.bin", settings_file(0, b6=2), directory=IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b6=level), directory=IDENTITY.data_directory)
         session = Session(self.image, self.build / "platform/device/echo_device.elf",
                           module_elfs=module_elfs(self.build), volume=volume, board=self.board)
         machine = session.machine
@@ -125,6 +130,9 @@ class MiniBoot(unittest.TestCase):
         frames = len(machine.panel.groups)
         coast = len(machine.coast_log)
         pwm = len(machine.pwm_log)
+        period, on = backlight_drive(machine)
+        self.assertEqual(period, machine.pclk_hz() // 10_000)
+        self.assertEqual(on, period * percent // 100)
         for _ in range(3):
             machine.press_key(KEY_NEXT, hold_ms=BUTTON_MS)
             machine.run(until_ms=machine.milliseconds() + BOOT_SETTLE_MS)

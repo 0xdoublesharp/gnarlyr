@@ -4,7 +4,7 @@ enum {
     FULL_PERCENT = 100
 };
 
-static const uint8_t PERCENT_FOR_LEVEL[HAL_DISPLAY_BRIGHTNESS_MAX] = {20, 25, 31, 38, 46,
+static const uint8_t PERCENT_FOR_LEVEL[HAL_DISPLAY_BRIGHTNESS_MAX] = {4,  10, 20, 32, 46,
                                                                       55, 65, 76, 88, 100};
 
 __attribute__((noinline)) uint32_t backlight_percent(uint8_t level)

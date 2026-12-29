@@ -13,9 +13,13 @@ static void levels_get_brighter_up_to_full_at_the_top(void)
     CHECK_EQUAL(100u, backlight_percent(HAL_DISPLAY_BRIGHTNESS_MAX));
 }
 
-static void the_dimmest_level_keeps_the_panel_lit(void)
+static void night_levels_rise_gently_to_the_existing_midpoint(void)
 {
-    CHECK_EQUAL(20u, backlight_percent(HAL_DISPLAY_BRIGHTNESS_MIN));
+    CHECK_EQUAL(4u, backlight_percent(HAL_DISPLAY_BRIGHTNESS_MIN));
+    CHECK_EQUAL(10u, backlight_percent(2));
+    CHECK_EQUAL(20u, backlight_percent(3));
+    CHECK_EQUAL(32u, backlight_percent(4));
+    CHECK_EQUAL(46u, backlight_percent(5));
 }
 
 static void levels_outside_the_range_are_clamped(void)
@@ -94,7 +98,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(levels_get_brighter_up_to_full_at_the_top),
-        TEST_CASE(the_dimmest_level_keeps_the_panel_lit),
+        TEST_CASE(night_levels_rise_gently_to_the_existing_midpoint),
         TEST_CASE(levels_outside_the_range_are_clamped),
         TEST_CASE(the_two_pll_rates_share_period_and_duty_at_the_board_pwm_frequency),
         TEST_CASE(the_duty_register_counts_the_time_the_backlight_is_off),

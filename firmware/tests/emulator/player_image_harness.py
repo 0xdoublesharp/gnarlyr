@@ -65,6 +65,7 @@ LOADER_FLAG_REGISTER = 0x4C
 LOADER_SELECT_REGISTER = 0xC4
 LOADER_SELECT_VALUE = 0x01000000
 PWM_PERIOD = 0x04
+PWM_DUTY = 0x08
 MOTION_MAX_SIDE = 104
 MOTION_FRAME_MS = 72
 MOTION_SETTLE_MS = 1000
@@ -263,6 +264,13 @@ def buttons_file(actions, *, headset_hold_volume=False):
         data[8 + button] = action
     data[28:32] = struct.pack("<I", fnv1a(data[:28]))
     return bytes(data)
+
+
+def backlight_drive(machine):
+    registers = {offset: value for _, offset, value, *_ in machine.pwm_log}
+    period = registers[PWM_PERIOD]
+    # The hardware counts the off portion of each cycle.
+    return period, period - registers[PWM_DUTY]
 
 
 def settings_file(orientation, size=SETTINGS_FILE_BYTES, *, guide_seen=False, **fields):

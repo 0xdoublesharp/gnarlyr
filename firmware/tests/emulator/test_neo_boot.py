@@ -64,6 +64,20 @@ class NeoBoot(unittest.TestCase):
         self.assertTrue(session.language_pack_reads("slot_1"))
         self.assertEqual(session.card.rejected, [])
 
+    def test_minimum_brightness_drives_the_backlight_at_four_percent(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_image_harness import backlight_drive, settings_file
+
+        volume = Fat32Volume.for_board(self.board)
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", settings_file(0, b6=1), directory=IDENTITY.data_directory)
+        session = self.boot_session(self.board.storage, volume)
+        self.run_to_home_menu(session, session.collect_labels())
+        session.machine.run(until_ms=session.machine.milliseconds() + SETTLE_MS)
+        period, on = backlight_drive(session.machine)
+        self.assertEqual(period, session.machine.pclk_hz() // 25_000)
+        self.assertEqual(on, period * 4 // 100)
+
     def test_every_kind_of_internal_storage_boots_to_home_with_text(self):
         from player_emulator.profiles import STORAGE_EMMC, STORAGE_EMMC_BYTES, STORAGE_SD_NAND
 

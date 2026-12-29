@@ -4,6 +4,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 
 ## [1.1.0-alpha] - Unreleased
 
+- Dimmed brightness levels 1–4 on every player. Level 3 matches the previous minimum and level 10 still gives full brightness.
 - Added a one-time welcome guide for new and upgrading players. Replay it in **Settings → Quick guide**.
 - Press **Power** twice to lock or unlock the buttons. The original **Power + Play** or **Power + Center** hold still works.
 - Added **Quick Menu** for seeking, skipping, pausing and favorites. Turn the wheel on DAP Neo or hold **Play** on ECHO and ECHO MINI and choose **Quick Menu**. For direct scrubbing on DAP Neo, set **Wheel** to **Seek** in **Settings → Buttons**.
