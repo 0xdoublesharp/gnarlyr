@@ -74,13 +74,8 @@ typedef enum DacNext {
 } DacNext;
 
 typedef struct DacDisplay {
-    uint32_t last_key_ms;
-    uint32_t power_pressed_ms;
-    uint32_t format_ms;
-    bool format_pending;
-    bool on;
-    bool stale;
-    bool power_held;
+    uint32_t last_key_ms, power_pressed_ms, format_ms;
+    bool format_pending, on, stale, power_held;
     uint8_t power_turns;
 } DacDisplay;
 
@@ -98,8 +93,8 @@ typedef struct DacInput {
 } DacInput;
 
 typedef struct DacSession {
-    HeadphoneGainAnchor gain_anchor;
     DacDisplay display;
+    HeadphoneGainAnchor gain_anchor;
     DacInput keys;
     DacTally tally;
     UsbForced forced;
@@ -115,6 +110,9 @@ typedef struct DacSession {
     uint8_t test_step, dark_ticks;
 #endif
 } DacSession;
+
+_Static_assert(offsetof(DacSession, display.last_key_ms) == 0,
+               "DAC look tests clear session.display.last_key_ms at offset 0");
 
 #if BOARD_POWER_HAS_DAC_CHARGE
 typedef struct DacCharging {

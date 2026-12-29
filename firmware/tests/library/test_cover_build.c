@@ -36,6 +36,7 @@ static const Color RED = {255, 0, 0, 0xF800};
 static const Color GREEN = {0, 255, 0, 0x07E0};
 static const Color BLUE = {0, 0, 255, 0x001F};
 static const Color WHITE = {255, 255, 255, 0xFFFF};
+static const Color YELLOW = {255, 255, 0, 0xFFE0};
 
 typedef struct CardFile {
     char path[PATH_CAPACITY];
@@ -1313,6 +1314,40 @@ static void a_read_failure_before_writing_preserves_an_incompatible_header(void)
     CHECK_EQUAL(BOARD_DISPLAY_HEIGHT == 240 ? 222 : 240, covers.full_size);
 }
 
+static uint32_t reclaim_header_checks;
+
+static void check_reclaim_header(uint32_t done)
+{
+    Covers covers;
+    if (done == 1) {
+        CHECK(covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
+        reclaim_header_checks++;
+    } else if (done == 2) {
+        CHECK(!covers_open(&covers, (ByteSource){buffer_read, &covers_file}, covers_capacity));
+        reclaim_header_checks++;
+    }
+}
+
+static void reclaiming_a_replaced_slot_clears_the_old_header_before_overwrite(void)
+{
+    CoverStats stats;
+    three_albums();
+    covers_capacity = COVERS_HEADER_SIZE + 4 * RECORD_SLOT;
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    CHECK_EQUAL(3u, stats.covers);
+    replace_cover("Alpha", WHITE);
+    replace_cover("Beta", YELLOW);
+    reclaim_header_checks = 0;
+    on_progress = check_reclaim_header;
+    CHECK_EQUAL(SCAN_OK, rescan(true, &stats));
+    on_progress = NULL;
+    CHECK_EQUAL(2u, reclaim_header_checks);
+    CHECK_EQUAL(3u, stats.covers);
+    CHECK_EQUAL(WHITE.pixel, cover_pixel("Alpha"));
+    CHECK_EQUAL(YELLOW.pixel, cover_pixel("Beta"));
+    CHECK_EQUAL(BLUE.pixel, cover_pixel("Gamma"));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -1322,6 +1357,7 @@ int main(void)
         TEST_CASE(a_legacy_112_covers_file_is_rebuilt_at_the_board_size),
         TEST_CASE(an_interrupted_rebuild_from_another_cover_size_clears_the_old_header),
         TEST_CASE(a_read_failure_before_writing_preserves_an_incompatible_header),
+        TEST_CASE(reclaiming_a_replaced_slot_clears_the_old_header_before_overwrite),
         TEST_CASE(a_later_track_supplies_embedded_art),
         TEST_CASE(an_embedded_picture_has_the_stamp_the_desktop_tools_write),
         TEST_CASE(an_unchanged_card_reuses_every_cover),

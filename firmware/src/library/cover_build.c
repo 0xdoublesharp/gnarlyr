@@ -64,20 +64,12 @@ typedef struct CoverMatch {
 
 typedef struct CoverState {
     const CoverJob *job;
-    uint32_t write_offset;
-    uint32_t band_writes;
-    uint32_t capacity;
-    uint32_t count;
-    uint32_t kept;
-    uint32_t next_slot;
-    uint32_t key;
-    uint32_t folder_count;
-    uint32_t listed_folder;
-    bool separate;
-    bool read_failed, header_cleared, destructive;
+    uint32_t write_offset, band_writes, capacity, count, kept, next_slot;
+    uint32_t key, folder_count, listed_folder;
+    bool separate, read_failed, header_cleared, destructive;
     CoverEntry *index;
     uint16_t *slots;
-    uint8_t *claimed;
+    uint8_t *claimed, *occupied;
     CoverLinks *links;
     uint16_t *references;
     uint8_t *decode_memory;
@@ -173,18 +165,21 @@ static CoverState *prepare(const CoverJob *job, uint32_t tracks, CoverLayout lay
     CoverEntry *index = (CoverEntry *)take(&cursor, end, capacity * sizeof(CoverEntry) + 1);
     uint16_t *slots = (uint16_t *)take(&cursor, end, capacity * sizeof(uint16_t) + 1);
     uint8_t *claimed = take(&cursor, end, bit_bytes(capacity) + 1);
+    uint8_t *occupied = take(&cursor, end, bit_bytes(layout.slots) + 1);
     CoverLinks *links = (CoverLinks *)take(&cursor, end, capacity * sizeof(CoverLinks) + 1);
     uint16_t *references = (uint16_t *)take(&cursor, end, layout.slots * sizeof(uint16_t) + 1);
-    if (state == NULL || index == NULL || slots == NULL || claimed == NULL || links == NULL ||
-        references == NULL) {
+    if (state == NULL || index == NULL || slots == NULL || claimed == NULL || occupied == NULL ||
+        links == NULL || references == NULL) {
         return NULL;
     }
     clear((uint8_t *)state->buckets, sizeof state->buckets);
     clear((uint8_t *)references, layout.slots * sizeof *references);
+    clear(occupied, bit_bytes(layout.slots));
     state->layout = layout;
     state->index = index;
     state->slots = slots;
     state->claimed = claimed;
+    state->occupied = occupied;
     state->links = links;
     state->references = references;
     state->capacity = capacity;
@@ -283,6 +278,7 @@ static bool accept_entry(CoverState *state, CoverEntry entry, uint32_t offset)
     }
     state->references[slot] = (uint16_t)(state->count + 1);
     state->slots[state->count] = (uint16_t)slot;
+    set_bit(state->occupied, slot);
     state->index[state->count++] = entry;
     return true;
 }
@@ -773,7 +769,7 @@ static bool place_cover(CoverState *state, const ArtFile *art, CoverStats *stats
         return false;
     }
     uint32_t before = state->band_writes;
-    state->destructive = !state->kept || (known && state->slots[position] == slot);
+    state->destructive = !state->kept || bit_set(state->occupied, slot);
     if (art->stamp && matching_slot(state, art->stamp, &slot)) {
         stats->reused++;
     } else if (!decode_and_write(state, state->job, art, slot)) {

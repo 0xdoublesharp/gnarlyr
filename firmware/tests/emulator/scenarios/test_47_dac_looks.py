@@ -133,7 +133,7 @@ class DacLooksTest(UsbAudioTest):
         self.start(rate)
         for look, name in enumerate(LOOKS):
             self.choose(look)
-            self.clear_word("display")
+            self.clear_word("session")
             self.measure(name + " enter", SETTLE_MS)
             self.assertGreaterEqual(self.measure(name, MEASURE_MS),
                                     FEWEST_FRAMES_PER_SECOND.get(name, 0), name)
