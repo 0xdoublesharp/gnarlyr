@@ -196,10 +196,11 @@ class PlayerImageTest(PlayerImageHarness):
         self.pipe = EqPipeBridge(rig.audio, (self.elf.parent / "core1_dsd.bin").read_bytes(),
                                  CORE_0_CYCLES_PER_INSTRUCTION)
         rig.machine.stub_symbol("listening_effects_choose", lambda machine: crossfeed)
-        self.core_1_starts = note_core_1_starts(rig.machine)
         price_core_0(rig.machine)
         self.meter, self.blocks = PowerMeter(rig.machine), ProcessedBlocks(rig)
         self.wait_for_initial_music_scan(rig)
+        # The initial scan can power up core 1 to borrow its RAM before playback.
+        self.core_1_starts = note_core_1_starts(rig.machine)
         rig.open_songs()
         rig.play_song(1)
         rig.run_for(SETTLE_MS)
@@ -330,6 +331,7 @@ class PlayerImageTest(PlayerImageHarness):
         songs = [(kind[0], kind[1] + ("-t", "%.4f" % seconds))
                  for kind, seconds in zip((flac(4096), ALAC) * 4, lengths)]
         rig = self.start(songs[0], STEADY, following=songs[1:])
+        self.assertEqual(["power up", ACCELERATOR_TEST, STREAM], self.core_1_starts)
         machine = rig.machine
         if dark:
             machine.hold_power(machine.milliseconds() + 20, TAP_MS)
