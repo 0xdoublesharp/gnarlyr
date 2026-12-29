@@ -92,7 +92,7 @@ At two 32-bit words per stereo frame, the seven 4,000-word DMA blocks hold 14,00
 | 1.3.7 | `DP3_V137.IMG` | `fcc1cd3e35b46f1f8dbcb8da39fcc5eb3f1d469cdfade5e9c6ea3bd71ac6deef` | — | — |
 
   The updater accepts `13,631,492`-byte `Rockchip` / `RKnano SDK 1.0` images that pass header, repeated-header, and CRC checks for stock rollback.
-- To enter **USB recovery** with the power off, hold **Volume Up** while connecting USB directly to the computer. See [recovery](device-recovery.md#fosi-audio-dap-neo) for the three-button alternative and the identity checks. Confirm `2207:262d` (`Maskrom`, RKnanoD `Chip Info: C262`) with the patched tool.
+- To enter **USB recovery** with the power off, hold **Volume Up** while connecting USB directly to the computer. See [recovery](device-recovery.md#fosi-audio-dap-neo) for the reset sequence and the identity checks. Confirm `2207:262d` (`Maskrom`, RKnanoD `Chip Info: C262`) with the patched tool.
 - The **factory layout** contains two identical 13 MiB copies at MaskROM LBAs `0` and `26624`. Read the first 26 MiB (`53,248` sectors) twice and compare the files. See the [flash layout](device-recovery.md#flash-layout) for the storage geometry, repeated headers and user partition.
 - The **Fosi 1.6.2 updater** placed the 5 MiB payload from `DP3_V598.IMG` at LBAs `0` and `30720` (`0x7800`), leaving a stale stock header at LBA `26624`. Both payloads fit in that 26 MiB backup.
 
@@ -109,6 +109,12 @@ python3 tools/firmware.py test --preset fosi-neo-dev --regex '^fosi_neo_(hardwar
 python3 tools/firmware.py test --preset fosi-neo-dev --group emulator
 python3 tools/firmware.py sizes --preset fosi-neo-device
 python3 tools/firmware.py sizes --preset fosi-neo-release
+```
+
+To check first-install compatibility, use the original Fosi 1.6.2 image and a built Neo image. The following command replays Fosi's filename search and copy routine in memory, checks the order and contents of both copies, then starts Gnarlyr in the emulator. It does not access a player. Check the boot loader, power button and cold start on hardware separately.
+
+```sh
+firmware/.venv/bin/python firmware/tools/prove_fosi_install.py --stock /path/to/DP3_V162.IMG --build firmware/build/fosi-neo-release
 ```
 
 - **Image identity:** Brand `GNRNEO`, volume label `GNR NEO` (renaming stock `DAP Sys`), USB product `Gnarlyr DAP Neo`, update filename `GNRNEO.IMG`.

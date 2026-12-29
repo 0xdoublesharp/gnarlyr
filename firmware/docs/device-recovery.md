@@ -231,8 +231,8 @@ FiiO's 4.0.0 file for this model is `HIFIEC40.IMG` (33,554,436 bytes). Check its
 
 - **When Gnarlyr still starts and mounts USB:** Remove `GNRNEO.IMG`, copy verified official `DP3_V162.IMG` to internal storage root, and safely eject both drives ([device-install.md](device-install.md#fosi-audio-dap-neo)).
 - **When the player does not boot or mount USB (MaskROM):** Use the patched [`rkdeveloptool-rknanod`](#1-build-the-patched-rkdeveloptool-once) built above (direct USB data cable, no hub).
-  1. Power off the DAP Neo completely and unplug USB.
-  2. Hold **Volume Up** while connecting the cable directly to the computer, as described in [Fosi’s DAP Neo quick start guide](https://drive.google.com/drive/folders/1YuPINJJ24uX5cbZEz8jX4jL_YjAFs_dx?usp=sharing). Release when detected. Another known entry method is to hold **Vol+ + Vol− + Center (OK)** during connection. The screen stays black in recovery. Check the USB identity even if the screen was already black.
+  1. Start with the DAP Neo off and USB disconnected. If the player is unresponsive after an update has finished, hold the recessed **Reset** for five seconds while unplugged, then release it. Never reset during an update.
+  2. Hold **Volume Up** for five seconds, keep it held while plugging USB directly into the computer, then release it when detected. Leave Power untouched. [Fosi’s DAP Neo quick start guide](https://drive.google.com/drive/folders/1YuPINJJ24uX5cbZEz8jX4jL_YjAFs_dx?usp=sharing) also describes connecting with Volume Up held. The screen stays black in recovery.
   3. Run `rkdeveloptool-rknanod ld`. Fosi’s Windows guide calls the connection `LOADER`. With this patched tool, continue only if exactly one `2207:262d` device is listed as `Maskrom`. Stop if it reports `Loader` or no device.
   4. Confirm the model on the case. The USB ID is shared with other players. Check for chip `C262` and a capacity of **491,520 sectors**.
 
