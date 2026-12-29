@@ -148,34 +148,36 @@ void app_follow_listeners(void)
     }
 }
 
-static void offer_guide(uint32_t now_ms, bool busy)
+static void offer_guide(uint32_t now_ms)
 {
     enum {
         GUIDE_IDLE_MS = 4000
     };
     AppPowerState *pw = &app_power_state;
-    if (busy || app_top_screen() != &app_screens.home.screen ||
-        app_player.state == PLAYER_PLAYING || app_jobs.prepare_pending ||
-        app_jobs.rescan_requested || app_jobs.reload_pending || app_input_state.lock.locked ||
-        app_input_state.raw_held || pw->usb_chooser_charging || debug_runner_active()) {
+    if (app_top_screen() != &app_screens.home.screen || app_player.state == PLAYER_PLAYING ||
+        app_jobs.prepare_pending || app_jobs.rescan_requested || app_jobs.reload_pending ||
+        app_input_state.lock.locked || app_input_state.raw_held || pw->usb_chooser_charging ||
+        debug_runner_active()) {
         pw->guide_since_ms = 0;
     } else if (!pw->guide_since_ms) {
         // Slow boots can spend several seconds loading the library before Home is usable.
         pw->guide_since_ms = now_ms;
     } else if (deadline_elapsed(now_ms, pw->guide_since_ms, GUIDE_IDLE_MS) &&
                deadline_elapsed(now_ms, pw->power.last_activity_ms, GUIDE_IDLE_MS)) {
+        // A missing Settings module must not trigger another error on every idle interval.
+        app.guide_attempted = true;
         app_push_destination(&app_screens.modules.settings.settings.guide, now_ms);
     }
 }
 
 CORE_COLD void app_explain_start(uint32_t now_ms)
 {
-    bool busy = app.toast.visible || !app_power_state.display_on || app_fade_running();
-    if (app_settings.settings.guide_revision < GUIDE_REVISION) {
-        offer_guide(now_ms, busy);
-    }
-    if (busy) {
+    if (app.toast.visible || !app_power_state.display_on || app_fade_running()) {
+        app_power_state.guide_since_ms = 0;
         return;
+    }
+    if (app_settings.settings.guide_revision < GUIDE_REVISION && !app.guide_attempted) {
+        offer_guide(now_ms);
     }
     if (app_power_state.language_refused) {
         app_power_state.language_refused = false;
@@ -191,7 +193,7 @@ CORE_COLD void app_explain_start(uint32_t now_ms)
         char text[APP_TOAST_TEXT_CAPACITY];
         StringBuilder builder = string_builder_make(text, sizeof text);
         i18n_format_counts(&builder, STR_VOLUME_LOWERED, app_power_state.lowered_volume, 0);
-        toast_show(&app.toast, text, now_ms);
+        app_show_toast_at(text, now_ms);
     }
 }
 

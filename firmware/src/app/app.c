@@ -247,6 +247,7 @@ CORE_SEAM void app_start(void)
 {
     app_jobs.library_rebuilt = false;
     app.font_hint_shown = false;
+    app.guide_attempted = false;
 #if BOARD_DISPLAY_PORTRAIT
     app_settings.settings.orientation = ORIENTATION_DEFAULT;
 #endif

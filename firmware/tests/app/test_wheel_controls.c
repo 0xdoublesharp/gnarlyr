@@ -17,6 +17,7 @@
 #include "music_menu.h"
 #include "music_record.h"
 #include "music_walk.h"
+#include "screen_modules.h"
 #include "screens/now_playing_screen.h"
 #include "settings/settings.h"
 #include "settings_store.h"
@@ -132,6 +133,25 @@ static void a_guide_waits_for_home_and_stays_dismissed_after_a_restart(void)
         wait_ms(5000);
         CHECK(title_is("Home"));
     }
+}
+
+static void a_missing_guide_is_offered_only_once_per_boot(void)
+{
+    start_with(NULL);
+    fake_hal_break_module(SCREEN_MODULE_SETTINGS, true);
+    wait_ms(5000);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(1, fake_hal_module_refusals());
+    CHECK(app_toast_text() != NULL);
+    wait_ms(3000);
+    wait_ms(5000);
+    CHECK_EQUAL(1, fake_hal_module_refusals());
+    CHECK(app_toast_text() == NULL);
+    CHECK_EQUAL(0, app_settings.settings.guide_revision);
+    fake_hal_break_module(SCREEN_MODULE_SETTINGS, false);
+    start_with(NULL);
+    wait_ms(5000);
+    CHECK(title_is("Welcome"));
 }
 
 static void replaying_the_guide_allows_reading_to_the_end(void)
@@ -1440,6 +1460,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_guide_waits_for_home_and_stays_dismissed_after_a_restart),
+        TEST_CASE(a_missing_guide_is_offered_only_once_per_boot),
         TEST_CASE(a_newer_guide_is_never_downgraded),
         TEST_CASE(guide_tips_follow_the_current_button_assignments),
         TEST_CASE(replaying_the_guide_allows_reading_to_the_end),

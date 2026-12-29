@@ -77,6 +77,7 @@ typedef struct AppState {
     uint32_t shown_refusals;
     bool startup_pending;
     bool font_hint_shown;
+    bool guide_attempted;
     ScreenStack stack;
     HalFile extra_font;
     Toast toast;

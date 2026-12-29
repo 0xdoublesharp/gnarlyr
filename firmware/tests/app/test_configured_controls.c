@@ -11,6 +11,7 @@
 #include "library_store.h"
 #include "music_menu.h"
 #include "screens/now_playing_screen.h"
+#include "settings/rocker.h"
 #include "settings/settings.h"
 #include "settings_screens.h"
 #include "settings_store.h"
@@ -106,7 +107,7 @@ static void start_with(Settings chosen)
     wait_ms(1200);
     tap(KEY_PLAY);
     for (int row = 0; row < music_row(MUSIC_ALBUMS); row++) {
-        move(1);
+        move(!BOARD_INPUT_HAS_WHEEL && rocker_swapped_in(chosen.orientation) ? -1 : 1);
     }
     tap(KEY_PLAY);
     CHECK(strcmp(app_screen_title(), "Albums") == 0);
@@ -183,6 +184,28 @@ static void power_wakes_at_once_and_a_second_tap_locks(void)
 }
 
 #if !BOARD_INPUT_HAS_WHEEL
+static void portrait_quick_menu_follows_the_list_direction_in_both_rotations(void)
+{
+    Settings settings = settings_defaults();
+    settings.button_actions[PLAYBACK_PLAY_TAP] = BUTTON_ACTION_QUICK_MENU;
+    for (int flip = 0; flip < 2; flip++) {
+        settings.orientation = flip ? ORIENTATION_PORTRAIT_FLIPPED : ORIENTATION_PORTRAIT;
+        start_with(settings);
+        Key top = flip ? KEY_VOLUME_DOWN : KEY_VOLUME_UP;
+        Key bottom = flip ? KEY_VOLUME_UP : KEY_VOLUME_DOWN;
+        tap(KEY_PLAY);
+        CHECK_EQUAL(QUICK_PLAY, app_screens.now_playing.quick.action);
+        tap(top);
+        CHECK_EQUAL(QUICK_PREVIOUS, app_screens.now_playing.quick.action);
+        tap(bottom);
+        CHECK_EQUAL(QUICK_PLAY, app_screens.now_playing.quick.action);
+        tap(KEY_BACK);
+        int volume = fake_hal_audio_volume();
+        tap(top);
+        CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
+    }
+}
+
 static void song_actions_offer_quick_menu_without_moving_the_management_actions_from_the_end(void)
 {
     start_with(settings_defaults());
@@ -1249,6 +1272,7 @@ int main(void)
         TEST_CASE(power_uses_the_second_press_time_even_after_a_slow_frame),
         TEST_CASE(a_play_tap_between_power_taps_cancels_the_lock_gesture),
 #if !BOARD_INPUT_HAS_WHEEL
+        TEST_CASE(portrait_quick_menu_follows_the_list_direction_in_both_rotations),
         TEST_CASE(song_actions_offer_quick_menu_without_moving_the_management_actions_from_the_end),
 #endif
         TEST_CASE(an_assigned_quick_menu_honors_play_and_volume_without_remapping_them),

@@ -78,11 +78,12 @@ static Key oriented_key(HalKeyTransition transition)
     if (transition.pressed) {
         const Screen *screen = app_top_screen();
         Orientation orientation = app_settings.settings.orientation;
-        bool changes_volume =
-            BOARD_INPUT_HAS_WHEEL || (bool)(!app_power_state.display_on | screen->hold_volume_keys);
+        uint8_t quick = app_screens.now_playing.quick.action;
+        bool list = quick >= QUICK_SEEK && quick <= QUICK_FAVORITE;
+        bool volume = !app_power_state.display_on || (screen->hold_volume_keys && !list);
         *swapped = screen->keys != SCREEN_KEYS_TEST &&
-                   (changes_volume ? rocker_volume_swapped_in(orientation)
-                                   : rocker_swapped_in(orientation));
+                   (BOARD_INPUT_HAS_WHEEL || volume ? rocker_volume_swapped_in(orientation)
+                                                    : rocker_swapped_in(orientation));
     }
     return rocker_key(transition.key, *swapped);
 }
