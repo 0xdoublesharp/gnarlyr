@@ -262,7 +262,7 @@ static void draw_slide(Canvas *canvas, Screen *arriving)
         draw_shifted(arriving, canvas, slide_arriving_x(slide, app.now_ms, width), area);
         break;
     }
-    if (!whole) {
+    if (!whole && canvas->clip.y < theme->metrics.header_height) {
         swap_header_tint(arriving);
         header_draw(canvas, theme, header_title_of(shown_header_screen(arriving)));
         swap_header_tint(arriving);

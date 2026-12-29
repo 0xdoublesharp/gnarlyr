@@ -7496,7 +7496,7 @@ static void each_big_file_is_made_in_its_own_step_after_the_screen_is_lit(void)
     step();
     CHECK_EQUAL(2, fake_hal_reserve_count());
     step();
-    CHECK_EQUAL(3, fake_hal_reserve_count());
+    CHECK_EQUAL(card_files_count(), fake_hal_reserve_count());
     CHECK(app_preparing());
     step();
     CHECK_EQUAL(card_files_count() + 2, fake_hal_reserve_count());

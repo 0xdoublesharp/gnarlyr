@@ -46,7 +46,6 @@ static const char BOOKS_PATH[] = BOOK_STORE_FILE;
 
 static const CardFile CARD_FILES[] = {
     {LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES, false},
-    {COVER_CACHE_PATH, COVERS_FILE_BYTES, false},
     {LIBRARY_SCRATCH_PATH, SCRATCH_FILE_BYTES, false},
     {SETTINGS_STORE_PATH, SMALL_FILE_BYTES, true},
     {SETTINGS_BUTTONS_PATH, SETTINGS_BUTTONS_FILE_SIZE, true},
@@ -68,6 +67,8 @@ static const CardFile CARD_FILES[] = {
     {MUSIC_GENERATION_PATH, SMALL_FILE_BYTES, true},
     {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES, false},
     {BOOKS_PATH, BOOK_STORE_FILE_BYTES, false},
+    // Reserve the large, shrinkable cover cache last so mandatory scan and state files fit first.
+    {COVER_CACHE_PATH, COVERS_FILE_BYTES, false},
 };
 
 size_t card_files_count(void)

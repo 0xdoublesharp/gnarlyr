@@ -184,12 +184,7 @@ static int focusable(const ListView *view, int target, int direction, bool wrap)
 
 void list_view_init(ListView *view, const ListModel *model, const Theme *theme, uint32_t now_ms)
 {
-    *view = (ListView){
-        .model = model,
-        .theme = theme,
-        .visible_rows = 0,
-        .selection_changed_ms = now_ms,
-    };
+    *view = (ListView){.model = model, .theme = theme, .selection_changed_ms = now_ms};
     view->visible_rows = list_view_rows_in(view, theme_content_area(theme).height);
     view->selected = focusable(view, 0, 1, false);
 }
@@ -479,10 +474,9 @@ static void draw_detail_below(const ListView *view, Canvas *canvas, const Row *b
     const ListModel *model = view->model;
     const Theme *theme = view->theme;
     Row row = *base;
-    TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
-    if (row.role == LIST_ROW_ACTIVE) {
-        style.color = theme->colors.accent;
-    }
+    TextStyle style = {.font = theme->fonts.small,
+                       .color = row.role == LIST_ROW_ACTIVE ? theme->colors.accent
+                                                            : theme->colors.text_secondary};
     row.text.y = row.area.y + theme->metrics.row_height + DETAIL_LINE_GAP;
     row.text.height = font_line_height(style.font);
     draw_chevron(view, canvas, &row);
@@ -498,8 +492,7 @@ static TextStyle label_style(const ListView *view, const Row *row)
     TextStyle style = row_style(view, row->selected, colors->text);
     if (row->role == LIST_ROW_NEEDS) {
         style.color = row->selected ? colors->text_secondary : colors->text_tertiary;
-    }
-    if (row_danger(row->role)) {
+    } else if (row_danger(row->role)) {
         style.color = colors->danger;
     }
     return style;
@@ -546,11 +539,11 @@ static void draw_row(const ListView *view, Canvas *canvas, Row *row, uint32_t no
     const ThemeColors *colors = &view->theme->colors;
     if (row->selected) {
         canvas_fill_rect(canvas, row->area, theme_selection_fill(view->theme));
-    }
-    if (row->selected && !view->theme->solid_selection) {
-        int bar_x = i18n_is_rtl() ? row->area.x + row->area.width - FOCUS_BAR : row->area.x;
-        canvas_fill_rect(canvas, (Rect){bar_x, row->area.y, FOCUS_BAR, row->area.height},
-                         row_danger(row->role) ? colors->danger : colors->accent);
+        if (!view->theme->solid_selection) {
+            int bar_x = i18n_is_rtl() ? row->area.x + row->area.width - FOCUS_BAR : row->area.x;
+            canvas_fill_rect(canvas, (Rect){bar_x, row->area.y, FOCUS_BAR, row->area.height},
+                             row_danger(row->role) ? colors->danger : colors->accent);
+        }
     }
     if (row->role == LIST_ROW_DANGER_DIVIDED) {
         canvas_fill_rect(canvas, (Rect){row->area.x, row->area.y, row->area.width, 1},
@@ -670,20 +663,24 @@ CORE_SEAM Rect list_view_row_area(const ListView *view, Rect area)
 
 CORE_SEAM void list_view_draw(const ListView *view, Canvas *canvas, Rect area, uint32_t now_ms)
 {
+    if (rect_is_empty(rect_intersection(area, canvas->clip))) {
+        return;
+    }
     theme_background_draw(view->theme, canvas,
                           view->background == 0 ? THEME_ART_LIST : view->background, area);
     Rect rows = area;
-    if (item_count(view) > view->visible_rows) {
+    int total = item_count(view);
+    if (total > view->visible_rows) {
         rows = list_view_row_area(view, area);
-        list_view_draw_scrollbar(view, canvas, area, item_count(view) - view->visible_rows);
+        list_view_draw_scrollbar(view, canvas, area, total - view->visible_rows);
     }
     int height = list_view_row_height(view);
     for (int position = 0; position < view->visible_rows; position++) {
         int index = view->top + position;
-        Rect row = {rows.x, rows.y + position * height, rows.width, height};
-        if (index >= item_count(view)) {
+        if (index >= total) {
             break;
         }
+        Rect row = {rows.x, rows.y + position * height, rows.width, height};
         if (!rect_is_empty(rect_intersection(row, canvas->clip))) {
             list_view_draw_row(view, canvas, index, row, now_ms);
         }

@@ -461,6 +461,14 @@ static void a_full_card_is_not_reported_at_start_because_of_books(void)
     CHECK(report.card_full);
 }
 
+static void cover_cache_is_reserved_after_mandatory_scan_files(void)
+{
+    size_t covers = start_file(COVER_CACHE_PATH);
+    CHECK(start_file(LIBRARY_STORE_PATH) < covers);
+    CHECK(start_file(LIBRARY_SCRATCH_PATH) < covers);
+    CHECK_EQUAL(card_files_count() - 1, covers);
+}
+
 static void a_damaged_copy_is_replaced_by_the_other_one(void)
 {
     static const uint32_t copies[] = {0, BOOK_STORE_SECOND_COPY};
@@ -741,6 +749,7 @@ int main(void)
         TEST_CASE(a_failed_bookmark_creation_leaves_no_file_to_recover),
         TEST_CASE(a_file_that_exists_is_not_changed_at_start),
         TEST_CASE(a_full_card_is_not_reported_at_start_because_of_books),
+        TEST_CASE(cover_cache_is_reserved_after_mandatory_scan_files),
         TEST_CASE(a_damaged_copy_is_replaced_by_the_other_one),
         TEST_CASE(a_store_with_both_copies_damaged_starts_empty_and_saves_again),
         TEST_CASE(a_file_with_another_magic_is_not_a_book_store),

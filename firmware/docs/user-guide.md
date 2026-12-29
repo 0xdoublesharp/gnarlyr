@@ -292,13 +292,13 @@ The DAP Neo starts in portrait with the wheel below the screen. Change it in **S
 
 One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, change what the wheel, the turn shortcuts and a double-click of Center do on Now Playing, and switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
 
-A side key lights a dark screen and still does its job, while tapping **Center** lights the screen without pausing playback; turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
+A side key lights a dark screen and still does its job, while tapping **Center** lights the screen without pausing playback (and resumes playback when paused); turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 
 ## Quick Settings
 
 Tap **Menu** on Now Playing (or hold **Center** on DAP Neo and choose **Quick Settings**) for **Quick Settings**: **Up Next**, **Bluetooth**, **Shuffle**, **Repeat**, **Sleep timer**, **Brightness**, **Equalizer**, **Headphones**, **Speed**, **Lyrics**, **A–B repeat**, and **Player style**.
 
-- **Bluetooth** stays in Quick Settings even when it’s off, showing the connected device name (or `Off`, `Connecting…`, or `Not connected`). Select **Bluetooth** to open the Bluetooth screen, where you can turn Bluetooth on or off, connect or disconnect any saved device, or pair a new one.
+- **Bluetooth** stays in Quick Settings even when it’s off, showing the connected device name (or `Off`, `Connecting…`, `Not connected`, or `On`). Select **Bluetooth** to open the Bluetooth screen, where you can turn Bluetooth on or off, connect or disconnect any saved device, or pair a new one.
 - **Toggle rows** (Shuffle, Repeat, A–B repeat) act immediately on **▶**.
 - **Picker rows (`›`)** open a value list. **Brightness** and **Equalizer** preview live as you scroll; press **▶** to keep or **Back** to revert. In **Equalizer**, hold **▶** (**Center** on DAP Neo) to [compare two curves](#compare-two-curves).
 - **Navigation options:** **Settings → Display & text → Start screen** picks the view the player opens on, such as Cover Flow. On ECHO and ECHO MINI, set **Settings → Buttons → Hold Back** to **Start screen** to return to it with a long Back press. **Screen transition** picks slide, wipe, fade, or Off; **Everscroll** (on by default) scrolls long titles continuously.

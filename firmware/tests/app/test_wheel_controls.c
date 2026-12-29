@@ -1105,9 +1105,8 @@ static void tapping_center_with_the_screen_off_wakes_without_pausing(void)
     CHECK(!fake_hal_display_on());
     tap(KEY_PLAY);
     CHECK(fake_hal_display_on());
-    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
     settle();
-    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
 
     Settings custom = settings_defaults();
     custom.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_HOME;

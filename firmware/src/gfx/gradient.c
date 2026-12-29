@@ -94,6 +94,10 @@ static void fill_row(Color *pixel, Rect visible, int y, Levels levels)
 
 void gradient_fill(Canvas *canvas, Rect area, Color top, Color bottom)
 {
+    if (top == bottom) {
+        canvas_fill_rect(canvas, area, top);
+        return;
+    }
     Rect visible = rect_intersection(canvas->clip, area);
     if (rect_is_empty(visible)) {
         return;

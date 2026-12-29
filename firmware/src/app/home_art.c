@@ -157,6 +157,9 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     const HomeArt *art = context;
     const Theme *theme = art->theme;
     Canvas clipped = canvas_clipped(canvas, area);
+    if (rect_is_empty(clipped.clip)) {
+        return;
+    }
     canvas = &clipped;
     bool above = theme_is_portrait(theme);
     Rect divider = above ? (Rect){area.x, area.y + area.height - 1, area.width, 1}
@@ -206,9 +209,11 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     }
     if (captions) {
         int caption_top = top + size + CAPTION_GAP;
-        draw_caption(art, canvas,
-                     (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
-                            area.y + area.height - caption_top});
+        Rect caption = {area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
+                        area.y + area.height - caption_top};
+        if (!rect_is_empty(rect_intersection(canvas->clip, caption))) {
+            draw_caption(art, canvas, caption);
+        }
     }
     cover_tint_swap_playing(theme, art->covers);
 }
