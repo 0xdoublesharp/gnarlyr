@@ -10,7 +10,12 @@ enum {
     ECHO_SYSTEM_MIB = 0x50,
     ECHO_HALF = 0x14000,
     ECHO_VOLUME = 0x2000 + 2 * ECHO_HALF,
-    V300_FW_SIZE = 0x024CC000
+    V300_FW_SIZE = 0x024CC000,
+    NEO_PRIMARY = 0x2000,
+    NEO_FACTORY = NEO_PRIMARY + 26624,
+    NEO_UPDATER = NEO_PRIMARY + 30720,
+    NEO_VOLUME = NEO_PRIMARY + 96 * 2048,
+    NEO_MIRROR = 0x44C000 / 512
 };
 
 static void write_idb(FakeDisk *disk, int copy, uint16_t system_mib)
@@ -425,6 +430,73 @@ static bool read_mini(FakeDisk *disk, EmmcLayout *layout)
                                  (EmmcLayoutRead){EMMC_SLOT_2_MINI, scratch});
 }
 
+static void write_neo_copy(FakeDisk *disk, uint32_t slot)
+{
+    write_firmware_header(disk, slot, 0x44C000, false);
+    uint8_t *header = fake_disk_sector(disk, slot);
+    memcpy(header + 0x10, FIRMWARE_IMAGE_ID, sizeof FIRMWARE_IMAGE_ID - 1);
+    memcpy(fake_disk_sector(disk, slot + NEO_MIRROR), header, 512);
+}
+
+static void prepare_neo(FakeDisk *disk)
+{
+    fake_disk_init(disk, 491520);
+    write_idb(disk, 0, 96);
+    write_fat_boot_sector(disk, NEO_VOLUME);
+    write_firmware_header(disk, NEO_PRIMARY, 0xCB8000, true);
+    write_firmware_header(disk, NEO_FACTORY, 0xCB8000, true);
+}
+
+static void read_neo(FakeDisk *disk, EmmcLayout *layout)
+{
+    BlockDevice device = fake_disk_device(disk);
+    uint32_t scratch[EMMC_LAYOUT_SCRATCH_WORDS];
+    CHECK(emmc_layout_read_with(layout, &device, disk->sector_count,
+                                (EmmcLayoutRead){EMMC_SLOT_2_NEO, scratch}));
+    CHECK_EQUAL(26624, layout->slot_sectors);
+    CHECK(!emmc_layout_allows_write(layout, NEO_PRIMARY + 53248, 1));
+}
+
+static void neo_finds_the_live_copy_inside_a_stale_stock_header_pair(void)
+{
+    static FakeDisk disk;
+    EmmcLayout layout;
+    prepare_neo(&disk);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_FACTORY, layout.slot_2);
+    write_neo_copy(&disk, NEO_PRIMARY);
+    write_neo_copy(&disk, NEO_UPDATER);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_UPDATER, layout.slot_2);
+    CHECK(emmc_layout_allows_write(&layout, NEO_UPDATER, 0x500000 / 512));
+    CHECK(!emmc_layout_allows_write(&layout, NEO_UPDATER, 26624));
+    CHECK(emmc_layout_allows_write(&layout, NEO_FACTORY, 26624));
+    memset(fake_disk_sector(&disk, NEO_PRIMARY), 0xff, 512);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_UPDATER, layout.slot_2);
+}
+
+static void neo_rejects_a_torn_or_foreign_copy_and_prefers_a_good_factory_pair(void)
+{
+    static FakeDisk disk;
+    EmmcLayout layout;
+    prepare_neo(&disk);
+    write_neo_copy(&disk, NEO_PRIMARY);
+    write_neo_copy(&disk, NEO_UPDATER);
+    fake_disk_sector(&disk, NEO_UPDATER + NEO_MIRROR)[0] ^= 1;
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_FACTORY, layout.slot_2);
+    write_neo_copy(&disk, NEO_UPDATER);
+    fake_disk_sector(&disk, NEO_UPDATER)[0x10] ^= 1;
+    fake_disk_sector(&disk, NEO_UPDATER + NEO_MIRROR)[0x10] ^= 1;
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_FACTORY, layout.slot_2);
+    write_neo_copy(&disk, NEO_FACTORY);
+    write_neo_copy(&disk, NEO_UPDATER);
+    read_neo(&disk, &layout);
+    CHECK_EQUAL(NEO_FACTORY, layout.slot_2);
+}
+
 static void mini_writes_are_bounded_by_the_verified_slot_gap(void)
 {
     static FakeDisk disk;
@@ -509,6 +581,8 @@ int main(void)
         TEST_CASE(an_invalid_slot_1_falls_back_to_half_the_firmware_area),
         TEST_CASE(the_search_keeps_the_slot_length_and_the_write_fence),
         TEST_CASE(the_default_read_never_searches),
+        TEST_CASE(neo_finds_the_live_copy_inside_a_stale_stock_header_pair),
+        TEST_CASE(neo_rejects_a_torn_or_foreign_copy_and_prefers_a_good_factory_pair),
         TEST_CASE(mini_writes_are_bounded_by_the_verified_slot_gap),
         TEST_CASE(mini_mounts_with_an_interrupted_secondary_write),
         TEST_CASE(mini_finds_the_verified_backup_after_an_interrupted_primary_write),

@@ -376,10 +376,12 @@ static uint32_t start_once(bool try_high_speed)
 #endif
     started = true;
     BlockDevice device = emmc_device();
-    started = emmc_layout_read_with(
-        &emmc.layout, &device, emmc.sector_count,
-        (EmmcLayoutRead){BOARD_EMMC_SLOT_2_HALF_AREA ? EMMC_SLOT_2_MINI : EMMC_SLOT_2_SEARCH,
-                         board_scratch});
+    EmmcSlot2 placement = BOARD_EMMC_SLOT_2_HALF_AREA ? EMMC_SLOT_2_MINI : EMMC_SLOT_2_SEARCH;
+    if (BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO) {
+        placement = EMMC_SLOT_2_NEO;
+    }
+    started = emmc_layout_read_with(&emmc.layout, &device, emmc.sector_count,
+                                    (EmmcLayoutRead){placement, board_scratch});
     return started ? 0u : 3u;
 }
 

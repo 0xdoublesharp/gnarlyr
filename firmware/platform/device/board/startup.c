@@ -1,6 +1,7 @@
 #include <stdint.h>
 
 #include "board.h"
+#include "hal/board_caps.h"
 #include "registers.h"
 
 #define STACK_TOP 0x03004000u
@@ -75,6 +76,9 @@ static void use_code_vectors(void)
 void device_reset(void)
 {
     quiet_interrupts();
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    board_watchdog_prepare_boot();
+#endif
     zero_bss();
     use_code_vectors();
     board_main();

@@ -16,8 +16,10 @@ enum {
     SIGNATURE = 0x1FE,
     PARTITION_ENTRY = 0x1BE,
     HEADER_MAGIC = 0x1F8,
+    HEADER_BRAND = 0x10,
     HEADER_FW_SIZE = 0x1F4,
     HEADER_BYTES = 0x200,
+    OWN_FW_SIZE = 0x44C000,
     SEARCH_MARGIN = 0x104000,
     MINI_SEARCH_MARGIN_SECTORS = 0x4000 / SECTOR_SIZE,
     SEARCH_TRIES = 20
@@ -74,6 +76,33 @@ static bool first_slot_header(const BlockDevice *device, uint32_t *words, uint32
 {
     return read_header(device, FIRMWARE_START, words) &&
            header_copy_matches(device, FIRMWARE_START, words, copy);
+}
+
+static bool neo_backup(const BlockDevice *device, uint32_t lba, uint32_t *scratch)
+{
+    static const char brand[9] = FIRMWARE_IMAGE_ID;
+    const uint8_t *header = (const uint8_t *)scratch;
+    return read_header(device, lba, scratch) &&
+           bytes_le32(header + HEADER_FW_SIZE) == OWN_FW_SIZE &&
+           matches(header + HEADER_BRAND, brand, 8) &&
+           header_copy_matches(device, lba, scratch, scratch + SECTOR_SIZE / 4);
+}
+
+static bool neo_slots(EmmcLayout *layout, const BlockDevice *device, uint32_t *scratch)
+{
+    if (layout->slot_sectors < NEO_FACTORY_SLOT_SECTORS) {
+        return false;
+    }
+    // Fosi 1.6.2 can leave both stock headers intact around a smaller image at 15 MiB.
+    // Keep the two 13 MiB write fences fixed even when that inner copy is the backup.
+    layout->slot_sectors = NEO_FACTORY_SLOT_SECTORS;
+    layout->slot_2 = FIRMWARE_START + NEO_FACTORY_SLOT_SECTORS;
+    if (!neo_backup(device, layout->slot_2, scratch) &&
+        neo_backup(device, FIRMWARE_START + NEO_UPDATER_BACKUP_SECTORS, scratch)) {
+        layout->slot_2 = FIRMWARE_START + NEO_UPDATER_BACKUP_SECTORS;
+        layout->backup_inset_sectors = NEO_UPDATER_BACKUP_SECTORS - NEO_FACTORY_SLOT_SECTORS;
+    }
+    return true;
 }
 
 static bool searched_slot_2(const BlockDevice *device, uint32_t half, uint32_t *slot,
@@ -193,10 +222,11 @@ bool emmc_layout_in_volume(const EmmcLayout *layout, uint32_t lba, uint32_t coun
 
 bool emmc_layout_allows_write(const EmmcLayout *layout, uint32_t lba, uint32_t count)
 {
+    uint32_t backup_start = layout->slot_2 - layout->backup_inset_sectors;
     return count > 0 &&
            (inside(layout->volume_start, layout->volume_sectors, lba, count) ||
             (layout->slot_2 != 0 && (inside(layout->slot_1, layout->slot_sectors, lba, count) ||
-                                     inside(layout->slot_2, layout->slot_sectors, lba, count))));
+                                     inside(backup_start, layout->slot_sectors, lba, count))));
 }
 
 bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32_t total_sectors,
@@ -213,6 +243,9 @@ bool emmc_layout_read_with(EmmcLayout *layout, const BlockDevice *device, uint32
         .slot_sectors = firmware_sectors / 2,
         .firmware_end = FIRMWARE_START + firmware_sectors,
     };
+    if (read.placement == EMMC_SLOT_2_NEO && !neo_slots(layout, device, read.scratch)) {
+        return false;
+    }
     if (read.placement == EMMC_SLOT_2_SEARCH) {
         uint32_t found = 0;
         if (searched_slot_2(device, layout->slot_sectors, &found, read.scratch)) {

@@ -521,6 +521,34 @@ static void going_back_to_stock_3_0_0_fills_both_slots_where_they_are_slot_2_fir
     CHECK_EQUAL(2 * (V300_LENGTH / CHUNK_BYTES), last_total);
 }
 
+static void neo_restores_at_the_factory_offset_in_order_of_the_surviving_copies(void)
+{
+    if (BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO) {
+        return;
+    }
+    uint8_t *own = own_image(FIRMWARE_IMAGE_ID);
+    for (int torn = 0; torn <= 1; torn++) {
+        load(target_stock_image(STOCK_MARKER, ECHO_MARKER_AT), STOCK_SIZE);
+        uint8_t *start = sectors + SLOT_1 * 512;
+        memcpy(start, own, FW_END);
+        memcpy(start + STOCK_LENGTH, bytes, STOCK_LENGTH);
+        memcpy(start + 15 * 1048576, own, FW_END);
+        if (torn) {
+            memset(start, 0xff, 512);
+        }
+        UpdateStorage storage = {storage_read, storage_write,  NULL,
+                                 SLOT_1,       SLOT_1 + 30720, STOCK_LENGTH / 512};
+        UpdateFile file = {file_read, size, NULL};
+        CHECK_EQUAL(UPDATE_STOCK, updater_check(&file, &storage, false));
+        CHECK(updater_install(&file, &storage, (UpdateProgress){report, NULL}, install_buffer));
+        CHECK_EQUAL(torn ? SLOT_1 : SLOT_1 + 26624, first_write);
+        CHECK(memcmp(start, bytes, STOCK_LENGTH) == 0);
+        CHECK(memcmp(start + STOCK_LENGTH, bytes, STOCK_LENGTH) == 0);
+        CHECK(all_bytes_are(start + 2 * STOCK_LENGTH, 2 * 1048576, 0));
+    }
+    free(own);
+}
+
 static void installing_an_image_with_our_brand_fills_both_slots(void)
 {
     uint8_t *image = own_image(FIRMWARE_IMAGE_ID);
@@ -560,6 +588,7 @@ int main(void)
         TEST_CASE(a_stock_echo_3_0_0_image_needs_a_slot_it_fits),
         TEST_CASE(installing_a_stock_image_fills_both_slots_with_every_byte_slot_2_first),
         TEST_CASE(going_back_to_stock_3_0_0_fills_both_slots_where_they_are_slot_2_first),
+        TEST_CASE(neo_restores_at_the_factory_offset_in_order_of_the_surviving_copies),
         TEST_CASE(installing_an_image_with_our_brand_fills_both_slots),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

@@ -131,6 +131,57 @@ class NeoBoot(unittest.TestCase):
         self.assertFalse(machine.faults)
         self.assertFalse(machine.panics)
 
+    def test_fosi_watchdog_handoff_reaches_home_and_rearms_the_normal_timeout(self):
+        from player_emulator.fat_volume import Fat32Volume
+
+        volume = Fat32Volume(sectors=40 * 2048 - self.board.partition_sectors,
+                             sectors_per_cluster=1, label=IDENTITY.fosi_neo["stock_volume_label"],
+                             boot_label="", fsinfo=True)
+        session = self.boot_session(self.board.storage, volume)
+        machine = session.machine
+        # Fosi 1.6.2 requests its post-update reset at the shortest watchdog
+        # period. Exercise entry with that counter still running.
+        machine.watchdog.top = 0
+        machine.watchdog_running = True
+        machine.watchdog.last_kick = machine.cycles()
+        labels = session.collect_labels()
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.run_to_home_menu(session, labels)
+        self.assertEqual(machine.watchdog_resets, 0)
+        self.assertTrue(machine.watchdog_running)
+        self.assertGreater(machine.watchdog.top, 0)
+        self.assertGreater(machine.watchdog_kicks, 1)
+
+    def test_fosi_first_install_boots_from_the_copy_inside_the_old_stock_headers(self):
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.session import Session
+
+        # Fosi 1.6.2 writes the second payload at 15 MiB. Its old 13 MiB header
+        # and matching mirror survive on either side of the new copy.
+        board = replace(self.board, slot_2_sectors=15 * 2048)
+        volume = Fat32Volume(sectors=40 * 2048 - board.partition_sectors,
+                             sectors_per_cluster=1, label=IDENTITY.fosi_neo["stock_volume_label"],
+                             boot_label="", fsinfo=True)
+        session = Session(self.image, self.build / "platform/device/echo_device.elf",
+                          module_elfs=module_elfs(self.build), volume=volume, board=board)
+        old = session.layout["slot_1"] + 13 * 2048
+        header = bytearray(512)
+        header[16:24] = b"Rockchip"
+        struct.pack_into("<I8s", header, 0x1F4, 0xCB8000, b"RKnanoFW")
+        session.disk.write(old, bytes(header))
+        session.disk.write(old + 0xCB8000 // 512, bytes(header))
+
+        # Force a real boot-time fallback instead of just checking header selection.
+        session.damage_language_pack("slot_1")
+        labels = session.collect_labels()
+        self.assertEqual(session.run_to_home_screen(), "condition met")
+        self.assertTrue(session.language_pack_reads("slot_2"))
+        self.run_to_home_menu(session, labels)
+        self.assertEqual(session.panel.painted_pixels(), NEO_WIDTH * NEO_HEIGHT)
+        self.assertFalse(session.machine.panics or session.machine.faults)
+        self.assertFalse([lba for _, lba, _ in session.card.writes
+                          if lba < session.layout["user_area"]])
+
     def test_cold_boot_wheel_navigation_and_player_caps(self):
         from player_emulator.fat_volume import BACKUP_BOOT_SECTOR, Fat32Volume
         from player_emulator.session import Session, repack

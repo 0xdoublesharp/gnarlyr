@@ -232,13 +232,19 @@ FiiO's 4.0.0 file for this model is `HIFIEC40.IMG` (33,554,436 bytes). Check its
 - **When Gnarlyr still starts and mounts USB:** Remove `GNRNEO.IMG`, copy verified official `DP3_V162.IMG` to internal storage root, and safely eject both drives ([device-install.md](device-install.md#fosi-audio-dap-neo)).
 - **When the player does not boot or mount USB (MaskROM):** Use the patched [`rkdeveloptool-rknanod`](#1-build-the-patched-rkdeveloptool-once) built above (direct USB data cable, no hub).
   1. Power off the DAP Neo completely and unplug USB.
-  2. Hold **Vol+ + Vol− + Center (OK)** while plugging the USB cable directly into the computer. The screen stays black and the unit enumerates as `2207:262d` (`Maskrom`, RKnanoD `Chip Info: C262`).
-  3. Confirm detection and flash geometry, then back up both 13 MiB firmware slots (`53,248` sectors = 26 MiB, covering `0x0 .. 0xd000`) twice and verify identical reads:
+  2. Hold **Volume Up** while connecting the cable directly to the computer, as described in [Fosi’s DAP Neo quick start guide](https://drive.google.com/drive/folders/1YuPINJJ24uX5cbZEz8jX4jL_YjAFs_dx?usp=sharing). Release when detected. Another known entry method is to hold **Vol+ + Vol− + Center (OK)** during connection. The screen stays black in recovery. Check the USB identity even if the screen was already black.
+  3. Run `rkdeveloptool-rknanod ld`. Fosi’s Windows guide calls the connection `LOADER`. With this patched tool, continue only if exactly one `2207:262d` device is listed as `Maskrom`. Stop if it reports `Loader` or no device.
+  4. Confirm the model on the case. The USB ID is shared with other players. Check for chip `C262` and a capacity of **491,520 sectors**.
+
      ```sh
-     rkdeveloptool-rknanod ld
      rkdeveloptool-rknanod rci
      rkdeveloptool-rknanod rid
      rkdeveloptool-rknanod rfi
+     ```
+
+  5. If the model, chip and capacity all match, back up the 26 MiB firmware region twice. Use a new directory and compare both files.
+
+     ```sh
      rkdeveloptool-rknanod rl 0 53248 neo-backup-a.bin
      rkdeveloptool-rknanod rl 0 53248 neo-backup-b.bin
      cmp neo-backup-a.bin neo-backup-b.bin
@@ -253,8 +259,8 @@ Read the layout with `rkdeveloptool-rknanod rfi` / `rid`:
 
 | Region | MaskROM LBA | Size | Notes |
 |---|---|---|---|
-| **Slot 1** | `0` (`0x0`) | `26,624` sectors (`13 MiB`) | Factory stock repeated header at `0xc94000` |
-| **Slot 2** | `26624` (`0x6800`, byte `0xd00000`) | `26,624` sectors (`13 MiB`) | Identical copy of Slot 1 on factory stock; repeated header at `0x1994000`. **Not `30720` (`0x7800`)**, which reads all zeros on physical hardware. |
+| **Factory slot 1** | `0` (`0x0`) | `26,624` sectors (`13 MiB`) | Factory stock repeated header at `0xc94000` |
+| **Factory slot 2** | `26624` (`0x6800`, byte `0xd00000`) | `26,624` sectors (`13 MiB`) | Identical to slot 1 on factory stock. Repeated header at `0x1994000`. |
 | **User data (`DAP Sys`)** | MBR at `196608` (`0x30000`, 96 MiB) | FAT32 starts at `196672` (`286,656` sectors = 146.8 MB) | User storage outside the firmware slots |
 
 ### Stock firmware
@@ -269,6 +275,6 @@ Fosi Audio ([support.fosiaudio.com/products/dapneo](https://support.fosiaudio.co
 
 ### Notes
 
-- **Slot 2 sits at MaskROM LBA `26624` (`0x6800`), not `30720` (`0x7800`):** Earlier third-party documentation ([NeoDial](https://github.com/BasilSkyWalk/NeoDial/blob/main/docs/going-back-to-stock.md)) reported `30720`, which is all zeros on physical hardware. On factory stock, Slot 1 (`0`) and Slot 2 (`26624`) sit back-to-back as identical `26,624`-sector (13 MiB) copies.
+- With **Fosi 1.6.2** and `DP3_V598.IMG`, the stock updater placed two 5 MiB Gnarlyr payloads at LBAs `0` and `30720` (`0x7800`, byte `0xf00000`). Both fit within the 26 MiB backup above. The second overlaps the old factory copy, leaving the stock header at LBA `26624` and its repeated header intact. To identify the installed copies, compare the full 5 MiB at each location with the update file excluding its four-byte CRC trailer. Use the full comparison to check the backup and confirm startup separately on the player.
 - Never write full-size ECHO sector offsets (`81920`) onto a DAP Neo. See [fosi-dap-neo.md](fosi-dap-neo.md#install-updates--rollback).
 - These steps only read and back up the player. This guide has no manual write steps for the DAP Neo; never run the full-size ECHO `wl` commands on it.
