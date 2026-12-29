@@ -19,6 +19,15 @@ static void fill_words(void)
     }
 }
 
+static void each_slice_matches_the_byte_checksum_with_zero_padding(void)
+{
+    image_crc_words(words, 0, table);
+    for (uint32_t index = 0; index < IMAGE_CRC_TABLE_WORDS; index++) {
+        uint8_t bytes[4] = {(uint8_t)index, 0, 0, 0};
+        CHECK_EQUAL(image_crc_update(0, bytes, 1 + index / 256), table[index]);
+    }
+}
+
 static void whole_words_give_the_checksum_of_their_bytes(void)
 {
     fill_words();
@@ -52,6 +61,7 @@ static void any_changed_bit_changes_the_checksum(void)
 int main(void)
 {
     static const TestCase TESTS[] = {
+        TEST_CASE(each_slice_matches_the_byte_checksum_with_zero_padding),
         TEST_CASE(whole_words_give_the_checksum_of_their_bytes),
         TEST_CASE(bytes_after_the_last_word_count),
         TEST_CASE(any_changed_bit_changes_the_checksum),

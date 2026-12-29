@@ -18,9 +18,14 @@ uint32_t image_crc_update(uint32_t crc, const uint8_t *bytes, uint32_t length)
 
 static void build_table(uint32_t *table)
 {
-    for (uint32_t index = 0; index < IMAGE_CRC_TABLE_WORDS; index++) {
-        uint32_t message = index & 255u;
-        table[index] = image_crc_update(0, (const uint8_t *)&message, 1 + (index >> 8));
+    for (uint32_t index = 0; index < 256; index++) {
+        uint8_t byte = (uint8_t)index;
+        table[index] = image_crc_update(0, &byte, 1);
+    }
+    // Each later slice adds one zero byte to the previous slice's checksum.
+    for (uint32_t index = 256; index < IMAGE_CRC_TABLE_WORDS; index++) {
+        uint32_t previous = table[index - 256];
+        table[index] = (previous << 8) ^ table[previous >> 24];
     }
 }
 
