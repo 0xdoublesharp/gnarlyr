@@ -1,7 +1,40 @@
 #include "now_playing_internal.h"
 
+#include "core/format.h"
 #include "fonts/fonts.h"
 #include "ui/icons.h"
+
+static void format_depth(HalAudioFormat format, char *buffer, size_t capacity)
+{
+    StringBuilder depth = string_builder_make(buffer, capacity);
+    string_builder_append_unsigned(&depth, format.bits_per_sample);
+    string_builder_append_char(&depth, '/');
+    string_builder_append_unsigned(&depth, format.sample_rate / 1000);
+    if (format.sample_rate % 1000 >= 100) {
+        string_builder_append_char(&depth, '.');
+        string_builder_append_unsigned(&depth, format.sample_rate % 1000 / 100);
+    }
+}
+
+void cassette_now_playing_format(HalAudioFormat format, char *buffer, size_t capacity)
+{
+    char part[24] = "";
+    StringBuilder builder = string_builder_make(buffer, capacity);
+    string_builder_append(&builder, now_playing_codec_name(format.codec));
+    if (tape_stock(format) == TAPE_NORMAL) {
+        if (format.bitrate_kbps > 0) {
+            format_bitrate(format.bitrate_kbps, part, sizeof part);
+        }
+    } else if (format.codec == HAL_AUDIO_CODEC_DSD) {
+        format_sample_rate(format.sample_rate, part, sizeof part);
+    } else if (format.sample_rate > 0) {
+        format_depth(format, part, sizeof part);
+    }
+    if (part[0] != '\0') {
+        string_builder_append(&builder, " \xC2\xB7 ");
+        string_builder_append(&builder, part);
+    }
+}
 
 bool now_playing_tape_draw_reel_count(const NowPlayingScreen *now_playing, Canvas *canvas,
                                       TextStyle style, const char *place)

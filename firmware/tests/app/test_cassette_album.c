@@ -375,13 +375,13 @@ static void the_next_song_of_a_long_album_keeps_the_album_tape(void)
     at_position(0);
     CHECK(updates_until_measured() > 100);
     player_skip(&player, 1);
+    int reads = album.reads;
     screen.screen.update(&screen, 0);
-    CHECK_EQUAL((uint32_t)LONG_ALBUM * SONG_MS, cassette_now_playing_tape(&screen).total);
-    for (int step = 0; step < 200; step++) {
-        screen.screen.update(&screen, 0);
-    }
-    at_position(0);
     check_tape(4001u * SONG_MS, (uint32_t)LONG_ALBUM * SONG_MS);
+    CHECK(album.reads - reads < MOST_READS / 2);
+    reads = album.reads;
+    screen.screen.update(&screen, 0);
+    CHECK_EQUAL(reads, album.reads);
 }
 
 static void a_length_past_the_counter_follows_the_song(void)

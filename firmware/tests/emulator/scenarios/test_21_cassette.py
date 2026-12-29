@@ -1,4 +1,5 @@
 import json
+import statistics
 import sys
 import tempfile
 from pathlib import Path
@@ -104,11 +105,19 @@ def album_track(index, artist, album, title):
                                    duration_ms=ALBUM_SONG_MS)
 
 
+def tone_wav(rate, milliseconds):
+    pattern = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828)
+    pcm = pattern * (rate * milliseconds // 8000)
+    return struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
+                       16, 1, 1, rate, rate * 2, 2, 16, b"data", len(pcm)) + pcm
+
+
 class FrameClock:
     """How long each reel frame takes, counted from the calls that sent pixels to the screen."""
 
-    def __init__(self, machine):
+    def __init__(self, machine, observe=None):
         self.machine = machine
+        self.observe = observe
         self.entered_us = None
         self.returns = set()
         self.frames = []
@@ -127,6 +136,8 @@ class FrameClock:
             self.entered_us = None
             if len(self.machine.panel.windows) > windows:
                 self.frames.append((self.machine.microseconds() - started_us) / 1000)
+                if self.observe is not None:
+                    self.observe()
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -144,13 +155,8 @@ class PlayerImageTest(PlayerImageHarness):
         from player_emulator.real_volume import real_volume
         from player_emulator.fat_volume import Fat32Volume
         if converted:
-            rate = 16000
-            pattern = struct.pack("<8h", 0, 2828, 4000, 2828, 0, -2828, -4000, -2828)
-            pcm = pattern * (rate * 60 // 8)
-            wav = struct.pack("<4sI4s4sIHHIIHH4sI", b"RIFF", len(pcm) + 36, b"WAVE", b"fmt ",
-                              16, 1, 1, rate, rate * 2, 2, 16, b"data", len(pcm)) + pcm
             volume = Fat32Volume()
-            volume.add_file("Speech.wav", wav)
+            volume.add_file("Speech.wav", tone_wav(16000, 60000))
         else:
             volume = real_volume(playable=True, album_count=2)
         volume.add_directory(IDENTITY.data_directory)
@@ -161,6 +167,57 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("theme.bin", selection(pack[20:36]), directory=IDENTITY.data_directory)
         return Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                    volume=volume, module_elfs=self.module_elfs)
+
+    def test_both_hubs_keep_turning_across_gapless_album_tracks(self):
+        from player_emulator import music_menu
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
+
+        volume = Fat32Volume.for_board(self.board)
+        for title in ("Alpha", "Beta", "Gamma"):
+            volume.add_file(title + ".wav", tone_wav(44100, 3040))
+        volume.add_directory(IDENTITY.data_directory)
+        volume.add_file("settings.bin", self.cassette_settings(SLEEVE), directory=IDENTITY.data_directory)
+        rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
+                  volume=volume, module_elfs=self.module_elfs, board=self.board)
+        rig.press("play")
+        rig.press_many("next", music_menu.row("STR_ALBUMS"))
+        rig.press_many("play", 2)
+        machine = rig.machine
+        starts = machine.trace("dmac_start_loop")
+        audible = rig.first_audio_after(rig.play_song(1))
+        self.assertIsNotNone(audible)
+        rig.run_for(300)
+        labels = rig.session.collect_labels()
+        panel = machine.panel
+        y, radius = (139, 32) if self.shape == "echo" else (105, 23)
+        times, changes, previous = [], [[], []], [None, None]
+
+        def observe():
+            # Measure how much each hub actually moves, even when identical pixels are sent.
+            frame = panel.frame
+            times.append(machine.milliseconds())
+            for index, (left, right) in enumerate(HUB_COLUMNS[self.shape]):
+                x = (left + right) // 2
+                pixels = [frame[row * panel.width + x - radius:row * panel.width + x + radius]
+                          for row in range(y - radius, y + radius)]
+                if previous[index]:
+                    changes[index].append(sum(a != b for old, new in zip(previous[index], pixels)
+                                              for a, b in zip(old, new)))
+                previous[index] = pixels
+
+        FrameClock(machine, observe)
+        rig.run_for(6300)
+        self.assertIn("Beta", labels)
+        self.assertIn("Gamma", labels)
+        self.assertGreaterEqual(len(times), 6 * LEAST_FRAMES_PER_S)
+        self.assertLess(max(b - a for a, b in zip(times, times[1:])), 120)
+        for hub in changes:
+            self.assertGreater(min(hub), statistics.median(hub) / 2)
+        self.assertEqual(1, len(starts))
+        self.assertEqual([], rig.audio.underruns(audible))
+        self.assertEqual(0, rig.audio.output_underruns())
+        self.assert_healthy(rig.session)
 
     def test_home_and_the_cassette_share_one_loaded_module(self):
         from player_emulator.modules import ModuleWatch

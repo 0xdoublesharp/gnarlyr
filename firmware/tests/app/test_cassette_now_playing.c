@@ -125,6 +125,7 @@ static Canvas start_view(int orientation, int size)
                             (NowPlayingConfig){.theme = &theme,
                                                .settings = &settings,
                                                .cassette_draw = cassette_now_playing_draw});
+    screen.now_ms = 0;
     screen.status =
         (PlayerStatus){.has_track = true, .state = PLAYER_PLAYING, .duration_ms = 20000};
     strcpy(screen.title, "Night Transmission / Midnight on the endless violet horizon");
@@ -388,6 +389,35 @@ static void motion_is_capped_and_stops_when_paused_hidden_or_seeking(void)
     CHECK_EQUAL(written, fake_hal_pixels_written());
 }
 
+static size_t capture_reel(Rect reel, Color *buffer)
+{
+    for (int y = 0; y < reel.height; y++) {
+        for (int x = 0; x < reel.width; x++) {
+            *buffer++ = fake_hal_pixel(reel.x + x, reel.y + y);
+        }
+    }
+    return (size_t)(reel.width * reel.height);
+}
+
+static void both_reels_turn_when_the_song_clock_restarts(void)
+{
+    start_view(0, TEXT_SIZE_MEDIUM);
+    uint32_t hashes[480];
+    FrameDiff diff;
+    frame_diff_init(&diff, hashes, 480);
+    cassette_now_playing_animate(&screen, &diff, true);
+    CassetteNowPlayingLayout layout = cassette_now_playing_layout(&theme);
+    size_t left = capture_reel(layout.reels[0], before);
+    size_t right = capture_reel(layout.reels[1], before + left);
+    screen.status.track++;
+    screen.now_ms = 160;
+    cassette_now_playing_animate(&screen, &diff, true);
+    capture_reel(layout.reels[0], pixels);
+    CHECK(memcmp(before, pixels, left * sizeof(Color)) != 0);
+    capture_reel(layout.reels[1], pixels);
+    CHECK(memcmp(before + left, pixels, right * sizeof(Color)) != 0);
+}
+
 static void paused_reels_ignore_elapsed_wall_time(void)
 {
     Canvas canvas = start_view(0, TEXT_SIZE_LARGE);
@@ -513,10 +543,13 @@ static void packed_motion_paints_only_the_reel_that_advanced(void)
     screen.now_ms = screen.status.position_ms = 80;
     cassette_now_playing_animate(&screen, &diff, true);
     CHECK_EQUAL(2 * reel_pixels, fake_hal_pixels_written());
-    screen.now_ms = screen.status.position_ms = 160;
+    screen.now_ms = 160;
+    screen.status.track++;
+    screen.status.position_ms = 0;
     cassette_now_playing_animate(&screen, &diff, true);
     CHECK_EQUAL(3 * reel_pixels, fake_hal_pixels_written());
-    screen.now_ms = screen.status.position_ms = 240;
+    screen.now_ms = 240;
+    screen.status.position_ms = 80;
     cassette_now_playing_animate(&screen, &diff, true);
     CHECK_EQUAL(4 * reel_pixels, fake_hal_pixels_written());
     screen.now_ms = screen.status.position_ms = 480;
@@ -559,6 +592,7 @@ int main(void)
         TEST_CASE(long_labels_scroll_across_every_orientation_and_size),
         TEST_CASE(a_full_frame_leaves_masked_reels_to_the_motion),
         TEST_CASE(motion_is_capped_and_stops_when_paused_hidden_or_seeking),
+        TEST_CASE(both_reels_turn_when_the_song_clock_restarts),
         TEST_CASE(paused_reels_ignore_elapsed_wall_time),
         TEST_CASE(tape_area_moves_between_empty_and_full_without_overflow),
         TEST_CASE(labels_and_reels_fit_all_sizes_and_orientations),

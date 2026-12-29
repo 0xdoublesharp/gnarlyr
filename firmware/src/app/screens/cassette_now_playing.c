@@ -4,7 +4,6 @@
 #include "app_render.h"
 #include "core/format.h"
 #include "core/seam.h"
-#include "core/string_builder.h"
 #include "cover_tint.h"
 #include "gfx/strip_renderer.h"
 #include "hal/display.h"
@@ -51,6 +50,7 @@ typedef struct AlbumTape {
 
 static AlbumTape album_tape;
 static TapeMotion tape_motion;
+static uint32_t reel_phase_ms;
 
 static CassetteNowPlayingLayout mini_layout(const Theme *theme, bool portrait, Rect art)
 {
@@ -160,6 +160,25 @@ static uint32_t tape_position(const NowPlayingScreen *screen)
                                                   : screen->status.position_ms;
 }
 
+static uint32_t reel_phase(const NowPlayingScreen *screen)
+{
+    return screen->reel_frame == UINT32_MAX ? tape_position(screen) : reel_phase_ms;
+}
+
+// Track time controls tape fill. The motor keeps turning when the song clock resets.
+static uint32_t advance_reels(NowPlayingScreen *screen, uint32_t period)
+{
+    uint32_t frame = screen->now_ms / period;
+    uint32_t elapsed = (frame - screen->reel_frame) * period;
+    screen->reel_frame = frame;
+    screen->reel_position_ms = screen->status.position_ms;
+    if (elapsed > TAPE_REACH_MS) {
+        elapsed = period;
+    }
+    uint32_t speed = screen->status.speed;
+    return speed ? elapsed * speed / PLAYER_NORMAL_SPEED : elapsed;
+}
+
 static bool plays_album_in_order(const Player *player)
 {
     const PlayQueue *queue = &player->queue;
@@ -225,6 +244,21 @@ static void count_songs(AlbumTape *tape, NowPlayingScreen *screen)
     }
 }
 
+static bool advance_album(AlbumTape *tape, const NowPlayingScreen *screen)
+{
+    LibraryTrack previous;
+    if (tape->next != tape->end || tape->shown.total == 0 ||
+        screen->status.track != tape->track + 1u ||
+        !library_read_track(screen->config.library, tape->track, &previous) ||
+        previous.duration_ms == 0 ||
+        previous.duration_ms > tape->shown.total - tape->shown.played) {
+        return false;
+    }
+    tape->shown.played += previous.duration_ms;
+    tape->track = screen->status.track;
+    return true;
+}
+
 static void measure_album(NowPlayingScreen *screen)
 {
     AlbumTape *tape = &album_tape;
@@ -232,10 +266,11 @@ static void measure_album(NowPlayingScreen *screen)
         *tape = (AlbumTape){0};
         return;
     }
-    if (!same_album(tape, screen->config.player) || tape->track != screen->status.track) {
-        start_count(tape, screen);
-        if (!cassette_now_playing_has_art(screen->config.theme)) {
-            screen->reel_position_ms = screen->status.position_ms;
+    bool same = same_album(tape, screen->config.player);
+    if (!same || tape->track != screen->status.track) {
+        screen->reel_position_ms = screen->status.position_ms;
+        if (!same || !advance_album(tape, screen)) {
+            start_count(tape, screen);
         }
     }
     if (tape->next < tape->end) {
@@ -314,38 +349,6 @@ char cassette_now_playing_side(const NowPlayingScreen *screen)
     return album.total != 0 && album.played >= album.total - album.played ? 'B' : 'A';
 }
 
-static void format_depth(HalAudioFormat format, char *buffer, size_t capacity)
-{
-    StringBuilder depth = string_builder_make(buffer, capacity);
-    string_builder_append_unsigned(&depth, format.bits_per_sample);
-    string_builder_append_char(&depth, '/');
-    string_builder_append_unsigned(&depth, format.sample_rate / 1000);
-    if (format.sample_rate % 1000 >= 100) {
-        string_builder_append_char(&depth, '.');
-        string_builder_append_unsigned(&depth, format.sample_rate % 1000 / 100);
-    }
-}
-
-void cassette_now_playing_format(HalAudioFormat format, char *buffer, size_t capacity)
-{
-    char part[24] = "";
-    StringBuilder builder = string_builder_make(buffer, capacity);
-    string_builder_append(&builder, now_playing_codec_name(format.codec));
-    if (tape_stock(format) == TAPE_NORMAL) {
-        if (format.bitrate_kbps > 0) {
-            format_bitrate(format.bitrate_kbps, part, sizeof part);
-        }
-    } else if (format.codec == HAL_AUDIO_CODEC_DSD) {
-        format_sample_rate(format.sample_rate, part, sizeof part);
-    } else if (format.sample_rate > 0) {
-        format_depth(format, part, sizeof part);
-    }
-    if (part[0] != '\0') {
-        string_builder_append(&builder, " \xC2\xB7 ");
-        string_builder_append(&builder, part);
-    }
-}
-
 static Color window_ink(const ThemeColors *colors)
 {
     return color_blend(colors->background, colors->header_background, 10);
@@ -390,7 +393,7 @@ static void draw_reel(Canvas *canvas, Rect reel, const NowPlayingScreen *screen,
     disc(canvas, center, hub_radius + 1, color_blend(well, colors->header_text, 5));
     disc(canvas, center, hub_radius, hub);
     disc(canvas, center, radius, well);
-    draw_teeth(canvas, center, radius, tape_position(screen), hub);
+    draw_teeth(canvas, center, radius, reel_phase(screen), hub);
 }
 
 static void draw_spokes(Canvas *canvas, Point center, int radius, int step, NeonInk rim)
@@ -447,8 +450,7 @@ static void draw_spool(Canvas *canvas, Rect reel, const NowPlayingScreen *screen
         disc(canvas, center, r, TAPE_INK.halo);
         disc(canvas, center, r - 2, color_blend(TAPE_INK.halo, TAPE_INK.bright, 6));
     }
-    draw_flange(canvas, center, half, colors,
-                (int)(tape_position(screen) / (left ? 96 : 112) % 24));
+    draw_flange(canvas, center, half, colors, (int)(reel_phase(screen) / (left ? 96 : 112) % 24));
 }
 
 static int reel_slot(uint32_t position, int index)
@@ -460,7 +462,7 @@ static int reel_slot(uint32_t position, int index)
 static void draw_reels(const NowPlayingScreen *screen, Canvas *canvas,
                        const CassetteNowPlayingLayout *layout, bool packed)
 {
-    uint32_t played = tape_position(screen);
+    uint32_t played = reel_phase(screen);
     CassetteTape tape = cassette_now_playing_tape(screen);
     for (int index = 0; index < 2; index++) {
         Rect reel = layout->reels[index];
@@ -838,12 +840,11 @@ static void send_deck(const NowPlayingScreen *screen, TapeScene *scene, Rect are
 
 static void step_deck(NowPlayingScreen *screen, const TapeDeck *deck)
 {
-    uint32_t elapsed = screen->status.position_ms - screen->reel_position_ms;
+    uint32_t elapsed = advance_reels(screen, TAPE_FRAME_MS);
     uint32_t total = cassette_now_playing_tape(screen).total;
     TapeStep step = {.target = deck_place(screen),
                      .reach = tape_share(TAPE_REACH_MS, total > TAPE_REACH_MS ? total : 0) + 1,
-                     .elapsed_ms = elapsed > TAPE_REACH_MS ? TAPE_FRAME_MS : (int)elapsed};
-    screen->reel_position_ms = screen->status.position_ms;
+                     .elapsed_ms = (int)elapsed};
     tape_motion_step(&tape_motion, deck, step);
 }
 
@@ -905,7 +906,6 @@ static bool animate_deck(NowPlayingScreen *screen, FrameDiff *diff, bool visible
     bool changed = mask_deck(screen, diff, playing ? deck.window : (Rect){0});
     uint32_t frame = screen->now_ms / TAPE_FRAME_MS;
     if (playing && frame != screen->reel_frame) {
-        screen->reel_frame = frame;
         send_frame(screen, &deck);
     }
     return changed;
@@ -936,14 +936,14 @@ CORE_SEAM bool cassette_now_playing_animate(NowPlayingScreen *screen, FrameDiff 
     if (!playing || (!repaint && frame == screen->reel_frame)) {
         return changed;
     }
-    uint32_t previous = screen->reel_position_ms;
-    screen->reel_frame = frame;
-    screen->reel_position_ms = screen->status.position_ms;
+    bool first = screen->reel_frame == UINT32_MAX;
+    uint32_t previous = reel_phase_ms;
+    uint32_t elapsed = advance_reels(screen, CASSETTE_NOW_PLAYING_FRAME_MS);
+    reel_phase_ms = first ? screen->status.position_ms : previous + elapsed;
     CassetteMotion motion = {screen, &layout, packed};
     bool painted = false;
     for (int index = 0; index < 2; index++) {
-        if (packed && !repaint &&
-            reel_slot(previous, index) == reel_slot(screen->reel_position_ms, index)) {
+        if (packed && !repaint && reel_slot(previous, index) == reel_slot(reel_phase_ms, index)) {
             continue;
         }
         neon_art_render(layout.reels[index], theme->colors.background,
