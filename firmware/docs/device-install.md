@@ -157,7 +157,10 @@ Back up your files, then follow [EchoPod's Rockusb steps](device-recovery.md#sno
 
 ### First install
 
-Check `DP3_V598.IMG` against `SHA256SUMS` in the release. Copy it to the top level of `DAP Sys` as the only update image. Safely eject the drives, unplug USB, and hold the orange side button to power off. Hold it again to start the player. Wait for the automatic update to finish before reconnecting USB.
+1. Turn off the Neo, remove the microSD card and connect the player to your computer in USB storage mode.
+2. In Gnarlyr Deck, choose **First-time setup** and follow the steps to copy, verify and eject. For a manual install, check `DP3_V598.IMG` against `SHA256SUMS` in the release. Copy it to the top level of `DAP Sys` as the only update image, verify the copy and eject the drive.
+3. Unplug USB. If **Updating** appears, wait. Otherwise, hold the orange Power button to turn the Neo off, release it, wait a few seconds and hold Power again to start it.
+4. Leave the Neo unplugged and do not press any buttons during **Updating**. If the player turns off when the update finishes, turn it on with Power alone. Once Gnarlyr starts, reconnect USB and choose **Connect to computer** to check the installed build. Put the card back with the player off.
 
 ### Updates
 

@@ -2,14 +2,17 @@
 
 #include "app/app.h"
 #include "app_state.h"
+#include "audio_dsp.h"
 #include "board.h"
 #include "check.h"
 #include "core/i18n.h"
 #include "debug_probe.h"
 #include "device/fat.h"
+#include "device/storage_reserve.h"
 #include "device/update_names.h"
 #include "device/updater.h"
 #include "emmc.h"
+#include "hal/board_caps.h"
 #include "hal/clock.h"
 #include "hal/power.h"
 #include "internal_volume.h"
@@ -42,6 +45,10 @@ static struct {
     int key_waits;
     int power_offs;
     int restarts;
+    bool reserve_unavailable;
+    uint32_t loaded_module;
+    int installs;
+    int removals;
     NoticeRecord notices[MAX_NOTICES];
     int notice_count;
 } fake;
@@ -125,7 +132,15 @@ bool fat_delete(FatVolume *mounted, const char *path)
 {
     (void)mounted;
     (void)path;
+    fake.removals++;
     return true;
+}
+
+bool board_audio_dsp_load(uint32_t number)
+{
+    CHECK(!shared_state.flash_rewritten);
+    fake.loaded_module = number;
+    return !fake.reserve_unavailable;
 }
 
 void updater_use_scratch(uint32_t *words)
@@ -148,7 +163,10 @@ bool updater_should_remove_file(UpdateCheck check, bool installed)
 
 bool trial_module_install(const TrialInstall *install, bool both)
 {
-    (void)both;
+    fake.installs++;
+    if (fake.check_result == UPDATE_STOCK) {
+        CHECK(both);
+    }
     static const uint32_t STEPS[] = {0, 2, 5, 50, 99, 100};
     for (size_t index = 0; index < TEST_CASE_COUNT(STEPS); index++) {
         fake.clock_ms += WIRE_MOTION_FRAME_MS;
@@ -295,6 +313,34 @@ static void installing_an_update_drives_the_icosahedron_from_check_through_power
     CHECK(strcmp(turning_off->message, i18n_text(STR_UPDATE_TURNING_OFF)) == 0);
 }
 
+static void only_neo_preloads_the_cleanup_module_before_returning_to_stock(void)
+{
+    reset_fake(UPDATE_STOCK, true, true);
+    update_after_usb(&shared_state);
+    CHECK_EQUAL(1, fake.installs);
+    CHECK_EQUAL(2, fake.removals);
+    bool neo = BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO;
+    CHECK_EQUAL(neo ? STORAGE_RESERVE_MODULE_NUMBER : 0, fake.loaded_module);
+    CHECK(strcmp(fake.notices[1].title,
+                 i18n_text(neo ? STR_UPDATE_INSTALLING : STR_UPDATE_INSTALLING_STOCK)) == 0);
+    CHECK(strcmp(fake.notices[fake.notice_count - 1].title,
+                 i18n_text(neo ? STR_UPDATE_INSTALLED : STR_UPDATE_INSTALLED_STOCK)) == 0);
+}
+
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+static void neo_requires_cleanup_code_before_replacing_both_slots_with_stock(void)
+{
+    reset_fake(UPDATE_STOCK, true, true);
+    fake.reserve_unavailable = true;
+    update_after_usb(&shared_state);
+    CHECK(!shared_state.flash_rewritten);
+    CHECK_EQUAL(0, fake.installs);
+    CHECK_EQUAL(0, fake.removals);
+    CHECK_EQUAL(1, fake.key_waits);
+    CHECK_EQUAL(0, fake.power_offs);
+}
+#endif
+
 static void failed_and_refused_updates_stop_the_icosahedron_before_showing_errors(void)
 {
     reset_fake(UPDATE_VALID, false, true);
@@ -336,6 +382,10 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(installing_an_update_drives_the_icosahedron_from_check_through_power_off),
+        TEST_CASE(only_neo_preloads_the_cleanup_module_before_returning_to_stock),
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+        TEST_CASE(neo_requires_cleanup_code_before_replacing_both_slots_with_stock),
+#endif
         TEST_CASE(failed_and_refused_updates_stop_the_icosahedron_before_showing_errors),
         TEST_CASE(updates_degrade_cleanly_to_text_only_when_the_extension_is_absent),
     };

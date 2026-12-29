@@ -1,4 +1,4 @@
-"""Replay Fosi 1.6.2's DAP Neo filename scan and installation against an in-memory disk.
+"""Replay a DAP Neo round trip from Fosi 1.6.2 to Gnarlyr and back on an in-memory disk.
 
 Supply an original stock image locally. Only two stock routines run. We stand in for file,
 flash, and UI services, then boot the installed bytes in the player emulator. Neither the
@@ -22,10 +22,13 @@ from image_artifacts import module_elfs
 from player_emulator.fat_volume import Fat32Volume
 from player_emulator.profiles import FIRMWARE_START, FOSI_NEO
 from player_emulator.session import Session
+from prove_upgrade import verify_readbacks
 
 STOCK_SHA256 = "ff201296d01f485dc7379c2505b95c78451955d49a06e9e5418ce072fe877aa0"
 MIB = 1024 * 1024
 BACKUP = 15 * MIB  # Fosi updater, relative to FW1. Factory copies are 13 MiB apart.
+# The IDB reserves 30 MiB. Fosi 1.6.2 exposes the final 40 MiB after its SAVE area.
+STOCK_BOARD = replace(FOSI_NEO, system_mib=30, user_gap_mib=166, slot_2_sectors=BACKUP // 512)
 STATE = 0x03022174
 SELECTED = STATE + 0x2F9
 SLOT_SECTORS = 0x03023240
@@ -170,14 +173,21 @@ def replay(stock, filename, image):
     return bytes(flash)
 
 
-def boot(build, image, flash):
-    # The observed stock USB drive was 40 MiB, with a 64-sector partition offset.
-    board = replace(FOSI_NEO, slot_2_sectors=BACKUP // 512)
-    volume = Fat32Volume(sectors=40 * 2048 - board.partition_sectors, sectors_per_cluster=1,
+def player(build, image, flash, restore=None):
+    volume = Fat32Volume(sectors=STOCK_BOARD.volume_sectors(STOCK_BOARD.system_mib), sectors_per_cluster=1,
                          label=IDENTITY.fosi_neo["stock_volume_label"], boot_label="", fsinfo=True)
-    session = Session(image, build / "platform/device/echo_device.elf", module_elfs=module_elfs(build),
-                      board=board, volume=volume, vbus_at_start=False)
+    if restore is not None:
+        volume.add_file("DP3_V162.IMG", restore)
+    device = build / "platform/device"
+    session = Session(image, device / "echo_device.elf", module_elfs=module_elfs(build),
+                      board=STOCK_BOARD, volume=volume, vbus_after_first_frame=restore is not None,
+                      usb_overlay_elf=device / "echo_usb_overlay.elf")
     session.disk.write(FIRMWARE_START, flash)
+    return session
+
+
+def boot(build, image, flash):
+    session = player(build, image, flash)
     machine = session.machine
     machine.power_key_released_at_ms = 0
     machine.watchdog.top = 0
@@ -186,12 +196,33 @@ def boot(build, image, flash):
     require(session.run_to_home_screen() == "condition met", "application did not reach Home")
     caps = session.fat().read(f"/{IDENTITY.data_directory}/player_caps.bin")
     require(caps and caps[:7] == b"DSPL\x01\x04\x03", "missing DAP Neo capabilities")
-    require(session.panel.painted_pixels() == board.display_width * board.display_height,
+    require(session.panel.painted_pixels() == STOCK_BOARD.display_width * STOCK_BOARD.display_height,
             "display did not paint a full frame")
     require(not (machine.panics or machine.faults or machine.watchdog_resets or session.card.rejected),
             "emulated startup failed")
     print("Emulated application published", caps[8:24].rstrip(b"\0").decode("ascii"),
           "(no boot ROM or physical power-on test)")
+
+
+def verify_restore(build, image, flash, stock):
+    session = player(build, image, flash, stock)
+    require(session.run_to_first_frame() == "condition met", "restore boot failed")
+    session.machine.stop_at("board_wait_for_power_hold")
+    result = session.run_until_waiting_for_key(presses=1, limit_ms=125000)
+    require(result == "reached board_wait_for_power_hold", "restore did not finish")
+    require(not (session.machine.faults or session.machine.panics or session.machine.watchdog_resets
+                 or session.card.rejected), "fault during restore")
+    sectors = (len(stock) - 4) // 512
+    writes = [(lba - FIRMWARE_START, count) for kind, lba, count, *_ in verify_readbacks(session)
+              if kind == "W"]
+    require(all(0 <= start and start + count <= 2 * sectors for start, count in writes),
+            "restore wrote outside the factory slots")
+    order = [start // sectors for start, _ in writes]
+    require(set(order) == {0, 1} and order == sorted(order, reverse=True), "unsafe restore order")
+    require(session.disk.read(FIRMWARE_START, sectors * 2) == stock[:-4] * 2,
+            "restored slots do not match Fosi 1.6.2")
+    require(not session.file_exists("DP3_V162.IMG"), "stock restore file left on the player")
+    print("Gnarlyr restored both Fosi copies, verified each write and removed the restore file.")
 
 
 def main():
@@ -210,6 +241,7 @@ def main():
     flash = replay(stock, board["stock_install_file"], image)
     print("First 26 MiB SHA-256", hashlib.sha256(flash[:26 * MIB]).hexdigest())
     boot(args.build, image, flash)
+    verify_restore(args.build, image, flash, stock.data)
 
 
 if __name__ == "__main__":

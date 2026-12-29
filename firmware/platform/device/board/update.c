@@ -4,11 +4,13 @@
 
 #include "app/app.h"
 #include "app_state.h"
+#include "audio_dsp.h"
 #include "board.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "debug_probe.h"
 #include "device/fat.h"
+#include "device/storage_reserve.h"
 #include "device/update_names.h"
 #include "device/update_trial.h"
 #include "device/updater.h"
@@ -125,9 +127,9 @@ static bool write_slots(const UpdateFile *update, const UpdateStorage *storage, 
     return installed;
 }
 
-static void wait_for_restart(bool stock)
+static void wait_for_restart(bool fiio)
 {
-    const char *title = i18n_text(stock ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
+    const char *title = i18n_text(fiio ? STR_UPDATE_INSTALLED_STOCK : STR_UPDATE_INSTALLED);
     wire_motion_progress(&app_notice.motion, PERCENT, PERCENT);
     app_show_progress(title, i18n_text(STR_UPDATE_UNPLUG));
     do {
@@ -149,11 +151,26 @@ static void finish_failed(UpdateCheck check)
     }
 }
 
+static bool prepare_cleanup(bool stock)
+{
+    if (!stock || BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO) {
+        return true;
+    }
+    // After Fosi replaces both slots, fat_delete cannot load its module from either one.
+    return board_audio_dsp_load(volume->type == FAT_TYPE_EXFAT ? STORAGE_RESERVE_EXFAT_MODULE_NUMBER
+                                                               : STORAGE_RESERVE_MODULE_NUMBER);
+}
+
 static void install(const UpdateFile *update, const UpdateStorage *storage, UpdateCheck check,
                     bool both)
 {
     bool stock = check == UPDATE_STOCK;
-    install_title = stock ? STR_UPDATE_INSTALLING_STOCK : STR_UPDATE_INSTALLING;
+    bool fiio = stock && BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO;
+    if (!prepare_cleanup(stock)) {
+        finish_failed(check);
+        return;
+    }
+    install_title = fiio ? STR_UPDATE_INSTALLING_STOCK : STR_UPDATE_INSTALLING;
     last_percent = 0;
     show_percent(0);
     shared->flash_rewritten = true;
@@ -166,7 +183,7 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
         return;
     }
     debug_restart_after_install(volume, shared);
-    wait_for_restart(stock);
+    wait_for_restart(fiio);
 }
 
 static void show_refused(const char *name)

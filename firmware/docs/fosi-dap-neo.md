@@ -111,7 +111,7 @@ python3 tools/firmware.py sizes --preset fosi-neo-device
 python3 tools/firmware.py sizes --preset fosi-neo-release
 ```
 
-To check first-install compatibility, use the original Fosi 1.6.2 image and a built Neo image. The following command replays Fosi's filename search and copy routine in memory, checks the order and contents of both copies, then starts Gnarlyr in the emulator. It does not access a player. Check the boot loader, power button and cold start on hardware separately.
+Use the original Fosi 1.6.2 image and a built Neo image to test both directions. The command below replays Fosi's filename search and copy routine in memory, boots Gnarlyr with the 40 MiB stock drive, then checks that returning to Fosi restores both factory copies in order, reads back every write and removes the restore file. It does not access a player. Check the boot loader, power button and cold start on hardware separately.
 
 ```sh
 firmware/.venv/bin/python firmware/tools/prove_fosi_install.py --stock /path/to/DP3_V162.IMG --build firmware/build/fosi-neo-release
