@@ -207,13 +207,11 @@ void home_art_draw(void *context, Canvas *canvas, Rect area)
     if (BOARD_OPEN_REEL) {
         home_art_draw_progress(art, canvas, (Rect){left, top + size, size, 3});
     }
-    if (captions) {
-        int caption_top = top + size + CAPTION_GAP;
-        Rect caption = {area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
-                        area.y + area.height - caption_top};
-        if (!rect_is_empty(rect_intersection(canvas->clip, caption))) {
-            draw_caption(art, canvas, caption);
-        }
+    int caption_top = top + size + CAPTION_GAP;
+    if (captions && caption_top < canvas->clip.y + canvas->clip.height) {
+        draw_caption(art, canvas,
+                     (Rect){area.x + CAPTION_MARGIN, caption_top, area.width - 2 * CAPTION_MARGIN,
+                            area.y + area.height - caption_top});
     }
     cover_tint_swap_playing(theme, art->covers);
 }
