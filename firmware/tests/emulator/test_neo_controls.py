@@ -327,6 +327,22 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertTrue(self.rig.audio.running)
         self.assertGreater(len(self.rig.audio.volumes), before)
 
+    def test_center_tap_lights_the_dark_screen_without_pausing(self):
+        self.start()
+        self.rig.run_for(SCREEN_OFF_MS)
+        self.assertFalse(self.backlight_lit(self.machine))
+        self.assertEqual(self.rig.audio.suspend_depth, 0)
+        self.rig.press("play")
+        self.rig.run_for(500)
+        self.assertTrue(self.backlight_lit(self.machine))
+        self.assertEqual(self.rig.audio.suspend_depth, 0)
+        self.rig.press("play")
+        self.rig.run_for(500)
+        self.assertEqual(self.rig.audio.suspend_depth, 1)
+        self.rig.press("play")
+        self.rig.run_for(500)
+        self.assertEqual(self.rig.audio.suspend_depth, 0)
+
 
 if __name__ == "__main__":
     raise SystemExit(main(PlayerImageTest))

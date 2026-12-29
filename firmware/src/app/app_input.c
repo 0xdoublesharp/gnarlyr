@@ -851,6 +851,10 @@ void app_dispatch_key_events(uint32_t now_ms)
         }
         wakes |= !pw->display_on && event.key != KEY_POWER;
 #if BOARD_INPUT_HAS_WHEEL
+        if (!pw->display_on && !pw->power.display_on && app_settings.settings.buttons_wake &&
+            event.key == KEY_PLAY && event.gesture == KEY_GESTURE_PRESS && !event.chord) {
+            continue;
+        }
         if (take_tap(&event, now_ms)) {
             continue;
         }

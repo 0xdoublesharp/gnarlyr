@@ -292,7 +292,7 @@ The DAP Neo starts in portrait with the wheel below the screen. Change it in **S
 
 One slow click moves one row. Keep spinning and long lists speed up; pause and it drops back to one row. For the **Vol−** shortcuts, press the side button, turn one click, then release. Each press gives one shortcut. In **Settings → Buttons**, change what the wheel, the turn shortcuts and a double-click of Center do on Now Playing, and switch the Back label, wheel indicator and acceleration on or off separately. The Back arrow stays either way. Hold **Center + Power** for one second to lock or unlock.
 
-A side key or **Center** lights a dark screen and still does its job; turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
+A side key lights a dark screen and still does its job, while tapping **Center** lights the screen without pausing playback; turn that off in **Settings → Buttons → Buttons wake screen**. Wheel input is ignored while the screen is off or locked, except on the dark charge screen where rotating wakes it. See [fosi-dap-neo.md](fosi-dap-neo.md#controls-and-wheel-ux) for full hardware details.
 
 ## Quick Settings
 
@@ -612,7 +612,7 @@ Choose **Graphite**, **Neon Noir**, **Sunset**, **Sea Glass**, **Classic**, **In
 - **Chords:** **Hold Play + Vol** (default: Skip tracks) and **Hold Menu + Vol** (default: Seek) can be set to Default, Skip tracks, Seek, Volume, or Off. On DAP Neo, the wheel, **Power** + turn, **Vol−** + turn and a double-click of Center can be changed too.
 - **Custom actions:** Includes **A-B repeat**, **Cycle gain** (cycles Low → Medium → High with matching volume compensation), **Seek forward / Rewind** (10 s), **Next album**, **Previous album**, and **Off**. **Previous album** goes to the start of the current album first, then to the album before it. In audiobooks, podcasts, discs and cassettes both album actions work like a normal skip. **Menu hold everywhere** (ECHO and ECHO MINI) can trigger Quick Settings, Up Next, Add to mix, Shuffle, or Sleep timer from any screen.
 - **Hold Back (ECHO and ECHO MINI):** holding **Back** returns to the **Main menu** (default) or to your **Start screen**.
-- **Buttons wake screen:** `On` lights a dark screen when you press any button, and the button still does its job. The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
+- **Buttons wake screen:** `On` lights a dark screen when you press a button (doing its job, except tapping **Center** on DAP Neo, which wakes without pausing). The default is `On` for DAP Neo and `Off` for ECHO and ECHO MINI.
 - **Hardware shortcuts:** **Power + Vol+ / Vol−** skips tracks even while locked (except **Power + Vol+** on USB cable, which holds 3 s for MaskROM recovery on ECHO). **Play + Power** locks/unlocks buttons. **Reset buttons** restores all defaults.
 
 ### Inline headset remotes

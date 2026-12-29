@@ -1075,6 +1075,65 @@ static void a_button_wakes_the_screen_and_a_turn_does_not(void)
     CHECK_EQUAL(volume + 1, fake_hal_audio_volume());
 }
 
+static void tapping_center_with_the_screen_off_wakes_without_pausing(void)
+{
+    play_a_song();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    settle();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+
+    uint16_t track = app_player_status().track;
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms);
+    wait_ms(40);
+    tap(KEY_VOLUME_UP);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms);
+    wait_ms(40);
+    CHECK(fake_hal_display_on());
+    CHECK(app_player_status().track != track);
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    settle();
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+
+    Settings custom = settings_defaults();
+    custom.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_HOME;
+    start_with_buttons(&custom);
+    play_first_song();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(title_is("Now Playing"));
+    settle();
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+    CHECK(title_is("Now Playing"));
+
+    Settings dark = settings_defaults();
+    dark.buttons_wake = false;
+    start_with_buttons(&dark);
+    play_first_song();
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(!fake_hal_display_on());
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+}
+
 static void turns_that_waited_during_a_stall_move_one_row(void)
 {
     open_albums();
@@ -1199,6 +1258,7 @@ int main(void)
         TEST_CASE(wheel_and_double_click_choices_apply),
         TEST_CASE(turning_double_click_off_makes_a_click_act_at_once),
         TEST_CASE(a_button_wakes_the_screen_and_a_turn_does_not),
+        TEST_CASE(tapping_center_with_the_screen_off_wakes_without_pausing),
 #else
         TEST_CASE(side_keys_still_move_in_menus_without_a_back_item),
 #endif
