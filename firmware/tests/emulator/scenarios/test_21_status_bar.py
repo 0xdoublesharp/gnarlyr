@@ -1,9 +1,10 @@
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, fnv1a, IDENTITY, main, struct
+from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, IDENTITY, main, seal_settings
 
 
 class PlayerImageTest(PlayerImageHarness):
@@ -16,9 +17,8 @@ class PlayerImageTest(PlayerImageHarness):
         volume.add_directory(IDENTITY.data_directory)
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
         settings[13], settings[26], settings[51] = 13, 1, 5
-        checksum = fnv1a(settings[:54])
-        settings[54:58] = struct.pack("<I", checksum)
-        volume.add_file("settings.bin", bytes(settings), directory=IDENTITY.data_directory)
+        volume.add_file("settings.bin", seal_settings(settings, guide_seen=True),
+                        directory=IDENTITY.data_directory)
         seen = []
 
         def prepare(machine):

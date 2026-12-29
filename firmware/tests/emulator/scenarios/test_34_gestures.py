@@ -477,6 +477,7 @@ class PlayerImageTest(PlayerImageHarness):
     def test_playback_resumes_and_paused_skips_wait_after_a_session_that_changed_internal_music(self):
         from test_33_combined_library import host_rewrites_internal_entry
         rig, slot = self.remount_rig()
+        self.dismiss_welcome(rig)
         layers = Layers(rig)
         rig.open_songs()
         self.assert_playing_cleanly(rig, layers, rig.play_song(1))

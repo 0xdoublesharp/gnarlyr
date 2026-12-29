@@ -241,9 +241,7 @@ class PlayerImageTest(PlayerImageHarness):
     def test_without_an_intact_start_module_playback_cannot_replace_the_saved_session(self):
         rig = self.playback_rig()
         # Acknowledge the guide on the healthy boot before testing a damaged restart.
-        self.wait_for_welcome(rig.session)
-        rig.settle()
-        rig.press("back")
+        self.dismiss_welcome(rig)
         rig.press("play")
         rig.press_many("next", image_tests.MUSIC_ARTISTS_ROW)
         rig.press("play")

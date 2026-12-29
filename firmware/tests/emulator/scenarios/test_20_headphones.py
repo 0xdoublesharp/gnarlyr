@@ -112,7 +112,8 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_a_profile_saves_after_start_up_makes_a_missing_profile_file(self):
         from unicorn.arm_const import UC_ARM_REG_R0
-        session, machine = self.started_session()
+        session, _ = self.started_session()
+        self.wait_for_welcome(session)
         self.assertTrue(session.fat().exists(HEADPHONES))
         delete_entry(session, "/" + IDENTITY.data_directory, "headphones.bin")
         self.assertFalse(session.fat().exists(HEADPHONES))

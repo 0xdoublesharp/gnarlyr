@@ -111,7 +111,7 @@ def build_volume(tag, orientation, covers_bytes, media_name="01 Track.wav", medi
     volume.add_file("covers.bin", covers_bytes, None, IDENTITY.data_directory, long_name=True)
     volume.add_file(
         "settings.bin",
-        settings_file(orientation, b58=COVER_FULL_STYLE_BYTE),
+        settings_file(orientation, guide_seen=True, b58=COVER_FULL_STYLE_BYTE),
         None,
         IDENTITY.data_directory,
         long_name=True,

@@ -246,8 +246,10 @@ def english(name):
     return english_catalogue()[name]
 
 
-def seal_settings(data):
+def seal_settings(data, *, guide_seen=False):
     data = bytearray(data)
+    if guide_seen:
+        data[59] |= 1 << 6
     data[54:58] = struct.pack("<I", fnv1a(data[:54]))
     data[74:78] = struct.pack("<I", fnv1a(data[58:74]))
     return bytes(data)
@@ -263,7 +265,7 @@ def buttons_file(actions, *, headset_hold_volume=False):
     return bytes(data)
 
 
-def settings_file(orientation, size=SETTINGS_FILE_BYTES, **fields):
+def settings_file(orientation, size=SETTINGS_FILE_BYTES, *, guide_seen=False, **fields):
     data = bytearray(size)
     data[0:6] = b"DSST" + bytes((SETTINGS_VERSION, 4))
     data[6:9] = bytes((7, 2, 0))
@@ -274,7 +276,7 @@ def settings_file(orientation, size=SETTINGS_FILE_BYTES, **fields):
     data[58:74] = SETTINGS_SECOND
     for offset, value in fields.items():
         data[int(offset[1:])] = value
-    return seal_settings(data)
+    return seal_settings(data, guide_seen=guide_seen)
 
 
 def attenuation(level):
@@ -526,6 +528,11 @@ class PlayerImageHarness(unittest.TestCase):
         data = session.fat().read(SETTINGS_PATH)
         revision = (data[59] >> 6) | ((data[72] >> 5) << 2)
         self.assertGreater(revision, 0)
+
+    def dismiss_welcome(self, rig):
+        self.wait_for_welcome(rig.session)
+        rig.settle()
+        rig.press("back")
 
     def session_after_guide(self):
         """Long idle periods on Home with the introduction already acknowledged."""

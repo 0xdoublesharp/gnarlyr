@@ -52,14 +52,14 @@ typedef struct ListModel {
     const char *(*label)(const void *context, int index);
     const char *(*detail)(const void *context, int index);
     bool (*opens)(const void *context, int index);
-    int detail_max_width;
     int (*section)(const void *context, int index);
     IconId (*icon)(const void *context, int index);
     ListSections (*sections)(const void *context, int index);
     ListRowRole (*role)(const void *context, int index);
-    bool detail_below;
-    bool small_detail;
-    bool section_reverse;
+    uint16_t detail_max_width;
+    bool detail_below : 1;
+    bool small_detail : 1;
+    bool section_reverse : 1;
     bool wraps;
 } ListModel;
 

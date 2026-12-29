@@ -268,7 +268,8 @@ class PlayerImageTest(PlayerImageHarness):
             volume.add_file("settings.bin", settings_file(0, b61=transition), 4096,
                             IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
-                  volume=volume, module_elfs=self.module_elfs, prepare=prepare)
+                  volume=volume, module_elfs=self.module_elfs, prepare=prepare, boot=False)
+        self.dismiss_welcome(rig)
         rig.machine.dmac.model_push_time(PLAYER_PUSH_NS_PER_PIXEL)
         rig.settle(1000)
         return rig, holder["watch"]

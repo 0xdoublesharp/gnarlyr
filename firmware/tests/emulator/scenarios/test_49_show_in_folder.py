@@ -28,7 +28,8 @@ def long_wav():
 
 class PlayerImageTest(PlayerImageHarness):
     def folder_script(self, song):
-        row = FOLDER_ROW + (3 if self.board.has_wheel else 0)
+        # Now Playing adds three navigation rows on the wheel player, or Quick Menu on ECHO.
+        row = FOLDER_ROW + (3 if self.board.has_wheel else 1)
         return ["play", music_menu.script_keys("STR_ALL_SONGS"), "wait 700",
                 *[",".join(["down"] * song)] * (song > 0), "play", "wait 2500",
                 "play:long", "wait 700", ",".join(["down"] * row), "wait 300", "screenshot actions",
