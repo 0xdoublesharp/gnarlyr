@@ -59,15 +59,18 @@ class PlayerImageTest(PlayerImageHarness):
         return rig, mark
 
     def loudest(self, rig):
-        from player_emulator.audio import PRODUCED_OFFSET
         rig.run_for(AFTER_SWITCH_MS)
-        machine = rig.machine
-        produced = struct.unpack("<I", machine.read_memory(rig.audio.engine + PRODUCED_OFFSET, 4))[0]
-        ring = rig.audio.ring_words() // 2
+        audio = rig.audio
+        self.assertTrue(audio.running)
+        # The producer advances before EQ runs. Sample the frames about to reach the DAC.
+        first = (audio.real_dmac.current_sar() - audio.dma_ring) // 8
+        ring = audio.ring_words() // 2
         peak = 0
-        for frame in range(produced - SETTLED_FRAMES, produced):
-            word = struct.unpack("<i", machine.read_memory(rig.audio.ring + frame % ring * 8, 4))[0]
+        for frame in range(first, first + SETTLED_FRAMES):
+            address = audio.dma_ring + frame % ring * 8
+            word = struct.unpack("<i", rig.machine.read_memory(address, 4))[0]
             peak = max(peak, abs(word))
+        self.assertGreater(peak, 0)
         return peak
 
     def saved_filter(self, rig):
