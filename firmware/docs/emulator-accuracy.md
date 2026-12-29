@@ -67,7 +67,7 @@ Not modelled: CMD12 outside a transfer, a bus width that differs between the car
 | MINI key readings | Same as ECHO | **Assumed** to share the ladder |
 | Neo Vol+, Vol− | 25 and 150 | **Stock** bands: below 50, and 100 to 199 (`0x3061688`) |
 | Neo Center | GPIO2.14, low when pressed | **Stock** (`0x3061662`). Center works on a real Neo |
-| Neo wheel | GPIO2.12 and 2.13, four steps per click | Pins **Stock** (`0x30617e8`). Step order and direction **Assumed** |
+| Neo wheel | GPIO2.12 and 2.13, two steps per click | Pins **Stock** (`0x30617e8`). The emulator models [one click](fosi-dap-neo.md#controls-and-wheel-ux) between the two resting positions. |
 | Wheel speed | 5 ms per step, no contact bounce | **Assumed** |
 | Headset remote, ADC channel 2 | Returns the battery reading, which decodes as idle | **Not modelled**. Remote buttons cannot be pressed |
 | microSD detect | GPIO0.11, low when inserted | **Stock**, and cards work on real ECHO players |

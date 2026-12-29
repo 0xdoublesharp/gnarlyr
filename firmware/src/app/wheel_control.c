@@ -80,7 +80,7 @@ static int steps_of(WheelTurn *turn, const HalWheelEvent *wheel, WheelPace pace)
 {
     bool stale = deadline_elapsed(hal_clock_milliseconds(), wheel->time_ms, WHEEL_STALE_MS);
     if (pace == WHEEL_PACE_PAGES) {
-        return !stale && wheel_turn_page(turn, wheel->detents, wheel->dt_ms);
+        return !stale;
     }
     if (stale || pace == WHEEL_PACE_SINGLE) {
         *turn = (WheelTurn){0};

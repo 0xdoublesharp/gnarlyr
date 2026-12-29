@@ -557,16 +557,12 @@ static void follow_nudge(uint32_t now_ms)
 static void follow_keys(void)
 {
     HalInputEvent input;
-#if BOARD_INPUT_HAS_WHEEL
-    static WheelTurn page_turn;
-#endif
     while (hal_input_next_event(&input) != HAL_INPUT_NONE) {
 #if BOARD_INPUT_HAS_WHEEL
         if (input.kind == HAL_INPUT_WHEEL) {
             HalWheelEvent wheel = input.wheel;
             bool stale = deadline_elapsed(hal_clock_milliseconds(), wheel.time_ms, WHEEL_STALE_MS);
-            if (!stale && wheel.detents != 0 &&
-                wheel_turn_page(&page_turn, wheel.detents, wheel.dt_ms)) {
+            if (!stale && wheel.detents != 0) {
                 next_page();
             }
             continue;

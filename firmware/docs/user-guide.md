@@ -274,7 +274,7 @@ Building large libraries and cover art on a computer is faster than scanning on 
 
 | Control | Action |
 |---|---|
-| **Rotate wheel** | Scroll lists, or change the page in USB storage and USB DAC (two clicks) |
+| **Rotate wheel** | Scroll lists or turn one click to change the USB storage or USB DAC page, Recap card or calendar month |
 | **Turn on Now Playing** | Scrub through the song. Playback jumps when the wheel rests for half a second or you press Center |
 | **Double-click Center** | **Back**, on every screen below Home |
 | **Tap / hold Center** | Tap to select or play/pause; hold for context actions (albums, folders, genres, playlists, songs) or USB DAC settings |

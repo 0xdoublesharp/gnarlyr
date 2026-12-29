@@ -93,35 +93,6 @@ static void clicks_queued_through_a_stall_keep_the_speed_they_were_turned_at(voi
     CHECK_EQUAL(0, turn.run);
 }
 
-static void one_click_never_turns_a_page(void)
-{
-    WheelTurn turn = {0};
-    CHECK(!wheel_turn_page(&turn, 1, 0));
-    CHECK(!wheel_turn_page(&turn, 1, WHEEL_PAGE_WINDOW_MS));
-    CHECK(!wheel_turn_page(&turn, 1, UINT16_MAX));
-    CHECK(!wheel_turn_page(&turn, 2, WHEEL_PAGE_WINDOW_MS));
-}
-
-static void two_clicks_together_turn_one_page(void)
-{
-    WheelTurn turn = {0};
-    CHECK(!wheel_turn_page(&turn, 1, 0));
-    CHECK(wheel_turn_page(&turn, 1, SLOW_MS));
-    CHECK(!wheel_turn_page(&turn, 1, SLOW_MS));
-    CHECK(wheel_turn_page(&turn, 1, SLOW_MS));
-    CHECK(wheel_turn_page(&turn, -5, QUICK_MS));
-}
-
-static void turning_back_or_pausing_forgets_half_a_page_turn(void)
-{
-    WheelTurn turn = {0};
-    CHECK(!wheel_turn_page(&turn, 1, 0));
-    CHECK(!wheel_turn_page(&turn, -1, SLOW_MS));
-    CHECK(!wheel_turn_page(&turn, 1, SLOW_MS));
-    CHECK(!wheel_turn_page(&turn, 1, WHEEL_PAGE_WINDOW_MS));
-    CHECK(wheel_turn_page(&turn, 1, SLOW_MS));
-}
-
 int main(void)
 {
     static const TestCase cases[] = {
@@ -133,9 +104,6 @@ int main(void)
         TEST_CASE(letting_go_to_turn_again_keeps_half_the_speed),
         TEST_CASE(merged_clicks_ramp_like_separate_ones),
         TEST_CASE(clicks_queued_through_a_stall_keep_the_speed_they_were_turned_at),
-        TEST_CASE(one_click_never_turns_a_page),
-        TEST_CASE(two_clicks_together_turn_one_page),
-        TEST_CASE(turning_back_or_pausing_forgets_half_a_page_turn),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

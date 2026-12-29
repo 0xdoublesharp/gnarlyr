@@ -141,14 +141,19 @@ static void turn(int detents)
     wait_ms(CLICK_MS);
 }
 
-static void open_albums(void)
+static void choose_albums(void)
 {
-    start_with(NULL);
     tap(KEY_PLAY);
     CHECK(title_is("Music"));
     turn(music_row(MUSIC_ALBUMS));
     tap(KEY_PLAY);
     CHECK(title_is("Albums"));
+}
+
+static void open_albums(void)
+{
+    start_with(NULL);
+    choose_albums();
 }
 
 static void play_a_song(void)
@@ -542,6 +547,19 @@ static void a_click_then_a_turn_keeps_their_order(void)
     click();
     turn(1);
     CHECK(title_is("Cover Flow"));
+}
+
+static void center_immediately_after_one_detent_opens_the_highlighted_row(void)
+{
+    start_with(NULL);
+    tap(KEY_PLAY);
+    CHECK(title_is("Music"));
+    fake_hal_queue_wheel(1, 0, now_ms);
+    fake_hal_queue_transition(KEY_PLAY, true, now_ms + 5);
+    fake_hal_queue_transition(KEY_PLAY, false, now_ms + 35);
+    wait_ms(40);
+    settle();
+    CHECK(title_is("Albums"));
 }
 
 static NowPlayingScrub *scrub(void)
@@ -1051,6 +1069,26 @@ static void wheel_and_double_click_choices_apply(void)
     CHECK(title_is("Home"));
 }
 
+static void one_click_skips_a_track_even_after_a_pause_or_reversal(void)
+{
+    Settings settings = settings_defaults();
+    settings.wheel_buttons[WHEEL_BUTTON_TURN] = BUTTON_CHORD_SKIP;
+    start_with_buttons(&settings);
+    choose_albums();
+    tap(KEY_PLAY);
+    tap(KEY_PLAY);
+    wait_ms(400);
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(1, app_player_status().place.number);
+    turn(1);
+    CHECK_EQUAL(2, app_player_status().place.number);
+    turn(-1);
+    CHECK_EQUAL(1, app_player_status().place.number);
+    wait_ms(2000);
+    turn(1);
+    CHECK_EQUAL(2, app_player_status().place.number);
+}
+
 static void turning_double_click_off_makes_a_click_act_at_once(void)
 {
     Settings settings = settings_defaults();
@@ -1263,6 +1301,7 @@ int main(void)
         TEST_CASE(a_nudge_of_the_wheel_never_spoils_a_double_click),
         TEST_CASE(a_click_on_back_or_on_home_acts_at_once),
         TEST_CASE(a_click_then_a_turn_keeps_their_order),
+        TEST_CASE(center_immediately_after_one_detent_opens_the_highlighted_row),
         TEST_CASE(a_turn_on_now_playing_scrubs_at_once),
         TEST_CASE(a_turn_still_scrubs_after_a_long_rest),
         TEST_CASE(turning_with_center_held_never_scrubs),
@@ -1285,6 +1324,7 @@ int main(void)
         TEST_CASE(a_dark_or_locked_wheel_never_scrubs),
         TEST_CASE(leaving_now_playing_drops_a_scrub),
         TEST_CASE(wheel_and_double_click_choices_apply),
+        TEST_CASE(one_click_skips_a_track_even_after_a_pause_or_reversal),
         TEST_CASE(turning_double_click_off_makes_a_click_act_at_once),
         TEST_CASE(a_button_wakes_the_screen_and_a_turn_does_not),
         TEST_CASE(tapping_center_with_the_screen_off_wakes_without_pausing),

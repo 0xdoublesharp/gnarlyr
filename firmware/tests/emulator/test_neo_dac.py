@@ -55,7 +55,7 @@ class NeoDacTest(UsbAudioTest):
     def test_center_plays_or_pauses_the_computer_from_every_page(self):
         self.start()
         self.press_center(self.machine)
-        self.turn(self.machine, 2)
+        self.turn(self.machine, 1)
         self.press_center(self.machine)
         self.assertEqual(self.host.hid, CONSUMER_PLAY * 2)
         self.assertEqual(self.opened, [])
@@ -63,20 +63,20 @@ class NeoDacTest(UsbAudioTest):
 
     def test_the_wheel_walks_the_pages_into_settings_and_back_closes_them(self):
         self.start()
-        self.turn(self.machine, 2)
+        self.turn(self.machine, 1)
         self.assertEqual(self.opened, [])
         for _ in range(4):
             if not self.opened:
-                self.turn(self.machine, 2)
+                self.turn(self.machine, 1)
         self.assertEqual(len(self.opened), 1)
         self.turn(self.machine, -1)
         self.press_center(self.machine)
         self.assertEqual(self.host.hid, [])
-        self.turn(self.machine, 2)
+        self.turn(self.machine, 1)
         self.assertEqual(len(self.opened), 1)
         for _ in range(4):
             if len(self.opened) == 1:
-                self.turn(self.machine, 2)
+                self.turn(self.machine, 1)
         self.assertEqual(len(self.opened), 2)
         self.finish()
 
@@ -124,7 +124,7 @@ class NeoDacTest(UsbAudioTest):
         self.machine.hold_power(now + 20, 80)
         self.machine.run(until_ms=now + 600)
         self.assertFalse(self.backlight_lit(self.machine))
-        self.turn(self.machine, 2)
+        self.turn(self.machine, 1)
         self.assertFalse(self.backlight_lit(self.machine))
         self.side(VOLUME_UP)
         self.assertTrue(self.backlight_lit(self.machine))
@@ -172,10 +172,10 @@ class NeoDacTest(UsbAudioTest):
         self.start()
         for _ in range(6):
             if not self.opened:
-                self.turn(self.machine, 2)
+                self.turn(self.machine, 1)
         self.assertEqual(len(self.opened), 1)
         self.double_center()
-        self.turn(self.machine, 2)
+        self.turn(self.machine, 1)
         self.assertEqual(len(self.opened), 1)
         self.double_center()
         self.assertTrue(self.audio.running)

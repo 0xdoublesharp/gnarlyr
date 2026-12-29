@@ -952,7 +952,7 @@ class PlayerImageTest(PlayerImageHarness):
     def cycle_pages(self, machine):
         for direction in (1, 1, -1, -1):
             if self.board.has_wheel:
-                self.turn(machine, 2 * direction)
+                self.turn(machine, direction)
             else:
                 self.press(machine, KEY_BACK)
             machine.run(until_ms=machine.milliseconds() + 120)

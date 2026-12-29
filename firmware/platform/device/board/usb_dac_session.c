@@ -10,7 +10,6 @@
 #include "core/deadline.h"
 #include "core/headphone_audio.h"
 #include "core/i18n.h"
-#include "core/wheel_turn.h"
 #include "debug_probe.h"
 #include "device/battery_gauge.h"
 #include "device/core1_control.h"
@@ -85,7 +84,6 @@ typedef struct DacInput {
     uint32_t play_tapped_ms;
     bool play_held;
     bool play_tapped;
-    WheelTurn page_turn;
 #else
     uint32_t back_pressed_ms;
     bool back_armed;
@@ -1299,7 +1297,6 @@ static void turn_menu(int direction, uint32_t time_ms)
 
 static void turn_pages(HalWheelEvent wheel)
 {
-    bool page = wheel_turn_page(&session.keys.page_turn, wheel.detents, wheel.dt_ms);
     if (scene->back_focused) {
         if (wheel.detents > 0) {
             focus_back(false);
@@ -1308,9 +1305,6 @@ static void turn_pages(HalWheelEvent wheel)
     }
     if (wheel.detents < 0 && scene->page == USB_SCENE_OVERVIEW) {
         focus_back(true);
-        return;
-    }
-    if (!page) {
         return;
     }
     if (wheel.detents < 0) {

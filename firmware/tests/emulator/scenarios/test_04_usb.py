@@ -871,7 +871,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(len(areas), 2)
         self.assertEqual(statuses, [])
         if self.board.has_wheel:
-            machine.rotate_wheel(2, delay_ms=20)
+            machine.rotate_wheel(1, delay_ms=20)
         else:
             machine.press_key(KEY_MENU, delay_ms=20, hold_ms=BACK_TAP_MS)
         machine.run(until_ms=machine.milliseconds() + BACK_TAP_MS + 200)
