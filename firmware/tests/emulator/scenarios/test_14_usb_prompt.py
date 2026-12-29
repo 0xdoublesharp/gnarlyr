@@ -147,7 +147,7 @@ class PlayerImageTest(PlayerImageHarness):
 
     def test_charging_source_forgets_a_host_before_a_later_wall_charger(self):
         session, machine, asked = self.asked_session()
-        session.run_to_home_screen()
+        self.usb_ready_home(session)
         machine.stub_symbol("app_step", lambda machine: None)
         source = machine.symbols["charging_host"]
         host_seen = lambda: bool(machine.uc.mem_read(source, 1)[0])

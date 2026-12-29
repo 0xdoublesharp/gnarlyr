@@ -281,7 +281,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.check_timeout(True)
 
     def test_charger_return_during_discharge_restarts_in_charge_mode(self):
-        session, readings = self.charger()
+        session, readings = self.quick_charger()
         machine = session.machine
         self.assert_charging(session, readings)
         machine.vbus = False

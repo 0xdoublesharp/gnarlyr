@@ -528,18 +528,19 @@ class PlayerImageTest(PlayerImageHarness):
         self.assert_healthy(session)
 
     def test_an_unplug_warning_nobody_answers_closes_after_a_minute_and_the_screen_turns_off(self):
-        session = self.session(vbus=True)
+        session = self.session()
         machine = session.machine
         warned = machine.trace("board_wait_for_key")
         closed = machine.trace("usb_session_storage_changed")
         clocks = []
-        for name in ("usb_session_stop_listening", "board_wait_for_key"):
+        for name in ("usb_storage_session", "usb_session_stop_listening", "board_wait_for_key"):
             machine.hook_symbol(name, lambda: clocks.append(machine.core_hz))
-        session.run_to_first_frame()
+        self.usb_ready_home(session)
+        machine.vbus = True
         self.assertEqual(machine.run(until=lambda: closed, until_ms=WARNING_MS + 30000),
                          "condition met")
         self.assertEqual(len(warned), 1)
-        self.assertEqual(clocks, [200_000_000, 96_000_000])
+        self.assertEqual(clocks, [96_000_000, 200_000_000, 96_000_000])
         self.assertGreaterEqual(closed[0] - warned[0], WARNING_MS - CLOCK_SLACK_MS)
         self.assertLess(closed[0] - warned[0], WARNING_MS + 1000)
         asleep = machine.symbols["panel_asleep"]
