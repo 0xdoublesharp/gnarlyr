@@ -1133,6 +1133,36 @@ static void tapping_center_with_the_screen_off_wakes_without_pausing(void)
     CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
 }
 
+static void waking_with_a_custom_double_click_never_selects_a_menu_item(void)
+{
+    Settings settings = settings_defaults();
+    settings.wheel_buttons[WHEEL_BUTTON_DOUBLE_CENTER] = BUTTON_ACTION_HOME;
+    start_with_buttons(&settings);
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(PLAYER_IDLE, app_player_status().state);
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(fake_hal_display_on());
+    settle();
+    CHECK(title_is("Home"));
+    CHECK_EQUAL(PLAYER_IDLE, app_player_status().state);
+
+    start_with_buttons(&settings);
+    play_first_song();
+    tap(KEY_PLAY);
+    CHECK_EQUAL(PLAYER_PAUSED, app_player_status().state);
+    double_click();
+    CHECK(title_is("Home"));
+    tap(KEY_POWER);
+    CHECK(!fake_hal_display_on());
+    tap(KEY_PLAY);
+    CHECK(fake_hal_display_on());
+    settle();
+    CHECK(title_is("Now Playing"));
+    CHECK_EQUAL(PLAYER_PLAYING, app_player_status().state);
+}
+
 static void turns_that_waited_during_a_stall_move_one_row(void)
 {
     open_albums();
@@ -1258,6 +1288,7 @@ int main(void)
         TEST_CASE(turning_double_click_off_makes_a_click_act_at_once),
         TEST_CASE(a_button_wakes_the_screen_and_a_turn_does_not),
         TEST_CASE(tapping_center_with_the_screen_off_wakes_without_pausing),
+        TEST_CASE(waking_with_a_custom_double_click_never_selects_a_menu_item),
 #else
         TEST_CASE(side_keys_still_move_in_menus_without_a_back_item),
 #endif

@@ -665,7 +665,8 @@ static bool tap_waits(void)
         return false;
     }
     if (!app_power_state.display_on) {
-        return action != BUTTON_ACTION_DEFAULT;
+        // A delayed wake tap would select a row after the screen lights up.
+        return !app_settings.settings.buttons_wake && action != BUTTON_ACTION_DEFAULT;
     }
     return screen_stack_depth(&app.stack) > 1 && app_input_state.back_side == 0 &&
            !screen->typing && !screen->center_back;
@@ -852,7 +853,7 @@ void app_dispatch_key_events(uint32_t now_ms)
         wakes |= !pw->display_on && event.key != KEY_POWER;
 #if BOARD_INPUT_HAS_WHEEL
         if (!pw->display_on && !pw->power.display_on && app_settings.settings.buttons_wake &&
-            app_player.state == PLAYER_PLAYING && event.key == KEY_PLAY &&
+            app_player.state != PLAYER_PAUSED && event.key == KEY_PLAY &&
             event.gesture == KEY_GESTURE_PRESS && !event.chord) {
             continue;
         }
