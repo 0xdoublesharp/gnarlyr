@@ -83,12 +83,16 @@ def targets(build_label=""):
 
 
 def check_publishable(manifest):
+    build = manifest.get("build", "")
+    selected = manifest.get("targets", {})
+    if is_alpha(build):
+        check_names("alpha release targets", set(selected), set(targets(build)))
     for target, (section, model) in _EXTRA_TARGETS.items():
-        if target not in manifest.get("targets", {}):
+        if target not in selected:
             continue
         if IDENTITY[section].get("emulator_only"):
             raise ValueError(f"{model} is emulator only and cannot be published to players")
-        if IDENTITY[section].get("alpha_only") and not is_alpha(manifest.get("build", "")):
+        if IDENTITY[section].get("alpha_only") and not is_alpha(build):
             raise ValueError(f"{model} requires an alpha release")
 
 

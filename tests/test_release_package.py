@@ -301,6 +301,16 @@ class MultiTargetTests(PackageCase):
             release.check_publishable(verified)
         release.check_publishable({"targets": {"echo": {}, "mini-512": {}, "fosi-neo": {}}})
 
+    def test_publishing_an_alpha_requires_every_player(self):
+        for omitted in release.targets("alpha"):
+            with self.subTest(omitted=omitted):
+                partial = release.targets("alpha")
+                del partial[omitted]
+                with self.assertRaisesRegex(ValueError, omitted):
+                    release.check_publishable({"build": "alpha", "targets": partial})
+        with self.assertRaisesRegex(ValueError, "mini-8gb"):
+            release.check_publishable({"build": "alpha"})
+
     def test_alpha_packages_keep_first_installs_paired_with_their_own_updates(self):
         tag = f"v{VERSION}-alpha.1"
         manifest = self.package_targets(tag=tag, build="alpha.1")

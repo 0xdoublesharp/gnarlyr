@@ -44,7 +44,7 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 ## Install, updates & rollback
 
-- **First install:** The alpha package supplies `HIFIEC89.IMG` for the 8 GB FiiO updater. Its bytes match `GNRM8GB.IMG`. [Report your results](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
+- **First install:** The alpha package supplies `HIFIEC89.IMG` for the 8 GB FiiO updater. Its bytes match `GNRM8GB.IMG`. [Report your results](https://github.com/0xdoublesharp/gnarlyr/discussions/new?category=general).
 - **Updates:** `BOARD_UPDATER_PROFILE = 3` accepts only `GNRM8GB.IMG` (`update_names.c`).
 - **Stock rollback & recovery:** Back up your files, then follow [EchoPod's Rockusb steps](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/device-recovery.md), which can erase internal storage.
 

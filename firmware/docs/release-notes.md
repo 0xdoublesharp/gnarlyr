@@ -6,7 +6,18 @@ Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO
 
 Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
 
-**Runs on every supported player, including the ECHO MINI 8 GB.** Back up your files, then follow the install guide for your model.
+**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. In [Gnarlyr Deck 1.1.0-alpha](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.1.0-alpha), select **Nightly** in **Settings → Updates**. Remove the microSD card before installing from stock firmware.
+
+For a manual install, [choose your player and storage size](https://gnarlyr.com/install.html#choose-player). Use only one file from the matching row.
+
+| Player | First install from stock | Update from Gnarlyr |
+| --- | --- | --- |
+| Snowsky ECHO | `ECHOECHO.img` | `GNARLYR.IMG` |
+| Snowsky ECHO MINI (512 MB) | `MINIV898.IMG` | `GNRM512.IMG` |
+| Snowsky ECHO MINI (8 GB) | `HIFIEC89.IMG` | `GNRM8GB.IMG` |
+| Fosi Audio DAP Neo | `DP3_V598.IMG` | `GNRNEO.IMG` |
+
+[Share your results](https://github.com/0xdoublesharp/gnarlyr/discussions/new?category=general) with your player model, storage size, previous firmware and what happened. Reports of successful installs, playback and restarts help too.
 
 Highlights:
 
@@ -32,8 +43,6 @@ Highlights:
 - **Live EQ from your computer:** While the player is your computer's sound card, drag a point on the EQ curve in Gnarlyr Deck and hear it on the player at once. Save the curve to the player when you like it.
 - **Power & USB:** **Battery care (80%)** toggle added to **Settings → Power & battery** (synced with **Connections → When plugged in**), USB DAC battery-only charging (**Charge fully** / **Don't charge**) on the 512 MB ECHO MINI, USB charging & plug-in percentage drop guard (`#159`), and faster ECHO USB storage (`12.71 MB/s` large write, `10.30 MB/s` small write, `15.35 MB/s` large read, `15.11 MB/s` small read on 256 GB `GnarlySD`). The DAP Neo writes 83% faster and reads 71% faster than with its stock firmware (`16.42 MB/s` large write, `20.65 MB/s` large read).
 - **Player identity:** **Settings → About** names the exact player the firmware is built for, such as `ECHO MINI 8 GB`, and lists only the jacks and headset buttons that player has.
-
-[Choose your exact player and storage size](https://gnarlyr.com/install.html#choose-player) before downloading. Both MINI editions and the DAP Neo have first-install and update files. Back up your files first. [Share feedback](https://github.com/0xdoublesharp/gnarlyr/issues/new?template=alpha-feedback.yml).
 
 ## 1.0.2
 
