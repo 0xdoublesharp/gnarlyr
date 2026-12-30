@@ -142,7 +142,7 @@ bool user_state_module_needs_settle(UsbShared *shared)
     if (shared->trial.settle != 0) {
         return true;
     }
-    /* Stock updaters can leave a previous Gnarlyr build's settings without a trial record. */
+    /* Stock updaters can preserve an older build's settings without leaving a trial record. */
     UserStateDisk disk = {.internal = internal_volume_mount()};
     UserStateIo io = user_state_fat_io(&disk, NULL, 0);
     if (disk.internal == NULL || !user_state_build_changed(&io, hal_system_version())) {
