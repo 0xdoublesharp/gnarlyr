@@ -150,7 +150,12 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(2, len(wired_levels))
         self.assertGreater(wired_levels[-1], wired_levels[0])
         seeks = rig.machine.trace("hal_audio_seek")
+        # The Neo wheel opens Quick Menu on Play. Select Seek, then confirm the preview.
+        rig.press_many("previous", 2)
+        rig.press("play")
         rig.press("next")
+        self.assertEqual([], seeks)
+        rig.press("play")
         rig.run_for(1000)
         self.assertEqual(1, len(seeks))
         skips = rig.machine.trace("player_skip")
