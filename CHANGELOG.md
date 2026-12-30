@@ -2,9 +2,9 @@
 
 Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
 
-## [1.1.0-alpha] - Unreleased
+## [1.1.0-alpha] - 2026-12-30
 
-**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. In [Gnarlyr Deck 1.1.0-alpha](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.1.0-alpha), select **Nightly** in **Settings → Updates**. Remove the microSD card before installing from stock firmware.
+**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. You can install this firmware by USB without the desktop app. [Follow the instructions for your player](https://github.com/0xdoublesharp/gnarlyr/blob/v1.1.0-alpha/firmware/docs/device-install.md). Remove the microSD card before installing from stock firmware.
 
 For a manual install, [choose your player and storage size](https://gnarlyr.com/install.html#choose-player). Use only one file from the matching row.
 
@@ -247,6 +247,7 @@ Alpha for end-to-end Companion testing ([alpha.2 release notes]). Published six 
 
 First alpha for testing Companion first-install and update flows on the full-size Snowsky ECHO.
 
+[1.1.0-alpha]: https://github.com/0xdoublesharp/gnarlyr/releases/tag/v1.1.0-alpha
 [1.0.2]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/0xdoublesharp/gnarlyr/compare/v1.0.0-rc.3...v1.0.0

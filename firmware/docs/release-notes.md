@@ -6,7 +6,7 @@ Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO
 
 Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
 
-**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. In [Gnarlyr Deck 1.1.0-alpha](https://github.com/0xdoublesharp/gnarlyr/releases/tag/desktop-v1.1.0-alpha), select **Nightly** in **Settings → Updates**. Remove the microSD card before installing from stock firmware.
+**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. You can install this firmware by USB without the desktop app. [Follow the instructions for your player](https://github.com/0xdoublesharp/gnarlyr/blob/v1.1.0-alpha/firmware/docs/device-install.md). Remove the microSD card before installing from stock firmware.
 
 For a manual install, [choose your player and storage size](https://gnarlyr.com/install.html#choose-player). Use only one file from the matching row.
 
