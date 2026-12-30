@@ -71,6 +71,7 @@ static struct {
     uint8_t seen_percents[8];
     uint32_t seen_percent_count;
     bool report_progress;
+    bool previous_build;
     bool settled_change;
     bool unplugged;
     bool read_through;
@@ -249,6 +250,13 @@ bool fat_fix_label(FatVolume *mounted, const char *target, const char *legacy)
     (void)target;
     (void)legacy;
     return false;
+}
+
+bool user_state_build_changed(const UserStateIo *io, const char *build)
+{
+    (void)io;
+    CHECK(strcmp(build, "test") == 0);
+    return card.previous_build;
 }
 
 bool user_state_run(const UserStateIo *io, const char *build, bool changed)
@@ -671,6 +679,21 @@ static void failed_cleanup_keeps_a_terminal_record(void)
     CHECK(!card.present);
 }
 
+static void a_reinstall_retries_a_failed_backup_without_starting_a_trial(void)
+{
+    start((UpdateTrial){UPDATE_TRIAL_NONE, 0}, SETTLE_USER);
+    card.present = false;
+    CHECK(!TRIAL_BOOT_MODULE_ENTRY.needs_settle(&shared));
+    card.previous_build = true;
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.needs_settle(&shared));
+    CHECK(!TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.needs_settle(&shared));
+    CHECK(TRIAL_BOOT_MODULE_ENTRY.settle(&shared));
+    CHECK(card.settled_change);
+    CHECK_EQUAL(0, shared.trial.settle);
+    CHECK(!card.present && !shared.trial.running);
+}
+
 static void failed_settle_keeps_work_pending(void)
 {
     static const Fault FAULTS[] = {MOUNT,       SETTLE_USER, SETTLE_MOUNT,
@@ -811,6 +834,7 @@ int main(void)
         TEST_CASE(promotion_can_resume_after_its_final_record_write_fails),
         TEST_CASE(promotion_waits_for_a_cable),
         TEST_CASE(promotion_animates_the_icosahedron_and_ends_it_on_completion_and_failure),
+        TEST_CASE(a_reinstall_retries_a_failed_backup_without_starting_a_trial),
         TEST_CASE(failed_settle_keeps_work_pending),
         TEST_CASE(settling_watches_the_volume_and_puts_it_back),
         TEST_CASE(failed_cleanup_keeps_a_terminal_record),

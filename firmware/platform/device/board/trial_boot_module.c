@@ -330,6 +330,7 @@ const TrialBootModuleEntry TRIAL_BOOT_MODULE_ENTRY = {SCREEN_MODULE_MAGIC(TRIAL_
 #endif
                                                       trial_boot_module_start,
                                                       trial_boot_module_session_end,
+                                                      user_state_module_needs_settle,
                                                       settle,
                                                       start_with_headphones,
                                                       settings_store_read,

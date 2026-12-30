@@ -678,6 +678,22 @@ static void a_failed_backup_keeps_the_previous_build_mark_for_a_retry(void)
     CHECK_EQUAL(0, strcmp(read_list().builds[0], "build-one"));
 }
 
+static void only_a_valid_previous_build_identifies_a_reinstall(void)
+{
+    reset();
+    CHECK(!user_state_build_changed(&IO, "build-one"));
+    FakeFile *mark = put(USER_STATE_INTERNAL, USER_STATE_MARK_PATH, USER_STATE_MARK_BYTES);
+    user_state_mark("build-one", 0, mark->bytes);
+    CHECK(!user_state_build_changed(&IO, "build-one"));
+    CHECK(user_state_build_changed(&IO, "build-two"));
+    mark->bytes[0] ^= 1;
+    CHECK(!user_state_build_changed(&IO, "build-two"));
+    user_state_mark("", 0, mark->bytes);
+    CHECK(!user_state_build_changed(&IO, "build-two"));
+    user_state_mark("build-one", 1, mark->bytes);
+    CHECK(!user_state_build_changed(&IO, "build-two"));
+}
+
 static void a_pass_without_a_new_build_or_a_request_touches_nothing(void)
 {
     reset();
@@ -767,6 +783,7 @@ int main(void)
         TEST_CASE(a_run_with_nothing_to_copy_announces_nothing),
         TEST_CASE(a_restore_request_announces_a_restore),
         TEST_CASE(a_failed_backup_keeps_the_previous_build_mark_for_a_retry),
+        TEST_CASE(only_a_valid_previous_build_identifies_a_reinstall),
         TEST_CASE(a_pass_without_a_new_build_or_a_request_touches_nothing),
         TEST_CASE(a_restored_build_settles_what_a_cut_trial_pass_returned_under_its_mark),
         TEST_CASE(a_continuity_pass_run_again_after_a_cut_changes_nothing),

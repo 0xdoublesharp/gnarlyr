@@ -85,4 +85,5 @@ void user_state_settle(const UserStateIo *io);
 uint32_t user_state_build_hash(const char *build);
 void user_state_mark(const char *build, uint8_t request, uint8_t *bytes);
 uint8_t user_state_mark_request(const uint8_t *bytes);
+bool user_state_build_changed(const UserStateIo *io, const char *build);
 bool user_state_run(const UserStateIo *io, const char *build, bool changed);

@@ -410,6 +410,17 @@ static bool read_mark(const UserStateIo *io, uint8_t *mark)
            io->read(io->context, &PLACE, (UserStateChunk){0, mark, USER_STATE_MARK_BYTES});
 }
 
+bool user_state_build_changed(const UserStateIo *io, const char *build)
+{
+    uint8_t mark[USER_STATE_MARK_BYTES];
+    if (!read_mark(io, mark) || !mark_valid(mark) || mark[MARK_REQUEST_AT] != 0) {
+        return false;
+    }
+    char previous[USER_STATE_BUILD_BYTES + 1];
+    mark_build(mark, previous);
+    return previous[0] != '\0' && !same_build(previous, build);
+}
+
 static bool write_mark(const UserStateIo *io, const char *build, bool present)
 {
     static const UserStatePlace PLACE = {USER_STATE_INTERNAL, USER_STATE_MARK_PATH};

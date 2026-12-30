@@ -342,12 +342,12 @@ ScanResult library_rescan_prepare(uint32_t *capacity, HalFile *scratch)
 bool hal_system_settle_user_state(bool requested)
 {
     UsbShared *shared = usb_session_shared();
-    if (!requested && shared->trial.settle == 0) {
-        return true;
-    }
     const TrialBootModuleEntry *entry = boot_module();
     if (entry == NULL) {
         return false;
+    }
+    if (!requested && !entry->needs_settle(shared)) {
+        return true;
     }
     board_audio_shut_down();
     board_audio_process_forget();

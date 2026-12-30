@@ -283,6 +283,28 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press_many("previous", LIBRARY_BACKUPS_ROWS_UP)
         rig.press("play")
 
+    def test_a_stock_reinstall_recognizes_the_previous_build_without_a_trial_record(self):
+        old = f"{IDENTITY.version}-aaaa1111"
+        image = with_tag(self.image, "bbbb2222")
+        settings = self.custom_settings()
+        volume = self.player_volume([("settings.bin", settings), ("continuity.bin", mark(old))])
+        session, _ = self.started_session(volume=volume, image=image)
+        self.assertIsNone(self.read(session, "trial.bin"))
+        current = mark(build_of(image))
+        self.assertEqual(self.read(session, "continuity.bin"), current)
+        for name in ("player_caps.bin", "button_caps.bin", "disc_caps.bin"):
+            self.assertEqual(self.read(session, name)[8:24], current[8:24], name)
+        self.assertEqual(self.read(session, "languages.bin")[16:32], current[8:24])
+        self.assertEqual(self.read(session, "backup/1/settings.bin"), settings)
+        self.assert_list(session, [old, ""], 0)
+        self.assert_healthy(session)
+        again = session.reboot(image=image)
+        again.machine.note("user_state_module_settle")
+        self.assertEqual(again.run_to_home_screen(), "condition met")
+        self.assertNotIn("user_state_module_settle", again.machine.reached)
+        self.assert_list(again, [old, ""], 0)
+        self.assert_healthy(again)
+
     def test_an_update_backs_up_what_the_old_build_left_before_the_new_build_reads_it(self):
         old = build_of(self.image)
         newer = with_tag(self.newer_image(), "c0ffee01")

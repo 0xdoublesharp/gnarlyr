@@ -34,6 +34,7 @@ typedef struct TrialBootModuleEntry {
 #endif
     bool (*start)(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
     void (*session_end)(struct UsbShared *shared, uint32_t *buffer, const uint32_t *running);
+    bool (*needs_settle)(struct UsbShared *shared);
     bool (*settle)(struct UsbShared *shared);
     void (*headphones_load)(struct HeadphoneStore *store);
     void (*settings_read)(struct SettingsStore *store);
@@ -78,6 +79,7 @@ void empty_notice_show(void);
 bool trial_boot_module_start(struct UsbShared *shared, uint32_t *buffer, uint32_t charge);
 void trial_boot_module_session_end(struct UsbShared *shared, uint32_t *buffer,
                                    const uint32_t *running);
+bool user_state_module_needs_settle(struct UsbShared *shared);
 bool user_state_module_settle(struct UsbShared *shared);
 void user_state_module_languages(void);
 void language_descriptor_refresh(const UserStateIo *io, const char *build);
