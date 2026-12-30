@@ -333,7 +333,9 @@ class PlayerImageTest(PlayerImageHarness):
         beats = []
 
         def duty_now():
-            return self.duties(machine)[-1]
+            # Storage can service the watchdog before the first backlight write.
+            duties = self.duties(machine)
+            return duties[-1] if duties else None
 
         machine.hook_symbol('hal_system_borrow_scratch',
                             lambda: covers.append((machine.milliseconds(), duty_now())))
