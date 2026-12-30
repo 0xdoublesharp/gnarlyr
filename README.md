@@ -40,7 +40,7 @@ Download the desktop app and firmware from [GitHub Releases](https://github.com/
 
 **Gnarlyr Companion** 1.0 supports the full-size ECHO. Starting with 1.1, the app is called **Gnarlyr Deck** and supports all four models. Use it to install or update firmware, sync music, make mixtapes, and manage themes, fonts, and language packs.
 
-[Download the app](https://gnarlyr.com/companion.html#get) or [follow the install and upgrade steps](https://gnarlyr.com/companion.html#desktop-install) for Windows x64, macOS, or Linux x86_64. Companion 1.0 runs on Apple Silicon. Deck 1.1 also runs on Intel Macs.
+[Download Deck 1.1 Nightly](https://gnarlyr.com/deck.html#deck-nightly), [get Companion 1.0 Stable](https://gnarlyr.com/deck.html#get), or [follow the install and upgrade steps](https://gnarlyr.com/deck.html#desktop-install) for Windows x64, macOS, or Linux x86_64. Companion 1.0 runs on Apple Silicon. Deck 1.1 also runs on Intel Macs.
 
 ### Gnarlyr firmware
 

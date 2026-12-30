@@ -38,7 +38,7 @@ Open `Gnarlyr-Player-Tour.html` from the release in a browser to explore all thr
 
 ## Desktop
 
-Choose the [desktop download](https://gnarlyr.com/companion.html#get) for your computer and check it against `SHA256SUMS` from the same `desktop-vVERSION` release. Companion 1.0 is for the full-size ECHO. **Gnarlyr Deck** is the new name from 1.1 and supports all four players. [Install or upgrade the desktop app](https://gnarlyr.com/companion.html#desktop-install) before connecting the player.
+Use [Gnarlyr Deck 1.1 Nightly](https://gnarlyr.com/deck.html#deck-nightly) to install the preview on any of the four players. [Companion 1.0 Stable](https://gnarlyr.com/deck.html#get) supports the full-size ECHO and cannot install the preview. Check your installer against `SHA256SUMS` from the same `desktop-vVERSION` release. [Install or upgrade the desktop app](https://gnarlyr.com/deck.html#desktop-install) before connecting the player.
 
 | System | First install | Upgrading from Companion |
 | --- | --- | --- |
