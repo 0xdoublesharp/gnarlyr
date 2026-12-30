@@ -4,7 +4,7 @@ Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECH
 
 ## [1.1.0-alpha] - 2026-12-30
 
-**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. You can install this firmware by USB without the desktop app. [Follow the instructions for your player](https://github.com/0xdoublesharp/gnarlyr/blob/v1.1.0-alpha/firmware/docs/device-install.md). Remove the microSD card before installing from stock firmware.
+**Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. Companion 1.0.2 can show this Nightly but cannot install it. [Follow the USB instructions for your player](https://github.com/0xdoublesharp/gnarlyr/blob/v1.1.0-alpha/firmware/docs/device-install.md). Remove the microSD card before installing from stock firmware.
 
 Choose your player and storage size below. Download just one image from the matching row and check it against [SHA256SUMS](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.1.0-alpha/SHA256SUMS) before copying it. The images are ready to use.
 
