@@ -28,14 +28,22 @@ typedef struct MixtapeUi {
     Screen screen;
     MixtapeUiConfig config;
     MixtapeStore store;
-    MixtapeExport playlist;
     MixResolve resolver;
-    TrackOrder pending;
-    TrackOrderJob writer;
-    MixtapeFile append_file;
-    MixTape append_tape;
-    MixTapeCursor append_cursor;
-    MixIdentity add_identity;
+    // A mix operation either exports, loads the queue or edits a stored playlist.
+    // The resolver stays separate because it also checks cassette and disc additions.
+    union {
+        MixtapeExport playlist;
+        struct {
+            TrackOrder pending;
+            TrackOrderJob writer;
+        };
+        struct {
+            MixtapeFile append_file;
+            MixTape append_tape;
+            MixTapeCursor append_cursor;
+            MixIdentity add_identity;
+        };
+    };
     ListModel model;
     ListView list;
     char labels[MIXTAPE_VISIBLE_ROWS][MIX_NAME_BYTES];
