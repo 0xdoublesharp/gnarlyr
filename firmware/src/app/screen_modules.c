@@ -10,19 +10,20 @@
 
 typedef struct ModuleSpan {
     uint32_t offset;
-    uint32_t size;
+    uint16_t size;
+    uint8_t module;
 } ModuleSpan;
 
-static const ModuleSpan SPANS[SCREEN_MODULE_COUNT] = {
-    [SCREEN_MODULE_EQUALIZER] = {offsetof(AppScreens, modules.equalizer), sizeof(EqualizerUi)},
-    [SCREEN_MODULE_LIBRARY] = {offsetof(AppScreens, modules.library), sizeof(LibraryModuleScreens)},
-    [SCREEN_MODULE_LISTENING] = {offsetof(AppScreens, modules.listening),
-                                 sizeof(ProfileModuleScreens)},
-    [SCREEN_MODULE_VIEWS] = {offsetof(AppScreens, modules.views), sizeof(ViewsModuleScreens)},
-    [SCREEN_MODULE_PLAYING] = {offsetof(AppScreens, modules.playing), sizeof(PlayingModuleScreens)},
-    [SCREEN_MODULE_SETTINGS] = {offsetof(AppScreens, modules.settings),
-                                sizeof(SettingsModuleScreens)},
+// Keep the table dense. Module numbers also include non-screen overlays.
+#define SPAN(field, id)                                                                            \
+    {offsetof(AppScreens, modules.field), sizeof(((AppScreens *)0)->modules.field),                \
+     SCREEN_MODULE_##id}
+static const ModuleSpan SPANS[] = {
+    SPAN(views.clock, CLOCK), SPAN(views.calendar, CLOCK), SPAN(views, VIEWS),
+    SPAN(playing, PLAYING),   SPAN(library, LIBRARY),      SPAN(listening, LISTENING),
+    SPAN(settings, SETTINGS), SPAN(equalizer, EQUALIZER),  SPAN(format, FORMAT),
 };
+#undef SPAN
 
 ScreenModule screen_modules_playing(const AppScreens *screens)
 {
@@ -43,12 +44,9 @@ ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
         screen == &screens->now_playing.screen) {
         return screen_modules_playing(screens);
     }
-    if (at - offsetof(AppScreens, modules.format) < sizeof(FormatModuleScreens)) {
-        return SCREEN_MODULE_FORMAT;
-    }
-    for (int module = SCREEN_MODULE_NONE + 1; module < SCREEN_MODULE_COUNT; module++) {
-        if (at - SPANS[module].offset < SPANS[module].size) {
-            return (ScreenModule)module;
+    for (unsigned i = 0; i < sizeof SPANS / sizeof *SPANS; i++) {
+        if (at - SPANS[i].offset < SPANS[i].size) {
+            return (ScreenModule)SPANS[i].module;
         }
     }
     return SCREEN_MODULE_NONE;

@@ -210,6 +210,7 @@ static void the_eleventh_module_loads_independently_of_views(void)
     CHECK(screens.modules.playing.cover_flow.screen.draw != NULL);
     CHECK(screen_modules_use(&screens, SCREEN_MODULE_VIEWS) != NULL);
     CHECK_EQUAL(SCREEN_MODULE_VIEWS, (int)fake_hal_loaded_module());
+    CHECK(screen_modules_use(&screens, SCREEN_MODULE_CLOCK) != NULL);
     CHECK(screens.modules.views.clock.screen.draw != NULL);
 }
 

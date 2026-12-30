@@ -41,7 +41,7 @@ static void return_scratch(MixtapeUi *ui)
 
 static void select_changed_mix(MixtapeUi *ui)
 {
-    int first = ui->model.count(ui) - ui->count;
+    int first = 2 + (ui->config.open_playlists != NULL);
     for (int row = 0; ui->mode == MIXTAPE_LIST && row < ui->count; row++) {
         if (ui->slots[row] == ui->slot) {
             list_view_select(&ui->list, first + row, ui->now_ms);
@@ -54,7 +54,8 @@ static void finish(MixtapeUi *ui, const char *message)
     ui->destination = NULL;
     return_scratch(ui);
     ui->stage = 0;
-    if (ui->purpose == MIX_EXPORT_PLAYLIST) {
+    if (ui->purpose == MIX_EXPORT_PLAYLIST ||
+        (ui->purpose == MIX_EDIT && ui->mode != MIXTAPE_NAME && ui->mode != MIXTAPE_EDIT)) {
         ui->purpose = MIX_DISC_PLAY;
     }
     if (ui->appending) {
@@ -81,9 +82,13 @@ void mixtape_ui_cancel(MixtapeUi *ui)
     ui->appending = false;
     ui->add_requested = false;
     if (mixtape_ui_busy(ui)) {
-        player_queue_cancel(ui->config.player);
+        if (ui->stage == MIXTAPE_SNAPSHOT) {
+            player_queue_cancel(ui->config.player);
+        }
         mixtape_store_cancel(&ui->store);
-        track_order_job_abort(&ui->writer);
+        if (ui->stage == MIXTAPE_COPY) {
+            track_order_job_abort(&ui->writer);
+        }
         ui->mode = MIXTAPE_LIST;
         finish(ui, i18n_text(STR_CANCELLED));
     }
@@ -172,7 +177,7 @@ bool mixtape_ui_load(MixtapeUi *ui)
     if (!mixtape_store_open(&ui->store, ui->slot)) {
         return false;
     }
-    ui->resume = player->state == PLAYER_PLAYING;
+    ui->resume = ui->purpose != MIX_EDIT && player->state == PLAYER_PLAYING;
     if (ui->resume) {
         player_toggle_pause(player);
     }
@@ -217,6 +222,13 @@ static void open_tape(MixtapeUi *ui)
 {
     StoreResult result = mixtape_store_step(&ui->store);
     if (result == STORE_DONE) {
+        if (ui->purpose == MIX_EDIT) {
+            ui->stage = 0;
+            if (!(ui->adding && !ui->group ? mixtape_ui_append(ui) : playlist_edit_begin(ui))) {
+                finish(ui, i18n_text(STR_MIXTAPE_OPEN_FAILED));
+            }
+            return;
+        }
         if (ui->purpose == MIX_EXPORT_PLAYLIST) {
             mixtape_export_begin(&ui->playlist, &ui->store.tape);
             ui->stage = MIXTAPE_EXPORT;

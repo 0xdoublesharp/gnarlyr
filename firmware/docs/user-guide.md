@@ -66,7 +66,7 @@ Settings has ten entries.
 - **Folder art** fills in when an album has no usable embedded picture. Add a JPEG or PNG named `cover`, `folder`, `front`, `albumart`, `album`, or `artwork`. Baseline and progressive JPEGs support EXIF orientation. Lossless, arithmetic-coded and 12-bit JPEGs are skipped.
 - **Playlists:** `.m3u` and `.m3u8` files anywhere on storage appear under **Music → Playlists** (up to 1,024 playlists).
 - **Scheduled playlists** use the clock to join a song partway through. Name a playlist `Jazz.radio.m3u` or `Jazz.radio.m3u8`, then hold **Play** (**Center** on DAP Neo) on its name in **Music → Playlists** and choose **Play**. The schedule repeats in file order. Tune in again to catch up, or open the list normally to pick a track. Playback follows your repeat setting at the end. With an unset clock, missing durations or more than 128 tracks, **Play** starts ordinary group playback.
-- **Favorite Tracks:** Hold **▶** on any song and choose **Add to favorites** to append it to `Favorite Tracks.m3u` at the root of that song's drive. With a card inserted, card and internal favorites merge into one **Favorite Tracks** playlist (updated immediately without rescanning). To remove a song, open Track actions from **Favorite Tracks** or **Now Playing** and choose **Remove from favorites**. Playback continues. Edit older or imported playlists on your computer. CUE tracks record a `#GNARLYR-START:` millisecond marker above the album path.
+- **Favorite Tracks:** Hold **▶** on any song and choose **Add to favorites** to append it to `Favorite Tracks.m3u` at the root of that song's drive. With a card inserted, card and internal favorites merge into one **Favorite Tracks** playlist (updated immediately without rescanning). To remove a song, open Track actions from **Favorite Tracks** or **Now Playing** and choose **Remove from favorites**. Playback continues. CUE tracks record a `#GNARLYR-START:` millisecond marker above the album path.
 - **System folders:** Keep the hidden `.gnarlyr` folders on internal storage and your card; they hold settings, queues, bookmarks, and Mixtapes. Refresh changed tags with **Settings → Library → Rescan library**.
 
 ## File formats
@@ -648,11 +648,15 @@ Open **Up Next** and hold **▶** on any song to move it up/down, play it next, 
 
 ## My Mixes
 
-Open **Home → My Mixes** to open your **Playlists**, start a plain playlist, cassette, or MixCD (**New mix**), or save Up Next (**Save queue**). Your mixes are listed below. While naming, use **Vol±** to pick characters, **▶** to add, **Menu** to backspace, and hold **▶** to save.
+Choose **Home → My Mixes → New mix… → Playlist** to start an empty playlist, or **Save queue** to keep a copy of Up Next. Use **Vol±** to pick characters, **▶** to add one and **Menu** to erase one. Hold **▶** to save the name. On DAP Neo, use the wheel and **Center**.
 
-- Hold **▶** on a song and choose **Add to mix** to add it to a mix.
-- Open a mix to play it, load it into Up Next for editing, replace its contents, rename it, or delete it. Tracks match by path and CUE boundaries across rescans.
-- Plain mixes from a single drive can export via **Save as .m3u8** to the drive root (rescan to view under **Music → Playlists**).
+- Hold **▶** on a song and choose **Add to mix**. Hold it on an album, artist or folder and choose **Add to playlist** to add the whole selection, including songs in subfolders. Choose an existing playlist or **New mix…**.
+- Open a saved playlist and choose **Edit playlist**. Select any entry, including the playing song, then choose **Move earlier**, **Move later** or **Remove**. The current song and Up Next keep playing in their original order.
+- Choose **Save changes** to update the playlist or **Save as new playlist** to name a separate copy. **Back** lets you discard unsaved edits. **Edit in Up Next** still loads a playlist into the playback queue.
+- To edit a file, choose **Playlist files** at the bottom of My Mixes and open the original `.m3u` or `.m3u8` in its folder. You can also choose **Playlist files** when adding music from the same drive. Save changes in place or save a new `.m3u8` beside the original. Rescan music to refresh **Music → Playlists**.
+- **Save as .m3u8** exports a saved playlist from a single drive to the root of that drive.
+
+My Mixes holds up to 96 playlists. Cassettes share the first 32 slots. MixCDs have their own 32 slots. The limit of 1,024 scanned playlist files is separate.
 
 ## Side A/B tapes
 

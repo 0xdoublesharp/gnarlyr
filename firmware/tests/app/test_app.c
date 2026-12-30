@@ -9646,6 +9646,39 @@ static void holding_play_on_a_song_in_folders_still_opens_play_next(void)
     CHECK(toast_is("Playing"));
 }
 
+static void an_album_action_creates_a_playlist_across_module_changes(void)
+{
+    start_app_with_library();
+    fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
+    open_music_entry(MUSIC_ALBUMS);
+    hold(KEY_PLAY);
+    CHECK(title_is("Back In Black"));
+    tap(KEY_VOLUME_DOWN);
+    tap(KEY_PLAY);
+    CHECK(title_is("My Mixes"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Mix name"));
+    hold(KEY_PLAY);
+    wait_ms(300);
+    CHECK(title_is("My Mixes"));
+    tap(KEY_PLAY);
+    CHECK(title_is("Mix 1"));
+    move_down(1);
+    tap(KEY_PLAY);
+    wait_ms(300);
+    CHECK(title_is("Mix 1"));
+    move_down(2);
+    tap(KEY_PLAY);
+    move_down(2);
+    tap(KEY_PLAY);
+    tap(KEY_BACK);
+    CHECK(title_is("Mix 1"));
+    move_down(1);
+    tap(KEY_PLAY);
+    tap(KEY_BACK);
+    CHECK(title_is("My Mixes"));
+}
+
 static void holding_play_on_an_album_adds_it_to_favorites(void)
 {
     start_app_with_library();
@@ -10006,7 +10039,8 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     open_music_entry(MUSIC_ALBUMS);
     hold(KEY_PLAY);
     CHECK(title_is("Back In Black"));
-    CHECK_EQUAL(3, discovery->model.count(discovery));
+    CHECK_EQUAL(4, discovery->model.count(discovery));
+    CHECK(strcmp(discovery->model.label(discovery, 3), "Add to playlist") == 0);
     tap(KEY_BACK);
     CHECK(title_is("Albums"));
     CHECK(!app_player_status().has_track);
@@ -10028,7 +10062,8 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     open_music_entry(MUSIC_COVER_FLOW);
     hold(KEY_PLAY);
     CHECK(!title_is("Cover Flow"));
-    CHECK_EQUAL(2, discovery->model.count(discovery));
+    CHECK_EQUAL(3, discovery->model.count(discovery));
+    CHECK(strcmp(discovery->model.label(discovery, 2), "Add to playlist") == 0);
     tap(KEY_BACK);
     CHECK(title_is("Cover Flow"));
     CHECK(!app_player_status().has_track);
@@ -10047,7 +10082,8 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     start_app_with_library();
     open_music_entry(MUSIC_FOLDERS);
     hold(KEY_PLAY);
-    CHECK_EQUAL(2, discovery->model.count(discovery));
+    CHECK_EQUAL(3, discovery->model.count(discovery));
+    CHECK(strcmp(discovery->model.label(discovery, 2), "Add to playlist") == 0);
     tap(KEY_BACK);
     CHECK(title_is("Folders"));
     CHECK(!app_player_status().has_track);
@@ -10090,7 +10126,8 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     start_app_with_library();
     open_music_entry(MUSIC_ARTISTS);
     hold(KEY_PLAY);
-    CHECK_EQUAL(3, discovery->model.count(discovery));
+    CHECK_EQUAL(4, discovery->model.count(discovery));
+    CHECK(strcmp(discovery->model.label(discovery, 3), "Add to playlist") == 0);
     move_down(2);
     tap(KEY_PLAY);
     CHECK(title_is("View options"));
@@ -10100,7 +10137,8 @@ static void holding_play_on_browse_and_cover_flow_opens_safe_context_menus(void)
     tap(KEY_PLAY);
     CHECK(title_is("Björk"));
     hold(KEY_PLAY);
-    CHECK_EQUAL(2, discovery->model.count(discovery));
+    CHECK_EQUAL(3, discovery->model.count(discovery));
+    CHECK(strcmp(discovery->model.label(discovery, 2), "Add to playlist") == 0);
     tap(KEY_BACK);
     CHECK(title_is("Björk"));
     CHECK(!app_player_status().has_track);
@@ -14249,6 +14287,7 @@ int main(void)
         TEST_CASE(a_lone_track_in_up_next_returns_to_music_to_add_tracks),
         TEST_CASE(holding_play_on_a_folder_without_songs_shows_a_toast),
         TEST_CASE(holding_play_on_a_song_in_folders_still_opens_play_next),
+        TEST_CASE(an_album_action_creates_a_playlist_across_module_changes),
         TEST_CASE(holding_play_on_an_album_adds_it_to_favorites),
         TEST_CASE(menu_on_now_playing_opens_quick_settings),
         TEST_CASE(quick_settings_switches_every_now_playing_style_pair_while_playing),

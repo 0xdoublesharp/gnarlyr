@@ -24,6 +24,7 @@ static void bind(AppScreens *screens)
                                                   .favorites = context->favorites,
                                                   .toast = context->toast,
                                                   .motion = context->motion,
+                                                  .mixes = &screens->modules.views.mixtapes,
                                                   .open_group_options = open_browse_options});
 #ifdef ECHO_DEBUG_LOOP
     key_test_screen_init(&screens->modules.library.key_test, context->theme);
@@ -175,6 +176,7 @@ static Screen *cover_flow_hold(AppScreens *screens, DiscoveryScreen *screen)
     if (screen->config.favorites != NULL) {
         menu.actions[menu.count++] = DISCOVERY_GROUP_FAVORITE;
     }
+    menu.actions[menu.count++] = DISCOVERY_GROUP_ADD;
     return discovery_screen_group_actions(screen, menu);
 }
 
@@ -217,6 +219,9 @@ static Screen *browse_hold(DiscoveryScreen *screen, BrowseScreen *browse, bool o
     if (offer_options && browse->query.kind != BROWSE_PLAYLISTS &&
         browse->pool->config.options != NULL) {
         menu.actions[menu.count++] = DISCOVERY_GROUP_OPTIONS;
+    }
+    if (artists || selected.kind == BROWSE_ITEM_ALBUM || selected.kind == BROWSE_ITEM_FOLDER) {
+        menu.actions[menu.count++] = DISCOVERY_GROUP_ADD;
     }
     return discovery_screen_group_actions(screen, menu);
 }

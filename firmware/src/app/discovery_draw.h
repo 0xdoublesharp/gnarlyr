@@ -1,6 +1,9 @@
 #pragma once
 
+#include "core/i18n.h"
 #include "discovery_screen.h"
+
+StringId discovery_group_action_label(const DiscoveryScreen *screen, uint8_t action);
 
 enum {
     DISCOVERY_SUMMARY_HEIGHT = 20

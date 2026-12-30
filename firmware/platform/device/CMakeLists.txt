@@ -1137,7 +1137,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_link_libraries(${module_target}_objects PRIVATE echo_compact)
     endif()
     if(module STREQUAL "playing" OR module STREQUAL "stage" OR module STREQUAL "tape" OR module STREQUAL "equalizer"
-       OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment"
+       OR module STREQUAL "clock" OR module STREQUAL "listening" OR module STREQUAL "views" OR module STREQUAL "m4a_fragment"
        OR module STREQUAL "reserve" OR module STREQUAL "reserve_exfat")
         target_compile_options(${module_target}_objects PRIVATE -flto -ffat-lto-objects)
     endif()
@@ -1188,7 +1188,7 @@ foreach(module IN LISTS ECHO_SCREEN_MODULES)
         target_link_options(${module_target} PRIVATE
             -Oz -flto -flto-partition=one -fipa-pta
             -Wl,--require-defined=LISTENING_MODULE_ENTRY)
-    elseif(module MATCHES "^(views|stage|tape)$")
+    elseif(module MATCHES "^(views|stage|tape|clock)$")
         string(TOUPPER ${module} module_name)
         target_link_options(${module_target} PRIVATE
             -Os -flto -flto-partition=one -Wl,--require-defined=${module_name}_MODULE_ENTRY)

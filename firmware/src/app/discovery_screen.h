@@ -35,7 +35,7 @@ typedef enum DiscoveryMode {
 } DiscoveryMode;
 
 enum {
-    DISCOVERY_GROUP_ACTION_LIMIT = 3
+    DISCOVERY_GROUP_ACTION_LIMIT = 4
 };
 
 typedef enum DiscoveryGroupAction {
@@ -44,7 +44,8 @@ typedef enum DiscoveryGroupAction {
     DISCOVERY_GROUP_PLAY_LIST,
     DISCOVERY_GROUP_PLAY_SCAN,
     DISCOVERY_GROUP_FAVORITE,
-    DISCOVERY_GROUP_OPTIONS
+    DISCOVERY_GROUP_OPTIONS,
+    DISCOVERY_GROUP_ADD
 } DiscoveryGroupAction;
 
 typedef struct DiscoveryGroupMenu {
@@ -57,6 +58,7 @@ typedef struct DiscoveryGroupMenu {
 struct DiscoveryScreen;
 
 typedef struct DiscoveryScreenConfig {
+    struct MixtapeUi *mixes;
     const Library *library;
     Player *player;
     const Theme *theme;

@@ -1,4 +1,5 @@
 #include "discovery_screen.h"
+#include "mixtape_ui.h"
 
 #include <stddef.h>
 
@@ -600,27 +601,6 @@ static void describe_tag(const DiscoveryScreen *screen, int index, char *label, 
     }
 }
 
-static StringId group_action_label(const DiscoveryScreen *screen, uint8_t action)
-{
-    switch ((DiscoveryGroupAction)action) {
-    case DISCOVERY_GROUP_PLAY_ALL:
-        return STR_PLAY_ALL_ALBUMS;
-    case DISCOVERY_GROUP_SHUFFLE_ALBUMS:
-        return STR_SHUFFLE_ALL_ALBUMS;
-    case DISCOVERY_GROUP_PLAY_LIST:
-    case DISCOVERY_GROUP_PLAY_SCAN:
-        return STR_PLAY;
-    case DISCOVERY_GROUP_FAVORITE:
-        return screen->config.favorites != NULL &&
-                       favorites_store_contains_album(screen->config.favorites, screen->group_album)
-                   ? STR_REMOVE_FROM_FAVORITE_PLAYLIST
-                   : STR_ADD_TO_FAVORITE_PLAYLIST;
-    case DISCOVERY_GROUP_OPTIONS:
-        return STR_VIEW_OPTIONS;
-    }
-    return STR_PLAY;
-}
-
 static void describe_row(DiscoveryScreen *screen, int index, char *label, char *detail)
 {
     switch (screen->mode) {
@@ -648,7 +628,7 @@ static void describe_row(DiscoveryScreen *screen, int index, char *label, char *
         break;
     case DISCOVERY_GROUP_ACTIONS:
         copy_text(label, ROW_BYTES,
-                  i18n_text(group_action_label(screen, screen->group_actions[index])));
+                  i18n_text(discovery_group_action_label(screen, screen->group_actions[index])));
         break;
     case DISCOVERY_ACTIONS:
         copy_text(label, ROW_BYTES, i18n_text(ACTIONS[index]));
@@ -1021,6 +1001,15 @@ static ScreenAction choose_group_action(DiscoveryScreen *screen, int index)
         return screen_action_none();
     case DISCOVERY_GROUP_FAVORITE:
         return toggle_group_favorite(screen);
+    case DISCOVERY_GROUP_ADD: {
+        MixtapeUi *mixes = screen->config.mixes;
+        if (mixes == NULL) {
+            return screen_action_none();
+        }
+        mixes->group_query = screen->group_query;
+        mixes->group_requested = true;
+        return screen_action_replace(&mixes->screen);
+    }
     case DISCOVERY_GROUP_OPTIONS:
         if (screen->config.open_group_options != NULL) {
             screen->config.open_group_options(screen);

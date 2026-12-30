@@ -355,7 +355,7 @@ static void each_slot_has_two_plainly_named_tape_files(void)
     CHECK(strncmp(path, MIX_CATALOG_PATH, strlen(path) - 10) == 0);
     CHECK(mix_tape_path(31, 1, path));
     CHECK(strcmp(path + strlen(path) - 11, "/mix31b.bin") == 0);
-    CHECK(!mix_tape_path(MIX_CATALOG_SLOTS, 0, path));
+    CHECK(!mix_tape_path(MIX_DISC_SLOT_BASE, 0, path));
     CHECK(!mix_tape_path(0, MIX_TAPE_BANKS, path));
     for (uint16_t slot = 1; slot < MIX_CATALOG_SLOTS; slot++) {
         CHECK(mix_tape_path(slot, 0, path));

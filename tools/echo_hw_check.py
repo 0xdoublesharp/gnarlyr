@@ -49,7 +49,7 @@ BLUETOOTH_MODULE_RANGE = range(
 AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "reserve_exfat",
                            "m4a_fragment", "persist", "ledger", "debug_report", "debug_records"})
 SCREEN_MODULES = frozenset({
-    "views", "settings", "library", "listening", "playing", "equalizer", "trial", "stage", "format", "tape",
+    "views", "settings", "library", "listening", "playing", "equalizer", "trial", "stage", "format", "tape", "clock",
 })
 ADDR2LINE_TIMEOUT = 10
 SETTINGS_FILE_SIZE = 78

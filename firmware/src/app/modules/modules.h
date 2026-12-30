@@ -32,12 +32,18 @@ typedef struct ViewsModuleEntry {
     void (*cancel)(MixtapeUi *ui);
     void (*step)(MixtapeUi *ui, uint32_t now_ms);
     Screen *(*add)(MixtapeUi *ui, uint16_t track);
-    void (*charge_observe)(HalBattery battery, uint32_t now_ms);
-    void (*charge_draw)(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms);
     void (*theme_boot)(ThemeRuntime *runtime);
     void (*theme_restore)(ThemeRuntime *runtime);
     Screen *(*manage)(AppScreens *screens, uint16_t track, SongManage manage);
 } ViewsModuleEntry;
+
+typedef struct ClockModuleEntry {
+    ScreenModuleEntry module;
+    void (*charge_observe)(HalBattery battery, uint32_t now_ms);
+    void (*charge_draw)(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms);
+} ClockModuleEntry;
+
+extern const ClockModuleEntry CLOCK_MODULE_ENTRY;
 
 typedef struct ListeningModuleEntry {
     ScreenModuleEntry module;

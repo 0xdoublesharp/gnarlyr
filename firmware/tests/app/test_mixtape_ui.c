@@ -116,9 +116,9 @@ static void a_saved_mix_can_create_a_playlist_without_replacing_the_current_queu
     save_album();
     open_ui();
     choose(2);
-    CHECK_EQUAL(6, ui.model.count(ui.model.context));
+    CHECK_EQUAL(7, ui.model.count(ui.model.context));
     CHECK(strcmp(ui.model.label(&ui, 4), i18n_text(STR_SAVE_M3U8)) == 0);
-    CHECK(strcmp(ui.model.label(&ui, 5), i18n_text(STR_DELETE)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 6), i18n_text(STR_DELETE)) == 0);
     choose(4);
     finish();
     uint32_t size = 0;
@@ -229,7 +229,7 @@ static void edit_opens_up_next_and_keeps_the_new_queue_paused(void)
     save_album();
     open_ui();
     choose(2);
-    ScreenAction action = choose(1);
+    ScreenAction action = choose(5);
     CHECK_EQUAL(SCREEN_ACTION_NONE, action.type);
     CHECK(ui.destination == NULL);
     finish();
@@ -302,7 +302,7 @@ static void backing_out_of_an_action_returns_to_its_immediate_parent(void)
     CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
-    choose(5);
+    choose(6);
     CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
@@ -324,7 +324,7 @@ static void cancelling_a_delete_returns_to_the_list_without_deleting_the_mix(voi
     save_album();
     open_ui();
     choose(2);
-    choose(5);
+    choose(6);
     choose(1);
     CHECK(mixtape_ui_api()->busy(&ui));
     CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_BACK, KEY_GESTURE_PRESS).type);
@@ -352,7 +352,7 @@ static void cancelling_a_name_edit_restores_the_saved_name_in_parent_screens(voi
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
     CHECK(strcmp(entry.name, "Mix 1") == 0);
-    choose(5);
+    choose(6);
     CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
     CHECK(strcmp(screen->title, "Mix 1") == 0);
 }
@@ -390,7 +390,7 @@ static void editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan
     save_album();
     open_ui();
     choose(2);
-    choose(1);
+    choose(5);
     finish();
     CHECK_EQUAL(PLAYER_UP_NEXT_WORKING, player_add_to_up_next(&player, 0));
     for (int step = 0; step < 100 && player_queue_busy(&player); step++) {
@@ -418,7 +418,7 @@ static void editing_and_replacing_a_mixtape_preserves_duplicates_across_a_rescan
     CHECK(!player_restore(&player, true));
     open_ui();
     choose(2);
-    choose(1);
+    choose(5);
     finish();
     CHECK_EQUAL(PLAYER_PAUSED, player.state);
     CHECK_EQUAL(1, player.track);
@@ -517,10 +517,10 @@ static void an_empty_mixtape_can_be_named_renamed_and_deleted_without_playback(v
     CHECK_EQUAL(0, fake_hal_scratch_borrow_count());
     open_ui();
     choose(2);
-    choose(5);
+    choose(6);
     choose(0);
     CHECK_EQUAL(1, ui.count);
-    choose(5);
+    choose(6);
     choose(1);
     finish();
     CHECK_EQUAL(0, ui.count);
@@ -552,7 +552,7 @@ static void cancelling_after_completion_discards_only_the_pending_destination(vo
     save_album();
     open_ui();
     choose(2);
-    CHECK_EQUAL(SCREEN_ACTION_NONE, choose(1).type);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, choose(5).type);
     finish();
     CHECK(ui.destination == &up_next);
     mixtape_ui_api()->cancel(&ui);
@@ -868,7 +868,7 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
                                                            .open_playlists = open_playlists_stub,
                                                            .playlists_context = &opened});
     screen->enter(screen->context, 100);
-    CHECK_EQUAL(3, ui.model.count(&ui));
+    CHECK_EQUAL(4, ui.model.count(&ui));
     CHECK(strcmp(ui.model.label(&ui, 0), i18n_text(STR_PLAYLISTS)) == 0);
     CHECK(strcmp(ui.model.label(&ui, 1), i18n_text(STR_MIX_NEW)) == 0);
     CHECK(strcmp(ui.model.label(&ui, 2), i18n_text(STR_SAVE_QUEUE)) == 0);
@@ -887,7 +887,7 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
 
     screen = mixtape_ui_api()->add(&ui, 0);
     screen->enter(screen->context, 100);
-    CHECK_EQUAL(1, ui.model.count(&ui));
+    CHECK_EQUAL(2, ui.model.count(&ui));
     choose(0);
     CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
     CHECK_EQUAL(5, ui.model.count(&ui));
@@ -902,7 +902,7 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
 
     screen = mixtape_ui_api()->add(&ui, 1);
     screen->enter(screen->context, 100);
-    CHECK_EQUAL(2, ui.model.count(&ui));
+    CHECK_EQUAL(3, ui.model.count(&ui));
     CHECK(strcmp(ui.model.label(&ui, 0), "Mix 1") == 0);
     choose(0);
     finish();
@@ -911,7 +911,7 @@ static void adding_a_song_supports_plain_mixes_and_playlists_row_opens_playlists
     CHECK_EQUAL(0, entry.side_a_count);
 
     screen->enter(screen->context, 100);
-    CHECK_EQUAL(4, ui.model.count(&ui));
+    CHECK_EQUAL(5, ui.model.count(&ui));
     choose(3);
     CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
     CHECK(strcmp(screen->title, "Mix 1") == 0);
@@ -943,9 +943,213 @@ static void the_list_selects_the_mix_that_was_just_saved_or_changed(void)
     CHECK_EQUAL(2, ui.list.selected);
 }
 
+static void editor_saves_copies_and_discards_changes_independently(void)
+{
+    MixIdentity items[] = {{.path = "missing.flac"},
+                           {.path = "second.mp3"},
+                           {.path = "missing.flac", .start_ms = 12000, .end_ms = 17000}};
+    open_export_fixture("Original", items, 3);
+    choose(1);
+    finish();
+    choose(3);
+    choose(0);
+    CHECK(strcmp(ui.model.label(&ui, 2), "second.mp3") == 0);
+    choose(3);
+    choose(2);
+    choose(1);
+    CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
+    key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+    finish();
+    CHECK_EQUAL(2, ui.count);
+    open_ui();
+    choose(3);
+    choose(1);
+    finish();
+    CHECK_EQUAL(4, ui.model.count(&ui));
+    CHECK(strcmp(ui.model.label(&ui, 2), "second.mp3") == 0);
+    MixTapeCursor cursor;
+    mix_tape_cursor(&cursor, &ui.append_tape);
+    MixIdentity row;
+    CHECK_EQUAL(STORE_READY, mix_tape_next(&cursor, &row));
+    CHECK_EQUAL(STORE_READY, mix_tape_next(&cursor, &row));
+    CHECK_EQUAL(12000, row.start_ms);
+    CHECK_EQUAL(17000, row.end_ms);
+    choose(2);
+    choose(1);
+    choose(0);
+    finish();
+    open_ui();
+    choose(3);
+    choose(1);
+    finish();
+    CHECK(strcmp(ui.model.label(&ui, 2), "missing.flac") == 0);
+    choose(2);
+    choose(2);
+    key(KEY_BACK, KEY_GESTURE_PRESS);
+    CHECK_EQUAL(MIXTAPE_DISCARD, ui.mode);
+    choose(1);
+    CHECK_EQUAL(MIXTAPE_ACTIONS, ui.mode);
+    MixEntry entry;
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK_EQUAL(3, entry.count);
+    CHECK(mixtape_store_read(&ui.store, 1, &entry));
+    CHECK_EQUAL(2, entry.count);
+}
+
+static void playlist_files_preserve_metadata_and_survive_failed_writes(void)
+{
+    static const char input[] =
+        "\xef\xbb\xbf#EXTM3U\r\n#EXTINF:1,One\r\n../one.flac\r\n#cue\nmissing.mp3\n../one.flac";
+    static const char expected[] = "\xef\xbb\xbf#EXTM3U\r\n../one.flac\n#cue\nmissing.mp3\n";
+    const char *names[] = {"/List.M3U", "/List.m3u8"};
+    for (unsigned i = 0; i < 2; i++) {
+        save_album();
+        fake_hal_set_list_root(true);
+        fake_hal_add_file(names[i], (const uint8_t *)input, sizeof input - 1);
+        ui.config.open_playlists = open_playlists_stub;
+        screen->enter(screen->context, 100);
+        choose(ui.model.count(&ui) - 1);
+        CHECK_EQUAL(MIXTAPE_FILES, ui.mode);
+        CHECK_EQUAL(1, ui.model.count(&ui));
+        choose(0);
+        CHECK_EQUAL(5, ui.model.count(&ui));
+        CHECK(strcmp(ui.model.label(&ui, 3), "missing.mp3") == 0);
+        choose(2);
+        choose(2);
+        choose(3);
+        choose(0);
+        fake_hal_fail_music_writes(true);
+        choose(0);
+        CHECK_EQUAL(MIXTAPE_EDIT, ui.mode);
+        uint32_t size = 0;
+        const uint8_t *bytes = fake_hal_file_bytes(names[i], &size);
+        CHECK(size == sizeof input - 1 && !memcmp(bytes, input, size));
+        fake_hal_fail_music_writes(false);
+        choose(1);
+        key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+        bytes = fake_hal_file_bytes("/Playlist 1.m3u8", &size);
+        CHECK(bytes && size == sizeof expected - 1 && !memcmp(bytes, expected, size));
+        bytes = fake_hal_file_bytes(names[i], &size);
+        CHECK(size == sizeof input - 1 && !memcmp(bytes, input, size));
+        choose(ui.model.count(&ui) - 1);
+        choose(0);
+        choose(2);
+        choose(2);
+        choose(3);
+        choose(0);
+        choose(0);
+        bytes = fake_hal_file_bytes(names[i], &size);
+        CHECK(size == sizeof expected - 1 && !memcmp(bytes, expected, size));
+        CHECK_EQUAL(PLAYER_PLAYING, player.state);
+        CHECK_EQUAL(2, player.queue.count);
+    }
+}
+
+static void add_album_artist_and_folder_without_changing_playback(void)
+{
+    save_album();
+    BrowseQuery groups[] = {{.kind = BROWSE_ALBUM_TRACKS, .subject = 0, .artist = LIBRARY_NONE},
+                            {.kind = BROWSE_GROUP_ALBUMS,
+                             .subject = 3,
+                             .group = LIBRARY_ARTISTS,
+                             .artist = LIBRARY_NONE},
+                            {.kind = BROWSE_FOLDER_TREE, .subject = 6, .artist = LIBRARY_NONE}};
+    const unsigned counts[] = {2, 5, 7};
+    for (unsigned i = 0; i < 3; i++) {
+        ui.group_requested = true;
+        ui.group_query = groups[i];
+        screen->enter(screen->context, 100);
+        CHECK_EQUAL(MIXTAPE_PICK, ui.mode);
+        choose(1);
+        if (!i) {
+            key(KEY_PLAY, KEY_GESTURE_LONG_PRESS);
+        }
+        finish();
+        MixEntry entry;
+        CHECK(mixtape_store_read(&ui.store, 1, &entry));
+        CHECK_EQUAL(counts[i], entry.count);
+        CHECK_EQUAL(PLAYER_PLAYING, player.state);
+        CHECK_EQUAL(2, player.queue.count);
+    }
+}
+
+static void additional_playlist_banks_keep_distinct_files(void)
+{
+    reset();
+    uint16_t slots[] = {0, 32, 95};
+    for (int i = 0; i < 3; i++) {
+        ui.slot = slots[i];
+        ui.adding = true;
+        ui.add_identity = (MixIdentity){.path = "test.flac"};
+        strcpy(ui.name, "Playlist");
+        CHECK(mixtape_ui_save(&ui));
+        finish();
+    }
+    open_ui();
+    CHECK_EQUAL(3, ui.count);
+    for (int i = 0; i < 3; i++) {
+        CHECK_EQUAL(slots[i], ui.slots[i]);
+        choose(2 + i);
+        choose(1);
+        finish();
+        CHECK_EQUAL(MIXTAPE_EDIT, ui.mode);
+        CHECK_EQUAL(3, ui.model.count(&ui));
+        open_ui();
+    }
+}
+
+static void a_track_can_cross_a_draft_page_and_survive_reopening(void)
+{
+    static MixIdentity tracks[130];
+    for (int i = 0; i < 130; i++) {
+        tracks[i] = (MixIdentity){.path = "album.flac", .start_ms = (uint32_t)i * 1000};
+    }
+    open_export_fixture("Concert", tracks, 130);
+    choose(1);
+    finish();
+    choose(66);
+    choose(0);
+    choose(2);
+    choose(2);
+    choose(0);
+    finish();
+    open_ui();
+    choose(2);
+    choose(1);
+    finish();
+    CHECK_EQUAL(129, ui.append_tape.count);
+    MixTapeCursor cursor;
+    mix_tape_cursor(&cursor, &ui.append_tape);
+    for (int i = 0; i < 129; i++) {
+        MixIdentity item;
+        CHECK_EQUAL(STORE_READY, mix_tape_next(&cursor, &item));
+        int expected = i == 62 ? 64 : i == 63 ? 63 : i + 1;
+        CHECK_EQUAL(expected * 1000, item.start_ms);
+    }
+}
+
+static void playlist_editor_leaves_current_audio_alone(void)
+{
+    save_album();
+    open_ui();
+    choose(2);
+    choose(1);
+    finish();
+    CHECK_EQUAL(PLAYER_PLAYING, player.state);
+    CHECK(ui.destination == NULL);
+    CHECK(strcmp(ui.model.label(&ui, 0), "Save changes") == 0);
+    CHECK(strcmp(ui.model.label(&ui, 1), "Save as new playlist") == 0);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(editor_saves_copies_and_discards_changes_independently),
+        TEST_CASE(playlist_files_preserve_metadata_and_survive_failed_writes),
+        TEST_CASE(add_album_artist_and_folder_without_changing_playback),
+        TEST_CASE(additional_playlist_banks_keep_distinct_files),
+        TEST_CASE(a_track_can_cross_a_draft_page_and_survive_reopening),
+        TEST_CASE(playlist_editor_leaves_current_audio_alone),
         TEST_CASE(cancelling_after_completion_discards_only_the_pending_destination),
         TEST_CASE(state_machine_failures_return_to_a_safe_idle_screen),
         TEST_CASE(completed_empty_or_unpublishable_work_fails_closed),

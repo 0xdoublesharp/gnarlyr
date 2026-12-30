@@ -118,3 +118,26 @@ void discovery_draw_summary(const DiscoveryScreen *screen, Canvas *canvas, Rect 
     }
     draw_line(canvas, theme, area, text, true);
 }
+
+StringId discovery_group_action_label(const DiscoveryScreen *screen, uint8_t action)
+{
+    switch ((DiscoveryGroupAction)action) {
+    case DISCOVERY_GROUP_PLAY_ALL:
+        return STR_PLAY_ALL_ALBUMS;
+    case DISCOVERY_GROUP_SHUFFLE_ALBUMS:
+        return STR_SHUFFLE_ALL_ALBUMS;
+    case DISCOVERY_GROUP_PLAY_LIST:
+    case DISCOVERY_GROUP_PLAY_SCAN:
+        return STR_PLAY;
+    case DISCOVERY_GROUP_FAVORITE:
+        return screen->config.favorites != NULL &&
+                       favorites_store_contains_album(screen->config.favorites, screen->group_album)
+                   ? STR_REMOVE_FROM_FAVORITE_PLAYLIST
+                   : STR_ADD_TO_FAVORITE_PLAYLIST;
+    case DISCOVERY_GROUP_ADD:
+        return STR_ADD_TO_PLAYLIST;
+    case DISCOVERY_GROUP_OPTIONS:
+        return STR_VIEW_OPTIONS;
+    }
+    return STR_PLAY;
+}

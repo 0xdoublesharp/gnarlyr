@@ -54,6 +54,10 @@ add_library(echo_app STATIC
     mixtape_ui.c
     cassette_ui.c
     mixtape_screen.c
+    mixtape_draw.c
+    playlist_edit.c
+    playlist_files.c
+    playlist_draft.c
     button_settings.c
     button_store.c
     home_editor.c
@@ -137,6 +141,7 @@ add_library(echo_app STATIC
     modules/settings_module.c
     modules/equalizer_module.c
     modules/views_module.c
+    modules/clock_module.c
     modules/playing_module.c
     modules/stage_module.c
     modules/tape_module.c

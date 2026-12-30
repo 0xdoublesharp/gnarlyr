@@ -1,4 +1,4 @@
-set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve reserve_exfat m4a_fragment persist extension2 tape)
+set(ECHO_SCREEN_MODULES views settings library listening dsp ogg process extension playing effects source dsd equalizer ape_wma trial stage format reserve reserve_exfat m4a_fragment persist extension2 tape clock)
 if(ECHO_BUILD_DEVICE AND BOARD_BLUETOOTH_MODULE_BYTES)
     list(APPEND ECHO_SCREEN_MODULES bluetooth)
     set(ECHO_SCREEN_MODULE_SOURCES_bluetooth
@@ -327,8 +327,16 @@ set(ECHO_SCREEN_MODULE_SOURCES_equalizer
     src/settings/headphone_file_save.c
     src/core/headphone_audio_switch.c
 )
+set(ECHO_SCREEN_MODULE_SOURCES_clock
+    src/app/modules/clock_module.c
+    src/app/screens/charge_rate.c
+    src/app/screens/charge_art.c
+    src/app/screens/charge_level_text.c
+    src/app/screens/calendar_screen.c
+    src/core/calendar_view.c
+    src/app/screens/clock_screen.c
+)
 set(ECHO_SCREEN_MODULE_SOURCES_views
-    src/app/cassette_art.c
     src/app/theme_pack.c
     src/gfx/art_codec.c
     src/app/theme_runtime.c
@@ -338,15 +346,13 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/theme_signature.c
     src/app/theme_crypto_curve.c
     src/app/theme_crypto_sha512.c
+    src/app/cassette_art.c
     platform/device/board/storage_list.c
     platform/device/logic/fat_list.c
     platform/device/logic/exfat_list.c
     platform/device/logic/fat_utf8.c
     src/app/favorite_playlist_add.c
     src/app/modules/views_module.c
-    src/app/screens/charge_rate.c
-    src/app/screens/charge_art.c
-    src/app/screens/charge_level_text.c
     src/app/mixtape_store.c
     src/app/mixtape_export.c
     src/app/order_adopt.c
@@ -354,13 +360,14 @@ set(ECHO_SCREEN_MODULE_SOURCES_views
     src/app/cassette_ui.c
     src/playback/cassette_budget.c
     src/app/mixtape_screen.c
+    src/app/mixtape_draw.c
+    src/app/playlist_edit.c
+    src/app/playlist_files.c
+    src/app/playlist_draft.c
     src/playback/mix_catalog.c
     src/playback/mix_resolve.c
     src/playback/mix_tape.c
-    src/app/screens/calendar_screen.c
-    src/core/calendar_view.c
     src/app/screens/cassette_flip_screen.c
-    src/app/screens/clock_screen.c
     src/app/queue_actions.c
     src/app/queue_edits.c
     src/app/hidden_tracks.c

@@ -1,6 +1,6 @@
 # Mixtapes
 
-A mixtape is a saved, named queue that survives library rescans. `playback/mix_identity`, `mix_catalog`, `mix_tape`, and `mix_resolve` support 32 slots of up to 65,535 entries each, built on the two-bank store in `src/playback/store.c`. For MixCDs, see [docs/formats.md](../../docs/formats.md#mixcds).
+A mixtape is a saved, named queue that survives library rescans. `playback/mix_identity`, `mix_catalog`, `mix_tape`, and `mix_resolve` support 96 slots of up to 65,535 entries each, built on the two-bank store in `src/playback/store.c`. For MixCDs, see [docs/formats.md](../../docs/formats.md#mixcds).
 
 ## Entry identity
 
@@ -11,7 +11,7 @@ Entries store a track's path relative to the music root plus millisecond `start`
 
 ## Catalogue
 
-`/.gnarlyr/mixes.bin` is 6,144 bytes: two 3,072-byte banks, each a 512-byte header (`DSMC`, version 1, count 32, payload 2,560 bytes) plus 32 × 80-byte slots:
+The original `/.gnarlyr/mixes.bin` covers slots 00–31. The player creates `mixes2.bin` for 32–63 and `mixes3.bin` for 64–95 on demand. Cassettes stay in the first catalogue so existing resume records remain valid. Each catalogue is 6,144 bytes, two 3,072-byte banks, each a 512-byte header (`DSMC`, version 1, count 32, payload 2,560 bytes) plus 32 × 80-byte slots:
 
 | Offset | Type | Field |
 |---|---|---|
@@ -46,6 +46,12 @@ The active tape named by the catalogue is never overwritten in place. `MixTapeCh
 
 Stopping before step 3 leaves the previous mixtape intact. Renaming and deleting update the catalogue only.
 
+## Editing without changing playback
+
+The editor keeps the original file intact and rearranges references to records. Native entries retain their paths and CUE boundaries, including missing tracks and repeated entries. The editor keeps one page of 64 references in memory and pages larger drafts through `/.gnarlyr/pl-edit.tmp`. The scratch file is reusable and never serves as a saved playlist. Album, artist and folder additions follow the library's browse order.
+
+The playlist file browser uses the actual path on the selected drive. It keeps the UTF-8 BOM and extended header at the beginning, moves comments and cue directives with their tracks, and copies existing path bytes without resolving them. Before saving, the editor checks the original size and content hash, writes a staged file, then requests replacement or creation. A new copy stays in the original directory so relative paths keep working. Rescan the library to refresh its index.
+
 ## Loading
 
 `MixResolve` maps checked tape entries to open library indices (≤ 32 probes/reads per step) using a borrowed power-of-two `u16` hash table (393,214 bytes worst case for 65,535 tracks + full tape, fitting inside Core 1's 393,216-byte rescan scratch buffer):
@@ -55,7 +61,7 @@ Stopping before step 3 leaves the previous mixtape intact. Renaming and deleting
 
 ## Limits & tests
 
-- **Limits:** 32 slots, 63-byte names, 65,535 entries, 258-byte paths (max tape ~17.56 MB). Entries track paths, so renamed/moved files read as missing until resaved.
+- **Limits:** 96 slots, 63-byte names, 65,535 entries, 258-byte paths (max tape ~17.56 MB). Entries track paths, so renamed/moved files read as missing until resaved.
 - **Tests:** `test_mix_catalog`, `test_mix_tape`, and `test_mix_resolve` cover restarts, write/publication failures, cancellations, stale generations, corrupt banks, CUE/chapter boundaries, ambiguous identities, and full-capacity scratch fits.
 
 ## Saved moments
@@ -66,7 +72,7 @@ Saves and deletes update the spare bank via `StoreWrite` (invalidate, write, rea
 
 ## Two-sided tapes
 
-C60 (30 min/side) and C90 (45 min/side) cassettes share the 32-slot `DSMC`/`DSMT` v1 format (up to 64 tracks per side; Side A entries followed by Side B entries, split recorded in the catalogue).
+C60 (30 min/side) and C90 (45 min/side) cassettes use the first 32 slots of the `DSMC`/`DSMT` v1 format (up to 64 tracks per side; Side A entries followed by Side B entries, split recorded in the catalogue).
 
 - **Additions:** **Add to mix → Side A / Side B** requires all existing entries on the tape to resolve uniquely and the new track to have a positive duration fitting the side's budget (missing tracks block further additions to that side while allowing additions to the other).
 - **Resolution & playback:** Both sides must hold at least one playable track (`Songs unavailable` otherwise). `MixResolve.split` adjusts the Side A/B boundary for any skipped/hidden tracks. The session journal records slot, generation, count, split, current side, and flip state; prefetch and skips stop at side boundaries, Side A prompts to flip to Side B, Side B prompts to rewind to Side A, and cold resume omits the standard rewind. Up Next editing is disabled while a cassette is loaded.

@@ -26,18 +26,24 @@ static StoreLoad open_catalog(MixtapeRoot *root, bool disc)
 StoreLoad mixtape_store_init(MixtapeStore *store)
 {
     *store = (MixtapeStore){.roots = {{.file.path = "/" FIRMWARE_DATA_DIRECTORY "/mixes.bin"},
+                                      {.file.path = "/" FIRMWARE_DATA_DIRECTORY "/mixes2.bin"},
+                                      {.file.path = "/" FIRMWARE_DATA_DIRECTORY "/mixes3.bin"},
                                       {.file.path = "/" FIRMWARE_DATA_DIRECTORY "/discs.bin"}}};
-    for (int disc = 0; disc < 2; disc++) {
+    for (int disc = 0; disc <= MIX_PLAYLIST_BANKS; disc++) {
         MixtapeRoot *root = &store->roots[disc];
-        root->load = path_file_find(&root->file) ? open_catalog(root, disc != 0) : STORE_EMPTY;
+        root->load = path_file_find(&root->file) ? open_catalog(root, disc == MIX_PLAYLIST_BANKS)
+                                                 : STORE_EMPTY;
     }
     return store->roots[0].load;
 }
 
 bool mixtape_store_read(const MixtapeStore *store, uint16_t slot, MixEntry *entry)
 {
-    const MixtapeRoot *root = &store->roots[mix_is_disc(slot)];
-    if (slot >= MIX_SLOT_COUNT || (root->load != STORE_EMPTY && root->load != STORE_READY)) {
+    if (slot >= MIX_SLOT_COUNT) {
+        return false;
+    }
+    const MixtapeRoot *root = &store->roots[slot / MIX_CATALOG_SLOTS];
+    if (root->load != STORE_EMPTY && root->load != STORE_READY) {
         return false;
     }
     if (root->load == STORE_EMPTY) {
@@ -50,7 +56,7 @@ bool mixtape_store_read(const MixtapeStore *store, uint16_t slot, MixEntry *entr
 static bool writable_catalog(MixtapeStore *store, uint16_t slot)
 {
     bool disc = mix_is_disc(slot);
-    MixtapeRoot *root = &store->roots[disc];
+    MixtapeRoot *root = &store->roots[slot / MIX_CATALOG_SLOTS];
     if (store->result == STORE_WORKING ||
         (root->load != STORE_READY && root->load != STORE_EMPTY) ||
         !path_file_prepare(&root->file, MIX_CATALOG_BYTES)) {
@@ -82,7 +88,7 @@ static bool copy_name(char *to, const char *from)
 
 static bool begin_catalog(MixtapeStore *store, MixEntry entry, uint8_t stage)
 {
-    MixCatalog *catalog = &store->roots[mix_is_disc(store->slot)].catalog;
+    MixCatalog *catalog = &store->roots[store->slot / MIX_CATALOG_SLOTS].catalog;
     MixPatch patch = {.entry = entry, .slot = local_slot(store->slot)};
     if (!mix_catalog_begin(&store->job.catalog, catalog, catalog->generation, patch)) {
         return false;
@@ -109,7 +115,8 @@ static bool valid_content(bool disc, MixtapeChange change)
                (change.side_minutes == 74 || change.side_minutes == 80) && change.side_a_count == 0;
     }
     return change.flags == 0 && (change.side_minutes == 0 ||
-                                 ((change.side_minutes == 30 || change.side_minutes == 45) &&
+                                 (change.slot < MIX_CATALOG_SLOTS &&
+                                  (change.side_minutes == 30 || change.side_minutes == 45) &&
                                   change.side_a_count <= count && change.side_a_count <= 64 &&
                                   count - change.side_a_count <= 64));
 }
@@ -253,7 +260,7 @@ static StoreResult measure(MixtapeStore *store)
 
 static bool previous_tape(MixtapeStore *store)
 {
-    MixCatalog previous = store->roots[mix_is_disc(store->slot)].catalog;
+    MixCatalog previous = store->roots[store->slot / MIX_CATALOG_SLOTS].catalog;
     MixEntry entry;
     if (store->recovered || (store->entry.flags & MIX_DISC_FINALIZED) != 0 ||
         mix_catalog_previous(&previous) != STORE_READY ||
@@ -297,7 +304,7 @@ StoreResult mixtape_store_step(MixtapeStore *store)
     case CHECKPOINT:
         result = mix_catalog_step(&store->job.catalog);
         if (result == STORE_DONE) {
-            store->roots[mix_is_disc(store->slot)].load = STORE_READY;
+            store->roots[store->slot / MIX_CATALOG_SLOTS].load = STORE_READY;
             store->stage = ALLOCATE;
             result = STORE_WORKING;
         }
@@ -316,7 +323,7 @@ StoreResult mixtape_store_step(MixtapeStore *store)
     case RECOVER:
         result = mix_catalog_step(&store->job.catalog);
         if (result == STORE_DONE) {
-            store->roots[mix_is_disc(store->slot)].load = STORE_READY;
+            store->roots[store->slot / MIX_CATALOG_SLOTS].load = STORE_READY;
         }
         break;
     case OPEN:

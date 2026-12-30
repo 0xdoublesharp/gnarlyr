@@ -24,17 +24,17 @@ static bool data_path(uint16_t slot, uint8_t bank, char *path, const char *patte
     path[size - SLOT_TENS_FROM_END] = (char)('0' + slot / 10 % 10);
     path[size - SLOT_UNITS_FROM_END] = (char)('0' + slot % 10);
     path[size - BANK_FROM_END] = bank == 0 ? 'a' : 'b';
-    return slot < MIX_CATALOG_SLOTS && bank < MIX_TAPE_BANKS;
+    return bank < MIX_TAPE_BANKS;
 }
 
 bool mix_tape_path(uint16_t slot, uint8_t bank, char *path)
 {
-    return data_path(slot, bank, path, PATH, sizeof PATH);
+    return slot < MIX_DISC_SLOT_BASE && data_path(slot, bank, path, PATH, sizeof PATH);
 }
 
 bool mix_disc_path(uint16_t slot, uint8_t bank, char *path)
 {
-    return data_path(slot, bank, path, DISC_PATH, sizeof DISC_PATH);
+    return slot < MIX_CATALOG_SLOTS && data_path(slot, bank, path, DISC_PATH, sizeof DISC_PATH);
 }
 
 static StoreSlot slot_of(const StoreFile *file)

@@ -350,6 +350,8 @@ const char *module_guard_module_name(uint32_t module)
         return "format";
     case 26:
         return "tape";
+    case 29:
+        return "clock";
     default:
         return "unknown";
     }

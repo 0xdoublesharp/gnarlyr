@@ -161,7 +161,7 @@ Two-bank 512-byte records defined in `firmware/src/playback/store.c` (magic, `u1
 | `session.bin` | `DSSJ` |
 | `order.bin` | `DSTO` |
 | `listens.bin` | `DSLL` |
-| `mixes.bin` and `mix00a.bin`–`mix31b.bin` | `DSMC`, `DSMT` |
+| `mixes.bin`, `mixes2.bin`, `mixes3.bin` and `mix00a.bin`–`mix95b.bin` | `DSMC`, `DSMT` |
 | `discs.bin` and `cd00a.bin`–`cd31b.bin` | `DSCD`, `DSMT` |
 | `moments.bin` | `DSMO` |
 | `track_keys.bin` | `DSTK` |

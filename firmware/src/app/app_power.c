@@ -18,7 +18,7 @@
 AppPowerState app_power_state;
 
 typedef struct ChargeFrame {
-    const ViewsModuleEntry *entry;
+    const ClockModuleEntry *entry;
 } ChargeFrame;
 
 void app_use_wanted_clock(void)
@@ -406,7 +406,7 @@ void app_update_power(uint32_t now_ms)
 static void draw_charge(void *context, Canvas *canvas)
 {
     const ChargeFrame *frame = context;
-    const ViewsModuleEntry *entry = frame->entry;
+    const ClockModuleEntry *entry = frame->entry;
     if (entry != NULL) {
         entry->charge_draw(canvas, app_board_theme(), app_power_state.charge_battery, app.now_ms);
     } else {
@@ -520,8 +520,8 @@ void app_charge_step(uint32_t now_ms)
             app_usb_battery_changed(&app_power_state.charge_battery, &battery);
         app_power_state.charge_battery = battery;
         follow_battery(battery, now_ms);
-        const ViewsModuleEntry *entry =
-            (const ViewsModuleEntry *)screen_modules_use(&app_screens, SCREEN_MODULE_VIEWS);
+        const ClockModuleEntry *entry =
+            (const ClockModuleEntry *)screen_modules_use(&app_screens, SCREEN_MODULE_CLOCK);
         if (entry != NULL) {
             entry->charge_observe(battery, now_ms);
         }
@@ -540,8 +540,8 @@ void app_charge_step(uint32_t now_ms)
         app_power_state.charge_battery.usb_power && app_power_state.charge_battery.charging;
     bool due = deadline_reached(now_ms, app_render_state.pacer.last_ms + CHARGE_SCREEN_FRAME_MS);
     if (app_power_state.display_on && (app_render_state.render_wanted || (moving && due))) {
-        ChargeFrame frame = {.entry = (const ViewsModuleEntry *)screen_modules_use(
-                                 &app_screens, SCREEN_MODULE_VIEWS)};
+        ChargeFrame frame = {.entry = (const ClockModuleEntry *)screen_modules_use(
+                                 &app_screens, SCREEN_MODULE_CLOCK)};
         app_render_state.render_wanted = false;
         app_render_state.pacer.last_ms = now_ms;
         app_render((FrameDrawer){.draw = draw_charge, .context = &frame}, true);

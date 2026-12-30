@@ -35,7 +35,7 @@ typedef struct MixtapeRoot {
 } MixtapeRoot;
 
 typedef struct MixtapeStore {
-    MixtapeRoot roots[2];
+    MixtapeRoot roots[MIX_PLAYLIST_BANKS + 1];
     MixtapeFile data_file;
     MixEntry entry;
     MixTape tape;

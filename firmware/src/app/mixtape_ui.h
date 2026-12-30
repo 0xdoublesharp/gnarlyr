@@ -65,6 +65,9 @@ typedef struct MixtapeUi {
     bool adding;
     bool appending;
     bool add_requested;
+    bool group_requested;
+    bool group;
+    BrowseQuery group_query;
     Screen *destination;
 } MixtapeUi;
 

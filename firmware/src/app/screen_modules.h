@@ -24,6 +24,7 @@ typedef enum ScreenModule {
     SCREEN_MODULE_STAGE = 16,
     SCREEN_MODULE_FORMAT = 17,
     SCREEN_MODULE_TAPE = 26,
+    SCREEN_MODULE_CLOCK = 29,
 } ScreenModule;
 
 #define SCREEN_MODULE_MAGIC(module) (0x004D5344u | (uint32_t)(module) << 24)

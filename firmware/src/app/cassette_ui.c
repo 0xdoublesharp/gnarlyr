@@ -10,6 +10,8 @@ Screen *mixtape_ui_add(MixtapeUi *ui, uint16_t track)
         mix_identity_read(ui->config.player->library, track, &ui->add_identity) != STORE_READY) {
         return &ui->screen;
     }
+    ui->group_requested = false;
+    ui->group = false;
     ui->add_track = track;
     ui->adding = true;
     ui->add_requested = true;
@@ -56,7 +58,7 @@ static bool durations_fit(const MixtapeUi *ui)
            cassette_budget(ui->side_minutes, used[ui->selected_side], added.duration_ms);
 }
 
-static void snapshot_tape(MixtapeUi *ui)
+void mixtape_snapshot(MixtapeUi *ui)
 {
     ui->append_file = ui->store.data_file;
     ui->append_file.file.path = ui->append_file.path;
@@ -82,7 +84,7 @@ bool mixtape_ui_append(MixtapeUi *ui)
     if (plain ? ui->store.tape.count >= TRACK_ORDER_CAPACITY - 1u : !disc && !tape_fits(ui)) {
         return false;
     }
-    snapshot_tape(ui);
+    mixtape_snapshot(ui);
     MixSource source = {read_append, ui, (uint16_t)(ui->append_tape.count + 1)};
     MixtapeChange change = {
         .operation = MIXTAPE_SAVE,
@@ -111,7 +113,7 @@ static bool read_duplicate(void *context, uint16_t index, MixIdentity *identity)
 
 bool mixtape_ui_duplicate(MixtapeUi *ui)
 {
-    snapshot_tape(ui);
+    mixtape_snapshot(ui);
     MixSource source = {read_duplicate, ui, ui->append_tape.count};
     return mixtape_store_change(&ui->store, (MixtapeChange){.operation = MIXTAPE_DUPLICATE,
                                                             .slot = ui->target_slot,
