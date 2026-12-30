@@ -9,7 +9,7 @@ Back up internal storage before you install. To return to FiiO firmware, use [Ec
 | Spec | Value |
 |---|---|
 | **SoC** | Rockchip RKnanoD (dual Cortex-M3, 24 / 96 / 200 MHz) |
-| **Display** | 320 × 170 GPIO 8-bit panel, 2 panel IDs (10 kHz PWM backlight) |
+| **Display** | 320 × 170 GPIO 8-bit panel, 2 panel IDs (1.92 kHz PWM backlight) |
 | **Audio & outputs** | Dual CS43131; 3.5 mm SE & 4.4 mm balanced; software EQ (local PCM), Bluetooth transmit (SBC) |
 | **Controls** | Five front buttons (ADC ladder), Power (no 3.5 mm headset remote) |
 | **Internal storage** | 8 GB eMMC + microSD (FAT16 / FAT32 / exFAT) |
@@ -25,8 +25,8 @@ ECHO MINI (8 GB) shares the exact five-key SARADC channel 1 resistor ladder (`co
 
 | Key | 10-bit ADC band | Lists & menus | Now Playing |
 |---|---|---|---|
-| **Vol−** (Down) | `0–69` | Next / accelerate & letter-jump on hold | Tap: volume down; tap + hold: scroll volume; hold: previous track |
-| **Vol+** (Up) | `70–183` | Previous / accelerate & letter-jump on hold | Tap: volume up; tap + hold: scroll volume; hold: next track |
+| **Vol−** | `0–69` | Previous / accelerate & letter-jump on hold | Tap: volume down; tap + hold: scroll volume; hold: previous track |
+| **Vol+** | `70–183` | Next / accelerate & letter-jump on hold | Tap: volume up; tap + hold: scroll volume; hold: next track |
 | **Play (`▶‖`)** | `200–319` | Select / hold for context actions | Play / pause; hold + **Vol±** skips tracks |
 | **Menu (`≡`)** | `320–409` | Jump to Now Playing when loaded | Tap: Quick Settings; hold: Lyrics; hold + **Vol±** seeks |
 | **Back (`↩`)** | `450–549` | Go back; hold: Home (or Start screen) | Go back; hold: Home; USB storage hold: safe eject |
@@ -74,10 +74,10 @@ The emulator doesn’t model Boot ROM behavior, factory flash geometry, recovery
 | **ECHO MINI 512 MB** | 512 MiB SD NAND (byte-addressed SD) | Synthetic 68 MiB, half-area slots | GPIO 8-bit bus (`GPIO0.16`–`23`, ctrl `GPIO0.12/15/24/25`, reset `GPIO2.15`), two IDs |
 | **ECHO MINI 8 GB** | 8 GiB eMMC (sector-addressed MMC) | 68 MiB and 60 MiB layouts, half-area slots + 1 MiB pre-FAT32 gap | Same GPIO bus and IDs |
 
-- **Display & storage geometry:** Uses the same 320 × 170 GPIO 8-bit panel (`BOARD_PANEL_DRIVER = gpio`, 10 kHz PWM) and dithered backdrop gradients (`BOARD_DITHERED_GRADIENTS = 1`) as ECHO MINI 512 MB, paired with 8 GiB sector-addressed eMMC (`BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 1`). Hardware geometry follows [EchoPod 0.15.0](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md) (68 MiB and 60 MiB firmware-area variants), [EchoPod display.c](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/platform/device/board/display.c), and [ReChord](https://github.com/brnomt/ReChord).
+- **Display & storage geometry:** Uses the same 320 × 170 GPIO 8-bit panel (`BOARD_PANEL_DRIVER = gpio`, 1.92 kHz PWM) and dithered backdrop gradients (`BOARD_DITHERED_GRADIENTS = 1`) as ECHO MINI 512 MB, paired with 8 GiB sector-addressed eMMC (`BOARD_STORAGE_SD_NAND = 0`, `BOARD_EMMC_SLOT_2_HALF_AREA = 1`). Hardware geometry follows [EchoPod 0.15.0](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/docs/hardware.md) (68 MiB and 60 MiB firmware-area variants), [EchoPod display.c](https://github.com/BasilSkyWalk/echopod/blob/v0.15.0/platform/device/board/display.c), and [ReChord](https://github.com/brnomt/ReChord).
 - **Memory ceilings:** Shares the RKnanoD Core 0 / High RAM / Core 1 memory map with ECHO (`hardware.md`).
 - **Key differences vs. Snowsky ECHO:**
-  - Compact 320 × 170 GPIO 8-bit panel (10 kHz PWM) instead of 480 × 222 VOP panel (25 kHz PWM).
+  - Compact 320 × 170 GPIO 8-bit panel (1.92 kHz PWM) instead of 480 × 222 VOP panel (25 kHz PWM).
   - Dual CS43131 DACs (software EQ only, no DoP64, no 192 kHz wideband filter, active-low 4.4 mm detect, mute on `GPIO2.0`, reset on `GPIO2.1`) instead of dual CS43198.
   - Half-area Slot 2 placement (68 MiB or 60 MiB firmware area with a 1 MiB pre-FAT32 gap) instead of ECHO's fixed 40 MiB (`81920`-sector) Slot 2 offset.
   - No 3.5 mm inline headset remote and no USB supply-cut charging modes.

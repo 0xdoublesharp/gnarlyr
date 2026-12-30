@@ -7,7 +7,7 @@ The `mini-512` board profile runs the shared Gnarlyr core (library, settings, de
 | Spec | Value |
 |---|---|
 | **SoC** | Rockchip RKnanoD (dual Cortex-M3, 24 / 96 / 200 MHz) |
-| **Display** | 320 × 170 GPIO 8-bit panel, 2 panel IDs (10 kHz PWM backlight) |
+| **Display** | 320 × 170 GPIO 8-bit panel, 2 panel IDs (1.92 kHz PWM backlight) |
 | **Audio & outputs** | Dual CS43131; 3.5 mm SE & 4.4 mm balanced; software EQ (local PCM), Bluetooth transmit (SBC) |
 | **Controls** | Five front buttons (ADC ladder), Power (no 3.5 mm headset remote) |
 | **Internal storage** | 512 MB SD NAND + microSD (FAT16 / FAT32 / exFAT) |
@@ -23,8 +23,8 @@ ECHO MINI (512 MB) uses the same five-key SARADC channel 1 resistor ladder (`cor
 
 | Key | 10-bit ADC band | Lists & menus | Now Playing |
 |---|---|---|---|
-| **Vol−** (Down) | `0–69` | Next / accelerate & letter-jump on hold | Tap: volume down; tap + hold: scroll volume; hold: previous track |
-| **Vol+** (Up) | `70–183` | Previous / accelerate & letter-jump on hold | Tap: volume up; tap + hold: scroll volume; hold: next track |
+| **Vol−** | `0–69` | Previous / accelerate & letter-jump on hold | Tap: volume down; tap + hold: scroll volume; hold: previous track |
+| **Vol+** | `70–183` | Next / accelerate & letter-jump on hold | Tap: volume up; tap + hold: scroll volume; hold: next track |
 | **Play (`▶‖`)** | `200–319` | Select / hold for context actions | Play / pause; hold + **Vol±** skips tracks |
 | **Menu (`≡`)** | `320–409` | Jump to Now Playing when loaded | Tap: Quick Settings; hold: Lyrics; hold + **Vol±** seeks |
 | **Back (`↩`)** | `450–549` | Go back; hold: Home (or Start screen) | Go back; hold: Home; USB storage hold: safe eject |
@@ -78,11 +78,11 @@ python3 tools/firmware.py sizes --preset mini-512-release
 
 ## Hardware map & variations
 
-- **Display bus:** 320 × 170 GPIO 8-bit parallel panel (`BOARD_PANEL_DRIVER = gpio`, `BOARD_PANEL_CONTROLLER = 2`, `BOARD_DISPLAY_LAYOUT = 2`, `BOARD_COMPACT_DISPLAY = 1`) on `GPIO0.16`–`23`, control lines `GPIO0.12` (RD), `GPIO0.15` (CS), `GPIO0.24` (WR), `GPIO0.25` (DC), reset `GPIO2.15`, with two supported panel IDs and 10 kHz PWM backlight (`BOARD_BACKLIGHT_HZ = 10000`). Full-screen theme artwork must match 320 × 170; palettes, icons, and tiled art share the standard `.gtheme` format. The panel is driven at 16 bpp RGB565 (`COLMOD 0x05`), so the start-up backdrop and Home cover panel gradients use a 4 × 4 ordered dither between RGB565 levels (`BOARD_DITHERED_GRADIENTS = 1`, about 360 bytes of resident code). Other gradients, such as cover placeholders that Cover Flow resamples, stay undithered.
+- **Display bus:** 320 × 170 GPIO 8-bit parallel panel (`BOARD_PANEL_DRIVER = gpio`, `BOARD_PANEL_CONTROLLER = 2`, `BOARD_DISPLAY_LAYOUT = 2`, `BOARD_COMPACT_DISPLAY = 1`) on `GPIO0.16`–`23`, control lines `GPIO0.12` (RD), `GPIO0.15` (CS), `GPIO0.24` (WR), `GPIO0.25` (DC), reset `GPIO2.15`, with two supported panel IDs and 1.92 kHz PWM backlight (`BOARD_BACKLIGHT_HZ = 1920`). Full-screen theme artwork must match 320 × 170; palettes, icons, and tiled art share the standard `.gtheme` format. The panel is driven at 16 bpp RGB565 (`COLMOD 0x05`), so the start-up backdrop and Home cover panel gradients use a 4 × 4 ordered dither between RGB565 levels (`BOARD_DITHERED_GRADIENTS = 1`, about 360 bytes of resident code). Other gradients, such as cover placeholders that Cover Flow resamples, stay undithered.
 - **Internal storage:** 512 MB SD NAND accessed via byte-addressed SD commands on the internal Rockchip controller (`BOARD_STORAGE_SD_NAND = 1`), with half-area firmware Slot 2 placement (`BOARD_EMMC_SLOT_2_HALF_AREA = 1`, synthetic 68 MiB firmware area in emulator fixtures).
 - **Memory ceilings:** Shares the RKnanoD Core 0 / High RAM / Core 1 memory map with ECHO (`hardware.md`).
 - **Key differences vs. Snowsky ECHO:**
-  - Compact 320 × 170 GPIO 8-bit panel (10 kHz PWM) instead of 480 × 222 VOP panel (25 kHz PWM).
+  - Compact 320 × 170 GPIO 8-bit panel (1.92 kHz PWM) instead of 480 × 222 VOP panel (25 kHz PWM).
   - Dual CS43131 DACs (software EQ only, no DoP64, no 192 kHz wideband filter, active-low 4.4 mm detect, mute on `GPIO2.0`) instead of dual CS43198.
   - 512 MB byte-addressed SD NAND with half-area Slot 2 and SD NAND shutdown sequencing instead of 4/8 GB eMMC.
   - No 3.5 mm inline headset remote; battery-only USB DAC charging control on `GPIO0.14` + `GPIO2.1` without player-mode USB supply-cut options.

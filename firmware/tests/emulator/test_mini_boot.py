@@ -131,7 +131,8 @@ class MiniBoot(unittest.TestCase):
         coast = len(machine.coast_log)
         pwm = len(machine.pwm_log)
         period, on = backlight_drive(machine)
-        self.assertEqual(period, machine.pclk_hz() // 10_000)
+        self.assertGreaterEqual(on * 1_000_000, machine.pclk_hz() * 20)
+        self.assertEqual(period, min(machine.pclk_hz(), 48_000_000) // 1_920)
         self.assertEqual(on, period * percent // 100)
         for _ in range(3):
             machine.press_key(KEY_NEXT, hold_ms=BUTTON_MS)
