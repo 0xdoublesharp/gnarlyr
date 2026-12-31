@@ -10,7 +10,7 @@ The [gallery catalog](https://github.com/0xdoublesharp/gnarlyr-website/blob/main
 sci-fi, and early web themes (`basement-copy`, `bathysignal`, `dead-channel`,
 `ghost-cartridge`, `orbital-holiday`, `owl-really`, `parallax-coast`,
 `poly-drift`, `prism-drive`, `rental-planet`, `ribbon-pop`, `rocket-relay`,
-`side-a`, and `webring-fm`), bringing this folder to 33 themes in total. Each
+`side-a`, and `webring-fm`), bringing this folder to 35 themes in total. Each
 includes landscape and portrait artwork for the splash, a cassette label, a list
 background, and a header icon. Most also have Home and Now Playing artwork and Home
 icons. All manifests and original PNG artwork are offered under CC0-1.0.
@@ -31,6 +31,10 @@ Every theme except `dcc` ships as two packs. `theme.json` builds a classic ECHO 
 `boom-bap` pairs graffiti lettering with a rooftop boombox. The needle drops on a record at startup and the speaker cones pulse at shutdown.
 
 `bonus-stage` sends a little arcade robot across floating platforms. It jumps for a gem at startup and slips through a portal at shutdown.
+
+`silverline` is an ’80s silver stereo stack with a blue tuner and amber VU meters.
+
+`dawn-patrol` shows a surfer under a curling wave at sunrise.
 
 Community submissions live here too. `dcc` by Ariemdil is a palette-only theme
 with no artwork, rebuilt from its Theme Studio link and offered under CC0-1.0.

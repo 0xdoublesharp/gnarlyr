@@ -1,0 +1,169 @@
+{
+  "id": "efda6d90-aa07-4d49-b572-b9b42b098b12",
+  "name": "Silverline",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#0d1725",
+    "text": "#f3f6f8",
+    "text_secondary": "#cbdfe9",
+    "text_tertiary": "#b8cfdd",
+    "selection_background": "#204566",
+    "selection_top": "#305477",
+    "selection_shine": "#517899",
+    "selection_text": "#fff8e5",
+    "header_background": "#192e43",
+    "header_top": "#304760",
+    "header_text": "#f6f6e9",
+    "divider": "#36475b",
+    "scrollbar_thumb": "#6edfff",
+    "danger": "#ff9374",
+    "success": "#77edb8",
+    "chevron": "#a9dffa",
+    "accent": "#69ddff",
+    "accent_alt": "#ffb65a",
+    "backdrop_top": "#0d1725",
+    "backdrop_bottom": "#1b3349"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "list",
+      "file": "list-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-480x222.png",
+      "orientation": "landscape",
+      "codec": "lossless"
+    },
+    {
+      "slot": "home",
+      "file": "home-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-222x480.png",
+      "orientation": "portrait",
+      "codec": "lossless"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png"
+    },
+    {
+      "slot": "icon_music",
+      "file": "icon-music.png"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "icon-mixtape.png"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "icon-diagnostics.png"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "icon-usb.png"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "icon-timeout.png"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "icon-settings.png"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "icon-now-playing.png"
+    },
+    {
+      "slot": "icon_audio",
+      "file": "icon-audio.png"
+    },
+    {
+      "slot": "icon_audiobook",
+      "file": "icon-audiobook.png"
+    },
+    {
+      "slot": "icon_podcast",
+      "file": "icon-podcast.png"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "icon-logo.png"
+    },
+    {
+      "slot": "icon_play",
+      "file": "icon-play.png"
+    },
+    {
+      "slot": "icon_pause",
+      "file": "icon-pause.png"
+    },
+    {
+      "slot": "icon_next",
+      "file": "icon-next.png"
+    },
+    {
+      "slot": "icon_previous",
+      "file": "icon-previous.png"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 66
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 18
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 7
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 8
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 10
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}
