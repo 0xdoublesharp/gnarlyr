@@ -2,7 +2,12 @@
 
 `pocket-scope` is an original dark green instrument-panel design that evokes desktop audio players. `desktop-98` uses warm grey surfaces, blue accents, and beveled pixel details to evoke late-1990s desktops. `vice-86` uses an indigo twilight palette, striped sunsets, palm silhouettes, and a pixel cassette icon to evoke the neon coast of the mid-1980s.
 
-The [gallery catalog](../../site/themes-catalog.json) also lists ten retro game,
+`silverline` is an ’80s silver stereo stack with a blue tuner and amber VU meters.
+`dawn-patrol` shows a surfer under a curling wave at sunrise. Each folder includes
+a classic ECHO pack source in `theme.json`. The Gnarlyr 1.1 gallery builder adds
+`motion.json` for ECHO MINI and DAP Neo artwork and startup and shutdown animations.
+
+The [gallery catalog](../../site/themes-catalog.json) also lists retro game,
 sci-fi and early web themes. Each includes landscape and portrait artwork for
 Home, Now Playing, the splash and cassette labels, plus a list tile and Home icons.
 All manifests and original PNG artwork are offered under CC0-1.0.

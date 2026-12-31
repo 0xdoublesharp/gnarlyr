@@ -334,6 +334,34 @@
       "source": "studio/examples/side-a/theme.json"
     },
     {
+      "id": "silverline",
+      "name": "Silverline",
+      "uuid": "efda6d90-aa07-4d49-b572-b9b42b098b12",
+      "version": "1.0.0",
+      "tagline": "An ’80s stereo stack with brushed silver panels, amber VU meters and a blue FM dial.",
+      "swatches": ["#0d1725", "#192e43", "#204566", "#69ddff", "#ffb65a"],
+      "previewUrl": "assets/themes/silverline.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/silverline-1.0.0.gtheme",
+      "sha256": "025727b2e1b8a93da11a036777de50217be1820f7ed39f1d4801133b7c5fcb2f",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/silverline/theme.json"
+    },
+    {
+      "id": "dawn-patrol",
+      "name": "Dawn Patrol",
+      "uuid": "cfbfd9c6-21d4-475f-8881-c1b6dfe5073b",
+      "version": "1.0.0",
+      "tagline": "A surfer rides a turquoise wave past a palm-lined beach at sunrise.",
+      "swatches": ["#fff0cd", "#063952", "#ffad53", "#a62f1b", "#006673"],
+      "previewUrl": "assets/themes/dawn-patrol.png",
+      "downloadUrl": "https://gnarlyr.com/studio/packs/dawn-patrol-1.0.0.gtheme",
+      "sha256": "7e7a0362eee35dc71b388d799c19d0d4b990cad68e01ce905897ae3077720fd5",
+      "creator": "doublesharp",
+      "licence": "CC0-1.0",
+      "source": "studio/examples/dawn-patrol/theme.json"
+    },
+    {
       "id": "dcc",
       "name": "DCC",
       "uuid": "cf919d24-e7bc-4ad2-9966-8ea7ad603274",

@@ -7,6 +7,7 @@ export const categories = {
   computers: 'Computers & web',
   film: 'Film & TV',
   instruments: 'Instrument panels',
+  outdoors: 'Outdoors',
   synthwave: 'Neon & synthwave',
   space: 'Space & sci-fi',
 };
@@ -31,6 +32,8 @@ const listings = {
   'basement-copy': ['2026-11-28', ['cassette'], ['Cassette', 'Gig poster', 'Grunge']],
   'ribbon-pop': ['2026-11-28', ['cassette'], ['Cassette', 'Pastel', 'Stickers']],
   'side-a': ['2026-11-28', ['cassette'], ['Cassette', 'Metal', 'Portable stereo']],
+  silverline: ['2026-12-31', ['cassette', 'instruments'], ['1980s', 'Hi-fi', 'Stereo stack', 'VU meters']],
+  'dawn-patrol': ['2026-12-31', ['outdoors'], ['Beach', 'Poster art', 'Sunrise', 'Surf']],
   dcc: ['2026-12-20', ['synthwave'], ['Amber', 'Dark', 'Neon']],
 };
 

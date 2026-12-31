@@ -160,7 +160,8 @@ class StudioPublicationTests(unittest.TestCase):
 
     def test_gallery_packs_ship_with_their_catalog_digest_and_remix_sources(self):
         items = ("orbital-holiday", "poly-drift", "dead-channel", "prism-drive", "parallax-coast",
-                 "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really")
+                 "bathysignal", "webring-fm", "ghost-cartridge", "rental-planet", "owl-really",
+                 "silverline", "dawn-patrol")
         files = publisher.public_files()
         catalog = {theme["id"]: theme for theme in json.loads(files["themes-catalog.json"])["themes"]}
         for slug in items:
