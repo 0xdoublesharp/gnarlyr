@@ -1,0 +1,215 @@
+{
+  "id": "8fbc1fba-6fde-4f5a-bdf1-0364658cea0d",
+  "name": "Boom Bap",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#1a1419",
+    "text": "#fff0c3",
+    "text_secondary": "#ffdfbc",
+    "text_tertiary": "#e8c7b4",
+    "selection_background": "#742337",
+    "selection_top": "#903038",
+    "selection_shine": "#fff0c3",
+    "selection_text": "#fff9e5",
+    "header_background": "#28181f",
+    "header_top": "#55202f",
+    "header_text": "#fff9e5",
+    "divider": "#704032",
+    "scrollbar_thumb": "#41e2c0",
+    "danger": "#ff815e",
+    "success": "#41e2c0",
+    "chevron": "#efbd91",
+    "accent": "#ffce4a",
+    "accent_alt": "#41e2c0",
+    "backdrop_top": "#1a1419",
+    "backdrop_bottom": "#592032"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "list",
+      "file": "list-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-480x222.png",
+      "orientation": "landscape",
+      "codec": "lossless"
+    },
+    {
+      "slot": "home",
+      "file": "home-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-222x480.png",
+      "orientation": "portrait",
+      "codec": "lossless"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png"
+    },
+    {
+      "slot": "icon_music",
+      "file": "icon-music.png"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "icon-mixtape.png"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "icon-diagnostics.png"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "icon-usb.png"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "icon-timeout.png"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "icon-settings.png"
+    },
+    {
+      "slot": "icon_audio",
+      "file": "icon-audio.png"
+    },
+    {
+      "slot": "icon_audiobook",
+      "file": "icon-audiobook.png"
+    },
+    {
+      "slot": "icon_podcast",
+      "file": "icon-podcast.png"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "icon-now-playing.png"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "icon-logo.png"
+    },
+    {
+      "slot": "icon_play",
+      "file": "icon-play.png"
+    },
+    {
+      "slot": "icon_pause",
+      "file": "icon-pause.png"
+    },
+    {
+      "slot": "icon_next",
+      "file": "icon-next.png"
+    },
+    {
+      "slot": "icon_previous",
+      "file": "icon-previous.png"
+    },
+    {
+      "slot": "icon_playing",
+      "file": "icon-playing.png"
+    },
+    {
+      "slot": "icon_queue",
+      "file": "icon-queue.png"
+    },
+    {
+      "slot": "icon_speaker",
+      "file": "icon-speaker.png"
+    },
+    {
+      "slot": "icon_album_small",
+      "file": "icon-album-small.png"
+    },
+    {
+      "slot": "icon_shuffle_small",
+      "file": "icon-shuffle-small.png"
+    },
+    {
+      "slot": "icon_bolt",
+      "file": "icon-bolt.png"
+    },
+    {
+      "slot": "icon_lock",
+      "file": "icon-lock.png"
+    },
+    {
+      "slot": "icon_plug",
+      "file": "icon-plug.png"
+    },
+    {
+      "slot": "icon_song_small",
+      "file": "icon-song-small.png"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 54
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 23
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 6
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 0
+    },
+    {
+      "kind": "scene",
+      "target": "pulse",
+      "value": 1
+    },
+    {
+      "kind": "wait_frame_ms",
+      "target": "time",
+      "value": 75
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

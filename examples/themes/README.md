@@ -10,7 +10,7 @@ The [gallery catalog](https://github.com/0xdoublesharp/gnarlyr-website/blob/main
 sci-fi, and early web themes (`basement-copy`, `bathysignal`, `dead-channel`,
 `ghost-cartridge`, `orbital-holiday`, `owl-really`, `parallax-coast`,
 `poly-drift`, `prism-drive`, `rental-planet`, `ribbon-pop`, `rocket-relay`,
-`side-a`, and `webring-fm`), bringing this folder to 30 themes in total. Each
+`side-a`, and `webring-fm`), bringing this folder to 33 themes in total. Each
 includes landscape and portrait artwork for the splash, a cassette label, a list
 background, and a header icon. Most also have Home and Now Playing artwork and Home
 icons. All manifests and original PNG artwork are offered under CC0-1.0.
@@ -25,6 +25,12 @@ Every theme except `dcc` ships as two packs. `theme.json` builds a classic ECHO 
 `sloth-fm` pairs a mint spectrum and a striped sunset with a sloth in coral headphones. At startup the sloth wakes up and winks. At shutdown it nods off.
 
 `first-chair` follows a snowboarder through one jump. The rider takes off at startup and lands in a spray of powder at shutdown. Contour lines run behind the menus, and a chairlift crosses the mountains on Now Playing.
+
+`night-run` lights up a mountain road with pop-up headlights. At shutdown the coupe leaves two red trails around a hairpin.
+
+`boom-bap` pairs graffiti lettering with a rooftop boombox. The needle drops on a record at startup and the speaker cones pulse at shutdown.
+
+`bonus-stage` sends a little arcade robot across floating platforms. It jumps for a gem at startup and slips through a portal at shutdown.
 
 Community submissions live here too. `dcc` by Ariemdil is a palette-only theme
 with no artwork, rebuilt from its Theme Studio link and offered under CC0-1.0.
