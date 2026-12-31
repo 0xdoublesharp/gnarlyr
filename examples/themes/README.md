@@ -10,9 +10,9 @@ The [gallery catalog](https://github.com/0xdoublesharp/gnarlyr-website/blob/main
 sci-fi, and early web themes (`basement-copy`, `bathysignal`, `dead-channel`,
 `ghost-cartridge`, `orbital-holiday`, `owl-really`, `parallax-coast`,
 `poly-drift`, `prism-drive`, `rental-planet`, `ribbon-pop`, `rocket-relay`,
-`side-a`, and `webring-fm`), bringing this folder to 29 themes in total. Each
+`side-a`, and `webring-fm`), bringing this folder to 30 themes in total. Each
 includes landscape and portrait artwork for the splash, a cassette label, a list
-tile, and a header icon. Most also have Home and Now Playing artwork and Home
+background, and a header icon. Most also have Home and Now Playing artwork and Home
 icons. All manifests and original PNG artwork are offered under CC0-1.0.
 
 Every theme except `dcc` ships as two packs. `theme.json` builds a classic ECHO pack that also works on Gnarlyr 1.0.
@@ -23,6 +23,8 @@ Every theme except `dcc` ships as two packs. `theme.json` builds a classic ECHO 
 `gnaramp` evokes classic desktop media players with green phosphor text, navy headers, and custom Home and transport icons. Its startup and shutdown animations feature a llama in headphones.
 
 `sloth-fm` pairs a mint spectrum and a striped sunset with a sloth in coral headphones. At startup the sloth wakes up and winks. At shutdown it nods off.
+
+`first-chair` follows a snowboarder through one jump. The rider takes off at startup and lands in a spray of powder at shutdown. Contour lines run behind the menus, and a chairlift crosses the mountains on Now Playing.
 
 Community submissions live here too. `dcc` by Ariemdil is a palette-only theme
 with no artwork, rebuilt from its Theme Studio link and offered under CC0-1.0.
