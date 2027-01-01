@@ -61,9 +61,24 @@ static const char *build_suffix(const char *build)
     return NULL;
 }
 
+/* make_image uses a seven-digit Git revision followed by '+' for a local edit. */
+static bool local_build_suffix(const char *suffix)
+{
+    if (*suffix++ != '-') {
+        return false;
+    }
+    for (int i = 0; i < 7; i++) {
+        char ch = *suffix++;
+        if (!digit(ch) && !(ch >= 'a' && ch <= 'f') && !(ch >= 'A' && ch <= 'F')) {
+            return false;
+        }
+    }
+    return suffix[0] == '+' && suffix[1] == '\0';
+}
+
 static bool build_suffix_valid(const char *suffix)
 {
-    if (*suffix == '\0') {
+    if (*suffix == '\0' || local_build_suffix(suffix)) {
         return true;
     }
     if (*suffix != '-' && *suffix != '+') {

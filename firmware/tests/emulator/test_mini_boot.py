@@ -61,6 +61,7 @@ class MiniBoot(unittest.TestCase):
         self.assertGreater(panel.colors(), 8)
         self.assertTrue(machine.watchdog_running)
         self.check_storage(session)
+        self.check_descriptors(session)
         start = session.layout["volume_start"]
         root = start + volume.cluster_lba(volume.root.first)
         label = expected_label.encode("ascii").ljust(11)
@@ -86,6 +87,15 @@ class MiniBoot(unittest.TestCase):
         print(f"{self.board.name} panel {panel_id:#010x} ({runner}): rendered Home and opened a menu; "
               f"{len(session.card.reads)} internal reads, {len(panel.lit_sweeps())} lit sweeps",
               flush=True)
+
+    def check_descriptors(self, session):
+        fat = session.fat()
+        folder = f"/{IDENTITY.data_directory}"
+        build = fat.read(f"{folder}/languages.bin")[16:32]
+        for name in ("player_caps.bin", "button_caps.bin", "disc_caps.bin"):
+            record = fat.read(f"{folder}/{name}")
+            self.assertIsNotNone(record, name)
+            self.assertEqual(record[8:24], build, name)
 
     def check_storage(self, session):
         from player_emulator.emmc import IDB_FIRST, SECTOR, SECTORS_PER_MIB

@@ -152,10 +152,22 @@ static void skips_invalid_builds_and_recovers_from_failed_io(void)
     FakeFile file = {.size = USER_STATE_MISSING};
     uint8_t scratch[BYTES];
     UserStateIo io = file_io(&file, scratch);
-    static const char *const INVALID[] = {
-        "",           "not-versioned", "1.0",       "1.0.0-12345678901",
-        "1.0.0-",     "1.0.0-rc..1",   "1.0.0-a/b", "1.0.0-version x",
-        "1.0.0-\377", "1.0.0.1"};
+    static const char *const INVALID[] = {"",
+                                          "not-versioned",
+                                          "1.0",
+                                          "1.0.0-12345678901",
+                                          "1.0.0-",
+                                          "1.0.0-rc..1",
+                                          "1.0.0-a/b",
+                                          "1.0.0-version x",
+                                          "1.0.0-\377",
+                                          "1.0.0.1",
+                                          "1.1.0-alpha+",
+                                          "1.1.0-abcdef+",
+                                          "1.1.0-12345678+",
+                                          "1.1.0-123456g+",
+                                          "1.1.0+1234567+",
+                                          "1.1.0-1234567++"};
     for (size_t at = 0; at < TEST_CASE_COUNT(INVALID); at++) {
         button_caps_refresh(&io, INVALID[at]);
         CHECK_EQUAL(0, file.creates);
@@ -235,6 +247,26 @@ static void publishes_player_capabilities_with_display_and_feature_flags(void)
     CHECK_EQUAL(1, file.writes);
 }
 
+static void a_local_build_replaces_all_three_release_descriptors_once(void)
+{
+    static const struct {
+        uint32_t size;
+        void (*refresh)(const UserStateIo *, const char *);
+    } records[] = {{40, player_caps_refresh}, {0, button_caps_refresh}, {32, disc_caps_refresh}};
+    for (size_t at = 0; at < TEST_CASE_COUNT(records); at++) {
+        FakeFile file = {.size = USER_STATE_MISSING, .expected_bytes = records[at].size};
+        uint8_t scratch[BYTES];
+        UserStateIo io = file_io(&file, scratch);
+        records[at].refresh(&io, "1.1.0-alpha");
+        records[at].refresh(&io, "1.1.0-34e2221+");
+        CHECK_EQUAL(2, file.writes);
+        CHECK(memcmp(file.bytes + 8, "1.1.0-34e2221+\0", 16) == 0);
+        CHECK_EQUAL(fnv(file.bytes, file.size - 4), bytes_le32(file.bytes + file.size - 4));
+        records[at].refresh(&io, "1.1.0-34e2221+");
+        CHECK_EQUAL(2, file.writes);
+    }
+}
+
 static void generated_descriptor_stays_out_of_user_state(void)
 {
     for (uint32_t at = 0; at < user_state_count(); at++) {
@@ -254,6 +286,7 @@ int main(void)
         TEST_CASE(skips_invalid_builds_and_recovers_from_failed_io),
         TEST_CASE(publishes_disc_capabilities_only_for_an_exact_installed_build),
         TEST_CASE(publishes_player_capabilities_with_display_and_feature_flags),
+        TEST_CASE(a_local_build_replaces_all_three_release_descriptors_once),
         TEST_CASE(generated_descriptor_stays_out_of_user_state),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
