@@ -379,6 +379,11 @@ static void check_texts(const Variant *variant, AppUsbStatus status)
 #endif
 #if USB_SCREEN_FOCUS
     CHECK(scene->nudge != USB_NUDGE_EJECT || saw(footer_hints_key_name(FOOTER_KEY_HOLD_PLAY)));
+    if (usb_screen_focus(status) && scene->busy) {
+        CHECK(saw(i18n_text(STR_USB_RATE_UNIT)));
+        CHECK(detail == NULL || !saw_start(detail));
+        detail = NULL;
+    }
 #endif
     CHECK(detail == NULL || saw_start(detail));
     for (int hint = first; hint < scene->hint_count; hint++) {
@@ -2786,6 +2791,34 @@ static void mini_overview_area_redraws_match_a_full_frame(void)
     }
 }
 
+static void check_mini_source(const Theme *theme, uint8_t state, UsbMeterDirection direction)
+{
+    UsbScene scene = storage_scene(state);
+    AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
+    Canvas canvas = canvas_for(theme);
+    int width = theme->metrics.screen_width;
+    usb_meter_start(&scene.meter, 0);
+    usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
+    memcpy(before, pixels, sizeof pixels);
+    uint32_t totals[USB_METER_DIRECTIONS] = {0};
+    totals[direction] = 2000;
+    usb_meter_sample(&scene.meter, totals, USB_METER_PERIOD_MS);
+    usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
+    CHECK(changed(theme));
+    for (int i = 0; i < width * theme->metrics.screen_height; i++) {
+        if (pixels[i] != before[i]) {
+            CHECK((i % width < width / 2) == (direction == USB_METER_WRITE));
+        }
+    }
+}
+
+static void the_mini_signal_starts_on_the_sending_device_side(void)
+{
+    Theme theme = theme_for(APPEARANCE_NEON_NOIR, ORIENTATION_LANDSCAPE, TEXT_SIZE_MEDIUM);
+    check_mini_source(&theme, USB_SCENE_WRITING, USB_METER_WRITE);
+    check_mini_source(&theme, USB_SCENE_READING, USB_METER_READ);
+}
+
 static Color focus_ground(const Theme *theme, Rect area, Color ink)
 {
     int width = theme->metrics.screen_width;
@@ -3118,6 +3151,7 @@ int main(void)
 #if USB_SCREEN_FOCUS
         TEST_CASE(the_mini_shows_all_storage_hints_at_once),
         TEST_CASE(mini_overview_area_redraws_match_a_full_frame),
+        TEST_CASE(the_mini_signal_starts_on_the_sending_device_side),
         TEST_CASE(focus_content_area_stops_above_the_overview_drives),
         TEST_CASE(the_mini_hero_names_the_transfer_legibly_in_every_theme),
         TEST_CASE(every_language_keeps_hold_back_and_the_guidance_on_the_mini_overview),

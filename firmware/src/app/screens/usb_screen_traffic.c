@@ -38,9 +38,6 @@ typedef struct TrafficLayout {
 #if BOARD_COMPACT_DISPLAY && !USB_SCREEN_FOCUS
     Rect leds;
 #endif
-#if USB_SCREEN_FOCUS
-    int totals;
-#endif
 } TrafficLayout;
 
 typedef struct DriveView {
@@ -108,6 +105,7 @@ static HeroRow hero_row(const Theme *theme, Rect hero, int scale)
     return row;
 }
 
+#if !USB_SCREEN_FOCUS
 static bool hero_fits(const Theme *theme, Rect column, int scale)
 {
     int ascent = theme->fonts.title->ascent;
@@ -116,91 +114,32 @@ static bool hero_fits(const Theme *theme, Rect column, int scale)
     return row.unit.x + row.unit.width <= column.x + column.width;
 }
 
+#endif
+
 #if USB_SCREEN_FOCUS
-static void place_drives(TrafficLayout *layout, Rect column, int drive, int gap)
-{
-    int bottom = column.y + column.height;
-    for (int lun = 0; lun < USB_SCENE_DRIVES; lun++) {
-        int top = bottom - (USB_SCENE_DRIVES - lun) * drive - (USB_SCENE_DRIVES - 1 - lun) * gap;
-        layout->drives[lun] = (Rect){column.x, top, column.width, drive};
-    }
-}
-
-static int focus_drive(const Theme *theme, TrafficLayout *layout, int room)
-{
-    int small = font_line_height(theme->fonts.small);
-    int gap = theme->metrics.padding / 2;
-    layout->inline_bars = room < USB_SCENE_DRIVES * (small + gap + BAR_HEIGHT) + gap + gap / 2;
-    return layout->inline_bars ? small : small + gap + BAR_HEIGHT;
-}
-
-static int big_rate(const Theme *theme)
-{
-    return HERO_SCALE * theme->fonts.title->ascent + theme->metrics.padding / 2;
-}
-
-static int focus_caption(int small, int room, int lines, int *word)
-{
-    if (word != NULL && lines > 0 && room - *word < lines * small) {
-        *word = 0;
-    }
-    int used = word != NULL ? *word : 0;
-    return smaller(lines, larger(0, (room - used) / small)) * small;
-}
-
-static bool focus_fresh_landscape(const UsbPainter *painter)
-{
-    return !theme_is_portrait(painter->theme) && !painter->scene->busy &&
-           !painter->scene->written_kib;
-}
-
-static int focus_drive_room(const UsbPainter *painter, int height, int caption, int word)
-{
-    const Theme *theme = painter->theme;
-    int gap = theme->metrics.padding / 2;
-    int reserve =
-        theme_is_portrait(theme) ? big_rate(theme) + 2 * font_line_height(theme->fonts.small) : 0;
-    return height - word - caption - gap - reserve;
-}
-
-static void place_focus_hero(const UsbPainter *painter, TrafficLayout *layout, Rect column,
-                             int word)
-{
-    const Theme *theme = painter->theme;
-    int small = font_line_height(theme->fonts.small);
-    int gap = theme->metrics.padding / 2;
-    bool fresh = focus_fresh_landscape(painter);
-    int below = column.y + column.height - layout->drives[0].y;
-    int spare = column.height - word - layout->caption.height - below;
-    bool tall = !fresh && spare >= big_rate(theme) + gap && hero_fits(theme, column, HERO_SCALE);
-    layout->scale = tall ? HERO_SCALE : 1;
-    int top = layout->drives[0].y - (fresh ? gap : smaller(gap, larger(0, spare))) -
-              layout->caption.height;
-    layout->caption = (Rect){column.x, top, column.width, layout->caption.height};
-    layout->hero = (Rect){column.x, column.y, column.width, larger(0, top - column.y)};
-    int figure = painter->scene->busy && tall ? big_rate(theme) : 0;
-    layout->totals =
-        !fresh && layout->hero.height - word - figure - gap >= 2 * small ? 2 * small : 0;
-}
-
+// The MINI reserves one fixed pair of drive rows. A transfer replaces the
+// eject instruction with its direction and speed without moving the drives.
 static TrafficLayout focus_layout(const UsbPainter *painter, Rect column)
 {
     const Theme *theme = painter->theme;
     int small = font_line_height(theme->fonts.small);
     int gap = theme->metrics.padding / 2;
-    bool fresh = focus_fresh_landscape(painter);
-    int word = fresh ? 0 : font_line_height(theme->fonts.title);
+    bool narrow = theme_is_portrait(theme);
+    TrafficLayout layout = {.inline_bars = !narrow, .scale = 1};
+    int height = small + (narrow ? gap + BAR_HEIGHT : 0);
+    int bottom = column.y + column.height;
+    for (int lun = USB_SCENE_DRIVES - 1; lun >= 0; lun--) {
+        bottom -= height;
+        layout.drives[lun] = (Rect){column.x, bottom, column.width, height};
+        bottom -= 2 * gap;
+    }
     const char *detail = painter->status.detail;
-    int lines = detail == NULL ? 0 : label_wrap_count(theme->fonts.small, detail, column.width);
-    TrafficLayout layout = {.scale = 1};
-    int drive =
-        focus_drive(theme, &layout, focus_drive_room(painter, column.height, lines * small, word));
-    int drive_gap = layout.inline_bars ? gap / 2 : gap + gap / 2;
-    int below = USB_SCENE_DRIVES * drive + drive_gap;
-    int room = column.height - (fresh ? gap : 0) - below - (painter->scene->busy ? word : 0);
-    layout.caption.height = focus_caption(small, room, lines, painter->scene->busy ? NULL : &word);
-    place_drives(&layout, column, drive, drive_gap);
-    place_focus_hero(painter, &layout, column, word);
+    int lines = painter->scene->busy || !detail
+                    ? 0
+                    : label_wrap_count(theme->fonts.small, detail, column.width);
+    int caption = smaller(lines * small, larger(0, bottom - column.y));
+    layout.caption = (Rect){column.x, bottom - caption, column.width, caption};
+    layout.hero = (Rect){column.x, column.y, column.width, bottom - caption - column.y};
     return layout;
 }
 #endif
@@ -351,6 +290,7 @@ static uint32_t led_top(const UsbMeter *meter)
     return top + top / LED_HEADROOM;
 }
 
+#if !USB_SCREEN_FOCUS
 static void draw_led_column(const UsbPainter *painter, Rect column, int lit, Color ink)
 {
     const ThemeColors *colors = &painter->theme->colors;
@@ -386,84 +326,100 @@ static void draw_leds(const UsbPainter *painter, Rect area)
 }
 #endif
 
+#endif
+
 #if USB_SCREEN_FOCUS
-static StringId focus_word(const UsbScene *scene)
+static void draw_link_signal(const UsbPainter *painter, Rect panel)
 {
-    if (!scene->busy || scene->state == USB_SCENE_CONNECTED) {
-        return STR_USB_STATE_CONNECTED;
+    const ThemeColors *colors = &painter->theme->colors;
+    const UsbMeter *meter = &painter->scene->meter;
+    int pitch = smaller(8, panel.width / USB_METER_SAMPLES);
+    int x = panel.x + (panel.width - pitch * USB_METER_SAMPLES) / 2;
+    int y = panel.y + panel.height / 2;
+    uint32_t top = led_top(meter);
+    for (int age = 0; age < USB_METER_SAMPLES; age++) {
+        uint32_t total = usb_meter_total(meter, age);
+        bool write = usb_meter_rate(meter, USB_METER_WRITE, age) * 2 > total;
+        Color ink = color_between(colors->text_tertiary, write ? colors->success : colors->accent,
+                                  LED_FADE - age, LED_FADE);
+        int height = 1 + (int)(total * (uint32_t)smaller(17, (panel.height - 2) / 2) / top);
+        // The newest sample enters at the source end of the cable.
+        int index = painter->scene->state == USB_SCENE_READING ? USB_METER_SAMPLES - 1 - age : age;
+        // A moving highlight leaves the live sample in its direction colour.
+        ink = age && age == meter->newest ? colors->text : ink;
+        Rect bar = {x + index * pitch + pitch / 4, y - height, (pitch + 1) / 2, 2 * height};
+        canvas_fill_rect(painter->canvas, bar, total ? ink : colors->text_tertiary);
+        usb_screen_service(painter->scene);
     }
-    return scene->state == USB_SCENE_READING ? STR_USB_STATE_READING : STR_USB_STATE_WRITING;
 }
 
-static Rect focus_word_box(const Theme *theme, const UsbScene *scene, const TrafficLayout *layout)
+static Rect focus_word_box(const Theme *theme, Rect hero)
 {
-    Rect hero = layout->hero;
-    int word = font_line_height(theme->fonts.title);
-    int figure = scene->busy && layout->scale == HERO_SCALE ? big_rate(theme) : 0;
-    int totals = layout->totals ? theme->metrics.padding / 2 + layout->totals : 0;
-    return (Rect){hero.x, hero.y + (hero.height - word - figure - totals) / 2, hero.width, word};
+    int height = font_line_height(theme->fonts.title);
+    return (Rect){hero.x, hero.y + hero.height - (theme_is_portrait(theme) ? 2 : 1) * height,
+                  hero.width, height};
 }
 
-static TrafficLayout focus_rate(const Theme *theme, const UsbScene *scene,
-                                const TrafficLayout *layout)
+static TrafficLayout focus_rate(const Theme *theme, const TrafficLayout *layout)
 {
-    Rect word = focus_word_box(theme, scene, layout);
     TrafficLayout rate = *layout;
-    rate.hero = word;
-    if (layout->scale == HERO_SCALE) {
-        rate.hero = (Rect){word.x, word.y + word.height, word.width, big_rate(theme)};
-    } else {
-        HeroRow row = hero_row(theme, word, 1);
-        rate.hero.x = word.x + word.width - (row.unit.x + row.unit.width - word.x);
+    Rect word = focus_word_box(theme, layout->hero);
+    HeroRow row = hero_row(theme, word, 1);
+    int left = word.x + word.width - row.unit.x - row.unit.width;
+    word.x += theme_is_portrait(theme) ? left / 2 : left;
+    if (theme_is_portrait(theme)) {
+        word.y += word.height;
     }
+    rate.hero = word;
     return rate;
 }
 
-static Rect focus_panel(const Theme *theme, const UsbScene *scene, const TrafficLayout *layout)
+static int draw_transfer_rate(const UsbPainter *painter, const TrafficLayout *layout)
 {
-    Rect word = focus_word_box(theme, scene, layout);
-    int gap = theme->metrics.padding / 2;
-    int figure = scene->busy && layout->scale == HERO_SCALE ? big_rate(theme) : 0;
-    Rect panel = {word.x, word.y + word.height + figure + gap, word.width, layout->totals};
-    panel.height -= scene->busy && layout->totals ? gap : 0;
-    return panel;
+    const Theme *theme = painter->theme;
+    Rect word = focus_word_box(theme, layout->hero);
+    UsbSceneState state = painter->scene->state;
+    StringId id = state == USB_SCENE_READING   ? STR_USB_STATE_READING
+                  : state == USB_SCENE_WRITING ? STR_USB_STATE_WRITING
+                                               : STR_USB_STATE_CONNECTED;
+    TrafficLayout rate = focus_rate(theme, layout);
+    if (rate.hero.y == word.y) {
+        word.width = rate.hero.x - word.x;
+    }
+    usb_screen_text(painter, word, (TextStyle){theme->fonts.title, theme->colors.accent, false},
+                    i18n_text(id));
+    draw_hero(painter, &rate);
+    return word.y - layout->hero.y;
 }
 
 static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layout)
 {
     const Theme *theme = painter->theme;
-    const UsbScene *scene = painter->scene;
-    Rect word = focus_word_box(theme, scene, layout);
-    if (word.y < layout->hero.y) {
-        return;
-    }
-    if (!scene->busy && !theme_is_portrait(theme)) {
-        draw_caption(painter, word, false);
-        return;
-    }
-    if (layout->totals && scene->busy) {
-        draw_leds(painter, focus_panel(theme, scene, layout));
-    } else if (layout->totals) {
-        draw_caption(painter, focus_panel(theme, scene, layout), true);
-    }
-    Color ink = scene->busy ? theme->colors.accent : theme->colors.text;
-    const char *name = i18n_text(focus_word(scene));
-    usb_screen_text(painter, word, (TextStyle){theme->fonts.title, ink, false}, name);
-    if (scene->busy) {
-        TrafficLayout rate = focus_rate(theme, scene, layout);
-        draw_hero(painter, &rate);
-        int left = text_width(theme->fonts.title, name) + theme->metrics.padding;
-        word.width = rate.hero.x - word.x - left - theme->metrics.padding;
-        word.x += left;
-        if (word.width >= LED_NARROW) {
-            draw_leds(painter, word);
+    Rect panel = layout->hero;
+    if (painter->scene->busy) {
+        panel.height = draw_transfer_rate(painter, layout);
+    } else if (theme_is_portrait(theme)) {
+        int height = 2 * font_line_height(theme->fonts.small);
+        if (panel.height >= height) {
+            panel.height -= height;
+            draw_caption(painter, (Rect){panel.x, panel.y + panel.height, panel.width, height},
+                         true);
         }
+    }
+    panel = usb_screen_draw_link(painter, panel);
+    if (painter->scene->busy && panel.height >= 4) {
+        draw_link_signal(painter, panel);
     }
 }
 
 static void draw_guide(const UsbPainter *painter, Rect area)
 {
     const Theme *theme = painter->theme;
+    if (area.height == font_line_height(theme->fonts.small)) {
+        int width = text_width(theme->fonts.small, painter->status.detail);
+        area.x += larger(0, (area.width - width) / 2);
+        area.width = smaller(width, area.width);
+    }
     label_draw_paragraph(painter->canvas,
                          (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                          (Label){area, painter->status.detail});
@@ -519,7 +475,7 @@ static DriveRow drive_row(const UsbPainter *painter, const TrafficLayout *layout
     int name = widest_name(theme);
     int note = note_width(theme);
     int arrow = (line - ARROW_GAP) / 2;
-    int column = (arrow * ARROW_WIDTH_HALVES / 2) | 1;
+    int column = USB_SCREEN_FOCUS ? 0 : (arrow * ARROW_WIDTH_HALVES / 2) | 1;
     DriveRow row = {.led = {area.x, area.y + (line - led) / 2, led, led},
                     .name = {area.x + led + gap, area.y, name, line},
                     .arrows = {area.x + led + gap + name + gap, area.y, column, line},
@@ -560,6 +516,9 @@ static void draw_lights(const UsbPainter *painter, const DriveRow *row, DriveVie
     canvas_fill_rect(painter->canvas, row->led,
                      used ? theme->colors.success
                           : glow_color(theme, theme->colors.success, 0, mounted));
+    if (USB_SCREEN_FOCUS) {
+        return;
+    }
     Rect column = row->arrows;
     int arrow = (column.height - ARROW_GAP) / 2;
     Rect up = {column.x, column.y, column.width, arrow};
@@ -578,9 +537,16 @@ static void draw_tank(const UsbPainter *painter, Rect bar, DriveView view)
     bool mounted = drive.state == USB_SCENE_DRIVE_MOUNTED;
     Color edge = mounted ? usb_screen_tint(colors->accent, colors->backdrop_bottom)
                          : dim(painter->theme, colors->text_tertiary);
-    canvas_fill_rect(painter->canvas, bar, edge);
     Rect inside = {bar.x + 1, bar.y + 1, bar.width - 2, bar.height - 2};
-    canvas_fill_rect(painter->canvas, inside, colors->backdrop_bottom);
+    if (USB_SCREEN_FOCUS) {
+        if (drive.state == USB_SCENE_DRIVE_ABSENT) {
+            return;
+        }
+        canvas_fill_rect(painter->canvas, inside, dim(painter->theme, colors->text_tertiary));
+    } else {
+        canvas_fill_rect(painter->canvas, bar, edge);
+        canvas_fill_rect(painter->canvas, inside, colors->backdrop_bottom);
+    }
     if (free == USB_SCENE_FREE_UNKNOWN || free > drive.sectors || drive.sectors == 0 ||
         drive.state == USB_SCENE_DRIVE_ABSENT) {
         return;
@@ -609,7 +575,8 @@ static void draw_drive(const UsbPainter *painter, const TrafficLayout *layout, i
     }
     TextStyle figures = {theme->fonts.small, theme->colors.text_secondary, true};
     int width = text_style_width(figures, note);
-    if (BOARD_COMPACT_DISPLAY && width > row.note.width &&
+    if (BOARD_COMPACT_DISPLAY &&
+        (width > row.note.width || (USB_SCREEN_FOCUS && !layout->inline_bars)) &&
         drive.drive.state == USB_SCENE_DRIVE_MOUNTED) {
         uint32_t sectors = drive.usage.free_sectors == USB_SCENE_FREE_UNKNOWN
                                ? drive.drive.sectors
@@ -636,11 +603,7 @@ static TrafficLayout traffic_layout(const UsbPainter *painter)
 {
     TrafficLayout layout = transfer_layout(painter);
     layout.font_hint = show_font_hint(painter);
-#if USB_SCREEN_FOCUS
-    bool lift = layout.font_hint || focus_fresh_landscape(painter);
-#else
     bool lift = layout.font_hint;
-#endif
     if (lift) {
         int offset = layout.drives[0].y - layout.hero.y;
         layout.drives[0].y -= offset;
@@ -648,10 +611,9 @@ static TrafficLayout traffic_layout(const UsbPainter *painter)
         layout.hero.y = layout.drives[1].y + layout.drives[1].height;
         layout.hero.height = offset;
 #if USB_SCREEN_FOCUS
-        int space = layout.font_hint ? 0 : painter->theme->metrics.padding;
-        layout.caption.y = layout.hero.y + space;
-        layout.hero.y = layout.caption.y + layout.caption.height;
-        layout.hero.height = layout.font_hint ? larger(0, offset - layout.caption.height) : 0;
+        layout.caption.y = layout.hero.y;
+        layout.hero.y += layout.caption.height;
+        layout.hero.height = larger(0, offset - layout.caption.height);
 #endif
     }
     return layout;
@@ -743,20 +705,15 @@ Rect usb_screen_activity(const Theme *theme, AppUsbStatus status)
     return traffic_layout(&painter).hero;
 }
 
-#if USB_SCREEN_FOCUS
-static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
-{
-    Rect word = focus_word_box(painter->theme, painter->scene, layout);
-    Rect panel = focus_panel(painter->theme, painter->scene, layout);
-    int bottom = panel.y - painter->theme->metrics.padding / 2;
-    Rect rate = {word.x, word.y, word.width, bottom - word.y};
-    return (UsbScreenLive){{word.y < layout->hero.y ? layout->hero : rate, panel}};
-}
-#elif BOARD_COMPACT_DISPLAY
+#if BOARD_COMPACT_DISPLAY
 static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
 {
     (void)painter;
+#if USB_SCREEN_FOCUS
+    return (UsbScreenLive){{layout->hero, {0}}};
+#else
     return (UsbScreenLive){{layout->hero, layout->leds}};
+#endif
 }
 #else
 static UsbScreenLive live_parts(const UsbPainter *painter, const TrafficLayout *layout)
@@ -784,7 +741,7 @@ Rect usb_screen_rate_box(const Theme *theme, AppUsbStatus status)
                           .layout = usb_screen_layout(theme, status)};
     TrafficLayout layout = traffic_layout(&painter);
 #if USB_SCREEN_FOCUS
-    layout = focus_rate(theme, painter.scene, &layout);
+    layout = focus_rate(theme, &layout);
 #endif
     return BOARD_COMPACT_DISPLAY && rect_is_empty(layout.hero)
                ? layout.hero

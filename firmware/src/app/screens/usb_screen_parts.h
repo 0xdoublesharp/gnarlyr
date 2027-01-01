@@ -43,6 +43,7 @@ const char *usb_screen_nudge_text(int nudge);
 bool usb_screen_shows_traffic(const UsbScene *scene);
 #if USB_SCREEN_FOCUS
 bool usb_screen_focus(AppUsbStatus status);
+Rect usb_screen_draw_link(const UsbPainter *painter, Rect panel);
 #endif
 void usb_screen_draw_traffic(const UsbPainter *painter);
 void usb_screen_draw_graph(const UsbPainter *painter);

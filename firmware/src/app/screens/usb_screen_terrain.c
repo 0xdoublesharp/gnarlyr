@@ -117,3 +117,74 @@ void usb_screen_draw_graph(const UsbPainter *painter)
     painter->canvas->clip = clip;
     usb_screen_service(painter->scene);
 }
+
+#if USB_SCREEN_FOCUS
+// Small pixel sprites use the active theme even on custom light palettes.
+typedef struct LinkPixel {
+    uint8_t x, y, width, height, ink;
+} LinkPixel;
+
+static const LinkPixel laptop[] = {
+    {5, 1, 34, 24, 1},  {4, 2, 36, 23, 1}, {6, 3, 32, 20, 0}, {0, 26, 44, 2, 1}, {2, 28, 40, 1, 2},
+    {17, 26, 10, 1, 0}, {16, 12, 2, 3, 3}, {20, 8, 2, 11, 3}, {24, 10, 2, 7, 3}, {28, 12, 2, 3, 3}};
+static const LinkPixel mini[] = {{5, 2, 34, 26, 3},  {4, 3, 36, 24, 3}, {8, 0, 8, 2, 1},
+                                 {27, 0, 7, 2, 1},   {7, 5, 30, 15, 0}, {10, 8, 24, 9, 2},
+                                 {12, 10, 20, 5, 0}, {14, 11, 3, 3, 1}, {27, 11, 3, 3, 1},
+                                 {11, 23, 22, 2, 0}};
+
+static void draw_link_ends(const UsbPainter *painter, Rect panel)
+{
+    const ThemeColors *colors = &painter->theme->colors;
+    Color ink[] = {colors->background, colors->text, colors->text_tertiary, colors->accent};
+    int y = panel.y + (panel.height - 30) / 2;
+    for (int side = 0; side < 2; side++) {
+        int x = side ? panel.x + panel.width - 44 : panel.x;
+        const LinkPixel *parts = side ? mini : laptop;
+        unsigned count = side ? sizeof mini / sizeof *mini : sizeof laptop / sizeof *laptop;
+        for (unsigned i = 0; i < count; i++) {
+            LinkPixel p = parts[i];
+            canvas_fill_rect(painter->canvas, (Rect){x + p.x, y + p.y, p.width, p.height},
+                             ink[p.ink]);
+        }
+    }
+}
+
+static void draw_link_sun(const UsbPainter *painter, Rect panel)
+{
+    static const uint8_t spans[] = {4, 6, 8, 10, 11, 12, 12, 13, 14, 14, 14, 15, 15, 15, 15};
+    const ThemeColors *c = &painter->theme->colors;
+    int x = panel.x + panel.width / 2;
+    int y = panel.y + (panel.height - 30) / 2;
+    for (int dx = 23; dx < panel.width / 2; dx += 8) {
+        Color ink = color_between(c->accent_alt, c->accent, dx, panel.width / 2);
+        canvas_fill_rect(painter->canvas, (Rect){x - dx - 1, y + 14, 3, 2}, ink);
+        canvas_fill_rect(painter->canvas, (Rect){x + dx - 1, y + 14, 3, 2}, ink);
+    }
+    for (int i = 0; i < 30; i++) {
+        int w = spans[i < 15 ? i : 29 - i];
+        if (i < 14 || (i - 14) % 5 > 1) {
+            Color color = color_between(c->accent_alt, c->accent, i, 29);
+            canvas_fill_rect(painter->canvas, (Rect){x - w, y + i, 2 * w, 1}, color);
+        }
+    }
+}
+
+// Return the span between the two devices for the live transfer meter.
+Rect usb_screen_draw_link(const UsbPainter *painter, Rect panel)
+{
+    if (panel.height < 30) {
+        return panel;
+    }
+    if (!theme_is_portrait(painter->theme)) {
+        panel.x += 14;
+        panel.width -= 28;
+    }
+    draw_link_ends(painter, panel);
+    panel.x += 48;
+    panel.width -= 96;
+    if (!painter->scene->busy) {
+        draw_link_sun(painter, panel);
+    }
+    return panel;
+}
+#endif
