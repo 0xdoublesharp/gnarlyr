@@ -373,6 +373,7 @@ set(ECHO_OVERLAY_IMPORTS
     rect_is_empty
     theme_is_portrait
     hal_audio_set_headphones
+    board_audio_dsp_load
     board_audio_dsp_borrow
     board_audio_dsp_return
     string_builder_append
@@ -385,9 +386,6 @@ set(ECHO_OVERLAY_IMPORTS
 )
 if(BOARD_OPEN_REEL)
     list(APPEND ECHO_OVERLAY_IMPORTS home_art_draw_progress)
-endif()
-if(ECHO_BOARD STREQUAL "fosi-neo")
-    list(APPEND ECHO_OVERLAY_IMPORTS board_audio_dsp_load)
 endif()
 if(BOARD_SHARED_CLOCK)
     list(APPEND ECHO_OVERLAY_IMPORTS board_shared_clock)

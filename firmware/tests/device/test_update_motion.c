@@ -62,6 +62,7 @@ static void reset_fake(UpdateCheck check, bool install, bool extension)
 {
     memset(&fake, 0, sizeof fake);
     memset(&shared_state, 0, sizeof shared_state);
+    volume.type = FAT_TYPE_32;
     app_notice.motion = (WireMotion){0};
     fake.check_result = check;
     fake.install_result = install;
@@ -163,6 +164,9 @@ bool updater_should_remove_file(UpdateCheck check, bool installed)
 
 bool trial_module_install(const TrialInstall *install, bool both)
 {
+    CHECK_EQUAL(volume.type == FAT_TYPE_EXFAT ? STORAGE_RESERVE_EXFAT_MODULE_NUMBER
+                                              : STORAGE_RESERVE_MODULE_NUMBER,
+                fake.loaded_module);
     fake.installs++;
     if (fake.check_result == UPDATE_STOCK) {
         CHECK(both);
@@ -313,24 +317,31 @@ static void installing_an_update_drives_the_icosahedron_from_check_through_power
     CHECK(strcmp(turning_off->message, i18n_text(STR_UPDATE_TURNING_OFF)) == 0);
 }
 
-static void only_neo_preloads_the_cleanup_module_before_returning_to_stock(void)
+static void stock_updates_keep_cleanup_available_and_show_the_correct_title(void)
 {
     reset_fake(UPDATE_STOCK, true, true);
     update_after_usb(&shared_state);
     CHECK_EQUAL(1, fake.installs);
     CHECK_EQUAL(2, fake.removals);
     bool neo = BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO;
-    CHECK_EQUAL(neo ? STORAGE_RESERVE_MODULE_NUMBER : 0, fake.loaded_module);
     CHECK(strcmp(fake.notices[1].title,
                  i18n_text(neo ? STR_UPDATE_INSTALLING : STR_UPDATE_INSTALLING_STOCK)) == 0);
     CHECK(strcmp(fake.notices[fake.notice_count - 1].title,
                  i18n_text(neo ? STR_UPDATE_INSTALLED : STR_UPDATE_INSTALLED_STOCK)) == 0);
 }
 
-#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
-static void neo_requires_cleanup_code_before_replacing_both_slots_with_stock(void)
+static void trial_replacement_uses_the_cleanup_module_for_the_volume(void)
 {
-    reset_fake(UPDATE_STOCK, true, true);
+    reset_fake(UPDATE_VALID, true, true);
+    volume.type = FAT_TYPE_EXFAT;
+    update_after_usb(&shared_state);
+    CHECK_EQUAL(1, fake.installs);
+    CHECK_EQUAL(1, fake.removals);
+}
+
+static void check_unavailable_cleanup(UpdateCheck check)
+{
+    reset_fake(check, true, true);
     fake.reserve_unavailable = true;
     update_after_usb(&shared_state);
     CHECK(!shared_state.flash_rewritten);
@@ -339,7 +350,12 @@ static void neo_requires_cleanup_code_before_replacing_both_slots_with_stock(voi
     CHECK_EQUAL(1, fake.key_waits);
     CHECK_EQUAL(0, fake.power_offs);
 }
-#endif
+
+static void unavailable_cleanup_stops_before_any_slot_write(void)
+{
+    check_unavailable_cleanup(UPDATE_VALID);
+    check_unavailable_cleanup(UPDATE_STOCK);
+}
 
 static void failed_and_refused_updates_stop_the_icosahedron_before_showing_errors(void)
 {
@@ -382,10 +398,9 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(installing_an_update_drives_the_icosahedron_from_check_through_power_off),
-        TEST_CASE(only_neo_preloads_the_cleanup_module_before_returning_to_stock),
-#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
-        TEST_CASE(neo_requires_cleanup_code_before_replacing_both_slots_with_stock),
-#endif
+        TEST_CASE(stock_updates_keep_cleanup_available_and_show_the_correct_title),
+        TEST_CASE(trial_replacement_uses_the_cleanup_module_for_the_volume),
+        TEST_CASE(unavailable_cleanup_stops_before_any_slot_write),
         TEST_CASE(failed_and_refused_updates_stop_the_icosahedron_before_showing_errors),
         TEST_CASE(updates_degrade_cleanly_to_text_only_when_the_extension_is_absent),
     };

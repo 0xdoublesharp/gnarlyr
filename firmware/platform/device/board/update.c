@@ -151,12 +151,10 @@ static void finish_failed(UpdateCheck check)
     }
 }
 
-static bool prepare_cleanup(bool stock)
+static bool prepare_cleanup(void)
 {
-    if (!stock || BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO) {
-        return true;
-    }
-    // After Fosi replaces both slots, fat_delete cannot load its module from either one.
+    // Replacing a trial can leave neither slot matching the running build.
+    // Keep its FAT deletion code in RAM before overwriting even one slot.
     return board_audio_dsp_load(volume->type == FAT_TYPE_EXFAT ? STORAGE_RESERVE_EXFAT_MODULE_NUMBER
                                                                : STORAGE_RESERVE_MODULE_NUMBER);
 }
@@ -166,7 +164,7 @@ static void install(const UpdateFile *update, const UpdateStorage *storage, Upda
 {
     bool stock = check == UPDATE_STOCK;
     bool fiio = stock && BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO;
-    if (!prepare_cleanup(stock)) {
+    if (!prepare_cleanup()) {
         finish_failed(check);
         return;
     }
