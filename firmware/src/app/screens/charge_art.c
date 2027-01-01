@@ -5,9 +5,9 @@
 #include "core/utf8.h"
 #include "default_theme.h"
 #include "hal/power.h"
-#include "home_art.h"
 #include "plug_modes.h"
 #include "ui/brand_mark.h"
+#include "ui/footer_hints.h"
 #include "ui/icons.h"
 #include "ui/label.h"
 
@@ -15,15 +15,18 @@ enum {
     FULL_PERCENT = 100,
     READOUT_SCALE = 2,
     TEXT_CAPACITY = 64,
-    BODY_FIFTHS = 8,
-    FIFTHS = 5,
-    NUB_DIVISOR = 8,
-    STROKE_DIVISOR = 14,
-    MIN_STROKE = 2,
+    METER_STEPS = 40,
     TINT_STEPS = 3,
-    GLOW_STEPS = CHARGE_SCREEN_PHASES
+    GLOW_STEPS = CHARGE_SCREEN_PHASES,
+    SUN_STEPS = 256,
+    SUN_MIDDLE = 120,
+    HORIZON_HEIGHT = 2
 };
 
+static const FooterHint KEYS[] = {{BOARD_INPUT_HAS_WHEEL ? FOOTER_KEY_PLAY : FOOTER_KEY_MENU,
+                                   BOARD_COMPACT_DISPLAY ? STR_USB : STR_USB_MODE},
+                                  {FOOTER_KEY_HOLD_POWER, STR_HINT_TURN_ON}};
+static const FooterHints HINTS = {.items = KEYS, .count = 2, .align = FOOTER_ALIGN_CENTER};
 static ChargeRate charging_rate;
 
 void charge_art_observe(HalBattery battery, uint32_t now_ms)
@@ -38,18 +41,6 @@ typedef struct ChargeArt {
     ChargeScreenLayout layout;
     int glow;
 } ChargeArt;
-
-typedef struct BatteryShape {
-    Rect body;
-    Rect inside;
-    Rect fill;
-    int stroke;
-} BatteryShape;
-
-static int larger(int first, int second)
-{
-    return first > second ? first : second;
-}
 
 static int smaller(int first, int second)
 {
@@ -81,54 +72,9 @@ static int glow_at(HalBattery battery, uint32_t now_ms)
     return phase <= CHARGE_SCREEN_PHASES / 2 ? phase : CHARGE_SCREEN_PHASES - phase;
 }
 
-static int battery_width(int height)
+static bool shows_sun(const Theme *theme)
 {
-    return height * BODY_FIFTHS / FIFTHS + larger(1, height / NUB_DIVISOR);
-}
-
-static int battery_height(int width)
-{
-    return width * FIFTHS * NUB_DIVISOR / (BODY_FIFTHS * NUB_DIVISOR + FIFTHS);
-}
-
-static Rect battery_at(int center_x, int top, int height)
-{
-    int width = battery_width(height);
-    return (Rect){center_x - width / 2, top, width, height};
-}
-
-static ChargeScreenLayout portrait_layout(const Theme *theme, ChargeScreenLayout layout)
-{
-    int pad = theme->metrics.padding;
-    int line = font_line_height(theme->fonts.title);
-    int first = theme->metrics.header_height + pad;
-    int room = layout.detail.y - 2 * pad - first;
-    int text = READOUT_SCALE * line + pad / 2 + line;
-    int height = smaller(battery_height(layout.header.width - 2 * pad), room - text - 2 * pad);
-    int top = first + (room - height - 2 * pad - text) / 2;
-    layout.battery = battery_at(theme->metrics.screen_width / 2, top, height);
-    layout.percent =
-        (Rect){layout.header.x, top + height + 2 * pad, layout.header.width, READOUT_SCALE * line};
-    layout.status = (Rect){layout.header.x, layout.percent.y + layout.percent.height + pad / 2,
-                           layout.header.width, line};
-    return layout;
-}
-
-static ChargeScreenLayout landscape_layout(const Theme *theme, ChargeScreenLayout layout)
-{
-    int pad = theme->metrics.padding;
-    int line = font_line_height(theme->fonts.title);
-    int first = theme->metrics.header_height + pad;
-    int room = layout.detail.y - 2 * pad - first;
-    int side = (layout.header.width - 2 * pad) / 2;
-    int height = smaller(battery_height(side - pad), room - pad);
-    layout.battery = battery_at(pad + side / 2, first + (room - height) / 2, height);
-    int text = READOUT_SCALE * line + line;
-    int top = first + (room - text) / 2;
-    int right = pad + side + 2 * pad;
-    layout.percent = (Rect){right, top, side, READOUT_SCALE * line};
-    layout.status = (Rect){right, top + READOUT_SCALE * line, side, line};
-    return layout;
+    return theme->appearance == APPEARANCE_SLEEVE;
 }
 
 static Theme charging_theme(const Theme *theme)
@@ -141,29 +87,73 @@ static Theme charging_theme(const Theme *theme)
     if (theme_is_portrait(theme)) {
         charging.metrics.header_height += font_line_height(theme->fonts.small);
     }
+    if (shows_sun(theme)) {
+        charging.metrics.header_height = 0;
+    }
     return charging;
+}
+
+static bool stacks_trend(const Theme *theme)
+{
+    return theme_is_portrait(theme) && charging_rate.minutes != 0;
 }
 
 static ChargeScreenLayout layout_of(const Theme *theme)
 {
     int pad = theme->metrics.padding;
-    int width = theme->metrics.screen_width - 2 * pad;
-    int small = font_line_height(theme->fonts.small);
-    const char *hint = i18n_text(STR_CHARGE_MODE_HINT);
-    int hint_width = theme_is_portrait(theme) ? width : (width - pad) / 2;
-    int detail = label_wrap_count(theme->fonts.small, hint, hint_width) * small;
-    detail = theme_is_portrait(theme) ? detail + 2 * small : larger(detail, 2 * small);
-    ChargeScreenLayout layout = {
-        .header = {pad, 0, width, theme->metrics.header_height},
-        .detail = {pad, theme->metrics.screen_height - pad - detail, width, detail}};
-    return theme_is_portrait(theme) ? portrait_layout(theme, layout)
-                                    : landscape_layout(theme, layout);
+    int width = theme->metrics.screen_width;
+    int line = font_line_height(theme->fonts.title);
+    int header = theme->metrics.header_height;
+    int footer = footer_hints_height(theme, HINTS);
+    int bottom = theme->metrics.screen_height - footer;
+    int room = bottom - header;
+    int trend = charging_rate.rate != 0 ? font_line_height(theme->fonts.small) : 0;
+    trend <<= stacks_trend(theme);
+    int meter = pad + 16;
+    int hero = room - meter - trend >= 3 * line ? 2 * line : line;
+    int top = header + (room - hero - line - meter - trend) / 2;
+    int span = (width - 4 * pad) / METER_STEPS * METER_STEPS;
+    Rect hint = {0, bottom, width, footer};
+    return (ChargeScreenLayout){
+        .header = {pad, 0, width - 2 * pad, header},
+        .percent = {pad, top, width - 2 * pad, hero},
+        .status = {pad / 2, top + hero, width - pad, line},
+        .battery = {(width - span) / 2, top + hero + line + pad, span, meter - pad},
+        .detail = {0, bottom - trend, width, trend + footer},
+        .hint = hint};
+}
+
+static ChargeScreenLayout sun_layout(const Theme *theme)
+{
+    bool upright = theme_is_portrait(theme);
+    int pad = theme->metrics.padding;
+    int width = theme->metrics.screen_width;
+    int line = font_line_height(theme->fonts.title);
+    int footer = footer_hints_height(theme, HINTS);
+    int bottom = theme->metrics.screen_height - footer;
+    int trend = font_line_height(theme->fonts.small) << upright;
+    int status = bottom - trend - line;
+    int horizon = status - HORIZON_HEIGHT - (upright ? 2 * line : 0);
+    int half = upright ? width : width / 2;
+    int size = smaller(horizon - pad, half - 2 * pad) & ~1;
+    int percent = (upright ? status : horizon) - 2 * line;
+    return (ChargeScreenLayout){
+        .percent = {pad, percent, half - 2 * pad, 2 * line},
+        .status = {pad / 2, status, width - pad, line},
+        .battery = {width - half + (half - size) / 2, horizon - size, size, size + HORIZON_HEIGHT},
+        .detail = {0, bottom - trend, width, trend + footer},
+        .hint = {0, bottom, width, footer}};
+}
+
+static ChargeScreenLayout art_layout(const Theme *theme)
+{
+    return shows_sun(theme) ? sun_layout(theme) : layout_of(theme);
 }
 
 ChargeScreenLayout charge_screen_art_layout(const Theme *theme)
 {
     Theme charging = charging_theme(theme);
-    return layout_of(&charging);
+    return art_layout(&charging);
 }
 
 static Color tint(Color color, Color toward)
@@ -206,7 +196,7 @@ static void draw_header(const ChargeArt *art)
     Rect mark = brand_mark_lead_area(name, theme->fonts.header);
     int step = brand_mark_lead_step(mark);
     if (name.width - step >= text_width(theme->fonts.header, FIRMWARE_SHORT_NAME)) {
-        brand_mark_draw(art->canvas, (BrandMark){mark, 0, UINT8_MAX, false});
+        brand_mark_draw(art->canvas, (BrandMark){mark, 0, UINT8_MAX, ink});
         name.x += step;
         name.width -= step;
     }
@@ -216,104 +206,91 @@ static void draw_header(const ChargeArt *art)
                (Label){title, text});
 }
 
-static int horizon_line(const ChargeArt *art, int rule)
-{
-    Rect battery = art->layout.battery;
-    Rect status = art->layout.status;
-    int bottom = larger(battery.y + battery.height, status.y + status.height);
-    int horizon = bottom + art->theme->metrics.padding / 2;
-    return rule - horizon >= 2 * font_line_height(art->theme->fonts.small) ? horizon : rule;
-}
-
 static void draw_stage(const ChargeArt *art)
 {
-    const ThemeColors *colors = &art->theme->colors;
-    int top = art->theme->metrics.header_height;
-    int rule = art->layout.detail.y - art->theme->metrics.padding;
-    int width = art->theme->metrics.screen_width;
-    int horizon = horizon_line(art, rule);
-    Color middle = horizon == rule
-                       ? colors->backdrop_bottom
-                       : color_between(colors->backdrop_top, colors->backdrop_bottom, 1, 2);
-    canvas_fill_gradient(art->canvas, (Rect){0, top, width, horizon - top}, colors->backdrop_top,
-                         middle);
-    Canvas floor = canvas_clipped(art->canvas, (Rect){0, horizon, width, rule - horizon});
-    home_art_draw_backdrop(&floor, (Rect){0, 2 * horizon - rule, width, 2 * (rule - horizon)},
-                           art->theme);
-    canvas_fill_rect(art->canvas, (Rect){0, rule, width, art->theme->metrics.screen_height - rule},
-                     colors->background);
-    canvas_fill_rect(art->canvas, (Rect){art->layout.detail.x, rule, art->layout.detail.width, 1},
-                     colors->divider);
-}
-
-static Rect inset(Rect area, int amount)
-{
-    return (Rect){area.x + amount, area.y + amount, area.width - 2 * amount,
-                  area.height - 2 * amount};
-}
-
-static void fill_rounded(Canvas *canvas, Rect area, int corner, Color color)
-{
-    canvas_fill_rect(canvas, (Rect){area.x + corner, area.y, area.width - 2 * corner, area.height},
-                     color);
-    canvas_fill_rect(canvas, (Rect){area.x, area.y + corner, area.width, area.height - 2 * corner},
-                     color);
-}
-
-static BatteryShape battery_shape(const ChargeArt *art)
-{
-    Rect area = art->layout.battery;
-    int stroke = larger(MIN_STROKE, area.height / STROKE_DIVISOR);
-    int nub = larger(1, area.height / NUB_DIVISOR);
-    BatteryShape shape = {.body = {area.x, area.y, area.width - nub, area.height},
-                          .stroke = stroke};
-    shape.inside = inset(shape.body, stroke);
-    shape.fill = inset(shape.inside, stroke);
-    shape.fill.width =
-        art->battery.known ? shape.fill.width * shown_percent(art->battery) / FULL_PERCENT : 0;
-    return shape;
-}
-
-static Color fill_color(const ChargeArt *art)
-{
-    const ThemeColors *colors = &art->theme->colors;
-    return art->battery.usb_power ? colors->success : colors->accent;
-}
-
-static void draw_body(const ChargeArt *art, const BatteryShape *shape)
-{
     const Theme *theme = art->theme;
-    Color outline = theme->colors.accent;
-    int third = shape->body.height / 3;
-    Rect nub = {shape->body.x + shape->body.width, shape->body.y + third,
-                art->layout.battery.width - shape->body.width, shape->body.height - 2 * third};
-    fill_rounded(art->canvas, nub, nub.width > 2 ? 1 : 0, outline);
-    fill_rounded(art->canvas, shape->body, shape->stroke, outline);
-    fill_rounded(art->canvas, shape->inside, larger(1, shape->stroke / 2),
-                 theme->colors.background);
+    int top = theme->metrics.header_height;
+    Rect stage = {0, top, theme->metrics.screen_width, art->layout.hint.y - top};
+    canvas_fill_gradient(art->canvas, stage, theme->colors.backdrop_top,
+                         theme->colors.backdrop_bottom);
 }
 
-static void draw_charge(const ChargeArt *art, const BatteryShape *shape)
+static int shown_level(HalBattery battery)
 {
-    Color ink = color_between(fill_color(art), art->theme->colors.text, art->glow, GLOW_STEPS);
-    canvas_fill_gradient(art->canvas, shape->fill, ink, tint(ink, art->theme->colors.background));
+    return battery.known && !battery.charge_disabled ? shown_percent(battery) : 0;
 }
 
-static void draw_wire_grid(const ChargeArt *art, const BatteryShape *shape)
+static Color sun_color(const ThemeColors *colors, int step)
 {
-    Canvas inside = canvas_clipped(art->canvas, inset(shape->inside, 1));
-    Color ink = color_between(art->theme->colors.accent_alt, art->theme->colors.text, art->glow,
-                              GLOW_STEPS);
-    int step = larger(6, shape->inside.height / 4);
-    int left = shape->inside.x;
-    int top = shape->inside.y;
-    int right = left + shape->inside.width;
-    int bottom = top + shape->inside.height;
-    for (int x = left; x <= right; x += step) {
-        canvas_fill_rect(&inside, (Rect){x, top, 1, bottom - top}, ink);
+    return step < SUN_MIDDLE ? color_between(colors->accent_alt, colors->accent, step, SUN_MIDDLE)
+                             : color_between(colors->accent, COLOR_RGB(239, 85, 189),
+                                             step - SUN_MIDDLE, SUN_STEPS - SUN_MIDDLE);
+}
+
+static bool sun_gap(int step)
+{
+    return (step >= 157 && step < 172) || (step >= 205 && step < 223);
+}
+
+static int sun_half(int half, int room)
+{
+    while (half * half < room) {
+        half++;
     }
-    for (int y = top; y < bottom; y += step) {
-        canvas_fill_rect(&inside, (Rect){left, y, right - left, 1}, ink);
+    while (half * half > room) {
+        half--;
+    }
+    return half;
+}
+
+static void draw_sun(const ChargeArt *art)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    Rect sun = art->layout.battery;
+    int rise = sun.width * shown_level(art->battery) / FULL_PERCENT;
+    int top = sun.y + sun.width - rise;
+    int half = 0;
+    for (int row = 0; row < rise; row++) {
+        half = sun_half(half, row * (sun.width - row));
+        int step = row * SUN_STEPS / sun.width;
+        if (!sun_gap(step)) {
+            Rect line = {sun.x + sun.width / 2 - half, top + row, half * 2, 1};
+            canvas_fill_rect(art->canvas, line, sun_color(colors, step));
+        }
+    }
+}
+
+static void draw_horizon(const ChargeArt *art)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    Rect sun = art->layout.battery;
+    Rect line = {0, sun.y + sun.width, art->theme->metrics.screen_width, HORIZON_HEIGHT};
+    canvas_fill_rect(art->canvas, line, colors->text);
+    line.x = sun.x;
+    line.width = sun.width;
+    canvas_fill_rect(art->canvas, line,
+                     color_between(colors->text, colors->accent, art->glow, GLOW_STEPS));
+}
+
+static void draw_battery(const ChargeArt *art)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    Rect meter = art->layout.battery;
+    int step = meter.width / METER_STEPS;
+    int edge = meter.width * shown_level(art->battery) / FULL_PERCENT;
+    Color rest = color_between(colors->backdrop_bottom, colors->text,
+                               2 + (!art->battery.known ? art->glow : 0), 8);
+    Color lit = color_between(colors->accent, colors->text, art->glow, GLOW_STEPS);
+    for (int index = 0; index < METER_STEPS; index++) {
+        int x = index * step;
+        Rect bar = {meter.x + x, meter.y, step - 2, 4};
+        canvas_fill_rect(art->canvas, bar, rest);
+        if (x < edge) {
+            bar.width = smaller(bar.width, edge - x);
+            canvas_fill_rect(art->canvas, bar, lit);
+        }
+        canvas_fill_rect(art->canvas, (Rect){bar.x, meter.y + 7, 1, index % 5 == 0 ? 4 : 2},
+                         colors->text_tertiary);
     }
 }
 
@@ -322,33 +299,23 @@ static IconId sign_of(HalBattery battery)
     return battery.usb_power && battery.charge_disabled ? ICON_PLUG : ICON_BOLT;
 }
 
-static void draw_battery(const ChargeArt *art)
-{
-    if (art->battery.charge_disabled) {
-        Color color = art->theme->colors.accent;
-        icon_draw(art->canvas, ICON_PLUG, art->layout.battery, (IconInk){color, color});
-        return;
-    }
-    BatteryShape shape = battery_shape(art);
-    draw_body(art, &shape);
-    draw_charge(art, &shape);
-    draw_wire_grid(art, &shape);
-}
-
 static void draw_scaled(const ChargeArt *art, Rect area, const char *text)
 {
     const Font *font = art->theme->fonts.title;
-    int width = text_width(font, text);
-    int scale = width * READOUT_SCALE <= area.width ? READOUT_SCALE : 1;
+    TextStyle style = {font, art->theme->colors.text, true};
+    int width = text_style_width(style, text);
+    bool fits = width * READOUT_SCALE <= area.width &&
+                font_line_height(font) * READOUT_SCALE <= area.height;
+    int scale = fits ? READOUT_SCALE : 1;
     int x = area.x + (area.width - width * scale) / 2;
     Canvas clipped = canvas_clipped(art->canvas, area);
     const char *cursor = text;
     for (uint32_t codepoint = utf8_next(&cursor); codepoint != 0; codepoint = utf8_next(&cursor)) {
         const Glyph *glyph = font_find_glyph(font, codepoint);
         if (glyph != NULL) {
-            int advance = glyph->advance * scale;
-            text_draw_glyph_scaled(&clipped, (TextStyle){font, art->theme->colors.text, false},
-                                   (Rect){x, area.y, advance, area.height}, codepoint, scale);
+            int advance = text_cell_width(style, codepoint, glyph->advance) * scale;
+            text_draw_glyph_scaled(&clipped, style, (Rect){x, area.y, advance, area.height},
+                                   codepoint, scale);
             x += advance;
         }
     }
@@ -370,113 +337,122 @@ static void draw_percent(const ChargeArt *art)
 static Color state_color(const ChargeArt *art)
 {
     const ThemeColors *colors = &art->theme->colors;
-    if (flowing(art->battery) || (art->battery.usb_power && full(art->battery))) {
+    if (art->battery.usb_power && full(art->battery)) {
         return tint(colors->success, colors->text);
     }
-    return colors->text_secondary;
+    return colors->text;
 }
 
-static void state_text(HalBattery battery, char *text, size_t capacity)
+static const char *state_text(HalBattery battery)
 {
     if (battery.charging && hal_power_battery_care() == PLUG_CARE_FULL_ONCE) {
-        StringBuilder builder = string_builder_make(text, capacity);
-        string_builder_append(&builder, i18n_text(STR_CHARGE_TO_FULL));
-        return;
+        return i18n_text(STR_CHARGE_TO_FULL);
     }
-    charge_screen_text(battery, text, capacity);
+    return charge_screen_text(battery);
+}
+
+static Rect sign_room(const ChargeArt *art, Rect status, int text, int icon)
+{
+    int overflow =
+        (status.width + text) / 2 + art->theme->metrics.padding / 2 + icon - status.width;
+    status.x -= overflow > 0 ? overflow : 0;
+    return status;
+}
+
+static void draw_sign(const ChargeArt *art, Rect area, int text, IconId sign)
+{
+    int height = font_line_height(art->theme->fonts.small);
+    int icon = icon_width(sign, height);
+    area.x += (area.width + text) / 2 + art->theme->metrics.padding / 2;
+    area.y += (area.height - height) / 2;
+    area.width = icon;
+    area.height = height;
+    icon_draw(art->canvas, sign, area,
+              (IconInk){art->theme->colors.accent, art->theme->colors.accent});
+}
+
+static bool sign_fits(const ChargeArt *art, int text, int icon)
+{
+    return text + art->theme->metrics.padding / 2 + icon <= art->layout.status.width;
 }
 
 static void draw_state(const ChargeArt *art)
 {
-    char text[TEXT_CAPACITY];
-    state_text(art->battery, text, sizeof text);
+    const char *text = state_text(art->battery);
     IconId sign = sign_of(art->battery);
     bool slow = art->battery.usb_power && art->battery.charge_idle;
     bool signed_state = flowing(art->battery) || slow || sign == ICON_PLUG;
-    int height = font_line_height(art->theme->fonts.small);
-    int reserve = signed_state ? art->theme->metrics.padding + 2 * icon_width(sign, height) : 0;
+    int icon = icon_width(sign, font_line_height(art->theme->fonts.small));
+    int reserve = signed_state ? art->theme->metrics.padding + 2 * icon : 0;
     const Font *font = art->theme->fonts.title;
     if (text_width(font, text) + reserve > art->layout.status.width) {
         font = art->theme->fonts.small;
     }
-    draw_label(art, art->layout.status, (TextStyle){font, state_color(art), false}, text);
+    int width = text_width(font, text);
+    signed_state = signed_state && sign_fits(art, width, icon);
+    Rect status =
+        signed_state ? sign_room(art, art->layout.status, width, icon) : art->layout.status;
+    draw_label(art, status, (TextStyle){font, state_color(art), false}, text);
     if (signed_state) {
-        Rect area = art->layout.status;
-        area.x += (area.width + text_width(font, text)) / 2 + art->theme->metrics.padding / 2;
-        area.y += (area.height - height) / 2;
-        area.width = icon_width(sign, height);
-        area.height = height;
-        icon_draw(art->canvas, sign, area,
-                  (IconInk){art->theme->colors.accent, art->theme->colors.accent});
+        draw_sign(art, status, width, sign);
     }
 }
 
-static void draw_speed(const ChargeArt *art, Rect area)
+static void draw_estimate(const ChargeArt *art, Rect area, TextStyle style, const char *summary)
 {
-    if (charging_rate.rate == 0) {
-        return;
+    char eta[TEXT_CAPACITY];
+    StringBuilder text = string_builder_make(eta, sizeof eta);
+    uint32_t minutes = charging_rate.minutes;
+    StringId pattern = minutes >= 60 ? STR_CHARGE_FULL_IN : STR_CHARGE_FULL_MINUTES;
+    i18n_format_counts(&text, pattern, minutes >= 60 ? minutes / 60 : minutes, minutes % 60);
+    int pad = art->theme->metrics.padding;
+    int eta_width = text_width(style.font, eta);
+    int summary_width = text_width(style.font, summary);
+    bool stacked = stacks_trend(art->theme);
+    if (eta_width + (stacked ? 0 : summary_width + 3 * pad) > area.width) {
+        text = string_builder_make(eta, sizeof eta);
+        i18n_format_counts(&text, STR_BATTERY_MINUTES_SHORT, minutes, 0);
+        eta_width = text_width(style.font, eta);
     }
-    int count = charging_rate.rate >= 45 ? 3 : charging_rate.rate >= 24 ? 2 : 1;
-    for (int glyph = 0; glyph < count; glyph++) {
-        for (int row = 0; row < 7; row++) {
-            int dx = row <= 3 ? row : 6 - row;
-            canvas_fill_rect(art->canvas,
-                             (Rect){area.x + area.width - 24 + glyph * 8 + dx,
-                                    area.y + (area.height - 7) / 2 + row, 2, 1},
-                             art->theme->colors.accent);
-        }
+    if (stacked) {
+        area.height /= 2;
+        draw_label(art, area, style, summary);
+        area.y += area.height;
+        draw_label(art, area, style, eta);
+    } else if (minutes == 0 || summary_width + eta_width + 3 * pad > area.width) {
+        draw_label(art, area, style, minutes ? eta : summary);
+    } else {
+        bool rtl = i18n_is_rtl();
+        int right = area.x + area.width - pad;
+        int left = area.x + pad;
+        area.width = summary_width;
+        area.x = rtl ? right - summary_width : left;
+        draw_label(art, area, style, summary);
+        area.width = eta_width;
+        area.x = rtl ? left : right - eta_width;
+        draw_label(art, area, style, eta);
     }
 }
 
 static void draw_trend(const ChargeArt *art)
 {
-    Rect area = art->layout.detail;
-    int pad = art->theme->metrics.padding;
-    int line = font_line_height(art->theme->fonts.small);
-    bool portrait = theme_is_portrait(art->theme);
-    Rect hint = area;
-    if (portrait) {
-        hint.y += 2 * line;
-        hint.height -= 2 * line;
-    } else {
-        area.width = (area.width - pad) / 2;
-        hint.x += area.width + pad;
-        hint.width = area.width;
+    const Theme *theme = art->theme;
+    footer_hints_draw(art->canvas, theme, art->layout.hint, HINTS);
+    if (!flowing(art->battery) || charging_rate.rate == 0) {
+        return;
     }
-    area.height = line;
     char rate[TEXT_CAPACITY];
     StringBuilder value = string_builder_make(rate, sizeof rate);
-    if (flowing(art->battery)) {
-        if (charging_rate.rate != 0) {
-            i18n_format_counts(&value, STR_CHARGE_RATE, charging_rate.rate, 0);
-        } else {
-            string_builder_append(&value, i18n_text(STR_CHARGE_MEASURING));
-        }
-    }
+    i18n_format_counts(&value, STR_CHARGE_RATE, charging_rate.rate, 0);
     char summary[TEXT_CAPACITY];
     StringBuilder text = string_builder_make(summary, sizeof summary);
-    StringId source = !art->battery.usb_power  ? STR_POWER_BATTERY
-                      : charging_rate.computer ? STR_CHARGE_COMPUTER
-                                               : STR_CHARGE_CHARGER;
+    StringId source = charging_rate.computer ? STR_CHARGE_COMPUTER : STR_CHARGE_CHARGER;
     const char *arguments[] = {i18n_text(source), rate};
     i18n_format(&text, STR_CHARGE_SUMMARY, arguments, 2);
-    TextStyle style = {art->theme->fonts.small, art->theme->colors.text_secondary, false};
-    Rect label = area;
-    label.width -= charging_rate.rate != 0 ? 26 : 0;
-    label_draw(art->canvas, style, (Label){label, summary});
-    draw_speed(art, area);
-    area.y += line;
-    if (charging_rate.minutes != 0 && flowing(art->battery)) {
-        text = string_builder_make(summary, sizeof summary);
-        StringId pattern =
-            charging_rate.minutes >= 60 ? STR_CHARGE_FULL_IN : STR_CHARGE_FULL_MINUTES;
-        i18n_format_counts(&text, pattern,
-                           charging_rate.minutes >= 60 ? charging_rate.minutes / 60
-                                                       : charging_rate.minutes,
-                           charging_rate.minutes % 60);
-        label_draw(art->canvas, style, (Label){area, summary});
-    }
-    label_draw_wrapped(art->canvas, style, (Label){hint, i18n_text(STR_CHARGE_MODE_HINT)});
+    Rect area = art->layout.detail;
+    area.height -= art->layout.hint.height;
+    TextStyle style = {theme->fonts.small, theme->colors.text_secondary, false};
+    draw_estimate(art, area, style, summary);
 }
 
 void charge_art_draw(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms)
@@ -487,11 +463,16 @@ void charge_art_draw(Canvas *canvas, const Theme *theme, HalBattery battery, uin
     ChargeArt art = {.canvas = canvas,
                      .theme = theme,
                      .battery = battery,
-                     .layout = layout_of(theme),
+                     .layout = art_layout(theme),
                      .glow = glow_at(battery, now_ms)};
     draw_stage(&art);
-    draw_header(&art);
-    draw_battery(&art);
+    if (shows_sun(theme)) {
+        draw_sun(&art);
+        draw_horizon(&art);
+    } else {
+        draw_header(&art);
+        draw_battery(&art);
+    }
     draw_percent(&art);
     draw_state(&art);
     draw_trend(&art);

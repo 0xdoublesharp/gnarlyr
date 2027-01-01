@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
 from dsd_fixture import signal, dsf, dff
-from echo_emulator.core1 import CLOCK_100_MHZ, CLOCK_200_MHZ, Core1, decode_stream
+from player_emulator.core1 import CLOCK_100_MHZ, CLOCK_200_MHZ, Core1, decode_stream
 
 ARGUMENTS = {}
 FRAMES = 4 * 4096 + 1000

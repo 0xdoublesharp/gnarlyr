@@ -10,6 +10,7 @@
 #include "hal/system.h"
 #include "ui/header.h"
 #include "ui/label.h"
+#include "ui/list_view.h"
 #include "ui/navigation.h"
 
 enum {
@@ -50,12 +51,6 @@ static StringId refusal(CardFormatScreen *screen)
     return powered() ? STRING_COUNT : STR_CARD_FORMAT_BATTERY;
 }
 
-static void message(CardFormatScreen *screen, StringId id)
-{
-    StringBuilder text = string_builder_make(screen->message, sizeof screen->message);
-    string_builder_append(&text, i18n_text(id));
-}
-
 static bool allowed(CardFormatScreen *screen)
 {
     StringId problem = refusal(screen);
@@ -64,7 +59,7 @@ static bool allowed(CardFormatScreen *screen)
     }
     screen->phase = PHASE_NOTICE;
     screen->screen.title = i18n_text(STR_CARD_FORMAT);
-    message(screen, problem);
+    screen->notice = problem;
     return false;
 }
 
@@ -102,10 +97,9 @@ static ScreenAction run(CardFormatScreen *screen)
     bool success = hal_card_format(screen->card, progress, screen);
     screen->phase = PHASE_NOTICE;
     screen->screen.title = i18n_text(STR_CARD_FORMAT);
-    StringId result = success ? STR_CARD_FORMAT_DONE : STR_CARD_FORMAT_FAILED;
-    message(screen, result);
+    screen->notice = success ? STR_CARD_FORMAT_DONE : STR_CARD_FORMAT_FAILED;
     if (screen->config.finished != NULL) {
-        screen->config.finished(result);
+        screen->config.finished(screen->notice);
         return screen_action_pop_to_root();
     }
     return screen_action_none();
@@ -121,6 +115,12 @@ static ScreenAction key(void *context, KeyEvent event, uint32_t now_ms)
     }
     if (screen->phase == PHASE_CONFIRM &&
         (intent == NAVIGATION_PREVIOUS || intent == NAVIGATION_NEXT)) {
+#if BOARD_INPUT_HAS_WHEEL
+        if (event.wheel && screen->erase == (intent == NAVIGATION_NEXT)) {
+            return screen_action_none();
+        }
+        list_view_at_edge = false;
+#endif
         screen->erase = !screen->erase;
     }
     if (intent != NAVIGATION_SELECT) {
@@ -171,6 +171,32 @@ static int draw_title(CardFormatScreen *screen, Canvas *canvas, Rect area)
     return words.height + pad / 2;
 }
 
+static void write_warning(const CardFormatScreen *screen, StringBuilder *text)
+{
+    char size[16];
+    StringBuilder number = string_builder_make(size, sizeof size);
+    uint32_t tenths = (uint32_t)(((uint64_t)screen->card.sectors * 512 + 50000000) / 100000000);
+    string_builder_append_unsigned(&number, tenths / 10);
+    string_builder_append_char(&number, '.');
+    string_builder_append_unsigned(&number, tenths % 10);
+    const char *arguments[] = {size, i18n_text(screen->card.sectors > SDHC_SECTORS
+                                                   ? STR_CARD_FORMAT_EXFAT
+                                                   : STR_CARD_FORMAT_FAT32)};
+    i18n_format(text, STR_CARD_FORMAT_WARNING, arguments, 2);
+}
+
+static void draw_message(const CardFormatScreen *screen, Canvas *canvas, TextStyle style, Rect area)
+{
+    char warning[192];
+    const char *message = i18n_text(screen->notice);
+    if (screen->phase != PHASE_NOTICE) {
+        StringBuilder text = string_builder_make(warning, sizeof warning);
+        write_warning(screen, &text);
+        message = warning;
+    }
+    label_draw_wrapped(canvas, style, (Label){area, message});
+}
+
 static void draw(void *context, Canvas *canvas)
 {
     CardFormatScreen *screen = context;
@@ -181,7 +207,7 @@ static void draw(void *context, Canvas *canvas)
     Rect text = {area.x + theme->metrics.padding, area.y + theme->metrics.padding + above,
                  area.width - 2 * theme->metrics.padding, area.height - 2 * row - above};
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
-    label_draw_wrapped(canvas, style, (Label){text, screen->message});
+    draw_message(screen, canvas, style, text);
     Rect bottom = {area.x, area.y + area.height - 2 * row, area.width, row};
     if (screen->phase == PHASE_CONFIRM) {
         draw_choice(screen, canvas, bottom, false);
@@ -191,7 +217,10 @@ static void draw(void *context, Canvas *canvas)
         bottom.x += theme->metrics.padding;
         bottom.width -= 2 * theme->metrics.padding;
         bottom.height = 2 * row;
-        label_draw_wrapped(canvas, style, (Label){bottom, i18n_text(STR_CARD_FORMAT_NEXT)});
+        label_draw_wrapped(
+            canvas, style,
+            (Label){bottom, i18n_text(BOARD_INPUT_HAS_WHEEL ? STR_CARD_FORMAT_NEXT_CENTER
+                                                            : STR_CARD_FORMAT_NEXT)});
     }
 }
 
@@ -204,19 +233,7 @@ static void start(void *context, uint32_t now_ms)
     screen->erase = false;
     screen->screen.title = i18n_text(STR_CARD_FORMAT);
     screen->screen.untitled_header = theme_is_portrait(screen->config.theme);
-    if (allowed(screen)) {
-        char size[16];
-        StringBuilder number = string_builder_make(size, sizeof size);
-        uint32_t tenths = (uint32_t)(((uint64_t)screen->card.sectors * 512 + 50000000) / 100000000);
-        string_builder_append_unsigned(&number, tenths / 10);
-        string_builder_append_char(&number, '.');
-        string_builder_append_unsigned(&number, tenths % 10);
-        const char *arguments[] = {size, i18n_text(screen->card.sectors > SDHC_SECTORS
-                                                       ? STR_CARD_FORMAT_EXFAT
-                                                       : STR_CARD_FORMAT_FAT32)};
-        StringBuilder text = string_builder_make(screen->message, sizeof screen->message);
-        i18n_format(&text, STR_CARD_FORMAT_WARNING, arguments, 2);
-    }
+    allowed(screen);
 }
 
 void card_format_screen_bind(CardFormatScreen *screen, CardFormatConfig config)
@@ -228,6 +245,9 @@ void card_format_screen_bind(CardFormatScreen *screen, CardFormatConfig config)
                  .context = screen,
                  .keys = SCREEN_KEYS_ALL,
                  .stays_on_wake = true,
+#if BOARD_INPUT_HAS_WHEEL
+                 .wheel_back = true,
+#endif
                  .untitled_header = theme_is_portrait(config.theme),
                  .enter = start,
                  .handle_key = key,

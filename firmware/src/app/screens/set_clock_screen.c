@@ -91,6 +91,7 @@ static ScreenAction save(SetClockScreen *editor, uint32_t now_ms)
 static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     SetClockScreen *editor = context;
+#if !BOARD_INPUT_HAS_WHEEL
     if (event.key == KEY_MENU) {
         if (event.gesture == KEY_GESTURE_PRESS || event.gesture == KEY_GESTURE_LONG_PRESS) {
             editor->field =
@@ -99,7 +100,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         }
         return screen_action_none();
     }
+#endif
     NavigationIntent intent = navigation_from_key(event).intent;
+    if (BOARD_INPUT_HAS_WHEEL && intent == NAVIGATION_SELECT &&
+        editor->field < SET_CLOCK_FIELDS - 1) {
+        editor->field++;
+        return screen_action_none();
+    }
     if (intent == NAVIGATION_SELECT) {
         return save(editor, now_ms);
     }
@@ -109,42 +116,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
     return navigation_exit_action(event);
 }
 
-static void number(StringBuilder *text, uint32_t value, int width)
+static void write_value(const SetClockScreen *editor, StringBuilder *text)
 {
-    if (width == 2 && value < 10) {
-        string_builder_append_char(text, '0');
-    }
-    string_builder_append_unsigned(text, value);
-}
-
-static void date_text(StringBuilder *text, CalendarDate date)
-{
-    number(text, date.year, 4);
-    string_builder_append_char(text, '-');
-    number(text, date.month, 2);
-    string_builder_append_char(text, '-');
-    number(text, date.day, 2);
-}
-
-const char *set_clock_screen_summary(const Settings *settings)
-{
-    static char summary[SET_CLOCK_TEXT_CAPACITY];
-    HalWallTime wall = hal_clock_wall();
-    StringBuilder text = string_builder_make(summary, sizeof summary);
-    if (wall.source == HAL_WALL_UNKNOWN) {
-        string_builder_append(&text, i18n_text(STR_SET_CLOCK_NOT_SET));
-    } else {
-        uint32_t local = clock_local_seconds(wall.utc_s, wall.offset_minutes);
-        date_text(&text, calendar_date(local / CALENDAR_DAY_SECONDS));
-        string_builder_append_char(&text, ' ');
-        clock_face_text(&text, clock_face(local, settings->clock_24h));
-    }
-    return summary;
-}
-
-static void value_text(SetClockScreen *editor)
-{
-    StringBuilder text = string_builder_make(editor->text, sizeof editor->text);
     uint32_t value = editor->field == SET_CLOCK_YEAR    ? editor->date.year
                      : editor->field == SET_CLOCK_MONTH ? editor->date.month
                      : editor->field == SET_CLOCK_DAY   ? editor->date.day
@@ -152,31 +125,42 @@ static void value_text(SetClockScreen *editor)
                                                         : editor->minute;
     if (editor->field == SET_CLOCK_OFFSET) {
         int offset = editor->offset_minutes;
-        string_builder_append_char(&text, offset < 0 ? '-' : '+');
+        string_builder_append_char(text, offset < 0 ? '-' : '+');
         offset = offset < 0 ? -offset : offset;
-        number(&text, (uint32_t)offset / 60, 2);
-        string_builder_append_char(&text, ':');
-        number(&text, (uint32_t)offset % 60, 2);
+        set_clock_number(text, (uint32_t)offset / 60, 2);
+        string_builder_append_char(text, ':');
+        set_clock_number(text, (uint32_t)offset % 60, 2);
     } else if (editor->field == SET_CLOCK_HOUR) {
-        clock_face_text(&text, clock_face(editor->hour * 3600u + editor->minute * 60u,
-                                          editor->config.settings->clock_24h));
+        clock_face_text(text, clock_face(editor->hour * 3600u + editor->minute * 60u,
+                                         editor->config.settings->clock_24h));
     } else {
-        number(&text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
+        set_clock_number(text, value, editor->field == SET_CLOCK_YEAR ? 4 : 2);
     }
 }
 
-static void centered(Canvas *canvas, const Theme *theme, Rect row, const char *text)
+static void centered(Canvas *canvas, TextStyle style, Rect row, const char *text)
 {
-    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
     label_draw(canvas, style, (Label){label_centered_area(style.font, row, text), text});
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint SET_CLOCK_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_SAVE},
+                                             {FOOTER_KEY_VOL, STR_HINT_CHANGE},
+                                             {FOOTER_KEY_PLAY, STR_HINT_NEXT}};
+#else
 static const FooterHint SET_CLOCK_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
                                              {FOOTER_KEY_PLAY, STR_HINT_SAVE},
                                              {FOOTER_KEY_MENU, STR_HINT_NEXT},
                                              {FOOTER_KEY_BACK, STR_CANCEL}};
-static const FooterHints SET_CLOCK_FOOTER = {
-    .items = SET_CLOCK_HINTS, .count = 4, .align = FOOTER_ALIGN_END};
+#endif
+
+static FooterHints footer_of(const SetClockScreen *editor)
+{
+    bool more = BOARD_INPUT_HAS_WHEEL && editor->field < SET_CLOCK_FIELDS - 1;
+    return (FooterHints){.items = SET_CLOCK_HINTS + more,
+                         .count = BOARD_INPUT_HAS_WHEEL ? 2 : 4,
+                         .align = FOOTER_ALIGN_END};
+}
 
 static void draw(void *context, Canvas *canvas)
 {
@@ -184,19 +168,25 @@ static void draw(void *context, Canvas *canvas)
     const Theme *theme = editor->config.theme;
     Rect area = theme_content_area(theme);
     int pad = theme->metrics.padding;
-    Rect hint = footer_hints_area(theme, area, SET_CLOCK_FOOTER);
+    canvas_fill_rect(canvas, area, theme->colors.background);
+    FooterHints footer = footer_of(editor);
+    Rect hint = footer_hints_area(theme, area, footer);
     int row_height = (hint.y - pad - area.y) / 3;
     Rect row = {pad, area.y, area.width - 2 * pad, row_height};
     header_draw(canvas, theme, editor->screen.title);
     label_draw_wrapped(canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
                        (Label){row, set_clock_screen_summary(editor->config.settings)});
     row.y += row_height;
-    centered(canvas, theme, row, i18n_text(FIELDS[editor->field]));
+    TextStyle style = {.font = theme->fonts.body, .color = theme->colors.text};
+    centered(canvas, style, row, i18n_text(FIELDS[editor->field]));
     row.y += row_height;
-    value_text(editor);
+    char value[SET_CLOCK_TEXT_CAPACITY];
+    StringBuilder text = string_builder_make(value, sizeof value);
+    write_value(editor, &text);
     canvas_fill_rect(canvas, row, theme_selection_fill(theme));
-    centered(canvas, theme, row, editor->text);
-    footer_hints_draw(canvas, theme, hint, SET_CLOCK_FOOTER);
+    style.color = theme_selected_ink(theme, true, style.color);
+    centered(canvas, style, row, value);
+    footer_hints_draw(canvas, theme, hint, footer);
 }
 
 Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
@@ -205,6 +195,10 @@ Screen *set_clock_screen_init(SetClockScreen *editor, SetClockConfig config)
     editor->screen = (Screen){.title = i18n_text(STR_SET_CLOCK),
                               .context = editor,
                               .hold_volume_keys = true,
+#if BOARD_INPUT_HAS_WHEEL
+                              .hold_back = true,
+                              .typing = true,
+#endif
                               .keys = SCREEN_KEYS_ALL,
                               .enter = enter,
                               .handle_key = handle_key,

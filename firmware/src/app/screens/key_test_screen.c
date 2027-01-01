@@ -70,17 +70,36 @@ static void draw_line(Canvas *canvas, TextStyle style, Rect *area, const char *t
     area->height -= height;
 }
 
+static int footer_height(const Theme *theme, int width)
+{
+    const Font *font = theme->fonts.small;
+    return font_line_height(font) *
+           (1 + label_wrap_count(font, i18n_text(STR_KEY_TEST_CAUTION), width));
+}
+
+int key_test_scale(const Theme *theme)
+{
+    Rect content = theme_content_area(theme);
+    int padding = theme->metrics.padding;
+    int room = content.height - 2 * padding - footer_height(theme, content.width - 2 * padding);
+    int below = font_line_height(theme->fonts.body);
+    below += theme_is_portrait(theme) ? font_line_height(theme->fonts.small) : 0;
+    bool fits = font_line_height(theme->fonts.title) * KEY_TEST_SCALE + below <= room;
+    return fits ? KEY_TEST_SCALE : 1;
+}
+
 static void draw_reading(Canvas *canvas, const Theme *theme, Rect *area, uint16_t reading)
 {
     char digits[KEY_TEST_NUMBER_CAPACITY];
     StringBuilder builder = string_builder_make(digits, sizeof digits);
     string_builder_append_unsigned(&builder, reading);
     TextStyle style = {theme->fonts.title, theme->colors.text, true};
-    int cell = text_digit_width(style.font) * KEY_TEST_SCALE;
-    int height = font_line_height(style.font) * KEY_TEST_SCALE;
+    int scale = key_test_scale(theme);
+    int cell = text_digit_width(style.font) * scale;
+    int height = font_line_height(style.font) * scale;
     Rect box = {area->x, area->y, cell, height};
     for (const char *digit = digits; *digit != '\0'; digit++) {
-        text_draw_glyph_scaled(canvas, style, box, (uint32_t)*digit, KEY_TEST_SCALE);
+        text_draw_glyph_scaled(canvas, style, box, (uint32_t)*digit, scale);
         box.x += cell;
     }
     TextStyle band = {theme->fonts.body, theme->colors.accent, false};
@@ -137,13 +156,11 @@ static void draw_history(Canvas *canvas, const KeyTestScreen *test, const Theme 
 static Rect draw_footer(Canvas *canvas, const Theme *theme, Rect area)
 {
     TextStyle style = {theme->fonts.small, theme->colors.text_tertiary, false};
-    const char *caution = i18n_text(STR_KEY_TEST_CAUTION);
-    int line = font_line_height(style.font);
-    int height = line * (1 + label_wrap_count(style.font, caution, area.width));
+    int height = footer_height(theme, area.width);
     Rect footer = {area.x, area.y + area.height - height, area.width, height};
     draw_line(canvas, (TextStyle){style.font, theme->colors.text, false}, &footer,
               i18n_text(STR_KEY_TEST_HINT));
-    label_draw_paragraph(canvas, style, (Label){footer, caution});
+    label_draw_paragraph(canvas, style, (Label){footer, i18n_text(STR_KEY_TEST_CAUTION)});
     return (Rect){area.x, area.y, area.width, area.height - height};
 }
 

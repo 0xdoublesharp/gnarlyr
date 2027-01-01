@@ -1,15 +1,5 @@
+#include "core/utf8.h"
 #include "fat_names.h"
-
-static size_t utf8_length_of(uint32_t code_point)
-{
-    if (code_point < 0x80) {
-        return 1;
-    }
-    if (code_point < 0x800) {
-        return 2;
-    }
-    return code_point < 0x10000 ? 3 : 4;
-}
 
 static void put_utf8(uint32_t code_point, size_t length, char *out)
 {
@@ -27,7 +17,7 @@ size_t fat_utf8_from_units(const uint16_t *units, size_t limit, char *out, size_
     size_t written = 0;
     uint32_t code_point = 0;
     while (fat_next_utf16(units, limit, &unit, &code_point)) {
-        size_t length = utf8_length_of(code_point);
+        size_t length = utf8_code_point_length(code_point);
         if (written + length + 1 > capacity) {
             break;
         }

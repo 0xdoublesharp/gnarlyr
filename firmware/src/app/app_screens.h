@@ -20,6 +20,7 @@
 #include "player.h"
 #include "screen_modules.h"
 #include "screens/bluetooth_screen.h"
+#include "screens/books_ui.h"
 #include "screens/calendar_screen.h"
 #include "screens/card_format_screen.h"
 #include "screens/cassette_flip_screen.h"
@@ -31,6 +32,7 @@
 #include "screens/moments_screen.h"
 #include "screens/now_playing_screen.h"
 #include "screens/quick_settings_screen.h"
+#include "screens/set_clock_screen.h"
 #include "screens/smart_list_screen.h"
 #include "screens/up_next_screen.h"
 #include "settings/settings.h"
@@ -46,53 +48,32 @@
 enum {
     HOME_ITEM_COUNT = SETTINGS_HOME_ITEM_COUNT,
     SHELF_COUNT = 2,
-    MUSIC_ITEM_COUNT = 12,
-    MUSIC_MENU_ITEM_COUNT = MUSIC_ITEM_COUNT + 2,
-    DIAGNOSTICS_ITEM_COUNT = 11 + DEBUG_LOOP_ABOUT_ROWS,
+    MUSIC_ITEM_COUNT = SETTINGS_MUSIC_CORE_COUNT,
+    MUSIC_MENU_ITEM_COUNT = SETTINGS_MUSIC_ITEM_COUNT,
+#ifdef ECHO_DEBUG_LOOP
+    DIAGNOSTICS_ITEM_COUNT = 10 + BOARD_AUDIO_HAS_BALANCED + BOARD_INPUT_HAS_HEADSET_REMOTE +
+        DEBUG_LOOP_ABOUT_ROWS,
+#else
+    DIAGNOSTICS_ITEM_COUNT = 6 + BOARD_AUDIO_HAS_BALANCED + BOARD_INPUT_HAS_HEADSET_REMOTE,
+#endif
     START_PATH_CAPACITY = 2
 };
-
-typedef struct HighRamOption {
-    bool run;
-    HalHighRamTest test;
-} HighRamOption;
 
 typedef struct AppOptions {
     bool show_frame_time;
     bool ignore_power_taps;
 } AppOptions;
 
+#ifdef ECHO_DEBUG_LOOP
 typedef struct ClockOption {
     bool failed;
 } ClockOption;
-
-typedef struct ToneOption {
-    bool tried;
-    HalToneResult result;
-} ToneOption;
-
-typedef struct LoopOption {
-    bool run;
-    HalLoopCycles cycles;
-} LoopOption;
-
-typedef struct Core1Option {
-    bool run;
-    HalCore1Test test;
-} Core1Option;
-
-typedef struct Core1AccelOption {
-    bool run;
-    HalCore1Accel result;
-} Core1AccelOption;
+#endif
 
 typedef struct BrowseEntry {
-    BrowsePool *pool;
-    const LibraryStore *store;
-    Screen *unavailable;
-    BrowseQuery query;
-    bool favorites;
-    Screen *fixed;
+    struct AppScreens *screens;
+    uint8_t source;
+    uint8_t kind;
     SpokenKind shelf;
     bool present;
 } BrowseEntry;
@@ -130,7 +111,9 @@ typedef struct PlayingModuleScreens {
 
 typedef struct AboutScreens {
     MenuScreen diagnostics;
+#ifdef ECHO_DEBUG_LOOP
     ClockOption diagnostic_clock;
+#endif
     MenuItem diagnostics_items[DIAGNOSTICS_ITEM_COUNT];
 #ifdef ECHO_DEBUG_LOOP
     MenuScreen stall_question;
@@ -143,23 +126,21 @@ typedef struct ViewsModuleScreens {
     CassetteFlipScreen cassette_flip;
     ClockScreen clock;
     CalendarScreen calendar;
-    LyricsScreen lyrics;
     ThemePicker themes;
     TrackQuestion delete_question;
 } ViewsModuleScreens;
 
 typedef struct FormatModuleScreens {
     CardFormatScreen card;
-#ifdef ECHO_DEBUG_LOOP
-    KeyTestScreen key_test;
-#endif
+    SetClockScreen set_clock;
+    LyricsScreen lyrics;
+    BooksUi books;
     AboutScreens about;
 } FormatModuleScreens;
 
 typedef struct SettingsModuleScreens {
     SettingsScreens settings;
     BluetoothScreen bluetooth;
-    HomeEditor home_editor;
 } SettingsModuleScreens;
 
 typedef struct ProfileModuleScreens {
@@ -170,6 +151,9 @@ typedef struct ProfileModuleScreens {
 
 typedef struct LibraryModuleScreens {
     DiscoveryScreen discovery;
+#ifdef ECHO_DEBUG_LOOP
+    KeyTestScreen key_test;
+#endif
 } LibraryModuleScreens;
 
 typedef struct AppModuleScreens {
@@ -193,24 +177,21 @@ typedef struct AppScreens {
     NowPlayingScreen now_playing;
     BrowseEntry browse_entries[MUSIC_ITEM_COUNT];
     BrowseEntry shelf_entries[SHELF_COUNT];
-    ToneOption tone;
-    LoopOption loop;
-    Core1Option core1;
-    Core1AccelOption core1_accel;
     MenuItem home_items[HOME_ITEM_COUNT];
     HomeArt home_art;
     MenuItem music_items[MUSIC_MENU_ITEM_COUNT];
-    HighRamOption high_ram;
     AppModuleScreens modules;
     Screen *shortcut_destination;
 } AppScreens;
 
 extern const HomeItem APP_HOME_ITEMS[HOME_ITEM_COUNT];
+extern const HomeItem APP_MUSIC_ITEMS[MUSIC_MENU_ITEM_COUNT];
 
 Screen *app_screens_init(AppScreens *screens, AppScreensContext context);
 void app_screens_arrange_home(AppScreens *screens);
 int app_screens_arrange_home_items(AppScreens *screens);
-int app_screens_home_position(const AppScreens *screens, const void *context);
+int app_screens_arrange_music_items(AppScreens *screens);
+int app_screens_menu_position(const MenuScreen *menu, const void *context);
 Screen *app_screens_usb_modes(AppScreens *screens, bool prompt);
 MenuItem app_screens_open_item(StringId label, Screen *target);
 Screen *app_screens_build_menu(MenuScreen *menu, StringId title, const MenuItem *items, int count,
@@ -224,4 +205,5 @@ static inline AboutScreens *app_screens_about(AppScreens *screens)
     return &screens->modules.format.about;
 }
 int app_screens_start_path(AppScreens *screens, StartScreen start, Screen **path);
+Screen *app_screens_take_destination(AppScreens *screens, const Screen *top);
 ScreenAction app_screens_artist_keys(void *context, KeyEvent event, uint32_t now_ms);

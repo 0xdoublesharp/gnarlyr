@@ -88,30 +88,97 @@ bool favorite_playlist_read(const Library *library, LibraryExtraPlaylist *extra,
     return true;
 }
 
-static StoreLoad read_file(const char *path, uint8_t *bytes, uint32_t capacity, uint32_t *length)
+typedef struct CopiesReader {
+    const char *path;
+    uint32_t second;
+    uint8_t *bytes;
+    uint32_t capacity;
+    bool (*decode)(const uint8_t *bytes, uint32_t length, void *list);
+    void *list;
+} CopiesReader;
+
+static StoreLoad read_copy(const CopiesReader *reader, uint32_t offset, uint32_t *length)
 {
     HalFile file;
-    if (!hal_file_open(&file, path)) {
+    if (!hal_file_open(&file, reader->path)) {
         return STORE_UNREADABLE;
     }
-    *length = file.size < capacity ? file.size : capacity;
-    bool read = hal_file_read(file, 0, bytes, *length);
+    uint32_t left = file.size > offset ? file.size - offset : 0;
+    *length = left < reader->capacity ? left : reader->capacity;
+    bool read = *length == 0 || hal_file_read(file, offset, reader->bytes, *length);
     hal_file_close(&file);
-    return read ? STORE_READY : STORE_UNREADABLE;
+    if (!read) {
+        return STORE_UNREADABLE;
+    }
+    return reader->decode(reader->bytes, *length, reader->list) ? STORE_READY : STORE_EMPTY;
+}
+
+static bool repair_first(const CopiesReader *reader, uint32_t length)
+{
+    return hal_file_write_at(reader->path, 0, reader->bytes, length) &&
+           read_copy(reader, 0, &length) == STORE_READY;
+}
+
+static StoreLoad read_copies(const CopiesReader *reader)
+{
+    uint32_t length = 0;
+    StoreLoad first = read_copy(reader, 0, &length);
+    if (first == STORE_READY) {
+        return first;
+    }
+    StoreLoad second = read_copy(reader, reader->second, &length);
+    if (first == STORE_UNREADABLE || second != STORE_READY) {
+        return first == STORE_UNREADABLE ? first : second;
+    }
+    if (repair_first(reader, length)) {
+        return STORE_READY;
+    }
+    second = read_copy(reader, reader->second, &length);
+    return second == STORE_READY ? STORE_CORRUPT : second;
+}
+
+static bool decode_favorites(const uint8_t *bytes, uint32_t length, void *list)
+{
+    return favorites_decode(bytes, length, list);
 }
 
 StoreLoad favorites_store_read(Favorites *favorites)
 {
     uint8_t bytes[FAVORITES_FILE_CAPACITY];
-    uint32_t length = 0;
-    StoreLoad load = read_file(FAVORITES_STORE_PATH, bytes, sizeof bytes, &length);
-    return load != STORE_READY || favorites_decode(bytes, length, favorites) ? load : STORE_EMPTY;
+    return read_copies(&(CopiesReader){.path = FAVORITES_STORE_PATH,
+                                       .second = FAVORITES_SECOND_COPY,
+                                       .bytes = bytes,
+                                       .capacity = sizeof bytes,
+                                       .decode = decode_favorites,
+                                       .list = favorites});
+}
+
+static bool decode_bookmarks(const uint8_t *bytes, uint32_t length, void *list)
+{
+    return bookmarks_decode(bytes, length, list);
+}
+
+static void make_room_for_second(void)
+{
+    HalFile file;
+    if (!hal_file_open(&file, SPOKEN_STORE_PATH)) {
+        return;
+    }
+    uint32_t size = file.size;
+    hal_file_close(&file);
+    if (size < SPOKEN_FILE_BYTES) {
+        (void)hal_file_grow(SPOKEN_STORE_PATH, SPOKEN_FILE_BYTES);
+    }
 }
 
 StoreLoad spoken_store_read(Bookmarks *bookmarks)
 {
     uint8_t bytes[BOOKMARKS_FILE_CAPACITY];
-    uint32_t length = 0;
-    StoreLoad load = read_file(SPOKEN_STORE_PATH, bytes, sizeof bytes, &length);
-    return load != STORE_READY || bookmarks_decode(bytes, length, bookmarks) ? load : STORE_EMPTY;
+    make_room_for_second();
+    return read_copies(&(CopiesReader){.path = SPOKEN_STORE_PATH,
+                                       .second = SPOKEN_SECOND_COPY,
+                                       .bytes = bytes,
+                                       .capacity = sizeof bytes,
+                                       .decode = decode_bookmarks,
+                                       .list = bookmarks});
 }

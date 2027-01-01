@@ -2,19 +2,23 @@
 #include "board.h"
 #include "core/deadline.h"
 #include "core/seam.h"
+#include "dac.h"
 #include "debug_probe.h"
+#include "device/restart_press.h"
 #include "gpio.h"
 #include "hal/clock.h"
 #include "registers.h"
 #include "trial.h"
 #include "usb.h"
+#include <stddef.h>
 
 #define GRF_PORT2_LOW_PULL (GRF_BASE + 0x50u)
 #define POWER_KEY_PULL_OFF 0x00200000u
 
 enum {
     POWER_POLL_MS = 250,
-    DAC_DISCHARGE_MS = 1000
+    DAC_DISCHARGE_MS = 1000,
+    SD_NAND_RELEASE_SETTLE_US = 5000
 };
 
 static const GpioPin POWER_KEY = {2, 5};
@@ -60,6 +64,9 @@ CORE_COLD void board_power_hold(void)
 __attribute__((noinline)) CORE_COLD static void usb_supply_pins_set(uint8_t flags)
 {
     const PinRef *pins = board_power_pair();
+    if (pins == NULL) {
+        return;
+    }
     for (uint32_t index = 0; index < BOARD_POWER_PAIR_PINS; index++) {
         gpio_configure((GpioPin){pins[index].port, pins[index].pin}, (flags & (1u << index)) != 0);
     }
@@ -94,12 +101,13 @@ usb_supply_follow(bool cable, bool known, uint16_t recent_mv, uint32_t now_ms)
     if (state->on == flags) {
         return false;
     }
-    if (cable && ((state->on ^ flags) & 1u) != 0) {
+    bool restart = cable && battery_care_changes_lookup(state->on, flags);
+    if (restart) {
         charge_tracker_init(&state->charge);
         charge_tracker_cable(&state->charge, true, now_ms);
     }
-    bool restart = cable && state->care == 2 && state->care_target_mv == 0 &&
-                   flags == BATTERY_CARE_OFF && state->on != BATTERY_CARE_OFF;
+    restart |= cable && state->care == 2 && state->care_target_mv == 0 &&
+               flags == BATTERY_CARE_OFF && state->on != BATTERY_CARE_OFF;
     state->on = flags;
     usb_supply_pins_set(flags);
     return restart;
@@ -125,6 +133,9 @@ void board_power_poll(void)
 
 void hal_power_set_battery_care(uint8_t mode)
 {
+    if (!BOARD_POWER_HAS_USB_SUPPLY_CONTROL) {
+        return;
+    }
     if (mode != supply.care_saved) {
         supply.care_saved = mode;
         hal_power_use_battery_care(mode);
@@ -133,9 +144,9 @@ void hal_power_set_battery_care(uint8_t mode)
 
 void hal_power_use_battery_care(uint8_t mode)
 {
-    if (mode != supply.care) {
+    if ((BOARD_POWER_HAS_USB_SUPPLY_CONTROL || BOARD_POWER_HAS_DAC_CHARGE) && mode != supply.care) {
         supply.care = mode;
-        supply.care_supply = BATTERY_CARE_FULL;
+        supply.care_supply = mode == HAL_POWER_CARE_OFF ? BATTERY_CARE_OFF : BATTERY_CARE_FULL;
         supply.care_known = false;
         supply.care_target_mv = 0;
         power_due = true;
@@ -193,12 +204,12 @@ CORE_COLD void board_power_sample(bool vbus)
                                                            .millivolts = recent,
                                                            .now_ms = now_ms});
     bool usb_power = state != CHARGE_ON_BATTERY;
-    if ((changed || restarted) && battery_gauge_known(&gauge)) {
+    bool known = battery_gauge_known(&gauge);
+    if ((changed || restarted) && known) {
         board_battery_restart();
         battery_gauge_restart(&gauge);
     }
     bool disabled = usb_power && supply.care_supply != BATTERY_CARE_FULL;
-    bool known = battery_gauge_known(&gauge);
     uint8_t percent = known ? battery_shown_percent(&board_power_display, &gauge, &supply.charge,
                                                     disabled ? CHARGE_ON_BATTERY : state)
                             : 0;
@@ -210,7 +221,7 @@ CORE_COLD void board_power_sample(bool vbus)
                                         .charging = shown == CHARGE_CHARGING,
                                         .usb_power = usb_power,
                                         .millivolts = recent};
-    board_debug_power_levels(vbus, status_high, now_ms);
+    board_debug_power_levels(vbus, status_high, now_ms, &gauge);
 }
 
 CORE_SEAM HalBattery hal_power_battery(void)
@@ -224,17 +235,41 @@ CORE_COLD BoardChargePin board_power_charge_pin(void)
                             .high = charge_status_ready && gpio_read(CHARGE_STATUS)};
 }
 
-CORE_SEAM CORE_COLD void board_power_cut(void)
+CORE_COLD static void wait_for_restart_press(void)
+{
+    RestartPress press = {0};
+    while (!restart_press_update(&press, board_power_key_down())) {
+        board_watchdog_kick();
+        board_panic_delay_ms(RESTART_PRESS_POLL_MS);
+    }
+    board_restart();
+}
+
+PROOF_SEAM CORE_COLD void board_power_cut(void)
 {
     board_backlight_off();
     board_bluetooth_off();
+    if (BOARD_POWER_SD_NAND_SHUTDOWN) {
+        if (BOARD_POWER_HAS_POWER_PAIR) {
+            usb_supply_pins_set(0);
+        } else {
+            GpioPin serial_out = {0, 14};
+            PinRef reset_pin = board_dac_pin(DAC_PIN_RESET);
+            GpioPin dac_reset = {reset_pin.port, reset_pin.pin};
+            gpio_mux(serial_out, GPIO_FUNCTION_GPIO);
+            gpio_output(serial_out, false);
+            if (reset_pin.present) {
+                gpio_mux(dac_reset, GPIO_FUNCTION_GPIO);
+                gpio_output(dac_reset, false);
+            }
+        }
+        board_delay_us(SD_NAND_RELEASE_SETTLE_US);
+    }
     __asm__ volatile("cpsid i" ::: "memory");
     board_start_record_power_off();
     usb_supply_pins_set(false);
     gpio_configure(POWER_HOLD, 0);
-    for (;;) {
-        board_watchdog_kick();
-    }
+    wait_for_restart_press();
 }
 
 __attribute__((noinline)) bool board_power_key_down(void)
@@ -245,9 +280,13 @@ __attribute__((noinline)) bool board_power_key_down(void)
 CORE_SEAM CORE_COLD void hal_power_off(bool battery_empty)
 {
     board_stall_pause(true);
+    board_backlight_off();
     board_audio_shut_down();
     board_debug_power_off();
-    board_delay_ms(DAC_DISCHARGE_MS);
+    uint32_t wait_ms = dac_path_discharge_remaining_ms(DAC_DISCHARGE_MS);
+    if (wait_ms > 0) {
+        board_delay_ms(wait_ms);
+    }
     while (board_power_key_down()) {
     }
     if (!battery_empty) {

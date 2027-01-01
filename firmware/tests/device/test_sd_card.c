@@ -177,7 +177,7 @@ static void an_sdhc_card_initialises_with_its_size_and_a_4_bit_bus(void)
     CHECK_EQUAL(SD_CLOCK_TRANSFER, card.clock);
 }
 
-static void high_speed_requires_both_a_supported_check_and_a_successful_switch(void)
+static void high_speed_requires_host_support_and_a_successful_card_switch(void)
 {
     FakeCard card = sdhc_card(100);
     set_bits(card.csd, 94, 1, 1);
@@ -194,6 +194,13 @@ static void high_speed_requires_both_a_supported_check_and_a_successful_switch(v
         CHECK_EQUAL(fault == 1 || fault == 3 ? 1 : 2, card.switches);
         CHECK_EQUAL(SD_CLOCK_TRANSFER, card.clock);
     }
+    host.switch_status = NULL;
+    card.fault = 0;
+    card.switches = 0;
+    CHECK(sd_card_init(&sd, &host));
+    CHECK(!sd.high_speed);
+    CHECK_EQUAL(0, card.switches);
+    CHECK_EQUAL(SD_CLOCK_TRANSFER, card.clock);
 }
 
 static void mmc_dividers_keep_each_speed_at_or_below_its_limits(void)
@@ -435,7 +442,7 @@ int main(void)
         TEST_CASE(a_failed_start_is_retried_each_second_up_to_ten_times),
         TEST_CASE(presence_rejects_bounce_and_handles_clock_wrap),
         TEST_CASE(an_sdhc_card_initialises_with_its_size_and_a_4_bit_bus),
-        TEST_CASE(high_speed_requires_both_a_supported_check_and_a_successful_switch),
+        TEST_CASE(high_speed_requires_host_support_and_a_successful_card_switch),
         TEST_CASE(mmc_dividers_keep_each_speed_at_or_below_its_limits),
         TEST_CASE(emmc_requires_a_supported_speed_and_clean_ready_transfer_status),
         TEST_CASE(the_commands_follow_the_sd_init_order),

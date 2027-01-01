@@ -17,7 +17,27 @@ NeonInk neon_art_ink(const Theme *theme, Color color)
     return (NeonInk){color, color_between(theme->colors.backdrop_top, color, 1, 4)};
 }
 
-static void line(Canvas *canvas, Point from, Point to, NeonInk ink)
+void neon_art_round(Canvas *canvas, Rect area, int radius, NeonFill fill)
+{
+    Rect visible = rect_intersection(area, canvas->clip);
+    int reach = 0;
+    for (int y = visible.y; y < visible.y + visible.height; y++) {
+        int row = y - area.y;
+        int rise = radius - (row < area.height - 1 - row ? row : area.height - 1 - row);
+        rise = rise > 0 ? rise : 0;
+        while (reach < radius && (reach + 1) * (reach + 1) + rise * rise <= radius * radius) {
+            reach++;
+        }
+        while (reach * reach + rise * rise > radius * radius) {
+            reach--;
+        }
+        int cut = radius - reach;
+        canvas_fill_rect(canvas, (Rect){area.x + cut, y, area.width - 2 * cut, 1},
+                         color_between(fill.top, fill.bottom, row, area.height));
+    }
+}
+
+void neon_art_stroke(Canvas *canvas, Point from, Point to, NeonInk ink)
 {
     Rect bounds = {from.x < to.x ? from.x : to.x, from.y < to.y ? from.y : to.y,
                    absolute(to.x - from.x) + 1, absolute(to.y - from.y) + 1};
@@ -67,10 +87,10 @@ void neon_art_line(Canvas *canvas, Point from, Point to, NeonInk ink)
     for (int side = -1; side <= 1; side += 2) {
         int x = horizontal ? 0 : side;
         int y = horizontal ? side : 0;
-        line(canvas, (Point){from.x + x, from.y + y}, (Point){to.x + x, to.y + y},
-             (NeonInk){ink.halo, ink.halo});
+        neon_art_stroke(canvas, (Point){from.x + x, from.y + y}, (Point){to.x + x, to.y + y},
+                        (NeonInk){ink.halo, ink.halo});
     }
-    line(canvas, from, to, ink);
+    neon_art_stroke(canvas, from, to, ink);
 }
 
 void neon_art_frame(Canvas *canvas, Rect area, NeonInk ink)

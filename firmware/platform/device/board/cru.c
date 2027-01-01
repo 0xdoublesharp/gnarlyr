@@ -36,8 +36,8 @@ void cru_stop_unused_clocks(void)
     static const struct {
         uint16_t offset;
         uint16_t mask;
-    } WORDS[] = {{0x88, 0x0007u}, {0x84, 0xDCD0u}, {0x94, 0x0606u}, {0x98, 0xE000u},
-                 {0xA0, 0x7DF2u}, {0xA4, 0x0002u}, {0x80, 0x1B20u}};
+    } WORDS[] = {{0x88, 0x0007u}, {0x84, 0xFCD0u}, {0x94, 0x0606u}, {0x98, 0xE000u},
+                 {0xA0, 0x7FF2u}, {0xA4, 0x0002u}, {0x80, 0x1B20u}};
     for (uint32_t index = 0; index < sizeof WORDS / sizeof WORDS[0]; index++) {
         uint32_t mask = WORDS[index].mask;
         register_write(CRU_BASE + WORDS[index].offset, (mask << BITS_PER_REGISTER) | mask);

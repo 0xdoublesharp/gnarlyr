@@ -36,9 +36,20 @@ static ScreenAction key(Key key, KeyGesture gesture)
 
 static void move(int field)
 {
-    while (editor.field != field) {
-        key(KEY_MENU, KEY_GESTURE_PRESS);
+    if (BOARD_INPUT_HAS_WHEEL && field < editor.field) {
+        editor.field = 0;
     }
+    while (editor.field != field) {
+        key(BOARD_INPUT_HAS_WHEEL ? KEY_PLAY : KEY_MENU, KEY_GESTURE_PRESS);
+    }
+}
+
+static ScreenAction save(void)
+{
+    if (BOARD_INPUT_HAS_WHEEL) {
+        move(SET_CLOCK_FIELDS - 1);
+    }
+    return key(KEY_PLAY, KEY_GESTURE_PRESS);
 }
 
 static void change(int amount)
@@ -76,7 +87,7 @@ static void fields_start_at_local_time_and_seconds_are_zeroed_on_save(void)
     CHECK_EQUAL(41, editor.minute);
     move(SET_CLOCK_MINUTE);
     change(1);
-    CHECK_EQUAL(SCREEN_ACTION_POP, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(SCREEN_ACTION_POP, save().type);
     CHECK_EQUAL(1794390120u, fake_hal_rtc_written());
     CHECK_EQUAL(1794390120u, hal_clock_wall().utc_s);
     CHECK_EQUAL(-480, hal_clock_wall().offset_minutes);
@@ -105,10 +116,20 @@ static void changing_months_and_years_clamps_leap_days(void)
 static void field_navigation_wraps_and_holds_change_values(void)
 {
     start(0, 0);
+#if BOARD_INPUT_HAS_WHEEL
+    for (int field = SET_CLOCK_YEAR; field < SET_CLOCK_FIELDS; field++) {
+        CHECK_EQUAL(field, editor.field);
+        CHECK(editor.screen.hold_back);
+        if (field < SET_CLOCK_FIELDS - 1) {
+            CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+        }
+    }
+#else
     key(KEY_MENU, KEY_GESTURE_LONG_PRESS);
     CHECK_EQUAL(SET_CLOCK_OFFSET, editor.field);
     key(KEY_MENU, KEY_GESTURE_PRESS);
     CHECK_EQUAL(SET_CLOCK_YEAR, editor.field);
+#endif
     move(SET_CLOCK_HOUR);
     key(KEY_VOLUME_DOWN, KEY_GESTURE_REPEAT);
     CHECK_EQUAL(23, editor.hour);
@@ -144,7 +165,7 @@ static void cancel_and_failed_writes_leave_wall_time_unchanged(void)
     editor.screen.enter(&editor, 0);
     change(1);
     fake_hal_set_rtc_answer((HalRtcRead){.status = HAL_RTC_NO_ACK});
-    CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, save().type);
     CHECK_EQUAL(1794390060u, hal_clock_wall().utc_s);
     CHECK(strcmp(toast.text, i18n_text(STR_SET_CLOCK_FAILED)) == 0);
 }
@@ -164,7 +185,9 @@ static void every_field_and_the_controls_fit_all_six_layouts(void)
                     cancel_shown |=
                         strstr(text_spy_entry(index)->shown, i18n_text(STR_CANCEL)) != NULL;
                 }
-                CHECK(cancel_shown);
+                CHECK_EQUAL(!BOARD_INPUT_HAS_WHEEL, cancel_shown);
+                CHECK(!BOARD_INPUT_HAS_WHEEL ||
+                      saw(i18n_text(field < SET_CLOCK_FIELDS - 1 ? STR_HINT_NEXT : STR_HINT_SAVE)));
             }
             CHECK(saw(i18n_text(STR_SET_CLOCK_ZONE)));
             CHECK(saw("-08:00"));
@@ -184,7 +207,7 @@ static void a_missing_extension_cannot_set_an_unknown_clock(void)
 {
     start(0, 0);
     fake_hal_break_module(EXTENSION_MODULE_NUMBER, true);
-    CHECK_EQUAL(SCREEN_ACTION_NONE, key(KEY_PLAY, KEY_GESTURE_PRESS).type);
+    CHECK_EQUAL(SCREEN_ACTION_NONE, save().type);
     CHECK_EQUAL(HAL_WALL_UNKNOWN, hal_clock_wall().source);
     CHECK_EQUAL(0, fake_hal_rtc_read_count());
     CHECK(strcmp(toast.text, i18n_text(STR_SET_CLOCK_FAILED)) == 0);

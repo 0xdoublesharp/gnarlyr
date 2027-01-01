@@ -1,6 +1,8 @@
 #include "parametric_screen.h"
 
+#include "core/i18n.h"
 #include "core/string_builder.h"
+#include "equalizer_plot.h"
 
 enum {
     RESET_ROW = SOUND_SHAPING_COUNT,
@@ -25,7 +27,8 @@ Rect sound_shaping_screen_slider(const ParametricScreen *editor, Canvas *canvas,
         canvas_fill_rect(canvas, (Rect){x, area.y + half / 2, theme->metrics.scrollbar_inset, half},
                          theme->colors.text_tertiary);
     }
-    int step = editor->shaping.positions[editor->list.selected] + SOUND_SHAPING_LIMIT;
+    int position = editor->shaping.positions[editor->list.selected];
+    int step = SOUND_SHAPING_LIMIT + (i18n_is_rtl() ? -position : position);
     int x = left + width * step / (2 * SOUND_SHAPING_LIMIT);
     canvas_fill_rect(canvas, (Rect){x - half / 2, area.y, half, height},
                      editor->adjusting ? theme->colors.accent_alt : theme->colors.accent);
@@ -71,7 +74,11 @@ void sound_shaping_screen_texts(ParametricScreen *editor)
 
 static void response(ParametricScreen *editor, bool audition)
 {
+    if (audition) {
+        equalizer_compare_edited(editor->config.compare);
+    }
     SettingsEqualizerCurve curve = {.is_parametric = true, .parametric = editor->working};
+    editor->response = equalizer_plot_response(editor);
     equalizer_response_make(editor->response, &curve);
     sound_shaping_screen_texts(editor);
     if (audition && editor->config.preview != NULL) {
@@ -104,6 +111,7 @@ void sound_shaping_screen_enter(ParametricScreen *editor)
 
 static void restore(ParametricScreen *editor)
 {
+    equalizer_compare_end(editor->config.compare);
     editor->working = editor->kept;
     editor->shaping = editor->kept_shaping;
     editor->base = editor->kept;
@@ -132,6 +140,9 @@ static void commit(ParametricScreen *editor, int slot)
     editor->kept_base_slot = editor->base_slot;
     editor->adjusting = false;
     editor->previewing = false;
+    if (equalizer_compare_end(editor->config.compare)) {
+        response(editor, false);
+    }
 }
 
 static void change_base(ParametricScreen *editor, int step)

@@ -7,6 +7,7 @@
 #include "core/string_builder.h"
 #include "core/utf8.h"
 #include "hal/storage.h"
+#include "library/library_names.h"
 #include "listening_work.h"
 #include "ui/header.h"
 #include "ui/label.h"
@@ -178,7 +179,7 @@ static bool capture(MomentsScreen *screen)
     *moment = (Moment){.position_ms = status.position_ms};
     if (mix_identity_read(player->library, status.track, &moment->identity) != STORE_READY ||
         !library_read_track(player->library, status.track, &track) ||
-        !library_read_string(player->library, track.title, title, sizeof title)) {
+        !library_shown_title(player->library, &track, title, sizeof title)) {
         message(screen, STR_MOMENT_FAILED);
         return false;
     }
@@ -286,8 +287,8 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
         show_list(screen);
     } else if (!working(screen)) {
         if (navigation.intent == NAVIGATION_NEXT || navigation.intent == NAVIGATION_PREVIOUS) {
-            list_view_move(&screen->list, navigation.intent == NAVIGATION_NEXT ? 1 : -1, true,
-                           now_ms);
+            list_view_move(&screen->list, navigation.intent == NAVIGATION_NEXT ? 1 : -1,
+                           !event.wheel, now_ms);
             cache_rows(screen);
         } else if (navigation.intent == NAVIGATION_SELECT) {
             select_row(screen);
@@ -409,6 +410,9 @@ Screen *moments_screen_init(MomentsScreen *screen, MomentsScreenConfig config)
                               .keys = SCREEN_KEYS_SHARED,
                               .stays_on_wake = true,
                               .enter = enter,
+#if BOARD_INPUT_HAS_WHEEL
+                              .wheel_back = true,
+#endif
                               .handle_key = handle_key,
                               .update = update,
                               .draw = draw};

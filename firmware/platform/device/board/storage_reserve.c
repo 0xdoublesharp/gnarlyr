@@ -1,44 +1,41 @@
 #include "device/storage_reserve.h"
 
+#include <stddef.h>
 #include <stdint.h>
 
+#include "audio_dsp.h"
+#include "board.h"
 #include "core/seam.h"
-#include "device/audio_dsp.h"
-#include "overlay.h"
 
-static CORE_COLD bool load_dsp_window(uint32_t module)
+static CORE_COLD const StorageReserveEntry *enter_reserve(const FatVolume *volume,
+                                                          uint8_t *previous)
 {
-    const BoardOverlay overlay = {.image_offset = 0,
-                                  .magic = AUDIO_MODULE_MAGIC(module),
-                                  .base = (uint8_t *)(uintptr_t)AUDIO_DSP_BASE,
-                                  .capacity = AUDIO_DSP_BYTES,
-                                  .module = module};
-    return board_overlay_load(&overlay);
+    uint32_t module = volume->type == FAT_TYPE_EXFAT ? STORAGE_RESERVE_EXFAT_MODULE_NUMBER
+                                                     : STORAGE_RESERVE_MODULE_NUMBER;
+    return board_audio_dsp_borrow(module, previous);
 }
 
-static CORE_COLD FatReserveResult run(FatVolume *volume, const char *path, uint32_t size, bool grow)
+CORE_COLD FatReserveResult fat_reserve_request(FatVolume *volume, const char *path,
+                                               const FatReserveRequest *request)
 {
-    uint8_t previous = board_overlay_dsp_module();
-    FatReserveResult result = FAT_RESERVE_FAILED;
-    if (load_dsp_window(STORAGE_RESERVE_MODULE_NUMBER)) {
-        const StorageReserveEntry *entry =
-            (const StorageReserveEntry *)(uintptr_t)(AUDIO_DSP_BASE + OVERLAY_HEADER_BYTES);
-        if (entry->magic == STORAGE_RESERVE_MODULE_MAGIC) {
-            result = grow ? entry->grow(volume, path, size) : entry->reserve(volume, path, size);
-        }
-    }
-    if (previous != 0 && previous != STORAGE_RESERVE_MODULE_NUMBER) {
-        (void)load_dsp_window(previous);
-    }
+    uint8_t previous;
+    const StorageReserveEntry *entry = enter_reserve(volume, &previous);
+    FatReserveResult result =
+        entry != NULL ? entry->reserve(volume, path, request) : FAT_RESERVE_UNAVAILABLE;
+    board_audio_dsp_return(previous);
     return result;
 }
 
 CORE_COLD FatReserveResult fat_reserve(FatVolume *volume, const char *path, uint32_t size)
 {
-    return run(volume, path, size, false);
+    return fat_reserve_request(volume, path, &(FatReserveRequest){.size = size});
 }
 
-CORE_COLD FatReserveResult fat_grow(FatVolume *volume, const char *path, uint32_t size)
+CORE_COLD bool fat_delete(FatVolume *volume, const char *path)
 {
-    return run(volume, path, size, true);
+    uint8_t previous;
+    const StorageReserveEntry *entry = enter_reserve(volume, &previous);
+    bool removed = entry != NULL && entry->file_delete(volume, path);
+    board_audio_dsp_return(previous);
+    return removed;
 }

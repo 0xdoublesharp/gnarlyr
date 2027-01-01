@@ -9,18 +9,19 @@
 #include "fixture_library.h"
 #include "headphone_store.h"
 #include "library_store.h"
+#include "music_menu.h"
 #include "settings/settings.h"
 #include "settings_store.h"
+#include "wheel_tap.h"
 
 enum {
-    MUSIC_ALBUMS_INDEX = 0,
-    SHUFFLE_ROW = 1,
-    REPEAT_ROW = 2,
-    SLEEP_ROW = 3,
-    EQUALIZER_ROW = 5,
-    SPEED_ROW = 7,
-    LYRICS_ROW = 8,
-    AB_ROW = 9
+    SHUFFLE_ROW = 2,
+    REPEAT_ROW = 3,
+    SLEEP_ROW = 4,
+    EQUALIZER_ROW = 6,
+    SPEED_ROW = 8,
+    LYRICS_ROW = 9,
+    AB_ROW = 10
 };
 
 static uint32_t now_ms;
@@ -39,6 +40,9 @@ static void wait_ms(uint32_t duration)
 
 static void tap(Key key)
 {
+    if (wheel_tap(key, &now_ms)) {
+        return;
+    }
     fake_hal_queue_transition(key, true, now_ms);
     fake_hal_queue_transition(key, false, now_ms + 30);
     wait_ms(40);
@@ -89,7 +93,7 @@ static void start_with(Settings chosen)
     app_start();
     wait_ms(1200);
     tap(KEY_PLAY);
-    for (int row = 0; row < MUSIC_ALBUMS_INDEX; row++) {
+    for (int row = 0; row < music_row(MUSIC_ALBUMS); row++) {
         tap(KEY_VOLUME_UP);
     }
     tap(KEY_PLAY);

@@ -69,6 +69,7 @@ static StoreResult finish(OrderPublish *job, bool success)
     if (!success) {
         return STORE_FAILED;
     }
+    job->player->paused_position_ms = job->position_ms;
     player_toggle_pause(job->player);
     return STORE_DONE;
 }

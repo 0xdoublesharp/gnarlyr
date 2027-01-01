@@ -68,7 +68,7 @@ class ToolCliBoundaryTest(unittest.TestCase):
         (self.music / "Complete.m3u").write_text("song.flac\n")
         (self.music / "Mix.m3u").write_text("missing.flac\n")
         model, _ = echo_sync.build_library(self.music)
-        self.assertIn("skipped (tags unreadable)", self.output.getvalue())
+        self.assertIn("skipped broken.flac:", self.output.getvalue())
         self.assertIn("not found", self.output.getvalue())
         with mock.patch.object(library_index, "encode_library", side_effect=ValueError("too many tracks")):
             with self.assertRaisesRegex(echo_sync.SyncError, "too big"):

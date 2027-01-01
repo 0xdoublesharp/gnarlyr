@@ -5,6 +5,7 @@
 #include "device/image_crc.h"
 #include "device/slot_copy.h"
 #include "device/updater.h"
+#include "hal/board_caps.h"
 
 enum {
     IMAGE_SIZE = 0x500004,
@@ -36,6 +37,8 @@ typedef struct FakeStorage {
     WriteRecord log[LOG_CAPACITY];
     int writes;
     uint32_t fail_lba;
+    uint32_t fail_read_lba;
+    bool fail_read_once;
     uint32_t corrupt_lba;
 } FakeStorage;
 
@@ -74,7 +77,7 @@ static uint8_t *valid_image(uint8_t seed)
     }
     put_le32(image + 0x1F4, FW_SIZE);
     memset(image + 0x10, 0, 8);
-    memcpy(image + 0x10, FIRMWARE_ID, sizeof FIRMWARE_ID - 1);
+    memcpy(image + 0x10, FIRMWARE_IMAGE_ID, sizeof FIRMWARE_IMAGE_ID - 1);
     memcpy(image + 0x1F8, "RKnanoFW", 8);
     put_le32(image + 0x80, PAYLOAD_END);
     for (uint32_t index = CODE_OFFSET; index < PAYLOAD_END; index++) {
@@ -109,7 +112,11 @@ static uint8_t *broken_image(uint32_t offset, uint32_t value)
 static bool storage_read(void *context, uint32_t lba, uint32_t count, void *buffer)
 {
     (void)context;
-    if (lba + count > STORAGE_SECTORS) {
+    if (lba + count > STORAGE_SECTORS ||
+        (storage.fail_read_lba >= lba && storage.fail_read_lba < lba + count)) {
+        if (storage.fail_read_once) {
+            storage.fail_read_lba = UINT32_MAX;
+        }
         return false;
     }
     memcpy(buffer, storage.sectors + (size_t)lba * 512, (size_t)count * 512);
@@ -176,6 +183,7 @@ static void reset(uint8_t *image, uint32_t size)
     memset(&storage, 0, sizeof storage);
     storage.sectors = calloc(STORAGE_SECTORS, 512);
     storage.fail_lba = UINT32_MAX;
+    storage.fail_read_lba = UINT32_MAX;
     storage.corrupt_lba = UINT32_MAX;
     file = (FakeFile){image, size};
     progress_reports = 0;
@@ -206,7 +214,7 @@ static void a_valid_image_passes_the_check(void)
     reset(valid_image(1), IMAGE_SIZE);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, false));
 }
 
 static void check_invalid(uint8_t *image, uint32_t size)
@@ -214,7 +222,7 @@ static void check_invalid(uint8_t *image, uint32_t size)
     reset(image, size);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, false));
 }
 
 static void images_with_the_wrong_shape_or_damage_are_invalid(void)
@@ -242,7 +250,7 @@ static void an_image_that_does_not_fit_a_slot_is_invalid(void)
     UpdateStorage small = target();
     small.slot_sectors = FW_SECTORS - 1;
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &small));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &small, false));
 }
 
 static void the_installed_image_is_recognised(void)
@@ -253,7 +261,7 @@ static void the_installed_image_is_recognised(void)
     memcpy(storage.sectors + (size_t)SLOT_2 * 512, image, FW_END);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
 }
 
 static void a_change_beyond_resident_code_is_recognised(void)
@@ -263,11 +271,11 @@ static void a_change_beyond_resident_code_is_recognised(void)
     memcpy(storage.sectors + (size_t)SLOT_1 * 512, image, FW_END);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
 
     image[USB_OVERLAY_PAYLOAD_OFFSET] ^= 1;
     seal(image);
-    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, false));
 }
 
 static void installing_fills_both_slots_with_the_image(void)
@@ -393,6 +401,41 @@ static void with_slot_1_invalid_a_failed_slot_1_write_leaves_slot_2_untouched(vo
     free(kept);
 }
 
+static void with_slot_1_invalid_and_slot_2_unreadable_slot_1_is_written_first(void)
+{
+    uint32_t read_faults[] = {SLOT_2, SLOT_2 + FW_SIZE / 512};
+    for (size_t index = 0; index < TEST_CASE_COUNT(read_faults); index++) {
+        uint8_t *image = valid_image((uint8_t)(13 + index));
+        uint8_t *kept = valid_image((uint8_t)(15 + index));
+        reset(image, IMAGE_SIZE);
+        memcpy(storage.sectors + (size_t)SLOT_2 * 512, kept, FW_END);
+        storage.fail_read_lba = read_faults[index];
+        storage.fail_lba = SLOT_1 + 2 * CHUNK_SECTORS;
+        UpdateStorage storage_target = target();
+        UpdateFile update = source();
+        CHECK(!updater_install(&update, &storage_target, progress(), install_buffer));
+        CHECK(first_write_into(SLOT_1) != -1);
+        CHECK_EQUAL(-1, first_write_into(SLOT_2));
+        CHECK(slot_holds(SLOT_2, kept));
+        free(kept);
+    }
+
+    uint8_t *image = valid_image(17);
+    uint8_t *kept = valid_image(18);
+    reset(image, IMAGE_SIZE);
+    memcpy(storage.sectors + (size_t)SLOT_2 * 512, kept, FW_END);
+    storage.fail_read_lba = SLOT_2;
+    storage.fail_read_once = true;
+    UpdateStorage storage_target = target();
+    UpdateFile update = source();
+    CHECK(updater_install(&update, &storage_target, progress(), install_buffer));
+    CHECK(slot_holds(SLOT_1, image));
+    CHECK(slot_holds(SLOT_2, image));
+    CHECK(last_write_into(SLOT_1) < first_write_into(SLOT_2));
+    CHECK(!progress_went_backwards);
+    free(kept);
+}
+
 static void with_both_slots_valid_slot_2_is_written_first(void)
 {
     uint8_t *image = valid_image(11);
@@ -434,13 +477,30 @@ static void the_image_in_slot_1_is_installed_whatever_slot_2_holds(void)
     memset(storage.sectors + (size_t)SLOT_2 * 512, 0xFF, CHUNK_SECTORS * 512);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, false));
+}
+
+static void a_both_slot_request_checks_the_backup_and_image_crc(void)
+{
+    uint8_t *image = valid_image(1);
+    reset(image, IMAGE_SIZE);
+    memcpy(storage.sectors + (size_t)SLOT_1 * 512, image, FW_END);
+    UpdateStorage storage_target = target();
+    UpdateFile update = source();
+    CHECK_EQUAL(UPDATE_VALID, updater_check(&update, &storage_target, true));
+    memcpy(storage.sectors + (size_t)SLOT_2 * 512, image, FW_END);
+    CHECK_EQUAL(UPDATE_ALREADY_INSTALLED, updater_check(&update, &storage_target, true));
+    image[FW_END] ^= 1;
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, true));
 }
 
 static void an_update_file_is_removed_unless_its_install_failed(void)
 {
     CHECK(updater_should_remove_file(UPDATE_VALID, true));
     CHECK(updater_should_remove_file(UPDATE_STOCK, true));
+    CHECK(updater_should_remove_file(UPDATE_OTHER, true));
+    CHECK_EQUAL(BOARD_UPDATER_PROFILE != BOARD_UPDATER_ECHO,
+                updater_should_remove_file(UPDATE_OTHER, false));
     CHECK(!updater_should_remove_file(UPDATE_VALID, false));
     CHECK(!updater_should_remove_file(UPDATE_STOCK, false));
     CHECK(updater_should_remove_file(UPDATE_ALREADY_INSTALLED, false));
@@ -453,7 +513,7 @@ static void without_scratch_memory_nothing_is_checked_or_written(void)
     updater_use_scratch(NULL);
     UpdateStorage storage_target = target();
     UpdateFile update = source();
-    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target));
+    CHECK_EQUAL(UPDATE_INVALID, updater_check(&update, &storage_target, false));
     CHECK(!updater_install(&update, &storage_target, progress(), NULL));
     CHECK_EQUAL(0, storage.writes);
 }
@@ -469,6 +529,7 @@ int main(void)
         TEST_CASE(the_installed_image_is_recognised),
         TEST_CASE(a_change_beyond_resident_code_is_recognised),
         TEST_CASE(the_image_in_slot_1_is_installed_whatever_slot_2_holds),
+        TEST_CASE(a_both_slot_request_checks_the_backup_and_image_crc),
         TEST_CASE(installing_fills_both_slots_with_the_image),
         TEST_CASE(each_slot_is_invalidated_first_and_completed_last),
         TEST_CASE(chunks_that_already_match_are_not_rewritten),
@@ -476,6 +537,7 @@ int main(void)
         TEST_CASE(a_block_that_reads_back_wrong_fails_the_install),
         TEST_CASE(with_slot_1_invalid_the_only_bootable_slot_2_is_overwritten_last),
         TEST_CASE(with_slot_1_invalid_a_failed_slot_1_write_leaves_slot_2_untouched),
+        TEST_CASE(with_slot_1_invalid_and_slot_2_unreadable_slot_1_is_written_first),
         TEST_CASE(with_both_slots_valid_slot_2_is_written_first),
         TEST_CASE(an_update_file_is_removed_unless_its_install_failed),
         TEST_CASE(without_scratch_memory_nothing_is_checked_or_written),

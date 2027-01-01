@@ -61,6 +61,7 @@ typedef struct MixTapeWrite {
 } MixTapeWrite;
 
 bool mix_tape_path(uint16_t slot, uint8_t bank, char *path);
+bool mix_disc_path(uint16_t slot, uint8_t bank, char *path);
 void mix_measure_begin(MixMeasure *measure, MixSource source);
 StoreResult mix_measure_step(MixMeasure *measure);
 bool mix_tape_write_begin(MixTapeWrite *job, StoreFile file, const MixMeasure *measured,

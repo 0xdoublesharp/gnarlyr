@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "default_theme.h"
 #include "fake_hal.h"
 #include "fixture_library.h"
@@ -52,9 +53,10 @@ static void every_length_choice_shows_its_complete_budget(void)
             Screen *screen = mixtape_ui_api()->init(
                 &mixtapes, (MixtapeUiConfig){.player = &player, .theme = &theme});
             screen->enter(screen->context, 0);
-            list_view_select(&mixtapes.list, 2, 0);
+            CHECK(strcmp(mixtapes.model.label(&mixtapes, 0), i18n_text(STR_MIX_NEW)) == 0);
             screen->handle_key(screen->context,
                                (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_PRESS}, 1);
+            CHECK(strcmp(screen->title, i18n_text(STR_MIX_FORMAT)) == 0);
             Canvas canvas = canvas_make(
                 pixels, (Rect){0, 0, theme.metrics.screen_width, theme.metrics.screen_height});
             text_spy_reset();

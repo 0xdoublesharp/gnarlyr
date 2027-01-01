@@ -4,7 +4,7 @@
 #include "ui/label.h"
 
 enum {
-    SUNSET_RAY_START = 8
+    SUNSET_RAY_START = BOARD_COMPACT_DISPLAY ? 5 : 8
 };
 
 static int smaller(int first, int second)
@@ -42,6 +42,11 @@ static void stars(const SunsetArt *art, Canvas *canvas)
     }
 }
 
+static bool builtin(const SunsetArt *art, AppearanceTheme appearance)
+{
+    return art->theme->visual_style == NULL && art->theme->appearance == appearance;
+}
+
 static void sky(const SunsetArt *art, Canvas *canvas)
 {
     const ThemeColors *colors = &art->theme->colors;
@@ -51,7 +56,9 @@ static void sky(const SunsetArt *art, Canvas *canvas)
     Rect lower = {scene->stage.x, glow, scene->stage.width, scene->horizon - glow};
     canvas_fill_gradient(canvas, upper, colors->backdrop_top, colors->backdrop_bottom);
     canvas_fill_gradient(canvas, lower, colors->backdrop_bottom, glow_color(colors));
-    if (touches(canvas, upper)) {
+    if (touches(canvas, upper) && !builtin(art, APPEARANCE_CLASSIC) &&
+        !builtin(art, APPEARANCE_GRAPHITE) && !builtin(art, APPEARANCE_INSTRUMENT) &&
+        !builtin(art, APPEARANCE_SLEEVE)) {
         stars(art, canvas);
     }
 }
@@ -64,12 +71,21 @@ bool sunset_art_peak_lit(const MeterState *meter, int channel, uint32_t now_ms)
 SunsetArt sunset_art_make(const Theme *theme, Rect stage, const MeterState *meter, bool sun_meter)
 {
     const ThemeColors *colors = &theme->colors;
-    return (SunsetArt){.theme = theme,
-                       .scene = sunset_scene_of(theme, stage),
-                       .meter = meter,
-                       .sun_meter = sun_meter,
-                       .crown = color_between(colors->accent_alt, colors->text, 1, 2),
-                       .base = color_between(colors->accent_alt, colors->danger, 1, 2)};
+    SunsetArt art = {.theme = theme,
+                     .scene = sunset_scene_of(theme, stage),
+                     .meter = meter,
+                     .sun_meter = sun_meter};
+    if (builtin(&art, APPEARANCE_NEON_NOIR) || builtin(&art, APPEARANCE_SUNSET)) {
+        art.crown = builtin(&art, APPEARANCE_NEON_NOIR) ? COLOR_RGB(255, 211, 133) : colors->accent;
+        art.base = colors->accent_alt;
+    } else if (builtin(&art, APPEARANCE_SLEEVE)) {
+        art.crown = colors->accent_alt;
+        art.base = colors->accent;
+    } else {
+        art.crown = color_between(colors->accent_alt, colors->text, 1, 2);
+        art.base = color_between(colors->accent_alt, colors->danger, 1, 2);
+    }
+    return art;
 }
 
 static Color sun_hot(const SunsetArt *art, int y)
@@ -104,9 +120,84 @@ static bool sun_rows(const SunsetArt *art, Canvas *canvas, SunsetRow row)
     return true;
 }
 
+static void receiver(const SunsetArt *art, Canvas *canvas)
+{
+    const ThemeColors *colors = &art->theme->colors;
+    const SunsetScene *scene = &art->scene;
+    int step = larger(3, scene->stage.width / 36);
+    int top = sunset_scene_top(scene);
+    int span = scene->horizon - top;
+    for (int i = -16; i <= 16; i++) {
+        int x = scene->sun.x + i * step;
+        int length = span / (i % 4 == 0 ? 3 : 6);
+        Color ink = i % 4 == 0 ? colors->text_secondary : colors->scrollbar_thumb;
+        canvas_fill_rect(canvas, (Rect){x, top, 1, length}, ink);
+    }
+    canvas_fill_rect(canvas, (Rect){scene->sun.x - 1, top, 3, span}, colors->accent_alt);
+    canvas_fill_rect(canvas, (Rect){scene->sun.x - 3, top, 7, 4}, colors->accent_alt);
+}
+
+static void groove(Canvas *canvas, Rect line, int inner, Color color)
+{
+    int width = line.width / 2 - larger(0, inner);
+    int right = line.x + line.width - width;
+    line.width = width;
+    canvas_fill_rect(canvas, line, color);
+    line.x = right;
+    canvas_fill_rect(canvas, line, color);
+}
+
+static void draw_ring(const SunsetArt *art, Canvas *canvas, const SunsetScene *ring, bool record)
+{
+    const ThemeColors *ink = &art->theme->colors;
+    int first = larger(canvas->clip.y, sunset_scene_top(ring) + 1);
+    int end = smaller(canvas->clip.y + canvas->clip.height,
+                      smaller(ring->horizon, ring->sun.y + ring->radius));
+    bool label = ring->radius <= art->scene.radius / 3;
+    int previous = sunset_scene_half_width(ring, first - 1);
+    for (int y = first; y < end; y++) {
+        int half = sunset_scene_half_width(ring, y);
+        Rect line = {ring->sun.x - half, y, half * 2, 1};
+        if (label) {
+            canvas_fill_rect(canvas, line, record ? ink->accent : ink->accent_alt);
+        } else {
+            if (record && ring->radius == art->scene.radius) {
+                canvas_fill_rect(canvas, line, ink->text);
+            }
+            groove(canvas, line, smaller(half - 1, previous),
+                   record ? ink->scrollbar_thumb : ink->accent);
+        }
+        previous = half;
+    }
+}
+
+static void concentric(const SunsetArt *art, Canvas *canvas, bool record)
+{
+    SunsetScene ring = art->scene;
+    int step = larger(3, ring.radius / (record ? 8 : 5));
+    while (ring.radius > 0) {
+        Rect bounds = {ring.sun.x - ring.radius, sunset_scene_top(&ring), 2 * ring.radius,
+                       ring.horizon - sunset_scene_top(&ring)};
+        if (!touches(canvas, bounds)) {
+            break;
+        }
+        draw_ring(art, canvas, &ring, record);
+        if (ring.radius <= art->scene.radius / 3) {
+            break;
+        }
+        ring.radius = larger(art->scene.radius / 3, ring.radius - step);
+    }
+}
+
 static void sun(const SunsetArt *art, Canvas *canvas)
 {
-    sun_rows(art, canvas, disc_row);
+    if (builtin(art, APPEARANCE_GRAPHITE) || builtin(art, APPEARANCE_INSTRUMENT)) {
+        receiver(art, canvas);
+    } else if (builtin(art, APPEARANCE_CLASSIC) || builtin(art, APPEARANCE_SEA_GLASS)) {
+        concentric(art, canvas, builtin(art, APPEARANCE_CLASSIC));
+    } else {
+        sun_rows(art, canvas, disc_row);
+    }
 }
 
 static int floored(int value, int step)
@@ -140,10 +231,8 @@ static void horizon_lines(const SunsetArt *art, Canvas *canvas)
                      color_between(colors->accent, colors->text, 1, 2));
 }
 
-static int ridge_at(const SunsetScene *scene, int point, int x)
+static int ridge_at(Point from, Point to, int x)
 {
-    Point from = sunset_scene_ridge(scene, point - 1);
-    Point to = sunset_scene_ridge(scene, point);
     int span = to.x > from.x ? to.x - from.x : 1;
     return from.y + (to.y - from.y) * (x - from.x) / span;
 }
@@ -159,13 +248,16 @@ static void ridge(const SunsetArt *art, Canvas *canvas)
     const ThemeColors *colors = &art->theme->colors;
     Color ink = color_between(colors->backdrop_bottom, colors->text_secondary, 2, 3);
     int point = 1;
+    Point from = sunset_scene_ridge(scene, 0);
+    Point to = sunset_scene_ridge(scene, point);
     for (int x = clip.x; x < clip.x + clip.width; x++) {
-        while (point < SUNSET_RIDGE_POINTS - 1 && sunset_scene_ridge(scene, point).x <= x) {
-            point++;
+        while (point < SUNSET_RIDGE_POINTS - 1 && to.x <= x) {
+            from = to;
+            to = sunset_scene_ridge(scene, ++point);
         }
         if (point != SUNSET_RIDGE_BREAK) {
-            int y = ridge_at(scene, point, x);
-            int next = ridge_at(scene, point, x + 1);
+            int y = ridge_at(from, to, x);
+            int next = ridge_at(from, to, x + 1);
             int low = smaller(y, next);
             canvas_fill_rect(canvas, (Rect){x, low, 1, larger(y, next) - low + 1}, ink);
         }
@@ -193,7 +285,10 @@ static void grid(const SunsetArt *art, Canvas *canvas)
         }
     }
     horizon_lines(art, canvas);
-    ridge(art, canvas);
+    if (art->theme->visual_style != NULL || art->scene.rays != 0 ||
+        builtin(art, APPEARANCE_SUNSET)) {
+        ridge(art, canvas);
+    }
 }
 
 static Color segment_ink(const SunsetArt *art, int side, int segment)

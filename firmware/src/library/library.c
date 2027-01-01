@@ -71,6 +71,7 @@ bool library_read_track(const Library *library, uint32_t index, LibraryTrack *tr
         .duration_ms = bytes_le32(record + 16),
         .disc = record[20],
         .number = record[21],
+        .title_initial = record[22],
         .start_ms = bytes_le32(record + 24),
         .end_ms = bytes_le32(record + 28),
     };
@@ -116,6 +117,15 @@ bool library_read_group(const Library *library, LibrarySection section, uint32_t
     return true;
 }
 
+static bool valid_folder_flags(uint16_t flags)
+{
+    static const uint16_t ALLOWED = (1u << 0) | (1u << LIBRARY_FOLDER_SHEET) |
+                                    (1u << (LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_CHAPTERS)) |
+                                    (1u << LIBRARY_FOLDER_NAMED) |
+                                    (1u << (LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED));
+    return flags <= (LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED) && (ALLOWED >> flags & 1u) != 0;
+}
+
 bool library_read_folder(const Library *library, uint32_t index, LibraryFolder *folder)
 {
     uint8_t record[FOLDER_SIZE];
@@ -130,6 +140,16 @@ bool library_read_folder(const Library *library, uint32_t index, LibraryFolder *
         .track_count = (uint16_t)bytes_le16(record + 12),
         .flags = (uint16_t)bytes_le16(record + 14),
     };
+    uint32_t links = library->sections[LIBRARY_LINKS].count;
+    uint32_t span = (uint32_t)folder->subfolder_count + folder->track_count;
+    uint32_t need = (folder->flags & LIBRARY_FOLDER_TITLED) != 0 ? 2u * span : span;
+    if (!valid_folder_flags(folder->flags) || folder->first_link > links ||
+        need > links - folder->first_link) {
+        return false;
+    }
+    if ((folder->flags & LIBRARY_FOLDER_TITLED) != 0 && !library->folder_files) {
+        folder->first_link += span;
+    }
     return true;
 }
 
@@ -147,16 +167,6 @@ bool library_read_index(const Library *library, LibrarySection section, uint32_t
     }
     *value = (uint16_t)bytes_le16(record);
     return true;
-}
-
-static size_t terminated_length(const char *buffer, uint32_t length)
-{
-    for (uint32_t index = 0; index < length; index++) {
-        if (buffer[index] == '\0') {
-            return index;
-        }
-    }
-    return utf8_complete_length(buffer, length);
 }
 
 bool library_read_string(const Library *library, uint32_t offset, char *buffer, size_t capacity)
@@ -181,11 +191,26 @@ bool library_read_string(const Library *library, uint32_t offset, char *buffer, 
     }
     uint32_t available = strings.count - offset;
     uint32_t wanted = capacity - 1 < available ? (uint32_t)(capacity - 1) : available;
-    if (!read_source(library, strings.offset + offset, buffer, wanted)) {
+    uint32_t position = strings.offset + offset;
+    uint32_t used = 0;
+    while (used < wanted) {
+        uint32_t chunk = 64u - ((position + used) & 63u);
+        chunk = chunk < wanted - used ? chunk : wanted - used;
+        if (!read_source(library, position + used, buffer + used, chunk)) {
+            buffer[0] = '\0';
+            return false;
+        }
+        for (uint32_t end = used + chunk; used < end; used++) {
+            if (buffer[used] == '\0') {
+                return true;
+            }
+        }
+    }
+    if (used == available) {
         buffer[0] = '\0';
         return false;
     }
-    buffer[terminated_length(buffer, wanted)] = '\0';
+    buffer[utf8_complete_length(buffer, used)] = '\0';
     return true;
 }
 
@@ -205,34 +230,58 @@ enum {
     KEY_SEPARATOR = 0x1F
 };
 
-static size_t text_length(const char *text)
-{
-    size_t length = 0;
-    while (text[length] != '\0') {
-        length++;
-    }
-    return length;
-}
-
-static uint32_t hash_string(const Library *library, uint32_t hash, uint32_t offset)
+static bool hash_string(const Library *library, uint32_t *hash, uint32_t offset)
 {
     char text[KEY_TEXT_CAPACITY];
-    library_read_string(library, offset, text, sizeof text);
-    return hash_update(hash, text, text_length(text));
+    if (offset == EXTRA_NAME || !library_read_string(library, offset, text, sizeof text)) {
+        return false;
+    }
+    for (const char *p = text; *p; p++) {
+        *hash = hash_mix_byte(*hash, (uint8_t)*p);
+    }
+    return true;
+}
+
+bool library_read_album_identity(const Library *library, uint32_t index, LibraryAlbum *album,
+                                 uint32_t *key)
+{
+    LibraryGroup artist;
+    uint32_t hash = HASH_START;
+    if (!library_read_album(library, index, album) ||
+        !library_read_group(library, LIBRARY_ALBUM_ARTISTS, album->album_artist, &artist) ||
+        !hash_string(library, &hash, artist.name)) {
+        return false;
+    }
+    hash = hash_mix_byte(hash, KEY_SEPARATOR);
+    if (!hash_string(library, &hash, album->title)) {
+        return false;
+    }
+    *key = hash;
+    return true;
+}
+
+bool library_read_album_key(const Library *library, uint32_t index, uint32_t *key)
+{
+    LibraryAlbum album;
+    return library_read_album_identity(library, index, &album, key);
+}
+
+bool library_read_artist_key(const Library *library, uint16_t index, uint32_t *key)
+{
+    LibraryGroup group;
+    uint32_t hash = HASH_START;
+    if (!library_read_group(library, LIBRARY_ARTISTS, index, &group) ||
+        !hash_string(library, &hash, group.name)) {
+        return false;
+    }
+    *key = hash;
+    return true;
 }
 
 uint32_t library_album_key(const Library *library, uint32_t album_index)
 {
-    LibraryAlbum album;
-    LibraryGroup artist;
-    uint8_t separator = KEY_SEPARATOR;
-    if (!library_read_album(library, album_index, &album) ||
-        !library_read_group(library, LIBRARY_ALBUM_ARTISTS, album.album_artist, &artist)) {
-        return 0;
-    }
-    uint32_t hash = hash_string(library, HASH_START, artist.name);
-    hash = hash_update(hash, &separator, sizeof separator);
-    return hash_string(library, hash, album.title);
+    uint32_t key;
+    return library_read_album_key(library, album_index, &key) ? key : 0;
 }
 
 bool library_hidden(const Library *library, uint32_t track)

@@ -281,6 +281,77 @@ static void invalid_names_and_sizes_never_reach_storage(void)
     CHECK(strcmp(MIX_CATALOG_PATH + strlen(MIX_CATALOG_PATH) - 10, "/mixes.bin") == 0);
 }
 
+static void disc_catalogue_preserves_its_v1_layout_and_namespaces(void)
+{
+    memset(disk, 0, sizeof disk);
+    CHECK_EQUAL(STORE_EMPTY, mix_catalog_open_disc(&catalog, io()));
+    MixPatch patch = {.slot = 31,
+                      .entry = {.name = "Album",
+                                .generation = 11,
+                                .bytes = 1024,
+                                .count = 8,
+                                .file_bank = 1,
+                                .active = true,
+                                .side_minutes = 80,
+                                .flags = MIX_DISC_FINALIZED | MIX_DISC_PREGAP}};
+    MixCatalogJob job;
+    CHECK(mix_catalog_begin(&job, &catalog, 0, patch));
+    finish_job(&job);
+    CHECK_EQUAL(STORE_DONE, job.write.result);
+    CHECK(memcmp(disk, "DSCD", 4) == 0);
+    const uint8_t *metadata = disk + STORE_BLOCK_BYTES + patch.slot * MIX_ENTRY_BYTES + 76;
+    CHECK(memcmp(metadata, (const uint8_t[]){0, 0, 80, 3}, 4) == 0);
+    CHECK_EQUAL(STORE_CORRUPT, mix_catalog_open(&catalog, io()));
+    CHECK_EQUAL(STORE_READY, mix_catalog_open_disc(&catalog, io()));
+    MixEntry entry;
+    CHECK(mix_catalog_read(&catalog, patch.slot, &entry));
+    CHECK_EQUAL(8, entry.count);
+    CHECK_EQUAL(80, entry.side_minutes);
+    CHECK_EQUAL(3, entry.flags);
+    CHECK(mix_is_disc(MIX_DISC_SLOT_BASE));
+    CHECK(mix_is_disc(MIX_SLOT_COUNT - 1));
+    CHECK(!mix_is_disc(MIX_DISC_SLOT_BASE - 1));
+    CHECK(!mix_is_disc(MIX_SLOT_COUNT));
+}
+
+static void disc_catalogue_rejects_invalid_owner_metadata(void)
+{
+    memset(disk, 0, sizeof disk);
+    CHECK_EQUAL(STORE_EMPTY, mix_catalog_open_disc(&catalog, io()));
+    const MixEntry valid = {.name = "Disc",
+                            .generation = 1,
+                            .bytes = 1024,
+                            .count = 8,
+                            .active = true,
+                            .side_minutes = 74};
+    int before = writes;
+    MixCatalogJob job;
+    MixPatch patch = {.entry = valid};
+    patch.entry.flags = 4;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    patch.entry = valid;
+    patch.entry.side_a_count = 2;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    patch.entry = valid;
+    patch.entry.side_minutes = 45;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    patch.entry = valid;
+    patch.entry.count = 100;
+    patch.entry.bytes = 5120;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    patch.entry = valid;
+    patch.entry.count = 0;
+    patch.entry.bytes = 0;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    CHECK_EQUAL(before, writes);
+    CHECK_EQUAL(STORE_EMPTY, mix_catalog_open(&catalog, io()));
+    patch.entry = valid;
+    patch.entry.side_minutes = 0;
+    patch.entry.flags = MIX_DISC_PREGAP;
+    CHECK(!mix_catalog_begin(&job, &catalog, 0, patch));
+    CHECK_EQUAL(before, writes);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -296,6 +367,8 @@ int main(void)
         TEST_CASE(a_catalogue_damaged_in_both_banks_refuses_edits),
         TEST_CASE(the_previous_catalogue_stays_readable_after_an_edit),
         TEST_CASE(invalid_names_and_sizes_never_reach_storage),
+        TEST_CASE(disc_catalogue_preserves_its_v1_layout_and_namespaces),
+        TEST_CASE(disc_catalogue_rejects_invalid_owner_metadata),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

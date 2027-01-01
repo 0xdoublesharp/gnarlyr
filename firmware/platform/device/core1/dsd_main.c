@@ -3,21 +3,35 @@
 #include "core1_region.h"
 #include "device/core1_control.h"
 #include "device/dsd_stream.h"
+#include "eq_pipe.h"
 #include "idle.h"
 #include "registers.h"
+#include "usb_eq.h"
 
 void core1_main(void);
+void core1_tick(void);
+void core1_dsd_tick(void);
 
 static Core1Dsd dsd;
 static Core1Stream stream;
 
+void core1_dsd_tick(void)
+{
+    if (!core1_usb_eq_tick() && !core1_eq_pipe_tick()) {
+        core1_tick();
+    }
+}
+
 void core1_main(void)
 {
-    register_write(CORE1_SHARED_READY, CORE1_READY_MAGIC);
-    __asm__ volatile("dsb" ::: "memory");
-    register_write(CORE1_MAILBOX_B2A_COMMAND, CORE1_READY_COMMAND);
-    register_write(CORE1_MAILBOX_B2A_DATA, 0);
-    if (register_read(CORE1_SHARED_COMMAND) != CORE1_COMMAND_STREAM) {
+    bool streaming = core1_ready_for_stream();
+    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_USB_EQ) {
+        core1_run_usb_eq();
+    }
+    if (register_read(CORE1_SHARED_COMMAND) == CORE1_COMMAND_EQ_PIPE) {
+        core1_run_eq_pipe();
+    }
+    if (!streaming) {
         return;
     }
     StreamRegion region = core1_region();

@@ -5,6 +5,7 @@
 #include "core/bytes.h"
 #include "core/seam.h"
 #include "device/image_crc.h"
+#include "hal/board_caps.h"
 
 enum {
     SECTOR_BYTES = 512,
@@ -33,6 +34,11 @@ enum {
     ECHO_V200_FW_SIZE = 0x025CC000,
     ECHO_V300_IMAGE_SIZE = 38797316,
     ECHO_V300_FW_SIZE = 0x024CC000,
+    MINI_512_STOCK_IMAGE_SIZE = 0x2000004,
+    MINI_512_V400_FW_SIZE = 0x01FCC000,
+    MINI_512_V500_FW_SIZE = 0x01FD0000,
+    FOSI_NEO_STOCK_IMAGE_SIZE = 13631492,
+    FOSI_NEO_STOCK_FW_SIZE = 0x00CB8000,
     CRC_BYTES = 4,
     MARKER_LENGTH = 11,
     MARKER_CARRY = MARKER_LENGTH - 1
@@ -49,9 +55,16 @@ static const uint8_t EIGHT_GB_MARKER[MARKER_LENGTH] = {'H', 'I', 'F', 'I', 'E', 
                                                        '0', '0', 'I', 'M', 'G'};
 static const uint8_t ECHO_MARKER[MARKER_LENGTH] = {'E', 'C', 'H', 'O', 'V', '1',
                                                    '0', '0', 'I', 'M', 'G'};
-static const char OWN_BRAND[BRAND_BYTES + 1] = FIRMWARE_ID;
+static const char OWN_BRAND[BRAND_BYTES + 1] = FIRMWARE_IMAGE_ID;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+static const uint8_t PODIUM_BRAND[BRAND_BYTES] = {'P', 'O', 'D', 'I', 'U', 'M', 0, 0};
+#endif
 static const uint8_t SMALL_MODEL_MARKER[MARKER_LENGTH] = {'M', 'I', 'N', 'I', 'V', '1',
                                                           '0', '0', 'I', 'M', 'G'};
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+static const uint8_t NEO_MODEL_MARKER[MARKER_LENGTH] = {'D', 'P', '3', '_', 'V', '1',
+                                                        '0', '0', 'I', 'M', 'G'};
+#endif
 static const uint32_t ROW_2[4] = {0x03078CD0u, 0x03079DCCu, 4, 0};
 
 typedef struct ModelScan {
@@ -60,6 +73,9 @@ typedef struct ModelScan {
     bool eight_gb;
     bool small_model;
     bool echo;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    bool neo_model;
+#endif
 } ModelScan;
 
 static uint32_t *source_chunk;
@@ -193,10 +209,10 @@ static bool chunk_matches_slot(const UpdateFile *file, const UpdateStorage *stor
            same_bytes(source_chunk, target_chunk, CHUNK_WORDS);
 }
 
-static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage)
+static bool matches_installed(const UpdateFile *file, const UpdateStorage *storage, uint32_t slot)
 {
     for (uint32_t chunk = 0; chunk < CHUNK_COUNT; chunk++) {
-        if (!chunk_matches_slot(file, storage, storage->slot_1, chunk)) {
+        if (!chunk_matches_slot(file, storage, slot, chunk)) {
             return false;
         }
     }
@@ -215,6 +231,11 @@ static void find_markers(ModelScan *scan, const uint8_t *bytes, uint32_t length)
         } else if (bytes[index] == ECHO_MARKER[0] &&
                    has_text(bytes + index, ECHO_MARKER, MARKER_LENGTH)) {
             scan->echo = true;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+        } else if (bytes[index] == NEO_MODEL_MARKER[0] &&
+                   has_text(bytes + index, NEO_MODEL_MARKER, MARKER_LENGTH)) {
+            scan->neo_model = true;
+#endif
         }
     }
 }
@@ -260,18 +281,45 @@ _Static_assert(ECHO_V200_FW_SIZE % SECTOR_BYTES == 0 &&
 _Static_assert(ECHO_V300_FW_SIZE % SECTOR_BYTES == 0 &&
                    ECHO_V300_FW_SIZE <= ECHO_V300_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
                "the 3.0.0 header copy lies inside its image");
+_Static_assert(MINI_512_V400_FW_SIZE % SECTOR_BYTES == 0 &&
+                   MINI_512_V400_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the Mini 512 4.0.0 header copy lies inside its image");
+_Static_assert(MINI_512_V500_FW_SIZE % SECTOR_BYTES == 0 &&
+                   MINI_512_V500_FW_SIZE <= MINI_512_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the Mini 512 5.0.0 header copy lies inside its image");
+_Static_assert(FOSI_NEO_STOCK_FW_SIZE % SECTOR_BYTES == 0 &&
+                   FOSI_NEO_STOCK_FW_SIZE <= FOSI_NEO_STOCK_IMAGE_SIZE - CRC_BYTES - HEADER_BYTES,
+               "the DAP Neo header copy lies inside its image");
 
 static uint32_t stock_fw_size(uint32_t image_size)
 {
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    return image_size == MINI_512_STOCK_IMAGE_SIZE ? MINI_512_V400_FW_SIZE : 0;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_8GB
+    (void)image_size;
+    return 0;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    return image_size == FOSI_NEO_STOCK_IMAGE_SIZE ? FOSI_NEO_STOCK_FW_SIZE : 0;
+#else
     if (image_size == ECHO_V200_IMAGE_SIZE) {
         return ECHO_V200_FW_SIZE;
     }
     return image_size == ECHO_V300_IMAGE_SIZE ? ECHO_V300_FW_SIZE : 0;
+#endif
 }
 
 static bool stock_markers_match(const ModelScan *scan)
 {
-    return scan->echo && !scan->eight_gb && !scan->small_model;
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    return !scan->eight_gb && scan->small_model && !scan->echo;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+    return !scan->eight_gb && scan->neo_model && !scan->echo && !scan->small_model;
+#elif BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+    return !scan->eight_gb && scan->echo && !scan->small_model;
+#else
+    (void)scan;
+    return false;
+#endif
 }
 
 static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *storage,
@@ -279,7 +327,12 @@ static UpdateCheck stock_check(const UpdateFile *file, const UpdateStorage *stor
 {
     const uint8_t *bytes = (const uint8_t *)header;
     uint32_t fw_end = file->size - CRC_BYTES;
-    ModelScan scan = {.carried = false, .eight_gb = false, .small_model = false, .echo = false};
+    ModelScan scan = {0};
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_MINI_512
+    if (bytes_le32(bytes + FW_SIZE_OFFSET) == MINI_512_V500_FW_SIZE) {
+        fw_size = MINI_512_V500_FW_SIZE;
+    }
+#endif
     bool valid = fw_end / SECTOR_BYTES <= storage->slot_sectors &&
                  bytes_le32(bytes + FW_SIZE_OFFSET) == fw_size &&
                  has_text(bytes + MAGIC_OFFSET, MAGIC, sizeof MAGIC) &&
@@ -293,7 +346,17 @@ static bool brand_matches(const uint8_t *header)
     return has_text(header + BRAND_OFFSET, (const uint8_t *)OWN_BRAND, BRAND_BYTES);
 }
 
-CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage)
+static bool other_brand_matches(const uint8_t *header)
+{
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO
+    return has_text(header + BRAND_OFFSET, PODIUM_BRAND, BRAND_BYTES);
+#else
+    (void)header;
+    return false;
+#endif
+}
+
+CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage *storage, bool both)
 {
     uint32_t stock_fw = stock_fw_size(file->size);
     if (source_chunk == NULL || (file->size != UPDATER_IMAGE_SIZE && stock_fw == 0) ||
@@ -304,17 +367,29 @@ CORE_SEAM UpdateCheck updater_check(const UpdateFile *file, const UpdateStorage 
         return stock_check(file, storage, prefix, stock_fw);
     }
     const uint8_t *bytes = (const uint8_t *)prefix;
-    if (!brand_matches(bytes) || !header_is_valid(bytes, storage) ||
+    bool own = brand_matches(bytes);
+    if (!(own || other_brand_matches(bytes)) || !header_is_valid(bytes, storage) ||
         !header_copy_matches(file, prefix, FW_SIZE) || !layout_is_bootable(file, bytes)) {
         return UPDATE_INVALID;
     }
-    if (matches_installed(file, storage)) {
+    if (!own) {
+        return crc_is_valid(file, FW_END, NULL) ? UPDATE_OTHER : UPDATE_INVALID;
+    }
+    if (both && !crc_is_valid(file, FW_END, NULL)) {
+        return UPDATE_INVALID;
+    }
+    if (matches_installed(file, storage, storage->slot_1) &&
+        (!both || matches_installed(file, storage, storage->slot_2))) {
         return UPDATE_ALREADY_INSTALLED;
     }
-    return crc_is_valid(file, FW_END, NULL) ? UPDATE_VALID : UPDATE_INVALID;
+    return both || crc_is_valid(file, FW_END, NULL) ? UPDATE_VALID : UPDATE_INVALID;
 }
 
 bool updater_should_remove_file(UpdateCheck check, bool installed)
 {
-    return check == UPDATE_VALID || check == UPDATE_STOCK ? installed : true;
+    bool other = BOARD_UPDATER_PROFILE == BOARD_UPDATER_ECHO && check == UPDATE_OTHER;
+    if (check == UPDATE_VALID || check == UPDATE_STOCK || other) {
+        return installed;
+    }
+    return true;
 }

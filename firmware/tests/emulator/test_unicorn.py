@@ -48,6 +48,19 @@ class ThumbExecutionTests(unittest.TestCase):
             self.assertEqual(pc, CODE + (step + 1) * 2)
             self.assertEqual(uc.reg_read(UC_ARM_REG_R3), step + 1)
 
+    def test_warm_blocks_reload_the_budget_and_count_hooked_instructions_once(self):
+        uc = machine(ADD_ONE, ADD_ONE, ADD_ONE, ADD_ONE, LOOP)
+        events = []
+        uc.hook_add(UC_HOOK_CODE, lambda engine, pc, *args: events.append(pc),
+                    begin=CODE + 2, end=CODE + 2)
+        for budget in (4, 2, 1, 3, 4):
+            with self.subTest(budget=budget):
+                events.clear()
+                uc.reg_write(UC_ARM_REG_R3, 0)
+                self.assertEqual(run(uc, budget), CODE + 2 * budget)
+                self.assertEqual(uc.reg_read(UC_ARM_REG_R3), budget)
+                self.assertEqual(events, [CODE + 2] if budget >= 2 else [])
+
     def test_a_slice_never_splits_an_it_block_and_counts_only_taken_instructions(self):
         for flag, stored, increments in ((0, 42, 0), (1, 0, 1)):
             for count in (2, 3):

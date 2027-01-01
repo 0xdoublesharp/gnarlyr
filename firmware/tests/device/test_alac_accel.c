@@ -10,7 +10,9 @@ enum {
     COEFFICIENTS = 0x01069000,
     DMAC = 0x01070000,
     CHANNEL_STRIDE = 0x58,
-    GATE_BIT = 1 << 9
+    GATE_BIT = 1 << 9,
+    WIDEST_SAMPLES = 17,
+    CHIP_WIDTH_AND_SHIFT = 28
 };
 
 typedef struct FakeJob {
@@ -76,7 +78,10 @@ static int32_t predict(FakeJob *job, const int32_t *window, int32_t error)
     uint32_t sample =
         (uint32_t)((int32_t)sum >> job->quant) + (uint32_t)window[0] + (uint32_t)error;
     uint32_t shift = 32 - job->width;
-    return (int32_t)(sample << shift) >> shift;
+    int32_t restored = (int32_t)(sample << shift) >> shift;
+    /* A DAP Neo's chip answered -1050624 for -2048 with 25 bits and a shift of 11. */
+    bool wrong = job->width + job->quant > CHIP_WIDTH_AND_SHIFT && restored < 0;
+    return wrong ? restored ^ (1 << 20) : restored;
 }
 
 static void verify_channel(Fake *state, bool in)
@@ -261,6 +266,9 @@ static void unsupported_blocks_leave_the_input_alone(void)
     CHECK(!hook.restore(hook.context, input, job));
     job = small_job();
     job.quant = 12;
+    CHECK(!hook.restore(hook.context, input, job));
+    job = small_job();
+    job.sample_bits = WIDEST_SAMPLES + 1;
     CHECK(!hook.restore(hook.context, input, job));
     job = small_job();
     job.count = 8192;

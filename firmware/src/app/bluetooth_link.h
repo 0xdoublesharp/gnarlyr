@@ -16,7 +16,7 @@ enum {
     BLUETOOTH_LINK_ECHO_MS = 3000,
     BLUETOOTH_LINK_IDLE_OFF_MS = 30000,
     BLUETOOTH_LINK_AWAIT_MS = 10000,
-    BLUETOOTH_LINK_TOAST_CAPACITY = 96
+    BLUETOOTH_LINK_NAME_CAPACITY = HAL_BLUETOOTH_NAME_CAPACITY
 };
 
 typedef enum BluetoothDeviceState {
@@ -47,6 +47,7 @@ typedef struct BluetoothLink {
     bool fresh;
     bool restarting;
     bool awaiting;
+    bool unsaved;
     HalBluetoothDevice target;
     HalBluetoothDevice linked;
     uint32_t retried_ms;
@@ -55,8 +56,8 @@ typedef struct BluetoothLink {
     uint32_t unlinked_ms;
     uint32_t changed_ms;
     uint32_t await_ms;
+    uint32_t saved_ms;
     HalBluetoothRemote seen;
-    char toast_text[BLUETOOTH_LINK_TOAST_CAPACITY];
 } BluetoothLink;
 
 void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms);
@@ -66,7 +67,8 @@ void bluetooth_link_browse(BluetoothLink *link, bool browsing, uint32_t now_ms);
 void bluetooth_link_choose(BluetoothLink *link, int index, uint32_t now_ms);
 void bluetooth_link_pair(BluetoothLink *link, const HalBluetoothDevice *device, uint32_t now_ms);
 void bluetooth_link_search(BluetoothLink *link, uint32_t now_ms);
-void bluetooth_link_forget(BluetoothLink *link, Player *player, int index);
+void bluetooth_link_forget(BluetoothLink *link, Player *player, int index, uint32_t now_ms);
+bool bluetooth_link_save(BluetoothLink *link);
 void bluetooth_link_sleep(BluetoothLink *link);
 void bluetooth_link_wake(BluetoothLink *link, uint32_t now_ms);
 void bluetooth_link_power_off(BluetoothLink *link);
@@ -77,3 +79,4 @@ bool bluetooth_link_knows(const BluetoothLink *link, const HalBluetoothDevice *d
 bool bluetooth_link_nearby(const BluetoothLink *link, int index);
 bool bluetooth_link_searching(const BluetoothLink *link);
 const char *bluetooth_link_summary(const BluetoothLink *link);
+const char *bluetooth_link_name(const HalBluetoothDevice *device, char *text);

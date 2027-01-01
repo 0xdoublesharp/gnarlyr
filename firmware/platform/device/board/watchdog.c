@@ -1,5 +1,6 @@
 #include "device/watchdog.h"
 #include "board.h"
+#include "hal/board_caps.h"
 #include "hal/system.h"
 #include "registers.h"
 
@@ -22,9 +23,22 @@ enum {
 
 static bool running;
 
-void board_watchdog_start(void)
+#if BOARD_UPDATER_PROFILE == BOARD_UPDATER_FOSI_NEO
+// Fosi requests a watchdog reset with the shortest timeout after installing.
+// Give an inherited timer room for BSS clearing and clock setup before normal start.
+void board_watchdog_prepare_boot(void)
 {
     register_write(CRU_WATCHDOG_GATE, GATE_OPEN);
+    register_write(WDT_TIMEOUT, WATCHDOG_TOP_MAX);
+    register_write(WDT_RESTART, RESTART_KEY);
+}
+#endif
+
+void board_watchdog_start(void)
+{
+#if BOARD_UPDATER_PROFILE != BOARD_UPDATER_FOSI_NEO
+    register_write(CRU_WATCHDOG_GATE, GATE_OPEN);
+#endif
     register_write(CRU_WATCHDOG_RESET, RESET_ASSERT);
     board_delay_us(RESET_PULSE_US);
     register_write(CRU_WATCHDOG_RESET, RESET_RELEASE);

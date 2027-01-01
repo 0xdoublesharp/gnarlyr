@@ -2,6 +2,7 @@
 
 #include "core/string_builder.h"
 #include "gfx/text.h"
+#include "ui/list_view.h"
 
 static const char LETTERS[] = " abcdefghijklmnopqrstuvwxyz0123456789-_";
 static const char DIGITS[] = "0123456789";
@@ -44,6 +45,12 @@ void discovery_text_key(DiscoveryText *editor, KeyEvent event)
     int count = (int)text_length(choices);
     if (event.key == KEY_VOLUME_UP || event.key == KEY_VOLUME_DOWN) {
         int direction = event.key == KEY_VOLUME_UP ? 1 : -1;
+#if BOARD_INPUT_HAS_WHEEL
+        list_view_at_edge = event.wheel && editor->character == 0 && direction < 0;
+        if (list_view_at_edge) {
+            return;
+        }
+#endif
         editor->character = (uint8_t)((editor->character + direction + count) % count);
     } else if (event.key == KEY_MENU && event.gesture == KEY_GESTURE_PRESS) {
         erase(editor);

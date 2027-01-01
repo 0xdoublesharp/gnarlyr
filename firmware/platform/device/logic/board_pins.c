@@ -1,26 +1,36 @@
 #include "device/board_pins.h"
 
-static const PinRef ECHO_DAC_PINS[] = {
-    [DAC_PIN_MUTE] = {2, 1, true},     [DAC_PIN_ENABLE_A] = {2, 14, true},
-    [DAC_PIN_ENABLE_B] = {2, 2, true}, [DAC_PIN_RESET] = {0, 0, false},
+#include <stddef.h>
+
+static const PinRef BOARD_DAC_PINS[] = {
+    [DAC_PIN_MUTE] = {2, BOARD_DAC_MUTE_PIN, true},
+    [DAC_PIN_ENABLE_A] = {BOARD_DAC_HAS_ENABLE_A ? 2 : 0, BOARD_DAC_HAS_ENABLE_A ? 14 : 0,
+                          (bool)BOARD_DAC_HAS_ENABLE_A},
+    [DAC_PIN_ENABLE_B] = {2, 2, true},
+    [DAC_PIN_RESET] = {BOARD_DAC_HAS_RESET_PIN ? 2 : 0, BOARD_DAC_HAS_RESET_PIN ? 1 : 0,
+                       (bool)BOARD_DAC_HAS_RESET_PIN},
     [DAC_PIN_AMP] = {1, 4, true},
 };
 
-static const PinRef ECHO_POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true}, {2, 0, true}};
-
 PinRef board_dac_pin(DacPin pin)
 {
-    return ECHO_DAC_PINS[pin];
+    return BOARD_DAC_PINS[pin];
 }
 
 const PinRef *board_power_pair(void)
 {
-    return ECHO_POWER_PAIR;
+#if BOARD_POWER_HAS_POWER_PAIR
+    static const PinRef POWER_PAIR[BOARD_POWER_PAIR_PINS] = {{0, 14, true},
+                                                             {2, BOARD_POWER_PAIR_PIN_B, true}};
+    return POWER_PAIR;
+#else
+    return NULL;
+#endif
 }
 
 JackKind board_jack_kind(bool single_ended_high, bool balanced_high)
 {
-    if (balanced_high) {
+    if (BOARD_AUDIO_HAS_BALANCED && balanced_high != (bool)BOARD_JACK_BALANCED_ACTIVE_LOW) {
         return JACK_BALANCED;
     }
     return single_ended_high ? JACK_SINGLE_ENDED : JACK_NONE;

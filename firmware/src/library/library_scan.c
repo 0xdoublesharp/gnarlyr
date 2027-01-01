@@ -57,7 +57,7 @@ static uint32_t entry_bytes(const ScanState *state, uint32_t offset, bool placed
     return 2 + scan_text_length(scan_entry_name(state, offset)) + place;
 }
 
-static int compare_texts(const char *left, const char *right)
+int scan_compare_texts(const char *left, const char *right)
 {
     const unsigned char *a = (const unsigned char *)left;
     const unsigned char *b = (const unsigned char *)right;
@@ -70,7 +70,7 @@ static int compare_texts(const char *left, const char *right)
 
 static int compare_names(const ScanState *state, uint32_t left, uint32_t right)
 {
-    return compare_texts(scan_entry_name(state, left), scan_entry_name(state, right));
+    return scan_compare_texts(scan_entry_name(state, left), scan_entry_name(state, right));
 }
 
 static void merge_names(const ScanState *state, const uint32_t *from, uint32_t *to, uint32_t start,
@@ -167,7 +167,7 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                              bool *fits)
 {
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return SCAN_NO_MUSIC_ROOT;
+        return scan_dir_failed(files) ? SCAN_READ_FAILED : SCAN_NO_MUSIC_ROOT;
     }
     uint32_t start = state->listing_used;
     uint32_t count = 0;
@@ -180,13 +180,19 @@ static ScanResult read_whole(ScanState *state, const ScanFileSystem *files, Leve
                 align4(state->listing_used) + (count + 1) * ENTRY_OVERHEAD <= state->playlist_floor;
         count++;
     }
+    bool failed = scan_dir_failed(files);
     files->close_dir(files->context);
+    if (failed) {
+        return SCAN_READ_FAILED;
+    }
     if (!*fits) {
         state->listing_used = start;
         return SCAN_OK;
     }
     level->start = start;
     level->partial = false;
+    level->batched = false;
+    level->has_cue = false;
     return index_listing(state, start, count, level);
 }
 
@@ -217,7 +223,7 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
     uint32_t write = batch->start;
     for (uint32_t read = batch->start; read < state->listing_used;) {
         uint32_t size = entry_bytes(state, read, state->placing);
-        if (compare_texts(scan_entry_name(state, read), state->cutoff) < 0) {
+        if (scan_compare_texts(scan_entry_name(state, read), state->cutoff) < 0) {
             for (uint32_t index = 0; index < size; index++) {
                 state->listing[write + index] = state->listing[read + index];
             }
@@ -232,8 +238,8 @@ static void keep_smaller_half(ScanState *state, Batch *batch)
 
 static bool wanted(const ScanState *state, const Batch *batch, const char *name)
 {
-    return name[0] != '.' && (batch->after == NULL || compare_texts(name, batch->after) > 0) &&
-           (!batch->cut || compare_texts(name, state->cutoff) < 0);
+    return name[0] != '.' && (batch->after == NULL || scan_compare_texts(name, batch->after) > 0) &&
+           (!batch->cut || scan_compare_texts(name, state->cutoff) < 0);
 }
 
 static ScanResult add_to_batch(ScanState *state, Batch *batch)
@@ -245,7 +251,7 @@ static ScanResult add_to_batch(ScanState *state, Batch *batch)
             return SCAN_FOLDER_TOO_BIG;
         }
         keep_smaller_half(state, batch);
-        if (compare_texts(state->entry.name, state->cutoff) >= 0) {
+        if (scan_compare_texts(state->entry.name, state->cutoff) >= 0) {
             return SCAN_OK;
         }
     }
@@ -272,22 +278,33 @@ static ScanResult read_batch(ScanState *state, const ScanFileSystem *files, Leve
     bool has_after = (uint32_t)(header[0] | header[1] << 8) != NO_RESUME;
     batch.after = has_after ? (const char *)header + 2 : NULL;
     if (!files->open_dir(files->context, state->path, &level->place)) {
-        return SCAN_NO_MUSIC_ROOT;
+        return scan_dir_failed(files) ? SCAN_READ_FAILED : SCAN_NO_MUSIC_ROOT;
     }
     state->placing = false;
     state->listing_used = batch.start;
+    bool has_cue = false;
     ScanResult result = SCAN_OK;
     while (result == SCAN_OK && files->next_entry(files->context, &state->entry)) {
+        if (!state->entry.directory && state->entry.name[0] != '.' &&
+            scan_is_cue_name(state->entry.name)) {
+            has_cue = true;
+        }
         if (wanted(state, &batch, state->entry.name)) {
             result = add_to_batch(state, &batch);
         }
     }
+    bool failed = scan_dir_failed(files);
     files->close_dir(files->context);
+    if (failed) {
+        return SCAN_READ_FAILED;
+    }
     if (result != SCAN_OK) {
         return result;
     }
     level->start = start;
     level->partial = batch.cut;
+    level->batched = true;
+    level->has_cue = has_cue;
     return index_listing(state, batch.start, batch.count, level);
 }
 
@@ -311,10 +328,10 @@ static bool drop_newest_playlists(ScanState *state)
 static ScanResult read_batch_in_room(ScanState *state, const ScanFileSystem *files, Level *level,
                                      uint32_t start, bool resume)
 {
-    ScanResult result = read_batch(state, files, level, start, resume);
-    while (result == SCAN_FOLDER_TOO_BIG && drop_newest_playlists(state)) {
+    ScanResult result;
+    do {
         result = read_batch(state, files, level, start, resume);
-    }
+    } while (result == SCAN_FOLDER_TOO_BIG && drop_newest_playlists(state));
     return result;
 }
 
@@ -352,12 +369,14 @@ static ScanResult read_listing(ScanState *state, const ScanFileSystem *files, Le
                                uint32_t pass)
 {
     ScanResult result = read_entries(state, files, level, pass);
+    level->revisited = pass != 0;
     return result == SCAN_OK ? scan_mark_cue_targets(state, files, level) : result;
 }
 
 static ScanResult read_next_batch(ScanState *state, const ScanFileSystem *files, Level *level)
 {
     ScanResult result = read_following_batch(state, files, level);
+    level->revisited = true;
     return result == SCAN_OK ? scan_mark_cue_targets(state, files, level) : result;
 }
 
@@ -499,10 +518,8 @@ static bool is_playlist_name(const char *name)
     for (const char *cursor = dot + 1; *cursor != '\0' && count < 5; cursor++) {
         lower[count++] = (char)(*cursor >= 'A' && *cursor <= 'Z' ? *cursor - 'A' + 'a' : *cursor);
     }
-    bool m3u = count == 3 && lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u';
-    bool m3u8 =
-        count == 4 && lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u' && lower[3] == '8';
-    return (m3u || m3u8) && dot[count + 1] == '\0';
+    return lower[0] == 'm' && lower[1] == '3' && lower[2] == 'u' &&
+           (lower[3] == '\0' || (lower[3] == '8' && lower[4] == '\0'));
 }
 
 static void note_playlist(ScanState *state, const char *name)
@@ -726,7 +743,7 @@ static void name_and_folder(ScanState *state, const uint8_t *record, char *folde
 }
 
 static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint8_t *record,
-                                bool joined)
+                                bool *started)
 {
     ByteSource source;
     uint32_t size = 0;
@@ -734,28 +751,23 @@ static ScanResult read_playlist(ScanState *state, const ScanJob *job, const uint
     if (!job->files.open_file(job->files.context, path, &source, &size)) {
         return SCAN_OK;
     }
+    if (!playlist_reader_open(&state->playlist, source, size)) {
+        job->files.close_file(job->files.context);
+        return scan_file_skipped(&job->files) ? SCAN_OK : SCAN_READ_FAILED;
+    }
     name_and_folder(state, record, state->path);
     ScanResult result = scan_builder_result(
-        joined
+        *started
             ? library_builder_continue_playlist(&state->builder, state->path)
             : library_builder_begin_playlist(&state->builder, state->playlist_name, state->path));
-    playlist_reader_open(&state->playlist, source, size);
+    *started = result == SCAN_OK;
     while (result == SCAN_OK &&
            playlist_reader_next(&state->playlist, state->entry_text, sizeof state->entry_text)) {
         result = scan_builder_result(library_builder_playlist_entry(
             &state->builder, state->entry_text, state->playlist.start_ms));
     }
     job->files.close_file(job->files.context);
-    return result;
-}
-
-static uint32_t noted_playlist(const ScanState *state, uint32_t index)
-{
-    uint32_t offset = state->playlist_floor;
-    for (uint32_t skip = 0; skip + 1 + index < state->playlist_count; skip++) {
-        offset += record_length(state, offset);
-    }
-    return offset;
+    return result == SCAN_OK && state->playlist.failed ? SCAN_READ_FAILED : result;
 }
 
 static const char FAVORITE_STEM[] = "favorite tracks";
@@ -787,59 +799,64 @@ static bool at_top(const uint8_t *record, bool internal)
            (path[1] == DRIVE_PATH_INTERNAL) == internal && favorite_stem(record);
 }
 
-static bool has_card_partner(const ScanState *state)
+static uint32_t index_playlists(ScanState *state)
 {
+    uint32_t first_card = state->playlist_count;
     uint32_t offset = state->playlist_floor;
-    for (uint32_t index = 0; index < state->playlist_count; index++) {
+    for (uint32_t remaining = state->playlist_count; remaining > 0; remaining--) {
+        state->playlist_offsets[remaining - 1] = offset;
         if (at_top(state->listing + offset, false)) {
-            return true;
+            first_card = remaining - 1;
         }
         offset += record_length(state, offset);
     }
-    return false;
+    return first_card;
 }
-static ScanResult read_partners(ScanState *state, const ScanJob *job)
+
+static ScanResult read_partners(ScanState *state, const ScanJob *job, bool started)
 {
     ScanResult result = SCAN_OK;
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
-        const uint8_t *other = state->listing + noted_playlist(state, index);
+        const uint8_t *other = state->listing + state->playlist_offsets[index];
         if (at_top(other, true)) {
-            result = read_playlist(state, job, other, true);
+            result = read_playlist(state, job, other, &started);
         }
     }
     return result;
 }
-static bool first_card_top(const ScanState *state, uint32_t index, const uint8_t *record)
-{
-    if (!at_top(record, false)) {
-        return false;
-    }
-    for (uint32_t earlier = 0; earlier < index; earlier++) {
-        const uint8_t *other = state->listing + noted_playlist(state, earlier);
-        if (at_top(other, false)) {
-            return false;
-        }
-    }
-    return true;
-}
 
-static ScanResult read_noted(ScanState *state, const ScanJob *job, uint32_t index)
+static ScanResult read_noted(ScanState *state, const ScanJob *job, uint32_t index,
+                             uint32_t first_card)
 {
-    const uint8_t *record = state->listing + noted_playlist(state, index);
-    if (at_top(record, true) && has_card_partner(state)) {
+    const uint8_t *record = state->listing + state->playlist_offsets[index];
+    if (first_card < state->playlist_count && at_top(record, true)) {
         return SCAN_OK;
     }
-    ScanResult result = read_playlist(state, job, record, false);
-    return result == SCAN_OK && first_card_top(state, index, record) ? read_partners(state, job)
-                                                                     : result;
+    bool started = false;
+    ScanResult result = read_playlist(state, job, record, &started);
+    return result == SCAN_OK && index == first_card ? read_partners(state, job, started) : result;
 }
 
 static ScanResult read_playlists(ScanState *state, const ScanJob *job)
 {
+    ByteSource source;
+    uint32_t size;
+    bool opened = job->files.open_file(job->files.context,
+                                       "/" FIRMWARE_DATA_DIRECTORY "/pinyin.bin", &source, &size);
+    if (opened && size == PINYIN_FILE_SIZE) {
+        state->builder.pinyin = source;
+    } else {
+        job->files.close_file(job->files.context);
+        opened = false;
+    }
     ScanResult result = scan_builder_result(library_builder_prepare(&state->builder));
+    if (opened) {
+        job->files.close_file(job->files.context);
+    }
     library_builder_expect_playlists(&state->builder, state->playlist_count);
+    uint32_t first_card = index_playlists(state);
     for (uint32_t index = 0; result == SCAN_OK && index < state->playlist_count; index++) {
-        result = read_noted(state, job, index);
+        result = read_noted(state, job, index, first_card);
     }
     return result;
 }

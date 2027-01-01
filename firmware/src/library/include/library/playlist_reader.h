@@ -19,6 +19,8 @@ typedef struct PlaylistReader {
     uint32_t size;
     uint32_t offset;
     bool utf8;
+    uint8_t legacy;
+    bool failed;
     uint32_t start_ms;
     uint8_t chunk[PLAYLIST_CHUNK];
     uint32_t chunk_start;

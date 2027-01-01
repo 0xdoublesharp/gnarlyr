@@ -12,13 +12,13 @@
 
 static int row_count(const void *context)
 {
-    (void)context;
-    return HOME_EDITOR_ROWS;
+    const HomeEditor *editor = context;
+    return editor->config.music ? SETTINGS_MUSIC_ITEM_COUNT + 1 : HOME_EDITOR_ROWS;
 }
 
-static bool is_item_row(int index)
+static bool is_item_row(const HomeEditor *editor, int index)
 {
-    return index < HOME_EDITOR_ITEM_COUNT;
+    return index < row_count(editor) - 1;
 }
 
 static const HomeItem *item_at(const HomeEditor *editor, int index)
@@ -28,24 +28,45 @@ static const HomeItem *item_at(const HomeEditor *editor, int index)
 
 static bool item_hidden(const HomeEditor *editor, int item)
 {
-    return ((editor->config.settings->home_hidden >> item) & 1u) != 0;
+    const Settings *settings = editor->config.settings;
+    unsigned hidden = editor->config.music ? settings->music_hidden : settings->home_hidden;
+    return ((hidden >> item) & 1u) != 0;
+}
+
+static bool required_item(const HomeEditor *editor, int item)
+{
+    if (!editor->config.music) {
+        return item == SETTINGS_HOME_SETTINGS_ITEM;
+    }
+    unsigned hidden = editor->config.settings->music_hidden & SETTINGS_MUSIC_CORE_MASK;
+    return (hidden ^ SETTINGS_MUSIC_CORE_MASK) == (1u << item);
+}
+
+static StringId place_label(void)
+{
+    return BOARD_INPUT_HAS_WHEEL ? STR_DONE : STR_HOME_PLACE;
+}
+
+static StringId moving_label(void)
+{
+    return BOARD_INPUT_HAS_WHEEL ? STR_HOME_MOVE : STR_HOME_MOVING;
 }
 
 static const char *row_label(const void *context, int index)
 {
-    return is_item_row(index) ? i18n_text(item_at(context, index)->label)
-                              : i18n_text(STR_HOME_RESET);
+    return is_item_row(context, index) ? i18n_text(item_at(context, index)->label)
+                                       : i18n_text(STR_HOME_RESET);
 }
 
 static const char *row_detail(const void *context, int index)
 {
     const HomeEditor *editor = context;
-    if (!is_item_row(index)) {
+    if (!is_item_row(context, index)) {
         return NULL;
     }
     int item = editor->order[index];
-    StringId detail = editor->moving && index == editor->list.selected ? STR_HOME_PLACE
-                      : item == SETTINGS_HOME_SETTINGS_ITEM            ? STR_HOME_ALWAYS
+    StringId detail = editor->moving && index == editor->list.selected ? place_label()
+                      : required_item(editor, item)                    ? STR_HOME_ALWAYS
                       : item_hidden(editor, item)                      ? STR_HOME_HIDDEN
                                                                        : STR_HOME_SHOWN;
     return i18n_text(detail);
@@ -53,13 +74,12 @@ static const char *row_detail(const void *context, int index)
 
 static ListRowRole row_role(const void *context, int index)
 {
-    (void)context;
-    return is_item_row(index) ? LIST_ROW_PLAIN : LIST_ROW_DANGER_DIVIDED;
+    return is_item_row(context, index) ? LIST_ROW_PLAIN : LIST_ROW_DANGER_DIVIDED;
 }
 
 static IconId row_icon(const void *context, int index)
 {
-    return is_item_row(index) ? item_at(context, index)->icon : ICON_NONE;
+    return is_item_row(context, index) ? item_at(context, index)->icon : ICON_NONE;
 }
 
 static void announce(HomeEditor *editor, StringId pattern, int item)
@@ -71,6 +91,9 @@ static void announce(HomeEditor *editor, StringId pattern, int item)
 
 static bool commit(HomeEditor *editor, Settings *next, StringId pattern, int item)
 {
+    if (editor->config.music) {
+        next->music_custom = true;
+    }
     if (!editor->config.changed(editor->config.context, next)) {
         return false;
     }
@@ -80,6 +103,10 @@ static bool commit(HomeEditor *editor, Settings *next, StringId pattern, int ite
 
 static void sync_order(HomeEditor *editor)
 {
+    if (editor->config.music) {
+        __builtin_memcpy(editor->order, editor->config.settings->music_order, sizeof editor->order);
+        return;
+    }
     int count = 0;
     for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
         int item = editor->config.settings->home_order[index];
@@ -100,7 +127,7 @@ static void shift(HomeEditor *editor, int direction)
 {
     int from = editor->list.selected;
     int to = from + direction;
-    if (to < 0 || to >= HOME_EDITOR_ITEM_COUNT) {
+    if (to < 0 || !is_item_row(editor, to)) {
         return;
     }
     uint8_t item = editor->order[from];
@@ -112,10 +139,12 @@ static void shift(HomeEditor *editor, int direction)
 static bool place_item(HomeEditor *editor, int item)
 {
     Settings next = *editor->config.settings;
-    for (int index = 0; index < HOME_EDITOR_ITEM_COUNT; index++) {
-        next.home_order[index] = editor->order[index];
+    if (editor->config.music) {
+        __builtin_memcpy(next.music_order, editor->order, sizeof next.music_order);
+    } else {
+        __builtin_memcpy(next.home_order, editor->order, HOME_EDITOR_ITEM_COUNT);
+        next.home_order[HOME_EDITOR_ITEM_COUNT] = SETTINGS_HOME_NOW_PLAYING_ITEM;
     }
-    next.home_order[HOME_EDITOR_ITEM_COUNT] = SETTINGS_HOME_NOW_PLAYING_ITEM;
     return commit(editor, &next, STR_HOME_PLACED, item);
 }
 
@@ -159,8 +188,14 @@ static void toggle_hidden(HomeEditor *editor, int item)
 {
     Settings next = *editor->config.settings;
     uint16_t bit = (uint16_t)(1u << item);
-    next.home_hidden ^= bit;
-    StringId pattern = (next.home_hidden & bit) != 0 ? STR_HOME_WAS_HIDDEN : STR_HOME_WAS_SHOWN;
+    StringId pattern;
+    if (editor->config.music) {
+        next.music_hidden ^= bit;
+        pattern = (next.music_hidden & bit) != 0 ? STR_HOME_HIDDEN : STR_HOME_SHOWN;
+    } else {
+        next.home_hidden ^= bit;
+        pattern = (next.home_hidden & bit) != 0 ? STR_HOME_WAS_HIDDEN : STR_HOME_WAS_SHOWN;
+    }
     commit(editor, &next, pattern, item);
 }
 
@@ -168,11 +203,15 @@ static ScreenAction reset(HomeEditor *editor)
 {
     Settings next = *editor->config.settings;
     Settings defaults = settings_defaults();
-    next.home_hidden = defaults.home_hidden;
-    for (int index = 0; index < SETTINGS_HOME_ITEM_COUNT; index++) {
-        next.home_order[index] = defaults.home_order[index];
+    if (editor->config.music) {
+        next.music_hidden = defaults.music_hidden;
+        __builtin_memcpy(next.music_order, defaults.music_order, sizeof next.music_order);
+    } else {
+        next.home_hidden = defaults.home_hidden;
+        __builtin_memcpy(next.home_order, defaults.home_order, sizeof next.home_order);
     }
-    if (commit(editor, &next, STR_HOME_WAS_RESET, SETTINGS_HOME_SETTINGS_ITEM)) {
+    StringId pattern = editor->config.music ? STR_DONE : STR_HOME_WAS_RESET;
+    if (commit(editor, &next, pattern, SETTINGS_HOME_SETTINGS_ITEM)) {
         sync_order(editor);
     }
     return screen_action_none();
@@ -181,11 +220,11 @@ static ScreenAction reset(HomeEditor *editor)
 static ScreenAction select_row(void *context, int index)
 {
     HomeEditor *editor = context;
-    if (!is_item_row(index)) {
+    if (!is_item_row(context, index)) {
         return reset(editor);
     }
     int item = editor->order[index];
-    if (item != SETTINGS_HOME_SETTINGS_ITEM) {
+    if (!required_item(editor, item)) {
         toggle_hidden(editor, item);
     }
     return screen_action_none();
@@ -193,7 +232,7 @@ static ScreenAction select_row(void *context, int index)
 
 static ScreenAction pick_row(void *context, int index)
 {
-    if (is_item_row(index)) {
+    if (is_item_row(context, index)) {
         begin_move(context, index);
     }
     return screen_action_none();
@@ -223,12 +262,14 @@ static FooterHints editor_hints(const HomeEditor *editor, FooterHint *hints)
 {
     int count = 0;
     if (editor->moving) {
-        hints[count++] = (FooterHint){FOOTER_KEY_PLAY, STR_HOME_PLACE};
-        hints[count++] = (FooterHint){FOOTER_KEY_BACK, STR_CANCEL};
-    } else if (is_item_row(editor->list.selected)) {
+        hints[count++] = (FooterHint){FOOTER_KEY_PLAY, (uint16_t)place_label()};
+        hints[count++] = (FooterHint){FOOTER_KEY_CANCEL, STR_CANCEL};
+    } else if (is_item_row(editor, editor->list.selected)) {
         int item = editor->order[editor->list.selected];
-        if (item != SETTINGS_HOME_SETTINGS_ITEM) {
-            StringId action = item_hidden(editor, item) ? STR_HOME_SHOW : STR_HOME_HIDE;
+        if (!required_item(editor, item)) {
+            StringId show = editor->config.music ? STR_SHOW_TRACK : STR_HOME_SHOW;
+            StringId hide = editor->config.music ? STR_HIDE : STR_HOME_HIDE;
+            StringId action = item_hidden(editor, item) ? show : hide;
             hints[count++] = (FooterHint){FOOTER_KEY_PLAY, (uint16_t)action};
         }
         hints[count++] = (FooterHint){FOOTER_KEY_HOLD_PLAY, STR_HOME_MOVE};
@@ -246,6 +287,9 @@ static void update(void *context, uint32_t now_ms)
 {
     HomeEditor *editor = context;
     editor->now_ms = now_ms;
+#if BOARD_INPUT_HAS_WHEEL
+    editor->screen.hold_back = editor->moving;
+#endif
     const Theme *theme = editor->config.theme;
     FooterHint hints[2];
     Rect footer = editor_footer(editor, editor_hints(editor, hints));
@@ -253,14 +297,14 @@ static void update(void *context, uint32_t now_ms)
                        list_view_rows_in(&editor->list, footer.y - theme_content_area(theme).y));
     const Font *font = theme->fonts.header;
     editor->screen.header_title_width =
-        editor->moving ? (uint16_t)text_width(font, i18n_text(STR_HOME_MOVING)) : 0;
+        editor->moving ? (uint16_t)text_width(font, i18n_text(moving_label())) : 0;
 }
 
 static void draw(void *context, Canvas *canvas)
 {
     const HomeEditor *editor = context;
     const Theme *theme = editor->config.theme;
-    header_draw(canvas, theme, editor->moving ? i18n_text(STR_HOME_MOVING) : editor->screen.title);
+    header_draw(canvas, theme, editor->moving ? i18n_text(moving_label()) : editor->screen.title);
     FooterHint storage[2];
     FooterHints hints = editor_hints(editor, storage);
     Rect footer = editor_footer(editor, hints);
@@ -279,9 +323,9 @@ Screen *home_editor_init(HomeEditor *editor, HomeEditorConfig config)
                                 .detail = row_detail,
                                 .role = row_role,
                                 .icon = row_icon,
-                                .detail_below = true};
+                                .small_detail = true};
     list_view_init(&editor->list, &editor->model, config.theme, 0);
-    editor->screen = (Screen){.title = i18n_text(STR_HOME_SCREEN),
+    editor->screen = (Screen){.title = i18n_text(config.music ? STR_MUSIC_MENU : STR_HOME_SCREEN),
                               .context = editor,
                               .enter = enter,
                               .handle_key = handle_key,

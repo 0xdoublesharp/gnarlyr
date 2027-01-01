@@ -9,8 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from echo_emulator import core1
-from echo_emulator.machine import load_symbols
+from player_emulator import core1
+from player_emulator.machine import load_symbols
 from unicorn import UC_HOOK_BLOCK
 
 ARGUMENTS = {}
@@ -141,7 +141,7 @@ class Core1VorbisTest(unittest.TestCase):
             struct.pack_into("<I", stream, 16 + 12, rate)
             machine, blocks = decode(self.program, bytes(stream), 2)
             self.assertEqual(core1.RESULT_END, blocks[-1][0])
-            demanding = rate > 96000
+            demanding = rate > 48000
             expected = {core1.CLOCK_100_MHZ, core1.CLOCK_200_MHZ} if demanding else set()
             self.assertEqual(demanding, core1.CLOCK_200_MHZ in machine.clock_writes)
             self.assertLessEqual(set(machine.clock_writes), expected)

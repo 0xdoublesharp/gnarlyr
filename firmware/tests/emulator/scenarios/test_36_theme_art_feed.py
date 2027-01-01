@@ -10,10 +10,11 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from echo_image_harness import EchoImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig, KEYS, CHORD_STEP_MS
-from echo_emulator.power import DecoderLoad, PowerMeter
+from player_image_harness import (PlayerImageHarness, main, IDENTITY, fnv1a, KEY_MENU, KEY_NEXT,
+                                  settings_file)
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig, KEYS, CHORD_STEP_MS
+from player_emulator.power import DecoderLoad, PowerMeter
 from test_35_small_block_feed import encoded, FED_MS
 from unicorn.arm_const import UC_ARM_REG_SP
 import art_codec
@@ -32,6 +33,7 @@ ART_SHARE_MIN = 0.25
 PLAIN_SHARE_MAX = 0.01
 CORE0_LIMIT_PERCENT = 60
 CASE = "flac96_512"
+MARQUEE_TRACK = "01 Long enough to scroll even when Now Playing has room for two lines of text.flac"
 TOAST_MS = 1500
 TOAST_PHASES = 5
 TOAST_PHASE_MS = 23
@@ -99,16 +101,19 @@ def selection(identity):
 
 def feed_volume(pack):
     volume = Fat32Volume()
-    volume.add_file(*encoded(CASE))
+    _, audio = encoded(CASE)
+    volume.add_file(MARQUEE_TRACK, audio)
+    volume.add_directory(IDENTITY.data_directory)
+    volume.add_file("settings.bin", settings_file(0), None,
+                    IDENTITY.data_directory, long_name=True)
     if pack is not None:
-        volume.add_directory(IDENTITY.data_directory)
         volume.add_directory("themes", IDENTITY.data_directory)
         volume.add_file("photo.gtheme", pack, directory=THEMES)
         volume.add_file("theme.bin", selection(pack[20:36]), directory=IDENTITY.data_directory)
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     volume_for_session = None
 
     def session(self, *args, **kwargs):
@@ -307,7 +312,7 @@ class EchoImageTest(EchoImageHarness):
         import test_28_usb_audio
         pack = built_pack(photo_pixels(), (("list", "lossless"), ("home", "indexed")))
         self.volume_for_session = feed_volume(pack)
-        session, audio, _ = test_28_usb_audio.EchoImageTest.dac_session(self, DAC_RATE)
+        session, audio, _ = test_28_usb_audio.PlayerImageTest.dac_session(self, DAC_RATE)
         machine = session.machine
         self.paint_stack(machine)
         draws = machine.trace("theme_art_module_draw")
@@ -327,7 +332,7 @@ class EchoImageTest(EchoImageHarness):
         art = drawn_art(pack)
         asset = theme_pack.check(pack)["assets"][0]
         self.volume_for_session = feed_volume(pack)
-        session, audio, _ = test_28_usb_audio.EchoImageTest.dac_session(self, DAC_RATE)
+        session, audio, _ = test_28_usb_audio.PlayerImageTest.dac_session(self, DAC_RATE)
         machine = session.machine
         for key in (KEY_MENU, KEY_NEXT):
             self.press(machine, key)
@@ -352,4 +357,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -153,6 +153,11 @@ bool i18n_attached(void)
     return attached != NULL;
 }
 
+bool i18n_is_rtl(void)
+{
+    return attached != NULL && (bytes_le16(attached + FLAGS_FIELD) & I18N_RTL) != 0;
+}
+
 const char *i18n_code(void)
 {
     return attached != NULL ? (const char *)attached + CODE_FIELD : "";

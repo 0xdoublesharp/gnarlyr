@@ -8,26 +8,24 @@
 #include "core/seam.h"
 #include "cru.h"
 #include "debug_probe.h"
-#include "default_theme.h"
 #include "device/battery_gauge.h"
 #include "device/clock_governor.h"
 #include "device/dac_eq.h"
 #include "device/usb_plug.h"
 #include "emmc.h"
-#include "gfx/strip_renderer.h"
+#include "fonts/fonts.h"
 #include "hal/audio.h"
 #include "hal/bluetooth.h"
 #include "hal/clock.h"
 #include "hal/display.h"
 #include "hal/power.h"
+#include "hal/storage.h"
 #include "hal/system.h"
 #include "overlay.h"
 #include "sd.h"
 #include "storage_reset.h"
 #include "trial.h"
 #include "trial_module.h"
-#include "ui/header.h"
-#include "ui/message_screen.h"
 #include "update.h"
 #include "usb.h"
 #include "usb_report.h"
@@ -35,7 +33,6 @@
 
 enum {
     START_CLOCK_MHZ = 96,
-    EMPTY_NOTICE_MS = 2000,
     DARK_PASS_MS = 10
 };
 
@@ -49,7 +46,7 @@ void hal_system_set_usb_mode(HalUsbMode mode)
     usb_mode = mode;
 }
 
-CORE_SEAM void hal_system_set_usb_answer(HalUsbAnswer answer)
+PROOF_SEAM void hal_system_set_usb_answer(HalUsbAnswer answer)
 {
     usb_answer = (UsbPlugAnswer)answer;
 }
@@ -62,6 +59,11 @@ bool board_usb_listening(void)
 bool hal_system_usb_connect_pending(void)
 {
     return board_usb_listening() || usb_session_connect_requested();
+}
+
+bool hal_storage_usb_busy(void)
+{
+    return hal_system_usb_connect_pending() || usb_session_shared()->reconnect.in_session;
 }
 
 static void raise_clock_for_usb(void)
@@ -102,6 +104,15 @@ static void store_synced_clock_offset(void)
     }
 }
 
+CORE_COLD static void warn_of_lost_writes(const HalUsbLast *last)
+{
+    bool warned = last->end == HAL_USB_END_UNPLUGGED && last->left_mounted != 0;
+    if (last->write_failures > 0 && !warned) {
+        app_show_notice(i18n_text(STR_USB_WRITE_ERRORS), i18n_text(STR_USB_WRITE_ERRORS_HINT));
+        board_wait_for_key();
+    }
+}
+
 CORE_COLD static void run_usb_session(void)
 {
     UsbShared *shared = usb_session_shared();
@@ -110,6 +121,9 @@ CORE_COLD static void run_usb_session(void)
     const UsbOverlayEntry *usb = load_usb_code();
     bool storage_changed = usb != NULL && usb->storage(shared);
     app_set_usb_renderer(NULL);
+    if (usb != NULL) {
+        warn_of_lost_writes(&shared->last_session);
+    }
     store_synced_clock_offset();
     board_trial_snapshot(1);
     if (usb != NULL && board_trial_session_ended() && !shared->ejected_by_player &&
@@ -215,11 +229,10 @@ static void serve_host(void)
 void hal_system_request_usb_mode(HalUsbMode mode)
 {
 #ifdef ECHO_DEBUG_LOOP
-    bool dac_test = mode == HAL_USB_MODE_DAC_TEST;
-    if (dac_test) {
+    usb_session_shared()->dac_test = mode >= HAL_USB_MODE_DAC_TEST ? (uint8_t)mode : 0;
+    if (mode >= HAL_USB_MODE_DAC_TEST) {
         mode = HAL_USB_MODE_DAC;
     }
-    usb_session_shared()->dac_test = dac_test;
 #endif
     bool connect = mode != HAL_USB_MODE_PLAYER;
     usb_session_request_reconnect(connect);
@@ -253,37 +266,6 @@ static void check_usb(void)
         serve_host();
         break;
     }
-}
-
-static void write_empty_strip(void *context, Rect area, const Color *pixels)
-{
-    (void)context;
-    hal_display_write(area.x, area.y, area.width, area.height, pixels);
-}
-
-static void draw_empty_notice(void *context, Canvas *canvas)
-{
-    (void)context;
-    Rect content = theme_content_area(&NOTICE_THEME);
-    header_draw(canvas, &NOTICE_THEME, "Battery low");
-    message_draw(canvas, &NOTICE_THEME, content, "Charge the player to turn it on");
-}
-
-CORE_COLD static void switch_off_when_empty(bool too_low)
-{
-    if (!too_low) {
-        return;
-    }
-    Color strip[HAL_DISPLAY_WIDTH];
-    StripRenderer renderer = {.strip_pixels = strip,
-                              .area = {0, 0, HAL_DISPLAY_WIDTH, HAL_DISPLAY_HEIGHT},
-                              .strip_height = 1,
-                              .background = NOTICE_THEME.colors.background};
-    strip_renderer_render(&renderer, (FrameDrawer){.draw = draw_empty_notice},
-                          (FrameSink){.write = write_empty_strip});
-    board_backlight_full();
-    board_delay_ms(EMPTY_NOTICE_MS);
-    hal_power_off(true);
 }
 
 static void explain_missing_text(void)
@@ -330,23 +312,22 @@ static const ClockGovernorLimits COAST_LIMITS = {.window_us = 500000,
                                                  .deepen_percent = 50,
                                                  .raise_percent = 70};
 static ClockGovernor coast_governor;
-static bool governing_coast;
 
-static void govern_coast(void)
+static void govern_coast(bool afresh)
 {
-    if (board_display_lit() || board_audio_running_low()) {
-        governing_coast = false;
-        board_clock_coast_divider(COAST_LIMITS.lowest_divider);
-        return;
-    }
     ClockGovernorReading reading = {.now_us = hal_clock_microseconds(), .idle = (uint32_t)idle_us};
-    if (!governing_coast) {
-        governing_coast = true;
+    if (afresh) {
         clock_governor_start(&coast_governor, &COAST_LIMITS, reading);
     } else {
         clock_governor_update(&coast_governor, reading);
     }
     board_clock_coast_divider(coast_governor.divider);
+}
+
+void board_clock_restart_coast(void)
+{
+    hal_system_coast(false);
+    govern_coast(true);
 }
 
 static uint32_t pass_interval_ms(void)
@@ -358,18 +339,21 @@ static uint32_t pass_interval_ms(void)
     return rest_ms != 0 ? rest_ms : interval_ms;
 }
 
-static void sleep_until_next_pass(void)
+static void sleep_until_next_pass(uint32_t pass_started_ms)
 {
     uint32_t interval_ms = pass_interval_ms();
     bool slow_tick =
         interval_ms >= 4 && usb_plug.state != USB_PLUG_LISTENING && !board_bluetooth_powered();
+#if BOARD_INPUT_HAS_WHEEL
+    slow_tick = slow_tick && !board_display_lit();
+#endif
 #ifdef ECHO_DEBUG_LOOP
     slow_tick = slow_tick && hal_system_profile_state() != HAL_PROFILE_ON;
 #endif
     board_clock_sleep(slow_tick);
-    govern_coast();
+    govern_coast(board_display_lit() || board_audio_running_low());
     hal_system_coast(interval_ms > 1 && !board_audio_converting());
-    uint32_t due_ms = hal_clock_milliseconds() + interval_ms;
+    uint32_t due_ms = pass_started_ms + interval_ms;
     do {
         sleep_until_interrupt();
     } while (usb_plug.state != USB_PLUG_LISTENING && !board_input_pending() &&
@@ -417,6 +401,7 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_debug_battery_reading(boot_reading);
     uint32_t boot_charge = usb_vbus_present() ? UINT32_MAX : battery_millivolts(boot_reading);
     board_input_start();
+    fonts_prepare();
     board_display_start();
     debug_loop_boot(DEBUG_BOOT_DISPLAY);
     emmc_reset_controller();
@@ -426,8 +411,12 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_glyphs_start();
     debug_loop_boot(DEBUG_BOOT_GLYPHS);
     board_jack_poll();
-    switch_off_when_empty(switch_off);
+    if (switch_off) {
+        board_trial_switch_off_empty();
+    }
     app_start();
+    uint32_t boot_done_clock_mhz = hal_system_clock_mhz();
+    hal_system_set_clock_mhz(START_CLOCK_MHZ);
     update_check_loader_request();
     debug_loop_boot(DEBUG_BOOT_APP);
     explain_missing_text();
@@ -439,7 +428,8 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     app_draw_start();
     board_display_service();
     board_extension_start();
-    if (hal_system_extension_code() == NULL) {
+    board_extension2_start();
+    if (hal_system_extension_code() == NULL || hal_system_extension2_code() == NULL) {
         board_trial_fail();
     }
     board_wall_time_start();
@@ -448,8 +438,11 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
     board_core1_park();
     cru_stop_unused_clocks();
     board_stall_pause(false);
+    hal_system_set_clock_mhz(boot_done_clock_mhz);
+    board_clock_restart_coast();
     uint32_t card_generation = sd_generation();
     for (;;) {
+        uint32_t pass_started_ms = hal_clock_milliseconds();
         board_stall_beat();
         follow_card(&card_generation);
         board_wall_time_keep();
@@ -457,6 +450,6 @@ __attribute__((optimize("no-reorder-blocks"))) void board_main(void)
         board_trial_settle();
         board_display_service();
         check_usb();
-        sleep_until_next_pass();
+        sleep_until_next_pass(pass_started_ms);
     }
 }

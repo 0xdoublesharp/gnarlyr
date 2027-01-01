@@ -23,7 +23,7 @@ FIXTURES = None
 VALUES = {"REPLAYGAIN_TRACK_GAIN": "+6.00 dB", "REPLAYGAIN_ALBUM_GAIN": "-3.00 dB",
           "REPLAYGAIN_TRACK_PEAK": "1.25", "REPLAYGAIN_ALBUM_PEAK": "0.5"}
 FORMATS = ("tagged.flac", "tagged.ogg", "tagged.opus", "id3v24.mp3", "aac.m4a", "alac.m4a",
-           "tagged.wav", "tagged.wma", "tagged.ape", "tagged.dsf")
+           "tagged.wav", "tagged.wma", "tagged.ape", "tagged.wv", "tagged.dsf")
 
 
 def write_tags(path, values, encoding=3, version=4, namespace="com.apple.iTunes"):

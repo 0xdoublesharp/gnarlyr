@@ -2,8 +2,8 @@ import datetime
 import json
 import os
 import re
-import subprocess
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -28,6 +28,13 @@ def word(data, offset):
 
 def row(data, index):
     return struct.unpack_from("<4I", data, 0x208 + 16 * index)
+
+
+def commit_at(directory, when):
+    git = ["git", "-C", str(directory), "-c", "user.name=t", "-c", "user.email=t@example.invalid"]
+    subprocess.run([*git, "init", "--quiet"], check=True)
+    subprocess.run([*git, "commit", "--quiet", "--allow-empty", "-m", "Firmware"], check=True,
+                   env={**os.environ, "GIT_COMMITTER_DATE": when})
 
 
 def vector_table(stack=0x03004000, reset=RESET, size=256):
@@ -334,18 +341,59 @@ class DefaultsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             self.assertEqual("unknown", make_image.default_build_tag(Path(directory)))
 
-    def test_the_default_date_is_today(self):
+    def test_the_default_date_is_the_day_of_the_commit_in_utc(self):
+        with tempfile.TemporaryDirectory() as directory:
+            commit_at(directory, "2026-10-22T23:30:00-05:00")
+            self.assertEqual((2026, 10, 23), make_image.default_date(Path(directory)))
+
+    def test_a_directory_outside_git_gets_the_date_of_today(self):
         today = datetime.date.today()
-        self.assertEqual((today.year, today.month, today.day), make_image.default_date())
+        with tempfile.TemporaryDirectory() as directory:
+            self.assertEqual((today.year, today.month, today.day), make_image.default_date(Path(directory)))
+
+    def test_without_an_epoch_the_date_is_the_default(self):
+        date = make_image.chosen_date(None, {}, TOOLS_DIRECTORY.parent)
+        self.assertEqual(make_image.default_date(TOOLS_DIRECTORY.parent), date)
+
+    def test_the_epoch_wins_over_the_commit(self):
+        self.assertEqual((1970, 1, 1), make_image.chosen_date(
+            None, {"SOURCE_DATE_EPOCH": "0"}, TOOLS_DIRECTORY.parent))
 
     def test_an_explicit_date_wins_over_the_epoch(self):
         date = (2026, 10, 22)
-        self.assertEqual(date, make_image.chosen_date(date, {"SOURCE_DATE_EPOCH": "0"}))
+        self.assertEqual(date, make_image.chosen_date(
+            date, {"SOURCE_DATE_EPOCH": "0"}, TOOLS_DIRECTORY.parent))
 
-    def test_an_invalid_epoch_cannot_silently_use_the_wall_clock(self):
+    def test_an_invalid_epoch_cannot_silently_use_another_date(self):
         for epoch in ("", "-1", "2026-10-22", "253402300800"):
             with self.assertRaisesRegex(make_image.ImageError, "SOURCE_DATE_EPOCH"):
-                make_image.chosen_date(None, {"SOURCE_DATE_EPOCH": epoch})
+                make_image.chosen_date(None, {"SOURCE_DATE_EPOCH": epoch}, TOOLS_DIRECTORY.parent)
+
+
+class BuildFolderTest(unittest.TestCase):
+    folder = Path("/home/someone/player/firmware")
+
+    def test_an_image_that_names_a_build_folder_is_refused(self):
+        image = b"\0" * 64 + b"/home/someone/player/firmware/third_party/opus/celt/bands.c\0"
+        with self.assertRaisesRegex(make_image.ImageError, "third_party/opus/celt/bands.c"):
+            make_image.check_build_folders(image, [self.folder])
+
+    def test_a_folder_that_only_starts_the_same_way_is_accepted(self):
+        make_image.check_build_folders(b"/home/someone/player/firmware-1.1.img\0", [self.folder])
+
+    def test_the_command_refuses_the_image_before_writing_it(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory).resolve()
+            parts = firmware(code_tail=(str(TOOLS_DIRECTORY / "celt.c") + "\0").encode().ljust(256, b"\0"))
+            (folder / "echo.elf").write_bytes(firmware_elf(parts))
+            (folder / "en.pack").write_bytes(b"pack")
+            with patch.object(make_image, "check_language_packs"), patch("sys.stderr") as errors:
+                status = make_image.main(["--elf", str(folder / "echo.elf"), "--build-tag", "test",
+                                          "--language-pack", str(folder / "en.pack"),
+                                          "--output", str(folder / "out.img")])
+            self.assertEqual(1, status)
+            self.assertIn("celt.c", "".join(call.args[0] for call in errors.write.call_args_list))
+            self.assertFalse((folder / "out.img").exists())
 
 
 class ValidatorTest(unittest.TestCase):
@@ -547,6 +595,17 @@ class ModuleTest(unittest.TestCase):
         with self.assertRaises(make_image.ImageError):
             make_image.module_from_elf(invalid, number)
 
+    def test_radio_code_and_state_fit_below_the_audio_window(self):
+        number = make_image.BLUETOOTH_MODULE_NUMBER
+        base, capacity = make_image.module_window(number)
+        self.assertEqual(base + capacity, make_image.AUDIO_MODULE_BASE)
+        content = module_blob(number)
+        valid = module_elf(content, base=base, bss_size=capacity - len(content))
+        self.assertEqual(content, make_image.module_from_elf(valid, number))
+        for address, size in ((base, capacity - len(content) + 1), (make_image.MODULE_BASE, 0)):
+            with self.assertRaises(make_image.ImageError):
+                make_image.module_from_elf(module_elf(content, base=address, bss_size=size), number)
+
     def test_numbered_module_elfs_leave_reserved_rows_empty(self):
         main_elf = elf_file([])
         with tempfile.TemporaryDirectory() as directory:
@@ -577,6 +636,22 @@ class ModuleTest(unittest.TestCase):
         content = module_blob(number, bytes(capacity - 20))
         self.assertEqual(content, make_image.module_from_elf(module_elf(content, base=base), number))
         modules = [module_blob(index) for index in range(1, number)] + [content]
+        image = build(modules=modules)
+        self.assertEqual(capacity, self.rows(image)[number - 1][1])
+        modules[-1] += b"x"
+        with self.assertRaises(make_image.ImageError):
+            build(modules=modules)
+        for binary in (module_elf(content), module_elf(content, base=base, bss_size=4)):
+            with self.assertRaises(make_image.ImageError):
+                make_image.module_from_elf(binary, number)
+
+    def test_extension2_module_has_its_own_window_between_code_and_high_ram_without_state(self):
+        base, capacity, number = 0x03076800, 0x3800, 27
+        self.assertEqual(make_image.OVERLAY_BASE, base + capacity)
+        self.assertEqual((base, capacity), make_image.module_window(number))
+        content = module_blob(number, bytes(capacity - 20))
+        self.assertEqual(content, make_image.module_from_elf(module_elf(content, base=base), number))
+        modules = [b""] * (number - 1) + [content]
         image = build(modules=modules)
         self.assertEqual(capacity, self.rows(image)[number - 1][1])
         modules[-1] += b"x"
@@ -759,23 +834,41 @@ class ModuleTest(unittest.TestCase):
         self.assertIn(f"MODULE_MAGIC 0x{magic:08X}u", header)
         region = (f"MODULE_RAM (rw) : ORIGIN = 0x{make_image.MODULE_BASE:08X}, "
                   f"LENGTH = 0x{make_image.MODULE_CAPACITY:X}")
-        self.assertIn(region, (device / "board" / "echo_device.ld").read_text())
+        self.assertIn(region, (device / "board" / "rknanod.ld").read_text())
         process = (device / "logic" / "include" / "device" / "audio_process.h").read_text()
         self.assertIn(f"AUDIO_PROCESS_BASE 0x{make_image.PROCESS_MODULE_BASE:08X}u", process)
         self.assertIn(f"AUDIO_PROCESS_BYTES 0x{make_image.PROCESS_MODULE_CAPACITY:X}u", process)
         self.assertIn(f"AUDIO_PROCESS_NUMBER {make_image.PROCESS_MODULE_NUMBER}u", process)
         self.assertIn("GLYPH_WINDOW_BASE 0x03094000u", header)
         self.assertIn("GLYPH_WINDOW_BYTES 0x6800u", header)
+        self.assertIn(f"EXTENSION2_MODULE_BASE 0x{make_image.EXTENSION2_MODULE_BASE:08X}u", header)
+        self.assertIn(f"EXTENSION2_MODULE_BYTES 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}u", header)
+        self.assertIn(
+            f"EXTENSION2_RAM (rx) : ORIGIN = 0x{make_image.EXTENSION2_MODULE_BASE:08X}, "
+            f"LENGTH = 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}",
+            (device / "board" / "rknanod.ld").read_text())
+        extension2 = (device / "overlay" / "extension2_module.ld").read_text()
+        for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
+            self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.EXTENSION2_MODULE_BASE:08X}, "
+                          f"LENGTH = 0x{make_image.EXTENSION2_MODULE_CAPACITY:X}", extension2)
         self.assertIn("GLYPH_RAM (rw) : ORIGIN = 0x03094000, LENGTH = 0x6800",
-                      (device / "board" / "echo_device.ld").read_text())
+                      (device / "board" / "rknanod.ld").read_text())
         processing = (device / "overlay" / "audio_process.ld").read_text()
         for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
             self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.PROCESS_MODULE_BASE:08X}, "
                           f"LENGTH = 0x{make_image.PROCESS_MODULE_CAPACITY:X}", processing)
         script = (device / "overlay" / "screen_module.ld").read_text()
-        for name, access in (("MODULE_RAM", "rx"), ("MODULE_ZEROED", "rw")):
-            self.assertIn(f"{name} ({access}) : ORIGIN = 0x{make_image.MODULE_BASE:08X}, "
-                          f"LENGTH = 0x{make_image.MODULE_CAPACITY:X}", script)
+        self.assertIn(f"MODULE_RAM (rx) : ORIGIN = DEFINED(radio_bytes) ? "
+                      f"0x{make_image.AUDIO_MODULE_BASE:08X} - radio_bytes : 0x{make_image.MODULE_BASE:08X}, "
+                      f"LENGTH = DEFINED(radio_bytes) ? radio_bytes : 0x{make_image.MODULE_CAPACITY:X}",
+                      " ".join(script.split()))
+        self.assertIn("MODULE_ZEROED (rw) : ORIGIN = ORIGIN(MODULE_RAM), LENGTH = LENGTH(MODULE_RAM)",
+                      script)
+        radio = (device / "board" / "bluetooth_module.h").read_text()
+        self.assertIn(f"BLUETOOTH_MODULE_NUMBER {make_image.BLUETOOTH_MODULE_NUMBER}u", radio)
+        profile = (TOOLS_DIRECTORY.parent / "boards" / "fosi-neo" / "board.cmake").read_text()
+        self.assertIn(f"set(BOARD_BLUETOOTH_MODULE_BYTES 0x{make_image.BLUETOOTH_MODULE_CAPACITY:X})",
+                      profile)
 
     def test_the_app_and_the_builder_give_a_module_the_same_magic(self):
         source = TOOLS_DIRECTORY.parent / "src" / "app" / "screen_modules.h"
@@ -911,11 +1004,11 @@ class OverlayLayoutTest(unittest.TestCase):
         window = (make_image.OVERLAY_BASE, make_image.OVERLAY_CAPACITY)
         self.assertEqual(window, (self.defined("OVERLAY_WINDOW_BASE"),
                                   self.defined("OVERLAY_WINDOW_BYTES")))
-        base, workspace = self.region("board/echo_device.ld", "HIGH_RAM")
-        slot_base, slot = self.region("board/echo_device.ld", "MODULE_RAM")
-        process_base, process = self.region("board/echo_device.ld", "PROCESS_RAM")
-        glyph_base, _ = self.region("board/echo_device.ld", "GLYPH_RAM")
-        effects_base, effects = self.region("board/echo_device.ld", "EFFECTS_RAM")
+        base, workspace = self.region("board/rknanod.ld", "HIGH_RAM")
+        slot_base, slot = self.region("board/rknanod.ld", "MODULE_RAM")
+        process_base, process = self.region("board/rknanod.ld", "PROCESS_RAM")
+        glyph_base, _ = self.region("board/rknanod.ld", "GLYPH_RAM")
+        effects_base, effects = self.region("board/rknanod.ld", "EFFECTS_RAM")
         self.assertEqual(glyph_base, base + workspace + slot + process + effects)
         self.assertEqual(process_base + process, effects_base)
         self.assertEqual((effects_base, effects),
@@ -1324,7 +1417,7 @@ class LanguagePackTest(unittest.TestCase):
 
     def test_the_players_pack_memory_is_the_size_the_builder_allows(self):
         board = TOOLS_DIRECTORY.parent / "platform" / "device" / "board"
-        linker = (board / "echo_device.ld").read_text()
+        linker = (board / "rknanod.ld").read_text()
         region = re.search(r"LANGUAGE_RAM \(rw\) : ORIGIN = (\w+), LENGTH = (\w+)", linker)
         glyphs = re.search(r"GLYPH_RAM \(rw\) : ORIGIN = (\w+), LENGTH = (\w+)", linker)
         self.assertEqual(lang_pack.PACK_LIMIT, int(region.group(2), 16))
@@ -1334,5 +1427,7 @@ class LanguagePackTest(unittest.TestCase):
         self.assertIn(f"GLYPH_WINDOW_BYTES 0x{int(glyphs.group(2), 16):X}u",
                       (board / "overlay.h").read_text())
         glyph_source = " ".join((board / "glyphs.c").read_text().split())
-        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - SECTOR_BYTES - "
+        self.assertIn("#ifdef ECHO_DEBUG_LOOP FONT_RESIDENT = FONT_BOOT_BYTES, "
+                      "#else FONT_RESIDENT = FONT_BOOT_TABLE_BYTES, #endif", glyph_source)
+        self.assertIn("CACHE_WORDS = (GLYPH_WINDOW_BYTES - FONT_RESIDENT - SECTOR_BYTES - "
                       "FONT_PACK_IMAGE_FACES * sizeof(GlyphFace)) / 4", glyph_source)

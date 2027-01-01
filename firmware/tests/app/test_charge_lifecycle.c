@@ -1,9 +1,11 @@
 #include <string.h>
 
 #include "app/app.h"
+#include "app_internal.h"
 #include "check.h"
 #include "fake_hal.h"
 #include "text_spy.h"
+#include "ui/status_bar.h"
 
 static bool shown(const char *text)
 {
@@ -56,8 +58,32 @@ static void dark_charging_collects_samples_and_wakes_with_a_stable_estimate(void
     fake_hal_set_milliseconds(1203001);
     text_spy_reset();
     app_step();
-    CHECK(shown("Charger Measuring"));
+    CHECK(shown("Charging"));
+    CHECK(!shown("Measuring"));
+    CHECK(!shown("Full in ~"));
     CHECK(!shown("+18%/h"));
+    app_stop();
+}
+
+static void a_critical_battery_shows_its_level_with_percent_disabled(void)
+{
+    fake_hal_reset();
+    app_reset_for_test();
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 65, .millivolts = 3850});
+    app_start();
+    for (uint32_t step = 1; step <= 100; step++) {
+        fake_hal_set_milliseconds(step * 40);
+        app_step();
+    }
+    CHECK(!app_preparing());
+    CHECK(!app_charging());
+    CHECK((app_status_items() & STATUS_BAR_PERCENT) == 0);
+    fake_hal_set_battery((HalBattery){.known = true, .percent = 3, .millivolts = 3500});
+    for (uint32_t step = 101; step <= 115; step++) {
+        fake_hal_set_milliseconds(step * 40);
+        app_step();
+    }
+    CHECK((app_status_items() & STATUS_BAR_PERCENT) != 0);
     app_stop();
 }
 
@@ -65,6 +91,7 @@ int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(dark_charging_collects_samples_and_wakes_with_a_stable_estimate),
+        TEST_CASE(a_critical_battery_shows_its_level_with_percent_disabled),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

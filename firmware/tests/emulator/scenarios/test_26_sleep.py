@@ -3,13 +3,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, main, struct
+from player_image_harness import PlayerImageHarness, main, struct
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_sleep_fade_shapes_pcm_and_cancellation_restores_the_level(self):
-        from echo_emulator.playback import Rig
-        from echo_emulator.audio import PRODUCED_OFFSET
+        from player_emulator.playback import Rig
+        from player_emulator.audio import PRODUCED_OFFSET
         from unicorn.arm_const import UC_ARM_REG_R0
         rate, level = 48000, 12000
         volume = self.transition_volume(
@@ -46,4 +46,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

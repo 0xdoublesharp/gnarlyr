@@ -10,7 +10,10 @@ enum {
     SCAN_GUARD_RUNNING_BYTE = 4,
     SCAN_GUARD_ATTEMPTS_BYTE = 5,
     SCAN_GUARD_COVERS_BYTE = 7,
+    SCAN_GUARD_COVERS_PENDING = 1,
+    SCAN_GUARD_REFRESH_FONTS = 2,
     SCAN_GUARD_SKIPS = 4,
+    SCAN_SESSION_SKIPS = 64,
     SCAN_GUARD_BATCH = 8,
     SCAN_GUARD_RETRIES = 3,
     SCAN_GUARD_PHASE_MASK = 7
@@ -56,11 +59,36 @@ _Static_assert(SCAN_GUARD_BYTES == 32, "record layout");
 
 void scan_guard_begin(ScanGuard *guard, uint32_t stops);
 uint32_t scan_guard_mark(const char *path, uint32_t size, bool covers);
+typedef struct ScanSessionSkips {
+    uint32_t marks[SCAN_SESSION_SKIPS];
+    uint8_t count;
+} ScanSessionSkips;
+
+bool scan_guard_is_skipped(const ScanGuard *guard, uint32_t mark);
+bool scan_guard_session_has(const ScanSessionSkips *session, uint32_t mark);
+bool scan_guard_session_add(ScanSessionSkips *session, uint32_t mark);
 ScanGuardStep scan_guard_open(ScanGuard *guard, uint32_t mark);
+
+static inline ScanPhase scan_guard_phase(uint32_t mark)
+{
+    return (ScanPhase)(mark & SCAN_GUARD_PHASE_MASK);
+}
 
 static inline bool scan_guard_covers_allowed(const ScanGuard *guard)
 {
     return guard->attempts <= SCAN_GUARD_RETRIES;
+}
+
+static inline bool scan_guard_recovery_skip(const ScanGuard *guard)
+{
+    return guard->next_skip >= SCAN_GUARD_SKIPS || guard->attempts > SCAN_GUARD_RETRIES;
+}
+
+static inline uint32_t scan_guard_promote(uint32_t mark)
+{
+    return scan_guard_phase(mark) == SCAN_PHASE_BATCH
+               ? (mark & ~(uint32_t)SCAN_GUARD_PHASE_MASK) | SCAN_PHASE_TAGS
+               : mark;
 }
 
 static inline void scan_guard_close(ScanGuard *guard)

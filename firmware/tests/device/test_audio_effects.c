@@ -484,12 +484,93 @@ static void effects_that_are_off_leave_the_ring_untouched(void)
     audio_effects_design(&effects, RATE);
     AudioEffectsBlock block = {ring, 4096, 3000, 2000, 4096, true, true};
     CHECK_EQUAL(2000, audio_effects_run(&effects, &block));
-    effects.settings = (HalAudioEffects){.crossfeed = 2, .speech_boost = true};
+    effects.settings = (HalAudioEffects){.crossfeed = 2, .stereo_width = 3, .reverse_stereo = 1};
     block.stereo = false;
-    effects.settings.crossfeed = 2;
-    effects.settings.speech_boost = false;
     CHECK_EQUAL(2000, audio_effects_run(&effects, &block));
     CHECK(memcmp(ring, copy, sizeof ring) == 0);
+}
+
+static void stereo_width_keeps_the_side_and_reduces_only_the_mid(void)
+{
+    AudioEffects effects = {0};
+    audio_effects_design(&effects, 192000);
+    for (unsigned width = 0; width <= 3; width++) {
+        effects.settings.stereo_width = width & 3u;
+        uint32_t ring[] = {word(12000), word(4000), word(-8000), word(-8000)};
+        AudioEffectsBlock block = {.ring = ring, .ring_frames = 2, .frames = 2, .stereo = true};
+        CHECK_EQUAL(2, audio_effects_run(&effects, &block));
+        int32_t mid = 8000 - 1000 * (int32_t)width;
+        CHECK_EQUAL(mid + 4000, sample_of(ring[0]));
+        CHECK_EQUAL(mid - 4000, sample_of(ring[1]));
+        CHECK_EQUAL(-mid, sample_of(ring[2]));
+        CHECK_EQUAL(-mid, sample_of(ring[3]));
+    }
+}
+
+static void stereo_width_handles_opposite_full_scale_and_hard_pans(void)
+{
+    AudioEffects effects = {0};
+    audio_effects_design(&effects, RATE);
+    for (unsigned width = 1; width <= 3; width++) {
+        effects.settings.stereo_width = width & 3u;
+        uint32_t ring[] = {word(SAMPLE_MAX), word(-SAMPLE_MAX - 1), word(-SAMPLE_MAX - 1),
+                           word(SAMPLE_MAX), word(SAMPLE_MAX),      0};
+        AudioEffectsBlock block = {.ring = ring, .ring_frames = 3, .frames = 3, .stereo = true};
+        CHECK_EQUAL(3, audio_effects_run(&effects, &block));
+        CHECK_EQUAL(SAMPLE_MAX, sample_of(ring[0]));
+        CHECK_EQUAL(-SAMPLE_MAX - 1, sample_of(ring[1]));
+        CHECK_EQUAL(-SAMPLE_MAX - 1, sample_of(ring[2]));
+        CHECK_EQUAL(SAMPLE_MAX, sample_of(ring[3]));
+        CHECK(sample_of(ring[4]) > 0 && sample_of(ring[5]) < 0);
+        CHECK_EQUAL(SAMPLE_MAX, sample_of(ring[4]) - sample_of(ring[5]));
+    }
+}
+
+static void reverse_stereo_swaps_channels_cleanly_and_composes_with_stereo_effects(void)
+{
+    uint32_t original[] = {word(123456),          word(-654321), word(SAMPLE_MAX),
+                           word(-SAMPLE_MAX - 1), word(-500),    word(700000)};
+    uint32_t ring[6];
+    memcpy(ring, original, sizeof ring);
+    AudioEffects effects = {.settings = {.reverse_stereo = 1}};
+    audio_effects_design(&effects, RATE);
+    AudioEffectsBlock block = {
+        .ring = ring, .ring_frames = 3, .first = 2, .frames = 3, .stereo = true};
+    CHECK_EQUAL(3, audio_effects_run(&effects, &block));
+    for (int frame = 0; frame < 3; frame++) {
+        CHECK_EQUAL(original[2 * frame + 1], ring[2 * frame]);
+        CHECK_EQUAL(original[2 * frame], ring[2 * frame + 1]);
+    }
+
+    effects.settings.reverse_stereo = 0;
+    memcpy(ring, original, sizeof ring);
+    CHECK_EQUAL(3, audio_effects_run(&effects, &block));
+    CHECK(memcmp(ring, original, sizeof ring) == 0);
+
+    effects.settings.reverse_stereo = 1;
+    block.stereo = false;
+    CHECK_EQUAL(3, audio_effects_run(&effects, &block));
+    CHECK(memcmp(ring, original, sizeof ring) == 0);
+
+    static uint32_t plain[2 * 256];
+    static uint32_t swapped[2 * 256];
+    for (int index = 0; index < 256; index++) {
+        plain[2 * index] = word((index * 7919) % 400000 - 200000);
+        plain[2 * index + 1] = word((index * 3571 + 12345) % 400000 - 200000);
+    }
+    memcpy(swapped, plain, sizeof plain);
+    AudioEffects normal = {.settings = {.crossfeed = 2, .stereo_width = 2}};
+    AudioEffects reversed = {.settings = {.crossfeed = 2, .stereo_width = 2, .reverse_stereo = 1}};
+    audio_effects_design(&normal, RATE);
+    audio_effects_design(&reversed, RATE);
+    AudioEffectsBlock plain_block = {plain, 256, 0, 256, 256, true, false};
+    AudioEffectsBlock swapped_block = {swapped, 256, 0, 256, 256, true, false};
+    CHECK_EQUAL(256, audio_effects_run(&normal, &plain_block));
+    CHECK_EQUAL(256, audio_effects_run(&reversed, &swapped_block));
+    for (int index = 0; index < 256; index++) {
+        CHECK_EQUAL(plain[2 * index + 1], swapped[2 * index]);
+        CHECK_EQUAL(plain[2 * index], swapped[2 * index + 1]);
+    }
 }
 
 static void effects_process_across_the_ring_end(void)
@@ -503,7 +584,7 @@ static void effects_process_across_the_ring_end(void)
         ring[2 * ((3000 + index) % 4096)] = straight[2 * index];
         ring[2 * ((3000 + index) % 4096) + 1] = straight[2 * index + 1];
     }
-    AudioEffects split = {.settings = {.crossfeed = 3, .speech_boost = true}};
+    AudioEffects split = {.settings = {.crossfeed = 3, .speech_boost = true, .stereo_width = 2}};
     AudioEffects whole = split;
     audio_effects_design(&split, RATE);
     audio_effects_design(&whole, RATE);
@@ -752,6 +833,9 @@ int main(void)
         TEST_CASE(boost_leaves_room_noise_alone),
         TEST_CASE(boost_never_exceeds_the_ceiling),
         TEST_CASE(effects_that_are_off_leave_the_ring_untouched),
+        TEST_CASE(stereo_width_keeps_the_side_and_reduces_only_the_mid),
+        TEST_CASE(stereo_width_handles_opposite_full_scale_and_hard_pans),
+        TEST_CASE(reverse_stereo_swaps_channels_cleanly_and_composes_with_stereo_effects),
         TEST_CASE(effects_process_across_the_ring_end),
         TEST_CASE(skipped_silence_keeps_positions_in_source_time),
         TEST_CASE(a_chapter_boundary_inside_a_pause_keeps_both_parts_exact),

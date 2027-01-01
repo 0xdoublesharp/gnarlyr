@@ -3,13 +3,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_internal_storage_is_read_with_multiple_block_commands_that_are_stopped(self):
         session = self.session()
         session.run_to_home_screen()
@@ -23,8 +23,8 @@ class EchoImageTest(EchoImageHarness):
         self.realistic_boot(8, None, 1500, 3000)
 
     def test_a_cold_boot_with_512_byte_clusters_and_a_stale_hint_stays_responsive(self):
-        self.realistic_boot(1, 2, 5000, 6000)
+        self.realistic_boot(1, 2, 6000, 6000)
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

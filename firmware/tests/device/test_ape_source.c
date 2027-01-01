@@ -38,6 +38,7 @@ static void setup(void)
     StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused,
                       4096);
+    source.clock_mhz = 200;
     source.ape = &adapter;
     core1_stream_init(&stream, region, core1_ape_decoder(&decoder, snapshot, region));
     closes = 0;
@@ -107,22 +108,17 @@ static void invalid_files_close_without_publishing_a_generation(void)
     m4a_file_free(&file);
 }
 
-static void expensive_levels_and_high_rate_high_compression_are_refused_before_streaming(void)
+static void stereo_above_96_khz_is_refused_before_streaming(void)
 {
-    static const char *const names[] = {"ape/extra16.ape", "ape/insane16.ape",
-                                        "ape/high24stereo.ape"};
+    static const char *const names[] = {"ape/fast24stereo.ape", "ape/normal24stereo.ape"};
     for (uint32_t index = 0; index < sizeof names / sizeof names[0]; index++) {
         file = m4a_file_load(names[index]);
-        CHECK(file.size > 76);
-        if (index == 2) {
-            uint32_t rate = 192000;
-            memcpy(file.bytes + 72, &rate, sizeof rate);
-        }
+        CHECK(file.size > 0);
         setup();
-        source.clock_mhz = 200;
         AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_APE);
         AudioTrackInfo track;
         CHECK(!audio.open(audio.context, "expensive.ape", 0, &track));
+        CHECK(source.unsupported);
         CHECK_EQUAL(0, control.generation);
         CHECK_EQUAL(1, closes);
         m4a_file_free(&file);
@@ -162,6 +158,7 @@ static void opener_admission_changes_with_the_reported_core_clock(void)
     setup();
     AudioSource audio = core1_source_interface(&source, CORE1_FORMAT_APE);
     AudioTrackInfo track;
+    source.clock_mhz = 100;
     CHECK(!audio.open(audio.context, "normal96.ape", 0, &track));
     CHECK_EQUAL(0, control.generation);
     source.clock_mhz = 200;
@@ -180,6 +177,7 @@ static void trailing_slack_at_frame_end_never_releases_past_written(void)
     memset(&control, 0, sizeof control);
     StreamRegion region = {&control, pcm, ring, sizeof ring, NULL, NULL, NULL};
     core1_source_init(&source, region, (FlacFileOpener){open_file, close_file, NULL}, &unused, 64);
+    source.clock_mhz = 200;
     source.ape = &adapter;
     core1_stream_init(&stream, region, core1_ape_decoder(&decoder, snapshot, region));
     closes = 0;
@@ -255,16 +253,62 @@ static void large_trailing_skip_past_one_ring_reaches_eof_without_stalling(void)
     m4a_file_free(&base);
 }
 
+static void shift_seeks(uint8_t *ape, uint32_t delta)
+{
+    uint32_t descriptor = bytes_le32(ape + 8);
+    uint32_t header = bytes_le32(ape + 12);
+    uint32_t frames = bytes_le32(ape + descriptor + 12);
+    uint32_t seek_at = descriptor + header;
+    for (uint32_t index = 0; index < frames; index++) {
+        uint32_t entry = bytes_le32(ape + seek_at + index * 4);
+        bytes_put_le32(ape + seek_at + index * 4, entry + delta);
+    }
+}
+
+static void check_prefixed_seek16(const uint8_t *prefix, uint32_t prefix_len, bool absolute_seeks)
+{
+    M4aFile base = m4a_file_load("ape/seek16.ape");
+    CHECK(base.size > 76);
+    uint8_t *joined = malloc(prefix_len + base.size);
+    CHECK(joined != NULL);
+    memcpy(joined, prefix, prefix_len);
+    memcpy(joined + prefix_len, base.bytes, base.size);
+    if (absolute_seeks) {
+        shift_seeks(joined + prefix_len, prefix_len);
+    }
+    file = (M4aFile){.bytes = joined, .size = prefix_len + base.size};
+    setup();
+    decode_at(0);
+    decode_at(36900);
+    decode_at(123);
+    free(joined);
+    file = (M4aFile){0};
+    m4a_file_free(&base);
+}
+
+static void prefixed_ape_files_decode_and_seek_sample_accurately(void)
+{
+    uint8_t id3_stacked[39] = {'I',        'D', '3', 4, 0, 0x10, 0, 0, 0, 5,
+                               [15] = '3', 'D', 'I', 4, 0, 0x10, 0, 0, 0, 5,
+                               [25] = 'I', 'D', '3', 3, 0, 0,    0, 0, 0, 4};
+    check_prefixed_seek16(id3_stacked, sizeof id3_stacked, false);
+    check_prefixed_seek16(id3_stacked, sizeof id3_stacked, true);
+    uint8_t ape_head[48] = {'A', 'P', 'E', 'T', 'A', 'G', 'E', 'X', 0xD0, 0x07, 0, 0,
+                            16,  0,   0,   0,   0,   0,   0,   0,   0,    0,    0, 0x20};
+    check_prefixed_seek16(ape_head, sizeof ape_head, false);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(prefixed_ape_files_decode_and_seek_sample_accurately),
         TEST_CASE(large_trailing_skip_past_one_ring_reaches_eof_without_stalling),
         TEST_CASE(trailing_slack_at_frame_end_never_releases_past_written),
         TEST_CASE(opener_admission_changes_with_the_reported_core_clock),
         TEST_CASE(queued_tracks_add_no_gap_or_extra_output_frames),
         TEST_CASE(real_ring_streaming_has_exact_length_and_sample_precise_seeks),
         TEST_CASE(invalid_files_close_without_publishing_a_generation),
-        TEST_CASE(expensive_levels_and_high_rate_high_compression_are_refused_before_streaming),
+        TEST_CASE(stereo_above_96_khz_is_refused_before_streaming),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

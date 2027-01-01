@@ -1,5 +1,15 @@
 #include "device/wav_source.h"
 
+enum {
+    FORM = 0x464F524D,
+    AIFF = 0x41494646,
+    AIFC = 0x41494643,
+    COMM = 0x434F4D4D,
+    SSND = 0x53534E44,
+    NONE = 0x4E4F4E45,
+    SOWT = 0x736F7774
+};
+
 static uint32_t big(const uint8_t *bytes, uint32_t count)
 {
     uint32_t value = 0;
@@ -9,9 +19,9 @@ static uint32_t big(const uint8_t *bytes, uint32_t count)
     return value;
 }
 
-static bool tag(const uint8_t *bytes, const char *text)
+static bool tag(const uint8_t *bytes, uint32_t name)
 {
-    return big(bytes, 4) == big((const uint8_t *)text, 4);
+    return big(bytes, 4) == name;
 }
 
 static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *format)
@@ -21,6 +31,7 @@ static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *for
     if (size < count || !input.read(input.context, body, bytes, count)) {
         return false;
     }
+    format->unsupported = true;
     uint32_t exponent = big(bytes + 8, 2);
     uint32_t mantissa = big(bytes + 10, 4);
     if (exponent < 16395 || exponent > 16400 || (mantissa & 0x80000000u) == 0 ||
@@ -35,8 +46,8 @@ static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *for
         channels > 2 || (bits != 16 && bits != 24)) {
         return false;
     }
-    format->big_endian = !format->aifc || tag(bytes + 18, "NONE");
-    if (format->aifc && !format->big_endian && !tag(bytes + 18, "sowt")) {
+    format->big_endian = !format->aifc || tag(bytes + 18, NONE);
+    if (format->aifc && !format->big_endian && !tag(bytes + 18, SOWT)) {
         return false;
     }
     format->sample_rate = rate;
@@ -44,20 +55,21 @@ static bool common(FlacInput input, uint32_t body, uint32_t size, WavFormat *for
     format->bits = (uint8_t)bits;
     format->frame_bytes = (uint16_t)(channels * bits / 8);
     format->frames = big(bytes + 2, 4);
+    format->unsupported = false;
     return true;
 }
 
 bool aiff_probe(FlacInput input, WavFormat *format)
 {
     uint8_t bytes[12];
-    if (input.size < 12 || !input.read(input.context, 0, bytes, 12) || !tag(bytes, "FORM")) {
+    if (input.size < 12 || !input.read(input.context, 0, bytes, 12) || !tag(bytes, FORM)) {
         return false;
     }
     uint32_t size = big(bytes + 4, 4);
-    if (size < 4 || size > input.size - 8 || (!tag(bytes + 8, "AIFF") && !tag(bytes + 8, "AIFC"))) {
+    if (size < 4 || size > input.size - 8 || (!tag(bytes + 8, AIFF) && !tag(bytes + 8, AIFC))) {
         return false;
     }
-    *format = (WavFormat){.aifc = tag(bytes + 8, "AIFC")};
+    *format = (WavFormat){.aifc = tag(bytes + 8, AIFC)};
     uint32_t end = size + 8;
     bool have_common = false;
     bool have_sound = false;
@@ -71,12 +83,12 @@ bool aiff_probe(FlacInput input, WavFormat *format)
         if (length > end - body) {
             return false;
         }
-        if (tag(bytes, "COMM")) {
+        if (tag(bytes, COMM)) {
             if (have_common || !common(input, body, length, format)) {
                 return false;
             }
             have_common = true;
-        } else if (tag(bytes, "SSND")) {
+        } else if (tag(bytes, SSND)) {
             if (have_sound || length < 8 || !input.read(input.context, body, bytes, 8)) {
                 return false;
             }

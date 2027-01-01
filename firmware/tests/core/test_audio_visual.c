@@ -1,4 +1,5 @@
 #include <math.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "check.h"
@@ -30,6 +31,18 @@ static void fft_matches_a_double_dft_for_every_bin(void)
         double measured = hypot(work.real[bin], work.imag[bin]);
         CHECK(fabs(expected - measured) < 14);
     }
+}
+
+static void fft_keeps_the_real_and_imaginary_inputs_apart(void)
+{
+    for (int sample = 0; sample < AUDIO_VISUAL_FFT; sample++) {
+        double angle = 6.283185307179586 * sample / AUDIO_VISUAL_FFT;
+        work.real[sample] = (int32_t)(16000 * cos(9 * angle));
+        work.imag[sample] = (int32_t)(12000 * cos(40 * angle));
+    }
+    audio_visual_fft(&work);
+    CHECK(abs(work.real[9] - 8000) < 14 && abs(work.imag[9]) < 14);
+    CHECK(abs(work.imag[40] - 6000) < 14 && abs(work.real[40]) < 14);
 }
 
 static void ballistics_match_a_300_ms_reference_with_small_overshoot(void)
@@ -122,13 +135,80 @@ static void the_bass_level_follows_low_tones_and_ignores_treble(void)
         0, audio_visual_measure(&work, (AudioVisualBuffer){words, 512, 0, 512, 44100}, false).bass);
 }
 
+static AudioVisualLevels chord_levels(double left, double right)
+{
+    for (int frame = 0; frame < AUDIO_VISUAL_FFT * 2; frame++) {
+        double value = 8000 * sin(0.0285 * frame) + 6000 * sin(0.142 * frame) +
+                       3000 * sin(0.713 * frame) + 1500 * sin(1.28 * frame);
+        words[frame * 2] = (uint32_t)(int32_t)(value * left) << 16;
+        words[frame * 2 + 1] = (uint32_t)(int32_t)(value * right) << 16;
+    }
+    return audio_visual_measure(&work, (AudioVisualBuffer){words, 512, 0, 512, 44100}, true);
+}
+
+static void check_bands(const uint8_t *expected, const AudioVisualLevels *levels)
+{
+    for (int band = 0; band < AUDIO_VISUAL_BANDS; band++) {
+        if (expected[band] > 40) {
+            CHECK(abs(expected[band] - levels->band[band]) <= 4);
+        } else {
+            CHECK(levels->band[band] <= 44);
+        }
+    }
+}
+
+static void the_spectrum_shows_mono_at_its_reference_levels(void)
+{
+    static const uint8_t REFERENCE[AUDIO_VISUAL_BANDS] = {152, 205, 194, 93,  102, 79,  192, 74,
+                                                          0,   0,   0,   171, 0,   139, 0,   0};
+    AudioVisualLevels levels = chord_levels(1, 1);
+    check_bands(REFERENCE, &levels);
+}
+
+static void the_spectrum_shows_opposite_phase_as_loud_as_mono(void)
+{
+    AudioVisualLevels mono = chord_levels(1, 1);
+    AudioVisualLevels opposite = chord_levels(1, -1);
+    check_bands(mono.band, &opposite);
+}
+
+static void the_spectrum_shows_one_side_at_half_the_mono_level(void)
+{
+    AudioVisualLevels half = chord_levels(0.5, 0.5);
+    AudioVisualLevels left = chord_levels(1, 0);
+    AudioVisualLevels right = chord_levels(0, 1);
+    check_bands(half.band, &left);
+    check_bands(half.band, &right);
+}
+
+static void the_loudest_opposite_channels_stay_in_range(void)
+{
+    for (int frame = 0; frame < AUDIO_VISUAL_FFT * 2; frame++) {
+        bool high = frame / 16 % 2 == 0;
+        words[frame * 2] = (high ? 0x7fffu : 0x8000u) << 16;
+        words[frame * 2 + 1] = (high ? 0x8000u : 0x7fffu) << 16;
+    }
+    AudioVisualLevels levels =
+        audio_visual_measure(&work, (AudioVisualBuffer){words, 512, 0, 512, 44100}, true);
+    int largest = 0;
+    for (int band = 1; band < AUDIO_VISUAL_BANDS; band++) {
+        largest = levels.band[band] > levels.band[largest] ? band : largest;
+    }
+    CHECK(audio_visual_band_edge(largest) <= 16 && audio_visual_band_edge(largest + 1) > 16);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(fft_matches_a_double_dft_for_every_bin),
+        TEST_CASE(fft_keeps_the_real_and_imaginary_inputs_apart),
         TEST_CASE(ballistics_match_a_300_ms_reference_with_small_overshoot),
         TEST_CASE(logarithmic_bands_cover_each_positive_bin_once),
         TEST_CASE(ring_wrap_trimmed_channels_and_silence_are_measured),
+        TEST_CASE(the_spectrum_shows_mono_at_its_reference_levels),
+        TEST_CASE(the_spectrum_shows_opposite_phase_as_loud_as_mono),
+        TEST_CASE(the_spectrum_shows_one_side_at_half_the_mono_level),
+        TEST_CASE(the_loudest_opposite_channels_stay_in_range),
         TEST_CASE(the_bass_level_follows_low_tones_and_ignores_treble),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

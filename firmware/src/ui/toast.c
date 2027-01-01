@@ -16,6 +16,7 @@ CORE_SEAM void toast_show(Toast *toast, const char *text, uint32_t now_ms)
     string_builder_append(&copy, text);
     toast->until_ms = now_ms + TOAST_DURATION_MS;
     toast->visible = true;
+    toast->at_top = false;
 }
 
 void toast_update(Toast *toast, uint32_t now_ms)
@@ -53,8 +54,8 @@ Rect toast_area(const Toast *toast, const Theme *theme)
     height = height < metrics->screen_height ? height : metrics->screen_height;
     int bottom_margin =
         metrics->screen_height > height + TOAST_BOTTOM_MARGIN ? TOAST_BOTTOM_MARGIN : 0;
-    return (Rect){(metrics->screen_width - width) / 2,
-                  metrics->screen_height - height - bottom_margin, width, height};
+    int y = toast->at_top ? 0 : metrics->screen_height - height - bottom_margin;
+    return (Rect){(metrics->screen_width - width) / 2, y, width, height};
 }
 
 void toast_draw(const Toast *toast, Canvas *canvas, const Theme *theme)
@@ -65,8 +66,8 @@ void toast_draw(const Toast *toast, Canvas *canvas, const Theme *theme)
     Rect area = toast_area(toast, theme);
     Rect inner = {area.x + BORDER, area.y + BORDER, area.width - 2 * BORDER,
                   area.height - 2 * BORDER};
-    Rect text = {area.x + theme->metrics.padding, inner.y, area.width - 2 * theme->metrics.padding,
-                 inner.height};
+    Rect text = {area.x + theme->metrics.padding, area.y, area.width - 2 * theme->metrics.padding,
+                 area.height};
     TextStyle style = {.font = toast_font(toast, theme), .color = theme->colors.header_text};
     canvas_fill_rect(canvas, area, theme->colors.divider);
     canvas_fill_rect(canvas, inner, theme->colors.header_background);

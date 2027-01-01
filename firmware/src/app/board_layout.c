@@ -11,7 +11,7 @@ enum {
 
 const BoardLayout BOARD_LAYOUT = {
     .home_art_width = 140,
-    .home_art_min_height = COVER_FULL_SIZE + 16,
+    .home_art_min_height = COVER_FULL_SIZE + (BOARD_OPEN_REEL ? 62 : 16),
 };
 
 int board_text_size(const Theme *theme)

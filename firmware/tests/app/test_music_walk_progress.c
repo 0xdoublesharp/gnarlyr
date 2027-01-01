@@ -4,6 +4,7 @@
 #include "app/app.h"
 #include "check.h"
 #include "core/drive_path.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
@@ -42,7 +43,8 @@ bool music_record_read(MusicRecord *record)
 {
     *record = (MusicRecord){.card = {.complete = true, .entries = recorded_entries},
                             .internal_state = MUSIC_DRIVE_NONE,
-                            .generation = recorded_generation};
+                            .generation = recorded_generation,
+                            .folder_order = MUSIC_FOLDER_ORDER_REVISION};
     return recorded_entries > 0;
 }
 
@@ -107,6 +109,10 @@ uint32_t hal_clock_milliseconds(void)
     return now;
 }
 
+void hal_audio_service(void)
+{
+}
+
 void hal_system_keep_alive(void)
 {
 }
@@ -114,15 +120,16 @@ void hal_system_keep_alive(void)
 static int deep_levels;
 static int depth;
 static bool listed[40];
+static bool fail_read_after_some;
 
 bool hal_dir_open(HalDir *dir, const char *path)
 {
+    *dir = (HalDir){.handle = -1};
     if (deep_levels > 0) {
         dir->handle = path == NULL ? ++depth : 0;
         listed[dir->handle] = false;
         return true;
     }
-    (void)dir;
     CHECK(path != NULL);
     internal_opens += strcmp(path, DRIVE_PATH_INTERNAL_ROOT) == 0 ? 1 : 0;
     CHECK(strcmp(path, "/") == 0 || strcmp(path, DRIVE_PATH_INTERNAL_ROOT) == 0);
@@ -136,6 +143,10 @@ bool hal_dir_next(HalDir *dir, HalDirEntry *entry)
         listed[dir->handle] = true;
         *entry = (HalDirEntry){.directory = true, .name = {'d'}};
         return more;
+    }
+    if (fail_read_after_some && entries == 25) {
+        dir->failed = true;
+        return false;
     }
     if (entries == 600) {
         return false;
@@ -298,6 +309,26 @@ static void finishing_stops_below_one_hundred_when_the_card_grew(void)
     CHECK(strcmp(last_text, "Finishing... 99%") == 0);
 }
 
+static void a_directory_read_error_marks_the_fingerprint_incomplete_and_skips_saving(void)
+{
+    now = entries = frames = last_frame = 0;
+    writes = 0;
+    fail_read_after_some = true;
+    MusicFingerprint print = music_walk_fingerprint(MUSIC_WALK_QUIET);
+    CHECK(!print.complete);
+    now = entries = frames = last_frame = 0;
+    recorded_entries = 600;
+    CHECK(music_walk_run(MUSIC_WALK_CHECK));
+    CHECK_EQUAL(0, writes);
+    now = entries = frames = last_frame = 0;
+    expected_title = "Scanning library";
+    CHECK(!music_walk_run(960));
+    expected_title = "Music";
+    CHECK_EQUAL(0, writes);
+    recorded_entries = 0;
+    fail_read_after_some = false;
+}
+
 int main(void)
 {
     const TestCase cases[] = {
@@ -312,6 +343,7 @@ int main(void)
         TEST_CASE(folders_deeper_than_the_open_folder_slots_leave_the_walk_incomplete),
         TEST_CASE(finishing_after_a_scan_shows_the_share_of_the_last_walk),
         TEST_CASE(finishing_stops_below_one_hundred_when_the_card_grew),
+        TEST_CASE(a_directory_read_error_marks_the_fingerprint_incomplete_and_skips_saving),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

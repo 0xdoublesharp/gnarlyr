@@ -71,29 +71,43 @@ static LibraryStatus decode_header(Library *library, const uint8_t *header, uint
     return LIBRARY_OK;
 }
 
-static bool fingerprint_contents(Library *library)
-{
-    LibraryContent job;
-    library_content_begin(&job, library);
-    while (library_content_step(&job) == LIBRARY_CONTENT_WORKING) {
-    }
-    return job.state == LIBRARY_CONTENT_READY;
-}
-
-LibraryStatus library_open(Library *library, ByteSource source, uint32_t size)
+static LibraryStatus read_layout(Library *library, ByteSource source, uint32_t size, void *header)
 {
     *library = (Library){.source = source, .size = size};
-    uint8_t header[LIBRARY_HEADER_SIZE];
     if (source.read == NULL || size < LIBRARY_HEADER_SIZE ||
-        !source.read(source.context, 0, header, sizeof header)) {
+        !source.read(source.context, 0, header, LIBRARY_HEADER_SIZE)) {
         return LIBRARY_UNREADABLE;
     }
     LibraryStatus status = decode_header(library, header, size);
-    if (status == LIBRARY_OK && !fingerprint_contents(library)) {
-        status = LIBRARY_UNREADABLE;
-    }
     if (status != LIBRARY_OK) {
         *library = (Library){.source = source, .size = size};
     }
     return status;
+}
+
+LibraryStatus library_open_layout(Library *library, ByteSource source, uint32_t size)
+{
+    uint8_t header[LIBRARY_HEADER_SIZE];
+    return read_layout(library, source, size, header);
+}
+
+LibraryStatus library_open_buffered(Library *library, ByteSource source, uint32_t size,
+                                    LibraryBuffer buffer)
+{
+    if (buffer.bytes == NULL || buffer.capacity < LIBRARY_HEADER_SIZE) {
+        *library = (Library){0};
+        return LIBRARY_UNREADABLE;
+    }
+    LibraryStatus status = read_layout(library, source, size, buffer.bytes);
+    if (status == LIBRARY_OK && !library_hash_sections(library, buffer.bytes, buffer.capacity)) {
+        *library = (Library){.source = source, .size = size};
+        return LIBRARY_UNREADABLE;
+    }
+    return status;
+}
+
+LibraryStatus library_open(Library *library, ByteSource source, uint32_t size)
+{
+    uint8_t block[LIBRARY_CONTENT_BLOCK_BYTES];
+    return library_open_buffered(library, source, size, (LibraryBuffer){block, sizeof block});
 }

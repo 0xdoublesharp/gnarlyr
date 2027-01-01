@@ -1,5 +1,8 @@
 #include "library/playlist_reader.h"
 
+#include "core/utf8.h"
+#include "library/cjk_tables.h"
+
 enum {
     REPLACEMENT = 0xFFFD,
     LINE_SEPARATOR = 0x2028,
@@ -15,13 +18,14 @@ static const uint16_t WINDOWS_1252[32] = {
 
 static bool byte_at(PlaylistReader *reader, uint32_t offset, uint8_t *value)
 {
-    if (offset >= reader->size) {
+    if (reader->failed || offset >= reader->size) {
         return false;
     }
     if (offset < reader->chunk_start || offset >= reader->chunk_start + reader->chunk_length) {
         uint32_t length =
             reader->size - offset < PLAYLIST_CHUNK ? reader->size - offset : PLAYLIST_CHUNK;
         if (!reader->source.read(reader->source.context, offset, reader->chunk, length)) {
+            reader->failed = true;
             return false;
         }
         reader->chunk_start = offset;
@@ -102,6 +106,11 @@ static bool has_bom(PlaylistReader *reader)
     return bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF;
 }
 
+static bool reader_byte(void *context, uint32_t offset, uint8_t *byte)
+{
+    return byte_at(context, offset, byte);
+}
+
 bool playlist_reader_open(PlaylistReader *reader, ByteSource source, uint32_t size)
 {
     *reader = (PlaylistReader){.source = source,
@@ -111,16 +120,25 @@ bool playlist_reader_open(PlaylistReader *reader, ByteSource source, uint32_t si
                                .chunk_start = 0,
                                .chunk_length = 0};
     reader->utf8 = is_utf8(reader);
+    reader->legacy = reader->utf8 ? CJK_LATIN : (uint8_t)cjk_guess(reader_byte, reader);
     if (reader->utf8 && has_bom(reader)) {
         reader->offset = 3;
     }
-    return true;
+    return !reader->failed;
 }
 
 static uint32_t next_code_point(PlaylistReader *reader)
 {
     uint8_t lead = 0;
     byte_at(reader, reader->offset++, &lead);
+    if (cjk_table_ready() && reader->legacy != CJK_LATIN && lead >= 0x80) {
+        uint8_t trail = 0;
+        uint32_t code_point =
+            reader->offset < reader->size && byte_at(reader, reader->offset++, &trail)
+                ? cjk_pair((CjkCharset)reader->legacy, lead, trail)
+                : 0;
+        return code_point != 0 ? code_point : REPLACEMENT;
+    }
     if (!reader->utf8) {
         return lead >= 0x80 && lead < 0xA0 ? WINDOWS_1252[lead - 0x80] : lead;
     }
@@ -144,15 +162,6 @@ static bool is_line_break(uint32_t code_point, bool utf8)
                     code_point == PARAGRAPH_SEPARATOR);
 }
 
-static bool is_space(uint32_t code_point)
-{
-    return code_point == ' ' || (code_point >= 0x09 && code_point <= 0x0D) ||
-           (code_point >= 0x1C && code_point <= 0x1F) || code_point == 0x85 || code_point == 0xA0 ||
-           code_point == 0x1680 || (code_point >= 0x2000 && code_point <= 0x200A) ||
-           code_point == 0x2028 || code_point == 0x2029 || code_point == 0x202F ||
-           code_point == 0x205F || code_point == 0x3000;
-}
-
 typedef struct Line {
     char *text;
     uint32_t capacity;
@@ -166,7 +175,7 @@ static void put(Line *line, uint32_t code_point)
         code_point = REPLACEMENT;
     }
     uint8_t bytes[4];
-    uint32_t size = code_point < 0x80 ? 1 : code_point < 0x800 ? 2 : code_point < 0x10000 ? 3 : 4;
+    uint32_t size = utf8_code_point_length(code_point);
     uint32_t value = code_point;
     for (uint32_t index = size - 1; index > 0; index--) {
         bytes[index] = (uint8_t)(0x80 | (value & 0x3F));
@@ -174,25 +183,25 @@ static void put(Line *line, uint32_t code_point)
     }
     static const uint8_t LEADS[5] = {0, 0x00, 0xC0, 0xE0, 0xF0};
     bytes[0] = (uint8_t)(LEADS[size] | value);
-    if (line->length + size >= line->capacity || (line->length == 0 && is_space(code_point))) {
+    if (line->length + size >= line->capacity || (line->length == 0 && utf8_is_space(code_point))) {
         return;
     }
     for (uint32_t index = 0; index < size; index++) {
         line->text[line->length++] = (char)bytes[index];
     }
-    if (!is_space(code_point)) {
+    if (!utf8_is_space(code_point)) {
         line->content_end = line->length;
     }
 }
 
 static bool read_line(PlaylistReader *reader, Line *line)
 {
-    if (reader->offset >= reader->size) {
+    if (reader->failed || reader->offset >= reader->size) {
         return false;
     }
     line->length = 0;
     line->content_end = 0;
-    while (reader->offset < reader->size) {
+    while (!reader->failed && reader->offset < reader->size) {
         uint32_t code_point = next_code_point(reader);
         if (is_line_break(code_point, reader->utf8)) {
             uint8_t next = 0;
@@ -203,8 +212,8 @@ static bool read_line(PlaylistReader *reader, Line *line)
         }
         put(line, code_point);
     }
-    line->text[line->content_end] = '\0';
-    return true;
+    line->text[reader->failed ? 0 : line->content_end] = '\0';
+    return !reader->failed;
 }
 
 static const char START_DIRECTIVE[] = PLAYLIST_START_DIRECTIVE;

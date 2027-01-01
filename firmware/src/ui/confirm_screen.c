@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 
+#include "core/i18n.h"
 #include "core/seam.h"
 #include "gfx/text.h"
 #include "ui/footer_hints.h"
@@ -10,14 +11,23 @@
 #include "ui/list_navigation.h"
 #include "ui/navigation.h"
 
+#if BOARD_INPUT_HAS_WHEEL
+static const FooterHint BACK_CANCELS[] = {{FOOTER_KEY_PLAY, STR_HINT_CHOOSE}};
+#else
 static const FooterHint BACK_CANCELS[] = {{FOOTER_KEY_BACK, STR_CANCEL}};
+#endif
 static const FooterHints FOOTER = {.items = BACK_CANCELS, .count = 1, .align = FOOTER_ALIGN_END};
+static const FooterHint SCROLL_CHOICES[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
+                                            {FOOTER_KEY_BACK, STR_CANCEL}};
+static const FooterHints SCROLL_FOOTER = {
+    .items = SCROLL_CHOICES, .count = BOARD_INPUT_HAS_WHEEL ? 1 : 2, .align = FOOTER_ALIGN_END};
 
 typedef struct ConfirmLayout {
     Rect notes;
     Rect rows;
     Rect footer;
     int subject;
+    bool scrolling;
 } ConfirmLayout;
 
 static int min_of(int first, int second)
@@ -70,6 +80,11 @@ static int sections_height(const ConfirmScreen *confirm, int width)
     return height;
 }
 
+static int choices_that_fit(const ConfirmScreen *confirm, int room)
+{
+    return max_of(1, min_of(confirm->config.choice_count, list_view_rows_in(&confirm->list, room)));
+}
+
 static ConfirmLayout layout_of(ConfirmScreen *confirm)
 {
     const Theme *theme = confirm->config.theme;
@@ -80,18 +95,26 @@ static ConfirmLayout layout_of(ConfirmScreen *confirm)
     int width = content.width - 2 * pad;
     int sections = sections_height(confirm, width);
     int subject = lines_height(theme->fonts.body, confirm->config.subject, width);
-    int room = body - sections - pad;
-    int rows =
-        max_of(1, min_of(confirm->config.choice_count, list_view_rows_in(&confirm->list, room)));
+    int line = font_line_height(theme->fonts.body);
+    int minimum_notes = sections + min_of(subject, line) + pad / 2;
+    int rows = choices_that_fit(confirm, body - minimum_notes);
+    bool scrolling = rows < confirm->config.choice_count;
+    if (scrolling) {
+        footer = footer_hints_area(theme, content, SCROLL_FOOTER);
+        body = footer.y - content.y;
+        list_view_fit_rows(&confirm->list, rows);
+        list_view_measure(&confirm->list, content.width);
+        rows = choices_that_fit(confirm, body - minimum_notes);
+    }
     int rows_height = rows * list_view_row_height(&confirm->list);
     Rect notes = {content.x + pad, content.y + pad / 2, width, body - rows_height - pad / 2};
-    int line = font_line_height(theme->fonts.body);
-    int lines = max_of(0, notes.height - sections) / line;
+    int subject_room = max_of(line, ((notes.height - sections) / line) * line);
     return (ConfirmLayout){
         .notes = notes,
         .rows = {content.x, footer.y - rows_height, content.width, rows_height},
         .footer = footer,
-        .subject = min_of(subject, lines * line),
+        .subject = min_of(subject, subject_room),
+        .scrolling = scrolling,
     };
 }
 
@@ -101,16 +124,17 @@ static int draw_section(Canvas *canvas, const Theme *theme, const ConfirmSection
     if (section->text == NULL) {
         return 0;
     }
+    const Font *font = theme->fonts.small;
     int lead = lead_width(theme, section->label);
-    int height = lines_height(theme->fonts.small, section->text, area.width - lead);
+    int height = lines_height(font, section->text, area.width - lead);
+    Rect text = {area.x + (i18n_is_rtl() ? 0 : lead), area.y, area.width - lead, height};
     if (section->label != NULL) {
-        label_draw(
-            canvas, (TextStyle){theme->fonts.small, theme->colors.accent, false},
-            (Label){{area.x, area.y, lead, font_line_height(theme->fonts.small)}, section->label});
+        int left = i18n_is_rtl() ? text.x + text.width : area.x;
+        label_draw(canvas, (TextStyle){font, theme->colors.accent, false},
+                   (Label){{left, area.y, lead, font_line_height(font)}, section->label});
     }
-    label_draw_paragraph(
-        canvas, (TextStyle){theme->fonts.small, theme->colors.text_secondary, false},
-        (Label){{area.x + lead, area.y, area.width - lead, height}, section->text});
+    label_draw_paragraph(canvas, (TextStyle){font, theme->colors.text_secondary, false},
+                         (Label){text, section->text});
     return height;
 }
 
@@ -140,7 +164,7 @@ static void draw(void *context, Canvas *canvas)
     draw_notes(&notes, confirm, layout);
     list_view_fit_rows(&confirm->list, layout.rows.height / list_view_row_height(&confirm->list));
     list_view_draw(&confirm->list, canvas, layout.rows, confirm->now_ms);
-    footer_hints_draw(canvas, theme, layout.footer, FOOTER);
+    footer_hints_draw(canvas, theme, layout.footer, layout.scrolling ? SCROLL_FOOTER : FOOTER);
 }
 
 CORE_COLD static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)

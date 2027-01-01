@@ -3,6 +3,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/file_source.h"
+
 typedef struct HalFile {
     int32_t handle;
     uint32_t size;
@@ -15,6 +17,7 @@ typedef enum HalVolume {
 } HalVolume;
 
 HalVolume hal_file_volume(void);
+bool hal_file_small_internal(void);
 bool hal_file_combined(void);
 
 bool hal_file_open(HalFile *file, const char *path);
@@ -36,8 +39,21 @@ typedef enum HalReserveResult {
     HAL_RESERVE_FAILED
 } HalReserveResult;
 
+typedef enum HalStageAction {
+    HAL_STAGE_OPEN,
+    HAL_STAGE_OPEN_REPLACE,
+    HAL_STAGE_COMMIT_CREATE,
+    HAL_STAGE_COMMIT_REPLACE,
+    HAL_STAGE_DISCARD,
+    HAL_STAGE_CHECK
+} HalStageAction;
+
 HalReserveResult hal_file_reserve(const char *path, uint32_t size);
 HalReserveResult hal_file_grow(const char *path, uint32_t size);
+HalReserveResult hal_file_publish(const char *path, uint32_t size, const FileSource *source);
+HalReserveResult hal_file_replace(const char *path, uint32_t size, const FileSource *source);
+HalReserveResult hal_file_stage(HalFile *file, const char *path, uint32_t size,
+                                HalStageAction action);
 
 bool hal_internal_file_read(const char *path, void *buffer, uint32_t length);
 bool hal_internal_file_write(const char *path, const void *bytes, uint32_t length);
@@ -52,6 +68,7 @@ enum {
 
 typedef struct HalDir {
     int handle;
+    bool failed;
 } HalDir;
 
 typedef struct HalDirEntry {
@@ -79,7 +96,6 @@ typedef struct HalCardInfo {
     uint32_t sectors;
     uint32_t generation;
     bool present;
-    bool needs_format;
     bool usb_busy;
     bool mounted;
     bool ejected;
@@ -87,6 +103,8 @@ typedef struct HalCardInfo {
 
 typedef bool (*HalCardProgress)(void *context, uint32_t done, uint32_t total);
 
+bool hal_storage_usb_busy(void);
 HalCardInfo hal_card_info(void);
+bool hal_card_needs_format(void);
 bool hal_card_eject(bool eject);
 bool hal_card_format(HalCardInfo expected, HalCardProgress progress, void *context);

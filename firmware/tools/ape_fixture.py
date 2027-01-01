@@ -1,6 +1,5 @@
 import argparse
 import os
-import struct
 import subprocess
 import wave
 from pathlib import Path

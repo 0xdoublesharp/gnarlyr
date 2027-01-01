@@ -58,8 +58,14 @@ typedef struct FlacLpcJob {
     uint32_t precision;
 } FlacLpcJob;
 
+typedef enum FlacLpcStatus {
+    FLAC_LPC_DECLINED,
+    FLAC_LPC_RESTORED,
+    FLAC_LPC_FAILED
+} FlacLpcStatus;
+
 typedef struct FlacLpcHook {
-    bool (*restore)(void *context, int32_t *samples, FlacLpcJob job);
+    FlacLpcStatus (*restore)(void *context, int32_t *samples, FlacLpcJob job);
     void *context;
 } FlacLpcHook;
 

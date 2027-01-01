@@ -12,6 +12,7 @@ enum {
     STATUS_ICON_SIZE = 6,
     LOW_BATTERY = 10,
     HALF_BATTERY = 50,
+    FULL_BATTERY = 100,
     PANEL_WIDTH = 120,
     PANEL_HEIGHT = 30,
     PANEL_PADDING = 12,
@@ -307,6 +308,18 @@ static void a_charging_bolt_is_light_with_a_dark_halo_and_a_charged_one_plain_da
     CHECK(!look.bolt_halo);
 }
 
+static void a_compact_battery_shows_its_bolt_when_it_is_charged(void)
+{
+    Theme theme = panel_theme();
+    theme.status_bar_compact = true;
+    Rect body = status_bar_battery_body(&theme);
+    Rect sign = {body.x + body.width - 12, body.y + 3, 9, body.height - 8};
+    Canvas plugged = draw_panel(&theme, battery_at(FULL_BATTERY, true));
+    CHECK(ui_test_area_has_color(&plugged, sign, theme.colors.header_text));
+    Canvas unplugged = draw_panel(&theme, battery_at(FULL_BATTERY, false));
+    CHECK(!ui_test_area_has_color(&unplugged, sign, theme.colors.header_text));
+}
+
 static void usb_power_without_charging_shows_a_light_plug_instead_of_the_bolt(void)
 {
     Theme theme = TEST_THEME;
@@ -476,6 +489,18 @@ static void a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power(v
     Canvas powered = draw_panel(&theme, state);
     CHECK(ui_test_area_has_color(&powered, text, secondary(&theme)));
     CHECK(!ui_test_area_has_color(&powered, text, tinted(&theme, theme.colors.danger)));
+}
+
+static void a_critical_percentage_uses_a_stronger_warning_tint(void)
+{
+    Theme theme = panel_theme();
+    StatusBarState state = battery_at(3, false);
+    state.percent = "3%";
+    Canvas canvas = draw_panel(&theme, state);
+    Rect text = column_of(percent_area(&theme, state.percent));
+    Color warning = color_between(theme.colors.danger, theme.colors.header_text, 2, 3);
+    CHECK(ui_test_area_has_color(&canvas, text, warning));
+    CHECK(!ui_test_area_has_color(&canvas, text, secondary(&theme)));
 }
 
 static void the_clock_is_hidden_unless_the_app_passes_it(void)
@@ -660,6 +685,7 @@ int main(void)
         TEST_CASE(a_battery_on_usb_power_fills_in_the_success_color_even_when_low),
         TEST_CASE(state_colors_lean_toward_the_header_text_but_keep_their_hue),
         TEST_CASE(a_charging_bolt_is_light_with_a_dark_halo_and_a_charged_one_plain_dark),
+        TEST_CASE(a_compact_battery_shows_its_bolt_when_it_is_charged),
         TEST_CASE(usb_power_without_charging_shows_a_light_plug_instead_of_the_bolt),
         TEST_CASE(the_plug_and_the_bolt_draw_differently),
         TEST_CASE(slow_charging_keeps_the_battery_fill_behind_a_bolt),
@@ -671,6 +697,7 @@ int main(void)
         TEST_CASE(the_percentage_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_percentage_sits_left_of_the_battery_level_with_its_body),
         TEST_CASE(a_shown_percentage_turns_red_when_low_and_stays_plain_on_usb_power),
+        TEST_CASE(a_critical_percentage_uses_a_stronger_warning_tint),
         TEST_CASE(the_clock_is_hidden_unless_the_app_passes_it),
         TEST_CASE(a_shown_clock_sits_left_of_the_battery_in_the_secondary_tone),
         TEST_CASE(a_shown_percentage_pushes_the_clock_a_full_padding_further_left),

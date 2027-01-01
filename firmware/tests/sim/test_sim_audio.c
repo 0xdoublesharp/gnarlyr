@@ -91,6 +91,70 @@ static void queued_recording_takes_over_at_the_requested_end(void)
     sim_audio_stop();
 }
 
+static void a_pregap_uses_two_seconds_of_the_output_clock_at_either_rate(void)
+{
+    for (int high_rate = 0; high_rate < 2; high_rate++) {
+        HalAudioTrack first = TRACK;
+        HalAudioTrack second = high_rate != 0 ? HIGH_RATE : TRACK;
+        first.end_ms = 20;
+        second.token = 2;
+        second.start_ms = 5;
+        second.pregap = true;
+        start_virtual_audio();
+        CHECK(hal_audio_play(&first, 0, &second, false));
+        sim_audio_tick(25);
+        HalAudioStatus status = hal_audio_status();
+        CHECK_EQUAL(HAL_AUDIO_PLAYING, status.state);
+        CHECK_EQUAL(1, status.token);
+        CHECK_EQUAL(20, status.position_ms);
+        CHECK_EQUAL(1995, status.pregap_ms);
+        CHECK_EQUAL(0, hal_audio_visual_buffer().count);
+
+        hal_audio_pause();
+        sim_audio_tick(100);
+        status = hal_audio_status();
+        CHECK_EQUAL(HAL_AUDIO_PAUSED, status.state);
+        CHECK_EQUAL(1995, status.pregap_ms);
+        hal_audio_resume();
+        sim_audio_tick(1994);
+        status = hal_audio_status();
+        CHECK_EQUAL(1, status.token);
+        CHECK_EQUAL(1, status.pregap_ms);
+        sim_audio_tick(1);
+        status = hal_audio_status();
+        CHECK_EQUAL(2, status.token);
+        CHECK_EQUAL(high_rate != 0 ? 96000 : 44100, status.format.sample_rate);
+        CHECK_EQUAL(high_rate != 0 ? 5 : 4, status.position_ms);
+        CHECK_EQUAL(0, status.pregap_ms);
+        sim_audio_stop();
+    }
+}
+
+static void seeking_or_manually_starting_a_track_cancels_a_pregap(void)
+{
+    HalAudioTrack first = TRACK;
+    HalAudioTrack second = HIGH_RATE;
+    first.end_ms = 20;
+    second.pregap = true;
+    start_virtual_audio();
+    CHECK(hal_audio_play(&first, 0, &second, false));
+    sim_audio_tick(20);
+    CHECK_EQUAL(2000, hal_audio_status().pregap_ms);
+    hal_audio_seek(10);
+    HalAudioStatus status = hal_audio_status();
+    CHECK_EQUAL(1, status.token);
+    CHECK_EQUAL(10, status.position_ms);
+    CHECK_EQUAL(0, status.pregap_ms);
+    sim_audio_tick(10);
+    CHECK_EQUAL(2000, hal_audio_status().pregap_ms);
+    CHECK(hal_audio_play(&second, 0, NULL, false));
+    status = hal_audio_status();
+    CHECK_EQUAL(second.token, status.token);
+    CHECK_EQUAL(0, status.pregap_ms);
+    CHECK_EQUAL(0, status.position_ms);
+    sim_audio_stop();
+}
+
 static void clearing_the_queue_stops_at_the_requested_end(void)
 {
     HalAudioTrack first = TRACK;
@@ -259,6 +323,8 @@ int main(void)
         TEST_CASE(pause_resume_seek_and_release_preserve_the_public_state),
         TEST_CASE(paused_start_waits_until_resume),
         TEST_CASE(queued_recording_takes_over_at_the_requested_end),
+        TEST_CASE(a_pregap_uses_two_seconds_of_the_output_clock_at_either_rate),
+        TEST_CASE(seeking_or_manually_starting_a_track_cancels_a_pregap),
         TEST_CASE(clearing_the_queue_stops_at_the_requested_end),
         TEST_CASE(a_replacement_queue_entry_is_the_one_that_plays),
         TEST_CASE(repeat_marks_loop_between_two_playback_positions),

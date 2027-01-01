@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.devices import Systick
-from echo_emulator.machine import Machine
+from player_emulator.devices import Systick
+from player_emulator.machine import Machine
 
 PERIOD = 5000
 

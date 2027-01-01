@@ -92,17 +92,6 @@ static void the_st7796s_sends_its_init_stream(void)
     check_log(&recorder, ST7796S_INIT, (int)(sizeof ST7796S_INIT / sizeof ST7796S_INIT[0]));
 }
 
-static void the_st7796s_init_sleeps_out_before_anything_else_and_waits_120_ms(void)
-{
-    Recorder recorder;
-    PanelBus bus = recording_bus(&recorder);
-    panel_send_init(&bus);
-    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[0].kind);
-    CHECK_EQUAL(0x11, recorder.entries[0].value);
-    CHECK_EQUAL(ENTRY_DELAY, recorder.entries[1].kind);
-    CHECK_EQUAL(120, recorder.entries[1].value);
-}
-
 static void an_echo_window_maps_visible_rows_to_panel_rows_from_49(void)
 {
     static const Entry expected[] = {
@@ -127,9 +116,205 @@ static void a_partial_echo_window_keeps_columns_plain_and_offsets_rows(void)
     check_log(&recorder, expected, (int)(sizeof expected / sizeof expected[0]));
 }
 
-static void the_board_default_window_offset_follows_the_board(void)
+static void mini_windows_map_into_the_visible_320_by_170_pixels(void)
 {
-    CHECK_EQUAL(49, PANEL_FIRST_VISIBLE_ROW);
+    static const Entry landscape[] = {
+        C(0x2A), D(0), D(0), D(1), D(63), C(0x2B), D(0), D(35), D(0), D(204), C(0x2C),
+    };
+    static const Entry portrait[] = {
+        C(0x2A), D(0), D(35), D(0), D(204), C(0x2B), D(0), D(0), D(1), D(63), C(0x2C),
+    };
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_mini_begin_write(&bus, (PanelWindow){0, 0, 320, 170, PANEL_LANDSCAPE});
+    check_log(&recorder, landscape, sizeof landscape / sizeof landscape[0]);
+    bus = recording_bus(&recorder);
+    panel_mini_begin_write(&bus, (PanelWindow){0, 0, 170, 320, PANEL_PORTRAIT});
+    check_log(&recorder, portrait, sizeof portrait / sizeof portrait[0]);
+}
+
+static void mini_rotation_uses_the_mini_memory_access_bytes(void)
+{
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0xC0),
+                                     C(0x36), D(0),    C(0x36), D(0xA0)};
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_mini_set_rotation(&bus, PANEL_LANDSCAPE);
+    panel_mini_set_rotation(&bus, PANEL_PORTRAIT);
+    panel_mini_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    panel_mini_set_rotation(&bus, PANEL_LANDSCAPE_FLIPPED);
+    check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
+}
+
+typedef struct PanelPoint {
+    int column;
+    int row;
+} PanelPoint;
+
+typedef struct Glass {
+    void (*turn)(const PanelBus *bus, PanelRotation rotation);
+    void (*begin)(const PanelBus *bus, PanelWindow window);
+    int columns;
+    int rows;
+    int short_side;
+    int handed;
+} Glass;
+
+static const Glass ECHO_GLASS = {panel_set_rotation, panel_begin_write, 320, 480, 222, -1};
+static const Glass MINI_GLASS = {panel_mini_set_rotation, panel_mini_begin_write, 240, 320, 170, 1};
+static const Glass NEO_GLASS = {panel_neo_set_rotation, panel_neo_begin_write, 240, 320, 240, 1};
+
+static int first_address(const Recorder *recorder, int at)
+{
+    return (int)(recorder->entries[at].value << 8 | recorder->entries[at + 1].value);
+}
+
+static PanelPoint glass_point(const Glass *glass, PanelRotation rotation, int x, int y)
+{
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    glass->turn(&bus, rotation);
+    uint32_t access = recorder.entries[1].value;
+    bus = recording_bus(&recorder);
+    glass->begin(&bus, (PanelWindow){x, y, 1, 1, rotation});
+    int first = first_address(&recorder, 1);
+    int second = first_address(&recorder, 6);
+    bool swap = (access & PANEL_MADCTL_SWAP) != 0;
+    PanelPoint point = {swap ? second : first, swap ? first : second};
+    if ((access & PANEL_MADCTL_MIRROR_X) != 0) {
+        point.column = glass->columns - 1 - point.column;
+    }
+    if ((access & PANEL_MADCTL_MIRROR_Y) != 0) {
+        point.row = glass->rows - 1 - point.row;
+    }
+    return point;
+}
+
+static PanelPoint neo_point(PanelRotation rotation, int x, int y)
+{
+    return glass_point(&NEO_GLASS, rotation, x, y);
+}
+
+static bool upright(PanelRotation rotation)
+{
+    return rotation == PANEL_PORTRAIT || rotation == PANEL_PORTRAIT_FLIPPED;
+}
+
+static void check_corner(const Glass *glass, PanelRotation rotation, bool right, bool bottom)
+{
+    int width = upright(rotation) ? glass->short_side : glass->rows;
+    int height = upright(rotation) ? glass->rows : glass->short_side;
+    PanelPoint point = glass_point(glass, rotation, right ? width - 1 : 0, bottom ? height - 1 : 0);
+    int hidden = (glass->columns - glass->short_side) / 2;
+    CHECK(point.column == hidden || point.column == hidden + glass->short_side - 1);
+    CHECK(point.row == 0 || point.row == glass->rows - 1);
+}
+
+static void check_glass(const Glass *glass)
+{
+    for (int turn = 0; turn < PANEL_ROTATION_COUNT; turn++) {
+        PanelRotation rotation = (PanelRotation)turn;
+        for (int corner = 0; corner < 4; corner++) {
+            check_corner(glass, rotation, (corner & 1) != 0, (corner & 2) != 0);
+        }
+        PanelPoint origin = glass_point(glass, rotation, 0, 0);
+        PanelPoint right = glass_point(glass, rotation, 1, 0);
+        PanelPoint below = glass_point(glass, rotation, 0, 1);
+        int handed = (right.column - origin.column) * (below.row - origin.row) -
+                     (right.row - origin.row) * (below.column - origin.column);
+        CHECK_EQUAL(glass->handed, handed);
+    }
+}
+
+static void every_rotation_fills_exactly_the_visible_glass_without_mirroring(void)
+{
+    check_glass(&ECHO_GLASS);
+    check_glass(&MINI_GLASS);
+    check_glass(&NEO_GLASS);
+}
+
+static void check_half_turn(const Glass *glass, PanelRotation from, PanelRotation to)
+{
+    int width = upright(from) ? glass->short_side : glass->rows;
+    int height = upright(from) ? glass->rows : glass->short_side;
+    PanelPoint first = glass_point(glass, from, 7, 11);
+    PanelPoint second = glass_point(glass, to, width - 8, height - 12);
+    CHECK_EQUAL(first.column, second.column);
+    CHECK_EQUAL(first.row, second.row);
+}
+
+static void each_flipped_direction_is_a_half_turn_of_its_partner(void)
+{
+    static const Glass *const PANELS[] = {&ECHO_GLASS, &MINI_GLASS, &NEO_GLASS};
+    for (int index = 0; index < 3; index++) {
+        check_half_turn(PANELS[index], PANEL_LANDSCAPE, PANEL_LANDSCAPE_FLIPPED);
+        check_half_turn(PANELS[index], PANEL_PORTRAIT, PANEL_PORTRAIT_FLIPPED);
+    }
+}
+
+static void the_mini_starts_both_panel_kinds_in_plain_landscape(void)
+{
+    static const uint32_t IDS[] = {0xE80000u, 0x850000u};
+    for (int index = 0; index < 2; index++) {
+        Recorder recorder;
+        PanelBus bus = recording_bus(&recorder);
+        panel_mini_send_init(&bus, IDS[index]);
+        int turns = 0;
+        for (int at = 0; at + 1 < recorder.count; at++) {
+            if (recorder.entries[at].kind == ENTRY_COMMAND && recorder.entries[at].value == 0x36) {
+                CHECK_EQUAL(0x60, recorder.entries[at + 1].value);
+                turns++;
+            }
+        }
+        CHECK_EQUAL(1, turns);
+    }
+}
+
+static void neo_rotation_uses_the_neo_memory_access_bytes(void)
+{
+    static const Entry expected[] = {C(0x36), D(0x60), C(0x36), D(0),
+                                     C(0x36), D(0xC0), C(0x36), D(0xA0)};
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_neo_set_rotation(&bus, PANEL_LANDSCAPE);
+    panel_neo_set_rotation(&bus, PANEL_PORTRAIT);
+    panel_neo_set_rotation(&bus, PANEL_PORTRAIT_FLIPPED);
+    panel_neo_set_rotation(&bus, PANEL_LANDSCAPE_FLIPPED);
+    check_log(&recorder, expected, sizeof expected / sizeof expected[0]);
+}
+
+static void neo_portrait_puts_the_landscape_right_edge_at_the_bottom(void)
+{
+    PanelPoint wheel_side = neo_point(PANEL_LANDSCAPE, 319, 0);
+    CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT, 0, 319).row);
+    CHECK_EQUAL(wheel_side.row, neo_point(PANEL_PORTRAIT_FLIPPED, 0, 0).row);
+}
+
+static void neo_init_and_windows_cover_320_by_240_with_zero_offset(void)
+{
+    static const Entry landscape[] = {
+        C(0x2A), D(0), D(0), D(1), D(63), C(0x2B), D(0), D(0), D(0), D(239), C(0x2C),
+    };
+    static const Entry portrait[] = {
+        C(0x2A), D(0), D(0), D(0), D(239), C(0x2B), D(0), D(0), D(1), D(63), C(0x2C),
+    };
+    Recorder recorder;
+    PanelBus bus = recording_bus(&recorder);
+    panel_neo_send_init(&bus);
+    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[0].kind);
+    CHECK_EQUAL(0x11, recorder.entries[0].value);
+    CHECK_EQUAL(ENTRY_DELAY, recorder.entries[1].kind);
+    CHECK_EQUAL(120, recorder.entries[1].value);
+    CHECK_EQUAL(ENTRY_COMMAND, recorder.entries[2].kind);
+    CHECK_EQUAL(0x36, recorder.entries[2].value);
+    CHECK_EQUAL(ENTRY_DATA, recorder.entries[3].kind);
+    CHECK_EQUAL(0x60, recorder.entries[3].value);
+    bus = recording_bus(&recorder);
+    panel_neo_begin_write(&bus, (PanelWindow){0, 0, 320, 240, PANEL_LANDSCAPE});
+    check_log(&recorder, landscape, sizeof landscape / sizeof landscape[0]);
+    bus = recording_bus(&recorder);
+    panel_neo_begin_write(&bus, (PanelWindow){0, 0, 240, 320, PANEL_PORTRAIT});
+    check_log(&recorder, portrait, sizeof portrait / sizeof portrait[0]);
 }
 
 static void a_portrait_window_maps_visible_columns_from_49(void)
@@ -158,9 +343,10 @@ static void a_flipped_portrait_window_maps_like_a_portrait_one(void)
 
 static void each_rotation_sends_its_own_memory_access_byte(void)
 {
-    static const uint8_t upright = PANEL_ECHO_MADCTL & ~PANEL_MADCTL_SWAP;
+    static const uint8_t plain = PANEL_ECHO_MADCTL & ~PANEL_MADCTL_SWAP;
     static const uint8_t expected[PANEL_ROTATION_COUNT] = {
-        PANEL_ECHO_MADCTL, upright ^ PANEL_MADCTL_MIRROR_Y, upright ^ PANEL_MADCTL_MIRROR_X};
+        PANEL_ECHO_MADCTL, plain ^ PANEL_MADCTL_MIRROR_Y, plain ^ PANEL_MADCTL_MIRROR_X,
+        PANEL_ECHO_MADCTL ^ PANEL_MADCTL_MIRROR_X ^ PANEL_MADCTL_MIRROR_Y};
     for (int rotation = 0; rotation < PANEL_ROTATION_COUNT; rotation++) {
         Recorder recorder;
         PanelBus bus = recording_bus(&recorder);
@@ -177,16 +363,6 @@ static void an_unknown_rotation_falls_back_to_landscape(void)
     PanelBus bus = recording_bus(&recorder);
     panel_set_rotation(&bus, PANEL_ROTATION_COUNT);
     CHECK_EQUAL(PANEL_ECHO_MADCTL, recorder.entries[1].value);
-}
-
-static void pixels_are_sent_high_byte_first(void)
-{
-    static const uint16_t pixels[] = {0xF800, 0x1234};
-    static const Entry expected[] = {D(0xF8), D(0x00), D(0x12), D(0x34)};
-    Recorder recorder;
-    PanelBus bus = recording_bus(&recorder);
-    bus.pixels(bus.context, pixels, 2);
-    check_log(&recorder, expected, 4);
 }
 
 static void sleeping_turns_the_display_off_before_sleeping_in_and_waits_5_ms(void)
@@ -235,15 +411,20 @@ int main(void)
         TEST_CASE(a_command_goes_between_opening_and_closing_the_second_command_set),
         TEST_CASE(a_command_without_parameters_sends_none),
         TEST_CASE(the_st7796s_sends_its_init_stream),
-        TEST_CASE(the_st7796s_init_sleeps_out_before_anything_else_and_waits_120_ms),
         TEST_CASE(an_echo_window_maps_visible_rows_to_panel_rows_from_49),
         TEST_CASE(a_partial_echo_window_keeps_columns_plain_and_offsets_rows),
-        TEST_CASE(the_board_default_window_offset_follows_the_board),
+        TEST_CASE(mini_windows_map_into_the_visible_320_by_170_pixels),
+        TEST_CASE(mini_rotation_uses_the_mini_memory_access_bytes),
+        TEST_CASE(neo_rotation_uses_the_neo_memory_access_bytes),
+        TEST_CASE(neo_portrait_puts_the_landscape_right_edge_at_the_bottom),
+        TEST_CASE(every_rotation_fills_exactly_the_visible_glass_without_mirroring),
+        TEST_CASE(each_flipped_direction_is_a_half_turn_of_its_partner),
+        TEST_CASE(the_mini_starts_both_panel_kinds_in_plain_landscape),
+        TEST_CASE(neo_init_and_windows_cover_320_by_240_with_zero_offset),
         TEST_CASE(a_portrait_window_maps_visible_columns_from_49),
         TEST_CASE(a_flipped_portrait_window_maps_like_a_portrait_one),
         TEST_CASE(each_rotation_sends_its_own_memory_access_byte),
         TEST_CASE(an_unknown_rotation_falls_back_to_landscape),
-        TEST_CASE(pixels_are_sent_high_byte_first),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

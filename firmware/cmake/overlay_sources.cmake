@@ -5,12 +5,18 @@ set(ECHO_RESCAN_OVERLAY_APP_SOURCES
     src/app/missing_fonts_record.c
 )
 set(ECHO_USB_OVERLAY_APP_SOURCES
+    src/app/app_usb.c
     src/app/debug_frames.c
     src/app/screens/charge_level_text.c
     src/app/screens/usb_dac_menu.c
     src/app/screens/usb_meter.c
     src/app/screens/usb_screen.c
     src/app/screens/usb_screen_dac.c
+    src/app/screens/usb_dac_dial.c
+    src/app/screens/usb_dac_looks.c
+    src/app/screens/usb_dac_motion.c
+    src/app/screens/usb_dac_plan.c
+    src/app/screens/usb_figures.c
     src/app/screens/usb_screen_stats.c
     src/app/screens/usb_screen_traffic.c
     src/app/screens/usb_screen_terrain.c

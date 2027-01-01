@@ -1,5 +1,5 @@
 name: Firmware bug
-description: Report a problem with Gnarlyr firmware on your Echo
+description: Report a problem installing or using Gnarlyr on your player
 labels: [bug, firmware]
 body:
   - type: textarea
@@ -25,16 +25,19 @@ body:
     id: firmware-version
     attributes:
       label: Firmware version
-      description: On your Echo, open Settings → About → Firmware.
+      description: Check Settings → About → Firmware. For installation problems, include the current firmware and the filename you tried.
     validations:
       required: true
   - type: dropdown
-    id: echo-model
+    id: player
     attributes:
-      label: Echo model
+      label: Player and internal storage
       options:
-        - 4 GB
-        - 8 GB
+        - Snowsky ECHO 4 GB
+        - Snowsky ECHO 8 GB
+        - Snowsky ECHO MINI 512 MB
+        - Snowsky ECHO MINI 8 GB
+        - Fosi Audio DAP Neo
     validations:
       required: true
   - type: markdown

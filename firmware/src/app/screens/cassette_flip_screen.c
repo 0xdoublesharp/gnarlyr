@@ -40,7 +40,10 @@ static void draw(void *context, Canvas *canvas)
     const CassetteFlipScreen *screen = context;
     const Theme *theme = screen->theme;
     bool side_b = screen->player->cassette.side != 0;
-    const char *message = i18n_text(side_b ? STR_TAPE_FINISHED : STR_FLIP_SIDE_B);
+    const char *message =
+        i18n_text(side_b ? (BOARD_INPUT_HAS_WHEEL ? STR_TAPE_FINISHED_CENTER : STR_TAPE_FINISHED)
+                  : BOARD_INPUT_HAS_WHEEL ? STR_FLIP_SIDE_B_CENTER
+                                          : STR_FLIP_SIDE_B);
     Rect content = theme_content_area(theme);
     int padding = theme->metrics.padding;
     int width = content.width - 2 * padding;
@@ -66,6 +69,9 @@ Screen *cassette_flip_screen_init(CassetteFlipScreen *screen, Player *player, co
                               .context = screen,
                               .keys = SCREEN_KEYS_ALL,
                               .stays_on_wake = true,
+#if BOARD_INPUT_HAS_WHEEL
+                              .wheel_back = true,
+#endif
                               .enter = cassette_flip_screen_enter,
                               .handle_key = handle_key,
                               .draw = draw};

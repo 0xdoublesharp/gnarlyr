@@ -25,7 +25,6 @@ typedef struct CoverFlowTextLayout {
     int title_top;
     int artist_top;
     int line_height;
-    int reflection_rows;
 } CoverFlowTextLayout;
 
 typedef struct SplashStack {
@@ -39,17 +38,24 @@ typedef struct BoardLayout {
 } BoardLayout;
 
 typedef struct BoardCoverLayout {
-    CoverFlowLayout cover_flow;
-    CoverFlowTextLayout cover_flow_text[TEXT_SIZE_COUNT];
-    CoverStackLayout cover_stack;
-    CoverFlowTextLayout cover_stack_text[TEXT_SIZE_COUNT];
+    CoverHeroLayout cover_hero[COVER_HERO_COUNT];
+    CoverFlowTextLayout cover_hero_text[TEXT_SIZE_COUNT];
 } BoardCoverLayout;
 
 extern const BoardLayout BOARD_LAYOUT;
 extern const BoardCoverLayout BOARD_COVER_LAYOUT;
 
+static inline bool board_large_sleeve(const Theme *theme)
+{
+    return BOARD_OPEN_REEL && theme->appearance == APPEARANCE_SLEEVE;
+}
+
 int board_text_size(const Theme *theme);
 NowPlayingFrame board_now_playing_frame(const Theme *theme, bool stage, int lift);
+NowPlayingFrame board_now_playing_frame_sized(const Theme *theme, bool stage, int lift,
+                                              bool no_cue);
+const Font *board_cover_title(const Theme *theme);
+const Font *board_cover_artist(const Theme *theme);
 const char *board_splash_text(const Theme *theme);
 SplashStack board_splash_stack(const Theme *theme, Rect area);
 const CoverFlowTextLayout *board_cover_flow_text_layout(const Theme *theme);

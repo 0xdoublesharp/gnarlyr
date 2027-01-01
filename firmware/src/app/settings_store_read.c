@@ -50,3 +50,17 @@ void settings_store_read(SettingsStore *store)
     read_buttons(store);
     read_battery_model(&store->battery);
 }
+
+void settings_store_restore_playback(const SettingsStore *store, Player *player, uint32_t seed)
+{
+    const Settings *settings = &store->settings;
+    player_set_volume(player, PLAYER_OUTPUT_WIRED, settings->volume);
+    player_set_volume(player, PLAYER_OUTPUT_BLUETOOTH, settings->bluetooth_volume);
+    player_set_shuffle(player, settings->shuffle, seed);
+    player_set_repeat(player, settings->repeat);
+    player_set_replay_gain(player, settings->replay_gain);
+    player_set_rewind(player, settings->rewind_on_resume);
+    player_set_transitions(player, settings->track_transition != TRACK_TRANSITION_OFF,
+                           settings->transition_tenths);
+    player_set_speed(player, settings_speed_percent(settings->playback_speed));
+}

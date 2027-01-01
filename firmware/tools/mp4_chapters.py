@@ -135,13 +135,15 @@ def time_values(reader, table, count):
     runs, time, emitted = reader.table(table, 8), 0, 0
     for run in range(runs):
         amount = reader.number(table, 8 + run * 8)
+        if not amount:
+            raise InvalidChapters("chapter timing run has no samples")
         delta = reader.number(table, 12 + run * 8)
-        for _ in range(min(amount, count - emitted)):
+        for _ in range(amount):
+            if emitted == count:
+                raise InvalidChapters("chapter timing exceeds the sample count")
             yield time
             time += delta
             emitted += 1
-        if emitted == count:
-            return
     if emitted < count:
         raise InvalidChapters("chapter timing does not cover the samples")
 
@@ -160,24 +162,29 @@ def sample_places(reader, tables, count):
     chunk_count, run, sample = reader.table(chunks, width), 0, 0
     if not runs or reader.number(mapping, 8) != 1:
         raise InvalidChapters("chapter chunks have no first mapping")
+    next_run = 1
     for chunk in range(1, chunk_count + 1):
-        while run + 1 < runs and reader.number(mapping, 8 + (run + 1) * 12) <= chunk:
+        if chunk == next_run:
+            amount = reader.number(mapping, 12 + run * 12)
+            if not amount:
+                raise InvalidChapters("chapter chunk has no samples")
             run += 1
-        amount = reader.number(mapping, 12 + run * 12)
-        if not amount:
-            raise InvalidChapters("chapter chunk has no samples")
+            if run < runs:
+                next_run = reader.number(mapping, 8 + run * 12)
+                if not chunk < next_run <= chunk_count:
+                    raise InvalidChapters("invalid chapter chunk mapping")
         offset = reader.number(chunks, 8 + (chunk - 1) * width, width)
         if offset > MAX_TIME_MS:
             raise InvalidChapters("chapter offset exceeds the player limit")
-        for _ in range(min(amount, count - sample)):
+        for _ in range(amount):
+            if sample == count:
+                raise InvalidChapters("chapter chunks exceed the sample count")
             length = fixed or reader.number(sizes, 12 + sample * 4)
             if offset > reader.size or length > reader.size - offset:
                 raise InvalidChapters("chapter sample exceeds the file")
             yield offset, length
             offset += length
             sample += 1
-        if sample == count:
-            return
     if sample < count:
         raise InvalidChapters("chapter chunks do not cover the samples")
 
@@ -193,15 +200,17 @@ def read_text_track(reader, moov, duration):
         raise InvalidChapters("chapter timescale is zero")
     tables = reader.child(media, b"minf", b"stbl")
     sizes = reader.child(tables, b"stsz")
-    count = min(reader.number(sizes, 8), MAX_SAMPLES)
+    count = reader.number(sizes, 8)
     times = time_values(reader, reader.child(tables, b"stts"), count)
+    places = sample_places(reader, tables, count)
     chapters = []
-    for time, (offset, length) in zip(times, sample_places(reader, tables, count), strict=True):
+    for sample, (time, (offset, length)) in enumerate(zip(times, places, strict=True), 1):
         raw = reader.read(offset, min(length, TITLE_BYTES + 3))
         declared = int.from_bytes(raw[:2], "big") if length >= 2 else 0
         title = title_text(raw[2:2 + min(declared, max(length - 2, 0))])
         append_chapter(chapters, min(time * 1000 // scale, MAX_TIME_MS), title, duration)
-        if len(chapters) == MAX_CHAPTERS:
+        # Exhaust both tables unless a read limit actually cuts the track short.
+        if sample < count and (sample == MAX_SAMPLES or len(chapters) == MAX_CHAPTERS):
             break
     return chapters if len(chapters) >= 2 else []
 

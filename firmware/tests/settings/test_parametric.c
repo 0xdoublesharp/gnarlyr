@@ -168,41 +168,57 @@ static double loudest_safe_db(const ParametricEq *eq, uint32_t rate)
     return -20 * log10(worst);
 }
 
+static const ParametricEq CORRECTIONS[] = {
+    {.count = 10,
+     .preamp = -62,
+     .filters = {{105, 70, 55, PARAMETRIC_LOW_SHELF, true},
+                 {33, 120, 21, PARAMETRIC_PEAK, true},
+                 {180, 60, -34, PARAMETRIC_PEAK, true},
+                 {640, 130, 12, PARAMETRIC_PEAK, true},
+                 {1600, 220, -25, PARAMETRIC_PEAK, true},
+                 {3100, 180, 48, PARAMETRIC_PEAK, true},
+                 {5200, 400, -38, PARAMETRIC_PEAK, true},
+                 {7900, 250, 31, PARAMETRIC_PEAK, true},
+                 {10000, 70, -20, PARAMETRIC_HIGH_SHELF, true},
+                 {60, 200, -14, PARAMETRIC_PEAK, true}}},
+    {.count = 10,
+     .preamp = -60,
+     .filters = {{105, 70, 62, PARAMETRIC_LOW_SHELF, true},
+                 {125, 55, -27, PARAMETRIC_PEAK, true},
+                 {8400, 161, 33, PARAMETRIC_PEAK, true},
+                 {520, 102, 7, PARAMETRIC_PEAK, true},
+                 {1300, 214, -12, PARAMETRIC_PEAK, true},
+                 {10000, 70, -31, PARAMETRIC_HIGH_SHELF, true},
+                 {3150, 367, -18, PARAMETRIC_PEAK, true},
+                 {2150, 332, 9, PARAMETRIC_PEAK, true},
+                 {6600, 582, 22, PARAMETRIC_PEAK, true},
+                 {5400, 570, -12, PARAMETRIC_PEAK, true}}},
+};
+
 static void a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping(void)
 {
     static const uint32_t rates[] = {32000, 44100, 48000, 88200, 96000, 176400, 192000};
-    static const ParametricEq corrections[] = {
-        {.count = 10,
-         .preamp = -62,
-         .filters = {{105, 70, 55, PARAMETRIC_LOW_SHELF, true},
-                     {33, 120, 21, PARAMETRIC_PEAK, true},
-                     {180, 60, -34, PARAMETRIC_PEAK, true},
-                     {640, 130, 12, PARAMETRIC_PEAK, true},
-                     {1600, 220, -25, PARAMETRIC_PEAK, true},
-                     {3100, 180, 48, PARAMETRIC_PEAK, true},
-                     {5200, 400, -38, PARAMETRIC_PEAK, true},
-                     {7900, 250, 31, PARAMETRIC_PEAK, true},
-                     {10000, 70, -20, PARAMETRIC_HIGH_SHELF, true},
-                     {60, 200, -14, PARAMETRIC_PEAK, true}}},
-        {.count = 10,
-         .preamp = -60,
-         .filters = {{105, 70, 62, PARAMETRIC_LOW_SHELF, true},
-                     {125, 55, -27, PARAMETRIC_PEAK, true},
-                     {8400, 161, 33, PARAMETRIC_PEAK, true},
-                     {520, 102, 7, PARAMETRIC_PEAK, true},
-                     {1300, 214, -12, PARAMETRIC_PEAK, true},
-                     {10000, 70, -31, PARAMETRIC_HIGH_SHELF, true},
-                     {3150, 367, -18, PARAMETRIC_PEAK, true},
-                     {2150, 332, 9, PARAMETRIC_PEAK, true},
-                     {6600, 582, 22, PARAMETRIC_PEAK, true},
-                     {5400, 570, -12, PARAMETRIC_PEAK, true}}},
-    };
-    for (size_t curve = 0; curve < sizeof corrections / sizeof corrections[0]; curve++) {
+    for (size_t curve = 0; curve < sizeof CORRECTIONS / sizeof CORRECTIONS[0]; curve++) {
         for (size_t r = 0; r < sizeof rates / sizeof rates[0]; r++) {
-            double level = 20 * log10(parametric_pre_gain(&corrections[curve], rates[r]) / 32768.0);
-            double safe = loudest_safe_db(&corrections[curve], rates[r]);
+            double level = 20 * log10(parametric_pre_gain(&CORRECTIONS[curve], rates[r]) / 32768.0);
+            double safe = loudest_safe_db(&CORRECTIONS[curve], rates[r]);
             CHECK(level <= safe + 0.1);
             CHECK(level >= safe - 0.5);
+        }
+    }
+}
+
+static void a_quick_answer_stays_near_the_level_a_correction_needs(void)
+{
+    for (size_t curve = 0; curve < sizeof CORRECTIONS / sizeof CORRECTIONS[0]; curve++) {
+        const ParametricEq *eq = &CORRECTIONS[curve];
+        for (uint32_t rate = 176400; rate <= 192000; rate += 15600) {
+            ParametricSection sections[PARAMETRIC_FILTERS];
+            for (int index = 0; index < eq->count; index++) {
+                CHECK(parametric_design(&sections[index], &eq->filters[index], rate));
+            }
+            uint16_t gain = parametric_cascade_pre_gain(sections, eq->count, rate, true);
+            CHECK(fabs(20 * log10(gain / 32768.0) - loudest_safe_db(eq, rate)) < 0.5);
         }
     }
 }
@@ -310,6 +326,20 @@ static void aliases_comments_and_line_limits_are_explicit(void)
     CHECK(!parametric_import_finish(&parser, &eq));
 }
 
+static void a_byte_order_mark_does_not_hide_the_preamp(void)
+{
+    ParametricImport parser;
+    ParametricEq eq;
+    CHECK(parse("\xEF\xBB\xBFPreamp: -6.2 dB\nFilter 1: ON PK Fc 100 Hz Gain 6 dB Q 0.7\n", &eq,
+                &parser));
+    CHECK_EQUAL(-62, eq.preamp);
+    CHECK_EQUAL(1, eq.count);
+    CHECK(parse("\xEF\xBB\xBF"
+                "Filter 1: ON PK Fc 100 Hz Gain 6 dB Q 0.7\n",
+                &eq, &parser));
+    CHECK_EQUAL(1, eq.count);
+}
+
 static void a_requested_preamp_above_zero_db_is_refused(void)
 {
     ParametricEq eq = {.preamp = 0};
@@ -397,9 +427,11 @@ int main(void)
         TEST_CASE(autoeq_filters_preserve_parameters_and_skip_off_entries),
         TEST_CASE(headroom_bounds_the_response_and_impulse_at_every_rate),
         TEST_CASE(a_ten_filter_correction_plays_as_loud_as_it_can_without_clipping),
+        TEST_CASE(a_quick_answer_stays_near_the_level_a_correction_needs),
         TEST_CASE(a_curve_that_only_cuts_gives_up_no_level_it_could_keep),
         TEST_CASE(malformed_filters_never_publish_a_partial_curve),
         TEST_CASE(aliases_comments_and_line_limits_are_explicit),
+        TEST_CASE(a_byte_order_mark_does_not_hide_the_preamp),
         TEST_CASE(a_requested_preamp_above_zero_db_is_refused),
         TEST_CASE(the_ten_strongest_filters_are_kept_and_reported),
         TEST_CASE(cascade_response_sums_filters_and_preamp_never_raises_the_safe_limit),

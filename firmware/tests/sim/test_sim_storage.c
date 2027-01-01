@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <unistd.h>
 
 #include "check.h"
 #include "core/drive_path.h"
@@ -220,9 +221,142 @@ static void the_extra_font_opens_from_the_simulated_internal_drive(void)
     CHECK(!font_pack_extra_attached());
 }
 
+static void a_failed_write_cleans_up_its_temporary_file(void)
+{
+    static const char TARGET_DIR[] = ECHO_TEST_OUTPUT_DIR "/blocked_write";
+    static const char CHILD[] = ECHO_TEST_OUTPUT_DIR "/blocked_write/keep";
+    static const char TEMP[] = ECHO_TEST_OUTPUT_DIR "/blocked_write.tmp";
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/blocked_write";
+    static const uint8_t BYTES[] = {1, 2, 3, 4};
+    (void)mkdir(TARGET_DIR, 0755);
+    FILE *child = fopen(CHILD, "wb");
+    CHECK(child != NULL);
+    if (child != NULL) {
+        fclose(child);
+    }
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    CHECK(!hal_file_write(PATH, BYTES, sizeof BYTES));
+    struct stat status;
+    CHECK(stat(TEMP, &status) != 0);
+    (void)remove(CHILD);
+    (void)rmdir(TARGET_DIR);
+}
+
+static void reserving_an_existing_file_preserves_its_contents(void)
+{
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/keep_reserved.bin";
+    static const uint8_t BYTES[] = {9, 8, 7, 6};
+    uint8_t seen[sizeof BYTES] = {0};
+    HalFile file;
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    CHECK(hal_file_write(PATH, BYTES, sizeof BYTES));
+    CHECK_EQUAL(HAL_RESERVE_EXISTS, hal_file_reserve(PATH, 128));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof BYTES, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof seen));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, BYTES, sizeof BYTES) == 0);
+    CHECK(hal_file_remove(PATH));
+}
+
+typedef struct SimBytesSource {
+    const uint8_t *bytes;
+    uint32_t offset;
+    bool fail;
+} SimBytesSource;
+
+static bool read_sim_bytes(void *context, void *buffer, uint32_t length)
+{
+    SimBytesSource *source = context;
+    if (source->fail) {
+        return false;
+    }
+    memcpy(buffer, source->bytes + source->offset, length);
+    source->offset += length;
+    return true;
+}
+
+static void replacing_a_file_atomically_updates_or_preserves_contents(void)
+{
+    static const char PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/replace_me.bin";
+    static const uint8_t FIRST[] = {1, 2, 3, 4};
+    static const uint8_t SECOND[] = {9, 8, 7, 6, 5, 4};
+    uint8_t seen[sizeof SECOND] = {0};
+    HalFile file;
+    sim_storage_configure(ECHO_FIXTURE_DIR, ECHO_TEST_OUTPUT_DIR);
+    SimBytesSource first = {.bytes = FIRST};
+    FileSource first_in = {.read = read_sim_bytes, .context = &first};
+    (void)hal_file_remove(PATH);
+    /* Replacing a missing destination must fail without creating it. */
+    CHECK_EQUAL(HAL_RESERVE_FAILED, hal_file_replace(PATH, sizeof FIRST, &first_in));
+    CHECK(!hal_file_open(&file, PATH));
+    first.offset = 0;
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_publish(PATH, sizeof FIRST, &first_in));
+    SimBytesSource broken = {.bytes = SECOND, .fail = true};
+    FileSource broken_in = {.read = read_sim_bytes, .context = &broken};
+    CHECK_EQUAL(HAL_RESERVE_FAILED, hal_file_replace(PATH, sizeof SECOND, &broken_in));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof FIRST, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof FIRST));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, FIRST, sizeof FIRST) == 0);
+    SimBytesSource second = {.bytes = SECOND};
+    FileSource second_in = {.read = read_sim_bytes, .context = &second};
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_replace(PATH, sizeof SECOND, &second_in));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof SECOND, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof SECOND));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, SECOND, sizeof SECOND) == 0);
+    /* Staged commit honors EXISTS and replace, and discard removes temporary file. */
+    HalFile staged;
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, PATH, sizeof FIRST, HAL_STAGE_OPEN));
+    CHECK(hal_file_write_open(staged, 0, FIRST, sizeof FIRST));
+    CHECK_EQUAL(HAL_RESERVE_EXISTS, hal_file_stage(&staged, PATH, 0, HAL_STAGE_COMMIT_CREATE));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, PATH, 0, HAL_STAGE_COMMIT_REPLACE));
+    CHECK(hal_file_open(&file, PATH));
+    CHECK_EQUAL(sizeof FIRST, file.size);
+    CHECK(hal_file_read(file, 0, seen, sizeof FIRST));
+    hal_file_close(&file);
+    CHECK(memcmp(seen, FIRST, sizeof FIRST) == 0);
+    CHECK(hal_file_remove(PATH));
+}
+
+static void staging_never_truncates_unrelated_files_and_close_cleans_up(void)
+{
+    static const uint8_t GUARD[] = "precious user file";
+    static const char TARGET[] = "/.scrobbler.log";
+    static const char SIDE[] = "/.scrobbler.log.stage";
+    char host_side[1024];
+    CHECK(sim_storage_host_path(SIDE, host_side, sizeof host_side));
+    FILE *existing = fopen(host_side, "wb");
+    CHECK(existing != NULL);
+    CHECK_EQUAL(sizeof GUARD, fwrite(GUARD, 1, sizeof GUARD, existing));
+    CHECK_EQUAL(0, fclose(existing));
+    /* Opening and discarding a stage for /.scrobbler.log must not touch /.scrobbler.log.stage. */
+    HalFile staged;
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, TARGET, 64, HAL_STAGE_OPEN));
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, NULL, 0, HAL_STAGE_DISCARD));
+    HalFile check;
+    uint8_t seen[sizeof GUARD] = {0};
+    CHECK(hal_file_open(&check, SIDE));
+    CHECK_EQUAL(sizeof GUARD, check.size);
+    CHECK(hal_file_read(check, 0, seen, sizeof GUARD));
+    hal_file_close(&check);
+    CHECK(memcmp(seen, GUARD, sizeof GUARD) == 0);
+    /* Closing an open stage without discard must unlink the temp file and keep the guard file. */
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_stage(&staged, TARGET, 64, HAL_STAGE_OPEN));
+    hal_file_close(&staged);
+    CHECK(hal_file_open(&check, SIDE));
+    hal_file_close(&check);
+    CHECK_EQUAL(0, remove(host_side));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(replacing_a_file_atomically_updates_or_preserves_contents),
+        TEST_CASE(staging_never_truncates_unrelated_files_and_close_cleans_up),
         TEST_CASE(the_card_root_lists_its_folders),
         TEST_CASE(a_folder_lists_its_files_with_sizes),
         TEST_CASE(a_missing_folder_does_not_open),
@@ -233,6 +367,8 @@ int main(void)
         TEST_CASE(a_marked_path_opens_lists_and_enters_folders_on_internal_storage),
         TEST_CASE(without_internal_storage_a_marked_path_opens_nothing),
         TEST_CASE(the_extra_font_opens_from_the_simulated_internal_drive),
+        TEST_CASE(a_failed_write_cleans_up_its_temporary_file),
+        TEST_CASE(reserving_an_existing_file_preserves_its_contents),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

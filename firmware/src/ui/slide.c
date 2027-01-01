@@ -39,5 +39,5 @@ int slide_arriving_x(const Slide *slide, uint32_t now_ms, int width)
 
 bool slide_shows_arriving_title(const Slide *slide, uint32_t now_ms)
 {
-    return elapsed_of(slide, now_ms) >= SLIDE_DURATION_MS / 2;
+    return elapsed_of(slide, now_ms) >= SLIDE_TITLE_MS;
 }

@@ -181,20 +181,20 @@ static void change_view(HeadphoneEditor *editor, uint8_t mode, int selection)
         : mode == EDIT
             ? profile_of(editor)->name
             : i18n_text(editor->field == ACTIVE ? STR_HEADPHONE_ACTIVE : FIELDS[editor->field]);
-    editor->model.detail_below = mode != VALUE;
+    editor->model.small_detail = mode != VALUE;
     list_view_init(&editor->list, &editor->model, editor->config.theme, editor->now_ms);
     list_view_select(&editor->list, selection < 0 ? 0 : selection, editor->now_ms);
 }
 
 static bool save(HeadphoneEditor *editor, HeadphoneProfiles *candidate)
 {
-    uint8_t before = editor->config.player->volume;
+    uint8_t before = editor->config.player->wired_steps;
     candidate->count = HEADPHONE_PROFILE_LIMIT;
     bool saved = headphone_store_commit(editor->config.store, candidate, editor->config.player,
                                         editor->config.settings);
     StringBuilder text = string_builder_make(editor->message, sizeof editor->message);
-    if (saved && editor->config.player->volume < before) {
-        i18n_format_counts(&text, STR_VOLUME_LOWERED, editor->config.player->volume, 0);
+    if (saved && editor->config.player->wired_steps < before) {
+        i18n_format_counts(&text, STR_VOLUME_LOWERED, editor->config.player->wired_steps / 2, 0);
     } else {
         string_builder_append(&text,
                               i18n_text(saved ? STR_HEADPHONE_SAVED : STR_SETTINGS_NOT_SAVED));

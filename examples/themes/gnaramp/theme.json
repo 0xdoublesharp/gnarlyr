@@ -1,0 +1,151 @@
+{
+  "id": "56613d65-72b3-49bd-80c3-d5f770f4c0d6",
+  "name": "GnarAmp",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#080c10",
+    "text": "#65ff64",
+    "text_secondary": "#a8efa2",
+    "text_tertiary": "#92cc96",
+    "selection_background": "#303d81",
+    "selection_top": "#8f97c0",
+    "selection_shine": "#dee6ec",
+    "selection_text": "#f6f6ed",
+    "header_background": "#2b2c44",
+    "header_top": "#ffdf73",
+    "header_text": "#fdfdfc",
+    "divider": "#51607c",
+    "scrollbar_thumb": "#ecaa42",
+    "danger": "#ff8773",
+    "success": "#39ff63",
+    "chevron": "#aeb4c6",
+    "accent": "#39ff63",
+    "accent_alt": "#ecaa42",
+    "backdrop_top": "#080c10",
+    "backdrop_bottom": "#152037"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list.png"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "label.png"
+    },
+    {
+      "slot": "icon_music",
+      "file": "icon-music.png"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "icon-mixtape.png"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "icon-now-playing.png"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "icon-settings.png"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "icon-diagnostics.png"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "icon-usb.png"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "icon-timeout.png"
+    },
+    {
+      "slot": "icon_audiobook",
+      "file": "icon-audiobook.png"
+    },
+    {
+      "slot": "icon_podcast",
+      "file": "icon-podcast.png"
+    },
+    {
+      "slot": "icon_audio",
+      "file": "icon-audio.png"
+    },
+    {
+      "slot": "icon_disc",
+      "file": "icon-disc.png"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "icon-logo.png"
+    },
+    {
+      "slot": "icon_play",
+      "file": "icon-play.png"
+    },
+    {
+      "slot": "icon_pause",
+      "file": "icon-pause.png"
+    },
+    {
+      "slot": "icon_playing",
+      "file": "icon-playing.png"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 7
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 9
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 6
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

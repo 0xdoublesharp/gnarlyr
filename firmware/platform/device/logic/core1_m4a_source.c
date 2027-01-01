@@ -1,5 +1,6 @@
 #include <stddef.h>
 
+#include "device/core1_m4a.h"
 #include "device/core1_source_private.h"
 #include "device/mp4_demux.h"
 
@@ -14,7 +15,24 @@ static uint32_t m4a_first_packet(const Mp4Track *mp4, uint32_t target)
     if (packet >= mp4->sample_count) {
         packet = mp4->sample_count - 1;
     }
-    return mp4->codec == MP4_CODEC_AAC && packet > 0 ? packet - 1 : packet;
+    if (mp4->codec != MP4_CODEC_AAC || packet == 0) {
+        return packet;
+    }
+    uint32_t preroll = mp4->frame_samples > 1024 ? 2 : 1;
+    return packet > preroll ? packet - preroll : 0;
+}
+
+/* Core 1 takes a packet only when all of it is there. Unless the ring is refilled while the largest
+   one may not fit in what is left, both cores wait for each other. */
+static uint32_t refill_level(const Mp4Track *mp4, uint32_t ring_bytes)
+{
+    if (mp4->codec != MP4_CODEC_ALAC) {
+        return 0;
+    }
+    uint32_t largest = M4A_RECORD_HEADER_BYTES + M4A_ALAC_PACKET_SLACK +
+                       mp4->frame_samples * mp4->channels * ((mp4->bits + 7u) / 8u);
+    uint32_t early = mp4->sample_rate > 48000 ? ring_bytes * 3 / 4 : 0;
+    return largest > early ? largest : early;
 }
 
 static bool begin_m4a(Core1Source *source, const Mp4Track *mp4, uint32_t packet)
@@ -35,9 +53,7 @@ static bool begin_m4a(Core1Source *source, const Mp4Track *mp4, uint32_t packet)
     source->bits_per_sample = mp4->codec == MP4_CODEC_AAC ? MP3_OUTPUT_BITS : mp4->bits;
     source->channels = mp4->channels;
     source->region.ring_bytes = core1_smaller(source->ring_capacity, M4A_RING_BYTES);
-    source->refill_level = mp4->codec == MP4_CODEC_ALAC && mp4->sample_rate > 48000
-                               ? source->region.ring_bytes * 3 / 4
-                               : 0;
+    source->refill_level = refill_level(mp4, source->region.ring_bytes);
     return true;
 }
 
@@ -48,7 +64,9 @@ static void publish_m4a(Core1Source *source, const Mp4Track *mp4, uint32_t first
     control->channels = mp4->channels;
     control->bits_per_sample = source->bits_per_sample;
     control->min_block = (uint32_t)mp4->frame_samples;
-    control->max_block = (uint32_t)mp4->frame_samples;
+    control->max_block = mp4->codec == MP4_CODEC_AAC && mp4->frame_samples > 1024
+                             ? FLAC_MAX_BLOCK
+                             : mp4->frame_samples;
     control->total_samples = mp4->valid_samples;
     control->tail_trim = 0;
     control->first_sample = first_sample;
@@ -71,13 +89,16 @@ bool core1_open_m4a(void *context, const char *path, uint32_t start_ms, AudioTra
 {
     Core1Source *source = context;
     core1_source_stop(source);
+    source->fragmented_m4a = false;
     FlacFileOpener files = source->flac.files;
     if (!files.open(files.context, path, &source->input)) {
         return false;
     }
     source->file_open = true;
     Mp4Track mp4;
-    if (!mp4_probe(source->input, &mp4)) {
+    bool supported = mp4_probe(source->input, &mp4);
+    source->fragmented_m4a = mp4.fragmented;
+    if (!supported) {
         source->unsupported = mp4.unsupported;
         core1_source_stop(source);
         return false;

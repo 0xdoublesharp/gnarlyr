@@ -29,5 +29,6 @@ typedef struct KeyTestScreen {
 } KeyTestScreen;
 
 void key_test_screen_init(KeyTestScreen *test, const Theme *theme);
+int key_test_scale(const Theme *theme);
 Key key_test_band(uint16_t reading);
 void key_test_event_text(KeyEvent event, StringBuilder *builder);

@@ -4,19 +4,34 @@
 #include <stdint.h>
 
 #include "core/audio_visual.h"
+#include "cover_cache.h"
 #include "gfx/canvas.h"
+#include "screens/up_next_screen.h"
 #include "settings/settings.h"
 
 enum {
-    PLAYING_SHUFFLE_SIZE = 48,
-    PLAYING_NEON_PIXELS = 1024
+    PLAYING_STORED_PIXELS = 5 * COVER_LARGE_SIZE,
+    PLAYING_NEON_PIXELS = 1024,
+    SCOPE_TRAILS = 3,
+    SCOPE_POINTS = 250,
+    SCOPE_GROUP = 8,
+    SCOPE_GROUPS = (SCOPE_POINTS + SCOPE_GROUP - 1) / SCOPE_GROUP
 };
 
 typedef enum PlayingWorkOwner {
     PLAYING_WORK_NONE,
-    PLAYING_WORK_SHUFFLE,
-    PLAYING_WORK_STYLES
+    PLAYING_WORK_STORED,
+    PLAYING_WORK_STYLES,
+    PLAYING_WORK_UP_NEXT
 } PlayingWorkOwner;
+
+typedef struct UpNextRows {
+    const UpNextScreen *owner;
+    int first;
+    int count;
+    char labels[UP_NEXT_ROWS][UP_NEXT_LABEL_CAPACITY];
+    char details[UP_NEXT_ROWS][UP_NEXT_DETAIL_CAPACITY];
+} UpNextRows;
 
 typedef struct MeterState {
     AudioVisualNeedle needles[2];
@@ -36,23 +51,46 @@ typedef struct MeterState {
     bool repaint;
 } MeterState;
 
+typedef struct ScopeTrails {
+    uint8_t points[SCOPE_TRAILS][SCOPE_POINTS][2];
+    uint8_t reach[SCOPE_TRAILS][SCOPE_GROUPS][2];
+    uint8_t counts[SCOPE_TRAILS];
+    uint8_t head;
+    uint32_t level;
+} ScopeTrails;
+
 typedef struct PlayingStyleWork {
     MeterState meter;
     union {
         AudioVisualWork audio;
         Color pixels[PLAYING_NEON_PIXELS];
+        ScopeTrails scope;
     } neon;
 } PlayingStyleWork;
+
+typedef struct StoredRows {
+    const CoverCache *cache;
+    const ImageBlock *blocks;
+    uint32_t record;
+    uint8_t first;
+    uint8_t end;
+    uint8_t last;
+    uint8_t side;
+    uint8_t packed;
+    Color pixels[PLAYING_STORED_PIXELS + IMAGE_BLOCK_SIDE];
+} StoredRows;
 
 typedef struct PlayingModuleWork {
     uint8_t owner;
     union {
-        Color shuffle[PLAYING_SHUFFLE_SIZE * PLAYING_SHUFFLE_SIZE];
+        StoredRows stored;
         PlayingStyleWork styles;
+        UpNextRows up_next;
     } as;
 } PlayingModuleWork;
 
 extern PlayingModuleWork playing_module_work;
 
-bool playing_work_claim_shuffle(void);
+StoredRows *playing_work_stored(const CoverCache *cache, const ImageBlock *blocks);
 PlayingStyleWork *playing_work_styles(void);
+UpNextRows *playing_work_up_next(void);

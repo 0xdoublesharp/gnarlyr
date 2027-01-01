@@ -40,8 +40,16 @@ typedef struct DescriptorStream {
     uint32_t hash;
     uint32_t offset;
     uint32_t used;
-    bool writing;
 } DescriptorStream;
+
+typedef struct FileCheck {
+    const UserStateIo *io;
+    uint32_t size;
+    uint32_t offset;
+    uint32_t at;
+    uint32_t used;
+    uint32_t hash;
+} FileCheck;
 
 static void encode_header(uint8_t *header, const char *build)
 {
@@ -112,7 +120,7 @@ static bool flush(DescriptorStream *stream)
 {
     const UserStateIo *io = stream->io;
     bool written =
-        !stream->writing || stream->used == 0 ||
+        stream->used == 0 ||
         io->write(io->context, &PLACE, (UserStateChunk){stream->offset, io->buffer, stream->used});
     stream->offset += stream->used;
     stream->used = 0;
@@ -150,11 +158,9 @@ static bool stream_table(DescriptorStream *stream, const LanguageTable *table)
     uint32_t header_bytes = ROWS_AT + count * ROW_BYTES;
     stream->hash = hash_update(HASH_START, header, CHECKSUM_AT);
     stream->hash = hash_update(stream->hash, header + TABLE_AT, header_bytes - TABLE_AT);
-    if (stream->writing) {
-        memcpy(stream->io->buffer, header, header_bytes);
-        bytes_put_le32(stream->io->buffer, 0);
-        stream->used = header_bytes;
-    }
+    memcpy(stream->io->buffer, header, header_bytes);
+    bytes_put_le32(stream->io->buffer, 0);
+    stream->used = header_bytes;
     for (uint32_t index = 0; index < count; index++) {
         if (!stream_pack(stream, table, index)) {
             return false;
@@ -163,47 +169,97 @@ static bool stream_table(DescriptorStream *stream, const LanguageTable *table)
     return flush(stream);
 }
 
-static bool hash_file_tail(const UserStateIo *io, uint32_t offset, uint32_t size, uint32_t *hash)
+static bool fill_window(FileCheck *check)
 {
-    while (offset < size) {
-        uint32_t left = size - offset;
-        uint32_t length = left < io->buffer_bytes ? left : io->buffer_bytes;
-        hal_system_keep_alive();
-        hal_audio_service();
-        if (!io->read(io->context, &PLACE, (UserStateChunk){offset, io->buffer, length})) {
+    const UserStateIo *io = check->io;
+    uint32_t left = check->size - check->offset;
+    check->used = left < io->buffer_bytes ? left : io->buffer_bytes;
+    check->at = 0;
+    hal_system_keep_alive();
+    hal_audio_service();
+    if (check->used == 0 ||
+        !io->read(io->context, &PLACE, (UserStateChunk){check->offset, io->buffer, check->used})) {
+        return false;
+    }
+    check->offset += check->used;
+    return true;
+}
+
+static bool check_bytes(FileCheck *check, uint32_t length, const uint8_t *expected, uint32_t *hash)
+{
+    while (length > 0) {
+        if (check->at == check->used && !fill_window(check)) {
             return false;
         }
-        *hash = hash_update(*hash, io->buffer, length);
-        offset += length;
+        uint32_t left = check->used - check->at;
+        uint32_t taken = length < left ? length : left;
+        const uint8_t *bytes = check->io->buffer + check->at;
+        if (expected != NULL) {
+            if (memcmp(bytes, expected, taken) != 0) {
+                return false;
+            }
+            expected += taken;
+        }
+        *hash = hash_update(*hash, bytes, taken);
+        check->hash = hash_update(check->hash, bytes, taken);
+        check->at += taken;
+        length -= taken;
     }
     return true;
+}
+
+// The slot's pack index carries a checksum for every segment, so an equal index and matching
+// segments prove the copy without reading the packs out of the slot again.
+static bool check_pack(FileCheck *check, const LanguageTable *table, const uint32_t *source)
+{
+    uint8_t index[I18N_INDEX_BYTES];
+    uint32_t hash = HASH_START;
+    uint32_t end = sizeof index;
+    if (!board_slot_read(table->slot, source[0], index, sizeof index) ||
+        !check_bytes(check, sizeof index, index, &hash)) {
+        return false;
+    }
+    for (uint32_t segment = 0; segment < STRING_SEGMENT_COUNT; segment++) {
+        I18nSegment row;
+        hash = HASH_START;
+        if (!i18n_pack_segment(index, segment, &row) || row.offset != end ||
+            row.size > source[1] - end || !check_bytes(check, row.size, NULL, &hash) ||
+            hash != row.checksum) {
+            return false;
+        }
+        end += row.size;
+    }
+    return end == source[1];
 }
 
 static bool current(const UserStateIo *io, const LanguageTable *table)
 {
     const uint8_t *header = table->header;
-    uint32_t size = bytes_le32(header + SIZE_AT);
-    uint32_t rows_bytes = ROWS_AT + bytes_le32(header + COUNT_AT) * ROW_BYTES;
-    uint32_t length = size < io->buffer_bytes ? size : io->buffer_bytes;
-    uint8_t *bytes = io->buffer;
-    if (io->size(io->context, &PLACE) != size ||
-        !io->read(io->context, &PLACE, (UserStateChunk){0, bytes, length}) ||
+    uint32_t count = bytes_le32(header + COUNT_AT);
+    uint32_t rows_bytes = ROWS_AT + count * ROW_BYTES;
+    const uint8_t *bytes = io->buffer;
+    FileCheck check = {.io = io, .size = bytes_le32(header + SIZE_AT)};
+    if (io->size(io->context, &PLACE) != check.size || !fill_window(&check) ||
         memcmp(bytes, header, CHECKSUM_AT) != 0 ||
         memcmp(bytes + TABLE_AT, header + TABLE_AT, rows_bytes - TABLE_AT) != 0) {
         return false;
     }
     uint32_t stored = bytes_le32(bytes + CHECKSUM_AT);
-    uint32_t hash = hash_update(HASH_START, bytes, CHECKSUM_AT);
-    hash = hash_update(hash, bytes + TABLE_AT, length - TABLE_AT);
-    DescriptorStream slot = {.io = io};
-    return hash_file_tail(io, length, size, &hash) && hash == stored &&
-           stream_table(&slot, table) && slot.hash == stored;
+    check.hash = hash_update(HASH_START, bytes, CHECKSUM_AT);
+    check.hash = hash_update(check.hash, bytes + TABLE_AT, rows_bytes - TABLE_AT);
+    check.at = rows_bytes;
+    for (uint32_t index = 0; index < count; index++) {
+        if (!check_pack(&check, table, table->rows[index])) {
+            return false;
+        }
+    }
+    return check.hash == stored;
 }
 
 static bool write_descriptor(const UserStateIo *io, LanguageTable *table)
 {
     uint8_t *header = table->header;
-    DescriptorStream stream = {.io = io, .writing = true};
+    DescriptorStream stream = {.io = io};
     if (!io->create(io->context, &PLACE, bytes_le32(header + SIZE_AT)) ||
         !stream_table(&stream, table)) {
         return false;
@@ -222,8 +278,8 @@ void language_descriptor_refresh(const UserStateIo *io, const char *build)
         return;
     }
     uint32_t bytes = info.layout.slot_sectors * SECTOR_BYTES;
-    if ((read_table(&table, info.layout.slot_1, bytes) ||
-         read_table(&table, info.layout.slot_2, bytes)) &&
+    if ((read_table(&table, emmc_readable_slot(&info.layout, false), bytes) ||
+         read_table(&table, emmc_readable_slot(&info.layout, true), bytes)) &&
         !current(io, &table)) {
         (void)write_descriptor(io, &table);
     }

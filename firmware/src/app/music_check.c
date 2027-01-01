@@ -1,39 +1,13 @@
 #include "music_check.h"
 
-#include <stddef.h>
 #include <stdint.h>
 
 #include "core/bytes.h"
-#include "core/drive_path.h"
 #include "core/seam.h"
 #include "hal/storage.h"
-#include "hal/system.h"
 
 const char MUSIC_CHECK_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/scan.bin";
 const char MUSIC_GENERATION_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/music_gen.bin";
-
-CORE_COLD bool music_check_read_at(uint32_t offset, uint8_t *bytes, uint32_t length)
-{
-    HalFile file;
-    if (!hal_file_open(&file, MUSIC_CHECK_PATH)) {
-        return false;
-    }
-    bool read = file.size >= offset + length && hal_file_read(file, offset, bytes, length);
-    hal_file_close(&file);
-    return read;
-}
-
-CORE_COLD void music_check_put_version(uint8_t *bytes)
-{
-    const char *version = hal_system_version();
-    for (size_t index = 0; index < MUSIC_CHECK_VERSION_BYTES; index++) {
-        bytes[index] = 0;
-    }
-    for (size_t index = 0; index + 1 < MUSIC_CHECK_VERSION_BYTES && version[index] != '\0';
-         index++) {
-        bytes[index] = (uint8_t)version[index];
-    }
-}
 
 CORE_COLD uint32_t music_check_generation(void)
 {
@@ -48,12 +22,4 @@ CORE_COLD void music_check_bump_generation(void)
     uint8_t bytes[4] = {(uint8_t)next, (uint8_t)(next >> 8), (uint8_t)(next >> 16),
                         (uint8_t)(next >> 24)};
     (void)hal_internal_file_write_at(MUSIC_GENERATION_PATH, 0, bytes, sizeof bytes);
-}
-
-CORE_COLD void music_check_note_change(const char *path)
-{
-    if ((path[0] == DRIVE_PATH_INTERNAL && path[1] == '/') ||
-        hal_file_volume() == HAL_VOLUME_INTERNAL) {
-        music_check_bump_generation();
-    }
 }

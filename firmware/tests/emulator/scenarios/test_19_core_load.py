@@ -3,15 +3,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     IDENTITY,
     fnv1a,
-    PROJECT,
     main,
     MOTION_LOAD_LIMIT_PERCENT,
     struct,
-    IDENTITY,
     SETTINGS_PATH,
     SOUND_EQUALIZER_ROW,
 )
@@ -24,7 +22,7 @@ SPEED_MEASURE_MS = 2000
 CORE1_KEEPUP_SLICES = 128
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def parametric_file(self):
         record = bytearray(84)
         struct.pack_into("<BBh", record, 0, 10, 0, -20)
@@ -79,8 +77,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertLess(measurements[1] - measurements[0], 3.0)
 
     def speed_volume(self, files, step):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.real_volume import MEGABYTES
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.real_volume import MEGABYTES
         volume = Fat32Volume(MEGABYTES)
         for file in files:
             volume.add_file(*file)
@@ -90,7 +88,7 @@ class EchoImageTest(EchoImageHarness):
         return volume
 
     def measure_speed_load(self, files, label, rate):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         loads = []
         for percent, step in SPEED_STEPS:
             rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
@@ -120,8 +118,8 @@ class EchoImageTest(EchoImageHarness):
                            16, 1, 1, 16000, 32000, 2, 16, b"data", len(pcm)) + pcm
 
     def test_playback_speed_core_0_load_for_44_khz_flac(self):
-        from echo_emulator.flac_image import FlacImage
-        from echo_emulator.real_volume import ALBUM_FRAMES
+        from player_emulator.flac_image import FlacImage
+        from player_emulator.real_volume import ALBUM_FRAMES
         self.measure_speed_load((("Album.flac", None, None, "", FlacImage(ALBUM_FRAMES)),),
                                 "44.1 kHz FLAC", 44100)
 
@@ -129,7 +127,7 @@ class EchoImageTest(EchoImageHarness):
         self.measure_speed_load((("Speech.wav", self.speech_16k()),), "16 kHz speech", 32000)
 
     def test_export_motion_leaves_core_0_room_while_44_khz_music_plays(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   module_elfs=self.module_elfs)
         animated, still = self.measure_motion_load(rig, "export motion, 44.1 kHz FLAC")
@@ -158,8 +156,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_stereo_speech_conversion_keeps_core_0_at_full_speed(self):
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
         rate = 16000
         pcm = b"".join(struct.pack("<hh", index % 200 - 100, 100 - index % 300)
                        for index in range(rate * 4))
@@ -186,4 +184,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

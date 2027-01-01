@@ -16,7 +16,7 @@ endif()
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LIBUSB REQUIRED IMPORTED_TARGET libusb-1.0)
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/config.h" "#define PACKAGE_VERSION \"1.32\"\n")
-add_executable(rkdeveloptool-echo
+add_executable(rkdeveloptool-rknanod
     ${RKDEVELOPTOOL_SOURCE}/main.cpp
     ${RKDEVELOPTOOL_SOURCE}/crc.cpp
     ${RKDEVELOPTOOL_SOURCE}/RKBoot.cpp
@@ -26,9 +26,9 @@ add_executable(rkdeveloptool-echo
     ${RKDEVELOPTOOL_SOURCE}/RKLog.cpp
     ${RKDEVELOPTOOL_SOURCE}/RKScan.cpp
 )
-target_include_directories(rkdeveloptool-echo PRIVATE
+target_include_directories(rkdeveloptool-rknanod PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR} ${RKDEVELOPTOOL_SOURCE})
-target_compile_options(rkdeveloptool-echo PRIVATE
+target_compile_options(rkdeveloptool-rknanod PRIVATE
     -Wall -Wextra -Wreturn-type -fno-strict-aliasing -Wno-vla-cxx-extension)
-target_compile_definitions(rkdeveloptool-echo PRIVATE _FILE_OFFSET_BITS=64 _LARGE_FILE)
-target_link_libraries(rkdeveloptool-echo PRIVATE PkgConfig::LIBUSB iconv)
+target_compile_definitions(rkdeveloptool-rknanod PRIVATE _FILE_OFFSET_BITS=64 _LARGE_FILE)
+target_link_libraries(rkdeveloptool-rknanod PRIVATE PkgConfig::LIBUSB iconv)

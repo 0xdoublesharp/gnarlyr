@@ -558,6 +558,29 @@ static bool count_queue_read(void *context, uint32_t offset, void *buffer, uint3
     return reads->inner.read(reads->inner.context, offset, buffer, length);
 }
 
+static void a_filtered_album_anchor_reads_tracks_in_linear_time(void)
+{
+    enum {
+        SONGS = 180
+    };
+    Library *library = big_library_open(&big, SONGS, SONGS);
+    LibraryHidden hidden = {.count = 1, .tracks = {10}};
+    library->hidden = &hidden;
+    BrowseQuery query = album_tracks(0);
+    query.artist = 0;
+    QueueReads reads = {.inner = library->source};
+    library->source = (ByteSource){count_queue_read, &reads};
+    PlayQueuePlan plan = {.source = query, .anchor_track = SONGS - 1, .shuffle = SHUFFLE_OFF};
+    CHECK(play_queue_build(&queue, library, plan));
+    CHECK_EQUAL(SONGS - 1, queue.count);
+    CHECK_EQUAL(SONGS - 2, queue.anchor_base);
+    CHECK_EQUAL(SONGS - 1, current_track(&queue));
+    CHECK(reads.calls < 4 * SONGS);
+    library->source = reads.inner;
+    library->hidden = NULL;
+    big_library_close(&big);
+}
+
 static void playlist_and_folder_tree_anchors_do_not_scale_quadratically(void)
 {
     Library *library = big_library_open(&big, 500, 5);
@@ -708,6 +731,7 @@ int main(void)
         TEST_CASE(hidden_songs_keep_folder_lookup_and_streaming_linear),
         TEST_CASE(a_stream_matches_every_shuffle_mode_and_can_seek_backward),
         TEST_CASE(preparing_a_large_album_stream_yields_and_preserves_the_anchor),
+        TEST_CASE(a_filtered_album_anchor_reads_tracks_in_linear_time),
         TEST_CASE(playlist_and_folder_tree_anchors_do_not_scale_quadratically),
         TEST_CASE(large_playlist_anchor_uses_one_pass_with_or_without_hidden_tracks),
         TEST_CASE(folder_tree_anchor_matches_cue_sheets_and_nested_folders),

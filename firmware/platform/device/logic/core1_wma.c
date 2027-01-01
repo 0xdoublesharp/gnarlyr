@@ -103,7 +103,7 @@ static Core1DecodeResult output(Core1Wma *wma, Core1Block *block, uint32_t offse
     for (uint32_t channel = 0; channel < (uint32_t)decoder->nb_channels; channel++) {
         for (uint32_t sample = 0; sample < (uint32_t)decoder->frame_len; sample++) {
             int32_t value = (*decoder->frame_out)[channel][offset + sample];
-            (*decoder->frame_out)[channel][offset + sample] = (int32_t)(-(int64_t)value / 2);
+            (*decoder->frame_out)[channel][offset + sample] = -(value / 2);
         }
     }
     *block =

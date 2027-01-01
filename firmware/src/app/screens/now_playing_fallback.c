@@ -3,6 +3,7 @@
 #include "core/seam.h"
 
 #include "core/i18n.h"
+#include "library/library_names.h"
 #include "ui/header.h"
 #include "ui/label.h"
 
@@ -18,9 +19,9 @@ static void load_text(NowPlayingScreen *now_playing, uint16_t track)
     if (!library_read_track(library, track, &record)) {
         return;
     }
-    library_read_string(library, record.title, now_playing->title, NOW_PLAYING_TEXT_CAPACITY);
+    library_shown_title(library, &record, now_playing->title, sizeof now_playing->title);
     if (library_read_group(library, LIBRARY_ARTISTS, record.artist, &artist)) {
-        library_read_string(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
+        library_shown_name(library, artist.name, now_playing->artist, NOW_PLAYING_TEXT_CAPACITY);
     }
 }
 
@@ -80,6 +81,7 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
     now_playing->destination = NULL;
     now_playing->flip_prompted = false;
     now_playing->has_text = false;
+    now_playing->has_accent_cover = false;
     now_playing->reel_frame = UINT32_MAX;
     now_playing->reel_position_ms = 0;
     now_playing->repeat_feedback_ms = 0;
@@ -99,6 +101,7 @@ void now_playing_screen_setup(NowPlayingScreen *now_playing, NowPlayingConfig co
 
 CORE_SEAM void now_playing_fallback_attach(NowPlayingScreen *now_playing)
 {
+    now_playing->quick.action = QUICK_CLOSED;
     now_playing->config.cassette_draw = NULL;
     now_playing->config.cassette_animate = NULL;
     now_playing->screen.enter = NULL;

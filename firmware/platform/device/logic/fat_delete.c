@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include "core/bytes.h"
 #include "device/fat.h"
 
 #include "fat_create.h"
@@ -16,6 +17,7 @@ enum {
     FAT32_PER_SECTOR = FAT_SECTOR_SIZE / 4
 };
 
+#ifndef FAT_RESERVE_EXFAT_ONLY
 static bool valid_cluster(const FatVolume *volume, uint32_t cluster)
 {
     return cluster >= FIRST_CLUSTER && cluster < volume->cluster_count + FIRST_CLUSTER;
@@ -24,6 +26,66 @@ static bool valid_cluster(const FatVolume *volume, uint32_t cluster)
 static uint32_t per_sector(const FatVolume *volume)
 {
     return volume->type == FAT_TYPE_16 ? FAT16_PER_SECTOR : FAT32_PER_SECTOR;
+}
+
+static bool valid_fat_chain(FatVolume *volume, const FatEntryLocation *where)
+{
+    if (where->length == 0) {
+        return where->first_cluster == 0;
+    }
+    uint32_t expected = ((where->length - 1u) >> volume->cluster_shift) / FAT_SECTOR_SIZE + 1u;
+    uint32_t cluster = where->first_cluster;
+    if (expected > volume->cluster_count || !valid_cluster(volume, cluster)) {
+        return false;
+    }
+    uint32_t eoc = volume->type == FAT_TYPE_32 ? 0x0FFFFFF8u : 0xFFF8u;
+    for (uint32_t step = 0; step < expected; step++) {
+        uint32_t next = 0;
+        bool has_next = fat_next_cluster(volume, cluster, &next);
+        if (step + 1 < expected) {
+            if (!has_next) {
+                return false;
+            }
+            cluster = next;
+        } else if (has_next || next < eoc) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
+
+#ifndef FAT_RESERVE_FAT_ONLY
+static bool valid_exfat_allocation(FatVolume *volume, const FatEntryLocation *where,
+                                   const FatFile *file)
+{
+    if (where->valid_length > where->length) {
+        return false;
+    }
+    if (where->length == 0) {
+        return where->first_cluster == 0;
+    }
+    FatFile bitmap;
+    return exfat_find_bitmap(volume, &bitmap) && exfat_clusters_allocated(volume, &bitmap, file);
+}
+#endif
+
+static bool valid_allocation(FatVolume *volume, const FatEntryLocation *where, const FatFile *file)
+{
+#ifndef FAT_RESERVE_FAT_ONLY
+    if (volume->type == FAT_TYPE_EXFAT) {
+        return valid_exfat_allocation(volume, where, file);
+    }
+#endif
+#ifndef FAT_RESERVE_EXFAT_ONLY
+    (void)file;
+    return valid_fat_chain(volume, where);
+#else
+    (void)volume;
+    (void)where;
+    (void)file;
+    return false;
+#endif
 }
 
 static bool split_path(const char *path, char *parent, const char **name, size_t *length)
@@ -76,6 +138,11 @@ static bool mark_entry(FatVolume *volume, FatFile *directory, uint32_t index, bo
 static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLocation *where)
 {
     bool exfat = volume->type == FAT_TYPE_EXFAT;
+#ifndef FAT_RESERVE_FAT_ONLY
+    if (exfat && !exfat_valid_entry_checksum(volume, directory, where)) {
+        return false;
+    }
+#endif
     for (uint32_t step = 0; step < where->count; step++) {
         uint32_t index = exfat ? where->index + step : where->index + where->count - 1 - step;
         if (!mark_entry(volume, directory, index, exfat)) {
@@ -85,16 +152,17 @@ static bool mark_entries(FatVolume *volume, FatFile *directory, const FatEntryLo
     return true;
 }
 
+#ifndef FAT_RESERVE_EXFAT_ONLY
 static uint32_t take_entry(const FatVolume *volume, uint8_t *sector, uint32_t within)
 {
     if (volume->type == FAT_TYPE_16) {
-        uint32_t value = fat_le16(sector + within * 2);
+        uint32_t value = bytes_le16(sector + within * 2);
         sector[within * 2] = 0;
         sector[within * 2 + 1] = 0;
         return value;
     }
     uint8_t *entry = sector + within * 4;
-    uint32_t value = fat_le32(entry) & FAT32_ENTRY_MASK;
+    uint32_t value = bytes_le32(entry) & FAT32_ENTRY_MASK;
     entry[0] = 0;
     entry[1] = 0;
     entry[2] = 0;
@@ -102,19 +170,17 @@ static uint32_t take_entry(const FatVolume *volume, uint8_t *sector, uint32_t wi
     return value;
 }
 
-static bool write_copies(FatVolume *volume, uint32_t sector_index)
+static bool write_fat_copies(FatVolume *volume, uint32_t sector_index)
 {
     uint32_t lba = volume->fat_start + sector_index;
-    if (!fat_commit_sector(volume, lba)) {
-        return false;
-    }
     for (uint32_t copy = 1; copy < volume->fat_count; copy++) {
         if (!volume->device.write(volume->device.context, lba + copy * volume->fat_sectors, 1,
                                   fat_cached_sector(volume))) {
+            volume->cache_count = 0;
             return false;
         }
     }
-    return true;
+    return fat_commit_sector(volume, lba);
 }
 
 static bool clear_run(FatVolume *volume, uint32_t *cluster, uint32_t *freed)
@@ -129,7 +195,7 @@ static bool clear_run(FatVolume *volume, uint32_t *cluster, uint32_t *freed)
         *cluster = take_entry(volume, sector, *cluster % per);
         (*freed)++;
     } while (valid_cluster(volume, *cluster) && *cluster / per == sector_index);
-    return write_copies(volume, sector_index);
+    return write_fat_copies(volume, sector_index);
 }
 
 static bool release_fat_chain(FatVolume *volume, uint32_t first)
@@ -145,57 +211,24 @@ static bool release_fat_chain(FatVolume *volume, uint32_t first)
     if (volume->allocation_hint > first) {
         volume->allocation_hint = first;
     }
-    return fat_info_record(volume, first, freed, true);
+    (void)fat_info_record(volume, first, freed, true);
+    return true;
 }
+#endif
 
-static bool release_exfat_runs(FatVolume *volume, FatFile *bitmap, const FatEntryLocation *where,
-                               uint32_t clusters)
+bool fat_release_clusters(FatVolume *volume, const FatFile *file)
 {
-    uint32_t cluster = where->first_cluster;
-    uint32_t run_first = cluster;
-    uint32_t run_length = 0;
-    for (uint32_t index = 0; index < clusters; index++) {
-        if (!valid_cluster(volume, cluster)) {
-            return false;
-        }
-        if (run_length > 0 && cluster != run_first + run_length) {
-            if (!exfat_mark_clusters(volume, bitmap, run_first, run_length, false)) {
-                return false;
-            }
-            run_length = 0;
-        }
-        run_first = run_length == 0 ? cluster : run_first;
-        run_length++;
-        if (index + 1 < clusters && !fat_next_cluster(volume, cluster, &cluster)) {
-            return false;
-        }
-    }
-    return exfat_mark_clusters(volume, bitmap, run_first, run_length, false);
-}
-
-static bool release_exfat(FatVolume *volume, const FatEntryLocation *where)
-{
-    FatFile bitmap;
-    uint32_t cluster_bytes = (uint32_t)FAT_SECTOR_SIZE << volume->cluster_shift;
-    uint32_t clusters = where->length == 0 ? 0 : (where->length - 1) / cluster_bytes + 1;
-    if (clusters == 0) {
-        return true;
-    }
-    if (!exfat_find_bitmap(volume, &bitmap)) {
-        return false;
-    }
-    if (where->contiguous) {
-        return exfat_mark_clusters(volume, &bitmap, where->first_cluster, clusters, false);
-    }
-    return release_exfat_runs(volume, &bitmap, where, clusters);
-}
-
-static bool release_clusters(FatVolume *volume, const FatEntryLocation *where)
-{
+#ifndef FAT_RESERVE_FAT_ONLY
     if (volume->type == FAT_TYPE_EXFAT) {
-        return release_exfat(volume, where);
+        return exfat_release_clusters(volume, file);
     }
-    return where->first_cluster < FIRST_CLUSTER || release_fat_chain(volume, where->first_cluster);
+#endif
+#ifndef FAT_RESERVE_EXFAT_ONLY
+    return file->first_cluster < FIRST_CLUSTER || release_fat_chain(volume, file->first_cluster);
+#else
+    (void)file;
+    return false;
+#endif
 }
 
 bool fat_delete(FatVolume *volume, const char *path)
@@ -206,5 +239,8 @@ bool fat_delete(FatVolume *volume, const char *path)
         return false;
     }
     volume->parent_valid = false;
-    return mark_entries(volume, &directory, &where) && release_clusters(volume, &where);
+    FatFile file = {
+        .first_cluster = where.first_cluster, .size = where.length, .contiguous = where.contiguous};
+    return valid_allocation(volume, &where, &file) && mark_entries(volume, &directory, &where) &&
+           fat_release_clusters(volume, &file);
 }

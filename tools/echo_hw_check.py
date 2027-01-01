@@ -14,12 +14,51 @@ import time
 from pathlib import Path
 
 import echo_debug
+import make_image
 
 
 SCRATCH_ROOT = Path("/Volumes/Scratch/SnowskyEcho")
 ARM_ADDR2LINE_FALLBACK = SCRATCH_ROOT / "tools/arm-15.3-expanded/Payload/bin/arm-none-eabi-addr2line"
-OVERLAY_RANGE = range(0x0307A000, 0x03092000)
-RESIDENT_RANGE = range(0x03050000, 0x0307A000)
+RESIDENT_RANGE = range(make_image.CODE_BASE, make_image.EXTENSION2_MODULE_BASE)
+EXTENSION2_MODULE_RANGE = range(
+    make_image.EXTENSION2_MODULE_BASE,
+    make_image.EXTENSION2_MODULE_BASE + make_image.EXTENSION2_MODULE_CAPACITY,
+)
+OVERLAY_RANGE = range(make_image.OVERLAY_BASE, make_image.OVERLAY_BASE + make_image.OVERLAY_CAPACITY)
+SCREEN_MODULE_RANGE = range(make_image.MODULE_BASE, make_image.MODULE_BASE + make_image.MODULE_CAPACITY)
+PROCESS_MODULE_RANGE = range(
+    make_image.PROCESS_MODULE_BASE,
+    make_image.PROCESS_MODULE_BASE + make_image.PROCESS_MODULE_CAPACITY,
+)
+EFFECTS_MODULE_RANGE = range(
+    make_image.EFFECTS_MODULE_BASE,
+    make_image.EFFECTS_MODULE_BASE + make_image.EFFECTS_MODULE_CAPACITY,
+)
+AUDIO_MODULE_RANGE = range(
+    make_image.AUDIO_MODULE_BASE,
+    make_image.AUDIO_MODULE_BASE + make_image.AUDIO_MODULE_CAPACITY,
+)
+EXTENSION_MODULE_RANGE = range(
+    make_image.EXTENSION_MODULE_BASE,
+    make_image.EXTENSION_MODULE_BASE + make_image.EXTENSION_MODULE_CAPACITY,
+)
+BLUETOOTH_MODULE_RANGE = range(
+    make_image.BLUETOOTH_MODULE_BASE,
+    make_image.BLUETOOTH_MODULE_BASE + make_image.BLUETOOTH_MODULE_CAPACITY,
+)
+AUDIO_MODULES = frozenset({"dsp", "ogg", "source", "dsd", "ape_wma", "reserve", "reserve_exfat",
+                           "m4a_fragment", "persist", "ledger", "debug_report", "debug_records"})
+SCREEN_MODULES = frozenset({
+    "views", "settings", "library", "listening", "playing", "equalizer", "trial", "stage", "format", "tape", "clock",
+})
+ADDR2LINE_TIMEOUT = 10
+SETTINGS_FILE_SIZE = 78
+SETTINGS_FORMAT_VERSION = 1
+SCRIPT_STEPS = 48
+MUSIC_MENU_ORDER = (5, 0, 1, 7, 3, 2, 11, 9, 6, 4, 12, 13, 8, 10)
+MUSIC_FOLDERS, MUSIC_COVER_FLOW = 4, 5
+MUSIC_SHELVES = (12, 13)
+MUSIC_MENU_CUSTOM = 0x8000
 VALID_RATES = (44100, 48000, 88200, 96000, 176400, 192000)
 VALID_BITS = (0, 16, 24, 32)
 STORAGE_TEST_BYTES = 1024 * 1024
@@ -68,6 +107,9 @@ open home
 reconnect
 """
 
+CLOCKLESS_PLAYERS = ("DAP Neo",)
+REEL_PLAYERS = ("DAP Neo",)
+
 PLAYBOOK_PLAYBACK_SCRIPT = """\
 profile reset
 open nowplaying
@@ -102,12 +144,12 @@ reconnect
 PLAYBOOK_NAMES = ("storage", "codecs", "settings", "ui", "playback", "rescan", "dac", "all", "certify")
 
 AUDIO_EXTENSIONS = {
-    ".wav", ".flac", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".aiff", ".aif",
-    ".wma", ".ape", ".dsf", ".dff",
+    ".wav", ".flac", ".mp3", ".m4a", ".m4b", ".ogg", ".opus", ".aiff", ".aif",
+    ".aifc", ".wma", ".ape", ".dsf", ".dff", ".qoa", ".wv",
 }
 
 SETTINGS_LABELS = {
-    "gain": ("Low", "High"),
+    "gain": ("Low", "High", "Medium"),
     "dac_filter": (
         "Fast, low latency",
         "Fast, phase compensated",
@@ -124,8 +166,8 @@ SETTINGS_LABELS = {
     "playback_speed": (
         "0.5×", "0.75×", "Normal (1×)", "1.25×", "1.5×", "1.75×", "2×", "2.5×", "3×",
     ),
-    "now_playing_style": ("Cover", "Cassette", "VU meters", "Spectrum"),
-    "orientation": ("Landscape", "Portrait", "Portrait, flipped"),
+    "now_playing_style": ("Cover", "Cassette", "VU meters", "Spectrum", "Cover (Full)", "Audio Scope", "Stereo Wave"),
+    "orientation": ("Landscape", "Portrait", "Portrait, flipped", "Landscape, flipped"),
     "text_size": ("Small", "Medium", "Large"),
 }
 
@@ -139,7 +181,7 @@ SETTINGS_DISPLAY_NAMES = {
     "skip_silence": "Skip silence",
     "speech_boost": "Speech boost",
     "playback_speed": "Playback speed",
-    "now_playing_style": "Now Playing style",
+    "now_playing_style": "Player style",
     "orientation": "Orientation",
     "text_size": "Text size",
 }
@@ -443,9 +485,33 @@ On-player pre-release checklist
 """
 
 
-def find_elf_for_address(address, build=None, elf_dir=None):
-    name = "echo_usb_overlay.elf" if address in OVERLAY_RANGE else (
-        "echo_device.elf" if address in RESIDENT_RANGE else None)
+def elf_name_for_address(address, module=None):
+    if address in RESIDENT_RANGE:
+        return "echo_device.elf"
+    if address in EXTENSION2_MODULE_RANGE:
+        return "echo_module_extension2.elf" if module in (None, "extension2") else None
+    if address in BLUETOOTH_MODULE_RANGE:
+        return "echo_module_bluetooth.elf" if module in (None, "bluetooth") else None
+    if address in AUDIO_MODULE_RANGE:
+        return f"echo_module_{module}.elf" if module in AUDIO_MODULES else None
+    if address in EXTENSION_MODULE_RANGE:
+        return "echo_module_extension.elf" if module in (None, "extension") else None
+    if address in EFFECTS_MODULE_RANGE:
+        return "echo_module_effects.elf" if module in (None, "effects") else None
+    if address in OVERLAY_RANGE:
+        if module in ("rescan", "rescan_overlay"):
+            return "echo_rescan_overlay.elf"
+        if module == "process" and address in PROCESS_MODULE_RANGE:
+            return "echo_module_process.elf"
+        if module in SCREEN_MODULES and address in SCREEN_MODULE_RANGE:
+            return f"echo_module_{module}.elf"
+        if module in (None, "usb", "usb_overlay"):
+            return "echo_usb_overlay.elf"
+    return None
+
+
+def find_elf_for_address(address, build=None, elf_dir=None, module=None):
+    name = elf_name_for_address(address, module=module)
     if name is None:
         return None
     candidates = []
@@ -465,10 +531,10 @@ def find_elf_for_address(address, build=None, elf_dir=None):
     return None
 
 
-def symbolize_pc(address, build=None, elf_dir=None):
+def symbolize_pc(address, build=None, elf_dir=None, module=None):
     if not isinstance(address, int) or address == 0:
         return None
-    elf = find_elf_for_address(address, build=build, elf_dir=elf_dir)
+    elf = find_elf_for_address(address, build=build, elf_dir=elf_dir, module=module)
     if elf is None:
         return None
     tool = shutil.which("arm-none-eabi-addr2line") or (
@@ -477,8 +543,12 @@ def symbolize_pc(address, build=None, elf_dir=None):
         return None
     # Thumb-2 return addresses have bit 0 set; step back 2 bytes to the call site.
     call_pc = (address & ~1) - 2 if (address & 1) else address
-    result = subprocess.run([tool, "-f", "-p", "-e", str(elf), f"0x{call_pc:08x}"],
-                            capture_output=True, text=True, check=False)
+    try:
+        result = subprocess.run([tool, "-f", "-p", "-e", str(elf), f"0x{call_pc:08x}"],
+                                capture_output=True, text=True, check=False,
+                                timeout=ADDR2LINE_TIMEOUT)
+    except (subprocess.TimeoutExpired, OSError):
+        return None
     if result.returncode != 0:
         return None
     line = result.stdout.strip().splitlines()[0] if result.stdout.strip() else ""
@@ -488,7 +558,8 @@ def symbolize_pc(address, build=None, elf_dir=None):
 
 
 def check_report(tool, build, max_underruns, require_dac=False, max_dac_gap_us=None,
-                 expected_rate=None, expected_bits=None, max_dropped_events=0, elf_dir=None):
+                 expected_rate=None, expected_bits=None, max_dropped_events=0, elf_dir=None,
+                 score_saved_dac=True):
     checks = []
 
     def check(name, value, expected, ok):
@@ -547,7 +618,7 @@ def check_report(tool, build, max_underruns, require_dac=False, max_dac_gap_us=N
             check("events.dropped", values.get("events.dropped"), expected_dropped,
                   isinstance(dropped, int) and 0 <= dropped <= max_dropped_events)
 
-        if require_dac or "usb.dac.packets" in values:
+        if require_dac or (score_saved_dac and "usb.dac.packets" in values):
             rate = values.get("usb.dac.rate")
             if expected_rate is not None:
                 check("usb.dac.rate", rate, expected_rate, rate == expected_rate)
@@ -639,17 +710,30 @@ def parse_bits_list(value):
     return bits_list
 
 
+def dac_device_names(identity=None):
+    identity = echo_debug.IDENTITY if identity is None else identity
+    names = [identity.get("usb_dac_name", identity["name"] + " DAC")]
+    for value in identity.values():
+        if isinstance(value, dict) and value.get("usb_dac_name"):
+            names.append(value["usb_dac_name"])
+    names.append(identity["name"])
+    return tuple(dict.fromkeys(names))
+
+
 def stream_to_dac(rate, amplitude, connect_timeout, stream_timeout, bits=0):
-    names = "|".join([echo_debug.IDENTITY.get("usb_dac_name", echo_debug.IDENTITY["name"] + " DAC"),
-                      echo_debug.IDENTITY["name"]])
-    result = subprocess.run(
-        ["swift", "-", names, str(rate), str(bits), str(amplitude),
-         str(connect_timeout), str(stream_timeout)],
-        input=COREAUDIO_STREAM_SWIFT,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    names = "|".join(dac_device_names())
+    try:
+        result = subprocess.run(
+            ["swift", "-", names, str(rate), str(bits), str(amplitude),
+             str(connect_timeout), str(stream_timeout)],
+            input=COREAUDIO_STREAM_SWIFT,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=connect_timeout + stream_timeout + 30,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "timeout", "detail": "swift CoreAudio streamer timed out"}
     if result.returncode != 0:
         detail = (result.stderr or result.stdout).strip()
         return {"ok": False, "returncode": result.returncode, "detail": detail}
@@ -779,9 +863,20 @@ def profile_top_functions(tool, build=None, elf_dir=None, top=6):
         return []
 
 
+def player_name(found):
+    return (found.get("usb") or {}).get("name") or ""
+
+
+def script_for_player(script_text, found):
+    if any(model in player_name(found) for model in REEL_PLAYERS):
+        return script_text.replace("style=Cassette\n", "style=Reel-to-reel\n")
+    return script_text
+
+
 def run_script_playbook(tool, script_text, build, max_underruns, timeout,
                         expect_card=False, elf_dir=None):
     found = wait_for_settled_luns(tool, expect_card=expect_card)
+    script_text = script_for_player(script_text, found)
     had_card = bool(found.get("usb") and found["usb"].get("card_volumes"))
     root = Path(found["volume"]) if found.get("volume") else tool.root()
     target_build = build or tool.read_report()[1]["values"].get("firmware.build") or "any"
@@ -791,7 +886,9 @@ def run_script_playbook(tool, script_text, build, max_underruns, timeout,
     tool.wait_for_return(timeout)
     wait_for_settled_luns(tool, expect_card=had_card or expect_card)
     _, report = tool.read_report()
-    scorecard = check_report(tool, build, max_underruns, max_dropped_events=None, elf_dir=elf_dir)
+    # A storage reconnect preserves the previous sound card session's counters.
+    scorecard = check_report(tool, build, max_underruns, max_dropped_events=None, elf_dir=elf_dir,
+                             score_saved_dac=False)
     bad_lines = script_line_failures(report)
     script_state = scorecard["values"].get("script.state")
     ok = scorecard["ok"] and script_state == "finished" and not bad_lines
@@ -881,7 +978,8 @@ def discover_folder_catalog(found):
     card_root = Path(card_volumes[0]["mount_point"])
     dirs = sorted(
         (p for p in card_root.iterdir()
-         if p.is_dir() and not p.name.startswith(".") and p.name != "System Volume Information"),
+         if p.is_dir() and not p.name.startswith(".") and p.name != "System Volume Information"
+         and _folder_has_audio(p)),
         key=lambda p: p.name.casefold(),
     )
     offset = 1 if internal_has_music else 0
@@ -907,24 +1005,63 @@ def discover_folder_catalog(found):
         else:
             tracks = raw_tracks
         folders[folder.name] = {"row": row_idx, "tracks": tracks}
-    return {"internal_has_music": internal_has_music, "card_root": str(card_root), "folders": folders}
+    settings = read_settings_bytes(internal_root) if internal_root is not None else b""
+    return {"internal_has_music": internal_has_music, "card_root": str(card_root), "folders": folders,
+            "menu_keys": folders_menu_keys(settings)}
 
 
-def folder_enter_lines(folder_row):
-    down_folder = ["down"] * folder_row + ["play"]
+def music_menu_items(settings=b""):
+    """The Music menu items the owner has not hidden, top first (docs/formats.md, `F5`-`F13`)."""
+    mask = int.from_bytes(settings[70:72], "little")
+    if not mask & MUSIC_MENU_CUSTOM:
+        return list(MUSIC_MENU_ORDER)
+    order = [settings[63 + place // 2] >> 4 * (place % 2) & 0xF for place in range(len(MUSIC_MENU_ORDER))]
+    return [item for item in order if not mask >> item & 1]
+
+
+def folders_menu_keys(settings=b""):
+    """The keys from Cover Flow, where Back from the covers lands, to Folders in the Music menu.
+
+    The two spoken shelves only show with a library that has them, so a menu that puts one in between is refused.
+    """
+    items = music_menu_items(settings)
+    if MUSIC_FOLDERS not in items or MUSIC_COVER_FLOW not in items:
+        raise ValueError("the Music menu hides Folders or Cover Flow; show both for this check")
+    cover_flow, folders = items.index(MUSIC_COVER_FLOW), items.index(MUSIC_FOLDERS)
+    between = items[min(cover_flow, folders):max(cover_flow, folders)]
+    if any(shelf in between for shelf in MUSIC_SHELVES):
+        raise ValueError("the Music menu has Audiobooks or Podcasts between Cover Flow and Folders; move them below")
+    return ["down" if folders > cover_flow else "up"] * abs(folders - cover_flow)
+
+
+def read_settings_bytes(root):
+    try:
+        return (Path(root) / echo_debug.DATA_DIRECTORY / "settings.bin").read_bytes()
+    except OSError:
+        return b""
+
+
+def script_steps(script_text):
+    """How many of the player's script steps a script takes: one for each command and one for each key press."""
+    lines = [line for line in echo_debug.script_lines(script_text) if not line.startswith("build ")]
+    return 1 + sum(len(line.split(",")) if not line.startswith("set ") else 1 for line in lines)
+
+
+def folder_enter_lines(folder_row, menu_keys=None):
+    menu_keys = folders_menu_keys() if menu_keys is None else menu_keys
     return [
         "open coverflow",
         "wait 200",
-        "back,up,play",
+        ",".join(["back", *menu_keys, "play"]),
         "wait 350",
-        ",".join(down_folder),
+        ",".join(["down"] * folder_row + ["play"]),
         "wait 300",
     ]
 
 
-def build_codec_batch_script(folder_row, items):
+def build_codec_batch_script(folder_row, items, menu_keys=None):
     """Build a script playing up to 4 tracks/windows inside one folder."""
-    lines = folder_enter_lines(folder_row)
+    lines = folder_enter_lines(folder_row, menu_keys)
     prev_idx = None
     for track_idx, _label, wait_ms, measure_ms, screen_off, _expect_audio in items:
         if prev_idx is None:
@@ -943,6 +1080,17 @@ def build_codec_batch_script(folder_row, items):
     return "\n".join(lines) + "\n"
 
 
+def codec_batches(batch, items, menu_keys):
+    """The batch with its script, or its two halves when it takes more steps than the player holds."""
+    script = build_codec_batch_script(batch["row"], items, menu_keys)
+    if script_steps(script) <= SCRIPT_STEPS or len(items) == 1:
+        return [batch | {"script": script}]
+    half = (len(items) + 1) // 2
+    first = batch | {"name": f"{batch['name']}a", "windows": batch["windows"][:half]}
+    second = batch | {"name": f"{batch['name']}b", "windows": batch["windows"][half:]}
+    return codec_batches(first, items[:half], menu_keys) + codec_batches(second, items[half:], menu_keys)
+
+
 def _find_track_index(tracks, prefix):
     for idx, name in enumerate(tracks):
         if name.lower().startswith(prefix.lower()):
@@ -951,8 +1099,9 @@ def _find_track_index(tracks, prefix):
 
 
 def build_codec_plan(catalog):
-    """Return a list of batch dicts: {name, folder, script, windows: [{label, expect_audio}]}."""
+    """Return a list of batch dicts: {name, folder, row, script, windows: [{label, expect_audio}]}."""
     folders = catalog.get("folders", {})
+    menu_keys = catalog.get("menu_keys")
     batches = []
 
     def add_batch(name, folder_name, specs):
@@ -974,12 +1123,8 @@ def build_codec_plan(catalog):
                 "buf_range": buf_range,
             })
         if items:
-            batches.append({
-                "name": name,
-                "folder": folder_name,
-                "script": build_codec_batch_script(info["row"], items),
-                "windows": windows,
-            })
+            batch = {"name": name, "folder": folder_name, "row": info["row"], "windows": windows}
+            batches.extend(codec_batches(batch, items, menu_keys))
 
     add_batch("batch4_hires", "Batch 4 Checks", [
         ("01 FLAC 96k", "FLAC 96k/24 small blocks (scr ON)", 800, 2400, False, True, (100, 175)),
@@ -1020,6 +1165,9 @@ def build_codec_plan(catalog):
         ("16 WMA", "WMA v2 128k stereo", 700, 2000, False, True, (280, 345)),
         ("17 APE", "APE 16-bit stereo", 700, 1800, False, True, (255, 465)),
         ("19 DSD64", "DSD64 DSF 2.8MHz", 500, 1800, False, True, (40, 195)),
+    ])
+    add_batch("qoa_codec", "Beta Checks", [
+        ("20 QOA", "QOA 44.1k stereo", 700, 2000, False, True, None),
     ])
     return batches
 
@@ -1113,7 +1261,7 @@ def run_codecs_playbook(tool, build, max_underruns, timeout, expect_card=False, 
 
 
 def decode_owner_settings(root):
-    """Read the owner's saved settings.bin into set-command labels so sweeps restore them."""
+    """Read and validate the owner's 78-byte settings.bin into set-command labels."""
     path = Path(root) / echo_debug.DATA_DIRECTORY / "settings.bin"
     defaults = {
         "gain": "Low",
@@ -1131,18 +1279,25 @@ def decode_owner_settings(root):
     }
     try:
         data = path.read_bytes()
-    except OSError:
-        return defaults
-    if len(data) < 58 or data[:4] != b"DSST":
-        return defaults
+    except OSError as error:
+        raise ValueError(f"cannot read owner settings {path}: {error}") from error
+    if len(data) < SETTINGS_FILE_SIZE:
+        raise ValueError(f"{path.name}: expected at least {SETTINGS_FILE_SIZE} bytes, got {len(data)}")
+    if data[:4] != b"DSST" or data[4] != SETTINGS_FORMAT_VERSION:
+        raise ValueError(f"{path.name}: invalid settings magic or version")
+    first_check = int.from_bytes(data[54:58], "little")
+    second_check = int.from_bytes(data[74:78], "little")
+    if echo_debug.fnv1a(data[:54]) != first_check or echo_debug.fnv1a(data[58:74]) != second_check:
+        raise ValueError(f"{path.name}: settings checksum mismatch")
     ext = data[38:54]
+    second = data[58:74]
 
     def pick(key, index):
         opts = SETTINGS_LABELS[key]
         return opts[index] if 0 <= index < len(opts) else defaults[key]
 
     speed_offset = ext[3] - 256 if ext[3] >= 128 else ext[3]
-    style_idx = ((ext[13] & 0x20) >> 5) | ((ext[14] & 0x80) >> 6)
+    style_idx = ((ext[13] & 0x20) >> 5) | ((ext[14] & 0x80) >> 6) | ((second[0] & 0x40) >> 4)
     return {
         "gain": pick("gain", data[8]),
         "dac_filter": pick("dac_filter", ext[14] & 7),
@@ -1169,12 +1324,19 @@ def build_settings_restore_script(owner_settings):
     return "\n".join(lines) + "\n"
 
 
-def build_settings_plan(folder_row, track_idx=0):
-    """Build 4 settings/DSP sweep batches during active 96k/24 FLAC playback."""
-    enter = folder_enter_lines(folder_row)
-    play_first = ",".join(["down"] * track_idx + ["play"])
-    batch1 = "\n".join(enter + [
-        play_first,
+def build_settings_plan(folder_row, track_idx=0, menu_keys=None):
+    """Start the 96k/24 FLAC, then sweep the settings and DSP in 4 batches while it plays."""
+    start = "\n".join(folder_enter_lines(folder_row, menu_keys) + [
+        ",".join(["down"] * track_idx + ["play"]),
+        "wait 800",
+        "play",
+        "reconnect",
+    ]) + "\n"
+
+    batch1 = "\n".join([
+        "open nowplaying",
+        "wait 300",
+        "play",
         "set Gain=Low",
         "set DAC filter=Fast, low latency",
         "set Equalizer=Off",
@@ -1183,7 +1345,7 @@ def build_settings_plan(folder_row, track_idx=0):
         "set Prevent clipping=Off",
         "set Skip silence=Off",
         "set Speech boost=Off",
-        "set Now Playing style=Cover",
+        "set Player style=Cover",
         "set Orientation=Landscape",
         "wait 800",
         "measure 2200",
@@ -1239,16 +1401,16 @@ def build_settings_plan(folder_row, track_idx=0):
         "open nowplaying",
         "wait 300",
         "play",
-        "set Now Playing style=Cover",
+        "set Player style=Cover",
         "wait 700",
         "measure 2200",
-        "set Now Playing style=Cassette",
+        "set Player style=Cassette",
         "wait 400",
         "measure 2200",
-        "set Now Playing style=VU meters",
+        "set Player style=VU meters",
         "wait 400",
         "measure 2200",
-        "set Now Playing style=Spectrum",
+        "set Player style=Spectrum",
         "wait 400",
         "measure 2200",
         "play",
@@ -1259,7 +1421,7 @@ def build_settings_plan(folder_row, track_idx=0):
         "open nowplaying",
         "wait 300",
         "play",
-        "set Now Playing style=Cover",
+        "set Player style=Cover",
         "set Orientation=Portrait",
         "set Text size=Small",
         "wait 700",
@@ -1267,7 +1429,7 @@ def build_settings_plan(folder_row, track_idx=0):
         "set Equalizer=Bass",
         "set Crossfeed=High",
         "set ReplayGain=Track",
-        "set Now Playing style=Spectrum",
+        "set Player style=Spectrum",
         "set Text size=Large",
         "wait 500",
         "measure 2200",
@@ -1279,7 +1441,7 @@ def build_settings_plan(folder_row, track_idx=0):
         "set Equalizer=Off",
         "set Crossfeed=Off",
         "set ReplayGain=Off",
-        "set Now Playing style=Cover",
+        "set Player style=Cover",
         "wait 500",
         "measure 2200",
         "play",
@@ -1287,6 +1449,11 @@ def build_settings_plan(folder_row, track_idx=0):
     ]) + "\n"
 
     return [
+        {
+            "name": "start_track",
+            "script": start,
+            "labels": [],
+        },
         {
             "name": "dsp_core",
             "script": batch1,
@@ -1334,7 +1501,18 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
     found = wait_for_settled_luns(tool, expect_card=True)
     had_card = bool(found.get("usb") and found["usb"].get("card_volumes"))
     root = Path(found["volume"]) if found.get("volume") else tool.root()
-    owner_settings = decode_owner_settings(root)
+    try:
+        owner_settings = decode_owner_settings(root)
+    except ValueError as error:
+        return {
+            "ok": False,
+            "had_card": had_card,
+            "error": "invalid_owner_settings",
+            "detail": str(error),
+            "owner_settings": None,
+            "rows": [],
+            "restored": False,
+        }
     catalog = discover_folder_catalog(found)
     batch4 = catalog.get("folders", {}).get("Batch 4 Checks")
     if not batch4:
@@ -1349,7 +1527,7 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
     track_idx, track_name = _find_track_index(batch4["tracks"], "01 FLAC 96k")
     if track_idx is None:
         track_idx, track_name = 0, (batch4["tracks"][0] if batch4["tracks"] else "track0")
-    plan = build_settings_plan(batch4["row"], track_idx=track_idx)
+    plan = build_settings_plan(batch4["row"], track_idx=track_idx, menu_keys=catalog.get("menu_keys"))
     rows = []
     batch_results = []
     all_ok = True
@@ -1410,6 +1588,11 @@ def run_settings_playbook(tool, build, max_underruns, timeout, expect_card=False
     }
 
 
+def has_clock_chip(tool):
+    name = player_name(wait_for_settled_luns(tool))
+    return not any(model in name for model in CLOCKLESS_PLAYERS)
+
+
 def run_playbook(name, tool, build, rates, bits, silent, max_underruns, max_dac_gap_us, timeout,
                  streamer=stream_to_dac, elf_dir=None, bits_list=None):
     if name == "all":
@@ -1434,10 +1617,12 @@ def run_playbook(name, tool, build, rates, bits, silent, max_underruns, max_dac_
                                         expect_card=had_card, elf_dir=elf_dir)
             had_card = had_card or res["had_card"]
         elif step == "ui":
-            res = run_script_playbook(tool, PLAYBOOK_UI_SCRIPT, build, max_underruns, timeout,
+            clock = has_clock_chip(tool)
+            script = PLAYBOOK_UI_SCRIPT if clock else PLAYBOOK_UI_SCRIPT.replace("rtc read\n", "")
+            res = run_script_playbook(tool, script, build, max_underruns, timeout,
                                       expect_card=had_card, elf_dir=elf_dir)
             had_card = had_card or res["had_card"]
-            rtc_ok = all(entry.get("status") == "ok" for entry in res["rtc"]) if res["rtc"] else False
+            rtc_ok = all(entry.get("status") == "ok" for entry in res["rtc"]) if res["rtc"] else not clock
             res["rtc_ok"] = rtc_ok
             res["ok"] = res["ok"] and rtc_ok
         elif step == "playback":

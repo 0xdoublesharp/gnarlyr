@@ -3,6 +3,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/bytes.h"
 #include "library/library_builder.h"
 
 #define BUILDER_UNSET 0xFFFFFFFFu
@@ -17,16 +18,18 @@ enum {
     BUILDER_ALBUM = 3,
     BUILDER_GENRE = 4,
     BUILDER_FILE = 5,
-    BUILDER_ROW_SIZE = 76,
+    BUILDER_ROW_SIZE = 80,
     BUILDER_FOLDER_SIZE = 8,
-    BUILDER_SHEET_BIT = 0x8000,
-    BUILDER_CHAPTERS_BIT = 0x4000,
+    BUILDER_FOLDER_FINAL = 16,
+    BUILDER_SHEET_BIT = 0x4000,
+    BUILDER_CHAPTERS_BIT = 0x8000,
     BUILDER_FLAG_BITS = 0xC000,
-    BUILDER_NAMED_BIT = 0x2000,
     BUILDER_FLAG_SHIFT = 14,
+    BUILDER_FINAL_SHIFT = 12,
     BUILDER_MAX_DEPTH = 64,
     BUILDER_TEXT_CAPACITY = 1024,
     BUILDER_MAX_RECORD = 2 * BUILDER_TEXT_CAPACITY + 64,
+    BUILDER_STREAM_BUFFER = 4096,
     BUILDER_ALIGNMENT = 8
 };
 
@@ -74,6 +77,10 @@ typedef struct In {
     uint32_t taken;
 } In;
 
+typedef struct Column {
+    In in;
+} Column;
+
 typedef struct Cache {
     Store *store;
     uint8_t *blocks;
@@ -89,6 +96,22 @@ typedef struct Region {
     uint32_t size;
 } Region;
 
+typedef struct Tail {
+    Out out;
+    uint32_t start;
+} Tail;
+
+typedef struct Stream {
+    In in;
+    uint8_t *record;
+    bool live;
+} Stream;
+
+enum {
+    ROW_CONTINUED = 1,
+    ROW_ALBUM_GUESSED = 2
+};
+
 typedef struct TrackRow {
     uint32_t text[BUILDER_FIELDS];
     uint16_t length[BUILDER_FIELDS];
@@ -102,7 +125,8 @@ typedef struct TrackRow {
     uint32_t start_ms;
     uint32_t end_ms;
     uint16_t sheet;
-    uint8_t continued;
+    uint8_t folder_flags;
+    uint32_t name_number;
     ReplayGain replay_gain;
 } TrackRow;
 
@@ -164,6 +188,8 @@ typedef struct Prepared {
     uint32_t music_albums;
     uint32_t music_tracks;
     Region genre_spelling;
+    Region album_titles;
+    Region initials;
     Region folder_order;
     Region final_tracks;
     Region track_album;
@@ -228,10 +254,27 @@ typedef struct SortJob {
     const void *context;
 } SortJob;
 
-uint16_t builder_get16(const uint8_t *bytes);
-uint32_t builder_get32(const uint8_t *bytes);
-void builder_put16(uint8_t *bytes, uint32_t value);
-void builder_put32(uint8_t *bytes, uint32_t value);
+/* The rescan overlay links without LTO. Each operation is one load or store on the player. */
+static inline uint16_t builder_get16(const uint8_t *bytes)
+{
+    return (uint16_t)bytes_le16(bytes);
+}
+
+static inline uint32_t builder_get32(const uint8_t *bytes)
+{
+    return bytes_le32(bytes);
+}
+
+static inline void builder_put16(uint8_t *bytes, uint32_t value)
+{
+    bytes_put_le16(bytes, value);
+}
+
+static inline void builder_put32(uint8_t *bytes, uint32_t value)
+{
+    bytes_put_le32(bytes, value);
+}
+
 uint32_t builder_text_length(const char *text);
 
 void arena_init(Arena *arena, void *memory, uint32_t size);
@@ -256,11 +299,19 @@ bool in_get(In *in, void *bytes, uint32_t length);
 bool in_record(In *in, uint8_t *record);
 bool in_done(const In *in);
 
+bool tail_open(BuilderState *state, Tail *tail, uint8_t *buffer);
+bool tail_close(BuilderState *state, Tail *tail, Region *written);
+bool stream_open(BuilderState *state, Stream *stream, Region region);
+bool stream_pull(Stream *stream);
+bool column_open(BuilderState *state, Column *column, Region region, uint32_t count);
+bool column_next(Column *column, uint16_t *value);
+
 bool cache_init(Cache *cache, Store *store, Arena *arena, uint32_t block_size, uint32_t count);
 bool cache_read(Cache *cache, uint32_t offset, void *bytes, uint32_t length);
 void cache_forget(Cache *cache);
 
 bool sort_records(const SortJob *job, Region *output);
+bool builder_sort(BuilderState *state, Region input, SortCompare compare, Region *sorted);
 
 void builder_row_decode(const uint8_t *bytes, TrackRow *row);
 void builder_row_encode(const TrackRow *row, uint8_t *bytes);
@@ -268,7 +319,9 @@ void builder_folder_decode(const uint8_t *bytes, FolderRow *row);
 void builder_folder_encode(const FolderRow *row, uint8_t *bytes);
 
 bool builder_guess_album_artists(BuilderState *state, Prepared *prepared);
-bool builder_rank(BuilderState *state, Prepared *prepared);
+bool builder_rank(BuilderState *state, Prepared *prepared, ByteSource pinyin);
+uint32_t builder_name_number(const char *name, uint32_t length);
+bool builder_folders(BuilderState *state, Prepared *prepared, const uint16_t *final_tracks);
 bool builder_model(BuilderState *state, Prepared *prepared);
 bool builder_index_paths(BuilderState *state, Prepared *prepared);
 uint32_t builder_resolve_entry(BuilderState *state, Prepared *prepared, const char *folder,

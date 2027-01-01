@@ -34,10 +34,10 @@ typedef struct MpegFrame {
     uint32_t length;
     uint32_t bitrate;
     uint32_t sample_rate;
+    uint32_t counted;
     bool sketchy;
     bool has_length;
     uint64_t samples;
-    uint32_t counted;
 } MpegFrame;
 
 static uint32_t bitrate_row(uint32_t version, uint32_t layer)
@@ -57,23 +57,21 @@ static bool xing_length(const TagReader *reader, const MpegFrame *frame, uint32_
         return false;
     }
     uint32_t flags = bytes_be32(xing + 4);
-    uint32_t frames = 0;
+    *result = *frame;
     if ((flags & XING_FRAMES) != 0) {
         if (!tag_read(reader, offset + 8, xing + 8, 4)) {
             return false;
         }
-        frames = bytes_be32(xing + 8);
+        uint32_t frames = bytes_be32(xing + 8);
+        if (frames != 0) {
+            result->has_length = true;
+            result->samples = (uint64_t)frame_size * frames;
+            if ((flags & XING_BYTES) != 0 && tag_read(reader, offset + 12, xing + 8, 4)) {
+                result->counted = bytes_be32(xing + 8);
+            }
+        }
     }
-    *result = *frame;
     result->sketchy = false;
-    if ((flags & XING_FRAMES) != 0) {
-        result->has_length = true;
-        result->samples = (uint64_t)frame_size * frames;
-    }
-    if ((flags & XING_FRAMES) != 0 && (flags & XING_BYTES) != 0 &&
-        tag_read(reader, offset + 12, xing + 8, 4)) {
-        result->counted = bytes_be32(xing + 8);
-    }
     return true;
 }
 
@@ -87,8 +85,11 @@ static bool vbri_length(const TagReader *reader, const MpegFrame *frame, uint32_
     }
     *result = *frame;
     result->sketchy = false;
-    result->has_length = true;
-    result->samples = (uint64_t)frame_size * bytes_be32(vbri + 14);
+    uint32_t frames = bytes_be32(vbri + 14);
+    if (frames != 0) {
+        result->has_length = true;
+        result->samples = (uint64_t)frame_size * frames;
+    }
     return true;
 }
 

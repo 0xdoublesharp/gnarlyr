@@ -35,7 +35,7 @@ Each section directory entry is `u32 offset`, `u32 count`, `u16 record size`, `u
 
 ## Optional ReplayGain extension
 
-The device scanner and PC indexer append a checked gain table after the normal sections when gain metadata exists. The base header and records stay at version 2, and the gain table is excluded from the content fingerprint used by saved playback and labels. The extension layout, validation and reserved-file publication rules are in [ReplayGain metadata](replay-gain.md#library-cache).
+The device scanner and PC indexer append a checked gain table after the normal sections when gain metadata exists. The base header and records stay at version 2, and the gain table is excluded from the content fingerprint used by saved playback and labels (`src/library/replay_gain.c`).
 
 ## Records
 
@@ -44,24 +44,28 @@ The device scanner and PC indexer append a checked gain table after the normal s
 | **Track** | `u32 title`, `u32 path`, `u16 album`, `u16 artist`, `u16 genre`, `u16 folder`, `u32 duration_ms`, `u8 disc`, `u8 number`, `u16 reserved`, `u32 start_ms`, `u32 end_ms` |
 | **Album** | `u32 title`, `u16 album_artist`, `u16 genre`, `u16 year`, `u16 first_track`, `u16 track_count`, `u16 cover` |
 | **Group** (artist, album artist, genre, playlist) | `u32 name`, `u32 first_link`, `u16 link_count`, `u16 reserved` |
-| **Folder** | `u32 name`, `u16 parent`, `u16 subfolder_count`, `u32 first_link`, `u16 track_count`, `u16 flags` (bit 0: a sheet, a CUE sheet or the chapters of a file; bit 1: the sheet is a chaptered `.m4b`, so the folder holding the file doesn't list it; bit 2: the folder's tracks are in file-name order) |
+| **Folder** | `u32 name`, `u16 parent`, `u16 subfolder_count`, `u32 first_link`, `u16 track_count`, `u16 flags` (bit 0: a sheet, a CUE sheet or the chapters of a file; bit 1: the sheet is a chaptered `.m4b`, so the folder holding the file doesn't list it; bit 2: the first list uses file names, bit 3: a second list uses titles) |
 
 Field notes:
 - `u32` string fields hold an offset into the strings section.
 - Track `path` is relative to the music root and uses `/`. In a library that combines a card with internal storage (Combined libraries below), a track on internal storage has the path it has there behind the marker component `"`, for example `"/Music/Artist/01 Song.flac`. Every string is Unicode NFC (composed). FAT cards store names in NFC, but macOS lists them decomposed (NFD), so the indexer recomposes paths, playlist names, playlist entries and tags. The device then matches paths against the card's names without any Unicode tables. Track `artist` indexes the artists section, and `genre` indexes genres.
-- An album's tracks are `tracks[first_track .. first_track + track_count)`. Album `cover` is reserved and always `0xFFFF`. Covers live in their own file, keyed by album key (see Covers file).
+- An album's tracks are `tracks[first_track .. first_track + track_count)`. Album `cover` is reserved and always `0xFFFF`. Artwork has a separate index (see Covers file).
 - A group's albums are `links[first_link .. first_link + link_count)`. Artists list every album containing at least one of their tracks. Artist and album-artist albums are ordered by year, then title; genre albums are ordered by title. Within each section the groups' links are consecutive and in group order (group `n + 1` starts where group `n` ends). Cover Flow relies on this for album artists to read its order straight from `links`; a file that breaks it gets Cover Flow in album order instead.
 - A playlist's links are track indices in playlist order. Its name is the file name without `.m3u` or `.m3u8`.
-- A folder's items are `links[first_link ..]`: first `subfolder_count` folder indices (sorted by name), then `track_count` track indices. When every one of those tracks has a track number (not 0), they are sorted by disc, number and file name; when any has number 0, all of them are sorted by file name alone and the folder has flag bit 2. The file-name order compares the sort keys of the names, as the name-sorted lists do, and the player's letter jumps use it. A sheet folder never has bit 2. The tracks are one per audio file: a file split by a CUE sheet is there once, as the sheet's first track (see CUE tracks).
+- Each folder list starts with `subfolder_count` folder indices in name order, then `track_count` track indices. The first list starts at `first_link`. Sheet folders keep part order. Their parent lists a CUE image once, as its first part.
+- Use disc, track number, then file name when every track is numbered and the tracks share one tagged album title or count up from 1 without gaps or repeats. A new disc may restart at 1. A folder name used in place of a missing album tag does not establish a shared album. Otherwise set bit 2 and use file-name order.
+- Bit 3 adds another list immediately after the first, including the same subfolders. It puts split files first by file name, then songs by title, artist, and track index. Use it in **Song titles** view. Readers that only know the first list still see every item. Only folders with bit 2 can have bit 3. Exclude spoken word and folders where more than half the file names introduce a new leading number in file-name order.
+- The player and echo-sync store folder order revision 3 in `scan.bin`. An older or missing revision triggers a rebuild.
 
 ## Fingerprints
 
 Track, album and folder indices mean something only for the database they were read from. Files that store indices carry a fingerprint of that database and are ignored when it differs.
 
-- The layout fingerprint (`library_fingerprint`) is the FNV-1a hash of every section's offset and count, from the header alone. Two databases with the same counts and section sizes share it, for example after retagging a song with a title of the same length. The session journal and `favorite_added.bin` use it.
-- The content fingerprint (`library/library_content`) is the FNV-1a hash of the 128-byte header followed by every section's records, in section order: every byte that decides what an index means, including a folder's flags and the music counts. Padding between sections and the unused rest of the reserved file are left out, so the same database has the same fingerprint wherever it is stored. The stored track order and the session journal use it (`docs/playback-store.md`).
+The content fingerprint is the FNV-1a hash of the 128-byte header followed by every section's records in section order. It includes folder flags and music counts. It excludes gaps between sections, unused file capacity, the optional gain table and the in-memory extra playlist. Retagging a track can change the fingerprint even when the file layout stays the same.
 
-The content fingerprint costs one pass over the database, so it is not part of `library_open`. `library_content_begin` and `library_content_step` compute it, at most 512 bytes and one read per step, and the result is kept in the `Library`: `library_content_fingerprint` reports it without reading, and reports nothing until the pass has finished, after a failed read, for a library that did not open, and again after `library_open` or a new pass. The in-memory extra playlist (`Library.extra`) is not part of it. `test_library_content` checks each of these.
+A successful `library_open` computes this fingerprint before saved state can use the library. The player hashes the header it just validated and reads adjacent sections in batches of up to 3,072 bytes using the idle block cache. The cover builder only needs the validated layout and reads album and track metadata on demand.
+
+`library_fingerprint` returns the stored value. `library_content_fingerprint` also reports whether it is known. Starting a fresh incremental pass with `library_content_begin` clears that status until the last successful `library_content_step`. Each step reads at most 512 bytes in one call. A failed read leaves the fingerprint unknown.
 
 ## Chapters of an .m4b
 
@@ -70,7 +74,7 @@ Both the desktop indexer and device scanner read a `.m4b` file like `.m4a` (`lib
 - Chapters come from the Nero `chpl` atom in `moov/udta` first, then from the QuickTime chapter text track (`trak/tref/chap` names a text track; each sample is a 16-bit length and UTF-8 text, its start time from `stts` and its place from `stsc`, `stsz` and `stco` or `co64`). Entries that start no later than the previous one or at or past the file's duration are dropped, the first chapter starts at 0, at most 255 chapters are read (the last one runs to the end of the file) and a chapter title is cut at 63 bytes. A chapter without a title is "Chapter n". Chapter data that is missing, has fewer than two chapters or doesn't fit the file leaves one ordinary track.
 - Each chapter track has the file's tags with `title` the chapter's, `number` the chapter's place (1 to 255), `start_ms` its start, `end_ms` the next chapter's start (0 for the last) and `duration_ms` its own length.
 - The chapters are the tracks of a folder with flags 3 (a sheet whose chapters bit is set), named as the file without its extension, a child of the folder holding the file. Unlike a CUE sheet the folder holding the file doesn't list the file as a track: its `track_count` and links leave it out. Every chapter track still has the folder holding the file as its `folder`.
-- The PC indexer (`tools/library_index.py`) lists an `.m4b` as one track and reads no chapters; the player's own rescan reads them.
+- Both the PC indexer (`tools/library_index.py` via `tools/mp4_chapters.py`) and the player's own rescan read `.m4b` chapters using these same rules.
 
 ## CUE tracks
 
@@ -79,12 +83,12 @@ A track with `end_ms` or `start_ms` other than 0 is one part of an audio file: i
 A `.cue` file makes tracks in the folder scan when it is usable (`library/cue_sheet`, `tools/cue_sheet.py`):
 
 - The sheet has exactly one `FILE` line and at least one `TRACK` with an `INDEX 01 mm:ss:ff`. A sheet with several files (one per track), without a track or without an index is ignored, and the audio files list as usual. `INDEX 00` and other indexes are ignored; a `TRACK` without `INDEX 01` is left out.
-- The audio file is the one in the sheet's folder named by the `FILE` line (the part after the last `/` or `\`, compared ignoring ASCII case), otherwise the audio file with the sheet's own name without its extension (ASCII case ignored; the first by file name when several). Only `.flac`, `.wav` and `.mp3` count. A sheet with no such file is ignored. A usable sheet's audio file is not a track; two sheets that name one file both make tracks.
+- The audio file is the one in the sheet's folder named by the `FILE` line (the part after the last `/` or `\`, compared ignoring ASCII case), otherwise the audio file with the sheet's own name without its extension (ASCII case ignored; the first by file name when several). Only `.flac`, `.wav`, `.mp3`, `.ape` and `.wv` count. A sheet with no such file is ignored. A usable sheet's audio file is not a track; two sheets that name one file both make tracks.
 - The sheet is read like a playlist: UTF-8 (with or without a BOM) when the whole file is valid UTF-8, otherwise Windows-1252; lines split like `str.splitlines`, trimmed, keywords case-insensitive (ASCII). A value is the text between the first pair of quotes (to the end of the line when the closing quote is missing; there are no escapes); unquoted, `FILE` takes the first word and `TITLE`, `PERFORMER` and `REM` values take the rest of the line.
 - `INDEX 01 mm:ss:ff` is `(mm * 60 + ss) * 75 + ff` frames, `floor(frames * 1000 / 75)` milliseconds. A track starts at its `INDEX 01` and ends at the next kept track's; the last one has `end_ms` 0.
 - Fields: title is the track's `TITLE`, else "Track N"; artist is the track's `PERFORMER`, else the sheet's `PERFORMER`, else the file's artist; album artist is the sheet's `PERFORMER`, else the file's (guessed per album as for any track without an album-artist tag); album is the sheet's `TITLE`, else the file's tags and fallbacks; genre is `REM GENRE`, else the file's; year is the first four digits of `REM DATE`, else the file's; number is the `TRACK` number (at most 255); disc and the other fallbacks come from the file as for a track. `REM` values count only before the first `TRACK`.
 - Tracks come at the position of the `.cue` file in the sorted walk, in sheet order. The player cuts texts at 255 bytes; the PC indexer doesn't.
-- A usable sheet is also a folder with flag bit 0 set: named as the `.cue` file, a child of the folder holding it (sorted by name among its subfolders), with no subfolders and with the sheet's tracks in sheet order. The folder holding the audio file lists the file once, as the sheet's first track; the sheet's other tracks are only in the sheet folder. Every track of the sheet still has the folder holding the file as its `folder`. A file named by two sheets is listed once per sheet. Folders shows every audio file by its full file name with extension and the sheet by its name, and opens the sheet's tracks by title; the file's row shows the whole file's length (the sheet's last track's `start_ms` plus its `duration_ms`), and selecting it plays the sheet folder from its first track.
+- A usable sheet is also a folder with flag bit 0 set: named as the `.cue` file, a child of the folder holding it (sorted by name among its subfolders), with no subfolders and with the sheet's tracks in sheet order. The folder holding the audio file lists the file once, as the sheet's first track; the sheet's other tracks are only in the sheet folder. Every track of the sheet still has the folder holding the file as its `folder`. A file named by two sheets is listed once per sheet. Folders shows songs by title, or by full file name with extension when **Folder view** is **File names**. A file split by a sheet always keeps its file name; the sheet shows its own name and opens its tracks by title. The file's row shows the whole file's length (the sheet's last track's `start_ms` plus its `duration_ms`), and selecting it plays the sheet folder from its first track.
 
 ## Spoken word
 
@@ -94,13 +98,13 @@ Every sort and grouping key of a spoken track starts with a spoken flag that sor
 
 ## Sorting
 
-Sort keys are case-insensitive and accent-insensitive (Unicode NFKD with combining marks removed), and a leading "The " is ignored. So "The Beatles" sorts as "beatles" and "Björk" as "bjork".
+Sort keys are case-insensitive and accent-insensitive (Unicode NFKD with combining marks removed), and a leading "The " is ignored. So "The Beatles" sorts as "beatles" and "Björk" as "bjork". In track titles and file names, compare digit runs by numeric value so “Part 2” comes before “Part 10”.
 
 The desktop chapter reader seeks past audio payloads and reads only bounded atom headers, table fields and chapter text. It supports standard and extended atom sizes, version 0/1 media clocks, fixed or variable sample sizes and 32/64-bit chunk tables within the player's 32-bit file-offset limit. Chapter parsing is separate from Mutagen metadata loading so a malformed chapter box can fall back to a valid referenced text track or a whole-book record without losing readable tags.
 
 ## Files and tags
 
-The indexer lists every format stock plays, and Opus: `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.wma`, `.ape`, `.dsf` and `.dff`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
+The indexer recognises `.flac`, `.ogg`, `.opus`, `.mp3`, `.m4a` and `.m4b` (AAC or ALAC), `.wav`, `.aif`, `.aiff`, `.aifc`, `.wma`, `.ape`, `.wv`, `.dsf`, `.dff`, and `.qoa`, skipping hidden files and folders (a name starting with `.`). Each field takes the first non-empty value, trimmed:
 
 | Field | Vorbis comment (FLAC, Ogg Vorbis, OpusTags) | ID3 (MP3, WAV, DSF, DFF) | MP4 atom | APEv2 (any case) | ASF (WMA) |
 |---|---|---|---|---|---|
@@ -113,17 +117,17 @@ The indexer lists every format stock plays, and Opus: `.flac`, `.ogg`, `.opus`, 
 | disc | `discnumber` | `TPOS` | `disk` (first number) | `Disc` | `WM/PartOfSet` |
 | track | `tracknumber` | `TRCK` | `trkn` (first number) | `Track` | `WM/TrackNumber` |
 
-An MP3 without ID3v2 uses its ID3v1 tag. The duration is the container's length rounded to the nearest millisecond (FLAC and DSF sample counts, Ogg's last granule, less Opus pre-skip, an MP3's Xing/Info frame count or its bitrate, MP4's track duration, WAV data length, APE frame counts, ASF play duration minus preroll, DFF DSD data length). For Ogg the device reads the file's final page, searching back at most one page's length (65,307 bytes) in 512-byte reads, and uses its granule when that page carries the first page's serial and the end-of-stream flag; a file with embedded art then costs a handful of reads instead of one for every page. Otherwise, as in a chained file whose last link has a serial of its own, it walks the pages and uses the first end-of-stream page of the first serial. A chain that reuses one serial for every link breaks the Ogg rules and reports its last link's length. `tools/tag_fixture.py` writes one small file per format to `tests/fixtures/tags`, and both the Python indexer and the device reader (`src/library/track_tags`) are tested against them.
+An MP3 without ID3v2 uses its ID3v1 tag. In 1.1, the player also reads embedded synced lyrics from metadata tags when no timed `.lrc` sidecar is present: ID3v2.2/2.3/2.4 `SYLT` (ms) and `USLT` (LRC), FLAC/Ogg Vorbis/Opus `SYNCEDLYRICS`/`LYRICS`, MP4 `©lyr`, and APEv2 `SyncedLyrics`/`Lyrics`. During `.ape` indexing and playback, stacked ID3v2 and leading APEv2 headers are skipped. The duration is the container's length rounded to the nearest millisecond (FLAC and DSF sample counts, Ogg's last granule, less Opus pre-skip, an MP3's Xing/Info frame count or its bitrate, MP4's track duration, WAV data length, APE frame counts, WavPack's total samples (or the sum of its blocks when the total is unknown), ASF play duration minus preroll, DFF DSD data length). For Ogg the device reads the file's final page, searching back at most one page's length (65,307 bytes) in 512-byte reads, and uses its granule when that page carries the first page's serial and the end-of-stream flag; a file with embedded art then costs a handful of reads instead of one for every page. Otherwise, as in a chained file whose last link has a serial of its own, it walks the pages and uses the first end-of-stream page of the first serial. A chain that reuses one serial for every link breaks the Ogg rules and reports its last link's length. `tools/tag_fixture.py` writes one small file per format to `tests/fixtures/tags`, and both the Python indexer and the device reader (`src/library/track_tags`) are tested against them.
 
 On the device, `track_tags_read` reads through a `ByteSource` with small bounded reads, keeps the first 255 bytes of each value (UTF-8, trimmed as Python's `strip()` does) and computes durations in double precision in the same order as mutagen, so the rounded milliseconds match. It also reports where the cover is: a front cover (picture type 3, or MP4's `covr`) wins over any other picture. For Ogg and Opus, the cover is the base64 `METADATA_BLOCK_PICTURE` text: its offset counts bytes of the Ogg stream from the start of the comment packet's first page body, page headers excluded, and the picture also records that page's file offset. A FLAC file's covers come from its PICTURE blocks only; `METADATA_BLOCK_PICTURE` comments in FLAC are ignored, as mutagen ignores them. ID3 tags with unsynchronisation are read through a view that drops the escape bytes: the whole tag for ID3v2.2 and v2.3, each flagged frame for v2.4; a picture found this way records the raw region so the cover pass can read it the same way. Known difference from the PC indexer: values aren't recomposed to NFC.
 
 ## Building on the device
 
-`library/library_builder` builds a database that means the same as the PC indexer's, from tracks given in scan order (the PC indexer's sorted path order), with a block of RAM and a scratch file on the card (`/.gnarlyr/build.tmp`, 24 MB, reserved with the other player files). It handles up to 65,535 tracks; 20,000 are tested inside 360 KB of RAM. RAM only ever holds what one step needs: buffers, small caches and a few 16-bit columns.
-- During the scan each track becomes a 60-byte row on the card (text offsets and lengths, folder, year, disc, number, duration, start, end, CUE sheet folder and whether it follows the sheet's first track) and its texts go to a heap on the card (a text equal to the previous track's same field is stored once). Folders become 8-byte rows (the top bit of the name length marks a CUE sheet); a hash of (parent, name) in RAM finds a folder seen before. The scanner hands each CUE track its sheet's file name, and the builder adds the sheet folder under the track's folder.
+`library/library_builder` builds a database that means the same as the PC indexer's, from tracks given in scan order (the PC indexer's sorted path order), with a block of RAM and a scratch file (`/.gnarlyr/build.tmp`). The player reserves 24 MiB for this file, or 10 MiB on the DAP Neo’s 40 MiB internal drive to leave room for firmware updates. It handles up to 65,535 tracks; 20,000 are tested inside 360 KB of RAM. RAM only ever holds what one step needs: buffers, small caches and a few 16-bit columns.
+- During the scan each track becomes a 76-byte row on the card (text offsets and lengths, folder, year, disc, number, duration, start, end, CUE sheet folder and whether it follows the sheet's first track) and its texts go to a heap on the card (a text equal to the previous track's same field is stored once). Folders become 8-byte rows (the top bit of the name length marks a CUE sheet); a hash of (parent, name) in RAM finds a folder seen before. The scanner hands each CUE track its sheet's file name, and the builder adds the sheet folder under the track's folder.
 - Before ranking, tracks marked as having no album-artist tag (a spare row byte) get their shared album artist: one record per such track (folder, track, artist text, album and artist sort keys) is sorted by folder, album key, artist key and track; one pass picks each group's winner, a second writes (track, artist text) pairs, which are sorted by track and merged back into the rows in one sequential rewrite. Nothing runs when no track is marked.
 - Each field is then ranked: one record per run of equal text (its sort key, its bytes and its first track) goes through a stable external merge sort on the card (sorted chunks in RAM, then up to 32-way merges), giving a dense key rank per track, a spelling rank for genres, and each group's first spelling. Folder names are ranked by key, then bytes.
-- Every view is built from integer tuples with the same sort, in the PC's order: albums (grouped by album artist and album; first sight, earliest non-zero year, most common genre spelling with ties to the first seen; members by disc, number and title), album order (title, then album artist, then first sight), the final track order, artist and album-artist links by year and title, genre links by title, preorder folders (sorted rank paths) with their links (a folder that lists a track with number 0 is marked while the links are emitted, and its sort skips disc and number), and All Songs by title then artist. Playlists resolve through RAM tables of 16-bit positions keyed by path hashes, confirmed against the paths rebuilt from the card.
+- Every view is built from integer tuples with the same sort, in the PC's order: albums (grouped by album artist and album; first sight, earliest non-zero year, most common genre spelling with ties to the first seen; members by disc, number and title), album order (title, then album artist, then first sight), the final track order, artist and album-artist links by year and title, genre links by title, preorder folders (sorted rank paths) with their links (one pass over the sorted links chooses the orders, and a second writes the lists), and All Songs by title then artist. Playlists resolve through RAM tables of 16-bit positions keyed by path hashes, confirmed against the paths rebuilt from the card.
 - `library_builder_finish` writes the file in two passes over the card data: records with string offsets counted in emission order, then the strings (track titles and paths in scan order, then album, group, folder and playlist names), through a buffer of 512 bytes to 8 KB; the `DSDB` magic goes in last so an interrupted build reads as no library. Titles and paths are written per track and names per group, without the PC's global de-duplication, so the bytes differ from the PC's file while every record, link and string means the same. It reports running out of memory or scratch room rather than truncating.
 - Tests decode both files and compare them field by field (`tests/library/library_compare.c`): the fixtures `small_library_tracks.db` and `builder_random/`, and seeded random libraries of 1 to 20,000 tracks (`tests/library/random_library.c`) against the previous in-RAM builder kept as a test-only reference (`tests/library/reference/`).
 
@@ -144,6 +148,8 @@ The first scan reserves 4 MiB for `/.gnarlyr/library.db` if it is missing. Once 
 | genre | "Unknown Genre" |
 | disc and number | `<disc>-<track> - ` or `<track> - ` file-name prefixes, otherwise disc 1, track 0 |
 | year | first four digits of `date`, otherwise 0 |
+
+The library always stores "Unknown Artist", "Unknown Album", "Unknown Genre", "Chapter n" and "Track N" in English, so a library fits every language and its order, groups and letters never change. The player translates them only when it shows them (`library/library_names`), and the two numbered ones only for a part of a file, so a song that is really called "Track 10" keeps its title.
 
 **Albums without an album-artist tag.** Tracks whose album artist came from the artist (no album-artist tag) and that share a folder and an album title (by sort key) are one album: they all get the album artist that most of them have as artist, ties going to the one whose sort key comes first, spelled as the earliest such track spells it. So an album with a featured artist on some tracks ("The Weeknd & Justice" among "The Weeknd") stays one album instead of splitting. Tracks with an album-artist tag keep it, and the same album split over folders (`CD1`, `CD2`) still joins when their artists agree. The PC indexer does this in `guess_album_artists` before building; the device builder does it as a pass over the track rows before ranking (below).
 
@@ -178,7 +184,7 @@ With a readable card, the player's library holds the card's music and internal s
 
 ## Album keys and favorites
 
-Favorites outlive a re-index, so they don't store album indices. An album's key is the FNV-1a hash of its album artist, a `0x1F` separator and its title (`library_album_key`). `/.gnarlyr/favorites.bin` holds the magic `DSFV`, `u16` version 1, a `u16` count, the `u32` keys and an FNV-1a checksum. At most 256 albums can be favorites. An album that leaves the library just stops showing up.
+Favorites outlive a re-index, so they don't store album indices. An album's key is the FNV-1a hash of its album artist, a `0x1F` separator and its title (`library_album_key`). `/.gnarlyr/favorites.bin` holds the magic `DSFV`, `u16` version 1, a `u16` count, the `u32` keys and an FNV-1a checksum. At most 256 albums can be favorites. An album that leaves the library just stops showing up. The file holds [two copies](../../docs/formats.md#favorites-and-bookmarks) of this record, so a reset during a save can't empty the list.
 
 ## Hidden tracks file
 
@@ -187,7 +193,7 @@ Favorites outlive a re-index, so they don't store album indices. An album's key 
 | Offset | Type | Field |
 |---|---|---|
 | 0 | `u32` | magic `DSHD` |
-| 4 | `u32` | layout fingerprint (`library_fingerprint`) of the library the runtime set belongs to; 0 after a rescan |
+| 4 | `u32` | content fingerprint (`library_fingerprint`) of the library the runtime set belongs to; 0 after a rescan |
 | 8 | `u16` | hidden records in use (at most 16) |
 | 10 | `u16` | 0 |
 | 12 | `u16` | runtime set count (at most 12) |
@@ -200,7 +206,7 @@ The records are what the owner hid, by identity, so they survive a rescan: the r
 
 ## Bookmarks file
 
-`/.gnarlyr/bookmarks.bin` (4 KB, reserved by the player) remembers where each audiobook and podcast episode stopped (`playback/bookmarks`). Like favorites, it is keyed by path hashes, so it outlives a re-index.
+`/.gnarlyr/bookmarks.bin` (8 KB, reserved by the player, with [two copies](../../docs/formats.md#favorites-and-bookmarks) of the record below) remembers where each audiobook and podcast episode stopped (`playback/bookmarks`). Like favorites, it is keyed by path hashes, so it outlives a re-index.
 
 | Offset | Type | Field |
 |---|---|---|
@@ -211,32 +217,36 @@ The records are what the owner hid, by identity, so they survive a rescan: the r
 | 12 | count × 16 B | bookmarks, most recent first |
 | 12 + 16 × count | `u32` | FNV-1a checksum of everything before it |
 
-Each bookmark is `u32 key`, `u32 track key`, `u32 position_ms`, `u16 chapter`, `u8 flags` (bit 0: finished), `u8 reserved`. The key is the FNV-1a hash of the book's folder path relative to the music root (`Audiobooks/The Long Road`), or of the track's own path for a single-file book, a podcast episode or a chapter of a chaptered `.m4b` (the chapters folder's key is the file's path hash); the track key hashes the track's path, with the track's `start_ms` added when it isn't 0, so every chapter of one file has its own. `chapter` is the track's place among its folder's tracks, checked against the track key before it's used. A zero-filled or damaged file reads as no bookmarks.
+Each bookmark is `u32 key`, `u32 track key`, `u32 position_ms`, `u16 chapter`, `u8 flags` (bit 0: finished), `u8 reserved`. The key is the FNV-1a hash of the book's folder path relative to the music root (`Audiobooks/The Long Road`), or of the track's own path for a single-file book, a podcast episode or a chapter of a chaptered `.m4b` (the chapters folder's key is the file's path hash); the track key hashes the track's path, with the track's `start_ms` added when it isn't 0, so every chapter of one file has its own. `chapter` is the track's place among its folder's tracks, checked against the track key before it's used. A file with no undamaged copy reads as no bookmarks.
 
 ## Covers file
 
-The player builds `/.gnarlyr/covers.bin` after every rescan (see `docs/architecture.md`, Covers on the device); `tools/cover_export.py` writes the same format on a PC. It's separate from the database, so either file can be rebuilt on its own. Named albums use the album key. When several tracks share the fallback `Unknown Album` title, each file uses the FNV-1a hash of a zero byte followed by its path relative to the music root. Chapters or CUE tracks from the same file share its key.
+The player and Companion build `/.gnarlyr/covers.bin` independently of the database. Browsing uses the album key and the first usable embedded picture in track order. Now Playing and Home check these keys in order while a song is loaded.
 
-For this fallback group, Now Playing uses the current file's embedded picture when available and shows the cassette when there is none. An older group cover still belongs to its old key and becomes unused after the next cover scan. Firmware updates recheck covers in the background and reuse unchanged records.
+1. **File.** FNV-1a of a zero byte followed by the UTF-8 library path. Chapters and CUE entries in the same file share one picture.
+2. **Disc.** For disc numbers above one, continue FNV-1a from the album key with a zero byte and the one-byte disc number. The first usable picture on that disc is its default.
+3. **Album.** Use the album key. If no embedded picture works, use folder art.
+
+The builders omit redundant overrides. Several files grouped as `Unknown Album` keep only their own embedded pictures. This prevents unrelated songs from inheriting a cover.
 
 | Offset | Type | Field |
 |---|---|---|
 | 0 | `char[4]` | magic `DSCV` |
 | 4 | `u16` | version = 1 |
 | 6 | `u16` | cover count |
-| 8 | `u16` | full size = 222 (readers also accept legacy 112) |
+| 8 | `u16` | full size = 240 on DAP Neo or 222 on ECHO and ECHO MINI (readers also accept legacy 112) |
 | 10 | `u16` | half size = 56 |
 | 12 | `u32` | stamp table offset, or 0 for none |
 | 16 | count × 8 B | index: `u32 cover key`, `u32 record offset`, sorted by key |
 
-Each record is the full cover (222 × 222 pixels) followed by the half cover (56 × 56), as little-endian RGB565 rows, top to bottom. That's 104,840 bytes per cover (legacy 112 × 112 records are 31,360 bytes and remain readable until rebuilt). Readers follow the record offsets, so records may start after a larger index: the player reserves index room for every album or separately keyed file that fits before it knows how many have art.
+Each record stores a square cover followed by a 56 × 56 thumbnail. Both use little-endian RGB565 rows, top to bottom. A 240 × 240 record occupies 121,472 bytes, a 222 × 222 record occupies 104,840 bytes, and a legacy 112 × 112 record occupies 31,360 bytes. Readers use the header’s full size and the index offsets. On a cover scan, the player rebuilds a cache whose size differs from its target.
 
-The player also keeps a stamp per cover so a rescan can reuse it (see `docs/architecture.md`, Covers on the device). For a file of `capacity` bytes it has room for `slots = (capacity − 16) / (8 + 4 + 104,840)` covers: the index area holds `slots` entries, the stamp table follows at `16 + slots × 8` with a `u32` stamp for each index entry in the same order, and record `n` starts at `16 + slots × 12 + n × 104,840`. Readers that don't use stamps ignore the table. A stamp of 0 means unknown: the player decodes that album again. `docs/architecture.md` (Covers on the device) defines the stamp.
+The player and `echo-sync` reserve `slots = (capacity − 16) / (8 + 4 + record_bytes)` index entries. The stamp table starts at `16 + slots × 8` with one little-endian `u32` per entry. Record `n` starts at `16 + slots × 12 + n × record_bytes`. Entries with the same nonzero stamp can share a record. Changing one of them leaves the others intact.
 
-echo-sync (`encode_stamped`) writes this layout for the card's `covers.bin` size, with the stamps the player would compute: for embedded art from the track's size and the picture's length (the same bytes mutagen returns), for a cover file from its size and the card's modification stamp (`card_stamp`, as for the music fingerprint). It writes 0 for a cover file when the card isn't FAT or exFAT, since the time can't be matched. `tools/cover_export.py` on its own (`--output`) still writes the packed layout, with 0 at offset 12 and records right after the index; the player reads such a file normally and rebuilds every cover on its next rescan.
+`echo-sync` preserves a 240-pixel cache and otherwise writes 222-pixel covers for compatibility with earlier firmware. Run **Build album covers** on DAP Neo to switch a card to 240 pixels. Standalone exports accept `cover_export.py --cover-size 240`.
 
-For a multi-track `Unknown Album` group, the exporter uses only each file’s own embedded picture. For other albums it selects art in this order:
-1. the first usable embedded picture in album track order: each track's front cover (picture type 3), or its first embedded picture of any type (FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE and WMA pictures, Ogg and Opus `METADATA_BLOCK_PICTURE` comments)
-2. when there is none, or it is not a picture the player decodes (a PNG, or a baseline, extended or progressive 8-bit JPEG with 1, 3 or 4 components) or Pillow can't open it, `cover`, `folder`, `front`, `albumart`, `album` or `artwork` (`.jpg`, `.jpeg` or `.png`, any case) in a folder holding its tracks
+Embedded pictures use CRC-32 of the picture bytes, mapping zero to one. Folder pictures use the card path, file size and modification stamp. A zero stamp forces a fresh decode. Standalone `cover_export.py --output` writes packed records without stamps. The player reads those records and rebuilds them on the next cover scan.
 
-A JPEG's EXIF orientation is applied. The image is cropped to a centered square and resized with Lanczos filtering, separately for each size. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.
+Each file prefers its front cover (picture type 3), then its first embedded image. Supported sources include FLAC PICTURE blocks, ID3 APIC, MP4 `covr`, APE, WavPack and WMA pictures, and Ogg and Opus `METADATA_BLOCK_PICTURE` comments. Folder lookup checks `cover`, `folder`, `front`, `albumart`, `album` and `artwork` in that order, with `.jpg`, `.jpeg` or `.png` extensions in any case.
+
+The player and desktop tools apply JPEG EXIF orientation and crop to a centered square. Desktop exports use Lanczos filtering separately for each size. The player decodes in bands and reduces the full image to make the thumbnail. Albums without art are left out and listed when the export finishes; the device draws an initials cover for them.

@@ -8,6 +8,11 @@
 #include "overlay.h"
 
 static bool ready;
+static const BoardOverlay OVERLAY = {.image_offset = 0,
+                                     .magic = AUDIO_EFFECTS_MAGIC,
+                                     .base = (uint8_t *)(uintptr_t)AUDIO_EFFECTS_BASE,
+                                     .capacity = AUDIO_EFFECTS_BYTES,
+                                     .module = AUDIO_EFFECTS_NUMBER};
 
 static const AudioEffectsEntry *entry(void)
 {
@@ -16,13 +21,8 @@ static const AudioEffectsEntry *entry(void)
 
 CORE_COLD bool board_audio_effects_prepare(void)
 {
-    const BoardOverlay overlay = {.image_offset = 0,
-                                  .magic = AUDIO_EFFECTS_MAGIC,
-                                  .base = (uint8_t *)(uintptr_t)AUDIO_EFFECTS_BASE,
-                                  .capacity = AUDIO_EFFECTS_BYTES,
-                                  .module = AUDIO_EFFECTS_NUMBER};
-    if (!ready || !board_overlay_is_cached(&overlay)) {
-        ready = board_overlay_load(&overlay) && entry()->magic == AUDIO_EFFECTS_MAGIC;
+    if (!ready || !board_overlay_is_cached(&OVERLAY)) {
+        ready = board_overlay_load(&OVERLAY) && entry()->magic == AUDIO_EFFECTS_MAGIC;
     }
     return ready;
 }
@@ -45,12 +45,12 @@ void audio_fade_in(AudioFadeBlock block, AudioFadeRamp *ramp)
     }
 }
 
-void audio_effects_design(AudioEffects *effects, uint32_t rate)
+CORE_COLD void audio_engine_begin_effects(AudioEngine *engine)
 {
     if (ready) {
-        entry()->effects_design(effects, rate);
+        entry()->begin(engine);
     } else {
-        effects->skip.marks = 0;
+        engine->effects.skip.marks = 0;
     }
 }
 
@@ -63,6 +63,20 @@ void audio_engine_settle(AudioEngine *engine, uint32_t previous)
 {
     if (ready) {
         entry()->settle(engine, previous);
+    }
+}
+
+CORE_COLD void audio_engine_rebase_ring(AudioEngine *engine, uint32_t *consumed)
+{
+    if (ready) {
+        entry()->rebase(engine, consumed);
+    }
+}
+
+CORE_COLD void audio_engine_keep_repeat(AudioEngine *engine, bool was_dop, uint32_t sample)
+{
+    if (ready) {
+        entry()->keep_repeat(engine, was_dop, sample);
     }
 }
 

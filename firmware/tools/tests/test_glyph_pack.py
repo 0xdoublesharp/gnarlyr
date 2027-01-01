@@ -47,7 +47,7 @@ class CharacterSetTest(unittest.TestCase):
 
     def test_cjk_faces_contain_every_configured_glyph(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
-        faces = config["faces"][7:]
+        faces = config["faces"][7:21]
         base = [face["name"] for face in config["faces"][:7]]
         self.assertEqual([name + suffix for suffix in ("_sc", "_jp") for name in base],
                          [face["name"] for face in faces])
@@ -56,13 +56,36 @@ class CharacterSetTest(unittest.TestCase):
             glyphs = glyph_pack.read_face(path.read_bytes())
             self.assertEqual(glyph_pack.face_characters(face), glyphs.keys())
 
+    def test_the_symbol_face_holds_every_configured_glyph(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        face = config["faces"][21]
+        self.assertEqual("symbols_18", face["name"])
+        path = TOOLS_DIRECTORY.parent / "src/fonts/packs/symbols_18.bin"
+        glyphs = glyph_pack.read_face(path.read_bytes())
+        self.assertEqual(glyph_pack.face_characters(face), glyphs.keys())
+        for character in "🎧🦊😀🇯❤♫→①Ω\uFF21":
+            self.assertIn(glyph_pack.glyph_codepoint(ord(character)), glyphs, character)
+        self.assertEqual((0, 0, 0, 0, 0, b""), glyphs[0x200D])
+
+    def test_the_shared_faces_hold_no_letter_the_player_never_looks_up_in_them(self):
+        """The ranges are those of only_in_music_fonts() in font.c."""
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        skipped = {*range(0x0530, 0x2000), *range(0xA000, 0xE000), *range(0xF000, 0xFE00), *range(0xFE10, 0xFEFF)}
+        for face in config["faces"][7:]:
+            self.assertFalse(skipped & glyph_pack.face_characters(face), face["name"])
+
+    def test_every_base_face_holds_central_european_and_turkish_letters(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        for face in config["faces"][:7]:
+            self.assertTrue(set(map(ord, "ąćęłńśźżčěřšůžőűğışțșāēģ")) <= glyph_pack.face_characters(face))
+
     def test_the_echo_faces_may_hold_larger_glyphs(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
         limits = {face["name"]: face.get("max_bitmap", glyph_pack.MAX_BITMAP_BYTES)
                   for face in config["faces"]}
         self.assertEqual(256, limits["inter_regular_22"])
         self.assertEqual(128, limits["inter_regular_16_latin1"])
-        self.assertEqual(320, limits["inter_semibold_26"])
+        self.assertEqual(352, limits["inter_semibold_26"])
 
     def test_the_player_reads_every_face_and_its_largest_glyph(self):
         config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
@@ -269,6 +292,26 @@ class BuildFaceTest(unittest.TestCase):
         self.assertEqual((expected.width, expected.height, expected.left, expected.top,
                           expected.advance), (width, height, left, top, advance))
         self.assertEqual(font_build.pack_nibbles(expected.levels), bitmap)
+
+    def test_synthetic_icons_pack_and_respect_max_bitmap(self):
+        spec = {"name": "latin", "file": "inter/Inter-Regular.ttf", "size": 16, "max_bitmap": 128}
+        face = glyph_pack.build_face(
+            spec, {font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, ASSETS_DIRECTORY)
+        read = glyph_pack.read_face(face.blob)
+        self.assertEqual({font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, set(read))
+        self.assertEqual([], face.dropped)
+        tight = {**spec, "max_bitmap": 16}
+        shrunk = glyph_pack.build_face(
+            tight, {ord("."), font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS}, ASSETS_DIRECTORY)
+        self.assertEqual([font_build.POWER_CODEPOINT, font_build.SPEAKER_ALIAS], shrunk.dropped)
+
+    def test_every_committed_base_face_contains_power_and_speaker_glyphs(self):
+        config = json.loads((ASSETS_DIRECTORY / "glyph_pack.json").read_text())
+        for face in config["faces"][:glyph_pack.EXTRA_FACES]:
+            path = TOOLS_DIRECTORY.parent / "src/fonts/packs" / (face["name"] + ".bin")
+            glyphs = glyph_pack.read_face(path.read_bytes())
+            self.assertIn(font_build.POWER_CODEPOINT, glyphs, face["name"])
+            self.assertIn(font_build.SPEAKER_ALIAS, glyphs, face["name"])
 
 
 if __name__ == "__main__":

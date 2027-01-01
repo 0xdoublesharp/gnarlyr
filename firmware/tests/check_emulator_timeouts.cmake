@@ -2,7 +2,7 @@ include(${MODULE})
 
 function(scaled_by factor seconds output)
     execute_process(
-        COMMAND ${CMAKE_COMMAND} -E env ECHO_EMULATOR_TIMEOUT_SCALE=${factor}
+        COMMAND ${CMAKE_COMMAND} -E env --unset=ECHO_EMULATOR_TIMEOUT_SCALE PLAYER_EMULATOR_TIMEOUT_SCALE=${factor}
             ${CMAKE_COMMAND} -DMODE=one -DSECONDS=${seconds} -DMODULE=${MODULE} -P ${CMAKE_CURRENT_LIST_FILE}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE value
@@ -58,7 +58,7 @@ function(batch_base_timeout test name output)
     set(cases 0)
     foreach(index RANGE ${last})
         string(JSON argument GET "${command}" ${index})
-        if(argument MATCHES "^EchoImageTest[.]test_")
+        if(argument MATCHES "^PlayerImageTest[.]test_")
             math(EXPR cases "${cases} + 1")
         endif()
     endforeach()
@@ -70,7 +70,7 @@ function(batch_base_timeout test name output)
 endfunction()
 
 if(MODE STREQUAL "one")
-    echo_emulator_timeout(value ${SECONDS})
+    player_emulator_timeout(value ${SECONDS})
     execute_process(COMMAND ${CMAKE_COMMAND} -E echo ${value})
 elseif(MODE STREQUAL "arithmetic")
     expect("" 900 900)
@@ -89,8 +89,8 @@ elseif(MODE STREQUAL "registered")
         "device_image_boot_test_parametric_slot_matches_graphic_core_load_and_switches_without_underruns=1500"
         "device_image_boot_test_normal_boot_reaches_the_home_screen_using_only_the_user_volume=900"
         "device_image_boot_test_01_boot_batch_1=batch"
-        "emulator_snapshot_parity_native=900"
-        "emulator_snapshot_parity_python=900"
+        "emulator_snapshot_parity_native_1=900"
+        "emulator_snapshot_parity_python_1=900"
         "core1_mp3_decodes_in_emulator=180"
         "core1_opus_decodes_in_emulator=600")
     execute_process(

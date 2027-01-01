@@ -8,7 +8,7 @@
 
 enum {
     TAPE_DIGIT_AT = 3,
-    TAPE_SIDE_AT = 5,
+    DISC_DIGIT_AT = 2,
     MARK_VERSION = 1,
     MARK_VERSION_AT = USER_STATE_MARK_VERSION_AT,
     MARK_REQUEST_AT = USER_STATE_MARK_REQUEST_AT,
@@ -20,7 +20,13 @@ enum {
 
 static const UserStateKind FILES[] = {
     {"settings.bin", USER_STATE_INTERNAL, {'D', 'S', 'S', 'T'}, 4, 4, 1, SETTINGS_FORMAT_VERSION},
-    {"buttons.bin", USER_STATE_INTERNAL, {'D', 'S', 'B', 'T'}, 4, 4, 1, 1},
+    {"buttons.bin",
+     USER_STATE_INTERNAL,
+     {'D', 'S', 'B', 'T'},
+     4,
+     4,
+     1,
+     SETTINGS_BUTTONS_FORMAT_VERSION},
     STORE_FILE("headphones.bin", USER_STATE_INTERNAL, 'D', 'S', 'H', 'F'),
     STORE_FILE("parametric.bin", USER_STATE_INTERNAL, 'P', 'E', 'Q', 'F'),
     STORE_FILE("theme.bin", USER_STATE_INTERNAL, 'D', 'S', 'T', 'S'),
@@ -31,27 +37,34 @@ static const UserStateKind FILES[] = {
     STORE_FILE("session.bin", USER_STATE_MUSIC, 'D', 'S', 'S', 'J'),
     STORE_FILE("order.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'O'),
     STORE_FILE("mixes.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'C'),
+    STORE_FILE("discs.bin", USER_STATE_MUSIC, 'D', 'S', 'C', 'D'),
     STORE_FILE("moments.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'O'),
     STORE_FILE("listens.bin", USER_STATE_MUSIC, 'D', 'S', 'L', 'L'),
     STORE_FILE("recap.bin", USER_STATE_MUSIC, 'D', 'S', 'R', 'C'),
     STORE_FILE("track_keys.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'K'),
     STORE_FILE("favorites.bin", USER_STATE_MUSIC, 'D', 'S', 'F', 'V'),
     STORE_FILE("bookmarks.bin", USER_STATE_MUSIC, 'D', 'S', 'B', 'K'),
+    {"books.bin", USER_STATE_MUSIC, {'D', 'S', 'B', 'P'}, 4, 4, 1, 1},
     STORE_FILE("tags-a.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'G'),
     STORE_FILE("tags-b.bin", USER_STATE_MUSIC, 'D', 'S', 'T', 'G'),
     PLAIN_FILE("favorite_added.bin", USER_STATE_MUSIC),
     PLAIN_FILE("hidden.bin", USER_STATE_MUSIC),
+    PLAIN_FILE("sound.bin", USER_STATE_INTERNAL),
 };
 
+static const UserStateKind NAMES = PLAIN_FILE("listen-names.bin", USER_STATE_MUSIC);
 static const UserStateKind TAPE = STORE_FILE("mix00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
+static const UserStateKind DISC = STORE_FILE("cd00a.bin", USER_STATE_MUSIC, 'D', 'S', 'M', 'T');
 
 enum {
-    FILE_COUNT = sizeof FILES / sizeof FILES[0]
+    NAMES_INDEX = sizeof FILES / sizeof FILES[0],
+    FILE_COUNT = NAMES_INDEX + 1,
+    TAPE_FILE_COUNT = 2 * USER_STATE_TAPES
 };
 
 uint32_t user_state_count(void)
 {
-    return FILE_COUNT + 2 * USER_STATE_TAPES;
+    return FILE_COUNT + 2 * TAPE_FILE_COUNT;
 }
 
 static void copy_text(char *target, const char *source)
@@ -66,15 +79,19 @@ static void copy_text(char *target, const char *source)
 UserStateKind user_state_kind(uint32_t index, char *name)
 {
     if (index < FILE_COUNT) {
-        copy_text(name, FILES[index].name);
-        return FILES[index];
+        const UserStateKind *entry = index == NAMES_INDEX ? &NAMES : &FILES[index];
+        copy_text(name, entry->name);
+        return *entry;
     }
     uint32_t tape = index - FILE_COUNT;
-    copy_text(name, TAPE.name);
-    name[TAPE_DIGIT_AT] = (char)('0' + tape / 2 / 10);
-    name[TAPE_DIGIT_AT + 1] = (char)('0' + tape / 2 % 10);
-    name[TAPE_SIDE_AT] = (char)('a' + tape % 2);
-    return TAPE;
+    const UserStateKind *kind = tape < TAPE_FILE_COUNT ? &TAPE : &DISC;
+    uint32_t digit = tape < TAPE_FILE_COUNT ? TAPE_DIGIT_AT : DISC_DIGIT_AT;
+    uint32_t bank = tape % TAPE_FILE_COUNT;
+    copy_text(name, kind->name);
+    name[digit] = (char)('0' + bank / 2 / 10);
+    name[digit + 1] = (char)('0' + bank / 2 % 10);
+    name[digit + 2] = (char)('a' + bank % 2);
+    return *kind;
 }
 
 static bool same_bytes(const uint8_t *first, const uint8_t *second, uint32_t length)
@@ -120,13 +137,22 @@ bool user_state_path(char *path, const char *folder, const char *name)
     return true;
 }
 
+static bool holds_chunk(const UserStateIo *io, const UserStatePlace *place, UserStateChunk chunk)
+{
+    UserStateChunk held = {chunk.offset, io->buffer + io->buffer_bytes / 2, chunk.length};
+    return io->read(io->context, place, held) && same_bytes(chunk.bytes, held.bytes, chunk.length);
+}
+
 static bool copy_chunk(const UserStateIo *io, const UserStatePlace *from, const UserStatePlace *to,
                        UserStateChunk chunk)
 {
-    uint32_t half = io->buffer_bytes / 2;
-    UserStateChunk back = {chunk.offset, io->buffer + half, chunk.length};
-    return io->read(io->context, from, chunk) && io->write(io->context, to, chunk) &&
-           io->read(io->context, to, back) && same_bytes(chunk.bytes, back.bytes, chunk.length);
+    if (!io->read(io->context, from, chunk)) {
+        return false;
+    }
+    /* Most of a file is the same as in the backup it replaces, and reading is much faster than
+     * writing. */
+    return holds_chunk(io, to, chunk) ||
+           (io->write(io->context, to, chunk) && holds_chunk(io, to, chunk));
 }
 
 bool user_state_copy(const UserStateIo *io, const UserStatePlace *from, const UserStatePlace *to)
@@ -230,6 +256,14 @@ static bool backup_file(const UserStateIo *io, const FilePair *pair)
     return user_state_copy(io, &pair->source, &pair->target);
 }
 
+static bool backup_names(const UserStateIo *io, uint8_t slot)
+{
+    FilePair pair;
+    return pair_at(&pair, NAMES_INDEX, "", slot_folder(slot)) &&
+           (backup_file(io, &pair) || io->size(io->context, &pair.target) == USER_STATE_MISSING ||
+            io->remove(io->context, &pair.target));
+}
+
 static void set_build(char *stored, const char *build)
 {
     int at = 0;
@@ -252,10 +286,13 @@ bool user_state_backup(const UserStateIo *io, const char *build)
     }
     bool copied = true;
     for (uint32_t index = 0; index < user_state_count(); index++) {
-        FilePair pair;
-        copied = pair_at(&pair, index, "", slot_folder(slot)) && backup_file(io, &pair) && copied;
+        if (index != NAMES_INDEX) {
+            FilePair pair;
+            copied =
+                pair_at(&pair, index, "", slot_folder(slot)) && backup_file(io, &pair) && copied;
+        }
     }
-    if (!copied) {
+    if (!copied || !backup_names(io, slot)) {
         return false;
     }
     set_build(list.builds[slot], build);
@@ -274,7 +311,8 @@ bool user_state_restore(const UserStateIo *io, uint8_t slot)
         if (!pair_at(&pair, index, slot_folder(slot), "")) {
             restored = false;
         } else if (io->size(io->context, &pair.source) != USER_STATE_MISSING) {
-            restored = user_state_copy(io, &pair.source, &pair.target) && restored;
+            bool copied = user_state_copy(io, &pair.source, &pair.target);
+            restored = (copied || index == NAMES_INDEX) && restored;
         }
     }
     return restored;
@@ -370,6 +408,17 @@ static bool read_mark(const UserStateIo *io, uint8_t *mark)
     static const UserStatePlace PLACE = {USER_STATE_INTERNAL, USER_STATE_MARK_PATH};
     return io->size(io->context, &PLACE) == USER_STATE_MARK_BYTES &&
            io->read(io->context, &PLACE, (UserStateChunk){0, mark, USER_STATE_MARK_BYTES});
+}
+
+bool user_state_build_changed(const UserStateIo *io, const char *build)
+{
+    uint8_t mark[USER_STATE_MARK_BYTES];
+    if (!read_mark(io, mark) || !mark_valid(mark) || mark[MARK_REQUEST_AT] != 0) {
+        return false;
+    }
+    char previous[USER_STATE_BUILD_BYTES + 1];
+    mark_build(mark, previous);
+    return previous[0] != '\0' && !same_build(previous, build);
 }
 
 static bool write_mark(const UserStateIo *io, const char *build, bool present)

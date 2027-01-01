@@ -1,13 +1,11 @@
 #include "listening_store.h"
 
-#include <stddef.h>
-
+#include "core/seam.h"
 #include "hal/clock.h"
 #include "hal/storage.h"
 #include "hal/system.h"
 
 enum {
-    RETRY_MS = 1000,
     FINISH_TOLERANCE_MS = 2000,
     SECOND_MS = 1000
 };
@@ -41,63 +39,27 @@ void listening_store_attach(ListeningStore *store, const Library *library, Store
 
 void listening_store_detach(ListeningStore *store)
 {
+    store->log.file = (StoreFile){0};
     store->waiting = false;
     store->deferred = false;
     store->failed = false;
     store->following = false;
 }
 
-static bool note_boot(ListeningStore *store)
-{
-    ListeningBoot *boot = &store->boot;
-    uint32_t boots = store->log.root.counters.boots;
-    if (boot->pending && (!boot->uncertain || boots != boot->expected)) {
-        boot->expected = boots + 1;
-        StoreResult result = listening_log_note(&store->log, LISTENING_BOOT);
-        boot->uncertain = result == STORE_UNCERTAIN;
-        boot->pending = result != STORE_DONE && result != STORE_IDLE;
-    } else {
-        boot->pending = false;
-    }
-    return !boot->pending;
-}
-
-void listening_store_load(ListeningStore *store, const Library *library)
+CORE_COLD void listening_store_load(ListeningStore *store, const Library *library)
 {
     *store = (ListeningStore){.library = library, .boot = store->boot};
     StoreFile file =
         listening_store_file(&store->file, LISTENING_LOG_PATH, LISTENING_LOG_FILE_BYTES);
     StoreLoad load = listening_log_open(&store->log, (ListeningLogConfig){file, true});
-    store->failed = store_blocking(load) || !note_boot(store);
-}
-
-static bool reload_pending(ListeningStore *store)
-{
-    ListeningTotals session = store->log.session;
-    ListeningLogConfig config = {store->log.file, store->log.enabled};
-    StoreLoad load = listening_log_open(&store->log, config);
-    store->log.session = session;
-    if (store_blocking(load)) {
-        return false;
-    }
-    if (store->log.root.next == store->pending_sequence + 1) {
-        listening_totals_add(&store->log.session, &store->pending);
-        store->waiting = false;
-    }
-    return store->log.root.next == store->pending_sequence || !store->waiting;
+    store->failed = store_blocking(load) || !listening_store_note_boot(store);
 }
 
 static void save_pending(ListeningStore *store, uint32_t now_ms)
 {
-    if (!store->waiting || (int32_t)(now_ms - store->retry_ms) < 0) {
-        return;
+    if (store->waiting && (int32_t)(now_ms - store->retry_ms) >= 0) {
+        listening_store_save(store, now_ms);
     }
-    store->retry_ms = now_ms + RETRY_MS;
-    if ((!store->log.needs_reload || reload_pending(store)) && store->waiting && note_boot(store)) {
-        StoreResult result = listening_log_append(&store->log, &store->pending);
-        store->waiting = result != STORE_DONE && result != STORE_IDLE;
-    }
-    store->failed = store->waiting;
 }
 
 static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
@@ -118,10 +80,14 @@ static void finish(ListeningStore *store, ListeningEnd end, uint32_t now_ms)
     save_pending(store, now_ms);
 }
 
-static bool lossless(HalAudioCodec codec)
+static ListeningFormat format_class(const HalAudioFormat *format)
 {
-    return codec == HAL_AUDIO_CODEC_FLAC || codec == HAL_AUDIO_CODEC_WAV ||
-           codec == HAL_AUDIO_CODEC_ALAC;
+    const uint32_t kinds = 1u << HAL_AUDIO_CODEC_FLAC | 1u << HAL_AUDIO_CODEC_WAV |
+                           1u << HAL_AUDIO_CODEC_ALAC | 1u << HAL_AUDIO_CODEC_AIFF |
+                           1u << HAL_AUDIO_CODEC_APE | 1u << HAL_AUDIO_CODEC_DSD |
+                           1u << HAL_AUDIO_CODEC_WAVPACK;
+    return listening_format_class((kinds >> format->codec & 1u) != 0, format->sample_rate,
+                                  format->bits_per_sample);
 }
 
 static void begin(ListeningStore *store, ListeningObservation observation, uint32_t now_ms)
@@ -142,8 +108,7 @@ static void begin(ListeningStore *store, ListeningObservation observation, uint3
         .clock_s = wall.source != HAL_WALL_UNKNOWN ? wall.utc_s : 0,
         .offset_minutes = wall.source != HAL_WALL_UNKNOWN ? wall.offset_minutes : 0,
         .output = observation.output,
-        .format = listening_format_class(lossless(status->format.codec), status->format.sample_rate,
-                                         status->format.bits_per_sample),
+        .format = format_class(&status->format),
     };
     store->following = true;
 }
@@ -233,9 +198,7 @@ void listening_store_follow(ListeningStore *store, ListeningObservation observat
             store->active.length_ms = observation.status.duration_ms;
         }
         if (same && observation.status.format.codec != HAL_AUDIO_CODEC_UNKNOWN) {
-            HalAudioFormat format = observation.status.format;
-            store->active.format = listening_format_class(
-                lossless(format.codec), format.sample_rate, format.bits_per_sample);
+            store->active.format = format_class(&observation.status.format);
         }
         uint32_t elapsed = elapsed_audio(store, observation, now_ms);
         store->active.end_ms =

@@ -136,6 +136,31 @@ class UsbHostTests(unittest.TestCase):
         self.assertEqual(echo_debug.internal_volume(device, None)["mount_point"], "/Volumes/ECHO")
         self.assertEqual(echo_debug.card_media(device)[0]["bsd_name"], "disk7")
 
+    def test_all_board_profile_usb_names_are_recognized_and_non_players_rejected(self):
+        board_names = (
+            echo_debug.IDENTITY["name"],
+            echo_debug.IDENTITY["usb_name"],
+            echo_debug.IDENTITY["mini"]["usb_name"],
+            echo_debug.IDENTITY["mini_8gb"]["usb_name"],
+            echo_debug.IDENTITY["fosi_neo"]["usb_name"],
+        )
+        for usb_name in board_names:
+            with self.subTest(usb_name=usb_name):
+                self.player.update(_name=usb_name, USBDeviceKeyVendorID="0x1209",
+                                   USBDeviceKeyProductID="0x0001", USBDeviceKeySerialNumber="USBV1.00")
+                self.usb.update({"idVendor": 0x1209, "idProduct": 1, "USB Product Name": usb_name})
+                device, = echo_debug.find_players(self.host.usb_tree())
+                self.assertEqual(device["_name"], usb_name)
+        for bad_name, vid, pid in (
+            ("Unknown Audio Device", "0x1209", "0x0001"),
+            (echo_debug.IDENTITY["mini"]["usb_name"], "0x1209", "0x0002"),
+            (echo_debug.IDENTITY["fosi_neo"]["usb_name"], "0x071b", "0x0001"),
+        ):
+            with self.subTest(bad_name=bad_name, vid=vid, pid=pid):
+                self.player.update(_name=bad_name, USBDeviceKeyVendorID=vid,
+                                   USBDeviceKeyProductID=pid, USBDeviceKeySerialNumber="USBV1.00")
+                self.assertEqual(echo_debug.find_players(self.host.usb_tree()), [])
+
     def test_legacy_profile_does_not_need_the_registry(self):
         self.profiler = {"SPUSBDataType": []}
         self.assertEqual(self.host.usb_tree(), self.profiler)

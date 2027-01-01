@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     CONFIG,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
     tempfile,
 )
@@ -14,9 +14,9 @@ TRACKS = 24
 SEED = "scenario"
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_scan_timing_accounts_for_a_generated_library_scan(self):
-        from echo_emulator import bench, music_library
+        from player_emulator import bench, music_library
         artifacts = bench.Artifacts(Path(CONFIG["elf"]).parents[2])
         with tempfile.TemporaryDirectory() as directory:
             volume = music_library.cached(TRACKS, SEED, directory, log=lambda text: None)
@@ -44,4 +44,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

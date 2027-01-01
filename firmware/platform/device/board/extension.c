@@ -10,26 +10,44 @@
 #include "overlay.h"
 
 static const ExtensionModuleHead *extension;
+static const ExtensionModuleHead *extension2;
+
+static const ExtensionModuleHead *load_extension(uint32_t number, uint32_t base, uint32_t capacity)
+{
+    const BoardOverlay overlay = {.image_offset = 0,
+                                  .magic = MODULE_MAGIC | number << MODULE_MAGIC_SHIFT,
+                                  .base = (uint8_t *)(uintptr_t)base,
+                                  .capacity = capacity,
+                                  .module = number};
+    const ExtensionModuleHead *head =
+        (const ExtensionModuleHead *)(uintptr_t)(base + OVERLAY_HEADER_BYTES);
+    return board_overlay_load(&overlay) && head->magic == overlay.magic ? head : NULL;
+}
 
 CORE_SEAM void board_extension_start(void)
 {
-    if (extension != NULL) {
-        return;
+    if (extension == NULL) {
+        extension =
+            load_extension(EXTENSION_MODULE_NUMBER, EXTENSION_MODULE_BASE, EXTENSION_MODULE_BYTES);
     }
-    const BoardOverlay overlay = {.image_offset = 0,
-                                  .magic = MODULE_MAGIC | EXTENSION_MODULE_NUMBER
-                                                              << MODULE_MAGIC_SHIFT,
-                                  .base = (uint8_t *)(uintptr_t)EXTENSION_MODULE_BASE,
-                                  .capacity = EXTENSION_MODULE_BYTES,
-                                  .module = EXTENSION_MODULE_NUMBER};
-    const ExtensionModuleHead *head =
-        (const ExtensionModuleHead *)(uintptr_t)(EXTENSION_MODULE_BASE + OVERLAY_HEADER_BYTES);
-    extension = board_overlay_load(&overlay) && head->magic == overlay.magic ? head : NULL;
+}
+
+CORE_SEAM void board_extension2_start(void)
+{
+    if (extension2 == NULL) {
+        extension2 = load_extension(EXTENSION2_MODULE_NUMBER, EXTENSION2_MODULE_BASE,
+                                    EXTENSION2_MODULE_BYTES);
+    }
 }
 
 const void *hal_system_extension_code(void)
 {
     return extension;
+}
+
+const void *hal_system_extension2_code(void)
+{
+    return extension2;
 }
 
 #ifdef ECHO_DEBUG_LOOP

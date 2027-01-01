@@ -5,6 +5,7 @@
 #include "core/deadline.h"
 #include "hal/audio.h"
 #include "hal/clock.h"
+#include "hal/system.h"
 #include "library/album_order.h"
 #include "order_publish.h"
 
@@ -16,6 +17,91 @@ typedef struct DiscoveryPlayback {
 } DiscoveryPlayback;
 
 static DiscoveryPlayback work;
+
+static bool station_name(const char *title)
+{
+    static const char SUFFIX[] = ".radio";
+    size_t length = 0;
+    while (title[length] != '\0') {
+        length++;
+    }
+    if (length < sizeof SUFFIX) {
+        return false;
+    }
+    for (size_t i = 0; i < sizeof SUFFIX - 1; i++) {
+        if (title[length - (sizeof SUFFIX - 1) + i] != SUFFIX[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static uint32_t station_duration(const Library *library, BrowseQuery source, uint32_t position)
+{
+    BrowseItem item;
+    LibraryTrack track;
+    hal_audio_service();
+    hal_system_keep_alive();
+    if (!browse_item(library, source, position, &item) || item.kind != BROWSE_ITEM_TRACK ||
+        !library_read_track(library, item.index, &track)) {
+        return 0;
+    }
+    return track.duration_ms;
+}
+
+static uint32_t station_cycle(const Library *library, BrowseQuery source, uint32_t count)
+{
+    uint32_t total = 0;
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t duration = station_duration(library, source, index);
+        if (duration == 0 || duration > UINT32_MAX - total) {
+            return 0;
+        }
+        total += duration;
+    }
+    return total;
+}
+
+static bool tune_position(const Library *library, PlayerListStart *start, uint32_t count,
+                          uint32_t elapsed)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t duration = station_duration(library, start->source, index);
+        if (duration == 0) {
+            return false;
+        }
+        if (elapsed < duration) {
+            start->position = index;
+            start->position_ms = elapsed;
+            return true;
+        }
+        elapsed -= duration;
+    }
+    return false;
+}
+
+bool discovery_tune(Player *player, BrowseQuery source, const char *title)
+{
+    enum {
+        STATION_TRACK_LIMIT = 128
+    };
+    if (player == NULL || source.kind != BROWSE_PLAYLIST_TRACKS || !station_name(title)) {
+        return false;
+    }
+    HalWallTime now = hal_clock_wall();
+    uint32_t count = browse_count(player->library, source);
+    if (now.source == HAL_WALL_UNKNOWN || count > STATION_TRACK_LIMIT) {
+        return false;
+    }
+    uint32_t cycle = station_cycle(player->library, source, count);
+    if (cycle == 0) {
+        return false;
+    }
+    uint32_t elapsed = (uint32_t)((uint64_t)now.utc_s * 1000 % cycle);
+    PlayerListStart start = {.source = source, .in_order = true, .exact_position = true};
+    return tune_position(player->library, &start, count, elapsed) &&
+           player_play_from(player, start);
+}
 
 static void finish(DiscoveryScreen *screen, bool success)
 {

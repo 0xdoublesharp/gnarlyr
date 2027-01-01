@@ -41,7 +41,7 @@ enum {
     STEP_MS = 50,
     SETTLE_STEPS = 3,
     POWER_ON_MS = 2000,
-    HOME_SETTINGS_ROW = 5,
+    HOME_SETTINGS_ROW = 6,
     SETTINGS_ROWS = 48,
     DAC_KEY_LIMIT = 8,
     SLEEP_JUMP_MS = 60 * 1000,
@@ -346,6 +346,7 @@ static bool dac_apply(UsbDacMenu *menu, AppDacSettings *settings, UsbDacAction a
 {
     settings->output = menu->settings.output;
     settings->headphones = menu->settings.headphones;
+    settings->usb_audio = menu->settings.usb_audio;
     if (action == USB_DAC_ACTION_HEADPHONES) {
         dac_switch_headphones(settings->headphones);
     } else if (action == USB_DAC_ACTION_VOLUME) {
@@ -381,7 +382,7 @@ static void dac_session(Cursor *cursor, uint8_t argument)
                 broken_modules, fake_hal_module_refusals());
     }
     if (memcmp(&settings, &before, sizeof settings) != 0) {
-        app_remember_dac(settings);
+        app_remember_dac(&settings);
     }
     app_set_usb_renderer(NULL);
     app_resume_after_usb();
@@ -418,7 +419,7 @@ static void quick_tap(Key key)
 static void open_setting_row(uint8_t row)
 {
     press(KEY_BACK, LONG_MS);
-    int home_row = HOME_SETTINGS_ROW + (app_player_status().has_track ? 1 : 0);
+    int home_row = HOME_SETTINGS_ROW + (app_player_status().has_track ? 2 : 0);
     for (int index = 0; index < home_row; index++) {
         quick_tap(KEY_VOLUME_UP);
     }
@@ -543,7 +544,8 @@ static void add_library_files(uint8_t control)
             fake_hal_add_file(card_files_path(index), NULL, 4096);
         }
     }
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
 }
 
 static void seed_profiles(uint8_t config)

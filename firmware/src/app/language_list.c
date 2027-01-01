@@ -80,6 +80,7 @@ bool language_list_needs_fonts(const LanguageList *list, int index)
 
 static bool glyph_drawable(LanguageFontCheck *fonts, uint32_t codepoint)
 {
+    codepoint = font_glyph_codepoint(codepoint);
     if (codepoint < 0xA0) {
         return true;
     }

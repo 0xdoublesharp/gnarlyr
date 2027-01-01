@@ -1,5 +1,7 @@
 #include "equalizer_peak.h"
 
+#include <stddef.h>
+
 enum {
     GRID_POINTS = 78,
     GAIN_STEPS = 2 * SETTINGS_EQUALIZER_GAIN_MAX + 1,
@@ -86,7 +88,8 @@ static uint64_t cascade_power(const int8_t *gains, uint32_t grid)
     return equalizer_peak_cascade(gains, BAND_TANGENT, SETTINGS_EQUALIZER_BANDS, grid);
 }
 
-static void peak_and_trough(const int8_t *gains, uint64_t *peak, uint64_t *trough)
+static void peak_and_trough(const int8_t *gains, uint64_t *peak, uint64_t *trough,
+                            void (*service)(void))
 {
     uint64_t high = one(RATIO_BITS);
     uint64_t low = one(RATIO_BITS);
@@ -94,6 +97,9 @@ static void peak_and_trough(const int8_t *gains, uint64_t *peak, uint64_t *troug
         uint64_t power = cascade_power(gains, GRID_TANGENT[point]);
         high = power > high ? power : high;
         low = power < low ? power : low;
+        if (service != NULL) {
+            service();
+        }
     }
     *peak = high;
     *trough = low;
@@ -130,11 +136,12 @@ static int deepest_cut(uint64_t trough)
     return cut;
 }
 
-uint16_t equalizer_peak_pre_gain(const int8_t gains[SETTINGS_EQUALIZER_BANDS])
+uint16_t equalizer_peak_pre_gain(const int8_t gains[SETTINGS_EQUALIZER_BANDS],
+                                 void (*service)(void))
 {
     uint64_t peak = 0;
     uint64_t trough = 0;
-    peak_and_trough(gains, &peak, &trough);
+    peak_and_trough(gains, &peak, &trough, service);
     uint32_t pre_gain = (UINT32_C(1) << ROOT_TO_PRE_GAIN_BITS) / square_root(peak);
     return (uint16_t)(pre_gain * HEADROOM[deepest_cut(trough)] >> PRE_GAIN_BITS);
 }

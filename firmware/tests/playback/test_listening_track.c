@@ -64,6 +64,17 @@ static void the_parts_of_one_file_have_different_keys(void)
     CHECK(parts > 0);
 }
 
+static void missing_album_or_artist_records_are_not_listening_identities(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    ListeningTrack identity;
+    library->sections[LIBRARY_ALBUM_ARTISTS].count = 0;
+    CHECK_EQUAL(STORE_UNREADABLE, listening_track_read(library, 0, &identity));
+    library = fixture_library_open(&fixture);
+    library->sections[LIBRARY_ARTISTS].count = 0;
+    CHECK_EQUAL(STORE_UNREADABLE, listening_track_read(library, 0, &identity));
+}
+
 static void a_track_outside_the_library_has_no_identity(void)
 {
     Library *library = fixture_library_open(&fixture);
@@ -78,6 +89,7 @@ int main(void)
         TEST_CASE(a_track_gets_the_keys_the_library_and_mixtapes_use),
         TEST_CASE(tracks_share_an_artist_key_exactly_when_they_share_the_artist),
         TEST_CASE(the_parts_of_one_file_have_different_keys),
+        TEST_CASE(missing_album_or_artist_records_are_not_listening_identities),
         TEST_CASE(a_track_outside_the_library_has_no_identity),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

@@ -31,6 +31,24 @@ echo_add_fuzzer(store LIBRARIES echo_playback)
 echo_add_fuzzer(mix_catalog LIBRARIES echo_playback)
 echo_add_fuzzer(settings_codec LIBRARIES echo_settings)
 echo_add_fuzzer(cue_sheet LIBRARIES echo_library_scan)
+echo_add_fuzzer(book_text LIBRARIES echo_library)
+echo_add_fuzzer(book_store
+    SOURCES ../app/fake_hal.c ../library/memory_source.c
+    LIBRARIES echo_app echo_library_scan
+    PRIVATE_INCLUDES ${PROJECT_SOURCE_DIR}/src/app ${PROJECT_SOURCE_DIR}/tests/app
+        ${PROJECT_SOURCE_DIR}/tests/library
+)
+echo_add_fuzzer(books_ui
+    SOURCES ../app/fake_hal.c ../library/memory_source.c ../library/fixture_library.c
+    LIBRARIES echo_app echo_library_scan
+    PRIVATE_INCLUDES
+        ${PROJECT_SOURCE_DIR}/src/app
+        ${PROJECT_SOURCE_DIR}/tests/app
+        ${PROJECT_SOURCE_DIR}/tests/library
+)
+target_compile_definitions(fuzz_books_ui PRIVATE
+    ECHO_FIXTURE_DIR="${PROJECT_SOURCE_DIR}/tests/fixtures"
+)
 echo_add_fuzzer(discovery_screen
     SOURCES ../app/fake_hal.c ../library/memory_source.c ../library/fixture_library.c
     LIBRARIES echo_app echo_library_scan
@@ -136,6 +154,8 @@ echo_add_fuzzer(opus_decode LIBRARIES echo_device_logic)
 echo_add_fuzzer(audio_engine LIBRARIES echo_device_logic)
 echo_add_fuzzer(asf_track LIBRARIES echo_device_logic)
 echo_add_fuzzer(ape_track LIBRARIES echo_device_logic)
+echo_add_fuzzer(wavpack_track LIBRARIES echo_device_logic)
 echo_add_fuzzer(dsd_track LIBRARIES echo_device_logic)
+echo_add_fuzzer(qoa LIBRARIES echo_codec)
 echo_add_fuzzer(card_format LIBRARIES echo_device_logic)
 echo_add_fuzzer(fat_volume LIBRARIES echo_device_logic)

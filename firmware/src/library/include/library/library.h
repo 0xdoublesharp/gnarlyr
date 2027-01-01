@@ -8,6 +8,9 @@
 
 #define LIBRARY_UNKNOWN_ARTIST "Unknown Artist"
 #define LIBRARY_UNKNOWN_ALBUM "Unknown Album"
+#define LIBRARY_UNKNOWN_GENRE "Unknown Genre"
+#define LIBRARY_CHAPTER_PREFIX "Chapter "
+#define LIBRARY_TRACK_PREFIX "Track "
 
 typedef enum LibrarySection {
     LIBRARY_TRACKS,
@@ -29,7 +32,8 @@ enum {
     LIBRARY_NONE = 0xFFFF,
     LIBRARY_FOLDER_SHEET = 1,
     LIBRARY_FOLDER_CHAPTERS = 2,
-    LIBRARY_FOLDER_NAMED = 4
+    LIBRARY_FOLDER_NAMED = 4,
+    LIBRARY_FOLDER_TITLED = 8
 };
 
 typedef enum LibraryStatus {
@@ -49,6 +53,7 @@ typedef struct LibrarySectionInfo {
 
 enum {
     LIBRARY_EXTRA_CAPACITY = 256,
+    LIBRARY_EXTRA_NAME_BYTES = 16,
     LIBRARY_HIDDEN_CAPACITY = 12
 };
 
@@ -60,7 +65,7 @@ typedef struct LibraryHidden {
 } LibraryHidden;
 
 typedef struct LibraryExtraPlaylist {
-    const char *name;
+    char name[LIBRARY_EXTRA_NAME_BYTES];
     uint16_t playlist;
     uint16_t count;
     uint16_t tracks[LIBRARY_EXTRA_CAPACITY];
@@ -74,6 +79,7 @@ typedef struct Library {
     uint32_t content_fingerprint;
     uint32_t size;
     bool content_known;
+    bool folder_files;
 } Library;
 
 typedef struct LibraryTrack {
@@ -86,6 +92,7 @@ typedef struct LibraryTrack {
     uint32_t duration_ms;
     uint8_t disc;
     uint8_t number;
+    uint8_t title_initial;
     uint32_t start_ms;
     uint32_t end_ms;
 } LibraryTrack;
@@ -127,5 +134,9 @@ bool library_read_index(const Library *library, LibrarySection section, uint32_t
                         uint16_t *value);
 bool library_read_string(const Library *library, uint32_t offset, char *buffer, size_t capacity);
 uint32_t library_fingerprint(const Library *library);
+bool library_read_album_identity(const Library *library, uint32_t index, LibraryAlbum *album,
+                                 uint32_t *key);
+bool library_read_album_key(const Library *library, uint32_t index, uint32_t *key);
+bool library_read_artist_key(const Library *library, uint16_t index, uint32_t *key);
 uint32_t library_album_key(const Library *library, uint32_t album_index);
 bool library_hidden(const Library *library, uint32_t track);

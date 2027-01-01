@@ -80,7 +80,13 @@ static bool start_aac(Core1M4a *m4a, const uint8_t *asc, uint32_t size)
     m4a->packet_capacity = AAC_MAX_PACKET_BYTES;
     m4a->packet = core1_heap_allocate(m4a->packet_capacity);
     m4a->aac = core1_heap_allocate(sizeof *m4a->aac);
-    return m4a->packet != NULL && m4a->aac != NULL && aac_decoder_start(m4a->aac, asc, size);
+    if (m4a->packet == NULL || m4a->aac == NULL || !aac_decoder_start(m4a->aac, asc, size)) {
+        return false;
+    }
+    if (m4a->aac->sbr) {
+        core1_stream_clock(m4a->region, 200);
+    }
+    return true;
 }
 
 static Core1DecodeResult configure(Core1M4a *m4a)
@@ -103,11 +109,20 @@ static Core1DecodeResult configure(Core1M4a *m4a)
 static bool decode_packet(Core1M4a *m4a, uint32_t size, Core1Block *block)
 {
     if (m4a->codec == MP4_CODEC_AAC) {
-        if (!aac_decoder_decode(m4a->aac, m4a->packet, size)) {
+        uint32_t scratch_bytes = 0;
+        void *scratch = NULL;
+        if (block->room == FLAC_MAX_BLOCK && block->out[0] != NULL &&
+            block->out[1] == block->out[0] + FLAC_MAX_BLOCK) {
+            scratch = block->out[0];
+            scratch_bytes = (uint32_t)(2u * FLAC_MAX_BLOCK * sizeof(int32_t));
+        }
+        if (block->out[0] == NULL || block->room < (m4a->aac->sbr ? AAC_FRAME_SAMPLES : 1024u) ||
+            !aac_decoder_decode(m4a->aac, m4a->packet, size, block->out[0], block->out[1], scratch,
+                                scratch_bytes)) {
             return false;
         }
-        block->channels[0] = m4a->aac->channel[0];
-        block->channels[1] = m4a->aac->channel[m4a->aac->channels > 1 ? 1 : 0];
+        block->channels[0] = block->out[0];
+        block->channels[1] = block->out[1] != NULL ? block->out[1] : block->out[0];
         block->samples = m4a->aac->samples;
         return true;
     }

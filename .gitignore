@@ -14,6 +14,7 @@ container-map.json
 *.rep/
 .venv/
 .DS_Store
+/.vscode/settings.json
 .local/
 notes/
 log/

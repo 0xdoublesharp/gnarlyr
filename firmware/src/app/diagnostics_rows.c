@@ -10,6 +10,12 @@
 #include "hal/storage.h"
 #include "hal/system.h"
 
+const char *diagnostics_row_player(const void *context)
+{
+    (void)context;
+    return FIRMWARE_PLAYER_NAME;
+}
+
 const char *diagnostics_row_firmware(const void *context)
 {
     (void)context;

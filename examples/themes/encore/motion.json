@@ -1,0 +1,146 @@
+{
+  "version": "1.1.0",
+  "sha256": "4518ba1e364008c859f52b0e441fbcbefed4da2a40d0234b239052f55ae5b893",
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-320x170.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-170x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "home",
+      "file": "home-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-320x240.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "home",
+      "file": "home-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-240x320.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "power_on_00",
+      "file": "power-on-00.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_01",
+      "file": "power-on-01.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_02",
+      "file": "power-on-02.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_03",
+      "file": "power-on-03.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_04",
+      "file": "power-on-04.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_05",
+      "file": "power-on-05.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_06",
+      "file": "power-on-06.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_on_07",
+      "file": "power-on-07.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_00",
+      "file": "power-on-07.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_01",
+      "file": "power-on-06.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_02",
+      "file": "power-on-05.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_03",
+      "file": "power-on-04.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_04",
+      "file": "power-on-03.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_05",
+      "file": "power-on-02.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_06",
+      "file": "power-on-01.png",
+      "orientation": "any"
+    },
+    {
+      "slot": "power_off_07",
+      "file": "power-on-00.png",
+      "orientation": "any"
+    }
+  ]
+}

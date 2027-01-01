@@ -5,10 +5,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     fnv1a,
     main,
+    settings_file,
     IDENTITY,
     PROJECT,
 )
@@ -37,7 +38,7 @@ def baseline_jpeg():
 
 
 def root_track_tags():
-    from echo_emulator.music_library import id3_frame, syncsafe
+    from player_emulator.music_library import id3_frame, syncsafe
     frames = [id3_frame("TSSE", b"\x01\xff\xfe" + "Lavf59.16.100".encode("utf-16-le"), 3),
               id3_frame("TIT2", b"\x00Priceless 2023", 3),
               id3_frame("COMM", b"\x00XXX\x00www.example.com", 3),
@@ -48,7 +49,7 @@ def root_track_tags():
 
 
 def root_volume():
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     volume = Fat32Volume()
     volume.add_file("Another.mp3", TRACK, None, long_name=True)
     volume.add_file(ROOT_NAME, root_track_tags() + TRACK, None, long_name=True)
@@ -67,7 +68,7 @@ def wav_track(tags=b""):
 
 
 def playable_root_volume():
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     volume = Fat32Volume()
     volume.add_file("Another.wav", wav_track(), None, long_name=True)
     volume.add_file("Priceless 2023.wav", wav_track(root_track_tags()), None, long_name=True)
@@ -75,7 +76,29 @@ def playable_root_volume():
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+def album_volume():
+    from PIL import Image
+    from player_emulator.fat_volume import Fat32Volume
+    from player_emulator.music_library import id3_frame, syncsafe
+    volume = Fat32Volume()
+    volume.add_directory("Singles")
+    for title, disc, color in (("Alpha", 1, "red"), ("Beta", 1, "blue"),
+                               ("Delta", 2, "green"), ("Echo", 2, None)):
+        fields = [("TIT2", title), ("TPE1", "Tester"), ("TALB", "Singles"), ("TPOS", str(disc))]
+        frames = [id3_frame(key, b"\0" + value.encode(), 3) for key, value in fields]
+        if color:
+            image = io.BytesIO()
+            Image.new("RGB", (224, 224), color).save(image, "PNG")
+            frames.append(id3_frame("APIC", b"\0image/png\0\x03\0" + image.getvalue(), 3))
+        body = b"".join(frames) + bytes(PADDING)
+        track = wav_track(b"ID3\x03\0\0" + syncsafe(len(body)) + body)
+        volume.add_file(title + ".wav", track, directory="Singles", long_name=True)
+    volume.add_directory(IDENTITY.data_directory)
+    volume.add_file("covers.bin", bytes(128 * 1024), directory=IDENTITY.data_directory, long_name=True)
+    return volume
+
+
+class PlayerImageTest(PlayerImageHarness):
     def run_to_scratch_return(self, session):
         machine = session.machine
         machine.stop_at("hal_system_return_scratch")
@@ -94,9 +117,9 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(int.from_bytes(covers[16:20], "little"), fnv1a(b"\0" + ROOT_NAME.encode()))
         self.assert_healthy(session)
 
-    def test_now_playing_finds_the_cover_of_an_untagged_root_track(self):
+    def play_first(self, volume, count):
         from unicorn.arm_const import UC_ARM_REG_R0, UC_ARM_REG_R1
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         events = []
 
         def watch(machine):
@@ -107,8 +130,8 @@ class EchoImageTest(EchoImageHarness):
             machine.hook_symbol("debug_loop_event", recorded)
 
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
-                  volume=playable_root_volume(), module_elfs=self.module_elfs, prepare=watch)
-        done = (EVENT_SCAN, SCAN_COVERS_DONE << SCAN_PHASE_SHIFT | 1)
+                  volume=volume, module_elfs=self.module_elfs, prepare=watch)
+        done = (EVENT_SCAN, SCAN_COVERS_DONE << SCAN_PHASE_SHIFT | count)
         rig.machine.run(until=lambda: done in events,
                         until_ms=rig.machine.milliseconds() + self.session_module.FRAME_LIMIT_MS)
         self.assertIn(done, events)
@@ -117,6 +140,10 @@ class EchoImageTest(EchoImageHarness):
         rig.play_song(1)
         rig.run_for(1000)
         self.assertTrue(rig.audio.audible)
+        return rig, events
+
+    def test_now_playing_finds_the_cover_of_an_untagged_root_track(self):
+        rig, events = self.play_first(playable_root_volume(), 1)
         self.assertNotIn((EVENT_COVER, COVER_FULL | COVER_FOUND), events)
         rig.skip("next")
         rig.run_for(1500)
@@ -124,6 +151,22 @@ class EchoImageTest(EchoImageHarness):
         self.assertIn(COVER_FULL | COVER_FOUND, covers)
         self.assert_healthy(rig.session)
 
+    def test_now_playing_uses_track_then_disc_then_album_art_without_a_computer(self):
+        volume = album_volume()
+        volume.add_file("settings.bin", settings_file(0), directory=IDENTITY.data_directory)
+        rig, _ = self.play_first(volume, 3)
+        self.assertGreater(len(rig.session.fat().read(COVERS_PATH)), 128 * 1024)
+        for index, color in enumerate((0xF800, 0x001F, 0x0400, 0x0400)):
+            if index:
+                rig.skip("next")
+                rig.run_for(1500)
+            self.assertTrue(rig.audio.audible)
+            self.assertEqual(color, rig.machine.panel.frame[110 * 480 + 110], index)
+        rig.press("back", hold=1300)
+        rig.run_for(500)
+        self.assertEqual(0x0400, rig.machine.panel.frame[90 * 480 + 410])
+        self.assert_healthy(rig.session)
+
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

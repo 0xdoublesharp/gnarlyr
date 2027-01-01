@@ -477,7 +477,7 @@ static ListeningPlay big_play(uint32_t index, uint32_t first_day)
     uint32_t track = index * 7919u % BIG_TRACKS;
     uint32_t album = track / TRACKS_PER_ALBUM;
     ListeningPlay play = {.track = {0x10000u + track, 0x20000u + album,
-                                    0x30000u + album / ALBUMS_PER_ARTIST, (uint16_t)track},
+                                    0x30000u + album / ALBUMS_PER_ARTIST, (uint16_t)track, 0},
                           .length_ms = 240000,
                           .listened_ms = 120000 + index % 120000,
                           .end = LISTENING_FINISHED,

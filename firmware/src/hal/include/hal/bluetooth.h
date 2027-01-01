@@ -81,6 +81,7 @@ void hal_bluetooth_scan(void);
 void hal_bluetooth_stop_scan(void);
 void hal_bluetooth_connect(const HalBluetoothDevice *device);
 void hal_bluetooth_disconnect(void);
+void hal_bluetooth_forget_found(void);
 void hal_bluetooth_set_stream(bool on);
 void hal_bluetooth_service(void);
 const HalBluetoothStatus *hal_bluetooth_status(void);

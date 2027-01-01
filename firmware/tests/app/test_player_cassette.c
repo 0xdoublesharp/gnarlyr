@@ -101,7 +101,7 @@ static void a_hidden_song_on_a_side_is_passed_over_without_ending_the_side(void)
     player.cassette.split = 3;
     fixture.library.hidden = &hidden;
     player_requeue(&player);
-    CHECK_EQUAL(2, player.next_track);
+    CHECK_EQUAL(2, player.pending.track);
     fake_hal_audio_finish_track();
     player_update(&player, 100);
     CHECK(!player.cassette.flip);
@@ -141,7 +141,7 @@ static void stopping_after_a_song_leaves_the_tape_on_its_side_and_lets_the_playe
     player_toggle_pause(&player);
     CHECK_EQUAL(PLAYER_PLAYING, player.state);
     CHECK_EQUAL(0, player.cassette.side);
-    CHECK_EQUAL(1, player.next_track);
+    CHECK_EQUAL(1, player.pending.track);
 }
 
 static uint32_t spoken_position(void *context, uint16_t track, uint16_t after)

@@ -1,10 +1,12 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/utf8.h"
 #include "default_theme.h"
 #include "diagnostics_rows.h"
 #include "diagnostics_values.h"
 #include "fake_hal.h"
+#include "gfx/font.h"
 #include "gfx/text.h"
 #include "ui/label.h"
 
@@ -45,17 +47,42 @@ static void the_battery_row_shows_millivolts_and_the_charger_state(void)
     battery.charging = false;
     battery.charge_idle = true;
     diagnostics_battery_text(battery, text, sizeof text);
-    CHECK(text_is("3803 mV · Charging slowly", text));
+    CHECK(text_is("3803 mV • Charging slowly", text));
     battery.charge_idle = false;
     battery.percent = 100;
     diagnostics_battery_text(battery, text, sizeof text);
     CHECK(text_is("3803 mV full", text));
     battery.charge_disabled = true;
     diagnostics_battery_text(battery, text, sizeof text);
-    CHECK(text_is("3803 mV · Charging off", text));
+    CHECK(text_is("3803 mV • Charging off", text));
     battery.known = false;
     diagnostics_battery_text(battery, text, sizeof text);
     CHECK(text_is("Charging off", text));
+}
+
+static bool drawable_without_glyph_packs(const Font *font, const char *text)
+{
+    while (*text != '\0') {
+        uint32_t codepoint = utf8_next(&text);
+        if (font_find_glyph(font, codepoint)->codepoint != codepoint) {
+            return false;
+        }
+    }
+    return true;
+}
+
+static void the_battery_row_separator_draws_in_every_text_face_without_glyph_packs(void)
+{
+    char text[DIAGNOSTICS_VALUE_CAPACITY];
+    HalBattery battery = {
+        .known = true, .usb_power = true, .charge_idle = true, .millivolts = 4162};
+    diagnostics_battery_text(battery, text, sizeof text);
+    for (int size = 0; size < TEXT_SIZE_COUNT; size++) {
+        Theme theme = BOARD_THEME;
+        default_theme_set_text_size(&theme, (TextSize)size);
+        CHECK(drawable_without_glyph_packs(theme.fonts.small, text));
+        CHECK(drawable_without_glyph_packs(theme.fonts.body, text));
+    }
 }
 
 static void a_jack_row_shows_the_live_level_and_how_the_rom_left_the_pin(void)
@@ -179,6 +206,7 @@ int main(void)
         TEST_CASE(the_cpu_row_drops_the_share_when_audio_restarts),
         TEST_CASE(a_jack_row_shows_the_live_level_and_how_the_rom_left_the_pin),
         TEST_CASE(the_battery_row_shows_millivolts_and_the_charger_state),
+        TEST_CASE(the_battery_row_separator_draws_in_every_text_face_without_glyph_packs),
         TEST_CASE(the_clock_row_steps_up_from_the_current_speed_then_wraps),
         TEST_CASE(the_clock_row_shows_the_actual_speed),
     };

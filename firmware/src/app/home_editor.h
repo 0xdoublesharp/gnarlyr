@@ -15,7 +15,6 @@
 enum {
     HOME_EDITOR_ITEM_COUNT = SETTINGS_HOME_ITEM_COUNT - 1,
     HOME_EDITOR_ROWS = HOME_EDITOR_ITEM_COUNT + 1,
-    HOME_EDITOR_ACTION_COUNT = 2,
     HOME_EDITOR_TEXT_CAPACITY = 64
 };
 
@@ -31,6 +30,7 @@ typedef struct HomeEditorConfig {
     Toast *toast;
     bool (*changed)(void *context, Settings *next);
     void *context;
+    bool music;
 } HomeEditorConfig;
 
 typedef struct HomeEditor {
@@ -38,13 +38,9 @@ typedef struct HomeEditor {
     HomeEditorConfig config;
     ListModel model;
     ListView list;
-    MenuScreen actions;
-    MenuItem action_items[HOME_EDITOR_ACTION_COUNT];
-    uint8_t order[HOME_EDITOR_ITEM_COUNT];
-    int8_t target;
+    uint8_t order[SETTINGS_MUSIC_ITEM_COUNT];
     int8_t picked_from;
     bool moving;
-    bool pick_pending;
     uint32_t now_ms;
     char message[HOME_EDITOR_TEXT_CAPACITY];
 } HomeEditor;

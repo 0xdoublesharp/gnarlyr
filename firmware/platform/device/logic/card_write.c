@@ -40,7 +40,7 @@ bool card_stream_open(CardStream *stream, const CardStreamOps *ops, CardStreamSt
         several && (ops->counted || !start.read) && ops->pre_count(ops->context, start.count);
     uint8_t command = start.read ? (several ? CARD_READ_MULTIPLE_BLOCK : CARD_READ_SINGLE_BLOCK)
                                  : (several ? CARD_WRITE_MULTIPLE_BLOCK : CARD_WRITE_SINGLE_BLOCK);
-    *stream = (CardStream){ops, start.count, counted && ops->counted, false};
+    *stream = (CardStream){ops, start.count, counted && ops->counted, false, start.read};
     stream->failed = !ops->begin(ops->context, command, start.address, start.count);
     return !stream->failed;
 }
@@ -60,6 +60,6 @@ bool card_stream_close(CardStream *stream, bool complete)
     bool ended = complete && !stream->failed && ops->end(ops->context);
     bool stop = !ended || (stream->count > 1 && !stream->closed_ended);
     bool stopped = !stop || ops->stop(ops->context);
-    bool ready = ops->wait_ready(ops->context);
+    bool ready = (stream->read && ended && stopped) || ops->wait_ready(ops->context);
     return ended && stopped && ready;
 }

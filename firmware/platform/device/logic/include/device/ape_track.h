@@ -5,8 +5,8 @@
 #include "codec/flac.h"
 
 enum {
-    APE_LIMIT_BASE_MHZ = 100,
-    APE_LIMIT_BOOST_MHZ = 200,
+    APE_CLOCK_MHZ = 200,
+    APE_SAMPLES_PER_SECOND = 192000,
     APE_CONFIG_BYTES = 24,
     APE_RECORD_BYTES = 16,
     APE_VIRTUAL_END = 0x7FFFFFFF,
@@ -17,6 +17,7 @@ enum {
 
 typedef struct ApeTrack {
     uint32_t seek_offset;
+    uint32_t seek_base;
     uint32_t audio_start;
     uint32_t audio_end;
     uint32_t frames;
@@ -46,41 +47,6 @@ static inline bool ape_track_allowed(const ApeTrack *track)
            track->level % 1000 == 0 && (track->bits == 16 || track->bits == 24) &&
            track->channels >= 1 && track->channels <= 2 && track->rate >= 8000 &&
            track->rate <= 192000;
-}
-
-typedef struct ApePlaybackLimit {
-    uint16_t level;
-    uint32_t mono_rate;
-    uint32_t stereo_rate;
-    uint32_t boosted_stereo_rate;
-} ApePlaybackLimit;
-
-static inline uint32_t ape_track_clock_for(const ApePlaybackLimit *limit, const ApeTrack *track)
-{
-    bool mono = track->channels == 1;
-    uint32_t base = mono ? limit->mono_rate : limit->stereo_rate;
-    uint32_t boosted = mono ? limit->mono_rate : limit->boosted_stereo_rate;
-    return track->rate <= base      ? APE_LIMIT_BASE_MHZ
-           : track->rate <= boosted ? APE_LIMIT_BOOST_MHZ
-                                    : 0;
-}
-
-static inline uint32_t ape_track_clock(const ApeTrack *track)
-{
-    static const ApePlaybackLimit LIMITS[] = {
-        {1000, 192000, 96000, 192000},
-        {2000, 192000, 48000, 96000},
-        {3000, 96000, 48000, 48000},
-    };
-    if (!ape_track_allowed(track)) {
-        return 0;
-    }
-    for (uint32_t index = 0; index < sizeof LIMITS / sizeof LIMITS[0]; index++) {
-        if (track->level == LIMITS[index].level) {
-            return ape_track_clock_for(&LIMITS[index], track);
-        }
-    }
-    return 0;
 }
 
 bool ape_track_realtime(const ApeTrack *track, uint32_t clock_mhz);

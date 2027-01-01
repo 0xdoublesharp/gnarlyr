@@ -10,26 +10,31 @@
 
 typedef struct ModuleSpan {
     uint32_t offset;
-    uint32_t size;
+    uint16_t size;
+    uint8_t module;
 } ModuleSpan;
 
-static const ModuleSpan SPANS[SCREEN_MODULE_COUNT] = {
-    [SCREEN_MODULE_EQUALIZER] = {offsetof(AppScreens, modules.equalizer), sizeof(EqualizerUi)},
-    [SCREEN_MODULE_LIBRARY] = {offsetof(AppScreens, modules.library), sizeof(LibraryModuleScreens)},
-    [SCREEN_MODULE_LISTENING] = {offsetof(AppScreens, modules.listening),
-                                 sizeof(ProfileModuleScreens)},
-    [SCREEN_MODULE_VIEWS] = {offsetof(AppScreens, modules.views), sizeof(ViewsModuleScreens)},
-    [SCREEN_MODULE_PLAYING] = {offsetof(AppScreens, modules.playing), sizeof(PlayingModuleScreens)},
-    [SCREEN_MODULE_SETTINGS] = {offsetof(AppScreens, modules.settings),
-                                sizeof(SettingsModuleScreens)},
+// Keep the table dense. Module numbers also include non-screen overlays.
+#define SPAN(field, id)                                                                            \
+    {offsetof(AppScreens, modules.field), sizeof(((AppScreens *)0)->modules.field),                \
+     SCREEN_MODULE_##id}
+static const ModuleSpan SPANS[] = {
+    SPAN(views.clock, CLOCK), SPAN(views.calendar, CLOCK), SPAN(views, VIEWS),
+    SPAN(playing, PLAYING),   SPAN(library, LIBRARY),      SPAN(listening, LISTENING),
+    SPAN(settings, SETTINGS), SPAN(equalizer, EQUALIZER),  SPAN(format, FORMAT),
 };
+#undef SPAN
 
 ScreenModule screen_modules_playing(const AppScreens *screens)
 {
     const SettingsStore *store = screens->context.settings;
-    bool visual = store != NULL &&
-                  settings_now_playing_uses_stage(settings_now_playing_style(&store->settings));
-    return visual && !screens->stage_missing ? SCREEN_MODULE_STAGE : SCREEN_MODULE_PLAYING;
+    NowPlayingStyle style =
+        store != NULL ? settings_now_playing_style(&store->settings) : NOW_PLAYING_COVER;
+    bool disc = screens->context.player != NULL && screens->context.player->disc.minutes != 0;
+    if (screens->stage_missing || (!disc && !settings_now_playing_uses_stage(style))) {
+        return SCREEN_MODULE_PLAYING;
+    }
+    return disc || style != NOW_PLAYING_CASSETTE ? SCREEN_MODULE_STAGE : SCREEN_MODULE_TAPE;
 }
 
 ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
@@ -39,12 +44,9 @@ ScreenModule screen_modules_of(const AppScreens *screens, const Screen *screen)
         screen == &screens->now_playing.screen) {
         return screen_modules_playing(screens);
     }
-    if (at - offsetof(AppScreens, modules.format) < sizeof(FormatModuleScreens)) {
-        return SCREEN_MODULE_FORMAT;
-    }
-    for (int module = SCREEN_MODULE_NONE + 1; module < SCREEN_MODULE_COUNT; module++) {
-        if (at - SPANS[module].offset < SPANS[module].size) {
-            return (ScreenModule)module;
+    for (unsigned i = 0; i < sizeof SPANS / sizeof *SPANS; i++) {
+        if (at - SPANS[i].offset < SPANS[i].size) {
+            return (ScreenModule)SPANS[i].module;
         }
     }
     return SCREEN_MODULE_NONE;
@@ -55,8 +57,7 @@ static void drop_settings_preview(AppScreens *screens, SettingsScreens *settings
     const Settings *saved = &screens->context.settings->settings;
     settings->preview = (SettingsPreview){.choice = STRING_COUNT};
     settings_store_apply_hardware(saved);
-    player_set_replay_gain(screens->context.player, (ReplayGainMode)saved->replay_gain_mode,
-                           saved->prevent_clipping);
+    player_set_replay_gain(screens->context.player, saved->replay_gain);
 }
 
 static void cancel_settings_previews(AppScreens *screens)
@@ -111,8 +112,18 @@ static void cancel_theme_preview(AppScreens *screens)
     }
 }
 
+static void cancel_listening_export(AppScreens *screens)
+{
+    const ScreenModuleEntry *loaded = hal_system_loaded_module();
+    if (loaded != NULL && loaded->magic == SCREEN_MODULE_MAGIC(SCREEN_MODULE_LISTENING) &&
+        (screens->bound_modules & (1u << SCREEN_MODULE_LISTENING)) != 0) {
+        ((const ListeningModuleEntry *)loaded)->cancel(screens);
+    }
+}
+
 void screen_modules_cancel_previews(AppScreens *screens)
 {
+    cancel_listening_export(screens);
     cancel_theme_preview(screens);
     cancel_settings_previews(screens);
     cancel_equalizer_previews(screens);
@@ -120,6 +131,9 @@ void screen_modules_cancel_previews(AppScreens *screens)
 
 const ScreenModuleEntry *screen_modules_use(AppScreens *screens, ScreenModule module)
 {
+    if (module != SCREEN_MODULE_LISTENING) {
+        cancel_listening_export(screens);
+    }
     if (screens->context.themes == NULL || !screens->context.themes->previewing) {
         if (module != SCREEN_MODULE_SETTINGS) {
             cancel_settings_previews(screens);
@@ -129,7 +143,7 @@ const ScreenModuleEntry *screen_modules_use(AppScreens *screens, ScreenModule mo
         }
     }
     const ScreenModuleEntry *entry = hal_system_load_module((uint32_t)module);
-    if (module == SCREEN_MODULE_STAGE &&
+    if ((module == SCREEN_MODULE_STAGE || module == SCREEN_MODULE_TAPE) &&
         (entry == NULL || entry->magic != SCREEN_MODULE_MAGIC(module))) {
         screens->stage_missing = true;
         module = SCREEN_MODULE_PLAYING;

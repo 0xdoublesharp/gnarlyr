@@ -47,5 +47,5 @@ typedef struct EntrySet {
 } EntrySet;
 
 bool exfat_read_set(FatVolume *volume, FatFile *directory, uint32_t index, EntrySet *set);
-void exfat_read_names(FatVolume *volume, FatFile *directory, uint32_t first, const EntrySet *set);
+bool exfat_read_names(FatVolume *volume, FatFile *directory, uint32_t first, const EntrySet *set);
 bool exfat_file_from_set(const EntrySet *set, FatFile *found);

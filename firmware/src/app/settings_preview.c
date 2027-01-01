@@ -1,5 +1,7 @@
 #include "settings_preview.h"
 
+#include <string.h>
+
 #include "hal/audio.h"
 #include "hal/display.h"
 #include "settings_screens.h"
@@ -23,21 +25,32 @@ void settings_preview_apply(Settings *settings, SettingsPreview preview)
         settings->text_size = (TextSize)preview.index;
         break;
     case STR_ORIENTATION:
-        settings->orientation = (Orientation)preview.index;
+        settings->orientation = orientation_at(preview.index);
         break;
     case STR_OUTPUT:
         settings->output = (OutputJack)preview.index;
         break;
     case STR_REPLAY_GAIN:
-        settings->replay_gain_mode = (uint8_t)preview.index;
+        settings->replay_gain.mode = (uint8_t)preview.index;
         break;
     case STR_PREVENT_CLIPPING:
-        settings->prevent_clipping = preview.index != 0;
+        settings->replay_gain.prevent_clipping = preview.index != 0;
+        break;
+    case STR_REPLAY_GAIN_PREAMP:
+        settings->replay_gain.preamp = (int8_t)(preview.index + REPLAY_GAIN_PREAMP_MIN);
+        break;
+    case STR_REPLAY_GAIN_UNTAGGED:
+        settings->replay_gain.untagged = (uint8_t)preview.index;
         break;
     default:
         break;
     }
 }
+
+_Static_assert((int)OUTPUT_AUTO == (int)HAL_AUDIO_OUTPUT_AUTO &&
+                   (int)OUTPUT_SINGLE_ENDED == (int)HAL_AUDIO_OUTPUT_SINGLE_ENDED &&
+                   (int)OUTPUT_BALANCED == (int)HAL_AUDIO_OUTPUT_BALANCED,
+               "saved and HAL outputs match");
 
 static void apply_changes(const Settings *before, const Settings *after, Player *player)
 {
@@ -45,14 +58,10 @@ static void apply_changes(const Settings *before, const Settings *after, Player 
         hal_display_set_brightness(after->brightness);
     }
     if (before->output != after->output) {
-        static const HalAudioOutput OUTPUTS[OUTPUT_JACK_COUNT] = {
-            HAL_AUDIO_OUTPUT_AUTO, HAL_AUDIO_OUTPUT_SINGLE_ENDED, HAL_AUDIO_OUTPUT_BALANCED};
-        hal_audio_set_output(OUTPUTS[after->output]);
+        hal_audio_set_output((HalAudioOutput)after->output);
     }
-    if (before->replay_gain_mode != after->replay_gain_mode ||
-        before->prevent_clipping != after->prevent_clipping) {
-        player_set_replay_gain(player, (ReplayGainMode)after->replay_gain_mode,
-                               after->prevent_clipping);
+    if (memcmp(&before->replay_gain, &after->replay_gain, sizeof before->replay_gain) != 0) {
+        player_set_replay_gain(player, after->replay_gain);
     }
 }
 

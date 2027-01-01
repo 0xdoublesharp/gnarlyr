@@ -36,29 +36,59 @@ uint32_t fat_exfat_utc_stamp(uint32_t timestamp, uint8_t utc_offset)
     return local - (uint32_t)utc_offset_half_seconds(utc_offset);
 }
 
-bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
+bool exfat_next_item(FatVolume *volume, FatDirCursor *cursor, FatDirItem *found, char *name,
+                     size_t name_capacity)
 {
+    if (cursor->failed) {
+        return false;
+    }
     while (cursor->index < MAXIMUM_DIRECTORY_ENTRIES) {
         uint32_t index = cursor->index;
         const uint8_t *entry = fat_read_entry(volume, &cursor->directory, index);
-        if (entry == NULL || entry[0] == ENTRY_END) {
+        if (entry == NULL) {
+            cursor->failed = volume->read_error;
+            return false;
+        }
+        if (entry[0] == ENTRY_END) {
             return false;
         }
         EntrySet set = {.secondaries = 0};
         if (entry[0] != ENTRY_FILE || !exfat_read_set(volume, &cursor->directory, index, &set)) {
+            if (volume->read_error) {
+                cursor->failed = true;
+                return false;
+            }
             cursor->index++;
             continue;
         }
         cursor->index += 1u + set.secondaries;
-        exfat_read_names(volume, &cursor->directory, index + 1, &set);
-        if (exfat_file_from_set(&set, &found->file)) {
-            found->hidden = set.hidden;
-            found->modified = fat_exfat_utc_stamp(set.modified, set.utc_offset);
-            found->listed_size = set.data_low;
-            fat_utf8_from_units(volume->long_name, set.name_length, found->name,
-                                sizeof found->name);
-            return true;
+        if (exfat_read_names(volume, &cursor->directory, index + 1, &set)) {
+            if (exfat_file_from_set(&set, &found->file)) {
+                found->hidden = set.hidden;
+                found->modified = fat_exfat_utc_stamp(set.modified, set.utc_offset);
+                found->listed_size = set.data_low;
+                if (name_capacity > 0) {
+                    fat_utf8_from_units(fat_long_name, set.name_length, name, name_capacity);
+                }
+                return true;
+            }
+        } else if (volume->read_error) {
+            cursor->failed = true;
+            return false;
         }
     }
     return false;
+}
+
+bool exfat_next_entry(FatVolume *volume, FatDirCursor *cursor, FatDirEntry *found)
+{
+    FatDirItem item;
+    if (!exfat_next_item(volume, cursor, &item, found->name, sizeof found->name)) {
+        return false;
+    }
+    found->file = item.file;
+    found->hidden = item.hidden;
+    found->modified = item.modified;
+    found->listed_size = item.listed_size;
+    return true;
 }

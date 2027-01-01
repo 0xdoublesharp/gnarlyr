@@ -4,7 +4,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, IDENTITY, main
+from player_image_harness import PlayerImageHarness, IDENTITY, main
 
 HOLD_MS = 1300
 HIDE_ROW = 6
@@ -20,11 +20,11 @@ def short_wav():
                        16, 1, 1, 8000, 16000, 2, 16, b"data", len(pcm)) + pcm
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_song_is_hidden_and_another_deleted_from_its_actions(self):
-        from echo_emulator.fat_reader import FatReader
-        from echo_emulator.fat_volume import Fat32Volume
-        from echo_emulator.playback import Rig
+        from player_emulator.fat_reader import FatReader
+        from player_emulator.fat_volume import Fat32Volume
+        from player_emulator.playback import Rig
 
         volume = Fat32Volume()
         for name in ("A.wav", "B.wav", "C.wav"):
@@ -60,4 +60,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

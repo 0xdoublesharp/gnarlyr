@@ -12,8 +12,10 @@ SECTIONS
     {
         LONG(0) LONG(0) LONG(0) LONG(0)
         KEEP(*(.rodata.USB_OVERLAY_ENTRY))
-        *(.text .text.*)
-        *(.rodata .rodata.*)
+        *(SORT_BY_ALIGNMENT(.text) SORT_BY_ALIGNMENT(.text.*))
+        KEEP(*(.debug_seam .debug_seam.*))
+        *(SORT_BY_ALIGNMENT(.rodata) SORT_BY_ALIGNMENT(.rodata.*))
+        KEEP(*(.debug_seam_ro .debug_seam_ro.*))
         . = ALIGN(4);
     } > USB_IMAGE
 

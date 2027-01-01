@@ -1,5 +1,7 @@
 #include "device/sd_card.h"
 
+#include <stddef.h>
+
 #include "device/mmc_clock.h"
 
 #define VOLTAGE_WINDOW 0x00FF8000u
@@ -117,7 +119,7 @@ static uint32_t csd_bits(const uint32_t csd[4], int start, int size)
     return value & ((1u << size) - 1);
 }
 
-static uint32_t csd_sectors(const uint32_t csd[4])
+uint32_t sd_csd_sectors(const uint32_t csd[4])
 {
     if (csd_bits(csd, 126, 2) == 1) {
         return (csd_bits(csd, 48, 22) + 1) * 1024u;
@@ -142,7 +144,7 @@ static bool identify(const SdHost *host, SdCard *card)
     if (csd_bits(words, 126, 2) == 1 && !card->high_capacity) {
         return false;
     }
-    card->sector_count = csd_sectors(words);
+    card->sector_count = sd_csd_sectors(words);
     card->high_speed = csd_bits(words, SWITCH_COMMAND_CLASS_BIT, 1) != 0;
     uint32_t write_shift = csd_bits(words, 22, 4);
     uint32_t erase_blocks = csd_bits(words, 46, 1) != 0 ? 1 : csd_bits(words, 39, 7) + 1;
@@ -189,7 +191,8 @@ static bool switch_high_speed(const SdHost *host, const SdCard *card)
     uint32_t status[16];
     const uint8_t *bytes = (const uint8_t *)status;
     uint32_t response;
-    return host->switch_status(host->context, SD_CHECK_HIGH_SPEED, status) &&
+    return host->switch_status != NULL &&
+           host->switch_status(host->context, SD_CHECK_HIGH_SPEED, status) &&
            high_speed_status(bytes) &&
            host->switch_status(host->context, SD_SWITCH_HIGH_SPEED, status) &&
            high_speed_status(bytes) &&

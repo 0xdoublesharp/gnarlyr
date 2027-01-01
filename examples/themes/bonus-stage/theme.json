@@ -1,0 +1,215 @@
+{
+  "id": "530982a9-9041-46b3-91d3-1fed2d025cd3",
+  "name": "Bonus Stage",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "graphite",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#110e2c",
+    "text": "#fff9da",
+    "text_secondary": "#efefff",
+    "text_tertiary": "#dedaff",
+    "selection_background": "#432989",
+    "selection_top": "#5638a9",
+    "selection_shine": "#b3fff6",
+    "selection_text": "#ffffff",
+    "header_background": "#201952",
+    "header_top": "#292574",
+    "header_text": "#fff9da",
+    "divider": "#56398c",
+    "scrollbar_thumb": "#ff88ba",
+    "danger": "#ff769d",
+    "success": "#c4ff55",
+    "chevron": "#a4eaff",
+    "accent": "#30efd8",
+    "accent_alt": "#ff73bc",
+    "backdrop_top": "#110e2c",
+    "backdrop_bottom": "#482373"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "list",
+      "file": "list-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-480x222.png",
+      "orientation": "landscape",
+      "codec": "lossless"
+    },
+    {
+      "slot": "home",
+      "file": "home-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-222x480.png",
+      "orientation": "portrait",
+      "codec": "lossless"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png"
+    },
+    {
+      "slot": "icon_music",
+      "file": "icon-music.png"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "icon-mixtape.png"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "icon-diagnostics.png"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "icon-usb.png"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "icon-settings.png"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "icon-timeout.png"
+    },
+    {
+      "slot": "icon_audio",
+      "file": "icon-audio.png"
+    },
+    {
+      "slot": "icon_audiobook",
+      "file": "icon-audiobook.png"
+    },
+    {
+      "slot": "icon_podcast",
+      "file": "icon-podcast.png"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "icon-now-playing.png"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "icon-logo.png"
+    },
+    {
+      "slot": "icon_play",
+      "file": "icon-play.png"
+    },
+    {
+      "slot": "icon_pause",
+      "file": "icon-pause.png"
+    },
+    {
+      "slot": "icon_next",
+      "file": "icon-next.png"
+    },
+    {
+      "slot": "icon_previous",
+      "file": "icon-previous.png"
+    },
+    {
+      "slot": "icon_playing",
+      "file": "icon-playing.png"
+    },
+    {
+      "slot": "icon_queue",
+      "file": "icon-queue.png"
+    },
+    {
+      "slot": "icon_speaker",
+      "file": "icon-speaker.png"
+    },
+    {
+      "slot": "icon_album_small",
+      "file": "icon-album-small.png"
+    },
+    {
+      "slot": "icon_shuffle_small",
+      "file": "icon-shuffle-small.png"
+    },
+    {
+      "slot": "icon_bolt",
+      "file": "icon-bolt.png"
+    },
+    {
+      "slot": "icon_lock",
+      "file": "icon-lock.png"
+    },
+    {
+      "slot": "icon_plug",
+      "file": "icon-plug.png"
+    },
+    {
+      "slot": "icon_song_small",
+      "file": "icon-song-small.png"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 64
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 25
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 8
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 5
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 15
+    },
+    {
+      "kind": "scene",
+      "target": "pulse",
+      "value": 1
+    },
+    {
+      "kind": "wait_frame_ms",
+      "target": "time",
+      "value": 87
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

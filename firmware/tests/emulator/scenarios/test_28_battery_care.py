@@ -3,10 +3,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     struct,
+    CONNECTIONS_USB_MODE_ROW,
     GPIO_DATA,
     IDENTITY,
     KEY_NEXT,
@@ -30,7 +31,7 @@ UNPLUG_HOLD_MS = 2200
 CONNECTIONS_GROUP = 5
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def watch_battery_reads(self, machine):
         from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0
         readings = []
@@ -57,7 +58,7 @@ class EchoImageTest(EchoImageHarness):
         return readings
 
     def test_usb_only_keeps_usb_supply_on_and_restores_charging_for_low_voltage(self):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
         answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
         settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
@@ -131,7 +132,7 @@ class EchoImageTest(EchoImageHarness):
 
 
     def battery_care_session(self, care=CARE_80):
-        from echo_emulator.fat_volume import Fat32Volume
+        from player_emulator.fat_volume import Fat32Volume
         settings = bytearray(self.saved_settings(4, 5, shuffle=0))
         answer = settings[USB_CONNECT_BYTE] & ~USB_CONNECT_MASK
         settings[USB_CONNECT_BYTE] = answer | USB_CONNECT_CHARGE
@@ -201,7 +202,8 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(pins(), (False, False))
         self.assertTrue(readings[-1][3] and readings[-1][4], readings[-1])
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         self.assertEqual(machine.reached.get("plug_modes_choices"), 1)
         for key in (KEY_NEXT,) * FULL_ONCE_ROWS_BELOW_CHARGE + (KEY_PLAY,):
@@ -292,7 +294,8 @@ class EchoImageTest(EchoImageHarness):
             until=lambda: self.usb_supply_pins(machine) == (0, 0),
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         for key in (KEY_NEXT,) * FULL_ONCE_ROWS_BELOW_CHARGE + (KEY_PLAY,):
             self.press(machine, key)
@@ -332,7 +335,8 @@ class EchoImageTest(EchoImageHarness):
             until=lambda: self.usb_supply_pins(machine) == (0, 0),
             until_ms=machine.milliseconds() + PIN_SETTLE_MS))
         self.open_settings(machine)
-        for key in (KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY, KEY_NEXT, KEY_PLAY):
+        for key in ((KEY_NEXT,) * CONNECTIONS_GROUP + (KEY_PLAY,) +
+                    (KEY_NEXT,) * CONNECTIONS_USB_MODE_ROW + (KEY_PLAY,)):
             self.press(machine, key)
         listens.clear()
         for key in (KEY_NEXT, KEY_PLAY):
@@ -377,4 +381,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

@@ -3,6 +3,7 @@
 
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "hal/board_caps.h"
 #include "hal/clock.h"
 
 enum {
@@ -12,6 +13,24 @@ enum {
 const StringId SETTINGS_ACTION_SLEEP_LABELS[SLEEP_TIMER_OPTION_COUNT] = {
     STR_OFF,        STR_MINUTES_15,  STR_MINUTES_30,      STR_MINUTES_45,       STR_MINUTES_60,
     STR_MINUTES_90, STR_MINUTES_120, STR_SLEEP_END_TRACK, STR_SLEEP_END_CHAPTER};
+const StringId SETTINGS_ACTION_SHUFFLE_LABELS[SHUFFLE_MODE_COUNT] = {STR_OFF, STR_SHUFFLE_SONGS,
+                                                                     STR_SHUFFLE_ALBUMS};
+const StringId SETTINGS_ACTION_REPEAT_LABELS[REPEAT_MODE_COUNT] = {STR_OFF, STR_REPEAT_MODE_ONE,
+                                                                   STR_REPEAT_MODE_ALL};
+const StringId SETTINGS_ACTION_NOW_PLAYING_LABELS[NOW_PLAYING_STYLE_COUNT] = {
+    STR_NOW_PLAYING_COVER,
+    STR_NOW_PLAYING_EDGE_TO_EDGE,
+    BOARD_OPEN_REEL ? STR_NOW_PLAYING_REELS : STR_NOW_PLAYING_CASSETTE,
+    STR_NOW_PLAYING_VU,
+    STR_NOW_PLAYING_SPECTRUM,
+    STR_NOW_PLAYING_SCOPE,
+    STR_NOW_PLAYING_STEREO_WAVE};
+static const uint8_t NOW_PLAYING_ROWS[NOW_PLAYING_STYLE_COUNT] = {0, 2, 3, 4, 1, 5, 6};
+static const uint8_t NOW_PLAYING_STYLES[NOW_PLAYING_STYLE_COUNT] = {
+    NOW_PLAYING_COVER,    NOW_PLAYING_EDGE_TO_EDGE, NOW_PLAYING_CASSETTE,   NOW_PLAYING_VU,
+    NOW_PLAYING_SPECTRUM, NOW_PLAYING_SCOPE,        NOW_PLAYING_STEREO_WAVE};
+const char *const SETTINGS_ACTION_BRIGHTNESS_LABELS[SETTINGS_BRIGHTNESS_OPTIONS] = {
+    "1", "2", "3", "4", "5", "6", "7", "8", "9", "10"};
 
 static const Settings *settings_of(const void *context)
 {
@@ -99,7 +118,7 @@ void settings_action_choose_sleep(void *context, int index)
 
 int settings_action_current_replay_gain(const void *context)
 {
-    return settings_of(context)->replay_gain_mode;
+    return settings_of(context)->replay_gain.mode;
 }
 
 void settings_action_choose_replay_gain(void *context, int index)
@@ -107,26 +126,23 @@ void settings_action_choose_replay_gain(void *context, int index)
     SettingsContext *settings = context;
     Settings next;
     settings_action_candidate(settings, &next);
-    next.replay_gain_mode = (uint8_t)index;
+    next.replay_gain.mode = (uint8_t)index;
     if (settings_action_publish(settings, &next)) {
-        player_set_replay_gain(settings->player, (ReplayGainMode)index, next.prevent_clipping);
+        player_set_replay_gain(settings->player, next.replay_gain);
     }
 }
 
 int settings_action_current_now_playing(const void *context)
 {
-    NowPlayingStyle style = settings_now_playing_style(settings_of(context));
-    return style == NOW_PLAYING_COVER ? 0 : style == NOW_PLAYING_EDGE_TO_EDGE ? 1 : (int)style + 1;
+    return NOW_PLAYING_ROWS[settings_now_playing_style(settings_of(context))];
 }
 
 void settings_action_choose_now_playing(void *context, int index)
 {
     Settings next;
     settings_action_candidate(context, &next);
-    NowPlayingStyle style = index == 0   ? NOW_PLAYING_COVER
-                            : index == 1 ? NOW_PLAYING_EDGE_TO_EDGE
-                                         : (NowPlayingStyle)(index - 1);
-    settings_set_now_playing_style(&next, style);
+    bool known = index >= 0 && index < NOW_PLAYING_STYLE_COUNT;
+    settings_set_now_playing_style(&next, (NowPlayingStyle)(known ? NOW_PLAYING_STYLES[index] : 0));
     settings_action_publish(context, &next);
 }
 

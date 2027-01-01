@@ -19,6 +19,7 @@ typedef struct ChargeScreenLayout {
     Rect status;
     Rect voltage;
     Rect detail;
+    Rect hint;
 } ChargeScreenLayout;
 
 ChargeScreenLayout charge_screen_art_layout(const Theme *theme);
@@ -29,5 +30,5 @@ const char *charge_screen_usb_title(AppUsbView view);
 void charge_art_observe(HalBattery battery, uint32_t now_ms);
 void charge_art_draw(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms);
 void charge_screen_draw_at(Canvas *canvas, const Theme *theme, HalBattery battery, uint32_t now_ms);
-void charge_screen_text(HalBattery battery, char *text, size_t capacity);
+const char *charge_screen_text(HalBattery battery);
 void charge_screen_level_text(HalBattery battery, char *text, size_t capacity);

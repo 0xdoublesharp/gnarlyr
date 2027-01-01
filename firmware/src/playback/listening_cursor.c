@@ -38,6 +38,7 @@ static bool decode_record(const uint8_t *bytes, ListeningRecord *record)
     record->sequence = store_get32(bytes + RECORD_SEQUENCE);
     record->boot = store_get32(bytes + RECORD_BOOT);
     decode_play(bytes, &record->play);
+    record->play.track.snapshot = (uint16_t)(1 + record->sequence % LISTENING_LOG_CAPACITY);
     return true;
 }
 

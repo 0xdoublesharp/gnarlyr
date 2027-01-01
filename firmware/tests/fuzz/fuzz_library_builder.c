@@ -157,6 +157,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
             .number = (bytes[6] & 8u) != 0 ? 0 : (uint8_t)(1 + bytes[3] % 40),
             .duration_ms = (uint32_t)bytes[4] * 1000u,
             .album_artist_guessed = (bytes[0] & 2u) != 0,
+            .album_guessed = (bytes[2] & 8u) != 0,
             .start_ms = (uint32_t)bytes[5] * 100u,
             .end_ms = (bytes[7] & 8u) != 0 ? 0 : (uint32_t)(bytes[5] + bytes[6] + 1u) * 100u,
             .sheet = (bytes[1] & 3u) == 0   ? NULL

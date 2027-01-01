@@ -44,7 +44,8 @@ static void add_library_files(uint8_t control)
         }
     }
     if ((control & 64u) == 0) {
-        music_record_write(&(MusicRecord){.card = {.complete = true}});
+        music_record_write(&(MusicRecord){.card = {.complete = true},
+                                          .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     }
     fake_hal_fail_music_writes((control & 128u) != 0);
 }

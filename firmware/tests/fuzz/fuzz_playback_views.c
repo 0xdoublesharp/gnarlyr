@@ -56,7 +56,7 @@ static void exercise_helpers(const uint8_t *data, size_t size)
     uint32_t preview = now_playing_scrub_preview(&scrub, (uint32_t)delta);
     fuzz_require(duration == 0 ? preview == position : preview <= duration);
     now_playing_progress_width(position, duration, first);
-    now_playing_volume_width(first, second);
+    now_playing_volume_width(first, (position & 1u) != 0, second);
     NowPlayingFeedback feedback =
         now_playing_feedback_for(command, (PlayerState)(second % (PLAYER_PAUSED + 1)));
     now_playing_feedback_visible(feedback, position, duration);

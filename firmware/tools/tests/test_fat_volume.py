@@ -3,8 +3,8 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.fat_reader import FatReader
-from echo_emulator.fat_volume import Fat32Volume
+from player_emulator.fat_reader import FatReader
+from player_emulator.fat_volume import Fat32Volume
 
 SECTOR = 512
 

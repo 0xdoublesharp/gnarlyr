@@ -121,7 +121,7 @@ static bool sheet_lists(const Library *library, uint16_t folder, uint16_t track)
     return false;
 }
 
-static uint16_t listing_folder(const Library *library, uint16_t track)
+uint16_t hidden_tracks_folder(const Library *library, uint16_t track)
 {
     LibraryTrack record;
     LibraryFolder holder;
@@ -157,7 +157,7 @@ void hidden_tracks_exclude(HiddenTracks tracks, LibraryHidden *set, uint16_t tra
     }
     set->titles[at] = title;
     set->tracks[set->count] = track;
-    set->folders[set->count++] = listing_folder(library, track);
+    set->folders[set->count++] = hidden_tracks_folder(library, track);
 }
 
 static void include_at(HiddenTracks tracks, LibraryHidden *set, uint16_t index)

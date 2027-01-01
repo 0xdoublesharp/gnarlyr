@@ -20,9 +20,9 @@ typedef struct CardFormatScreen {
     HalCardInfo card;
     uint32_t shown_ms;
     uint32_t progress_ms;
+    StringId notice;
     uint8_t phase;
     bool erase;
-    char message[192];
 } CardFormatScreen;
 
 void card_format_screen_bind(CardFormatScreen *screen, CardFormatConfig config);

@@ -15,6 +15,9 @@ enum {
     IMAGE_STEP_SHIFT = 16
 };
 
+#define IMAGE_CHANNELS 0x07E0F81Fu
+#define IMAGE_SPREAD(color) (((uint32_t)(color) | (uint32_t)(color) << 16) & IMAGE_CHANNELS)
+
 typedef struct Sampler {
     const Color *column;
     uint32_t position;

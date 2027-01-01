@@ -20,11 +20,13 @@
 #define PWM_CONTROL_RUN 0x00010003u
 
 enum {
-    CLEAR_ROWS = 1,
+    CLEAR_ROWS = 4,
     PWM_GATE = 0x90,
     PWM_RESET = 0x17,
     PWM_RESET_MS = 1
 };
+_Static_assert(HAL_DISPLAY_WIDTH * CLEAR_ROWS * sizeof(uint16_t) <= sizeof board_scratch,
+               "display clear rows fit in board scratch");
 
 static const GpioPin BACKLIGHT = {2, 4};
 

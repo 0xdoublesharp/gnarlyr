@@ -541,12 +541,14 @@ uint32_t tags_skip_id3v2(const TagReader *reader, bool stop_at_empty)
     while (tag_read(reader, offset, header, sizeof header) &&
            tag_same_text((const char *)header, 3, "ID3")) {
         uint32_t size = bytes_synchsafe(header + 6);
+        uint32_t footer = header[3] == 4 && (header[5] & FLAG_FOOTER) != 0 ? HEADER_SIZE : 0;
         empty = size == 0 ? empty + 1 : 0;
         if (empty > (stop_at_empty ? 0u : MAX_EMPTY_HEADERS) ||
-            size > reader->size - offset - HEADER_SIZE) {
+            size > reader->size - offset - HEADER_SIZE ||
+            footer > reader->size - offset - HEADER_SIZE - size) {
             break;
         }
-        offset += HEADER_SIZE + size;
+        offset += HEADER_SIZE + size + footer;
     }
     return offset;
 }
@@ -560,7 +562,8 @@ bool tags_read_id3v2(TagReader *reader, uint32_t offset, uint32_t *tag_size)
     }
     Id3Tag tag = {.start = offset, .version = header[3], .unsync = (header[5] & FLAG_UNSYNC) != 0};
     uint32_t size = bytes_synchsafe(header + 6);
-    *tag_size = HEADER_SIZE + size + ((header[5] & FLAG_FOOTER) != 0 ? HEADER_SIZE : 0);
+    *tag_size =
+        HEADER_SIZE + size + (tag.version == 4 && (header[5] & FLAG_FOOTER) != 0 ? HEADER_SIZE : 0);
     uint32_t cursor = offset + HEADER_SIZE;
     uint32_t available = reader->size - cursor;
     tag.end = cursor + (size < available ? size : available);

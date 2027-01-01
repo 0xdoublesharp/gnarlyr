@@ -4,15 +4,19 @@ import io
 import posixpath
 import struct
 import sys
+import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from art_codec import rgb565
 import library_index
-from fnv import fnv1a
+from fnv import FNV_PRIME, fnv1a
 
 MAGIC = b"DSCV"
 VERSION = 1
 FULL_SIZE = 222
+NEO_SIZE = 240
+COVER_SIZES = (FULL_SIZE, NEO_SIZE)
 HALF_SIZE = 56
 HEADER = struct.Struct("<4sHHHHI")
 ENTRY = struct.Struct("<II")
@@ -28,9 +32,6 @@ FOLDER_IMAGE_SUFFIXES = (".jpg", ".jpeg", ".png")
 MAX_COVERS = 0xFFFF
 STAMP = struct.Struct("<I")
 STAMP_NUMBERS = struct.Struct("<III")
-RECORD_BYTES = (FULL_SIZE * FULL_SIZE + HALF_SIZE * HALF_SIZE) * 2
-SLOT_BYTES = ENTRY.size + STAMP.size + RECORD_BYTES
-EMBEDDED_ART = 3
 FILE_ART = 4
 WORD_MASK = 0xFFFFFFFF
 UNKNOWN_STAMP = 0
@@ -42,6 +43,32 @@ JPEG_PRECISION = 8
 OGG_PICTURE_KEY = "metadata_block_picture"
 
 
+def record_bytes(full_size):
+    return (full_size * full_size + HALF_SIZE * HALF_SIZE) * 2
+
+
+def slot_bytes(full_size):
+    return ENTRY.size + STAMP.size + record_bytes(full_size)
+
+
+RECORD_BYTES = record_bytes(FULL_SIZE)
+SLOT_BYTES = slot_bytes(FULL_SIZE)
+
+
+def cached_cover_size(header, capacity):
+    if len(header) < HEADER.size:
+        return FULL_SIZE
+    magic, version, count, full, half, stamps = HEADER.unpack_from(header)
+    if (magic, version, full, half) != (MAGIC, VERSION, NEO_SIZE, HALF_SIZE):
+        return FULL_SIZE
+    index_end = HEADER.size + count * ENTRY.size
+    if index_end + count * record_bytes(full) > capacity:
+        return FULL_SIZE
+    if stamps and (stamps < index_end or stamps + count * STAMP.size > capacity):
+        return FULL_SIZE
+    return full
+
+
 @dataclass
 class AlbumSource:
     key: int
@@ -49,6 +76,7 @@ class AlbumSource:
     artist: str
     paths: list = field(default_factory=list)
     embedded_only: bool = False
+    discs: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -77,6 +105,10 @@ def track_key(path):
     return fnv1a(b"\0" + path.encode("utf-8"))
 
 
+def disc_key(album, disc):
+    return ((album * FNV_PRIME ^ disc) * FNV_PRIME) & WORD_MASK
+
+
 def artwork_sources(sources):
     for source in sources:
         if source.title != library_index.UNKNOWN_ALBUM or len(source.paths) < 2:
@@ -84,10 +116,6 @@ def artwork_sources(sources):
             continue
         for path in dict.fromkeys(source.paths):
             yield AlbumSource(track_key(path), posixpath.basename(path), source.artist, [path], True)
-
-
-def rgb565(red, green, blue):
-    return ((red >> 3) << 11) | ((green >> 2) << 5) | (blue >> 3)
 
 
 def square_crop(image):
@@ -100,7 +128,7 @@ def square_crop(image):
 def cover_pixels(image, size):
     from PIL import Image
     resized = square_crop(image.convert("RGB")).resize((size, size), Image.Resampling.LANCZOS)
-    return [rgb565(*pixel) for pixel in resized.getdata()]
+    return [rgb565(*pixel) for pixel in struct.iter_unpack("3B", resized.tobytes())]
 
 
 def mp4_pictures(tags):
@@ -156,12 +184,13 @@ def asf_pictures(tags):
 
 
 def ogg_pictures(tags):
+    from mutagen import MutagenError
     from mutagen.flac import Picture
     pictures = []
     for text in tags.get(OGG_PICTURE_KEY, []):
         try:
             picture = Picture(base64.b64decode(text, validate=True))
-        except Exception:
+        except (MutagenError, OSError, EOFError, ValueError, TypeError, struct.error):
             continue
         pictures.append((picture.type, picture.data))
     return pictures
@@ -188,6 +217,17 @@ def tag_pictures(tags):
 
 def embedded_pictures(path):
     from mutagen import File, MutagenError
+    path = Path(path)
+    if path.suffix.lower() in library_index.APE_TAGGED_SUFFIXES:
+        try:
+            with path.open("rb") as handle:
+                _, tag_sets = library_index.ape_tag_objects(handle, include_v1=False)
+        except (MutagenError, OSError, ValueError):
+            return []
+        pictures = []
+        for tags in tag_sets:
+            pictures += tag_pictures(tags)
+        return pictures
     try:
         audio = File(path)
     except (MutagenError, OSError):
@@ -268,9 +308,11 @@ def player_decodable(data):
 def usable(art):
     if art is None or not player_decodable(art.data):
         return None
+    from PIL import Image
     try:
         image = load_image(art.data)
-    except Exception:
+    except (Image.DecompressionBombError, OSError, EOFError, ValueError,
+            TypeError, KeyError, IndexError, SyntaxError, struct.error, zlib.error):
         return None
     return Art(art.data, art.file, art.relative, art.picture_length, image)
 
@@ -307,13 +349,12 @@ def file_card_path(art, name):
 
 
 def stamp_for(art, describe=None):
+    if art.picture_length is not None:
+        return zlib.crc32(art.data) or 1
     try:
         size = art.file.stat().st_size
     except OSError:
         return UNKNOWN_STAMP
-    if art.picture_length is not None:
-        card_path = b"/" + art.relative.encode("utf-8")
-        return art_stamp(card_path, size, art.picture_length, EMBEDDED_ART)
     try:
         described = None if describe is None else describe(art.file)
     except OSError:
@@ -331,6 +372,7 @@ def album_sources(model):
         sources.append(AlbumSource(album_key(artist, album.title), album.title, artist))
     for track, album_index in zip(model.tracks, model.track_albums):
         sources[album_index].paths.append(track.path)
+        sources[album_index].discs.append(track.disc)
     return sources
 
 
@@ -351,10 +393,12 @@ def album_sources_from_library(data):
     albums_offset, album_count = section(data, 1)
     album_artists_offset, _ = section(data, 3)
     strings_offset, _ = section(data, 9)
-    paths = [string_at(data, strings_offset,
-                       library_index.TRACK_RECORD.unpack_from(
-                           data, tracks_offset + index * library_index.TRACK_RECORD.size)[1])
-             for index in range(track_count)]
+    paths, discs = [], []
+    for index in range(track_count):
+        track = library_index.TRACK_RECORD
+        row = track.unpack_from(data, tracks_offset + index * track.size)
+        paths.append(string_at(data, strings_offset, row[1]))
+        discs.append(row[7])
     sources = []
     for index in range(album_count):
         title, album_artist, _, _, first, count, _ = library_index.ALBUM_RECORD.unpack_from(
@@ -363,7 +407,8 @@ def album_sources_from_library(data):
             data, album_artists_offset + album_artist * library_index.GROUP_RECORD.size)[0]
         artist = string_at(data, strings_offset, name)
         album = string_at(data, strings_offset, title)
-        sources.append(AlbumSource(album_key(artist, album), album, artist, paths[first:first + count]))
+        sources.append(AlbumSource(album_key(artist, album), album, artist, paths[first:first + count],
+                                   discs=discs[first:first + count]))
     return sources
 
 
@@ -371,14 +416,14 @@ def pack_pixels(pixels):
     return struct.pack(f"<{len(pixels)}H", *pixels)
 
 
-def cover_record(image):
-    return pack_pixels(cover_pixels(image, FULL_SIZE)) + pack_pixels(cover_pixels(image, HALF_SIZE))
+def cover_record(image, full_size=FULL_SIZE):
+    return pack_pixels(cover_pixels(image, full_size)) + pack_pixels(cover_pixels(image, HALF_SIZE))
 
 
-def encode_records(records):
+def encode_records(records, full_size=FULL_SIZE):
     keys = sorted(records)[:MAX_COVERS]
     offset = HEADER.size + ENTRY.size * len(keys)
-    header = HEADER.pack(MAGIC, VERSION, len(keys), FULL_SIZE, HALF_SIZE, 0)
+    header = HEADER.pack(MAGIC, VERSION, len(keys), full_size, HALF_SIZE, 0)
     index, data = bytearray(), bytearray()
     for key in keys:
         index += ENTRY.pack(key, offset + len(data))
@@ -386,32 +431,42 @@ def encode_records(records):
     return header + bytes(index) + bytes(data)
 
 
-def encode_covers(images):
-    return encode_records({key: cover_record(images[key]) for key in sorted(images)[:MAX_COVERS]})
+def encode_covers(images, full_size=FULL_SIZE):
+    records = {key: cover_record(images[key], full_size) for key in sorted(images)[:MAX_COVERS]}
+    return encode_records(records, full_size)
 
 
-def stamped_layout(capacity):
-    slots = min(max(capacity - HEADER.size, 0) // SLOT_BYTES, MAX_COVERS)
+def stamped_layout(capacity, full_size=FULL_SIZE):
+    slots = min(max(capacity - HEADER.size, 0) // slot_bytes(full_size), MAX_COVERS)
     stamps_start = HEADER.size + slots * ENTRY.size
     return slots, stamps_start, stamps_start + slots * STAMP.size
 
 
-def stamped_size(count):
-    return HEADER.size + count * SLOT_BYTES
+def stamped_size(count, full_size=FULL_SIZE):
+    return HEADER.size + count * slot_bytes(full_size)
 
 
-def encode_stamped(records, stamps, capacity):
-    slots, stamps_start, records_start = stamped_layout(capacity)
+def encode_stamped(records, stamps, capacity, full_size=FULL_SIZE):
+    stride = record_bytes(full_size)
+    slots, stamps_start, records_start = stamped_layout(capacity, full_size)
     keys = sorted(records)[:slots]
-    data = bytearray(records_start + len(keys) * RECORD_BYTES)
-    HEADER.pack_into(data, 0, MAGIC, VERSION, len(keys), FULL_SIZE, HALF_SIZE, stamps_start)
+    data = bytearray(records_start + len(keys) * stride)
+    HEADER.pack_into(data, 0, MAGIC, VERSION, len(keys), full_size, HALF_SIZE, stamps_start)
+    offsets = {}
+    next_offset = records_start
     for index, key in enumerate(keys):
-        if len(records[key]) != RECORD_BYTES:
+        if len(records[key]) != stride:
             raise ValueError(f"cover record for {key:08x} is {len(records[key])} bytes")
-        offset = records_start + index * RECORD_BYTES
+        stamp = stamps.get(key, UNKNOWN_STAMP)
+        offset = offsets.get(stamp)
+        if offset is None:
+            offset = next_offset
+            if stamp:
+                offsets[stamp] = offset
+            data[offset:offset + stride] = records[key]
+            next_offset += stride
         ENTRY.pack_into(data, HEADER.size + index * ENTRY.size, key, offset)
-        STAMP.pack_into(data, stamps_start + index * STAMP.size, stamps.get(key, UNKNOWN_STAMP))
-        data[offset:offset + RECORD_BYTES] = records[key]
+        STAMP.pack_into(data, stamps_start + index * STAMP.size, stamp)
     return bytes(data)
 
 
@@ -427,18 +482,55 @@ def unchanged(image):
 
 
 def converted(art, convert):
+    if art is None:
+        return None
     try:
-        return None if art is None else convert(art.image)
-    except Exception:
+        return convert(art.image)
+    except (OSError, ValueError, TypeError, MemoryError, struct.error, zlib.error):
         return None
 
 
+def embedded_records(root, source, convert, decoded, internal):
+    seen = set()
+    for index, path in enumerate(source.paths):
+        if path in seen:
+            continue
+        seen.add(path)
+        art = embedded_art(root, path, internal)
+        if art is None:
+            continue
+        stamp = stamp_for(art)
+        if stamp not in decoded:
+            decoded[stamp] = converted(usable(art), convert)
+        if decoded[stamp] is not None:
+            disc = source.discs[index] if source.discs else 1
+            yield path, disc, stamp, decoded[stamp]
+
+
 def collect_covers(root, sources, convert=unchanged, describe=None, *, internal=None):
-    covers = CoverSet()
+    covers, decoded = CoverSet(), {}
     for source in artwork_sources(sources):
         if source.key in covers.records:
             continue
-        art = locate_art(root, source.paths, source.embedded_only, internal)
+        defaults = {}
+        for path, disc, stamp, image in embedded_records(root, source, convert, decoded, internal):
+            if source.key not in covers.records:
+                key = source.key
+            elif disc > 1 and disc not in defaults:
+                defaults[disc] = stamp
+                if stamp == covers.stamps[source.key]:
+                    continue
+                key = disc_key(source.key, disc)
+            elif stamp != defaults.get(disc, covers.stamps[source.key]):
+                key = track_key(path)
+            else:
+                continue
+            defaults.setdefault(disc, stamp)
+            covers.records[key] = image
+            covers.stamps[key] = stamp
+        if source.key in covers.records:
+            continue
+        art = None if source.embedded_only else usable(folder_art(root, source.paths, internal))
         image = converted(art, convert)
         if image is None:
             covers.missing.append(f"{source.artist} - {source.title}")
@@ -448,6 +540,11 @@ def collect_covers(root, sources, convert=unchanged, describe=None, *, internal=
     return covers
 
 
+def collect_records(root, sources, full_size, describe=None, *, internal=None):
+    return collect_covers(root, sources, lambda image: cover_record(image, full_size), describe,
+                          internal=internal)
+
+
 def collect_images(root, sources, convert=unchanged):
     covers = collect_covers(root, sources, convert)
     return covers.records, covers.missing
@@ -455,6 +552,8 @@ def collect_images(root, sources, convert=unchanged):
 
 def parse_arguments(argv):
     parser = argparse.ArgumentParser(description="Export album covers for the player")
+    parser.add_argument("--cover-size", type=int, choices=COVER_SIZES, default=FULL_SIZE,
+                        help="full cover side in pixels (default 222, use 240 for DAP Neo)")
     parser.add_argument("--music", type=Path, required=True, help="music root (read only)")
     parser.add_argument("--library", type=Path,
                         help="an existing library.db for this music root, to skip the tag scan")
@@ -479,7 +578,7 @@ def main(argv=None):
     images, missing = collect_images(root, sources)
     for album in missing:
         print(f"no cover: {album}", file=sys.stderr)
-    data = encode_covers(images)
+    data = encode_covers(images, arguments.cover_size)
     arguments.output.parent.mkdir(parents=True, exist_ok=True)
     arguments.output.write_bytes(data)
     print(f"{len(images)} covers, {len(missing)} albums without art, "

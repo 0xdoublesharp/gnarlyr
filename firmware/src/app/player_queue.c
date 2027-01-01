@@ -29,9 +29,11 @@ void player_queue_cancel(Player *player)
 
 PlayerQueueEditResult player_queue_begin(Player *player)
 {
-    if (player->cassette.active || player_queue_busy(player) || !player->has_track ||
-        !player_queue_is_current(player)) {
-        return player->cassette.active ? PLAYER_QUEUE_EDIT_TAPE : PLAYER_QUEUE_EDIT_STALE;
+    if (player->cassette.active || player->disc.minutes != 0 || player_queue_busy(player) ||
+        !player->has_track || !player_queue_is_current(player)) {
+        return player->cassette.active     ? PLAYER_QUEUE_EDIT_TAPE
+               : player->disc.minutes != 0 ? PLAYER_QUEUE_EDIT_DISC
+                                           : PLAYER_QUEUE_EDIT_STALE;
     }
     if (!player_save(player)) {
         return PLAYER_QUEUE_EDIT_SAVE_FAILED;
@@ -56,6 +58,7 @@ PlayerUpNextResult player_queue_insert(Player *player, uint16_t track, bool next
     PlayerQueueEditResult result = player_queue_begin(player);
     if (result != PLAYER_QUEUE_EDIT_WORKING) {
         return result == PLAYER_QUEUE_EDIT_TAPE    ? PLAYER_UP_NEXT_TAPE
+               : result == PLAYER_QUEUE_EDIT_DISC  ? PLAYER_UP_NEXT_DISC
                : result == PLAYER_QUEUE_EDIT_STALE ? PLAYER_UP_NEXT_CHANGED
                                                    : PLAYER_UP_NEXT_SAVE_FAILED;
     }
@@ -186,10 +189,13 @@ static bool publish(Player *player)
     state->resume.from_up_next = false;
     up_next_clear(&state->up_next);
     uint16_t current = 0;
+    PlayQueue next;
     if (!track_order_read(&job->pending, state->resume.cursor.position, 1, &current) ||
-        current != state->resume.track) {
+        current != state->resume.track ||
+        !play_queue_use_order(&next, player->library, &job->pending, state->resume.plan)) {
         return false;
     }
+    play_queue_move_to(&next, state->resume.cursor);
     job->resume = player->loaded && player->state == PLAYER_PLAYING;
     if (job->resume) {
         hal_audio_pause();
@@ -199,11 +205,11 @@ static bool publish(Player *player)
         return false;
     }
     player->storage.order = job->pending;
-    play_queue_use_order(&player->queue, player->library, &player->storage.order,
-                         state->resume.plan);
-    play_queue_move_to(&player->queue, state->resume.cursor);
+    next.stored_order = &player->storage.order;
+    player->queue = next;
     up_next_clear(&player->up_next);
     player->from_up_next = false;
+    player->failures = 0;
     player->up_next_revision++;
     player_requeue(player);
     return true;

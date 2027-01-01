@@ -9,6 +9,10 @@
 
 extern const char FAVORITES_STORE_PATH[];
 
+enum {
+    FAVORITES_SECOND_COPY = 2048
+};
+
 typedef enum FavoriteChange {
     FAVORITE_ADDED,
     FAVORITE_REMOVED,
@@ -25,6 +29,7 @@ typedef struct FavoritesStore {
     const Library *library;
     uint32_t revision;
     bool unread;
+    bool first_damaged;
 } FavoritesStore;
 
 void favorites_store_load(FavoritesStore *store, const Library *library);

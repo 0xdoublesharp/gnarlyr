@@ -7,7 +7,6 @@
 #include "device/tick_clock.h"
 #include "hal/system.h"
 #include "irq.h"
-#include "loop_bench.h"
 #include "registers.h"
 #include "trial.h"
 
@@ -92,6 +91,9 @@ __attribute__((used)) void board_systick_handler(const uint32_t *frame)
     tick_clock_reload(&clock);
     board_profile_sample(frame[STACKED_PC_WORD]);
     board_bluetooth_drain();
+#if BOARD_INPUT_HAS_WHEEL
+    board_wheel_sample(clock.milliseconds);
+#endif
     periods_since_scan += sleeping ? SLEEP_MICROSECONDS_PER_PERIOD / MICROSECONDS_PER_PERIOD : 1;
     if (periods_since_scan < PERIODS_PER_KEY_SCAN) {
         return;
@@ -113,7 +115,9 @@ __attribute__((used)) void board_systick_handler(const uint32_t *frame)
 
 void board_stall_beat(void)
 {
-    stall_watch_beat(&stall_watch, hal_clock_milliseconds());
+    uint32_t primask = irq_save();
+    stall_watch_beat(&stall_watch, tick_clock_milliseconds(&clock, read_counter()));
+    irq_restore(primask);
 }
 
 void hal_system_keep_alive(void)
@@ -143,16 +147,6 @@ uint32_t hal_clock_microseconds(void)
     uint32_t microseconds = tick_clock_microseconds(&clock, read_counter());
     irq_restore(primask);
     return microseconds;
-}
-
-uint32_t loop_bench_now(void)
-{
-    return hal_clock_microseconds();
-}
-
-uint32_t loop_bench_since(uint32_t start)
-{
-    return (hal_clock_microseconds() - start) * hal_system_clock_mhz();
 }
 
 void board_delay_ms(uint32_t milliseconds)

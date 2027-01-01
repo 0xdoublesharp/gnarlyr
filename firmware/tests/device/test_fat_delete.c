@@ -160,6 +160,28 @@ static void exfat_deleted_files_vanish_and_the_volume_stays_consistent(void)
     check_delete_everywhere("exfat_mbr");
 }
 
+static void a_bad_exfat_entry_checksum_prevents_deletion(void)
+{
+    Card *card = mounted("exfat_mbr");
+    uint32_t lba = 0;
+    FatDirCursor cursor;
+    CHECK(fat_open_directory(&card->volume, "/", &cursor));
+    while (fat_next_entry(&card->volume, &cursor, &(FatDirEntry){0})) {
+        uint32_t primary = cursor.index - 3;
+        CHECK(fat_file_sector(&card->volume, &cursor.directory, primary / 16, &lba));
+        uint8_t *entry = card->sparse.bytes + lba * FAT_SECTOR_SIZE + primary % 16 * 32;
+        if (entry[0] == 0x85 && entry[32 + 3] == 10 && entry[64 + 2] == 'R') {
+            entry[2] ^= 1;
+            break;
+        }
+    }
+    card->volume.cache_count = 0;
+    CHECK(!fat_delete(&card->volume, README_PATH));
+    CHECK_EQUAL(0, card->sparse.writes);
+    CHECK(listed(card, "/", "README.TXT"));
+    sparse_card_free(&card->sparse);
+}
+
 static void deleting_something_that_is_not_a_file_changes_nothing(void)
 {
     Card *card = mounted("fat32_mbr");
@@ -249,10 +271,33 @@ static uint32_t fat32_entry(Card *card, uint32_t cluster)
 static void a_fragmented_chain_is_freed_across_table_sectors(void)
 {
     Card *card = mounted("fat32_mbr");
-    uint32_t size = 130 * SECTOR_SIZE;
+    uint32_t cluster_bytes = (uint32_t)SECTOR_SIZE << card->volume.cluster_shift;
+    uint32_t size = 130 * cluster_bytes;
     CHECK_EQUAL(FAT_RESERVE_CREATED, fat_reserve(&card->volume, "/.existing/chain.bin", size));
     FatFile file;
     CHECK(fat_open(&card->volume, "/.existing/chain.bin", &file));
+    FatDirCursor parent;
+    CHECK(fat_open_directory(&card->volume, "/.existing", &parent));
+    uint32_t dir_lba = card->volume.data_start +
+                       ((parent.directory.first_cluster - 2) << card->volume.cluster_shift);
+    uint8_t *sfn = NULL;
+    for (uint32_t sec = 0; sec < (1u << card->volume.cluster_shift) && sfn == NULL; sec++) {
+        uint8_t *bytes = sector_bytes(card, dir_lba + sec);
+        for (uint32_t off = 0; off < SECTOR_SIZE; off += ENTRY_SIZE) {
+            uint32_t cluster = (uint32_t)bytes[off + 26] | (uint32_t)bytes[off + 27] << 8 |
+                               (uint32_t)bytes[off + 20] << 16 | (uint32_t)bytes[off + 21] << 24;
+            if (bytes[off] != 0 && bytes[off] != 0xE5 && (bytes[off + 11] & 0x0F) != 0x0F &&
+                cluster == file.first_cluster) {
+                sfn = bytes + off;
+                break;
+            }
+        }
+    }
+    CHECK(sfn != NULL);
+    uint32_t five_clusters = 5 * cluster_bytes;
+    for (int index = 0; index < 4; index++) {
+        sfn[28 + index] = (uint8_t)(five_clusters >> (8 * index));
+    }
     uint32_t first = file.first_cluster;
     uint32_t last = first + 129;
     set_fat32_entry(card, first, last);
@@ -388,6 +433,7 @@ int main(void)
         TEST_CASE(fat32_deleted_files_vanish_and_the_volume_stays_consistent),
         TEST_CASE(fat16_deleted_files_vanish_and_the_volume_stays_consistent),
         TEST_CASE(exfat_deleted_files_vanish_and_the_volume_stays_consistent),
+        TEST_CASE(a_bad_exfat_entry_checksum_prevents_deletion),
         TEST_CASE(deleting_something_that_is_not_a_file_changes_nothing),
         TEST_CASE(a_card_without_write_access_refuses_to_delete),
         TEST_CASE(deleting_raises_the_free_count_by_the_clusters_of_the_file),

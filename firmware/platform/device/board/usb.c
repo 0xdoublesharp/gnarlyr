@@ -7,7 +7,9 @@
 #include "cru.h"
 #include "debug_probe.h"
 #include "device/usb_fifo.h"
+#include "gfx/text.h"
 #include "gpio.h"
+#include "hal/audio.h"
 #include "hal/clock.h"
 #include "hal/system.h"
 #include "registers.h"
@@ -28,8 +30,13 @@ bool board_usb_core_powered(void)
     return core_powered;
 }
 
-static const GpioPin AMP_ENABLE = {1, 4};
-static const GpioPin DAC_POWER = {2, 2};
+CORE_COLD static void silence_pin(DacPin pin, int8_t level)
+{
+    PinRef ref = board_dac_pin(pin);
+    if (ref.present) {
+        gpio_configure((GpioPin){ref.port, ref.pin}, level);
+    }
+}
 
 __attribute__((noinline)) CORE_COLD static void write_grf(size_t start)
 {
@@ -45,12 +52,10 @@ bool usb_vbus_present(void)
 
 CORE_COLD void usb_silence_audio(void)
 {
-    PinRef mute_pin = board_dac_pin(DAC_PIN_MUTE);
-    GpioPin audio_mute = {mute_pin.port, mute_pin.pin};
     cru_gate(GATE_GPIO1, true);
-    gpio_configure(AMP_ENABLE, 0);
-    gpio_configure(audio_mute, 1);
-    gpio_configure(DAC_POWER, 0);
+    silence_pin(DAC_PIN_AMP, 0);
+    silence_pin(DAC_PIN_MUTE, 1);
+    silence_pin(DAC_PIN_ENABLE_B, 0);
 }
 
 __attribute__((noinline)) CORE_COLD static void usb_gates(bool on)
@@ -77,10 +82,19 @@ CORE_SEAM CORE_COLD void usb_power_up(void)
     write_grf(4);
 }
 
+__attribute__((noinline)) static void wait_disconnect_hold(void)
+{
+    uint32_t start = hal_clock_milliseconds();
+    while (hal_clock_milliseconds() - start < DISCONNECT_HOLD_MS) {
+        hal_audio_service();
+    }
+}
+
 CORE_SEAM CORE_COLD void usb_power_down(void)
 {
+    text_set_service(NULL);
     set_bits(DCTL, DCTL_SOFT_DISCONNECT);
-    board_delay_ms(DISCONNECT_HOLD_MS);
+    wait_disconnect_hold();
     if (board_debug_usb_kept_on()) {
         return;
     }
@@ -136,13 +150,11 @@ static void size_fifos(UsbLink *link)
     uint32_t depth = read_register(GHWCFG3) >> HWCFG3_DEPTH_SHIFT;
     uint32_t hardware = read_register(GHWCFG4);
     link->dedicated_fifos = (hardware & HWCFG4_DEDICATED_FIFOS) != 0;
-    link->eject_status &= link->dedicated_fifos
-                              ? ((hardware >> HWCFG4_DEDICATED_IN_SHIFT) & 15u) >= 2
-                              : (hardware & HWCFG4_PERIODIC_IN_MASK) != 0;
-    UsbFifoLayout layout =
-        usb_fifo_storage_layout(depth, link->dedicated_fifos, link->eject_status);
-    if (!layout.fits && link->eject_status) {
-        link->eject_status = false;
+    link->preview &= link->dedicated_fifos ? ((hardware >> HWCFG4_DEDICATED_IN_SHIFT) & 15u) >= 2
+                                           : (hardware & HWCFG4_PERIODIC_IN_MASK) != 0;
+    UsbFifoLayout layout = usb_fifo_storage_layout(depth, link->dedicated_fifos, link->preview);
+    if (!layout.fits && link->preview) {
+        link->preview = false;
         layout = usb_fifo_storage(depth, link->dedicated_fifos);
     }
     if (!layout.fits) {
@@ -153,7 +165,7 @@ static void size_fifos(UsbLink *link)
     if (link->dedicated_fifos) {
         write_register(DIEPTXF1, layout.tx1);
     }
-    if (link->eject_status) {
+    if (link->preview) {
         write_register(link->dedicated_fifos ? DIEPTXF2 : DIEPTXF1, layout.tx2);
     }
 }
@@ -209,12 +221,16 @@ CORE_COLD bool usb_connect(UsbLink *link)
         return false;
     }
     reset_endpoint_zero();
-    board_delay_ms(DISCONNECT_HOLD_MS);
+    wait_disconnect_hold();
     write_register(DCTL, read_register(DCTL) & ~DCTL_SOFT_DISCONNECT);
     return true;
 }
 
-bool usb_host_reset_pending(void)
+bool usb_hang_up_on_host(void)
 {
-    return (read_register(GINTSTS) & GINT_USB_RESET) != 0;
+    if ((read_register(GINTSTS) & GINT_USB_RESET) == 0) {
+        return false;
+    }
+    set_bits(DCTL, DCTL_SOFT_DISCONNECT);
+    return true;
 }

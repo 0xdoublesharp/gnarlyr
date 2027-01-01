@@ -5,8 +5,6 @@ b41b87b816c5dcfe	clang-tidy	clang-analyzer-security.ArrayBound	platform/device/l
 122b37a6c79c9123	clang-tidy	bugprone-signed-char-misuse	platform/device/logic/bt_module.c	char is unsigned on the Cortex-M3 (AAPCS), so the comparison is exact on the player; only the signed-char host differs above 0x7F.
 3885c9b69bfa3274	clang-tidy	clang-analyzer-security.ArrayBound	platform/device/logic/core1_opus.c	opus_decode_open accepts only 1 or 2 channels, so width - 1 is 0 or 1.
 13daaca59f0212ae	clang-analyzer	security.ArrayBound	platform/device/logic/core1_opus.c	opus_decode_open accepts only 1 or 2 channels, so width - 1 is 0 or 1.
-95298127828d41f9	clang-tidy	bugprone-swapped-arguments	platform/device/logic/debug_report.c	append_field takes (text, name, signed, value); the arguments are in the declared order.
-ed9672f0b2f49571	clang-tidy	bugprone-swapped-arguments	platform/device/logic/debug_report.c	append_field takes (text, name, signed, value); the arguments are in the declared order.
 3bf4ab26747d9e5b	clang-tidy	bugprone-signed-char-misuse	platform/device/logic/equalizer_design.c	int8_t holds a signed gain or step, not a character; sign extension is intended.
 dc5e0a5153c868bb	clang-tidy	bugprone-branch-clone	platform/device/logic/fat.c	Identical branches are deliberate: separate conditions that take the same action.
 21aae99abb88021f	clang-tidy	bugprone-invalid-enum-default-initialization	platform/device/logic/fat_layout.c	Zero-initialised before mount; the FAT type is assigned before any use.

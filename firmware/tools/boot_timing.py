@@ -8,10 +8,10 @@ import image_artifacts
 import library_index
 import make_image
 from identity import IDENTITY
-from echo_emulator.audio import AudioPath
-from echo_emulator.fat_volume import Fat32Volume
-from echo_emulator.playback import Rig
-from echo_emulator.session import Session
+from player_emulator.audio import AudioPath
+from player_emulator.fat_volume import Fat32Volume
+from player_emulator.playback import Rig
+from player_emulator.session import Session
 from unicorn.arm_const import UC_ARM_REG_LR, UC_ARM_REG_R0, UC_ARM_REG_R2
 
 

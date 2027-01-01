@@ -3,11 +3,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     BUTTON_ACTION_AB_REPEAT,
     IDENTITY,
     PLAYBACK_MENU_HOLD,
-    EchoImageHarness,
+    PlayerImageHarness,
     buttons_file,
     main,
     struct,
@@ -16,9 +16,9 @@ from echo_image_harness import (
 MENU_HOLD_MS = 900
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_a_mapped_menu_hold_loops_the_same_pcm_range_until_cleared(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         rate = 48000
         wav = bytearray(self.tagged_wav("Loop", "Loop", rate, 160, 1000))
         first = wav.index(b"data") + 8
@@ -48,9 +48,11 @@ class EchoImageTest(EchoImageHarness):
         rig.machine.hook_symbol("audio_engine_repeat_mark", mark_after_mute)
         rig.open_songs()
         rig.play_song(1)
-        for _ in range(2):
-            rig.press("menu", hold=MENU_HOLD_MS)
-        self.assertEqual(len(marks), 2)
+        for count in (1, 2):
+            pressed = rig.press("menu", hold=MENU_HOLD_MS)
+            self.assertEqual(len(marks), count)
+            self.assertGreaterEqual(marks[-1] - pressed, 600)
+            self.assertLess(marks[-1] - pressed, MENU_HOLD_MS)
         rig.machine.run(until=lambda: len(samples) >= rate * 5,
                         until_ms=rig.machine.milliseconds() + 9000)
         self.assertGreaterEqual(len(samples), rate * 5)
@@ -69,7 +71,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_double_press_ab_repeat_while_paused_does_not_restart_dma_or_underflow(self):
-        from echo_emulator.playback import Rig
+        from player_emulator.playback import Rig
         rate = 48000
         wav = self.tagged_wav("Loop", "Loop", rate, 160, 1000)
         volume = self.transition_volume([("Loop.wav", wav)], 5)
@@ -95,8 +97,8 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(rig.session)
 
     def test_ab_repeat_clearing_mark_a_during_fade_seeks_cleanly_without_underflow(self):
-        from echo_emulator.audio import RING_BYTES
-        from echo_emulator.playback import Rig
+        from player_emulator.audio import RING_BYTES
+        from player_emulator.playback import Rig
         rate = 48000
         first = self.tagged_wav("Alpha", "Album", rate, 40, 1000)
         second = self.tagged_wav("Beta", "Album", rate, 40, 2000)
@@ -140,4 +142,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

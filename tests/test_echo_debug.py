@@ -108,6 +108,12 @@ class MacHostTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, "usb_listing_timeout")
         self.assertGreater(run.call_args.kwargs["timeout"], 0)
 
+    def test_opening_a_disk_again_asks_macos_for_all_its_volumes_and_leaves_the_result_to_the_caller(self):
+        refused = subprocess.CompletedProcess(["diskutil"], 1, stdout="", stderr="One or more volume(s) failed to mount")
+        with patch.object(echo_debug.subprocess, "run", return_value=refused) as run:
+            echo_debug.MacHost().mount("disk8")
+        self.assertEqual(run.call_args.args[0], ["diskutil", "mountDisk", "disk8"])
+
 
 def medium(name, volume_name, mount_point, size=3 * GIB + 512):
     return {"_name": name, "size_in_bytes": size,
@@ -387,6 +393,24 @@ class FindingThePlayer(VolumeCase):
 
     def test_a_wrong_volume_name_is_refused(self):
         self.assert_refused(self.host(medium("Internal storage", "UNTITLED", self.root)), "wrong_volume_name")
+
+    def test_the_neo_is_found_by_its_own_drive_and_takes_only_its_own_image(self):
+        neo = echo_debug.IDENTITY["fosi_neo"]
+        drive = player([medium("Internal storage", neo["volume_label"], self.root, 140 << 20)], neo["usb_name"])
+        tool = echo_debug.Tool(FakeHost(usb_tree(drive)))
+        self.assertEqual(tool.status()["volume"], str(self.root))
+        image = Path(self.directory.name) / "image"
+        for brand, accepted in ((echo_debug.IDENTITY["id"], False), (neo["id"], True)):
+            data = bytearray(0x2000)
+            data[echo_debug.IMAGE_BRAND] = brand.encode().ljust(8, b"\0")
+            image.write_bytes(data)
+            if accepted:
+                self.assertEqual(Path(tool.install(image)["update_file"]).name, neo["update_file"])
+            else:
+                with self.assertRaises(echo_debug.DebugError) as raised:
+                    tool.install(image)
+                self.assertEqual(raised.exception.code, "not_an_image")
+        self.assertEqual([path.name for path in self.root.glob("*.IMG")], [neo["update_file"]])
 
     def test_a_volume_of_the_wrong_size_is_refused(self):
         self.assert_refused(self.host(medium("Internal storage", "ECHO", self.root, 64 * GIB)),

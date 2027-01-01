@@ -33,6 +33,8 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-firmware
+        with:
+          cache-key-suffix: fuzz
       - name: Restore the fuzz corpus
         uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
         with:
@@ -54,6 +56,12 @@ jobs:
         with:
           path: /Volumes/Scratch/SnowskyEcho/data/fuzz-corpus
           key: fuzz-corpus-v1-${{ github.run_id }}
+      - name: Save the compiler cache
+        if: always()
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          cache-key-suffix: fuzz
+          passed: ${{ job.status == 'success' }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:

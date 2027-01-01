@@ -195,12 +195,45 @@ static void intermittent_waits_across_pause_repeat_and_rate_changes(void)
     }
     CHECK_EQUAL(96000, rate);
     audio_engine_restart(&engine);
+    CHECK_EQUAL(RING_FRAMES, audio_engine_buffered(&engine, 0));
     audio_engine_pump(&engine, 0);
-    audio_engine_pump(&engine, 0);
+    for (uint32_t at = 0; at < RING_FRAMES; at += BLOCK) {
+        check_pcm(at, 0);
+    }
+    audio_engine_pump(&engine, RING_FRAMES);
+    audio_engine_pump(&engine, RING_FRAMES);
     CHECK_EQUAL(SECOND.token, audio_engine_status(&engine).token);
     CHECK_EQUAL(96000, audio_engine_rate(&engine));
+    CHECK_EQUAL(0, audio_engine_status(&engine).position_samples);
     CHECK(!audio_engine_status(&engine).failed);
     check_pcm(0, 0x22220000);
+    audio_engine_stop(&engine);
+}
+
+static void silence_while_the_source_is_late_does_not_count_as_played(void)
+{
+    start();
+    CHECK(audio_engine_seek(&engine, 3));
+    uint32_t consumed = 0;
+    for (; consumed < 5 * BLOCK; consumed += BLOCK) {
+        source.fault = AUDIO_FRAME_WAIT;
+        source.fail_next = source.calls;
+        audio_engine_pump(&engine, consumed);
+        CHECK_EQUAL(3, audio_engine_status(&engine).position_ms);
+    }
+    audio_engine_pump(&engine, consumed);
+    check_pcm(consumed, 0x11110000);
+    CHECK_EQUAL(3, audio_engine_status(&engine).position_ms);
+    consumed += BLOCK;
+    audio_engine_observe(&engine, consumed);
+    CHECK_EQUAL(4, audio_engine_status(&engine).position_ms);
+    consumed += 2 * BLOCK;
+    audio_engine_observe(&engine, consumed);
+    CHECK_EQUAL(4, audio_engine_status(&engine).position_ms);
+    CHECK_EQUAL(4 * BLOCK, audio_engine_status(&engine).position_samples);
+    audio_engine_pump(&engine, consumed);
+    audio_engine_observe(&engine, consumed + BLOCK / 2);
+    CHECK_EQUAL(4 * BLOCK + BLOCK / 2, audio_engine_status(&engine).position_samples);
     audio_engine_stop(&engine);
 }
 
@@ -210,6 +243,7 @@ int main(void)
         TEST_CASE(decode_faults_stop_and_recover_at_every_frame),
         TEST_CASE(an_interrupted_seek_can_be_retried_on_the_same_track),
         TEST_CASE(intermittent_waits_across_pause_repeat_and_rate_changes),
+        TEST_CASE(silence_while_the_source_is_late_does_not_count_as_played),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

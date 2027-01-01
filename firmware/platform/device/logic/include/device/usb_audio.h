@@ -4,12 +4,15 @@
 #include <stdint.h>
 
 #include "device/usb_device.h"
+#include "device/usb_live_eq.h"
 
 enum {
     USB_AUDIO_ENDPOINT = 0x01,
     USB_AUDIO_FEEDBACK_ENDPOINT = 0x81,
     USB_AUDIO_HID_ENDPOINT = 0x82,
     USB_AUDIO_HID_INTERFACE = 2,
+    USB_AUDIO_KEYS_REPORT_ID = 1,
+    USB_AUDIO_KEYS_REPORT_BYTES = 3,
     USB_AUDIO_HIGH_MAX_PACKET = 200,
     USB_AUDIO_REPLY_BYTES = 284,
     USB_AUDIO_MAX_PACKET = 294,
@@ -29,6 +32,8 @@ typedef struct UsbAudio {
     uint32_t rate;
     uint8_t hid_idle;
     uint16_t hid_usage;
+    UsbLiveEq live;
+    bool (*receive_live)(UsbLiveEq *live, const uint8_t *report);
     uint8_t reply[USB_AUDIO_REPLY_BYTES];
 } UsbAudio;
 

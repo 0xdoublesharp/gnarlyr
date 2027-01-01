@@ -2,6 +2,8 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
+#include "device/emmc_layout.h"
 #include "device/slot_copy.h"
 
 enum {
@@ -14,6 +16,10 @@ enum {
     SLOT_1 = 16,
     SLOT_2 = SLOT_1 + SLOT_SECTORS,
     STORAGE_SECTORS = SLOT_2 + SLOT_SECTORS,
+    NEO_PRIMARY = 0x2000,
+    NEO_FACTORY = NEO_PRIMARY + 26624,
+    NEO_BACKUP = NEO_PRIMARY + 30720,
+    NEO_VOLUME = NEO_PRIMARY + 96 * 2048,
     LOG_CAPACITY = 4096
 };
 
@@ -99,10 +105,10 @@ static uint8_t *image(uint8_t seed)
     return bytes;
 }
 
-static void reset(void)
+static void reset_sectors(uint32_t count)
 {
     free(sectors);
-    sectors = calloc(STORAGE_SECTORS, 512);
+    sectors = calloc(count, 512);
     writes = 0;
     write_calls = 0;
     read_calls = 0;
@@ -112,6 +118,11 @@ static void reset(void)
     fail_file_read_call = 0;
     last_done = 0;
     went_backwards = false;
+}
+
+static void reset(void)
+{
+    reset_sectors(STORAGE_SECTORS);
 }
 
 static bool slot_holds(uint32_t slot, const uint8_t *bytes)
@@ -191,6 +202,60 @@ static void a_damaged_header_copy_makes_a_slot_invalid(void)
     free(bytes);
 }
 
+static void prepare_neo_storage(void)
+{
+    reset_sectors(NEO_VOLUME + 1);
+    uint8_t *idb = sectors + 0x40 * 512;
+    bytes_put_le32(idb, 0xFCDC8C3B);
+    bytes_put_le16(idb + 0x202, 96);
+    memcpy(idb + 0x20A, "NANO", 4);
+    uint8_t *volume = sectors + NEO_VOLUME * 512;
+    volume[0] = 0xEB;
+    bytes_put_le16(volume + 11, 512);
+    bytes_put_le16(volume + 510, 0xAA55);
+    uint8_t *factory = sectors + NEO_FACTORY * 512;
+    bytes_put_le32(factory + 0x1F4, 0xCB8000);
+    memcpy(factory + 0x1F8, "RKnanoFW", 8);
+    memcpy(factory + 0xCB8000, factory, 512);
+}
+
+static void put_neo_copy(uint32_t slot, uint8_t seed)
+{
+    static const char brand[9] = FIRMWARE_IMAGE_ID;
+    uint8_t *bytes = image(seed);
+    memcpy(bytes + 0x10, brand, 8);
+    memcpy(bytes + FW_SIZE, bytes, 512);
+    memcpy(sectors + slot * 512, bytes, FW_END);
+    free(bytes);
+}
+
+static bool guarded_write(void *context, uint32_t lba, uint32_t count, const void *bytes)
+{
+    return emmc_layout_allows_write(context, lba, count) &&
+           storage_write(context, lba, count, bytes);
+}
+
+static void neo_promotes_to_the_live_backup_within_the_factory_write_fence(void)
+{
+    prepare_neo_storage();
+    put_neo_copy(NEO_PRIMARY, 42);
+    put_neo_copy(NEO_BACKUP, 14);
+    EmmcLayout layout;
+    BlockDevice device = {.read = storage_read};
+    CHECK(emmc_layout_read_with(&layout, &device, NEO_VOLUME + 1,
+                                (EmmcLayoutRead){EMMC_SLOT_2_NEO, buffer}));
+    UpdateStorage storage = {storage_read,  guarded_write, &layout,
+                             layout.slot_1, layout.slot_2, layout.slot_sectors};
+    SlotCopyJob job = {&storage, NULL,         storage.slot_1, storage.slot_2,
+                       buffer,   {NULL, NULL}, CHUNKS};
+    CHECK(slot_copy_run(&job));
+    CHECK_EQUAL(NEO_BACKUP, log_entries[0].lba);
+    CHECK(slot_holds(NEO_BACKUP, sectors + NEO_PRIMARY * 512));
+    CHECK(slot_copy_is_valid(&storage, NEO_BACKUP, buffer));
+    uint8_t *factory = sectors + NEO_FACTORY * 512;
+    CHECK(memcmp(factory, factory + 0xCB8000, 512) == 0);
+}
+
 static void an_erased_source_header_is_never_taken_as_copied(void)
 {
     reset();
@@ -248,6 +313,7 @@ int main(void)
         TEST_CASE(a_file_is_written_into_one_slot_header_last),
         TEST_CASE(a_valid_slot_is_copied_into_the_other_and_matching_chunks_are_kept),
         TEST_CASE(a_damaged_header_copy_makes_a_slot_invalid),
+        TEST_CASE(neo_promotes_to_the_live_backup_within_the_factory_write_fence),
         TEST_CASE(an_erased_source_header_is_never_taken_as_copied),
         TEST_CASE(every_copy_io_failure_is_reported),
     };

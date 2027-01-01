@@ -1,6 +1,7 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/bytes.h"
 #include "fixture_library.h"
 #include "library/library_content.h"
 
@@ -20,6 +21,7 @@ typedef struct Probe {
     uint32_t largest_read;
     uint32_t smallest_read;
     int reads;
+    int headers;
 } Probe;
 
 static FixtureLibrary fixture;
@@ -29,6 +31,7 @@ static bool read_probe(void *context, uint32_t offset, void *bytes, uint32_t len
 {
     Probe *source = context;
     source->reads++;
+    source->headers += offset == 0;
     source->largest_read = length > source->largest_read ? length : source->largest_read;
     source->smallest_read = length < source->smallest_read ? length : source->smallest_read;
     if (offset >= source->fail_offset) {
@@ -114,6 +117,7 @@ static void a_chapter_folder_flag_changes_the_identity(void)
 static void the_fingerprint_is_unknown_until_the_last_block_and_then_costs_no_reads(void)
 {
     Library *library = open_probed(NO_FAILURE);
+    CHECK_EQUAL(1, probe.headers);
     uint32_t fingerprint = 1;
     CHECK(library_content_fingerprint(library, &fingerprint));
     LibraryContent job;
@@ -161,6 +165,54 @@ static void reserved_file_capacity_does_not_change_the_identity(void)
     CHECK_EQUAL(LIBRARY_OK,
                 library_open(library, memory_source(&fixture.memory), sizeof fixture.bytes));
     CHECK_EQUAL(first, content_of(library));
+}
+
+static void batched_and_incremental_reads_identify_the_same_bytes(void)
+{
+    fixture_library_open(&fixture);
+    uint32_t entry = SECTION_TABLE + LIBRARY_STRINGS * SECTION_ENTRY_SIZE;
+    uint32_t offset = fixture.library.sections[LIBRARY_STRINGS].offset;
+    bytes_put_le32(fixture.bytes + entry + ENTRY_COUNT_FIELD, FIXTURE_CAPACITY - offset);
+    fixture.memory.size = FIXTURE_CAPACITY;
+    fixture.size = FIXTURE_CAPACITY;
+    Library *library = &fixture.library;
+    probe = (Probe){.memory = fixture.memory, .fail_offset = NO_FAILURE};
+    CHECK_EQUAL(LIBRARY_OK, library_open(library, (ByteSource){read_probe, &probe}, fixture.size));
+    uint32_t fingerprint = library_fingerprint(library);
+    probe.reads = 0;
+    CHECK_EQUAL(fingerprint, content_of(library));
+    int small_reads = probe.reads;
+    probe.reads = 0;
+    uint8_t scratch[3072];
+    LibraryBuffer buffer = {scratch, sizeof scratch};
+    ByteSource source = {read_probe, &probe};
+    CHECK_EQUAL(LIBRARY_OK, library_open_buffered(library, source, fixture.size, buffer));
+    CHECK_EQUAL(fingerprint, library_fingerprint(library));
+    CHECK(probe.reads < small_reads);
+    CHECK_EQUAL(sizeof scratch, probe.largest_read);
+    probe.fail_offset = offset + sizeof scratch;
+    CHECK_EQUAL(LIBRARY_UNREADABLE, library_open_buffered(library, source, fixture.size, buffer));
+    CHECK(!library->content_known);
+    CHECK_EQUAL(0, library_count(library, LIBRARY_TRACKS));
+}
+
+static void batching_skips_padding_between_sections(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    uint32_t original = library->sections[LIBRARY_STRINGS].offset;
+    uint32_t entry = SECTION_TABLE + LIBRARY_STRINGS * SECTION_ENTRY_SIZE;
+    memmove(fixture.bytes + original + 1, fixture.bytes + original, fixture.size - original);
+    bytes_put_le32(fixture.bytes + entry, original + 1);
+    fixture.memory.size = ++fixture.size;
+    uint8_t scratch[3072];
+    LibraryBuffer buffer = {scratch, sizeof scratch};
+    ByteSource source = memory_source(&fixture.memory);
+    CHECK_EQUAL(LIBRARY_OK, library_open_buffered(library, source, fixture.size, buffer));
+    uint32_t first = library_fingerprint(library);
+    fixture.bytes[original] ^= 0xff;
+    CHECK_EQUAL(first, content_of(library));
+    CHECK_EQUAL(LIBRARY_OK, library_open_buffered(library, source, fixture.size, buffer));
+    CHECK_EQUAL(first, library_fingerprint(library));
 }
 
 static void an_empty_section_is_skipped_without_a_read(void)
@@ -254,6 +306,8 @@ int main(void)
         TEST_CASE(the_fingerprint_is_unknown_until_the_last_block_and_then_costs_no_reads),
         TEST_CASE(the_same_database_has_the_same_fingerprint_after_reopening),
         TEST_CASE(reserved_file_capacity_does_not_change_the_identity),
+        TEST_CASE(batched_and_incremental_reads_identify_the_same_bytes),
+        TEST_CASE(batching_skips_padding_between_sections),
         TEST_CASE(an_empty_section_is_skipped_without_a_read),
         TEST_CASE(a_read_failure_does_not_publish_a_partial_identity),
         TEST_CASE(a_new_pass_forgets_the_previous_fingerprint_until_it_finishes),

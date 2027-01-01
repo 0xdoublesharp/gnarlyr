@@ -46,4 +46,5 @@ typedef struct SdCard {
 
 bool sd_card_init(SdCard *card, const SdHost *host);
 uint32_t sd_card_address(const SdCard *card, uint32_t lba);
+uint32_t sd_csd_sectors(const uint32_t csd[4]);
 uint32_t sd_card_rca_argument(const SdCard *card);

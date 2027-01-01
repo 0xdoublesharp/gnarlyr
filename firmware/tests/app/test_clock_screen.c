@@ -10,6 +10,7 @@
 #include "screen_snapshot.h"
 #include "screens/calendar_screen.h"
 #include "screens/clock_screen.h"
+#include "test_pack.h"
 #include "text_spy.h"
 #include "ui/status_bar.h"
 #include "wall_time.h"
@@ -154,6 +155,38 @@ static void only_today_is_highlighted_and_only_in_its_month(void)
     CHECK_EQUAL(0, painted(today, mark));
 }
 
+static void attach_a_right_to_left_language(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+}
+
+static void a_right_to_left_week_starts_at_the_right(void)
+{
+    static Color left_to_right[HAL_DISPLAY_LONG_SIDE * HAL_DISPLAY_SHORT_SIDE];
+    start(WEDNESDAY_0941_UTC, 0);
+    calendar.screen.enter(&calendar, 0);
+    draw(&calendar.screen);
+    memcpy(left_to_right, pixels, sizeof pixels);
+    attach_a_right_to_left_language();
+    draw(&calendar.screen);
+    CalendarLayout layout = calendar_screen_layout(&theme, calendar_grid(calendar.shown).weeks);
+    int moved = 0;
+    for (int y = layout.names.y; y < layout.grid.y + layout.grid.height; y++) {
+        const int line = y * theme.metrics.screen_width + layout.grid.x;
+        for (int x = 0; x < layout.grid.width; x++) {
+            int column = CALENDAR_WEEK_DAYS - 1 - x / layout.cell_width;
+            int mirrored = column * layout.cell_width + x % layout.cell_width;
+            moved += left_to_right[line + x] != pixels[line + mirrored] ? 1 : 0;
+        }
+    }
+    CHECK_EQUAL(0, moved);
+    i18n_detach();
+}
+
 static void inside(Rect area, const Theme *shown)
 {
     CHECK(area.x >= 0 && area.y >= 0 && area.width > 0 && area.height > 0);
@@ -174,7 +207,8 @@ static void check_clock_layout(const char *digits, const char *meridiem)
     CHECK(layout.time.y + layout.time.height <= layout.date.y);
     CHECK(layout.date.y + layout.date.height <= layout.hint.y);
     int width =
-        text_width(theme.fonts.title, digits) * layout.scale +
+        text_style_width((TextStyle){.font = theme.fonts.title, .tabular = true}, digits) *
+            layout.scale +
         (meridiem != NULL ? theme.metrics.padding / 2 + text_width(theme.fonts.small, meridiem)
                           : 0);
     CHECK(width <= layout.time.width);
@@ -320,6 +354,7 @@ int main(void)
         TEST_CASE(play_opens_the_calendar_and_back_leaves_the_clock),
         TEST_CASE(the_calendar_opens_on_this_month_and_volume_moves_by_months),
         TEST_CASE(only_today_is_highlighted_and_only_in_its_month),
+        TEST_CASE(a_right_to_left_week_starts_at_the_right),
         TEST_CASE(both_screens_fit_every_size_and_orientation),
         TEST_CASE(every_size_and_orientation_is_captured),
         TEST_CASE(the_wall_clock_honours_the_stored_hour_format),

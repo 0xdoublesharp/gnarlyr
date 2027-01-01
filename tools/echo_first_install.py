@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 import echo_debug as debug
+import mac_usb
 import make_image
 
 STOCK_UPDATE_FILE = "ECHOECHO.img"
@@ -76,7 +77,7 @@ class MacInstallIO:
         with path.open("rb") as stream:
             fcntl.fcntl(stream.fileno(), 48, 1)
             digest = hashlib.sha256()
-            while chunk := stream.read(256 * 1024):
+            while chunk := stream.read(1 << 20):
                 digest.update(chunk)
             return digest.hexdigest()
 
@@ -103,7 +104,7 @@ class MacInstallIO:
 
 
 def stock_player(tool):
-    players = [entry for entry in debug.usb_entries(tool.host.usb_tree()) if debug.is_stock_player(entry)]
+    players = [entry for entry in debug.usb_entries(tool.host.usb_tree()) if mac_usb.is_stock_player(entry)]
     if not players:
         raise debug.DebugError("stock_player_not_connected", "Connect one full-size ECHO running FiiO in USB storage mode")
     if len(players) != 1:

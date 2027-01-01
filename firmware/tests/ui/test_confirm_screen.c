@@ -2,8 +2,11 @@
 #include <string.h>
 
 #include "check.h"
+#include "core/i18n.h"
 #include "fonts/fonts.h"
+#include "test_pack.h"
 #include "ui/confirm_screen.h"
+#include "ui/footer_hints.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
 
@@ -125,9 +128,12 @@ static void the_footer_band_closes_the_screen(void)
     Canvas canvas = canvas_make(pixels, (Rect){0, 0, WIDE, TALL});
     canvas_clear(&canvas, 0x0821);
     screen->draw(screen->context, &canvas);
-    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - 24, WIDE, 1}, theme.colors.divider));
-    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - 23, WIDE / 2, 22},
-                                 theme.colors.header_text));
+    int height = font_line_height(theme.fonts.small) + FOOTER_LINE_SPACE;
+    Color words =
+        color_blend(theme.colors.header_background, theme.colors.header_text, FOOTER_VERB_ALPHA);
+    CHECK(ui_test_area_has_only(&canvas, (Rect){0, TALL - height, WIDE, 1}, theme.colors.divider));
+    CHECK(ui_test_area_has_color(&canvas, (Rect){WIDE / 2, TALL - height + 1, WIDE / 2, height - 1},
+                                 words));
 }
 
 static void choices_sit_above_the_footer_under_the_consequences(void)
@@ -145,6 +151,48 @@ static void choices_sit_above_the_footer_under_the_consequences(void)
     CHECK(ui_test_area_has_color(&canvas, (Rect){0, 30, WIDE, rows.y - 30}, theme.colors.accent));
     CHECK(ui_test_area_has_color(&canvas, (Rect){0, 30, WIDE, rows.y - 30},
                                  theme.colors.text_secondary));
+}
+
+static void attach_right_to_left(void)
+{
+    static uint8_t pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(pack, (TestPackLanguage){"he", "Hebrew", NULL});
+    pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(pack, size);
+    CHECK(i18n_attach(pack, size));
+}
+
+/* The middle of everything drawn in one colour between the title and the choices. */
+static int middle_of(const Canvas *canvas, Color color)
+{
+    int left = WIDE;
+    int right = 0;
+    for (int x = 0; x < WIDE; x++) {
+        if (ui_test_area_has_color(canvas, (Rect){x, 30, 1, TALL - 24 - 64 - 30}, color)) {
+            left = x < left ? x : left;
+            right = x;
+        }
+    }
+    CHECK(left <= right);
+    return (left + right) / 2;
+}
+
+static void a_right_to_left_label_stands_at_the_right_of_its_text(void)
+{
+    Theme theme = real_theme();
+    Canvas canvas = canvas_make(pixels, (Rect){0, 0, WIDE, TALL});
+    for (int rtl = 0; rtl < 2; rtl++) {
+        if (rtl) {
+            attach_right_to_left();
+        }
+        Screen *screen = open_confirm(&theme);
+        canvas_clear(&canvas, 0x0821);
+        screen->draw(screen->context, &canvas);
+        int label = middle_of(&canvas, theme.colors.accent);
+        CHECK_EQUAL(rtl, label > middle_of(&canvas, theme.colors.text_secondary));
+        CHECK_EQUAL(rtl, label > WIDE / 2);
+    }
+    i18n_detach();
 }
 
 static void a_portrait_dialog_keeps_its_choices_whole(void)
@@ -198,6 +246,7 @@ int main(void)
         TEST_CASE(a_held_or_repeated_play_chooses_nothing),
         TEST_CASE(the_footer_band_closes_the_screen),
         TEST_CASE(choices_sit_above_the_footer_under_the_consequences),
+        TEST_CASE(a_right_to_left_label_stands_at_the_right_of_its_text),
         TEST_CASE(a_portrait_dialog_keeps_its_choices_whole),
         TEST_CASE(a_long_choice_wraps_onto_a_second_line),
     };

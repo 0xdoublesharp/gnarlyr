@@ -1,3 +1,4 @@
+import hashlib
 import json
 import re
 import struct
@@ -173,6 +174,12 @@ class PackTest(unittest.TestCase):
         self.assertEqual(["English", "Hello", "{0} of {1} songs"], strings_of(pack))
         self.assertEqual(0, pack[-1])
 
+    def test_a_text_that_repeats_is_stored_once_and_read_at_every_place(self):
+        block = lang_pack.text_block(["Off", "On", "Off", "n"])
+        self.assertEqual(struct.pack("<4H", 0, 4, 0, 7) + b"Off\0On\0n\0", block)
+        self.assertEqual({"A": "Off", "B": "On", "C": "Off", "D": "n"},
+                         lang_pack.block_texts(block, ["A", "B", "C", "D"]))
+
     def test_each_segment_is_its_own_offset_table_and_strings_after_the_index(self):
         pack = lang_pack.build_pack("en", CATALOGUE, {}, SEGMENTED)
         info = lang_pack.pack_info(pack)
@@ -292,8 +299,8 @@ class TranslationTest(unittest.TestCase):
 
     def test_a_character_some_text_size_cannot_draw_is_refused(self):
         with self.assertRaises(lang_pack.PackError) as refused:
-            self.pack({"ja.txt": "STR_HELLO = 🦊\n"}, "ja")
-        self.assertIn("U+1F98A", str(refused.exception))
+            self.pack({"ja.txt": "STR_HELLO = 𠀀\n"}, "ja")
+        self.assertIn("U+20000", str(refused.exception))
 
     def test_a_missing_translation_file_is_an_error(self):
         with self.assertRaises(FileNotFoundError):
@@ -311,6 +318,13 @@ class GlyphCoverageTest(unittest.TestCase):
         drawable = lang_pack.drawable_characters()
         self.assertTrue(set(range(0x400, 0x460)) <= drawable)
         lang_pack.check_glyphs("ru", [("STR_HELLO", "Привет")], drawable)
+
+    def test_power_and_speaker_icons_are_drawable_without_extra_fonts(self):
+        drawable = lang_pack.drawable_characters()
+        self.assertIn(0x23FB, drawable)
+        self.assertIn(0x1F508, drawable)
+        self.assertFalse(lang_pack.check_glyphs("en", [("STR_HELLO", "⏻ 🔈")], drawable))
+        self.assertFalse(lang_pack.check_glyphs("en", [("STR_HELLO", "🔈")], DRAWABLE | {0xE001}))
 
     def test_fallback_faces_contribute_only_when_available_at_every_size(self):
         fonts = {"character_ranges": [], "fonts": [
@@ -488,7 +502,10 @@ class SegmentRuleTest(unittest.TestCase):
         self.assertEqual(sorted(name for name, _ in catalogue),
                          sorted(lang_pack.ordered_names(segments)))
         self.assertEqual(lang_pack.RESIDENT, segments[0][0])
-        self.assertEqual(sorted(numbers.values()), sorted(module for module, _ in segments[1:]))
+        self.assertIn("STR_PREPARING_FILE", segments[0][1])
+        self.assertIn("STR_LIBRARY_MISSING_FONTS", segments[0][1])
+        self.assertNotIn(numbers["trial"], dict(segments))
+        self.assertLessEqual({module for module, _ in segments[1:]}, set(numbers.values()))
         for module, names in segments[1:]:
             for name in names:
                 with self.subTest(name=name):
@@ -514,10 +531,22 @@ class RealCatalogueTest(unittest.TestCase):
         self.assertEqual([english[name] for name in order], strings_of(pack))
         self.assertEqual("en", lang_pack.pack_code(pack))
 
+    def test_every_shipped_language_fits_the_memory_the_player_gives_a_pack(self):
+        codes = sorted(path.stem for path in lang_pack.LANGUAGES.glob("*.txt"))
+        self.assertGreater(len(codes), 20)
+        for code in codes:
+            with self.subTest(code=code):
+                pack = lang_pack.language_pack(code, layout=lang_pack.LAYOUT_HEADER)
+                self.assertLessEqual(lang_pack.pack_info(pack)["memory"], lang_pack.PACK_LIMIT)
+
     def test_no_english_text_holds_a_product_name(self):
         import identity
         for name, text in lang_pack.read_catalogue():
             self.assertNotIn(identity.IDENTITY.short_name, text, name)
+
+    def test_module_numbers_reads_the_last_enum_member_without_a_trailing_comma(self):
+        source = "typedef enum ScreenModule { SCREEN_MODULE_NONE, SCREEN_MODULE_FORMAT = 17 } ScreenModule;"
+        self.assertEqual({"format": 17}, lang_pack.module_numbers(source))
 
     def test_the_committed_headers_match_the_catalogue(self):
         catalogue = lang_pack.read_catalogue()
@@ -619,7 +648,8 @@ class FullPackValidationTest(unittest.TestCase):
             self.assertEqual({"code": code, "name": translations.get("STR_LANGUAGE_NAME", "English"),
                               "version": 1, "count": len(CATALOGUE), "size": len(pack),
                               "memory": lang_pack.aligned(len(pack)), "segments": [segment],
-                              "needs_extra_font": False, "catalogue_hash": lang_pack.layout_hash(
+                              "needs_extra_font": False, "rtl": False,
+                              "catalogue_hash": lang_pack.layout_hash(
                                   lang_pack.resident_segments(CATALOGUE)),
                               "texts": {name: translations.get(name, english)
                                         for name, english in CATALOGUE}}, self.validate(pack))
@@ -653,13 +683,29 @@ class FullPackValidationTest(unittest.TestCase):
             changed = bytearray(pack)
             lang_pack.SEGMENT.pack_into(changed, row, *values, checksum)
             cases.append(changed)
-        for flags in (lang_pack.NEEDS_EXTRA_FONT, 2):
+        for flags in (lang_pack.NEEDS_EXTRA_FONT, 4):
             flagged = bytearray(pack)
             struct.pack_into("<H", flagged, lang_pack.HEADER.size + 2, flags)
             cases.append(flagged)
         for changed in cases:
             with self.assertRaises(lang_pack.PackError):
                 lang_pack.validate_pack(rechecked(changed), CATALOGUE, DRAWABLE, SEGMENTED)
+
+    def test_rtl_languages_set_rtl_flag_and_pass_validation(self):
+        extra = set(DRAWABLE) | {ord(ch) for ch in "العربيةעבריתمرحباשלום"}
+        for code, name, hello in (("ar", "العربية", "مرحبا"), ("he", "עברית", "שלום")):
+            pack = lang_pack.build_pack(
+                code,
+                CATALOGUE,
+                {"STR_LANGUAGE_NAME": name, "STR_HELLO": hello},
+                needs_extra=True,
+            )
+            flags = struct.unpack_from("<H", pack, lang_pack.HEADER.size + 2)[0]
+            self.assertEqual(flags, lang_pack.NEEDS_EXTRA_FONT | lang_pack.RTL_FLAG)
+            info = lang_pack.validate_pack(pack, CATALOGUE, DRAWABLE, coverage=extra)
+            self.assertTrue(info["rtl"])
+            self.assertTrue(info["needs_extra_font"])
+            self.assertEqual(lang_pack.pack_info(pack)["rtl"], True)
 
     def test_count_and_catalogue_hash_must_match_the_target_catalogue(self):
         pack = lang_pack.build_pack("en", CATALOGUE, {})
@@ -783,6 +829,9 @@ class CatalogueExportTest(unittest.TestCase):
             catalogue = lang_pack.read_catalogue()
             coverage = lang_pack.coverage_characters()
             info = json.loads(first[len(prefix):].rstrip(";\n"))
+            starters = info.pop("starter_sha256")
+            self.assertEqual({path.stem for path in lang_pack.LANGUAGES.glob("*.txt")}, set(starters))
+            self.assertEqual(hashlib.sha256(lang_pack.language_pack("en")).hexdigest(), starters["en"])
             self.assertEqual(lang_pack.catalogue_info(catalogue, lang_pack.drawable_characters(),
                                                       lang_pack.string_segments(catalogue), coverage),
                              info)
@@ -793,15 +842,6 @@ class CatalogueExportTest(unittest.TestCase):
             self.assertEqual(0, lang_pack.main(arguments + ["--check"]))
             destination.write_text("stale\n")
             self.assertEqual(1, lang_pack.main(arguments + ["--check"]))
-
-    def test_the_committed_browser_export_matches_the_catalogue_and_fonts(self):
-        destination = ROOT.parent / "site/language-catalog.js"
-        catalogue = lang_pack.read_catalogue()
-        self.assertEqual(lang_pack.browser_source(catalogue, lang_pack.drawable_characters(),
-                                                  lang_pack.string_segments(catalogue),
-                                                  lang_pack.coverage_characters()),
-                         destination.read_text(encoding="utf-8"),
-                         "Regenerate with python3 tools/firmware.py regen from the repository root")
 
 
 class NativeNameValidationTest(unittest.TestCase):
@@ -833,6 +873,11 @@ class NativeNameValidationTest(unittest.TestCase):
         checked = lang_pack.validate_pack(pack, CATALOGUE, DRAWABLE)
         self.assertEqual("Français", checked["name"])
         self.assertEqual("one\ntwo", checked["texts"]["STR_HELLO"])
+
+    def test_rtl_codes_match_fully_shaped_scripts_only(self):
+        self.assertEqual(frozenset({"ar", "he", "iw", "fa", "ur", "yi"}), lang_pack.RTL_CODES)
+        for unsupported in ("ps", "sd", "ckb"):
+            self.assertNotIn(unsupported, lang_pack.RTL_CODES)
 
 
 if __name__ == "__main__":

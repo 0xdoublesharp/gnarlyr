@@ -8,8 +8,8 @@ from unicorn import UC_ARCH_ARM, UC_MODE_MCLASS, UC_MODE_THUMB, Uc
 from unicorn.arm_const import UC_CPU_ARM_CORTEX_M3
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from echo_emulator.direct import InstructionCounter
-from echo_emulator.native_accel import load_native
+from player_emulator.direct import InstructionCounter
+from player_emulator.native_accel import load_native
 
 
 class InstructionCounterTests(unittest.TestCase):

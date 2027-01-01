@@ -1,0 +1,36 @@
+#include "extension2_entry.h"
+
+const Extension2ModuleEntry EXTENSION2_MODULE_ENTRY = {
+    .head = {.magic = EXTENSION2_MODULE_MAGIC},
+    .log_reload = listening_log_reload,
+    .log_publish = listening_log_publish,
+    .listening_note_boot = listening_store_note_boot,
+    .listening_save = listening_store_save,
+    .spoken_begin = spoken_store_begin,
+    .free_sectors = volume_space_free_sectors,
+    .live_begin = usb_live_begin,
+    .live_start = usb_live_start,
+    .live_receive = usb_live_eq_receive,
+    .live_curve = usb_live_curve,
+    .sort_make = sort_key_make,
+    .sort_initial = sort_key_initial,
+    .sort_compare = sort_key_compare,
+    .sort_path_compare = sort_path_key_compare,
+    .case_fold = case_fold_make,
+    .bt_same_address = bluetooth_link_same_address,
+    .bt_find_known = bluetooth_link_find_known,
+    .bt_reset_session = bluetooth_link_reset_session,
+    .bt_wake = bluetooth_link_wake,
+    .bt_start = bluetooth_link_start,
+    .bt_resume = bluetooth_link_resume,
+    .bt_sleep = bluetooth_link_sleep,
+    .bt_power_off = bluetooth_link_power_off,
+    .bt_save = bluetooth_link_save,
+    .bt_step = bluetooth_link_step,
+    .high_ram_test = hal_system_high_ram_test,
+#ifdef ECHO_DEBUG_LOOP
+    .power_levels = hal_system_power_levels,
+    .probe = hal_system_probe,
+    .overlay_draw = frame_overlay_draw,
+#endif
+};

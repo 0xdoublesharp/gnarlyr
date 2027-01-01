@@ -1,8 +1,10 @@
 #include "device/ogg_stream.h"
 
 #include <stddef.h>
+#include <string.h>
 
 #include "core/bytes.h"
+#include "ogg_internal.h"
 
 bool ogg_stream_start(OggStream *stream, FlacInput file)
 {
@@ -27,24 +29,14 @@ static bool audio_next(const OggStream *stream)
     return stream->headers == (stream->opus ? 2 : 3);
 }
 
-static bool signed_as(const uint8_t *bytes, const char *signature)
-{
-    for (uint32_t index = 0; signature[index] != '\0'; index++) {
-        if (bytes[index] != (uint8_t)signature[index]) {
-            return false;
-        }
-    }
-    return true;
-}
-
 static bool opus_header(OggStream *stream, const OggPacket *packet)
 {
     uint8_t prefix[8];
     OggPacket tags;
     if (packet->bytes < 19 || !packet->first || packet->last ||
-        !signed_as(stream->body, "OpusHead") ||
+        !ogg_signed_as(stream->body, "OpusHead") ||
         ogg_packets_prefix(&stream->packets, prefix, sizeof prefix, &tags) != OGG_PACKET_READY ||
-        tags.bytes < sizeof prefix || tags.first || !signed_as(prefix, "OpusTags")) {
+        tags.bytes < sizeof prefix || tags.first || !ogg_signed_as(prefix, "OpusTags")) {
         return false;
     }
     stream->headers = 2;
@@ -146,9 +138,7 @@ static uint32_t emit(OggStream *stream, uint8_t *out, uint32_t length)
     }
     uint32_t left = end - stream->record_done;
     uint32_t count = length < left ? length : left;
-    for (uint32_t index = 0; index < count; index++) {
-        out[index] = source[offset + index];
-    }
+    memcpy(out, source + offset, count);
     stream->record_done += count;
     return count;
 }
@@ -164,9 +154,7 @@ bool ogg_stream_read(void *context, uint32_t offset, void *buffer, uint32_t leng
     while (length > 0) {
         uint32_t count = length;
         if (stream->ended && stream->record_done == stream->record_size) {
-            for (uint32_t index = 0; index < count; index++) {
-                out[index] = 0;
-            }
+            memset(out, 0, count);
         } else {
             if (stream->record_done == stream->record_size && !begin_record(stream)) {
                 return false;

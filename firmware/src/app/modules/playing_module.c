@@ -1,12 +1,14 @@
-#include "artist_album.h"
 #include "browse_sections.h"
+#include "cover_tint.h"
 #include "modules/modules.h"
 #include "settings_actions.h"
 
 static void attach(NowPlayingScreen *now_playing)
 {
+    now_playing->config.disc_view = false;
     now_playing->config.cassette_draw = NULL;
     now_playing->config.cassette_animate = NULL;
+    now_playing->config.cover_draw = now_playing_cover_draw;
     now_playing_screen_attach(now_playing);
 }
 
@@ -43,14 +45,19 @@ static void bind(AppScreens *screens)
     artist_albums.artist_keys = app_screens_artist_keys;
     cover_flow_screen_init(&views->artist_albums, artist_albums);
     cover_flow_screen_init(&views->cover_flow, cover_flow);
+    views->cover_flow.screen.handle_key = app_screens_artist_keys;
 }
 
 const PlayingModuleEntry PLAYING_MODULE_ENTRY = {
-    .module = SCREEN_MODULE_ENTRY(SCREEN_MODULE_PLAYING, bind),
+    .module = SCREEN_MODULE_TINTING_ENTRY(SCREEN_MODULE_PLAYING, bind),
     .section = browse_sections_at,
     .sections = browse_sections_range,
     .now_playing_attach = attach,
     .wire_boot = wire_boot_fade,
     .artist_strip = artist_strip,
     .only_album = artist_album_only,
-    .song_actions = browse_track_actions};
+    .song_actions = browse_track_actions,
+    .genre_item = browse_genre_view_item,
+    .update_browse_rows = browse_update_rows,
+    .draw_browse_rows = browse_draw_rows,
+    .play_browse_item = browse_play_item};

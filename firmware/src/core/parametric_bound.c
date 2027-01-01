@@ -12,6 +12,8 @@ enum {
     IMPULSE_CHUNK = 32,
     IMPULSE_BLOCKS = 16,
     WINDOW_BLOCKS = 4,
+    QUICK_BLOCKS = 4,
+    QUICK_WINDOW_BLOCKS = 2,
     SETTLED_SHARE = 1024,
     ROUNDING_SHARE = 128,
     TAIL_SHIFT = 12
@@ -110,23 +112,25 @@ static __attribute__((noinline)) uint32_t tail_ratio(int32_t smallest, uint32_t 
     return (uint32_t)(ratio > cap ? cap : ratio);
 }
 
-uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int count, uint32_t rate)
+uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int count, uint32_t rate,
+                                     bool quick)
 {
     if (count == 0) {
         return UNITY_PRE_GAIN;
     }
     uint32_t block = IMPULSE_BLOCK * ((rate + IMPULSE_RATE - 1) / IMPULSE_RATE);
     int32_t smallest = smallest_pole_gap(sections, count);
-    int need_quiet =
-        (uint64_t)block * (uint64_t)smallest >= (uint64_t)COEFF_UNIT ? 1 : WINDOW_BLOCKS;
+    uint32_t blocks = quick ? QUICK_BLOCKS : IMPULSE_BLOCKS;
+    uint32_t window = quick ? QUICK_WINDOW_BLOCKS : WINDOW_BLOCKS;
+    uint32_t need_quiet = (uint64_t)block * (uint64_t)smallest >= (uint64_t)COEFF_UNIT ? 1 : window;
     for (int bits = IMPULSE_BITS; bits >= IMPULSE_MIN_BITS; bits -= IMPULSE_STEP_BITS) {
         ImpulseHistory histories[PARAMETRIC_FILTERS];
         memset(histories, 0, (size_t)count * sizeof histories[0]);
         uint64_t total = 0;
-        int quiet = 0;
+        uint32_t quiet = 0;
         bool settled = false;
         bool ok = true;
-        for (uint32_t step = 1; step <= IMPULSE_BLOCKS && ok; step++) {
+        for (uint32_t step = 1; step <= blocks && ok; step++) {
             for (uint32_t frame = 0; frame < block; frame += IMPULSE_CHUNK) {
                 int32_t chunk[IMPULSE_CHUNK];
                 memset(chunk, 0, sizeof chunk);
@@ -145,7 +149,7 @@ uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int coun
             total = 0;
             for (int index = 0; index < count; index++) {
                 total += histories[index].sum;
-                if (step == IMPULSE_BLOCKS - WINDOW_BLOCKS) {
+                if (step == blocks - window) {
                     histories[index].mark = histories[index].sum;
                 }
             }
@@ -163,7 +167,7 @@ uint16_t parametric_cascade_pre_gain(const ParametricSection *sections, int coun
         }
         uint64_t unit = UINT64_C(1) << bits;
         uint64_t largest = unit;
-        uint32_t ratio = settled ? 0 : tail_ratio(smallest, WINDOW_BLOCKS * block);
+        uint32_t ratio = settled ? 0 : tail_ratio(smallest, window * block) >> quick;
         for (int index = 0; index < count; index++) {
             uint64_t delta = histories[index].sum - histories[index].mark;
             uint64_t sum = ratio == 0 ? histories[index].sum

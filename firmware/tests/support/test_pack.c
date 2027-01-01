@@ -56,6 +56,18 @@ static void write_header(uint8_t *pack, TestPackLanguage language, uint32_t size
     store_u16(pack + TEST_PACK_SEGMENTS_FIELD, STRING_SEGMENT_COUNT);
 }
 
+static uint32_t earlier_copy(const uint8_t *block, uint32_t strings, uint32_t count,
+                             const char *text)
+{
+    for (uint32_t index = 0; index < count; index++) {
+        uint32_t offset = block[2 * index] | ((uint32_t)block[2 * index + 1] << 8);
+        if (strcmp((const char *)block + 2 * strings + offset, text) == 0) {
+            return offset;
+        }
+    }
+    return UINT32_MAX;
+}
+
 static uint32_t write_segment(uint8_t *block, uint32_t segment, TestPackLanguage language)
 {
     uint32_t strings = (uint32_t)FIRSTS[segment + 1] - FIRSTS[segment];
@@ -68,7 +80,11 @@ static uint32_t write_segment(uint8_t *block, uint32_t segment, TestPackLanguage
         if (language.translate != NULL && id != STR_LANGUAGE_NAME) {
             language.translate(english, text, sizeof text);
         }
-        store_u16(block + 2 * index, used);
+        uint32_t copy = earlier_copy(block, strings, index, text);
+        store_u16(block + 2 * index, copy == UINT32_MAX ? used : copy);
+        if (copy != UINT32_MAX) {
+            continue;
+        }
         memcpy(block + 2 * strings + used, text, strlen(text) + 1);
         used += (uint32_t)strlen(text) + 1;
     }

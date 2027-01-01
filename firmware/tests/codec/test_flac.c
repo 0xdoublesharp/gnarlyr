@@ -107,14 +107,14 @@ typedef struct HookLog {
 
 static HookLog hook_log;
 
-static bool restore_in_test(void *context, int32_t *samples, FlacLpcJob job)
+static FlacLpcStatus restore_in_test(void *context, int32_t *samples, FlacLpcJob job)
 {
     HookLog *log = context;
     log->calls++;
     log->widest = job.width > log->widest ? job.width : log->widest;
     log->largest_order = job.order > log->largest_order ? job.order : log->largest_order;
     if (!log->accept) {
-        return false;
+        return FLAC_LPC_DECLINED;
     }
     for (uint32_t index = job.order; index < job.block_size; index++) {
         int64_t sum = 0;
@@ -123,7 +123,31 @@ static bool restore_in_test(void *context, int32_t *samples, FlacLpcJob job)
         }
         samples[index] += (int32_t)(sum >> job.shift);
     }
-    return true;
+    return FLAC_LPC_RESTORED;
+}
+
+static FlacLpcStatus clobber_and_fail(void *context, int32_t *samples, FlacLpcJob job)
+{
+    int *calls = context;
+    (*calls)++;
+    if (job.block_size > job.order) {
+        samples[job.order] = 0x12345678;
+    }
+    return FLAC_LPC_FAILED;
+}
+
+static void a_failing_lpc_hook_aborts_the_frame_without_software_fallback(void)
+{
+    Buffer flac = load("lpc_16_44k_stereo", "flac");
+    CHECK(flac.bytes != NULL);
+    int calls = 0;
+    CHECK_EQUAL(FLAC_OK, flac_open(&decoder, input_of(&flac)));
+    flac_set_lpc_hook(&decoder, (FlacLpcHook){clobber_and_fail, &calls});
+    CHECK_EQUAL(FLAC_ERROR, flac_decode_frame(&decoder));
+    CHECK_EQUAL(1, calls);
+    CHECK_EQUAL(0u, decoder.block_samples);
+    flac_set_lpc_hook(&decoder, (FlacLpcHook){NULL, NULL});
+    free(flac.bytes);
 }
 
 static bool decodes_through_hook(const char *name, uint32_t rate, int channels, int bits,
@@ -1427,6 +1451,7 @@ int main(void)
         TEST_CASE(sixteen_bit_lpc_stereo_decodes_exactly),
         TEST_CASE(an_lpc_hook_that_restores_gives_the_same_samples),
         TEST_CASE(a_hook_that_declines_leaves_the_restore_to_software),
+        TEST_CASE(a_failing_lpc_hook_aborts_the_frame_without_software_fallback),
         TEST_CASE(fixed_predictors_never_reach_the_hook),
         TEST_CASE(twenty_four_bit_96k_decodes_exactly),
         TEST_CASE(fixed_predictors_decode_exactly),

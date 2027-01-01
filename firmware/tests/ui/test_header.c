@@ -1,4 +1,6 @@
 #include "check.h"
+#include "core/i18n.h"
+#include "test_pack.h"
 #include "ui/header.h"
 #include "ui_test_canvas.h"
 #include "ui_test_theme.h"
@@ -132,6 +134,18 @@ static void a_theme_can_choose_an_accent_header_rule(void)
     CHECK(ui_test_area_has_only(&canvas, rule, theme.colors.accent));
 }
 
+static void a_right_to_left_title_starts_beside_the_back_arrow(void)
+{
+    static uint8_t rtl_pack[TEST_PACK_CAPACITY];
+    uint32_t size = test_pack_build(rtl_pack, (TestPackLanguage){"ar", "RTL", NULL});
+    rtl_pack[TEST_PACK_FLAGS_FIELD] = I18N_RTL;
+    test_pack_seal(rtl_pack, size);
+    CHECK(i18n_attach(rtl_pack, size));
+    a_published_room_puts_the_title_at_its_left_edge();
+    a_title_wider_than_its_room_stays_inside_it();
+    i18n_detach();
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -146,6 +160,7 @@ int main(void)
         TEST_CASE(a_title_wider_than_its_room_stays_inside_it),
         TEST_CASE(a_marquee_shift_moves_the_title_left),
         TEST_CASE(a_long_title_may_use_the_width_a_portrait_header_gives_it),
+        TEST_CASE(a_right_to_left_title_starts_beside_the_back_arrow),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

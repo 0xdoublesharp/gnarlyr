@@ -175,15 +175,22 @@ class Release:
             self.check_installed_label(built, build_label)
             return self.freeze(built, sha, historical=True)
         finally:
-            if checkout.exists():
-                self.git("worktree", "remove", "--force", str(checkout))
-            output = self.scratch / "build" / checkout.name
+            self.discard_checkout(checkout)
+
+    def discard_checkout(self, checkout):
+        """Try every cleanup step. A step that fails is only reported, so the build's own result stands."""
+        def attempt(step, *arguments):
+            try:
+                step(*arguments)
+            except (OSError, subprocess.SubprocessError) as error:
+                print(f"Could not clean up after {checkout.name}: {error}", file=sys.stderr)
+
+        if checkout.exists():
+            attempt(self.git, "worktree", "remove", "--force", str(checkout))
+        for output in (self.scratch / "build" / checkout.name, self.scratch / "tmp" / checkout.name):
             if output.is_dir() and not output.is_symlink():
-                shutil.rmtree(output)
-            build_temporary = self.scratch / "tmp" / checkout.name
-            if build_temporary.is_dir() and not build_temporary.is_symlink():
-                shutil.rmtree(build_temporary)
-            shutil.rmtree(temporary)
+                attempt(shutil.rmtree, output)
+        attempt(shutil.rmtree, checkout.parent)
 
     def check_installed_label(self, directory, build_label):
         if build_label is not None:

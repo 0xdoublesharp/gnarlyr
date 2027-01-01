@@ -9,7 +9,9 @@ enum {
     COEFFICIENT_SCALE = 32768,
     SOFTWARE_SCALE = 1 << EQUALIZER_COEFFICIENT_BITS,
     SOFTWARE_UNITS_PER_DAC_STEP = SOFTWARE_SCALE / COEFFICIENT_SCALE,
-    WRITE_COUNT = 2 * (54 + 2)
+    COEFFICIENT_WRITES = 54,
+    CONTROL_WRITES = 2,
+    WRITE_COUNT = BOARD_DAC_CHIPS * (COEFFICIENT_WRITES + CONTROL_WRITES)
 };
 
 static const double PI = 3.14159265358979323846;
@@ -343,7 +345,7 @@ typedef struct Write {
 } Write;
 
 typedef struct RecordingBus {
-    Write writes[WRITE_COUNT + 4];
+    Write writes[WRITE_COUNT + CONTROL_WRITES * BOARD_DAC_CHIPS];
     int count;
     int fail_at;
 } RecordingBus;
@@ -352,25 +354,25 @@ static bool record_write(void *context, uint8_t address, uint32_t map, uint8_t v
 {
     RecordingBus *record = context;
     int index = record->count++;
-    CHECK(index < WRITE_COUNT + 4);
-    if (index >= WRITE_COUNT + 4) {
+    CHECK(index < WRITE_COUNT + CONTROL_WRITES * BOARD_DAC_CHIPS);
+    if (index >= WRITE_COUNT + CONTROL_WRITES * BOARD_DAC_CHIPS) {
         return false;
     }
     record->writes[index] = (Write){address, map, value};
     return record->count != record->fail_at;
 }
 
-static void check_pair(const RecordingBus *record, int index, uint32_t map, uint8_t value)
+static void check_register(const RecordingBus *record, int index, uint32_t map, uint8_t value)
 {
-    CHECK_EQUAL(0x60, record->writes[index].address);
-    CHECK_EQUAL(0x66, record->writes[index + 1].address);
-    for (int chip = 0; chip < 2; chip++) {
+    for (int chip = 0; chip < BOARD_DAC_CHIPS; chip++) {
+        CHECK_EQUAL(chip == BOARD_DAC_CHIPS - 1 ? 0x66 : 0x60,
+                    record->writes[index + chip].address);
         CHECK_EQUAL(map, record->writes[index + chip].map);
         CHECK_EQUAL(value, record->writes[index + chip].value);
     }
 }
 
-static void program_writes_every_coefficient_before_enabling_both_chips(void)
+static void program_writes_every_coefficient_before_enabling_the_chips(void)
 {
     DacEqProgram program = {.enabled = true, .control1 = 0xF2, .control2 = 0x0C};
     for (size_t i = 0; i < sizeof program.coeffs; i++) {
@@ -380,49 +382,52 @@ static void program_writes_every_coefficient_before_enabling_both_chips(void)
     DacBus bus = {.context = &record, .write = record_write};
     CHECK(dac_eq_write(&bus, &program));
     CHECK_EQUAL(WRITE_COUNT, record.count);
-    for (int i = 0; i < 54; i++) {
-        check_pair(&record, 2 * i, 0x09000C + (uint32_t)i, program.coeffs[i]);
+    for (int i = 0; i < COEFFICIENT_WRITES; i++) {
+        check_register(&record, BOARD_DAC_CHIPS * i, 0x09000C + (uint32_t)i, program.coeffs[i]);
     }
-    check_pair(&record, 108, 0x09000B, 0x0C);
-    check_pair(&record, 110, 0x09000A, 0xF2);
+    check_register(&record, COEFFICIENT_WRITES * BOARD_DAC_CHIPS, 0x09000B, 0x0C);
+    check_register(&record, (COEFFICIENT_WRITES + 1) * BOARD_DAC_CHIPS, 0x09000A, 0xF2);
 }
 
-static void disable_clears_both_controls_on_both_chips(void)
+static void disable_clears_both_controls_on_each_chip(void)
 {
     RecordingBus record = {0};
     DacBus bus = {.context = &record, .write = record_write};
     CHECK(dac_eq_disable(&bus));
-    CHECK_EQUAL(4, record.count);
-    check_pair(&record, 0, 0x09000A, 0);
-    check_pair(&record, 2, 0x09000B, 0);
+    CHECK_EQUAL(CONTROL_WRITES * BOARD_DAC_CHIPS, record.count);
+    check_register(&record, 0, 0x09000A, 0);
+    check_register(&record, BOARD_DAC_CHIPS, 0x09000B, 0);
 
     const DacEqProgram disabled = {0};
     record.count = 0;
     CHECK(dac_eq_write(&bus, &disabled));
-    CHECK_EQUAL(4, record.count);
-    check_pair(&record, 0, 0x09000A, 0);
-    check_pair(&record, 2, 0x09000B, 0);
+    CHECK_EQUAL(CONTROL_WRITES * BOARD_DAC_CHIPS, record.count);
+    check_register(&record, 0, 0x09000A, 0);
+    check_register(&record, BOARD_DAC_CHIPS, 0x09000B, 0);
 
     record.count = 0;
     record.fail_at = 1;
     CHECK(!dac_eq_disable(&bus));
-    CHECK_EQUAL(4, record.count);
-    check_pair(&record, 0, 0x09000A, 0);
-    check_pair(&record, 2, 0x09000B, 0);
+    CHECK_EQUAL(CONTROL_WRITES * BOARD_DAC_CHIPS, record.count);
+    check_register(&record, 0, 0x09000A, 0);
+    check_register(&record, BOARD_DAC_CHIPS, 0x09000B, 0);
 }
 
-static void a_failed_program_attempt_disables_both_chips(void)
+static void a_failed_program_attempt_disables_each_chip(void)
 {
     const DacEqProgram program = {.enabled = true, .control1 = 0xC0, .control2 = 0x08};
-    const int failed_transfers[] = {1, 2, 109, 110, 111, 112};
-    for (size_t i = 0; i < sizeof failed_transfers / sizeof failed_transfers[0]; i++) {
-        const int end_of_pair = (failed_transfers[i] + 1) / 2 * 2;
-        RecordingBus record = {.fail_at = failed_transfers[i]};
-        DacBus bus = {.context = &record, .write = record_write};
-        CHECK(!dac_eq_write(&bus, &program));
-        CHECK_EQUAL(end_of_pair + 4, record.count);
-        check_pair(&record, end_of_pair, 0x09000A, 0);
-        check_pair(&record, end_of_pair + 2, 0x09000B, 0);
+    const int failed_registers[] = {0, COEFFICIENT_WRITES, COEFFICIENT_WRITES + 1};
+    for (size_t i = 0; i < sizeof failed_registers / sizeof failed_registers[0]; i++) {
+        int start = failed_registers[i] * BOARD_DAC_CHIPS;
+        int end = start + BOARD_DAC_CHIPS;
+        for (int transfer = start + 1; transfer <= end; transfer++) {
+            RecordingBus record = {.fail_at = transfer};
+            DacBus bus = {.context = &record, .write = record_write};
+            CHECK(!dac_eq_write(&bus, &program));
+            CHECK_EQUAL(end + CONTROL_WRITES * BOARD_DAC_CHIPS, record.count);
+            check_register(&record, end, 0x09000A, 0);
+            check_register(&record, end + BOARD_DAC_CHIPS, 0x09000B, 0);
+        }
     }
 }
 
@@ -463,9 +468,9 @@ int main(void)
         TEST_CASE(filters_too_low_for_the_dac_coefficients_fall_back),
         TEST_CASE(every_curve_the_dac_accepts_sounds_like_the_software_one),
         TEST_CASE(graphic_bands_from_1_khz_run_on_the_dac_at_44_1_and_48_khz),
-        TEST_CASE(program_writes_every_coefficient_before_enabling_both_chips),
-        TEST_CASE(disable_clears_both_controls_on_both_chips),
-        TEST_CASE(a_failed_program_attempt_disables_both_chips),
+        TEST_CASE(program_writes_every_coefficient_before_enabling_the_chips),
+        TEST_CASE(disable_clears_both_controls_on_each_chip),
+        TEST_CASE(a_failed_program_attempt_disables_each_chip),
         TEST_CASE(filters_near_nyquist_that_distort_at_dac_resolution_fall_back),
         TEST_CASE(wideband_requires_192_khz_an_oversampling_filter_and_hardware_eq_off),
     };

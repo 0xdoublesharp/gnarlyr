@@ -7,7 +7,7 @@
 
 enum {
     BLOCK_CACHE_BLOCK_SIZE = 512,
-    BLOCK_CACHE_BLOCK_COUNT = 4
+    BLOCK_CACHE_BLOCK_COUNT = 6
 };
 
 typedef struct CachedBlock {

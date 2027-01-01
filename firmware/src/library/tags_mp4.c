@@ -7,7 +7,19 @@ enum {
     VALUE_CAPACITY = 1024,
     DATA_HEADER = 16,
     TYPE_UTF8 = 1,
-    MAX_DEPTH = 8
+    MAX_DEPTH = 8,
+    TFHD_BASE_OFFSET = 0x000001,
+    TFHD_SAMPLE_DESC = 0x000002,
+    TFHD_DEFAULT_DURATION = 0x000008,
+    TRUN_DATA_OFFSET = 0x000001,
+    TRUN_FIRST_FLAGS = 0x000004,
+    TRUN_SAMPLE_DURATION = 0x000100,
+    TRUN_SAMPLE_SIZE = 0x000200,
+    TRUN_SAMPLE_FLAGS = 0x000400,
+    TRUN_SAMPLE_COMPOSITION = 0x000800,
+    SIDX_ENTRY_BYTES = 12,
+    SIDX_BATCH_ENTRIES = 16,
+    TRUN_BATCH_BYTES = 256
 };
 
 typedef struct Mp4Item {
@@ -112,6 +124,242 @@ static void read_duration(TagReader *reader, const Mp4Atom *trak)
     }
     if (unit > 0) {
         tag_set_duration(reader, length, unit);
+    }
+}
+
+static uint32_t read_versioned_u32(const TagReader *reader, const Mp4Atom *parent, const char *name)
+{
+    Mp4Atom box;
+    uint8_t data[24];
+    if (!tags_mp4_find_child(reader, parent, 0, name, &box)) {
+        return 0;
+    }
+    uint32_t available = box.end - box.body;
+    uint32_t amount = available < sizeof data ? available : sizeof data;
+    if (amount < 16 || !tag_read(reader, box.body, data, amount)) {
+        return 0;
+    }
+    if (data[0] == 0) {
+        return bytes_be32(data + 12);
+    }
+    return data[0] == 1 && amount >= 24 ? bytes_be32(data + 20) : 0;
+}
+
+static bool read_mehd_duration(TagReader *reader, const Mp4Atom *moov, const Mp4Atom *mvex)
+{
+    Mp4Atom mehd;
+    uint8_t data[12];
+    if (!tags_mp4_find_child(reader, mvex, 0, "mehd", &mehd)) {
+        return false;
+    }
+    uint32_t available = mehd.end - mehd.body;
+    uint32_t amount = available < sizeof data ? available : sizeof data;
+    if (amount < 8 || !tag_read(reader, mehd.body, data, amount)) {
+        return false;
+    }
+    uint64_t length = 0;
+    if (data[0] == 0) {
+        length = bytes_be32(data + 4);
+    } else if (data[0] == 1 && amount >= 12) {
+        length = tag_be64(data + 4);
+    }
+    uint32_t movie_unit = read_versioned_u32(reader, moov, "mvhd");
+    if (length == 0 || movie_unit == 0) {
+        return false;
+    }
+    tag_set_duration(reader, length, movie_unit);
+    return true;
+}
+
+static bool read_sidx_duration(TagReader *reader, uint32_t track_id)
+{
+    uint32_t cursor = 0;
+    uint32_t unit = 0;
+    uint64_t total = 0;
+    Mp4Atom atom;
+    while (tags_mp4_read_atom(reader, cursor, reader->size, &atom)) {
+        cursor = atom.end;
+        if (!tag_same_text(atom.type, 4, "sidx")) {
+            continue;
+        }
+        uint8_t head[32];
+        uint32_t available = atom.end - atom.body;
+        uint32_t amount = available < sizeof head ? available : sizeof head;
+        if (amount < 24 || !tag_read(reader, atom.body, head, amount) || head[0] > 1) {
+            continue;
+        }
+        uint32_t entries_at = head[0] == 0 ? 24 : 32;
+        if (available < entries_at) {
+            continue;
+        }
+        uint32_t ref_id = bytes_be32(head + 4);
+        uint32_t scale = bytes_be32(head + 8);
+        uint32_t count = bytes_be16(head + entries_at - 2);
+        if ((track_id != 0 && ref_id != track_id) || scale == 0 ||
+            count > (available - entries_at) / SIDX_ENTRY_BYTES) {
+            continue;
+        }
+        if (unit != 0 && unit != scale) {
+            return false;
+        }
+        unit = scale;
+        uint8_t batch[SIDX_BATCH_ENTRIES * SIDX_ENTRY_BYTES];
+        uint32_t at = atom.body + entries_at;
+        while (count > 0) {
+            uint32_t take = count < SIDX_BATCH_ENTRIES ? count : SIDX_BATCH_ENTRIES;
+            if (!tag_read(reader, at, batch, take * SIDX_ENTRY_BYTES)) {
+                return false;
+            }
+            for (uint32_t index = 0; index < take; index++) {
+                const uint8_t *entry = batch + index * SIDX_ENTRY_BYTES;
+                if ((entry[0] & 0x80u) == 0) {
+                    total += bytes_be32(entry + 4);
+                }
+            }
+            at += take * SIDX_ENTRY_BYTES;
+            count -= take;
+        }
+    }
+    if (unit == 0 || total == 0) {
+        return false;
+    }
+    tag_set_duration(reader, total, unit);
+    return true;
+}
+
+static uint32_t read_trex_duration(const TagReader *reader, const Mp4Atom *mvex, uint32_t track_id)
+{
+    uint32_t cursor = mvex->body;
+    Mp4Atom atom;
+    while (tags_mp4_read_atom(reader, cursor, mvex->end, &atom)) {
+        uint8_t data[16];
+        if (tag_same_text(atom.type, 4, "trex") && atom.end - atom.body >= sizeof data &&
+            tag_read(reader, atom.body, data, sizeof data) && bytes_be32(data + 4) == track_id) {
+            return bytes_be32(data + 12);
+        }
+        cursor = atom.end;
+    }
+    return 0;
+}
+
+static bool sum_trun_duration(const TagReader *reader, const Mp4Atom *trun,
+                              uint32_t default_duration, uint64_t *total)
+{
+    uint8_t head[8];
+    if (trun->end - trun->body < sizeof head || !tag_read(reader, trun->body, head, sizeof head)) {
+        return false;
+    }
+    uint32_t flags = bytes_be32(head) & 0xFFFFFFu;
+    uint32_t count = bytes_be32(head + 4);
+    if ((flags & TRUN_SAMPLE_DURATION) == 0) {
+        *total += (uint64_t)count * default_duration;
+        return true;
+    }
+    uint32_t header = sizeof head + ((flags & TRUN_DATA_OFFSET) ? 4u : 0u) +
+                      ((flags & TRUN_FIRST_FLAGS) ? 4u : 0u);
+    uint32_t stride =
+        4u * (1u + ((flags & TRUN_SAMPLE_SIZE) != 0) + ((flags & TRUN_SAMPLE_FLAGS) != 0) +
+              ((flags & TRUN_SAMPLE_COMPOSITION) != 0));
+    if (trun->end - trun->body < header || count > (trun->end - trun->body - header) / stride) {
+        return false;
+    }
+    uint8_t batch[TRUN_BATCH_BYTES];
+    uint32_t at = trun->body + header;
+    uint32_t max_take = sizeof batch / stride;
+    while (count > 0) {
+        uint32_t take = count < max_take ? count : max_take;
+        if (!tag_read(reader, at, batch, take * stride)) {
+            return false;
+        }
+        for (uint32_t index = 0; index < take; index++) {
+            *total += bytes_be32(batch + index * stride);
+        }
+        at += take * stride;
+        count -= take;
+    }
+    return true;
+}
+
+static bool sum_traf_duration(const TagReader *reader, const Mp4Atom *traf, uint32_t track_id,
+                              uint32_t trex_duration, uint64_t *total)
+{
+    Mp4Atom tfhd;
+    uint8_t head[8];
+    if (!tags_mp4_find_child(reader, traf, 0, "tfhd", &tfhd) ||
+        tfhd.end - tfhd.body < sizeof head || !tag_read(reader, tfhd.body, head, sizeof head)) {
+        return true;
+    }
+    if (bytes_be32(head + 4) != track_id) {
+        return true;
+    }
+    uint32_t flags = bytes_be32(head) & 0xFFFFFFu;
+    uint32_t duration = trex_duration;
+    if ((flags & TFHD_DEFAULT_DURATION) != 0) {
+        uint32_t at = sizeof head + ((flags & TFHD_BASE_OFFSET) ? 8u : 0u) +
+                      ((flags & TFHD_SAMPLE_DESC) ? 4u : 0u);
+        uint8_t word[4];
+        if (at + sizeof word > tfhd.end - tfhd.body ||
+            !tag_read(reader, tfhd.body + at, word, sizeof word)) {
+            return false;
+        }
+        duration = bytes_be32(word);
+    }
+    uint32_t cursor = traf->body;
+    Mp4Atom child;
+    while (tags_mp4_read_atom(reader, cursor, traf->end, &child)) {
+        if (tag_same_text(child.type, 4, "trun") &&
+            !sum_trun_duration(reader, &child, duration, total)) {
+            return false;
+        }
+        cursor = child.end;
+    }
+    return true;
+}
+
+static void read_trun_duration(TagReader *reader, const Mp4Atom *mvex, const Mp4Atom *trak,
+                               uint32_t track_id)
+{
+    Mp4Atom mdia;
+    if (track_id == 0 || !tags_mp4_find_child(reader, trak, 0, "mdia", &mdia)) {
+        return;
+    }
+    uint32_t media_unit = read_versioned_u32(reader, &mdia, "mdhd");
+    if (media_unit == 0) {
+        return;
+    }
+    uint32_t trex_duration = read_trex_duration(reader, mvex, track_id);
+    uint64_t total = 0;
+    uint32_t cursor = 0;
+    Mp4Atom atom;
+    while (tags_mp4_read_atom(reader, cursor, reader->size, &atom)) {
+        if (tag_same_text(atom.type, 4, "moof")) {
+            uint32_t inner = atom.body;
+            Mp4Atom traf;
+            while (tags_mp4_read_atom(reader, inner, atom.end, &traf)) {
+                if (tag_same_text(traf.type, 4, "traf") &&
+                    !sum_traf_duration(reader, &traf, track_id, trex_duration, &total)) {
+                    return;
+                }
+                inner = traf.end;
+            }
+        }
+        cursor = atom.end;
+    }
+    if (total > 0) {
+        tag_set_duration(reader, total, media_unit);
+    }
+}
+
+static void read_fragment_duration(TagReader *reader, const Mp4Atom *moov, const Mp4Atom *trak)
+{
+    Mp4Atom mvex;
+    if (!tags_mp4_find_child(reader, moov, 0, "mvex", &mvex) ||
+        read_mehd_duration(reader, moov, &mvex)) {
+        return;
+    }
+    uint32_t track_id = read_versioned_u32(reader, trak, "tkhd");
+    if (!read_sidx_duration(reader, track_id)) {
+        read_trun_duration(reader, &mvex, trak, track_id);
     }
 }
 
@@ -319,6 +567,9 @@ bool tags_read_mp4(TagReader *reader)
     }
     if (sound_track(reader, &moov, &trak)) {
         read_duration(reader, &trak);
+        if (reader->tags->duration_ms == 0) {
+            read_fragment_duration(reader, &moov, &trak);
+        }
     }
     read_tags(reader, &moov);
     return true;

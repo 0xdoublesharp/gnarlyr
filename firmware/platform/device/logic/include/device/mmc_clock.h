@@ -33,7 +33,12 @@ static inline bool mmc_card_status_ok(uint32_t status)
     return (status & 0xFFF9A088u) == 0;
 }
 
+static inline bool mmc_in_transfer_state(uint32_t status)
+{
+    return (status & 0x1F00u) == 0x900u;
+}
+
 static inline bool mmc_transfer_ready(uint32_t status)
 {
-    return mmc_card_status_ok(status) && (status & 0x1F00u) == 0x900u;
+    return mmc_card_status_ok(status) && mmc_in_transfer_state(status);
 }

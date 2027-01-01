@@ -29,6 +29,12 @@ static const KeyBinding KEY_BINDINGS[] = {
 };
 
 static TransitionQueue queue;
+static uint16_t key_sequence;
+#if BOARD_INPUT_HAS_WHEEL
+static HalWheelEvent wheel_queue[TRANSITION_CAPACITY];
+static int wheel_start;
+static int wheel_length;
+#endif
 static KeyLadderModel ladder;
 static bool ladder_ready;
 
@@ -48,12 +54,27 @@ static void enqueue(HalKeyTransition transition)
     if (queue.length == TRANSITION_CAPACITY) {
         return;
     }
+    transition.sequence = key_sequence++;
     queue.items[(queue.start + queue.length) % TRANSITION_CAPACITY] = transition;
     queue.length++;
 }
 
 void sim_input_handle_event(const SDL_Event *event)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    if (event->type == SDL_MOUSEWHEEL && event->wheel.y != 0 &&
+        wheel_length < TRANSITION_CAPACITY) {
+        int8_t step = event->wheel.y < 0 ? 1 : -1;
+        wheel_queue[(wheel_start + wheel_length) % TRANSITION_CAPACITY] =
+            (HalWheelEvent){.detents = step,
+                            .held = (uint8_t)(ladder.held & HAL_WHEEL_MODIFIERS),
+                            .dt_ms = 0,
+                            .time_ms = event->wheel.timestamp,
+                            .sequence = key_sequence};
+        wheel_length++;
+        return;
+    }
+#endif
     bool is_key_event = event->type == SDL_KEYDOWN || event->type == SDL_KEYUP;
     if (!is_key_event || event->key.repeat != 0) {
         return;
@@ -89,9 +110,55 @@ bool hal_input_next_transition(HalKeyTransition *transition)
     return true;
 }
 
+#if BOARD_INPUT_HAS_WHEEL
+bool hal_input_next_wheel(HalWheelEvent *event)
+{
+    const HalKeyTransition *pending = queue.length != 0 ? &queue.items[queue.start] : NULL;
+    if (wheel_length == 0 || !hal_input_wheel_precedes(&wheel_queue[wheel_start], pending)) {
+        return false;
+    }
+    if (event != NULL) {
+        *event = wheel_queue[wheel_start];
+    }
+    wheel_start = (wheel_start + 1) % TRANSITION_CAPACITY;
+    wheel_length--;
+    return true;
+}
+
+void hal_input_drop_wheel(void)
+{
+    wheel_start = 0;
+    wheel_length = 0;
+}
+#endif
+
+HalInputKind hal_input_next_event(HalInputEvent *event)
+{
+    HalInputKind kind = HAL_INPUT_NONE;
+#if BOARD_INPUT_HAS_WHEEL
+    if (hal_input_next_wheel(event != NULL ? &event->wheel : NULL)) {
+        kind = HAL_INPUT_WHEEL;
+    } else
+#endif
+    {
+        HalKeyTransition transition;
+        if (hal_input_next_transition(event != NULL ? &event->key : &transition)) {
+            kind = HAL_INPUT_KEY;
+        }
+    }
+    if (event != NULL) {
+        event->kind = kind;
+    }
+    return kind;
+}
+
 bool hal_input_waiting(void)
 {
+#if BOARD_INPUT_HAS_WHEEL
+    return queue.length != 0 || wheel_length != 0;
+#else
     return queue.length != 0;
+#endif
 }
 
 bool hal_input_loader_keys_held(void)

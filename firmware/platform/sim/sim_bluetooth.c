@@ -6,7 +6,7 @@
 enum {
     READY_AFTER_MS = 300,
     DEVICE_EVERY_MS = 1000,
-    SCAN_LENGTH_MS = 3000,
+    SCAN_LENGTH_MS = 5000,
     CONNECT_LENGTH_MS = 1500
 };
 
@@ -18,6 +18,8 @@ typedef struct SimDevice {
 static const SimDevice DEVICES[] = {
     {{0x11, 0x22, 0x33, 0x44, 0x55, 0x66}, "Sim Headphones"},
     {{0xA0, 0xB1, 0xC2, 0xD3, 0xE4, 0xF5}, "Sim Speaker"},
+    {{0x0C, 0x1D, 0x2E, 0x3F, 0xA4, 0x3B}, "NO NAME"},
+    {{0x0C, 0x1D, 0x2E, 0x3F, 0x51, 0x07}, ""},
 };
 
 typedef struct SimBluetooth {
@@ -43,6 +45,11 @@ void hal_bluetooth_set_power(bool on)
     memcpy(bluetooth.status.devices, devices, sizeof devices);
     bluetooth.status.device_count = count;
     enter_state(on ? HAL_BLUETOOTH_STARTING : HAL_BLUETOOTH_OFF);
+}
+
+void hal_bluetooth_forget_found(void)
+{
+    bluetooth.status.device_count = 0;
 }
 
 void hal_bluetooth_scan(void)

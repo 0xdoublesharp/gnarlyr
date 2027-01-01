@@ -170,6 +170,39 @@ static void short_buffers_cut_strings_at_a_character_boundary(void)
     CHECK(strcmp("Bj", buffer) == 0);
 }
 
+static void short_strings_do_not_fetch_the_next_sector(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    LibrarySectionInfo *strings = &library->sections[LIBRARY_STRINGS];
+    strings->offset = 510;
+    strings->count = 512;
+    fixture.memory.size = 512;
+    fixture.bytes[510] = 'A';
+    fixture.bytes[511] = 0;
+    char text[256];
+    CHECK(library_read_string(library, 0, text, sizeof text));
+    CHECK(strcmp(text, "A") == 0);
+    fixture.bytes[511] = 0xC3;
+    CHECK(!library_read_string(library, 0, text, sizeof text));
+    CHECK_EQUAL(0, text[0]);
+    fixture.memory.size = fixture.size;
+    fixture.bytes[512] = 0xA9;
+    fixture.bytes[513] = 0;
+    CHECK(library_read_string(library, 0, text, sizeof text));
+    CHECK(strcmp(text, "Aé") == 0);
+}
+
+static void an_unterminated_string_at_the_end_of_the_table_is_unreadable(void)
+{
+    Library *library = fixture_library_open(&fixture);
+    LibrarySectionInfo *strings = &library->sections[LIBRARY_STRINGS];
+    uint32_t last = strings->count - 1;
+    fixture.bytes[strings->offset + last] = 'X';
+    char text[32];
+    CHECK(!library_read_string(library, last, text, sizeof text));
+    CHECK_EQUAL(0, text[0]);
+}
+
 static void indices_out_of_range_are_refused(void)
 {
     Library *library = fixture_library_open(&fixture);
@@ -301,9 +334,61 @@ static void a_payload_read_failure_does_not_publish_a_partial_identity(void)
     CHECK(probe.largest_read <= 512);
 }
 
+static void corrupt_folder_flags_and_link_bounds_are_refused(void)
+{
+    static const uint16_t BAD_FLAGS[] = {
+        LIBRARY_FOLDER_CHAPTERS,
+        LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_NAMED,
+        LIBRARY_FOLDER_SHEET | LIBRARY_FOLDER_TITLED,
+        LIBRARY_FOLDER_TITLED,
+        16,
+    };
+    Library *library = fixture_library_open(&fixture);
+    LibrarySectionInfo folders = library->sections[LIBRARY_FOLDERS];
+    uint32_t links = library_count(library, LIBRARY_LINKS);
+    LibraryFolder folder;
+    CHECK(library_read_folder(library, 0, &folder));
+    uint8_t *record = fixture.bytes + folders.offset;
+
+    for (size_t index = 0; index < sizeof BAD_FLAGS / sizeof BAD_FLAGS[0]; index++) {
+        uint8_t saved[16];
+        memcpy(saved, record, sizeof saved);
+        record[14] = (uint8_t)BAD_FLAGS[index];
+        record[15] = (uint8_t)(BAD_FLAGS[index] >> 8);
+        CHECK(!library_read_folder(library, 0, &folder));
+        memcpy(record, saved, sizeof saved);
+    }
+
+    uint8_t saved[16];
+    memcpy(saved, record, sizeof saved);
+    /* Wrapping first_link + span on a titled folder must be rejected, not wrap into links. */
+    uint32_t wrap = UINT32_MAX;
+    record[8] = (uint8_t)wrap;
+    record[9] = (uint8_t)(wrap >> 8);
+    record[10] = (uint8_t)(wrap >> 16);
+    record[11] = (uint8_t)(wrap >> 24);
+    record[14] = LIBRARY_FOLDER_NAMED | LIBRARY_FOLDER_TITLED;
+    record[15] = 0;
+    CHECK(!library_read_folder(library, 0, &folder));
+    /* Second-list overflow where first list fits but 2 * span exceeds links must be rejected. */
+    uint32_t span = (uint32_t)folder.subfolder_count + folder.track_count;
+    CHECK(span > 0 && links >= span);
+    uint32_t near_end = links - span;
+    record[8] = (uint8_t)near_end;
+    record[9] = (uint8_t)(near_end >> 8);
+    record[10] = (uint8_t)(near_end >> 16);
+    record[11] = (uint8_t)(near_end >> 24);
+    library->folder_files = true;
+    CHECK(!library_read_folder(library, 0, &folder));
+    library->folder_files = false;
+    CHECK(!library_read_folder(library, 0, &folder));
+    memcpy(record, saved, sizeof saved);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(corrupt_folder_flags_and_link_bounds_are_refused),
         TEST_CASE(fingerprints_cover_section_contents_when_layout_and_counts_are_unchanged),
         TEST_CASE(the_opened_fingerprint_is_cached_without_repeated_storage_reads),
         TEST_CASE(reserved_file_capacity_does_not_change_the_library_identity),
@@ -321,6 +406,8 @@ int main(void)
         TEST_CASE(folders_list_subfolders_then_tracks),
         TEST_CASE(the_title_order_starts_with_the_first_title),
         TEST_CASE(short_buffers_cut_strings_at_a_character_boundary),
+        TEST_CASE(short_strings_do_not_fetch_the_next_sector),
+        TEST_CASE(an_unterminated_string_at_the_end_of_the_table_is_unreadable),
         TEST_CASE(indices_out_of_range_are_refused),
         TEST_CASE(playlists_link_to_their_tracks_in_order),
         TEST_CASE(album_keys_are_stable_and_distinct),

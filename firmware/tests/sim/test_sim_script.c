@@ -102,12 +102,31 @@ static void a_menu_prefix_holds_menu_around_the_step(void)
     CHECK(!sim_script_parse("menu+", &script));
 }
 
+static void turns_are_one_detent_only_on_wheel_players(void)
+{
+    SimScript script;
+#if BOARD_INPUT_HAS_WHEEL
+    SimScriptEvent events[SIM_SCRIPT_MAX_EVENTS];
+    CHECK(sim_script_parse("cw,ccw,play", &script));
+    CHECK_EQUAL(4, sim_script_schedule(&script, 0, events));
+    CHECK_EQUAL(1, events[0].wheel);
+    CHECK_EQUAL(-1, events[1].wheel);
+    CHECK_EQUAL(SIM_SCRIPT_GAP_FRAMES, events[1].frame);
+    CHECK_EQUAL(0, events[2].wheel);
+    CHECK_EQUAL(KEY_PLAY, events[2].key);
+#else
+    CHECK(!sim_script_parse("cw", &script));
+    CHECK(!sim_script_parse("ccw", &script));
+#endif
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(a_play_prefix_holds_play_around_the_step),
         TEST_CASE(a_menu_prefix_holds_menu_around_the_step),
         TEST_CASE(a_key_list_becomes_steps),
+        TEST_CASE(turns_are_one_detent_only_on_wheel_players),
         TEST_CASE(a_bad_list_is_rejected),
         TEST_CASE(too_many_steps_are_rejected),
         TEST_CASE(a_held_suffix_holds_for_seconds),

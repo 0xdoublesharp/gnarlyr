@@ -151,16 +151,39 @@ static bool make_runs(const SortJob *job, Runs *runs)
     return chunk.count == 0 || write_run(&chunk, sort_chunk(&chunk, job), job, out_buffer, runs);
 }
 
-typedef struct Head {
-    In in;
-    uint8_t *record;
-    bool live;
-} Head;
-
-static bool advance(Head *head)
+static void select_winner(const SortJob *job, const Stream *heads, uint8_t *tree, uint32_t node)
 {
-    head->live = !in_done(&head->in) && in_record(&head->in, head->record);
-    return head->live || in_done(&head->in);
+    uint8_t left = tree[node * 2];
+    uint8_t right = tree[node * 2 + 1];
+    if (heads[left].live && heads[right].live) {
+        int order = job->compare(heads[left].record, heads[right].record, job->context);
+        /* Leaves wrap for non-power-of-two fan-in. Equal keys follow the original run order. */
+        tree[node] = order < 0 || (order == 0 && left < right) ? left : right;
+    } else {
+        tree[node] = heads[left].live ? left : right;
+    }
+}
+
+static bool merge_streams(const SortJob *job, Stream *heads, uint32_t count, Out *out)
+{
+    uint8_t tree[2 * MAX_FAN_IN];
+    for (uint32_t run = 0; run < count; run++) {
+        tree[count + run] = (uint8_t)run;
+    }
+    for (uint32_t node = count - 1; node > 0; node--) {
+        select_winner(job, heads, tree, node);
+    }
+    while (heads[tree[1]].live) {
+        uint8_t run = tree[1];
+        Stream *head = &heads[run];
+        if (!out_put(out, head->record, builder_get16(head->record)) || !stream_pull(head)) {
+            return false;
+        }
+        for (uint32_t node = (count + run) / 2; node > 0; node /= 2) {
+            select_winner(job, heads, tree, node);
+        }
+    }
+    return out_close(out);
 }
 
 static bool merge_group(const SortJob *job, const Region *group, uint32_t count, Region *merged)
@@ -171,21 +194,21 @@ static bool merge_group(const SortJob *job, const Region *group, uint32_t count,
     for (uint32_t index = 0; index < count; index++) {
         total += group[index].size;
     }
-    Head *heads = arena_take(arena, count * (uint32_t)sizeof(Head));
+    Stream *heads = arena_take(arena, count * (uint32_t)sizeof(Stream));
     uint8_t *out_buffer = arena_take(arena, STREAM_BUFFER);
     for (uint32_t index = 0; heads != NULL && index < count; index++) {
         heads[index].record = arena_take(arena, BUILDER_MAX_RECORD);
     }
     uint32_t share = arena_left(arena) / (count > 0 ? count : 1);
     share &= ~7u;
-    if (arena->failed || share < MINIMUM_RUN_BUFFER) {
+    if (heads == NULL || arena->failed || share < MINIMUM_RUN_BUFFER) {
         arena->failed = true;
         return false;
     }
     for (uint32_t index = 0; index < count; index++) {
         in_open(&heads[index].in, job->store, group[index].offset,
                 group[index].offset + group[index].size, arena_take(arena, share), share);
-        if (!advance(&heads[index])) {
+        if (!stream_pull(&heads[index])) {
             return false;
         }
     }
@@ -196,24 +219,7 @@ static bool merge_group(const SortJob *job, const Region *group, uint32_t count,
     merged->size = total;
     Out out;
     out_open(&out, job->store, *merged, out_buffer, STREAM_BUFFER);
-    for (;;) {
-        int best = -1;
-        for (uint32_t index = 0; index < count; index++) {
-            if (heads[index].live &&
-                (best < 0 ||
-                 job->compare(heads[index].record, heads[best].record, job->context) < 0)) {
-                best = (int)index;
-            }
-        }
-        if (best < 0) {
-            break;
-        }
-        if (!out_put(&out, heads[best].record, builder_get16(heads[best].record)) ||
-            !advance(&heads[best])) {
-            return false;
-        }
-    }
-    bool closed = out_close(&out);
+    bool closed = merge_streams(job, heads, count, &out);
     arena->used = mark;
     return closed;
 }
@@ -236,8 +242,8 @@ bool sort_records(const SortJob *job, Region *output)
         uint32_t merged = 0;
         for (uint32_t start = 0; start < runs.count; start += MAX_FAN_IN) {
             uint32_t count = runs.count - start < MAX_FAN_IN ? runs.count - start : MAX_FAN_IN;
-            Region result;
-            if (!merge_group(job, runs.list + start, count, &result)) {
+            Region result = runs.list[start];
+            if (count > 1 && !merge_group(job, runs.list + start, count, &result)) {
                 return false;
             }
             runs.list[merged++] = result;
@@ -247,4 +253,11 @@ bool sort_records(const SortJob *job, Region *output)
     *output = runs.list[0];
     arena->used = mark;
     return true;
+}
+
+bool builder_sort(BuilderState *state, Region input, SortCompare compare, Region *sorted)
+{
+    SortJob job = {
+        .store = &state->store, .arena = &state->arena, .input = input, .compare = compare};
+    return sort_records(&job, sorted);
 }

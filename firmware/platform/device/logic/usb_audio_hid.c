@@ -1,13 +1,14 @@
 #include "device/usb_audio_hid.h"
 
 #include "core/deadline.h"
+#include "core/seam.h"
 
 enum {
     HOLD_MS = 350,
     REPEAT_MS = 75
 };
 
-int usb_audio_hid_tick(UsbAudioHid *hid, uint32_t now_ms)
+CORE_SEAM int usb_audio_hid_tick(UsbAudioHid *hid, uint32_t now_ms)
 {
     if (hid->volume_step == 0 || !deadline_reached(now_ms, hid->repeat_ms)) {
         return 0;

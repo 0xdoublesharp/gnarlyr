@@ -12,7 +12,9 @@ SECTIONS
         LONG(0) LONG(0) LONG(0) LONG(0)
         KEEP(*(.rodata.RESCAN_MODULE_ENTRY))
         *(.text .text.*)
+        KEEP(*(.debug_seam .debug_seam.*))
         *(.rodata .rodata.*)
+        KEEP(*(.debug_seam_ro .debug_seam_ro.*))
         . = ALIGN(4);
     } > HIGH_RAM
 

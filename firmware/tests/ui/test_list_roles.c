@@ -92,6 +92,21 @@ static void a_danger_row_draws_its_icon_in_the_danger_colour(void)
     CHECK(ui_test_area_has_color(&canvas, plain, TEST_THEME.colors.text_secondary));
 }
 
+static void a_solid_selection_has_no_bar_and_marks_danger_in_its_own_colour(void)
+{
+    Theme theme = TEST_THEME;
+    theme.solid_selection = true;
+    roles[0] = LIST_ROW_DANGER;
+    ListView view;
+    list_view_init(&view, &model, &theme, 0);
+    Canvas canvas = ui_test_canvas();
+    list_view_draw(&view, &canvas, theme_content_area(&theme), 0);
+    Rect bar = {0, row_rect(0).y, 1, TEST_ROW_HEIGHT};
+    CHECK(ui_test_area_has_only(&canvas, bar, theme_selection_fill(&theme)));
+    CHECK(ui_test_area_has_color(&canvas, row_rect(0), theme.colors.selection_shine));
+    CHECK(!ui_test_area_has_color(&canvas, row_rect(0), theme.colors.danger));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -100,6 +115,7 @@ int main(void)
         TEST_CASE(a_divided_row_draws_a_divider_along_its_top),
         TEST_CASE(plain_rows_draw_no_divider),
         TEST_CASE(a_danger_row_draws_its_icon_in_the_danger_colour),
+        TEST_CASE(a_solid_selection_has_no_bar_and_marks_danger_in_its_own_colour),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

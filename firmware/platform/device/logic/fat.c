@@ -14,6 +14,7 @@ static const uint8_t LONG_NAME_OFFSETS[CHARACTERS_PER_ENTRY] = {1,  3,  5,  7,  
 void fat_collect_long_name(FatVolume *volume, LongName *name, const uint8_t *entry,
                            uint32_t position)
 {
+    (void)volume;
     uint8_t ordinal = entry[0] & LONG_NAME_ORDINAL_MASK;
     if ((entry[0] & LONG_NAME_LAST) != 0) {
         *name = (LongName){true, entry[LONG_NAME_CHECKSUM], ordinal, ordinal, position};
@@ -23,14 +24,14 @@ void fat_collect_long_name(FatVolume *volume, LongName *name, const uint8_t *ent
         name->valid = false;
         return;
     }
-    uint16_t *characters = volume->long_name + (ordinal - 1) * CHARACTERS_PER_ENTRY;
+    uint16_t *characters = fat_long_name + (ordinal - 1) * CHARACTERS_PER_ENTRY;
     for (int index = 0; index < CHARACTERS_PER_ENTRY; index++) {
         characters[index] = fat_le16(entry + LONG_NAME_OFFSETS[index]);
     }
     name->expected = (uint8_t)(ordinal - 1);
 }
 
-static uint8_t short_name_checksum(const uint8_t *entry)
+uint8_t fat_short_name_checksum(const uint8_t *entry)
 {
     uint8_t sum = 0;
     for (int index = 0; index < SHORT_NAME_LENGTH; index++) {
@@ -41,14 +42,13 @@ static uint8_t short_name_checksum(const uint8_t *entry)
 
 bool fat_long_name_applies(const LongName *name, const uint8_t *entry)
 {
-    return name->valid && name->expected == 0 && name->checksum == short_name_checksum(entry);
+    return name->valid && name->expected == 0 && name->checksum == fat_short_name_checksum(entry);
 }
 
-static bool matches_long_name(const FatVolume *volume, const LongName *long_name, const char *name,
-                              size_t length)
+static bool matches_long_name(const LongName *long_name, const char *name, size_t length)
 {
     size_t limit = (size_t)long_name->entries * CHARACTERS_PER_ENTRY;
-    return fat_name_matches(volume->long_name, limit, name, length);
+    return fat_name_matches(fat_long_name, limit, name, length);
 }
 
 size_t fat_trimmed_length(const uint8_t *text, size_t length)
@@ -103,11 +103,11 @@ FatFile fat_entry_file(const FatVolume *volume, const uint8_t *entry)
                      .directory = directory};
 }
 
-static bool entry_matches(FatVolume *volume, const LongName *long_name, const uint8_t *entry,
-                          const char *name, size_t length)
+static bool entry_matches(const LongName *long_name, const uint8_t *entry, const char *name,
+                          size_t length)
 {
     if (fat_long_name_applies(long_name, entry)) {
-        return matches_long_name(volume, long_name, name, length);
+        return matches_long_name(long_name, name, length);
     }
     return matches_short_name(entry, name, length);
 }
@@ -143,7 +143,7 @@ static CORE_COLD bool find_fat_entry(FatVolume *volume, FatFile *directory, cons
         } else if (entry[ATTRIBUTES] == ATTRIBUTE_LONG_NAME) {
             fat_collect_long_name(volume, &long_name, entry, index);
         } else if ((entry[ATTRIBUTES] & ATTRIBUTE_VOLUME_ID) == 0 &&
-                   entry_matches(volume, &long_name, entry, name, length)) {
+                   entry_matches(&long_name, entry, name, length)) {
             *found = fat_entry_file(volume, entry);
             note_location(volume, where, &long_name, entry, index);
             return true;
@@ -157,6 +157,7 @@ static CORE_COLD bool find_fat_entry(FatVolume *volume, FatFile *directory, cons
 bool fat_locate_entry(FatVolume *volume, FatFile *directory, const char *name, size_t length,
                       FatEntryLocation *where)
 {
+    fat_cache_assert_idle(volume);
     FatFile found;
     if (volume->type == FAT_TYPE_EXFAT) {
         return exfat_find_entry(volume, directory, name, length, &found, where);
@@ -167,6 +168,7 @@ bool fat_locate_entry(FatVolume *volume, FatFile *directory, const char *name, s
 bool fat_find_entry(FatVolume *volume, FatFile *directory, const char *name, size_t length,
                     FatFile *found)
 {
+    fat_cache_assert_idle(volume);
     if (volume->type == FAT_TYPE_EXFAT) {
         return exfat_find_entry(volume, directory, name, length, found, NULL);
     }
@@ -260,6 +262,7 @@ static CORE_COLD bool walk_path(FatVolume *volume, const char *path, FatFile *fo
 
 CORE_COLD bool fat_open(FatVolume *volume, const char *path, FatFile *file)
 {
+    fat_cache_assert_idle(volume);
     FatFile current;
     bool found_any = false;
     if (!walk_path(volume, path, &current, &found_any) || !found_any || current.directory) {
@@ -273,6 +276,7 @@ CORE_COLD bool fat_open(FatVolume *volume, const char *path, FatFile *file)
 
 CORE_COLD bool fat_open_directory(FatVolume *volume, const char *path, FatDirCursor *cursor)
 {
+    fat_cache_assert_idle(volume);
     FatFile directory;
     bool found_any = false;
     if (!walk_path(volume, path, &directory, &found_any) || !directory.directory) {
@@ -286,28 +290,19 @@ CORE_COLD bool fat_open_directory(FatVolume *volume, const char *path, FatDirCur
 
 static bool direct_transfer(uint32_t offset, const void *buffer, uint32_t length)
 {
-    return offset % FAT_SECTOR_SIZE == 0 && length > FAT_CACHE_SECTORS * FAT_SECTOR_SIZE &&
+    /* Aligned >=4 KiB transfers bypass volume->cache; reads stay coherent because cache is
+     * write-through, and direct writes call forget_cached before issuing device.write. */
+    return offset % FAT_SECTOR_SIZE == 0 && length >= FAT_CACHE_SECTORS * FAT_SECTOR_SIZE &&
            (uintptr_t)buffer % sizeof(uint32_t) == 0;
 }
 
 static void forget_cached(FatVolume *volume, uint32_t lba, uint32_t count)
 {
+    fat_cache_assert_idle(volume);
     if (lba < volume->cache_lba + volume->cache_count && volume->cache_lba < lba + count) {
         volume->cache_count = 0;
     }
     fat_lend_window(volume, NULL, 0);
-}
-
-static uint32_t run_from(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t first,
-                         uint32_t limit)
-{
-    uint32_t length = 1;
-    uint32_t lba = first;
-    while (length < limit && fat_file_sector(volume, file, sector_index + length, &lba) &&
-           lba == first + length) {
-        length++;
-    }
-    return length;
 }
 
 static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, uint8_t *out,
@@ -319,8 +314,8 @@ static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, u
     if (!fat_file_sector(volume, file, sector_index, &lba)) {
         return 0;
     }
-    uint32_t count = run_from(volume, file, sector_index, lba,
-                              sectors < FAT_DIRECT_SECTORS ? sectors : FAT_DIRECT_SECTORS);
+    uint32_t count = fat_run_from(volume, file, sector_index, lba,
+                                  sectors < FAT_DIRECT_SECTORS ? sectors : FAT_DIRECT_SECTORS);
     if (!volume->device.read(volume->device.context, lba, count, out)) {
         return 0;
     }
@@ -329,6 +324,7 @@ static uint32_t read_direct(FatVolume *volume, FatFile *file, uint32_t offset, u
 
 bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, uint32_t length)
 {
+    fat_cache_assert_idle(volume);
     if (offset > file->size || length > file->size - offset) {
         return false;
     }
@@ -354,17 +350,18 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
         }
         if (!fat_sector_cached(volume, lba)) {
             uint32_t ahead = last_sector - sector_index + 1;
-            ahead = direct_transfer(offset + chunk, out + chunk, length - chunk) ? 1 : ahead;
+            bool sequential = lba - volume->cache_lba == volume->cache_count;
+            if ((length == chunk && !sequential) ||
+                direct_transfer(offset + chunk, out + chunk, length - chunk)) {
+                ahead = 1;
+            }
             uint32_t run = fat_run_length(volume, file, sector_index,
                                           ahead < FAT_CACHE_SECTORS ? ahead : FAT_CACHE_SECTORS);
             if (run == 0 || !fat_read_run(volume, lba, run)) {
                 return false;
             }
         }
-        const uint8_t *source = fat_cached_sector(volume) + within;
-        for (uint32_t index = 0; index < chunk; index++) {
-            out[index] = source[index];
-        }
+        __builtin_memcpy(out, fat_cached_sector(volume) + within, chunk);
         out += chunk;
         offset += chunk;
         length -= chunk;
@@ -375,6 +372,7 @@ bool fat_read(FatVolume *volume, FatFile *file, uint32_t offset, void *buffer, u
 static CORE_COLD bool write_run(FatVolume *volume, uint32_t lba, const uint8_t *bytes,
                                 uint32_t count, bool direct)
 {
+    fat_cache_assert_idle(volume);
     if (!direct) {
         return fat_write_run(volume, lba, bytes, count);
     }
@@ -394,7 +392,7 @@ static CORE_COLD uint32_t write_whole_sectors(FatVolume *volume, FatFile *file, 
         return 0;
     }
     uint32_t count =
-        direct ? run_from(volume, file, sector_index, lba, sectors < limit ? sectors : limit)
+        direct ? fat_run_from(volume, file, sector_index, lba, sectors < limit ? sectors : limit)
                : fat_run_length(volume, file, sector_index, sectors < limit ? sectors : limit);
     if (count == 0 || !write_run(volume, lba, bytes, count, direct)) {
         return 0;
@@ -421,6 +419,7 @@ static CORE_COLD uint32_t write_step(FatVolume *volume, FatFile *file, uint32_t 
 CORE_COLD bool fat_write(FatVolume *volume, FatFile *file, uint32_t offset, const void *bytes,
                          uint32_t length)
 {
+    fat_cache_assert_idle(volume);
     if (volume->device.write == NULL || offset > file->size || length > file->size - offset) {
         return false;
     }

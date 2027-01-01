@@ -17,7 +17,6 @@ typedef struct EqualizerUi {
     Player *player;
     Toast *toast;
     const Theme *theme;
-    char message[64];
     void (*enter_graphic)(void *context, uint32_t now_ms);
     void (*enter_parametric)(void *context, uint32_t now_ms);
     void (*enter_browser)(void *context, uint32_t now_ms);

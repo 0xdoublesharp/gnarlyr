@@ -9,6 +9,7 @@ typedef struct OrderPublish {
     Player *player;
     TrackOrder pending;
     TrackOrderJob writer;
+    uint32_t position_ms;
     uint16_t position;
     bool active;
 } OrderPublish;

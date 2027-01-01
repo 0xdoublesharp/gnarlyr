@@ -32,9 +32,10 @@ typedef struct LibraryStore {
     Library library;
     LibraryHidden hidden;
     bool available;
+    bool folder_files;
 } LibraryStore;
 
 extern const char LIBRARY_STORE_PATH[];
-extern const char HIDDEN_TRACKS_PATH[];
+static const char HIDDEN_TRACKS_PATH[] = "/" FIRMWARE_DATA_DIRECTORY "/hidden.bin";
 
 bool library_store_open(LibraryStore *store);

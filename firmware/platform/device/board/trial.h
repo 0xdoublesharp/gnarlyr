@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 bool board_trial_boot(uint32_t charge);
+void board_trial_switch_off_empty(void);
 void board_trial_report(void);
 void board_trial_settle(void);
 void board_trial_end(void);

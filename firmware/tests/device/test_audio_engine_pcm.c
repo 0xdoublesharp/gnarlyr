@@ -2,7 +2,7 @@
 #include <string.h>
 
 #include "check.h"
-#include "device/audio_engine.h"
+#include "device/audio_engine_stage.h"
 
 enum {
     TRACK_FRAMES = 613,
@@ -230,9 +230,49 @@ static void block_conversion_matches_the_per_frame_reference_byte_for_byte(void)
     CHECK_EQUAL(750u, cases);
 }
 
+static void the_pcm_ring_keeps_its_dma_position_at_counter_wrap(void)
+{
+    enum {
+        FRAMES = 14000
+    };
+    static uint32_t samples[2 * FRAMES];
+    uint32_t consumed = UINT32_MAX - 10;
+    engine = (AudioEngine){.config = {.ring = samples, .ring_words = 2 * FRAMES},
+                           .consumed = consumed,
+                           .produced = consumed + 5};
+    audio_engine_rebase_ring(&engine, &consumed);
+    uint32_t *words;
+    uint32_t last = (UINT32_MAX - 5) % FRAMES;
+    audio_engine_ring_span(&engine, &words);
+    CHECK(words == samples + 2 * last);
+    engine.produced += 10;
+    audio_engine_ring_span(&engine, &words);
+    CHECK(words == samples + 2 * ((last + 10) % FRAMES));
+    CHECK_EQUAL(15, engine.produced - consumed);
+}
+
+static uint32_t position_after(uint32_t played)
+{
+    engine = (AudioEngine){
+        .consumed = 1000 + played,
+        .segment_count = 1,
+        .segments = {
+            {.start = 1000, .rate = 192000, .speed = 100, .track.stream.sample_rate = 192000}}};
+    return audio_engine_status(&engine).position_ms;
+}
+
+static void the_position_holds_at_zero_before_the_first_frame_and_counts_for_hours(void)
+{
+    CHECK_EQUAL(0, position_after(UINT32_C(0) - 1000));
+    CHECK_EQUAL(1000, position_after(192000));
+    CHECK_EQUAL(18000000, position_after(UINT32_C(3456000000)));
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(the_pcm_ring_keeps_its_dma_position_at_counter_wrap),
+        TEST_CASE(the_position_holds_at_zero_before_the_first_frame_and_counts_for_hours),
         TEST_CASE(block_conversion_matches_the_per_frame_reference_byte_for_byte),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

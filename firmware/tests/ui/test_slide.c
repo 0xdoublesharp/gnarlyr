@@ -112,11 +112,12 @@ static void the_slide_finishes_across_the_clock_wrap(void)
     CHECK(slide_finished(&slide, slide.start_ms + SLIDE_DURATION_MS));
 }
 
-static void the_title_switches_halfway(void)
+static void the_title_switches_after_the_fastest_frames(void)
 {
     Slide slide = started(SLIDE_FORWARD);
-    CHECK(!slide_shows_arriving_title(&slide, START_MS + SLIDE_DURATION_MS / 2 - 1));
-    CHECK(slide_shows_arriving_title(&slide, START_MS + SLIDE_DURATION_MS / 2));
+    CHECK(!slide_shows_arriving_title(&slide, START_MS + SLIDE_TITLE_MS - 1));
+    CHECK(slide_shows_arriving_title(&slide, START_MS + SLIDE_TITLE_MS));
+    CHECK_EQUAL(150, SLIDE_TITLE_MS);
 }
 
 int main(void)
@@ -126,7 +127,7 @@ int main(void)
         TEST_CASE(the_slide_eases_in_and_out_around_the_midpoint),
         TEST_CASE(the_slide_ends_at_the_full_width),
         TEST_CASE(forward_moves_the_old_screen_left_and_back_moves_it_right),
-        TEST_CASE(the_title_switches_halfway),
+        TEST_CASE(the_title_switches_after_the_fastest_frames),
         TEST_CASE(every_screen_width_moves_forward_without_overshooting),
         TEST_CASE(movement_is_symmetric_in_time_to_the_nearest_pixel),
         TEST_CASE(reversing_a_small_screen_mirrors_both_edges),

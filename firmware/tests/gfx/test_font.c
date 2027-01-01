@@ -64,6 +64,35 @@ static void levels_are_read_row_by_row_high_nibble_first(void)
     CHECK_EQUAL(15, font_glyph_level(&TINY_FONT, letter_b, 1, 0));
 }
 
+static void speaker_codepoint_aliases_to_its_private_use_glyph(void)
+{
+    static const Glyph glyphs[] = {
+        {.codepoint = '?'}, {.codepoint = 0x23FB}, {.codepoint = FONT_SPEAKER_ALIAS}};
+    Font icons = {.glyphs = glyphs, .glyph_count = 3};
+    CHECK_EQUAL(FONT_SPEAKER_ALIAS, font_glyph_codepoint(FONT_SPEAKER_CODEPOINT));
+    CHECK_EQUAL(0x23FBu, font_glyph_codepoint(0x23FBu));
+    CHECK(font_find_glyph(&icons, 0x23FB) == &glyphs[1]);
+    CHECK(font_find_glyph(&icons, FONT_SPEAKER_CODEPOINT) == &glyphs[2]);
+    CHECK(font_find_glyph(&TINY_FONT, FONT_SPEAKER_CODEPOINT)->codepoint ==
+          FONT_FALLBACK_CODEPOINT);
+}
+
+static void emoji_and_mathematical_letters_use_16_bit_codes(void)
+{
+    static const Glyph glyphs[] = {
+        {.codepoint = '?'}, {.codepoint = 0xE604}, {.codepoint = 0xF2D0}};
+    Font symbols = {.glyphs = glyphs, .glyph_count = 3};
+    CHECK(font_find_glyph(&symbols, 0x1F304) == &glyphs[1]);
+    CHECK(font_find_glyph(&symbols, 0x1D4D0) == &glyphs[2]);
+    CHECK(font_find_glyph(&symbols, 0x1F305) == &glyphs[0]);
+    CHECK_EQUAL(0xE300u, font_glyph_codepoint(0x1F000u));
+    CHECK_EQUAL(0xEDFFu, font_glyph_codepoint(0x1FAFFu));
+    CHECK_EQUAL(0x1FB00u, font_glyph_codepoint(0x1FB00u));
+    CHECK_EQUAL(0xF5FFu, font_glyph_codepoint(0x1D7FFu));
+    CHECK_EQUAL(0x1D800u, font_glyph_codepoint(0x1D800u));
+    CHECK_EQUAL(0x20000u, font_glyph_codepoint(0x20000u));
+}
+
 static void line_height_spans_ascent_and_descent(void)
 {
     CHECK_EQUAL(3, font_line_height(&TINY_FONT));
@@ -78,6 +107,8 @@ int main(void)
         TEST_CASE(contiguous_glyphs_and_out_of_range_codepoints_keep_their_exact_identity),
         TEST_CASE(sparse_and_empty_fonts_do_not_assume_a_contiguous_range),
         TEST_CASE(levels_are_read_row_by_row_high_nibble_first),
+        TEST_CASE(speaker_codepoint_aliases_to_its_private_use_glyph),
+        TEST_CASE(emoji_and_mathematical_letters_use_16_bit_codes),
         TEST_CASE(line_height_spans_ascent_and_descent),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));

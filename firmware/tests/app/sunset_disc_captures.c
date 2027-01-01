@@ -37,8 +37,8 @@ typedef struct Layout {
     int size;
 } Layout;
 
-static const char *const THEME_NAMES[] = {"graphite", "neon-noir", "sunset", "sea-glass",
-                                          "classic"};
+static const char *const THEME_NAMES[] = {"graphite", "neon-noir",  "sunset", "sea-glass",
+                                          "classic",  "instrument", "sleeve"};
 static const char *const SIZE_NAMES[] = {"small", "medium", "large"};
 static const char *const ORIENTATION_NAMES[] = {"landscape", "portrait"};
 static const char *const STYLE_NAMES[] = {"cover", "cassette", "vu", "spectrum"};
@@ -93,22 +93,25 @@ static void capture_icons(void)
     static const Color BACKS[] = {COLOR_RGB(22, 23, 27), COLOR_RGB(28, 20, 49),
                                   COLOR_RGB(57, 24, 47), COLOR_RGB(14, 43, 47),
                                   COLOR_RGB(36, 37, 34), COLOR_RGB(236, 225, 199)};
+    static const Color INKS[] = {COLOR_RGB(244, 247, 252), COLOR_RGB(97, 255, 225)};
     for (int back = 0; back < 6; back++) {
         for (int kind = 0; kind < 4; kind++) {
             int size = kind < 2 ? 14 : 10;
             Canvas canvas = canvas_make(pixels, (Rect){0, 0, 18, 18});
             canvas_clear(&canvas, BACKS[back]);
-            brand_mark_draw(
-                &canvas, (BrandMark){{2, 2, size, size}, BACKS[back], UINT8_MAX, (kind & 1) != 0});
+            Color ink = back == 5 ? COLOR_RGB(34, 29, 32) : INKS[kind & 1];
+            brand_mark_draw(&canvas, (BrandMark){{2, 2, size, size}, BACKS[back], UINT8_MAX, ink});
             char name[64];
-            snprintf(name, sizeof name, "icon-%d-%d-%s", back, size, (kind & 1) ? "tile" : "bare");
+            snprintf(name, sizeof name, "icon-%d-%d-%s", back, size,
+                     (kind & 1) ? "accent" : "text");
             write_canvas(&canvas, name);
         }
     }
     for (int size = 32; size <= 128; size *= 2) {
         Canvas canvas = canvas_make(pixels, (Rect){0, 0, size, size});
         canvas_clear(&canvas, COLOR_RGB(236, 225, 199));
-        brand_mark_draw(&canvas, (BrandMark){{0, 0, size, size}, 0, UINT8_MAX, true});
+        brand_mark_draw(&canvas,
+                        (BrandMark){{0, 0, size, size}, 0, UINT8_MAX, COLOR_RGB(34, 29, 32)});
         char name[64];
         snprintf(name, sizeof name, "icon-large-%d", size);
         write_canvas(&canvas, name);
@@ -258,7 +261,8 @@ static void prefill_files(void)
         }
     }
     fake_hal_add_file(MUSIC_CHECK_PATH, NULL, 4096);
-    music_record_write(&(MusicRecord){.card = {.complete = true}});
+    music_record_write(
+        &(MusicRecord){.card = {.complete = true}, .folder_order = MUSIC_FOLDER_ORDER_REVISION});
     hal_internal_file_reserve(HEADPHONE_STORE_PATH, HEADPHONE_FILE_BYTES);
 }
 

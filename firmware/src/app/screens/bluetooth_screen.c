@@ -2,8 +2,11 @@
 
 #include <stddef.h>
 
+#include "bluetooth_link_internal.h"
+#include "core/deadline.h"
 #include "core/i18n.h"
 #include "core/string_builder.h"
+#include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/list_navigation.h"
@@ -12,27 +15,27 @@
 enum {
     FOOTER_LINE_PITCH = 15,
     HINT_MAX_LINES = 3,
-    FOOTER_GAP = 4
+    FOOTER_GAP = 4,
+    HOLD_SETTLE_MS = 1000
 };
 
 typedef enum RowKind {
     ROW_POWER,
+    ROW_SAVED_TITLE,
     ROW_KNOWN,
     ROW_SEARCH,
+    ROW_NEARBY_TITLE,
     ROW_NEARBY
 } RowKind;
 
+enum {
+    NEARBY_LABELS = BLUETOOTH_STORE_DEVICES,
+    DEVICE_LABELS = BLUETOOTH_STORE_DEVICES + HAL_BLUETOOTH_DEVICE_CAPACITY
+};
+
 static const char SEPARATOR[] = " · ";
 
-static bool same_address(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
-{
-    for (int index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
-        if (first->address[index] != second->address[index]) {
-            return false;
-        }
-    }
-    return true;
-}
+static char labels[DEVICE_LABELS][BLUETOOTH_LINK_NAME_CAPACITY];
 
 static bool enabled(const BluetoothScreen *bluetooth)
 {
@@ -44,9 +47,24 @@ static int known_count(const BluetoothScreen *bluetooth)
     return enabled(bluetooth) ? bluetooth->link->saved.count : 0;
 }
 
+static int first_known(const BluetoothScreen *bluetooth)
+{
+    return known_count(bluetooth) > 0 ? 2 : 1;
+}
+
 static int search_row(const BluetoothScreen *bluetooth)
 {
-    return 1 + known_count(bluetooth);
+    return first_known(bluetooth) + known_count(bluetooth);
+}
+
+static int first_nearby(const BluetoothScreen *bluetooth)
+{
+    return search_row(bluetooth) + (bluetooth->nearby_count > 0 ? 2 : 1);
+}
+
+static int known_index(const BluetoothScreen *bluetooth, int index)
+{
+    return index - first_known(bluetooth);
 }
 
 static RowKind row_kind(const BluetoothScreen *bluetooth, int index)
@@ -54,15 +72,32 @@ static RowKind row_kind(const BluetoothScreen *bluetooth, int index)
     if (index == 0) {
         return ROW_POWER;
     }
+    if (index < first_known(bluetooth)) {
+        return ROW_SAVED_TITLE;
+    }
     if (index < search_row(bluetooth)) {
         return ROW_KNOWN;
     }
-    return index == search_row(bluetooth) ? ROW_SEARCH : ROW_NEARBY;
+    if (index == search_row(bluetooth)) {
+        return ROW_SEARCH;
+    }
+    return index < first_nearby(bluetooth) ? ROW_NEARBY_TITLE : ROW_NEARBY;
+}
+
+static ListRowRole row_role(const void *context, int index)
+{
+    RowKind kind = row_kind(context, index);
+    return kind == ROW_SAVED_TITLE || kind == ROW_NEARBY_TITLE ? LIST_ROW_SECTION : LIST_ROW_PLAIN;
+}
+
+static int nearby_position(const BluetoothScreen *bluetooth, int index)
+{
+    return index - first_nearby(bluetooth);
 }
 
 static const HalBluetoothDevice *nearby_device(const BluetoothScreen *bluetooth, int index)
 {
-    int position = index - search_row(bluetooth) - 1;
+    int position = nearby_position(bluetooth, index);
     return &hal_bluetooth_status()->devices[bluetooth->nearby[position]];
 }
 
@@ -72,21 +107,27 @@ static int row_count(const void *context)
     if (!enabled(bluetooth)) {
         return 1;
     }
-    return search_row(bluetooth) + 1 + bluetooth->nearby_count;
+    return first_nearby(bluetooth) + bluetooth->nearby_count;
 }
 
 static const char *row_label(const void *context, int index)
 {
     const BluetoothScreen *bluetooth = context;
+    int known = known_index(bluetooth, index);
     switch (row_kind(bluetooth, index)) {
     case ROW_POWER:
         return i18n_text(STR_BLUETOOTH);
+    case ROW_SAVED_TITLE:
+        return i18n_text(STR_BT_SAVED);
     case ROW_KNOWN:
-        return bluetooth->link->saved.devices[index - 1].name;
+        return bluetooth_link_name(&bluetooth->link->saved.devices[known], labels[known]);
     case ROW_SEARCH:
         return i18n_text(STR_BT_PAIR_NEW);
+    case ROW_NEARBY_TITLE:
+        return i18n_text(STR_BT_NEARBY);
     default:
-        return nearby_device(bluetooth, index)->name;
+        return bluetooth_link_name(nearby_device(bluetooth, index),
+                                   labels[NEARBY_LABELS + nearby_position(bluetooth, index)]);
     }
 }
 
@@ -111,7 +152,8 @@ static bool scanning(const BluetoothScreen *bluetooth)
 
 static const char *nearby_value(const BluetoothScreen *bluetooth, int index)
 {
-    if (!bluetooth->pairing || !same_address(nearby_device(bluetooth, index), &bluetooth->paired)) {
+    if (!bluetooth->pairing ||
+        !bluetooth_link_same_address(nearby_device(bluetooth, index), &bluetooth->paired)) {
         return NULL;
     }
     const BluetoothLink *link = bluetooth->link;
@@ -126,11 +168,13 @@ static const char *row_value(const void *context, int index)
     case ROW_POWER:
         return i18n_text(enabled(bluetooth) ? STR_ON : STR_OFF);
     case ROW_KNOWN:
-        return known_value(bluetooth, index - 1);
+        return known_value(bluetooth, known_index(bluetooth, index));
     case ROW_SEARCH:
         return scanning(bluetooth) ? i18n_text(STR_BT_SEARCHING) : NULL;
-    default:
+    case ROW_NEARBY:
         return nearby_value(bluetooth, index);
+    default:
+        return NULL;
     }
 }
 
@@ -164,14 +208,15 @@ static StringId known_hint(const BluetoothScreen *bluetooth, int index)
 static StringId hint_id(const BluetoothScreen *bluetooth)
 {
     int selected = bluetooth->list.selected;
-    if (enabled(bluetooth) && bluetooth->link->dozing) {
+    RowKind kind = row_kind(bluetooth, selected);
+    if (enabled(bluetooth) && bluetooth->link->dozing && kind != ROW_KNOWN) {
         return STR_BT_HINT_DOZING;
     }
-    switch (row_kind(bluetooth, selected)) {
+    switch (kind) {
     case ROW_POWER:
         return enabled(bluetooth) ? STR_BT_HINT_TURN_OFF : STR_BT_HINT_TURN_ON;
     case ROW_KNOWN:
-        return known_hint(bluetooth, selected - 1);
+        return known_hint(bluetooth, known_index(bluetooth, selected));
     case ROW_SEARCH:
         return scanning(bluetooth) ? STR_BT_HINT_SEARCHING : STR_BT_HINT_SEARCH;
     default:
@@ -179,14 +224,45 @@ static StringId hint_id(const BluetoothScreen *bluetooth)
     }
 }
 
+static const char *hint_text(StringId id)
+{
+    static char text[2 * BLUETOOTH_SCREEN_LINE_CAPACITY];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    i18n_format_text(&builder, id, footer_hints_key_name(FOOTER_KEY_PLAY));
+    return text;
+}
+
+static StringId visible_hint(const BluetoothScreen *bluetooth)
+{
+    StringId id = hint_id(bluetooth);
+    bool status =
+        id == STR_BT_HINT_CONNECTING || id == STR_BT_HINT_SEARCHING || id == STR_BT_HINT_DOZING;
+    return bluetooth->theme->hide_hints && !status ? STRING_COUNT : id;
+}
+
 static const char *hint(const BluetoothScreen *bluetooth)
 {
-    return i18n_text(hint_id(bluetooth));
+    StringId id = visible_hint(bluetooth);
+    return id == STRING_COUNT ? "" : hint_text(id);
 }
 
 static int hint_width(const BluetoothScreen *bluetooth)
 {
     return bluetooth->theme->metrics.screen_width - 2 * bluetooth->theme->metrics.padding;
+}
+
+static int shown_hint_lines(const BluetoothScreen *bluetooth)
+{
+    if (!bluetooth->theme->hide_hints) {
+        return bluetooth->hint_lines;
+    }
+    StringId id = visible_hint(bluetooth);
+    if (id == STRING_COUNT) {
+        return 0;
+    }
+    int lines =
+        label_wrap_count(bluetooth->theme->fonts.small, hint_text(id), hint_width(bluetooth));
+    return lines < HINT_MAX_LINES ? lines : HINT_MAX_LINES;
 }
 
 static uint8_t widest_hint_lines(const BluetoothScreen *bluetooth)
@@ -197,7 +273,7 @@ static uint8_t widest_hint_lines(const BluetoothScreen *bluetooth)
         STR_BT_HINT_SEARCH,     STR_BT_HINT_PAIR,       STR_BT_HINT_DOZING};
     int lines = 1;
     for (size_t index = 0; index < sizeof HINTS / sizeof HINTS[0]; index++) {
-        int needed = label_wrap_count(bluetooth->theme->fonts.small, i18n_text(HINTS[index]),
+        int needed = label_wrap_count(bluetooth->theme->fonts.small, hint_text(HINTS[index]),
                                       hint_width(bluetooth));
         lines = needed > lines ? needed : lines;
     }
@@ -287,23 +363,6 @@ static void write_events(const HalBluetoothLink *link, char *text, uint8_t first
     }
 }
 
-static void refresh(BluetoothScreen *bluetooth)
-{
-    const HalBluetoothStatus *status = hal_bluetooth_status();
-    if (bluetooth->pairing && (bluetooth->link->connected || !enabled(bluetooth))) {
-        bluetooth->pairing = false;
-    }
-    find_nearby(bluetooth);
-    int count = row_count(bluetooth);
-    if (bluetooth->list.selected >= count) {
-        list_view_select(&bluetooth->list, count - 1, bluetooth->now_ms);
-    }
-    write_state(status, bluetooth->detail_lines[0]);
-    write_link(&status->link, bluetooth->detail_lines[1]);
-    write_events(&status->link, bluetooth->detail_lines[2], 0);
-    write_events(&status->link, bluetooth->detail_lines[3], BLUETOOTH_SCREEN_EVENTS_PER_LINE);
-}
-
 static int footer_lines(const BluetoothScreen *bluetooth)
 {
     return bluetooth->details ? BLUETOOTH_SCREEN_LINE_COUNT : 1;
@@ -313,10 +372,59 @@ static Rect list_area(const BluetoothScreen *bluetooth)
 {
     Rect content = theme_content_area(bluetooth->theme);
     int line_height = font_line_height(bluetooth->theme->fonts.small);
+    int hints = shown_hint_lines(bluetooth);
     int details = footer_lines(bluetooth) - 1;
-    content.height -= FOOTER_GAP + bluetooth->hint_lines * line_height +
-                      (details > 0 ? (details - 1) * FOOTER_LINE_PITCH + line_height : 0);
+    if (hints > 0 || details > 0) {
+        content.height -= FOOTER_GAP + hints * line_height +
+                          (details > 0 ? (details - 1) * FOOTER_LINE_PITCH + line_height : 0);
+    }
     return content;
+}
+
+static void follow_row(BluetoothScreen *bluetooth, uint32_t since_ms)
+{
+    int selected = bluetooth->list.selected;
+    bluetooth->following = row_kind(bluetooth, selected) == ROW_KNOWN;
+    bluetooth->followed_ms = since_ms;
+    if (bluetooth->following) {
+        bluetooth->followed = bluetooth->link->saved.devices[known_index(bluetooth, selected)];
+    }
+}
+
+static void stay_on_device(BluetoothScreen *bluetooth)
+{
+    int known = bluetooth->following && enabled(bluetooth)
+                    ? bluetooth_link_find_known(bluetooth->link, &bluetooth->followed)
+                    : -1;
+    int row = first_known(bluetooth) + known;
+    if (known < 0) {
+        follow_row(bluetooth, bluetooth->now_ms);
+    } else if (row != bluetooth->list.selected) {
+        list_view_select(&bluetooth->list, row, bluetooth->now_ms);
+    }
+}
+
+static void refresh(BluetoothScreen *bluetooth)
+{
+    const HalBluetoothStatus *status = hal_bluetooth_status();
+    if (bluetooth->pairing && (bluetooth->link->connected || !enabled(bluetooth))) {
+        bluetooth->pairing = false;
+    }
+    find_nearby(bluetooth);
+    stay_on_device(bluetooth);
+    int count = row_count(bluetooth);
+    int selected = bluetooth->list.selected;
+    if (selected >= count || row_role(bluetooth, selected) == LIST_ROW_SECTION) {
+        list_view_select(&bluetooth->list, selected < count ? selected : count - 1,
+                         bluetooth->now_ms);
+    }
+    bluetooth->list.visible_rows =
+        list_area(bluetooth).height / bluetooth->theme->metrics.row_height;
+    list_view_fit_rows(&bluetooth->list, bluetooth->list.visible_rows);
+    write_state(status, bluetooth->detail_lines[0]);
+    write_link(&status->link, bluetooth->detail_lines[1]);
+    write_events(&status->link, bluetooth->detail_lines[2], 0);
+    write_events(&status->link, bluetooth->detail_lines[3], BLUETOOTH_SCREEN_EVENTS_PER_LINE);
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -325,9 +433,9 @@ static void enter(void *context, uint32_t now_ms)
     bluetooth->now_ms = now_ms;
     bluetooth->pairing = false;
     bluetooth->hint_lines = widest_hint_lines(bluetooth);
-    bluetooth->list.visible_rows =
-        list_area(bluetooth).height / bluetooth->theme->metrics.row_height;
+    bluetooth->following = false;
     list_view_select(&bluetooth->list, 0, now_ms);
+    hal_bluetooth_forget_found();
     bluetooth_link_browse(bluetooth->link, true, now_ms);
     refresh(bluetooth);
 }
@@ -347,16 +455,18 @@ static ScreenAction choose(void *context, int index)
         break;
     case ROW_KNOWN:
         bluetooth->pairing = false;
-        bluetooth_link_choose(link, index - 1, now_ms);
+        bluetooth_link_choose(link, known_index(bluetooth, index), now_ms);
         break;
     case ROW_SEARCH:
         bluetooth->pairing = false;
         bluetooth_link_search(link, now_ms);
         break;
-    default:
+    case ROW_NEARBY:
         bluetooth->paired = *nearby_device(bluetooth, index);
         bluetooth->pairing = true;
         bluetooth_link_pair(link, &bluetooth->paired, now_ms);
+        break;
+    default:
         break;
     }
     refresh(bluetooth);
@@ -366,8 +476,12 @@ static ScreenAction choose(void *context, int index)
 static ScreenAction hold(void *context, int index)
 {
     BluetoothScreen *bluetooth = context;
-    if (row_kind(bluetooth, index) == ROW_KNOWN) {
-        bluetooth_link_forget(bluetooth->link, bluetooth->player, index - 1);
+    bool settled = deadline_elapsed(bluetooth->now_ms, bluetooth->followed_ms, HOLD_SETTLE_MS);
+    if (row_kind(bluetooth, index) == ROW_KNOWN && settled) {
+        bluetooth_link_forget(bluetooth->link, bluetooth->player, known_index(bluetooth, index),
+                              bluetooth->now_ms);
+        int search = search_row(bluetooth);
+        list_view_select(&bluetooth->list, index < search ? index : search, bluetooth->now_ms);
         refresh(bluetooth);
     }
     return screen_action_none();
@@ -377,11 +491,13 @@ static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
 {
     BluetoothScreen *bluetooth = context;
     bluetooth->now_ms = now_ms;
+    stay_on_device(bluetooth);
     ListSelection selection = {.select = choose, .hold = hold, .context = bluetooth};
     ScreenAction action = list_navigation_handle(&bluetooth->list, event, now_ms, selection);
     if (action.type == SCREEN_ACTION_POP || action.type == SCREEN_ACTION_POP_TO_ROOT) {
         bluetooth_link_browse(bluetooth->link, false, now_ms);
     } else {
+        follow_row(bluetooth, now_ms - HOLD_SETTLE_MS);
         refresh(bluetooth);
     }
     return action;
@@ -399,11 +515,17 @@ static Rect draw_hint(const BluetoothScreen *bluetooth, Canvas *canvas, Rect foo
     const Theme *theme = bluetooth->theme;
     TextStyle style = {.font = theme->fonts.small, .color = theme->colors.text_secondary};
     int line_height = font_line_height(style.font);
-    int needed = label_wrap_count(style.font, hint(bluetooth), hint_width(bluetooth));
-    int spare = needed < bluetooth->hint_lines ? bluetooth->hint_lines - needed : 0;
+    int lines = shown_hint_lines(bluetooth);
+    if (lines == 0) {
+        return (Rect){footer.x + theme->metrics.padding, footer.y + FOOTER_GAP,
+                      hint_width(bluetooth), line_height};
+    }
+    const char *text = hint(bluetooth);
+    int needed = label_wrap_count(style.font, text, hint_width(bluetooth));
+    int spare = needed < lines ? lines - needed : 0;
     Rect area = {footer.x + theme->metrics.padding, footer.y + FOOTER_GAP + spare * line_height,
-                 hint_width(bluetooth), (bluetooth->hint_lines - spare) * line_height};
-    label_draw_paragraph(canvas, style, (Label){.area = area, .text = hint(bluetooth)});
+                 hint_width(bluetooth), (lines - spare) * line_height};
+    label_draw_paragraph(canvas, style, (Label){.area = area, .text = text});
     return (Rect){area.x, area.y + area.height, area.width, line_height};
 }
 
@@ -428,8 +550,12 @@ static void draw(void *context, Canvas *canvas)
 Screen *bluetooth_screen_init(BluetoothScreen *bluetooth, BluetoothLink *link, const Theme *theme)
 {
     *bluetooth = (BluetoothScreen){.theme = theme, .link = link, .hint_lines = 1};
-    bluetooth->model = (ListModel){
-        .context = bluetooth, .count = row_count, .label = row_label, .detail = row_value};
+    bluetooth->model = (ListModel){.context = bluetooth,
+                                   .count = row_count,
+                                   .label = row_label,
+                                   .detail = row_value,
+                                   .small_detail = true,
+                                   .role = row_role};
     list_view_init(&bluetooth->list, &bluetooth->model, theme, 0);
     bluetooth->screen = (Screen){
         .title = i18n_text(STR_BLUETOOTH),

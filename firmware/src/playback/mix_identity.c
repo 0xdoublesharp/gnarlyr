@@ -1,11 +1,7 @@
 #include "playback/mix_identity.h"
 
 #include "core/hash.h"
-
-enum {
-    START_FIELD = 2,
-    END_FIELD = 6
-};
+#include "mix_identity_fields.h"
 
 static bool dots(const char *part, uint16_t length)
 {
@@ -69,25 +65,6 @@ uint16_t mix_identity_encode(const MixIdentity *identity, uint8_t *bytes)
     return size;
 }
 
-uint16_t mix_identity_decode(const uint8_t *bytes, uint32_t available, MixIdentity *identity)
-{
-    *identity = (MixIdentity){0};
-    if (available < MIX_RECORD_MIN) {
-        return 0;
-    }
-    uint16_t length = store_get16(bytes);
-    if (length == 0 || length >= MIX_PATH_BYTES || length > available - MIX_RECORD_FIELDS) {
-        return 0;
-    }
-    identity->start_ms = store_get32(bytes + START_FIELD);
-    identity->end_ms = store_get32(bytes + END_FIELD);
-    for (uint16_t index = 0; index < length; index++) {
-        identity->path[index] = (char)bytes[MIX_RECORD_FIELDS + index];
-    }
-    uint16_t size = mix_identity_size(identity);
-    return size == MIX_RECORD_FIELDS + length ? size : 0;
-}
-
 static bool terminated(const char *path, uint32_t size)
 {
     for (uint32_t index = 0; index < size; index++) {
@@ -128,22 +105,6 @@ StoreLoad mix_identity_read(const Library *library, uint16_t track, MixIdentity 
     }
     return library_read_track(library, track, &record) ? mix_identity_of(library, &record, identity)
                                                        : STORE_UNREADABLE;
-}
-
-bool mix_identity_equal(const MixIdentity *first, const MixIdentity *second)
-{
-    if (first->start_ms != second->start_ms || first->end_ms != second->end_ms) {
-        return false;
-    }
-    for (int index = 0; index < MIX_PATH_BYTES; index++) {
-        if (first->path[index] != second->path[index]) {
-            return false;
-        }
-        if (first->path[index] == 0) {
-            return true;
-        }
-    }
-    return false;
 }
 
 uint32_t mix_identity_hash(const MixIdentity *identity)

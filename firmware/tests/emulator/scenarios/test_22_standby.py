@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     IDENTITY,
     STARTUP_WORK_MS,
     main,
@@ -12,7 +12,7 @@ from echo_image_harness import (
 )
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_standby_keeps_time_and_the_watchdog_alive_and_power_wakes(self):
         from unicorn.arm_const import UC_ARM_REG_R0
 
@@ -51,4 +51,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

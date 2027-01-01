@@ -1,5 +1,6 @@
 #pragma once
 
+const char *diagnostics_row_player(const void *context);
 const char *diagnostics_row_firmware(const void *context);
 const char *diagnostics_row_music(const void *context);
 const char *diagnostics_row_battery(const void *context);

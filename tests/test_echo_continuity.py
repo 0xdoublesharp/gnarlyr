@@ -32,13 +32,18 @@ class Catalogue(unittest.TestCase):
     def test_the_tool_lists_the_same_files_as_the_firmware(self):
         source = (ROOT / "firmware" / "src" / "settings" / "user_state.c").read_text(encoding="utf-8")
         table = source[source.index("static const UserStateKind FILES[]"):source.index("static const UserStateKind TAPE")]
-        firmware = re.findall(r'"([a-z_\-]+\.bin)", USER_STATE_(INTERNAL|MUSIC)', table)
-        tool = [(name, volume) for name, volume in echo_continuity.catalogue() if name not in echo_continuity.TAPE_FILES]
+        firmware = re.findall(r'"([a-z_\-]+\.bin)",\s*USER_STATE_(INTERNAL|MUSIC)', table)
+        generated = echo_continuity.TAPE_FILES + echo_continuity.DISC_FILES
+        tool = [(name, volume) for name, volume in echo_continuity.catalogue() if name not in generated]
         self.assertEqual([(name, volume.lower()) for name, volume in firmware], tool)
         self.assertIn("USER_STATE_TAPES = %d" % echo_continuity.TAPES,
                       (ROOT / "firmware" / "src" / "settings" / "include" / "settings" / "user_state.h").read_text())
         self.assertEqual(("mix00a.bin", "music"), echo_continuity.catalogue()[len(tool)])
-        self.assertEqual(("mix31b.bin", "music"), echo_continuity.catalogue()[-1])
+        self.assertEqual(("mix31b.bin", "music"), echo_continuity.catalogue()[len(tool) + 63])
+        self.assertEqual(("cd00a.bin", "music"), echo_continuity.catalogue()[len(tool) + 64])
+        self.assertEqual(("cd31b.bin", "music"), echo_continuity.catalogue()[-1])
+        self.assertIn(("discs.bin", "music"), tool)
+        self.assertNotIn(("disc_caps.bin", "internal"), tool)
 
     def test_the_list_reads_newest_first_and_a_damaged_list_reads_as_empty(self):
         data = list_bytes(["build-one", "build-two"], 1)

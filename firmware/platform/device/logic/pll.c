@@ -2,14 +2,12 @@
 
 #include <stddef.h>
 
+#include "device/clock_regs.h"
+
 #define CON0_MASK 0xFFFF0000u
 #define CON1_MASK 0x11FF0000u
 #define CLOCK_SELECT_UNDIVIDED 0xFFFF0000u
 #define PCLK_SELECT_MASK 0x03000000u
-#define CORE_SPEED_SLOW 0x30400000u
-#define CORE_SPEED_FAST 0x30403040u
-#define BUS_SPEED_SLOW 0xC0000000u
-#define BUS_SPEED_FAST 0xC000C000u
 
 enum {
     CRYSTAL_HZ = 24000000,

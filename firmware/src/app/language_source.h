@@ -21,6 +21,7 @@ typedef struct LanguageState {
 
 extern LanguageState language_state;
 
-bool language_source_info(const LanguageSource *source, I18nPackInfo *info);
+bool language_code_matches(const char *first, const char *second);
+bool language_attach(const char *code, const LanguageSource *custom);
 bool language_source_open(const char *code, LanguageSource *source);
 bool language_source_file_sound(HalFile file, const char *code);

@@ -53,6 +53,7 @@ typedef struct LibraryViewConfig {
     uint32_t fields;
     LibraryViewSort sort;
     bool descending;
+    bool first_match; /* look at the songs in the order of the list, to stop at the first match */
     uint16_t artist;
     uint16_t genre;
     uint16_t album;

@@ -3,6 +3,7 @@
 #include <stddef.h>
 
 #include "device/ogg_record.h"
+#include "ogg_internal.h"
 
 enum {
     HEAD_BYTES = 19,
@@ -10,16 +11,6 @@ enum {
     MIN_BLOCK = 120,
     MAX_BLOCK = 4608
 };
-
-static bool signed_as(const uint8_t *bytes, const char *signature)
-{
-    for (uint32_t index = 0; signature[index] != '\0'; index++) {
-        if (bytes[index] != (uint8_t)signature[index]) {
-            return false;
-        }
-    }
-    return true;
-}
 
 uint32_t opus_track_frames(const uint8_t *toc, uint32_t bytes)
 {
@@ -38,7 +29,7 @@ uint32_t opus_track_frames(const uint8_t *toc, uint32_t bytes)
 static bool head(const uint8_t *bytes, const OggPacket *packet, OggTrack *track)
 {
     if (packet->bytes < HEAD_BYTES || packet->bytes > OGG_PACKET_BYTES || !packet->first ||
-        packet->last || !signed_as(bytes, "OpusHead") || bytes[8] > 15 || bytes[9] < 1 ||
+        packet->last || !ogg_signed_as(bytes, "OpusHead") || bytes[8] > 15 || bytes[9] < 1 ||
         bytes[9] > 2 || bytes[18] != 0) {
         return false;
     }
@@ -55,7 +46,7 @@ static bool headers(OggPackets *packets, OggTrack *track)
     if (ogg_packets_prefix(packets, bytes, sizeof bytes, &packet) != OGG_PACKET_READY ||
         !head(bytes, &packet, track) ||
         ogg_packets_prefix(packets, bytes, TAGS_PREFIX, &packet) != OGG_PACKET_READY ||
-        packet.bytes < TAGS_PREFIX || packet.first || !signed_as(bytes, "OpusTags")) {
+        packet.bytes < TAGS_PREFIX || packet.first || !ogg_signed_as(bytes, "OpusTags")) {
         return false;
     }
     track->serial = packets->serial;

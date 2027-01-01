@@ -3,9 +3,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
+from player_image_harness import (
     CONFIG,
-    EchoImageHarness,
+    PlayerImageHarness,
     main,
 )
 
@@ -17,7 +17,7 @@ FRAME = bytes.fromhex("fffb9064") + bytes(413)
 
 
 def many_folders():
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     volume = Fat32Volume(megabytes=4096, sectors_per_cluster=64, fsinfo=True)
     volume.add_directory("Library")
     for number in range(ARTISTS):
@@ -29,9 +29,9 @@ def many_folders():
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_the_music_check_reads_each_folder_about_once_on_a_card_of_many_folders(self):
-        from echo_emulator import bench
+        from player_emulator import bench
         artifacts = bench.Artifacts(Path(CONFIG["elf"]).parents[2])
         session, _ = bench.first_scan(artifacts, many_folders(), lambda text: None)
         check = bench.usb_music_check(session, artifacts, lambda text: None)
@@ -41,7 +41,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertLess(walk["read_commands"], FOLDERS * READS_PER_FOLDER)
 
     def test_the_scan_opens_each_folder_from_its_listing_on_a_card_of_many_folders(self):
-        from echo_emulator import bench
+        from player_emulator import bench
         artifacts = bench.Artifacts(Path(CONFIG["elf"]).parents[2])
         session = artifacts.session(many_folders())
         run = bench.ScanRun(session, artifacts, lambda text: None, covers=False)
@@ -56,4 +56,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

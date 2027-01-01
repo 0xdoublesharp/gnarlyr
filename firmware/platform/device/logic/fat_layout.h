@@ -18,10 +18,13 @@ typedef struct FatEntryLocation {
 
 uint16_t fat_le16(const uint8_t *bytes);
 uint32_t fat_le32(const uint8_t *bytes);
+uint8_t fat_short_name_checksum(const uint8_t *entry);
 const uint8_t *fat_cached_sector(const FatVolume *volume);
 bool fat_read_sector(FatVolume *volume, uint32_t lba);
 bool fat_sector_cached(FatVolume *volume, uint32_t lba);
 bool fat_read_run(FatVolume *volume, uint32_t lba, uint32_t count);
+uint32_t fat_run_from(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t first,
+                      uint32_t limit);
 uint32_t fat_run_length(FatVolume *volume, FatFile *file, uint32_t sector_index, uint32_t limit);
 uint8_t *fat_sector_for_update(FatVolume *volume, uint32_t lba);
 bool fat_commit_sector(FatVolume *volume, uint32_t lba);

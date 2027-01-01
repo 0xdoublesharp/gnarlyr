@@ -70,7 +70,7 @@ typedef struct UsbShared {
     bool script_pending;
     uint32_t script_bytes;
 #endif
-    bool dac_test;
+    uint8_t dac_test;
     bool ejected_by_player;
     int16_t clock_offset;
 } UsbShared;
@@ -105,7 +105,7 @@ bool usb_storage_session(UsbShared *shared);
 bool usb_session_storage_changed(void);
 void usb_session_close_trial(UsbSessionEnd end);
 enum {
-    USB_SESSION_BUFFER_BYTES = 56 * 512
+    USB_SESSION_BUFFER_BYTES = 55 * 512
 };
 
 uint32_t *usb_session_buffer(void);

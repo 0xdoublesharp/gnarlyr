@@ -127,12 +127,54 @@ static void an_unrecognized_payload_shape_does_not_restore_partial_state(void)
     CHECK_EQUAL(777, restored.resume.position_ms);
 }
 
+static void a_torn_disc_extension_never_publishes_the_new_queue_position(void)
+{
+    reset();
+    SessionState state = sample();
+    state.cassette = (CassetteState){0};
+    state.disc = (DiscState){.title = "Keeping the order",
+                             .generation = 42,
+                             .slot = 16,
+                             .count = 3,
+                             .minutes = 80,
+                             .flags = DISC_PLAY_PREGAP | DISC_PLAY_SHUFFLE,
+                             .timer = DISC_REMAINING};
+    state.resume.plan.shuffle = SHUFFLE_SONGS;
+    state.resume.plan.seed = 437;
+    CHECK_EQUAL(STORE_DONE, session_journal_save(&journal, &state));
+    memcpy(saved, disk, sizeof disk);
+    state.resume.cursor.position = 2;
+    state.resume.track = 2;
+    state.resume.position_ms = 1300;
+    state.disc.timer = DISC_ELAPSED;
+    for (uint32_t amount = 0; amount <= STORE_BLOCK_BYTES; amount++) {
+        memcpy(disk, saved, sizeof disk);
+        cut = amount;
+        SessionState restored;
+        CHECK_EQUAL(STORE_READY, session_journal_open(&journal, config(), &restored));
+        StoreResult result = session_journal_save(&journal, &state);
+        CHECK_EQUAL(STORE_READY, session_journal_open(&journal, config(), &restored));
+        bool newer = result == STORE_DONE;
+        CHECK_EQUAL(newer ? 2 : 0, restored.resume.cursor.position);
+        CHECK_EQUAL(newer ? 1300 : 0, restored.resume.position_ms);
+        CHECK_EQUAL(newer ? DISC_ELAPSED : DISC_REMAINING, restored.disc.timer);
+        CHECK_EQUAL(0, strcmp(state.disc.title, restored.disc.title));
+    }
+    ResumeState old_view;
+    CHECK(resume_state_decode(disk + STORE_BLOCK_BYTES + STORE_FIELD_BYTES, RESUME_STATE_SIZE,
+                              &old_view));
+    Permutation order = permutation_make(state.disc.count, state.resume.plan.seed);
+    CHECK_EQUAL(permutation_at(&order, state.resume.cursor.position), old_view.cursor.position);
+    CHECK_EQUAL(state.resume.track, old_view.track);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
         TEST_CASE(torn_flip_publications_keep_side_entry_and_position_together),
         TEST_CASE(uncertain_flip_requires_reopening_and_invalid_side_positions_never_publish),
         TEST_CASE(an_unrecognized_payload_shape_does_not_restore_partial_state),
+        TEST_CASE(a_torn_disc_extension_never_publishes_the_new_queue_position),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

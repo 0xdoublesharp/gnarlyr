@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
 
-from echo_emulator import core1
+from player_emulator import core1
 
 ARGUMENTS = {}
 FIXTURES = ROOT / "tests" / "fixtures"
@@ -31,22 +31,22 @@ def reference(name, width, channels):
 
 
 class Core1M4aTest(unittest.TestCase):
-    def decode(self, name):
-        path = FIXTURES / "m4a_music" / ALBUMS[name]
+    def decode(self, path):
         with tempfile.TemporaryDirectory() as scratch:
             output = Path(scratch) / "stream.bin"
-            run = subprocess.run([ARGUMENTS["tool"], f"m4a_music/{ALBUMS[name]}", "0", str(output)],
+            run = subprocess.run([ARGUMENTS["tool"], path, "0", str(output)],
                                  capture_output=True, text=True, check=True)
             codec, channels, rate, frame, delay, valid = (int(item) for item in run.stdout.split())
             stream = output.read_bytes()
         program = Path(ARGUMENTS["program"]).read_bytes()
         bits = 24 if codec == 1 else 16
-        blocks = core1.decode_stream(program, stream, channels, bits, 0)
-        self.assertTrue(path.exists())
-        return codec, channels, frame, delay, valid, blocks
+        max_block = core1.BLOCK if codec == 1 and frame > 1024 else 0
+        blocks = core1.decode_stream(program, stream, channels, bits, 0, ring_bytes=0x7000,
+                                     max_block=max_block)
+        return codec, channels, rate, frame, delay, valid, blocks
 
     def check_blocks(self, name, width):
-        codec, channels, frame, delay, valid, blocks = self.decode(name)
+        codec, channels, _, frame, delay, valid, blocks = self.decode(f"m4a_music/{ALBUMS[name]}")
         wanted = reference(name, width, channels)
         self.assertEqual(core1.RESULT_END, blocks[-1][0])
         total = 0
@@ -73,6 +73,39 @@ class Core1M4aTest(unittest.TestCase):
 
     def test_the_aac_program_decodes_a_mono_file_like_the_reference(self):
         self.check_blocks("mono", 2)
+
+    def test_the_aac_program_decodes_he_aac_at_its_full_rate(self):
+        codec, channels, rate, frame, delay, valid, blocks = self.decode("he-aac/chaptered.m4b")
+        self.assertEqual((1, 2, 44100, 2048, 4224, 30870), (codec, channels, rate, frame, delay, valid))
+        self.assertEqual(core1.RESULT_END, blocks[-1][0])
+        self.assertEqual(18, len(blocks) - 1)
+        for index, (result, first, count, _, _) in enumerate(blocks[:-1]):
+            self.assertEqual((core1.RESULT_READY, index * 2048, 2048), (result, first, count))
+        left, right = blocks[4][3]
+        self.assertTrue(any(left))
+        self.assertTrue(any(right))
+        self.assertNotEqual(left, right)
+
+    def test_the_aac_program_decodes_he_aac_v1_and_v2_within_budget(self):
+        for label, fixture, require_pan in (("HE-AACv1", "he-aac/sbr.m4a", False),
+                                            ("HE-AACv2", "he-aac/ps.m4a", True)):
+            codec, channels, rate, frame, delay, valid, blocks = self.decode(fixture)
+            self.assertEqual((1, 2, 44100, 2048, 4224, 30870),
+                             (codec, channels, rate, frame, delay, valid))
+            self.assertEqual(core1.RESULT_END, blocks[-1][0])
+            self.assertEqual(18, len(blocks) - 1)
+            left, right = blocks[6][3]
+            hf_left = sum(abs(left[i] - 2 * left[i - 1] + left[i - 2]) for i in range(2, len(left))) / len(left)
+            self.assertGreater(hf_left, 500 << 8)
+            if require_pan:
+                level_l = sum(abs(v) for v in left) / len(left)
+                level_r = sum(abs(v) for v in right) / len(right)
+                self.assertGreater(level_l, 2 * level_r)
+                self.assertGreater(level_r, 1000 << 8)
+            times = [block[4] for block in blocks[2:-1]]
+            per_frame = (times[-1] - times[0]) / (len(times) - 1)
+            print(f"{label}: {per_frame:,.0f} instructions per 2048-sample frame")
+            self.assertLess(per_frame, 8_000_000)
 
     def test_the_alac_program_decodes_16_bit_stereo_exactly(self):
         self.check_blocks("lossless", 2)

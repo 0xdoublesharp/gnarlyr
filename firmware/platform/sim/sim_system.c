@@ -94,6 +94,12 @@ const void *hal_system_load_debug_code(void)
     return app_linked_debug_code();
 }
 
+const void *hal_system_extension2_code(void)
+{
+    static const uint8_t present = 1;
+    return &present;
+}
+
 HalHighRamTest hal_system_high_ram_test(void)
 {
     return (HalHighRamTest){.status = HAL_HIGH_RAM_UNAVAILABLE};
@@ -133,21 +139,6 @@ uint32_t hal_system_idle_microseconds(void)
 HalCore1Load hal_system_core1_load(void)
 {
     return (HalCore1Load){0};
-}
-
-HalLoopCycles hal_system_loop_cycles(void)
-{
-    return (HalLoopCycles){0};
-}
-
-HalCore1Test hal_system_core1_test(void)
-{
-    return (HalCore1Test){.status = HAL_CORE1_UNAVAILABLE};
-}
-
-HalCore1Accel hal_system_core1_accel_test(void)
-{
-    return (HalCore1Accel){.status = HAL_CORE1_UNAVAILABLE};
 }
 
 HalStartInfo hal_system_start_info(void)

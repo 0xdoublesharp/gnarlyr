@@ -24,7 +24,7 @@ ScreenAction list_navigation_handle(ListView *view, KeyEvent event, uint32_t now
         if (navigation.repeated) {
             list_view_keep_scrolling(view, direction, now_ms);
         } else {
-            list_view_start_scroll(view, direction, now_ms);
+            list_view_start_scroll(view, direction, !event.wheel, now_ms);
         }
         return screen_action_none();
     }

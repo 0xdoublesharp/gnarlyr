@@ -7,7 +7,7 @@ from pathlib import Path
 TOOLS = Path(__file__).resolve().parents[2] / "tools"
 sys.path.insert(0, str(TOOLS))
 
-from echo_emulator.core1 import decode_stream, RESULT_READY, RESULT_END
+from player_emulator.core1 import decode_stream, RESULT_READY, RESULT_END
 
 
 def check(program, tool, fixture, frame):

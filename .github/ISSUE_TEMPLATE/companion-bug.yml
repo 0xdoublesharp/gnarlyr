@@ -34,8 +34,8 @@ body:
   - type: input
     id: firmware-version
     attributes:
-      label: Echo firmware version
-      description: If your report involves an Echo, open Settings → About → Firmware on the player.
+      label: Player model and firmware version
+      description: If your report involves a player (Snowsky ECHO, ECHO MINI 512 MB / 8 GB, or Fosi Audio DAP Neo), open Settings → About → Firmware on the player.
   - type: textarea
     id: details
     attributes:

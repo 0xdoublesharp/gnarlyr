@@ -3,9 +3,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "app/app.h"
+#include "app_state.h"
 #include "battery_model.h"
 #include "bluetooth_store.h"
+#include "book_store.h"
 #include "core/i18n.h"
 #include "core/seam.h"
 #include "core/string_builder.h"
@@ -13,6 +14,7 @@
 #include "equalizer_presets.h"
 #include "favorite_playlist.h"
 #include "favorites_store.h"
+#include "hal/clock.h"
 #include "hal/storage.h"
 #include "headphone_store.h"
 #include "library_rescan.h"
@@ -30,7 +32,8 @@
 enum {
     PREPARE_NOTICE_CAPACITY = 96,
     SMALL_FILE_BYTES = 4096,
-    COVERS_FILE_BYTES = 80 * 1024 * 1024
+    // Reserve room for at least 750 covers before the first scan.
+    COVERS_FILE_BYTES = (COVER_BUILD_SIZE == COVER_MAX_SIZE ? 88 : 80) * 1024 * 1024
 };
 
 typedef struct CardFile {
@@ -39,9 +42,10 @@ typedef struct CardFile {
     bool internal : 1;
 } CardFile;
 
+static const char BOOKS_PATH[] = BOOK_STORE_FILE;
+
 static const CardFile CARD_FILES[] = {
     {LIBRARY_STORE_PATH, LIBRARY_FILE_BYTES, false},
-    {COVER_CACHE_PATH, COVERS_FILE_BYTES, false},
     {LIBRARY_SCRATCH_PATH, SCRATCH_FILE_BYTES, false},
     {SETTINGS_STORE_PATH, SMALL_FILE_BYTES, true},
     {SETTINGS_BUTTONS_PATH, SETTINGS_BUTTONS_FILE_SIZE, true},
@@ -55,12 +59,16 @@ static const CardFile CARD_FILES[] = {
     {PARAMETRIC_STORE_PATH, SMALL_FILE_BYTES, true},
     {FAVORITES_STORE_PATH, SMALL_FILE_BYTES, false},
     {MUSIC_CHECK_PATH, SMALL_FILE_BYTES, false},
-    {SPOKEN_STORE_PATH, SMALL_FILE_BYTES, false},
+    {SPOKEN_STORE_PATH, SPOKEN_FILE_BYTES, false},
     {RESCAN_TIMES_PATH, SMALL_FILE_BYTES, false},
     {BLUETOOTH_STORE_PATH, SMALL_FILE_BYTES, false},
     {FAVORITE_ADDED_PATH, SMALL_FILE_BYTES, false},
     {TRACK_KEYS_PATH, TRACK_KEYS_FILE_BYTES, false},
     {MUSIC_GENERATION_PATH, SMALL_FILE_BYTES, true},
+    {LISTENING_NAMES_PATH, LISTENING_NAMES_BYTES, false},
+    {BOOKS_PATH, BOOK_STORE_FILE_BYTES, false},
+    // Reserve the large, shrinkable cover cache last so mandatory scan and state files fit first.
+    {COVER_CACHE_PATH, COVERS_FILE_BYTES, false},
 };
 
 size_t card_files_count(void)
@@ -102,10 +110,15 @@ bool card_files_missing(size_t index)
 
 CORE_COLD static HalReserveResult reserve_covers(const char *path)
 {
-    static const uint32_t SIZES[] = {COVERS_FILE_BYTES, 32 * 1024 * 1024, 16 * 1024 * 1024,
-                                     8 * 1024 * 1024, 4 * 1024 * 1024};
+    static const uint32_t SIZES[] = {COVERS_FILE_BYTES,
+#if BOARD_DISPLAY_HEIGHT == 240
+                                     80 * 1024 * 1024,
+#endif
+                                     32 * 1024 * 1024,  16 * 1024 * 1024,
+                                     8 * 1024 * 1024,   4 * 1024 * 1024};
+    const size_t count = sizeof SIZES / sizeof SIZES[0];
     HalReserveResult result = HAL_RESERVE_NO_SPACE;
-    for (size_t index = 0; index < sizeof SIZES / sizeof SIZES[0]; index++) {
+    for (size_t index = hal_file_small_internal() ? count - 1 : 0; index < count; index++) {
         result = hal_file_reserve(path, SIZES[index]);
         if (result != HAL_RESERVE_NO_SPACE) {
             return result;
@@ -114,17 +127,42 @@ CORE_COLD static HalReserveResult reserve_covers(const char *path)
     return result;
 }
 
+/* A plain reservation clears only the first bank. Publish both banks empty so even an
+   interrupted creation cannot expose a deleted second copy to recovery. */
+static bool empty_store(void *context, void *bytes, uint32_t length)
+{
+    (void)context;
+    __builtin_memset(bytes, 0, length);
+    return true;
+}
+
+static HalReserveResult reserve_file(const CardFile *file)
+{
+    if (file->internal) {
+        return hal_internal_file_reserve(file->path, file->size);
+    }
+    if (file->path == LIBRARY_SCRATCH_PATH) {
+        return hal_file_reserve(file->path, library_rescan_scratch_bytes());
+    }
+    if (file->path == SPOKEN_STORE_PATH || file->path == BOOKS_PATH) {
+        return hal_file_publish(file->path, file->size, &(FileSource){.read = empty_store});
+    }
+    return file->path == COVER_CACHE_PATH ? reserve_covers(file->path)
+                                          : hal_file_reserve(file->path, file->size);
+}
+
 void card_files_reserve(CardFilesReport *report, size_t index)
 {
     if (index >= card_files_count()) {
         return;
     }
     const CardFile *file = &CARD_FILES[index];
-    HalReserveResult result = file->internal ? hal_internal_file_reserve(file->path, file->size)
-                              : file->path == COVER_CACHE_PATH
-                                  ? reserve_covers(file->path)
-                                  : hal_file_reserve(file->path, file->size);
-    report->card_full |= result == HAL_RESERVE_NO_SPACE;
+    HalReserveResult result = reserve_file(file);
+    /* A full card is not reported here, because Books says itself when it cannot save a place. */
+    if (file->path == BOOKS_PATH) {
+        return;
+    }
+    report->card_full |= result == HAL_RESERVE_NO_SPACE && file->path != LISTENING_NAMES_PATH;
     report->library_created |=
         result == HAL_RESERVE_CREATED && CARD_FILES[index].path == LIBRARY_STORE_PATH;
     report->headphones_created |=
@@ -135,8 +173,11 @@ static void show_prepare_progress(size_t index)
 {
     char text[PREPARE_NOTICE_CAPACITY];
     StringBuilder builder = string_builder_make(text, sizeof text);
-    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1,
-                       (uint32_t)card_files_count());
+    uint32_t total = (uint32_t)card_files_count();
+    i18n_format_counts(&builder, STR_PREPARING_FILE, (uint32_t)index + 1, total);
+    wire_motion_run(&app_notice.motion, &app_notice.notice, WIRE_SHAPE_RECORD,
+                    hal_clock_milliseconds());
+    wire_motion_progress(&app_notice.motion, (uint32_t)index + 1, total);
     app_show_notice(i18n_text(STR_PREPARING_STORAGE), text);
 }
 

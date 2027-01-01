@@ -332,6 +332,86 @@ static void mixed_music_tones_keep_both_spectral_peaks(void)
     }
 }
 
+static uint32_t pcm_hash(uint32_t frames)
+{
+    uint32_t hash = 2166136261u;
+    for (uint32_t index = 0; index < 2 * frames; index++) {
+        uint32_t word = (uint32_t)output[index / 2][index % 2];
+        for (int shift = 0; shift < 32; shift += 8) {
+            hash = (hash ^ (word >> shift & 0xFFu)) * 16777619u;
+        }
+    }
+    return hash;
+}
+
+static void fill_ramps(uint32_t frames)
+{
+    for (uint32_t index = 0; index < frames; index++) {
+        input[index][0] = ((int32_t)(index * 71 % 2048) - 1024) * 4000;
+        input[index][1] = ((int32_t)(index * 37 % 1931) - 965) * -4001;
+    }
+}
+
+static void fill_edges_then_noise(uint32_t frames)
+{
+    static const int32_t EDGES[] = {-8388608, 8388607, -257, -256, -255, -1, 0, 1};
+    uint32_t seed = 1;
+    for (uint32_t index = 0; index < 2 * frames; index++) {
+        seed = seed * 1664525u + 1013904223u;
+        int32_t noise = (int32_t)(seed >> 8) - 8388608;
+        input[index / 2][index % 2] = index < frames ? EDGES[seed >> 29] : noise;
+    }
+}
+
+static void stretched_pcm_keeps_its_recorded_bits(void)
+{
+    static const struct {
+        uint32_t rate;
+        uint16_t speed;
+        uint16_t split;
+        uint32_t ramps;
+        uint32_t noise;
+    } CASES[] = {
+        {8000, 50, 1, 0x484E2987u, 0xF42BD207u},      {11025, 90, 127, 0xCFD4FD27u, 0xDF9366C4u},
+        {16000, 125, 3001, 0xDA96DBCCu, 0xEEC15214u}, {22050, 150, 6001, 0x08BC000Fu, 0xB2230DF3u},
+        {32000, 175, 2999, 0x898AF385u, 0x5FB73C28u}, {44100, 125, 5000, 0x4940F601u, 0x87559153u},
+        {44100, 300, 17, 0x605464A6u, 0x87F8FE3Cu},   {48000, 50, 3001, 0xC1F525A0u, 0xB068C91Au},
+        {48000, 200, 4001, 0xAFB87CFAu, 0xA2FB9C3Bu}, {48000, 250, 1, 0xB82FDA7Eu, 0xB57B25A1u},
+    };
+    static uint8_t workspace[2 * BANK_FRAMES * AUDIO_TEMPO_FRAME_BYTES + 1];
+    for (size_t index = 0; index < sizeof CASES / sizeof CASES[0]; index++) {
+        uint16_t split = CASES[index].split;
+        AudioTempoConfig setup = config(CASES[index].rate, CASES[index].speed);
+        setup.buffer = (AudioTempoBuffer){workspace, workspace + split * 6 + 1, split,
+                                          (uint16_t)(2 * BANK_FRAMES - split)};
+        fill_ramps(20000);
+        uint32_t ramps = pcm_hash(render_config(setup, 20000, 41));
+        fill_edges_then_noise(20000);
+        uint32_t noise = pcm_hash(render_config(setup, 20000, 41));
+        CHECK_EQUAL(CASES[index].ramps, ramps);
+        CHECK_EQUAL(CASES[index].noise, noise);
+    }
+}
+
+static void pitch_search_prefers_lower_normalized_difference_at_longer_periods(void)
+{
+    memset(input, 0, 1500 * sizeof input[0]);
+    input[0][0] = 256;
+    input[300][0] = 255;
+    input[300][1] = -255;
+    CHECK_EQUAL(3000, render(8000, 50, 1500, 41));
+    uint32_t echo = 0;
+    for (uint32_t index = 301; index < 1000; index++) {
+        if (output[index][0] != 0 || output[index][1] != 0) {
+            echo = index;
+            break;
+        }
+    }
+    CHECK_EQUAL(797, echo);
+    CHECK_EQUAL(154, output[797][0]);
+    CHECK_EQUAL(-154, output[797][1]);
+}
+
 int main(void)
 {
     const TestCase cases[] = {
@@ -347,6 +427,8 @@ int main(void)
         TEST_CASE(an_unstarted_stream_can_be_drained_and_finished),
         TEST_CASE(pitch_changes_follow_the_source_without_changing_speed),
         TEST_CASE(mixed_music_tones_keep_both_spectral_peaks),
+        TEST_CASE(stretched_pcm_keeps_its_recorded_bits),
+        TEST_CASE(pitch_search_prefers_lower_normalized_difference_at_longer_periods),
     };
     return test_run_all(cases, TEST_CASE_COUNT(cases));
 }

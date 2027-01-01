@@ -21,10 +21,12 @@ typedef struct AudioEffectsEntry {
     uint32_t magic;
     void (*fade_in)(AudioFadeBlock block, AudioFadeRamp *ramp);
     void (*fade_out)(AudioFadeBlock block, AudioFadeRamp *ramp, int64_t remaining);
-    void (*effects_design)(AudioEffects *effects, uint32_t rate);
+    void (*begin)(struct AudioEngine *engine);
     uint32_t (*effects_run)(AudioEffects *effects, const AudioEffectsBlock *block);
     void (*settle)(struct AudioEngine *engine, uint32_t previous);
+    void (*keep_repeat)(struct AudioEngine *engine, bool was_dop, uint32_t sample);
     bool (*encode_eq)(const Equalizer *equalizer, uint32_t rate, DacEqProgram *program);
+    void (*rebase)(struct AudioEngine *engine, uint32_t *consumed);
 #ifdef ECHO_DEBUG_LOOP
     const void *debug;
     void (*battery_trace)(DebugBatteryTrace *trace, uint32_t now_ms, PowerSample sample);

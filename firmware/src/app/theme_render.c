@@ -20,6 +20,7 @@ void theme_runtime_apply(ThemeRuntime *runtime, Theme *theme)
         theme->colors = runtime->pack.palette.colors;
         theme->horizon = runtime->pack.palette.horizon;
         theme->header_rule = runtime->pack.palette.header_rule;
+        theme->solid_selection = false;
     }
     theme->art_context = runtime;
     theme->draw_art = runtime->active ? theme_art_module_draw : NULL;

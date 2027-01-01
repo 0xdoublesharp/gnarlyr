@@ -1,0 +1,169 @@
+{
+  "id": "cfbfd9c6-21d4-475f-8881-c1b6dfe5073b",
+  "name": "Dawn Patrol",
+  "author": "Doublesharp",
+  "version": "1.0.0",
+  "licence": "CC0-1.0",
+  "base": "classic",
+  "horizon": false,
+  "header_rule": true,
+  "palette": {
+    "background": "#fff0cd",
+    "text": "#063449",
+    "text_secondary": "#1d434e",
+    "text_tertiary": "#294a51",
+    "selection_background": "#ffad53",
+    "selection_top": "#ffbd60",
+    "selection_shine": "#ffd38a",
+    "selection_text": "#082e44",
+    "header_background": "#063952",
+    "header_top": "#106074",
+    "header_text": "#fff9dd",
+    "divider": "#d5b579",
+    "scrollbar_thumb": "#036775",
+    "danger": "#9d251e",
+    "success": "#006553",
+    "chevron": "#114957",
+    "accent": "#a62f1b",
+    "accent_alt": "#006673",
+    "backdrop_top": "#fff0cd",
+    "backdrop_bottom": "#ffda9f"
+  },
+  "assets": [
+    {
+      "slot": "home",
+      "file": "home-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "list",
+      "file": "list-480x222.png",
+      "orientation": "landscape"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-480x222.png",
+      "orientation": "landscape",
+      "codec": "lossless"
+    },
+    {
+      "slot": "home",
+      "file": "home-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "now_playing",
+      "file": "now-playing-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "list",
+      "file": "list-222x480.png",
+      "orientation": "portrait"
+    },
+    {
+      "slot": "splash",
+      "file": "splash-222x480.png",
+      "orientation": "portrait",
+      "codec": "lossless"
+    },
+    {
+      "slot": "cassette_label",
+      "file": "cassette-label.png"
+    },
+    {
+      "slot": "icon_music",
+      "file": "icon-music.png"
+    },
+    {
+      "slot": "icon_mixtape",
+      "file": "icon-mixtape.png"
+    },
+    {
+      "slot": "icon_diagnostics",
+      "file": "icon-diagnostics.png"
+    },
+    {
+      "slot": "icon_usb",
+      "file": "icon-usb.png"
+    },
+    {
+      "slot": "icon_timeout",
+      "file": "icon-timeout.png"
+    },
+    {
+      "slot": "icon_settings",
+      "file": "icon-settings.png"
+    },
+    {
+      "slot": "icon_now_playing",
+      "file": "icon-now-playing.png"
+    },
+    {
+      "slot": "icon_audio",
+      "file": "icon-audio.png"
+    },
+    {
+      "slot": "icon_audiobook",
+      "file": "icon-audiobook.png"
+    },
+    {
+      "slot": "icon_podcast",
+      "file": "icon-podcast.png"
+    },
+    {
+      "slot": "icon_logo",
+      "file": "icon-logo.png"
+    },
+    {
+      "slot": "icon_play",
+      "file": "icon-play.png"
+    },
+    {
+      "slot": "icon_pause",
+      "file": "icon-pause.png"
+    },
+    {
+      "slot": "icon_next",
+      "file": "icon-next.png"
+    },
+    {
+      "slot": "icon_previous",
+      "file": "icon-previous.png"
+    }
+  ],
+  "style": [
+    {
+      "kind": "scene",
+      "target": "horizon",
+      "value": 60
+    },
+    {
+      "kind": "scene",
+      "target": "sun_radius",
+      "value": 32
+    },
+    {
+      "kind": "scene",
+      "target": "slats",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "floor_lines",
+      "value": 4
+    },
+    {
+      "kind": "scene",
+      "target": "rays",
+      "value": 0
+    }
+  ],
+  "codec": "indexed",
+  "dither": "none"
+}

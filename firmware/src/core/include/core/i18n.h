@@ -17,7 +17,8 @@ enum {
     I18N_PACK_CAPACITY = 18432,
     I18N_FILE_CAPACITY = 65535,
     I18N_MAX_ARGUMENTS = 10,
-    I18N_NEEDS_EXTRA_FONT = 1
+    I18N_NEEDS_EXTRA_FONT = 1,
+    I18N_RTL = 2
 };
 
 typedef struct I18nPackInfo {
@@ -42,6 +43,7 @@ void i18n_detach_segment(void);
 uint32_t i18n_segment_loaded(void);
 void i18n_detach(void);
 bool i18n_attached(void);
+bool i18n_is_rtl(void);
 const char *i18n_code(void);
 const char *i18n_text(StringId id);
 void i18n_format(StringBuilder *builder, StringId pattern, const char *const *arguments,

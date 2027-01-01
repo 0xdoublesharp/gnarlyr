@@ -3,8 +3,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     FNV_PRIME,
     fnv1a,
@@ -53,8 +53,8 @@ def growth_name(number):
 
 def growth_volume():
     import library_index
-    from echo_emulator.fat_volume import Fat32Volume
-    from echo_emulator.flac_image import FlacImage
+    from player_emulator.fat_volume import Fat32Volume
+    from player_emulator.flac_image import FlacImage
 
     volume = Fat32Volume()
     volume.add_directory(GROWTH_ALBUM)
@@ -91,7 +91,7 @@ def guard_record(running, attempts):
 
 
 def music_volume(albums=1, tracks=3, root=(), scan=None):
-    from echo_emulator.fat_volume import Fat32Volume
+    from player_emulator.fat_volume import Fat32Volume
     volume = Fat32Volume()
     for album in range(1, albums + 1):
         folder = "ALBUM%d" % album
@@ -108,7 +108,7 @@ def music_volume(albums=1, tracks=3, root=(), scan=None):
     return volume
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def fault_while_reading(self, machine, path):
         from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R1
         state = {"open": False}
@@ -263,7 +263,7 @@ class EchoImageTest(EchoImageHarness):
         self.assert_healthy(second)
 
     def test_rescan_grows_a_readable_index_and_plays_from_it_after_restart(self):
-        from echo_emulator.audio import AudioPath
+        from player_emulator.audio import AudioPath
 
         slot = self.with_card(volume=growth_volume())
         first = self.session()
@@ -375,7 +375,7 @@ class EchoImageTest(EchoImageHarness):
 
     def scan_time_us(self, stub_guard):
         from unicorn.arm_const import UC_ARM_REG_PC, UC_ARM_REG_R0, UC_ARM_REG_R1, UC_ARM_REG_R2
-        from echo_emulator.machine import STUB_RETURN
+        from player_emulator.machine import STUB_RETURN
         session = self.session(volume=music_volume(COST_ALBUMS, COST_TRACKS))
         machine = session.machine
         writes = []
@@ -409,4 +409,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

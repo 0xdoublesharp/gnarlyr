@@ -19,7 +19,9 @@ typedef struct FramePacer {
     uint8_t fast_frames;
     uint8_t changed_run;
     bool started;
+    bool last_urgent;
 } FramePacer;
 
 bool frame_pacer_due(const FramePacer *pacer, uint32_t now_ms, bool urgent);
+bool frame_pacer_immediate(const FramePacer *pacer);
 void frame_pacer_done(FramePacer *pacer, uint32_t now_ms, bool changed, bool urgent);

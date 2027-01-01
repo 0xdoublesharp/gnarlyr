@@ -337,6 +337,40 @@ Linker script and memory map
         self.assertIn("the extension module must keep all state in the main program",
                       size_report.module_problems(device, [("extension", stateful)]))
 
+    def test_the_second_extension_module_uses_its_own_window_and_keeps_state_in_the_main_program(self):
+        device = FENCED_MAP.replace(SLOT_REGION, SLOT_REGION +
+                                    "EXTENSION2_RAM   0x03076800         0x00003800         rx\n")
+        extension2 = MODULE_MAP.replace("0x03084400", "0x03076800").replace(
+            "0x0000dc00", "0x00003800").replace("0x03086400", "0x03078800")
+        extension2 = extension2.replace(".bss            0x03078800      0x200",
+                                        ".bss            0x03078800      0x0")
+        self.assertEqual([], size_report.module_problems(device, [("extension2", extension2)]))
+        self.assertTrue(size_report.module_problems(device, [("settings", extension2)]))
+        self.assertTrue(size_report.module_problems(FENCED_MAP, [("extension2", extension2)]))
+        stateful = extension2.replace(".bss            0x03078800      0x0",
+                                      ".bss            0x03078800      0x4")
+        self.assertIn("the extension module must keep all state in the main program",
+                      size_report.module_problems(device, [("extension2", stateful)]))
+
+    def test_radio_module_requires_reserved_memory_and_counts_its_private_state(self):
+        device = FENCED_MAP.replace(SLOT_REGION, SLOT_REGION +
+                                    "BLUETOOTH_RAM    0x03046800         0x00001800         rx\n")
+        radio = """Memory Configuration
+
+Name             Origin             Length             Attributes
+MODULE_RAM       0x03046800         0x00001800         xrw
+
+Linker script and memory map
+
+.overlay        0x03046800     0x1400
+.bss            0x03047c00      0x400
+"""
+        self.assertEqual([], size_report.module_problems(device, [("bluetooth", radio)]))
+        self.assertTrue(size_report.module_problems(FENCED_MAP, [("bluetooth", radio)]))
+        over = radio.replace("0x400", "0x404")
+        self.assertIn("module bluetooth is 4 bytes too large for the module slot",
+                      size_report.module_problems(device, [("bluetooth", over)]))
+
     def test_a_module_larger_than_the_slot_is_a_problem(self):
         grown = MODULE_MAP.replace(".bss            0x03086400      0x200",
                                    ".bss            0x03086400     0xbd00")
@@ -395,7 +429,27 @@ Linker script and memory map
         self.assertRegex(table, r"device\s+module views\s+60\s+100\s+40\s+0\s+PASS")
 
     def test_resident_code_floors_match_the_build_presets(self):
-        self.assertEqual(size_report.RESIDENT_CODE_FLOORS, {"release": 4096, "device": 128})
+        self.assertEqual(size_report.RESIDENT_CODE_FLOORS, {"release": 4096, "device": 512})
+
+    def test_tight_budget_presets_name_the_two_tightest_device_builds(self):
+        self.assertEqual(size_report.TIGHT_BUDGET_PRESETS, ("device", "fosi-neo-device"))
+        for preset in size_report.TIGHT_BUDGET_PRESETS:
+            self.assertIn(size_report.budget_kind(preset), size_report.BUDGET_PRESETS)
+
+    def test_board_prefixed_presets_preserve_their_name_and_enforce_their_kind_floors(self):
+        self.assertEqual(size_report.budget_kind("fosi-neo-device"), "device")
+        self.assertEqual(size_report.budget_kind("mini-512-release"), "release")
+        with self.assertRaisesRegex(ValueError, "Unknown budget preset"):
+            size_report.budget_kind("fosi-neo-dev")
+
+        resident = size_report.resident_rows(FENCED_MAP, "fosi-neo-device")
+        self.assertEqual([row.preset for row in resident], ["fosi-neo-device"] * 3)
+        self.assertEqual(
+            {row.name: row.floor for row in resident},
+            {"resident code": 512, "static RAM": 1024, "decoder workspace": 128},
+        )
+        wma = size_report.core1_rows(Path("echo_core1_wma.map"), CORE1_WMA_MAP, "fosi-neo-device")
+        self.assertTrue(all(row.preset == "fosi-neo-device" and row.floor == 512 for row in wma))
 
     def test_release_budgets_reserve_space_in_every_mutable_region(self):
         floors = size_report.BUDGET_FLOORS["release"]

@@ -1,24 +1,24 @@
+import struct
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import EchoImageHarness, fnv1a, IDENTITY, main, struct
+from player_image_harness import MUSIC_ALL_SONGS_ROW, PlayerImageHarness, IDENTITY, main, seal_settings
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_volume_and_queue_position_follow_live_playback_changes(self):
-        from echo_emulator.playback import Rig
-        from echo_emulator.real_volume import real_volume
+        from player_emulator.playback import Rig
+        from player_emulator.real_volume import real_volume
         from unicorn.arm_const import UC_ARM_REG_R1
 
         volume = real_volume(playable=True, album_count=2)
         volume.add_directory(IDENTITY.data_directory)
         settings = bytearray(self.saved_settings(4, 15, shuffle=0))
         settings[13], settings[26], settings[51] = 13, 1, 5
-        checksum = fnv1a(settings[:54])
-        settings[54:58] = struct.pack("<I", checksum)
-        volume.add_file("settings.bin", bytes(settings), directory=IDENTITY.data_directory)
+        volume.add_file("settings.bin", seal_settings(settings, guide_seen=True),
+                        directory=IDENTITY.data_directory)
         seen = []
 
         def prepare(machine):
@@ -32,7 +32,7 @@ class EchoImageTest(EchoImageHarness):
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
                   volume=volume, module_elfs=self.module_elfs, prepare=prepare)
         rig.press("play")
-        rig.press_many("previous", 7)
+        rig.press_many("previous", MUSIC_ALL_SONGS_ROW)
         rig.press("play")
         rig.press("previous")
         rig.press("play")
@@ -52,4 +52,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

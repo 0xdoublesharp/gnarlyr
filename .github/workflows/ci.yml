@@ -7,21 +7,92 @@ on:
   pull_request:
     paths-ignore: ['**/*.md', '.github/ISSUE_TEMPLATE/**', '.github/PULL_REQUEST_TEMPLATE.md']
   workflow_dispatch:
+    inputs:
+      include_mini_512:
+        description: Include ECHO MINI 512 MB on other prereleases (alpha includes all players)
+        type: boolean
+        default: false
+      include_fosi_neo:
+        description: Include DAP Neo on other prereleases (alpha includes all players)
+        type: boolean
+        default: false
   workflow_call:
 
 permissions:
   contents: read
 
+# A newer push cancels a pull request's run. A run on main or a tag finishes, because a release needs it.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: true
 
 jobs:
-  preflight:
-    name: Tools, generated assets, and image budgets
+  tools:
+    name: Tools and generated assets
     env:
       CC: clang
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-firmware
+      - name: Check host tools and generated assets
+        run: |
+          set -uo pipefail
+          python3 tools/firmware.py setup
+          logs=$(mktemp -d)
+          declare -A checks
+          start() { local name=$1; shift; "$@" > "$logs/$name" 2>&1 & checks[$name]=$!; }
+          start public-host-tools python3 -m unittest discover -s tests --durations 25
+          start firmware-host-tools python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests'
+          start generated-assets python3 tools/firmware.py regen --check
+          failed=0
+          for name in "${!checks[@]}"; do
+            if wait "${checks[$name]}"; then
+              echo "::group::$name passed"
+              cat "$logs/$name"
+              echo "::endgroup::"
+            else
+              cat "$logs/$name"
+              echo "::error::$name failed"
+              failed=1
+            fi
+          done
+          exit $failed
+      - name: Save the compiler cache
+        if: always()
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          passed: ${{ job.status == 'success' }}
+
+  images:
+    name: Firmware images and memory budgets
+    env:
+      CC: clang
+    # Every kind of machine builds the same image, and this one is faster.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-firmware
+      - name: Check every firmware size budget
+        run: python3 tools/firmware.py sizes --jobs 4
+      - name: Save the compiler cache
+        if: always()
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          passed: ${{ job.status == 'success' }}
+
+  package:
+    name: Offline tour and release package
+    env:
+      CC: clang
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
@@ -37,30 +108,68 @@ jobs:
           set -euo pipefail
           label=$(python3 tools/release_package.py label "$RELEASE_TAG")
           if [ -n "$label" ]; then echo "ECHO_BUILD_TAG=$label" >> "$GITHUB_ENV"; fi
-      - name: Check public host tools and website
-        run: python3 -m unittest discover -s tests
-      - name: Check website analytics, comparison links, and Theme Studio
-        run: node --test tests/test_site_analytics.mjs tests/test_site_comparison.mjs tests/test_theme_studio_codec.mjs
-      - name: Build the public website search index
-        run: python3 tools/publish_site.py --check
-      - name: Check firmware host tools before ARM scenarios
-        run: python3 tools/firmware.py test --jobs 4 --regex '^tools_unit_tests$'
-      - name: Check generated assets
-        run: python3 tools/firmware.py regen --check --jobs 2
-      - name: Check both firmware size budgets
-        run: python3 tools/firmware.py sizes --jobs 4
-      - name: Package firmware and source
+      - name: Read the website revision for this firmware
+        id: website
+        run: |
+          revision=$(cat tools/website-revision)
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: 0xdoublesharp/gnarlyr-website
+          ref: ${{ steps.website.outputs.revision }}
+          path: .local/website
+          persist-credentials: false
+      - name: Build the offline tour from this firmware
+        id: tour
+        env:
+          SITE_SOURCE_ROOT: ${{ github.workspace }}
+          COMPUTE_JOBS: 2 # The three players build at the same time.
+        run: |
+          python3 tools/firmware.py setup
+          python3 .local/website/tools/publish_site.py --check --tour-output "$TMPDIR/Gnarlyr-Player-Tour.html"
+      - name: Keep the logs of a failed tour
+        if: ${{ failure() && steps.tour.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: tour-logs-${{ github.run_attempt }}
+          path: /Volumes/Scratch/gnarlyr/tmp/site-screens/run-*/*.log
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Build and package the released firmware
         env:
           SOURCE_SHA: ${{ github.sha }}
+          INCLUDE_MINI: ${{ inputs.include_mini_512 }}
+          INCLUDE_NEO: ${{ inputs.include_fosi_neo }}
           RELEASE_TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
           set -euo pipefail
           preset=release
           if [ -n "$RELEASE_TAG" ]; then preset=$(python3 tools/release_package.py preset "$RELEASE_TAG"); fi
+          images=("$preset")
+          targets=()
+          if [[ "${ECHO_BUILD_TAG:-}" =~ ^alpha($|[.0-9-]) ]]; then
+            INCLUDE_MINI=true
+            INCLUDE_NEO=true
+            images+=(mini-8gb-device)
+            targets+=(--target mini-8gb=firmware/build/mini-8gb-device/GNRM8GB.IMG)
+          fi
+          if [[ "$INCLUDE_MINI" == true || "$INCLUDE_NEO" == true ]]; then
+            test "$preset" = device || { echo "Additional hardware candidates require a prerelease tag" >&2; exit 1; }
+          fi
+          if [[ "$INCLUDE_MINI" == true ]]; then
+            images+=(mini-512-device)
+            targets+=(--target mini-512=firmware/build/mini-512-device/GNRM512.IMG)
+          fi
+          if [[ "$INCLUDE_NEO" == true ]]; then
+            images+=(fosi-neo-device)
+            targets+=(--target fosi-neo=firmware/build/fosi-neo-device/GNRNEO.IMG)
+          fi
+          for image in "${images[@]}"; do python3 tools/firmware.py sizes --preset "$image" --jobs 4; done
           git archive --format=tar.gz --prefix=gnarlyr/ HEAD > "$RUNNER_TEMP/source.tar.gz"
           python3 tools/release_package.py package --image "firmware/build/$preset/GNARLYR.IMG" \
-            --source "$RUNNER_TEMP/source.tar.gz" --dist /Volumes/Scratch/SnowskyEcho/dist \
-            --commit "$SOURCE_SHA" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
+            --source "$RUNNER_TEMP/source.tar.gz" --tour "$TMPDIR/Gnarlyr-Player-Tour.html" --dist /Volumes/Scratch/SnowskyEcho/dist \
+            --commit "$SOURCE_SHA" "${targets[@]}" ${RELEASE_TAG:+--tag "$RELEASE_TAG"}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: firmware-${{ github.sha }}
@@ -68,36 +177,79 @@ jobs:
           compression-level: 0
           retention-days: 7
           if-no-files-found: error
-      - name: Compiler cache statistics
+      - name: Save the compiler cache
         if: always()
-        run: sccache --show-stats
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          passed: ${{ job.status == 'success' }}
+
+  player-emulators:
+    name: Player emulator (${{ matrix.preset }} ${{ matrix.shard }}/${{ matrix.shards }})
+    env:
+      CC: clang
+    # The emulator runs two to four times as fast here as on the x86 runners.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { preset: mini-512-dev, shard: 1, shards: 4 }
+          - { preset: mini-512-dev, shard: 2, shards: 4 }
+          - { preset: mini-512-dev, shard: 3, shards: 4 }
+          - { preset: mini-512-dev, shard: 4, shards: 4 }
+          - { preset: fosi-neo-dev, shard: 1, shards: 3 }
+          - { preset: fosi-neo-dev, shard: 2, shards: 3 }
+          - { preset: fosi-neo-dev, shard: 3, shards: 3 }
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-firmware
+        with:
+          cache-key-suffix: emulator-${{ matrix.preset }}-${{ matrix.shard }}
+          cache-key-fallback: emulator-${{ matrix.preset }}
+      - name: Check the simulator and boot the player images in Unicorn
+        run: >-
+          python3 tools/ci_firmware.py --preset "${{ matrix.preset }}"
+          --shard "${{ matrix.shard }}" --shards "${{ matrix.shards }}" --jobs 4
+      - name: Save the compiler cache
+        if: always()
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          cache-key-suffix: emulator-${{ matrix.preset }}-${{ matrix.shard }}
+          passed: ${{ job.status == 'success' }}
 
   firmware:
     name: Firmware shard ${{ matrix.shard }}/6
-    needs: preflight
     env:
       CC: clang
-    runs-on: ubuntu-24.04
+    # The first job has the native tests, which stay on x86. The others run the emulator.
+    runs-on: ${{ matrix.shard == 1 && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
     timeout-minutes: 35
     strategy:
-      fail-fast: true
+      fail-fast: false
       matrix:
         shard: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-firmware
+        with:
+          cache-key-suffix: firmware-${{ matrix.shard }}
+          cache-key-fallback: firmware
       - name: Run this shard and its required fixtures
         run: python3 tools/ci_firmware.py --shard "${{ matrix.shard }}" --shards 6 --jobs 4
-      - name: Compiler cache statistics
+      - name: Save the compiler cache
         if: always()
-        run: sccache --show-stats
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          cache-key-suffix: firmware-${{ matrix.shard }}
+          passed: ${{ job.status == 'success' }}
 
   fuzz:
     name: Sanitized fuzz smoke
-    needs: preflight
     env:
       CC: clang
     runs-on: ubuntu-24.04
@@ -105,14 +257,15 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
-          fetch-depth: 0
           persist-credentials: false
       - uses: ./.github/actions/setup-firmware
       - name: Run every fuzzer with deterministic seeds
         run: python3 tools/firmware.py fuzz --runs 1000 --seed 1 --jobs 4
-      - name: Compiler cache statistics
+      - name: Save the compiler cache
         if: always()
-        run: sccache --show-stats
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          passed: ${{ job.status == 'success' }}
 
   mac-filesystems:
     name: macOS card compatibility
@@ -136,3 +289,8 @@ jobs:
           sudo -E env "PATH=$PATH" \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory "GIT_CONFIG_VALUE_0=$GITHUB_WORKSPACE" \
             "$(command -v python3)" tools/firmware.py test --jobs 4 --regex '^(formatted_cards_pass_fsck|created_cards_pass_fsck)$'
+      - name: Save the compiler cache
+        if: always()
+        uses: ./.github/actions/save-compiler-cache
+        with:
+          passed: false # sudo owns the files, so nothing can be removed here

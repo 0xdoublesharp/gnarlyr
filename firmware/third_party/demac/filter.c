@@ -53,16 +53,13 @@ struct filter_t {
   #if ORDER == 16
      #define INIT_FILTER   init_filter_16_11
      #define APPLY_FILTER apply_filter_16_11
-     #define OBSERVE_FILTER observe_filter_16_11
   #elif ORDER == 64
      #define INIT_FILTER  init_filter_64_11
      #define APPLY_FILTER apply_filter_64_11
-     #define OBSERVE_FILTER observe_filter_64_11
   #endif
 #elif FRACBITS == 13
   #define INIT_FILTER  init_filter_256_13
   #define APPLY_FILTER apply_filter_256_13
-  #define OBSERVE_FILTER observe_filter_256_13
 #elif FRACBITS == 10
   #define INIT_FILTER  init_filter_32_10
   #define APPLY_FILTER apply_filter_32_10
@@ -78,7 +75,9 @@ struct filter_t {
 #define FP_HALF  (1 << (FRACBITS - 1))   /* 0.5 in fixed-point format. */
 #define FP_TO_INT(x) ((x + FP_HALF) >> FRACBITS)  /* round(x) */
 
-#ifdef CPU_ARM
+#if defined(__ARM_ARCH_7M__) || defined(__ARM_ARCH_7EM__)
+#define SATURATE(x) __builtin_arm_ssat((x), 16)
+#elif defined(CPU_ARM)
 #if ARM_ARCH >= 6
 #define SATURATE(x) ({int __res; asm("ssat %0, #16, %1" : "=r"(__res) : "r"(x)); __res; })
 #else /* ARM_ARCH < 6 */
@@ -259,18 +258,3 @@ void ICODE_ATTR_DEMAC APPLY_FILTER(int fileversion, int channel,
     else
         do_apply_filter_3970(&filter[channel], data, count);
 }
-
-
-#ifdef OBSERVE_FILTER
-void OBSERVE_FILTER(int version, int channel, DemacFilterHistory history)
-{
-    struct filter_t *f = &filter[channel];
-    for (int i = 0; i < history.count; i++) {
-        adapt_filter(f, history.residuals[i]);
-        if (version >= 3980)
-            update_history_3980(f, history.filtered[i]);
-        else
-            update_history_3970(f, history.filtered[i]);
-    }
-}
-#endif

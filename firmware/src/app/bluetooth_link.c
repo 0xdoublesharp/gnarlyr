@@ -8,6 +8,29 @@
 #include "core/seam.h"
 #include "core/string_builder.h"
 #include "hal/audio.h"
+#include "ui/footer_hints.h"
+
+__attribute__((noinline)) bool bluetooth_link_same_address(const HalBluetoothDevice *first,
+                                                           const HalBluetoothDevice *second)
+{
+    for (size_t index = 0; index < HAL_BLUETOOTH_ADDRESS_SIZE; index++) {
+        if (first->address[index] != second->address[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+__attribute__((noinline)) int bluetooth_link_find_known(const BluetoothLink *link,
+                                                        const HalBluetoothDevice *device)
+{
+    for (int index = 0; index < link->saved.count; index++) {
+        if (bluetooth_link_same_address(&link->saved.devices[index], device)) {
+            return index;
+        }
+    }
+    return -1;
+}
 
 static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice *second)
 {
@@ -24,10 +47,13 @@ static bool same_name(const HalBluetoothDevice *first, const HalBluetoothDevice 
 
 static void announce(BluetoothLink *link, StringId pattern, const char *name, uint32_t now_ms)
 {
-    StringBuilder builder = string_builder_make(link->toast_text, BLUETOOTH_LINK_TOAST_CAPACITY);
-    i18n_format_text(&builder, pattern, name);
+    char text[TOAST_TEXT_BYTES];
+    StringBuilder builder = string_builder_make(text, sizeof text);
+    const char *arguments[] = {name, footer_hints_key_name(FOOTER_KEY_PLAY)};
+    i18n_format(&builder, pattern, arguments, 2);
     if (link->toast != NULL) {
-        toast_show(link->toast, link->toast_text, now_ms);
+        toast_show(link->toast, text, now_ms);
+        link->toast->at_top = pattern == STR_BT_RECONNECTING;
     }
 }
 
@@ -67,6 +93,9 @@ void bluetooth_link_start(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 
 void bluetooth_link_resume(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 {
+    if (link->toast == toast && link->saved.enabled && link->dozing && link->held) {
+        return;
+    }
     bool talking = hal_bluetooth_status()->state >= HAL_BLUETOOTH_READY;
     if (link->toast != toast || !link->saved.enabled || link->dozing || !talking) {
         bluetooth_link_start(link, toast, now_ms);
@@ -75,6 +104,9 @@ void bluetooth_link_resume(BluetoothLink *link, Toast *toast, uint32_t now_ms)
 
 __attribute__((noinline)) void bluetooth_link_sleep(BluetoothLink *link)
 {
+    if (link->unsaved) {
+        bluetooth_link_save(link);
+    }
     link->restarting = false;
     link->search_now = false;
     link->awaiting = false;
@@ -93,6 +125,12 @@ void bluetooth_link_power_off(BluetoothLink *link)
 {
     bluetooth_link_sleep(link);
     hal_bluetooth_set_power(false);
+}
+
+__attribute__((noinline)) bool bluetooth_link_save(BluetoothLink *link)
+{
+    link->unsaved = !bluetooth_store_save(&link->saved);
+    return !link->unsaved;
 }
 
 static void toggle(BluetoothLink *link, Player *player)
@@ -119,7 +157,7 @@ static void remember(BluetoothLink *link, const HalBluetoothDevice *device, int 
         link->saved.devices[index] = link->saved.devices[index - 1];
     }
     link->saved.devices[0] = *device;
-    bluetooth_store_save(&link->saved);
+    bluetooth_link_save(link);
 }
 
 static bool matches_target(const BluetoothLink *link, const HalBluetoothDevice *device)
@@ -139,7 +177,7 @@ CORE_COLD __attribute__((noinline)) static void
 accept_connection(BluetoothLink *link, const HalBluetoothStatus *status, uint32_t now_ms)
 {
     int known = bluetooth_link_find_known(link, &status->connected);
-    if (known < 0 && !matches_target(link, &status->connected)) {
+    if (link->held || (known < 0 && !matches_target(link, &status->connected))) {
         hal_bluetooth_disconnect();
         link->forgetting = true;
         return;
@@ -165,13 +203,16 @@ static void follow_connection(BluetoothLink *link, const HalBluetoothStatus *sta
     if (!connected) {
         link->forgetting = false;
     }
+    // The audio route can fail to start while the radio stays connected.
+    if (link->streamed &&
+        !(connected ? status->streaming : bluetooth_link_has_wired_fallback(link)) &&
+        player->state == PLAYER_PLAYING) {
+        toggle(link, player);
+    }
     if (connected && !link->connected && !link->forgetting) {
         accept_connection(link, status, now_ms);
     } else if (!connected && link->connected) {
         link->connected = false;
-        if (link->streamed && player->state == PLAYER_PLAYING) {
-            toggle(link, player);
-        }
         link->streamed = false;
         link->unlinked_ms = now_ms;
         if (!link->has_target) {
@@ -352,7 +393,7 @@ static void follow_remote(BluetoothLink *link, const HalBluetoothStatus *status,
 
 static void follow_player(BluetoothLink *link, const Player *player, uint32_t now_ms)
 {
-    if (player->state != PLAYER_PLAYING) {
+    if (player->state != PLAYER_PLAYING || link->saved.prefer_bluetooth) {
         link->wired = false;
     } else if (hal_audio_jack() != HAL_AUDIO_JACK_NONE) {
         link->wired = true;
@@ -381,9 +422,25 @@ static bool should_wait(const BluetoothLink *link)
            hal_audio_jack() == HAL_AUDIO_JACK_NONE;
 }
 
+static void end_wait(BluetoothLink *link, StringId reason, uint32_t now_ms)
+{
+    link->awaiting = false;
+    announce(link, reason, next_target(link)->name, now_ms);
+    if (!link->browsing) {
+        bluetooth_link_sleep(link);
+    }
+}
+
 static void begin_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
+    bool resumed = player->resumed_from_pause;
     toggle(link, player);
+    if (link->awaiting) {
+        if (resumed) {
+            end_wait(link, STR_CANCELLED, now_ms);
+        }
+        return;
+    }
     if (link->dozing) {
         bluetooth_link_wake(link, now_ms);
     }
@@ -405,13 +462,10 @@ static void follow_wait(BluetoothLink *link, Player *player, uint32_t now_ms)
         if (player->state == PLAYER_PAUSED) {
             toggle(link, player);
         }
-    } else if (link->held || late) {
+    } else if (link->held) {
         link->awaiting = false;
-        if (!link->held) {
-            announce(link, STR_BT_NOT_BACK, next_target(link)->name, now_ms);
-        }
-    } else if (link->toast != NULL && !link->toast->visible) {
-        announce(link, STR_BT_RECONNECTING, next_target(link)->name, now_ms);
+    } else if (late) {
+        end_wait(link, STR_BT_NOT_BACK, now_ms);
     }
 }
 
@@ -420,7 +474,7 @@ static void note_output(BluetoothLink *link, const Player *player)
     bool wired = player->state == PLAYER_PLAYING && hal_audio_jack() != HAL_AUDIO_JACK_NONE;
     if ((link->streamed || wired) && link->saved.on_bluetooth != link->streamed) {
         link->saved.on_bluetooth = link->streamed;
-        bluetooth_store_save(&link->saved);
+        bluetooth_link_save(link);
     }
 }
 
@@ -441,16 +495,20 @@ static void follow_link(BluetoothLink *link, Player *player, uint32_t now_ms)
 
 void bluetooth_link_step(BluetoothLink *link, Player *player, uint32_t now_ms)
 {
+    player->prefer_bluetooth = link->saved.prefer_bluetooth;
+    if (link->unsaved && deadline_elapsed(now_ms, link->saved_ms, BLUETOOTH_LINK_RETRY_MS)) {
+        link->saved_ms = now_ms;
+        bluetooth_link_save(link);
+    }
     if (!link->saved.enabled) {
         return;
     }
-    bool started = player->state == PLAYER_PLAYING && link->player_state != PLAYER_PLAYING;
     if (player->state != link->player_state) {
         link->player_state = (uint8_t)player->state;
         link->changed_ms = now_ms;
-    }
-    if (started && should_wait(link)) {
-        begin_wait(link, player, now_ms);
+        if (player->state == PLAYER_PLAYING && should_wait(link)) {
+            begin_wait(link, player, now_ms);
+        }
     }
     if (!link->dozing) {
         follow_link(link, player, now_ms);

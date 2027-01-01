@@ -7,7 +7,7 @@
 
 enum {
     BACKLIGHT_RAMP_MS = 200,
-    BACKLIGHT_HZ = 25000
+    BACKLIGHT_HZ = BOARD_BACKLIGHT_HZ
 };
 
 typedef struct BacklightPwm {

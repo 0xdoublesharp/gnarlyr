@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 #include "app/app.h"
 #include "audio_process.h"
@@ -12,16 +13,25 @@
 #include "device/audio_effects_module.h"
 #include "device/audio_process.h"
 #include "device/image_crc.h"
+#include "device/module_retry.h"
 #include "emmc.h"
 #include "hal/audio.h"
+#include "hal/clock.h"
 #include "hal/system.h"
 
 #define CODE_BASE 0x03050000u
 
 enum {
     SECTOR_BYTES = 512,
-    SECTORS_PER_READ = 8
+    PLAYING_SECTORS = 8,
+    IDLE_SECTORS = 32
 };
+
+typedef struct LoadedAudio {
+    uint8_t dsp;
+    uint8_t process;
+    uint8_t effects;
+} LoadedAudio;
 
 _Static_assert(OVERLAY_WINDOW_BYTES % SECTOR_BYTES == 0, "whole sectors fit the window");
 _Static_assert(MODULE_SLOT_BYTES % SECTOR_BYTES == 0, "whole sectors fit the module slot");
@@ -34,9 +44,12 @@ _Static_assert(AUDIO_EFFECTS_BASE + AUDIO_EFFECTS_BYTES == GLYPH_WINDOW_BASE,
 
 static const BoardImageTable MODULE_TABLE = {MODULE_TABLE_OFFSET, MODULE_TABLE_MAGIC,
                                              MODULE_TABLE_ROWS};
+#ifdef ECHO_DEBUG_LOOP
+uint8_t loaded_module;
+#else
 static uint8_t loaded_module;
-static uint8_t loaded_dsp;
-static uint8_t loaded_effects;
+#endif
+static LoadedAudio loaded_audio;
 
 extern const uint8_t device_code_end[];
 
@@ -55,8 +68,9 @@ static uint32_t running_code_crc(void)
 static bool read_rest(const BoardOverlay *overlay, uint32_t first_sector, uint32_t sectors)
 {
     uint8_t *target = overlay->base + SECTOR_BYTES;
-    for (uint32_t done = 0; done < sectors; done += SECTORS_PER_READ) {
-        uint32_t count = sectors - done < SECTORS_PER_READ ? sectors - done : SECTORS_PER_READ;
+    uint32_t batch = board_audio_output_idle() ? IDLE_SECTORS : PLAYING_SECTORS;
+    for (uint32_t done = 0; done < sectors; done += batch) {
+        uint32_t count = sectors - done < batch ? sectors - done : batch;
         if (overlay->module != 0 && (uintptr_t)overlay->base == MODULE_SLOT_BASE) {
             hal_audio_service();
         }
@@ -103,6 +117,9 @@ static uint32_t image_offset(uint32_t slot, const BoardOverlay *overlay)
 
 static uint32_t load_from(uint32_t slot, const BoardOverlay *overlay)
 {
+    if (BOARD_EMMC_SLOT_2_HALF_AREA && slot == 0) {
+        return 0;
+    }
     uint32_t offset = image_offset(slot, overlay);
     uint32_t first_sector = slot + offset / SECTOR_BYTES;
     if (offset == 0 || !emmc_read(NULL, first_sector, 1, overlay->base)) {
@@ -123,24 +140,24 @@ static uint32_t load_from_storage(const BoardOverlay *overlay)
     if (!emmc_start(&info)) {
         return 0;
     }
-    uint32_t size = load_from(info.layout.slot_1, overlay);
-    return size != 0 ? size : load_from(info.layout.slot_2, overlay);
+    uint32_t size = load_from(emmc_readable_slot(&info.layout, false), overlay);
+    return size != 0 ? size : load_from(emmc_readable_slot(&info.layout, true), overlay);
 }
 
 static void clear(const BoardOverlay *overlay, uint32_t from)
 {
-    for (uint32_t index = from; index < overlay->capacity; index++) {
-        overlay->base[index] = 0;
-    }
+    memset(overlay->base + from, 0, overlay->capacity - from);
 }
 
 static uint8_t *audio_slot(const BoardOverlay *overlay)
 {
     switch ((uintptr_t)overlay->base) {
     case AUDIO_DSP_BASE:
-        return &loaded_dsp;
+        return &loaded_audio.dsp;
+    case AUDIO_PROCESS_BASE:
+        return &loaded_audio.process;
     case AUDIO_EFFECTS_BASE:
-        return &loaded_effects;
+        return &loaded_audio.effects;
     default:
         return NULL;
     }
@@ -158,10 +175,10 @@ bool board_overlay_is_cached(const BoardOverlay *overlay)
 
 uint8_t board_overlay_dsp_module(void)
 {
-    return loaded_dsp;
+    return loaded_audio.dsp;
 }
 
-CORE_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
+DEBUG_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
 {
     bool intact = already_loaded(overlay) != 0;
     uint8_t *loaded = audio_slot(overlay);
@@ -171,7 +188,7 @@ CORE_SEAM bool board_overlay_is_loaded(const BoardOverlay *overlay)
     return intact;
 }
 
-bool board_overlay_load(const BoardOverlay *overlay)
+PROOF_SEAM bool board_overlay_load(const BoardOverlay *overlay)
 {
     uint8_t *loaded = audio_slot(overlay);
     uint32_t size = header_size(overlay);
@@ -208,12 +225,16 @@ const void *board_usb_overlay_load(void)
     return load_window(USB_OVERLAY_IMAGE_OFFSET, USB_OVERLAY_MAGIC);
 }
 
+void board_overlay_forget_process(void)
+{
+    loaded_audio.process = 0;
+}
+
 void board_module_forget(void)
 {
     app_set_usb_renderer(NULL);
     loaded_module = 0;
-    loaded_dsp = 0;
-    loaded_effects = 0;
+    loaded_audio = (LoadedAudio){0};
     board_audio_process_forget();
 }
 
@@ -239,7 +260,14 @@ CORE_SEAM const void *hal_system_load_module(uint32_t module)
         return NULL;
     }
     if (module != loaded_module) {
-        if (!load_module(module, base)) {
+        static ModuleRetry retry;
+        uint32_t now_ms = hal_clock_milliseconds();
+        if (module_retry_waits(&retry, module, now_ms)) {
+            return NULL;
+        }
+        bool loaded = load_module(module, base);
+        module_retry_note(&retry, module, loaded, now_ms);
+        if (!loaded) {
             return NULL;
         }
         loaded_module = (uint8_t)module;

@@ -47,9 +47,21 @@
      // rcu_read_unlock();
 --- a/qemu/accel/tcg/cputlb.c
 +++ b/qemu/accel/tcg/cputlb.c
-@@ -743,4 +743,16 @@
+@@ -743,4 +743,28 @@
  }
 
++/* Test the actual store translation without registering a watch that changes it. */
++UNICORN_EXPORT bool uc_arm_direct_store(struct uc_struct *uc, uint32_t addr)
++{
++    CPUArchState *env = uc->cpu->env_ptr;
++    for (int i = 0; i < NB_MMU_MODES; ++i) {
++        if (tlb_addr_write(tlb_entry(env, i, addr)) == (addr & TARGET_PAGE_MASK)) {
++            return true;
++        }
++    }
++    return false;
++}
++
 +static bool page_has_hook(struct uc_struct *uc, uc_hook_idx index, hwaddr page)
 +{
 +    for (struct list_item *it = uc->hook[index].head; it; it = it->next) {
@@ -64,7 +76,7 @@
 +
  /* Called with tlb_c.lock held */
  static inline void tlb_set_dirty1_locked(CPUTLBEntry *tlb_entry,
-@@ -940,4 +952,8 @@
+@@ -940,4 +964,8 @@
      if (prot & PAGE_READ) {
          tn.addr_read = address;
 +        if (page_has_hook(cpu->uc, UC_HOOK_MEM_READ_IDX, paddr_page) ||
@@ -73,7 +85,7 @@
 +        }
          if (wp_flags & BP_MEM_READ) {
              tn.addr_read |= TLB_WATCHPOINT;
-@@ -1204,12 +1220,6 @@
+@@ -1204,12 +1232,9 @@
      }
 
 -    /* For exec pages, this is cleared in tb_gen_code. */
@@ -84,7 +96,10 @@
 -    if (!(!mr || (tlbe->addr_write != -1 && mr->priority < cpu->uc->snapshot_level)) &&
 -            !(tlbe->addr_code != -1) &&
 -            !uc_mem_hook_installed(cpu->uc, tlbe->paddr | (mem_vaddr & ~TARGET_PAGE_MASK))) {
-+    if (mr && !(mr->perms & UC_PROT_EXEC) && mr->priority >= cpu->uc->snapshot_level &&
++    /* In virtual mode the player grants execute permission on first fetch. */
++    bool data_only = cpu->cc->tlb_fill != cpu->cc->tlb_fill_cpu && tlbe->addr_code == -1;
++    if (mr && (data_only || !(mr->perms & UC_PROT_EXEC)) &&
++        mr->priority >= cpu->uc->snapshot_level &&
 +        !page_has_hook(cpu->uc, UC_HOOK_MEM_WRITE_IDX, tlbe->paddr)) {
          tlb_set_dirty(cpu, mem_vaddr);
      }
@@ -221,34 +236,88 @@
 +    I3203_TBZ       = 0x36000000,
 
      /* Unconditional branch (immediate).  */
-@@ -1453,4 +1454,24 @@
-     }
+@@ -1336,4 +1337,16 @@
  }
+
++#ifdef TARGET_ARM
++#define TCG_REG_UC_LIMIT TCG_REG_X26
++#define TCG_REG_UC_ENGINE TCG_REG_X27
++#define TCG_REG_UC_COUNTER TCG_REG_X28
 +
++static void tcg_out_reload_count(TCGContext *s)
++{
++    tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_UC_LIMIT, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_count));
++    tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_counter));
++}
++#endif
++
+ static inline void tcg_out_call(TCGContext *s, tcg_insn_unit *target)
+ {
+@@ -1345,4 +1358,7 @@
+         tcg_out_callr(s, TCG_REG_TMP);
+     }
++#ifdef TARGET_ARM
++    tcg_out_reload_count(s);
++#endif
+ }
+
+@@ -1454,4 +1470,25 @@
+ }
+
 +#ifdef TARGET_ARM
 +static void tcg_out_arm_exit_check(TCGContext *s, tcg_insn_unit *target, bool count)
 +{
 +    tcg_out_ld(s, TCG_TYPE_I32, TCG_REG_X3, TCG_AREG0,
 +               offsetof(ARMCPU, neg.icount_decr.u32) - offsetof(ARMCPU, env));
 +    if (count) {
-+        tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_X1, TCG_REG_X0, offsetof(uc_engine, emu_counter));
-+        tcg_out_ld(s, TCG_TYPE_I64, TCG_REG_X2, TCG_REG_X0, offsetof(uc_engine, emu_count));
-+        tcg_out_addsubi(s, TCG_TYPE_I64, TCG_REG_X1, TCG_REG_X1, 1);
-+        tcg_out_st(s, TCG_TYPE_I64, TCG_REG_X1, TCG_REG_X0, offsetof(uc_engine, emu_counter));
-+        tcg_out_cmp(s, TCG_TYPE_I64, TCG_REG_X1, TCG_REG_X2, false);
++        tcg_out_addsubi(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_COUNTER, 1);
++        tcg_out_st(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_ENGINE, offsetof(uc_engine, emu_counter));
++        tcg_out_cmp(s, TCG_TYPE_I64, TCG_REG_UC_COUNTER, TCG_REG_UC_LIMIT, false);
 +        tcg_out_insn(s, 3202, B_C, TCG_COND_GTU, 2);
 +    }
 +    tcg_insn_unit *skip = s->code_ptr;
 +    tcg_out32(s, 0);
++    if (count) {
++        tcg_out_mov(s, TCG_TYPE_PTR, TCG_REG_X0, TCG_REG_UC_ENGINE);
++    }
 +    tcg_out_call(s, target);
 +    tcg_patch32(skip, I3203_TBZ | (31 << 19) | ((s->code_ptr - skip) << 5) | TCG_REG_X3);
 +}
 +#endif
-
++
  static inline void tcg_out_addsub2(TCGContext *s, TCGType ext, TCGReg rl,
+                                    TCGReg rh, TCGReg al, TCGReg ah,
+@@ -2798,4 +2835,9 @@
+
+     s->reserved_regs = 0;
++#ifdef TARGET_ARM
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_LIMIT);
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_ENGINE);
++    tcg_regset_set_reg(s->reserved_regs, TCG_REG_UC_COUNTER);
++#endif
+     tcg_regset_set_reg(s->reserved_regs, TCG_REG_SP);
+     tcg_regset_set_reg(s->reserved_regs, TCG_REG_FP);
+@@ -2853,4 +2895,8 @@
+ #endif
+
++#ifdef TARGET_ARM
++    tcg_out_movi(s, TCG_TYPE_PTR, TCG_REG_UC_ENGINE, (uintptr_t)s->uc);
++    tcg_out_reload_count(s);
++#endif
+     tcg_out_mov(s, TCG_TYPE_PTR, TCG_AREG0, tcg_target_call_iarg_regs[0]);
+     tcg_out_insn(s, 3207, BR, tcg_target_call_iarg_regs[1]);
 --- a/qemu/tcg/tcg.c
 +++ b/qemu/tcg/tcg.c
-@@ -3673,5 +3673,13 @@
+@@ -3618,3 +3618,8 @@
+     /* assign input registers */
++#if defined(__aarch64__) && defined(TARGET_ARM)
++    if (func_addr == (void *)HELPER(count_thumb)) {
++        nb_regs = 0;
++    }
++#endif
+     allocated_regs = s->reserved_regs;
+     for (i = 0; i < nb_regs; i++) {
+@@ -3673,5 +3678,13 @@
      }
 
 -    tcg_out_call(s, func_addr);

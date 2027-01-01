@@ -2,6 +2,7 @@
 
 #include "check.h"
 #include "device/dac_sequence.h"
+#include "hal/board_caps.h"
 
 enum {
     POWER = 0x020000,
@@ -12,6 +13,8 @@ enum {
     FILTER = 0x090000,
     VOLUME = 0x090002,
     PCM_MUTE = 0x090003,
+    PCM_RAMP = BOARD_DAC_CHIPS == 1 ? 0xAC : 0xEC,
+    PCM_MUTED = BOARD_DAC_CHIPS == 1 ? 0xAF : 0xEF,
     SAMPLE_RATE = 0x01000B,
     CHANNEL_A = 0x05000A,
     CHANNEL_B = 0x05000B,
@@ -38,6 +41,9 @@ typedef struct FakeDac {
 static uint8_t *register_at(FakeDac *dac, uint8_t address, uint32_t map)
 {
     CHECK(address == DAC_LEFT_ADDRESS || address == DAC_RIGHT_ADDRESS);
+#if BOARD_DAC_CHIPS == 1
+    CHECK(address != DAC_LEFT_ADDRESS);
+#endif
     for (size_t index = 0; index < TEST_CASE_COUNT(MAPS); index++) {
         if (MAPS[index] == map) {
             return &dac->registers[address == DAC_RIGHT_ADDRESS][index];
@@ -59,7 +65,7 @@ static bool write_register(void *context, uint8_t address, uint32_t map, uint8_t
     if (nak(dac)) {
         return false;
     }
-    dac->pcm_unmutes += map == PCM_MUTE && value == 0xEC;
+    dac->pcm_unmutes += map == PCM_MUTE && value == PCM_RAMP;
     uint8_t *reg = register_at(dac, address, map);
     if (reg != NULL) {
         *reg = value;
@@ -101,7 +107,9 @@ static DacBus bus_for(FakeDac *dac)
 
 static void both(FakeDac *dac, uint32_t map, uint8_t value)
 {
+#if BOARD_DAC_CHIPS > 1
     CHECK_EQUAL(value, *register_at(dac, DAC_LEFT_ADDRESS, map));
+#endif
     CHECK_EQUAL(value, *register_at(dac, DAC_RIGHT_ADDRESS, map));
 }
 
@@ -130,7 +138,8 @@ static FakeDac initial_state(Operation op)
         dac_set_muted(&bus, true, DAC_VOLUME_MUTED);
     }
     if (op == START_OUTPUT) {
-        *register_at(&dac, DAC_LEFT_ADDRESS, CHANNEL_A) = 0;
+        *register_at(&dac, BOARD_DAC_CHIPS > 1 ? DAC_LEFT_ADDRESS : DAC_RIGHT_ADDRESS, CHANNEL_A) =
+            0;
         *register_at(&dac, DAC_RIGHT_ADDRESS, CHANNEL_B) = 0;
     }
     dac.transactions = 0;
@@ -180,7 +189,7 @@ static void check_completed(FakeDac *dac, Operation op)
         both(dac, GAIN, op == GAIN_APPLY ? DAC_GAIN_HIGH_VALUE : DAC_GAIN_LOW_VALUE);
         both(dac, FILTER, 0xC2);
         both(dac, POWER, 0xA6);
-        both(dac, PCM_MUTE, 0xEC);
+        both(dac, PCM_MUTE, PCM_RAMP);
         CHECK(dac->pins[DAC_PIN_MUTE]);
         break;
     case START_OUTPUT:
@@ -188,7 +197,8 @@ static void check_completed(FakeDac *dac, Operation op)
         both(dac, VOLUME, TARGET_VOLUME);
         CHECK(!dac->pins[DAC_PIN_MUTE]);
         if (op == START_OUTPUT) {
-            CHECK_EQUAL(0x07, *register_at(dac, DAC_LEFT_ADDRESS, CHANNEL_A));
+            uint8_t left = BOARD_DAC_CHIPS > 1 ? DAC_LEFT_ADDRESS : DAC_RIGHT_ADDRESS;
+            CHECK_EQUAL(0x07, *register_at(dac, left, CHANNEL_A));
             CHECK_EQUAL(0x0F, *register_at(dac, DAC_RIGHT_ADDRESS, CHANNEL_B));
         }
         break;
@@ -205,7 +215,7 @@ static void check_completed(FakeDac *dac, Operation op)
         break;
     case POWER_DOWN:
         both(dac, POWER, 0xF6);
-        both(dac, PCM_MUTE, 0xEF);
+        both(dac, PCM_MUTE, PCM_MUTED);
         break;
     case FADE:
         both(dac, VOLUME, TARGET_VOLUME);
@@ -227,8 +237,9 @@ static void check_fault(FakeDac *dac, Operation op, bool ok)
     if ((op == START_OUTPUT || op == UNMUTE) && !dac->pins[DAC_PIN_MUTE]) {
         check_completed(dac, op);
     }
-    if (op == FILTER_APPLY && (*register_at(dac, DAC_LEFT_ADDRESS, FILTER) != 0xC2 ||
-                               *register_at(dac, DAC_RIGHT_ADDRESS, FILTER) != 0xC2)) {
+    if (op == FILTER_APPLY &&
+        ((BOARD_DAC_CHIPS > 1 && *register_at(dac, DAC_LEFT_ADDRESS, FILTER) != 0xC2) ||
+         *register_at(dac, DAC_RIGHT_ADDRESS, FILTER) != 0xC2)) {
         CHECK_EQUAL(0, dac->pcm_unmutes);
     }
 }

@@ -13,8 +13,8 @@ static Color *pixel_address(const Canvas *canvas, int x, int y)
 
 static bool contains(Rect area, Point point)
 {
-    Rect single = {point.x, point.y, 1, 1};
-    return !rect_is_empty(rect_intersection(area, single));
+    return point.x >= area.x && point.y >= area.y && point.x < area.x + area.width &&
+           point.y < area.y + area.height;
 }
 
 Canvas canvas_make(Color *pixels, Rect bounds)

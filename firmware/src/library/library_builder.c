@@ -93,7 +93,7 @@ static bool open_folder_table(BuilderState *state)
 
 static uint32_t folder_hash(uint32_t seed, uint32_t parent, const char *name, uint32_t length)
 {
-    uint8_t prefix[2] = {(uint8_t)parent, (uint8_t)(parent >> 8)};
+    uint8_t prefix[3] = {(uint8_t)parent, (uint8_t)(parent >> 8), (uint8_t)(parent >> 16)};
     return hash_update(hash_update(seed, prefix, sizeof prefix), name, length);
 }
 
@@ -134,7 +134,7 @@ void library_builder_init(LibraryBuilder *builder, void *memory, uint32_t size,
     Arena arena;
     arena_init(&arena, memory, size);
     BuilderState *state = arena_take(&arena, (uint32_t)sizeof(BuilderState));
-    builder->state = state;
+    *builder = (LibraryBuilder){.state = state};
     if (state == NULL) {
         return;
     }
@@ -194,10 +194,11 @@ void library_builder_expect_playlists(LibraryBuilder *builder, uint32_t count)
     }
 }
 
-static uint32_t sort_units(uint32_t tracks)
+static uint32_t sort_units(uint32_t tracks, uint32_t folders)
 {
-    uint32_t per_track = tracks < 4096 ? 57 : tracks < 8192 ? 61 : tracks < 16384 ? 66 : 70;
-    return tracks * per_track;
+    // Include both passes over the three link orders and the extra work for scattered albums.
+    uint32_t per_track = tracks < 4096 ? 60 : tracks < 8192 ? 68 : tracks < 16384 ? 70 : 78;
+    return tracks * per_track + 120 * (folders < tracks / 2 ? folders : tracks / 2);
 }
 
 static bool same_text(const char *left, const char *right, uint32_t length)
@@ -322,6 +323,7 @@ static bool place_path(BuilderState *state, const char *path, TrackRow *row)
         if (*cursor == '\0') {
             pop_to(scan, level);
             row->folder = level == 0 ? 0 : scan->chain[level - 1].node;
+            row->name_number = builder_name_number(start, length);
             return store_field(state, BUILDER_FILE, start, length, row);
         }
         if (level < scan->chain_depth && !chain_matches(scan, level, start, length)) {
@@ -351,7 +353,9 @@ static bool place_sheet(BuilderState *state, const BuilderTrack *track, TrackRow
         return false;
     }
     row->sheet = (uint16_t)node;
-    row->continued = node != BUILDER_NONE && (track->chapters || node == scan->last_sheet);
+    bool continued = node != BUILDER_NONE && (track->chapters || node == scan->last_sheet);
+    row->folder_flags =
+        (continued ? ROW_CONTINUED : 0) | (track->album_guessed ? ROW_ALBUM_GUESSED : 0);
     scan->last_sheet = (uint16_t)node;
     return true;
 }
@@ -456,12 +460,14 @@ BuilderResult library_builder_prepare(LibraryBuilder *builder)
     }
     uint32_t scan_mark = (uint32_t)((uint8_t *)state->scan - state->arena.base);
     bool ready = finish_scan(state, scan_mark);
-    store_progress_begin(&state->store, BUILDER_PHASE_SORTING, sort_units(state->track_count));
+    store_progress_begin(&state->store, BUILDER_PHASE_SORTING,
+                         sort_units(state->track_count, state->folder_count));
     Prepared *prepared = arena_take(&state->arena, (uint32_t)sizeof(Prepared));
     state->prepared = prepared;
     ready = ready && prepared != NULL && open_caches(state, prepared) &&
-            builder_guess_album_artists(state, prepared) && builder_rank(state, prepared) &&
-            builder_model(state, prepared) && open_playlists(state, prepared);
+            builder_guess_album_artists(state, prepared) &&
+            builder_rank(state, prepared, builder->pinyin) && builder_model(state, prepared) &&
+            open_playlists(state, prepared);
     if (prepared != NULL) {
         prepared->index_mark = state->arena.used;
         prepared->indexed = false;
@@ -548,13 +554,17 @@ BuilderResult library_builder_playlist_entry(LibraryBuilder *builder, const char
     if (position == BUILDER_UNSET) {
         return BUILDER_OK;
     }
+    PlaylistRow *playlist = &prepared->playlists[prepared->playlist_count - 1];
+    if (playlist->count >= BUILDER_MAX_INDEX) {
+        return BUILDER_TOO_MANY;
+    }
     uint8_t bytes[2];
     builder_put16(bytes, position);
     if (!out_put(&prepared->playlist_link_out, bytes, sizeof bytes)) {
         return outcome(state);
     }
     prepared->playlist_link_count++;
-    prepared->playlists[prepared->playlist_count - 1].count++;
+    playlist->count++;
     return BUILDER_OK;
 }
 

@@ -48,8 +48,8 @@ static void create(void)
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     player_init(&player, fixture_library_open(&fixture));
     open_ui();
-    choose(2);
     choose(0);
+    choose(1);
     screen->handle_key(screen->context,
                        (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 100);
     finish();
@@ -117,6 +117,54 @@ static void a_full_side_is_refused_without_publishing_a_new_generation(void)
     CHECK_EQUAL(1, entry.count);
 }
 
+static void name_a_new_tape_for(uint16_t track)
+{
+    screen = mixtape_ui_api()->add(&ui, track);
+    screen->enter(screen->context, 0);
+    choose(ui.count);
+    CHECK_EQUAL(MIXTAPE_FORMAT, ui.mode);
+    choose(1);
+    CHECK_EQUAL(MIXTAPE_NAME, ui.mode);
+    screen->handle_key(screen->context,
+                       (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 100);
+    finish();
+}
+
+static void a_new_tape_asks_for_the_side_of_the_song_that_is_being_added(void)
+{
+    create();
+    name_a_new_tape_for(1);
+    CHECK_EQUAL(MIXTAPE_SIDE, ui.mode);
+    CHECK_EQUAL(1, ui.slot);
+    CHECK_EQUAL(0, ui.list.selected);
+    CHECK(strcmp(screen->title, ui.name) == 0);
+    CHECK(strcmp(toast.text, i18n_text(STR_MIXTAPE_SAVED)) == 0);
+    choose(1);
+    finish();
+    CHECK(strcmp(toast.text, i18n_text(STR_TAPE_ADDED)) == 0);
+    CHECK(!ui.adding);
+    MixEntry entry;
+    CHECK(mixtape_store_read(&ui.store, 1, &entry));
+    CHECK_EQUAL(1, entry.count);
+    CHECK_EQUAL(0, entry.side_a_count);
+    CHECK(mixtape_store_read(&ui.store, 0, &entry));
+    CHECK_EQUAL(0, entry.count);
+}
+
+static void leaving_the_side_of_a_new_tape_returns_to_the_picker(void)
+{
+    create();
+    name_a_new_tape_for(1);
+    screen->handle_key(screen->context, (KeyEvent){.key = KEY_BACK, .gesture = KEY_GESTURE_PRESS},
+                       100);
+    CHECK_EQUAL(MIXTAPE_PICK, ui.mode);
+    CHECK(ui.adding);
+    CHECK_EQUAL(2, ui.count);
+    MixEntry entry;
+    CHECK(mixtape_store_read(&ui.store, 1, &entry));
+    CHECK_EQUAL(0, entry.count);
+}
+
 static void a_session_created_after_the_initial_restore_can_start_a_tape(void)
 {
     create();
@@ -144,7 +192,7 @@ static void leaving_the_picker_for_home_does_not_keep_an_old_add_request(void)
     CHECK_EQUAL(SCREEN_ACTION_POP_TO_ROOT, action.type);
     screen->enter(screen->context, 200);
     CHECK(!ui.adding);
-    CHECK_EQUAL(4, ui.model.count(&ui));
+    CHECK_EQUAL(3, ui.model.count(&ui));
 }
 
 static void both_sides_need_a_song_before_playback(void)
@@ -242,14 +290,20 @@ static void a_c90_tape_keeps_its_forty_five_minute_budget(void)
     fake_hal_set_reserve_result(HAL_RESERVE_CREATED);
     player_init(&player, fixture_library_open(&fixture));
     open_ui();
+    choose(0);
     choose(2);
-    choose(1);
     screen->handle_key(screen->context,
                        (KeyEvent){.key = KEY_PLAY, .gesture = KEY_GESTURE_LONG_PRESS}, 100);
     finish();
     MixEntry entry;
     CHECK(mixtape_store_read(&ui.store, 0, &entry));
     CHECK_EQUAL(45, entry.side_minutes);
+    choose(2);
+    CHECK_EQUAL(5, ui.model.count(&ui));
+    CHECK(strcmp(ui.model.label(&ui, 3), i18n_text(STR_RENAME)) == 0);
+    CHECK(strcmp(ui.model.label(&ui, 4), i18n_text(STR_DELETE)) == 0);
+    choose(4);
+    CHECK_EQUAL(MIXTAPE_CONFIRM_DELETE, ui.mode);
 }
 
 static void cassette_budgets_accept_the_limit_and_reject_overflow_and_unknown_lengths(void)
@@ -268,6 +322,8 @@ int main(void)
     static const TestCase cases[] = {
         TEST_CASE(tracks_are_inserted_on_the_chosen_side_and_playback_is_finite),
         TEST_CASE(a_full_side_is_refused_without_publishing_a_new_generation),
+        TEST_CASE(a_new_tape_asks_for_the_side_of_the_song_that_is_being_added),
+        TEST_CASE(leaving_the_side_of_a_new_tape_returns_to_the_picker),
         TEST_CASE(both_sides_need_a_song_before_playback),
         TEST_CASE(a_two_sided_tape_skips_a_missing_song_on_either_side),
         TEST_CASE(a_tape_side_with_no_song_left_says_the_songs_are_unavailable),

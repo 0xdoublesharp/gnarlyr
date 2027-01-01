@@ -8,6 +8,8 @@ enum {
     PIN_DONE_MINUTE = 208,
     FLICKER_END_MINUTE = 181,
     LARGEST_MINUTE_STEP = 3,
+    // A board that adds no slow-charge offset reads the same idle rail this many points higher.
+    IDLE_LIFT = BATTERY_SLOW_OFFSET_MILLIVOLTS == 0 ? 4 : 0,
     FLICKER_EMPTY_MILLIVOLTS = 3460,
     FLICKER_CHARGE_LIFT_MILLIVOLTS = 180,
     FLICKER_LOAD_SAG_MILLIVOLTS = 40,
@@ -28,6 +30,8 @@ typedef struct TraceMinute {
     uint8_t vbus;
     uint8_t pin;
 } TraceMinute;
+
+#define TOPS_UP_SLOWLY (BOARD_BATTERY_DONE_MV == BOARD_BATTERY_TOP_MV)
 
 static const TraceMinute TRACE[] = {
     {170, 3994, 0, 1}, {171, 3991, 0, 1}, {172, 3988, 0, 1}, {173, 3985, 0, 1}, {174, 3982, 0, 1},
@@ -135,10 +139,11 @@ static void a_real_charge_holds_honest_level_at_the_fast_ceiling_and_transitions
     replay_trace(&replay);
     CHECK(replay.shown[index_of(PIN_DONE_MINUTE - 1)] >= 85 &&
           replay.shown[index_of(PIN_DONE_MINUTE - 1)] <= 87);
-    CHECK(replay.shown[index_of(PIN_DONE_MINUTE)] >= 87 &&
-          replay.shown[index_of(PIN_DONE_MINUTE)] <= 89);
+    CHECK(replay.shown[index_of(PIN_DONE_MINUTE)] >= 87 + IDLE_LIFT &&
+          replay.shown[index_of(PIN_DONE_MINUTE)] <= 89 + IDLE_LIFT);
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
-    CHECK(replay.shown[TRACE_MINUTES - 2] >= 88 && replay.shown[TRACE_MINUTES - 2] <= 90);
+    CHECK(replay.shown[TRACE_MINUTES - 2] >= 88 + IDLE_LIFT &&
+          replay.shown[TRACE_MINUTES - 2] <= 90 + IDLE_LIFT);
     TraceMinute battery = {.millivolts = 4095, .vbus = 0, .pin = 1};
     CHECK_EQUAL(89, hold_seconds(&replay, battery, 60));
 }
@@ -149,7 +154,9 @@ static void a_real_charge_never_jumps_more_than_a_few_points_a_minute(void)
     replay_trace(&replay);
     for (uint32_t index = index_of(PLUGGED_MINUTE) + 1; index + 1 < TRACE_MINUTES; index++) {
         int step = replay.shown[index] - replay.shown[index - 1];
-        CHECK(step <= LARGEST_MINUTE_STEP && step >= -LARGEST_MINUTE_STEP);
+        bool pin_changed = TRACE[index].pin != TRACE[index - 1].pin;
+        int largest = LARGEST_MINUTE_STEP + (pin_changed ? IDLE_LIFT : 0);
+        CHECK(step <= largest && step >= -largest);
     }
 }
 
@@ -173,6 +180,9 @@ static void a_slow_stage_reaching_full_voltage_ends_at_100(void)
 
 static void repeated_short_reconnects_at_95_percent_do_not_creep_upward(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     Replay replay = {0};
     TraceMinute battery = {.millivolts = 4150, .vbus = 0, .pin = 1};
     TraceMinute usb = {.millivolts = 4165, .vbus = 1, .pin = 1};
@@ -185,6 +195,9 @@ static void repeated_short_reconnects_at_95_percent_do_not_creep_upward(void)
 
 static void slow_usb_drive_charge_climbs_and_survives_unplug_and_reconnection(void)
 {
+    if (!TOPS_UP_SLOWLY) {
+        return;
+    }
     Replay replay = {0};
     TraceMinute battery = {.millivolts = 4080, .vbus = 0, .pin = 1};
     TraceMinute active = {.millivolts = 4125, .vbus = 1, .pin = 0};
@@ -232,11 +245,11 @@ static void a_short_dropout_while_idle_never_shows_charging_or_raises_percent(vo
     TraceMinute idle = {.millivolts = 4125, .vbus = 1, .pin = 1};
     TraceMinute dropped = {.millivolts = 4105, .vbus = 0, .pin = 1};
     CHECK_EQUAL(89, hold_seconds(&replay, battery, 65));
-    CHECK_EQUAL(89, hold_seconds(&replay, idle, 600));
+    CHECK_EQUAL(89 + IDLE_LIFT, hold_seconds(&replay, idle, 600));
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
-    CHECK_EQUAL(89, hold_seconds(&replay, dropped, 1));
+    CHECK_EQUAL(89 + IDLE_LIFT, hold_seconds(&replay, dropped, 1));
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
-    CHECK_EQUAL(89, hold_seconds(&replay, idle, 60));
+    CHECK_EQUAL(89 + IDLE_LIFT, hold_seconds(&replay, idle, 60));
     CHECK_EQUAL(CHARGE_IDLE, replay.state);
 }
 
@@ -396,8 +409,8 @@ static const RailStep CHARGER_START[] = {
 enum {
     CHARGER_START_STEPS = sizeof CHARGER_START / sizeof CHARGER_START[0],
     CHARGER_START_RUN_S = 41131,
-    CHARGER_START_CHARGING_S = 60,
-    CHARGER_START_FULL_S = 180
+    CHARGER_START_CHARGING_S = CHARGE_IDLE_MS / 2 / MILLISECONDS_PER_SECOND,
+    CHARGER_START_FULL_S = CHARGE_IDLE_MS / 2 * 3 / MILLISECONDS_PER_SECOND
 };
 
 typedef struct ChargerStart {
@@ -451,9 +464,25 @@ static void a_recorded_start_on_the_charger_after_the_charge_finished_ends_at_10
     CHECK_EQUAL(CHARGE_FULL, battery_shown_state(start.state, shown, false));
 }
 
+static void a_brief_sag_after_plugging_in_does_not_drop_the_shown_percent(void)
+{
+    Replay replay = {0};
+    TraceMinute battery = {.millivolts = 4060, .vbus = 0, .pin = 1};
+    TraceMinute sag = {.millivolts = 3994, .vbus = 1, .pin = 0};
+    TraceMinute recover = {.millivolts = 4095, .vbus = 1, .pin = 0};
+    TraceMinute low = {.millivolts = 3800, .vbus = 1, .pin = 0};
+    CHECK_EQUAL(86, hold_seconds(&replay, battery, 65));
+    for (uint32_t second = 0; second < BATTERY_RECENT_READINGS + 2; second++) {
+        CHECK_EQUAL(86, replay_second(&replay, &sag, sag.millivolts));
+    }
+    CHECK_EQUAL(86, hold_seconds(&replay, recover, 10));
+    CHECK(hold_seconds(&replay, low, 90) <= 50);
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
+        TEST_CASE(a_brief_sag_after_plugging_in_does_not_drop_the_shown_percent),
         TEST_CASE(a_real_charge_holds_honest_level_at_the_fast_ceiling_and_transitions_to_idle),
         TEST_CASE(a_real_charge_never_jumps_more_than_a_few_points_a_minute),
         TEST_CASE(the_charge_pin_flicker_mid_charge_is_not_a_finished_charge),

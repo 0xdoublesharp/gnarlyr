@@ -12,15 +12,21 @@ typedef struct EmmcLayout {
     uint32_t firmware_end;
     uint32_t volume_start;
     uint32_t volume_sectors;
+    bool slot_1_invalid;
+    uint16_t backup_inset_sectors;
 } EmmcLayout;
 
 typedef enum EmmcSlot2 {
     EMMC_SLOT_2_HALF,
-    EMMC_SLOT_2_SEARCH
+    EMMC_SLOT_2_SEARCH,
+    EMMC_SLOT_2_MINI,
+    EMMC_SLOT_2_NEO
 } EmmcSlot2;
 
 enum {
-    EMMC_LAYOUT_SCRATCH_WORDS = 3 * 512 / 4
+    EMMC_LAYOUT_SCRATCH_WORDS = 3 * 512 / 4,
+    NEO_FACTORY_SLOT_SECTORS = 13 * 2048,
+    NEO_UPDATER_BACKUP_SECTORS = 15 * 2048
 };
 
 typedef struct EmmcLayoutRead {

@@ -7,7 +7,8 @@ enum {
     AUDIO_VISUAL_FFT = 256,
     AUDIO_VISUAL_BANDS = 16,
     AUDIO_VISUAL_FRAME_MS = 100,
-    AUDIO_VISUAL_BASS_SMOOTHING = 32
+    AUDIO_VISUAL_BASS_SMOOTHING = 32,
+    AUDIO_VISUAL_NEEDLE_REST = 6
 };
 
 typedef struct AudioVisualBuffer {
@@ -34,6 +35,14 @@ typedef struct AudioVisualNeedle {
     int32_t position;
     int32_t velocity;
 } AudioVisualNeedle;
+
+#ifdef ECHO_VISUAL_SERVICE
+void audio_visual_service(void);
+#else
+static inline void audio_visual_service(void)
+{
+}
+#endif
 
 void audio_visual_fft(AudioVisualWork *work);
 void audio_visual_needle(AudioVisualNeedle *needle, uint16_t target, uint32_t elapsed_ms);

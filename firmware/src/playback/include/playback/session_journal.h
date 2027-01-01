@@ -4,6 +4,7 @@
 #include <stdint.h>
 
 #include "playback/cassette.h"
+#include "playback/disc.h"
 #include "playback/resume_state.h"
 #include "playback/store.h"
 #include "playback/up_next.h"
@@ -27,6 +28,7 @@ typedef struct SessionState {
     uint32_t order_generation;
     SessionQueueKind queue_kind;
     CassetteState cassette;
+    DiscState disc;
 } SessionState;
 
 typedef struct SessionJournalConfig {

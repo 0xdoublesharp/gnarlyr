@@ -18,6 +18,7 @@ typedef enum UsbFallbackCause {
 
 typedef struct UsbFallbackSigns {
     bool configured;
+    bool described;
     uint8_t resets;
     uint32_t commands;
 } UsbFallbackSigns;
@@ -25,6 +26,7 @@ typedef struct UsbFallbackSigns {
 typedef struct UsbFallback {
     bool watching;
     bool timing;
+    bool fell_back;
     uint32_t started_ms;
     UsbFallbackCause cause;
     uint32_t commands;

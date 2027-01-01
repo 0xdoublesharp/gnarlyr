@@ -49,7 +49,8 @@ class ThemeToolTests(unittest.TestCase):
             "bluetooth", "key_plus", "key_minus", "key_play", "key_menu", "disc", "hub", "search",
             "computer", "play", "pause", "next", "previous", "playing", "queue", "speaker",
             "album_small", "shuffle_small", "bolt", "bluetooth_small", "lock", "song_small",
-            "plug", "chevron",
+            "plug", "chevron", "logo", "info", "tag", "hide", "delete", "globe", "book",
+            "turn_cw", "turn_ccw",
 )
         for number, name in enumerate(names, start=1):
             self.assertEqual(256 + number, theme_pack.SLOTS["icon_" + name])
@@ -57,6 +58,61 @@ class ThemeToolTests(unittest.TestCase):
         self.assertEqual((14, 14), theme_pack.icon_box(theme_pack.SLOTS["icon_playing"]))
         for name in ("bolt", "bluetooth_small", "lock", "song_small", "plug", "chevron"):
             self.assertEqual((9, 14), theme_pack.icon_box(theme_pack.SLOTS["icon_" + name]))
+
+    def test_native_panels_and_power_sequences_share_one_pack(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            assets = self.manifest["assets"]
+            for panel in theme_pack.PANELS:
+                name = f"home-{panel[1]}.png"
+                Image.new("RGB", panel, "black").save(folder / name)
+                assets.append({"slot": "home", "orientation": "landscape", "file": name})
+            Image.new("RGB", (160, 96), "lime").save(folder / "power.png")
+            for side in ("on", "off"):
+                assets.extend({"slot": f"power_{side}_{i:02d}", "file": "power.png"} for i in range(8))
+            self.save(folder)
+            data = theme_pack.build(folder)
+            info = theme_pack.check(data)
+            self.assertEqual([222, 170, 240], [a["height"] for a in info["assets"][:3]])
+            self.assertEqual(list(range(32, 48)), [a["slot"] for a in info["assets"][3:]])
+            if VALIDATOR:
+                pack = folder / "power.gtheme"
+                pack.write_bytes(data)
+                subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+            for bad in (assets[:-1], assets + [assets[1]], assets + [assets[2]],
+                        assets[:-1] + [dict(assets[-1], orientation="portrait")],
+                        assets[:-1] + [dict(assets[-1], codec="lossless")]):
+                self.manifest["assets"] = bad
+                self.save(folder)
+                with self.assertRaises(ValueError):
+                    theme_pack.build(folder)
+
+    def test_fullscreen_cassette_requires_a_complete_native_frame_set(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            Image.new("RGB", (480, 222), (30, 45, 60)).save(folder / "shell.png")
+            Image.new("RGB", (124, 124), (180, 140, 80)).save(folder / "reel.png")
+            self.manifest["style"] = [
+                {"kind": "now_playing", "target": "fullscreen_cassette", "value": 1}
+            ]
+            assets = [{"slot": "cassette_shell", "file": "shell.png", "orientation": "landscape"}]
+            assets.extend({"slot": f"cassette_reel_{side}_{frame:02d}", "file": "reel.png",
+                           "orientation": "landscape"}
+                          for side in range(2) for frame in range(12))
+            self.manifest["assets"] = assets
+            self.save(folder)
+            data = theme_pack.build(folder)
+            info = theme_pack.check(data)
+            self.assertEqual(list(range(6, 31)), [asset["slot"] for asset in info["assets"]])
+            self.assertEqual((124, 124), (info["assets"][1]["width"], info["assets"][1]["height"]))
+            if VALIDATOR:
+                pack = folder / "cassette.gtheme"
+                pack.write_bytes(data)
+                subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
+            assets.pop()
+            self.save(folder)
+            with self.assertRaisesRegex(ValueError, "complete reel sequence"):
+                theme_pack.build(folder)
 
     def test_palette_and_all_metadata_round_trip(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -66,6 +122,19 @@ class ThemeToolTests(unittest.TestCase):
             for field in ("name", "author", "version", "licence", "homepage", "gallery", "id"):
                 self.assertEqual(self.manifest[field], info[field])
             self.assertEqual(512, len(data))
+
+    def test_every_base_theme_builds_and_checks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            for base in theme_pack.BASES:
+                self.manifest["base"] = base
+                self.save(folder)
+                data = theme_pack.build(folder)
+                self.assertEqual(base, theme_pack.check(data)["base"])
+                if VALIDATOR:
+                    pack = folder / "pack.gtheme"
+                    pack.write_bytes(data)
+                    subprocess.run([VALIDATOR, "--check", str(pack)], check=True, capture_output=True)
 
     def test_png_conversion_tiled_background_and_all_variants(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -163,6 +232,22 @@ class ThemeToolTests(unittest.TestCase):
             result = subprocess.run([sys.executable, str(Path(theme_pack.__file__)), "--check", str(pack)],
                                     capture_output=True, text=True, check=True)
             self.assertTrue(any("battery" in text for text in json.loads(result.stdout)["warnings"]))
+
+    def test_ordered_dither_that_needs_more_than_256_colours_is_skipped_with_a_warning(self):
+        with tempfile.TemporaryDirectory() as directory:
+            folder = self.folder(directory)
+            Image.merge("RGB", [Image.effect_noise((480, 222), sigma) for sigma in (20, 40, 60)]).save(
+                folder / "home.png")
+            for codec, skipped in (("indexed", True), ("lossless", False)):
+                self.manifest["assets"] = [{"slot": "home", "file": "home.png",
+                                            "orientation": "landscape", "codec": codec,
+                                            "dither": "ordered"}]
+                self.save(folder)
+                result = subprocess.run([sys.executable, str(Path(theme_pack.__file__)), str(folder),
+                                         "--output", str(folder / "out.gtheme")],
+                                        capture_output=True, text=True, check=True)
+                warnings = json.loads(result.stdout)["warnings"]
+                self.assertEqual(skipped, f"home.png: {theme_pack.DITHER_SKIPPED}" in warnings, codec)
 
     def test_installed_preview_uses_palette_for_lossless_now_playing_and_checks_every_payload(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -348,6 +433,33 @@ class ThemeToolTests(unittest.TestCase):
             self.manifest["palette"]["text"] = "#000000"
             self.save(folder)
             self.assertTrue(theme_pack.check(theme_pack.build(folder))["warnings"])
+
+    def test_a_dim_footer_hint_on_the_header_warns(self):
+        colours = [theme_pack.rgb565("#ffffff")] * len(theme_pack.ROLES)
+        colours[0] = colours[4] = theme_pack.rgb565("#000000")
+        colours[8], colours[10] = theme_pack.rgb565("#c43a2e"), theme_pack.rgb565("#fff3de")
+        self.assertEqual(["Low contrast: dimmed header_text / header_background in footer hints (below 4.5:1)"],
+                         theme_pack.contrast_warnings(colours))
+        colours[8] = theme_pack.rgb565("#b03428")
+        self.assertEqual([], theme_pack.contrast_warnings(colours))
+
+    def test_list_details_and_discman_labels_warn_where_the_player_draws_them(self):
+        colours = [theme_pack.rgb565("#000000")] * len(theme_pack.ROLES)
+        for role in (1, 2, 7, 10, 16, 17):
+            colours[role] = theme_pack.rgb565("#ffffff")
+        self.assertEqual([], theme_pack.contrast_warnings(colours))
+        colours[4] = colours[5] = theme_pack.rgb565("#ffffff")
+        colours[7], colours[16] = theme_pack.rgb565("#000000"), theme_pack.rgb565("#1c1c1c")
+        self.assertEqual(["Low contrast: text_secondary / selection fill in list details (below 4.5:1)",
+                          "Low contrast: accent / background in Discman labels (below 4.5:1)"],
+                         theme_pack.contrast_warnings(colours))
+
+    def test_example_palettes_pass_every_contrast_check(self):
+        for manifest in sorted((theme_pack.ROOT / "examples/themes").glob("*/theme.json")):
+            palette = json.loads(manifest.read_text())["palette"]
+            colours = [theme_pack.rgb565(palette[role]) for role in theme_pack.ROLES]
+            with self.subTest(theme=manifest.parent.name):
+                self.assertEqual([], theme_pack.contrast_warnings(colours))
 
     def test_stable_id_is_preserved_and_metadata_is_bounded(self):
         with tempfile.TemporaryDirectory() as directory:

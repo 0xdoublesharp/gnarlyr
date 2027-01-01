@@ -3,10 +3,11 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from echo_image_harness import (
-    EchoImageHarness,
+from player_image_harness import (
+    PlayerImageHarness,
     main,
     IDENTITY,
+    MUSIC_ALL_SONGS_ROW,
     NOVEMBER_2026,
     TIME_PATH,
     SETTINGS_DISPLAY_GROUP,
@@ -15,11 +16,13 @@ from echo_image_harness import (
     struct,
 )
 
+CLOCK_TICK_MS = 1
+FIRST_AUDIO_STEP_MS = 10
 EQUALIZER_CUSTOM = 7
-DISPLAY_SET_CLOCK_ROW = 10
+DISPLAY_SET_CLOCK_ROW = 6
 
 
-class EchoImageTest(EchoImageHarness):
+class PlayerImageTest(PlayerImageHarness):
     def test_script_and_startup_rtc_reads_restore_the_bus(self):
         script = ("build %s\nrtc read\nreconnect\n" % self.build_tag()).encode("ascii")
         session, machine = self.ejecting_session(self.debug_volume(run_txt=script))
@@ -173,7 +176,7 @@ class EchoImageTest(EchoImageHarness):
         self.assertEqual(sets, [])
         self.assertEqual(len(reads), 3)
         self.assertLessEqual(reads[0], steps[0])
-        self.assertTrue(all(later - earlier >= 2000 for earlier, later in zip(reads, reads[1:])))
+        self.assertTrue(all(later - earlier >= 2000 - CLOCK_TICK_MS for earlier, later in zip(reads, reads[1:])))
         self.assertEqual(machine.rtc_bus.frames, [("write", bytes([0xA2, 0x00]))] * 3)
         self.assertEqual(self.i2c1_state(machine), before)
         self.assert_healthy(session)
@@ -207,7 +210,8 @@ class EchoImageTest(EchoImageHarness):
             self.assert_healthy(rig.session)
         print("\n[RTC timing] instant-read boot/audio=%s ms; bus-read boot/audio=%s ms" % tuple(results))
         self.assertLessEqual(abs(results[0][0] - results[1][0]), 5)
-        self.assertLessEqual(abs(results[0][1] - results[1][1]), 5)
+        # The first audio falls on a 10 ms step, so two starts that take as long can be one step apart.
+        self.assertLessEqual(abs(results[0][1] - results[1][1]), FIRST_AUDIO_STEP_MS + CLOCK_TICK_MS)
         scheduled = [False]
 
         def delay_restore(machine):
@@ -409,10 +413,10 @@ class EchoImageTest(EchoImageHarness):
 
 
     def test_a_time_file_from_an_ejected_session_dates_the_next_play_in_the_listening_log(self):
-        from echo_emulator.playback import ALBUM_COUNT, Rig
-        from echo_emulator.real_volume import real_volume
-        script = "\n".join(["build " + self.build_tag(), "play", "down,down,down,down,down,down,down",
-                            "play", "play", "wait 3000", "reconnect", ""])
+        from player_emulator.playback import ALBUM_COUNT, Rig
+        from player_emulator.real_volume import real_volume
+        script = "\n".join(["build " + self.build_tag(), "play",
+                            ",".join(["down"] * MUSIC_ALL_SONGS_ROW), "play", "play", "wait 3000", "reconnect", ""])
         volume = self.debug_volume(real_volume(playable=True, album_count=ALBUM_COUNT),
                                    run_txt=script.encode("ascii"))
         volume.add_file("time.bin", self.time_file(NOVEMBER_2026, -480), None, IDENTITY.data_directory)
@@ -453,4 +457,4 @@ class EchoImageTest(EchoImageHarness):
 
 
 if __name__ == "__main__":
-    sys.exit(main(EchoImageTest))
+    sys.exit(main(PlayerImageTest))

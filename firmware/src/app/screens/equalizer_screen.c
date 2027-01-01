@@ -3,13 +3,13 @@
 #include "core/i18n.h"
 #include "core/string_builder.h"
 #include "equalizer_plot.h"
+#include "parametric_screen.h"
 #include "ui/footer_hints.h"
 #include "ui/header.h"
 #include "ui/label.h"
 #include "ui/list_navigation.h"
 #include "ui/navigation.h"
 
-static EqualizerResponse response;
 static char text[EQUALIZER_SCREEN_ROWS][EQUALIZER_SCREEN_TEXT_CAPACITY];
 static char title[EQUALIZER_SCREEN_TITLE_CAPACITY];
 
@@ -29,6 +29,13 @@ static void format_slot(EqualizerScreen *equalizer)
     }
 }
 
+static SettingsEqualizerCurve edited_curve(const EqualizerScreen *equalizer)
+{
+    Settings visual = equalizer->working;
+    visual.equalizer = EQUALIZER_CUSTOM;
+    return settings_equalizer_curve(&visual);
+}
+
 static void refresh_text(EqualizerScreen *equalizer)
 {
     for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
@@ -36,9 +43,9 @@ static void refresh_text(EqualizerScreen *equalizer)
                             5 * equalizer->working.equalizer_gains[band]);
     }
     format_slot(equalizer);
-    Settings visual = equalizer->working;
-    visual.equalizer = EQUALIZER_CUSTOM;
-    SettingsEqualizerCurve curve = settings_equalizer_curve(&visual);
+    SettingsEqualizerCurve edited = edited_curve(equalizer);
+    SettingsEqualizerCurve curve = equalizer_compare_curve(equalizer->config.compare, &edited);
+    equalizer->response = equalizer_plot_response(equalizer);
     equalizer_response_make(equalizer->response, &curve);
 }
 
@@ -74,7 +81,7 @@ static ScreenAction start_adjusting(void *context, int index)
     return screen_action_none();
 }
 
-void equalizer_screen_refit(EqualizerScreen *equalizer)
+static void refit(EqualizerScreen *equalizer)
 {
     refresh_text(equalizer);
     if (equalizer->adjusting) {
@@ -92,6 +99,7 @@ static void change_gain(EqualizerScreen *equalizer, int step)
     }
     *gain = (int8_t)next;
     settings->equalizer = EQUALIZER_CUSTOM;
+    equalizer_compare_edited(equalizer->config.compare);
     refresh_text(equalizer);
     if (equalizer->config.preview != NULL) {
         SettingsEqualizerCurve curve = settings_equalizer_curve(settings);
@@ -119,8 +127,28 @@ static void change_value(EqualizerScreen *equalizer, int step)
     }
 }
 
+static void compare(EqualizerScreen *equalizer)
+{
+    EqualizerCompare *sides = equalizer->config.compare;
+    if (sides == NULL || equalizer->config.preview == NULL) {
+        return;
+    }
+    SettingsEqualizerCurve edited = edited_curve(equalizer);
+    SettingsEqualizerCurve saved = settings_equalizer_curve(equalizer->config.settings);
+    bool playing = equalizer->previewing || equalizer_compare_same(&edited, &saved);
+    equalizer_compare_flip(sides, playing);
+    SettingsEqualizerCurve curve = equalizer_compare_curve(sides, &edited);
+    equalizer->config.preview(equalizer->config.context, &curve);
+    equalizer->previewing = true;
+    if (sides->side == EQUALIZER_COMPARE_EDITED) {
+        equalizer->working.equalizer = EQUALIZER_CUSTOM;
+    }
+    refresh_text(equalizer);
+}
+
 static void restore(EqualizerScreen *equalizer)
 {
+    equalizer_compare_end(equalizer->config.compare);
     equalizer->working = *equalizer->config.settings;
     refresh_text(equalizer);
     if (equalizer->previewing && equalizer->config.preview != NULL) {
@@ -135,17 +163,21 @@ static ScreenAction confirm(EqualizerScreen *equalizer)
 {
     if (equalizer->list.selected == SAVE_ROW) {
         equalizer->config.save_slot(equalizer->config.context, equalizer->slot);
-        format_slot(equalizer);
-    } else {
-        Settings *settings = equalizer->config.settings;
-        settings->equalizer = equalizer->working.equalizer;
-        for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
-            settings->equalizer_gains[band] = equalizer->working.equalizer_gains[band];
-        }
-        equalizer->config.changed(equalizer->config.context, true);
+        restore(equalizer);
+        return screen_action_none();
     }
+    bool before = equalizer_compare_end(equalizer->config.compare);
+    Settings *settings = equalizer->config.settings;
+    settings->equalizer = equalizer->working.equalizer;
+    for (int band = 0; band < SETTINGS_EQUALIZER_BANDS; band++) {
+        settings->equalizer_gains[band] = equalizer->working.equalizer_gains[band];
+    }
+    equalizer->config.changed(equalizer->config.context, true);
     equalizer->previewing = false;
     equalizer->adjusting = false;
+    if (before) {
+        refresh_text(equalizer);
+    }
     return screen_action_none();
 }
 
@@ -171,14 +203,40 @@ static ScreenAction adjust(EqualizerScreen *equalizer, NavigationIntent intent)
     return screen_action_none();
 }
 
-static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+static void follow_mode(EqualizerScreen *equalizer)
 {
-    EqualizerScreen *equalizer = context;
+    EqualizerCompare *compared = equalizer->config.compare;
+    SettingsEqualizerCurve edited = {0};
+    if (compared != NULL && compared->side == EQUALIZER_COMPARE_BEFORE) {
+        edited = edited_curve(equalizer);
+    }
+    equalizer_compare_show(compared, &equalizer->screen, equalizer->config.theme, &edited);
+}
+
+static ScreenAction handle_event(EqualizerScreen *equalizer, KeyEvent event, uint32_t now_ms)
+{
+    NavigationIntent intent = navigation_from_key(event).intent;
     if (equalizer->adjusting) {
-        return adjust(equalizer, navigation_from_key(event).intent);
+        return adjust(equalizer, intent);
+    }
+    if (equalizer->previewing && (intent == NAVIGATION_BACK || intent == NAVIGATION_HOME)) {
+        restore(equalizer);
     }
     ListSelection selection = {.select = start_adjusting, .hold = NULL, .context = equalizer};
     return list_navigation_handle(&equalizer->list, event, now_ms, selection);
+}
+
+static ScreenAction handle_key(void *context, KeyEvent event, uint32_t now_ms)
+{
+    EqualizerScreen *equalizer = context;
+    ScreenAction action = screen_action_none();
+    if (navigation_from_key(event).intent == NAVIGATION_OPTIONS) {
+        compare(equalizer);
+    } else {
+        action = handle_event(equalizer, event, now_ms);
+    }
+    follow_mode(equalizer);
+    return action;
 }
 
 static void enter(void *context, uint32_t now_ms)
@@ -189,6 +247,7 @@ static void enter(void *context, uint32_t now_ms)
     equalizer->adjusting = false;
     equalizer->previewing = false;
     equalizer->working = *equalizer->config.settings;
+    equalizer_compare_begin(equalizer->config.compare, equalizer->config.settings);
     refresh_text(equalizer);
 }
 
@@ -196,50 +255,74 @@ static void update(void *context, uint32_t now_ms)
 {
     EqualizerScreen *equalizer = context;
     equalizer->now_ms = now_ms;
+    if (!equalizer->previewing && equalizer_compare_end(equalizer->config.compare)) {
+        refresh_text(equalizer);
+    }
+    follow_mode(equalizer);
+    if (!equalizer_plot_current(equalizer) || equalizer->response == NULL) {
+        refit(equalizer);
+    }
+}
+
+static const Font *fitting_font(const Theme *theme, const char *words, int width)
+{
+    return text_width(theme->fonts.title, words) <= width ? theme->fonts.title : theme->fonts.small;
+}
+
+static void draw_value(const EqualizerScreen *equalizer, Canvas *canvas, EqualizerPlotLayout layout)
+{
+    const Theme *theme = equalizer->config.theme;
+    const char *name = band_label(equalizer, equalizer->list.selected);
+    const Font *font = fitting_font(theme, name, layout.primary.width);
+    int lines = label_wrap_count(font, name, layout.primary.width);
+    if (lines > 1) {
+        layout.secondary.y += lines * font_line_height(font) - layout.primary.height;
+        layout.primary.height = lines * font_line_height(font);
+    }
+    label_draw_paragraph(canvas, (TextStyle){font, theme->colors.text, false},
+                         (Label){layout.primary, name});
+    const char *value = equalizer->text[equalizer->list.selected];
+    Color ink = equalizer->adjusting ? theme->colors.accent_alt : theme->colors.accent;
+    label_draw(canvas, (TextStyle){fitting_font(theme, value, layout.secondary.width), ink, true},
+               (Label){layout.secondary, value});
 }
 
 static void draw(void *context, Canvas *canvas)
 {
-    const EqualizerScreen *equalizer = context;
+    EqualizerScreen *equalizer = context;
+    if (equalizer->response == NULL) {
+        refit(equalizer);
+    }
     const Theme *theme = equalizer->config.theme;
-    static const FooterHint GAIN_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHANGE},
-                                            {FOOTER_KEY_PLAY, STR_HINT_KEEP},
-                                            {FOOTER_KEY_BACK, STR_CANCEL}};
     static const FooterHint SLOT_HINTS[] = {{FOOTER_KEY_VOL, STR_HINT_CHOOSE},
                                             {FOOTER_KEY_PLAY, STR_HINT_SAVE},
                                             {FOOTER_KEY_BACK, STR_CANCEL}};
-    static const FooterHint BROWSE_HINTS[] = {{FOOTER_KEY_PLAY, STR_HINT_ADJUST}};
-    FooterHints hints = {.items = !equalizer->adjusting                  ? BROWSE_HINTS
-                                  : equalizer->list.selected == SAVE_ROW ? SLOT_HINTS
-                                                                         : GAIN_HINTS,
-                         .count = equalizer->adjusting ? 3 : 1,
-                         .align = FOOTER_ALIGN_END};
+    FooterHints hints =
+        equalizer->adjusting && equalizer->list.selected == SAVE_ROW
+            ? (FooterHints){.items = SLOT_HINTS, .count = 3, .align = FOOTER_ALIGN_END}
+            : parametric_screen_hints(theme, equalizer->adjusting ? EDITOR_HINTS_CHANGE
+                                                                  : EDITOR_HINTS_BROWSE);
     EqualizerPlotLayout layout = equalizer_plot_layout(theme, hints, false);
     canvas_fill_rect(canvas,
                      (Rect){0, 0, theme->metrics.screen_width, theme->metrics.screen_height},
                      theme->colors.background);
     header_draw(canvas, theme, equalizer->screen.title);
-    const char *name = band_label(equalizer, equalizer->list.selected);
-    const Font *font = text_width(theme->fonts.title, name) <= layout.primary.width
-                           ? theme->fonts.title
-                           : theme->fonts.small;
-    label_draw(canvas, (TextStyle){font, theme->colors.text, false}, (Label){layout.primary, name});
-    Color ink = equalizer->adjusting ? theme->colors.accent_alt : theme->colors.accent;
-    label_draw(canvas, (TextStyle){theme->fonts.title, ink, false},
-               (Label){layout.secondary, equalizer->text[equalizer->list.selected]});
-    equalizer_plot_draw(canvas, theme, layout.plot,
-                        (EqualizerPlotView){.response = equalizer->response,
-                                            .selected_band = equalizer->list.selected,
-                                            .adjusting = equalizer->adjusting});
-    label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, false},
-               (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+    draw_value(equalizer, canvas, layout);
     footer_hints_draw(canvas, theme, layout.hint, hints);
-    equalizer_plot_caption(canvas, theme, layout.preamp, equalizer->response);
+    if (equalizer_plot_current(equalizer)) {
+        equalizer_plot_draw(canvas, theme, layout.plot,
+                            (EqualizerPlotView){.response = equalizer->response,
+                                                .selected_band = equalizer->list.selected,
+                                                .adjusting = equalizer->adjusting});
+        label_draw(canvas, (TextStyle){theme->fonts.small, theme->colors.text_tertiary, true},
+                   (Label){layout.reference, i18n_text(STR_EQ_REFERENCE)});
+        equalizer_compare_caption(&equalizer->screen, canvas, theme,
+                                  (EqualizerCaption){layout.preamp, equalizer->response});
+    }
 }
 
 Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig config)
 {
-    equalizer->response = &response;
     equalizer->text = text;
     equalizer->title = title;
     equalizer->config = config;
@@ -255,6 +338,7 @@ Screen *equalizer_screen_init(EqualizerScreen *equalizer, EqualizerScreenConfig 
     equalizer->screen = (Screen){
         .title = i18n_text(STR_CUSTOM_EQ),
         .paints_every_pixel = true,
+        .rests = true,
         .context = equalizer,
         .enter = enter,
         .handle_key = handle_key,

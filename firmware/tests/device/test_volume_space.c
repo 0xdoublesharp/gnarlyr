@@ -250,6 +250,43 @@ static void reserving_a_file_lowers_both_counts(void)
     a_reserved_file_takes_its_space("fat16_superfloppy", FAT16_FREE_SECTORS);
 }
 
+static void partitions_in_later_mbr_slots_and_gpt_report_free_space(void)
+{
+    free_on("fat32_mbr", BUFFER_SECTORS);
+    uint8_t entry[16];
+    memcpy(entry, card.bytes + 446, sizeof entry);
+    memset(card.bytes + 446, 0, 64);
+    card.bytes[446 + 4] = 0xEF;
+    put32(card.bytes, 446 + 8, PARTITION_START);
+    put32(card.bytes, 446 + 12, 100);
+    memcpy(card.bytes + 446 + 32, entry, sizeof entry);
+    CHECK_EQUAL(FAT32_FREE_SECTORS, free_again());
+
+    free_on("exfat_mbr", BUFFER_SECTORS);
+    memcpy(entry, card.bytes + 446, sizeof entry);
+    memset(card.bytes + 446, 0, 64);
+    memcpy(card.bytes + 446 + 48, entry, sizeof entry);
+    CHECK_EQUAL(EXFAT_FREE_SECTORS, free_again());
+
+    free_on("fat32_mbr", BUFFER_SECTORS);
+    memset(card.bytes + 446, 0, 64);
+    card.bytes[446 + 4] = 0xEE;
+    put32(card.bytes, 446 + 8, 1);
+    put32(card.bytes, 446 + 12, card.sector_count - 1);
+    uint8_t *gpt = card.bytes + SECTOR_BYTES;
+    memset(gpt, 0, 2 * SECTOR_BYTES);
+    memcpy(gpt, "EFI PART", 8);
+    put32(gpt, 72, 2);
+    put32(gpt, 80, 4);
+    put32(gpt, 84, 128);
+    static const uint8_t BASIC_DATA[] = {0xA2, 0xA0, 0xD0, 0xEB, 0xE5, 0xB9, 0x33, 0x44,
+                                         0x87, 0xC0, 0x68, 0xB6, 0xB7, 0x26, 0x99, 0xC7};
+    uint8_t *part = card.bytes + 2 * SECTOR_BYTES + 128;
+    memcpy(part, BASIC_DATA, sizeof BASIC_DATA);
+    put32(part, 32, PARTITION_START);
+    CHECK_EQUAL(FAT32_FREE_SECTORS, free_again());
+}
+
 int main(void)
 {
     static const TestCase cases[] = {
@@ -263,6 +300,7 @@ int main(void)
         TEST_CASE(malformed_fat_metadata_is_unknown),
         TEST_CASE(malformed_exfat_metadata_is_unknown),
         TEST_CASE(reserving_a_file_lowers_both_counts),
+        TEST_CASE(partitions_in_later_mbr_slots_and_gpt_report_free_space),
     };
     int failed = test_run_all(cases, TEST_CASE_COUNT(cases));
     sparse_card_free(&card);

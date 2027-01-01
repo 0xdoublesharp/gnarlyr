@@ -13,7 +13,9 @@ enum {
     SEED = 11,
     EARLY_MS = 60000,
     MIDWAY_MS = 123000,
-    NEAR_END_MS = SPOKEN_EPISODE_MS - 5000
+    NEAR_END_MS = SPOKEN_EPISODE_MS - 5000,
+    OLDER_FILE_BYTES = 4096,
+    BOOKMARK_SAVE_SECTORS = 10
 };
 
 static SpokenLibrary spoken;
@@ -941,6 +943,76 @@ static void bookmarks_that_cannot_be_read_stay_on_the_card(void)
     CHECK_EQUAL(MIDWAY_MS, found.position_ms);
 }
 
+static void save_bookmarks(uint32_t position_ms)
+{
+    store.bookmarks.entries[0].position_ms = position_ms;
+    store.dirty = true;
+    spoken_store_flush(&store, (PlayerStatus){.has_track = false}, 0);
+}
+
+static void open_full_bookmarks(uint32_t file_bytes)
+{
+    fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(SPOKEN_STORE_PATH, file_bytes));
+    spoken_store_load(&store, library);
+    for (uint32_t index = 0; index < BOOKMARKS_CAPACITY; index++) {
+        store.bookmarks.entries[index] = (Bookmark){.key = index + 1};
+    }
+    store.bookmarks.count = BOOKMARKS_CAPACITY;
+    save_bookmarks(MIDWAY_MS);
+    CHECK(!store.dirty);
+}
+
+static void a_reset_at_any_sector_of_a_bookmark_save_keeps_the_old_or_new_list(void)
+{
+    for (uint32_t sectors = 0; sectors <= BOOKMARK_SAVE_SECTORS; sectors++) {
+        open_full_bookmarks(SPOKEN_FILE_BYTES);
+        fake_hal_cut_file_writes(SPOKEN_STORE_PATH, sectors);
+        save_bookmarks(2 * MIDWAY_MS);
+        CHECK_EQUAL(sectors != BOOKMARK_SAVE_SECTORS, store.dirty);
+        fake_hal_cut_file_writes(NULL, 0);
+        spoken_store_load(&store, library);
+        CHECK_EQUAL(BOOKMARKS_CAPACITY, store.bookmarks.count);
+        uint32_t position_ms = store.bookmarks.entries[0].position_ms;
+        CHECK(position_ms == MIDWAY_MS || position_ms == 2 * MIDWAY_MS);
+        save_bookmarks(0);
+        CHECK(!store.dirty);
+    }
+}
+
+static void an_older_bookmark_file_grows_and_keeps_its_list(void)
+{
+    static uint8_t older[OLDER_FILE_BYTES];
+    Bookmarks list = {.entries = {{.key = 7, .position_ms = MIDWAY_MS}}, .count = 1};
+    bookmarks_encode(&list, older);
+    fake_hal_reset();
+    fake_hal_add_file(SPOKEN_STORE_PATH, older, sizeof older);
+    spoken_store_load(&store, library);
+    CHECK_EQUAL(1, store.bookmarks.count);
+    uint32_t size = 0;
+    CHECK(fake_hal_file_bytes(SPOKEN_STORE_PATH, &size) != NULL);
+    CHECK_EQUAL(SPOKEN_FILE_BYTES, size);
+    save_bookmarks(2 * MIDWAY_MS);
+    const uint8_t *bytes = fake_hal_file_bytes(SPOKEN_STORE_PATH, &size);
+    CHECK(bookmarks_decode(bytes, SPOKEN_SECOND_COPY, &list));
+    CHECK(bookmarks_decode(bytes + SPOKEN_SECOND_COPY, SPOKEN_SECOND_COPY, &list));
+    CHECK_EQUAL(2 * MIDWAY_MS, list.entries[0].position_ms);
+}
+
+static void bookmarks_still_save_when_a_full_card_has_no_room_for_a_second_copy(void)
+{
+    fake_hal_reset();
+    CHECK_EQUAL(HAL_RESERVE_CREATED, hal_file_reserve(SPOKEN_STORE_PATH, OLDER_FILE_BYTES));
+    fake_hal_set_reserve_result(HAL_RESERVE_NO_SPACE);
+    spoken_store_load(&store, library);
+    store.bookmarks = (Bookmarks){.entries = {{.key = 7}}, .count = 1};
+    save_bookmarks(MIDWAY_MS);
+    CHECK(!store.dirty);
+    spoken_store_load(&store, library);
+    CHECK_EQUAL(1, store.bookmarks.count);
+    CHECK_EQUAL(MIDWAY_MS, store.bookmarks.entries[0].position_ms);
+}
+
 static void invalid_and_nonspoken_tracks_never_start_following(void)
 {
     start();
@@ -1041,6 +1113,9 @@ int main(void)
         TEST_CASE(leaving_a_book_after_a_write_failure_waits_for_retry_or_flush),
         TEST_CASE(an_unread_bookmark_store_never_rewrites_the_file),
         TEST_CASE(bookmarks_that_cannot_be_read_stay_on_the_card),
+        TEST_CASE(a_reset_at_any_sector_of_a_bookmark_save_keeps_the_old_or_new_list),
+        TEST_CASE(an_older_bookmark_file_grows_and_keeps_its_list),
+        TEST_CASE(bookmarks_still_save_when_a_full_card_has_no_room_for_a_second_copy),
         TEST_CASE(invalid_and_nonspoken_tracks_never_start_following),
         TEST_CASE(a_saved_track_key_finds_its_chapter_after_the_number_changes),
         TEST_CASE(descriptions_handle_invalid_zero_and_finished_rows),

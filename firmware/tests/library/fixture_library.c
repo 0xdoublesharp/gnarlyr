@@ -1,5 +1,6 @@
 #include "fixture_library.h"
 
+#include "library/library_builder.h"
 #include "library/library_content.h"
 
 #include <stdio.h>
@@ -64,6 +65,69 @@ Library *fixture_cue_library_open(FixtureLibrary *fixture)
     static uint8_t cue_data[FIXTURE_CAPACITY];
     uint32_t size = load_fixture(ECHO_FIXTURE_DIR "/cue_music.db", cue_data, sizeof cue_data);
     return open_bytes(fixture, cue_data, size);
+}
+
+typedef struct Room {
+    uint8_t *bytes;
+    uint32_t size;
+} Room;
+
+static bool room_read(void *context, uint32_t offset, void *bytes, uint32_t length)
+{
+    const Room *room = context;
+    if (offset > room->size || length > room->size - offset) {
+        return false;
+    }
+    memcpy(bytes, room->bytes + offset, length);
+    return true;
+}
+
+static bool room_write(void *context, uint32_t offset, const void *bytes, uint32_t length)
+{
+    const Room *room = context;
+    if (offset > room->size || length > room->size - offset) {
+        return false;
+    }
+    memcpy(room->bytes + offset, bytes, length);
+    return true;
+}
+
+Library *fixture_loose_library_open(FixtureLibrary *fixture)
+{
+    static uint8_t memory[360 * 1024];
+    static uint8_t scratch[24 * 1024 * 1024];
+    static uint8_t output[FIXTURE_CAPACITY];
+    static const char *const songs[FIXTURE_LOOSE_SONGS][3] = {
+        {"Mix/Abba - Waterloo.mp3", "Waterloo", "Waterloo"},
+        {"Mix/Blur - Song 2.mp3", "Song 2", "Blur"},
+        {"Mix/Cher - Believe.mp3", "Believe", "Believe"},
+        {"Mix/Dido - Hunter.mp3", "Hunter", "No Angel"},
+    };
+    Room work = {scratch, sizeof scratch};
+    Room made = {output, sizeof output};
+    LibraryBuilder builder;
+    library_builder_init(&builder, memory, sizeof memory,
+                         (BuilderScratch){room_read, room_write, &work, sizeof scratch});
+    for (uint32_t index = 0; index < FIXTURE_LOOSE_SONGS; index++) {
+        const char *const *song = songs[index];
+        library_builder_add_track(&builder, &(BuilderTrack){.path = song[0],
+                                                            .title = song[1],
+                                                            .artist = "Artist",
+                                                            .album_artist = "Artist",
+                                                            .album = song[2],
+                                                            .genre = "Pop",
+                                                            .disc = 1,
+                                                            .number = (uint8_t)(1 + index % 2),
+                                                            .duration_ms = 60000});
+    }
+    uint32_t size = 0;
+    BuilderResult result =
+        library_builder_finish(&builder, (ByteSink){room_write, &made}, 0, &size);
+    if (result != BUILDER_OK) {
+        fprintf(stderr, "the loose library does not build: %d\n", (int)result);
+        exit(1);
+    }
+    return open_bytes(fixture, output, size);
 }
 
 bool fixture_library_identify(Library *library)

@@ -584,9 +584,16 @@ static bool read_lpc(FlacDecoder *decoder, int32_t *samples, uint32_t block_size
                       .shift = (uint32_t)shift,
                       .width = width,
                       .precision = precision};
-    if (hook.restore == NULL || !hook.restore(hook.context, samples, job)) {
-        restore_lpc(samples, &job);
+    if (hook.restore != NULL) {
+        FlacLpcStatus status = hook.restore(hook.context, samples, job);
+        if (status == FLAC_LPC_RESTORED) {
+            return true;
+        }
+        if (status == FLAC_LPC_FAILED) {
+            return false;
+        }
     }
+    restore_lpc(samples, &job);
     return true;
 }
 

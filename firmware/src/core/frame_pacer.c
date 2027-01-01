@@ -17,6 +17,11 @@ bool frame_pacer_due(const FramePacer *pacer, uint32_t now_ms, bool urgent)
     return !pacer->started || deadline_reached(now_ms, pacer->last_ms + wait_ms(pacer, urgent));
 }
 
+bool frame_pacer_immediate(const FramePacer *pacer)
+{
+    return !pacer->started || (pacer->fast_frames == 0 && !pacer->last_urgent);
+}
+
 static void note_quiet(FramePacer *pacer, uint32_t now_ms, bool changed)
 {
     if (changed) {
@@ -42,6 +47,7 @@ CORE_SEAM void frame_pacer_done(FramePacer *pacer, uint32_t now_ms, bool changed
         pacer->fast_frames--;
     }
     pacer->started = true;
+    pacer->last_urgent = urgent;
     pacer->last_ms = now_ms;
     note_quiet(pacer, now_ms, changed);
 }

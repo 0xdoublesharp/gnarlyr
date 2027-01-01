@@ -4,7 +4,7 @@ Help improve firmware, fix a bug, translate the interface, or make the guides cl
 
 ## Choose the right repository
 
-This repository contains firmware, its simulator and emulator, the website, and public host tools. The desktop app is developed separately in the private [gnarlyr-desktop repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
+This repository contains firmware, its simulator and emulator, and public host tools. Website contributions go to [gnarlyr-website](https://github.com/0xdoublesharp/gnarlyr-website). The desktop app is developed separately in the private [gnarlyr-desktop repository](https://github.com/0xdoublesharp/gnarlyr-desktop).
 
 Read [AGENTS.md](AGENTS.md) and, before editing firmware, [firmware/CLAUDE.md](firmware/CLAUDE.md). The [development workflow](docs/development.md) explains file ownership, focused checks, and integration.
 
@@ -13,7 +13,7 @@ Read [AGENTS.md](AGENTS.md) and, before editing firmware, [firmware/CLAUDE.md](f
 1. Branch from current `main`. For concurrent work, use a separate worktree and agree on shared files before editing.
 2. Keep each commit focused on one behavior and include the relevant tests, generated assets, and reference documentation.
 3. If a change affects generated assets, regenerate them with `python3 tools/firmware.py regen --jobs 2`.
-4. For firmware changes, run focused tests, the smoke group, and the size report for both image presets.
+4. For firmware changes, run focused tests, the smoke group, and the size report across all ARM presets.
 5. Open a pull request describing the behavior, checks, and remaining device checks.
 
 ```sh
@@ -35,7 +35,7 @@ Root parser, exporter, and host-tool changes use:
 PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s tests
 ```
 
-UI changes need checks at all affected text sizes and orientations. Keep release/device resident-code reserves of at least 4 KiB/1 KiB and stay within every slot and RAM budget. Source and simulator checks describe software behavior; report player behavior only after checking it on the player.
+UI changes need checks at all affected text sizes and orientations. Keep release/device resident-code reserves of at least 4 KiB/512 bytes and stay within every slot and RAM budget. Source and simulator checks describe software behavior; report player behavior only after checking it on the player.
 
 ## Translate and document
 

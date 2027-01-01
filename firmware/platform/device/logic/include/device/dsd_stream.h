@@ -13,10 +13,18 @@ enum {
     DSD_SECOND_TAPS = 64,
     DSD_PREROLL = 40,
     DSD_LANE_HISTORY = 40,
+    DSD_JOIN_FRAMES = 16,
     DSD_LANE_BYTES = DSD_LANE_HISTORY + DSD_BLOCK_BYTES
 };
 
 #define DSD_HEADER_DOP UINT32_C(0x80000000)
+#define DSD_HEADER_JOIN UINT32_C(0x40000000)
+
+typedef enum DsdResult {
+    DSD_INVALID,
+    DSD_UNSUPPORTED,
+    DSD_READY
+} DsdResult;
 
 typedef struct DsdTrack {
     uint64_t samples;
@@ -27,6 +35,8 @@ typedef struct DsdTrack {
     uint32_t data_bytes;
 } DsdTrack;
 
+struct AudioEngine;
+
 typedef struct DsdStream {
     FlacInput file;
     DsdTrack track;
@@ -34,13 +44,25 @@ typedef struct DsdStream {
     uint32_t first;
     uint32_t bytes;
     bool request_dop;
+    struct AudioEngine *output;
 } DsdStream;
+
+typedef struct DsdTail {
+    int32_t history[2 * DSD_SECOND_TAPS][2];
+    uint8_t lanes[2][DSD_LANE_HISTORY];
+    uint32_t stage_position;
+    uint32_t ratio;
+    uint32_t channels;
+    uint32_t layout;
+    bool ready;
+} DsdTail;
 
 typedef struct DsdWorkspace {
     int32_t table[40][256];
     int32_t history[2 * DSD_SECOND_TAPS][2];
     uint8_t lanes[2][2][DSD_LANE_BYTES];
     uint8_t packet[2 * DSD_BLOCK_BYTES];
+    DsdTail tail;
 } DsdWorkspace;
 
 typedef struct Core1Dsd {
@@ -73,18 +95,24 @@ typedef struct Core1Dsd {
     uint32_t first;
     uint32_t staged;
     uint32_t slot;
+    uint32_t known;
     bool configured;
     bool dop;
+    bool join;
 } Core1Dsd;
 
-bool dsd_probe(FlacInput input, DsdTrack *track);
-bool dsd_stream_start_mode(DsdStream *stream, FlacInput input, uint32_t start_ms,
-                           AudioTrackInfo *track);
+DsdResult dsd_identify(FlacInput input, DsdTrack *track);
+static inline bool dsd_probe(FlacInput input, DsdTrack *track)
+{
+    return dsd_identify(input, track) == DSD_READY;
+}
+DsdResult dsd_stream_open(DsdStream *stream, FlacInput input, uint32_t start_ms,
+                          AudioTrackInfo *track);
 static inline bool dsd_stream_start(DsdStream *stream, FlacInput input, uint32_t start_ms,
                                     AudioTrackInfo *track)
 {
     stream->request_dop = false;
-    return dsd_stream_start_mode(stream, input, start_ms, track);
+    return dsd_stream_open(stream, input, start_ms, track) == DSD_READY;
 }
 bool dsd_stream_read(void *context, uint32_t offset, void *buffer, uint32_t length);
 Core1Decoder core1_dsd_decoder(Core1Dsd *dsd, StreamRegion region);

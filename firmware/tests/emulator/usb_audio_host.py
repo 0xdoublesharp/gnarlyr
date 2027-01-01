@@ -1,6 +1,11 @@
 import struct
 from collections import deque
 
+# The core queues a packet's bytes and then a note that ends the transfer. The endpoint reports the
+# transfer as done only once the player has taken the note.
+TRANSFER_DONE_AFTER = {2: 3, 6: 4}
+ENDPOINT_EVENTS = {3: 1, 4: 8}
+
 
 class UsbAudioHost:
     def __init__(self, machine, rate=48000, width=4, high=True):
@@ -39,6 +44,7 @@ class UsbAudioHost:
         self.bus_started = False
         self.in_due = {}
         self.vary_levels = False
+        self.signal = None
         self.global_out_nak = False
         self.incomp_iso_out = False
         self.incomp_iso_in = False
@@ -124,10 +130,11 @@ class UsbAudioHost:
         self.rx.append((endpoint, payload, packet_type))
         control = 0xB00 + endpoint * 0x20
         self.core.regs[control] = self.core.regs.get(control, 0) & ~(1 << 31)
-        if packet_type == 6:
-            self.rx.append((endpoint, b"", 4))
-            return
-        self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 1
+        self.rx.append((endpoint, b"", TRANSFER_DONE_AFTER[packet_type]))
+
+    def only_audio_completion_pending(self):
+        # The sink returns after reading the payload, before usb_poll consumes its completion.
+        return not self.words and tuple(self.rx) == ((1, b"", TRANSFER_DONE_AFTER[2]),)
 
     def read_feedback_interval(self):
         offset = 0
@@ -173,14 +180,17 @@ class UsbAudioHost:
 
     def transactions(self):
         now = self.machine.microseconds()
-        for endpoint, due in list(self.in_due.items()):
-            if due <= now:
-                if endpoint == 1 and not self.poll_feedback(due):
-                    self.trigger_incomplete_iso_in()
-                    continue
-                self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
-                self.core.regs[0x908 + endpoint * 0x20] = 1
-                del self.in_due[endpoint]
+        if self.in_due:
+            for endpoint, due in tuple(self.in_due.items()):
+                if due <= now:
+                    if endpoint == 1 and not self.poll_feedback(due):
+                        self.trigger_incomplete_iso_in()
+                        continue
+                    self.core.regs[0x900 + endpoint * 0x20] &= ~(1 << 31)
+                    self.core.regs[0x908 + endpoint * 0x20] = 1
+                    del self.in_due[endpoint]
+        elif not self.requests and self.next_packet is not None and now < self.next_packet:
+            return
         if self.registered and now >= self.next_request and self.pending is None and not self.rx:
             if self.requests and self.core.regs.get(0xB00, 0) & (1 << 31):
                 raw, payload = self.requests.popleft()
@@ -214,11 +224,18 @@ class UsbAudioHost:
                 shift = (self.sequence // (self.rate // 8)) % 5
                 left >>= shift
                 right = (0x654321FE - self.sequence) >> (4 - shift)
+            if self.signal is not None:
+                left, right = self.signal(self.sequence)
             self.sequence += 1
+            if self.width == 4:
+                expected.extend((left, right))
+                continue
             for word in (left, right):
                 sample = word.to_bytes(4, "little")[4 - self.width:]
                 data.extend(sample)
                 expected.append(int.from_bytes(sample, "little") << (8 * (4 - self.width)))
+        if self.width == 4:
+            data = struct.pack("<%dI" % len(expected), *expected)
         maximum = self.core.regs[0xB20] & 0x7FF
         if len(data) > maximum:
             raise AssertionError(("packet exceeds MPS", len(data), maximum))
@@ -231,34 +248,36 @@ class UsbAudioHost:
             events = self.original_read(offset) & ~(1 << 7)
             if self.rx:
                 events |= 1 << 4
-            if self.global_out_nak_effective():
+            elif self.global_out_nak:
                 events |= 1 << 7
-            if any(self.core.regs.get(0xB08 + ep * 0x20, 0) for ep in range(2)):
+            regs = self.core.regs.get
+            if regs(0xB08) or regs(0xB28):
                 events |= 1 << 19
-            if any(self.core.regs.get(0x908 + ep * 0x20, 0) for ep in range(3)):
+            if regs(0x908) or regs(0x928) or regs(0x948):
                 events |= 1 << 18
             if self.incomp_iso_in:
                 events |= 1 << 20
             if self.incomp_iso_out:
                 events |= 1 << 21
             return events
+        if offset == 0x1000:
+            return self.words.popleft()
+        if 0x900 <= offset < 0x1000:
+            return 256 if offset in (0x918, 0x938, 0x958) else self.core.regs.get(offset, 0)
         if offset == 0x808:
             return ((self.machine.microseconds() // (125 if self.high else 1000)) & 0x3FFF) << 8 | (0 if self.high else 6)
         if offset == 0x818:
-            out = sum((1 << (16 + ep)) for ep in range(2) if self.core.regs.get(0xB08 + ep * 0x20, 0))
-            incoming = sum((1 << ep) for ep in range(3) if self.core.regs.get(0x908 + ep * 0x20, 0))
-            return incoming | out
+            regs = self.core.regs
+            return ((1 if regs.get(0x908) else 0) | (2 if regs.get(0x928) else 0)
+                    | (4 if regs.get(0x948) else 0) | (1 << 16 if regs.get(0xB08) else 0)
+                    | (1 << 17 if regs.get(0xB28) else 0))
         if offset == 0x020:
             endpoint, payload, packet_type = self.rx.popleft()
-            if packet_type == 4:
+            if packet_type in ENDPOINT_EVENTS:
                 control = 0xB00 + endpoint * 0x20
-                self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | 8
+                self.core.regs[control + 8] = self.core.regs.get(control + 8, 0) | ENDPOINT_EVENTS[packet_type]
             self.words.extend(struct.unpack("<%dI" % ((len(payload) + 3) // 4), payload + bytes(-len(payload) % 4)))
             return endpoint | len(payload) << 4 | packet_type << 17
-        if offset == 0x1000:
-            return self.words.popleft()
-        if offset in (0x918, 0x938, 0x958):
-            return 256
         return self.original_read(offset)
 
     def write_word(self, offset, value):
@@ -371,7 +390,8 @@ class UsbAudioHost:
                             self.next_packet = None
                         self.complete_request()
                 elif endpoint == 2:
-                    self.hid.append(int.from_bytes(payload, "little"))
+                    assert len(payload) == 3 and payload[0] == 1, payload.hex()
+                    self.hid.append(int.from_bytes(payload[1:], "little"))
                 if endpoint > 0:
                     now = self.machine.microseconds()
                     if endpoint == 1:

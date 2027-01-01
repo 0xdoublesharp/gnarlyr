@@ -46,6 +46,18 @@ static void play_next_goes_to_the_front(void)
     CHECK_EQUAL(3, up_next.tracks[2]);
 }
 
+static void play_next_twice_keeps_one_copy_in_front(void)
+{
+    static const uint16_t TRACKS[] = {7, 3};
+    UpNext up_next = with_tracks(TRACKS, 2);
+    CHECK(up_next_play_next(&up_next, 7));
+    CHECK_EQUAL(2, up_next.count);
+    CHECK(up_next_play_next(&up_next, 3));
+    CHECK_EQUAL(3, up_next.count);
+    CHECK_EQUAL(3, up_next.tracks[0]);
+    CHECK_EQUAL(7, up_next.tracks[1]);
+}
+
 static void a_full_list_refuses_more(void)
 {
     UpNext up_next;
@@ -146,6 +158,7 @@ int main(void)
         TEST_CASE(a_new_list_is_empty),
         TEST_CASE(added_songs_keep_their_order),
         TEST_CASE(play_next_goes_to_the_front),
+        TEST_CASE(play_next_twice_keeps_one_copy_in_front),
         TEST_CASE(a_full_list_refuses_more),
         TEST_CASE(dropping_removes_from_the_front),
         TEST_CASE(a_list_survives_a_round_trip),
