@@ -2,6 +2,26 @@
 
 Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Gnarlyr builds on Podium 4.5.9 and EchoPod ([UPSTREAM.md](../UPSTREAM.md), [CREDITS.md](../CREDITS.md)). See [GitHub Releases](https://github.com/0xdoublesharp/gnarlyr/releases) for downloads and [help and limits](known-issues.md) for troubleshooting.
 
+## 1.1.0-alpha.2
+
+**Nightly for Snowsky ECHO, both ECHO MINI sizes and Fosi Audio DAP Neo.** Charge your player and back up internal storage before installing. Remove the microSD card before a first install from stock firmware.
+
+- **Edit playlists while you listen.** In **My Mixes**, open a saved playlist and choose **Edit playlist**. Move or remove songs, then save your changes or keep a separate copy. The current song and Up Next stay in place.
+- **See USB activity on ECHO MINI.** The screen shows the direction and speed of a transfer. Press **Menu** for the totals. When the player is idle, the screen reminds you to eject the drive on your computer.
+- **Bluetooth playback.** Audio fades in briefly after you skip a track or the sample rate changes.
+- **Firmware updates.** The player refreshes the model information Deck uses to recognize it after a restart. Replacing a trial build also clears the old update file.
+
+Choose **Nightly** in **Gnarlyr Deck → Settings → Updates**. For a manual install, follow the [instructions for your player](https://github.com/0xdoublesharp/gnarlyr/blob/v1.1.0-alpha.2/firmware/docs/device-install.md). Match the player and storage size exactly, then check the file against [SHA256SUMS](https://github.com/0xdoublesharp/gnarlyr/releases/download/v1.1.0-alpha.2/SHA256SUMS).
+
+| Player | First install from stock | Update from Gnarlyr |
+| --- | --- | --- |
+| Snowsky ECHO | `ECHOECHO.img` | `GNARLYR.IMG` |
+| Snowsky ECHO MINI (512 MB) | `MINIV898.IMG` | `GNRM512.IMG` |
+| Snowsky ECHO MINI (8 GB) | `HIFIEC89.IMG` | `GNRM8GB.IMG` |
+| Fosi Audio DAP Neo | `DP3_V598.IMG` | `GNRNEO.IMG` |
+
+[Share your results](https://github.com/0xdoublesharp/gnarlyr/discussions/new?category=general) with your model, storage size and previous firmware version.
+
 ## 1.1.0-alpha
 
 Browse your albums, build a queue, and play a mixtape on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), or Fosi Audio DAP Neo. The interface adapts to each screen, with wheel navigation on the DAP Neo.
