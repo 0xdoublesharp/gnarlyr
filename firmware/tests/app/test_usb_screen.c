@@ -2805,11 +2805,19 @@ static void check_mini_source(const Theme *theme, uint8_t state, UsbMeterDirecti
     usb_meter_sample(&scene.meter, totals, USB_METER_PERIOD_MS);
     usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
     CHECK(changed(theme));
-    for (int i = 0; i < width * theme->metrics.screen_height; i++) {
-        if (pixels[i] != before[i]) {
-            CHECK((i % width < width / 2) == (direction == USB_METER_WRITE));
-        }
-    }
+    int left = direction == USB_METER_WRITE ? 0 : width / 2;
+    CHECK(changes_stay_inside(theme, (Rect){left, 0, width / 2, theme->metrics.screen_height}));
+    // The direction label expires before the transfer meter goes idle.
+    memcpy(before, pixels, sizeof pixels);
+    scene.state = USB_SCENE_CONNECTED;
+    text_spy_reset();
+    usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
+    CHECK(saw(i18n_text(STR_SPEED)));
+    Rect hero = usb_screen_activity(theme, status);
+    Rect rate = usb_screen_rate_box(theme, status);
+    hero.height = rate.y - hero.y;
+    CHECK(!rect_is_empty(hero));
+    CHECK(same_columns(width, hero));
 }
 
 static void the_mini_signal_starts_on_the_sending_device_side(void)

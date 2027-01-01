@@ -329,10 +329,27 @@ static void draw_leds(const UsbPainter *painter, Rect area)
 #endif
 
 #if USB_SCREEN_FOCUS
+static bool link_from_player(const UsbScene *scene)
+{
+    if (scene->state != USB_SCENE_CONNECTED) {
+        return scene->state == USB_SCENE_READING;
+    }
+    // Short gaps between commands outlast the direction label.
+    for (int age = 0; age < scene->meter.count; age++) {
+        uint32_t read = usb_meter_rate(&scene->meter, USB_METER_READ, age);
+        uint32_t written = usb_meter_rate(&scene->meter, USB_METER_WRITE, age);
+        if (read || written) {
+            return read > written;
+        }
+    }
+    return false;
+}
+
 static void draw_link_signal(const UsbPainter *painter, Rect panel)
 {
     const ThemeColors *colors = &painter->theme->colors;
     const UsbMeter *meter = &painter->scene->meter;
+    bool reading = link_from_player(painter->scene);
     int pitch = smaller(8, panel.width / USB_METER_SAMPLES);
     int x = panel.x + (panel.width - pitch * USB_METER_SAMPLES) / 2;
     int y = panel.y + panel.height / 2;
@@ -344,7 +361,7 @@ static void draw_link_signal(const UsbPainter *painter, Rect panel)
                                   LED_FADE - age, LED_FADE);
         int height = 1 + (int)(total * (uint32_t)smaller(17, (panel.height - 2) / 2) / top);
         // The newest sample enters at the source end of the cable.
-        int index = painter->scene->state == USB_SCENE_READING ? USB_METER_SAMPLES - 1 - age : age;
+        int index = reading ? USB_METER_SAMPLES - 1 - age : age;
         // A moving highlight leaves the live sample in its direction colour.
         ink = age && age == meter->newest ? colors->text : ink;
         Rect bar = {x + index * pitch + pitch / 4, y - height, (pitch + 1) / 2, 2 * height};
@@ -381,7 +398,7 @@ static int draw_transfer_rate(const UsbPainter *painter, const TrafficLayout *la
     UsbSceneState state = painter->scene->state;
     StringId id = state == USB_SCENE_READING   ? STR_USB_STATE_READING
                   : state == USB_SCENE_WRITING ? STR_USB_STATE_WRITING
-                                               : STR_USB_STATE_CONNECTED;
+                                               : STR_SPEED;
     TrafficLayout rate = focus_rate(theme, layout);
     if (rate.hero.y == word.y) {
         word.width = rate.hero.x - word.x;
