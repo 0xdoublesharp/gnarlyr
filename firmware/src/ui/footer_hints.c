@@ -322,6 +322,125 @@ void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHint
     draw_lines(canvas, &run, hints, theme->metrics.padding);
 }
 
+// Render the same localized keycaps in one small row on the Mini. Each
+// strip overlaps its neighbour by one pixel for bilinear sampling. The
+// temporary pixels belong to this call, including during USB service.
+enum {
+    STRIP_WIDTH = 24,
+    STRIP_HEIGHT = 20,
+    FRACTION = 16,
+    SHORTCUT_HEIGHT = 16,
+    SHORTCUT_GAP = 8
+};
+
+static int sample_center(int position, int source, int target)
+{
+    return ((2 * position + 1) * source - target) * (FRACTION / 2) / target;
+}
+
+static Color sample(const Canvas *strip, int x, int y)
+{
+    int column = x / FRACTION - strip->bounds.x;
+    const Color *p = strip->pixels + y / FRACTION * STRIP_WIDTH + column;
+    uint8_t weight = (uint8_t)(x % FRACTION);
+    Color top = color_blend(p[0], p[1], weight);
+    Color bottom = color_blend(p[STRIP_WIDTH], p[STRIP_WIDTH + 1], weight);
+    return color_blend(top, bottom, (uint8_t)(y % FRACTION));
+}
+
+static void draw_strip(Canvas *out, Rect box, const Canvas *strip, int width)
+{
+    Rect visible = canvas_clipped(out, box).clip;
+    for (int dx = visible.x; dx < visible.x + visible.width; dx++) {
+        int x = sample_center(dx - box.x, width, box.width);
+        int column = x / FRACTION - strip->bounds.x;
+        if (column < 0 || column >= STRIP_WIDTH - 1) {
+            continue;
+        }
+        for (int dy = visible.y; dy < visible.y + visible.height; dy++) {
+            int y = sample_center(dy - box.y, STRIP_HEIGHT, box.height);
+            canvas_blend_pixel(out, (Point){dx, dy}, sample(strip, x, y), COLOR_ALPHA_OPAQUE);
+        }
+    }
+}
+
+static void compact_cell(const FooterDraw *draw, int index, Rect box, Color background)
+{
+    if (rect_is_empty(canvas_clipped(draw->canvas, box).clip)) {
+        return;
+    }
+    Color pixels[STRIP_WIDTH * STRIP_HEIGHT];
+    Rect row = {0, 0, draw->plan->cells[index].width, STRIP_HEIGHT};
+    FooterDraw source = *draw;
+    for (int left = 0; left < row.width - 1; left += STRIP_WIDTH - 1) {
+        Rect area = {left, 0, STRIP_WIDTH, STRIP_HEIGHT};
+        Canvas strip = canvas_make(pixels, area);
+        canvas_fill_rect(&strip, area, background);
+        source.canvas = &strip;
+        draw_cell(&source, row, index);
+        draw_strip(draw->canvas, box, &strip, row.width);
+        footer_service(draw->hints.service);
+    }
+}
+
+static void compact_row(const FooterDraw *draw, int total, Color background)
+{
+    Rect band = draw->run->area;
+    int gaps = (draw->plan->count - 1) * SHORTCUT_GAP;
+    int room = band.width - 2 * draw->run->inset - gaps;
+    int used = min_of(total * SHORTCUT_HEIGHT / STRIP_HEIGHT, room);
+    int left = band.x + (band.width - used - gaps) / 2;
+    int top = band.y + (band.height - SHORTCUT_HEIGHT) / 2;
+    int offset = 0;
+    for (int i = 0; i < draw->plan->count; i++) {
+        int x = left + offset * used / total;
+        offset += draw->plan->cells[i].width;
+        Rect box = {x, top, left + offset * used / total - x, SHORTCUT_HEIGHT};
+        compact_cell(draw, i, box, background);
+        left += SHORTCUT_GAP;
+    }
+}
+
+static void compact_column(const FooterDraw *draw, Color background)
+{
+    const FooterRun *run = draw->run;
+    int room = run->area.width - 2 * run->inset;
+    int line = font_line_height(run->font) + FOOTER_LINE_SPACE;
+    int top = run->area.y + (run->area.height - draw->plan->count * line) / 2;
+    for (int i = 0; i < draw->plan->count; i++) {
+        int width = draw->plan->cells[i].width;
+        int used = min_of(width * SHORTCUT_HEIGHT / STRIP_HEIGHT, room);
+        Rect box = {run->area.x + (run->area.width - used) / 2, top + (line - SHORTCUT_HEIGHT) / 2,
+                    used, SHORTCUT_HEIGHT};
+        compact_cell(draw, i, box, background);
+        top += line;
+    }
+}
+
+void footer_hints_draw_compact(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
+{
+    if (theme->hide_hints || hints.count == 0) {
+        return;
+    }
+    const ThemeColors *colors = &theme->colors;
+    canvas_fill_rect(canvas, area, colors->background);
+    canvas_fill_rect(canvas, (Rect){area.x, area.y, area.width, 1}, colors->divider);
+    FooterInk ink = {colors->text, colors->text_secondary, colors->accent};
+    FooterRun run = {theme->fonts.small, area, theme->metrics.padding, STRIP_HEIGHT, ink};
+    FooterPlan plan = {.count = min_of(hints.count, FOOTER_MEASURED)};
+    measure(run.font, hints.items, run.inset, &plan);
+    int total = 0;
+    for (int i = 0; i < plan.count; i++) {
+        total += plan.cells[i].width;
+    }
+    FooterDraw draw = {canvas, &run, &plan, hints, 0, false};
+    if (theme_is_portrait(theme)) {
+        compact_column(&draw, colors->background);
+    } else {
+        compact_row(&draw, total, colors->background);
+    }
+}
+
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints)
 {
     if (theme->hide_hints) {

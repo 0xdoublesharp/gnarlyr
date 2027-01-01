@@ -399,6 +399,9 @@ endif()
 if(BOARD_COMPACT_DISPLAY)
     list(APPEND ECHO_OVERLAY_IMPORTS footer_hints_draw_inline footer_hints_key_name)
 endif()
+if(ECHO_BOARD MATCHES "^mini-")
+    list(APPEND ECHO_OVERLAY_IMPORTS footer_hints_draw_compact)
+endif()
 if(NOT ECHO_RELEASE)
     list(APPEND ECHO_OVERLAY_IMPORTS
         app_battery_estimate

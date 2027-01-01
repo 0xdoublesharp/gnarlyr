@@ -54,3 +54,4 @@ int footer_hints_height(const Theme *theme, FooterHints hints);
 Rect footer_hints_area(const Theme *theme, Rect content, FooterHints hints);
 void footer_hints_draw(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
 void footer_hints_draw_inline(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);
+void footer_hints_draw_compact(Canvas *canvas, const Theme *theme, Rect area, FooterHints hints);

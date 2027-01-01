@@ -2687,11 +2687,15 @@ static void check_all_hints_shown(const Theme *theme, UsbScene scene)
     AppUsbStatus status = with_page_hint(theme, storage_status(STR_USB_EJECT_DRIVES), &scene);
     Canvas canvas = canvas_for(theme);
     Rect band = usb_screen_layout(theme, status).detail;
+    int rows = theme_is_portrait(theme) ? scene.hint_count : 1;
+    CHECK_EQUAL(rows * (font_line_height(theme->fonts.small) + FOOTER_LINE_SPACE), band.height);
+    CHECK_EQUAL(theme->metrics.screen_height, band.y + band.height);
     text_spy_reset();
     usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
     for (int hint = 0; hint < scene.hint_count; hint++) {
         CHECK(saw_hint(scene.hints[hint]));
     }
+    screen_snapshot_write(&canvas, "mini-usb", scene.hint_count + 10 * theme_is_portrait(theme));
     scene.nudge = true;
     Rect nudged = usb_screen_layout(theme, status).detail;
     CHECK(nudged.y == band.y && nudged.height == band.height);

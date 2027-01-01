@@ -19,7 +19,6 @@ enum {
     DIM_STEPS = 2,
     LED_SHARE = 2,
     ARROW_GAP = 2,
-    FOCUS_BAR = 8,
     LED_PITCH = 5,
     LED_GAP = 2,
     LED_FLOOR = 1000,
@@ -40,7 +39,6 @@ typedef struct TrafficLayout {
     Rect leds;
 #endif
 #if USB_SCREEN_FOCUS
-    int bar;
     int totals;
 #endif
 } TrafficLayout;
@@ -132,10 +130,8 @@ static int focus_drive(const Theme *theme, TrafficLayout *layout, int room)
 {
     int small = font_line_height(theme->fonts.small);
     int gap = theme->metrics.padding / 2;
-    int bar = smaller(FOCUS_BAR, (room - gap) / USB_SCENE_DRIVES - small - gap);
-    layout->inline_bars = bar < BAR_HEIGHT;
-    layout->bar = layout->inline_bars ? BAR_HEIGHT : bar;
-    return layout->inline_bars ? small : small + gap + bar;
+    layout->inline_bars = room < USB_SCENE_DRIVES * (small + gap + BAR_HEIGHT) + gap + gap / 2;
+    return layout->inline_bars ? small : small + gap + BAR_HEIGHT;
 }
 
 static int big_rate(const Theme *theme)
@@ -199,7 +195,7 @@ static TrafficLayout focus_layout(const UsbPainter *painter, Rect column)
     TrafficLayout layout = {.scale = 1};
     int drive =
         focus_drive(theme, &layout, focus_drive_room(painter, column.height, lines * small, word));
-    int drive_gap = layout.inline_bars ? gap / 2 : gap;
+    int drive_gap = layout.inline_bars ? gap / 2 : gap + gap / 2;
     int below = USB_SCENE_DRIVES * drive + drive_gap;
     int room = column.height - (fresh ? gap : 0) - below - (painter->scene->busy ? word : 0);
     layout.caption.height = focus_caption(small, room, lines, painter->scene->busy ? NULL : &word);
@@ -325,10 +321,13 @@ static void draw_caption(const UsbPainter *painter, Rect area, bool split)
     char written[USB_SCREEN_TEXT_CAPACITY];
     usb_screen_size_text(read, scene->meter.sectors[USB_METER_READ]);
     usb_screen_size_text(written, scene->meter.sectors[USB_METER_WRITE]);
-    if (split) {
-        Rect row = {area.x, area.y, area.width, area.height / 2};
+    if (split || USB_SCREEN_FOCUS) {
+        int gap = theme->metrics.padding * 2;
+        Rect row = {area.x, area.y, split ? area.width : (area.width - gap) / 2,
+                    split ? area.height / 2 : area.height};
         usb_screen_row(painter, row, i18n_text(STR_USB_STAT_READ), read);
-        row.y += row.height;
+        row.x += split ? 0 : row.width + gap;
+        row.y += split ? row.height : 0;
         usb_screen_row(painter, row, i18n_text(STR_USB_STAT_WRITTEN), written);
         return;
     }
@@ -438,13 +437,14 @@ static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layo
     if (word.y < layout->hero.y) {
         return;
     }
-    if (layout->totals) {
-        Rect panel = focus_panel(theme, scene, layout);
-        if (scene->busy) {
-            draw_leds(painter, panel);
-        } else {
-            draw_caption(painter, panel, true);
-        }
+    if (!scene->busy && !theme_is_portrait(theme)) {
+        draw_caption(painter, word, false);
+        return;
+    }
+    if (layout->totals && scene->busy) {
+        draw_leds(painter, focus_panel(theme, scene, layout));
+    } else if (layout->totals) {
+        draw_caption(painter, focus_panel(theme, scene, layout), true);
     }
     Color ink = scene->busy ? theme->colors.accent : theme->colors.text;
     const char *name = i18n_text(focus_word(scene));
@@ -514,8 +514,8 @@ static DriveRow drive_row(const UsbPainter *painter, const TrafficLayout *layout
     const Theme *theme = painter->theme;
     Rect area = layout->drives[lun];
     int line = font_line_height(theme->fonts.small);
-    int gap = theme->metrics.padding / (layout->inline_bars ? 2 : 4);
-    int led = line / LED_SHARE;
+    int gap = theme->metrics.padding / (layout->inline_bars || USB_SCREEN_FOCUS ? 2 : 4);
+    int led = USB_SCREEN_FOCUS ? BAR_HEIGHT : line / LED_SHARE;
     int name = widest_name(theme);
     int note = note_width(theme);
     int arrow = (line - ARROW_GAP) / 2;
@@ -533,8 +533,7 @@ static DriveRow drive_row(const UsbPainter *painter, const TrafficLayout *layout
     row.bar = (Rect){left, area.y + (line - BAR_HEIGHT) / 2, row.note.x - gap - left, BAR_HEIGHT};
     if (!layout->inline_bars) {
 #if USB_SCREEN_FOCUS
-        row.bar = (Rect){row.name.x, area.y + area.height - layout->bar,
-                         area.x + area.width - row.name.x, layout->bar};
+        row.bar = (Rect){area.x, area.y + area.height - BAR_HEIGHT, area.width, BAR_HEIGHT};
 #else
         row.bar = (Rect){row.name.x, area.y + line, area.x + area.width - row.name.x, BAR_HEIGHT};
 #endif

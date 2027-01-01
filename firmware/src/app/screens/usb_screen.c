@@ -135,13 +135,18 @@ static int inline_band(const Theme *theme, FooterHints hints)
     }
     return hints.count * (font_line_height(theme->fonts.small) + FOOTER_LINE_SPACE);
 }
+#endif
 
 static int measure_footer(const Theme *theme, FooterHints hints)
 {
+#if BOARD_COMPACT_DISPLAY
     int band = inline_band(theme, hints);
-    return band > 0 ? band : footer_hints_height(theme, hints);
-}
+    if (band > 0) {
+        return band;
+    }
 #endif
+    return footer_hints_height(theme, hints);
+}
 
 bool usb_screen_bare(AppUsbStatus status)
 {
@@ -165,21 +170,13 @@ static int footer_height(const Theme *theme, FooterHints hints, FooterMemo *memo
     }
     const ThemeMetrics *metrics = &theme->metrics;
     if (memo == NULL) {
-#if BOARD_COMPACT_DISPLAY
         return measure_footer(theme, hints);
-#else
-        return footer_hints_height(theme, hints);
-#endif
     }
     bool portrait = theme_is_portrait(theme);
     if (memo->font != theme->fonts.small || memo->items != hints.items ||
         memo->width != metrics->screen_width || memo->padding != metrics->padding ||
         memo->count != hints.count || memo->portrait != portrait) {
-#if BOARD_COMPACT_DISPLAY
         int band = measure_footer(theme, hints);
-#else
-        int band = footer_hints_height(theme, hints);
-#endif
         *memo = (FooterMemo){theme->fonts.small,
                              hints.items,
                              metrics->screen_width,
@@ -211,16 +208,6 @@ static FooterHints shown_hints(const UsbScene *scene)
     return hints;
 }
 
-static void lay_out_focus(const Theme *theme, const UsbScene *scene, UsbScreenLayout *layout)
-{
-    int pad = theme->metrics.padding;
-    int band = measure_footer(theme, footer_of(scene));
-    int bottom = theme->metrics.screen_height - band;
-    layout->detail = (Rect){0, bottom, theme->metrics.screen_width, band};
-    int top = layout->header.height + pad / 2;
-    layout->state = (Rect){pad, top, layout->header.width, 0};
-    layout->lines = (Rect){pad, top, layout->header.width, larger(0, bottom - pad / 2 - top)};
-}
 #endif
 
 int usb_screen_page_kind(const UsbScene *scene, int pages)
@@ -318,8 +305,8 @@ UsbScreenLayout usb_screen_layout(const Theme *theme, AppUsbStatus status)
         int bottom = theme->metrics.screen_height - pad;
         return (UsbScreenLayout){.detail = {pad, bottom, theme->metrics.screen_width - 2 * pad, 0}};
     }
-    int band =
-        footer_height(theme, footer_of(scene), footer_memos == NULL ? NULL : &footer_memos->active);
+    FooterMemo *memo = footer_memos == NULL ? NULL : &footer_memos->active;
+    int band = footer_height(theme, footer_of(scene), memo);
     Rect footer = {0, theme->metrics.screen_height - band, theme->metrics.screen_width, band};
     UsbScreenLayout layout = {
         .header = {pad, 0, theme->metrics.screen_width - 2 * pad, usb_screen_header_height(theme)},
@@ -328,15 +315,21 @@ UsbScreenLayout usb_screen_layout(const Theme *theme, AppUsbStatus status)
 #if BOARD_COMPACT_DISPLAY
     if (status.view == APP_USB_STORAGE && status.scene != NULL && usb_screen_shows_traffic(scene)) {
         int top = layout.header.height + pad / 2;
-        layout.state = (Rect){pad, top, layout.header.width, 0};
-        layout.lines =
-            (Rect){pad, top, layout.header.width, larger(0, layout.detail.y - pad - top)};
-        layout.stats_bottom = stats_bottom(theme, status, scene);
+        int gap = pad;
 #if USB_SCREEN_FOCUS
-        if (usb_screen_focus(status)) {
-            lay_out_focus(theme, scene, &layout);
+        if (scene->page == USB_SCENE_OVERVIEW) {
+            if (band) {
+                int rows = theme_is_portrait(theme) ? scene->hint_count : 1;
+                band = rows * (font_line_height(theme->fonts.small) + FOOTER_LINE_SPACE);
+            }
+            layout.detail = (Rect){0, theme->metrics.screen_height - band, footer.width, band};
+            gap = pad / 2;
         }
 #endif
+        layout.state = (Rect){pad, top, layout.header.width, 0};
+        layout.lines =
+            (Rect){pad, top, layout.header.width, larger(0, layout.detail.y - gap - top)};
+        layout.stats_bottom = stats_bottom(theme, status, scene);
         return layout;
     }
     if (status.view == APP_USB_DAC && scene->menu == NULL) {
@@ -1070,7 +1063,7 @@ static const char *detail_text(const UsbPainter *painter)
     return nudge ? usb_screen_nudge_text(painter->scene->nudge) : painter->status.detail;
 }
 
-#if BOARD_COMPACT_DISPLAY
+#if BOARD_COMPACT_DISPLAY && !USB_SCREEN_FOCUS
 static void draw_inline_hints(const UsbPainter *painter, Rect band, FooterHints hints)
 {
     const Theme *theme = painter->theme;
@@ -1080,9 +1073,7 @@ static void draw_inline_hints(const UsbPainter *painter, Rect band, FooterHints 
     int line = font_line_height(theme->fonts.small) + FOOTER_LINE_SPACE;
     Rect row = {band.x + pad, band.y, band.width - 2 * pad, line};
     for (int index = 0; index < hints.count; index++) {
-        FooterHints one = hints;
-        one.items = &hints.items[index];
-        one.count = 1;
+        FooterHints one = {hints.items + index, 1, hints.align, hints.service};
         footer_hints_draw_inline(painter->canvas, theme, row, one);
         usb_screen_service(painter->scene);
         row.y += line;
@@ -1095,7 +1086,11 @@ static void draw_footer_band(const UsbPainter *painter, Rect band, FooterHints h
     const Theme *theme = painter->theme;
 #if BOARD_COMPACT_DISPLAY
     if (inline_band(theme, footer_of(painter->scene)) > 0) {
+#if USB_SCREEN_FOCUS
+        footer_hints_draw_compact(painter->canvas, theme, band, hints);
+#else
         draw_inline_hints(painter, band, hints);
+#endif
         return;
     }
 #endif
@@ -1113,7 +1108,8 @@ void usb_screen_draw_frame(const UsbPainter *painter, const char *title)
 #if USB_SCREEN_FOCUS
     if (usb_screen_focus(painter->status)) {
         if (usb_screen_touches(painter, painter->layout.detail)) {
-            draw_footer_band(painter, painter->layout.detail, shown_hints(painter->scene));
+            footer_hints_draw_compact(painter->canvas, theme, painter->layout.detail,
+                                      shown_hints(painter->scene));
         }
         return;
     }
