@@ -636,6 +636,24 @@ static void a_next_track_at_another_rate_waits_for_the_ring_to_drain(void)
     CHECK_EQUAL(96000u, audio_engine_rate(&engine));
 }
 
+static void a_rate_change_ramps_after_the_silent_lead_and_keeps_a_longer_transition(void)
+{
+    for (uint32_t fade_ms = 0; fade_ms <= 50; fade_ms += 50) {
+        start_engine();
+        engine.restart_fade_ms = 30;
+        CHECK(play_file("odd_blocks_16", 0, 3));
+        AudioEngineTrack next = {.path = "lpc_24_96k_stereo", .token = 4, .fade_ms = fade_ms};
+        audio_engine_queue_next(&engine, &next);
+        pump_until_full(0);
+        audio_engine_pump(&engine, 3001);
+        CHECK(engine.rate_pending);
+        audio_engine_restart(&engine);
+        CHECK(engine.fade_in.active);
+        CHECK_EQUAL(LEAD_96K, engine.fade_in.start);
+        CHECK_EQUAL((fade_ms ? fade_ms : 30) * 96, engine.fade_in.length);
+    }
+}
+
 static bool output_reads_silence(uint32_t first, uint32_t count)
 {
     uint32_t frames = engine.config.ring_words / 2;
@@ -2201,6 +2219,7 @@ int main(void)
         TEST_CASE(the_status_describes_the_playing_tracks_stream),
         TEST_CASE(the_stream_description_follows_the_audio_into_the_next_track),
         TEST_CASE(a_next_track_at_another_rate_waits_for_the_ring_to_drain),
+        TEST_CASE(a_rate_change_ramps_after_the_silent_lead_and_keeps_a_longer_transition),
         TEST_CASE(a_rate_change_plays_silence_while_the_output_runs_past_the_last_sample),
         TEST_CASE(a_starved_source_plays_silence_instead_of_the_previous_ring_lap),
         TEST_CASE(a_late_next_song_begins_at_its_first_sample),

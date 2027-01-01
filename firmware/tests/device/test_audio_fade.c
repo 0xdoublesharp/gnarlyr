@@ -295,6 +295,20 @@ static void a_transition_without_a_fade_stays_gapless_and_bit_exact(void)
     CHECK(exactly_level(0, CAPTURE_FRAMES - RATE, LEVEL * 256));
 }
 
+static void an_output_restart_ramp_leaves_a_gapless_join_untouched(void)
+{
+    start_engine();
+    engine.restart_fade_ms = 30;
+    play("a", 0);
+    queue("b", 0, 0);
+    capture(CAPTURE_FRAMES);
+    uint32_t length = engine.restart_fade_ms * RATE / 1000;
+    CHECK(follows_ramp(0, length, false, length));
+    CHECK(largest_gain_step(0, length + 1) <= step_limit(length));
+    CHECK(channels_match(0, length));
+    CHECK(exactly_level(length, 2 * TRACK_SECONDS * RATE - length, LEVEL * 256));
+}
+
 static void parts_of_one_file_never_fade(void)
 {
     start_engine();
@@ -508,6 +522,7 @@ int main(void)
         TEST_CASE(a_faded_transition_fades_out_the_end_and_fades_in_the_next_track),
         TEST_CASE(the_gain_changes_by_a_tiny_step_on_every_sample),
         TEST_CASE(a_transition_without_a_fade_stays_gapless_and_bit_exact),
+        TEST_CASE(an_output_restart_ramp_leaves_a_gapless_join_untouched),
         TEST_CASE(parts_of_one_file_never_fade),
         TEST_CASE(replay_gain_and_the_fade_multiply),
         TEST_CASE(seeking_into_the_fade_out_continues_from_that_point_of_the_curve),

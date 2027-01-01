@@ -152,6 +152,7 @@ typedef struct AudioEngine {
     uint32_t end_at;
     bool rate_pending;
     bool output_dop;
+    uint8_t restart_fade_ms;
     uint32_t output_rate;
     AudioResample resample;
     bool has_next;

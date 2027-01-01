@@ -226,7 +226,7 @@ static CORE_COLD void push_segment(AudioEngine *engine, const char *path, uint32
         return;
     }
     engine->fade_out = (AudioFadeRamp){0};
-    engine->fade_in = audio_engine_fade_ramp(engine, engine->decode_fade_ms, start);
+    engine->fade_in = audio_engine_segment_ramp(engine, start);
     engine->decode_fade_ms = 0;
     if (engine->segment_count == AUDIO_ENGINE_SEGMENTS) {
         drop_first_segment(engine);

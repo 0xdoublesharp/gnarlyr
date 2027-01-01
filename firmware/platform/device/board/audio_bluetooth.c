@@ -5,13 +5,9 @@
 #include "core/seam.h"
 #include "hal/audio.h"
 
-CORE_COLD static void fade_in(AudioEngine *engine)
-{
-    uint32_t length = engine->output_rate * 30u / 1000u;
-    engine->fade_in = (AudioFadeRamp){.length = length,
-                                      .reciprocal = length == 0 ? 0 : UINT32_MAX / length,
-                                      .active = length != 0};
-}
+enum {
+    BLUETOOTH_FADE_MS = 30
+};
 
 CORE_SEAM CORE_COLD bool board_audio_bluetooth_start(void)
 {
@@ -28,7 +24,6 @@ CORE_SEAM CORE_COLD bool board_audio_bluetooth_start(void)
     if (!audio_engine_seek(engine, position)) {
         return false;
     }
-    fade_in(engine);
     board_audio_apply_volume();
     if (!board_audio_start_output(false)) {
         audio_engine_stop(engine);
@@ -41,8 +36,10 @@ void board_audio_output_changed(void)
 {
     AudioPathState *path = AUDIO_PORT.path;
     if (path->engine_ready) {
+        bool wireless = board_bluetooth_routed();
+        AUDIO_PORT.engine->restart_fade_ms = wireless ? BLUETOOTH_FADE_MS : 0;
         audio_engine_set_headphones(AUDIO_PORT.engine, board_audio_engine_headphones());
-        path->eq_pending |= board_bluetooth_routed() == AUDIO_PORT.engine->hw_equalizing;
+        path->eq_pending |= wireless == AUDIO_PORT.engine->hw_equalizing;
     }
     board_audio_apply_volume();
 }

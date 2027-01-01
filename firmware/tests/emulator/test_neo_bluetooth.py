@@ -1,3 +1,4 @@
+import struct
 import sys
 
 from bluetooth_fixture import BUDS, BUDS_ADDRESS, bluetooth_store
@@ -54,13 +55,13 @@ class PlayerImageTest(PlayerImageHarness):
         rig.press("next")
         return rig
 
-    def streaming_rig(self, prefer_bluetooth):
+    def streaming_rig(self, prefer_bluetooth, first_tenths=300):
         from player_emulator.bluetooth import Headphones
         from player_emulator.playback import Rig
 
         volume = self.debug_volume()
-        volume.add_file("Test.wav", self.tagged_wav("Test", "Routes", 44100, 300, 4000))
-        volume.add_file("Two.wav", self.tagged_wav("Two", "Routes", 44100, 440, 4000))
+        volume.add_file("Test.wav", self.tagged_wav("Test", "Routes", 44100, first_tenths, 4000))
+        volume.add_file("Two.wav", self.tagged_wav("Two", "Routes", 44100, 440, -4000))
         saved = bluetooth_store(False, prefer_bluetooth=prefer_bluetooth)
         volume.add_file("bluetooth.bin", saved, None, IDENTITY.data_directory)
         rig = Rig(self.session_module, self.image, self.elf, self.usb_overlay_elf,
@@ -93,6 +94,45 @@ class PlayerImageTest(PlayerImageHarness):
         self.assertEqual(0, rig.audio.output_underruns())
         self.assertEqual(0, rig.audio.real_dmac.bad_disables)
         self.assertEqual([], rig.machine.bluetooth.gated_accesses)
+
+    def check_track_changes(self):
+        rig, _ = self.streaming_rig(True, first_tenths=40)
+        rig.open_songs()
+        rig.play_song(1)
+        rig.run_for(600)
+        self.check_output(rig, True, True)
+        machine, audio = rig.machine, rig.audio
+        mark = machine.milliseconds()
+        starts = []
+
+        def capture_start():
+            starts.append(list(struct.iter_unpack("<ii", machine.read_memory(audio.ring, 1600 * 8))))
+
+        machine.hook_symbol("dac_path_start_transfer", capture_start)
+        for direction, sign in (("next", -1), ("previous", 1)):
+            starts.clear()
+            rig.skip(direction)
+            self.check_output(rig, True, True)
+            self.assertEqual(1, len(starts))
+            samples = starts[0]
+            for channel, polarity in enumerate((sign, -sign)):
+                levels = [frame[channel] * polarity for frame in samples]
+                self.assertEqual(0, levels[0], direction)
+                self.assertGreater(levels[660], 0)
+                self.assertLess(levels[660], levels[-1])
+                self.assertLess(max(abs(b - a) for a, b in zip(levels, levels[1:])), levels[-1] // 100)
+
+        # The automatic handoff to the second, opposite-polarity song stays gapless.
+        starts.clear()
+        rig.run_for(4300)
+        self.check_output(rig, True, True)
+        self.assertEqual(0, len(starts))
+        frame = (audio.source(machine) - audio.dma_ring) // 8
+        left, right = struct.unpack("<ii", machine.read_memory(audio.dma_ring + frame * 8, 8))
+        self.assertLess(left, 0)
+        self.assertGreater(right, 0)
+        self.assertEqual([], machine.bluetooth.stream_frames(mark))
+        self.assert_healthy(rig.session)
 
     def check_routing(self, prefer_bluetooth):
         rig, toasts = self.streaming_rig(prefer_bluetooth)
@@ -178,6 +218,7 @@ class PlayerImageTest(PlayerImageHarness):
         self.check_output(rig, True, True)
 
     def test_streaming_routes_track_pause_link_loss_and_reconnect(self):
+        self.check_track_changes()
         for preferred in (True, False):
             with self.subTest(prefer_bluetooth=preferred):
                 self.check_routing(preferred)

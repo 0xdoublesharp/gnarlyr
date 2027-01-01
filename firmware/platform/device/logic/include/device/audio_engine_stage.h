@@ -77,6 +77,17 @@ static inline AudioFadeRamp audio_engine_fade_ramp(const AudioEngine *engine, ui
                            .active = length > 0};
 }
 
+static inline AudioFadeRamp audio_engine_segment_ramp(const AudioEngine *engine, uint32_t start)
+{
+    /* Only the first segment of a fresh PCM output needs the route's ramp.
+       Gapless joins keep running and a queued fade takes precedence. */
+    uint32_t ms = engine->decode_fade_ms;
+    if (ms == 0 && engine->segment_count == 0 && !engine->output_dop) {
+        ms = engine->restart_fade_ms;
+    }
+    return audio_engine_fade_ramp(engine, ms, start);
+}
+
 static inline uint32_t audio_engine_output_factor(const AudioEngine *engine)
 {
     return engine->resample.factor > 1 ? engine->resample.factor : 1;
