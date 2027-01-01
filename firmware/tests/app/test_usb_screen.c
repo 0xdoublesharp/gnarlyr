@@ -2812,12 +2812,9 @@ static void check_mini_source(const Theme *theme, uint8_t state, UsbMeterDirecti
     scene.state = USB_SCENE_CONNECTED;
     text_spy_reset();
     usb_screen_draw(&canvas, theme, FOCUS_BATTERY, status);
-    CHECK(saw(i18n_text(STR_SPEED)));
-    Rect hero = usb_screen_activity(theme, status);
-    Rect rate = usb_screen_rate_box(theme, status);
-    hero.height = rate.y - hero.y;
-    CHECK(!rect_is_empty(hero));
-    CHECK(same_columns(width, hero));
+    CHECK(saw(
+        i18n_text(direction == USB_METER_READ ? STR_USB_STATE_READING : STR_USB_STATE_WRITING)));
+    CHECK(!changed(theme));
 }
 
 static void the_mini_signal_starts_on_the_sending_device_side(void)

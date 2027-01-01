@@ -329,27 +329,26 @@ static void draw_leds(const UsbPainter *painter, Rect area)
 #endif
 
 #if USB_SCREEN_FOCUS
-static bool link_from_player(const UsbScene *scene)
+static UsbSceneState link_direction(const UsbScene *scene)
 {
     if (scene->state != USB_SCENE_CONNECTED) {
-        return scene->state == USB_SCENE_READING;
+        return scene->state;
     }
     // Short gaps between commands outlast the direction label.
     for (int age = 0; age < scene->meter.count; age++) {
         uint32_t read = usb_meter_rate(&scene->meter, USB_METER_READ, age);
         uint32_t written = usb_meter_rate(&scene->meter, USB_METER_WRITE, age);
         if (read || written) {
-            return read > written;
+            return read > written ? USB_SCENE_READING : USB_SCENE_WRITING;
         }
     }
-    return false;
+    return USB_SCENE_CONNECTED;
 }
 
-static void draw_link_signal(const UsbPainter *painter, Rect panel)
+static void draw_link_signal(const UsbPainter *painter, Rect panel, UsbSceneState direction)
 {
     const ThemeColors *colors = &painter->theme->colors;
     const UsbMeter *meter = &painter->scene->meter;
-    bool reading = link_from_player(painter->scene);
     int pitch = smaller(8, panel.width / USB_METER_SAMPLES);
     int x = panel.x + (panel.width - pitch * USB_METER_SAMPLES) / 2;
     int y = panel.y + panel.height / 2;
@@ -361,7 +360,7 @@ static void draw_link_signal(const UsbPainter *painter, Rect panel)
                                   LED_FADE - age, LED_FADE);
         int height = 1 + (int)(total * (uint32_t)smaller(17, (panel.height - 2) / 2) / top);
         // The newest sample enters at the source end of the cable.
-        int index = reading ? USB_METER_SAMPLES - 1 - age : age;
+        int index = direction == USB_SCENE_READING ? USB_METER_SAMPLES - 1 - age : age;
         // A moving highlight leaves the live sample in its direction colour.
         ink = age && age == meter->newest ? colors->text : ink;
         Rect bar = {x + index * pitch + pitch / 4, y - height, (pitch + 1) / 2, 2 * height};
@@ -391,20 +390,21 @@ static TrafficLayout focus_rate(const Theme *theme, const TrafficLayout *layout)
     return rate;
 }
 
-static int draw_transfer_rate(const UsbPainter *painter, const TrafficLayout *layout)
+static int draw_transfer_rate(const UsbPainter *painter, const TrafficLayout *layout,
+                              UsbSceneState direction)
 {
     const Theme *theme = painter->theme;
     Rect word = focus_word_box(theme, layout->hero);
-    UsbSceneState state = painter->scene->state;
-    StringId id = state == USB_SCENE_READING   ? STR_USB_STATE_READING
-                  : state == USB_SCENE_WRITING ? STR_USB_STATE_WRITING
-                                               : STR_SPEED;
     TrafficLayout rate = focus_rate(theme, layout);
     if (rate.hero.y == word.y) {
         word.width = rate.hero.x - word.x;
     }
-    usb_screen_text(painter, word, (TextStyle){theme->fonts.title, theme->colors.accent, false},
-                    i18n_text(id));
+    if (direction != USB_SCENE_CONNECTED) {
+        StringId id =
+            direction == USB_SCENE_READING ? STR_USB_STATE_READING : STR_USB_STATE_WRITING;
+        usb_screen_text(painter, word, (TextStyle){theme->fonts.title, theme->colors.accent, false},
+                        i18n_text(id));
+    }
     draw_hero(painter, &rate);
     return word.y - layout->hero.y;
 }
@@ -413,8 +413,10 @@ static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layo
 {
     const Theme *theme = painter->theme;
     Rect panel = layout->hero;
+    UsbSceneState direction = painter->scene->state;
     if (painter->scene->busy) {
-        panel.height = draw_transfer_rate(painter, layout);
+        direction = link_direction(painter->scene);
+        panel.height = draw_transfer_rate(painter, layout, direction);
     } else if (theme_is_portrait(theme)) {
         int height = 2 * font_line_height(theme->fonts.small);
         if (panel.height >= height) {
@@ -425,7 +427,7 @@ static void draw_focus_hero(const UsbPainter *painter, const TrafficLayout *layo
     }
     panel = usb_screen_draw_link(painter, panel);
     if (painter->scene->busy && panel.height >= 4) {
-        draw_link_signal(painter, panel);
+        draw_link_signal(painter, panel, direction);
     }
 }
 
