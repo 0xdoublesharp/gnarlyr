@@ -2,6 +2,15 @@
 
 Changes to Gnarlyr firmware, website, and tools. Gnarlyr 1.0 runs on Snowsky ECHO. Gnarlyr 1.1 runs on Snowsky ECHO, Snowsky ECHO MINI (512 MB and 8 GB), and Fosi Audio DAP Neo. Release dates use GitHub's UTC publication dates.
 
+## [1.1.0-alpha.2] - Unreleased
+
+**Nightly for ECHO, both ECHO MINI sizes and DAP Neo.** Charge the player and back up internal files before installing. Remove the microSD card before a first install from stock firmware. Follow the [USB guide for your model](firmware/docs/device-install.md) and check the file against the release’s `SHA256SUMS`.
+
+- In **My Mixes**, choose **Edit playlist** to reorder or remove tracks. Save the changes or keep a separate copy without interrupting playback or changing Up Next.
+- ECHO MINI shows a computer and player on the USB screen. During transfers, the display shows the direction and speed. Press **Menu** for totals. Both button hints now fit on one line.
+- Bluetooth playback fades in briefly after you skip a track or the sample rate changes.
+- The player refreshes the model information Deck reads after a firmware update. Replacing a trial build also clears the previous update file.
+
 ## [1.1.0-alpha] - 2026-12-30
 
 **Gnarlyr 1.1.0-alpha is an experimental Nightly release for all four players.** Back up your files before testing. Remove the microSD card before installing from stock firmware.
